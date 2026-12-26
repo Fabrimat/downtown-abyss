@@ -7,7 +7,7 @@
  * 'flat', 'summit', 'flank' (east of a summit, so uphill is west), 'foot', 'shore-edge' (bank of a
  * lake or of the sea, water to one side), 'open' (open water), 'bridge', 'coast', 'port', 'quay',
  * 'station' (beside the line), 'crossing' (a level crossing), 'stop' (a bus stop, seen from across the road), 'lights' (a
- * junction with traffic lights), 'road-end' (a turning circle), 'rail-end' (a buffer stop).
+ * junction with traffic lights), 'dirt' (a dirt road meets a street), 'road-end' (a turning circle), 'rail-end' (a buffer stop).
  */
 import type { Page } from '@playwright/test';
 import { CH, WATER } from '../src/sim/terrain';
@@ -236,8 +236,19 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     }
   };
 
+  const dirt = (): void => {
+    const nodes = new Set(plan.around(-900, -900, 900, 900).flatMap((f) => f.net.lines).flatMap((l) => [l.a, l.b]));
+    const mine = [...nodes].filter((n) => {
+      const of = (kind: string): number => n.lines.filter((l) => l.kind === kind).length;
+      return Math.max(Math.abs(n.x), Math.abs(n.z)) < 800 && of('lane') > 0 && of('street') > 1 && of('rail') === 0;
+    });
+    mine.sort((p, q) => q.lines.length - p.lines.length || Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z));
+    if (mine[0]) put('dirt', mine[0].x + 3, mine[0].z + 22);
+  };
+
   for (const name of names) {
-    if (name === 'road-end' || name === 'rail-end') end(name);
+    if (name === 'dirt') dirt();
+    else if (name === 'road-end' || name === 'rail-end') end(name);
     else if (name.startsWith('hill')) hill(name, name.split('-')[1] ?? null);
     else if (name === 'flat') void (middle('suburbs', true) || middle('oldtown', true) || middle('downtown', true));
     else if (name === 'summit' || name === 'flank' || name === 'foot') {

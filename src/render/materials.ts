@@ -6,7 +6,9 @@
  * laid over the ground (decals, ring, lip of the shaft) read its height from a texture.
  */
 import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector3, Vector4, type Material, type Texture } from 'three';
+import { LAYERS } from '../sim/plan/ground';
 import { NODE, WATER } from '../sim/terrain';
+import { TIER } from './drape';
 
 /** Nodes along each side of the height texture. A power of two. */
 export const RELIEF = 128;
@@ -29,10 +31,27 @@ export const shared = {
   /** Drift of the clouds (x, z), height of the hole, and how far up a mountain it is (0 to 1). */
   uAir: { value: new Vector4() },
   uAbyss: { value: new Color(0x1a1030) },
+  /** See LAYERED. */
+  uStep: { value: 4e-6 },
   /** Fade buildings that stand between the camera and the hole. */
   uCutaway: { value: 1 },
   /** 1 for open water with everything, 0 for the version that slow devices get. */
 };
+
+/**
+ * Brings a flat surface nearer to the camera by its layer, in the depth buffer only. The step is
+ * the same at any distance and well above the errors of the buffer, so what lies on top always
+ * wins, however high the camera is. In the picture it is less than a pixel.
+ */
+const LAYERED = /* glsl */ `
+uniform float uStep;
+void layered(float layer){ gl_Position.z -= uStep * layer * gl_Position.w; }
+`;
+
+/** The step for a depth buffer with this many bits. */
+export function depthStep(bits: number): number {
+  return Math.max(4e-6, 5 / 2 ** bits);
+}
 
 const NOISE = /* glsl */ `
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
@@ -449,6 +468,7 @@ export function groundMaterial(): MeshLambertMaterial {
     /* glsl */ `
 attribute float aKind;
 uniform vec3 uOrigin;
+${LAYERED}
 varying vec3 vWPos;
 varying vec2 vPat;
 varying vec3 vNor;
@@ -459,6 +479,7 @@ vWPos = (modelMatrix * vec4(transformed, 1.)).xyz;
 vNor = normal;
 vPat = vWPos.xz + uOrigin.xz;
 vKind = aKind;
+layered(color.a * ${(1 / TIER).toFixed(1)});
 `,
     'vColor = vec4(color.rgb, 1.);',
     /* glsl */ `
@@ -599,6 +620,7 @@ varying float vClear;
 flat varying float vKind;
 uniform vec4 uHole;
 uniform vec4 uAir;
+${LAYERED}
 ${SURFACE}
 void main(){
   vHalf = aPlace.zw;
@@ -609,6 +631,7 @@ void main(){
   vW = aPlace.xy + vec2(vP.x * aShape.y + vP.y * aShape.x, -vP.x * aShape.x + vP.y * aShape.y);
   float y = surface(vW);
   gl_Position = projectionMatrix * viewMatrix * vec4(vW.x, y + .085, vW.y, 1.);
+  layered(${LAYERS.toFixed(1)});
   // Nobody sees a shadow through the haze below a mountain.
   vClear = 1. - uAir.w * max(smoothstep(14., 60., uAir.z - y), smoothstep(120., 260., gl_Position.w));
 }`,
@@ -806,12 +829,14 @@ export function ringMaterial(): ShaderMaterial {
 varying vec2 vP;
 uniform float uLift;
 uniform vec4 uHole;
+${LAYERED}
 ${SURFACE}
 void main(){
   vP = position.xz;
   vec4 w = modelMatrix * vec4(position, 1.);
   w.y += surface(w.xz) - uLift;
   gl_Position = projectionMatrix * viewMatrix * w;
+  layered(${(LAYERS + 1).toFixed(1)});
 }`,
     fragmentShader: /* glsl */ `
 uniform float uHunger, uTime;

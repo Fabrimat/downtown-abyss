@@ -9,7 +9,13 @@ import { Color } from 'three';
 import type { Tile } from '../sim/plan/chunk';
 import { NODE, NODES, type Terrain } from '../sim/terrain';
 
-export const LAYER = 0.014;
+/**
+ * Metres between two layers. This is only what is seen from very near: further away it is far
+ * less than the depth buffer can tell apart, and the order comes from `LAYERED` in materials.ts.
+ */
+export const LAYER = 0.007;
+/** The layer travels in the fourth part of the colour, in steps of this. */
+export const TIER = 1 / 32;
 /** What an index of 16 bits can address. */
 const MOST = 65536;
 const ROW = NODES + 1;
@@ -31,6 +37,7 @@ class Drape {
   private level = true;
   private kindNow = 0;
   private lift = 0;
+  private tier = 0;
   /** The piece stays on level 0 where the land goes down into the water. */
   private dry = false;
   private red = 0;
@@ -99,7 +106,7 @@ class Drape {
       this.col[v * 4] = this.red;
       this.col[v * 4 + 1] = this.green;
       this.col[v * 4 + 2] = this.blue;
-      this.col[v * 4 + 3] = 65535;
+      this.col[v * 4 + 3] = this.tier;
       this.kind[v] = 0;
       this.nor[v * 4] = nx;
       this.nor[v * 4 + 1] = 0;
@@ -111,6 +118,7 @@ class Drape {
   private paint(layer: number, kind: number, hex: number): void {
     this.kindNow = kind;
     this.lift = layer * LAYER;
+    this.tier = Math.round(layer * TIER * 65535);
     colour.setHex(hex);
     this.red = colour.r * 65535;
     this.green = colour.g * 65535;
@@ -209,7 +217,7 @@ class Drape {
       this.col[v * 4] = this.red;
       this.col[v * 4 + 1] = this.green;
       this.col[v * 4 + 2] = this.blue;
-      this.col[v * 4 + 3] = 65535;
+      this.col[v * 4 + 3] = this.tier;
       this.kind[v] = this.kindNow;
       if (this.level) {
         this.nor[v * 4] = this.nor[v * 4 + 2] = 0;
