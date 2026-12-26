@@ -7,7 +7,7 @@
  * 'flat', 'summit', 'flank' (east of a summit, so uphill is west), 'foot', 'shore-edge' (bank of a
  * lake or of the sea, water to one side), 'open' (open water), 'bridge', 'coast', 'port', 'quay',
  * 'station' (beside the line), 'crossing' (a level crossing), 'stop' (a bus stop, seen from across the road), 'lights' (a
- * junction with traffic lights).
+ * junction with traffic lights), 'road-end' (a turning circle), 'rail-end' (a buffer stop).
  */
 import type { Page } from '@playwright/test';
 import { CH, WATER } from '../src/sim/terrain';
@@ -221,8 +221,24 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     }
   };
 
+  /** Where the only road or railway at a node comes to its end, just south of it. */
+  const end = (name: 'road-end' | 'rail-end'): void => {
+    for (const reach of [900, 2000, 4000]) {
+      const nodes = new Set(plan.around(-reach, -reach, reach, reach).flatMap((f) => f.net.lines).flatMap((l) => [l.a, l.b]));
+      const mine = [...nodes].filter((n) => {
+        if (Math.max(Math.abs(n.x), Math.abs(n.z)) > reach - 100) return false;
+        const roads = n.lines.filter((l) => l.kind === 'street' || l.kind === 'lane').length;
+        const rails = n.lines.filter((l) => l.kind === 'rail').length;
+        return name === 'rail-end' ? rails === 1 : roads === 1 && rails === 0 && !n.lines.some((l) => l.kind === 'link');
+      });
+      mine.sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z));
+      if (mine[0]) return put(name, mine[0].x + 2, mine[0].z + 9);
+    }
+  };
+
   for (const name of names) {
-    if (name.startsWith('hill')) hill(name, name.split('-')[1] ?? null);
+    if (name === 'road-end' || name === 'rail-end') end(name);
+    else if (name.startsWith('hill')) hill(name, name.split('-')[1] ?? null);
     else if (name === 'flat') void (middle('suburbs', true) || middle('oldtown', true) || middle('downtown', true));
     else if (name === 'summit' || name === 'flank' || name === 'foot') {
       const m = massif();

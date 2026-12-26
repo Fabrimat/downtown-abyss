@@ -355,8 +355,8 @@ describe('bus stops', () => {
         expect(bus.dwell).toBe(-1);
         expect(halt.mask).toBe(0);
       } else {
-        // Without another bus the queue loses patience.
-        live(game, 85);
+        // Without another bus the queue loses patience. Later somebody may stroll by and wait again.
+        live(game, 85, () => halt.mask === 0);
         expect(halt.mask).toBe(0);
       }
     }

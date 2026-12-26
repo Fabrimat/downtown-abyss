@@ -12,7 +12,7 @@ import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './s
 import { paved } from './ground';
 import { SLOPE } from './land';
 import type { junction } from './streets';
-import { WALK, clearance } from './streets';
+import { TURN, WALK, clearance, turning } from './streets';
 
 export interface Item {
   arch: Archetype;
@@ -114,6 +114,10 @@ class Lot {
     this.x1 = x1;
     this.z1 = z1;
     for (const pts of obstacles) this.limits.push({ pts, keep: 7 });
+    for (const s of block.ring) {
+      const n = s.ahead ? s.line.a : s.line.b;
+      if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: TURN + WALK + 0.2 });
+    }
   }
 
   /** Is there room for a rectangle with this middle, direction and size? */
@@ -534,7 +538,9 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const b = areaOf(l.left);
     if (a !== 'fields' && b !== 'fields' && a !== 'meadow') return out;
     // Hedges and trees between the fields.
-    for (let s = 5; s < l.length - 5; s += 4.3) {
+    const first = turning(l.a) ? TURN + 2.5 : 5;
+    const last = l.length - (turning(l.b) ? TURN + 2.5 : 5);
+    for (let s = first; s < last; s += 4.3) {
       const [, , dx, dz] = spot(s, 0);
       if (rng.chance(0.62)) drop('hedge', s, 0, -dz, dx, rng.pick(LEAVES));
       else if (rng.chance(0.25)) drop('tree', s, 0, 0, 1, rng.pick(LEAVES), rng.range(0.9, 1.3));

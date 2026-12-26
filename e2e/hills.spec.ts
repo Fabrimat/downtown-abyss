@@ -61,6 +61,10 @@ const SHOTS: Shot[] = [
   { name: 'fall-boat', at: 'quay', mass: 1500, eats: 'boat' },
   { name: 'quay', at: 'quay', mass: 900, wait: 1 },
   { name: 'bridge', at: 'bridge', mass: 900, wait: 1 },
+  { name: 'end-road', at: 'road-end', mass: 60, wait: 1 },
+  { name: 'end-road-wide', at: 'road-end', mass: 900, size: LANDSCAPE, wait: 1 },
+  { name: 'end-rail', at: 'rail-end', mass: 60, wait: 1 },
+  { name: 'end-rail-wide', at: 'rail-end', mass: 900, size: LANDSCAPE, wait: 1 },
 ];
 
 const only = process.env['SHOT']?.split(',');

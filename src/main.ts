@@ -263,7 +263,10 @@ function boot(): void {
     },
     crashed(x, z, v) {
       view.crash(x, z);
-      if (mode === 'play' && near(x, z)) sound.crash(v > 6);
+      if (mode !== 'play') return;
+      // Tin, not a falling helicopter: further off, and softer when it was slow.
+      const at = from(x, z);
+      sound.play('crash', { ...at, far: at.far + (v > 6 ? 0.5 : 0.8) });
     },
     closing(on) {
       if (on && mode === 'play') buzz([40, 60, 40]);

@@ -7,7 +7,7 @@ import { NODE } from '../terrain';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
 import { along, away, offset, slice, triangles, type Pts } from './shape';
-import { WALK, clearance, junction } from './streets';
+import { TURN, turning, WALK, clearance, junction } from './streets';
 
 export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
@@ -412,6 +412,7 @@ export function paintNode(g: Painter, n: Node): void {
     if (l.half > half) half = l.half;
     if (paved(l)) town = true;
   }
+  if (turning(n)) half = TURN;
   if (town) g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
   const lane = roads.every((l) => l.kind === 'lane');
   g.disc(n.x, n.z, half, LAYER.road, lane ? SURFACE.loose : SURFACE.asphalt, lane ? TRACK : ASPHALT);

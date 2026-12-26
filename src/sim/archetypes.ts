@@ -68,6 +68,7 @@ const rows = {
   container: ['Shipping container', 'street', 6.4, 2.6, 2.5, S],
   containers: ['Container stack', 'street', 6.4, 5.2, 5.2, S],
   gate: ['Crossing barrier', 'rail', 0.7, 2.6, 0.7],
+  buffers: ['Buffer stop', 'rail', 2.9, 1.7, 1.6, S],
   // People
   person: ['Pedestrian', 'people', 0.55, 1.75, 0.5],
   jogger: ['Jogger', 'people', 0.55, 1.8, 0.55],

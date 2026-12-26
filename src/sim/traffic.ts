@@ -17,7 +17,7 @@ import type { Halt } from './halts';
 import { ROOM, type People } from './people';
 import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
-import { laneAt, ride, type Arm, type Junction } from './plan/streets';
+import { laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
 import { signalPhase } from './signals';
 import { State, type Obj, type World } from './world';
 
@@ -346,6 +346,15 @@ export class Traffic {
     [this.bx, this.bz, this.bdx, this.bdz] = ride(next, c.nextDir, to, laneAt(next, c.nextLane));
     const d = Math.hypot(this.bx - this.ax, this.bz - this.az);
     this.pull = c.way === 2 ? Math.max(3.5, d) : d * 0.4;
+    if (c.way === 2 && turning(c.ahead)) {
+      // Once round the turning circle: out to the right, and back from the left.
+      const [x, z] = [this.adx, this.adz];
+      this.adx = x * 0.8 - z * 0.6;
+      this.adz = z * 0.8 + x * 0.6;
+      this.bdx = -x * 0.8 - z * 0.6;
+      this.bdz = -z * 0.8 + x * 0.6;
+      this.pull = 11;
+    }
   }
 
   /** Works out the way through the junction and its length. */

@@ -15,7 +15,7 @@ import { ROADS, type Block, type Line, type Node } from './net';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, stations } from './rails';
 import { along, away, inside, type Pts } from './shape';
-import { WALK, junction, type Junction } from './streets';
+import { TURN, turning, WALK, junction, type Junction } from './streets';
 
 export type { Item } from './fill';
 
@@ -267,6 +267,15 @@ export class Cutter {
     }
     for (const n of knots) {
       const j = this.junction(n);
+      const rails = n.lines.filter((l) => l.kind === 'rail');
+      if (rails.length === 1) {
+        // The end of the line. The buffers look at the train.
+        const [l] = rails as [Line];
+        const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
+        const f = l.a === n ? 1 : -1;
+        const it: Item = { arch: ARCH.buffers, x: n.x - dx * f * 0.8, z: n.z - dz * f * 0.8, yaw: Math.atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
+        if (here(it)) items.push(it);
+      }
       if (!j.signal && !j.rail) continue;
       for (const p of fillNode(j)) {
         if (!here(p.item)) continue;
@@ -396,6 +405,7 @@ export class Cutter {
   private grow(out: Tile, blocks: readonly { block: Block; area: Area }[], near: readonly Line[], decks: readonly Pts[], climbs: readonly Way[]): void {
     const { land, plan } = this;
     const { seed } = plan;
+    const ends = near.flatMap((l) => [l.a, l.b]).filter((n) => turning(n));
     for (let a = 0; a < CELLS; a++) {
       for (let b = 0; b < CELLS; b++) {
         const i = out.cx * CELLS + a;
@@ -414,6 +424,7 @@ export class Cutter {
         if (climbs.some((c) => away(c.path, x, z) < 3.4 + r || c.items.some((q) => Math.hypot(q.x - x, q.z - z) < r + q.arch.w * 0.6 + 0.6))) continue;
         if (decks.some((p) => away(p, x, z) < 3.4 + r)) continue;
         if (near.some((l) => away(l.pts, x, z) < room(l) + r * 0.6)) continue;
+        if (ends.some((n) => Math.hypot(n.x - x, n.z - z) < TURN + 1 + r)) continue;
         if (this.fill(home.block, home.area).boxes.some((q) => {
           const dx = x - q.x;
           const dz = z - q.z;

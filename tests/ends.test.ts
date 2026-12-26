@@ -1,0 +1,64 @@
+/** Nothing just stops: every road goes on or ends in a turning circle, every railway at its buffers. */
+import { expect, test } from 'vitest';
+import { Cutter } from '../src/sim/plan/chunk';
+import { Land } from '../src/sim/plan/land';
+import { ROADS, type Node } from '../src/sim/plan/net';
+import { Plan } from '../src/sim/plan/plan';
+import { away } from '../src/sim/plan/shape';
+import { TURN, turning } from '../src/sim/plan/streets';
+import { CH } from '../src/sim/terrain';
+
+/** Near the start and far away, in many worlds. More with SURVEY=200. */
+const SEEDS = [1, 7, 11, 31, 334, 1234, ...Array.from({ length: Number(process.env.SURVEY ?? 10) }, (_, k) => 2000 + k)];
+
+test('no road and no railway ends in nothing', () => {
+  const bad: string[] = [];
+  let circles = 0;
+  let buffers = 0;
+  for (const seed of SEEDS) {
+    const plan = new Plan(seed);
+    const cutter = new Cutter(plan, new Land(plan));
+    const far = seed % 2 ? [0, 0] : [((seed * 7919) % 2001) - 1000, ((seed * 104729) % 2001) - 1000];
+    const [ci, cj] = far as [number, number];
+    // One ring more than is looked at, so that nothing is missing on the far side of a border.
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) plan.face(ci + i, cj + j);
+    const nodes = new Set<Node>();
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        for (const l of plan.lines(plan.face(ci + i, cj + j))) {
+          nodes.add(l.a);
+          nodes.add(l.b);
+        }
+      }
+    }
+    for (const n of nodes) {
+      const at = `seed ${seed} at ${n.x.toFixed(0)},${n.z.toFixed(0)}`;
+      const roads = n.lines.filter((l) => ROADS[l.kind]);
+      const rails = n.lines.filter((l) => l.kind === 'rail');
+      if (rails.length === 1) {
+        buffers++;
+        if (roads.length > 0) bad.push(`${at}: rails run into a road`);
+        const { items } = cutter.cut(Math.floor(n.x / CH), Math.floor(n.z / CH));
+        const near = items.some((it) => it.arch.key === 'buffers' && Math.hypot(it.x - n.x, it.z - n.z) < 2);
+        // Close to the border of a square they may stand in the next one.
+        const inner = [n.x, n.z].every((v) => Math.abs(v / CH - Math.round(v / CH)) * CH > 1);
+        if (inner && !near) bad.push(`${at}: rails without buffers`);
+      }
+      if (roads.length === 1) {
+        circles++;
+        if (!turning(n)) bad.push(`${at}: a ${roads[0]!.kind} ends at rails`);
+        if (roads[0]!.length < TURN) bad.push(`${at}: a stump of ${roads[0]!.length.toFixed(0)} m`);
+        // The circle needs dry and free ground all around.
+        const around = new Set(n.lines.flatMap((l) => [l.left, l.right]).flatMap((b) => (b ? b.ring.map((s) => s.line) : [])));
+        for (const l of around) {
+          if (l === roads[0] || l.kind === 'edge') continue;
+          if (away(l.pts, n.x, n.z) < l.half + TURN) bad.push(`${at}: the circle lies on a ${l.kind}`);
+        }
+      }
+    }
+  }
+  expect(bad).toEqual([]);
+  // There are some of both, or the test would prove nothing.
+  expect(circles).toBeGreaterThan(20);
+  expect(buffers).toBeGreaterThan(5);
+}, 240_000);

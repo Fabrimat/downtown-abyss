@@ -6,7 +6,7 @@ export const SAVE_KEY = 'downtown-abyss';
 export const SAVE_VERSION = 1;
 export const MAX_RECORDS = 5;
 /** Goes up when the same city name starts to build a different city. */
-export const WORLD = 2;
+export const WORLD = 3;
 
 export interface Settings {
   sound: number;

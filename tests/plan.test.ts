@@ -165,10 +165,11 @@ describe.each(SEEDS)('world %i', (seed) => {
       for (const l of linesOf(f)) {
         if (l.kind !== 'rail') continue;
         for (const n of [l.a, l.b]) {
-          const roadsOnly = n.lines.filter((q) => q.kind === 'rail').length < 2;
+          const last = n.lines.filter((q) => q.kind === 'rail').length < 2;
           const inner = PLACES.some(([i, j]) => Math.abs(f.i - i) < R && Math.abs(f.j - j) < R);
           const [hx, hz] = plan.macro.junction(plan.macro.site(f.i, f.j));
-          if (inner && roadsOnly && dist(n.x, n.z, hx, hz) > 1) bad.push(`${where(f, n.x, n.z)} loose end`);
+          // A line may only end at its buffers, a little before the middle of the face.
+          if (inner && last && dist(n.x, n.z, hx, hz) > 40) bad.push(`${where(f, n.x, n.z)} loose end`);
         }
       }
     }
