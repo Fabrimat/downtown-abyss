@@ -1,0 +1,66 @@
+/** Hand-drawn line icons on a 24 pixel grid. */
+import type { Category } from '../sim/archetypes';
+import type { Area } from '../sim/plan/face';
+
+export const svg = (body: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+
+/** Signs that the map also draws on its canvas, so each of them is one single path. */
+export const DISTRICT_PATH: Record<Area, string> = {
+  suburbs: 'M4 12l8-7 8 7M6.500 10.500V20h11v-9.500M10.500 20v-5h3v5',
+  oldtown: 'M7 20V9l5-6 5 6v11zM12 3v3M10.500 20v-4a1.500 1.500 0 0 1 3 0v4M10.500 11h3',
+  park: 'M12 21v-8M12 14a5 5 0 0 1-4.600-7A4.800 4.800 0 0 1 12 3a4.800 4.800 0 0 1 4.600 4A5 5 0 0 1 12 14zM7 21h10',
+  downtown: 'M4 21V10h6v11M10 21V3h8v18M13 7h2M13 11h2M13 15h2M3 21h18',
+  harbour: 'M12 8v13M12 3a2.500 2.500 0 0 1 0 5a2.500 2.500 0 0 1 0-5M8 11.500h8M4 14c.500 4.500 4 7 8 7s7.500-2.500 8-7',
+  industrial: 'M3 20V11l5 3v-3l5 3v-3l3 2V4h4v16zM7 17h2M12 17h2',
+  mountain: 'M2 20L9 6l4 8 2.500-4L22 20zM6.500 11l2.500 1.500 2.300-1.700',
+  village: 'M2 20v-7l5-4 5 4v7zM12 20V9l5-6 5 6v11zM17 3v4M5.500 20v-4h3v4M15.500 20v-4h3v4',
+  fields: 'M2 20c4-9 4-9 5-14M9 20c1-8 1-9 2-14M15 20c0-8 0-9-1-14M22 20c-3-9-4-10-5-14M3 6h18',
+  meadow: 'M12 21v-9M12 12a3 3 0 0 1 0-6a3 3 0 0 1 0 6M12 18c-3 0-5-2-5-4M12 18c3 0 5-2 5-4M4 21h16',
+  forest: 'M8 21v-4M8 17H3l3-5H4l4-7 4 7h-2l3 5zM17 21v-3M17 18h-3.500M17 18h4l-2.500-4H20l-3-6-2.500 5',
+  shore: 'M3 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0M12 14V6M12 6c-4 0-6 2-7 5h14c-1-3-3-5-7-5',
+  water: 'M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
+};
+
+export const MAP_PATH = {
+  station: 'M7 4h10l1 3v8l-2 2H8l-2-2V7zM6 11h12M9 21l1.500-4M15 21l-1.500-4',
+  event: 'M12 3l2.600 5.800 6.200.600-4.700 4.200 1.400 6.200L12 16.500l-5.500 3.300 1.400-6.200-4.700-4.200 6.200-.600z',
+  mixer: 'M3 16V9h4v7M3 16h18M9 13l2-6 9 2v5zM7 19.500a1.500 1.500 0 0 1 0-3a1.500 1.500 0 0 1 0 3M17 19.500a1.500 1.500 0 0 1 0-3a1.500 1.500 0 0 1 0 3',
+  heli: 'M5 5h14M12 5v4M8 9h6a5 5 0 0 1 5 5v1h-9a4 4 0 0 1-4-4L3 9.500M9 19h10M12 15v4M16 15v4',
+} as const;
+
+export const CATEGORY_ICON: Record<Category, string> = {
+  street: svg('<path d="M9 21V10a3 3 0 0 1 6 0v11M6 21h12M6.5 13.5h11M10 7V4h4v3"/>'),
+  people: svg('<circle cx="12" cy="5.5" r="2.7"/><path d="M12 9.5v6M7 12.5l5-2.5 5 2.5M8.5 21l3.5-5.5 3.5 5.5"/>'),
+  nature: svg('<path d="M12 21v-7M12 14a5 5 0 0 1-4.6-7A4.8 4.8 0 0 1 12 3a4.8 4.8 0 0 1 4.6 4A5 5 0 0 1 12 14zM12 18l3-2"/>'),
+  vehicles: svg('<path d="M3 16v-4l3-1 2-4h8l2 4 3 1v4z"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.500" cy="17" r="2"/>'),
+  rail: svg('<path d="M7 3h10l1 4v8l-2 2H8l-2-2V7zM6 11h12M9 21l1.500-4M15 21l-1.500-4"/>'),
+  buildings: svg('<path d="M4 21V9l6-4v16M10 21V3h10v18zM13.500 7h3M13.500 11h3M13.500 15h3"/>'),
+  civic: svg('<path d="M12 3L4 20h16zM8 14h8M10 9.500h4"/>'),
+};
+
+export const CATEGORY_NAME: Record<Category, string> = {
+  street: 'Street clutter',
+  people: 'People',
+  nature: 'Greenery',
+  vehicles: 'Vehicles',
+  rail: 'Rail',
+  buildings: 'Buildings',
+  civic: 'Department property',
+};
+
+export const ICON = {
+  pause: svg('<path d="M8.500 5v14M15.500 5v14"/>'),
+  gulp: svg('<path d="M4 8c2 5 5 7 8 7s6-2 8-7M7 11l1 3M12 12.500V16M17 11l-1 3M9 4l3 3 3-3"/>'),
+  back: svg('<path d="M14.500 5L7.500 12l7 7"/>'),
+  close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  minus: svg('<path d="M5 12h14"/>'),
+  /** A folded sheet. */
+  map: svg('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'),
+  legend: svg('<path d="M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h10"/>'),
+  /** The hole itself, in cross hairs. */
+  home: svg('<circle cx="12" cy="12" r="5"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4"/>'),
+  course: svg('<path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/>'),
+  flag: svg('<path d="M7 21V4l11 4-11 4"/>'),
+  lock: svg('<path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>'),
+};

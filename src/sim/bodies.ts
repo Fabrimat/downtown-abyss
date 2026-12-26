@@ -1,0 +1,351 @@
+/**
+ * Small rigid body solver for the few objects at the edge of the hole.
+ * Each body is a box whose eight corners collide with a ground plane that has a
+ * round opening. Tipping over the rim needs no special case: corners above the
+ * opening are simply not supported.
+ *
+ * All of this happens in ground space, where the land is level. What a slope does is pull:
+ * it adds the part of gravity that points downhill to everything that rests on the ground.
+ */
+import { clamp, damp, smoothstep } from '../core/math';
+import { State, type Obj, type World } from './world';
+
+export interface HoleShape {
+  x: number;
+  z: number;
+  r: number;
+  vx: number;
+  vz: number;
+}
+
+export class Body {
+  obj!: Obj;
+  active = false;
+  /** Centre of mass. */
+  px = 0;
+  py = 0;
+  pz = 0;
+  vx = 0;
+  vy = 0;
+  vz = 0;
+  wx = 0;
+  wy = 0;
+  wz = 0;
+  hx = 0;
+  hy = 0;
+  hz = 0;
+  /** Inverse of the (isotropic) moment of inertia, for unit mass. */
+  invI = 0;
+  age = 0;
+  /** Seconds since its middle went over the opening, or -1. */
+  caught = -1;
+  eaten = false;
+  /** Slope of the land underneath, and whether this is something that rolls down it. */
+  gx = 0;
+  gz = 0;
+  rolls = false;
+}
+
+export const MAX_BODIES = 110;
+/** Steeper than this, round things roll. */
+const ROLL = 0.08;
+/** Seconds of rolling before the ground starts to hold a stone back. */
+const ROLL_TIME = 5;
+
+export class Bodies {
+  readonly list: Body[] = [];
+  /** Extra inward pull on edible bodies, set while gulping. */
+  pull = 1;
+  gulp = 0;
+
+  constructor(
+    private readonly world: World,
+    private readonly onSwallowed: (o: Obj) => void,
+  ) {
+    for (let i = 0; i < MAX_BODIES; i++) this.list.push(new Body());
+  }
+
+  get count(): number {
+    let n = 0;
+    for (const b of this.list) if (b.active) n++;
+    return n;
+  }
+
+  /** Hands an object over to the solver. Returns null when all bodies are busy. */
+  add(o: Obj, vx = 0, vz = 0): Body | null {
+    let b: Body | null = null;
+    for (const c of this.list) {
+      if (!c.active) {
+        b = c;
+        break;
+      }
+    }
+    b ??= this.hurry();
+    if (!b) return null;
+    this.world.detach(o);
+    o.state = State.Loose;
+    const a = o.arch;
+    b.obj = o;
+    b.active = true;
+    b.hx = Math.max(0.12, (a.w * o.sx) / 2);
+    b.hy = Math.max(0.1, (a.h * o.sy) / 2);
+    b.hz = Math.max(0.12, (a.d * o.sz) / 2);
+    // Base centre to centre of mass: rotate (0, hy, 0) by the orientation.
+    b.px = o.x + 2 * (o.qx * o.qy - o.qw * o.qz) * b.hy;
+    b.py = o.y + (1 - 2 * (o.qx * o.qx + o.qz * o.qz)) * b.hy;
+    b.pz = o.z + 2 * (o.qy * o.qz + o.qw * o.qx) * b.hy;
+    b.vx = vx;
+    b.vy = 0;
+    b.vz = vz;
+    b.wx = b.wy = b.wz = 0;
+    b.invI = 3 / (b.hx * b.hx + b.hy * b.hy + b.hz * b.hz);
+    b.age = 0;
+    b.caught = -1;
+    b.eaten = false;
+    return b;
+  }
+
+  /** Makes room: whatever has fallen deepest, and has been counted, is gone a little early. */
+  private hurry(): Body | null {
+    let deepest: Body | null = null;
+    for (const b of this.list) if (b.eaten && b.py + Math.max(b.hx, b.hy, b.hz) < 0 && (!deepest || b.py < deepest.py)) deepest = b;
+    if (deepest) {
+      deepest.active = false;
+      this.world.destroy(deepest.obj);
+    }
+    return deepest;
+  }
+
+  step(dt: number, hole: HoleShape, bite: number): void {
+    const sub = dt > 0.018 ? 2 : 1;
+    for (const b of this.list) {
+      if (!b.active) continue;
+      const { land } = this.world;
+      land.slope(b.px, b.pz);
+      b.gx = land.gx;
+      b.gz = land.gz;
+      b.rolls = b.obj.arch.round && b.caught < 0 && b.gx * b.gx + b.gz * b.gz > ROLL * ROLL;
+      // Whatever stood upright settles onto the slope, or into the shaft, as it falls over.
+      b.obj.lean = Math.min(1, b.obj.lean + dt * 1.8);
+      for (let k = 0; k < sub; k++) this.integrate(b, dt / sub, hole, bite);
+      this.finish(b, hole);
+    }
+  }
+
+  clear(): void {
+    for (const b of this.list) {
+      if (b.active) {
+        b.active = false;
+        this.world.destroy(b.obj);
+      }
+    }
+  }
+
+  private integrate(b: Body, dt: number, hole: HoleShape, bite: number): void {
+    const o = b.obj;
+    const R = hole.r;
+    b.age += dt;
+
+    let dx = hole.x - b.px;
+    let dz = hole.z - b.pz;
+    let dist = Math.hypot(dx, dz);
+    const edible = o.need <= R * bite;
+    const inward = 1 / Math.max(dist, 0.001);
+    // The gulp that could hold it is over and the hole has moved on. The next gulp must not haul it across the city.
+    if (!edible && b.caught >= 0 && b.py > 0 && dist > R) b.caught = -1;
+    if (edible && b.caught < 0 && dist < R * 0.86) {
+      // Over the edge. Lean toward the opening; heavy, tall things lean slowly.
+      b.caught = 0;
+      const lean = 2.6 / (1 + b.hy * 0.12);
+      b.wx += dz * inward * lean;
+      b.wz -= dx * inward * lean;
+    }
+    const g = 15 + 1.7 * R;
+    b.vy -= g * (b.caught >= 0 ? 1.35 : 1) * dt;
+    if (b.caught < 0 && (b.gx !== 0 || b.gz !== 0) && b.py < Math.max(b.hx, b.hy, b.hz) + 0.3) {
+      const a = (g / (1 + b.gx * b.gx + b.gz * b.gz)) * dt;
+      b.vx -= b.gx * a;
+      b.vz -= b.gz * a;
+      if (b.rolls) {
+        const drag = 1 - damp(0.5 + Math.max(0, b.age - ROLL_TIME) * 6, dt);
+        b.vx *= drag;
+        b.vz *= drag;
+        // Rolling without slipping.
+        const k = damp(9, dt) / Math.max(0.2, Math.min(b.hx, b.hy, b.hz));
+        const keep = 1 - damp(9, dt);
+        b.wx = b.wx * keep + b.vz * k;
+        b.wz = b.wz * keep - b.vx * k;
+      }
+    }
+    if (edible) {
+      if (b.caught >= 0) {
+        // The hole moves quickly: whatever it caught travels with it.
+        b.caught += dt;
+        const k = damp(11, dt);
+        b.vx += (hole.vx + dx * 2.6 - b.vx) * k;
+        b.vz += (hole.vz + dz * 2.6 - b.vz) * k;
+      } else {
+        const range = R * (1.05 + 0.18 * this.pull) + this.gulp * (R * 1.5 + 4);
+        if (dist < range + Math.min(o.reach, R) * 0.5) {
+          const a = (5 + R * 1.6) * this.pull + this.gulp * (26 + R * 3);
+          b.vx += dx * inward * a * dt;
+          b.vz += dz * inward * a * dt;
+        }
+      }
+    }
+
+    // The footprint that collides narrows as the centre of mass crosses the rim, so
+    // something that counts as edible can never get stuck across the opening.
+    let squeeze = 1;
+    if (edible) {
+      const fit = Math.min(1, (0.72 * R) / Math.hypot(b.hx, b.hz));
+      squeeze = 1 + (fit - 1) * smoothstep(1.0, 0.55, dist / R);
+    }
+
+    const { qx, qy, qz, qw } = o;
+    // Rotation matrix rows.
+    const m00 = 1 - 2 * (qy * qy + qz * qz);
+    const m01 = 2 * (qx * qy - qw * qz);
+    const m02 = 2 * (qx * qz + qw * qy);
+    const m10 = 2 * (qx * qy + qw * qz);
+    const m11 = 1 - 2 * (qx * qx + qz * qz);
+    const m12 = 2 * (qy * qz - qw * qx);
+    const m20 = 2 * (qx * qz - qw * qy);
+    const m21 = 2 * (qy * qz + qw * qx);
+    const m22 = 1 - 2 * (qx * qx + qy * qy);
+    let lift = 0;
+    let shoveX = 0;
+    let shoveZ = 0;
+    for (let c = 0; c < 8; c++) {
+      const lx = (c & 1 ? b.hx : -b.hx) * squeeze;
+      const ly = c & 2 ? b.hy : -b.hy;
+      const lz = (c & 4 ? b.hz : -b.hz) * squeeze;
+      const rx = m00 * lx + m01 * ly + m02 * lz;
+      const ry = m10 * lx + m11 * ly + m12 * lz;
+      const rz = m20 * lx + m21 * ly + m22 * lz;
+      const y = b.py + ry;
+      if (y >= 0) continue;
+      const ex = b.px + rx - hole.x;
+      const ez = b.pz + rz - hole.z;
+      const d = Math.hypot(ex, ez);
+      if (d < R) continue;
+      // Velocity of the corner.
+      const cvx = b.vx + b.wy * rz - b.wz * ry;
+      const cvy = b.vy + b.wz * rx - b.wx * rz;
+      const cvz = b.vz + b.wx * ry - b.wy * rx;
+      if (b.py > 0) {
+        // Ground: push up, with friction. The rim gives way shortly after the fall begins.
+        if (b.caught > 0.16) continue;
+        if (cvy < 0) {
+          const arm = rx * rx + rz * rz;
+          const j = (-1.12 * cvy) / (1 + arm * b.invI);
+          b.vy += j;
+          b.wx += -rz * j * b.invI;
+          b.wz += rx * j * b.invI;
+          const slip = Math.hypot(cvx, cvz);
+          if (slip > 0.001) {
+            const grip = b.rolls || (edible && this.gulp > 0) ? 0.08 : 0.55;
+            const f = Math.min(grip * j, slip / (1 + (ry * ry + arm) * b.invI)) / slip;
+            const fx = -cvx * f;
+            const fz = -cvz * f;
+            b.vx += fx;
+            b.vz += fz;
+            b.wx += ry * fz * b.invI;
+            b.wy += (rz * fx - rx * fz) * b.invI;
+            b.wz += -ry * fx * b.invI;
+          }
+        }
+        lift = Math.max(lift, Math.min(0.06 + R * 0.01, -y * 0.35));
+      } else {
+        // Wall of the shaft: push toward the axis.
+        const nx = -ex / d;
+        const nz = -ez / d;
+        const vn = cvx * nx + cvz * nz;
+        if (vn < 0) {
+          const tx = -ry * nz;
+          const ty = rx * -nz + rz * nx;
+          const tz = ry * nx;
+          const arm = tx * tx + ty * ty + tz * tz;
+          const j = (-1.2 * vn) / (1 + arm * b.invI);
+          b.vx += nx * j;
+          b.vz += nz * j;
+          b.wx += ry * nz * j * b.invI;
+          b.wy += (rz * nx - rx * nz) * j * b.invI;
+          b.wz += -ry * nx * j * b.invI;
+        }
+        const pen = Math.min(d - R, R * 0.2);
+        if (pen * nx * nx + pen * nz * nz > shoveX * shoveX + shoveZ * shoveZ) {
+          shoveX = nx * pen * 0.4;
+          shoveZ = nz * pen * 0.4;
+        }
+      }
+    }
+    b.py += lift;
+    b.px += shoveX;
+    b.pz += shoveZ;
+
+    // Integrate. Spin is capped so nothing turns into a propeller.
+    const spin = Math.hypot(b.wx, b.wy, b.wz);
+    const cap = 7 / (1 + b.hy * 0.05);
+    const s = spin > cap ? cap / spin : 1;
+    b.wx *= s * 0.996;
+    b.wy *= s * 0.985;
+    b.wz *= s * 0.996;
+    b.px += b.vx * dt;
+    b.py += b.vy * dt;
+    b.pz += b.vz * dt;
+    const hx = b.wx * dt * 0.5;
+    const hy = b.wy * dt * 0.5;
+    const hz = b.wz * dt * 0.5;
+    let nx = qx + hx * qw + hy * qz - hz * qy;
+    let ny = qy + hy * qw + hz * qx - hx * qz;
+    let nz = qz + hz * qw + hx * qy - hy * qx;
+    let nw = qw - hx * qx - hy * qy - hz * qz;
+    const inv = 1 / Math.hypot(nx, ny, nz, nw);
+    nx *= inv;
+    ny *= inv;
+    nz *= inv;
+    nw *= inv;
+    o.qx = nx;
+    o.qy = ny;
+    o.qz = nz;
+    o.qw = nw;
+    dx = hole.x - b.px;
+    dz = hole.z - b.pz;
+    dist = Math.hypot(dx, dz);
+    // The ground closes behind the hole: whatever is already below stays inside.
+    if (b.py < -0.1 && dist > R * 0.9) {
+      const over = clamp(dist - R * 0.9, 0, R);
+      b.px += (dx / dist) * over;
+      b.pz += (dz / dist) * over;
+    }
+  }
+
+  private finish(b: Body, hole: HoleShape): void {
+    const o = b.obj;
+    // Back from centre of mass to base centre.
+    o.x = b.px - 2 * (o.qx * o.qy - o.qw * o.qz) * b.hy;
+    o.y = b.py - (1 - 2 * (o.qx * o.qx + o.qz * o.qz)) * b.hy;
+    o.z = b.pz - 2 * (o.qy * o.qz + o.qw * o.qx) * b.hy;
+    if (!b.eaten && b.py < -Math.min(b.hy * 0.4, hole.r * 0.5) - 0.12) {
+      b.eaten = true;
+      this.onSwallowed(o);
+    }
+    if (b.py < -(hole.r * 1.9 + Math.max(b.hy, b.hx, b.hz))) {
+      b.active = false;
+      this.world.destroy(o);
+      return;
+    }
+    if (!b.eaten && b.age > 0.6) {
+      const dist = Math.hypot(b.px - hole.x, b.pz - hole.z);
+      const still = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.25 && b.wx * b.wx + b.wy * b.wy + b.wz * b.wz < 0.1;
+      const far = dist > hole.r + o.reach + 1.5;
+      if (far && (still || b.age > 8)) {
+        b.active = false;
+        o.y = Math.max(o.y, -0.05);
+        this.world.abandon(o);
+      }
+    }
+    this.world.stage.moved(o);
+  }
+}

@@ -1,0 +1,905 @@
+/** One run of the game. Knows nothing about drawing, sound or input devices. */
+import { TAU, clamp, damp, smoothstep } from '../core/math';
+import { Rng, hash } from '../core/rng';
+import { ARCH, MENU, type Category } from './archetypes';
+import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
+import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
+import { Crews, type Patch } from './crews';
+import { CH } from './terrain';
+import type { Area } from './plan/face';
+import type { Node } from './plan/net';
+import type { Plan } from './plan/plan';
+import { corner } from './plan/streets';
+import type { Lens } from './lens';
+import { MUTATIONS, baseTraits, offer, traitsOf, type Mutation, type Traits } from './mutations';
+import { People } from './people';
+import {
+  CLOSING_TIME,
+  PERSON_RATIO,
+  Chain,
+  attentionDecay,
+  attentionGain,
+  canSwallow,
+  climb,
+  drainRate,
+  feedOf,
+  massForLevel,
+  massOf,
+  radiusForMass,
+  scoreFor,
+  speedFor,
+} from './rules';
+import { Traffic } from './traffic';
+import { Trains, type Train } from './trains';
+import { NULL_STAGE, State, World, type Obj, type Stage } from './world';
+
+export type CityEvent = 'rush' | 'party' | 'gravy';
+
+/** Everything the outside world may react to. */
+export interface GameHooks {
+  /** `people` is how many of them went down: the object itself, or everybody inside it. */
+  swallowed(o: Obj, points: number, multiplier: number, ratio: number, people: number): void;
+  squareMeal(bonus: number): void;
+  levelUp(level: number): void;
+  menu(label: string): void;
+  district(d: Area): void;
+  attention(level: number, up: boolean): void;
+  cityEvent(e: CityEvent): void;
+  gulp(ok: boolean): void;
+  tremor(): void;
+  pour(x: number, z: number, tx: number, tz: number, time: number, r: number): void;
+  splat(p: Patch): void;
+  /** Cement goes back to the mixer at (x, z). */
+  returned(p: Patch, x: number, z: number, points: number): void;
+  lidAim(lid: Lid): void;
+  lidLanded(lid: Lid, how: Landing): void;
+  hooked(big: boolean): void;
+  snapped(big: boolean): void;
+  /** The helicopter is in the hole. */
+  downed(big: boolean, points: number): void;
+  corkBite(left: number): void;
+  siege(event: SiegeEvent, points: number): void;
+  /** The Department left something useful behind: cards without a new level. */
+  gift(): void;
+  scream(n: number): void;
+  /** A vehicle ran into somebody. */
+  knocked(x: number, z: number): void;
+  honk(x: number, z: number): void;
+  closing(on: boolean): void;
+  dawn(day: number): void;
+  over(): void;
+}
+
+/** Where a run may begin. */
+const BUSY: ReadonlySet<Area> = new Set<Area>(['suburbs', 'oldtown', 'downtown']);
+
+const noop = (): void => undefined;
+export const NO_HOOKS: GameHooks = {
+  swallowed: noop,
+  squareMeal: noop,
+  levelUp: noop,
+  menu: noop,
+  district: noop,
+  attention: noop,
+  cityEvent: noop,
+  gulp: noop,
+  tremor: noop,
+  pour: noop,
+  splat: noop,
+  lidAim: noop,
+  lidLanded: noop,
+  returned: noop,
+  hooked: noop,
+  snapped: noop,
+  downed: noop,
+  corkBite: noop,
+  siege: noop,
+  gift: noop,
+  scream: noop,
+  knocked: noop,
+  honk: noop,
+  closing: noop,
+  dawn: noop,
+  over: noop,
+};
+
+export interface GameOptions {
+  seed: number;
+  stage?: Stage;
+  hooks?: GameHooks;
+  /** Start position in metres. */
+  x?: number;
+  z?: number;
+  mass?: number;
+  /** Fraction of the usual crowd and traffic. */
+  density?: number;
+  /** No hunger: the run goes on until the player ends it. */
+  relaxed?: boolean;
+}
+
+export const DAY_LENGTH = 180;
+/** Objects smaller than this fraction of the hole are neither drawn nor counted. They shrink before that, see the stage. */
+export const CRUMB = 0.0155;
+/** Slope on which a passing hole sets stones rolling. */
+const ROLLING = 0.14;
+/** Most chunks remembered as visited. */
+export const TRAIL = 4000;
+/** Runs start in the morning. */
+const DAWN_OFFSET = 0.12;
+
+/** Chunks a hole has been under. The oldest are forgotten first, so an endless run stays small. */
+export class Trail {
+  private readonly seen = new Set<number>();
+  private last = NaN;
+
+  private key(cx: number, cz: number): number {
+    return (cx + 0x1000000) * 0x2000000 + cz + 0x1000000;
+  }
+
+  has(cx: number, cz: number): boolean {
+    return this.seen.has(this.key(cx, cz));
+  }
+
+  get size(): number {
+    return this.seen.size;
+  }
+
+  mark(cx: number, cz: number): void {
+    const k = this.key(cx, cz);
+    if (k === this.last) return;
+    this.last = k;
+    this.seen.delete(k);
+    this.seen.add(k);
+    if (this.seen.size > TRAIL) for (const old of this.seen) return void this.seen.delete(old);
+  }
+}
+
+export interface Beacon {
+  active: boolean;
+  x: number;
+  z: number;
+  follow: Obj | null;
+  time: number;
+}
+
+export class Game {
+  readonly seed: number;
+  readonly relaxed: boolean;
+  readonly plan: Plan;
+  readonly world: World;
+  readonly bodies: Bodies;
+  readonly traffic: Traffic;
+  readonly trains: Trains;
+  readonly people: People;
+  readonly crews: Crews;
+  readonly chain = new Chain();
+  readonly owned = new Map<string, number>();
+  readonly beacon: Beacon = { active: false, x: 0, z: 0, follow: null, time: 0 };
+  readonly counts: Record<Category, number> = { street: 0, people: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
+  readonly trail = new Trail();
+  /** Those of `counts.people` who were inside something. */
+  aboard = 0;
+  traits: Traits = baseTraits();
+  hooks: GameHooks;
+
+  /** The hole. */
+  readonly hole: HoleShape = { x: 0, z: 0, r: 1, vx: 0, vz: 0 };
+  time = 0;
+  mass = 0;
+  hunger = 100;
+  /** Seconds left before a starving hole closes. */
+  closing = CLOSING_TIME;
+  score = 0;
+  level = 1;
+  attention = 0;
+  meals = 0;
+  /** Helicopters dragged down, and operations won. */
+  downs = 0;
+  corks = 0;
+  farthest = 0;
+  biggest = '';
+  private biggestNeed = 0;
+  over = false;
+  /** Waiting for the player to pick one of these. */
+  choice: Mutation[] | null = null;
+  /** The cards on offer are a gift, not a new level. */
+  gifted = false;
+  private gifts = 0;
+  private giftWait = 0;
+  gulpTime = 0;
+  gulpWait = 0;
+  stun = 0;
+  /** 0 to 1, how much cement is holding the hole back. */
+  stuck = 0;
+  /** Radius of the living and loaded area. Set by the camera. */
+  range = 90;
+  density: number;
+  rush = 0;
+  /** What the hole is in: the last one that has a name of its own. */
+  district: Area;
+  private menuIndex = 0;
+  private attentionStep = 0;
+  private eventWait = 38;
+  private lastEvent = -1;
+  private tremorWait = 7;
+  private sweep = 0;
+  private readonly startX: number;
+  private readonly startZ: number;
+  private readonly rng: Rng;
+
+  constructor(opts: GameOptions) {
+    this.seed = opts.seed;
+    this.relaxed = opts.relaxed ?? false;
+    this.hooks = opts.hooks ?? NO_HOOKS;
+    this.density = opts.density ?? 1;
+    this.rng = new Rng(hash(opts.seed, 99));
+    const rng = this.rng;
+    this.world = new World(opts.seed, opts.stage ?? NULL_STAGE);
+    this.plan = this.world.plan;
+    this.bodies = new Bodies(this.world, (o) => this.swallow(o));
+    this.traffic = new Traffic(this.world, rng);
+    this.trains = new Trains(this.world, rng);
+    this.people = new People(this.world, rng);
+    this.crews = new Crews(this.world, this.traffic, rng, {
+      pour: (...a) => this.hooks.pour(...a),
+      splat: (p) => this.hooks.splat(p),
+      lidAim: (l) => this.hooks.lidAim(l),
+      lidLanded: (l, how) => this.lidLanded(l, how),
+      returned: (p, c) => {
+        const points = 150 * this.level;
+        this.score += points;
+        this.attention = Math.max(0, this.attention - 0.25);
+        this.hooks.returned(p, c.obj.x, c.obj.z, points);
+      },
+      hooked: (big) => this.hooks.hooked(big),
+      snapped: (big) => this.hooks.snapped(big),
+      downed: (big) => this.downed(big),
+      corkBite: (left) => this.hooks.corkBite(left),
+      siege: (e) => this.siege(e),
+    });
+    const shove = (o: Obj, vx: number, vz: number): void => {
+      if (this.bodies.add(o, vx, vz)) return;
+      // No room in the solver. Cargo has to come down now, anything else can wait for the next push.
+      if (o.y > 0.3) {
+        o.y = 0;
+        o.z += Math.sign(vz) * 3.4;
+      }
+      if (!o.chunk) this.world.abandon(o);
+      this.world.stage.moved(o);
+    };
+    this.traffic.people = this.trains.people = this.people;
+    this.trains.traffic = this.traffic;
+    this.traffic.shove = this.trains.shove = shove;
+    this.traffic.onHonk = (x, z) => this.hooks.honk(x, z);
+    this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
+    // Born on the pavement corner of a block, next to a crossing.
+    const born = opts.x === undefined || opts.z === undefined ? this.birthplace() : [opts.x, opts.z];
+    this.startX = this.hole.x = born[0]!;
+    this.startZ = this.hole.z = born[1]!;
+    this.mass = opts.mass ?? 0;
+    this.hole.r = radiusForMass(this.mass);
+    while (this.mass >= massForLevel(this.level + 1)) this.level++;
+    while (this.menuIndex < MENU.length && MENU[this.menuIndex]!.need <= this.hole.r) this.menuIndex++;
+    this.district = this.world.cutter.areaAt(this.hole.x, this.hole.z) ?? 'suburbs';
+  }
+
+  /** The pavement corner of a busy junction, as close to the middle of the map as there is one. */
+  private birthplace(): [number, number] {
+    const { cutter, land } = this.world;
+    let best: [number, number] | null = null;
+    for (let ring = 0; ring < 14 && !best; ring++) {
+      const n = Math.max(1, ring * 6);
+      for (let k = 0; k < n && !best; k++) {
+        const a = (k / n) * 6.2832;
+        for (const l of cutter.lines(Math.cos(a) * ring * CH, Math.sin(a) * ring * CH)) {
+          if (l.kind !== 'street') continue;
+          const j = cutter.junction(l.a);
+          if (j.rail || j.arms.length < 3) continue;
+          const spot = corner(j, 0);
+          const area = cutter.areaAt(spot[0] + (spot[0] - l.a.x) * 0.8, spot[1] + (spot[1] - l.a.z) * 0.8);
+          if (!area || !BUSY.has(area) || Math.abs(land.height(spot[0], spot[1])) > 0.5) continue;
+          best = spot;
+          break;
+        }
+      }
+    }
+    return best ?? [10, 10];
+  }
+
+  /** What the player can see. Whoever draws the game keeps it up to date. */
+  get lens(): Lens {
+    return this.world.lens;
+  }
+
+  /** The picture has changed at once, for example because the phone was turned. */
+  refit(): void {
+    this.range = this.lens.range;
+    this.surround(Infinity);
+  }
+
+  /**
+   * Loads the city around the hole. On top of a mountain the view is much wider than on level
+   * ground, but only in some directions: the world adds what the camera sees out there itself.
+   */
+  private surround(budget: number): void {
+    const radius = this.lens.open ? Math.min(this.range, this.lens.near) : this.range;
+    this.world.stream(this.hole.x, this.hole.z - radius * 0.12, radius, budget);
+  }
+
+  /** Builds the surroundings in one go. Call after the range is known. */
+  prepare(): void {
+    this.surround(Infinity);
+    if (this.mass === 0) this.breakfast();
+    this.population();
+    const env = this.env();
+    this.traffic.prefill(env);
+    this.people.prefill(env);
+  }
+
+  /** A trail of rubbish along the pavement, so that the first bites are easy to find. */
+  private breakfast(): void {
+    const first = [ARCH.can, ARCH.boxes, ARCH.can, ARCH.bag, ARCH.cone, ARCH.can] as const;
+    first.forEach((arch, k) => {
+      this.world.abandon(this.world.spawn(arch, this.hole.x + 2.6 + k * 1.9, this.hole.z - 1.6 + (k % 2) * 0.7, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
+    });
+  }
+
+  private readonly envCache = { x: 0, z: 0, r: 0, time: 0, range: 0, tick: 0, railClosed: (node: Node): boolean => this.trains.closed(node) };
+
+  private env(): typeof this.envCache {
+    const e = this.envCache;
+    e.x = this.hole.x;
+    e.z = this.hole.z;
+    e.r = this.hole.r;
+    e.time = this.time;
+    e.range = this.range;
+    return e;
+  }
+
+  /** Number of the current step. */
+  get tick(): number {
+    return this.envCache.tick;
+  }
+
+  /** 0 at noon, 1 at midnight. */
+  get night(): number {
+    const p = this.dayPhase;
+    return smoothstep(0.56, 0.68, p) * (1 - smoothstep(0.93, 1, p));
+  }
+
+  /** 0 is dawn, 0.25 noon, 0.55 dusk, 0.8 midnight. */
+  get dayPhase(): number {
+    return (this.time / DAY_LENGTH + DAWN_OFFSET) % 1;
+  }
+
+  get day(): number {
+    return Math.floor(this.time / DAY_LENGTH + DAWN_OFFSET) + 1;
+  }
+
+  /** Next thing to look forward to, with progress from 0 to 1. */
+  get nextBite(): { label: string; need: number; progress: number } | null {
+    const next = MENU[this.menuIndex];
+    if (!next) return null;
+    const from = this.menuIndex > 0 ? MENU[this.menuIndex - 1]!.need : 0.5;
+    return { label: next.label, need: next.need, progress: clamp((this.hole.r - from) / (next.need - from), 0, 1) };
+  }
+
+  get levelProgress(): number {
+    const a = massForLevel(this.level);
+    const b = massForLevel(this.level + 1);
+    return clamp((this.mass - a) / (b - a), 0, 1);
+  }
+
+  get gulpCooldown(): number {
+    return 5.5 * this.traits.gulp;
+  }
+
+  private population(): void {
+    // Roughly constant density: the living area grows with the camera.
+    const area = (this.range / 62) ** 2;
+    const night = this.night;
+    this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
+    this.people.target = Math.round(clamp(38 * area, 22, 90) * this.density * (1 - 0.6 * night));
+  }
+
+  gulp(): void {
+    if (this.over || this.choice || this.stun > 0) return;
+    if (this.gulpWait > 0) {
+      this.hooks.gulp(false);
+      return;
+    }
+    this.gulpTime = 0.95;
+    this.gulpWait = this.gulpCooldown;
+    if (!this.relaxed) this.hunger = Math.max(1, this.hunger - 3);
+    this.hooks.gulp(true);
+  }
+
+  /** Takes one of the offered mutations. */
+  choose(m: Mutation): void {
+    if (!this.choice) return;
+    this.choice = null;
+    this.owned.set(m.id, (this.owned.get(m.id) ?? 0) + 1);
+    this.traits = traitsOf(this.owned);
+    this.hunger = Math.min(100, this.hunger + 12);
+    this.gifted = false;
+    this.checkLevel();
+    this.unwrap();
+  }
+
+  /** Advances the run. (ix, iz) is the wanted direction, with a length of at most 1. */
+  update(dt: number, ix: number, iz: number): void {
+    if (this.over || this.choice) return;
+    this.time += dt;
+    this.move(dt, ix, iz);
+    // More of the city is visible to the north, away from the camera.
+    this.surround(1);
+    this.population();
+    this.envCache.tick++;
+    const env = this.env();
+    this.trains.update(dt, env);
+    this.traffic.update(dt, env);
+    this.people.screams = 0;
+    this.people.update(dt, env);
+    this.crews.update(dt, this.hole, this.attention, this.gulpTime > 0, env);
+    this.capture();
+    if (this.people.screams > 0) this.hooks.scream(this.people.screams);
+    this.gulpTime = Math.max(0, this.gulpTime - dt);
+    this.gulpWait = Math.max(0, this.gulpWait - dt);
+    this.bodies.pull = this.traits.pull;
+    this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
+    this.bodies.step(dt, this.hole, this.bite);
+    this.chain.tick(dt);
+    this.live(dt);
+    this.tremor(dt);
+    this.events(dt);
+    this.giftWait -= dt;
+    this.unwrap();
+    this.sweep += dt;
+    if (this.sweep > 1) {
+      this.sweep = 0;
+      const { strays } = this.world;
+      for (let k = strays.length - 1; k >= 0; k--) {
+        const o = strays[k]!;
+        if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.range * 1.3 + 30 && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
+      }
+    }
+  }
+
+  private get bite(): number {
+    return this.traits.bite * (this.gulpTime > 0 ? 1.12 : 1);
+  }
+
+  private move(dt: number, ix: number, iz: number): void {
+    const h = this.hole;
+    const target = radiusForMass(this.mass) * (this.hunger <= 0 ? 0.72 + 0.28 * (this.closing / CLOSING_TIME) : 1);
+    h.r += (target - h.r) * damp(3.5, dt);
+    this.stun = Math.max(0, this.stun - dt);
+    this.stuck = this.crews.grip(h) * this.traits.cement;
+    let top = speedFor(h.r, this.traits.speed) * (1 - 0.62 * this.stuck);
+    if (this.crews.lid.phase === 'tug') top *= 0.8;
+    if (this.stun > 0) top = 0;
+    const len = Math.hypot(ix, iz);
+    const k = len > 1 ? 1 / len : 1;
+    if (len > 0.01) {
+      const { land } = this.world;
+      land.slope(h.x, h.z);
+      top *= climb((land.gx * ix + land.gz * iz) / len);
+    }
+    const a = damp(len > 0.01 ? 8 : 10, dt);
+    h.vx += (ix * k * top - h.vx) * a;
+    h.vz += (iz * k * top - h.vz) * a;
+    h.x += h.vx * dt;
+    h.z += h.vz * dt;
+    this.farthest = Math.max(this.farthest, Math.hypot(h.x - this.startX, h.z - this.startZ));
+    const cx = Math.floor(h.x / CH);
+    const cz = Math.floor(h.z / CH);
+    this.trail.mark(cx, cz);
+    const d = this.world.cutter.areaAt(h.x, h.z);
+    if (d && d !== this.district) {
+      this.district = d;
+      this.hooks.district(d);
+    }
+  }
+
+  /** Does the hole overlap the footprint of an object by at least a little? */
+  private under(o: Obj, r: number): boolean {
+    const dx = this.hole.x - o.x;
+    const dz = this.hole.z - o.z;
+    const lim = r + o.reach;
+    if (dx * dx + dz * dz > lim * lim) return false;
+    // Yaw only: tilted wrecks are close enough.
+    const c = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
+    const s = 2 * (o.qx * o.qz + o.qw * o.qy);
+    const lx = dx * c - dz * s;
+    const lz = dx * s + dz * c;
+    const ex = Math.max(0, Math.abs(lx) - (o.arch.w * o.sx) / 2);
+    const ez = Math.max(0, Math.abs(lz) - (o.arch.d * o.sz) / 2);
+    return ex * ex + ez * ez < r * r;
+  }
+
+  private capture(): void {
+    const h = this.hole;
+    const bite = this.bite;
+    const gulping = this.gulpTime > 0;
+    const rim = h.r * (0.93 + 0.12 * (this.traits.pull - 1)) + (gulping ? h.r * 1.3 + 3 : 0);
+    const crumb = h.r * CRUMB;
+    const fear = h.r * 1.5 + 4.5;
+    const span = Math.max(rim + 12, fear);
+    const x0 = Math.floor((h.x - span) / CH);
+    const x1 = Math.floor((h.x + span) / CH);
+    const z0 = Math.floor((h.z - span) / CH);
+    const z1 = Math.floor((h.z + span) / CH);
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const chunk = this.world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH);
+        if (!chunk) continue;
+        for (const o of chunk.objs) {
+          if (!o) continue;
+          if (o.arch.cat === 'people') {
+            // Everybody runs. When the streets are too full for that, they go down where they stand.
+            if (Math.hypot(o.x - h.x, o.z - h.z) < fear && !this.people.startle(o) && this.under(o, rim)) this.take(o, 0, 0);
+            continue;
+          }
+          if (!canSwallow(o.need, h.r, bite)) continue;
+          if (o.arch.round && o.need >= crumb) this.loosen(o);
+          if (o.state !== State.Still || !this.under(o, rim)) continue;
+          if (o.need < crumb) this.world.destroy(o);
+          else this.take(o, 0, 0);
+        }
+      }
+    }
+    const { strays } = this.world;
+    for (let k = strays.length - 1; k >= 0; k--) {
+      const o = strays[k];
+      if (!o) continue;
+      if (o === this.crews.air.tethered && !gulping && Math.hypot(o.x - h.x, o.z - h.z) > h.r * 0.75) continue;
+      if (canSwallow(o.need, h.r, bite) && this.under(o, rim)) this.take(o, 0, 0);
+      // Whoever escaped from the rim gets up and runs.
+      else if (o.arch.cat === 'people') this.people.startle(o);
+    }
+    for (const c of this.traffic.cars) {
+      if (!c.active || !canSwallow(c.obj.need, h.r, bite) || !this.under(c.obj, rim)) continue;
+      if (this.take(c.obj, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v)) this.traffic.release(c);
+    }
+    for (const w of this.people.list) {
+      if (!w.active || !this.under(w.obj, rim)) continue;
+      if (this.take(w.obj, 0, 0)) this.people.release(w);
+    }
+    for (const t of this.trains.list) {
+      if (!t.active) continue;
+      // Freight comes off piece by piece, long before the wagon fits.
+      for (let k = t.loads.length - 1; k >= 0; k--) {
+        const o = t.loads[k]!;
+        if (!canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
+        // On with the train, and off the wagon towards the hole.
+        const c = o.carrier!;
+        const f = t.pushed ? -1 : 1;
+        const dx = 2 * (c.qx * c.qz + c.qw * c.qy) * f;
+        const dz = (1 - 2 * (c.qx * c.qx + c.qy * c.qy)) * f;
+        const out = Math.sign((h.x - o.x) * -dz + (h.z - o.z) * dx) * 2.5;
+        if (this.take(o, dx * t.v * 0.45 - dz * out, dz * t.v * 0.45 + dx * out)) this.trains.unload(t, o);
+      }
+      for (let k = 0; k < t.cars.length; k++) {
+        const o = t.cars[k]!;
+        // Trains only drop in once the middle of a vehicle is over the rim.
+        if (!canSwallow(o.need, h.r, bite) || Math.hypot(o.x - h.x, o.z - h.z) > rim + o.reach * 0.45) continue;
+        const f = (t.pushed ? -0.6 : 0.6) * t.v;
+        if (!this.take(o, 2 * (o.qx * o.qz + o.qw * o.qy) * f, (1 - 2 * (o.qx * o.qx + o.qy * o.qy)) * f)) continue;
+        this.trains.uncouple(t, k);
+        break;
+      }
+    }
+  }
+
+  /** Round things on the slope above the hole lose their hold and roll down to it. */
+  private loosen(o: Obj): void {
+    const dx = o.x - this.hole.x;
+    const dz = o.z - this.hole.z;
+    const d = Math.hypot(dx, dz);
+    if (d > this.hole.r * 2 + 6 + o.reach || d < this.hole.r) return;
+    const { land } = this.world;
+    land.slope(o.x, o.z);
+    const steep = Math.hypot(land.gx, land.gz);
+    if (steep < ROLLING || dx * land.gx + dz * land.gz < d * steep * 0.75 || this.bodies.count > MAX_BODIES / 2) return;
+    this.bodies.add(o, -dx / d, -dz / d);
+  }
+
+  private take(o: Obj, vx: number, vz: number): boolean {
+    const b = this.bodies.add(o, vx, vz);
+    if (b) return true;
+    // Solver is full: small fry over the opening goes down without ceremony, the rest waits its turn.
+    if (o.need > this.hole.r * 0.35 || Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.hole.r * 0.9) return false;
+    this.swallow(o);
+    this.world.destroy(o);
+    return true;
+  }
+
+  private swallow(o: Obj): void {
+    const a = o.arch;
+    const h = this.hole;
+    let worth = a.worth;
+    if (a.cat === 'people') worth *= this.traits.people;
+    if (a.cat === 'rail') worth *= this.traits.rail;
+    worth *= 1 + this.traits.night * this.night;
+    const ratio = o.need / h.r;
+    const window = 2.7 * this.traits.chain;
+    let meal = this.chain.bite(a.cat, o.need, h.r, window);
+    // Whoever was inside counts like anybody else.
+    let people = a.cat === 'people' ? 0 : o.riders;
+    const each = this.traits.people * (1 + this.traits.night * this.night);
+    if (people > 0) meal = this.chain.bite('people', ARCH.person.need, h.r, window) || meal;
+    const mult = this.chain.multiplier;
+    const points = scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult);
+    this.score += points;
+    this.mass += massOf(o.need, worth) + people * massOf(ARCH.person.need, each);
+    this.counts[a.cat]++;
+    if (a.cat === 'people') people = 1;
+    else {
+      this.feed(feedOf(o.need, h.r, worth));
+      this.counts.people += people;
+      this.aboard += people;
+    }
+    if (people > 0) this.feed(people * feedOf(Math.max(ARCH.person.need, h.r * PERSON_RATIO), h.r, a.cat === 'people' ? worth : each));
+    if (o.need > this.biggestNeed) {
+      this.biggestNeed = o.need;
+      this.biggest = a.label;
+    }
+    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.stealth);
+    if (a === ARCH.lid) this.crews.air.eaten(o);
+    this.hooks.swallowed(o, points, mult, ratio, people);
+    if (meal) {
+      this.meals++;
+      const bonus = 250 * this.level;
+      this.score += bonus;
+      this.mass += 6 + this.mass * 0.018;
+      this.feed(20);
+      this.chain.reset();
+      this.hooks.squareMeal(bonus);
+    }
+    this.checkLevel();
+    // One big meal can open up several entries: announce the best of them.
+    let news = '';
+    for (let next = MENU[this.menuIndex]; next && radiusForMass(this.mass) >= next.need; next = MENU[this.menuIndex]) {
+      this.menuIndex++;
+      news = next.label;
+    }
+    if (news) this.hooks.menu(news);
+  }
+
+  private feed(points: number): void {
+    this.hunger = Math.min(100, Math.max(0, this.hunger) + points);
+  }
+
+  private checkLevel(): void {
+    if (this.choice || this.over || this.mass < massForLevel(this.level + 1)) return;
+    this.level++;
+    const cards = offer(this.owned, this.rng, 3, this.relaxed);
+    if (cards.length > 0) this.choice = cards;
+    this.hooks.levelUp(this.level);
+  }
+
+  /** Offers a card that was earned some other way, once no others are on the table. */
+  private unwrap(): void {
+    if (this.gifts === 0 || this.giftWait > 0 || this.choice || this.over) return;
+    this.gifts--;
+    const cards = offer(this.owned, this.rng, 3, this.relaxed);
+    if (cards.length === 0) return;
+    this.choice = cards;
+    this.gifted = true;
+    this.hooks.gift();
+  }
+
+  private live(dt: number): void {
+    const wasClosing = this.hunger <= 0;
+    if (this.relaxed) this.hunger = 100;
+    else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain, this.night) + this.stuck * 2.2));
+    if (this.hunger <= 0) {
+      if (!wasClosing) this.hooks.closing(true);
+      this.closing -= dt;
+      if (this.closing <= 0) {
+        this.over = true;
+        this.hooks.over();
+        return;
+      }
+    } else {
+      if (this.closing < CLOSING_TIME && wasClosing) this.hooks.closing(false);
+      this.closing = Math.min(CLOSING_TIME, this.closing + dt * 1.5);
+    }
+    const { air } = this.crews;
+    if (air.final) this.attention = 5;
+    else {
+      this.attention = attentionDecay(this.attention, this.time, this.night, dt);
+      if (air.truce > 0) this.attention = Math.min(this.attention, 0.9);
+    }
+    const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
+    // Hysteresis, so the stamps do not flicker around a threshold.
+    if (step > this.attentionStep || this.attention < this.attentionStep - 0.35) {
+      const up = step > this.attentionStep;
+      this.attentionStep = step;
+      this.hooks.attention(step, up);
+    }
+    const day = this.day;
+    if (day !== this.lastDay) {
+      this.lastDay = day;
+      this.hooks.dawn(day);
+    }
+  }
+
+  private lastDay = 1;
+
+  get attentionLevel(): number {
+    return this.attentionStep;
+  }
+
+  private tremor(dt: number): void {
+    if (this.traits.tremor === 0) return;
+    this.tremorWait -= dt;
+    if (this.tremorWait > 0) return;
+    this.tremorWait = 9 / this.traits.tremor;
+    const h = this.hole;
+    const reach = h.r * 2.1 + 3;
+    const x0 = Math.floor((h.x - reach) / CH);
+    const x1 = Math.floor((h.x + reach) / CH);
+    const z0 = Math.floor((h.z - reach) / CH);
+    const z1 = Math.floor((h.z + reach) / CH);
+    let left = 14;
+    for (let cx = x0; cx <= x1; cx++) {
+      for (let cz = z0; cz <= z1; cz++) {
+        const chunk = this.world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH);
+        if (!chunk) continue;
+        for (const o of chunk.objs) {
+          if (!o || left <= 0 || o.arch.cat === 'people' || o.need > h.r * 0.8 || o.need < h.r * 0.1) continue;
+          const dx = h.x - o.x;
+          const dz = h.z - o.z;
+          const d = Math.hypot(dx, dz);
+          if (d > reach) continue;
+          const b = this.bodies.add(o, (dx / d) * (3 + d * 0.9), (dz / d) * (3 + d * 0.9));
+          if (!b) return;
+          b.vy = 4 + h.r * 0.5;
+          left--;
+        }
+      }
+    }
+    if (left < 14) this.hooks.tremor();
+  }
+
+  private events(dt: number): void {
+    const { beacon } = this;
+    this.rush = Math.max(0, this.rush - dt);
+    if (beacon.active) {
+      beacon.time -= dt;
+      if (beacon.follow) {
+        beacon.x = beacon.follow.x;
+        beacon.z = beacon.follow.z;
+      }
+      const reached = Math.hypot(beacon.x - this.hole.x, beacon.z - this.hole.z) < this.hole.r + 6;
+      if (beacon.time <= 0 || reached || beacon.follow?.state === State.Gone) {
+        beacon.active = false;
+        beacon.follow = null;
+      }
+    }
+    this.eventWait -= dt;
+    if (this.eventWait > 0) return;
+    this.eventWait = this.rng.range(34, 52);
+    let pick = this.rng.int(3);
+    if (pick === this.lastEvent) pick = (pick + 1) % 3;
+    if (pick === 2 && !this.gravy()) pick = 0;
+    if (pick === 1 && !this.party()) pick = 0;
+    if (pick === 0) {
+      this.rush = 24;
+      this.hooks.cityEvent('rush');
+    }
+    this.lastEvent = pick;
+  }
+
+  /** A corner of a junction near a place, a few steps back from the traffic. */
+  private square(x: number, z: number): [number, number] | null {
+    const { cutter } = this.world;
+    for (const l of cutter.lines(x, z)) {
+      if (l.kind !== 'link' && l.kind !== 'street') continue;
+      const j = cutter.junction(l.a);
+      if (j.rail || j.arms.length < 3) continue;
+      const k = this.rng.int(j.arms.length);
+      const [cx, cz] = corner(j, k);
+      const dx = cx - l.a.x;
+      const dz = cz - l.a.z;
+      const d = Math.hypot(dx, dz) || 1;
+      return [cx + (dx / d) * 6, cz + (dz / d) * 6];
+    }
+    return null;
+  }
+
+  private party(): boolean {
+    // On a crossing just out of sight, so that nobody sees the guests arrive out of thin air.
+    let x = 0;
+    let z = 0;
+    let found = false;
+    for (let tries = 0; tries < 16 && !found; tries++) {
+      const a = this.rng.range(0, TAU);
+      const d = this.range * this.rng.range(0.6, 1);
+      const spot = this.square(this.hole.x + Math.cos(a) * d, this.hole.z + Math.sin(a) * d);
+      if (!spot) continue;
+      [x, z] = spot;
+      found = this.world.chunkAt(x, z) !== undefined && Math.hypot(x - this.hole.x, z - this.hole.z) < this.range * 1.05 + 6 && this.world.hidden(x, z, 8, 4);
+    }
+    if (!found) return false;
+    this.people.party(x, z, 26);
+    this.setBeacon(x, z, null, 26);
+    this.hooks.cityEvent('party');
+    return true;
+  }
+
+  private gravy(): boolean {
+    if (this.hole.r < 2.6) return false;
+    let t: Train | null = null;
+    for (let tries = 0; tries < 40 && !t; tries++) t = this.trains.spawn(this.env(), 'gravy');
+    if (!t) return false;
+    const wagon = t.cars[1] ?? t.cars[0]!;
+    this.setBeacon(wagon.x, wagon.z, wagon, 24);
+    this.hooks.cityEvent('gravy');
+    return true;
+  }
+
+  private setBeacon(x: number, z: number, follow: Obj | null, time: number): void {
+    this.beacon.active = true;
+    this.beacon.x = x;
+    this.beacon.z = z;
+    this.beacon.follow = follow;
+    this.beacon.time = time;
+  }
+
+  private lidLanded(l: Lid, how: Landing): void {
+    if (how === 'hit') {
+      // Without hunger a lid costs time instead.
+      this.stun = (this.relaxed ? 1.8 : 1.1) + (l.big ? 0.5 : 0);
+      if (!this.relaxed) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
+      this.chain.reset();
+    }
+    this.hooks.lidLanded(l, how);
+  }
+
+  /** What is left of a helicopter goes the way of everything else. */
+  private downed(big: boolean): void {
+    const h = this.hole;
+    const { heli } = this.crews;
+    const s = craftScale(h.r, big);
+    const o = this.world.spawn(big ? ARCH.carrier : ARCH.chopper, h.x, h.z, heli.yaw, s, s, s, 0xffffff, State.Still);
+    o.y = 0.5;
+    o.need = Math.min(o.need, h.r * 0.7);
+    const points = big ? 6000 + 1500 * this.level : 1200 + 300 * this.level;
+    this.score += points;
+    this.mass += big ? 20 + this.mass * 0.09 : 8 + this.mass * 0.03;
+    this.feed(big ? 100 : 35);
+    if (big) this.corks++;
+    else {
+      this.downs++;
+      this.attention = Math.max(0, this.attention - 1.6);
+    }
+    if (!this.bodies.add(o, 0, 0)) {
+      this.swallow(o);
+      this.world.destroy(o);
+    }
+    this.hooks.downed(big, points);
+  }
+
+  private siege(e: SiegeEvent): void {
+    let points = 0;
+    if (e === 'held') {
+      points = 1500 + 400 * this.level;
+      this.score += points;
+      this.feed(40);
+    }
+    if (e === 'won') {
+      // First the applause, then the cards.
+      this.gifts++;
+      this.giftWait = 2.4;
+    }
+    if (e === 'held' || e === 'won') this.attention = 0.5;
+    this.hooks.siege(e, points);
+  }
+
+  /** Names of the mutations taken so far, for the summary. */
+  get taken(): { m: Mutation; n: number }[] {
+    return MUTATIONS.filter((m) => this.owned.has(m.id)).map((m) => ({ m, n: this.owned.get(m.id)! }));
+  }
+}

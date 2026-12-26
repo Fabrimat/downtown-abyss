@@ -1,0 +1,272 @@
+/**
+ * The land under the plan: hills away from the towns, a mountain in some of the empty faces,
+ * valleys along rivers and a floor under every water. Roads, quays and bridges near water all
+ * lie on level 0, a step above the water, so a bridge is simply a part that does not go down.
+ */
+import { clamp, smoothstep } from '../../core/math';
+import { hash } from '../../core/rng';
+import { CH, STEEPEST, Terrain, WATER } from '../terrain';
+import { ROADS, type Line } from './net';
+import type { Plan } from './plan';
+import { along, inside, slice, type Pts } from './shape';
+import { WALK } from './streets';
+
+/** Hills begin this far from water, and have their full height this far. */
+const BANK = 16;
+const VALLEY = 185;
+/** Width of a beach, and of the paved strip along a quay. */
+const BEACH = 12;
+export const QUAY = 11;
+/** This far from a river the land is level again, on all corners of a square. */
+export const SLOPE = 24;
+/** The ground is measured at corners of squares, so water is felt this much further. */
+const LATTICE = 10;
+/** Length of the pieces of a bridge, more or less. */
+const STEP = 5;
+const DEEPEST = -9;
+/** The city around the birthplace is level up to here, and hilly from there. */
+const CALM = 900;
+const ROLLING = 1700;
+/** Metres from one terrace of a mountain to the next. */
+const TERRACE = 15;
+/** Chunks to remember. */
+const KEEP = 500;
+
+const D = Math.SQRT1_2;
+const GRAD_X = [1, D, 0, -D, -1, -D, 0, D] as const;
+const GRAD_Z = [0, D, 1, D, 0, -D, -1, -D] as const;
+
+/** A strip that stays on level 0 above the water. */
+export interface Deck {
+  pts: Pts;
+  half: number;
+}
+
+/** What shapes the ground in and around one chunk. */
+interface Around {
+  /** ax, az, bx, bz, half of the width: pieces of rivers, natural shores and quays. */
+  rivers: number[];
+  shores: number[];
+  quays: number[];
+  /** Outlines of lakes and seas. */
+  wet: Pts[];
+  decks: Deck[];
+}
+
+/** Is this a place where ships land? */
+export function docks(area: string): boolean {
+  return area === 'harbour' || area === 'industrial' || area === 'downtown';
+}
+
+function gap(ax: number, az: number, bx: number, bz: number, x: number, z: number): number {
+  const dx = bx - ax;
+  const dz = bz - az;
+  const l = dx * dx + dz * dz;
+  const t = l > 0 ? clamp(((x - ax) * dx + (z - az) * dz) / l, 0, 1) : 0;
+  const ex = ax + dx * t - x;
+  const ez = az + dz * t - z;
+  return Math.sqrt(ex * ex + ez * ez);
+}
+
+/** Distance to the closest of many pieces, less half of its width. */
+function closest(p: readonly number[], x: number, z: number): number {
+  let best = VALLEY;
+  for (let k = 0; k < p.length; k += 5) best = Math.min(best, gap(p[k]!, p[k + 1]!, p[k + 2]!, p[k + 3]!, x, z) - p[k + 4]!);
+  return best;
+}
+
+/** Rounded at the foot and at the top: 1 in the middle, 0 from t = 1 on. */
+function flank(t: number): number {
+  const top = 0.05;
+  const foot = 0.26;
+  if (t >= 1) return 0;
+  const area = 1 - (top + foot) / 2;
+  if (t < top) return 1 - (t * t) / (2 * top) / area;
+  if (t < 1 - foot) return 1 - (t - top / 2) / area;
+  return ((1 - t) * (1 - t)) / (2 * foot) / area;
+}
+
+export class Land extends Terrain {
+  private readonly near = new Map<number, Around>();
+  private last: Around | null = null;
+  private lastKey = NaN;
+
+  constructor(readonly plan: Plan) {
+    super(plan.seed);
+  }
+
+  /** Smooth noise from -1 to 1 with waves about one unit wide. */
+  private wave(x: number, z: number, layer: number): number {
+    const i = Math.floor(x);
+    const j = Math.floor(z);
+    const u = x - i;
+    const v = z - j;
+    const at = (a: number, b: number): number => {
+      const k = hash(this.seed, i + a, j + b, 800 + layer) & 7;
+      return GRAD_X[k]! * (u - a) + GRAD_Z[k]! * (v - b);
+    };
+    const s = u * u * u * (u * (u * 6 - 15) + 10);
+    const t = v * v * v * (v * (v * 6 - 15) + 10);
+    const n = at(0, 0) + (at(1, 0) - at(0, 0)) * s;
+    return (n + (at(0, 1) + (at(1, 1) - at(0, 1)) * s - n) * t) * Math.SQRT2;
+  }
+
+  /** Everything about water in a chunk. The faces around it are built if they are missing. */
+  private around(cx: number, cz: number): Around {
+    const key = cx * 67108864 + cz;
+    if (key === this.lastKey) return this.last!;
+    let a = this.near.get(key);
+    if (!a) {
+      a = this.gather(cx * CH, cz * CH);
+      if (this.near.size >= KEEP) this.near.delete(this.near.keys().next().value!);
+      this.near.set(key, a);
+    }
+    this.lastKey = key;
+    this.last = a;
+    return a;
+  }
+
+  private gather(x: number, z: number): Around {
+    const { plan } = this;
+    const out: Around = { rivers: [], shores: [], quays: [], wet: [], decks: [] };
+    const x0 = x - VALLEY;
+    const z0 = z - VALLEY;
+    const x1 = x + CH + VALLEY;
+    const z1 = z + CH + VALLEY;
+    const seen = new Set<Line>();
+    const cut = (l: Line, to: number[]): void => {
+      const p = l.pts;
+      const h = l.kind === 'river' ? l.half : 0;
+      for (let k = 2; k < p.length; k += 2) {
+        const ax = p[k - 2]!;
+        const az = p[k - 1]!;
+        const bx = p[k]!;
+        const bz = p[k + 1]!;
+        if (Math.max(ax, bx) + h > x0 && Math.min(ax, bx) - h < x1 && Math.max(az, bz) + h > z0 && Math.min(az, bz) - h < z1) to.push(ax, az, bx, bz, h);
+      }
+    };
+    for (const f of plan.around(x0, z0, x1, z1)) {
+      for (const l of plan.lines(f)) {
+        if (seen.has(l)) continue;
+        seen.add(l);
+        if (l.kind === 'river') {
+          cut(l, out.rivers);
+        } else if (l.kind === 'shore') {
+          const land = plan.areaOf(l.right) === 'water' ? l.left : l.right;
+          cut(l, docks(plan.areaOf(land)) ? out.quays : out.shores);
+        }
+      }
+      for (const b of f.net.blocks) if (f.area.get(b.id) === 'water') out.wet.push(b.pts);
+    }
+    if (out.rivers.length + out.shores.length > 0) for (const l of seen) if (ROADS[l.kind] || l.kind === 'rail') this.raise(l, out, x, z);
+    return out;
+  }
+
+  /**
+   * Roads and railways stay on level 0 wherever the ground would let them down: over rivers, along
+   * the water and out on a jetty. Judged piece by piece, so that all chunks agree.
+   */
+  private raise(l: Line, a: Around, x0: number, z0: number): void {
+    const half = l.half + (l.kind === 'link' || l.kind === 'street' ? WALK : 0.7);
+    const n = Math.max(1, Math.ceil(l.length / STEP));
+    let from = -1;
+    for (let k = 0; k <= n; k++) {
+      let low = false;
+      if (k < n) {
+        const [x, z] = along(l.pts, ((k + 0.5) * l.length) / n);
+        if (x > x0 - 20 && x < x0 + CH + 20 && z > z0 - 20 && z < z0 + CH + 20) low = Math.min(closest(a.rivers, x, z), closest(a.shores, x, z)) < BEACH + half + LATTICE;
+      }
+      if (low && from < 0) from = k;
+      if (!low && from >= 0) {
+        a.decks.push({ pts: slice(l.pts, (from * l.length) / n, (k * l.length) / n), half });
+        from = -1;
+      }
+    }
+  }
+
+  /** The strips above water that touch a chunk or lie close to it. */
+  decks(cx: number, cz: number): readonly Deck[] {
+    return this.around(cx, cz).decks;
+  }
+
+  /** Is this place on a bridge or on a quay? */
+  deck(x: number, z: number): boolean {
+    const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
+    for (const d of a.decks) {
+      const p = d.pts;
+      for (let k = 2; k < p.length; k += 2) if (gap(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!, x, z) <= d.half) return true;
+    }
+    return a.quays.length > 0 && closest(a.quays, x, z) < Math.min(QUAY, closest(a.rivers, x, z)) && !a.wet.some((w) => inside(w, x, z));
+  }
+
+  /** How much of the hills there is, from 0 to 1. */
+  private rolling(x: number, z: number): number {
+    const far = Math.sqrt(x * x + z * z);
+    if (far <= CALM) return 0;
+    const v = smoothstep(CALM, ROLLING, far) * smoothstep(-0.25, 0.3, this.wave(x / 2300, z / 2300, 1));
+    return v === 0 ? 0 : v * (1 - 0.7 * this.plan.macro.density(x, z));
+  }
+
+  /** Height that a mountain adds here. */
+  override rise(x: number, z: number): number {
+    const { macro } = this.plan;
+    const [a, b] = macro.nearest(x, z);
+    for (let j = b - 1; j <= b; j++) {
+      for (let i = a - 1; i <= a; i++) {
+        const m = macro.massif(i, j);
+        if (!m) continue;
+        const d = Math.sqrt((x - m.x) * (x - m.x) + (z - m.z) * (z - m.z)) / m.r;
+        if (d >= 1) continue;
+        // Bent, so that it does not look turned on a lathe. Not at its foot, where the roads are.
+        const bend = 32 * (1 - d);
+        const dx = x + bend * this.wave(x / 240, z / 240, 5) - m.x;
+        const dz = z + bend * this.wave(x / 240, z / 240, 6) - m.z;
+        const f = flank(Math.sqrt(dx * dx + dz * dz) / m.r);
+        const y = m.h * f * (1 + 0.08 * this.wave(x / 190, z / 190, 7));
+        // Terraces: gentle steps with steeper faces between them, where the rock comes out.
+        const u = y / TERRACE - Math.floor(y / TERRACE);
+        return y - 0.62 * smoothstep(6, 22, y) * TERRACE * u * (1 - u) * (1 - 2 * u);
+      }
+    }
+    return 0;
+  }
+
+  override height(x: number, z: number): number {
+    const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
+    const river = closest(a.rivers, x, z);
+    const shore = closest(a.shores, x, z);
+    const quay = closest(a.quays, x, z);
+    const d = Math.min(river, shore, quay);
+    if (a.wet.length > 0 && a.wet.some((w) => inside(w, x, z))) {
+      return Math.max(DEEPEST, WATER - 0.3 * shore, WATER - 0.6 - 1.2 * quay);
+    }
+    let y = 0;
+    if (d > BANK) {
+      const fade = smoothstep(BANK, VALLEY, d);
+      const roll = this.rolling(x, z);
+      const rise = this.rise(x, z);
+      // The hills end where a mountain begins, or its flanks would be too steep.
+      if (roll > 0) y += roll * (1 - 0.85 * smoothstep(0, 30, rise)) * (18 + 13 * this.wave(x / 820, z / 820, 2) + 5 * this.wave(x / 215, z / 215, 3));
+      y = (y + rise) * fade;
+    }
+    const soft = Math.min(river, shore);
+    if (soft < 0) y = Math.max(DEEPEST, WATER + 0.4 * soft);
+    else if (soft < BEACH) y = WATER * (1 - soft / BEACH);
+    return y;
+  }
+
+  override surface(x: number, z: number): number {
+    const y = this.ground(x, z);
+    if (y >= 0) return y;
+    return this.deck(x, z) ? 0 : Math.max(y, WATER);
+  }
+
+  override slope(x: number, z: number): void {
+    super.slope(x, z);
+    if (this.gx === 0 && this.gz === 0) return;
+    if (this.ground(x, z) < 0 && this.deck(x, z)) this.gx = this.gz = 0;
+    // The edge of a quay is a wall, not a slope.
+    this.gx = clamp(this.gx, -STEEPEST, STEEPEST);
+    this.gz = clamp(this.gz, -STEEPEST, STEEPEST);
+  }
+}

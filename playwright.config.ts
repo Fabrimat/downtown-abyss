@@ -1,0 +1,30 @@
+import { defineConfig } from '@playwright/test';
+
+const port = Number(process.env['PORT'] ?? 4173);
+
+export default defineConfig({
+  testDir: 'e2e',
+  outputDir: 'test-results',
+  fullyParallel: true,
+  workers: process.env['CI'] ? 2 : 3,
+  timeout: 180_000,
+  // A frame can take a second when everything is drawn by the processor.
+  expect: { timeout: 20_000 },
+  reporter: [['list']],
+  use: {
+    baseURL: `http://localhost:${port}/`,
+    // Software rendering: these machines have no graphics card. The map is painted by the processor
+    // directly, or its tiles queue up in front of the frames of the city.
+    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-accelerated-2d-canvas'] },
+  },
+  webServer: {
+    command: `npx vite preview --port ${port} --strictPort`,
+    port,
+    reuseExistingServer: true,
+  },
+  projects: [
+    { name: 'smoke', testMatch: ['smoke.spec.ts', 'update.spec.ts'] },
+    { name: 'long', testMatch: 'long.spec.ts', timeout: 900_000 },
+    { name: 'shots', testMatch: ['shots.spec.ts', 'screens.spec.ts', 'props.spec.ts', 'life.spec.ts', 'map.spec.ts', 'department.spec.ts', 'hills.spec.ts'], timeout: 300_000 },
+  ],
+});

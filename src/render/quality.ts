@@ -1,0 +1,72 @@
+/** Quality levels and the governor that moves between them by measuring frames. */
+
+export interface QualityLevel {
+  name: 'low' | 'medium' | 'high' | 'ultra';
+  /** Device pixel ratio cap. */
+  pixelRatio: number;
+  /** Shadow map size, 0 for contact shadows only. */
+  shadow: number;
+  /** Fraction of people and cars. */
+  density: number;
+  /** Fraction of particles. */
+  effects: number;
+  /** Waves in several layers on open water. */
+  waves: boolean;
+}
+
+export const LEVELS: readonly QualityLevel[] = [
+  { name: 'low', pixelRatio: 1, shadow: 0, density: 0.6, effects: 0.5, waves: false },
+  { name: 'medium', pixelRatio: 1.35, shadow: 1024, density: 0.8, effects: 0.8, waves: false },
+  { name: 'high', pixelRatio: 1.75, shadow: 1536, density: 1, effects: 1, waves: true },
+  { name: 'ultra', pixelRatio: 2, shadow: 2048, density: 1, effects: 1, waves: true },
+];
+
+/** Steps down quickly when frames are slow and up reluctantly when there is headroom. */
+export class Governor {
+  private slow = 0;
+  private fast = 0;
+  private settle = 2;
+  /** Levels that turned out to be too expensive are not tried again. */
+  private ceiling: number;
+
+  constructor(
+    public level: number,
+    max = LEVELS.length - 1,
+  ) {
+    this.ceiling = max;
+  }
+
+  /** Feed the time between two frames in seconds. Returns true when the level changed. */
+  sample(dt: number): boolean {
+    // Long gaps are tab switches or hiccups, not rendering cost.
+    if (dt > 0.25) return false;
+    if (this.settle > 0) {
+      this.settle -= dt;
+      return false;
+    }
+    if (dt > 1 / 45) {
+      this.slow += dt;
+      this.fast = 0;
+    } else {
+      this.slow = Math.max(0, this.slow - dt * 0.7);
+      this.fast = dt < 1 / 55 ? this.fast + dt : 0;
+    }
+    if (this.slow > 1.6 && this.level > 0) {
+      this.level--;
+      this.ceiling = this.level;
+      this.rest();
+      return true;
+    }
+    if (this.fast > 14 && this.level < this.ceiling) {
+      this.level++;
+      this.rest();
+      return true;
+    }
+    return false;
+  }
+
+  private rest(): void {
+    this.slow = this.fast = 0;
+    this.settle = 1.5;
+  }
+}

@@ -1,0 +1,685 @@
+import './ui/style.css';
+import { Sound } from './audio/audio';
+import { clamp } from './core/math';
+import { seedFromText } from './core/rng';
+import { Input } from './input';
+import { LOOKS, lookById } from './looks';
+import { Governor, LEVELS } from './render/quality';
+import { View } from './render/view';
+import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
+import { arrival } from './sim/atlas';
+import { Autoplayer } from './sim/autoplayer';
+import { Game, type GameHooks } from './sim/game';
+import { CH } from './sim/terrain';
+import { CityMap, type Goal } from './ui/map';
+import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, LESSONS, RELAXED_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
+import { Ui } from './ui/ui';
+import { Updater } from './update';
+
+type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
+
+const params = new URLSearchParams(location.search);
+const debug = params.has('debug');
+const app = document.getElementById('app')!;
+const canvas = document.getElementById('scene') as HTMLCanvasElement;
+const save = loadSave();
+if (save.open) {
+  recordRun(save, save.open);
+  save.open = null;
+  storeSave(save);
+}
+const sound = new Sound();
+
+function fail(): void {
+  const p = document.createElement('p');
+  p.className = 'nogl';
+  p.textContent = 'This game needs WebGL 2. Try an up to date browser, or turn on hardware acceleration.';
+  app.append(p);
+}
+
+function boot(): void {
+  document.getElementById('boot')?.remove();
+  let view: View;
+  const phone = matchMedia('(pointer: coarse)').matches;
+  // `fixed` holds the level for tests and pictures, `fixed=low` picks which one.
+  const held = LEVELS.findIndex((l) => l.name === params.get('fixed'));
+  const governor = new Governor(held >= 0 ? held : phone ? 1 : 2, phone ? 2 : 3);
+  const level = (): (typeof LEVELS)[number] => {
+    const q = save.settings.quality;
+    return q === 'auto' ? LEVELS[governor.level]! : LEVELS.find((l) => l.name === q)!;
+  };
+  try {
+    view = new View(canvas, level());
+  } catch {
+    fail();
+    return;
+  }
+
+  let mode: Mode = 'title';
+  let city = '';
+  let game: Game;
+  let auto: Autoplayer | null = null;
+  const autoplay = params.has('auto');
+  const input = new Input(canvas);
+  const want = { x: 0, z: 0 };
+  let beat = 0;
+  /** Next step of the first run lessons. */
+  let lesson = 0;
+  let lessons = LESSONS(phone, false);
+  let bellWait = 0;
+  /** Destination picked on the map. */
+  let goal: Goal | null = null;
+
+  const buzz = (pattern: number | number[]): void => {
+    if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) navigator.vibrate(pattern);
+  };
+
+  const spot = { x: 0, y: 0 };
+  /** Close enough to be heard. */
+  const near = (x: number, z: number): boolean => Math.hypot(x - game.hole.x, z - game.hole.z) < game.range * 0.55;
+  const hooks: GameHooks = {
+    swallowed(o, points, mult, ratio, people) {
+      const h = game.hole;
+      const big = ratio > 0.55;
+      view.crumble(h.x, h.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, h.r);
+      if (o.need > 2) {
+        const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
+        const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
+        const n = Math.hypot(sin, cos) || 1;
+        if (o.arch.cat === 'buildings') view.stage.scar(o, o.x, o.z, sin / n, cos / n);
+      }
+      if (big) {
+        view.shake(0.18 + 0.25 * clamp(ratio, 0, 1));
+        view.bump(0.6);
+      } else view.bump(0.12);
+      if (mode !== 'play') return;
+      sound.swallow(ratio, game.chain.count);
+      if (people > 0) {
+        sound.person(people);
+        if (view.project(h.x, h.r * 0.4, h.z - h.r, spot)) ui.people(spot.x, spot.y - 34, people);
+      }
+      if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
+        ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${(points / mult).toLocaleString('en')} x${mult}` : `+${points.toLocaleString('en')}`, big);
+      }
+      if (big) buzz(18);
+      else if (ratio > 0.25) buzz(7);
+    },
+    squareMeal(bonus) {
+      view.confetti(game.hole.x, game.hole.z, game.hole.r);
+      view.pulse(game.hole.x, game.hole.z, game.hole.r * 4, 0xffe07a, 0.7);
+      if (mode !== 'play') return;
+      ui.shout('Square meal', `Five kinds in one sitting. +${bonus.toLocaleString('en')}`);
+      sound.meal();
+      buzz([20, 40, 20, 40, 40]);
+    },
+    levelUp(n) {
+      view.pulse(game.hole.x, game.hole.z, game.hole.r * 3, 0xffffff, 0.6);
+      if (mode !== 'play') return;
+      sound.level();
+      buzz(30);
+      if (game.choice && !auto) {
+        input.release();
+        ui.choose(n, game.choice, game.owned, game.gifted);
+      }
+    },
+    gift() {
+      if (mode !== 'play') return;
+      sound.level();
+      if (game.choice && !auto) {
+        input.release();
+        ui.choose(game.level, game.choice, game.owned, true);
+      }
+    },
+    menu(label) {
+      if (mode === 'play') ui.notice(`You can now swallow ${label}`, 'The city has been informed', 'yellow');
+    },
+    district(d) {
+      if (mode === 'play') ui.notice(...DISTRICT_TEXT[d]);
+    },
+    attention(n, up) {
+      if (mode !== 'play') return;
+      sound.stamp();
+      // The last step has an announcement of its own.
+      if (up && n > 0 && n < 5) ui.notice('Department of Subsidence', ATTENTION_UP[n]!, 'pink');
+      else if (!up && n < 1) ui.notice('Department of Subsidence', ATTENTION_DOWN, 'pink');
+    },
+    cityEvent(e) {
+      if (mode !== 'play') return;
+      ui.notice(...EVENT_TEXT[e], 'yellow');
+      if (e === 'gravy') sound.trainHorn();
+      else if (e === 'rush') sound.horn();
+      else sound.level();
+    },
+    gulp(ok) {
+      if (mode === 'play') sound.gulp(ok);
+      if (!ok) return;
+      view.gulp();
+      view.pulse(game.hole.x, game.hole.z, game.hole.r * 2.4 + 4, 0xfffdf3, 0.45);
+      buzz(12);
+    },
+    tremor() {
+      view.shake(0.35);
+      view.pulse(game.hole.x, game.hole.z, game.hole.r * 2.1 + 3, 0xd9c4a0, 0.6);
+      if (mode === 'play') sound.rumble();
+    },
+    pour(x, z, tx, tz, time, r) {
+      view.pour(x, z, tx, tz, time, r);
+    },
+    splat(p) {
+      view.splat(p.x, p.z, p.r);
+      if (mode === 'play') sound.splat();
+    },
+    returned(p, x, z, points) {
+      view.sendBack(p.x, p.z, x, z, p.r);
+      view.pulse(p.x, p.z, p.r * 2, 0xffe07a, 0.4);
+      if (mode !== 'play') return;
+      sound.splat();
+      ui.notice('Return to sender', `The mixer is going home. +${points.toLocaleString('en')}`, 'yellow', true);
+    },
+    lidAim(l) {
+      if (mode !== 'play') return;
+      sound.whistle();
+      if (l.big) ui.notice('Cork incoming', 'Get out of the marked circle', 'pink', true);
+      else ui.notice('Lid incoming', 'Get out, or gulp just as it lands', 'pink', true);
+    },
+    lidLanded(l, how) {
+      view.shake((how === 'hit' ? 0.9 : 0.5) + (l.big ? 0.2 : 0));
+      if (how === 'caught') view.pulse(l.x, l.z, l.r * 2.4, 0xffe07a, 0.5);
+      else view.splat(l.x, l.z, l.r);
+      if (mode !== 'play') return;
+      if (how === 'caught') return sound.gulp(true);
+      sound.clang(how === 'hit');
+      if (how === 'hit') {
+        ui.shout(l.big ? 'Corked' : 'Lidded');
+        buzz([60, 30, 90]);
+      } else if (l.big) ui.notice('Missed', 'Roll under the cork and take a bite', 'yellow', true);
+      else ui.notice('Missed', 'Swallow the lid while the cable is on', 'yellow', true);
+    },
+    hooked(big) {
+      view.shake(0.5);
+      view.pulse(game.hole.x, game.hole.z, game.hole.r * 3, 0xffe07a, 0.6);
+      if (mode !== 'play') return;
+      sound.hooked();
+      ui.hush();
+      ui.shout('Got the cable', big ? 'Now drag the carrier down' : 'Now drag it down');
+      buzz([20, 30, 20]);
+    },
+    snapped() {
+      view.shake(0.4);
+      if (mode !== 'play') return;
+      sound.snap();
+      ui.notice('The cable broke', 'Pull harder next time, and gulp to help', 'plain', true);
+    },
+    downed(big, points) {
+      const h = game.hole;
+      view.shake(1);
+      view.bump(1);
+      view.debris(h.x, h.z, h.r * (big ? 1.4 : 1), big ? 0xb8324a : 0xf08a2c, big ? 40 : 22);
+      view.confetti(h.x, h.z, h.r * (big ? 1.6 : 1));
+      view.pulse(h.x, h.z, h.r * (big ? 7 : 4), 0xffe07a, 0.9);
+      if (mode !== 'play') return;
+      sound.crash(big);
+      buzz(big ? [80, 40, 80, 40, 200] : [60, 40, 120]);
+      if (!big) ui.shout('Grounded', `One helicopter less. +${points.toLocaleString('en')}`);
+    },
+    corkBite(left) {
+      const { lid } = game.crews;
+      view.shake(0.6);
+      view.bump(1);
+      view.debris(lid.x, lid.z, lid.r, 0xd9a066, 24);
+      if (mode !== 'play') return;
+      sound.crunch();
+      buzz(30);
+      if (left > 0) ui.shout('Crunch', left === 1 ? 'One more bite' : `${left} more bites`);
+    },
+    siege(e, points) {
+      if (mode !== 'play') return;
+      const [title, note] = SIEGE_TEXT[e];
+      if (e === 'warn') {
+        sound.siren();
+        ui.shout(title, note);
+        buzz([100, 60, 100, 60, 100]);
+      } else if (e === 'start') ui.notice(title, note, 'pink', true);
+      else {
+        sound.meal();
+        ui.shout(title, points > 0 ? `${note} +${points.toLocaleString('en')}` : note);
+      }
+    },
+    scream(n) {
+      if (mode === 'play') sound.scream(n);
+    },
+    knocked(x, z) {
+      view.bonk(x, z);
+      if (mode === 'play' && near(x, z)) sound.bonk();
+    },
+    honk(x, z) {
+      if (mode === 'play' && near(x, z)) sound.beep();
+    },
+    closing(on) {
+      if (on && mode === 'play') buzz([40, 60, 40]);
+    },
+    dawn(day) {
+      if (mode === 'play') ui.notice(`Day ${day}`, dawnText(game.relaxed));
+    },
+    over() {
+      if (mode !== 'play') return;
+      finish();
+    },
+  };
+
+  const newGame = (seed: number, relaxed: boolean, x?: number, z?: number, mass?: number): void => {
+    view.stage.clear();
+    game = new Game({ seed, stage: view.stage, hooks, relaxed, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+    view.reset(game);
+    game.prepare();
+    goal = null;
+  };
+
+  const debugStart = (): [number?, number?, number?] => {
+    if (!debug) return [];
+    const at = params.get('at')?.split(',').map(Number);
+    return [at?.[0], at?.[1], params.has('mass') ? Number(params.get('mass')) : undefined];
+  };
+
+  const seedFor = (): number => {
+    if (debug && params.has('seed')) return Number(params.get('seed'));
+    city = save.settings.city;
+    return city ? seedFromText(city.toLowerCase()) : (Math.random() * 0x7fffffff) | 0;
+  };
+
+  const attract = (): void => {
+    mode = 'title';
+    newGame(debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, false, undefined, undefined, 30);
+    auto = new Autoplayer(game, Math.random() * 6);
+    view.orbit = 0.12;
+    view.marksOn = false;
+    input.enable(false);
+    ui.showHud(false);
+    sound.run(false);
+    ui.title();
+    // Nothing to lose here: the moment for a new version.
+    updater.settle();
+  };
+
+  const start = (): void => {
+    save.world = WORLD;
+    if (updater.ready) return updater.apply();
+    sound.unlock();
+    newGame(seedFor(), !save.settings.hunger, ...debugStart());
+    mode = 'play';
+    auto = autoplay ? new Autoplayer(game) : null;
+    view.orbit = 0;
+    view.marksOn = save.settings.marks;
+    ui.close();
+    ui.showHud(true);
+    input.enable(true);
+    canvas.focus();
+    sound.run(true);
+    lesson = 0;
+    lessons = LESSONS(phone, game.relaxed);
+    if (save.taught) ui.notice(...(game.relaxed ? RELAXED_TEXT : DISTRICT_TEXT[game.district]));
+  };
+
+  const pause = (): void => {
+    if (mode !== 'play') return;
+    mode = 'paused';
+    input.enable(false);
+    sound.run(false);
+    if (!game.choice) ui.paused();
+  };
+
+  const resume = (): void => {
+    if (mode !== 'paused') return;
+    mode = 'play';
+    sound.unlock();
+    sound.run(true);
+    if (game.choice && !auto) ui.choose(game.level, game.choice, game.owned, game.gifted);
+    else ui.close();
+    input.enable(true);
+    canvas.focus();
+    last = 0;
+  };
+
+  /** What the Department knows. Reading it stops the run. */
+  const openCase = (): void => {
+    if (mode !== 'play' || game.choice || game.over) return;
+    pause();
+    sound.pick();
+    ui.department(game.attentionLevel, game.crews.air);
+  };
+
+  /** The run stands still while the map is open. */
+  const openMap = (): void => {
+    if (mode !== 'play' || game.choice || game.over) return;
+    mode = 'map';
+    input.enable(false);
+    sound.run(false);
+    sound.pick();
+    ui.cover(true);
+    chart.open(game, goal, ui.reduced, ui.usesKeyboard);
+  };
+
+  const closeMap = (): void => {
+    if (mode !== 'map') return;
+    chart.close();
+    ui.cover(false);
+    mode = 'play';
+    sound.unlock();
+    sound.run(true);
+    input.enable(true, true);
+    canvas.focus();
+    last = 0;
+    if (lost) pause();
+  };
+
+  const summary = (): RunSummary => ({ score: game.score, time: game.time, radius: game.hole.r, city, world: WORLD, day: game.day, meals: game.meals, relaxed: game.relaxed, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
+
+  /** Phones throw away hidden pages without asking. Keep what has been achieved so far. */
+  const keep = (): void => {
+    save.open = (mode === 'play' || mode === 'map' || mode === 'paused') && game.score > 0 ? summary() : null;
+    storeSave(save);
+  };
+
+  function finish(): void {
+    const run = { ...summary(), relaxed: game.relaxed };
+    save.open = null;
+    const { rank, unlocked } = recordRun(save, run);
+    storeSave(save);
+    mode = 'over';
+    input.enable(false);
+    sound.run(false);
+    sound.closed();
+    if (save.settings.haptics && 'vibrate' in navigator) navigator.vibrate([80, 60, 160]);
+    ui.showHud(false);
+    ui.over({
+      ...run,
+      best: (game.relaxed ? save.relaxed : save.records)[0]?.score ?? 0,
+      people: game.counts.people,
+      aboard: game.aboard,
+      downs: game.downs,
+      corks: game.corks,
+      rank,
+      biggest: game.biggest,
+      epitaph: epitaph({ ...run, ...run.counts }),
+      unlocked: unlocked.map(lookById),
+    });
+  }
+
+  const updater = new Updater({
+    // Not while somebody is typing the name of a city.
+    safe: () => (mode === 'title' && !(document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text')) || (mode === 'over' && document.hidden),
+    offer: () => ui.offerUpdate(),
+  });
+  document.addEventListener('focusout', () => setTimeout(() => updater.settle()));
+
+  const ui = new Ui(
+    app,
+    {
+      start,
+      pause,
+      resume,
+      quit: () => {
+        if (mode === 'paused' && game.score > 0) {
+          mode = 'play';
+          finish();
+        } else attract();
+      },
+      gulp: () => {
+        if (mode === 'play') game.gulp();
+      },
+      map: openMap,
+      department: openCase,
+      choose: (m) => {
+        sound.pick();
+        game.choose(m);
+        // The run may have been paused behind the cards, for example by a phone call.
+        if (mode === 'paused') resume();
+        else if (game.choice) ui.choose(game.level, game.choice, game.owned, game.gifted);
+        else {
+          ui.close();
+          canvas.focus();
+        }
+      },
+      settings: () => {
+        storeSave(save);
+        applySettings();
+      },
+      look: (id) => {
+        save.look = id;
+        storeSave(save);
+        view.setLook(lookById(id));
+      },
+      // The run so far is filed when the page goes away, like any other that is cut off.
+      update: () => updater.apply(),
+      check: () => updater.check(),
+      updateReady: () => updater.ready,
+      click: () => {
+        sound.unlock();
+        sound.pick();
+      },
+    },
+    save,
+  );
+
+  const chart = new CityMap(app, {
+    close: closeMap,
+    course: (g) => {
+      goal = g;
+    },
+    click: () => sound.pick(),
+  });
+
+  const applySettings = (): void => {
+    const s = save.settings;
+    sound.volumes(s.sound, s.music);
+    view.shakeOn = s.shake;
+    view.reducedMotion = ui.reduced;
+    if (mode !== 'title') view.marksOn = s.marks;
+    if (view.quality !== level()) view.applyQuality(level());
+    if (game) game.density = level().density;
+  };
+
+  input.onGulp = () => {
+    if (mode === 'play') game.gulp();
+  };
+
+  input.onTap = (x, y) => {
+    if (mode !== 'play' || !ui.onStamps(x, y)) return false;
+    openCase();
+    return true;
+  };
+
+  window.addEventListener('keydown', (e) => {
+    if ((e.code === 'Escape' || e.code === 'KeyP') && mode === 'play' && !game.choice) {
+      e.preventDefault();
+      pause();
+    } else if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) openMap();
+    else if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) openCase();
+    else if (e.code === 'KeyP' && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
+  });
+
+  const resize = (): void => view.resize(app.clientWidth, app.clientHeight);
+  new ResizeObserver(resize).observe(app);
+  resize();
+
+  // Never play on in a hidden tab.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      pause();
+      keep();
+      updater.settle();
+      sound.suspend();
+    } else {
+      last = 0;
+      if (mode === 'play' || mode === 'title') sound.resume();
+    }
+  });
+  window.addEventListener('pagehide', keep);
+
+  let lost = false;
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    lost = true;
+    if (mode === 'play') pause();
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    lost = false;
+    last = 0;
+    view.restored();
+  });
+
+  const clock = (): number => performance.now();
+  let last = 0;
+  let cpu = 0;
+  let worst = 0;
+  let frames = 0;
+
+  const step = (dt: number): void => {
+    if (mode === 'play' || mode === 'title') {
+      if (auto) {
+        auto.update(dt);
+        want.x = auto.ix;
+        want.z = auto.iz;
+      } else input.read(want);
+      game.update(dt, want.x, want.z);
+      if (mode === 'title' && game.over) attract();
+    }
+  };
+
+  /** The first run explains one thing at a time, when it starts to matter. */
+  const teach = (): void => {
+    if (save.taught || auto) return;
+    const { counts, time, chain } = game;
+    const eaten = counts.street + counts.people + counts.nature;
+    const ready = [true, eaten >= 2 || time > 9, time > 14, time > 21, (time > 27 && chain.variety > 1) || time > 38][lesson];
+    if (!ready) return;
+    ui.notice(...lessons[lesson]!, 'plain', true);
+    lesson++;
+    if (lesson < lessons.length) return;
+    save.taught = true;
+    storeSave(save);
+  };
+
+  const ambience = (dt: number): void => {
+    if (mode !== 'play' || game.choice) return;
+    teach();
+    sound.tension = clamp(game.attention / 5, 0, 1);
+    sound.siege = game.crews.air.siege.phase !== 'none';
+    sound.night = game.night;
+    if (game.hunger < 18) {
+      beat -= dt;
+      if (beat <= 0) {
+        beat = 0.45 + game.hunger * 0.03;
+        sound.heartbeat();
+      }
+    }
+    bellWait -= dt;
+    if (bellWait <= 0) {
+      bellWait = 0.5;
+      const { x, z } = game.hole;
+      const { chunks } = game.world;
+      const near = [...chunks.values()].some((c) => Math.hypot((c.cx + 0.5) * CH - x, (c.cz + 0.5) * CH - z) < CH * 1.6 && c.data.gates.some((g) => game.trains.closed(g.node)));
+      if (near) sound.bell();
+    }
+  };
+
+  /** Screen position of a place on the ground. */
+  const ground = (x: number, z: number, out: { x: number; y: number }): boolean => view.project(x, 0, z, out);
+
+  const frame = (now: number): void => {
+    requestAnimationFrame(frame);
+    if (document.hidden) return;
+    if (mode === 'map') chart.frame(now);
+    if (lost || mode === 'map') return;
+    const real = last === 0 ? 1 / 60 : (now - last) / 1000;
+    last = now;
+    const t0 = performance.now();
+    const dt = clamp(real, 0.001, 0.05);
+    step(dt);
+    game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
+    ambience(dt);
+    view.render(game, mode === 'paused' ? 0 : dt);
+    if (mode === 'play') {
+      ui.update(game, input.stick, ground);
+      if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
+        ui.notice(...arrivedText(goal.name), 'yellow');
+        sound.level();
+        goal = null;
+      }
+      ui.heading(goal, game.hole, ground);
+    }
+    const spent = performance.now() - t0;
+    cpu += (spent - cpu) * 0.05;
+    worst = Math.max(worst * 0.995, spent);
+    frames++;
+    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(real)) {
+      view.applyQuality(level());
+      game.density = level().density;
+    }
+  };
+
+  view.setLook(lookById(save.look));
+  attract();
+  applySettings();
+  if (autoplay) start();
+  requestAnimationFrame(frame);
+
+  if (debug) {
+    // Hooks for the automated tests. Only present when the page is opened with ?debug.
+    Object.assign(window, {
+      abyss: {
+        get game() {
+          return game;
+        },
+        get mode() {
+          return mode;
+        },
+        view,
+        chart,
+        get goal() {
+          return goal;
+        },
+        save,
+        looks: LOOKS.map((l) => l.id),
+        setLook: (id: string) => view.setLook(lookById(id)),
+        useAutoplayer: () => {
+          auto = new Autoplayer(game);
+        },
+        /** Runs the simulation ahead without drawing every step. */
+        advance: (seconds: number, dt = 1 / 30, draw = true) => {
+          for (let t = 0; t < seconds && mode === 'play'; t += dt) step(dt);
+          if (draw) view.render(game, dt);
+        },
+        stats: () => ({
+          ...view.stats(),
+          mode,
+          frames,
+          cpu,
+          worst,
+          time: game.time,
+          radius: game.hole.r,
+          range: game.range,
+          x: game.hole.x,
+          z: game.hole.z,
+          score: game.score,
+          hunger: game.hunger,
+          day: game.day,
+          chunks: game.world.chunks.size,
+          pending: game.world.pending,
+          strays: game.world.strays.length,
+          bodies: game.bodies.count,
+          cars: game.traffic.count,
+          people: game.people.count,
+          instances: view.stage.instances,
+          decals: view.stage.decals.count,
+          allocated: game.world.allocated,
+          spareGrounds: view.stage.spareGrounds,
+          quality: view.quality.name,
+        }),
+      },
+    });
+  }
+  if (!params.has('nosw')) updater.start();
+}
+
+boot();

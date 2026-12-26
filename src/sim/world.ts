@@ -1,0 +1,349 @@
+/** Streams chunks around the hole and owns every object in the city. */
+import type { Archetype } from './archetypes';
+import { Halt } from './halts';
+import { Lens } from './lens';
+import { Cutter, type Tile } from './plan/chunk';
+import type { Area } from './plan/face';
+import { Land } from './plan/land';
+import { Plan } from './plan/plan';
+import { along } from './plan/shape';
+import { WALK } from './plan/streets';
+import { CH } from './terrain';
+
+export const enum State {
+  /** Standing in the city. */
+  Still,
+  /** Simulated by the rigid body solver. */
+  Loose,
+  /** Moved by traffic, trains or people. */
+  Driven,
+  /** Back in the pool. */
+  Gone,
+}
+
+export class Obj {
+  arch!: Archetype;
+  state: State = State.Gone;
+  x = 0;
+  /** Height of the base above the ground at (x, z), whatever the height of the land is there. */
+  y = 0;
+  z = 0;
+  qx = 0;
+  qy = 0;
+  qz = 0;
+  qw = 1;
+  sx = 1;
+  sy = 1;
+  sz = 1;
+  tint = 0xffffff;
+  /** How far it follows the slope of the land: 0 stands upright, 1 lies flat on it. */
+  lean = 0;
+  /** Hole radius needed, including scale. */
+  need = 0;
+  /** Bounding radius of the footprint. */
+  reach = 0;
+  /** People inside a vehicle. They go down with it. */
+  riders = 0;
+  /** What carries this load, and how far in front of the middle of it. */
+  carrier: Obj | null = null;
+  offset = 0;
+  /** Index inside its chunk, or -1. */
+  index = -1;
+  chunk: Chunk | null = null;
+  /** Used by the renderer to find its instances. */
+  slot = -1;
+  shadowSlot = -1;
+
+  setYaw(yaw: number): void {
+    this.qx = 0;
+    this.qy = Math.sin(yaw / 2);
+    this.qz = 0;
+    this.qw = Math.cos(yaw / 2);
+  }
+}
+
+export interface Chunk {
+  key: number;
+  cx: number;
+  cz: number;
+  data: Tile;
+  objs: (Obj | null)[];
+  halts: Halt[];
+}
+
+/** What the simulation tells whoever draws it. */
+export interface Stage {
+  /** Comes first: the land that everything else will stand on. */
+  begin(land: Land): void;
+  chunkAdded(chunk: Chunk): void;
+  chunkRemoved(chunk: Chunk): void;
+  added(o: Obj): void;
+  moved(o: Obj): void;
+  removed(o: Obj): void;
+}
+
+export const NULL_STAGE: Stage = {
+  begin: () => undefined,
+  chunkAdded: () => undefined,
+  chunkRemoved: () => undefined,
+  added: () => undefined,
+  moved: () => undefined,
+  removed: () => undefined,
+};
+
+const OFFSET = 1048576;
+const SPAN = OFFSET * 2;
+
+/** Chunks beyond this index would lose key uniqueness: about 58 000 km from the start. */
+export function chunkKey(cx: number, cz: number): number {
+  return (cx + OFFSET) * SPAN + (cz + OFFSET);
+}
+
+/** Height of the tallest thing that stands in each area, in metres. */
+export const SKYLINE: Record<Area, number> = { water: 6, shore: 12, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
+/** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
+const RAISED = 6;
+
+/** Things without a home chunk that may lie around. More only while all of them are in view. */
+const LITTER = 80;
+/** Metres the hole may move before the surroundings are looked over again. */
+const STRIDE = 10;
+/**
+ * The plan is ready this many metres ahead. That is far more than can be seen: the stations of a face
+ * depend on the tracks beyond all of its corners.
+ */
+const AHEAD = 1700;
+
+/** How many chunks remember what was taken from them. */
+const MEMORY = 600;
+
+export class World {
+  /** What the player can see. Nothing comes or goes in there. */
+  readonly lens: Lens;
+  readonly land: Land;
+  readonly plan: Plan;
+  readonly cutter: Cutter;
+  readonly chunks = new Map<number, Chunk>();
+  /** Objects without a home chunk: wrecks, lids, uncoupled carriages. */
+  readonly strays: Obj[] = [];
+  private readonly pool: Obj[] = [];
+  private readonly taken = new Map<number, Uint8Array>();
+  private readonly queue: number[] = [];
+  private lastX = NaN;
+  private lastZ = NaN;
+  private lastRadius = 0;
+  /** Objects ever allocated, to verify pooling. */
+  allocated = 0;
+
+  constructor(
+    readonly seed: number,
+    public stage: Stage = NULL_STAGE,
+  ) {
+    this.plan = new Plan(seed);
+    this.land = new Land(this.plan);
+    this.cutter = new Cutter(this.plan, this.land);
+    this.lens = new Lens(this.land);
+    stage.begin(this.land);
+  }
+
+  spawn(arch: Archetype, x: number, z: number, yaw: number, sx: number, sy: number, sz: number, tint: number, state: State): Obj {
+    let o = this.pool.pop();
+    if (!o) {
+      o = new Obj();
+      this.allocated++;
+    }
+    o.arch = arch;
+    o.state = state;
+    o.x = x;
+    o.y = 0;
+    o.z = z;
+    o.setYaw(yaw);
+    o.sx = sx;
+    o.sy = sy;
+    o.sz = sz;
+    o.tint = tint;
+    o.need = arch.need * Math.max(sx, sz);
+    o.reach = Math.hypot(arch.w * sx, arch.d * sz) / 2;
+    o.index = -1;
+    o.chunk = null;
+    o.riders = 0;
+    o.carrier = null;
+    o.lean = arch.upright ? 0 : 1;
+    this.stage.added(o);
+    return o;
+  }
+
+  /** Removes an object for good. */
+  destroy(o: Obj): void {
+    if (o.state === State.Gone) return;
+    this.detach(o);
+    o.state = State.Gone;
+    this.stage.removed(o);
+    this.pool.push(o);
+  }
+
+  /** Takes an object out of its chunk. The chunk remembers that it is gone. */
+  detach(o: Obj): void {
+    const c = o.chunk;
+    if (c) {
+      c.objs[o.index] = null;
+      let bits = this.taken.get(c.key);
+      if (!bits) {
+        bits = new Uint8Array((c.objs.length + 7) >> 3);
+        this.taken.set(c.key, bits);
+        if (this.taken.size > MEMORY) {
+          for (const k of this.taken.keys()) {
+            if (!this.chunks.has(k)) {
+              this.taken.delete(k);
+              break;
+            }
+          }
+        }
+      }
+      bits[o.index >> 3]! |= 1 << (o.index & 7);
+      o.chunk = null;
+      o.index = -1;
+      return;
+    }
+    const s = this.strays.indexOf(o);
+    if (s >= 0) {
+      this.strays[s] = this.strays[this.strays.length - 1]!;
+      this.strays.pop();
+    }
+  }
+
+  /** Leaves an object lying around, not owned by any chunk. */
+  abandon(o: Obj): void {
+    o.state = State.Still;
+    if (!this.strays.includes(o)) this.strays.push(o);
+    if (this.strays.length <= LITTER) return;
+    const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
+    if (old) this.destroy(old);
+  }
+
+  /** Is this place out of the picture, with some room to spare? Only there may things come and go. */
+  hidden(x: number, z: number, reach: number, height: number): boolean {
+    return !this.lens.sees(x, z, reach, height, this.lens.margin);
+  }
+
+  /** Can any part of a chunk be seen, or soon? Towers show long before the ground they stand on. */
+  private inView(cx: number, cz: number, margin: number): boolean {
+    const top = this.cutter.tallest(cx, cz, SKYLINE) + (this.land.level(cx, cz) ? 0 : RAISED);
+    return this.lens.seesBox(cx * CH, cz * CH, (cx + 1) * CH, (cz + 1) * CH, this.land.low(cx, cz), this.land.high(cx, cz) + top, this.lens.margin + margin);
+  }
+
+  /** Works on the plan and on the blocks further out for some milliseconds, so that streaming never has to wait. */
+  prepare(x: number, z: number, budget: number, now: () => number): void {
+    const end = now() + budget;
+    if (this.plan.prepare(x, z, AHEAD, budget, now)) while (now() < end && this.queue.length > 0 && this.cutter.warm(this.queue));
+  }
+
+  chunkAt(x: number, z: number): Chunk | undefined {
+    return this.chunks.get(chunkKey(Math.floor(x / CH), Math.floor(z / CH)));
+  }
+
+  /**
+   * Keeps every chunk within `radius` of (x, z) loaded. Builds at most `budget`
+   * chunks per call, closest first.
+   */
+  stream(x: number, z: number, radius: number, budget: number): void {
+    if (!(Math.hypot(x - this.lastX, z - this.lastZ) < STRIDE && Math.abs(radius - this.lastRadius) < 4)) {
+      this.lastX = x;
+      this.lastZ = z;
+      this.lastRadius = radius;
+      this.plan_(x, z, radius);
+    }
+    while (budget > 0 && this.queue.length > 0) {
+      const kz = this.queue.pop()!;
+      const kx = this.queue.pop()!;
+      if (this.chunks.has(chunkKey(kx, kz))) continue;
+      this.load(kx, kz);
+      budget--;
+    }
+  }
+
+  get pending(): number {
+    return this.queue.length / 2;
+  }
+
+  private static distance(cx: number, cz: number, x: number, z: number): number {
+    const dx = Math.max(cx * CH - x, 0, x - (cx + 1) * CH);
+    const dz = Math.max(cz * CH - z, 0, z - (cz + 1) * CH);
+    return Math.hypot(dx, dz);
+  }
+
+  private plan_(x: number, z: number, radius: number): void {
+    for (const c of this.chunks.values()) {
+      if (World.distance(c.cx, c.cz, x, z) > radius + CH * 1.3 && !this.inView(c.cx, c.cz, 40)) this.unload(c);
+    }
+    // Towers can be seen from further away than the ground below them, and valleys from further away than plains.
+    const n = Math.ceil(Math.max(radius, this.lens.open ? this.lens.range : 0) / CH) + 2;
+    const cx = Math.floor(x / CH);
+    const cz = Math.floor(z / CH);
+    const wanted: [number, number, number][] = [];
+    const want = radius + CH * 0.8;
+    for (let i = cx - n; i <= cx + n; i++) {
+      for (let j = cz - n; j <= cz + n; j++) {
+        if (this.chunks.has(chunkKey(i, j))) continue;
+        const d = World.distance(i, j, x, z);
+        if (d < want || this.inView(i, j, 24)) wanted.push([d, i, j]);
+      }
+    }
+    wanted.sort((a, b) => b[0] - a[0]);
+    this.queue.length = 0;
+    for (const w of wanted) this.queue.push(w[1], w[2]);
+  }
+
+  private load(cx: number, cz: number): void {
+    const data = this.cutter.cut(cx, cz);
+    const key = chunkKey(cx, cz);
+    const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [] };
+    this.chunks.set(key, chunk);
+    this.stage.chunkAdded(chunk);
+    const bits = this.taken.get(key);
+    if (bits) {
+      // Back to the end of the queue: the chunks visited longest ago are forgotten first.
+      this.taken.delete(key);
+      this.taken.set(key, bits);
+    }
+    for (let i = 0; i < data.items.length; i++) {
+      if (bits && bits[i >> 3]! & (1 << (i & 7))) {
+        chunk.objs.push(null);
+        continue;
+      }
+      const it = data.items[i]!;
+      const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+      o.chunk = chunk;
+      o.index = i;
+      chunk.objs.push(o);
+    }
+    for (const s of data.stops) {
+      if (!chunk.objs[s.item]) continue;
+      // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
+      const o = s.side * (s.line.half + WALK * 0.36);
+      const [x, z, dx, dz] = along(s.line.pts, s.s);
+      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+    }
+    for (const s of data.platforms) {
+      if (!chunk.objs[s.item]) continue;
+      // The queue stands where the carriages will be, behind the locomotive.
+      const [x, z, dx, dz] = along(s.line.pts, s.s - s.side * 5);
+      const o = s.side * 6.1;
+      chunk.halts.push(new Halt(chunk, 'rail', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 12, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+    }
+  }
+
+  private unload(c: Chunk): void {
+    this.chunks.delete(c.key);
+    for (const h of c.halts) h.gone = true;
+    for (const o of c.objs) {
+      if (!o) continue;
+      o.chunk = null;
+      o.index = -1;
+      o.state = State.Gone;
+      this.stage.removed(o);
+      this.pool.push(o);
+    }
+    this.stage.chunkRemoved(c);
+  }
+}

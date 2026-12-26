@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#8fb56a"/>
+  <path d="M0 300L512 150V350L0 500Z" fill="#5c606c"/>
+  <path d="M30 392L110 368M166 352L246 328M302 312L382 288M438 272L512 250" stroke="#fffdf3" stroke-width="16"/>
+  <ellipse cx="256" cy="290" rx="190" ry="150" fill="#d99a5b"/>
+  <ellipse cx="256" cy="306" rx="178" ry="134" fill="#b5613f"/>
+  <ellipse cx="256" cy="324" rx="162" ry="116" fill="#6e3b4e"/>
+  <ellipse cx="256" cy="342" rx="142" ry="96" fill="#261a3f"/>
+  <circle cx="204" cy="336" r="44" fill="#fff3c4"/>
+  <circle cx="308" cy="336" r="44" fill="#fff3c4"/>
+  <circle cx="210" cy="326" r="21" fill="#140d22"/>
+  <circle cx="314" cy="326" r="21" fill="#140d22"/>
+  <g transform="rotate(24 330 130)">
+    <path d="M280 90L330 50L380 90V190H280Z" fill="#f4e3c1"/>
+    <path d="M266 98L330 42L394 98" fill="none" stroke="#9c4f4a" stroke-width="20"/>
+    <path d="M300 116H322V140H300ZM340 116H362V140H340ZM318 156H342V190H318Z" fill="#35506b"/>
+  </g>
+</svg>

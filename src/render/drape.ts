@@ -1,0 +1,242 @@
+/**
+ * Lays the flat drawing of a chunk over the land. Every piece is cut along the
+ * triangles of the land, so each piece lies exactly in one of them: layers stay a fixed
+ * distance apart, and all of them lie where `Terrain.ground` says.
+ *
+ * There is one set of work buffers. The caller copies the result out before the next chunk.
+ */
+import { Color } from 'three';
+import type { Tile } from '../sim/plan/chunk';
+import { NODE, NODES, type Terrain } from '../sim/terrain';
+
+export const LAYER = 0.014;
+/** What an index of 16 bits can address. */
+const MOST = 65536;
+const ROW = NODES + 1;
+
+const colour = new Color();
+
+class Drape {
+  readonly pos = new Float32Array(MOST * 3);
+  /** Three parts and one to spare, which keeps the vertices aligned. */
+  readonly nor = new Int16Array(MOST * 4);
+  readonly col = new Uint16Array(MOST * 4);
+  readonly kind = new Float32Array(MOST);
+  readonly index = new Uint16Array(MOST * 3);
+  verts = 0;
+  count = 0;
+  private readonly y = new Float32Array(ROW * ROW);
+  private readonly gx = new Float32Array(ROW * ROW);
+  private readonly gz = new Float32Array(ROW * ROW);
+  private level = true;
+  private kindNow = 0;
+  private lift = 0;
+  /** The piece stays on level 0 where the land goes down into the water. */
+  private dry = false;
+  private red = 0;
+  private green = 0;
+  private blue = 0;
+  // Corners of the polygon that is being cut, x and z in turn, and room for the pieces.
+  private work = new Float64Array(96);
+  private spare = new Float64Array(96);
+  private readonly half = new Float64Array(96);
+
+  build(data: Tile, land: Terrain, cx: number, cz: number): void {
+    this.verts = this.count = 0;
+    this.level = land.level(cx, cz);
+    if (this.level) this.y[0] = land.low(cx, cz);
+    else {
+      for (let j = 0; j < ROW; j++) {
+        for (let i = 0; i < ROW; i++) {
+          const a = cx * NODES + i;
+          const b = cz * NODES + j;
+          this.y[j * ROW + i] = land.node(a, b);
+          this.gx[j * ROW + i] = (land.node(a + 1, b) - land.node(a - 1, b)) / (2 * NODE);
+          this.gz[j * ROW + i] = (land.node(a, b + 1) - land.node(a, b - 1)) / (2 * NODE);
+        }
+      }
+    }
+    const { polys, walls } = data;
+    const { work } = this;
+    for (let q = 0; q < polys.length; ) {
+      const n = polys[q]!;
+      this.paint(polys[q + 1]!, polys[q + 2]!, polys[q + 3]!);
+      this.dry = polys[q + 4] === 1;
+      q += 5;
+      let x0 = Infinity;
+      let z0 = Infinity;
+      let x1 = -Infinity;
+      let z1 = -Infinity;
+      for (let k = 0; k < n; k++) {
+        const x = polys[q++]!;
+        const z = polys[q++]!;
+        work[k * 2] = x;
+        work[k * 2 + 1] = z;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        z0 = Math.min(z0, z);
+        z1 = Math.max(z1, z);
+      }
+      this.lay(n, x0, z0, x1, z1);
+    }
+    for (let q = 0; q < walls.length; q += 6) this.wall(walls[q]!, walls[q + 1]!, walls[q + 2]!, walls[q + 3]!, walls[q + 4]!, walls[q + 5]!);
+  }
+
+  /** An upright rectangle from the level of the quays down into the water. */
+  private wall(x0: number, z0: number, x1: number, z1: number, bottom: number, hex: number): void {
+    if (this.verts + 4 > MOST) throw new Error('chunk has too much ground');
+    this.paint(2, 0, hex);
+    const d = Math.hypot(x1 - x0, z1 - z0) || 1;
+    const nx = (-(z1 - z0) / d) * 32767;
+    const nz = ((x1 - x0) / d) * 32767;
+    const base = this.verts;
+    for (let k = 0; k < 4; k++) {
+      const v = this.verts++;
+      const far = k === 1 || k === 2;
+      this.pos[v * 3] = far ? x1 : x0;
+      this.pos[v * 3 + 1] = k < 2 ? this.lift : bottom;
+      this.pos[v * 3 + 2] = far ? z1 : z0;
+      this.col[v * 4] = this.red;
+      this.col[v * 4 + 1] = this.green;
+      this.col[v * 4 + 2] = this.blue;
+      this.col[v * 4 + 3] = 65535;
+      this.kind[v] = 0;
+      this.nor[v * 4] = nx;
+      this.nor[v * 4 + 1] = 0;
+      this.nor[v * 4 + 2] = nz;
+    }
+    for (const k of [0, 3, 1, 1, 3, 2]) this.index[this.count++] = base + k;
+  }
+
+  private paint(layer: number, kind: number, hex: number): void {
+    this.kindNow = kind;
+    this.lift = layer * LAYER;
+    colour.setHex(hex);
+    this.red = colour.r * 65535;
+    this.green = colour.g * 65535;
+    this.blue = colour.b * 65535;
+  }
+
+  /** Lays down the polygon in `work`, which lies inside this rectangle. */
+  private lay(n: number, x0: number, z0: number, x1: number, z1: number): void {
+    if (this.level) return this.emit(this.work, n, 0, 0, false);
+    const i0 = Math.max(0, Math.floor(x0 / NODE + 1e-6));
+    const j0 = Math.max(0, Math.floor(z0 / NODE + 1e-6));
+    const i1 = Math.min(NODES - 1, Math.ceil(x1 / NODE - 1e-6) - 1);
+    const j1 = Math.min(NODES - 1, Math.ceil(z1 / NODE - 1e-6) - 1);
+    const whole = this.work.slice(0, n * 2);
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        this.work.set(whole);
+        let m = n;
+        const west = i * NODE;
+        const north = j * NODE;
+        if (x0 < west) m = this.cut(m, 1, 0, -west);
+        if (x1 > west + NODE) m = this.cut(m, -1, 0, west + NODE);
+        if (z0 < north) m = this.cut(m, 0, 1, -north);
+        if (z1 > north + NODE) m = this.cut(m, 0, -1, north + NODE);
+        if (m < 3) continue;
+        // Both sides of the diagonal from the north west to the south east.
+        this.half.set(this.work);
+        const east = this.cut(m, 1, -1, north - west);
+        if (east > 2) this.emit(this.work, east, i, j, true);
+        this.work.set(this.half);
+        const south = this.cut(m, -1, 1, west - north);
+        if (south > 2) this.emit(this.work, south, i, j, false);
+      }
+    }
+    this.work.set(whole);
+  }
+
+  /** Keeps the part of the polygon in `work` where a * x + b * z + c >= 0. */
+  private cut(n: number, a: number, b: number, c: number): number {
+    const from = this.work;
+    const to = this.spare;
+    let m = 0;
+    let px = from[n * 2 - 2]!;
+    let pz = from[n * 2 - 1]!;
+    let p = a * px + b * pz + c;
+    for (let k = 0; k < n; k++) {
+      const x = from[k * 2]!;
+      const z = from[k * 2 + 1]!;
+      const d = a * x + b * z + c;
+      if ((d > 1e-9 && p < -1e-9) || (d < -1e-9 && p > 1e-9)) {
+        const t = p / (p - d);
+        to[m++] = px + (x - px) * t;
+        to[m++] = pz + (z - pz) * t;
+      }
+      if (d >= -1e-9) {
+        to[m++] = x;
+        to[m++] = z;
+      }
+      px = x;
+      pz = z;
+      p = d;
+    }
+    this.work = to;
+    this.spare = from;
+    // Something that only touches the line has no area.
+    let area = 0;
+    for (let k = 2; k + 3 < m; k += 2) area += (to[k]! - to[0]!) * (to[k + 3]! - to[1]!) - (to[k + 2]! - to[0]!) * (to[k + 1]! - to[1]!);
+    return Math.abs(area) < 1e-6 ? 0 : m / 2;
+  }
+
+  /** Adds a convex polygon that lies in one triangle of square (i, j), or on level land. */
+  private emit(p: Float64Array, n: number, i: number, j: number, east: boolean): void {
+    if (this.verts + n > MOST || this.count + (n - 2) * 3 > this.index.length) throw new Error('chunk has too much ground');
+    const at = j * ROW + i;
+    const a = this.y[at]!;
+    let sx = 0;
+    let sz = 0;
+    if (!this.level) {
+      const b = this.y[at + 1]!;
+      const c = this.y[at + ROW]!;
+      const d = this.y[at + ROW + 1]!;
+      sx = east ? b - a : d - c;
+      sz = east ? d - b : c - a;
+    }
+    const base = this.verts;
+    for (let k = 0; k < n; k++) {
+      const x = p[k * 2]!;
+      const z = p[k * 2 + 1]!;
+      const v = this.verts++;
+      const u = x / NODE - i;
+      const w = z / NODE - j;
+      this.pos[v * 3] = x;
+      const y = a + sx * u + sz * w;
+      this.pos[v * 3 + 1] = (this.dry && y < 0 ? 0 : y) + this.lift;
+      this.pos[v * 3 + 2] = z;
+      this.col[v * 4] = this.red;
+      this.col[v * 4 + 1] = this.green;
+      this.col[v * 4 + 2] = this.blue;
+      this.col[v * 4 + 3] = 65535;
+      this.kind[v] = this.kindNow;
+      if (this.level) {
+        this.nor[v * 4] = this.nor[v * 4 + 2] = 0;
+        this.nor[v * 4 + 1] = 32767;
+        continue;
+      }
+      // Slopes change smoothly from node to node, so the triangles do not show.
+      const gx = this.blend(this.gx, at, u, w);
+      const gz = this.blend(this.gz, at, u, w);
+      const s = 32767 / Math.sqrt(1 + gx * gx + gz * gz);
+      this.nor[v * 4] = -gx * s;
+      this.nor[v * 4 + 1] = s;
+      this.nor[v * 4 + 2] = -gz * s;
+    }
+    for (let k = 2; k < n; k++) {
+      this.index[this.count++] = base;
+      this.index[this.count++] = base + k - 1;
+      this.index[this.count++] = base + k;
+    }
+  }
+
+  private blend(of: Float32Array, at: number, u: number, w: number): number {
+    const north = of[at]! + (of[at + 1]! - of[at]!) * u;
+    const south = of[at + ROW]! + (of[at + ROW + 1]! - of[at + ROW]!) * u;
+    return north + (south - north) * w;
+  }
+}
+
+/** The only one: its result is valid until the next call of `build`. */
+export const drape = new Drape();

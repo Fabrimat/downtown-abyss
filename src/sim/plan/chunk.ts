@@ -1,0 +1,427 @@
+/**
+ * Cuts one chunk out of the plan: the ground, and everything whose middle lies in it.
+ * Blocks and streets are worked out as a whole and remembered, because they reach over
+ * several chunks. Pure: the same plan and coordinates always give the same chunk.
+ */
+import { hash, hash01 } from '../../core/rng';
+import { ARCH } from '../archetypes';
+import { CH } from '../terrain';
+import type { Area, Face } from './face';
+import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
+import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintWalls, paved } from './ground';
+import type { Land } from './land';
+import { ROADS, type Block, type Line, type Node } from './net';
+import type { Plan } from './plan';
+import { PLATFORM, PLATFORM_AT, apart, buffer, stations } from './rails';
+import { along, away, inside, type Pts } from './shape';
+import { WALK, junction, type Junction } from './streets';
+
+export type { Item } from './fill';
+
+/** Cells in which wild things grow, along the side of a chunk. */
+const CELLS = 11;
+const CELL = CH / CELLS;
+/** Blocks and streets to remember. */
+const KEEP = 700;
+/** Nothing that belongs to a line or a node reaches further than this from it. */
+const REACH = 16;
+
+export interface SignalSpot {
+  item: number;
+  node: Node;
+  arm: number;
+}
+
+export interface StopSpot {
+  item: number;
+  line: Line;
+  /** 1 on the right hand side of the line, -1 on the left. */
+  side: number;
+  s: number;
+}
+
+export interface Tile {
+  cx: number;
+  cz: number;
+  /** What most of the chunk is. */
+  area: Area;
+  /** See Painter. */
+  polys: number[];
+  /** x0, z0, x1, z1, bottom, colour: seen from the right hand side of the way from 0 to 1. */
+  walls: number[];
+  /** World coordinates. */
+  items: Item[];
+  signals: SignalSpot[];
+  gates: SignalSpot[];
+  stops: StopSpot[];
+  /** Platforms of a station: the side is also the direction of the trains that stop there. */
+  platforms: StopSpot[];
+}
+
+/** Remembers the latest results for things of the plan, by their number. */
+class Shelf<T> {
+  private readonly map = new Map<number, T>();
+
+  clear(): void {
+    this.map.clear();
+  }
+
+  has(id: number): boolean {
+    return this.map.has(id);
+  }
+
+  get(id: number, make: () => T): T {
+    let v = this.map.get(id);
+    if (v === undefined) {
+      v = make();
+      if (this.map.size >= KEEP) this.map.delete(this.map.keys().next().value!);
+      this.map.set(id, v);
+    }
+    return v;
+  }
+}
+
+type Filled = ReturnType<typeof fillBlock>;
+
+interface Box {
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+}
+
+export class Cutter {
+  private readonly blocks = new Shelf<Filled>();
+  private readonly dressed = new Shelf<LineItems>();
+  private readonly boxes = new Shelf<Box>();
+  private readonly stationsOf = new Shelf<number[]>();
+  private readonly ways = new Shelf<Way>();
+  private readonly around = new Shelf<Line[]>();
+  private readonly knots = new Map<Node, Junction>();
+  private version = 0;
+
+  constructor(
+    readonly plan: Plan,
+    readonly land: Land,
+  ) {}
+
+  private box(id: number, p: readonly number[]): Box {
+    return this.boxes.get(id, () => {
+      const b: Box = { x0: Infinity, z0: Infinity, x1: -Infinity, z1: -Infinity };
+      for (let k = 0; k < p.length; k += 2) {
+        b.x0 = Math.min(b.x0, p[k]!);
+        b.x1 = Math.max(b.x1, p[k]!);
+        b.z0 = Math.min(b.z0, p[k + 1]!);
+        b.z1 = Math.max(b.z1, p[k + 1]!);
+      }
+      return b;
+    });
+  }
+
+  /** The junction at a node, with all faces around it in place. */
+  junction(n: Node): Junction {
+    this.refresh();
+    let j = this.knots.get(n);
+    if (!j) {
+      this.plan.around(n.x - 1, n.z - 1, n.x + 1, n.z + 1);
+      this.knots.set(n, (j = junction(n)));
+    }
+    return j;
+  }
+
+  /** Lines and nodes of a face that was forgotten are not the ones that come back. */
+  private refresh(): void {
+    if (this.version === this.plan.version) return;
+    this.version = this.plan.version;
+    this.knots.clear();
+    this.around.clear();
+  }
+
+  private fill(b: Block, area: Area): Filled {
+    return this.blocks.get(b.id, () => {
+      const c = this.box(b.id, b.pts);
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)));
+    });
+  }
+
+  /** The road up the mountain of a face, and what stands along it. */
+  private climb(f: Face): Way | null {
+    const c = this.plan.macro.climb(f.i, f.j);
+    if (!c) return null;
+    const id = -1 - ((f.i + 32768) * 65536 + (f.j + 32768));
+    return this.ways.get(id, () => ({ id, path: c.path, items: fillClimb(c, this.plan.seed, f.i, f.j) }));
+  }
+
+  /** Has this railway line a station? */
+  station(l: Line): boolean {
+    if (l.kind !== 'rail') return false;
+    // The number of a line belongs to the face it was made for.
+    const k = Math.floor(l.id / 16384);
+    return this.stationsOf.get(k, () => {
+      const [x, z] = along(l.pts, l.length / 2);
+      const f = this.plan.around(x, z, x, z).find((q) => q.net.lines.includes(l));
+      if (!f) return [];
+      for (const q of f.net.lines) {
+        if (q.kind !== 'rail') continue;
+        this.junction(q.a);
+        this.junction(q.b);
+      }
+      return stations(this.plan, f).map((q) => q.id);
+    }).includes(l.id);
+  }
+
+  /** Middle lines of the platforms along these lines. */
+  private decksOf(lines: readonly Line[]): Pts[] {
+    const out: Pts[] = [];
+    for (const l of lines) {
+      if (!this.station(l)) continue;
+      const [x, z, dx, dz] = along(l.pts, l.length / 2);
+      for (const o of [-PLATFORM_AT, PLATFORM_AT]) out.push([x - dz * o - dx * PLATFORM, z + dx * o - dz * PLATFORM, x - dz * o + dx * PLATFORM, z + dx * o + dz * PLATFORM]);
+    }
+    return out;
+  }
+
+  cut(cx: number, cz: number): Tile {
+    const { plan, land } = this;
+    const { seed } = plan;
+    const x0 = cx * CH;
+    const z0 = cz * CH;
+    const touches = (id: number, p: readonly number[], by: number): boolean => {
+      const b = this.box(id, p);
+      return b.x1 + by > x0 && b.x0 - by < x0 + CH && b.z1 + by > z0 && b.z0 - by < z0 + CH;
+    };
+    const faces: Face[] = plan.around(x0 - REACH, z0 - REACH, x0 + CH + REACH, z0 + CH + REACH);
+    const lines = new Map<number, Line>();
+    const blocks: { block: Block; area: Area }[] = [];
+    for (const f of faces) {
+      for (const b of f.net.blocks) if (touches(b.id, b.pts, 0)) blocks.push({ block: b, area: f.area.get(b.id) ?? 'fields' });
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, REACH)) lines.set(l.id, l);
+    }
+    // The order decides which number everything gets, and the city remembers what was eaten by its number.
+    blocks.sort((a, b) => a.block.id - b.block.id);
+    const near = [...lines.values()].sort((a, b) => a.id - b.id);
+    const nodes = new Map<number, Node>();
+    for (const l of near) for (const n of [l.a, l.b]) if (n.x > x0 - REACH - 6 && n.x < x0 + CH + REACH + 6 && n.z > z0 - REACH - 6 && n.z < z0 + CH + REACH + 6) nodes.set(n.id, n);
+    const knots = [...nodes.values()].sort((a, b) => a.id - b.id);
+
+    const g = new Painter(x0, z0, CH);
+    for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
+    for (const l of near) {
+      if (ROADS[l.kind]) {
+        this.junction(l.a);
+        this.junction(l.b);
+      }
+      if (l.kind === 'rail') {
+        this.junction(l.a);
+        this.junction(l.b);
+        const a = buffer(this.plan, l, l.a);
+        const b = buffer(this.plan, l, l.b);
+        paintRails(g, l, (s) => apart(l, s, a, b));
+      } else paintLine(g, l, plan.areaOf);
+    }
+    for (const n of knots) paintNode(g, n);
+    const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));
+    for (const c of climbs) paintClimb(g, c.path);
+    paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
+
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, items: [], signals: [], gates: [], stops: [], platforms: [] };
+    const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
+    const { items } = out;
+    for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
+    for (const l of near) {
+      const made = this.dressed.get(l.id, () => fillLine(l, seed, plan.areaOf));
+      const first = new Map<number, number>();
+      made.items.forEach((it, k) => {
+        if (!here(it)) return;
+        first.set(k, items.length);
+        items.push(it);
+      });
+      for (const s of made.stops) {
+        const item = first.get(s.item);
+        if (item !== undefined) out.stops.push({ item, line: l, side: s.side, s: s.s });
+      }
+    }
+    for (const n of knots) {
+      const j = this.junction(n);
+      if (!j.signal && !j.rail) continue;
+      for (const p of fillNode(j)) {
+        if (!here(p.item)) continue;
+        (j.signal ? out.signals : out.gates).push({ item: items.length, node: n, arm: p.arm });
+        items.push(p.item);
+      }
+    }
+    for (const l of near) {
+      if (!this.station(l)) continue;
+      const [x, z, dx, dz] = along(l.pts, l.length / 2);
+      for (const side of [1, -1]) {
+        const it: Item = { arch: ARCH.platform, x: x - dz * side * PLATFORM_AT, z: z + dx * side * PLATFORM_AT, yaw: Math.atan2(-dz * side, dx * side), sx: 1, sy: 1, sz: 1, tint: 0x3f8f86 };
+        if (!here(it)) continue;
+        out.platforms.push({ item: items.length, line: l, side, s: l.length / 2 });
+        items.push(it);
+      }
+    }
+    for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
+    if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
+    this.grow(out, blocks, near, this.decksOf(near), climbs);
+    out.area = this.main(blocks, x0, z0);
+    return out;
+  }
+
+  private readonly tops = new Map<number, number>();
+
+  /** Height of the tallest thing that may stand in a chunk. */
+  tallest(cx: number, cz: number, height: Record<Area, number>): number {
+    const key = cx * 67108864 + cz;
+    let top = this.tops.get(key);
+    if (top !== undefined) return top;
+    top = 0;
+    const x = cx * CH;
+    const z = cz * CH;
+    for (const f of this.plan.around(x, z, x + CH, z + CH)) {
+      for (const b of f.net.blocks) {
+        const q = this.box(b.id, b.pts);
+        if (q.x1 > x && q.x0 < x + CH && q.z1 > z && q.z0 < z + CH) top = Math.max(top, height[f.area.get(b.id) ?? 'fields']);
+      }
+    }
+    if (this.tops.size > 6000) this.tops.clear();
+    this.tops.set(key, top);
+    return top;
+  }
+
+  /** Fills one block that a waiting chunk will need. The queue holds pairs, the most urgent last. False when all are done. */
+  warm(queue: readonly number[]): boolean {
+    for (let k = queue.length - 2; k >= Math.max(0, queue.length - 24); k -= 2) {
+      const x = queue[k]! * CH;
+      const z = queue[k + 1]! * CH;
+      for (const f of this.plan.around(x, z, x + CH, z + CH)) {
+        for (const b of f.net.blocks) {
+          const q = this.box(b.id, b.pts);
+          if (this.blocks.has(b.id) || q.x1 <= x || q.x0 >= x + CH || q.z1 <= z || q.z0 >= z + CH) continue;
+          this.fill(b, f.area.get(b.id) ?? 'fields');
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Roads and railways in and around the chunk of a place. */
+  lines(x: number, z: number): readonly Line[] {
+    this.refresh();
+    const cx = Math.floor(x / CH);
+    const cz = Math.floor(z / CH);
+    return this.around.get(cx * 67108864 + cz, () => {
+      const x0 = cx * CH - REACH;
+      const z0 = cz * CH - REACH;
+      const size = CH + REACH * 2;
+      const out = new Map<number, Line>();
+      for (const f of this.plan.around(x0, z0, x0 + size, z0 + size)) {
+        for (const l of this.plan.lines(f)) {
+          if (!ROADS[l.kind] && l.kind !== 'rail') continue;
+          const b = this.box(l.id, l.pts);
+          if (b.x1 > x0 && b.x0 < x0 + size && b.z1 > z0 && b.z0 < z0 + size) out.set(l.id, l);
+        }
+      }
+      return [...out.values()].sort((a, b) => a.id - b.id);
+    });
+  }
+
+  /** Is this place on asphalt or on rails, or within `by` metres of them? */
+  onRoad(x: number, z: number, by = 0): boolean {
+    for (const l of this.lines(x, z)) if (away(l.pts, x, z) < l.half + by) return true;
+    return false;
+  }
+
+  /** What there is at a place, streets included. Null on the water and at its edge. */
+  areaAt(x: number, z: number): Area | null {
+    for (const f of this.plan.around(x, z, x, z)) {
+      for (const b of f.net.blocks) {
+        const q = this.box(b.id, b.pts);
+        if (x < q.x0 || x > q.x1 || z < q.z0 || z > q.z1 || !inside(b.pts, x, z)) continue;
+        const a = f.area.get(b.id) ?? 'fields';
+        return a === 'water' || a === 'shore' ? null : a;
+      }
+    }
+    return null;
+  }
+
+  /** The area at the middle of the chunk, or whatever there is if that is a street. */
+  private main(blocks: readonly { block: Block; area: Area }[], x0: number, z0: number): Area {
+    for (const [u, v] of [[0.5, 0.5], [0.25, 0.25], [0.75, 0.75]] as const) for (const b of blocks) if (inside(b.block.pts, x0 + u * CH, z0 + v * CH)) return b.area;
+    return 'fields';
+  }
+
+  /** Railings along a line, wherever it has water beside it. */
+  private railings(l: Line, here: (it: Item) => boolean, items: Item[]): void {
+    const { land } = this;
+    const edge = l.half + (paved(l) ? WALK : 0.7) - 0.12;
+    const n = Math.floor(l.length / ARCH.railing.w);
+    for (let k = 0; k < n; k++) {
+      const [x, z, dx, dz] = along(l.pts, ((k + 0.5) * l.length) / n);
+      for (const o of [-edge, edge]) {
+        const it: Item = { arch: ARCH.railing, x: x - dz * o, z: z + dx * o, yaw: Math.atan2(-dz, dx), sx: l.length / n / ARCH.railing.w, sy: 1, sz: 1, tint: l.kind === 'rail' ? 0x7f8c93 : 0xe9e2d2 };
+        if (!here(it) || !land.deck(it.x, it.z)) continue;
+        // Open where another road joins, and where the bank is right beside it.
+        const out = o < 0 ? -1.6 : 1.6;
+        if (land.surface(it.x - dz * out, it.z + dx * out) < -0.3) items.push(it);
+      }
+    }
+  }
+
+  /** Trees, rocks and flowers, one cell of the ground after the other. */
+  private grow(out: Tile, blocks: readonly { block: Block; area: Area }[], near: readonly Line[], decks: readonly Pts[], climbs: readonly Way[]): void {
+    const { land, plan } = this;
+    const { seed } = plan;
+    for (let a = 0; a < CELLS; a++) {
+      for (let b = 0; b < CELLS; b++) {
+        const i = out.cx * CELLS + a;
+        const j = out.cz * CELLS + b;
+        const x = (i + 0.15 + 0.7 * hash01(seed, i, j, 713)) * CELL;
+        const z = (j + 0.15 + 0.7 * hash01(seed, i, j, 714)) * CELL;
+        const home = blocks.find((c) => inside(c.block.pts, x, z));
+        if (!home) continue;
+        const high = home.area === 'mountain' ? land.ground(x, z) : 0;
+        const kind = wild(home.area, seed, i, j, high, high > 0 ? land.steepness(x, z) : 0);
+        if (!kind) continue;
+        const [key, scale, tint] = kind;
+        const arch = ARCH[key];
+        const r = (Math.min(arch.w, arch.d) * scale) / 2;
+        if (land.ground(x, z) < -0.35) continue;
+        if (climbs.some((c) => away(c.path, x, z) < 3.4 + r || c.items.some((q) => Math.hypot(q.x - x, q.z - z) < r + q.arch.w * 0.6 + 0.6))) continue;
+        if (decks.some((p) => away(p, x, z) < 3.4 + r)) continue;
+        if (near.some((l) => away(l.pts, x, z) < room(l) + r * 0.6)) continue;
+        if (this.fill(home.block, home.area).boxes.some((q) => {
+          const dx = x - q.x;
+          const dz = z - q.z;
+          return Math.abs(dx * q.ux + dz * q.uz) < q.hw + r && Math.abs(-dx * q.uz + dz * q.ux) < q.hd + r;
+        })) continue;
+        out.items.push({ arch, x, z, yaw: (hash(seed, i, j, 715) % 628) / 100, sx: scale, sy: scale, sz: scale, tint });
+      }
+    }
+  }
+}
+
+/** The road up a mountain. */
+interface Way {
+  id: number;
+  path: Pts;
+  items: Item[];
+}
+
+/** How far trees keep from the middle of a line. */
+function room(l: Line): number {
+  switch (l.kind) {
+    case 'link':
+    case 'street':
+      return l.half + WALK + 0.4;
+    case 'lane':
+    case 'river':
+      return l.half + 1.2;
+    case 'rail':
+      return l.half + 1.5;
+    case 'shore':
+      return 4;
+    default:
+      return 0.4;
+  }
+}

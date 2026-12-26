@@ -1,0 +1,118 @@
+# Architecture
+
+The game is split in two halves that only meet through small interfaces.
+
+```
+src/core      random numbers and maths
+src/sim       the whole game, without drawing, sound or input devices
+src/render    draws a running game with three.js
+src/audio     synthesised sound
+src/ui        menus and heads-up display, plain DOM
+src/main.ts   wires everything together and runs the frame loop
+```
+
+`src/sim` never imports three.js or touches the DOM. It runs in Node, which is how the unit tests and the balance test play whole runs in seconds.
+
+## The world
+
+Everything about the world is a pure function of the seed and a place. It is made in layers, from large to small, and each layer only reads the one above it. All of them are in `src/sim/plan`.
+
+1. `macro.ts` is the plan of the region: a bent lattice of places about 960 m apart, the coast, rivers that run downhill into a lake or the sea, main roads and railways between the places, and mountains. Neighbours ask the same function about the link they share, so they always agree.
+2. `face.ts` fills one field between four links, a *face*. Water comes first, then the railway, then roads along the water, then streets. Streets are made by splitting blocks until they have the size their district likes; each kind of district has its own pattern of size, angle and bend.
+3. `net.ts` is the result: a planar net of nodes, lines and blocks. Lines are roads, lanes, rails, rivers, shores or mere borders. Every line knows the block on either side.
+4. `streets.ts` works out junctions: arms, crossings, lights, and which lane may turn where. `rails.ts` does the same for tracks, buffers and stations.
+5. `land.ts` shapes the ground after the plan: beds for water, level ground for roads and rails near it, hills and terraced mountains.
+6. `ground.ts` draws streets, banks and squares as flat convex pieces, `fill.ts` decides what stands in a block and along a line, and `chunk.ts` cuts all that into squares of 56 m.
+
+`plan.ts` keeps the faces in memory. It builds them ahead in small steps, a few milliseconds per frame, and forgets those far away. They come back the same. Only `+ - * /` and square roots are used for the plan, because those give the same result on every device.
+
+A finished face is looked over by `check.ts`: slivers, stumps of roads, corners too sharp to drive, lines that cross, water that touches anything but a shore. About one face in a thousand fails and is drawn again, each time with calmer lines. The check only looks at the face itself, so the result never depends on where somebody came from.
+
+Some faces keep a round place free (`Face.room`), for something unique that may stand there one day.
+
+`atlas.ts` is the surveyor for the map. It has a plan of its own and returns outlines: areas, lines, contours, names and stations.
+
+`archetypes.ts` lists every kind of object with its size, category and the hole radius it needs.
+
+`world.ts` keeps the chunks around the hole loaded, closest first and at most one per step, so generation never causes a long frame. Chunks also load when the camera could see them soon, because a tower shows long before the ground it stands on. Objects are pooled. A chunk that is unloaded and comes back remembers what was eaten; the last 600 visited chunks are kept in memory as bit sets.
+
+Whoever changes what the plan builds has to raise `WORLD` in `save.ts`. The title screen then says once that known city names lead to new cities, and old records say that they are from the old map.
+
+## The land
+
+`Terrain` in `terrain.ts` is what the rest of the game knows about the ground, and `Land` is the one that is played on.
+
+- `height(x, z)` is the smooth design.
+- `ground(x, z)` is what everybody uses: `height` at nodes 7 m apart, flat in between, two triangles to a square. The ground meshes consist of exactly these triangles, and shaders do the same arithmetic on a texture of nodes.
+- `surface(x, z)` is the ground, or the water where that is higher, or a bridge or quay above it. The hole, the camera and all objects stand on it.
+- The simulation is flat: `y` of an object is its height above `surface` right there. `Obj.lean` says how far it lies along the slope instead of standing upright. Only `stage.ts`, `view.ts` and the camera add the height of the land.
+- Nothing may be steeper than `STEEPEST`.
+
+Open water is wherever the ground is lower than `WATER`. There is no outline to keep in step with anything: the shader compares the two for every pixel. Quays are walls, natural shores and river banks are slopes.
+
+High up the camera pulls back and looks further towards the horizon (`climb` in `lens.ts`), so that height can be seen. The lens walks along its lines of sight to find out which chunks are in the picture, because on a mountain that is no longer a simple rectangle.
+
+## A step of the simulation
+
+`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. In a relaxed run hunger stays at 100, and mutations that only save food are not offered.
+
+Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
+
+Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it. Trains brake for stations and wrecks, and close the level crossings they approach.
+
+### Nothing comes or goes in the picture
+
+`lens.ts` holds the camera: the renderer places its camera with it, and the simulation asks it before anything is added or removed. `World.hidden()` is true for places outside the picture with some room to spare. Cars, people, trains, mixers, the helicopter, party guests and leftovers only appear or disappear there; if there is no hidden spot, nothing is spawned. Things may start in view only out of something visible, such as passengers out of a bus. What the hole takes always goes down through the opening: when the solver is full, the things that have fallen deepest make room, and the rest waits its turn at the rim. Kinds of things that have become too small to matter shrink away gradually while the hole grows, instead of switching off. `tests/popin.test.ts` races through the city, gulping all the way, at several sizes and screen shapes and fails if that rule is broken.
+
+### People, buses and trains
+
+`people.ts`, `traffic.ts` and `trains.ts` are state machines that meet in `halts.ts`, and the hole may eat any part of them at any moment. Three rules keep that from ever blocking the city:
+
+- **Nothing waits for somebody, only for something that is renewed.** A bus or train with open doors writes the current step number into its halt in every step. If it is swallowed the number goes stale, and whoever was about to board turns back. The queue is a bit mask in which each walker owns one bit and gives it back when they leave, for whatever reason.
+- **Every wait has a limit.** Drivers wait for people, wreckage and each other for a few seconds, then creep, squeeze past or turn round. Trains push away what lies on the line, and back out if they cannot.
+- **What moves asks what is there now.** Cars look at the list of people on the road in this step, not at reservations made earlier.
+
+People usually cross at the lights. Some are in a hurry, and all of them run when the hole comes close, so some get knocked over. They get up again after a while, or stay down and can be eaten either way. Passengers are only a number on the vehicle (`riders`): they turn into walkers when they get off, and are counted when the vehicle is swallowed.
+
+Freight trains are longer, slower and never call at stations. Each crate or container is an object of its own that rides on a wagon until something knocks it off. A train that loses a wagon in the middle is cut in two, and the line stays closed while wreckage lies on it.
+
+`rules.ts` holds the formulas for growth, hunger, chains, levels and attention. See [tuning.md](tuning.md).
+
+## Drawing
+
+The simulation reports to a `Stage` (chunk added, object moved, object removed) and `render/stage.ts` mirrors that into GPU buffers.
+
+- One `InstancedMesh` per kind of object, all sharing one patched Lambert material. Window grids, night lights, skin tones and the darkening towards the ground are computed in the shader, so there are no textures.
+- One mesh per chunk for the ground. Pavements, lanes, crossings, water and grass are drawn by the shader. The opening is cut out of the ground by discarding pixels, and the shaft below is real geometry.
+- `drape.ts` cuts the flat drawing of a chunk along the triangles of the land, so all layers stay a fixed distance apart on any slope.
+- Each instance carries the height and slope of the land below it. Buildings on a slope stand on a foundation: the shader pulls their lowest vertices down to the lowest corner of the plot.
+- `relief.ts` keeps the nodes around the camera in a small texture, for what is laid over the ground: decals, the ring, the lip of the shaft and the water.
+- `water.ts` is one sheet of rings around the hole for all open water in view. It sinks towards the hole, and what floats goes with it. Water can fill the whole picture, so the two lower levels of quality use a lighter version with one layer of waves and no shadows. Phones start with it.
+- Two instanced batches of ground decals, small and bending ones, for contact shadows, light pools, cement, warnings and scars.
+- Whatever hides the hole from the camera gets a round porthole with an inked edge, cut in the shader, which needs no sorting and no transparency. `veil.ts` measures from each model how large a hole it can hide: lamps, signs, people and other thin or small things always stay whole. Things narrower than the porthole, such as trees, turn into a fine screen instead of vanishing.
+
+Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, so precision is the same at any distance. The far edge of the loaded city is hidden by fog in the colour of the sky.
+
+`quality.ts` has four levels that change resolution, shadow size, crowd density, particles and water. In automatic mode the governor steps down after about a second and a half of slow frames, and does not return to a level that turned out too expensive.
+
+## The map
+
+`ui/map.ts` draws the city map on a canvas of its own while the run stands still and the scene is not drawn. Areas, water, streets, rails and contours come as outlines, one sheet per face of the plan, and are painted from the middle outwards, only as many per frame as fit in a few milliseconds. Names, stations, crews and the hole are drawn on top in every frame that changes something. All tiles are given back when the map closes.
+
+A name belongs to the site its district grew around, which is why names stay put while the paper moves. The three dots under it, and the card at the bottom, compare the size of the hole with a short list of what that district has to offer (`FARE` in `atlas.ts`). A chosen destination lives in `main.ts` and is only a point: an arrow with the distance, a flag once it is in view, and it is over when the hole gets there.
+
+## Sound, saving and offline use
+
+Sounds and music are synthesised with Web Audio. Nothing is downloaded.
+
+`save.ts` stores settings, best runs, totals and the chosen look in local storage. Every field is checked when it is read; damaged data falls back to defaults field by field.
+
+`vite.config.ts` writes a service worker with the list of built files. It caches all of them on the first visit. After that the only requests are for `sw.js` (or `version.json` where workers are not allowed), to find out whether there is a new version.
+
+`update.ts` looks for one at the start, when the game comes back to the front or online, every 15 minutes, and from a button in the settings. The new worker downloads the complete set of files into a cache of its own, checks that page and files carry the same stamp, and waits. On the title screen the page switches at once and reloads one time. During a run it only shows a slip, and switches when the run is over or the player taps it. A failed download leaves the old version untouched, and a version that a reload did not bring is not tried again for ten minutes. Versions from before `update.ts` are recognised by the name of their cache and moved over by the worker itself.
+
+A run that is cut off, by an update or because the phone dropped the page, is filed with its score at the next start.
+
+## Testing hooks
+
+Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `nosw` (no service worker).

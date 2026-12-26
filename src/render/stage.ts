@@ -1,0 +1,652 @@
+/** Mirrors the simulated city into instanced meshes, ground meshes and decals. */
+import {
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  DynamicDrawUsage,
+  Group,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  InstancedMesh,
+  Mesh,
+  PlaneGeometry,
+  Sphere,
+  Vector3,
+  type Material,
+} from 'three';
+import { clamp } from '../core/math';
+import { ARCHETYPES, type Archetype } from '../sim/archetypes';
+import { CRUMB } from '../sim/game';
+import { CH, Level, WATER, type Terrain } from '../sim/terrain';
+import type { Chunk, Obj, Stage } from '../sim/world';
+import { buildModel } from './geometry';
+import { drape } from './drape';
+import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { Relief } from './relief';
+
+/** Scene space is world space minus this. Always a multiple of the chunk size. Heights are the same in both. */
+export const origin = { x: 0, z: 0 };
+
+const colour = new Color();
+/** Part of the way up from the middle to the highest corner of its plot that a building is raised. */
+const RAISE = 0.7;
+/** Shadow slots from here on belong to the decals that bend. */
+const BENT = 65536;
+/** Deepest foundation in metres. */
+const DEEPEST = 12;
+
+/**
+ * Where the land puts an object: `y` for its middle, the slope there, and `drop`, how far its
+ * foundation reaches down from its own base. Filled by `settle`.
+ */
+const seat = { y: 0, ground: 0, gx: 0, gz: 0, drop: 0 };
+
+function settle(o: Obj, land: Terrain): void {
+  const { x, z } = o;
+  seat.gx = seat.gz = seat.drop = 0;
+  const cx = Math.floor(x / CH);
+  const cz = Math.floor(z / CH);
+  const { arch } = o;
+  const wide = arch.upright && arch.cat !== 'people' && o.lean < 1;
+  if (land.level(cx, cz) && (!wide || o.reach < 2)) {
+    seat.y = seat.ground = Math.max(land.low(cx, cz), WATER);
+    return;
+  }
+  seat.y = seat.ground = land.surface(x, z);
+  if (arch.cat === 'people' && o.lean === 0) return;
+  land.slope(x, z);
+  seat.gx = land.gx;
+  seat.gz = land.gz;
+  if (!wide || (land.gx === 0 && land.gz === 0)) return;
+  // A foundation: level, close to the highest corner of the plot, and down to the lowest one.
+  const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
+  const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
+  const hw = (arch.w * o.sx) / 2;
+  const hd = (arch.d * o.sz) / 2;
+  let lo = seat.ground;
+  let hi = seat.ground;
+  for (let k = 0; k < 4; k++) {
+    const a = k & 1 ? hw : -hw;
+    const b = k & 2 ? hd : -hd;
+    const y = land.ground(x + a * cos + b * sin, z - a * sin + b * cos);
+    lo = Math.min(lo, y);
+    hi = Math.max(hi, y);
+  }
+  if (arch.cat === 'buildings') seat.y += (hi - seat.ground) * RAISE * (1 - o.lean);
+  // Rocks have roots of their own, and a tunnel starts at the rails.
+  if (arch.key !== 'crag' && arch.key !== 'portal') seat.drop = Math.min(DEEPEST, seat.y - lo + 0.05);
+}
+
+/** Land until the first run begins: near its centre every world is level. */
+const LEVEL: Terrain = new Level(0);
+
+/** All instances of one archetype: one draw call. */
+class Pool {
+  mesh: InstancedMesh;
+  readonly objs: Obj[] = [];
+  private lo = Infinity;
+  private hi = -1;
+  private tintDirty = false;
+  private landDirty = false;
+  /** The land under each instance, see materials.ts. All zero on level land at height 0. */
+  private under!: InstancedBufferAttribute;
+  /** Things that are about to become too small to matter are drawn smaller and smaller. */
+  fade = 1;
+  land = LEVEL;
+
+  constructor(
+    readonly arch: Archetype,
+    private readonly geometry: BufferGeometry,
+    readonly triangles: number,
+    private readonly material: Material,
+    private readonly shadow: Material,
+    private readonly parent: Group,
+    private capacity = 32,
+  ) {
+    this.mesh = this.make(capacity);
+  }
+
+  private make(capacity: number): InstancedMesh {
+    const m = new InstancedMesh(this.geometry, this.material, capacity);
+    m.instanceMatrix.setUsage(DynamicDrawUsage);
+    m.instanceColor = new InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
+    m.instanceColor.setUsage(DynamicDrawUsage);
+    this.under = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+    this.under.setUsage(DynamicDrawUsage);
+    this.geometry.setAttribute('aLand', this.under);
+    m.customDepthMaterial = this.shadow;
+    m.count = 0;
+    m.frustumCulled = false;
+    m.castShadow = true;
+    m.receiveShadow = true;
+    m.matrixAutoUpdate = false;
+    this.parent.add(m);
+    return m;
+  }
+
+  add(o: Obj): void {
+    if (this.objs.length === this.capacity) {
+      const old = this.mesh;
+      const { under } = this;
+      this.capacity *= 2;
+      // Buffers of an attribute are only given back together with its geometry.
+      this.geometry.dispose();
+      this.mesh = this.make(this.capacity);
+      (this.under.array as Float32Array).set(under.array as Float32Array);
+      this.landDirty = true;
+      (this.mesh.instanceMatrix.array as Float32Array).set(old.instanceMatrix.array as Float32Array);
+      (this.mesh.instanceColor!.array as Float32Array).set(old.instanceColor!.array as Float32Array);
+      this.mesh.castShadow = old.castShadow;
+      this.parent.remove(old);
+      old.dispose();
+      this.lo = 0;
+      this.hi = this.objs.length - 1;
+      this.tintDirty = true;
+    }
+    o.slot = this.objs.length;
+    this.objs.push(o);
+    colour.setHex(o.tint);
+    colour.toArray(this.mesh.instanceColor!.array as Float32Array, o.slot * 3);
+    this.tintDirty = true;
+    this.write(o);
+  }
+
+  remove(o: Obj): void {
+    const last = this.objs.pop()!;
+    if (last !== o) {
+      const c = this.mesh.instanceColor!.array as Float32Array;
+      c.copyWithin(o.slot * 3, last.slot * 3, last.slot * 3 + 3);
+      this.tintDirty = true;
+      last.slot = o.slot;
+      this.objs[o.slot] = last;
+      this.write(last);
+    }
+    o.slot = -1;
+  }
+
+  write(o: Obj): void {
+    const m = this.mesh.instanceMatrix.array as Float32Array;
+    const i = o.slot * 16;
+    let { qx, qy, qz, qw } = o;
+    settle(o, this.land);
+    const standing = o.y > -0.03 && qx * qx + qz * qz < 0.0008;
+    this.stand(o.slot * 4, seat.ground, seat.gx, seat.gz, standing ? seat.drop * this.fade : -1);
+    if (o.lean > 0 && (seat.gx !== 0 || seat.gz !== 0)) {
+      // The shortest turn from straight up to the normal of the land.
+      const nx = -seat.gx * o.lean;
+      const nz = -seat.gz * o.lean;
+      const n = Math.hypot(nx, 1, nz);
+      const s = 1 / Math.sqrt(2 * n * (n + 1));
+      const tx = nz * s;
+      const tz = -nx * s;
+      const tw = (n + 1) * s;
+      const ax = tw * qx + tx * qw - tz * qy;
+      const ay = tw * qy + tz * qx - tx * qz;
+      const az = tw * qz + tz * qw + tx * qy;
+      qw = tw * qw - tx * qx - tz * qz;
+      qx = ax;
+      qy = ay;
+      qz = az;
+    }
+    const sx = o.sx * this.fade;
+    const sy = o.sy * this.fade;
+    const sz = o.sz * this.fade;
+    const x2 = qx + qx;
+    const y2 = qy + qy;
+    const z2 = qz + qz;
+    const xx = qx * x2;
+    const xy = qx * y2;
+    const xz = qx * z2;
+    const yy = qy * y2;
+    const yz = qy * z2;
+    const zz = qz * z2;
+    const wx = qw * x2;
+    const wy = qw * y2;
+    const wz = qw * z2;
+    m[i] = (1 - yy - zz) * sx;
+    m[i + 1] = (xy + wz) * sx;
+    m[i + 2] = (xz - wy) * sx;
+    m[i + 3] = 0;
+    m[i + 4] = (xy - wz) * sy;
+    m[i + 5] = (1 - xx - zz) * sy;
+    m[i + 6] = (yz + wx) * sy;
+    m[i + 7] = 0;
+    m[i + 8] = (xz + wy) * sz;
+    m[i + 9] = (yz - wx) * sz;
+    m[i + 10] = (1 - xx - yy) * sz;
+    m[i + 11] = 0;
+    m[i + 12] = o.x - origin.x;
+    m[i + 13] = seat.y + o.y;
+    m[i + 14] = o.z - origin.z;
+    m[i + 15] = 1;
+    if (o.slot < this.lo) this.lo = o.slot;
+    if (o.slot > this.hi) this.hi = o.slot;
+  }
+
+  /** On level land this hardly ever changes, and then it is not uploaded either. */
+  private stand(k: number, y: number, gx: number, gz: number, drop: number): void {
+    const a = this.under.array as Float32Array;
+    if (a[k] === y && a[k + 1] === gx && a[k + 2] === gz && a[k + 3] === drop) return;
+    a[k] = y;
+    a[k + 1] = gx;
+    a[k + 2] = gz;
+    a[k + 3] = drop;
+    this.landDirty = true;
+  }
+
+  /** Marks changed ranges for upload. */
+  flush(visible: boolean): void {
+    const n = this.objs.length;
+    this.mesh.count = n;
+    this.mesh.visible = visible && n > 0;
+    if (!this.mesh.visible) return;
+    if (this.hi >= 0) {
+      const a = this.mesh.instanceMatrix;
+      // Whatever was written may have been removed again since.
+      const count = Math.min(this.hi, n - 1) - this.lo + 1;
+      if (count > 0) {
+        a.clearUpdateRanges();
+        a.addUpdateRange(this.lo * 16, count * 16);
+        a.needsUpdate = true;
+        if (this.landDirty) {
+          this.under.clearUpdateRanges();
+          this.under.addUpdateRange(this.lo * 4, count * 4);
+          this.under.needsUpdate = true;
+        }
+      }
+      this.landDirty = false;
+      this.lo = Infinity;
+      this.hi = -1;
+    }
+    if (this.tintDirty) {
+      this.mesh.instanceColor!.needsUpdate = true;
+      this.tintDirty = false;
+    }
+  }
+
+  rewrite(): void {
+    for (const o of this.objs) this.write(o);
+  }
+
+  clear(): void {
+    for (const o of this.objs) o.slot = o.shadowSlot = -1;
+    this.objs.length = 0;
+    this.lo = Infinity;
+    this.hi = -1;
+  }
+}
+
+/**
+ * Flat markings on the ground, drawn in one call. A marking that is wider than the triangles
+ * of the land has to bend with it: `steps` is the number of squares along its sides.
+ */
+export class Decals {
+  readonly mesh: Mesh;
+  private readonly place: InstancedBufferAttribute;
+  private readonly shape: InstancedBufferAttribute;
+  private readonly tint: InstancedBufferAttribute;
+  private readonly geo = new InstancedBufferGeometry();
+  private readonly owners: (Obj | null)[] = [];
+  count = 0;
+  private dirty = false;
+
+  constructor(
+    readonly capacity: number,
+    material: Material,
+    steps = 1,
+    /** Added to the shadow slots of the owners, to tell two batches apart. */
+    private readonly first = 0,
+  ) {
+    const plane = new PlaneGeometry(2, 2, steps, steps).rotateX(-Math.PI / 2);
+    this.geo.index = plane.index;
+    this.geo.setAttribute('position', plane.getAttribute('position'));
+    const attr = (name: string): InstancedBufferAttribute => {
+      const a = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+      a.setUsage(DynamicDrawUsage);
+      this.geo.setAttribute(name, a);
+      return a;
+    };
+    this.place = attr('aPlace');
+    this.shape = attr('aShape');
+    this.tint = attr('aTint');
+    this.geo.instanceCount = 0;
+    this.mesh = new Mesh(this.geo, material);
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 2;
+  }
+
+  /** Returns the slot, or -1 when full. */
+  add(owner: Obj | null): number {
+    if (this.count === this.capacity) return -1;
+    this.owners[this.count] = owner;
+    return this.count++;
+  }
+
+  set(i: number, x: number, z: number, hw: number, hd: number, sin: number, cos: number, kind: number, margin: number, r: number, g: number, b: number, a: number): void {
+    const k = i * 4;
+    const p = this.place.array as Float32Array;
+    p[k] = x - origin.x;
+    p[k + 1] = z - origin.z;
+    p[k + 2] = hw;
+    p[k + 3] = hd;
+    const s = this.shape.array as Float32Array;
+    s[k] = sin;
+    s[k + 1] = cos;
+    s[k + 2] = kind;
+    s[k + 3] = margin;
+    const t = this.tint.array as Float32Array;
+    t[k] = r;
+    t[k + 1] = g;
+    t[k + 2] = b;
+    t[k + 3] = a;
+    this.dirty = true;
+  }
+
+  remove(i: number): void {
+    const last = --this.count;
+    if (i !== last) {
+      for (const a of [this.place, this.shape, this.tint]) (a.array as Float32Array).copyWithin(i * 4, last * 4, last * 4 + 4);
+      const o = this.owners[last]!;
+      this.owners[i] = o;
+      if (o) o.shadowSlot = this.first + i;
+    }
+    this.owners[last] = null;
+    this.dirty = true;
+  }
+
+  /** Forgets everything; for decals that are rebuilt every frame. */
+  reset(): void {
+    this.count = 0;
+    this.dirty = true;
+  }
+
+  shift(dx: number, dz: number): void {
+    const p = this.place.array as Float32Array;
+    for (let i = 0; i < this.count; i++) {
+      p[i * 4]! -= dx;
+      p[i * 4 + 1]! -= dz;
+    }
+    this.dirty = true;
+  }
+
+  flush(): void {
+    this.geo.instanceCount = this.count;
+    this.mesh.visible = this.count > 0;
+    if (!this.dirty || this.count === 0) return;
+    this.dirty = false;
+    for (const a of [this.place, this.shape, this.tint]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.count * 4);
+      a.needsUpdate = true;
+    }
+  }
+}
+
+/** Ground of one chunk. Buffers are reused when chunks come and go. */
+class GroundMesh {
+  readonly mesh: Mesh;
+  private verts = 1600;
+  private idx = 2600;
+  triangles = 0;
+  cx = 0;
+  cz = 0;
+
+  constructor(material: Material) {
+    this.mesh = new Mesh(new BufferGeometry(), material);
+    this.mesh.receiveShadow = true;
+    this.allocate();
+  }
+
+  private allocate(): void {
+    this.mesh.geometry.dispose();
+    const g = new BufferGeometry();
+    const attr = (name: string, a: BufferAttribute): void => {
+      a.setUsage(DynamicDrawUsage);
+      g.setAttribute(name, a);
+    };
+    attr('position', new BufferAttribute(new Float32Array(this.verts * 3), 3));
+    attr('normal', new BufferAttribute(new Int16Array(this.verts * 4), 4, true));
+    attr('color', new BufferAttribute(new Uint16Array(this.verts * 4), 4, true));
+    attr('aKind', new BufferAttribute(new Float32Array(this.verts), 1));
+    g.setIndex(new BufferAttribute(new Uint16Array(this.idx), 1));
+    g.boundingSphere = new Sphere(new Vector3(CH / 2, 0, CH / 2), CH * 0.72);
+    this.mesh.geometry = g;
+  }
+
+  fill(chunk: Chunk, land: Terrain): void {
+    const { cx, cz } = chunk;
+    drape.build(chunk.data, land, cx, cz);
+    const { verts, count } = drape;
+    // Hills take several times as much as level land, so a buffer that is far too large is given back as well.
+    if (verts > this.verts || count > this.idx || this.verts > verts * 3 + 2400) {
+      this.verts = Math.min(65536, Math.max(1600, Math.ceil(verts * 1.25)));
+      this.idx = Math.max(2600, Math.ceil(count * 1.25));
+      this.allocate();
+    }
+    const g = this.mesh.geometry;
+    const load = (a: BufferAttribute, from: BufferAttribute['array'], n: number): void => {
+      a.array.set(from.subarray(0, n));
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, n);
+      a.needsUpdate = true;
+    };
+    load(g.getAttribute('position') as BufferAttribute, drape.pos, verts * 3);
+    load(g.getAttribute('normal') as BufferAttribute, drape.nor, verts * 4);
+    load(g.getAttribute('color') as BufferAttribute, drape.col, verts * 4);
+    load(g.getAttribute('aKind') as BufferAttribute, drape.kind, verts);
+    load(g.index!, drape.index, count);
+    g.setDrawRange(0, count);
+    this.triangles = count / 3;
+    const lo = land.low(cx, cz);
+    const hi = land.high(cx, cz);
+    g.boundingSphere!.center.y = (lo + hi) / 2;
+    g.boundingSphere!.radius = Math.hypot(CH * Math.SQRT1_2, (hi - lo) / 2) + 0.5;
+    this.cx = chunk.cx;
+    this.cz = chunk.cz;
+    this.move();
+  }
+
+  move(): void {
+    this.mesh.position.set(this.cx * CH - origin.x, 0, this.cz * CH - origin.z);
+  }
+}
+
+export class CityStage implements Stage {
+  readonly group = new Group();
+  readonly pools: Pool[];
+  readonly decals: Decals;
+  /** Decals that are large enough to need a bend, on land that is not level. */
+  readonly bent: Decals;
+  readonly relief = new Relief();
+  land = LEVEL;
+  private readonly grounds = new Map<number, GroundMesh>();
+  private readonly spare: GroundMesh[] = [];
+  private readonly groundMat = groundMaterial();
+  readonly chunks = new Set<Chunk>();
+  /** Ring buffer of bare plots left behind by buildings. */
+  private readonly scars: { x: number; z: number; hw: number; hd: number; sin: number; cos: number; t: number }[] = [];
+  private scarAt = 0;
+
+  constructor() {
+    const mat = cityMaterial();
+    const shadow = cityShadowMaterial();
+    this.pools = ARCHETYPES.map((a) => {
+      const { geometry, triangles } = buildModel(a.key);
+      return new Pool(a, geometry, triangles, mat, shadow, this.group);
+    });
+    const flat = decalMaterial();
+    this.decals = new Decals(6144, flat);
+    this.bent = new Decals(1024, flat, 5, BENT);
+    this.group.add(this.decals.mesh, this.bent.mesh);
+  }
+
+  begin(land: Terrain): void {
+    this.land = land;
+    for (const p of this.pools) p.land = land;
+    this.relief.begin(land);
+  }
+
+  chunkAdded(chunk: Chunk): void {
+    const g = this.spare.pop() ?? new GroundMesh(this.groundMat);
+    g.fill(chunk, this.land);
+    this.grounds.set(chunk.key, g);
+    this.chunks.add(chunk);
+    this.group.add(g.mesh);
+  }
+
+  chunkRemoved(chunk: Chunk): void {
+    const g = this.grounds.get(chunk.key);
+    this.chunks.delete(chunk);
+    if (!g) return;
+    this.grounds.delete(chunk.key);
+    this.group.remove(g.mesh);
+    this.spare.push(g);
+  }
+
+  added(o: Obj): void {
+    this.pools[o.arch.id]!.add(o);
+    o.shadowSlot = o.arch.need > 0.42 || o.arch.cat === 'people' ? this.decals.add(o) : -1;
+    if (o.shadowSlot >= 0) this.shade(o);
+  }
+
+  moved(o: Obj): void {
+    if (o.slot < 0) return;
+    this.pools[o.arch.id]!.write(o);
+    if (o.shadowSlot >= 0) this.shade(o);
+  }
+
+  removed(o: Obj): void {
+    if (o.slot < 0) return;
+    this.pools[o.arch.id]!.remove(o);
+    if (o.shadowSlot >= 0) this.unshade(o);
+  }
+
+  private unshade(o: Obj): void {
+    if (o.shadowSlot >= BENT) this.bent.remove(o.shadowSlot - BENT);
+    else this.decals.remove(o.shadowSlot);
+    o.shadowSlot = -1;
+  }
+
+  /** Contact shadow, plus the light pool of lamps and headlights. */
+  private shade(o: Obj): void {
+    const a = o.arch;
+    // Heading of the local x axis on the ground.
+    const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
+    const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
+    const n = Math.hypot(sin, cos) || 1;
+    const upright = Math.max(0, 1 - Math.abs(o.y) * 0.5) * (o.y < -0.4 ? 0 : 1);
+    const { fade } = this.pools[a.id]!;
+    let hw = (a.w * o.sx * fade) / 2;
+    let hd = (a.d * o.sz * fade) / 2;
+    let kind: number = DECAL.shadow;
+    let margin = (0.35 + Math.min(1.7, a.h * o.sy * 0.16)) * fade;
+    let alpha = 0.42 * upright * fade;
+    let x = o.x;
+    let z = o.z;
+    if (a.key === 'lamp' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
+      kind = DECAL.lamp;
+      hw = hd = 5.6;
+      margin = 0.4;
+      x += (sin / n) * 1.2;
+      z += (cos / n) * 1.2;
+    } else if (a.cat === 'vehicles' && a.key !== 'boat' && a.key !== 'barge') {
+      kind = DECAL.car;
+      margin = 7;
+    } else if (a.cat === 'nature' || a.key === 'person' || a.cat === 'people') {
+      kind = DECAL.round;
+      hw = hd = Math.max(hw, hd) * 0.9;
+      margin = 0.3;
+      alpha *= 1.15;
+    }
+    // Vehicles come and go between level land and hills. When one batch is full the other has to do.
+    const bend = Math.max(hw, hd) + margin > 3 && !this.land.level(Math.floor(x / CH), Math.floor(z / CH));
+    if (bend !== o.shadowSlot >= BENT) {
+      const slot = (bend ? this.bent : this.decals).add(o);
+      if (slot >= 0) {
+        this.unshade(o);
+        o.shadowSlot = bend ? BENT + slot : slot;
+      }
+    }
+    const into = o.shadowSlot >= BENT ? this.bent : this.decals;
+    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, 0, 0, 0, alpha);
+  }
+
+  /** Remembers the plot of something large that has just been swallowed. */
+  scar(o: Obj, x: number, z: number, yawSin: number, yawCos: number): void {
+    const s = { x, z, hw: (o.arch.w * o.sx) / 2, hd: (o.arch.d * o.sz) / 2, sin: yawSin, cos: yawCos, t: 0 };
+    if (this.scars.length < 48) this.scars.push(s);
+    else this.scars[this.scarAt++ % 48] = s;
+  }
+
+  /** Adds the plots to a decal batch. */
+  drawScars(into: Decals, dt: number): void {
+    for (const s of this.scars) {
+      s.t = Math.min(1, s.t + dt * 2);
+      const i = into.add(null);
+      if (i < 0) return;
+      into.set(i, s.x, s.z, s.hw * 0.9, s.hd * 0.9, s.sin, s.cos, DECAL.scar, 1.6 + Math.min(s.hw, s.hd) * 0.35, 0, 0, 0, s.t * 0.85);
+    }
+  }
+
+  /** Empties the stage before a new run. Buffers are kept for reuse. */
+  clear(): void {
+    for (const p of this.pools) p.clear();
+    this.decals.reset();
+    this.bent.reset();
+    for (const g of this.grounds.values()) {
+      this.group.remove(g.mesh);
+      this.spare.push(g);
+    }
+    this.grounds.clear();
+    this.chunks.clear();
+    this.scars.length = 0;
+    this.scarAt = 0;
+  }
+
+  /** Moves scene space so that the hole stays close to (0, 0, 0). */
+  rebase(x: number, z: number): void {
+    const dx = x - origin.x;
+    const dz = z - origin.z;
+    origin.x = x;
+    origin.z = z;
+    for (const p of this.pools) p.rewrite();
+    this.decals.shift(dx, dz);
+    this.bent.shift(dx, dz);
+    Relief.moveOrigin(x, z);
+    for (const g of this.grounds.values()) g.move();
+  }
+
+  /** `climb` is 1 high on a mountain, where so much is in view that only tall things cast a real shadow. */
+  flush(radius: number, shadows: boolean, climb = 0): void {
+    for (const p of this.pools) {
+      // In steps, because every step writes the whole pool again.
+      const fade = Math.ceil(clamp((p.arch.need / (radius * CRUMB) - 1) * 4, 0, 1) * 24) / 24;
+      if (fade !== p.fade) {
+        p.fade = fade;
+        for (const o of p.objs) this.moved(o);
+      }
+      p.flush(fade > 0);
+      // Tiny things rely on their contact shadow alone.
+      p.mesh.castShadow = shadows && p.arch.h > radius * 0.16 + climb * 1.6;
+    }
+    this.decals.flush();
+    this.bent.flush();
+  }
+
+  /** Triangles of all loaded ground, for the statistics. */
+  get groundTriangles(): number {
+    let n = 0;
+    for (const g of this.grounds.values()) n += g.triangles;
+    return n;
+  }
+
+  get instances(): number {
+    let n = 0;
+    for (const p of this.pools) n += p.objs.length;
+    return n;
+  }
+
+  get spareGrounds(): number {
+    return this.spare.length;
+  }
+}

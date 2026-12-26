@@ -1,0 +1,992 @@
+/**
+ * The survey sheet: a map of the city around the hole. The run stands still while it is
+ * open. Streets and districts are painted into tiles, a few per frame, and every tile is
+ * given back when the map closes, so looking around costs no lasting memory.
+ */
+import { clamp } from '../core/math';
+import { MARGIN, Survey, appetite, arrival, cover, distanceText, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
+import type { Game } from '../sim/game';
+import { AREAS, type Area } from '../sim/plan/face';
+import type { Pts } from '../sim/plan/shape';
+import { CH } from '../sim/terrain';
+import { el, icon, onPress } from './dom';
+import { DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
+import { lettering } from './lettering';
+import { DISTRICT_TEXT } from './texts';
+
+export interface Goal {
+  x: number;
+  z: number;
+  name: string;
+}
+
+export interface MapHost {
+  close(): void;
+  /** The player picked a destination, or dropped it. */
+  course(goal: Goal | null): void;
+  click(): void;
+}
+
+const INK = '#261a3f';
+const PAPER = '#e2f1df';
+const CHALK = '#fffdf3';
+const YELLOW = '#ffe07a';
+const HAZARD = '#f2703a';
+const WATER = '#4fa3c0';
+export const TINT: Record<Area, string> = {
+  water: WATER,
+  suburbs: '#cfe39a',
+  oldtown: '#f3bf92',
+  park: '#86c98a',
+  downtown: '#c9b3ea',
+  harbour: '#b4cfd8',
+  industrial: '#d6c8a6',
+  village: '#f4d98a',
+  fields: '#ece3a4',
+  forest: '#6fae7c',
+  meadow: '#b9dca0',
+  shore: '#f6ebc2',
+  mountain: '#b9b59a',
+};
+
+export const GRADE_TEXT: Record<Grade, string> = { hard: 'Mostly too big', fair: 'Fair eating', easy: 'Easy eating' };
+const GRADE_PIPS: Record<Grade, number> = { easy: 3, fair: 2, hard: 1 };
+
+/** Screen pixels per chunk. The far end keeps the map useful and cheap: a phone shows about 3 km. */
+const NEAR = 84;
+const FAR = 7;
+const HOME = 17;
+/** Tiles are this many CSS pixels wide at their own scale. */
+const TILE = 256;
+const TAP_SLOP = 10;
+const TAP_TIME = 450;
+/** Milliseconds per frame for the survey, and again for painting tiles. The run stands still meanwhile. */
+const BUDGET = 12;
+
+interface Tile {
+  canvas: HTMLCanvasElement;
+  used: number;
+}
+
+/** A sheet of the survey, ready to be painted at any scale. */
+interface Plate {
+  areas: Map<Area, Path2D>;
+  fields: Path2D;
+  rivers: Map<number, Path2D>;
+  roads: Map<number, Path2D>;
+  rails: Path2D;
+  contours: Path2D;
+}
+
+function trace(path: Path2D, p: Pts): void {
+  path.moveTo(p[0]!, p[1]!);
+  for (let k = 2; k < p.length; k += 2) path.lineTo(p[k]!, p[k + 1]!);
+}
+
+function plateOf(s: Sheet): Plate {
+  const plate: Plate = { areas: new Map(), fields: new Path2D(), rivers: new Map(), roads: new Map(), rails: new Path2D(), contours: new Path2D() };
+  const on = <K>(m: Map<K, Path2D>, key: K): Path2D => {
+    let p = m.get(key);
+    if (!p) m.set(key, (p = new Path2D()));
+    return p;
+  };
+  for (const a of s.areas) {
+    const p = on(plate.areas, a.area);
+    trace(p, a.pts);
+    p.closePath();
+  }
+  for (const l of s.lines) trace(l.kind === 'river' ? on(plate.rivers, l.half) : l.kind === 'rail' ? plate.rails : l.kind === 'edge' ? plate.fields : on(plate.roads, l.half), l.pts);
+  const c = s.contours;
+  for (let k = 0; k < c.length; k += 4) {
+    plate.contours.moveTo(c[k]!, c[k + 1]!);
+    plate.contours.lineTo(c[k + 2]!, c[k + 3]!);
+  }
+  return plate;
+}
+
+const clock = (): number => performance.now();
+
+export class CityMap {
+  readonly root: HTMLElement;
+  on = false;
+  private readonly canvas = el('canvas', 'map-paper');
+  private readonly ctx: CanvasRenderingContext2D;
+  private readonly sheetNo = el('p', 'map-sheet');
+  private readonly scaleBar = el('i');
+  private readonly scaleText = el('span');
+  private readonly card = el('div', 'map-card');
+  private readonly live = el('div', 'sr-only');
+  private readonly legend: HTMLElement;
+  private readonly legendButton: HTMLButtonElement;
+  private game: Game | null = null;
+  private goal: Goal | null = null;
+  private calm = false;
+
+  /** Middle of the view in metres, and the scale in pixels per chunk. */
+  private x = 0;
+  private z = 0;
+  private scale = HOME;
+  private w = 0;
+  private h = 0;
+  /** Height of the middle of the view on screen. In portrait the card takes the lower part. */
+  private mid = 0;
+  private ratio = 1;
+  private dirty = true;
+  /** Shown for people who steer the map with keys. */
+  private cross = false;
+
+  private survey: Survey | null = null;
+  private plates = new WeakMap<Sheet, Plate>();
+  private surveyed = false;
+  private readonly tiles = new Map<string, Tile>();
+  private readonly spare: HTMLCanvasElement[] = [];
+  private clock = 0;
+
+  private readonly fingers = new Map<number, { x: number; y: number }>();
+  private downAt = 0;
+  private travelled = 0;
+  private many = false;
+  private vx = 0;
+  private vz = 0;
+  private lastMove = 0;
+  private lastFrame = 0;
+  private flight: { x: number; z: number; s: number; fx: number; fz: number; fs: number; t: number } | null = null;
+  private readonly boxes: number[] = [];
+  private readonly widths = new Map<string, number>();
+  private family = '';
+  /** Size of the letters on the map in CSS pixels. */
+  private letter = 14;
+  private readonly paths = new Map<string, Path2D>();
+
+  constructor(
+    parent: HTMLElement,
+    private readonly host: MapHost,
+  ) {
+    this.ctx = this.canvas.getContext('2d', { alpha: false })!;
+    this.canvas.tabIndex = 0;
+    this.canvas.setAttribute('role', 'application');
+    this.canvas.setAttribute('aria-label', 'City map. Arrow keys move it, plus and minus zoom, Enter sets a course to the middle, C returns to you');
+
+    const button = (cls: string, mark: string, label: string, run: () => void): HTMLButtonElement => {
+      const b = el('button', `round ${cls}`, icon(mark));
+      b.type = 'button';
+      b.setAttribute('aria-label', label);
+      onPress(b, () => {
+        this.host.click();
+        run();
+      });
+      return b;
+    };
+    this.legend = this.buildLegend();
+    this.legend.hidden = true;
+    this.legendButton = button('map-key', ICON.legend, 'Legend', () => this.toggleLegend());
+    this.legendButton.setAttribute('aria-expanded', 'false');
+    const bar = el('div', 'map-scale', this.scaleBar, this.scaleText);
+    this.live.setAttribute('aria-live', 'polite');
+    this.root = el(
+      'div',
+      'map',
+      this.canvas,
+      el('header', 'map-title', el('h2', '', lettering('City survey', { weight: 1.5 })), this.sheetNo, bar),
+      button('map-close', ICON.close, 'Close the map', () => this.host.close()),
+      el(
+        'div',
+        'map-foot',
+        this.card,
+        el(
+          'div',
+          'map-tools',
+          this.legendButton,
+          button('', ICON.plus, 'Zoom in', () => this.zoomBy(1.7)),
+          button('', ICON.minus, 'Zoom out', () => this.zoomBy(1 / 1.7)),
+          button('', ICON.home, 'Back to you', () => this.home()),
+        ),
+      ),
+      this.legend,
+      this.live,
+    );
+    this.root.setAttribute('role', 'dialog');
+    this.root.setAttribute('aria-label', 'City map');
+    this.root.setAttribute('aria-modal', 'true');
+    this.root.tabIndex = -1;
+    this.root.hidden = true;
+    parent.append(this.root);
+
+    const c = this.canvas;
+    c.addEventListener('pointerdown', this.down);
+    c.addEventListener('pointermove', this.move);
+    c.addEventListener('pointerup', this.up);
+    c.addEventListener('pointercancel', this.drop);
+    c.addEventListener('lostpointercapture', this.drop);
+    c.addEventListener('contextmenu', (e) => e.preventDefault());
+    c.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    c.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    this.root.addEventListener('wheel', this.wheel, { passive: false });
+    window.addEventListener('keydown', this.key, true);
+  }
+
+  open(game: Game, goal: Goal | null, calm: boolean, keyboard: boolean): void {
+    this.game = game;
+    this.survey = new Survey(game.seed);
+    this.surveyed = false;
+    this.goal = goal;
+    this.calm = calm;
+    this.on = true;
+    this.cross = false;
+    this.root.hidden = false;
+    this.x = game.hole.x;
+    this.z = game.hole.z;
+    this.scale = HOME;
+    this.vx = this.vz = 0;
+    this.flight = null;
+    this.fingers.clear();
+    this.lastFrame = 0;
+    this.w = 0;
+    this.legend.hidden = true;
+    this.toggleLegend(false);
+    this.describe();
+    // Always somewhere inside, or screen readers stay behind on the run.
+    (keyboard ? this.canvas : this.root).focus({ preventScroll: true });
+    this.frame(performance.now());
+  }
+
+  close(): void {
+    this.on = false;
+    this.root.hidden = true;
+    this.fingers.clear();
+    this.game = null;
+    this.survey = null;
+    this.plates = new WeakMap();
+    // Hand the memory back right away instead of waiting for the garbage collector.
+    for (const t of this.tiles.values()) t.canvas.width = t.canvas.height = 0;
+    for (const c of this.spare) c.width = c.height = 0;
+    this.tiles.clear();
+    this.spare.length = 0;
+    this.canvas.width = this.canvas.height = 0;
+  }
+
+  /** What the tests want to know. */
+  get stats(): { tiles: number; x: number; z: number; scale: number; pending: boolean } {
+    return { tiles: this.tiles.size + this.spare.length, x: this.x, z: this.z, scale: this.scale, pending: this.dirty };
+  }
+
+  /** Screen position of a place, in CSS pixels. */
+  locate(x: number, z: number): { x: number; y: number } {
+    return { x: this.w / 2 + ((x - this.x) / CH) * this.scale, y: this.mid + ((z - this.z) / CH) * this.scale };
+  }
+
+  // Moving around
+
+  private home(): void {
+    const h = this.game!.hole;
+    this.fly(h.x, h.z, Math.max(this.scale, HOME));
+  }
+
+  private fly(x: number, z: number, s: number): void {
+    this.vx = this.vz = 0;
+    if (this.calm) {
+      this.x = x;
+      this.z = z;
+      this.scale = s;
+    } else this.flight = { x, z, s, fx: this.x, fz: this.z, fs: this.scale, t: 0 };
+    this.dirty = true;
+  }
+
+  private zoomBy(k: number): void {
+    const to = clamp((this.flight?.s ?? this.scale) * k, FAR, NEAR);
+    this.fly(this.flight?.x ?? this.x, this.flight?.z ?? this.z, to);
+  }
+
+  /** Zooms and keeps the place under (px, py) where it is. */
+  private zoomAt(px: number, py: number, scale: number): void {
+    const to = clamp(scale, FAR, NEAR);
+    const dx = px - this.w / 2;
+    const dy = py - this.mid;
+    this.x += (dx / this.scale - dx / to) * CH;
+    this.z += (dy / this.scale - dy / to) * CH;
+    this.scale = to;
+    this.dirty = true;
+  }
+
+  private pan(dx: number, dy: number): void {
+    this.x -= (dx / this.scale) * CH;
+    this.z -= (dy / this.scale) * CH;
+    this.dirty = true;
+  }
+
+  private readonly down = (e: PointerEvent): void => {
+    if (e.button > 0) return;
+    if (this.fingers.size === 0) {
+      this.downAt = performance.now();
+      this.travelled = 0;
+      this.many = false;
+    } else this.many = true;
+    this.canvas.setPointerCapture(e.pointerId);
+    this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    this.vx = this.vz = 0;
+    this.flight = null;
+    this.cross = false;
+    this.dirty = true;
+  };
+
+  private readonly move = (e: PointerEvent): void => {
+    const f = this.fingers.get(e.pointerId);
+    if (!f) return;
+    const dx = e.clientX - f.x;
+    const dy = e.clientY - f.y;
+    if (this.fingers.size === 1) {
+      this.travelled += Math.hypot(dx, dy);
+      // The first few pixels may still be a tap.
+      if (this.travelled > TAP_SLOP || this.many) {
+        this.pan(dx, dy);
+        const now = performance.now();
+        const dt = Math.max(8, now - this.lastMove);
+        this.lastMove = now;
+        this.vx += (clamp(dx / dt, -4, 4) - this.vx) * 0.35;
+        this.vz += (clamp(dy / dt, -4, 4) - this.vz) * 0.35;
+      }
+      f.x = e.clientX;
+      f.y = e.clientY;
+      return;
+    }
+    // Two fingers: the places under them stay under them.
+    const [a, b] = [...this.fingers.values()] as [{ x: number; y: number }, { x: number; y: number }];
+    if (f !== a && f !== b) return;
+    const before = Math.hypot(a.x - b.x, a.y - b.y);
+    const mx = (a.x + b.x) / 2;
+    const my = (a.y + b.y) / 2;
+    f.x = e.clientX;
+    f.y = e.clientY;
+    const nx = (a.x + b.x) / 2;
+    const ny = (a.y + b.y) / 2;
+    this.pan(nx - mx, ny - my);
+    if (before > 12) this.zoomAt(nx, ny, (this.scale * Math.hypot(a.x - b.x, a.y - b.y)) / before);
+  };
+
+  private readonly up = (e: PointerEvent): void => {
+    if (!this.fingers.delete(e.pointerId) || this.fingers.size > 0) return;
+    const now = performance.now();
+    if (!this.many && this.travelled <= TAP_SLOP && now - this.downAt < TAP_TIME) this.pick(e.clientX, e.clientY);
+    else if (this.many || this.calm || now - this.lastMove > 60) this.vx = this.vz = 0;
+  };
+
+  private readonly drop = (e: PointerEvent): void => {
+    if (this.fingers.delete(e.pointerId)) this.vx = this.vz = 0;
+  };
+
+  private readonly wheel = (e: WheelEvent): void => {
+    if (!e.ctrlKey && this.legend.contains(e.target as Node)) return;
+    e.preventDefault();
+    if (e.target !== this.canvas) return;
+    this.flight = null;
+    this.vx = this.vz = 0;
+    // Mice report steps of about 100, trackpads many small ones, some browsers lines.
+    const d = clamp(e.deltaY * (e.deltaMode === 1 ? 30 : 1), -160, 160);
+    this.zoomAt(e.clientX, e.clientY, this.scale * Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0022)));
+  };
+
+  private readonly key = (e: KeyboardEvent): void => {
+    if (!this.on || e.metaKey || e.ctrlKey || e.altKey) return;
+    // The legend is read, and scrolled, like any page.
+    if (!this.legend.hidden && !['Escape', 'KeyM'].includes(e.code)) return;
+    const onButton = e.target instanceof HTMLButtonElement;
+    const step = 70;
+    switch (e.code) {
+      case 'Escape':
+      case 'KeyM':
+        if (e.repeat) break;
+        if (!this.legend.hidden && e.code === 'Escape') this.toggleLegend(false);
+        else this.host.close();
+        break;
+      case 'ArrowLeft':
+      case 'KeyA':
+        this.nudge(step, 0);
+        break;
+      case 'ArrowRight':
+      case 'KeyD':
+        this.nudge(-step, 0);
+        break;
+      case 'ArrowUp':
+      case 'KeyW':
+        this.nudge(0, step);
+        break;
+      case 'ArrowDown':
+      case 'KeyS':
+        this.nudge(0, -step);
+        break;
+      case 'Equal':
+      case 'NumpadAdd':
+        this.zoomBy(1.5);
+        break;
+      case 'Minus':
+      case 'NumpadSubtract':
+        this.zoomBy(1 / 1.5);
+        break;
+      case 'KeyC':
+      case 'Home':
+        this.home();
+        break;
+      case 'Enter':
+      case 'Space':
+        if (onButton) return;
+        if (!e.repeat) this.pick(this.w / 2, this.mid);
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+
+  private nudge(dx: number, dy: number): void {
+    this.flight = null;
+    this.cross = true;
+    this.pan(dx, dy);
+  }
+
+  private toggleLegend(on = this.legend.hidden !== false): void {
+    const was = !this.legend.hidden;
+    this.legend.hidden = !on;
+    this.legendButton.setAttribute('aria-expanded', String(on));
+    this.root.classList.toggle('keyed', on);
+    if (on) this.legend.querySelector('button')!.focus({ preventScroll: true });
+    else if (was) this.legendButton.focus({ preventScroll: true });
+  }
+
+  // Destination
+
+  private pick(px: number, py: number): void {
+    if (!this.legend.hidden) {
+      this.toggleLegend(false);
+      return;
+    }
+    const x = this.x + ((px - this.w / 2) / this.scale) * CH;
+    const z = this.z + ((py - this.mid) / this.scale) * CH;
+    const d = this.survey!.at(x, z);
+    // Somebody who points at themselves is not going anywhere.
+    const { hole } = this.game!;
+    this.goal = Math.hypot(x - hole.x, z - hole.z) < arrival(hole.r) ? null : { x, z, name: DISTRICT_TEXT[d][0] };
+    this.host.click();
+    this.host.course(this.goal);
+    this.describe();
+    this.dirty = true;
+  }
+
+  /** The card at the bottom: where you are, or what is waiting at the destination. */
+  private describe(): void {
+    const g = this.game!;
+    const { hole } = g;
+    const at = this.goal ?? hole;
+    const d = this.survey!.at(at.x, at.z);
+    const a = appetite(d, hole.r, g.traits.bite);
+    const size = `${hole.r.toFixed(1)} m`;
+    const where = this.goal ? `${distanceText(Math.hypot(at.x - hole.x, at.z - hole.z))} ${heading(at.x - hole.x, at.z - hole.z)}` : 'You are here';
+    const go = el('button', 'map-go', 'Go');
+    const clear = el('button', 'link', 'Clear course');
+    go.type = clear.type = 'button';
+    onPress(go, () => {
+      this.host.click();
+      this.host.close();
+    });
+    onPress(clear, () => {
+      this.host.click();
+      this.goal = null;
+      this.host.course(null);
+      this.describe();
+      this.dirty = true;
+      this.canvas.focus({ preventScroll: true });
+    });
+    this.card.replaceChildren(
+      el('h3', '', sign(DISTRICT_PATH[d]), el('span', '', DISTRICT_TEXT[d][0]), el('small', '', where)),
+      el('p', 'map-grade', pips(a.grade), `${GRADE_TEXT[a.grade]} at ${size}`),
+      ...(a.fits.length ? [el('p', 'map-fits', el('b', '', 'Fits: '), a.fits.join(', '))] : []),
+      ...(a.tooBig.length ? [el('p', 'map-big', el('b', '', 'Too big: '), a.tooBig.join(', '))] : []),
+      this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', 'Tap anywhere to set a course'),
+    );
+    // Later, because text that arrives together with its container is not announced.
+    const news = `${DISTRICT_TEXT[d][0]}, ${where}. ${GRADE_TEXT[a.grade]}`;
+    setTimeout(() => (this.live.textContent = news), 150);
+  }
+
+  private buildLegend(): HTMLElement {
+    const list = el('ul');
+    const row = (mark: Node, text: string): void => list.append(el('li', '', mark, text));
+    for (const d of AREAS) {
+      const s = el('span', 'map-swatch', sign(DISTRICT_PATH[d]));
+      s.style.background = TINT[d];
+      row(s, DISTRICT_TEXT[d][0]);
+    }
+    const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
+    row(drawn('roads'), 'Avenue and street');
+    row(drawn('contours'), 'Rising ground, 15 m a line');
+    row(drawn('rails'), 'Railway');
+    row(el('span', 'map-swatch station', sign(MAP_PATH.station)), 'Station');
+    row(drawn('been'), 'You have been here');
+    row(el('span', 'map-swatch you'), 'You, and where you are heading');
+    row(el('span', 'map-swatch event', sign(MAP_PATH.event)), 'Something is going on');
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.mixer)), 'Cement mixer');
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.heli)), 'Helicopter');
+    for (const g of ['easy', 'fair', 'hard'] as const) row(pips(g), GRADE_TEXT[g]);
+    const shut = el('button', 'round', icon(ICON.close));
+    shut.type = 'button';
+    shut.setAttribute('aria-label', 'Close the legend');
+    onPress(shut, () => {
+      this.host.click();
+      this.toggleLegend(false);
+    });
+    return el('div', 'map-legend', el('header', '', el('h3', '', 'Legend'), shut), list);
+  }
+
+  // Drawing
+
+  frame(now: number): void {
+    if (!this.on) return;
+    const dt = this.lastFrame ? clamp(now - this.lastFrame, 0, 50) : 16;
+    this.lastFrame = now;
+    if (this.root.clientWidth !== this.w || this.root.clientHeight !== this.h) this.resize();
+    if (this.flight) {
+      const f = this.flight;
+      f.t = Math.min(1, f.t + dt / 260);
+      const k = 1 - (1 - f.t) ** 3;
+      this.x = f.fx + (f.x - f.fx) * k;
+      this.z = f.fz + (f.z - f.fz) * k;
+      this.scale = f.fs * (f.s / f.fs) ** k;
+      if (f.t >= 1) this.flight = null;
+      this.dirty = true;
+    } else if (this.fingers.size === 0 && (this.vx || this.vz)) {
+      this.pan(this.vx * dt, this.vz * dt);
+      const k = Math.exp(-dt / 180);
+      this.vx *= k;
+      this.vz *= k;
+      if (Math.hypot(this.vx, this.vz) < 0.02) this.vx = this.vz = 0;
+    }
+    if (!this.dirty) return;
+    this.dirty = this.flight !== null;
+    this.draw();
+  }
+
+  private resize(): void {
+    this.w = this.root.clientWidth;
+    this.h = this.root.clientHeight;
+    this.mid = this.h * (this.h > this.w ? 0.37 : 0.5);
+    this.ratio = Math.min(devicePixelRatio || 1, 2);
+    this.canvas.width = Math.round(this.w * this.ratio);
+    this.canvas.height = Math.round(this.h * this.ratio);
+    this.widths.clear();
+    this.family = getComputedStyle(this.root).fontFamily;
+    this.letter = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.84;
+    this.dirty = true;
+  }
+
+  private draw(): void {
+    const { ctx, w, mid, scale } = this;
+    const g = this.game!;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = PAPER;
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    this.sheets();
+    ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
+
+    const { hole } = g;
+    const me = this.locate(hole.x, hole.z);
+    if (this.goal) {
+      const p = this.locate(this.goal.x, this.goal.z);
+      ctx.beginPath();
+      ctx.moveTo(me.x, me.y);
+      ctx.lineTo(p.x, p.y);
+      ctx.lineCap = 'round';
+      ctx.setLineDash([]);
+      ctx.strokeStyle = CHALK;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.setLineDash([1, 9]);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    this.boxes.length = 0;
+    this.block(me.x, me.y, 17, 17);
+    if (this.goal) {
+      const p = this.locate(this.goal.x, this.goal.z);
+      this.block(p.x, p.y - 14, 13, 18);
+    }
+    // Badges are drawn last, but names make room for them.
+    this.crews(g, false);
+    this.labels(g);
+    this.stations();
+    this.crews(g, true);
+    this.you(g, me.x, me.y);
+    if (this.goal) this.pin(this.goal);
+    if (this.cross) {
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(w / 2 - 13, mid);
+      ctx.lineTo(w / 2 + 13, mid);
+      ctx.moveTo(w / 2, mid - 13);
+      ctx.lineTo(w / 2, mid + 13);
+      ctx.stroke();
+    }
+
+    const metres = [50, 100, 200, 500, 1000, 2000].find((m) => (m / CH) * scale > 52) ?? 2000;
+    this.scaleBar.style.width = `${((metres / CH) * scale).toFixed(1)}px`;
+    this.scaleText.textContent = distanceText(metres);
+    const sx = Math.round(this.x / 1000);
+    const sz = Math.round(this.z / 1000);
+    this.sheetNo.textContent = `Sheet ${Math.abs(sx)} ${sx < 0 ? 'west' : 'east'}, ${Math.abs(sz)} ${sz < 0 ? 'north' : 'south'}${g.rush > 0 ? '. Rush hour' : ''}`;
+  }
+
+  /** Puts the painted tiles on the paper and paints missing ones while there is time. */
+  private sheets(): void {
+    const { ctx, scale } = this;
+    const { level, n, x0, z0, x1, z1, reach: wide, deep } = cover(this.x, this.z, this.w, this.h, this.mid, scale);
+    const size = n * scale * this.ratio;
+    const t0 = performance.now();
+    this.surveyed = this.survey!.prepare(this.x, this.z, wide, BUDGET, clock, deep);
+    if (!this.surveyed) this.dirty = true;
+    this.clock++;
+    let shown = 0;
+    let painted = 0;
+    const cz = Math.floor((z0 + z1) / 2);
+    const cx = Math.floor((x0 + x1) / 2);
+    const reach = Math.max(cx - Math.floor(x0), Math.floor(x1) - cx, cz - Math.floor(z0), Math.floor(z1) - cz);
+    // From the middle outwards, so that what you look at is there first.
+    for (let ring = 0; ring <= reach; ring++) {
+      for (let tz = cz - ring; tz <= cz + ring; tz++) {
+        const edge = Math.abs(tz - cz) === ring;
+        for (let tx = cx - ring; tx <= cx + ring; tx += edge || ring === 0 ? 1 : ring * 2) {
+          if (tx < Math.floor(x0) || tx > Math.floor(x1) || tz < Math.floor(z0) || tz > Math.floor(z1)) continue;
+          shown++;
+          const px = Math.round((tx - x0) * size);
+          const py = Math.round((tz - z0) * size);
+          const pw = Math.round((tx + 1 - x0) * size) - px;
+          const ph = Math.round((tz + 1 - z0) * size) - py;
+          const key = `${level}:${tx}:${tz}`;
+          let t = this.tiles.get(key);
+          // At least one tile per frame, however slow the survey was.
+          if (!t && (painted === 0 || performance.now() - t0 < BUDGET)) {
+            const m = n * CH;
+            const sheets = this.survey!.sheets(tx * m - MARGIN, tz * m - MARGIN, (tx + 1) * m + MARGIN, (tz + 1) * m + MARGIN);
+            if (sheets) {
+              painted++;
+              t = { canvas: this.paint(level, tx, tz, sheets), used: 0 };
+              this.tiles.set(key, t);
+            }
+          }
+          if (t) {
+            t.used = this.clock;
+            ctx.drawImage(t.canvas, px, py, pw, ph);
+          } else {
+            this.dirty = true;
+            this.stopgap(level, tx, tz, px, py, pw, ph);
+          }
+        }
+      }
+    }
+    const keep = shown * 2 + 6;
+    if (this.tiles.size > keep) {
+      for (const [k, t] of [...this.tiles].sort((a, b) => a[1].used - b[1].used).slice(0, this.tiles.size - keep)) {
+        if (t.used === this.clock) break;
+        this.tiles.delete(k);
+        this.spare.push(t.canvas);
+      }
+      while (this.spare.length > 6) {
+        const c = this.spare.pop()!;
+        c.width = c.height = 0;
+      }
+    }
+  }
+
+  /** Until a tile is painted, a part of a coarser one will do. */
+  private stopgap(level: number, tx: number, tz: number, px: number, py: number, pw: number, ph: number): void {
+    for (let l = level - 1; l >= 0; l--) {
+      const k = 1 << (level - l);
+      const bx = Math.floor(tx / k);
+      const bz = Math.floor(tz / k);
+      const t = this.tiles.get(`${l}:${bx}:${bz}`);
+      if (!t) continue;
+      const s = t.canvas.width / k;
+      t.used = this.clock;
+      this.ctx.drawImage(t.canvas, (tx - bx * k) * s, (tz - bz * k) * s, s, s, px, py, pw, ph);
+      return;
+    }
+  }
+
+  /** Paints one tile: areas, relief, visited ground, water, roads and rails, all from the same outlines as the city itself. */
+  private paint(level: number, tx: number, tz: number, sheets: readonly Sheet[]): HTMLCanvasElement {
+    const { trail } = this.game!;
+    const n = 32 >> level;
+    const px = Math.round(TILE * Math.min(this.ratio, 1.5));
+    const c = this.spare.pop() ?? document.createElement('canvas');
+    if (c.width !== px) c.width = c.height = px;
+    const ctx = c.getContext('2d', { alpha: false })!;
+    const s = px / n;
+    const x0 = tx * n;
+    const z0 = tz * n;
+    // From here on everything is in metres.
+    const u = s / CH;
+    const thin = 1 / u;
+    ctx.setTransform(u, 0, 0, u, -x0 * s, -z0 * s);
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    const plates = sheets.map((q) => {
+      let p = this.plates.get(q);
+      if (!p) this.plates.set(q, (p = plateOf(q)));
+      return p;
+    });
+    ctx.fillStyle = TINT.fields;
+    ctx.fillRect(x0 * CH, z0 * CH, n * CH, n * CH);
+    ctx.lineWidth = thin;
+    for (const p of plates) {
+      for (const [area, path] of p.areas) {
+        // The outline as well, or the paper shows between neighbours.
+        ctx.fillStyle = ctx.strokeStyle = TINT[area];
+        ctx.fill(path);
+        ctx.stroke(path);
+      }
+    }
+    ctx.strokeStyle = 'rgb(38 26 63 / 0.22)';
+    ctx.lineWidth = Math.max(1.4, thin * 0.8);
+    for (const p of plates) ctx.stroke(p.fields);
+    ctx.strokeStyle = 'rgb(110 72 40 / 0.6)';
+    ctx.lineWidth = Math.max(1.6, thin);
+    for (const p of plates) ctx.stroke(p.contours);
+    ctx.strokeStyle = WATER;
+    for (const p of plates) {
+      for (const [half, path] of p.rivers) {
+        ctx.lineWidth = Math.max(half * 2, thin * 2);
+        ctx.stroke(path);
+      }
+    }
+
+    // Undermined ground: hatched, as on any honest survey.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = 'rgb(38 26 63 / 0.6)';
+    ctx.lineWidth = Math.max(1, s / 22);
+    ctx.beginPath();
+    for (let j = 0; j < n; j++) {
+      for (let i = 0; i < n; i++) {
+        if (!trail.has(x0 + i, z0 + j)) continue;
+        for (let k = 1; k < 6; k += 2) {
+          const t = (k / 3) * s;
+          ctx.moveTo(i * s + Math.max(0, t - s), j * s + Math.min(t, s));
+          ctx.lineTo(i * s + Math.min(t, s), j * s + Math.max(0, t - s));
+        }
+      }
+    }
+    ctx.stroke();
+
+    ctx.setTransform(u, 0, 0, u, -x0 * s, -z0 * s);
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = CHALK;
+    for (const p of plates) {
+      for (const [half, path] of p.roads) {
+        // Lanes disappear first when the map gets smaller.
+        ctx.lineWidth = Math.max(half * 2, thin * (half < 3 ? 0.8 : half < 5 ? 1.2 : 2.4));
+        ctx.stroke(path);
+      }
+    }
+    // Across the line: sleepers. Along it: the track.
+    ctx.strokeStyle = INK;
+    ctx.lineCap = 'butt';
+    ctx.lineWidth = Math.max(9, thin * 6);
+    ctx.setLineDash([Math.max(1.8, thin * 1.4), Math.max(9, thin * 6)]);
+    for (const p of plates) ctx.stroke(p.rails);
+    ctx.setLineDash([]);
+    ctx.lineWidth = Math.max(2.6, thin * 1.5);
+    for (const p of plates) ctx.stroke(p.rails);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    return c;
+  }
+
+  // Labels and symbols
+
+  private block(x: number, y: number, hw: number, hh: number): void {
+    this.boxes.push(x - hw, y - hh, x + hw, y + hh);
+  }
+
+  private taken(x: number, y: number, hw: number, hh: number): boolean {
+    const b = this.boxes;
+    for (let k = 0; k < b.length; k += 4) if (x + hw > b[k]! && x - hw < b[k + 2]! && y + hh > b[k + 1]! && y - hh < b[k + 3]!) return true;
+    return false;
+  }
+
+  private stroke(path: string, x: number, y: number, size: number, colour: string, width = 2.4): void {
+    let p = this.paths.get(path);
+    if (!p) this.paths.set(path, (p = new Path2D(path)));
+    const { ctx } = this;
+    ctx.save();
+    ctx.translate(x - size / 2, y - size / 2);
+    ctx.scale(size / 24, size / 24);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    ctx.stroke(p);
+    ctx.restore();
+  }
+
+  /** The rectangle in view, and some more around it. */
+  private view(more: number): [number, number, number, number] {
+    const k = CH / this.scale;
+    return [this.x - (this.w / 2 + more) * k, this.z - (this.mid + more) * k, this.x + (this.w / 2 + more) * k, this.z + (this.h - this.mid + more) * k];
+  }
+
+  private labels(g: Game): void {
+    const { ctx } = this;
+    const px = this.letter;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    ctx.lineJoin = 'round';
+    const names: Name[] = [];
+    for (const s of this.survey!.drawn(...this.view(260))) names.push(...s.names);
+    // Large areas first, also those just out of view, so that names do not hop around while panning.
+    names.sort((a, b) => b.size - a.size || a.x - b.x);
+    const placed: [number, number, Area][] = [];
+    for (const { x, z, area: d } of names) {
+      const p = this.locate(x, z);
+      const name = DISTRICT_TEXT[d][0];
+      ctx.font = `800 ${px}px ${this.family}`;
+      let tw = this.widths.get(name);
+      if (tw === undefined) this.widths.set(name, (tw = ctx.measureText(name).width));
+      const mark = px * 1.35;
+      const hw = (tw + mark + 4) / 2 + 3;
+      const hh = px * 1.15;
+      // One name is enough for neighbours of the same kind.
+      if (placed.some((q) => q[2] === d && Math.abs(q[0] - p.x) < hw * 2 + 50 && Math.abs(q[1] - p.y) < 90)) continue;
+      if (this.taken(p.x, p.y, hw, hh)) continue;
+      this.block(p.x, p.y, hw, hh);
+      placed.push([p.x, p.y, d]);
+      const left = p.x - hw + 3;
+      const top = p.y - px * 0.4;
+      this.stroke(DISTRICT_PATH[d], left + mark / 2, top, mark, TINT[d], 7);
+      this.stroke(DISTRICT_PATH[d], left + mark / 2, top, mark, INK, 2.5);
+      ctx.strokeStyle = TINT[d];
+      ctx.lineWidth = 4.5;
+      ctx.strokeText(name, left + mark + 4, top);
+      ctx.fillStyle = INK;
+      ctx.fillText(name, left + mark + 4, top);
+      const full = GRADE_PIPS[appetite(d, g.hole.r, g.traits.bite).grade];
+      for (let k = 0; k < 3; k++) {
+        const cx = left + mark + 8 + k * px * 0.72;
+        ctx.beginPath();
+        ctx.arc(cx, p.y + px * 0.62, px * 0.25, 0, 7);
+        ctx.fillStyle = k < full ? INK : CHALK;
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = INK;
+        ctx.stroke();
+      }
+    }
+  }
+
+  private badge(x: number, y: number, r: number, path: string, fill: string, ink: string): void {
+    const { ctx } = this;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 7);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = fill === INK ? CHALK : INK;
+    ctx.stroke();
+    this.stroke(path, x, y, r * 1.35, ink, 2.6);
+  }
+
+  private stations(): void {
+    const r = clamp(this.scale * 0.5, 7, 12);
+    for (const s of this.survey!.drawn(...this.view(20))) {
+      for (const [x, z] of s.stations) {
+        const p = this.locate(x, z);
+        if (!this.taken(p.x, p.y, r, r)) this.badge(p.x, p.y, r, MAP_PATH.station, INK, CHALK);
+      }
+    }
+  }
+
+  private crews(g: Game, draw: boolean): void {
+    const spot = (x: number, z: number, path: string, fill: string, r: number): void => {
+      const p = this.locate(x, z);
+      if (draw) this.badge(p.x, p.y, r, path, fill, INK);
+      else this.block(p.x, p.y, r + 2, r + 2);
+    };
+    for (const c of g.traffic.cars) if (c.active && c.obj.arch.key === 'mixer') spot(c.obj.x, c.obj.z, MAP_PATH.mixer, HAZARD, 9);
+    if (g.crews.heli.active) spot(g.crews.heli.x, g.crews.heli.z, MAP_PATH.heli, HAZARD, 11);
+    if (g.beacon.active) spot(g.beacon.x, g.beacon.z, MAP_PATH.event, YELLOW, 13);
+  }
+
+  /** A depression on a survey map is a closed line with ticks that point downhill. */
+  private you(g: Game, x: number, y: number): void {
+    const { ctx, scale } = this;
+    const { hole } = g;
+    const r = Math.max(11, (hole.r / CH) * scale);
+    const v = Math.hypot(hole.vx, hole.vz);
+    if (v > 0.4) {
+      const a = Math.atan2(hole.vz, hole.vx);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(r + 14, 0);
+      ctx.lineTo(r + 3, -8);
+      ctx.lineTo(r + 3, 8);
+      ctx.closePath();
+      ctx.fillStyle = HAZARD;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.beginPath();
+    ctx.arc(x, y, r + 3, 0, 7);
+    ctx.fillStyle = CHALK;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 7);
+    ctx.fillStyle = INK;
+    ctx.fill();
+    ctx.beginPath();
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      ctx.moveTo(x + Math.cos(a) * r * 0.92, y + Math.sin(a) * r * 0.92);
+      ctx.lineTo(x + Math.cos(a) * r * 0.55, y + Math.sin(a) * r * 0.55);
+    }
+    ctx.lineCap = 'butt';
+    ctx.lineWidth = Math.max(1.5, r * 0.09);
+    ctx.strokeStyle = YELLOW;
+    ctx.stroke();
+  }
+
+  private pin(goal: Goal): void {
+    const { ctx } = this;
+    const p = this.locate(goal.x, goal.z);
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y);
+    ctx.lineTo(p.x, p.y - 28);
+    ctx.lineTo(p.x + 17, p.y - 21);
+    ctx.lineTo(p.x, p.y - 14);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = CHALK;
+    ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = INK;
+    ctx.fillStyle = HAZARD;
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4, 0, 7);
+    ctx.fillStyle = INK;
+    ctx.fill();
+  }
+}
+
+const sign = (path: string): HTMLElement => icon(svg(`<path d="${path}"/>`));
+
+function pips(grade: Grade): HTMLElement {
+  const s = el('span', 'pips');
+  for (let k = 0; k < 3; k++) s.append(el('i', k < GRADE_PIPS[grade] ? 'on' : ''));
+  s.setAttribute('aria-hidden', 'true');
+  return s;
+}

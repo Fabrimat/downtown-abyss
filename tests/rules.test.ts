@@ -1,0 +1,287 @@
+/** Growth, hunger, chains, mutations, save data and quality. */
+import { describe, expect, test } from 'vitest';
+import { Rng } from '../src/core/rng';
+import { LOOKS } from '../src/looks';
+import { Governor, LEVELS } from '../src/render/quality';
+import { MAX_RECORDS, WORLD, defaultSave, parseSave, recordRun, type RunSummary } from '../src/save';
+import { ARCH, ARCHETYPES, MENU, footprintNeed } from '../src/sim/archetypes';
+import { MUTATIONS, offer, traitsOf } from '../src/sim/mutations';
+import { Chain, SOFT_CAP, START_RADIUS, attentionDecay, attentionGain, canSwallow, drainRate, feedOf, massForLevel, massOf, radiusForMass, scoreFor, speedFor } from '../src/sim/rules';
+
+describe('growth', () => {
+  test('is steady, never shrinks and slows down past the soft cap', () => {
+    expect(radiusForMass(0)).toBeCloseTo(START_RADIUS);
+    let last = 0;
+    for (let m = 0; m < 1e7; m = m * 1.2 + 1) {
+      const r = radiusForMass(m);
+      expect(r).toBeGreaterThan(last);
+      expect(r).toBeLessThan(SOFT_CAP + 9);
+      last = r;
+    }
+  });
+
+  test('has no jump at the soft cap', () => {
+    let lo = 0;
+    let hi = 1e6;
+    for (let k = 0; k < 80; k++) {
+      const mid = (lo + hi) / 2;
+      if (radiusForMass(mid) < SOFT_CAP) lo = mid;
+      else hi = mid;
+    }
+    expect(radiusForMass(hi * 1.001) - radiusForMass(lo * 0.999)).toBeLessThan(0.05);
+  });
+
+  test('bigger food is worth more, and levels need ever more of it', () => {
+    expect(massOf(4)).toBeGreaterThan(massOf(2) * 2);
+    expect(massForLevel(1)).toBe(0);
+    for (let l = 2; l < 30; l++) expect(massForLevel(l + 1) - massForLevel(l)).toBeGreaterThan(massForLevel(l) - massForLevel(l - 1) - 1e-9);
+  });
+
+  test('a larger hole moves faster', () => {
+    expect(speedFor(8)).toBeGreaterThan(speedFor(1));
+    expect(speedFor(1, 1.1)).toBeCloseTo(speedFor(1) * 1.1);
+  });
+});
+
+describe('swallowing', () => {
+  test('needs a wide enough hole', () => {
+    expect(canSwallow(1, 1)).toBe(true);
+    expect(canSwallow(1.01, 1)).toBe(false);
+    expect(canSwallow(1.07, 1, 1.07)).toBe(true);
+  });
+
+  test('long things tip in, wide things do not', () => {
+    expect(footprintNeed(2.6, 9.6)).toBeLessThan(footprintNeed(9.6, 9.6));
+    expect(ARCH.bus.need).toBeLessThan(ARCH.house.need);
+    expect(ARCH.can.need).toBeLessThan(START_RADIUS);
+  });
+
+  test('the menu is sorted and every entry has a sane size', () => {
+    for (let k = 1; k < MENU.length; k++) expect(MENU[k]!.need).toBeGreaterThanOrEqual(MENU[k - 1]!.need);
+    for (const a of ARCHETYPES) {
+      expect(a.need).toBeGreaterThan(0);
+      expect(a.need).toBeLessThan(SOFT_CAP);
+    }
+  });
+});
+
+describe('hunger', () => {
+  test('gets worse with time and at night, and better with slow digestion', () => {
+    expect(drainRate(300)).toBeGreaterThan(drainRate(0));
+    expect(drainRate(60, 1, 1)).toBeGreaterThan(drainRate(60));
+    expect(drainRate(60, 0.86)).toBeLessThan(drainRate(60));
+  });
+
+  test('crumbs stop filling a big hole', () => {
+    expect(feedOf(1, 1)).toBeGreaterThan(5);
+    expect(feedOf(1, 10)).toBeLessThan(0.5);
+    expect(feedOf(50, 1)).toBeLessThanOrEqual(30);
+  });
+});
+
+describe('chains', () => {
+  test('reward variety, not quantity', () => {
+    const c = new Chain();
+    for (let k = 0; k < 10; k++) c.bite('street', 1, 1, 3);
+    expect(c.count).toBe(10);
+    expect(c.multiplier).toBe(1);
+    c.bite('people', 1, 1, 3);
+    c.bite('nature', 1, 1, 3);
+    expect(c.multiplier).toBe(3);
+    expect(c.has('people')).toBe(true);
+    expect(c.has('rail')).toBe(false);
+    expect(scoreFor(1, 1, 3)).toBe(3 * scoreFor(1, 1, 1));
+  });
+
+  test('five kinds make a square meal', () => {
+    const c = new Chain();
+    for (const k of ['street', 'people', 'nature', 'vehicles'] as const) expect(c.bite(k, 1, 1, 3)).toBe(false);
+    expect(c.bite('buildings', 1, 1, 3)).toBe(true);
+  });
+
+  test('break when the timer runs out, and ignore crumbs', () => {
+    const c = new Chain();
+    c.bite('street', 1, 1, 2);
+    c.tick(1.9);
+    expect(c.count).toBe(1);
+    c.bite('street', 0.5, 10, 2);
+    expect(c.count).toBe(1);
+    // Nobody is a crumb.
+    c.bite('people', 0.22, 20, 2);
+    expect(c.count).toBe(2);
+    c.tick(1.95);
+    c.tick(0.2);
+    expect(c.count).toBe(0);
+    expect(c.multiplier).toBe(1);
+  });
+});
+
+describe('attention', () => {
+  test('stays between 0 and 5 and never drops below what the run length asks for', () => {
+    let a = 5;
+    for (let k = 0; k < 6000; k++) a = attentionDecay(a, 600, 1, 0.1);
+    expect(a).toBeCloseTo(2.2);
+    expect(attentionDecay(9, 0, 0, 0)).toBe(5);
+    expect(attentionGain('civic', 1, 1)).toBeGreaterThan(attentionGain('street', 1, 1));
+  });
+});
+
+describe('mutations', () => {
+  test('stack up to their limit and do something', () => {
+    for (const m of MUTATIONS) {
+      const base = JSON.stringify(traitsOf(new Map()));
+      expect(JSON.stringify(traitsOf(new Map([[m.id, 1]])))).not.toBe(base);
+    }
+    expect(traitsOf(new Map([['jaw', 3]])).bite).toBeCloseTo(1.21);
+  });
+
+  test('nothing about hunger is offered in a relaxed run', () => {
+    const rng = new Rng(5);
+    for (let k = 0; k < 60; k++) for (const m of offer(new Map(), rng, 3, true)) expect(m.hungry).toBeUndefined();
+  });
+
+  test('offers are distinct, respect limits and run dry gracefully', () => {
+    const owned = new Map<string, number>();
+    const rng = new Rng(3);
+    let picks = 0;
+    for (;;) {
+      const cards = offer(owned, rng);
+      if (cards.length === 0) break;
+      expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
+      const c = cards[0]!;
+      owned.set(c.id, (owned.get(c.id) ?? 0) + 1);
+      expect(owned.get(c.id)).toBeLessThanOrEqual(c.max);
+      picks++;
+    }
+    expect(picks).toBe(MUTATIONS.reduce((n, m) => n + m.max, 0));
+  });
+});
+
+const run = (score: number, extra: Partial<RunSummary> = {}): RunSummary => ({
+  score,
+  time: 100,
+  radius: 3,
+  city: '',
+  world: WORLD,
+  day: 1,
+  meals: 0,
+  counts: { street: 1, people: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 },
+  ...extra,
+});
+
+describe('save data', () => {
+  test('a run cut off by the browser survives, damaged ones do not', () => {
+    const counts = { street: 3, people: 2, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
+    const s = defaultSave();
+    s.open = { score: 900, time: 60, radius: 2, city: 'Gravelton', world: WORLD, day: 1, meals: 1, downs: 2, corks: 1, counts, relaxed: true };
+    const back = parseSave(JSON.stringify(s));
+    expect(back.open).toEqual(s.open);
+    recordRun(back, back.open!);
+    expect(back.relaxed).toHaveLength(1);
+    expect(back.records).toHaveLength(0);
+    for (const open of [null, 7, {}, { score: 'x' }, []]) expect(parseSave(JSON.stringify({ open })).open).toBeNull();
+    expect(parseSave('{"open":{"score":5}}').open).toMatchObject({ score: 5, counts: { people: 0 } });
+  });
+
+  test('survives a round trip', () => {
+    const s = defaultSave();
+    s.settings.city = 'Gravelton';
+    s.settings.quality = 'low';
+    recordRun(s, run(500));
+    expect(parseSave(JSON.stringify(s))).toEqual(s);
+  });
+
+  test('falls back field by field when it is damaged', () => {
+    const base = defaultSave();
+    for (const raw of [null, '', '{', 'null', '[]', '42', '"x"', '{"settings":7,"records":"no","totals":[]}']) expect(parseSave(raw)).toEqual(base);
+    const s = parseSave(
+      JSON.stringify({
+        settings: { sound: 9, music: 'loud', shake: false, quality: 'cinema', city: 'x'.repeat(99) },
+        records: [{ score: 5 }, null, { score: 'a' }, { score: 90, time: -4 }],
+        totals: { runs: 3, swallowed: { rail: 4, planets: 9 } },
+        look: 'cake',
+      }),
+    );
+    expect(s.settings.sound).toBe(1);
+    expect(s.settings.music).toBe(base.settings.music);
+    expect(s.settings.shake).toBe(false);
+    expect(s.settings.quality).toBe('auto');
+    expect(s.settings.city).toHaveLength(24);
+    expect(s.records.map((r) => r.score)).toEqual([90, 5]);
+    expect(s.records[0]!.time).toBe(0);
+    expect(s.totals.runs).toBe(3);
+    expect(s.totals.swallowed.rail).toBe(4);
+    expect(s.look, 'a locked look cannot be worn').toBe(LOOKS[0]!.id);
+  });
+
+  test('keeps the best runs in order and reports the rank', () => {
+    const s = defaultSave();
+    for (const n of [10, 50, 30, 20, 40]) recordRun(s, run(n));
+    expect(s.records.map((r) => r.score)).toEqual([50, 40, 30, 20, 10]);
+    expect(recordRun(s, run(45)).rank).toBe(2);
+    expect(recordRun(s, run(1)).rank).toBe(0);
+    expect(recordRun(s, run(0)).rank).toBe(0);
+    expect(s.records).toHaveLength(MAX_RECORDS);
+    expect(s.totals.runs).toBe(8);
+    expect(s.totals.swallowed.street).toBe(8);
+  });
+
+  test('relaxed runs have their own list and do not unlock size or days', () => {
+    const s = defaultSave();
+    recordRun(s, run(100));
+    expect(recordRun(s, run(900, { relaxed: true, radius: 20, day: 9, meals: 12 }))).toEqual({ rank: 1, unlocked: ['cake'] });
+    expect(s.records.map((r) => r.score)).toEqual([100]);
+    expect(s.relaxed.map((r) => r.score)).toEqual([900]);
+    expect(s.totals.bestRadius).toBe(3);
+    expect(s.totals.bestDay).toBe(1);
+    s.settings.hunger = false;
+    expect(parseSave(JSON.stringify(s))).toEqual(s);
+    // Saves from before there was a choice.
+    expect(parseSave('{"settings":{"sound":0.5},"records":[{"score":5}]}')).toMatchObject({ settings: { hunger: true }, relaxed: [], records: [{ score: 5 }] });
+  });
+
+  test('records from before the new map are kept, and the player is told once', () => {
+    const old = parseSave('{"taught":true,"totals":{"runs":3},"records":[{"score":5,"city":"Gravelton"}]}');
+    expect(old.world).toBeLessThan(WORLD);
+    expect(old.records).toEqual([{ score: 5, time: 0, radius: 0, city: 'Gravelton', world: 1 }]);
+    recordRun(old, run(9, { city: 'Gravelton' }));
+    expect(old.records.map((r) => r.world)).toEqual([WORLD, 1]);
+    old.world = WORLD;
+    expect(parseSave(JSON.stringify(old)).world).toBe(WORLD);
+    // Nothing has changed for somebody who is new here.
+    expect(parseSave(null).world).toBe(WORLD);
+    expect(parseSave('{}').world).toBe(WORLD);
+  });
+
+  test('looks unlock once, when their goal is met', () => {
+    const s = defaultSave();
+    expect(recordRun(s, run(10, { meals: 11 })).unlocked).toEqual([]);
+    expect(recordRun(s, run(10, { meals: 1, radius: 6.5 })).unlocked.sort()).toEqual(['boiler', 'cake']);
+    expect(recordRun(s, run(10, { meals: 5 })).unlocked).toEqual([]);
+  });
+});
+
+describe('quality governor', () => {
+  const feed = (g: Governor, dt: number, seconds: number): void => {
+    for (let t = 0; t < seconds; t += dt) g.sample(dt);
+  };
+
+  test('steps down when slow and does not come back to a level that failed', () => {
+    const g = new Governor(LEVELS.length - 1);
+    feed(g, 1 / 25, 5);
+    expect(g.level).toBeLessThan(LEVELS.length - 1);
+    const settled = g.level;
+    feed(g, 1 / 60, 120);
+    expect(g.level).toBe(settled);
+    feed(g, 1 / 15, 60);
+    expect(g.level).toBe(0);
+  });
+
+  test('steps up after a long smooth stretch and ignores hiccups', () => {
+    const g = new Governor(1);
+    feed(g, 1 / 60, 60);
+    expect(g.level).toBe(LEVELS.length - 1);
+    for (let k = 0; k < 50; k++) g.sample(1.5);
+    expect(g.level).toBe(LEVELS.length - 1);
+  });
+});

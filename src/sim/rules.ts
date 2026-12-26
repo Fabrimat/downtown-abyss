@@ -1,0 +1,120 @@
+/** The numbers that make the game: growth, hunger, chains, levels and attention. No side effects. */
+import { clamp } from '../core/math';
+import { CATEGORIES, type Category } from './archetypes';
+
+export const START_RADIUS = 0.85;
+export const GROWTH_BASE = 8;
+export const GROWTH_POWER = 0.29;
+/** Growth slows down past this radius, so the camera never leaves the city behind. */
+export const SOFT_CAP = 13;
+
+export function radiusForMass(mass: number): number {
+  const r = START_RADIUS * Math.pow(1 + mass / GROWTH_BASE, GROWTH_POWER);
+  return r <= SOFT_CAP ? r : SOFT_CAP + 9 * (1 - Math.exp(-(r - SOFT_CAP) / 22));
+}
+
+/** Mass gained for an object that needs a hole of this radius. */
+export function massOf(need: number, worth = 1): number {
+  return 3 * Math.pow(need, 1.7) * worth;
+}
+
+/** Nobody is a crumb: a person always counts as at least this fraction of the hole. */
+export const PERSON_RATIO = 0.12;
+
+export function canSwallow(need: number, radius: number, bite = 1): boolean {
+  return need <= radius * bite;
+}
+
+/** Percentage points of hunger restored. Crumbs stop being food as the hole grows. */
+export function feedOf(need: number, radius: number, worth = 1): number {
+  const ratio = clamp(need / radius, 0, 1.2);
+  return clamp(9.5 * Math.pow(ratio, 1.7) * Math.sqrt(worth), 0, 30);
+}
+
+/** Percentage points of hunger lost per second. Rises forever, so every run ends one day. */
+export function drainRate(seconds: number, drain = 1, night = 0): number {
+  return (1.9 + seconds / 78 + (seconds / 340) ** 2) * drain * (1 + 0.2 * night);
+}
+
+/** Total mass needed to reach a level. Level 1 is where a run starts. */
+export function massForLevel(level: number): number {
+  return level <= 1 ? 0 : 15 * Math.pow(level - 1, 3);
+}
+
+export function speedFor(radius: number, speed = 1): number {
+  return (6.2 + 1.15 * radius) * speed;
+}
+
+/** How a slope changes the speed. `grade` is metres up per metre travelled, negative downhill. */
+export function climb(grade: number): number {
+  return grade > 0 ? Math.max(0.5, 1 - 1.15 * grade) : Math.min(1.4, 1 - 0.9 * grade);
+}
+
+export function scoreFor(need: number, worth: number, multiplier: number): number {
+  return Math.max(1, Math.round(10 * massOf(need, worth))) * multiplier;
+}
+
+/** Seconds a starving hole survives before it closes. */
+export const CLOSING_TIME = 6;
+/** Different categories in one chain that make a square meal. */
+export const SQUARE_MEAL = 5;
+
+/**
+ * A chain grows with every bite taken before the timer runs out. The multiplier is the
+ * number of different categories in it, so a varied diet beats a big pile of the same.
+ */
+export class Chain {
+  count = 0;
+  mask = 0;
+  timer = 0;
+
+  get variety(): number {
+    let n = 0;
+    for (let m = this.mask; m; m &= m - 1) n++;
+    return n;
+  }
+
+  get multiplier(): number {
+    return Math.max(1, this.variety);
+  }
+
+  has(cat: Category): boolean {
+    return (this.mask & (1 << CATEGORIES.indexOf(cat))) !== 0;
+  }
+
+  /** Adds a bite. Returns true when it completes a square meal. */
+  bite(cat: Category, need: number, radius: number, window: number): boolean {
+    // Crumbs neither start nor extend a chain once the hole has outgrown them. People always do.
+    if (cat !== 'people' && need < radius * 0.09) return false;
+    this.count++;
+    this.mask |= 1 << CATEGORIES.indexOf(cat);
+    this.timer = window;
+    return this.variety >= SQUARE_MEAL;
+  }
+
+  tick(dt: number): void {
+    if (this.timer <= 0) return;
+    this.timer -= dt;
+    if (this.timer <= 0) this.reset();
+  }
+
+  reset(): void {
+    this.count = 0;
+    this.mask = 0;
+    this.timer = 0;
+  }
+}
+
+/** Attention of the Department of Subsidence, 0 to 5. */
+export function attentionGain(cat: Category, need: number, radius: number): number {
+  const size = clamp(need / radius, 0, 1);
+  const weight: Record<Category, number> = { street: 0.012, people: 0.03, nature: 0.012, vehicles: 0.045, rail: 0.08, buildings: 0.06, civic: 0.1 };
+  return weight[cat] * (0.3 + size * 0.7);
+}
+
+export function attentionDecay(attention: number, seconds: number, night: number, dt: number): number {
+  const floor = Math.min(2.2, seconds / 150);
+  const next = attention - dt * (0.02 + 0.03 * night + attention * 0.017);
+  // Below its usual level, for example after a closed case, it creeps back up.
+  return clamp(Math.max(next, Math.min(floor, attention + dt * 0.03)), 0, 5);
+}

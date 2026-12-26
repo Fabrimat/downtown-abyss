@@ -1,0 +1,100 @@
+# Tuning
+
+Most of the feel of the game sits in a few numbers. Change one at a time and run the balance test afterwards:
+
+```sh
+BALANCE=1 SEEDS=1,2,3 npx vitest run tests/balance.test.ts --silent=false --reporter=verbose
+```
+
+It plays whole runs with a simple automatic player and prints size, hunger, attention and score every 90 seconds. That player always knows where the best food is, so a person will last less long. At the current settings it survives for roughly 12 to 22 minutes.
+
+## Growth (`src/sim/rules.ts`)
+
+| What | Formula | Effect of raising it |
+| --- | --- | --- |
+| Radius | `0.85 * (1 + mass / 8) ^ 0.29`, flattening past 13 m | Faster growth |
+| Mass of a bite | `3 * need ^ 1.7` | Big food matters more |
+| Mass for a level | `15 * (level - 1) ^ 3` | Fewer mutations |
+| Speed | `6.2 + 1.15 * radius` m/s | Faster, harder to steer |
+
+`need` is the radius an object requires. By default it comes from the footprint in `archetypes.ts`: 40% of the long side or 62% of the short side, whichever is larger. That is why a bus tips in lengthwise long before a house fits. Tall thin things have their own value.
+
+## Hunger
+
+| What | Formula |
+| --- | --- |
+| Drain per second | `1.9 + seconds / 78 + (seconds / 340) ^ 2`, 20% more at night |
+| Food value | `9.5 * (need / radius) ^ 1.7`, at most 30 |
+| Food value of a person | the same formula, but `need` is at least 12% of the radius |
+| Closing time | 6 seconds once hunger is empty |
+
+The drain never stops rising, so every run ends. The exponent of the food value decides how quickly small things stop being food; at 1.7 something a tenth of your size is worth almost nothing. People are the exception: they count at every size (`PERSON_RATIO`).
+
+In a relaxed run there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Relaxed runs have their own list of records and do not unlock looks that ask for size or days.
+
+## Chains
+
+A bite extends the chain for 2.7 seconds. The multiplier is the number of different categories in the chain. Five categories make a square meal: a bonus of 250 points per level, 20 hunger and `6 + 1.8%` extra mass. Crumbs below 9% of the radius neither start nor extend a chain, but people always do.
+
+## The Department (`src/sim/crews.ts`)
+
+Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). From 4.9 it counts as 5.
+
+- From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
+- From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
+- At 5: Operation Cork.
+
+### On the cable
+
+| What | Constant | Now |
+| --- | --- | --- |
+| A missed lid stays on its cable | `LID_REST` | 2.8 s |
+| The cable holds | `CABLE`, `CABLE_BIG` | 6.5 s, 9 s for the carrier |
+| Dragging it down | `tug()` | about 2.5 s of steering straight away from it, less with a gulp |
+| Until the next helicopter | `REPLACEMENT` | 50 s |
+
+A gulp just before the lid lands catches it, and one in the last 0.6 seconds before cement lands sends it back (`RETURN_TIME`). Everything scales with the radius, so this works at any size.
+
+### Operation Cork
+
+Six seconds of warning, then the carrier comes with a cork that is a quarter wider than the hole. A cork that misses can be bitten; three bites, one more each time it comes back (at most five), and it goes down like the helicopter. Otherwise the budget runs out after 75 seconds. Winning gives a mutation, 9% growth, points and 80 quiet seconds, holding out gives some points and 35. Afterwards the attention starts again near zero. The automatic player meets the first operation after 4 to 9 minutes and the next ones every 2 to 3 minutes.
+
+## Life in the streets
+
+| What | Where |
+| --- | --- |
+| Seats in a bus and a carriage | `ROOM` in `people.ts` |
+| How many get up again, and when | `knock()` in `people.ts`: two out of three within 6 seconds, the others within a minute |
+| Braking of cars, and how long drivers wait before they creep | `BRAKE`, `PATIENCE` in `traffic.ts` |
+| Share of freight trains | `chance(0.36)` in `trains.ts` |
+
+`npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough.
+
+## Mutations (`src/sim/mutations.ts`)
+
+One table with name, text, limit and effect. A new mutation needs a line there and, if it does something new, a field in `Traits` read by `game.ts`.
+
+## The world (`src/sim/plan`)
+
+| What | Where |
+| --- | --- |
+| Distance between the places of a region, bends of main roads, how often there are rivers, sea and mountains | `macro.ts` |
+| Size, width, angle and bend of the blocks of each district | `PATTERN` in `face.ts` |
+| How often a place is kept free, and how large | `ROOMS`, `ROOMY` in `face.ts` |
+| Colours and buildings of a district | `WALLS` and one function per district in `fill.ts` |
+| What grows wild | `wild()` in `fill.ts` |
+| Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |
+| Width of beaches and quays | `BEACH`, `QUAY`, `SLOPE` in `land.ts` |
+| Steps of a mountain | `TERRACE` in `land.ts` |
+
+A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`.
+
+Look at the result from above before judging it. `OVERVIEW=1 npx vitest run tests/overview.test.ts` draws large maps of many seeds into `shots/`. `SEEDS=1,2,3 npx vitest run tests/plan.test.ts tests/land.test.ts tests/tile.test.ts` checks more worlds than usual.
+
+`climb()` in `rules.ts` makes the hole slower uphill and faster downhill.
+
+## Look (`src/render`)
+
+- `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius`, and more on a mountain: see `HIGH`, `TILT` and `PULL` in `sim/lens.ts`.
+- `quality.ts`: `LEVELS`.
+- `looks.ts`: colours of the abyss and the goal that unlocks them.

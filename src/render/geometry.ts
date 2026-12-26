@@ -1,0 +1,555 @@
+/**
+ * Low poly geometry for every archetype, built from a handful of primitives.
+ * Vertices carry a colour, a tint amount and a glow kind; see materials.ts.
+ */
+import { BufferAttribute, BufferGeometry, Color } from 'three';
+import { TAU } from '../core/math';
+import { ARCH, type ArchKey } from '../sim/archetypes';
+import { measureVeil, type Veil } from './veil';
+
+/** Glow kinds understood by the city shader. */
+export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
+
+/** Tint amounts: 0 fixed colour, 1 multiplied by the instance colour, 2 skin tone. */
+const T = 1;
+const SKIN = 2;
+
+const WHITE = 0xffffff;
+const STEEL = 0x8d95a3;
+const DARK = 0x3b4252;
+const WOOD = 0xb98556;
+const TYRE = 0x2b2f3a;
+const GLASS = 0x35506b;
+const STONE = 0xe6dcc6;
+const LIGHT = 0xffe9b0;
+
+const tmp = new Color();
+
+export class Geo {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly col: number[] = [];
+  private readonly fx: number[] = [];
+
+  private tri(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, tint: number, glow: number, shade = 1): void {
+    const ux = b[0]! - a[0]!;
+    const uy = b[1]! - a[1]!;
+    const uz = b[2]! - a[2]!;
+    const vx = c[0]! - a[0]!;
+    const vy = c[1]! - a[1]!;
+    const vz = c[2]! - a[2]!;
+    let nx = uy * vz - uz * vy;
+    let ny = uz * vx - ux * vz;
+    let nz = ux * vy - uy * vx;
+    const l = Math.hypot(nx, ny, nz);
+    if (l < 1e-9) return;
+    nx /= l;
+    ny /= l;
+    nz /= l;
+    tmp.setHex(hex);
+    for (const p of [a, b, c]) {
+      this.pos.push(p[0]!, p[1]!, p[2]!);
+      this.nor.push(nx, ny, nz);
+      this.col.push(tmp.r * shade, tmp.g * shade, tmp.b * shade);
+      this.fx.push(tint, glow);
+    }
+  }
+
+  private face(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint: number, glow: number, shade = 1): void {
+    this.tri(a, b, c, hex, tint, glow, shade);
+    this.tri(a, c, d, hex, tint, glow, shade);
+  }
+
+  /** Box standing at height y. `top` narrows the upper face. */
+  box(x: number, y: number, z: number, w: number, h: number, d: number, hex: number, tint = 0, glow = 0, top = 1, topZ = top): this {
+    const a = w / 2;
+    const c = d / 2;
+    const A = a * top;
+    const C = c * topZ;
+    const p = [
+      [x - a, y, z - c],
+      [x + a, y, z - c],
+      [x + a, y, z + c],
+      [x - a, y, z + c],
+      [x - A, y + h, z - C],
+      [x + A, y + h, z - C],
+      [x + A, y + h, z + C],
+      [x - A, y + h, z + C],
+    ] as const;
+    this.face(p[7], p[6], p[5], p[4], hex, tint, 0);
+    this.face(p[3], p[2], p[6], p[7], hex, tint, glow);
+    this.face(p[1], p[0], p[4], p[5], hex, tint, glow);
+    this.face(p[2], p[1], p[5], p[6], hex, tint, glow);
+    this.face(p[0], p[3], p[7], p[4], hex, tint, glow);
+    // Undersides show when things tip over.
+    if (y < 0.4) this.face(p[0], p[1], p[2], p[3], hex, tint, 0, 0.6);
+    return this;
+  }
+
+  /** Upright cylinder or cone. */
+  cyl(x: number, y: number, z: number, r0: number, r1: number, h: number, n: number, hex: number, tint = 0, glow = 0, cap = true): this {
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * TAU;
+      const b = ((k + 1) / n) * TAU;
+      const p0 = [x + Math.cos(a) * r0, y, z + Math.sin(a) * r0];
+      const p1 = [x + Math.cos(b) * r0, y, z + Math.sin(b) * r0];
+      const q0 = [x + Math.cos(a) * r1, y + h, z + Math.sin(a) * r1];
+      const q1 = [x + Math.cos(b) * r1, y + h, z + Math.sin(b) * r1];
+      if (r1 > 0.001) this.face(p1, p0, q0, q1, hex, tint, glow);
+      else this.tri(p1, p0, q0, hex, tint, glow);
+      if (cap && r1 > 0.001) this.tri([x, y + h, z], q1, q0, hex, tint, 0);
+    }
+    return this;
+  }
+
+  /** Horizontal cylinder along z (default) or x. */
+  roll(x: number, y: number, z: number, r: number, len: number, n: number, hex: number, tint = 0, alongX = false): this {
+    const at = (a: number, l: number): number[] => {
+      const u = Math.cos(a) * r;
+      const v = Math.sin(a) * r;
+      return alongX ? [x + l, y + v, z - u] : [x + u, y + v, z + l];
+    };
+    const h = len / 2;
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * TAU;
+      const b = ((k + 1) / n) * TAU;
+      this.face(at(a, -h), at(b, -h), at(b, h), at(a, h), hex, tint, 0);
+      const c0 = alongX ? [x - h, y, z] : [x, y, z - h];
+      const c1 = alongX ? [x + h, y, z] : [x, y, z + h];
+      this.tri(c1, at(a, h), at(b, h), hex, tint, 0);
+      this.tri(c0, at(b, -h), at(a, -h), hex, tint, 0);
+    }
+    return this;
+  }
+
+  /** Lumpy ball made from an icosahedron. */
+  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, hex: number, tint = 0, glow = 0): this {
+    const f = 0.525731;
+    const g = 0.850651;
+    const v = [
+      [-f, g, 0],
+      [f, g, 0],
+      [-f, -g, 0],
+      [f, -g, 0],
+      [0, -f, g],
+      [0, f, g],
+      [0, -f, -g],
+      [0, f, -g],
+      [g, 0, -f],
+      [g, 0, f],
+      [-g, 0, -f],
+      [-g, 0, f],
+    ];
+    const t = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
+    const p = (k: number): number[] => [x + v[k]![0]! * rx, y + v[k]![1]! * ry, z + v[k]![2]! * rz];
+    for (let k = 0; k < t.length; k += 3) {
+      const a = p(t[k]!);
+      const b = p(t[k + 1]!);
+      const c = p(t[k + 2]!);
+      // Lower facets are darker, as if the light had been baked in.
+      const mid = (a[1]! + b[1]! + c[1]!) / 3;
+      this.tri(a, b, c, hex, tint, glow, 0.8 + 0.2 * ((mid - y) / ry));
+    }
+    return this;
+  }
+
+  /** Pitched roof with the ridge along x. */
+  roof(x: number, y: number, z: number, w: number, h: number, d: number, hex: number, tint = 0, gable = hex, gableTint = tint, hip = 0): this {
+    const a = w / 2;
+    const c = d / 2;
+    const r = a - hip;
+    this.face([x - a, y, z + c], [x + a, y, z + c], [x + r, y + h, z], [x - r, y + h, z], hex, tint, 0);
+    this.face([x + a, y, z - c], [x - a, y, z - c], [x - r, y + h, z], [x + r, y + h, z], hex, tint, 0, 0.92);
+    this.tri([x + a, y, z + c], [x + a, y, z - c], [x + r, y + h, z], gable, gableTint, 0);
+    this.tri([x - a, y, z - c], [x - a, y, z + c], [x - r, y + h, z], gable, gableTint, 0);
+    return this;
+  }
+
+  get triangles(): number {
+    return this.pos.length / 9;
+  }
+
+  build(): BufferGeometry {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
+    const n = new Int8Array(this.nor.length);
+    for (let i = 0; i < n.length; i++) n[i] = Math.round(this.nor[i]! * 127);
+    g.setAttribute('normal', new BufferAttribute(n, 3, true));
+    const c = new Uint16Array(this.col.length);
+    for (let i = 0; i < c.length; i++) c[i] = Math.min(65535, Math.round(this.col[i]! * 65535));
+    g.setAttribute('color', new BufferAttribute(c, 3, true));
+    g.setAttribute('aFx', new BufferAttribute(new Uint8Array(this.fx), 2, false));
+    return g;
+  }
+}
+
+function wheels(g: Geo, w: number, z: number, r: number, axles: readonly number[] = [-1, 1]): void {
+  for (const a of axles) for (const s of [-1, 1]) g.roll(s * (w / 2 - 0.1), r, a * z, r, 0.26, 7, TYRE, 0, true);
+}
+
+function person(g: Geo, hat: boolean): void {
+  g.box(-0.12, 0, 0, 0.17, 0.72, 0.2, DARK).box(0.12, 0, 0, 0.17, 0.72, 0.2, DARK);
+  g.box(0, 0.68, 0, 0.5, 0.66, 0.3, WHITE, T, 0, 0.8);
+  g.box(-0.31, 0.72, 0.02, 0.12, 0.56, 0.16, WHITE, T).box(0.31, 0.72, 0.02, 0.12, 0.56, 0.16, WHITE, T);
+  g.ball(0, 1.53, 0, 0.2, 0.22, 0.2, WHITE, SKIN);
+  if (hat) g.cyl(0, 1.62, 0, 0.23, 0.17, 0.16, 7, WHITE, T);
+  else g.ball(0, 1.62, -0.05, 0.21, 0.17, 0.2, 0x4a3428);
+}
+
+function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: number): void {
+  const t = 0.4;
+  g.box(0, y, d / 2 - t / 2, w, 0.7, t, hex, tint).box(0, y, -d / 2 + t / 2, w, 0.7, t, hex, tint);
+  g.box(w / 2 - t / 2, y, 0, t, 0.7, d - t * 2, hex, tint).box(-w / 2 + t / 2, y, 0, t, 0.7, d - t * 2, hex, tint);
+}
+
+const MODELS: Record<ArchKey, (g: Geo) => void> = {
+  can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
+  boxes: (g) => void g.box(0, 0, 0, 0.6, 0.48, 0.5, 0xc99a63).box(0, 0.48, 0, 0.12, 0.012, 0.5, 0xe9d3a4),
+  bag: (g) => void g.ball(0, 0.26, 0, 0.32, 0.28, 0.3, 0x3f4a5c).cyl(0, 0.48, 0, 0.05, 0.12, 0.13, 5, 0x3f4a5c),
+  cone: (g) => void g.box(0, 0, 0, 0.5, 0.07, 0.5, 0xe8643c).cyl(0, 0.07, 0, 0.18, 0.11, 0.3, 7, 0xf27a3f).cyl(0, 0.37, 0, 0.11, 0.08, 0.14, 7, 0xffffff).cyl(0, 0.51, 0, 0.08, 0.03, 0.22, 7, 0xf27a3f),
+  hydrant: (g) => void g.cyl(0, 0, 0, 0.24, 0.24, 0.12, 7, WHITE, T).cyl(0, 0.12, 0, 0.17, 0.17, 0.55, 7, WHITE, T).ball(0, 0.7, 0, 0.2, 0.2, 0.2, WHITE, T).roll(0, 0.48, 0, 0.09, 0.56, 6, 0xf0e6cf, 0, true),
+  bin: (g) => void g.cyl(0, 0, 0, 0.26, 0.32, 0.85, 8, WHITE, T).cyl(0, 0.85, 0, 0.36, 0.3, 0.16, 8, STEEL),
+  postbox: (g) => void g.box(0, 0, 0, 0.3, 0.6, 0.3, DARK).box(0, 0.6, 0, 0.7, 0.6, 0.6, WHITE, T).roll(0, 1.2, 0, 0.3, 0.7, 8, WHITE, T, true).box(0, 1.0, 0.31, 0.45, 0.07, 0.02, DARK),
+  bench: (g) => {
+    g.box(-0.75, 0, 0, 0.12, 0.42, 0.6, DARK).box(0.75, 0, 0, 0.12, 0.42, 0.6, DARK);
+    g.box(0, 0.42, 0.12, 1.9, 0.08, 0.5, WOOD).box(0, 0.55, -0.24, 1.9, 0.34, 0.08, WOOD);
+  },
+  lamp: (g) => {
+    g.cyl(0, 0, 0, 0.17, 0.12, 0.5, 6, DARK).cyl(0, 0.5, 0, 0.08, 0.06, 4.4, 5, DARK, 0, 0, false);
+    g.box(0, 4.85, 0.6, 0.1, 0.1, 1.3, DARK).box(0, 4.7, 1.15, 0.34, 0.16, 0.6, DARK).box(0, 4.62, 1.15, 0.28, 0.08, 0.5, LIGHT, 0, GLOW.lamp);
+  },
+  signal: (g) => {
+    g.cyl(0, 0, 0, 0.09, 0.08, 3.0, 5, DARK, 0, 0, false).box(0, 2.95, 0, 0.42, 1.25, 0.34, 0x2c3140);
+    // The yellow plate faces the drivers; from behind a signal is plain dark metal.
+    g.box(0, 2.9, -0.15, 0.6, 1.36, 0.04, 0xf0c04a).box(0, 2.88, -0.2, 0.62, 1.4, 0.07, 0x3a4152);
+  },
+  sign: (g) => void g.cyl(0, 0, 0, 0.05, 0.05, 2.0, 5, STEEL, 0, 0, false).box(0, 1.7, 0.04, 0.6, 0.6, 0.06, WHITE, T).box(0, 1.94, 0.075, 0.36, 0.12, 0.02, WHITE),
+  bike: (g) => {
+    g.roll(0, 0.34, 0.52, 0.33, 0.06, 9, TYRE, 0, true).roll(0, 0.34, -0.52, 0.33, 0.06, 9, TYRE, 0, true);
+    g.box(0, 0.5, 0, 0.06, 0.34, 0.9, WHITE, T, 0, 1, 0.75).box(0, 0.84, -0.3, 0.16, 0.1, 0.28, DARK).box(0, 0.88, 0.42, 0.55, 0.06, 0.08, DARK);
+  },
+  planter: (g) => void g.box(0, 0, 0, 1.6, 0.5, 0.8, STONE, 0, 0, 1.06).ball(-0.4, 0.68, 0, 0.42, 0.36, 0.38, WHITE, T).ball(0.35, 0.72, 0.02, 0.46, 0.4, 0.38, WHITE, T),
+  table: (g) => {
+    g.cyl(0, 0, 0, 0.05, 0.05, 2.3, 5, WOOD, 0, 0, false).cyl(0, 0.7, 0, 0.5, 0.5, 0.07, 8, 0xf3ead8);
+    g.cyl(0, 1.95, 0, 0.98, 0.06, 0.5, 8, WHITE, T).box(0.7, 0, 0, 0.36, 0.44, 0.36, WOOD).box(-0.7, 0, 0.1, 0.36, 0.44, 0.36, WOOD);
+  },
+  stall: (g) => {
+    g.box(0, 0, 0, 2.8, 0.95, 1.5, WOOD).box(0, 0.95, 0, 2.6, 0.22, 1.3, 0xe9713f).box(-0.6, 0.95, 0.1, 0.9, 0.32, 1.1, 0x7fb352);
+    for (const x of [-1.35, 1.35]) for (const z of [-0.95, 0.95]) g.box(x, 0, z, 0.09, 2.2, 0.09, WOOD);
+    g.roof(0, 2.15, 0, 3.1, 0.6, 2.4, WHITE, T).box(0, 1.95, 1.12, 3.1, 0.24, 0.06, WHITE, 0);
+  },
+  kiosk: (g) => {
+    g.box(0, 0, 0, 2.3, 2.4, 1.9, WHITE, T).box(0, 1.0, 0.96, 1.8, 0.95, 0.05, LIGHT, 0, GLOW.lamp).box(0, 0.85, 1.12, 2.1, 0.1, 0.4, WOOD);
+    g.box(0, 2.4, 0, 2.7, 0.18, 2.3, STONE).box(0, 2.58, 0, 1.2, 0.4, 0.2, WHITE, T);
+  },
+  busstop: (g) => {
+    for (const x of [-1.9, 1.9]) g.box(x, 0, -0.5, 0.1, 2.4, 0.1, DARK).box(x, 0, 0.5, 0.1, 2.4, 0.1, DARK);
+    g.box(0, 2.4, 0, 4.2, 0.14, 1.5, WHITE, T).box(0, 0.3, -0.55, 3.8, 1.8, 0.05, 0xa9cfd6).box(0, 0.4, -0.2, 2.6, 0.08, 0.4, WOOD).box(1.7, 0.4, 0, 0.12, 1.7, 0.9, LIGHT, 0, GLOW.lamp);
+  },
+  barrel: (g) => void g.cyl(0, 0, 0, 0.32, 0.36, 0.5, 8, WHITE, T, 0, false).cyl(0, 0.5, 0, 0.36, 0.32, 0.5, 8, WHITE, T),
+  pallet: (g) => void g.box(0, 0, 0, 1.3, 0.14, 1.2, WOOD).box(-0.02, 0.14, 0, 1.1, 0.48, 1.0, 0xd8b27a).box(0.05, 0.62, 0.03, 1.0, 0.44, 0.9, 0xc99a63),
+  crate: (g) => void g.box(0, 0, 0, 1.15, 1.15, 1.15, WOOD).box(0, 0.45, 0, 1.2, 0.2, 1.2, 0x97683f),
+  fence: (g) => {
+    for (let x = -1.8; x <= 1.81; x += 0.6) g.box(x, 0, 0, 0.14, 0.95, 0.08, 0xf3ead8);
+    g.box(0, 0.32, -0.05, 4, 0.1, 0.05, 0xf3ead8).box(0, 0.7, -0.05, 4, 0.1, 0.05, 0xf3ead8);
+  },
+  railing: (g) => {
+    for (const x of [-1.72, -0.6, 0.6, 1.72]) g.box(x, 0, 0, 0.1, 1, 0.1, WHITE, T);
+    g.box(0, 0.98, 0, 3.6, 0.09, 0.14, WHITE, T).box(0, 0.62, 0, 3.6, 0.05, 0.05, WHITE, T).box(0, 0.28, 0, 3.6, 0.05, 0.05, WHITE, T);
+  },
+  trampoline: (g) => {
+    g.cyl(0, 0.62, 0, 1.4, 1.4, 0.1, 12, WHITE, T, 0, false).cyl(0, 0.66, 0, 1.18, 1.18, 0.02, 12, DARK);
+    for (let k = 0; k < 4; k++) g.box(Math.cos(k * 1.571 + 0.78) * 1.15, 0, Math.sin(k * 1.571 + 0.78) * 1.15, 0.09, 0.64, 0.09, STEEL);
+  },
+  swing: (g) => {
+    for (const x of [-1.6, 1.6]) g.box(x, 0, -0.5, 0.11, 2.3, 0.11, WHITE, T).box(x, 0, 0.5, 0.11, 2.3, 0.11, WHITE, T);
+    g.box(0, 2.25, 0, 3.4, 0.13, 0.16, WHITE, T).box(0, 2.25, 0, 0.1, 0.1, 1.2, STEEL);
+    for (const x of [-0.75, 0.75]) g.box(x, 0.55, 0, 0.5, 0.06, 0.26, DARK).box(x - 0.2, 0.6, 0, 0.03, 1.66, 0.03, STEEL).box(x + 0.2, 0.6, 0, 0.03, 1.66, 0.03, STEEL);
+  },
+  statue: (g) => {
+    g.box(0, 0, 0, 2.2, 0.4, 2.2, STONE).box(0, 0.4, 0, 1.5, 1.7, 1.5, STONE, 0, 0, 0.88);
+    const b = 0x5fa08c;
+    g.box(-0.2, 2.1, 0, 0.3, 1.1, 0.34, b).box(0.2, 2.1, 0.12, 0.3, 1.1, 0.34, b).box(0, 3.15, 0, 0.8, 1.05, 0.46, b, 0, 0, 0.82).ball(0, 4.5, 0, 0.3, 0.34, 0.3, b);
+    g.box(0.55, 3.7, 0.4, 0.2, 0.22, 1.0, b).box(-0.5, 3.0, 0, 0.2, 1.0, 0.24, b).cyl(0, 4.74, 0, 0.4, 0.4, 0.06, 8, b).cyl(0, 4.78, 0, 0.22, 0.2, 0.36, 8, b);
+  },
+  fountain: (g) => {
+    g.cyl(0, 0, 0, 3.0, 3.0, 0.62, 14, STONE, 0, 0, false).cyl(0, 0.44, 0, 2.7, 2.7, 0.02, 14, 0x4fb8c6).cyl(0, 0, 0, 0.5, 0.4, 1.5, 8, STONE);
+    g.cyl(0, 1.35, 0, 0.4, 1.35, 0.34, 10, STONE).cyl(0, 1.7, 0, 1.15, 1.15, 0.02, 10, 0x7fd3dc).cyl(0, 1.7, 0, 0.12, 0.3, 0.85, 6, 0xdff5f5);
+  },
+  billboard: (g) => {
+    g.box(-2, 0, 0, 0.3, 3.0, 0.3, DARK).box(2, 0, 0, 0.3, 3.0, 0.3, DARK).box(0, 3.0, 0, 6.4, 3.6, 0.4, DARK).box(0, 3.2, 0.22, 6.0, 3.2, 0.04, WHITE, T);
+    g.cyl(-1.4, 4.0, 0.25, 0, 0, 0, 3, WHITE).box(-1.5, 3.8, 0.26, 1.7, 1.8, 0.03, WHITE).box(1.3, 4.9, 0.26, 2.6, 0.5, 0.03, WHITE).box(1.0, 4.0, 0.26, 2.0, 0.4, 0.03, WHITE);
+  },
+  container: (g) => {
+    g.box(0, 0.05, 0, 6.3, 2.5, 2.4, WHITE, T);
+    for (let x = -2.7; x <= 2.71; x += 0.9) g.box(x, 0.2, 0, 0.3, 2.2, 2.52, 0xd6d6d6, T);
+  },
+  containers: (g) => {
+    g.box(0, 0.05, -1.3, 6.3, 2.5, 2.4, WHITE, T).box(0.1, 0.05, 1.35, 6.3, 2.5, 2.4, 0xd9b36a, 0).box(-0.15, 2.6, -1.2, 6.3, 2.5, 2.4, 0x6fb0ad, 0).box(0.3, 2.6, 1.3, 6.2, 2.5, 2.4, WHITE, T);
+    for (let x = -2.4; x <= 2.41; x += 1.6) g.box(x, 0.2, 0.05, 0.3, 4.7, 5.25, 0xcfcfcf, T);
+  },
+  gate: (g) => void g.box(0, 0, 0, 0.5, 1.2, 0.5, 0xf0ece0).box(0, 1.2, 0, 0.16, 1.3, 0.16, DARK).box(0, 2.0, 0, 0.62, 0.28, 0.2, 0xe4574c, 0, GLOW.lamp),
+
+  person: (g) => person(g, false),
+  jogger: (g) => person(g, false),
+  gazer: (g) => {
+    person(g, false);
+    // Arm up, phone lit.
+    g.box(0.24, 1.08, 0.24, 0.12, 0.13, 0.42, WHITE, T).box(0.2, 1.12, 0.46, 0.2, 0.3, 0.04, 0xbfe9ff, 0, GLOW.always);
+  },
+  worker: (g) => {
+    person(g, true);
+    g.box(0.42, 0.42, 0.05, 0.1, 0.3, 0.42, 0x6b4a34);
+  },
+  reveller: (g) => {
+    person(g, false);
+    g.box(0.34, 1.2, 0, 0.02, 0.8, 0.02, DARK).ball(0.34, 2.24, 0, 0.26, 0.31, 0.26, WHITE, T);
+  },
+
+  bush: (g) => void g.ball(-0.18, 0.4, 0, 0.55, 0.5, 0.55, WHITE, T).ball(0.32, 0.36, 0.14, 0.42, 0.4, 0.42, 0xe4e4e4, T),
+  flowers: (g) => {
+    g.box(0, 0, 0, 1.6, 0.16, 1.0, 0x7a5a3e);
+    for (let k = 0; k < 7; k++) g.ball(-0.6 + (k % 4) * 0.4 + (k > 3 ? 0.2 : 0), 0.28, k > 3 ? 0.22 : -0.22, 0.17, 0.17, 0.17, k % 3 === 1 ? 0x6da14f : WHITE, k % 3 === 1 ? 0 : T);
+  },
+  bloom: (g) => {
+    g.cyl(0, 0, 0, 0.42, 0, 0.3, 4, 0x6da14f, 0, 0, false);
+    for (const [x, y, z] of [[-0.24, 0.16, 0.1], [0.04, 0.2, -0.2], [0.24, 0.13, 0.16]] as const) g.cyl(x, y, z, 0, 0.13, 0.2, 4, WHITE, T, 0, false).cyl(x, y + 0.2, z, 0.13, 0, 0.05, 4, WHITE, T, 0, false);
+  },
+  tree: (g) => void g.cyl(0, 0, 0, 0.2, 0.14, 2.2, 5, 0x8a6244, 0, 0, false).ball(0, 3.1, 0, 1.25, 1.2, 1.25, WHITE, T).ball(0.3, 4.2, 0.15, 0.95, 0.9, 0.95, 0xf2f2f2, T),
+  pine: (g) => void g.cyl(0, 0, 0, 0.18, 0.14, 1.3, 5, 0x7a553b, 0, 0, false).cyl(0, 1.1, 0, 1.35, 0.5, 2.0, 7, 0xe0e0e0, T).cyl(0, 2.7, 0, 1.1, 0.35, 1.9, 7, 0xefefef, T).cyl(0, 4.3, 0, 0.8, 0, 2.6, 7, WHITE, T),
+  poplar: (g) => void g.cyl(0, 0, 0, 0.18, 0.14, 1.4, 5, 0x8a6244, 0, 0, false).ball(0, 3.2, 0, 0.95, 2.2, 0.95, 0xe8e8e8, T).ball(0.05, 5.6, 0, 0.72, 2.3, 0.72, WHITE, T),
+  bigtree: (g) => {
+    g.cyl(0, 0, 0, 0.5, 0.34, 3.2, 6, 0x7d583f, 0, 0, false).ball(0, 4.6, 0, 2.4, 1.9, 2.4, 0xe9e9e9, T).ball(1.0, 6.2, 0.5, 1.7, 1.5, 1.7, WHITE, T);
+    g.ball(-1.0, 6.4, -0.5, 1.8, 1.6, 1.8, 0xf6f6f6, T).ball(0, 7.4, 0.2, 1.3, 1.2, 1.3, WHITE, T);
+  },
+  rock: (g) => void g.ball(0, 0.4, 0, 0.9, 0.7, 0.75, WHITE, T).ball(0.55, 0.25, 0.3, 0.45, 0.4, 0.4, 0xdddddd, T),
+  hedge: (g) => void g.box(0, 0, 0, 4, 1.15, 0.8, WHITE, T, 0, 0.96),
+  crag: (g) => {
+    // Reaches below the ground, so that it grows out of a slope instead of lying on it.
+    g.ball(-0.5, 1.2, 0, 2.3, 3.4, 2.1, WHITE, T).ball(1.4, 0.6, 0.6, 1.7, 2.3, 1.8, 0xe2e2e2, T).ball(-1.7, 0.3, 1.1, 1.4, 1.5, 1.4, 0xd2d2d2, T).ball(0.7, 0.4, -1.4, 1.5, 1.9, 1.2, 0xeeeeee, T);
+  },
+  log: (g) => void g.roll(0, 0.34, 0, 0.34, 3.4, 8, WHITE, T, true).roll(0, 0.34, 0, 0.24, 3.42, 7, 0xe8c79a, 0, true).roll(0.7, 0.62, 0, 0.09, 0.5, 5, 0xd8d8d8, T),
+
+  car: (g) => {
+    g.box(0, 0.32, 0, 1.85, 0.55, 4.0, WHITE, T, 0, 0.96).box(0, 0.86, -0.3, 1.62, 0.6, 2.4, GLASS, 0, 0, 0.82, 0.76).box(0, 1.42, -0.32, 1.32, 0.07, 1.78, WHITE, T);
+    wheels(g, 1.85, 1.25, 0.34);
+    g.box(-0.6, 0.55, 2.0, 0.34, 0.16, 0.04, LIGHT, 0, GLOW.lamp).box(0.6, 0.55, 2.0, 0.34, 0.16, 0.04, LIGHT, 0, GLOW.lamp).box(-0.6, 0.6, -2.0, 0.34, 0.14, 0.04, 0xe23b30, 0, GLOW.lamp).box(0.6, 0.6, -2.0, 0.34, 0.14, 0.04, 0xe23b30, 0, GLOW.lamp);
+  },
+  sedan: (g) => {
+    g.box(0, 0.32, 0, 1.9, 0.52, 4.6, WHITE, T, 0, 0.96).box(0, 0.83, -0.15, 1.64, 0.55, 2.5, GLASS, 0, 0, 0.82, 0.66).box(0, 1.35, -0.15, 1.34, 0.07, 1.6, WHITE, T);
+    wheels(g, 1.9, 1.45, 0.34);
+    g.box(-0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0, 0.6, -2.3, 1.5, 0.1, 0.04, 0xe23b30, 0, GLOW.lamp);
+  },
+  taxi: (g) => {
+    g.box(0, 0.32, 0, 1.9, 0.55, 4.6, WHITE, T, 0, 0.96).box(0, 0.86, -0.15, 1.64, 0.55, 2.6, GLASS, 0, 0, 0.84, 0.7).box(0, 1.38, -0.15, 1.38, 0.07, 1.75, WHITE, T).box(0, 1.45, -0.15, 0.7, 0.22, 0.26, LIGHT, 0, GLOW.always);
+    g.box(0, 0.58, 0, 1.93, 0.14, 3.2, 0x2b2f3a);
+    wheels(g, 1.9, 1.45, 0.34);
+    g.box(-0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp);
+  },
+  van: (g) => {
+    g.box(0, 0.38, -0.5, 2.05, 1.95, 4.0, WHITE, T).box(0, 0.38, 2.0, 2.05, 0.85, 1.1, WHITE, T).box(0, 1.23, 1.85, 1.95, 1.0, 0.9, GLASS, 0, 0, 0.92, 0.35);
+    wheels(g, 2.1, 1.6, 0.4);
+    g.box(-0.7, 0.75, 2.56, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp).box(0.7, 0.75, 2.56, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp);
+  },
+  truck: (g) => {
+    g.box(0, 0.5, -1.0, 2.4, 0.2, 5.3, DARK).box(0, 0.75, -1.05, 2.5, 2.4, 5.2, 0xf0ece0).box(0, 0.45, 2.7, 2.4, 2.0, 1.8, WHITE, T).box(0, 1.5, 3.5, 2.2, 0.75, 0.24, GLASS).box(0, 1.5, -1.05, 2.53, 0.5, 5.22, WHITE, T);
+    wheels(g, 2.5, 2.3, 0.5, [-1.2, -0.7, 1.15]);
+    g.box(-0.85, 0.75, 3.62, 0.36, 0.2, 0.04, LIGHT, 0, GLOW.lamp).box(0.85, 0.75, 3.62, 0.36, 0.2, 0.04, LIGHT, 0, GLOW.lamp);
+  },
+  bus: (g) => {
+    g.box(0, 0.4, 0, 2.55, 1.15, 9.5, WHITE, T).box(0, 1.55, 0, 2.5, 0.95, 9.35, GLASS).box(0, 2.5, 0, 2.55, 0.42, 9.5, 0xf4efe2).box(0, 2.92, -1.5, 1.6, 0.2, 2.4, STEEL);
+    for (let z = -3.6; z <= 3.7; z += 1.8) g.box(0, 1.55, z, 2.56, 0.95, 0.14, 0xf4efe2);
+    wheels(g, 2.6, 3.1, 0.48);
+    g.box(-0.9, 0.8, 4.76, 0.36, 0.2, 0.04, LIGHT, 0, GLOW.lamp).box(0.9, 0.8, 4.76, 0.36, 0.2, 0.04, LIGHT, 0, GLOW.lamp).box(0, 2.56, 4.76, 1.7, 0.28, 0.04, 0xffb347, 0, GLOW.always);
+  },
+  foodtruck: (g) => {
+    g.box(0, 0.4, -0.4, 2.3, 2.2, 4.2, WHITE, T).box(0, 0.4, 2.1, 2.2, 1.3, 1.1, WHITE, T).box(0, 1.6, 1.95, 2.0, 0.8, 0.8, GLASS, 0, 0, 0.9, 0.4).box(1.16, 1.2, -0.4, 0.05, 0.95, 2.4, LIGHT, 0, GLOW.lamp);
+    g.box(1.6, 2.15, -0.4, 0.9, 0.08, 2.6, 0xfff5dd).box(0, 2.6, -0.6, 0.5, 0.35, 0.5, STEEL).ball(0, 3.1, 0.6, 0.45, 0.4, 0.45, 0xf4b942);
+    wheels(g, 2.35, 1.6, 0.42);
+  },
+  boat: (g) => {
+    g.box(0, 0, -0.3, 1.7, 0.8, 5.0, WHITE, T, 0, 1.3, 1.08).box(0, 0.05, 2.6, 0.8, 0.8, 1.0, WHITE, T, 0, 1.4, 1.5).box(0, 0.8, 0, 1.9, 0.08, 4.9, WOOD).box(0, 0.86, -0.4, 1.3, 1.0, 1.8, 0xf4efe2).box(0, 1.2, 0.52, 1.1, 0.5, 0.06, GLASS).box(0, 1.86, -0.4, 1.5, 0.1, 2.0, WHITE, T);
+  },
+  barge: (g) => {
+    g.box(0, 0, 0, 4.4, 1.7, 14.6, DARK, 0, 0, 1.12, 1.08).box(0, 1.7, 0, 4.9, 0.18, 15.6, 0xb5654a).box(0, 1.9, -6, 3.6, 2.5, 2.8, 0xf4efe2).box(0, 3.0, -4.58, 3.0, 0.7, 0.08, GLASS);
+    g.box(0, 1.88, -0.5, 3.9, 1.7, 5.4, WHITE, T).box(0, 1.88, 5.0, 3.9, 1.7, 4.4, 0xe0b45c);
+  },
+
+  loco: (g) => {
+    g.box(0, 0.5, 0, 2.6, 0.35, 11.8, DARK).box(0, 0.85, -0.8, 2.8, 2.5, 10.2, WHITE, T).box(0, 0.85, 5.1, 2.8, 1.35, 1.6, WHITE, T, 0, 0.95, 0.8).box(0, 2.2, 4.75, 2.6, 1.1, 1.2, GLASS, 0, 0, 0.92, 0.55);
+    g.box(0, 1.3, -0.8, 2.84, 0.3, 10.24, 0xf4efe2).box(0, 3.35, -1.5, 1.7, 0.3, 6.0, STEEL).box(-0.9, 1.0, 5.93, 0.4, 0.26, 0.05, LIGHT, 0, GLOW.always).box(0.9, 1.0, 5.93, 0.4, 0.26, 0.05, LIGHT, 0, GLOW.always);
+    for (const z of [-4.2, -3, 3, 4.2]) for (const s of [-1, 1]) g.roll(s * 1.05, 0.45, z, 0.45, 0.2, 7, TYRE, 0, true);
+  },
+  carriage: (g) => {
+    g.box(0, 0.5, 0, 2.6, 0.3, 11.9, DARK).box(0, 0.8, 0, 2.8, 1.1, 11.9, WHITE, T).box(0, 1.9, 0, 2.7, 0.95, 11.7, GLASS).box(0, 2.85, 0, 2.8, 0.4, 11.9, 0xf4efe2, 0, 0, 0.86, 1).box(0, 3.25, 0, 1.4, 0.22, 7, STEEL);
+    for (let z = -4.9; z <= 5; z += 1.95) g.box(0, 1.9, z, 2.81, 0.95, 0.22, WHITE, T);
+    for (const z of [-4.2, -3, 3, 4.2]) for (const s of [-1, 1]) g.roll(s * 1.05, 0.45, z, 0.45, 0.2, 7, TYRE, 0, true);
+  },
+  gravy: (g) => {
+    g.box(0, 0.5, 0, 2.5, 0.35, 11.8, DARK).roll(0, 2.1, 0, 1.35, 11.0, 10, 0xe0a52e).roll(0, 2.1, -2.6, 1.42, 0.5, 10, 0x8a4a2c).roll(0, 2.1, 2.6, 1.42, 0.5, 10, 0x8a4a2c).cyl(0, 3.3, 0, 0.5, 0.5, 0.4, 8, 0x8a4a2c);
+    for (const z of [-4.2, -3, 3, 4.2]) for (const s of [-1, 1]) g.roll(s * 1.05, 0.45, z, 0.45, 0.2, 7, TYRE, 0, true);
+  },
+  flatcar: (g) => {
+    g.box(0, 0.62, 0, 2.7, 0.3, 11.9, 0x59616e).box(0, 0.92, 0, 2.5, 0.14, 11.7, WOOD).box(0, 0.4, 0, 0.5, 0.24, 11.0, DARK);
+    for (const z of [-5.8, 5.8]) g.box(0, 0.92, z, 2.6, 0.34, 0.12, 0xe07f3a);
+    for (const z of [-4.2, -3, 3, 4.2]) for (const s of [-1, 1]) g.roll(s * 1.05, 0.45, z, 0.45, 0.2, 7, TYRE, 0, true);
+  },
+  platform: (g) => {
+    g.box(0, 0, 0, 30, 0.8, 2.9, 0xd9c7a0).box(0, 0.8, -1.3, 30, 0.03, 0.25, 0xf4d35e);
+    // The roof only covers the front end, so that the people who wait stay in view.
+    for (const x of [5, 9, 13]) g.box(x, 0.8, 0.7, 0.22, 2.7, 0.22, DARK);
+    g.box(9, 3.5, 0, 10, 0.22, 2.9, WHITE, T).box(9, 2.7, 0, 3.4, 0.55, 0.1, LIGHT, 0, GLOW.lamp);
+    for (const x of [-12, -5.5, 1]) g.box(x, 0.8, 1.05, 2, 0.5, 0.5, WOOD);
+  },
+
+  /** A gallery along the rails. Its front is at the west end, the mountain closes over the other. */
+  portal: (g) => {
+    const rock = 0xb7ad9c;
+    for (const z of [-5.9, 5.9]) g.box(0.5, 0, z, 25, 5.4, 1.2, rock);
+    g.box(0.5, 5.4, 0, 25, 1.0, 13, 0x86a565);
+    // The front stands a little proud of it, and the dark starts right behind.
+    for (const z of [-5.8, 5.8]) g.box(-12.4, 0, z, 1.2, 5.6, 1.7, STONE);
+    g.box(-12.4, 5.2, 0, 1.3, 1.6, 13.3, STONE).box(-12.4, 6.8, 0, 1.5, 0.3, 13.6, 0xf0ece0).box(-13.08, 5.6, 0, 0.1, 0.8, 1.4, 0xf0b63c);
+    g.box(-10.4, 0, 0, 0.1, 5.3, 10.6, 0x120d1c);
+  },
+  cabin: (g) => {
+    g.box(0, 0, 0, 6.4, 0.6, 5.2, 0xa59c8d).box(0, 0.6, 0, 6.1, 2.1, 4.9, 0x9a6b45, 0, GLOW.windows).roof(0, 2.7, 0, 7.4, 2.2, 6.4, WHITE, T, 0x9a6b45, 0);
+    g.box(1.6, 3.2, -1.1, 0.8, 2.0, 0.8, 0xa59c8d).box(0, 0.6, 2.5, 1.0, 1.9, 0.08, 0x5d3f2c).box(0, 0, 3.0, 2.0, 0.5, 0.8, WOOD);
+  },
+  shed: (g) => void g.box(0, 0, 0, 2.7, 1.8, 2.2, WOOD).roof(0, 1.8, 0, 3, 0.8, 2.6, WHITE, T, WOOD, 0).box(0, 0, 1.12, 0.8, 1.5, 0.05, 0x7d583f),
+  house: (g) => {
+    g.box(0, 0, 0, 8.2, 4.2, 7, WHITE, T, GLOW.windows).box(0, 0, 0, 8.4, 0.5, 7.2, STONE).roof(0, 4.2, 0, 9, 2.8, 8, 0xa04f42, 0, WHITE, T);
+    g.box(-2.4, 5.2, -1.4, 0.8, 2.0, 0.8, 0x9c6b52).box(1.4, 0, 3.7, 2.4, 0.3, 1.0, STONE).box(1.4, 0.2, 3.52, 1.1, 2.1, 0.08, 0x3f6f7a).box(1.4, 2.6, 3.95, 2.4, 0.16, 1.1, 0xf4efe2).box(0.35, 0.3, 4.3, 0.14, 2.3, 0.14, 0xf4efe2).box(2.45, 0.3, 4.3, 0.14, 2.3, 0.14, 0xf4efe2);
+  },
+  villa: (g) => {
+    g.box(-1.6, 0, 0, 7.4, 5.4, 8, WHITE, T, GLOW.windows).roof(-1.6, 5.4, 0, 8.2, 2.2, 9, 0x54697c, 0, 0x54697c, 0, 2.4);
+    g.box(3.8, 0, 0.6, 3.4, 3.1, 6.6, 0xf4efe2, 0, 0).box(3.8, 0.1, 3.93, 2.7, 2.3, 0.06, 0x8d95a3).box(3.8, 3.1, 0.6, 3.8, 0.24, 7.0, 0x54697c).box(-1.6, 0, 4.1, 1.3, 2.3, 0.1, 0x7d4a3c).box(-4.6, 5.6, 1, 0.8, 2.0, 0.8, STONE);
+  },
+  rowhouse: (g) => {
+    g.box(0, 0, 0, 7.8, 8.2, 8.6, WHITE, T, GLOW.windows).box(0, 0, 0, 7.95, 0.7, 8.75, 0x9c8468).box(0, 8.2, 0, 8.05, 0.3, 8.9, STONE).roof(0, 8.5, 0, 8.0, 2.5, 8.8, 0xb5523b, 0, WHITE, T);
+    g.box(-2, 0, 4.33, 1.2, 2.5, 0.1, 0x3f5f58).box(2.6, 9.2, -1.6, 0.9, 1.9, 0.9, 0xa86a50);
+    for (const x of [-1.9, 1.9]) g.box(x, 8.9, 3.0, 1.4, 1.3, 1.6, WHITE, T).box(x, 9.0, 3.82, 0.8, 0.9, 0.05, GLASS, 0, 0).roof(x, 10.2, 3.0, 1.7, 0.5, 1.8, 0xb5523b);
+  },
+  cornershop: (g) => {
+    g.box(0, 0, 0, 8.8, 3.2, 8.8, 0xf4efe2, 0, GLOW.shop).box(0, 3.2, 0, 8.8, 4.2, 8.8, WHITE, T, GLOW.windows).box(0, 7.4, 0, 9.0, 0.4, 9.0, STONE);
+    g.box(0, 2.6, 4.9, 8.4, 0.14, 1.3, WHITE, T).box(0, 2.35, 5.52, 8.4, 0.3, 0.06, WHITE, 0).box(0, 3.0, 4.46, 4.4, 0.75, 0.14, LIGHT, 0, GLOW.lamp).box(2, 7.8, -2, 1.8, 0.9, 1.6, STEEL);
+  },
+  church: (g) => {
+    g.box(0, 0, -2, 8.4, 7.4, 13.4, WHITE, T, 0).box(0, 0, -2, 8.8, 0.8, 13.8, STONE);
+    // Nave roof with its ridge along z.
+    for (const s of [-1, 1]) g.box(s * 2.3, 7.4, -2, 4.7, 0.1, 13.9, 0x5f6f80);
+    g.box(0, 7.4, -2, 9.0, 4.0, 13.9, 0x5f6f80, 0, 0, 0.04, 1);
+    g.box(0, 0, 6.2, 5.2, 13, 5, WHITE, T).box(0, 13, 6.2, 5.6, 0.5, 5.4, STONE).cyl(0, 13.5, 6.2, 3.3, 0, 6.2, 4, 0x4f8f80).box(0, 0, 8.75, 1.9, 3.4, 0.1, 0x6b4a34).box(0, 9.6, 8.74, 1.7, 1.7, 0.08, 0xfdf6e3, 0, GLOW.lamp);
+    for (let z = -7; z <= 3; z += 3.2) for (const s of [-1, 1]) g.box(s * 4.22, 2.4, z, 0.08, 3.4, 1.0, 0x7fb6c9, 0, GLOW.lamp).box(s * 4.5, 0, z + 1.6, 0.7, 5.6, 0.6, STONE);
+  },
+  gazebo: (g) => {
+    g.cyl(0, 0, 0, 2.7, 2.7, 0.5, 8, STONE);
+    for (let k = 0; k < 8; k++) g.box(Math.cos((k + 0.5) * 0.7854) * 2.2, 0.5, Math.sin((k + 0.5) * 0.7854) * 2.2, 0.16, 2.6, 0.16, 0xf4efe2);
+    g.cyl(0, 3.0, 0, 2.9, 0.3, 1.4, 8, 0x3f8f86).ball(0, 4.55, 0, 0.26, 0.26, 0.26, 0xf4d35e);
+  },
+  warehouse: (g) => {
+    g.box(0, 0, 0, 15.6, 5.4, 11.6, WHITE, T).roof(0, 5.4, 0, 16, 1.9, 12, 0xdad7cc, 0, WHITE, T).box(0, 0, 0, 15.8, 0.8, 11.8, 0x7b8088);
+    for (const x of [-4.6, 0, 4.6]) g.box(x, 0, 5.84, 3.2, 3.9, 0.08, 0xdfe3e6).box(x, 4.4, 5.84, 3.2, 0.5, 0.06, LIGHT, 0, GLOW.lamp);
+  },
+  factory: (g) => {
+    g.box(0, 0, 0, 16.6, 5.6, 13.6, WHITE, T, GLOW.windows).box(0, 0, 0, 16.8, 1.0, 13.8, 0x7b6a5c);
+    for (let k = 0; k < 4; k++) {
+      const x = -6.2 + k * 4.15;
+      // Saw-tooth roof lights.
+      g.box(x, 5.6, 0, 4.1, 2.6, 13.4, 0xc7ccd1, 0, 0, 0.3, 1).box(x - 1.38, 6.0, 0, 0.08, 1.7, 12.6, 0xa9d4dc, 0, GLOW.lamp);
+    }
+    g.box(-3, 0, 6.85, 4, 4, 0.1, DARK).cyl(6.6, 5.6, -5, 0.6, 0.5, 3.4, 8, STEEL);
+  },
+  chimney: (g) => void g.cyl(0, 0, 0, 1.7, 1.45, 2, 10, STONE).cyl(0, 2, 0, 1.35, 0.95, 13, 10, WHITE, T, 0, false).cyl(0, 15, 0, 0.98, 0.9, 1.6, 10, 0xf4efe2, 0, 0, false).cyl(0, 16.6, 0, 0.9, 0.82, 1.6, 10, WHITE, T, 0, false).cyl(0, 18.2, 0, 1.0, 1.0, 0.9, 10, DARK),
+  tank: (g) => {
+    g.cyl(0, 0, 0, 3.6, 3.6, 5.6, 14, WHITE, T, 0, false).cyl(0, 5.6, 0, 3.6, 0.5, 1.1, 14, 0xe9e9e9, T).cyl(0, 2.6, 0, 3.64, 3.64, 0.7, 14, 0xe07f3a, 0, 0, false);
+    for (let k = 0; k < 9; k++) g.box(Math.cos(k * 0.16) * 3.75, 0.4 + k * 0.62, Math.sin(k * 0.16) * 3.75, 0.5, 0.1, 0.7, STEEL);
+  },
+  silo: (g) => void g.cyl(0, 0, 0, 1.9, 1.9, 0.6, 10, STONE).cyl(0, 0.6, 0, 2.0, 2.0, 8.2, 10, WHITE, T, 0, false).cyl(0, 8.8, 0, 2.05, 0.3, 1.7, 10, 0xdde1e4, T).box(2.05, 0.6, 0, 0.2, 9, 0.5, STEEL).cyl(0, 4.4, 0, 2.05, 2.05, 0.5, 10, STEEL, 0, 0, false),
+  crane: (g) => {
+    for (const x of [-3, 3]) for (const z of [-3, 3]) g.box(x, 0, z, 0.7, 9, 0.7, WHITE, T).box(x, 0, z, 1.2, 0.7, 1.4, DARK);
+    g.box(0, 9, 0, 7.2, 1.2, 7.2, WHITE, T).box(0, 5, 3, 6, 0.4, 0.4, WHITE, T).box(0, 5, -3, 6, 0.4, 0.4, WHITE, T).box(0, 10.2, -1.2, 3.6, 3, 4, 0xf4efe2).box(0, 11.3, 0.84, 3.0, 1.2, 0.08, GLASS);
+    g.box(0, 13.2, 0.4, 1.1, 1.0, 13, WHITE, T).box(0, 14.2, -1, 0.7, 4.4, 0.7, WHITE, T).box(0, 12.2, -5, 2.2, 1.8, 2.0, STEEL).box(0, 7.6, 6.1, 0.08, 5.6, 0.08, DARK).box(0, 6.9, 6.1, 1.1, 0.8, 0.9, 0xf4d35e);
+  },
+  office: (g) => {
+    g.box(0, 0, 0, 14.6, 3.6, 12.6, 0xf0ece0, 0, GLOW.shop).box(0, 3.6, 0, 14.6, 13.4, 12.6, WHITE, T, GLOW.windows);
+    parapet(g, 17, 14.8, 12.8, 0xf0ece0, 0);
+    g.box(-3, 17, -2, 4, 1.7, 3.4, STEEL).box(3.6, 17, 2.4, 2, 1.0, 2, 0xb9c0c8).box(0, 3.3, 6.7, 5, 0.3, 1.6, DARK);
+  },
+  tower: (g) => {
+    g.box(0, 0, 0, 14.6, 4.4, 14.6, 0xe9e4d8, 0, GLOW.shop).box(0, 4.4, 0, 13.4, 26, 13.4, WHITE, T, GLOW.glass);
+    for (const x of [-6.75, 6.75]) for (const z of [-6.75, 6.75]) g.box(x, 4.4, z, 0.5, 26.4, 0.5, 0xf0ece0);
+    parapet(g, 30.4, 13.8, 13.8, 0xf0ece0, 0);
+    g.box(0, 30.4, 0, 7, 2.6, 7, 0xc9ced4).cyl(3.4, 33, 2, 0.1, 0.06, 1, 4, DARK);
+  },
+  spire: (g) => {
+    g.box(0, 0, 0, 16.6, 5, 16.6, 0xe9e4d8, 0, GLOW.shop).box(0, 5, 0, 14.6, 19, 14.6, WHITE, T, GLOW.glass).box(0, 24, 0, 15.0, 0.6, 15.0, 0xf0ece0);
+    g.box(0, 24.6, 0, 11, 12, 11, WHITE, T, GLOW.glass).box(0, 36.6, 0, 11.4, 0.6, 11.4, 0xf0ece0).box(0, 37.2, 0, 7, 5, 7, WHITE, T, GLOW.glass, 0.6);
+    g.cyl(0, 42.2, 0, 0.5, 0.1, 3.6, 6, 0xf0ece0).ball(0, 45.7, 0, 0.3, 0.3, 0.3, 0xff6b57, 0, GLOW.always);
+  },
+  slab: (g) => {
+    g.box(0, 0, 0, 18.6, 23, 8.4, WHITE, T, GLOW.windows).box(0, 0, 0, 18.8, 1.2, 8.6, STONE);
+    for (let y = 4; y < 22; y += 3) g.box(-4.6, y, 4.4, 5.2, 0.9, 0.9, 0xf4efe2).box(4.6, y, 4.4, 5.2, 0.9, 0.9, 0xf4efe2);
+    parapet(g, 23, 18.8, 8.6, 0xf4efe2, 0);
+    g.cyl(5, 23, -1.6, 1.3, 1.3, 2.0, 8, WOOD).cyl(5, 25, -1.6, 1.4, 0, 0.9, 8, DARK).box(-4, 23, 0, 3, 1.4, 3, STEEL);
+  },
+
+  mixer: (g) => {
+    g.box(0, 0.5, 0, 2.3, 0.3, 6.8, DARK).box(0, 0.5, 2.5, 2.4, 1.9, 1.7, WHITE, T).box(0, 1.55, 3.3, 2.1, 0.7, 0.2, GLASS).box(0, 2.4, 2.5, 1.0, 0.22, 0.4, 0xffd23f, 0, GLOW.always);
+    // Drum: two opposed cones, tipped by stacking slices along z.
+    const r = [0.65, 1.05, 1.25, 1.2, 0.9, 0.55];
+    for (let k = 0; k < r.length; k++) g.roll(0, 1.85 + k * 0.06, 1.05 - k * 0.72, r[k]!, 0.74, 9, k % 2 ? 0xf4efe2 : 0xf08a2c);
+    g.box(0, 1.0, -3.3, 0.9, 0.9, 0.5, STEEL, 0, 0, 0.6);
+    wheels(g, 2.4, 2.2, 0.48, [-1.1, -0.65, 1.1]);
+  },
+  lid: (g) => {
+    g.cyl(0, 0, 0, 1, 1, 0.22, 20, WHITE, T);
+    for (let k = -2; k <= 2; k++) g.box(k * 0.3, 0.22, 0, 0.09, 0.03, 1.5 - Math.abs(k) * 0.25, DARK);
+  },
+  chopper: (g) => {
+    craft(g, 1.9).box(0, 3.8, 0.3, 11, 0.07, 0.42, DARK).box(0, 3.8, 0.3, 0.42, 0.07, 11, DARK);
+  },
+  carrier: (g) => {
+    carrier(g, 2.1);
+    for (const [x, up, z] of CARRIER_ROTORS) g.box(x, 2.1 + up, z, 11, 0.07, 0.42, DARK).box(x, 2.1 + up, z, 0.42, 0.07, 11, DARK);
+  },
+};
+
+/** The body of the helicopter, without its rotor. The middle of the cabin is at height y. */
+export function craft(g: Geo, y: number): Geo {
+  g.ball(0, y, 0.6, 1.5, 1.4, 2.2, 0xf08a2c).box(0, y + 0.1, 1.7, 1.9, 1.0, 1.4, GLASS, 0, 0, 0.7, 0.5).box(0, y + 0.2, -3.2, 0.5, 0.6, 4.6, 0xf08a2c, 0, 0, 0.8).box(0, y + 0.5, -5.4, 0.2, 1.8, 0.9, 0xf4efe2);
+  return g.box(-1.1, y - 1.9, 0.4, 0.14, 0.14, 3.6, DARK).box(1.1, y - 1.9, 0.4, 0.14, 0.14, 3.6, DARK).box(0, y + 1.3, 0.3, 0.2, 0.6, 0.2, DARK).box(0, y - 1.4, 0.6, 1.6, 0.4, 1.6, DARK);
+}
+
+/** Where the two rotors of the carrier sit, seen from its middle. */
+export const CARRIER_ROTORS = [
+  [0, 2.5, 3.9],
+  [0, 3.1, -4.1],
+] as const;
+
+/** The heavy one that brings the cork: long, two rotors, in the colours of an emergency. */
+export function carrier(g: Geo, y: number): Geo {
+  g.box(0, y - 1.3, -0.3, 2.9, 2.6, 8.6, 0xb8324a, 0, 0, 0.82, 0.96).box(0, y - 0.2, 4.4, 2.5, 1.5, 1.5, GLASS, 0, 0, 0.7, 0.5).box(0, y - 1.2, 4.5, 2.6, 1.0, 1.4, 0xb8324a, 0, 0, 1, 0.8);
+  for (let k = -3; k <= 2; k += 1) g.box(0, y - 0.35, k * 1.25 - 0.1, 2.94, 0.5, 0.5, k % 2 ? DARK : 0xffd23f);
+  for (const [x, up, z] of CARRIER_ROTORS) g.box(x, y + 1.2, z, 1.2, up - 1.3, 1.6, 0x8c2238, 0, 0, 0.6);
+  for (const s of [-1, 1]) g.box(s * 1.75, y - 1.4, -1.6, 0.7, 0.8, 3.4, STEEL).box(s * 1.2, y - 2.1, 2.6, 0.4, 0.8, 0.8, TYRE).box(s * 1.2, y - 2.1, -3.4, 0.4, 0.8, 0.8, TYRE);
+  return g.box(0, y - 1.0, 5.3, 0.5, 0.3, 0.2, 0xffd23f, 0, GLOW.always);
+}
+
+export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles: number; veil: Veil } {
+  const g = new Geo();
+  MODELS[key](g);
+  const geometry = g.build();
+  const position = geometry.getAttribute('position') as BufferAttribute;
+  const veil = measureVeil(position.array);
+  const { need } = ARCH[key];
+  // What the hole can swallow falls in and needs no opening; a building needs one until then.
+  veil.over = Math.min(veil.over, need);
+  if (veil.porthole === Infinity) veil.behind = Math.max(veil.behind, need);
+  // The same for every vertex. In steps of 0.1 m, which leaves 25.5 for "always".
+  const see = new Uint8Array(position.count * 4);
+  const steps = [veil.behind, veil.over, veil.porthole].map((r) => Math.min(255, Math.round(r * 10)));
+  for (let i = 0; i < see.length; i += 4) see.set(steps, i);
+  geometry.setAttribute('aSee', new BufferAttribute(see, 4, false));
+  return { geometry, triangles: g.triangles, veil };
+}

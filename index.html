@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Downtown Abyss</title>
+    <meta name="description" content="You are a newborn abyss under an endless city. Stay hungry, or be filled in." />
+    <meta name="build" content="__BUILD__" />
+    <meta name="theme-color" content="#261a3f" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Abyss" />
+    <meta name="format-detection" content="telephone=no" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-180.png" />
+    <style>
+      #boot {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        font: 700 1.25rem system-ui, sans-serif;
+        color: #261a3f;
+        background: #e2f1df;
+      }
+    </style>
+    <noscript>
+      <style>
+        #boot {
+          display: none;
+        }
+      </style>
+    </noscript>
+    <script>
+      // A stale page can ask for files that no longer exist: say so instead of staying blank.
+      addEventListener(
+        'error',
+        function (e) {
+          if (!e.target || e.target.tagName !== 'SCRIPT') return;
+          function tell() {
+            var boot = document.getElementById('boot');
+            if (boot) boot.innerHTML = 'The city did not load. <a href="">Try again</a>';
+          }
+          if (document.readyState === 'loading') addEventListener('DOMContentLoaded', tell);
+          else tell();
+        },
+        true,
+      );
+    </script>
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="scene" tabindex="-1" aria-label="A city seen from above, with a hole in it"></canvas>
+    </div>
+    <p id="boot">Digging...</p>
+    <noscript>Downtown Abyss needs JavaScript.</noscript>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

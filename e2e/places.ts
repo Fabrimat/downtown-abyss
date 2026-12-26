@@ -1,0 +1,224 @@
+/**
+ * Finds places of the city that is loaded in the page, for the tests that need a particular one.
+ * Everything is read from the plan and searched from the start outwards, so every run of the same
+ * city finds the same places.
+ *
+ * Names: an area ('park', 'harbour', ...), a slope with houses ('hill', 'hill-suburbs', ...),
+ * 'flat', 'summit', 'flank' (east of a summit, so uphill is west), 'foot', 'shore-edge' (bank of a
+ * lake or of the sea, water to one side), 'open' (open water), 'bridge', 'coast', 'port', 'quay',
+ * 'station' (beside the line), 'crossing' (a level crossing).
+ */
+import type { Page } from '@playwright/test';
+import { CH, WATER } from '../src/sim/terrain';
+
+export type At = [x: number, z: number];
+
+export async function places(page: Page, names: readonly string[]): Promise<Record<string, At>> {
+  await page.waitForFunction(() => 'abyss' in window);
+  const found = await page.evaluate(search, { names: [...names], CH, WATER });
+  const lost = names.filter((n) => !found[n]);
+  if (lost.length) throw new Error(`not in this city: ${lost.join(', ')}`);
+  return found;
+}
+
+/** Runs in the page, so it can use nothing from outside of itself. */
+function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: number }): Record<string, At> {
+  interface Line {
+    kind: string;
+    pts: number[];
+    a: Node;
+    b: Node;
+  }
+  interface Node {
+    x: number;
+    z: number;
+    lines: Line[];
+  }
+  interface Face {
+    net: { blocks: { id: number; pts: number[] }[]; lines: Line[] };
+    area: Map<number, string>;
+  }
+  type Link = { port: boolean; coast: number; river: number };
+  const { plan, world } = (window as never as { abyss: { game: unknown } }).abyss.game as {
+    plan: {
+      around(x0: number, z0: number, x1: number, z1: number): Face[];
+      areaOf(b: unknown): string;
+      macro: { massif(i: number, j: number): { x: number; z: number; r: number } | null; link(i: number, j: number, south: boolean): Link; at(l: Link, s: number): number[] };
+    };
+    world: {
+      land: { high(cx: number, cz: number): number; low(cx: number, cz: number): number; rise(x: number, z: number): number; ground(x: number, z: number): number };
+      cutter: {
+        cut(cx: number, cz: number): { items: { arch: { cat: string } }[] };
+        areaAt(x: number, z: number): string | null;
+        junction(n: Node): { rail: boolean; arms: unknown[] };
+        station(l: Line): unknown;
+      };
+    };
+  };
+  const { land, cutter } = world;
+  const out: Record<string, At> = {};
+  const put = (name: string, x: number, z: number): void => {
+    out[name] = [Math.round(x), Math.round(z)];
+  };
+
+  /** Squares on a grid, ring by ring from the start. */
+  function* rings(from: number, to: number, step = 1): Generator<[number, number]> {
+    for (let r = from; r <= to; r += step) {
+      for (let i = -r; i <= r; i += step) for (let j = -r; j <= r; j += step) if (Math.max(Math.abs(i), Math.abs(j)) === r) yield [i, j];
+    }
+  }
+
+  const inside = (p: number[], x: number, z: number): boolean => {
+    let odd = false;
+    for (let k = 0, q = p.length - 2; k < p.length; q = k, k += 2) {
+      if (p[k + 1]! > z !== p[q + 1]! > z && x < ((p[q]! - p[k]!) * (z - p[k + 1]!)) / (p[q + 1]! - p[k + 1]!) + p[k]!) odd = !odd;
+    }
+    return odd;
+  };
+
+  /** The area of the block at a point, water and shore included. */
+  const areaHere = (x: number, z: number): string => {
+    for (const f of plan.around(x, z, x, z)) for (const b of f.net.blocks) if (inside(b.pts, x, z)) return f.area.get(b.id) ?? 'fields';
+    return 'fields';
+  };
+
+  /** The middle of an area: a block with nothing but the same around it, or else any block. */
+  const middle = (area: string, level = false): boolean => {
+    let edge: At | null = null;
+    for (const reach of [900, 2500, 5000]) {
+      const blocks: { a: string; x: number; z: number }[] = [];
+      for (const f of plan.around(-reach, -reach, reach, reach)) {
+        for (const b of f.net.blocks) {
+          let x = 0;
+          let z = 0;
+          for (let k = 0; k < b.pts.length; k += 2) {
+            x += b.pts[k]!;
+            z += b.pts[k + 1]!;
+          }
+          x /= b.pts.length / 2;
+          z /= b.pts.length / 2;
+          if (inside(b.pts, x, z)) blocks.push({ a: f.area.get(b.id) ?? 'fields', x, z });
+        }
+      }
+      const mine = blocks.filter((b) => b.a === area && (!level || Math.abs(land.ground(b.x, b.z)) < 0.05)).sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z));
+      if (mine[0]) edge ??= [mine[0].x, mine[0].z];
+      for (const b of mine) {
+        const near = blocks.filter((q) => Math.hypot(q.x - b.x, q.z - b.z) < 90);
+        if (near.length >= 5 && near.every((q) => q.a === area)) {
+          put(level ? 'flat' : area, b.x, b.z);
+          return true;
+        }
+      }
+    }
+    if (edge) put(level ? 'flat' : area, ...edge);
+    return edge !== null;
+  };
+
+  /** Houses on a slope that is not a mountain. */
+  const hill = (name: string, area: string | null): void => {
+    for (const [cx, cz] of rings(2, 90)) {
+      const x = (cx + 0.5) * CH;
+      const z = (cz + 0.5) * CH;
+      if (land.high(cx, cz) - land.low(cx, cz) < 4 || land.low(cx, cz) < 0 || land.rise(x, z) > 0) continue;
+      if (area && areaHere(x, z) !== area) continue;
+      if (cutter.cut(cx, cz).items.filter((it) => it.arch.cat === 'buildings').length >= 3) return put(name, x, z);
+    }
+  };
+
+  const massif = (): { x: number; z: number; r: number } | null => {
+    for (const [i, j] of rings(0, 20)) {
+      const m = plan.macro.massif(i, j);
+      if (m) return m;
+    }
+    return null;
+  };
+
+  /** The edge of a lake or of the sea: land and water in one square, and open water close by. */
+  const water = (): void => {
+    for (const [cx, cz] of rings(2, 120, 2)) {
+      if (land.low(cx, cz) >= WATER || land.high(cx, cz) < -0.5) continue;
+      for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const x = (cx + i * 2 + 0.5) * CH;
+        const z = (cz + j * 2 + 0.5) * CH;
+        // Not just a river.
+        if (cutter.areaAt(x, z) !== null || land.high(cx + i * 2, cz + j * 2) >= WATER) continue;
+        put('shore-edge', (cx + 0.5) * CH, (cz + 0.5) * CH);
+        put('open', x, z);
+        return;
+      }
+    }
+  };
+
+  const link = (name: string): void => {
+    for (const [i, j] of rings(0, 9)) {
+      for (const south of [false, true]) {
+        const l = plan.macro.link(i, j, south);
+        const s = name === 'bridge' ? l.river : l.coast;
+        if (s < 0 || (name === 'port' && !l.port) || (name === 'coast' && l.port)) continue;
+        const p = plan.macro.at(l, s);
+        return put(name, p[0]!, p[1]!);
+      }
+    }
+  };
+
+  /** Where a quay ends and the natural bank begins. */
+  const quay = (): void => {
+    const built = (b: unknown): boolean => ['harbour', 'industrial', 'downtown'].includes(plan.areaOf(b));
+    for (const reach of [1500, 3000, 6000]) {
+      for (const f of plan.around(-reach, -reach, reach, reach)) {
+        for (const l of f.net.lines as (Line & { left: unknown; right: unknown })[]) {
+          if (l.kind !== 'shore' || !(built(l.left) || built(l.right))) continue;
+          for (const n of [l.a, l.b]) {
+            for (const q of n.lines as (typeof l)[]) if (q !== l && q.kind === 'shore' && !built(q.left) && !built(q.right)) return put('quay', n.x, n.z);
+          }
+        }
+      }
+    }
+  };
+
+  const rails = (name: 'station' | 'crossing'): void => {
+    for (const reach of [700, 1600, 3200]) {
+      const lines = plan
+        .around(-reach, -reach, reach, reach)
+        .flatMap((f) => f.net.lines)
+        .filter((l) => l.kind === 'rail')
+        .sort((p, q) => Math.hypot(p.a.x, p.a.z) - Math.hypot(q.a.x, q.a.z));
+      for (const l of lines) {
+        if (name === 'station') {
+          if (!cutter.station(l)) continue;
+          const k = (l.pts.length >> 2) * 2;
+          const at = Math.min(k, l.pts.length - 4);
+          const x = (l.pts[at]! + l.pts[at + 2]!) / 2;
+          const z = (l.pts[at + 1]! + l.pts[at + 3]!) / 2;
+          const dx = l.pts[at + 2]! - l.pts[at]!;
+          const dz = l.pts[at + 3]! - l.pts[at + 1]!;
+          const d = Math.hypot(dx, dz);
+          // Just south of the line: out of the way, with the train above the hole in the picture.
+          const side = dx < 0 ? -12 : 12;
+          return put(name, x - (dz / d) * side, z + (dx / d) * side);
+        }
+        for (const n of [l.a, l.b]) {
+          const j = cutter.junction(n);
+          if (j.rail && j.arms.length === 2 && n.lines.filter((q) => q.kind === 'rail').length === 2) return put(name, n.x, n.z);
+        }
+      }
+    }
+  };
+
+  for (const name of names) {
+    if (name.startsWith('hill')) hill(name, name.split('-')[1] ?? null);
+    else if (name === 'flat') void (middle('suburbs', true) || middle('oldtown', true) || middle('downtown', true));
+    else if (name === 'summit' || name === 'flank' || name === 'foot') {
+      const m = massif();
+      if (!m) continue;
+      if (name === 'summit') put(name, m.x, m.z);
+      else if (name === 'flank') put(name, m.x + m.r * 0.45, m.z);
+      else put(name, m.x, m.z + m.r * 0.9);
+    } else if (name === 'shore-edge' || name === 'open') water();
+    else if (name === 'bridge' || name === 'coast' || name === 'port') link(name);
+    else if (name === 'quay') quay();
+    else if (name === 'station' || name === 'crossing') rails(name);
+    else middle(name);
+  }
+  return out;
+}

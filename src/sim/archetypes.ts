@@ -1,0 +1,174 @@
+/**
+ * Catalogue of everything that can exist in the city, without any geometry.
+ * Dimensions are in metres: width (x), height (y), depth (z) at scale 1.
+ */
+
+export const CATEGORIES = ['street', 'people', 'nature', 'vehicles', 'rail', 'buildings', 'civic'] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+export interface Archetype {
+  readonly id: number;
+  readonly key: ArchKey;
+  readonly label: string;
+  readonly cat: Category;
+  readonly w: number;
+  readonly h: number;
+  readonly d: number;
+  /** Hole radius needed to swallow it at scale 1. */
+  readonly need: number;
+  /** Extra worth multiplier. */
+  readonly worth: number;
+  /** Blocks walking people and prop scattering. */
+  readonly solid: boolean;
+  /** Stands straight on a slope. Everything else lies flat on the land. */
+  readonly upright: boolean;
+  /** Rolls downhill once it has come loose. */
+  readonly round: boolean;
+}
+
+/** Radius needed for a footprint: long things can tip in lengthwise, wide things cannot. */
+export function footprintNeed(w: number, d: number): number {
+  return Math.max(0.4 * Math.max(w, d), 0.62 * Math.min(w, d));
+}
+
+type Row = [label: string, cat: Category, w: number, h: number, d: number, opts?: { need?: number; worth?: number; solid?: boolean }];
+
+const S = { solid: true };
+
+const rows = {
+  // Street clutter
+  can: ['Soda can', 'street', 0.3, 0.42, 0.3],
+  boxes: ['Cardboard box', 'street', 0.65, 0.5, 0.55],
+  bag: ['Bin bag', 'street', 0.65, 0.6, 0.6],
+  cone: ['Traffic cone', 'street', 0.5, 0.75, 0.5],
+  hydrant: ['Fire hydrant', 'street', 0.55, 0.95, 0.55],
+  bin: ['Litter bin', 'street', 0.7, 1.1, 0.7],
+  postbox: ['Post box', 'street', 0.75, 1.5, 0.65],
+  bench: ['Bench', 'street', 1.9, 0.9, 0.75],
+  lamp: ['Street lamp', 'street', 0.7, 5.4, 0.7, { need: 0.75 }],
+  signal: ['Traffic light', 'street', 0.7, 4.2, 0.7, { need: 0.7 }],
+  sign: ['Road sign', 'street', 0.6, 2.4, 0.3],
+  bike: ['Bicycle', 'street', 1.7, 1.05, 0.5],
+  planter: ['Planter', 'street', 1.6, 1.0, 0.9],
+  table: ['Cafe table', 'street', 1.7, 2.5, 1.7],
+  stall: ['Market stall', 'street', 3.0, 2.7, 2.2, S],
+  kiosk: ['News kiosk', 'street', 2.6, 3.0, 2.2, S],
+  busstop: ['Bus shelter', 'street', 4.2, 2.6, 1.5],
+  barrel: ['Barrel', 'street', 0.75, 1.0, 0.75],
+  pallet: ['Pallet stack', 'street', 1.3, 1.1, 1.2],
+  crate: ['Crate', 'street', 1.2, 1.2, 1.2],
+  fence: ['Fence', 'street', 4.0, 1.0, 0.2, { need: 1.0 }],
+  railing: ['Bridge railing', 'street', 3.6, 1.05, 0.14, { need: 1.0 }],
+  trampoline: ['Trampoline', 'street', 2.8, 0.9, 2.8],
+  swing: ['Swing set', 'street', 3.4, 2.4, 1.6],
+  statue: ['Statue of a founder', 'street', 2.2, 5.2, 2.2, S],
+  fountain: ['Fountain', 'street', 6.0, 2.6, 6.0, S],
+  billboard: ['Billboard', 'street', 6.4, 6.6, 1.0, { need: 2.2 }],
+  container: ['Shipping container', 'street', 6.4, 2.6, 2.5, S],
+  containers: ['Container stack', 'street', 6.4, 5.2, 5.2, S],
+  gate: ['Crossing barrier', 'rail', 0.7, 2.6, 0.7],
+  // People
+  person: ['Pedestrian', 'people', 0.55, 1.75, 0.5],
+  jogger: ['Jogger', 'people', 0.55, 1.8, 0.55],
+  // Eyes on the phone, not on the road.
+  gazer: ['Distracted walker', 'people', 0.55, 1.78, 0.55],
+  worker: ['Office worker', 'people', 0.6, 1.8, 0.5],
+  reveller: ['Party guest', 'people', 0.6, 2.5, 0.6],
+  // Nature
+  bush: ['Bush', 'nature', 1.3, 1.0, 1.3],
+  flowers: ['Flower bed', 'nature', 1.6, 0.5, 1.0],
+  bloom: ['Wild flowers', 'nature', 0.9, 0.5, 0.9],
+  tree: ['Tree', 'nature', 2.3, 5.2, 2.3, { need: 1.25 }],
+  pine: ['Pine', 'nature', 2.3, 7.0, 2.3, { need: 1.35 }],
+  poplar: ['Poplar', 'nature', 1.8, 8.0, 1.8, { need: 1.3 }],
+  bigtree: ['Old oak', 'nature', 4.6, 8.6, 4.6, { need: 2.4 }],
+  rock: ['Boulder', 'nature', 1.8, 1.2, 1.5],
+  hedge: ['Hedge', 'nature', 4.0, 1.2, 0.8, { need: 1.15 }],
+  crag: ['Crag', 'nature', 6.0, 5.0, 5.2, S],
+  log: ['Log', 'nature', 3.6, 0.7, 0.7, { need: 1.1 }],
+  // Vehicles
+  car: ['Hatchback', 'vehicles', 1.85, 1.5, 4.0],
+  sedan: ['Sedan', 'vehicles', 1.9, 1.45, 4.6],
+  taxi: ['Taxi', 'vehicles', 1.9, 1.7, 4.6],
+  van: ['Delivery van', 'vehicles', 2.1, 2.4, 5.2],
+  truck: ['Truck', 'vehicles', 2.5, 3.2, 7.4],
+  bus: ['Bus', 'vehicles', 2.6, 3.1, 9.6],
+  foodtruck: ['Food truck', 'vehicles', 2.4, 3.0, 5.4, { worth: 1.4 }],
+  boat: ['Boat', 'vehicles', 2.4, 2.6, 6.4],
+  barge: ['Barge', 'vehicles', 5.0, 4.6, 16.0],
+  // Rail
+  loco: ['Locomotive', 'rail', 2.8, 3.8, 12.0, { worth: 1.3 }],
+  carriage: ['Train carriage', 'rail', 2.8, 3.6, 12.0, { worth: 1.2 }],
+  gravy: ['Gravy tanker', 'rail', 2.8, 3.7, 12.0, { worth: 3.5 }],
+  flatcar: ['Freight wagon', 'rail', 2.7, 1.1, 12.0],
+  platform: ['Station platform', 'rail', 30.0, 4.2, 3.0, { need: 7.0 }],
+  portal: ['Tunnel mouth', 'rail', 26.0, 7.6, 13.0, S],
+  // Buildings
+  shed: ['Garden shed', 'buildings', 3.0, 2.6, 2.6, S],
+  cabin: ['Mountain hut', 'buildings', 7.4, 5.2, 6.4, S],
+  house: ['House', 'buildings', 9.0, 7.0, 8.0, S],
+  villa: ['Villa', 'buildings', 11.0, 7.6, 9.0, S],
+  rowhouse: ['Town house', 'buildings', 8.0, 11.0, 9.0, S],
+  cornershop: ['Corner shop', 'buildings', 9.0, 8.0, 9.0, S],
+  church: ['Church', 'buildings', 10.0, 20.0, 18.0, S],
+  gazebo: ['Bandstand', 'buildings', 5.4, 4.8, 5.4, S],
+  warehouse: ['Warehouse', 'buildings', 16.0, 7.5, 12.0, S],
+  factory: ['Factory', 'buildings', 17.0, 9.0, 14.0, S],
+  chimney: ['Chimney', 'buildings', 3.4, 20.0, 3.4, { need: 3.0, solid: true }],
+  tank: ['Storage tank', 'buildings', 7.4, 7.0, 7.4, S],
+  silo: ['Silo', 'buildings', 4.2, 11.0, 4.2, S],
+  crane: ['Dock crane', 'buildings', 8.0, 19.0, 9.0, S],
+  office: ['Office block', 'buildings', 15.0, 18.0, 13.0, S],
+  tower: ['Glass tower', 'buildings', 15.0, 34.0, 15.0, S],
+  spire: ['Skyscraper', 'buildings', 17.0, 46.0, 17.0, S],
+  slab: ['Apartment slab', 'buildings', 19.0, 24.0, 9.0, S],
+  // The Department of Subsidence
+  mixer: ['Cement mixer', 'civic', 2.5, 3.3, 7.0, { worth: 1.8 }],
+  lid: ['Emergency lid', 'civic', 2.0, 0.25, 2.0, { need: 1.15, worth: 2 }],
+  chopper: ['Department helicopter', 'civic', 3.0, 3.4, 8.6, { worth: 2.5 }],
+  carrier: ['Operation Cork', 'civic', 3.6, 4.4, 12.0, { worth: 4 }],
+} satisfies Record<string, Row>;
+
+export type ArchKey = keyof typeof rows;
+
+/** Besides people and buildings. */
+const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal']);
+const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log']);
+
+export const ARCHETYPES: readonly Archetype[] = (Object.entries(rows) as [ArchKey, Row][]).map(([key, r], id) => ({
+  id,
+  key,
+  label: r[0],
+  cat: r[1],
+  w: r[2],
+  h: r[3],
+  d: r[4],
+  need: r[5]?.need ?? footprintNeed(r[2], r[4]),
+  worth: r[5]?.worth ?? 1,
+  solid: r[5]?.solid ?? false,
+  upright: r[1] === 'people' || r[1] === 'buildings' || UPRIGHT.has(key),
+  round: ROUND.has(key),
+}));
+
+export const ARCH = Object.fromEntries(ARCHETYPES.map((a) => [a.key, a])) as Readonly<Record<ArchKey, Archetype>>;
+
+/** Milestones shown on the "next bite" gauge, in order of required radius. */
+export const MENU: readonly { need: number; label: string; key: ArchKey }[] = (
+  [
+    ['bin', 'litter bins'],
+    ['bench', 'benches'],
+    ['tree', 'trees'],
+    ['car', 'cars'],
+    ['van', 'vans'],
+    ['mixer', 'cement mixers'],
+    ['bus', 'buses'],
+    ['carriage', 'train carriages'],
+    ['house', 'houses'],
+    ['church', 'churches'],
+    ['office', 'office blocks'],
+    ['tower', 'glass towers'],
+    ['spire', 'skyscrapers'],
+  ] as [ArchKey, string][]
+)
+  .map(([key, label]) => ({ need: ARCH[key].need, label, key }))
+  .sort((a, b) => a.need - b.need);

@@ -1,0 +1,77 @@
+/**
+ * Long automatic runs that look for jams: cars, trains and queues that wait forever because
+ * the hole ate somebody halfway through. SECONDS and SEEDS make them longer.
+ */
+import { describe, expect, test } from 'vitest';
+import { Autoplayer } from '../src/sim/autoplayer';
+import { Game } from '../src/sim/game';
+import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
+import { State } from '../src/sim/world';
+
+const DT = 1 / 30;
+const SECONDS = Number(process.env['SECONDS'] ?? 150);
+const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [11, 21, 7];
+const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
+
+/** Longest anybody may stand still. A red light can cost two or three rounds of 21.8 s. */
+const LIMIT = { car: 100, train: 30, queue: 85, board: 12, wait: 60 };
+
+describe.each(SEEDS)('city %i', (seed) => {
+  // From too small for a car, through eating freight and cars, to eating whole trains.
+  test.each([
+    ['watching', 0.85, false],
+    ['hungry', 0.85, true],
+    ['relaxed', 3, true],
+    ['relaxed', 7, true],
+  ] as const)('%s from %d m has no permanent jam', { timeout: 240_000 }, (mode, r, plays) => {
+    const game = new Game({ seed, mass: massFor(r), relaxed: mode !== 'hungry' });
+    game.range = 80 + 8 * r;
+    game.prepare();
+    const auto = new Autoplayer(game);
+    const since = new Map<object, [string, number]>();
+    const patience = new Map<object, number>();
+    const trains = new Set<unknown>();
+    let apart = Infinity;
+    const worst: Record<string, number> = { car: 0, train: 0, queue: 0, board: 0, wait: 0 };
+    const stay = (who: object, what: string, still: boolean): void => {
+      const s = since.get(who);
+      if (!still) since.delete(who);
+      else if (!s || s[0] !== what) since.set(who, [what, game.time]);
+      else worst[what] = Math.max(worst[what]!, game.time - s[1]);
+    };
+    for (let t = 0; t < SECONDS && !game.over; t += DT) {
+      if (plays) auto.update(DT);
+      // Keep it around the size this run is about.
+      if (mode === 'relaxed') game.mass = Math.min(game.mass, massFor(r * 1.4));
+      if (mode === 'watching') game.attention = 0;
+      game.update(DT, plays ? auto.ix : 0, plays ? auto.iz : 0);
+      if (game.choice) game.choose(game.choice[0]!);
+      for (const c of game.traffic.cars) stay(c, 'car', c.active && c.v < 0.05 && !c.hunter);
+      for (const q of game.trains.list) {
+        stay(q, 'train', q.active && Math.abs(q.v) < 0.05);
+        for (const o of q.active ? q.cars : []) expect(o.state).toBe(State.Driven);
+        for (const o of q.active ? q.loads : []) expect(q.cars.includes(o.carrier!)).toBe(true);
+        for (const p of game.trains.list) {
+          if (p === q || !p.active || !q.active) continue;
+          for (const a of p.cars) for (const b of q.cars) apart = Math.min(apart, Math.hypot(a.x - b.x, a.z - b.z));
+        }
+        if (q.active) trains.add(q.cars[0]);
+      }
+      const claimed = new Map<object, number>();
+      for (const w of game.people.list) {
+        // Patience only ever runs out. When there is more of it than before, somebody else stands here now.
+        if (w.mode === 'queue' && w.timer > (patience.get(w) ?? 0)) since.delete(w);
+        patience.set(w, w.timer);
+        stay(w, w.mode, w.active && (w.mode === 'queue' || w.mode === 'board' || w.mode === 'wait'));
+        if (w.active && w.halt) claimed.set(w.halt, (claimed.get(w.halt) ?? 0) | (1 << w.place));
+      }
+      // Every place in every queue belongs to exactly one person who is still there.
+      for (const c of game.world.chunks.values()) for (const h of c.halts) expect(h.mask).toBe(claimed.get(h) ?? 0);
+    }
+    if (process.env['TELL']) console.log(seed, mode, r, JSON.stringify(worst), 'cars', game.traffic.count, 'people', game.people.list.filter((w) => w.active).length, 'trains', trains.size, 'apart', apart.toFixed(1), 'eaten', JSON.stringify(game.counts));
+    // Two tracks are 4.6 m apart. Anything closer is one train inside another.
+    expect(apart).toBeGreaterThan(4.2);
+    for (const [what, limit] of Object.entries(LIMIT)) expect(worst[what], what).toBeLessThan(limit);
+    expect(game.traffic.count).toBeGreaterThan(5);
+  });
+});

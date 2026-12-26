@@ -1,0 +1,88 @@
+/**
+ * Places where people wait for a ride: bus stops and station platforms.
+ *
+ * A halt never holds references to walkers. Each walker owns one bit of `mask`, and a
+ * vehicle has to renew `openAt` in every step to keep its doors open. So whatever the hole
+ * takes away in the middle of it, nobody is left waiting for somebody who is gone.
+ */
+import type { Line } from './plan/net';
+import type { Chunk, Obj } from './world';
+
+export const DECK = 0.8;
+const MAX_DOORS = 10;
+
+export class Halt {
+  /** Its chunk has been unloaded. */
+  gone = false;
+  /** One bit per place in the queue. */
+  mask = 0;
+  /** Step number in which a vehicle last held its doors open here. */
+  openAt = -10;
+  doors = 0;
+  readonly doorX = new Float64Array(MAX_DOORS);
+  readonly doorZ = new Float64Array(MAX_DOORS);
+  readonly carriers: (Obj | null)[] = new Array<Obj | null>(MAX_DOORS).fill(null);
+
+  constructor(
+    readonly chunk: Chunk,
+    readonly kind: 'bus' | 'rail',
+    /** Shelter or platform, as an index into the objects of the chunk. */
+    readonly item: number,
+    /** 1 on the right hand side of its line, -1 on the left. So this is also the direction of travel. */
+    readonly side: number,
+    /** Middle of the queue. */
+    readonly x: number,
+    readonly z: number,
+    /** Direction of the queue. */
+    readonly ux: number,
+    readonly uz: number,
+    readonly places: number,
+    /** Metres from the start of the line to the middle of the stop, in driving direction. */
+    readonly s: number,
+    /** The street or the railway it belongs to. */
+    readonly line: Line,
+  ) {}
+
+  /** The shelter or the platform is still there. */
+  get standing(): boolean {
+    return !this.gone && this.chunk.objs[this.item] !== null;
+  }
+
+  get waiting(): boolean {
+    return this.mask !== 0;
+  }
+
+  /** Takes a free place in the queue, or returns -1. */
+  claim(pick: number): number {
+    for (let k = 0; k < this.places; k++) {
+      const n = (pick + k) % this.places;
+      if (this.mask & (1 << n)) continue;
+      this.mask |= 1 << n;
+      return n;
+    }
+    return -1;
+  }
+
+  leave(place: number): void {
+    this.mask &= ~(1 << place);
+  }
+
+  /** Called by a vehicle in every step in which its doors are open. */
+  open(tick: number): void {
+    this.openAt = tick;
+    this.doors = 0;
+  }
+
+  door(x: number, z: number, carrier: Obj): void {
+    if (this.doors >= MAX_DOORS) return;
+    this.doorX[this.doors] = x;
+    this.doorZ[this.doors] = z;
+    this.carriers[this.doors] = carrier;
+    this.doors++;
+  }
+
+  /** Vehicles move before people do, so open doors always carry the number of this very step. */
+  isOpen(tick: number): boolean {
+    return this.openAt === tick;
+  }
+}

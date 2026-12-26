@@ -1,0 +1,208 @@
+/**
+ * Brings new versions to the player. Looks for one at the start, when the game comes back
+ * to the front or online, and now and then while it is open. Switches by itself when
+ * nothing can get lost, and otherwise waits for a good moment.
+ */
+
+/** Identifies the files of this build. Empty while developing. */
+export const BUILD = import.meta.env.PROD ? (document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content ?? '') : '';
+declare const __BUILD_LABEL__: string;
+/** For people: commit and day. */
+export const BUILD_LABEL: string = __BUILD_LABEL__;
+
+export type Found = 'current' | 'ready' | 'failed';
+
+export interface UpdateHost {
+  /** May the page reload right now without anybody losing anything? */
+  safe(): boolean;
+  /** There is a new version, but this is not the moment. */
+  offer(): void;
+}
+
+const EVERY = 15 * 60 * 1000;
+const PAUSE = 5000;
+const MARK = 'downtown-abyss reload';
+/** Before the same version is tried a second time. */
+const REST = 10 * 60 * 1000;
+
+/** A reload that brought nothing new must not be tried again and again. */
+function tried(target: string): boolean {
+  try {
+    const [version, when] = (sessionStorage.getItem(MARK) ?? '').split(' ');
+    return version === target && Date.now() - Number(when) < REST;
+  } catch {
+    return performance.getEntriesByType('navigation').some((n) => (n as PerformanceNavigationTiming).type === 'reload');
+  }
+}
+
+function versionOf(worker: ServiceWorker): Promise<string> {
+  return new Promise((done) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (e) => done(String(e.data));
+    worker.postMessage('version', [port2]);
+    setTimeout(() => done(''), 3000);
+  });
+}
+
+export class Updater {
+  private registration: ServiceWorkerRegistration | null = null;
+  /** Version that is ready to be used, or empty. */
+  private target = '';
+  private opened = false;
+  private leaving = false;
+  private last = 0;
+  private offered = false;
+  /** A reload did not bring the version that the host promised. */
+  private stuck = false;
+
+  constructor(private readonly host: UpdateHost) {}
+
+  /** A new version is waiting. */
+  get ready(): boolean {
+    return this.target !== '';
+  }
+
+  start(): void {
+    if (!BUILD) return;
+    try {
+      if (sessionStorage.getItem(MARK)?.startsWith(BUILD)) sessionStorage.removeItem(MARK);
+    } catch {
+      // No storage: `tried` has another way to tell.
+    }
+    const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+    const open = async (): Promise<void> => {
+      try {
+        this.registration = (await sw?.register('./sw.js', { updateViaCache: 'none' })) ?? null;
+      } catch {
+        // Not allowed here. The check below works without one.
+      }
+      const r = this.registration;
+      if (r) {
+        r.addEventListener('updatefound', () => this.watch(r.installing));
+        this.watch(r.installing);
+      }
+      this.opened = true;
+      this.last = Date.now();
+      await this.look();
+    };
+    if (document.readyState === 'complete') void open();
+    else window.addEventListener('load', () => void open());
+    // Another tab has switched, or the very first worker has taken over.
+    sw?.addEventListener('controllerchange', () => void this.compare());
+    const again = (): void => {
+      // Before that nobody knows yet whether there is a worker.
+      if (this.opened && !document.hidden && Date.now() - this.last > PAUSE) void this.check();
+    };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('pageshow', again);
+    window.addEventListener('online', again);
+    setInterval(again, EVERY);
+  }
+
+  /** Asks the host for a new version and waits until it is here. */
+  async check(): Promise<Found> {
+    if (this.ready) {
+      this.settle();
+      return 'ready';
+    }
+    this.last = Date.now();
+    try {
+      const r = this.registration;
+      if (r) {
+        await r.update();
+        const coming = r.installing ?? r.waiting;
+        if (coming && !(await this.arrived(coming))) return 'failed';
+      }
+      return (await this.look()) ? 'ready' : this.stuck ? 'failed' : r || (await this.ask()) !== null ? 'current' : 'failed';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  /** Call whenever nothing can get lost any more. Switches if there is something to switch to. */
+  settle(): void {
+    if (this.ready && this.host.safe()) this.apply();
+  }
+
+  /** Switches now. */
+  apply(): void {
+    if (!this.ready || this.leaving) return;
+    this.leaving = true;
+    const waiting = this.registration?.waiting;
+    if (!waiting) return this.reload();
+    navigator.serviceWorker.addEventListener('controllerchange', () => this.reload(), { once: true });
+    waiting.postMessage('switch');
+    // Should the worker never answer, a reload is still worth a try.
+    setTimeout(() => this.reload(), 5000);
+  }
+
+  private reloading = false;
+
+  private reload(): void {
+    if (this.reloading) return;
+    this.reloading = true;
+    try {
+      sessionStorage.setItem(MARK, `${this.target} ${Date.now()}`);
+    } catch {
+      // See `tried`.
+    }
+    location.reload();
+  }
+
+  private watch(worker: ServiceWorker | null): void {
+    worker?.addEventListener('statechange', () => {
+      if (worker.state === 'installed' || worker.state === 'activated') void this.look();
+    });
+  }
+
+  /** True once the worker is complete, false if the download broke off. */
+  private arrived(worker: ServiceWorker): Promise<boolean> {
+    return new Promise((done) => {
+      const look = (): void => {
+        if (worker.state === 'redundant') done(false);
+        else if (worker.state !== 'installing') done(true);
+      };
+      worker.addEventListener('statechange', look);
+      look();
+    });
+  }
+
+  /** Is there a version ready that is not this one? */
+  private async look(): Promise<boolean> {
+    const waiting = this.registration?.waiting;
+    if (waiting) return this.found(await versionOf(waiting));
+    if (this.registration) return this.compare();
+    return this.found((await this.ask()) ?? '');
+  }
+
+  /** The page can be older than its worker, when an old copy of it came out of the browser's own cache. */
+  private async compare(): Promise<boolean> {
+    if (this.leaving) return true;
+    const worker = navigator.serviceWorker.controller;
+    return worker ? this.found(await versionOf(worker)) : false;
+  }
+
+  /** Without a worker, for example on a plain HTTP address: ask the host directly. */
+  private async ask(): Promise<string | null> {
+    try {
+      const r = await fetch('./version.json', { cache: 'no-store' });
+      const v = r.ok ? ((await r.json()) as { build?: unknown }) : null;
+      return typeof v?.build === 'string' ? v.build : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private found(version: string): boolean {
+    if (!version || version === BUILD) return false;
+    this.stuck = tried(version);
+    if (this.stuck) return false;
+    this.target = version;
+    if (this.host.safe()) this.apply();
+    else if (!this.offered) {
+      this.offered = true;
+      this.host.offer();
+    }
+    return true;
+  }
+}

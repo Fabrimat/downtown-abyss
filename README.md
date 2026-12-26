@@ -1,0 +1,94 @@
+# Downtown Abyss
+
+You are a very young hole under a very large city. Eat, grow, and stay hungry for as long as you can, because an abyss that stops eating gets filled in.
+
+A 3D browser game made for phones. It runs in any modern browser with WebGL 2, works offline after the first visit, and has no accounts, adverts or tracking.
+
+**Play it: https://fabrimat.github.io/downtown-abyss/**
+
+<p>
+  <img src="docs/images/old-town.jpg" width="24%" alt="A hole at a street corner in the old town, next to cafe tables, with a car waiting at the crossing" />
+  <img src="docs/images/river.jpg" width="24%" alt="A whirlpool in the river, with quays on both sides" />
+  <img src="docs/images/mountain.jpg" width="24%" alt="A hole on a mountain meadow between rocks and pines" />
+  <img src="docs/images/map.jpg" width="24%" alt="The city map with curved streets, named districts and water" />
+</p>
+
+## How to play
+
+- **Everything that fits goes in.** Start with soda cans, bins and benches, work up to buses, houses and towers. Long things tip in lengthwise, so a bus needs less room than it looks. Arrows mark what fits, crosses what is still too big.
+- **Hunger never stops.** The ring around the hole shows how full you are. When it is empty you have six seconds to eat something. Small things stop filling you up as you grow, so keep moving to bigger neighbourhoods.
+- **Or switch hunger off.** The Hunger switch on the title screen starts a relaxed run: no starving, no end, and a list of best scores of its own.
+- **People always count.** Every person you swallow is counted, feeds you and scores, whatever your size, and so does everybody on board a bus, a car or a train.
+- **Eat a varied diet.** The score multiplier is the number of *different* kinds of things in your current chain: street clutter, people, greenery, vehicles, rail, buildings and Department property. Five kinds in one chain make a square meal.
+- **Gulp** pulls in things from further away, and things slightly too big. It costs a little hunger.
+- **Mutate.** Every level offers three changes to pick from.
+- **Mind the Department of Subsidence.** The more you eat, the more paperwork you cause. First come cement mixers, whose wet cement slows you down, then a helicopter that tries to put a lid on you. If the lid misses, swallow it while it is still on its cable and drag the helicopter down with you. At five stamps they start Operation Cork: bite the cork to pieces and drag its carrier down, or hold out until the budget is gone. Tap the stamps to read your case file.
+- **The world never ends** and never repeats. Every city lies differently between rivers, lakes, the sea, hills and mountains, with twelve kinds of districts and countryside, rush hours, street parties and one gravy train. Everybody goes home at night, and you get hungrier.
+- **Open the map** to see where the parks, the harbour and the towers are, and which of them suit your size. Tap a place to set a course, and an arrow shows the way until you get there. The run waits while you look.
+- **The city has a life of its own.** Cars stop for people on the crossings, most of the time. Buses and trains pull in, open their doors and leave with whoever was waiting. Freight trains rumble through with crates and containers you can knock off and eat one by one, long before a wagon fits.
+
+| | Touch | Keyboard and mouse |
+| --- | --- | --- |
+| Move | Drag anywhere | Arrow keys or WASD, or drag |
+| Gulp | Tap, second finger, or the button | Space, or click |
+| Map | Button | M |
+| Case file | The stamps | C |
+| Pause | Button | Esc or P |
+
+Give a city a name in the settings to play the same streets again, or to share them with a friend.
+
+## Install it and play offline
+
+Open the link once and wait a few seconds. From then on the game starts and plays without a connection, in the browser or installed.
+
+- **Android, and Chrome or Edge on a computer:** browser menu, then *Install app* or *Add to home screen*.
+- **iPhone and iPad:** open it in Safari, tap *Share*, then *Add to Home Screen*.
+
+New versions arrive by themselves and start on the title screen, never in the middle of a run. Records and settings stay on your device.
+
+## Run it
+
+You need [Node](https://nodejs.org) 22.12 or newer.
+
+```sh
+npm ci
+npm run dev
+```
+
+To play on a phone in the same network, build it and serve it to the network, then open the address shown as "Network":
+
+```sh
+npm run build
+npm run preview -- --host
+```
+
+Installing the game to the home screen and playing offline need HTTPS (or `localhost`), as browsers only allow it there.
+
+## Build and deploy
+
+`npm run build` writes a static site to `dist/`. All paths are relative, so it can be uploaded to any static host and any folder. There is no server part and no caching header is required: open games find new versions by themselves. If you can set headers, let the host serve `index.html`, `sw.js` and `version.json` with `no-cache`; the files in `assets/` have hashed names and can be cached forever.
+
+Every push to `main` that passes all checks is published to GitHub Pages by [this workflow](.github/workflows/pages.yml).
+
+## Development
+
+| Command | |
+| --- | --- |
+| `npm run lint`, `npm run typecheck` | Static checks |
+| `npm test` | Unit tests of the city, the rules and the simulation |
+| `npm run e2e` | Smoke test in a browser: touch, keyboard, pause, map, saving, offline, updates |
+| `npm run e2e:long` | Two long automatic runs far from the start |
+| `npm run shots` | Pictures of many situations, written to `shots/` |
+
+The browser tests need a build first, and `npx playwright install chromium` once.
+
+- [docs/architecture.md](docs/architecture.md): how it works
+- [docs/tuning.md](docs/tuning.md): the numbers behind the game
+- [docs/roadmap.md](docs/roadmap.md): what comes next
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to help
+
+Built with TypeScript, [three.js](https://threejs.org) and [Vite](https://vite.dev). Every model, texture, letter and sound is made by code in this repository.
+
+## Licence and credits
+
+[MIT](LICENSE). What the game is made of, and under which licences, is listed in [CREDITS.md](CREDITS.md).

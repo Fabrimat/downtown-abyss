@@ -1,0 +1,1013 @@
+/** Camera, light, the abyss itself and every visual effect. */
+import {
+  AmbientLight,
+  BoxGeometry,
+  CircleGeometry,
+  Color,
+  CylinderGeometry,
+  DirectionalLight,
+  DynamicDrawUsage,
+  Fog,
+  Group,
+  HemisphereLight,
+  IcosahedronGeometry,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  InstancedMesh,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  PCFShadowMap,
+  PerspectiveCamera,
+  PlaneGeometry,
+  RingGeometry,
+  Scene,
+  SphereGeometry,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
+import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
+import type { Game } from '../sim/game';
+import { CH } from '../sim/terrain';
+import { signalPhase } from '../sim/signals';
+import { State, type Obj } from '../sim/world';
+import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
+import { DECAL, applyLook, cityMaterial, decalMaterial, markMaterial, ringMaterial, shaftMaterial, shared, wallUniforms, type LookColours } from './materials';
+import type { QualityLevel } from './quality';
+import { CityStage, Decals, origin } from './stage';
+import { Water } from './water';
+
+const REBASE = 1024;
+const PATTERN = CH * 64;
+const UP = new Vector3(0, 1, 0);
+/** Shaft depth in radii. */
+const DEPTH = 2.3;
+
+interface SkyKey {
+  t: number;
+  sky: number;
+  sun: number;
+  sunPower: number;
+  up: number;
+  down: number;
+  fill: number;
+}
+
+/** Dawn, noon, dusk and night, blended along the day. */
+const SKY: readonly SkyKey[] = [
+  { t: 0, sky: 0xf6cfc0, sun: 0xffc59a, sunPower: 2.1, up: 0xffe3dc, down: 0xb98f8a, fill: 1.35 },
+  { t: 0.12, sky: 0xcfe6e4, sun: 0xffe9c4, sunPower: 2.5, up: 0xe9f5ff, down: 0xc7ac8c, fill: 1.45 },
+  { t: 0.36, sky: 0xc6e3e6, sun: 0xfff0d2, sunPower: 2.6, up: 0xe6f3ff, down: 0xcab290, fill: 1.5 },
+  { t: 0.5, sky: 0xf7c79a, sun: 0xffc27e, sunPower: 2.6, up: 0xf6e6da, down: 0xb09080, fill: 1.25 },
+  { t: 0.6, sky: 0xc994a8, sun: 0xffbd94, sunPower: 1.45, up: 0xc3cdf2, down: 0x77708f, fill: 1.5 },
+  { t: 0.68, sky: 0x39406f, sun: 0x9db4ff, sunPower: 1.0, up: 0x8f9ee0, down: 0x565082, fill: 1.4 },
+  { t: 0.92, sky: 0x323a68, sun: 0x9db4ff, sunPower: 1.0, up: 0x8896da, down: 0x524c7c, fill: 1.35 },
+  { t: 1, sky: 0xf6cfc0, sun: 0xffc59a, sunPower: 2.1, up: 0xffe3dc, down: 0xb98f8a, fill: 1.35 },
+];
+
+const MAX_PUFFS = 220;
+
+interface Puff {
+  life: number;
+  max: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  size: number;
+  grow: number;
+  gravity: number;
+  spin: number;
+}
+
+export class View {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(40, 1, 1, 600);
+  readonly stage = new CityStage();
+  /** Settings the player can change. */
+  shakeOn = true;
+  reducedMotion = false;
+  marksOn = true;
+  /** Extra camera distance for the title screen. */
+  orbit = 0;
+
+  private readonly sun = new DirectionalLight(0xffffff, 2);
+  private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
+  private readonly fill = new AmbientLight(0xffffff, 0);
+  private readonly fog = new Fog(0xffffff, 10, 100);
+  private readonly hole = new Group();
+  private readonly shaft: Mesh;
+  private readonly ring: Mesh;
+  private readonly eyes = new Group();
+  private readonly lids: Mesh[] = [];
+  private readonly pupils: Mesh[] = [];
+  private readonly eyeMat = new MeshBasicMaterial({ color: 0xfff3c4, fog: false });
+  private readonly fx = new Decals(160, decalMaterial(), 6);
+  /** Rings and targets that can be many times wider than the hole. */
+  private readonly wide = new Decals(16, decalMaterial(), 24);
+  private readonly water = new Water();
+  private readonly puffMesh: InstancedMesh;
+  private readonly puffs: Puff[] = [];
+  private puffAt = 0;
+  private readonly signalMesh: InstancedMesh;
+  private readonly armMesh: InstancedMesh;
+  private readonly armLand = new InstancedBufferAttribute(new Float32Array(32 * 4), 4);
+  private readonly doorMesh: InstancedMesh;
+  /** The helicopter and the carrier, each with its rotors. */
+  private readonly crafts: { group: Group; rotors: Mesh[] }[] = [];
+  private readonly lidMesh: Mesh;
+  private readonly corkMesh: Mesh;
+  private readonly cable: Mesh;
+  /** 0 to 1: the city is under emergency law. */
+  private alarm = 0;
+  private readonly blobs: { mesh: Mesh; t: number; time: number; x0: number; z0: number; x1: number; z1: number; r: number }[] = [];
+  private readonly pulses: { x: number; z: number; r: number; t: number; time: number; c: number }[] = [];
+  private readonly markAttr: InstancedBufferAttribute;
+  private readonly markSort: InstancedBufferAttribute;
+  private readonly markGeo = new InstancedBufferGeometry();
+  private readonly markMesh: Mesh;
+  private markWait = 0;
+  private readonly marked: Obj[] = [];
+  private readonly markScore: number[] = [];
+  private armState = new Map<number, number>();
+  private trauma = 0;
+  private punch = 0;
+  private blink = 2;
+  private gape = 0;
+  private lookX = 0;
+  private lookZ = 0;
+  /** Shape of the picture that the city was last built for. */
+  private fitted = 0;
+  private width = 1;
+  private height = 1;
+  private clock = 0;
+  quality: QualityLevel;
+  private shadowSize = 0;
+
+  constructor(canvas: HTMLCanvasElement, quality: QualityLevel) {
+    this.quality = quality;
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
+    this.renderer.shadowMap.type = PCFShadowMap;
+    this.renderer.info.autoReset = false;
+    this.scene.fog = this.fog;
+    this.scene.background = this.fog.color;
+    this.scene.add(this.hemi, this.fill, this.sun, this.sun.target, this.stage.group);
+
+    // The shaft: an open cylinder closed at the bottom, seen from the inside. Its lip lies
+    // outside the widest wobble of the opening (1.048), so the edge never shows a gap.
+    const wall = new CylinderGeometry(1.065, 0.9, 1, 48, 10, true).translate(0, -0.5, 0);
+    const mat = shaftMaterial();
+    this.shaft = new Mesh(wall, mat);
+    const bottom = new Mesh(new CircleGeometry(0.92, 32).rotateX(Math.PI / 2).translate(0, -1, 0), mat);
+    this.shaft.add(bottom);
+    this.shaft.frustumCulled = bottom.frustumCulled = false;
+    this.hole.add(this.shaft);
+
+    this.ring = new Mesh(new RingGeometry(1.08, 1.24, 72).rotateX(-Math.PI / 2), ringMaterial());
+    this.ring.renderOrder = 3;
+    this.ring.frustumCulled = false;
+    this.hole.add(this.ring);
+
+    for (const s of [-1, 1]) {
+      const white = new Mesh(new SphereGeometry(0.2, 18, 12), this.eyeMat);
+      white.position.x = s * 0.27;
+      white.scale.set(1, 1, 0.5);
+      const pupil = new Mesh(new SphereGeometry(0.095, 12, 8), new MeshBasicMaterial({ color: 0x140d22, fog: false }));
+      const spark = new Mesh(new SphereGeometry(0.03, 6, 5), new MeshBasicMaterial({ color: 0xffffff, fog: false }));
+      spark.position.set(0.03, 0.045, 0.085);
+      pupil.add(spark);
+      this.pupils.push(pupil);
+      const lid = new Mesh(new SphereGeometry(0.212, 18, 8, 0, TAU, 0, Math.PI / 2), new MeshBasicMaterial({ color: 0x241636, fog: false }));
+      lid.scale.set(1, 1, 0.55);
+      this.lids.push(lid);
+      const eye = new Group();
+      eye.position.x = 0;
+      eye.add(white);
+      pupil.position.set(s * 0.27, 0, 0.085);
+      lid.position.x = s * 0.27;
+      eye.add(pupil, lid);
+      this.eyes.add(eye);
+    }
+    this.hole.add(this.eyes);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh);
+
+    this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
+    this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.puffMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(MAX_PUFFS * 3), 3);
+    this.puffMesh.frustumCulled = false;
+    for (let i = 0; i < MAX_PUFFS; i++) this.puffs.push({ life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, gravity: 0, spin: 0 });
+    this.scene.add(this.puffMesh);
+
+    this.signalMesh = new InstancedMesh(new BoxGeometry(0.26, 0.26, 0.08), new MeshBasicMaterial(), 360);
+    this.signalMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.signalMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(360 * 3), 3);
+    this.signalMesh.instanceColor.setUsage(DynamicDrawUsage);
+    this.signalMesh.frustumCulled = false;
+    this.scene.add(this.signalMesh);
+
+    // Light that falls out of open doors.
+    this.doorMesh = new InstancedMesh(new BoxGeometry(1.25, 1.9, 0.06), new MeshBasicMaterial({ color: 0xffefb0 }), 40);
+    this.doorMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.doorMesh.frustumCulled = false;
+    this.doorMesh.visible = false;
+    this.scene.add(this.doorMesh);
+
+    const arm = new Geo();
+    for (let k = 0; k < 8; k++) arm.box(0.5 + k, -0.08, 0, 1, 0.16, 0.12, k % 2 ? 0xe4574c : 0xf4f0e4);
+    this.armMesh = new InstancedMesh(arm.build(), cityMaterial(), 32);
+    this.armMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.armLand.setUsage(DynamicDrawUsage);
+    this.armMesh.geometry.setAttribute('aLand', this.armLand);
+    this.armMesh.frustumCulled = false;
+    this.scene.add(this.armMesh);
+
+    const craftMat = cityMaterial();
+    const blades = new Geo().box(0, 0, 0, 11, 0.07, 0.42, 0x3b4252).box(0, 0, 0, 0.42, 0.07, 11, 0x3b4252).build();
+    for (const [body, at] of [
+      [craft(new Geo(), 0), [[0, 1.9, 0.3]]],
+      [carrier(new Geo(), 0), CARRIER_ROTORS],
+    ] as const) {
+      const group = new Group();
+      const hull = new Mesh(body.build(), craftMat);
+      hull.castShadow = true;
+      const rotors = at.map(([x, y, z]) => {
+        const m = new Mesh(blades, craftMat);
+        m.position.set(x, y, z);
+        m.castShadow = true;
+        return m;
+      });
+      group.add(hull, ...rotors);
+      group.visible = false;
+      this.crafts.push({ group, rotors });
+      this.scene.add(group);
+    }
+    this.cable = new Mesh(new CylinderGeometry(0.5, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: 0x2b2540 }));
+    this.cable.visible = false;
+    this.scene.add(this.cable);
+
+    const plate = new Geo().cyl(0, 0, 0, 1, 1, 0.16, 24, 0xf0b63c);
+    for (let k = -2; k <= 2; k++) plate.box(k * 0.3, 0.16, 0, 0.09, 0.02, 1.5 - Math.abs(k) * 0.25, 0x3b4252);
+    this.lidMesh = new Mesh(plate.build(), cityMaterial());
+    this.lidMesh.castShadow = true;
+    this.lidMesh.visible = false;
+    this.scene.add(this.lidMesh);
+
+    // One metre wide and high: a cork with a painted band, an iron hoop and an eye for the cable.
+    const plug = new Geo().cyl(0, 0, 0, 0.8, 0.9, 0.42, 20, 0xc78d54).cyl(0, 0.42, 0, 0.92, 0.94, 0.16, 20, 0xffd23f).cyl(0, 0.58, 0, 0.9, 1, 0.42, 20, 0xd9a066).cyl(0, 1, 0, 0.5, 0.46, 0.06, 16, 0x3b4252).box(0, 1.06, 0, 0.12, 0.16, 0.34, 0x3b4252);
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * TAU;
+      plug.box(Math.cos(a) * 0.9, 0.43, Math.sin(a) * 0.9, 0.16, 0.14, 0.16, 0x3b4252);
+    }
+    this.corkMesh = new Mesh(plug.build(), cityMaterial());
+    this.corkMesh.castShadow = true;
+    this.corkMesh.visible = false;
+    this.scene.add(this.corkMesh);
+
+    const blobGeo = new IcosahedronGeometry(1, 1);
+    const blobMat = new MeshLambertMaterial({ color: 0xc9c7c0 });
+    for (let k = 0; k < 8; k++) {
+      const mesh = new Mesh(blobGeo, blobMat);
+      mesh.visible = false;
+      mesh.castShadow = true;
+      this.scene.add(mesh);
+      this.blobs.push({ mesh, t: 0, time: 1, x0: 0, z0: 0, x1: 0, z1: 0, r: 1 });
+    }
+    for (let k = 0; k < 8; k++) this.pulses.push({ x: 0, z: 0, r: 1, t: 1, time: 0.5, c: 0xffffff });
+
+    const quad = new PlaneGeometry(2, 2);
+    this.markGeo.index = quad.index;
+    this.markGeo.setAttribute('position', quad.getAttribute('position'));
+    this.markAttr = new InstancedBufferAttribute(new Float32Array(16 * 4), 4);
+    this.markSort = new InstancedBufferAttribute(new Float32Array(16), 1);
+    this.markAttr.setUsage(DynamicDrawUsage);
+    this.markSort.setUsage(DynamicDrawUsage);
+    this.markGeo.setAttribute('aMark', this.markAttr);
+    this.markGeo.setAttribute('aSort', this.markSort);
+    this.markMesh = new Mesh(this.markGeo, markMaterial());
+    this.markMesh.frustumCulled = false;
+    this.markMesh.renderOrder = 10;
+    this.scene.add(this.markMesh);
+
+    this.applyQuality(quality);
+  }
+
+  setLook(look: LookColours): void {
+    applyLook(look);
+    this.eyeMat.color.set(look.eyes);
+  }
+
+  applyQuality(q: QualityLevel): void {
+    this.quality = q;
+    this.water.detail(q.waves);
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
+    const on = q.shadow > 0;
+    if (this.renderer.shadowMap.enabled !== on) {
+      this.renderer.shadowMap.enabled = on;
+      this.sun.castShadow = on;
+      // Shadow code is compiled into the materials.
+      this.scene.traverse((o) => {
+        if (o instanceof Mesh && !Array.isArray(o.material)) o.material.needsUpdate = true;
+      });
+    }
+    if (on && this.shadowSize !== q.shadow) {
+      this.shadowSize = q.shadow;
+      this.sun.shadow.mapSize.set(q.shadow, q.shadow);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.resize(this.width, this.height);
+  }
+
+  resize(w: number, h: number): void {
+    this.width = Math.max(1, w);
+    this.height = Math.max(1, h);
+    this.renderer.setSize(this.width, this.height, false);
+    this.camera.aspect = this.width / this.height;
+  }
+
+  /** The graphics context came back: buffers are uploaded again on their own, shadows are not. */
+  restored(): void {
+    this.sun.shadow.map?.dispose();
+    this.sun.shadow.map = null;
+    this.applyQuality(this.quality);
+  }
+
+  /** Fresh run: forget every leftover effect. */
+  reset(game: Game): void {
+    game.lens.cut(game.hole);
+    this.fitted = 0;
+    this.trauma = this.punch = this.alarm = 0;
+    this.armState.clear();
+    for (const p of this.puffs) p.life = 0;
+    for (const b of this.blobs) b.t = b.time;
+    for (const p of this.pulses) p.t = p.time;
+    this.rebaseTo(game.hole.x, game.hole.z);
+    this.aim(game, 0);
+    // Compile everything now, also what is still hidden, instead of in the middle of a run.
+    this.renderer.compile(this.scene, this.camera);
+  }
+
+  private rebaseTo(x: number, z: number): void {
+    const ox = Math.round(x / CH) * CH;
+    const oz = Math.round(z / CH) * CH;
+    this.stage.rebase(ox, oz);
+    shared.uOrigin.value.set(((ox % PATTERN) + PATTERN) % PATTERN, 0, ((oz % PATTERN) + PATTERN) % PATTERN);
+  }
+
+  // Effects
+
+  shake(amount: number): void {
+    if (this.shakeOn && !this.reducedMotion) this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  bump(amount: number): void {
+    if (!this.reducedMotion) this.punch = Math.min(1, this.punch + amount);
+  }
+
+  pulse(x: number, z: number, r: number, colour: number, time = 0.55): void {
+    let p = this.pulses[0]!;
+    for (const q of this.pulses) if (q.t / q.time > p.t / p.time) p = q;
+    p.x = x;
+    p.z = z;
+    p.r = r;
+    p.t = 0;
+    p.time = time;
+    p.c = colour;
+  }
+
+  private readonly tint = new Color();
+
+  /** Height of the land or the water in the scene. Every y in this file is above it, until it is drawn. */
+  private ground(x: number, z: number): number {
+    return this.stage.land.surface(x, z);
+  }
+
+  puff(x: number, y: number, z: number, size: number, colour: number, vx: number, vy: number, vz: number, life: number, gravity = 0, grow = 1): void {
+    const i = this.puffAt++ % MAX_PUFFS;
+    const p = this.puffs[i]!;
+    p.life = p.max = life;
+    p.x = x;
+    p.y = this.ground(x, z) + y;
+    p.z = z;
+    p.vx = vx;
+    p.vy = vy;
+    p.vz = vz;
+    p.size = size;
+    p.grow = grow;
+    p.gravity = gravity;
+    p.spin = Math.random() * 6;
+    this.tint.setHex(colour).toArray(this.puffMesh.instanceColor!.array as Float32Array, i * 3);
+    this.puffMesh.instanceColor!.needsUpdate = true;
+  }
+
+  /** Dust and crumbs when something goes down. */
+  crumble(x: number, z: number, size: number, colour: number, holeR: number): void {
+    const n = Math.round(clamp(3 + (size / holeR) * 9, 3, 12) * this.quality.effects);
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * TAU;
+      const d = holeR * (0.75 + Math.random() * 0.35);
+      const up = 1.5 + Math.random() * (2 + size);
+      const chip = k % 3 === 0;
+      this.puff(
+        x + Math.cos(a) * d,
+        0.1,
+        z + Math.sin(a) * d,
+        chip ? size * 0.12 + 0.05 : size * 0.2 + 0.09,
+        chip ? colour : 0xeadfc8,
+        Math.cos(a) * (chip ? 2.5 : 0.8) * (0.5 + size * 0.4),
+        up * (chip ? 1.4 : 0.5),
+        Math.sin(a) * (chip ? 2.5 : 0.8) * (0.5 + size * 0.4),
+        chip ? 0.7 : 0.6 + Math.random() * 0.4,
+        chip ? 14 : -0.5,
+        chip ? 1 : 1.9,
+      );
+    }
+  }
+
+  pour(x0: number, z0: number, x1: number, z1: number, time: number, r: number): void {
+    const b = this.blobs.find((k) => !k.mesh.visible) ?? this.blobs[0]!;
+    b.x0 = x0;
+    b.z0 = z0;
+    b.x1 = x1;
+    b.z1 = z1;
+    b.time = time;
+    b.t = 0;
+    b.r = r * 0.42;
+    b.mesh.visible = true;
+  }
+
+  /** Cement that never arrives, because it is on its way back. */
+  sendBack(x: number, z: number, toX: number, toZ: number, r: number): void {
+    const b = this.blobs.find((k) => k.mesh.visible && k.x1 === x && k.z1 === z);
+    if (b) b.mesh.visible = false;
+    this.pour(x, z, toX, toZ, 0.6, r);
+  }
+
+  splat(x: number, z: number, r: number): void {
+    for (let k = 0; k < 9 * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      this.puff(x + Math.cos(a) * r * 0.5, 0.2, z + Math.sin(a) * r * 0.5, r * 0.22, 0xc9c7c0, Math.cos(a) * r * 1.6, 2 + Math.random() * 3, Math.sin(a) * r * 1.6, 0.5, 14);
+    }
+  }
+
+  /** Stars around somebody who did not look. */
+  bonk(x: number, z: number): void {
+    for (let k = 0; k < (this.reducedMotion ? 3 : 7) * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      const star = k % 2 === 0;
+      this.puff(x, 1.2, z, star ? 0.26 : 0.5, star ? 0xffd84a : 0xfdf6e3, Math.cos(a) * 3.4, 2 + Math.random() * 2.5, Math.sin(a) * 3.4, 0.6, star ? 9 : 0, star ? 1 : 1.6);
+    }
+  }
+
+  confetti(x: number, z: number, r: number): void {
+    const c = [0xf4b942, 0xe4574c, 0x2f8f9d, 0xf2b8c6, 0x8fb56a];
+    for (let k = 0; k < (this.reducedMotion ? 8 : 26) * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      const s = 0.4 + Math.random() * 0.9;
+      this.puff(x + Math.cos(a) * r * 0.6, 0.3, z + Math.sin(a) * r * 0.6, 0.12 + r * 0.055, c[k % 5]!, Math.cos(a) * r * s, 5 + r * 1.1 * Math.random() + 2, Math.sin(a) * r * s, 1 + Math.random() * 0.5, 12);
+    }
+  }
+
+  gulp(): void {
+    this.gape = 1;
+  }
+
+  /** Projects a place, y metres above the ground there, to CSS pixels. */
+  project(x: number, y: number, z: number, out: { x: number; y: number }): boolean {
+    this.v.set(x - origin.x, this.ground(x, z) + y, z - origin.z).project(this.camera);
+    out.x = (this.v.x * 0.5 + 0.5) * this.width;
+    out.y = (-this.v.y * 0.5 + 0.5) * this.height;
+    return this.v.z < 1;
+  }
+
+  private readonly v = new Vector3();
+  private readonly w = new Vector3();
+
+  /**
+   * Places the camera and tells the game how much of the city must exist. The living
+   * area reaches exactly as far as the corners of the screen can see.
+   */
+  private aim(game: Game, dt: number): void {
+    const h = game.hole;
+    const cam = this.camera;
+    const { lens } = game;
+    lens.follow(h, dt, cam.aspect, this.orbit, this.punch);
+    const { dist, pitch } = lens;
+    cam.fov = lens.fov;
+    const x = lens.x - origin.x;
+    const z = lens.z - origin.z;
+    let sx = 0;
+    let sy = 0;
+    let roll = 0;
+    if (this.trauma > 0) {
+      const a = this.trauma * this.trauma;
+      const t = this.clock * 31;
+      sx = Math.sin(t * 1.1) * a * dist * 0.012;
+      sy = Math.sin(t * 1.7 + 2) * a * dist * 0.012;
+      roll = Math.sin(t * 1.3 + 5) * a * 0.012;
+    }
+    cam.position.set(x + sx, lens.y + sy, z);
+    cam.rotation.set(-pitch, 0, roll);
+    cam.near = dist * 0.12;
+    // From a mountain the picture can reach a long way down.
+    cam.far = Math.max(dist * 5 + 60, dist + lens.range * 1.6);
+    cam.updateProjectionMatrix();
+    cam.updateMatrixWorld();
+    shared.uEye.value.copy(cam.position);
+
+    const { range } = lens;
+    if (this.fitted !== cam.aspect) {
+      // Turned or resized: the new corners of the picture need their streets right now.
+      const first = this.fitted === 0;
+      this.fitted = cam.aspect;
+      game.range = range;
+      if (!first) game.refit();
+    } else game.range += (range - game.range) * damp(3, dt);
+    this.fog.near = dist * 1.05;
+    // From a mountain the land fades into the haze before it ends.
+    this.fog.far = lerp(dist + range * 1.35, Math.min(dist + range * 1.35, 430), lens.climb);
+    // Shadows stay sharp near the hole. Far below a mountain nobody misses them.
+    this.span = Math.min(range, lens.near * 1.25);
+    this.dist = dist;
+    // The camera looks north, so there is more to see on that side.
+    this.stage.relief.follow(h.x, h.z - range * 0.12);
+    this.water.place(h.r, range, this.stage.relief.wet);
+  }
+
+  private span = 60;
+  private dist = 20;
+
+  render(game: Game, dt: number): void {
+    this.clock += dt;
+    const h = game.hole;
+    if (Math.abs(h.x - origin.x) > REBASE || Math.abs(h.z - origin.z) > REBASE) this.rebaseTo(h.x, h.z);
+    this.trauma = Math.max(0, this.trauma - dt * 1.7);
+    this.punch *= 1 - damp(6, dt);
+    this.aim(game, dt);
+    const hx = h.x - origin.x;
+    const hz = h.z - origin.z;
+    shared.uHole.value.set(hx, hz, h.r, h.r * DEPTH);
+    shared.uLift.value = this.ground(h.x, h.z);
+    shared.uTime.value = this.clock % 1000;
+    // Clouds move with the wind, not with the origin of the scene.
+    shared.uAir.value.set((origin.x + this.clock * 3.1) % 90000, (origin.z + this.clock * 1.3) % 90000, game.lens.lift, game.lens.climb);
+    this.light(game, hx, hz);
+    this.abyss(game, dt, hx, hz);
+    this.animate(game, dt);
+    this.effects(game, dt);
+    this.stage.flush(h.r, this.renderer.shadowMap.enabled, game.lens.climb);
+    this.renderer.info.reset();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private readonly a = new Color();
+  private readonly b = new Color();
+
+  private light(game: Game, hx: number, hz: number): void {
+    const p = game.dayPhase;
+    let i = 0;
+    while (i < SKY.length - 2 && SKY[i + 1]!.t < p) i++;
+    const k0 = SKY[i]!;
+    const k1 = SKY[i + 1]!;
+    const t = smoothstep(k0.t, k1.t, p);
+    const mix = (out: Color, c0: number, c1: number): Color => out.copy(this.a.setHex(c0)).lerp(this.b.setHex(c1), t);
+    mix(this.fog.color, k0.sky, k1.sky);
+    mix(this.sun.color, k0.sun, k1.sun);
+    mix(this.hemi.color, k0.up, k1.up);
+    mix(this.hemi.groundColor, k0.down, k1.down);
+    if (this.alarm > 0.001) {
+      // Emergency lighting: the whole sky turns, slowly enough not to flash.
+      const k = this.alarm * (this.reducedMotion ? 0.68 : 0.64 + 0.08 * Math.sin(this.clock * 1.6));
+      this.fog.color.lerp(this.a.setHex(0xa82f4e), k);
+      this.sun.color.lerp(this.a.setHex(0xff8f5c), k);
+      this.hemi.color.lerp(this.a.setHex(0xe98a94), k * 0.8);
+      this.hemi.groundColor.lerp(this.a.setHex(0x5a2a5e), k);
+    }
+    this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t);
+    this.hemi.intensity = lerp(k0.fill, k1.fill, t);
+    shared.uNight.value = game.night;
+    // The sun swings from east to west; the moon takes over from the same side.
+    const swing = lerp(-0.85, 0.85, clamp(p / 0.62, 0, 1));
+    const lift = 0.95 - Math.abs(swing) * 0.35;
+    const reach = this.span * 0.95;
+    this.v.set(-swing * 0.8 + 0.25, lift, 0.55).normalize();
+    shared.uSun.value.copy(this.v);
+    const sc = this.sun.shadow.camera;
+    if (this.sun.castShadow) {
+      if (Math.abs(sc.right - reach) > reach * 0.04) {
+        sc.left = -reach;
+        sc.right = reach;
+        sc.top = reach;
+        sc.bottom = -reach;
+        sc.near = 1;
+        sc.far = reach * 4;
+        sc.updateProjectionMatrix();
+        this.sun.shadow.normalBias = (reach / this.shadowSize) * 2.2;
+        this.sun.shadow.bias = -0.0006;
+      }
+    }
+    // Snap to shadow texels so edges do not crawl while the hole moves.
+    const texel = (sc.right * 2) / Math.max(1, this.shadowSize);
+    const cx = Math.round(hx / texel) * texel;
+    const cz = Math.round((hz - this.span * 0.2) / texel) * texel;
+    const cy = Math.round(game.lens.lift / texel) * texel;
+    this.sun.target.position.set(cx, cy, cz);
+    this.sun.position.set(cx + this.v.x * reach * 2, cy + this.v.y * reach * 2, cz + this.v.z * reach * 2);
+  }
+
+  private abyss(game: Game, dt: number, hx: number, hz: number): void {
+    const h = game.hole;
+    this.hole.position.set(hx, shared.uLift.value, hz);
+    this.shaft.scale.set(h.r, h.r * DEPTH, h.r);
+    this.ring.position.y = 0.1;
+    this.ring.scale.setScalar(h.r * (1 + this.punch * 0.05));
+    wallUniforms.uHunger.value += (game.hunger / 100 - wallUniforms.uHunger.value) * damp(8, dt);
+    wallUniforms.uPulse.value = Math.max(this.gape, 0.4 + 0.4 * Math.sin(this.clock * 2.2));
+
+    // Eyes follow the direction of travel, blink, and widen on a gulp.
+    this.gape = Math.max(0, this.gape - dt * 1.4);
+    this.blink -= dt;
+    if (this.blink < -0.14) this.blink = 1.6 + Math.random() * 3.6;
+    const speed = Math.hypot(h.vx, h.vz);
+    const lx = speed > 0.5 ? h.vx / (speed + 2) : Math.sin(this.clock * 0.6) * 0.5;
+    const lz = speed > 0.5 ? h.vz / (speed + 2) : Math.sin(this.clock * 0.43) * 0.4;
+    this.lookX += (lx - this.lookX) * damp(7, dt);
+    this.lookZ += (lz - this.lookZ) * damp(7, dt);
+    const e = this.eyes;
+    const size = h.r * (0.9 + this.gape * 0.22);
+    e.scale.set(size, size, size);
+    e.position.set(this.lookX * h.r * 0.12, -h.r * 0.95, -h.r * 0.42 + this.lookZ * h.r * 0.1);
+    e.rotation.x = -this.camera.rotation.x * -0.92;
+    const starving = game.hunger < 25 ? 0.35 : 0;
+    const shut = this.blink < 0 ? 1 : game.stun > 0 ? 0.8 : starving;
+    for (let k = 0; k < 2; k++) {
+      const s = k === 0 ? -1 : 1;
+      this.pupils[k]!.position.set(s * 0.27 + this.lookX * 0.085, -this.lookZ * 0.075, 0.085);
+      this.pupils[k]!.scale.setScalar(1 + this.gape * 0.35);
+      const lid = this.lids[k]!;
+      // The lid is a half dome that swings down over the eye.
+      lid.rotation.x = lerp(-1.25, 1.45, shut);
+      lid.rotation.z = s * (starving > 0 ? -0.35 : 0.12);
+    }
+  }
+
+  private animate(game: Game, dt: number): void {
+    const g = game;
+    // Traffic lights and level crossing arms of the loaded chunks.
+    let n = 0;
+    let m = 0;
+    const sm = this.signalMesh;
+    const mat = sm.instanceMatrix.array as Float32Array;
+    const col = sm.instanceColor!.array as Float32Array;
+    const am = this.armMesh.instanceMatrix.array as Float32Array;
+    const showSignals = g.hole.r < 13;
+    for (const c of this.stage.chunks) {
+      if (showSignals) {
+        for (const s of c.data.signals) {
+          const o = c.objs[s.item];
+          if (!o || n + 2 >= 360) continue;
+          const go = signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0);
+          const sin = 2 * o.qw * o.qy;
+          const cos = 1 - 2 * o.qy * o.qy;
+          const y = this.ground(o.x, o.z);
+          for (let k = 0; k < 2; k++) {
+            const i = n * 16;
+            mat.fill(0, i, i + 16);
+            mat[i] = cos;
+            mat[i + 2] = -sin;
+            mat[i + 5] = 1;
+            mat[i + 8] = sin;
+            mat[i + 10] = cos;
+            mat[i + 12] = o.x - origin.x + sin * 0.2;
+            mat[i + 13] = y + (k === 0 ? 3.9 : 3.25);
+            mat[i + 14] = o.z - origin.z + cos * 0.2;
+            mat[i + 15] = 1;
+            const on = k === 0 ? !go : go;
+            // Red on top, green below: position tells them apart as well.
+            col[n * 3] = on ? (k === 0 ? 1 : 0.1) : 0.05;
+            col[n * 3 + 1] = on ? (k === 0 ? 0.12 : 0.85) : 0.05;
+            col[n * 3 + 2] = on ? (k === 0 ? 0.08 : 0.45) : 0.06;
+            n++;
+          }
+        }
+      }
+      for (const s of c.data.gates) {
+        const o = c.objs[s.item];
+        if (!o || m >= 32) continue;
+        const key = s.node.id * 8 + s.arm;
+        const shut = g.trains.closed(s.node);
+        let a = this.armState.get(key) ?? 1.35;
+        a += ((shut ? 0 : 1.35) - a) * damp(4, dt);
+        this.armState.set(key, a);
+        const i = m * 16;
+        am.fill(0, i, i + 16);
+        // The bar swings up from horizontal. It reaches from the kerb to the middle of the road.
+        const arm = g.world.cutter.junction(s.node).arms[s.arm]!;
+        const bx = -arm.dz;
+        const bz = arm.dx;
+        const len = (arm.half + 0.5) / 8.4;
+        const ca = Math.cos(a);
+        const sa = Math.sin(a);
+        am[i] = bx * ca * len;
+        am[i + 1] = sa * len;
+        am[i + 2] = bz * ca * len;
+        am[i + 4] = -bx * sa;
+        am[i + 5] = ca;
+        am[i + 6] = -bz * sa;
+        am[i + 8] = -bz;
+        am[i + 10] = bx;
+        am[i + 12] = o.x - origin.x;
+        const y = this.ground(o.x, o.z);
+        this.armLand.setXYZW(m, y, 0, 0, 0);
+        am[i + 13] = y + 1.1;
+        am[i + 14] = o.z - origin.z;
+        am[i + 15] = 1;
+        m++;
+      }
+    }
+    if (this.armState.size > 200) this.armState.clear();
+    this.doors(g);
+    sm.count = n;
+    sm.visible = n > 0;
+    sm.instanceMatrix.needsUpdate = true;
+    sm.instanceColor!.needsUpdate = true;
+    this.armMesh.count = m;
+    this.armMesh.visible = m > 0;
+    this.armMesh.instanceMatrix.needsUpdate = true;
+    this.armLand.needsUpdate = m > 0;
+
+    this.aircraft(g, dt);
+    for (const b of this.blobs) {
+      if (!b.mesh.visible) continue;
+      b.t += dt;
+      const t = b.t / b.time;
+      if (t >= 1) {
+        b.mesh.visible = false;
+        continue;
+      }
+      const s = b.r * (1 + Math.sin(t * 20) * 0.08);
+      b.mesh.scale.set(s, s, s);
+      b.mesh.position.set(lerp(b.x0, b.x1, t) - origin.x, lerp(this.ground(b.x0, b.z0), this.ground(b.x1, b.z1), t) + 2.5 * (1 - t) + 4 * t * (1 - t) * (4 + b.r * 2), lerp(b.z0, b.z1, t) - origin.z);
+    }
+  }
+
+  private smoke = 0;
+
+  /** The helicopter or the carrier, its load, and the cable between them. */
+  private aircraft(g: Game, dt: number): void {
+    const { heli, lid } = g.crews;
+    const { siege, strain } = g.crews.air;
+    this.alarm += ((siege.phase === 'none' ? 0 : 1) - this.alarm) * damp(1.2, dt);
+    const h = g.hole;
+    const s = craftScale(h.r, heli.big);
+    const tug = lid.phase === 'tug';
+    const lost = lid.phase === 'crash';
+    this.crafts.forEach(({ group, rotors }, k) => {
+      group.visible = heli.active && heli.big === (k === 1);
+      if (!group.visible) return;
+      const shake = tug ? 0.05 + 0.12 * strain : 0;
+      group.scale.setScalar(s);
+      group.position.set(heli.x - origin.x, this.ground(heli.x, heli.z) + heli.y + Math.sin(this.clock * 1.7) * 0.4 * (lost ? 0 : 1), heli.z - origin.z);
+      group.rotation.set(tug ? 0.35 : lost ? 0.5 : 0.12, heli.yaw, Math.sin(this.clock * (tug ? 17 : 1.1)) * (0.05 + shake));
+      rotors.forEach((r, i) => (r.rotation.y = this.clock * (lost ? 9 : 26) * (i ? -1 : 1)));
+    });
+    this.smoke -= dt;
+    if (heli.active && (lost || (tug && strain > 0.45)) && this.smoke <= 0) {
+      this.smoke = lost ? 0.03 : 0.09;
+      this.puff(heli.x, heli.y + s, heli.z, s * (0.7 + Math.random() * 0.6), lost ? 0x4a4152 : 0x8a8292, (Math.random() - 0.5) * 3, 2 + Math.random() * 2, (Math.random() - 0.5) * 3, 0.9, -1, 2.4);
+    }
+
+    // A lid that lies in the street is an ordinary object; the cable still leads to it.
+    const held = heli.active && !tug && !lost;
+    // The last piece of the cork shrinks into the hole.
+    const gone = tug && lid.big ? (CABLE_BIG - lid.t) / 0.5 : 1;
+    const grow = gone < 1 ? 1 - gone : lid.fresh && lid.phase === 'idle' ? clamp((lid.ready - REEL) / (1 - REEL), 0.01, 1) : 1;
+    this.lidMesh.visible = held && !lid.big && lid.phase !== 'rest';
+    this.corkMesh.visible = (held && lid.big) || gone < 1;
+    const m = lid.big ? this.corkMesh : this.lidMesh;
+    const lidY = this.ground(lid.hx, lid.hz) + lid.hy;
+    const { tall } = g.crews.air;
+    if (m.visible) {
+      const still = lid.phase === 'rest' || lid.phase === 'fall' || this.reducedMotion;
+      m.position.set(lid.hx - origin.x, lidY, lid.hz - origin.z);
+      m.rotation.set(still ? 0 : Math.sin(this.clock * 2.1) * 0.12, lid.big ? siege.bites * 1.9 : 0, still ? 0 : Math.sin(this.clock * 1.6 + 1) * 0.12);
+      if (lid.phase === 'rest' || lid.phase === 'fall') {
+        // Comes down flat on the slope, and lies on it.
+        const { land } = this.stage;
+        land.slope(lid.hx, lid.hz);
+        m.quaternion.setFromUnitVectors(UP, this.v.set(-land.gx, 1, -land.gz).normalize());
+      }
+      m.scale.set(lid.r * grow, tall * grow, lid.r * grow);
+    }
+    this.cable.visible = heli.active && !lost;
+    if (!this.cable.visible) return;
+    const end = this.v.set(lid.hx - origin.x, lidY + (lid.big && !tug ? tall : 0.2), lid.hz - origin.z);
+    const top = this.w.set(heli.x - origin.x, this.ground(heli.x, heli.z) + heli.y - 1.3 * s, heli.z - origin.z);
+    const width = (0.09 + h.r * 0.012) * (heli.big ? 1.8 : 1);
+    this.cable.position.addVectors(end, top).multiplyScalar(0.5);
+    top.sub(end);
+    this.cable.scale.set(width, Math.max(0.01, top.length()), width);
+    this.cable.quaternion.setFromUnitVectors(UP, top.normalize());
+  }
+
+  /** Something large came off, or down. */
+  debris(x: number, z: number, r: number, colour: number, n = 14): void {
+    for (let k = 0; k < n * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      const v = r * (0.8 + Math.random() * 1.6);
+      this.puff(x + Math.cos(a) * r * 0.5, r * 0.4, z + Math.sin(a) * r * 0.5, r * (0.08 + Math.random() * 0.16), k % 4 ? colour : 0xffd23f, Math.cos(a) * v, 4 + r * (0.6 + Math.random()), Math.sin(a) * v, 0.8 + Math.random() * 0.5, 13);
+    }
+  }
+
+  /** Bright panels where a bus or a train has its doors open. */
+  private doors(g: Game): void {
+    const mat = this.doorMesh.instanceMatrix.array as Float32Array;
+    let n = 0;
+    for (const c of g.world.chunks.values()) {
+      for (const h of c.halts) {
+        if (!h.isOpen(g.tick)) continue;
+        for (let k = 0; k < h.doors && n < 40; k++) {
+          const o = h.carriers[k]!;
+          const rail = h.kind === 'rail';
+          const flat = rail || h.side % 2 === 0;
+          // Toward the kerb or the platform.
+          const out = (rail ? h.side : h.side === 0 || h.side === 3 ? 1 : -1) * ((o.arch.w * o.sx) / 2 + 0.02);
+          const i = n * 16;
+          mat.fill(0, i, i + 16);
+          mat[i] = mat[i + 10] = flat ? 1 : 0;
+          mat[i + 2] = flat ? 0 : -1;
+          mat[i + 8] = flat ? 0 : 1;
+          mat[i + 5] = 1;
+          mat[i + 12] = (flat ? h.doorX[k]! : o.x + out) - origin.x;
+          mat[i + 13] = this.ground(h.doorX[k]!, o.z) + (rail ? 1.85 : 1.5);
+          mat[i + 14] = (flat ? o.z + out : h.doorZ[k]!) - origin.z;
+          mat[i + 15] = 1;
+          n++;
+        }
+      }
+    }
+    this.doorMesh.count = n;
+    this.doorMesh.visible = n > 0;
+    if (n > 0) this.doorMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  private effects(game: Game, dt: number): void {
+    const { fx, wide } = this;
+    fx.reset();
+    wide.reset();
+    this.stage.drawScars(fx, dt);
+    for (const p of game.crews.patches) {
+      if (!p.active) continue;
+      const i = fx.add(null);
+      if (i < 0) break;
+      if (p.t > 0) fx.set(i, p.x, p.z, p.r, p.r, 0, 1, DECAL.target, 0, 1, 0.55, 0.16, clamp(p.t / 1.1, 0, 1));
+      else fx.set(i, p.x, p.z, p.r * 1.1, p.r * 1.1, 0, 1, DECAL.cement, p.r * 0.2, (p.full * 7.7) % 1, 0, 0, 1);
+    }
+    const lid = game.crews.lid;
+    if (lid.phase === 'aim' || lid.phase === 'fall' || lid.phase === 'rest') this.lidMarker(lid);
+    if (this.alarm > 0.02) {
+      // Searchlights.
+      for (let k = 0; k < 3; k++) {
+        const i = fx.add(null);
+        if (i < 0) break;
+        const a = this.reducedMotion ? k * 2.1 : this.clock * (0.5 + k * 0.17) + k * 2.1;
+        const far = game.hole.r * (2.4 + 1.1 * Math.sin(this.clock * 0.7 + k * 1.9)) + 5;
+        const q = 2.5 + game.hole.r * 0.9;
+        fx.set(i, game.hole.x + Math.cos(a) * far, game.hole.z + Math.sin(a) * far, q, q, 0, 1, DECAL.beam, 0, 0, 0, 0, this.alarm * 1.3);
+      }
+    }
+    if (game.crews.heli.active) {
+      const heli = game.crews.heli;
+      const i = fx.add(null);
+      const r = 2.5 + game.hole.r * 0.5;
+      if (i >= 0) fx.set(i, heli.x, heli.z, r, r, 0, 1, DECAL.round, 0, 0, 0, 0, 0.3);
+      const j = wide.add(null);
+      const q = 3 + game.hole.r * 1.1;
+      const bx = game.hole.x;
+      const bz = game.hole.z;
+      if (j >= 0) wide.set(j, bx, bz, q, q, 0, 1, DECAL.beam, 0, 0, 0, 0, 0.6);
+    }
+    for (const p of this.pulses) {
+      if (p.t >= p.time) continue;
+      p.t += dt;
+      const i = wide.add(null);
+      if (i < 0) break;
+      const t = clamp(p.t / p.time, 0, 1);
+      this.tint.setHex(p.c);
+      wide.set(i, p.x, p.z, p.r * (0.6 + 0.4 * t), p.r * (0.6 + 0.4 * t), 0, 1, DECAL.pulse, 0, this.tint.r, this.tint.g, this.tint.b, t);
+    }
+    fx.flush();
+    wide.flush();
+
+    const mat = this.puffMesh.instanceMatrix.array as Float32Array;
+    let live = 0;
+    for (let i = 0; i < MAX_PUFFS; i++) {
+      const p = this.puffs[i]!;
+      const o = i * 16;
+      if (p.life <= 0) {
+        if (mat[o] !== 0) mat.fill(0, o, o + 16);
+        continue;
+      }
+      live++;
+      p.life -= dt;
+      p.vy -= p.gravity * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.z += p.vz * dt;
+      const t = clamp(1 - p.life / p.max, 0, 1);
+      const s = p.size * lerp(1, p.grow, t) * (1 - t * t * t);
+      const c = Math.cos(p.spin + t * 4) * s;
+      const q = Math.sin(p.spin + t * 4) * s;
+      mat[o] = c;
+      mat[o + 1] = 0;
+      mat[o + 2] = -q;
+      mat[o + 5] = s;
+      mat[o + 8] = q;
+      mat[o + 10] = c;
+      mat[o + 12] = p.x - origin.x;
+      mat[o + 13] = p.y;
+      mat[o + 14] = p.z - origin.z;
+      mat[o + 15] = 1;
+    }
+    this.puffMesh.visible = live > 0;
+    if (live > 0) this.puffMesh.instanceMatrix.needsUpdate = true;
+    this.marks(game, dt);
+  }
+
+  private lidMarker(lid: Lid): void {
+    const rest = lid.phase === 'rest';
+    const i = (rest ? this.fx : this.wide).add(null);
+    if (i < 0) return;
+    // Red and closing in: get out. Yellow and running out: come and get it.
+    if (rest) this.fx.set(i, lid.hx, lid.hz, lid.r * 1.25, lid.r * 1.25, 0, 1, DECAL.target, 0, 1, 0.86, 0.3, clamp(lid.t / LID_REST, 0, 1));
+    else this.wide.set(i, lid.x, lid.z, lid.r, lid.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, lid.phase === 'aim' ? clamp(lid.t / LID_AIM, 0, 1) : 0);
+  }
+
+  /** Chooses which nearby objects deserve a sign, then keeps the signs on them. */
+  private marks(game: Game, dt: number): void {
+    this.markMesh.visible = this.marksOn && !game.over;
+    if (!this.markMesh.visible) return;
+    const h = game.hole;
+    const MAX = 12;
+    this.markWait -= dt;
+    if (this.markWait <= 0) {
+      this.markWait = 0.25;
+      this.marked.length = 0;
+      this.markScore.length = 0;
+      const reach = h.r * 2.6 + 6;
+      const consider = (o: Obj): void => {
+        const ratio = o.need / (h.r * game.traits.bite);
+        if (ratio < 0.5 || ratio > 1.7) return;
+        const d = Math.hypot(o.x - h.x, o.z - h.z) - o.reach;
+        if (d > reach) return;
+        const score = (ratio <= 1 ? 1.2 : 0.7) - d / reach;
+        let at = this.markScore.length;
+        while (at > 0 && this.markScore[at - 1]! < score) at--;
+        if (at >= MAX) return;
+        this.markScore.splice(at, 0, score);
+        this.marked.splice(at, 0, o);
+        if (this.marked.length > MAX) {
+          this.marked.pop();
+          this.markScore.pop();
+        }
+      };
+      const cx = Math.floor(h.x / CH);
+      const cz = Math.floor(h.z / CH);
+      for (let i = cx - 1; i <= cx + 1; i++) {
+        for (let j = cz - 1; j <= cz + 1; j++) {
+          const c = game.world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
+          if (c) for (const o of c.objs) if (o) consider(o);
+        }
+      }
+      for (const c of game.traffic.cars) if (c.active) consider(c.obj);
+      for (const t of game.trains.list) if (t.active) for (const o of t.loads) consider(o);
+      for (const o of game.world.strays) consider(o);
+    }
+    const a = this.markAttr.array as Float32Array;
+    const s = this.markSort.array as Float32Array;
+    let n = 0;
+    const size = this.dist * 0.011;
+    for (const o of this.marked) {
+      if (o.state === State.Gone || o.state === State.Loose) continue;
+      const bob = this.reducedMotion ? 0 : Math.sin(this.clock * 4 + n) * size * 0.25;
+      a[n * 4] = o.x - origin.x;
+      a[n * 4 + 1] = this.ground(o.x, o.z) + Math.min(o.y + o.arch.h * o.sy, h.r * 2 + 6) + size * 1.8 + bob;
+      a[n * 4 + 2] = o.z - origin.z;
+      a[n * 4 + 3] = size;
+      s[n] = o.need <= h.r * game.traits.bite ? 0 : 1;
+      n++;
+    }
+    this.markGeo.instanceCount = n;
+    this.markAttr.needsUpdate = true;
+    this.markSort.needsUpdate = true;
+  }
+
+  stats(): { calls: number; triangles: number; geometries: number; textures: number; programs: number } {
+    const i = this.renderer.info;
+    return { calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures, programs: i.programs?.length ?? 0 };
+  }
+}

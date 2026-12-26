@@ -1,0 +1,744 @@
+/**
+ * Everything between four links: water first, then the railway, then the roads along water,
+ * then streets, by splitting blocks until they have the size their district likes.
+ */
+import { Rng, hash, hash01 } from '../../core/rng';
+import { M, RAIL_OFF, type Link, type Macro, type Site } from './macro';
+import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { along, area2, away, centroid, curve, dist, inside, join, lengthOf, offset, reversed, slice, type Pts } from './shape';
+
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain'] as const;
+export type Area = (typeof AREAS)[number];
+
+export const RAIL_WIDTH = 5.4;
+const STREET = 3.6;
+const LANE_HALF = 2.5;
+export const AVENUE = 7;
+
+export interface Face {
+  i: number;
+  j: number;
+  net: Net;
+  /** What every block is, by its number. */
+  area: Map<number, Area>;
+  /** A round open place without streets or houses, kept free for something special. Not every face has one. */
+  room: Room | null;
+  bounds: [number, number, number, number];
+  /** Attempts that found no way. For the checks. */
+  failed: string[];
+}
+
+export interface Room {
+  block: Block;
+  x: number;
+  z: number;
+  /** Radius of the free circle. */
+  r: number;
+}
+
+/** The lines of a link, shared by the faces on both sides. */
+export interface Border {
+  link: Link;
+  nodes: Node[];
+  lines: Line[];
+}
+
+interface Pattern {
+  /** Blocks larger than this are split, in square metres. */
+  size: number;
+  /** No block is narrower than this. */
+  narrow: number;
+  /** How far a street may turn away from a right angle, as a slope. */
+  skew: number;
+  /** How much a street bends, as a share of its length. */
+  bow: number;
+  kind: LineKind;
+  half: number;
+}
+
+const PATTERN: Record<Area, Pattern | null> = {
+  water: null,
+  shore: null,
+  mountain: null,
+  downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
+  oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
+  suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
+  village: { size: 6400, narrow: 40, skew: 0.4, bow: 0.12, kind: 'lane', half: 3.2 },
+  harbour: { size: 15000, narrow: 60, skew: 0.02, bow: 0, kind: 'street', half: STREET },
+  industrial: { size: 14000, narrow: 60, skew: 0.03, bow: 0, kind: 'street', half: STREET },
+  park: { size: 60000, narrow: 90, skew: 0.3, bow: 0.12, kind: 'lane', half: LANE_HALF },
+  fields: { size: 26000, narrow: 80, skew: 0.12, bow: 0.04, kind: 'edge', half: 0 },
+  meadow: { size: 42000, narrow: 100, skew: 0.3, bow: 0.1, kind: 'edge', half: 0 },
+  forest: { size: 70000, narrow: 140, skew: 0.35, bow: 0.12, kind: 'edge', half: 0 },
+};
+
+/** Main streets, which divide a face into quarters. */
+const QUARTER: Pattern = { size: 62000, narrow: 110, skew: 0.12, bow: 0.05, kind: 'street', half: STREET };
+/** This part of the faces keeps a place free, of at least this radius. */
+const ROOMS = 0.4;
+const ROOMY = 24;
+const COUNTRY: Pattern = { size: 190000, narrow: 170, skew: 0.2, bow: 0.08, kind: 'lane', half: LANE_HALF };
+
+/** After so many attempts there are no quays and no roads along the water. */
+const PLAIN = 4;
+export const ATTEMPTS = 7;
+
+export class FaceBuilder {
+  readonly net: Net;
+  readonly area = new Map<number, Area>();
+  readonly failed: string[] = [];
+  private room: Room | null = null;
+  private readonly rng: Rng;
+  private readonly corner: Site;
+  /** north, east, south, west */
+  private readonly borders: readonly Border[];
+  private readonly centre: [number, number];
+  private urban = 0;
+  /** Nodes on the links, and what they are for. */
+  private readonly shared = new Map<Node, string>();
+  /** Lines made here. */
+  private readonly own = new Set<Line>();
+
+  constructor(
+    private readonly macro: Macro,
+    readonly i: number,
+    readonly j: number,
+    ids: number,
+    border: (i: number, j: number, south: boolean) => Border,
+    /** How often this has gone wrong before. Every attempt is drawn anew, and with calmer lines. */
+    private readonly attempt = 0,
+  ) {
+    this.net = new Net(ids);
+    this.rng = new Rng(hash(macro.seed, i, j, 600 + attempt * 5000));
+    this.corner = macro.site(i, j);
+    this.borders = [border(i, j, false), border(i + 1, j, true), border(i, j + 1, false), border(i, j, true)];
+    this.centre = macro.centre(i, j);
+    for (const b of this.borders) b.nodes.forEach((n, k) => this.shared.set(n, b.link.slots[k - 1]?.what ?? 'site'));
+    this.net.made = this.own;
+  }
+
+  /** Works in small steps, so that it can be spread over many frames. */
+  *build(): Generator<undefined, Face> {
+    const [north, east, south, west] = this.borders as [Border, Border, Border, Border];
+    const ring: Side[] = [];
+    for (const l of north.lines) ring.push({ line: l, ahead: true });
+    for (const l of east.lines) ring.push({ line: l, ahead: true });
+    for (let k = south.lines.length - 1; k >= 0; k--) ring.push({ line: south.lines[k]!, ahead: false });
+    for (let k = west.lines.length - 1; k >= 0; k--) ring.push({ line: west.lines[k]!, ahead: false });
+    const all = this.net.block(ring);
+    let x0 = Infinity;
+    let z0 = Infinity;
+    let x1 = -Infinity;
+    let z1 = -Infinity;
+    for (let k = 0; k < all.pts.length; k += 2) {
+      x0 = Math.min(x0, all.pts[k]!);
+      x1 = Math.max(x1, all.pts[k]!);
+      z0 = Math.min(z0, all.pts[k + 1]!);
+      z1 = Math.max(z1, all.pts[k + 1]!);
+    }
+    this.urban = this.macro.density(this.centre[0], this.centre[1]);
+    const wet = this.macro.wet(this.i, this.j);
+    if (wet === 4) this.area.set(all.id, 'water');
+    else {
+      if (wet > 0) this.coasts();
+      yield;
+      const flow = this.macro.flow(this.i, this.j);
+      if (flow.lake) this.lake();
+      this.rivers(flow.down);
+      yield;
+      if (!this.corner.sea) this.railways();
+      yield;
+      yield* this.streets();
+      yield* this.reserve();
+    }
+    return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
+  }
+
+  private slot(b: Border, what: string, n = 0): Node | null {
+    for (let k = 0; k < b.link.slots.length; k++) if (b.link.slots[k]!.what === what && n-- === 0) return b.nodes[k + 1]!;
+    return null;
+  }
+
+  /** Direction into this face, square to border k at a distance along it. */
+  private inward(k: number, s: number): [number, number, number, number] {
+    const [x, z, dx, dz] = along(this.borders[k]!.link.pts, s);
+    return k < 2 ? [x, z, -dz, dx] : [x, z, dz, -dx];
+  }
+
+  /** Bends a line at random, but not at its ends, and never by much. */
+  private wander(p: Pts, by: number, layer: number, wave = 130): Pts {
+    const total = lengthOf(p);
+    by *= Math.max(0, 1 - 0.22 * this.attempt);
+    layer += this.attempt * 5000;
+    const n = Math.max(3, Math.round(total / wave));
+    const push: number[] = [0];
+    for (let k = 1; k < n; k++) push.push((hash01(this.macro.seed, this.i * 64 + k, this.j, layer) * 2 - 1) * by);
+    push.push(0);
+    const out: Pts = [p[0]!, p[1]!];
+    const steps = Math.ceil(total / 9);
+    for (let k = 1; k < steps; k++) {
+      const s = (total * k) / steps;
+      const [x, z, dx, dz] = along(p, s);
+      const u = (n * k) / steps;
+      const a = Math.floor(u);
+      const f = u - a;
+      const g = f * f * (3 - 2 * f);
+      // Still and straight near the ends, so that both faces agree on the direction.
+      const calm = Math.min(1, s / 70, (total - s) / 70);
+      const o = (push[a]! * (1 - g) + push[a + 1]! * g) * calm;
+      out.push(x - dz * o, z + dx * o);
+    }
+    out.push(p[p.length - 2]!, p[p.length - 1]!);
+    return out;
+  }
+
+  private coasts(): void {
+    const at: number[] = [];
+    for (let k = 0; k < 4; k++) if (this.borders[k]!.link.coast >= 0) at.push(k);
+    const pairs: [number, number][] = at.length === 2 ? [[at[0]!, at[1]!]] : hash(this.macro.seed, this.i, this.j, 610) % 2 ? [[0, 1], [2, 3]] : [[1, 2], [3, 0]];
+    const wet: (() => void)[] = [];
+    const shores: (() => void)[] = [];
+    pairs.forEach(([p, q], n) => {
+      const from = this.slot(this.borders[p]!, 'coast')!;
+      const to = this.slot(this.borders[q]!, 'coast')!;
+      const a = this.inward(p, this.borders[p]!.link.coast);
+      const b = this.inward(q, this.borders[q]!.link.coast);
+      const seaRight = this.seaOnRight(p);
+      // As it should be, or simpler if there is no room for that.
+      const wide = this.net.blocks.find((c) => Net.has(c, from) && Net.has(c, to))!;
+      const fits = (l: Pts): boolean => !this.net.meet(wide, slice(l, 1, lengthOf(l) - 1), 0);
+      let [base, path] = this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, this.attempt < PLAIN ? 300 : 0);
+      if (!fits(path)) [base, path] = this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, 0);
+      if (!fits(path)) base = path = curve(a[0], a[1], a[2], a[3], b[0], b[1], -b[2], -b[3], 0.8);
+      const made = this.net.draw(path, from, to, 'shore', 0);
+      if (!made) {
+        this.failed.push(`coast: ${this.net.why}`);
+        return;
+      }
+      for (const l of made) l.open = false;
+      shores.push(() => {
+        // The road along the coast.
+        const s0 = this.slot(this.borders[p]!, 'bank');
+        const s1 = this.slot(this.borders[q]!, 'bank');
+        if (s0 && s1 && this.attempt < PLAIN) this.along(base, seaRight ? -40 : 40, s0, s1, 'street');
+      });
+      for (const l of made) wet.push(() => this.area.set((seaRight ? l.right! : l.left!).id, 'water'));
+    });
+    for (const f of wet) f();
+    for (const f of shores) f();
+  }
+
+  /** Looking into the face along the coast from border k: is the sea on the right? */
+  private seaOnRight(k: number): boolean {
+    // Borders 0 and 1 run with the face on their right, 2 and 3 with the face on their left.
+    const l = this.borders[k]!.link;
+    return k < 2 ? l.a.sea : l.b.sea;
+  }
+
+  /** The coast from border to border: without and with its quays. `sea` is 1 with the sea on the right. */
+  private coastline(p: number, q: number, a: number[], b: number[], sea: number, layer: number, quay: number): [Pts, Pts] {
+    const first = this.borders[p]!.link.port && quay > 0;
+    const last = this.borders[q]!.link.port && quay > 0;
+    const s: Pts = first ? [a[0]!, a[1]!, a[0]! + a[2]! * quay, a[1]! + a[3]! * quay] : [a[0]!, a[1]!];
+    const e: Pts = last ? [b[0]! + b[2]! * quay, b[1]! + b[3]! * quay, b[0]!, b[1]!] : [b[0]!, b[1]!];
+    const n = s.length;
+    // Bays and headlands first. The road follows those, the water also has smaller ones.
+    const bays = this.wander(curve(s[n - 2]!, s[n - 1]!, a[2]!, a[3]!, e[0]!, e[1]!, -b[2]!, -b[3]!, 1), 52, layer, 210);
+    const mid = this.wander(bays, 9, layer + 5, 34);
+    const base = join(join(s, bays), e);
+    // Two piers on every stretch of quay.
+    const piers = (l: Pts, from: number): Pts => {
+      const [x, z] = l as [number, number];
+      const d = dist(x, z, l[2]!, l[3]!);
+      const ux = (l[2]! - x) / d;
+      const uz = (l[3]! - z) / d;
+      const out: Pts = [x, z];
+      for (const t of [from, from + 130]) {
+        for (const [u, v] of [[t, 0], [t, 96], [t + 54, 96], [t + 54, 0]] as const) out.push(x + ux * u - uz * v * sea, z + uz * u + ux * v * sea);
+      }
+      out.push(l[2]!, l[3]!);
+      return out;
+    };
+    return [base, join(join(first ? piers(s, 46) : s, mid), last ? piers(e, 70) : e)];
+  }
+
+  /** A road beside something, from node to node. */
+  private along(path: Pts, by: number, from: Node, to: Node, kind: LineKind): boolean {
+    const o = offset(path, by);
+    const n = o.length;
+    // The ends belong to the links.
+    const p = [from.x, from.z, ...o.slice(4, n - 4), to.x, to.z];
+    const made = this.net.draw(p, from, to, kind, STREET);
+    if (!made) this.failed.push(`along: ${this.net.why}`);
+    return !!made;
+  }
+
+  private lake(): void {
+    const [x, z] = this.centre;
+    const r01 = (k: number): number => hash01(this.macro.seed, this.i, this.j, 630 + k);
+    // A road from west to east through the middle. Where the lake lies it is taken out again.
+    const free = (b: Border): Node | null => {
+      let best: Node | null = null;
+      let gap = Infinity;
+      b.link.slots.forEach((s, k) => {
+        const d = Math.abs(s.s / b.link.length - 0.5);
+        if (s.what === 'street' && d < gap) {
+          gap = d;
+          best = b.nodes[k + 1]!;
+        }
+      });
+      return best;
+    };
+    const w = free(this.borders[3]!);
+    const e = free(this.borders[1]!);
+    if (!w || !e) return void this.failed.push('lake ends');
+    const size = M * (1 - 0.1 * this.attempt);
+    const rx = size * (0.17 + 0.07 * r01(0));
+    const rz = size * (0.13 + 0.07 * r01(1));
+    const { ux, uz } = this.corner;
+    const put = (a: number, b: number): [number, number] => [x + ux * a - uz * b, z + uz * a + ux * b];
+    const p = put(-rx, 0);
+    const q = put(rx, 0);
+    const west = this.inward(3, this.sAt(this.borders[3]!, w));
+    const east = this.inward(1, this.sAt(this.borders[1]!, e));
+    const road = join(join(curve(w.x, w.z, west[2], west[3], p[0], p[1], ux, uz, 0.9), [p[0], p[1], q[0], q[1]]), curve(q[0], q[1], ux, uz, e.x, e.z, -east[2], -east[3], 0.9));
+    const made = this.net.draw(road, w, e, 'lane', LANE_HALF);
+    if (!made || made.length !== 1) return void this.failed.push('lake road');
+    const a = this.net.insert(made[0]!, lengthOf(curve(w.x, w.z, west[2], west[3], p[0], p[1], ux, uz, 0.9)));
+    const mid = a.lines.find((l) => l.a === a)!;
+    const b = this.net.insert(mid, dist(p[0], p[1], q[0], q[1]));
+    mid.kind = 'open';
+    mid.half = 0;
+    for (const side of [-1, 1]) {
+      const c0 = put(-rx * (0.35 + 0.3 * r01(2)), rz * side);
+      const c1 = put(rx * (0.35 + 0.3 * r01(3)), rz * side * (0.7 + 0.5 * r01(4)));
+      // Out at a right angle, along, and back.
+      const arc = join(
+        join(curve(a.x, a.z, -uz * side, ux * side, c0[0], c0[1], ux, uz, 1.1), curve(c0[0], c0[1], ux, uz, c1[0], c1[1], ux, uz, 1)),
+        curve(c1[0], c1[1], ux, uz, b.x, b.z, uz * side, -ux * side, 1.1),
+      );
+      const shore = this.net.draw(this.wander(arc, 16, 640 + side), a, b, 'shore', 0);
+      if (!shore) {
+        this.failed.push('lake shore');
+        continue;
+      }
+      for (const l of shore) l.open = false;
+      const wet = side < 0 ? mid.left : mid.right;
+      this.area.set(wet!.id, 'water');
+    }
+  }
+
+  private sAt(b: Border, n: Node): number {
+    const k = b.nodes.indexOf(n);
+    return b.link.slots[k - 1]!.s;
+  }
+
+  private rivers(down: number): void {
+    // Which borders does water cross, and which way?
+    const into: number[] = [];
+    let out = -1;
+    // Directions 0 east, 1 south, 2 west, 3 north are borders 1, 2, 3, 0.
+    const border = [1, 2, 3, 0] as const;
+    for (let d = 0; d < 4; d++) {
+      const l = this.borders[border[d]!]!.link;
+      if (l.river < 0) continue;
+      // Forward is east or south, which leaves this face over its east and south borders.
+      const leaves = border[d] === 1 || border[d] === 2 ? l.forward : !l.forward;
+      if (leaves) out = border[d]!;
+      else into.push(border[d]!);
+    }
+    if (down < 0 && out >= 0) out = -1;
+    if (into.length === 0 && out < 0) return;
+    const [cx, cz] = this.centre;
+    const drawRiver = (path: Pts, from: Node, to: Node | null, width: number): Line[] | null => {
+      const made = this.net.draw(path, from, to, 'river', width / 2, 1, (l) => l.kind === 'shore' || l.kind === 'river');
+      if (!made) this.failed.push(`river: ${this.net.why}`);
+      return made;
+    };
+    const roads = (path: Pts, p: number, q: number, width: number): void => {
+      if (this.urban < 0.16 || this.attempt >= PLAIN) return;
+      const by = width / 2 + 17;
+      for (const side of [-1, 1]) {
+        // The bank slots of a link lie before and after its river.
+        const pick = (k: number, entering: boolean): Node => {
+          const right = entering === k < 2;
+          return this.slot(this.borders[k]!, 'bank', (side > 0) === right ? 0 : 1)!;
+        };
+        this.along(path, by * side, pick(p, true), pick(q, false), 'street');
+      }
+    };
+    // Main course: from the widest inflow to the outflow. A spring starts at the middle.
+    into.sort((a, b) => this.borders[b]!.link.width - this.borders[a]!.link.width || a - b);
+    const main = into[0];
+    let course: Pts = [];
+    if (out >= 0) {
+      const o = this.borders[out]!;
+      const t = this.inward(out, o.link.river);
+      const to = this.slot(o, 'river')!;
+      if (main !== undefined) {
+        const f = this.borders[main]!;
+        const s = this.inward(main, f.link.river);
+        const path = this.wander(curve(s[0], s[1], s[2], s[3], t[0], t[1], -t[2], -t[3], 1.1), 26, 650);
+        course = path;
+        if (drawRiver(path, this.slot(f, 'river')!, to, o.link.width)) roads(path, main, out, o.link.width);
+      } else {
+        // The spring: a pond at the end of a brook that comes from the border opposite.
+        const from = this.borders[(out + 2) % 4]!;
+        const k = from.link.slots.findIndex((q) => q.what === 'street' && q.s > from.link.length * 0.4);
+        if (k < 0) return void this.failed.push('spring');
+        const s = this.inward((out + 2) % 4, from.link.slots[k]!.s);
+        const path = this.wander(curve(s[0], s[1], s[2], s[3], t[0], t[1], -t[2], -t[3], 1.1), 26, 650);
+        const made = this.net.draw(path, from.nodes[k + 1]!, to, 'river', o.link.width / 2, 1, () => false);
+        if (!made) return void this.failed.push('spring');
+        // Upstream of the middle it is only a hedge.
+        const l = made[0]!;
+        const n = this.net.insert(l, l.length * 0.4);
+        const dry = n.lines.find((q) => q.b === n)!;
+        dry.kind = 'edge';
+        dry.half = 0;
+      }
+    }
+    for (const k of into) {
+      if (out >= 0 && k === main) continue;
+      const b = this.borders[k]!;
+      const s = this.inward(k, b.link.river);
+      // Towards the sea, the lake or the main course, and on until it is met.
+      let tx = cx;
+      let tz = cz;
+      if (this.macro.wet(this.i, this.j) > 0) {
+        let n = 0;
+        tx = 0;
+        tz = 0;
+        for (const [a, c] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
+          const q = this.macro.site(this.i + a, this.j + c);
+          if (!q.sea) continue;
+          tx += q.x;
+          tz += q.z;
+          n++;
+        }
+        tx /= n;
+        tz /= n;
+      } else if (out >= 0) {
+        // Meet the main course a little downstream of its middle, and go on until it is met.
+        const t = along(course, lengthOf(course) * 0.56);
+        const e = dist(s[0], s[1], t[0], t[1]);
+        tx = t[0] + ((t[0] - s[0]) / e) * 60;
+        tz = t[1] + ((t[1] - s[1]) / e) * 60;
+      }
+      const d = dist(s[0], s[1], tx, tz);
+      const path = this.wander(curve(s[0], s[1], s[2], s[3], tx, tz, (tx - s[0]) / d, (tz - s[1]) / d, 1), 20, 655 + k);
+      drawRiver(path, this.slot(b, 'river')!, null, b.link.width);
+    }
+  }
+
+  private railways(): void {
+    const { macro, i, j } = this;
+    const [north, east, south, west] = this.borders as [Border, Border, Border, Border];
+    const style = (l: Link): [LineKind, number] => {
+      if (l.rail) return ['rail', RAIL_WIDTH];
+      const pop = Math.max(l.a.pop, l.b.pop);
+      return pop > 0.4 ? ['street', STREET] : pop > 0.2 ? ['lane', LANE_HALF] : ['edge', 0];
+    };
+    const w = macro.link(i - 1, j, false);
+    const n = macro.link(i, j - 1, true);
+    const from = this.slot(west, 'rail')!;
+    const to = this.slot(north, 'rail')!;
+    const jn = macro.junction(this.corner);
+    const made = this.net.draw([from.x, from.z, jn[0], jn[1], to.x, to.z], from, to, 'street', STREET);
+    if (!made || made.length !== 1) return void this.failed.push('junction');
+    const hub = this.net.insert(made[0]!, dist(from.x, from.z, jn[0], jn[1]));
+    for (const l of hub.lines) [l.kind, l.half] = style(l.b === hub ? w : n);
+    const arm = (l: Link, end: Border): void => {
+      if (!l.beside) return;
+      const path = macro.railPath(l);
+      const [kind, half] = style(l);
+      if (!this.net.draw(slice(path, 0, lengthOf(path) - RAIL_OFF), hub, this.slot(end, 'rail'), kind, half, 1, undefined) && l.rail) this.failed.push(`rail: ${this.net.why}`);
+    };
+    arm(north.link, east);
+    arm(west.link, south);
+  }
+
+  private *streets(): Generator<undefined, void> {
+    const massif = this.macro.massif(this.i, this.j) !== null;
+    // First the quarters, then what is inside them.
+    const done = new Set<number>();
+    for (let k = 0; k < this.net.blocks.length; k++) {
+      const b = this.net.blocks[k]!;
+      if (this.area.has(b.id) || massif) continue;
+      for (let guard = 0; guard < 24; guard++) {
+        yield;
+        const [x, z] = centroid(b.pts);
+        if (!this.divide(b, this.macro.density(x, z) > 0.14 ? QUARTER : COUNTRY)) break;
+      }
+    }
+    const quarters = this.net.blocks.length;
+    for (let k = 0; k < quarters; k++) {
+      const b = this.net.blocks[k]!;
+      if (this.area.has(b.id)) continue;
+      let area = massif ? 'mountain' : this.classify(b);
+      // No street leads in there, so nobody lives there.
+      if (b.area > QUARTER.size * 2 && ROADS[PATTERN[area]?.kind ?? 'edge']) area = 'forest';
+      const pattern = PATTERN[area];
+      const todo = [b];
+      while (todo.length > 0) {
+        const c = todo.pop()!;
+        if (done.has(c.id)) continue;
+        yield;
+        this.area.set(c.id, area);
+        const next = pattern && this.divide(c, pattern);
+        if (next) todo.push(c, next);
+        else done.add(c.id);
+      }
+    }
+  }
+
+  /**
+   * Keeps one block of every few faces free. In a town it becomes a park, which later can hold
+   * something unique without a change to the streets around it.
+   */
+  private *reserve(): Generator<undefined> {
+    if (hash01(this.macro.seed, this.i, this.j, 640) > ROOMS) return;
+    let best = 0;
+    for (const b of this.net.blocks) {
+      const area = this.area.get(b.id);
+      if (!area || area === 'water' || area === 'shore' || area === 'mountain' || b.area < 3000) continue;
+      yield;
+      const spot = widest(b);
+      if (spot.r < ROOMY) continue;
+      const v = Math.min(spot.r, 45) + (area === 'forest' || area === 'fields' || area === 'meadow' ? 0 : 12) + 14 * hash01(this.macro.seed, b.id % 65536, this.i, 641);
+      if (v <= best) continue;
+      best = v;
+      this.room = spot;
+    }
+    if (this.room && ROADS[PATTERN[this.area.get(this.room.block.id)!]?.kind ?? 'edge']) this.area.set(this.room.block.id, 'park');
+  }
+
+  private classify(b: Block): Area {
+    const [x, z] = centroid(b.pts);
+    const { macro } = this;
+    const d = macro.density(x, z);
+    const width = (4 * b.area) / ringLength(b);
+    const shore = b.ring.some((s) => s.line.kind === 'shore');
+    const bank = b.ring.some((s) => s.line.kind === 'river');
+    if ((shore || bank) && width < 60) return 'shore';
+    const rail = b.ring.some((s) => s.line.kind === 'rail');
+    const m = macro.mood(x, z, 0);
+    const g = macro.mood(x, z, 1);
+    if (d > 0.14) {
+      const quay = macro.harbour(x, z);
+      if (quay < 330) return 'harbour';
+      if (rail && d < 0.8 && d > 0.2 && (quay < 1300 || m > 0.25)) return 'industrial';
+      if (d > 0.36 && hash01(macro.seed, this.i, this.j, b.id % 16384) < 0.09) return 'park';
+      if (d > 0.76) return 'downtown';
+      if (d > 0.44) return m > -0.1 ? 'oldtown' : d > 0.6 ? 'downtown' : 'suburbs';
+      const [a, c] = macro.nearest(x, z);
+      return macro.site(a, c).pop > 0.42 ? 'suburbs' : 'village';
+    }
+    if (g > 0.25) return 'forest';
+    return m > 0.2 ? 'meadow' : 'fields';
+  }
+
+  /** Splits a block once if it is too large. Returns the new half, or null. */
+  private divide(b: Block, p: Pattern): Block | null {
+    if (b.area < p.size) return null;
+    const { rng } = this;
+    interface Try {
+      n: Node | null;
+      line: Line | null;
+      s: number;
+      x: number;
+      z: number;
+      /** Into the block. */
+      dx: number;
+      dz: number;
+    }
+    const starts: Try[] = [];
+    const good = (l: Line): boolean => p.kind === 'edge' || ROADS[l.kind];
+    for (let k = 0; k < b.ring.length; k++) {
+      const s = b.ring[k]!;
+      const q = b.ring[(k + b.ring.length - 1) % b.ring.length]!;
+      const { line } = s;
+      if (!good(line)) continue;
+      if (good(q.line)) {
+        // A corner of the block, if it is not really one: a street of the other side ends here.
+        const n = Net.start(s);
+        const u = along(line.pts, s.ahead ? 0 : line.length);
+        const v = along(q.line.pts, q.ahead ? q.line.length : 0);
+        const f = s.ahead ? 1 : -1;
+        const g = q.ahead ? 1 : -1;
+        const ex = u[2] * f + v[2] * g;
+        const ez = u[3] * f + v[3] * g;
+        const e = Math.sqrt(ex * ex + ez * ez);
+        if (e > 1.75 && this.joins(n, -ez / e, ex / e)) starts.push({ n, line: null, s: 0, x: n.x, z: n.z, dx: -ez / e, dz: ex / e });
+      }
+      if (line.open && line.length > 44) {
+        for (const t of line.length > 130 ? [0.3, 0.5, 0.7] : [0.5]) {
+          const at = line.length * (t + rng.range(-0.08, 0.08));
+          const [x, z, dx, dz] = along(line.pts, at);
+          const f = s.ahead ? 1 : -1;
+          starts.push({ n: null, line, s: at, x, z, dx: -dz * f, dz: dx * f });
+        }
+      }
+    }
+    let best: { from: Try; to: Node | null; line: Line | null; s: number; x: number; z: number; mid: number } | null = null;
+    let score = p.kind === 'edge' ? 3 : 2.2;
+    const perimeter = ringLength(b);
+    for (const c of starts) {
+      for (const turn of p.skew > 0.1 ? [0, rng.range(-p.skew, p.skew)] : [0]) {
+        const dx = c.dx - c.dz * turn;
+        const dz = c.dz + c.dx * turn;
+        const far = perimeter / 2;
+        const hit = this.net.meet(b, [c.x + dx * 1.5, c.z + dz * 1.5, c.x + dx * far, c.z + dz * far], 0);
+        if (!hit) continue;
+        const { line } = hit.side;
+        if (line === c.line) continue;
+        let { s } = hit;
+        let to: Node | null = null;
+        const near = s < line.length / 2 ? line.a : line.b;
+        const gap = Math.min(s, line.length - s);
+        // Straight on into the street across, if there is one.
+        if ((gap < 24 || !line.open || line.length < 44) && this.joins(near, -dx, -dz)) to = near;
+        else if (!line.open || line.length < 44) continue;
+        else s = Math.min(Math.max(s, 20), line.length - 20);
+        const dead = !good(line);
+        if (dead && (line.kind === 'shore' || line.kind === 'open' || (line.kind === 'river' && p === COUNTRY))) continue;
+        const e = to ? [to.x, to.z] : along(line.pts, s);
+        const x = e[0]!;
+        const z = e[1]!;
+        if (to === c.n && to) continue;
+        const l = dist(c.x, c.z, x, z);
+        if (l < p.narrow * 0.7) continue;
+        const ux = (x - c.x) / l;
+        const uz = (z - c.z) / l;
+        // Nearly square at both ends.
+        const a0 = ux * c.dx + uz * c.dz;
+        if (a0 < 0.86) continue;
+        const t = along(line.pts, to ? (near === line.a ? 0 : line.length) : s);
+        const a1 = Math.abs(ux * t[3] - uz * t[2]);
+        if (a1 < 0.8 || (to && !this.joins(to, -ux, -uz)) || (c.n && !this.joins(c.n, ux, uz))) continue;
+        if (this.net.meet(b, [c.x + ux * 2, c.z + uz * 2, x - ux * 2, z - uz * 2], 0)) continue;
+        // Halves of the same size, neither of them a sliver.
+        const part = this.half(b, c.n, c.line, c.s, to, line, s, c.x, c.z, x, z);
+        const ratio = part / b.area;
+        if (ratio < 0.2 || ratio > 0.8) continue;
+        const w = Math.min(part, b.area - part) / l;
+        if (w < p.narrow * 0.8) continue;
+        const v = Math.abs(ratio - 0.5) * 2 + (l * l) / b.area + (1 - a0) * 3 + (1 - a1) * 3 + (dead ? 0.8 : 0) - (to ? 0.25 : 0) - (c.n ? 0.2 : 0) + rng.range(0, 0.15);
+        if (v < score) {
+          score = v;
+          best = { from: c, to, line, s, x, z, mid: rng.range(-p.bow, p.bow) };
+        }
+      }
+    }
+    if (!best) return null;
+    const { from } = best;
+    // The target first: making a node may shorten the line the other one lies on.
+    const same = from.line && from.line === best.line;
+    if (same) return null;
+    const a = from.n ?? this.net.insert(from.line!, from.s);
+    const z = best.to ?? this.net.insert(best.line!, best.s);
+    const l = dist(a.x, a.z, z.x, z.z);
+    let path: Pts = [a.x, a.z, z.x, z.z];
+    if (Math.abs(best.mid) > 0.015) {
+      const nx = -(z.z - a.z) * best.mid * 4;
+      const nz = (z.x - a.x) * best.mid * 4;
+      const n = Math.max(4, Math.ceil(l / 12));
+      const bent: Pts = [a.x, a.z];
+      for (let k = 1; k < n; k++) {
+        const t = k / n;
+        bent.push(a.x + (z.x - a.x) * t + nx * t * (1 - t), a.z + (z.z - a.z) * t + nz * t * (1 - t));
+      }
+      bent.push(z.x, z.z);
+      const u = along(bent, 0);
+      const v = along(bent, lengthOf(bent));
+      if (!this.net.meet(b, slice(bent, 1, lengthOf(bent) - 1), 0) && this.joins(a, u[2], u[3]) && this.joins(z, -v[2], -v[3])) path = bent;
+    }
+    return this.net.split(b, a, z, path, p.kind, p.half)[2];
+  }
+
+  /** May one more line leave this node in this direction? */
+  private joins(n: Node, dx: number, dz: number): boolean {
+    const slot = this.shared.get(n);
+    // Nodes on a link take one line from each side. What the other side does must not matter here.
+    if (slot !== undefined && (slot !== 'street' || n.lines.some((l) => this.own.has(l)))) return false;
+    let roads = 0;
+    for (const l of n.lines) {
+      if (l.kind === 'shore' || l.kind === 'open') return false;
+      if (slot !== undefined && l.kind !== 'link') continue;
+      const [, , ux, uz] = along(l.pts, l.a === n ? 0 : l.length);
+      if ((ux * dx + uz * dz) * (l.a === n ? 1 : -1) > 0.74) return false;
+      if (l.kind !== 'edge') roads++;
+    }
+    return roads < 4;
+  }
+
+  /** Area on one side of a straight cut. */
+  private half(b: Block, n0: Node | null, l0: Line | null, s0: number, n1: Node | null, l1: Line, s1: number, x0: number, z0: number, x1: number, z1: number): number {
+    // Walk along the ring from the first end to the second.
+    const p: Pts = [];
+    let on = false;
+    const { ring } = b;
+    for (let k = 0; k < ring.length * 2; k++) {
+      const s = ring[k % ring.length]!;
+      const start = Net.start(s);
+      if (!on && n0 && start === n0) {
+        on = true;
+        p.push(x0, z0);
+      }
+      if (on && n1 && start === n1) break;
+      const pts = s.ahead ? s.line.pts : reversed(s.line.pts);
+      const own = s.line === l0 && !n0;
+      const end = s.line === l1 && !n1;
+      if (!on && own) {
+        on = true;
+        const at = s.ahead ? s0 : s.line.length - s0;
+        p.push(...slice(pts, at, s.line.length));
+      } else if (on && end) {
+        p.push(...slice(pts, 0, s.ahead ? s1 : s.line.length - s1));
+        break;
+      } else if (on) p.push(...pts.slice(2));
+    }
+    p.push(x1, z1);
+    return area2(p) / 2;
+  }
+}
+
+/** The middle and size of the largest circle in a block, more or less, that keeps off its borders. */
+function widest(b: Block): Room {
+  let x0 = Infinity;
+  let z0 = Infinity;
+  let x1 = -Infinity;
+  let z1 = -Infinity;
+  for (let k = 0; k < b.pts.length; k += 2) {
+    x0 = Math.min(x0, b.pts[k]!);
+    x1 = Math.max(x1, b.pts[k]!);
+    z0 = Math.min(z0, b.pts[k + 1]!);
+    z1 = Math.max(z1, b.pts[k + 1]!);
+  }
+  const best: Room = { block: b, x: x0, z: z0, r: 0 };
+  for (let i = 1; i < 12; i++) {
+    for (let j = 1; j < 12; j++) {
+      const x = x0 + ((x1 - x0) * i) / 12;
+      const z = z0 + ((z1 - z0) * j) / 12;
+      if (!inside(b.pts, x, z)) continue;
+      let r = Infinity;
+      for (const { line } of b.ring) {
+        r = Math.min(r, away(line.pts, x, z) - line.half - (line.kind === 'river' || line.kind === 'shore' ? 14 : 4));
+        if (r <= best.r) break;
+      }
+      if (r > best.r) {
+        best.x = x;
+        best.z = z;
+        best.r = r;
+      }
+    }
+  }
+  return best;
+}
+
+function ringLength(b: Block): number {
+  let n = 0;
+  for (const s of b.ring) n += s.line.length;
+  return n;
+}
+

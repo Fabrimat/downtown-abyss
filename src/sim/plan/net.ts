@@ -1,0 +1,239 @@
+/**
+ * A drawing of lines that never cross: every line that is added is traced from block to block
+ * and splits each one it passes. So there are always clean blocks between the lines, and every
+ * meeting of two lines is a node.
+ */
+import { along, area2, cross, dist, inside, join, lengthOf, reversed, slice, type Pts } from './shape';
+
+/** What a line on the plan is. `edge` is the border of a field, without a road. */
+export type LineKind = 'link' | 'street' | 'lane' | 'edge' | 'rail' | 'river' | 'shore' | 'open';
+
+export interface Node {
+  id: number;
+  x: number;
+  z: number;
+  /** Lines that end here. */
+  lines: Line[];
+}
+
+export interface Line {
+  id: number;
+  a: Node;
+  b: Node;
+  pts: Pts;
+  length: number;
+  kind: LineKind;
+  /** Half of the width of the asphalt, the ballast or the water. */
+  half: number;
+  /** Lanes in each direction. */
+  lanes: number;
+  /** New nodes may be made on it. Shared lines have a fixed set. */
+  open: boolean;
+  /** Block on the right hand side when looking from a to b, and on the left. */
+  right: Block | null;
+  left: Block | null;
+}
+
+export interface Side {
+  line: Line;
+  /** Does the block see the line from a to b? */
+  ahead: boolean;
+}
+
+export interface Block {
+  id: number;
+  /** In the order east, south, west, north: the block is on the right hand side. */
+  ring: Side[];
+  pts: Pts;
+  area: number;
+}
+
+export const ROADS: Record<LineKind, boolean> = { link: true, street: true, lane: true, edge: false, rail: false, river: false, shore: false, open: false };
+
+export class Net {
+  readonly nodes: Node[] = [];
+  readonly lines: Line[] = [];
+  readonly blocks: Block[] = [];
+  /** Collects the lines of this net. */
+  made: Set<Line> | null = null;
+  private ids: number;
+
+  constructor(first: number) {
+    this.ids = first;
+  }
+
+  node(x: number, z: number): Node {
+    const n: Node = { id: this.ids++, x, z, lines: [] };
+    this.nodes.push(n);
+    return n;
+  }
+
+  line(a: Node, b: Node, pts: Pts, kind: LineKind, half: number, lanes = 1, open = true): Line {
+    const l: Line = { id: this.ids++, a, b, pts, length: lengthOf(pts), kind, half, lanes, open, right: null, left: null };
+    a.lines.push(l);
+    b.lines.push(l);
+    this.lines.push(l);
+    this.made?.add(l);
+    return l;
+  }
+
+  block(ring: Side[]): Block {
+    const b: Block = { id: this.ids++, ring, pts: [], area: 0 };
+    this.trace(b);
+    this.blocks.push(b);
+    return b;
+  }
+
+  private trace(b: Block): void {
+    let pts: Pts = [];
+    for (const s of b.ring) {
+      const p = s.ahead ? s.line.pts : reversed(s.line.pts);
+      pts = pts.length === 0 ? p.slice() : join(pts, p);
+      if (s.ahead) s.line.right = b;
+      else s.line.left = b;
+    }
+    pts.length -= 2;
+    b.pts = pts;
+    b.area = area2(pts) / 2;
+  }
+
+  /** Makes a node on a line. The line becomes two. */
+  insert(l: Line, s: number): Node {
+    const [x, z] = along(l.pts, s);
+    const n = this.node(x, z);
+    const tail = this.line(n, l.b, slice(l.pts, s, l.length), l.kind, l.half, l.lanes, l.open);
+    l.b.lines.splice(l.b.lines.indexOf(l), 1);
+    l.b = n;
+    l.pts = slice(l.pts, 0, s);
+    l.length = lengthOf(l.pts);
+    n.lines.push(l);
+    for (const b of [l.right, l.left]) {
+      if (!b) continue;
+      const k = b.ring.findIndex((r) => r.line === l);
+      const ahead = b.ring[k]!.ahead;
+      b.ring.splice(k, 1, { line: ahead ? l : tail, ahead }, { line: ahead ? tail : l, ahead });
+      this.trace(b);
+    }
+    return n;
+  }
+
+  /** The node where a side of a block starts. */
+  static start(s: Side): Node {
+    return s.ahead ? s.line.a : s.line.b;
+  }
+
+  static has(b: Block, n: Node): boolean {
+    return b.ring.some((s) => Net.start(s) === n);
+  }
+
+  /** Why the latest line got lost. */
+  why = '';
+
+  private lost(why: string, x: number, z: number): null {
+    this.why = `${why} at ${x.toFixed(0)},${z.toFixed(0)}`;
+    return null;
+  }
+
+  /** Splits a block along a line between two of its nodes. */
+  split(b: Block, from: Node, to: Node, pts: Pts, kind: LineKind, half: number, lanes = 1): [Line, Block, Block] {
+    const i = b.ring.findIndex((s) => Net.start(s) === from);
+    const j = b.ring.findIndex((s) => Net.start(s) === to);
+    const l = this.line(from, to, pts, kind, half, lanes);
+    const turn = b.ring.slice(i).concat(b.ring.slice(0, i));
+    const n = (j - i + b.ring.length) % b.ring.length;
+    // From the first node along the border to the second, and back along the new line.
+    const one = turn.slice(0, n);
+    one.push({ line: l, ahead: false });
+    const two = turn.slice(n);
+    two.push({ line: l, ahead: true });
+    b.ring = one;
+    this.trace(b);
+    return [l, b, this.block(two)];
+  }
+
+  /** The first place where a path meets the border of a block, not counting where it starts. */
+  meet(b: Block, path: Pts, skip = 0.5): { side: Side; s: number; at: number } | null {
+    let walked = 0;
+    for (let k = 2; k < path.length; k += 2) {
+      const ax = path[k - 2]!;
+      const az = path[k - 1]!;
+      const bx = path[k]!;
+      const bz = path[k + 1]!;
+      const d = dist(ax, az, bx, bz);
+      let best = Infinity;
+      let hit: Side | null = null;
+      let place = 0;
+      for (const side of b.ring) {
+        const p = side.line.pts;
+        let s = 0;
+        for (let q = 2; q < p.length; q += 2) {
+          const e = dist(p[q - 2]!, p[q - 1]!, p[q]!, p[q + 1]!);
+          const c = cross(ax, az, bx, bz, p[q - 2]!, p[q - 1]!, p[q]!, p[q + 1]!);
+          if (c && walked + c[0] * d > skip && c[0] < best) {
+            best = c[0];
+            hit = side;
+            place = s + c[1] * e;
+          }
+          s += e;
+        }
+      }
+      if (hit) return { side: hit, s: place, at: walked + best * d };
+      walked += d;
+    }
+    return null;
+  }
+
+  /**
+   * Adds a line of any length. It starts at a node and goes from block to block until it
+   * arrives at `end`, or until it meets a line of a kind it must stop at. Returns the lines it
+   * became, or null when it would end in the middle of nowhere; then only finished parts stay.
+   */
+  draw(path: Pts, start: Node, end: Node | null, kind: LineKind, half: number, lanes = 1, stop: (l: Line) => boolean = () => false, snap = 16): Line[] | null {
+    const made: Line[] = [];
+    let from = start;
+    let rest = path;
+    for (let guard = 0; guard < 80; guard++) {
+      // The first steps may run along a border. Then the next ones tell which block it is.
+      let b: Block | undefined;
+      let px = 0;
+      let pz = 0;
+      for (const step of [3, 9, 18, 30]) {
+        [px, pz] = along(rest, Math.min(step, lengthOf(rest) / 2));
+        b = this.blocks.find((q) => Net.has(q, from) && inside(q.pts, px, pz));
+        if (b) break;
+      }
+      if (!b) return this.lost('no block', px, pz);
+      const total = lengthOf(rest);
+      const hit = this.meet(b, rest, 1.5);
+      if (end && Net.has(b, end) && (!hit || hit.at > total - snap)) {
+        const last = rest.slice(0, -2);
+        last.push(end.x, end.z);
+        made.push(this.split(b, from, end, last, kind, half, lanes)[0]);
+        return made;
+      }
+      if (!hit) return this.lost('no border', px, pz);
+      const { line } = hit.side;
+      let to: Node;
+      const near = hit.s < line.length / 2 ? line.a : line.b;
+      const gap = Math.min(hit.s, line.length - hit.s);
+      const free = line.open || line.kind === 'shore';
+      if (near !== from && (gap < 1 || !free || (gap < snap && line.length < snap * 2.5))) to = near;
+      else if (!free || line.length < 2) return this.lost(`fixed ${line.kind}`, px, pz);
+      // Not too close to where something else meets this line.
+      else to = this.insert(line, line.length < snap * 2.5 ? line.length / 2 : Math.min(Math.max(hit.s, snap), line.length - snap));
+      const part = slice(rest, 0, hit.at);
+      part[part.length - 2] = to.x;
+      part[part.length - 1] = to.z;
+      if (Net.has(b, to) && to !== from) made.push(this.split(b, from, to, part, kind, half, lanes)[0]);
+      if (to === end || stop(line)) return made;
+      if (total - hit.at < 4) return end ? this.lost('past the end', px, pz) : made;
+      rest = slice(rest, hit.at, total);
+      // Straight on from where it really crossed.
+      while (rest.length > 6 && dist(to.x, to.z, rest[2]!, rest[3]!) < snap * 1.5) rest.splice(2, 2);
+      rest[0] = to.x;
+      rest[1] = to.z;
+      from = to;
+    }
+    return null;
+  }
+}

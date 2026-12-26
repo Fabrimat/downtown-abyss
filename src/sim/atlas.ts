@@ -1,0 +1,383 @@
+/**
+ * The city as a surveyor sees it: areas, water, roads, rails and stations of any place, read
+ * from the same plan as the streets themselves and without building a chunk.
+ */
+import { ARCH, type ArchKey } from './archetypes';
+import { Cutter } from './plan/chunk';
+import type { Area, Face } from './plan/face';
+import { Land } from './plan/land';
+import type { LineKind } from './plan/net';
+import { Plan } from './plan/plan';
+import { along, area2, centroid, inside, type Pts } from './plan/shape';
+import { CH } from './terrain';
+
+/** Metres between contour lines, and between the places where the height is measured. */
+const RISE = 15;
+const GRID = 30;
+/** Milliseconds of planning before looking whether something can be drawn. */
+const SLICE = 2;
+/** An area smaller than this has no name on the map. */
+const NAMED = 9000;
+/** Metres around a tile that are painted with it, so that wide lines are not cut off. */
+export const MARGIN = 12;
+
+export interface Name {
+  x: number;
+  z: number;
+  area: Area;
+  /** Square metres that the name stands for. */
+  size: number;
+}
+
+/** Everything a map needs to know about one face of the plan. */
+export interface Sheet {
+  bounds: Face['bounds'];
+  areas: { area: Area; pts: Pts }[];
+  lines: { kind: LineKind; pts: Pts; half: number }[];
+  /** Pieces of contour lines: x0, z0, x1, z1. */
+  contours: number[];
+  names: Name[];
+  stations: [x: number, z: number][];
+}
+
+/** The tiles that cover a view, and how far the survey has to go so that every one of them can be painted. */
+export interface Cover {
+  level: number;
+  /** Chunks along the side of a tile. */
+  n: number;
+  /** The view, counted in tiles. */
+  x0: number;
+  z0: number;
+  x1: number;
+  z1: number;
+  /** Metres from the middle, to the sides and to the north and south. */
+  reach: number;
+  deep: number;
+}
+
+/** `mid` is how many pixels from the top the middle is, `scale` how many pixels a chunk has. */
+export function cover(x: number, z: number, w: number, h: number, mid: number, scale: number): Cover {
+  const level = Math.min(Math.max(Math.round(Math.log2(scale / 8)), 0), 3);
+  const n = 32 >> level;
+  const m = n * CH;
+  const x0 = (x / CH - w / 2 / scale) / n;
+  const z0 = (z / CH - mid / scale) / n;
+  const x1 = x0 + w / scale / n;
+  const z1 = z0 + h / scale / n;
+  // Whole tiles, not just what can be seen of them.
+  const reach = Math.max(x - Math.floor(x0) * m, (Math.floor(x1) + 1) * m - x) + MARGIN;
+  const deep = Math.max(z - Math.floor(z0) * m, (Math.floor(z1) + 1) * m - z) + MARGIN;
+  return { level, n, x0, z0, x1, z1, reach, deep };
+}
+
+/** Draws sheets of one city. Has a plan of its own, so that looking around does not disturb the run. */
+export class Survey {
+  private readonly plan: Plan;
+  private readonly land: Land;
+  private readonly cutter: Cutter;
+  private readonly done = new Map<Face, Sheet>();
+  private job: { face: Face; run: Generator<undefined, Sheet> } | null = null;
+
+  constructor(readonly seed: number) {
+    this.plan = new Plan(seed);
+    this.land = new Land(this.plan);
+    this.cutter = new Cutter(this.plan, this.land);
+  }
+
+  /** What there is at a place, water included. */
+  at(x: number, z: number): Area {
+    for (const f of this.plan.around(x, z, x, z)) for (const b of f.net.blocks) if (inside(b.pts, x, z)) return f.area.get(b.id) ?? 'fields';
+    return 'fields';
+  }
+
+  /** Works on everything within `reach` metres for some milliseconds, closest first. True when it is all there. */
+  prepare(x: number, z: number, reach: number, budget: number, now: () => number, deep = reach): boolean {
+    const end = now() + budget;
+    const far = Math.max(2600, reach * 1.6, deep * 1.6);
+    for (const [f, s] of this.done) {
+      const q = s.bounds;
+      if (Math.max(q[0] - x, 0, x - q[2], q[1] - z, z - q[3]) > far) this.done.delete(f);
+    }
+    // What is planned is drawn before more is planned, from the middle outwards.
+    let first = true;
+    while (first || now() < end) {
+      first = false;
+      if (!this.job) {
+        const face = this.waiting(x, z, reach, deep);
+        if (!face) {
+          if (this.plan.prepare(x, z, reach, SLICE, now, deep) && !this.waiting(x, z, reach, deep)) return true;
+          continue;
+        }
+        this.job = { face, run: this.draw(face) };
+      }
+      const step = this.job.run.next();
+      if (!step.done) continue;
+      this.done.set(this.job.face, step.value);
+      this.job = null;
+    }
+    return false;
+  }
+
+  private waiting(x: number, z: number, reach: number, deep: number): Face | null {
+    for (let r = 200; ; r *= 2) {
+      const a = Math.min(r, reach);
+      const b = Math.min(r, deep);
+      const near = this.plan.ready(x - a, z - b, x + a, z + b);
+      if (!near) return null;
+      const f = near.find((q) => !this.done.has(q));
+      if (f) return f;
+      if (r >= reach && r >= deep) return null;
+    }
+  }
+
+  /** The sheets that cover a rectangle, or null if some are not drawn yet. */
+  sheets(x0: number, z0: number, x1: number, z1: number): Sheet[] | null {
+    const out: Sheet[] = [];
+    for (const f of this.plan.ready(x0, z0, x1, z1) ?? [null]) {
+      const s = f && this.done.get(f);
+      if (!s) return null;
+      out.push(s);
+    }
+    return out;
+  }
+
+  /** The sheets drawn so far that touch a rectangle. */
+  *drawn(x0: number, z0: number, x1: number, z1: number): Generator<Sheet> {
+    for (const s of this.done.values()) if (s.bounds[0] <= x1 && s.bounds[2] >= x0 && s.bounds[1] <= z1 && s.bounds[3] >= z0) yield s;
+  }
+
+  private *draw(f: Face): Generator<undefined, Sheet> {
+    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [] };
+    const sum = new Map<Area, { size: number; x: number; z: number }>();
+    let high: [number, number, number, number] | null = null;
+    for (const b of f.net.blocks) {
+      const area = f.area.get(b.id) ?? 'fields';
+      out.areas.push({ area, pts: b.pts });
+      const [x, z] = centroid(b.pts);
+      const size = Math.abs(area2(b.pts)) / 2;
+      const s = sum.get(area) ?? { size: 0, x: 0, z: 0 };
+      sum.set(area, { size: s.size + size, x: s.x + x * size, z: s.z + z * size });
+      if (area !== 'mountain') continue;
+      high ??= [Infinity, Infinity, -Infinity, -Infinity];
+      for (let k = 0; k < b.pts.length; k += 2) {
+        high = [Math.min(high[0], b.pts[k]!), Math.min(high[1], b.pts[k + 1]!), Math.max(high[2], b.pts[k]!), Math.max(high[3], b.pts[k + 1]!)];
+      }
+    }
+    // A name stands inside the block that is closest to the middle of its area.
+    for (const [area, s] of sum) {
+      if (s.size < NAMED) continue;
+      const mx = s.x / s.size;
+      const mz = s.z / s.size;
+      let best: [number, number] | null = null;
+      let d = Infinity;
+      for (const b of out.areas) {
+        if (b.area !== area) continue;
+        const at: [number, number] = inside(b.pts, mx, mz) ? [mx, mz] : centroid(b.pts);
+        const e = Math.hypot(at[0] - mx, at[1] - mz);
+        if (e < d && inside(b.pts, at[0], at[1])) {
+          best = at;
+          d = e;
+        }
+      }
+      if (best) out.names.push({ x: best[0], z: best[1], area, size: s.size });
+    }
+    for (const l of this.plan.lines(f)) {
+      if (l.kind !== 'open' && l.kind !== 'shore') out.lines.push({ kind: l.kind, pts: l.pts, half: l.half });
+    }
+    const climb = this.plan.macro.climb(f.i, f.j);
+    if (climb) out.lines.push({ kind: 'lane', pts: climb.path, half: 2.4 });
+    yield;
+    for (const l of f.net.lines) {
+      if (!this.cutter.station(l)) continue;
+      const [x, z] = along(l.pts, l.length / 2);
+      out.stations.push([x, z]);
+    }
+    yield;
+    if (high) yield* this.contour(high, out.contours);
+    return out;
+  }
+
+  /** Lines of equal height: every cell of a grid is cut into two triangles, and every triangle by the levels that pass through it. */
+  private *contour(box: readonly [number, number, number, number], out: number[]): Generator<undefined, void> {
+    const i0 = Math.floor(box[0] / GRID);
+    const i1 = Math.ceil(box[2] / GRID);
+    let above: number[] = [];
+    const cut = (ax: number, az: number, a: number, bx: number, bz: number, b: number, cx: number, cz: number, c: number): void => {
+      for (let h = Math.ceil(Math.min(a, b, c) / RISE + 1e-9) * RISE; h < Math.max(a, b, c); h += RISE) {
+        if (h <= 0) continue;
+        const p: number[] = [];
+        const edge = (x0: number, z0: number, u: number, x1: number, z1: number, v: number): void => {
+          if (u < h === v < h) return;
+          const t = (h - u) / (v - u);
+          p.push(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t);
+        };
+        edge(ax, az, a, bx, bz, b);
+        edge(bx, bz, b, cx, cz, c);
+        edge(cx, cz, c, ax, az, a);
+        if (p.length === 4) out.push(...p);
+      }
+    };
+    for (let j = Math.floor(box[1] / GRID); j <= Math.ceil(box[3] / GRID); j++) {
+      const row: number[] = [];
+      for (let i = i0; i <= i1; i++) {
+        row.push(this.land.height(i * GRID, j * GRID));
+        if ((i - i0) % 8 === 7) yield;
+      }
+      for (let k = 0; k + 1 < above.length; k++) {
+        const x = (i0 + k) * GRID;
+        const z = (j - 1) * GRID;
+        cut(x, z, above[k]!, x + GRID, z, above[k + 1]!, x, z + GRID, row[k]!);
+        cut(x + GRID, z, above[k + 1]!, x + GRID, z + GRID, row[k + 1]!, x, z + GRID, row[k]!);
+      }
+      above = row;
+    }
+  }
+}
+
+/** What there is to eat in each district. */
+export const FARE: Record<Area, readonly (readonly [key: ArchKey, label: string])[]> = {
+  suburbs: [
+    ['bin', 'litter bins'],
+    ['person', 'people'],
+    ['tree', 'trees'],
+    ['shed', 'garden sheds'],
+    ['car', 'cars'],
+    ['house', 'houses'],
+    ['villa', 'villas'],
+  ],
+  oldtown: [
+    ['person', 'people'],
+    ['table', 'cafe tables'],
+    ['stall', 'market stalls'],
+    ['car', 'cars'],
+    ['cornershop', 'corner shops'],
+    ['rowhouse', 'town houses'],
+    ['church', 'churches'],
+  ],
+  park: [
+    ['person', 'people'],
+    ['bench', 'benches'],
+    ['tree', 'trees'],
+    ['swing', 'swings'],
+    ['bigtree', 'old oaks'],
+    ['fountain', 'fountains'],
+    ['gazebo', 'bandstands'],
+  ],
+  downtown: [
+    ['worker', 'office workers'],
+    ['planter', 'planters'],
+    ['taxi', 'taxis'],
+    ['foodtruck', 'food trucks'],
+    ['office', 'office blocks'],
+    ['tower', 'glass towers'],
+    ['spire', 'skyscrapers'],
+  ],
+  harbour: [
+    ['barrel', 'barrels'],
+    ['pallet', 'pallets'],
+    ['boat', 'boats'],
+    ['container', 'containers'],
+    ['crane', 'dock cranes'],
+    ['barge', 'barges'],
+    ['warehouse', 'warehouses'],
+  ],
+  mountain: [
+    ['bloom', 'flowers'],
+    ['person', 'hikers'],
+    ['log', 'logs'],
+    ['rock', 'boulders'],
+    ['pine', 'pines'],
+    ['crag', 'crags'],
+  ],
+  village: [
+    ['bin', 'litter bins'],
+    ['person', 'people'],
+    ['bush', 'bushes'],
+    ['tree', 'trees'],
+    ['house', 'cottages'],
+    ['cornershop', 'village shops'],
+    ['church', 'churches'],
+  ],
+  fields: [
+    ['bush', 'bushes'],
+    ['hedge', 'hedges'],
+    ['tree', 'trees'],
+    ['poplar', 'poplars'],
+    ['house', 'farmhouses'],
+  ],
+  meadow: [
+    ['bloom', 'flowers'],
+    ['bush', 'bushes'],
+    ['rock', 'boulders'],
+    ['tree', 'trees'],
+    ['bigtree', 'old oaks'],
+  ],
+  forest: [
+    ['bush', 'bushes'],
+    ['rock', 'boulders'],
+    ['tree', 'trees'],
+    ['pine', 'pines'],
+    ['bigtree', 'old oaks'],
+  ],
+  shore: [
+    ['rock', 'boulders'],
+    ['bush', 'bushes'],
+    ['boat', 'boats'],
+    ['tree', 'trees'],
+  ],
+  water: [
+    ['boat', 'boats'],
+    ['barge', 'barges'],
+  ],
+  industrial: [
+    ['barrel', 'barrels'],
+    ['crate', 'crates'],
+    ['truck', 'trucks'],
+    ['silo', 'silos'],
+    ['tank', 'storage tanks'],
+    ['factory', 'factories'],
+    ['warehouse', 'warehouses'],
+  ],
+};
+
+export type Grade = 'hard' | 'fair' | 'easy';
+
+export interface Appetite {
+  grade: Grade;
+  /** The largest things that fit, largest first. */
+  fits: string[];
+  /** The smallest things that do not fit yet, smallest first. */
+  tooBig: string[];
+}
+
+const SORTED = Object.fromEntries(Object.entries(FARE).map(([d, list]) => [d, [...list].sort((a, b) => ARCH[a[0]].need - ARCH[b[0]].need)])) as unknown as typeof FARE;
+
+/** How well a hole of this radius would eat in a district. */
+export function appetite(district: Area, radius: number, bite = 1): Appetite {
+  const list = SORTED[district];
+  let n = 0;
+  while (n < list.length && ARCH[list[n]![0]].need <= radius * bite) n++;
+  const share = n / list.length;
+  return {
+    grade: share < 0.4 ? 'hard' : share < 0.75 ? 'fair' : 'easy',
+    fits: list.slice(Math.max(0, n - 3), n).map((f) => f[1]).reverse(),
+    tooBig: list.slice(n, n + 2).map((f) => f[1]),
+  };
+}
+
+const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'] as const;
+
+/** Name of the direction of a vector. North is up, which is negative z. */
+export function heading(dx: number, dz: number): (typeof COMPASS)[number] {
+  return COMPASS[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8]!;
+}
+
+/** Distance in words: rounded, so that it does not flicker. */
+export function distanceText(metres: number): string {
+  if (metres >= 9950) return `${Math.round(metres / 1000)} km`;
+  if (metres >= 995) return `${(metres / 1000).toFixed(1)} km`;
+  return `${Math.round(metres / 10) * 10} m`;
+}
+
+/** Close enough to a destination to call it reached. */
+export const arrival = (radius: number): number => Math.max(14, radius * 1.5 + 10);

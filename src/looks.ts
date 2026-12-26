@@ -1,0 +1,97 @@
+/** What the inside of the abyss looks like, and how to earn each version. */
+import type { LookColours } from './render/materials';
+import type { Totals } from './save';
+
+export interface Look extends LookColours {
+  id: string;
+  name: string;
+  /** How to unlock it. */
+  goal: string;
+  progress(t: Totals): [have: number, need: number];
+  unlocked(t: Totals): boolean;
+}
+
+type Spec = Omit<Look, 'unlocked'>;
+
+const SPECS: Spec[] = [
+  {
+    id: 'clay',
+    name: 'Municipal clay',
+    goal: 'Yours from the start',
+    strata: [0x6b6f7a, 0xd99a5b, 0xb5613f, 0x6e3b4e, 0x2c1b45],
+    glow: 0x8a4bd6,
+    eyes: 0xfff3c4,
+    effect: 0,
+    progress: () => [1, 1],
+  },
+  {
+    id: 'basement',
+    name: 'Flooded basement',
+    goal: 'Swallow 60 vehicles in total',
+    strata: [0x7a8a8c, 0xe6d3a3, 0x4fb0a5, 0x1f6f86, 0x0f2f52],
+    glow: 0x38d6d0,
+    eyes: 0xe9fff4,
+    effect: 2,
+    progress: (t) => [t.swallowed.vehicles, 60],
+  },
+  {
+    id: 'boiler',
+    name: 'Boiler room',
+    goal: 'Grow to a radius of 6 metres',
+    strata: [0x5b5560, 0x8c4a3a, 0x4a2a30, 0x2b1a26, 0x1a0f18],
+    glow: 0xff6a2b,
+    eyes: 0xffd75e,
+    effect: 3,
+    progress: (t) => [Math.floor(t.bestRadius * 10) / 10, 6],
+  },
+  {
+    id: 'cake',
+    name: 'Layer cake',
+    goal: 'Finish 12 square meals in total',
+    strata: [0xfdf1dc, 0xf49fb6, 0xfbe3b0, 0x9b5a45, 0x5c2f36],
+    glow: 0xff8fb0,
+    eyes: 0xffffff,
+    effect: 0,
+    progress: (t) => [t.meals, 12],
+  },
+  {
+    id: 'nightbus',
+    name: 'Night bus',
+    goal: 'Survive until day 3',
+    strata: [0x3f4a78, 0x2d3568, 0x232a58, 0x1a1f46, 0x0e1030],
+    glow: 0x5f7dff,
+    eyes: 0xcfe0ff,
+    effect: 1,
+    progress: (t) => [t.bestDay, 3],
+  },
+  {
+    id: 'archive',
+    name: 'Lost archive',
+    goal: 'Swallow 250 buildings in total',
+    strata: [0xe9e2c8, 0xc9d9b4, 0x8fb59a, 0x4f7f78, 0x21434a],
+    glow: 0xb6ff9a,
+    eyes: 0xf4ffd8,
+    effect: 1,
+    progress: (t) => [t.swallowed.buildings, 250],
+  },
+  {
+    id: 'vintage',
+    name: 'Corked vintage',
+    goal: 'Beat Operation Cork once',
+    strata: [0xd9a066, 0x8c5a3a, 0x6d1f3c, 0x4a1030, 0x25081c],
+    glow: 0xff5470,
+    eyes: 0xffe3b8,
+    effect: 2,
+    progress: (t) => [t.corks, 1],
+  },
+];
+
+export const LOOKS: readonly Look[] = SPECS.map((s) => ({
+  ...s,
+  unlocked: (t) => {
+    const [have, need] = s.progress(t);
+    return have >= need;
+  },
+}));
+
+export const lookById = (id: string): Look => LOOKS.find((l) => l.id === id) ?? LOOKS[0]!;

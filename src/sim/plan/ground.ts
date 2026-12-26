@@ -1,0 +1,423 @@
+/**
+ * The ground of one chunk, cut out of the plan. Everything is made of convex pieces that are
+ * clipped at the border of the chunk, so neighbours fit together without knowing each other.
+ */
+import type { Area } from './face';
+import { NODE } from '../terrain';
+import { SLOPE, docks, type Deck } from './land';
+import { ROADS, type Block, type Line, type Node } from './net';
+import { along, away, offset, slice, triangles, type Pts } from './shape';
+import { WALK, clearance, junction } from './streets';
+
+export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8 } as const;
+export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
+
+/** What lies on what. */
+const LAYER = { block: 0, river: 1, yard: 2, walk: 3, ballast: 3.4, sleeper: 3.6, road: 4, mark: 5, rail: 6 } as const;
+
+const ASPHALT = 0x5c606c;
+const MARKING = 0xf3efe2;
+const PAVING = 0xd8d0c0;
+const WATER = 0x2f94a3;
+const SAND = 0xead9a8;
+const STONE = 0xcfc9bb;
+const WALL = 0xa49c8c;
+const GIRDER = 0x8d8a86;
+const BED = 0xb9ab7c;
+const TRACK = 0xb59f7c;
+
+const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
+  water: [SURFACE.loose, [WATER]],
+  suburbs: [SURFACE.grass, [0x8fb56a, 0x87b066, 0x98ba6c]],
+  oldtown: [SURFACE.cobble, [0xcfb691, 0xc9ae8a, 0xd4bd9b]],
+  park: [SURFACE.grass, [0x76ad5c, 0x7db262]],
+  downtown: [SURFACE.paving, [0xb4bcc6, 0xbcc0c4, 0xadb8c2]],
+  harbour: [SURFACE.concrete, [0xc2bba9, 0xbab4a4]],
+  industrial: [SURFACE.concrete, [0xa99f8d, 0xb0a593]],
+  village: [SURFACE.grass, [0x9dba68, 0x93b565]],
+  fields: [SURFACE.grass, [0xd9c56a, 0xb9c25c, 0x93b257, 0xc8a659, 0xa7bb63, 0xdfd083]],
+  forest: [SURFACE.grass, [0x5d9150, 0x578a4e]],
+  meadow: [SURFACE.grass, [0x9dc068, 0xa8c66f]],
+  shore: [SURFACE.grass, [0xa9c274]],
+  mountain: [SURFACE.wild, [0x86a95f]],
+};
+
+export class Painter {
+  /**
+   * One convex piece after the other: number of corners, layer, surface, colour, 1 if it stays
+   * above water where the land does not, then x and z of every corner from the corner of the
+   * chunk, in the order that is seen from above.
+   */
+  readonly polys: number[] = [];
+  /** See Tile. */
+  readonly walls: number[] = [];
+  /** Do the next pieces stay on level 0 above the water? */
+  deck = false;
+
+  constructor(
+    private readonly x0: number,
+    private readonly z0: number,
+    private readonly size: number,
+  ) {}
+
+  /**
+   * A convex piece cut along the squares of the land. `low` tells for the middle of a square
+   * whether the piece follows the land there, down to the water, or stays on level 0.
+   */
+  squares(p: Pts, layer: number, surface: Surface, colour: number, low: (x: number, z: number) => boolean): void {
+    const { x0, z0, size } = this;
+    let lx = Infinity;
+    let hx = -Infinity;
+    let lz = Infinity;
+    let hz = -Infinity;
+    for (let k = 0; k < p.length; k += 2) {
+      lx = Math.min(lx, p[k]! - x0);
+      hx = Math.max(hx, p[k]! - x0);
+      lz = Math.min(lz, p[k + 1]! - z0);
+      hz = Math.max(hz, p[k + 1]! - z0);
+    }
+    const local = p.map((v, k) => v - (k % 2 ? z0 : x0));
+    const was = this.deck;
+    for (let i = Math.max(0, Math.floor(lx / NODE)); i * NODE < Math.min(size, hx); i++) {
+      const strip = clip(clip(local, 0, 1, i * NODE), 0, -1, (i + 1) * NODE);
+      if (strip.length < 6) continue;
+      for (let j = Math.max(0, Math.floor(lz / NODE)); j * NODE < Math.min(size, hz); j++) {
+        const q = clip(clip(strip, 1, 1, j * NODE), 1, -1, (j + 1) * NODE);
+        if (q.length < 6) continue;
+        this.deck = !low(x0 + (i + 0.5) * NODE, z0 + (j + 0.5) * NODE);
+        this.piece(q.map((v, k) => v + (k % 2 ? z0 : x0)), layer, surface, colour);
+      }
+    }
+    this.deck = was;
+  }
+
+  /** A convex piece in world coordinates, in any order. */
+  piece(p: Pts, layer: number, surface: Surface, colour: number): void {
+    const { x0, z0, size } = this;
+    let lx = Infinity;
+    let hx = -Infinity;
+    let lz = Infinity;
+    let hz = -Infinity;
+    let q: Pts = [];
+    for (let k = 0; k < p.length; k += 2) {
+      const x = p[k]! - x0;
+      const z = p[k + 1]! - z0;
+      q.push(x, z);
+      if (x < lx) lx = x;
+      if (x > hx) hx = x;
+      if (z < lz) lz = z;
+      if (z > hz) hz = z;
+    }
+    if (hx <= 0 || hz <= 0 || lx >= size || lz >= size) return;
+    if (lx < 0) q = clip(q, 0, 1, 0);
+    if (hx > size) q = clip(q, 0, -1, size);
+    if (lz < 0) q = clip(q, 1, 1, 0);
+    if (hz > size) q = clip(q, 1, -1, size);
+    if (q.length < 6) return;
+    let area = 0;
+    for (let k = 2; k + 2 < q.length; k += 2) area += (q[k]! - q[0]!) * (q[k + 3]! - q[1]!) - (q[k + 2]! - q[0]!) * (q[k + 1]! - q[1]!);
+    if (area < 0.002 && area > -0.002) return;
+    const { polys } = this;
+    polys.push(q.length / 2, layer, surface, colour, this.deck ? 1 : 0);
+    if (area > 0) for (let k = q.length - 2; k >= 0; k -= 2) polys.push(q[k]!, q[k + 1]!);
+    else for (const c of q) polys.push(c);
+  }
+
+  /** A wall from the level of the roads down to `bottom`, seen from the right hand side of its way. */
+  wall(ax: number, az: number, bx: number, bz: number, bottom: number, colour: number): void {
+    const { x0, z0, size } = this;
+    let t0 = 0;
+    let t1 = 1;
+    for (const [p, d] of [
+      [ax - x0, bx - ax],
+      [az - z0, bz - az],
+    ] as const) {
+      if (d === 0) {
+        if (p < 0 || p >= size) return;
+        continue;
+      }
+      const a = -p / d;
+      const b = (size - p) / d;
+      t0 = Math.max(t0, Math.min(a, b));
+      t1 = Math.min(t1, Math.max(a, b));
+    }
+    if (t1 - t0 < 1e-6) return;
+    const x = ax - x0;
+    const z = az - z0;
+    this.walls.push(x + (bx - ax) * t0, z + (bz - az) * t0, x + (bx - ax) * t1, z + (bz - az) * t1, bottom, colour);
+  }
+
+  /** A ribbon between two distances from a line. */
+  ribbon(p: Pts, from: number, to: number, layer: number, surface: Surface, colour: number): void {
+    const a = offset(p, from);
+    const b = offset(p, to);
+    for (let k = 2; k < a.length; k += 2) this.piece([a[k - 2]!, a[k - 1]!, a[k]!, a[k + 1]!, b[k]!, b[k + 1]!, b[k - 2]!, b[k - 1]!], layer, surface, colour);
+  }
+
+  /** Is this place in the square, or at most `by` metres outside? */
+  near(x: number, z: number, by: number): boolean {
+    return x > this.x0 - by && x < this.x0 + this.size + by && z > this.z0 - by && z < this.z0 + this.size + by;
+  }
+
+  disc(x: number, z: number, r: number, layer: number, surface: Surface, colour: number): void {
+    const p: Pts = [];
+    for (const [c, s] of ROUND) p.push(x + c * r, z + s * r);
+    this.piece(p, layer, surface, colour);
+  }
+}
+
+const ROUND: readonly (readonly [number, number])[] = Array.from({ length: 16 }, (_, k) => [Math.cos((k * Math.PI) / 8), Math.sin((k * Math.PI) / 8)] as const);
+
+/** Keeps what lies on one side of `limit`: above it when sign is 1, below it when it is -1. */
+function clip(p: Pts, axis: 0 | 1, sign: 1 | -1, limit: number): Pts {
+  const out: Pts = [];
+  const n = p.length;
+  const l = -sign * limit;
+  for (let k = 0; k < n; k += 2) {
+    const j = k + 2 === n ? 0 : k + 2;
+    const a = sign * p[k + axis]! + l;
+    const b = sign * p[j + axis]! + l;
+    if (a >= 0) out.push(p[k]!, p[k + 1]!);
+    if (a >= 0 !== b >= 0) {
+      const t = a / (a - b);
+      const x = p[k]! + (p[j]! - p[k]!) * t;
+      const z = p[k + 1]! + (p[j + 1]! - p[k + 1]!) * t;
+      // Exactly on the border, so that neighbours share it.
+      if (axis === 0) out.push(limit, z);
+      else out.push(x, limit);
+    }
+  }
+  return out;
+}
+
+const cuts = new WeakMap<Block, number[]>();
+
+function trianglesOf(b: Block): number[] {
+  let t = cuts.get(b);
+  if (!t) cuts.set(b, (t = triangles(b.pts)));
+  return t;
+}
+
+export function paintBlock(g: Painter, b: Block, area: Area): void {
+  const [surface, colours] = GROUND[area];
+  g.deck = docks(area);
+  const colour = colours[b.id % colours.length]!;
+  const t = trianglesOf(b);
+  const { pts } = b;
+  // A quay is a wall, the bank of a river in town is a slope.
+  const rivers = g.deck ? b.ring.filter((s) => s.line.kind === 'river').map((s) => s.line) : [];
+  const quays = rivers.length > 0 ? b.ring.filter((s) => s.line.kind === 'shore').map((s) => s.line) : [];
+  const low = (x: number, z: number): boolean => rivers.some((r) => {
+    const d = away(r.pts, x, z) - r.half;
+    return d < SLOPE && !quays.some((q) => away(q.pts, x, z) < d);
+  });
+  for (let k = 0; k < t.length; k += 3) {
+    const p = t[k]! * 2;
+    const q = t[k + 1]! * 2;
+    const r = t[k + 2]! * 2;
+    const piece = [pts[p]!, pts[p + 1]!, pts[q]!, pts[q + 1]!, pts[r]!, pts[r + 1]!];
+    if (rivers.length > 0) g.squares(piece, LAYER.block, surface, colour, low);
+    else g.piece(piece, LAYER.block, surface, colour);
+  }
+}
+
+/** Is there a town around, with pavements, crossings and lights? */
+export function paved(l: Line): boolean {
+  return l.kind === 'link' || l.kind === 'street';
+}
+
+export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area): void {
+  g.deck = ROADS[l.kind];
+  switch (l.kind) {
+    case 'river':
+      g.ribbon(l.pts, -l.half, l.half, LAYER.river, SURFACE.loose, BED);
+      for (const [b, side] of [
+        [l.right, 1],
+        [l.left, -1],
+      ] as const) {
+        const town = b !== null && docks(areaOf(b));
+        g.ribbon(l.pts, side * l.half, side * (l.half + (town ? 9 : 5)), LAYER.river, town ? SURFACE.cobble : SURFACE.loose, town ? STONE : BED);
+      }
+      return;
+    case 'shore': {
+      // Sand on natural shores, a stone edge in the harbour.
+      for (const [b, side] of [
+        [l.right, 1],
+        [l.left, -1],
+      ] as const) {
+        if (!b) continue;
+        const area = areaOf(b);
+        if (area === 'water') continue;
+        const quay = docks(area);
+        g.deck = quay;
+        g.ribbon(l.pts, 0, side * (quay ? 1.4 : 9), LAYER.yard, quay ? SURFACE.concrete : SURFACE.loose, quay ? STONE : SAND);
+        // The sand goes on under water.
+        if (!quay) g.ribbon(l.pts, 0, -side * 16, LAYER.yard, SURFACE.loose, BED);
+      }
+      return;
+    }
+    case 'link':
+    case 'street':
+    case 'lane': {
+      if (l.kind === 'lane') {
+        g.ribbon(l.pts, -l.half, l.half, LAYER.road, SURFACE.loose, TRACK);
+        return;
+      }
+      g.ribbon(l.pts, -l.half - WALK, l.half + WALK, LAYER.walk, SURFACE.paving, PAVING);
+      g.ribbon(l.pts, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
+      marks(g, l);
+      return;
+    }
+    default:
+  }
+}
+
+/** The road up a mountain: gravel, with a pale edge on both sides. */
+export function paintClimb(g: Painter, path: Pts): void {
+  g.deck = false;
+  g.ribbon(path, -3.1, 3.1, LAYER.walk, SURFACE.loose, 0xd8c9a4);
+  g.ribbon(path, -2.4, 2.4, LAYER.road, SURFACE.loose, 0x9d8f7c);
+}
+
+/** Metres between two sleepers. */
+const BEAMS = 1.5;
+
+/** Ballast, sleepers and rails. `apart` tells how far the two tracks are from each other along the line. */
+export function paintRails(g: Painter, l: Line, apart: (s: number) => number): void {
+  g.deck = true;
+  const n = Math.max(1, Math.ceil(l.length / 6));
+  const mid: number[] = [];
+  let single = false;
+  for (let k = 0; k <= n; k++) {
+    const v = apart((l.length * k) / n);
+    mid.push(v);
+    if (v < 1) single = true;
+  }
+  // Sleepers, square to the track wherever it goes.
+  const beams = Math.floor(l.length / BEAMS);
+  for (let k = 0; k < beams; k++) {
+    const s = ((k + 0.5) * l.length) / beams;
+    const [x, z, dx, dz] = along(l.pts, s);
+    if (!g.near(x, z, 6)) continue;
+    const off = 2.3 * apart(s);
+    for (const track of off === 0 ? [0] : [-off, off]) {
+      const c = (u: number, o: number): [number, number] => [x + dx * u - dz * (track + o), z + dz * u + dx * (track + o)];
+      g.piece([...c(-0.21, -1.25), ...c(0.21, -1.25), ...c(0.21, 1.25), ...c(-0.21, 1.25)], LAYER.sleeper, SURFACE.plain, 0x6a5444);
+    }
+  }
+  if (!single) {
+    g.ribbon(l.pts, -l.half, l.half, LAYER.ballast, SURFACE.ballast, 0x8d8378);
+    for (const track of [-2.3, 2.3]) for (const r of [-0.75, 0.75]) g.ribbon(l.pts, track + r - 0.09, track + r + 0.09, LAYER.rail, SURFACE.plain, 0xd8dbe0);
+    return;
+  }
+  // Two tracks become one: piece by piece.
+  const at = (k: number, o: number): [number, number] => {
+    const [x, z, dx, dz] = along(l.pts, (l.length * k) / n);
+    return [x - dz * o, z + dx * o];
+  };
+  const strip = (k: number, a0: number, b0: number, a1: number, b1: number, layer: number, surface: Surface, colour: number): void => g.piece([...at(k, a0), ...at(k + 1, a1), ...at(k + 1, b1), ...at(k, b0)], layer, surface, colour);
+  for (let k = 0; k < n; k++) {
+    const p = mid[k]!;
+    const q = mid[k + 1]!;
+    const w0 = l.half - 2.3 * (1 - p);
+    const w1 = l.half - 2.3 * (1 - q);
+    strip(k, -w0, w0, -w1, w1, LAYER.ballast, SURFACE.ballast, 0x8d8378);
+    for (const side of p === 0 && q === 0 ? [1] : [-1, 1]) {
+      for (const r of [-0.75, 0.75]) strip(k, side * 2.3 * p + r - 0.09, side * 2.3 * p + r + 0.09, side * 2.3 * q + r - 0.09, side * 2.3 * q + r + 0.09, LAYER.rail, SURFACE.plain, 0xd8dbe0);
+    }
+  }
+}
+
+function marks(g: Painter, l: Line): void {
+  const a = clearance(l, true);
+  const b = clearance(l, false);
+  const open = l.length - a - b;
+  if (open < 6) return;
+  // Zebra crossings and stop lines at real junctions.
+  for (const [node, start, c] of [
+    [l.a, true, a],
+    [l.b, false, b],
+  ] as const) {
+    const j = junction(node);
+    if (j.through || j.arms.length < 3 || j.rail) continue;
+    const at = (d: number): [number, number, number, number] => along(l.pts, start ? d : l.length - d);
+    const [x, z, dx, dz] = at(c - 1.3);
+    if (j.signal || l.kind === 'link') {
+      for (let o = -l.half + 0.35; o < l.half - 0.6; o += 1.15) bar(g, x, z, dx, dz, -1, 1, o, o + 0.6);
+    }
+    const [sx, sz, sdx, sdz] = at(c + 0.6);
+    // Traffic keeps right. Towards the node that is the left hand side of the way out.
+    const right = start ? -1 : 1;
+    bar(g, sx, sz, sdx, sdz, 0, 0.4, right > 0 ? 0.2 : -l.half + 0.1, right > 0 ? l.half - 0.1 : -0.2);
+  }
+  if (l.lanes > 1) {
+    const mid = slice(l.pts, a + 2, l.length - b - 2);
+    g.ribbon(mid, -0.32, 0.32, LAYER.mark, SURFACE.grass, 0x87a765);
+  }
+  for (let s = a + 2.5; s + 2 < l.length - b - 1; s += 4) {
+    const [x, z, dx, dz] = along(l.pts, s);
+    if (l.lanes > 1) for (const o of [-LINE, LINE]) bar(g, x, z, dx, dz, 0, 2.2, o - 0.09, o + 0.09);
+    else bar(g, x, z, dx, dz, 0, 2.2, -0.09, 0.09);
+  }
+}
+const LINE = 3.5;
+
+function bar(g: Painter, x: number, z: number, dx: number, dz: number, s0: number, s1: number, o0: number, o1: number): void {
+  g.piece(
+    [x + dx * s0 - dz * o0, z + dz * s0 + dx * o0, x + dx * s1 - dz * o0, z + dz * s1 + dx * o0, x + dx * s1 - dz * o1, z + dz * s1 + dx * o1, x + dx * s0 - dz * o1, z + dz * s0 + dx * o1],
+    LAYER.mark,
+    SURFACE.plain,
+    MARKING,
+  );
+}
+
+/** Fills the wedge between the ends of the roads. */
+export function paintNode(g: Painter, n: Node): void {
+  g.deck = true;
+  const roads = n.lines.filter((l) => ROADS[l.kind]);
+  if (roads.length === 0) return;
+  let half = 0;
+  let town = false;
+  for (const l of roads) {
+    if (l.half > half) half = l.half;
+    if (paved(l)) town = true;
+  }
+  if (town) g.disc(n.x, n.z, half + WALK, LAYER.walk, SURFACE.paving, PAVING);
+  const lane = roads.every((l) => l.kind === 'lane');
+  g.disc(n.x, n.z, half, LAYER.road, lane ? SURFACE.loose : SURFACE.asphalt, lane ? TRACK : ASPHALT);
+  if (n.lines.some((l) => l.kind === 'rail')) {
+    // Boards between the rails.
+    for (const l of roads) {
+      const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
+      const f = l.a === n ? 1 : -1;
+      bar2(g, n.x, n.z, dx * f, dz * f, 0, 5.4, l.half);
+    }
+  }
+}
+
+function bar2(g: Painter, x: number, z: number, dx: number, dz: number, s0: number, s1: number, o: number): void {
+  g.piece([x + dx * s0 - dz * o, z + dz * s0 + dx * o, x + dx * s1 - dz * o, z + dz * s1 + dx * o, x + dx * s1 + dz * o, z + dz * s1 - dx * o, x + dx * s0 + dz * o, z + dz * s0 - dx * o], LAYER.mark, SURFACE.plain, 0x7b6f66);
+}
+
+/** What is seen of quays and bridges from the side. */
+export function paintWalls(g: Painter, lines: readonly Line[], decks: readonly Deck[], areaOf: (b: Block | null) => Area): void {
+  for (const l of lines) {
+    if (ROADS[l.kind] || l.kind === 'rail' || l.kind === 'river') continue;
+    // A dock ends in a wall towards anything else: water, or a beach that goes down to it.
+    const left = docks(areaOf(l.left));
+    if (left === docks(areaOf(l.right))) continue;
+    const p = l.pts;
+    for (let k = 2; k < p.length; k += 2) {
+      if (left) g.wall(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!, -5, WALL);
+      else g.wall(p[k]!, p[k + 1]!, p[k - 2]!, p[k - 1]!, -5, WALL);
+    }
+  }
+  for (const d of decks) {
+    const r = offset(d.pts, d.half);
+    const o = offset(d.pts, -d.half);
+    for (let k = 2; k < r.length; k += 2) {
+      g.wall(r[k - 2]!, r[k - 1]!, r[k]!, r[k + 1]!, -0.9, GIRDER);
+      g.wall(o[k]!, o[k + 1]!, o[k - 2]!, o[k - 1]!, -0.9, GIRDER);
+    }
+  }
+}
