@@ -1,5 +1,7 @@
 /** Quality levels and the governor that moves between them by measuring frames. */
 
+import { ZOOM } from '../sim/lens';
+
 export interface QualityLevel {
   name: 'low' | 'medium' | 'high' | 'ultra';
   /** Device pixel ratio cap. */
@@ -12,13 +14,15 @@ export interface QualityLevel {
   effects: number;
   /** Waves in several layers on open water. */
   waves: boolean;
+  /** How far out the camera may stand, see ZOOM. More city in the picture is more to draw. */
+  zoom: number;
 }
 
 export const LEVELS: readonly QualityLevel[] = [
-  { name: 'low', pixelRatio: 1, shadow: 0, density: 0.6, effects: 0.5, waves: false },
-  { name: 'medium', pixelRatio: 1.35, shadow: 1024, density: 0.8, effects: 0.8, waves: false },
-  { name: 'high', pixelRatio: 1.75, shadow: 1536, density: 1, effects: 1, waves: true },
-  { name: 'ultra', pixelRatio: 2, shadow: 2048, density: 1, effects: 1, waves: true },
+  { name: 'low', pixelRatio: 1, shadow: 0, density: 0.6, effects: 0.5, waves: false, zoom: 1.25 },
+  { name: 'medium', pixelRatio: 1.35, shadow: 1024, density: 0.8, effects: 0.8, waves: false, zoom: 1.45 },
+  { name: 'high', pixelRatio: 1.75, shadow: 1536, density: 1, effects: 1, waves: true, zoom: ZOOM.max },
+  { name: 'ultra', pixelRatio: 2, shadow: 2048, density: 1, effects: 1, waves: true, zoom: ZOOM.max },
 ];
 
 /** Steps down quickly when frames are slow and up reluctantly when there is headroom. */

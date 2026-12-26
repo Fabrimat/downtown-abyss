@@ -6,6 +6,7 @@ import { clamp } from '../core/math';
 import { distanceText, heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG, type Airlift } from '../sim/airlift';
 import type { Game } from '../sim/game';
+import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
 import { el, icon, onPress, type Child } from './dom';
 import { CATEGORY_ICON, CATEGORY_NAME, ICON } from './icons';
@@ -37,6 +38,8 @@ export interface Actions {
   offline(): OfflineInfo;
   /** Asks the browser to install the game. */
   install(): void;
+  /** How far out the camera may stand on this device, see ZOOM. */
+  farthest(): number;
 }
 
 export interface OfflineInfo {
@@ -756,6 +759,7 @@ export class Ui {
     slider('Effects', 'sound');
     slider('Music', 'music');
     slider('Ambience', 'ambience', 'Traffic, wind, water, birds');
+    this.distance(line, commit);
     if ('vibrate' in navigator) toggle('Vibration', 'haptics');
     toggle('Screen shake', 'shake');
     choice('Motion', s.motion, [['auto', 'Same as device'], ['reduced', 'Reduced'], ['full', 'Full']], (v) => (s.motion = v), 'Reduced also stops shaking and bobbing');
@@ -784,6 +788,39 @@ export class Ui {
     });
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', 'Version'), state), look));
     this.open('sheet', back, this.header('Settings', back), form);
+  }
+
+  /** The distance of the camera. While it is being moved, the rest of the page makes room for the city. */
+  private distance(line: (label: string, control: HTMLElement, note?: string) => void, commit: () => void): void {
+    const s = this.save.settings;
+    const far = this.actions.farthest();
+    const i = el('input');
+    i.type = 'range';
+    i.min = String(ZOOM.min * 100);
+    i.max = String(Math.round(far * 100));
+    i.step = '5';
+    i.value = String(Math.round(Math.min(s.distance, far) * 100));
+    const say = (): void => i.setAttribute('aria-valuetext', `${i.value} percent`);
+    say();
+    let timer = 0;
+    const peek = (): void => {
+      clearTimeout(timer);
+      this.screen.classList.add('peek');
+      i.closest('.line')?.classList.add('held');
+      timer = window.setTimeout(() => {
+        // Another page may be open by now.
+        this.screen.classList.remove('peek');
+        i.closest('.line')?.classList.remove('held');
+      }, 1100);
+    };
+    i.addEventListener('input', () => {
+      s.distance = Number(i.value) / 100;
+      say();
+      commit();
+      peek();
+      this.actions.slide();
+    });
+    line('Camera distance', i, far < ZOOM.max ? 'To the right you see more of the city. Lower graphics keep the camera a little closer' : 'To the right you see more of the city');
   }
 
   /** Brings the lines about playing offline up to date while the settings are open. */

@@ -1137,6 +1137,22 @@ input[type='range'] {
   accent-color: var(--ink);
 }
 
+/* The city shows through while the camera is being moved. */
+.sheet.peek {
+  background: none;
+}
+
+.sheet.peek header,
+.sheet.peek .line:not(.held) {
+  visibility: hidden;
+}
+
+.sheet .held {
+  background: var(--ledger);
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 0.6rem var(--ledger);
+}
+
 input[type='text'],
 select {
   height: 2.7rem;

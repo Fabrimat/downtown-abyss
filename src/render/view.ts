@@ -34,7 +34,7 @@ import { signalPhase } from '../sim/signals';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
-import { DECAL, applyLook, cityMaterial, decalMaterial, markMaterial, ringMaterial, shaftMaterial, shared, wallUniforms, type LookColours } from './materials';
+import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { QualityLevel } from './quality';
 import { CityStage, Decals, origin } from './stage';
 import { Water } from './water';
@@ -159,6 +159,8 @@ export class View {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.info.autoReset = false;
+    const gl = this.renderer.getContext();
+    shared.uStep.value = depthStep(gl.getParameter(gl.DEPTH_BITS) as number);
     this.scene.fog = this.fog;
     this.scene.background = this.fog.color;
     this.scene.add(this.hemi, this.fill, this.sun, this.sun.target, this.stage.group);
@@ -346,6 +348,12 @@ export class View {
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
     this.applyQuality(this.quality);
+  }
+
+  /** The player has moved the camera nearer or further away. */
+  refit(game: Game): void {
+    game.lens.jump();
+    if (this.fitted !== 0) this.fitted = -1;
   }
 
   /** Fresh run: forget every leftover effect. */
@@ -543,7 +551,7 @@ export class View {
 
     const { range } = lens;
     if (this.fitted !== cam.aspect) {
-      // Turned or resized: the new corners of the picture need their streets right now.
+      // Turned, resized or moved away: the new corners of the picture need their streets right now.
       const first = this.fitted === 0;
       this.fitted = cam.aspect;
       game.range = range;
