@@ -65,6 +65,8 @@ export interface GameHooks {
   /** A vehicle ran into somebody. */
   knocked(x: number, z: number): void;
   honk(x: number, z: number): void;
+  /** Two vehicles ran into each other. */
+  crashed(x: number, z: number, v: number): void;
   closing(on: boolean): void;
   dawn(day: number): void;
   over(): void;
@@ -98,6 +100,7 @@ export const NO_HOOKS: GameHooks = {
   scream: noop,
   knocked: noop,
   honk: noop,
+  crashed: noop,
   closing: noop,
   dawn: noop,
   over: noop,
@@ -271,6 +274,8 @@ export class Game {
     this.trains.traffic = this.traffic;
     this.traffic.shove = this.trains.shove = shove;
     this.traffic.onHonk = (x, z) => this.hooks.honk(x, z);
+    this.traffic.onCrash = (x, z, v) => this.hooks.crashed(x, z, v);
+    this.people.rushing = this.traffic.rushing;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
     // Born on the pavement corner of a block, next to a crossing.
     const born = opts.x === undefined || opts.z === undefined ? this.birthplace() : [opts.x, opts.z];

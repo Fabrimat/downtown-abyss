@@ -1,17 +1,21 @@
 /**
  * Cars that keep to their lane, queue, obey the lights, wait for trains and brake for people.
- * Buses pull in at their stops. Nothing here can wait forever: every reason to stand still
+ * Buses follow their line and pull in at its stops. Nothing here can wait forever: every reason to stand still
  * that is not a light or a queue runs out after some seconds.
  *
  * A car is on a line of the plan, or in the junction at the end of it. It enters a junction only
  * when nobody is on or near its path through it and there is room for all of it on the other
  * side. So nobody ever stands in a junction, and junctions cannot lock each other up.
+ *
+ * A traffic light works as long as it stands. Where it is gone the drivers have to look for
+ * themselves, and some of them do not. Only they can cause a crash.
  */
 import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import type { Halt } from './halts';
 import { ROOM, type People } from './people';
+import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
 import { laneAt, ride, type Arm, type Junction } from './plan/streets';
 import { signalPhase } from './signals';
@@ -22,10 +26,15 @@ const BRAKE = 9;
 /** Seconds before a driver starts to inch through a crowd. */
 const PATIENCE = 5;
 /** Doors of a bus, in metres from its middle. */
-const BUS_DOORS = [3.4, -0.6] as const;
+export const BUS_DOORS = [3.4, -0.6] as const;
 /** Points on the path through a junction, and how close two paths may come. */
 const POINTS = 10;
 const APART = 2.3;
+/** Share of drivers who do not look where a traffic light is missing, and how many of them still brake in time. */
+const BLIND = 0.4;
+const QUICK = 0.55;
+/** Accidents at the same time. */
+const CRASHES = 2;
 
 export class Car {
   obj!: Obj;
@@ -73,6 +82,18 @@ export class Car {
   blocked = 0;
   /** The driver has just hit somebody and needs a moment. */
   shock = 0;
+  /** Line of a bus, and the number of the leg it is on, or -1 on a detour. */
+  route: Route | null = null;
+  leg = -1;
+  /** How far the doors are open, from 0 to 1. */
+  doors = 0;
+  /** Does not look at the next junction without a light, but might brake at the last moment. */
+  blind = false;
+  quick = false;
+  /** Seconds until it goes on after a crash, how far it stands askew, and seconds in which it cannot crash again. */
+  crash = 0;
+  jolt = 0;
+  spared = 0;
 
   /** The node it drives to. */
   get ahead(): Node {
@@ -98,7 +119,7 @@ const MIX: readonly (readonly [ArchKey, number, readonly number[]])[] = [
   ['taxi', 2, [0xf6b820]],
   ['van', 2, [0xf2efe6, 0x4aa38a, 0xd9574a]],
   ['truck', 1.2, [0xd9574a, 0x3a7ca5, 0xf2efe6]],
-  ['bus', 2, [0xe4574c, 0x2f8f9d]],
+  ['bus', 3, [0xe4574c, 0x2f8f9d]],
   ['foodtruck', 0.5, [0xf4b942, 0xe98a6b]],
 ];
 const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
@@ -112,6 +133,10 @@ export class Traffic {
   shove: (o: Obj, vx: number, vz: number) => void = () => undefined;
   /** Called when a driver leans on the horn. */
   onHonk: (x: number, z: number) => void = () => undefined;
+  /** Called when two vehicles run into each other, with the speed. */
+  onCrash: (x: number, z: number, v: number) => void = () => undefined;
+  /** Accidents so far. */
+  crashes = 0;
   /** Wrecks and crates that lie on the asphalt. */
   private readonly debris: Obj[] = [];
 
@@ -145,6 +170,7 @@ export class Traffic {
         c.active = false;
       } else if (!c.hunter) alive++;
     }
+    this.collide();
     for (let tries = 0; tries < 8 && alive < this.target; tries++) if (this.spawn(env, 0.7)) alive++;
   }
 
@@ -178,11 +204,12 @@ export class Traffic {
     const d = env.range * rng.range(from, 1.02);
     const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => ROADS[l.kind]);
     if (roads.length === 0) return null;
-    const line = rng.pick(roads);
+    let line = rng.pick(roads);
     // Out in the country there is less going on.
     if (line.kind === 'lane' && !hunter && rng.chance(0.6)) return null;
-    const dir = rng.chance(0.5) ? 1 : -1;
-    let lane = rng.int(line.lanes);
+    let dir = rng.chance(0.5) ? 1 : -1;
+    let route: Route | null = null;
+    let leg = -1;
     let key: ArchKey = 'mixer';
     let tint = 0xf08a2c;
     if (!hunter) {
@@ -196,7 +223,20 @@ export class Traffic {
         }
       }
     }
-    if (key === 'bus') lane = line.lanes - 1;
+    if (key === 'bus') {
+      // Only where a bus line runs, and not two of the same line behind each other.
+      const ways = roads.flatMap((l) => world.cutter.buses(l));
+      const w = ways.length > 0 ? rng.pick(ways) : null;
+      if (!w || this.cars.some((o) => o.active && o.route?.number === w.route.number && Math.hypot(o.obj.x - env.x - Math.cos(a) * d, o.obj.z - env.z - Math.sin(a) * d) < 130)) {
+        key = 'van';
+        tint = 0xf2efe6;
+      } else {
+        ({ route, leg } = w);
+        ({ line, dir } = route.legs[leg]!);
+        ({ tint } = route);
+      }
+    }
+    const lane = key === 'bus' ? line.lanes - 1 : rng.int(line.lanes);
     const arch = ARCH[key];
     const len = arch.d * scale;
     const lo = this.clear(line, dir, false) + len / 2 + 0.5;
@@ -224,6 +264,10 @@ export class Traffic {
     c.halt = null;
     c.looked = false;
     c.dwell = -1;
+    c.route = route;
+    c.leg = leg;
+    c.blind = c.quick = false;
+    c.doors = c.crash = c.jolt = c.spared = 0;
     c.pull = c.swing = c.held = c.blocked = c.shock = c.honk = 0;
     c.yaw = Math.atan2(dx, dz);
     c.obj = world.spawn(arch, 0, 0, c.yaw, scale, scale, scale, tint, State.Driven);
@@ -234,6 +278,10 @@ export class Traffic {
 
   private choose(c: Car, j: Junction, env: TrafficEnv): void {
     const { rng } = this;
+    c.blind = j.signal && !c.hunter && rng.chance(BLIND) && this.cars.filter((o) => o.active && o.crash > 0).length < CRASHES;
+    c.quick = rng.chance(QUICK);
+    // A bus knows its way. After waiting too long it looks for another one.
+    const plan = c.route && c.leg >= 0 && c.waited === 0 ? c.route.legs[(c.leg + 1) % c.route.legs.length]! : null;
     const from = j.arms.find((a) => a.line === c.line && a.start === c.dir < 0)!;
     let best = from;
     let way = 2;
@@ -251,7 +299,8 @@ export class Traffic {
         // On avenues the inner lane goes straight or left, the outer lane straight or right.
         if (c.line.lanes > 1 && j.arms.length > 2 && ((w === 1 && c.lane === 0) || (w === -1 && c.lane > 0))) v -= 3;
         if (a.line.kind === 'lane') v -= c.len > 7 ? 6 : 0.3;
-        if (c.obj.arch === ARCH.bus && this.stop(a.line, a.start ? 1 : -1)?.waiting) v += 0.7;
+        if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
+        else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
       }
       // Nobody drives into a dead end without a reason, nor where the vehicle hardly fits.
       if (roads(a.start ? a.line.b : a.line.a) < 2) v -= 4;
@@ -272,6 +321,12 @@ export class Traffic {
     else if (j.arms.length < 3) c.nextLane = Math.min(c.lane, lanes - 1);
     else c.nextLane = way > 0 ? lanes - 1 : way < 0 ? 0 : Math.min(c.lane, lanes - 1);
     this.trace(c, from, best);
+  }
+
+  /** Number of the leg of a bus line on this road in this direction, or -1. */
+  private leg(route: Route, line: Line, dir: number): number {
+    for (const w of this.world.cutter.buses(line)) if (w.route.number === route.number && w.route.legs[w.leg]!.dir === dir) return w.leg;
+    return -1;
   }
 
   // Ends of the way through a junction and the directions there.
@@ -322,6 +377,16 @@ export class Traffic {
   }
 
   private drive(c: Car, dt: number, env: TrafficEnv): void {
+    c.spared = Math.max(0, c.spared - dt);
+    if (c.crash > 0) {
+      c.crash -= dt;
+      c.v = 0;
+      if (c.crash > 0) return;
+      c.crash = 0;
+      c.spared = 9;
+    }
+    // Straightens up again as soon as it moves.
+    c.jolt -= clamp(c.jolt, -0.16 * c.v * dt, 0.16 * c.v * dt);
     const node = c.ahead;
     const j = this.world.cutter.junction(node);
     if (!c.next) this.choose(c, j, env);
@@ -339,8 +404,8 @@ export class Traffic {
       gap = Math.min(gap, stopAt - front);
       if (c.v < 0.5) c.waited += dt;
       if (c.waited > 14) {
-        c.waited = 0;
         this.choose(c, j, env);
+        c.waited = 0;
       }
     }
     // Before the lanes become fewer they become one queue.
@@ -381,6 +446,7 @@ export class Traffic {
     }
 
     if (!c.hunter) gap = Math.min(gap, this.avoid(c, dt, fx, fz));
+    if (c.blind && c.turn >= 0) gap = Math.min(gap, this.startled(c, fx, fz));
     const want = gap <= 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * 7 * gap));
     // People step out without warning. Real brakes are not always good enough.
     const clear = this.yieldTo(c, dt, fx, fz);
@@ -404,6 +470,11 @@ export class Traffic {
       c.lane = c.nextLane;
       c.line = next;
       c.dir = c.nextDir;
+      if (c.route) {
+        const n = (c.leg + 1) % c.route.legs.length;
+        const { line, dir } = c.route.legs[n]!;
+        c.leg = c.leg >= 0 && line === next && dir === c.dir ? n : this.leg(c.route, next, c.dir);
+      }
       c.s = this.clear(next, c.dir, false) + over;
       c.next = null;
       c.turn = -1;
@@ -413,6 +484,60 @@ export class Traffic {
     }
     this.place(c);
   }
+
+  /** Somebody who did not look sees another car at the last moment. Some brake, and that lasts a second or two. */
+  private startled(c: Car, fx: number, fz: number): number {
+    if (!c.quick) return Infinity;
+    for (const o of this.cars) {
+      if (o === c || !o.active || o.turn < 0 || o.ahead !== c.ahead || o.line === c.line) continue;
+      const dx = o.obj.x - c.obj.x;
+      const dz = o.obj.z - c.obj.z;
+      const ahead = dx * fx + dz * fz;
+      if (ahead < 0 || ahead > c.len / 2 + 7 || Math.abs(dx * fz - dz * fx) > o.len / 2 + 3) continue;
+      this.beep(c);
+      if (c.v < 0.3) c.quick = false;
+      return Math.max(0, ahead - c.len / 2 - 2.2);
+    }
+    return Infinity;
+  }
+
+  /** Vehicles that run into each other in a junction. Only possible when one of them did not look. */
+  private collide(): void {
+    for (const c of this.cars) {
+      if (!c.active || !c.blind || c.turn < 0 || c.crash > 0 || c.spared > 0) continue;
+      for (const o of this.cars) {
+        if (o === c || !o.active || o.turn < 0 || o.hunter || o.spared > 0 || o.ahead !== c.ahead || (o.line === c.line && o.dir === c.dir)) continue;
+        const v = Math.max(c.v, o.v);
+        if (v < 1.2 || !touch(c, o)) continue;
+        const x = (c.obj.x + o.obj.x) / 2;
+        const z = (c.obj.z + o.obj.z) / 2;
+        // One after the other they get going again, so the junction clears by itself.
+        const wait = this.rng.range(8, 12);
+        [c, o].forEach((q, k) => {
+          q.crash = wait + k * 3;
+          q.jolt = this.rng.range(0.16, 0.4) * (this.rng.chance(0.5) ? 1 : -1);
+          q.v = 0;
+          q.blind = false;
+          this.place(q);
+        });
+        this.crashes++;
+        this.onCrash(x, z, v);
+        this.people?.gape(x, z);
+        break;
+      }
+    }
+  }
+
+  /** Is something fast on its way to this place? */
+  readonly rushing = (x: number, z: number): boolean => {
+    for (const c of this.cars) {
+      if (!c.active || c.v < 3) continue;
+      const dx = x - c.obj.x;
+      const dz = z - c.obj.z;
+      if (Math.abs(dx) + Math.abs(dz) < 26 && dx * Math.sin(c.yaw) + dz * Math.cos(c.yaw) > 0) return true;
+    }
+    return false;
+  };
 
   /** Room in front of the car before it reaches somebody. Also deals with those it does reach. */
   private yieldTo(c: Car, dt: number, fx: number, fz: number): number {
@@ -547,38 +672,41 @@ export class Traffic {
     if (!c.looked && c.turn < 0 && people) {
       c.looked = true;
       const halt = this.stop(c.line, c.dir);
-      if (halt && (halt.waiting || o.riders > 4) && this.berth(c, halt) - c.s > (c.v * c.v) / 5) c.halt = halt;
+      if (halt && (halt.waiting || o.riders > 2) && this.berth(c, halt) - c.s > (c.v * c.v) / 5) c.halt = halt;
     }
     const h = c.halt;
+    c.doors = clamp(c.dwell > 0.2 ? 1 : 0, c.doors - 1.8 * dt, c.doors + 1.8 * dt);
     c.pull = clamp(h && this.berth(c, h) - c.s < 13 ? 0.45 : 0, c.pull - 0.5 * dt, c.pull + 0.5 * dt);
-    if (!h || !people) return Infinity;
+    // Nobody drives off with open doors.
+    if (!h || !people) return c.doors > 0 ? 0 : Infinity;
     const d = this.berth(c, h) - c.s;
     const danger = Math.hypot(h.x - env.x, h.z - env.z) < env.r * 1.5 + 9;
     if (!h.standing || danger || d < -1) {
       c.halt = null;
       c.dwell = -1;
-      return Infinity;
+      return c.doors > 0 ? 0 : Infinity;
     }
     if (c.dwell < 0) {
       if (d > 0.15) return Math.max(0.5, Math.sqrt(2 * 2.6 * d));
       c.dwell = 0;
-      c.exit = 0.8;
-      c.off = Math.min(o.riders - 2, 1 + this.rng.int(5));
+      c.exit = 0.9;
+      c.off = Math.max(0, Math.min(o.riders - 1, 1 + this.rng.int(5)));
     }
     c.dwell += dt;
     h.open(env.tick);
     const kerb = c.line.half + 0.55 - laneAt(c.line, c.lane) - c.pull;
     const fx = Math.sin(c.yaw);
     const fz = Math.cos(c.yaw);
-    for (const at of BUS_DOORS) h.door(o.x + fx * at - fz * kerb, o.z + fz * at + fx * kerb, o);
+    // First out through the back, then in through the front.
+    const at = BUS_DOORS[c.off > 0 ? 1 : 0];
+    if (c.doors > 0.8) h.door(o.x + fx * at - fz * kerb, o.z + fz * at + fx * kerb, o);
     c.exit -= dt;
     if (c.off > 0 && c.exit <= 0) {
-      // Out through the back, in through the front.
-      c.off = people.alight(h, 1, o) ? c.off - 1 : 0;
+      c.off = people.alight(h, 0, o) ? c.off - 1 : 0;
       c.exit = 0.7;
     }
     const done = c.off <= 0 && (!h.waiting || o.riders >= ROOM.bus);
-    if ((done && c.dwell > 3) || c.dwell > 11) {
+    if ((done && c.dwell > 3) || c.dwell > 16) {
       c.halt = null;
       c.dwell = -1;
     }
@@ -603,9 +731,16 @@ export class Traffic {
     const { node } = j;
     if (j.rail && env.railClosed(node)) return false;
     let group = 0;
+    let lit = false;
     if (j.signal) {
-      group = j.arms.find((a) => a.line === c.line && a.start === c.dir < 0)!.group;
-      if (signalPhase(this.world.seed, node.id, env.time) !== group) return false;
+      const k = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
+      group = j.arms[k]!.group;
+      lit = this.world.lit(node, k);
+      if (lit) {
+        // Whoever has a light can rely on it.
+        c.blind = false;
+        if (signalPhase(this.world.seed, node.id, env.time) !== group) return false;
+      }
     }
     const next = c.next!;
     const out = this.clear(next, c.nextDir, false);
@@ -626,12 +761,12 @@ export class Traffic {
       }
       if (o.ahead !== node || !o.next || (o.line === c.line && o.dir === c.dir && o.lane === c.lane)) continue;
       if (o.turn >= 0) {
-        // Never while somebody is still on a path that crosses this one.
-        if (this.meets(c, o)) return false;
+        // Never while somebody is still on a path that crosses this one, except for those who do not look.
+        if ((!c.blind || o.crash > 0) && this.meets(c, o)) return false;
         continue;
       }
       // Turning left means waiting for those who come the other way.
-      if (j.signal && c.way < 0 && o.way >= 0 && c.waited < 9 && o.v > 2 && o.line !== c.line) {
+      if (lit && c.way < 0 && o.way >= 0 && c.waited < 9 && o.v > 2 && o.line !== c.line) {
         const arm = j.arms.find((a) => a.line === o.line && a.start === o.dir < 0);
         if (arm?.group === group && o.line.length - arm.clear - o.s < 16 && this.meets(c, o)) return false;
       }
@@ -669,9 +804,28 @@ export class Traffic {
       o.z = z;
       if (dx * dx + dz * dz > 1e-6) c.yaw = Math.atan2(dx, dz);
     }
-    o.setYaw(c.yaw);
+    o.setYaw(c.yaw + c.jolt);
     this.world.stage.moved(o);
   }
+}
+
+/** Do two vehicles touch? Each of them is a row of circles. */
+function touch(a: Car, b: Car): boolean {
+  const ra = (a.obj.arch.w * a.obj.sx) / 2;
+  const rb = (b.obj.arch.w * b.obj.sx) / 2;
+  const near = (ra + rb) * (ra + rb) * 0.8;
+  const ax = Math.sin(a.yaw) * (a.len / 2 - ra);
+  const az = Math.cos(a.yaw) * (a.len / 2 - ra);
+  const bx = Math.sin(b.yaw) * (b.len / 2 - rb);
+  const bz = Math.cos(b.yaw) * (b.len / 2 - rb);
+  for (let i = -1; i <= 1; i += 0.5) {
+    for (let j = -1; j <= 1; j += 0.5) {
+      const dx = a.obj.x + ax * i - b.obj.x - bx * j;
+      const dz = a.obj.z + az * i - b.obj.z - bz * j;
+      if (dx * dx + dz * dz < near) return true;
+    }
+  }
+  return false;
 }
 
 /** How many roads meet at a node. */

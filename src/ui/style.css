@@ -1582,6 +1582,14 @@ select {
     repeating-linear-gradient(90deg, transparent 0 0.35rem, var(--ink) 0.35rem 0.47rem) center / 100% 45% no-repeat;
 }
 
+.map-swatch.buses {
+  background:
+    radial-gradient(circle at 25% 50%, var(--chalk) 0 0.13rem, #c8402f 0.14rem 0.24rem, transparent 0.25rem),
+    radial-gradient(circle at 75% 50%, var(--chalk) 0 0.13rem, #c8402f 0.14rem 0.24rem, transparent 0.25rem),
+    linear-gradient(transparent 42%, #c8402f 42% 58%, transparent 58%),
+    #b4cfd8;
+}
+
 .map-swatch.been {
   background: repeating-linear-gradient(135deg, rgb(38 26 63 / 0.6) 0 1.5px, transparent 1.5px 7px) #cfe39a;
 }

@@ -299,7 +299,7 @@ describe('pedestrians and cars', () => {
 describe('bus stops', () => {
   const stop = (): { game: Game; halt: Halt; bus: Car } => {
     // Room to pull in from a distance, and clear of both junctions.
-    const { game, halt } = findHalt('bus', (h) => h.s >= 42 && h.line.length - h.s >= 22);
+    const { game, halt } = findHalt('bus', (h) => h.s >= 38 && h.line.length - h.s >= 22);
     const bus = driver(game, 'bus', halt.line, halt.side, halt.s - 20, halt.line.lanes - 1);
     return { game, halt, bus };
   };

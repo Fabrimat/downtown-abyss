@@ -17,6 +17,7 @@ const LAYER = { block: 0, river: 1, yard: 2, walk: 3, ballast: 3.4, sleeper: 3.6
 
 const ASPHALT = 0x5c606c;
 const MARKING = 0xf3efe2;
+const YELLOW = 0xf0c04a;
 const PAVING = 0xd8d0c0;
 const WATER = 0x2f94a3;
 const SAND = 0xead9a8;
@@ -369,6 +370,35 @@ function bar(g: Painter, x: number, z: number, dx: number, dz: number, s0: numbe
     SURFACE.plain,
     MARKING,
   );
+}
+
+/** The place of a bus at the kerb: a yellow frame with a zigzag in it. */
+export function paintStop(g: Painter, l: Line, side: number, s: number): void {
+  g.deck = true;
+  const out = side * (l.half - 0.18);
+  const into = side * (l.half - 2.75);
+  const from = s - 6.2;
+  const to = s + 6.2;
+  const line = (s0: number, o0: number, s1: number, o1: number): void => {
+    const p = along(l.pts, s0);
+    const q = along(l.pts, s1);
+    const ax = p[0] - p[3] * o0;
+    const az = p[1] + p[2] * o0;
+    const bx = q[0] - q[3] * o1;
+    const bz = q[1] + q[2] * o1;
+    const d = Math.hypot(bx - ax, bz - az) || 1;
+    const nx = (-(bz - az) / d) * 0.08;
+    const nz = ((bx - ax) / d) * 0.08;
+    g.piece([ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, ax - nx, az - nz], LAYER.mark, SURFACE.plain, YELLOW);
+  };
+  line(from, out, from, into);
+  line(to, out, to, into);
+  for (let k = 0; k < 4; k++) {
+    const a = from + ((to - from) * k) / 4;
+    const b = from + ((to - from) * (k + 1)) / 4;
+    line(a, into, b, into);
+    line(a, k % 2 ? into : out, b, k % 2 ? out : into);
+  }
 }
 
 /** Fills the wedge between the ends of the roads. */

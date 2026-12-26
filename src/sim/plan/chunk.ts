@@ -6,9 +6,10 @@
 import { hash, hash01 } from '../../core/rng';
 import { ARCH } from '../archetypes';
 import { CH } from '../terrain';
+import { routesOn, stopsOn } from './buses';
 import type { Area, Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
-import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintWalls, paved } from './ground';
+import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
 import type { Plan } from './plan';
@@ -83,6 +84,8 @@ class Shelf<T> {
 
 type Filled = ReturnType<typeof fillBlock>;
 
+const NONE: ReturnType<typeof stopsOn> = [];
+
 interface Box {
   x0: number;
   z0: number;
@@ -96,6 +99,8 @@ export class Cutter {
   private readonly boxes = new Shelf<Box>();
   private readonly stationsOf = new Shelf<number[]>();
   private readonly ways = new Shelf<Way>();
+  private readonly busesOf = new Shelf<ReturnType<typeof routesOn>>();
+  private readonly stopsOf = new Shelf<ReturnType<typeof stopsOn>>();
   private readonly around = new Shelf<Line[]>();
   private readonly knots = new Map<Node, Junction>();
   private version = 0;
@@ -135,6 +140,7 @@ export class Cutter {
     this.version = this.plan.version;
     this.knots.clear();
     this.around.clear();
+    this.busesOf.clear();
   }
 
   private fill(b: Block, area: Area): Filled {
@@ -168,6 +174,23 @@ export class Cutter {
       }
       return stations(this.plan, f).map((q) => q.id);
     }).includes(l.id);
+  }
+
+  /** Bus lines along a road. */
+  buses(l: Line): ReturnType<typeof routesOn> {
+    this.refresh();
+    return this.busesOf.get(l.id, () => routesOn(this.plan, l));
+  }
+
+  /** Bus stops along a road. */
+  halts(l: Line): ReturnType<typeof stopsOn> {
+    if (l.kind !== 'link' && l.kind !== 'street') return NONE;
+    this.refresh();
+    return this.stopsOf.get(l.id, () => {
+      this.junction(l.a);
+      this.junction(l.b);
+      return stopsOn(this.plan, l);
+    });
   }
 
   /** Middle lines of the platforms along these lines. */
@@ -218,6 +241,7 @@ export class Cutter {
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
       } else paintLine(g, l, plan.areaOf);
+      for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
     }
     for (const n of knots) paintNode(g, n);
     const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));
@@ -229,7 +253,7 @@ export class Cutter {
     const { items } = out;
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
     for (const l of near) {
-      const made = this.dressed.get(l.id, () => fillLine(l, seed, plan.areaOf));
+      const made = this.dressed.get(l.id, () => fillLine(l, seed, plan.areaOf, this.halts(l)));
       const first = new Map<number, number>();
       made.items.forEach((it, k) => {
         if (!here(it)) return;

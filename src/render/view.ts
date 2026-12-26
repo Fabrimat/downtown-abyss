@@ -31,6 +31,7 @@ import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim
 import type { Game } from '../sim/game';
 import { CH } from '../sim/terrain';
 import { signalPhase } from '../sim/signals';
+import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { DECAL, applyLook, cityMaterial, decalMaterial, markMaterial, ringMaterial, shaftMaterial, shared, wallUniforms, type LookColours } from './materials';
@@ -67,6 +68,8 @@ const SKY: readonly SkyKey[] = [
 ];
 
 const MAX_PUFFS = 220;
+/** Boxes for open doors and hazard lights. */
+const DOORS = 60;
 
 interface Puff {
   life: number;
@@ -110,13 +113,14 @@ export class View {
   /** Rings and targets that can be many times wider than the hole. */
   private readonly wide = new Decals(16, decalMaterial(), 24);
   private readonly water = new Water();
+  /** Open doors of buses, and the hazard lights of those who had an accident. */
+  private readonly doorMesh: InstancedMesh;
   private readonly puffMesh: InstancedMesh;
   private readonly puffs: Puff[] = [];
   private puffAt = 0;
   private readonly signalMesh: InstancedMesh;
   private readonly armMesh: InstancedMesh;
   private readonly armLand = new InstancedBufferAttribute(new Float32Array(32 * 4), 4);
-  private readonly doorMesh: InstancedMesh;
   /** The helicopter and the carrier, each with its rotors. */
   private readonly crafts: { group: Group; rotors: Mesh[] }[] = [];
   private readonly lidMesh: Mesh;
@@ -208,6 +212,12 @@ export class View {
     this.signalMesh.instanceColor.setUsage(DynamicDrawUsage);
     this.signalMesh.frustumCulled = false;
     this.scene.add(this.signalMesh);
+    this.doorMesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), DOORS);
+    this.doorMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.doorMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(DOORS * 3), 3);
+    this.doorMesh.instanceColor.setUsage(DynamicDrawUsage);
+    this.doorMesh.frustumCulled = false;
+    this.scene.add(this.doorMesh);
 
     // Light that falls out of open doors.
     this.doorMesh = new InstancedMesh(new BoxGeometry(1.25, 1.9, 0.06), new MeshBasicMaterial({ color: 0xffefb0 }), 40);
@@ -460,6 +470,16 @@ export class View {
       const a = Math.random() * TAU;
       const star = k % 2 === 0;
       this.puff(x, 1.2, z, star ? 0.26 : 0.5, star ? 0xffd84a : 0xfdf6e3, Math.cos(a) * 3.4, 2 + Math.random() * 2.5, Math.sin(a) * 3.4, 0.6, star ? 9 : 0, star ? 1 : 1.6);
+    }
+  }
+
+  /** Two cars met. A cloud, a few stars, and nobody gets hurt. */
+  crash(x: number, z: number): void {
+    for (let k = 0; k < (this.reducedMotion ? 6 : 16) * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      const star = k % 3 === 0;
+      const v = star ? 5 : 2.6;
+      this.puff(x, 1.1, z, star ? 0.42 : 1.1, star ? 0xffd84a : k % 3 === 1 ? 0xf4efe4 : 0xc9c4ba, Math.cos(a) * v, star ? 4 + Math.random() * 3 : 1.4, Math.sin(a) * v, star ? 0.8 : 1, star ? 10 : -0.6, star ? 1 : 2);
     }
   }
 
@@ -740,6 +760,7 @@ export class View {
     this.armMesh.instanceMatrix.needsUpdate = true;
     this.armLand.needsUpdate = m > 0;
 
+    this.vehicles(g, dt);
     this.aircraft(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
@@ -753,6 +774,63 @@ export class View {
       b.mesh.scale.set(s, s, s);
       b.mesh.position.set(lerp(b.x0, b.x1, t) - origin.x, lerp(this.ground(b.x0, b.z0), this.ground(b.x1, b.z1), t) + 2.5 * (1 - t) + 4 * t * (1 - t) * (4 + b.r * 2), lerp(b.z0, b.z1, t) - origin.z);
     }
+  }
+
+  private steam = 0;
+
+  /** Doors, and what blinks and steams after a crash. */
+  private vehicles(g: Game, dt: number): void {
+    const mat = this.doorMesh.instanceMatrix.array as Float32Array;
+    const col = this.doorMesh.instanceColor!.array as Float32Array;
+    let n = 0;
+    this.steam += dt;
+    const puff = this.steam > 0.22;
+    if (puff) this.steam = 0;
+    const blink = g.time % 0.8 < 0.4;
+    for (const c of g.traffic.cars) {
+      if (!c.active || (c.doors <= 0 && c.crash <= 0)) continue;
+      const o = c.obj;
+      const yaw = 2 * Math.atan2(o.qy, o.qw);
+      const sin = Math.sin(yaw);
+      const cos = Math.cos(yaw);
+      const y = this.ground(o.x, o.z);
+      /** A box beside the vehicle: `u` to its left, `f` to the front. */
+      const box = (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
+        if (n >= DOORS) return;
+        const i = n * 16;
+        mat.fill(0, i, i + 16);
+        mat[i] = cos * wide;
+        mat[i + 2] = -sin * wide;
+        mat[i + 5] = high;
+        mat[i + 8] = sin * long;
+        mat[i + 10] = cos * long;
+        mat[i + 12] = o.x + cos * u + sin * f - origin.x;
+        mat[i + 13] = y + h;
+        mat[i + 14] = o.z - sin * u + cos * f - origin.z;
+        mat[i + 15] = 1;
+        col[n * 3] = red;
+        col[n * 3 + 1] = green;
+        col[n * 3 + 2] = blue;
+        n++;
+      };
+      const half = o.arch.w / 2;
+      if (c.doors > 0) {
+        for (const at of BUS_DOORS) {
+          // Light from inside, and the two wings that slide apart.
+          box(-half, at, 1.35, 0.06, 2.1, 1.3 * c.doors, 1, 0.83, 0.5);
+          for (const side of [-1, 1]) box(-half - 0.07, at + side * (0.32 + 0.62 * c.doors), 1.35, 0.05, 2.1, 0.6, 0.1, 0.13, 0.2);
+        }
+      }
+      if (c.crash > 0) {
+        if (blink) for (const u of [-half + 0.2, half - 0.2]) for (const f of [-c.len / 2, c.len / 2]) box(u, f, 0.75, 0.34, 0.22, 0.12, 1, 0.55, 0.05);
+        if (puff && !this.reducedMotion) this.puff(o.x + sin * c.len * 0.4, 1.2, o.z + cos * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
+      }
+    }
+    this.doorMesh.count = n;
+    this.doorMesh.visible = n > 0;
+    if (n === 0) return;
+    this.doorMesh.instanceMatrix.needsUpdate = true;
+    this.doorMesh.instanceColor!.needsUpdate = true;
   }
 
   private smoke = 0;

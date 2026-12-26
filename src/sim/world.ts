@@ -5,6 +5,7 @@ import { Lens } from './lens';
 import { Cutter, type Tile } from './plan/chunk';
 import type { Area } from './plan/face';
 import { Land } from './plan/land';
+import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
@@ -129,6 +130,8 @@ export class World {
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
   private readonly queue: number[] = [];
+  /** Where the traffic light for each arm of a junction stands. */
+  private readonly lamps = new Map<number, { chunk: Chunk; item: number }>();
   private lastX = NaN;
   private lastZ = NaN;
   private lastRadius = 0;
@@ -171,6 +174,12 @@ export class World {
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
+  }
+
+  /** Does the traffic light for this arm still stand? Out of sight they all do. */
+  lit(node: Node, arm: number): boolean {
+    const l = this.lamps.get(node.id * 8 + arm);
+    return !l || l.chunk.objs[l.item] !== null;
   }
 
   /** Removes an object for good. */
@@ -317,6 +326,7 @@ export class World {
       o.index = i;
       chunk.objs.push(o);
     }
+    for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {
       if (!chunk.objs[s.item]) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
@@ -336,6 +346,7 @@ export class World {
   private unload(c: Chunk): void {
     this.chunks.delete(c.key);
     for (const h of c.halts) h.gone = true;
+    for (const s of c.data.signals) this.lamps.delete(s.node.id * 8 + s.arm);
     for (const o of c.objs) {
       if (!o) continue;
       o.chunk = null;

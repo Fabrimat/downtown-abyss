@@ -2,6 +2,7 @@
  * Finds places of the plan for the tests that need a particular one. Everything is searched from
  * fixed points outwards, so every run finds the same place.
  */
+import { stopsOn } from '../src/sim/plan/buses';
 import { ARCH } from '../src/sim/archetypes';
 import { Game, NO_HOOKS, type GameHooks } from '../src/sim/game';
 import type { Halt } from '../src/sim/halts';
@@ -78,7 +79,7 @@ export function walker(game: Game, x: number, z: number): Walker {
 
 export function driver(game: Game, key: 'car' | 'bus', line: Line, dir: number, s: number, lane = 0): Car {
   const c = game.traffic.cars.find((k) => !k.active)!;
-  Object.assign(c, { active: true, line, dir, lane, s, v: 7, len: ARCH[key].d, top: 9, next: null, turn: -1, waited: 0, hunter: false, halt: null, looked: false, dwell: -1, pull: 0, swing: 0, held: 0, blocked: 0, shock: 0, honk: 0 });
+  Object.assign(c, { active: true, line, dir, lane, s, v: 7, len: ARCH[key].d, top: 9, next: null, turn: -1, waited: 0, hunter: false, halt: null, looked: false, dwell: -1, pull: 0, swing: 0, held: 0, blocked: 0, shock: 0, honk: 0, route: null, leg: -1, doors: 0, blind: false, quick: false, crash: 0, jolt: 0, spared: 0 });
   c.obj = game.world.spawn(ARCH[key], 0, 0, 0, 1, 1, 1, 0, State.Driven);
   c.obj.riders = key === 'bus' ? 9 : 1;
   // A step of no time puts it in its lane.
@@ -173,7 +174,8 @@ export function findHalt(kind: 'bus' | 'rail', fits: (h: Halt) => boolean = () =
   for (let seed = 1; seed < 20; seed++) {
     const world = new World(seed);
     for (const l of linesAround(world, 0, 0, 14)) {
-      if (kind === 'rail' ? l.kind !== 'rail' || !world.cutter.station(l) : l.kind !== 'street' && l.kind !== 'link') continue;
+      // The plan knows where stops are, long before a city stands there.
+      if (kind === 'rail' ? l.kind !== 'rail' || !world.cutter.station(l) : l.kind === 'rail' || stopsOn(world.plan, l).length === 0) continue;
       const [x, z, dx, dz] = along(l.pts, l.length / 2);
       // Beside the line, so that the hole is in nobody's way.
       const game = empty({ seed, x: x - dz * 28, z: z + dx * 28 });

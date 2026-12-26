@@ -261,6 +261,10 @@ function boot(): void {
     honk(x, z) {
       if (mode === 'play') ears.honk(game, x, z);
     },
+    crashed(x, z, v) {
+      view.crash(x, z);
+      if (mode === 'play' && near(x, z)) sound.crash(v > 6);
+    },
     closing(on) {
       if (on && mode === 'play') buzz([40, 60, 40]);
     },

@@ -3,7 +3,7 @@
  * open. Streets and districts are painted into tiles, a few per frame, and every tile is
  * given back when the map closes, so looking around costs no lasting memory.
  */
-import { clamp } from '../core/math';
+import { TAU, clamp } from '../core/math';
 import { MARGIN, Survey, appetite, arrival, cover, distanceText, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
@@ -76,6 +76,7 @@ interface Plate {
   roads: Map<number, Path2D>;
   rails: Path2D;
   contours: Path2D;
+  bus: { colour: string; way: Path2D; stops: Path2D } | null;
 }
 
 function trace(path: Path2D, p: Pts): void {
@@ -84,7 +85,7 @@ function trace(path: Path2D, p: Pts): void {
 }
 
 function plateOf(s: Sheet): Plate {
-  const plate: Plate = { areas: new Map(), fields: new Path2D(), rivers: new Map(), roads: new Map(), rails: new Path2D(), contours: new Path2D() };
+  const plate: Plate = { areas: new Map(), fields: new Path2D(), rivers: new Map(), roads: new Map(), rails: new Path2D(), contours: new Path2D(), bus: null };
   const on = <K>(m: Map<K, Path2D>, key: K): Path2D => {
     let p = m.get(key);
     if (!p) m.set(key, (p = new Path2D()));
@@ -100,6 +101,17 @@ function plateOf(s: Sheet): Plate {
   for (let k = 0; k < c.length; k += 4) {
     plate.contours.moveTo(c[k]!, c[k + 1]!);
     plate.contours.lineTo(c[k + 2]!, c[k + 3]!);
+  }
+  if (s.bus) {
+    const way = new Path2D();
+    const stops = new Path2D();
+    for (const w of s.bus.ways) trace(way, w);
+    const p = s.bus.stops;
+    for (let k = 0; k < p.length; k += 2) {
+      stops.moveTo(p[k]! + 6, p[k + 1]!);
+      stops.arc(p[k]!, p[k + 1]!, 6, 0, TAU);
+    }
+    plate.bus = { colour: `#${s.bus.tint.toString(16).padStart(6, '0')}`, way, stops };
   }
   return plate;
 }
@@ -520,6 +532,7 @@ export class CityMap {
     row(drawn('roads'), 'Avenue and street');
     row(drawn('contours'), 'Rising ground, 15 m a line');
     row(drawn('rails'), 'Railway');
+    row(drawn('buses'), 'Bus line, with its stops');
     row(el('span', 'map-swatch station', sign(MAP_PATH.station)), 'Station');
     row(drawn('been'), 'You have been here');
     row(el('span', 'map-swatch you'), 'You, and where you are heading');
@@ -787,6 +800,20 @@ export class CityMap {
         // Lanes disappear first when the map gets smaller.
         ctx.lineWidth = Math.max(half * 2, thin * (half < 3 ? 0.8 : half < 5 ? 1.2 : 2.4));
         ctx.stroke(path);
+      }
+    }
+    // Bus lines only where the streets are wide enough to tell them apart.
+    if (level > 0) {
+      for (const p of plates) {
+        if (!p.bus) continue;
+        ctx.strokeStyle = p.bus.colour;
+        ctx.lineWidth = Math.max(1.8, thin * 1.7);
+        ctx.stroke(p.bus.way);
+        if (level < 2) continue;
+        ctx.fillStyle = CHALK;
+        ctx.lineWidth = Math.max(2.4, thin * 1.7);
+        ctx.fill(p.bus.stops);
+        ctx.stroke(p.bus.stops);
       }
     }
     // Across the line: sleepers. Along it: the track.
