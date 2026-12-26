@@ -146,6 +146,8 @@ export class Cutter {
   private fill(b: Block, area: Area): Filled {
     return this.blocks.get(b.id, () => {
       const c = this.box(b.id, b.pts);
+      // Whether a street ends at a corner is only certain once all faces around it are there.
+      for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
       return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)));
     });
   }
@@ -253,7 +255,11 @@ export class Cutter {
     const { items } = out;
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
     for (const l of near) {
-      const made = this.dressed.get(l.id, () => fillLine(l, seed, plan.areaOf, this.halts(l)));
+      const made = this.dressed.get(l.id, () => {
+        this.junction(l.a);
+        this.junction(l.b);
+        return fillLine(l, seed, plan.areaOf, this.halts(l));
+      });
       const first = new Map<number, number>();
       made.items.forEach((it, k) => {
         if (!here(it)) return;

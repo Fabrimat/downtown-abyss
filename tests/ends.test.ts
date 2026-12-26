@@ -62,3 +62,33 @@ test('no road and no railway ends in nothing', () => {
   expect(circles).toBeGreaterThan(20);
   expect(buffers).toBeGreaterThan(5);
 }, 240_000);
+
+test('what stands in a square does not depend on what is known around it', () => {
+  const bad: string[] = [];
+  let looked = 0;
+  for (const seed of [1, 7, 11, 334, 1234, 2001]) {
+    const known = new Plan(seed);
+    for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) known.face(i, j);
+    const all = new Cutter(known, new Land(known));
+    const squares = new Set<string>();
+    // Squares in the middle of blocks where a corner looks different while the other side of a border is unknown.
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) {
+      const f = known.face(i, j);
+      for (const b of f.net.blocks) {
+        const own = Math.floor(b.id / 16384);
+        const open = (n: Node): boolean => n.lines.filter((l) => ROADS[l.kind] && (l.left === b || l.right === b || Math.floor(l.id / 16384) === own)).length === 1;
+        if (!b.ring.some((s) => [s.line.a, s.line.b].some((n) => open(n) !== turning(n) && !n.lines.some((l) => l.kind === 'rail')))) continue;
+        for (let k = 0; k < b.pts.length; k += 2) squares.add(`${Math.floor(b.pts[k]! / CH)},${Math.floor(b.pts[k + 1]! / CH)}`);
+      }
+    }
+    for (const at of [...squares].slice(0, 40)) {
+      const [cx, cz] = at.split(',').map(Number) as [number, number];
+      const plan = new Plan(seed);
+      const tell = (c: Cutter): string => c.cut(cx, cz).items.map((i) => `${i.arch.key} ${i.x.toFixed(2)} ${i.z.toFixed(2)}`).join();
+      if (tell(new Cutter(plan, new Land(plan))) !== tell(all)) bad.push(`seed ${seed} square ${cx},${cz}`);
+      looked++;
+    }
+  }
+  expect(looked).toBeGreaterThan(20);
+  expect(bad).toEqual([]);
+}, 240_000);
