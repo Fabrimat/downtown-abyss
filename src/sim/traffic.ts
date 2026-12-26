@@ -31,7 +31,7 @@ export const BUS_DOORS = [3.4, -0.6] as const;
 const POINTS = 10;
 const APART = 2.3;
 /** Share of drivers who do not look where a traffic light is missing, and how many of them still brake in time. */
-const BLIND = 0.4;
+const BLIND = 0.1;
 const QUICK = 0.55;
 /** Accidents at the same time. */
 const CRASHES = 2;

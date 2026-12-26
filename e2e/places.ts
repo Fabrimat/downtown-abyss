@@ -6,7 +6,8 @@
  * Names: an area ('park', 'harbour', ...), a slope with houses ('hill', 'hill-suburbs', ...),
  * 'flat', 'summit', 'flank' (east of a summit, so uphill is west), 'foot', 'shore-edge' (bank of a
  * lake or of the sea, water to one side), 'open' (open water), 'bridge', 'coast', 'port', 'quay',
- * 'station' (beside the line), 'crossing' (a level crossing).
+ * 'station' (beside the line), 'crossing' (a level crossing), 'stop' (a bus stop, seen from across the road), 'lights' (a
+ * junction with traffic lights).
  */
 import type { Page } from '@playwright/test';
 import { CH, WATER } from '../src/sim/terrain';
@@ -48,7 +49,7 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     world: {
       land: { high(cx: number, cz: number): number; low(cx: number, cz: number): number; rise(x: number, z: number): number; ground(x: number, z: number): number };
       cutter: {
-        cut(cx: number, cz: number): { items: { arch: { cat: string } }[] };
+        cut(cx: number, cz: number): { items: { arch: { cat: string } }[]; stops: { line: Line; side: number }[]; signals: { node: Node }[] };
         areaAt(x: number, z: number): string | null;
         junction(n: Node): { rail: boolean; arms: unknown[] };
         station(l: Line): unknown;
@@ -176,6 +177,21 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     }
   };
 
+  const street = (name: 'stop' | 'lights'): void => {
+    for (const [cx, cz] of rings(1, 40)) {
+      const c = cutter.cut(cx, cz);
+      if (name === 'lights' && c.signals[0]) return put(name, c.signals[0].node.x + 13, c.signals[0].node.z + 13);
+      if (name === 'stop') {
+        for (const { line, side } of c.stops) {
+          const k = (line.pts.length >> 2) * 2;
+          const [x0, z0, x1, z1] = [line.pts[k - 2]!, line.pts[k - 1]!, line.pts[k]!, line.pts[k + 1]!];
+          // Buses there drive west, so the shelter stands on the far side of the road.
+          if (((x1 - x0) * side) / Math.hypot(x1 - x0, z1 - z0) < -0.75) return put(name, x1, z1 + 9);
+        }
+      }
+    }
+  };
+
   const rails = (name: 'station' | 'crossing'): void => {
     for (const reach of [700, 1600, 3200]) {
       const lines = plan
@@ -217,6 +233,7 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     } else if (name === 'shore-edge' || name === 'open') water();
     else if (name === 'bridge' || name === 'coast' || name === 'port') link(name);
     else if (name === 'quay') quay();
+    else if (name === 'stop' || name === 'lights') street(name);
     else if (name === 'station' || name === 'crossing') rails(name);
     else middle(name);
   }

@@ -1,11 +1,11 @@
 /**
- * Short picture series of the living city: crossings, accidents, buses, stations and freight.
+ * Short picture series of the living city: crossings, accidents, buses, stations, freight and junctions without lights.
  * Output goes to shots/life-*.png, one frame after the other. LIFE picks some of the scenes.
  */
 import { expect, test } from '@playwright/test';
 import { places } from './places';
 
-type Scene = 'crossing' | 'accident' | 'bus' | 'station' | 'freight' | 'spill';
+type Scene = 'crossing' | 'accident' | 'bus' | 'station' | 'freight' | 'spill' | 'dark';
 
 const SCENES: { name: Scene; frames: number; every: number; mass: number }[] = [
   { name: 'crossing', frames: 4, every: 1.6, mass: 14 },
@@ -14,6 +14,7 @@ const SCENES: { name: Scene; frames: number; every: number; mass: number }[] = [
   { name: 'station', frames: 6, every: 2, mass: 14 },
   { name: 'freight', frames: 4, every: 0.7, mass: 700 },
   { name: 'spill', frames: 5, every: 0.7, mass: 5200 },
+  { name: 'dark', frames: 5, every: 3, mass: 14 },
 ];
 
 interface Obj {
@@ -41,7 +42,8 @@ interface Hook {
     time: number;
     seed: number;
     people: { list: { active: boolean; over: object | null; mode: string; obj: Obj }[]; onKnock(x: number, z: number): void };
-    traffic: { cars: { active: boolean; dwell: number; halt: Halt | null; obj: Obj }[] };
+    traffic: { onCrash(x: number, z: number, v: number): void; cars: { active: boolean; dwell: number; halt: Halt | null; obj: Obj & { qy: number; qw: number } }[] };
+    world: { destroy(o: Obj): void; chunks: Map<number, { objs: (Obj | null)[]; data: { signals: { item: number }[] } }> };
     trains: { list: Train[] };
   };
   view: { reset(g: unknown): void; render(g: unknown, dt: number): void };
@@ -58,9 +60,10 @@ for (const s of SCENES) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`./?debug&nosw&fixed&seed=7&mass=${s.mass}`);
-    // Rail scenes start next to the closest station.
+    // Some scenes need a particular place.
     const rail = s.name === 'station' || s.name === 'freight' || s.name === 'spill';
-    const start = rail ? (await places(page, ['station']))['station']! : null;
+    const place = rail ? 'station' : s.name === 'bus' ? 'stop' : s.name === 'dark' ? 'lights' : null;
+    const start = place ? (await places(page, [place]))[place]! : null;
     await page.getByText('Hunger', { exact: true }).click();
     await page.getByRole('button', { name: 'Open up' }).click();
     const found = await page.evaluate(([scene, at]) => {
@@ -83,17 +86,29 @@ for (const s of SCENES) {
       const knock = g.people.onKnock;
       g.people.onKnock = (x, z) => {
         knock(x, z);
-        hit = { x, z };
+        if (scene === 'accident') hit = { x, z };
+      };
+      const crash = g.traffic.onCrash;
+      g.traffic.onCrash = (x, z, v) => {
+        crash(x, z, v);
+        if (scene === 'dark') hit = { x, z };
       };
       for (let k = 0; k < 30 * 240; k++) {
+        // As if every light around had been swallowed.
+        if (scene === 'dark' && k % 30 === 0) for (const c of g.world.chunks.values()) for (const { item } of c.data.signals) if (c.objs[item]) g.world.destroy(c.objs[item]);
         step();
         const near = (o: Obj): boolean => Math.hypot(o.x - g.hole.x, o.z - g.hole.z) < g.range * 0.9;
         if (scene === 'accident' && hit && near(hit)) return go((hit as Obj).x - 2, (hit as Obj).z + 9), true;
+        if (scene === 'dark' && hit && near(hit)) return go((hit as Obj).x + 2, (hit as Obj).z + 9), true;
         if (scene === 'crossing') {
           const list = g.people.list.filter((w) => w.active && w.over && w.mode === 'walk' && near(w.obj));
           for (const w of list) if (list.filter((q) => Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z) < 14).length > 2) return go(w.obj.x + 9, w.obj.z + 12), true;
         }
-        if (scene === 'bus') for (const c of g.traffic.cars) if (c.active && c.dwell > 0 && c.dwell < 0.3 && c.halt!.waiting && near(c.obj)) return go(c.obj.x + 7, c.obj.z + 11), true;
+        if (scene === 'bus') for (const c of g.traffic.cars) if (c.active && c.dwell > 0 && c.dwell < 0.3 && c.halt?.waiting && near(c.obj)) {
+          // Its stop has to be on the far side, or the bus and the houses hide it. Any closer and the driver would flee.
+          const yaw = 2 * Math.atan2(c.obj.qy, c.obj.qw);
+          if (Math.sin(yaw) < -0.6) return go(c.obj.x + 2, c.obj.z + 12.5), true;
+        }
         for (const t of g.trains.list) {
           if (!t.active) continue;
           const [head, next] = t.cars as [Obj, Obj];
@@ -116,7 +131,7 @@ for (const s of SCENES) {
     }, [s.name, start] as const);
     expect(found, 'the scene took place').toBe(true);
     // The script chooses nothing, so the level cards would stay in front of every picture.
-    await page.addStyleTag({ content: '.screen { display: none !important }' });
+    await page.addStyleTag({ content: '.screen, .hud { display: none !important }' });
     for (let k = 0; k < s.frames; k++) {
       await page.evaluate(
         ([first, every]) => {

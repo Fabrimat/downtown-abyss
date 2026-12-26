@@ -115,6 +115,8 @@ export class View {
   private readonly water = new Water();
   /** Open doors of buses, and the hazard lights of those who had an accident. */
   private readonly doorMesh: InstancedMesh;
+  /** Doors of buses, and hazard lights. */
+  private readonly vehicleMesh: InstancedMesh;
   private readonly puffMesh: InstancedMesh;
   private readonly puffs: Puff[] = [];
   private puffAt = 0;
@@ -212,12 +214,12 @@ export class View {
     this.signalMesh.instanceColor.setUsage(DynamicDrawUsage);
     this.signalMesh.frustumCulled = false;
     this.scene.add(this.signalMesh);
-    this.doorMesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), DOORS);
-    this.doorMesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.doorMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(DOORS * 3), 3);
-    this.doorMesh.instanceColor.setUsage(DynamicDrawUsage);
-    this.doorMesh.frustumCulled = false;
-    this.scene.add(this.doorMesh);
+    this.vehicleMesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), DOORS);
+    this.vehicleMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.vehicleMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(DOORS * 3), 3);
+    this.vehicleMesh.instanceColor.setUsage(DynamicDrawUsage);
+    this.vehicleMesh.frustumCulled = false;
+    this.scene.add(this.vehicleMesh);
 
     // Light that falls out of open doors.
     this.doorMesh = new InstancedMesh(new BoxGeometry(1.25, 1.9, 0.06), new MeshBasicMaterial({ color: 0xffefb0 }), 40);
@@ -780,8 +782,8 @@ export class View {
 
   /** Doors, and what blinks and steams after a crash. */
   private vehicles(g: Game, dt: number): void {
-    const mat = this.doorMesh.instanceMatrix.array as Float32Array;
-    const col = this.doorMesh.instanceColor!.array as Float32Array;
+    const mat = this.vehicleMesh.instanceMatrix.array as Float32Array;
+    const col = this.vehicleMesh.instanceColor!.array as Float32Array;
     let n = 0;
     this.steam += dt;
     const puff = this.steam > 0.22;
@@ -826,11 +828,11 @@ export class View {
         if (puff && !this.reducedMotion) this.puff(o.x + sin * c.len * 0.4, 1.2, o.z + cos * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
       }
     }
-    this.doorMesh.count = n;
-    this.doorMesh.visible = n > 0;
+    this.vehicleMesh.count = n;
+    this.vehicleMesh.visible = n > 0;
     if (n === 0) return;
-    this.doorMesh.instanceMatrix.needsUpdate = true;
-    this.doorMesh.instanceColor!.needsUpdate = true;
+    this.vehicleMesh.instanceMatrix.needsUpdate = true;
+    this.vehicleMesh.instanceColor!.needsUpdate = true;
   }
 
   private smoke = 0;

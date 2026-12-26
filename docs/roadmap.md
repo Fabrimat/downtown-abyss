@@ -7,7 +7,7 @@ What is planned, in this order. Every stage ends with something that can be play
 | 1 | The first playable city, relaxed runs, the city map, updates that arrive by themselves | Done |
 | 2 | The helicopter can be caught, and full attention ends in Operation Cork | Done |
 | 3 | A new world: curved streets, districts with shapes of their own, rivers, lakes and sea, hills and mountains, curved railways | Done |
-| 4 | Buses that run a line and serve their stops, traffic lights that stop working once swallowed | Next |
+| 4 | Buses that run a line and serve their stops, traffic lights that stop working once swallowed | In review |
 | 5 | Many more mutations, with rarities, upgrades and a collection | In progress |
 | 6 | New sounds and music, and everything offline after one visit | Done |
 | 7 | Seasons: every run begins in the next one | Prototype |

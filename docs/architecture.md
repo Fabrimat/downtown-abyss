@@ -58,7 +58,9 @@ High up the camera pulls back and looks further towards the horizon (`climb` in 
 
 Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
 
-Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it. Trains brake for stations and wrecks, and close the level crossings they approach.
+Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it, except whether it still stands. A light belongs to one approach of a junction. Where it was swallowed, drivers on that approach have to look for themselves, and some do not: only they can cause a crash. A crash holds both vehicles for some seconds and then lets them go one after the other, so every junction clears by itself.
+
+Buses drive closed lines that the plan lays along larger roads (`plan/buses.ts`), one for each piece of the plan that has room for it. The plan also decides where the stops are, so the street, the map and the drivers agree on them without a word. A bus that is forced off its line looks for the way back. Trains brake for stations and wrecks, and close the level crossings they approach.
 
 ### Nothing comes or goes in the picture
 
