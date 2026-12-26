@@ -652,7 +652,8 @@ def finish(x, loop, loud):
 def main():
     out = sys.argv[1]
     only = sys.argv[2:]
-    # The office machines are instruments of the band too, so they come first.
+    # The office machines are instruments of the band too, so they come first. These are their clips.
+    OFFICE = dict(type=('406241',), ding=('406243', '433596'), stamp=('386226', '427393', '433598'))
     names = [n for n in ('type', 'ding', 'stamp') if n in MAKE] + [n for n in MAKE if n not in ('type', 'ding', 'stamp')]
     listing = json.load(open(f'{out}/effects.json')) if only and os.path.exists(f'{out}/effects.json') else {}
     rows = []
@@ -662,8 +663,9 @@ def main():
         f, kind, loop, loud = MAKE[name]
         used.clear()
         takes = f()
-        if any(b in ('type', 'ding', 'stamp') for b in f.__code__.co_consts if isinstance(b, str)):
-            used.update(('406241', '406243', '386226'))
+        for b in f.__code__.co_consts:
+            if isinstance(b, str):
+                used.update(OFFICE.get(b, ()))
         for i, x in enumerate(takes):
             x = finish(x, loop, loud)
             lib.write(f'{out}/{name}-{i}.wav', x)

@@ -6,21 +6,42 @@ const VERSION = '__VERSION__';
 // The scope keeps two copies of the game on one host apart.
 const PREFIX = `downtown-abyss ${self.registration.scope} `;
 const CACHE = `${PREFIX}v2 ${VERSION}`;
-const FILES = __FILES__;
+/** Every file, with the start of the SHA-256 of what is in it. The page has a stamp instead: some hosts add to it. */
+const SUMS = __FILES__;
+const FILES = Object.keys(SUMS);
 
 const mine = async () => (await caches.keys()).filter((k) => k.startsWith(PREFIX));
 
 /** These names change with what is in the file, so an old copy is as good as a new one. */
 const named = (f) => f.startsWith('./assets/');
 
+/** Is this the file that was built, down to the last byte? */
+async function sound(f, r) {
+  if (!SUMS[f]) return true;
+  const sum = new Uint8Array(await crypto.subtle.digest('SHA-256', await r.clone().arrayBuffer()));
+  return SUMS[f] === Array.from(sum.subarray(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** A file that is here already. While mending, everything in this version's own copy counts. */
 async function kept(f, mending) {
   const from = mending ? [CACHE] : named(f) ? (await mine()).filter((k) => k.startsWith(`${PREFIX}v2 `)) : [];
   for (const k of from) {
     const hit = await (await caches.open(k)).match(f, { ignoreVary: true });
-    if (hit) return hit;
+    if (hit && (await sound(f, hit))) return hit;
   }
   return null;
+}
+
+/** One file from the host, exactly as it was built. */
+async function get(f, cache) {
+  const r = await fetch(new Request(f, { cache }));
+  if (!r.ok || r.redirected) throw new Error(`${f}: ${r.status}`);
+  // Some hosts answer with a page when a file is not there yet.
+  if (f !== './' && !f.endsWith('.html') && (r.headers.get('content-type') ?? '').includes('text/html')) throw new Error(`${f} is missing`);
+  if (await sound(f, r)) return r;
+  // The browser may have kept a damaged one from before.
+  if (cache !== 'reload') return get(f, 'reload');
+  throw new Error(`${f} is damaged`);
 }
 
 /** All or nothing: only when every file has arrived is anything stored. */
@@ -31,11 +52,7 @@ async function download(mending = false) {
       if (old) return old;
       // Past every cache on the way: hosts often say nothing about how long a file is good for. The page has just
       // loaded some of the named ones, so for those it is enough to ask whether they are still the same.
-      const r = await fetch(new Request(f, { cache: named(f) ? 'no-cache' : 'reload' }));
-      if (!r.ok || r.redirected) throw new Error(`${f}: ${r.status}`);
-      // Some hosts answer with a page when a file is not there yet.
-      if (f !== './' && !f.endsWith('.html') && (r.headers.get('content-type') ?? '').includes('text/html')) throw new Error(`${f} is missing`);
-      return r;
+      return get(f, named(f) ? 'no-cache' : 'reload');
     }),
   );
   // Caught in the middle of an upload: the page has to belong to these files.
@@ -46,13 +63,19 @@ async function download(mending = false) {
 
 async function whole() {
   const cache = await caches.open(CACHE);
-  return (await Promise.all(FILES.map((f) => cache.match(f, { ignoreVary: true })))).every(Boolean);
+  const all = await Promise.all(
+    FILES.map(async (f) => {
+      const hit = await cache.match(f, { ignoreVary: true });
+      return hit !== undefined && (await sound(f, hit));
+    }),
+  );
+  return all.every(Boolean);
 }
 
 /** What the page tells the player: no room, connection lost, or trouble at the host. */
 const reason = (error) => (error?.name === 'QuotaExceededError' ? 'full' : error instanceof TypeError ? 'lost' : 'host');
 
-/** Is the copy complete? If browsers have thrown away a part of it, gets that again. */
+/** Is the copy complete and undamaged? If not, gets what is missing again. */
 async function report(port) {
   if (await whole()) return port.postMessage('ready');
   port.postMessage('saving');

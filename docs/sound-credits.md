@@ -104,8 +104,8 @@ collection. The pages listed here are the original pages of the clips; the links
 | splatter.wav | MattLeschuck | https://freesound.org/s/402402/ | CC0 1.0 | splat |
 | Water splash | nilbul | https://freesound.org/s/404829/ | CC0 1.0 | water-l |
 | footsteps - ice 02.wav | Anthousai | https://freesound.org/s/405633/ | CC0 1.0 | crunch |
-| Typewriter keys_slow_near_mono.wav | _stubb | https://freesound.org/s/406241/ | CC0 1.0 | closed, music, notice |
-| Typewriter ding_near_mono.wav | _stubb | https://freesound.org/s/406243/ | CC0 1.0 | closed, music |
+| Typewriter keys_slow_near_mono.wav | _stubb | https://freesound.org/s/406241/ | CC0 1.0 | music, notice |
+| Typewriter ding_near_mono.wav | _stubb | https://freesound.org/s/406243/ | CC0 1.0 | music |
 | hit - wooden 03.wav | Anthousai | https://freesound.org/s/406271/ | CC0 1.0 | wood-s |
 | hit - wooden 01.wav | Anthousai | https://freesound.org/s/406273/ | CC0 1.0 | wood-s |
 | hit - wooden 05.wav | Anthousai | https://freesound.org/s/406277/ | CC0 1.0 | wood-s |
@@ -119,12 +119,12 @@ collection. The pages listed here are the original pages of the clips; the links
 | Water splash, emptying a bucket 8 | wormer2 | https://freesound.org/s/417992/ | CC0 1.0 | water-l |
 | clean wet gulps.wav | Wizage | https://freesound.org/s/418853/ | CC0 1.0 | eat-l, gulp |
 | paper_rustle_2.wav | StarTowerStudio | https://freesound.org/s/426815/ | CC0 1.0 | notice, paper, soft-s |
-| Tap on Wooden Table | zembacraftworks | https://freesound.org/s/427393/ | CC0 1.0 | music, stamp |
+| Tap on Wooden Table | zembacraftworks | https://freesound.org/s/427393/ | CC0 1.0 | closed, music, stamp |
 | Ambience : Nature South of France - 2 | SamuelGremaud | https://freesound.org/s/429181/ | CC0 1.0 | night |
 | bird_4.wav | 0b111 | https://freesound.org/s/431746/ | CC0 1.0 | bird, dawn |
 | Car Horn | Audy_Leonard | https://freesound.org/s/431841/ | CC0 1.0 | horn |
 | Typewriter BELL.wav | mincedbeats | https://freesound.org/s/433596/ | CC0 1.0 | music |
-| Typewriter Button SLIDE 2A.wav | mincedbeats | https://freesound.org/s/433598/ | CC0 1.0 | music, slide, stamp |
+| Typewriter Button SLIDE 2A.wav | mincedbeats | https://freesound.org/s/433598/ | CC0 1.0 | closed, music, slide, stamp |
 | Cork pop.wav | mfearnley | https://freesound.org/s/434143/ | CC0 1.0 | eat-l, eat-m, eat-s |
 
 ## Not recorded

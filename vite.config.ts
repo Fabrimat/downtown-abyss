@@ -69,7 +69,7 @@ function offline(): Plugin {
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
-          source: template.replace('__VERSION__', version).replace('__FILES__', JSON.stringify(list.map((f) => (f === 'index.html' ? './' : `./${f}`)))),
+          source: template.replace('__VERSION__', version).replace('__FILES__', JSON.stringify(Object.fromEntries([...contents].map(([f, source]) => (f === 'index.html' ? ['./', ''] : [`./${f}`, createHash('sha256').update(source).digest('hex').slice(0, 16)]))))),
         });
       },
     },

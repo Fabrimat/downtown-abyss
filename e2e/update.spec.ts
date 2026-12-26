@@ -19,7 +19,7 @@ let work = '';
 let server: Server;
 let home = '';
 /** What the host does with a request, instead of just answering it. */
-let trouble: (path: string) => 'fail' | 'cut' | 'page' | number | string | undefined = () => undefined;
+let trouble: (path: string) => 'fail' | 'cut' | 'page' | 'damaged' | number | string | undefined = () => undefined;
 let current = '';
 /** The host is gone. Browsers told to be offline still let their own requests for the worker through. */
 let down = false;
@@ -50,10 +50,12 @@ test.beforeAll(async () => {
       const t = trouble(path);
       if (typeof t === 'number') await new Promise((r) => setTimeout(r, t));
       else if (t === 'fail') return void res.writeHead(500).end();
-      else if (t && t !== 'cut' && t !== 'page') from = folder(t);
+      else if (t && t !== 'cut' && t !== 'page' && t !== 'damaged') from = folder(t);
       const file = join(from, path === '/' || t === 'page' ? 'index.html' : path);
       if (!existsSync(file)) return void res.writeHead(404).end();
       const body = readFileSync(file);
+      // The right length, and nonsense in the second half.
+      if (t === 'damaged') body.fill(0, body.length >> 1);
       // An old date and nothing else: browsers may keep such files for days.
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'text/plain', 'content-length': body.length, 'last-modified': 'Mon, 01 Jan 2024 00:00:00 GMT' });
       if (t !== 'cut') return void res.end(body);
@@ -401,6 +403,37 @@ test('a first download that fails says so, does not stop the game, and can be re
   await page.getByRole('button', { name: 'Back' }).tap();
   await page.getByRole('button', { name: 'Keep eating' }).tap();
   await expect.poll(() => read(page, (a) => a.sound.ready.length), { timeout: 40_000 }).toBe(3);
+});
+
+test('a damaged file is never kept, and one that got damaged is fetched again', async ({ page }) => {
+  serve('alpha');
+  trouble = (p) => (p.includes('music') ? 'damaged' : undefined);
+  await page.goto(home);
+  await version(page);
+  await expect(offlineLine(page)).toContainText('Not saved for offline play. The host did not send every file');
+  expect(await caches_(page)).toBe(0);
+  // Without a connection there is nothing to be sure about.
+  down = true;
+  await page.getByRole('button', { name: 'Check for updates' }).tap();
+  await expect(page.getByText('Could not reach the host')).toBeVisible();
+  down = false;
+  trouble = () => undefined;
+  await page.getByRole('button', { name: 'Try again' }).tap();
+  await expect(offlineLine(page)).toContainText('Ready to play offline', { timeout: 40_000 });
+  const zeros = (): Promise<number> => page.evaluate(async () => {
+    const cache = await caches.open((await caches.keys())[0]!);
+    const r = (await cache.keys()).find((k) => k.url.includes('music'))!;
+    return new Uint8Array(await (await cache.match(r))!.arrayBuffer()).slice(-1000).filter((b) => b === 0).length;
+  });
+  expect(await zeros()).toBeLessThan(900);
+  await page.evaluate(async () => {
+    const cache = await caches.open((await caches.keys())[0]!);
+    const r = (await cache.keys()).find((k) => k.url.includes('music'))!;
+    await cache.put(r, new Response(new Uint8Array(5000)));
+  });
+  expect(await zeros()).toBe(1000);
+  await page.reload();
+  await expect.poll(zeros, { timeout: 40_000 }).toBeLessThan(900);
 });
 
 test('a copy that has lost a file is mended', async ({ page }) => {

@@ -139,7 +139,11 @@ export class Updater {
       // Browsers forget about a worker whose very first download has failed.
       const alive = old !== null && (old.active ?? old.waiting ?? old.installing) !== null;
       if (alive) await old.update();
-      else await this.enrol();
+      else {
+        // What is left of that one knows nothing. If there cannot be a new one now, the host is asked directly.
+        this.registration = null;
+        await this.enrol();
+      }
       const r = this.registration;
       if (r) {
         const coming = r.installing ?? r.waiting;
