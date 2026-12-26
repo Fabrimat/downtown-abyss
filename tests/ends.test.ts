@@ -2,9 +2,10 @@
 import { expect, test } from 'vitest';
 import { Cutter } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
-import { ROADS, type Node } from '../src/sim/plan/net';
+import { ROADS, type Line, type Node } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
-import { away } from '../src/sim/plan/shape';
+import { TRACK } from '../src/sim/plan/rails';
+import { along, away } from '../src/sim/plan/shape';
 import { TURN, turning } from '../src/sim/plan/streets';
 import { CH } from '../src/sim/terrain';
 
@@ -61,6 +62,53 @@ test('no road and no railway ends in nothing', () => {
   // There are some of both, or the test would prove nothing.
   expect(circles).toBeGreaterThan(20);
   expect(buffers).toBeGreaterThan(5);
+}, 240_000);
+
+test('roads cross a railway as a whole, and railways meet only where they cross', () => {
+  const bad: string[] = [];
+  let crossings = 0;
+  let railways = 0;
+  for (const seed of SEEDS) {
+    const plan = new Plan(seed);
+    const cutter = new Cutter(plan, new Land(plan));
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) plan.face(i, j);
+    const nodes = new Set<Node>();
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const l of plan.lines(plan.face(i, j))) nodes.add(l.a).add(l.b);
+    for (const n of nodes) {
+      const at = `seed ${seed} at ${n.x.toFixed(0)},${n.z.toFixed(0)}`;
+      /** The way out along a line. */
+      const out = (l: Line): [number, number] => {
+        const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
+        return l.a === n ? [dx, dz] : [-dx, -dz];
+      };
+      const cos = (a: Line, b: Line): number => out(a)[0] * out(b)[0] + out(a)[1] * out(b)[1];
+      const rails = n.lines.filter((l) => l.kind === 'rail');
+      const roads = n.lines.filter((l) => ROADS[l.kind]);
+      if (rails.length === 0) continue;
+      // Whoever comes along one of them finds another straight ahead. The last one ends at its buffers.
+      if (rails.length > 1) for (const r of rails) if (!rails.some((q) => q !== r && cos(q, r) < -0.97)) bad.push(`${at}: a railway runs into another one, or has a corner`);
+      if (rails.length > 2) railways++;
+      if (roads.length === 0) continue;
+      crossings++;
+      if (rails.length !== 2 || roads.length !== 2) bad.push(`${at}: ${roads.length} roads meet ${rails.length} railways`);
+      else {
+        const [rx, rz] = out(rails[0]!);
+        const [ax, az] = out(roads[0]!);
+        const [bx, bz] = out(roads[1]!);
+        if ((ax * rz - az * rx) * (bx * rz - bz * rx) > 0) bad.push(`${at}: the road does not go on at the other side`);
+        const bend = 180 - (Math.acos(cos(roads[0]!, roads[1]!)) * 180) / Math.PI;
+        if (bend > 35) bad.push(`${at}: the road bends on the rails, ${bend.toFixed(0)} degrees`);
+        for (const l of roads) if (Math.abs(cos(l, rails[0]!)) > 0.77) bad.push(`${at}: ${l.kind} crosses at a sharp angle`);
+        const [dx, dz] = out(rails[0]!);
+        const { arms } = cutter.junction(n);
+        // Cars stop, and the barriers stand, clear of a train on either track.
+        for (const a of arms) if (Math.abs((a.dx * dz - a.dz * dx) * a.clear) < TRACK + 2) bad.push(`${at}: the barriers stand on the rails`);
+      }
+    }
+  }
+  expect(bad).toEqual([]);
+  expect(crossings).toBeGreaterThan(50);
+  expect(railways).toBeGreaterThan(3);
 }, 240_000);
 
 test('what stands in a square does not depend on what is known around it', () => {

@@ -5,6 +5,7 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { M, RAIL_OFF, type Link, type Macro, type Site } from './macro';
 import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { onward } from './rails';
 import { along, area2, away, centroid, curve, dist, inside, join, lengthOf, offset, reversed, slice, type Pts } from './shape';
 import { turning } from './streets';
 
@@ -460,9 +461,10 @@ export class FaceBuilder {
     };
     arm(north.link, east);
     arm(west.link, south);
-    // A railway that goes no further stops well before the streets, at its buffers.
+    // A railway that does not go straight on here stops well before the streets, or the railway
+    // that passes, at its buffers.
     const rails = hub.lines.filter((l) => l.kind === 'rail');
-    if (rails.length === 1) this.shorten(rails[0]!, hub, BUFFERS);
+    for (const l of rails.filter((r) => !onward(r, hub))) if (!this.shorten(l, hub, BUFFERS)) this.failed.push('buffers');
   }
 
   /** Takes the last metres of a line away. A border between two plots stays in its place. */
@@ -710,11 +712,14 @@ export class FaceBuilder {
     // Nodes on a link take one line from each side. What the other side does must not matter here.
     if (slot !== undefined && (slot !== 'street' || n.lines.some((l) => this.own.has(l)))) return false;
     let roads = 0;
+    // Over a railway the road goes straight on.
+    const rail = n.lines.some((l) => l.kind === 'rail');
     for (const l of n.lines) {
       if (l.kind === 'shore' || l.kind === 'open') return false;
       if (slot !== undefined && l.kind !== 'link') continue;
       const [, , ux, uz] = along(l.pts, l.a === n ? 0 : l.length);
-      if ((ux * dx + uz * dz) * (l.a === n ? 1 : -1) > 0.74) return false;
+      const same = (ux * dx + uz * dz) * (l.a === n ? 1 : -1);
+      if (same > (rail && ROADS[l.kind] ? -0.86 : 0.74)) return false;
       if (l.kind !== 'edge') roads++;
     }
     return roads < 4;
