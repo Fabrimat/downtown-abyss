@@ -95,6 +95,24 @@ test('keyboard: arrows move, space gulps, escape pauses', async ({ page }) => {
   await expect.poll(() => read(page, (a) => a.game.time)).toBeGreaterThan(time);
 });
 
+test('the sounds arrive after the start and are played, and the volumes are remembered', async ({ page }) => {
+  await start(page);
+  const sound = (): Promise<{ ready: string[]; started: number }> => page.evaluate(() => {
+    const { sound } = (window as never as { abyss: { sound: { ready: string[]; started: number } } }).abyss;
+    return { ready: [...sound.ready], started: sound.started };
+  });
+  await expect.poll(async () => (await sound()).ready, { timeout: 60_000 }).toEqual(['effects', 'places', 'music']);
+  const before = (await sound()).started;
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await sound()).started).toBeGreaterThan(before);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  for (const [name, value] of [['Effects', '30'], ['Music', '0'], ['Ambience', '85']] as const) await page.getByLabel(name).fill(value);
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  for (const [name, value] of [['Effects', '30'], ['Music', '0'], ['Ambience', '85']] as const) await expect(page.getByLabel(name)).toHaveValue(value);
+});
+
 test('hiding the tab pauses the run', async ({ page }) => {
   await start(page);
   await page.evaluate(() => {
@@ -282,13 +300,15 @@ test('plays offline and never talks to another host', async ({ page, context, ba
   page.on('request', (r) => {
     if (!r.url().startsWith(baseURL!) && !/^(data|blob):/.test(r.url())) foreign.push(r.url());
   });
-  await page.goto('./');
+  await page.goto('./?debug');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
   await context.setOffline(true);
   await page.reload();
   await page.getByRole('button', { name: 'Open up' }).tap();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  // With all of its sounds.
+  await expect.poll(() => page.evaluate(() => (window as never as { abyss: { sound: { ready: string[] } } }).abyss.sound.ready.length), { timeout: 60_000 }).toBe(3);
   await context.setOffline(false);
   const manifest = (await (await page.request.get('./manifest.webmanifest')).json()) as { icons: { src: string }[] };
   for (const i of manifest.icons) expect((await page.request.get(`./${i.src}`)).ok()).toBe(true);

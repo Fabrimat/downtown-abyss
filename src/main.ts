@@ -1,5 +1,6 @@
 import './ui/style.css';
-import { Sound } from './audio/audio';
+import { Ears } from './audio/ears';
+import { Sound } from './audio/sound';
 import { clamp } from './core/math';
 import { seedFromText } from './core/rng';
 import { Input } from './input';
@@ -10,7 +11,6 @@ import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
 import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks } from './sim/game';
-import { CH } from './sim/terrain';
 import { CityMap, type Goal } from './ui/map';
 import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, LESSONS, RELAXED_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
 import { Ui } from './ui/ui';
@@ -29,6 +29,7 @@ if (save.open) {
   storeSave(save);
 }
 const sound = new Sound();
+const ears = new Ears(sound);
 
 function fail(): void {
   const p = document.createElement('p');
@@ -62,11 +63,9 @@ function boot(): void {
   const autoplay = params.has('auto');
   const input = new Input(canvas);
   const want = { x: 0, z: 0 };
-  let beat = 0;
   /** Next step of the first run lessons. */
   let lesson = 0;
   let lessons = LESSONS(phone, false);
-  let bellWait = 0;
   /** Destination picked on the map. */
   let goal: Goal | null = null;
 
@@ -75,8 +74,7 @@ function boot(): void {
   };
 
   const spot = { x: 0, y: 0 };
-  /** Close enough to be heard. */
-  const near = (x: number, z: number): boolean => Math.hypot(x - game.hole.x, z - game.hole.z) < game.range * 0.55;
+  const from = (x: number, z: number): { side: number; far: number } => Ears.where(game, x, z);
   const hooks: GameHooks = {
     swallowed(o, points, mult, ratio, people) {
       const h = game.hole;
@@ -93,9 +91,8 @@ function boot(): void {
         view.bump(0.6);
       } else view.bump(0.12);
       if (mode !== 'play') return;
-      sound.swallow(ratio, game.chain.count);
+      sound.swallow({ key: o.arch.key, cat: o.arch.cat, need: o.need, ratio, chain: game.chain.count, people }, from(o.x, o.z));
       if (people > 0) {
-        sound.person(people);
         if (view.project(h.x, h.r * 0.4, h.z - h.r, spot)) ui.people(spot.x, spot.y - 34, people);
       }
       if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
@@ -109,36 +106,42 @@ function boot(): void {
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 4, 0xffe07a, 0.7);
       if (mode !== 'play') return;
       ui.shout('Square meal', `Five kinds in one sitting. +${bonus.toLocaleString('en')}`);
-      sound.meal();
+      sound.play('meal');
       buzz([20, 40, 20, 40, 40]);
     },
     levelUp(n) {
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 3, 0xffffff, 0.6);
       if (mode !== 'play') return;
-      sound.level();
+      sound.play('level');
       buzz(30);
       if (game.choice && !auto) {
+        sound.play('cards');
         input.release();
         ui.choose(n, game.choice, game.owned, game.gifted);
       }
     },
     gift() {
       if (mode !== 'play') return;
-      sound.level();
+      sound.play('notice');
       if (game.choice && !auto) {
+        sound.play('cards');
         input.release();
         ui.choose(game.level, game.choice, game.owned, true);
       }
     },
     menu(label) {
-      if (mode === 'play') ui.notice(`You can now swallow ${label}`, 'The city has been informed', 'yellow');
+      if (mode !== 'play') return;
+      sound.play('grow');
+      ui.notice(`You can now swallow ${label}`, 'The city has been informed', 'yellow');
     },
     district(d) {
-      if (mode === 'play') ui.notice(...DISTRICT_TEXT[d]);
+      if (mode !== 'play') return;
+      sound.play('paper');
+      ui.notice(...DISTRICT_TEXT[d]);
     },
     attention(n, up) {
       if (mode !== 'play') return;
-      sound.stamp();
+      sound.play('stamp');
       // The last step has an announcement of its own.
       if (up && n > 0 && n < 5) ui.notice('Department of Subsidence', ATTENTION_UP[n]!, 'pink');
       else if (!up && n < 1) ui.notice('Department of Subsidence', ATTENTION_DOWN, 'pink');
@@ -146,12 +149,13 @@ function boot(): void {
     cityEvent(e) {
       if (mode !== 'play') return;
       ui.notice(...EVENT_TEXT[e], 'yellow');
-      if (e === 'gravy') sound.trainHorn();
-      else if (e === 'rush') sound.horn();
-      else sound.level();
+      sound.play('notice');
+      if (e === 'gravy') sound.play('steam');
+      else if (e === 'rush') sound.play('horn');
+      else sound.play('cheer');
     },
     gulp(ok) {
-      if (mode === 'play') sound.gulp(ok);
+      if (mode === 'play') sound.play(ok ? 'gulp' : 'gulp-empty');
       if (!ok) return;
       view.gulp();
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 2.4 + 4, 0xfffdf3, 0.45);
@@ -160,25 +164,26 @@ function boot(): void {
     tremor() {
       view.shake(0.35);
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 2.1 + 3, 0xd9c4a0, 0.6);
-      if (mode === 'play') sound.rumble();
+      if (mode === 'play') sound.play('rumble');
     },
     pour(x, z, tx, tz, time, r) {
       view.pour(x, z, tx, tz, time, r);
+      if (mode === 'play') sound.play('pour', from(x, z));
     },
     splat(p) {
       view.splat(p.x, p.z, p.r);
-      if (mode === 'play') sound.splat();
+      if (mode === 'play') sound.play('splat', from(p.x, p.z));
     },
     returned(p, x, z, points) {
       view.sendBack(p.x, p.z, x, z, p.r);
       view.pulse(p.x, p.z, p.r * 2, 0xffe07a, 0.4);
       if (mode !== 'play') return;
-      sound.splat();
+      sound.play('splat', from(p.x, p.z));
       ui.notice('Return to sender', `The mixer is going home. +${points.toLocaleString('en')}`, 'yellow', true);
     },
     lidAim(l) {
       if (mode !== 'play') return;
-      sound.whistle();
+      sound.play('fall', from(l.x, l.z));
       if (l.big) ui.notice('Cork incoming', 'Get out of the marked circle', 'pink', true);
       else ui.notice('Lid incoming', 'Get out, or gulp just as it lands', 'pink', true);
     },
@@ -187,8 +192,8 @@ function boot(): void {
       if (how === 'caught') view.pulse(l.x, l.z, l.r * 2.4, 0xffe07a, 0.5);
       else view.splat(l.x, l.z, l.r);
       if (mode !== 'play') return;
-      if (how === 'caught') return sound.gulp(true);
-      sound.clang(how === 'hit');
+      if (how === 'caught') return sound.play('gulp');
+      sound.play(how === 'hit' ? 'lid-hit' : 'lid-miss', from(l.x, l.z));
       if (how === 'hit') {
         ui.shout(l.big ? 'Corked' : 'Lidded');
         buzz([60, 30, 90]);
@@ -199,7 +204,7 @@ function boot(): void {
       view.shake(0.5);
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 3, 0xffe07a, 0.6);
       if (mode !== 'play') return;
-      sound.hooked();
+      sound.play('hooked');
       ui.hush();
       ui.shout('Got the cable', big ? 'Now drag the carrier down' : 'Now drag it down');
       buzz([20, 30, 20]);
@@ -207,7 +212,7 @@ function boot(): void {
     snapped() {
       view.shake(0.4);
       if (mode !== 'play') return;
-      sound.snap();
+      sound.play('snap');
       ui.notice('The cable broke', 'Pull harder next time, and gulp to help', 'plain', true);
     },
     downed(big, points) {
@@ -218,7 +223,7 @@ function boot(): void {
       view.confetti(h.x, h.z, h.r * (big ? 1.6 : 1));
       view.pulse(h.x, h.z, h.r * (big ? 7 : 4), 0xffe07a, 0.9);
       if (mode !== 'play') return;
-      sound.crash(big);
+      sound.play('crash', { rate: big ? 0.85 : 1 });
       buzz(big ? [80, 40, 80, 40, 200] : [60, 40, 120]);
       if (!big) ui.shout('Grounded', `One helicopter less. +${points.toLocaleString('en')}`);
     },
@@ -228,7 +233,7 @@ function boot(): void {
       view.bump(1);
       view.debris(lid.x, lid.z, lid.r, 0xd9a066, 24);
       if (mode !== 'play') return;
-      sound.crunch();
+      sound.play('crunch');
       buzz(30);
       if (left > 0) ui.shout('Crunch', left === 1 ? 'One more bite' : `${left} more bites`);
     },
@@ -236,30 +241,32 @@ function boot(): void {
       if (mode !== 'play') return;
       const [title, note] = SIEGE_TEXT[e];
       if (e === 'warn') {
-        sound.siren();
+        sound.play('siren');
         ui.shout(title, note);
         buzz([100, 60, 100, 60, 100]);
       } else if (e === 'start') ui.notice(title, note, 'pink', true);
       else {
-        sound.meal();
+        sound.play('win');
         ui.shout(title, points > 0 ? `${note} +${points.toLocaleString('en')}` : note);
       }
     },
     scream(n) {
-      if (mode === 'play') sound.scream(n);
+      if (mode === 'play') sound.play('scream', { gain: Math.min(4, n - 1) });
     },
     knocked(x, z) {
       view.bonk(x, z);
-      if (mode === 'play' && near(x, z)) sound.bonk();
+      if (mode === 'play') sound.play('bonk', from(x, z));
     },
     honk(x, z) {
-      if (mode === 'play' && near(x, z)) sound.beep();
+      if (mode === 'play') ears.honk(game, x, z);
     },
     closing(on) {
       if (on && mode === 'play') buzz([40, 60, 40]);
     },
     dawn(day) {
-      if (mode === 'play') ui.notice(`Day ${day}`, dawnText(game.relaxed));
+      if (mode !== 'play') return;
+      sound.play('dawn');
+      ui.notice(`Day ${day}`, dawnText(game.relaxed));
     },
     over() {
       if (mode !== 'play') return;
@@ -272,6 +279,7 @@ function boot(): void {
     game = new Game({ seed, stage: view.stage, hooks, relaxed, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
     view.reset(game);
     game.prepare();
+    ears.reset();
     goal = null;
   };
 
@@ -314,7 +322,7 @@ function boot(): void {
     ui.showHud(true);
     input.enable(true);
     canvas.focus();
-    sound.run(true);
+    sound.run(true, true);
     lesson = 0;
     lessons = LESSONS(phone, game.relaxed);
     if (save.taught) ui.notice(...(game.relaxed ? RELAXED_TEXT : DISTRICT_TEXT[game.district]));
@@ -344,7 +352,7 @@ function boot(): void {
   const openCase = (): void => {
     if (mode !== 'play' || game.choice || game.over) return;
     pause();
-    sound.pick();
+    sound.play('paper');
     ui.department(game.attentionLevel, game.crews.air);
   };
 
@@ -354,7 +362,7 @@ function boot(): void {
     mode = 'map';
     input.enable(false);
     sound.run(false);
-    sound.pick();
+    sound.play('paper');
     ui.cover(true);
     chart.open(game, goal, ui.reduced, ui.usesKeyboard);
   };
@@ -388,7 +396,7 @@ function boot(): void {
     mode = 'over';
     input.enable(false);
     sound.run(false);
-    sound.closed();
+    sound.play('closed');
     if (save.settings.haptics && 'vibrate' in navigator) navigator.vibrate([80, 60, 160]);
     ui.showHud(false);
     ui.over({
@@ -430,7 +438,7 @@ function boot(): void {
       map: openMap,
       department: openCase,
       choose: (m) => {
-        sound.pick();
+        sound.play('stamp');
         game.choose(m);
         // The run may have been paused behind the cards, for example by a phone call.
         if (mode === 'paused') resume();
@@ -455,8 +463,13 @@ function boot(): void {
       updateReady: () => updater.ready,
       click: () => {
         sound.unlock();
-        sound.pick();
+        sound.play('click');
       },
+      back: () => {
+        sound.unlock();
+        sound.play('back');
+      },
+      slide: () => sound.play('slide'),
     },
     save,
   );
@@ -466,12 +479,12 @@ function boot(): void {
     course: (g) => {
       goal = g;
     },
-    click: () => sound.pick(),
+    click: () => sound.play('click'),
   });
 
   const applySettings = (): void => {
     const s = save.settings;
-    sound.volumes(s.sound, s.music);
+    sound.volumes(s);
     view.shakeOn = s.shake;
     view.reducedMotion = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
@@ -563,24 +576,7 @@ function boot(): void {
   const ambience = (dt: number): void => {
     if (mode !== 'play' || game.choice) return;
     teach();
-    sound.tension = clamp(game.attention / 5, 0, 1);
-    sound.siege = game.crews.air.siege.phase !== 'none';
-    sound.night = game.night;
-    if (game.hunger < 18) {
-      beat -= dt;
-      if (beat <= 0) {
-        beat = 0.45 + game.hunger * 0.03;
-        sound.heartbeat();
-      }
-    }
-    bellWait -= dt;
-    if (bellWait <= 0) {
-      bellWait = 0.5;
-      const { x, z } = game.hole;
-      const { chunks } = game.world;
-      const near = [...chunks.values()].some((c) => Math.hypot((c.cx + 0.5) * CH - x, (c.cz + 0.5) * CH - z) < CH * 1.6 && c.data.gates.some((g) => game.trains.closed(g.node)));
-      if (near) sound.bell();
-    }
+    ears.update(dt, game);
   };
 
   /** Screen position of a place on the ground. */
@@ -603,7 +599,7 @@ function boot(): void {
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
         ui.notice(...arrivedText(goal.name), 'yellow');
-        sound.level();
+        sound.play('notice');
         goal = null;
       }
       ui.heading(goal, game.hole, ground);
@@ -623,6 +619,8 @@ function boot(): void {
   applySettings();
   if (autoplay) start();
   requestAnimationFrame(frame);
+  // The first picture comes first.
+  setTimeout(() => void sound.load(), 1500);
 
   if (debug) {
     // Hooks for the automated tests. Only present when the page is opened with ?debug.
@@ -635,6 +633,7 @@ function boot(): void {
           return mode;
         },
         view,
+        sound,
         chart,
         get goal() {
           return goal;

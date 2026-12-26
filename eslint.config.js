@@ -14,7 +14,12 @@ export default tseslint.config(
     },
   },
   {
-    files: ['scripts/**/*.js'],
-    languageOptions: { globals: { console: 'readonly', process: 'readonly' } },
+    files: ['scripts/**/*.js', 'tools/**/*.js'],
+    languageOptions: { globals: { console: 'readonly', process: 'readonly', URL: 'readonly', Buffer: 'readonly' } },
+  },
+  {
+    // Half of this one runs in a page.
+    files: ['tools/sound/record.js'],
+    languageOptions: { globals: Object.fromEntries(['window', 'location', 'localStorage', 'OfflineAudioContext', 'setTimeout', 'performance', 'btoa'].map((k) => [k, 'readonly'])) },
   },
 );

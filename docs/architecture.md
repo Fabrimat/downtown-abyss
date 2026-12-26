@@ -6,7 +6,7 @@ The game is split in two halves that only meet through small interfaces.
 src/core      random numbers and maths
 src/sim       the whole game, without drawing, sound or input devices
 src/render    draws a running game with three.js
-src/audio     synthesised sound
+src/audio     which sounds are played, when and how loud
 src/ui        menus and heads-up display, plain DOM
 src/main.ts   wires everything together and runs the frame loop
 ```
@@ -103,7 +103,27 @@ A name belongs to the site its district grew around, which is why names stay put
 
 ## Sound, saving and offline use
 
-Sounds and music are synthesised with Web Audio. Nothing is downloaded.
+The simulation knows nothing about sound. What it announces goes through the hooks in `main.ts`; everything else (engines, bus doors, brakes, trains, bells, birds, the growling stomach) is noticed by `ears.ts`, which looks at the city ten times a second.
+
+- `cues.ts` is the list of all sounds with their level, importance and limits, what every object is made of, and when each loop is heard.
+- `director.ts` decides what is really played. Every group has a few places, important sounds take the place of unimportant ones, everything gets quieter while a lot is falling in, and music and ambience step back for the big moments. It has no clock and no chance of its own, so it can be tested.
+- `sound.ts` is the only file that touches Web Audio.
+
+Bites get lower with the size of what goes down. The chain does not change them: it adds quiet notes of its own that fit the music. The music is one piece in five layers of the same length that always run together; size, danger and night only change how loud each layer is.
+
+The sounds are in three files in `src/audio/packs`, 2.4 MB together. The effects are fetched a moment after the first picture, the music and the ambience after the first tap. All three are part of the offline copy. Nothing waits for them: until they are there, the game is quiet.
+
+`tools/sound` makes these files out of recordings, and measures them. It needs Python with numpy and scipy, and ffmpeg. Where the recordings come from is in [sound-credits.md](sound-credits.md).
+
+### Adding a sound
+
+1. Find a CC0 recording and add it to `tools/sound/sources.json`: number, file, author, page, licence and the day you checked it. No other licence.
+2. Write a recipe in `tools/sound/effects.py`: a function with the name of the sound that cuts, layers and returns one or more takes. The tool brings all of them to the same loudness.
+3. Add a line with the same name to `CUES` in `cues.ts`. Its gain is what makes it loud or quiet in the game.
+4. Run `effects.py`, `check.py`, `pack.js` and `credits.py`. `record.js` and `judge.py` record a minute of the built game and measure it. The tests fail if a sound has no file, or if all of them get larger than 2.5 MB.
+5. Play it with `sound.play('name', where)` from a hook in `main.ts`, or from `ears.ts` if the game does not announce it.
+
+A new object that can be swallowed gets its material in `OF`, a new area its line in `AIR` in `ears.ts`. For traffic there are already `doors`, `air` (brakes of buses and lorries), `horn`, `toot` and `brake`.
 
 `save.ts` stores settings, best runs, totals and the chosen look in local storage. Every field is checked when it is read; damaged data falls back to defaults field by field.
 

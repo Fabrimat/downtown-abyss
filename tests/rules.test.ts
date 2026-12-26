@@ -204,6 +204,7 @@ describe('save data', () => {
     );
     expect(s.settings.sound).toBe(1);
     expect(s.settings.music).toBe(base.settings.music);
+    expect(s.settings.ambience).toBe(base.settings.ambience);
     expect(s.settings.shake).toBe(false);
     expect(s.settings.quality).toBe('auto');
     expect(s.settings.city).toHaveLength(24);
@@ -237,6 +238,10 @@ describe('save data', () => {
     s.settings.hunger = false;
     expect(parseSave(JSON.stringify(s))).toEqual(s);
     // Saves from before there was a choice.
+    // The volume of the city used to be part of the other sounds.
+    expect(parseSave('{"settings":{"sound":0.3,"music":0.1}}').settings).toMatchObject({ sound: 0.3, music: 0.1, ambience: 0.6 });
+    expect(parseSave('{"settings":{"sound":0,"music":0.4}}').settings).toMatchObject({ sound: 0, music: 0.4, ambience: 0 });
+    expect(parseSave('{"settings":{"sound":0,"ambience":0.9}}').settings).toMatchObject({ sound: 0, ambience: 0.9 });
     expect(parseSave('{"settings":{"sound":0.5},"records":[{"score":5}]}')).toMatchObject({ settings: { hunger: true }, relaxed: [], records: [{ score: 5 }] });
   });
 

@@ -8,10 +8,11 @@ Downtown Abyss is made by Fabrizio La Rosa and published under the [MIT licence]
 | --- | --- | --- |
 | [three.js](https://threejs.org), the 3D library | The three.js authors | [MIT](https://github.com/mrdoob/three.js/blob/dev/LICENSE) |
 | Models, textures, icons and lettering | Made by the code in this repository | MIT, as the rest |
-| Sounds and music | Synthesised by the code in this repository while you play, no recordings | MIT, as the rest |
+| Music | Written for this game, played with notes from [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) and the [Versilian Community Sample Library](https://github.com/sgossner/VCSL) by Versilian Studios | MIT, the notes [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| Sounds | Cut and layered for this game from 98 recordings by many people. [Every one is listed](docs/sound-credits.md) with its author, page and licence | MIT, the recordings [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | Typefaces | The ones already on your device. None are included | |
 
-The build contains the full text of these licences in `licences.txt`.
+The build contains the MIT licences and the list of recordings in `licences.txt`.
 
 ## Used to build it
 

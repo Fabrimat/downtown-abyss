@@ -26,6 +26,9 @@ export interface Actions {
   settings(s: Settings): void;
   look(id: string): void;
   click(): void;
+  back(): void;
+  /** A volume was moved. */
+  slide(): void;
   /** Switches to the new version now. */
   update(): void;
   /** Looks for a new version. */
@@ -635,7 +638,7 @@ export class Ui {
     b.type = 'button';
     b.setAttribute('aria-label', 'Back');
     b.addEventListener('click', () => {
-      this.actions.click();
+      this.actions.back();
       back();
     });
     return el('header', '', b, el('h2', '', lettering(text)));
@@ -708,7 +711,7 @@ export class Ui {
       l.htmlFor = id;
       form.append(el('div', 'line', el('div', '', l, note ? el('small', '', note) : null), control));
     };
-    const slider = (label: string, key: 'sound' | 'music'): void => {
+    const slider = (label: string, key: 'sound' | 'music' | 'ambience', note = ''): void => {
       const i = el('input');
       i.type = 'range';
       i.min = '0';
@@ -718,8 +721,9 @@ export class Ui {
       i.addEventListener('input', () => {
         s[key] = Number(i.value) / 100;
         commit();
+        this.actions.slide();
       });
-      line(label, i);
+      line(label, i, note);
     };
     const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'bigText' | 'hunger', note = ''): void => line(label, this.toggle(key, commit), note);
     toggle('Hunger', 'hunger', 'Off for a relaxed run: you never starve and nobody fills you in. Applies to the next run');
@@ -737,8 +741,9 @@ export class Ui {
       });
       line(label, i, note);
     };
-    slider('Sound', 'sound');
+    slider('Effects', 'sound');
     slider('Music', 'music');
+    slider('Ambience', 'ambience', 'Traffic, wind, water, birds');
     if ('vibrate' in navigator) toggle('Vibration', 'haptics');
     toggle('Screen shake', 'shake');
     choice('Motion', s.motion, [['auto', 'Same as device'], ['reduced', 'Reduced'], ['full', 'Full']], (v) => (s.motion = v), 'Reduced also stops shaking and bobbing');

@@ -1,0 +1,264 @@
+import { clamp, damp } from '../core/math';
+import type { Body } from '../sim/bodies';
+import type { Game } from '../sim/game';
+import type { Area } from '../sim/plan/face';
+import { CH } from '../sim/terrain';
+import type { Car } from '../sim/traffic';
+import type { Train } from '../sim/trains';
+import { matterOf, type CueName, type NearName, type Scene } from './cues';
+import type { Where } from './director';
+
+/** The part of Sound that is needed here. */
+export interface Speaker {
+  play(name: CueName, where?: Where): void;
+  mood(scene: Scene, near: Partial<Record<NearName, number>>): void;
+}
+
+/** What an area sounds like: trees and grass, water, height. A new area is one line. */
+const AIR: Readonly<Record<Area, readonly [green: number, water: number, height: number]>> = {
+  water: [0, 1, 0.1],
+  shore: [0.3, 0.9, 0.1],
+  fields: [0.7, 0, 0.15],
+  meadow: [0.9, 0, 0.15],
+  forest: [1, 0, 0.1],
+  village: [0.7, 0, 0],
+  suburbs: [0.55, 0, 0],
+  oldtown: [0.2, 0, 0],
+  park: [1, 0.1, 0],
+  downtown: [0.1, 0, 0],
+  harbour: [0, 0.8, 0.1],
+  industrial: [0, 0, 0],
+  mountain: [0.5, 0, 0.6],
+};
+
+/** Seconds between two looks at the city. */
+const LOOK = 0.1;
+/** The sound of a passing car is loudest this long after it starts. */
+const PASSING = 1.4;
+
+interface Seen {
+  v: number;
+  /** Seconds before its brakes are heard again. */
+  rest: number;
+  dwell: number;
+}
+
+/**
+ * Walks along with the hole and notices what can be heard: engines, doors, brakes, trains, bells, birds.
+ *
+ * It only reads the game. The simulation knows nothing about sound and does not have to announce these things.
+ */
+export class Ears {
+  private wait = 0;
+  private cars = new WeakMap<Car, Seen>();
+  private trains = new WeakMap<Train, { near: boolean; dwell: number }>();
+  private bodies = new WeakMap<Body, { age: number; done: boolean }>();
+  private beat = 0;
+  private growl = 0;
+  private bird = 3;
+  private ship = 12;
+  private green = 0;
+  private water = 0;
+  private height = 0;
+
+  constructor(
+    private readonly to: Speaker,
+    private readonly random: () => number = Math.random,
+  ) {}
+
+  /** A new run: nothing has been noticed yet. */
+  reset(): void {
+    this.cars = new WeakMap();
+    this.trains = new WeakMap();
+    this.bodies = new WeakMap();
+    this.wait = this.beat = this.growl = 0;
+    this.green = this.water = this.height = 0;
+  }
+
+  /** Where a place is, as heard from the hole. The edge of the picture is about 1. */
+  static where(game: Game, x: number, z: number): { side: number; far: number } {
+    const dx = x - game.hole.x;
+    const dz = z - game.hole.z;
+    return { side: clamp(dx / (game.range * 0.4), -1, 1), far: Math.max(0, Math.hypot(dx, dz) - game.hole.r) / (game.range * 0.55) };
+  }
+
+  /** A driver leans on the horn. */
+  honk(game: Game, x: number, z: number): void {
+    const who = game.traffic.cars.find((c) => c.active && c.obj.x === x && c.obj.z === z);
+    this.to.play(who?.obj.arch.key === 'foodtruck' ? 'toot' : 'horn', Ears.where(game, x, z));
+  }
+
+  update(dt: number, game: Game): void {
+    this.body(dt, game);
+    this.wait -= dt;
+    if (this.wait > 0) return;
+    const step = LOOK - this.wait;
+    this.wait = LOOK;
+    const near: Partial<Record<NearName, number>> = {};
+    const cars = this.traffic(step, game, near);
+    this.rails(game, near);
+    const { heli, lid } = game.crews;
+    if (heli.active) near.helicopter = strength(Ears.where(game, heli.x, heli.z).far * 0.8);
+    if (lid.phase === 'tug') this.to.play('strain', { rate: 1 + 0.25 * game.crews.air.strain });
+    this.rim(game);
+    this.to.mood(this.scene(step, game, cars), near);
+    this.around(step, game);
+  }
+
+  /** The hole itself: a growling stomach first, then a heart. */
+  private body(dt: number, game: Game): void {
+    if (game.hunger >= 35 || game.over) {
+      this.growl = 0;
+      return;
+    }
+    this.growl -= dt;
+    if (this.growl <= 0) {
+      this.growl = 7 + game.hunger * 0.12;
+      this.to.play('hunger');
+    }
+    if (game.hunger >= 18) return;
+    this.beat -= dt;
+    if (this.beat <= 0) {
+      this.beat = 0.62 + game.hunger * 0.03;
+      this.to.play('heart');
+    }
+  }
+
+  private traffic(dt: number, game: Game, near: Partial<Record<NearName, number>>): number {
+    let n = 0;
+    for (const c of game.traffic.cars) {
+      if (!c.active) continue;
+      const o = c.obj;
+      const at = Ears.where(game, o.x, o.z);
+      const before = this.cars.get(c);
+      if (at.far > 1.4) {
+        if (before) this.cars.delete(c);
+        continue;
+      }
+      n += clamp(1.4 - at.far, 0, 1);
+      const { key } = o.arch;
+      if (c.hunter) near.mixer = Math.max(near.mixer ?? 0, strength(at.far));
+      else if (key === 'bus' || key === 'truck') near.engine = Math.max(near.engine ?? 0, strength(at.far));
+      if (before) {
+        // Drivers in this city brake hard all the time. Only the worst of it squeals.
+        before.rest -= dt;
+        if ((before.v - c.v) / dt > 8 && before.v > 7 && before.rest <= 0 && at.far < 0.8) {
+          before.rest = 12;
+          if (this.random() < 0.3) this.to.play('brake', at);
+        }
+        if (before.dwell < 0 && c.dwell >= 0) {
+          this.to.play('air', at);
+          this.to.play('doors', at);
+        } else if (before.dwell >= 0 && c.dwell < 0) this.to.play('doors', at);
+        before.v = c.v;
+        before.dwell = c.dwell;
+      } else this.cars.set(c, { v: c.v, dwell: c.dwell, rest: 0 });
+      if (c.v < 6) continue;
+      // Soon at its closest? Then this is the moment to start.
+      const vx = Math.sin(c.yaw) * c.v - game.hole.vx;
+      const vz = Math.cos(c.yaw) * c.v - game.hole.vz;
+      const t = -((o.x - game.hole.x) * vx + (o.z - game.hole.z) * vz) / Math.max(1, vx * vx + vz * vz);
+      if (Math.abs(t - PASSING) > dt) continue;
+      const there = Ears.where(game, o.x + vx * t, o.z + vz * t);
+      if (there.far < 0.5) this.to.play('car', there);
+    }
+    return n;
+  }
+
+  private rails(game: Game, near: Partial<Record<NearName, number>>): void {
+    for (const t of game.trains.list) {
+      const seen = this.trains.get(t);
+      if (!t.active || t.cars.length === 0) {
+        if (seen) this.trains.delete(t);
+        continue;
+      }
+      let best = { side: 0, far: Infinity };
+      for (const o of t.cars) {
+        const at = Ears.where(game, o.x, o.z);
+        if (at.far < best.far) best = at;
+      }
+      const s = strength(best.far * 0.8) * clamp(Math.abs(t.v) / 7, 0, 1);
+      near.train = Math.max(near.train ?? 0, s);
+      if (!seen) this.trains.set(t, { near: false, dwell: t.dwell });
+      else {
+        // Announces itself once on its way in.
+        if (!seen.near && best.far < 1.3 && Math.abs(t.v) > 4) {
+          seen.near = true;
+          this.to.play(t.special ? 'steam' : 'train-horn', best);
+        } else if (best.far > 2.2) seen.near = false;
+        if (seen.dwell < 0 !== t.dwell < 0) this.to.play('doors', best);
+        seen.dwell = t.dwell;
+      }
+    }
+    const reach = game.range * 0.8 + CH;
+    for (const c of game.world.chunks.values()) {
+      if (c.data.gates.length === 0 || Math.hypot((c.cx + 0.5) * CH - game.hole.x, (c.cz + 0.5) * CH - game.hole.z) > reach) continue;
+      for (const g of c.data.gates) if (game.trains.closed(g.node)) near.crossing = Math.max(near.crossing ?? 0, strength(Ears.where(game, g.node.x, g.node.z).far));
+    }
+  }
+
+  /** Things at the edge: large ones creak as they go over, and scrape when they only just fit. */
+  private rim(game: Game): void {
+    const { hole } = game;
+    for (const b of game.bodies.list) {
+      if (!b.active) continue;
+      let seen = this.bodies.get(b);
+      if (!seen || b.age < seen.age) this.bodies.set(b, (seen = { age: b.age, done: false }));
+      seen.age = b.age;
+      const { need, arch } = b.obj;
+      if (seen.done || b.eaten || need < hole.r * 0.5 || arch.cat === 'people') continue;
+      if (b.caught >= 0) {
+        seen.done = true;
+        const m = matterOf(arch.key, arch.cat);
+        this.to.play(m === 'wood' || m === 'leaf' ? 'tip-wood' : m === 'stone' ? 'scrape' : 'tip-metal', { rate: clamp(1.15 - need / 25, 0.7, 1.15) });
+      } else if (Math.hypot(b.px - hole.x, b.pz - hole.z) < hole.r * 1.4 && Math.hypot(b.vx, b.vz) > 1) this.to.play('scrape');
+    }
+  }
+
+  private scene(dt: number, game: Game, cars: number): Scene {
+    const { hole, district } = game;
+    const area = game.world.cutter.areaAt(hole.x, hole.z) ?? district;
+    const [green, water, height] = AIR[area];
+    // Areas have hard edges, what is heard has none.
+    const k = damp(0.7, dt);
+    this.green += (green - this.green) * k;
+    this.water += (water - this.water) * k;
+    this.height += (height - this.height) * k;
+    let people = 0;
+    for (const w of game.people.list) if (w.active && Ears.where(game, w.obj.x, w.obj.z).far < 0.8) people++;
+    const size = clamp(Math.log2(hole.r / 1.2) / 4, 0, 1);
+    const siege = game.crews.air.siege.phase !== 'none';
+    return {
+      size,
+      danger: siege ? 1 : Math.max(clamp(game.attention / 5, 0, 1), game.hunger < 18 ? 0.65 : 0),
+      night: clamp(game.night, 0, 1),
+      people: clamp(people / 28, 0, 1),
+      green: this.green,
+      water: this.water,
+      traffic: clamp(cars / 9, 0, 1),
+      height: clamp(this.height + size * 0.6, 0, 1),
+    };
+  }
+
+  /** Birds and ships do not exist in the city. They are only heard. */
+  private around(dt: number, game: Game): void {
+    const somewhere = (): Where => ({ side: this.random() * 2 - 1, far: 0.3 + this.random() * 0.6 });
+    this.bird -= dt;
+    if (this.bird <= 0) {
+      this.bird = 2.5 + this.random() * 6;
+      const r = this.random();
+      if (game.night > 0.5) {
+        if (r < this.green * 0.45) this.to.play('owl', somewhere());
+      } else if (r < this.water * 0.7) this.to.play('gull', somewhere());
+      else if (r < this.water * 0.7 + this.green) this.to.play('bird', somewhere());
+    }
+    this.ship -= dt;
+    if (this.ship <= 0) {
+      this.ship = 25 + this.random() * 35;
+      if (this.water > 0.6) this.to.play('ship', somewhere());
+    }
+  }
+}
+
+/** How strongly something is heard at a distance, 0 to 1. */
+const strength = (far: number): number => clamp(1 - far / 1.4, 0, 1) ** 1.5;

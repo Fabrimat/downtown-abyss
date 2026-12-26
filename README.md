@@ -87,7 +87,7 @@ The browser tests need a build first, and `npx playwright install chromium` once
 - [docs/roadmap.md](docs/roadmap.md): what comes next
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to help
 
-Built with TypeScript, [three.js](https://threejs.org) and [Vite](https://vite.dev). Every model, texture, letter and sound is made by code in this repository.
+Built with TypeScript, [three.js](https://threejs.org) and [Vite](https://vite.dev). Every model, texture and letter is made by code in this repository. The music was written for the game and is played, like most sounds, with [recordings in the public domain](docs/sound-credits.md).
 
 ## Licence and credits
 
