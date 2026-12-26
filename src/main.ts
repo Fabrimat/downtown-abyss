@@ -5,6 +5,7 @@ import { clamp } from './core/math';
 import { seedFromText } from './core/rng';
 import { Input } from './input';
 import { LOOKS, lookById } from './looks';
+import { Installer, persist } from './offline';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
@@ -393,6 +394,8 @@ function boot(): void {
     save.open = null;
     const { rank, unlocked } = recordRun(save, run);
     storeSave(save);
+    // From now on there is something to lose.
+    if (run.score > 0) void persist();
     mode = 'over';
     input.enable(false);
     sound.run(false);
@@ -419,6 +422,8 @@ function boot(): void {
     offer: () => ui.offerUpdate(),
   });
   document.addEventListener('focusout', () => setTimeout(() => updater.settle()));
+  const installer = new Installer();
+  updater.copy.changed = installer.changed = () => ui.offlineChanged();
 
   const ui = new Ui(
     app,
@@ -461,6 +466,8 @@ function boot(): void {
       update: () => updater.apply(),
       check: () => updater.check(),
       updateReady: () => updater.ready,
+      offline: () => ({ text: updater.copy.text, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
+      install: () => void installer.ask(),
       click: () => {
         sound.unlock();
         sound.play('click');

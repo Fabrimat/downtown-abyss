@@ -3,6 +3,7 @@
  * to the front or online, and now and then while it is open. Switches by itself when
  * nothing can get lost, and otherwise waits for a good moment.
  */
+import { OfflineCopy, type Trouble } from './offline';
 
 /** Identifies the files of this build. Empty while developing. */
 export const BUILD = import.meta.env.PROD ? (document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content ?? '') : '';
@@ -54,6 +55,8 @@ export class Updater {
   private offered = false;
   /** A reload did not bring the version that the host promised. */
   private stuck = false;
+  /** How far the copy for playing offline is. */
+  readonly copy = new OfflineCopy(() => void this.check());
 
   constructor(private readonly host: UpdateHost) {}
 
@@ -70,17 +73,11 @@ export class Updater {
       // No storage: `tried` has another way to tell.
     }
     const sw = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+    sw?.addEventListener('message', (e: MessageEvent<{ failed?: Trouble }>) => {
+      if (e.data?.failed) this.copy.gaveUp(e.data.failed);
+    });
     const open = async (): Promise<void> => {
-      try {
-        this.registration = (await sw?.register('./sw.js', { updateViaCache: 'none' })) ?? null;
-      } catch {
-        // Not allowed here. The check below works without one.
-      }
-      const r = this.registration;
-      if (r) {
-        r.addEventListener('updatefound', () => this.watch(r.installing));
-        this.watch(r.installing);
-      }
+      await this.enrol();
       this.opened = true;
       this.last = Date.now();
       await this.look();
@@ -88,7 +85,10 @@ export class Updater {
     if (document.readyState === 'complete') void open();
     else window.addEventListener('load', () => void open());
     // Another tab has switched, or the very first worker has taken over.
-    sw?.addEventListener('controllerchange', () => void this.compare());
+    sw?.addEventListener('controllerchange', () => {
+      void this.compare();
+      if (this.registration) this.copy.look(this.registration);
+    });
     const again = (): void => {
       // Before that nobody knows yet whether there is a worker.
       if (this.opened && !document.hidden && Date.now() - this.last > PAUSE) void this.check();
@@ -99,6 +99,34 @@ export class Updater {
     setInterval(again, EVERY);
   }
 
+  /** Gets the worker going, which starts the first download. False if there cannot be one now. */
+  private async enrol(): Promise<boolean> {
+    if (!('serviceWorker' in navigator)) {
+      this.copy.refuse(window.isSecureContext ? 'blocked' : 'insecure');
+      return false;
+    }
+    let r: ServiceWorkerRegistration | undefined;
+    try {
+      r = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+    } catch (e) {
+      // The game works without one, and so does looking for new versions.
+      this.copy.refuse(e instanceof TypeError ? 'lost' : 'blocked');
+      return false;
+    }
+    if (!r) {
+      this.copy.refuse('blocked');
+      return false;
+    }
+    if (r !== this.registration) {
+      const now = r;
+      this.registration = r;
+      r.addEventListener('updatefound', () => this.watch(now, now.installing));
+    }
+    this.watch(r, r.installing);
+    this.copy.look(r);
+    return true;
+  }
+
   /** Asks the host for a new version and waits until it is here. */
   async check(): Promise<Found> {
     if (this.ready) {
@@ -107,11 +135,16 @@ export class Updater {
     }
     this.last = Date.now();
     try {
+      const old = this.registration;
+      // Browsers forget about a worker whose very first download has failed.
+      const alive = old !== null && (old.active ?? old.waiting ?? old.installing) !== null;
+      if (alive) await old.update();
+      else await this.enrol();
       const r = this.registration;
       if (r) {
-        await r.update();
         const coming = r.installing ?? r.waiting;
         if (coming && !(await this.arrived(coming))) return 'failed';
+        this.copy.look(r);
       }
       return (await this.look()) ? 'ready' : this.stuck ? 'failed' : r || (await this.ask()) !== null ? 'current' : 'failed';
     } catch {
@@ -149,9 +182,16 @@ export class Updater {
     location.reload();
   }
 
-  private watch(worker: ServiceWorker | null): void {
-    worker?.addEventListener('statechange', () => {
+  private readonly watched = new WeakSet<ServiceWorker>();
+
+  private watch(r: ServiceWorkerRegistration, worker: ServiceWorker | null): void {
+    if (!worker || this.watched.has(worker)) return;
+    this.watched.add(worker);
+    if (!r.active) this.copy.look(r);
+    worker.addEventListener('statechange', () => {
       if (worker.state === 'installed' || worker.state === 'activated') void this.look();
+      // While an update comes in or fails, the old copy is as good as before.
+      if (worker.state === 'activated' || !r.active) this.copy.look(r);
     });
   }
 

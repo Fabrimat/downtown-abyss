@@ -278,7 +278,45 @@ test('settings are kept', async ({ page }) => {
   await expect(page.getByLabel('Larger text')).toBeChecked();
 });
 
-test('a lost graphics context comes back', async ({ page }) => {
+test('the game offers to be installed, where the browser can do it', async ({ page }) => {
+  const line = page.locator('.line', { hasText: 'Install the game' });
+  await page.goto('./?debug&nosw&fixed=low&seed=7');
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  // What browsers send when they are ready for it.
+  await page.evaluate(() => {
+    const offer = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: () => {
+        document.body.dataset['asked'] = 'yes';
+        return Promise.resolve();
+      },
+      userChoice: Promise.resolve({ outcome: 'accepted' }),
+    });
+    window.dispatchEvent(offer);
+    document.body.dataset['kept'] = String(offer.defaultPrevented);
+  });
+  expect(await page.evaluate(() => document.body.dataset['kept'])).toBe('true');
+  await line.getByRole('button', { name: 'Install' }).tap();
+  await expect(line).toBeHidden();
+  expect(await page.evaluate(() => document.body.dataset['asked'])).toBe('yes');
+});
+
+test.describe('on an iPhone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' });
+  test('the settings say how to install the game, unless it is installed', async ({ page }) => {
+    const line = page.locator('.line', { hasText: 'Install the game' });
+    await page.goto('./?debug&nosw&fixed=low&seed=7');
+    await page.getByRole('button', { name: 'Settings' }).tap();
+    await expect(line).toContainText('Tap Share, then Add to Home Screen');
+    await expect(line.getByRole('button')).toBeHidden();
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+    await page.reload();
+    await page.getByRole('button', { name: 'Settings' }).tap();
+    await expect(page.getByText('Offline play')).toBeVisible();
+    await expect(line).toBeHidden();
+  });
+});
+
+test('a lost graphics context comes back',async ({ page }) => {
   await start(page);
   await page.evaluate(() => {
     const gl = (window as never as { abyss: Hook }).abyss.view.renderer.getContext();

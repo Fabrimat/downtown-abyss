@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import type { Plugin } from 'vite';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
+import type { Plugin, ResolvedConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 /** Commit and day of this build, for people. */
@@ -17,40 +18,64 @@ function label(): string {
 
 const LABEL = label();
 
+/** Every file below a folder, with forward slashes. */
+function filesIn(folder: string): string[] {
+  if (!folder || !existsSync(folder)) return [];
+  return readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => relative(folder, join(f.parentPath, f.name)).split(sep).join('/'))
+    .sort();
+}
+
+/** Minifying drops the notices, and the licences ask to keep them. */
+function notices(): string {
+  const read = (file: string): string => readFileSync(file, 'utf8').trim();
+  return [`Downtown Abyss\n\n${read('LICENSE')}`, `three.js, https://threejs.org\n\n${read('node_modules/three/LICENSE')}`, read('docs/sound-credits.md')].join('\n\n\n') + '\n';
+}
+
 /** Stamps the build and writes the service worker with the exact list of built files, so the game works offline. */
 function offline(): Plugin {
-  const extra = ['manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+  /** Always asked of the host: the way to find out about a new version. */
+  const never = ['sw.js', 'version.json'];
+  let config: ResolvedConfig;
+  let list: string[] = [];
   return {
     name: 'offline',
     apply: 'build',
     enforce: 'post',
+    configResolved(c) {
+      config = c;
+    },
     generateBundle: {
       // The page itself is only written by the last of the other plugins.
       order: 'post',
       handler(_, bundle) {
-        // Minifying drops the notices, and the licences ask to keep them.
-        const notice = (name: string, file: string): string => `${name}\n\n${readFileSync(file, 'utf8').trim()}\n`;
-        this.emitFile({ type: 'asset', fileName: 'licences.txt', source: [notice('Downtown Abyss', 'LICENSE'), notice('three.js, https://threejs.org', 'node_modules/three/LICENSE')].join('\n\n') });
-        const files = ['./', ...Object.keys(bundle).map((f) => `./${f}`), ...extra.map((f) => `./${f}`)].filter((f) => f !== './index.html');
+        const contents = new Map<string, string | Uint8Array>();
+        for (const f of filesIn(config.publicDir)) contents.set(f, readFileSync(join(config.publicDir, f)));
+        for (const [name, item] of Object.entries(bundle)) contents.set(name, item.type === 'chunk' ? item.code : item.source);
+        const licences = notices();
+        this.emitFile({ type: 'asset', fileName: 'licences.txt', source: licences });
+        contents.set('licences.txt', licences);
         const template = readFileSync('src/sw.template.js', 'utf8');
         const hash = createHash('sha256').update(template);
-        for (const [name, item] of Object.entries(bundle)) {
-          hash.update(name);
-          hash.update(item.type === 'chunk' ? item.code : item.source);
-        }
-        for (const f of extra) hash.update(readFileSync(`public/${f}`));
+        for (const [name, source] of contents) hash.update(name).update(source);
         const version = hash.digest('hex').slice(0, 12);
         // The page, the worker and version.json all carry the same stamp.
         const page = bundle['index.html'];
         if (page?.type !== 'asset') throw new Error('index.html is missing from the build');
         page.source = String(page.source).replace('__BUILD__', version);
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: version, label: LABEL }) });
+        list = [...contents.keys()];
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
-          source: template.replace('__VERSION__', version).replace('__FILES__', JSON.stringify(files)),
+          source: template.replace('__VERSION__', version).replace('__FILES__', JSON.stringify(list.map((f) => (f === 'index.html' ? './' : `./${f}`)))),
         });
       },
+    },
+    writeBundle() {
+      const lost = filesIn(resolve(config.root, config.build.outDir)).filter((f) => !list.includes(f) && !never.includes(f));
+      if (lost.length) throw new Error(`not in the offline copy: ${lost.join(', ')}`);
     },
   };
 }

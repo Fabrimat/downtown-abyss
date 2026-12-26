@@ -34,6 +34,18 @@ export interface Actions {
   /** Looks for a new version. */
   check(): Promise<Found>;
   updateReady(): boolean;
+  offline(): OfflineInfo;
+  /** Asks the browser to install the game. */
+  install(): void;
+}
+
+export interface OfflineInfo {
+  text: string;
+  /** Another attempt makes sense. */
+  retry: boolean;
+  /** Sounds that could not be loaded. */
+  silent: readonly string[];
+  install: 'ask' | 'apple' | 'none';
 }
 
 export interface OverInfo {
@@ -770,8 +782,32 @@ export class Ui {
           r === 'failed' ? `Could not reach the host. This is ${BUILD_LABEL}` : r === 'current' ? `Up to date. This is ${BUILD_LABEL}` : 'New version found. It starts as soon as this run is over';
       });
     });
-    form.append(el('div', 'line', el('div', '', el('b', '', 'Version'), state), look));
+    form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', 'Version'), state), look));
     this.open('sheet', back, this.header('Settings', back), form);
+  }
+
+  /** Brings the lines about playing offline up to date while the settings are open. */
+  offlineChanged: () => void = () => undefined;
+
+  private offlineLines(): HTMLElement[] {
+    const state = el('small');
+    state.setAttribute('role', 'status');
+    const retry = this.button('Try again', 'link', () => {
+      void this.actions.check().then(() => this.offlineChanged());
+    });
+    const note = el('small');
+    const install = this.button('Install', 'link', () => this.actions.install());
+    const lines = [el('div', 'line', el('div', '', el('b', '', 'Offline play'), state), retry), el('div', 'line', el('div', '', el('b', '', 'Install the game'), note), install)];
+    this.offlineChanged = () => {
+      const { text, retry: again, silent, install: way } = this.actions.offline();
+      state.textContent = silent.length ? `${text}. Could not load: ${silent.join(', ')}. The next run tries again` : text;
+      retry.hidden = !again;
+      note.textContent = way === 'apple' ? 'Tap Share, then Add to Home Screen. In the browser, a week without a visit can delete your records' : 'It gets an icon and a window of its own';
+      install.hidden = way !== 'ask';
+      lines[1]!.hidden = way === 'none';
+    };
+    this.offlineChanged();
+    return lines;
   }
 
   paused(): void {

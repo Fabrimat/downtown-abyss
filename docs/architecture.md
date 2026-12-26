@@ -111,7 +111,7 @@ The simulation knows nothing about sound. What it announces goes through the hoo
 
 Bites get lower with the size of what goes down. The chain does not change them: it adds quiet notes of its own that fit the music. The music is one piece in five layers of the same length that always run together; size, danger and night only change how loud each layer is.
 
-The sounds are in three files in `src/audio/packs`, 2.4 MB together. The effects are fetched a moment after the first picture, the music and the ambience after the first tap. All three are part of the offline copy. Nothing waits for them: until they are there, the game is quiet.
+The sounds are in three files in `src/audio/packs`, 2.4 MB together. The effects are fetched a moment after the first picture, the music and the ambience after the first tap. All three are part of the offline copy. Nothing waits for them: until they are there, the game is quiet, and if one cannot be loaded the settings say which.
 
 `tools/sound` makes these files out of recordings, and measures them. It needs Python with numpy and scipy, and ffmpeg. Where the recordings come from is in [sound-credits.md](sound-credits.md).
 
@@ -127,7 +127,9 @@ A new object that can be swallowed gets its material in `OF`, a new area its lin
 
 `save.ts` stores settings, best runs, totals and the chosen look in local storage. Every field is checked when it is read; damaged data falls back to defaults field by field.
 
-`vite.config.ts` writes a service worker with the list of built files. It caches all of them on the first visit. After that the only requests are for `sw.js` (or `version.json` where workers are not allowed), to find out whether there is a new version.
+`vite.config.ts` writes a service worker (`sw.template.js`) with the list of files in the build. The list is made from what was built and what is in `public/`, and the build stops if a file in `dist/` is missing from it. On the first visit the worker downloads all of them, sounds included, and stores them only when every one has arrived, so there is never half a copy. After that the only requests are for `sw.js` (or `version.json` where workers are not allowed), to find out whether there is a new version. Files in `assets/` carry their content in their name: an update takes those that have not changed from the old copy.
+
+`offline.ts` keeps track of that copy for the line in the settings. At every start the worker counts its files and gets back what the browser has thrown away. A first download that fails is tried again after half a minute, then less and less often. The same file offers to install the game where browsers allow it, and asks for lasting storage after the first run that is worth filing.
 
 `update.ts` looks for one at the start, when the game comes back to the front or online, every 15 minutes, and from a button in the settings. The new worker downloads the complete set of files into a cache of its own, checks that page and files carry the same stamp, and waits. On the title screen the page switches at once and reloads one time. During a run it only shows a slip, and switches when the run is over or the player taps it. A failed download leaves the old version untouched, and a version that a reload did not bring is not tried again for ten minutes. Versions from before `update.ts` are recognised by the name of their cache and moved over by the worker itself.
 

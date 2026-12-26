@@ -10,11 +10,28 @@ const FILES = __FILES__;
 
 const mine = async () => (await caches.keys()).filter((k) => k.startsWith(PREFIX));
 
-async function download() {
+/** These names change with what is in the file, so an old copy is as good as a new one. */
+const named = (f) => f.startsWith('./assets/');
+
+/** A file that is here already. While mending, everything in this version's own copy counts. */
+async function kept(f, mending) {
+  const from = mending ? [CACHE] : named(f) ? (await mine()).filter((k) => k.startsWith(`${PREFIX}v2 `)) : [];
+  for (const k of from) {
+    const hit = await (await caches.open(k)).match(f, { ignoreVary: true });
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** All or nothing: only when every file has arrived is anything stored. */
+async function download(mending = false) {
   const answers = await Promise.all(
     FILES.map(async (f) => {
-      // Past every cache on the way: hosts often say nothing about how long a file is good for.
-      const r = await fetch(new Request(f, { cache: 'reload' }));
+      const old = await kept(f, mending);
+      if (old) return old;
+      // Past every cache on the way: hosts often say nothing about how long a file is good for. The page has just
+      // loaded some of the named ones, so for those it is enough to ask whether they are still the same.
+      const r = await fetch(new Request(f, { cache: named(f) ? 'no-cache' : 'reload' }));
       if (!r.ok || r.redirected) throw new Error(`${f}: ${r.status}`);
       // Some hosts answer with a page when a file is not there yet.
       if (f !== './' && !f.endsWith('.html') && (r.headers.get('content-type') ?? '').includes('text/html')) throw new Error(`${f} is missing`);
@@ -27,13 +44,33 @@ async function download() {
   await Promise.all(FILES.map((f, i) => cache.put(f, answers[i])));
 }
 
+async function whole() {
+  const cache = await caches.open(CACHE);
+  return (await Promise.all(FILES.map((f) => cache.match(f, { ignoreVary: true })))).every(Boolean);
+}
+
+/** What the page tells the player: no room, connection lost, or trouble at the host. */
+const reason = (error) => (error?.name === 'QuotaExceededError' ? 'full' : error instanceof TypeError ? 'lost' : 'host');
+
+/** Is the copy complete? If browsers have thrown away a part of it, gets that again. */
+async function report(port) {
+  if (await whole()) return port.postMessage('ready');
+  port.postMessage('saving');
+  try {
+    await download(true);
+    port.postMessage('ready');
+  } catch (error) {
+    port.postMessage(reason(error));
+  }
+}
+
 /** Set when a page of the first generation, which knows nothing about updates, has only just opened. */
 let nudge = false;
 
 self.addEventListener('install', (event) => {
   const started = Date.now();
   // After a rollback the running version may already use this very cache.
-  const kept = caches.has(CACHE);
+  const there = caches.has(CACHE);
   event.waitUntil(
     download().then(
       async () => {
@@ -45,7 +82,8 @@ self.addEventListener('install', (event) => {
         if (first || old) await self.skipWaiting();
       },
       async (error) => {
-        if (!(await kept)) await caches.delete(CACHE);
+        if (!(await there)) await caches.delete(CACHE);
+        for (const page of await self.clients.matchAll({ type: 'window', includeUncontrolled: true })) page.postMessage({ failed: reason(error) });
         throw error;
       },
     ),
@@ -68,6 +106,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data === 'switch') event.waitUntil(self.skipWaiting());
   else if (event.data === 'version') event.ports[0]?.postMessage(VERSION);
+  else if (event.data === 'whole' && event.ports[0]) event.waitUntil(report(event.ports[0]));
 });
 
 self.addEventListener('fetch', (event) => {
@@ -77,7 +116,8 @@ self.addEventListener('fetch', (event) => {
   if (request.cache === 'no-store') return;
   event.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      const hit = request.mode === 'navigate' ? await cache.match('./', { ignoreVary: true }) : await cache.match(request, { ignoreSearch: true, ignoreVary: true });
+      const same = { ignoreSearch: true, ignoreVary: true };
+      const hit = (await cache.match(request, same)) ?? (request.mode === 'navigate' ? await cache.match('./', same) : undefined);
       return hit ?? fetch(request);
     }),
   );
