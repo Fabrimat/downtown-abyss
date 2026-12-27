@@ -6,11 +6,15 @@
  * laid over the ground (decals, ring, lip of the shaft) read its height from a texture.
  */
 import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector3, Vector4, type Material, type Texture } from 'three';
+import { PORT } from '../sim/lens';
 import { LAYERS } from '../sim/plan/ground';
 import { NODE, WATER } from '../sim/terrain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
+
+/** The numbers of the porthole the way a shader writes them. */
+const P = Object.fromEntries(Object.entries(PORT).map(([k, v]) => [k, v.toFixed(3)])) as Record<keyof typeof PORT, string>;
 
 /** Nodes along each side of the height texture. A power of two. */
 export const RELIEF = 128;
@@ -292,25 +296,30 @@ if (leafGone()) discard;
 {
   bool ink = false;
   // A wide porthole through whatever hides the hole or the ground around it from the camera, see
-  // PORT in lens.ts. Its edge is a screen that gets finer outwards. Things that a porthole would
-  // swallow whole become a screen all over instead, and things too thin or too small to hide the
-  // hole stay as they are. Things that are falling in are left whole too.
+  // PORT in lens.ts. Its edge is a screen that gets finer outwards. Narrow things such as trees
+  // become a screen, and only where they cover the hole itself. Things too thin or too small to
+  // hide the hole stay as they are, and things that are falling in are left whole too.
   bool screened = uHole.z > vSee.z;
   bool gap = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < .5;
   float away = length(vWPos.xz - uHole.xy);
-  if (uCutaway > .5 && vHigh > .6) {
+  if (uCutaway > .5 && vHigh > ${P.above}) {
     vec3 rel = vWPos - uEye;
-    float t = dot(rel, uSight.xyz);
-    if (vUpright > .5 && uHole.z < vSee.x && t < uSight.w - uHole.z * .55 - .6) {
-      float k = t / uSight.w, d = length(rel - uSight.xyz * t), core = (uHole.z * 1.22 + .5) * k;
+    float t = dot(rel, uSight.xyz), clearance = uSight.w - uHole.z * ${P.low} - ${P.floor} - t;
+    if (vUpright > .5 && uHole.z < vSee.x * (1. + ${P.grow}) && clearance > 0.) {
+      bool narrow = vSee.z < ${P.narrow};
+      float k = t / uSight.w, d = length(rel - uSight.xyz * t), core = (uHole.z * ${P.core} + ${P.rim}) * k;
+      float near = (1. - k) * (1. - k), wide = narrow ? smoothstep(${P.longFrom}, ${P.longTo}, vSee.y / uHole.z) : 1.;
+      vec2 w = mix(mix(vec2(core, core + ${P.brink}), uPort.zw, wide), uPort.xy, narrow ? near * near : near);
       // North of the hole a wall hides nothing but what is behind itself: only the hole counts there.
-      vec2 w = mix(vec2(core), mix(uPort.zw, uPort.xy, (1. - k) * (1. - k)), smoothstep(-uHole.z - 2.5, 0., vWPos.z - uHole.y));
-      float share = clamp((w.y - d) / max(w.y - w.x, .01), 0., 1.);
+      w = mix(vec2(core), w, smoothstep(-uHole.z - ${P.north}, 0., vWPos.z - uHole.y));
+      float share = clamp((w.y - d) / max(w.y - w.x, .01), 0., 1.) * smoothstep(0., ${P.soft}, clearance);
       // A trace of the building stays, but not over the hole or right in front of the camera.
-      if (d > core) share *= 1. - .08 * smoothstep(.4, .7, k);
-      if (share * (screened ? .7 : 1.) > sieve(gl_FragCoord.xy)) discard;
+      if (d > core) share *= 1. - ${P.trace} * smoothstep(${P.traceFrom}, ${P.traceTo}, k);
+      // It closes slowly once the hole can swallow the thing.
+      share *= min(1., (vSee.x * (1. + ${P.grow}) - uHole.z) / (vSee.x * ${P.grow}));
+      if (share * mix(${P.screen}, 1., wide) > sieve(gl_FragCoord.xy)) discard;
     }
-    if (length(rel) < 5.) discard;
+    if (length(rel) < ${P.close}) discard;
   }
   // Whatever still stands over the opening is too big to fall: look through it.
   if (vUpright > .5 && uHole.z < vSee.y && (gap || !screened) && vHigh > .02 && vHigh < uHole.z * 1.1 + 1. && away < uHole.z * 1.02) discard;

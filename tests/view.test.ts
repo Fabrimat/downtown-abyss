@@ -4,9 +4,12 @@
  * show that the test would notice. LONG=1 looks at every walk on every screen, and at more of them;
  * SEEDS=1,2,3 chooses the cities, and TABLE=1 prints the numbers.
  */
+import { Vector3 } from 'three';
 import { expect, test } from 'vitest';
 import { lerp, smoothstep } from '../src/core/math';
-import { porthole, ZOOM } from '../src/sim/lens';
+import { buildModel } from '../src/render/geometry';
+import type { Veil } from '../src/render/veil';
+import { Lens, PORT, porthole, ZOOM } from '../src/sim/lens';
 import { START_RADIUS } from '../src/sim/rules';
 import { measure, walks, type Cut, type Seen } from './sight';
 
@@ -19,42 +22,48 @@ const VIEWS = [
   [1920 / 1080, ZOOM.min],
 ] as const;
 
-/** Share that a porthole leaves out, `d` metres from the line of sight and `k` of the way to the hole. */
-type Shape = (r: number, len: number, k: number, d: number, south: number) => number;
+/** Share that a porthole leaves out of a thing, `d` metres from the line of sight, `t` of its `len` metres away from the camera and `south` of the hole. */
+type Shape = (r: number, len: number, t: number, d: number, south: number, veil: Veil) => number;
 
-/** Follows the pixels of `cityMaterial` line by line. */
-const rule = (shape: Shape, screen: number, deep: number): Cut => ({ x, y, z, high, veil }, { eye, hole, lift }) => {
+/** What both rules have in common: only what is not on the ground, and nothing right in front of the camera. */
+const rule = (shape: Shape): Cut => ({ x, y, z, high, veil }, { eye, hole, lift }) => {
   const { r } = hole;
-  const screened = r > veil.porthole;
   const [ax, ay, az] = [hole.x - eye.x, lift - eye.y, hole.z - eye.z];
   const len = Math.hypot(ax, ay, az);
   const [bx, by, bz] = [x - eye.x, y - eye.y, z - eye.z];
   const t = (ax * bx + ay * by + az * bz) / len;
   const far = Math.hypot(bx, by, bz);
   let share = 0;
-  if (high > 0.6) {
-    if (r < veil.behind && t < len - r * deep - 0.6) share = shape(r, len, t / len, Math.sqrt(Math.max(0, far * far - t * t)), z - hole.z) * (screened ? screen : 1);
-    if (far < 5) share = 1;
+  if (high > PORT.above) {
+    share = shape(r, len, t, Math.sqrt(Math.max(0, far * far - t * t)), z - hole.z, veil);
+    if (far < PORT.close) share = 1;
   }
   const over = r < veil.over && high > 0.02 && high < r * 1.1 + 1 && Math.hypot(x - hole.x, z - hole.z) < r * 1.02;
-  return Math.max(share, over ? (screened ? 0.5 : 1) : 0);
+  return Math.max(share, over ? (r > veil.porthole ? 0.5 : 1) : 0);
 };
 
 /** What it was before: a narrow cone that ends in a point at the camera. */
-const BEFORE = rule((r, _, k, d) => (d < (r * 1.22 + 0.5) * k ? 1 : 0), 0.5, 1.1);
-const NOW = rule(
-  (r, len, k, d, south) => {
-    const [eye, end, clear, fade] = porthole(r, len);
-    const core = (r * 1.22 + 0.5) * k;
-    const near = (1 - k) * (1 - k);
-    const f = smoothstep(-r - 2.5, 0, south);
-    const a = lerp(core, lerp(clear, eye, near), f);
-    const b = lerp(core, lerp(fade, end, near), f);
-    return Math.min(1, Math.max(0, (b - d) / Math.max(b - a, 0.01))) * (d > core ? 1 - 0.08 * smoothstep(0.4, 0.7, k) : 1);
-  },
-  0.7,
-  0.55,
-);
+const BEFORE = rule((r, len, t, d, _, veil) => (r < veil.behind && t < len - r * 1.1 - 0.6 && d < ((r * 1.22 + 0.5) * t) / len ? (r > veil.porthole ? 0.5 : 1) : 0));
+
+/** Follows the pixels of `cityMaterial` line by line. */
+const NOW = rule((r, len, t, d, south, veil) => {
+  const most = veil.behind * (1 + PORT.grow);
+  const clearance = len - r * PORT.low - PORT.floor - t;
+  if (r >= most || clearance <= 0) return 0;
+  const [eye, end, clear, fade] = porthole(r, len);
+  const narrow = veil.porthole < PORT.narrow;
+  const k = t / len;
+  const core = (r * PORT.core + PORT.rim) * k;
+  const near = narrow ? (1 - k) ** 4 : (1 - k) ** 2;
+  const f = smoothstep(-r - PORT.north, 0, south);
+  const wide = narrow ? smoothstep(PORT.longFrom, PORT.longTo, veil.over / r) : 1;
+  const a = lerp(core, lerp(lerp(core, clear, wide), eye, near), f);
+  const b = lerp(core, lerp(lerp(core + PORT.brink, fade, wide), end, near), f);
+  let share = Math.min(1, Math.max(0, (b - d) / Math.max(b - a, 0.01))) * smoothstep(0, PORT.soft, clearance);
+  if (d > core) share *= 1 - PORT.trace * smoothstep(PORT.traceFrom, PORT.traceTo, k);
+  share *= Math.min(1, (most - r) / (veil.behind * PORT.grow));
+  return share * lerp(PORT.screen, 1, wide);
+});
 
 const KEYS = ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened'] as const;
 type Mean = Record<(typeof KEYS)[number], number>;
@@ -78,7 +87,7 @@ function table(title: string, list: Seen[]): void {
   if (!process.env['TABLE']) return;
   const names = [...new Set(list.map((s) => s.walk))].sort();
   const row = (name: string, part: Seen[]): string => `${name.padEnd(28)}${Object.values(mean(part)).map((v) => v.toFixed(1).padStart(8)).join('')}`;
-  process.stdout.write([`\n${title.padEnd(28)}${KEYS.map((k) => k.padStart(8)).join('')}`, ...names.map((n) => row(n, list.filter((s) => s.walk === n))), row('all', list), ''].join('\n'));
+  process.stdout.write([`\n${title.padEnd(28)}${KEYS.map((k) => k.padStart(8)).join('')}`, ...names.map((n) => row(n, list.filter((s) => s.walk === n))), row('all', list), `${'most in one walk'.padEnd(28)}${KEYS.map((k) => (Math.max(...list.map((s) => s[k])) * 100).toFixed(1).padStart(8)).join('')}`, ''].join('\n'));
 }
 
 test('a small hole and the ground around it stay in sight', { timeout: 900_000 }, () => {
@@ -112,13 +121,49 @@ test('a small hole and the ground around it stay in sight', { timeout: 900_000 }
   }
 });
 
+/** What is left out of a spot of a thing, seen from the usual place. x and z are metres from the hole. */
+function cutAt(key: 'tree' | 'house' | 'tower', r: number, x: number, y: number, z: number): number {
+  const lens = new Lens();
+  const hole = { x: 0, z: 0, r, vx: 0, vz: 0 };
+  lens.cut(hole);
+  lens.follow(hole, 0, 390 / 844);
+  return NOW({ x, y, z, high: y, veil: buildModel(key).veil }, { eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0 });
+}
+
+test('a tree is a screen only where it covers the hole', () => {
+  // Its crown is at 4 m, and hides the ground 2.3 m north of it.
+  expect(cutAt('tree', START_RADIUS, 0, 4, 2.3)).toBeGreaterThan(0.6);
+  for (const [x, z] of [[2.9, 0], [-2.9, 0], [2.9, 2.3], [0, -3], [0, 6.5]] as const) expect(cutAt('tree', START_RADIUS, x, 4, z), `${x}, ${z}`).toBe(0);
+});
+
+test('a porthole has no hard edge, neither in the picture nor while the hole grows', () => {
+  let last = cutAt('house', 1, 0, 0.61, 1.5);
+  for (let y = 0.65; y < 6; y += 0.05) {
+    const now = cutAt('house', 1, 0, y, 1.5);
+    expect(Math.abs(now - last), `${y} m high`).toBeLessThan(0.12);
+    last = now;
+  }
+  expect(last).toBeGreaterThan(0.9);
+  for (const key of ['house', 'tower'] as const) {
+    const { behind } = buildModel(key).veil;
+    last = cutAt(key, behind * 0.95, 0, 7, behind);
+    expect(last, key).toBeGreaterThan(0.9);
+    for (let r = behind * 0.95; r < behind * 1.2; r *= 1.005) {
+      const now = cutAt(key, r, 0, 7, behind);
+      expect(Math.abs(now - last), `${key} at ${r}`).toBeLessThan(0.12);
+      last = now;
+    }
+    expect(last, key).toBe(0);
+  }
+});
+
 test.each([2.5, 6])('a hole of %s m stays in sight as well', { timeout: 900_000 }, (r) => {
   const now = all(r, NOW, 5);
   table(`radius ${r}`, now);
   for (const s of now) {
     const where = `${s.walk}, worst at ${s.worst.x}, ${s.worst.z}`;
-    expect(s.hole, where).toBeLessThan(0.12);
+    expect(s.hole, where).toBeLessThan(0.02);
     expect(s.sliced + s.inside, where).toBe(0);
   }
-  expect(mean(now).ring).toBeLessThan(15);
+  expect(mean(now).ring).toBeLessThan(5);
 });
