@@ -244,7 +244,7 @@
     radial-gradient(circle at 25% 50%, var(--map-stop) 0 0.13rem, var(--map-bus) 0.14rem 0.24rem, transparent 0.25rem),
     radial-gradient(circle at 75% 50%, var(--map-stop) 0 0.13rem, var(--map-bus) 0.14rem 0.24rem, transparent 0.25rem),
     linear-gradient(transparent 42%, var(--map-bus) 42% 58%, transparent 58%),
-    var(--map-street);
+    var(--map-bed);
 }
 
 .map-swatch.been {

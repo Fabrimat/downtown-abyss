@@ -14,7 +14,7 @@
     .tug,
     .today,
     .spare,
-    .file[data-alarm='2'] .case-state,
+    .file:is([data-alarm='2'], [data-alarm='3']) .case-state,
     .folk,
     .arrow,
     .heard,
@@ -96,7 +96,7 @@
 /* The next stamp fills up in dark stripes, so that its pale sign stays clear of them. */
 :root.dark .stamp-place.next::before {
   --hazard: var(--manila-deep);
-  --yellow: var(--pink);
+  --yellow: var(--chalk);
 }
 
 /* Small rings around a dark point: with thicker lines the point would be gone. */

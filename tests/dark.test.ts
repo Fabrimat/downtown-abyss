@@ -93,23 +93,60 @@ test('bus lines stand out from the streets they run on', () => {
   for (const c of LIVERY) expect(ratio(inked(`#${c.toString(16).padStart(6, '0')}`, 0.55), dark['map-road']!), c.toString(16)).toBeGreaterThanOrEqual(3);
   expect(ratio(dark['map-bus']!, dark['map-road']!)).toBeGreaterThanOrEqual(3);
   expect(ratio(dark['map-stop']!, dark['map-bus']!)).toBeGreaterThanOrEqual(3);
+  for (const theme of [light, dark]) expect(ratio(theme['map-bus']!, theme['map-bed']!)).toBeGreaterThanOrEqual(3);
 });
 
-/** Bright without words or lines of its own on it, so the ink of the theme does no harm. */
-const BARE = ['.bar.low i', '.stamp-place.next::before', '.more', "input[type='range']::-webkit-slider-thumb", "input[type='range']::-moz-range-thumb"];
+const plain = (text: string): string => text.replace(/\/\*[^]*?\*\//g, '');
+/** The single selectors of a list, with every :is() written out and what a :not() leaves out dropped. */
+function apart(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let one = '';
+  for (const c of `${list.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, '')},`) {
+    if (c === ',' && depth === 0) {
+      const is = /^([^]*?):is\(([^()]*)\)([^]*)$/.exec(one.trim());
+      if (is) out.push(...is[2]!.split(',').map((s) => `${is[1]!}${s.trim()}${is[3]!}`));
+      else if (one.trim()) out.push(one.trim().replace(/\s+/g, ' '));
+      one = '';
+      continue;
+    }
+    depth += c === '(' ? 1 : c === ')' ? -1 : 0;
+    one += c;
+  }
+  return out;
+}
+const marks = (part: string): string[] => part.match(/::?[\w-]+(?:\([^()]*(?:\([^()]*\))?[^()]*\))?|\.[\w-]+|\[[^\]]*\]|^[a-z]\w*/g) ?? [];
+/** Whether a selector is an entry of the list, or lies inside of one: its parts have all the marks of the entry, in the same order. */
+function inside(one: string, entry: string): boolean {
+  const parts = one.split(/[\s>+~]+/).map(marks);
+  let from = 0;
+  return entry.split(/[\s>+~]+/).map(marks).every((want) => {
+    const at = parts.findIndex((p, k) => k >= from && want.every((m) => p.includes(m)));
+    from = at + 1;
+    return at >= 0;
+  });
+}
+
+test('the check of the list tells a new part from one that is on it', () => {
+  expect(apart('.a:is(.x, .y) i, .b:not(.c .d)')).toEqual(['.a.x i', '.a.y i', '.b']);
+  expect(inside('.hud .gulp.ready', '.hud .gulp')).toBe(true);
+  expect(inside('.news p', '.news')).toBe(true);
+  for (const one of ['.hud .newthing', '.btn.shiny', '.tile.newpart', '.binder-tabs .new']) expect(inside(one, '.hud .gulp'), one).toBe(false);
+});
+
+/** Bright, with colours of its own for the dark theme, or with an edge in --ring. */
+const BARE = ['.bar.low i', '.dots i.plain', '.dots i.bronze', '.dots i.silver', '.dots i.gold', '.stamp-place.next::before', '.more', "input[type='range']::-webkit-slider-thumb", "input[type='range']::-moz-range-thumb"];
 
 test('every part with a bright background is on the list of those that keep the ink of the day', () => {
-  const list = readFileSync('src/ui/dark.css', 'utf8').split('--ink: var(--day-ink);')[0]!;
+  const list = apart(/:is\(([^]*?)\n {2}\) \{\s+--ink: var\(--day-ink\)/.exec(plain(readFileSync('src/ui/dark.css', 'utf8')))![1]!);
   const missing: string[] = [];
   for (const f of ['title', 'pages', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) {
-    const rules = readFileSync(`src/ui/${f}.css`, 'utf8').replace(/\/\*[^]*?\*\//g, '');
+    const rules = plain(readFileSync(`src/ui/${f}.css`, 'utf8'));
     for (const [, head, body] of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (!/background(-color)?:[^;]*var\(--(yellow|hazard)\)/.test(body!)) continue;
-      for (const one of head!.split(',').map((s) => s.trim())) {
-        // Its own classes, those it is inside of, or a part that is on the list as a whole.
-        const classes = one.match(/\.[a-z][\w-]*/g) ?? [];
-        if (!BARE.includes(one) && !classes.some((c) => new RegExp(`\\${c}(?![\\w-])`).test(list))) missing.push(`${f}: ${one}`);
-      }
+      const ground = /background(?:-color)?:([^;]*)/.exec(body!)?.[1] ?? '';
+      const bright = /var\(--(yellow|hazard)\)/.test(ground) || (ground.match(/#[0-9a-f]{6}\b/g) ?? []).some((c) => shine(c) > 0.3);
+      if (!bright) continue;
+      for (const one of apart(head!)) if (!BARE.includes(one) && !list.some((entry) => inside(one, entry))) missing.push(`${f}: ${one}`);
     }
   }
   expect(missing).toEqual([]);

@@ -22,7 +22,7 @@
   --drop: rgb(38 26 63 / 0.55);
   /* The mark on something that is filled with ink: a switch that is on, a chosen button. */
   --spark: var(--yellow);
-  /* The dark one of the two colours of the focus. */
+  /* The dark one of the two colours of the focus, and the edge of a bright handle. */
   --ring: var(--ink);
   /* A thin wash or hatching over a paper, and the point of the highest stamp. */
   --wash: #261a3f;
@@ -35,6 +35,7 @@
   --map-lawn: #cfe39a;
   --map-road: #fffdf3;
   --map-bus: #c8402f;
+  --map-bed: #b4cfd8;
   --map-stop: var(--chalk);
 
   /* What keeps the ink of the day in the dark theme, see dark.css. */
@@ -138,6 +139,7 @@
   --map-lawn: #5b5f56;
   --map-road: #b8b0c9;
   --map-bus: #692730;
+  --map-bed: #b8b0c9;
   --map-stop: #efe4cd;
   --ring: var(--day-ink);
   --wash: #efe4cd;
@@ -147,6 +149,7 @@
 /* The dark theme at night: what is bright dims with the city. */
 :root.dark.night {
   --yellow: #dcb850;
+  --hazard: #ea7238;
   --day-sheet: #d6d0c4;
   --day-ledger: #b4c6b4;
   --day-pink: #d39aab;
