@@ -90,7 +90,7 @@ describe('colours with more contrast', () => {
 
 describe('sizes', () => {
   test('text is never smaller than 13 px, and each size is a real step', () => {
-    const sizes = ['s', 'm', 'l', 'xl', '2xl', '3xl'].map((k) => parseFloat(token(`text-${k}`)) * 16);
+    const sizes = ['s', 'm', 'l', 'xl', '2xl', '3xl'].map((k) => Number(/([\d.]+)rem/.exec(token(`text-${k}`))![1]) * 16);
     expect(sizes[0]).toBeGreaterThanOrEqual(13);
     for (let k = 1; k < sizes.length; k++) expect(sizes[k]! / sizes[k - 1]!).toBeGreaterThan(1.15);
   });

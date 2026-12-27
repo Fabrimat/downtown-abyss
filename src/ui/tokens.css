@@ -23,12 +23,15 @@
 
   /* Type: six sizes, and no others. They grow with the text size of the player. */
   --font: ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Nunito, 'Varela Round', 'Segoe UI', Roboto, system-ui, sans-serif;
-  --text-s: 0.8125rem;
-  --text-m: 1rem;
-  --text-l: 1.1875rem;
-  --text-xl: 1.5rem;
-  --text-2xl: 2rem;
-  --text-3xl: 2.875rem;
+  /* What is large already grows by half of it. */
+  --grow: 1;
+  --grow-large: calc(0.5 + var(--grow) / 2);
+  --text-s: calc(0.8125rem * var(--grow));
+  --text-m: calc(1rem * var(--grow));
+  --text-l: calc(1.1875rem * var(--grow));
+  --text-xl: calc(1.5rem * var(--grow-large));
+  --text-2xl: calc(2rem * var(--grow-large));
+  --text-3xl: calc(2.875rem * var(--grow-large));
   --regular: 500;
   --strong: 800;
 

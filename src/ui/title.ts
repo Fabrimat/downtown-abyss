@@ -216,12 +216,6 @@ function dossier(h: Host, which: Drawer, sign: string, note = '', share?: number
   const small = note ? el('small', '', note) : null;
   const b = el('button', which === 'settings' ? 'dossier settings' : 'dossier', icon(sign), el('b', '', t(`page.${which}`)), small, gauge?.el ?? null);
   b.type = 'button';
-  if (small) {
-    // The name of the button is the name of the page. How full it is comes after it.
-    small.id = `file-${which}`;
-    b.setAttribute('aria-label', t(`page.${which}`));
-    b.setAttribute('aria-describedby', small.id);
-  }
   b.addEventListener('click', () => h.drawer(which));
   return press(h, b);
 }

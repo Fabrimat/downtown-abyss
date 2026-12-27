@@ -1,13 +1,13 @@
 /** The aids in the settings: a group of their own, and the page where the keys are chosen. */
 import { t } from '../lang';
 import { ACTS, USUAL_KEYS, assign, keyName, type Act } from '../keys';
-import type { Settings } from '../save';
+import { TEXT_SIZES, type Settings, type TextSize } from '../save';
 import { el } from './dom';
 import { CATEGORY_ICON } from './icons';
 import { button } from './parts';
 
 /** The settings that are a yes or a no. */
-export type Switch = 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards' | 'stays' | 'leftHand' | 'mono' | 'signs';
+export type Switch = 'haptics' | 'shake' | 'marks' | 'charms' | 'cards' | 'stays' | 'leftHand' | 'mono' | 'signs';
 
 /** How the page of the settings writes its lines. */
 export interface Lines {
@@ -23,7 +23,7 @@ const WAYS = { short: 0.6, usual: 1, long: 1.4 } as const;
 
 export function accessLines(s: Settings, to: Lines, keys: () => void): void {
   to.part(t('settings.part_access'), CATEGORY_ICON.people);
-  to.toggle(t('settings.big'), 'bigText');
+  to.choice(t('settings.big'), String(s.text), TEXT_SIZES.map((v) => [String(v), t('settings.speed_is', { n: v * 100 })]), (v) => (s.text = Number(v) as TextSize));
   to.choice(t('settings.contrast'), s.contrast, (['auto', 'usual', 'more'] as const).map((v) => [v, t(`settings.contrast_${v}`)]), (v) => (s.contrast = v), t('settings.contrast_note'));
   to.choice(t('settings.motion'), s.motion, (['auto', 'reduced', 'full'] as const).map((v) => [v, t(`settings.motion_${v}`)]), (v) => (s.motion = v), t('settings.motion_note'));
   to.toggle(t('settings.shake'), 'shake');

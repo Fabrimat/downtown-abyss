@@ -136,6 +136,8 @@ for (const bigText of [false, true]) {
     const look = async (where: string): Promise<void> => {
       found.push(...(await rules(page, where)), ...(await walk(page, where)));
     };
+    // Names and values come with the first picture of the run.
+    await expect(page.locator('.file')).toHaveAttribute('aria-label', /./);
     found.push(...(await rules(page, 'run')));
     await page.evaluate(() => {
       const { game } = window.abyss;

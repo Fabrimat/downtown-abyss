@@ -18,6 +18,9 @@ export const FILED = 40;
 /** Goes up when the same city name starts to build a different city. */
 export const WORLD = 5;
 
+export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
+
 export interface Settings {
   sound: number;
   music: number;
@@ -47,7 +50,8 @@ export interface Settings {
   /** Ornaments on the rim for the mutations that are worn. */
   charms: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
-  bigText: boolean;
+  /** Size of all texts, 1 is the usual one. */
+  text: TextSize;
   /** Distance of the camera, see ZOOM. */
   distance: number;
   /** Of the next run. The one in progress keeps its own. */
@@ -138,7 +142,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     totals: noTotals(),
     open: null,
@@ -233,7 +237,8 @@ export function parseSave(raw: string | null): Save {
     marks: bool(s['marks'], d.settings.marks),
     charms: bool(s['charms'], d.settings.charms),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
-    bigText: bool(s['bigText'], d.settings.bigText),
+    // Larger text used to be a switch.
+    text: TEXT_SIZES.find((n) => n === s['text']) ?? (s['bigText'] === true ? 1.25 : d.settings.text),
     distance: num(s['distance'], d.settings.distance, ZOOM.min, ZOOM.max),
     // Hunger used to be a switch.
     mode: isMode(s['mode']) ? s['mode'] : formerMode(s['hunger'] === false),

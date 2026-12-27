@@ -369,7 +369,11 @@ export class Ui {
   }
 
   applySettings(): void {
-    document.documentElement.classList.toggle('big-text', this.save.settings.bigText);
+    // Up to a quarter everything grows. Beyond that only the texts do, or nothing would fit beside them.
+    const { text } = this.save.settings;
+    document.documentElement.classList.toggle('big-text', text > 1);
+    document.documentElement.classList.toggle('huge-text', text > 1.25);
+    document.documentElement.style.setProperty('--grow', String(Math.max(1, text / 1.25)));
     document.documentElement.classList.toggle('calm', this.reduced);
     document.documentElement.classList.toggle('contrast', this.stark);
     document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
@@ -473,7 +477,7 @@ export class Ui {
     if (this.slip && !quiet) this.slip.age += passed;
     // Where there is only room for one slip above the hole, new stamps wait for the news, and a step
     // of the tutorial for the stamps, unless it is about them.
-    const single = this.tight.matches && this.save.settings.bigText;
+    const single = this.tight.matches && this.save.settings.text > 1;
     const wait = single && this.slip !== null;
     this.grantSlip.classList.toggle('waits', wait);
     if (!quiet && !wait) this.grantAge += passed;
@@ -766,6 +770,8 @@ export class Ui {
 
   private open(cls: string, back: (() => void) | null, ...kids: Child[]): void {
     this.screen.className = `screen on ${cls}`;
+    // What lies behind a page is not to be reached with keys or read out.
+    this.hud.inert = true;
     this.hud.classList.toggle('away', cls === 'mutate' || cls.includes('casefile'));
     this.screen.replaceChildren(...kids.filter((k): k is Node | string => k !== null));
     this.onBack = back;
@@ -777,6 +783,7 @@ export class Ui {
 
   close(): void {
     this.hud.classList.remove('away');
+    this.hud.inert = false;
     this.screen.className = 'screen';
     this.screen.replaceChildren();
     // It may have been on the page with the cards.

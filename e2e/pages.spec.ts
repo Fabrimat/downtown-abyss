@@ -7,8 +7,10 @@ import { expect, test } from '@playwright/test';
 import { PERMITS } from '../src/permits';
 import { t } from './words';
 
-const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean }> = {
+const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean; huge?: boolean }> = {
   phone: { width: 390, height: 844, scale: 2 },
+  huge: { width: 390, height: 844, scale: 2, huge: true },
+  sidehuge: { width: 844, height: 390, scale: 2, huge: true },
   small: { width: 320, height: 568, scale: 2, big: true },
   narrow: { width: 320, height: 568, scale: 2 },
   side: { width: 844, height: 390, scale: 2 },
@@ -53,13 +55,13 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
   for (const lang of pick('TONGUE', ['en', 'it'])) {
     for (const scene of pick('SCENE', ['day'])) {
       test(`the pages fit, ${screen} ${scene} ${lang}`, async ({ browser }) => {
-        const { width, height, scale = 1, big = false } = SCREENS[screen]!;
+        const { width, height, scale = 1, big = false, huge = false } = SCREENS[screen]!;
         const touch = width < 1000;
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
         const page = await context.newPage();
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { bigText: big } });
+        await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { bigText: big, ...(huge && { text: 2 }) } });
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
         const files = page.locator('.title .dossier');
         await expect(files).toHaveCount(5, { timeout: 60_000 });

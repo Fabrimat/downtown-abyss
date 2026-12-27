@@ -170,7 +170,7 @@ export function lookPage(save: Save, wear: (id: Look['id']) => void): { count: H
 }
 
 /** One number with its sign and its name. */
-export const fact = (sign: string, name: string, value: string): HTMLElement => el('div', '', icon(sign), el('dt', '', name), el('dd', '', value));
+export const fact = (sign: string, name: string, value: string): HTMLElement => el('div', '', el('dt', '', icon(sign), name), el('dd', '', value));
 
 const sums = (of: Totals): HTMLElement[] => [
   fact(ICON.flag, t('records.runs'), number(of.runs)),
