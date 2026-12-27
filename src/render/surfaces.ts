@@ -168,8 +168,8 @@ vec3 before(vec3 w){
   vec2 uv = q.xy / q.w * .5 + .5;
   return vec3(uv, q.w - textureLod(uPastFar, uv, 0.).g);
 }
-/** Follows a ray through the last picture. The colour that it meets, and how sure that is. */
-vec4 inPast(vec3 at, vec3 ray){
+/** Follows a ray through the last picture. The colour that it meets, and how sure that is. The further away, the softer, as much as soft says. */
+vec4 inPast(vec3 at, vec3 ray, float soft){
   float t = uStride.x, wide = uStride.x, found = 0.;
   // The ray passes behind something between these two.
   vec2 span = vec2(0.);
@@ -192,8 +192,13 @@ vec4 inPast(vec3 at, vec3 ray){
   vec2 hit = last.xy;
   // Far behind the surface even now: the ray went past an edge and met nothing. That fades out, or edges are ragged.
   found *= 1. - smoothstep(.12, .7, last.z);
+  // The ray ends after about 90 first steps. It fades before that.
+  float far = span.y / max(uStride.x, .0001);
+  found *= 1. - .8 * soft * smoothstep(25., 85., far);
   vec2 e = abs(hit - .5);
-  return vec4(min(textureLod(uPast, hit, 0.).rgb, 6.), found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
+  // Lamps and windows are much brighter than white. Without a limit their edges stay hard, however soft they are.
+  vec3 c = textureLod(uPast, hit, soft * (1. + log2(1. + far * .12))).rgb;
+  return vec4(min(c, mix(6., 1.8, soft)), found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
 }
 #endif
 `;
@@ -250,7 +255,7 @@ const LIT = /* glsl */ `
   #if defined(TOWN) && defined(PUDDLES)
     // Standing water shows the houses and lamps around it.
     if (pool_ > .01) {
-      vec4 town = inPast(vWPos + vec3(0., .05, 0.), r);
+      vec4 town = inPast(vWPos + vec3(0., .05, 0.), r, 1.);
       seen_ *= 1. - town.a * pool_;
       sum += town.rgb * town.a * pool_ * (.3 + .6 * edge_);
     }
@@ -495,7 +500,7 @@ function water(s: Shader): void {
   #ifdef TOWN
     // Boats, quays and houses, from the picture before this one. Only slow waves bend it, small ones would tear it to shreds.
     vec2 bend = (vec2(vnoise(vPat * .8 + uTime * .3), vnoise(vPat * .8 - uTime * .26 + 7.)) - .5) * .12 * near_;
-    vec4 town = inPast(vWPos, reflect(-v, normalize(vec3(bend.x, 1., bend.y))));
+    vec4 town = inPast(vWPos, reflect(-v, normalize(vec3(bend.x, 1., bend.y))), .3);
     up = mix(up, town.rgb, town.a);
     f = mix(f, .42, town.a);
   #endif

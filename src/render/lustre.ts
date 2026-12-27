@@ -338,8 +338,8 @@ export class Lustre {
   private readonly city: WebGLRenderTarget;
   private readonly corners = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false }));
   private readonly glow = Array.from({ length: GLOWS }, () => new WebGLRenderTarget(1, 1, { ...small }));
-  /** The last picture, at half its size. */
-  private readonly past = new WebGLRenderTarget(1, 1, { ...small });
+  /** The last picture, at half its size and smaller: what is mirrored from far away is blurred. */
+  private readonly past = new WebGLRenderTarget(1, 1, { ...small, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
   /** Origin of the scene when it was drawn. */
   private readonly from = new Vector3(NaN);
   private readonly uLens = { value: [1, 1, 1, 100] };
