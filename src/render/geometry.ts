@@ -857,15 +857,15 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
       const x = -6.225 + k * 4.15;
       // Saw-tooth roof, without a gap between the teeth.
       g.box(x, 5.6, 0, 4.15, 2.6, 13.4, 0xc7ccd1, 0, 0, 0.3, 1);
-      // Its windows lie on the slope, 4 cm above it.
+      // Its windows lie on the slope. Upright ones threw shadows that crawled over it.
       const [low, high] = [0.3, 0.8].map((t) => [x - 2.11 + 1.4525 * t, 5.62 + 2.6 * t] as const) as [readonly [number, number], readonly [number, number]];
       for (const z of [-4.2, 0, 4.2]) {
         const [a, b] = [z - 1.85, z + 1.85];
         g.tri3([...low, a], [...low, b], [...high, b], 0x8fc3ce, GLOW.lamp).tri3([...low, a], [...high, b], [...high, a], 0x8fc3ce, GLOW.lamp);
       }
     }
-    // The gate has a bay of its own, as wide as two windows.
-    g.box(-3.15, 0, 6.8, 4.2, 5.6, 0.36, WHITE, T).box(-3.15, 0, 6.95, 3.4, 4, 0.14, DARK).cyl(6.6, 5.6, -5, 0.6, 0.5, 3.4, 8, STEEL);
+    // The gate covers two windows and ends below the next ones.
+    g.box(-3.15, 0, 6.86, 4, 3.7, 0.14, DARK).cyl(6.6, 5.6, -5, 0.6, 0.5, 3.4, 8, STEEL);
   },
   chimney: (g) => void g.cyl(0, 0, 0, 1.7, 1.45, 2, 10, STONE).cyl(0, 2, 0, 1.35, 0.95, 13, 10, WHITE, T, 0, false).cyl(0, 15, 0, 0.98, 0.9, 1.6, 10, 0xf4efe2, 0, 0, false).cyl(0, 16.6, 0, 0.9, 0.82, 1.6, 10, WHITE, T, 0, false).cyl(0, 18.2, 0, 1.0, 1.0, 0.9, 10, DARK),
   tank: (g) => {
