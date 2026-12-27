@@ -164,12 +164,16 @@ const HARD: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['helmet', 'peaked
 /** Hair that fits into a hood. Whoever has more of it leaves the hood down. */
 const HOODED: ReadonlySet<Mane | null> = new Set<Mane | null>(['crop', 'quiff', 'buzz', 'crown', null]);
 
+/** What children wear on their heads. Every other hat, and everything worn for faith or custom, is for adults. */
+export const YOUNG: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['cap', 'sunhat', 'beanie']);
+
 /**
- * Puts a hat on, or takes it off with null. Whatever somebody covers their head with stays, and
+ * Puts a hat on, or takes it off with null. A child gets none that is not for children. Whatever somebody covers their head with stays, and
  * their own hair shows below everything that leaves room for it.
  */
 export function cap(look: Look, hat: Wear['hair'] | null): void {
   const { cover, mane } = look;
+  if (hat && look.age === 'child' && !YOUNG.has(hat)) hat = null;
   const [below, on] = mane ? MANE[mane] : ([null, 'kippahLow'] as const);
   const hard = hat !== null && HARD.has(hat);
   if (cover === 'kippah') [look.hair, look.under] = [mane, on];
@@ -209,7 +213,7 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
   const mane: Mane | null = thin ? (own(119) < 0.65 ? 'crown' : null) : (grown ?? (child ? 'buzz' : null));
   const natural = tone > 5 ? (own(104) < 0.92 ? DARK_HAIR : LIGHT_HAIR) : tone > 2 ? (own(104) < 0.6 ? DARK_HAIR : LIGHT_HAIR) : LIGHT_HAIR;
   const locks: Colour = old && own(105) < 0.85 ? GREY_HAIR[Math.floor(own(106) * GREY_HAIR.length)]! : !child && own(105) > 0.96 ? (own(106) < 0.5 ? 'plum' : 'teal') : natural[Math.floor(own(106) * natural.length)]!;
-  const cover = own(107) < 0.1 ? weighted(COVERS, (c) => c[column + 1 as 1 | 2 | 3], own(108))[0] : null;
+  const cover = !child && own(107) < 0.1 ? weighted(COVERS, (c) => c[column + 1 as 1 | 2 | 3], own(108))[0] : null;
   const bearded = !child && cover !== 'scarf' && own(109) < by(0, 0.35, 0.1);
   const sighted = own(110) < (old ? 0.5 : 0.17);
   const span = (k: number, lo: number, hi: number): number => lo + (hi - lo) * own(k);
@@ -275,7 +279,7 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     case 'tourist':
       top(r.pick(BRIGHT), undefined, false);
       legs(r.pick(['tan', 'stone', 'denim', 'sage', 'cream'] as const), r.chance(0.35));
-      hat(r.pick(['sunhat', 'cap', 'cap', 'bucket', 'straw'] as const), 0.55);
+      hat(child ? r.pick(['sunhat', 'cap'] as const) : r.pick(['sunhat', 'cap', 'cap', 'bucket', 'straw'] as const), 0.55);
       if (r.chance(0.65) && !look.face) look.face = 'shades';
       look.load = r.chance(0.75) ? 'rucksack' : 'sling';
       look.gait = child ? 'skip' : 'stroll';
@@ -415,7 +419,7 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     } else if (roll_ < 0.8 && !old) {
       top(shirt);
       look.load = 'hood';
-      if (r.chance(0.2) && !cover && HOODED.has(mane)) {
+      if (r.chance(0.2) && !child && !cover && HOODED.has(mane)) {
         look.load = null;
         hat('hood');
       }
@@ -423,7 +427,7 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     if (look.hair !== 'hood') {
       const h = r.next();
       if (h < 0.08) hat('beanie');
-      else if (h < 0.15) hat(r.pick(['cap', 'cap', 'beret', 'sunhat'] as const));
+      else if (h < 0.15) hat(child ? r.pick(['cap', 'sunhat'] as const) : r.pick(['cap', 'cap', 'beret', 'sunhat'] as const));
     }
     if (!look.load && r.chance(0.3)) look.load = child ? 'satchel' : r.pick(['sling', 'sling', 'rucksack'] as const);
     if (look.load === 'sling') set({ hat: r.pick(LEATHER) });
