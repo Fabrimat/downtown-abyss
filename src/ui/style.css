@@ -1144,7 +1144,8 @@ input[type='range'] {
 
 .sheet.peek header,
 .sheet.peek .line:not(.held) {
-  visibility: hidden;
+  /* Still there for the keyboard. */
+  opacity: 0;
 }
 
 .sheet .held {

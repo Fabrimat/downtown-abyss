@@ -759,13 +759,18 @@ export class Ui {
     slider('Effects', 'sound');
     slider('Music', 'music');
     slider('Ambience', 'ambience', 'Traffic, wind, water, birds');
-    this.distance(line, commit);
+    const refit = this.distance(line, commit);
     if ('vibrate' in navigator) toggle('Vibration', 'haptics');
     toggle('Screen shake', 'shake');
     choice('Motion', s.motion, [['auto', 'Same as device'], ['reduced', 'Reduced'], ['full', 'Full']], (v) => (s.motion = v), 'Reduced also stops shaking and bobbing');
     toggle('Signs over food', 'marks', 'An arrow fits, a cross is too big');
     toggle('Larger text', 'bigText');
-    choice('Graphics', s.quality, [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], (v) => (s.quality = v));
+    choice('Graphics', s.quality, [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], (v) => {
+      s.quality = v;
+      commit();
+      // How far the camera may go depends on it.
+      refit();
+    });
     const city = el('input');
     city.type = 'text';
     city.maxLength = 24;
@@ -790,29 +795,42 @@ export class Ui {
     this.open('sheet', back, this.header('Settings', back), form);
   }
 
-  /** The distance of the camera. While it is being moved, the rest of the page makes room for the city. */
-  private distance(line: (label: string, control: HTMLElement, note?: string) => void, commit: () => void): void {
+  /**
+   * The distance of the camera. While it is being moved, the rest of the page makes room for the
+   * city. Gives back what brings the slider up to date when the graphics have changed.
+   */
+  private distance(line: (label: string, control: HTMLElement, note?: string) => void, commit: () => void): () => void {
     const s = this.save.settings;
-    const far = this.actions.farthest();
     const i = el('input');
     i.type = 'range';
     i.min = String(ZOOM.min * 100);
-    i.max = String(Math.round(far * 100));
     i.step = '5';
-    i.value = String(Math.round(Math.min(s.distance, far) * 100));
     const say = (): void => i.setAttribute('aria-valuetext', `${i.value} percent`);
-    say();
     let timer = 0;
-    const peek = (): void => {
+    let finger = false;
+    const later = (): void => {
       clearTimeout(timer);
-      this.screen.classList.add('peek');
-      i.closest('.line')?.classList.add('held');
+      if (finger) return;
       timer = window.setTimeout(() => {
-        // Another page may be open by now.
+        // Another page may be open by now, or the same one anew.
+        if (!i.isConnected) return;
         this.screen.classList.remove('peek');
         i.closest('.line')?.classList.remove('held');
       }, 1100);
     };
+    const peek = (): void => {
+      this.screen.classList.add('peek');
+      i.closest('.line')?.classList.add('held');
+      later();
+    };
+    i.addEventListener('pointerdown', () => (finger = true));
+    // The city stays in view for as long as the finger rests on the slider.
+    for (const end of ['pointerup', 'pointercancel', 'change'] as const) {
+      i.addEventListener(end, () => {
+        finger = false;
+        if (this.screen.classList.contains('peek')) later();
+      });
+    }
     i.addEventListener('input', () => {
       s.distance = Number(i.value) / 100;
       say();
@@ -820,7 +838,17 @@ export class Ui {
       peek();
       this.actions.slide();
     });
-    line('Camera distance', i, far < ZOOM.max ? 'To the right you see more of the city. Lower graphics keep the camera a little closer' : 'To the right you see more of the city');
+    line('Camera distance', i, ' ');
+    const refit = (): void => {
+      const far = this.actions.farthest();
+      i.max = String(Math.round(far * 100));
+      i.value = String(Math.round(Math.min(s.distance, far) * 100));
+      say();
+      const note = i.closest('.line')?.querySelector('small');
+      if (note) note.textContent = far < ZOOM.max ? 'To the right you see more of the city. Lower graphics keep the camera a little closer' : 'To the right you see more of the city';
+    };
+    refit();
+    return refit;
   }
 
   /** Brings the lines about playing offline up to date while the settings are open. */

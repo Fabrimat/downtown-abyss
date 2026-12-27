@@ -30,6 +30,22 @@ const screens = [
   ['landscape', 844 / 390],
 ] as const;
 
+test('a pause does not hurry a camera that is on its way', () => {
+  const lens = new Lens();
+  const hole = { x: 0, z: 0, r: 2, vx: 0, vz: 0 };
+  lens.cut(hole);
+  lens.follow(hole, 0, 0.46);
+  const before = lens.dist;
+  lens.wish = ZOOM.max;
+  lens.follow(hole, 1 / 60, 0.46);
+  const going = lens.dist;
+  expect(going).toBeGreaterThan(before);
+  for (let k = 0; k < 9; k++) lens.follow(hole, 0, 0.46);
+  expect(lens.dist).toBeCloseTo(going, 6);
+  for (let k = 0; k < 600; k++) lens.follow(hole, 1 / 60, 0.46);
+  expect(lens.dist / before).toBeCloseTo(ZOOM.max / ZOOM.usual, 2);
+});
+
 test('the lens agrees with the camera that draws the picture', () => {
   const rng = new Rng(5);
   let inside = 0;
@@ -76,7 +92,9 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
   const views = sizes.flatMap(([size, r]) => screens.map(([screen, aspect]) => [size, r, screen, aspect, ZOOM.usual as number] as const));
   // The same with the camera as far out as it goes.
   const far = [views[1]!, views[2]!, views[5]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, far out`, aspect, ZOOM.max] as const);
-  for (const [size, r, screen, aspect, zoom] of [...views, ...far]) {
+  // And with a device that changes its mind about how far that is.
+  const torn = [views[3]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, in and out`, aspect, 0] as const);
+  for (const [size, r, screen, aspect, zoom] of [...views, ...far, ...torn]) {
     test(`${size}, ${screen}`, { timeout: 300_000 }, () => {
       const added = new Set<Obj>();
       const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number }[] = [];
@@ -102,7 +120,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
       const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), relaxed: true });
       // Older builds have no lens of their own.
       const lens = (game as { lens?: Lens }).lens ?? new Lens();
-      lens.wish = zoom;
+      lens.wish = zoom || ZOOM.max;
       lens.cut(game.hole);
       lens.follow(game.hole, 0, aspect);
       game.range = lens.range;
@@ -152,6 +170,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
         game.update(DT, ix, iz);
         if (game.choice) game.choose(game.choice[0]!);
+        if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
         lens.follow(game.hole, DT, aspect);
         game.range += (lens.range - game.range) * 0.05;
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();

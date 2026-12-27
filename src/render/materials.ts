@@ -41,7 +41,8 @@ export const shared = {
 /**
  * Brings a flat surface nearer to the camera by its layer, in the depth buffer only. The step is
  * the same at any distance and well above the errors of the buffer, so what lies on top always
- * wins, however high the camera is. In the picture it is less than a pixel.
+ * wins, however high the camera is. With 24 bits that hides less than a pixel of what stands on
+ * the ground, with 16 bits the lowest few.
  */
 const LAYERED = /* glsl */ `
 uniform float uStep;

@@ -90,8 +90,8 @@ export class Lens {
     const portrait = clamp((1.25 - aspect) / 0.7, 0, 1);
     this.fov = lerp(36, 50, portrait);
     this.pitch = lerp(0.97, 1.05, portrait) - TILT * this.climb;
-    // So slowly that the city out there is ready in time.
-    this.zoom += (this.wish - this.zoom) * (dt > 0 ? damp(0.7, dt) : 1);
+    // So slowly that the city out there is ready in time. A pause does not hurry it.
+    if (dt > 0) this.zoom += (this.wish - this.zoom) * damp(0.7, dt);
     const plain = (23 + 5.0 * this.r) * lerp(1.05, 1.12, portrait) * (1 + PULL * this.climb);
     const dist = (this.dist = Math.min(plain * this.zoom, Math.max(plain, AWAY)) * (1 + orbit) * (1 - punch * 0.035));
     this.sin = Math.sin(this.pitch);
