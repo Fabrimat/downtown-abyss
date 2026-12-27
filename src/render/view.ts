@@ -6,7 +6,6 @@ import {
   Color,
   ConeGeometry,
   CylinderGeometry,
-  DirectionalLight,
   DynamicDrawUsage,
   Fog,
   Group,
@@ -49,6 +48,7 @@ import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
+import { Sunlight } from './steady';
 import { Water } from './water';
 
 const REBASE = 1024;
@@ -154,7 +154,7 @@ export class View {
   /** Extra camera distance for the title screen. */
   orbit = 0;
 
-  private readonly sun = new DirectionalLight(0xffffff, 2);
+  private readonly sun = new Sunlight();
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
   private readonly fill = new AmbientLight(0xffffff, 0);
   private readonly fog = new Fog(0xffffff, 10, 100);
@@ -219,7 +219,6 @@ export class View {
   private height = 1;
   private clock = 0;
   quality: QualityLevel;
-  private shadowSize = 0;
 
   constructor(canvas: HTMLCanvasElement, quality: QualityLevel) {
     this.quality = quality;
@@ -395,12 +394,7 @@ export class View {
         if (o instanceof Mesh && !Array.isArray(o.material)) o.material.needsUpdate = true;
       });
     }
-    if (on && this.shadowSize !== q.shadow) {
-      this.shadowSize = q.shadow;
-      this.sun.shadow.mapSize.set(q.shadow, q.shadow);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-    }
+    if (on) this.sun.resolve(q.shadow);
     this.resize(this.width, this.height);
   }
 
@@ -421,8 +415,7 @@ export class View {
 
   /** The graphics context came back: buffers are uploaded again on their own, shadows are not. */
   restored(): void {
-    this.sun.shadow.map?.dispose();
-    this.sun.shadow.map = null;
+    this.sun.forget();
     this.applyQuality(this.quality);
   }
 
@@ -802,30 +795,9 @@ export class View {
     // The sun swings from east to west; the moon takes over from the same side.
     const swing = lerp(-0.85, 0.85, clamp(p / 0.62, 0, 1));
     const lift = (0.95 - Math.abs(swing) * 0.35) * season.height;
-    const reach = this.span * 0.95;
     this.v.set(-swing * 0.8 + 0.25, lift, 0.55).normalize();
     shared.uSun.value.copy(this.v);
-    const sc = this.sun.shadow.camera;
-    if (this.sun.castShadow) {
-      if (Math.abs(sc.right - reach) > reach * 0.04) {
-        sc.left = -reach;
-        sc.right = reach;
-        sc.top = reach;
-        sc.bottom = -reach;
-        sc.near = 1;
-        sc.far = reach * 4;
-        sc.updateProjectionMatrix();
-        this.sun.shadow.normalBias = (reach / this.shadowSize) * 2.2;
-        this.sun.shadow.bias = -0.0006;
-      }
-    }
-    // Snap to shadow texels so edges do not crawl while the hole moves.
-    const texel = (sc.right * 2) / Math.max(1, this.shadowSize);
-    const cx = Math.round(hx / texel) * texel;
-    const cz = Math.round((hz - this.span * 0.2) / texel) * texel;
-    const cy = Math.round(game.lens.lift / texel) * texel;
-    this.sun.target.position.set(cx, cy, cz);
-    this.sun.position.set(cx + this.v.x * reach * 2, cy + this.v.y * reach * 2, cz + this.v.z * reach * 2);
+    this.sun.shine(this.v, hx + origin.x, game.lens.lift, hz + origin.z - this.span * 0.2, this.span * 0.95, origin);
   }
 
   private abyss(game: Game, dt: number, hx: number, hz: number): void {

@@ -371,7 +371,8 @@ export class CityMap {
   private readonly down = (e: PointerEvent): void => {
     if (e.button > 0) return;
     if (this.fingers.size === 0) {
-      this.downAt = performance.now();
+      // When the finger came down, not when a busy page got to know of it.
+      this.downAt = e.timeStamp;
       this.travelled = 0;
       this.many = false;
     } else this.many = true;
@@ -420,7 +421,7 @@ export class CityMap {
   private readonly up = (e: PointerEvent): void => {
     if (!this.fingers.delete(e.pointerId) || this.fingers.size > 0) return;
     const now = performance.now();
-    if (!this.many && this.travelled <= TAP_SLOP && now - this.downAt < TAP_TIME) this.pick(e.clientX, e.clientY);
+    if (!this.many && this.travelled <= TAP_SLOP && e.timeStamp - this.downAt < TAP_TIME) this.pick(e.clientX, e.clientY);
     else if (this.many || this.calm || now - this.lastMove > 60) this.vx = this.vz = 0;
   };
 
