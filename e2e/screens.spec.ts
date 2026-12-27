@@ -1,5 +1,6 @@
 /** Pictures of every menu, in portrait and landscape. Output goes to shots/. */
 import { expect, test } from '@playwright/test';
+import { t } from './words';
 
 const SAVE = {
   version: 1,
@@ -26,16 +27,16 @@ for (const [mode, size] of [
     await page.goto('./?debug&nosw&fixed&seed=7&mass=40');
     const shot = (name: string): Promise<Buffer> => page.screenshot({ path: `shots/ui-${mode}-${name}.png` });
     await shot('title');
-    for (const name of ['Permits', 'Looks', 'Records', 'Settings']) {
-      await page.getByRole('button', { name, exact: true }).click();
-      await shot(name.toLowerCase());
-      await page.getByRole('button', { name: 'Back' }).click();
+    for (const name of ['permits', 'looks', 'records', 'settings'] as const) {
+      await page.getByRole('button', { name: t(`page.${name}`), exact: true }).click();
+      await shot(name);
+      await page.getByRole('button', { name: t('page.back') }).click();
     }
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     await page.waitForTimeout(300);
-    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByRole('button', { name: t('hud.pause') }).click();
     await shot('paused');
-    await page.getByRole('button', { name: 'Keep eating' }).click();
+    await page.getByRole('button', { name: t('pause.resume') }).click();
     await page.evaluate(() => {
       const a = (window as never as { abyss: { game: { mass: number; hunger: number; checkLevel(): void } } }).abyss;
       a.game.mass = 130;
@@ -53,7 +54,7 @@ for (const [mode, size] of [
     });
     await page.waitForTimeout(500);
     await shot('closing');
-    await page.getByRole('button', { name: 'Open up again' }).waitFor({ timeout: 60_000 });
+    await page.getByRole('button', { name: t('over.again') }).waitFor({ timeout: 60_000 });
     await shot('over');
     expect(errors).toEqual([]);
     await context.close();

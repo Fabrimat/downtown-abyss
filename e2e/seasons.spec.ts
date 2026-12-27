@@ -4,6 +4,7 @@
  * SEASON=winter some of the seasons.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
+import { t } from './words';
 
 const PORTRAIT = { width: 390, height: 844 };
 const LANDSCAPE = { width: 844, height: 390 };
@@ -89,7 +90,7 @@ for (const s of SCENES) {
       if (some && !some.includes(season)) continue;
       await page.goto(`./?debug&nosw&fixed&seed=7&at=${s.at.join(',')}&mass=${s.mass}&season=${s.years ? SEASONS[Math.floor(s.years[k]!)]! : season}`);
       await page.waitForFunction(() => 'abyss' in window);
-      await page.getByRole('button', { name: 'Open up' }).click();
+      await page.getByRole('button', { name: t('title.start') }).click();
       await page.evaluate((o) => {
         const a = (window as never as { abyss: Hook }).abyss;
         a.view.reducedMotion = o.calm ?? false;
@@ -105,7 +106,7 @@ for (const s of SCENES) {
       }, { ...s, k });
       if (s.map !== undefined) {
         await page.evaluate(() => document.querySelector<HTMLElement>('.chart')!.click());
-        for (let n = 0; n < s.map; n++) await page.getByRole('button', { name: 'Zoom out' }).click();
+        for (let n = 0; n < s.map; n++) await page.getByRole('button', { name: t('map.out') }).click();
         await page.waitForTimeout(500);
         await page.waitForFunction('!window.abyss.chart.stats.pending', undefined, { timeout: 150_000 });
       } else await page.waitForTimeout(900);
@@ -132,13 +133,13 @@ test('season title', async ({ browser }) => {
   for (const [name, size] of [['portrait', PORTRAIT], ['small', { width: 360, height: 640 }], ['landscape', LANDSCAPE]] as const) {
     const { page, errors, close } = await open(browser, size);
     await page.goto('./?debug&nosw&fixed&seed=7');
-    await expect(page.getByText('Spring is next')).toBeVisible();
+    await expect(page.getByText(t('season.spring_next'))).toBeVisible();
     if (name === 'portrait') {
       // Everybody in the picture has to change, not only the trees.
-      await page.getByRole('radio', { name: 'Summer' }).check({ force: true });
+      await page.getByRole('radio', { name: t('season.summer') }).check({ force: true });
       await page.waitForTimeout(1200);
       await page.screenshot({ path: 'shots/season2-title-before.png' });
-      await page.getByRole('radio', { name: 'Winter' }).check({ force: true });
+      await page.getByRole('radio', { name: t('season.winter') }).check({ force: true });
     }
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `shots/season2-title-${name}.png` });

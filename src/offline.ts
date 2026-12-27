@@ -5,13 +5,12 @@ export type CopyState = 'off' | 'saving' | 'ready' | 'failed';
 /** The first three come from the worker, see sw.template.js. */
 export type Trouble = 'full' | 'lost' | 'host' | 'insecure' | 'blocked';
 
-const TROUBLE: Record<Trouble, string> = {
-  full: 'There is not enough room on this device',
-  lost: 'The connection was lost',
-  host: 'The host did not send every file',
-  insecure: 'Browsers only allow it on addresses with https',
-  blocked: 'This browser does not allow it here. Private windows often do not',
-};
+/** Where things stand. The words for it are in src/lang. */
+export interface OfflineState {
+  state: CopyState;
+  /** Only means something after a failure. */
+  why: Trouble;
+}
 
 /** Before the first copy is tried again. Doubles every time. */
 const REST = 30_000;
@@ -78,11 +77,8 @@ export class OfflineCopy {
     return this.state === 'failed' && this.retries(this.why);
   }
 
-  get text(): string {
-    if (this.state === 'ready') return 'Ready to play offline';
-    if (this.state === 'saving') return 'Saving for offline play';
-    if (this.state === 'off') return 'Switched off in this copy of the game';
-    return `Not saved for offline play. ${this.why ? TROUBLE[this.why] : ''}`;
+  get now(): OfflineState {
+    return { state: this.state, why: this.why || 'host' };
   }
 }
 

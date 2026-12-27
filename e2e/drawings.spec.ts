@@ -1,5 +1,6 @@
 /** All drawings of the permits on one picture. Output goes to shots/. */
 import { test } from '@playwright/test';
+import { t } from './words';
 import { PERMITS } from '../src/permits';
 
 test('drawings of the permits', async ({ browser }) => {
@@ -7,7 +8,7 @@ test('drawings of the permits', async ({ browser }) => {
   const permits = Object.fromEntries(PERMITS.map((p, i) => [p.id, 1 + (i % p.steps.length)]));
   await page.addInitScript((s) => localStorage.setItem('downtown-abyss', s), JSON.stringify({ version: 1, taught: true, totals: { runs: 1 }, world: 3, permits }));
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  await page.getByRole('button', { name: 'Permits' }).click();
+  await page.getByRole('button', { name: t('page.permits') }).click();
   const css = [
     '.permits { grid-template-columns: repeat(4, 1fr) !important }',
     '.sheet { grid-template-columns: 1050px !important; gap: 0.5rem !important }',

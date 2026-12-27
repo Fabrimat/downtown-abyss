@@ -63,9 +63,12 @@ export class Rng {
   }
 }
 
-/** Turns free text (a city name) into a seed. */
+/** Turns free text into a seed. */
 export function seedFromText(text: string): number {
   let h = 2166136261;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
   return mix(h) & 0x7fffffff;
 }
+
+/** The same city for the same name, in capitals or not, on any keyboard and in any language. */
+export const seedOfCity = (name: string): number => seedFromText(name.toLowerCase().normalize('NFC'));

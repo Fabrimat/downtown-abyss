@@ -78,9 +78,9 @@ export class Sound {
     return (['effects', 'places', 'music'] as const).filter((p) => entries(p).every(([k]) => this.takes.has(`${p}/${k}`)));
   }
 
-  /** What could not be loaded, for people. The next run tries again. */
-  get lacking(): readonly string[] {
-    return [...this.missing].map((p) => (p === 'places' ? 'ambience' : p));
+  /** What could not be loaded. The next run tries again. */
+  get lacking(): readonly Pack[] {
+    return [...this.missing];
   }
 
   /** Must be called from a user gesture. Safe to call often. */

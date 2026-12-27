@@ -1,9 +1,10 @@
 /** The things that must work on a phone before anything ships. */
 import { expect, test as base, type Page } from '@playwright/test';
+import { either, like, t } from './words';
 
 interface Hook {
   mode: string;
-  goal: { x: number; z: number; name: string } | null;
+  goal: { x: number; z: number; area: string } | null;
   chart: { on: boolean; stats: { tiles: number; x: number; z: number; scale: number; pending: boolean } };
   game: { hole: { x: number; z: number; vx: number; vz: number }; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string }; strain: number } } };
   save: { totals: { downs: number; corks: number } };
@@ -49,7 +50,7 @@ const read = <T>(page: Page, f: (a: Hook) => T): Promise<T> => page.evaluate(`($
 /** Behaviour is what counts here, so it is drawn at the level a machine without a graphics card would settle on. */
 async function start(page: Page, query = ''): Promise<void> {
   await page.goto(`./?debug&nosw&fixed=low&seed=7${query}`);
-  await page.getByRole('button', { name: 'Open up' }).tap();
+  await page.getByRole('button', { name: t('title.start') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
 }
 
@@ -110,11 +111,11 @@ test('keyboard: arrows move, space gulps, escape pauses', async ({ page }) => {
   await page.keyboard.press('Space');
   await expect.poll(() => read(page, (a) => a.game.gulpWait)).toBeGreaterThan(0);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: 'Keep eating' })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('pause.resume') })).toBeVisible();
   const time = await read(page, (a) => a.game.time);
   await page.waitForTimeout(400);
   expect(await read(page, (a) => a.game.time)).toBe(time);
-  await page.getByRole('button', { name: 'Keep eating' }).click();
+  await page.getByRole('button', { name: t('pause.resume') }).click();
   await expect.poll(() => read(page, (a) => a.game.time)).toBeGreaterThan(time);
 });
 
@@ -129,11 +130,11 @@ test('the sounds arrive after the start and are played, and the volumes are reme
   await page.keyboard.press('Space');
   await expect.poll(async () => (await sound()).started).toBeGreaterThan(before);
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  for (const [name, value] of [['Effects', '30'], ['Music', '0'], ['Ambience', '85']] as const) await page.getByLabel(name).fill(value);
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  for (const [name, value] of [[t('settings.effects'), '30'], [t('settings.music'), '0'], [t('settings.ambience'), '85']] as const) await page.getByLabel(name).fill(value);
   await page.reload();
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  for (const [name, value] of [['Effects', '30'], ['Music', '0'], ['Ambience', '85']] as const) await expect(page.getByLabel(name)).toHaveValue(value);
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  for (const [name, value] of [[t('settings.effects'), '30'], [t('settings.music'), '0'], [t('settings.ambience'), '85']] as const) await expect(page.getByLabel(name)).toHaveValue(value);
 });
 
 test('hiding the tab pauses the run', async ({ page }) => {
@@ -144,7 +145,7 @@ test('hiding the tab pauses the run', async ({ page }) => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
     document.dispatchEvent(new Event('visibilitychange'));
   });
-  await expect(page.getByRole('button', { name: 'Keep eating' })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('pause.resume') })).toBeVisible();
   expect(await read(page, (a) => a.mode)).toBe('paused');
 });
 
@@ -156,13 +157,13 @@ test('a run ends, is recorded and can be played again', async ({ page }) => {
     game.hunger = 0;
     game.closing = 0.1;
   });
-  await expect(page.getByRole('button', { name: 'Open up again' })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Title screen' }).tap();
-  await page.getByRole('button', { name: 'Records' }).tap();
+  await expect(page.getByRole('button', { name: t('over.again') })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('button', { name: t('over.quit') }).tap();
+  await page.getByRole('button', { name: t('page.records') }).tap();
   await expect(page.locator('.screen').getByText(/1,2\d\d/).first()).toBeVisible();
   await page.reload();
-  await expect(page.getByText(/Best so far: 1,2\d\d/)).toBeVisible();
-  await page.getByRole('button', { name: 'Open up' }).tap();
+  await expect(page.getByText(like('title.best', { n: '1,2[0-9][0-9]' }))).toBeVisible();
+  await page.getByRole('button', { name: t('title.start') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
 });
 
@@ -183,20 +184,20 @@ test('a save from the old map says so once and keeps its records', async ({ page
   }, old);
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await expect(page.locator('.news')).toHaveCount(1);
-  await expect(page.locator('.news')).toContainText('New map');
-  await expect(page.getByText('Best so far: 4,321')).toBeVisible();
-  await page.getByRole('button', { name: 'Records' }).tap();
+  await expect(page.locator('.news')).toContainText(like('title.news'));
+  await expect(page.getByText(t('title.best', { n: 4321 }))).toBeVisible();
+  await page.getByRole('button', { name: t('page.records') }).tap();
   const records = page.locator('.records li');
   await expect(records).toHaveCount(2);
-  await expect(records.first()).toContainText('Gravelton (old map)');
-  await expect(records.nth(1)).not.toContainText('(old map)');
-  await page.getByRole('button', { name: 'Back' }).tap();
-  await page.getByRole('button', { name: 'Open up' }).tap();
+  await expect(records.first()).toContainText(like('records.row_old', { city: 'Gravelton' }));
+  await expect(records.nth(1)).not.toContainText(like('records.row_old'));
+  await page.getByRole('button', { name: t('page.back') }).tap();
+  await page.getByRole('button', { name: t('title.start') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   await page.reload();
-  await expect(page.getByRole('button', { name: /Open up|Continue/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: either('title.start', 'title.go_on') })).toBeVisible();
   await expect(page.locator('.news')).toHaveCount(0);
-  await expect(page.getByText('Best so far: 4,321')).toBeVisible();
+  await expect(page.getByText(t('title.best', { n: 4321 }))).toBeVisible();
 });
 
 test('a run goes on after the page was closed, and counts once', async ({ page }) => {
@@ -225,9 +226,9 @@ test('a run goes on after the page was closed, and counts once', async ({ page }
   expect(before.score).toBeGreaterThan(0);
   expect(before.eaten).toBeGreaterThan(0);
   await page.reload();
-  const go = page.getByRole('button', { name: 'Continue' });
+  const go = page.getByRole('button', { name: t('title.go_on') });
   await expect(go).toBeVisible();
-  await expect(page.locator('.left')).toContainText(`${before.score.toLocaleString('en')} points`);
+  await expect(page.locator('.left')).toContainText(t('title.left_points', { n: before.score }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'shots/continue.png' });
   expect(await totals()).toEqual([0, 0]);
@@ -240,10 +241,10 @@ test('a run goes on after the page was closed, and counts once', async ({ page }
   expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(30);
   expect(after.eaten).toBeGreaterThanOrEqual(before.eaten);
   // Ended here, it is in the records and cannot be continued.
-  await page.getByRole('button', { name: 'End this run' }).tap();
-  await expect(page.getByRole('button', { name: 'Open up again' })).toBeVisible();
+  await page.getByRole('button', { name: t('pause.end') }).tap();
+  await expect(page.getByRole('button', { name: t('over.again') })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Open up' })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('title.start') })).toBeVisible();
   expect(await totals()).toEqual([1, 1]);
 });
 
@@ -254,12 +255,12 @@ test('a new run asks first when another one was left, and one from an older city
     a.advance(12, 1 / 30, false);
   });
   await page.reload();
-  await page.getByRole('button', { name: 'New run' }).tap();
-  await expect(page.locator('.slip')).toContainText('go to your records');
-  await page.getByRole('button', { name: 'Keep what I have' }).tap();
-  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
-  await page.getByRole('button', { name: 'New run' }).tap();
-  await page.getByRole('button', { name: 'Start a new one' }).tap();
+  await page.getByRole('button', { name: t('title.anew') }).tap();
+  await expect(page.locator('.slip')).toContainText(like('title.anew_what'));
+  await page.getByRole('button', { name: t('progress.keep') }).tap();
+  await expect(page.getByRole('button', { name: t('title.go_on') })).toBeVisible();
+  await page.getByRole('button', { name: t('title.anew') }).tap();
+  await page.getByRole('button', { name: t('title.anew_do') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   const runs = (): Promise<number> => page.evaluate(() => (window as never as { abyss: { save: { totals: { runs: number } } } }).abyss.save.totals.runs);
   expect(await runs()).toBe(1);
@@ -276,8 +277,8 @@ test('a new run asks first when another one was left, and one from an older city
     localStorage.setItem('downtown-abyss run', JSON.stringify(kept));
   });
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  await expect(page.locator('.news')).toContainText('Your last run could not come along');
-  await expect(page.getByRole('button', { name: 'Open up' })).toBeVisible();
+  await expect(page.locator('.news')).toContainText(like('title.spoilt_city'));
+  await expect(page.getByRole('button', { name: t('title.start') })).toBeVisible();
   expect(await runs()).toBe(2);
 });
 
@@ -295,7 +296,7 @@ test('two windows do not undo what the other one saved', async ({ page, context 
   await start(page);
   await eat(page);
   await page.reload();
-  const go = (p: Page) => p.getByRole('button', { name: 'Continue' });
+  const go = (p: Page) => p.getByRole('button', { name: t('title.go_on') });
   await expect(go(page)).toBeVisible();
   // The other window ends the run, and leaves a new one.
   const other = await context.newPage();
@@ -303,8 +304,8 @@ test('two windows do not undo what the other one saved', async ({ page, context 
   await go(other).tap();
   await expect.poll(() => read(other, (a) => a.mode)).toBe('play');
   await other.keyboard.press('KeyP');
-  await other.getByRole('button', { name: 'End this run' }).tap();
-  await other.getByRole('button', { name: 'Open up again' }).tap();
+  await other.getByRole('button', { name: t('pause.end') }).tap();
+  await other.getByRole('button', { name: t('over.again') }).tap();
   await expect.poll(() => read(other, (a) => a.mode)).toBe('play');
   await eat(other);
   await other.close({ runBeforeUnload: true });
@@ -322,17 +323,17 @@ test('two windows do not undo what the other one saved', async ({ page, context 
 
 test('hunger can be turned off before a run, and relaxed runs are kept apart', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  await expect(page.getByRole('switch', { name: 'Hunger' })).toBeChecked();
-  await page.getByText('Hunger', { exact: true }).tap();
-  await expect(page.getByText('no hunger and no end')).toBeVisible();
+  await expect(page.getByRole('switch', { name: t('title.hunger') })).toBeChecked();
+  await page.getByText(t('title.hunger'), { exact: true }).tap();
+  await expect(page.getByText(t('title.relaxed'))).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('switch', { name: 'Hunger' })).not.toBeChecked();
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByRole('switch', { name: 'Hunger' })).not.toBeChecked();
-  await page.getByRole('button', { name: 'Back' }).tap();
-  await page.getByRole('button', { name: 'Open up' }).tap();
+  await expect(page.getByRole('switch', { name: t('title.hunger') })).not.toBeChecked();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  await expect(page.getByRole('switch', { name: t('title.hunger') })).not.toBeChecked();
+  await page.getByRole('button', { name: t('page.back') }).tap();
+  await page.getByRole('button', { name: t('title.start') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
-  await expect(page.getByRole('meter', { name: 'Fullness' })).toBeHidden();
+  await expect(page.getByRole('meter', { name: t('hud.fullness') })).toBeHidden();
   // A person right under the hole: seen, counted and announced.
   await page.evaluate(() => {
     const { game } = (window as never as { abyss: { game: Hook['game'] & { score: number; people: { party(x: number, z: number, n: number): void; list: { active: boolean; mode: string; obj: { x: number; z: number } }[] } } } }).abyss;
@@ -341,18 +342,18 @@ test('hunger can be turned off before a run, and relaxed runs are kept apart', a
     // Guests spread out over a few metres: put this one right in the middle.
     for (const w of game.people.list) if (w.active && w.mode === 'idle') Object.assign(w.obj, { x: game.hole.x, z: game.hole.z });
   });
-  await expect(page.locator('.folk.go')).toHaveText(/person|people/, { timeout: 30_000 });
-  await expect(page.getByRole('img', { name: /People swallowed: [1-9]/ })).toBeVisible();
+  await expect(page.locator('.folk.go')).toHaveText(like('hud.people'), { timeout: 30_000 });
+  await expect(page.getByRole('img', { name: like('hud.swallowed', { n: '[1-9]' }) })).toBeVisible();
   expect(await read(page, (a) => a.game.hunger)).toBe(100);
-  await page.getByRole('button', { name: 'Pause' }).tap();
-  await expect(page.getByText('It lasts until you end it')).toBeVisible();
-  await page.getByRole('button', { name: 'End this run' }).tap();
-  await expect(page.getByText('Your best relaxed run yet')).toBeVisible();
-  await page.getByRole('button', { name: 'Title screen' }).tap();
-  await expect(page.getByText(/Best relaxed run: \d+/)).toBeVisible();
+  await page.getByRole('button', { name: t('hud.pause') }).tap();
+  await expect(page.getByText(t('pause.relaxed'))).toBeVisible();
+  await page.getByRole('button', { name: t('pause.end') }).tap();
+  await expect(page.getByText(t('over.first_relaxed'))).toBeVisible();
+  await page.getByRole('button', { name: t('over.quit') }).tap();
+  await expect(page.getByText(like('title.best_relaxed'))).toBeVisible();
   // The other list has not heard of it.
-  await page.getByText('Hunger', { exact: true }).tap();
-  await expect(page.getByText(/Best so far/)).toBeHidden();
+  await page.getByText(t('title.hunger'), { exact: true }).tap();
+  await expect(page.getByText(like('title.best'))).toBeHidden();
 });
 
 test('levelling up offers three cards', async ({ page }) => {
@@ -387,12 +388,12 @@ for (const [name, size] of [
     await levelUp();
     const cards = page.locator('.copy');
     await expect(cards).toHaveCount(3);
-    await expect(cards.filter({ hasText: 'Restless ground' })).toContainText('Upgrade to level 2');
+    await expect(cards.filter({ hasText: t('mutation.legs') })).toContainText(t('cards.upgrade', { n: 2 }));
     const kinds = await read(page, (a) => (a.game as unknown as Dealer).choice!.map((m) => m.kind));
     expect(new Set(kinds).size).toBe(3);
     const names = await cards.locator('strong').allTextContents();
 
-    const again = page.getByRole('button', { name: /Deal again/ });
+    const again = page.getByRole('button', { name: t('cards.again') });
     const box = (await again.boundingBox())!;
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     expect(box.y + box.height).toBeLessThanOrEqual(size.height);
@@ -416,19 +417,19 @@ for (const [name, size] of [
     await cards.first().tap();
     await expect(cards).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Pause' }).tap();
+    await page.getByRole('button', { name: t('hud.pause') }).tap();
     const worn = page.locator('.worn');
-    await expect(worn).toContainText('Restless ground');
-    await expect(worn).toContainText('Gulp also throws you forward by');
+    await expect(worn).toContainText(t('mutation.legs'));
+    await expect(worn).toContainText(like('mutation.legs_effect'));
     await expect(worn).toContainText(picked);
-    await page.getByRole('button', { name: 'End this run' }).tap();
+    await page.getByRole('button', { name: t('pause.end') }).tap();
     await page.reload();
-    await page.getByRole('button', { name: 'Mutations', exact: true }).tap();
+    await page.getByRole('button', { name: t('page.mutations'), exact: true }).tap();
     await expect(page.locator('.album').first()).toBeVisible();
     await expect(page.locator('.screen').getByText(picked, { exact: true })).toHaveCount(1);
-    await expect(page.locator('.screen')).toContainText(/[123] of \d\d found/);
-    await page.getByRole('button', { name: 'Back' }).tap();
-    await expect(page.getByRole('button', { name: 'Open up' })).toBeVisible();
+    await expect(page.locator('.screen')).toContainText(like('album.some', { n: '[123]' }));
+    await page.getByRole('button', { name: t('page.back') }).tap();
+    await expect(page.getByRole('button', { name: t('title.start') })).toBeVisible();
   });
 }
 
@@ -487,30 +488,30 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
   // The key that deals again does nothing more when that is used up. It must not send the cards away.
   await page.waitForTimeout(800);
   await page.keyboard.press('r');
-  await expect(page.getByRole('button', { name: 'Deal again' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: t('cards.again') })).toHaveCount(0);
   await page.waitForTimeout(800);
   await page.keyboard.press('r');
   await page.waitForTimeout(200);
   await expect(page.locator('.copy')).toHaveCount(3);
-  await page.getByRole('button', { name: 'Stay as you are' }).tap();
+  await page.getByRole('button', { name: t('cards.stay') }).tap();
   await expect(page.locator('.copy')).toHaveCount(0);
   expect(await read(page, (a) => a.mode)).toBe('play');
   await levelUp();
-  await page.getByRole('button', { name: 'No more cards in this run' }).tap();
+  await page.getByRole('button', { name: t('cards.enough') }).tap();
   await expect(page.locator('.copy')).toHaveCount(0);
   await levelUp();
   await page.waitForTimeout(300);
   await expect(page.locator('.copy')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Pause' }).tap();
-  await expect(page.getByText('This run is still without mutations')).toBeVisible();
-  await expect(page.getByRole('switch', { name: 'Mutation cards' })).not.toBeChecked();
+  await page.getByRole('button', { name: t('hud.pause') }).tap();
+  await expect(page.getByText(t('pause.cards_pure'))).toBeVisible();
+  await expect(page.getByRole('switch', { name: t('pause.cards') })).not.toBeChecked();
   expect(await worn()).toBe(0);
   // Only for that run: the title still deals them, until they are switched off there.
   await page.goto('./?debug&nosw&fixed=low&seed=7&mass=14');
-  const cards = page.getByRole('switch', { name: 'Mutations' });
+  const cards = page.getByRole('switch', { name: t('title.cards') });
   await expect(cards).toBeChecked();
   await cards.tap();
-  await page.getByRole('button', { name: 'Open up' }).tap();
+  await page.getByRole('button', { name: t('title.start') }).tap();
   await levelUp();
   await page.waitForTimeout(300);
   await expect(page.locator('.copy')).toHaveCount(0);
@@ -519,13 +520,13 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
 
 test('a season can be chosen, and the run begins in it', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
-  await expect(page.getByText('Spring is next')).toBeVisible();
-  await page.getByRole('radio', { name: 'Winter' }).check({ force: true });
-  await expect(page.getByText('Always winter')).toBeVisible();
-  await page.getByRole('button', { name: 'Open up' }).tap();
-  await expect(page.getByRole('img', { name: 'Winter' })).toBeVisible();
+  await expect(page.getByText(t('season.spring_next'))).toBeVisible();
+  await page.getByRole('radio', { name: t('season.winter') }).check({ force: true });
+  await expect(page.getByText(t('season.winter_always'))).toBeVisible();
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect(page.getByRole('img', { name: t('season.winter') })).toBeVisible();
   await page.goto('./?debug&nosw&seed=7');
-  await expect(page.getByText('Always winter')).toBeVisible();
+  await expect(page.getByText(t('season.winter_always'))).toBeVisible();
 });
 
 test('nothing stands on the rim until somebody asks for it, whatever was saved before', async ({ page }) => {
@@ -533,29 +534,29 @@ test('nothing stands on the rim until somebody asks for it, whatever was saved b
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   const shown = (): Promise<boolean> => page.evaluate(() => (window as never as { abyss: { view: { charmsOn: boolean } } }).abyss.view.charmsOn);
   expect(await shown()).toBe(false);
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByLabel('Mutations on the hole')).not.toBeChecked();
-  await page.getByText('Mutations on the hole').tap();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  await expect(page.getByLabel(t('settings.charms'))).not.toBeChecked();
+  await page.getByText(t('settings.charms')).tap();
   expect(await shown()).toBe(true);
-  await page.getByRole('button', { name: 'Back' }).tap();
+  await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByLabel('Mutations on the hole')).toBeChecked();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  await expect(page.getByLabel(t('settings.charms'))).toBeChecked();
   expect(await shown()).toBe(true);
 });
 
 test('settings are kept', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  await page.getByText('Larger text').tap();
-  await page.getByLabel('City name').fill('Gravelton');
-  await page.getByLabel('Graphics').selectOption('low');
-  await page.getByRole('button', { name: 'Back' }).tap();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  await page.getByText(t('settings.big')).tap();
+  await page.getByLabel(t('settings.city')).fill('Gravelton');
+  await page.getByLabel(t('settings.quality')).selectOption('low');
+  await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByLabel('City name')).toHaveValue('Gravelton');
-  await expect(page.getByLabel('Graphics')).toHaveValue('low');
-  await expect(page.getByLabel('Larger text')).toBeChecked();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  await expect(page.getByLabel(t('settings.city'))).toHaveValue('Gravelton');
+  await expect(page.getByLabel(t('settings.quality'))).toHaveValue('low');
+  await expect(page.getByLabel(t('settings.big'))).toBeChecked();
 });
 
 test('the camera moves at once while its distance is chosen, and stays there', async ({ page }) => {
@@ -564,9 +565,9 @@ test('the camera moves at once while its distance is chosen, and stays there', a
   // The title screen looks from further away: wait for the first frame of the run.
   await expect.poll(dist).toBeLessThan(37);
   const usual = await dist();
-  await page.getByRole('button', { name: 'Pause' }).tap();
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  const slider = page.getByLabel('Camera distance');
+  await page.getByRole('button', { name: t('hud.pause') }).tap();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  const slider = page.getByLabel(t('settings.distance'));
   await expect(slider).toHaveValue('115');
   // The lowest graphics have a limit of their own.
   await expect(slider).toHaveAttribute('max', '125');
@@ -576,38 +577,38 @@ test('the camera moves at once while its distance is chosen, and stays there', a
   await slider.fill('90');
   await expect.poll(dist).toBeLessThan(usual * 0.8);
   // The rest of the page comes back once the slider is left alone.
-  await expect(page.getByLabel('Graphics')).toBeVisible();
+  await expect(page.getByLabel(t('settings.quality'))).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: 'Settings' }).tap();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(slider).toHaveValue('90');
 });
 
 test('the slider for the camera follows the graphics', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  const slider = page.getByLabel('Camera distance');
-  const graphics = page.getByLabel('Graphics');
-  const line = page.locator('.line', { hasText: 'Camera distance' });
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  const slider = page.getByLabel(t('settings.distance'));
+  const graphics = page.getByLabel(t('settings.quality'));
+  const line = page.locator('.line', { hasText: t('settings.distance') });
   await graphics.selectOption('low');
   await expect(slider).toHaveAttribute('max', '125');
-  await expect(line).toContainText('Lower graphics');
+  await expect(line).toContainText(t('settings.distance_low'));
   await graphics.selectOption('high');
   await expect(slider).toHaveAttribute('max', '160');
-  await expect(line).not.toContainText('Lower graphics');
+  await expect(line).toContainText(t('settings.distance_note'));
   await slider.fill('160');
   await expect(page.locator('.sheet')).not.toHaveClass(/peek/);
   await graphics.selectOption('low');
   await expect(slider).toHaveValue('125');
-  await expect(slider).toHaveAttribute('aria-valuetext', '125 percent');
+  await expect(slider).toHaveAttribute('aria-valuetext', t('settings.distance_said', { n: 125 }));
   // The wish itself is kept for better times.
   await graphics.selectOption('high');
   await expect(slider).toHaveValue('160');
 });
 
 test('the game offers to be installed, where the browser can do it', async ({ page }) => {
-  const line = page.locator('.line', { hasText: 'Install the game' });
+  const line = page.locator('.line', { hasText: t('offline.install') });
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  await page.getByRole('button', { name: 'Settings' }).tap();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
   // What browsers send when they are ready for it.
   await page.evaluate(() => {
     const offer = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
@@ -621,7 +622,7 @@ test('the game offers to be installed, where the browser can do it', async ({ pa
     document.body.dataset['kept'] = String(offer.defaultPrevented);
   });
   expect(await page.evaluate(() => document.body.dataset['kept'])).toBe('true');
-  await line.getByRole('button', { name: 'Install' }).tap();
+  await line.getByRole('button', { name: t('offline.install_do') }).tap();
   await expect(line).toBeHidden();
   expect(await page.evaluate(() => document.body.dataset['asked'])).toBe('yes');
 });
@@ -629,15 +630,15 @@ test('the game offers to be installed, where the browser can do it', async ({ pa
 test.describe('on an iPhone', () => {
   test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' });
   test('the settings say how to install the game, unless it is installed', async ({ page }) => {
-    const line = page.locator('.line', { hasText: 'Install the game' });
+    const line = page.locator('.line', { hasText: t('offline.install') });
     await page.goto('./?debug&nosw&fixed=low&seed=7');
-    await page.getByRole('button', { name: 'Settings' }).tap();
-    await expect(line).toContainText('Tap Share, then Add to Home Screen');
+    await page.getByRole('button', { name: t('page.settings') }).tap();
+    await expect(line).toContainText(t('offline.install_apple'));
     await expect(line.getByRole('button')).toBeHidden();
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
     await page.reload();
-    await page.getByRole('button', { name: 'Settings' }).tap();
-    await expect(page.getByText('Offline play')).toBeVisible();
+    await page.getByRole('button', { name: t('page.settings') }).tap();
+    await expect(page.getByText(t('offline.label'))).toBeVisible();
     await expect(line).toBeHidden();
   });
 });
@@ -650,7 +651,7 @@ test('a lost graphics context comes back',async ({ page }) => {
     ext.loseContext();
     setTimeout(() => ext.restoreContext(), 300);
   });
-  const resume = page.getByRole('button', { name: 'Keep eating' });
+  const resume = page.getByRole('button', { name: t('pause.resume') });
   await expect(resume).toBeVisible();
   await page.waitForTimeout(600);
   await resume.tap();
@@ -669,8 +670,8 @@ test('plays offline and never talks to another host', async ({ page, context, ba
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
   await context.setOffline(true);
   await page.reload();
-  await page.getByRole('button', { name: 'Open up' }).tap();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect(page.getByRole('button', { name: t('hud.pause') })).toBeVisible();
   // With all of its sounds.
   await expect.poll(() => page.evaluate(() => (window as never as { abyss: { sound: { ready: string[] } } }).abyss.sound.ready.length), { timeout: 60_000 }).toBe(3);
   await context.setOffline(false);
@@ -697,7 +698,7 @@ for (const [name, size] of [
     await page.setViewportSize(size);
     await start(page);
     const { width, height } = size;
-    await page.getByRole('button', { name: 'City map' }).tap();
+    await page.getByRole('button', { name: t('hud.map') }).tap();
     await expect.poll(() => read(page, (a) => a.mode)).toBe('map');
     const run = (): Promise<unknown> => read(page, (a) => [a.game.time, a.game.hole.x, a.game.hole.z, a.game.gulpWait]);
     const before = await run();
@@ -719,14 +720,14 @@ for (const [name, size] of [
     // Dragging and pinching never pick anything.
     expect(await read(page, (a) => a.goal)).toBeNull();
 
-    await page.getByRole('button', { name: 'Back to you' }).tap();
+    await page.getByRole('button', { name: t('map.home') }).tap();
     await expect.poll(async () => Math.abs((await view()).x - home.x)).toBeLessThan(0.01);
     await page.touchscreen.tap(...spot);
     await expect.poll(() => read(page, (a) => a.goal !== null)).toBe(true);
     await expect(page.locator('.map-card')).toContainText(/(\d+0 m|km) (north|south|east|west)/);
     expect(await run(), 'the run stands still').toEqual(before);
 
-    await page.getByRole('button', { name: 'Go', exact: true }).tap();
+    await page.getByRole('button', { name: t('map.go'), exact: true }).tap();
     await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
     const course = page.locator('.course');
     await expect(course).toContainText(/\d+0 m|km/);
@@ -767,10 +768,10 @@ test('the map with a keyboard, and keys that stay down', async ({ page }) => {
   await page.keyboard.up('ArrowRight');
   // Changing your mind: Escape closes the legend first, then the map.
   await page.keyboard.press('KeyM');
-  await page.getByRole('button', { name: 'Legend', exact: true }).click();
+  await page.getByRole('button', { name: t('map.legend'), exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(page.locator('.map-legend')).toBeHidden();
-  await page.getByRole('button', { name: 'Clear course' }).click();
+  await page.getByRole('button', { name: t('map.clear') }).click();
   expect(await read(page, (a) => a.goal)).toBeNull();
   await page.keyboard.press('Escape');
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
@@ -785,11 +786,11 @@ test('the map gives back what it uses, however often it is opened', async ({ pag
     return ((await cdp.send('Runtime.getHeapUsage')) as { usedSize: number }).usedSize;
   };
   const cycle = async (): Promise<void> => {
-    await page.getByRole('button', { name: 'City map' }).tap();
+    await page.getByRole('button', { name: t('hud.map') }).tap();
     for (let k = 0; k < 3; k++) await fingers(page, [[330, 260]], [[60, 420]]);
     await expect.poll(() => read(page, (a) => a.chart.stats.pending)).toBe(false);
     expect((await read(page, (a) => a.chart.stats)).tiles).toBeLessThan(80);
-    await page.getByRole('button', { name: 'Close the map' }).tap();
+    await page.getByRole('button', { name: t('map.close') }).tap();
     await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   };
   // The run plans and builds the city around the hole a little per frame. That is not the map's memory, so it comes first.
@@ -803,16 +804,16 @@ test('the map gives back what it uses, however often it is opened', async ({ pag
 
 test('the map survives turning the phone and a hidden tab', async ({ page }) => {
   await start(page);
-  await page.getByRole('button', { name: 'City map' }).tap();
+  await page.getByRole('button', { name: t('hud.map') }).tap();
   await page.setViewportSize({ width: 844, height: 390 });
   await expect.poll(() => page.evaluate('document.querySelector(".map canvas").width')).toBe(844);
   await page.evaluate("Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange'))");
   await page.evaluate("Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange'))");
   expect(await read(page, (a) => a.mode)).toBe('map');
-  await page.getByRole('button', { name: 'Close the map' }).tap();
+  await page.getByRole('button', { name: t('map.close') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
-  const t = await read(page, (a) => a.game.time);
-  await expect.poll(() => read(page, (a) => a.game.time)).toBeGreaterThan(t);
+  const time = await read(page, (a) => a.game.time);
+  await expect.poll(() => read(page, (a) => a.game.time)).toBeGreaterThan(time);
 });
 
 test('the map works for one hand while the other keeps steering', async ({ page }) => {
@@ -831,16 +832,16 @@ test('the map works for one hand while the other keeps steering', async ({ page 
   await touch('touchStart', [thumb]);
   thumb.x += 40;
   await touch('touchMove', [thumb]);
-  await press('City map');
+  await press(t('hud.map'));
   await expect.poll(() => read(page, (a) => a.mode)).toBe('map');
   const { scale } = await read(page, (a) => a.chart.stats);
-  await press('Zoom in');
+  await press(t('map.in'));
   await expect.poll(() => read(page, (a) => a.chart.stats.scale)).toBeCloseTo(scale * 1.7, 1);
-  await press('Legend');
+  await press(t('map.legend'));
   await expect(page.locator('.map-legend')).toBeVisible();
-  await press('Close the legend');
+  await press(t('map.legend_close'));
   await expect(page.locator('.map-legend')).toBeHidden();
-  await press('Close the map');
+  await press(t('map.close'));
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   // The thumb that never left the glass has to start over.
   thumb.x += 30;
@@ -852,22 +853,22 @@ test('the map works for one hand while the other keeps steering', async ({ page 
 test('the stamps of the Department explain themselves and stop the run', async ({ page }) => {
   await start(page);
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.attention = 2.5));
-  const stamps = page.getByRole('button', { name: /Department attention: 2 of 5/ });
+  const stamps = page.getByRole('button', { name: t('hud.attention', { n: 2 }) });
   await expect(stamps).toBeVisible();
   const box = (await stamps.boundingBox())!;
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(page.getByRole('heading', { name: 'Case file' })).toBeVisible();
-  await expect(page.locator('[aria-current="true"]')).toContainText('Issue');
+  await expect(page.getByRole('heading', { name: t('page.casefile') })).toBeVisible();
+  await expect(page.locator('[aria-current="true"]')).toContainText(t('casefile.step_2'));
   expect(await read(page, (a) => a.mode)).toBe('paused');
   const time = await read(page, (a) => a.game.time);
   await page.waitForTimeout(400);
   expect(await read(page, (a) => a.game.time)).toBe(time);
-  await page.getByRole('button', { name: 'Keep eating' }).tap();
+  await page.getByRole('button', { name: t('pause.resume') }).tap();
   expect(await read(page, (a) => a.mode)).toBe('play');
   // The same with a keyboard.
   await page.keyboard.press('c');
-  await expect(page.getByRole('heading', { name: 'Case file' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: t('page.casefile') })).toBeVisible();
   await page.keyboard.press('Escape');
   expect(await read(page, (a) => a.mode)).toBe('play');
 });
@@ -881,7 +882,7 @@ test('Operation Cork can be beaten, pays with a card and goes on file', async ({
     abyss.advance(1);
   });
   expect(await read(page, (a) => [a.game.crews.air.siege.phase, a.game.attentionLevel])).toEqual(['warn', 5]);
-  await expect(page.getByRole('img', { name: 'Operation Cork' })).toBeVisible();
+  await expect(page.getByRole('img', { name: t('hud.cork') })).toBeVisible();
   await page.evaluate(() => {
     const { abyss } = window as never as { abyss: Hook };
     abyss.advance(7);
@@ -898,9 +899,9 @@ test('Operation Cork can be beaten, pays with a card and goes on file', async ({
   expect(won).toBe(1);
   await expect(page.locator('.plan')).toBeHidden();
   expect(await read(page, (a) => a.game.attentionLevel)).toBe(0);
-  await page.getByRole('button', { name: 'Pause' }).tap();
-  await page.getByRole('button', { name: 'End this run' }).tap();
-  await expect(page.getByText('Operations beaten')).toBeVisible();
-  await expect(page.getByText('New look: Corked vintage')).toBeVisible();
+  await page.getByRole('button', { name: t('hud.pause') }).tap();
+  await page.getByRole('button', { name: t('pause.end') }).tap();
+  await expect(page.getByText(t('over.corks'))).toBeVisible();
+  await expect(page.getByText(t('over.look', { look: t('look.vintage') }))).toBeVisible();
   expect(await read(page, (a) => a.save.totals.corks)).toBe(1);
 });
