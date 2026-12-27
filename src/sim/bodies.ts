@@ -52,6 +52,8 @@ export class Body {
 }
 
 export const MAX_BODIES = 110;
+/** Metres per second by which something is moved to where it belongs, on top of its own speed. */
+const SHOVE = 45;
 /** Steeper than this, round things roll. */
 const ROLL = 0.08;
 /** Seconds of rolling before the ground starts to hold a stone back. */
@@ -323,8 +325,12 @@ export class Bodies {
       }
     }
     b.py += lift;
-    b.px += shoveX;
-    b.pz += shoveZ;
+    // What sinks in beside the opening is put right quickly, but nobody may see it leap.
+    const most = SHOVE * dt;
+    const push = Math.hypot(shoveX, shoveZ);
+    const part = push > most ? most / push : 1;
+    b.px += shoveX * part;
+    b.pz += shoveZ * part;
 
     // Integrate. Spin is capped so nothing turns into a propeller.
     const spin = Math.hypot(b.wx, b.wy, b.wz);
@@ -357,8 +363,8 @@ export class Bodies {
     dist = Math.hypot(dx, dz);
     // The ground closes behind the hole: whatever is already below stays inside.
     if (b.py < -0.1 && dist > R * 0.9) {
-      // Quickly, but not in one leap: the hole may have been thrown far away, or the opening may be another one now.
-      const over = clamp(dist - R * 0.9, 0, 30 * dt);
+      // Within the same limit: the hole may have been thrown far away, or the opening may be another one now.
+      const over = clamp(dist - R * 0.9, 0, Math.max(0, most - push * part));
       b.px += (dx / dist) * over;
       b.pz += (dz / dist) * over;
     }
