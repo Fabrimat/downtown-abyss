@@ -13,7 +13,7 @@ import { hash } from '../../core/rng';
 import { ARCH, type Archetype } from '../archetypes';
 import type { Item } from './chunk';
 import type { Line } from './net';
-import { TRACK } from './rails';
+import { TRACK, crossing, zone } from './rails';
 import { along } from './shape';
 
 export interface Lane {
@@ -108,6 +108,58 @@ export function reach(line: Line, lane: Lane | null): [number, number] {
   if (!lane || lane.base === 0) return [lo, hi];
   // A siding begins on the ramp of its neighbour and ends before the next one.
   return y.end < 0 ? [lo, hi - RAMP * 0.6] : y.end > 0 ? [RAMP * 0.6, hi] : [RAMP * 0.6, hi - RAMP];
+}
+
+/**
+ * What a train has to hold for a part of a station: a number that no node has. Every direction
+ * has its own switches on the way through, at the end of a railway all share the same.
+ */
+export function gate(line: Line, part: 'in' | 'out' | 'lane', dir: number, lane: Lane | null = null): number {
+  const y = line.layout!;
+  const f = dir > 0 ? 0 : 1;
+  const k = part === 'lane' ? 1 + y.lanes.indexOf(lane!) : y.end !== 0 ? 60 : (part === 'in' ? 60 : 62) + f;
+  return line.id + k / 64;
+}
+
+/** A signal beside a track, for trains that go along `dir`. */
+export interface Semaphore {
+  readonly line: Line;
+  readonly dir: number;
+  /** Along the line and beside it. */
+  readonly s: number;
+  readonly off: number;
+  /** What a train has to hold to pass it. */
+  readonly z: number;
+  /** The track it stands at. Null for the main one. */
+  readonly lane: Lane | null;
+}
+
+/** From the middle of a track to its signal, and from the signal to the switches. */
+const BESIDE = 2.35;
+const BEFORE = 8;
+
+/** All signals along a railway: in front of junctions, and on both sides of the switches of a station. */
+export function semaphores(line: Line): Semaphore[] {
+  const out: Semaphore[] = [];
+  const y = line.layout;
+  const put = (dir: number, s: number, track: number, z: number, lane: Lane | null = null): void => {
+    out.push({ line, dir, s, off: track + BESIDE * dir, z, lane });
+  };
+  for (const dir of [1, -1]) {
+    // Metres along the line from metres on the way.
+    const at = (d: number): number => (dir > 0 ? d : line.length - d);
+    if (y) {
+      if (y.end !== -dir) put(dir, at(1), TRACK * dir, gate(line, 'in', dir));
+      if (y.end === dir) continue;
+      const z = gate(line, 'out', dir);
+      if (y.end === 0) put(dir, at(line.length - RAMP), TRACK * dir, z);
+      for (const l of y.lanes) if (l.calls && (y.end !== 0 || Math.sign(l.off) === dir)) put(dir, at(line.length - RAMP), l.off, z, l);
+    } else if (line.open && line.length > 40) {
+      const node = dir > 0 ? line.b : line.a;
+      if (crossing(node)) put(dir, at(line.length - BEFORE), TRACK * dir, zone(node));
+    }
+  }
+  return out;
 }
 
 /** Vehicles that nobody needs today, one length after the other. */

@@ -15,8 +15,8 @@ import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, pain
 import type { Land } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
 import type { Plan } from './plan';
-import { PLATFORM, PLATFORM_AT, apart, buffer, stations } from './rails';
-import { YARD_HALF, furnish } from './yards';
+import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rails';
+import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, inside, type Pts } from './shape';
 import { TURN, turning, WALK, junction, type Junction } from './streets';
 
@@ -60,9 +60,15 @@ export interface Tile {
   signals: SignalSpot[];
   gates: SignalSpot[];
   stops: StopSpot[];
-  /** Platforms of a station: the side is also the direction of the trains that stop there. */
-  /** `way`: how far along the line the stairs or the hall are, 0 if people come over the street. */
+  /**
+   * Platforms of a station: the side is also the direction of the trains that stop there.
+   * `way`: how far along the line the stairs or the hall are, 0 if people come over the street.
+   */
   platforms: (StopSpot & { way: number })[];
+  /** Signals of the railway. */
+  semaphores: (Semaphore & { item: number })[];
+  /** Lamps of its switches. */
+  points: { item: number; node: Node }[];
   /** Numbers of the items that are on the water. */
   floats: number[];
   /** Is there a bathing beach in it? */
@@ -274,7 +280,7 @@ export class Cutter {
     for (const c of climbs) paintClimb(g, c.path);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
-    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], floats: [], beach: false };
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
@@ -320,6 +326,31 @@ export class Cutter {
         items.push(it);
       }
       if (l.layout) for (const it of furnish(l, plan.seed)) if (here(it)) items.push(it);
+    }
+    for (const l of near) {
+      if (l.kind !== 'rail') continue;
+      for (const m of semaphores(l)) {
+        const [x, z, dx, dz] = along(l.pts, m.s);
+        // It looks at the train that comes.
+        const it: Item = { arch: ARCH.railsignal, x: x - dz * m.off, z: z + dx * m.off, yaw: Math.atan2(-dx * m.dir, -dz * m.dir), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
+        if (!here(it)) continue;
+        out.semaphores.push({ ...m, item: items.length });
+        items.push(it);
+      }
+    }
+    for (const n of knots) {
+      if (!crossing(n)) continue;
+      // Where a curve leaves the main line, on the other side of it.
+      const bend = n.lines.find((l) => l.kind === 'rail' && !l.open && l.length < 140);
+      const main = n.lines.find((l) => l.kind === 'rail' && l !== bend && l.open);
+      if (!bend || !main) continue;
+      const [, , dx, dz] = along(main.pts, main.a === n ? 0 : main.length);
+      const [bx, bz] = along(bend.pts, bend.length / 2);
+      const f = (bz - n.z) * dx - (bx - n.x) * dz > 0 ? -5 : 5;
+      const it: Item = { arch: ARCH.points, x: n.x - dz * f, z: n.z + dx * f, yaw: Math.atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
+      if (!here(it)) continue;
+      out.points.push({ item: items.length, node: n });
+      items.push(it);
     }
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);

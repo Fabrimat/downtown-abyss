@@ -882,35 +882,35 @@ export class View {
     const col = sm.instanceColor!.array as Float32Array;
     const am = this.armMesh.instanceMatrix.array as Float32Array;
     const showSignals = g.hole.r < 13;
+    const lamps = (o: Obj | null | undefined, go: boolean, high: number): void => {
+      if (!o || n + 2 >= 360) return;
+      const sin = 2 * o.qw * o.qy;
+      const cos = 1 - 2 * o.qy * o.qy;
+      const y = this.ground(o.x, o.z);
+      for (let k = 0; k < 2; k++) {
+        const i = n * 16;
+        mat.fill(0, i, i + 16);
+        mat[i] = cos;
+        mat[i + 2] = -sin;
+        mat[i + 5] = 1;
+        mat[i + 8] = sin;
+        mat[i + 10] = cos;
+        mat[i + 12] = o.x - origin.x + sin * 0.2;
+        mat[i + 13] = y + high - k * 0.65;
+        mat[i + 14] = o.z - origin.z + cos * 0.2;
+        mat[i + 15] = 1;
+        const on = k === 0 ? !go : go;
+        // Red on top, green below: position tells them apart as well.
+        col[n * 3] = on ? (k === 0 ? 1 : 0.1) : 0.05;
+        col[n * 3 + 1] = on ? (k === 0 ? 0.12 : 0.85) : 0.05;
+        col[n * 3 + 2] = on ? (k === 0 ? 0.08 : 0.45) : 0.06;
+        n++;
+      }
+    };
     for (const c of this.stage.chunks) {
       if (showSignals) {
-        for (const s of c.data.signals) {
-          const o = c.objs[s.item];
-          if (!o || n + 2 >= 360) continue;
-          const go = signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0);
-          const sin = 2 * o.qw * o.qy;
-          const cos = 1 - 2 * o.qy * o.qy;
-          const y = this.ground(o.x, o.z);
-          for (let k = 0; k < 2; k++) {
-            const i = n * 16;
-            mat.fill(0, i, i + 16);
-            mat[i] = cos;
-            mat[i + 2] = -sin;
-            mat[i + 5] = 1;
-            mat[i + 8] = sin;
-            mat[i + 10] = cos;
-            mat[i + 12] = o.x - origin.x + sin * 0.2;
-            mat[i + 13] = y + (k === 0 ? 3.9 : 3.25);
-            mat[i + 14] = o.z - origin.z + cos * 0.2;
-            mat[i + 15] = 1;
-            const on = k === 0 ? !go : go;
-            // Red on top, green below: position tells them apart as well.
-            col[n * 3] = on ? (k === 0 ? 1 : 0.1) : 0.05;
-            col[n * 3 + 1] = on ? (k === 0 ? 0.12 : 0.85) : 0.05;
-            col[n * 3 + 2] = on ? (k === 0 ? 0.08 : 0.45) : 0.06;
-            n++;
-          }
-        }
+        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), 3.9);
+        for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), 4.6);
       }
       for (const s of c.data.gates) {
         const o = c.objs[s.item];

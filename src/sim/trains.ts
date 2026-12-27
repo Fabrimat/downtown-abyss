@@ -23,7 +23,7 @@ import { ROOM, type People } from './people';
 import { ROADS, type Line, type Node } from './plan/net';
 import { TRACK, apart, buffer, crossing, onward, radius, ways, zone } from './plan/rails';
 import { along } from './plan/shape';
-import { HEAD, PIECE, RAMP, aside, type Lane } from './plan/yards';
+import { HEAD, PIECE, RAMP, aside, gate, type Lane, type Semaphore } from './plan/yards';
 import { ride } from './plan/streets';
 import type { Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
@@ -230,6 +230,25 @@ export class Trains {
     return false;
   }
 
+  /** Is a signal green? Only for a train that is on its way to it and has what comes after it for itself. */
+  clear(m: Semaphore): boolean {
+    for (const t of this.list) {
+      if (!t.active || t.retreat || !t.holds.has(m.z)) continue;
+      const nose = t.at + PITCH / 2;
+      const s = m.dir > 0 ? m.s : m.line.length - m.s;
+      if (t.path.some((l) => l.line === m.line && l.dir === m.dir && l.lane === m.lane && l.from + s > nose)) return true;
+      // The track is only known once the train may go in: its signal stands before the switches.
+      if (t.path.some((l) => l.line === m.line && l.dir === m.dir && l.lane && !m.lane && s < RAMP && l.from + s > nose)) return true;
+    }
+    return false;
+  }
+
+  /** Has the lamp of a switch been eaten? Then nobody can set it any more, and all go straight on. */
+  private stuck(node: Node): boolean {
+    for (const c of this.world.chunks.values()) for (const p of c.data.points) if (p.node === node) return !c.objs[p.item];
+    return false;
+  }
+
   private leg(line: Line, dir: number, from: number): Leg {
     const { plan } = this.world;
     const l: Leg = { line, dir, from, a: buffer(plan, line, line.a), b: buffer(plan, line, line.b), lane: null, gates: [] };
@@ -243,20 +262,18 @@ export class Trains {
     if (!y) return;
     const { from, dir } = l;
     const to = from + l.line.length;
-    const z = (k: number): number => l.line.id + k / 64;
+    const z = (part: Gate['part']): number => gate(l.line, part, dir, lane);
     l.lane = lane;
     l.gates = [];
     const track = (lo: number, hi: number): void => {
-      if (lane) l.gates.push({ z: z(1 + y.lanes.indexOf(lane)), lo, hi, part: 'lane' });
+      if (lane) l.gates.push({ z: z('lane'), lo, hi, part: 'lane' });
     };
-    // Every direction has its own switches on the way through. At the end of a railway all share the same.
-    const f = dir > 0 ? 0 : 1;
     if (y.end !== dir) {
-      if (y.end === 0) l.gates.push({ z: z(60 + f), lo: from, hi: from + RAMP, part: 'in' });
+      if (y.end === 0) l.gates.push({ z: z('in'), lo: from, hi: from + RAMP, part: 'in' });
       track(y.end === 0 ? from + RAMP : from, to - RAMP);
-      l.gates.push({ z: z(y.end === 0 ? 62 + f : 60), lo: to - RAMP, hi: to, part: 'out' });
+      l.gates.push({ z: z('out'), lo: to - RAMP, hi: to, part: 'out' });
     } else {
-      l.gates.push({ z: z(60), lo: from, hi: from + RAMP, part: 'in' });
+      l.gates.push({ z: z('in'), lo: from, hi: from + RAMP, part: 'in' });
       track(from + RAMP, to);
     }
   }
@@ -281,7 +298,7 @@ export class Trains {
   /** Which way a train goes on. At a switch some go one way and some the other. */
   private route(t: Train, line: Line, node: Node): Line | null {
     const all = ways(line, node);
-    if (all.length < 2) return all[0] ?? null;
+    if (all.length < 2 || this.stuck(node)) return all[0] ?? null;
     let best: Line | null = null;
     let score = -1;
     for (const l of all) {
@@ -663,16 +680,16 @@ export class Trains {
       const all = y.lanes.filter((k) => k.calls);
       for (let k = 0; k < all.length && !lane; k++) {
         const c = all[(k + t.serial) % all.length]!;
-        if (this.free(t, l.line.id + (1 + y.lanes.indexOf(c)) / 64)) lane = c;
+        if (this.free(t, gate(l.line, 'lane', l.dir, c))) lane = c;
       }
       if (!lane) return false;
     } else if (t.kind === 'passenger' && t.cars.length <= SHORT) {
       const c = y.lanes.find((k) => k.calls && Math.sign(k.off) === l.dir);
-      if (c && this.free(t, l.line.id + (1 + y.lanes.indexOf(c)) / 64)) lane = c;
+      if (c && this.free(t, gate(l.line, 'lane', l.dir, c))) lane = c;
     }
     this.steer(l, lane);
     t.holds.add(g.z);
-    if (lane) t.holds.add(l.line.id + (1 + y.lanes.indexOf(lane)) / 64);
+    if (lane) t.holds.add(gate(l.line, 'lane', l.dir, lane));
     return true;
   }
 
