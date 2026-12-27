@@ -863,7 +863,7 @@ async function boot(): Promise<void> {
     if (!on || meter) return;
     try {
       const { Meter } = await import('./meter');
-      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', ratio: view.renderer.getPixelRatio(), width: canvas.width, height: canvas.height }));
+      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', ratio: view.renderer.getPixelRatio(), ...view.drawn }));
       meter.show(metered);
     } catch {
       metered = false;

@@ -113,18 +113,24 @@ float shade(sampler2DShadow map, vec3 c, float texel, float bias){
   vec2 e = abs(c.xy - .5);
   if (max(e.x, e.y) < .5 && c.z < 1.) {
     c.z += bias;
-    // Whatever still covers this place when it is lifted towards the sun must be high above it.
     float wide = clamp(uRay.z * uRay.x, 2. * texel, 6. * texel);
-    float above = 0.;
-    for (int i = 0; i < 5; i++) {
-      vec2 o = c.xy + disc(i, 5.) * wide;
-      above += 1. - textureLod(map, vec3(o, c.z - 1.2 * uRay.y), 0.);
-      above += 1. - textureLod(map, vec3(o, c.z - 7. * uRay.y), 0.);
+    // Most places lie far from any edge of a shadow: here, and as far around as it can be soft, all is the same.
+    lit = textureLod(map, c, 0.);
+    for (int i = 0; i < 5; i++) lit += textureLod(map, vec3(c.xy + disc(i, 5.) * wide, c.z), 0.);
+    lit /= 6.;
+    if (lit > .001 && lit < .999) {
+      // Whatever still covers this place when it is lifted towards the sun must be high above it.
+      float above = 0.;
+      for (int i = 0; i < 5; i++) {
+        vec2 o = c.xy + disc(i, 5.) * wide;
+        above += 1. - textureLod(map, vec3(o, c.z - 1.2 * uRay.y), 0.);
+        above += 1. - textureLod(map, vec3(o, c.z - 7. * uRay.y), 0.);
+      }
+      float r = mix(1.1 * texel, wide, above * .1);
+      lit = 0.;
+      for (int i = 0; i < TAPS; i++) lit += textureLod(map, vec3(c.xy + disc(i, float(TAPS)) * r, c.z), 0.);
+      lit /= float(TAPS);
     }
-    float r = mix(1.1 * texel, wide, above * .1);
-    lit = 0.;
-    for (int i = 0; i < TAPS; i++) lit += textureLod(map, vec3(c.xy + disc(i, float(TAPS)) * r, c.z), 0.);
-    lit /= float(TAPS);
     lit = mix(lit, 1., smoothstep(.44, .5, max(e.x, e.y)));
   }
   return lit;
@@ -489,7 +495,9 @@ function ground(s: Shader): void {
 function water(s: Shader): void {
   let f = s.fragmentShader;
   f = swap(f, 'vec3 c = mix(vec3(.12, .47, .47), vec3(.018, .16, .235), smoothstep(.1, 7., d));', 'vec3 c = mix(vec3(.13, .60, .53), vec3(.008, .125, .2), 1. - exp(-.42 * d));\n  wet = smoothstep(.0, .25, d);');
-  f = swap(f, 'float foam = smoothstep(.035, .012, abs(w - .6)) * crest * .3 * fine', 'float foam = smoothstep(.62, .92, w) * smoothstep(.3, .85, vnoise(p * 3.1 + uTime * .2)) * .5 * fine * smoothstep(1.2, 4., d)');
+  f = swap(f, 'float foam = smoothstep(.035, .012, abs(w - .6)) * crest * .3 * fine', /* glsl */ `vec2 blown = vec2(p.x * .85 + p.y * .5, (p.y * .85 - p.x * .5) * 3.2);
+  // Foam on the backs of the waves, drawn out by the wind.
+  float foam = smoothstep(.56, .9, w) * smoothstep(.42, .95, vnoise(blown * .8 + uTime * .12) * .65 + vnoise(blown * 2.1 - uTime * .1) * .35) * .55 * fine * smoothstep(1.2, 4., d)`);
   // At sea the surf rolls in: a sharp front and a trail that melts away. Lakes and rivers only lap.
   f = swap(
     f,
@@ -518,8 +526,9 @@ function water(s: Shader): void {
   vec2 drop_ = rings(vPat, uTime) * .16 * near_ * smoothstep(.12, .04, wide_);
   vec3 up = skyward(normalize(r + vec3(drop_.x, 0., drop_.y)), .12 + .3 * frozen) * (1. + .5 * (drop_.x + drop_.y));
   #ifdef TOWN
-    // Boats, quays and houses, from the picture before this one. The waves only shake it a little.
-    vec4 town = inPast(vWPos, normalize(reflect(-v, normalize(vec3(n.x * .13, 1., n.z * .13)))));
+    // Boats, quays and houses, from the picture before this one. Only slow waves bend it, small ones would tear it to shreds.
+    vec2 bend = (vec2(vnoise(vPat * .8 + uTime * .3), vnoise(vPat * .8 - uTime * .26 + 7.)) - .5) * .12 * near_;
+    vec4 town = inPast(vWPos, reflect(-v, normalize(vec3(bend.x, 1., bend.y))));
     up = mix(up, town.rgb, town.a);
     f = mix(f, .42, town.a);
   #endif

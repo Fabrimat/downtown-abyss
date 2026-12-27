@@ -472,6 +472,12 @@ export class View {
     return this.lustre?.on ?? false;
   }
 
+  /** Pixels of the city as it is really drawn. The rich light may make them fewer than the screen has. */
+  get drawn(): { width: number; height: number } {
+    const { width, height } = this.renderer.domElement;
+    return this.lustre?.on ? this.lustre.drawn : { width, height };
+  }
+
   /** Draws the city, in the rich light if there is one and nothing is wrong with it. */
   private expose(dt: number): void {
     const { lustre } = this;
@@ -534,6 +540,7 @@ export class View {
     this.rebaseTo(game.hole.x, game.hole.z);
     this.aim(game, 0);
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
+    this.lustre?.pause();
     if (this.lustre?.on) this.lustre.compile();
     else this.renderer.compile(this.scene, this.camera);
   }
