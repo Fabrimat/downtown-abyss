@@ -42,6 +42,7 @@ import { State, type Obj } from '../sim/world';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
+import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { Lustre } from './lustre';
 import type { LightState, QualityLevel } from './quality';
@@ -496,6 +497,7 @@ export class View {
   /** Fresh run: forget every leftover effect. */
   reset(game: Game): void {
     game.lens.cut(game.hole);
+    this.curtain.clear();
     this.fitted = 0;
     this.trauma = this.punch = this.alarm = 0;
     this.armState.clear();
@@ -790,6 +792,7 @@ export class View {
   }
 
   private readonly port: Port = [0, 0, 0, 0];
+  readonly curtain = new Curtain((o) => this.stage.pools[o.arch.id]!.solid);
   private span = 60;
   private dist = 20;
   private lived = 0;
@@ -811,6 +814,12 @@ export class View {
     this.v.divideScalar(far);
     shared.uSight.value.set(this.v.x, this.v.y, this.v.z, far);
     shared.uPort.value.fromArray(porthole(h.r, far, this.port));
+    // Whatever covers the hole opens up.
+    this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
+    this.curtain.update(game.world.chunks.values(), this.stage.land, this.v, h, dt);
+    const { panes } = this.curtain;
+    shared.uPanes.value = panes.length;
+    panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open));
     this.openings.sync(game.organs.gaps, this.stage.land, shared.uLift.value, origin.x, origin.z);
     shared.uTime.value = this.clock % 1000;
     applyWeather(game.weather, origin.x, origin.z);
