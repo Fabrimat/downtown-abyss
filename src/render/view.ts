@@ -472,7 +472,7 @@ export class View {
     this.aim(game, 0);
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
     this.renderer.compile(this.scene, this.camera);
-    this.rehearsal.again();
+    this.rehearsal.begin();
   }
 
   private rebaseTo(x: number, z: number): void {
