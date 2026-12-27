@@ -23,8 +23,13 @@ const LOOK = 250;
 /** Pixels between a part and its ring. */
 const AIR = 7;
 
-const sign = (how: GuideNote['how']): string => (typeof how === 'object' ? how.key : how);
-const same = (a: GuideNote | null, b: GuideNote | null): boolean => a === b || (a !== null && b !== null && a.at === b.at && a.text === b.text && a.note === b.note && sign(a.how) === sign(b.how));
+/** Called in every frame, and writes only what is new. */
+const hide = (e: HTMLElement, away: boolean): void => {
+  if (e.hidden !== away) e.hidden = away;
+};
+
+const shown = (how: GuideNote['how']): string => (typeof how === 'object' ? how.key : how);
+const same = (a: GuideNote | null, b: GuideNote | null): boolean => a === b || (a !== null && b !== null && a.at === b.at && a.text === b.text && a.note === b.note && shown(a.how) === shown(b.how));
 
 export class GuideSlip {
   readonly el = el('div', 'guide');
@@ -66,10 +71,10 @@ export class GuideSlip {
   /** Every frame. `busy` while something more urgent is in its place. */
   update(now: number, busy: boolean): void {
     if (!this.note) return;
-    this.el.hidden = busy && this.note.at !== 'cards';
+    hide(this.el, busy && this.note.at !== 'cards');
     // A ring without its slip would only be a riddle.
     if (this.el.hidden) {
-      this.ring.hidden = true;
+      hide(this.ring, true);
       this.looked = 0;
       return;
     }
@@ -90,7 +95,7 @@ export class GuideSlip {
   at(x: number | null, y = 0, r = 0): void {
     const at = this.note?.at;
     if (at !== 'hole' && at !== 'threat' && at !== 'place') return;
-    this.ring.hidden = x === null || this.el.hidden;
+    hide(this.ring, x === null || Boolean(this.el.hidden));
     if (x !== null) this.put(x - r - AIR, y - r - AIR, (r + AIR) * 2, (r + AIR) * 2, true);
   }
 
