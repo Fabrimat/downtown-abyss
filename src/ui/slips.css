@@ -80,6 +80,8 @@
   border-radius: var(--corner);
   background: var(--sheet);
   line-height: 1.25;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .worn .sticker {

@@ -653,6 +653,29 @@
   }
 }
 
+/* With doubled text the words need all of it, and the cards still half of the screen. */
+@media (orientation: portrait) {
+  :root.huge-text .more {
+    gap: var(--gap-2);
+    padding: var(--gap-2) var(--right) var(--bottom) var(--left);
+  }
+
+  :root.huge-text .more > div {
+    line-height: 1.15;
+  }
+
+  :root.huge-text .more .sticker {
+    width: 2.2rem;
+    height: 2.2rem;
+    margin: 0;
+  }
+
+  :root.huge-text .more .sticker svg {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+}
+
 @media (forced-colors: active) {
   .card,
   .more,
