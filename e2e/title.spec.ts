@@ -4,6 +4,7 @@
  * SCREEN=phone,side, SCENE=day,night,snow and TONGUE=en,it pick some of them.
  */
 import { expect, test } from '@playwright/test';
+import { WORLD } from '../src/save';
 import { t } from './words';
 
 interface Hook {
@@ -39,10 +40,10 @@ const shots = process.env['SHOTS'] !== undefined;
 
 const SAVE = {
   version: 1,
-  world: 5,
+  world: WORLD,
   taught: true,
-  records: [{ score: 482_310, time: 900, radius: 21, city: 'Gravelton', world: 5 }],
-  relaxed: [{ score: 96_400, time: 1500, radius: 12, city: '', world: 5 }],
+  records: [{ score: 482_310, time: 900, radius: 21, city: 'Gravelton', world: WORLD }],
+  relaxed: [{ score: 96_400, time: 1500, radius: 12, city: '', world: WORLD }],
   totals: { runs: 41, time: 30_000, meals: 9000, bestRadius: 21, bestDay: 6 },
   feats: { mutations: ['legs', 'dish', 'lungs'] },
   // What these sums have earned, or there would be news about it.
