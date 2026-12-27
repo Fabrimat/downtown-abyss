@@ -741,7 +741,34 @@ export class Ui {
     setTimeout(() => (this.fresh.hidden = true), 9000);
   }
 
+  /**
+   * Draws the play view for a moment behind the title, almost without colour. The browser makes what
+   * it needs for it then, and not in the first pictures of a run.
+   */
+  warm(): void {
+    if (!this.hud.hidden) return;
+    const { hud } = this;
+    hud.classList.add('warm');
+    hud.inert = true;
+    hud.hidden = false;
+    let left = 3;
+    const next = (): void => {
+      // A run may have begun meanwhile.
+      if (!hud.classList.contains('warm')) return;
+      if (left-- > 0) return void requestAnimationFrame(next);
+      this.cool();
+      hud.hidden = true;
+    };
+    requestAnimationFrame(next);
+  }
+
+  private cool(): void {
+    this.hud.classList.remove('warm');
+    this.hud.inert = false;
+  }
+
   showHud(on: boolean): void {
+    this.cool();
     this.hud.hidden = !on;
     if (!on) {
       this.stick.classList.remove('on');

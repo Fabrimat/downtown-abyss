@@ -472,6 +472,8 @@ async function boot(): Promise<void> {
     return city ? seedOfCity(city) : (Math.random() * 0x7fffffff) | 0;
   };
 
+  /** The play view has been drawn once. */
+  let warmed = false;
   const attract = (): void => {
     mode = 'title';
     ledger = null;
@@ -483,6 +485,12 @@ async function boot(): Promise<void> {
     ui.showHud(false);
     sound.run(false);
     ui.title();
+    // Once the title itself is there and somebody is reading it.
+    if (!warmed) setTimeout(() => {
+      if (mode !== 'title' || document.hidden) return;
+      warmed = true;
+      ui.warm();
+    }, 1500);
     // Nothing to lose here: the moment for a new version.
     updater.settle();
   };
