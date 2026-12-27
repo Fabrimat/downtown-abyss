@@ -1,13 +1,13 @@
 /** What is in the files on the title screen: permits, mutations, looks and records. */
 import { metres, number, t } from '../lang';
 import { LOOKS, type Look } from '../looks';
-import { MODES, type ModeId } from '../modes';
+import { MODES, split, together, type Mode, type Split } from '../modes';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Group, type Live, type Permit } from '../permits';
 import { WORLD, type RunRecord, type Save, type Totals } from '../save';
 import { CATEGORIES } from '../sim/archetypes';
 import { KINDS, MUTATIONS, type Kind, type Mutation } from '../sim/mutations';
 import { binder, headCount, type Card, type Leaf } from './binder';
-import { el, icon, type Child } from './dom';
+import { el, icon } from './dom';
 import { CATEGORY_ICON, ICON, MAP_PATH, svg } from './icons';
 import { rarity, sticker } from './mutations';
 import { bar, tabs } from './parts';
@@ -172,13 +172,16 @@ export function lookPage(save: Save, wear: (id: Look['id']) => void): { count: H
 /** One number with its sign and its name. */
 export const fact = (sign: string, name: string, value: string): HTMLElement => el('div', '', el('dt', '', icon(sign), name), el('dd', '', value));
 
-const sums = (of: Totals): HTMLElement[] => [
-  fact(ICON.flag, t('records.runs'), number(of.runs)),
-  fact(PERMIT_ICON['hours']!, t('records.time'), clockText(of.time)),
+/** What nobody has counted is a dash, and no zero. */
+const known = (n: number | null, as: (n: number) => string = number): string => (n === null ? '-' : as(n));
+
+const sums = (of: Totals | Split): HTMLElement[] => [
+  fact(ICON.flag, t('records.runs'), known(of.runs)),
+  fact(PERMIT_ICON['hours']!, t('records.time'), known(of.time, clockText)),
   fact(PERMIT_ICON['size']!, t('over.widest'), metres(of.bestRadius)),
-  fact(PERMIT_ICON['meal']!, t('over.meals'), number(of.meals)),
-  fact(PERMIT_ICON['helicopter']!, t('over.downs'), number(of.downs)),
-  fact(PERMIT_ICON['cork']!, t('over.corks'), number(of.corks)),
+  fact(PERMIT_ICON['meal']!, t('over.meals'), known(of.meals)),
+  fact(PERMIT_ICON['helicopter']!, t('over.downs'), known(of.downs)),
+  fact(PERMIT_ICON['cork']!, t('over.corks'), known(of.corks)),
 ];
 
 /** The best runs of every mode, and what has come together over the years. */
@@ -187,18 +190,28 @@ export function recordPage(save: Save): HTMLElement[] {
     const run = { time: clockText(r.time), size: metres(r.radius) };
     return el('li', '', el('b', '', number(r.score)), ' ', el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
   };
-  const played = MODES.filter((m) => m.records(save).length > 0 || m.totals(save).runs > 0);
+  const played = MODES.filter((m) => m.records(save).length > 0 || (split(save, m.id).runs ?? 0) > 0);
   // Somebody who only knows one mode has no use for its name, or for the same sums twice.
   const several = played.length > 1 || played.some((m) => m !== MODES[0]);
-  const results = (id: ModeId): Child[] => {
-    const m = MODES.find((x) => x.id === id)!;
+  const results = (m: Mode): HTMLElement[] => {
     const list = m.records(save);
-    return [list.length ? el('ol', 'records', ...list.map(row)) : el('p', 'empty', t('records.none')), several ? el('dl', 'facts', ...sums(m.totals(save))) : null];
+    const own = split(save, m.id);
+    const page: HTMLElement[] = [list.length ? el('ol', 'records', ...list.map(row)) : el('p', 'empty', t('records.none'))];
+    if (!several || (list.length === 0 && own.runs === 0)) return page;
+    page.push(el('dl', 'facts', ...sums(own)));
+    if (own.since) page.push(el('p', 'aside', t('records.since')));
+    return page;
   };
-  const years = [el('h3', 'leaf', t('records.sums')), el('dl', 'facts', ...sums(save.totals), ...CATEGORIES.map((c) => fact(CATEGORY_ICON[c], t(`food.${c}`), number(save.totals.swallowed[c]))))];
-  if (!several) return [...(results(MODES[0]!.id).filter((k) => k !== null) as HTMLElement[]), ...years];
+  const all = together(save);
+  const years = [
+    several ? el('h3', 'leaf', t('records.together')) : null,
+    el('dl', 'facts', ...sums(all)),
+    el('h3', 'leaf', t('records.sums')),
+    el('dl', 'facts', ...CATEGORIES.map((c) => fact(CATEGORY_ICON[c], t(`food.${c}`), number(all.swallowed[c])))),
+  ].filter((k) => k !== null);
+  if (!several) return [...results(MODES[0]!), ...years];
   const last = played.find((m) => m.id === save.settings.mode) ?? played[0]!;
-  const book = tabs(t('mode.label'), played.map((m) => ({ id: m.id, name: t(`mode.${m.id}`), sign: MODE_ICON[m.id], page: () => results(m.id) })), last.id);
+  const book = tabs(t('mode.label'), MODES.map((m) => ({ id: m.id, name: t(`mode.${m.id}`), sign: MODE_ICON[m.id], page: () => results(m) })), last.id);
   book.tabs.classList.add('mode-tabs');
   return [book.tabs, book.page, ...years];
 }

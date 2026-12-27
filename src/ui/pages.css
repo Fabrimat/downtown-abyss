@@ -147,6 +147,7 @@
   flex: 1 1 8rem;
   grid-template-columns: auto minmax(0, auto);
   align-items: center;
+  justify-content: center;
   gap: var(--gap-2);
   background: var(--manila-deep);
 }
@@ -529,6 +530,10 @@
   font-size: var(--text-s);
 }
 
+.form .line label + small {
+  padding-bottom: var(--gap-3);
+}
+
 /* Buttons of a page that are not the main one. */
 .sheet .link {
   min-height: var(--touch);
@@ -567,7 +572,6 @@
   background: var(--ink);
 }
 
-.sheet select,
 .sheet input[type='text'] {
   border-radius: var(--corner);
   background: var(--sheet);

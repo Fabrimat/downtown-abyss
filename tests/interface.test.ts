@@ -1,5 +1,5 @@
 /** The measures of the interface: enough contrast, targets for a finger, and numbers that can be drawn. */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { LANGS } from '../src/lang';
 import { GLYPHS } from '../src/ui/lettering';
@@ -86,6 +86,12 @@ describe('colours with more contrast', () => {
   test('has every colour that the night changes', () => {
     for (const [, name] of dark.matchAll(/--([\w-]+):/g)) expect(strong).toContain(`--${name}:`);
   });
+});
+
+test('no list, question or message of the browser is used', () => {
+  const files = readdirSync('src/ui').filter((f) => f.endsWith('.ts'));
+  for (const f of files) expect(readFileSync(`src/ui/${f}`, 'utf8'), f).not.toMatch(/el\('(select|progress|meter|dialog|datalist)'|\b(confirm|alert|prompt)\(/);
+  expect(readFileSync('src/main.ts', 'utf8')).not.toMatch(/(?<![.\w])(confirm|alert|prompt)\(/);
 });
 
 describe('sizes', () => {
