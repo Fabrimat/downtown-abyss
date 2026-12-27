@@ -17,7 +17,7 @@ const SPACING = 150;
 const ROADSIDE = 44;
 const ROOM = 27;
 /** Half of the quarters a line may visit: how attractive each area is. */
-const DRAW: Partial<Record<Area, number>> = { downtown: 5, oldtown: 4.5, harbour: 4, village: 4, industrial: 3, suburbs: 3, park: 2 };
+const DRAW: Partial<Record<Area, number>> = { downtown: 5, oldtown: 4.5, harbour: 4, village: 4, fishing: 4, beach: 3, industrial: 3, suburbs: 3, park: 2 };
 export const LIVERY = [0xe4574c, 0x2f8f9d, 0xe0a52e, 0x6a5fb0, 0x4a9a5b, 0xd9689a, 0x3a6fb5, 0xc06a34] as const;
 
 /** A stretch of road, driven along the line (1) or against it (-1). */

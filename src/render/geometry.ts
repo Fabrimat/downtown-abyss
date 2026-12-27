@@ -5,6 +5,8 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
 import { ARCH, type ArchKey } from '../sim/archetypes';
+import { PORT } from './models/port';
+import { SHORE } from './models/shore';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
@@ -338,6 +340,8 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 }
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
+  ...PORT,
+  ...SHORE,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {

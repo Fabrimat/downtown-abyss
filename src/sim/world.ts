@@ -115,7 +115,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 8, shore: 12, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 

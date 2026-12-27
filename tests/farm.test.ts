@@ -8,6 +8,7 @@ import type { Area } from '../src/sim/plan/face';
 import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
+import { along, centroid } from '../src/sim/plan/shape';
 import { away } from '../src/sim/plan/shape';
 import { CH, WATER } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
@@ -26,6 +27,8 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   downtown: [50, 0.02, 0.4],
   park: [50, 0.01, 2],
   village: [25, 0.02, 1.2],
+  fishing: [30, 0.02, 1.2],
+  beach: [22, 0.03, 1.5],
   harbour: [35, 0.02, 1.5],
   industrial: [25, 0.02, 1],
   fields: [55, 0.01, 1.5],
@@ -52,6 +55,26 @@ describe('no area is ever empty', () => {
       list.push(cutter.cut(cx, cz));
     };
     for (let cx = -36; cx < 36; cx += 3) for (let cz = -36; cz < 36; cz += 3) look(cx, cz);
+    // Beaches are narrow, and fishing villages small.
+    for (let i = -3; i <= 3; i++) {
+      for (let j = -3; j <= 3; j++) {
+        const f = plan.face(i, j);
+        for (const b of f.net.blocks) {
+          const area = f.area.get(b.id);
+          if (area !== 'beach' && area !== 'fishing') continue;
+          const [x, z] = centroid(b.pts);
+          look(Math.floor(x / CH), Math.floor(z / CH));
+          for (const { line, ahead } of b.ring) {
+            if (line.kind !== 'shore' || area !== 'beach') continue;
+            for (let s = 30; s < line.length; s += 60) {
+              const [px, pz, dx, dz] = along(line.pts, s);
+              const o = ahead ? 18 : -18;
+              look(Math.floor((px - dz * o) / CH), Math.floor((pz + dx * o) / CH));
+            }
+          }
+        }
+      }
+    }
     // Mountains are rare and further out.
     for (let i = -6; i <= 6; i++) {
       for (let j = -6; j <= 6; j++) {

@@ -10,6 +10,7 @@ import type { Area } from './face';
 import { camp, field, meadow, settle } from './farm';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
+import { REACH_OUT, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
 import { paved } from './ground';
@@ -53,6 +54,8 @@ const WALLS: Partial<Record<Area, readonly number[]>> = {
   harbour: [0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a, 0xe8e2d2, 0xe07f3a],
   industrial: [0xb5654a, 0xcdb58c, 0x8d9aa5, 0x9d7b63, 0xd8cdb5],
   village: [0xf3ead3, 0xe6d3b0, 0xf0e4d4, 0xd9b48c, 0xc9b9a6],
+  fishing: [0xb5473c, 0x2f6f8f, 0xf0c04a, 0xf2efe6, 0x4a7f6a, 0xd98a4e],
+  beach: [0xe4574c, 0x2f8f9d, 0xf4b942, 0xf2efe6, 0x6fae9a, 0xf2a7b8],
 };
 
 interface Box {
@@ -87,7 +90,7 @@ export class Lot {
   readonly boxes: Box[] = [];
   readonly rng: Rng;
   readonly walls: readonly number[];
-  private readonly limits: { pts: Pts; keep: number }[];
+  private readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
   readonly x0: number;
   readonly z0: number;
   readonly x1: number;
@@ -101,7 +104,7 @@ export class Lot {
   ) {
     this.rng = new Rng(hash(seed, block.id % 4294967296, Math.floor(block.id / 4294967296), 700));
     this.walls = WALLS[area] ?? WHITE;
-    this.limits = block.ring.map((s) => ({ pts: s.line.pts, keep: keep(s.line) }));
+    this.limits = block.ring.map((s) => ({ pts: s.line.pts, keep: keep(s.line), shore: s.line.kind === 'shore' }));
     // A river may also begin or end at a corner. Only lines of the same face: others may not be there yet.
     const own = Math.floor(block.id / 16384);
     for (const { line, ahead } of block.ring) {
@@ -128,6 +131,11 @@ export class Lot {
       const n = s.ahead ? s.line.a : s.line.b;
       if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: TURN + WALK + 0.2 });
     }
+  }
+
+  /** How close to the water of its quays one may build from now on. */
+  hem(by: number): void {
+    for (const l of this.limits) if (l.shore) l.keep = by;
   }
 
   /** Is there room for a rectangle with this middle, direction and size? */
@@ -359,8 +367,28 @@ function downtown(l: Lot, grand: number): void {
   l.scatter('worker', 5, [0x3d4a66, 0x59616e, 0xf2efe6]);
 }
 
-function yards(l: Lot, port: boolean): void {
+/** What stands on the piers and along the quay of a big harbour. Whatever has no room there is left out. */
+function pier(l: Lot, port: Port): void {
+  l.hem(0.5);
+  for (const s of port.ashore) {
+    if (s.x < l.x0 || s.x > l.x1 || s.z < l.z0 || s.z > l.z1) continue;
+    const arch = ARCH[s.key];
+    const yaw = Math.atan2(s.fx, s.fz);
+    // Its arm hangs over the water, the legs have to stand on the pier.
+    const over = s.key === 'gantry' ? REACH_OUT + 0.6 : 0;
+    const x = s.x - (s.fx * over) / 2;
+    const z = s.z - (s.fz * over) / 2;
+    const small = arch.w * arch.d < 2;
+    if (!l.fits(x, z, Math.cos(yaw), -Math.sin(yaw), (arch.w * s.scale) / 2, (arch.d * s.scale - over) / 2, small ? 0.05 : 0.25)) continue;
+    l.put(s.key, s.x, s.z, yaw, s.tint, s.scale);
+    if (s.folk) l.out[l.out.length - 1]!.folk = s.folk;
+  }
+  l.hem(14);
+}
+
+function yards(l: Lot, port: Port | null): void {
   const { rng } = l;
+  if (port) pier(l, port);
   row(
     l,
     () => {
@@ -384,6 +412,7 @@ function yards(l: Lot, port: boolean): void {
   for (const s of l.block.ring) if (ROADS[s.line.kind] && s.line.length > long.length) long = s.line;
   const [, , ux, uz] = along(long.pts, long.length / 2);
   const [cx, cz] = centroid(l.block.pts);
+  // On the piers they have their place already.
   const reach = port ? 60 : 24;
   for (let v = -reach; v <= reach; v += port ? 6.4 : 9) {
     for (let u = -reach; u <= reach; u += 7.4) {
@@ -416,17 +445,138 @@ function park(l: Lot): void {
   l.scatter('jogger', Math.round(2 * n), CLOTHES);
 }
 
+/** Walks along the water of a block. `visit` gets a place `d` metres along the shore and `o` from it, which looks at the water, and returns how far to go on. */
+function waterside(l: Lot, visit: (place: (d: number, o: number) => [number, number, number, number], left: number) => number): void {
+  for (const s of l.block.ring) {
+    const { line } = s;
+    if (line.kind !== 'shore') continue;
+    const pts = s.ahead ? line.pts : reversed(line.pts);
+    let d = 5;
+    for (let guard = 0; guard < 400 && d < line.length - 5; guard++) {
+      const from = d;
+      const place = (t: number, o: number): [number, number, number, number] => {
+        const [x, z, dx, dz] = along(pts, clamp(from + t, 0, line.length));
+        // The block lies on the right.
+        return [x - dz * o, z + dx * o, dz, -dx];
+      };
+      d += Math.max(1.5, visit(place, line.length - d));
+    }
+  }
+}
+
+/** Painted huts, nets that dry in the wind, and boats on land. */
+function fishing(l: Lot): void {
+  const { rng } = l;
+  l.hem(9);
+  const [cx, cz] = centroid(l.block.pts);
+  if (rng.chance(0.12)) l.place('church', cx, cz, 0, 1, 0xf2efe6, 0.8);
+  // The strand in front of the houses belongs to the boats.
+  waterside(l, (place) => {
+    const roll = rng.next();
+    const [x, z, fx, fz] = place(3, 14);
+    if (roll < 0.3) return l.place('cradle', x, z, fx, fz, rng.pick(l.walls)) ? 6 : 2;
+    if (roll < 0.62) return l.place('netrack', x, z, fz, -fx, rng.pick([0x3f8f86, 0x5b6f8a, 0xe07f3a])) ? 4 : 2;
+    if (roll < 0.7) return l.place('smokehouse', x, z, -fx, -fz, 0x9c4f4a) ? 8 : 2;
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = place(1 + k * 2, 11 + rng.range(0, 3));
+      l.place(rng.pick(['pots', 'fishbox', 'nets'] as const), a, b, fx, fz, rng.pick([0x3f8f86, 0xe07f3a, 0x4a6fa5]));
+    }
+    return 7;
+  });
+  row(
+    l,
+    () => {
+      const r = rng.next();
+      if (r < 0.62) return ['fishhut', rng.range(0.9, 1.1), rng.range(0.9, 1.15), rng.range(0.9, 1.1), rng.pick(l.walls)];
+      return r < 0.72 ? ['cornershop', 0.95, rng.range(0.8, 0.95), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.05), rng.range(0.85, 1), 0.95, rng.pick(l.walls)];
+    },
+    () => rng.range(0.4, 2.5),
+    () => rng.range(1.2, 5),
+  );
+  const n = l.block.area / 1000;
+  l.scatter('smokehouse', rng.int(2), [0x9c4f4a, 0x8a5a44]);
+  l.scatter('icehouse', rng.chance(0.2) ? 1 : 0, WHITE);
+  l.scatter('netrack', Math.round(1.6 * n), [0x3f8f86, 0x5b6f8a, 0xe07f3a]);
+  l.scatter('cradle', Math.round(0.6 * n), BOATS);
+  l.scatter('nets', Math.round(1.5 * n), [0x3f8f86, 0xe07f3a, 0x4a6fa5]);
+  l.scatter('pots', Math.round(2.5 * n), WHITE);
+  l.scatter('fishbox', Math.round(3 * n), WHITE);
+  l.scatter('barrel', Math.round(2 * n), [0x2f7fa8, 0x9d6b45]);
+  l.scatter('crate', Math.round(n), WHITE, 0.7, 1);
+  l.scatter('bench', 1 + rng.int(2), WHITE);
+  l.scatter('tree', Math.round(0.8 * n), LEAVES, 0.7, 1);
+  l.scatter('bush', Math.round(1.5 * n), LEAVES, 0.6, 1);
+  l.scatter('flowers', Math.round(0.7 * n), [0xf2b8c6, 0xf4d35e, 0xffffff]);
+  l.scatter('person', 1 + Math.round(1.2 * n), CLOTHES);
+}
+
+/** What stays on a bathing beach all year. Towels and parasols come with the season, see seasonal.ts. */
+function beach(l: Lot): void {
+  const { rng } = l;
+  l.hem(5);
+  // Huts in a row along the road, all looking at the sea.
+  let next = rng.range(10, 30);
+  let bar = rng.range(20, 60);
+  let walked = 0;
+  l.front((place) => {
+    walked += 3;
+    if (walked > bar) {
+      const [x, z, fx, fz] = place(3.4, 5);
+      if (l.place('beachbar', x, z, -fx, -fz, rng.pick(l.walls))) {
+        for (const [a, b] of [[-1.5, 10.4], [2.2, 11.2], [5.8, 10.2]] as const) {
+          const [u, v] = place(a + 1.2, b);
+          l.place('table', u, v, 0, 1, rng.pick(l.walls));
+        }
+        const [u, v] = place(9, 4);
+        l.place('surfboards', u, v, -fx, -fz, rng.pick(l.walls));
+        bar += rng.range(110, 170);
+        next = walked + 14;
+        return 9;
+      }
+    }
+    if (walked < next) return 3;
+    for (let k = 0; k < 6; k++) {
+      const [x, z, fx, fz] = place(1.5 + k * 3, 3);
+      l.place('beachhut', x, z, -fx, -fz, l.walls[k % l.walls.length]!, 1, 1, 1, 0.1);
+    }
+    next += rng.range(40, 75);
+    return 19;
+  });
+  let k = 0;
+  waterside(l, (place) => {
+    const [x, z, fx, fz] = place(6, 13);
+    k++;
+    if (k % 4 === 1) l.place('lifeguard', x, z, fx, fz, 0xd9483b);
+    else if (k % 4 === 3) l.place('volleynet', ...place(6, 17), 0xffffff);
+    else if (rng.chance(0.4)) {
+      const [a, b] = place(4, 7);
+      l.place('surfboards', a, b, fx, fz, rng.pick(l.walls));
+    }
+    return rng.range(15, 24);
+  });
+  const n = l.block.area / 1000;
+  l.scatter('kiosk', rng.chance(0.5) ? 1 : 0, [0xd9574a, 0x3f8f86]);
+  l.scatter('bench', Math.round(0.8 * n), WHITE);
+  l.scatter('rock', Math.round(1.2 * n), STONES, 0.3, 0.9);
+  l.scatter('bush', Math.round(1.2 * n), [0xa3b84b, 0xb9b765], 0.5, 0.9);
+  l.scatter('bin', Math.round(0.7 * n), [0x46597a]);
+  l.scatter('person', Math.round(4.5 * n), CLOTHES);
+  l.scatter('jogger', Math.round(0.6 * n), CLOTHES);
+}
+
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[]): { items: Item[]; boxes: readonly Box[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null): { items: Item[]; boxes: readonly Box[] } {
   const l = new Lot(b, area, seed, obstacles);
   if (b.area > 500) {
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
     if (area === 'suburbs') suburbs(l);
     else if (area === 'village') village(l);
+    else if (area === 'fishing') fishing(l);
+    else if (area === 'beach') beach(l);
     else if (area === 'oldtown') oldtown(l);
     else if (area === 'downtown') downtown(l, grand);
-    else if (area === 'harbour' || area === 'industrial') yards(l, area === 'harbour');
+    else if (area === 'harbour' || area === 'industrial') yards(l, port);
     else if (area === 'park') park(l);
     else if (area === 'fields') field(l);
     else if (area === 'meadow') meadow(l);
@@ -536,7 +686,7 @@ export interface LineItems {
 }
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly { side: number; s: number; tint: number }[] = []): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly { side: number; s: number; tint: number }[] = [], planned: (x: number, z: number) => boolean = () => false): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -580,7 +730,9 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       return rivers.every((r) => away(r.pts, x, z) > r.half + SLOPE + 5);
     };
     for (let s = 8; s < l.length - 8; s += busy ? 11 : 26) {
-      const [, , dx, dz] = spot(s, 0);
+      const [qx, qz, dx, dz] = spot(s, 0);
+      // The port has its own ships and cranes.
+      if (busy && planned(qx, qz)) continue;
       if (busy && rng.chance(0.3)) {
         drop('barge', s, sea * 5.4, dx, dz, rng.pick(WALLS.harbour!));
         s += 10;

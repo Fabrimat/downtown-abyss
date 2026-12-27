@@ -56,6 +56,16 @@ Open water is wherever the ground is lower than `WATER`. There is no outline to 
 
 High up the camera pulls back and looks further towards the horizon (`climb` in `lens.ts`), so that height can be seen. The lens walks along its lines of sight to find out which chunks are in the picture, because on a mountain that is no longer a simple rectangle.
 
+## Harbours and shores
+
+A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.
+
+`plan/port.ts` lists everything that a port consists of, in that frame: container piers with their cranes and ships, the ferry pier, the fishing pier, the marina, the harbour office and the breakwater. It is a list of wishes. The block a thing falls into places it on land (`pier()` in `fill.ts`), `fillWater` in `afloat.ts` puts the rest on the water, and both leave out what does not fit. So every chunk gives the same answer, and a river mouth only costs the things that would stand in it.
+
+The ferry is the only boat that comes close to a quay. All others keep a circle around them free, which no berth allows. So it follows a line straight out from its berth that the plan keeps clear (`crossing()`), stops for whatever is in front of it, and appears and disappears only out of sight (`timetable()` and `call()` in `boats.ts`).
+
+Fishing villages are small sites near a crossing of the coast, beaches are strips of land between a shore and the road along it. What stands on a beach all year is part of the plan. Parasols and towels come with the season (`bathe()` in `seasonal.ts`): two things for every place, whatever the season, so that eaten ones keep their numbers.
+
 ## A step of the simulation
 
 `Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), the emergency services (`services.ts`), the survey crawler (`field.ts`) and the harbour tender (`tender.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. In a relaxed run hunger stays at 100, and mutations that only save food are not offered.

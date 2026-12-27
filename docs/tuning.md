@@ -116,6 +116,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where |
 | --- | --- |
 | Speed, turning, depth and crew of each boat | `KINDS` in `boats.ts` |
+| The ferry of a port | `ASHORE`, `BETWEEN`, `ABOUT` in `boats.ts`: how long it lies at its berth, when the next one comes, where it turns |
 | Which boats are met where | `HARBOUR`, `COAST`, `OPEN`, `LAKE`, `RIVER` in `boats.ts` |
 | How many there are | `ROOM` in `boats.ts`, and `busy` in `survey()` |
 | What floats in open water | `COAST`, `OFFSHORE`, `LAKE` in `plan/afloat.ts` |
@@ -266,6 +267,9 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | Colours and buildings of a district | `WALLS` and one function per district in `fill.ts` |
 | What grows wild | `wild()` in `fill.ts` |
 | Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |
+| What a port consists of | `build()` in `port.ts` |
+| Which places fish, and which shores are beaches | `VILLAGE`, `FISHING` and `classify()` in `face.ts` |
+| Towels and parasols in a chunk of beach | `PITCHES` in `sim/seasonal.ts` |
 | Width of beaches and quays | `BEACH`, `QUAY`, `SLOPE` in `land.ts` |
 | Steps of a mountain | `TERRACE` in `land.ts` |
 

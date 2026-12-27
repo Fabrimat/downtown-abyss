@@ -7,6 +7,7 @@ import { hash, hash01 } from '../../core/rng';
 import { AFLOAT, ARCH } from '../archetypes';
 import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
+import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
 import type { Area, Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
@@ -62,6 +63,8 @@ export interface Tile {
   platforms: StopSpot[];
   /** Numbers of the items that are on the water. */
   floats: number[];
+  /** Is there a bathing beach in it? */
+  beach: boolean;
 }
 
 /** Remembers the latest results for things of the plan, by their number. */
@@ -110,12 +113,14 @@ export class Cutter {
   private readonly knots = new Map<Node, Junction>();
   private version = 0;
   readonly fairways: Fairways;
+  readonly ports: Ports;
 
   constructor(
     readonly plan: Plan,
     readonly land: Land,
   ) {
     this.fairways = new Fairways(plan.seed);
+    this.ports = new Ports(plan);
   }
 
   private box(id: number, p: readonly number[]): Box {
@@ -156,7 +161,7 @@ export class Cutter {
       const c = this.box(b.id, b.pts);
       // Whether a street ends at a corner is only certain once all faces around it are there.
       for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)));
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null);
     });
   }
 
@@ -166,7 +171,7 @@ export class Cutter {
       // What stands along a line depends on its ends, which have to be known first.
       this.junction(l.a);
       this.junction(l.b);
-      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l));
+      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined);
     });
   }
 
@@ -267,7 +272,7 @@ export class Cutter {
     for (const c of climbs) paintClimb(g, c.path);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
-    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], floats: [] };
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
@@ -315,9 +320,10 @@ export class Cutter {
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
-    fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items);
+    fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
+    out.beach = blocks.some((b) => b.area === 'beach');
     return out;
   }
 
@@ -399,10 +405,10 @@ export class Cutter {
     return null;
   }
 
-  /** What a place belongs to if a circle around it is open ground, clear of buildings, roads, tracks and water. */
-  open(x: number, z: number, r: number): Area | null {
+  /** What a place belongs to if a circle around it is open ground, clear of buildings, roads, tracks and water. `low` is the lowest ground that will do. */
+  open(x: number, z: number, r: number, low = -0.2): Area | null {
     const { land } = this;
-    if (land.ground(x, z) < -0.2 || land.steepness(x, z) > 0.25) return null;
+    if (land.ground(x, z) < low || land.steepness(x, z) > 0.25) return null;
     const near = this.lines(x, z);
     if (near.some((l) => away(l.pts, x, z) < room(l) + r) || this.decksOf(near).some((p) => away(p, x, z) < 3.4 + r)) return null;
     for (const f of this.plan.around(x, z, x, z)) {

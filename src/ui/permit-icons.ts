@@ -24,6 +24,10 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   bus: svg('<path d="M4 5h16v12H4zM4 11h16M9.300 5v6M14.700 5v6"/><circle cx="8" cy="18.500" r="1.500"/><circle cx="16" cy="18.500" r="1.500"/>'),
   boats: path('M11 3v11M11 4c4 2 6 5 7 9h-7M8.500 6.500C6 9 5 11 4.500 13H8.500zM3 16h18l-3 4.500H6z'),
   ship: path('M2.500 15h19l-3 5.500H5.500zM5 15v-5h4v5M10.500 15v-3h7v3M10.500 12V9h7v3M7 10V6'),
+  cranes: path('M3 21h9M5 21V6h5v15M5 13h5M2 6h20M10 3l9 3M10 3L4 6M17 6v5M14.500 11h5v4h-5z'),
+  catch: path('M3 9h18l-2 11H5zM3 9l4-5M21 9l-4-5M8 9l1.500 11M12 9v11M16 9l-1.500 11M4 13h16M4.500 17h15'),
+  lighthouse: path('M9 21l1-12h4l1 12zM9.500 9V5h5v4M9.500 5L12 2.500 14.500 5M8.500 9h7M9.500 14.500h5M6.500 6L2.500 4.500M6.500 8l-4 1.500M17.500 6l4-1.500M17.500 8l4 1.500'),
+  towels: path('M12 4v13M4 11c.500-4.500 4-7 8-7s7.500 2.500 8 7zM12 4c-2 2-3 4-3 7M12 4c2 2 3 4 3 7M3 20h18M5 17h6'),
   ferry: path('M2.500 14h19l-2.500 5H5zM6 14v-4h12v4M8.500 10V6.500h7V10M9 12h.500M12 12h.500M15 12h.500M3 22c2-1.300 4-1.300 6 0s4 1.300 6 0 4-1.300 6 0'),
   // A traffic cone
   civic: path('M4 20h16M7 20L11 4h2l4 16M9 12.500h6M8 16.500h8'),

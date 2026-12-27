@@ -173,6 +173,10 @@ const EARN: Record<string, (d: Desk) => void> = {
     d.game.hole.x += 500;
   },
   snowmen: (d) => d.eat('snowman', 50),
+  cranes: (d) => d.eat('gantry', 50),
+  lighthouse: (d) => d.eat('lighthouse'),
+  towels: (d) => (['towel', 'parasol', 'deckchair'] as const).forEach((k) => d.eat(k, 100)),
+  catch: (d) => (['nets', 'netrack', 'pots', 'fishbox'] as const).forEach((k) => d.eat(k, 125)),
   trio: (d) => (['ambulance', 'police', 'engine'] as const).forEach((k) => d.eat(k)),
   fires: (d) => times(50, () => d.ledger.doused('hole')),
   stakes: (d) => times(50, () => d.ledger.field('cut')),

@@ -18,11 +18,11 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires', 'snowmen',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires', 'snowmen', 'cranes', 'towels', 'catch',
   // Which ones, one bit for each
   'seasons',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -97,6 +97,8 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['boats', 'Harbour dues', 'Swallow # boats', [5, 50, 300], 'Mooring fees remain payable.', 'boats'],
     ['ship', 'Lost cargo', 'Swallow a cargo ship', ONE, 'Declared value: yes.', 'ship'],
     ['ferry', 'Commuter service', 'Swallow a ferry with people on board', ONE, 'Replacement buses have been ordered.', 'ferry'],
+    ['cranes', 'Heavy lifting', 'Swallow # container cranes', [1, 10, 50], 'Nothing was dropped.', 'cranes'],
+    ['catch', 'Catch of the day', 'Swallow # nets, lobster pots and boxes of fish', [10, 100, 500], 'The quota was not mentioned.', 'catch'],
     ['trio', 'Emergency contact', 'Swallow an ambulance, a police car and a fire engine in one run', ONE, 'Please hold the line.', 'trio'],
     ['civic', 'Company property', 'Swallow # vehicles and tools of the Department', [1, 25, 250], 'Please return the keys.', eaten('civic')],
   ],
@@ -104,6 +106,8 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['areas', 'Site inspection', 'Visit # different kinds of area', [5, 8, 11], 'Shoes were not wiped.', (t) => t.feats.areas.length],
     ['summit', 'High point of the year', 'Climb a mountain to the top', ONE, 'A hole at altitude is still a hole.', 'summit'],
     ['sea', 'Below sea level', 'Go out on open water, far from any shore', ONE, 'The water has filed a complaint.', 'sea'],
+    ['lighthouse', 'Lights out', 'Swallow a lighthouse', ONE, 'Ships are asked to use their imagination.', 'lighthouse'],
+    ['towels', 'Reserved seating', 'Swallow # beach towels, parasols and deck chairs', [5, 50, 300], 'The towel was there first.', 'towels'],
     ['farm', 'Harvest festival', 'Swallow 100 crops, bales and stacks in one run', [100], 'Yield: total.', 'crops'],
     ['camp', 'Quiet hours', 'Swallow a tent at night', ONE, 'Checkout was at ten.', 'camp'],
     ['far', 'Business trip', 'Get 3 km away from where the run began', ONE, 'Mileage claimed.', 'far'],

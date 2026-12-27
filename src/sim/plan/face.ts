@@ -9,7 +9,7 @@ import { onward } from './rails';
 import { along, area2, away, centroid, curve, dist, inside, join, lengthOf, offset, reversed, slice, type Pts } from './shape';
 import { turning } from './streets';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -63,11 +63,13 @@ interface Pattern {
 const PATTERN: Record<Area, Pattern | null> = {
   water: null,
   shore: null,
+  beach: null,
   mountain: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
   village: { size: 6400, narrow: 40, skew: 0.4, bow: 0.12, kind: 'lane', half: 3.2 },
+  fishing: { size: 5200, narrow: 36, skew: 0.3, bow: 0.1, kind: 'lane', half: 3.2 },
   harbour: { size: 15000, narrow: 60, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   industrial: { size: 14000, narrow: 60, skew: 0.03, bow: 0, kind: 'street', half: STREET },
   park: { size: 60000, narrow: 90, skew: 0.3, bow: 0.12, kind: 'lane', half: LANE_HALF },
@@ -82,6 +84,10 @@ const QUARTER: Pattern = { size: 62000, narrow: 110, skew: 0.12, bow: 0.05, kind
 const ROOMS = 0.4;
 const ROOMY = 24;
 const COUNTRY: Pattern = { size: 190000, narrow: 170, skew: 0.2, bow: 0.08, kind: 'lane', half: LANE_HALF };
+
+/** Sites up to this size are villages, and those this close to where their coast road begins fish. */
+const VILLAGE = 0.42;
+const FISHING = 420;
 
 /** After so many attempts there are no quays and no roads along the water. */
 const PLAIN = 4;
@@ -212,8 +218,9 @@ export class FaceBuilder {
       // As it should be, or simpler if there is no room for that.
       const wide = this.net.blocks.find((c) => Net.has(c, from) && Net.has(c, to))!;
       const fits = (l: Pts): boolean => !this.net.meet(wide, slice(l, 1, lengthOf(l) - 1), 0);
-      let [base, path] = this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, this.attempt < PLAIN ? 300 : 0);
-      if (!fits(path)) [base, path] = this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, 0);
+      let quay = this.attempt < PLAIN ? 300 : 0;
+      let [base, path] = this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, quay);
+      if (!fits(path)) [base, path] = this.coastline(p, q, a, b, seaRight ? 1 : -1, 620 + n, (quay = 0));
       if (!fits(path)) base = path = curve(a[0], a[1], a[2], a[3], b[0], b[1], -b[2], -b[3], 0.8);
       const made = this.net.draw(path, from, to, 'shore', 0);
       if (!made) {
@@ -226,11 +233,43 @@ export class FaceBuilder {
         const s0 = this.slot(this.borders[p]!, 'bank');
         const s1 = this.slot(this.borders[q]!, 'bank');
         if (s0 && s1 && this.attempt < PLAIN) this.along(base, seaRight ? -40 : 40, s0, s1, 'street');
+        // The harbour ends where its quay does.
+        if (quay > 0) for (const [k, e] of [[p, a], [q, b]] as const) if (this.borders[k]!.link.port) this.close(e, quay - 3);
       });
       for (const l of made) wet.push(() => this.area.set((seaRight ? l.right! : l.left!).id, 'water'));
     });
     for (const f of wet) f();
     for (const f of shores) f();
+  }
+
+  /** Divides the land behind the shore, `s` metres along the quay that begins at `e`, up to the road along the coast. */
+  private close(e: readonly number[], s: number): void {
+    const x = e[0]! + e[2]! * s;
+    const z = e[1]! + e[3]! * s;
+    const l = this.net.lines.find((c) => c.kind === 'shore' && away(c.pts, x, z) < 0.5);
+    if (!l) return;
+    let at = 0;
+    let best = Infinity;
+    for (let k = 0; k < l.length; k++) {
+      const [px, pz] = along(l.pts, k);
+      const d = dist(px, pz, x, z);
+      if (d >= best) continue;
+      best = d;
+      at = k;
+    }
+    if (at < 12 || at > l.length - 12) return;
+    const land = this.area.get(l.right?.id ?? -1) === 'water' ? l.left : l.right;
+    if (!land) return;
+    for (const f of [1, -1]) {
+      const [nx, nz] = [-e[3]! * f, e[2]! * f];
+      if (!inside(land.pts, x + nx * 6, z + nz * 6)) continue;
+      const hit = this.net.meet(land, [x + nx * 2, z + nz * 2, x + nx * 70, z + nz * 70], 0);
+      if (!hit || !ROADS[hit.side.line.kind] || !hit.side.line.open || Math.min(hit.s, hit.side.line.length - hit.s) < 20) return;
+      const from = this.net.insert(l, at);
+      const to = this.net.insert(hit.side.line, hit.s);
+      this.net.split(land, from, to, [from.x, from.z, to.x, to.z], 'edge', 0);
+      return;
+    }
   }
 
   /** Looking into the face along the coast from border k: is the sea on the right? */
@@ -570,19 +609,22 @@ export class FaceBuilder {
     const width = (4 * b.area) / ringLength(b);
     const shore = b.ring.some((s) => s.line.kind === 'shore');
     const bank = b.ring.some((s) => s.line.kind === 'river');
+    const quay = d > 0.14 ? macro.harbour(x, z) : Infinity;
+    const [a, c] = macro.nearest(x, z);
+    // A small place by the sea lives from fishing.
+    if (d > 0.14 && quay > 700 && macro.site(a, c).pop <= VILLAGE && macro.landing(x, z) < FISHING && this.net.lines.some((l) => l.kind === 'shore' && away(l.pts, x, z) < 210)) return 'fishing';
+    if (shore && !bank && quay >= 330 && width < 84 && d > 0.1 && hash01(macro.seed, b.id % 65536, this.i, 645) < 0.7) return 'beach';
     if ((shore || bank) && width < 60) return 'shore';
     const rail = b.ring.some((s) => s.line.kind === 'rail');
     const m = macro.mood(x, z, 0);
     const g = macro.mood(x, z, 1);
     if (d > 0.14) {
-      const quay = macro.harbour(x, z);
       if (quay < 330) return 'harbour';
       if (rail && d < 0.8 && d > 0.2 && (quay < 1300 || m > 0.25)) return 'industrial';
       if (d > 0.36 && hash01(macro.seed, this.i, this.j, b.id % 16384) < 0.09) return 'park';
       if (d > 0.76) return 'downtown';
       if (d > 0.44) return m > -0.1 ? 'oldtown' : d > 0.6 ? 'downtown' : 'suburbs';
-      const [a, c] = macro.nearest(x, z);
-      return macro.site(a, c).pop > 0.42 ? 'suburbs' : 'village';
+      return macro.site(a, c).pop > VILLAGE ? 'suburbs' : 'village';
     }
     if (g > 0.25) return 'forest';
     return m > 0.2 ? 'meadow' : 'fields';

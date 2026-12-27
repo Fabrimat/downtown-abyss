@@ -49,6 +49,8 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   forest: [SURFACE.grass, [0x5d9150, 0x578a4e]],
   meadow: [SURFACE.grass, [0x9dc068, 0xa8c66f]],
   shore: [SURFACE.grass, [0xa9c274]],
+  beach: [SURFACE.loose, [SAND, 0xe6d3a0]],
+  fishing: [SURFACE.cobble, [0xc9bda3, 0xc2b79f]],
   mountain: [SURFACE.wild, [0x86a95f]],
 };
 
@@ -290,9 +292,12 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area): void
         if (area === 'water') continue;
         const quay = docks(area);
         g.deck = quay;
-        g.ribbon(l.pts, 0, side * (quay ? 1.4 : 9), LAYER.yard, quay ? SURFACE.concrete : SURFACE.loose, quay ? STONE : SAND);
+        // Where a quay goes on the sand makes room for its edge.
+        const [from, to] = [l.a, l.b].map((n) => (!quay && n.lines.some((o) => o !== l && o.kind === 'shore' && [o.left, o.right].some((q) => q && docks(areaOf(q)))) ? 1.6 : 0)) as [number, number];
+        const pts = from + to > 0 ? slice(l.pts, from, l.length - to) : l.pts;
+        g.ribbon(pts, 0, side * (quay ? 1.4 : 9), LAYER.yard, quay ? SURFACE.concrete : SURFACE.loose, quay ? STONE : SAND);
         // The sand goes on under water.
-        if (!quay) g.ribbon(l.pts, 0, -side * 16, LAYER.yard, SURFACE.loose, BED);
+        if (!quay) g.ribbon(pts, 0, -side * 16, LAYER.yard, SURFACE.loose, BED);
       }
       return;
     }

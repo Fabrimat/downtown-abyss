@@ -102,6 +102,8 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   meadow: WILD,
   forest: WILD,
   shore: ['tourist', 'fisher', 'casual', 'pupil'],
+  beach: ['tourist', 'tourist', 'casual', 'pupil', 'pupil', 'casual', 'smart'],
+  fishing: ['fisher', 'fisher', 'casual', 'shopper', 'tourist', 'pupil'],
   mountain: WILD,
 };
 const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'police', 'courier', 'cleaner'];

@@ -13,6 +13,7 @@ import type { Item } from './fill';
 import type { Land } from './land';
 import type { Block, Line } from './net';
 import type { Plan } from './plan';
+import { crossing, type Ports, type Spot } from './port';
 import { along, away, dist, inside } from './shape';
 
 export type Wet = 'sea' | 'lake' | 'river';
@@ -38,6 +39,7 @@ const REACH = 4.6;
 const HULLS = [0xf2efe6, 0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a] as const;
 const SAILS = [0xffffff, 0xf4d35e, 0xe4574c, 0xf2efe6, 0x7fb6c9] as const;
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
+const HOUSES = [0xb5473c, 0x2f6f8f, 0xf0c04a, 0xf2efe6, 0x4a7f6a, 0xd98a4e] as const;
 const WEED = [0x6f7f3a, 0x7d8a45, 0x5d7440] as const;
 
 /** Up and down once over a length of two, without a kink anywhere. */
@@ -129,7 +131,7 @@ const OFFSHORE: Mix = [['gulls', 0.24], ['shoal', 0.14], ['weed', 0.08], ['buoy'
 const LAKE: Mix = [['swans', 0.18], ['gulls', 0.08], ['shoal', 0.1], ['lilies', 0.12], ['buoy', 0.03], ['angler', 0.06], ['sailor', 0.03], ['perch', 0.025]];
 
 /** Adds what is on the water to the things of a chunk. `standing` are those along a shore already. */
-export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land: Land, ways: Fairways, faces: readonly Face[], near: readonly Line[], areaOf: (b: Block | null) => Area, standing: (l: Line) => readonly Item[]): void {
+export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land: Land, ways: Fairways, faces: readonly Face[], near: readonly Line[], areaOf: (b: Block | null) => Area, standing: (l: Line) => readonly Item[], ports: Ports): void {
   if (land.low(cx, cz) >= WATER - 0.3) return;
   const { seed } = plan;
   const wet = basins(plan, faces);
@@ -143,6 +145,22 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
     n++;
   };
   const bird = (key: 'gull' | 'swan', x: number, z: number, h: number, y = 0): void => put(key, x, z, (h % 628) / 100, 0xffffff, 1, { sx: key === 'gull' ? FOLDED : 0.75, y });
+
+  // The ships, pontoons and breakwaters of a port come before everything else.
+  const berths: { x: number; z: number; r: number }[] = [];
+  const port = ports.around(cx * CH, cz * CH, (cx + 1) * CH, (cz + 1) * CH, 240);
+  if (port) {
+    for (let a = -1; a <= 1; a++) {
+      for (let b = -1; b <= 1; b++) {
+        for (const s of port.afloat.get((cx + a) * 67108864 + cz + b) ?? []) {
+          if (!berth(s)) continue;
+          const { w, d } = ARCH[s.key];
+          berths.push({ x: s.x, z: s.z, r: (Math.hypot(w, d) * s.scale) / 2 });
+          put(s.key, s.x, s.z, Math.atan2(s.fx, s.fz), s.tint, s.scale, s.riders ? { riders: s.riders } : {});
+        }
+      }
+    }
+  }
 
   for (const l of near) {
     if (l.kind === 'river') banks(l);
@@ -159,7 +177,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       for (let k = Math.floor((s - CH) / BUOYS); k <= (s + CH) / BUOYS; k++) {
         for (const side of [-1, 1]) {
           const [x, z] = ways.at(axis, lane, (k + (side > 0 ? 0.5 : 0)) * BUOYS, side * (FAIRWAY + 2));
-          if (!here(x, z) || deep(x, z) < 2.5 || kindAt(wet, x, z) !== 'sea' || ways.closest(1 - axis, x, z)[2] < FAIRWAY + 5 || close(x, z) < MARGIN + 1) continue;
+          if (!here(x, z) || deep(x, z) < 2.5 || kindAt(wet, x, z) !== 'sea' || ways.closest(1 - axis, x, z)[2] < FAIRWAY + 5 || close(x, z) < MARGIN + 1 || moored(x, z, 2)) continue;
           put('buoy', x, z, k, side > 0 ? 0xd9483b : 0x3f9a5f);
         }
       }
@@ -179,7 +197,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       const d = deep(x, z);
       if (d < 1.4) continue;
       const kind = kindAt(wet, x, z);
-      if (kind === 'river' || close(x, z) < MARGIN + 1.5) continue;
+      if (kind === 'river' || close(x, z) < MARGIN + 1.5 || moored(x, z, 5)) continue;
       const h = hash(seed, i, j, 922);
       spare.push([x, z, h, kind]);
       let roll = hash01(seed, i, j, 923);
@@ -194,6 +212,23 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
   if (n === 0 && spare.length > 0) {
     const [x, z, h, kind] = spare[hash(seed, cx, cz, 924) % spare.length]!;
     flock(kind === 'lake' ? 'swan' : 'gull', x, z, h);
+  }
+
+  /** Is there a ship or a pontoon of the port within `by` metres? */
+  function moored(x: number, z: number, by: number): boolean {
+    return berths.some((b) => dist(b.x, b.z, x, z) < b.r + by) || (port !== null && crossing(port.berth, x, z, by));
+  }
+
+  /** Has this thing water below all of it, and is it out of the way of the ships? */
+  function berth(s: Spot): boolean {
+    const { w, d } = ARCH[s.key];
+    const need = s.key === 'ferry' || s.key === 'freighter' ? 3 : 0.9;
+    for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1]] as const) {
+      const x = s.x + ((s.fz * a * w + s.fx * b * d) * s.scale) / 2;
+      const z = s.z + ((-s.fx * a * w + s.fz * b * d) * s.scale) / 2;
+      if (deep(x, z) < need * (a === 0 ? 1 : 0.6) || kindAt(wet, x, z) !== 'sea') return false;
+    }
+    return land.offshore(s.x, s.z) < 14 || ways.gap(s.x, s.z) > FAIRWAY + (Math.hypot(w, d) * s.scale) / 2 + 1;
   }
 
   /** Metres to the closest shore, as far as that matters here. */
@@ -264,6 +299,22 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
     }
   }
 
+  /** Houses on stilts to both sides of a jetty. */
+  function stilts(l: Line, s: number, side: number, h: number): void {
+    [-17.8, -9.6, 9.6, 17.8, 26].forEach((t, k) => {
+      const at = s + t;
+      if ((h >> (k * 3 + 2)) % 5 === 0 || at < 12 || at > l.length - 12) return;
+      const [px, pz, dx, dz] = along(l.pts, at);
+      const [nx, nz] = [-dz * side, dx * side];
+      const [x, z] = [px + nx * 5.4, pz + nz * 5.4];
+      if (!here(x, z) || land.deck(x, z)) return;
+      for (const [a, b] of [[0, 0], [-3, 4], [3, 4], [-3, -3.4], [3, -3.4]] as const) if (deep(x + dx * a + nx * b, z + dz * a + nz * b) < 0.25) return;
+      if (standing(l).some((o) => dist(o.x, o.z, x, z) < 5 + o.arch.d * 0.5)) return;
+      // The door looks back at the bank.
+      put('stilthouse', x, z, Math.atan2(-nx, -nz), HOUSES[(h >> k) % HOUSES.length]!, 1);
+    });
+  }
+
   /** Jetties and water plants along a natural shore. */
   function shore(l: Line): void {
     const right = areaOf(l.right) === 'water';
@@ -273,12 +324,14 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
     if (bank === 'harbour' || bank === 'industrial' || bank === 'downtown' || !home) return;
     const sea = wet.find((b) => b.block === home)?.sea ?? true;
     const side = right ? 1 : -1;
+    const village = bank === 'fishing';
     const slots = Math.floor((l.length - 36) / PLOT);
     const jetties: number[] = [];
     const items = standing(l);
     for (let k = 0; k < slots; k++) {
       const h = lineHash(seed, l, k, 931);
-      const s = 18 + (k + 0.25 + ((h >> 12) % 50) / 100) * PLOT;
+      const s = 18 + (k + (village ? 0.5 : 0.25 + ((h >> 12) % 50) / 100)) * PLOT;
+      if (village) stilts(l, s, side, h);
       const [px, pz, dx, dz] = along(l.pts, s);
       const nx = -dz * side;
       const nz = dx * side;
@@ -286,7 +339,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
       const z = pz + nz * REACH;
       if (x < cx * CH - 26 || x > (cx + 1) * CH + 26 || z < cz * CH - 26 || z > (cz + 1) * CH + 26) continue;
       const lively = bank === 'park' || bank === 'suburbs' || bank === 'village' || bank === 'oldtown';
-      if (h % 100 >= (lively ? 75 : sea ? 40 : 60)) continue;
+      if (h % 100 >= (village ? 96 : bank === 'beach' ? 6 : lively ? 75 : sea ? 40 : 60)) continue;
       // Water in front and on both sides, firm ground behind.
       const spot = (o: number, t: number): number => deep(px + nx * o + dx * t, pz + nz * o + dz * t);
       if (spot(-5, 0) > -0.1 || spot(13, 0) < 1.6 || spot(20, 0) < 1.6 || spot(9, 5) < 1 || spot(9, -5) < 1 || spot(4, 4) < 0.3 || spot(4, -4) < 0.3) continue;
@@ -298,6 +351,10 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
         const g = h >> (t > 0 ? 7 : 9);
         if (g % 4 === 0) continue;
         const o = REACH + 2.4;
+        if (village && g % 3 === 1) {
+          put('trawler', px + nx * (o + 1) + dx * t * 3.1, pz + nz * (o + 1) + dz * t * 3.1, yaw, HULLS[(h >> 5) % 5]!, 0.9, { riders: g % 2 });
+          continue;
+        }
         const rowing = g % 3 === 0;
         put(rowing ? 'rowboat' : 'boat', px + nx * o + dx * t * 2.6, pz + nz * o + dz * t * 2.6, t > 0 ? yaw : yaw + Math.PI, HULLS[(h >> 3) % 5]!, rowing ? 1 : 0.72, rowing ? { riders: 1 } : {});
       }

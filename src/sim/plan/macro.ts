@@ -73,6 +73,17 @@ export interface Link {
 }
 
 /** A mountain. It fills one face and leaves the links around it alone. */
+/** Where a big harbour lies: a place on the coast, along it (u) and out to sea (v). */
+export interface Quay {
+  id: number;
+  x: number;
+  z: number;
+  ux: number;
+  uz: number;
+  vx: number;
+  vz: number;
+}
+
 export interface Massif {
   x: number;
   z: number;
@@ -371,15 +382,43 @@ export class Macro {
 
   /** Metres to the closest big harbour, if there is one around. */
   harbour(x: number, z: number): number {
+    const q = this.quay(x, z);
+    return q ? dist(x, z, q.x, q.z) : Infinity;
+  }
+
+  /** The closest big harbour, if there is one around. */
+  quay(x: number, z: number): Quay | null {
+    const [gi, gj] = this.nearest(x, z);
+    let best = Infinity;
+    let at: Quay | null = null;
+    for (let j = gj - 1; j <= gj + 1; j++) {
+      for (let i = gi - 1; i <= gi + 1; i++) {
+        for (const south of [false, true]) {
+          const l = this.link(i, j, south);
+          if (!l.port) continue;
+          const [px, pz, dx, dz] = along(l.pts, l.coast);
+          const d = dist(x, z, px, pz);
+          if (d >= best) continue;
+          best = d;
+          const f = l.a.sea ? -1 : 1;
+          at = { id: ((i + 1048576) * 2097152 + j + 1048576) * 2 + (south ? 1 : 0), x: px, z: pz, ux: -dz, uz: dx, vx: dx * f, vz: dz * f };
+        }
+      }
+    }
+    return at;
+  }
+
+  /** Metres to the closest place where the coast crosses the way from a site to the next, harbour or not. */
+  landing(x: number, z: number): number {
     const [gi, gj] = this.nearest(x, z);
     let best = Infinity;
     for (let j = gj - 1; j <= gj + 1; j++) {
       for (let i = gi - 1; i <= gi + 1; i++) {
         for (const south of [false, true]) {
           const l = this.link(i, j, south);
-          if (!l.port) continue;
-          const p = along(l.pts, l.coast);
-          best = Math.min(best, dist(x, z, p[0], p[1]));
+          if (l.coast < 0) continue;
+          const [px, pz] = along(l.pts, l.coast);
+          best = Math.min(best, dist(x, z, px, pz));
         }
       }
     }
