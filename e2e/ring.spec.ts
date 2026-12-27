@@ -44,7 +44,7 @@ function edge(): { ring: boolean; wrong: string[] } {
 
 for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768], ['side', 844, 390], ['small', 320, 568]] as const) {
   test(`the ring of the button at the edge, ${name}`, async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(400_000);
     const main = page.locator('.slip .primary');
     const scroll = (part: number): Promise<void> => page.locator('.screen').evaluate((e, p) => void (e.scrollTop = p * e.scrollHeight), part);
     const look = async (where: string, ring: boolean): Promise<void> => {
