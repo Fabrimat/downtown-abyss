@@ -428,6 +428,13 @@ button {
   display: grid;
 }
 
+/* On a page that scrolls, a row would only be as high as the least height of a button, and not as two lines of its text. */
+.title,
+.sheet,
+.mutate {
+  grid-auto-rows: max-content;
+}
+
 /* Never wider than the screen, however long a word is. */
 .title,
 .dialog {
