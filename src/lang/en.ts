@@ -1260,6 +1260,8 @@ export const en = {
     worktram: 'Works tram',
     trammast: 'Mast of the tram wire',
     tramwire: 'Tram wire',
+    wirehang: 'Tram wire',
+    wireflat: 'Tram wire',
     tramsign: 'Tram stop sign',
     tramlight: 'Tram light',
     stairs: 'Stairs to the street',

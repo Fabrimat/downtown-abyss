@@ -9,9 +9,9 @@ import { bends, masts, railed, terminus, trackAt } from './tracks';
 const BENT = 1.02;
 
 /** A piece of wire between two places. */
-function wire(ax: number, az: number, bx: number, bz: number): Item {
+function wire(ax: number, az: number, bx: number, bz: number, hung: Item['hung'] = [ax, az, bx, bz]): Item {
   const d = dist(ax, az, bx, bz);
-  return { arch: ARCH.tramwire, x: (ax + bx) / 2, z: (az + bz) / 2, yaw: Math.atan2(bx - ax, bz - az), sx: 1, sy: 1, sz: d / ARCH.tramwire.d, tint: 0xffffff };
+  return { arch: ARCH.tramwire, x: (ax + bx) / 2, z: (az + bz) / 2, yaw: Math.atan2(bx - ax, bz - az), sx: 1, sy: 1, sz: d / ARCH.tramwire.d, tint: 0xffffff, hung };
 }
 
 /** Along a line. */
@@ -60,9 +60,10 @@ export function hang(l: Line): Item[] {
 export function hangOver(n: Node): Item[] {
   const out: Item[] = [];
   const add = (p: Pts, s0: number, s1: number): void => {
+    const e = p.length;
     const [ax, az] = along(p, s0);
     const [bx, bz] = along(p, s1);
-    out.push(wire(ax, az, bx, bz));
+    out.push(wire(ax, az, bx, bz, [p[0]!, p[1]!, p[e - 2]!, p[e - 1]!]));
   };
   for (const p of bends(n)) {
     const long = lengthOf(p);
