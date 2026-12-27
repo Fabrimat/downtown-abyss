@@ -1050,6 +1050,11 @@ button {
   gap: 0.3rem 1rem;
 }
 
+/* On the smallest phones a long word gives way to the value beside it. */
+.sums dt {
+  overflow-wrap: anywhere;
+}
+
 .sums dd {
   font-weight: 700;
   text-align: right;

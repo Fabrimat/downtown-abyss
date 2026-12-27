@@ -38,6 +38,9 @@
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--gap-2);
+  /* How much room there is depends on the paper and the size of the text, not on the screen. */
+  container-type: inline-size;
+  overflow: clip;
   padding: var(--gap-3);
   border-radius: var(--corner);
   background: var(--ledger);
@@ -189,6 +192,11 @@
   line-height: 1.2;
 }
 
+/* No word alone on the last line. */
+.paper .words small {
+  text-wrap: balance;
+}
+
 .paper .words b {
   font-weight: var(--strong);
 }
@@ -206,7 +214,7 @@
 }
 
 /* Too narrow for words and figures side by side. */
-@container (max-width: 14.5rem) {
+@container (max-width: 17rem) {
   .modes .mode {
     grid-template-columns: auto minmax(0, 1fr);
     row-gap: 0;
@@ -251,6 +259,22 @@
   text-overflow: ellipsis;
 }
 
+/* Too narrow for three: the city gets a line of its own, with everything side by side. */
+@container (max-width: 14.5rem) {
+  .options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .options .city {
+    display: flex;
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--touch);
+    gap: var(--gap-2);
+  }
+}
+
 .options .set small {
   border-style: solid;
   background: var(--yellow);
@@ -280,6 +304,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--gap-2);
+}
+
+/* What goes by under the button does not come out again below it. */
+.paper .go::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: var(--bottom);
+  background: var(--ledger);
 }
 
 .paper .go .btn {
@@ -389,6 +424,12 @@
   background: var(--sheet);
 }
 
+.ask input[type='text']:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+}
+
 /* A very small phone: the modes come before the size of the name. */
 @media (orientation: portrait) and (max-height: 620px) {
   .title .logo {
@@ -444,7 +485,10 @@
     row-gap: var(--gap-2);
   }
 
+  /* In sight as well when the form is longer than the screen. */
   .title .files {
+    position: sticky;
+    bottom: 0;
     gap: var(--gap-1);
   }
 
@@ -457,9 +501,26 @@
     display: none;
   }
 
+  /* The form needs the whole height, so the name stands over the files, next to the settings. */
   .title .logo {
-    width: 9.5rem;
-    margin-top: 0;
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    width: min(9rem, 22vw);
+    margin: 0 calc(var(--touch) + var(--gap-3)) 0 0;
+  }
+
+  .title .run {
+    grid-row: 1 / span 2;
+  }
+
+  /* With larger text only the chosen mode says what it is. The other one still tells it to screen readers. */
+  :root.big-text .title .mode:not(:has(:checked)) .words small {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 
   .title .sink {
@@ -472,17 +533,31 @@
     padding: var(--gap-2);
   }
 
-  .title .mode {
+  .modes .mode {
     padding-block: var(--gap-1);
   }
 
-  .title .options .tile {
+  .paper .options .tile {
     min-height: var(--touch);
     padding-block: var(--gap-1);
   }
 
-  .title .options .icon {
+  .paper .options .icon,
+  .paper .options .sign {
     display: none;
+  }
+
+  .ask {
+    gap: var(--gap-2);
+    padding: var(--gap-3);
+  }
+
+  .ask h2 svg {
+    height: 1.4rem;
+  }
+
+  .ask p {
+    font-size: var(--text-s);
   }
 
   .title .go .main {

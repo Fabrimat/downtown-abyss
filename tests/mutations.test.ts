@@ -81,6 +81,14 @@ describe('the list', () => {
     }
   });
 
+  test('does not speak of feeding where there is no hunger', () => {
+    for (const m of MUTATIONS.filter((k) => !k.hungry)) {
+      const lines = m.dose.map((_, k) => effectText(m, k + 1, false));
+      expect(new Set(lines).size, m.id).toBe(m.max);
+      for (const line of lines) expect(line).not.toMatch(/feed|hung|starv|fullness|undefined|NaN/i);
+    }
+  });
+
   test('every evolved one grows out of two others, and nothing is a half of three', () => {
     for (const m of MUTATIONS) {
       expect(m.from !== null).toBe(m.tier === 4);

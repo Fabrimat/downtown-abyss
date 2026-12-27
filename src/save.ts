@@ -178,7 +178,8 @@ function parseModes(data: Loose): Record<ModeId, Results> {
 function parseOpen(v: unknown): RunSummary | null {
   const r = obj(v);
   const [record] = parseRecords([r]);
-  if (!record) return null;
+  // A run in a mode of a later version belongs into no list of this one.
+  if (!record || (r['mode'] !== undefined && !isMode(r['mode']))) return null;
   const c = obj(r['counts']);
   const counts = Object.fromEntries(CATEGORIES.map((k) => [k, num(c[k], 0)])) as Record<Category, number>;
   // Older versions gave no name. One made of what it is stays the same wherever it is read.
