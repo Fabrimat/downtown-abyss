@@ -166,6 +166,23 @@ Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, s
 
 `tintOf` in `ui/map.ts` gives the colours of the map a touch of the season when it opens.
 
+## The rich light
+
+High and Ultra can be drawn with a better light. It is a switch in the settings (`rich`), off from the start, and only counts when the level was chosen by hand: Automatic never uses it, because nobody has measured yet what it costs on real graphics cards. The code is loaded when it is asked for.
+
+- `surfaces.ts` says what things are made of. `furnish` gives every corner of a model four bytes: roughness, metal, varnish and a pattern such as tiles or leaves. They follow from the category and the colour, so a new model needs nothing. `dress` takes the shader of a material as `materials.ts` wrote it and replaces pieces of it. `undress` gives the old one back. If a piece cannot be found because `materials.ts` has changed, `tests/shaders.test.ts` names it.
+- `lustre.ts` draws a picture in steps: the sky into a small cube, twice a second; the pools of all lamps from above; the city into a buffer that knows more than white; dark corners, found from the distances; the glow of what is bright; and the finish. `LEVELS` in `quality.ts` says how much of it a level gets (`light`).
+
+It must never leave a broken picture behind:
+
+- All its programs are made and checked while the plain light goes on (`set` and `ready`). Only when every one is good, the materials change over, from one picture to the next.
+- A program that fails later, or a first picture of one flat colour, switches it off, and the plain picture is drawn in the same frame. `View.glow` says how it is doing, and the settings show it.
+- Before it is tried, a note is left in the memory of `picture.ts`, and taken back after three seconds of pictures. A page that finds such a note begins without it. So does one whose graphics card has stopped.
+
+`meter.ts` shows how long pictures take, and `timing.ts` turns that into the report that can be saved. Both are only loaded when somebody switches them on. The time between two pictures is never shorter than the screen allows, so the time on the graphics card says more, where the browser tells it.
+
+`npm run shots -- light` takes the same places in both lights, next to each other.
+
 ## The map
 
 `ui/map.ts` draws the city map on a canvas of its own while the run stands still and the scene is not drawn. Areas, water, streets, rails and contours come as outlines, one sheet per face of the plan, and are painted from the middle outwards, only as many per frame as fit in a few milliseconds. Names, stations, crews and the hole are drawn on top in every frame that changes something. All tiles are given back when the map closes.
@@ -217,4 +234,4 @@ The ids, the names in `FEATS` and the steps are on the devices of the players: a
 
 ## Testing hooks
 
-Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `season=winter`, `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `nosw` (no service worker).
+Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `season=winter`, `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `light=1` or `light=0` (with or without the rich light, whatever the settings say), `nosw` (no service worker).
