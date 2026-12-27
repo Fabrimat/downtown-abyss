@@ -173,7 +173,7 @@ export function lookPage(save: Save, wear: (id: Look['id']) => void): { count: H
 export const fact = (sign: string, name: string, value: string): HTMLElement => el('div', '', icon(sign), el('dt', '', name), el('dd', '', value));
 
 /** What nobody has counted is a dash, and no zero. */
-const known = (n: number | null, as: (n: number) => string = number): string => (n === null ? '-' : as(n));
+export const known = (n: number | null, as: (n: number) => string = number): string => (n === null ? '-' : as(n));
 
 const sums = (of: Totals | Split): HTMLElement[] => [
   fact(ICON.flag, t('records.runs'), known(of.runs)),
