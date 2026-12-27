@@ -311,9 +311,22 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--gap-2);
+  background: var(--ledger);
 }
 
-/* What goes by under the button does not come out again below it. */
+/* What goes by under the buttons fades before it gets there. The fade is never higher than the room above them, so at the end nothing is covered. */
+.paper .go::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  height: var(--fade, var(--gap-2));
+  background: linear-gradient(to top, var(--ledger) 30%, transparent);
+  pointer-events: none;
+}
+
+/* It does not come out again below them. */
 .paper .go::after {
   content: '';
   position: absolute;
@@ -331,6 +344,16 @@
 .paper .go .main {
   flex-grow: 3;
   font-size: var(--text-xl);
+}
+
+/* The ring lies inside these buttons: outside there is only the edge of the paper and the list that goes by. */
+.paper .go .btn:focus-visible {
+  outline-offset: -8px;
+  box-shadow: none;
+}
+
+.paper .go .main:focus-visible {
+  outline-color: var(--yellow);
 }
 
 /* The files: manila, with a tab. */
