@@ -78,6 +78,9 @@ export abstract class Terrain {
   /** How still the water is here or right beside, 0 to 1. Still water freezes. */
   abstract still(x: number, z: number): number;
 
+  /** Can everything about a square be told right away, without building streets first? */
+  abstract known(x: number, z: number, size: number): boolean;
+
   /** What things and the hole stand on: the land, or the water that covers it. */
   surface(x: number, z: number): number {
     return Math.max(this.ground(x, z), WATER);
@@ -141,6 +144,10 @@ export class Level extends Terrain {
 
   height(): number {
     return 0;
+  }
+
+  known(): boolean {
+    return true;
   }
 
   still(): number {
