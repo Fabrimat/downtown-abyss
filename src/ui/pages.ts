@@ -90,7 +90,7 @@ export function permitPage(save: Save, live: Live | null): { count: HTMLElement;
     const sum = [all.reduce((n, p) => n + (issued[p.id] ?? 0), 0), all.reduce((n, p) => n + p.steps.length, 0)] as const;
     return { id: group, name: t(`permits.${group}`), sign: GROUP_SIGN[group], sum, cards, first: nearest(cards) };
   });
-  return { count: headCount(countStamps(issued), t('permits.of_stamps', { all: ALL_STAMPS })), body: binder(t('page.permits'), leaves) };
+  return { count: headCount(countStamps(issued), t('permits.of_stamps', { all: ALL_STAMPS })), body: binder('permits', t('page.permits'), leaves, el('p', 'aside', t('permits.looks'))) };
 }
 
 const KIND_SIGN: Record<Kind | 'evolved', string> = {
@@ -136,7 +136,7 @@ export function mutationPage(save: Save): { count: HTMLElement; body: HTMLElemen
     })
     .filter((l) => l.cards.length > 0);
   const n = MUTATIONS.filter((m) => found.has(m.id)).length;
-  return { count: headCount(n, t('page.of', { all: MUTATIONS.length })), body: [n === 0 ? el('p', 'aside', t('album.none')) : null, ...binder(t('page.mutations'), leaves)].filter((e) => e !== null) };
+  return { count: headCount(n, t('page.of', { all: MUTATIONS.length })), body: [n === 0 ? el('p', 'aside', t('album.none')) : null, ...binder('mutations', t('page.mutations'), leaves)].filter((e) => e !== null) };
 }
 
 /** What the inside of the hole can look like. A tap puts it on. */
@@ -156,7 +156,7 @@ export function lookPage(save: Save, wear: (id: Look['id']) => void): { count: H
         return s;
       },
       ...(open ? {} : { share }),
-      state: open ? el('small', '', t(worn ? 'looks.worn' : 'looks.wear')) : null,
+      state: open ? el('small', '', t(worn ? 'looks.worn' : 'looks.wear')) : el('span', 'sr-only', t('looks.locked', { goal: t(`look.${l.id}_goal`) })),
       more: () => [
         el('p', '', open ? t(worn ? 'looks.worn' : 'looks.wear') : t(`look.${l.id}_goal`)),
         open ? null : measure(share, t('permits.of', { n: number(Math.min(have, need)), all: number(need) })),
@@ -166,9 +166,7 @@ export function lookPage(save: Save, wear: (id: Look['id']) => void): { count: H
   });
   const open = LOOKS.filter((l) => l.unlocked(save)).length;
   const leaf: Leaf = { id: 'looks', name: t('page.looks'), sign: ICON.looks, sum: [open, LOOKS.length], cards, first: save.look };
-  const [page, slip] = binder(t('page.looks'), [leaf]);
-  page!.append(el('p', 'aside', t('looks.note')));
-  return { count: headCount(open, t('page.of', { all: LOOKS.length })), body: [page!, slip!] };
+  return { count: headCount(open, t('page.of', { all: LOOKS.length })), body: binder('looks', t('page.looks'), [leaf], el('p', 'aside', t('looks.note'))) };
 }
 
 /** One number with its sign and its name. */

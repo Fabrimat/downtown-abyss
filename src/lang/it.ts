@@ -626,6 +626,7 @@ export const it: Words = {
   looks: {
     worn: 'In opera',
     wear: 'Tocca per applicarlo',
+    locked: 'Bloccato. {goal}',
     note: 'Dimensioni e giorni contano solo nelle modalità con fame.',
   },
 
@@ -667,6 +668,7 @@ export const it: Words = {
     changes: 'Mutazioni',
     sealed: 'Atti secretati',
     of_stamps: 'timbri su {all}',
+    looks: 'Nuovi rivestimenti a 10, 25 e 45 timbri',
     missing: 'Non ancora rilasciato',
     shut: 'Atto secretato',
     shut_note: 'Nessuno ti dirà che cosa contiene',

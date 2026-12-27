@@ -10,6 +10,7 @@ import { t } from './words';
 const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean }> = {
   phone: { width: 390, height: 844, scale: 2 },
   small: { width: 320, height: 568, scale: 2, big: true },
+  narrow: { width: 320, height: 568, scale: 2 },
   side: { width: 844, height: 390, scale: 2 },
   pc: { width: 1600, height: 900 },
 };

@@ -22,8 +22,8 @@
   box-shadow: 0 4px 0 var(--drop);
 }
 
-.map .btn.sign,
-.map-close {
+.map .btn.sign:not(:focus-visible),
+.map-close:not(:focus-visible) {
   box-shadow: 0 4px 0 var(--drop);
 }
 

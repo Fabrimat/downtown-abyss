@@ -193,6 +193,20 @@
   box-shadow: inset 0 -4px 0 var(--ink);
 }
 
+.tab[aria-selected='true']:focus-visible {
+  box-shadow: inset 0 -4px 0 var(--ink), 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+}
+
+@media (forced-colors: active) {
+  .tab {
+    border: 1px solid CanvasText;
+  }
+
+  .tab[aria-selected='true'] {
+    border-width: 5px;
+  }
+}
+
 .stamp-row {
   display: flex;
   gap: var(--gap-1);
