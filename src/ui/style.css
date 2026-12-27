@@ -1157,6 +1157,10 @@ button {
   }
 }
 
+.besieged .grant {
+  display: none;
+}
+
 .grant strong,
 .grant div > span {
   display: block;
