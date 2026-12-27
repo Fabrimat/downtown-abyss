@@ -159,7 +159,7 @@ export class Openings {
       all.x += at[k]!.x / n;
       all.y += at[k]!.y / n;
     }
-    // The widest thing around an opening is its porthole, with an outline.
+    // The widest thing around an opening is its porthole.
     for (let k = 0; k < n; k++) all.z = Math.max(all.z, Math.hypot(at[k]!.x - all.x, at[k]!.y - all.y) + Math.hypot(along[k]!.x, along[k]!.y) + at[k]!.z * 1.6 + 1);
     // From the camera, one that lies higher or lower hides behind something else.
     all.z += apart * 1.5;
