@@ -16,6 +16,7 @@ import { KINDS, MUTATIONS, type Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
+import { choice as pickOne, fill } from './parts';
 import type { Goal } from './map';
 import { rarity, sticker } from './mutations';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
@@ -1043,26 +1044,26 @@ export class Ui {
       i.value = String(Math.round(s[key] * 100));
       i.addEventListener('input', () => {
         s[key] = Number(i.value) / 100;
+        fill(i);
         commit();
         this.actions.slide();
       });
+      fill(i);
       line(label, i, note);
     };
     const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
-    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): HTMLSelectElement => {
-      const i = el('select');
-      for (const [v, text] of options) {
-        const o = el('option', '', text);
-        o.value = v;
-        o.selected = v === value;
-        i.append(o);
-      }
-      i.addEventListener('change', () => {
-        set(i.value as T);
+    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = '', langs = false): HTMLElement => {
+      const row = pickOne(label, options.map(([v, name]) => ({ value: v, name, ...(langs && v !== '' && { lang: v }) })), value, (v) => {
+        set(v);
         commit();
       });
-      line(label, i, note);
-      return i;
+      const small = note ? el('small', '', note) : null;
+      if (small) {
+        small.id = `f${form.childElementCount}-note`;
+        row.setAttribute('aria-describedby', small.id);
+      }
+      form.append(el('div', 'line', el('div', '', el('b', '', label), small), row));
+      return row;
     };
     this.languages(choice, commit);
     toggle(t('title.cards'), 'cards', t('settings.cards_note'));
@@ -1113,20 +1114,20 @@ export class Ui {
   }
 
   /** The choice of the language. The page is written anew as soon as the words are there, or says that they are not. */
-  private languages(choice: (label: string, value: Lang | '', options: readonly [Lang | '', string][], set: (v: Lang | '') => void) => HTMLSelectElement, commit: () => void): void {
+  private languages(choice: (label: string, value: Lang | '', options: readonly [Lang | '', string][], set: (v: Lang | '') => void, note: string, langs: boolean) => HTMLElement, commit: () => void): void {
     const s = this.save.settings;
     const box = choice(t('settings.language'), s.lang, [['', t('settings.language_auto')], ...LANGS.map((l): [Lang, string] => [l, EARLY[l].name])], (v) => {
       const was = s.lang;
       s.lang = v;
       void this.actions.language().then((there) => {
         if (there || s.lang !== v) return;
-        s.lang = box.value = was;
+        s.lang = was;
+        for (const i of box.querySelectorAll('input')) i.checked = i.value === was;
         commit();
         trouble.textContent = t('settings.language_failed');
       });
-    });
-    // Each name is read out in its own language.
-    for (const o of box.options) o.lang = o.value;
+      // Each name is read out in its own language.
+    }, '', true);
     const trouble = el('small');
     trouble.setAttribute('role', 'status');
     box.previousElementSibling!.append(trouble);
@@ -1142,7 +1143,10 @@ export class Ui {
     i.type = 'range';
     i.min = String(ZOOM.min * 100);
     i.step = '5';
-    const say = (): void => i.setAttribute('aria-valuetext', t('settings.distance_said', { n: Number(i.value) }));
+    const say = (): void => {
+      fill(i);
+      i.setAttribute('aria-valuetext', t('settings.distance_said', { n: Number(i.value) }));
+    };
     let timer = 0;
     let finger = false;
     const later = (): void => {

@@ -12,6 +12,8 @@ import type { Shelf } from './shelf';
 export const SAVE_KEY = 'downtown-abyss';
 export const SAVE_VERSION = 1;
 export const MAX_RECORDS = 5;
+/** How many names of cities are remembered. */
+export const CITIES = 4;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /** Goes up when the same city name starts to build a different city. */
@@ -40,6 +42,8 @@ export interface Settings {
   /** Season of the next run: the one after the last, or always the same. */
   season: 'next' | Season;
   city: string;
+  /** Names used last, the latest first. */
+  cities: string[];
   /** Empty for the language of the device. Nothing else in here depends on it. */
   lang: Lang | '';
 }
@@ -121,7 +125,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     totals: noTotals(),
     open: null,
@@ -215,6 +219,7 @@ export function parseSave(raw: string | null): Save {
     cards: bool(s['cards'], d.settings.cards),
     season: oneOf(s['season'], ['next', ...SEASONS], 'next'),
     city: text(s['city'], 24),
+    cities: Array.isArray(s['cities']) ? [...new Set(s['cities'].map((c) => text(c, 24)))].filter((c) => c !== '').slice(0, CITIES) : [],
     lang: oneOf(s['lang'], ['', ...LANGS], ''),
   };
   d.modes = parseModes(data);

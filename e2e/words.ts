@@ -1,4 +1,5 @@
 /** What the browser tests look for on the page. They run in English, but take the words from where the game has them. */
+import type { Locator, Page } from '@playwright/test';
 import { t, type Entry, type Key } from '../src/lang';
 import { en } from '../src/lang/en';
 
@@ -20,4 +21,16 @@ export function like(key: Key, given: Record<string, string> = {}): RegExp {
       .map((part, k) => (k % 2 ? (given[part] ?? '.+?') : escape(part)))
       .join('');
   return new RegExp(typeof entry === 'string' ? one(entry) : `(${Object.values(entry).map(one).join('|')})`);
+}
+
+/** One of the buttons that stand side by side in the settings. */
+export const choose = (page: Page, group: string, value: string): Promise<void> => page.getByRole('radiogroup', { name: group }).locator(`label:has(input[value="${value}"])`).click();
+
+/** The one of them that is chosen. */
+export const chosen = (page: Page, group: string): Locator => page.getByRole('radiogroup', { name: group }).locator('input:checked');
+
+/** Opens the slip of a tile on the title and takes one of its cards. */
+export async function card(page: Page, tile: 'cards' | 'season' | 'city', name: string): Promise<void> {
+  await page.locator(`.paper .tile.${tile}`).click();
+  await page.locator('.picker').getByRole('radio', { name, exact: true }).click();
 }

@@ -101,7 +101,8 @@ for (const screen of ['phone', 'side']) {
     await shot('first');
     expect(await page.evaluate(trouble, false)).toEqual([]);
     await page.locator('.title .city').tap();
-    await expect(page.locator('#city-name')).toBeFocused();
+    // The keyboard of the phone only comes when somebody wants to write.
+    await expect(page.locator('#city-name')).not.toBeFocused();
     await page.locator('#city-name').fill('Lower Subsidence-on-Sea');
     await shot('city');
     await page.locator('#city-name').press('Enter');
@@ -138,6 +139,8 @@ test('news stays until it is put away, and a keyboard goes on where it was', asy
   await page.keyboard.press('Tab');
   await page.locator('.title .city').focus();
   await page.keyboard.press('Enter');
+  await expect(page.locator('.picker')).toBeVisible();
+  await page.locator('#city-name').focus();
   await page.keyboard.type('Gravelton');
   await page.keyboard.press('Enter');
   await expect(page.locator('.title .city')).toBeFocused();
@@ -147,6 +150,8 @@ test('news stays until it is put away, and a keyboard goes on where it was', asy
   await page.evaluate(() => ((window as never as { abyss: { game: { over: boolean } } }).abyss.game.over = true));
   await expect.poll(() => page.evaluate(() => (window as never as { abyss: { game: { over: boolean } } }).abyss.game.over)).toBe(false);
   await expect(page.locator('#city-name')).toBeVisible();
+  // The name used last is a card now, and the chosen one.
+  await expect(page.getByRole('radio', { name: 'Gravelton' })).toBeFocused();
   await page.keyboard.press('Enter');
   await slip.locator('.news-close').focus();
   // Held for too long, it does not press the button that comes next.
@@ -160,12 +165,67 @@ test('news stays until it is put away, and a keyboard goes on where it was', asy
   await expect(slip).toHaveCount(0);
 });
 
+for (const [name, size] of [['phone', { width: 390, height: 844 }], ['small', { width: 320, height: 568 }], ['side', { width: 844, height: 390 }], ['pc', { width: 1600, height: 900 }]] as const) {
+  test(`every tile opens its own slip, ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, settings: { bigText: name === 'small', motion: 'reduced' } });
+    await page.goto('./?debug&nosw&fixed=low&seed=7&lang=it');
+    await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
+    const found: string[] = [];
+    const look = async (where: string): Promise<void> => {
+      for (const line of await page.evaluate(() => {
+        const out: string[] = [];
+        const paper = document.querySelector('.ask, .sheet .form')!.getBoundingClientRect();
+        if (paper.left < -0.5 || paper.right > innerWidth + 0.5) out.push('over the side');
+        if (document.querySelector('.picker') && (paper.top < -0.5 || paper.bottom > innerHeight + 0.5)) out.push(`from ${Math.round(paper.top)} to ${Math.round(paper.bottom)} of ${innerHeight}`);
+        for (const e of document.querySelectorAll<HTMLElement>('.ask button, .choice label, .switch, input[type=range]')) {
+          const b = e.getBoundingClientRect();
+          if (b.height < 43.5 && !e.matches('.switch')) out.push(`too small: ${e.textContent} ${b.height}`);
+          if (e.scrollWidth > e.clientWidth + 1 && !e.matches('input')) out.push(`cut off: ${e.textContent}`);
+        }
+        // Whatever the browser would draw by itself.
+        for (const e of document.querySelectorAll<HTMLElement>('select, input, textarea, progress, meter')) {
+          const s = getComputedStyle(e);
+          if (e.matches('select, progress, meter') || (!e.matches('.sr-only, [type=text], textarea') && s.appearance !== 'none')) out.push(`plain control: ${e.outerHTML.slice(0, 80)}`);
+        }
+        return out;
+      })) found.push(`${where}: ${line}`);
+      if (shots) await page.screenshot({ path: `shots/pick-${name}-${where}.png` });
+    };
+    for (const which of ['cards', 'season', 'city'] as const) {
+      await page.locator(`.tile.${which}`).click();
+      await expect(page.locator('.picker')).toBeVisible();
+      await look(which);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.title .primary')).toBeVisible();
+    }
+    // With the keyboard: arrows go around, Enter takes, and the focus is back on the tile.
+    await page.locator('.tile.season').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.stamp-card').first()).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('.in-winter')).toBeFocused();
+    await look('season-keys');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.tile.season')).toBeFocused();
+    await expect(page.locator('.tile.season')).toHaveClass(/set/);
+    await page.locator('.title .dossier.settings').click();
+    await expect(page.locator('.form')).toBeVisible();
+    await look('settings');
+    if (shots) {
+      await page.locator('.form .choice').last().scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `shots/pick-${name}-settings-end.png` });
+    }
+    expect(found).toEqual([]);
+  });
+}
+
 test('news about progress goes with the progress', async ({ page }) => {
   await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, permits: {} });
   await page.goto('./?debug&nosw&fixed=low&seed=7&lang=en');
   await expect(page.locator('.news')).toHaveCount(1, { timeout: 60_000 });
   await page.getByRole('button', { name: t('page.settings') }).click();
-  await page.getByRole('button', { name: t('page.progress') }).click();
+  await page.getByRole('button', { name: t('settings.progress_open') }).click();
   await page.getByRole('button', { name: t('progress.wipe') }).click();
   await page.getByRole('button', { name: t('progress.wipe_do') }).click();
   await expect(page.locator('.title .primary')).toBeVisible();
