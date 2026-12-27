@@ -429,7 +429,7 @@ button {
 }
 
 /* A page that opened by itself marks nothing, until a key moves the focus. A text field keeps its mark. This has to win over the ring of every part. */
-.screen.still :focus-visible:not([type='text']) {
+.screen.still :focus-visible:not([type='text'], textarea) {
   outline: none !important;
   box-shadow: none !important;
 }
