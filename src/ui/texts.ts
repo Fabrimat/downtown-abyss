@@ -1,4 +1,5 @@
 /** Everything the Department of Subsidence has to say. */
+import type { Aftermath } from '../sim/aftermath';
 import type { CityEvent } from '../sim/game';
 import type { FieldEvent } from '../sim/field';
 import type { PlugEvent } from '../sim/tender';
@@ -44,6 +45,15 @@ export const arrivedText = (name: string): [title: string, note: string] => ['Yo
 
 export const PATROL_TEXT: [title: string, note: string] = ['Police', 'Nothing to see here, they say, and look at you'];
 export const FIRE_TEXT: [title: string, note: string] = ['Fire reported', 'Give way to the engine, or roll over the flames yourself'];
+
+/** What the city misses. */
+export const AFTERMATH_TEXT: Readonly<Record<Aftermath, [title: string, note: string]>> = {
+  blackout: ['Power cut', 'The lights are out. Traffic will have to be polite'],
+  police: ['Police station closed', 'Please report the missing police station to the police station'],
+  engine: ['Fire station closed', 'Fires will have to go out by themselves for a while'],
+  ambulance: ['Hospital has moved', 'Mostly downwards. Plasters are sold out'],
+  jailbreak: ['Jailbreak', 'Several gentlemen in stripes are in a hurry'],
+};
 
 /** What the survey crawler does, for those steps that need words. */
 export const FIELD_TEXT: Partial<Record<FieldEvent, [title: string, note: string]>> = {

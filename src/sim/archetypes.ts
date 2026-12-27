@@ -295,13 +295,76 @@ const rows = {
   playtower: ['Climbing tower', 'street', 3.6, 3.4, 2.0],
   bigtent: ['Family tent', 'street', 3.7, 2.0, 4.7, { need: 1.5 }],
   grill: ['Grill', 'street', 0.7, 0.95, 0.7],
+  // Villages: old walls, mountain, and the one where it is always Christmas
+  timberhouse: ['Timber house', 'buildings', 8.0, 9.8, 9.0, S],
+  townwall: ['Town wall', 'civic', 8.0, 5.2, 1.6, { solid: true, need: 2.6 }],
+  walltower: ['Wall tower', 'civic', 5.4, 11.6, 5.4, S],
+  towngate: ['Town gate', 'civic', 15.0, 12.6, 4.4, { worth: 1.5 }],
+  belfry: ['Belfry', 'civic', 7.0, 22.0, 7.0, { solid: true, worth: 1.5 }],
+  well: ['Village well', 'street', 2.3, 2.8, 2.2, S],
+  pretzelcart: ['Pretzel cart', 'street', 2.3, 2.8, 1.5, S],
+  pretzel: ['Pretzel', 'street', 1.1, 0.3, 0.9, { need: 0.4, worth: 2 }],
+  chalet: ['Chalet', 'buildings', 10.0, 8.2, 9.9, S],
+  onionchurch: ['Mountain church', 'civic', 7.4, 17.8, 12.6, { solid: true, worth: 1.4 }],
+  woodpile: ['Wood pile', 'street', 3.0, 1.35, 1.05],
+  maypole: ['Maypole', 'street', 3.0, 13.0, 3.0, { need: 0.9, worth: 1.5 }],
+  cheesestand: ['Cheese stand', 'street', 2.7, 3.1, 1.8, S],
+  cheesewheel: ['Wheel of cheese', 'street', 0.45, 1.0, 1.0, { need: 0.45, worth: 2 }],
+  gingerhouse: ['Gingerbread house', 'buildings', 7.6, 8.5, 7.2, { solid: true, worth: 1.2 }],
+  yuletree: ['Christmas tree', 'nature', 9.0, 15.9, 9.0, { solid: true, worth: 1.6 }],
+  sleigh: ['Sleigh', 'vehicles', 1.6, 1.9, 3.6, { worth: 1.5 }],
+  giftpile: ['Pile of presents', 'street', 2.2, 1.7, 2.0],
+  gift: ['Present', 'street', 0.8, 0.8, 0.8, { need: 0.4, worth: 2 }],
+  candycane: ['Candy cane', 'street', 0.9, 3.0, 0.3, { need: 0.6 }],
+  reindeer: ['Reindeer', 'animals', 0.8, 2.2, 2.0],
+  cocoastand: ['Cocoa stand', 'street', 3.2, 4.1, 2.4, S],
+  nutcracker: ['Nutcracker', 'street', 1.2, 3.4, 0.9, { worth: 1.3 }],
+  // What keeps the city running
+  turbinehall: ['Power station', 'buildings', 20.0, 10.0, 11.5, { solid: true, worth: 1.5 }],
+  coolingtower: ['Cooling tower', 'buildings', 13.0, 18.0, 13.0, { solid: true, worth: 1.3 }],
+  pylon: ['Power pylon', 'civic', 6.6, 18.0, 3.8, { need: 2.2 }],
+  transformer: ['Transformer', 'civic', 3.0, 3.3, 2.4, S],
+  windturbine: ['Wind turbine', 'civic', 3.0, 27.0, 3.0, { need: 2.4, worth: 1.4 }],
+  solarpanel: ['Solar panel', 'civic', 4.0, 1.9, 2.2],
+  trashheap: ['Heap of rubbish', 'civic', 6.8, 2.6, 5.8, S],
+  compactor: ['Compactor', 'vehicles', 2.9, 3.4, 6.0],
+  bintruck: ['Bin lorry', 'vehicles', 2.4, 3.2, 7.0],
+  towercrane: ['Tower crane', 'civic', 3.0, 22.0, 3.0, { need: 2.6, worth: 1.4 }],
+  scaffold: ['Scaffolding', 'civic', 6.8, 7.6, 1.4, { need: 2.0 }],
+  shellhouse: ['Unfinished building', 'buildings', 11.6, 10.9, 9.6, S],
+  excavator: ['Excavator', 'vehicles', 2.6, 3.7, 5.5],
+  sitehut: ['Site hut', 'civic', 4.9, 2.8, 2.3, S],
+  sandpile: ['Sand pile', 'civic', 3.9, 1.75, 3.9],
+  bricks: ['Bricks', 'street', 1.3, 1.2, 1.1],
+  hospital: ['Hospital', 'buildings', 24.0, 14.1, 13.0, { solid: true, worth: 1.3 }],
+  policestation: ['Police station', 'buildings', 17.4, 12.0, 11.0, { solid: true, worth: 1.4 }],
+  firehouse: ['Fire station', 'buildings', 17.6, 14.4, 10.4, { solid: true, worth: 1.4 }],
+  school: ['School', 'buildings', 23.0, 11.0, 10.8, { solid: true, worth: 1.3 }],
+  schoolbus: ['School bus', 'vehicles', 2.4, 2.9, 8.2, { worth: 1.2 }],
+  cellblock: ['Cell block', 'buildings', 21.4, 9.9, 9.4, { solid: true, worth: 1.4 }],
+  prisonwall: ['Prison wall', 'civic', 8.0, 5.4, 0.9, { solid: true, need: 2.4 }],
+  watchpost: ['Watchtower', 'civic', 3.3, 9.4, 3.4, S],
+  prisongate: ['Prison gate', 'civic', 7.9, 6.4, 2.6, S],
+  grandstand: ['Grandstand', 'buildings', 18.0, 6.4, 5.6, S],
+  goal: ['Goal', 'street', 5.0, 2.2, 1.5, { need: 1.2 }],
+  floodlight: ['Floodlight', 'civic', 3.0, 13.3, 1.2, { need: 1.1 }],
+  football: ['Football', 'street', 0.4, 0.42, 0.4, { worth: 2 }],
+  scoreboard: ['Scoreboard', 'civic', 5.8, 5.1, 0.6, { need: 1.6 }],
+  crypt: ['Crypt', 'civic', 4.4, 4.9, 5.2, S],
+  grave: ['Gravestone', 'civic', 0.8, 1.0, 1.6],
+  ghost: ['Ghost', 'street', 0.95, 1.45, 0.8, { need: 0.4, worth: 3 }],
+  hangar: ['Hangar', 'buildings', 19.2, 8.4, 15.2, S],
+  lightplane: ['Light aircraft', 'vehicles', 9.6, 2.9, 7.0, { need: 2.4, worth: 1.6 }],
+  controltower: ['Control tower', 'buildings', 5.8, 14.6, 5.8, S],
+  windsock: ['Windsock', 'street', 1.8, 4.95, 0.7, { need: 0.6 }],
+  petrolstation: ['Petrol station', 'buildings', 12.6, 7.9, 11.0, { worth: 1.4 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['menuboard', 'garland', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
-const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle']);
+const UPRIGHT = new Set<ArchKey>(['townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'pylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
+const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
 export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse']);

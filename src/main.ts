@@ -20,7 +20,7 @@ import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { signOf } from './sim/eateries';
 import { WATER } from './sim/terrain';
 import { CityMap, type Goal } from './ui/map';
-import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SEASON_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
+import { AFTERMATH_TEXT, ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SEASON_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
 import { Ui } from './ui/ui';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -311,6 +311,11 @@ function boot(): void {
       if (mode !== 'play') return;
       ledger?.doused(by);
       sound.play('steam', from(f.x, f.z));
+    },
+    aftermath(what, x, z) {
+      if (mode !== 'play') return;
+      ui.notice(...AFTERMATH_TEXT[what], what === 'jailbreak' ? 'pink' : 'yellow');
+      sound.play('notice', from(x, z));
     },
     field(e, x, z, points) {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);

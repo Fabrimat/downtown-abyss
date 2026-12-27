@@ -495,6 +495,21 @@ export class People {
     }
   }
 
+  /** Prisoners climb out around a hole of this radius and make the most of it. Returns how many. */
+  escape(x: number, z: number, r: number, most: number): number {
+    const from = this.rng.range(0, TAU);
+    for (let k = 0; k < most; k++) {
+      const w = this.slot();
+      if (!w) return k;
+      const a = from + (k * TAU) / most;
+      this.create(w, 'person', x + Math.cos(a) * (r + 1), z + Math.sin(a) * (r + 1));
+      cast(w.obj, 'suburbs', 0, 'prisoner');
+      w.speed = this.rng.range(1.6, 2);
+      this.scare(w, 5);
+    }
+    return most;
+  }
+
   /** Runs from now on, for at least some seconds. One in four lets go of what they hold: more would feed the hole. */
   private scare(w: Walker, time = 0): void {
     // Nobody is afraid of this hole. Their bus is gone, so they walk.

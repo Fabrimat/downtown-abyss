@@ -2,6 +2,7 @@
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash } from '../core/rng';
 import { ARCH, MENU, type ArchKey, type Archetype, type Category } from './archetypes';
+import { Consequences, SPILL, type Aftermath } from './aftermath';
 import { DISH } from './eateries';
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
@@ -87,6 +88,8 @@ export interface GameHooks {
   called(what: Service, x: number, z: number): void;
   burning(f: Fire): void;
   doused(f: Fire, by: Service | 'hole' | 'none'): void;
+  /** The city misses something that went down here. */
+  aftermath(what: Aftermath, x: number, z: number): void;
   /** The survey crawler and its site. */
   field(e: FieldEvent, x: number, z: number, points: number): void;
   shot(x: number, z: number, tx: number, tz: number, time: number): void;
@@ -137,6 +140,7 @@ export const NO_HOOKS: GameHooks = {
   called: noop,
   burning: noop,
   doused: noop,
+  aftermath: noop,
   field: noop,
   shot: noop,
   staked: noop,
@@ -226,6 +230,7 @@ export class Game {
   readonly birds: Birds;
   readonly crews: Crews;
   readonly services: Services;
+  readonly aftermath: Consequences;
   readonly field: Field;
   readonly tender: Tender;
   /** What the mutations do. */
@@ -359,6 +364,7 @@ export class Game {
       burning: (f) => this.hooks.burning(f),
       doused: (f, by) => this.hooks.doused(f, by),
     });
+    this.aftermath = new Consequences(this.world, this.services, this.people);
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.relaxed);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
@@ -614,6 +620,7 @@ export class Game {
     this.crews.update(dt, this.hole, this.attention, snap, env);
     const busy = lid.phase !== 'idle';
     const quiet = this.crews.air.final || this.crews.air.truce > 0;
+    this.aftermath.update(dt);
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
@@ -879,7 +886,8 @@ export class Game {
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a.cat === 'buildings') this.services.collapse(o);
-    const dish = DISH[a.key];
+    this.miss(o);
+    const dish = DISH[a.key] ?? SPILL[a.key];
     if (dish) this.serve(ARCH[dish], h.x, h.z, h.r);
     if (a === ARCH.gasbottle) this.pop(o.x, o.z);
     meal = organs.swallowed(o, ratio, people) || meal;
@@ -905,6 +913,17 @@ export class Game {
       news = next.label;
     }
     if (news) this.hooks.menu(news);
+  }
+
+  /** Tells the city what it has just lost. */
+  private miss(o: Obj): void {
+    const { x, z, r } = this.hole;
+    const what = this.aftermath.after(o, x, z, r);
+    if (!what) return;
+    // Nobody is left to open the file, or everybody is out looking for somebody else as well.
+    if (what === 'police') this.attention = Math.max(0, this.attention - 1.2);
+    else if (what === 'jailbreak') this.attention = Math.max(this.attention, 2.2);
+    this.hooks.aftermath(what, o.x, o.z);
   }
 
   /** The kitchen has sent something up: what it sold flies out and lands around the hole. */

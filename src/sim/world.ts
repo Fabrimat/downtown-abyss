@@ -198,8 +198,18 @@ export class World {
     return o;
   }
 
-  /** Does the traffic light for this arm still stand? Out of sight they all do. */
+  /** Where the power is out, for `t` more seconds. */
+  readonly dark = { x: 0, z: 0, r: 0, t: 0 };
+
+  /** Is the power out here? */
+  dimmed(x: number, z: number): boolean {
+    const { dark } = this;
+    return dark.t > 0 && Math.hypot(x - dark.x, z - dark.z) < dark.r;
+  }
+
+  /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
   lit(node: Node, arm: number): boolean {
+    if (this.dimmed(node.x, node.z)) return false;
     const l = this.lamps.get(node.id * 8 + arm);
     return !l || l.chunk.objs[l.item] !== null;
   }
