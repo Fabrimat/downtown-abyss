@@ -61,9 +61,49 @@ header .state {
 
 nav {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(6, auto);
+  gap: 3px;
   padding: 4px;
+}
+
+nav button {
+  padding: 4px 2px;
+  font-size: 13px;
+}
+
+/* Between the game and the panel. */
+.glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.graph {
+  display: block;
+  width: 100%;
+  height: 64px;
+  background: #14121d;
+  border-radius: 6px;
+}
+
+h4 {
+  padding-top: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #c9c3da;
+}
+
+select {
+  flex: 1;
+  min-width: 0;
+  min-height: 40px;
+  font: 16px/1.2 system-ui, sans-serif;
+  color: inherit;
+  background: #14121d;
+  border: 1px solid #6d6788;
+  border-radius: 6px;
 }
 
 .body {
