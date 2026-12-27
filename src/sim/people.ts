@@ -420,7 +420,8 @@ export class People {
     // Stairs stand on the platform, the hall behind its end.
     for (const d of [0, 7 * f]) {
       const [px, pz] = [x + h.ux * d, z + h.uz * d];
-      const found = this.world.chunkAt(px, pz)?.objs.some((o) => o && (o.arch === ARCH.stairs || o.arch === ARCH.terminus) && Math.hypot(o.x - px, o.z - pz) < 9);
+      // The middle of the hall is often in the next chunk.
+      const found = [-9, 9].some((a) => [-9, 9].some((b) => this.world.chunkAt(px + a, pz + b)?.objs.some((o) => o && (o.arch === ARCH.stairs || o.arch === ARCH.terminus) && Math.hypot(o.x - px, o.z - pz) < 9)));
       if (found) return [x - h.ux * f * 1.2, z - h.uz * f * 1.2];
     }
     return null;
