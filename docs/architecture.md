@@ -146,6 +146,8 @@ People are drawn apart from everything else:
 
 What is worn can be shown on the rim, with a switch in the settings that is off by default: `charms.ts` merges one small model per mutation into at most three meshes, rebuilt only when something is added, and the shader lifts them onto the land. The icons are single paths in `ui/mutations.ts`.
 
+`rehearsal.ts` draws whatever waits hidden, such as the barrier of a level crossing, once in the first pictures behind the title, and again when a change of quality makes new shaders. Each time it draws one thing alone, right before the real picture covers it. Direct3D finishes a program only when it is drawn with for the first time, which stopped the game for up to 0.2 s in the middle of a run.
+
 Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, so precision is the same at any distance. The far edge of the loaded city is hidden by fog in the colour of the sky.
 
 `quality.ts` has four levels that change resolution, shadow size, crowd density, particles and water. In automatic mode the governor steps down after about a second and a half of slow frames, and does not return to a level that turned out too expensive. Each level also has a limit for the pixels of the whole picture, for very large screens.
