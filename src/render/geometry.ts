@@ -833,7 +833,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   cornershop: (g) => {
     g.box(0, 0, 0, 8.8, 3.2, 8.8, 0xf4efe2, 0, GLOW.shop).box(0, 3.2, 0, 8.8, 4.2, 8.8, WHITE, T, GLOW.windows).box(0, 7.4, 0, 9.0, 0.4, 9.0, STONE);
-    g.box(0, 2.6, 4.9, 8.4, 0.14, 1.3, WHITE, T).box(0, 2.35, 5.55, 8.4, 0.3, 0.06, WHITE, 0).box(0, 3.0, 4.46, 4.4, 0.75, 0.14, LIGHT, 0, GLOW.lamp).box(2, 7.8, -2, 1.8, 0.9, 1.6, STEEL);
+    // Tables with parasols and bus shelters fit under the awning.
+    g.box(0, 3.02, 4.9, 8.4, 0.14, 1.3, WHITE, T).box(0, 2.78, 5.55, 8.4, 0.3, 0.06, WHITE, 0).box(0, 3.3, 4.46, 4.4, 0.75, 0.14, LIGHT, 0, GLOW.lamp).box(2, 7.8, -2, 1.8, 0.9, 1.6, STEEL);
   },
   church: (g) => {
     g.box(0, 0, -2, 8.4, 7.4, 13.4, WHITE, T, 0).box(0, 0, -2, 8.8, 0.8, 13.8, STONE);

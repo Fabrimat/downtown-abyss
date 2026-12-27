@@ -68,10 +68,10 @@ function bathe(out: Item[], data: Tile, cutter: Cutter, season: Season): void {
     const [one, two] = strand(season, places.length);
     places.push({ x, z });
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
-    const add = (key: ArchKey, a: number, f: number): void => void out.push({ arch: ARCH[key], x: x + s * a, z: z + c * a, yaw: yaw + (key === 'driftwood' ? f * 2 : 0), sx: 1, sy: 1, sz: 1, tint: key === 'driftwood' || key === 'sandcastle' ? 0xffffff : (key === 'snowman' ? SCARVES : CLOTH)[Math.floor(f * 4)]! });
+    const add = (key: ArchKey, a: number, f: number): void => void out.push({ arch: ARCH[key], x: x + s * a, z: z + c * a, yaw: yaw + (key === 'driftwood' ? f * 0.5 - 0.25 : 0), sx: 1, sy: 1, sz: 1, tint: key === 'driftwood' || key === 'sandcastle' ? 0xffffff : (key === 'snowman' ? SCARVES : CLOTH)[Math.floor(f * 4)]! });
     // The shade of a parasol falls on whoever lies beside it.
-    add(one, one === 'parasol' ? -0.25 : -0.85, t);
-    add(two, one === 'parasol' ? 0.55 : 0.75, u);
+    add(one, one === 'parasol' ? -0.55 : -0.85, t);
+    add(two, one === 'parasol' ? 0.6 : 0.75, u);
   }
 }
 
