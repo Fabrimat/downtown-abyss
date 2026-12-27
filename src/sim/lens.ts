@@ -20,20 +20,26 @@ export const ZOOM = { min: 0.9, max: 1.6, usual: 1.15 } as const;
 const AWAY = 270;
 
 /**
- * What stands between the camera and the hole is cut open in a round porthole. Around the hole it
- * leaves so many metres of ground free, and fades out over so many more: there are the next bites.
- * At the camera it is as wide as these parts of the distance, clear and faded out, so that a wall
- * right in front of the camera is gone altogether and never cut by the near plane. The shader of
- * the city and the test that walks through it both take their numbers from here.
+ * What stands between the camera and the hole opens in a round porthole, but only the things that
+ * really cover the hole: see curtain.ts in the renderer. The shader of the city and the test that
+ * walks through it both take their numbers from here.
  */
 export const PORT = {
-  ground: 1.5,
-  fade: 2.2,
-  eye: 0.55,
-  end: 0.65,
+  /**
+   * So many metres of ground are free around a hole with a radius of 1 m, for there are the next
+   * bites, and less around a larger one. The porthole fades out over so many more.
+   */
+  ground: 1.9,
+  fade: 1.9,
   /** The hole itself is always free, in a circle of so many radii and so many metres more. */
-  core: 1.22,
-  rim: 0.5,
+  core: 1.04,
+  rim: 0.35,
+  /** Nothing closer to the camera than this part of the way to the hole is drawn, and everything beyond the other. */
+  clear: 0.14,
+  whole: 0.24,
+  /** So much more of the way for things that are open, around a hole with a radius of 1 m, and less for a larger one. */
+  past: 0.2,
+  beyond: 0.36,
   /**
    * Narrow things, whose `porthole` in veil.ts is below `narrow`, open only for the share `screen`, and
    * only over the hole and `brink` metres around it: many of them are the next bite. Long ones such as
@@ -44,32 +50,22 @@ export const PORT = {
   screen: 0.7,
   longFrom: 2.5,
   longTo: 4,
-  /** Share of a building that stays as a trace, and the part of the way to the hole on which it appears. */
-  trace: 0.08,
-  traceFrom: 0.4,
-  traceTo: 0.7,
-  /** So many metres north of the rim nothing but the hole counts. */
-  north: 2.5,
   /** Whatever is this close to the ground around the hole stays whole: radii and metres along the line of sight, and the metres on which that fades. */
   low: 0.55,
   floor: 0.6,
   soft: 1,
-  /** Nothing lower than this above the land is cut, and everything closer to the camera than this is. */
+  /** Nothing lower than this above the land is cut. */
   above: 0.6,
-  close: 5,
-  /** A hole that has outgrown a thing closes the porthole while it grows by this part. */
-  grow: 0.1,
 } as const;
-/** Radius at the camera where the porthole is clear and where it ends, and the same at the hole. */
-export type Port = [eye: number, end: number, clear: number, fade: number];
+/** Radius of the porthole at the hole where it is clear and where it ends, and of the room around the camera where it is clear and where it ends. */
+export type Port = [clear: number, fade: number, close: number, whole: number];
 
 /** The porthole for a hole of radius `r`, seen from `dist` metres away. */
 export function porthole(r: number, dist: number, out: Port = [0, 0, 0, 0]): Port {
-  out[0] = dist * PORT.eye;
-  out[1] = dist * PORT.end;
-  // A large hole needs room for its rim, a small one for what lies around it.
-  out[2] = r + Math.hypot((PORT.core - 1) * r + PORT.rim, PORT.ground);
-  out[3] = out[2] + PORT.fade;
+  out[0] = r * PORT.core + PORT.rim + (PORT.ground - PORT.rim) / Math.sqrt(Math.max(1, r));
+  out[1] = out[0] + PORT.fade;
+  out[2] = dist * PORT.clear;
+  out[3] = dist * PORT.whole;
   return out;
 }
 
