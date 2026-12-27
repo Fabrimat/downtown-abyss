@@ -5,8 +5,8 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { M, RAIL_OFF, type Link, type Macro, type Site } from './macro';
 import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
-import { onward } from './rails';
-import { along, area2, away, centroid, curve, dist, inside, join, lengthOf, offset, reversed, slice, type Pts } from './shape';
+import { CURVE, onward } from './rails';
+import { along, area2, away, centroid, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { turning } from './streets';
 
 export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach'] as const;
@@ -106,6 +106,8 @@ export class FaceBuilder {
   private urban = 0;
   /** Nodes on the links, and what they are for. */
   private readonly shared = new Map<Node, string>();
+  /** Where railways meet or part. No street may end here. */
+  private readonly points = new Set<Node>();
   /** Lines made here. */
   private readonly own = new Set<Line>();
 
@@ -500,10 +502,66 @@ export class FaceBuilder {
     };
     arm(north.link, east);
     arm(west.link, south);
+    for (const [p, q] of macro.hub(i, j).curves) this.bend(hub, p, q);
+    // Where the curves have taken over, the way to the middle is given up.
+    for (const n of this.points) {
+      if (n === hub) continue;
+      const inner = n.lines.find((l) => l.kind === 'rail' && (l.a === hub || l.b === hub));
+      if (!inner) continue;
+      inner.open = false;
+      if (onward(inner, hub)) continue;
+      inner.kind = 'edge';
+      inner.half = 0;
+    }
     // A railway that does not go straight on here stops well before the streets, or the railway
     // that passes, at its buffers.
     const rails = hub.lines.filter((l) => l.kind === 'rail');
     for (const l of rails.filter((r) => !onward(r, hub))) if (!this.shorten(l, hub, BUFFERS)) this.failed.push('buffers');
+  }
+
+  /** The place on an arm of the railway where its curves begin. */
+  private tangent(hub: Node, dx: number, dz: number, make: boolean): { node: Node | null; line: Line } | null {
+    for (const l of hub.lines) {
+      const [, , x, z] = along(l.pts, l.a === hub ? 0 : l.length);
+      if ((x * dx + z * dz) * (l.a === hub ? 1 : -1) < 0.99) continue;
+      const far = l.a === hub ? l.b : l.a;
+      if (this.points.has(far)) return { node: far, line: l };
+      if (l.kind !== 'rail' || l.length < CURVE + 12) return null;
+      return { node: make ? this.net.insert(l, l.a === hub ? CURVE : l.length - CURVE) : null, line: l };
+    }
+    return null;
+  }
+
+  /** A curve from one arm of the railway to the next. Where something is in the way there is none. */
+  private bend(hub: Node, p: number, q: number): void {
+    const { ux, uz } = this.corner;
+    const way = (k: number): [number, number] => [[ux, uz], [-uz, ux], [-ux, -uz], [uz, -ux]][k] as [number, number];
+    const [ax, az] = way(p);
+    const [bx, bz] = way(q);
+    const a = this.tangent(hub, ax, az, false);
+    const b = this.tangent(hub, bx, bz, false);
+    if (!a || !b) return;
+    const path = quarter(hub.x + ax * CURVE, hub.z + az * CURVE, hub.x + bx * CURVE, hub.z + bz * CURVE, hub.x, hub.z, 16);
+    const total = lengthOf(path);
+    const [mx, mz] = along(path, total / 2);
+    const block = this.net.blocks.find((c) => inside(c.pts, mx, mz));
+    if (!block || !Net.has(block, hub) || this.net.meet(block, slice(path, 1, total - 1), 0)) return;
+    for (const { line } of block.ring) {
+      if (line === a.line || line === b.line || line.a === a.node || line.b === a.node || line.a === b.node || line.b === b.node) continue;
+      for (let k = 0; k < path.length; k += 2) if (away(line.pts, path[k]!, path[k + 1]!) < RAIL_WIDTH + line.half + 3) return;
+    }
+    const from = this.tangent(hub, ax, az, true)!.node!;
+    this.points.add(from);
+    const to = this.tangent(hub, bx, bz, true)!.node!;
+    this.points.add(to).add(hub);
+    path[0] = from.x;
+    path[1] = from.z;
+    path[path.length - 2] = to.x;
+    path[path.length - 1] = to.z;
+    const [line, one, two] = this.net.split(block, from, to, path, 'rail', RAIL_WIDTH);
+    line.open = false;
+    // The corner inside the curve is nobody's.
+    this.area.set((one.area < two.area ? one : two).id, 'meadow');
   }
 
   /** Takes the last metres of a line away. A border between two plots stays in its place. */
@@ -750,6 +808,7 @@ export class FaceBuilder {
 
   /** May one more line leave this node in this direction? */
   private joins(n: Node, dx: number, dz: number): boolean {
+    if (this.points.has(n)) return false;
     const slot = this.shared.get(n);
     // Nodes on a link take one line from each side. What the other side does must not matter here.
     if (slot !== undefined && (slot !== 'street' || n.lines.some((l) => this.own.has(l)))) return false;

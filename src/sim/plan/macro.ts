@@ -91,6 +91,23 @@ export interface Massif {
   h: number;
 }
 
+/** Where the railways of a site meet. Arms are counted east, south, west, north, as the site sees them. */
+export interface Hub {
+  x: number;
+  z: number;
+  /** The site's own east. */
+  ux: number;
+  uz: number;
+  /** Which arms carry a railway, and how many. */
+  arms: readonly boolean[];
+  count: number;
+  /** Pairs of neighbouring arms that a curve connects. */
+  curves: readonly (readonly [number, number])[];
+}
+
+/** A railway may end in a place of this size, not in a smaller one. */
+const TERMINUS = 0.3;
+
 /** Legs of the road up a mountain. */
 const LEGS = 6;
 
@@ -139,8 +156,10 @@ export class Macro {
   private readonly sites = new Memo<Site>(900);
   private readonly spots = new Memo<[number, number]>(1200);
   private readonly links = [new Memo<Link>(300), new Memo<Link>(300)] as const;
+  private readonly rails = [new Memo<boolean>(900), new Memo<boolean>(900)] as const;
   private readonly flows = new Memo<Flow>(900);
   private readonly sources = new Memo<number>(900);
+  private readonly hubs = new Memo<Hub>(600);
   private readonly massifs = new Memo<Massif | null>(300);
   private readonly climbs = new Memo<Climb | null>(300);
   private readonly boxes = new Memo<[number, number, number, number]>(600);
@@ -304,6 +323,36 @@ export class Macro {
     return trunk || hash01(this.seed, i, j, south ? 552 : 551) < 0.16;
   }
 
+  /** Is there a railway beside a link, as far as the land allows it? */
+  private laid(i: number, j: number, south: boolean): boolean {
+    return this.rails[south ? 1 : 0].get(i, j, () => {
+      if (!this.railway(i, j, south)) return false;
+      const a = this.site(i, j);
+      const b = south ? this.site(i, j + 1) : this.site(i + 1, j);
+      return !a.sea && !b.sea && this.roomy(this.railPath({ a, b, south }), this.way(a, b, south));
+    });
+  }
+
+  /** Would a railway end at this site, in a place too small for that? */
+  private pointless(i: number, j: number): boolean {
+    if (this.site(i, j).pop >= TERMINUS) return false;
+    let n = 0;
+    for (const [a, b, south] of [[i, j, false], [i, j, true], [i - 1, j, false], [i, j - 1, true]] as const) if (this.laid(a, b, south)) n++;
+    return n === 1;
+  }
+
+  /** The middle of the road from one site to the next. */
+  private way(a: Site, b: Site, south: boolean): Pts {
+    return south ? track(a.x, a.z, -a.uz, a.ux, b.x, b.z, -b.uz, b.ux, STUB, STUB) : track(a.x, a.z, a.ux, a.uz, b.x, b.z, b.ux, b.uz, STUB, STUB);
+  }
+
+  /** Only where a railway can keep clear of its road and bend gently. */
+  private roomy(path: Pts, road: Pts): boolean {
+    let clear = tightest(path) > 95;
+    for (let k = 0; k < path.length && clear; k += 2) clear = away(road, path[k]!, path[k + 1]!) > RAIL_OFF * 0.6;
+    return clear;
+  }
+
   link(i: number, j: number, south: boolean): Link {
     return this.links[south ? 1 : 0].get(i, j, () => this.build(i, j, south));
   }
@@ -311,11 +360,7 @@ export class Macro {
   private build(i: number, j: number, south: boolean): Link {
     const a = this.site(i, j);
     const b = south ? this.site(i, j + 1) : this.site(i + 1, j);
-    const adx = south ? -a.uz : a.ux;
-    const adz = south ? a.ux : a.uz;
-    const bdx = south ? -b.uz : b.ux;
-    const bdz = south ? b.ux : b.uz;
-    const pts = track(a.x, a.z, adx, adz, b.x, b.z, bdx, bdz, STUB, STUB);
+    const pts = this.way(a, b, south);
     const length = lengthOf(pts);
     const both = !a.sea && !b.sea;
     const layer = south ? 561 : 560;
@@ -353,7 +398,7 @@ export class Macro {
       road: !a.sea || !b.sea,
       quiet: both && Math.max(a.pop, b.pop) < 0.42 && r01(1) < 0.4,
       avenue: Math.min(a.pop, b.pop) > 0.5,
-      rail: both && this.railway(i, j, south),
+      rail: both && this.laid(i, j, south) && !this.pointless(i, j) && !this.pointless(south ? i : i + 1, south ? j + 1 : j),
       beside: false,
       river,
       width,
@@ -362,14 +407,7 @@ export class Macro {
       port: coast >= 0 && this.harboured(a.sea ? b : a, a.sea ? a : b, i, j, layer),
       slots: [],
     };
-    if (both) {
-      // Only where it can keep clear of its road and bend gently.
-      const p = this.railPath(link);
-      let clear = tightest(p) > 95;
-      for (let k = 0; k < p.length && clear; k += 2) clear = away(pts, p[k]!, p[k + 1]!) > RAIL_OFF * 0.6;
-      link.beside = clear;
-      link.rail &&= clear;
-    }
+    if (both) link.beside = this.roomy(this.railPath(link), pts);
     this.cut(link);
     return link;
   }
@@ -452,8 +490,27 @@ export class Macro {
     return [s.x + (s.ux - s.uz) * RAIL_OFF, s.z + (s.uz + s.ux) * RAIL_OFF];
   }
 
+  /** What the railways do at a site. Asks nobody but the links, so it is known before any face is drawn. */
+  hub(i: number, j: number): Hub {
+    return this.hubs.get(i, j, () => {
+      const s = this.site(i, j);
+      const [x, z] = this.junction(s);
+      const arms = [this.link(i, j, false).rail, this.link(i, j, true).rail, this.link(i - 1, j, false).rail, this.link(i, j - 1, true).rail];
+      const count = arms.filter(Boolean).length;
+      const curves: [number, number][] = [];
+      if (count === 4) {
+        const k = hash(this.seed, i, j, 553) % 4;
+        curves.push([k, (k + 1) % 4]);
+      } else {
+        // Whoever cannot go straight on turns, to both sides if there is a railway on both.
+        for (let k = 0; k < 4; k++) if (arms[k] && arms[(k + 1) % 4] && !(arms[(k + 2) % 4] && arms[(k + 3) % 4])) curves.push([k, (k + 1) % 4]);
+      }
+      return { x, z, ux: s.ux, uz: s.uz, arms, count, curves };
+    });
+  }
+
   /** The railway beside a link, from junction to junction. Also a street where no railway runs. */
-  railPath(l: Link): Pts {
+  railPath(l: Pick<Link, 'a' | 'b' | 'south'>): Pts {
     const { a, b, south } = l;
     const p = this.junction(a);
     const q = this.junction(b);

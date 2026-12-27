@@ -6,7 +6,7 @@ import { Autoplayer } from '../src/sim/autoplayer';
 import { Bodies, type HoleShape } from '../src/sim/bodies';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { ROADS, type Line, type Node } from '../src/sim/plan/net';
-import { crossing, onward } from '../src/sim/plan/rails';
+import { crossing, radius, zone } from '../src/sim/plan/rails';
 import { away } from '../src/sim/plan/shape';
 import { PHASE, signalPhase } from '../src/sim/signals';
 import { CH } from '../src/sim/terrain';
@@ -70,6 +70,24 @@ describe('falling', () => {
   });
 });
 
+/** Places where railways cross or part, with the lines that lead there from outside and the direction towards it. */
+const places = (world: World): { node: Node; arms: { line: Line; dir: number }[] }[] => {
+  const out = new Map<number, { node: Node; arms: { line: Line; dir: number }[] }>();
+  for (const f of world.plan.around(-2500, -2500, 2500, 2500)) {
+    for (const line of f.net.lines) {
+      // Tracks inside a junction are closed for everybody else.
+      if (line.kind !== 'rail' || !line.open) continue;
+      for (const node of [line.a, line.b]) {
+        if (!crossing(node)) continue;
+        const z = zone(node);
+        if (!out.has(z)) out.set(z, { node, arms: [] });
+        out.get(z)!.arms.push({ line, dir: line.b === node ? 1 : -1 });
+      }
+    }
+  }
+  return [...out.values()].filter((p) => p.arms.length > 2);
+};
+
 describe('railway crossings', () => {
   /** Smallest distance between two trains, measured at both ends and in the middle of all vehicles. */
   const between = (a: Train, b: Train): number => {
@@ -80,60 +98,43 @@ describe('railway crossings', () => {
     return best;
   };
 
-  /** Nodes where one railway crosses another, with a line that arrives there and one that crosses it. */
-  const places = (world: World): { node: Node; line: Line; side: Line }[] => {
-    const out: { node: Node; line: Line; side: Line }[] = [];
-    const seen = new Set<Node>();
-    for (const f of world.plan.around(-2500, -2500, 2500, 2500)) {
-      for (const l of world.plan.lines(f)) {
-        if (l.kind !== 'rail') continue;
-        for (const node of [l.a, l.b]) {
-          if (seen.has(node) || !crossing(node)) continue;
-          seen.add(node);
-          for (const line of node.lines) {
-            const side = node.lines.find((q) => q.kind === 'rail' && q !== line && q !== onward(line, node));
-            if (line.kind === 'rail' && side && onward(line, node)) out.push({ node, line, side });
-          }
-        }
-      }
-    }
-    return out;
-  };
-
   test.each(['retreat', 'runaway', 'forward'] as const)('are held by trains that move on: %s', (how) => {
     let met = 0;
     const bad: string[] = [];
     for (const seed of [2, 5, 7]) {
       const world = new World(seed);
-      for (const { node, line, side } of places(world).slice(0, 5)) {
-        for (let wait = 0; wait < 12; wait += 1.5) {
-          const trains = new Trains(world, new Rng(1));
-          (trains as unknown as { timer: number }).timer = Infinity;
-          const env = { x: node.x, z: node.z, range: 5000, tick: 0 };
-          // A long one that has just passed and comes back, or comes closer without a locomotive.
-          const away = line.a === node ? 1 : -1;
-          const long = how === 'retreat' ? trains.launch('freight', line, away, 9 * 12.7 + 25, 8)! : trains.launch('freight', line, -away, line.length - 45, 8)!;
-          if (how === 'retreat') long.retreat = true;
-          if (how === 'runaway') long.runaway = true;
-          long.v = how === 'retreat' ? 0 : how === 'runaway' ? 16 : 10;
-          const towards = side.a === node ? -1 : 1;
-          let other: Train | null = null;
-          for (let t = 0; t < 45; t += DT) {
-            // Its place in the list may be used again.
-            if (!long.active) break;
-            if (!other && t >= wait) other = trains.launch('passenger', side, towards, side.length - 70, 4);
-            env.tick++;
-            trains.update(DT, env);
-            if (!other?.active || !long.active) continue;
-            const d = between(long, other);
-            if (d < 30) met++;
-            if (d < 2) {
-              bad.push(`city ${seed} at ${node.x.toFixed(0)},${node.z.toFixed(0)} after ${t.toFixed(1)} s, wait ${wait}`);
-              break;
+      for (const { node, arms } of places(world).slice(0, 3)) {
+        const pairs = arms.flatMap((a) => arms.filter((b) => b !== a).map((b) => [a, b] as const));
+        for (const [n, [one, two]] of pairs.entries()) {
+          for (let wait = (n % 3) * 1.5; wait < 12; wait += 4.5) {
+            const trains = new Trains(world, new Rng(1));
+            (trains as unknown as { timer: number }).timer = Infinity;
+            // Everybody takes another way through the switches.
+            (trains as unknown as { sent: number }).sent = n * 7 + wait;
+            const env = { x: node.x, z: node.z, range: 5000, tick: 0 };
+            // A long one that has just passed and comes back, or comes closer, perhaps without a locomotive.
+            const long = how === 'retreat' ? trains.launch('freight', one.line, -one.dir, 9 * 12.7 + 25, 8)! : trains.launch('freight', one.line, one.dir, one.line.length - (how === 'runaway' ? 34 : 60), 8)!;
+            if (how === 'retreat') long.retreat = true;
+            if (how === 'runaway') long.runaway = true;
+            long.v = how === 'retreat' ? 0 : how === 'runaway' ? 16 : 10;
+            let other: Train | null = null;
+            for (let t = 0; t < 45; t += DT) {
+              // Its place in the list may be used again.
+              if (!long.active) break;
+              if (!other && t >= wait) other = trains.launch('passenger', two.line, two.dir, two.line.length - 90, 4);
+              env.tick++;
+              trains.update(DT, env);
+              if (!other?.active || !long.active) continue;
+              const d = between(long, other);
+              if (d < 30) met++;
+              if (d < 2) {
+                bad.push(`city ${seed} at ${node.x.toFixed(0)},${node.z.toFixed(0)} after ${t.toFixed(1)} s, wait ${wait}, arms ${n}`);
+                break;
+              }
             }
+            for (const t of trains.list) for (const o of [...t.cars, ...t.loads]) world.destroy(o);
+            for (const o of [...world.strays]) world.destroy(o);
           }
-          for (const t of trains.list) for (const o of [...t.cars, ...t.loads]) world.destroy(o);
-          for (const o of [...world.strays]) world.destroy(o);
         }
       }
     }
@@ -340,6 +341,41 @@ describe('traffic', () => {
 });
 
 describe('trains', () => {
+  test('turn off at the switches, slowly, and some go straight on', () => {
+    const world = new World(2);
+    const used = new Set<Line>();
+    let turned = 0;
+    let straight = 0;
+    for (const { node, arms } of places(world).slice(0, 4)) {
+      for (const { line, dir } of arms) {
+        const trains = new Trains(world, new Rng(1));
+        (trains as unknown as { timer: number }).timer = Infinity;
+        const env = { x: node.x, z: node.z, range: 5000, tick: 0 };
+        for (let k = 0; k < 8; k++) {
+          const t = trains.launch('passenger', line, dir, line.length - 90, 3)!;
+          let bent = false;
+          for (let s = 0; s < 40 && t.active; s += DT) {
+            env.tick++;
+            trains.update(DT, env);
+            for (const l of t.path) {
+              if (l.from > t.at + 6 || l.from + l.line.length < t.tail - 6 || radius(l.line) > 80) continue;
+              used.add(l.line);
+              bent = true;
+              expect(t.v).toBeLessThan(10.5);
+            }
+          }
+          if (bent) turned++;
+          else straight++;
+          for (const o of [...t.cars, ...t.loads]) world.destroy(o);
+          t.active = false;
+        }
+      }
+    }
+    expect(used.size).toBeGreaterThan(2);
+    expect(turned).toBeGreaterThan(20);
+    expect(straight).toBeGreaterThan(10);
+  });
+
   test('run on their line, stop at stations and close the crossings around them', () => {
     const { game, halt } = findHalt('rail');
     game.world.stream(halt.x, halt.z, 160, Infinity);

@@ -19,23 +19,65 @@ const MERGED = 116;
 export const PLATFORM = 15;
 export const PLATFORM_AT = 6.4;
 
-/** The railway that goes straight on at a node, for somebody who comes along `line`. */
-export function onward(line: Line, node: Node): Line | null {
+/** Radius of the curves that connect two railways. They leave the main line at a tangent. */
+export const CURVE = 62;
+
+/**
+ * Where a train that comes along `line` can go at a node, the straightest way first. The order
+ * in which the lines were made must not matter: two faces draw the lines at a border.
+ */
+export function ways(line: Line, node: Node): Line[] {
   const [, , ax, az] = along(line.pts, line.a === node ? 0 : line.length);
   const f = line.a === node ? -1 : 1;
+  const out: { l: Line; c: number }[] = [];
   for (const l of node.lines) {
     if (l === line || l.kind !== 'rail') continue;
     const [, , bx, bz] = along(l.pts, l.a === node ? 0 : l.length);
-    if ((ax * bx + az * bz) * f * (l.a === node ? 1 : -1) > 0.7) return l;
+    const c = (ax * bx + az * bz) * f * (l.a === node ? 1 : -1);
+    if (c > 0.7) out.push({ l, c });
   }
-  return null;
+  if (out.length > 1) out.sort((p, q) => (Math.abs(p.c - q.c) > 1e-4 ? q.c - p.c : p.l.id - q.l.id));
+  return out.map((o) => o.l);
 }
 
-/** Do other railways cross here? */
+/** The railway that goes straight on at a node, for somebody who comes along `line`. */
+export function onward(line: Line, node: Node): Line | null {
+  return ways(line, node)[0] ?? null;
+}
+
+/** Do other railways cross here, or part? */
 export function crossing(node: Node): boolean {
   let n = 0;
   for (const l of node.lines) if (l.kind === 'rail') n++;
   return n > 2;
+}
+
+/**
+ * What a train has to have for itself before it enters: all crossings and switches of a site
+ * together, or else a buffer stop alone. A number, because nodes are made anew when the
+ * city around them is forgotten.
+ */
+export function zone(node: Node): number {
+  return crossing(node) ? -1 - Math.floor(node.id / 16384) : node.id;
+}
+
+const radii = new WeakMap<Line, number>();
+/** Over this many metres a bend is measured, so that the corners of a polyline do not count. */
+const CHORD = 14;
+
+/** The smallest radius of a line, Infinity if it is straight. */
+export function radius(line: Line): number {
+  let r = radii.get(line);
+  if (r !== undefined) return r;
+  r = Infinity;
+  for (let s = CHORD; s < line.length; s += CHORD) {
+    const [, , ax, az] = along(line.pts, s - CHORD);
+    const [, , bx, bz] = along(line.pts, s);
+    const turn = Math.abs(ax * bz - az * bx);
+    if (turn > 0.02) r = Math.min(r, CHORD / turn);
+  }
+  radii.set(line, r);
+  return r;
 }
 
 /** Metres from an end of a line to the buffer stop beyond it. Infinity if that is far away. Builds the faces it needs. */
