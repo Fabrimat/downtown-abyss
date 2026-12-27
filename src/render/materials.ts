@@ -180,7 +180,8 @@ function patch(m: Material, key: string, vertexHead: string, vertexBody: string,
 
 /** Buildings, vehicles, people, trees: every instanced object. */
 export function cityMaterial(): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ vertexColors: true });
+  // Boxes have no underside. With their backs alone, light would fall through every ledge and draw thin lines into the shadows.
+  const m = new MeshLambertMaterial({ vertexColors: true, shadowSide: DoubleSide });
   patch(
     m,
     'city',

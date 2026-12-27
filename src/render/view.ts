@@ -48,6 +48,7 @@ import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
+import { Steady, calmShadows } from './steady';
 import { Water } from './water';
 
 const REBASE = 1024;
@@ -221,9 +222,11 @@ export class View {
   private clock = 0;
   quality: QualityLevel;
   private shadowSize = 0;
+  private readonly steady = new Steady();
 
   constructor(canvas: HTMLCanvasElement, quality: QualityLevel) {
     this.quality = quality;
+    calmShadows();
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.info.autoReset = false;
@@ -828,17 +831,16 @@ export class View {
         sc.near = 1;
         sc.far = reach * 4;
         sc.updateProjectionMatrix();
-        this.sun.shadow.normalBias = (reach / this.shadowSize) * 2.2;
-        this.sun.shadow.bias = -0.0006;
       }
     }
-    // Snap to shadow texels so edges do not crawl while the hole moves.
     const texel = (sc.right * 2) / Math.max(1, this.shadowSize);
-    const cx = Math.round(hx / texel) * texel;
-    const cz = Math.round((hz - this.span * 0.2) / texel) * texel;
-    const cy = Math.round(game.lens.lift / texel) * texel;
-    this.sun.target.position.set(cx, cy, cz);
-    this.sun.position.set(cx + this.v.x * reach * 2, cy + this.v.y * reach * 2, cz + this.v.z * reach * 2);
+    // The filter reaches nearly two texels to the side. A wall that hardly sees the sun would shade itself with less.
+    this.sun.shadow.normalBias = texel * 1.7;
+    // Another 1.2 texels, as a part of the depth of the map.
+    this.sun.shadow.bias = -0.6 / Math.max(1, this.shadowSize);
+    const at = this.steady.follow(hx + origin.x, game.lens.lift, hz + origin.z - this.span * 0.2, this.v, texel);
+    this.sun.target.position.set(at.x - origin.x, at.y, at.z - origin.z);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.v, reach * 2);
   }
 
   private abyss(game: Game, dt: number, hx: number, hz: number): void {
