@@ -455,7 +455,7 @@ async function boot(): Promise<void> {
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
     const plan = plans.get(opts.seed);
-    plans.clear();
+    plans.delete(opts.seed);
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.lens.wish = distance();
@@ -900,6 +900,8 @@ async function boot(): Promise<void> {
     else if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) openCase();
     else if (e.code === 'KeyP' && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
   });
+
+  window.addEventListener('pointerdown', () => sound.wake(), { once: true, capture: true });
 
   const resize = (): void => view.resize(app.clientWidth, app.clientHeight);
   new ResizeObserver(resize).observe(app);
