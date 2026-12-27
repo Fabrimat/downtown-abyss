@@ -54,6 +54,10 @@ for (const [name, query, width, height] of [
   ['people/hair', 'scene=hair&level=ultra', 1400, 1300],
   ['people/faces', 'scene=faces&level=ultra', 1600, 1000],
   ['people/hair-close', 'scene=hair&level=ultra&only=afro,coils,cornrows,locs,braids,scarf,wrap,turban,kippah', 1600, 900],
+  ['people/hats', 'scene=hats&level=ultra&rows=0,1,2,3,4&fov=4.6', 2000, 1000],
+  ['people/hats-back', 'scene=hats&level=ultra&rows=0,1,2,3,4&fov=4.6&yaw=2.5', 2000, 1000],
+  ['people/hats-more', 'scene=hats&level=ultra&rows=5,6,7,8&fov=4.2', 2000, 900],
+  ['people/wheels', 'scene=wheels&level=ultra', 1600, 1000],
   ['people/shapes', 'scene=shapes&level=ultra', 1600, 900],
 ] as const) {
   test(name, async ({ page }) => {

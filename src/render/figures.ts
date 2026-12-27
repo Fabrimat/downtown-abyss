@@ -208,7 +208,7 @@ export class Figure {
     this.version++;
   }
 
-  /** Fills one of the six places: hair, face, skirt, load, right hand, left hand. */
+  /** Fills one of the six places: hair, face, skirt, load, right hand, and below a hat or left hand. */
   wear(place: number, piece: number): void {
     if (this.bytes[4 + DYES + place] === piece) return;
     this.bytes[4 + DYES + place] = piece;
@@ -219,13 +219,16 @@ export class Figure {
 /** Row of a piece in the table, or 0 for nothing. The same for both levels of detail. */
 const rowOf = {} as Record<Slot, Record<string, number>>;
 /** Which table a slot belongs to. */
-const TABLES: Record<'people' | 'gear', Slot[]> = { people: ['hair', 'face', 'skirt', 'load', 'item'], gear: ['gear'] };
+const TABLES: Record<'people' | 'gear', Slot[]> = { people: ['hair', 'face', 'skirt', 'load', 'item', 'under'], gear: ['gear'] };
 for (const slots of Object.values(TABLES)) {
   let row = 0;
   for (const slot of slots) rowOf[slot] = Object.fromEntries(pieces(slot).map(([name]) => [name, ++row]));
 }
-/** Places on a person, and what they are filled from. */
-const PLACES: readonly Slot[] = ['hair', 'face', 'skirt', 'load', 'item', 'item'];
+/**
+ * Places on a person, and what they are filled from. The last one has room for a small thing in the
+ * left hand, or for the hair that shows below a hat: nobody in the city has both hands full.
+ */
+const PLACES: readonly Slot[] = ['hair', 'face', 'skirt', 'load', 'item', 'under'];
 
 /** Somebody with a look, and whatever goes along with them. */
 export class Person extends Figure {
@@ -236,7 +239,7 @@ export class Person extends Figure {
     this.shape(look.size, look.girth, look.wide, look.head);
     look.dyes.forEach((c, i) => this.dye(i, c));
     this.features(look.features);
-    for (const [i, slot] of (['hair', 'face', 'skirt', 'load'] as const).entries()) this.wear(i, look[slot] ? rowOf[slot][look[slot]]! : 0);
+    for (const [i, slot] of (['hair', 'face', 'skirt', 'load', null, 'under'] as const).entries()) if (slot) this.wear(i, look[slot] ? rowOf[slot][look[slot]]! : 0);
     const { aid } = look;
     if (aid === 'wheelchair' || aid === 'pram' || aid === 'dog') {
       const dog = aid === 'dog';
@@ -253,7 +256,7 @@ export class Person extends Figure {
     }
   }
 
-  /** Takes something into the right or the left hand, or nothing. */
+  /** Takes something into the right or the left hand, or nothing. A left hand takes the place of the hair below a hat. */
   hold(item: Wear['item'] | null, left = false): void {
     this.wear(left ? 5 : 4, item ? rowOf.item[item]! : 0);
   }
@@ -576,7 +579,7 @@ class Batch {
       }
     });
     (table === 'people' ? PLACES : TABLES.gear).forEach((slot, place) => {
-      const room = place === 5 ? Math.min(LEFT * 3, most(slot)) : most(slot);
+      const room = place === 5 ? Math.min(LEFT * 3, Math.max(most(slot), most('item'))) : most(slot);
       for (let c = 0; c < room; c++) {
         index.push(tag.length / 4);
         pos.push(place, c, 0);

@@ -5,9 +5,9 @@
  */
 import { hash, hash01 } from '../src/core/rng';
 import { COLOURS, DYE } from '../src/render/tailor';
-import { alike, dressApart, type Look } from '../src/render/wardrobe';
+import { alike, dressApart, type Climate, type Look } from '../src/render/wardrobe';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
-import { AIDS, Act, ROLES, cast } from '../src/sim/folk';
+import { AID, AIDS, Act, ROLES, cast, helps } from '../src/sim/folk';
 import { CH } from '../src/sim/terrain';
 import { World, type Obj } from '../src/sim/world';
 import { herds, mountain, shore, waters } from './places';
@@ -31,11 +31,29 @@ export interface Census {
 
 const ACTS = ['walk', 'sit', 'talk', 'listen', 'rest', 'use', 'sweep', 'hoe', 'fish', 'dance'];
 
-export function census(seeds: readonly number[], reach = 7): Census {
+/** Somebody as the city casts them, not dressed yet. */
+export function born(key: ArchKey, look: number, place: string, night = 0, role?: (typeof ROLES)[number], still = false, act = Act.Free, steep = false): Obj {
+  const o = { arch: ARCH[key], look, x: 0, z: 0, job: 0, aid: 0, held: 0 } as unknown as Obj;
+  cast(o, place as never, night, role, still, 0, act, steep);
+  return o;
+}
+
+/** What they are busy with, how they take a fright, and whether they help. The same numbers as in people.ts and render/folk.ts. */
+export function doing(o: Obj, act: Act): string[] {
+  const acts = [ACTS[act] ?? 'walk'];
+  if (hash01(o.look, 6) < 0.4) acts.push('panics');
+  if (hash01(o.look, 31) < 0.25) acts.push('lets go');
+  if (o.aid === AID.none) acts.push('trips');
+  if (helps(o)) acts.push('helps');
+  return acts;
+}
+
+export function census(seeds: readonly number[], reach = 7, climate: Climate = 'mild'): Census {
   const souls: Soul[] = [];
   const company: Company[] = [];
   for (const seed of seeds) {
-    const { cutter } = new World(seed);
+    const world = new World(seed);
+    const { cutter } = world;
     const spots: [number, number][] = [[0, 0]];
     for (const find of [mountain, shore, herds]) {
       try {
@@ -49,24 +67,19 @@ export function census(seeds: readonly number[], reach = 7): Census {
     const done = new Set<string>();
     // Who is dressed already, by the part of the city, so that neighbours differ as in the game.
     const worn = new Map<string, { x: number; z: number; look: Look }[]>();
-    let born = 0;
+    let count = 0;
 
     const enter = (key: ArchKey, x: number, z: number, look: number, night: number, role: (typeof ROLES)[number] | undefined, still: boolean, act: Act, place: string): Soul => {
-      const o = { arch: ARCH[key], look, x, z, job: 0, aid: 0, held: 0 } as unknown as Obj;
-      cast(o, place as never, night, role, still, 0, act);
+      const o = born(key, look, place, night, role, still, act, still && world.steep(x, z));
       const near: Look[] = [];
       const cx = Math.floor(x / 9);
       const cz = Math.floor(z / 9);
       for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const q of worn.get(`${cx + i},${cz + j}`) ?? []) if (Math.abs(q.x - x) < 9 && Math.abs(q.z - z) < 9) near.push(q.look);
-      const dressed = dressApart(look, near, ROLES[o.job], AIDS[o.aid]);
+      const dressed = dressApart(look, near, ROLES[o.job], AIDS[o.aid], climate);
       const cell = `${cx},${cz}`;
       if (!worn.has(cell)) worn.set(cell, []);
       worn.get(cell)!.push({ x, z, look: dressed });
-      const acts = [ACTS[act] ?? 'walk'];
-      // The same numbers as in people.ts and render/folk.ts.
-      if (hash01(look, 6) < 0.4) acts.push('panics');
-      if (hash01(look, 31) < 0.25) acts.push('lets go');
-      const soul = { seed, role: ROLES[o.job]!, acts, place, look: dressed };
+      const soul = { seed, role: ROLES[o.job]!, acts: doing(o, act), place, look: dressed };
       souls.push(soul);
       return soul;
     };
@@ -96,20 +109,21 @@ export function census(seeds: readonly number[], reach = 7): Census {
           const [mx, mz] = [(cx + 0.5) * CH, (cz + 0.5) * CH];
           const place = cutter.areaAt(mx, mz) ?? 'suburbs';
           for (let k = 0; k < 3; k++) {
-            const look = hash(seed, ++born, 42);
-            const roll = hash01(seed, born, 43);
+            const look = hash(seed, ++count, 42);
+            const roll = hash01(seed, count, 43);
             const key: ArchKey = roll < 0.13 ? 'jogger' : roll < 0.27 ? 'gazer' : roll < 0.49 ? 'worker' : 'person';
-            const x = mx + (hash01(seed, born, 44) - 0.5) * CH;
-            const z = mz + (hash01(seed, born, 45) - 0.5) * CH;
-            const pair = key === 'person' && hash01(seed, born, 46) < 0.3;
+            const x = mx + (hash01(seed, count, 44) - 0.5) * CH;
+            const z = mz + (hash01(seed, count, 45) - 0.5) * CH;
+            // Whoever they are and whatever goes along with them, see pal() in people.ts.
+            const pair = key === 'person' && hash01(seed, count, 46) < 0.24;
             const night = k === 2 ? 1 : 0;
             const one = enter(key, x, z, look, night, undefined, false, pair ? Act.Talk : Act.Free, place);
-            if (pair) company.push([one, enter('person', x + 0.8, z, hash(seed, ++born, 42), night, undefined, false, Act.Chat, place)]);
+            if (pair) company.push([one, enter('person', x + 0.8, z, hash(seed, ++count, 42), night, undefined, false, Act.Chat, place)]);
           }
         }
       }
     }
-    for (let k = 0; k < 26; k++) enter('reveller', k % 6, Math.floor(k / 6), hash(seed, ++born, 42), 0, undefined, false, Act.Dance, 'oldtown');
+    for (let k = 0; k < 26; k++) enter('reveller', k % 6, Math.floor(k / 6), hash(seed, ++count, 42), 0, undefined, false, Act.Dance, 'oldtown');
   }
   return { souls, company };
 }
@@ -119,16 +133,26 @@ export function census(seeds: readonly number[], reach = 7): Census {
 export const tone = (l: Look): number => Number(l.dyes[DYE.skin]!.slice(4));
 export const shade = (l: Look): 'light' | 'medium' | 'deep' => (['light', 'medium', 'deep'] as const)[Math.floor(tone(l) / 3)]!;
 
-const KINDS: Readonly<Record<string, string>> = {
-  crop: 'straight or wavy', quiff: 'straight or wavy', bob: 'straight or wavy', long: 'straight or wavy', tail: 'straight or wavy', bun: 'straight or wavy', buzz: 'very short or none', crown: 'very short or none', none: 'very short or none',
-  curls: 'curly', curlsLong: 'curly', coils: 'coiled', afro: 'coiled', puffs: 'coiled', locs: 'coiled', plaits: 'braided', braids: 'braided', cornrows: 'braided',
-  scarf: 'headscarf, turban, kippah or wrap', turban: 'headscarf, turban, kippah or wrap', kippah: 'headscarf, turban, kippah or wrap', wrap: 'headscarf, turban, kippah or wrap', helmetScarf: 'headscarf, turban, kippah or wrap', peakedScarf: 'headscarf, turban, kippah or wrap',
+/** Kinds of hair, on the bare head and below a hat. */
+const KINDS: Readonly<Record<string, readonly string[]>> = {
+  'straight or wavy': ['crop', 'quiff', 'bob', 'long', 'tail', 'bun', 'short', 'knot', 'fringe'],
+  'very short or none': ['none', 'buzz', 'crown', 'stubble', 'wreath'],
+  curly: ['curls', 'curlsLong'],
+  coiled: ['coils', 'afro', 'puffs', 'locs'],
+  braided: ['braids', 'cornrows', 'plaits'],
+  covered: ['scarf', 'turban', 'wrap', 'veil', 'bind', 'kippah', 'kippahLow', 'kippahCurls', 'kippahAfro', 'kippahBun', 'kippahPuffs'],
 };
-/** The hair that shows, or the covering. Whatever else sits on it is a hat. */
-export const hairKind = (l: Look): string => KINDS[l.hair ?? 'none'] ?? 'hat or hood';
+const kindOf = (piece: string | null): string | undefined => Object.keys(KINDS).find((k) => KINDS[k]!.includes(piece ?? 'none'));
+/** Is there a hat, a helmet or a hood on the head? */
+export const hatted = (l: Look): boolean => kindOf(l.hair) === undefined;
+/** What can be seen, whatever the numbers behind it say: the covering, or else the hair, also below a hat. */
+export const hairKind = (l: Look): string => {
+  const [on, under] = [kindOf(l.hair), kindOf(l.under)];
+  return on === 'covered' || (l.under && under === 'covered') ? 'covered' : (on ?? under)!;
+};
 /** Their own hair, under whatever they wear. */
-export const maneKind = (l: Look): string => KINDS[l.mane ?? 'none']!;
-export const covered = (l: Look): boolean => hairKind(l).startsWith('headscarf');
+export const maneKind = (l: Look): string => kindOf(l.mane)!;
+export const covered = (l: Look): boolean => hairKind(l) === 'covered';
 
 export const TRAITS: Readonly<Record<string, (l: Look) => string>> = {
   'skin tone (0 lightest)': (l) => `${tone(l)}`,
@@ -136,8 +160,10 @@ export const TRAITS: Readonly<Record<string, (l: Look) => string>> = {
   age: (l) => l.age,
   'body': (l) => (l.girth > 1.14 ? 'broad' : l.girth < 0.97 ? 'slim' : 'middling'),
   'hair, under any hat': maneKind,
-  'on the head': hairKind,
+  'hair that shows, also below hats, or a covering': hairKind,
+  'hat, helmet or hood': (l) => (hatted(l) ? 'yes' : 'no'),
   'hair or hat': (l) => l.hair ?? 'none',
+  'below it': (l) => l.under ?? 'nothing',
   face: (l) => l.face ?? 'bare',
   'clothes below the waist': (l) => (l.skirt === null || l.skirt === 'jacket' ? 'trousers or shorts' : l.skirt === 'mini' || l.skirt === 'knee' || l.skirt === 'long' ? 'skirt or dress' : l.skirt),
   aid: (l) => l.aid,
@@ -165,8 +191,10 @@ const COLUMNS: readonly [string, (s: Soul) => boolean][] = [
   ['medium', (s) => shade(s.look) === 'medium'],
   ['deep', (s) => shade(s.look) === 'deep'],
   ['curly, coiled, braided', (s) => ['curly', 'coiled', 'braided'].includes(maneKind(s.look))],
+  ['the same, visible', (s) => ['curly', 'coiled', 'braided'].includes(hairKind(s.look))],
   ['covered', (s) => covered(s.look)],
   ['broad', (s) => s.look.girth > 1.14],
+  ['child', (s) => s.look.age === 'child'],
   ['old', (s) => s.look.age === 'old'],
   ['wheelchair', (s) => s.look.aid === 'wheelchair'],
   ['any aid', (s) => s.look.aid !== 'none'],

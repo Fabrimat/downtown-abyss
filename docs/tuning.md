@@ -137,7 +137,9 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 
 A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
 
-How often each gender expression, skin tone, hair style and covering is seen is set at the top of `wardrobe.ts` (`MANES`, `COVERS`) and in `dress()`. Everybody's traits have numbers of their own: a new trait gets a new one, and nothing about who somebody is may depend on the job or the place. `tests/variety.test.ts` counts the people of a few cities and fails if a job, an activity or a place leans one way; `tests/census.ts` does the counting. A new hair piece may not have more triangles than the largest one there is, because everybody pays for that.
+How often each gender expression, skin tone, hair style and covering is seen is set at the top of `wardrobe.ts` (`MANES`, `COVERS`) and in `dress()`. Everybody's traits have numbers of their own: a new trait gets a new one, and nothing about who somebody is may depend on the job or the place. `tests/variety.test.ts` counts the people of a few cities and fails if a job, an activity or a place leans one way; `tests/census.ts` does the counting. A new hair piece may not have more triangles than the largest one there is, because everybody pays for that. It also needs a line in `MANE` that says what is left of it below a hat (`PIECES.under`, at most `LEFT` triangles) and which kippah lies on it.
+
+Old people are found at every job (`GREY` in `sim/folk.ts`), and wheelchairs wherever they can go: `WHEELS`, `CHAIRED`, `ROUGH` and `STEEP` in the same file list the jobs, activities, places and slopes.
 
 Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spec.ts` draws a sheet of figures and scenes from the game into `shots/`. `FOLK=street,camp` picks some of the scenes, `COST=<file>` measures frames of ordinary play.
 
