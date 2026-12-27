@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { PERMITS } from '../src/permits';
+import { WORLD } from '../src/save';
 import { t } from './words';
 
 const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean }> = {
@@ -19,14 +20,14 @@ const shots = process.env['SHOTS'] !== undefined;
 
 const SAVE = {
   version: 1,
-  world: 5,
+  world: WORLD,
   taught: true,
   records: [
-    { score: 482_310, time: 900, radius: 21, city: 'Gravelton', world: 5 },
+    { score: 482_310, time: 900, radius: 21, city: 'Gravelton', world: WORLD },
     { score: 120_400, time: 610, radius: 9, city: 'Lower Subsidence-on-Sea', world: 3 },
-    { score: 9_310, time: 90, radius: 2, city: '', world: 5 },
+    { score: 9_310, time: 90, radius: 2, city: '', world: WORLD },
   ],
-  relaxed: [{ score: 96_400, time: 1500, radius: 12, city: '', world: 5 }],
+  relaxed: [{ score: 96_400, time: 1500, radius: 12, city: '', world: WORLD }],
   totals: { runs: 41, time: 30_000, meals: 60, downs: 3, corks: 1, bestRadius: 21, bestDay: 6, swallowed: { street: 900, people: 1400, animals: 60, nature: 500, vehicles: 300, rail: 4, buildings: 80, civic: 9 } },
   feats: { mutations: ['legs', 'dish', 'lungs', 'jaw', 'crowd'] },
   permits: Object.fromEntries(PERMITS.filter((_, k) => k % 3).map((p, k) => [p.id, 1 + (k % p.steps.length)])),
