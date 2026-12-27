@@ -48,11 +48,14 @@ const SHOTS: Shot[] = [
   { name: 'rows-wide', seed: 7, at: [-30, -4], size: WIDE, zoom: 1.15 },
   { name: 'alley', seed: 11, at: [-3, 99], size: TALL, zoom: 1.15 },
   { name: 'houses', at: [-62, -81], size: TALL, zoom: 1.15 },
+  { name: 'corner', at: [-62, -84], size: TALL, zoom: 1.15 },
   { name: 'tree', at: [-62, -81], size: TALL, zoom: 1.15, by: [-2.6, 0.5] },
   { name: 'tree-front', at: [-62, -81], size: TALL, zoom: 1.15, by: [0, -2.2] },
   { name: 'middle', at: [25, 19], size: TALL, zoom: 1.15, mass: 300 },
   { name: 'large', at: [25, 19], size: TALL, zoom: 1.15, mass: 5000 },
   { name: 'large-street', at: [85, 73], size: WIDE, zoom: 1.15, mass: 5000 },
+  { name: 'beside', at: [25, 42], size: WIDE, zoom: 1.15, mass: 5000 },
+  { name: 'quay', seed: 7, at: [-1127, -469], size: WIDE, zoom: 1.15, mass: 2500 },
   { name: 'snow', seed: 7, at: [-196, -588], size: WIDE, zoom: 1.15, mass: 500, season: 'winter', level: 'ultra', clock: 30 },
 ];
 
