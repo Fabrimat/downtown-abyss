@@ -193,6 +193,57 @@ test('actions do something, and neither the records nor the run that was left no
   await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
 });
 
+test('the city can be looked at from elsewhere, and a thing that was put there tells what it is', async ({ page }) => {
+  const faults: string[] = [];
+  page.on('pageerror', (e) => faults.push(e.message));
+  await page.goto(`./?dev&${OPTIONS}`);
+  await play(page);
+  await unfold(page);
+
+  await tab(page, 'World');
+  await panel(page).getByRole('combobox', { name: 'Thing to put here' }).selectOption('car');
+  await panel(page).getByRole('button', { name: 'Put', exact: true }).tap();
+  await expect(panel(page)).toContainText('does not count');
+
+  await tab(page, 'Views');
+  // Every drawing at once, and none of them fails.
+  for (const name of ['Roads and lanes', 'Ways and aims', 'Railway sections', 'Collision shapes', 'Loaded squares', 'Food', 'Height', 'Camera check', 'Soft patches']) {
+    await panel(page).getByRole('checkbox', { name }).check();
+  }
+  await page.waitForTimeout(500);
+  await expect(panel(page)).not.toContainText('one of them failed');
+  await expect(panel(page)).toContainText('draw calls');
+
+  // A finger on the picture moves the free camera.
+  const eye = (): Promise<number> => read(page, (a) => (a as unknown as { view: { camera: { position: { x: number } } } }).view.camera.position.x);
+  const free = panel(page).getByRole('checkbox', { name: 'On', exact: true });
+  await free.check();
+  await page.waitForTimeout(300);
+  const before = await eye();
+  await page.mouse.move(300, 300);
+  await page.mouse.down();
+  await page.mouse.move(100, 300, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await eye()) - before)).toBeGreaterThan(1);
+  await free.uncheck();
+
+  // The car is where it was put, and a tap on it says so.
+  await panel(page).getByRole('checkbox', { name: 'Tap to look' }).check();
+  await expect(panel(page)).toContainText('Tap a thing in the city');
+  await page.waitForTimeout(300);
+  const [x, y] = await read(page, (a) => {
+    const { game, view } = a as unknown as { game: { world: { strays: { x: number; y: number; z: number; arch: { key: string; h: number } }[] } }; view: { project(x: number, y: number, z: number, out: { x: number; y: number }): boolean } };
+    const o = game.world.strays.filter((s) => s.arch.key === 'car').pop()!;
+    const at = { x: 0, y: 0 };
+    view.project(o.x, o.y + o.arch.h / 2, o.z, at);
+    return [at.x, at.y];
+  });
+  await page.touchscreen.tap(x!, y!);
+  await expect(panel(page)).toContainText('(car, vehicles)');
+  await expect(panel(page)).toContainText('it was put or left here');
+  expect(faults).toEqual([]);
+});
+
 test('the settings turn the tools off and on where they are known', async ({ page }) => {
   await page.goto(`./?dev&${OPTIONS}`);
   await expect(page.locator('#dev-tools')).toHaveCount(1);
