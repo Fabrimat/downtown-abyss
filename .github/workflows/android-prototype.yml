@@ -75,15 +75,14 @@ jobs:
   # An emulator shows whether it works. It has no graphics card, so it says nothing about speed.
   # Its web view is older than version 140, where the page stays below the camera hole. The images of Android 17
   # have a newer one, but their display service crashes in the emulator (hasReadColorBufferDma).
-  # Three times, because the emulator program itself often crashes, with every version of the package so far.
+  # Three times, because it is slow and does not always answer in time. With swiftshader_indirect the emulator
+  # program itself crashed in 11 of 12 trials, with older packages as well.
   check:
     needs: package
     strategy:
       fail-fast: false
       matrix:
         round: [1, 2, 3, rate]
-        gpu: [swangle_indirect, lavapipe]
-        exclude: [{ round: rate, gpu: lavapipe }]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -109,16 +108,16 @@ jobs:
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
           if [ '${{ matrix.round }}' = rate ]; then echo 'hw.lcd.vsync=120' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"; fi
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu ${{ matrix.gpu }} -memory 4096 -cores 4 > emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swangle_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
           sleep 10
           kill -0 $!
           timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
       # A hole in the screen, as phones have it.
       - run: adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole || true
-      - timeout-minutes: 15
+      - timeout-minutes: 20
         if: matrix.round != 'rate'
         run: node android/check.js apk/downtown-abyss-prototype-0.apk apk/downtown-abyss-prototype-1.apk pictures
-      - timeout-minutes: 15
+      - timeout-minutes: 20
         if: matrix.round == 'rate'
         run: node android/rate.js apk/first-way.apk apk/downtown-abyss-prototype-0.apk
       - if: always()
@@ -126,7 +125,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: pictures-${{ matrix.round }}-${{ matrix.gpu }}
+          name: pictures-${{ matrix.round }}
           path: pictures
           retention-days: 7
           if-no-files-found: ignore

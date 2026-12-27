@@ -48,9 +48,12 @@ async function tapText(pattern) {
   const at = await until(String(pattern), () => {
     // Fails while windows are still moving.
     const all = shell('rm -f /sdcard/window.xml; uiautomator dump /sdcard/window.xml > /dev/null 2>&1; cat /sdcard/window.xml 2> /dev/null || true');
-    const node = all.match(/<node [^>]*>/g)?.find((n) => pattern.test(n.match(/ text="([^"]*)"/)?.[1] ?? ''));
-    return node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)?.slice(1).map(Number);
-  });
+    const place = (p) => all.match(/<node [^>]*>/g)?.find((n) => p.test(n.match(/ text="([^"]*)"/)?.[1] ?? ''))?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)?.slice(1).map(Number);
+    // "Files isn't responding": the emulator is slow. It comes back.
+    const slow = place(/isn't responding$/) && place(/^wait$/i);
+    if (slow) shell(`input tap ${(slow[0] + slow[2]) >> 1} ${(slow[1] + slow[3]) >> 1}`);
+    return slow ? null : place(pattern);
+  }, LONG);
   shell(`input tap ${(at[0] + at[2]) >> 1} ${(at[1] + at[3]) >> 1}`);
 }
 
@@ -144,8 +147,11 @@ async function play() {
   await button(page, 'Keep eating').waitFor({ state: 'detached' });
   check('back goes on with it', true);
 
-  // The web view writes to disk a little later. How much later is measured further down.
-  await wait(15_000);
+  // The web view writes to disk later, but at the latest when the game goes to the background. See further down.
+  await wait(5000);
+  shell('input keyevent KEYCODE_HOME');
+  await until('the launcher', () => !front().includes(PKG));
+  await wait(3000);
   await close();
   const plain = await direct();
   // The game makes its sound at the first touch, so this is in time.
@@ -188,6 +194,26 @@ async function play() {
     await wait(1000);
   }
   console.log(`      a save, then out of the app and killed after: ${lasts.join(', ')}`);
+
+  // The same without leaving the game, as in a crash. The web view waits longer the more was written before.
+  const sudden = [];
+  for (const [writes, seconds] of [[1, 15], [6, 15], [6, 60]]) {
+    let app = await direct();
+    await wait(5000);
+    for (let n = 1; n <= writes; n++) {
+      await app.run(`localStorage.setItem('probe', 'sudden ${writes} ${seconds} ${n}')`);
+      await wait(6000);
+    }
+    await app.run(`localStorage.setItem('probe', 'sudden ${writes} ${seconds} last')`);
+    await wait(seconds * 1000);
+    app.close();
+    await close();
+    app = await direct();
+    sudden.push(`${writes} writes before, ${seconds} s: ${(await app.run(`localStorage.getItem('probe')`)) === `sudden ${writes} ${seconds} last` ? 'kept' : 'lost'}`);
+    app.close();
+    await close();
+  }
+  console.log(`      a save, then killed in front: ${sudden.join('; ')}`);
 
   await close();
   adb('install', '-r', second);
