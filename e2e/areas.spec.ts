@@ -34,6 +34,21 @@ const SCENES: Scene[] = [
   { name: 'fish', find: 'fishgrill', by: [0, 12], mass: 200, clock: 30 },
   { name: 'diner', find: 'diner', by: [0, 12], mass: 200, clock: 30 },
   { name: 'food-map', find: 'garland', nth: 4, mass: 300, map: 1 },
+  { name: 'power', find: 'turbinehall', by: [10, 8], mass: 6000, size: WIDE, clock: 30 },
+  { name: 'landfill', find: 'compactor', by: [8, 8], mass: 4000, size: WIDE, clock: 30 },
+  { name: 'site', find: 'towercrane', mass: 2000, size: WIDE, clock: 30 },
+  { name: 'hospital', find: 'hospital', by: [0, 8], mass: 2500, size: WIDE, clock: 30 },
+  { name: 'precinct', find: 'policestation', by: [0, 8], mass: 2000, size: WIDE, clock: 30 },
+  { name: 'firestation', find: 'firehouse', by: [0, 8], mass: 2000, size: WIDE, clock: 30 },
+  { name: 'prison', find: 'prisongate', mass: 6000, size: WIDE, clock: 30 },
+  { name: 'school', find: 'school', by: [0, 8], mass: 2500, size: WIDE, clock: 30 },
+  { name: 'sports', find: 'scoreboard', by: [-20, 0], mass: 5000, size: WIDE, clock: 30 },
+  { name: 'cemetery', find: 'crypt', mass: 2500, size: WIDE, clock: 30 },
+  { name: 'airfield', find: 'controltower', mass: 7000, size: WIDE, clock: 30 },
+  { name: 'walled', find: 'belfry', mass: 3000, size: WIDE, clock: 30 },
+  { name: 'alpine', find: 'onionchurch', mass: 3000, size: WIDE, clock: 30 },
+  { name: 'yule', find: 'yuletree', mass: 3000, size: WIDE, clock: 30 },
+  { name: 'yule-night', find: 'yuletree', mass: 600, clock: 135 },
 ];
 
 interface Hook {

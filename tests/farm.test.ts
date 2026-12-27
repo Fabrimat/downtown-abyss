@@ -191,7 +191,8 @@ describe('life on the fields', () => {
     expect(moved).toBeGreaterThan(3);
   });
 
-  test('animals have room to walk, and the rows of the machines are free', () => {
+  // Cuts four whole cities, which takes its time on a busy machine.
+  test('animals have room to walk, and the rows of the machines are free', { timeout: 120_000 }, () => {
     let beastsSeen = 0;
     let machines = 0;
     let cramped = 0;
