@@ -120,16 +120,16 @@ test('what drives or floats opens as well', () => {
 });
 
 test('a large hole has to be covered more than a small one, and what it can swallow never opens', () => {
-  /** The smallest share that opens a tower which comes closer from the side. */
-  const least = (r: number): number => {
-    for (let x = r + ARCH.tower.w; x > 0; x -= r / 20) {
-      const o = place('tower', x, south('tower', r));
+  /** The smallest share that opens a building which comes closer from the side. */
+  const least = (r: number, key: ArchKey): number => {
+    for (let x = r + ARCH[key].w; x > 0; x -= r / 20) {
+      const o = place(key, x, south(key, r));
       const { curtain } = scene(r, o);
       if (curtain.at(o) > 0) return curtain.covered;
     }
     return Infinity;
   };
-  const [small, large] = [least(1), least(9)];
+  const [small, large] = [least(1, 'house'), least(9, 'tower')];
   expect(small).toBeGreaterThanOrEqual(0.3);
   expect(small).toBeLessThan(0.4);
   expect(large).toBeGreaterThanOrEqual(0.45);
@@ -139,6 +139,32 @@ test('a large hole has to be covered more than a small one, and what it can swal
   const { curtain, run } = scene(9, house);
   run(1);
   expect(curtain.at(house)).toBe(0);
+});
+
+test('a tower that reaches up to the camera goes as a whole, and comes back once the camera has left it', () => {
+  // Beside the hole, so it covers nothing. The camera stands right next to its upper floors.
+  const o = place('tower', 0, 0);
+  const lens = new Lens(land);
+  lens.cut({ x: 0, z: 0, r: 1, vx: 0, vz: 0 });
+  lens.follow({ x: 0, z: 0, r: 1, vx: 0, vz: 0 }, 0, 16 / 9);
+  Object.assign(o, { x: 1.5 + ARCH.tower.w / 2, z: lens.z });
+  const { curtain, run } = scene(1, o);
+  expect(lens.y).toBeLessThan(ARCH.tower.h);
+  expect(curtain.gone(o)).toBe(1);
+  expect(curtain.at(o)).toBe(0);
+  expect(curtain.covered).toBe(0);
+  // A little further away than where it goes it stays away, or it would come and go at that line.
+  o.x += 4 - 0.1;
+  run(1);
+  expect(curtain.gone(o)).toBe(1);
+  expect(scene(1, o).curtain.gone(o)).toBe(0);
+  // A jump of more than 4 m would be another tower.
+  o.x += 3.5;
+  run(1 / 60);
+  expect(curtain.gone(o)).toBeGreaterThan(0.9);
+  run(1);
+  expect(curtain.gone(o)).toBe(0);
+  expect(curtain.panes.length).toBe(0);
 });
 
 test('what tips over or has been swallowed closes', () => {
@@ -153,4 +179,36 @@ test('what tips over or has been swallowed closes', () => {
   o.slot = -1;
   run(1 / 60);
   expect(curtain.panes.length).toBe(0);
+});
+
+test('a tower goes as well when it is too small to hide the hole', () => {
+  const { veil } = crowd('spire', []);
+  const r = veil.behind + 1;
+  const lens = new Lens(land);
+  lens.cut({ x: 0, z: 0, r, vx: 0, vz: 0 });
+  lens.follow({ x: 0, z: 0, r, vx: 0, vz: 0 }, 0, 16 / 9);
+  const o = place('spire', 0, 0);
+  // Tall enough to reach the camera of such a large hole.
+  o.sy = (lens.y + 10) / ARCH.spire.h;
+  Object.assign(o, { x: 1.5 + ARCH.spire.w / 2, z: lens.z });
+  const { curtain } = scene(r, o);
+  expect(curtain.gone(o)).toBe(1);
+  expect(curtain.at(o)).toBe(0);
+});
+
+test('the opening is small while a part of the hole can be seen, and large when it is covered', () => {
+  const whole = scene(1, place('house', 0, south('house', 1)));
+  whole.run(1);
+  expect(whole.curtain.covered).toBe(1);
+  expect(whole.curtain.need).toBeCloseTo(1, 1);
+  // Over the corner of the house.
+  for (let x = ARCH.house.w; x > 0; x -= 0.05) {
+    const { curtain, run } = scene(1, place('house', x, south('house', 1)));
+    run(1);
+    if (curtain.covered < 0.45) continue;
+    expect(curtain.covered).toBeLessThan(0.65);
+    expect(curtain.need).toBeLessThan(0.05);
+    return;
+  }
+  expect.unreachable();
 });
