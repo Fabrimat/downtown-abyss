@@ -891,7 +891,7 @@ button {
   background: rgb(38 26 63 / 0.45);
 }
 
-.season .icon svg {
+.season:not(.tile) .icon svg {
   display: block;
   width: 1.25rem;
   height: 1.25rem;
