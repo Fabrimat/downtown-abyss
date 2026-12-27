@@ -33,6 +33,52 @@ const show = (page: Page, note: GuideNote): Promise<void> =>
     });
   }, note);
 
+test('the play view drawn ahead behind the title cannot be reached or heard', async ({ page }) => {
+  await page.addInitScript(() => {
+    const seen = { ahead: 0, open: 0 };
+    Object.assign(window, { seen });
+    new MutationObserver(() => {
+      const hud = document.querySelector<HTMLElement>('.hud');
+      if (!hud || hud.hidden || !document.querySelector('.title')) return;
+      seen.ahead++;
+      if (!hud.inert || hud.getAttribute('aria-hidden') !== 'true') seen.open++;
+    }).observe(document, { subtree: true, childList: true, attributes: true });
+  });
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=60');
+  await expect.poll(() => page.evaluate(() => (window as never as { seen: { ahead: number } }).seen.ahead)).toBeGreaterThan(0);
+  const hud = page.locator('.hud');
+  await expect(hud).toBeHidden();
+  expect(await page.evaluate(() => (window as never as { seen: { open: number } }).seen.open)).toBe(0);
+  await page.getByRole('button', { name: t('title.start') }).click();
+  await expect(hud).toBeVisible();
+  await expect(hud).not.toHaveAttribute('inert', /.*/);
+  await expect(hud).not.toHaveAttribute('aria-hidden', /.*/);
+});
+
+test('the focus shows in both of its colours on every button of a run', async ({ page }) => {
+  await page.addInitScript(() => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, taught: true, settings: { motion: 'reduced' } })));
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=60');
+  await page.getByRole('button', { name: t('title.start') }).click();
+  await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
+  // Only a key shows the focus.
+  await page.keyboard.press('Shift');
+  const plain = await page.evaluate(() => {
+    const yellow = document.body.appendChild(document.createElement('i'));
+    yellow.style.color = 'var(--yellow)';
+    const want = getComputedStyle(yellow).color;
+    yellow.remove();
+    return [...document.querySelectorAll<HTMLElement>('.hud button')]
+      .filter((b) => b.checkVisibility())
+      .filter((b) => {
+        b.focus();
+        const s = getComputedStyle(b);
+        return s.outlineStyle !== 'solid' || !s.boxShadow.includes(want);
+      })
+      .map((b) => b.className);
+  });
+  expect(plain).toEqual([]);
+});
+
 for (const [name, size, big] of [
   ['a phone', { width: 390, height: 844 }, false],
   ['a phone on its side', { width: 844, height: 390 }, false],
@@ -86,7 +132,8 @@ for (const [name, size, big] of [
     });
     await expect(page.locator('.notice')).toBeVisible();
     await expect(slip).toBeHidden();
-    await expect(slip).toBeVisible();
+    // News ages by a quarter of a second at most with every picture, and a machine without a graphics card draws few.
+    await expect(slip).toBeVisible({ timeout: 90_000 });
     // The way out is a fingertip wide and does not steer.
     const out = page.getByRole('button', { name: t('hud.skip') });
     const box = (await out.boundingBox())!;

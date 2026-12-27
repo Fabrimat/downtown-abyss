@@ -891,6 +891,11 @@
   }
 }
 
+/* The shadow of a button gives way to the focus, or one of its two colours would be missing. */
+.hud button:focus-visible:focus-visible {
+  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+}
+
 /* A screen on a desk is further away. */
 @media (min-width: 1100px) and (min-height: 700px) {
   .alarm {
@@ -914,6 +919,10 @@
   .hud .pause {
     top: calc(var(--top) / 1.25);
     right: calc(var(--right) / 1.25);
+  }
+
+  .hud .fresh {
+    top: calc(var(--top) + var(--touch) * 1.25 + var(--gap-2));
   }
 
   .bottom {
