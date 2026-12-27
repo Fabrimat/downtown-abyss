@@ -118,6 +118,8 @@ for (const [size, mass, at] of [
   ['large', 9000, '60,60'],
 ] as const) {
   test(`on the hole, ${size}`, async ({ browser }) => {
+    // Fifty pictures, one after the other.
+    test.setTimeout(900_000);
     const context = await browser.newContext({ viewport: { width: 420, height: 420 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
     const errors: string[] = [];

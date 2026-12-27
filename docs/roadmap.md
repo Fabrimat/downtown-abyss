@@ -13,7 +13,7 @@ What is planned, in this order. Every stage ends with something that can be play
 | 7 | New people: better models, clothes that suit the place and the work, a natural walk, things in their hands and things to do | In review |
 | 8 | Achievements, and a way to take all progress to another device | In review |
 | 9 | Ambulances, police and fire engines that come for a reason, and something to look out for away from the roads and on the water | In review |
-| 10 | Many more mutations, with rarities, upgrades and a collection | In progress |
+| 10 | Many more mutations, with rarities, upgrades and a collection | In review |
 | 11 | Seasons: every run begins in the next one | Prototype |
 | 12 | Harbour and shores: ports, a fishing village, a marina, beaches | Planned |
 | 13 | Trains and stations: working switches, branches, tunnels, several kinds of trains, from a halt to a terminal | Planned |
