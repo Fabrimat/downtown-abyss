@@ -552,12 +552,12 @@ test('settings are kept', async ({ page }) => {
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await page.getByText(t('settings.big')).tap();
   await page.getByLabel(t('settings.city')).fill('Gravelton');
-  await page.getByLabel(t('settings.quality')).selectOption('low');
+  await page.getByLabel(t('settings.quality'), { exact: true }).selectOption('low');
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(page.getByLabel(t('settings.city'))).toHaveValue('Gravelton');
-  await expect(page.getByLabel(t('settings.quality'))).toHaveValue('low');
+  await expect(page.getByLabel(t('settings.quality'), { exact: true })).toHaveValue('low');
   await expect(page.getByLabel(t('settings.big'))).toBeChecked();
 });
 
@@ -579,7 +579,7 @@ test('the camera moves at once while its distance is chosen, and stays there', a
   await slider.fill('90');
   await expect.poll(dist).toBeLessThan(usual * 0.8);
   // The rest of the page comes back once the slider is left alone.
-  await expect(page.getByLabel(t('settings.quality'))).toBeVisible();
+  await expect(page.getByLabel(t('settings.quality'), { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(slider).toHaveValue('90');
@@ -589,7 +589,7 @@ test('the slider for the camera follows the graphics', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
   const slider = page.getByLabel(t('settings.distance'));
-  const graphics = page.getByLabel(t('settings.quality'));
+  const graphics = page.getByLabel(t('settings.quality'), { exact: true });
   const line = page.locator('.line', { hasText: t('settings.distance') });
   await graphics.selectOption('low');
   await expect(slider).toHaveAttribute('max', '125');

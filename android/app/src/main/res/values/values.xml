@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Abyss prototype</string>
+    <string name="measure_medium">Measure, medium</string>
+    <string name="measure_steady">Measure, 60 per second</string>
+    <string name="measure_high">Measure, high</string>
+    <color name="start">#e2f1df</color>
+    <color name="grass">#8fb46b</color>
+    <style name="Game" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/start</item>
+    </style>
+</resources>

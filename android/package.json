@@ -1,0 +1,14 @@
+{
+  "name": "downtown-abyss-android",
+  "private": true,
+  "description": "Prototype: the web game in an Android app shell.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "sync": "node sync.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1"
+  }
+}

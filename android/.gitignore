@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+node_modules/
+# Copied in by sync.js
+app/src/main/assets/public/
+app/src/main/assets/licences-shell.txt
+app/src/main/res/drawable-nodpi/

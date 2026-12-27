@@ -10,6 +10,7 @@ src/audio     which sounds are played, when and how loud
 src/ui        menus and heads-up display, plain DOM
 src/lang      everything there is to read, in every language
 src/main.ts   wires everything together and runs the frame loop
+src/dev       developer tools, only loaded with ?dev, see tools.md
 ```
 
 `src/sim` never imports three.js or touches the DOM. It runs in Node, which is how the unit tests and the balance test play whole runs in seconds.
@@ -146,6 +147,8 @@ People are drawn apart from everything else:
 
 What is worn can be shown on the rim, with a switch in the settings that is off by default: `charms.ts` merges one small model per mutation into at most three meshes, rebuilt only when something is added, and the shader lifts them onto the land. The icons are single paths in `ui/mutations.ts`.
 
+`rehearsal.ts` draws whatever waits hidden, such as the barrier of a level crossing, once before the first picture behind the title. A change of quality makes new shaders, and then they follow one in each picture. Every thing is drawn alone, right before the real picture covers it. Direct3D finishes a program only when it is drawn with for the first time, which stopped the game for up to 0.2 s in the middle of a run.
+
 Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, so precision is the same at any distance. The far edge of the loaded city is hidden by fog in the colour of the sky.
 
 `quality.ts` has four levels that change resolution, shadow size, crowd density, particles and water. In automatic mode the governor steps down after about a second and a half of slow frames, and does not return to a level that turned out too expensive. Each level also has a limit for the pixels of the whole picture, for very large screens.
@@ -165,6 +168,23 @@ Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, s
 `seasonal.ts` puts picnics, ice cream carts, piles of leaves or snowmen near trees when a chunk loads. They are no part of the plan. In the list of a chunk they come after everything that the plan put there, and their places are the same in every season, because eaten things are remembered by their number. Things only change with the season when their chunk loads again, out of sight. On the title nobody has seen them yet, so `World.redress` swaps them at once.
 
 `tintOf` in `ui/map.ts` gives the colours of the map a touch of the season when it opens.
+
+## The rich light
+
+High and Ultra can be drawn with a better light. It is a switch in the settings (`rich`), off from the start, and only counts when the level was chosen by hand: Automatic never uses it, because nobody has measured yet what it costs on real graphics cards. The code is loaded when it is asked for.
+
+- `surfaces.ts` says what things are made of. `furnish` gives every corner of a model four bytes: roughness, metal, varnish and a pattern such as tiles or leaves. They follow from the category and the colour, so a new model needs nothing. `dress` takes the shader of a material as `materials.ts` wrote it and replaces pieces of it. `undress` gives the old one back. If a piece cannot be found because `materials.ts` has changed, `tests/shaders.test.ts` names it.
+- `lustre.ts` draws a picture in steps: the sky into a small cube, twice a second; the pools of all lamps from above; the city into a buffer that knows more than white; dark corners, found from the distances; the glow of what is bright; and the finish. `LEVELS` in `quality.ts` says how much of it a level gets (`light`).
+
+It must never leave a broken picture behind:
+
+- All its programs are made and checked while the plain light goes on (`set` and `ready`). Only when every one is good, the materials change over, from one picture to the next.
+- A program that fails later, or a first picture of one flat colour, switches it off, and the plain picture is drawn in the same frame. `View.glow` says how it is doing, and the settings show it.
+- Before it is tried, a note is left in the memory of `picture.ts`, and taken back after three seconds of pictures. A page that finds such a note begins without it. So does one whose graphics card has stopped.
+
+`meter.ts` shows how long pictures take, and `timing.ts` turns that into the report that can be saved. Both are only loaded when somebody switches them on. The time between two pictures is never shorter than the screen allows, so the time on the graphics card says more, where the browser tells it.
+
+`npm run shots -- light` takes the same places in both lights, next to each other.
 
 ## The map
 
@@ -217,4 +237,4 @@ The ids, the names in `FEATS` and the steps are on the devices of the players: a
 
 ## Testing hooks
 
-Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `season=winter`, `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `nosw` (no service worker).
+Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `season=winter`, `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `light=1` or `light=0` (with or without the rich light, whatever the settings say), `nosw` (no service worker).

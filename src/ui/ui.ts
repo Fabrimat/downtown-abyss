@@ -4,6 +4,7 @@ import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type L
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
+import type { LightState } from '../render/quality';
 import { WORLD, type RunRecord, type Save, type Settings } from '../save';
 import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
@@ -20,6 +21,7 @@ import { lettering } from './lettering';
 import type { Goal } from './map';
 import { rarity, sticker } from './mutations';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
+import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { amountText, effectText, goalText, offlineText, tip, type Sounds } from './texts';
 
@@ -62,6 +64,10 @@ export interface Actions {
   install(): void;
   /** How far out the camera may stand on this device, see ZOOM. */
   farthest(): number;
+  /** How the new graphics are doing. */
+  light(): LightState;
+  /** Hands over the frame times as a text to share or as a file, if there are any. */
+  report(): Promise<'filed' | 'shared' | 'empty'>;
   /** Stamps that were given for older runs, once. */
   backlog(): Grant[];
   /** What the run in progress adds, if there is one. */
@@ -872,7 +878,7 @@ export class Ui {
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', changed: () => void): HTMLInputElement {
+  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'rich' | 'meter' | 'bigText' | 'hunger' | 'cards', changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -1113,7 +1119,7 @@ export class Ui {
       });
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
+    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'rich' | 'meter' | 'bigText' | 'hunger' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
     const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): HTMLSelectElement => {
       const i = el('select');
       for (const [v, text] of options) {
@@ -1147,7 +1153,30 @@ export class Ui {
       commit();
       // How far the camera may go depends on it.
       refit();
+      this.lightChanged();
     });
+    toggle(t('settings.rich'), 'rich', ' ');
+    const light = form.lastElementChild!.querySelector('small')!;
+    light.setAttribute('role', 'status');
+    this.lightChanged = () => {
+      light.textContent = t(`settings.rich_${this.actions.light()}`);
+    };
+    this.lightChanged();
+    toggle(t('settings.meter'), 'meter', t('settings.meter_note'));
+    const told = el('small', '', t('settings.report_note'));
+    told.setAttribute('role', 'status');
+    form.append(
+      el(
+        'div',
+        'line',
+        el('div', '', el('b', '', t('settings.report')), told),
+        this.button(matchMedia('(pointer: coarse)').matches && 'share' in navigator ? t('settings.report_share') : t('progress.file'), 'link', () => {
+          void this.actions.report().then((how) => {
+            told.textContent = how === 'filed' ? t('progress.filed') : how === 'empty' ? t('settings.report_empty') : t('settings.report_note');
+          });
+        }),
+      ),
+    );
     const city = el('input');
     city.type = 'text';
     city.maxLength = 24;
@@ -1175,6 +1204,8 @@ export class Ui {
     // Not in the middle of a run: that one would have to end first.
     if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
+    // Only where somebody has opened them before.
+    if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
   }
 
@@ -1253,6 +1284,9 @@ export class Ui {
     refit();
     return refit;
   }
+
+  /** Says in the settings what became of the new graphics. */
+  lightChanged: () => void = () => undefined;
 
   /** Brings the lines about playing offline up to date while the settings are open. */
   offlineChanged: () => void = () => undefined;

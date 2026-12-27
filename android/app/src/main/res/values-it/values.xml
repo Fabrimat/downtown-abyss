@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="measure_medium">Misura, media</string>
+    <string name="measure_steady">Misura, 60 al secondo</string>
+    <string name="measure_high">Misura, alta</string>
+</resources>

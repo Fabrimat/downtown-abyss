@@ -43,11 +43,13 @@ import { State, type Obj } from '../sim/world';
 import { Drift } from './drift';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
-import type { QualityLevel } from './quality';
+import type { Lustre } from './lustre';
+import type { LightState, QualityLevel } from './quality';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
+import { Rehearsal } from './rehearsal';
 import { Water } from './water';
 
 const REBASE = 1024;
@@ -152,11 +154,13 @@ export class View {
   charmsOn = false;
   /** Extra camera distance for the title screen. */
   orbit = 0;
+  /** Asked once the camera is in its place, to put it somewhere else. What is loaded still follows from its own place. */
+  eye: ((game: Game) => void) | null = null;
 
-  private readonly sun = new DirectionalLight(0xffffff, 2);
-  private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
+  readonly sun = new DirectionalLight(0xffffff, 2);
+  readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
   private readonly fill = new AmbientLight(0xffffff, 0);
-  private readonly fog = new Fog(0xffffff, 10, 100);
+  readonly fog = new Fog(0xffffff, 10, 100);
   private readonly hole = new Group();
   private readonly shaft: Mesh;
   private readonly ring: Mesh;
@@ -170,6 +174,7 @@ export class View {
   private readonly water = new Water();
   private readonly charms = new Charms();
   private readonly openings = new Openings(shaftMaterial(true));
+  private readonly rehearsal = new Rehearsal();
   private wake = 0;
   /** Open doors of buses, and the hazard lights of those who had an accident. */
   private readonly doorMesh: InstancedMesh;
@@ -221,6 +226,14 @@ export class View {
   private clock = 0;
   quality: QualityLevel;
   private shadowSize = 0;
+  /** The rich light. It is loaded when somebody asks for it. */
+  private lustre: Lustre | null = null;
+  private rich = false;
+  private fetching = false;
+  glow: LightState = 'off';
+  private glowTold: LightState = 'off';
+  /** Called when `glow` has changed. */
+  onLight: (s: LightState) => void = () => undefined;
 
   constructor(canvas: HTMLCanvasElement, quality: QualityLevel) {
     this.quality = quality;
@@ -403,6 +416,8 @@ export class View {
   }
 
   applyQuality(q: QualityLevel): void {
+    // Other waves are another program.
+    if (this.quality.waves !== q.waves) this.rehearsal.forget();
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
@@ -411,6 +426,7 @@ export class View {
       this.renderer.shadowMap.enabled = on;
       this.sun.castShadow = on;
       // Shadow code is compiled into the materials.
+      this.rehearsal.forget();
       this.scene.traverse((o) => {
         if (o instanceof Mesh && !Array.isArray(o.material)) o.material.needsUpdate = true;
       });
@@ -422,6 +438,63 @@ export class View {
       this.sun.shadow.map = null;
     }
     this.resize(this.width, this.height);
+    this.relight();
+  }
+
+  /** Asks for the rich light, or for the plain one. Only levels that can carry it get it. */
+  enrich(rich: boolean): void {
+    if (rich === this.rich) return;
+    this.rich = rich;
+    // Switched on again by hand: another try.
+    this.glow = 'off';
+    this.relight();
+  }
+
+  private relight(): void {
+    const level = this.rich && this.glow !== 'failed' ? this.quality.light : 0;
+    if (this.lustre) this.lustre.set(level);
+    else if (level > 0) void this.fetchLight();
+    if (level === 0 && this.glow !== 'failed') this.glow = 'off';
+    else if (level > 0 && !this.lit) this.glow = 'coming';
+  }
+
+  /** Until the rich light is here, or when it does not come, there is the plain one. */
+  private async fetchLight(): Promise<void> {
+    if (this.fetching) return;
+    this.fetching = true;
+    try {
+      const { Lustre } = await import('./lustre');
+      if (!Lustre.fits(this.renderer)) this.glow = 'failed';
+      else this.lustre = new Lustre(this);
+    } catch (e) {
+      console.warn('The rich light could not be loaded.', e);
+      this.glow = 'failed';
+    }
+    this.fetching = false;
+    this.relight();
+  }
+
+  /** Is the rich light on? */
+  get lit(): boolean {
+    return this.lustre?.on ?? false;
+  }
+
+  /** Draws the city, in the rich light if there is one and nothing is wrong with it. */
+  private expose(dt: number): void {
+    const { lustre } = this;
+    if (lustre && this.glow !== 'failed') {
+      if (lustre.ready() && lustre.draw(dt, this.dist, this.span)) this.glow = 'on';
+      else {
+        if (lustre.failed) {
+          this.glow = 'failed';
+          lustre.set(0);
+        }
+        this.draw();
+      }
+    } else this.draw();
+    if (this.glow === this.glowTold) return;
+    this.glowTold = this.glow;
+    this.onLight(this.glow);
   }
 
   resize(w: number, h: number): void {
@@ -443,6 +516,10 @@ export class View {
   restored(): void {
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+    this.rehearsal.forget();
+    // What the rich light had on the card is gone, and may be the reason for all this.
+    this.lustre?.forget();
+    this.lustre = null;
     this.applyQuality(this.quality);
   }
 
@@ -465,7 +542,9 @@ export class View {
     this.rebaseTo(game.hole.x, game.hole.z);
     this.aim(game, 0);
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
-    this.renderer.compile(this.scene, this.camera);
+    if (this.lustre?.on) this.lustre.compile();
+    else this.renderer.compile(this.scene, this.camera);
+    this.rehearsal.begin();
   }
 
   private rebaseTo(x: number, z: number): void {
@@ -745,6 +824,7 @@ export class View {
     // The camera looks north, so there is more to see on that side.
     this.stage.relief.follow(h.x, h.z - range * 0.12);
     this.water.place(h.r, range, this.stage.relief.wet);
+    this.eye?.(game);
   }
 
   private span = 60;
@@ -779,9 +859,13 @@ export class View {
     const lived = Math.max(0, game.time - this.lived);
     this.lived = game.time;
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+    // It is about the plain light. The rich one looks over its own programs.
+    if (!this.lit) this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();
-    this.renderer.render(this.scene, this.camera);
+    this.expose(dt);
   }
+
+  private readonly draw = (): void => this.renderer.render(this.scene, this.camera);
 
   private readonly a = new Color();
   private readonly b = new Color();

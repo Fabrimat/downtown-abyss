@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A long press on the icon shows them. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="measure_medium"
+        android:shortcutShortLabel="@string/measure_medium">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.fabrimat.abyss.MainActivity"
+            android:targetPackage="io.github.fabrimat.abyss.prototype">
+            <extra android:name="measure" android:value="medium" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="measure_high"
+        android:shortcutShortLabel="@string/measure_high">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.fabrimat.abyss.MainActivity"
+            android:targetPackage="io.github.fabrimat.abyss.prototype">
+            <extra android:name="measure" android:value="high" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:shortcutId="measure_steady"
+        android:shortcutShortLabel="@string/measure_steady">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.fabrimat.abyss.MainActivity"
+            android:targetPackage="io.github.fabrimat.abyss.prototype">
+            <extra android:name="measure" android:value="medium" />
+            <extra android:name="steady" android:value="true" />
+        </intent>
+    </shortcut>
+</shortcuts>

@@ -9,6 +9,7 @@ import { EARLY, number, onLanguage, pretend, speak, spoken, t, wanted } from './
 import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
 import { Installer, persist } from './offline';
+import type { Meter } from './meter';
 import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
 import { Governor, LEVELS } from './render/quality';
@@ -26,6 +27,7 @@ import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { LESSONS, areaNews, epitaph, lessons, news, seasonNews } from './ui/texts';
 import { Ui } from './ui/ui';
+import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
 
@@ -33,6 +35,33 @@ import { Updater } from './update';
 const PATIENCE = 4000;
 /** Seconds of play after which the run is kept again. */
 const KEEPING = 20;
+
+/** So many pictures in the rich light are enough to trust it. */
+const PROOF = 180;
+
+/** Gives the player a text as a file. */
+function hand(name: string, text: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
+
+/** Phones can send a text to any other app. Elsewhere, or when that does not work, it becomes a file. */
+async function share(name: string, text: string): Promise<'filed' | 'shared'> {
+  if (matchMedia('(pointer: coarse)').matches && 'share' in navigator) {
+    try {
+      await navigator.share({ text });
+      return 'shared';
+    } catch (e) {
+      // Thought better of it.
+      if ((e as Error).name === 'AbortError') return 'shared';
+    }
+  }
+  hand(name, text);
+  return 'filed';
+}
 
 type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
 
@@ -83,7 +112,7 @@ async function begin(): Promise<void> {
 async function boot(): Promise<void> {
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
-  const log = new PictureLog(siteStorage());
+  const log = new PictureLog(tools?.storage ?? siteStorage());
   const fail = async (reason: string): Promise<void> => {
     await begin();
     app.append(noPicture(troubleOf('WebGL2RenderingContext' in window, log.drawn), phone, reason));
@@ -98,6 +127,21 @@ async function boot(): Promise<void> {
     const q = save.settings.quality;
     return q === 'auto' ? LEVELS[governor.level]! : LEVELS.find((l) => l.name === q)!;
   };
+  /** Tests ask for the rich light with `light=1`, or hold it back with `light=0`. */
+  const asked = debug ? params.get('light') : null;
+  /** Only for levels chosen by hand: nobody has measured yet what it costs, so Automatic leaves it alone. */
+  const rich = (): boolean => (asked === null ? save.settings.rich && (save.settings.quality === 'high' || save.settings.quality === 'ultra') : asked === '1');
+  /** This device could not carry it. */
+  let refused = false;
+  const refuse = (): void => {
+    refused = true;
+    save.settings.rich = log.trial = false;
+    storeSave(shelf, save);
+  };
+  // The last page tried, and did not live to say that it went well.
+  if (log.trial) refuse();
+  /** Pictures in the rich light since it was tried. */
+  let proven = 0;
   try {
     view = new View(canvas, level());
   } catch (e) {
@@ -125,8 +169,17 @@ async function boot(): Promise<void> {
   /** Destination picked on the map. */
   let goal: Goal | null = null;
 
+  /** Frame times, when somebody wants to see them. What was measured stays when the display goes. */
+  let meter: Meter | null = null;
+
+  /** Between the pictures nothing can hold one up. */
+  let drawing = false;
+
   const buzz = (pattern: number | number[]): void => {
-    if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) navigator.vibrate(pattern);
+    if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) {
+      // Refused, for example before the first touch: it cost nothing.
+      if (navigator.vibrate(pattern)) meter?.did('vibration');
+    }
   };
 
   const spot = { x: 0, y: 0 };
@@ -481,6 +534,7 @@ async function boot(): Promise<void> {
     ui.title();
     // Nothing to lose here: the moment for a new version.
     updater.settle();
+    tools?.home();
   };
 
   /** The page is on its way out: it needs no picture any more and writes nothing that is old. */
@@ -513,7 +567,7 @@ async function boot(): Promise<void> {
       left = null;
       shelf.remove(RUN_KEY);
       settle(save);
-      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart() });
+      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart(), ...tools?.opening() });
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -537,6 +591,7 @@ async function boot(): Promise<void> {
       },
       from?.books,
     );
+    if (tools?.marked) ledger = null;
     view.orbit = 0;
     view.marksOn = save.settings.marks;
     ui.close();
@@ -623,6 +678,7 @@ async function boot(): Promise<void> {
       stored = writeKept(shelf, left);
     } else if (!left) save.open = null;
     storeSave(shelf, save);
+    if (drawing) meter?.did('saving');
     if (log.caution > 0) log.keep();
   };
 
@@ -633,7 +689,7 @@ async function boot(): Promise<void> {
     ledger?.close();
     ledger = null;
     save.open = left = null;
-    const { rank } = recordRun(save, run);
+    const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
@@ -757,6 +813,11 @@ async function boot(): Promise<void> {
       offline: () => ({ now: updater.copy.now, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
       install: () => void installer.ask(),
       farthest: () => level().zoom,
+      light: () => (refused && !rich() ? 'failed' : view.glow),
+      report: async () => {
+        const text = await meter?.report();
+        return text ? share('downtown-abyss-frame-times.txt', text) : 'empty';
+      },
       click: () => {
         sound.unlock();
         sound.play('click');
@@ -773,13 +834,7 @@ async function boot(): Promise<void> {
       },
       live: () => (ledger ? game : null),
       copyOut: () => pack(save, left),
-      fileOut: () => {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([pack(save, left)], { type: 'text/plain' }));
-        a.download = FILE_NAME;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-      },
+      fileOut: () => hand(FILE_NAME, pack(save, left)),
       read: unpack,
       bringIn: (by) => {
         if (!upToDate()) return;
@@ -825,8 +880,33 @@ async function boot(): Promise<void> {
     applySettings();
   };
 
+  let metered = false;
+  const measure = async (on: boolean): Promise<void> => {
+    if (on === metered) return;
+    metered = on;
+    meter?.show(on);
+    if (!on || meter) return;
+    try {
+      const { Meter } = await import('./meter');
+      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', by: params.has('fixed') ? 'fixed' : save.settings.quality === 'auto' ? 'automatic' : 'by hand', ratio: view.renderer.getPixelRatio(), width: canvas.width, height: canvas.height }), tools ? 'with the developer tools' : 'the normal game');
+      meter.show(metered);
+      // Whoever measures does not touch the screen, and it would go dark.
+      if (debug && params.has('meter')) void navigator.wakeLock?.request('screen').catch(() => undefined);
+    } catch {
+      metered = false;
+    }
+  };
+
   const applySettings = (): void => {
     const s = save.settings;
+    // `meter` measures without the switch, so that two devices or browsers are easily compared.
+    void measure(s.meter || (debug && params.has('meter')));
+    // Another level brings other programs, so it is on trial again.
+    if (rich() && (view.glow !== 'on' || view.quality !== level())) {
+      log.trial = true;
+      proven = 0;
+    }
+    view.enrich(rich());
     sound.volumes(s);
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
@@ -885,6 +965,8 @@ async function boot(): Promise<void> {
   window.addEventListener('pagehide', (e) => {
     leaving = true;
     keep();
+    // It did not die, somebody left.
+    log.trial = false;
     if (!e.persisted) view.release();
   });
   // The browser had put the page aside as it was, and brings it back.
@@ -902,7 +984,10 @@ async function boot(): Promise<void> {
     e.preventDefault();
     lost = true;
     const before = log.caution > 0;
-    const next = save.settings.quality !== 'auto' ? 'chosen' : governor.level > 0 && !document.hidden ? 'simpler' : null;
+    const dear = rich() && !document.hidden;
+    const next = dear ? 'simpler' : save.settings.quality !== 'auto' ? 'chosen' : governor.level > 0 && !document.hidden ? 'simpler' : null;
+    // The rich light asks the most of the card. It has to be switched on again by hand.
+    if (dear) refuse();
     // Phones take the picture away from hidden pages. That is no fault.
     if (!document.hidden) {
       log.broke();
@@ -924,6 +1009,7 @@ async function boot(): Promise<void> {
     lost = false;
     last = 0;
     view.restored();
+    meter?.restored();
     applySettings();
   });
 
@@ -977,15 +1063,25 @@ async function boot(): Promise<void> {
     if (document.hidden) return;
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map') return;
-    const real = last === 0 ? 1 / 60 : (now - last) / 1000;
+    // The first picture after a pause has nothing to be compared with.
+    const fresh = last === 0;
+    const real = fresh ? 1 / 60 : (now - last) / 1000;
     last = now;
+    drawing = true;
     const t0 = performance.now();
-    const dt = clamp(real, 0.001, 0.05);
-    step(dt);
+    let dt = clamp(real, 0.001, 0.05);
+    if (tools) dt = tools.run(dt, step);
+    else step(dt);
     game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
+    if (metered) meter?.begin();
     view.render(game, mode === 'paused' ? 0 : dt);
+    if (metered) meter?.end();
     if (frames === 60) log.worked();
+    if (log.trial) {
+      proven = view.lit ? proven + 1 : 0;
+      if (proven > PROOF || view.glow === 'failed' || view.glow === 'off') log.trial = false;
+    }
     if (mode === 'play') {
       log.played(dt);
       ui.update(game, input.stick, ground);
@@ -996,7 +1092,9 @@ async function boot(): Promise<void> {
       }
       ui.heading(goal, game.hole, ground);
     }
+    drawing = false;
     const spent = performance.now() - t0;
+    if (metered && !fresh) meter?.tick(real, spent, mode === 'play');
     cpu += (spent - cpu) * 0.05;
     worst = Math.max(worst * 0.995, spent);
     frames++;
@@ -1007,6 +1105,28 @@ async function boot(): Promise<void> {
       game.lens.wish = distance();
     }
   };
+
+  view.onLight = () => ui.lightChanged();
+  tools?.attach({
+    app,
+    view,
+    save,
+    get game() {
+      return game;
+    },
+    get mode() {
+      return mode;
+    },
+    get city() {
+      return city;
+    },
+    start: () => start(),
+    keep,
+    unbook: () => {
+      ledger = null;
+    },
+    refit: applySettings,
+  });
 
   view.setLook(lookById(save.look));
   attract();
@@ -1075,4 +1195,4 @@ async function boot(): Promise<void> {
   if (!params.has('nosw')) updater.start();
 }
 
-void boot();
+launch(boot);
