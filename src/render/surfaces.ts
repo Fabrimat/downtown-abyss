@@ -471,7 +471,7 @@ function water(s: Shader): void {
   f = swap(
     f,
     'foam = max(foam, .5 * smoothstep(.09, .02, abs(d - .42 - beat)) * smoothstep(.25, .55, w1));',
-    /* glsl */ `float open_ = 1. - still(vWPos.xz);
+    /* glsl */ `float open_ = 1. - smoothstep(0., .5, still(vWPos.xz));
   float roll = fract(d * .62 + uTime * .1 + n * .7);
   float surf = smoothstep(0., .05, roll) * smoothstep(.42, .05, roll) * smoothstep(1.7, .35, d) * smoothstep(.22, .6, vnoise(p * 1.4 - uTime * .1));
   foam = max(foam, mix(.3 * smoothstep(.09, .02, abs(d - .42 - beat)) * smoothstep(.25, .55, w1), .75 * surf, open_));`,

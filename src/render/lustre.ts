@@ -451,6 +451,8 @@ export class Lustre {
   pause(): void {
     this.rest = REST;
     this.budget.again();
+    // Water must not mirror the place where the last run ended.
+    this.from.x = NaN;
   }
 
   /** Whether the next picture can be drawn. Until then every call does a little of what is left to do. */
@@ -746,8 +748,9 @@ export class Lustre {
     const hole = shared.uHole.value;
     this.paintLamps(night, hole.x, hole.y - reach * 0.15, reach);
 
-    // Dew at night, and melting snow.
-    light.uWet.value = Math.max(0.42 * night, 0.5 * clamp(climate.uSnow.value.x * 2, 0, 1));
+    // Dew at night, and slush while snow comes or goes. Under a closed cover it is dry.
+    const cover = clamp(climate.uSnow.value.x, 0, 1);
+    light.uWet.value = Math.max(0.42 * night, 2 * cover * (1 - cover));
     // The last picture is of no use after a jump, or when the scene has moved under it.
     light.uStride.value = this.from.equals(shared.uOrigin.value) ? [dist * 0.006, 0] : [0, 0];
     renderer.setRenderTarget(this.city);
