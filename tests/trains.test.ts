@@ -91,18 +91,40 @@ function spans(t: Train, line: Line): { dir: number; lo: number; hi: number }[] 
 
 describe('large stations', () => {
   test('tracks keep their distance from each other and from the platforms', () => {
+    const kinds = new Set<number>();
     let n = 0;
+    let beside = 0;
     for (const seed of SEEDS) {
       for (const l of yards(city(seed))) {
         const y = l.layout!;
         n++;
+        kinds.add(Math.abs(y.end));
+        // On the way through the two main tracks go on beside the others. At the end they are among them.
+        const main = y.end === 0 ? [1, -1] : [];
         for (let s = 60; s < l.length - 60; s += 4) {
           const at = y.lanes.filter((k) => s >= reach(l, k)[0] + 40 && s <= reach(l, k)[1] - 40).map((k) => aside(l, k, s, Math.sign(k.off)));
+          at.push(...main.map((dir) => aside(l, null, s, dir)));
           for (const [k, a] of at.entries()) for (const b of at.slice(k + 1)) expect(Math.abs(a - b)).toBeGreaterThan(4);
+        }
+        for (const d of y.decks) {
+          const [x, z, dx, dz] = along(l.pts, d.s);
+          // From one end of the platform to the other. It is straight, the tracks may bend a little.
+          for (let s = d.s - ARCH.platform.w / 2; s <= d.s + ARCH.platform.w / 2; s += 3) {
+            const [px, pz, ux, uz] = along(l.pts, s);
+            const at = y.lanes.filter((k) => s >= reach(l, k)[0] && s <= reach(l, k)[1]).map((k) => aside(l, k, s, Math.sign(k.off)));
+            at.push(...main.map((dir) => aside(l, null, s, dir)));
+            for (const a of at) {
+              const off = (pz + ux * a - z) * dx - (px - uz * a - x) * dz;
+              beside++;
+              expect(Math.abs(off - d.off) - ARCH.platform.d / 2 - WIDE, `city ${seed}, track ${a.toFixed(1)}, platform ${d.off}`).toBeGreaterThan(0.5);
+            }
+          }
         }
       }
     }
     expect(n).toBeGreaterThan(4);
+    expect(beside).toBeGreaterThan(500);
+    expect(kinds.size, 'stations on the way through and at the end').toBe(2);
   });
 
   test('everything that stands there is known and has a colour', () => {
@@ -241,6 +263,7 @@ describe('large stations', () => {
     ['the hall', true],
     ['the stairs', false],
   ] as const)('people get off, and leave through %s', (_, terminal) => {
+    let looked = 0;
     for (const seed of SEEDS) {
       const line = yards(city(seed)).find((l) => (l.layout!.end !== 0) === terminal);
       if (!line) continue;
@@ -290,15 +313,50 @@ describe('large stations', () => {
         }
         off = Math.max(off, gone + got.size);
       }, ['trains', 'people']);
-      expect(halt, 'the train has called').not.toBeNull();
-      expect(off).toBeGreaterThan(1);
-      expect(gone, 'everybody has left').toBe(off);
-      expect(came.size).toBeGreaterThan(0);
-      expect(waited.size, 'who arrived has waited for a train').toBe(came.size);
-      return;
+      const here = `city ${seed}, ${x.toFixed(0)},${z.toFixed(0)}: `;
+      expect(halt, `${here}the train has called`).not.toBeNull();
+      expect(off, `${here}somebody got off`).toBeGreaterThan(1);
+      expect(gone, `${here}everybody has left`).toBe(off);
+      expect(came.size, `${here}somebody arrived`).toBeGreaterThan(0);
+      expect(waited.size, `${here}who arrived has waited for a train`).toBe(came.size);
+      looked++;
     }
-    throw new Error('no such station');
+    expect(looked, 'stations of this kind').toBeGreaterThan(0);
   });
+});
+
+test('long trains do not set out where others only join and buffers follow', () => {
+  let looked = 0;
+  for (const seed of SEEDS) {
+    const world = city(seed);
+    const trains = quiet(world, seed);
+    for (const node of new Set(rails(world).flatMap((l) => [l.a, l.b]))) {
+      if (Math.abs(node.x) > 2300 || Math.abs(node.z) > 2300 || node.lines.filter((l) => l.kind === 'rail').length !== 3) continue;
+      for (const line of node.lines) {
+        if (line.kind !== 'rail' || ways(line, node).length !== 1) continue;
+        // On from here to the very end, if there is no choice on the way.
+        let l = line;
+        let n = node;
+        let far = 0;
+        let ends = false;
+        while (far < 1500) {
+          world.plan.around(n.x - 1, n.z - 1, n.x + 1, n.z + 1);
+          const on = ways(l, n);
+          ends = on.length === 0;
+          if (on.length !== 1) break;
+          l = on[0]!;
+          n = l.a === n ? l.b : l.a;
+          far += l.length;
+        }
+        if (!ends) continue;
+        looked++;
+        const t = new Train();
+        inside(trains).put(t, MAKES.containers, line, line.b === node ? 1 : -1, Math.max(5, line.length - 60), 8);
+        expect(inside(trains).closes(t), `city ${seed}, ${node.x.toFixed(0)},${node.z.toFixed(0)}`).toBe(true);
+      }
+    }
+  }
+  expect(looked).toBeGreaterThan(0);
 });
 
 describe('a switch without its lamp', () => {
