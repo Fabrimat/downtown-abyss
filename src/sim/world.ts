@@ -410,7 +410,7 @@ export class World {
       chunk.objs.push(o);
       if (folk) {
         o.look = look;
-        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold);
+        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold, it.folk?.act);
         if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
         o.act = it.folk?.act ?? Act.Free;
       }

@@ -48,6 +48,13 @@ for (const [name, query, width, height] of [
   ['people/falls', 'scene=phases&level=ultra&who=6&clips=fall,fall,fall,fall,fall,rise', 1500, 1200],
   ['people/levels-near', 'scene=levels&force=near', 900, 700],
   ['people/levels-far', 'scene=levels&force=far', 900, 700],
+  ['people/crowd-day', 'scene=crowd&level=ultra', 1600, 1100],
+  ['people/crowd-night', 'scene=crowd&level=ultra&clock=135', 1600, 1100],
+  ['people/crowd-snow', 'scene=crowd&level=ultra&season=winter', 1600, 1100],
+  ['people/hair', 'scene=hair&level=ultra', 1400, 1300],
+  ['people/faces', 'scene=faces&level=ultra', 1600, 1000],
+  ['people/hair-close', 'scene=hair&level=ultra&only=afro,coils,cornrows,locs,braids,scarf,wrap,turban,kippah', 1600, 900],
+  ['people/shapes', 'scene=shapes&level=ultra', 1600, 900],
 ] as const) {
   test(name, async ({ page }) => {
     const errors = await open(page, query, width, height);

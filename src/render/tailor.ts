@@ -17,7 +17,7 @@ export const DYES = 12;
 /** Every colour there is, by name. Dyes are picked from these too. */
 export const COLOURS = {
   // Skin, light to dark.
-  skin0: 0xf6d3b8, skin1: 0xeebf9d, skin2: 0xe0a981, skin3: 0xcd9268, skin4: 0xb87a52, skin5: 0x9c6340, skin6: 0x7f4d31, skin7: 0x643a26, skin8: 0x4b2b1e,
+  skin0: 0xf6d3b8, skin1: 0xeebf9d, skin2: 0xe0a981, skin3: 0xcd9268, skin4: 0xb87a52, skin5: 0x9c6340, skin6: 0x824f32, skin7: 0x6a3e29, skin8: 0x543221,
   // Hair.
   black: 0x231d22, coffee: 0x3b2720, brown: 0x5d3d29, chestnut: 0x7d4a2b, ginger: 0xb7602c, sand: 0xc79a5b, blond: 0xe3c27c, ash: 0x8c857f, silver: 0xc4c1bd, snow: 0xebe8e3, plum: 0x8c3f74, teal: 0x2f8a92,
   // Cloth.
@@ -35,6 +35,11 @@ export const colourIndex = Object.fromEntries(COLOUR_NAMES.map((name, i) => [nam
 const fixed = (name: Colour): number => DYES + colourIndex[name];
 /** Lit by itself, in figures.ts. */
 export const SCREEN = fixed('screen');
+/**
+ * Parts of the face on the near body. They take their colour from the skin or the hair, and
+ * everybody has their own shape of them, see figures.ts. No dye and no colour is numbered as high.
+ */
+export const FEATURE = { nose: 250, white: 251, pupil: 252, brow: 253, mouth: 254 } as const;
 
 /** Height, radius to the side and to the front, middle to the side and to the front, how much higher the front is, bone, how much higher the left is. */
 type Ring = readonly [number, number, number, number?, number?, number?, number?, number?];
@@ -114,6 +119,13 @@ export class Shape {
     return this.tube(on, [[y, a, c, x, z], [y + h, a * taper, c * taper, x, z]], 4, paint, { top: paint, bottom: paint });
   }
 
+  /** Flat patch that looks to the front, around the given middle. */
+  quad(on: number, x: number, y: number, z: number, w: number, h: number, paint: number): this {
+    const at = (dx: number, dy: number): void => this.corner([x + (dx * w) / 2, y + (dy * h) / 2, z], [on, 0, 0], paint);
+    for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) at(dx, dy);
+    return this;
+  }
+
   /** Thin upright rod without ends. */
   rod(on: Hold, x: number, y: number, z: number, r: number, h: number, paint: number): this {
     return this.tube(on, [[y, r, r, x, z], [y + h, r, r, x, z]], 3, paint);
@@ -177,8 +189,10 @@ export function body(s: Shape): void {
   if (far) s.tube(HEAD, [[-0.02, 0.07, 0.07], [0.1, 0.14, 0.15], [0.27, 0.148, 0.154], [0.36, 0.07, 0.08]], 5, DYE.skin, { top: DYE.skin });
   else {
     s.tube(HEAD, [[0.025, 0.07, 0.085, 0, 0.014], [0.09, 0.132, 0.142], [0.19, 0.163, 0.17], [0.3, 0.15, 0.158], [0.375, 0.08, 0.09]], 8, DYE.skin, { top: DYE.skin, bottom: DYE.skin });
-    s.box(HEAD, 0, 0.125, 0.158, 0.036, 0.052, 0.045, DYE.skin, 0.7);
-    for (const x of [-0.06, 0.06]) s.box(HEAD, x, 0.187, 0.146, 0.03, 0.05, 0.02, fixed('ink'));
+    s.box(HEAD, 0, 0.125, 0.158, 0.036, 0.052, 0.045, FEATURE.nose, 0.7);
+    // The white of the eyes keeps them readable on every tone of skin.
+    for (const x of [-0.06, 0.06]) s.quad(HEAD, x, 0.212, 0.1575, 0.042, 0.034, FEATURE.white).quad(HEAD, x * 0.96, 0.21, 0.1592, 0.024, 0.033, FEATURE.pupil).quad(HEAD, x, 0.253, 0.159, 0.056, 0.014, FEATURE.brow);
+    s.quad(HEAD, 0, 0.096, 0.1405, 0.064, 0.022, FEATURE.mouth);
   }
 }
 
@@ -192,6 +206,8 @@ const less = (s: Shape, rings: readonly Ring[]): readonly Ring[] => (s.far ? rin
 const lathe = (s: Shape, rings: readonly Ring[], paint: Paint, more: Tube = {}): Shape => s.tube(HEAD, s.far && rings.length > 3 ? [rings[0]!, rings[rings.length >> 1]!, rings[rings.length - 1]!] : rings, s.far ? 5 : 8, paint, more);
 /** Leaves the face free: the front side, or the three in front. */
 const face = (s: Shape, wide: boolean, spans = 1) => (span: number, seg: number): boolean => span < (s.far ? 1 : spans) && (seg === 0 || (wide && !s.far && (seg === 1 || seg === 7)));
+/** The whole face of somebody whose head is wrapped, in the spans from `from` to `to`. */
+const opening = (s: Shape, from: number, to: number) => (span: number, seg: number): boolean => (s.far ? span === 0 && seg === 0 : span >= from && span <= to && (seg === 0 || seg === 1 || seg === 7));
 /** Hair at the sides and the back, below a hat. */
 const nape = (s: Shape): Shape => lathe(s, [[0.13, 0.166, 0.17, 0, -0.018, 0.07], [0.285, 0.172, 0.178, 0, -0.012]], DYE.hair, { gap: face(s, true) });
 /** Parted on the left. */
@@ -201,16 +217,48 @@ const crop = (s: Shape): Shape => lathe(s, CROP, DYE.hair, { top: DYE.hair });
 const mane = (s: Shape, low: number): Shape => s.tube(HEAD, s.far ? [[low, 0.11, 0.05, 0, -0.14], [0.27, 0.165, 0.09, 0, -0.09]] : [[low, 0.1, 0.035, 0, -0.14], [0.05, 0.155, 0.06, 0, -0.125], [0.27, 0.165, 0.09, 0, -0.09]], s.far ? 4 : 5, DYE.hair, { bottom: DYE.hair });
 const tress = (s: Shape, low: number, z: number): Shape => s.tube(HEAD, [[low, 0.018, 0.018, 0, z - 0.03], [0.16, 0.048, 0.044, 0, z], [0.3, 0.045, 0.045, 0, z + 0.065]], s.far ? 3 : 5, DYE.hair);
 const peak = (s: Shape, y: number, paint: number): Shape => s.box(HEAD, 0, y, 0.215, 0.21, 0.018, 0.14, paint, 0.92);
+/** Short hair close to the head. */
+const BUZZ: readonly Ring[] = [[0.2, 0.17, 0.176, 0, -0.004, 0.105], [0.305, 0.159, 0.167, 0, -0.003, 0.02], [0.386, 0.086, 0.096, 0, -0.003]];
+const buzz = (s: Shape): Shape => lathe(s, BUZZ, DYE.hair, { top: DYE.hair });
+/** One loc or braid, from where it leaves the head to where it ends. */
+const strand = (s: Shape, x: number, z: number, low: number, r: number): Shape => s.tube(HEAD, [[low, r * 0.8, r * 0.8, x * 1.16, z * 1.16], [0.27, r, r, x, z]], 3, DYE.hair);
+/** Ropes of hair around the sides and the back. From far away they are one mass. */
+const strands = (s: Shape, low: number, r: number, list: readonly (readonly [number, number])[]): void => {
+  if (s.far) mane(s, low);
+  else for (const [x, z] of list) strand(s, x, z, low, r);
+};
+/** Cloth that falls from under a hat and leaves the face free, in the colour of the hair. */
+const veil = (s: Shape): Shape => lathe(s, s.far ? [[-0.06, 0.175, 0.15], [0.27, 0.18, 0.184, 0, -0.012]] : [[-0.06, 0.175, 0.15], [0.07, 0.158, 0.168, 0, -0.004], [0.27, 0.18, 0.184, 0, -0.012]], DYE.hair, { gap: opening(s, 1, 1) });
+const shell = (s: Shape, rings: readonly Ring[], paint: Paint): Shape => lathe(s, rings, paint, { top: DYE.hat });
 
 const HAIR = {
   crop: (s) => void crop(s),
-  buzz: (s) => void lathe(s, [[0.2, 0.17, 0.176, 0, -0.004, 0.105], [0.305, 0.159, 0.167, 0, -0.003, 0.02], [0.386, 0.086, 0.096, 0, -0.003]], DYE.hair, { top: DYE.hair }),
+  buzz: (s) => void buzz(s),
   quiff: (s) => void crop(s).tube(HEAD, [[0.3, 0.125, 0.06, 0.01, 0.125], [0.4, 0.13, 0.075, 0.02, 0.115], [0.46, 0.085, 0.045, 0.035, 0.1]], s.far ? 3 : 5, DYE.hair, { top: DYE.hair }),
   bob: (s) => void lathe(s, [[0.05, 0.188, 0.165, 0, -0.035, 0.02], [0.24, 0.192, 0.19, 0, -0.012, 0.055], [0.35, 0.165, 0.17, 0, -0.01, 0.015], [0.42, 0.08, 0.09, 0, -0.01]], DYE.hair, { top: DYE.hair, gap: face(s, true) }),
   long: (s) => void mane(crop(s), -0.17),
   tail: (s) => void tress(crop(s), 0, -0.235),
   bun: (s) => void crop(s).ball(HEAD, 0, 0.4, -0.1, 0.075, DYE.hair),
   curls: (s) => void lathe(s, [[0.13, 0.2, 0.19, 0, -0.035, 0.125], [0.26, 0.238, 0.23, 0, -0.02, 0.05], [0.38, 0.205, 0.2, 0, -0.012], [0.465, 0.09, 0.09, 0, -0.01]], DYE.hair, { top: DYE.hair }),
+  curlsLong: (s) => void mane(lathe(s, [[0.13, 0.2, 0.19, 0, -0.035, 0.125], [0.26, 0.238, 0.23, 0, -0.02, 0.05], [0.38, 0.205, 0.2, 0, -0.012], [0.465, 0.09, 0.09, 0, -0.01]], DYE.hair, { top: DYE.hair }), -0.13),
+  // Tight coils, cut short: little tufts all over.
+  // Short and dense: ridge on ridge all the way up.
+  coils: (s) => void lathe(s, [[0.19, 0.176, 0.18, 0, -0.008, 0.115], [0.25, 0.204, 0.21, 0, -0.012, 0.085], [0.3, 0.19, 0.196, 0, -0.008, 0.055], [0.355, 0.2, 0.205, 0, -0.012, 0.03], [0.39, 0.158, 0.164, 0, -0.008, 0.015], [0.435, 0.135, 0.142, 0, -0.012]], DYE.hair, { top: DYE.hair }),
+  // A round cloud: in front it starts above the brows.
+  afro: (s) => void lathe(s, [[0.18, 0.155, 0.15, 0, -0.075, 0.03],[0.27, 0.252, 0.2, 0, -0.05, 0.06], [0.38, 0.272, 0.22, 0, -0.04, 0.02], [0.5, 0.232, 0.204, 0, -0.03], [0.59, 0.11, 0.105, 0, -0.028]], DYE.hair, { top: DYE.hair, gap: face(s, true) }),
+  puffs: (s) => void buzz(s).ball(HEAD, -0.15, 0.41, -0.035, 0.108, DYE.hair).ball(HEAD, 0.15, 0.41, -0.035, 0.108, DYE.hair),
+  locs: (s) => strands(buzz(s), -0.02, 0.042,[[-0.17, 0.03], [0.17, 0.03], [-0.16, -0.07], [0.16, -0.07], [-0.09, -0.155], [0.09, -0.155], [0, -0.17]]),
+  braids: (s) => strands(crop(s), -0.2, 0.026, [[-0.172, 0.02], [0.172, 0.02], [-0.11, -0.15], [0.11, -0.15], [0, -0.17]]),
+  // Rows from the forehead to the neck, with the skin between them.
+  cornrows: (s) => {
+    if (s.far) return void buzz(s);
+    // Laid on its side: the height of a ring runs from back to front, and its last number downwards.
+    // Of its 18 sides only the upper half is there, hair and parting in turn.
+    s.placed(euler(Math.PI / 2), 0, 0, 0, () =>
+      s.tube(HEAD, [[-0.19, 0.09, 0.11, 0, -0.19], [-0.14, 0.17, 0.172, 0, -0.21], [-0.02, 0.18, 0.187, 0, -0.213], [0.09, 0.17, 0.174, 0, -0.213], [0.162, 0.13, 0.145, 0, -0.185]], 18, (_, seg) => (seg % 2 ? DYE.hair : DYE.skin), { gap: (_, seg) => Math.abs(seg - 9) > 4 }),
+    );
+    for (const x of [-0.06, 0.06]) strand(s, x, -0.165, 0.02, 0.026);
+  },
   // Only a wreath of it is left.
   crown: (s) => void lathe(s, [[0.13, 0.157, 0.163, 0, -0.012, 0.09], [0.2, 0.174, 0.18, 0, -0.008], [0.275, 0.162, 0.168, 0, -0.008, -0.05]], DYE.hair, { gap: (_, seg) => seg === 0 || (!s.far && (seg === 1 || seg === 7)) }),
   plaits: (s) => {
@@ -218,9 +266,16 @@ const HAIR = {
     for (const x of [-0.17, 0.17]) s.tube(HEAD, less(s, [[-0.09, 0.015, 0.015, x * 1.12, 0.02], [0.03, 0.036, 0.036, x * 1.1, 0], [0.2, 0.034, 0.034, x, -0.02]]), s.far ? 3 : 4, DYE.hair);
   },
   // Cloth around the head.
-  scarf: (s) => void lathe(s, [[-0.06, 0.175, 0.15, 0, 0.0], [0.07, 0.15, 0.165, 0, -0.004], [0.2, 0.183, 0.186, 0, -0.012], [0.31, 0.178, 0.182, 0, -0.012], [0.405, 0.095, 0.105, 0, -0.012]], DYE.hat, { top: DYE.hat, gap: (span, seg) => !s.far && seg === 0 && (span === 1 || span === 2) }),
-  turban: (s) => void lathe(nape(s), [[0.235, 0.186, 0.19, 0, -0.012, 0.035], [0.3, 0.226, 0.228, 0, -0.012, 0.03], [0.385, 0.2, 0.204, 0, -0.015], [0.445, 0.1, 0.1, 0, -0.015]], DYE.hat, { top: DYE.hat }),
-  hood: (s) => void lathe(s, [[0.0, 0.14, 0.15, 0, -0.02], [0.13, 0.188, 0.19, 0, -0.026], [0.31, 0.186, 0.196, 0, -0.018], [0.42, 0.095, 0.12, 0, -0.03]], DYE.top, { top: DYE.top, gap: face(s, false, 2) }),
+  scarf: (s) => void lathe(s, [[-0.06, 0.175, 0.15, 0, 0.0], [0.07, 0.15, 0.165, 0, -0.004], [0.2, 0.183, 0.186, 0, -0.012], [0.31, 0.178, 0.182, 0, -0.012], [0.405, 0.095, 0.105, 0, -0.012]], DYE.hat, { top: DYE.hat, gap: opening(s, 1, 2) }),
+  // Wound in layers that cross over the forehead, high and round.
+  turban: (s) => void lathe(nape(s), [[0.228, 0.183, 0.188, 0, -0.012, 0.045], [0.31, 0.205, 0.21, 0, -0.01, 0.065], [0.41, 0.192, 0.196, 0, -0.018, 0.035], [0.485, 0.1, 0.105, 0, -0.022, 0.01]], DYE.hat, { top: DYE.hat }),
+  // A cloth wound around the head and knotted on top.
+  wrap: (s) => void lathe(nape(s), [[0.245, 0.184, 0.19, 0, -0.012, 0.03], [0.33, 0.198, 0.204, 0, -0.015, 0.03], [0.43, 0.19, 0.19, 0, -0.035], [0.5, 0.09, 0.09, 0, -0.045]], DYE.hat, { top: DYE.hat }).ball(HEAD, 0.03, 0.475, 0.07, 0.07, DYE.hat, 0.7),
+  kippah: (s) => void crop(s).tube(HEAD, [[0.39, 0.142, 0.148, 0.012, -0.035, -0.035], [0.44, 0.095, 0.1, 0.022, -0.04, -0.015], [0.464, 0.02, 0.02, 0.028, -0.04]], s.far ? 5 : 6, DYE.hat, { top: DYE.hat }),
+  // A headscarf under what the job asks for. Its colour takes the place of the hair dye.
+  helmetScarf: (s) => void peak(shell(veil(s), [[0.255, 0.192, 0.205], [0.35, 0.182, 0.192, 0, -0.004], [0.44, 0.09, 0.095, 0, -0.006]], DYE.hat), 0.255, DYE.hat),
+  peakedScarf: (s) => void peak(shell(veil(s), [[0.265, 0.182, 0.186], [0.34, 0.224, 0.228, 0, 0, 0.02], [0.4, 0.19, 0.194, 0, 0, 0.02]], (span) => (span === 0 ? fixed('ink') : DYE.hat)), 0.268, fixed('ink')),
+  hood: (s) => void lathe(s, [[0.0, 0.14, 0.15, 0, -0.02], [0.13, 0.188, 0.19, 0, -0.026], [0.31, 0.186, 0.196, 0, -0.018], [0.42, 0.095, 0.12, 0, -0.03]], DYE.top, { top: DYE.top, gap: face(s, true, 2) }),
   // Hats.
   cap: (s) => void peak(lathe(nape(s), [[0.265, 0.18, 0.184, 0, -0.008], [0.34, 0.172, 0.176, 0, -0.008], [0.41, 0.1, 0.105, 0, -0.008]], DYE.hat, { top: DYE.hat }), 0.268, DYE.hat),
   capTail: (s) => void peak(lathe(nape(s), [[0.265, 0.18, 0.184, 0, -0.008], [0.34, 0.172, 0.176, 0, -0.008], [0.41, 0.1, 0.105, 0, -0.008]], DYE.hat, { top: DYE.hat }), 0.268, DYE.hat).fine(() => tress(s, 0.02, -0.225)),
@@ -240,20 +295,27 @@ function brim(s: Shape, r: number, paint: number, band: number): Shape {
   return s.tube(HEAD, [[0.26, r, r * 1.02], [0.3, 0.188, 0.192], [0.345, 0.178, 0.182], [0.425, 0.13, 0.135]], 8, (span) => (span === 1 ? band : paint), { top: paint, bottom: paint });
 }
 
-const glasses = (s: Shape, lens: number): Shape => {
+/** Only the frames, so that the eyes look through them. */
+const glasses = (s: Shape): Shape => {
   if (s.far) return s;
-  for (const x of [-0.058, 0.058]) s.box(HEAD, x, 0.18, 0.166, 0.084, 0.066, 0.014, lens);
+  const ink = fixed('ink');
+  for (const x of [-0.06, 0.06]) s.quad(HEAD, x, 0.242, 0.169, 0.094, 0.013, ink).quad(HEAD, x, 0.182, 0.169, 0.094, 0.01, ink).quad(HEAD, x - 0.042, 0.212, 0.169, 0.01, 0.056, ink).quad(HEAD, x + 0.042, 0.212, 0.169, 0.01, 0.056, ink);
+  return s.quad(HEAD, 0, 0.228, 0.169, 0.028, 0.011, ink);
+};
+const shades = (s: Shape): Shape => {
+  if (s.far) return s;
+  for (const x of [-0.058, 0.058]) s.box(HEAD, x, 0.18, 0.166, 0.084, 0.066, 0.014, fixed('ink'));
   return s.box(HEAD, 0, 0.222, 0.168, 0.2, 0.026, 0.02, fixed('ink'));
 };
 const beard = (s: Shape): Shape => s.tube(HEAD, less(s, [[0.0, 0.08, 0.1, 0, 0.024], [0.08, 0.146, 0.158, 0, 0.004], [0.155, 0.175, 0.182, 0, -0.004, -0.035]]), s.far ? 5 : 8, DYE.hair, { bottom: DYE.hair });
 const shawl = (s: Shape): Shape => s.tube(C, less(s, [[0.43, 0.11, 0.1], [0.48, 0.135, 0.135, 0, 0.01], [0.545, 0.12, 0.125, 0, 0.012], [0.575, 0.08, 0.085, 0, 0.01]]), s.far ? 4 : 7, DYE.hat).fine(() => s.box(C, 0.06, 0.2, 0.135, 0.085, 0.28, 0.03, DYE.hat));
 
 const FACE = {
-  glasses: (s) => void glasses(s, fixed('glass')),
-  shades: (s) => void glasses(s, fixed('ink')),
+  glasses: (s) => void glasses(s),
+  shades: (s) => void shades(s),
   beard: (s) => void beard(s),
   moustache: (s) => void s.fine(() => s.box(HEAD, 0, 0.095, 0.15, 0.11, 0.028, 0.03, DYE.hair, 0.8)),
-  beardGlasses: (s) => void glasses(beard(s), fixed('glass')),
+  beardGlasses: (s) => void glasses(beard(s)),
   shawl: (s) => void shawl(s),
 } satisfies Record<string, Piece>;
 

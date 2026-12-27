@@ -110,6 +110,9 @@ const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'p
 
 const CALM: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart']);
 const FREE: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist']);
+/** Jobs that are seen in a wheelchair, and what one can be busy with in it. */
+const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse']);
+const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use]);
 
 /** The same number is always as old. Some jobs are for grown-ups. */
 export function ageOf(seed: number, role: Role, aid: Aid): Age {
@@ -144,8 +147,11 @@ export function chill(o: Obj, cold: number): void {
   if (cold > 0.3 && o.held === HOLD.icecream) o.held = HOLD.none;
 }
 
-/** Gives somebody a job that fits the place and the time, and what goes with it. `look` has to be there already. */
-export function cast(o: Obj, area: Area, night: number, role?: Role, still = false, cold = 0): void {
+/**
+ * Gives somebody a job that fits the place and the time, and what goes with it. `look` has to be there already.
+ * `still` is for those of the plan, who are busy with `act` where they are.
+ */
+export function cast(o: Obj, area: Area, night: number, role?: Role, still = false, cold = 0, act = Act.Free): void {
   const seed = o.look;
   const { key } = o.arch;
   let job = role ?? (key === 'jogger' ? 'sport' : key === 'farmer' ? 'farmer' : hash01(seed, 21) < night * 0.85 ? from(LATE, hash01(seed, 22)) : from(LOCALS[area], hash01(seed, 22)));
@@ -153,7 +159,8 @@ export function cast(o: Obj, area: Area, night: number, role?: Role, still = fal
   if (!role && key === 'gazer' && !FREE.has(job)) job = 'casual';
   if (key === 'reveller') job = hash01(seed, 23) < 0.6 ? 'smart' : 'casual';
   const odd = hash01(seed, 24);
-  const aid: Aid = !CALM.has(job) || key !== 'person' || still ? 'none' : odd < 0.045 ? 'wheelchair' : odd < 0.1 && night < 0.5 ? 'pram' : odd < 0.2 ? 'dog' : odd < 0.26 ? 'stick' : 'none';
+  const wheels = WHEELS.has(job) && (key === 'person' || key === 'worker') && (!still || CHAIRED.has(act)) && odd < 0.045;
+  const aid: Aid = wheels ? 'wheelchair' : !CALM.has(job) || key !== 'person' || still || odd < 0.045 ? 'none' : odd < 0.1 && night < 0.5 ? 'pram' : odd < 0.2 ? 'dog' : odd < 0.26 ? 'stick' : 'none';
   o.job = JOB[job];
   o.aid = AID[aid];
   const age = ageOf(seed, job, aid);
