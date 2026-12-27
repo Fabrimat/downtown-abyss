@@ -16,7 +16,7 @@ import {
   type Material,
 } from 'three';
 import { clamp } from '../core/math';
-import { AFLOAT, ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
+import { AFLOAT, ARCH, ARCHETYPES, BIRDS, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
 import type { Weather } from '../sim/seasons';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
@@ -606,10 +606,12 @@ export class CityStage implements Stage {
     const n = Math.hypot(sin, cos) || 1;
     const upright = Math.max(0, 1 - Math.abs(o.y) * 0.5) * (o.y < -0.4 ? 0 : 1);
     const { fade, foot } = this.pools[a.id]!;
-    let hw = (a.w * o.sx * fade) / 2;
+    // The width and the height of a bird tell what its wings do, only its length how large it is.
+    const winged = a.key === 'hen' || BIRDS.has(a.key);
+    let hw = (a.w * (winged ? o.sz : o.sx) * fade) / 2;
     let hd = (a.d * o.sz * fade) / 2;
     let kind: number = DECAL.shadow;
-    let margin = (0.35 + Math.min(1.7, a.h * o.sy * 0.16)) * fade;
+    let margin = (0.35 + Math.min(1.7, a.h * (winged ? o.sz : o.sy) * 0.16)) * fade;
     let alpha = 0.42 * upright * fade;
     let x = o.x;
     let z = o.z;

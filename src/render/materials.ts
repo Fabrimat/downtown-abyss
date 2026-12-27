@@ -299,7 +299,7 @@ vSeed = 0.;
   vec3 tint = vec3(1.);
   #ifdef USE_INSTANCING_COLOR
     tint = instanceColor.rgb;
-    vSeed = fract(dot(tint, vec3(7.31, 3.17, 5.73)) + length(instanceMatrix[0].xyz) * 13.7);
+    vSeed = fract(dot(tint, vec3(7.31, 3.17, 5.73)) + madeSize().x * 13.7);
   #endif
   int part = int(aFx.x + .5);
   if (part > 1) {

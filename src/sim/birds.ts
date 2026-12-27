@@ -26,6 +26,8 @@ const BEAT = { gull: 11, swan: 8 } as const;
 /** How high wings are held by a bird that glides, and the time in which they open or fold, in seconds. */
 const GLIDE = 0.25;
 const OPEN = 0.3;
+/** Metres per second at which a bird settles down where it has landed. */
+const TOUCH = 3;
 
 /** Is the post still there that comes before this bird? */
 function perched(c: Chunk, index: number): boolean {
@@ -161,6 +163,8 @@ export class Birds {
       if (f.open === 0) return this.sit(f);
       f.lift += (GLIDE - f.lift) * damp(9, dt);
       wing(o, f.open, f.lift);
+      // The last hand's breadth comes down more gently than the glide.
+      o.y = Math.max(f.y, o.y - TOUCH * dt);
       this.world.stage.moved(o);
       return;
     }
@@ -205,7 +209,6 @@ export class Birds {
     f.down = true;
     o.x = f.x;
     o.z = f.z;
-    o.y = f.y;
     this.world.stage.moved(o);
     if (f.swan && f.y === 0) this.onSplash(o.x, o.z, 0.7);
   }

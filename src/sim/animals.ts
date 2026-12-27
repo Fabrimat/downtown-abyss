@@ -117,13 +117,12 @@ export class Animals {
     }
     const running = m.fear > 0;
     m.fear -= dt;
-    // Hens do not get far with their wings, but they try.
-    if (o.arch.key === 'hen') wing(o, m.fear > 0 ? 1 : 0, this.still ? 0.4 : Math.sin(m.phase * 2));
     if (roam < 1.2 && running) {
       // In a narrow pen there is no way to run. They turn away and jump.
       m.yaw = towards(m.yaw, Math.atan2(o.x - hole.x, o.z - hole.z), 9 * dt);
       o.setYaw(m.yaw);
       m.phase += dt * 13;
+      this.flap(o, m);
       m.going = false;
       o.y = m.fear > 0 ? Math.abs(Math.sin(m.phase)) * o.arch.h * o.sy * 0.2 : 0;
       this.world.stage.moved(o);
@@ -147,9 +146,15 @@ export class Animals {
       o.x += (dx / left) * step;
       o.z += (dz / left) * step;
       m.phase += dt * (running ? 13 : 6);
-      o.y = Math.abs(Math.sin(m.phase)) * o.arch.h * o.sy * (running ? 0.16 : 0.025);
+      this.flap(o, m);
+      o.y = Math.abs(Math.sin(m.phase)) * o.arch.h * o.sz * (running ? 0.16 : 0.025);
     }
     this.world.stage.moved(o);
+  }
+
+  /** Hens do not get far with their wings, but they try. */
+  private flap(o: Obj, m: Mind): void {
+    if (o.arch.key === 'hen') wing(o, m.fear > 0 ? 1 : 0, this.still ? 0.4 : Math.sin(m.phase * 2));
   }
 
   private drive(o: Obj, m: Mind, hx: number, hz: number, yaw: number, roam: number, hurry: boolean, dt: number): void {

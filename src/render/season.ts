@@ -138,11 +138,20 @@ uniform vec4 uMood;
 uniform vec4 uCrop;
 flat varying float vLeaf;
 varying vec3 vLocal;
+// How large a thing was made. The scale of a bird tells what its wings do, and only its length how large it is.
+vec3 madeSize(){
+  vec3 s = vec3(1.);
+  #ifdef USE_INSTANCING
+    s = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    if (aFx.z > ${(MOVES.bird - 0.5).toFixed(1)}) s = s.zzz;
+  #endif
+  return s;
+}
 // The same number for a tree for as long as it lives, however it turns or falls.
 float ownNumber(){
   float n = .5;
   #ifdef USE_INSTANCING
-    n = length(instanceMatrix[0].xyz) * 41.7 + length(instanceMatrix[1].xyz) * 23.3;
+    n = dot(madeSize().xy, vec2(41.7, 23.3));
     #ifdef USE_INSTANCING_COLOR
       n += dot(instanceColor.rgb, vec3(7.31, 3.17, 5.73));
     #endif
@@ -168,7 +177,7 @@ export const SHAPE_BODY = /* glsl */ `
   vLeaf = 1.;
   vLocal = position;
   #ifdef USE_INSTANCING
-    vLocal *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    vLocal *= madeSize();
     int part = int(aFx.x + .5);
     if (aSee.w > 150.) transformed.y *= uCrop.x * (1. + .3 * (ownNumber() - .5) * (1. - uCrop.x));
     int move = int(aFx.z + .5);

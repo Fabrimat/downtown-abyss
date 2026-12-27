@@ -4,9 +4,10 @@ import { describe, expect, test } from 'vitest';
 import { WINGS, wing } from '../src/core/wings';
 import { buildModel } from '../src/render/geometry';
 import { MOVES } from '../src/render/models/parts';
+import { Animals } from '../src/sim/animals';
 import { ARCH, BIRDS, type ArchKey } from '../src/sim/archetypes';
 import { Game, NO_HOOKS } from '../src/sim/game';
-import { State, type Obj } from '../src/sim/world';
+import { Obj, State, type World } from '../src/sim/world';
 import { massFor, waters } from './places';
 
 const STEP = 1 / 30;
@@ -96,6 +97,60 @@ describe('wings', () => {
     const air = list.filter((m) => m.t > 0.4 && m.y > list.at(-1)!.y + 0.5);
     for (const m of air) expect(m.open).toBeGreaterThan(0.95);
     expect(beats(air)).toBe(0);
+  });
+
+  test('a hole that comes back while a gull folds its wings frightens it again, without a jump', () => {
+    const { game, birds } = near('coast', 'gull');
+    let tried = false;
+    for (const o of birds.slice(0, 3)) {
+      const far = { x: o.x + 500, z: o.z, r: 2 };
+      const close = { x: o.x + 2.2, z: o.z, r: 2 };
+      let open = 0;
+      let back = false;
+      let again = false;
+      for (let k = 0; k < 1500 && !again; k++) {
+        const { y } = o;
+        const now = read(o).open;
+        back ||= k > 200 && now < open - 0.01 && now > 0.1;
+        open = now;
+        game.birds.update(STEP, k < 120 || back ? close : far);
+        expect(Math.abs(read(o).open - open)).toBeLessThan(0.13);
+        expect(Math.abs(o.y - y), `step ${k}`).toBeLessThan(0.45);
+        again = back && read(o).open > 0.95 && o.y > y;
+      }
+      if (!back) continue;
+      tried = true;
+      expect(again).toBe(true);
+    }
+    expect(tried).toBe(true);
+  });
+
+  test('a hen flaps while it runs or jumps, and folds its wings when it stands', () => {
+    for (const roam of [8, 0.5]) {
+      const o = new Obj();
+      Object.assign(o, { arch: ARCH.hen, state: State.Still });
+      const drawn = { open: 0, up: 0 };
+      const chunk = { cx: 0, cz: 0, herd: [0], objs: [o], data: { items: [{ x: 0, z: 0, yaw: 0, roam }] } };
+      const world = { seed: 5, chunks: new Map([['0', chunk]]), stage: { moved: () => Object.assign(drawn, read(o)) } };
+      const animals = new Animals(world as unknown as World);
+      const near = { x: 4, z: 0, r: 2 };
+      let [flew, most, least] = [0, 0, 0];
+      for (let k = 0; k < 120; k++) {
+        animals.update(STEP, near, 200);
+        // What is drawn is what the hen does.
+        expect(drawn).toEqual(read(o));
+        if (drawn.open > 0) flew++;
+        most = Math.max(most, drawn.up);
+        least = Math.min(least, drawn.up);
+      }
+      expect(flew).toBeGreaterThan(40);
+      expect(most).toBeGreaterThan(0.8);
+      expect(least).toBeLessThan(-0.8);
+      Object.assign(near, { x: 400 });
+      for (let k = 0; k < 150; k++) animals.update(STEP, near, 900);
+      expect(drawn).toEqual({ open: 0, up: 0 });
+      expect([o.sx, o.sy]).toEqual([o.sz, o.sz]);
+    }
   });
 
   test('the size of a bird is what is left of its scale', () => {
