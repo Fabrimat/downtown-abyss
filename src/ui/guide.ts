@@ -66,6 +66,12 @@ export class GuideSlip {
   update(now: number, busy: boolean): void {
     if (!this.note) return;
     this.el.hidden = busy && this.note.at !== 'cards';
+    // A ring without its slip would only be a riddle.
+    if (this.el.hidden) {
+      this.ring.hidden = true;
+      this.looked = 0;
+      return;
+    }
     if (now - this.looked < LOOK) return;
     this.looked = now;
     const { at } = this.note;
@@ -83,7 +89,7 @@ export class GuideSlip {
   at(x: number | null, y = 0, r = 0): void {
     const at = this.note?.at;
     if (at !== 'hole' && at !== 'threat' && at !== 'place') return;
-    this.ring.hidden = x === null;
+    this.ring.hidden = x === null || this.el.hidden;
     if (x !== null) this.put(x - r - AIR, y - r - AIR, (r + AIR) * 2, (r + AIR) * 2, true);
   }
 

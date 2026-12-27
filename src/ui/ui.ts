@@ -663,7 +663,7 @@ export class Ui {
     if (at === 'level') return this.bite.el.hidden ? null : this.bite.el;
     if (at === 'gulp') return this.gulpButton;
     if (at === 'map') return this.chart;
-    if (at === 'chain') return this.diet.classList.contains('on') ? this.diet : null;
+    if (at === 'chain') return this.diet.classList.contains('on') && !this.diet.classList.contains('aside') ? this.diet : null;
     if (at === 'stamps') return this.folder.el;
     if (at === 'permit') return this.grantSlip.hidden ? null : this.grantSlip;
     return null;
@@ -748,6 +748,8 @@ export class Ui {
       document.documentElement.classList.remove('night');
       delete this.shown['night'];
     }
+    // Every run says its first bite in words, also when it is the one the last run ended with.
+    delete this.shown['bite'];
     this.slot.replaceChildren();
     this.queue.length = 0;
     this.slip = null;

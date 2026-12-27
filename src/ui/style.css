@@ -74,9 +74,11 @@ button {
   touch-action: manipulation;
 }
 
+/* In two colours: one of them stands out on any ground. */
 :focus-visible {
-  outline: 3px solid var(--hazard);
-  outline-offset: 3px;
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
 
 .sr-only {

@@ -105,7 +105,7 @@
 
 .score {
   min-width: 0;
-  font-size: 1.6rem;
+  font-size: var(--text-xl);
 }
 
 .score svg {
@@ -255,7 +255,7 @@
   padding: 0.45rem 0.8rem 0.5rem 0.65rem;
   border-radius: var(--corner);
   background: var(--ledger);
-  font-size: 0.875rem;
+  font-size: var(--text-s);
   box-shadow: 0 3px 0 var(--drop);
 }
 
@@ -302,7 +302,7 @@
   border-radius: var(--corner);
   background: var(--sheet);
   color: var(--ink);
-  font-size: 0.875rem;
+  font-size: var(--text-s);
   line-height: 1.2;
   box-shadow: 0 3px 0 var(--drop);
 }
@@ -498,7 +498,7 @@
 
 .multiplier {
   flex: none;
-  font-size: 1.15rem;
+  font-size: var(--text-l);
 }
 
 .plates {
@@ -617,7 +617,7 @@
 }
 
 .gulp-label {
-  font-size: 0.875rem;
+  font-size: var(--text-s);
   font-weight: var(--strong);
   line-height: 1;
 }
@@ -701,6 +701,11 @@
 .file .stamp-place .icon svg {
   width: 100%;
   height: auto;
+}
+
+/* No wider than what can be seen, or it would open under a finger that steers. */
+.file.slim {
+  width: fit-content;
 }
 
 .file.slim .stamp-row {
@@ -801,7 +806,7 @@
 */
 @media (orientation: portrait) and (max-height: 700px) {
   :root.big-text .score {
-    font-size: 1.3rem;
+    font-size: var(--text-l);
   }
 
   :root.big-text .tally {
