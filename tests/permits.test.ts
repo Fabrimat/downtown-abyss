@@ -408,7 +408,7 @@ describe('moving to another device', () => {
   test('nothing is lost, also when the text was broken into lines', () => {
     const s = full();
     const text = pack(s);
-    const back = unpack(text.replace(/.{60}/g, '$&\n '))!;
+    const back = unpack(text.replace(/.{60}/g, '$&\n '))!.save;
     expect(back.settings).toEqual(s.settings);
     expect(back.records).toEqual(s.records);
     expect(back.totals).toEqual(s.totals);
@@ -416,7 +416,7 @@ describe('moving to another device', () => {
     expect(back.feats.n.boats).toBe(7);
     expect(back.feats.areas).toEqual(['park']);
     // Once more from the copy gives the same text.
-    expect(unpack(pack(back))).toEqual(back);
+    expect(unpack(pack(back))!.save).toEqual(back);
   });
 
   test('half a text, or any other text, is refused', () => {

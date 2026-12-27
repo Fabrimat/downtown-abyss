@@ -114,7 +114,7 @@ export class Organs {
 
   constructor(
     private readonly game: Game,
-    private readonly rng: Rng,
+    readonly rng: Rng,
   ) {
     const { air } = game.crews;
     air.shield = () => {

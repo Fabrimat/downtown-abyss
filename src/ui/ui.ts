@@ -1,12 +1,14 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
 import { LOOKS, lookById, type Look } from '../looks';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, goalText, numberText, stampOf, tally, type Grant, type Group, type Live, type Permit } from '../permits';
+import type { Kept, State } from '../kept';
 import { WORLD, type RunRecord, type Save, type Settings } from '../save';
 import { CATEGORIES } from '../sim/archetypes';
 import { clamp } from '../core/math';
 import { distanceText, heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG, type Airlift } from '../sim/airlift';
-import type { Game } from '../sim/game';
+import { dayAt, type Game } from '../sim/game';
+import { radiusForMass } from '../sim/rules';
 import { ZOOM } from '../sim/lens';
 import { KINDS, MUTATIONS, mutationName, type Mutation } from '../sim/mutations';
 import { el, icon, onPress, type Child } from './dom';
@@ -20,6 +22,11 @@ import { LEVEL_TEXT, SEASON_NAME, tip } from './texts';
 
 export interface Actions {
   start(): void;
+  /** The run that was left, if there is one, and going on with it. */
+  left(): Kept | null;
+  goOn(): void;
+  /** Whether there was one that did not fit this version, once. */
+  spoilt(): boolean;
   pause(): void;
   resume(): void;
   quit(): void;
@@ -58,8 +65,8 @@ export interface Actions {
   copyOut(): string;
   fileOut(): void;
   /** Null if the text is not such a copy. */
-  read(text: string): Save | null;
-  bringIn(by: Save): void;
+  read(text: string): State | null;
+  bringIn(by: State): void;
   wipe(): void;
 }
 
@@ -740,6 +747,7 @@ export class Ui {
     name.querySelector('.sink svg')!.setAttribute('aria-hidden', 'true');
     // One piece of news at a time.
     const old = this.save.world < WORLD ? [] : this.actions.backlog();
+    const left = this.actions.left();
     this.open(
       'title',
       null,
@@ -750,7 +758,8 @@ export class Ui {
         el('p', 'pitch', 'You are a very young hole under a very large city. Eat it, one street at a time.'),
         this.save.world < WORLD ? el('p', 'news', el('strong', '', 'New map. '), 'Curved streets, rivers, sea, hills and mountains. A city name you used before now builds a different city. Your records are kept.') : null,
         old.length > 0 ? el('p', 'news', el('strong', '', `${stampsText(old.reduce((n, g) => n + g.stamps, 0))} for your earlier runs. `), 'See Permits.') : null,
-        this.button('Open up', 'primary', () => this.actions.start(), true),
+        this.actions.spoilt() ? el('p', 'news', el('strong', '', 'Your last run could not come along. '), 'This version builds the city in another way. Its score is in your records.') : null,
+        ...(left ? this.goOn(left) : [this.button('Open up', 'primary', () => this.actions.start(), true)]),
         el('div', 'line mode', el('div', '', label, note), hunger),
         el('div', 'line mode', el('div', '', cardLabel, cardNote), cards),
         this.seasons(),
@@ -766,6 +775,19 @@ export class Ui {
         best,
       ),
     );
+  }
+
+  /** The run that was left, and the way to a new one. The settings below are for the new one. */
+  private goOn({ run, city }: Kept): HTMLElement[] {
+    const score = run.score.toLocaleString('en');
+    const about = el('p', 'left', `${score} points, ${metres(radiusForMass(run.mass))}, day ${dayAt(run.time)}${city ? `, ${city}` : ''}${run.relaxed ? ', relaxed' : ''}`);
+    about.id = 'title-left';
+    const go = this.button('Continue', 'primary', () => this.actions.goOn(), true);
+    go.setAttribute('aria-describedby', about.id);
+    const anew = this.button('New run', 'link', () =>
+      this.ask('Start a new run?', [`The run you left ends here. Its ${score} points go to your records.`], 'Start a new one', () => this.title(), () => this.actions.start()),
+    );
+    return [go, about, el('div', 'links', anew)];
   }
 
   /** Five small signs: whatever comes next, or one season for good. The city behind them turns at once. */
@@ -924,10 +946,11 @@ export class Ui {
         state.textContent = 'This is not a complete copy of your progress. Nothing has changed';
         return;
       }
-      const best = Math.max(0, ...[...by.records, ...by.relaxed].map((r) => r.score));
-      const line = (s: Save, top: number): string => `${s.totals.runs.toLocaleString('en')} runs, best ${top.toLocaleString('en')}, ${stampsText(countStamps(s.permits))}`;
-      const mine = Math.max(0, ...[...this.save.records, ...this.save.relaxed].map((r) => r.score));
-      this.ask('Replace progress?', [`The copy: ${line(by, best)}.`, `On this device: ${line(this.save, mine)}. It will be gone.`], 'Replace it', again, () => {
+      const line = ({ save: s, kept }: State): string => {
+        const top = Math.max(0, ...[...s.records, ...s.relaxed].map((r) => r.score));
+        return `${s.totals.runs.toLocaleString('en')} runs, best ${top.toLocaleString('en')}, ${stampsText(countStamps(s.permits))}${kept ? `, and a run to continue with ${kept.run.score.toLocaleString('en')} points` : ''}`;
+      };
+      this.ask('Replace progress?', [`The copy: ${line(by)}.`, `On this device: ${line({ save: this.save, kept: this.actions.left() })}. It will be gone.`], 'Replace it', again, () => {
         this.actions.bringIn(by);
         this.permits(() => this.title());
       });
@@ -946,7 +969,7 @@ export class Ui {
       'sheet',
       back,
       this.header('Progress', back),
-      el('p', 'aside', 'Records, permits, looks and settings are kept on this device only. Take them along when you move to another device or address.'),
+      el('p', 'aside', 'Records, permits, looks, settings and the run you left are kept on this device only. Take them along when you move to another device or address.'),
       el('h3', '', 'Take along'),
       el('div', 'links start', copy, file),
       el('h3', '', 'Bring in'),
@@ -955,7 +978,7 @@ export class Ui {
       state,
       el('h3', '', 'Start over'),
       el('div', 'links start', this.button('Delete all progress', 'link', () => {
-        this.ask('Delete everything?', ['Records, permits and looks on this device will be gone. Settings stay as they are.', 'This cannot be undone.'], 'Delete it', again, () => {
+        this.ask('Delete everything?', ['Records, permits, looks and the run you left will be gone. Settings stay as they are.', 'This cannot be undone.'], 'Delete it', again, () => {
           this.actions.wipe();
           this.title();
         });
@@ -1194,7 +1217,7 @@ export class Ui {
         el('p', '', tip(this.relaxed)),
         this.relaxed ? el('p', 'aside', 'This is a relaxed run. It lasts until you end it.') : null,
         this.button('Keep eating', 'primary', again, true),
-        this.actions.updateReady() ? el('p', 'aside', 'A new version is ready. Switching ends this run and files its score.') : null,
+        this.actions.updateReady() ? el('p', 'aside', 'A new version is ready. You can go on with this run after switching. If the city has changed, only its score comes along.') : null,
         this.actions.updateReady() ? this.button('Switch to the new version', 'link', () => this.actions.update()) : null,
         el('div', 'links', this.button('Permits', 'link', () => this.permits(() => this.paused(g))), this.button('Settings', 'link', () => this.settings(() => this.paused(g))), this.button('End this run', 'link', () => this.actions.quit())),
         el('div', 'line mode', el('div', '', label, el('small', '', g.pure ? 'This run is still without mutations' : 'At every new level of this run')), cards),

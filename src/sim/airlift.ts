@@ -83,6 +83,8 @@ export const TRUCE_WON = 80;
 export const TRUCE_HELD = 35;
 /** From here on the attention counts as 5. */
 export const FULL_ATTENTION = 4.9;
+/** Seconds without a helicopter after a run has been taken up again. */
+const WELCOME = 8;
 
 /** Size of the helicopter as drawn: it grows with the hole, so that it stays a worthy opponent. */
 export const craftScale = (r: number, big: boolean): number => (0.45 + r * 0.11) * (big ? 1.2 : 1);
@@ -115,6 +117,19 @@ export class Airlift {
     private readonly rng: Rng,
     private readonly hooks: AirHooks,
   ) {}
+
+  /** How far the Department has got, for a run that is put away. An operation that was on begins again. */
+  freeze(): { truce: number; wave: number; siege: boolean } {
+    return { truce: this.truce, wave: this.siege.wave - (this.siege.phase === 'none' ? 0 : 1), siege: this.final };
+  }
+
+  /** The other way round. Whoever comes back gets a moment to look around first. */
+  thaw(s: { truce: number; wave: number; siege: boolean }): void {
+    this.truce = s.truce;
+    this.siege.wave = s.wave;
+    this.pending = s.siege;
+    this.grounded = WELCOME;
+  }
 
   /** The lid went down while it was still on the cable. */
   eaten(o: Obj): void {

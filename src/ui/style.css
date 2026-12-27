@@ -1016,7 +1016,8 @@ button {
   font-weight: 600;
 }
 
-.best {
+.best,
+.left {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
@@ -1753,6 +1754,10 @@ select {
   display: grid;
   grid-template-columns: 1fr 1fr;
   justify-items: center;
+}
+
+.title .left + .links {
+  grid-template-columns: 1fr;
 }
 
 .desk {

@@ -8,14 +8,16 @@ import { Input } from './input';
 import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
 import { Installer, persist } from './offline';
-import { settle, type Grant } from './permits';
+import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
-import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
+import { RUN_KEY, fileOpen, readKept, takeUp, writeKept, type Kept } from './kept';
+import { WORLD, loadSave, newId, recordRun, storeSave, type RunSummary } from './save';
+import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
-import { Game, type GameHooks } from './sim/game';
+import { Game, type GameHooks, type GameOptions } from './sim/game';
 import type { MutationId } from './sim/mutations';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
@@ -28,21 +30,22 @@ import { Updater } from './update';
 
 /** Milliseconds to wait for a lost picture to come back by itself. */
 const PATIENCE = 4000;
+/** Seconds of play after which the run is kept again. */
+const KEEPING = 20;
 
-type Mode ='title' | 'play' | 'map' | 'paused' | 'over';
+type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
-const save = loadSave();
-if (save.open) {
-  recordRun(save, save.open);
-  save.open = null;
-}
+const save = loadSave(shelf);
+/** The run to go on with, and whether there was one of which only the score is left. */
+let { left, lost: spoilt } = takeUp({ save, kept: readKept(shelf) });
+if (!left) shelf.remove(RUN_KEY);
 /** Stamps for what older versions had counted already, and for a run that was cut off. */
 let backlog: Grant[] = settle(save);
-storeSave(save);
+storeSave(shelf, save);
 const sound = new Sound();
 const ears = new Ears(sound);
 
@@ -74,6 +77,8 @@ function boot(): void {
   let auto: Autoplayer | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
+  /** Its name, how often it has been kept, and the seconds since then. */
+  let running = { id: '', n: 0, since: 0 };
   /** Looks that could be worn when the run began. */
   let wardrobe = new Set<string>();
   /** Everything that was stamped during the run. */
@@ -406,10 +411,10 @@ function boot(): void {
   /** The season that the city began with. */
   let shown: Season = 'spring';
 
-  const newGame = (seed: number, relaxed: boolean, x?: number, z?: number, mass?: number): void => {
+  const newGame = (opts: Pick<GameOptions, 'seed' | 'relaxed' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
     shown = planned();
-    game = new Game({ seed, stage: view.stage, hooks, relaxed, season: shown, cards: save.settings.cards, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+    game = new Game({ ...opts, stage: view.stage, hooks, season: shown, cards: save.settings.cards, density: level().density });
     game.crowd = level().crowd;
     game.lens.wish = distance();
     view.reset(game);
@@ -418,10 +423,10 @@ function boot(): void {
     goal = null;
   };
 
-  const debugStart = (): [number?, number?, number?] => {
-    if (!debug) return [];
-    const at = params.get('at')?.split(',').map(Number);
-    return [at?.[0], at?.[1], params.has('mass') ? Number(params.get('mass')) : undefined];
+  const debugStart = (): Pick<GameOptions, 'x' | 'z' | 'mass'> => {
+    if (!debug) return {};
+    const [x, z] = params.get('at')?.split(',').map(Number) ?? [];
+    return { ...(x === undefined || z === undefined ? {} : { x, z }), ...(params.has('mass') ? { mass: Number(params.get('mass')) } : {}) };
   };
 
   const seedFor = (): number => {
@@ -433,7 +438,7 @@ function boot(): void {
   const attract = (): void => {
     mode = 'title';
     ledger = null;
-    newGame(debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, false, undefined, undefined, 30);
+    newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, relaxed: false, mass: 30 });
     auto = new Autoplayer(game, Math.random() * 6);
     view.orbit = 0.12;
     view.marksOn = false;
@@ -445,24 +450,47 @@ function boot(): void {
     updater.settle();
   };
 
-  const start = (): void => {
+  /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
+  const start = (from: Kept | null = null): void => {
     if (lost) return;
-    save.world = WORLD;
+    // Somebody has gone on with it in another window, or ended it there. This one knows too little then.
+    if (left && readKept(shelf)?.n !== left.n) return location.reload();
     if (updater.ready) return updater.apply();
+    save.world = WORLD;
     sound.unlock();
-    newGame(seedFor(), !save.settings.hunger, ...debugStart());
+    if (from) {
+      city = from.city;
+      newGame({ seed: from.run.seed, from: from.run });
+      running = { id: from.id, n: from.n, since: 0 };
+    } else {
+      fileOpen(save);
+      left = null;
+      shelf.remove(RUN_KEY);
+      settle(save);
+      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart() });
+      running = { id: newId(), n: 0, since: 0 };
+    }
     save.season = game.season;
-    storeSave(save);
+    storeSave(shelf, save);
     mode = 'play';
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
-    stamped = [];
-    ledger = new Ledger(game, save, (news) => {
-      stamped.push(...news);
-      sound.play('stamp');
-      ui.grant(news);
-      storeSave(save);
+    stamped = (from?.stamped ?? []).flatMap(([id, step, stamps]) => {
+      const permit = PERMITS.find((p) => p.id === id);
+      return permit ? { permit, step, stamps } : [];
     });
+    ledger = new Ledger(
+      game,
+      save,
+      (news) => {
+        stamped.push(...news);
+        sound.play('stamp');
+        ui.grant(news);
+        // The run and what it has earned go together.
+        keep();
+      },
+      from?.books,
+    );
     view.orbit = 0;
     view.marksOn = save.settings.marks;
     ui.close();
@@ -474,6 +502,11 @@ function boot(): void {
     lessons = LESSONS(phone, game.relaxed);
     if (save.taught) ui.notice(...SEASON_TEXT[game.season]);
     if (save.taught) ui.notice(...(game.relaxed ? RELAXED_TEXT : DISTRICT_TEXT[game.district]));
+    // The cards that were on the table still are.
+    if (game.choice && !auto) {
+      input.release();
+      ui.choose(game);
+    }
   };
 
   const pause = (): void => {
@@ -482,6 +515,7 @@ function boot(): void {
     input.enable(false);
     sound.run(false);
     if (!game.choice) ui.paused(game);
+    keep();
   };
 
   const resume = (): void => {
@@ -528,13 +562,19 @@ function boot(): void {
     if (lost) pause();
   };
 
-  const summary = (): RunSummary => ({ score: game.score, time: game.time, radius: game.hole.r, city, world: WORLD, day: game.day, meals: game.meals, relaxed: game.relaxed, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
+  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.hole.r, city, world: WORLD, day: game.day, meals: game.meals, relaxed: game.relaxed, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
 
-  /** Phones throw away hidden pages without asking. Keep what has been achieved so far. */
+  /** Phones throw away hidden pages without asking, and batteries run out. Keeps the run and what has been achieved so far. */
   const keep = (): void => {
-    save.open = (mode === 'play' || mode === 'map' || mode === 'paused') && game.score > 0 ? summary() : null;
-    storeSave(save);
-    log.keep();
+    if ((mode === 'play' || mode === 'map' || mode === 'paused') && ledger && !game.over && game.score > 0) {
+      running.since = 0;
+      save.open = summary();
+      left = { id: running.id, device: save.device, at: Date.now(), n: ++running.n, city, run: game.freeze(WORLD), books: ledger.books, stamped: stamped.map((g) => [g.permit.id, g.step, g.stamps]) };
+      // The run first: without it the summary would be counted, and with it the summary is only a note.
+      writeKept(shelf, left);
+    } else if (!left) save.open = null;
+    storeSave(shelf, save);
+    if (log.caution > 0) log.keep();
   };
 
   function finish(): void {
@@ -542,10 +582,12 @@ function boot(): void {
     // The last bites count as well, while they are not yet part of the totals.
     ledger?.close();
     ledger = null;
-    save.open = null;
+    save.open = left = null;
     const { rank } = recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
-    storeSave(save);
+    // First it counts, then it goes. The other way round it could be lost in between.
+    storeSave(shelf, save);
+    shelf.remove(RUN_KEY);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
     mode = 'over';
@@ -592,7 +634,14 @@ function boot(): void {
   const ui = new Ui(
     app,
     {
-      start,
+      start: () => start(),
+      left: () => left,
+      goOn: () => start(left),
+      spoilt: () => {
+        const was = spoilt;
+        spoilt = false;
+        return was;
+      },
       pause,
       resume,
       quit: () => {
@@ -602,7 +651,7 @@ function boot(): void {
         } else {
           // Without a point there is no report, but what was tried stays in the collection.
           ledger?.close();
-          storeSave(save);
+          storeSave(shelf, save);
           attract();
         }
       },
@@ -635,15 +684,15 @@ function boot(): void {
         ui.choose(game);
       },
       settings: () => {
-        storeSave(save);
+        storeSave(shelf, save);
         applySettings();
       },
       look: (id) => {
         save.look = id;
-        storeSave(save);
+        storeSave(shelf, save);
         view.setLook(lookById(id));
       },
-      // The run so far is filed when the page goes away, like any other that is cut off.
+      // The run is kept when the page goes away, like any other that is cut off.
       update: () => updater.apply(),
       check: () => updater.check(),
       updateReady: () => updater.ready,
@@ -665,21 +714,26 @@ function boot(): void {
         return news;
       },
       live: () => (ledger ? game : null),
-      copyOut: () => pack(save),
+      copyOut: () => pack(save, left),
       fileOut: () => {
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([pack(save)], { type: 'text/plain' }));
+        a.href = URL.createObjectURL(new Blob([pack(save, left)], { type: 'text/plain' }));
         a.download = FILE_NAME;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
       },
       read: unpack,
       bringIn: (by) => {
-        replace(save, by);
+        replace(save, by.save);
+        ({ left } = takeUp({ save, kept: by.kept }));
+        if (left) writeKept(shelf, left);
+        else shelf.remove(RUN_KEY);
         changed();
       },
       wipe: () => {
         wipe(save);
+        left = null;
+        shelf.remove(RUN_KEY);
         changed();
       },
     },
@@ -697,7 +751,7 @@ function boot(): void {
   /** All progress has been replaced or thrown away. Only happens on the title screen. */
   const changed = (): void => {
     settle(save);
-    storeSave(save);
+    storeSave(shelf, save);
     view.setLook(lookById(save.look));
     ui.applySettings();
     applySettings();
@@ -777,7 +831,7 @@ function boot(): void {
     e.preventDefault();
     lost = true;
     const before = log.caution > 0;
-    const next = save.settings.quality !== 'auto' ? 'chosen' : governor.level > 0 ? 'simpler' : null;
+    const next = save.settings.quality !== 'auto' ? 'chosen' : governor.level > 0 && !document.hidden ? 'simpler' : null;
     // Phones take the picture away from hidden pages. That is no fault.
     if (!document.hidden) {
       log.broke();
@@ -789,7 +843,7 @@ function boot(): void {
     // Nor does it come back while nobody is looking.
     const wait = (): void => {
       clearTimeout(waiting);
-      waiting = window.setTimeout(() => (document.hidden ? wait() : gone.giveUp(save.open !== null, before, next)), PATIENCE);
+      waiting = window.setTimeout(() => (document.hidden ? wait() : gone.giveUp(left !== null, before, next)), PATIENCE);
     };
     wait();
   });
@@ -816,7 +870,10 @@ function boot(): void {
         want.z = auto.iz;
       } else input.read(want);
       game.update(dt, want.x, want.z);
-      if (mode === 'play') ledger?.update(dt);
+      if (mode === 'play') {
+        ledger?.update(dt);
+        if ((running.since += dt) > KEEPING) keep();
+      }
       if (mode === 'title' && game.over) attract();
     }
   };
@@ -832,7 +889,7 @@ function boot(): void {
     lesson++;
     if (lesson < lessons.length) return;
     save.taught = true;
-    storeSave(save);
+    keep();
   };
 
   const ambience = (dt: number): void => {

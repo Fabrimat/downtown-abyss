@@ -92,7 +92,7 @@ export class Lost {
           'p',
           '',
           run
-            ? 'The graphics card has stopped working for this page. Your run is saved up to here and counts.'
+            ? 'The graphics card has stopped working for this page. Your run is saved up to here. You can go on with it afterwards.'
             : 'The graphics card has stopped working for this page. Your records are safe.',
         ),
         // After the second time in a row it is the browser that has to begin anew.

@@ -1,0 +1,145 @@
+/**
+ * A run in progress, small enough to be kept: the city is only its seed and what is missing from it.
+ * People, vehicles and everything in the air are set again. The format is described in docs/saving.md.
+ */
+import { CATEGORIES, type Category } from './archetypes';
+
+/** Goes up when a kept run of the last version cannot be read any more. */
+export const RUN_FORMAT = 1;
+
+export interface Frozen {
+  v: number;
+  /** The world the city stands in, see WORLD in save.ts. */
+  world: number;
+  seed: number;
+  relaxed: boolean;
+  cards: boolean;
+  /** Position in the year at the start, see seasons.ts. */
+  year: number;
+  /** State of the dice, so that nobody gets better cards by coming back. */
+  dice: [game: number, organs: number];
+  time: number;
+  x: number;
+  z: number;
+  startX: number;
+  startZ: number;
+  farthest: number;
+  mass: number;
+  level: number;
+  hunger: number;
+  /** Seconds left to a starving hole. */
+  closing: number;
+  score: number;
+  attention: number;
+  truce: number;
+  /** Operations so far, and whether one was on. */
+  wave: number;
+  siege: boolean;
+  meals: number;
+  downs: number;
+  corks: number;
+  plugs: number;
+  aboard: number;
+  counts: Record<Category, number>;
+  biggest: string;
+  biggestNeed: number;
+  menu: number;
+  owned: [id: string, level: number][];
+  pure: boolean;
+  without: number;
+  rerolls: number;
+  gifts: number;
+  /** Cards on the table. */
+  choice: string[] | null;
+  gifted: boolean;
+  pantry: number;
+  spare: number;
+  /** Chunks the hole has been in, and what was taken from the city. Both packed. */
+  trail: string;
+  taken: string;
+}
+
+const toText = (bytes: Uint8Array): string => {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 4096) s += String.fromCharCode(...bytes.subarray(i, i + 4096));
+  return btoa(s);
+};
+
+const toBytes = (text: string): Uint8Array => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
+
+/** Chunks as pairs of numbers with two bytes each. Beyond 1800 km nobody remembers anything. */
+export function packPairs(pairs: Iterable<readonly [number, number]>): string {
+  const out: number[] = [];
+  for (const [a, b] of pairs) {
+    if (Math.abs(a) > 32767 || Math.abs(b) > 32767) continue;
+    out.push((a >> 8) & 255, a & 255, (b >> 8) & 255, b & 255);
+  }
+  return toText(Uint8Array.from(out));
+}
+
+const signed = (hi: number, lo: number): number => (((hi << 8) | lo) << 16) >> 16;
+
+export function unpackPairs(text: string): [number, number][] {
+  const b = toBytes(text);
+  const out: [number, number][] = [];
+  for (let i = 0; i + 3 < b.length; i += 4) out.push([signed(b[i]!, b[i + 1]!), signed(b[i + 2]!, b[i + 3]!)]);
+  return out;
+}
+
+export type Taken = readonly [cx: number, cz: number, bits: Uint8Array];
+
+export function packTaken(list: Iterable<Taken>): string {
+  const out: number[] = [];
+  for (const [a, b, bits] of list) {
+    if (Math.abs(a) > 32767 || Math.abs(b) > 32767) continue;
+    // Most chunks lose what stands at the front, or nothing. What is zero at the end need not be written.
+    let n = bits.length;
+    while (n > 0 && bits[n - 1] === 0) n--;
+    out.push((a >> 8) & 255, a & 255, (b >> 8) & 255, b & 255, bits.length >> 8, bits.length & 255, n >> 8, n & 255, ...bits.subarray(0, n));
+  }
+  return toText(Uint8Array.from(out));
+}
+
+export function unpackTaken(text: string): Taken[] {
+  const b = toBytes(text);
+  const out: Taken[] = [];
+  let i = 0;
+  while (i + 7 < b.length) {
+    const all = (b[i + 4]! << 8) | b[i + 5]!;
+    const n = (b[i + 6]! << 8) | b[i + 7]!;
+    if (n > all || i + 8 + n > b.length) throw new Error('cut off');
+    const bits = new Uint8Array(all);
+    bits.set(b.subarray(i + 8, i + 8 + n));
+    out.push([signed(b[i]!, b[i + 1]!), signed(b[i + 2]!, b[i + 3]!), bits]);
+    i += 8 + n;
+  }
+  return out;
+}
+
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+const NUMBERS = ['world', 'seed', 'year', 'time', 'x', 'z', 'startX', 'startZ', 'farthest', 'mass', 'level', 'hunger', 'closing', 'score', 'attention', 'truce', 'wave', 'meals', 'downs', 'corks', 'plugs', 'aboard', 'biggestNeed', 'menu', 'without', 'rerolls', 'gifts', 'pantry', 'spare'] as const;
+const LARGE: ReadonlySet<string> = new Set(['seed', 'score', 'time']);
+const SIGNED: ReadonlySet<string> = new Set(['seed', 'year', 'x', 'z', 'startX', 'startZ']);
+const FLAGS =['relaxed', 'cards', 'siege', 'pure', 'gifted'] as const;
+
+/** Reads a kept run. Null when anything about it is not as it should be: a half right run is worse than none. */
+export function parseFrozen(v: unknown, world: number): Frozen | null {
+  if (typeof v !== 'object' || v === null) return null;
+  const f = v as Record<string, unknown>;
+  if (f['v'] !== RUN_FORMAT || f['world'] !== world) return null;
+  // Far beyond any run. A larger hole or a place further out would only keep the page busy.
+  if (!NUMBERS.every((k) => finite(f[k]) && (Math.abs(f[k]) <= 1e6 || LARGE.has(k)) && (f[k] >= 0 || SIGNED.has(k))) || !FLAGS.every((k) => typeof f[k] === 'boolean')) return null;
+  const { dice, counts, owned, choice, trail, taken, biggest } = f;
+  if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
+  if (typeof counts !== 'object' || counts === null || !CATEGORIES.every((c) => finite((counts as Record<string, unknown>)[c]))) return null;
+  if (!Array.isArray(owned) || !owned.every((o) => Array.isArray(o) && typeof o[0] === 'string' && finite(o[1]))) return null;
+  if (choice !== null && !(Array.isArray(choice) && choice.every((c) => typeof c === 'string'))) return null;
+  if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
+  try {
+    unpackPairs(trail);
+    unpackTaken(taken);
+  } catch {
+    return null;
+  }
+  return f as unknown as Frozen;
+}

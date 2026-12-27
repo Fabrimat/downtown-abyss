@@ -1,4 +1,5 @@
 /** Keeps the books during a run: what happens is written down, and what is earned gets its stamp. */
+import type { Books } from './kept';
 import { settle, type Feat, type Grant } from './permits';
 import type { Save } from './save';
 import type { Landing, Lid, SiegeEvent } from './sim/airlift';
@@ -58,7 +59,20 @@ export class Ledger {
     private readonly game: Game,
     private readonly save: Save,
     private readonly issued: (g: Grant[]) => void,
-  ) {}
+    books: Books | null = null,
+  ) {
+    if (!books) return;
+    const { bite, services, ...rest } = books;
+    Object.assign(this, rest);
+    this.bite = bite ?? Infinity;
+    for (const s of services) this.services.add(s as ArchKey);
+  }
+
+  /** For a run that is put away. What has to happen within seconds is not worth a line. */
+  get books(): Books {
+    const { gulps, crops, night, lamps, bites, skated, low, hot, bite } = this;
+    return { gulps, crops, night, lamps, bites, skated, low, hot, bite: bite < Infinity ? bite : null, services: [...this.services] };
+  }
 
   private add(k: Feat, n = 1): void {
     this.save.feats.n[k] += n;
