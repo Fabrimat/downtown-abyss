@@ -5,6 +5,7 @@
  */
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { it as italian } from '../src/lang/it';
 import { MUTATIONS } from '../src/sim/mutations';
 import { WORLD } from '../src/save';
 import { t } from './words';
@@ -100,7 +101,7 @@ for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['p
       if (where === 'mutations' || where === 'permits') await page.locator('.card').first().click();
       await see(where);
       if (where === 'settings') {
-        await page.getByRole('radiogroup', { name: t('settings.theme') }).scrollIntoViewIfNeeded();
+        await page.getByRole('radiogroup', { name: lang === 'it' ? (italian.settings.theme as string) : t('settings.theme') }).scrollIntoViewIfNeeded({ timeout: 20_000 });
         await see('settings-theme');
       }
       await page.keyboard.press('Escape');
