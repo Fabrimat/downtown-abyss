@@ -44,6 +44,6 @@ Everything is in *Settings*, under *Accessibility*. What the device already asks
 
 - `e2e/access.spec.ts` opens the title, all its pages, the run and its papers, in usual text and at 200 percent, checks it against the rules that a program can check (axe) and walks through it with Tab: everything is reached, in sight and shows that it has the focus.
 - `e2e/title.spec.ts`, `e2e/pages.spec.ts` and `e2e/slips.spec.ts` also run with text at 200 percent, on a phone held upright and on its side.
-- `tests/interface.test.ts` measures the contrast of the colours by day, at night, with more contrast, and as people with the three kinds of colour blindness see them. `tests/dark.test.ts` does it for the dark theme, and `e2e/dark.spec.ts` measures it there on every page.
+- `tests/interface.test.ts` measures the contrast of the colours by day, at night, with more contrast, and as people with the three kinds of colour blindness see them. `tests/dark.test.ts` does it for the dark theme, and `e2e/dark.spec.ts` measures it there on the pages behind the title, the news, and the slips of a run. What lies straight on the city is only measured as named colours.
 
 Only a person with a real device can check VoiceOver, TalkBack, switch control, a gamepad in the hand and how the settings feel in a long run. That has not been done yet. Reports are welcome in the issues.

@@ -39,7 +39,7 @@
     .stamp-card[aria-checked='true'],
     .tab[aria-selected='true']:not(.binder-tabs .tab, .mode-tabs .tab),
     .offer,
-    .copy.c2,
+    .copy.c2:not(.evolved),
     .records li:first-child,
     .card.look.on small,
     .sticker.t4,
@@ -77,9 +77,7 @@
     .records li:first-child,
     .card.look.on small,
     .file[data-alarm='2'] .case-state,
-    .in-summer .seal,
-    .in-autumn .seal,
-    .in-spring .seal,
+    .stamp-card:not([aria-checked='true']):is(.in-spring, .in-summer, .in-autumn) .seal,
     .map-swatch:is(.event, .meal, .civic)
   ) {
   color: var(--ink);
@@ -88,4 +86,20 @@
 /* What is said about a card is large and always there: a slip from the folder, so that yellow is left for what matters. */
 :root.dark .more {
   background: var(--manila);
+}
+
+/* The stripes of a gauge that is low stay dark between the orange ones. */
+:root.dark .bar.low i {
+  --ink: var(--day-ink);
+}
+
+/* The next stamp fills up in dark stripes, so that its pale sign stays clear of them. */
+:root.dark .stamp-place.next::before {
+  --hazard: var(--manila-deep);
+  --yellow: var(--pink);
+}
+
+/* Small rings around a dark point: with thicker lines the point would be gone. */
+:root.dark .dots i {
+  --line: 2px;
 }

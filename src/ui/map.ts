@@ -40,14 +40,17 @@ interface Inks {
   paper: string;
   chalk: string;
   road: string;
+  /** The middle of a bus stop, and how far the bus lines go towards the dark. */
+  stop: string;
+  bus: number;
   /** Borders of fields, height lines, and ground that has been dug under. */
   field: string;
   height: string;
   dug: string;
 }
-const LIGHT: Inks = { ink: SOOT, paper: '#e2f1df', chalk: WHITE, road: WHITE, field: 'rgb(38 26 63 / 0.22)', height: 'rgb(110 72 40 / 0.6)', dug: 'rgb(38 26 63 / 0.6)' };
+const LIGHT: Inks = { ink: SOOT, paper: '#e2f1df', chalk: WHITE, road: WHITE, stop: WHITE, bus: 0, field: 'rgb(38 26 63 / 0.22)', height: 'rgb(110 72 40 / 0.6)', dug: 'rgb(38 26 63 / 0.6)' };
 /** The dark theme, with the colours of tokens.css. */
-const DARK: Inks = { ink: '#efe4cd', paper: '#20323a', chalk: '#1b1330', road: '#a79fba', field: 'rgb(239 228 205 / 0.16)', height: 'rgb(222 178 138 / 0.4)', dug: 'rgb(239 228 205 / 0.45)' };
+const DARK: Inks = { ink: '#efe4cd', paper: '#20323a', chalk: '#1b1330', road: '#b8b0c9', stop: '#efe4cd', bus: 0.55,field: 'rgb(239 228 205 / 0.16)', height: 'rgb(222 178 138 / 0.4)', dug: 'rgb(239 228 205 / 0.45)' };
 /** What every area is dyed with in the dark theme, and how much. */
 const DYE = '#191430';
 const DYED = 0.64;
@@ -99,6 +102,9 @@ export function dyed(tint: Record<Area, string>): Record<Area, string> {
   for (const a of AREAS) out[a] = mix(tint[a], DYE, DYED);
   return out;
 }
+
+/** A bus line on the paler streets of the dark theme. */
+export const inked = (colour: string, t: number): string => mix(colour, '#1b1330', t);
 
 const GRADE_PIPS: Record<Grade, number> = { easy: 3, fair: 2, hard: 1 };
 
@@ -888,11 +894,11 @@ export class CityMap {
     if (level > 0) {
       for (const p of plates) {
         if (!p.bus) continue;
-        ctx.strokeStyle = p.bus.colour;
+        ctx.strokeStyle = inked(p.bus.colour, this.inks.bus);
         ctx.lineWidth = Math.max(1.8, thin * 1.7);
         ctx.stroke(p.bus.way);
         if (level < 2) continue;
-        ctx.fillStyle = this.inks.chalk;
+        ctx.fillStyle = this.inks.stop;
         ctx.lineWidth = Math.max(2.4, thin * 1.7);
         ctx.fill(p.bus.stops);
         ctx.stroke(p.bus.stops);

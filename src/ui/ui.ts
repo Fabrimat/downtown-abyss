@@ -229,8 +229,9 @@ export class Ui {
   private readonly grants: Grant[] = [];
   private readonly grantSlip = el('div', 'grant');
   private grantAge = 0;
-  /** The same condition as for the small phones in hud.css. */
+  /** What the device asks for, when the theme follows it. */
   private readonly dusk = matchMedia('(prefers-color-scheme: dark)');
+  /** The same condition as for the small phones in hud.css. */
   private readonly tight = matchMedia('(orientation: portrait) and (max-height: 700px)');
   private shown: Record<string, string> = {};
   /** News for the title screen that nobody has put away yet. A new run ends it as well. */

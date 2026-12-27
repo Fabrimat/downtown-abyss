@@ -35,8 +35,8 @@ const SAVE = {
   permits: { size: 4, days: 2, hours: 2, score: 2, meal: 3 },
 };
 
-async function open(page: Page, settings: Record<string, unknown>): Promise<void> {
-  await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { motion: 'reduced', ...settings } });
+async function open(page: Page, settings: Record<string, unknown>, more: Record<string, unknown> = {}): Promise<void> {
+  await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, ...more, settings: { motion: 'reduced', ...settings } });
   await page.goto(`./?debug&nosw&fixed=low&seed=7&mass=900&lang=${lang}`);
   await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
 }
@@ -149,3 +149,13 @@ for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['p
     expect(found).toEqual([]);
   });
 }
+
+test('the news can be read', async ({ page }) => {
+  // Whoever played on an older map finds a slip with news.
+  await open(page, { theme }, { world: 1 });
+  await page.locator('.news summary').click();
+  await page.waitForTimeout(500);
+  if (shots) await page.screenshot({ path: `shots/${theme}-news-${lang}.png` });
+  const { violations } = await new AxeBuilder({ page }).include('.news').withRules(['color-contrast']).analyze();
+  expect(violations).toEqual([]);
+});

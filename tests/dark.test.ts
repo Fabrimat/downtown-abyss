@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { defaultSave, parseSave } from '../src/save';
 import { AREAS } from '../src/sim/plan/face';
-import { dyed, tintOf } from '../src/ui/map';
+import { LIVERY } from '../src/sim/plan/buses';
+import { dyed, inked, tintOf } from '../src/ui/map';
 
 const css = readFileSync('src/ui/tokens.css', 'utf8');
 const block = (head: string): Record<string, string> => {
@@ -13,6 +14,7 @@ const block = (head: string): Record<string, string> => {
 };
 const light = block(':root');
 const dark = { ...light, ...block(':root.dark') };
+const late = { ...dark, ...block(':root.dark.night') };
 const stark = { ...dark, ...block(':root.dark.contrast') };
 
 /** Relative luminance, as WCAG 2.2 has it. */
@@ -32,6 +34,7 @@ const PAPERS = ['sheet', 'ledger', 'ledger-deep', 'manila', 'manila-deep', 'pink
 
 describe.each([
   ['the dark theme', dark, 4.5, 3],
+  ['the dark theme at night', late, 4.5, 3],
   ['the dark theme with more contrast', stark, 7, 4.5],
 ] as const)('%s', (_, theme, text, edge) => {
   const of = (name: string): string => theme[name]!;
@@ -86,13 +89,40 @@ test('names on the map can be read in every season', () => {
   expect([dark['map-hill'], dark['map-street'], dark['map-lawn']]).toEqual([plain.mountain, plain.harbour, plain.suburbs]);
 });
 
+test('bus lines stand out from the streets they run on', () => {
+  for (const c of LIVERY) expect(ratio(inked(`#${c.toString(16).padStart(6, '0')}`, 0.55), dark['map-road']!), c.toString(16)).toBeGreaterThanOrEqual(3);
+  expect(ratio(dark['map-bus']!, dark['map-road']!)).toBeGreaterThanOrEqual(3);
+  expect(ratio(dark['map-stop']!, dark['map-bus']!)).toBeGreaterThanOrEqual(3);
+});
+
+/** Bright without words or lines of its own on it, so the ink of the theme does no harm. */
+const BARE = ['.bar.low i', '.stamp-place.next::before', '.more', "input[type='range']::-webkit-slider-thumb", "input[type='range']::-moz-range-thumb"];
+
+test('every part with a bright background is on the list of those that keep the ink of the day', () => {
+  const list = readFileSync('src/ui/dark.css', 'utf8').split('--ink: var(--day-ink);')[0]!;
+  const missing: string[] = [];
+  for (const f of ['title', 'pages', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) {
+    const rules = readFileSync(`src/ui/${f}.css`, 'utf8').replace(/\/\*[^]*?\*\//g, '');
+    for (const [, head, body] of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/background(-color)?:[^;]*var\(--(yellow|hazard)\)/.test(body!)) continue;
+      for (const one of head!.split(',').map((s) => s.trim())) {
+        // Its own classes, those it is inside of, or a part that is on the list as a whole.
+        const classes = one.match(/\.[a-z][\w-]*/g) ?? [];
+        if (!BARE.includes(one) && !classes.some((c) => new RegExp(`\\${c}(?![\\w-])`).test(list))) missing.push(`${f}: ${one}`);
+      }
+    }
+  }
+  expect(missing).toEqual([]);
+});
+
 test('the colours that are written down twice are the same', () => {
   const page = readFileSync('index.html', 'utf8');
   expect(page).toContain(`.dark #boot {\n        color: ${dark['ink']};\n        background: ${dark['ground']};`);
   expect(page).toContain(`content = '${dark['ground']}'`);
   expect(page).toContain(`<meta name="theme-color" content="${light['ledger']}" />`);
   const map = readFileSync('src/ui/map.ts', 'utf8');
-  expect(map).toContain(`ink: '${dark['ink']}', paper: '${dark['ledger']}', chalk: '${dark['chalk']}', road: '${dark['map-road']}'`);
+  expect(map).toContain(`ink: '${dark['ink']}', paper: '${dark['ledger']}', chalk: '${dark['chalk']}', road: '${dark['map-road']}', stop: '${dark['map-stop']}', bus: 0.55`);
+  expect(inked('#c8402f', 0.55)).toBe(dark['map-bus']);
 });
 
 test('follows the device until something is chosen, and remembers what was', () => {

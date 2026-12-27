@@ -181,7 +181,7 @@
 
 .modes .mode:has(:focus-visible) {
   z-index: 1;
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
@@ -349,6 +349,7 @@
 
 /* The ring lies inside these buttons: outside there is only the edge of the paper and the list that goes by. */
 .paper .go .btn:focus-visible {
+  outline-color: var(--ink);
   outline-offset: -8px;
   box-shadow: none;
 }
@@ -407,7 +408,7 @@
 }
 
 .dossier:focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
@@ -554,7 +555,7 @@
 }
 
 .ask input[type='text']:focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }

@@ -22,6 +22,11 @@
   --drop: rgb(38 26 63 / 0.55);
   /* The mark on something that is filled with ink: a switch that is on, a chosen button. */
   --spark: var(--yellow);
+  /* The dark one of the two colours of the focus. */
+  --ring: var(--ink);
+  /* A thin wash or hatching over a paper, and the point of the highest stamp. */
+  --wash: #261a3f;
+  --great: #a51f38;
   /* Behind everything, before there is a city. */
   --ground: #cfe6e4;
   /* Drawings of the map that are not an area, see map.ts. */
@@ -29,6 +34,8 @@
   --map-street: #b4cfd8;
   --map-lawn: #cfe39a;
   --map-road: #fffdf3;
+  --map-bus: #c8402f;
+  --map-stop: var(--chalk);
 
   /* What keeps the ink of the day in the dark theme, see dark.css. */
   --day-ink: #261a3f;
@@ -129,7 +136,21 @@
   --map-hill: #534e56;
   --map-street: #51576c;
   --map-lawn: #5b5f56;
-  --map-road: #a79fba;
+  --map-road: #b8b0c9;
+  --map-bus: #692730;
+  --map-stop: #efe4cd;
+  --ring: var(--day-ink);
+  --wash: #efe4cd;
+  --great: #ff6b81;
+}
+
+/* The dark theme at night: what is bright dims with the city. */
+:root.dark.night {
+  --yellow: #dcb850;
+  --day-sheet: #d6d0c4;
+  --day-ledger: #b4c6b4;
+  --day-pink: #d39aab;
+  --day-rust: #7d2210;
 }
 
 /* More contrast, by day and by night: black on white, solid shades, and lines that are twice as strong. */
