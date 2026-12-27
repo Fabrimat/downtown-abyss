@@ -7,6 +7,7 @@
  */
 import { clamp } from '../core/math';
 import { ARCH, FLAT } from './archetypes';
+import { Boarding, SILL, tilt } from './boarding';
 import type { Boats } from './boats';
 import { Ferries, type Call, type Crossing } from './ferries';
 import type { Berth, Route } from './plan/ferries';
@@ -17,9 +18,8 @@ const SHIP = ARCH.carferry;
 const FLAP = ARCH.ferryflap;
 const HALF = SHIP.d / 2;
 const TINT = 0x2f5d8c;
-/** Metres from the middle of a ship to the hinge of a ramp, and how high that is. */
+/** Metres from the middle of a ship to the hinge of a ramp. */
 const HINGE = 31.5;
-export const SILL = WATER + 4.2;
 /** How steep a ramp is when it is up, and when it lies on the edge of the berth. */
 const UP = 1.52;
 const DOWN = -0.3;
@@ -75,6 +75,8 @@ export class CarFerries {
   /** One for each route around the hole. */
   readonly ships: Ship[] = [];
   readonly timetable: Ferries;
+  /** Who is on the way to a ship. */
+  readonly boarding: Boarding;
   /** How often one has cast off, and which was the last. */
   sailings = 0;
   sailed: Ship | null = null;
@@ -86,9 +88,13 @@ export class CarFerries {
   constructor(
     private readonly world: World,
     private readonly boats: Boats,
+    startle: (o: Obj) => unknown,
   ) {
     this.timetable = new Ferries(world.seed);
+    this.boarding = new Boarding(world, startle);
   }
+
+  private readonly shut = (berth: number): boolean => this.timetable.closed(berth);
 
   /** `first` before the run begins: then a ship may lie there already. */
   update(dt: number, env: FerryEnv, first = false): void {
@@ -101,7 +107,7 @@ export class CarFerries {
     const { wide } = this.boats;
     wide.length = 0;
     for (const s of this.ships) {
-      const held = s.obj !== null && this.blocked(s, env, dt);
+      const held = s.obj !== null && (this.blocked(s, env, dt) || this.boarding.waits(s));
       const c = this.timetable.call(s.crossing, env.time, dt, held);
       if (!c) continue;
       if (s.obj && s.berth !== null && c.berth === null) {
@@ -120,6 +126,7 @@ export class CarFerries {
       this.place(s, c);
       this.clear(s, wide);
     }
+    this.boarding.update(dt, this.ships, this.shut, env);
   }
 
   /** The hole has it. Its route is closed for good, and the ramps fall into the water. */
@@ -257,16 +264,4 @@ export class CarFerries {
       this.world.stage.moved(q);
     }
   }
-}
-
-/** Turns something so that its front looks along `yaw`, raised by `up`. */
-export function tilt(o: Obj, yaw: number, up: number): void {
-  const sy = Math.sin(yaw / 2);
-  const cy = Math.cos(yaw / 2);
-  const sx = Math.sin(-up / 2);
-  const cx = Math.cos(-up / 2);
-  o.qx = cy * sx;
-  o.qy = sy * cx;
-  o.qz = -sy * sx;
-  o.qw = cy * cx;
 }

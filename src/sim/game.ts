@@ -356,7 +356,7 @@ export class Game {
     this.people = new People(this.world, rng);
     // The water has luck of its own, so that the streets do not notice it.
     this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
-    this.ferries = new CarFerries(this.world, this.boats);
+    this.ferries = new CarFerries(this.world, this.boats, (o) => this.people.startle(o));
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
@@ -973,6 +973,11 @@ export class Game {
       if (b === this.tender.boat) this.tender.release(true);
     }
     for (const s of this.ferries.ships) if (s.obj && canSwallow(s.obj.need, h.r, bite) && this.under(s.obj, rim) && this.take(s.obj, Math.sin(s.yaw) * s.v, Math.cos(s.yaw) * s.v)) this.ferries.lose(s);
+    const { boarding } = this.ferries;
+    for (let k = boarding.movers.length - 1; k >= 0; k--) {
+      const m = boarding.movers[k]!;
+      if (canSwallow(m.obj.need, h.r, bite) && this.under(m.obj, rim) && this.take(m.obj, 0, 0)) boarding.lose(m);
+    }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;
       if (this.take(w.obj, 0, 0)) this.people.release(w);

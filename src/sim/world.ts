@@ -75,6 +75,14 @@ export class Obj {
   }
 }
 
+/** The place in its chunk of something that is away for a while. */
+export interface Loan {
+  readonly key: number;
+  readonly index: number;
+  /** How many things that chunk has. */
+  readonly of: number;
+}
+
 export interface Chunk {
   key: number;
   cx: number;
@@ -223,25 +231,8 @@ export class World {
 
   /** Takes an object out of its chunk. The chunk remembers that it is gone. */
   detach(o: Obj): void {
-    const c = o.chunk;
-    if (c) {
-      c.objs[o.index] = null;
-      let bits = this.taken.get(c.key);
-      if (!bits) {
-        bits = new Uint8Array((c.objs.length + 7) >> 3);
-        this.taken.set(c.key, bits);
-        if (this.taken.size > MEMORY) {
-          for (const k of this.taken.keys()) {
-            if (!this.chunks.has(k)) {
-              this.taken.delete(k);
-              break;
-            }
-          }
-        }
-      }
-      bits[o.index >> 3]! |= 1 << (o.index & 7);
-      o.chunk = null;
-      o.index = -1;
+    if (o.chunk) {
+      this.forfeit(this.lend(o));
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       return;
     }
@@ -250,6 +241,49 @@ export class World {
       this.strays[s] = this.strays[this.strays.length - 1]!;
       this.strays.pop();
     }
+  }
+
+  /** Takes something out of its chunk that will be back: it stands there again when the chunk is loaded the next time. */
+  lend(o: Obj): Loan {
+    const c = o.chunk!;
+    const loan = { key: c.key, index: o.index, of: c.objs.length };
+    c.objs[o.index] = null;
+    o.chunk = null;
+    o.index = -1;
+    return loan;
+  }
+
+  /** What was lent will not come back. */
+  forfeit({ key, index, of }: Loan): void {
+    let bits = this.taken.get(key);
+    if (!bits) {
+      bits = new Uint8Array((of + 7) >> 3);
+      this.taken.set(key, bits);
+      if (this.taken.size > MEMORY) {
+        for (const k of this.taken.keys()) {
+          if (!this.chunks.has(k)) {
+            this.taken.delete(k);
+            break;
+          }
+        }
+      }
+    }
+    bits[index >> 3]! |= 1 << (index & 7);
+  }
+
+  /** Is the place still empty? Not when its chunk has been away and has come back. */
+  lends(loan: Loan): boolean {
+    return this.chunks.get(loan.key)?.objs[loan.index] === null;
+  }
+
+  /** Puts back what was lent, if nobody sees it. True when there is nothing left to do. */
+  restore(loan: Loan): boolean {
+    if (!this.lends(loan)) return true;
+    const c = this.chunks.get(loan.key)!;
+    const it = c.data.items[loan.index]!;
+    if (!this.hidden(it.x, it.z, Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2, it.arch.h * it.sy)) return false;
+    c.objs[loan.index] = this.stand(c, it, loan.index);
+    return true;
   }
 
   /** Whoever sat there has to stand now. */
@@ -391,34 +425,36 @@ export class World {
         chunk.objs.push(null);
         continue;
       }
-      const folk = it.arch.cat === 'people';
-      // From the place alone, so that the same person stands there next time.
-      const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
-      if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) {
-        // At home, asleep.
-        chunk.objs.push(null);
-        continue;
-      }
-      const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
-      o.riders = it.riders ?? 0;
-      // A bird comes right after its post. Without the post it is on the water.
-      if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {
-        o.y = it.y;
-        this.stage.moved(o);
-      }
-      o.chunk = chunk;
-      o.index = i;
+      const o = this.stand(chunk, it, i);
       chunk.objs.push(o);
-      if (folk) {
-        o.look = look;
-        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold);
-        if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
-        o.act = it.folk?.act ?? Act.Free;
-      }
-      if (it.roam === undefined) continue;
+      if (!o || it.roam === undefined) continue;
       chunk.herd.push(i);
       if (it.arch.cat === 'vehicles') o.riders = 1;
     }
+  }
+
+  /** Puts one thing in its place, or nobody when they are asleep at home. */
+  private stand(chunk: Chunk, it: Item, i: number): Obj | null {
+    const folk = it.arch.cat === 'people';
+    // From the place alone, so that the same person stands there next time.
+    const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
+    if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) return null;
+    const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+    o.riders = it.riders ?? 0;
+    // A bird comes right after its post. Without the post it is on the water.
+    if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {
+      o.y = it.y;
+      this.stage.moved(o);
+    }
+    o.chunk = chunk;
+    o.index = i;
+    if (folk) {
+      o.look = look;
+      cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold);
+      if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
+      o.act = it.folk?.act ?? Act.Free;
+    }
+    return o;
   }
 
   /** Is there open water at this place: no bridge over it, and no ice? */

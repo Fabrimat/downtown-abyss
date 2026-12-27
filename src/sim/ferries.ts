@@ -32,7 +32,10 @@ const HALF = ARCH.carferry.d / 2;
 /** Seconds at a berth: the ramp comes down, everybody leaves, others come aboard, the ramp goes up. */
 const RAMP = 4;
 const LEAVE = 14;
-const BOARD = 18;
+const BOARD = 32;
+/** Seconds before it casts off when everybody has left, and when the ramp goes up. */
+export const OPEN = BOARD + RAMP;
+export const SHUT = RAMP;
 export const LAY = RAMP + LEAVE + BOARD + RAMP;
 /** Cars on a sailing, at least and at most. Four lanes of six. */
 const CARS = [5, 24] as const;
@@ -234,6 +237,10 @@ export class Ferries {
   /** A berth is gone, and with it every route that calls there. */
   loseBerth(id: number): void {
     this.berths.add(id);
+  }
+
+  closed(berth: number): boolean {
+    return this.berths.has(berth);
   }
 
   /** The ship of a route is gone. */
