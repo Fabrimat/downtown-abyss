@@ -112,6 +112,11 @@ export class Land extends Terrain {
     return (n + (at(0, 1) + (at(1, 1) - at(0, 1)) * s - n) * t) * Math.SQRT2;
   }
 
+  override known(x: number, z: number, size: number): boolean {
+    const far = VALLEY + CH;
+    return this.plan.ready(x - far, z - far, x + size + far, z + size + far) !== null;
+  }
+
   /** Everything about water in a chunk. The faces around it are built if they are missing. */
   private around(cx: number, cz: number): Around {
     const key = cx * 67108864 + cz;
