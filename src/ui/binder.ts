@@ -45,10 +45,10 @@ const share = (of: Card): HTMLElement | null => {
   return b.el;
 };
 
-/** The parts of the page, in reading order. */
-export function binder(name: string, leaves: readonly Leaf[]): HTMLElement[] {
-  const was = left.get(name) ?? { leaf: leaves[0]!.id, card: {} };
-  left.set(name, was);
+/** The parts of the page, in reading order. `foot` stands below the cards of every leaf. */
+export function binder(id: string, name: string, leaves: readonly Leaf[], foot: HTMLElement | null = null): HTMLElement[] {
+  const was = left.get(id) ?? { leaf: leaves[0]!.id, card: {} };
+  left.set(id, was);
   const slip = el('div', 'more');
   slip.setAttribute('role', 'status');
 
@@ -73,11 +73,11 @@ export function binder(name: string, leaves: readonly Leaf[]): HTMLElement[] {
     };
     const known = leaf.cards.find((c) => c.id === was.card[leaf.id]) ?? leaf.cards.find((c) => c.id === leaf.first) ?? leaf.cards[0]!;
     pick(known);
-    if (leaves.length === 1) return [grid];
-    return [el('h3', 'leaf', leaf.name, el('small', '', t('permits.of', { n: leaf.sum[0], all: leaf.sum[1] }))), grid];
+    if (leaves.length === 1) return [grid, foot];
+    return [el('h3', 'leaf', leaf.name, el('small', '', t('permits.of', { n: leaf.sum[0], all: leaf.sum[1] }))), grid, foot];
   };
 
-  if (leaves.length === 1) return [el('div', 'tab-page', ...(page(leaves[0]!) as HTMLElement[])), slip];
+  if (leaves.length === 1) return [el('div', 'tab-page', ...page(leaves[0]!)), slip];
   const book = tabs(
     name,
     leaves.map((l) => ({ id: l.id, name: l.name, sign: l.sign, page: () => page(l) })),

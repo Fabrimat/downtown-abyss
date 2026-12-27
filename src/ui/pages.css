@@ -67,6 +67,8 @@
 /* The binder fills the screen, so that its slip lies at the lower edge also with few cards. */
 .binder {
   grid-auto-rows: max-content;
+  /* What gets the focus stops above the slip. */
+  scroll-padding-bottom: 12rem;
 }
 
 .permits-page,
@@ -77,6 +79,11 @@
 
 .looks-page {
   grid-template-rows: auto 1fr auto;
+}
+
+/* A word for whoever has not found any yet, above the tabs. */
+.mutations-page:has(> .aside) {
+  grid-template-rows: auto auto auto 1fr auto;
 }
 
 .tab-page {
@@ -115,9 +122,20 @@
   box-shadow: inset 0 4px 0 var(--ink);
 }
 
+/* Or the line of the chosen tab would take the place of the yellow ring. */
+.binder-tabs .tab[aria-selected='true']:focus-visible {
+  box-shadow: inset 0 4px 0 var(--ink), 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+}
+
 @media (max-width: 520px) {
   .mutations-page .binder-tabs {
     grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 359px) {
+  .permits-page .binder-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
@@ -566,6 +584,14 @@
     grid-template-rows: auto 1fr;
   }
 
+  .mutations-page:has(> .aside) {
+    grid-template-rows: auto auto auto 1fr;
+  }
+
+  .binder {
+    scroll-padding-bottom: 0;
+  }
+
   .permits-page > header,
   .mutations-page > header,
   .looks-page > header,
@@ -599,5 +625,11 @@
 
   .card[aria-pressed='true'] {
     border-width: 5px;
+  }
+
+  /* Backgrounds and shadows are gone here, and with them the difference. */
+  .dots i[class]:not([class='']) {
+    forced-color-adjust: none;
+    background: CanvasText;
   }
 }

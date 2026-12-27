@@ -589,6 +589,7 @@ export const en = {
   looks: {
     worn: 'Wearing it now',
     wear: 'Tap to wear',
+    locked: 'Locked. {goal}',
     note: 'Size and days only count in modes with hunger.',
   },
 
@@ -630,6 +631,7 @@ export const en = {
     changes: 'Mutations',
     sealed: 'Sealed files',
     of_stamps: 'of {all} stamps',
+    looks: 'New looks come with 10, 25 and 45 stamps',
     missing: 'Not issued yet',
     shut: 'Sealed file',
     shut_note: 'Nobody will tell you what is in it',

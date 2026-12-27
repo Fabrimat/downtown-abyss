@@ -4,6 +4,8 @@
   grid-template-columns: minmax(0, 1fr);
   place-items: center;
   background: var(--shade);
+  /* What gets the focus stops above the buttons that stay at the edge. */
+  scroll-padding-bottom: 9rem;
 }
 
 .slip {
@@ -390,8 +392,13 @@
     margin: 0;
   }
 
-  .others .btn small {
-    display: none;
+  /* With larger text it is only read out. */
+  :root.big-text .others .btn small {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 }
 
