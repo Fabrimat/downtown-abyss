@@ -1,6 +1,10 @@
 package io.github.fabrimat.abyss;
 
+import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
+import android.view.View;
+import android.view.WindowManager;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -18,13 +22,14 @@ public class MainActivity extends BridgeActivity {
     private static final String MEASURE = "measure";
     private static final Set<String> LEVELS = Set.of("low", "medium", "high");
     /** The same city, place, size and season every time, played by the game itself. Also in README.md. */
-    private static final String SCENE = "/?debug&auto&seed=7&mass=300&season=summer&fixed=";
+    private static final String SCENE = "/?debug&auto&meter&seed=7&mass=300&season=summer&fixed=";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(ShellPlugin.class);
         config = settings();
         super.onCreate(savedInstanceState);
+        if (!getIntent().getBooleanExtra("asis", false)) quicken();
         getOnBackPressedDispatcher()
             .addCallback(
                 this,
@@ -37,11 +42,32 @@ public class MainActivity extends BridgeActivity {
             );
     }
 
+    /** Asks for as many pictures per second as the screen can show. Without that Android may choose fewer. */
+    private void quicken() {
+        Display display = getWindowManager().getDefaultDisplay();
+        Display.Mode now = display.getMode();
+        Display.Mode best = now;
+        for (Display.Mode m : display.getSupportedModes()) {
+            if (m.getPhysicalWidth() == now.getPhysicalWidth() && m.getPhysicalHeight() == now.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate()) best = m;
+        }
+        WindowManager.LayoutParams p = getWindow().getAttributes();
+        p.preferredDisplayModeId = best.getModeId();
+        getWindow().setAttributes(p);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            getWindow().setFrameRatePowerSavingsBalanced(false);
+            getBridge().getWebView().setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
+        }
+    }
+
     private CapConfig settings() {
         CapConfig.Builder b = new CapConfig.Builder(this)
             .setBackgroundColor("#e2f1df")
             .setInitialFocus(true)
             .setDisplayFeaturesPolyfill(false)
+            // Every line in the console would go over the bridge.
+            .setLoggingEnabled(false)
+            // Only for check.js, which starts the app with it.
+            .setWebContentsDebuggingEnabled(getIntent().getBooleanExtra("inspect", false))
             // The page brings no worker, see shell.js.
             .setResolveServiceWorkerRequests(false);
         try {

@@ -44,8 +44,17 @@
     return !passed || key.defaultPrevented;
   };
 
-  // The scene for measuring plays by itself. It gets a save of its own, so it can neither end the
-  // player's run nor get into the records. The frame times are on from the start, once the game knows them.
+  // A web view cannot share. The app does it.
+  if (!navigator.share) Object.defineProperty(navigator, 'share', { value: ({ text }) => window.Capacitor.nativePromise('Shell', 'share', { text }), configurable: true });
+
+  // More for the frame time report than the page can know, see src/meter.ts.
+  window.abyssHost = {
+    watch: () => void window.Capacitor.nativePromise('Shell', 'watch', {}).catch(() => {}),
+    about: () => window.Capacitor.nativePromise('Shell', 'about', {}).then((r) => r.lines),
+  };
+
+  // The scene for measuring plays by itself, without the developer tools, which cost time. It gets a save
+  // of its own, so it can neither end the player's run nor get into the records.
   if (new URLSearchParams(location.search).has('debug')) {
     const { getItem, setItem, removeItem } = Storage.prototype;
     const own = (store, k) => (store === localStorage ? `measure ${k}` : k);
@@ -58,6 +67,9 @@
     Storage.prototype.removeItem = function (k) {
       removeItem.call(this, own(this, k));
     };
-    if (localStorage.getItem('downtown-abyss') === null) localStorage.setItem('downtown-abyss', JSON.stringify({ settings: { meter: true } }));
+  } else if (localStorage.getItem('shell tools') === null) {
+    // Developer tools from the start, folded. Whoever closes them has the last word.
+    localStorage.setItem('shell tools', 'given');
+    localStorage.setItem('downtown-abyss dev', 'on');
   }
 })();

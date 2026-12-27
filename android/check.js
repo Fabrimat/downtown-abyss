@@ -1,4 +1,4 @@
-/* global process, console, setTimeout, clearTimeout, setInterval, clearInterval, window, document, navigator, localStorage, getComputedStyle, innerWidth, innerHeight, AudioContext, WebSocket, fetch */
+/* global process, console, setInterval, clearInterval, window, document, navigator, localStorage, getComputedStyle, innerWidth, innerHeight, AudioContext */
 /**
  * Plays with the package on an Android that is already running, a phone or an emulator:
  * `node check.js first.apk second.apk pictures/`. The second package is the same game with a
@@ -8,16 +8,12 @@ import { _android as android } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { ACTIVITY, PKG, adb, direct, shell, until, wait } from './phone.js';
 
 const [first, second, folder = 'pictures'] = process.argv.slice(2);
-const PKG = 'io.github.fabrimat.abyss.prototype';
-const ACTIVITY = `${PKG}/io.github.fabrimat.abyss.MainActivity`;
 const LONG = 180_000;
 mkdirSync(folder, { recursive: true });
 
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1e8, timeout: 120_000 }).trim();
-const shell = (line) => adb('shell', line);
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const picture = (name) => writeFileSync(join(folder, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
 const front = () => shell('dumpsys activity activities').match(/topResumedActivity=.*/)?.[0] ?? '';
 
@@ -27,19 +23,11 @@ function check(what, ok, more = '') {
   console.log(`${ok ? 'ok  ' : 'FAIL'}  ${what}${more === '' ? '' : `: ${more}`}`);
 }
 
-async function until(what, f, ms = 60_000) {
-  for (const end = Date.now() + ms; Date.now() < end; await wait(500)) {
-    const v = await f();
-    if (v) return v;
-  }
-  throw new Error(`waited in vain for ${what}`);
-}
-
 const errors = [];
 let device;
 /** Starts the app and takes hold of its page. */
 async function open(extra = '') {
-  shell(`am start -W -n ${ACTIVITY} ${extra}`);
+  shell(`am start -W -n ${ACTIVITY} --ez inspect true ${extra}`);
   const view = await device.webView({ pkg: PKG }, { timeout: LONG });
   const page = await view.page();
   page.setDefaultTimeout(LONG);
@@ -51,58 +39,6 @@ const close = async () => {
   shell(`am force-stop ${PKG}`);
   await wait(2000);
 };
-/**
- * Takes hold of the page without Playwright, which tells every page that it is in front, so that
- * nothing would happen in the background.
- */
-async function direct() {
-  shell(`am start -W -n ${ACTIVITY}`);
-  const pid = shell(`pidof ${PKG}`);
-  const port = adb('forward', 'tcp:0', `localabstract:webview_devtools_remote_${pid}`);
-  const target = await until('the page', async () => {
-    const all = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json(), () => []);
-    return all.find((p) => p.type === 'page' && p.url.startsWith('http'));
-  });
-  const socket = new WebSocket(target.webSocketDebuggerUrl);
-  await new Promise((done, fail) => {
-    socket.onopen = done;
-    socket.onerror = fail;
-  });
-  /** Whether the app has died, or all of Android has stopped answering. */
-  const alive = () => {
-    try {
-      return `Android answers, app ${shell(`pidof ${PKG} || true`) || 'gone'}, was ${pid}`;
-    } catch (e) {
-      return `Android does not answer (${e.message.trim()})`;
-    }
-  };
-  const waiting = new Map();
-  let last = 0;
-  socket.onmessage = (m) => {
-    const { id, ...answer } = JSON.parse(m.data);
-    waiting.get(id)?.(answer);
-    waiting.delete(id);
-  };
-  socket.onclose = () => console.log(`      connection closed, ${alive()}`);
-  const send = (method, params = {}) =>
-    new Promise((done, fail) => {
-      const id = ++last;
-      const late = setTimeout(() => fail(new Error(`no answer to ${method}, ${alive()}`)), 30_000);
-      waiting.set(id, (answer) => {
-        clearTimeout(late);
-        done(answer);
-      });
-      socket.send(JSON.stringify({ id, method, params }));
-    });
-  /** With a touch, as far as the page knows. */
-  const run = async (expression) => {
-    const { result, error } = await send('Runtime.evaluate', { expression, returnByValue: true, userGesture: true });
-    if (error || result.exceptionDetails) throw new Error(JSON.stringify(error ?? result.exceptionDetails));
-    return result.result.value;
-  };
-  const press = (name) => run(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.innerText.trim().startsWith('${name}') && b.checkVisibility()); b?.click(); return Boolean(b); })()`);
-  return { run, press, close: () => socket.close() };
-}
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
 /** Middle of something on the screen of the system, by its text. */
@@ -163,6 +99,20 @@ async function play() {
   console.log(`      page ${Math.round(size.w)} x ${Math.round(size.h)}, screen ${screen.join(' x ')}, --top ${size.top}, ${insets}`);
   check('bars of the system are hidden', !/type=(statusBars|navigationBars)[^\n]*visible=true/.test(shell(`dumpsys window ${PKG}`).split('mRequestedVisibleTypes')[0]) && Math.abs(size.w - screen[0]) < 4);
   if (webView >= 140) check('the page fills the screen and knows of the camera hole', Math.abs(size.h - screen[1]) < 4 && Number(size.top.match(/, (\d+)/)?.[1]) > 12, size.top);
+
+  check('the developer tools are there, folded', await button(page, 'Dev').isVisible());
+  await button(page, 'Dev').click();
+  await wait(1500);
+  picture('1-tools');
+  shell('input keyevent KEYCODE_BACK');
+  await wait(1000);
+  picture('1-tools-back');
+  console.log(`      after back: Dev ${await button(page, 'Dev').isVisible() ? 'folded' : 'open'}, ${front().includes(PKG) ? 'game in front' : 'game in the background'}`);
+  await close();
+  page = await open();
+  await page.addInitScript(listen);
+  await page.reload();
+  await button(page, 'Open up').waitFor();
 
   await button(page, 'Settings').click();
   check('says that it is ready offline', await page.getByText('Ready to play offline').isVisible());
@@ -257,10 +207,30 @@ async function play() {
   const early = errors.length;
   page = await open('--activity-clear-task --es measure medium');
   await page.waitForFunction(() => window.abyss?.mode === 'play' && window.abyss.stats().quality === 'medium');
-  await wait(10_000);
+  await wait(25_000);
   picture('6-measure');
   const own = await page.evaluate(() => ({ run: localStorage['downtown-abyss run'], stats: window.abyss.stats() }));
   check('the scene for measuring plays by itself and leaves the run alone', own.run === after && own.stats.frames > 0, `${own.stats.calls} draw calls, ${own.stats.triangles} triangles`);
+  check('the scene for measuring is the normal game, without the tools', !(await button(page, 'Dev').isVisible()));
+  await button(page, 'Pause').click();
+  await button(page, 'Settings').click();
+  const line = page.locator('.line', { hasText: 'Frame time report' }).getByRole('button');
+  // First the text itself, then what the phone does with it.
+  await page.evaluate(() => {
+    window.real = navigator.share;
+    Object.defineProperty(navigator, 'share', { value: async ({ text }) => void (window.told = text), configurable: true });
+  });
+  await line.click();
+  const told = await until('the report', () => page.evaluate(() => window.told));
+  console.log(told.replace(/^/gm, '        '));
+  writeFileSync(join(folder, 'report.txt'), told);
+  check('the report knows the web view, the refresh rate, the pixel ratio and the level', /web view com\.\S+ \d+/.test(told) && /Refresh rate: \d+ now/.test(told) && /medium \(fixed\), plain light, .*pixel ratio \d/.test(told) && told.includes('Steps of the screen') && told.includes('App: not debuggable'));
+  await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: window.real, configurable: true }));
+  await line.click();
+  await until('the choice of apps', () => !front().includes(PKG), 20_000);
+  await wait(2000);
+  picture('7-share');
+  check('the report can be shared', true, front().slice(0, 160));
   await close();
 
   const crash = shell('logcat -b crash -d');

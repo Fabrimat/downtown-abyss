@@ -6,6 +6,8 @@ import android.net.Uri;
 import androidx.activity.result.ActivityResult;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
+import com.getcapacitor.JSArray;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -38,6 +40,35 @@ public class ShellPlugin extends Plugin {
         } catch (IOException e) {
             Logger.error("shell.js is missing", e);
         }
+    }
+
+    private FrameWatch frames;
+
+    /** Begins to measure how long the app itself works on its pictures. */
+    @PluginMethod
+    public void watch(PluginCall call) {
+        if (frames == null) frames = new FrameWatch(getActivity());
+        call.resolve();
+    }
+
+    /** What the page cannot know about the device, for the frame time report. */
+    @PluginMethod
+    public void about(PluginCall call) {
+        getActivity()
+            .runOnUiThread(() -> {
+                JSArray lines = new JSArray();
+                for (String line : FrameWatch.about(getActivity(), getBridge().getWebView())) lines.put(line);
+                if (frames != null) for (String line : frames.lines()) lines.put(line);
+                call.resolve(new JSObject().put("lines", lines));
+            });
+    }
+
+    /** Hands a text to any other app. */
+    @PluginMethod
+    public void share(PluginCall call) {
+        Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, call.getString("text", ""));
+        getActivity().startActivity(Intent.createChooser(send, null));
+        call.resolve();
     }
 
     /** Asks the player where to put a text, and writes it there. Needs no permission. */

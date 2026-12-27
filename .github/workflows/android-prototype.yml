@@ -36,9 +36,11 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           mkdir -p out
           for step in 0 1; do
-            gradle --no-daemon --console=plain :app:assembleDebug -Pnumber=$((GITHUB_RUN_NUMBER * 10 + step)) -Plabel="${GITHUB_SHA:0:7}"
-            cp app/build/outputs/apk/debug/app-debug.apk "out/downtown-abyss-prototype-$step.apk"
+            gradle --no-daemon --console=plain :app:assembleRelease -Pnumber=$((GITHUB_RUN_NUMBER * 10 + step)) -Plabel="${GITHUB_SHA:0:7}"
+            cp app/build/outputs/apk/release/app-release.apk "out/downtown-abyss-prototype-$step.apk"
           done
+          gradle --no-daemon --console=plain :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk out/first-way.apk
       - name: What is in it
         working-directory: android
         run: |
@@ -47,7 +49,7 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging out/downtown-abyss-prototype-0.apk
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs out/downtown-abyss-prototype-0.apk
           unzip -l out/downtown-abyss-prototype-0.apk
-          gradle --no-daemon --console=plain :app:dependencies --configuration debugRuntimeClasspath
+          gradle --no-daemon --console=plain :app:dependencies --configuration releaseRuntimeClasspath
       - name: The web build is in it unchanged
         run: |
           mkdir /tmp/apk
@@ -63,6 +65,12 @@ jobs:
           name: both-for-the-check
           path: android/out
           retention-days: 1
+      # The very same game for a browser, so that a comparison is about the app and nothing else.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: the-same-game-for-the-browser
+          path: dist
+          retention-days: 30
 
   # An emulator shows whether it works. It has no graphics card, so it says nothing about speed.
   # Its web view is older than version 140, where the page stays below the camera hole. The images of Android 17
@@ -73,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [1, 2, 3]
+        round: [1, 2, 3, rate]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -97,6 +105,7 @@ jobs:
           image='system-images;android-36;google_apis;x86_64'
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
+          if [ '${{ matrix.round }}' = rate ]; then echo 'hw.lcd.vsync=120' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"; fi
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
           sleep 10
@@ -105,7 +114,11 @@ jobs:
       # A hole in the screen, as phones have it.
       - run: adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole || true
       - timeout-minutes: 15
+        if: matrix.round != 'rate'
         run: node android/check.js apk/downtown-abyss-prototype-0.apk apk/downtown-abyss-prototype-1.apk pictures
+      - timeout-minutes: 15
+        if: matrix.round == 'rate'
+        run: node android/rate.js apk/first-way.apk apk/downtown-abyss-prototype-0.apk
       - if: always()
         run: tail -50 emulator.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

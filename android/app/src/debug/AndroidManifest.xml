@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Like the first package: debuggable, and declared as a game. Only to compare the two in check.js. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:appCategory="game" />
+</manifest>

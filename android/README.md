@@ -2,15 +2,17 @@
 
 The web game in an app shell, to install by hand and to compare with the browser on the same phone. It is a trial: not for a store, and not to be merged.
 
-The game is the web build, byte for byte. Everything about Android is in this folder, and `.github/workflows/android-prototype.yml` builds it for the branch `proto/android-shell` only.
+The game is the web build of this branch, byte for byte. The branch also has the developer tools, the frame time report and the first draws that are done ahead of time, from pull requests that are still open. Everything about Android is in this folder, and `.github/workflows/android-prototype.yml` builds it for the branch `proto/android-shell` only.
 
 | File | |
 | --- | --- |
 | `app/src/main/assets/shell.js` | Runs before the game and stands in for what a web view lacks: files, the offline copy, the back button |
 | `MainActivity.java` | Full screen, the back button, the shortcuts for measuring |
 | `ShellPlugin.java` | Loads `shell.js`, and writes a file where the player wants it |
+| `FrameWatch.java` | What the app knows for the frame time report: web view, refresh rate, heat, and its own work on each picture |
 | `sync.js` | Copies `dist` into the app |
 | `check.js` | Plays with the package on an emulator |
+| `rate.js` | Compares how many pictures per second Android allows, on an emulator with a screen of 120 |
 
 ## Install
 
@@ -31,19 +33,23 @@ The emulator in the workflow has an old web view. A phone with web view 140 or l
 
 At the first start Android explains once how to leave full screen.
 
+## Developer tools
+
+They are on from the start. *Dev* at the left edge opens them. With them every number of the game can be changed, which costs some speed, so the scene for measuring leaves them out.
+
 ## Measure
 
-Needs the frame times of pull request 19 in this branch.
+Both sides must have the same build. The run has it for the browser as well, as `the-same-game-for-the-browser`: put it on any host with https. The first line of both reports, *Version*, has to be the same.
 
-1. Charge the phone to more than half, unplug it, switch battery saver off, set the same brightness for both, and let the phone cool down for ten minutes before each round.
-2. **App:** press long on the icon and choose *Measure, medium*. The game plays by itself, always from the same place in the same city. Frame times are on already. Touch the screen now and then, or it goes dark.
-3. After ten minutes press back, open *Settings*, *Frame time report*, and save the file.
-4. **Chrome:** open the same version of the game with `?debug&auto&seed=7&mass=300&season=summer&fixed=medium` behind the address, in a private tab so that it cannot end a run you have there. Switch on *Settings*, *Frame times*, then load the page again. Go on as in step 3.
-5. Do both again with *Measure, high* and `fixed=high`. Change the order the second time.
+Before: battery above half, no charger, battery saver off, the same brightness.
 
-Close the app from the list of recent apps to get back to the normal game. The scene for measuring has a save of its own.
+1. **App:** press long on the icon, *Measure, medium*. Rest one finger on the screen and let it play for three minutes. Then pause, *Settings*, *Frame time report*, and share the text.
+2. **Chrome:** let the phone cool down for five minutes. In a private tab open the same game with `?debug&auto&meter&seed=7&mass=300&season=summer&fixed=medium` behind the address, make it full screen if the browser offers it, and do the same as in step 1.
+3. **App, as usual:** switch on *Settings*, *Frame times*, play for three minutes yourself, and share the report. It shows the level that *Automatic* chooses, and what saving and vibration cost.
 
-Both start the same. After a while they drift apart a little, because the length of a step follows the frame rate. Compare averages over minutes, not single moments. The line *Browser* in the report tells them apart: the app has `; wv` in it.
+Close the app from the list of recent apps to get from the scene back to the normal game. The scene has a save of its own.
+
+What to look at: *Steps of the screen* shows the refresh rate and how many pictures missed a step, which is what stutter is. *Refresh rate*, *Pictures through the app* and the heat are only in the report of the app.
 
 ## Build
 
@@ -51,10 +57,10 @@ Both start the same. After a while they drift apart a little, because the length
 npm ci && npm run build
 cd android
 npm ci --ignore-scripts && npm run sync
-gradle :app:assembleDebug
+gradle :app:assembleRelease
 ```
 
-Needs Java 21, Gradle 9 and the Android SDK 37. The package is in `app/build/outputs/apk/debug`.
+Needs Java 21, Gradle 9 and the Android SDK 37. The package is in `app/build/outputs/apk/release`. It is signed with the debug key of the machine.
 
 ## What it uses
 

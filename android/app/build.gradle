@@ -12,6 +12,16 @@ android {
         versionCode((findProperty('number') ?: '1') as int)
         versionName "prototype ${findProperty('label') ?: 'local'}"
     }
+    buildTypes {
+        // The one to install: signed like a debug build, but not debuggable, because Android runs those slower.
+        release {
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+    lint {
+        checkReleaseBuilds false
+    }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
