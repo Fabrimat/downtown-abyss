@@ -123,7 +123,7 @@ export const RAIL: Record<Key, (g: Geo) => void> = {
   },
   // Boiler, chimney, dome, cab and the tender behind it, in one piece.
   steamer: (g) => {
-    g.box(0, 0.7, 1, 2.3, 0.35, 9.4, 0x7a3d34).roll(0, 2.05, 2.7, 0.98, 6, 12, WHITE, T).roll(0, 2.05, 5.76, 1.02, 0.3, 12, DARK).roll(0, 2.05, 5.95, 0.5, 0.16, 10, STEEL);
+    g.box(0, 0.7, 1, 2.22, 0.35, 9.4, 0x7a3d34).roll(0, 2.05, 2.7, 0.98, 6, 12, WHITE, T).roll(0, 2.05, 5.76, 1.02, 0.3, 12, DARK).roll(0, 2.05, 5.95, 0.5, 0.16, 10, STEEL);
     g.cyl(0, 2.9, 4.8, 0.32, 0.46, 1.1, 8, DARK).cyl(0, 2.95, 3, 0.42, 0.3, 0.55, 8, 0xe0b45c).cyl(0, 2.95, 1.6, 0.3, 0.24, 0.45, 8, 0xe0b45c);
     for (const z of [0.6, 2.2, 3.8]) g.roll(0, 2.05, z, 1.02, 0.12, 12, 0xe0b45c);
     g.box(0, 1, -1.3, 2.7, 2.3, 2, WHITE, T).box(0, 2.35, -1.3, 2.74, 0.7, 1.4, GLASS).box(0, 3.3, -1.4, 2.9, 0.18, 2.7, DARK);

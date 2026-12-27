@@ -200,8 +200,9 @@ export function furnish(line: Line, seed: number): Item[] {
     const hi = s1 - (y.end < 0 ? RAMP + 3 : 5);
     if (y.end === 0) put(ARCH.buffers, s1 + 0.6, l.off, -1, 0xd9483b);
     const most = Math.floor((hi - lo) / STOCK);
+    // Shifted with its sign: another number of vehicles would move everything after them in the chunk.
     const n = Math.max(2, most - ((roll >> 4) % 3));
-    const tint = PAINT[(roll >> 6) % 4]!;
+    const tint = PAINT[(roll >>> 6) % 4]!;
     for (let k = 0; k < Math.min(n, most); k++) put(k === 0 ? ARCH.loco : ARCH.carriage, y.end < 0 ? lo + STOCK * (k + 0.5) : hi - STOCK * (k + 0.5), l.off, y.end < 0 ? -1 : 1, tint);
   }
   return out;
