@@ -503,12 +503,13 @@ export class People {
     for (let k = 0; k < most && o.riders > 1; k++) {
       const w = this.slot();
       if (!w) return;
-      o.riders--;
       const a = this.rng.range(0, TAU);
       const [x, z] = [o.x + Math.cos(a) * 2, o.z + (Math.sin(a) < 0 ? -1 : 1) * 2.6];
-      // On a narrow bridge they stay between the rails.
-      const dry = !this.wet(x, z);
-      this.create(w, 'person', dry ? x : o.x, dry ? z : o.z);
+      // On a narrow bridge they stay between the rails. Out of the water they climb where it ends, or not at all.
+      const at = !this.wet(x, z) ? [x, z] : !this.wet(o.x, o.z) ? [o.x, o.z] : this.landing(o.x, o.z);
+      if (!at) return;
+      o.riders--;
+      this.create(w, 'person', at[0]!, at[1]!);
       // Whatever they had with them stays inside.
       w.obj.held = 0;
       this.scare(w, 3);
@@ -648,13 +649,22 @@ export class People {
 
   /** Someone who was standing around becomes a runner. */
   startle(o: Obj): Walker | null {
+    // Whoever fell into the water does not run on it: out they go, to where it ends.
+    const shore = this.wet(o.x, o.z) ? this.landing(o.x, o.z) : undefined;
+    if (shore === null) return null;
     const w = this.slot();
     if (!w) return null;
     this.world.detach(o);
     o.state = State.Driven;
     this.start(w, o);
     w.speed = 1.5;
-    this.scare(w);
+    if (!shore) this.scare(w);
+    else {
+      w.mode = 'fly';
+      o.act = Act.Fly;
+      [w.fx, w.fz] = [o.x, o.z];
+      [w.tx, w.tz] = shore;
+    }
     return w;
   }
 
