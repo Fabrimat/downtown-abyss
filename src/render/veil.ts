@@ -102,8 +102,7 @@ export function measureVeil(pos: ArrayLike<number>): Veil {
       }
     veil.behind = Math.max(veil.behind, largest(hit, cell));
   }
-  // The porthole has a radius of 1.22 r + 0.5; see materials.ts.
-  const width = Math.min(hi[0]! - lo[0]!, hi[1]! - lo[1]!);
-  veil.porthole = width > 6 ? Infinity : Math.max(0, (width / 2 - 0.5) / 1.22);
+  // Even for the smallest hole the porthole is about 6 m wide, see `porthole` in lens.ts.
+  veil.porthole = Math.min(hi[0]! - lo[0]!, hi[1]! - lo[1]!) > 6 ? Infinity : 0;
   return veil;
 }

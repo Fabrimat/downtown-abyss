@@ -19,6 +19,26 @@ export const ZOOM = { min: 0.9, max: 1.6, usual: 1.15 } as const;
 /** The choice never takes the camera further out than this, or the haze would reach the hole. */
 const AWAY = 270;
 
+/**
+ * What stands between the camera and the hole is cut open in a round porthole. Around the hole it
+ * leaves so many metres of ground free, and fades out over so many more: there are the next bites.
+ * At the camera it is as wide as these parts of the distance, clear and faded out, so that a wall
+ * right in front of the camera is gone altogether and never cut by the near plane.
+ */
+export const PORT = { ground: 1.5, fade: 2.2, eye: 0.55, end: 0.65 } as const;
+/** Radius at the camera where the porthole is clear and where it ends, and the same at the hole. */
+export type Port = [eye: number, end: number, clear: number, fade: number];
+
+/** The porthole for a hole of radius `r`, seen from `dist` metres away. */
+export function porthole(r: number, dist: number, out: Port = [0, 0, 0, 0]): Port {
+  out[0] = dist * PORT.eye;
+  out[1] = dist * PORT.end;
+  // A large hole needs room for its rim, a small one for what lies around it.
+  out[2] = r + Math.hypot(0.22 * r + 0.5, PORT.ground);
+  out[3] = out[2] + PORT.fade;
+  return out;
+}
+
 interface Subject {
   x: number;
   z: number;

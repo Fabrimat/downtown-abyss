@@ -30,6 +30,10 @@ export const shared = {
   /** Offset that keeps ground patterns continuous when the origin moves. */
   uOrigin: { value: new Vector3() },
   uEye: { value: new Vector3() },
+  /** Direction from the camera to the hole, and how far that is. */
+  uSight: { value: new Vector4(0, -1, 0, 1) },
+  /** Radius of the porthole at the camera, where it is clear and where it ends, and the same at the hole. */
+  uPort: { value: new Vector4() },
   /** Drift of the clouds (x, z), height of the hole, and how far up a mountain it is (0 to 1). */
   uAir: { value: new Vector4() },
   uAbyss: { value: new Color(0x1a1030) },
@@ -267,6 +271,11 @@ uniform float uNight;
 uniform float uTime;
 uniform float uCutaway;
 uniform vec3 uEye;
+uniform vec4 uSight;
+uniform vec4 uPort;
+// Ordered dither in blocks of four by four pixels: 1/32 to 31/32, all of them the same number of times.
+float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
+float sieve(vec2 p){ return sieve2(p * .5) * .25 + sieve2(p) + .03125; }
 uniform vec3 uAbyss;
 uniform float uLift;
 flat varying vec3 vSee;
@@ -282,24 +291,24 @@ vec3 glowOut = vec3(0.);
 if (leafGone()) discard;
 {
   bool ink = false;
-  // A porthole through whatever hides the hole from the camera. It has the same outline on
-  // screen at any height, with an inked edge like a section drawing. Things that a porthole
-  // would swallow whole become a fine screen instead, and things too thin or too small to
-  // hide the hole stay as they are. Things that are falling in are left whole too.
+  // A wide porthole through whatever hides the hole or the ground around it from the camera, see
+  // PORT in lens.ts. Its edge is a screen that gets finer outwards. Things that a porthole would
+  // swallow whole become a screen all over instead, and things too thin or too small to hide the
+  // hole stay as they are. Things that are falling in are left whole too.
   bool screened = uHole.z > vSee.z;
   bool gap = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < .5;
   float away = length(vWPos.xz - uHole.xy);
   if (uCutaway > .5 && vHigh > .6) {
-    vec3 dir = vec3(uHole.x, uLift, uHole.y) - uEye;
-    float len = length(dir);
-    dir /= len;
     vec3 rel = vWPos - uEye;
-    float t = dot(rel, dir);
-    if (vUpright > .5 && uHole.z < vSee.x && t < len - uHole.z * 1.1 - .6) {
-      float w = (uHole.z * 1.22 + .5) * t / len;
-      float d = length(rel - dir * t);
-      if (d < w && (gap || !screened)) discard;
-      ink = !screened && d < w + t * .0045;
+    float t = dot(rel, uSight.xyz);
+    if (vUpright > .5 && uHole.z < vSee.x && t < uSight.w - uHole.z * .55 - .6) {
+      float k = t / uSight.w, d = length(rel - uSight.xyz * t), core = (uHole.z * 1.22 + .5) * k;
+      // North of the hole a wall hides nothing but what is behind itself: only the hole counts there.
+      vec2 w = mix(vec2(core), mix(uPort.zw, uPort.xy, (1. - k) * (1. - k)), smoothstep(-uHole.z - 2.5, 0., vWPos.z - uHole.y));
+      float share = clamp((w.y - d) / max(w.y - w.x, .01), 0., 1.);
+      // A trace of the building stays, but not over the hole or right in front of the camera.
+      if (d > core) share *= 1. - .08 * smoothstep(.4, .7, k);
+      if (share * (screened ? .7 : 1.) > sieve(gl_FragCoord.xy)) discard;
     }
     if (length(rel) < 5.) discard;
   }

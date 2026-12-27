@@ -310,5 +310,6 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 ## Look (`src/render`)
 
 - `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`.
+- `PORT` in `sim/lens.ts` is the porthole through buildings in front of the hole: `ground` and `fade` are metres around the hole, `eye` and `end` parts of the distance at the camera. `TABLE=1 npx vitest run tests/view.test.ts` prints how much is hidden and how much of the picture is cut open, with `LONG=1` for more cities and every screen. `TAG=after npx playwright test --project=shots e2e/view.spec.ts` takes pictures of the worst places.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.

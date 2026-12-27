@@ -34,6 +34,7 @@ import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim
 import type { ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
+import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import { signalPhase } from '../sim/signals';
@@ -747,6 +748,7 @@ export class View {
     this.water.place(h.r, range, this.stage.relief.wet);
   }
 
+  private readonly port: Port = [0, 0, 0, 0];
   private span = 60;
   private dist = 20;
   private lived = 0;
@@ -762,6 +764,12 @@ export class View {
     const hz = h.z - origin.z;
     shared.uHole.value.set(hx, hz, h.r, h.r * DEPTH);
     shared.uLift.value = this.ground(h.x, h.z);
+    const eye = shared.uEye.value;
+    this.v.set(hx - eye.x, shared.uLift.value - eye.y, hz - eye.z);
+    const far = this.v.length();
+    this.v.divideScalar(far);
+    shared.uSight.value.set(this.v.x, this.v.y, this.v.z, far);
+    shared.uPort.value.fromArray(porthole(h.r, far, this.port));
     this.openings.sync(game.organs.gaps, this.stage.land, shared.uLift.value, origin.x, origin.z);
     shared.uTime.value = this.clock % 1000;
     applyWeather(game.weather, origin.x, origin.z);
