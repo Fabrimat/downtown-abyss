@@ -2,9 +2,9 @@
  * The run that was left, kept on the device until somebody comes back to it. It stands beside the
  * save, which only holds its summary. The rules are in docs/saving.md.
  */
-import { MAX_RECORDS, WORLD, recordRun, type Mark, type RunSummary, type Save } from './save';
+import { FILED, MAX_RECORDS, WORLD,recordRun, type Mark, type RunSummary, type Save } from './save';
 import type { Shelf } from './shelf';
-import { parseFrozen, type Frozen } from './sim/frozen';
+import { RUN_FORMAT, parseFrozen, type Frozen } from './sim/frozen';
 
 export const RUN_KEY = 'downtown-abyss run';
 
@@ -78,6 +78,16 @@ export function readKept(shelf: Shelf): Kept | null {
     return parseKept(JSON.parse(shelf.read(RUN_KEY) ?? 'null'));
   } catch {
     return null;
+  }
+}
+
+/** Is there a run, but one from a version that builds or writes it in another way? */
+export function foreignRun(shelf: Shelf): boolean {
+  try {
+    const { run } = JSON.parse(shelf.read(RUN_KEY) ?? '{}') as { run?: { v?: unknown; world?: unknown } };
+    return typeof run === 'object' && (run.world !== WORLD || run.v !== RUN_FORMAT);
+  } catch {
+    return false;
   }
 }
 
@@ -155,19 +165,25 @@ export function join(a: State, b: State): Joined {
   for (const [id, step] of Object.entries(y.permits)) save.permits[id] = Math.max(step, save.permits[id] ?? 0);
   save.taught = x.taught || y.taught;
   save.world = Math.max(x.world, y.world);
-  save.filed = both(x.filed, y.filed);
+  const over = new Set([...x.filed, ...y.filed]);
   save.open = null;
   const runs: Joined['runs'] = [];
   for (const state of [a, b]) {
     const kept = current(state);
     const { open } = state.save;
-    if (!kept || !open || save.filed.includes(kept.id)) continue;
+    if (!kept || !open || over.has(kept.id)) continue;
     const twin = runs.findIndex((r) => r.kept.id === kept.id);
     if (twin < 0) runs.push({ kept, open });
     else if (newer(runs[twin]!.kept, kept)) runs[twin] = { kept, open };
   }
-  // Of other runs only the score is left.
-  for (const { open } of [x, y]) if (open && !runs.some((r) => r.kept.id === open.id)) recordRun(save, open);
+  // Of other runs only the score is left. Both sides together can know more names than are remembered.
+  save.filed = [];
+  for (const { open } of [x, y]) {
+    if (!open || runs.some((r) => r.kept.id === open.id) || over.has(open.id ?? '')) continue;
+    recordRun(save, open);
+    if (open.id) over.add(open.id);
+  }
+  save.filed = [...over].sort().slice(-FILED);
   if (runs.length === 1) save.open = runs[0]!.open;
   return { save, runs };
 }

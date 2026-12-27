@@ -281,6 +281,45 @@ test('a new run asks first when another one was left, and one from an older city
   expect(await runs()).toBe(2);
 });
 
+test('two windows do not undo what the other one saved', async ({ page, context }) => {
+  const totals = (p: Page): Promise<[number, string | undefined]> =>
+    p.evaluate(() => {
+      const { totals, open } = JSON.parse(localStorage.getItem('downtown-abyss')!) as { totals: { runs: number }; open: { id: string } | null };
+      return [totals.runs, open?.id] as [number, string | undefined];
+    });
+  const eat = (p: Page): Promise<void> =>
+    read(p, (a) => {
+      a.useAutoplayer();
+      a.advance(12, 1 / 30, false);
+    });
+  await start(page);
+  await eat(page);
+  await page.reload();
+  const go = (p: Page) => p.getByRole('button', { name: 'Continue' });
+  await expect(go(page)).toBeVisible();
+  // The other window ends the run, and leaves a new one.
+  const other = await context.newPage();
+  await other.goto('./?debug&nosw&fixed=low&seed=7');
+  await go(other).tap();
+  await expect.poll(() => read(other, (a) => a.mode)).toBe('play');
+  await other.keyboard.press('KeyP');
+  await other.getByRole('button', { name: 'End this run' }).tap();
+  await other.getByRole('button', { name: 'Open up again' }).tap();
+  await expect.poll(() => read(other, (a) => a.mode)).toBe('play');
+  await eat(other);
+  await other.close({ runBeforeUnload: true });
+  await expect.poll(() => context.pages().length).toBe(1);
+  const [runs, open] = await totals(page);
+  expect(runs).toBe(1);
+  expect(open).toBeTruthy();
+  // This one still offers the old run. It loads again instead, and then has the new one.
+  await page.evaluate(() => ((window as never as { old: boolean }).old = true));
+  await go(page).tap();
+  await page.waitForFunction(() => !('old' in window) && 'abyss' in window);
+  await expect(go(page)).toBeVisible();
+  expect(await totals(page)).toEqual([runs, open]);
+});
+
 test('hunger can be turned off before a run, and relaxed runs are kept apart', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await expect(page.getByRole('switch', { name: 'Hunger' })).toBeChecked();

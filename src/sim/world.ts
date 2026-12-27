@@ -3,7 +3,7 @@ import { hash } from '../core/rng';
 import { BIRDS, type Archetype } from './archetypes';
 import { Act, HOLD, SEATED, cast, chill } from './folk';
 import { SEATS } from './plan/folk';
-import type { Taken } from './frozen';
+import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
@@ -132,8 +132,6 @@ const STRIDE = 10;
  */
 const AHEAD = 1700;
 
-/** How many chunks remember what was taken from them. */
-const MEMORY = 600;
 
 export class World {
   /** What the player can see. Nothing comes or goes in there. */

@@ -17,7 +17,9 @@ export interface Frozen {
   /** Position in the year at the start, see seasons.ts. */
   year: number;
   /** State of the dice, so that nobody gets better cards by coming back. */
-  dice: [game: number, organs: number];
+  dice: [cards: number, organs: number];
+  /** Seconds until these work again, so that coming back is not a way around the wait. */
+  waits: [gulp: number, lip: number, sight: number, file: number];
   time: number;
   x: number;
   z: number;
@@ -88,6 +90,11 @@ export function unpackPairs(text: string): [number, number][] {
 
 export type Taken = readonly [cx: number, cz: number, bits: Uint8Array];
 
+/** How many chunks remember what was taken from them. */
+export const MEMORY = 600;
+/** Bytes for one chunk: several times what the fullest one needs. */
+const FULLEST = 512;
+
 export function packTaken(list: Iterable<Taken>): string {
   const out: number[] = [];
   for (const [a, b, bits] of list) {
@@ -108,6 +115,8 @@ export function unpackTaken(text: string): Taken[] {
     const all = (b[i + 4]! << 8) | b[i + 5]!;
     const n = (b[i + 6]! << 8) | b[i + 7]!;
     if (n > all || i + 8 + n > b.length) throw new Error('cut off');
+    // A few bytes can ask for a lot of memory.
+    if (all > FULLEST || out.length >= MEMORY) throw new Error('too much');
     const bits = new Uint8Array(all);
     bits.set(b.subarray(i + 8, i + 8 + n));
     out.push([signed(b[i]!, b[i + 1]!), signed(b[i + 2]!, b[i + 3]!), bits]);
@@ -118,7 +127,8 @@ export function unpackTaken(text: string): Taken[] {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const NUMBERS = ['world', 'seed', 'year', 'time', 'x', 'z', 'startX', 'startZ', 'farthest', 'mass', 'level', 'hunger', 'closing', 'score', 'attention', 'truce', 'wave', 'meals', 'downs', 'corks', 'plugs', 'aboard', 'biggestNeed', 'menu', 'without', 'rerolls', 'gifts', 'pantry', 'spare'] as const;
-const LARGE: ReadonlySet<string> = new Set(['seed', 'score', 'time']);
+/** These have no end. Mass neither: the radius flattens out, so 18 m are 2 million already. */
+const LARGE: ReadonlySet<string> = new Set(['seed', 'score', 'time', 'mass']);
 const SIGNED: ReadonlySet<string> = new Set(['seed', 'year', 'x', 'z', 'startX', 'startZ']);
 const FLAGS =['relaxed', 'cards', 'siege', 'pure', 'gifted'] as const;
 
@@ -127,10 +137,11 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (typeof v !== 'object' || v === null) return null;
   const f = v as Record<string, unknown>;
   if (f['v'] !== RUN_FORMAT || f['world'] !== world) return null;
-  // Far beyond any run. A larger hole or a place further out would only keep the page busy.
+  // Far beyond any run. A place further out would only keep the page busy.
   if (!NUMBERS.every((k) => finite(f[k]) && (Math.abs(f[k]) <= 1e6 || LARGE.has(k)) && (f[k] >= 0 || SIGNED.has(k))) || !FLAGS.every((k) => typeof f[k] === 'boolean')) return null;
-  const { dice, counts, owned, choice, trail, taken, biggest } = f;
+  const { dice, waits, counts, owned, choice, trail, taken, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
+  if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
   if (typeof counts !== 'object' || counts === null || !CATEGORIES.every((c) => finite((counts as Record<string, unknown>)[c]))) return null;
   if (!Array.isArray(owned) || !owned.every((o) => Array.isArray(o) && typeof o[0] === 'string' && finite(o[1]))) return null;
   if (choice !== null && !(Array.isArray(choice) && choice.every((c) => typeof c === 'string'))) return null;

@@ -12,7 +12,7 @@ The first two are read and written through the small interface in `src/shelf.ts`
 
 ## The run in progress
 
-It is written every 20 seconds of play, on pause, when something is stamped, when the page goes into the background and when it is closed. A long run takes about 50 kB.
+It is written every 20 seconds of play, on pause, when something is stamped, when cards are dealt or answered, when the page goes into the background and when it is closed. A long run takes about 50 kB.
 
 The city is only its seed. Kept is what is different:
 
@@ -20,24 +20,27 @@ The city is only its seed. Kept is what is different:
 - `trail`: the chunks the hole has been in
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
 - the Department: attention, truce and the number of operations; one that was on begins again
-- time, position in the year, and the state of the dice, so that nobody gets other cards by coming back
+- time, position in the year, and the state of the dice that deal the cards, so that nobody gets other ones by coming back
+- `waits`: the seconds until a gulp, the lip, the sights and the files work again
 - `books`: what counts towards permits within one run
 - `stamped`: what was stamped during it, for the report at the end
 
-Not kept, and set again: people, vehicles, trains, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. After coming back there is no helicopter for 8 seconds.
+Not kept, and set again: people, vehicles, trains, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. Cement, tape and a hit by a lid are over too. After coming back there is no helicopter for 8 seconds, or, if an operation was on, for the 6 seconds of its warning.
 
 `RUN_FORMAT` in `frozen.ts` goes up when a kept run cannot be read any more, `WORLD` in `save.ts` when the same seed builds another city. **Whoever changes the order or the number of the things in a chunk has to raise `WORLD`**: the bits count them. A run that does not fit is dropped, its score goes to the records, and the title says so.
 
 ## Every run counts once
 
-A run gets a random name when it begins. While it is in progress, the save has its summary in `open`, with the same name. A run is counted by `recordRun`, which remembers the last 40 names in `filed` and does nothing for a name it knows.
+A run gets a name when it begins: the time and a random part. Runs from versions without names get one from their score and length. While it is in progress, the save has its summary in `open`, with the same name. A run is counted by `recordRun`, which remembers the last 40 names in `filed` and does nothing for a name it knows.
 
 - A run can only be continued if `open` has its name and `filed` has not. So one that is over is over, also if its copy is still there.
 - If there is a summary and no run that fits, the summary is counted at the next start.
 - A new run counts the one that was left. The player is asked first.
 - At the end the run is counted and stored before its copy is removed.
 
-If another window went on with the same run, this one loads the page again before it does anything.
+## More than one window
+
+Each window remembers the save as it last read or wrote it (`overtaken()` in `save.ts`). If something else is there, another window has written since, and this one knows too little. Then it writes nothing any more and loads the page again: before a run begins, goes on or ends, before a setting changes, every time the run would be kept, and when somebody comes back to the window. Two windows that play side by side can cost the slower one its last 20 seconds, but no record and no run.
 
 ## The version of each part
 
@@ -54,7 +57,7 @@ If another window went on with the same run, this one loads the page again befor
 | Areas, mutations and seasons seen | put together |
 | Permits | the higher step of each |
 | Settings, look, season | from the side with the newer settings |
-| Finished runs (`filed`) | put together; a run that is over on one side is over |
+| Finished runs (`filed`) | put together, the latest 40 names; a run that is over on one side is over |
 | The same run on both sides | the newer one |
 | A run on one side | it goes on |
 | Two different runs | the player chooses; the other one is counted with the score it had |

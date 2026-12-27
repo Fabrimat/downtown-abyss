@@ -126,6 +126,15 @@ export class Organs {
     };
   }
 
+  /** Seconds until the lip, the sights and the files work again, for a run that is put away. */
+  get waits(): [lip: number, sight: number, file: number] {
+    return [this.lipWait, this.sightWait, this.fileWait];
+  }
+
+  set waits(w: readonly [lip: number, sight: number, file: number]) {
+    [this.lipWait, this.sightWait, this.fileWait] = w;
+  }
+
   private dose(id: MutationId): number {
     return DOSE[id][this.level[id] - 1] ?? 0;
   }

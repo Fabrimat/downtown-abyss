@@ -12,8 +12,8 @@ import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
-import { RUN_KEY, fileOpen, readKept, takeUp, writeKept, type Kept } from './kept';
-import { WORLD, loadSave, newId, recordRun, storeSave, type RunSummary } from './save';
+import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
+import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
@@ -41,6 +41,7 @@ const app = document.getElementById('app')!;
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const save = loadSave(shelf);
 /** The run to go on with, and whether there was one of which only the score is left. */
+const foreign = foreignRun(shelf);
 let { left, lost: spoilt } = takeUp({ save, kept: readKept(shelf) });
 if (!left) shelf.remove(RUN_KEY);
 /** Stamps for what older versions had counted already, and for a run that was cut off. */
@@ -151,6 +152,7 @@ function boot(): void {
         sound.play('cards');
         input.release();
         ui.choose(game);
+        keep();
       }
     },
     gift() {
@@ -160,6 +162,7 @@ function boot(): void {
         sound.play('cards');
         input.release();
         ui.choose(game);
+        keep();
       }
     },
     menu(label) {
@@ -450,11 +453,24 @@ function boot(): void {
     updater.settle();
   };
 
+  /** The page is on its way out: it needs no picture any more and writes nothing that is old. */
+  let leaving = false;
+  /**
+   * Asked before anything is changed or written. When another window has saved in the meantime,
+   * this one would undo it: then it writes nothing, and begins again with what is there now.
+   */
+  const upToDate = (): boolean => {
+    if (!overtaken(shelf, save)) return true;
+    if (!leaving) {
+      leaving = true;
+      location.reload();
+    }
+    return false;
+  };
+
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
   const start = (from: Kept | null = null): void => {
-    if (lost) return;
-    // Somebody has gone on with it in another window, or ended it there. This one knows too little then.
-    if (left && readKept(shelf)?.n !== left.n) return location.reload();
+    if (lost || !upToDate()) return;
     if (updater.ready) return updater.apply();
     save.world = WORLD;
     sound.unlock();
@@ -468,7 +484,7 @@ function boot(): void {
       shelf.remove(RUN_KEY);
       settle(save);
       newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart() });
-      running = { id: newId(), n: 0, since: 0 };
+      running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
     storeSave(shelf, save);
@@ -519,7 +535,7 @@ function boot(): void {
   };
 
   const resume = (): void => {
-    if (mode !== 'paused' || lost) return;
+    if (mode !== 'paused' || lost || !upToDate()) return;
     mode = 'play';
     sound.unlock();
     sound.run(true);
@@ -564,20 +580,25 @@ function boot(): void {
 
   const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.hole.r, city, world: WORLD, day: game.day, meals: game.meals, relaxed: game.relaxed, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
 
+  /** Whether there was room for the run when it was last kept. */
+  let stored = true;
   /** Phones throw away hidden pages without asking, and batteries run out. Keeps the run and what has been achieved so far. */
   const keep = (): void => {
+    // Nobody has to see a hidden page load again. It does when somebody comes back to it.
+    if (document.hidden || leaving ? overtaken(shelf, save) : !upToDate()) return;
     if ((mode === 'play' || mode === 'map' || mode === 'paused') && ledger && !game.over && game.score > 0) {
       running.since = 0;
       save.open = summary();
       left = { id: running.id, device: save.device, at: Date.now(), n: ++running.n, city, run: game.freeze(WORLD), books: ledger.books, stamped: stamped.map((g) => [g.permit.id, g.step, g.stamps]) };
       // The run first: without it the summary would be counted, and with it the summary is only a note.
-      writeKept(shelf, left);
+      stored = writeKept(shelf, left);
     } else if (!left) save.open = null;
     storeSave(shelf, save);
     if (log.caution > 0) log.keep();
   };
 
   function finish(): void {
+    if (!upToDate()) return;
     const run = { ...summary(), relaxed: game.relaxed };
     // The last bites count as well, while they are not yet part of the totals.
     ledger?.close();
@@ -640,11 +661,12 @@ function boot(): void {
       spoilt: () => {
         const was = spoilt;
         spoilt = false;
-        return was;
+        return was ? (foreign ? 'city' : 'copy') : null;
       },
       pause,
       resume,
       quit: () => {
+        if (!upToDate()) return;
         if (mode === 'paused' && game.score > 0) {
           mode = 'play';
           finish();
@@ -664,30 +686,36 @@ function boot(): void {
         sound.play('stamp');
         if (!m.treat) change(m.id as MutationId);
         game.choose(m);
+        keep();
         answered();
       },
       stay: () => {
         sound.play('back');
         game.decline();
+        keep();
         answered();
       },
       cards: (on) => {
         const open = game.choice !== null;
         game.deals(on);
+        keep();
         if (!open) return;
         answered();
         ui.notice('No more cards in this run', 'The pause menu brings them back');
       },
       reroll: () => {
         if (!game.reroll()) return;
+        keep();
         sound.play('cards');
         ui.choose(game);
       },
       settings: () => {
+        if (!upToDate()) return;
         storeSave(shelf, save);
         applySettings();
       },
       look: (id) => {
+        if (!upToDate()) return;
         save.look = id;
         storeSave(shelf, save);
         view.setLook(lookById(id));
@@ -724,13 +752,15 @@ function boot(): void {
       },
       read: unpack,
       bringIn: (by) => {
+        if (!upToDate()) return;
         replace(save, by.save);
         ({ left } = takeUp({ save, kept: by.kept }));
-        if (left) writeKept(shelf, left);
+        if (left) stored = writeKept(shelf, left);
         else shelf.remove(RUN_KEY);
         changed();
       },
       wipe: () => {
+        if (!upToDate()) return;
         wipe(save);
         left = null;
         shelf.remove(RUN_KEY);
@@ -809,18 +839,21 @@ function boot(): void {
       keep();
       updater.settle();
       sound.suspend();
-    } else {
+    } else if (upToDate()) {
       last = 0;
       if (mode === 'play' || mode === 'title') sound.resume();
     }
   });
-  /** The page is on its way out and needs no picture any more. */
-  let leaving = false;
   window.addEventListener('pagehide', (e) => {
-    keep();
-    if (e.persisted) return;
     leaving = true;
-    view.release();
+    keep();
+    if (!e.persisted) view.release();
+  });
+  // The browser had put the page aside as it was, and brings it back.
+  window.addEventListener('pageshow', (e) => {
+    if (!e.persisted) return;
+    leaving = false;
+    upToDate();
   });
 
   let lost = false;
@@ -843,7 +876,7 @@ function boot(): void {
     // Nor does it come back while nobody is looking.
     const wait = (): void => {
       clearTimeout(waiting);
-      waiting = window.setTimeout(() => (document.hidden ? wait() : gone.giveUp(left !== null, before, next)), PATIENCE);
+      waiting = window.setTimeout(() => (document.hidden ? wait() : gone.giveUp(left === null ? 'none' : stored ? 'kept' : 'unkept', before, next)), PATIENCE);
     };
     wait();
   });

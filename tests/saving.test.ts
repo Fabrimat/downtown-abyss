@@ -1,8 +1,8 @@
 /** A run that is put away and taken up again, and two states that become one. See docs/saving.md. */
 import { describe, expect, test } from 'vitest';
-import { RUN_KEY, fileOpen, join, parseKept, readKept, takeUp, writeKept, type Kept, type State } from '../src/kept';
+import { RUN_KEY, fileOpen, foreignRun, join, parseKept, readKept, takeUp, writeKept, type Kept, type State } from '../src/kept';
 import { Ledger } from '../src/ledger';
-import { SAVE_KEY, WORLD, defaultSave, loadSave, recordRun, storeSave, type RunSummary } from '../src/save';
+import { FILED, SAVE_KEY, WORLD, defaultSave, loadSave, overtaken, parseSave, recordRun, runId, storeSave, type RunSummary } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { RUN_FORMAT, packPairs, packTaken, parseFrozen, unpackPairs, unpackTaken, type Frozen } from '../src/sim/frozen';
@@ -88,6 +88,37 @@ describe('a run that is put away', () => {
     if (!m.treat) expect(back.owned.has(m.id)).toBe(true);
   });
 
+  test('deals the same cards afterwards, whatever the streets do in between', () => {
+    const f = game.freeze(WORLD);
+    const next = (streets: number): string[] => {
+      const g = new Game({ seed: 1, from: copy({ ...f, choice: null }) });
+      g.range = streets;
+      g.prepare();
+      const { dice } = g.freeze(WORLD);
+      expect(dice).toEqual(f.dice);
+      g.mass = massFor(9);
+      (g as unknown as { checkLevel(): void }).checkLevel();
+      return g.choice!.map((m) => m.id);
+    };
+    expect(next(90)).toEqual(next(140));
+  });
+
+  test('has to wait as long as before for what takes its time', () => {
+    const g = played(1);
+    g.gulpWait = 4;
+    g.organs.waits = [20, 30, 50];
+    const back = new Game({ seed: 1, from: copy(g.freeze(WORLD)) });
+    expect([back.gulpWait, ...back.organs.waits]).toEqual([4, 20, 30, 50]);
+  });
+
+  test.each([12, 18, 21])('comes back with a hole of %i metres', (r) => {
+    let mass = 1000;
+    while (radiusForMass(mass) < r) mass *= 1.1;
+    const f = new Game({ seed: 4, mass }).freeze(WORLD);
+    expect(parseFrozen(f, WORLD)).toEqual(f);
+    expect(new Game({ seed: 1, from: copy(f) }).hole.r).toBeGreaterThanOrEqual(r);
+  });
+
   test('an operation that was on begins again, and is not counted twice', () => {
     const g = played(1, 9);
     g.cards = false;
@@ -134,9 +165,19 @@ describe('a run that is put away', () => {
   test('is refused when it does not fit', () => {
     expect(parseFrozen(frozen, WORLD)).not.toBeNull();
     expect(parseFrozen(frozen, WORLD + 1)).toBeNull();
-    for (const wrong of [null, 3, {}, { ...frozen, v: RUN_FORMAT + 1 }, { ...frozen, mass: NaN }, { ...frozen, mass: -1 }, { ...frozen, x: 1e9 }, { ...frozen, counts: {} }, { ...frozen, taken: '!' }, { ...frozen, taken: frozen.taken.slice(0, 18) }, { ...frozen, owned: [3] }, { ...frozen, choice: [4] }]) {
+    for (const wrong of [null, 3, {}, { ...frozen, v: RUN_FORMAT + 1 }, { ...frozen, mass: NaN }, { ...frozen, mass: -1 }, { ...frozen, x: 1e9 }, { ...frozen, counts: {} }, { ...frozen, taken: '!' }, { ...frozen, taken: frozen.taken.slice(0, 18) }, { ...frozen, owned: [3] }, { ...frozen, choice: [4] }, { ...frozen, waits: [1, 2, 3] }, { ...frozen, waits: [1, 2, 3, 1e9] }]) {
       expect(parseFrozen(wrong, WORLD)).toBeNull();
     }
+  });
+
+  test('cannot ask for more memory than a run needs', () => {
+    const empty = (n: number, bytes: number): string => packTaken(Array.from({ length: n }, (_, k) => [k, 0, new Uint8Array(bytes)] as const));
+    expect(parseFrozen({ ...frozen, taken: empty(600, 60) }, WORLD)).not.toBeNull();
+    expect(parseFrozen({ ...frozen, taken: empty(601, 60) }, WORLD)).toBeNull();
+    expect(parseFrozen({ ...frozen, taken: empty(1, 60_000) }, WORLD)).toBeNull();
+    // The fullest chunk there is stays far below the limit.
+    const most = Math.max(...[...game.world.chunks.values()].map((c) => c.data.items.length));
+    expect(most / 8).toBeLessThan(512 / 4);
   });
 });
 
@@ -218,6 +259,39 @@ describe('on the device', () => {
     for (const text of ['', '{', '7', '{"id":"a"}']) {
       shelf.all.set(RUN_KEY, text);
       expect(readKept(shelf)).toBeNull();
+    }
+  });
+
+  test('a window notices that another one has saved', () => {
+    const shelf = new Memory();
+    const one = loadSave(shelf);
+    expect(overtaken(shelf, one)).toBe(false);
+    storeSave(shelf, one);
+    const two = loadSave(shelf);
+    storeSave(shelf, two);
+    // Nothing has changed, so nobody knows too little.
+    expect([overtaken(shelf, one), overtaken(shelf, two)]).toEqual([false, false]);
+    two.open = summary('a');
+    storeSave(shelf, two);
+    expect([overtaken(shelf, one), overtaken(shelf, two)]).toEqual([true, false]);
+    // Without room, or with the storage emptied, there is nothing newer.
+    shelf.room = 0;
+    two.totals.runs++;
+    expect([storeSave(shelf, two), overtaken(shelf, two)]).toEqual([false, false]);
+    shelf.remove(SAVE_KEY);
+    expect(overtaken(shelf, two)).toBe(false);
+  });
+
+  test('says why a run could not come along', () => {
+    const shelf = new Memory();
+    expect(foreignRun(shelf)).toBe(false);
+    writeKept(shelf, keptRun('a'));
+    expect(foreignRun(shelf)).toBe(false);
+    shelf.write(RUN_KEY, JSON.stringify({ ...keptRun('a'), run: { ...small, world: WORLD - 1 } }));
+    expect(foreignRun(shelf)).toBe(true);
+    for (const text of ['{', 'null', '7', '{"run":null}']) {
+      shelf.write(RUN_KEY, text);
+      expect(foreignRun(shelf), text).toBe(false);
     }
   });
 
@@ -308,6 +382,30 @@ describe('two states become one', () => {
     const { save, runs } = join(state('a'), b);
     expect(runs).toEqual([]);
     expect([save.open, save.totals.runs, save.records.length]).toEqual([null, 1, 1]);
+  });
+
+  test('no run counts twice when both sides know as many names as they can', () => {
+    const name = (k: number): string => runId(1e12 + k * 1000);
+    const [a, b] = [state(name(200), false), state(name(100), false, 'two')];
+    a.save.filed = Array.from({ length: FILED }, (_, k) => name(80 + k));
+    b.save.filed = Array.from({ length: FILED }, (_, k) => name(20 + k));
+    a.save.filed[20] = b.save.open!.id!;
+    for (const [p, q] of [[a, b], [b, a]] as const) {
+      const once = join(p, q).save;
+      expect(once.totals.runs).toBe(1);
+      expect(once.filed).toHaveLength(FILED);
+      expect(once.filed).toContain(b.save.open!.id);
+      expect(join({ save: once, kept: null }, q).save.totals.runs).toBe(1);
+    }
+    expect(join(a, b).save.filed).toEqual(join(b, a).save.filed);
+  });
+
+  test('a run from a version without names counts once as well', () => {
+    const raw = { ...defaultSave(), open: { ...summary(''), id: undefined } };
+    const old = (): State => ({ save: parseSave(JSON.stringify(raw)), kept: null });
+    const { save } = join(old(), old());
+    expect(save.totals.runs).toBe(1);
+    expect(join({ save, kept: null }, old()).save.totals.runs).toBe(1);
   });
 
   test('a run of which only the score is left counts, unless it can go on', () => {

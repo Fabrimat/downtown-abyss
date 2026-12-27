@@ -314,6 +314,8 @@ export class Game {
   startX: number;
   startZ: number;
   private readonly rng: Rng;
+  /** Deals the cards and nothing else, so that a run that is taken up again gets the same ones. */
+  private readonly dealer: Rng;
 
   constructor(given: GameOptions) {
     const { from } = given;
@@ -324,6 +326,7 @@ export class Game {
     this.hooks = opts.hooks ?? NO_HOOKS;
     this.density = opts.density ?? 1;
     this.rng = new Rng(hash(opts.seed, 99));
+    this.dealer = new Rng(hash(opts.seed, 95));
     const rng = this.rng;
     this.world = new World(opts.seed, opts.stage ?? NULL_STAGE);
     this.plan = this.world.plan;
@@ -410,7 +413,8 @@ export class Game {
       relaxed: this.relaxed,
       cards: this.cards,
       year: this.startYear,
-      dice: [this.rng.state, organs.rng.state],
+      dice: [this.dealer.state, organs.rng.state],
+      waits: [this.gulpWait, ...organs.waits],
       time: this.time,
       x: hole.x,
       z: hole.z,
@@ -488,8 +492,10 @@ export class Game {
     this.lastDay = this.day;
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
-    this.rng.state = f.dice[0];
+    this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
+    this.gulpWait = f.waits[0];
+    this.organs.waits = [f.waits[1], f.waits[2], f.waits[3]];
   }
 
   /** The pavement corner of a busy junction, as close to the middle of the map as there is one. */
@@ -679,7 +685,7 @@ export class Game {
   }
 
   private deal(not: readonly Mutation[] = []): Mutation[] {
-    return offer(this.owned, this.rng, this.organs.situation(), not);
+    return offer(this.owned, this.dealer, this.organs.situation(), not);
   }
 
   /** Puts on exactly these mutations. */

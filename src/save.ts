@@ -11,7 +11,7 @@ export const SAVE_KEY = 'downtown-abyss';
 export const SAVE_VERSION = 1;
 export const MAX_RECORDS = 5;
 /** How many finished runs are remembered by their name. */
-const FILED = 40;
+export const FILED = 40;
 /** Goes up when the same city name starts to build a different city. */
 export const WORLD = 5;
 
@@ -100,6 +100,11 @@ export function newId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** A name for a run. It begins with the time, so that names in order are runs in order. */
+export function runId(now = Date.now()): string {
+  return `${now.toString(36)}-${newId()}`;
+}
+
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
@@ -143,8 +148,9 @@ function parseOpen(v: unknown): RunSummary | null {
   if (!record) return null;
   const c = obj(r['counts']);
   const counts = Object.fromEntries(CATEGORIES.map((k) => [k, num(c[k], 0)])) as Record<Category, number>;
-  const id = text(r['id'], 40);
-  return { ...record, ...(id ? { id } : {}), day: num(r['day'], 1), meals: num(r['meals'], 0), counts, relaxed: bool(r['relaxed'], false), downs: num(r['downs'], 0), corks: num(r['corks'], 0) };
+  // Older versions gave no name. One made of what it is stays the same wherever it is read.
+  const id = text(r['id'], 40) || `0-${record.score}-${Math.round(record.time * 1000)}`.slice(0, 40);
+  return { ...record, id, day: num(r['day'], 1), meals: num(r['meals'], 0), counts, relaxed: bool(r['relaxed'], false), downs: num(r['downs'], 0), corks: num(r['corks'], 0) };
 }
 
 export function parseSave(raw: string | null): Save {
@@ -257,8 +263,19 @@ export function recordRun(save: Save, run: RunSummary): { rank: number; unlocked
 const written = new WeakMap<Save, string>();
 const choices = (save: Save): string => JSON.stringify([save.settings, save.look]);
 
+/** What stood on the shelf when this window last read or wrote it. */
+const known = new WeakMap<Save, string | null>();
+
+/** Has another window written since? Then this one knows too little and must not write any more. */
+export function overtaken(shelf: Shelf, save: Save): boolean {
+  const now = shelf.read(SAVE_KEY);
+  return now !== null && now !== known.get(save);
+}
+
 export function loadSave(shelf: Shelf): Save {
-  const save = parseSave(shelf.read(SAVE_KEY));
+  const raw = shelf.read(SAVE_KEY);
+  const save = parseSave(raw);
+  known.set(save, raw);
   save.device ||= newId();
   written.set(save, choices(save));
   return save;
@@ -270,5 +287,8 @@ export function storeSave(shelf: Shelf, save: Save, now = Date.now()): boolean {
     written.set(save, as);
     save.settingsMark = { device: save.device, at: now, n: save.settingsMark.n + 1 };
   }
-  return shelf.write(SAVE_KEY, JSON.stringify(save));
+  const raw = JSON.stringify(save);
+  if (!shelf.write(SAVE_KEY, raw)) return false;
+  known.set(save, raw);
+  return true;
 }

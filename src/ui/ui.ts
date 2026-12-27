@@ -25,8 +25,8 @@ export interface Actions {
   /** The run that was left, if there is one, and going on with it. */
   left(): Kept | null;
   goOn(): void;
-  /** Whether there was one that did not fit this version, once. */
-  spoilt(): boolean;
+  /** Whether there was one of which only the score is left, and why. Tells it once. */
+  spoilt(): 'city' | 'copy' | null;
   pause(): void;
   resume(): void;
   quit(): void;
@@ -748,6 +748,7 @@ export class Ui {
     // One piece of news at a time.
     const old = this.save.world < WORLD ? [] : this.actions.backlog();
     const left = this.actions.left();
+    const spoilt = this.actions.spoilt();
     this.open(
       'title',
       null,
@@ -758,7 +759,7 @@ export class Ui {
         el('p', 'pitch', 'You are a very young hole under a very large city. Eat it, one street at a time.'),
         this.save.world < WORLD ? el('p', 'news', el('strong', '', 'New map. '), 'Curved streets, rivers, sea, hills and mountains. A city name you used before now builds a different city. Your records are kept.') : null,
         old.length > 0 ? el('p', 'news', el('strong', '', `${stampsText(old.reduce((n, g) => n + g.stamps, 0))} for your earlier runs. `), 'See Permits.') : null,
-        this.actions.spoilt() ? el('p', 'news', el('strong', '', 'Your last run could not come along. '), 'This version builds the city in another way. Its score is in your records.') : null,
+        spoilt ? el('p', 'news', el('strong', '', 'Your last run could not come along. '), spoilt === 'city' ? 'This version builds the city in another way. Its score is in your records.' : 'There is no complete copy of it on this device. Its score is in your records.') : null,
         ...(left ? this.goOn(left) : [this.button('Open up', 'primary', () => this.actions.start(), true)]),
         el('div', 'line mode', el('div', '', label, note), hunger),
         el('div', 'line mode', el('div', '', cardLabel, cardNote), cards),
