@@ -12,7 +12,7 @@ import { light } from './surfaces';
 /** Seconds that can have one shower in them. */
 export const SPELL = 150;
 const CHANCE = 0.5;
-const MOST = 1500;
+const MOST = 4000;
 /** Share of the drops that stays when motion is reduced. */
 const CALM = 0.3;
 
@@ -98,7 +98,7 @@ void main(){
   // Drops shine where they fall through the light of a lamp.
   vec2 q = (w.xz - uPlan.xy) / uPlan.z;
   vec3 lamps = textureLod(uPools, q * .5 + .5, 0.).rgb * step(max(abs(q.x), abs(q.y)), 1.) * smoothstep(6.5, .5, w.y - uCentre.y);
-  vDrop = vec4(uHaze + lamps * 1.6, fade * (.6 + .4 * aSeed.w));
+  vDrop = vec4(uHaze + lamps * 2.6, fade * (.6 + .4 * aSeed.w));
 }`,
       fragmentShader: /* glsl */ `
 varying vec2 vP;
@@ -134,7 +134,7 @@ void main(){
       u.uShift.value.y = 0;
       return;
     }
-    const box = u.uBox.value.set(reach * 2 * Math.max(1, camera.aspect), dist * 0.8, reach * 2.6);
+    const box = u.uBox.value.set(reach * 1.5 * Math.max(1, camera.aspect), dist * 0.6, reach * 2.2);
     u.uCentre.value.set(x - ox, lift, z - oz - reach * 0.3);
     u.uHaze.value.set(...haze);
     // As seen from far away, so a large hole does not look through a curtain.

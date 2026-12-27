@@ -647,7 +647,7 @@ export class Lustre {
     light.uWet.value = Math.max(0.9 * wet, 0.42 * night, 0.5 * clamp(climate.uSnow.value.x * 2, 0, 1));
     light.uRain.value = this.s.reducedMotion ? 0 : rain;
     const { r, g, b } = this.s.fog.color;
-    const shine = lerp(1.25, 0.7, night);
+    const shine = lerp(1.35, 2.2, night);
     this.shower.update(dt, camera, hole.x + origin.x, hole.y + origin.z, origin.x, origin.z, shared.uLift.value, dist, reach, this.level > 1 ? 1 : 0.6, this.s.reducedMotion, [r * shine, g * shine, b * shine]);
     // The last picture is of no use after a jump, or when the scene has moved under it.
     light.uStride.value = this.from.equals(shared.uOrigin.value) ? [dist * 0.006, 0] : [0, 0];

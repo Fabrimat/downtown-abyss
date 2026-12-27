@@ -229,7 +229,7 @@ const LIT = /* glsl */ `
   float edge_ = pow(1. - nv, 3.);
   // Panes and puddles mirror more than varnish does.
   float clear_ = max(glassy, pool_);
-  vec3 shown = mirror(f0, rough, nv) * (1. - .7 * coat) + coat * coat * vec3(mix(.045, .25, clear_) + mix(.32, .5, clear_) * edge_);
+  vec3 shown = mirror(f0, rough, nv) * (1. - .7 * coat) + coat * coat * vec3(mix(mix(.045, .25, glassy), .12, pool_) + mix(.32, .5, clear_) * edge_);
   // What is mirrored does not reach the paint below, and on pale paint the eye hardly sees it.
   float pale = smoothstep(.25, .8, dot(albedo, vec3(.3, .59, .11))) * (1. - glassy) * coat;
   shown *= 1. - .6 * pale;
@@ -243,7 +243,9 @@ const LIT = /* glsl */ `
   #if defined(TOWN) && defined(PUDDLES)
     // Standing water shows the houses and lamps around it.
     if (pool_ > .01) {
-      vec4 town = inPast(vWPos + vec3(0., .05, 0.), r);
+      // Rings shake that picture only a little, or it would fall to pieces.
+      vec3 still_ = reflect(-v, normalize(n + tilt * .2));
+      vec4 town = inPast(vWPos + vec3(0., .05, 0.), vec3(still_.x, abs(still_.y), still_.z));
       seen_ *= 1. - town.a * pool_;
       sum += town.rgb * town.a * pool_ * (.3 + .6 * edge_);
     }
@@ -267,7 +269,7 @@ vec2 rings(vec2 p, float time){
     float t = fract(beat), turn = mod(floor(beat), 64.);
     vec2 o = fract(q) - .3 - .4 * vec2(hash12(id + turn), hash12(id + turn + 57.));
     float d = length(o);
-    float wave = sin(clamp((d - t * .32) * 42., -3.1416, 3.1416));
+    float wave = sin(clamp((d - t * .3) * 28., -3.1416, 3.1416));
     sum += o / max(d, .001) * wave * (1. - t) * smoothstep(.33, .26, d) * step(hash12(id + turn + 11.), uRain);
   }
   return sum;
@@ -431,19 +433,19 @@ function ground(s: Shader): void {
     float damp_ = smoothstep(.56, .8, low_) * (.35 + .4 * uNight) + .5 * snow + .6 * uWet;
     damp_ = clamp(damp_, 0., .8);
     // Water stands in the hollows.
-    pool_ = smoothstep(.86 - .3 * uWet, .9 - .3 * uWet, low_) * smoothstep(.05, .2, uWet);
+    pool_ = smoothstep(.83 - .3 * uWet, .93 - .3 * uWet, low_) * smoothstep(.05, .2, uWet);
     c *= (1. - .3 * damp_) * (1. - .4 * pool_);
     stuff = mix(vec3(mix(.62, .16, damp_), 0., .12 + .5 * damp_), vec3(.04, 0., .95), pool_);
-    tilt.xz += rings(p, uTime) * pool_ * near_ * .22;
+    tilt.xz += rings(p, uTime) * pool_ * smoothstep(.06, .02, px) * .14;
   } else if (k == 4 || k == 6 || k == 7) {
     // Joints are grooves between slabs that are not quite level.
     relief = .07 * dot(c, vec3(.33)) * fine;
     float low_ = vnoise(p * .31 + 2.) * .75 + .25 * vnoise(p * 1.1);
-    pool_ = smoothstep(.94 - .3 * uWet, .98 - .3 * uWet, low_) * smoothstep(.05, .2, uWet) * (1. - white);
+    pool_ = smoothstep(.91 - .3 * uWet, 1.01 - .3 * uWet, low_) * smoothstep(.05, .2, uWet) * (1. - white);
     relief *= 1. - pool_;
     c *= (1. - .22 * uWet) * (1. - .3 * pool_);
     stuff = mix(vec3(mix(.66, .3, uWet), 0., .06 + .4 * uWet), vec3(.04, 0., .95), pool_);
-    tilt.xz += rings(p, uTime) * pool_ * near_ * .22;
+    tilt.xz += rings(p, uTime) * pool_ * smoothstep(.06, .02, px) * .14;
   } else if (k == 8) relief = .25 * dot(c, vec3(.33)) * near_;
   if ((k == 1 || k == 8) && vWPos.y < ${(WATER + 0.5).toFixed(2)}) {
     // Waves have just been here: dark and shining sand.
@@ -499,13 +501,13 @@ function water(s: Shader): void {
   vec2 e = vec2(.09, 0.);
   float h0 = swell(vPat), hx = swell(vPat + e.xy), hz = swell(vPat + e.yx);
   vec3 n = normalize(vec3((h0 - hx) / e.x * .34 * near_, 1., (h0 - hz) / e.x * .34 * near_));
-  vec2 drop_ = rings(vPat, uTime) * .3 * near_;
-  n = normalize(n + vec3(drop_.x, 0., drop_.y));
   vec3 v = normalize(cameraPosition - vWPos);
   vec3 r = reflect(-v, n);
   r.y = abs(r.y) + .02;
   float f = .07 + .9 * pow(1. - max(dot(n, v), 0.), 4.);
-  vec3 up = skyward(normalize(r), .12 + .3 * frozen);
+  // Drops only touch what the sky shows in it: sparkle on their rings would be snow on a screen.
+  vec2 drop_ = rings(vPat, uTime) * .16 * near_ * smoothstep(.12, .04, wide_);
+  vec3 up = skyward(normalize(r + vec3(drop_.x, 0., drop_.y)), .12 + .3 * frozen) * (1. + .5 * (drop_.x + drop_.y));
   #ifdef TOWN
     // Boats, quays and houses, from the picture before this one. The waves only shake it a little.
     vec4 town = inPast(vWPos, normalize(reflect(-v, normalize(vec3(n.x * .3, 1., n.z * .3)))));
@@ -518,7 +520,7 @@ function water(s: Shader): void {
   // The sun stands behind the camera. Its sparkle is borrowed from the other side.
   vec3 s_ = normalize(vec3(uSun.x, uSun.y, -uSun.z));
   float spark = pow(max(dot(normalize(r), s_), 0.), 420.) * smoothstep(.42, .62, vnoise(vPat * .09 + uTime * .05));
-  outgoingLight += directionalLights[0].color * spark * .8 * wet * near_ * calm_ * smoothstep(2., 5., length(vWPos.xz - uHole.xy) / uHole.z) * mix(1., .5, uNight);
+  outgoingLight += directionalLights[0].color * spark * .8 * (1. - uRain) * wet * near_ * calm_ * smoothstep(2., 5., length(vWPos.xz - uHole.xy) / uHole.z) * mix(1., .5, uNight);
   outgoingLight += diffuseColor.rgb * pools(vWPos, 0., vec3(0., 1., 0.));
 }
 #include <opaque_fragment>`);
