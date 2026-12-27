@@ -407,6 +407,7 @@ export const it: Words = {
     row_city: '{time}, {size}, {city}',
     row_old: '{time}, {size}, {city} (vecchia mappa)',
     none: 'Nessuna buca agli atti. Finisci una partita e la troverai qui.',
+    together: 'Tutte le modalità insieme',
     sums: 'Ingoiato nel corso degli anni',
     runs: 'Partite',
     time: 'Tempo di apertura',
