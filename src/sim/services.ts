@@ -77,7 +77,7 @@ const HOSING = 7;
 const PATROL = 40;
 /** The same for one that got stuck in a junction. */
 const PASS = 8;
-/** Metres that the water reaches if need be. */
+/** Metres that the water reaches if need be, and that a crew walks. */
 const FAR = 48;
 /** Seconds until the next patrol, and between two fires. */
 const SHIFT = 24;
@@ -261,9 +261,10 @@ export class Services {
       j.held = car.v < 0.3 ? j.held + dt : 0;
       // From the other side of a junction that is blocked by what they came for, they walk.
       const walk = !patrol && j.held > 1.5 && d < duty.near + 15;
-      // With the hole on the only road there, a fire engine aims high from where it stands, even in a junction.
+      // With the hole on the only road there, a fire engine aims high from where it stands, even in a junction, and a
+      // stretcher is carried the rest of the way.
       // A patrol that gets no nearer looks on from there.
-      const far = j.held > 4 && ((j.what === 'engine' && d < FAR) || (patrol && d < env.r + WATCH + 8));
+      const far = j.held > 4 && d < (patrol ? env.r + WATCH + 8 : FAR);
       if (far || (car.turn < 0 && (d < duty.near + 1.5 || passed || walk))) {
         duty.there = true;
         j.at = 0;

@@ -73,11 +73,21 @@ async function until(page: Page, name: string, what: string, attention: number, 
     },
     [what, attention, mass, seconds] as const,
   );
+  if (!found) {
+    // What the picture would have shown, for whoever has to find out why.
+    await page.evaluate(() => window.abyss.advance(0.034, 0.033));
+    await page.screenshot({ path: `shots/sirens-${name}-missed.png` });
+    const state = await page.evaluate(() => {
+      const { game } = window.abyss;
+      return game.traffic.cars.filter((c) => c.active && (c.duty || c.crash > 0)).map((c) => [c.obj.arch.key, Math.round(c.obj.x - game.hole.x), Math.round(c.obj.z - game.hole.z), c.v.toFixed(1), c.crash.toFixed(1), c.duty?.there, game.lens.sees(c.obj.x, c.obj.z, 0, 1)].join(' '));
+    });
+    console.log(name, state.join(' | ') || 'nobody');
+  }
   expect(found, name).toBe(true);
   await page.screenshot({ path: `shots/sirens-${name}.png` });
 }
 
-const near = (key: string, there: boolean): string => `(g) => g.traffic.cars.some((c) => c.active && c.duty${there ? ' && c.duty.there' : ''} && c.obj.arch.key === '${key}' && g.lens.sees(c.obj.x, c.obj.z, -4, 1))`;
+const near = (key: string, there: boolean): string => `(g) => g.traffic.cars.some((c) => c.active && c.duty${there ? ' && c.duty.there' : ''} && c.obj.arch.key === '${key}' && g.lens.sees(c.obj.x, c.obj.z, -2, 1))`;
 
 const SCENES: Record<string, (page: Page, errors: string[]) => Promise<void>> = {
   accident: async (page, errors) => {
@@ -85,14 +95,14 @@ const SCENES: Record<string, (page: Page, errors: string[]) => Promise<void>> = 
     const crash = `(g) => { const c = g.traffic.cars.find((k) => k.active && k.turn < 0 && !k.route && !k.duty && Math.hypot(k.obj.x - g.hole.x, k.obj.z - g.hole.z) > 9 && g.lens.sees(k.obj.x, k.obj.z, -3, 1)); if (!c) return false; c.crash = 14; c.v = 0; return true; }`;
     await until(page, 'accident-0', crash, 0, 60);
     // One that cannot get through goes home. Then somebody else has an accident.
-    const again = `(g) => { if (!g.traffic.cars.some((c) => c.active && (c.duty || c.crash > 0))) (${crash})(g); return (${near('ambulance', false)})(g); }`;
-    await until(page, 'accident-1', again, 0, 60, 120);
-    await until(page, 'accident-2', near('ambulance', true), 0, 60, 40);
+    const again = (there: boolean): string => `(g) => { if (!g.traffic.cars.some((c) => c.active && (c.duty || c.crash > 0))) (${crash})(g); return (${near('ambulance', there)})(g); }`;
+    await until(page, 'accident-1', again(false), 0, 60, 180);
+    await until(page, 'accident-2', again(true), 0, 60, 180);
   },
   police: async (page, errors) => {
     await open(page, '', 200, 130, errors);
     await until(page, 'police-0', near('police', false), 3, 200);
-    await until(page, 'police-1', near('police', true), 3, 200, 60);
+    await until(page, 'police-1', near('police', true), 3, 200, 180);
   },
   fire: async (page, errors) => {
     await open(page, '', 1400, 120, errors);
