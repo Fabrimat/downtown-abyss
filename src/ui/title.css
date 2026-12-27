@@ -667,6 +667,10 @@
     padding: var(--gap-2);
   }
 
+  .title .go {
+    --fade: var(--gap-1);
+  }
+
   .modes .mode {
     padding-block: var(--gap-1);
   }
