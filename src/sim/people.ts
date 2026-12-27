@@ -844,7 +844,9 @@ export class People {
     // A way that ends in the water is no way. After a moment they look for another one.
     this.goHome(w);
     w.mode = 'stare';
-    w.timer = this.whim.range(2, 5);
+    // Without a dry way to any road there is no hurry: they look at the view.
+    const line = this.road(o.x, o.z);
+    w.timer = line && !this.dry(line, o.x, o.z) ? this.whim.range(20, 45) : this.whim.range(2, 5);
     w.face = w.yaw;
   }
 

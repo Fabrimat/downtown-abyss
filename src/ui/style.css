@@ -2439,12 +2439,58 @@ select {
   opacity: 0;
 }
 
-.nogl {
+/* There is no picture. In front of everything, since nothing behind it can be used. */
+.gone {
   position: absolute;
   inset: 0;
+  z-index: 6;
   display: grid;
-  place-items: center;
-  padding: 2rem;
-  text-align: center;
+  overflow-y: auto;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  background: #cfe6e4;
+}
+
+.gone-sheet {
+  display: grid;
+  gap: 0.8rem;
+  justify-items: start;
+  width: min(30rem, 100%);
+  margin: auto;
+  padding: 1.4rem;
+  border: 2px solid var(--ink);
+  background: var(--ledger);
+  overflow-wrap: anywhere;
+}
+
+.gone-sheet h1 {
+  font-size: 1.5rem;
+  line-height: 1.15;
+}
+
+.gone-again,
+.gone-copy {
+  min-height: 2.9rem;
+  padding: 0.5rem 1.2rem;
+  border-radius: 0.6rem;
+  background: var(--ink);
+  color: var(--chalk);
   font-weight: 700;
+}
+
+.gone-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.gone code {
+  user-select: text;
+  -webkit-user-select: text;
+  font-size: 1.05rem;
+}
+
+.gone summary {
+  cursor: pointer;
+  padding: 0.6rem 0;
 }

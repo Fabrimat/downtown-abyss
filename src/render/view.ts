@@ -406,7 +406,6 @@ export class View {
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {
       this.renderer.shadowMap.enabled = on;
@@ -428,8 +427,16 @@ export class View {
   resize(w: number, h: number): void {
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
+    const { pixelRatio, pixels } = this.quality;
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatio, Math.sqrt((pixels * 1e6) / (this.width * this.height))));
     this.renderer.setSize(this.width, this.height, false);
     this.camera.aspect = this.width / this.height;
+  }
+
+  /** Hands everything back to the graphics card at once, instead of whenever the browser tidies up. The view is of no use after that. */
+  release(): void {
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 
   /** The graphics context came back: buffers are uploaded again on their own, shadows are not. */

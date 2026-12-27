@@ -6,6 +6,8 @@ export interface QualityLevel {
   name: 'low' | 'medium' | 'high' | 'ultra';
   /** Device pixel ratio cap. */
   pixelRatio: number;
+  /** Most pixels in the whole picture, in millions: a very large screen is drawn a little coarser. */
+  pixels: number;
   /** Shadow map size, 0 for contact shadows only. */
   shadow: number;
   /** Fraction of people and cars. */
@@ -23,10 +25,10 @@ export interface QualityLevel {
 }
 
 export const LEVELS: readonly QualityLevel[] = [
-  { name: 'low', pixelRatio: 1, shadow: 0, density: 0.6, crowd: 50, detail: 34, effects: 0.5, waves: false, zoom: 1.25 },
-  { name: 'medium', pixelRatio: 1.35, shadow: 1024, density: 0.8, crowd: 70, detail: 30, effects: 0.8, waves: false, zoom: 1.45 },
-  { name: 'high', pixelRatio: 1.75, shadow: 1536, density: 1, crowd: 90, detail: 27, effects: 1, waves: true, zoom: ZOOM.max },
-  { name: 'ultra', pixelRatio: 2, shadow: 2048, density: 1, crowd: 90, detail: 24, effects: 1, waves: true, zoom: ZOOM.max },
+  { name: 'low', pixelRatio: 1, pixels: 2.1, shadow: 0, density: 0.6, crowd: 50, detail: 34, effects: 0.5, waves: false, zoom: 1.25 },
+  { name: 'medium', pixelRatio: 1.35, pixels: 3.7, shadow: 1024, density: 0.8, crowd: 70, detail: 30, effects: 0.8, waves: false, zoom: 1.45 },
+  { name: 'high', pixelRatio: 1.75, pixels: 6, shadow: 1536, density: 1, crowd: 90, detail: 27, effects: 1, waves: true, zoom: ZOOM.max },
+  { name: 'ultra', pixelRatio: 2, pixels: 8.3, shadow: 2048, density: 1, crowd: 90, detail: 24, effects: 1, waves: true, zoom: ZOOM.max },
 ];
 
 /** Steps down quickly when frames are slow and up reluctantly when there is headroom. */
@@ -71,6 +73,13 @@ export class Governor {
       return true;
     }
     return false;
+  }
+
+  /** The card has given up at this level: one lower, and never up again. */
+  drop(): void {
+    this.level = Math.max(0, this.level - 1);
+    this.ceiling = this.level;
+    this.rest();
   }
 
   private rest(): void {

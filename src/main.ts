@@ -9,6 +9,7 @@ import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
 import { Installer, persist } from './offline';
 import { settle, type Grant } from './permits';
+import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
@@ -18,13 +19,17 @@ import { Game, type GameHooks } from './sim/game';
 import type { MutationId } from './sim/mutations';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
+import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SEASON_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
 import { Ui } from './ui/ui';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
 
-type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
+/** Milliseconds to wait for a lost picture to come back by itself. */
+const PATIENCE = 4000;
+
+type Mode ='title' | 'play' | 'map' | 'paused' | 'over';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
@@ -41,29 +46,26 @@ storeSave(save);
 const sound = new Sound();
 const ears = new Ears(sound);
 
-function fail(): void {
-  const p = document.createElement('p');
-  p.className = 'nogl';
-  p.textContent = 'This game needs WebGL 2. Try an up to date browser, or turn on hardware acceleration.';
-  app.append(p);
-}
-
 function boot(): void {
   document.getElementById('boot')?.remove();
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
+  const log = new PictureLog(siteStorage());
+  const fail = (reason: string): void => app.append(noPicture(troubleOf('WebGL2RenderingContext' in window, log.drawn), phone, reason));
+  const { gl, reason } = openPicture(canvas);
+  if (!gl) return fail(reason);
   // `fixed` holds the level for tests and pictures, `fixed=low` picks which one.
   const held = LEVELS.findIndex((l) => l.name === params.get('fixed'));
-  const governor = new Governor(held >= 0 ? held : phone ? 1 : 2, phone ? 2 : 3);
+  const { from: first, to: most } = firstLevel(phone, rendererName(gl), log.caution);
+  const governor = new Governor(held >= 0 ? held : params.has('fixed') ? (phone ? 1 : 2) : first, most);
   const level = (): (typeof LEVELS)[number] => {
     const q = save.settings.quality;
     return q === 'auto' ? LEVELS[governor.level]! : LEVELS.find((l) => l.name === q)!;
   };
   try {
     view = new View(canvas, level());
-  } catch {
-    fail();
-    return;
+  } catch (e) {
+    return fail(String(e));
   }
 
   let mode: Mode = 'title';
@@ -444,6 +446,7 @@ function boot(): void {
   };
 
   const start = (): void => {
+    if (lost) return;
     save.world = WORLD;
     if (updater.ready) return updater.apply();
     sound.unlock();
@@ -482,7 +485,7 @@ function boot(): void {
   };
 
   const resume = (): void => {
-    if (mode !== 'paused') return;
+    if (mode !== 'paused' || lost) return;
     mode = 'play';
     sound.unlock();
     sound.run(true);
@@ -531,6 +534,7 @@ function boot(): void {
   const keep = (): void => {
     save.open = (mode === 'play' || mode === 'map' || mode === 'paused') && game.score > 0 ? summary() : null;
     storeSave(save);
+    log.keep();
   };
 
   function finish(): void {
@@ -756,18 +760,46 @@ function boot(): void {
       if (mode === 'play' || mode === 'title') sound.resume();
     }
   });
-  window.addEventListener('pagehide', keep);
+  /** The page is on its way out and needs no picture any more. */
+  let leaving = false;
+  window.addEventListener('pagehide', (e) => {
+    keep();
+    if (e.persisted) return;
+    leaving = true;
+    view.release();
+  });
 
   let lost = false;
+  let waiting = 0;
+  const gone = new Lost(app, phone, () => location.reload());
   canvas.addEventListener('webglcontextlost', (e) => {
+    if (leaving) return;
     e.preventDefault();
     lost = true;
-    if (mode === 'play') pause();
+    const before = log.caution > 0;
+    const next = save.settings.quality !== 'auto' ? 'chosen' : governor.level > 0 ? 'simpler' : null;
+    // Phones take the picture away from hidden pages. That is no fault.
+    if (!document.hidden) {
+      log.broke();
+      if (!params.has('fixed')) governor.drop();
+    }
+    pause();
+    keep();
+    gone.wait();
+    // Nor does it come back while nobody is looking.
+    const wait = (): void => {
+      clearTimeout(waiting);
+      waiting = window.setTimeout(() => (document.hidden ? wait() : gone.giveUp(save.open !== null, before, next)), PATIENCE);
+    };
+    wait();
   });
   canvas.addEventListener('webglcontextrestored', () => {
+    clearTimeout(waiting);
+    gone.close();
     lost = false;
     last = 0;
     view.restored();
+    applySettings();
   });
 
   const clock = (): number => performance.now();
@@ -825,7 +857,9 @@ function boot(): void {
     game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
+    if (frames === 60) log.worked();
     if (mode === 'play') {
+      log.played(dt);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
         ui.notice(...arrivedText(goal.name), 'yellow');
