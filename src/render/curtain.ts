@@ -6,7 +6,7 @@
  * Rays from the camera to a few places in the hole are followed through a coarse grid of heights of
  * each model. That is exact to about a metre and costs next to nothing.
  */
-import { clamp, lerp, smoothstep } from '../core/math';
+import { clamp, damp, lerp, smoothstep } from '../core/math';
 import type { Terrain } from '../sim/terrain';
 import type { Obj } from '../sim/world';
 import type { Veil } from './veil';
@@ -14,7 +14,7 @@ import type { Veil } from './veil';
 /** So many things can be open at the same time. The shader looks through the whole list for every corner. */
 export const MOST = 12;
 /** The share of the hole that has to be covered before anything opens: for a small hole and for a large one, and their radii. */
-const START = { small: 0.2, large: 0.4, from: 1.5, to: 8 } as const;
+const START = { small: 0.3, large: 0.45, from: 1.5, to: 8 } as const;
 /** Once open, things stay so until less than this part of that share is covered. */
 const END = 0.3;
 /** What covers less than this share of the hole never opens. */
@@ -22,6 +22,8 @@ const SLIVER = 0.1;
 /** So many seconds ahead the hole is looked at as well, and an opening stays for so long when it is no longer needed. */
 const AHEAD = 0.4;
 const HOLD = 0.35;
+/** The opening is as small as it can be when less than the first share of the hole is covered, and as large as it gets from the second. It changes this fast. */
+const NEED = { from: 0.4, to: 0.95, speed: 5 } as const;
 /** Seconds that it takes to open and to close. */
 const OPENS = 0.25;
 const CLOSES = 0.4;
@@ -146,6 +148,8 @@ export class Curtain {
   /** Share of the hole that is covered right now, and in a moment at most. */
   covered = 0;
   soon = 0;
+  /** How large the opening has to be, 0 to 1. */
+  need = 0;
   private readonly found: { o: Obj; own: number }[] = [];
   private readonly hits = [new Uint8Array(SPOTS.length), new Uint8Array(SPOTS.length)] as const;
 
@@ -181,6 +185,9 @@ export class Curtain {
     this.soon = share(this.hits[1]);
     const most = Math.max(this.covered, this.soon);
     const start = lerp(START.small, START.large, smoothstep(START.from, START.to, r));
+    const inside = this.found.some((f) => f.own > 1);
+    const need = inside ? 1 : smoothstep(NEED.from, NEED.to, most);
+    this.need = this.fresh ? need : this.need + (need - this.need) * damp(NEED.speed, dt);
     for (const l of this.panes) l.wanted = false;
     for (const { o, own } of this.found) {
       if (own < SLIVER) continue;
