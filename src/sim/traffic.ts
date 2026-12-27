@@ -84,6 +84,9 @@ const DEAF = 12;
 const ROOMY = 7;
 /** Seconds that a siren waits in front of a junction before it tries another way. */
 const STUBBORN = 5;
+/** Where the light that said who goes is gone: seconds after which the others let somebody go first, and how long they do so. */
+const OVERDUE = 14;
+const KIND = 10;
 
 /** Why a vehicle has its lights and its siren on. */
 export interface Duty {
@@ -139,6 +142,8 @@ export class Car {
   stuck = 0;
   foe: Car | null = null;
   waited = 0;
+  /** Seconds it has been standing at the line of the junction ahead, whatever way it wanted to take. */
+  queued = 0;
   yaw = 0;
   /** Sent by the Department: follows the hole. */
   hunter = false;
@@ -441,7 +446,7 @@ export class Traffic {
     c.side = c.gave = c.deaf = 0;
     c.next = null;
     c.turn = -1;
-    c.waited = 0;
+    c.waited = c.queued = 0;
     c.hunter = hunter;
     c.halt = null;
     c.looked = false;
@@ -790,7 +795,10 @@ export class Traffic {
       c.pass = this.mayEnter(c, j, env);
       if (!c.pass) {
         gap = Math.min(gap, stopAt - front);
-        if (c.v < 0.5) c.waited += dt;
+        if (c.v < 0.5) {
+          c.waited += dt;
+          if (front > stopAt - 2) c.queued += dt;
+        }
         if (c.waited > (rush ? STUBBORN : 14)) {
           this.choose(c, j, env);
           c.waited = 0;
@@ -905,7 +913,7 @@ export class Traffic {
       c.next = null;
       c.turn = -1;
       c.pass = c.over = false;
-      c.waited = 0;
+      c.waited = c.queued = 0;
       c.looked = false;
       c.halt = null;
     }
@@ -1122,7 +1130,7 @@ export class Traffic {
       c.pull = pull;
       return false;
     }
-    c.blocked = c.held = c.waited = 0;
+    c.blocked = c.held = c.waited = c.queued = 0;
     c.halt = null;
     c.looked = true;
     return true;
@@ -1323,8 +1331,7 @@ export class Traffic {
     }
     const next = c.next!;
     const out = this.clear(next, c.nextDir, false);
-    const last = this.lastIn(next, c.nextDir, c.nextLane, c);
-    if (last && last.s - last.len / 2 < out + c.len + 1.5 && !(rush && last.tucked && last.crash <= 0)) return false;
+    if (this.full(c, next, out)) return false;
     // Past those who made room, but only when there is enough of it to get out of the junction.
     if (rush && !this.fits(c, next, out)) return false;
     for (const o of this.cars) {
@@ -1346,6 +1353,8 @@ export class Traffic {
         if ((!c.blind || o.crash > 0) && this.meets(c, o)) return false;
         continue;
       }
+      // Where the light is gone, streams that never end would keep somebody from another side waiting for ever.
+      if (j.signal && !lit && !rush && o.queued > OVERDUE && c.queued < KIND && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
       // On red, only when everybody who has green can still stop.
       if (rush && o.v > 3 && o.line !== c.line && o.line.length - this.clear(o.line, o.dir, true) - o.s - o.len / 2 < (o.v * o.v) / 10 && this.meets(c, o)) return false;
       // Turning left means waiting for those who come the other way.
@@ -1362,6 +1371,12 @@ export class Traffic {
       if (o.v > 0.1 && this.crosses(c, this.other, NARROW)) return false;
     }
     return true;
+  }
+
+  /** Is there no room for this car on the road behind the junction? */
+  private full(c: Car, next: Line, out: number): boolean {
+    const last = this.lastIn(next, c.nextDir, c.nextLane, c);
+    return last !== null && last.s - last.len / 2 < out + c.len + 1.5 && !(c.rushing && last.tucked && last.crash <= 0);
   }
 
   /** Does nobody stand where a siren comes out of a junction? */
