@@ -225,6 +225,19 @@ test('the city can be looked at from elsewhere, and a thing that was put there t
   await page.mouse.move(100, 300, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => Math.abs((await eye()) - before)).toBeGreaterThan(1);
+  // Also while only the city is there, for a picture.
+  await tab(page, 'Actions');
+  await panel(page).getByRole('button', { name: 'Only the city' }).tap();
+  await expect(page.locator('.round.pause')).toBeHidden();
+  const bare = await eye();
+  await page.mouse.move(300, 300);
+  await page.mouse.down();
+  await page.mouse.move(100, 300, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => Math.abs((await eye()) - bare)).toBeGreaterThan(1);
+  await page.keyboard.press('F2');
+  await expect(page.locator('.round.pause')).toBeVisible();
+  await tab(page, 'Views');
   // The buttons of the game are not behind it.
   await page.locator('.round.pause').tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('paused');

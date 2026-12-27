@@ -107,6 +107,8 @@ const dist = (a: At, x: number, z: number): number => Math.hypot(a[0] - x, a[1] 
 export class Search {
   /** Places that were shown already, by kind. */
   private readonly shown = new Map<Place, At[]>();
+  /** The seed of the city they are in. */
+  private city: number | null = null;
   /** The last search ended because it took too long, not because there is nothing. */
   late = false;
 
@@ -115,13 +117,15 @@ export class Search {
   /** The closest one that was not shown yet, or null if there is no other one within reach. */
   next(w: World, kind: Place, x: number, z: number): At | null {
     this.late = false;
+    if (w.seed !== this.city) this.shown.clear();
+    this.city = w.seed;
     const until = this.now() + PATIENCE;
-    const old = this.shown.get(kind) ?? [];
+    const old =this.shown.get(kind) ?? [];
     const fresh = (p: At): boolean => old.every((o) => dist(o, p[0], p[1]) > SAME);
     const found = kind in SMALL ? this.thing(w, SMALL[kind as keyof typeof SMALL][1], x, z, fresh, until) : this.large(w, LARGE[kind as keyof typeof LARGE][1], x, z, fresh, until);
     if (found) this.shown.set(kind, [...old, found]);
-    // The next search begins again with the closest one.
-    else if (!this.late) this.shown.delete(kind);
+    // The next search begins again with the closest one. Also when the time was up: it would be up again at the same spot.
+    else this.shown.delete(kind);
     return found;
   }
 

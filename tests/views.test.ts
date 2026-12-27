@@ -196,7 +196,7 @@ describe('the next place of a kind', () => {
     expect(missing).toEqual([]);
   });
 
-  it('keeps its place when the time is up', () => {
+  it('begins again with the closest one when the time is up, and in another city', () => {
     let now = 0;
     const search = new Search(() => now);
     const first = search.next(g.world, 'downtown', 0, 0)!;
@@ -205,8 +205,12 @@ describe('the next place of a kind', () => {
     const hurry = vi.spyOn(search as unknown as { now(): number }, 'now').mockImplementation(() => (now += 5000));
     for (const k of ['downtown', 'lighthouse'] as const) expect([search.next(g.world, k, 0, 0), search.late]).toEqual([null, true]);
     hurry.mockImplementation(() => 0);
-    const second = search.next(g.world, 'downtown', 0, 0);
-    expect(second).not.toEqual(first);
+    expect(search.next(g.world, 'downtown', 0, 0)).toEqual(first);
+    expect(search.next(g.world, 'downtown', 0, 0)).not.toEqual(first);
+    const there = new Game({ seed: 8 }).world;
+    const other = search.next(there, 'downtown', 0, 0);
+    expect(other).toEqual(new Search(() => 0).next(there, 'downtown', 0, 0));
+    expect(search.next(g.world, 'downtown', 0, 0)).toEqual(first);
   });
 
   it('lies where such a thing is', () => {

@@ -28,6 +28,7 @@ export class Glass {
     private readonly game: () => Game,
   ) {
     const { pane } = this;
+    pane.className = 'dev-pane';
     pane.style.cssText = 'position:absolute;inset:0;touch-action:none;cursor:crosshair';
     pane.addEventListener('pointerdown', (e) => {
       if (this.fingers.size === 0) {

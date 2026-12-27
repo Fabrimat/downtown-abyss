@@ -121,7 +121,7 @@ export function worldPage(kit: Kit, h: Handle, act: Actions, search: Search): No
   const next = (k: Place): string => {
     const { hole, world } = h.game;
     const at = search.next(world, k, hole.x, hole.z);
-    if (!at && search.late) return `${PLACES[k]}: not found in time. It may be further away, or not in this city`;
+    if (!at && search.late) return `${PLACES[k]}: no other one found in time. If one was shown before, the next tap begins again with the closest one`;
     if (!at) return `${PLACES[k]}: no other one within reach. The next tap begins again with the closest one`;
     const far = Math.hypot(at[0] - hole.x, at[1] - hole.z);
     act.jump(at[0], at[1]);

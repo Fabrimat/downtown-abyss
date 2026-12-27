@@ -98,7 +98,8 @@ export class Panel implements Kit {
     const root = this.host.attachShadow({ mode: 'open' });
     this.host.id = 'dev-tools';
     this.host.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none';
-    this.hider.textContent = '#app > :not(canvas) { visibility: hidden !important; }';
+    // Not the pane: it shows nothing, and whoever frames a picture still moves the camera with it.
+    this.hider.textContent = '#app > :not(canvas, .dev-pane) { visibility: hidden !important; }';
 
     this.bubble = this.button('Dev', () => this.toggle());
     this.bubble.className = 'bubble';
