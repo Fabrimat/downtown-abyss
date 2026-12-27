@@ -33,6 +33,7 @@ import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim
 import type { ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
+import { NOTICE_TIME } from '../sim/inspection';
 import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
@@ -124,7 +125,7 @@ const MAX_PUFFS = 220;
 /** Boxes for open doors, hazard lights and blue lights. */
 const DOORS = 60;
 /** Where the blue lights are: height, and metres from the middle to the front. */
-const BLUES: Partial<Record<ArchKey, readonly [number, number]>> = { ambulance: [2.65, 0.9], police: [1.66, -0.15], engine: [2.84, 2.9] };
+const BLUES: Partial<Record<ArchKey, readonly [number, number]>> = { ambulance: [2.65, 0.9], police: [1.66, -0.15], engine: [2.84, 2.9], official: [1.54, 0.3] };
 const AHEAD = new Vector3(0, 0, 1);
 /** Flames of one fire. */
 const FLAMES = 9;
@@ -1325,6 +1326,11 @@ export class View {
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
       if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / MARK_TIME, 0, 1) : 0);
+    }
+    for (const b of game.inspection.blocks) {
+      if (b.phase !== 'mark' && b.phase !== 'rise') continue;
+      const i = wide.add(null);
+      if (i >= 0) wide.set(i, b.x, b.z, b.half, 0.9, b.ux, b.uz, DECAL.closing, 0, 1, 0.45, 0.16, b.phase === 'mark' ? clamp(b.t / NOTICE_TIME, 0, 1) : 0);
     }
     const { plug, boat } = game.tender;
     if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) {

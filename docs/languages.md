@@ -77,6 +77,8 @@ These words stay the same everywhere. *Downtown Abyss* is never translated.
 | survey crawler | cingolato del catasto | |
 | stake | picchetto | |
 | harbour tender | pilotina del porto | |
+| inspector | ispezione, auto del ministero | the office and the car, never whether it is a man or a woman |
+| rising barrier, trestle | barriera a scomparsa, transenna | |
 | police | i vigili | |
 | City survey | Mappa catastale | |
 | Open up | Apri i lavori | |

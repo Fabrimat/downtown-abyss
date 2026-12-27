@@ -668,6 +668,17 @@ export class People {
     return w;
   }
 
+  /** Somebody important jumps out of a car just in time and runs, briefcase first. */
+  bolt(x: number, z: number): void {
+    const w = this.slot();
+    if (!w || this.wet(x, z)) return;
+    this.create(w, 'person', x, z);
+    cast(w.obj, 'downtown', 0, 'smart', true);
+    w.obj.held = HOLD.briefcase;
+    w.speed = 1.7;
+    this.scare(w);
+  }
+
   /** Something happened there. Those who are close stop and look. */
   gape(x: number, z: number): void {
     for (const w of this.list) {

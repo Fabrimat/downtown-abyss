@@ -66,10 +66,11 @@ A bite extends the chain for 2.7 seconds. The multiplier is the number of differ
 
 Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). From 4.9 it counts as 5.
 
-- From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
+- From 1: cement mixers, up to one per point, but no more than three (`ESCORT`) until Operation Cork is close at 4.8. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
 - From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed, at 60% in a relaxed run. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
 - From 2, in the country: the survey crawler. From 2, on the water: the harbour tender. Both from 3 in a relaxed run.
+- From 4, where there are streets: the inspection. It stays until attention falls below 2.5, so it survives the loss of one helicopter.
 - At 5: Operation Cork.
 
 ### On the cable
@@ -82,6 +83,17 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 | Until the next helicopter | `REPLACEMENT` | 50 s |
 
 A gulp just before the lid lands catches it, and one in the last 0.6 seconds before cement lands sends it back (`RETURN_TIME`). Everything scales with the radius, so this works at any size.
+
+### The inspection
+
+| What | Constant in `inspection.ts` | Now |
+| --- | --- | --- |
+| Warning before the barriers, and their way up | `NOTICE_TIME`, `RISE` | 2 s, 0.5 s |
+| A street stays closed, and gives way when pulled | `SHUT`, `TEAR` | 14 s, 2.4 s |
+| Streets closed at the same time, and per visit | `BLOCKS`, `ORDERS` | 2, 4 |
+| Between two of them, and the longest visit | `PAUSE`, `STAY` | 8 s, 55 s |
+| Until the next visit, when the file got too thin, and after the car was eaten | `REST`, `THIN`, `SHOCK` | 50 s, 15 s, 110 s |
+| What changes in a relaxed run | `CALM` | from 4.4, longer warnings, 8 s per street, two streets per visit, twice the breaks |
 
 ### Away from the roads
 

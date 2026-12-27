@@ -13,7 +13,7 @@ type News = Exclude<{ [K in Name<'news'>]: `${K}_note` extends Name<'news'> ? K 
 
 export const news = <K extends News>(key: K, ...given: Given<`news.${K}_note`>): Slip => [t(`news.${key}` as `news.${News}`), t<`news.${K}_note`>(`news.${key}_note`, ...given)];
 
-const TIPS = ['diet', 'long', 'lid', 'snack', 'cement', 'file', 'train', 'timing', 'aboard', 'freight', 'map', 'platforms', 'tape', 'plug', 'police'] as const;
+const TIPS = ['diet', 'long', 'lid', 'snack', 'cement', 'file', 'train', 'timing', 'aboard', 'freight', 'map', 'platforms', 'tape', 'plug', 'street', 'police'] as const;
 /** These only make sense while there is something to starve of. */
 const HUNGRY_TIPS = ['hungry_cement', 'hungry_night', 'hungry_crumbs'] as const;
 

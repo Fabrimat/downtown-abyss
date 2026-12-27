@@ -6,7 +6,7 @@ const GROUPS: readonly (readonly [title: string, files: RegExp])[] = [
   ['Camera', /^sim\/lens$/],
   ['Graphics', /^render\/(quality|view|stage)$/],
   ['Mutations', /^sim\/(mutations|organs)$/],
-  ['Department', /^sim\/(crews|airlift|field|tender)$/],
+  ['Department', /^sim\/(crews|airlift|field|tender|inspection)$/],
   ['Sirens and fires', /^sim\/services$/],
   ['People', /^sim\/(people|folk)$/],
   ['Traffic and lights', /^sim\/(traffic|signals|halts)$/],

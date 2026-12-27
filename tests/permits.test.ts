@@ -185,6 +185,7 @@ const EARN: Record<string, (d: Desk) => void> = {
   fires: (d) => times(50, () => d.ledger.doused('hole')),
   stakes: (d) => times(50, () => d.ledger.field('cut')),
   plug: (d) => times(40, () => d.ledger.plug('sunk')),
+  inspector: (d) => times(40, () => d.ledger.inspection('caught')),
   witness: (d) => {
     d.game.services.witness = () => true;
     d.eat('police');
@@ -277,6 +278,7 @@ describe('permits', () => {
     not('fires', (d) => (['engine', 'none'] as const).forEach((by) => d.ledger.doused(by)));
     not('stakes', (d) => (['torn', 'taped', 'empty'] as const).forEach((e) => d.ledger.field(e)));
     not('plug', (d) => (['caught', 'miss', 'hit'] as const).forEach((e) => d.ledger.plug(e)));
+    not('inspector', (d) => (['come', 'open', 'forced', 'leave'] as const).forEach((e) => d.ledger.inspection(e)));
     not('witness', (d) => d.eat('police'));
     not('clean', (d) => {
       d.ledger.attention(5);

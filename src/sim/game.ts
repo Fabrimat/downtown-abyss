@@ -43,6 +43,7 @@ import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
 import { Traffic } from './traffic';
 import { Field, type FieldEvent } from './field';
+import { Inspection, type InspectionEvent } from './inspection';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
@@ -94,6 +95,8 @@ export interface GameHooks {
   field(e: FieldEvent, x: number, z: number, points: number): void;
   shot(x: number, z: number, tx: number, tz: number, time: number): void;
   staked(x: number, z: number): void;
+  /** The inspector of the ministry and the streets that are closed. */
+  inspection(e: InspectionEvent, x: number, z: number, points: number): void;
   /** The harbour tender and its plug. */
   plug(e: PlugEvent, x: number, z: number, points: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -143,6 +146,7 @@ export const NO_HOOKS: GameHooks = {
   field: noop,
   shot: noop,
   staked: noop,
+  inspection: noop,
   plug: noop,
   splash: noop,
   flight: noop,
@@ -242,6 +246,7 @@ export class Game {
   readonly services: Services;
   readonly field: Field;
   readonly tender: Tender;
+  readonly inspection: Inspection;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -391,6 +396,7 @@ export class Game {
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic, this.relaxed);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
+    this.inspection = new Inspection(this.world, new Rng(hash(opts.seed, 98)), { inspection: (e, x, z) => this.inspected(e, x, z) }, this.traffic, this.relaxed);
     this.animals = new Animals(this.world);
     this.people.rushing = this.traffic.rushing;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
@@ -763,7 +769,8 @@ export class Game {
     this.birds.update(dt, env);
     // One thing at a time. The helicopter waits for the others, they wait for its lid, and during the big operation they stay away.
     const { heli, lid } = this.crews;
-    if (this.field.ring.phase !== 'none' || (this.tender.plug.phase !== 'idle' && this.tender.plug.phase !== 'reel')) heli.cooldown = Math.max(heli.cooldown, 2.5);
+    const others = this.field.ring.phase !== 'none' || (this.tender.plug.phase !== 'idle' && this.tender.plug.phase !== 'reel');
+    if (others || this.inspection.warning) heli.cooldown = Math.max(heli.cooldown, 2.5);
     // However long it lasts, only the beginning of a gulp catches a lid or a plug.
     this.gulpAge += dt;
     const snap = this.gulpTime > 0 && this.gulpAge < GULP;
@@ -773,6 +780,7 @@ export class Game {
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
+    this.inspection.update(dt, this.hole, this.attention, quiet, busy || others, env);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -842,6 +850,7 @@ export class Game {
     h.vz += (iz * k * top - h.vz) * a;
     this.organs.move(dt, ix, iz);
     if (this.field.taped) [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
+    if (this.inspection.closed) [h.vx, h.vz] = this.inspection.hold(h, dt, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
     this.farthest = Math.max(this.farthest, Math.hypot(h.x - this.startX, h.z - this.startZ));
@@ -918,7 +927,13 @@ export class Game {
     }
     for (const c of this.traffic.cars) {
       if (!c.active || !canSwallow(c.obj.need, h.r, bite) || !this.under(c.obj, rim)) continue;
-      if (this.take(c.obj, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v)) this.traffic.release(c);
+      if (!this.take(c.obj, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v)) continue;
+      this.traffic.release(c);
+      if (c.obj !== this.inspection.visit.obj) continue;
+      // The door on the far side opens just in time.
+      const d = Math.hypot(c.obj.x - h.x, c.obj.z - h.z) || 1;
+      const out = Math.max(d, h.r) + 2;
+      this.people.bolt(h.x + ((c.obj.x - h.x) / d) * out, h.z + ((c.obj.z - h.z) / d) * out);
     }
     const { rover } = this.field;
     if (rover.active && canSwallow(rover.obj!.need, h.r, bite) && this.under(rover.obj!, rim) && this.take(rover.obj!, Math.sin(rover.yaw) * rover.v, Math.cos(rover.yaw) * rover.v)) this.field.release(true);
@@ -1045,6 +1060,7 @@ export class Game {
     this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice);
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
+    if (a === ARCH.official) this.inspection.caught(o);
     if (a.cat === 'buildings') this.services.collapse(o);
     meal = organs.swallowed(o, ratio, people) || meal;
     this.hooks.swallowed(o, points, mult, ratio, people);
@@ -1246,6 +1262,18 @@ export class Game {
       if (e === 'empty') this.attention = Math.max(0, this.attention - 0.4);
     }
     this.hooks.field(e, x, z, points);
+  }
+
+  /** The inspection reports. */
+  private inspected(e: InspectionEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'open') points = this.reward(100 * this.level);
+    if (e === 'caught') {
+      points = this.reward(600 * this.level);
+      // The file went down with the car, or a good part of it.
+      this.attention = Math.max(0, this.attention - 0.8);
+    }
+    this.hooks.inspection(e, x, z, points);
   }
 
   /** The harbour tender reports. */

@@ -6,6 +6,7 @@ import type { Landing, Lid, SiegeEvent } from './sim/airlift';
 import type { ArchKey } from './sim/archetypes';
 import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
+import type { InspectionEvent } from './sim/inspection';
 import type { Service } from './sim/services';
 import type { PlugEvent } from './sim/tender';
 import { WATER } from './sim/terrain';
@@ -150,6 +151,10 @@ export class Ledger {
 
   plug(e: PlugEvent): void {
     if (e === 'sunk') this.add('plugs');
+  }
+
+  inspection(e: InspectionEvent): void {
+    if (e === 'caught') this.add('inspectors');
   }
 
   doused(by: Service | 'hole' | 'none'): void {

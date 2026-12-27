@@ -59,6 +59,8 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   trio: path('M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 3h5M9.500 21h5'),
   // Two stakes and the tape between them, cut
   stakes: path('M5 5v16M19 5v16M3.500 5h3M17.500 5h3M5 10l5 1.500-1 2 1 1.500L5 14M19 10l-5 1.500 1 2-1 1.500 5-1'),
+  // A briefcase, crossed out
+  inspector: path('M3.500 8h17v11.500h-17zM9 8V5h6v3M8 11l8 5.500M16 11l-8 5.500'),
   // What a sink has
   plug: svg('<path d="M5 14h14v2.500H5zM7 16.500l1 4h8l1-4"/><circle cx="12" cy="11.500" r="2.500"/><path d="M12 9V7M12 5V3"/>'),
   fires: path('M12 3c1 4 5.500 6 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.500-4 2.500-5 .500 1.500 1 2 2 2.500C11 8.500 10.500 6 12 3M9 21.500h6'),

@@ -328,7 +328,7 @@ export class Traffic {
   }
 
   /** Metres that the junction behind and the one ahead take away from a line. */
-  private clear(line: Line, dir: number, ahead: boolean): number {
+  clear(line: Line, dir: number, ahead: boolean): number {
     const start = dir > 0 !== ahead;
     const j = this.world.cutter.junction(start ? line.a : line.b);
     for (const a of j.arms) if (a.line === line && a.start === start) return a.clear;
@@ -1047,6 +1047,11 @@ export class Traffic {
     }
     if (c.v < 0.4) c.blocked += dt;
     if (c.blocked > 1.5 && c.blocked - dt <= 1.5) this.beep(c);
+    // What the ministry has put there is not pushed aside: back the way they came, or wait until it is gone.
+    if (what.arch === ARCH.riser || what.arch === ARCH.trestle) {
+      if (c.blocked > 2 && this.turnRound(c)) return Infinity;
+      return gap;
+    }
     // Small things soon, large ones only when there is no other way out.
     if (c.blocked > (what.need < 2.4 ? 3.5 : 12)) {
       const s = this.rightOf(c, what) ? 1 : -1;

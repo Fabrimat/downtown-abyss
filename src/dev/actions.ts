@@ -16,10 +16,11 @@ export interface Inside {
   services: { shift: number };
   field: { outside: number; rest: number };
   tender: { afloat: number; rest: number };
+  inspection: { rest: number };
   traffic: { place(c: Car): void };
 }
 export function inside(g: Game): Inside {
-  return { game: g, crews: g.crews, services: g.services, field: g.field, tender: g.tender, traffic: g.traffic } as unknown as Inside;
+  return { game: g, crews: g.crews, services: g.services, field: g.field, tender: g.tender, inspection: g.inspection, traffic: g.traffic } as unknown as Inside;
 }
 
 /** Mass of a hole of this radius. The formula only goes the other way, and it can be changed. */
@@ -46,6 +47,7 @@ export const THREATS = {
   police: 'Police patrol',
   crawler: 'Survey crawler',
   tender: 'Harbour tender',
+  inspector: 'Inspector',
   accident: 'Accident',
   fire: 'Fire',
   quiet: 'Send them all home',
@@ -158,7 +160,7 @@ export class Actions {
   threat(t: Threat): string {
     mark(THREATS[t]);
     const g = this.game;
-    const { crews, services, field, tender } = inside(g);
+    const { crews, services, field, tender, inspection } = inside(g);
     const { air } = g.crews;
     const alarm = (n: number): void => {
       air.truce = 0;
@@ -176,6 +178,11 @@ export class Actions {
       if (g.hole.r < 1.4) return 'They only come for a hole of 1.4 m or more';
       alarm(2.2);
       services.shift = 0;
+    } else if (t === 'inspector') {
+      if (g.hole.r < 1.3) return 'Nobody inspects a hole of less than 1.3 m';
+      alarm(4.5);
+      inspection.rest = 0;
+      return g.inspection.visit.car ? 'The inspector is here already' : 'The inspector needs a street, and closes only streets';
     } else if (t === 'crawler' || t === 'tender') {
       if (g.hole.r < 1.3) return 'It only comes for a hole of 1.3 m or more';
       alarm(3.1);

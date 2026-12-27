@@ -28,6 +28,7 @@ exports[`permits > the ids and steps that were released stay as they are 1`] = `
   "helicopter": "1 10 50",
   "hours": "1800 10800 43200 180000",
   "hungry": "1",
+  "inspector": "1 10 40",
   "level": "5 12 20 30",
   "lid": "1",
   "lighthouse": "1",
