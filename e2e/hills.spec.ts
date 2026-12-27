@@ -58,9 +58,40 @@ const SHOTS: Shot[] = [
   { name: 'open-mid', at: 'open', mass: 900, go: [[1, 0, 2]] },
   { name: 'open-wide', at: 'open', mass: 3000, size: LANDSCAPE, go: [[1, 0, 2]] },
   { name: 'open-huge', at: 'open', mass: 20000, go: [[1, 0, 2]] },
+  { name: 'sea-ships', at: 'offing', mass: 6000, wait: 12 },
+  { name: 'sea-wide', at: 'offing', mass: 20000, size: LANDSCAPE, wait: 12 },
+  { name: 'sea-small', at: 'offing', mass: 60, go: [[1, 0, 2]] },
+  { name: 'lake', at: 'lake', mass: 900, wait: 8 },
+  { name: 'lake-small', at: 'lake', mass: 60, wait: 4 },
+  { name: 'lake-night', at: 'lake', mass: 3000, clock: 130, wait: 8 },
+  { name: 'river', at: 'river', mass: 900, wait: 8 },
+  { name: 'harbour-ships', at: 'roads', mass: 6000, wait: 12 },
+  { name: 'fall-ferry', at: 'offing', mass: 30000, eats: 'ferry' },
+  { name: 'fall-sailboat', at: 'lake', mass: 900, eats: 'sailboat' },
   { name: 'fall-boat', at: 'quay', mass: 1500, eats: 'boat' },
   { name: 'quay', at: 'quay', mass: 900, wait: 1 },
   { name: 'bridge', at: 'bridge', mass: 900, wait: 1 },
+  { name: 'joint-dirt', at: 'dirt', mass: 700, wait: 0.2 },
+  { name: 'joint-dirt-huge', at: 'dirt', mass: 12000, wait: 0.2 },
+  { name: 'joint-dirt-huge-wide', at: 'dirt', mass: 40000, size: LANDSCAPE, wait: 0.2 },
+  { name: 'joint-rail-huge-wide', at: 'crossing', mass: 40000, size: LANDSCAPE, wait: 0.2 },
+  { name: 'joint-bridge-huge-wide', at: 'bridge', mass: 40000, size: LANDSCAPE, wait: 0.2 },
+  { name: 'joint-quay-huge-wide', at: 'quay', mass: 40000, size: LANDSCAPE, wait: 0.2 },
+  { name: 'farm-yard', at: 'by-barn', mass: 300, wait: 2 },
+  { name: 'farm-yard-wide', at: 'by-barn', mass: 2500, size: LANDSCAPE, wait: 2 },
+  { name: 'farm-herd', at: 'by-cow', mass: 60, wait: 1 },
+  { name: 'farm-sheep', at: 'by-sheep', mass: 300, wait: 1 },
+  { name: 'farm-wheat', at: 'by-harvester', mass: 900, wait: 2 },
+  { name: 'farm-orchard', at: 'by-appletree', mass: 900, size: LANDSCAPE, wait: 1 },
+  { name: 'farm-beds', at: 'by-sprinkler', mass: 60, wait: 1 },
+  { name: 'farm-mill', at: 'by-windmill', mass: 900, wait: 1 },
+  { name: 'farm-huge-wide', at: 'by-harvester', mass: 20000, size: LANDSCAPE, wait: 1 },
+  { name: 'camp-night', at: 'by-campfire', mass: 60, clock: 130, wait: 1 },
+  { name: 'camp-day', at: 'by-campfire', mass: 300, wait: 1 },
+  { name: 'end-road', at: 'road-end', mass: 60, wait: 1 },
+  { name: 'end-road-wide', at: 'road-end', mass: 900, size: LANDSCAPE, wait: 1 },
+  { name: 'end-rail', at: 'rail-end', mass: 60, wait: 1 },
+  { name: 'end-rail-wide', at: 'rail-end', mass: 900, size: LANDSCAPE, wait: 1 },
 ];
 
 const only = process.env['SHOT']?.split(',');
@@ -74,6 +105,7 @@ interface Hooks {
     update(dt: number, x: number, z: number): void;
     hole: { x: number; z: number; r: number };
     traffic: { cars: { active: boolean; obj: Thing }[] };
+    boats: { list: { active: boolean; obj: Thing }[]; put(kind: string, x: number, z: number, yaw: number): unknown };
     world: { chunks: Map<number, { objs: (Thing | null)[] }> };
     bodies: { list: { active: boolean; obj: Thing }[] };
   };
@@ -126,6 +158,9 @@ for (const s of SHOTS) {
         const all: Thing[] = [];
         for (const c of g.world.chunks.values()) for (const k of c.objs) if (k) all.push(k);
         for (const c of g.traffic.cars) if (c.active) all.push(c.obj);
+        // Not every kind of ship is always around.
+        if (o.eats === 'ferry') g.boats.put('ferry', g.hole.x, g.hole.z - 45, 1.5);
+        for (const b of g.boats.list) if (b.active) all.push(b.obj);
         const what = all.filter((k) => k.arch.key === o.eats).sort((p, q) => Math.hypot(p.x - g.hole.x, p.z - g.hole.z) - Math.hypot(q.x - g.hole.x, q.z - g.hole.z))[0];
         done = what !== undefined;
         if (what) {

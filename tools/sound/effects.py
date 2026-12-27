@@ -635,6 +635,41 @@ def ship():
     return [bend(lib.room(cut(377496, 1.16, 1.4, 0.55, 100, 2500, 0.3, 0.05), 0.8, 0.25), 1200, -5)]
 
 
+# The country.
+
+
+@cue('moo')
+def moo():
+    return [bend(cut(k, a, n, r, 90, 5000, 0.25, 0.04), 2200, -7) for k, a, n, r in ((233130, 0.75, 1.9, 0.95), (233127, 0.68, 1.6, 0.9), (233129, 0.04, 1.6, 1.05))]
+
+
+@cue('baa')
+def baa():
+    return [bend(cut(k, a, n, r, 200, 6000, 0.15, 0.04), 3500, -5) for k, a, n, r in ((414541, 1.5, 1.35, 1.0), (414541, 3.28, 1.1, 1.05), (28326, 0.08, 1.05, 1.0))]
+
+
+@cue('oink')
+def oink():
+    return [bend(cut(k, a, n, r, 120, 5500, 0.08, 0.01), 3000, -6) for k, a, n, r in ((233183, 0.68, 0.65, 0.95), (233183, 0.28, 0.24, 1.0), (233171, 0.25, 0.8, 0.9))]
+
+
+@cue('cluck')
+def cluck():
+    return [bend(cut(118960, a, n, r, 300, 6500, 0.1, 0.02), 4000, -5) for a, n, r in ((1.0, 0.75, 1.0), (2.2, 1.1, 1.0), (2.85, 0.75, 1.08))]
+
+
+@cue('neigh')
+def neigh():
+    return [bend(cut(149024, 3.36, 2.0, 0.97, 250, 6500, 0.4, 0.03), 3500, -6), bend(cut(149024, 5.48, 1.35, 0.95, 250, 6500, 0.25, 0.03), 3500, -6)]
+
+
+@cue('fire', loop=True)
+def fire():
+    x = bend(lib.band(raw(363092), 120, 7000), 4000, -4)
+    used.add('363092')
+    return [lib.loop(lib.compress(x, -34, 2.5), 4.0, 0.8, start=1.0)]
+
+
 def finish(x, loop, loud):
     if not loop:
         x = lib.trim(x, -52, 0.002, 0.03)

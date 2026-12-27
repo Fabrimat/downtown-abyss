@@ -4,17 +4,19 @@
  * several chunks. Pure: the same plan and coordinates always give the same chunk.
  */
 import { hash, hash01 } from '../../core/rng';
-import { ARCH } from '../archetypes';
+import { AFLOAT, ARCH } from '../archetypes';
 import { CH } from '../terrain';
+import { Fairways, fillWater } from './afloat';
+import { routesOn, stopsOn } from './buses';
 import type { Area, Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
-import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintWalls, paved } from './ground';
+import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, stations } from './rails';
 import { along, away, inside, type Pts } from './shape';
-import { WALK, junction, type Junction } from './streets';
+import { TURN, turning, WALK, junction, type Junction } from './streets';
 
 export type { Item } from './fill';
 
@@ -56,6 +58,8 @@ export interface Tile {
   stops: StopSpot[];
   /** Platforms of a station: the side is also the direction of the trains that stop there. */
   platforms: StopSpot[];
+  /** Numbers of the items that are on the water. */
+  floats: number[];
 }
 
 /** Remembers the latest results for things of the plan, by their number. */
@@ -83,6 +87,8 @@ class Shelf<T> {
 
 type Filled = ReturnType<typeof fillBlock>;
 
+const NONE: ReturnType<typeof stopsOn> = [];
+
 interface Box {
   x0: number;
   z0: number;
@@ -96,14 +102,19 @@ export class Cutter {
   private readonly boxes = new Shelf<Box>();
   private readonly stationsOf = new Shelf<number[]>();
   private readonly ways = new Shelf<Way>();
+  private readonly busesOf = new Shelf<ReturnType<typeof routesOn>>();
+  private readonly stopsOf = new Shelf<ReturnType<typeof stopsOn>>();
   private readonly around = new Shelf<Line[]>();
   private readonly knots = new Map<Node, Junction>();
   private version = 0;
+  readonly fairways: Fairways;
 
   constructor(
     readonly plan: Plan,
     readonly land: Land,
-  ) {}
+  ) {
+    this.fairways = new Fairways(plan.seed);
+  }
 
   private box(id: number, p: readonly number[]): Box {
     return this.boxes.get(id, () => {
@@ -135,12 +146,25 @@ export class Cutter {
     this.version = this.plan.version;
     this.knots.clear();
     this.around.clear();
+    this.busesOf.clear();
   }
 
   private fill(b: Block, area: Area): Filled {
     return this.blocks.get(b.id, () => {
       const c = this.box(b.id, b.pts);
+      // Whether a street ends at a corner is only certain once all faces around it are there.
+      for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
       return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)));
+    });
+  }
+
+  /** What stands along a line. */
+  private dress(l: Line): LineItems {
+    return this.dressed.get(l.id, () => {
+      // What stands along a line depends on its ends, which have to be known first.
+      this.junction(l.a);
+      this.junction(l.b);
+      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l));
     });
   }
 
@@ -170,6 +194,23 @@ export class Cutter {
     }).includes(l.id);
   }
 
+  /** Bus lines along a road. */
+  buses(l: Line): ReturnType<typeof routesOn> {
+    this.refresh();
+    return this.busesOf.get(l.id, () => routesOn(this.plan, l));
+  }
+
+  /** Bus stops along a road. */
+  halts(l: Line): ReturnType<typeof stopsOn> {
+    if (l.kind !== 'link' && l.kind !== 'street') return NONE;
+    this.refresh();
+    return this.stopsOf.get(l.id, () => {
+      this.junction(l.a);
+      this.junction(l.b);
+      return stopsOn(this.plan, l);
+    });
+  }
+
   /** Middle lines of the platforms along these lines. */
   private decksOf(lines: readonly Line[]): Pts[] {
     const out: Pts[] = [];
@@ -183,7 +224,6 @@ export class Cutter {
 
   cut(cx: number, cz: number): Tile {
     const { plan, land } = this;
-    const { seed } = plan;
     const x0 = cx * CH;
     const z0 = cz * CH;
     const touches = (id: number, p: readonly number[], by: number): boolean => {
@@ -218,18 +258,19 @@ export class Cutter {
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
       } else paintLine(g, l, plan.areaOf);
+      for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
     }
     for (const n of knots) paintNode(g, n);
     const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));
     for (const c of climbs) paintClimb(g, c.path);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
-    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, items: [], signals: [], gates: [], stops: [], platforms: [] };
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, items: [], signals: [], gates: [], stops: [], platforms: [], floats: [] };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
     for (const l of near) {
-      const made = this.dressed.get(l.id, () => fillLine(l, seed, plan.areaOf));
+      const made = this.dress(l);
       const first = new Map<number, number>();
       made.items.forEach((it, k) => {
         if (!here(it)) return;
@@ -243,6 +284,15 @@ export class Cutter {
     }
     for (const n of knots) {
       const j = this.junction(n);
+      const rails = n.lines.filter((l) => l.kind === 'rail');
+      if (rails.length === 1) {
+        // The end of the line. The buffers look at the train.
+        const [l] = rails as [Line];
+        const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
+        const f = l.a === n ? 1 : -1;
+        const it: Item = { arch: ARCH.buffers, x: n.x - dx * f * 0.8, z: n.z - dz * f * 0.8, yaw: Math.atan2(dx * f, dz * f), sx: 1, sy: 1, sz: 1, tint: 0xd9483b };
+        if (here(it)) items.push(it);
+      }
       if (!j.signal && !j.rail) continue;
       for (const p of fillNode(j)) {
         if (!here(p.item)) continue;
@@ -263,6 +313,8 @@ export class Cutter {
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
+    fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items);
+    items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
     return out;
   }
@@ -372,6 +424,7 @@ export class Cutter {
   private grow(out: Tile, blocks: readonly { block: Block; area: Area }[], near: readonly Line[], decks: readonly Pts[], climbs: readonly Way[]): void {
     const { land, plan } = this;
     const { seed } = plan;
+    const ends = near.flatMap((l) => [l.a, l.b]).filter((n) => turning(n));
     for (let a = 0; a < CELLS; a++) {
       for (let b = 0; b < CELLS; b++) {
         const i = out.cx * CELLS + a;
@@ -390,6 +443,7 @@ export class Cutter {
         if (climbs.some((c) => away(c.path, x, z) < 3.4 + r || c.items.some((q) => Math.hypot(q.x - x, q.z - z) < r + q.arch.w * 0.6 + 0.6))) continue;
         if (decks.some((p) => away(p, x, z) < 3.4 + r)) continue;
         if (near.some((l) => away(l.pts, x, z) < room(l) + r * 0.6)) continue;
+        if (ends.some((n) => Math.hypot(n.x - x, n.z - z) < TURN + 1 + r)) continue;
         if (this.fill(home.block, home.area).boxes.some((q) => {
           const dx = x - q.x;
           const dz = z - q.z;

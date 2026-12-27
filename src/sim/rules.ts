@@ -108,7 +108,7 @@ export class Chain {
 /** Attention of the Department of Subsidence, 0 to 5. */
 export function attentionGain(cat: Category, need: number, radius: number): number {
   const size = clamp(need / radius, 0, 1);
-  const weight: Record<Category, number> = { street: 0.012, people: 0.03, nature: 0.012, vehicles: 0.045, rail: 0.08, buildings: 0.06, civic: 0.1 };
+  const weight: Record<Category, number> = { street: 0.012, people: 0.03, animals: 0.012, nature: 0.012, vehicles: 0.045, rail: 0.08, buildings: 0.06, civic: 0.1 };
   return weight[cat] * (0.3 + size * 0.7);
 }
 

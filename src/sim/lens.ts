@@ -14,6 +14,10 @@ const TILT = 0.3;
 const PULL = 0.5;
 /** No land further away than this is ever loaded. */
 const FARTHEST = 380;
+/** What the player can choose from: how many times the plain distance the camera stands away. */
+export const ZOOM = { min: 0.9, max: 1.6, usual: 1.15 } as const;
+/** The choice never takes the camera further out than this, or the haze would reach the hole. */
+const AWAY = 270;
 
 interface Subject {
   x: number;
@@ -32,6 +36,9 @@ export class Lens {
   /** Vertical field of view in degrees. */
   fov = 40;
   dist = 30;
+  /** How far out the player wants the camera, see ZOOM, and where it is on its way there. */
+  wish: number = ZOOM.usual;
+  private zoom: number = ZOOM.usual;
   /** Height of the land under the hole, as the camera follows it. */
   lift = 0;
   /** 0 on low land, 1 high up on a mountain. The camera moves back and looks further out over the land. */
@@ -54,10 +61,16 @@ export class Lens {
 
   /** Jumps to a subject instead of gliding there. */
   cut(h: Subject): void {
+    this.zoom = this.wish;
     this.r = h.r;
     this.leadX = this.leadZ = 0;
     this.lift = this.ground(h.x, h.z);
     this.climb = smoothstep(LOW, HIGH, this.lift);
+  }
+
+  /** Takes the distance the player asks for at once. The city out there has to be loaded right away. */
+  jump(): void {
+    this.zoom = this.wish;
   }
 
   private ground(x: number, z: number): number {
@@ -77,7 +90,10 @@ export class Lens {
     const portrait = clamp((1.25 - aspect) / 0.7, 0, 1);
     this.fov = lerp(36, 50, portrait);
     this.pitch = lerp(0.97, 1.05, portrait) - TILT * this.climb;
-    const dist = (this.dist = (23 + 5.0 * this.r) * lerp(1.05, 1.12, portrait) * (1 + PULL * this.climb) * (1 + orbit) * (1 - punch * 0.035));
+    // So slowly that the city out there is ready in time. A pause does not hurry it.
+    if (dt > 0) this.zoom += (this.wish - this.zoom) * damp(0.7, dt);
+    const plain = (23 + 5.0 * this.r) * lerp(1.05, 1.12, portrait) * (1 + PULL * this.climb);
+    const dist = (this.dist = Math.min(plain * this.zoom, Math.max(plain, AWAY)) * (1 + orbit) * (1 - punch * 0.035));
     this.sin = Math.sin(this.pitch);
     this.cos = Math.cos(this.pitch);
     const above = this.sin * dist;

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { LOOKS } from '../src/looks';
 import { Governor, LEVELS } from '../src/render/quality';
+import { ZOOM } from '../src/sim/lens';
 import { MAX_RECORDS, WORLD, defaultSave, parseSave, recordRun, type RunSummary } from '../src/save';
 import { ARCH, ARCHETYPES, MENU, footprintNeed } from '../src/sim/archetypes';
 import { MUTATIONS, offer, traitsOf } from '../src/sim/mutations';
@@ -165,13 +166,13 @@ const run = (score: number, extra: Partial<RunSummary> = {}): RunSummary => ({
   world: WORLD,
   day: 1,
   meals: 0,
-  counts: { street: 1, people: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 },
+  counts: { street: 1, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 },
   ...extra,
 });
 
 describe('save data', () => {
   test('a run cut off by the browser survives, damaged ones do not', () => {
-    const counts = { street: 3, people: 2, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
+    const counts = { street: 3, people: 2, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
     const s = defaultSave();
     s.open = { score: 900, time: 60, radius: 2, city: 'Gravelton', world: WORLD, day: 1, meals: 1, downs: 2, corks: 1, counts, relaxed: true };
     const back = parseSave(JSON.stringify(s));
@@ -240,6 +241,10 @@ describe('save data', () => {
     // Saves from before there was a choice.
     // The volume of the city used to be part of the other sounds.
     expect(parseSave('{"settings":{"sound":0.3,"music":0.1}}').settings).toMatchObject({ sound: 0.3, music: 0.1, ambience: 0.6 });
+    expect(parseSave('{"settings":{"sound":0.3}}').settings.distance).toBe(ZOOM.usual);
+    expect(parseSave('{"settings":{"distance":"far"}}').settings.distance).toBe(ZOOM.usual);
+    expect(parseSave('{"settings":{"distance":9}}').settings.distance).toBe(ZOOM.max);
+    expect(parseSave('{"settings":{"distance":0.1}}').settings.distance).toBe(ZOOM.min);
     expect(parseSave('{"settings":{"sound":0,"music":0.4}}').settings).toMatchObject({ sound: 0, music: 0.4, ambience: 0 });
     expect(parseSave('{"settings":{"sound":0,"ambience":0.9}}').settings).toMatchObject({ sound: 0, ambience: 0.9 });
     expect(parseSave('{"settings":{"sound":0.5},"records":[{"score":5}]}')).toMatchObject({ settings: { hunger: true }, relaxed: [], records: [{ score: 5 }] });

@@ -19,13 +19,14 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 - **Hunger never stops.** The ring around the hole shows how full you are. When it is empty you have six seconds to eat something. Small things stop filling you up as you grow, so keep moving to bigger neighbourhoods.
 - **Or switch hunger off.** The Hunger switch on the title screen starts a relaxed run: no starving, no end, and a list of best scores of its own.
 - **People always count.** Every person you swallow is counted, feeds you and scores, whatever your size, and so does everybody on board a bus, a car or a train.
-- **Eat a varied diet.** The score multiplier is the number of *different* kinds of things in your current chain: street clutter, people, greenery, vehicles, rail, buildings and Department property. Five kinds in one chain make a square meal.
+- **Eat a varied diet.** The score multiplier is the number of *different* kinds of things in your current chain: street clutter, people, animals, greenery, vehicles, rail, buildings and Department property. Five kinds in one chain make a square meal.
 - **Gulp** pulls in things from further away, and things slightly too big. It costs a little hunger.
 - **Mutate.** Every level offers three changes to pick from.
 - **Mind the Department of Subsidence.** The more you eat, the more paperwork you cause. First come cement mixers, whose wet cement slows you down, then a helicopter that tries to put a lid on you. If the lid misses, swallow it while it is still on its cable and drag the helicopter down with you. At five stamps they start Operation Cork: bite the cork to pieces and drag its carrier down, or hold out until the budget is gone. Tap the stamps to read your case file.
 - **The world never ends** and never repeats. Every city lies differently between rivers, lakes, the sea, hills and mountains, with twelve kinds of districts and countryside, rush hours, street parties and one gravy train. Everybody goes home at night, and you get hungrier.
 - **Open the map** to see where the parks, the harbour and the towers are, and which of them suit your size. Tap a place to set a course, and an arrow shows the way until you get there. The run waits while you look.
-- **The city has a life of its own.** Cars stop for people on the crossings, most of the time. Buses and trains pull in, open their doors and leave with whoever was waiting. Freight trains rumble through with crates and containers you can knock off and eat one by one, long before a wagon fits.
+- **The city has a life of its own.** Cars stop for people on the crossings, most of the time. Buses follow their lines from stop to stop, and trains pull in at their stations; both open their doors and leave with whoever was waiting. Swallow a traffic light and that road has to manage without it, which does not always end well. Freight trains rumble through with crates and containers you can knock off and eat one by one, long before a wagon fits.
+- **So has the water.** Fishing boats, ferries and cargo ships at sea, barges on the rivers, pedal boats on the lakes. They would rather not meet you.
 
 | | Touch | Keyboard and mouse |
 | --- | --- | --- |
@@ -39,7 +40,7 @@ Give a city a name in the settings to play the same streets again, or to share t
 
 ## Install it and play offline
 
-Open the link once and wait until the settings say *Ready to play offline*. That is a download of about 3.5 MB, most of it sound. From then on the whole game starts and plays without a connection, in the browser or installed.
+Open the link once and wait until the settings say *Ready to play offline*. That is a download of about 3.7 MB, most of it sound. From then on the whole game starts and plays without a connection, in the browser or installed.
 
 - **Android, and Chrome or Edge on a computer:** *Install* in the settings, or browser menu, then *Install app* or *Add to home screen*.
 - **iPhone and iPad:** open it in Safari, tap *Share*, then *Add to Home Screen*. Safari may delete the records of a page that was not visited for a week, but not those of an installed game.

@@ -1,12 +1,13 @@
 /** Local save data. Anything unreadable falls back to sensible defaults, field by field. */
 import { CATEGORIES, type Category } from './sim/archetypes';
+import { ZOOM } from './sim/lens';
 import { LOOKS } from './looks';
 
 export const SAVE_KEY = 'downtown-abyss';
 export const SAVE_VERSION = 1;
 export const MAX_RECORDS = 5;
 /** Goes up when the same city name starts to build a different city. */
-export const WORLD = 2;
+export const WORLD = 3;
 
 export interface Settings {
   sound: number;
@@ -20,6 +21,8 @@ export interface Settings {
   marks: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
   bigText: boolean;
+  /** Distance of the camera, see ZOOM. */
+  distance: number;
   /** Off means a relaxed run: no hunger and no end. */
   hunger: boolean;
   city: string;
@@ -65,10 +68,10 @@ export interface Save {
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, quality: 'auto', bigText: false, hunger: true, city: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, city: '' },
     records: [],
     relaxed: [],
-    totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
+    totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
     open: null,
     look: LOOKS[0]!.id,
     taught: false,
@@ -125,6 +128,7 @@ export function parseSave(raw: string | null): Save {
     marks: bool(s['marks'], d.settings.marks),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
     bigText: bool(s['bigText'], d.settings.bigText),
+    distance: num(s['distance'], d.settings.distance, ZOOM.min, ZOOM.max),
     hunger: bool(s['hunger'], d.settings.hunger),
     city: text(s['city'], 24),
   };

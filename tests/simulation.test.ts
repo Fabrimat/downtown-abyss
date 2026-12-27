@@ -13,10 +13,12 @@ import { CH } from '../src/sim/terrain';
 import { Trains, type Train } from '../src/sim/trains';
 import type { Car } from '../src/sim/traffic';
 import { NULL_STAGE, State, World, chunkKey, type Obj } from '../src/sim/world';
-import { DT, crossings, findHalt, live, signalJunctions } from './places';
+import { DT, crossings, empty, findHalt, junctions, live, signalJunctions } from './places';
+
+/** One city for all that is dropped: only its ground matters, and it takes a while to plan. */
+const world = new World(1);
 
 function drop(key: ArchKey, r: number, offset: number, seconds = 4): { eaten: Obj[]; body: Obj; bodies: Bodies } {
-  const world = new World(1);
   const eaten: Obj[] = [];
   const bodies = new Bodies(world, (o) => eaten.push(o));
   const hole: HoleShape = { x: 0, z: 0, r, vx: 0, vz: 0 };
@@ -27,7 +29,7 @@ function drop(key: ArchKey, r: number, offset: number, seconds = 4): { eaten: Ob
 }
 
 describe('falling', () => {
-  test('everything that fits goes down, wherever it stands over the opening', () => {
+  test('everything that fits goes down, wherever it stands over the opening', { timeout: 180_000 }, () => {
     for (const key of Object.keys(ARCH) as ArchKey[]) {
       const need = ARCH[key].need;
       for (const at of [0, 0.4, 0.8]) {
@@ -379,6 +381,28 @@ describe('trains', () => {
         for (const p of cars[a]!) for (const q of cars[b]!) expect(Math.hypot(p.x - q.x, p.z - q.z)).toBeGreaterThan(4.2);
       }
     }
+  });
+
+  test('new trains leave the barriers time to come down', () => {
+    let sent = 0;
+    for (const seed of [3, 11]) {
+      const world = new World(seed);
+      for (const at of crossings(world, 3)) {
+        const game = empty({ seed, x: at.x + 40, z: at.z + 40 });
+        const env = { x: at.x + 40, z: at.z + 40, range: 120, tick: 0 };
+        const near = [...junctions(game.world, env.x, env.z, 5)].filter((n) => n.lines.some((l) => l.kind === 'rail') && n.lines.some((l) => ROADS[l.kind]) && Math.hypot(n.x - env.x, n.z - env.z) < 150);
+        for (let k = 0; k < 120; k++) {
+          const t = game.trains.spawn(env, k % 2 ? 'freight' : 'passenger');
+          if (!t) continue;
+          sent++;
+          for (const n of near) expect(game.trains.closed(n)).toBe(false);
+          for (const o of t.cars) game.world.destroy(o);
+          t.active = false;
+        }
+      }
+    }
+    // They still come.
+    expect(sent).toBeGreaterThan(20);
   });
 
   test('losing a carriage leaves the rest rolling to a stop', () => {

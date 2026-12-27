@@ -15,9 +15,10 @@ import { State, type Chunk, type Obj, type World } from './world';
 
 /**
  * walk, wait (at a kerb or a barrier), flee, idle (dancing), queue (at a halt),
- * board (on the way to an open door), fly (just been hit), down (lying on the pavement).
+ * board (on the way to an open door), fly (just been hit), down (lying on the pavement),
+ * stare (at an accident).
  */
-type Mode = 'walk' | 'wait' | 'flee' | 'idle' | 'queue' | 'board' | 'fly' | 'down';
+type Mode = 'walk' | 'wait' | 'flee' | 'idle' | 'queue' | 'board' | 'fly' | 'down' | 'stare';
 
 /** Most people that fit into a vehicle. */
 export const ROOM = { bus: 20, rail: 30 } as const;
@@ -55,6 +56,8 @@ export class Walker {
   fz = 0;
   /** Crosses without looking. */
   heedless = false;
+  /** Seconds spent looking for a gap in the traffic. */
+  looking = 0;
   /** On the way straight across a road, away from the crossings. */
   dash = false;
   halt: Halt | null = null;
@@ -92,6 +95,8 @@ export class People {
   /** Called when a vehicle hits somebody. */
   onKnock: (x: number, z: number) => void = () => undefined;
   alive = 0;
+  /** Is something fast coming towards this place? */
+  rushing: (x: number, z: number) => boolean = () => false;
 
   constructor(
     private readonly world: World,
@@ -432,6 +437,21 @@ export class People {
     return w;
   }
 
+  /** Something happened there. Those who are close stop and look. */
+  gape(x: number, z: number): void {
+    for (const w of this.list) {
+      if (!w.active || w.exposed || w.mode !== 'walk' || w.base > 0) continue;
+      const d = Math.hypot(w.obj.x - x, w.obj.z - z);
+      if (d > 20 || d < 2 || !this.rng.chance(0.7)) continue;
+      w.mode = 'stare';
+      w.timer = this.rng.range(4, 10);
+      w.yaw = Math.atan2(x - w.obj.x, z - w.obj.z);
+      w.obj.y = 0;
+      w.obj.setYaw(w.yaw);
+      this.world.stage.moved(w.obj);
+    }
+  }
+
   /** Drops a dancing crowd around a point. */
   party(x: number, z: number, n: number): void {
     for (let k = 0; k < n; k++) {
@@ -573,6 +593,11 @@ export class People {
       w.speed = 1.3;
       return this.goHome(w);
     }
+    if (w.mode === 'stare') {
+      w.timer -= dt;
+      if (w.timer <= 0) w.mode = 'walk';
+      else if (d >= env.r * 1.5 + 4.5) return;
+    }
     const fear = env.r * 1.5 + 4.5;
     if (d < fear && w.mode !== 'flee') {
       this.unqueue(w);
@@ -595,8 +620,16 @@ export class People {
     if (w.mode === 'queue') {
       const h = w.halt!;
       w.timer -= dt;
+      if (!h.standing && !h.gone && h.kind === 'bus') {
+        // The stop is gone from one moment to the next. Nobody waits to see what goes next.
+        this.unqueue(w);
+        w.mode = 'flee';
+        w.timer = 1.5;
+        this.screams++;
+        return;
+      }
       if (!h.standing || w.timer <= 0) return this.walkOn(w);
-      if (h.isOpen(env.tick)) this.head(w, h);
+      if (h.isOpen(env.tick) && env.time >= h.nextAt) this.head(w, h, env.time);
       else if (o.y !== w.base) {
         o.y = w.base;
         this.world.stage.moved(o);
@@ -657,7 +690,7 @@ export class People {
         this.pick(w);
         return;
       }
-      if (w.mode !== 'board' && this.held(w, env)) {
+      if (w.mode !== 'board' && this.held(w, dt, env)) {
         w.mode = 'wait';
         if (o.y !== w.base) {
           o.y = w.base;
@@ -698,7 +731,7 @@ export class People {
   }
 
   /** Picks the closest door that still has room. */
-  private head(w: Walker, h: Halt): void {
+  private head(w: Walker, h: Halt, time: number): void {
     let best = -1;
     let dist = Infinity;
     const room = ROOM[h.kind];
@@ -711,6 +744,7 @@ export class People {
       }
     }
     if (best < 0) return;
+    if (h.kind === 'bus') h.nextAt = time + 0.6;
     w.mode = 'board';
     w.via.length = 0;
     w.tx = h.doorX[best]!;
@@ -762,14 +796,19 @@ export class People {
   }
 
   /** Should this walker stand still before stepping onto a road or a level crossing? */
-  private held(w: Walker, env: PeopleEnv): boolean {
+  private held(w: Walker, dt: number, env: PeopleEnv): boolean {
     const n = w.over;
     if (!n || !w.waiting) return false;
     const j = this.world.cutter.junction(n);
     if (j.rail) return env.railClosed(n);
     if (w.heedless || !j.signal) return false;
-    // Only start with enough time left to reach the other side.
     const a = j.arms[w.road];
+    if (!this.world.lit(n, w.road)) {
+      // No light any more. Look for a gap, but not forever.
+      w.looking += dt;
+      return w.looking < 7 && this.rushing(w.obj.x, w.obj.z);
+    }
+    // Only start with enough time left to reach the other side.
     return !!a && walkLeft(this.world.seed, n.id, env.time) < (a.half * 2 + 1.2) / CROSS;
   }
 
@@ -819,6 +858,7 @@ export class People {
     const to = back ? (k + n - 1) % n : (k + 1) % n;
     const [x, z] = corner(j, to);
     w.over = node;
+    w.looking = 0;
     w.road = road;
     w.next = to;
     w.waiting = true;

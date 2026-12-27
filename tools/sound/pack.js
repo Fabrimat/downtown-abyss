@@ -69,4 +69,4 @@ pack('music', LAYERS.map((k) => [k, [{ ...loop(`${music}/music-${k}.wav`), kind:
 const text = Object.entries(index).map(([p, l]) => `  "${p}": {\n${Object.entries(l).map(([k, v]) => `    "${k}": ${JSON.stringify(v)}`).join(',\n')}\n  }`);
 writeFileSync(`${out}/index.json`, `{\n  "pad": ${PAD},\n${text.join(',\n')}\n}\n`);
 console.log(`together ${(total / 1e6).toFixed(2)} MB`);
-if (total > 2.5e6) throw new Error('over the budget of 2.5 MB');
+if (total > 3.5e6) throw new Error('over the budget of 3.5 MB');

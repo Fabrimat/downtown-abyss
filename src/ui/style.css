@@ -1137,6 +1137,23 @@ input[type='range'] {
   accent-color: var(--ink);
 }
 
+/* The city shows through while the camera is being moved. */
+.sheet.peek {
+  background: none;
+}
+
+.sheet.peek header,
+.sheet.peek .line:not(.held) {
+  /* Still there for the keyboard. */
+  opacity: 0;
+}
+
+.sheet .held {
+  background: var(--ledger);
+  border-radius: 0.5rem;
+  box-shadow: 0 0 0 0.6rem var(--ledger);
+}
+
 input[type='text'],
 select {
   height: 2.7rem;
@@ -1580,6 +1597,14 @@ select {
   background:
     linear-gradient(transparent 44%, var(--ink) 44% 56%, transparent 56%),
     repeating-linear-gradient(90deg, transparent 0 0.35rem, var(--ink) 0.35rem 0.47rem) center / 100% 45% no-repeat;
+}
+
+.map-swatch.buses {
+  background:
+    radial-gradient(circle at 25% 50%, var(--chalk) 0 0.13rem, #c8402f 0.14rem 0.24rem, transparent 0.25rem),
+    radial-gradient(circle at 75% 50%, var(--chalk) 0 0.13rem, #c8402f 0.14rem 0.24rem, transparent 0.25rem),
+    linear-gradient(transparent 42%, #c8402f 42% 58%, transparent 58%),
+    #b4cfd8;
 }
 
 .map-swatch.been {

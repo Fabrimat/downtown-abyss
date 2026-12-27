@@ -31,9 +31,10 @@ import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim
 import type { Game } from '../sim/game';
 import { CH } from '../sim/terrain';
 import { signalPhase } from '../sim/signals';
+import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
-import { DECAL, applyLook, cityMaterial, decalMaterial, markMaterial, ringMaterial, shaftMaterial, shared, wallUniforms, type LookColours } from './materials';
+import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { QualityLevel } from './quality';
 import { CityStage, Decals, origin } from './stage';
 import { Water } from './water';
@@ -67,6 +68,8 @@ const SKY: readonly SkyKey[] = [
 ];
 
 const MAX_PUFFS = 220;
+/** Boxes for open doors and hazard lights. */
+const DOORS = 60;
 
 interface Puff {
   life: number;
@@ -110,13 +113,16 @@ export class View {
   /** Rings and targets that can be many times wider than the hole. */
   private readonly wide = new Decals(16, decalMaterial(), 24);
   private readonly water = new Water();
+  /** Open doors of buses, and the hazard lights of those who had an accident. */
+  private readonly doorMesh: InstancedMesh;
+  /** Doors of buses, and hazard lights. */
+  private readonly vehicleMesh: InstancedMesh;
   private readonly puffMesh: InstancedMesh;
   private readonly puffs: Puff[] = [];
   private puffAt = 0;
   private readonly signalMesh: InstancedMesh;
   private readonly armMesh: InstancedMesh;
   private readonly armLand = new InstancedBufferAttribute(new Float32Array(32 * 4), 4);
-  private readonly doorMesh: InstancedMesh;
   /** The helicopter and the carrier, each with its rotors. */
   private readonly crafts: { group: Group; rotors: Mesh[] }[] = [];
   private readonly lidMesh: Mesh;
@@ -153,6 +159,8 @@ export class View {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
     this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.info.autoReset = false;
+    const gl = this.renderer.getContext();
+    shared.uStep.value = depthStep(gl.getParameter(gl.DEPTH_BITS) as number);
     this.scene.fog = this.fog;
     this.scene.background = this.fog.color;
     this.scene.add(this.hemi, this.fill, this.sun, this.sun.target, this.stage.group);
@@ -208,6 +216,12 @@ export class View {
     this.signalMesh.instanceColor.setUsage(DynamicDrawUsage);
     this.signalMesh.frustumCulled = false;
     this.scene.add(this.signalMesh);
+    this.vehicleMesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), DOORS);
+    this.vehicleMesh.instanceMatrix.setUsage(DynamicDrawUsage);
+    this.vehicleMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(DOORS * 3), 3);
+    this.vehicleMesh.instanceColor.setUsage(DynamicDrawUsage);
+    this.vehicleMesh.frustumCulled = false;
+    this.scene.add(this.vehicleMesh);
 
     // Light that falls out of open doors.
     this.doorMesh = new InstancedMesh(new BoxGeometry(1.25, 1.9, 0.06), new MeshBasicMaterial({ color: 0xffefb0 }), 40);
@@ -336,6 +350,12 @@ export class View {
     this.applyQuality(this.quality);
   }
 
+  /** The player has moved the camera nearer or further away. */
+  refit(game: Game): void {
+    game.lens.jump();
+    if (this.fitted !== 0) this.fitted = -1;
+  }
+
   /** Fresh run: forget every leftover effect. */
   reset(game: Game): void {
     game.lens.cut(game.hole);
@@ -454,12 +474,31 @@ export class View {
     }
   }
 
+  /** Water thrown up in a ring of radius r. */
+  splash(x: number, z: number, r: number): void {
+    for (let k = 0; k < clamp(5 + r * 1.5, 6, 14) * (this.reducedMotion ? 0.5 : 1) * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      const out = 0.7 + r * 0.45;
+      this.puff(x + Math.cos(a) * r * 0.7, 0.1, z + Math.sin(a) * r * 0.7, (0.14 + r * 0.09) * (0.7 + Math.random() * 0.7), k % 3 ? 0xf2fbff : 0xa9dbe6, Math.cos(a) * out, 2.2 + r * 0.7 + Math.random() * (1 + r * 0.5), Math.sin(a) * out, 0.6 + Math.random() * 0.3, 12);
+    }
+  }
+
   /** Stars around somebody who did not look. */
   bonk(x: number, z: number): void {
     for (let k = 0; k < (this.reducedMotion ? 3 : 7) * this.quality.effects; k++) {
       const a = Math.random() * TAU;
       const star = k % 2 === 0;
       this.puff(x, 1.2, z, star ? 0.26 : 0.5, star ? 0xffd84a : 0xfdf6e3, Math.cos(a) * 3.4, 2 + Math.random() * 2.5, Math.sin(a) * 3.4, 0.6, star ? 9 : 0, star ? 1 : 1.6);
+    }
+  }
+
+  /** Two cars met. A cloud, a few stars, and nobody gets hurt. */
+  crash(x: number, z: number): void {
+    for (let k = 0; k < (this.reducedMotion ? 6 : 16) * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      const star = k % 3 === 0;
+      const v = star ? 5 : 2.6;
+      this.puff(x, 1.1, z, star ? 0.42 : 1.1, star ? 0xffd84a : k % 3 === 1 ? 0xf4efe4 : 0xc9c4ba, Math.cos(a) * v, star ? 4 + Math.random() * 3 : 1.4, Math.sin(a) * v, star ? 0.8 : 1, star ? 10 : -0.6, star ? 1 : 2);
     }
   }
 
@@ -521,7 +560,7 @@ export class View {
 
     const { range } = lens;
     if (this.fitted !== cam.aspect) {
-      // Turned or resized: the new corners of the picture need their streets right now.
+      // Turned, resized or moved away: the new corners of the picture need their streets right now.
       const first = this.fitted === 0;
       this.fitted = cam.aspect;
       game.range = range;
@@ -740,6 +779,7 @@ export class View {
     this.armMesh.instanceMatrix.needsUpdate = true;
     this.armLand.needsUpdate = m > 0;
 
+    this.vehicles(g, dt);
     this.aircraft(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
@@ -753,6 +793,63 @@ export class View {
       b.mesh.scale.set(s, s, s);
       b.mesh.position.set(lerp(b.x0, b.x1, t) - origin.x, lerp(this.ground(b.x0, b.z0), this.ground(b.x1, b.z1), t) + 2.5 * (1 - t) + 4 * t * (1 - t) * (4 + b.r * 2), lerp(b.z0, b.z1, t) - origin.z);
     }
+  }
+
+  private steam = 0;
+
+  /** Doors, and what blinks and steams after a crash. */
+  private vehicles(g: Game, dt: number): void {
+    const mat = this.vehicleMesh.instanceMatrix.array as Float32Array;
+    const col = this.vehicleMesh.instanceColor!.array as Float32Array;
+    let n = 0;
+    this.steam += dt;
+    const puff = this.steam > 0.22;
+    if (puff) this.steam = 0;
+    const blink = g.time % 0.8 < 0.4;
+    for (const c of g.traffic.cars) {
+      if (!c.active || (c.doors <= 0 && c.crash <= 0)) continue;
+      const o = c.obj;
+      const yaw = 2 * Math.atan2(o.qy, o.qw);
+      const sin = Math.sin(yaw);
+      const cos = Math.cos(yaw);
+      const y = this.ground(o.x, o.z);
+      /** A box beside the vehicle: `u` to its left, `f` to the front. */
+      const box = (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
+        if (n >= DOORS) return;
+        const i = n * 16;
+        mat.fill(0, i, i + 16);
+        mat[i] = cos * wide;
+        mat[i + 2] = -sin * wide;
+        mat[i + 5] = high;
+        mat[i + 8] = sin * long;
+        mat[i + 10] = cos * long;
+        mat[i + 12] = o.x + cos * u + sin * f - origin.x;
+        mat[i + 13] = y + h;
+        mat[i + 14] = o.z - sin * u + cos * f - origin.z;
+        mat[i + 15] = 1;
+        col[n * 3] = red;
+        col[n * 3 + 1] = green;
+        col[n * 3 + 2] = blue;
+        n++;
+      };
+      const half = o.arch.w / 2;
+      if (c.doors > 0) {
+        for (const at of BUS_DOORS) {
+          // Light from inside, and the two wings that slide apart.
+          box(-half, at, 1.35, 0.06, 2.1, 1.3 * c.doors, 1, 0.83, 0.5);
+          for (const side of [-1, 1]) box(-half - 0.07, at + side * (0.32 + 0.62 * c.doors), 1.35, 0.05, 2.1, 0.6, 0.1, 0.13, 0.2);
+        }
+      }
+      if (c.crash > 0) {
+        if (blink) for (const u of [-half + 0.2, half - 0.2]) for (const f of [-c.len / 2, c.len / 2]) box(u, f, 0.75, 0.34, 0.22, 0.12, 1, 0.55, 0.05);
+        if (puff && !this.reducedMotion) this.puff(o.x + sin * c.len * 0.4, 1.2, o.z + cos * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
+      }
+    }
+    this.vehicleMesh.count = n;
+    this.vehicleMesh.visible = n > 0;
+    if (n === 0) return;
+    this.vehicleMesh.instanceMatrix.needsUpdate = true;
+    this.vehicleMesh.instanceColor!.needsUpdate = true;
   }
 
   private smoke = 0;
@@ -866,6 +963,19 @@ export class View {
       if (i < 0) break;
       if (p.t > 0) fx.set(i, p.x, p.z, p.r, p.r, 0, 1, DECAL.target, 0, 1, 0.55, 0.16, clamp(p.t / 1.1, 0, 1));
       else fx.set(i, p.x, p.z, p.r * 1.1, p.r * 1.1, 0, 1, DECAL.cement, p.r * 0.2, (p.full * 7.7) % 1, 0, 0, 1);
+    }
+    for (const b of game.boats.list) {
+      // Animals leave no wake.
+      if (!b.active || b.v < 0.4 || b.obj.y !== 0) continue;
+      const { arch } = b.obj;
+      // From the bow to well behind the stern.
+      const half = arch.d * 0.5 + 1 + b.v * 1.1;
+      const back = half - arch.d * 0.5;
+      const sin = Math.sin(b.yaw);
+      const cos = Math.cos(b.yaw);
+      const i = fx.add(null);
+      if (i < 0) break;
+      fx.set(i, b.obj.x - sin * back, b.obj.z - cos * back, Math.min(arch.w, 6) * 0.62 + 0.5 + b.v * 0.12, half, sin, cos, DECAL.wake, 0, 0, 0, 0, clamp(b.v / 3, 0, 0.85));
     }
     const lid = game.crews.lid;
     if (lid.phase === 'aim' || lid.phase === 'fall' || lid.phase === 'rest') this.lidMarker(lid);
@@ -984,6 +1094,7 @@ export class View {
         }
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);
+      for (const b of game.boats.list) if (b.active && b.up) consider(b.obj);
       for (const t of game.trains.list) if (t.active) for (const o of t.loads) consider(o);
       for (const o of game.world.strays) consider(o);
     }

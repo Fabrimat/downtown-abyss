@@ -1,0 +1,252 @@
+/** No area may ever be empty, and what lives on the fields behaves: it stays on its ground, runs away and counts. */
+import { describe, expect, test } from 'vitest';
+import { TETHER } from '../src/sim/animals';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import type { Game } from '../src/sim/game';
+import { Cutter, type Tile } from '../src/sim/plan/chunk';
+import type { Area } from '../src/sim/plan/face';
+import { Land } from '../src/sim/plan/land';
+import { ROADS } from '../src/sim/plan/net';
+import { Plan } from '../src/sim/plan/plan';
+import { away } from '../src/sim/plan/shape';
+import { CH, WATER } from '../src/sim/terrain';
+import { State, type Obj } from '../src/sim/world';
+import { DT, empty, massFor } from './places';
+
+const SEEDS = (process.env['SEEDS'] ?? '1,7,11,31').split(',').map(Number);
+
+/**
+ * The least there has to be: things in an average square of 56 by 56 metres, the share of squares
+ * that may be nearly bare, and meals in a square for a hole of each size. Streets with traffic need
+ * fewer, since vans and buses come on top. Open water has its own life.
+ */
+const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: number, bare: number, meals: number]>> = {
+  suburbs: [50, 0.01, 1.5],
+  oldtown: [70, 0.02, 0.4],
+  downtown: [50, 0.02, 0.4],
+  park: [50, 0.01, 2],
+  village: [25, 0.02, 1.2],
+  harbour: [35, 0.02, 1.5],
+  industrial: [25, 0.02, 1],
+  fields: [55, 0.01, 1.5],
+  meadow: [30, 0.01, 2],
+  forest: [70, 0.01, 2],
+  mountain: [30, 0.04, 2],
+};
+const SIZES = [
+  ['the smallest hole', 0, 0.8],
+  ['a hole of 1 to 2 m', 0.8, 1.6],
+  ['a hole of 2 to 4 m', 1.6, 4],
+] as const;
+
+describe('no area is ever empty', () => {
+  const seen = new Map<string, Tile[]>();
+  for (const seed of SEEDS) {
+    const plan = new Plan(seed);
+    const cutter = new Cutter(plan, new Land(plan));
+    const look = (cx: number, cz: number): void => {
+      const a = cutter.areaAt((cx + 0.5) * CH, (cz + 0.5) * CH);
+      if (!a) return;
+      let list = seen.get(a);
+      if (!list) seen.set(a, (list = []));
+      list.push(cutter.cut(cx, cz));
+    };
+    for (let cx = -36; cx < 36; cx += 3) for (let cz = -36; cz < 36; cz += 3) look(cx, cz);
+    // Mountains are rare and further out.
+    for (let i = -6; i <= 6; i++) {
+      for (let j = -6; j <= 6; j++) {
+        const m = (seen.get('mountain')?.length ?? 0) < 150 ? plan.macro.massif(i, j) : null;
+        if (!m) continue;
+        const [x, z] = [Math.floor(m.x / CH), Math.floor(m.z / CH)];
+        for (let a = -5; a <= 5; a++) for (let b = -5; b <= 5; b++) look(x + a, z + b);
+      }
+    }
+  }
+
+  test.each(Object.entries(LEAST))('%s', (area, [mean, bare, meals]) => {
+    const tiles = seen.get(area) ?? [];
+    expect(tiles.length, 'squares looked at').toBeGreaterThan(20);
+    const n = tiles.reduce((s, t) => s + t.items.length, 0) / tiles.length;
+    console.info(`${area}: ${tiles.length} squares, ${n.toFixed(1)} things each, ${tiles.filter((t) => t.items.length < 5).length} nearly bare`);
+    expect(n).toBeGreaterThan(mean);
+    expect(tiles.filter((t) => t.items.length < 5).length / tiles.length).toBeLessThanOrEqual(bare);
+    for (const [who, lo, hi] of SIZES) {
+      const need = (it: Tile['items'][number]): number => it.arch.need * Math.max(it.sx, it.sz);
+      const fed = tiles.reduce((q, t) => q + t.items.filter((it) => need(it) >= lo && need(it) < hi).length, 0) / tiles.length;
+      expect(fed, `meals for ${who}`).toBeGreaterThan(meals);
+    }
+  });
+});
+
+/** The first square with some of the wanted things that may move about. */
+function find(seed: number, key: ArchKey, least = 1): { game: Game; x: number; z: number } {
+  const plan = new Plan(seed);
+  const cutter = new Cutter(plan, new Land(plan));
+  for (let r = 1; r < 45; r++) {
+    for (let i = -r; i <= r; i++) {
+      for (let j = -r; j <= r; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const mine = cutter.cut(i, j).items.filter((it) => it.arch.key === key && (it.roam ?? 0) > 6);
+        if (mine.length < least) continue;
+        const { x, z } = mine[0]!;
+        return { game: empty({ seed, x: x + 60, z }), x, z };
+      }
+    }
+  }
+  throw new Error(`no ${key} in city ${seed}`);
+}
+
+interface Beast {
+  o: Obj;
+  x: number;
+  z: number;
+  roam: number;
+}
+
+function beasts(game: Game): Beast[] {
+  const out: Beast[] = [];
+  for (const c of game.world.chunks.values()) {
+    for (const i of c.herd) {
+      const o = c.objs[i];
+      const it = c.data.items[i]!;
+      if (o) out.push({ o, x: it.x, z: it.z, roam: it.roam! });
+    }
+  }
+  return out;
+}
+
+describe('life on the fields', () => {
+  test.each([
+    [7, 'cow'],
+    [1, 'sheep'],
+    [31, 'horse'],
+    [7, 'tractor'],
+    [1, 'harvester'],
+  ] as const)('city %i: a %s and its neighbours stay on their ground, off roads and out of the water', (seed, key) => {
+    const { game, x, z } = find(seed, key);
+    const all = beasts(game);
+    expect(all.some((b) => b.o.arch.key === key)).toBe(true);
+    const lines = game.world.plan.around(x - 250, z - 250, x + 250, z + 250).flatMap((f) => f.net.lines);
+    const roads = lines.filter((l) => ROADS[l.kind] || l.kind === 'rail');
+    let moved = 0;
+    for (let t = 0; t < 60; t += 1 / 20) {
+      // A hole that goes round among them, so that they walk as well as run.
+      const a = t / 6;
+      const far = t < 25 ? 1000 : 30;
+      game.animals.update(1 / 20, { x: x + Math.cos(a) * far, z: z + Math.sin(a) * far, r: 3 }, 2000);
+      if (Math.round(t * 20) % 20) continue;
+      for (const b of all) {
+        const d = Math.hypot(b.o.x - b.x, b.o.z - b.z);
+        moved = Math.max(moved, d);
+        expect(d).toBeLessThanOrEqual(b.roam + 0.1);
+        expect(b.roam).toBeLessThanOrEqual(TETHER);
+        if (d < 0.5) continue;
+        expect(game.world.land.ground(b.o.x, b.o.z)).toBeGreaterThan(WATER);
+        for (const l of roads) if (away(l.pts, b.o.x, b.o.z) < l.half) throw new Error(`${b.o.arch.key} on a ${l.kind} at ${b.o.x.toFixed(0)}, ${b.o.z.toFixed(0)}`);
+      }
+    }
+    expect(moved).toBeGreaterThan(3);
+  });
+
+  test('animals have room to walk, and the rows of the machines are free', () => {
+    let beastsSeen = 0;
+    let machines = 0;
+    let cramped = 0;
+    const faults: string[] = [];
+    for (const seed of [1, 2, 7, 31]) {
+      const plan = new Plan(seed);
+      const cutter = new Cutter(plan, new Land(plan));
+      const cut = new Map<string, Tile>();
+      const at = (cx: number, cz: number): Tile => {
+        const key = `${cx},${cz}`;
+        let t = cut.get(key);
+        if (!t) cut.set(key, (t = cutter.cut(cx, cz)));
+        return t;
+      };
+      for (let cx = -16; cx < 16; cx++) {
+        for (let cz = -16; cz < 16; cz++) {
+          for (const it of at(cx, cz).items) {
+            if (it.roam === undefined) continue;
+            const around = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => at(cx + i, cz + j).items)).filter((q) => q !== it && q.roam === undefined && q.arch.cat !== 'people');
+            const machine = it.arch.cat === 'vehicles';
+            if (machine) machines++;
+            else {
+              beastsSeen++;
+              if (it.roam < 1.5) cramped++;
+            }
+            const s = Math.sin(it.yaw);
+            const c = Math.cos(it.yaw);
+            for (const q of around) {
+              const dx = q.x - it.x;
+              const dz = q.z - it.z;
+              if (machine) {
+                // As wide as the wheels, over the whole way.
+                if (Math.abs(dx * c - dz * s) < 1 && Math.abs(dx * s + dz * c) < it.roam + it.arch.d / 2) faults.push(`${it.arch.key} drives over a ${q.arch.key} in ${seed} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`);
+              } else if (q.arch.cat === 'buildings' || q.arch.key === 'coop' || q.arch.key === 'haystack') {
+                const u = Math.abs(dx * Math.cos(q.yaw) - dz * Math.sin(q.yaw)) - (q.arch.w * q.sx) / 2;
+                const v = Math.abs(dx * Math.sin(q.yaw) + dz * Math.cos(q.yaw)) - (q.arch.d * q.sz) / 2;
+                if (Math.hypot(Math.max(0, u), Math.max(0, v)) < it.roam) faults.push(`${it.arch.key} walks through a ${q.arch.key} in ${seed} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    console.info(`${beastsSeen} animals, ${cramped} with less than 1.5 m, ${machines} machines`);
+    expect(faults).toEqual([]);
+    expect(machines).toBeGreaterThan(10);
+    expect(cramped / beastsSeen).toBeLessThan(0.35);
+  });
+
+  test('animals run from the hole, and it is told once', () => {
+    const { game, x, z } = find(7, 'cow', 3);
+    const cow = beasts(game).filter((b) => b.o.arch.key === 'cow').sort((p, q) => Math.hypot(p.x - x, p.z - z) - Math.hypot(q.x - x, q.z - z))[0]!;
+    const hole = { x: cow.o.x - 5, z: cow.o.z, r: 2 };
+    game.animals.update(DT, hole, 2000);
+    expect(game.animals.scared).toBeGreaterThan(0);
+    let again = 0;
+    for (let t = 0; t < 1.5; t += DT) {
+      game.animals.update(DT, hole, 2000);
+      again += game.animals.scared;
+    }
+    expect(again).toBeLessThan(3);
+    expect(Math.hypot(cow.o.x - hole.x, cow.o.z - hole.z)).toBeGreaterThan(6);
+  });
+
+  test.each([
+    ['cow', 'animals', 0],
+    ['tractor', 'vehicles', 1],
+  ] as const)('a %s that is eaten counts, with whoever drives it', (key, cat, people) => {
+    const { game } = find(7, key);
+    const b = beasts(game).find((q) => q.o.arch.key === key)!;
+    game.density = 0;
+    game.mass = massFor(b.o.need * 1.7);
+    for (let k = 0; k < 60 && b.o.state !== State.Gone; k++) {
+      // Right under it, wherever it goes.
+      game.hole.x = b.o.x;
+      game.hole.z = b.o.z;
+      game.choice = null;
+      game.update(DT, 0, 0);
+      if (b.o.state !== State.Still) break;
+    }
+    for (let k = 0; k < 200 && game.counts[cat] === 0; k++) {
+      game.choice = null;
+      game.update(DT, 0, 0);
+    }
+    expect(game.counts[cat]).toBeGreaterThan(0);
+    expect(game.counts.people).toBeGreaterThanOrEqual(people);
+  });
+
+  test('grazing costs next to nothing', () => {
+    const { game, x, z } = find(7, 'cow');
+    const t = performance.now();
+    for (let k = 0; k < 2000; k++) game.animals.update(DT, { x, z, r: 6 }, 120);
+    const ms = (performance.now() - t) / 2000;
+    console.info(`${beasts(game).length} of them: ${ms.toFixed(3)} ms per step`);
+    expect(ms).toBeLessThan(0.5);
+  });
+
+  test('every crop and every animal has a size a hole can grow to', () => {
+    for (const key of ['cabbage', 'wheat', 'cow', 'tractor', 'harvester', 'barn', 'windmill', 'tent', 'campfire'] as const) expect(ARCH[key].need).toBeLessThan(13);
+  });
+});

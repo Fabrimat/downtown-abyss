@@ -9,6 +9,7 @@ import { Rng } from '../src/core/rng';
 import { ARCH, ARCHETYPES } from '../src/sim/archetypes';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Game } from '../src/sim/game';
+import { DT, driver, findHalt, live } from './places';
 
 const effects = list.effects as unknown as Record<string, [number, number, number][]>;
 const make = (seed = 1): Director => {
@@ -32,7 +33,7 @@ describe('the sound files', () => {
       for (const [at] of takes) expect([file[at], file[at + 1]! & 0xe0]).toEqual([0xff, 0xe0]);
       total += size;
     }
-    expect(total).toBeLessThan(2.5e6);
+    expect(total).toBeLessThan(3.5e6);
   });
 
   it('give all layers of the music the same length', () => {
@@ -174,7 +175,7 @@ describe('the ears', () => {
       if (game.choice) game.choose(game.choice[0]!);
       ears.update(1 / 30, game);
     }
-    for (const k of ['car', 'doors', 'tip-metal'] as const) expect(heard.get(k) ?? 0, k).toBeGreaterThan(0);
+    for (const k of ['car', 'tip-metal'] as const) expect(heard.get(k) ?? 0, k).toBeGreaterThan(0);
     // Something that happens all the time is a noise, not a sound.
     expect(heard.get('brake') ?? 0).toBeLessThan(40);
     expect(near).toContain('engine');
@@ -183,5 +184,22 @@ describe('the ears', () => {
     ears.update(1 / 30, game);
     expect(heard.get('hunger')).toBe(1);
     expect(heard.get('heart')).toBe(1);
+  });
+
+  it('hear a bus open its doors at a stop, and close them', () => {
+    const { game, halt } = findHalt('bus', (h) => h.s >= 38 && h.line.length - h.s >= 22);
+    const bus = driver(game, 'bus', halt.line, halt.side, halt.s - 20, halt.line.lanes - 1);
+    const heard: CueName[] = [];
+    const ears = new Ears({ play: (name: CueName) => void heard.push(name), mood: () => undefined }, () => 0.5);
+    let open = false;
+    let shut = 0;
+    live(game, 45, () => {
+      ears.update(DT, game);
+      open ||= bus.dwell >= 0;
+      if (open && bus.dwell < 0) shut += DT;
+      return shut > 1;
+    });
+    expect(heard.filter((k) => k === 'doors')).toHaveLength(2);
+    expect(heard).toContain('air');
   });
 });

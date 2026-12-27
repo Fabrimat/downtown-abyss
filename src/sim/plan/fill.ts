@@ -6,13 +6,14 @@ import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import type { Area } from './face';
+import { camp, field, meadow, settle } from './farm';
 import type { Climb } from './macro';
 import { ROADS, type Block, type Line } from './net';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
 import { paved } from './ground';
 import { SLOPE } from './land';
 import type { junction } from './streets';
-import { WALK, clearance } from './streets';
+import { TURN, WALK, clearance, turning } from './streets';
 
 export interface Item {
   arch: Archetype;
@@ -24,6 +25,11 @@ export interface Item {
   sy: number;
   sz: number;
   tint: number;
+  /** An animal strays this far from its place. A machine drives this far to and fro along its own direction. */
+  roam?: number;
+  /** Metres above the ground or the water, and people on board. */
+  y?: number;
+  riders?: number;
 }
 
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
@@ -72,7 +78,7 @@ function keep(l: Line): number {
   }
 }
 
-class Lot {
+export class Lot {
   readonly out: Item[] = [];
   readonly boxes: Box[] = [];
   readonly rng: Rng;
@@ -114,6 +120,10 @@ class Lot {
     this.x1 = x1;
     this.z1 = z1;
     for (const pts of obstacles) this.limits.push({ pts, keep: 7 });
+    for (const s of block.ring) {
+      const n = s.ahead ? s.line.a : s.line.b;
+      if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: TURN + WALK + 0.2 });
+    }
   }
 
   /** Is there room for a rectangle with this middle, direction and size? */
@@ -129,6 +139,27 @@ class Lot {
       }
     }
     return true;
+  }
+
+  /** Is there nothing within `r` metres of this place? It has to lie in the block: that is not looked at. */
+  free(x: number, z: number, r: number): boolean {
+    for (const l of this.limits) if (away(l.pts, x, z) < l.keep + r) return false;
+    for (const b of this.boxes) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      const u = Math.max(0, Math.abs(dx * b.ux + dz * b.uz) - b.hw);
+      const v = Math.max(0, Math.abs(dz * b.ux - dx * b.uz) - b.hd);
+      if (u * u + v * v < r * r) return false;
+    }
+    return true;
+  }
+
+  /** How far one may stray from here in any direction without leaving the block or running into a building. */
+  room(x: number, z: number): number {
+    let r = Infinity;
+    for (const l of this.limits) r = Math.min(r, away(l.pts, x, z) - l.keep);
+    for (const b of this.boxes) if (b.hw + b.hd > 2.4) r = Math.min(r, Math.hypot(x - b.x, z - b.z) - Math.hypot(b.hw, b.hd));
+    return r;
   }
 
   put(key: ArchKey, x: number, z: number, yaw: number, tint: number, sx = 1, sy = sx, sz = sx, solid = true): void {
@@ -246,7 +277,9 @@ function village(l: Lot): void {
   );
   const n = l.block.area / 1000;
   l.scatter('shed', 1 + rng.int(2), [0x8a5a44, 0x6b5876]);
-  l.scatter('bigtree', rng.int(3), LEAVES, 0.7, 1);
+  l.scatter('bigtree', 1 + Math.round(n), LEAVES, 0.7, 1);
+  l.scatter('haystack', rng.int(2), [0xe3c169], 0.85, 1);
+  l.scatter('flowers', Math.round(n), [0xf2b8c6, 0xf4d35e, 0xffffff]);
   l.scatter('tree', Math.round(4 * n), LEAVES_OLD, 0.8, 1.2);
   l.scatter('bush', Math.round(3 * n), LEAVES, 0.7, 1.2);
   l.scatter('barrel', rng.int(4), [0x9d6b45]);
@@ -379,34 +412,21 @@ function park(l: Lot): void {
   l.scatter('jogger', Math.round(2 * n), CLOTHES);
 }
 
-function farm(l: Lot): void {
-  const { rng } = l;
-  if (!rng.chance(0.22)) return;
-  let done = false;
-  l.front((place, left) => {
-    if (done || left < 30) return left;
-    const [x, z, fx, fz] = place(12 + rng.range(0, left / 2), 10);
-    done = l.place('house', x, z, fx, fz, rng.pick(WALLS.village!), 1.1);
-    if (done) {
-      l.place('warehouse', x + fz * 17, z - fx * 17, fx, fz, 0x9c4f3a, 0.8, 0.8, 0.8);
-      l.place('silo', x - fz * 11, z + fx * 11, fx, fz, 0xd9dde0, 0.8);
-      l.place('truck', x + fz * 7, z - fx * 7, fx, fz, 0x4aa38a, 0.8);
-    }
-    return left;
-  });
-}
-
 /** Everything in a block that belongs to it as a whole. */
 export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[]): { items: Item[]; boxes: readonly Box[] } {
   const l = new Lot(b, area, seed, obstacles);
   if (b.area > 500) {
+    // Before anything is sown.
+    if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
     if (area === 'suburbs') suburbs(l);
     else if (area === 'village') village(l);
     else if (area === 'oldtown') oldtown(l);
     else if (area === 'downtown') downtown(l, grand);
     else if (area === 'harbour' || area === 'industrial') yards(l, area === 'harbour');
     else if (area === 'park') park(l);
-    else if (area === 'fields' || area === 'meadow') farm(l);
+    else if (area === 'fields') field(l);
+    else if (area === 'meadow') meadow(l);
+    settle(l);
   }
   return { items: l.out, boxes: l.boxes };
 }
@@ -445,8 +465,7 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
       if (y < 66) return r < 0.14 ? ['pine', 0.45 + 0.5 * s, tint(PINES)] : r < 0.42 ? ['rock', 0.4 + 1.8 * s, tint(STONES)] : r < 0.56 ? ['bush', 0.45 + 0.4 * s, 0x7c9a58] : r < 0.74 ? ['bloom', 0.7 + 0.5 * s, flower] : null;
       return r < 0.36 ? ['rock', 0.5 + 2 * s, tint(STONES)] : r < 0.42 ? ['pine', 0.4 + 0.3 * s, 0x9cb8ae] : null;
     }
-    case 'fields':
-      return r < 0.02 ? ['bush', 0.7 + 0.6 * s, tint(LEAVES)] : r < 0.026 ? ['tree', 0.9 + 0.4 * s, tint(LEAVES)] : null;
+    // Nothing wild grows on the fields: it would stand in the rows and in the way of the machines.
     case 'shore':
       if (r < 0.1) return ['bush', 0.6 + 0.6 * s, tint(LEAVES)];
       if (r < 0.18) return ['tree', 0.8 + 0.4 * s, tint(LEAVES)];
@@ -511,7 +530,7 @@ export interface LineItems {
 }
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly { side: number; s: number; tint: number }[] = []): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -534,7 +553,9 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const b = areaOf(l.left);
     if (a !== 'fields' && b !== 'fields' && a !== 'meadow') return out;
     // Hedges and trees between the fields.
-    for (let s = 5; s < l.length - 5; s += 4.3) {
+    const first = turning(l.a) ? TURN + 2.5 : 5;
+    const last = l.length - (turning(l.b) ? TURN + 2.5 : 5);
+    for (let s = first; s < last; s += 4.3) {
       const [, , dx, dz] = spot(s, 0);
       if (rng.chance(0.62)) drop('hedge', s, 0, -dz, dx, rng.pick(LEAVES));
       else if (rng.chance(0.25)) drop('tree', s, 0, 0, 1, rng.pick(LEAVES), rng.range(0.9, 1.3));
@@ -588,6 +609,16 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       for (let s = a + 6; s < b - 4; s += rng.range(12, 26)) drop(rng.chance(0.5) ? 'poplar' : 'tree', s, side * (l.half + 1.6), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
       continue;
     }
+    // The stop comes first, everything else finds a place around it.
+    for (const h of halts) {
+      if (h.side !== side) continue;
+      const item = drop('busstop', h.s, wall, ...face(h.s, true), h.tint);
+      out.stops.push({ item, side, s: h.s });
+      // Hands off the pavement in front of it, where people queue and get off.
+      for (const d of [-2.6, -1.3, 0, 1.3, 2.6]) taken.push([h.s + d, side * (l.half + 1.1), 0.7]);
+      drop('stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
+      drop('bin', h.s - side * 3.2, wall, 0, 1, 0x46597a);
+    }
     for (let s = a + 3 + rng.range(0, 3); s < b - 2; s += 15) {
       const [fx, fz] = face(s, true);
       drop('lamp', s, kerb, fx, fz);
@@ -605,11 +636,6 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     if (rng.chance(0.5)) {
       const s = any();
       drop('sign', s, kerb, ...face(s, true), rng.pick([0x2f7fa8, 0xd9574a, 0x4aa38a]));
-    }
-    if (b - a > 26 && rng.chance(0.36)) {
-      const s = rng.range(a + 8, b - 8);
-      const item = drop('busstop', s, wall, ...face(s, true), 0x4aa38a);
-      if (item >= 0) out.stops.push({ item, side, s });
     }
     if (rng.chance(lively ? 0.7 : 0.2)) {
       const s = any();

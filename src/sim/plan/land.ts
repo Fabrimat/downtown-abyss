@@ -199,6 +199,12 @@ export class Land extends Terrain {
     return a.quays.length > 0 && closest(a.quays, x, z) < Math.min(QUAY, closest(a.rivers, x, z)) && !a.wet.some((w) => inside(w, x, z));
   }
 
+  /** Metres to the closest shore or quay, at most VALLEY. */
+  offshore(x: number, z: number): number {
+    const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
+    return Math.min(closest(a.shores, x, z), closest(a.quays, x, z));
+  }
+
   /** How much of the hills there is, from 0 to 1. */
   private rolling(x: number, z: number): number {
     const far = Math.sqrt(x * x + z * z);

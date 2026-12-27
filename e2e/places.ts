@@ -5,8 +5,11 @@
  *
  * Names: an area ('park', 'harbour', ...), a slope with houses ('hill', 'hill-suburbs', ...),
  * 'flat', 'summit', 'flank' (east of a summit, so uphill is west), 'foot', 'shore-edge' (bank of a
- * lake or of the sea, water to one side), 'open' (open water), 'bridge', 'coast', 'port', 'quay',
- * 'station' (beside the line), 'crossing' (a level crossing).
+ * lake or of the sea, water to one side), 'open' (open water), 'lake', 'offing' (far out at sea),
+ * 'river' (the middle of a wide one), 'roads' (the water in front of a port), 'bridge', 'coast', 'port', 'quay',
+ * 'station' (beside the line), 'crossing' (a level crossing), 'stop' (a bus stop, seen from across the road), 'lights' (a
+ * junction with traffic lights), 'dirt' (a dirt road meets a street), 'road-end' (a turning circle), 'rail-end' (a buffer stop),
+ * 'by-cow', 'by-campfire', ... (just south of the closest thing of that kind).
  */
 import type { Page } from '@playwright/test';
 import { CH, WATER } from '../src/sim/terrain';
@@ -38,17 +41,17 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     net: { blocks: { id: number; pts: number[] }[]; lines: Line[] };
     area: Map<number, string>;
   }
-  type Link = { port: boolean; coast: number; river: number };
+  type Link = { port: boolean; coast: number; river: number; width: number };
   const { plan, world } = (window as never as { abyss: { game: unknown } }).abyss.game as {
     plan: {
       around(x0: number, z0: number, x1: number, z1: number): Face[];
       areaOf(b: unknown): string;
-      macro: { massif(i: number, j: number): { x: number; z: number; r: number } | null; link(i: number, j: number, south: boolean): Link; at(l: Link, s: number): number[] };
+      macro: { massif(i: number, j: number): { x: number; z: number; r: number } | null; link(i: number, j: number, south: boolean): Link; at(l: Link, s: number): number[]; flow(i: number, j: number): { lake: unknown }; centre(i: number, j: number): At; wet(i: number, j: number): number };
     };
     world: {
-      land: { high(cx: number, cz: number): number; low(cx: number, cz: number): number; rise(x: number, z: number): number; ground(x: number, z: number): number };
+      land: { offshore(x: number, z: number): number; high(cx: number, cz: number): number; low(cx: number, cz: number): number; rise(x: number, z: number): number; ground(x: number, z: number): number };
       cutter: {
-        cut(cx: number, cz: number): { items: { arch: { cat: string } }[] };
+        cut(cx: number, cz: number): { items: { x: number; z: number; arch: { key: string; cat: string } }[]; stops: { line: Line; side: number }[]; signals: { node: Node }[] };
         areaAt(x: number, z: number): string | null;
         junction(n: Node): { rail: boolean; arms: unknown[] };
         station(l: Line): unknown;
@@ -120,7 +123,7 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
       const x = (cx + 0.5) * CH;
       const z = (cz + 0.5) * CH;
       if (land.high(cx, cz) - land.low(cx, cz) < 4 || land.low(cx, cz) < 0 || land.rise(x, z) > 0) continue;
-      if (area && areaHere(x, z) !== area) continue;
+      if (area ? areaHere(x, z) !== area : ['fields', 'meadow'].includes(areaHere(x, z))) continue;
       if (cutter.cut(cx, cz).items.filter((it) => it.arch.cat === 'buildings').length >= 3) return put(name, x, z);
     }
   };
@@ -149,6 +152,31 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     }
   };
 
+  const wide = (name: 'lake' | 'offing' | 'river' | 'roads'): void => {
+    for (const [i, j] of rings(0, 9)) {
+      const [x, z] = plan.macro.centre(i, j);
+      if (name === 'lake' && plan.macro.flow(i, j).lake) return put(name, x, z);
+      if (name === 'offing' && plan.macro.wet(i, j) > 0 && land.ground(x, z) < WATER - 7.7 && land.offshore(x, z) > 175) return put(name, x, z);
+      for (const south of [false, true]) {
+        const l = plan.macro.link(i, j, south);
+        if (name === 'river' && l.river >= 0 && l.width > 19) {
+          // Upstream or downstream from the bridge.
+          const p = plan.macro.at(l, l.river);
+          for (let k = 0; k < 16; k++) {
+            const a = (k * Math.PI) / 8;
+            if ([30, 50, 70].every((d) => land.ground(p[0]! + Math.cos(a) * d, p[1]! + Math.sin(a) * d) < WATER - 2)) return put(name, p[0]! + Math.cos(a) * 50, p[1]! + Math.sin(a) * 50);
+          }
+        }
+        if (name !== 'roads' || !l.port) continue;
+        const p = plan.macro.at(l, l.coast);
+        for (let k = 0; k < 16; k++) {
+          const a = (k * Math.PI) / 8;
+          if ([45, 90, 130].every((d) => land.ground(p[0]! + Math.cos(a) * d, p[1]! + Math.sin(a) * d) < WATER - 5)) return put(name, p[0]! + Math.cos(a) * 45, p[1]! + Math.sin(a) * 45);
+        }
+      }
+    }
+  };
+
   const link = (name: string): void => {
     for (const [i, j] of rings(0, 9)) {
       for (const south of [false, true]) {
@@ -171,6 +199,21 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
           for (const n of [l.a, l.b]) {
             for (const q of n.lines as (typeof l)[]) if (q !== l && q.kind === 'shore' && !built(q.left) && !built(q.right)) return put('quay', n.x, n.z);
           }
+        }
+      }
+    }
+  };
+
+  const street = (name: 'stop' | 'lights'): void => {
+    for (const [cx, cz] of rings(1, 40)) {
+      const c = cutter.cut(cx, cz);
+      if (name === 'lights' && c.signals[0]) return put(name, c.signals[0].node.x + 13, c.signals[0].node.z + 13);
+      if (name === 'stop') {
+        for (const { line, side } of c.stops) {
+          const k = (line.pts.length >> 2) * 2;
+          const [x0, z0, x1, z1] = [line.pts[k - 2]!, line.pts[k - 1]!, line.pts[k]!, line.pts[k + 1]!];
+          // Buses there drive west, so the shelter stands on the far side of the road.
+          if (((x1 - x0) * side) / Math.hypot(x1 - x0, z1 - z0) < -0.75) return put(name, x1, z1 + 9);
         }
       }
     }
@@ -205,8 +248,48 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     }
   };
 
+  /** Where the only road or railway at a node comes to its end, just south of it. */
+  const end = (name: 'road-end' | 'rail-end'): void => {
+    for (const reach of [900, 2000, 4000]) {
+      const nodes = new Set(plan.around(-reach, -reach, reach, reach).flatMap((f) => f.net.lines).flatMap((l) => [l.a, l.b]));
+      const mine = [...nodes].filter((n) => {
+        if (Math.max(Math.abs(n.x), Math.abs(n.z)) > reach - 100) return false;
+        const roads = n.lines.filter((l) => l.kind === 'street' || l.kind === 'lane').length;
+        const rails = n.lines.filter((l) => l.kind === 'rail').length;
+        return name === 'rail-end' ? rails === 1 : roads === 1 && rails === 0 && !n.lines.some((l) => l.kind === 'link');
+      });
+      mine.sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z));
+      if (mine[0]) return put(name, mine[0].x + 2, mine[0].z + 9);
+    }
+  };
+
+  /** Beside the first square that has something of a kind, where there are most of them. */
+  const by = (name: string, key: string): void => {
+    let best = 0;
+    for (const [cx, cz] of rings(1, 45)) {
+      if (best > 0 && Math.max(Math.abs(cx), Math.abs(cz)) > 24) return;
+      const mine = cutter.cut(cx, cz).items.filter((it) => it.arch.key === key);
+      if (mine.length <= best) continue;
+      best = mine.length;
+      put(name, mine[0]!.x + 2, mine[0]!.z + 7);
+    }
+  };
+
+  const dirt = (): void => {
+    const nodes = new Set(plan.around(-900, -900, 900, 900).flatMap((f) => f.net.lines).flatMap((l) => [l.a, l.b]));
+    const mine = [...nodes].filter((n) => {
+      const of = (kind: string): number => n.lines.filter((l) => l.kind === kind).length;
+      return Math.max(Math.abs(n.x), Math.abs(n.z)) < 800 && of('lane') > 0 && of('street') > 1 && of('rail') === 0;
+    });
+    mine.sort((p, q) => q.lines.length - p.lines.length || Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z));
+    if (mine[0]) put('dirt', mine[0].x + 3, mine[0].z + 22);
+  };
+
   for (const name of names) {
-    if (name.startsWith('hill')) hill(name, name.split('-')[1] ?? null);
+    if (name === 'dirt') dirt();
+    else if (name.startsWith('by-')) by(name, name.slice(3));
+    else if (name === 'road-end' || name === 'rail-end') end(name);
+    else if (name.startsWith('hill')) hill(name, name.split('-')[1] ?? null);
     else if (name === 'flat') void (middle('suburbs', true) || middle('oldtown', true) || middle('downtown', true));
     else if (name === 'summit' || name === 'flank' || name === 'foot') {
       const m = massif();
@@ -216,7 +299,9 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
       else put(name, m.x, m.z + m.r * 0.9);
     } else if (name === 'shore-edge' || name === 'open') water();
     else if (name === 'bridge' || name === 'coast' || name === 'port') link(name);
+    else if (name === 'lake' || name === 'offing' || name === 'river' || name === 'roads') wide(name);
     else if (name === 'quay') quay();
+    else if (name === 'stop' || name === 'lights') street(name);
     else if (name === 'station' || name === 'crossing') rails(name);
     else middle(name);
   }

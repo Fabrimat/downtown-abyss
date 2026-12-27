@@ -12,6 +12,7 @@ import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
 import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks } from './sim/game';
+import { WATER } from './sim/terrain';
 import { CityMap, type Goal } from './ui/map';
 import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, LESSONS, RELAXED_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
 import { Ui } from './ui/ui';
@@ -81,6 +82,8 @@ function boot(): void {
       const h = game.hole;
       const big = ratio > 0.55;
       view.crumble(h.x, h.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, h.r);
+      const { land } = game.world;
+      if (land.ground(h.x, h.z) < WATER && !land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
       if (o.need > 2) {
         const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
         const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
@@ -254,12 +257,29 @@ function boot(): void {
     scream(n) {
       if (mode === 'play') sound.play('scream', { gain: Math.min(4, n - 1) });
     },
+    startled(key, x, z) {
+      if (mode === 'play') ears.startled(game, key, x, z);
+    },
     knocked(x, z) {
       view.bonk(x, z);
       if (mode === 'play') sound.play('bonk', from(x, z));
     },
     honk(x, z) {
       if (mode === 'play') ears.honk(game, x, z);
+    },
+    splash(x, z, r) {
+      view.splash(x, z, r);
+      if (mode === 'play') sound.play('water-s', from(x, z));
+    },
+    flight(x, z) {
+      if (mode === 'play') sound.play('gull', from(x, z));
+    },
+    crashed(x, z, v) {
+      view.crash(x, z);
+      if (mode !== 'play') return;
+      // Tin, not a falling helicopter: further off, and softer when it was slow.
+      const at = from(x, z);
+      sound.play('crash', { ...at, far: at.far + (v > 6 ? 0.5 : 0.8) });
     },
     closing(on) {
       if (on && mode === 'play') buzz([40, 60, 40]);
@@ -275,9 +295,13 @@ function boot(): void {
     },
   };
 
+  /** What the player wants, as far as this device can draw it smoothly. */
+  const distance = (): number => Math.min(save.settings.distance, level().zoom);
+
   const newGame = (seed: number, relaxed: boolean, x?: number, z?: number, mass?: number): void => {
     view.stage.clear();
     game = new Game({ seed, stage: view.stage, hooks, relaxed, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+    game.lens.wish = distance();
     view.reset(game);
     game.prepare();
     ears.reset();
@@ -468,6 +492,7 @@ function boot(): void {
       updateReady: () => updater.ready,
       offline: () => ({ text: updater.copy.text, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
       install: () => void installer.ask(),
+      farthest: () => level().zoom,
       click: () => {
         sound.unlock();
         sound.play('click');
@@ -496,7 +521,11 @@ function boot(): void {
     view.reducedMotion = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     if (view.quality !== level()) view.applyQuality(level());
-    if (game) game.density = level().density;
+    if (!game) return;
+    game.density = level().density;
+    const was = game.lens.wish;
+    game.lens.wish = distance();
+    if (game.lens.wish !== was) view.refit(game);
   };
 
   input.onGulp = () => {
@@ -618,6 +647,7 @@ function boot(): void {
     if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(real)) {
       view.applyQuality(level());
       game.density = level().density;
+      game.lens.wish = distance();
     }
   };
 

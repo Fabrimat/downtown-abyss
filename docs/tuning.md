@@ -70,6 +70,17 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 
 `npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough.
 
+## Life on the water
+
+| What | Where |
+| --- | --- |
+| Speed, turning, depth and crew of each boat | `KINDS` in `boats.ts` |
+| Which boats are met where | `HARBOUR`, `COAST`, `OPEN`, `LAKE`, `RIVER` in `boats.ts` |
+| How many there are | `ROOM` in `boats.ts`, and `busy` in `survey()` |
+| What floats in open water | `COAST`, `OFFSHORE`, `LAKE` in `plan/afloat.ts` |
+
+`npx vitest run tests/boats.test.ts` sails for minutes on every kind of water. `SEEDS=1,2,3 MINUTES=20` makes it more thorough, `REPORT=1` prints the numbers.
+
 ## Mutations (`src/sim/mutations.ts`)
 
 One table with name, text, limit and effect. A new mutation needs a line there and, if it does something new, a field in `Traits` read by `game.ts`.
@@ -95,6 +106,6 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 
 ## Look (`src/render`)
 
-- `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius`, and more on a mountain: see `HIGH`, `TILT` and `PULL` in `sim/lens.ts`.
+- `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.

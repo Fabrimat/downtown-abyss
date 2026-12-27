@@ -1,11 +1,14 @@
 import { clamp, damp } from '../core/math';
+import type { ArchKey } from '../sim/archetypes';
+import type { Boat } from '../sim/boats';
 import type { Body } from '../sim/bodies';
 import type { Game } from '../sim/game';
 import type { Area } from '../sim/plan/face';
 import { CH } from '../sim/terrain';
 import type { Car } from '../sim/traffic';
 import type { Train } from '../sim/trains';
-import { matterOf, type CueName, type NearName, type Scene } from './cues';
+import type { Obj } from '../sim/world';
+import { VOICE, matterOf, type CueName, type NearName, type Scene } from './cues';
 import type { Where } from './director';
 
 /** The part of Sound that is needed here. */
@@ -35,6 +38,8 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
 const LOOK = 0.1;
 /** The sound of a passing car is loudest this long after it starts. */
 const PASSING = 1.4;
+/** Boats with an engine that is worth hearing. */
+const ENGINES: ReadonlySet<ArchKey> = new Set<ArchKey>(['tug', 'trawler', 'barge', 'ferry', 'freighter']);
 
 interface Seen {
   v: number;
@@ -53,10 +58,13 @@ export class Ears {
   private cars = new WeakMap<Car, Seen>();
   private trains = new WeakMap<Train, { near: boolean; dwell: number }>();
   private bodies = new WeakMap<Body, { age: number; done: boolean }>();
+  private ships = new WeakMap<Boat, Obj>();
   private beat = 0;
   private growl = 0;
   private bird = 3;
   private ship = 12;
+  private beast = 2;
+  private fires = new WeakMap<object, number[]>();
   private green = 0;
   private water = 0;
   private height = 0;
@@ -71,6 +79,7 @@ export class Ears {
     this.cars = new WeakMap();
     this.trains = new WeakMap();
     this.bodies = new WeakMap();
+    this.ships = new WeakMap();
     this.wait = this.beat = this.growl = 0;
     this.green = this.water = this.height = 0;
   }
@@ -97,10 +106,12 @@ export class Ears {
     const near: Partial<Record<NearName, number>> = {};
     const cars = this.traffic(step, game, near);
     this.rails(game, near);
+    this.harbour(game, near);
     const { heli, lid } = game.crews;
     if (heli.active) near.helicopter = strength(Ears.where(game, heli.x, heli.z).far * 0.8);
     if (lid.phase === 'tug') this.to.play('strain', { rate: 1 + 0.25 * game.crews.air.strain });
     this.rim(game);
+    this.country(step, game, near);
     this.to.mood(this.scene(step, game, cars), near);
     this.around(step, game);
   }
@@ -165,6 +176,23 @@ export class Ears {
     return n;
   }
 
+  /** Engines of the larger boats. A ship sounds its horn once when it comes into the picture. */
+  private harbour(game: Game, near: Partial<Record<NearName, number>>): void {
+    for (const b of game.boats.list) {
+      if (!b.active || !ENGINES.has(b.kind.key)) continue;
+      const at = Ears.where(game, b.obj.x, b.obj.z);
+      near.engine = Math.max(near.engine ?? 0, strength(at.far) * 0.7);
+      if (!b.kind.lane) continue;
+      const before = this.ships.get(b);
+      if (at.far < 0.9 && before !== b.obj) {
+        this.ships.set(b, b.obj);
+        this.to.play('ship', at);
+        // That was the ship from somewhere.
+        this.ship = 25 + this.random() * 35;
+      }
+    }
+  }
+
   private rails(game: Game, near: Partial<Record<NearName, number>>): void {
     for (const t of game.trains.list) {
       const seen = this.trains.get(t);
@@ -215,6 +243,46 @@ export class Ears {
     }
   }
 
+  /** Somebody in a herd is startled. */
+  startled(game: Game, key: ArchKey, x: number, z: number): void {
+    const voice = VOICE[key];
+    if (voice) this.to.play(voice, Ears.where(game, x, z));
+    // They have said what they had to say.
+    this.beast = Math.max(this.beast, 3);
+  }
+
+  /** Herds, machines on the fields and fires. */
+  private country(dt: number, game: Game, near: Partial<Record<NearName, number>>): void {
+    this.beast -= dt;
+    let pick: Obj | null = null;
+    let n = 0;
+    const reach = game.range * 0.8 + CH;
+    for (const c of game.world.chunks.values()) {
+      if (Math.hypot((c.cx + 0.5) * CH - game.hole.x, (c.cz + 0.5) * CH - game.hole.z) > reach) continue;
+      for (const i of c.herd) {
+        const o = c.objs[i];
+        if (!o) continue;
+        const { far } = Ears.where(game, o.x, o.z);
+        if (far > 1.2) continue;
+        if (o.arch.cat === 'vehicles') near.mixer = Math.max(near.mixer ?? 0, 0.6 * strength(far));
+        // Any of them, all equally likely.
+        else if (this.beast <= 0 && this.random() * ++n < 1) pick = o;
+      }
+      let fires = this.fires.get(c.data);
+      if (!fires) this.fires.set(c.data, (fires = c.data.items.flatMap((it, i) => (it.arch.key === 'campfire' ? [i] : []))));
+      for (const i of fires) {
+        const o = c.objs[i];
+        if (o) near.fire = Math.max(near.fire ?? 0, strength(Ears.where(game, o.x, o.z).far));
+      }
+    }
+    if (this.beast > 0) return;
+    this.beast = 3 + this.random() * 7;
+    if (!pick) return;
+    const voice = VOICE[pick.arch.key];
+    const at = Ears.where(game, pick.x, pick.z);
+    if (voice) this.to.play(voice, { ...at, far: at.far + 0.25 });
+  }
+
   private scene(dt: number, game: Game, cars: number): Scene {
     const { hole, district } = game;
     const area = game.world.cutter.areaAt(hole.x, hole.z) ?? district;
@@ -240,7 +308,7 @@ export class Ears {
     };
   }
 
-  /** Birds and ships do not exist in the city. They are only heard. */
+  /** Birds and ships that are somewhere, but not in the picture. */
   private around(dt: number, game: Game): void {
     const somewhere = (): Where => ({ side: this.random() * 2 - 1, far: 0.3 + this.random() * 0.6 });
     this.bird -= dt;

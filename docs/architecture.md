@@ -22,11 +22,13 @@ Everything about the world is a pure function of the seed and a place. It is mad
 3. `net.ts` is the result: a planar net of nodes, lines and blocks. Lines are roads, lanes, rails, rivers, shores or mere borders. Every line knows the block on either side.
 4. `streets.ts` works out junctions: arms, crossings, lights, and which lane may turn where. `rails.ts` does the same for tracks, buffers and stations.
 5. `land.ts` shapes the ground after the plan: beds for water, level ground for roads and rails near it, hills and terraced mountains.
-6. `ground.ts` draws streets, banks and squares as flat convex pieces, `fill.ts` decides what stands in a block and along a line, and `chunk.ts` cuts all that into squares of 56 m.
+6. `ground.ts` draws streets, banks and squares as flat convex pieces, `fill.ts` decides what stands in a block and along a line, `farm.ts` does the same for open land (crops in rows, orchards, pastures, farmyards and a camp now and then), and `chunk.ts` cuts all that into squares of 56 m.
 
 `plan.ts` keeps the faces in memory. It builds them ahead in small steps, a few milliseconds per frame, and forgets those far away. They come back the same. Only `+ - * /` and square roots are used for the plan, because those give the same result on every device.
 
 A finished face is looked over by `check.ts`: slivers, stumps of roads, corners too sharp to drive, lines that cross, water that touches anything but a shore. About one face in a thousand fails and is drawn again, each time with calmer lines. The check only looks at the face itself, so the result never depends on where somebody came from.
+
+`tests/farm.test.ts` holds the least that has to stand in every kind of area: how many things in a square, how many squares may be nearly bare, and how many meals there are for a small, a middle and a large hole. A new area needs a line there.
 
 Some faces keep a round place free (`Face.room`), for something unique that may stand there one day.
 
@@ -35,6 +37,8 @@ Some faces keep a round place free (`Face.room`), for something unique that may 
 `archetypes.ts` lists every kind of object with its size, category and the hole radius it needs.
 
 `world.ts` keeps the chunks around the hole loaded, closest first and at most one per step, so generation never causes a long frame. Chunks also load when the camera could see them soon, because a tower shows long before the ground it stands on. Objects are pooled. A chunk that is unloaded and comes back remembers what was eaten; the last 600 visited chunks are kept in memory as bit sets.
+
+`animals.ts` moves what lives and works on the fields. The plan gives an animal or a machine a distance it may go from its place (`Item.roam`), measured to the nearest road, water and building. It never goes further, so it needs to know nothing about them, and it is never more than 34 m from the chunk it belongs to.
 
 Whoever changes what the plan builds has to raise `WORLD` in `save.ts`. The title screen then says once that known city names lead to new cities, and old records say that they are from the old map.
 
@@ -54,11 +58,13 @@ High up the camera pulls back and looks further towards the horizon (`climb` in 
 
 ## A step of the simulation
 
-`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. In a relaxed run hunger stays at 100, and mutations that only save food are not offered.
+`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. In a relaxed run hunger stays at 100, and mutations that only save food are not offered.
 
 Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
 
-Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it. Trains brake for stations and wrecks, and close the level crossings they approach.
+Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it, except whether it still stands. A light belongs to one approach of a junction. Where it was swallowed, drivers on that approach have to look for themselves, and some do not: only they can cause a crash. A crash holds both vehicles for some seconds and then lets them go one after the other, so every junction clears by itself.
+
+Buses drive closed lines that the plan lays along larger roads (`plan/buses.ts`), one for each piece of the plan that has room for it. The plan also decides where the stops are, so the street, the map and the drivers agree on them without a word. A bus that is forced off its line looks for the way back. Trains brake for stations and wrecks, and close the level crossings they approach.
 
 ### Nothing comes or goes in the picture
 
@@ -76,6 +82,14 @@ People usually cross at the lights. Some are in a hurry, and all of them run whe
 
 Freight trains are longer, slower and never call at stations. Each crate or container is an object of its own that rides on a wagon until something knocks it off. A train that loses a wagon in the middle is cut in two, and the line stays closed while wreckage lies on it.
 
+### Life on the water
+
+What stays in its place on the water belongs to the plan (`plan/afloat.ts`): jetties, buoys, anglers, water plants and birds, in small cells so that there is something to see everywhere.
+
+What moves is in `boats.ts`. A boat has a course, looks along it a few times per second, and takes the free heading closest to it. Around each boat lies a circle as wide as the boat is long, and it may not touch land, a bridge, anything moored or another circle. So a boat can always turn on the spot and never needs a way back planned in advance. Bridges are too low for everybody and end a stretch of river. Ferries and cargo ships keep to the fairways, a lattice of lanes over the sea that the plan keeps free, one ship to a lane.
+
+`birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time.
+
 `rules.ts` holds the formulas for growth, hunger, chains, levels and attention. See [tuning.md](tuning.md).
 
 ## Drawing
@@ -84,7 +98,7 @@ The simulation reports to a `Stage` (chunk added, object moved, object removed) 
 
 - One `InstancedMesh` per kind of object, all sharing one patched Lambert material. Window grids, night lights, skin tones and the darkening towards the ground are computed in the shader, so there are no textures.
 - One mesh per chunk for the ground. Pavements, lanes, crossings, water and grass are drawn by the shader. The opening is cut out of the ground by discarding pixels, and the shaft below is real geometry.
-- `drape.ts` cuts the flat drawing of a chunk along the triangles of the land, so all layers stay a fixed distance apart on any slope.
+- `drape.ts` cuts the flat drawing of a chunk along the triangles of the land, so all layers stay a fixed distance apart on any slope. That distance is far too small for the depth buffer once the camera is high up, so the shader also moves each layer a fixed step towards the camera, in depth only (`LAYERED` in `materials.ts`). The order is the list `LAYER` in `sim/plan/ground.ts`. Two surfaces that look different must never share a layer where they can overlap: `tests/layers.test.ts` looks for that.
 - Each instance carries the height and slope of the land below it. Buildings on a slope stand on a foundation: the shader pulls their lowest vertices down to the lowest corner of the plot.
 - `relief.ts` keeps the nodes around the camera in a small texture, for what is laid over the ground: decals, the ring, the lip of the shaft and the water.
 - `water.ts` is one sheet of rings around the hole for all open water in view. It sinks towards the hole, and what floats goes with it. Water can fill the whole picture, so the two lower levels of quality use a lighter version with one layer of waves and no shadows. Phones start with it.
@@ -111,7 +125,7 @@ The simulation knows nothing about sound. What it announces goes through the hoo
 
 Bites get lower with the size of what goes down. The chain does not change them: it adds quiet notes of its own that fit the music. The music is one piece in five layers of the same length that always run together; size, danger and night only change how loud each layer is.
 
-The sounds are in three files in `src/audio/packs`, 2.4 MB together. The effects are fetched a moment after the first picture, the music and the ambience after the first tap. All three are part of the offline copy. Nothing waits for them: until they are there, the game is quiet, and if one cannot be loaded the settings say which.
+The sounds are in three files in `src/audio/packs`, 2.5 MB together. The effects are fetched a moment after the first picture, the music and the ambience after the first tap. All three are part of the offline copy. Nothing waits for them: until they are there, the game is quiet, and if one cannot be loaded the settings say which.
 
 `tools/sound` makes these files out of recordings, and measures them. It needs Python with numpy and scipy, and ffmpeg. Where the recordings come from is in [sound-credits.md](sound-credits.md).
 
@@ -120,7 +134,7 @@ The sounds are in three files in `src/audio/packs`, 2.4 MB together. The effects
 1. Find a CC0 recording and add it to `tools/sound/sources.json`: number, file, author, page, licence and the day you checked it. No other licence.
 2. Write a recipe in `tools/sound/effects.py`: a function with the name of the sound that cuts, layers and returns one or more takes. The tool brings all of them to the same loudness.
 3. Add a line with the same name to `CUES` in `cues.ts`. Its gain is what makes it loud or quiet in the game.
-4. Run `effects.py`, `check.py`, `pack.js` and `credits.py`. `record.js` and `judge.py` record a minute of the built game and measure it. The tests fail if a sound has no file, or if all of them get larger than 2.5 MB.
+4. Run `effects.py`, `check.py`, `pack.js` and `credits.py`. `record.js` and `judge.py` record a minute of the built game and measure it. The tests fail if a sound has no file, or if all of them get larger than 3.5 MB.
 5. Play it with `sound.play('name', where)` from a hook in `main.ts`, or from `ears.ts` if the game does not announce it.
 
 A new object that can be swallowed gets its material in `OF`, a new area its line in `AIR` in `ears.ts`. For traffic there are already `doors`, `air` (brakes of buses and lorries), `horn`, `toot` and `brake`.

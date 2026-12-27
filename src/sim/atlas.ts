@@ -4,11 +4,12 @@
  */
 import { ARCH, type ArchKey } from './archetypes';
 import { Cutter } from './plan/chunk';
+import { routeOf } from './plan/buses';
 import type { Area, Face } from './plan/face';
 import { Land } from './plan/land';
 import type { LineKind } from './plan/net';
 import { Plan } from './plan/plan';
-import { along, area2, centroid, inside, type Pts } from './plan/shape';
+import { along, area2, centroid, inside, offset, type Pts } from './plan/shape';
 import { CH } from './terrain';
 
 /** Metres between contour lines, and between the places where the height is measured. */
@@ -38,6 +39,8 @@ export interface Sheet {
   contours: number[];
   names: Name[];
   stations: [x: number, z: number][];
+  /** The bus line of the face, one way after the other, and where its stops are: x and z in turn. */
+  bus: { tint: number; ways: Pts[]; stops: number[] } | null;
 }
 
 /** The tiles that cover a view, and how far the survey has to go so that every one of them can be painted. */
@@ -147,7 +150,7 @@ export class Survey {
   }
 
   private *draw(f: Face): Generator<undefined, Sheet> {
-    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [] };
+    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], bus: null };
     const sum = new Map<Area, { size: number; x: number; z: number }>();
     let high: [number, number, number, number] | null = null;
     for (const b of f.net.blocks) {
@@ -191,6 +194,19 @@ export class Survey {
       if (!this.cutter.station(l)) continue;
       const [x, z] = along(l.pts, l.length / 2);
       out.stations.push([x, z]);
+    }
+    const route = routeOf(this.plan, f);
+    if (route) {
+      yield;
+      out.bus = { tint: route.tint, ways: [], stops: [] };
+      for (const [k, { line, dir }] of route.legs.entries()) {
+        // Traffic keeps right, and so do the lines on the map: both directions can be seen.
+        const way = offset(line.pts, dir * line.half * 0.5);
+        out.bus.ways.push(way);
+        if (!route.calls.has(k)) continue;
+        const stop = this.cutter.halts(line).find((q) => q.side === dir);
+        if (stop) out.bus.stops.push(...along(way, Math.min(stop.s, line.length - 1)).slice(0, 2));
+      }
     }
     yield;
     if (high) yield* this.contour(high, out.contours);
@@ -326,8 +342,15 @@ export const FARE: Record<Area, readonly (readonly [key: ArchKey, label: string]
     ['tree', 'trees'],
   ],
   water: [
+    ['gull', 'gulls'],
+    ['buoy', 'buoys'],
+    ['rowboat', 'rowing boats'],
     ['boat', 'boats'],
+    ['sailboat', 'sailing boats'],
+    ['trawler', 'fishing boats'],
     ['barge', 'barges'],
+    ['ferry', 'ferries'],
+    ['freighter', 'cargo ships'],
   ],
   industrial: [
     ['barrel', 'barrels'],

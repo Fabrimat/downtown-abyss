@@ -1,10 +1,11 @@
 /** Streams chunks around the hole and owns every object in the city. */
-import type { Archetype } from './archetypes';
+import { BIRDS, type Archetype } from './archetypes';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Tile } from './plan/chunk';
 import type { Area } from './plan/face';
 import { Land } from './plan/land';
+import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
@@ -69,6 +70,8 @@ export interface Chunk {
   data: Tile;
   objs: (Obj | null)[];
   halts: Halt[];
+  /** Animals and machines on the fields: their numbers among `objs`. */
+  herd: number[];
 }
 
 /** What the simulation tells whoever draws it. */
@@ -100,7 +103,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 6, shore: 12, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
+export const SKYLINE: Record<Area, number> = { water: 8, shore: 12, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 
@@ -129,6 +132,8 @@ export class World {
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
   private readonly queue: number[] = [];
+  /** Where the traffic light for each arm of a junction stands. */
+  private readonly lamps = new Map<number, { chunk: Chunk; item: number }>();
   private lastX = NaN;
   private lastZ = NaN;
   private lastRadius = 0;
@@ -171,6 +176,12 @@ export class World {
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
+  }
+
+  /** Does the traffic light for this arm still stand? Out of sight they all do. */
+  lit(node: Node, arm: number): boolean {
+    const l = this.lamps.get(node.id * 8 + arm);
+    return !l || l.chunk.objs[l.item] !== null;
   }
 
   /** Removes an object for good. */
@@ -266,7 +277,7 @@ export class World {
     return this.queue.length / 2;
   }
 
-  private static distance(cx: number, cz: number, x: number, z: number): number {
+  static distance(cx: number, cz: number, x: number, z: number): number {
     const dx = Math.max(cx * CH - x, 0, x - (cx + 1) * CH);
     const dz = Math.max(cz * CH - z, 0, z - (cz + 1) * CH);
     return Math.hypot(dx, dz);
@@ -297,7 +308,7 @@ export class World {
   private load(cx: number, cz: number): void {
     const data = this.cutter.cut(cx, cz);
     const key = chunkKey(cx, cz);
-    const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [] };
+    const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
     this.chunks.set(key, chunk);
     this.stage.chunkAdded(chunk);
     const bits = this.taken.get(key);
@@ -313,10 +324,20 @@ export class World {
       }
       const it = data.items[i]!;
       const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+      o.riders = it.riders ?? 0;
+      // A bird comes right after its post. Without the post it is on the water.
+      if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {
+        o.y = it.y;
+        this.stage.moved(o);
+      }
       o.chunk = chunk;
       o.index = i;
       chunk.objs.push(o);
+      if (it.roam === undefined) continue;
+      chunk.herd.push(i);
+      if (it.arch.cat === 'vehicles') o.riders = 1;
     }
+    for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {
       if (!chunk.objs[s.item]) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
@@ -336,6 +357,7 @@ export class World {
   private unload(c: Chunk): void {
     this.chunks.delete(c.key);
     for (const h of c.halts) h.gone = true;
+    for (const s of c.data.signals) this.lamps.delete(s.node.id * 8 + s.arm);
     for (const o of c.objs) {
       if (!o) continue;
       o.chunk = null;

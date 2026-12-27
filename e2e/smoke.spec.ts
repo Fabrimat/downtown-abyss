@@ -278,6 +278,52 @@ test('settings are kept', async ({ page }) => {
   await expect(page.getByLabel('Larger text')).toBeChecked();
 });
 
+test('the camera moves at once while its distance is chosen, and stays there', async ({ page }) => {
+  await start(page);
+  const dist = (): Promise<number> => page.evaluate(() => (window as never as { abyss: { game: { lens: { dist: number } } } }).abyss.game.lens.dist);
+  // The title screen looks from further away: wait for the first frame of the run.
+  await expect.poll(dist).toBeLessThan(37);
+  const usual = await dist();
+  await page.getByRole('button', { name: 'Pause' }).tap();
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  const slider = page.getByLabel('Camera distance');
+  await expect(slider).toHaveValue('115');
+  // The lowest graphics have a limit of their own.
+  await expect(slider).toHaveAttribute('max', '125');
+  await slider.fill('125');
+  await page.screenshot({ path: 'test-results/camera-slider.png' });
+  await expect.poll(dist).toBeGreaterThan(usual * 1.07);
+  await slider.fill('90');
+  await expect.poll(dist).toBeLessThan(usual * 0.8);
+  // The rest of the page comes back once the slider is left alone.
+  await expect(page.getByLabel('Graphics')).toBeVisible();
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  await expect(slider).toHaveValue('90');
+});
+
+test('the slider for the camera follows the graphics', async ({ page }) => {
+  await page.goto('./?debug&nosw&seed=7');
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  const slider = page.getByLabel('Camera distance');
+  const graphics = page.getByLabel('Graphics');
+  const line = page.locator('.line', { hasText: 'Camera distance' });
+  await graphics.selectOption('low');
+  await expect(slider).toHaveAttribute('max', '125');
+  await expect(line).toContainText('Lower graphics');
+  await graphics.selectOption('high');
+  await expect(slider).toHaveAttribute('max', '160');
+  await expect(line).not.toContainText('Lower graphics');
+  await slider.fill('160');
+  await expect(page.locator('.sheet')).not.toHaveClass(/peek/);
+  await graphics.selectOption('low');
+  await expect(slider).toHaveValue('125');
+  await expect(slider).toHaveAttribute('aria-valuetext', '125 percent');
+  // The wish itself is kept for better times.
+  await graphics.selectOption('high');
+  await expect(slider).toHaveValue('160');
+});
+
 test('the game offers to be installed, where the browser can do it', async ({ page }) => {
   const line = page.locator('.line', { hasText: 'Install the game' });
   await page.goto('./?debug&nosw&fixed=low&seed=7');

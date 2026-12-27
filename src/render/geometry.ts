@@ -165,6 +165,68 @@ export class Geo {
     return this;
   }
 
+  /** Pitched roof with the ridge along z. */
+  roofz(x: number, y: number, z: number, w: number, h: number, d: number, hex: number): this {
+    const a = w / 2;
+    const c = d / 2;
+    this.face([x + a, y, z + c], [x + a, y, z - c], [x, y + h, z - c], [x, y + h, z + c], hex, 0, 0);
+    this.face([x - a, y, z - c], [x - a, y, z + c], [x, y + h, z + c], [x, y + h, z - c], hex, 0, 0, 0.92);
+    this.tri([x - a, y, z + c], [x + a, y, z + c], [x, y + h, z + c], hex, 0, 0);
+    this.tri([x + a, y, z - c], [x - a, y, z - c], [x, y + h, z - c], hex, 0, 0);
+    return this;
+  }
+
+  /** The steep lower part of a barn roof on one side, from (y0, z0) up to (y1, z1). */
+  roofside(side: number, w: number, y0: number, z0: number, y1: number, z1: number, hex: number): this {
+    const a = (w / 2) * side;
+    this.face([-a, y0, z0 * side], [a, y0, z0 * side], [a, y1, z1 * side], [-a, y1, z1 * side], hex, 0, 0, side > 0 ? 1 : 0.92);
+    return this;
+  }
+
+  /** A sail of a windmill: a spar with cloth on one side, turned by `a` around z. */
+  sail(x: number, y: number, z: number, len: number, w: number, a: number): this {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const at = (u: number, v: number, k: number): number[] => [x + u * c - v * s, y + u * s + v * c, z + k];
+    const plate = (u0: number, u1: number, v0: number, v1: number, k: number, hex: number): void => {
+      this.face(at(u0, v0, k), at(u1, v0, k), at(u1, v1, k), at(u0, v1, k), hex, 0, 0);
+      this.face(at(u0, v1, k), at(u1, v1, k), at(u1, v0, k), at(u0, v0, k), hex, 0, 0, 0.8);
+    };
+    plate(0, len, -0.09, 0.09, 0.02, 0x5d3f2c);
+    plate(len * 0.22, len, 0.09, w, 0, 0xf6efe0);
+    return this;
+  }
+
+  /** A single triangle that is seen from one side. */
+  tri3(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, glow: number): this {
+    this.tri(a, b, c, hex, 0, glow);
+    return this;
+  }
+
+  /** Hull of a boat with its bow towards +z: straight from the stern to `mid`, then to a point. Narrower at the bottom. */
+  hull(y: number, w: number, h: number, stern: number, mid: number, bow: number, hex: number, tint: number, deck: number, deckTint = 0): this {
+    const a = w / 2;
+    const plan = [[0, bow], [-a, mid], [-a * 0.88, stern], [a * 0.88, stern], [a, mid]] as const;
+    const top = plan.map(([x, z]) => [x, y + h, z]);
+    const low = plan.map(([x, z]) => [x * 0.72, y, z * 0.9]);
+    for (let k = 0; k < 5; k++) {
+      const n = (k + 1) % 5;
+      this.face(low[n]!, low[k]!, top[k]!, top[n]!, hex, tint, 0);
+      if (k > 0 && k < 4) {
+        this.tri(top[0]!, top[k + 1]!, top[k]!, deck, deckTint, 0);
+        this.tri(low[0]!, low[k]!, low[k + 1]!, hex, tint, 0, 0.6);
+      }
+    }
+    return this;
+  }
+
+  /** A flat triangle that is seen from both sides, for sails and fins. */
+  sheet(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, tint = 0): this {
+    this.tri(a, b, c, hex, tint, 0);
+    this.tri(a, c, b, hex, tint, 0, 0.88);
+    return this;
+  }
+
   get triangles(): number {
     return this.pos.length / 9;
   }
@@ -196,6 +258,12 @@ function person(g: Geo, hat: boolean): void {
   else g.ball(0, 1.62, -0.05, 0.21, 0.17, 0.2, 0x4a3428);
 }
 
+/** Somebody who sits in a boat: enough of a person to be recognised from above. */
+function sailor(g: Geo, x: number, y: number, z: number, coat: number, hat = 0): Geo {
+  g.box(x, y, z, 0.46, 0.62, 0.32, coat, 0, 0, 0.8).box(x, y + 0.62, z, 0.3, 0.32, 0.3, WHITE, SKIN);
+  return hat ? g.box(x, y + 0.9, z, 0.52, 0.1, 0.52, hat) : g.box(x, y + 0.84, z - 0.04, 0.33, 0.14, 0.33, 0x4a3428);
+}
+
 function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: number): void {
   const t = 0.4;
   g.box(0, y, d / 2 - t / 2, w, 0.7, t, hex, tint).box(0, y, -d / 2 + t / 2, w, 0.7, t, hex, tint);
@@ -204,6 +272,121 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
+  // Farmland
+  scarecrow: (g) => {
+    g.box(0, 0, 0, 0.1, 2.0, 0.1, WOOD).box(0, 1.35, 0, 1.5, 0.1, 0.1, WOOD).box(0, 0.85, 0, 0.5, 0.65, 0.26, WHITE, T, 0, 0.85).box(0.5, 1.28, 0, 0.5, 0.2, 0.18, WHITE, T).box(-0.5, 1.28, 0, 0.5, 0.2, 0.18, WHITE, T);
+    g.ball(0, 1.72, 0, 0.2, 0.22, 0.2, 0xe8cf8c).cyl(0, 1.84, 0, 0.34, 0.3, 0.04, 7, 0x8a6244).cyl(0, 1.88, 0, 0.2, 0.05, 0.3, 6, 0x8a6244);
+  },
+  haystack: (g) => void g.cyl(0, 0, 0, 1.6, 1.85, 1.5, 9, WHITE, T, 0, false).cyl(0, 1.5, 0, 1.85, 0.25, 1.45, 9, WHITE, T, 0).box(0, 2.9, 0, 0.1, 0.45, 0.1, WOOD),
+  trough: (g) => void g.box(0, 0.1, 0, 2.4, 0.5, 0.9, WHITE, T, 0, 1.04).box(0, 0.6, 0, 2.2, 0.02, 0.7, 0x4fa3b8).box(-0.8, 0, 0, 0.2, 0.12, 0.8, DARK).box(0.8, 0, 0, 0.2, 0.12, 0.8, DARK),
+  sprinkler: (g) => {
+    g.cyl(0, 0, 0, 0.4, 0.3, 0.1, 6, STEEL).cyl(0, 0.1, 0, 0.06, 0.05, 0.9, 5, STEEL, 0, 0, false).box(0, 0.98, 0, 1.0, 0.07, 0.07, 0x2f7fa8);
+    for (const s of [-1, 1]) g.box(s * 0.62, 1.05, 0, 0.5, 0.05, 0.22, 0xd9f2f5).box(s * 0.5, 1.2, 0, 0.3, 0.05, 0.12, 0xd9f2f5);
+  },
+  churn: (g) => void g.cyl(0, 0, 0, 0.21, 0.21, 0.46, 7, WHITE, T, 0, false).cyl(0, 0.46, 0, 0.21, 0.12, 0.12, 7, WHITE, T, 0, false).cyl(0, 0.58, 0, 0.15, 0.15, 0.1, 7, STEEL),
+  beehive: (g) => {
+    for (const x of [-0.28, 0.28]) g.box(x, 0, 0, 0.1, 0.3, 0.6, WOOD);
+    g.box(0, 0.28, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.64, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.98, 0, 0.8, 0.12, 0.78, 0x9aa3ad).box(0, 0.32, 0.36, 0.4, 0.07, 0.04, DARK);
+  },
+  tent: (g) => {
+    g.roof(0, 0, 0, 3.0, 1.55, 2.6, WHITE, T, WHITE, T).box(0, 1.5, 0, 3.0, 0.08, 0.08, WOOD);
+    // The lantern inside shows through the cloth at night.
+    g.tri3([1.51, 0.03, 0.62], [1.51, 0.03, -0.62], [1.51, 1.02, 0], LIGHT, GLOW.lamp).tri3([-1.51, 0.03, -0.62], [-1.51, 0.03, 0.62], [-1.51, 1.02, 0], LIGHT, GLOW.lamp);
+  },
+  campfire: (g) => {
+    for (let k = 0; k < 7; k++) g.box(Math.cos(k * 0.898) * 0.48, 0, Math.sin(k * 0.898) * 0.48, 0.22, 0.16, 0.22, 0x9a948a);
+    g.roll(0, 0.14, 0, 0.09, 0.8, 5, 0x6b4a34, 0, true).roll(0, 0.18, 0, 0.09, 0.8, 5, 0x6b4a34);
+    g.cyl(0, 0.18, 0, 0.26, 0, 0.62, 5, 0xf08a2c, 0, GLOW.always, false).cyl(0.06, 0.18, 0.08, 0.15, 0, 0.4, 5, 0xffd23f, 0, GLOW.always, false);
+  },
+  backpack: (g) => void g.box(0, 0, 0, 0.42, 0.6, 0.28, WHITE, T, 0, 0.85).box(0, 0.1, 0.17, 0.3, 0.26, 0.1, 0xf4efe2).roll(0, 0.66, 0, 0.09, 0.48, 6, 0x3b4252, 0, true),
+  washline: (g) => {
+    for (const x of [-2, 2]) g.box(x, 0, 0, 0.08, 1.9, 0.08, WOOD);
+    g.box(0, 1.8, 0, 4, 0.02, 0.02, STEEL).box(-1.3, 0.95, 0, 0.7, 0.85, 0.04, WHITE, T).box(-0.4, 1.15, 0, 0.6, 0.65, 0.04, 0xf4efe2).box(0.45, 1.0, 0, 0.5, 0.8, 0.04, 0xe4574c).box(1.3, 1.25, 0, 0.8, 0.55, 0.04, 0x6fb0ad);
+  },
+  wheat: (g) => {
+    for (const z of [-1.15, 0, 1.15]) g.box(0, 0, z, 3.7, 0.78, 0.8, 0xc9a24a, 0, 0, 0.98, 0.7).box(0, 0.72, z, 3.8, 0.34, 0.86, WHITE, T, 0, 0.97, 0.4);
+  },
+  corn: (g) => {
+    for (const z of [-0.95, 0.95]) for (const x of [-1.35, -0.45, 0.45, 1.35]) g.cyl(x, 0, z, 0.3, 0.14, 1.5, 4, WHITE, T, 0, false).cyl(x, 1.3, z, 0.34, 0, 0.95, 4, 0xe9c65a, 0, 0, false);
+  },
+  cabbage: (g) => {
+    for (const x of [-0.68, 0, 0.68]) g.ball(x, 0.18, 0, 0.3, 0.24, 0.3, WHITE, T);
+  },
+  pumpkin: (g) => void g.ball(0, 0.27, 0, 0.4, 0.3, 0.4, WHITE, T).box(0, 0.52, 0, 0.09, 0.14, 0.09, 0x5f7a3a),
+  sunflower: (g) => {
+    for (const [x, z, y] of [[-1.05, 0.2, 1.5], [-0.35, -0.25, 1.62], [0.4, 0.25, 1.45], [1.1, -0.15, 1.6]] as const) {
+      g.box(x, 0, z, 0.08, y, 0.08, 0x5f8f45).box(x, 0.5, z, 0.5, 0.06, 0.24, 0x6f9f4a).cyl(x, y, z, 0.32, 0.32, 0.08, 7, WHITE, T).cyl(x, y + 0.08, z, 0.15, 0.13, 0.05, 6, 0x5d3f2c);
+    }
+  },
+  vine: (g) => {
+    for (const x of [-1.8, 0, 1.8]) g.box(x, 0, 0, 0.1, 1.7, 0.1, WOOD);
+    g.box(0, 0.65, 0, 3.9, 0.85, 0.5, WHITE, T, 0, 0.98, 0.7);
+    for (const x of [-1.2, -0.4, 0.5, 1.3]) g.cyl(x, 0.42, 0.28, 0, 0.12, 0.36, 4, 0x6a4c93, 0, 0, true);
+  },
+  appletree: (g) => {
+    g.cyl(0, 0, 0, 0.2, 0.15, 1.3, 5, 0x8a6244, 0, 0, false).ball(0, 2.35, 0, 1.5, 1.3, 1.5, WHITE, T);
+    for (const [x, y, z] of [[1.0, 2.7, 0.75], [-0.9, 2.9, 0.7], [0.3, 3.35, -0.75], [-0.5, 2.2, 1.3], [1.3, 2.1, -0.4], [0.2, 3.5, 0.5]] as const) g.box(x, y, z, 0.2, 0.2, 0.2, 0xd9382e);
+  },
+  bale: (g) => void g.roll(0, 0.68, 0, 0.68, 1.25, 10, WHITE, T, true).roll(0, 0.68, 0, 0.36, 1.27, 8, 0xc99f4a, 0, true),
+  farmer: (g) => {
+    person(g, false);
+    g.cyl(0, 1.66, 0, 0.36, 0.34, 0.04, 8, 0xe3c169).cyl(0, 1.7, 0, 0.2, 0.15, 0.13, 7, 0xe3c169).box(0, 0.7, 0.16, 0.34, 0.5, 0.03, 0x3d5a80);
+  },
+  cow: (g) => {
+    for (const x of [-0.26, 0.26]) for (const z of [-0.72, 0.6]) g.box(x, 0, z, 0.17, 0.66, 0.17, 0xe9ddc8);
+    g.box(0, 0.6, -0.08, 0.82, 0.76, 1.75, WHITE, T, 0, 0.92).box(0.18, 1.0, -0.4, 0.5, 0.38, 0.55, 0x4a3a32).box(-0.24, 0.8, 0.35, 0.38, 0.5, 0.42, 0x4a3a32);
+    g.box(0, 1.05, 0.98, 0.42, 0.46, 0.52, WHITE, T, 0, 0.9).box(0, 1.05, 1.24, 0.34, 0.24, 0.1, 0xf0b1a6).box(0, 1.46, 0.86, 0.62, 0.07, 0.09, 0xf4efe2).box(0, 0.52, -0.5, 0.3, 0.16, 0.34, 0xf0b1a6).box(0, 0.75, -1.0, 0.06, 0.6, 0.06, 0x4a3a32);
+  },
+  sheep: (g) => {
+    for (const x of [-0.18, 0.18]) for (const z of [-0.36, 0.34]) g.box(x, 0, z, 0.11, 0.42, 0.11, 0x4a4038);
+    g.ball(0, 0.65, -0.05, 0.4, 0.36, 0.62, WHITE, T).ball(0, 0.86, 0.36, 0.2, 0.18, 0.2, WHITE, T).box(0, 0.62, 0.52, 0.2, 0.28, 0.24, 0x4a4038).box(0, 0.8, 0.5, 0.42, 0.07, 0.1, 0x4a4038);
+  },
+  pig: (g) => {
+    for (const x of [-0.18, 0.18]) for (const z of [-0.36, 0.34]) g.box(x, 0, z, 0.13, 0.28, 0.13, WHITE, T);
+    g.ball(0, 0.52, -0.04, 0.34, 0.34, 0.62, WHITE, T).box(0, 0.4, 0.5, 0.32, 0.34, 0.26, WHITE, T).box(0, 0.44, 0.67, 0.18, 0.15, 0.09, 0xd9857a).box(-0.13, 0.72, 0.46, 0.11, 0.14, 0.05, 0xd9857a).box(0.13, 0.72, 0.46, 0.11, 0.14, 0.05, 0xd9857a);
+  },
+  hen: (g) => void g.box(0, 0, 0, 0.1, 0.16, 0.06, 0xe9a53a).ball(0, 0.28, -0.03, 0.15, 0.15, 0.2, WHITE, T).box(0, 0.36, 0.13, 0.11, 0.16, 0.11, WHITE, T).box(0, 0.42, 0.21, 0.05, 0.05, 0.07, 0xe9a53a).box(0, 0.51, 0.13, 0.03, 0.07, 0.11, 0xd9382e).box(0, 0.34, -0.21, 0.05, 0.16, 0.08, WHITE, T),
+  horse: (g) => {
+    for (const x of [-0.22, 0.22]) for (const z of [-0.68, 0.55]) g.box(x, 0, z, 0.15, 0.95, 0.15, WHITE, T).box(x, 0, z, 0.18, 0.14, 0.19, DARK);
+    g.box(0, 0.88, -0.06, 0.62, 0.64, 1.6, WHITE, T, 0, 0.9).box(0, 1.2, 0.78, 0.3, 0.72, 0.4, WHITE, T, 0, 0.85).box(0, 1.68, 0.98, 0.26, 0.3, 0.6, WHITE, T, 0, 0.9);
+    g.box(0, 1.35, 0.55, 0.09, 0.62, 0.22, 0x3a2a22).box(0, 1.94, 0.76, 0.2, 0.15, 0.07, WHITE, T).box(0, 0.65, -0.95, 0.12, 0.75, 0.13, 0x3a2a22);
+  },
+  tractor: (g) => {
+    for (const s of [-1, 1]) g.roll(s * 0.83, 0.8, -0.95, 0.8, 0.42, 10, TYRE, 0, true).roll(s * 0.83, 0.8, -0.95, 0.4, 0.45, 8, 0xf0c04a, 0, true).roll(s * 0.72, 0.46, 1.3, 0.46, 0.3, 9, TYRE, 0, true);
+    g.box(0, 0.7, 0.85, 0.85, 0.75, 2.0, WHITE, T, 0, 0.92).box(0, 0.6, -0.8, 1.0, 0.55, 1.5, DARK).box(0, 1.15, -0.75, 1.2, 1.15, 1.25, GLASS, 0, 0, 0.92).box(0, 2.3, -0.75, 1.35, 0.12, 1.45, WHITE, T);
+    g.box(0, 1.2, -0.75, 0.45, 0.75, 0.3, 0x3d5a80).cyl(0.3, 1.45, 1.2, 0.06, 0.06, 0.9, 5, DARK).box(0, 0.95, 1.87, 0.6, 0.2, 0.05, LIGHT, 0, GLOW.lamp);
+  },
+  harvester: (g) => {
+    for (const s of [-1, 1]) g.roll(s * 1.35, 0.85, 0.9, 0.85, 0.6, 10, TYRE, 0, true).roll(s * 1.15, 0.5, -2.0, 0.5, 0.4, 8, TYRE, 0, true);
+    g.box(0, 0.9, -0.7, 2.4, 1.7, 4.4, WHITE, T, 0, 0.95).box(0, 2.6, -1.2, 2.0, 0.6, 2.6, 0xe0b23f, 0, 0, 1.12).box(0, 1.6, 1.75, 1.7, 1.5, 1.1, GLASS, 0, 0, 0.95).box(0, 3.1, 1.75, 1.9, 0.12, 1.3, WHITE, T).box(0, 1.7, 1.7, 0.45, 0.8, 0.3, 0x3d5a80);
+    g.box(0, 0.5, 2.35, 1.2, 0.5, 0.9, DARK).box(0, 0.15, 2.85, 5.1, 0.55, 0.5, 0xd0a03a).roll(0, 0.75, 3.0, 0.42, 4.9, 6, 0xc8443c, 0, true);
+    g.box(1.5, 2.6, -1.0, 0.8, 0.22, 0.3, STEEL).box(0, 1.2, -2.93, 0.9, 0.2, 0.05, 0xd9483b);
+  },
+  trailer: (g) => {
+    wheels(g, 2.2, 1.0, 0.42, [-0.95, -0.05]);
+    g.box(0, 0.6, -0.3, 2.2, 0.14, 4.1, DARK).box(-1.05, 0.7, -0.3, 0.1, 0.8, 4.1, WHITE, T).box(1.05, 0.7, -0.3, 0.1, 0.8, 4.1, WHITE, T).box(0, 0.7, 1.7, 2.2, 0.8, 0.1, WHITE, T).box(0, 0.7, -2.3, 2.2, 0.8, 0.1, WHITE, T).box(0, 0.75, -0.3, 1.9, 0.95, 3.8, 0xe3c169, 0, 0, 0.7).box(0, 0.6, 2.05, 0.12, 0.1, 0.7, DARK);
+  },
+  coop: (g) => {
+    for (const x of [-0.9, 0.9]) for (const z of [-0.65, 0.65]) g.box(x, 0, z, 0.14, 0.5, 0.14, WOOD);
+    g.box(0, 0.45, 0, 2.2, 0.95, 1.6, WHITE, T).roof(0, 1.4, 0, 2.4, 0.6, 2.0, 0x6b5a4c, 0, WHITE, T).box(0.5, 0.5, 0.82, 0.4, 0.55, 0.04, DARK).box(-0.4, 0.85, 0.82, 0.6, 0.3, 0.04, LIGHT, 0, GLOW.lamp);
+  },
+  barn: (g) => {
+    // Two pitches on each side, as barns have.
+    g.box(0, 0, 0, 11.6, 4.2, 9.2, WHITE, T).box(0, 4.2, 0, 11.6, 2.4, 9.2, WHITE, T, 0, 1, 0.62).roof(0, 6.6, 0, 11.6, 1.7, 5.8, 0x6b6f78, 0, WHITE, T);
+    for (const s of [-1, 1]) g.roofside(s, 12, 4.05, 4.9, 6.65, 2.95, 0x757a84);
+    g.box(0, 0, 4.62, 4.2, 3.6, 0.08, 0xf4efe2).box(0, 0.15, 4.67, 3.8, 3.3, 0.06, WHITE, T).box(0, 1.7, 4.71, 4.0, 0.22, 0.05, 0xf4efe2).box(0, 0.1, 4.71, 0.2, 3.4, 0.05, 0xf4efe2);
+    for (const x of [-4.2, 4.2]) g.box(x, 1.5, 4.62, 1.2, 1.1, 0.07, LIGHT, 0, GLOW.lamp);
+  },
+  greenhouse: (g) => {
+    g.box(0, 0, 0, 6.8, 0.4, 8.8, STONE).box(0, 0.4, 0, 6.6, 1.7, 8.6, 0xbfe3e0, 0, GLOW.lamp).roofz(0, 2.1, 0, 6.9, 1.25, 8.9, 0xd9f2f0);
+    for (let z = -4.3; z <= 4.31; z += 2.15) for (const x of [-3.32, 3.32]) g.box(x, 0.4, z, 0.1, 1.72, 0.12, WHITE);
+    g.box(0, 0.1, 4.36, 1.4, 1.9, 0.06, WHITE).box(0, 3.3, 0, 0.14, 0.1, 8.9, WHITE);
+  },
+  windmill: (g) => {
+    g.cyl(0, 0, 0, 2.7, 1.75, 8.2, 8, WHITE, T, 0, false).cyl(0, 8.2, 0, 2.0, 0, 2.0, 8, 0x8a4f35).box(0, 0, 2.55, 1.1, 2.1, 0.5, 0x6b4a34).box(0, 4.5, 2.05, 0.8, 1.0, 0.4, LIGHT, 0, GLOW.lamp);
+    g.roll(0, 8.6, 2.0, 0.28, 1.0, 6, DARK);
+    for (let k = 0; k < 4; k++) g.sail(0, 8.6, 2.45, 5.0, 0.95, k * 1.5708 + 0.5);
+  },
   boxes: (g) => void g.box(0, 0, 0, 0.6, 0.48, 0.5, 0xc99a63).box(0, 0.48, 0, 0.12, 0.012, 0.5, 0xe9d3a4),
   bag: (g) => void g.ball(0, 0.26, 0, 0.32, 0.28, 0.3, 0x3f4a5c).cyl(0, 0.48, 0, 0.05, 0.12, 0.13, 5, 0x3f4a5c),
   cone: (g) => void g.box(0, 0, 0, 0.5, 0.07, 0.5, 0xe8643c).cyl(0, 0.07, 0, 0.18, 0.11, 0.3, 7, 0xf27a3f).cyl(0, 0.37, 0, 0.11, 0.08, 0.14, 7, 0xffffff).cyl(0, 0.51, 0, 0.08, 0.03, 0.22, 7, 0xf27a3f),
@@ -246,6 +429,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (const x of [-1.9, 1.9]) g.box(x, 0, -0.5, 0.1, 2.4, 0.1, DARK).box(x, 0, 0.5, 0.1, 2.4, 0.1, DARK);
     g.box(0, 2.4, 0, 4.2, 0.14, 1.5, WHITE, T).box(0, 0.3, -0.55, 3.8, 1.8, 0.05, 0xa9cfd6).box(0, 0.4, -0.2, 2.6, 0.08, 0.4, WOOD).box(1.7, 0.4, 0, 0.12, 1.7, 0.9, LIGHT, 0, GLOW.lamp);
   },
+  // A round plate in the colour of the line, and the timetable below.
+  stopsign: (g) => void g.cyl(0, 0, 0, 0.06, 0.05, 2.9, 5, DARK, 0, 0, false).box(0, 2.15, 0, 0.68, 0.68, 0.07, WHITE, T).box(0, 2.36, 0, 0.46, 0.24, 0.09, LIGHT).box(0, 1.05, 0.05, 0.4, 0.6, 0.05, LIGHT),
   barrel: (g) => void g.cyl(0, 0, 0, 0.32, 0.36, 0.5, 8, WHITE, T, 0, false).cyl(0, 0.5, 0, 0.36, 0.32, 0.5, 8, WHITE, T),
   pallet: (g) => void g.box(0, 0, 0, 1.3, 0.14, 1.2, WOOD).box(-0.02, 0.14, 0, 1.1, 0.48, 1.0, 0xd8b27a).box(0.05, 0.62, 0.03, 1.0, 0.44, 0.9, 0xc99a63),
   crate: (g) => void g.box(0, 0, 0, 1.15, 1.15, 1.15, WOOD).box(0, 0.45, 0, 1.2, 0.2, 1.2, 0x97683f),
@@ -288,6 +473,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.box(0, 0.05, -1.3, 6.3, 2.5, 2.4, WHITE, T).box(0.1, 0.05, 1.35, 6.3, 2.5, 2.4, 0xd9b36a, 0).box(-0.15, 2.6, -1.2, 6.3, 2.5, 2.4, 0x6fb0ad, 0).box(0.3, 2.6, 1.3, 6.2, 2.5, 2.4, WHITE, T);
     for (let x = -2.4; x <= 2.41; x += 1.6) g.box(x, 0.2, 0.05, 0.3, 4.7, 5.25, 0xcfcfcf, T);
   },
+  buffers: (g) => void g.box(-0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0, 0.75, 0, 2.7, 0.6, 0.34, WHITE, T).box(0, 0.9, 0.18, 0.8, 0.3, 0.02, WHITE).box(-0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0, 1.35, -0.1, 0.3, 0.3, 0.16, 0xe4574c, 0, GLOW.lamp),
   gate: (g) => void g.box(0, 0, 0, 0.5, 1.2, 0.5, 0xf0ece0).box(0, 1.2, 0, 0.16, 1.3, 0.16, DARK).box(0, 2.0, 0, 0.62, 0.28, 0.2, 0xe4574c, 0, GLOW.lamp),
 
   person: (g) => person(g, false),
@@ -373,6 +559,115 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   barge: (g) => {
     g.box(0, 0, 0, 4.4, 1.7, 14.6, DARK, 0, 0, 1.12, 1.08).box(0, 1.7, 0, 4.9, 0.18, 15.6, 0xb5654a).box(0, 1.9, -6, 3.6, 2.5, 2.8, 0xf4efe2).box(0, 3.0, -4.58, 3.0, 0.7, 0.08, GLASS);
     g.box(0, 1.88, -0.5, 3.9, 1.7, 5.4, WHITE, T).box(0, 1.88, 5.0, 3.9, 1.7, 4.4, 0xe0b45c);
+  },
+
+  buoy: (g) => {
+    g.cyl(0, -0.15, 0, 0.42, 0.55, 0.45, 8, DARK, 0, 0, false).cyl(0, 0.3, 0, 0.55, 0.16, 1.05, 8, WHITE, T).cyl(0, 0.72, 0, 0.42, 0.33, 0.22, 8, 0xf4efe2, 0, 0, false);
+    g.box(0, 1.35, 0, 0.1, 0.3, 0.1, DARK).box(0, 1.62, 0, 0.3, 0.3, 0.3, LIGHT, 0, GLOW.always);
+  },
+  // Its foot goes down to the bottom, see PLINTH.
+  post: (g) => void g.cyl(0, 0, 0, 0.21, 0.19, 1.42, 6, 0x8a6a4c).cyl(0, 1.18, 0, 0.24, 0.24, 0.16, 6, 0xf4efe2, 0, 0, false),
+  jetty: (g) => {
+    for (const z of [-5.2, -1.2, 2.4, 5.6]) for (const x of [-1.05, 1.05]) g.box(x, 0, z, 0.24, z > 5 ? 1.45 : 0.75, 0.24, 0x7d5f44);
+    for (let k = 0; k < 6; k++) g.box(0, 0.6, -5 + k * 2, 2.2, 0.14, 1.86, k % 2 ? 0xc9a273 : 0xb98f62);
+    g.box(0.8, 0.74, 4.6, 0.5, 0.5, 0.5, WOOD);
+  },
+  // Wings and body are one width: folded they are drawn narrow, see birds.ts.
+  gull: (g) => {
+    g.ball(0, 0.26, 0, 0.26, 0.2, 0.42, WHITE).ball(0, 0.46, 0.36, 0.2, 0.16, 0.16, WHITE).box(0, 0.4, 0.52, 0.12, 0.08, 0.2, 0xf0a030);
+    for (const s of [-1, 1]) {
+      const [a, b, c, d] = [[s * 0.18, 0.34, 0.22], [s * 0.18, 0.34, -0.2], [s * 0.72, 0.5, 0.12], [s * 1, 0.42, -0.16]] as const;
+      g.sheet(a, b, c, 0xc3cad2).sheet(b, d, c, 0x5d6672);
+    }
+    g.sheet([0, 0.3, -0.3], [-0.22, 0.32, -0.6], [0.22, 0.32, -0.6], WHITE);
+  },
+  swan: (g) => {
+    g.ball(0, 0.26, -0.1, 0.42, 0.34, 0.66, WHITE).box(0, 0.36, 0.44, 0.16, 0.72, 0.16, WHITE, 0, 0, 0.8).ball(0, 1.1, 0.5, 0.15, 0.13, 0.2, WHITE).box(0, 1.04, 0.72, 0.1, 0.08, 0.2, 0xe8762c);
+    for (const s of [-1, 1]) g.sheet([s * 0.16, 0.5, 0.3], [s * 0.55, 0.42, -0.2], [s * 0.2, 0.62, -0.75], 0xeef1f4);
+  },
+  lilies: (g) => {
+    for (const [x, z, r] of [[-0.55, 0.3, 0.55], [0.5, -0.5, 0.6], [0.45, 0.62, 0.42], [-0.45, -0.7, 0.38], [0.95, 0.2, 0.26]] as const) g.cyl(x, 0.02, z, r, r * 0.94, 0.06, 7, WHITE, T);
+    g.cyl(-0.5, 0.08, 0.3, 0.05, 0.2, 0.18, 5, 0xf6d9e4, 0, 0, false).cyl(0.52, 0.08, -0.5, 0.05, 0.17, 0.16, 5, 0xfdf6e3, 0, 0, false);
+  },
+  shoal: (g) => {
+    // Backs that just break the surface, and one that is too curious.
+    for (const [x, z, s] of [[-0.7, 0.4, 1], [0, 0.9, 0.9], [0.7, 0.3, 1.1], [-0.3, -0.3, 1], [0.5, -0.7, 0.9], [-0.9, -0.8, 0.8]] as const) {
+      g.sheet([x - 0.16 * s, 0.06, z], [x + 0.16 * s, 0.06, z], [x, 0.08, z + 0.5 * s], 0xbfd2dc).sheet([x - 0.16 * s, 0.06, z], [x, 0.07, z - 0.34 * s], [x + 0.16 * s, 0.06, z], 0x9fb6c4);
+      g.sheet([x, 0.07, z - 0.28 * s], [x - 0.15 * s, 0.07, z - 0.52 * s], [x + 0.15 * s, 0.07, z - 0.52 * s], 0x7f9bab).sheet([x, 0.07, z + 0.16 * s], [x, 0.07, z - 0.12 * s], [x, 0.26, z - 0.06 * s], 0xf0b63c);
+    }
+  },
+  dolphin: (g) => {
+    const back = 0x6f8fa8;
+    g.ball(0, 0.45, 0.1, 0.36, 0.38, 0.95, back).ball(0, 0.36, 0.2, 0.3, 0.3, 0.8, 0xdfe8ec).box(0, 0.3, 1.0, 0.18, 0.14, 0.5, back).box(0, 0.4, -0.95, 0.2, 0.22, 0.6, back, 0, 0, 0.7);
+    g.sheet([0, 0.78, 0.2], [0, 0.72, -0.35], [0, 1.1, -0.3], back).sheet([0, 0.48, -1.0], [-0.45, 0.48, -1.35], [0.45, 0.48, -1.35], back);
+    for (const s of [-1, 1]) g.sheet([s * 0.28, 0.36, 0.45], [s * 0.28, 0.32, 0.1], [s * 0.62, 0.18, 0.05], back);
+  },
+  whale: (g) => {
+    const back = 0x4f6b85;
+    g.ball(0, 1.6, 1.4, 2.15, 1.6, 5.4, back).ball(0, 1.1, 2.0, 1.9, 1.3, 4.6, 0xd5dfe2).box(0, 1.5, -4.4, 1.5, 1.2, 4.0, back, 0, 0, 0.7, 0.96);
+    g.sheet([0, 1.9, -5.6], [-2.2, 2.2, -7], [-0.2, 2, -6.4], back).sheet([0, 1.9, -5.6], [2.2, 2.2, -7], [0.2, 2, -6.4], back).sheet([0, 2.9, -1.0], [0, 2.6, -2.6], [0, 3.6, -2.4], back);
+    for (const s of [-1, 1]) g.sheet([s * 1.9, 1.3, 3.2], [s * 1.9, 1.1, 1.6], [s * 3.1, 0.9, 1.2], back).box(s * 1.72, 1.5, 4.1, 0.2, 0.3, 0.3, DARK);
+    g.box(0, 3.1, 2.4, 0.5, 0.12, 0.4, DARK);
+  },
+  rowboat: (g) => {
+    g.hull(-0.25, 1.5, 0.75, -1.7, 0.5, 1.9, WHITE, T, 0x7d5a3e).box(0, 0.52, -0.9, 1.3, 0.1, 0.34, WOOD).box(0, 0.52, 0.3, 1.36, 0.1, 0.34, WOOD);
+    sailor(g, 0, 0.55, -0.2, 0x2f5f7a, 0xf4d35e);
+    for (const s of [-1, 1]) g.box(s * 1.25, 0.46, 0.15, 1.3, 0.07, 0.09, 0xe9d3a4).box(s * 1.95, 0.4, 0.15, 0.4, 0.05, 0.24, 0xe9d3a4);
+  },
+  // Two floats, two people and the head of a swan. The hire is by the half hour.
+  pedalo: (g) => {
+    g.box(-0.58, -0.2, -0.05, 0.6, 0.62, 2.7, WHITE, T, 0, 1.05, 0.95).box(0.58, -0.2, -0.05, 0.6, 0.62, 2.7, WHITE, T, 0, 1.05, 0.95).box(0, 0.4, -0.2, 1.7, 0.16, 2.1, 0xf4efe2).box(0, 0.5, -0.95, 1.5, 0.6, 0.2, WHITE, T);
+    g.box(0, 0.4, 1.05, 0.28, 1.3, 0.28, 0xffffff, 0, 0, 0.8).ball(0, 1.8, 1.15, 0.27, 0.24, 0.34, 0xffffff).box(0, 1.7, 1.52, 0.18, 0.13, 0.32, 0xe8762c);
+    sailor(sailor(g, -0.38, 0.55, -0.5, 0xe4574c), 0.38, 0.55, -0.5, 0xf4b942);
+  },
+  sailboat: (g) => {
+    g.hull(-0.35, 2.1, 1.05, -3, 0.6, 3.3, 0xf6f2e8, 0, 0xc9a273).box(0, 0.7, -0.1, 1.15, 0.42, 1.9, 0xf4efe2, 0, 0, 0.85).box(0, 0.42, 0, 2.16, 0.16, 0.01, DARK);
+    g.cyl(0, 0.7, 0.75, 0.08, 0.05, 7.6, 5, 0xd8b27a, 0, 0, false).box(0, 1.55, -0.95, 0.1, 0.1, 3.4, 0xd8b27a);
+    // Set a little to one side, so that they are seen from above.
+    g.sheet([0, 1.7, 0.7], [0.95, 1.7, -2.6], [0, 8.1, 0.7], WHITE, T).sheet([0, 1.2, 3.1], [0.7, 1.3, 0.8], [0, 7.4, 0.8], 0xf4efe2);
+    sailor(g, 0, 0.7, -2.0, 0x2f5f7a);
+  },
+  tug: (g) => {
+    g.hull(-0.45, 3.4, 1.75, -4, 1.6, 4.2, WHITE, T, 0xb5654a).box(0, 1.3, -1.4, 3.3, 0.3, 4.9, DARK).box(0, 1.3, 0.8, 2.4, 1.7, 2.6, 0xf4efe2).box(0, 3.0, 0.9, 2.0, 0.95, 2.0, GLASS, 0, 0, 0.92).box(0, 3.95, 0.9, 2.3, 0.16, 2.3, WHITE, T);
+    g.cyl(0, 1.5, -1.3, 0.5, 0.42, 2.7, 8, DARK).cyl(0, 3.3, -1.3, 0.49, 0.47, 0.45, 8, 0xf0b63c, 0, 0, false).box(0, 1.6, -3.2, 0.7, 0.6, 0.5, STEEL).box(0, 4.1, 0.9, 0.3, 0.3, 0.3, LIGHT, 0, GLOW.always);
+    // Old tyres all around.
+    for (const z of [-2.8, -0.9, 1]) for (const s of [-1, 1]) g.roll(s * 1.68, 0.75, z, 0.4, 0.22, 7, TYRE, 0, true);
+    g.roll(0, 0.85, 3.9, 0.45, 0.5, 7, TYRE, 0);
+  },
+  trawler: (g) => {
+    g.hull(-0.45, 3.0, 1.7, -4.4, 1.6, 4.6, WHITE, T, 0xc9a273).box(0, 1.25, 1.2, 2.0, 1.9, 2.2, 0xf4efe2).box(0, 2.35, 1.35, 2.06, 0.65, 2.0, GLASS).box(0, 3.15, 1.2, 2.3, 0.16, 2.5, WHITE, T);
+    // Mast, boom and the net that hangs from it.
+    g.cyl(0, 1.25, -0.5, 0.1, 0.07, 4.2, 5, WOOD, 0, 0, false).box(0, 3.6, -2.0, 0.12, 0.12, 3.2, WOOD).sheet([0, 3.6, -0.7], [0.5, 1.4, -3.3], [0, 3.6, -3.5], 0x4aa38a).sheet([0, 3.6, -0.7], [-0.5, 1.4, -2.0], [0.5, 1.4, -3.3], 0x3f8f7c);
+    g.box(-0.75, 1.25, -2.9, 0.9, 0.55, 0.9, 0xf0b63c).box(-0.75, 1.78, -2.9, 0.7, 0.1, 0.7, 0xbfd2dc).box(0.7, 1.25, -3.4, 0.8, 0.5, 0.8, 0x3a7ca5).box(0, 5.4, -0.5, 0.26, 0.24, 0.26, LIGHT, 0, GLOW.always);
+    sailor(g, 0.75, 1.25, -1.7, 0xf0b63c, 0xf0b63c);
+  },
+  ferry: (g) => {
+    g.hull(-0.6, 6.6, 2.5, -10.2, 5.2, 10.4, WHITE, T, 0xb9c0c8).box(0, 1.1, -2.4, 6.62, 0.3, 15.4, 0xf4efe2, 0, 0, 1);
+    g.box(0, 1.9, -1.6, 5.4, 2.0, 13.4, 0xf4efe2).box(0, 2.5, -1.6, 5.46, 0.85, 12.6, GLASS).box(0, 3.9, -1.6, 5.9, 0.2, 14.2, WOOD);
+    for (let z = -7.4; z <= 4.4; z += 1.96) g.box(0, 2.5, z, 5.5, 0.85, 0.2, 0xf4efe2);
+    // The bridge in front, benches and passengers behind it.
+    g.box(0, 4.1, 3.4, 4.2, 1.7, 2.6, 0xf4efe2).box(0, 4.7, 3.7, 4.26, 0.7, 2.1, GLASS).box(0, 5.8, 3.4, 4.6, 0.18, 3.0, WHITE, T).cyl(0, 4.1, -5.9, 0.85, 0.7, 2.8, 9, WHITE, T).cyl(0, 6.3, -5.9, 0.75, 0.72, 0.4, 9, DARK, 0, 0, false);
+    for (const x of [-2.85, 2.85]) g.box(x, 4.1, -2.9, 0.08, 0.7, 11.2, WHITE);
+    for (const [x, z] of [[-1.5, 0.4], [1.5, 0.4], [-1.5, -2], [1.5, -2]] as const) g.box(x, 4.1, z, 1.9, 0.42, 0.5, WOOD);
+    const coats = [0xe4574c, 0xf4b942, 0x2f8f9d, 0x6a4c93, 0x5b8e55, 0xe98a6b];
+    [[-1.9, 0.4], [-1.1, 0.4], [1.6, 0.4], [-1.5, -2], [2.0, -2], [2.4, -4.2]].forEach(([x, z], k) => sailor(g, x!, k === 5 ? 4.1 : 4.45, z!, coats[k]!));
+    g.box(-1.5, 2.2, 5.15, 0.4, 0.3, 0.1, LIGHT, 0, GLOW.lamp).box(1.5, 2.2, 5.15, 0.4, 0.3, 0.1, LIGHT, 0, GLOW.lamp);
+  },
+  freighter: (g) => {
+    g.hull(-0.8, 7.4, 3.6, -13.6, 8, 13.9, 0x3b4252, 0, 0xb5654a).box(0, 2.1, -2.8, 7.46, 0.5, 21.4, WHITE, T, 0, 1);
+    // The house at the stern.
+    g.box(0, 2.8, -11.2, 6, 5.2, 3.6, 0xf4efe2).box(0, 6.2, -11.1, 6.06, 0.9, 3.5, GLASS).box(0, 8.0, -11.1, 7.2, 0.3, 4.0, WHITE, T).box(-1.4, 8.3, -12, 1.4, 1.9, 1.4, WHITE, T).box(-1.4, 9.7, -12, 1.46, 0.5, 1.46, DARK).box(1.4, 8.3, -11, 0.14, 2.6, 0.14, STEEL).box(1.4, 10.6, -11, 0.3, 0.3, 0.3, LIGHT, 0, GLOW.always);
+    // Boxes, in no order anybody would admit to.
+    const paint = [0xd9574a, 0x3a7ca5, 0xf0b23a, 0x4aa38a, 0xf2efe6, 0x8c6bb1];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const z = -5.6 + r * 6.3;
+        const high = 1 + ((r * 5 + c * 7) % 3);
+        g.box((c - 1) * 2.35, 2.8, z, 2.25, 2.2, 6, paint[(r * 2 + c) % 6]!);
+        if (high > 1) g.box((c - 1) * 2.35, 5, z, 2.25, 2.2 * (high - 1), 6, paint[(r + c * 3 + 3) % 6]!);
+      }
+    }
+    g.box(0, 2.8, 10.6, 1.0, 0.8, 0.8, STEEL).box(0, 2.8, 9.2, 0.2, 3.4, 0.2, STEEL);
   },
 
   loco: (g) => {

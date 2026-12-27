@@ -8,6 +8,18 @@ import { along } from './shape';
 /** Width of a pavement. */
 export const WALK = 2.6;
 export const LANE = 3.4;
+/** Radius of the asphalt where a street ends and cars turn round. */
+export const TURN = 6.6;
+
+/** Does the only road here end? */
+export function turning(n: Node): boolean {
+  let roads = 0;
+  for (const l of n.lines) {
+    if (ROADS[l.kind]) roads++;
+    else if (l.kind === 'rail') return false;
+  }
+  return roads === 1;
+}
 
 /** One road as seen from a node. */
 export interface Arm {
@@ -131,6 +143,7 @@ export function junction(node: Node): Junction {
       a.clear = Math.min(a.clear + WALK, a.line.length * 0.42, 17);
     }
   }
+  if (turning(node)) arms[0]!.clear = Math.min(TURN + 1, arms[0]!.line.length * 0.42);
   if (rail) for (const a of arms) a.clear = Math.max(a.clear, Math.min(7.6, a.line.length * 0.42));
   let wide = 0;
   for (const a of arms) if (a.line.lanes > 1) wide++;

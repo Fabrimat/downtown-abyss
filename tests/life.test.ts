@@ -299,7 +299,7 @@ describe('pedestrians and cars', () => {
 describe('bus stops', () => {
   const stop = (): { game: Game; halt: Halt; bus: Car } => {
     // Room to pull in from a distance, and clear of both junctions.
-    const { game, halt } = findHalt('bus', (h) => h.s >= 42 && h.line.length - h.s >= 22);
+    const { game, halt } = findHalt('bus', (h) => h.s >= 38 && h.line.length - h.s >= 22);
     const bus = driver(game, 'bus', halt.line, halt.side, halt.s - 20, halt.line.lanes - 1);
     return { game, halt, bus };
   };
@@ -355,8 +355,8 @@ describe('bus stops', () => {
         expect(bus.dwell).toBe(-1);
         expect(halt.mask).toBe(0);
       } else {
-        // Without another bus the queue loses patience.
-        live(game, 85);
+        // Without another bus the queue loses patience. Later somebody may stroll by and wait again.
+        live(game, 85, () => halt.mask === 0);
         expect(halt.mask).toBe(0);
       }
     }

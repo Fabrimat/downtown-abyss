@@ -2,6 +2,7 @@
  * Finds places of the plan for the tests that need a particular one. Everything is searched from
  * fixed points outwards, so every run finds the same place.
  */
+import { stopsOn } from '../src/sim/plan/buses';
 import { ARCH } from '../src/sim/archetypes';
 import { Game, NO_HOOKS, type GameHooks } from '../src/sim/game';
 import type { Halt } from '../src/sim/halts';
@@ -78,7 +79,7 @@ export function walker(game: Game, x: number, z: number): Walker {
 
 export function driver(game: Game, key: 'car' | 'bus', line: Line, dir: number, s: number, lane = 0): Car {
   const c = game.traffic.cars.find((k) => !k.active)!;
-  Object.assign(c, { active: true, line, dir, lane, s, v: 7, len: ARCH[key].d, top: 9, next: null, turn: -1, waited: 0, hunter: false, halt: null, looked: false, dwell: -1, pull: 0, swing: 0, held: 0, blocked: 0, shock: 0, honk: 0 });
+  Object.assign(c, { active: true, line, dir, lane, s, v: 7, len: ARCH[key].d, top: 9, next: null, turn: -1, waited: 0, hunter: false, halt: null, looked: false, dwell: -1, pull: 0, swing: 0, held: 0, blocked: 0, shock: 0, honk: 0, route: null, leg: -1, doors: 0, blind: false, quick: false, crash: 0, jolt: 0, spared: 0 });
   c.obj = game.world.spawn(ARCH[key], 0, 0, 0, 1, 1, 1, 0, State.Driven);
   c.obj.riders = key === 'bus' ? 9 : 1;
   // A step of no time puts it in its lane.
@@ -173,7 +174,8 @@ export function findHalt(kind: 'bus' | 'rail', fits: (h: Halt) => boolean = () =
   for (let seed = 1; seed < 20; seed++) {
     const world = new World(seed);
     for (const l of linesAround(world, 0, 0, 14)) {
-      if (kind === 'rail' ? l.kind !== 'rail' || !world.cutter.station(l) : l.kind !== 'street' && l.kind !== 'link') continue;
+      // The plan knows where stops are, long before a city stands there.
+      if (kind === 'rail' ? l.kind !== 'rail' || !world.cutter.station(l) : l.kind === 'rail' || stopsOn(world.plan, l).length === 0) continue;
       const [x, z, dx, dz] = along(l.pts, l.length / 2);
       // Beside the line, so that the hole is in nobody's way.
       const game = empty({ seed, x: x - dz * 28, z: z + dx * 28 });
@@ -244,9 +246,64 @@ export function hillTown(seed: number): { x: number; z: number } {
     const x = (cx + 0.5) * CH;
     const z = (cz + 0.5) * CH;
     if (land.high(cx, cz) - land.low(cx, cz) < 4 || land.low(cx, cz) < 0 || land.rise(x, z) > 0) continue;
+    // Farms are not towns.
+    if (['fields', 'meadow'].includes(cutter.areaAt(x, z) ?? '')) continue;
     if (cutter.cut(cx, cz).items.filter((it) => it.arch.cat === 'buildings').length >= 3) return { x: Math.round(x), z: Math.round(z) };
   }
   throw new Error(`no town on a hill in city ${seed}`);
+}
+
+/** Farmland with animals and a machine at work. */
+export function herds(seed: number): { x: number; z: number } {
+  const { cutter } = new World(seed);
+  for (const [cx, cz] of rings(2, 60)) {
+    const items = [0, 1].flatMap((i) => [0, 1].flatMap((j) => cutter.cut(cx + i, cz + j).items));
+    if (items.filter((it) => it.arch.cat === 'animals').length < 10 || !items.some((it) => it.arch.cat === 'vehicles' && it.roam)) continue;
+    return { x: (cx + 1) * CH, z: (cz + 1) * CH };
+  }
+  throw new Error(`no farmland in city ${seed}`);
+}
+
+export type Waters = 'port' | 'coast' | 'offing' | 'lake' | 'river';
+
+/** Water of every kind close to the origin of a city. */
+export function waters(seed: number): Partial<Record<Waters, [x: number, z: number]>> {
+  const { macro } = new World(seed).plan;
+  const { land } = new World(seed);
+  const out: Partial<Record<Waters, [number, number]>> = {};
+  let widest = 0;
+  for (let r = 0; r <= 7; r++) {
+    for (let i = -r; i <= r; i++) {
+      for (let j = -r; j <= r; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const [x, z] = macro.centre(i, j);
+        if (macro.flow(i, j).lake) out.lake ??= [x, z];
+        for (const s of [false, true]) {
+          const l = macro.link(i, j, s);
+          if (l.port && !out.port) {
+            // From the middle of the quay out to the water.
+            const [px, pz] = macro.at(l, l.coast);
+            for (let k = 0; k < 16 && !out.port; k++) {
+              const a = (k * Math.PI) / 8;
+              const p: [number, number] = [px + Math.cos(a) * 60, pz + Math.sin(a) * 60];
+              if (land.ground(...p) < WATER - 5 && land.ground(px + Math.cos(a) * 120, pz + Math.sin(a) * 120) < WATER - 5) out.port = p;
+            }
+          }
+          if (l.river >= 0 && l.width > widest && r <= 5) {
+            const [px, pz] = macro.at(l, l.river);
+            if (land.ground(px, pz) > WATER - 2) continue;
+            widest = l.width;
+            out.river = [px, pz];
+          }
+        }
+        if (macro.wet(i, j) <= 0 || land.ground(x, z) > WATER - 7.7) continue;
+        const d = land.offshore(x, z);
+        if (d > 175) out.offing ??= [x, z];
+        else if (d > 30 && d < 110) out.coast ??= [x, z];
+      }
+    }
+  }
+  return out;
 }
 
 /** The edge of a lake or of the sea: land and water in one chunk, and open water close by. */

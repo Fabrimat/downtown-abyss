@@ -31,6 +31,7 @@ export const MAP_PATH = {
 export const CATEGORY_ICON: Record<Category, string> = {
   street: svg('<path d="M9 21V10a3 3 0 0 1 6 0v11M6 21h12M6.5 13.5h11M10 7V4h4v3"/>'),
   people: svg('<circle cx="12" cy="5.5" r="2.7"/><path d="M12 9.5v6M7 12.5l5-2.5 5 2.5M8.5 21l3.5-5.5 3.5 5.5"/>'),
+  animals: svg('<path d="M12 20c-4 0-5.500-2-5-4.500C7.500 13 9.500 12 12 12s4.500 1 5 3.500c.5 2.500-1 4.500-5 4.500z"/><circle cx="5.500" cy="10.500" r="1.600"/><circle cx="9.500" cy="6" r="1.800"/><circle cx="14.500" cy="6" r="1.800"/><circle cx="18.500" cy="10.500" r="1.600"/>'),
   nature: svg('<path d="M12 21v-7M12 14a5 5 0 0 1-4.6-7A4.8 4.8 0 0 1 12 3a4.8 4.8 0 0 1 4.6 4A5 5 0 0 1 12 14zM12 18l3-2"/>'),
   vehicles: svg('<path d="M3 16v-4l3-1 2-4h8l2 4 3 1v4z"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.500" cy="17" r="2"/>'),
   rail: svg('<path d="M7 3h10l1 4v8l-2 2H8l-2-2V7zM6 11h12M9 21l1.500-4M15 21l-1.500-4"/>'),
@@ -41,6 +42,7 @@ export const CATEGORY_ICON: Record<Category, string> = {
 export const CATEGORY_NAME: Record<Category, string> = {
   street: 'Street clutter',
   people: 'People',
+  animals: 'Animals',
   nature: 'Greenery',
   vehicles: 'Vehicles',
   rail: 'Rail',

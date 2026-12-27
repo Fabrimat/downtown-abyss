@@ -9,10 +9,10 @@ import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { craftScale } from '../src/sim/airlift';
 import { CRUMB, Game } from '../src/sim/game';
-import { Lens } from '../src/sim/lens';
+import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
 import type { Chunk, Obj, Stage } from '../src/sim/world';
-import { hillTown, massFor, mountain, shore } from './places';
+import { herds, hillTown, massFor, mountain, shore, waters } from './places';
 
 const SECONDS = Number(process.env['SECONDS'] ?? 45);
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [4, 11];
@@ -29,6 +29,22 @@ const screens = [
   ['portrait', 390 / 844],
   ['landscape', 844 / 390],
 ] as const;
+
+test('a pause does not hurry a camera that is on its way', () => {
+  const lens = new Lens();
+  const hole = { x: 0, z: 0, r: 2, vx: 0, vz: 0 };
+  lens.cut(hole);
+  lens.follow(hole, 0, 0.46);
+  const before = lens.dist;
+  lens.wish = ZOOM.max;
+  lens.follow(hole, 1 / 60, 0.46);
+  const going = lens.dist;
+  expect(going).toBeGreaterThan(before);
+  for (let k = 0; k < 9; k++) lens.follow(hole, 0, 0.46);
+  expect(lens.dist).toBeCloseTo(going, 6);
+  for (let k = 0; k < 600; k++) lens.follow(hole, 1 / 60, 0.46);
+  expect(lens.dist / before).toBeCloseTo(ZOOM.max / ZOOM.usual, 2);
+});
 
 test('the lens agrees with the camera that draws the picture', () => {
   const rng = new Rng(5);
@@ -66,6 +82,8 @@ const PLACES: readonly (readonly [seed: number, place: string, x: number | undef
       ['a town on a hill', hillTown(7)],
       ['a mountain', mountain(7)],
       ['the water', shore(7)],
+      ['farms and herds', herds(7)],
+      ...(['port', 'lake', 'offing', 'river'] as const).map((k) => [k, { x: waters(7)[k]![0], z: waters(7)[k]![1] }] as const),
     ] as const
   ).map(([place, p]) => [7, place, p.x, p.z] as const),
 ];
@@ -73,122 +91,127 @@ const PLACES: readonly (readonly [seed: number, place: string, x: number | undef
 describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
   // Slow phones take longer steps.
   const DT = seed % 2 ? 1 / 30 : 1 / 60;
-  for (const [size, r] of sizes) {
-    for (const [screen, aspect] of screens) {
-      test(`${size}, ${screen}`, { timeout: 300_000 }, () => {
-        const added = new Set<Obj>();
-        const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number }[] = [];
-        const last = new Map<Obj, { x: number; z: number; tick: number }>();
-        const moved = new Set<Obj>();
-        let step = 0;
-        const ground: Chunk[] = [];
-        const stage: Stage = {
-          begin: () => undefined,
-          chunkAdded: (c) => void ground.push(c),
-          chunkRemoved: (c) => void ground.push(c),
-          added: (o) => {
-            added.add(o);
-            last.set(o, { x: o.x, z: o.z, tick: 0 });
-          },
-          moved: (o) => void moved.add(o),
-          removed: (o) => {
-            // Never seen by anybody: added and removed in the same step.
-            if (added.delete(o)) return;
-            removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy });
-          },
-        };
-        const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), relaxed: true });
-        // Older builds have no lens of their own.
-        const lens = (game as { lens?: Lens }).lens ?? new Lens();
-        lens.cut(game.hole);
-        lens.follow(game.hole, 0, aspect);
-        game.range = lens.range;
-        game.prepare();
-        // The first step puts traffic in its lanes, before anything is drawn.
-        game.update(DT, 0, 0);
-        added.clear();
-        for (const [o, p] of last) Object.assign(p, { x: o.x, z: o.z });
-        const rng = new Rng(seed * 7 + 1);
-        const found: Record<string, number> = {};
-        const examples: string[] = [];
-        const fail = (what: string, kind: string, x: number, z: number): void => {
-          found[what] = (found[what] ?? 0) + 1;
-          if (examples.length < 12) examples.push(`${game.time.toFixed(2)} s: ${kind} ${what} ${Math.hypot(x - game.hole.x, z - game.hole.z).toFixed(0)} m from the hole`);
-        };
-        const doors: [number, number][] = [];
-        let heli = false;
-        let cars = 0;
-        let people = 0;
-        let turn = 0;
-        let ix = 1;
-        let iz = 0;
-        for (let t = 0; t < SECONDS; t += DT) {
-          if (t >= turn) {
-            const a = rng.range(0, 6.283);
-            ix = Math.cos(a);
-            iz = Math.sin(a);
-            turn = t + rng.range(1.5, 6);
-          }
-          game.traits.speed = 1.3;
-          game.mass = massFor(r);
-          // The helicopter first, then the cork.
-          game.attention = t < SECONDS / 3 ? 4.5 : 5;
-          const lost = game.crews.lid.phase === 'crash';
-          added.clear();
-          moved.clear();
-          removed.length = ground.length = 0;
-          doors.length = 0;
-          // The largest reach: whatever is pulled in must still go down through the opening.
-          game.gulp();
-          // Things that hatch from something in the picture: passengers from doors and wrecks, lids from the helicopter.
-          const collect = (): void => {
-            for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.openAt >= game.tick - 1) for (let k = 0; k < h.doors; k++) doors.push([h.doorX[k]!, h.doorZ[k]!]);
-            for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
-            for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
-          };
-          if (typeof (game as { aboard?: number }).aboard === 'number') collect();
-          game.update(DT, ix, iz);
-          if (game.choice) game.choose(game.choice[0]!);
-          lens.follow(game.hole, DT, aspect);
-          game.range += (lens.range - game.range) * 0.05;
-          if (typeof (game as { aboard?: number }).aboard === 'number') collect();
-          const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
-          for (const o of added) {
-            if (['lid', 'chopper', 'carrier'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
-            if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
-          }
-          for (const k of removed) {
-            // Down the hole, or too small to be drawn at all.
-            if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
-            if (k.cat === 'people' && hatched(k.x, k.z)) continue;
-            if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
-          }
-          for (const c of ground) if (lens.seesBox(c.cx * CH, c.cz * CH, (c.cx + 1) * CH, (c.cz + 1) * CH, game.world.land.low(c.cx, c.cz), game.world.land.high(c.cx, c.cz))) fail('ground changed', 'chunk', (c.cx + 0.5) * CH, (c.cz + 0.5) * CH);
-          step++;
-          for (const c of game.traffic.cars) if (c.active && lens.sees(c.obj.x, c.obj.z, 1, 1)) cars++;
-          for (const w of game.people.list) if (w.active && lens.sees(w.obj.x, w.obj.z, 0.4, 1)) people++;
-          const h = game.crews.heli;
-          if (h.active !== heli && !lost && lens.sees(h.x, h.z, craftScale(game.hole.r, h.big) * 6, h.y + 3)) fail('helicopter changed', 'heli', h.x, h.z);
-          heli = h.active;
-          // A jump is as bad as a disappearance. Only what tips over the rim may move that fast: the foot of a lamp swings.
-          const track = (o: Obj): void => {
-            const p = last.get(o);
-            if (p && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + (o.arch.h * o.sy) / 2 && Math.hypot(o.x - p.x, o.z - p.z) > 96 * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
-            if (p) {
-              p.x = o.x;
-              p.z = o.z;
-              p.tick = step;
-            } else last.set(o, { x: o.x, z: o.z, tick: step });
-          };
-          for (const k of removed) if (!added.has(k.o)) last.delete(k.o);
-          for (const o of moved) if (last.has(o)) track(o);
-          // Where somebody was put, not where they were made.
-          for (const o of added) Object.assign(last.get(o) ?? {}, { x: o.x, z: o.z });
+  const views = sizes.flatMap(([size, r]) => screens.map(([screen, aspect]) => [size, r, screen, aspect, ZOOM.usual as number] as const));
+  // The same with the camera as far out as it goes.
+  const far = [views[1]!, views[2]!, views[5]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, far out`, aspect, ZOOM.max] as const);
+  // And with a device that changes its mind about how far that is.
+  const torn = [views[3]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, in and out`, aspect, 0] as const);
+  for (const [size, r, screen, aspect, zoom] of [...views, ...far, ...torn]) {
+    test(`${size}, ${screen}`, { timeout: 300_000 }, () => {
+      const added = new Set<Obj>();
+      const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number }[] = [];
+      const last = new Map<Obj, { x: number; z: number; tick: number }>();
+      const moved = new Set<Obj>();
+      let step = 0;
+      const ground: Chunk[] = [];
+      const stage: Stage = {
+        begin: () => undefined,
+        chunkAdded: (c) => void ground.push(c),
+        chunkRemoved: (c) => void ground.push(c),
+        added: (o) => {
+          added.add(o);
+          last.set(o, { x: o.x, z: o.z, tick: 0 });
+        },
+        moved: (o) => void moved.add(o),
+        removed: (o) => {
+          // Never seen by anybody: added and removed in the same step.
+          if (added.delete(o)) return;
+          removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy });
+        },
+      };
+      const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), relaxed: true });
+      // Older builds have no lens of their own.
+      const lens = (game as { lens?: Lens }).lens ?? new Lens();
+      lens.wish = zoom || ZOOM.max;
+      lens.cut(game.hole);
+      lens.follow(game.hole, 0, aspect);
+      game.range = lens.range;
+      game.prepare();
+      // The first step puts traffic in its lanes, before anything is drawn.
+      game.update(DT, 0, 0);
+      added.clear();
+      for (const [o, p] of last) Object.assign(p, { x: o.x, z: o.z });
+      const rng = new Rng(seed * 7 + 1);
+      const found: Record<string, number> = {};
+      const examples: string[] = [];
+      const fail = (what: string, kind: string, x: number, z: number): void => {
+        found[what] = (found[what] ?? 0) + 1;
+        if (examples.length < 12) examples.push(`${game.time.toFixed(2)} s: ${kind} ${what} ${Math.hypot(x - game.hole.x, z - game.hole.z).toFixed(0)} m from the hole`);
+      };
+      const doors: [number, number][] = [];
+      let heli = false;
+      let cars = 0;
+      let people = 0;
+      let turn = 0;
+      let ix = 1;
+      let iz = 0;
+      for (let t = 0; t < SECONDS; t += DT) {
+        if (t >= turn) {
+          const a = rng.range(0, 6.283);
+          ix = Math.cos(a);
+          iz = Math.sin(a);
+          turn = t + rng.range(1.5, 6);
         }
-        const total = Object.values(found).reduce((n, k) => n + k, 0);
-        if (REPORT) appendFileSync(REPORT, `${seed} ${size} ${screen}: ${total} ${JSON.stringify(found)} | in view on average ${(cars / step).toFixed(1)} cars, ${(people / step).toFixed(1)} people | ${examples.slice(0, 4).join('; ')}\n`);
-        else expect(found, examples.join('\n')).toEqual({});
-      });
-    }
+        game.traits.speed = 1.3;
+        game.mass = massFor(r);
+        // The helicopter first, then the cork.
+        game.attention = t < SECONDS / 3 ? 4.5 : 5;
+        const lost = game.crews.lid.phase === 'crash';
+        added.clear();
+        moved.clear();
+        removed.length = ground.length = 0;
+        doors.length = 0;
+        // The largest reach: whatever is pulled in must still go down through the opening.
+        game.gulp();
+        // Things that hatch from something in the picture: passengers from doors and wrecks, lids from the helicopter.
+        const collect = (): void => {
+          for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.openAt >= game.tick - 1) for (let k = 0; k < h.doors; k++) doors.push([h.doorX[k]!, h.doorZ[k]!]);
+          for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
+          for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
+        };
+        if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        game.update(DT, ix, iz);
+        if (game.choice) game.choose(game.choice[0]!);
+        if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
+        lens.follow(game.hole, DT, aspect);
+        game.range += (lens.range - game.range) * 0.05;
+        if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
+        for (const o of added) {
+          if (['lid', 'chopper', 'carrier'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
+          if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
+        }
+        for (const k of removed) {
+          // Down the hole, or too small to be drawn at all.
+          if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
+          if (k.cat === 'people' && hatched(k.x, k.z)) continue;
+          if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
+        }
+        for (const c of ground) if (lens.seesBox(c.cx * CH, c.cz * CH, (c.cx + 1) * CH, (c.cz + 1) * CH, game.world.land.low(c.cx, c.cz), game.world.land.high(c.cx, c.cz))) fail('ground changed', 'chunk', (c.cx + 0.5) * CH, (c.cz + 0.5) * CH);
+        step++;
+        for (const c of game.traffic.cars) if (c.active && lens.sees(c.obj.x, c.obj.z, 1, 1)) cars++;
+        for (const w of game.people.list) if (w.active && lens.sees(w.obj.x, w.obj.z, 0.4, 1)) people++;
+        const h = game.crews.heli;
+        if (h.active !== heli && !lost && lens.sees(h.x, h.z, craftScale(game.hole.r, h.big) * 6, h.y + 3)) fail('helicopter changed', 'heli', h.x, h.z);
+        heli = h.active;
+        // A jump is as bad as a disappearance. Only what tips over the rim may move that fast: the foot of a lamp swings.
+        const track = (o: Obj): void => {
+          const p = last.get(o);
+          if (p && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + (o.arch.h * o.sy) / 2 && Math.hypot(o.x - p.x, o.z - p.z) > 96 * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
+          if (p) {
+            p.x = o.x;
+            p.z = o.z;
+            p.tick = step;
+          } else last.set(o, { x: o.x, z: o.z, tick: step });
+        };
+        for (const k of removed) if (!added.has(k.o)) last.delete(k.o);
+        for (const o of moved) if (last.has(o)) track(o);
+        // Where somebody was put, not where they were made.
+        for (const o of added) Object.assign(last.get(o) ?? {}, { x: o.x, z: o.z });
+      }
+      const total = Object.values(found).reduce((n, k) => n + k, 0);
+      if (REPORT) appendFileSync(REPORT, `${seed} ${size} ${screen}: ${total} ${JSON.stringify(found)} | in view on average ${(cars / step).toFixed(1)} cars, ${(people / step).toFixed(1)} people | ${examples.slice(0, 4).join('; ')}\n`);
+      else expect(found, examples.join('\n')).toEqual({});
+    });
   }
 });
