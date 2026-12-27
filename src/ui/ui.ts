@@ -533,10 +533,11 @@ export class Ui {
     const { air, lid } = g.crews;
     const { siege } = air;
     const on = siege.phase === 'on';
-    if (this.shown['plan'] !== String(on)) {
-      this.shown['plan'] = String(on);
+    const plan = on ? (siege.limit > 0 ? 'decisive' : 'on') : '';
+    if (this.shown['plan'] !== plan) {
+      this.shown['plan'] = plan;
       this.hud.classList.toggle('besieged', on);
-      this.hud.classList.toggle('decisive', on && siege.limit > 0);
+      this.hud.classList.toggle('decisive', plan === 'decisive');
     }
     if (on) {
       const key = `${siege.bites}/${siege.need}`;
