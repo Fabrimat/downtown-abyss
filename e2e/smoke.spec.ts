@@ -43,6 +43,19 @@ async function start(page: Page, query = ''): Promise<void> {
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
 }
 
+/**
+ * Moves on until the hole has eaten something, which is when a new level counts. Run ahead of the
+ * picture, so that it depends neither on the speed of the machine nor on what lies along one street.
+ */
+async function grow(page: Page): Promise<void> {
+  for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'] as const) {
+    await page.keyboard.down(key);
+    await read(page, (a) => a.advance(4, 1 / 30, false));
+    await page.keyboard.up(key);
+    if ((await page.locator('.copy').count()) > 0) return;
+  }
+}
+
 /** Drags one finger, holds it, then runs a check before letting go. */
 async function drag(page: Page, dx: number, dy: number, during: () => Promise<void>): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
@@ -214,9 +227,8 @@ test('hunger can be turned off before a run, and relaxed runs are kept apart', a
 test('levelling up offers three cards', async ({ page }) => {
   await start(page, '&mass=14');
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.mass = 60));
-  await page.keyboard.down('ArrowRight');
-  await expect(page.locator('.copy')).toHaveCount(3, { timeout: 60_000 });
-  await page.keyboard.up('ArrowRight');
+  await grow(page);
+  await expect(page.locator('.copy')).toHaveCount(3);
   await page.locator('.copy').nth(1).tap();
   await expect(page.locator('.copy')).toHaveCount(0);
   expect(await read(page, (a) => a.mode)).toBe('play');
@@ -235,9 +247,8 @@ test('tapping a key while the cards come up does not pick one', async ({ page })
     }).observe(document.body, { childList: true, subtree: true });
     (window as never as { abyss: Hook }).abyss.game.mass = 60;
   });
-  await page.keyboard.down('ArrowRight');
-  await expect(page.locator('.copy').first()).toBeFocused({ timeout: 60_000 });
-  await page.keyboard.up('ArrowRight');
+  await grow(page);
+  await expect(page.locator('.copy').first()).toBeFocused();
   expect(await page.evaluate(() => document.body.dataset['inert'])).toBe('true');
   await expect(page.locator('.copy')).toHaveCount(3);
   await page.keyboard.press('Space');
@@ -247,9 +258,8 @@ test('tapping a key while the cards come up does not pick one', async ({ page })
 test('a run paused behind the cards goes on after picking one', async ({ page }) => {
   await start(page, '&mass=14');
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.mass = 60));
-  await page.keyboard.down('ArrowRight');
-  await expect(page.locator('.copy')).toHaveCount(3, { timeout: 60_000 });
-  await page.keyboard.up('ArrowRight');
+  await grow(page);
+  await expect(page.locator('.copy')).toHaveCount(3);
   await page.evaluate(() => {
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
     document.dispatchEvent(new Event('visibilitychange'));
