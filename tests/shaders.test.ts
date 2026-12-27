@@ -82,6 +82,7 @@ describe('shaders', () => {
 
   test.each([
     ['city', () => materials.cityMaterial()],
+    ['ground', () => materials.groundMaterial()],
     ['figure', () => figures.figureMaterial({} as never)],
   ] as const)('the pixels of the %s read nothing that was not written', (_, make) => {
     const [vertex, pixel] = built(make());

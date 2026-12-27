@@ -502,7 +502,7 @@ export class CityStage implements Stage {
   readonly folk = new Folk((o) => lay(o, this.land));
   private readonly grounds = new Map<number, GroundMesh>();
   private readonly spare: GroundMesh[] = [];
-  private readonly groundMat = groundMaterial();
+  readonly groundMat = groundMaterial();
   readonly chunks = new Set<Chunk>();
   /** Highest land of all chunks, NaN while nobody knows. */
   private peak = NaN;

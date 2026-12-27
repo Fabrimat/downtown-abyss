@@ -575,6 +575,8 @@ vec4 scatter(vec2 p, float cell, float much){
 /** Streets, lawns, squares and water. Detail is drawn by the shader, not by textures. */
 export function groundMaterial(): MeshLambertMaterial {
   const m = new MeshLambertMaterial({ vertexColors: true });
+  // How much of streets and tracks is compiled in, see street.ts.
+  m.defines = { STREET: 2 };
   patch(
     m,
     'ground',
@@ -655,7 +657,7 @@ vec3 glowOut = vec3(0.);
     c *= 1. + (step(.72, tuft) * .1 - step(tuft, .22) * .08) * fine;
   } else if (k == 3) {
     c *= .93 + .1 * broad + (hash12(floor(p * 7.)) - .5) * .07 * fine;
-  } else if (k == 4 && vLook.y < .5) {
+  } else if (k == 4 && PLAIN) {
     vec2 q = p / 1.3;
     vec2 g = abs(fract(q) - .5);
     float line = smoothstep(.5 - .035 - px, .5 - .02, max(g.x, g.y));

@@ -385,7 +385,7 @@ export class View {
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
-    sharpen(q.name);
+    sharpen(q.name, this.stage.groundMat);
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {
       this.renderer.shadowMap.enabled = on;
