@@ -11,7 +11,7 @@ import { TAU, clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH } from './archetypes';
 import type { Target } from './airlift';
-import { Box, cover } from './boxes';
+import { Box, cover, depth } from './boxes';
 import type { Area } from './plan/face';
 import { CH, WATER } from './terrain';
 import type { Guest, Traffic } from './traffic';
@@ -54,6 +54,8 @@ const REST = 38;
 const WILD: ReadonlySet<Area> = new Set<Area>(['fields', 'meadow', 'forest', 'mountain', 'park']);
 const FAN = [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.8, -1.8, 2.6] as const;
 const PACE = 7.5;
+/** What is smaller than this it knocks over instead of going round it. */
+const THIN = 1.1;
 /** Seconds that it looks for a place in the picture. */
 const SHY = 9;
 /** In a relaxed run it comes later and less often, warns for longer and holds for less. */
@@ -273,8 +275,8 @@ export class Field {
         const c = world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
         if (!c) continue;
         for (const o of c.objs) {
-          // It drives through anything low or thin.
-          if (!o || o.state !== State.Still || o.need < 1.1 || o.arch.h * o.sy < 0.9 || o.arch.cat === 'people') continue;
+          // It drives over anything low, and knocks over what is thin.
+          if (!o || o.state !== State.Still || o.need < THIN || o.arch.h * o.sy < 0.9 || o.arch.cat === 'people') continue;
           if (Math.abs(o.x - x) < 22 + o.reach && Math.abs(o.z - z) < 22 + o.reach) near.push(o.x, o.z, (o.arch.cat === 'nature' ? 0.8 : o.reach) + 1.5);
         }
       }
@@ -356,6 +358,7 @@ export class Field {
       o.x = x;
       o.z = z;
     } else rover.v = 0;
+    if (rover.v > 0.2) this.plough(o, Math.sin(rover.yaw), Math.cos(rover.yaw));
     this.stuck = !still && rover.v < 0.4 ? this.stuck + dt : 0;
     o.setYaw(rover.yaw);
     this.world.stage.moved(o);
@@ -370,6 +373,22 @@ export class Field {
     ring.r = h.r * 2 + 4;
     this.reload = 9;
     this.hooks.field('mark', ring.x, ring.z);
+  }
+
+  /** Knocks lamps, bins and the like out of its way, to the side on which they stand. */
+  private plough(o: Obj, fx: number, fz: number): void {
+    const box = cover(o, this.tracks);
+    for (const s of [0, 1, -1]) {
+      const [x, z] = [box.x + fx * box.hd - fz * box.hw * s, box.z + fz * box.hd + fx * box.hw * s];
+      for (const w of this.world.solids.at(x, z)) {
+        const t = w.o;
+        if (t.need >= THIN || t.state !== State.Still || t.arch.cat === 'people' || t.arch.key === 'stake' || depth(box, w) < 0.05) continue;
+        const by = (t.x - o.x) * fz - (t.z - o.z) * fx > 0 ? 1 : -1;
+        this.shove(t, fx * 2 + fz * by * 4, fz * 2 - fx * by * 4);
+        // The list of what stands here is another one now. The next step looks again.
+        return;
+      }
+    }
   }
 
   /** The way around the hole to the closest place in the picture. */

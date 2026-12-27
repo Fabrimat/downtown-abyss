@@ -95,6 +95,18 @@ Buses drive closed lines that the plan lays along larger roads (`plan/buses.ts`)
 
 `lens.ts` holds the camera: the renderer places its camera with it, and the simulation asks it before anything is added or removed. `World.hidden()` is true for places outside the picture with some room to spare. Cars, people, trains, mixers, the helicopter, party guests and leftovers only appear or disappear there; if there is no hidden spot, nothing is spawned. Things may start in view only out of something visible, such as passengers out of a bus. What the hole takes always goes down through the opening: when the solver is full, the things that have fallen deepest make room, and the rest waits its turn at the rim. Kinds of things that have become too small to matter shrink away gradually while the hole grows, instead of switching off. `tests/popin.test.ts` races through the city, gulping all the way, at several sizes and screen shapes and fails if that rule is broken.
 
+### Nothing inside anything else
+
+There is no physics check of everything against everything. Each way in which two things can end up in one place has its own answer:
+
+- **Placing.** `plan/asunder.ts` goes over a finished chunk and moves trees, tables and street furniture out of walls and out of each other, to the closest free place, or turns them. It never leaves anything out and never changes the order, because the number of a thing in its chunk is how a saved city remembers that it was eaten. For the same reason a thing stays in the chunk that it was planned in.
+- **Walls.** `solids.ts` is a grid of everything that stands still. The world writes things down as they come and crosses them out as they go. Every cell knows all that is within 1.5 m of it, so one lookup answers what is in the way at a place. People keep the few walls next to them for some steps, go round them on one side and try the other one after a while.
+- **Appearing.** Whoever appears, gets off or lands after a fall takes the closest free place (`Solids.free`), or waits for the next try.
+- **Letting go.** What the hole pulls may pass through anything. As soon as the hole cannot have it any more, walls hold it and push it out. What has come to rest in a wall slides out of it (`World.ease`).
+- **Each other.** People stand in a row from west to east that is put in order in every step, so looking for neighbours means looking at the next few. Those who are too close step apart, but never onto a road or into a wall. Cars keep apart in `traffic.ts`.
+
+`tests/inside.test.ts` counts pairs by cause: in what the plan has made, and in some minutes of play. `TELL=1` prints the tables.
+
 ### People, buses and trains
 
 `people.ts`, `traffic.ts` and `trains.ts` are state machines that meet in `halts.ts`, and the hole may eat any part of them at any moment. Three rules keep that from ever blocking the city:

@@ -60,11 +60,6 @@ describe.each(SEEDS)('city %i', (seed) => {
       // And whoever has waited for too long, in a street that the hole blocks, gets off and leaves on foot.
       if (c.stuck > 13.9) left++;
       else if (Math.hypot(c.obj.x - game.hole.x, c.obj.z - game.hole.z) > 12) fell++;
-      if (TELL > 2 && c.stuck < 13.9) {
-        const cars = game.traffic.cars.filter((k) => k.active && Math.hypot(k.obj.x - c.obj.x, k.obj.z - c.obj.z) < 9);
-        const lying = game.world.strays.filter((k) => Math.hypot(k.x - c.obj.x, k.z - c.obj.z) < 5);
-        told.push(`FELL ${game.time.toFixed(1)} at ${c.obj.x.toFixed(1)},${c.obj.z.toFixed(1)} v ${c.v.toFixed(1)} off ${c.off.toFixed(2)} dodge ${c.dodge.toFixed(1)} CARS ${cars.map((k) => `${k.obj.arch.key} v ${k.v.toFixed(1)} turn ${k.turn.toFixed(1)} pull ${k.pull.toFixed(2)} same ${k.line === c.line && k.dir === c.dir} deep ${deep(k.obj, c.obj).toFixed(2)} crash ${k.crash.toFixed(1)}`).join('; ')} LYING ${lying.map((k) => `${k.arch.key} ${deep(k, c.obj).toFixed(2)}`).join()}`);
-      }
       if (TELL > 1) told.push(`off${c.obj.arch.key} v ${c.v.toFixed(1)} turn ${c.turn.toFixed(1)} stuck ${c.stuck.toFixed(0)} faced ${c.faced.toFixed(1)} from the hole ${Math.hypot(c.obj.x - game.hole.x, c.obj.z - game.hole.z).toFixed(1)} ${c.line.kind}`);
       release(c, vx, vz);
     };

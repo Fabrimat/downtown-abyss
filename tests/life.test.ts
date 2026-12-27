@@ -362,6 +362,10 @@ describe('bus stops', () => {
           return left.size === waiting.length;
         });
         expect(left.size).toBe(waiting.length);
+        // Every place that is taken belongs to somebody who is still there.
+        let taken = 0;
+        for (const w of game.people.list) if (w.active && w.halt === halt) taken |= 1 << w.place;
+        expect(halt.mask).toBe(taken);
       }
     }
   });
