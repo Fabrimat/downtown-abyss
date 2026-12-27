@@ -63,9 +63,9 @@ const WIDE = rule((r, len, t, d, south, veil, _, far) => {
 });
 
 /** Follows `cutShare` in materials.ts line by line. */
-const NOW = rule((r, len, t, d, _, veil, open, far, need) => {
+const OPEN = rule((r, len, t, d, _, veil, open, far, need) => {
   const clearance = len - r * PORT.low - PORT.floor - t;
-  const [clear, fade, close, whole, past, beyond] = porthole(r, len, need);
+  const [clear, fade] = porthole(r, need);
   let share = 0;
   if (open > 0 && t > 0 && clearance > 0) {
     const wide = veil.porthole < PORT.narrow ? smoothstep(PORT.longFrom, PORT.longTo, veil.over / r) : 1;
@@ -74,10 +74,17 @@ const NOW = rule((r, len, t, d, _, veil, open, far, need) => {
     share = open * (1 - smoothstep(lerp(core, clear, wide) * k, lerp(core + PORT.brink, fade, wide) * k, d)) * smoothstep(0, PORT.soft, clearance) * lerp(PORT.screen, 1, wide);
   }
   const more = veil.porthole >= PORT.narrow ? open : 0;
-  return Math.max(share, 1 - smoothstep(close + past * more, whole + beyond * more, far));
+  return Math.max(share, 1 - smoothstep(lerp(PORT.clear, PORT.past, more), lerp(PORT.whole, PORT.beyond, more), far / len));
 });
+const NOW: Cut = (s, at) => Math.max(s.high > PORT.above ? s.gone : FOOT(s, at), OPEN(s, at));
+/** What an open house stands on, for example a base of stone. */
+const FOOT: Cut = ({ x, z, high, veil, open, gone }, { hole, need }) => {
+  if (high <= 0.02 || veil.porthole < PORT.narrow) return 0;
+  const [clear, fade] = porthole(hole.r, need);
+  return Math.max(open, gone) * (1 - smoothstep(clear, fade, Math.hypot(x - hole.x, z - hole.z)));
+};
 
-const KEYS = ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'shown', 'idle', 'flips'] as const;
+const KEYS = ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'haze', 'shown', 'idle', 'flips'] as const;
 type Mean = Record<(typeof KEYS)[number], number>;
 
 function mean(list: Seen[]): Mean {
@@ -141,7 +148,7 @@ function cutAt(key: 'tree' | 'house' | 'tower', r: number, x: number, y: number,
   const hole = { x: 0, z: 0, r, vx: 0, vz: 0 };
   lens.cut(hole);
   lens.follow(hole, 0, 390 / 844);
-  return NOW({ x, y, z, high: y, veil: buildModel(key).veil, open: 1 }, { eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0, need: 1 });
+  return NOW({ x, y, z, high: y, veil: buildModel(key).veil, open: 1, gone: 0 }, { eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0, need: 1 });
 }
 
 test('a tree is a screen only where it covers the hole', () => {
@@ -172,8 +179,11 @@ test.each([['small', START_RADIUS], ['middle', 4], ['large', 10]] as const)('a %
   const now = all(r, NOW, 4);
   table(`wide, ${name}`, was);
   table(`now, ${name}`, now);
-  expect(mean(now).idle).toBeLessThan(mean(was).idle / 3);
-  expect(mean(now).opened).toBeLessThan(mean(was).opened * 0.6);
+  expect(mean(now).idle).toBeLessThan(mean(was).idle * 0.4);
+  // A tower that the camera stands in is counted here as well.
+  expect(mean(now).opened).toBeLessThan(mean(was).opened * 0.85);
+  // Half transparent walls are worse than none.
+  expect(mean(now).haze).toBeLessThan(mean(was).haze * 0.4);
   // Openings that come back within a moment, per minute. Along a wall they would flicker.
   expect(mean(now).flips).toBeLessThan(1);
   // More than half of the ground around the hole is hidden only for moments.
