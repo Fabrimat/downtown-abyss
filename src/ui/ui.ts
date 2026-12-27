@@ -1223,7 +1223,7 @@ export class Ui {
     this.keyboard = true;
     const on = (what: string): boolean => e.target instanceof Element && e.target.matches(what);
     const press = (e.key === 'Enter' || e.key === ' ') && on(':is(button,summary,input):not([type="text"])');
-    const move = /^Arrow/.test(e.key) && on(':is(input,.copy):not([type="text"])');
+    const move = /^(Arrow|Home$|End$)/.test(e.key) && on(':is(input,.copy,[role="tab"]):not([type="text"])');
     if (e.key === 'Tab' || press || move) {
       this.walking = true;
       this.screen.classList.remove('still');
@@ -1246,6 +1246,8 @@ export class Ui {
     if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again')?.click();
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (n >= 0) cards[n]?.click();
+    // From here a key goes from card to card, so whoever presses it has to see where it is.
+    if (/^Arrow/.test(e.code)) this.screen.classList.remove('still');
     const at = [...cards].indexOf(document.activeElement as HTMLButtonElement);
     if (e.code === 'ArrowRight' || e.code === 'ArrowDown') cards[(at + 1) % cards.length]!.focus();
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') cards[(at + cards.length - 1) % cards.length]!.focus();

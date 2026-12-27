@@ -9,7 +9,8 @@ import { WORLD } from '../src/save';
 
 interface Hook {
   mode: string;
-  game: { score: number; wear(worn: [string, number][]): void };
+  advance(s: number, dt?: number, draw?: boolean): void;
+  game: { score: number; mass: number; wear(worn: [string, number][]): void };
 }
 
 const shots = process.env['SHOTS'] !== undefined;
@@ -84,6 +85,26 @@ for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768], 
       await page.keyboard.press(key);
       await expect.poll(() => mode(page)).toBe('play');
     }
+
+    // The cards come up while the mouse steers: the first arrow goes to a card, and has to show to which.
+    const cards = page.locator('.copy');
+    await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.mass *= 4));
+    for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
+      if ((await cards.count()) > 0) break;
+      await page.keyboard.down(key);
+      await page.evaluate(() => (window as never as { abyss: Hook }).abyss.advance(4, 1 / 30, false));
+      await page.keyboard.up(key);
+    }
+    await expect(cards).toHaveCount(3);
+    await page.waitForTimeout(600);
+    const marked = (): Promise<boolean> => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle !== 'none');
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect(page.locator('.screen')).toHaveClass(/still/);
+    await page.keyboard.press('ArrowRight');
+    await expect(cards.first()).toBeFocused();
+    expect.soft(await marked(), 'the card that an arrow went to is marked').toBe(true);
+    await page.keyboard.press('Enter');
+    await expect(cards).toHaveCount(0);
 
     // With the mouse.
     await page.locator('.round.pause').click();
