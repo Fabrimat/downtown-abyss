@@ -276,7 +276,8 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
       if (k > 0) g.ball(x, at(x) - 0.14, 0, 0.13, 0.15, 0.13, [LIGHT, 0xffb46b, LIGHT, 0xff9aa2][k % 4]!, 0, LAMP);
     }
   },
-  pizza: (g) => pie(g, 0, 0, 0, 0.55),
+  // On its board, clear of the soft patches on the ground.
+  pizza: (g) => pie(g.cyl(0, 0, 0, 0.6, 0.6, 0.055, 12, 0xa9764a), 0, 0.055, 0, 0.55),
   doughnut: (g) => doughnut(g, 0, 0.16, 0, 0.36),
   burger: (g) => bun(g, 0, 0, 0, 0.42),
   gelato: (g) => cornet(g, 0, 0, 0, 0.24),
