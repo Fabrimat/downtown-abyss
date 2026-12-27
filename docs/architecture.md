@@ -9,6 +9,7 @@ src/render    draws a running game with three.js
 src/audio     which sounds are played, when and how loud
 src/ui        menus and heads-up display, plain DOM
 src/main.ts   wires everything together and runs the frame loop
+src/dev       developer tools, only loaded with ?dev, see tools.md
 ```
 
 `src/sim` never imports three.js or touches the DOM. It runs in Node, which is how the unit tests and the balance test play whole runs in seconds.
