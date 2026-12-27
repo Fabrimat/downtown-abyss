@@ -557,7 +557,8 @@ function counters(seed: number): [number, number] {
         const n = items.filter((q) => sellerNear([[q]], q.x, q.z) && Math.hypot(q.x - it.x, q.z - it.z) < 14).length - Math.hypot(it.x, it.z) / CH / 4;
         if (n > most) {
           most = n;
-          best = [it.x, it.z + 3];
+          // The hole stays that far away, or everybody would run and drop what they eat.
+          best = [it.x, it.z + 10];
         }
       }
     }
