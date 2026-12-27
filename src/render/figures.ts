@@ -404,6 +404,7 @@ attribute vec4 aDye1;
 attribute vec4 aDye2;
 uniform highp sampler2D uDyes;
 flat varying vec3 vSee;
+flat varying float vOpen;
 varying vec3 vWPos;
 varying float vHigh;
 varying vec3 vFacade;
@@ -423,6 +424,7 @@ void main(){
   vGlow = d == ${SCREEN} ? 4. : 0.;
   // Nobody is large enough to hide the hole.
   vSee = vec3(0.);
+  vOpen = 0.;
   vSeed = 0.;
   // No leaves, and people shake the snow off.
   vLeaf = 1.;
