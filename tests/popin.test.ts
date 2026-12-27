@@ -47,6 +47,14 @@ test('a pause does not hurry a camera that is on its way', () => {
   expect(lens.dist / before).toBeCloseTo(ZOOM.max / ZOOM.usual, 2);
 });
 
+/** Is this place within the walls of a building? */
+function inside(o: Obj, x: number, z: number): boolean {
+  const yaw = 2 * Math.atan2(o.qy, o.qw);
+  const [dx, dz] = [x - o.x, z - o.z];
+  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
+  return Math.abs(dx * c - dz * s) < o.arch.w / 2 - 0.5 && Math.abs(dx * s + dz * c) < o.arch.d / 2 - 0.5;
+}
+
 /** Everything that opens the ground elsewhere, pulls from far away or throws the hole about. */
 const MUTANT: [string, number][] = [
   ...['legs', 'octane', 'ice', 'runup', 'grin', 'pup', 'seam', 'trap', 'cone', 'echo', 'tremor', 'finale', 'hiccups', 'rot', 'crowd'].map((id): [string, number] => [id, 2]),
@@ -195,14 +203,17 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
+        // Down the stairs of a station or under the roof of its hall, and up from there.
+        const indoors = (x: number, z: number): boolean =>
+          [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => game.world.chunkAt(x + i * 12, z + j * 12)?.objs.some((o) => o && ((o.arch.key === 'stairs' && Math.hypot(o.x - x, o.z - z) < 2) || (o.arch.key === 'terminus' && inside(o, x, z))))));
         for (const o of added) {
-          if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
+          if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && (hatched(o.x, o.z) || indoors(o.x, o.z)))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }
         for (const k of removed) {
           // Down the hole, or too small to be drawn at all.
           if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
-          if (k.cat === 'people' && hatched(k.x, k.z)) continue;
+          if (k.cat === 'people' && (hatched(k.x, k.z) || indoors(k.x, k.z))) continue;
           if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
         }
         for (const c of ground) if (lens.seesBox(c.cx * CH, c.cz * CH, (c.cx + 1) * CH, (c.cz + 1) * CH, game.world.land.low(c.cx, c.cz), game.world.land.high(c.cx, c.cz))) fail('ground changed', 'chunk', (c.cx + 0.5) * CH, (c.cz + 0.5) * CH);

@@ -68,8 +68,8 @@ export class Walker {
   timer = 0;
   /** Platform underfoot, and the height it gives. */
   deck: Halt | null = null;
-  /** Goes down the stairs of a station, or into its hall, and is gone. */
-  under = false;
+  /** On the way down the stairs of this station, or into its hall, and then gone. */
+  under: Halt | null = null;
   base = 0;
   /** Is somebody on asphalt or rails? Refreshed in every step. */
   exposed = false;
@@ -375,7 +375,7 @@ export class People {
       if (!at) return this.goHome(w);
       w.mode = 'walk';
       w.obj.act = Act.Free;
-      w.under = true;
+      w.under = h;
       w.via.length = 0;
       [w.tx, w.tz] = at;
       return;
@@ -416,8 +416,11 @@ export class People {
     // Stairs stand on the platform, the hall behind its end.
     for (const d of [0, 7 * f]) {
       const [px, pz] = [x + h.ux * d, z + h.uz * d];
-      const found = this.world.chunkAt(px, pz)?.objs.some((o) => o && (o.arch === ARCH.stairs || o.arch === ARCH.terminus) && Math.hypot(o.x - px, o.z - pz) < 9);
-      if (found) return [x - h.ux * f * 1.2, z - h.uz * f * 1.2];
+      const found = this.world.chunkAt(px, pz)?.objs.find((o) => o && (o.arch === ARCH.stairs || o.arch === ARCH.terminus) && Math.hypot(o.x - px, o.z - pz) < 9);
+      if (!found) continue;
+      // Well under the roof of the hall, not in front of it.
+      const on = found.arch === ARCH.stairs ? h.way - f * 1.2 : (found.x - h.x) * h.ux + (found.z - h.z) * h.uz - f * 3.5;
+      return [h.x + h.ux * on, h.z + h.uz * on];
     }
     return null;
   }
@@ -497,7 +500,7 @@ export class People {
     // Nobody is afraid of this hole. Their bus is gone, so they walk.
     if (this.r < 0) return this.walkOn(w);
     w.mode = 'flee';
-    w.under = false;
+    w.under = null;
     w.timer = time;
     w.friend = null;
     w.obj.act = Act.Flee;
@@ -605,7 +608,7 @@ export class People {
     w.line = w.over = null;
     w.halt = null;
     w.deck = null;
-    w.under = false;
+    w.under = null;
     w.base = 0;
     w.dash = false;
     w.timer = 0;
@@ -1095,6 +1098,8 @@ export class People {
         }
         if (w.mode === 'board') return this.enter(w);
         if (w.under) {
+          // Gone in the meantime, stairs and all.
+          if (!this.way(w.under)) return this.goHome(w);
           this.release(w);
           this.world.destroy(o);
           return;
@@ -1319,7 +1324,7 @@ export class People {
 
   /** After running away, walk back to the closest street. */
   private goHome(w: Walker): void {
-    w.under = false;
+    w.under = null;
     const o = w.obj;
     this.unqueue(w);
     const line = this.road(o.x, o.z);
