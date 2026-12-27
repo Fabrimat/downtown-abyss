@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { tune } from '../scripts/tuning';
+import { tune, tuning } from '../scripts/tuning';
 import type * as ActionsModule from '../src/dev/actions';
 import type * as GroupsModule from '../src/dev/groups';
 import type * as NumbersModule from '../src/dev/numbers';
@@ -97,6 +97,15 @@ describe('the copy with numbers that can be changed', () => {
     expect(titleOf(d('sim/rules START_RADIUS'))).toBe('Start radius');
     expect(matches(d('sim/rules START_RADIUS'), ['hole', 'radius'])).toBe(true);
     expect(matches(d('sim/rules START_RADIUS'), ['tug'])).toBe(false);
+  });
+});
+
+describe('reading files', () => {
+  it('stays inside the source of the game', () => {
+    const load = tuning().load as unknown as (id: string) => { code: string } | null;
+    const root = process.cwd().replaceAll('\\', '/');
+    expect(load(`${root}/src/sim/rules.ts?tune`)?.code).toContain('$tune');
+    for (const id of ['/etc/passwd', `${root}/package.json`, `${root}/vite.config.ts`, `${root}/src/../vite.config.ts`, `${root}/src/ui/style.css`, `${root}/src/sim/rules.ts?tune`]) expect(load(`${id}?tune`), id).toBeNull();
   });
 });
 
