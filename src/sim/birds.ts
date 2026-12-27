@@ -16,6 +16,14 @@ const LOOK = 0.12;
 const FLIGHT = 5;
 /** Radians per second around the circle. */
 const PACE = 1.05;
+/** Metres per second at which the way down gets longer when the post is gone. */
+const SINK = 2;
+
+/** Is the post still there that comes before this bird? */
+function perched(c: Chunk, index: number): boolean {
+  const post = c.objs[index - 1];
+  return post?.arch === ARCH.post && post.state === State.Still;
+}
 
 class Flight {
   active = false;
@@ -79,7 +87,7 @@ export class Birds {
           const o = c.objs[k];
           if (!o || o.state !== State.Still || !BIRDS.has(o.arch.key)) continue;
           const d = Math.hypot(o.x - x, o.z - z);
-          if (d < (k % 3 === 0 && o.y === 0 ? late : reach)) this.start(o, c, k, x, z);
+          if (d < (k % 3 === 0 && o.y === 0 ? late : reach) || (o.y > 0 && !perched(c, k))) this.start(o, c, k, x, z);
         }
       }
     }
@@ -125,6 +133,7 @@ export class Birds {
       return;
     }
     f.t += dt;
+    if (f.y > 0 && !perched(f.chunk, f.index)) f.y = Math.max(0, f.y - SINK * dt);
     // Slowly at first: a heavy start.
     f.a += PACE * dt * clamp(0.25 + f.t * 0.9, 0, 1);
     const round = 2 * Math.PI;
@@ -159,9 +168,7 @@ export class Birds {
     f.active = false;
     o.x = f.x;
     o.z = f.z;
-    // Its post may be gone by now.
-    const post = f.chunk.objs[f.index - 1];
-    o.y = f.y > 0 && post?.arch === ARCH.post && post.state === State.Still ? f.y : 0;
+    o.y = f.y;
     o.sx = f.wings;
     o.sy = 1;
     o.state = State.Still;

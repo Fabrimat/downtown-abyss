@@ -1,5 +1,5 @@
 /** Streams chunks around the hole and owns every object in the city. */
-import type { Archetype } from './archetypes';
+import { BIRDS, type Archetype } from './archetypes';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Tile } from './plan/chunk';
@@ -325,7 +325,8 @@ export class World {
       const it = data.items[i]!;
       const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
       o.riders = it.riders ?? 0;
-      if (it.y) {
+      // A bird comes right after its post. Without the post it is on the water.
+      if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {
         o.y = it.y;
         this.stage.moved(o);
       }

@@ -7,7 +7,7 @@ import { AFLOAT, ARCH, BIRDS, FLAT, type ArchKey } from '../src/sim/archetypes';
 import type { Boat } from '../src/sim/boats';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { WATER } from '../src/sim/terrain';
-import { State, type Obj } from '../src/sim/world';
+import { State, type Chunk, type Obj } from '../src/sim/world';
 import { massFor, waters, type Waters } from './places';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [7, 2, 11];
@@ -234,6 +234,46 @@ describe('birds on the water', () => {
     }
     expect(flown).toBeGreaterThan(5);
     expect(flights).toBeGreaterThan(0);
+  });
+
+  /** Gulls on a post, as pairs of post and bird. */
+  const perched = (game: Game): { c: Chunk; k: number }[] => [...game.world.chunks.values()].flatMap((c) => c.data.floats.filter((k) => c.objs[k] && c.objs[k].arch === ARCH.gull && c.objs[k].y > 0).map((k) => ({ c, k })));
+
+  test('do not hang in the air when their post has been eaten', () => {
+    const places = [7, 2, 11].flatMap((seed) => Object.values(waters(seed)).map((at) => ({ seed, at })));
+    const place = places.find(({ seed, at }) => perched(afloat(seed, ...at, 2)).length > 1)!;
+    const [x, z] = place.at;
+    const game = afloat(place.seed, x, z, 2);
+    calm(game);
+    const [first, second] = perched(game);
+    // The one is disturbed, and comes down to the water without a jump.
+    const o = first!.c.objs[first!.k]!;
+    game.world.destroy(first!.c.objs[first!.k - 1]!);
+    const env = { x: o.x + 2.2, z: o.z, r: 2 };
+    for (let k = 0; k < 90; k++) game.birds.update(STEP, env);
+    env.x += 25;
+    let last = o.y;
+    for (let k = 0; k < 30 * 30; k++) {
+      game.birds.update(STEP, env);
+      expect(Math.abs(o.y - last)).toBeLessThan(0.5);
+      last = o.y;
+    }
+    expect(o.y).toBe(0);
+    // The other comes back together with its chunk.
+    const { c, k } = second!;
+    game.world.destroy(c.objs[k - 1]!);
+    // Chunks stay for as long as the camera sees them.
+    const go = (to: number): void => {
+      game.hole.x = to;
+      for (let i = 0; i < 90; i++) look(game, STEP);
+      game.world.stream(to, z, 110, Infinity);
+    };
+    go(x + 1000);
+    expect(game.world.chunks.has(c.key)).toBe(false);
+    go(x);
+    const back = game.world.chunks.get(c.key)!;
+    expect(back.objs[k - 1]).toBeNull();
+    expect(back.objs[k]!.y).toBe(0);
   });
 
   test('can be caught by a hole that is quick', () => {

@@ -179,7 +179,9 @@ export class Boats {
       const far = Math.hypot(dx, dz);
       const leaving = dx * Math.sin(b.yaw) + dz * Math.cos(b.yaw) > 0;
       const lost = b.idle > PATIENCE * 3;
-      if ((far > (leaving ? env.range * 0.95 + 8 : env.range * 1.2 + 16) || lost) && this.world.hidden(o.x, o.z, b.r, o.arch.h)) {
+      // Nobody sees an animal that is stuck in a pit below the surface.
+      const sunk = b.idle > PATIENCE && o.y < -1;
+      if ((far > (leaving ? env.range * 0.95 + 8 : env.range * 1.2 + 16) || lost || sunk) && (sunk || this.world.hidden(o.x, o.z, b.r, o.arch.h))) {
         this.world.destroy(o);
         b.active = false;
       } else alive++;
