@@ -27,6 +27,7 @@ import {
   canSwallow,
   climb,
   drainRate,
+  steady,
   feedOf,
   massForLevel,
   massOf,
@@ -160,6 +161,8 @@ export interface GameOptions {
   density?: number;
   /** No hunger: the run goes on until the player ends it. */
   relaxed?: boolean;
+  /** Off: no mutation is ever offered. Can be changed during the run. */
+  cards?: boolean;
   /** Season at the start. Long runs pass on to the next one. */
   season?: Season;
 }
@@ -263,6 +266,12 @@ export class Game {
   choice: Mutation[] | null = null;
   /** The cards on offer are a gift, not a new level. */
   gifted = false;
+  /** New levels come with cards to pick from. */
+  cards: boolean;
+  /** Nothing has ever been picked: the hole is still the one it started as. */
+  pure = true;
+  /** Mutations it could have had and went without. */
+  without = 0;
   /** How often the cards may be dealt again. */
   rerolls = 1;
   private gifts = 0;
@@ -298,6 +307,7 @@ export class Game {
   constructor(opts: GameOptions) {
     this.seed = opts.seed;
     this.relaxed = opts.relaxed ?? false;
+    this.cards = opts.cards ?? true;
     this.hooks = opts.hooks ?? NO_HOOKS;
     this.density = opts.density ?? 1;
     this.rng = new Rng(hash(opts.seed, 99));
@@ -569,6 +579,7 @@ export class Game {
   wear(owned: Iterable<readonly [string, number]>): void {
     this.owned.clear();
     for (const [id, n] of owned) this.owned.set(id, n);
+    if (this.owned.size > 0) this.pure = false;
     this.traits = traitsOf(this.owned);
     this.organs.refit();
   }
@@ -579,10 +590,38 @@ export class Game {
     this.choice = null;
     if (m.treat) treat(this, m);
     else this.wear([...this.owned, [m.id, (this.owned.get(m.id) ?? 0) + 1]]);
-    this.hunger = Math.min(100, this.hunger + 12);
+    this.cleared();
+  }
+
+  /** Takes none of them, which costs nothing. */
+  decline(): void {
+    if (!this.choice) return;
+    this.choice = null;
+    this.without++;
+    this.cleared();
+  }
+
+  /** Turns the cards of this run off, those on the table included, or on again. */
+  deals(on: boolean): void {
+    this.cards = on;
+    if (!on) this.decline();
+  }
+
+  private abstain(): void {
+    this.without++;
+    this.snack();
+  }
+
+  private cleared(): void {
+    this.snack();
     this.gifted = false;
     this.checkLevel();
     this.unwrap();
+  }
+
+  /** What every new level brings, with or without a mutation. */
+  private snack(): void {
+    this.hunger = Math.min(100, this.hunger + 12);
   }
 
   /** Advances the run. (ix, iz) is the wanted direction, with a length of at most 1. */
@@ -912,16 +951,19 @@ export class Game {
   }
 
   private checkLevel(): void {
-    if (this.choice || this.over || this.mass < massForLevel(this.level + 1)) return;
-    this.level++;
-    this.choice = this.deal();
-    this.hooks.levelUp(this.level);
+    while (!this.choice && !this.over && this.mass >= massForLevel(this.level + 1)) {
+      this.level++;
+      if (this.cards) this.choice = this.deal();
+      else this.abstain();
+      this.hooks.levelUp(this.level);
+    }
   }
 
   /** Offers a card that was earned some other way, once no others are on the table. */
   private unwrap(): void {
     if (this.gifts === 0 || this.giftWait > 0 || this.choice || this.over) return;
     this.gifts--;
+    if (!this.cards) return this.abstain();
     this.choice = this.deal();
     this.gifted = true;
     this.hooks.gift();
@@ -930,7 +972,7 @@ export class Game {
   private live(dt: number): void {
     const wasClosing = this.hunger <= 0;
     if (this.relaxed) this.hunger = 100;
-    else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain, this.night) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
+    else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain * steady(this.without), this.night) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
     if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {
       if (!wasClosing) this.hooks.closing(true);

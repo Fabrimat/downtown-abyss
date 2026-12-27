@@ -40,6 +40,7 @@ exports[`permits > the ids and steps that were released stay as they are 1`] = `
   "peckish": "1",
   "people": "50 1000 10000 50000",
   "plug": "1 10 40",
+  "pure": "1",
   "return": "1 10 50",
   "score": "10000 250000 3000000 20000000",
   "sea": "1",

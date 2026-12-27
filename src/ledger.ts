@@ -201,6 +201,7 @@ export class Ledger {
         this.add('saved');
       }
     }
+    if (g.pure && g.corks > 0) this.best('pure', 1);
     let owned = 0;
     let full = 0;
     for (const m of MUTATIONS) {

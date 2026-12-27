@@ -128,6 +128,8 @@ const EARN: Record<string, (d: Desk) => void> = {
   lid: (d) => d.ledger.hooked(false),
   helicopter: (d) => void (d.game.downs = 50),
   cork: (d) => void (d.game.corks = 20),
+  // Nothing was ever worn.
+  pure: (d) => void (d.game.corks = 1),
   clean: (d) => [4, 3, 2].forEach((n) => d.ledger.attention(n)),
   mutant: (d) => {
     for (const m of MUTATIONS) d.game.owned.set(m.id, m.max);

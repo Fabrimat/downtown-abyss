@@ -407,7 +407,7 @@ function boot(): void {
   const newGame = (seed: number, relaxed: boolean, x?: number, z?: number, mass?: number): void => {
     view.stage.clear();
     shown = planned();
-    game = new Game({ seed, stage: view.stage, hooks, relaxed, season: shown, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+    game = new Game({ seed, stage: view.stage, hooks, relaxed, season: shown, cards: save.settings.cards, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
     game.crowd = level().crowd;
     game.lens.wish = distance();
     view.reset(game);
@@ -478,7 +478,7 @@ function boot(): void {
     mode = 'paused';
     input.enable(false);
     sound.run(false);
-    if (!game.choice) ui.paused(game.owned);
+    if (!game.choice) ui.paused(game);
   };
 
   const resume = (): void => {
@@ -574,6 +574,17 @@ function boot(): void {
   const installer = new Installer();
   updater.copy.changed = installer.changed = () => ui.offlineChanged();
 
+  /** The cards have been answered: the next ones, or on with the run. */
+  const answered = (): void => {
+    // The run may have been paused behind the cards, for example by a phone call.
+    if (mode === 'paused') resume();
+    else if (game.choice) ui.choose(game);
+    else {
+      ui.close();
+      canvas.focus();
+    }
+  };
+
   const ui = new Ui(
     app,
     {
@@ -600,13 +611,19 @@ function boot(): void {
         sound.play('stamp');
         if (!m.treat) change(m.id as MutationId);
         game.choose(m);
-        // The run may have been paused behind the cards, for example by a phone call.
-        if (mode === 'paused') resume();
-        else if (game.choice) ui.choose(game);
-        else {
-          ui.close();
-          canvas.focus();
-        }
+        answered();
+      },
+      stay: () => {
+        sound.play('back');
+        game.decline();
+        answered();
+      },
+      cards: (on) => {
+        const open = game.choice !== null;
+        game.deals(on);
+        if (!open) return;
+        answered();
+        ui.notice('No more cards in this run', 'The pause menu brings them back');
       },
       reroll: () => {
         if (!game.reroll()) return;

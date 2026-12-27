@@ -1647,6 +1647,18 @@ select {
   color: var(--ink);
 }
 
+.others {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+}
+
+.enough {
+  min-height: 2.75rem;
+  color: var(--chalk);
+}
+
 .again {
   display: grid;
   grid-template-columns: auto auto;

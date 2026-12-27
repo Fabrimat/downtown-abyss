@@ -30,6 +30,8 @@ export interface Settings {
   distance: number;
   /** Off means a relaxed run: no hunger and no end. */
   hunger: boolean;
+  /** Off means a run without mutations: no cards at a new level. */
+  cards: boolean;
   /** Season of the next run: the one after the last, or always the same. */
   season: 'next' | Season;
   city: string;
@@ -80,7 +82,7 @@ export interface Save {
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, season: 'next', city: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, cards: true, season: 'next', city: '' },
     records: [],
     relaxed: [],
     totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
@@ -146,6 +148,7 @@ export function parseSave(raw: string | null): Save {
     bigText: bool(s['bigText'], d.settings.bigText),
     distance: num(s['distance'], d.settings.distance, ZOOM.min, ZOOM.max),
     hunger: bool(s['hunger'], d.settings.hunger),
+    cards: bool(s['cards'], d.settings.cards),
     season: oneOf(s['season'], ['next', ...SEASONS], 'next'),
     city: text(s['city'], 24),
   };

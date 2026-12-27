@@ -31,6 +31,10 @@ export function feedOf(need: number, radius: number, worth = 1): number {
   return clamp(9.5 * Math.pow(ratio, 1.7) * Math.sqrt(worth), 0, 30);
 }
 
+/** A hole that stays as it is gets used to itself: every mutation it goes without slows its hunger by this much. */
+const STEADY = 0.05;
+export const steady = (without: number): number => 1 / (1 + STEADY * without);
+
 /** Percentage points of hunger lost per second. Rises forever, so every run ends one day. */
 export function drainRate(seconds: number, drain = 1, night = 0): number {
   return (1.9 + seconds / 115 + (seconds / 460) ** 2 + (seconds / 900) ** 3) * drain * (1 + 0.2 * night);
