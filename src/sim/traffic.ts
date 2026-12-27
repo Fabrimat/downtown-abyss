@@ -747,15 +747,17 @@ export class Traffic {
     const { x, z } = c.box;
     for (const o of this.cars) {
       if (o === c || !o.active) continue;
+      // Whoever turns round swings out, and waits for those who come past.
+      const past = c.swing > 0 && o.swing <= 0 && o.v > 0.5;
       // Those who come towards each other share the distance between them.
-      const facing = o.v > 0.5 && o.gear * c.gear * (o.box.fx * c.box.fx + o.box.fz * c.box.fz) < -0.5;
-      const r = (facing ? far * 2 : far) + o.box.hd + o.box.hw;
+      const facing = !past && o.v > 0.5 && o.gear * c.gear * (o.box.fx * c.box.fx + o.box.fz * c.box.fz) < -0.5;
+      const r = (facing ? far * 2 : far) + o.box.hd + o.box.hw + (past ? o.v * MOMENT : 0);
       const dx = o.box.x - x;
       const dz = o.box.z - z;
       if (dx > r || dx < -r || dz > r || dz < -r) continue;
       // Not everybody looks where a light is missing.
       if (c.blind && c.turn >= 0 && o.line !== c.line) continue;
-      const g = facing ? this.until(c, o.box, looks * 2) / 2 : this.until(c, o.box, looks);
+      const g = facing ? this.until(c, o.box, looks * 2) / 2 : this.until(c, past ? this.passing(o) : o.box, looks);
       if (g >= gap) continue;
       gap = g;
       c.foe = o;
