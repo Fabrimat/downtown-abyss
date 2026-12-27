@@ -776,7 +776,7 @@ export class Ui {
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'bigText' | 'hunger', changed: () => void): HTMLInputElement {
+  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger', changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -998,7 +998,7 @@ export class Ui {
       });
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'bigText' | 'hunger', note = ''): void => line(label, this.toggle(key, commit), note);
+    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger', note = ''): void => line(label, this.toggle(key, commit), note);
     toggle('Hunger', 'hunger', 'Off for a relaxed run: you never starve and nobody fills you in. Applies to the next run');
     const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): void => {
       const i = el('select');
@@ -1022,6 +1022,7 @@ export class Ui {
     toggle('Screen shake', 'shake');
     choice('Motion', s.motion, [['auto', 'Same as device'], ['reduced', 'Reduced'], ['full', 'Full']], (v) => (s.motion = v), 'Reduced also stops shaking and bobbing');
     toggle('Signs over food', 'marks', 'An arrow fits, a cross is too big');
+    toggle('Mutations on the hole', 'charms', 'Shows what you wear around the rim. The pause menu always lists it');
     toggle('Larger text', 'bigText');
     choice('Graphics', s.quality, [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], (v) => {
       s.quality = v;

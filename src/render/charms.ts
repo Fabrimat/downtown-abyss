@@ -2,6 +2,9 @@
  * How mutations look. Every one that does not already change the ground leaves something on
  * the rim: a charm standing around it, or a part that goes all the way round or points where
  * the hole is going. Whatever is worn is merged into two meshes, however much it is.
+ *
+ * All of this is off unless the settings say otherwise. Only the third eye is always there, because the
+ * player has to see what it looks at.
  */
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, SphereGeometry, type Material } from 'three';
 import { TAU, clamp, damp } from '../core/math';
@@ -228,6 +231,7 @@ export class Charms {
   /** What it is dressed for. */
   private organs: Organs | null = null;
   private fits = 0;
+  private full = false;
   private fresh = 0;
   private stretch = 0;
 
@@ -240,14 +244,14 @@ export class Charms {
     }
   }
 
-  private dress(game: Game): void {
+  private dress(game: Game, full: boolean): void {
     const { level } = game.organs;
     const round = new Geo();
     const parts: Part[] = [{ g: round, x: 0, z: 0, s: 1 }];
     const front = new Geo();
     for (const m of MUTATIONS) {
       const id = m.id as MutationId;
-      if (!level[id]) continue;
+      if (!full || !level[id]) continue;
       ROUND[id]?.(round, level[id]);
       AHEAD[id]?.(front);
       const charm = CHARMS[id];
@@ -270,8 +274,8 @@ export class Charms {
       p.z = Math.sin(a) * CHARM_AT;
       p.s = Math.max(0.8, (CHARM_SIZE * apart) / 0.48);
     });
-    if (level.crowd) for (const s of [-1, 1]) round.ball(s * 0.24, 0.12, 1.08, 0.28, 0.13, 0.12, 0x4a3428).ball(s * 0.52, 0.2, 1.08, 0.13, 0.08, 0.08, 0x4a3428).ball(s * 0.62, 0.3, 1.08, 0.07, 0.07, 0.06, 0x4a3428);
-    if (level.tongue) round.box(0.3, -0.02, 1.15, 0.36, 0.05, 0.62, PINK).ball(0.3, 0.005, 1.46, 0.18, 0.05, 0.16, PINK).box(0.3, 0.03, 1.12, 0.03, 0.012, 0.5, 0xd85f80);
+    if (full && level.crowd) for (const s of [-1, 1]) round.ball(s * 0.24, 0.12, 1.08, 0.28, 0.13, 0.12, 0x4a3428).ball(s * 0.52, 0.2, 1.08, 0.13, 0.08, 0.08, 0x4a3428).ball(s * 0.62, 0.3, 1.08, 0.07, 0.07, 0.06, 0x4a3428);
+    if (full && level.tongue) round.box(0.3, -0.02, 1.15, 0.36, 0.05, 0.62, PINK).ball(0.3, 0.005, 1.46, 0.18, 0.05, 0.16, PINK).box(0.3, 0.03, 1.12, 0.03, 0.012, 0.5, 0xd85f80);
     if (eye) round.cyl(0, 0, -1.5, 0.07, 0.05, 0.2, 8, 0x6e3b4e).ball(0, 0.36, -1.5, 0.2, 0.19, 0.17, BONE);
     for (const [mesh, geo] of [
       [this.rim, merge(parts)],
@@ -284,13 +288,14 @@ export class Charms {
     this.pupil.visible = eye;
   }
 
-  update(game: Game, dt: number, calm: boolean): void {
+  update(game: Game, dt: number, calm: boolean, full: boolean): void {
     const { organs, hole } = game;
-    if (organs !== this.organs || organs.fits !== this.fits) {
-      this.dress(game);
+    if (organs !== this.organs || organs.fits !== this.fits || full !== this.full) {
+      this.dress(game, full);
       this.fresh = organs !== this.organs || calm ? 0 : 1;
       this.organs = organs;
       this.fits = organs.fits;
+      this.full = full;
     }
     this.fresh = Math.max(0, this.fresh - dt * 2);
     // Something new pops up with a little bounce, and the jaw really drops.

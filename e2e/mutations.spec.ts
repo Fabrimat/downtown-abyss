@@ -21,7 +21,7 @@ interface Hook {
     gulp(): void;
     update(dt: number, ix: number, iz: number): void;
   };
-  view: { render(game: unknown, dt: number): void; marksOn: boolean };
+  view: { render(game: unknown, dt: number): void; marksOn: boolean; charmsOn: boolean };
   stats(): { calls: number; triangles: number };
 }
 
@@ -89,6 +89,8 @@ async function open(page: Page, query: string): Promise<void> {
 function strike({ pose, mass, heading }: { pose: Pose; mass: number; heading: number }): number {
   const { game, view, stats } = (window as never as { abyss: Hook }).abyss;
   view.marksOn = false;
+  // What this is about. Players have to switch it on.
+  view.charmsOn = true;
   const rest = pose.rest ?? 0;
   const move = pose.move ?? 2;
   const gulp = pose.gulp ?? -1;
