@@ -10,7 +10,7 @@ import { AIDS, Act, HELD, ROLES } from '../sim/folk';
 import type { Terrain } from '../sim/terrain';
 import { State, type Obj } from '../sim/world';
 import { Crowd, loose, type Figure, type Person } from './figures';
-import { euler, rotate, type ClipName, type Turn, type Vec } from './gait';
+import { PERCH, euler, rotate, type ClipName, type Turn, type Vec } from './gait';
 import { DYE, PIECES, STEP, make } from './tailor';
 import { HABITS, dressApart, type Climate, type Habit, type Look } from './wardrobe';
 
@@ -29,6 +29,8 @@ export interface Bed {
 
 /** Height of the seat of benches, chairs and logs. */
 const SEAT = 0.5;
+/** How somebody sits on each kind of saddle. */
+const SADDLES: Readonly<Partial<Record<Act, keyof typeof PERCH>>> = { [Act.Scoot]: 'scoot', [Act.Motor]: 'motor', [Act.Cruise]: 'cruise', [Act.Pillion]: 'pillion', [Act.Pedal]: 'pedal', [Act.Race]: 'race' };
 
 /** One person, or one thing on the ground. */
 class Puppet {
@@ -266,7 +268,8 @@ export class Folk {
     p.yaw = 2 * Math.atan2(o.qy, o.qw);
     person.setYaw(p.yaw);
     // Somebody small sits as high as everybody else, with the feet in the air.
-    person.y = person.ground + o.y + (act === Act.Sit ? SEAT * (1 - look.size) : 0);
+    const saddle = SADDLES[act];
+    person.y = person.ground + o.y + (act === Act.Sit ? SEAT : saddle ? PERCH[saddle].seat : 0) * (1 - look.size);
 
     const ex = hx - o.x;
     const ez = hz - o.z;
@@ -299,6 +302,8 @@ export class Folk {
       motion.play(goes ? 'wheel' : 'roll', !goes && act === Act.Point ? 'point' : !goes && act === Act.Shock ? 'shock' : 'none');
       return;
     }
+    const saddle = SADDLES[act];
+    if (saddle) return motion.play(saddle === 'pillion' || goes ? saddle : `${saddle}Wait`, 'none');
     // Those who hold on to something with both hands.
     const tied: ClipName | null = aid === 'pram' ? 'push' : aid === 'dog' ? 'leash' : null;
     switch (act) {

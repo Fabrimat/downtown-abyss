@@ -26,6 +26,7 @@ import { ROOM, type People } from './people';
 import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
 import { glide, laneAt, ride, turning, type Junction } from './plan/streets';
+import { Saddles, saddled, seatsOf } from './saddles';
 import { signalPhase } from './signals';
 import { State, type Obj, type World } from './world';
 
@@ -231,7 +232,16 @@ const MIX: readonly (readonly [ArchKey, number, readonly number[]])[] = [
   ['truck', 1.2, [0xd9574a, 0x3a7ca5, 0xf2efe6]],
   ['bus', 3, [0xe4574c, 0x2f8f9d]],
   ['foodtruck', 0.5, [0xf4b942, 0xe98a6b]],
+  ['scooter', 1.3, [0x6fae9a, 0xe9e6de, 0xd9574a, 0xf0b23a, 0x3a7ca5]],
+  ['motorbike', 0.9, [0xc8443c, 0x2f3c4f, 0x3a7ca5, 0xd97f52]],
+  ['cruiser', 0.5, [0x2f3c4f, 0x7a2f34, 0x8c8f99]],
 ];
+/** Share of those on two wheels who take the car when it snows, and how many have somebody behind them. */
+const FROST = 0.8;
+const PAIRS = 0.28;
+/** Seconds in front of the hole until somebody lets their scooter fall and runs, and how close that is. */
+const NERVE = 1.2;
+const BRINK = 4;
 const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
 
 export class Traffic {
@@ -239,6 +249,8 @@ export class Traffic {
   /** Wanted number of ordinary cars. */
   target = 30;
   people: People | null = null;
+  /** Everybody who sits on two wheels, whoever drives them. */
+  readonly saddles: Saddles;
   /** Throws something that lies in the way aside. */
   shove: (o: Obj, vx: number, vz: number) => void = () => undefined;
   /** Called when a driver leans on the horn. */
@@ -265,6 +277,7 @@ export class Traffic {
     private readonly rng: Rng,
     max = 90,
   ) {
+    this.saddles = new Saddles(world, rng);
     for (let k = 0; k < max; k++) this.cars.push(new Car());
   }
 
@@ -290,6 +303,7 @@ export class Traffic {
       // On its way out and out of sight: somebody else can have the place.
       const leaving = !c.hunter && !c.duty && c.turn < 0 && c.dwell < 0 && (o.x - env.x) * Math.sin(c.yaw) + (o.z - env.z) * Math.cos(c.yaw) > 0;
       if (far > (leaving ? env.range * 0.9 + 6 : env.range * 1.18 + 12) && this.world.hidden(o.x, o.z, o.reach, o.arch.h)) {
+        this.saddles.vanish(o);
         this.world.destroy(o);
         c.active = false;
       } else if (!c.hunter) alive++;
@@ -312,9 +326,26 @@ export class Traffic {
     for (let k = 0; k < this.target * 4 && this.count < this.target; k++) this.spawn(env, 0.12);
   }
 
-  release(c: Car): void {
+  /** It is no longer driven. Whoever sat on it, in the open, comes off with the speed it had, or the one given. */
+  release(c: Car, vx = Math.sin(c.yaw) * c.v, vz = Math.cos(c.yaw) * c.v): void {
     c.active = false;
     c.pass = c.over = false;
+    if (saddled(c.obj.arch.key)) this.saddles.spill(c.obj, vx, vz);
+  }
+
+  /** Falls over: nobody holds it any more. */
+  topple(c: Car): void {
+    const vx = Math.sin(c.yaw) * c.v;
+    const vz = Math.cos(c.yaw) * c.v;
+    this.release(c, vx, vz);
+    // Never quite straight on, or it would stay on its wheels.
+    const side = this.rng.chance(0.5) ? 1.2 : -1.2;
+    this.shove(c.obj, vx * 0.6 + Math.cos(c.yaw) * side, vz * 0.6 - Math.sin(c.yaw) * side);
+  }
+
+  /** The one who drove this has gone down alone. */
+  unmanned(o: Obj): void {
+    for (const c of this.cars) if (c.active && c.obj === o) this.topple(c);
   }
 
   /** Is this car on that stretch of road, going that way? */
@@ -358,6 +389,10 @@ export class Traffic {
         }
       }
     }
+    if (saddled(key) && world.weather.cold > 0.3 && rng.chance(FROST)) {
+      key = 'car';
+      tint = rng.pick(MIX[0]![2]);
+    }
     if (key === 'bus') {
       // Only where a bus line runs, and not two of the same line behind each other.
       const ways = roads.flatMap((l) => world.cutter.buses(l));
@@ -400,7 +435,7 @@ export class Traffic {
     c.pass = c.over = false;
     c.stuck = 0;
     c.foe = null;
-    c.top =(key === 'bus' || key === 'truck' ? 7.6 : 9.4) * rng.range(0.9, 1.1);
+    c.top = (key === 'bus' || key === 'truck' || key === 'scooter' ? 7.6 : 9.4) * rng.range(0.9, 1.1);
     c.duty = call?.duty ?? null;
     c.aside = false;
     c.side = c.gave = c.deaf = 0;
@@ -421,6 +456,11 @@ export class Traffic {
     c.obj = world.spawn(arch, 0, 0, c.yaw, scale, scale, scale, tint, State.Driven);
     c.obj.riders = call ? call.riders : key === 'bus' ? 3 + rng.int(12) : key === 'taxi' || (key !== 'mixer' && rng.chance(0.35)) ? 2 : 1;
     this.place(c);
+    if (saddled(key)) {
+      // They count as people of their own.
+      c.obj.riders = 0;
+      this.saddles.mount(c.obj, seatsOf(key) > 1 && rng.chance(PAIRS) ? 2 : 1);
+    }
     return c;
   }
 
@@ -806,6 +846,7 @@ export class Traffic {
     } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2) {
       // Whoever has looked into it for long enough tries another road, or else creeps across if it is small.
       if (c.v < 0.1) c.faced += dt;
+      if (c.faced > NERVE && ahead < env.r + c.len / 2 + BRINK && saddled(o.arch.key)) return this.topple(c);
       if (c.faced > FACED && this.turnRound(c)) c.faced = 0;
       if (c.faced > FACED * 2 && env.r < o.arch.w * o.sx * 0.8) cap = Math.min(cap, 2);
       else gap = Math.min(gap, ahead - env.r - c.len / 2 - 1);
@@ -927,6 +968,7 @@ export class Traffic {
 
   /** It stands there for a while, a little askew. */
   private dent(c: Car, wait: number): void {
+    if (saddled(c.obj.arch.key)) return this.topple(c);
     c.crash = Math.max(c.crash, wait);
     c.v = 0;
     c.blind = false;
@@ -957,7 +999,7 @@ export class Traffic {
     if (v < HURLED || weight < 0.6) {
       if (c.crash <= 0) this.dent(c, this.rng.range(6, 9));
       if (t.from) t.from.vx = t.from.vz = 0;
-      return false;
+      return !c.active;
     }
     // The two share the speed, so one thing on the loose does not sweep a whole street.
     const share = Math.min(0.5, SHOVED / v);
@@ -965,8 +1007,10 @@ export class Traffic {
       t.from.vx *= 0.5;
       t.from.vz *= 0.5;
     }
-    this.release(c);
-    this.shove(c.obj, t.vx * share + c.box.fx * c.v * 0.3, t.vz * share + c.box.fz * c.v * 0.3);
+    const vx = t.vx * share + c.box.fx * c.v * 0.3;
+    const vz = t.vz * share + c.box.fz * c.v * 0.3;
+    this.release(c, vx, vz);
+    this.shove(c.obj, vx, vz);
     return true;
   }
 
@@ -1386,6 +1430,7 @@ export class Traffic {
     o.setYaw(c.yaw + c.jolt);
     cover(o, c.box);
     this.world.stage.moved(o);
+    if (saddled(o.arch.key)) this.saddles.carry(o);
   }
 }
 

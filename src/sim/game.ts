@@ -377,7 +377,7 @@ export class Game {
       if (!o.chunk) this.world.abandon(o);
       this.world.stage.moved(o);
     };
-    this.traffic.people = this.trains.people = this.people;
+    this.traffic.people = this.trains.people = this.traffic.saddles.people = this.people;
     this.trains.traffic = this.traffic;
     this.traffic.shove = this.trains.shove = shove;
     this.traffic.onHonk = (x, z) => this.hooks.honk(x, z);
@@ -915,6 +915,16 @@ export class Game {
       if (canSwallow(o.need, h.r, bite) && this.under(o, rim)) this.take(o, 0, 0);
       // Whoever escaped from the rim gets up and runs.
       else if (o.arch.cat === 'people') this.people.startle(o);
+    }
+    // Whoever sits on two wheels can go down without them. The other way round they are thrown off.
+    const { saddles } = this.traffic;
+    for (let k = saddles.riders.length - 1; k >= 0; k--) {
+      const o = saddles.riders[k];
+      if (!o || !this.under(o, rim)) continue;
+      const on = o.carrier!;
+      if (!this.take(o, 0, 0)) continue;
+      saddles.leave(o);
+      if (!saddles.driven(on)) this.traffic.unmanned(on);
     }
     for (const c of this.traffic.cars) {
       if (!c.active || !canSwallow(c.obj.need, h.r, bite) || !this.under(c.obj, rim)) continue;
