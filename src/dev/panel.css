@@ -207,6 +207,8 @@ textarea,
   color: #1c1928;
   background: #ffe07a;
   border-radius: 6px;
+  /* What can scroll is squeezed by a long page otherwise. */
+  flex: none;
   max-height: 7em;
   overflow-y: auto;
   user-select: text;

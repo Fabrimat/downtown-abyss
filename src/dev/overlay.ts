@@ -33,7 +33,7 @@ export type Layer = keyof typeof LAYERS;
 export const LEGEND: Readonly<Record<Layer, string>> = {
   roads: 'White edges, yellow lanes with arrows, green pavements where people walk. Blue: water, brown: railway. Dots are junctions.',
   ways: 'Yellow: vehicles, red: those that follow the hole, blue: with a siren, green: people, white: trains, cyan: boats.',
-  rails: 'Green: free, red: held by a train. Rings are switches, crossings and ends of a track. Squares are signals.',
+  rails: 'Brown: the track. Green: free, red: held by a train. Rings are switches, crossings and ends of a track. Squares are signals.',
   shapes: 'Red: people cannot walk through it, white: everything else, yellow: loose, with its real box, cyan: the circle of a boat.',
   squares: 'The part of the city that exists. The numbers are those of the square.',
   food: 'Green: fits now, yellow: fits soon. The larger the dot, the more points.',

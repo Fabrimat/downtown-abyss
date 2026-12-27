@@ -246,6 +246,14 @@ test('the city can be looked at from elsewhere, and a thing that was put there t
   await page.touchscreen.tap(x!, y!);
   await expect(panel(page)).toContainText('(car, vehicles)');
   await expect(panel(page)).toContainText('it was put or left here');
+
+  // The answer to a jump can be read above a long page.
+  await tab(page, 'World');
+  await panel(page).getByRole('button', { name: 'Bus stop' }).tap();
+  const note = panel(page).getByRole('status');
+  await expect(note).toContainText('m away');
+  await tab(page, 'Views');
+  expect(await note.evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
   expect(faults).toEqual([]);
 });
 
