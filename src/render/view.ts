@@ -49,6 +49,7 @@ import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
 import { Sunlight } from './steady';
+import { sharpen } from './street';
 import { Water } from './water';
 
 const REBASE = 1024;
@@ -384,6 +385,7 @@ export class View {
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
+    sharpen(q.name);
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {
       this.renderer.shadowMap.enabled = on;

@@ -446,6 +446,7 @@ class GroundMesh {
     attr('normal', new BufferAttribute(new Int16Array(this.verts * 4), 4, true));
     attr('color', new BufferAttribute(new Uint16Array(this.verts * 4), 4, true));
     attr('aKind', new BufferAttribute(new Float32Array(this.verts), 1));
+    attr('aLook', new BufferAttribute(new Int16Array(this.verts * 4), 4));
     g.setIndex(new BufferAttribute(new Uint16Array(this.idx), 1));
     g.boundingSphere = new Sphere(new Vector3(CH / 2, 0, CH / 2), CH * 0.72);
     this.mesh.geometry = g;
@@ -472,6 +473,7 @@ class GroundMesh {
     load(g.getAttribute('normal') as BufferAttribute, drape.nor, verts * 4);
     load(g.getAttribute('color') as BufferAttribute, drape.col, verts * 4);
     load(g.getAttribute('aKind') as BufferAttribute, drape.kind, verts);
+    load(g.getAttribute('aLook') as BufferAttribute, drape.look, verts * 4);
     load(g.index!, drape.index, count);
     g.setDrawRange(0, count);
     this.triangles = count / 3;

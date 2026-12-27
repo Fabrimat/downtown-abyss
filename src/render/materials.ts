@@ -12,6 +12,7 @@ import { NODE, WATER } from '../sim/terrain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
+import { STREET, STREET_HEAD, STREET_VERTEX, STREET_VERTEX_HEAD, street } from './street';
 
 /** The numbers of the porthole the way a shader writes them. */
 const P = Object.fromEntries(Object.entries(PORT).map(([k, v]) => [k, v.toFixed(3)])) as Record<keyof typeof PORT, string>;
@@ -47,6 +48,7 @@ export const shared = {
   uCutaway: { value: 1 },
   ...gapUniforms,
   ...climate,
+  ...street,
   /** 1 for open water with everything, 0 for the version that slow devices get. */
 };
 
@@ -580,6 +582,7 @@ export function groundMaterial(): MeshLambertMaterial {
 attribute float aKind;
 uniform vec3 uOrigin;
 ${LAYERED}
+${STREET_VERTEX_HEAD}
 varying vec3 vWPos;
 varying vec2 vPat;
 varying float vTake;
@@ -592,6 +595,7 @@ vWPos = (modelMatrix * vec4(transformed, 1.)).xyz;
 vNor = normal;
 vPat = vWPos.xz + uOrigin.xz;
 vKind = aKind;
+${STREET_VERTEX}
 layered(color.a * ${(1 / TIER).toFixed(1)});
 `,
     'vColor = vec4(color.rgb, 1.);',
@@ -612,6 +616,7 @@ varying float vTake; // how thick the slush is here, see drape.ts
 varying vec3 vNor;
 flat varying float vKind;
 uniform vec3 uSun;
+${STREET_HEAD}
 `,
     /* glsl */ `
 vec3 glowOut = vec3(0.);
@@ -650,7 +655,7 @@ vec3 glowOut = vec3(0.);
     c *= 1. + (step(.72, tuft) * .1 - step(tuft, .22) * .08) * fine;
   } else if (k == 3) {
     c *= .93 + .1 * broad + (hash12(floor(p * 7.)) - .5) * .07 * fine;
-  } else if (k == 4) {
+  } else if (k == 4 && vLook.y < .5) {
     vec2 q = p / 1.3;
     vec2 g = abs(fract(q) - .5);
     float line = smoothstep(.5 - .035 - px, .5 - .02, max(g.x, g.y));
@@ -702,6 +707,7 @@ vec3 glowOut = vec3(0.);
     grit *= mix(.68, 1., smoothstep(.04, .2, over + (tiny - .5) * .06)) * mix(.45, 1., smoothstep(-6., -.5, over));
     c = mix(c, grit, sand);
   }
+  ${STREET}
   // Blossom and leaves lie thickest on the grass, in drifts. Daisies only grow there.
   float fallen = k == 2 ? 1. : k == 3 ? .13 : k < 2 || k > 7 ? 0. : .3;
   if (fallen > 0. && uFallen.x + uFallen.y > .01) {

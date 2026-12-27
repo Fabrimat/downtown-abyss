@@ -11,7 +11,7 @@ import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
 import { GATE, type Area, type Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
-import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
+import { GATE_WIDE, Painter, paintPits, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
@@ -56,6 +56,8 @@ export interface Tile {
   area: Area;
   /** See Painter. */
   polys: number[];
+  /** See Painter. */
+  frames: number[];
   /** x0, z0, x1, z1, bottom, colour: seen from the right hand side of the way from 0 to 1. */
   walls: number[];
   /** See Painter. */
@@ -315,7 +317,7 @@ export class Cutter {
         const a = buffer(this.plan, l, l.a);
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
-      } else paintLine(g, l, plan.areaOf, this.halts(l));
+      } else paintLine(g, l, plan.areaOf, this.halts(l), this.tramStops(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
       const { gate } = l.layout ?? {};
       if (gate) paintGate(g, gate, [...this.halts(gate.line), ...this.tramStops(gate.line)]);
@@ -324,12 +326,13 @@ export class Cutter {
       if (way) paintFootway(g, l, way);
       paintTracks(g, l, this.tramStops(l));
     }
-    for (const n of knots) paintNode(g, n);
+    for (const n of knots) paintNode(g, n, plan.areaOf);
+    for (const l of near) if (paved(l)) paintPits(g, l, this.dress(l).items);
     const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));
     for (const c of climbs) paintClimb(g, c.path);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
-    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, frames: g.frames, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);

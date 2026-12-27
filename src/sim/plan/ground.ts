@@ -3,10 +3,12 @@
  * clipped at the border of the chunk, so neighbours fit together without knowing each other.
  */
 import type { Area } from './face';
+import type { Item } from './fill';
 import { NODE } from '../terrain';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
 import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
+import { LOOK, detail, duct, knot, look, makeOf, pave, ramps, ruts, signs, stamp, type Frame } from './paving';
 import { laneFor, type Lane as Strip } from './profile';
 import { aside, courses, type Gate } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
@@ -17,13 +19,19 @@ export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 
 /**
  * What lies on what, from the bottom up. Two surfaces that look different and can cover the same
- * place need a layer each, in whole numbers. Asphalt lies over dirt wherever they meet.
+ * place need a layer each, in whole numbers. Asphalt lies over dirt wherever they meet. `rut`, `slab`
+ * and `top` are what is seen of a dirt road, a pavement and a street outside of the junctions, see paving.ts.
  */
-const LAYER = { block: 0, river: 1, yard: 2, verge: 3, climb: 4, lane: 5, walk: 6, ballast: 7, sleeper: 8, road: 9, strip: 10, mark: 11, rail: 12 } as const;
+export const LAYER = { block: 0, river: 1, skirt: 2, yard: 3, verge: 4, climb: 5, lane: 6, rut: 7, walk: 8, slab: 9, drop: 10, pit: 11, ballast: 12, weeds: 13, bed: 14, sleeper: 15, foot: 16, road: 17, top: 18, patch: 19, strip: 20, stamp: 21, mark: 22, rail: 23 } as const;
 /** How many there are. Shadows and signs on the ground lie above all of them. */
 export const LAYERS = Object.keys(LAYER).length;
 
-/** Width of the slush on the road, and how far it lies over the kerb, so that no line shows between them. */
+/** Slush lies over the ends of the zebra stripes. */
+export const SLUSH_LAYER = LAYER.mark + 0.5;
+/** Metres after which the patterns along a line begin again. */
+const REPEAT = 256;
+
+/** Width of the slush on the road,and how far it lies over the kerb, so that no line shows between them. */
 const PLOUGHED = 1.25;
 const KERB = 0.15;
 
@@ -69,6 +77,14 @@ export class Painter {
    * chunk, in the order that is seen from above.
    */
   readonly polys: number[] = [];
+  /**
+   * Pieces that look like more than their colour, in the order of `polys`: where the piece starts in
+   * that list, a place from the corner of the chunk, the direction of the first coordinate there, its
+   * value, 1 or -1 for the side to which the second one grows, half of the width, and the look.
+   */
+  readonly frames: number[] = [];
+  /** The look of the paint on the line that is being painted: how worn it is. */
+  worn: Frame | undefined;
   /** See Tile. */
   readonly walls: number[] = [];
   /**
@@ -117,9 +133,17 @@ export class Painter {
   }
 
   /** A convex piece in world coordinates, in any order. */
-  piece(p: Pts, layer: number, surface: Surface, colour: number): void {
+  piece(p: Pts, layer: number, surface: Surface, colour: number, frame?: Frame): void {
     const q = this.crop(p);
     if (!q) return;
+    if (frame) {
+      const x = frame.x - this.x0;
+      const z = frame.z - this.z0;
+      // Every pattern along a road repeats after so many metres, and small numbers keep their digits.
+      const u = frame.u + (q[0]! - x) * frame.ux + (q[1]! - z) * frame.uz;
+      // What is measured from its own middle begins a little before 0 and has to stay there.
+      this.frames.push(this.polys.length, x, z, frame.ux, frame.uz, frame.u - Math.floor((u + 12) / REPEAT) * REPEAT,frame.side, frame.wide, frame.look);
+    }
     this.polys.push(q.length / 2, layer, surface, colour, this.deck ? 1 : 0);
     for (const c of q) this.polys.push(c);
   }
@@ -197,11 +221,27 @@ export class Painter {
     this.walls.push(x + (bx - ax) * t0, z + (bz - az) * t0, x + (bx - ax) * t1, z + (bz - az) * t1, bottom, colour);
   }
 
-  /** A ribbon between two distances from a line. */
-  ribbon(p: Pts, from: number, to: number, layer: number, surface: Surface, colour: number): void {
+  /**
+   * A ribbon between two distances from a line. With `dress` it gets a frame that runs along the line: `u` is
+   * the first coordinate at its start, and the second one is 0 at the distance `from`.
+   */
+  ribbon(p: Pts, from: number, to: number, layer: number, surface: Surface, colour: number, dress?: { wide: number; look: number; u?: number; from?: number; side?: 1 | -1 }): void {
     const a = offset(p, from);
     const b = offset(p, to);
-    for (let k = 2; k < a.length; k += 2) this.piece([a[k - 2]!, a[k - 1]!, a[k]!, a[k + 1]!, b[k]!, b[k + 1]!, b[k - 2]!, b[k - 1]!], layer, surface, colour);
+    let u = dress?.u ?? 0;
+    for (let k = 2; k < a.length; k += 2) {
+      let frame: Frame | undefined;
+      if (dress) {
+        const [x, z] = [p[k - 2]!, p[k - 1]!];
+        const dx = p[k]! - x;
+        const dz = p[k + 1]! - z;
+        const d = Math.sqrt(dx * dx + dz * dz) || 1;
+        const by = (dress.from ?? 0) / d;
+        frame = { x: x - dz * by, z: z + dx * by, ux: dx / d, uz: dz / d, u, side: dress.side ?? 1, wide: dress.wide, look: dress.look };
+        u += d;
+      }
+      this.piece([a[k - 2]!, a[k - 1]!, a[k]!, a[k + 1]!, b[k]!, b[k + 1]!, b[k - 2]!, b[k - 1]!], layer, surface, colour, frame);
+    }
   }
 
   /** Is this place in the square, or at most `by` metres outside? */
@@ -276,7 +316,7 @@ export function paved(l: Line): boolean {
   return l.kind === 'link' || l.kind === 'street';
 }
 
-export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, stops: readonly Place[] = []): void {
+export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, stops: readonly Place[] = [], trams: readonly TramStop[] = []): void {
   g.deck = ROADS[l.kind];
   switch (l.kind) {
     case 'river':
@@ -314,11 +354,24 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, stops
     case 'lane': {
       if (l.kind === 'lane') {
         g.ribbon(l.pts, -l.half, l.half, LAYER.lane, SURFACE.loose, TRACK);
+        const of = [l.right, l.left].map((b) => (b ? areaOf(b) : 'fields'));
+        // In a village many feet and wheels keep the grass away.
+        const busy = of.includes('village') || of.includes('fishing');
+        ruts(g, l, TRACK, busy ? 1 : 0);
         return;
       }
-      g.ribbon(l.pts, -l.half - WALK, l.half + WALK, LAYER.walk, SURFACE.paving, PAVING);
-      g.ribbon(l.pts, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
+      const plain = (from: number, to: number): void => {
+        const p = slice(l.pts, from, to);
+        g.ribbon(p, -l.half - WALK, l.half + WALK, LAYER.walk, SURFACE.paving, PAVING);
+        g.ribbon(p, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
+      };
+      if (!pave(g, l, areaOf, plain)) plain(0, l.length);
+      g.worn = { x: l.a.x, z: l.a.z, ux: 1, uz: 0, u: 0, side: 1, wide: makeOf(l, areaOf).worn, look: LOOK.mark };
+      detail(g, l, areaOf);
+      // No arrow where a bus stops, and none on the stripes that lead to a tram.
+      signs(g, l, MARKING, (s, side) => stops.some((q) => q.side === side && Math.abs(q.s - s) < BAY + 2) || trams.some((q) => q.side === side && Math.abs(q.s - s) < DOORS + 3.5));
       marks(g, l, stops);
+      g.worn = undefined;
       for (const side of [1, -1]) {
         const from = kerb(l, true, side);
         const to = l.length - kerb(l, false, side);
@@ -353,11 +406,25 @@ function kerb(l: Line, start: boolean, side: number): number {
 export function paintClimb(g: Painter, path: Pts): void {
   g.deck = false;
   g.ribbon(path, -3.1, 3.1, LAYER.verge, SURFACE.loose, 0xd8c9a4);
-  g.ribbon(path, -2.4, 2.4, LAYER.climb, SURFACE.loose, 0x9d8f7c);
+  g.ribbon(path, -2.4, 2.4, LAYER.climb, SURFACE.loose, 0x9d8f7c, { wide: 2.4, look: look(LOOK.gravel, 2) });
 }
 
 /** Metres between two sleepers. */
 const BEAMS = 1.5;
+/** Half of the width of the foot of a rail, which is rusty, and of what lies between the rails of a track, which is dark. */
+const FOOT = 0.17;
+const TRAY = 0.72;
+const RUST = 0x6e4f3f;
+const OILY = 0x71685f;
+const DUST = 0x948a6c;
+
+/** One sleeper, with its middle `track` metres beside a place on a line. */
+function beam(g: Painter, x0: number, z0: number, dx: number, dz: number, track: number): void {
+  const x = x0 - dz * track;
+  const z = z0 + dx * track;
+  const c = (u: number, o: number): [number, number] => [x + dx * u - dz * o, z + dz * u + dx * o];
+  g.piece([...c(-0.21, -1.25), ...c(0.21, -1.25), ...c(0.21, 1.25), ...c(-0.21, 1.25)], LAYER.sleeper, SURFACE.plain, 0x6a5444, { x, z, ux: dx, uz: dz, u: 0, side: 1, wide: 1.25, look: LOOK.sleeper });
+}
 
 /** Ballast, sleepers and rails. `apart` tells how far the two tracks are from each other along the line. */
 export function paintRails(g: Painter, l: Line, apart: (s: number) => number): void {
@@ -378,14 +445,21 @@ export function paintRails(g: Painter, l: Line, apart: (s: number) => number): v
     const [x, z, dx, dz] = along(l.pts, s);
     if (!g.near(x, z, 6)) continue;
     const off = 2.3 * apart(s);
-    for (const track of off === 0 ? [0] : [-off, off]) {
-      const c = (u: number, o: number): [number, number] => [x + dx * u - dz * (track + o), z + dz * u + dx * (track + o)];
-      g.piece([...c(-0.21, -1.25), ...c(0.21, -1.25), ...c(0.21, 1.25), ...c(-0.21, 1.25)], LAYER.sleeper, SURFACE.plain, 0x6a5444);
-    }
+    for (const track of off === 0 ? [0] : [-off, off]) beam(g, x, z, dx, dz, track);
   }
+  // Where stones have rolled down and nothing grows.
+  g.ribbon(l.pts, -l.half - 0.55, l.half + 0.55, LAYER.skirt, SURFACE.loose, DUST);
   if (!single) {
     g.ribbon(l.pts, -l.half, l.half, LAYER.ballast, SURFACE.ballast, 0x8d8378);
-    for (const track of [-2.3, 2.3]) for (const r of [-0.75, 0.75]) g.ribbon(l.pts, track + r - 0.09, track + r + 0.09, LAYER.rail, SURFACE.plain, 0xd8dbe0);
+    for (const track of [-2.3, 2.3]) {
+      g.ribbon(l.pts, track - TRAY, track + TRAY, LAYER.bed, SURFACE.ballast, OILY);
+      for (const r of [-0.75, 0.75]) {
+        g.ribbon(l.pts, track + r - FOOT, track + r + FOOT, LAYER.foot, SURFACE.plain, RUST);
+        g.ribbon(l.pts, track + r - 0.09, track + r + 0.09, LAYER.rail, SURFACE.plain, 0xd8dbe0);
+      }
+    }
+    const [from, to] = [l.a, l.b].map((q) => (q.lines.some((o) => ROADS[o.kind]) ? 8 : q.lines.length > 2 ? 16 : 0)) as [number, number];
+    duct(g, l, from, l.length - to);
     return;
   }
   // Two tracks become one: piece by piece.
@@ -401,6 +475,8 @@ export function paintRails(g: Painter, l: Line, apart: (s: number) => number): v
     const w1 = l.half - 2.3 * (1 - q);
     strip(k, -w0, w0, -w1, w1, LAYER.ballast, SURFACE.ballast, 0x8d8378);
     for (const side of p === 0 && q === 0 ? [1] : [-1, 1]) {
+      strip(k, side * 2.3 * p - TRAY, side * 2.3 * p + TRAY, side * 2.3 * q - TRAY, side * 2.3 * q + TRAY, LAYER.bed, SURFACE.ballast, OILY);
+      for (const r of [-0.75, 0.75]) strip(k, side * 2.3 * p + r - FOOT, side * 2.3 * p + r + FOOT, side * 2.3 * q + r - FOOT, side * 2.3 * q + r + FOOT, LAYER.foot, SURFACE.plain, RUST);
       for (const r of [-0.75, 0.75]) strip(k, side * 2.3 * p + r - 0.09, side * 2.3 * p + r + 0.09, side * 2.3 * q + r - 0.09, side * 2.3 * q + r + 0.09, LAYER.rail, SURFACE.plain, 0xd8dbe0);
     }
   }
@@ -443,7 +519,17 @@ function paintYard(g: Painter, l: Line): void {
         const u = s + (step * j) / parts;
         const v = s + (step * (j + 1)) / parts;
         if (laid(u) && laid(v)) continue;
-        for (const r of [-0.75, 0.75]) g.piece([...at(u, r - 0.09), ...at(v, r - 0.09), ...at(v, r + 0.09), ...at(u, r + 0.09)], LAYER.rail, SURFACE.plain, 0xd8dbe0);
+        for (const r of [-0.75, 0.75]) {
+          g.piece([...at(u, r - 0.09), ...at(v, r - 0.09), ...at(v, r + 0.09), ...at(u, r + 0.09)], LAYER.rail, SURFACE.plain, 0xd8dbe0);
+          g.piece([...at(u, r - FOOT), ...at(v, r - FOOT), ...at(v, r + FOOT), ...at(u, r + FOOT)], LAYER.foot, SURFACE.plain, RUST);
+        }
+        // Where hardly a train runs, weeds grow between the rails and beside them.
+        const wild = c.lane !== null && !c.lane.calls;
+        const w = wild ? 1.7 : TRAY;
+        const [mx, mz] = at(u, 0);
+        const [ex, ez] = at(v, 0);
+        const d = Math.sqrt((ex - mx) * (ex - mx) + (ez - mz) * (ez - mz)) || 1;
+        g.piece([...at(u, -w), ...at(v, -w), ...at(v, w), ...at(u, w)], wild ? LAYER.weeds : LAYER.bed, SURFACE.ballast, wild ? 0x8d8378 : OILY, wild ? { x: mx, z: mz, ux: (ex - mx) / d, uz: (ez - mz) / d, u: u, side: 1, wide: w, look: LOOK.weeds } : undefined);
       }
     }
     // The sleepers of all tracks lie in the same rows. So those of two that part make one long sleeper under the switch.
@@ -455,8 +541,7 @@ function paintYard(g: Painter, l: Line): void {
       const [x, z] = at(s, 0);
       if (!g.near(x, z, 3)) continue;
       const [, , dx, dz] = along(l.pts, s);
-      const p = (u: number, o: number): [number, number] => [x + dx * u - dz * o, z + dz * u + dx * o];
-      g.piece([...p(-0.21, -1.25), ...p(0.21, -1.25), ...p(0.21, 1.25), ...p(-0.21, 1.25)], LAYER.sleeper, SURFACE.plain, 0x6a5444);
+      beam(g, x, z, dx, dz, 0);
     }
   }
 }
@@ -468,6 +553,8 @@ const STEP = 5.2;
 type Place = { side: number; s: number };
 /** Half of the length of its place. */
 const BAY = 6.2;
+/** Metres from the middle of a tram that stands at its stop to the stripes that lead to its doors. */
+const DOORS = 6.5;
 
 function marks(g: Painter, l: Line, stops: readonly Place[]): void {
   const a = clearance(l, true);
@@ -484,6 +571,7 @@ function marks(g: Painter, l: Line, stops: readonly Place[]): void {
     const at = (d: number): [number, number, number, number] => along(l.pts, start ? d : l.length - d);
     const [x, z, dx, dz] = at(c - 1.3);
     if (j.signal || l.kind === 'link') {
+      ramps(g, l, start ? c - 1.3 : l.length - c + 1.3);
       for (let o = -l.half + 0.35; o < l.half - 0.6; o += 1.15) bar(g, x, z, dx, dz, -1, 1, o, o + 0.6);
     }
     const [sx, sz, sdx, sdz] = at(c + 0.6);
@@ -497,7 +585,12 @@ function marks(g: Painter, l: Line, stops: readonly Place[]): void {
     const w = track.at + track.wide / 2;
     g.ribbon(mid, -w, w, LAYER.strip, SURFACE.grass, LAWN);
     for (const side of [-1, 1]) g.ribbon(mid, side * (w - 0.08), side * (w + 0.1), LAYER.mark, SURFACE.plain, MARKING);
-  } else if (l.lanes > 1) g.ribbon(mid, -0.32, 0.32, LAYER.strip, SURFACE.grass, LAWN);
+  } else if (l.lanes > 1) {
+    // The green in the middle begins behind a paved nose with a kerb around it.
+    const nose = open > NOSE * 4 ? NOSE : 0;
+    g.ribbon(slice(l.pts, a + 2 + nose, l.length - b - 2 - nose), -0.32, 0.32, LAYER.strip, SURFACE.grass, LAWN);
+    if (nose > 0) for (const s of [a + 2 + nose / 2, l.length - b - 2 - nose / 2]) stamp(g, l, s, 0, nose / 2, 0.32, LAYER.strip, SURFACE.paving, PAVING, look(LOOK.lid, 1), nose / 2);
+  }
   const cycles = laneFor(l, 'cycle');
   if (cycles) for (const side of [-1, 1]) path(g, l, a + 2, l.length - b - 2, cycles, side, stops);
   const bus = laneFor(l, 'bus');
@@ -520,6 +613,8 @@ function marks(g: Painter, l: Line, stops: readonly Place[]): void {
   }
 }
 const LINE = 3.5;
+/** Length of the paved end of the green between the lanes. */
+const NOSE = 3;
 /** Metres before a junction in which cars may use the bus lane. */
 export const OPEN = 25;
 /** Metres between two arrows on a cycle path. */
@@ -613,7 +708,7 @@ export function paintTracks(g: Painter, l: Line, stops: readonly TramStop[]): vo
   }
   for (const h of stops) {
     // Over the lane of the cars from the pavement to the doors.
-    for (const d of [-6.5, 6.5]) {
+    for (const d of [-DOORS, DOORS]) {
       const [x, z, dx, dz] = along(l.pts, h.s + d);
       for (let o = LINE + 0.3; o < l.half - 0.5; o += 1.15) bar(g, x, z, dx, dz, -1.2, 1.2, ...(h.side > 0 ? ([o, o + 0.6] as const) : ([-o - 0.6, -o] as const)));
     }
@@ -626,6 +721,7 @@ function bar(g: Painter, x: number, z: number, dx: number, dz: number, s0: numbe
     LAYER.mark,
     SURFACE.plain,
     MARKING,
+    g.worn,
   );
 }
 
@@ -684,8 +780,29 @@ export function paintStop(g: Painter, l: Line, side: number, s: number): void {
   }
 }
 
+/** An opening in the pavement around every tree that stands on it, with an edge of stone. */
+export function paintPits(g: Painter, l: Line, items: readonly Item[]): void {
+  g.deck = true;
+  for (const { arch, x, z } of items) {
+    if (arch.key !== 'tree' || !g.near(x, z, 1)) continue;
+    // Square to the kerb of the nearest piece of the road.
+    let best = Infinity;
+    let [ux, uz] = [1, 0];
+    for (let k = 2; k < l.pts.length; k += 2) {
+      const d = away(l.pts.slice(k - 2, k + 2), x, z);
+      if (d >= best) continue;
+      best = d;
+      [, , ux, uz] = along(l.pts.slice(k - 2, k + 2), 0);
+    }
+    if (best > l.half + WALK) continue;
+    const c = (u: number, v: number): [number, number] => [x + ux * u - uz * v, z + uz * u + ux * v];
+    g.piece([...c(-PIT, -PIT), ...c(PIT, -PIT), ...c(PIT, PIT), ...c(-PIT, PIT)], LAYER.pit, SURFACE.loose, 0x7a6248, { x, z, ux, uz, u: 0, side: 1, wide: PIT, look: LOOK.pit });
+  }
+}
+const PIT = 0.62;
+
 /** Fills the wedge between the ends of the roads. */
-export function paintNode(g: Painter, n: Node): void {
+export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void {
   g.deck = true;
   const roads = n.lines.filter((l) => ROADS[l.kind]);
   if (roads.length === 0) return;
@@ -701,6 +818,7 @@ export function paintNode(g: Painter, n: Node): void {
     g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
     const j = junction(n);
     for (const a of j.arms) if (a.line.kind === 'lane') mouth(g, n, a, half);
+    knot(g, j, areaOf);
     paths(g, j);
     for (const p of bends(n)) rails(g, p);
   } else g.disc(n.x, n.z, half, LAYER.lane, SURFACE.loose, TRACK);
@@ -731,7 +849,7 @@ function mouth(g: Painter, n: Node, a: Arm, half: number): void {
 }
 
 function bar2(g: Painter, x: number, z: number, dx: number, dz: number, s0: number, s1: number, o: number): void {
-  g.piece([x + dx * s0 - dz * o, z + dz * s0 + dx * o, x + dx * s1 - dz * o, z + dz * s1 + dx * o, x + dx * s1 + dz * o, z + dz * s1 - dx * o, x + dx * s0 + dz * o, z + dz * s0 - dx * o], LAYER.mark, SURFACE.plain, 0x7b6f66);
+  g.piece([x + dx * s0 - dz * o, z + dz * s0 + dx * o, x + dx * s1 - dz * o, z + dz * s1 + dx * o, x + dx * s1 + dz * o, z + dz * s1 - dx * o, x + dx * s0 + dz * o, z + dz * s0 - dx * o], LAYER.mark, SURFACE.plain, 0x7b6f66, { x, z, ux: dx, uz: dz, u: 0, side: 1, wide: o, look: LOOK.boards });
 }
 
 /** What is seen of quays and bridges from the side. */
