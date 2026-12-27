@@ -383,7 +383,8 @@ export class World {
     if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
     for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {
-      if (!chunk.objs[s.item]) continue;
+      // Nobody waits for a tram as long as there are none.
+      if (!chunk.objs[s.item] || s.tram) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
       const o = s.side * (s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);

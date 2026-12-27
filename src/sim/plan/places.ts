@@ -25,11 +25,11 @@ const front = (b: Block): number => b.ring.reduce((n, s) => (ROADS[s.line.kind] 
 /** How wide a block is, more or less. */
 const width = (b: Block): number => (4 * b.area) / ringLength(b);
 
-/** `taken` is the block that is kept free for something special. */
-export function assign(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: Block | null): void {
+/** `taken` are the blocks that have to stay what they are. */
+export function assign(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): void {
   const { seed } = macro;
   const luck = (n: number): number => hash01(seed, i, j, 660 + n);
-  const of = (kinds: ReadonlySet<Area>): Block[] => blocks.filter((b) => b !== taken && kinds.has(area.get(b.id) ?? 'fields'));
+  const of = (kinds: ReadonlySet<Area>): Block[] => blocks.filter((b) => !taken.has(b) && kinds.has(area.get(b.id) ?? 'fields'));
 
   if (luck(0) < FOOD) {
     // Around one block, not too far from the middle of the town.

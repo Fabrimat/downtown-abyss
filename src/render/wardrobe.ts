@@ -250,8 +250,27 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.hair = she ? 'capTail' : 'cap';
       look.gait = 'brisk';
       break;
+    case 'biker': {
+      const c = r.pick(['ink', 'night', 'slate', 'earth', 'wine', 'navy', 'red'] as const);
+      top(c, r.chance(0.5) ? c : r.pick(['white', 'grey', 'mustard'] as const));
+      legs(r.pick(['ink', 'denim', 'night', 'slate'] as const));
+      set({ shoe: r.pick(['ink', 'earth'] as const), hat: r.pick(['white', 'red', 'sun', 'sky', 'ink', 'orange', 'mint', 'grey'] as const) });
+      look.hair = 'helmet';
+      if (r.chance(0.35)) look.load = 'rucksack';
+      break;
+    }
+    case 'racer': {
+      const c = r.pick(BRIGHT);
+      top(c, r.pick(BRIGHT), false);
+      legs('ink', false);
+      set({ shoe: r.pick(['white', 'red', 'lime'] as const), hat: r.pick(['white', c, 'red', 'sun'] as const) });
+      look.hair = 'helmet';
+      look.girth = Math.min(look.girth, 1.02);
+      look.gait = 'jog';
+      break;
+    }
   }
-  if (covered && role !== 'builder' && role !== 'police' && role !== 'cook' && role !== 'prisoner') {
+  if (covered && !HELMETS.has(role)) {
     look.hair = 'scarf';
     set({ hat: r.pick(['cream', 'rose', 'sea', 'navy', 'lilac', 'sage', 'wine', 'sky', 'mustard'] as const) });
     if (look.load === 'hood') look.load = null;
@@ -307,8 +326,11 @@ export type Climate = 'mild' | 'hot' | 'cool' | 'cold';
 /** What a day like this asks for. */
 export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ? 'cold' : cold > 0.3 ? 'cool' : heat > 0.5 ? 'hot' : 'mild');
 
+/** Those whose head belongs to their job: a helmet, a tall white hat, a cap with stripes. */
+const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'cook', 'prisoner', 'biker', 'racer']);
+
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner']);
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer']);
 const COVERED: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['helmet', 'chef', 'peaked', 'scarf', 'turban', 'hood', 'beanie', 'beanieLong']);
 const LONG: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['long', 'tail', 'bob', 'capTail', 'plaits', 'curls']);
 

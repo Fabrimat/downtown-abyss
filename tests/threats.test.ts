@@ -110,7 +110,8 @@ describe('the survey crawler', () => {
 
   test.each([1.4, 3, 8, 14])('warns in time: whoever leaves at once is never held, %f m', { timeout: 60_000 }, (r) => {
     let marks = 0;
-    for (const seed of [7, 21]) {
+    // Around a very large hole it does not find a good place in every city.
+    for (const seed of [7, 21, 11]) {
       const trip = met(seed, r);
       for (let k = 0; k < 2; k++) {
         const n = trip.field.length;

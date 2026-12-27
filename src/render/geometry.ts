@@ -7,10 +7,12 @@ import { TAU } from '../core/math';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { CAMPING } from './models/camping';
 import { CIVIC } from './models/civic';
+import { CYCLES } from './models/cycles';
 import { FOOD } from './models/food';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { SHORE } from './models/shore';
+import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
 import { measureVeil, type Veil } from './veil';
 
@@ -129,7 +131,7 @@ export class Geo {
   }
 
   /** Bare branch with three sides from one point to another. One of them faces up and catches the snow. */
-  limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, hex: number, r1 = 0): this {
+  limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, hex: number, r1 = 0, tint = 0): this {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dz = z1 - z0;
@@ -143,8 +145,8 @@ export class Geo {
       return [x0 + dx * t - (dz / flat) * u - ((dx * dy) / (flat * len)) * v, y0 + dy * t + (flat / len) * v, z0 + dz * t + (dx / flat) * u - ((dz * dy) / (flat * len)) * v];
     };
     for (let k = 0; k < 3; k++) {
-      if (r1 > 0) this.face(at(k + 1, 0, r), at(k, 0, r), at(k, 1, r1), at(k + 1, 1, r1), hex, 0, 0);
-      else this.tri(at(k + 1, 0, r), at(k, 0, r), [x1, y1, z1], hex, 0, 0);
+      if (r1 > 0) this.face(at(k + 1, 0, r), at(k, 0, r), at(k, 1, r1), at(k + 1, 1, r1), hex, tint, 0);
+      else this.tri(at(k + 1, 0, r), at(k, 0, r), [x1, y1, z1], hex, tint, 0);
     }
     return this;
   }
@@ -348,6 +350,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...PORT,
   ...SHORE,
   ...RAIL,
+  ...CYCLES,
+  ...TRAMS,
   ...FOOD,
   ...CAMPING,
   ...VILLAGES,
