@@ -73,6 +73,22 @@ describe('shaders', () => {
     expect(bad).toEqual([]);
   });
 
+  /**
+   * Two cells next to each other have to agree about the corners between them, to the last bit. No
+   * picture here can show when they do not: it takes a graphics card that rounds in its own way.
+   */
+  test('noise takes its corners from whole numbers', () => {
+    const noise = PIECES.flatMap(({ code }) => functions(code)).filter(({ name }) => /noise/i.test(name));
+    expect(noise.length).toBeGreaterThan(0);
+    for (const { name, body } of noise) {
+      expect(body, name).not.toMatch(/\bhash\w*\s*\(|\bsin\s*\(|\bfract\s*\([^)]*\*/);
+      expect(body, name).toMatch(/\bhighp uvec/);
+    }
+    // Asking for the neighbour of a cell is the beginning of such a noise.
+    const bad = PIECES.flatMap(({ file, code }) => [...code.matchAll(/\bhash12\s*\([^;]*?[+-]\s*i?vec2\s*\([^;]*?;/g)].map((m) => `${file}: ${m[0]}`));
+    expect(bad).toEqual([]);
+  });
+
   /** Vertex and pixel shader of a material the way they reach the compiler, before the switches are read. */
   const built = (m: ReturnType<typeof materials.cityMaterial>): [string, string] => {
     const s = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader } as unknown as WebGLProgramParametersWithUniforms;

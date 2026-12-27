@@ -61,8 +61,9 @@ test.describe('on an iPhone', () => {
   for (const own of [false, true]) {
     test(own ? 'nothing is shown from the home screen' : 'the way to the home screen is shown', async ({ page }) => {
       await page.addInitScript((standalone) => {
-        Object.defineProperty(document, 'fullscreenEnabled', { value: undefined });
-        Object.defineProperty(Element.prototype, 'requestFullscreen', { value: undefined });
+        // Also under the old names, which this browser still knows.
+        for (const name of ['fullscreenEnabled', 'webkitFullscreenEnabled']) Object.defineProperty(document, name, { value: undefined });
+        for (const name of ['requestFullscreen', 'webkitRequestFullscreen']) Object.defineProperty(Element.prototype, name, { value: undefined });
         Object.defineProperty(navigator, 'standalone', { value: standalone });
       }, own);
       await open(page);
