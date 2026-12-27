@@ -4,6 +4,7 @@ import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type L
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
+import type { LightState } from '../render/quality';
 import { WORLD, type RunRecord, type Save, type Settings } from '../save';
 import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
@@ -62,6 +63,10 @@ export interface Actions {
   install(): void;
   /** How far out the camera may stand on this device, see ZOOM. */
   farthest(): number;
+  /** How the new graphics are doing. */
+  light(): LightState;
+  /** Saves the frame times as a file. False if there are none. */
+  report(): boolean;
   /** Stamps that were given for older runs, once. */
   backlog(): Grant[];
   /** What the run in progress adds, if there is one. */
@@ -872,7 +877,7 @@ export class Ui {
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', changed: () => void): HTMLInputElement {
+  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'rich' | 'meter' | 'bigText' | 'hunger' | 'cards', changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -1113,7 +1118,7 @@ export class Ui {
       });
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
+    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'rich' | 'meter' | 'bigText' | 'hunger' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
     const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): HTMLSelectElement => {
       const i = el('select');
       for (const [v, text] of options) {
@@ -1147,7 +1152,28 @@ export class Ui {
       commit();
       // How far the camera may go depends on it.
       refit();
+      this.lightChanged();
     });
+    toggle(t('settings.rich'), 'rich', ' ');
+    const light = form.lastElementChild!.querySelector('small')!;
+    light.setAttribute('role', 'status');
+    this.lightChanged = () => {
+      light.textContent = t(`settings.rich_${this.actions.light()}`);
+    };
+    this.lightChanged();
+    toggle(t('settings.meter'), 'meter', t('settings.meter_note'));
+    const told = el('small', '', t('settings.report_note'));
+    told.setAttribute('role', 'status');
+    form.append(
+      el(
+        'div',
+        'line',
+        el('div', '', el('b', '', t('settings.report')), told),
+        this.button(t('progress.file'), 'link', () => {
+          told.textContent = this.actions.report() ? t('progress.filed') : t('settings.report_empty');
+        }),
+      ),
+    );
     const city = el('input');
     city.type = 'text';
     city.maxLength = 24;
@@ -1253,6 +1279,9 @@ export class Ui {
     refit();
     return refit;
   }
+
+  /** Says in the settings what became of the new graphics. */
+  lightChanged: () => void = () => undefined;
 
   /** Brings the lines about playing offline up to date while the settings are open. */
   offlineChanged: () => void = () => undefined;

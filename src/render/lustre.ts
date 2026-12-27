@@ -1,0 +1,692 @@
+/**
+ * The rich light of the strong devices. It is loaded when the level asks for it and draws the
+ * picture in several steps: the sky into a small cube, the light of the lamps from above, the city
+ * with the shaders of surfaces.ts into a buffer that knows more than white, then the dark of the
+ * corners, the glow of what is bright, and the finish.
+ */
+import {
+  AddEquation,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  CustomBlending,
+  DepthTexture,
+  DoubleSide,
+  HalfFloatType,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  Mesh,
+  NearestFilter,
+  NoBlending,
+  OneFactor,
+  OrthographicCamera,
+  RGBAFormat,
+  RGBFormat,
+  RGFormat,
+  Scene,
+  ShaderMaterial,
+  UnsignedInt101111Type,
+  Vector2,
+  Vector3,
+  WebGLCubeRenderTarget,
+  WebGLRenderTarget,
+  type DirectionalLight,
+  type Fog,
+  type HemisphereLight,
+  type IUniform,
+  type Material,
+  type PerspectiveCamera,
+  type WebGLRenderer,
+} from 'three';
+import { clamp, lerp } from '../core/math';
+import { ARCHETYPES } from '../sim/archetypes';
+import { DECAL, shared } from './materials';
+import { NOISE, climate } from './season';
+import type { CityStage } from './stage';
+import { dress, furnish, light, undress } from './surfaces';
+
+/** What the view lends to this. */
+export interface Studio {
+  renderer: WebGLRenderer;
+  scene: Scene;
+  camera: PerspectiveCamera;
+  stage: CityStage;
+  sun: DirectionalLight;
+  hemi: HemisphereLight;
+  fog: Fog;
+}
+
+/** Side of a face of the sky, and of the picture of the lamps. */
+const SKY = 128;
+const PLAN = 512;
+/** Seconds between two pictures of the sky. */
+const REFRESH = 0.5;
+/** Most pixels of the city. Beyond that the picture is enlarged a little, which nobody sees at that size. */
+const MOST = [0, 3.4e6, 5.2e6] as const;
+const TAPS = [0, 10, 18] as const;
+const CORNERS = [0, 8, 14] as const;
+const GLOWS = 5;
+
+const FLAT = /* glsl */ `
+varying vec2 vPage;
+void main(){
+  vPage = position.xy * .5 + .5;
+  gl_Position = vec4(position.xy, 0., 1.);
+}`;
+
+/** One face of the sky: clouds, the sun, and the outline of a town all around. */
+const SKY_FACE = /* glsl */ `
+${NOISE}
+varying vec2 vPage;
+uniform int uFace;
+uniform vec3 uTop, uHaze, uFloor, uBeam, uSun;
+uniform float uNight;
+void main(){
+  vec2 q = vPage * 2. - 1.;
+  vec3 d = uFace == 0 ? vec3(1., -q.y, -q.x) : uFace == 1 ? vec3(-1., -q.y, q.x) : uFace == 2 ? vec3(q.x, 1., q.y) : uFace == 3 ? vec3(q.x, -1., -q.y) : uFace == 4 ? vec3(q.x, -q.y, 1.) : vec3(-q.x, -q.y, -1.);
+  d = normalize(d);
+  float up = max(d.y, 0.);
+  vec3 c = mix(uHaze, uTop, pow(smoothstep(0., .8, up), .6));
+  vec2 p = d.xz / (up + .45) * 1.5 + 3.;
+  float n = vnoise(p) * .8 + vnoise(p * 2.6 + 5.) * .2;
+  float cloud = smoothstep(.4, .78, n) * smoothstep(.02, .2, up);
+  c = mix(c, uHaze * .7 + (uBeam * .28 + .08) * (1. - uNight), cloud * mix(.8, .35, uNight));
+  float s = max(dot(d, uSun), 0.);
+  c += uBeam * (3.5 * smoothstep(.985, .997, s) + .5 * pow(s, 14.));
+  // Houses far away. Their windows are lit at night.
+  float a = atan(d.z, d.x) * 7.;
+  float id = floor(a);
+  float roof = .1 + .24 * hash12(vec2(id, 3.)) * (.6 + .4 * step(.5, fract(a * .5)));
+  float town = smoothstep(roof + .02, roof - .02, d.y);
+  vec2 w = vec2(a * 2., d.y * 13.);
+  float lamp = step(.6, hash12(floor(w) + 1.)) * step(.25, fract(w.x)) * step(.3, fract(w.y)) * step(.0, d.y);
+  c = mix(c, uHaze * mix(.62, .22, uNight) + vec3(1., .62, .28) * lamp * uNight * 1.6, town);
+  c = mix(uFloor, c, smoothstep(-.12, .02, d.y));
+  gl_FragColor = vec4(c, 1.);
+}`;
+
+/** The lamps from above: every pool of light as it falls on the ground. */
+const LAMP_VERTEX = /* glsl */ `
+attribute vec4 aPlace;
+attribute vec4 aShape;
+uniform vec3 uPlan;
+varying vec2 vP;
+varying vec2 vHalf;
+varying float vMargin;
+flat varying float vKind;
+void main(){
+  vHalf = aPlace.zw;
+  vMargin = aShape.w;
+  vKind = aShape.z;
+  vP = position.xz * (vHalf + vMargin);
+  vec2 w = aPlace.xy + vec2(vP.x * aShape.y + vP.y * aShape.x, -vP.x * aShape.x + vP.y * aShape.y);
+  bool on = abs(vKind - ${DECAL.lamp}.) < .5 || abs(vKind - ${DECAL.car}.) < .5;
+  gl_Position = on ? vec4((w - uPlan.xy) / uPlan.z, 0., 1.) : vec4(2., 2., 2., 1.);
+}`;
+
+const LAMP_PIXEL = /* glsl */ `
+uniform float uNight;
+varying vec2 vP;
+varying vec2 vHalf;
+varying float vMargin;
+flat varying float vKind;
+void main(){
+  vec3 c;
+  if (vKind < 1.5) {
+    float g = max(0., 1. - length(vP) / (vHalf.x + vMargin));
+    c = vec3(1., .56, .2) * (1.35 * g * g + 1.5 * g * g * g * g);
+  } else {
+    float f = vP.y - vHalf.y;
+    float cone = smoothstep(0., .5, f) * pow(max(0., 1. - f / vMargin), 1.4) * smoothstep(.85 + f * .34, .1 + f * .1, abs(vP.x));
+    // Red lights shine back on the road.
+    float back = smoothstep(1.6, 0., -vP.y - vHalf.y) * step(vP.y, -vHalf.y) * smoothstep(1.3, .4, abs(vP.x));
+    c = vec3(1., .84, .55) * cone * 1.9 + vec3(.8, .05, .02) * back * .7;
+  }
+  gl_FragColor = vec4(c * uNight, 1.);
+}`;
+
+/** Distance from the camera, from what the depth buffer holds. */
+const DEPTH = /* glsl */ `
+uniform sampler2D uDepth;
+uniform vec4 uLens; // half of the picture at a distance of 1 m, near, far
+float away(float d){ return uLens.z * uLens.w / (uLens.w - d * (uLens.w - uLens.z)); }
+float awayAt(vec2 uv){ return away(textureLod(uDepth, uv, 0.).r); }
+`;
+
+const CORNER = /* glsl */ `
+${DEPTH}
+varying vec2 vPage;
+uniform vec2 uTexel;
+uniform float uReach;
+vec3 place(vec2 uv){ float z = awayAt(uv); return vec3((uv * 2. - 1.) * uLens.xy * z, -z); }
+void main(){
+  vec3 p = place(vPage);
+  // The neighbour on the same face tells which way it looks.
+  vec3 l = p - place(vPage - vec2(uTexel.x, 0.)), r = place(vPage + vec2(uTexel.x, 0.)) - p;
+  vec3 b = p - place(vPage - vec2(0., uTexel.y)), t = place(vPage + vec2(0., uTexel.y)) - p;
+  vec3 dx = abs(l.z) < abs(r.z) ? l : r, dy = abs(b.z) < abs(t.z) ? b : t;
+  vec3 n = normalize(cross(dx, dy));
+  vec2 cell = mod(floor(gl_FragCoord.xy), 4.);
+  float turn = fract((cell.x + cell.y * 4.) * .0625 * 7. + .03) * 6.2832;
+  float spread = uReach / (uLens.y * -p.z);
+  float dark = 0., worn = 0.;
+  for (int i = 0; i < COUNT; i++) {
+    float k = (float(i) + .5) / float(COUNT);
+    float a = turn + k * 6.2832 * 3.;
+    vec2 o = vec2(cos(a) * uLens.y / uLens.x, sin(a)) * k * spread * .5;
+    vec3 v = place(vPage + o) - p;
+    float d2 = dot(v, v);
+    float fall = max(0., 1. - d2 / (uReach * uReach));
+    float slope = dot(v, n) / sqrt(d2 + .0001);
+    dark += fall * fall * max(0., slope - .03);
+    // Close to an edge the surface falls away: edges are a little worn, and catch the light.
+    fall = max(0., 1. - d2 / (uReach * uReach * .09));
+    worn += fall * fall * smoothstep(.12, .5, -slope);
+  }
+  gl_FragColor = vec4(clamp(1. - 5. * dark / float(COUNT), 0., 1.) + min(.35, 1.5 * worn / float(COUNT)), -p.z, 0., 1.);
+}`;
+
+/** Sixteen neighbours have sixteen different patterns: together they are smooth. */
+const SMOOTH = /* glsl */ `
+varying vec2 vPage;
+uniform sampler2D uFrom;
+uniform vec2 uTexel;
+void main(){
+  vec2 mid = textureLod(uFrom, vPage, 0.).rg;
+  vec2 s = vec2(mid.r, 1.) * .001;
+  for (int i = 0; i < 16; i++) {
+    vec2 o = vec2(float(i & 3), float(i >> 2)) - 1.5;
+    vec2 q = textureLod(uFrom, vPage + (o + .5) * uTexel, 0.).rg;
+    float w = max(0., 1. - abs(q.g - mid.g) / (mid.g * .02));
+    s += vec2(q.r, 1.) * w;
+  }
+  gl_FragColor = vec4(s.x / s.y, mid.g, 0., 1.);
+}`;
+
+const DOWN = /* glsl */ `
+varying vec2 vPage;
+uniform sampler2D uFrom;
+uniform vec2 uTexel;
+uniform float uFloor;
+vec3 tap(vec2 o){
+  vec3 c = min(textureLod(uFrom, vPage + o * uTexel, 0.).rgb, vec3(12.));
+  // Only the first step: what is not bright does not glow, and single bright points count less.
+  float l = max(c.r, max(c.g, c.b));
+  return uFloor > 0. ? c * smoothstep(uFloor, uFloor * 2.2, l) / (1. + .15 * l) : c;
+}
+void main(){
+  vec3 c = tap(vec2(0.)) * 4.;
+  c += tap(vec2(-1., -1.)) + tap(vec2(1., -1.)) + tap(vec2(-1., 1.)) + tap(vec2(1., 1.));
+  gl_FragColor = vec4(c / 8., 1.);
+}`;
+
+const UP = /* glsl */ `
+varying vec2 vPage;
+uniform sampler2D uFrom;
+uniform vec2 uTexel;
+uniform float uGain;
+vec3 tap(vec2 o){ return textureLod(uFrom, vPage + o * uTexel, 0.).rgb; }
+void main(){
+  vec3 c = tap(vec2(-1., 0.)) + tap(vec2(1., 0.)) + tap(vec2(0., -1.)) + tap(vec2(0., 1.));
+  c += 2. * (tap(vec2(-.5, .5)) + tap(vec2(.5, .5)) + tap(vec2(-.5, -.5)) + tap(vec2(.5, -.5)));
+  gl_FragColor = vec4(c / 12. * uGain, 1.);
+}`;
+
+const FINISH = /* glsl */ `
+${DEPTH}
+varying vec2 vPage;
+uniform sampler2D uPicture, uCorners, uGlow;
+uniform vec2 uHalf;
+uniform vec3 uCool, uWarm;
+uniform vec4 uGrade; // brightness, glow, corners, contrast
+/** Colours stay what they are up to a point. Above it they are bent instead of cut off. */
+vec3 tone(vec3 c){
+  float p = max(c.r, max(c.g, c.b));
+  const float from = .7;
+  if (p > from) {
+    float d = 1. - from;
+    float q = 1. - d * d / (p + d - from);
+    c = mix(c * q / p, vec3(q), 1. - 1. / (.1 * (p - q) + 1.));
+  }
+  return c;
+}
+void main(){
+  vec3 c = textureLod(uPicture, vPage, 0.).rgb;
+  float z = awayAt(vPage);
+  // The corners were looked for in a smaller picture. Only neighbours at the same distance count.
+  vec2 at = vPage / uHalf - .5, i = floor(at), f = at - i;
+  vec2 sum = vec2(.0001);
+  for (int k = 0; k < 4; k++) {
+    vec2 o = vec2(float(k & 1), float(k >> 1));
+    vec2 q = textureLod(uCorners, (i + o + .5) * uHalf, 0.).rg;
+    vec2 w2 = mix(1. - f, f, o);
+    float w = w2.x * w2.y * max(.0005, 1. - abs(q.g - z) / (z * .03));
+    sum += vec2(q.r, 1.) * w;
+  }
+  float open = mix(1., sum.x / sum.y, uGrade.z);
+  // Light that has been thrown about in a corner takes on colour.
+  c *= pow(vec3(open), open < 1. ? vec3(.86, 1.02, .97) : vec3(1.));
+  c += textureLod(uGlow, vPage, 0.).rgb * uGrade.y;
+  c *= uGrade.x;
+  float l = dot(c, vec3(.25, .62, .13));
+  c *= mix(uCool, uWarm, smoothstep(.02, .55, l));
+  c = tone(c);
+  c = mix(c * 12.92, 1.055 * pow(max(c, vec3(.0001)), vec3(1. / 2.4)) - .055, step(.0031308, c));
+  c = clamp(c, 0., 1.);
+  c = mix(c, c * c * (3. - 2. * c), uGrade.w);
+  float grey = dot(c, vec3(.3, .59, .11));
+  c = mix(vec3(grey), c, 1.09);
+  vec2 e = vPage - .5;
+  c *= 1. - .22 * smoothstep(.2, .75, dot(e, e) * 1.5);
+  // Less than one step of the screen, against bands in the sky and in the dark.
+  c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
+  gl_FragColor = vec4(c, 1.);
+}`;
+
+const small = { format: RGBFormat, type: UnsignedInt101111Type, depthBuffer: false } as const;
+
+/** A program of three.js, with what its types leave out. */
+interface Made {
+  name: string;
+  program: WebGLProgram;
+  isReady(): boolean;
+}
+
+/** Whether two rows of a picture, equally far from its middle, are the same from left, right, above and below. */
+export function mirrored(a: Uint8Array, b: Uint8Array): boolean {
+  for (let i = 0; i < a.length; i++) {
+    const other = a.length - 4 - (i - (i % 4)) + (i % 4);
+    if (Math.max(a[i]!, a[other]!, b[i]!, b[other]!) - Math.min(a[i]!, a[other]!, b[i]!, b[other]!) > 3) return false;
+  }
+  return true;
+}
+
+export class Lustre {
+  /** Is the city dressed for it, so that the next picture can be drawn? */
+  on = false;
+  /** Something did not work on this device. */
+  failed = false;
+  private level: 0 | 1 | 2 = 0;
+  /** Levels with a program that failed. It stays on the shelf and would not be looked at again. */
+  private readonly broken = new Set<number>();
+  /** Programs that are still being made. */
+  private pending: Made[] = [];
+  /** Has there been a good picture at this level? */
+  private proven = false;
+  private readonly eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private readonly sheet: Mesh;
+  private readonly page = new Scene();
+  private readonly sky = new WebGLCubeRenderTarget(SKY, { type: HalfFloatType, format: RGBAFormat, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false });
+  private readonly plan = new WebGLRenderTarget(PLAN, PLAN, { ...small });
+  private readonly lamps = new Scene();
+  private readonly city: WebGLRenderTarget;
+  private readonly corners = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false }));
+  private readonly glow = Array.from({ length: GLOWS }, () => new WebGLRenderTarget(1, 1, { ...small }));
+  /** The last picture, at half its size. */
+  private readonly past = new WebGLRenderTarget(1, 1, { ...small });
+  /** Origin of the scene when it was drawn. */
+  private readonly from = new Vector3(NaN);
+  private readonly uLens = { value: [1, 1, 1, 100] };
+  private readonly skyMat: ShaderMaterial;
+  private readonly cornerMat: ShaderMaterial;
+  private readonly smoothMat: ShaderMaterial;
+  private readonly downMat: ShaderMaterial;
+  private readonly upMat: ShaderMaterial;
+  private readonly finishMat: ShaderMaterial;
+  private readonly size = new Vector2();
+  private skyAge = Infinity;
+  private dark = false;
+  private w = 0;
+  private h = 0;
+
+  /** Can this device draw into such buffers at all? */
+  static fits(renderer: WebGLRenderer): boolean {
+    return renderer.extensions.has('EXT_color_buffer_float');
+  }
+
+  constructor(private readonly s: Studio) {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    const pass = (fragmentShader: string, uniforms: Record<string, IUniform>, more = {}): ShaderMaterial => new ShaderMaterial({ vertexShader: FLAT, fragmentShader, uniforms, depthTest: false, depthWrite: false, blending: NoBlending, ...more });
+    this.city = new WebGLRenderTarget(1, 1, { format: RGBFormat, type: UnsignedInt101111Type, samples: 4, depthTexture: new DepthTexture(1, 1) });
+    const uDepth = { value: this.city.depthTexture };
+    const { uLens } = this;
+    this.skyMat = pass(SKY_FACE, { uFace: { value: 0 }, uTop: { value: new Color() }, uHaze: { value: new Color() }, uFloor: { value: new Color() }, uBeam: { value: new Color() }, uSun: shared.uSun, uNight: shared.uNight });
+    this.cornerMat = pass(CORNER, { uDepth, uLens, uTexel: { value: new Vector2() }, uReach: { value: 1 } }, { defines: { COUNT: 8 } });
+    this.smoothMat = pass(SMOOTH, { uFrom: { value: null }, uTexel: { value: new Vector2() } });
+    this.downMat = pass(DOWN, { uFrom: { value: null }, uTexel: { value: new Vector2() }, uFloor: { value: 0 } });
+    const adds = { blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, transparent: true };
+    this.upMat = pass(UP, { uFrom: { value: null }, uTexel: { value: new Vector2() }, uGain: { value: 1 } }, adds);
+    this.finishMat = pass(FINISH, { uDepth, uLens, uPicture: { value: this.city.texture }, uCorners: { value: this.corners[1]!.texture }, uGlow: { value: this.glow[0]!.texture }, uHalf: { value: new Vector2() }, uCool: { value: new Color() }, uWarm: { value: new Color() }, uGrade: { value: [1, 1, 1, 0] } });
+    this.sheet = new Mesh(g, this.skyMat);
+    this.sheet.frustumCulled = false;
+    this.page.add(this.sheet);
+
+    const lamp = pass(LAMP_PIXEL, { uPlan: light.uPlan, uNight: shared.uNight }, { ...adds, vertexShader: LAMP_VERTEX, side: DoubleSide });
+    for (const d of [s.stage.decals, s.stage.bent]) {
+      const m = new Mesh(d.mesh.geometry, lamp);
+      m.frustumCulled = false;
+      this.lamps.add(m);
+    }
+    light.uSky.value = this.sky.texture;
+    light.uPools.value = this.plan.texture;
+    light.uPast.value = this.past.texture;
+    light.uPastFar.value = this.corners[1]!.texture;
+  }
+
+  private each(what: (m: Material) => void): void {
+    const seen = new Set<Material>();
+    this.s.scene.traverse((o) => {
+      if (!(o instanceof Mesh) || Array.isArray(o.material)) return;
+      const m = o.material as Material;
+      if (!seen.has(m)) what(m);
+      seen.add(m);
+    });
+  }
+
+  /**
+   * Goes over to a level, or back to the plain light with 0. A level takes a moment: its programs
+   * are made and looked over while the plain light is still on, see `ready`.
+   */
+  set(level: 0 | 1 | 2): void {
+    if (level === this.level) return;
+    const { renderer } = this.s;
+    if (this.level > 0) {
+      this.each(undress);
+      this.w = 0;
+      for (const t of [this.city, this.plan, this.sky, this.past, ...this.corners, ...this.glow]) t.dispose();
+      renderer.debug.onShaderError = null;
+    }
+    this.level = level;
+    this.on = this.failed = this.proven = false;
+    this.pending = [];
+    if (level === 0) return;
+    if (this.broken.has(level)) {
+      this.failed = true;
+      return;
+    }
+    this.s.stage.pools.forEach((p, i) => furnish(p.mesh.geometry, ARCHETYPES[i]!.cat));
+    this.s.scene.traverse((o) => {
+      if (o instanceof Mesh && (o.geometry as BufferGeometry).getAttribute('aFx')) furnish(o.geometry as BufferGeometry, 'civic');
+    });
+    this.cornerMat.defines['COUNT'] = CORNERS[level];
+    this.cornerMat.needsUpdate = true;
+    this.skyAge = Infinity;
+    this.dark = false;
+    this.from.x = NaN;
+    const before = new Set(renderer.info.programs);
+    this.dressAll();
+    this.compile();
+    // They stay on the shelf of each material until they are wanted.
+    this.each(undress);
+    this.pending = (renderer.info.programs ?? []).filter((p) => !before.has(p)) as unknown as Made[];
+    // Some programs are only made when something is drawn for the first time.
+    renderer.debug.onShaderError = (gl, program, vertex, pixel) => {
+      this.failed = true;
+      this.broken.add(level);
+      console.error('A shader of the rich light failed.', gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(pixel));
+    };
+  }
+
+  private dressAll(): void {
+    const { level } = this;
+    if (level > 0) this.each((m) => dress(m, TAPS[level], level > 1));
+  }
+
+  /** Whether the next picture can be drawn. Puts the light on as soon as every program is there and good. */
+  ready(): boolean {
+    if (this.on || this.level === 0 || this.failed) return this.on && !this.failed;
+    if (!this.pending.every((p) => p.isReady())) return false;
+    const gl = this.s.renderer.getContext();
+    // Nothing can be asked any more, and it is not the fault of a program.
+    if (gl.isContextLost()) return false;
+    for (const { name, program } of this.pending) {
+      if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
+      this.failed = true;
+      this.broken.add(this.level);
+      console.error(`The rich light cannot be used, ${name} failed.`, gl.getProgramInfoLog(program));
+    }
+    this.pending = [];
+    if (this.failed) return false;
+    this.dressAll();
+    this.on = true;
+    return true;
+  }
+
+  /** The card has lost everything. This object is of no use after that. */
+  forget(): void {
+    this.each(undress);
+    this.s.renderer.debug.onShaderError = null;
+    this.level = 0;
+    this.on = false;
+  }
+
+  /** Programs depend on what they draw into, so they are compiled for the right thing. */
+  compile(): void {
+    const { renderer, scene, camera } = this.s;
+    renderer.setRenderTarget(this.city);
+    renderer.compile(scene, camera);
+    renderer.setRenderTarget(this.plan);
+    renderer.compile(this.lamps, this.eye);
+    for (const [m, to] of [
+      [this.skyMat, this.sky],
+      [this.cornerMat, this.corners[0]!],
+      [this.smoothMat, this.corners[1]!],
+      [this.downMat, this.glow[0]!],
+      [this.upMat, this.glow[0]!],
+      [this.finishMat, null],
+    ] as const) {
+      this.sheet.material = m;
+      renderer.setRenderTarget(to);
+      renderer.compile(this.page, this.eye);
+    }
+    renderer.setRenderTarget(null);
+  }
+
+  /**
+   * A picture of a city is never of one colour. Asked once, because reading back takes time.
+   * The finish darkens the corners, so only places equally far from the middle are compared.
+   */
+  private blank(): boolean {
+    const gl = this.s.renderer.getContext();
+    const w = gl.drawingBufferWidth;
+    const h = gl.drawingBufferHeight;
+    const row = (y: number): Uint8Array => {
+      const out = new Uint8Array(w * 4);
+      gl.readPixels(0, y, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+      return out;
+    };
+    return [0.2, 0.4].every((at) => {
+      const y = Math.floor(h * at);
+      return mirrored(row(y), row(h - 1 - y));
+    });
+  }
+
+  private pass(m: ShaderMaterial, to: WebGLRenderTarget | null): void {
+    this.sheet.material = m;
+    this.s.renderer.setRenderTarget(to);
+    this.s.renderer.render(this.page, this.eye);
+  }
+
+  private fit(): void {
+    this.s.renderer.getDrawingBufferSize(this.size);
+    const k = Math.min(1, Math.sqrt(MOST[this.level as 1 | 2] / (this.size.x * this.size.y)));
+    const w = Math.round(this.size.x * k);
+    const h = Math.round(this.size.y * k);
+    if (w === this.w && h === this.h) return;
+    this.w = w;
+    this.h = h;
+    this.city.setSize(w, h);
+    const hw = Math.ceil(w / 2);
+    const hh = Math.ceil(h / 2);
+    for (const c of this.corners) c.setSize(hw, hh);
+    if (this.level > 1) this.past.setSize(hw, hh);
+    this.from.x = NaN;
+    this.glow.forEach((g, i) => g.setSize(Math.max(2, hw >> i), Math.max(2, hh >> i)));
+    (this.cornerMat.uniforms['uTexel']!.value as Vector2).set(1 / hw, 1 / hh);
+    (this.smoothMat.uniforms['uTexel']!.value as Vector2).set(1 / hw, 1 / hh);
+    (this.finishMat.uniforms['uHalf']!.value as Vector2).set(1 / hw, 1 / hh);
+  }
+
+  private readonly x = new Vector3();
+  private readonly y = new Vector3();
+
+  /** Moves the shadow map in whole texels of its own, so that the edges of shadows stand still. */
+  private settle(): void {
+    const { sun } = this.s;
+    const cam = sun.shadow.camera;
+    const reach = cam.right;
+    const texel = (reach * 2) / sun.shadow.mapSize.x;
+    const { x, y } = this;
+    const l = shared.uSun.value;
+    x.set(0, 1, 0).cross(l).normalize();
+    y.copy(l).cross(x);
+    const t = sun.target.position;
+    // Counted from a corner nearby: seen from far away, the turning of the sun would move the grid.
+    const ax = Math.round(t.x / 64) * 64;
+    const az = Math.round(t.z / 64) * 64;
+    for (const a of [x, y]) {
+      const at = (t.x - ax) * a.x + t.y * a.y + (t.z - az) * a.z;
+      const by = Math.round(at / texel) * texel - at;
+      t.addScaledVector(a, by);
+      sun.position.addScaledVector(a, by);
+    }
+    light.uRay.value = [1 / (2 * reach), 1 / (cam.far - cam.near), 0.45];
+  }
+
+  private readonly warm = new Color();
+
+  /** More sun, less of the light that comes from everywhere, and shadows that are blue. */
+  private balance(night: number): void {
+    const { sun, hemi } = this.s;
+    const snow = clamp(climate.uSnow.value.x, 0, 1);
+    sun.intensity *= lerp(1.36, 1.1, night) * (1 - 0.1 * snow);
+    hemi.intensity *= lerp(0.56 + 0.12 * snow, 0.5, night);
+    hemi.color.lerp(this.warm.setRGB(0.42, 0.66, 1), lerp(0.42, 0.3, night) * (1 - 0.35 * snow));
+    sun.color.lerp(this.warm.setRGB(1, 0.8, 0.52), 0.17 * (1 - night) * (1 - snow));
+    sun.color.lerp(this.warm.setRGB(1, 1, 1), 0.45 * snow * (1 - night));
+  }
+
+  private paintSky(night: number): void {
+    const { renderer, sun, hemi, fog } = this.s;
+    const u = this.skyMat.uniforms;
+    (u['uHaze']!.value as Color).copy(fog.color).multiplyScalar(lerp(1.05, 0.55, night));
+    (u['uTop']!.value as Color).copy(hemi.color).multiply(this.warm.setRGB(0.36, 0.57, 0.84)).multiplyScalar(lerp(1, 0.16, night));
+    (u['uFloor']!.value as Color).copy(hemi.groundColor).multiplyScalar(lerp(0.7, 0.3, night));
+    (u['uBeam']!.value as Color).copy(sun.color).multiplyScalar(sun.intensity * lerp(0.4, 0.25, night));
+    this.sheet.material = this.skyMat;
+    const { texture } = this.sky;
+    for (let k = 0; k < 6; k++) {
+      u['uFace']!.value = k;
+      // Its smaller copies are made once, after the last face.
+      texture.generateMipmaps = k === 5;
+      renderer.setRenderTarget(this.sky, k);
+      renderer.render(this.page, this.eye);
+    }
+  }
+
+  private paintLamps(night: number, x: number, z: number, wide: number): void {
+    if (night < 0.01 && this.dark) return;
+    this.dark = night < 0.01;
+    const { renderer, stage } = this.s;
+    // In whole texels, or the pools would tremble.
+    const half = Math.ceil(wide / 16) * 16;
+    const texel = (half * 2) / PLAN;
+    light.uPlan.value = [Math.round(x / texel) * texel, Math.round(z / texel) * texel, half];
+    [stage.decals, stage.bent].forEach((d, i) => (this.lamps.children[i]!.visible = !this.dark && d.count > 0));
+    renderer.setRenderTarget(this.plan);
+    renderer.setClearColor(0, 1);
+    renderer.clear();
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    renderer.render(this.lamps, this.eye);
+    renderer.autoClear = auto;
+  }
+
+  /**
+   * Draws the whole picture. `dist` is how far away the camera stands, `reach` how much of the land it sees.
+   * False if it did not work: then the plain one has to be drawn over it.
+   */
+  draw(dt: number, dist: number, reach: number): boolean {
+    const { renderer, scene, camera } = this.s;
+    const night = shared.uNight.value;
+    this.fit();
+    this.balance(night);
+    if (this.s.sun.castShadow) this.settle();
+    this.skyAge += dt;
+    if (this.skyAge > REFRESH) {
+      this.skyAge = 0;
+      this.paintSky(night);
+    }
+    const hole = shared.uHole.value;
+    this.paintLamps(night, hole.x, hole.y - reach * 0.15, reach);
+
+    // The last picture is of no use after a jump, or when the scene has moved under it.
+    light.uStride.value = this.from.equals(shared.uOrigin.value) ? [dist * 0.006, 0] : [0, 0];
+    renderer.setRenderTarget(this.city);
+    renderer.render(scene, camera);
+
+    const tan = Math.tan((camera.fov * Math.PI) / 360);
+    this.uLens.value = [tan * camera.aspect, tan, camera.near, camera.far];
+    this.cornerMat.uniforms['uReach']!.value = clamp(dist * 0.07, 1.3, 11);
+    this.pass(this.cornerMat, this.corners[0]!);
+    this.smoothMat.uniforms['uFrom']!.value = this.corners[0]!.texture;
+    this.pass(this.smoothMat, this.corners[1]!);
+
+    const down = this.downMat.uniforms;
+    if (this.level > 1) {
+      down['uFrom']!.value = this.city.texture;
+      (down['uTexel']!.value as Vector2).set(0.5 / this.w, 0.5 / this.h);
+      down['uFloor']!.value = 0;
+      this.pass(this.downMat, this.past);
+      this.from.copy(shared.uOrigin.value);
+      light.uPastView.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    }
+    let from: WebGLRenderTarget = this.city;
+    this.glow.forEach((g, i) => {
+      down['uFrom']!.value = from.texture;
+      (down['uTexel']!.value as Vector2).set(1 / from.width, 1 / from.height);
+      down['uFloor']!.value = i === 0 ? lerp(1.25, 0.8, night) : 0;
+      this.pass(this.downMat, g);
+      from = g;
+    });
+    const up = this.upMat.uniforms;
+    const auto = renderer.autoClear;
+    renderer.autoClear = false;
+    for (let i = GLOWS - 1; i > 0; i--) {
+      const g = this.glow[i]!;
+      up['uFrom']!.value = g.texture;
+      (up['uTexel']!.value as Vector2).set(1 / g.width, 1 / g.height);
+      up['uGain']!.value = 0.85;
+      this.pass(this.upMat, this.glow[i - 1]!);
+    }
+    renderer.autoClear = auto;
+
+    const f = this.finishMat.uniforms;
+    const snow = clamp(climate.uSnow.value.x, 0, 1);
+    f['uGrade']!.value = [lerp(1.04, 1.06, night) * (1 + 0.02 * snow * (1 - night)), lerp(0.12 * (1 - 0.7 * snow), 0.42, night), 0.95, lerp(0.24, 0.2, night)];
+    (f['uCool']!.value as Color).setRGB(0.93, 0.98, 1.1);
+    (f['uWarm']!.value as Color).setRGB(1.03, 1.0, 0.96);
+    this.pass(this.finishMat, null);
+    if (!this.proven && !this.failed) {
+      this.proven = true;
+      if (this.blank()) {
+        this.failed = true;
+        console.error('The rich light draws nothing on this device.');
+      }
+    }
+    return !this.failed;
+  }
+
+  /** Bytes of all pictures that are kept, for the statistics. */
+  get memory(): number {
+    const px = this.w * this.h;
+    let n = SKY * SKY * 6 * 8 * 1.33 + PLAN * PLAN * 4;
+    // Four samples of colour and depth, and both once more in the end.
+    n += px * (4 * 8 + 8);
+    for (const c of this.corners) n += c.width * c.height * 4;
+    if (this.level > 1) n += this.past.width * this.past.height * 4;
+    for (const g of this.glow) n += g.width * g.height * 4;
+    return Math.round(n);
+  }
+}

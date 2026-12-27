@@ -28,6 +28,10 @@ export interface Settings {
   marks: boolean;
   /** Ornaments on the rim for the mutations that are worn. */
   charms: boolean;
+  /** The better light and materials, see lustre.ts. Only for High and Ultra chosen by hand. */
+  rich: boolean;
+  /** Shows how long pictures take. */
+  meter: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
   bigText: boolean;
   /** Distance of the camera, see ZOOM. */
@@ -111,7 +115,7 @@ export function runId(now = Date.now()): string {
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, cards: true, season: 'next', city: '', lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, rich: false, meter: false, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, cards: true, season: 'next', city: '', lang: '' },
     records: [],
     relaxed: [],
     totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
@@ -178,6 +182,8 @@ export function parseSave(raw: string | null): Save {
     motion: oneOf(s['motion'], ['auto', 'reduced', 'full'], 'auto'),
     marks: bool(s['marks'], d.settings.marks),
     charms: bool(s['charms'], d.settings.charms),
+    rich: bool(s['rich'], d.settings.rich),
+    meter: bool(s['meter'], d.settings.meter),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
     bigText: bool(s['bigText'], d.settings.bigText),
     distance: num(s['distance'], d.settings.distance, ZOOM.min, ZOOM.max),
