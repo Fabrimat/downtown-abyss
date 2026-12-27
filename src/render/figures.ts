@@ -656,12 +656,14 @@ class Batch {
   }
 }
 
+const ranges = new WeakMap<InstancedBufferAttribute, { start: number; count: number }>();
 /** Uploads the first n instances. */
 function send(a: InstancedBufferAttribute, n: number): void {
-  const range = a.updateRanges[0];
-  // The same range again and again, so nothing has to be made anew in every frame.
-  if (range) range.count = n * a.itemSize;
-  else a.addUpdateRange(0, n * a.itemSize);
+  // The renderer empties the list after each upload. The same range goes back in, so nothing is made anew in every frame.
+  let range = ranges.get(a);
+  if (!range) ranges.set(a, (range = { start: 0, count: 0 }));
+  range.count = n * a.itemSize;
+  if (a.updateRanges.length === 0) a.updateRanges.push(range);
   a.needsUpdate = true;
 }
 

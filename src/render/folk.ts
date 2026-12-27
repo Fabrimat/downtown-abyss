@@ -12,7 +12,7 @@ import { State, type Obj } from '../sim/world';
 import { Crowd, loose, type Figure, type Person } from './figures';
 import { euler, rotate, type ClipName, type Turn, type Vec } from './gait';
 import { DYE, PIECES, STEP, make } from './tailor';
-import { HABITS, dress, type Habit } from './wardrobe';
+import { HABITS, dressApart, type Habit, type Look } from './wardrobe';
 
 /** How somebody lies on the land: filled by whoever knows the slopes, see `lay` in stage.ts. */
 export interface Bed {
@@ -80,10 +80,15 @@ function rest(item: Habit['item']): Rest {
   return r;
 }
 
+/** Metres within which nobody should look like somebody else, and how many people keep their clothes. */
+const NEXT = 9;
+const WARDROBE = 1500;
+
 export class Folk {
   readonly crowd = new Crowd();
   private readonly puppets: Puppet[] = [];
   private readonly of = new Map<Obj, Puppet>();
+  private readonly worn = new Map<number, Look>();
   /** Fewer arms in the air, and nobody dances. */
   calm = false;
 
@@ -143,7 +148,7 @@ export class Folk {
 
   private enter(p: Puppet): Person {
     const o = p.obj;
-    const person = this.crowd.add(dress(o.look, ROLES[o.job], AIDS[o.aid]));
+    const person = this.crowd.add(this.wear(o));
     p.person = person;
     p.nerve = hash01(o.look, 6);
     p.mind = 2 + 6 * hash01(o.look, 5);
@@ -154,11 +159,25 @@ export class Folk {
     return person;
   }
 
+  /** What somebody has on: once chosen it stays, and it is not what somebody next to them wears. */
+  private wear(o: Obj): Look {
+    const key = o.look * 512 + o.job * 8 + o.aid;
+    let look = this.worn.get(key);
+    if (look) return look;
+    const near: Look[] = [];
+    for (const q of this.puppets) if (q.person && Math.abs(q.obj.x - o.x) < NEXT && Math.abs(q.obj.z - o.z) < NEXT) near.push(q.person.look);
+    look = dressApart(o.look, near, ROLES[o.job], AIDS[o.aid]);
+    this.worn.set(key, look);
+    // The one from longest ago has long been out of the picture.
+    if (this.worn.size > WARDROBE) this.worn.delete(this.worn.keys().next().value!);
+    return look;
+  }
+
   /** Something that has just left a hand. It keeps the colours that its owner chose. */
   private lay(p: Puppet): Figure {
     const o = p.obj;
     const habit = HABITS[HELD[o.held] as keyof typeof HABITS] ?? HABITS.bag;
-    const { dyes } = dress(o.look, ROLES[o.job], AIDS[o.aid]);
+    const { dyes } = this.wear(o);
     p.habit = habit;
     p.thing = loose(habit.item, dyes[DYE.item]!, dyes[DYE.hat]);
     this.crowd.things.push(p.thing);

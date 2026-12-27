@@ -78,6 +78,8 @@ export const enum Act {
   Flat,
 }
 
+/** Whoever sits is no further than this from the middle of the seat. */
+export const SEATED = 1.2;
 /** Seconds that a fall takes, and getting up again. The movements in gait.ts take as long. */
 export const FALL = 1.5;
 export const RISE = 1.5;

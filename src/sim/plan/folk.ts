@@ -10,7 +10,7 @@ import type { Area } from './face';
 import type { Item } from './fill';
 
 /** Seats of a bench, a table, a log: to the left of its middle, in front of it, and which way they look. */
-const SEATS: Readonly<Partial<Record<ArchKey, readonly (readonly [number, number, number])[]>>> = {
+const PLACES: Readonly<Partial<Record<ArchKey, readonly (readonly [number, number, number])[]>>> = {
   bench: [
     [0.45, 0.1, 0],
     [-0.45, 0.1, 0],
@@ -24,6 +24,8 @@ const SEATS: Readonly<Partial<Record<ArchKey, readonly (readonly [number, number
     [-0.75, 0, 0],
   ],
 };
+/** What people sit on. */
+export const SEATS: ReadonlySet<ArchKey> = new Set(Object.keys(PLACES) as ArchKey[]);
 /** Where people queue: how far in front of the middle, and to which side it is open. */
 const COUNTERS: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = { stall: [1.75, 0], kiosk: [1.85, 0], foodtruck: [1.95, Math.PI / 2] };
 
@@ -71,7 +73,7 @@ export function settleIn(items: Item[], area: Area, seed: number): void {
       idle.splice(idle.indexOf(p), 1);
       p.folk = { role: 'tourist', act: Act.Rest, held: luck(seed, p, 1) < 0.4 ? 'coffee' : 'none' };
     }
-    for (const seat of SEATS.log!) {
+    for (const seat of PLACES.log!) {
       for (const log of logs) {
         const p = near.pop();
         if (!p) break;
@@ -83,7 +85,7 @@ export function settleIn(items: Item[], area: Area, seed: number): void {
   // Half of them at most: some have to stand around.
   let seats = Math.ceil(idle.length * 0.45);
   for (const it of items) {
-    const places = SEATS[it.arch.key];
+    const places = PLACES[it.arch.key];
     if (!places || it.arch === ARCH.log || seats <= 0) continue;
     places.forEach((seat, k) => {
       if (seats <= 0 || luck(seed, it, 2 + k) > 0.6) return;
@@ -153,7 +155,7 @@ export function settleIn(items: Item[], area: Area, seed: number): void {
 export function takeSeats(items: Item[], seed: number): void {
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i]!;
-    const places = SEATS[it.arch.key];
+    const places = PLACES[it.arch.key];
     if (!places || it.arch === ARCH.log) continue;
     places.forEach((seat, k) => {
       if (luck(seed, it, 2 + k) > (it.arch === ARCH.table ? 0.035 : 0.015)) return;

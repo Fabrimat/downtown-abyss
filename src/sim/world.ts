@@ -1,7 +1,8 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
 import { BIRDS, type Archetype } from './archetypes';
-import { Act, HOLD, cast } from './folk';
+import { Act, HOLD, SEATED, cast } from './folk';
+import { SEATS } from './plan/folk';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Tile } from './plan/chunk';
@@ -226,12 +227,24 @@ export class World {
       bits[o.index >> 3]! |= 1 << (o.index & 7);
       o.chunk = null;
       o.index = -1;
+      if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       return;
     }
     const s = this.strays.indexOf(o);
     if (s >= 0) {
       this.strays[s] = this.strays[this.strays.length - 1]!;
       this.strays.pop();
+    }
+  }
+
+  /** Whoever sat there has to stand now. */
+  private unseat(x: number, z: number): void {
+    for (let cx = Math.floor((x - SEATED) / CH); cx <= Math.floor((x + SEATED) / CH); cx++) {
+      for (let cz = Math.floor((z - SEATED) / CH); cz <= Math.floor((z + SEATED) / CH); cz++) {
+        const c = this.chunks.get(chunkKey(cx, cz));
+        if (!c) continue;
+        for (const q of c.objs) if (q && q.act === Act.Sit && q.arch.cat === 'people' && Math.hypot(q.x - x, q.z - z) < SEATED) q.act = Act.Free;
+      }
     }
   }
 
@@ -360,7 +373,7 @@ export class World {
       chunk.objs.push(o);
       if (folk) {
         o.look = look;
-        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', this.night, it.folk?.role, true);
+        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true);
         if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
         o.act = it.folk?.act ?? Act.Free;
       }
@@ -368,6 +381,7 @@ export class World {
       chunk.herd.push(i);
       if (it.arch.cat === 'vehicles') o.riders = 1;
     }
+    if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
     for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {
       if (!chunk.objs[s.item]) continue;

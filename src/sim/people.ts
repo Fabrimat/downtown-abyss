@@ -741,13 +741,23 @@ export class People {
     return true;
   }
 
+  /** Can somebody walk straight from one place to another? The last metre is where the other one lies. */
+  private open(x: number, z: number, tx: number, tz: number, d: number): boolean {
+    for (let s = 0.4; s < d - 0.9; s += 0.4) {
+      const [px, pz] = [x + ((tx - x) * s) / d, z + ((tz - z) * s) / d];
+      const chunk = this.world.chunkAt(px, pz);
+      if (!chunk || blocked(chunk, px, pz)) return false;
+    }
+    return true;
+  }
+
   /** Somebody close by may come and help. */
   private beg(w: Walker): void {
     if (!this.whim.chance(0.55)) return;
     for (const q of this.list) {
       if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || slow(q.obj) || q.obj.act !== Act.Free) continue;
       const d = Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z);
-      if (d > 11 || !this.safe(q.obj.x, q.obj.z, w.obj.x, w.obj.z)) continue;
+      if (d > 11 || !this.safe(q.obj.x, q.obj.z, w.obj.x, w.obj.z) || !this.open(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d)) continue;
       q.mode = 'help';
       q.timer = 9;
       q.friend = w;
@@ -765,6 +775,8 @@ export class People {
       w.friend = null;
       w.mode = 'walk';
       o.act = Act.Free;
+      // The old way may lead through a house from here.
+      this.goHome(w);
       return;
     }
     const dx = q.obj.x - o.x;
@@ -1046,6 +1058,8 @@ export class People {
       if (w.mode !== 'board' && this.held(w, dt, env)) {
         w.mode = 'wait';
         w.v = 0;
+        w.greet = 0;
+        if (o.act === Act.Wave) o.act = Act.Free;
         w.face = Math.atan2(gx, gz);
         this.look(w, dt);
         if (o.y !== w.base) {

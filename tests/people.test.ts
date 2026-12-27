@@ -1,13 +1,15 @@
 /** The figures: feet that stay where they stand, clothes that differ, tables that fit. */
 import { describe, expect, test } from 'vitest';
-import { Motion } from '../src/render/figures';
+import { Motion, type Person } from '../src/render/figures';
+import { Folk } from '../src/render/folk';
 import { BODY, BONE, BONES, CLIPS, UPPER, bake, rotate, type Clip, type ClipName, type Turn, type Vec } from '../src/render/gait';
 import { COLOURS, DYE, LEFT, PIECES, STEP, Shape, body, make, pieces, type Slot } from '../src/render/tailor';
 import { alike, dress, dressApart, type Look } from '../src/render/wardrobe';
 import { ARCH } from '../src/sim/archetypes';
-import { Act, FALL, HELD, HOLD, JOB, RISE, ROLES, TRIP, dropOf } from '../src/sim/folk';
-import type { Game } from '../src/sim/game';
+import { Act, FALL, HELD, HOLD, JOB, RISE, ROLES, SEATED, TRIP, dropOf } from '../src/sim/folk';
+import { Game } from '../src/sim/game';
 import { DROPPED, type Walker } from '../src/sim/people';
+import { SEATS } from '../src/sim/plan/folk';
 import { State, World, type Obj } from '../src/sim/world';
 import { CH, WATER } from '../src/sim/terrain';
 import { DT, herds, live, massFor, onStreet, shore, walker } from './places';
@@ -456,6 +458,63 @@ describe('people of the plan', () => {
           }
     }
     expect(rods).toBeGreaterThan(3);
+  });
+
+  /** A city with everything loaded that a large hole has around it. */
+  const around = (seed: number): Game => {
+    const game = new Game({ seed, mass: 3000 });
+    game.lens.follow(game.hole, 0, 1);
+    game.range = game.lens.range;
+    game.prepare();
+    game.update(DT, 0, 0);
+    return game;
+  };
+
+  test('nobody sits on air: they stand up when the seat goes, and stand there when they are met again', () => {
+    let found = 0;
+    for (const seed of [7, 21, 11, 5]) {
+      const { world } = around(seed);
+      for (const c of [...world.chunks.values()]) {
+        for (const seat of [...c.objs]) {
+          if (!seat || !SEATS.has(seat.arch.key)) continue;
+          const sitter = c.objs.find((q) => q && q.act === Act.Sit && Math.hypot(q.x - seat.x, q.z - seat.z) < SEATED);
+          if (!sitter) continue;
+          found++;
+          const { index } = sitter;
+          world.destroy(seat);
+          expect(sitter.act).toBe(Act.Free);
+          // The same place, loaded once more.
+          (world as unknown as { load(cx: number, cz: number): void }).load(c.cx, c.cz);
+          expect(world.chunks.get(c.key)!.objs[index]!.act).toBe(Act.Free);
+          break;
+        }
+      }
+    }
+    expect(found).toBeGreaterThan(3);
+  });
+
+  test('people next to each other wear different things, and keep them', () => {
+    const game = around(7);
+    const folk = new Folk((o) => o as never);
+    const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.cat === 'people');
+    for (const o of all) folk.add(o);
+    const dressed = (): Look[] => {
+      folk.update(DT, 0, 0, 1, game.world.land, () => 1);
+      return all.map((o) => (folk.figure(o) as Person).look);
+    };
+    const first = dressed();
+    let twins = 0;
+    let pairs = 0;
+    all.forEach((a, i) => all.forEach((b, k) => {
+      if (k <= i || Math.hypot(a.x - b.x, a.z - b.z) > 6) return;
+      pairs++;
+      if (alike(first[i]!, first[k]!) > 0.75) twins++;
+    }));
+    expect(pairs).toBeGreaterThan(20);
+    expect(twins).toBeLessThan(pairs * 0.02);
+    for (const o of all) folk.remove(o);
+    for (const o of all.reverse()) folk.add(o);
+    expect(dressed().reverse()).toEqual(first);
   });
 
   test('whoever sits or stands somewhere can get away from there', () => {

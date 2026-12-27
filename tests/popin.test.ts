@@ -201,7 +201,8 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         heli = h.active;
         // A jump is as bad as a disappearance. Only what tips over the rim may move that fast: the foot of a lamp swings.
         const track = (o: Obj): void => {
-          const p = last.get(o);          if (p && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + (o.arch.h * o.sy) / 2 && Math.hypot(o.x - p.x, o.z - p.z) > 96 * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
+          const p = last.get(o);
+          if (p && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + (o.arch.h * o.sy) / 2 && Math.hypot(o.x - p.x, o.z - p.z) > 96 * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
           if (p) {
             p.x = o.x;
             p.z = o.z;
