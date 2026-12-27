@@ -1,0 +1,275 @@
+/* The case file, opened: a folder with one page about the run and a card for each stamp that matters now. */
+.casefile {
+  grid-template-columns: minmax(0, 34rem);
+  align-items: center;
+  justify-content: center;
+  background: var(--shade);
+  line-height: 1.25;
+}
+
+.case-folder {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap-3);
+  padding: 0 var(--gap-3) var(--gap-3);
+}
+
+/* The folder itself starts below its tab. */
+.case-folder::before {
+  content: '';
+  position: absolute;
+  inset: 2.2rem 0 0;
+  z-index: -1;
+  border-radius: 0 6px 6px;
+  background: var(--manila);
+}
+
+.casefile {
+  isolation: isolate;
+}
+
+.case-tab {
+  justify-self: start;
+  display: grid;
+  align-items: center;
+  max-width: 100%;
+  min-height: 2.2rem;
+  margin-left: calc(var(--gap-3) * -1);
+  padding: 0.3rem 2rem 0.2rem 0.9rem;
+  border-radius: 6px 0 0;
+  background: var(--manila);
+  font-size: var(--text-m);
+  clip-path: polygon(0 0, calc(100% - 1.3rem) 0, 100% 100%, 0 100%);
+}
+
+.case-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--gap-3);
+  padding: var(--gap-2) var(--gap-4) var(--gap-4);
+  border-radius: var(--corner);
+  background: var(--sheet);
+}
+
+.case-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-2);
+  margin-right: calc(var(--gap-3) * -1);
+  font-variant-numeric: tabular-nums;
+}
+
+.case-top .btn {
+  border-color: transparent;
+  background: none;
+}
+
+.case-word {
+  color: var(--rust);
+}
+
+.case-word svg {
+  height: 2rem;
+  max-width: 100%;
+}
+
+.case-page .stamp-row {
+  gap: var(--gap-2);
+}
+
+.case-page .stamp-place {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 5rem;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.case-page .stamp-place .icon {
+  width: 62%;
+}
+
+.case-page .stamp-place .icon svg {
+  width: 100%;
+  height: auto;
+}
+
+.case-page h4 {
+  padding-bottom: 0.3rem;
+  border-bottom: var(--line) solid var(--ledger-deep);
+  font-size: var(--text-s);
+}
+
+.case-proof {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2) var(--gap-5);
+  padding: 0;
+  list-style: none;
+}
+
+.case-proof li {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.case-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--gap-3);
+}
+
+.case-card {
+  border-radius: var(--corner);
+  background: var(--ledger);
+}
+
+.case-card.now {
+  background: var(--pink);
+}
+
+.case-card summary {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-3);
+  min-height: var(--touch);
+  padding: var(--gap-3);
+  list-style: none;
+  cursor: pointer;
+}
+
+.case-card summary::-webkit-details-marker {
+  display: none;
+}
+
+.case-card summary > div {
+  flex: 1;
+  display: grid;
+  justify-items: start;
+  gap: 0.1rem;
+  min-width: 0;
+}
+
+.case-card strong {
+  font-size: var(--text-l);
+  line-height: 1.15;
+}
+
+.case-sign,
+.case-more {
+  flex: none;
+}
+
+.case-sign svg {
+  width: 3rem;
+  height: 3rem;
+  stroke-width: 1.8;
+}
+
+.case-more {
+  transition: transform var(--quick);
+}
+
+.case-card[open] .case-more {
+  transform: rotate(45deg);
+}
+
+.case-card p {
+  padding: 0 var(--gap-3) var(--gap-3);
+}
+
+/* When: filled, dashed or plain, so that the colour is not needed. */
+.case-when {
+  margin-bottom: 0.15rem;
+  padding: 0.05rem 0.45rem;
+  border: var(--line) solid transparent;
+  border-radius: var(--corner);
+  font-size: var(--text-s);
+  font-weight: var(--strong);
+}
+
+.now .case-when {
+  background: var(--ink);
+  color: var(--chalk);
+}
+
+.next .case-when {
+  border: var(--line) dashed var(--ink);
+}
+
+.before .case-when {
+  border-color: var(--ink);
+}
+
+.before .case-sign svg {
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
+.case-resume {
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+  box-shadow: 0 4px 0 var(--yellow);
+}
+
+.case-resume svg {
+  height: 1.3rem;
+  max-width: 100%;
+}
+
+/* Room for two pages side by side, as in a real folder. */
+@media (min-width: 640px) and (orientation: landscape) {
+  .casefile {
+    grid-template-columns: minmax(0, 62rem);
+  }
+
+  .case-folder {
+    grid-template: auto 1fr auto / minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .case-tab {
+    grid-column: 1 / -1;
+  }
+
+  .case-page {
+    grid-row: 2 / span 2;
+  }
+
+  .case-cards,
+  .case-resume {
+    grid-column: 2;
+  }
+}
+
+@media (min-width: 1100px) and (min-height: 700px) {
+  .case-folder {
+    gap: var(--gap-4);
+    padding: 0 var(--gap-4) var(--gap-4);
+  }
+
+  .case-page {
+    gap: var(--gap-5);
+    padding: var(--gap-4) var(--gap-5) var(--gap-5);
+  }
+
+  .case-word svg {
+    height: 3rem;
+  }
+
+  .case-card summary {
+    padding: var(--gap-4);
+  }
+
+  .case-sign svg {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+}

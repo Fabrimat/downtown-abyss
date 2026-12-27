@@ -1,0 +1,714 @@
+/*
+  The play view: papers along the edges, the hole keeps the middle. What moves over the city
+  itself (points, arrows, the tape) is still in style.css.
+*/
+.hud {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  padding: var(--top) var(--right) var(--bottom) var(--left);
+  color: var(--ink);
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.hud button {
+  pointer-events: auto;
+}
+
+/* Nothing but the cards matters while choosing. */
+.hud.away {
+  visibility: hidden;
+}
+
+.hud .round,
+.tally::before,
+.diet,
+.tug,
+.plan,
+.notice,
+.grant,
+.today,
+.course,
+.case-state,
+.case-body {
+  transition: background-color 1.2s;
+}
+
+/* The left edge, from top to bottom: whatever grows pushes the rest down, so nothing lies on anything. */
+.side {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--gap-2);
+}
+
+/* The receipt, torn off below. The paper is a layer of its own, or the tear would cut the shadow too. */
+.tally {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 0.35rem;
+  width: max-content;
+  min-width: min(11.8rem, 100% - var(--touch) - var(--gap-2));
+  max-width: calc(100% - var(--touch) - var(--gap-2));
+  padding: 0.6rem 0.75rem 0.85rem;
+  filter: drop-shadow(0 3px 0 var(--drop));
+}
+
+.tally::before {
+  --tooth: 0.55rem;
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--ledger);
+  mask: radial-gradient(circle at 50% 100%, transparent 0.2rem, #000 0.22rem) calc(var(--tooth) * -0.5) 0 / var(--tooth) 100%;
+}
+
+.tally .row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+}
+
+.tally .head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 0.8rem;
+}
+
+.tally .icon svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.tally .bar {
+  flex: 1;
+  height: 0.65rem;
+}
+
+.tally .hunger {
+  height: 0.95rem;
+}
+
+/* Growing is good, and never looks like hunger. */
+.tally .bite i {
+  background: var(--manila-deep);
+}
+
+.score {
+  min-width: 0;
+  font-size: 1.6rem;
+}
+
+.score svg {
+  max-width: 100%;
+}
+
+.crowd {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.crowd.go {
+  animation: bump 0.35s;
+}
+
+@keyframes bump {
+  40% {
+    transform: scale(1.3);
+  }
+}
+
+.size {
+  min-width: 2.9rem;
+  font-size: var(--text-s);
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Only for a moment, when it has changed: it is a sign for the rest of the time. */
+.bite-label {
+  width: 0;
+  min-width: 100%;
+  font-size: var(--text-s);
+}
+
+.hud.relaxed .fullness {
+  display: none;
+}
+
+.hud .round {
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+  border-radius: var(--corner);
+  background: var(--ledger);
+  color: var(--ink);
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+.hud .pause {
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+}
+
+.hud .fresh {
+  position: absolute;
+  z-index: 1;
+  top: calc(var(--top) + var(--touch) + var(--gap-2));
+  right: var(--right);
+  display: grid;
+  max-width: 11.5rem;
+  min-height: var(--touch);
+  padding: var(--gap-2) 0.8rem;
+  border-radius: var(--corner);
+  background: var(--yellow);
+  color: var(--ink);
+  font-size: var(--text-s);
+  text-align: left;
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+/* Operation Cork */
+.plan {
+  display: none;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 0.15rem 0.8rem;
+  padding: 0.45rem 0.8rem;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--hazard);
+  font-size: var(--text-s);
+  font-weight: var(--strong);
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+.besieged .plan {
+  display: grid;
+}
+
+.plan > span:last-child {
+  grid-column: 1 / -1;
+}
+
+.plan b {
+  font-variant-numeric: tabular-nums;
+}
+
+/* One cork per bite that is still to be taken. */
+.plan-bites {
+  display: flex;
+  gap: 0.2rem;
+}
+
+.plan-bites i {
+  width: 0.62rem;
+  height: 0.85rem;
+  border: var(--line) solid var(--ink);
+  border-radius: 0.12rem 0.12rem 0.22rem 0.22rem;
+  background: var(--sheet);
+}
+
+.plan-bites i.gone {
+  border-style: dotted;
+  background: none;
+}
+
+.notices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--gap-2);
+  max-width: 100%;
+}
+
+/* The closing alarm matters more. */
+.notices.quiet {
+  opacity: 0;
+}
+
+.notice,
+.grant {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: fit-content;
+  max-width: min(18rem, 100%);
+  padding: 0.45rem 0.8rem 0.5rem 0.65rem;
+  border-radius: var(--corner);
+  background: var(--ledger);
+  font-size: 0.875rem;
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+.notice {
+  transform: rotate(-1deg);
+  transform-origin: left;
+  animation: slip var(--calm-in) var(--ease);
+}
+
+.notice > div,
+.grant > div {
+  min-width: 0;
+}
+
+.notice strong,
+.notice div > span,
+.grant strong,
+.grant div > span {
+  display: block;
+}
+
+.notice .icon {
+  flex: none;
+}
+
+.notice.pink {
+  background: var(--pink);
+}
+
+.notice.yellow {
+  background: var(--yellow);
+}
+
+/* New stamps, below the other slips: away from the hole, the gauges and the thumbs. */
+.grant {
+  max-width: 11.5rem;
+  padding: 0.3rem 0.65rem 0.35rem 0.35rem;
+  font-size: var(--text-s);
+  animation: slip var(--calm-in) var(--ease);
+}
+
+.grant .seal {
+  width: 2.1rem;
+  height: 2.1rem;
+}
+
+.grant .seal .icon svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+@media (orientation: portrait) {
+  .grant {
+    max-width: min(18rem, 100%);
+  }
+}
+
+/* The pit closes: the largest thing on the screen, in stripes and with a number. */
+.alarm {
+  position: absolute;
+  left: 50%;
+  top: max(28%, calc(var(--top) + 8.2rem));
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 0.8rem;
+  width: max-content;
+  max-width: calc(100% - var(--left) - var(--right));
+  padding: 0.9rem 1rem 0.5rem;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: repeating-linear-gradient(-55deg, var(--ink) 0 0.5rem, var(--yellow) 0.5rem 1rem) top / 100% 0.4rem no-repeat var(--hazard);
+  font-weight: var(--strong);
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+.alarm.on {
+  display: flex;
+}
+
+.alarm b {
+  min-width: 1ch;
+  font-size: var(--text-2xl);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.besieged .alarm {
+  top: max(32%, calc(var(--top) + 12.5rem));
+}
+
+/* The lower edge: on a tall screen the chain lies on the desk, beside the thumb. */
+.bottom {
+  position: absolute;
+  left: var(--left);
+  right: var(--right);
+  bottom: var(--bottom);
+  display: grid;
+  grid-template: 'mid hands' auto 'desk hands' auto / minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--gap-2) 0.6rem;
+}
+
+.mid {
+  grid-area: mid;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  justify-items: start;
+}
+
+/* They take turns in one place. */
+.diet,
+.tug {
+  grid-area: 1 / 1;
+}
+
+.desk {
+  grid-area: desk;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--gap-2);
+}
+
+.hands {
+  grid-area: hands;
+  display: grid;
+  justify-items: center;
+  gap: 0.7rem;
+}
+
+.diet {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  max-width: 100%;
+  padding: 0.35rem 0.5rem 0.65rem;
+  overflow: hidden;
+  border-radius: var(--corner);
+  background: var(--ledger);
+  box-shadow: 0 3px 0 var(--drop);
+  opacity: 0;
+  transition: opacity 0.2s, background-color 1.2s;
+}
+
+.diet.on {
+  opacity: 1;
+}
+
+.diet.aside {
+  opacity: 0;
+}
+
+.multiplier {
+  flex: none;
+  font-size: 1.15rem;
+}
+
+.plates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem;
+}
+
+.plate {
+  display: grid;
+  place-items: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 50%;
+  color: var(--ink-soft);
+}
+
+.plate .icon svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+.plate.full {
+  background: var(--yellow);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* How long the chain still holds: the lower edge of the paper. */
+.diet .chain {
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.3rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--ledger-deep);
+}
+
+.tug {
+  display: none;
+  gap: 0.3rem;
+  width: 12rem;
+  max-width: 100%;
+  padding: 0.45rem 0.7rem 0.6rem;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--yellow);
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+.tug.on {
+  display: grid;
+}
+
+.tug .bar {
+  height: 0.95rem;
+}
+
+.tug .cable {
+  height: 0.45rem;
+}
+
+.tug .cable i {
+  background: var(--rust);
+}
+
+.today,
+.course {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: var(--corner);
+  font-weight: var(--strong);
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+.today {
+  padding: 0.2rem 0.6rem 0.2rem 0.4rem;
+  background: var(--yellow);
+  font-size: var(--text-s);
+}
+
+.today .icon svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.course {
+  min-height: var(--touch);
+  padding: 0 0.7rem 0 0.5rem;
+  background: var(--ledger);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.hud .gulp {
+  position: relative;
+  align-content: center;
+  width: var(--thumb);
+  height: var(--thumb);
+  margin: 4px;
+  border-radius: 50%;
+  background: conic-gradient(var(--ink-soft) calc(var(--wait, 0) * 360deg), var(--ink) 0);
+  color: var(--chalk);
+  box-shadow: 0 0 0 2px var(--ink), 0 6px 0 var(--drop);
+}
+
+.hud .gulp.ready {
+  background: var(--ink);
+  box-shadow: 0 0 0 4px var(--yellow), 0 7px 0 var(--drop);
+}
+
+.gulp:active {
+  transform: scale(0.93);
+}
+
+.gulp-label {
+  font-size: 0.875rem;
+  font-weight: var(--strong);
+  line-height: 1;
+}
+
+.spare {
+  position: absolute;
+  top: -0.2rem;
+  right: -0.2rem;
+  display: grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+  background: var(--yellow);
+  color: var(--ink);
+}
+
+/* The Department: a folder that lies on the desk. */
+.file {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  width: min(100%, 14rem);
+  min-height: var(--touch);
+  padding: 0;
+  color: var(--ink);
+  text-align: left;
+  filter: drop-shadow(0 3px 0 var(--drop));
+}
+
+/* The steering sorts out which touches are meant for it. */
+.hud button.file {
+  pointer-events: none;
+}
+
+.case-state {
+  display: flex;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.25rem 1.5rem 0.25rem 0.7rem;
+  border-radius: 4px 0 0;
+  background: var(--manila-deep);
+  font-weight: var(--strong);
+  clip-path: polygon(0 0, calc(100% - 1rem) 0, 100% 100%, 0 100%);
+}
+
+.case-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0.35rem 0.6rem 0.6rem;
+  border-radius: 0 4px 4px;
+  background: var(--manila);
+}
+
+.case-office {
+  font-size: var(--text-s);
+}
+
+.file .stamp-row {
+  gap: 0.3rem;
+}
+
+.file .stamp-place {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 2.35rem;
+  height: auto;
+  aspect-ratio: 1;
+}
+
+.file .stamp-place .icon svg {
+  width: 100%;
+  max-width: 1.4rem;
+}
+
+.file.slim .stamp-row {
+  display: none;
+}
+
+.file.slim .case-body {
+  width: auto;
+  padding-bottom: 0.45rem;
+}
+
+/* Louder with every step: more marks, another pattern, another colour. */
+.file[data-alarm='2'] .case-state {
+  background: var(--hazard);
+}
+
+.file[data-alarm='3'] .case-state {
+  background: repeating-linear-gradient(-55deg, var(--hazard) 0 0.5rem, var(--ink) 0.5rem 1rem) bottom / 100% 0.25rem no-repeat var(--ink);
+  color: var(--chalk);
+}
+
+.file[data-alarm='2'] .case-body,
+.file[data-alarm='3'] .case-body {
+  box-shadow: inset 0 0 0 2px var(--ink);
+}
+
+/* On its side there is little height: three columns below, and the operation beside the receipt. */
+@media (orientation: landscape) {
+  .bottom {
+    grid-template: 'desk mid hands' auto / minmax(0, 14rem) minmax(0, 1fr) auto;
+  }
+
+  .mid {
+    justify-items: center;
+  }
+
+  .hands {
+    grid-template-columns: auto auto;
+    align-items: end;
+    justify-items: end;
+  }
+
+  .course {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .besieged .side {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    max-width: calc(100% - var(--touch) - var(--gap-2));
+  }
+
+  .besieged .tally {
+    max-width: none;
+  }
+
+  .besieged .notices {
+    grid-column: 1 / -1;
+  }
+
+  .alarm,
+  .besieged .alarm {
+    top: calc(var(--top) + 7.4rem);
+  }
+
+  /* Larger text: slips lie beside the receipt, there is no room left below it. */
+  :root.big-text .side {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    max-width: calc(100% - var(--touch) - var(--gap-2));
+  }
+
+  :root.big-text .tally {
+    grid-row: 1 / span 2;
+    max-width: none;
+  }
+
+  :root.big-text .notices {
+    grid-column: 2;
+  }
+
+  :root.big-text .grant {
+    max-width: min(18rem, 100%);
+  }
+
+  :root.big-text .besieged .today {
+    display: none;
+  }
+}
+
+/* A screen on a desk is further away. */
+@media (min-width: 1100px) and (min-height: 700px) {
+  .side,
+  .bottom {
+    font-size: 1.125rem;
+  }
+
+  .score {
+    font-size: 2rem;
+  }
+
+  .tally {
+    min-width: 14rem;
+  }
+
+  .notice {
+    font-size: var(--text-m);
+  }
+}

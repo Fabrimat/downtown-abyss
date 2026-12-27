@@ -1,4 +1,8 @@
+import './ui/tokens.css';
 import './ui/style.css';
+import './ui/parts.css';
+import './ui/hud.css';
+import './ui/folder.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
@@ -580,7 +584,7 @@ async function boot(): Promise<void> {
     if (mode !== 'play' || game.choice || game.over) return;
     pause();
     sound.play('paper');
-    ui.department(game.attentionLevel, game.crews.air);
+    ui.department(game);
   };
 
   /** The run stands still while the map is open. */

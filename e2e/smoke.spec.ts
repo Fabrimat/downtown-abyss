@@ -862,7 +862,7 @@ test('the map works for one hand while the other keeps steering', async ({ page 
 test('the stamps of the Department explain themselves and stop the run', async ({ page }) => {
   await start(page);
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.attention = 2.5));
-  const stamps = page.getByRole('button', { name: t('hud.attention', { n: 2 }) });
+  const stamps = page.getByRole('button', { name: t('hud.attention', { state: t('casefile.watched'), n: 2 }) });
   await expect(stamps).toBeVisible();
   const box = (await stamps.boundingBox())!;
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
