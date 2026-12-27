@@ -152,7 +152,7 @@ export function iceAt(w: Weather, x: number, z: number): number {
   for (const p of w.spots) s = Math.max(s, p.cover * (1 - smoothstep(p.r - SNOW_FADE, p.r, Math.hypot(x - p.x, z - p.z))));
   return s;
 }
-export const FROZEN = 0.25;
+export const FROZEN = 0.3;
 
 /** People outside, compared with a mild day. */
 export const crowdOf = (w: Weather): number => 1 + 0.2 * w.heat - 0.2 * w.cold;

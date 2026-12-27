@@ -129,6 +129,9 @@ export class Folk {
       if (!p.person) continue;
       this.crowd.remove(p.person);
       p.person = null;
+      // The new one has empty hands and has not found the ground yet.
+      p.held = -1;
+      p.pace = 0;
     }
   }
 

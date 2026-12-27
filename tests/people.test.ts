@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Motion, type Person } from '../src/render/figures';
 import { Folk } from '../src/render/folk';
 import { BODY, BONE, BONES, CLIPS, UPPER, bake, rotate, type Clip, type ClipName, type Turn, type Vec } from '../src/render/gait';
-import { COLOURS, DYE, LEFT, PIECES, STEP, Shape, body, make, pieces, type Slot } from '../src/render/tailor';
+import { COLOURS, DYE, DYES, LEFT, PIECES, STEP, Shape, body, make, pieces, type Slot } from '../src/render/tailor';
 import { alike, dress, dressApart, type Look } from '../src/render/wardrobe';
 import { ARCH } from '../src/sim/archetypes';
 import { Act, FALL, HELD, HOLD, JOB, RISE, ROLES, SEATED, TRIP, dropOf } from '../src/sim/folk';
@@ -515,6 +515,28 @@ describe('people of the plan', () => {
     for (const o of all) folk.remove(o);
     for (const o of all.reverse()) folk.add(o);
     expect(dressed().reverse()).toEqual(first);
+  });
+
+  test('whoever changes for the winter keeps what is in their hands', () => {
+    const game = around(7);
+    const folk = new Folk((o) => o as never);
+    const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.cat === 'people');
+    for (const o of all) folk.add(o);
+    const seen = (): { look: Look; hands: number[] }[] => {
+      folk.update(DT, 0, 0, 1, game.world.land, () => 1);
+      return all.map((o) => {
+        const p = folk.figure(o) as Person;
+        return { look: p.look, hands: [...p.bytes.slice(4 + DYES + 4, 4 + DYES + 6)] };
+      });
+    };
+    folk.climate = 'hot';
+    const summer = seen();
+    folk.climate = 'cold';
+    folk.change();
+    const winter = seen();
+    expect(summer.filter((p) => p.hands.some((h) => h > 0)).length).toBeGreaterThan(20);
+    expect(winter.map((p) => p.hands)).toEqual(summer.map((p) => p.hands));
+    expect(winter.filter((p, k) => p.look !== summer[k]!.look).length).toBe(all.length);
   });
 
   test('whoever sits or stands somewhere can get away from there', () => {

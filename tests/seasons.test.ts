@@ -228,8 +228,8 @@ describe('ice and what is on it', () => {
     let solid = 0;
     for (let y = 2.8; y < 4; y += 0.01) {
       g.setYear(y);
-      // The sheet of the shader, see `reach` in materials.ts, at the middle of its noise.
-      const shut = g.weather.ice * 33.6 - 0.5 - 0.7 - 0.15 > WATER - land.ground(...lake);
+      // The sheet of the shader, see `reach` in materials.ts, where its noise leaves the least, over the deepest bed.
+      const shut = g.weather.ice * 33.6 - 0.5 - 1.4 - 0.3 > 7.8;
       if (g.world.frozen(...lake)) solid++;
       if (g.weather.ice === 0) expect(g.world.frozen(...lake)).toBe(false);
       if (g.world.frozen(...lake)) expect(shut).toBe(true);
