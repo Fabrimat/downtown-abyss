@@ -24,6 +24,8 @@ English is part of the game. Every other language is a file of its own that is l
 
 Open the game with `?debug&lang=it` to try a language without choosing it in the settings. `?debug&lang=xx` shows the test language: whatever is still plain English there does not come from a language file.
 
+`node tools/texts.ts it > texts.md` puts all texts beside the English ones, for somebody who reads them in one go.
+
 ## How texts work
 
 - A text is a whole sentence. Never put one together from pieces: other languages have another order.
