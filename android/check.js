@@ -110,11 +110,6 @@ async function play() {
   shell('input keyevent KEYCODE_BACK');
   await wait(1000);
   check('back folds the developer tools', (await tools(page).isVisible()) && front().includes(PKG));
-  await close();
-  page = await open();
-  await page.addInitScript(listen);
-  await page.reload();
-  await button(page, 'Open up').waitFor();
 
   await button(page, 'Settings').click();
   check('says that it is ready offline', await page.getByText('Ready to play offline').isVisible());
