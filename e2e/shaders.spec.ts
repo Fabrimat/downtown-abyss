@@ -1,24 +1,23 @@
 /**
  * Every shader has to survive the compiler of the machine it runs on. On Windows that is the one of
- * Direct3D 11, which refuses things that all others let pass. This loads the title and plays a short
- * run, and leaves the translated source of whatever failed or was warned about in test-results/.
+ * Direct3D 11, which refuses things that all others let pass, some of them only when something is
+ * drawn. This loads the title and plays a short run, and leaves the translated source of whatever
+ * failed or was warned about in test-results/.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
-interface Linked {
-  ok: boolean;
-  log: string;
-  vertex: string;
-  pixel: string;
-}
 interface Hook {
   mode: string;
   game: { hole: { x: number; z: number }; gulp(): void; people: { count: number } };
   view: { renderer: { getContext(): WebGL2RenderingContext } };
   advance(seconds: number, dt?: number, draw?: boolean): void;
 }
-type Spied = { abyss: Hook; linked: Linked[] };
+interface Program {
+  p: WebGLProgram;
+  source: string;
+}
+type Spied = { abyss: Hook; programs: Program[] };
 
 test('every shader compiles and the picture survives a run', async ({ page }, info) => {
   const said: string[] = [];
@@ -28,41 +27,41 @@ test('every shader compiles and the picture survives a run', async ({ page }, in
     if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall')) said.push(m.text().slice(0, 4000));
   });
   await page.addInitScript(() => {
-    const linked: Linked[] = ((window as unknown as Spied).linked = []);
+    const programs: Program[] = ((window as unknown as Spied).programs = []);
     const gl = WebGL2RenderingContext.prototype;
     const link = gl.linkProgram;
     gl.linkProgram = function (p) {
-      link.call(this, p);
-      const ok = this.getProgramParameter(p, this.LINK_STATUS) as boolean;
-      const log = this.getProgramInfoLog(p) ?? '';
-      if (ok && !log) return void linked.push({ ok, log, vertex: '', pixel: '' });
       const spy = this.getExtension('WEBGL_debug_shaders');
-      const [vertex, pixel] = [this.VERTEX_SHADER, this.FRAGMENT_SHADER].map((kind) => {
+      const part = (kind: number): string => {
         const s = this.getAttachedShaders(p)!.find((k) => this.getShaderParameter(k, this.SHADER_TYPE) === kind)!;
         return `${this.getShaderSource(s)}\n\n// Translated\n\n${spy?.getTranslatedShaderSource(s) ?? ''}`;
-      });
-      linked.push({ ok, log, vertex: vertex!, pixel: pixel! });
+      };
+      // The shaders are thrown away after this.
+      programs.push({ p, source: `// Vertex shader\n\n${part(this.VERTEX_SHADER)}\n\n// Pixel shader\n\n${part(this.FRAGMENT_SHADER)}` });
+      link.call(this, p);
     };
   });
 
   const look = async (when: string): Promise<void> => {
-    const { linked, lost, on } = await page.evaluate(() => {
-      const w = window as unknown as Spied;
-      const gl = w.abyss.view.renderer.getContext();
+    const { count, bad, lost, on } = await page.evaluate(() => {
+      const { abyss, programs } = window as unknown as Spied;
+      const gl = abyss.view.renderer.getContext();
       const names = gl.getExtension('WEBGL_debug_renderer_info');
-      return { linked: w.linked.splice(0), lost: gl.isContextLost(), on: names ? String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)) : '' };
+      const alive = programs.filter(({ p }) => gl.isProgram(p));
+      return {
+        count: alive.length,
+        bad: alive.map(({ p, source }) => ({ ok: gl.getProgramParameter(p, gl.LINK_STATUS) as boolean, log: (gl.getProgramInfoLog(p) ?? '').trim(), source })).filter((l) => !l.ok || l.log),
+        lost: gl.isContextLost(),
+        on: names ? String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)) : '',
+      };
     });
-    console.log(`${when}: ${linked.length} programs on ${on}`);
-    if (process.env['ANGLE']?.startsWith('d3d11') && !lost) expect(on).toContain('Direct3D11');
-    const bad = linked.filter((l) => !l.ok || l.log);
+    console.log(`${when}: ${count} programs on ${on}`);
+    if (process.env['ANGLE']?.startsWith('d3d11') && !lost) expect.soft(on).toContain('Direct3D11');
     mkdirSync(info.outputDir, { recursive: true });
-    bad.forEach((l, k) => {
-      writeFileSync(info.outputPath(`${when}-${k}-${l.ok ? 'warned' : 'failed'}.txt`), `${l.log}\n\n// Vertex shader\n\n${l.vertex}\n\n// Pixel shader\n\n${l.pixel}`);
-      console.log(`${l.ok ? 'warned' : 'FAILED'}: ${l.log.slice(0, 1500)}`);
-    });
-    expect(bad.map((l) => l.log), when).toEqual([]);
-    expect(lost, `context after ${when}`).toBe(false);
-    expect(said, when).toEqual([]);
+    bad.forEach((l, k) => writeFileSync(info.outputPath(`${when}-${k}-${l.ok ? 'warned' : 'failed'}.txt`), `${l.log}\n\n${l.source}`));
+    expect.soft(bad.map((l) => l.log), `what the compiler said, ${when}`).toEqual([]);
+    expect.soft(lost, `context lost, ${when}`).toBe(false);
+    expect.soft(said.splice(0), `what the page said, ${when}`).toEqual([]);
   };
 
   await page.goto('./?debug&nosw&fixed=high&seed=7');
@@ -80,6 +79,6 @@ test('every shader compiles and the picture survives a run', async ({ page }, in
     });
     await page.waitForTimeout(700);
   }
-  expect(await page.evaluate(() => (window as unknown as Spied).abyss.game.people.count), 'somebody to draw').toBeGreaterThan(0);
+  expect.soft(await page.evaluate(() => (window as unknown as Spied).abyss.game.people.count), 'somebody to draw').toBeGreaterThan(0);
   await look('run');
 });
