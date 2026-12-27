@@ -145,6 +145,14 @@ test('a danger takes the place of what can wait, which comes back, and is gone w
   expect(g.tells('lid')).toBe(false);
 });
 
+test('leaves a second danger to the news while the first is explained', () => {
+  const g = new Guide({ move: 9, eat: 9 }, ALL);
+  play(g, { ...NOTHING, threat: 'mixer' }, 1);
+  expect(g.step?.id).toBe('mixer');
+  expect(g.tells('mixer')).toBe(true);
+  expect(g.tells('lid')).toBe(false);
+});
+
 test('no danger is explained before moving and eating', () => {
   const g = new Guide({}, ALL);
   expect(g.basic).toBe(false);
@@ -159,6 +167,15 @@ test('time only counts while the step can be read', () => {
   for (let t = 0; t < 30; t += 0.1) g.update(0.1, s, false);
   expect(g.step?.id).toBe('signs');
   play(g, s, 10);
+  expect(g.step).toBeNull();
+});
+
+test('what was done while something else covered the step does not come out again', () => {
+  const g = new Guide({}, ALL);
+  const s = { ...NOTHING };
+  play(g, s, 1.5);
+  s.moved = 20;
+  expect(g.update(0.1, s, false)).toBe(true);
   expect(g.step).toBeNull();
 });
 

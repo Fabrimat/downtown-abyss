@@ -269,7 +269,7 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       sound.play('fall', from(l.x, l.z));
       // Whoever sees one for the first time is told by the tutorial, and by nobody else.
-      if (!l.big && coach?.guide.tells('lid')) return ui.hush();
+      if (!l.big && coach?.tells('lid')) return ui.hush();
       ui.notice(...news(l.big ? 'cork' : 'lid'), 'pink', true);
     },
     lidLanded(l, how) {
@@ -379,7 +379,7 @@ async function boot(): Promise<void> {
       if (e === 'cut' || e === 'torn') sound.play('snap');
       else if (e === 'mark') sound.play('fall', from(x, z));
       else sound.play('notice');
-      if (e === 'mark' && coach?.guide.tells('crawler')) return ui.hush();
+      if (e === 'mark' && coach?.tells('crawler')) return ui.hush();
       ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'cut');
     },
     shot(x, z, tx, tz, time) {
@@ -404,7 +404,7 @@ async function boot(): Promise<void> {
       const [title, note] = news(`plug_${e}`);
       if (e === 'come' || e === 'aim') {
         sound.play(e === 'come' ? 'ship' : 'fall', from(x, z));
-        if (e === 'aim' && coach?.guide.tells('tender')) ui.hush();
+        if (e === 'aim' && coach?.tells('tender')) ui.hush();
         else ui.notice(title, note, 'pink', e === 'aim');
         return;
       }
@@ -836,7 +836,12 @@ async function boot(): Promise<void> {
       },
       relearn: () => {
         if (!upToDate()) return;
-        // The run in progress keeps what it had. The next one begins at the beginning.
+        // The next run begins at the beginning. The one in progress must not write what it knows over that.
+        if (coach) {
+          coach = null;
+          game.gentle = false;
+          explain();
+        }
         save.learned = {};
         save.taught = false;
         storeSave(shelf, save);

@@ -6,7 +6,7 @@ interface Hook {
   mode: string;
   game: { time: number; hunger: number };
   save: { taught: boolean; learned: Record<string, number> };
-  ui: { hush(): void };
+  advance(seconds: number, dt?: number, draw?: boolean): void;
 }
 type Win = { abyss: Hook };
 
@@ -33,6 +33,8 @@ for (const mode of ['hungry', 'sated'] as const) {
     await expect(slip(page)).toContainText(t('lesson.move_touch'));
     // Steering does. The keyboard steers as well as a finger, and then the words are for the keyboard.
     await page.keyboard.down('ArrowRight');
+    // As much time as a run needs for it, however slowly this machine draws.
+    await page.evaluate(() => (window as never as Win).abyss.advance(3, 1 / 30, false));
     await expect(slip(page)).toContainText(t('lesson.eat'), { timeout: 20_000 });
     await page.keyboard.up('ArrowRight');
     if (process.env['SHOTS']) await page.screenshot({ path: `shots/tutorial-${mode}-eat.png` });

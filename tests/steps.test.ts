@@ -24,8 +24,7 @@ describe.each(LANGS)('%s', (lang) => {
 
   test('says something else to each hand where something has to be pressed', async () => {
     await speak(lang);
-    for (const id of ['gulp', 'map']) expect(new Set(HANDS.map((by) => note(id, by).text)).size).toBe(3);
-    expect(note('move', 'touch').text).not.toBe(note('move', 'keys').text);
+    for (const id of ['gulp', 'map', 'move']) expect(new Set(HANDS.map((by) => note(id, by).text)).size).toBe(3);
   });
 });
 

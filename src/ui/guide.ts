@@ -23,7 +23,8 @@ const LOOK = 250;
 /** Pixels between a part and its ring. */
 const AIR = 7;
 
-const same = (a: GuideNote | null, b: GuideNote | null): boolean => a === b || (a !== null && b !== null && a.at === b.at && a.text === b.text && a.note === b.note);
+const sign = (how: GuideNote['how']): string => (typeof how === 'object' ? how.key : how);
+const same = (a: GuideNote | null, b: GuideNote | null): boolean => a === b || (a !== null && b !== null && a.at === b.at && a.text === b.text && a.note === b.note && sign(a.how) === sign(b.how));
 
 export class GuideSlip {
   readonly el = el('div', 'guide');

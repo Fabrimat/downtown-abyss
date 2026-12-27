@@ -10,7 +10,7 @@ export type Hand = 'touch' | 'mouse' | 'keys';
 const SAID = {
   gulp: { touch: 'lesson.gulp_touch', mouse: 'lesson.gulp_mouse', keys: 'lesson.gulp' },
   map: { touch: 'lesson.map_touch', mouse: 'lesson.map_mouse', keys: 'lesson.map' },
-  move: { touch: 'lesson.move_touch', mouse: 'lesson.move', keys: 'lesson.move' },
+  move: { touch: 'lesson.move_touch', mouse: 'lesson.move_mouse', keys: 'lesson.move' },
 } as const;
 
 /** What is written on the key. */

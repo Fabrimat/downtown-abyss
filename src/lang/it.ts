@@ -249,7 +249,8 @@ export const it: Words = {
   },
 
   lesson: {
-    move: 'Trascina, o usa le frecce',
+    move: 'Frecce o trascina per muoverti',
+    move_mouse: 'Trascina o frecce per muoverti',
     move_touch: 'Trascina il dito per muoverti',
     move_note: 'La voragine sei tu',
     eat: 'Passa sotto le cose piccole',
@@ -275,9 +276,9 @@ export const it: Words = {
     stamp: "L'Ufficio ti ha notata",
     stamp_note: 'Più timbri, più guai. Apri il fascicolo',
     mixer: 'Evita il cemento fresco',
-    mixer_note: 'Risucchia appena prima che arrivi e torna su',
+    mixer_note: 'Risucchia prima che cada e lo rimandi su',
     lid: 'Togliti da sotto il coperchio',
-    lid_note: 'Se ti manca, mangialo e tira il cavo',
+    lid_note: 'Se va a vuoto, mangialo e tira il cavo',
     crawler: 'Esci dal cerchio segnato',
     crawler_note: 'Transennata? Ingoia un picchetto',
     tender: "Esci dall'arco del tappo",

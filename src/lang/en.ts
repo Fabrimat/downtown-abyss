@@ -264,7 +264,8 @@ export const en = {
 
   /** The steps of the tutorial. 32 letters at most, and 45 for the second line, or they cover the hole. */
   lesson: {
-    move: 'Drag, or use the arrow keys',
+    move: 'Arrow keys or drag to move',
+    move_mouse: 'Drag or use arrow keys to move',
     move_touch: 'Drag anywhere to move',
     move_note: 'You are the hole',
     eat: 'Roll under small things',

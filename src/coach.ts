@@ -109,6 +109,12 @@ export class Coach {
     return crews.closest(hole.x, hole.z, hole.r + NEAR) ? 'mixer' : 'none';
   }
 
+  /** Whether the tutorial is about to explain this threat, so that the news need not. Only one is looked at: see threat(). */
+  tells(kind: 'lid' | 'tender' | 'crawler'): boolean {
+    const now = this.threat();
+    return this.guide.tells(kind) && this.game.choice === null && (now === kind || now === 'none' || now === 'mixer');
+  }
+
   /** The nearest fire that the hole could put out. */
   private fire(): { x: number; z: number; size: number } | null {
     const { services, hole, range } = this.game;

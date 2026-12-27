@@ -167,10 +167,11 @@ export class Guide {
     return this.over(MOVE) && this.over(EAT);
   }
 
-  /** Whether the guide is going to explain this itself when it happens, so that nobody else has to. */
+  /** Whether an urgent step can come out right now, or is out already. Nothing takes the place of the cards or of another urgent one. */
   tells(id: StepId): boolean {
     const step = STEPS.find((s) => s.id === id)!;
-    return this.basic && !this.over(step) && this.possible(step);
+    const now = this.step;
+    return this.basic && !this.over(step) && this.possible(step) && (!now || now === step || (now !== CARDS && !now.urgent));
   }
 
   /** True when what is shown has changed. `seen` is false while something else stands in its place: nobody can read it then. */
@@ -194,7 +195,8 @@ export class Guide {
     const sooner = this.sooner(s);
     if (sooner && (sooner === CARDS || !step.urgent)) return this.giveBack();
     if (step.urgent && !step.when(s)) return this.age >= LEAST ? this.close(true) : this.giveBack();
-    if (step.done(s, this.from!) && this.age >= LEAST) return this.close(true);
+    // Done while something else covered it: then it need not come out again.
+    if (step.done(s, this.from!) && (this.age >= LEAST || !seen)) return this.close(true);
     if (this.age < step.limit) return false;
     const over = !step.again || this.learned[step.id]! >= TRIES;
     if (!over) this.missed.set(step.id, s.time);
