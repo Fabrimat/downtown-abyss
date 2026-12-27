@@ -225,6 +225,7 @@ async function play() {
   check('back on the title goes to the background', true);
   await close();
 
+  const early = errors.length;
   page = await open('--activity-clear-task --es measure medium');
   await page.waitForFunction(() => window.abyss?.mode === 'play' && window.abyss.stats().quality === 'medium');
   await wait(10_000);
@@ -235,7 +236,9 @@ async function play() {
 
   const crash = shell('logcat -b crash -d');
   check('no crash', !crash.includes(PKG), crash.slice(0, 2000));
-  check('no error in the page', errors.length === 0, errors.join(' | '));
+  // Nobody has touched the scene for measuring, so it may not vibrate.
+  const wrong = errors.filter((e, i) => i < early || !e.startsWith('Blocked call to navigator.vibrate'));
+  check('no error in the page', wrong.length === 0, wrong.join(' | '));
   await device.close();
 }
 
