@@ -186,6 +186,8 @@
 @media (max-width: 520px) {
   .choice:has(.word:nth-child(5)) .word {
     flex-basis: 30%;
+    /* Never narrower than its word: then rather one more row. */
+    min-width: auto;
   }
 }
 
