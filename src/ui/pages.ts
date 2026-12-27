@@ -195,7 +195,12 @@ export function recordPage(save: Save): HTMLElement[] {
     const list = m.records(save);
     return [list.length ? el('ol', 'records', ...list.map(row)) : el('p', 'empty', t('records.none')), several ? el('dl', 'facts', ...sums(m.totals(save))) : null];
   };
-  const years = [el('h3', 'leaf', t('records.sums')), el('dl', 'facts', ...sums(save.totals), ...CATEGORIES.map((c) => fact(CATEGORY_ICON[c], t(`food.${c}`), number(save.totals.swallowed[c]))))];
+  const years = [
+    several ? el('h3', 'leaf', t('records.together')) : null,
+    el('dl', 'facts', ...sums(save.totals)),
+    el('h3', 'leaf', t('records.sums')),
+    el('dl', 'facts', ...CATEGORIES.map((c) => fact(CATEGORY_ICON[c], t(`food.${c}`), number(save.totals.swallowed[c])))),
+  ].filter((k) => k !== null);
   if (!several) return [...(results(MODES[0]!.id).filter((k) => k !== null) as HTMLElement[]), ...years];
   const last = played.find((m) => m.id === save.settings.mode) ?? played[0]!;
   const book = tabs(t('mode.label'), played.map((m) => ({ id: m.id, name: t(`mode.${m.id}`), sign: MODE_ICON[m.id], page: () => results(m.id) })), last.id);

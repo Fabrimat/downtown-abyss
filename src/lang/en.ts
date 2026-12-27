@@ -406,6 +406,7 @@ export const en = {
     row_city: '{time}, {size}, {city}',
     row_old: '{time}, {size}, {city} (old map)',
     none: 'No holes on file yet. Finish a run and it will be listed here.',
+    together: 'All modes together',
     sums: 'Swallowed over the years',
     runs: 'Runs',
     time: 'Time open',

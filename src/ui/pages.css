@@ -147,6 +147,7 @@
   flex: 1 1 8rem;
   grid-template-columns: auto minmax(0, auto);
   align-items: center;
+  justify-content: center;
   gap: var(--gap-2);
   background: var(--manila-deep);
 }
@@ -525,6 +526,10 @@
 .form .line small {
   display: block;
   font-size: var(--text-s);
+}
+
+.form .line label + small {
+  padding-bottom: var(--gap-3);
 }
 
 /* Buttons of a page that are not the main one. */
