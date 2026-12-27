@@ -1,7 +1,7 @@
 # Where the sounds come from
 
 Every recording in the game is in the public domain under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
-Nobody asked for credit; they get it anyway, with thanks. Checked on 2026-12-26.
+Nobody asked for credit; they get it anyway, with thanks. Checked on 2026-12-27.
 
 This file is written by `tools/sound/credits.py`. Do not edit it by hand.
 
@@ -28,12 +28,15 @@ collection. The pages listed here are the original pages of the clips; the links
 
 | File | Author | Page | Licence | Heard in |
 | --- | --- | --- | --- | --- |
+| sheep_1-2.aif | ftha | https://freesound.org/s/28326/ | CC0 1.0 | baa |
 | Metal Door Slam_SoundSmith.wav | Lunardrive | https://freesound.org/s/48980/ | CC0 1.0 | crash, lid-hit, metal-l |
 | Aquaticparksf2009m1.wav | tec studios | https://freesound.org/s/88169/ | CC0 1.0 | water |
 | Tires Squeaking.aif | RutgerMuller | https://freesound.org/s/104026/ | CC0 1.0 | brake |
 | leafpilehit.wav | j1987 | https://freesound.org/s/106130/ | CC0 1.0 | leaf-l, leaf-m, leaf-s |
+| Chickens.wav | esperri | https://freesound.org/s/118960/ | CC0 1.0 | cluck |
 | Screaming_Crowd.wav | magician5 | https://freesound.org/s/124022/ | CC0 1.0 | people-many, scream |
 | Squelch_4.wav | Adam_N | https://freesound.org/s/148972/ | CC0 1.0 | pour, splat |
+| Horse_Whinny.wav | foxen10 | https://freesound.org/s/149024/ | CC0 1.0 | neigh |
 | CHAIR,_WOODEN_SQUEAKS2.wav | rightpurdy | https://freesound.org/s/159645/ | CC0 1.0 | tip-wood |
 | Crack of branch 3.wav | Adam_N | https://freesound.org/s/164472/ | CC0 1.0 | crunch, leaf-l, leaf-m, wood-s |
 | Water splash 6.wav | Adam_N | https://freesound.org/s/164595/ | CC0 1.0 | water-s |
@@ -48,6 +51,11 @@ collection. The pages listed here are the original pages of the clips; the links
 | Rocks in a bucket.wav | Hortilux | https://freesound.org/s/204110/ | CC0 1.0 | crash, lid-miss, pour, scrape, stone-l, stone-m, stone-s |
 | Baste Gurgle | Zott820 | https://freesound.org/s/209576/ | CC0 1.0 | gulp-empty, hunger |
 | drain gurgle 02.aiff | Kneedless | https://freesound.org/s/222879/ | CC0 1.0 | gulp, hunger |
+| Cow - Moo 4 - 96kHz.wav | JarredGibb | https://freesound.org/s/233127/ | CC0 1.0 | moo |
+| Cow - Moo 2 - 96kHz.wav | JarredGibb | https://freesound.org/s/233129/ | CC0 1.0 | moo |
+| Cow - Moo 1 - 96kHz.wav | JarredGibb | https://freesound.org/s/233130/ | CC0 1.0 | moo |
+| Pig - Grunt 3 - 96kHz.wav | JarredGibb | https://freesound.org/s/233171/ | CC0 1.0 | oink |
+| Pig - Multiple Snorts 2 (2 pigs) - 96kHz.wav | JarredGibb | https://freesound.org/s/233183/ | CC0 1.0 | oink |
 | Car by med Toyota SUV 2 DonFX.wav | Donmann | https://freesound.org/s/233471/ | CC0 1.0 | car |
 | Car by slow Civic and Volvo DonFX.wav | Donmann | https://freesound.org/s/237338/ | CC0 1.0 | car |
 | People  02.wav | VKProduktion | https://freesound.org/s/244947/ | CC0 1.0 | crowd |
@@ -68,6 +76,7 @@ collection. The pages listed here are the original pages of the clips; the links
 | balloon_blow_pop_ST.wav | wilhelmsqueek | https://freesound.org/s/347387/ | CC0 1.0 | gulp, gulp-empty |
 | Rustling leaves | Kinoton | https://freesound.org/s/347557/ | CC0 1.0 | leaf-s |
 | MECH-KEYBOARD-01.wav | newagesoup | https://freesound.org/s/348239/ | CC0 1.0 | back, click |
+| Fire Crackle and Flames 002 | FractalStudios | https://freesound.org/s/363092/ | CC0 1.0 | fire |
 | Pet squeak toy.mp3 | Caitlin_100 | https://freesound.org/s/365517/ | CC0 1.0 | bonk, people |
 | frenada cotxe.wav | lluiset7 | https://freesound.org/s/367439/ | CC0 1.0 | brake |
 | F8_wind leaves.mp3 | Iamgiorgio | https://freesound.org/s/371719/ | CC0 1.0 | wind |
@@ -114,6 +123,7 @@ collection. The pages listed here are the original pages of the clips; the links
 | CAR PASSAGE - 1 | SamuelGremaud | https://freesound.org/s/411841/ | CC0 1.0 | car |
 | deck of cards.wav | hmilleo | https://freesound.org/s/412550/ | CC0 1.0 | cards |
 | gasp.wav | iokera | https://freesound.org/s/414213/ | CC0 1.0 | people |
+| Sheep Baa | emilyws | https://freesound.org/s/414541/ | CC0 1.0 | baa |
 | Long-haul train passing by very fast.wav | dersinnsspace | https://freesound.org/s/417660/ | CC0 1.0 | train |
 | Water splash, emptying a bucket 7 | wormer2 | https://freesound.org/s/417786/ | CC0 1.0 | pour |
 | Water splash, emptying a bucket 8 | wormer2 | https://freesound.org/s/417992/ | CC0 1.0 | water-l |

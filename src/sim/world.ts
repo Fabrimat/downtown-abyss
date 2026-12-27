@@ -70,6 +70,8 @@ export interface Chunk {
   data: Tile;
   objs: (Obj | null)[];
   halts: Halt[];
+  /** Animals and machines on the fields: their numbers among `objs`. */
+  herd: number[];
 }
 
 /** What the simulation tells whoever draws it. */
@@ -275,7 +277,7 @@ export class World {
     return this.queue.length / 2;
   }
 
-  private static distance(cx: number, cz: number, x: number, z: number): number {
+  static distance(cx: number, cz: number, x: number, z: number): number {
     const dx = Math.max(cx * CH - x, 0, x - (cx + 1) * CH);
     const dz = Math.max(cz * CH - z, 0, z - (cz + 1) * CH);
     return Math.hypot(dx, dz);
@@ -306,7 +308,7 @@ export class World {
   private load(cx: number, cz: number): void {
     const data = this.cutter.cut(cx, cz);
     const key = chunkKey(cx, cz);
-    const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [] };
+    const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
     this.chunks.set(key, chunk);
     this.stage.chunkAdded(chunk);
     const bits = this.taken.get(key);
@@ -325,6 +327,9 @@ export class World {
       o.chunk = chunk;
       o.index = i;
       chunk.objs.push(o);
+      if (it.roam === undefined) continue;
+      chunk.herd.push(i);
+      if (it.arch.cat === 'vehicles') o.riders = 1;
     }
     for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {

@@ -165,6 +165,44 @@ export class Geo {
     return this;
   }
 
+  /** Pitched roof with the ridge along z. */
+  roofz(x: number, y: number, z: number, w: number, h: number, d: number, hex: number): this {
+    const a = w / 2;
+    const c = d / 2;
+    this.face([x + a, y, z + c], [x + a, y, z - c], [x, y + h, z - c], [x, y + h, z + c], hex, 0, 0);
+    this.face([x - a, y, z - c], [x - a, y, z + c], [x, y + h, z + c], [x, y + h, z - c], hex, 0, 0, 0.92);
+    this.tri([x - a, y, z + c], [x + a, y, z + c], [x, y + h, z + c], hex, 0, 0);
+    this.tri([x + a, y, z - c], [x - a, y, z - c], [x, y + h, z - c], hex, 0, 0);
+    return this;
+  }
+
+  /** The steep lower part of a barn roof on one side, from (y0, z0) up to (y1, z1). */
+  roofside(side: number, w: number, y0: number, z0: number, y1: number, z1: number, hex: number): this {
+    const a = (w / 2) * side;
+    this.face([-a, y0, z0 * side], [a, y0, z0 * side], [a, y1, z1 * side], [-a, y1, z1 * side], hex, 0, 0, side > 0 ? 1 : 0.92);
+    return this;
+  }
+
+  /** A sail of a windmill: a spar with cloth on one side, turned by `a` around z. */
+  sail(x: number, y: number, z: number, len: number, w: number, a: number): this {
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    const at = (u: number, v: number, k: number): number[] => [x + u * c - v * s, y + u * s + v * c, z + k];
+    const plate = (u0: number, u1: number, v0: number, v1: number, k: number, hex: number): void => {
+      this.face(at(u0, v0, k), at(u1, v0, k), at(u1, v1, k), at(u0, v1, k), hex, 0, 0);
+      this.face(at(u0, v1, k), at(u1, v1, k), at(u1, v0, k), at(u0, v0, k), hex, 0, 0, 0.8);
+    };
+    plate(0, len, -0.09, 0.09, 0.02, 0x5d3f2c);
+    plate(len * 0.22, len, 0.09, w, 0, 0xf6efe0);
+    return this;
+  }
+
+  /** A single triangle that is seen from one side. */
+  tri3(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, glow: number): this {
+    this.tri(a, b, c, hex, 0, glow);
+    return this;
+  }
+
   get triangles(): number {
     return this.pos.length / 9;
   }
@@ -204,6 +242,121 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
+  // Farmland
+  scarecrow: (g) => {
+    g.box(0, 0, 0, 0.1, 2.0, 0.1, WOOD).box(0, 1.35, 0, 1.5, 0.1, 0.1, WOOD).box(0, 0.85, 0, 0.5, 0.65, 0.26, WHITE, T, 0, 0.85).box(0.5, 1.28, 0, 0.5, 0.2, 0.18, WHITE, T).box(-0.5, 1.28, 0, 0.5, 0.2, 0.18, WHITE, T);
+    g.ball(0, 1.72, 0, 0.2, 0.22, 0.2, 0xe8cf8c).cyl(0, 1.84, 0, 0.34, 0.3, 0.04, 7, 0x8a6244).cyl(0, 1.88, 0, 0.2, 0.05, 0.3, 6, 0x8a6244);
+  },
+  haystack: (g) => void g.cyl(0, 0, 0, 1.6, 1.85, 1.5, 9, WHITE, T, 0, false).cyl(0, 1.5, 0, 1.85, 0.25, 1.45, 9, WHITE, T, 0).box(0, 2.9, 0, 0.1, 0.45, 0.1, WOOD),
+  trough: (g) => void g.box(0, 0.1, 0, 2.4, 0.5, 0.9, WHITE, T, 0, 1.04).box(0, 0.6, 0, 2.2, 0.02, 0.7, 0x4fa3b8).box(-0.8, 0, 0, 0.2, 0.12, 0.8, DARK).box(0.8, 0, 0, 0.2, 0.12, 0.8, DARK),
+  sprinkler: (g) => {
+    g.cyl(0, 0, 0, 0.4, 0.3, 0.1, 6, STEEL).cyl(0, 0.1, 0, 0.06, 0.05, 0.9, 5, STEEL, 0, 0, false).box(0, 0.98, 0, 1.0, 0.07, 0.07, 0x2f7fa8);
+    for (const s of [-1, 1]) g.box(s * 0.62, 1.05, 0, 0.5, 0.05, 0.22, 0xd9f2f5).box(s * 0.5, 1.2, 0, 0.3, 0.05, 0.12, 0xd9f2f5);
+  },
+  churn: (g) => void g.cyl(0, 0, 0, 0.21, 0.21, 0.46, 7, WHITE, T, 0, false).cyl(0, 0.46, 0, 0.21, 0.12, 0.12, 7, WHITE, T, 0, false).cyl(0, 0.58, 0, 0.15, 0.15, 0.1, 7, STEEL),
+  beehive: (g) => {
+    for (const x of [-0.28, 0.28]) g.box(x, 0, 0, 0.1, 0.3, 0.6, WOOD);
+    g.box(0, 0.28, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.64, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.98, 0, 0.8, 0.12, 0.78, 0x9aa3ad).box(0, 0.32, 0.36, 0.4, 0.07, 0.04, DARK);
+  },
+  tent: (g) => {
+    g.roof(0, 0, 0, 3.0, 1.55, 2.6, WHITE, T, WHITE, T).box(0, 1.5, 0, 3.0, 0.08, 0.08, WOOD);
+    // The lantern inside shows through the cloth at night.
+    g.tri3([1.51, 0.03, 0.62], [1.51, 0.03, -0.62], [1.51, 1.02, 0], LIGHT, GLOW.lamp).tri3([-1.51, 0.03, -0.62], [-1.51, 0.03, 0.62], [-1.51, 1.02, 0], LIGHT, GLOW.lamp);
+  },
+  campfire: (g) => {
+    for (let k = 0; k < 7; k++) g.box(Math.cos(k * 0.898) * 0.48, 0, Math.sin(k * 0.898) * 0.48, 0.22, 0.16, 0.22, 0x9a948a);
+    g.roll(0, 0.14, 0, 0.09, 0.8, 5, 0x6b4a34, 0, true).roll(0, 0.18, 0, 0.09, 0.8, 5, 0x6b4a34);
+    g.cyl(0, 0.18, 0, 0.26, 0, 0.62, 5, 0xf08a2c, 0, GLOW.always, false).cyl(0.06, 0.18, 0.08, 0.15, 0, 0.4, 5, 0xffd23f, 0, GLOW.always, false);
+  },
+  backpack: (g) => void g.box(0, 0, 0, 0.42, 0.6, 0.28, WHITE, T, 0, 0.85).box(0, 0.1, 0.17, 0.3, 0.26, 0.1, 0xf4efe2).roll(0, 0.66, 0, 0.09, 0.48, 6, 0x3b4252, 0, true),
+  washline: (g) => {
+    for (const x of [-2, 2]) g.box(x, 0, 0, 0.08, 1.9, 0.08, WOOD);
+    g.box(0, 1.8, 0, 4, 0.02, 0.02, STEEL).box(-1.3, 0.95, 0, 0.7, 0.85, 0.04, WHITE, T).box(-0.4, 1.15, 0, 0.6, 0.65, 0.04, 0xf4efe2).box(0.45, 1.0, 0, 0.5, 0.8, 0.04, 0xe4574c).box(1.3, 1.25, 0, 0.8, 0.55, 0.04, 0x6fb0ad);
+  },
+  wheat: (g) => {
+    for (const z of [-1.15, 0, 1.15]) g.box(0, 0, z, 3.7, 0.78, 0.8, 0xc9a24a, 0, 0, 0.98, 0.7).box(0, 0.72, z, 3.8, 0.34, 0.86, WHITE, T, 0, 0.97, 0.4);
+  },
+  corn: (g) => {
+    for (const z of [-0.95, 0.95]) for (const x of [-1.35, -0.45, 0.45, 1.35]) g.cyl(x, 0, z, 0.3, 0.14, 1.5, 4, WHITE, T, 0, false).cyl(x, 1.3, z, 0.34, 0, 0.95, 4, 0xe9c65a, 0, 0, false);
+  },
+  cabbage: (g) => {
+    for (const x of [-0.68, 0, 0.68]) g.ball(x, 0.18, 0, 0.3, 0.24, 0.3, WHITE, T);
+  },
+  pumpkin: (g) => void g.ball(0, 0.27, 0, 0.4, 0.3, 0.4, WHITE, T).box(0, 0.52, 0, 0.09, 0.14, 0.09, 0x5f7a3a),
+  sunflower: (g) => {
+    for (const [x, z, y] of [[-1.05, 0.2, 1.5], [-0.35, -0.25, 1.62], [0.4, 0.25, 1.45], [1.1, -0.15, 1.6]] as const) {
+      g.box(x, 0, z, 0.08, y, 0.08, 0x5f8f45).box(x, 0.5, z, 0.5, 0.06, 0.24, 0x6f9f4a).cyl(x, y, z, 0.32, 0.32, 0.08, 7, WHITE, T).cyl(x, y + 0.08, z, 0.15, 0.13, 0.05, 6, 0x5d3f2c);
+    }
+  },
+  vine: (g) => {
+    for (const x of [-1.8, 0, 1.8]) g.box(x, 0, 0, 0.1, 1.7, 0.1, WOOD);
+    g.box(0, 0.65, 0, 3.9, 0.85, 0.5, WHITE, T, 0, 0.98, 0.7);
+    for (const x of [-1.2, -0.4, 0.5, 1.3]) g.cyl(x, 0.42, 0.28, 0, 0.12, 0.36, 4, 0x6a4c93, 0, 0, true);
+  },
+  appletree: (g) => {
+    g.cyl(0, 0, 0, 0.2, 0.15, 1.3, 5, 0x8a6244, 0, 0, false).ball(0, 2.35, 0, 1.5, 1.3, 1.5, WHITE, T);
+    for (const [x, y, z] of [[1.0, 2.7, 0.75], [-0.9, 2.9, 0.7], [0.3, 3.35, -0.75], [-0.5, 2.2, 1.3], [1.3, 2.1, -0.4], [0.2, 3.5, 0.5]] as const) g.box(x, y, z, 0.2, 0.2, 0.2, 0xd9382e);
+  },
+  bale: (g) => void g.roll(0, 0.68, 0, 0.68, 1.25, 10, WHITE, T, true).roll(0, 0.68, 0, 0.36, 1.27, 8, 0xc99f4a, 0, true),
+  farmer: (g) => {
+    person(g, false);
+    g.cyl(0, 1.66, 0, 0.36, 0.34, 0.04, 8, 0xe3c169).cyl(0, 1.7, 0, 0.2, 0.15, 0.13, 7, 0xe3c169).box(0, 0.7, 0.16, 0.34, 0.5, 0.03, 0x3d5a80);
+  },
+  cow: (g) => {
+    for (const x of [-0.26, 0.26]) for (const z of [-0.72, 0.6]) g.box(x, 0, z, 0.17, 0.66, 0.17, 0xe9ddc8);
+    g.box(0, 0.6, -0.08, 0.82, 0.76, 1.75, WHITE, T, 0, 0.92).box(0.18, 1.0, -0.4, 0.5, 0.38, 0.55, 0x4a3a32).box(-0.24, 0.8, 0.35, 0.38, 0.5, 0.42, 0x4a3a32);
+    g.box(0, 1.05, 0.98, 0.42, 0.46, 0.52, WHITE, T, 0, 0.9).box(0, 1.05, 1.24, 0.34, 0.24, 0.1, 0xf0b1a6).box(0, 1.46, 0.86, 0.62, 0.07, 0.09, 0xf4efe2).box(0, 0.52, -0.5, 0.3, 0.16, 0.34, 0xf0b1a6).box(0, 0.75, -1.0, 0.06, 0.6, 0.06, 0x4a3a32);
+  },
+  sheep: (g) => {
+    for (const x of [-0.18, 0.18]) for (const z of [-0.36, 0.34]) g.box(x, 0, z, 0.11, 0.42, 0.11, 0x4a4038);
+    g.ball(0, 0.65, -0.05, 0.4, 0.36, 0.62, WHITE, T).ball(0, 0.86, 0.36, 0.2, 0.18, 0.2, WHITE, T).box(0, 0.62, 0.52, 0.2, 0.28, 0.24, 0x4a4038).box(0, 0.8, 0.5, 0.42, 0.07, 0.1, 0x4a4038);
+  },
+  pig: (g) => {
+    for (const x of [-0.18, 0.18]) for (const z of [-0.36, 0.34]) g.box(x, 0, z, 0.13, 0.28, 0.13, WHITE, T);
+    g.ball(0, 0.52, -0.04, 0.34, 0.34, 0.62, WHITE, T).box(0, 0.4, 0.5, 0.32, 0.34, 0.26, WHITE, T).box(0, 0.44, 0.67, 0.18, 0.15, 0.09, 0xd9857a).box(-0.13, 0.72, 0.46, 0.11, 0.14, 0.05, 0xd9857a).box(0.13, 0.72, 0.46, 0.11, 0.14, 0.05, 0xd9857a);
+  },
+  hen: (g) => void g.box(0, 0, 0, 0.1, 0.16, 0.06, 0xe9a53a).ball(0, 0.28, -0.03, 0.15, 0.15, 0.2, WHITE, T).box(0, 0.36, 0.13, 0.11, 0.16, 0.11, WHITE, T).box(0, 0.42, 0.21, 0.05, 0.05, 0.07, 0xe9a53a).box(0, 0.51, 0.13, 0.03, 0.07, 0.11, 0xd9382e).box(0, 0.34, -0.21, 0.05, 0.16, 0.08, WHITE, T),
+  horse: (g) => {
+    for (const x of [-0.22, 0.22]) for (const z of [-0.68, 0.55]) g.box(x, 0, z, 0.15, 0.95, 0.15, WHITE, T).box(x, 0, z, 0.18, 0.14, 0.19, DARK);
+    g.box(0, 0.88, -0.06, 0.62, 0.64, 1.6, WHITE, T, 0, 0.9).box(0, 1.2, 0.78, 0.3, 0.72, 0.4, WHITE, T, 0, 0.85).box(0, 1.68, 0.98, 0.26, 0.3, 0.6, WHITE, T, 0, 0.9);
+    g.box(0, 1.35, 0.55, 0.09, 0.62, 0.22, 0x3a2a22).box(0, 1.94, 0.76, 0.2, 0.15, 0.07, WHITE, T).box(0, 0.65, -0.95, 0.12, 0.75, 0.13, 0x3a2a22);
+  },
+  tractor: (g) => {
+    for (const s of [-1, 1]) g.roll(s * 0.83, 0.8, -0.95, 0.8, 0.42, 10, TYRE, 0, true).roll(s * 0.83, 0.8, -0.95, 0.4, 0.45, 8, 0xf0c04a, 0, true).roll(s * 0.72, 0.46, 1.3, 0.46, 0.3, 9, TYRE, 0, true);
+    g.box(0, 0.7, 0.85, 0.85, 0.75, 2.0, WHITE, T, 0, 0.92).box(0, 0.6, -0.8, 1.0, 0.55, 1.5, DARK).box(0, 1.15, -0.75, 1.2, 1.15, 1.25, GLASS, 0, 0, 0.92).box(0, 2.3, -0.75, 1.35, 0.12, 1.45, WHITE, T);
+    g.box(0, 1.2, -0.75, 0.45, 0.75, 0.3, 0x3d5a80).cyl(0.3, 1.45, 1.2, 0.06, 0.06, 0.9, 5, DARK).box(0, 0.95, 1.87, 0.6, 0.2, 0.05, LIGHT, 0, GLOW.lamp);
+  },
+  harvester: (g) => {
+    for (const s of [-1, 1]) g.roll(s * 1.35, 0.85, 0.9, 0.85, 0.6, 10, TYRE, 0, true).roll(s * 1.15, 0.5, -2.0, 0.5, 0.4, 8, TYRE, 0, true);
+    g.box(0, 0.9, -0.7, 2.4, 1.7, 4.4, WHITE, T, 0, 0.95).box(0, 2.6, -1.2, 2.0, 0.6, 2.6, 0xe0b23f, 0, 0, 1.12).box(0, 1.6, 1.75, 1.7, 1.5, 1.1, GLASS, 0, 0, 0.95).box(0, 3.1, 1.75, 1.9, 0.12, 1.3, WHITE, T).box(0, 1.7, 1.7, 0.45, 0.8, 0.3, 0x3d5a80);
+    g.box(0, 0.5, 2.35, 1.2, 0.5, 0.9, DARK).box(0, 0.15, 2.85, 5.1, 0.55, 0.5, 0xd0a03a).roll(0, 0.75, 3.0, 0.42, 4.9, 6, 0xc8443c, 0, true);
+    g.box(1.5, 2.6, -1.0, 0.8, 0.22, 0.3, STEEL).box(0, 1.2, -2.93, 0.9, 0.2, 0.05, 0xd9483b);
+  },
+  trailer: (g) => {
+    wheels(g, 2.2, 1.0, 0.42, [-0.95, -0.05]);
+    g.box(0, 0.6, -0.3, 2.2, 0.14, 4.1, DARK).box(-1.05, 0.7, -0.3, 0.1, 0.8, 4.1, WHITE, T).box(1.05, 0.7, -0.3, 0.1, 0.8, 4.1, WHITE, T).box(0, 0.7, 1.7, 2.2, 0.8, 0.1, WHITE, T).box(0, 0.7, -2.3, 2.2, 0.8, 0.1, WHITE, T).box(0, 0.75, -0.3, 1.9, 0.95, 3.8, 0xe3c169, 0, 0, 0.7).box(0, 0.6, 2.05, 0.12, 0.1, 0.7, DARK);
+  },
+  coop: (g) => {
+    for (const x of [-0.9, 0.9]) for (const z of [-0.65, 0.65]) g.box(x, 0, z, 0.14, 0.5, 0.14, WOOD);
+    g.box(0, 0.45, 0, 2.2, 0.95, 1.6, WHITE, T).roof(0, 1.4, 0, 2.4, 0.6, 2.0, 0x6b5a4c, 0, WHITE, T).box(0.5, 0.5, 0.82, 0.4, 0.55, 0.04, DARK).box(-0.4, 0.85, 0.82, 0.6, 0.3, 0.04, LIGHT, 0, GLOW.lamp);
+  },
+  barn: (g) => {
+    // Two pitches on each side, as barns have.
+    g.box(0, 0, 0, 11.6, 4.2, 9.2, WHITE, T).box(0, 4.2, 0, 11.6, 2.4, 9.2, WHITE, T, 0, 1, 0.62).roof(0, 6.6, 0, 11.6, 1.7, 5.8, 0x6b6f78, 0, WHITE, T);
+    for (const s of [-1, 1]) g.roofside(s, 12, 4.05, 4.9, 6.65, 2.95, 0x757a84);
+    g.box(0, 0, 4.62, 4.2, 3.6, 0.08, 0xf4efe2).box(0, 0.15, 4.67, 3.8, 3.3, 0.06, WHITE, T).box(0, 1.7, 4.71, 4.0, 0.22, 0.05, 0xf4efe2).box(0, 0.1, 4.71, 0.2, 3.4, 0.05, 0xf4efe2);
+    for (const x of [-4.2, 4.2]) g.box(x, 1.5, 4.62, 1.2, 1.1, 0.07, LIGHT, 0, GLOW.lamp);
+  },
+  greenhouse: (g) => {
+    g.box(0, 0, 0, 6.8, 0.4, 8.8, STONE).box(0, 0.4, 0, 6.6, 1.7, 8.6, 0xbfe3e0, 0, GLOW.lamp).roofz(0, 2.1, 0, 6.9, 1.25, 8.9, 0xd9f2f0);
+    for (let z = -4.3; z <= 4.31; z += 2.15) for (const x of [-3.32, 3.32]) g.box(x, 0.4, z, 0.1, 1.72, 0.12, WHITE);
+    g.box(0, 0.1, 4.36, 1.4, 1.9, 0.06, WHITE).box(0, 3.3, 0, 0.14, 0.1, 8.9, WHITE);
+  },
+  windmill: (g) => {
+    g.cyl(0, 0, 0, 2.7, 1.75, 8.2, 8, WHITE, T, 0, false).cyl(0, 8.2, 0, 2.0, 0, 2.0, 8, 0x8a4f35).box(0, 0, 2.55, 1.1, 2.1, 0.5, 0x6b4a34).box(0, 4.5, 2.05, 0.8, 1.0, 0.4, LIGHT, 0, GLOW.lamp);
+    g.roll(0, 8.6, 2.0, 0.28, 1.0, 6, DARK);
+    for (let k = 0; k < 4; k++) g.sail(0, 8.6, 2.45, 5.0, 0.95, k * 1.5708 + 0.5);
+  },
   boxes: (g) => void g.box(0, 0, 0, 0.6, 0.48, 0.5, 0xc99a63).box(0, 0.48, 0, 0.12, 0.012, 0.5, 0xe9d3a4),
   bag: (g) => void g.ball(0, 0.26, 0, 0.32, 0.28, 0.3, 0x3f4a5c).cyl(0, 0.48, 0, 0.05, 0.12, 0.13, 5, 0x3f4a5c),
   cone: (g) => void g.box(0, 0, 0, 0.5, 0.07, 0.5, 0xe8643c).cyl(0, 0.07, 0, 0.18, 0.11, 0.3, 7, 0xf27a3f).cyl(0, 0.37, 0, 0.11, 0.08, 0.14, 7, 0xffffff).cyl(0, 0.51, 0, 0.08, 0.03, 0.22, 7, 0xf27a3f),

@@ -166,13 +166,13 @@ const run = (score: number, extra: Partial<RunSummary> = {}): RunSummary => ({
   world: WORLD,
   day: 1,
   meals: 0,
-  counts: { street: 1, people: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 },
+  counts: { street: 1, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 },
   ...extra,
 });
 
 describe('save data', () => {
   test('a run cut off by the browser survives, damaged ones do not', () => {
-    const counts = { street: 3, people: 2, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
+    const counts = { street: 3, people: 2, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
     const s = defaultSave();
     s.open = { score: 900, time: 60, radius: 2, city: 'Gravelton', world: WORLD, day: 1, meals: 1, downs: 2, corks: 1, counts, relaxed: true };
     const back = parseSave(JSON.stringify(s));

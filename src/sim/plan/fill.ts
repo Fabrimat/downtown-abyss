@@ -6,6 +6,7 @@ import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import type { Area } from './face';
+import { camp, field, meadow } from './farm';
 import type { Climb } from './macro';
 import { ROADS, type Block, type Line } from './net';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
@@ -24,6 +25,8 @@ export interface Item {
   sy: number;
   sz: number;
   tint: number;
+  /** An animal strays this far from its place. A machine drives this far to and fro along its own direction. */
+  roam?: number;
 }
 
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
@@ -72,7 +75,7 @@ function keep(l: Line): number {
   }
 }
 
-class Lot {
+export class Lot {
   readonly out: Item[] = [];
   readonly boxes: Box[] = [];
   readonly rng: Rng;
@@ -133,6 +136,27 @@ class Lot {
       }
     }
     return true;
+  }
+
+  /** Is there nothing within `r` metres of this place? It has to lie in the block: that is not looked at. */
+  free(x: number, z: number, r: number): boolean {
+    for (const l of this.limits) if (away(l.pts, x, z) < l.keep + r) return false;
+    for (const b of this.boxes) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      const u = Math.max(0, Math.abs(dx * b.ux + dz * b.uz) - b.hw);
+      const v = Math.max(0, Math.abs(dz * b.ux - dx * b.uz) - b.hd);
+      if (u * u + v * v < r * r) return false;
+    }
+    return true;
+  }
+
+  /** How far one may stray from here in any direction without leaving the block or running into a building. */
+  room(x: number, z: number): number {
+    let r = Infinity;
+    for (const l of this.limits) r = Math.min(r, away(l.pts, x, z) - l.keep);
+    for (const b of this.boxes) if (b.hw + b.hd > 2.4) r = Math.min(r, Math.hypot(x - b.x, z - b.z) - Math.hypot(b.hw, b.hd));
+    return r;
   }
 
   put(key: ArchKey, x: number, z: number, yaw: number, tint: number, sx = 1, sy = sx, sz = sx, solid = true): void {
@@ -250,7 +274,9 @@ function village(l: Lot): void {
   );
   const n = l.block.area / 1000;
   l.scatter('shed', 1 + rng.int(2), [0x8a5a44, 0x6b5876]);
-  l.scatter('bigtree', rng.int(3), LEAVES, 0.7, 1);
+  l.scatter('bigtree', 1 + Math.round(n), LEAVES, 0.7, 1);
+  l.scatter('haystack', rng.int(2), [0xe3c169], 0.85, 1);
+  l.scatter('flowers', Math.round(n), [0xf2b8c6, 0xf4d35e, 0xffffff]);
   l.scatter('tree', Math.round(4 * n), LEAVES_OLD, 0.8, 1.2);
   l.scatter('bush', Math.round(3 * n), LEAVES, 0.7, 1.2);
   l.scatter('barrel', rng.int(4), [0x9d6b45]);
@@ -383,23 +409,6 @@ function park(l: Lot): void {
   l.scatter('jogger', Math.round(2 * n), CLOTHES);
 }
 
-function farm(l: Lot): void {
-  const { rng } = l;
-  if (!rng.chance(0.22)) return;
-  let done = false;
-  l.front((place, left) => {
-    if (done || left < 30) return left;
-    const [x, z, fx, fz] = place(12 + rng.range(0, left / 2), 10);
-    done = l.place('house', x, z, fx, fz, rng.pick(WALLS.village!), 1.1);
-    if (done) {
-      l.place('warehouse', x + fz * 17, z - fx * 17, fx, fz, 0x9c4f3a, 0.8, 0.8, 0.8);
-      l.place('silo', x - fz * 11, z + fx * 11, fx, fz, 0xd9dde0, 0.8);
-      l.place('truck', x + fz * 7, z - fx * 7, fx, fz, 0x4aa38a, 0.8);
-    }
-    return left;
-  });
-}
-
 /** Everything in a block that belongs to it as a whole. */
 export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[]): { items: Item[]; boxes: readonly Box[] } {
   const l = new Lot(b, area, seed, obstacles);
@@ -410,7 +419,9 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     else if (area === 'downtown') downtown(l, grand);
     else if (area === 'harbour' || area === 'industrial') yards(l, area === 'harbour');
     else if (area === 'park') park(l);
-    else if (area === 'fields' || area === 'meadow') farm(l);
+    else if (area === 'fields') field(l);
+    else if (area === 'meadow') meadow(l);
+    if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
   }
   return { items: l.out, boxes: l.boxes };
 }

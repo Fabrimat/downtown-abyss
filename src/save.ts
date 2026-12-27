@@ -71,7 +71,7 @@ export function defaultSave(): Save {
     settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, city: '' },
     records: [],
     relaxed: [],
-    totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
+    totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
     open: null,
     look: LOOKS[0]!.id,
     taught: false,

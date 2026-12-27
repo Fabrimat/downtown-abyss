@@ -1,0 +1,159 @@
+/**
+ * What moves about on the fields: animals that graze, wander and run from the hole, and machines
+ * that drive to and fro along their rows. Each of them belongs to its chunk and never strays
+ * further from its place than the plan has found room for, so it needs to know nothing about
+ * roads, water and houses.
+ */
+import { Rng } from '../core/rng';
+import type { ArchKey } from './archetypes';
+import { State, World, type Obj } from './world';
+
+/** Walking and running speed in metres per second. */
+const PACE: Partial<Record<ArchKey, readonly [walk: number, run: number]>> = {
+  cow: [0.7, 4.6],
+  sheep: [0.8, 5.4],
+  pig: [0.8, 4.8],
+  hen: [0.9, 4.2],
+  horse: [1.3, 9],
+  tractor: [2.6, 6],
+  harvester: [1.6, 3.6],
+};
+
+/** Longest way from its place, in metres. A chunk out of the picture goes away with whatever belongs to it. */
+export const TETHER = 34;
+
+interface Mind {
+  yaw: number;
+  tx: number;
+  tz: number;
+  /** Seconds until something else comes to mind. */
+  wait: number;
+  going: boolean;
+  /** Seconds it goes on running. */
+  fear: number;
+  phase: number;
+  /** For machines: where on the row, and which way. */
+  s: number;
+  way: 1 | -1;
+}
+
+export class Animals {
+  /** Those the hole could reach in this step. */
+  readonly near: Obj[] = [];
+  /** How many have been frightened in this step, and where the last of them stands. */
+  scared = 0;
+  scaredX = 0;
+  scaredZ = 0;
+  scaredKey: ArchKey = 'cow';
+  private readonly rng: Rng;
+  private readonly minds = new WeakMap<object, Mind[]>();
+
+  constructor(private readonly world: World) {
+    this.rng = new Rng(world.seed ^ 0x51ab);
+  }
+
+  update(dt: number, hole: { x: number; z: number; r: number }, range: number): void {
+    this.near.length = 0;
+    this.scared = 0;
+    const reach = hole.r * 2.4 + 6;
+    for (const chunk of this.world.chunks.values()) {
+      const { herd } = chunk;
+      if (herd.length === 0 || World.distance(chunk.cx, chunk.cz, hole.x, hole.z) > range + TETHER) continue;
+      let minds = this.minds.get(chunk);
+      if (!minds) {
+        minds = herd.map((i) => ({ yaw: chunk.data.items[i]!.yaw, tx: 0, tz: 0, wait: this.rng.range(0, 9), going: false, fear: 0, phase: this.rng.range(0, 6), s: 0, way: this.rng.chance(0.5) ? 1 : -1 }));
+        this.minds.set(chunk, minds);
+      }
+      for (let k = 0; k < herd.length; k++) {
+        const o = chunk.objs[herd[k]!];
+        if (!o || o.state !== State.Still) continue;
+        const home = chunk.data.items[herd[k]!]!;
+        const m = minds[k]!;
+        const d = Math.hypot(o.x - hole.x, o.z - hole.z);
+        if (o.arch.cat === 'vehicles') this.drive(o, m, home.x, home.z, home.yaw, home.roam!, d < hole.r + 16, dt);
+        else this.graze(o, m, home.x, home.z, home.roam!, hole, d, dt);
+        if (d - o.reach < reach) this.near.push(o);
+      }
+    }
+  }
+
+  private graze(o: Obj, m: Mind, hx: number, hz: number, roam: number, hole: { x: number; z: number; r: number }, d: number, dt: number): void {
+    const { rng } = this;
+    const [walk, run] = PACE[o.arch.key] ?? [1, 4];
+    if (d < hole.r * 1.6 + 7) {
+      if (m.fear <= 0) {
+        this.scared++;
+        this.scaredX = o.x;
+        this.scaredZ = o.z;
+        this.scaredKey = o.arch.key;
+      }
+      // As far from the hole as its own ground goes. The herd fans out a little.
+      if (m.fear < 1.2) {
+        const a = Math.atan2(hz - hole.z, hx - hole.x) + rng.range(-0.7, 0.7);
+        m.tx = hx + Math.cos(a) * roam;
+        m.tz = hz + Math.sin(a) * roam;
+        m.going = true;
+        m.fear = rng.range(1.8, 3.2);
+      }
+    } else if (m.fear <= 0 && !m.going) {
+      m.wait -= dt;
+      if (m.wait > 0) return;
+      const a = rng.range(0, 6.283);
+      const r = Math.sqrt(rng.next()) * Math.min(roam, 9);
+      m.tx = hx + Math.cos(a) * r;
+      m.tz = hz + Math.sin(a) * r;
+      m.going = true;
+    }
+    const running = m.fear > 0;
+    m.fear -= dt;
+    if (!m.going) return;
+    const dx = m.tx - o.x;
+    const dz = m.tz - o.z;
+    const left = Math.hypot(dx, dz);
+    const step = (running ? run : walk) * dt;
+    if (left <= step + 0.05) {
+      m.going = false;
+      m.wait = rng.range(3, 14);
+      if (o.y === 0) return;
+      o.y = 0;
+    } else {
+      m.yaw = towards(m.yaw, Math.atan2(dx, dz), (running ? 9 : 2.5) * dt);
+      o.setYaw(m.yaw);
+      // Straight to the place, not along the nose: nobody may end up outside of their ground.
+      o.x += (dx / left) * step;
+      o.z += (dz / left) * step;
+      m.phase += dt * (running ? 13 : 6);
+      o.y = Math.abs(Math.sin(m.phase)) * o.arch.h * o.sy * (running ? 0.16 : 0.025);
+    }
+    this.world.stage.moved(o);
+  }
+
+  private drive(o: Obj, m: Mind, hx: number, hz: number, yaw: number, roam: number, hurry: boolean, dt: number): void {
+    const [slow, fast] = PACE[o.arch.key] ?? [2, 4];
+    const want = m.way > 0 ? yaw : yaw + Math.PI;
+    const off = Math.abs(wrap(want - m.yaw));
+    if (off > 0.02) {
+      m.yaw = towards(m.yaw, want, 1.1 * dt);
+      if (off <= 1.1 * dt) m.yaw = want;
+    } else {
+      m.s += m.way * (hurry ? fast : slow) * dt;
+      if (Math.abs(m.s) >= roam) {
+        m.s = Math.sign(m.s) * roam;
+        m.way = m.s > 0 ? -1 : 1;
+      }
+    }
+    o.setYaw(m.yaw);
+    o.x = hx + Math.sin(yaw) * m.s;
+    o.z = hz + Math.cos(yaw) * m.s;
+    this.world.stage.moved(o);
+  }
+}
+
+function wrap(a: number): number {
+  return a - Math.round(a / 6.283185307) * 6.283185307;
+}
+
+function towards(a: number, b: number, most: number): number {
+  const d = wrap(b - a);
+  return a + Math.max(-most, Math.min(most, d));
+}

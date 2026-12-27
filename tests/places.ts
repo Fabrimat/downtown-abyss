@@ -246,9 +246,22 @@ export function hillTown(seed: number): { x: number; z: number } {
     const x = (cx + 0.5) * CH;
     const z = (cz + 0.5) * CH;
     if (land.high(cx, cz) - land.low(cx, cz) < 4 || land.low(cx, cz) < 0 || land.rise(x, z) > 0) continue;
+    // Farms are not towns.
+    if (['fields', 'meadow'].includes(cutter.areaAt(x, z) ?? '')) continue;
     if (cutter.cut(cx, cz).items.filter((it) => it.arch.cat === 'buildings').length >= 3) return { x: Math.round(x), z: Math.round(z) };
   }
   throw new Error(`no town on a hill in city ${seed}`);
+}
+
+/** Farmland with animals and a machine at work. */
+export function herds(seed: number): { x: number; z: number } {
+  const { cutter } = new World(seed);
+  for (const [cx, cz] of rings(2, 60)) {
+    const items = [0, 1].flatMap((i) => [0, 1].flatMap((j) => cutter.cut(cx + i, cz + j).items));
+    if (items.filter((it) => it.arch.cat === 'animals').length < 10 || !items.some((it) => it.arch.cat === 'vehicles' && it.roam)) continue;
+    return { x: (cx + 1) * CH, z: (cz + 1) * CH };
+  }
+  throw new Error(`no farmland in city ${seed}`);
 }
 
 /** The edge of a lake or of the sea: land and water in one chunk, and open water close by. */

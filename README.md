@@ -39,7 +39,7 @@ Give a city a name in the settings to play the same streets again, or to share t
 
 ## Install it and play offline
 
-Open the link once and wait until the settings say *Ready to play offline*. That is a download of about 3.5 MB, most of it sound. From then on the whole game starts and plays without a connection, in the browser or installed.
+Open the link once and wait until the settings say *Ready to play offline*. That is a download of about 3.7 MB, most of it sound. From then on the whole game starts and plays without a connection, in the browser or installed.
 
 - **Android, and Chrome or Edge on a computer:** *Install* in the settings, or browser menu, then *Install app* or *Add to home screen*.
 - **iPhone and iPad:** open it in Safari, tap *Share*, then *Add to Home Screen*. Safari may delete the records of a page that was not visited for a week, but not those of an installed game.

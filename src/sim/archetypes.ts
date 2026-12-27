@@ -3,7 +3,7 @@
  * Dimensions are in metres: width (x), height (y), depth (z) at scale 1.
  */
 
-export const CATEGORIES = ['street', 'people', 'nature', 'vehicles', 'rail', 'buildings', 'civic'] as const;
+export const CATEGORIES = ['street', 'people', 'animals', 'nature', 'vehicles', 'rail', 'buildings', 'civic'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 export interface Archetype {
@@ -67,6 +67,16 @@ const rows = {
   billboard: ['Billboard', 'street', 6.4, 6.6, 1.0, { need: 2.2 }],
   container: ['Shipping container', 'street', 6.4, 2.6, 2.5, S],
   containers: ['Container stack', 'street', 6.4, 5.2, 5.2, S],
+  haystack: ['Haystack', 'nature', 3.8, 3.1, 3.8, { need: 2.1 }],
+  scarecrow: ['Scarecrow', 'street', 1.5, 2.2, 0.5, { need: 0.45 }],
+  trough: ['Water trough', 'street', 2.4, 0.7, 0.9],
+  sprinkler: ['Sprinkler', 'street', 1.1, 1.3, 1.1],
+  churn: ['Milk churn', 'street', 0.45, 0.75, 0.45],
+  beehive: ['Beehive', 'street', 0.8, 1.2, 0.8, { worth: 1.3 }],
+  tent: ['Tent', 'street', 2.6, 1.6, 3.0],
+  campfire: ['Camp fire', 'street', 1.2, 0.8, 1.2],
+  backpack: ['Backpack', 'street', 0.5, 0.75, 0.45],
+  washline: ['Washing line', 'street', 4.2, 1.9, 0.5, { need: 0.8 }],
   gate: ['Crossing barrier', 'rail', 0.7, 2.6, 0.7],
   buffers: ['Buffer stop', 'rail', 2.9, 1.7, 1.6, S],
   // People
@@ -76,6 +86,13 @@ const rows = {
   gazer: ['Distracted walker', 'people', 0.55, 1.78, 0.55],
   worker: ['Office worker', 'people', 0.6, 1.8, 0.5],
   reveller: ['Party guest', 'people', 0.6, 2.5, 0.6],
+  farmer: ['Farmer', 'people', 0.6, 1.85, 0.5],
+  // Animals
+  cow: ['Cow', 'animals', 0.95, 1.6, 2.4],
+  sheep: ['Sheep', 'animals', 0.8, 1.05, 1.4],
+  pig: ['Pig', 'animals', 0.7, 0.9, 1.45],
+  hen: ['Hen', 'animals', 0.35, 0.55, 0.5],
+  horse: ['Horse', 'animals', 0.8, 2.1, 2.5],
   // Nature
   bush: ['Bush', 'nature', 1.3, 1.0, 1.3],
   flowers: ['Flower bed', 'nature', 1.6, 0.5, 1.0],
@@ -87,6 +104,14 @@ const rows = {
   rock: ['Boulder', 'nature', 1.8, 1.2, 1.5],
   hedge: ['Hedge', 'nature', 4.0, 1.2, 0.8, { need: 1.15 }],
   crag: ['Crag', 'nature', 6.0, 5.0, 5.2, S],
+  wheat: ['Wheat', 'nature', 3.8, 1.1, 3.4, { need: 0.8 }],
+  corn: ['Corn', 'nature', 3.6, 2.3, 3.0, { need: 0.95 }],
+  cabbage: ['Cabbages', 'nature', 2.0, 0.45, 0.7],
+  pumpkin: ['Pumpkin', 'nature', 0.8, 0.65, 0.8],
+  sunflower: ['Sunflowers', 'nature', 2.8, 2.0, 1.4, { need: 0.7 }],
+  vine: ['Vines', 'nature', 4.0, 1.8, 0.9, { need: 0.95 }],
+  appletree: ['Apple tree', 'nature', 3.2, 3.8, 3.2, { need: 1.25 }],
+  bale: ['Hay bale', 'nature', 1.5, 1.4, 1.3],
   log: ['Log', 'nature', 3.6, 0.7, 0.7, { need: 1.1 }],
   // Vehicles
   car: ['Hatchback', 'vehicles', 1.85, 1.5, 4.0],
@@ -96,6 +121,9 @@ const rows = {
   truck: ['Truck', 'vehicles', 2.5, 3.2, 7.4],
   bus: ['Bus', 'vehicles', 2.6, 3.1, 9.6],
   foodtruck: ['Food truck', 'vehicles', 2.4, 3.0, 5.4, { worth: 1.4 }],
+  tractor: ['Tractor', 'vehicles', 2.1, 2.9, 3.9],
+  harvester: ['Harvester', 'vehicles', 5.2, 3.7, 6.6, { need: 2.7, worth: 1.3 }],
+  trailer: ['Farm trailer', 'vehicles', 2.3, 1.9, 4.8],
   boat: ['Boat', 'vehicles', 2.4, 2.6, 6.4],
   barge: ['Barge', 'vehicles', 5.0, 4.6, 16.0],
   // Rail
@@ -107,6 +135,10 @@ const rows = {
   portal: ['Tunnel mouth', 'rail', 26.0, 7.6, 13.0, S],
   // Buildings
   shed: ['Garden shed', 'buildings', 3.0, 2.6, 2.6, S],
+  coop: ['Hen house', 'buildings', 2.4, 2.0, 2.0, S],
+  barn: ['Barn', 'buildings', 12.0, 8.4, 10.0, S],
+  greenhouse: ['Greenhouse', 'buildings', 7.0, 3.4, 9.0, S],
+  windmill: ['Windmill', 'buildings', 6.0, 13.6, 6.0, S],
   cabin: ['Mountain hut', 'buildings', 7.4, 5.2, 6.4, S],
   house: ['House', 'buildings', 9.0, 7.0, 8.0, S],
   villa: ['Villa', 'buildings', 11.0, 7.6, 9.0, S],
@@ -134,8 +166,8 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal']);
-const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log']);
+const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse']);
+const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale']);
 
 export const ARCHETYPES: readonly Archetype[] = (Object.entries(rows) as [ArchKey, Row][]).map(([key, r], id) => ({
   id,

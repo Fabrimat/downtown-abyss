@@ -7,7 +7,8 @@
  * 'flat', 'summit', 'flank' (east of a summit, so uphill is west), 'foot', 'shore-edge' (bank of a
  * lake or of the sea, water to one side), 'open' (open water), 'bridge', 'coast', 'port', 'quay',
  * 'station' (beside the line), 'crossing' (a level crossing), 'stop' (a bus stop, seen from across the road), 'lights' (a
- * junction with traffic lights), 'dirt' (a dirt road meets a street), 'road-end' (a turning circle), 'rail-end' (a buffer stop).
+ * junction with traffic lights), 'dirt' (a dirt road meets a street), 'road-end' (a turning circle), 'rail-end' (a buffer stop),
+ * 'by-cow', 'by-campfire', ... (just south of the closest thing of that kind).
  */
 import type { Page } from '@playwright/test';
 import { CH, WATER } from '../src/sim/terrain';
@@ -49,7 +50,7 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     world: {
       land: { high(cx: number, cz: number): number; low(cx: number, cz: number): number; rise(x: number, z: number): number; ground(x: number, z: number): number };
       cutter: {
-        cut(cx: number, cz: number): { items: { arch: { cat: string } }[]; stops: { line: Line; side: number }[]; signals: { node: Node }[] };
+        cut(cx: number, cz: number): { items: { x: number; z: number; arch: { key: string; cat: string } }[]; stops: { line: Line; side: number }[]; signals: { node: Node }[] };
         areaAt(x: number, z: number): string | null;
         junction(n: Node): { rail: boolean; arms: unknown[] };
         station(l: Line): unknown;
@@ -121,7 +122,7 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
       const x = (cx + 0.5) * CH;
       const z = (cz + 0.5) * CH;
       if (land.high(cx, cz) - land.low(cx, cz) < 4 || land.low(cx, cz) < 0 || land.rise(x, z) > 0) continue;
-      if (area && areaHere(x, z) !== area) continue;
+      if (area ? areaHere(x, z) !== area : ['fields', 'meadow'].includes(areaHere(x, z))) continue;
       if (cutter.cut(cx, cz).items.filter((it) => it.arch.cat === 'buildings').length >= 3) return put(name, x, z);
     }
   };
@@ -236,6 +237,18 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     }
   };
 
+  /** Beside the first square that has something of a kind, where there are most of them. */
+  const by = (name: string, key: string): void => {
+    let best = 0;
+    for (const [cx, cz] of rings(1, 45)) {
+      if (best > 0 && Math.max(Math.abs(cx), Math.abs(cz)) > 24) return;
+      const mine = cutter.cut(cx, cz).items.filter((it) => it.arch.key === key);
+      if (mine.length <= best) continue;
+      best = mine.length;
+      put(name, mine[0]!.x + 2, mine[0]!.z + 7);
+    }
+  };
+
   const dirt = (): void => {
     const nodes = new Set(plan.around(-900, -900, 900, 900).flatMap((f) => f.net.lines).flatMap((l) => [l.a, l.b]));
     const mine = [...nodes].filter((n) => {
@@ -248,6 +261,7 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
 
   for (const name of names) {
     if (name === 'dirt') dirt();
+    else if (name.startsWith('by-')) by(name, name.slice(3));
     else if (name === 'road-end' || name === 'rail-end') end(name);
     else if (name.startsWith('hill')) hill(name, name.split('-')[1] ?? null);
     else if (name === 'flat') void (middle('suburbs', true) || middle('oldtown', true) || middle('downtown', true));

@@ -11,10 +11,10 @@ import type { ArchKey, Category } from '../sim/archetypes';
  */
 
 export type Bus = 'effects' | 'ambience';
-export type Group = 'bite' | 'matter' | 'people' | 'rim' | 'street' | 'team' | 'tune' | 'desk' | 'place';
+export type Group = 'bite' | 'matter' | 'people' | 'rim' | 'street' | 'team' | 'tune' | 'desk' | 'place' | 'beast';
 
 /** How many sounds of one group may be heard together. */
-export const ROOM: Readonly<Record<Group, number>> = { bite: 3, matter: 4, people: 2, rim: 2, street: 3, team: 4, tune: 2, desk: 3, place: 2 };
+export const ROOM: Readonly<Record<Group, number>> = { bite: 3, matter: 4, people: 2, rim: 2, street: 3, team: 4, tune: 2, desk: 3, place: 2, beast: 2 };
 /** And all together, loops not counted. */
 export const VOICES = 14;
 
@@ -126,6 +126,12 @@ export const CUES = {
   paper: cue('desk', -11, 4, 0.2),
   stamp: cue('desk', -4, 7, 0.15, { vary: 0.3, duck: 1 }),
   notice: cue('desk', -11, 5, 0.5),
+  // In the country.
+  moo: cue('beast', -13, 2, 1.2, { vary: 1.5 }),
+  baa: cue('beast', -14, 2, 0.8, { vary: 2 }),
+  oink: cue('beast', -14, 2, 0.6, { vary: 1.5 }),
+  cluck: cue('beast', -16, 1, 0.6, { vary: 1.5 }),
+  neigh: cue('beast', -12, 3, 1.5, { vary: 1 }),
   // Now and then, somewhere around.
   bird: cue('place', -20, 1, 2, { vary: 1.2, sway: 3 }),
   owl: cue('place', -16, 1, 8),
@@ -152,7 +158,7 @@ export const MATTER: Readonly<Record<Matter, Readonly<Record<Size, CueName>>>> =
   water: { s: 'water-s', m: 'water-s', l: 'water-l' },
 };
 
-const BY_CATEGORY: Readonly<Record<Category, Matter | null>> = { street: 'metal', people: null, nature: 'leaf', vehicles: 'metal', rail: 'metal', buildings: 'stone', civic: 'metal' };
+const BY_CATEGORY: Readonly<Record<Category, Matter | null>> = { street: 'metal', people: null, animals: 'soft', nature: 'leaf', vehicles: 'metal', rail: 'metal', buildings: 'stone', civic: 'metal' };
 
 /** What single objects are made of, where that differs from the rest of their category. */
 export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
@@ -174,6 +180,17 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   rock: 'stone',
   crag: 'stone',
   log: 'wood',
+  scarecrow: 'wood',
+  beehive: 'wood',
+  tent: 'soft',
+  backpack: 'soft',
+  washline: 'soft',
+  campfire: 'wood',
+  pumpkin: 'soft',
+  coop: 'wood',
+  barn: 'wood',
+  greenhouse: 'glass',
+  windmill: 'wood',
   boat: 'water',
   barge: 'water',
   platform: 'stone',
@@ -192,6 +209,9 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
 };
 
 export const matterOf = (key: ArchKey, cat: Category): Matter | null => OF[key] ?? BY_CATEGORY[cat];
+
+/** What animals say. */
+export const VOICE: Readonly<Partial<Record<ArchKey, CueName>>> = { cow: 'moo', sheep: 'baa', pig: 'oink', hen: 'cluck', horse: 'neigh' };
 
 /**
  * How heavy a mouthful sounds, 0 to 1. Mostly how much of the hole it fills, partly how large it really is: a car is a feast
@@ -277,6 +297,7 @@ export const NEAR = {
   engine: { gain: -20 },
   train: { gain: -12 },
   crossing: { gain: -17 },
+  fire: { gain: -18 },
 } satisfies Record<string, { readonly gain: number }>;
 
 export type NearName = keyof typeof NEAR;

@@ -254,6 +254,9 @@ function boot(): void {
     scream(n) {
       if (mode === 'play') sound.play('scream', { gain: Math.min(4, n - 1) });
     },
+    startled(key, x, z) {
+      if (mode === 'play') ears.startled(game, key, x, z);
+    },
     knocked(x, z) {
       view.bonk(x, z);
       if (mode === 'play') sound.play('bonk', from(x, z));

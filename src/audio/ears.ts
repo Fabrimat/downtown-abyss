@@ -1,11 +1,13 @@
 import { clamp, damp } from '../core/math';
+import type { ArchKey } from '../sim/archetypes';
 import type { Body } from '../sim/bodies';
 import type { Game } from '../sim/game';
 import type { Area } from '../sim/plan/face';
 import { CH } from '../sim/terrain';
 import type { Car } from '../sim/traffic';
 import type { Train } from '../sim/trains';
-import { matterOf, type CueName, type NearName, type Scene } from './cues';
+import type { Obj } from '../sim/world';
+import { VOICE, matterOf, type CueName, type NearName, type Scene } from './cues';
 import type { Where } from './director';
 
 /** The part of Sound that is needed here. */
@@ -57,6 +59,8 @@ export class Ears {
   private growl = 0;
   private bird = 3;
   private ship = 12;
+  private beast = 2;
+  private fires = new WeakMap<object, number[]>();
   private green = 0;
   private water = 0;
   private height = 0;
@@ -101,6 +105,7 @@ export class Ears {
     if (heli.active) near.helicopter = strength(Ears.where(game, heli.x, heli.z).far * 0.8);
     if (lid.phase === 'tug') this.to.play('strain', { rate: 1 + 0.25 * game.crews.air.strain });
     this.rim(game);
+    this.country(step, game, near);
     this.to.mood(this.scene(step, game, cars), near);
     this.around(step, game);
   }
@@ -213,6 +218,46 @@ export class Ears {
         this.to.play(m === 'wood' || m === 'leaf' ? 'tip-wood' : m === 'stone' ? 'scrape' : 'tip-metal', { rate: clamp(1.15 - need / 25, 0.7, 1.15) });
       } else if (Math.hypot(b.px - hole.x, b.pz - hole.z) < hole.r * 1.4 && Math.hypot(b.vx, b.vz) > 1) this.to.play('scrape');
     }
+  }
+
+  /** Somebody in a herd is startled. */
+  startled(game: Game, key: ArchKey, x: number, z: number): void {
+    const voice = VOICE[key];
+    if (voice) this.to.play(voice, Ears.where(game, x, z));
+    // They have said what they had to say.
+    this.beast = Math.max(this.beast, 3);
+  }
+
+  /** Herds, machines on the fields and fires. */
+  private country(dt: number, game: Game, near: Partial<Record<NearName, number>>): void {
+    this.beast -= dt;
+    let pick: Obj | null = null;
+    let n = 0;
+    const reach = game.range * 0.8 + CH;
+    for (const c of game.world.chunks.values()) {
+      if (Math.hypot((c.cx + 0.5) * CH - game.hole.x, (c.cz + 0.5) * CH - game.hole.z) > reach) continue;
+      for (const i of c.herd) {
+        const o = c.objs[i];
+        if (!o) continue;
+        const { far } = Ears.where(game, o.x, o.z);
+        if (far > 1.2) continue;
+        if (o.arch.cat === 'vehicles') near.mixer = Math.max(near.mixer ?? 0, 0.6 * strength(far));
+        // Any of them, all equally likely.
+        else if (this.beast <= 0 && this.random() * ++n < 1) pick = o;
+      }
+      let fires = this.fires.get(c.data);
+      if (!fires) this.fires.set(c.data, (fires = c.data.items.flatMap((it, i) => (it.arch.key === 'campfire' ? [i] : []))));
+      for (const i of fires) {
+        const o = c.objs[i];
+        if (o) near.fire = Math.max(near.fire ?? 0, strength(Ears.where(game, o.x, o.z).far));
+      }
+    }
+    if (this.beast > 0) return;
+    this.beast = 3 + this.random() * 7;
+    if (!pick) return;
+    const voice = VOICE[pick.arch.key];
+    const at = Ears.where(game, pick.x, pick.z);
+    if (voice) this.to.play(voice, { ...at, far: at.far + 0.25 });
   }
 
   private scene(dt: number, game: Game, cars: number): Scene {

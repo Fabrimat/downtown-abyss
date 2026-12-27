@@ -1,7 +1,7 @@
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash } from '../core/rng';
-import { ARCH, MENU, type Category } from './archetypes';
+import { ARCH, MENU, type ArchKey, type Category } from './archetypes';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
@@ -12,6 +12,7 @@ import type { Plan } from './plan/plan';
 import { corner } from './plan/streets';
 import type { Lens } from './lens';
 import { MUTATIONS, baseTraits, offer, traitsOf, type Mutation, type Traits } from './mutations';
+import { Animals } from './animals';
 import { People } from './people';
 import {
   CLOSING_TIME,
@@ -62,6 +63,8 @@ export interface GameHooks {
   /** The Department left something useful behind: cards without a new level. */
   gift(): void;
   scream(n: number): void;
+  /** An animal runs from the hole. */
+  startled(key: ArchKey, x: number, z: number): void;
   /** A vehicle ran into somebody. */
   knocked(x: number, z: number): void;
   honk(x: number, z: number): void;
@@ -98,6 +101,7 @@ export const NO_HOOKS: GameHooks = {
   siege: noop,
   gift: noop,
   scream: noop,
+  startled: noop,
   knocked: noop,
   honk: noop,
   crashed: noop,
@@ -174,11 +178,12 @@ export class Game {
   readonly traffic: Traffic;
   readonly trains: Trains;
   readonly people: People;
+  readonly animals: Animals;
   readonly crews: Crews;
   readonly chain = new Chain();
   readonly owned = new Map<string, number>();
   readonly beacon: Beacon = { active: false, x: 0, z: 0, follow: null, time: 0 };
-  readonly counts: Record<Category, number> = { street: 0, people: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
+  readonly counts: Record<Category, number> = { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
   readonly trail = new Trail();
   /** Those of `counts.people` who were inside something. */
   aboard = 0;
@@ -275,6 +280,7 @@ export class Game {
     this.traffic.shove = this.trains.shove = shove;
     this.traffic.onHonk = (x, z) => this.hooks.honk(x, z);
     this.traffic.onCrash = (x, z, v) => this.hooks.crashed(x, z, v);
+    this.animals = new Animals(this.world);
     this.people.rushing = this.traffic.rushing;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
     // Born on the pavement corner of a block, next to a crossing.
@@ -445,9 +451,11 @@ export class Game {
     this.traffic.update(dt, env);
     this.people.screams = 0;
     this.people.update(dt, env);
+    this.animals.update(dt, this.hole, this.range);
     this.crews.update(dt, this.hole, this.attention, this.gulpTime > 0, env);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
+    if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
     this.gulpTime = Math.max(0, this.gulpTime - dt);
     this.gulpWait = Math.max(0, this.gulpWait - dt);
     this.bodies.pull = this.traits.pull;
@@ -565,6 +573,11 @@ export class Game {
     for (const c of this.traffic.cars) {
       if (!c.active || !canSwallow(c.obj.need, h.r, bite) || !this.under(c.obj, rim)) continue;
       if (this.take(c.obj, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v)) this.traffic.release(c);
+    }
+    for (const o of this.animals.near) {
+      if (o.state !== State.Still || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
+      if (o.need < crumb) this.world.destroy(o);
+      else this.take(o, 0, 0);
     }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;

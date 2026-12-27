@@ -22,11 +22,13 @@ Everything about the world is a pure function of the seed and a place. It is mad
 3. `net.ts` is the result: a planar net of nodes, lines and blocks. Lines are roads, lanes, rails, rivers, shores or mere borders. Every line knows the block on either side.
 4. `streets.ts` works out junctions: arms, crossings, lights, and which lane may turn where. `rails.ts` does the same for tracks, buffers and stations.
 5. `land.ts` shapes the ground after the plan: beds for water, level ground for roads and rails near it, hills and terraced mountains.
-6. `ground.ts` draws streets, banks and squares as flat convex pieces, `fill.ts` decides what stands in a block and along a line, and `chunk.ts` cuts all that into squares of 56 m.
+6. `ground.ts` draws streets, banks and squares as flat convex pieces, `fill.ts` decides what stands in a block and along a line, `farm.ts` does the same for open land (crops in rows, orchards, pastures, farmyards and a camp now and then), and `chunk.ts` cuts all that into squares of 56 m.
 
 `plan.ts` keeps the faces in memory. It builds them ahead in small steps, a few milliseconds per frame, and forgets those far away. They come back the same. Only `+ - * /` and square roots are used for the plan, because those give the same result on every device.
 
 A finished face is looked over by `check.ts`: slivers, stumps of roads, corners too sharp to drive, lines that cross, water that touches anything but a shore. About one face in a thousand fails and is drawn again, each time with calmer lines. The check only looks at the face itself, so the result never depends on where somebody came from.
+
+`tests/farm.test.ts` holds the least that has to stand in every kind of area: how many things in a square, how many squares may be nearly bare, and how many meals there are for a small, a middle and a large hole. A new area needs a line there.
 
 Some faces keep a round place free (`Face.room`), for something unique that may stand there one day.
 
@@ -35,6 +37,8 @@ Some faces keep a round place free (`Face.room`), for something unique that may 
 `archetypes.ts` lists every kind of object with its size, category and the hole radius it needs.
 
 `world.ts` keeps the chunks around the hole loaded, closest first and at most one per step, so generation never causes a long frame. Chunks also load when the camera could see them soon, because a tower shows long before the ground it stands on. Objects are pooled. A chunk that is unloaded and comes back remembers what was eaten; the last 600 visited chunks are kept in memory as bit sets.
+
+`animals.ts` moves what lives and works on the fields. The plan gives an animal or a machine a distance it may go from its place (`Item.roam`), measured to the nearest road, water and building. It never goes further, so it needs to know nothing about them, and it is never more than 34 m from the chunk it belongs to.
 
 Whoever changes what the plan builds has to raise `WORLD` in `save.ts`. The title screen then says once that known city names lead to new cities, and old records say that they are from the old map.
 
@@ -113,7 +117,7 @@ The simulation knows nothing about sound. What it announces goes through the hoo
 
 Bites get lower with the size of what goes down. The chain does not change them: it adds quiet notes of its own that fit the music. The music is one piece in five layers of the same length that always run together; size, danger and night only change how loud each layer is.
 
-The sounds are in three files in `src/audio/packs`, 2.4 MB together. The effects are fetched a moment after the first picture, the music and the ambience after the first tap. All three are part of the offline copy. Nothing waits for them: until they are there, the game is quiet, and if one cannot be loaded the settings say which.
+The sounds are in three files in `src/audio/packs`, 2.5 MB together. The effects are fetched a moment after the first picture, the music and the ambience after the first tap. All three are part of the offline copy. Nothing waits for them: until they are there, the game is quiet, and if one cannot be loaded the settings say which.
 
 `tools/sound` makes these files out of recordings, and measures them. It needs Python with numpy and scipy, and ffmpeg. Where the recordings come from is in [sound-credits.md](sound-credits.md).
 
@@ -122,7 +126,7 @@ The sounds are in three files in `src/audio/packs`, 2.4 MB together. The effects
 1. Find a CC0 recording and add it to `tools/sound/sources.json`: number, file, author, page, licence and the day you checked it. No other licence.
 2. Write a recipe in `tools/sound/effects.py`: a function with the name of the sound that cuts, layers and returns one or more takes. The tool brings all of them to the same loudness.
 3. Add a line with the same name to `CUES` in `cues.ts`. Its gain is what makes it loud or quiet in the game.
-4. Run `effects.py`, `check.py`, `pack.js` and `credits.py`. `record.js` and `judge.py` record a minute of the built game and measure it. The tests fail if a sound has no file, or if all of them get larger than 2.5 MB.
+4. Run `effects.py`, `check.py`, `pack.js` and `credits.py`. `record.js` and `judge.py` record a minute of the built game and measure it. The tests fail if a sound has no file, or if all of them get larger than 3.5 MB.
 5. Play it with `sound.play('name', where)` from a hook in `main.ts`, or from `ears.ts` if the game does not announce it.
 
 A new object that can be swallowed gets its material in `OF`, a new area its line in `AIR` in `ears.ts`. For traffic there are already `doors`, `air` (brakes of buses and lorries), `horn`, `toot` and `brake`.

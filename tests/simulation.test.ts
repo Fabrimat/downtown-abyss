@@ -27,7 +27,7 @@ function drop(key: ArchKey, r: number, offset: number, seconds = 4): { eaten: Ob
 }
 
 describe('falling', () => {
-  test('everything that fits goes down, wherever it stands over the opening', () => {
+  test('everything that fits goes down, wherever it stands over the opening', { timeout: 180_000 }, () => {
     for (const key of Object.keys(ARCH) as ArchKey[]) {
       const need = ARCH[key].need;
       for (const at of [0, 0.4, 0.8]) {

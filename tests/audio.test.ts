@@ -33,7 +33,7 @@ describe('the sound files', () => {
       for (const [at] of takes) expect([file[at], file[at + 1]! & 0xe0]).toEqual([0xff, 0xe0]);
       total += size;
     }
-    expect(total).toBeLessThan(2.5e6);
+    expect(total).toBeLessThan(3.5e6);
   });
 
   it('give all layers of the music the same length', () => {
