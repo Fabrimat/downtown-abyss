@@ -269,6 +269,7 @@
 .options .tile {
   position: relative;
   overflow-wrap: normal;
+  hyphens: manual;
 }
 
 .options .tile small {

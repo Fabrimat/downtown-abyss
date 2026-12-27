@@ -125,6 +125,7 @@
   color: var(--ink);
   text-align: center;
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .tile b {
