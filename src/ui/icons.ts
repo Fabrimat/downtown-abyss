@@ -71,5 +71,18 @@ export const ICON = {
   home: svg('<circle cx="12" cy="12" r="5"/><path d="M12 2.500v4M12 17.500v4M2.500 12h4M17.500 12h4"/>'),
   course: svg('<path d="M4 12h15M13 5.500l6.500 6.500-6.500 6.500"/>'),
   flag: svg('<path d="M7 21V4l11 4-11 4"/>'),
+  /** Three sliders: a cog would look like the sun of the summer. */
+  settings: svg('<path d="M4 6.500h8M17 6.500h3M4 12h2M11 12h9M4 17.500h9M18 17.500h2"/><circle cx="14.500" cy="6.500" r="2.300"/><circle cx="8.500" cy="12" r="2.300"/><circle cx="15.500" cy="17.500" r="2.300"/>'),
+  cards: svg('<path d="M4 6l9-2.500 4 14.500-9 2.500zM16.500 7.500H21V21H12"/>'),
+  city: svg('<path d="M12 21c-5-6-7-8.500-7-12a7 7 0 0 1 14 0c0 3.500-2 6-7 12z"/><circle cx="12" cy="9" r="2.500"/>'),
+  looks: svg('<ellipse cx="12" cy="12" rx="9.500" ry="6.500"/><path d="M9 11.300v1.500M15 11.300v1.500"/>'),
+  records: svg('<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500c0 3 1 5 4 5M17 6h3.500c0 3-1 5-4 5M12 15v4M8 20h8"/>'),
+  police: svg('<path d="M3 17v-4l3-1 2-3.500h8L18 12l3 1v4zM10 5.500h4M12 2.500v1M7.500 4l.700.800M16.500 4l-.700.800"/><circle cx="7.500" cy="17.500" r="2"/><circle cx="16.500" cy="17.500" r="2"/>'),
+  /** Knife and fork: how full the hole is. */
+  eat: svg('<path d="M8 3v18M5 3v4a3 3 0 0 0 6 0V3M18 21V3c-3 1-4 5-4 10h4"/>'),
+  /** A letter from the Department, and what is called out in the street. */
+  letter: svg('<path d="M3 6h18v12H3zM3.500 6.500L12 13l8.500-6.500"/>'),
+  news: svg('<path d="M4 10v4h3l8 5V5l-8 5zM18.500 9a4 4 0 0 1 0 6"/>'),
+  minister: svg('<path d="M7 16V5h10v11M3 16h18v2.500H3zM7 12.500h10"/>'),
   lock: svg('<path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>'),
 };
