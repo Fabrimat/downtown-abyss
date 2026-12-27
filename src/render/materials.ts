@@ -149,8 +149,8 @@ float floated = 0.;
 export function cityShadowMaterial(): MeshDepthMaterial {
   const m = new MeshDepthMaterial();
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, climate, { uHole: shared.uHole });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
+    Object.assign(s.uniforms, climate, { uHole: shared.uHole, uTime: shared.uTime });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\n${LEAF_HEAD}`).replace('#include <map_fragment>', 'if (leafGone()) discard;');
   };
   m.customProgramCacheKey = () => 'city-shadow';
@@ -197,7 +197,7 @@ export function cityMaterial(): MeshLambertMaterial {
     m,
     'city',
     /* glsl */ `
-attribute vec2 aFx;
+attribute vec3 aFx; // tint, glow and moving part
 attribute vec4 aSee; // see veil.ts, in steps of 0.1 m; the last one is how much snow it takes
 ${INSTANCE_LAND}
 uniform float uLift;

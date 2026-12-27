@@ -5,6 +5,7 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
 import { ARCH, type ArchKey } from '../sim/archetypes';
+import { MOVES } from './models/parts';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { SHORE } from './models/shore';
@@ -52,6 +53,8 @@ export class Geo {
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
   private readonly fx: number[] = [];
+  /** Which moving part of a machine is being built, by the height of a corner: see MOVES. */
+  moving: (y: number) => number = () => 0;
 
   private tri(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, tint: number, glow: number, shade = 1): void {
     const ux = b[0]! - a[0]!;
@@ -73,7 +76,7 @@ export class Geo {
       this.pos.push(p[0]!, p[1]!, p[2]!);
       this.nor.push(nx, ny, nz);
       this.col.push(tmp.r * shade, tmp.g * shade, tmp.b * shade);
-      this.fx.push(tint, glow);
+      this.fx.push(tint, glow, this.moving(p[1]!), 0);
     }
   }
 
@@ -299,7 +302,7 @@ export class Geo {
     const c = new Uint16Array(this.col.length);
     for (let i = 0; i < c.length; i++) c[i] = Math.min(65535, Math.round(this.col[i]! * 65535));
     g.setAttribute('color', new BufferAttribute(c, 3, true));
-    g.setAttribute('aFx', new BufferAttribute(new Uint8Array(this.fx), 2, false));
+    g.setAttribute('aFx', new BufferAttribute(new Uint8Array(this.fx), 4, false));
     return g;
   }
 }
@@ -876,7 +879,10 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   silo: (g) => void g.cyl(0, 0, 0, 1.9, 1.9, 0.6, 10, STONE).cyl(0, 0.6, 0, 2.0, 2.0, 8.2, 10, WHITE, T, 0, false).cyl(0, 8.8, 0, 2.05, 0.3, 1.7, 10, 0xdde1e4, T).box(2.05, 0.6, 0, 0.2, 9, 0.5, STEEL).cyl(0, 4.4, 0, 2.05, 2.05, 0.5, 10, STEEL, 0, 0, false),
   crane: (g) => {
     for (const x of [-3, 3]) for (const z of [-3, 3]) g.box(x, 0, z, 0.7, 9, 0.7, WHITE, T).box(x, 0, z, 1.2, 0.7, 1.4, DARK);
-    g.box(0, 9, 0, 7.2, 1.2, 7.2, WHITE, T).box(0, 5, 3, 6, 0.4, 0.4, WHITE, T).box(0, 5, -3, 6, 0.4, 0.4, WHITE, T).box(0, 10.2, -1.2, 3.6, 3, 4, 0xf4efe2).box(0, 11.3, 0.84, 3.0, 1.2, 0.08, GLASS);
+    g.box(0, 9, 0, 7.2, 1.2, 7.2, WHITE, T).box(0, 5, 3, 6, 0.4, 0.4, WHITE, T).box(0, 5, -3, 6, 0.4, 0.4, WHITE, T);
+    // Everything above turns.
+    g.moving = () => MOVES.jib;
+    g.box(0, 10.2, -1.2, 3.6, 3, 4, 0xf4efe2).box(0, 11.3, 0.84, 3.0, 1.2, 0.08, GLASS);
     g.box(0, 13.2, 0.4, 1.1, 1.0, 13, WHITE, T).box(0, 14.2, -1, 0.7, 4.4, 0.7, WHITE, T).box(0, 12.2, -5, 2.2, 1.8, 2.0, STEEL).box(0, 7.6, 6.1, 0.08, 5.6, 0.08, DARK).box(0, 6.9, 6.1, 1.1, 0.8, 0.9, 0xf4d35e);
   },
   office: (g) => {
