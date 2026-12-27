@@ -5,6 +5,7 @@ import { Box, cover, depth } from '../src/sim/boxes';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { NOTICE_TIME, SHUT, TEAR, type Block, type InspectionEvent } from '../src/sim/inspection';
 import { WATER } from '../src/sim/terrain';
+import { State } from '../src/sim/world';
 import { massFor } from './places';
 
 const DT = 1 / 30;
@@ -174,6 +175,18 @@ describe('the inspection', () => {
     hole.x = obj!.x;
     hole.z = obj!.z;
     expect(v.until(() => v.count('caught') > 0, 5)).toBe(true);
+  });
+
+  test('an old wreck that goes down leaves no car behind that waits for orders', { timeout: 120_000 }, () => {
+    const v = new Visit(7, 5);
+    v.shut();
+    const { game } = v;
+    const { car } = game.inspection.visit;
+    expect(car!.duty).not.toBeNull();
+    const old = game.world.spawn(ARCH.official, game.hole.x, game.hole.z, 0, 1, 1, 1, 0x23262e, State.Still);
+    game.world.abandon(old);
+    expect(v.until(() => v.count('caught') > 0, 5)).toBe(true);
+    expect(car!.duty).toBeNull();
   });
 
   test('the others wait while a street is being closed', { timeout: 120_000 }, () => {
