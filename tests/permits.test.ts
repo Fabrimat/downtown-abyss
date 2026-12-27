@@ -409,6 +409,7 @@ describe('moving to another device', () => {
     s.totals.runs = 12;
     s.totals.swallowed.people = 1234;
     s.modes.hungry.records = [{ score: 900, time: 60, radius: 2, city: 'Żółw 漢字', world: 3 }];
+    Object.assign(s.modes.hungry.totals, { runs: 12, time: 60, bestRadius: 2 });
     s.feats.n.boats = 7;
     s.feats.areas = ['park'];
     s.taught = true;

@@ -570,7 +570,6 @@
   background: var(--ink);
 }
 
-.sheet select,
 .sheet input[type='text'] {
   border-radius: var(--corner);
   background: var(--sheet);

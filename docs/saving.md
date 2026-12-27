@@ -40,8 +40,12 @@ Before there were modes, hunger could be switched off (`settings.hunger`, and `r
 | Hunger switched off | the mode without hunger is chosen |
 | `records` | best runs of the normal mode |
 | `relaxed` | best runs of the mode without hunger |
-| `totals` | stay as they are, and are the first totals of the normal mode: runs with and without hunger were added up in them and cannot be told apart. The other mode counts from zero |
+| `totals` | stay as they are. If only one of the two lists has runs, they are the totals of that mode as well |
 | A run in progress | keeps the rules it had |
+
+With runs in both lists nobody can tell which of the old totals belong to which mode. Then each mode has as many runs, as much time and as wide a hole as its own list proves, and the rest is only in `totals`. What a mode does not know, `split()` in `src/modes.ts` gives as null, and the page shows a dash instead of a zero. The first version with modes gave all of the old totals to the normal mode. `divide()` in `src/save.ts` finds that out when the save is read, because a list then proves more than was counted for its mode, and puts it right. Doing it again changes nothing.
+
+`totals` has size and days with hunger only, because looks are earned with them. `together()` is what the page shows: at least the widest hole of any list.
 
 An older version of the game does not know `modes`. If it is opened on the same address after a newer one, it finds no best runs, and writes the save without them.
 

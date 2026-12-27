@@ -243,10 +243,10 @@ describe('save data', () => {
     expect(old.settings.mode).toBe('sated');
     expect(old.modes.hungry.records.map((r) => r.score)).toEqual([9, 5]);
     expect(old.modes.sated.records.map((r) => r.score)).toEqual([800]);
-    // The sums were never kept apart, so they stay where most of them come from.
-    expect(old.modes.hungry.totals).toEqual(old.totals);
+    // The sums were never kept apart: each mode has what its list proves, see sums.test.ts.
+    expect(old.modes.hungry.totals).toMatchObject({ runs: 2, meals: 0, bestRadius: 6.5, bestDay: 2 });
     expect(old.totals).toMatchObject({ ...totals, swallowed: { people: 40, rail: 0 } });
-    expect(old.modes.sated.totals.runs).toBe(0);
+    expect(old.modes.sated.totals).toMatchObject({ runs: 1, meals: 0, bestRadius: 12 });
     expect(old.feats.n).toMatchObject({ score: 800, radius: 12 });
     // Once is enough.
     expect(parseSave(JSON.stringify(old))).toEqual(old);

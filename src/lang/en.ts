@@ -25,6 +25,10 @@ export const en = {
     cards_off: 'Off',
     city_new: 'New',
     city_done: 'Done',
+    cards_on_note: 'A card to choose at every new level',
+    cards_off_note: 'Just you and your appetite',
+    cards_see: 'All mutations',
+    city_name: 'Or write a name',
     best: 'Best {n}',
     runs: { one: '{n} run', other: '{n} runs' },
     files: 'Files',
@@ -104,7 +108,8 @@ export const en = {
 
   season: {
     label: 'Season',
-    each: 'The next season each time',
+    turn: 'In turn',
+    turn_note: 'In turn: each run starts in the season after the last one',
     spring: 'Spring',
     summer: 'Summer',
     autumn: 'Autumn',
@@ -113,10 +118,6 @@ export const en = {
     summer_note: 'The whole city is outside. Bring a cone',
     autumn_note: 'Things are coming down by themselves',
     winter_note: 'The lakes are frozen. Holes can skate',
-    spring_always: 'Always spring',
-    summer_always: 'Always summer',
-    autumn_always: 'Always autumn',
-    winter_always: 'Always winter',
   },
 
   /** What food is sorted into. The second one is the dish of the day. */
@@ -430,6 +431,7 @@ export const en = {
     row_city: '{time}, {size}, {city}',
     row_old: '{time}, {size}, {city} (old map)',
     none: 'No holes on file yet. Finish a run and it will be listed here.',
+    since: 'Counted by mode since the modes exist. Everything older is only in the sum of all modes.',
     together: 'All modes together',
     sums: 'Swallowed over the years',
     runs: 'Runs',

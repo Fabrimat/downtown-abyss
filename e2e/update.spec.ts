@@ -369,7 +369,7 @@ async function withoutConnection(context: BrowserContext, name: string): Promise
   }
   // The other languages are part of the copy.
   for (const [choice, lang] of [['it', 'it'], ['', 'en']] as const) {
-    await page.locator('.form select').first().selectOption(choice);
+    await page.locator(`.form .choice:has([value="it"]) label:has([value="${choice}"])`).click();
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
   }
   expect(errors).toEqual([]);
