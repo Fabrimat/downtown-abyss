@@ -1,6 +1,6 @@
 /** The things that must work on a phone before anything ships. */
 import { expect, test as base, type Page } from '@playwright/test';
-import { either, like, t } from './words';
+import { card, choose, chosen, either, like, t } from './words';
 
 interface Hook {
   mode: string;
@@ -537,9 +537,9 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
   expect(await worn()).toBe(0);
   // Only for that run: the title still deals them, until they are switched off there.
   await page.goto('./?debug&nosw&fixed=low&seed=7&mass=14');
-  const cards = page.getByRole('switch', { name: t('title.cards') });
-  await expect(cards).toBeChecked();
-  await cards.tap();
+  await expect(page.locator('.tile.cards small')).toHaveText(t('title.cards_on'));
+  await card(page, 'cards', t('title.cards_off'));
+  await expect(page.locator('.tile.cards small')).toHaveText(t('title.cards_off'));
   await page.getByRole('button', { name: t('title.start') }).tap();
   await levelUp();
   await page.waitForTimeout(300);
@@ -549,15 +549,16 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
 
 test('a season can be chosen, and the run begins in it', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
-  const pick = page.getByRole('combobox', { name: t('season.label') });
-  await expect(pick).toHaveValue('next');
-  await pick.selectOption('winter');
+  const tile = page.locator('.tile.season');
+  await expect(tile).not.toHaveClass(/set/);
+  await card(page, 'season', t('season.winter'));
   await page.getByRole('button', { name: t('title.start') }).tap();
   await expect(page.getByRole('img', { name: t('season.winter') })).toBeVisible();
   await page.goto('./?debug&nosw&seed=7');
   await page.getByRole('button', { name: either('title.start', 'title.go_on') }).waitFor();
   if (await page.locator('.title .anew').isVisible()) await page.locator('.title .anew').tap();
-  await expect(pick).toHaveValue('winter');
+  await expect(tile).toHaveClass(/set/);
+  await expect(tile.locator('small')).toHaveText(t('season.winter'));
 });
 
 test('nothing stands on the rim until somebody asks for it, whatever was saved before', async ({ page }) => {
@@ -580,11 +581,11 @@ test('settings are kept', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await page.getByText(t('settings.big')).tap();
-  await page.getByLabel(t('settings.quality')).selectOption('low');
+  await choose(page, t('settings.quality'), 'low');
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
-  await expect(page.getByLabel(t('settings.quality'))).toHaveValue('low');
+  await expect(chosen(page, t('settings.quality'))).toHaveValue('low');
   await expect(page.getByLabel(t('settings.big'))).toBeChecked();
 });
 
@@ -606,7 +607,7 @@ test('the camera moves at once while its distance is chosen, and stays there', a
   await slider.fill('90');
   await expect.poll(dist).toBeLessThan(usual * 0.8);
   // The rest of the page comes back once the slider is left alone.
-  await expect(page.getByLabel(t('settings.quality'))).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: t('settings.quality') })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(slider).toHaveValue('90');
@@ -616,21 +617,20 @@ test('the slider for the camera follows the graphics', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
   const slider = page.getByLabel(t('settings.distance'));
-  const graphics = page.getByLabel(t('settings.quality'));
   const line = page.locator('.line', { hasText: t('settings.distance') });
-  await graphics.selectOption('low');
+  await choose(page, t('settings.quality'), 'low');
   await expect(slider).toHaveAttribute('max', '125');
   await expect(line).toContainText(t('settings.distance_low'));
-  await graphics.selectOption('high');
+  await choose(page, t('settings.quality'), 'high');
   await expect(slider).toHaveAttribute('max', '160');
   await expect(line).toContainText(t('settings.distance_note'));
   await slider.fill('160');
   await expect(page.locator('.sheet')).not.toHaveClass(/peek/);
-  await graphics.selectOption('low');
+  await choose(page, t('settings.quality'), 'low');
   await expect(slider).toHaveValue('125');
   await expect(slider).toHaveAttribute('aria-valuetext', t('settings.distance_said', { n: 125 }));
   // The wish itself is kept for better times.
-  await graphics.selectOption('high');
+  await choose(page, t('settings.quality'), 'high');
   await expect(slider).toHaveValue('160');
 });
 

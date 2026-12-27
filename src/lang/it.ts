@@ -21,6 +21,10 @@ export const it: Words = {
     cards_off: 'No',
     city_new: 'Nuova',
     city_done: 'Fatto',
+    cards_on_note: 'Una carta da scegliere a ogni nuovo livello',
+    cards_off_note: 'Solo tu e il tuo appetito',
+    cards_see: 'Tutte le mutazioni',
+    city_name: 'Oppure scrivi un nome',
     best: 'Record {n}',
     runs: { one: '{n} partita', other: '{n} partite' },
     files: 'Archivio',
@@ -92,7 +96,8 @@ export const it: Words = {
 
   season: {
     label: 'Stagione',
-    each: 'Ogni volta la stagione successiva',
+    turn: 'A turno',
+    turn_note: "A turno: ogni partita comincia nella stagione dopo l'ultima",
     spring: 'Primavera',
     summer: 'Estate',
     autumn: 'Autunno',
@@ -101,10 +106,6 @@ export const it: Words = {
     summer_note: 'La città è tutta fuori. Porta un cono',
     autumn_note: 'Le cose vengono giù da sole',
     winter_note: 'I laghi sono ghiacciati. Le buche pattinano',
-    spring_always: 'Sempre primavera',
-    summer_always: 'Sempre estate',
-    autumn_always: 'Sempre autunno',
-    winter_always: 'Sempre inverno',
   },
 
   food: {
@@ -389,6 +390,7 @@ export const it: Words = {
     row_city: '{time}, {size}, {city}',
     row_old: '{time}, {size}, {city} (vecchia mappa)',
     none: 'Nessuna buca agli atti. Finisci una partita e la troverai qui.',
+    since: 'Conteggio per modalità da quando esistono le modalità. Tutto ciò che viene prima è solo nel totale di tutte.',
     together: 'Tutte le modalità insieme',
     sums: 'Ingoiato nel corso degli anni',
     runs: 'Partite',
