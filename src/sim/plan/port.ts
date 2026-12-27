@@ -15,6 +15,7 @@
  * quay with nothing in front of it, a strip of 36 m for the cranes, stacks up to the siding, and sheds from
  * there to the road.
  */
+import { mod } from '../../core/math';
 import { hash, Rng } from '../../core/rng';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
 import { Act } from '../folk';
@@ -43,6 +44,8 @@ export const OVER_SHIPS = 22;
 export const STRIP = 36;
 
 const BOXES = [0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a, 0xe8e2d2, 0xe07f3a] as const;
+/** Height of a stack of containers, a hair less than another, because the colours in it follow from that: see `ownNumber` in season.ts. */
+const unlike = (a: number, v: number): number => 0.985 + 0.015 * mod(a * 0.377 + v * 0.619, 1);
 const HULLS = [0xd9574a, 0x2f7fa8, 0x4aa38a, 0xe07f3a] as const;
 const PAINT = [0xf2efe6, 0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a] as const;
 const YACHTS = [0xffffff, 0xf2efe6, 0x2f4f6f, 0xf2efe6, 0xb9e0e6] as const;
@@ -190,7 +193,7 @@ function build(q: Quay, seed: number): Port {
       for (let v = 7; v < LONG - 3; v += 7) {
         if (Math.abs(v - 45) < 5) continue;
         const roll = rng.next();
-        if (roll < 0.6) add('containers', m + c * 4.7, v, 1, 0, rng.pick(BOXES));
+        if (roll < 0.6) add('containers', m + c * 4.7, v, 1, 0, rng.pick(BOXES), 1, { high: unlike(m + c * 4.7, v) });
         else if (roll < 0.86) add('container', m + c * 3.4, v, 1, 0, rng.pick(BOXES));
         if (rng.chance(0.7)) add('container', m + c * 9, v, 1, 0, rng.pick(BOXES));
       }
@@ -211,7 +214,8 @@ function build(q: Quay, seed: number): Port {
         add(roll < 0.78 ? 'car' : roll < 0.92 ? 'van' : 'truck', m + c, v, 0, 1, rng.pick(CARS));
       }
     }
-    for (const c of [-9, 9]) for (let v = stop + 14; v < tip - 10; v += 7) add('cone', m + c, v, 0, 1);
+    // At both ends of the row there is room for those who drive off the ship, past it and out on the road: see boarding.ts.
+    for (const c of [-9, 9]) for (let v = stop + 9; v < tip - 15; v += 7) add('cone', m + c, v, 0, 1);
   };
 
   const ferries = (m: number): void => {
@@ -322,8 +326,9 @@ function build(q: Quay, seed: number): Port {
           if (n === at) add('yardcrane', a + 3.5, v, 0, 1, yard, 1, { high: rng.range(0.97, 1) });
           if (n === at || n === at + 1) continue;
           // Rows lie across the block, towards the sea. Where one is missing somebody has begun a new one.
-          if (rng.chance(0.88)) add('boxbay', a, v + 1.85, rng.chance(0.5) ? 1 : -1, 0, rng.pick(BOXES));
-          else add('containers', a, v + 1.85, 0, 1, rng.pick(BOXES));
+          const own = { high: unlike(a, v) };
+          if (rng.chance(0.88)) add('boxbay', a, v + 1.85, rng.chance(0.5) ? 1 : -1, 0, rng.pick(BOXES), 1, own);
+          else add('containers', a, v + 1.85, 0, 1, rng.pick(BOXES), 1, own);
         }
       }
       for (let a = 50 + rng.range(0, 50); a < quay - 30; a += rng.range(45, 90)) {

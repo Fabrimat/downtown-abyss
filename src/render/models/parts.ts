@@ -19,6 +19,8 @@ export const ICE = 0xcfe6ee;
 
 /** Tint and glow kinds, as in geometry.ts, which imports the files with the models. */
 export const T = 1;
+/** Containers in one stack: the first of eight tints that each give a colour of their own, another one in every stack. See season.ts. */
+export const BOXED = 9;
 export const WINDOWS = 1;
 export const PANES = 2;
 export const LAMP = 3;

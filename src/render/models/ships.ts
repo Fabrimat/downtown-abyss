@@ -4,7 +4,7 @@
  */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
-import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, PANES, RED, SLATE, STEEL, T, WHITE, WINDOWS, WOOD, YELLOW } from './parts';
+import { ALWAYS, BOXED, CREAM, DARK, GLASS, LAMP, LIGHT, PANES, RED, SLATE, STEEL, T, WHITE, WINDOWS, WOOD, YELLOW } from './parts';
 
 type Key = Extract<ArchKey, 'shipbow' | 'shipmid' | 'shipstern' | 'boxbay' | 'carferry' | 'ferryflap'>;
 
@@ -85,14 +85,14 @@ function hatch(g: Geo, z: number, d: number): void {
 
 const BOXES = [RED, 0x3a7ca5, 0xf0b23a, 0x4aa38a, CREAM, 0x8c6bb1, 0xe07f3a, 0x54697c] as const;
 
-/** One row of containers across the ship, six wide, each stack as high as `high` says. `mix` gives other colours. */
-function bay(g: Geo, y: number, z: number, high: readonly number[], mix: number): void {
-  const paint = (c: number, k: number): number => BOXES[(c * 3 + k * 5 + ((c * k) % 3) + mix) % 8]!;
+/** One row of containers across the ship, six wide, each stack as high as `high` says. `mix` gives other colours, and without it every row has its own. */
+function bay(g: Geo, y: number, z: number, high: readonly number[], mix?: number): void {
+  const nth = (c: number, k: number): number => (c * 3 + k * 5 + ((c * k) % 3) + (mix ?? 0)) % 8;
   high.forEach((n, c) => {
     const x = (c - 2.5) * 2.72;
     for (let k = 0; k < n; k++) {
-      const own = (c + k + mix) % 4 === 1;
-      g.box(x, y + k * 2.6, z, 2.56, 2.52, 6.2, own ? WHITE : paint(c, k), own ? T : 0);
+      const own = mix === undefined ? BOXED + nth(c, k) : (c + k + mix) % 4 === 1 ? T : 0;
+      g.box(x, y + k * 2.6, z, 2.56, 2.52, 6.2, own ? WHITE : BOXES[nth(c, k)]!, own);
     }
     // Doors on both ends, from the lowest to the highest.
     g.box(x, y + 0.3, z, 0.14, n * 2.6 - 0.7, 6.28, SLATE);
@@ -155,8 +155,8 @@ export const SHIPS: Record<Key, (g: Geo) => void> = {
     for (const x of [-1.3, 1.3]) g.cyl(x, 21.7, -7, 0.45, 0.45, 1.2, 7, STEEL);
     g.box(5.6, DECK - 0.05, -7.2, 2.2, 2.6, 5.6, STEEL, 0, 0, 1, 0.8).box(5.6, 9.6, -7.6, 1.9, 1.6, 5, RESCUE, 0, 0, 0.7, 0.86).box(-5.6, DECK - 0.05, -7.2, 2.4, 1.8, 3.4, STEEL);
   },
-  /** The same row in a yard. Turned round it looks like another one. */
-  boxbay: (g) => bay(g, 0, 0, [3, 4, 4, 3, 4, 2], 0),
+  /** The same row in a yard, in other colours every time. */
+  boxbay: (g) => bay(g, 0, 0, [3, 4, 4, 3, 4, 2]),
   /**
    * One ship, the same at both ends, so that it never has to turn round: doors for cars in both, a bridge above
    * each, and between them a single long house under a sun deck.

@@ -6,7 +6,7 @@ import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
 import { AFLOAT, ARCH, type ArchKey, type Category } from '../sim/archetypes';
 import { CYCLES } from './models/cycles';
-import { MOVES } from './models/parts';
+import { BOXED, MOVES } from './models/parts';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { SHIPS } from './models/ships';
@@ -631,8 +631,10 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (let x = -2.7; x <= 2.71; x += 0.9) g.box(x, 0.2, 0, 0.3, 2.2, 2.52, 0xd6d6d6, T);
   },
   containers: (g) => {
-    g.box(0, 0.05, -1.3, 6.3, 2.5, 2.4, WHITE, T).box(0.1, 0.05, 1.35, 6.3, 2.5, 2.4, 0xd9b36a, 0).box(-0.15, 2.6, -1.2, 6.3, 2.5, 2.4, 0x6fb0ad, 0).box(0.3, 2.6, 1.3, 6.2, 2.5, 2.4, WHITE, T);
-    for (let x = -2.4; x <= 2.41; x += 1.6) g.box(x, 0.2, 0.05, 0.3, 4.7, 5.25, 0xcfcfcf, T);
+    [[0, 0.05, -1.3], [0.1, 0.05, 1.33], [-0.15, 2.6, -1.25], [0.2, 2.6, 1.3]].forEach(([x, y, z], k) => {
+      g.box(x!, y!, z!, 6.2, 2.5, 2.4, WHITE, BOXED + k);
+      for (let u = -2.4; u <= 2.41; u += 1.6) g.box(x! + u, y! + 0.15, z!, 0.3, 2.2, 2.5, 0xd6d6d6, BOXED + k);
+    });
   },
   buffers: (g) => void g.box(-0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0, 0.75, 0, 2.7, 0.6, 0.34, WHITE, T).box(0, 0.9, 0.18, 0.8, 0.3, 0.02, WHITE).box(-0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0, 1.35, -0.1, 0.3, 0.3, 0.16, 0xe4574c, 0, GLOW.lamp),
   gate: (g) => void g.box(0, 0, 0, 0.5, 1.2, 0.5, 0xf0ece0).box(0, 1.2, 0, 0.16, 1.3, 0.16, DARK).box(0, 2.0, 0, 0.62, 0.28, 0.2, 0xe4574c, 0, GLOW.lamp),
