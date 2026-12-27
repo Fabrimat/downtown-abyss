@@ -51,7 +51,11 @@ export interface Block {
   ring: Side[];
   pts: Pts;
   area: number;
+  /** Something that is laid out as a whole and stands beside one of its roads, see places.ts. */
+  use?: Use;
 }
+
+export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';
 
 export const ROADS: Record<LineKind, boolean> = { link: true, street: true, lane: true, edge: false, rail: false, river: false, shore: false, open: false };
 

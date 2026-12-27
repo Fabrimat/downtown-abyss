@@ -615,6 +615,11 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
+    } else if (a.key === 'garland') {
+      // Strings of little lights: a warm patch on the ground under them after dark.
+      kind = DECAL.lamp;
+      hw = hd = 4.2;
+      margin = 0.4;
     } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key)) {
       kind = DECAL.car;
       margin = 7;

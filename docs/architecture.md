@@ -65,6 +65,8 @@ A business is not an object of its own but a part of its building (`Obj.fronts`)
 
 `render/fronts.ts` draws all of them in one draw call. There is one model with everything a front can have, and the shader folds away what a kind does without. Symbols, window pictures and names are painted once into one picture by `signs.ts`, again when the language changes. A new kind needs a row in `trades.ts`, a place in `MIXES`, a symbol in `signs.ts` and three names in every language file.
 
+Places with a building of their own are another matter. `places.ts` gives a town a quarter full of restaurants (the area `food`) and picks single blocks for a petrol station, a supermarket, a retail park, a cinema or a market square (`Block.use`). `errands.ts` lays those out with `Plot`, which only places a thing inside its block and clear of everything, and paints the ground under it. Restaurants of a district come from `eats.ts`, their names from `eateries.ts` and `src/lang`. What stands on a square or before an ice cream kiosk only in one season is in `seasonal.ts`.
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.

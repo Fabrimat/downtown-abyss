@@ -3,6 +3,7 @@
  * from the same plan as the streets themselves and without building a chunk.
  */
 import { ARCH, type ArchKey } from './archetypes';
+import type { Kitchen } from './eateries';
 import { Cutter } from './plan/chunk';
 import { routeOf } from './plan/buses';
 import type { Area, Face } from './plan/face';
@@ -39,6 +40,8 @@ export interface Sheet {
   contours: number[];
   names: Name[];
   stations: [x: number, z: number][];
+  /** Restaurants of the food quarters. */
+  signs: { x: number; z: number; kitchen: Kitchen; name: number }[];
   /** The bus line of the face, one way after the other, and where its stops are: x and z in turn. */
   bus: { tint: number; ways: Pts[]; stops: number[] } | null;
 }
@@ -150,7 +153,7 @@ export class Survey {
   }
 
   private *draw(f: Face): Generator<undefined, Sheet> {
-    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], bus: null };
+    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], signs: [], bus: null };
     const sum = new Map<Area, { size: number; x: number; z: number }>();
     let high: [number, number, number, number] | null = null;
     for (const b of f.net.blocks) {
@@ -194,6 +197,11 @@ export class Survey {
       const waits = l.layout?.decks.filter((d) => d.waits) ?? [];
       const [x, z] = along(l.pts, waits.length > 0 ? waits.reduce((s, d) => s + d.s, 0) / waits.length : at);
       out.stations.push([x, z]);
+    }
+    for (const b of f.net.blocks) {
+      if (f.area.get(b.id) !== 'food') continue;
+      yield;
+      out.signs.push(...this.cutter.signs(b, 'food'));
     }
     const route = routeOf(this.plan, f);
     if (route) {
@@ -260,6 +268,7 @@ const DISHES = {
   beach: ['bin', 'person', 'bush', 'volleynet', 'beachhut', 'lifeguard', 'beachbar'],
   fishing: ['fishbox', 'pots', 'person', 'netrack', 'cradle', 'smokehouse', 'fishhut', 'stilthouse'],
   mountain: ['bloom', 'hiker', 'log', 'rock', 'pine', 'crag'],
+  food: ['menuboard', 'table', 'beertable', 'gelateria', 'pizzeria', 'trattoria'],
   village: ['bin', 'person', 'bush', 'tree', 'cottage', 'villageshop', 'church'],
   fields: ['bush', 'hedge', 'tree', 'poplar', 'farmhouse'],
   meadow: ['bloom', 'bush', 'rock', 'tree', 'bigtree'],

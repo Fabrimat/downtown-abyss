@@ -14,7 +14,7 @@ import type { Area } from './plan/face';
 import type { Season } from './seasons';
 import { CH } from './terrain';
 
-const SHARE: Readonly<Partial<Record<Area, number>>> = { park: 4, suburbs: 3, village: 2, downtown: 1, oldtown: 1, meadow: 1, shore: 1, fishing: 1 };
+const SHARE: Readonly<Partial<Record<Area, number>>> = { park: 4, suburbs: 3, village: 2, downtown: 1, oldtown: 1, meadow: 1, shore: 1, fishing: 1, food: 1 };
 /** Places on a stretch of beach, each for two things. */
 const PITCHES = 12;
 /** Radius that is kept free around a place, enough for the largest of them. */
@@ -78,15 +78,87 @@ function bathe(out: Item[], data: Tile, cutter: Cutter, season: Season): void {
 /** The lowest ground where somebody lays a towel. */
 const STRAND = -0.7;
 
-/** The things of the season for one chunk, in world coordinates. */
-export function dress(data: Tile, cutter: Cutter, season: Season): Item[] {
+/** A fountain or market stalls make a square, and a town square has something on it all year. */
+const SQUARE: ReadonlySet<ArchKey> = new Set<ArchKey>(['marketstall', 'fountain']);
+const TOWN: ReadonlySet<Area> = new Set<Area>(['oldtown', 'village', 'downtown']);
+/** So many places of a square in one chunk, and this far apart. */
+const CORNERS = 2;
+const APART = 10;
+/** Where the first and the second in a queue stand, metres in front of the middle of a kiosk. */
+const QUEUE = [1.8, 2.7] as const;
+
+type Stand = [key: ArchKey, tint: number, scale: number, folk?: Item['folk']];
+
+/** The two things of a corner of a square. Winter has the stalls, and one stand for chestnuts in the first corner. */
+function market(season: Season, corner: number, j: number): Stand {
+  if (season === 'winter') return j === 1 && corner === 0 ? ['chestnuts', 0xffffff, 1] : ['xmasstall', 0xffffff, 1];
+  if (season === 'summer') return j === 0 ? ['icecart', CARTS[corner % CARTS.length]!, 1] : ['person', 0xffffff, 1, { held: 'icecream', day: true }];
+  if (season === 'autumn') return j === 0 ? ['pumpkin', 0xffffff, 1.2] : ['crate', 0xffffff, 1];
+  return ['planter', 0xffffff, 0.8];
+}
+
+/** What is in front of an ice cream kiosk: a queue in summer, and hardly anything the rest of the year. */
+function queue(season: Season, j: number): Stand {
+  if (season === 'summer') return ['person', 0xffffff, 1, { held: 'icecream', day: true }];
+  if (season === 'winter') return ['snowman', SCARVES[j]!, 0.6];
+  if (season === 'autumn') return j === 0 ? ['leafpile', 0xffffff, 0.5] : ['bin', 0x5f8f6a, 1];
+  return j === 0 ? ['bin', 0x5f8f6a, 1] : ['bag', 0x3b4252, 1];
+}
+
+const put = (out: Item[], [key, tint, s, folk]: Stand, x: number, z: number, yaw: number): void =>
+  void out.push({ arch: ARCH[key], x, z, yaw, sx: s, sy: s, sz: s, tint, ...(folk && { folk }) });
+
+/** Things that stand by something the plan has put there. Two for each place, see above. */
+function anchored(out: Item[], data: Tile, cutter: Cutter, season: Season): void {
+  const rng = new Rng(hash(cutter.plan.seed, data.cx, data.cz, 63));
+  const here = (x: number, z: number): boolean => Math.floor(x / CH) === data.cx && Math.floor(z / CH) === data.cz;
+
+  const corners: Item[] = [];
+  for (const it of data.items) {
+    if (corners.length >= CORNERS) break;
+    if (!SQUARE.has(it.arch.key) || corners.some((q) => Math.hypot(q.x - it.x, q.z - it.z) < APART)) continue;
+    let placed = 0;
+    for (let k = 0; k < 16 && placed < 2; k++) {
+      const a = rng.range(0, 6.283);
+      const d = rng.range(3.5, 9);
+      const x = it.x + Math.cos(a) * d;
+      const z = it.z + Math.sin(a) * d;
+      const area = here(x, z) && clear(data.items, out, x, z, ROOM) ? cutter.open(x, z, ROOM) : null;
+      if (!area || !TOWN.has(area)) continue;
+      put(out, market(season, corners.length, placed++), x, z, Math.atan2(it.x - x, it.z - z));
+    }
+    if (placed > 0) corners.push(it);
+  }
+
+  for (const it of data.items) {
+    if (it.arch.key !== 'icekiosk') continue;
+    const [s, c] = [Math.sin(it.yaw), Math.cos(it.yaw)];
+    const others = data.items.filter((q) => q !== it);
+    QUEUE.forEach((d, j) => {
+      const x = it.x + s * d * it.sz;
+      const z = it.z + c * d * it.sz;
+      if (!here(x, z) || !others.every((q) => Math.hypot(q.x - x, q.z - z) >= 0.4 + Math.min(q.arch.w * q.sx, q.arch.d * q.sz) / 2) || !cutter.open(x, z, 0.1)) return;
+      // Faces the window.
+      put(out, queue(season, j), x, z, it.yaw + Math.PI);
+    });
+  }
+}
+
+/** The things of the season for one chunk, in world coordinates. `date` is the season of the calendar: stalls do not wait for snow. */
+export function dress(data: Tile, cutter: Cutter, season: Season, date: Season = season): Item[] {
   const out: Item[] = [];
   if (data.beach) bathe(out, data, cutter, season);
-  if (out.length > 0) return out;
+  if (out.length === 0) scatter(out, data, cutter, season);
+  anchored(out, data, cutter, date);
+  return out;
+}
+
+/** Picnics, snowmen and the like, under the trees. */
+function scatter(out: Item[], data: Tile, cutter: Cutter, season: Season): void {
   const share = SHARE[data.area] ?? 0;
-  if (share === 0) return out;
+  if (share === 0) return;
   const trees = data.items.filter(crowned);
-  if (trees.length === 0) return out;
+  if (trees.length === 0) return;
   const rng = new Rng(hash(cutter.plan.seed, data.cx, data.cz, 61));
   const x0 = data.cx * CH + INSET;
   const z0 = data.cz * CH + INSET;
@@ -109,5 +181,4 @@ export function dress(data: Tile, cutter: Cutter, season: Season): Item[] {
     const s = lo + (hi - lo) * size;
     out.push({ arch: ARCH[key], x, z, yaw, sx: s, sy: s, sz: s, tint: tints[Math.floor(tint * tints.length)]! });
   }
-  return out;
 }

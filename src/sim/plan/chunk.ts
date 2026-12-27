@@ -9,9 +9,10 @@ import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
+import { signOf, type Kitchen } from '../eateries';
 import type { Area, Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
-import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
+import { Painter, paintBlock, paintPads,paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { COURT, forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
@@ -175,6 +176,14 @@ export class Cutter {
     });
   }
 
+  /** Whatever in a block has a name over its door. */
+  *signs(b: Block, area: Area): Generator<{ x: number; z: number; kitchen: Kitchen; name: number }> {
+    for (const it of this.fill(b, area).items) {
+      const sign = signOf(it.arch.key, it.x, it.z);
+      if (sign) yield { x: it.x, z: it.z, ...sign };
+    }
+  }
+
   /** What stands along a line. */
   private dress(l: Line): LineItems {
     return this.dressed.get(l.id, () => {
@@ -279,6 +288,7 @@ export class Cutter {
 
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
+    for (const { block, area } of blocks) if (block.use) paintPads(g, this.fill(block, area).pads);
     for (const l of near) {
       if (ROADS[l.kind]) {
         this.junction(l.a);
