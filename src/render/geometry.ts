@@ -790,7 +790,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (const z of [-4.2, -3, 3, 4.2]) for (const s of [-1, 1]) g.roll(s * 1.05, 0.45, z, 0.45, 0.2, 7, TYRE, 0, true);
   },
   flatcar: (g) => {
-    g.box(0, 0.62, 0, 2.7, 0.3, 11.9, 0x59616e).box(0, 0.92, 0, 2.5, 0.14, 11.7, WOOD).box(0, 0.4, 0, 0.5, 0.24, 11.0, DARK);
+    g.box(0, 0.62, 0, 2.7, 0.3, 11.9, 0x59616e).box(0, 0.92, 0, 2.5, 0.14, 11.66, WOOD).box(0, 0.4, 0, 0.5, 0.24, 11.0, DARK);
     for (const z of [-5.8, 5.8]) g.box(0, 0.92, z, 2.6, 0.34, 0.12, 0xe07f3a);
     for (const z of [-4.2, -3, 3, 4.2]) for (const s of [-1, 1]) g.roll(s * 1.05, 0.45, z, 0.45, 0.2, 7, TYRE, 0, true);
   },
