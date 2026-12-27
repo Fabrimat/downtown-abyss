@@ -47,6 +47,8 @@ describe.each(SEEDS)('land %i', (seed) => {
     const wet: string[] = [];
     let steep = 0;
     let at = '';
+    // The hairpins of a mountain road cross its terraces: steeper than a street, but only for short pieces.
+    const up = { steep: 0, at: '', steps: 0, hard: 0 };
     const seen = new Set<Line>();
     for (const [px, pz] of PLACES) {
       for (const f of plan.around(px - R, pz - R, px + R, pz + R)) {
@@ -58,18 +60,23 @@ describe.each(SEEDS)('land %i', (seed) => {
             const [x, z] = along(l.pts, s);
             const y = land.surface(x, z);
             if (y < -0.45) wet.push(`${l.kind} at ${x.toFixed(0)},${z.toFixed(0)}: ${y.toFixed(2)}`);
-            if (Math.abs(y - last) / 6 > steep) {
-              steep = Math.abs(y - last) / 6;
-              at = `${l.kind} at ${x.toFixed(0)},${z.toFixed(0)}`;
-            }
+            const grade = Math.abs(y - last) / 6;
+            const here = `${l.kind} at ${x.toFixed(0)},${z.toFixed(0)}`;
+            if (l.climb) {
+              up.steps++;
+              if (grade >= 0.3) up.hard++;
+              if (grade > up.steep) [up.steep, up.at] = [grade, here];
+            } else if (grade > steep) [steep, at] = [grade, here];
             last = y;
           }
         }
       }
     }
-    console.info(`seed ${seed}: steepest road ${steep.toFixed(2)}, ${at}`);
+    console.info(`seed ${seed}: steepest road ${steep.toFixed(2)}, ${at}; up a mountain ${up.steep.toFixed(2)}, ${up.at}, ${up.hard} of ${up.steps} steps`);
     expect(wet).toEqual([]);
     expect(steep, at).toBeLessThan(0.3);
+    expect(up.steep, up.at).toBeLessThan(0.5);
+    expect(up.hard).toBeLessThanOrEqual(up.steps * 0.05);
   });
 
   test('is the same whichever way one comes', () => {

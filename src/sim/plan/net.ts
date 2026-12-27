@@ -32,6 +32,8 @@ export interface Line {
   open: boolean;
   /** Tracks beside the main ones, on a railway. */
   layout?: Layout;
+  /** Part of the road up a mountain. */
+  climb?: boolean;
   /** Block on the right hand side when looking from a to b, and on the left. */
   right: Block | null;
   left: Block | null;

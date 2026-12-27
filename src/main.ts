@@ -686,6 +686,7 @@ function boot(): void {
     const s = save.settings;
     sound.volumes(s);
     view.shakeOn = s.shake;
+    view.charmsOn = s.charms;
     view.reducedMotion = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     else if (shown !== planned()) {

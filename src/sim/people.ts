@@ -12,6 +12,7 @@ import { ROADS, type Line, type Node } from './plan/net';
 import { away } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
 import { walkLeft } from './signals';
+import { WATER } from './terrain';
 import { QUEUE, State, type Chunk, type Obj, type World } from './world';
 
 /**
@@ -123,6 +124,8 @@ export interface PeopleEnv {
 
 /** Pace of people on a pedestrian crossing. */
 const CROSS = 3.1;
+/** How far ahead people look for water, in metres. */
+const SHORE = [0.35, 0.9, 1.6] as const;
 
 export class People {
   readonly list: Walker[] = [];
@@ -182,7 +185,7 @@ export class People {
    * Walks along a pavement to the corner at its end, starting `s` metres from the start of the line.
    * Everybody keeps a little to the right of its middle, so those who meet pass each other.
    */
-  private stroll(w: Walker, line: Line, side: number, dir: number, s: number, jitter = this.rng.range(0.02, 0.45)): void {
+  private stroll(w: Walker, line: Line, side: number, dir: number, s: number, jitter = this.rng.range(0.02, line.kind === 'lane' ? 0.18 : 0.45)): void {
     const { j, arm } = this.end(line, side, dir);
     w.line = line;
     w.side = side;
@@ -237,7 +240,8 @@ export class People {
     this.create(w, key, x, z);
     const dir = rng.chance(0.5) ? 1 : -1;
     this.stroll(w, line, side, dir, s);
-    if (key === 'person' && !slow(w.obj) && this.whim.chance(0.24)) this.pal(w, line, side, dir, s, from > 0.5);
+    // On a lane and its narrow bridges there is no room for two.
+    if (key === 'person' && line.kind !== 'lane' && !slow(w.obj) && this.whim.chance(0.24)) this.pal(w, line, side, dir, s, from > 0.5);
     return true;
   }
 
@@ -465,18 +469,33 @@ export class People {
     return [best, at, side];
   }
 
-  /** The road closest to a place. */
+  /** Is there no water on the straight way to a line? */
+  private dry(l: Line, x: number, z: number): boolean {
+    const [d, s] = this.closest(l, x, z);
+    const [tx, tz] = ride(l, 1, s, 0);
+    const n = Math.min(24, Math.ceil(d / 1.5));
+    for (let k = 1; k < n; k++) if (this.wet(x + ((tx - x) * k) / n, z + ((tz - z) * k) / n)) return false;
+    return true;
+  }
+
+  /** The road closest to a place, on this side of the water if there is one. */
   private road(x: number, z: number): Line | null {
     let best: Line | null = null;
     let d = Infinity;
+    let across: Line | null = null;
+    let least = Infinity;
     for (const l of this.paths(x, z)) {
       const e = away(l.pts, x, z) - l.half;
-      if (e < d) {
+      if (e < least) {
+        least = e;
+        across = l;
+      }
+      if (e < d && this.dry(l, x, z)) {
         d = e;
         best = l;
       }
     }
-    return best;
+    return best ?? across;
   }
 
   /** People climb out of a wreck and run. */
@@ -486,7 +505,10 @@ export class People {
       if (!w) return;
       o.riders--;
       const a = this.rng.range(0, TAU);
-      this.create(w, 'person', o.x + Math.cos(a) * 2, o.z + (Math.sin(a) < 0 ? -1 : 1) * 2.6);
+      const [x, z] = [o.x + Math.cos(a) * 2, o.z + (Math.sin(a) < 0 ? -1 : 1) * 2.6];
+      // On a narrow bridge they stay between the rails.
+      const dry = !this.wet(x, z);
+      this.create(w, 'person', dry ? x : o.x, dry ? z : o.z);
       // Whatever they had with them stays inside.
       w.obj.held = 0;
       this.scare(w, 3);
@@ -589,6 +611,7 @@ export class People {
       x += -uz * by + ux * on;
       z += ux * by + uz * on;
     }
+    if (this.wet(x, z)) [x, z] = this.landing(x, z) ?? [o.x, o.z];
     w.tx = x;
     w.tz = z;
     w.via.length = 0;
@@ -655,6 +678,7 @@ export class People {
       if (!w) return;
       const a = this.rng.range(0, TAU);
       const d = Math.sqrt(this.rng.next()) * 7;
+      if (this.wet(x + Math.cos(a) * d, z + Math.sin(a) * d)) continue;
       const o = this.world.spawn(ARCH.reveller, x + Math.cos(a) * d, z + Math.sin(a) * d, a, 1, 1, 1, this.rng.pick(CLOTHES), State.Driven);
       o.look = hash(this.world.seed, ++this.born, 42);
       cast(o, 'oldtown', this.world.night);
@@ -720,7 +744,7 @@ export class People {
         const out = away(line.pts, x, z) - line.half;
         if (out < 0.3 || out > (line.kind === 'lane' ? 1.4 : WALK - 0.2)) continue;
       }
-      if (this.world.cutter.onRoad(x, z)) continue;
+      if (this.world.cutter.onRoad(x, z) || this.wet(x, z)) continue;
       o.x = x;
       o.z = z;
     }
@@ -794,9 +818,81 @@ export class People {
     for (let s = 0.4; s < d - 0.9; s += 0.4) {
       const [px, pz] = [x + ((tx - x) * s) / d, z + ((tz - z) * s) / d];
       const chunk = this.world.chunkAt(px, pz);
-      if (!chunk || blocked(chunk, px, pz)) return false;
+      if (!chunk || blocked(chunk, px, pz) || this.wet(px, pz)) return false;
     }
     return true;
+  }
+
+  /** Would somebody here stand on open water? */
+  private wet(x: number, z: number): boolean {
+    const { land } = this.world;
+    return land.ground(x, z) < WATER && !land.deck(x, z) && !this.world.frozen(x, z);
+  }
+
+  /** Water all around, and perhaps the hole behind. They stand and stare. */
+  private cornered(w: Walker, dx: number, dz: number): void {
+    const o = w.obj;
+    w.v = 0;
+    if (w.mode === 'flee' || w.mode === 'trip') {
+      w.mode = 'flee';
+      o.act = Act.Shock;
+      w.yaw = Math.atan2(-dx, -dz);
+      o.setYaw(w.yaw);
+      this.world.stage.moved(o);
+      return;
+    }
+    // A way that ends in the water is no way. After a moment they look for another one.
+    this.goHome(w);
+    w.mode = 'stare';
+    w.timer = this.whim.range(2, 5);
+    w.face = w.yaw;
+  }
+
+  /** The closest dry place that is on no road, or null. */
+  private landing(x: number, z: number): [number, number] | null {
+    for (let d = 1; d < 14; d += 1) {
+      for (let k = 0; k < 16; k++) {
+        const [px, pz] = [x + Math.sin(k * 0.3927) * d, z + Math.cos(k * 0.3927) * d];
+        if (!this.wet(px, pz) && !this.world.cutter.onRoad(px, pz, 0.6)) return [px, pz];
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Turns `vx` and `vz` along the shore when they lead into the water, and around houses for
+   * somebody who runs without a way. Nowhere to go: no speed at all.
+   */
+  private ashore(o: Obj, vx: number, vz: number, runs: boolean): [number, number] {
+    const v = Math.hypot(vx, vz);
+    if (v < 1e-6) return [vx, vz];
+    const a = Math.atan2(vx, vz);
+    if (this.wet(o.x, o.z)) {
+      // The bridge is gone, or the ice. Out by the shortest way.
+      for (let d = 1.5; d < 60; d *= 1.5) {
+        for (let k = 0; k < 16; k++) {
+          const b = a + (k % 2 === 0 ? k : -k - 1) * (Math.PI / 16);
+          if (!this.wet(o.x + Math.sin(b) * d, o.z + Math.cos(b) * d)) return [Math.sin(b) * v, Math.cos(b) * v];
+        }
+      }
+      return [vx, vz];
+    }
+    const home = this.world.chunkAt(o.x, o.z);
+    const walls = runs && home !== undefined && !blocked(home, o.x, o.z);
+    const dry = (b: number): boolean => {
+      for (const d of SHORE) {
+        const [x, z] = [o.x + Math.sin(b) * d, o.z + Math.cos(b) * d];
+        if (this.wet(x, z)) return false;
+        const chunk = walls && d < 1 && this.world.chunkAt(x, z);
+        if (chunk && blocked(chunk, x, z)) return false;
+      }
+      return true;
+    };
+    if (dry(a)) return [vx, vz];
+    // Everybody has a side they try first, so that nobody runs to and fro.
+    const first = hash01(o.look, 57) < 0.5 ? -1 : 1;
+    for (let k = 1; k <= 7; k++) for (const side of [first, -first]) if (dry(a + side * k * 0.3)) return [Math.sin(a + side * k * 0.3) * v, Math.cos(a + side * k * 0.3) * v];
+    return [0, 0];
   }
 
   /** Somebody close by may come and help. */
@@ -1136,9 +1232,14 @@ export class People {
         if (o.act === Act.Free && w.greet > 0) o.act = Act.Wave;
       } else if (o.act === Act.Wave) o.act = Act.Free;
     }
+    const bound = vx !== 0 || vz !== 0;
+    [vx, vz] = this.ashore(o, vx, vz, runs);
+    if (bound && vx === 0 && vz === 0) return this.cornered(w, dx, dz);
+    if (w.mode === 'flee' && o.act === Act.Shock) o.act = Act.Flee;
     const nx = o.x + vx * dt;
     const nz = o.z + vz * dt;
-    const chunk = this.world.chunkAt(o.x, o.z);
+    const [sx, sz] = [o.x, o.z];
+    const chunk = this.world.chunkAt(sx, sz);
     if (!runs || !chunk || !blocked(chunk, nx, nz)) {
       o.x = nx;
       o.z = nz;
@@ -1148,6 +1249,11 @@ export class People {
       // Jumped up from a bench at a wall: the way they looked is free.
       o.x += Math.sin(w.face) * pace * dt;
       o.z += Math.cos(w.face) * pace * dt;
+    }
+    if (this.wet(o.x, o.z) && !this.wet(sx, sz)) {
+      // Along a wall and into the water? Rather not.
+      o.x = sx;
+      o.z = sz;
     }
     w.phase += dt * pace * 3.4;
     w.v = pace;
@@ -1165,7 +1271,7 @@ export class People {
     const x = o.x + ux * w.v * dt;
     const z = o.z + uz * w.v * dt;
     const chunk = this.world.chunkAt(x, z);
-    if (this.world.cutter.onRoad(x, z, 0.3) || (chunk && blocked(chunk, x, z))) {
+    if (this.world.cutter.onRoad(x, z, 0.3) || (chunk && blocked(chunk, x, z)) || this.wet(x + ux * 0.4, z + uz * 0.4)) {
       o.act = Act.Shock;
       return;
     }

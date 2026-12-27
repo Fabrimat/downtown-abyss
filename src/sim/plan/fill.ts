@@ -668,13 +668,13 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
       for (let k = 0; k < n; k++) put(rng.chance(0.2) ? 'jogger' : 'person', s + k * 1.1, side * (3 + rng.range(0, 0.7)), coat(), 1, true);
     } else if (roll < 0.62) put('sign', s, side * 4.2);
     else if (roll < 0.76) put('bench', s, side * 4.4, 0xb98a5e);
-    else if (roll < 0.86) put('car', s, side * 2.2, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a]), 1, true);
+    else if (roll < 0.86) put('car', s, side * 3.9, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a]), 1, true);
     else put('boxes', s, side * 4.2);
   }
   // The view from the top.
-  for (let k = 0; k < 4; k++) put('bench', length - 3 + k * 0.1, (k % 2 ? 1 : -1) * (4.5 + 3 * (k >> 1)), 0xb98a5e);
-  put('statue', length, 8.5, 0xcfc9bb);
-  for (let k = 0; k < 5; k++) put('person', length - rng.range(0, 7), rng.range(-6, 6), coat());
+  for (let k = 0; k < 4; k++) put('bench', length - 4 * (k >> 1), (k % 2 ? 1 : -1) * 8.6, 0xb98a5e);
+  put('statue', length, 12.5, 0xcfc9bb);
+  for (let k = 0; k < 5; k++) put('person', length - rng.range(0, 7), (k % 2 ? 1 : -1) * rng.range(7.2, 10.5), coat());
   settleIn(items, 'mountain', seed);
   return items;
 }
@@ -694,13 +694,16 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const [x, z, dx, dz] = along(l.pts, s);
     return [x - dz * o, z + dx * o, dx, dz];
   };
-  const taken: [number, number, number][] = [];
+  /** The ground under everything placed so far, and a little around it. */
+  const taken: Box[] = [];
   const drop = (key: ArchKey, s: number, o: number, fx: number, fz: number, tint = 0xffffff, scale = 1): number => {
     const [x, z] = spot(s, o);
     const arch = ARCH[key];
-    const r = Math.min(arch.w, arch.d) * 0.5 * scale;
-    for (const t of taken) if ((t[0] - s) * (t[0] - s) + (t[1] - o) * (t[1] - o) < (t[2] + r) * (t[2] + r)) return -1;
-    taken.push([s, o, r + 0.1]);
+    const f = Math.hypot(fx, fz) || 1;
+    const [ux, uz] = [fz / f, -fx / f];
+    const [hw, hd] = [arch.w * 0.5 * scale, arch.d * 0.5 * scale];
+    for (const t of taken) if (touch(t, x, z, ux, uz, hw, hd)) return -1;
+    taken.push({ x, z, ux, uz, hw: hw + 0.1, hd: hd + 0.1 });
     items.push({ arch, x, z, yaw: Math.atan2(fx, fz), sx: scale, sy: scale, sz: scale, tint });
     return items.length - 1;
   };
@@ -749,6 +752,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   const a = clearance(l, true) + 1;
   const b = l.length - clearance(l, false) - 1;
   if (b - a < 8) return out;
+  // The road up a mountain has things of its own beside it.
+  if (l.climb) return out;
   if (!paved(l)) {
     // Country lanes: trees here and there.
     for (let s = a + 4; s < b - 4; s += rng.range(9, 22)) for (const side of [-1, 1]) if (rng.chance(0.35)) drop(rng.chance(0.4) ? 'poplar' : 'tree', s, side * (l.half + 2.4), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
@@ -776,7 +781,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const item = drop('busstop', h.s, wall, ...face(h.s, true), h.tint);
       out.stops.push({ item, side, s: h.s });
       // Hands off the pavement in front of it, where people queue and get off.
-      for (const d of [-2.6, -1.3, 0, 1.3, 2.6]) taken.push([h.s + d, side * (l.half + 1.1), 0.7]);
+      const [qx, qz, ux, uz] = spot(h.s, side * (l.half + 1.1));
+      taken.push({ x: qx, z: qz, ux, uz, hw: 3.3, hd: 0.7 });
       drop('stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
       drop('bin', h.s - side * 3.2, wall, 0, 1, 0x46597a);
     }

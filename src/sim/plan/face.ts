@@ -6,7 +6,7 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { M, RAIL_OFF, type Link, type Macro, type Site } from './macro';
 import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { CURVE, onward } from './rails';
-import { along, area2, away, centroid, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
+import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { turning, WALK } from './streets';
 import { LOOP, TERMINAL, YARD_HALF, layout, straight } from './yards';
 
@@ -111,6 +111,8 @@ export class FaceBuilder {
   private readonly shared = new Map<Node, string>();
   /** Where railways meet or part. No street may end here. */
   private readonly points = new Set<Node>();
+  /** Where the road up a mountain ends. */
+  private summit: Node | null = null;
   /** Lines made here. */
   private readonly own = new Set<Line>();
 
@@ -527,6 +529,7 @@ export class FaceBuilder {
     // that passes, at its buffers.
     const rails = hub.lines.filter((l) => l.kind === 'rail');
     for (const l of rails.filter((r) => !onward(r, hub))) if (!this.shorten(l, hub, BUFFERS)) this.failed.push('buffers');
+    this.climb();
     this.yards();
   }
 
@@ -586,6 +589,42 @@ export class FaceBuilder {
     mid.half = YARD_HALF;
     mid.layout = layout(kind, end, house, mid);
     return true;
+  }
+
+  /** The road up the mountain, if there is one here, as a lane like any other: it has a junction at its foot and a turning circle at the top. */
+  private climb(): void {
+    const c = this.macro.climb(this.i, this.j);
+    if (!c) return;
+    const { net } = this;
+    const from = this.borders[c.border]!.nodes[c.slot + 1]!;
+    const [x, z] = [c.path[c.path.length - 2]!, c.path[c.path.length - 1]!];
+    // Blocks have to be closed, so a border between two plots goes on from the top to the edge of the face.
+    const walls = [...new Set(net.blocks.flatMap((b) => b.ring.map((s) => s.line)))].map((l) => l.pts);
+    walls.push(c.path.slice(0, -2));
+    const free = (n: Node): boolean => {
+      const l = dist(x, z, n.x, n.z);
+      const [ex, ez] = [n.x - ((n.x - x) / l) * 4, n.z - ((n.z - z) / l) * 4];
+      return walls.every((p) => {
+        for (let k = 2; k < p.length; k += 2) if (cross(x, z, ex, ez, p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!)) return false;
+        return true;
+      });
+    };
+    const ends = [...this.shared.keys()].filter((n) => n !== from && !this.points.has(n)).sort((a, b) => dist(x, z, a.x, a.z) - dist(x, z, b.x, b.z));
+    const end = ends.find((n) => dist(from.x, from.z, n.x, n.z) > dist(from.x, from.z, x, z) * 0.6 && free(n)) ?? ends.find(free);
+    const made = end && net.draw([...c.path, end.x, end.z], from, end, 'lane', LANE_HALF);
+    if (!made) return void this.failed.push('climb');
+    const last = made[made.length - 1]!;
+    let s = 0;
+    for (let k = 2; k < last.pts.length - 2; k += 2) s += dist(last.pts[k - 2]!, last.pts[k - 1]!, last.pts[k]!, last.pts[k + 1]!);
+    this.summit = net.insert(last, s);
+    for (const l of [...made, ...this.summit.lines]) {
+      l.open = false;
+      l.climb = true;
+    }
+    const rest = this.summit.lines.find((l) => l.a === this.summit)!;
+    rest.kind = 'edge';
+    rest.half = 0;
+    rest.climb = false;
   }
 
   /** The place on an arm of the railway where its curves begin. */
@@ -660,7 +699,7 @@ export class FaceBuilder {
       const l = todo.pop()!;
       if (!ROADS[l.kind]) continue;
       const end = loose(l.b) ? l.b : loose(l.a) ? l.a : null;
-      if (!end) continue;
+      if (!end || end === this.summit) continue;
       if (needed(l.left, l) || needed(l.right, l)) {
         let by = 0;
         for (const q of end.lines) if (q !== l) by = Math.max(by, q.half + (q.kind === 'river' ? 30 : q.kind === 'shore' || q.kind === 'open' ? 24 : 13));

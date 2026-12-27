@@ -362,6 +362,22 @@ test('a season can be chosen, and the run begins in it', async ({ page }) => {
   await expect(page.getByText('Always winter')).toBeVisible();
 });
 
+test('nothing stands on the rim until somebody asks for it, whatever was saved before', async ({ page }) => {
+  await page.addInitScript(() => localStorage.getItem('downtown-abyss') ?? localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, taught: true, settings: { marks: true, shake: true } })));
+  await page.goto('./?debug&nosw&fixed=low&seed=7');
+  const shown = (): Promise<boolean> => page.evaluate(() => (window as never as { abyss: { view: { charmsOn: boolean } } }).abyss.view.charmsOn);
+  expect(await shown()).toBe(false);
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  await expect(page.getByLabel('Mutations on the hole')).not.toBeChecked();
+  await page.getByText('Mutations on the hole').tap();
+  expect(await shown()).toBe(true);
+  await page.getByRole('button', { name: 'Back' }).tap();
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  await expect(page.getByLabel('Mutations on the hole')).toBeChecked();
+  expect(await shown()).toBe(true);
+});
+
 test('settings are kept', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await page.getByRole('button', { name: 'Settings' }).tap();

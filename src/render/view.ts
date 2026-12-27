@@ -148,6 +148,8 @@ export class View {
   shakeOn = true;
   reducedMotion = false;
   marksOn = true;
+  /** Shows on the rim what is worn. What a mutation does can always be seen. */
+  charmsOn = false;
   /** Extra camera distance for the title screen. */
   orbit = 0;
 
@@ -840,7 +842,7 @@ export class View {
     this.ring.scale.setScalar(h.r * (1 + this.punch * 0.05));
     this.charms.group.position.copy(this.hole.position);
     this.charms.group.scale.setScalar(h.r);
-    this.charms.update(game, dt, this.reducedMotion);
+    this.charms.update(game, dt, this.reducedMotion, this.charmsOn);
     wallUniforms.uStore.value = game.organs.pantry / 100;
     wallUniforms.uHunger.value += (game.hunger / 100 - wallUniforms.uHunger.value) * damp(8, dt);
     wallUniforms.uPulse.value = Math.max(this.gape, 0.4 + 0.4 * Math.sin(this.clock * 2.2));

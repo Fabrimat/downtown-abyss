@@ -115,8 +115,9 @@ export interface Climb {
   path: Pts;
   /** The hairpins. */
   turns: [x: number, z: number][];
-  /** Does it begin at a road? */
-  foot: boolean;
+  /** Where it begins: border of the face (north, east, south, west), and which slot of its link. */
+  border: number;
+  slot: number;
 }
 
 export interface Flow {
@@ -576,28 +577,40 @@ export class Macro {
     });
   }
 
-  /** The road up the mountain in a face: from the closest road around it to the top, in hairpins. */
+  /**
+   * The road up the mountain in a face: from a road around it to the top, in hairpins. It begins
+   * where a side street may join, so that it gets a proper junction. A mountain without any road
+   * around it stays wild.
+   */
   climb(i: number, j: number): Climb | null {
     return this.climbs.get(i, j, () => {
       const m = this.massif(i, j);
       if (!m) return null;
-      let foot: [number, number] | null = null;
-      let d = m.r + 90;
-      for (const l of [this.link(i, j, false), this.link(i, j, true), this.link(i + 1, j, true), this.link(i, j + 1, false)]) {
-        // Not across a railway, nor onto a shore.
-        if (!l.road || l.beside || l.coast >= 0) continue;
-        for (let k = 0; k < l.pts.length; k += 2) {
-          const e = dist(l.pts[k]!, l.pts[k + 1]!, m.x, m.z);
-          if (e < d) {
-            d = e;
-            foot = [l.pts[k]!, l.pts[k + 1]!];
-          }
-        }
-      }
-      const s = this.site(i, j);
-      const ux = foot ? (foot[0] - m.x) / d : s.ux;
-      const uz = foot ? (foot[1] - m.z) / d : s.uz;
-      const path: Pts = foot ? [foot[0], foot[1]] : [];
+      let foot: { border: number; slot: number; x: number; z: number; dx: number; dz: number; rail: boolean } | null = null;
+      let best = Infinity;
+      // In the order of the borders of a face.
+      [this.link(i, j, false), this.link(i + 1, j, true), this.link(i, j + 1, false), this.link(i, j, true)].forEach((l, border) => {
+        // A quiet link has no road at all.
+        if (!l.road || l.quiet || l.coast >= 0) return;
+        // The railway runs beside its link on the side of the higher number.
+        const rail = l.beside && (border === 0 || border === 3);
+        l.slots.forEach(({ s, what }, slot) => {
+          if (what !== 'street') return;
+          const [x, z, dx, dz] = along(l.pts, s);
+          // Rather a longer way than a level crossing.
+          const d = dist(x, z, m.x, m.z) + (rail ? 700 : 0);
+          if (d >= best) return;
+          best = d;
+          const f = border < 2 ? 1 : -1;
+          foot = { border, slot, x, z, dx: -dz * f, dz: dx * f, rail };
+        });
+      });
+      const from = foot as { border: number; slot: number; x: number; z: number; dx: number; dz: number; rail: boolean } | null;
+      if (!from) return null;
+      const d = dist(from.x, from.z, m.x, m.z);
+      const ux = (from.x - m.x) / d;
+      const uz = (from.z - m.z) / d;
+      const up: Pts = [];
       const turns: Climb['turns'] = [];
       const first = hash01(this.seed, i, j, 582) < 0.5 ? 1 : -1;
       const steps = LEGS * 14;
@@ -610,12 +623,12 @@ export class Macro {
         const r = m.r * (0.95 - (0.88 * k) / steps);
         const side = swing * 0.62;
         const w = Math.sqrt(1 + side * side);
-        const x = m.x + ((ux - uz * side) / w) * r;
-        const z = m.z + ((uz + ux * side) / w) * r;
-        path.push(x, z);
-        if (k % 14 === 7) turns.push([x, z]);
+        up.push(m.x + ((ux - uz * side) / w) * r, m.z + ((uz + ux * side) / w) * r);
+        if (k % 14 === 7) turns.push([up[up.length - 2]!, up[up.length - 1]!]);
       }
-      return { path, turns, foot: foot !== null };
+      const [, , dx, dz] = along(up, 0);
+      const way = track(from.x, from.z, from.dx, from.dz, up[0]!, up[1]!, dx, dz, from.rail ? RAIL_OFF + 24 : 20, 4);
+      return { path: join(way, up), turns, border: from.border, slot: from.slot };
     });
   }
 

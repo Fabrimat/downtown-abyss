@@ -1,6 +1,6 @@
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
 import { TAU, clamp, damp, smoothstep } from '../core/math';
-import { Rng, hash } from '../core/rng';
+import { Rng, hash, hash01 } from '../core/rng';
 import { ARCH, MENU, type ArchKey, type Category } from './archetypes';
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
@@ -715,7 +715,9 @@ export class Game {
     const rim = h.r * 0.93 + (gulping ? (h.r * 1.3 + 3) * breadth : 0);
     const crumb = h.r * CRUMB;
     const fear = scary ? h.r * 1.5 + 4.5 : rim;
-    const span = Math.max(rim + 12, fear);
+    // Those who sit, stand and talk notice it sooner or later than others, so a group does not jump up as one.
+    const alert = scary ? 3 + h.r * 0.6 : 0;
+    const span = Math.max(rim + 12, fear + alert);
     const x0 = Math.floor((h.x - span) / CH);
     const x1 = Math.floor((h.x + span) / CH);
     const z0 = Math.floor((h.z - span) / CH);
@@ -728,7 +730,7 @@ export class Game {
           if (!o) continue;
           if (o.arch.cat === 'people') {
             // Everybody runs. When the streets are too full for that, they go down where they stand.
-            if (Math.hypot(o.x - h.x, o.z - h.z) < fear && !(scary && this.people.startle(o)) && this.under(o, rim)) this.take(o, 0, 0);
+            if (Math.hypot(o.x - h.x, o.z - h.z) < fear + alert * hash01(o.look, 61) && !(scary && this.people.startle(o)) && this.under(o, rim)) this.take(o, 0, 0);
             continue;
           }
           if (!canSwallow(o.need, h.r, bite)) continue;

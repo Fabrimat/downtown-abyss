@@ -34,6 +34,8 @@ export const origin = { x: 0, z: 0 };
 const colour = new Color();
 /** Part of the way up from the middle to the highest corner of its plot that a building is raised. */
 const RAISE = 0.7;
+/** Things with next to no ground under them. */
+const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'washline', 'netrack']);
 /** Shadow slots from here on belong to the decals that bend. */
 const BENT = 65536;
 /** Deepest foundation in metres. */
@@ -608,6 +610,11 @@ export class CityStage implements Stage {
       hw = hd = Math.max(hw, hd) * 0.9;
       margin = 0.3;
       alpha *= 1.15;
+    }
+    if (THIN.has(a.key)) {
+      // Hardly any ground under it, so a row of them must not become one dark block.
+      if (a.key === 'bike') hd = 0.05 * fade;
+      margin = 0.2 * fade;
     }
     // Vehicles come and go between level land and hills. When one batch is full the other has to do.
     const bend = Math.max(hw, hd) + margin > 3 && !this.land.level(Math.floor(x / CH), Math.floor(z / CH));

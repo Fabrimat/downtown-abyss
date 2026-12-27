@@ -142,7 +142,7 @@ People are drawn apart from everything else:
 - `folk.ts` picks the movement from what the simulation says and from how far somebody has really moved since the last picture. The step follows that distance, so feet do not slide, and a change of movement is always blended.
 - `stage.ts` still keeps an instance for each person, which is never drawn. It tells how large people are drawn beside the hole, as for all other kinds.
 
-What is worn shows on the rim: `charms.ts` merges one small model per mutation into at most three meshes, rebuilt only when something is added, and the shader lifts them onto the land. The icons are single paths in `ui/mutations.ts`.
+What is worn can be shown on the rim, with a switch in the settings that is off by default: `charms.ts` merges one small model per mutation into at most three meshes, rebuilt only when something is added, and the shader lifts them onto the land. The icons are single paths in `ui/mutations.ts`.
 
 Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, so precision is the same at any distance. The far edge of the loaded city is hidden by fog in the colour of the sky.
 

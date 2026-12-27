@@ -40,8 +40,9 @@ const worlds: World[] = SEEDS.map((seed) => {
   // Stations are rare, so the closest one is looked up.
   const station: Tile[] = [];
   for (const l of linesAround({ cutter }, 0, 0, 40)) {
-    if (!cutter.station(l)) continue;
-    const [x, z] = along(l.pts, l.length / 2);
+    const s = cutter.stop(l);
+    if (s === null) continue;
+    const [x, z] = along(l.pts, s);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) station.push(cutter.cut(Math.floor(x / CH) + i, Math.floor(z / CH) + j));
     break;
   }
