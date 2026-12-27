@@ -184,7 +184,10 @@ vec4 inPast(vec3 at, vec3 ray){
     float yes = step(0., before(at + ray * mid).z);
     span = mix(vec2(mid, span.y), vec2(span.x, mid), yes);
   }
-  vec2 hit = before(at + ray * span.y).xy;
+  vec3 last = before(at + ray * span.y);
+  vec2 hit = last.xy;
+  // Far behind the surface even now: the ray went past an edge and met nothing. That fades out, or edges are ragged.
+  found *= 1. - smoothstep(.12, .7, last.z);
   vec2 e = abs(hit - .5);
   return vec4(min(textureLod(uPast, hit, 0.).rgb, 6.), found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
 }
@@ -480,7 +483,7 @@ function ground(s: Shader): void {
 function water(s: Shader): void {
   let f = s.fragmentShader;
   f = swap(f, 'vec3 c = mix(vec3(.12, .47, .47), vec3(.018, .16, .235), smoothstep(.1, 7., d));', 'vec3 c = mix(vec3(.13, .60, .53), vec3(.008, .125, .2), 1. - exp(-.42 * d));\n  wet = smoothstep(.0, .25, d);');
-  f = swap(f, 'float foam = smoothstep(.035, .012, abs(w - .6)) * crest * .3 * fine', 'float foam = smoothstep(.66, .82, w) * smoothstep(.42, .7, vnoise(p * 3.1 + uTime * .2)) * .4 * fine * smoothstep(1.2, 4., d)');
+  f = swap(f, 'float foam = smoothstep(.035, .012, abs(w - .6)) * crest * .3 * fine', 'float foam = smoothstep(.62, .92, w) * smoothstep(.3, .85, vnoise(p * 3.1 + uTime * .2)) * .5 * fine * smoothstep(1.2, 4., d)');
   // At sea the surf rolls in: a sharp front and a trail that melts away. Lakes and rivers only lap.
   f = swap(
     f,
@@ -510,7 +513,7 @@ function water(s: Shader): void {
   vec3 up = skyward(normalize(r + vec3(drop_.x, 0., drop_.y)), .12 + .3 * frozen) * (1. + .5 * (drop_.x + drop_.y));
   #ifdef TOWN
     // Boats, quays and houses, from the picture before this one. The waves only shake it a little.
-    vec4 town = inPast(vWPos, normalize(reflect(-v, normalize(vec3(n.x * .3, 1., n.z * .3)))));
+    vec4 town = inPast(vWPos, normalize(reflect(-v, normalize(vec3(n.x * .13, 1., n.z * .13)))));
     up = mix(up, town.rgb, town.a);
     f = mix(f, .42, town.a);
   #endif
@@ -519,8 +522,8 @@ function water(s: Shader): void {
   outgoingLight += vec3(.02, .16, .14) * smoothstep(.45, 1., h0) * near_ * wet * (1. - .8 * uNight) * calm_;
   // The sun stands behind the camera. Its sparkle is borrowed from the other side.
   vec3 s_ = normalize(vec3(uSun.x, uSun.y, -uSun.z));
-  float spark = pow(max(dot(normalize(r), s_), 0.), 420.) * smoothstep(.42, .62, vnoise(vPat * .09 + uTime * .05));
-  outgoingLight += directionalLights[0].color * spark * .8 * (1. - uRain) * wet * near_ * calm_ * smoothstep(2., 5., length(vWPos.xz - uHole.xy) / uHole.z) * mix(1., .5, uNight);
+  float spark = pow(max(dot(normalize(r), s_), 0.), 150.) * smoothstep(.42, .62, vnoise(vPat * .09 + uTime * .05));
+  outgoingLight += directionalLights[0].color * spark * .4 * (1. - uRain) * wet * near_ * calm_ * smoothstep(2., 5., length(vWPos.xz - uHole.xy) / uHole.z) * mix(1., .5, uNight);
   outgoingLight += diffuseColor.rgb * pools(vWPos, 0., vec3(0., 1., 0.));
 }
 #include <opaque_fragment>`);
