@@ -65,7 +65,7 @@ for (const [name, size, big] of [
       expect(s!.x).toBeGreaterThanOrEqual(0);
       expect(s!.right).toBeLessThanOrEqual(size.width);
       expect(s!.right < size.width / 2 - 90 || s!.bottom < size.height * 0.45, `${at}: the slip ends at ${s!.right}, ${s!.bottom}`).toBe(true);
-      expect(r!.x < p!.x && r!.y < p!.y && r!.right > p!.right && r!.bottom > p!.bottom, `the ring is around ${at}`).toBe(true);
+      expect(r!.x < p!.x && r!.y < p!.y && r!.right > p!.right && r!.bottom > p!.bottom, `the ring is around ${at}: ${JSON.stringify({ ring: r, part: p })}`).toBe(true);
       if (process.env['SHOTS']) await page.screenshot({ path: `shots/guide-${size.width}-${at}.png` });
     }
     // What is in the city is placed by the game, and can be out of sight.
