@@ -121,7 +121,7 @@ What moves is in `boats.ts`. A boat has a course, looks along it a few times per
 - `gaps.ts` holds up to 12 additional openings: a circle, or a line with round ends. An opening is a `HoleShape` like the hole itself, so the solver in `bodies.ts` needs no special case. A body remembers the opening it went into, and the opening stays until everything in it is out of sight.
 - Nobody has to take one. `Game.cards` says whether new levels deal any (a setting for new runs, a switch in the pause menu for the one that is on), `decline()` puts the cards on the table back, `without` counts what was left out and `pure` stays true until the first one is worn.
 
-`rules.ts` holds the formulas for growth, hunger, chains, levels and attention. See [tuning.md](tuning.md).
+`rules.ts` holds the formulas for growth, hunger, chains, levels and attention. `larder.ts` knows how much there is to eat around the hole, which hunger follows, and where the next town is. See [tuning.md](tuning.md).
 
 ## Drawing
 
@@ -133,7 +133,7 @@ The simulation reports to a `Stage` (chunk added, object moved, object removed) 
 - Each instance carries the height and slope of the land below it. Buildings on a slope stand on a foundation: the shader pulls their lowest vertices down to the lowest corner of the plot.
 - `relief.ts` keeps the nodes around the camera in a small texture, for what is laid over the ground: decals, the ring, the lip of the shaft and the water.
 - `water.ts` is one sheet of rings around the hole for all open water in view. It sinks towards the hole, and what floats goes with it. Water can fill the whole picture, so the two lower levels of quality use a lighter version with one layer of waves and no shadows. Phones start with it.
-- Two instanced batches of ground decals, small and bending ones, for contact shadows, light pools, cement, warnings and scars.
+- Two instanced batches of ground decals, small and bending ones, for contact shadows, light pools, cement, warnings and scars. `footprint.ts` reads from each model how round it is and how much of its plot it covers, and the soft patch follows, so nobody keeps a list of round things.
 - Whatever hides the hole from the camera gets a round porthole with an inked edge, cut in the shader, which needs no sorting and no transparency. `veil.ts` measures from each model how large a hole it can hide: lamps, signs, people and other thin or small things always stay whole. Things narrower than the porthole, such as trees, turn into a fine screen instead of vanishing.
 
 People are drawn apart from everything else:
