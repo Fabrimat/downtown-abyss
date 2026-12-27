@@ -23,6 +23,8 @@ interface Scene {
   clock: number;
   season?: string;
   zoom?: number;
+  /** The city as it is behind the title. */
+  title?: boolean;
   /** Only the rich light has showers. */
   rain?: boolean;
 }
@@ -39,6 +41,7 @@ const SCENES: Scene[] = [
   { name: 'winter', at: [-196, -588], mass: 500, clock: 30, season: 'winter' },
   { name: 'close', at: 'lights', by: [-17, -9], mass: 14, clock: 30, zoom: 0.55 },
   { name: 'phone', at: [28, 28], mass: 60, clock: 62, size: PHONE },
+  { name: 'title', at: [28, 28], mass: 150, clock: 36, title: true },
 ];
 
 interface Hook {
@@ -90,7 +93,7 @@ for (const s of SCENES) {
       await page.waitForFunction((w) => document.querySelector<HTMLCanvasElement>('#scene')!.width >= w, size.width, { polling: 100 });
       const cost = await page.evaluate((o) => {
         const a = (window as never as { abyss: Hook }).abyss;
-        [...document.querySelectorAll('button')].find((b) => b.textContent.includes(o.start))!.click();
+        if (!o.title) [...document.querySelectorAll('button')].find((b) => b.textContent.includes(o.start))!.click();
         document.head.insertAdjacentHTML('beforeend', '<style>#app > :not(#scene) { display: none !important }</style>');
         a.view.marksOn = false;
         a.game.time = o.clock;

@@ -59,6 +59,8 @@ export interface Studio {
   hemi: HemisphereLight;
   fog: Fog;
   reducedMotion: boolean;
+  /** Extra distance of the camera behind the title. 0 in a run. */
+  orbit: number;
   /** Which city, and the second of the run. */
   moment: { seed: number; time: number };
   extras: Extras;
@@ -250,6 +252,27 @@ uniform sampler2D uPicture, uCorners, uGlow;
 uniform vec2 uHalf;
 uniform vec3 uCool, uWarm;
 uniform vec4 uGrade; // brightness, glow, corners, contrast
+uniform vec2 uBlur; // how far at most, and the distance at which all is sharp
+float blurAt(float z){ return uBlur.x * smoothstep(.07, .4, abs(z - uBlur.y) / uBlur.y); }
+/** The city behind the title, as through a lens that is wide open. */
+vec3 blurred(vec3 c, float z, float r){
+  vec3 sum = c;
+  float n = 1.;
+  float turn = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832;
+  for (int i = 0; i < 24; i++) {
+    float far = uBlur.x * sqrt((float(i) + .5) / 24.);
+    float a = turn + float(i) * 2.39996;
+    vec2 at = vPage + far * vec2(cos(a) * uLens.y / uLens.x, sin(a));
+    float q = awayAt(at);
+    // What is sharp stays where it is. What is blurred reaches over its edges, but nothing behind reaches over what is in front.
+    float reach = q > z ? min(blurAt(q), r) : blurAt(q);
+    float w = smoothstep(far - .0015, far + .0005, reach);
+    // Single bright points would be seen as rings.
+    sum += min(textureLod(uPicture, at, 0.).rgb, vec3(5.)) * w;
+    n += w;
+  }
+  return sum / n;
+}
 /** Colours stay what they are up to a point. Above it they are bent instead of cut off. */
 vec3 tone(vec3 c){
   float p = max(c.r, max(c.g, c.b));
@@ -263,7 +286,12 @@ vec3 tone(vec3 c){
 }
 void main(){
   vec3 c = textureLod(uPicture, vPage, 0.).rgb;
-  float z = awayAt(vPage);
+  float z = awayAt(vPage), soft = 0.;
+  if (uBlur.x > 0.) {
+    float r = blurAt(z);
+    soft = r / uBlur.x;
+    c = blurred(c, z, r);
+  }
   // The corners were looked for in a smaller picture. Only neighbours at the same distance count.
   vec2 at = vPage / uHalf - .5, i = floor(at), f = at - i;
   vec2 sum = vec2(.0001);
@@ -274,7 +302,7 @@ void main(){
     float w = w2.x * w2.y * max(.0005, 1. - abs(q.g - z) / (z * .03));
     sum += vec2(q.r, 1.) * w;
   }
-  float open = mix(1., sum.x / sum.y, uGrade.z);
+  float open = mix(1., sum.x / sum.y, uGrade.z * (1. - .6 * soft));
   // Light that has been thrown about in a corner takes on colour.
   c *= pow(vec3(open), open < 1. ? vec3(.86, 1.02, .97) : vec3(1.));
   c += textureLod(uGlow, vPage, 0.).rgb * uGrade.y;
@@ -380,7 +408,7 @@ export class Lustre {
     this.downMat = pass(DOWN, { uFrom: { value: null }, uTexel: { value: new Vector2() }, uFloor: { value: 0 } });
     const adds = { blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor, transparent: true };
     this.upMat = pass(UP, { uFrom: { value: null }, uTexel: { value: new Vector2() }, uGain: { value: 1 } }, adds);
-    this.finishMat = pass(FINISH, { uDepth, uLens, uPicture: { value: this.city.texture }, uCorners: { value: this.corners[1]!.texture }, uGlow: { value: this.glow[0]!.texture }, uHalf: { value: new Vector2() }, uCool: { value: new Color() }, uWarm: { value: new Color() }, uGrade: { value: [1, 1, 1, 0] } });
+    this.finishMat = pass(FINISH, { uDepth, uLens, uPicture: { value: this.city.texture }, uCorners: { value: this.corners[1]!.texture }, uGlow: { value: this.glow[0]!.texture }, uHalf: { value: new Vector2() }, uCool: { value: new Color() }, uWarm: { value: new Color() }, uGrade: { value: [1, 1, 1, 0] }, uBlur: { value: [0, 1] } });
     this.sheet = new Mesh(g, this.skyMat);
     this.sheet.frustumCulled = false;
     this.page.add(this.sheet);
@@ -817,6 +845,7 @@ export class Lustre {
     const f = this.finishMat.uniforms;
     const snow = clamp(climate.uSnow.value.x, 0, 1);
     f['uGrade']!.value = [lerp(1.04, 1.06, night) * (1 + 0.02 * snow * (1 - night)), extras.glow ? lerp(0.12 * (1 - 0.7 * snow), 0.42, night) : 0, extras.corners ? 0.95 : 0, lerp(0.24, 0.2, night) * (1 - 0.35 * cover)];
+    f['uBlur']!.value = [this.s.orbit > 0 ? SPLENDOUR[this.level as 1 | 2].blur : 0, dist];
     (f['uCool']!.value as Color).setRGB(0.93, 0.98, 1.1);
     (f['uWarm']!.value as Color).setRGB(1.03, 1.0, 0.96);
     this.pass(this.finishMat, null);

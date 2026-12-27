@@ -13,14 +13,16 @@ export interface Splendour {
   corners: number;
   /** Water and puddles show the town, not only the sky. */
   mirror: boolean;
+  /** How far the picture behind the title is blurred in front of the hole and behind it, as a share of its height. Never in a run. */
+  blur: number;
   /** Share of all drops of rain. */
   rain: number;
 }
 
 /** By `light` of a level, see LEVELS. */
 export const SPLENDOUR: Readonly<Record<1 | 2, Splendour>> = {
-  1: { pixels: 3.4e6, taps: 10, corners: 8, mirror: false, rain: 0.6 },
-  2: { pixels: 5.2e6, taps: 18, corners: 14, mirror: true, rain: 1 },
+  1: { pixels: 3.4e6, taps: 10, corners: 8, mirror: false, blur: 0, rain: 0.6 },
+  2: { pixels: 5.2e6, taps: 18, corners: 14, mirror: true, blur: 0.007, rain: 1 },
 };
 
 /** What can be switched off by itself. A level that does not have something does not get it here either. */
