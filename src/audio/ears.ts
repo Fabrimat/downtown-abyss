@@ -3,6 +3,8 @@ import type { ArchKey } from '../sim/archetypes';
 import type { Boat } from '../sim/boats';
 import type { Body } from '../sim/bodies';
 import type { Game } from '../sim/game';
+import { AID, Act, HOLD } from '../sim/folk';
+import type { Walker } from '../sim/people';
 import type { Area } from '../sim/plan/face';
 import { CH } from '../sim/terrain';
 import type { Car } from '../sim/traffic';
@@ -41,6 +43,11 @@ const PASSING = 1.4;
 /** Boats with an engine that is worth hearing. */
 const ENGINES: ReadonlySet<ArchKey> = new Set<ArchKey>(['tender', 'tug', 'trawler', 'barge', 'ferry', 'freighter']);
 
+/** Things that do not clatter when somebody drops them. */
+const SOFT: ReadonlySet<number> = new Set([HOLD.bag, HOLD.groceries, HOLD.parcel, HOLD.newspaper, HOLD.book, HOLD.flowers]);
+/** What the owner of a dog does when the dog has something to say. */
+const SCARED: ReadonlySet<number> = new Set([Act.Shock, Act.Back, Act.Point, Act.Flee]);
+
 interface Seen {
   v: number;
   /** Seconds before its brakes are heard again. */
@@ -59,6 +66,7 @@ export class Ears {
   private trains = new WeakMap<Train, { near: boolean; dwell: number }>();
   private bodies = new WeakMap<Body, { age: number; done: boolean }>();
   private ships = new WeakMap<Boat, Obj>();
+  private folk = new WeakMap<Walker, { n: number; act: number; held: number }>();
   private beat = 0;
   private growl = 0;
   private bird = 3;
@@ -80,6 +88,7 @@ export class Ears {
     this.trains = new WeakMap();
     this.bodies = new WeakMap();
     this.ships = new WeakMap();
+    this.folk = new WeakMap();
     this.wait = this.beat = this.growl = 0;
     this.green = this.water = this.height = 0;
   }
@@ -107,6 +116,7 @@ export class Ears {
     const cars = this.traffic(step, game, near);
     this.rails(game, near);
     this.harbour(game, near);
+    this.street(game);
     const { heli, lid } = game.crews;
     if (heli.active) near.helicopter = strength(Ears.where(game, heli.x, heli.z).far * 0.8);
     if (lid.phase === 'tug') this.to.play('strain', { rate: 1 + 0.25 * game.crews.air.strain });
@@ -178,6 +188,31 @@ export class Ears {
       if (there.far < 0.5) this.to.play('car', there);
     }
     return n;
+  }
+
+  /** What people do that can be heard: gasp, fall, drop things, take pictures. Their dogs have an opinion too. */
+  private street(game: Game): void {
+    for (const w of game.people.list) {
+      if (!w.active) continue;
+      const { act, held, aid } = w.obj;
+      const before = this.folk.get(w);
+      if (!before || before.n !== w.n) {
+        this.folk.set(w, { n: w.n, act, held });
+        continue;
+      }
+      const did = act !== before.act ? act : -1;
+      const lost = held !== before.held && held === HOLD.none ? before.held : HOLD.none;
+      before.act = act;
+      before.held = held;
+      if (did < 0 && lost === HOLD.none) continue;
+      const at = Ears.where(game, w.obj.x, w.obj.z);
+      if (at.far > 0.9) continue;
+      if (lost !== HOLD.none) this.to.play(SOFT.has(lost) ? 'soft-s' : 'clatter', at);
+      if (did === Act.Floor) this.to.play('tumble', at);
+      else if (did === Act.Film && held === HOLD.camera) this.to.play('photo', at);
+      else if (aid === AID.dog && SCARED.has(did)) this.to.play('woof', at);
+      else if (did === Act.Shock || did === Act.Trip) this.to.play('gasp', at);
+    }
   }
 
   /** Engines of the larger boats. A ship sounds its horn once when it comes into the picture. */
