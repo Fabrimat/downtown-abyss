@@ -4,11 +4,12 @@
  */
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
-import { ARCH, type ArchKey } from '../sim/archetypes';
+import { AFLOAT, ARCH, type ArchKey, type Category } from '../sim/archetypes';
 import { MOVES } from './models/parts';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { SHORE } from './models/shore';
+import { visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
@@ -48,7 +49,14 @@ export interface Parts {
   leaves: number;
 }
 
+/** The dirt under everything that drives. */
+const GRIME = 0x24272f;
+
 export class Geo {
+  /** Dark below, whatever its colour. For vehicles. */
+  grimy = false;
+  private readonly feet: Foot[] = [];
+  private readonly solids: Solid[] = [];
   private readonly pos: number[] = [];
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
@@ -106,9 +114,42 @@ export class Geo {
     this.face(p[1], p[0], p[4], p[5], hex, tint, glow);
     this.face(p[2], p[1], p[5], p[6], hex, tint, glow);
     this.face(p[0], p[3], p[7], p[4], hex, tint, glow);
-    // Undersides show when things tip over.
-    if (y < 0.4) this.face(p[0], p[1], p[2], p[3], hex, tint, 0, 0.6);
+    this.solids.push({ x, z, y0: y, y1: y + h, low: [a, c], high: [A, C], parts: [this.moving(y), this.moving(y + h)] });
+    return this.stands([p[0], p[1], p[2], p[3]], hex, tint);
+  }
+
+  /** Remembers the outline that a shape stands on, for `close`. */
+  private stands(ring: Foot['ring'], hex: number, tint: number): this {
+    this.feet.push({ ring, hex, tint, after: this.pos.length / 3, part: this.moving(ring[0]![1]!) });
     return this;
+  }
+
+  /** Gives everything an underside that can be seen from below. Branches, the rest and leaves stay together. */
+  private close(): void {
+    const feet = visible(this.feet.splice(0), this.solids.splice(0));
+    const old = { pos: this.pos.splice(0), nor: this.nor.splice(0), col: this.col.splice(0), fx: this.fx.splice(0) };
+    const all = old.pos.length / 3;
+    const { cold, leaves } = this;
+    const copy = (to: number[], from: readonly number[], size: number, i: number, end: number): void => {
+      for (let k = i * size; k < end * size; k++) to.push(from[k]!);
+    };
+    const part = (i: number, end: number): number => {
+      copy(this.pos, old.pos, 3, i, end);
+      copy(this.nor, old.nor, 3, i, end);
+      copy(this.col, old.col, 3, i, end);
+      copy(this.fx, old.fx, 4, i, end);
+      for (const { ring, hex, tint, after, part: own } of feet) {
+        if (after <= i || after > end) continue;
+        this.moving = () => own;
+        for (let k = 1; k + 1 < ring.length; k++) this.tri(ring[0]!, ring[k]!, ring[k + 1]!, this.grimy ? GRIME : hex, this.grimy ? 0 : tint, 0, this.grimy ? 1 : 0.6);
+      }
+      return this.pos.length / 3;
+    };
+    const last = Math.min(leaves, all);
+    this.cold = part(0, cold);
+    const rest = part(cold, last);
+    if (leaves < Infinity) this.leaves = rest;
+    part(last, all);
   }
 
   /** Upright cylinder or cone. */
@@ -124,7 +165,11 @@ export class Geo {
       else this.tri(p1, p0, q0, hex, tint, glow);
       if (cap && r1 > 0.001) this.tri([x, y + h, z], q1, q0, hex, tint, 0);
     }
-    return this;
+    if (r0 < 0.001) return this;
+    // A square that fits into the circle.
+    const inner = (r: number): [number, number] => [r * 0.7 * Math.cos(Math.PI / n), r * 0.7 * Math.cos(Math.PI / n)];
+    this.solids.push({ x, z, y0: y, y1: y + h, low: inner(r0), high: inner(r1), parts: [this.moving(y), this.moving(y + h)] });
+    return this.stands(Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * TAU) * r0, y, z + Math.sin((k / n) * TAU) * r0]), hex, tint);
   }
 
   /** Bare branch with three sides from one point to another. One of them faces up and catches the snow. */
@@ -208,7 +253,7 @@ export class Geo {
     this.face([x + a, y, z - c], [x - a, y, z - c], [x - r, y + h, z], [x + r, y + h, z], hex, tint, 0, 0.92);
     this.tri([x + a, y, z + c], [x + a, y, z - c], [x + r, y + h, z], gable, gableTint, 0);
     this.tri([x - a, y, z - c], [x - a, y, z + c], [x - r, y + h, z], gable, gableTint, 0);
-    return this;
+    return this.stands([[x - a, y, z - c], [x + a, y, z - c], [x + a, y, z + c], [x - a, y, z + c]], gable, gableTint);
   }
 
   /** Pitched roof with the ridge along z. */
@@ -219,13 +264,15 @@ export class Geo {
     this.face([x - a, y, z - c], [x - a, y, z + c], [x, y + h, z + c], [x, y + h, z - c], hex, 0, 0, 0.92);
     this.tri([x - a, y, z + c], [x + a, y, z + c], [x, y + h, z + c], hex, 0, 0);
     this.tri([x + a, y, z - c], [x - a, y, z - c], [x, y + h, z - c], hex, 0, 0);
-    return this;
+    return this.stands([[x - a, y, z - c], [x + a, y, z - c], [x + a, y, z + c], [x - a, y, z + c]], hex, 0);
   }
 
   /** The steep lower part of a barn roof on one side, from (y0, z0) up to (y1, z1). */
   roofside(side: number, w: number, y0: number, z0: number, y1: number, z1: number, hex: number): this {
     const a = (w / 2) * side;
     this.face([-a, y0, z0 * side], [a, y0, z0 * side], [a, y1, z1 * side], [-a, y1, z1 * side], hex, 0, 0, side > 0 ? 1 : 0.92);
+    // Its eaves stand out.
+    this.face([a, y0, z0 * side], [-a, y0, z0 * side], [-a, y1, z1 * side], [a, y1, z1 * side], hex, 0, 0, 0.6);
     return this;
   }
 
@@ -293,6 +340,7 @@ export class Geo {
   }
 
   build(): BufferGeometry {
+    this.close();
     const g = new BufferGeometry();
     g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3) } satisfies Parts;
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
@@ -362,7 +410,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   churn: (g) => void g.cyl(0, 0, 0, 0.21, 0.21, 0.46, 7, WHITE, T, 0, false).cyl(0, 0.46, 0, 0.21, 0.12, 0.12, 7, WHITE, T, 0, false).cyl(0, 0.58, 0, 0.15, 0.15, 0.1, 7, STEEL),
   beehive: (g) => {
     for (const x of [-0.28, 0.28]) g.box(x, 0, 0, 0.1, 0.3, 0.6, WOOD);
-    g.box(0, 0.28, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.64, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.98, 0, 0.8, 0.12, 0.78, 0x9aa3ad).box(0, 0.32, 0.36, 0.4, 0.07, 0.04, DARK);
+    g.box(0, 0.28, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.62, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.96, 0, 0.8, 0.12, 0.78, 0x9aa3ad).box(0, 0.32, 0.36, 0.4, 0.07, 0.04, DARK);
   },
   tent: (g) => {
     g.roof(0, 0, 0, 3.0, 1.55, 2.6, WHITE, T, WHITE, T).box(0, 1.5, 0, 3.0, 0.08, 0.08, WOOD);
@@ -992,8 +1040,11 @@ export function carrier(g: Geo, y: number): Geo {
   return g.box(0, y - 1.0, 5.3, 0.5, 0.3, 0.2, 0xffd23f, 0, GLOW.always);
 }
 
+const GRIMY: ReadonlySet<Category> = new Set<Category>(['vehicles', 'rail', 'civic']);
+
 export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles: number; veil: Veil } {
   const g = new Geo();
+  g.grimy = GRIMY.has(ARCH[key].cat) && !AFLOAT.has(key);
   MODELS[key](g);
   const geometry = g.build();
   const position = geometry.getAttribute('position') as BufferAttribute;

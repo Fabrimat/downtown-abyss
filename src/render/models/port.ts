@@ -91,12 +91,16 @@ export const PORT: Record<Key, (g: Geo) => void> = {
       g.tri3(a, b, c, hex, 0).tri3(a, c, d, hex, 0);
     };
     deck(-2.7, 2.7, -4.4, 4.4, 0, 0x6b7380);
+    // From below.
+    deck(2.7, -2.7, -4.4, 4.4, -0.03, DARK);
+    for (const z of [-4.4, 4.4]) plate(g, [-2.7, 0, z], [2.7, 0, z], [2.7, y(z), z], [-2.7, y(z), z], DARK);
     for (const z of [-3.4, -1.4, 0.6, 2.6]) deck(-0.12, 0.12, z, z + 1.1, 0.04, CREAM);
     deck(-2.7, 2.7, 3.95, 4.4, 0.04, YELLOW);
     g.box(0, 0, 4.15, 5.3, 0.9, 0.46, DARK);
     for (const s of [-1, 1]) {
       plate(g, [s * 2.7, 0, -4.4], [s * 2.7, 0, 4.4], [s * 2.7, y(4.4), 4.4], [s * 2.7, y(-4.4), -4.4], DARK);
       g.limb(s * 2.65, y(-4.4) + 0.35, -4.4, s * 2.65, y(4.4) + 0.5, 4.4, 0.22, YELLOW, 0.22);
+      g.box(s * 2.65, 0, -4.4, 0.5, 0.75, 0.3, YELLOW).box(s * 2.65, 0.95, 4.4, 0.5, 0.85, 0.3, YELLOW);
       // The towers that lift it.
       g.box(s * 3.05, 0, 2.6, 0.82, 4, 1, 0x2f7fa8).box(s * 3.05, 0, 2.6, 0.9, 0.5, 1.1, STONE).box(s * 3.05, 1.7, 2.6, 0.88, 0.6, 1.06, CREAM);
     }
