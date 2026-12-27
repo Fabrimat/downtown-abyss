@@ -84,7 +84,7 @@
 
 /* A word for whoever has not found any yet, above the tabs. */
 .mutations-page:has(> .aside) {
-  grid-template-rows: auto auto auto 1fr auto;
+  grid-template-rows: max-content max-content max-content minmax(max-content, 1fr) max-content;
 }
 
 .tab-page {
@@ -595,7 +595,7 @@
   }
 
   .mutations-page:has(> .aside) {
-    grid-template-rows: auto auto auto 1fr;
+    grid-template-rows: max-content max-content max-content minmax(max-content, 1fr);
   }
 
   .binder {
