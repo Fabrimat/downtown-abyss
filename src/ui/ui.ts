@@ -28,6 +28,10 @@ export interface Actions {
   /** Opens the case file and stops the run. */
   department(): void;
   choose(m: Mutation): void;
+  /** Takes none of the cards. */
+  stay(): void;
+  /** Cards for the rest of this run, or none. */
+  cards(on: boolean): void;
   /** Deals other cards. */
   reroll(): void;
   settings(s: Settings): void;
@@ -705,6 +709,18 @@ export class Ui {
     const label = el('label', '', 'Hunger');
     label.htmlFor = hunger.id;
     refresh();
+    const cardNote = el('small', '', '');
+    cardNote.id = 'title-cards-note';
+    const sayCards = (): void => void (cardNote.textContent = s.cards ? 'Pick one at every new level' : 'None: you stay as you are');
+    const cards = this.toggle('cards', () => {
+      this.actions.settings(s);
+      sayCards();
+    });
+    cards.id = 'title-cards';
+    cards.setAttribute('aria-describedby', cardNote.id);
+    const cardLabel = el('label', '', 'Mutations');
+    cardLabel.htmlFor = cards.id;
+    sayCards();
     // The second word goes under, letter by letter.
     const name = el(
       'h1',
@@ -727,6 +743,7 @@ export class Ui {
         old.length > 0 ? el('p', 'news', el('strong', '', `${stampsText(old.reduce((n, g) => n + g.stamps, 0))} for your earlier runs. `), 'See Permits.') : null,
         this.button('Open up', 'primary', () => this.actions.start(), true),
         el('div', 'line mode', el('div', '', label, note), hunger),
+        el('div', 'line mode', el('div', '', cardLabel, cardNote), cards),
         this.seasons(),
         el(
           'div',
@@ -776,7 +793,7 @@ export class Ui {
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger', changed: () => void): HTMLInputElement {
+  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -998,8 +1015,9 @@ export class Ui {
       });
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger', note = ''): void => line(label, this.toggle(key, commit), note);
+    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
     toggle('Hunger', 'hunger', 'Off for a relaxed run: you never starve and nobody fills you in. Applies to the next run');
+    toggle('Mutations', 'cards', 'Off for runs without any: no cards at a new level. Applies to the next run');
     const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): void => {
       const i = el('select');
       for (const [v, text] of options) {
@@ -1136,8 +1154,20 @@ export class Ui {
     return lines;
   }
 
-  /** `worn` holds the level of every active mutation. */
-  paused(worn: ReadonlyMap<string, number>): void {
+  paused(g: Game): void {
+    // The level of every active mutation.
+    const worn = g.owned;
+    const cards = el('input', 'switch');
+    cards.type = 'checkbox';
+    cards.id = 'pause-cards';
+    cards.setAttribute('role', 'switch');
+    cards.checked = g.cards;
+    cards.addEventListener('change', () => {
+      this.actions.click();
+      this.actions.cards(cards.checked);
+    });
+    const label = el('label', '', 'Mutation cards');
+    label.htmlFor = cards.id;
     const again = (): void => this.actions.resume();
     const active = MUTATIONS.filter((m) => worn.has(m.id))
       .sort((a, b) => b.tier - a.tier)
@@ -1157,7 +1187,8 @@ export class Ui {
         this.button('Keep eating', 'primary', again, true),
         this.actions.updateReady() ? el('p', 'aside', 'A new version is ready. Switching ends this run and files its score.') : null,
         this.actions.updateReady() ? this.button('Switch to the new version', 'link', () => this.actions.update()) : null,
-        el('div', 'links', this.button('Permits', 'link', () => this.permits(() => this.paused(worn))), this.button('Settings', 'link', () => this.settings(() => this.paused(worn))), this.button('End this run', 'link', () => this.actions.quit())),
+        el('div', 'links', this.button('Permits', 'link', () => this.permits(() => this.paused(g))), this.button('Settings', 'link', () => this.settings(() => this.paused(g))), this.button('End this run', 'link', () => this.actions.quit())),
+        el('div', 'line mode', el('div', '', label, el('small', '', g.pure ? 'This run is still without mutations' : 'At every new level of this run')), cards),
         active.length > 0 ? el('h3', '', 'What you have become') : null,
         active.length > 0 ? el('ul', 'worn', ...active) : null,
       ),
@@ -1203,7 +1234,11 @@ export class Ui {
     again.type = 'button';
     again.addEventListener('click', () => this.actions.reroll());
     // A thumb that was steering, or a key that was being tapped, must not pick a card by accident.
-    const table = el('div', 'table', row, g.rerolls > 0 ? again : null);
+    const stay = el('button', 'again stay', icon(ICON.back), el('span', '', 'Stay as you are'), el('small', '', 'Take none, lose nothing'));
+    stay.type = 'button';
+    stay.addEventListener('click', () => this.actions.stay());
+    const none = this.button('No more cards in this run', 'link enough', () => this.actions.cards(false));
+    const table = el('div', 'table', row, el('div', 'others', g.rerolls > 0 ? again : null, stay), none);
     table.inert = true;
     this.open('mutate', null, el('div', 'mutate-head', el('h2', '', lettering('You are changing', { weight: 1.2 })), el('p', '', g.gifted ? 'The Department left these behind. Pick one' : `Level ${g.level}. Pick one`)), table);
     window.setTimeout(() => {

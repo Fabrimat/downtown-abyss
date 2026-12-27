@@ -22,7 +22,7 @@ export const FEATS = [
   // Which ones, one bit for each
   'seasons',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -138,6 +138,7 @@ const LIST: Record<Group, readonly Entry[]> = {
   changes: [
     ['mutant', 'Change of use', 'Collect # mutations in one run', [4, 10, 18], 'Not what the zoning plan had in mind.', 'mutant'],
     ['maxed', 'Fully developed', 'Bring # mutations to their highest level in one run', [3], 'No further extensions possible.', 'maxed'],
+    ['pure', 'As built', 'Beat Operation Cork in a run without a single mutation', ONE, 'No alterations on file.', 'pure'],
     // Not all of them: a few only fit certain places, and some are never offered without hunger.
     ['collector', 'Complete set of forms', 'Try # different mutations over all runs', [10, 25, 40], 'Several forms refer to each other.', (t) => t.feats.mutations.length],
   ],

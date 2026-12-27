@@ -4,6 +4,8 @@ import { svg } from './icons';
 const path = (d: string): string => svg(`<path d="${d}"/>`);
 
 export const PERMIT_ICON: Readonly<Record<string, string>> = {
+  // A hole as it was drawn, and a tick
+  pure: svg('<ellipse cx="12" cy="8" rx="8.500" ry="4.500"/><path d="M7.500 17l3.500 3.500 6-6"/>'),
   // A hole with arrows pulling it wider
   size: svg('<ellipse cx="12" cy="12" rx="4.500" ry="3"/><path d="M5 12H2M4 10l-2 2 2 2M19 12h3M20 10l2 2-2 2M12 6V3M12 18v3"/>'),
   level: path('M3 20h5v-4h4v-4h4V8h5M15 4h6v6'),

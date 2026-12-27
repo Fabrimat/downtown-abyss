@@ -89,6 +89,16 @@ const SPECS: Spec[] = [
     progress: ({ totals: t }) => [t.corks, 1],
   },
   {
+    id: 'blueprint',
+    name: 'Original drawing',
+    goal: 'Beat Operation Cork in a run without a single mutation',
+    strata: [0xf2f6fb, 0x2f6fb8, 0xdbe8f6, 0x1f4f94, 0x0f2a5c],
+    glow: 0x7fc0ff,
+    eyes: 0xffffff,
+    effect: 0,
+    progress: ({ permits }) => [permits['pure'] ?? 0, 1],
+  },
+  {
     id: 'redtape',
     name: 'Red tape',
     goal: 'Collect 10 stamps on your permits',
