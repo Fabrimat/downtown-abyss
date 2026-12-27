@@ -9,7 +9,9 @@ import { grouped, matches, titleOf, type Group } from './groups';
 import { $tune, limits, parseValues, type Dial, type Value, type Values } from './numbers';
 import css from './panel.css?inline';
 import { changeList, faultReport, presetText, valueText } from './report';
+import { Search } from './search';
 import { PREFIX, clockwork, mark, session } from './session';
+import { viewsPage, worldPage, type Kit, type Sight } from './tabs';
 import { shelf } from '../shelf';
 import { slide, type Held } from './slide';
 
@@ -19,7 +21,7 @@ const PRESETS = `${PREFIX}presets`;
 const PHONE = '(max-width: 699px), (max-height: 480px)';
 /** Rows that are drawn in one go. */
 const PAGE = 40;
-const TABS = ['Values', 'Actions', 'Presets', 'Report'] as const;
+const TABS = ['Values', 'Actions', 'World', 'Views', 'Presets', 'Report'] as const;
 type Tab = (typeof TABS)[number];
 
 const WHEN = { now: '', run: 'from the next run', page: 'after reloading' } as const;
@@ -52,7 +54,7 @@ function stepOf(d: Dial): number {
   return 10 ** Math.floor(Math.log10((high - low) / 100));
 }
 
-export class Panel {
+export class Panel implements Kit {
   private readonly host = el('div');
   private readonly box: HTMLElement;
   private readonly body = el('div', 'body');
@@ -74,10 +76,14 @@ export class Panel {
   private since = 0;
   /** Brings the rows on show up to date. */
   private live: (() => void)[] = [];
+  /** What shows by itself how things are going, twice a second. */
+  private pulse: (() => void) | null = null;
+  private readonly places = new Search();
 
   constructor(
     private readonly h: Handle,
     private readonly act: Actions,
+    private readonly sight: Sight,
   ) {
     let place: { open?: unknown; x?: unknown; y?: unknown } = {};
     try {
@@ -92,7 +98,8 @@ export class Panel {
     const root = this.host.attachShadow({ mode: 'open' });
     this.host.id = 'dev-tools';
     this.host.style.cssText = 'position:fixed;inset:0;z-index:50;pointer-events:none';
-    this.hider.textContent = '#app > :not(canvas) { visibility: hidden !important; }';
+    // Not the pane: it shows nothing, and whoever frames a picture still moves the camera with it.
+    this.hider.textContent = '#app > :not(canvas, .dev-pane) { visibility: hidden !important; }';
 
     this.bubble = this.button('Dev', () => this.toggle());
     this.bubble.className = 'bubble';
@@ -115,7 +122,8 @@ export class Panel {
     this.box.setAttribute('aria-label', 'Developer tools');
     const style = el('style');
     style.textContent = css;
-    root.append(style, this.box, this.bubble);
+    root.append(style, sight.overlay.canvas, this.box, this.bubble);
+    document.getElementById('scene')!.after(sight.glass.pane);
     document.body.append(this.host);
 
     this.keepKeys();
@@ -175,6 +183,12 @@ export class Panel {
     if (this.since < 0.5 || !this.open) return;
     this.since = 0;
     this.refresh();
+    if (!this.bare) this.pulse?.();
+  }
+
+  /** Nothing but the city is wanted. */
+  get plain(): boolean {
+    return this.bare;
   }
 
   private show(): void {
@@ -201,7 +215,7 @@ export class Panel {
   private keepKeys(): void {
     const field = (e: globalThis.Event): boolean => {
       const t = e.composedPath()[0];
-      return t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type !== 'checkbox');
+      return t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && t.type !== 'checkbox');
     };
     // Letting go of a key still reaches the game: it may have been pressed there.
     this.host.addEventListener('keydown', (e) => {
@@ -242,7 +256,7 @@ export class Panel {
 
   // Bits
 
-  private button(text: string, run: () => void, cls = ''): HTMLButtonElement {
+  button(text: string, run: () => void, cls = ''): HTMLButtonElement {
     const b = el('button', cls, text);
     b.type = 'button';
     b.addEventListener('click', () => {
@@ -253,7 +267,7 @@ export class Panel {
     return b;
   }
 
-  private switch(text: string, on: boolean, set: (on: boolean) => void): HTMLLabelElement {
+  switch(text: string, on: boolean, set: (on: boolean) => void): HTMLLabelElement {
     const i = el('input');
     i.type = 'checkbox';
     i.checked = on;
@@ -282,16 +296,16 @@ export class Panel {
     return el('div', 'entry', el('span', '', text), i, this.button('Set', go));
   }
 
-  private section(title: string, ...kids: Node[]): HTMLElement {
+  section(title: string, ...kids: Node[]): HTMLElement {
     return el('div', 'section', el('h3', '', title), ...kids);
   }
 
-  private row(...kids: Node[]): HTMLElement {
+  row(...kids: Node[]): HTMLElement {
     return el('div', 'row', ...kids);
   }
 
   /** Actions need a run to act on. */
-  private doing(run: () => unknown): void {
+  doing(run: () => unknown): void {
     const { mode } = this.h;
     if (mode !== 'play' && mode !== 'paused') return this.say('Start a run first');
     const answer = run();
@@ -301,8 +315,14 @@ export class Panel {
 
   private draw(): void {
     this.live = [];
+    this.pulse = null;
     for (const [t, b] of this.tabs) b.setAttribute('aria-pressed', String(t === this.tab));
-    const parts = { Values: () => this.values(), Actions: () => this.actions(), Presets: () => this.presets(), Report: () => this.report() }[this.tab]();
+    const views = (): Node[] => {
+      const { nodes, live } = viewsPage(this, this.h, this.sight);
+      this.pulse = live;
+      return nodes;
+    };
+    const parts = { Values: () => this.values(), Actions: () => this.actions(), World: () => worldPage(this, this.h, this.act, this.places), Views: views, Presets: () => this.presets(), Report: () => this.report() }[this.tab]();
     this.body.replaceChildren(...parts);
     this.body.scrollTop = 0;
   }
@@ -686,7 +706,7 @@ export class Panel {
     ];
   }
 
-  private async copy(text: string): Promise<void> {
+  async copy(text: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(text);
       this.say('Copied');
