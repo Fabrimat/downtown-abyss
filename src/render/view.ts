@@ -845,6 +845,8 @@ export class View {
     const h = game.hole;
     this.hole.position.set(hx, shared.uLift.value, hz);
     this.shaft.scale.set(h.r, h.r * DEPTH, h.r);
+    // It shows how full the hole is, and nothing else.
+    this.ring.visible = game.rules.hunger;
     this.ring.position.y = 0.1;
     this.ring.scale.setScalar(h.r * (1 + this.punch * 0.05));
     this.charms.group.position.copy(this.hole.position);

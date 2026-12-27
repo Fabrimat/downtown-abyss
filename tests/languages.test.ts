@@ -12,6 +12,7 @@ import { LOOKS } from '../src/looks';
 import { PERMITS } from '../src/permits';
 import { defaultSave, parseSave } from '../src/save';
 import { ARCH } from '../src/sim/archetypes';
+import { MODE_IDS } from '../src/sim/modes';
 import { MUTATIONS, TREATS } from '../src/sim/mutations';
 import { GLYPHS, MARKS } from '../src/ui/lettering';
 
@@ -71,9 +72,19 @@ describe('every language', () => {
 
   test.each(Object.keys(ALL))('%s can be written in the letters of the titles', (lang) => {
     const words = ALL[lang]!;
-    const titles = [...Object.values(words.page), ...texts({ ...words, page: words.page }).filter(([key]) => /^(news\.|over\.title|pause\.title|map\.title|cards\.title|title\.anew_sure$|progress\.(replace|wipe_sure)$)/.test(key) && !key.endsWith('_note')).map(([, text]) => text)];
+    const titles = [...Object.values(words.page), ...texts({ ...words, page: words.page }).filter(([key]) => /^(news\.|over\.title|pause\.title|map\.title|cards\.title|title\.anew_sure$|progress\.(replace|wipe_sure)$|mode\.)/.test(key) && !/_(note|line)$/.test(key)).map(([, text]) => text)];
     // These were never part of the alphabet, and are left out.
     for (const c of titles.join('').replace(/\{\w+\}|[\s?!.,":0-9]/g, '').toUpperCase().normalize('NFD')) expect(c in GLYPHS || c in MARKS, `${lang}: ${c}`).toBe(true);
+  });
+
+  test.each(Object.keys(ALL))('%s has a short name and one line for every mode', (lang) => {
+    const { label, ...words } = ALL[lang]!.mode as Record<string, string>;
+    expect(label).toBeTruthy();
+    expect(Object.keys(words).sort()).toEqual(MODE_IDS.flatMap((id) => [id, `${id}_line`]).sort());
+    for (const id of MODE_IDS) {
+      expect(words[id]!.length, `${lang} ${id}`).toBeLessThanOrEqual(14);
+      expect(words[`${id}_line`]!.length, `${lang} ${id}_line`).toBeLessThanOrEqual(45);
+    }
   });
 });
 

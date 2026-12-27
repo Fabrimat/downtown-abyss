@@ -29,6 +29,22 @@ Not kept, and set again: people, vehicles, trains, boats and birds, mixers, heli
 
 `RUN_FORMAT` in `frozen.ts` goes up when a kept run cannot be read any more, `WORLD` in `save.ts` when the same seed builds another city. **Whoever changes the order or the number of the things in a chunk has to raise `WORLD`**: the bits count them. A run that does not fit is dropped, its score goes to the records, and the title says so.
 
+## Modes
+
+`modes` in the save has the best runs and the totals of each [game mode](modes.md), and `settings.mode` the one for the next run. A kept run and its summary carry their own `mode`. `totals` is the sum over all modes; permits and looks are counted from it.
+
+Before there were modes, hunger could be switched off (`settings.hunger`, and `relaxed` in runs and records). Such a save is read like this:
+
+| Before | Now |
+| --- | --- |
+| Hunger switched off | the mode without hunger is chosen |
+| `records` | best runs of the normal mode |
+| `relaxed` | best runs of the mode without hunger |
+| `totals` | stay as they are, and are the first totals of the normal mode: runs with and without hunger were added up in them and cannot be told apart. The other mode counts from zero |
+| A run in progress | keeps the rules it had |
+
+An older version of the game does not know `modes`. If it is opened on the same address after a newer one, it finds no best runs, and writes the save without them.
+
 ## Every run counts once
 
 A run gets a name when it begins: the time and a random part. Runs from versions without names get one from their score and length. While it is in progress, the save has its summary in `open`, with the same name. A run is counted by `recordRun`, which remembers the last 40 names in `filed` and does nothing for a name it knows.
@@ -52,8 +68,8 @@ Each window remembers the save as it last read or wrote it (`overtaken()` in `sa
 
 | Part | Rule |
 | --- | --- |
-| Records | put together, the best five of each list; the same run once |
-| Totals, counts for permits | the larger value of each |
+| Records | put together, the best five of each mode; the same run once |
+| Totals of each mode and of all, counts for permits | the larger value of each |
 | Areas, mutations and seasons seen | put together |
 | Permits | the higher step of each |
 | Settings, look, season | from the side with the newer settings |

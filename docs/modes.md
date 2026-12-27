@@ -1,0 +1,32 @@
+# Game modes
+
+A mode is a set of rules for a whole run. It is chosen on the title screen before the run, and the run keeps it, also when it is left and continued later. Every mode has its own best runs and its own totals.
+
+| Id | Name | Hunger | The Department |
+| --- | --- | --- | --- |
+| `hungry` | Bottomless | drains all the time; an empty hole is filled in after six seconds | as described in [tuning.md](tuning.md) |
+| `sated` | Between Meals | none | comes later and less often, warns for longer; a lid or a plug holds the hole for longer instead of costing food |
+
+New players get the first one. Whoever had switched hunger off in an older version finds `sated` chosen.
+
+## Without hunger
+
+Whatever speaks of hunger is gone from such a run: the Fullness bar, the ring around the hole, the growling and the heartbeat, the lesson and the tips about it, the sign for the next town on the map and its line in the legend. The mutations marked `hungry` in `mutations.ts` are not dealt. The permits "On an empty stomach", "Final reminder" and the one for the longest wait between two bites cannot be earned.
+
+A run ends only when the player ends it, because an empty bar is the only thing in the game that ends one. Lids and plugs cost time, not the run.
+
+Everything else counts for permits as in any run. Size and days do not unlock looks, because without hunger they are only a matter of patience.
+
+## Where it is
+
+- `src/sim/modes.ts`: the ids and the rules of each mode. The simulation asks `game.rules`, never which mode it is.
+- `src/modes.ts`: the list for the menu, with the results of each mode.
+- `src/lang`: `mode.<id>` is the name, at most 14 characters because it is drawn as large as a title, and `mode.<id>_line` one line about it, at most 45.
+- `src/save.ts`: `settings.mode` is the mode of the next run, `modes.<id>` holds records and totals. `totals` beside it is the sum over all modes, which permits and looks are counted from.
+
+## Another mode
+
+1. Add its id to `MODE_IDS` and its rules to `RULES`. A rule that does not exist yet is a new field of `Rules`, asked where it matters.
+2. Add its name and its line to every language. Type check and tests say what is missing.
+
+The menu, the records page, the save and the kept run need nothing more. A kept run in a mode that a version does not know is not continued; its score goes to the records.
