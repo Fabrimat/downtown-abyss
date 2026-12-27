@@ -29,4 +29,4 @@ Everything else counts for permits as in any run. Size and days do not unlock lo
 1. Add its id to `MODE_IDS` and its rules to `RULES`. A rule that does not exist yet is a new field of `Rules`, asked where it matters.
 2. Add its name and its line to every language. Type check and tests say what is missing.
 
-The menu, the records page, the save and the kept run need nothing more. A kept run in a mode that a version does not know is not continued; its score goes to the records.
+The menu, the records page, the save and the kept run need nothing more. A version that does not know a mode neither continues nor counts a run left in it, and forgets the results of that mode the next time it writes the save.
