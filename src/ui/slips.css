@@ -30,6 +30,12 @@
   left: calc(50% + 1.65rem);
 }
 
+/* What goes by under the buttons does not show between them. */
+.slip .go {
+  background: var(--ledger);
+  box-shadow: 0 calc(var(--gap-2) * -1) 0 var(--ledger);
+}
+
 .slip h2 svg {
   max-width: 100%;
   height: 1.9rem;
@@ -189,6 +195,7 @@
 .copy {
   position: relative;
   display: grid;
+  container-type: inline-size;
   grid-template-columns: auto minmax(0, 1fr);
   align-content: start;
   gap: 0 var(--gap-3);
@@ -241,6 +248,20 @@
 
 .copy em {
   font-size: var(--text-s);
+}
+
+/* On a narrow one the words have the whole width, below the sign and the name. */
+@container (max-width: 14rem) {
+  .copy > .sticker {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .copy > .effect,
+  .copy > em,
+  .copy > .step {
+    grid-column: 1 / -1;
+  }
 }
 
 /* An evolved one is printed the other way round, in gold. */

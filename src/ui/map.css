@@ -15,6 +15,8 @@
 .map-title,
 .map-card,
 .map-legend {
+  /* The ground of the map can be of the same colour. */
+  border: var(--line) solid var(--ink);
   border-radius: var(--corner);
   background: var(--ledger);
   box-shadow: 0 4px 0 var(--drop);

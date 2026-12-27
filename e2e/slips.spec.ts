@@ -67,6 +67,10 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         const found: string[] = [];
         const look = async (where: string): Promise<void> => {
           await page.waitForTimeout(700);
+          await page.evaluate(() => {
+            // A stamp that is still falling is larger than its paper.
+            for (const m of document.getAnimations()) if (Number.isFinite(m.effect?.getComputedTiming().endTime)) m.finish();
+          });
           for (const line of await page.evaluate(trouble)) found.push(`${where}: ${line}`);
           if (shots) await page.screenshot({ path: `shots/slip-${screen}-${scene}-${lang}-${where}.png` });
         };

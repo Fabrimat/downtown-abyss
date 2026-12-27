@@ -67,7 +67,7 @@ export function pauseSlip(g: Game, to: PauseDoors): HTMLElement {
       door(PERMIT_ICON['file']!, t('page.permits'), to.permits),
       door(ICON.settings, t('page.settings'), to.settings),
       tile(ICON.cards, t('pause.cards'), g.cards, (on) => t(on ? 'title.cards_on' : 'title.cards_off'), to.cards),
-      door(ICON.home, t('pause.end'), to.quit),
+      door(ICON.close, t('pause.end'), to.quit),
     ),
     g.pure ? el('p', 'aside', t('pause.cards_pure')) : null,
     worn.length > 0 ? el('h3', '', t('pause.worn')) : null,
