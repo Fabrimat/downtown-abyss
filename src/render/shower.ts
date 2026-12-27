@@ -31,12 +31,14 @@ export function showerAt(seed: number, time: number, cold: number, out: Sky = { 
   const now = Math.floor(time / SPELL);
   // The streets may still be wet from the one before.
   for (let n = Math.max(0, now - 1); n <= now; n++) {
-    if (hash01(seed, n, 41) >= chance) continue;
+    // Some only drizzle. The chance changes with the season, also while it rains, so it must not cut one off.
+    const force = clamp((chance - hash01(seed, n, 41)) / 0.1, 0, 1);
+    if (force === 0) continue;
     const from = n * SPELL + 25 + 60 * hash01(seed, n, 42);
     const to = from + 35 + 25 * hash01(seed, n, 43);
-    out.rain = Math.max(out.rain, smoothstep(from, from + 7, time) * (1 - smoothstep(to - 9, to, time)));
-    out.wet = Math.max(out.wet, smoothstep(from + 1, from + 15, time) * (1 - smoothstep(to - 4, to + 60, time)));
-    out.cover = Math.max(out.cover, smoothstep(from - 12, from + 3, time) * (1 - smoothstep(to - 6, to + 12, time)));
+    out.rain = Math.max(out.rain, force * smoothstep(from, from + 7, time) * (1 - smoothstep(to - 9, to, time)));
+    out.wet = Math.max(out.wet, force * smoothstep(from + 1, from + 15, time) * (1 - smoothstep(to - 4, to + 60, time)));
+    out.cover = Math.max(out.cover, force * smoothstep(from - 12, from + 3, time) * (1 - smoothstep(to - 6, to + 12, time)));
   }
   return out;
 }

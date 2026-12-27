@@ -39,6 +39,24 @@ describe('showers', () => {
     expect(most).toBe(1);
   });
 
+  test('nothing jumps while it gets cold', () => {
+    let step = 0;
+    let most = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      let was = showerAt(seed, 0, 0.4);
+      // The cold comes within two minutes, at another time in every city.
+      const from = seed % 100;
+      for (let t = 0.1; t < SPELL * 2; t += 0.1) {
+        const is = showerAt(seed, t, Math.min(1, 0.4 + 0.005 * Math.max(0, t - from)));
+        for (const k of ['rain', 'wet', 'cover'] as const) step = Math.max(step, Math.abs(is[k] - was[k]));
+        most = Math.max(most, is.rain);
+        was = is;
+      }
+    }
+    expect(most).toBeGreaterThan(0.9);
+    expect(step).toBeLessThan(0.05);
+  });
+
   test('clouds come first, and the streets stay wet for a while', () => {
     const seed = [...Array(50).keys()].find((s) => showerAt(s, 100, DAY).rain > 0.9)!;
     let t = 100;

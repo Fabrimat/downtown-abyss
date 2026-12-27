@@ -170,8 +170,8 @@ vec3 before(vec3 w){
   vec2 uv = q.xy / q.w * .5 + .5;
   return vec3(uv, q.w - textureLod(uPastFar, uv, 0.).g);
 }
-/** Follows a ray through the last picture. The colour that it meets, and how sure that is. */
-vec4 inPast(vec3 at, vec3 ray){
+/** Follows a ray through the last picture. The colour that it meets, and how sure that is. The further away, the softer, as much as soft says. */
+vec4 inPast(vec3 at, vec3 ray, float soft){
   float t = uStride.x, wide = uStride.x, found = 0.;
   // The ray passes behind something between these two.
   vec2 span = vec2(0.);
@@ -194,8 +194,13 @@ vec4 inPast(vec3 at, vec3 ray){
   vec2 hit = last.xy;
   // Far behind the surface even now: the ray went past an edge and met nothing. That fades out, or edges are ragged.
   found *= 1. - smoothstep(.12, .7, last.z);
+  // The ray ends after about 90 first steps. It fades before that.
+  float far = span.y / max(uStride.x, .0001);
+  found *= 1. - .8 * soft * smoothstep(25., 85., far);
   vec2 e = abs(hit - .5);
-  return vec4(min(textureLod(uPast, hit, 0.).rgb, 6.), found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
+  // Lamps and windows are much brighter than white. Without a limit their edges stay hard, however soft they are.
+  vec3 c = textureLod(uPast, hit, soft * (1. + log2(1. + far * .12))).rgb;
+  return vec4(min(c, mix(6., 1.8, soft)), found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
 }
 #endif
 `;
@@ -207,6 +212,7 @@ const LIT = /* glsl */ `
   vec3 v = normalize(cameraPosition - vWPos);
   vec3 l = directionalLights[0].direction * mat3(viewMatrix);
   vec3 sun = directionalLights[0].color;
+  vec3 even_ = n;
   n = bumped(n, vWPos, relief);
   vec3 albedo = diffuseColor.rgb;
   // Rain darkens what lies open to the sky, and leaves a film of water on it.
@@ -254,13 +260,14 @@ const LIT = /* glsl */ `
   float grey_ = dot(seen_, vec3(.3, .59, .11));
   seen_ = mix(seen_, vec3(grey_), .4 * coat * (1. - glassy) * (1. - uNight));
   #if defined(TOWN) && defined(PUDDLES)
-    // Standing water shows the houses and lamps around it.
-    if (pool_ > .01) {
+    // Standing water shows the houses and lamps around it. So does the film of rain between the puddles, only fainter.
+    float shows_ = max(pool_, .5 * sheet_);
+    if (shows_ > .01) {
       // Rings shake that picture only a little, or it would fall to pieces.
-      vec3 still_ = reflect(-v, normalize(n + tilt * .07));
-      vec4 town = inPast(vWPos + vec3(0., .05, 0.), vec3(still_.x, abs(still_.y), still_.z));
-      seen_ *= 1. - town.a * pool_;
-      sum += town.rgb * town.a * pool_ * (.3 + .6 * edge_);
+      vec3 still_ = reflect(-v, normalize(even_ + tilt * .07));
+      vec4 town = inPast(vWPos + vec3(0., .05, 0.), vec3(still_.x, abs(still_.y), still_.z), 1.);
+      seen_ *= 1. - town.a * shows_;
+      sum += town.rgb * town.a * shows_ * (.3 + .6 * edge_);
     }
   #endif
   sum += seen_ * mix(1., min(grey_ * grey_ * 1.5, mix(.8, 1.6, clear_)), coat * (1. - uNight)) * shown * open * mix(1., .34, uNight);
@@ -317,7 +324,7 @@ function relight(s: Shader, head: string): void {
 const LOCALS = /* glsl */ `
 vec3 glowOut = vec3(0.);
 vec3 stuff = vec3(.85, 0., 0.), tilt = vec3(0.);
-float glassy = 0., relief = 0., through = 0., high = 0., pool_ = 0., soak = 0.;
+float glassy = 0., relief = 0., through = 0., high = 0., pool_ = 0., sheet_ = 0., soak = 0.;
 `;
 
 /** Buildings, vehicles, people, trees. */
@@ -449,18 +456,21 @@ function ground(s: Shader): void {
     damp_ = clamp(damp_, 0., .8);
     // Water stands in the hollows.
     pool_ = smoothstep(.83 - .3 * uWet, .93 - .3 * uWet, low_) * smoothstep(.05, .2, uWet);
+    // Below this it is only the dew of the night.
+    sheet_ = smoothstep(.5, .9, uWet);
     c *= (1. - .3 * damp_) * (1. - .4 * pool_);
     stuff = mix(vec3(mix(.62, .16, damp_), 0., .12 + .5 * damp_), vec3(.04, 0., .95), pool_);
-    tilt.xz += rings(p, uTime) * pool_ * smoothstep(.06, .02, px) * .14;
+    if (uRain * pool_ > 0.) tilt.xz += rings(p, uTime) * pool_ * smoothstep(.06, .02, px) * .14;
   } else if (k == 4 || k == 6 || k == 7) {
     // Joints are grooves between slabs that are not quite level.
     relief = .07 * dot(c, vec3(.33)) * fine;
     float low_ = vnoise(p * .31 + 2.) * .75 + .25 * vnoise(p * 1.1);
     pool_ = smoothstep(.91 - .3 * uWet, 1.01 - .3 * uWet, low_) * smoothstep(.05, .2, uWet) * (1. - white);
+    sheet_ = smoothstep(.5, .9, uWet) * (1. - white);
     relief *= 1. - pool_;
     c *= (1. - .22 * uWet) * (1. - .3 * pool_);
     stuff = mix(vec3(mix(.66, .3, uWet), 0., .06 + .4 * uWet), vec3(.04, 0., .95), pool_);
-    tilt.xz += rings(p, uTime) * pool_ * smoothstep(.06, .02, px) * .14;
+    if (uRain * pool_ > 0.) tilt.xz += rings(p, uTime) * pool_ * smoothstep(.06, .02, px) * .14;
   } else if (k == 8) relief = .25 * dot(c, vec3(.33)) * near_;
   if ((k == 1 || k == 8) && vWPos.y < ${(WATER + 0.5).toFixed(2)}) {
     // Waves have just been here: dark and shining sand.
@@ -523,12 +533,13 @@ function water(s: Shader): void {
   r.y = abs(r.y) + .02;
   float f = .07 + .9 * pow(1. - max(dot(n, v), 0.), 4.);
   // Drops only touch what the sky shows in it: sparkle on their rings would be snow on a screen.
-  vec2 drop_ = rings(vPat, uTime) * .16 * near_ * smoothstep(.12, .04, wide_);
+  vec2 drop_ = vec2(0.);
+  if (uRain > 0.) drop_ = rings(vPat, uTime) * .16 * near_ * smoothstep(.12, .04, wide_);
   vec3 up = skyward(normalize(r + vec3(drop_.x, 0., drop_.y)), .12 + .3 * frozen) * (1. + .5 * (drop_.x + drop_.y));
   #ifdef TOWN
     // Boats, quays and houses, from the picture before this one. Only slow waves bend it, small ones would tear it to shreds.
     vec2 bend = (vec2(vnoise(vPat * .8 + uTime * .3), vnoise(vPat * .8 - uTime * .26 + 7.)) - .5) * .12 * near_;
-    vec4 town = inPast(vWPos, reflect(-v, normalize(vec3(bend.x, 1., bend.y))));
+    vec4 town = inPast(vWPos, reflect(-v, normalize(vec3(bend.x, 1., bend.y))), .3);
     up = mix(up, town.rgb, town.a);
     f = mix(f, .42, town.a);
   #endif
