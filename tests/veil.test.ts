@@ -2,7 +2,6 @@
 import { expect, test } from 'vitest';
 import { buildModel } from '../src/render/geometry';
 import { ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
-import { PORT } from '../src/sim/lens';
 import { START_RADIUS } from '../src/sim/rules';
 
 const veils = Object.fromEntries(ARCHETYPES.map((a) => [a.key, buildModel(a.key).veil])) as Record<ArchKey, ReturnType<typeof buildModel>['veil']>;
@@ -12,7 +11,7 @@ if (process.env['VEILS']) console.table(Object.fromEntries(ARCHETYPES.map((a) =>
 const thin: ArchKey[] = ['lamp', 'signal', 'sign', 'gate', 'fence', 'swing', 'bike', 'hydrant', 'postbox', 'bin', 'bench', 'person', 'jogger', 'worker', 'reveller'];
 
 test.each(thin)('%s never becomes see-through', (key) => {
-  expect(veils[key].behind * (1 + PORT.grow)).toBeLessThan(START_RADIUS);
+  expect(veils[key].behind).toBeLessThan(START_RADIUS);
   expect(veils[key].over).toBeLessThan(START_RADIUS);
 });
 

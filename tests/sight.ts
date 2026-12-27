@@ -5,11 +5,13 @@
  */
 import { Quaternion, Vector3 } from 'three';
 import { buildModel } from '../src/render/geometry';
+import { bulkOf, Curtain, type Bulk } from '../src/render/curtain';
 import type { Veil } from '../src/render/veil';
 import { ARCHETYPES } from '../src/sim/archetypes';
 import { Lens } from '../src/sim/lens';
 import { along } from '../src/sim/plan/shape';
-import { World, type Obj } from '../src/sim/world';
+import { World, type Chunk, type Obj } from '../src/sim/world';
+import { CH } from '../src/sim/terrain';
 import { hillTown, linesAround, mountain } from './places';
 
 /** One point of a surface, with everything the shader knows about it. All of it in metres, in the world. */
@@ -20,6 +22,8 @@ export interface Spot {
   /** Height above the land right there. */
   high: number;
   veil: Veil;
+  /** How far this thing is open, 0 to 1, see curtain.ts. */
+  open: number;
 }
 
 export interface Scene {
@@ -41,6 +45,7 @@ interface Shape {
   mid: Vector3;
   radius: number;
   veil: Veil;
+  bulk: Bulk;
 }
 
 const shapes = new Map<number, Shape>();
@@ -60,7 +65,7 @@ function shape(id: number): Shape {
   }
   geometry.computeBoundingBox();
   const { min, max } = geometry.boundingBox!;
-  s = { tris, nor, lo: min.clone(), hi: max.clone(), mid: min.clone().add(max).multiplyScalar(0.5), radius: min.distanceTo(max) / 2, veil };
+  s = { tris, nor, lo: min.clone(), hi: max.clone(), mid: min.clone().add(max).multiplyScalar(0.5), radius: min.distanceTo(max) / 2, veil, bulk: bulkOf(tris) };
   shapes.set(id, s);
   return s;
 }
@@ -155,8 +160,12 @@ export interface Seen {
   sliced: number;
   /** Share of the walk with a wall in the way: more than a third of the picture is taken by things nearer than half of the way to the hole. */
   walled: number;
-  /** Share of the picture where something is cut open. */
+  /** Share of the picture where something is cut open, share of the walk with any of that, and the same while nothing covered the hole. */
   opened: number;
+  shown: number;
+  idle: number;
+  /** Times per minute that the curtain opens a thing again less than two seconds after it was closed. */
+  flips: number;
   /** Fastest camera, seen from the hole, in metres per second, and how much of that changes at most in a second. */
   pace: number;
   jolt: number;
@@ -182,12 +191,15 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
   const hole = { x: x0, z: z0, r, vx: 0, vz: 0 };
   lens.cut(hole);
   lens.follow(hole, 0, aspect);
-  const out: Seen = { walk: walk.name, hole: 0, ring: 0, lost: 0, inside: 0, within: 0, sliced: 0, walled: 0, opened: 0, pace: 0, jolt: 0, nod: 0, steps: 0, worst: { x: 0, z: 0, hidden: -1 } };
+  const out: Seen = { walk: walk.name, hole: 0, ring: 0, lost: 0, inside: 0, within: 0, sliced: 0, walled: 0, opened: 0, shown: 0, idle: 0, flips: 0, pace: 0, jolt: 0, nod: 0, steps: 0, worst: { x: 0, z: 0, hidden: -1 } };
   let things: Thing[] = [];
   let gathered: [number, number] = [Infinity, 0];
   let next = 0;
   let before = [lens.x - hole.x, lens.y, lens.z - hole.z, lens.pitch];
   let pace: number[] | null = null;
+  const curtain = new Curtain((o) => shape(o.arch.id));
+  /** When each thing was last open. */
+  const lately = new Map<Obj, number>();
   for (let s = 0; s < total; s += speed * DT) {
     const [x, z, dx, dz] = along(walk.pts, s);
     Object.assign(hole, { x, z, vx: dx * speed, vz: dz * speed });
@@ -199,6 +211,13 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     out.nod = Math.max(out.nod, (Math.abs(v[3]!) * 180) / Math.PI);
     before = now;
     pace = v;
+    const draw = (): void => curtain.update([{ cx: Math.floor(x / CH), cz: Math.floor(z / CH), objs: things.map((t) => t.o) } as unknown as Chunk], world.land, lens, hole, DT);
+    if (things.length > 0) draw();
+    for (const { o, open } of curtain.panes) {
+      const gap = s / speed - (lately.get(o) ?? -9);
+      if (gap > 2 * DT && gap < 2) out.flips++;
+      if (open > 0) lately.set(o, s / speed);
+    }
     if (s < next) continue;
     next += STEP;
     out.steps++;
@@ -208,6 +227,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     }
     // What the hole is on top of and can swallow is gone by now.
     things = things.filter((t) => t.o.need > r || Math.hypot(t.o.x - x, t.o.z - z) > r + t.o.reach);
+    if (out.steps === 1) draw();
     const lift = world.land.surface(x, z);
     const eye = new Vector3(lens.x, lens.y, lens.z);
     const at: Scene = { eye, hole: { x, z, r }, lift };
@@ -223,7 +243,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
         cast(t, eye, to, false, (m) => {
           if (m < near || m > 0.9999) return;
           q.copy(eye).lerp(to, m);
-          const kept = 1 - rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil }, at);
+          const kept = 1 - rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o) }, at);
           // The screen has the same pattern everywhere, so what is behind another screen does not make it denser.
           light = Math.min(light, 1 - kept);
           cut = Math.max(cut, 1 - kept);
@@ -274,23 +294,41 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     if (hidden > 0.5) out.lost++;
     if (hidden > out.worst.hidden) out.worst = { x: Math.round(x), z: Math.round(z), hidden };
 
+    /** Does anything at all stand between the camera and the hole? */
+    const covered = (): boolean => {
+      let hit = false;
+      for (let k = 0; k < 9; k++) {
+        const a = (k * Math.PI) / 4;
+        const rad = k < 8 ? r * 0.95 : 0;
+        target.set(x + Math.cos(a) * rad, lift + 0.1, z + Math.sin(a) * rad);
+        for (const t of things) cast(t, eye, target, false, () => void (hit = true));
+      }
+      return hit;
+    };
+
     // The picture as a whole: 7 by 7 rays.
     let close = 0;
     let sliced = false;
     let nearest = Infinity;
+    let any = false;
     for (let i = 0; i < 7; i++) {
       for (let j = 0; j < 7; j++) {
         const u = ((i - 3) / 3.05) * half * aspect;
         const w = ((j - 3) / 3.05) * half;
         // One metre of depth, then as far as the hole.
         target.set(u, w * Math.cos(lens.pitch) - Math.sin(lens.pitch), -w * Math.sin(lens.pitch) - Math.cos(lens.pitch)).multiplyScalar(lens.dist).add(eye);
-        const [, any] = look(target);
-        if (any * lens.dist < depth) sliced = true;
+        const [, wall] = look(target);
+        if (wall * lens.dist < depth) sliced = true;
         const [, first, cut] = look(target, 0.12);
         out.opened += cut / 49;
+        if (cut > 0.3) any = true;
         nearest = Math.min(nearest, first);
         if (first < 0.5) close++;
       }
+    }
+    if (any) {
+      out.shown++;
+      if (!covered()) out.idle++;
     }
     if (close > 49 / 3) out.walled++;
     if (sliced || eye.y - world.land.surface(eye.x, eye.z) < depth) out.sliced++;
@@ -300,7 +338,8 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
       if (nearest < 0.3) out.inside++;
     }
   }
-  for (const k of ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened'] as const) out[k] /= out.steps;
+  for (const k of ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'shown', 'idle'] as const) out[k] /= out.steps;
+  out.flips /= total / speed / 60;
   return out;
 }
 
