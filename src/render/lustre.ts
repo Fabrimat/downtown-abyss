@@ -815,7 +815,7 @@ export class Lustre {
     // Four samples of colour and depth, and both once more in the end.
     n += px * (4 * 8 + 8);
     for (const c of this.corners) n += c.width * c.height * 4;
-    if (this.level > 1) n += this.past.width * this.past.height * 4;
+    if (this.level > 1) n += this.past.width * this.past.height * 4 * 1.33;
     for (const g of this.glow) n += g.width * g.height * 4;
     return Math.round(n);
   }
