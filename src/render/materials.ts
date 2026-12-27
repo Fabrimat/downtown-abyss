@@ -950,6 +950,9 @@ export function applyLook(look: LookColours): void {
   shared.uAbyss.value.set(look.strata[4]).multiplyScalar(0.55);
 }
 
+/** Colour of eyelids: the soil they are made of, with some of the glow from below. */
+export const LID = 'mix(uStrata[3], uGlow, .42)';
+
 /** Inside of the shaft: soil layers, pipes and whatever lives further down. `GAP` is for the small openings. */
 export function shaftMaterial(gap = false): ShaderMaterial {
   return new ShaderMaterial({
@@ -1061,10 +1064,15 @@ void main(){
     // Pups have eyes, on the wall that faces the camera.
     vec2 e = vec2((abs(a + 1.5708) - .42) * .95, (depth - .34) * 2.2);
     float shut = smoothstep(.96, 1., sin(uTime * 1.7 + vAxis.w * 2.));
-    e.y *= 1. + shut * 8.;
     float d = length(e);
-    c = mix(c, vec3(1., .96, .8), smoothstep(.27, .24, d));
-    c = mix(c, vec3(.08, .05, .14), smoothstep(.14, .11, length(e + vec2(0., -.05))));
+    vec3 look = mix(vec3(1., .96, .8), vec3(.08, .05, .14), smoothstep(.14, .11, length(e + vec2(0., -.05))));
+    // Lids from above and below, that meet in a line a little below the middle.
+    float bow = sqrt(max(0., 1. - e.x * e.x / .073));
+    float line = mix(-.3, .1, shut) * bow;
+    float over = max(smoothstep(line + .01, line - .01, e.y), smoothstep(-.01, .01, e.y - mix(.3, .1, shut) * bow));
+    look = mix(look, ${LID}, over);
+    look = mix(look, vec3(.08, .05, .14), smoothstep(.035, .015, abs(e.y - line)) * smoothstep(.1, .4, shut));
+    c = mix(c, look, smoothstep(.27, .24, d));
   }
 #endif
   gl_FragColor = vec4(c, 1.);
