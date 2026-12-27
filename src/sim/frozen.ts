@@ -38,6 +38,8 @@ export interface Frozen {
   /** Operations so far, and whether one was on. */
   wave: number;
   siege: boolean;
+  /** Corks it had got in. */
+  hits: number;
   meals: number;
   downs: number;
   corks: number;
@@ -145,6 +147,9 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (!isMode(mode)) return null;
   // Far beyond any run. A place further out would only keep the page busy.
   if (!NUMBERS.every((k) => finite(f[k]) && (Math.abs(f[k]) <= 1e6 || LARGE.has(k)) && (f[k] >= 0 || SIGNED.has(k))) || !FLAGS.every((k) => typeof f[k] === 'boolean')) return null;
+  // Not there in runs from before the operation could end one.
+  const hits = f['hits'] ?? 0;
+  if (!finite(hits) || hits < 0 || hits > 99) return null;
   const { dice, waits, counts, owned, choice, trail, taken, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
@@ -158,5 +163,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

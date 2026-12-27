@@ -99,6 +99,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
+  /** Operation Cork ended it. */
+  corked: boolean;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -198,6 +200,9 @@ export class Ui {
   private readonly plan = el('div', 'plan');
   private readonly planBites = el('span', 'plan-bites');
   private readonly planTime = el('span');
+  /** Only where the operation can end the run: hits so far, and what to do now. */
+  private readonly planHits = el('span');
+  private readonly planDo = el('strong', 'plan-do');
   private readonly tug = el('div', 'tug');
   private readonly tugFill = el('i');
   private readonly tugTime = el('i');
@@ -297,7 +302,7 @@ export class Ui {
     this.file.type = 'button';
     // Touches go through to the steering, which sorts out the calm taps. This is for everything else.
     this.file.addEventListener('click', () => this.actions.department());
-    this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime);
+    this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime, this.planHits, this.planDo);
     this.tug.append(this.say(el('strong'), 'hud.pull'),el('div', 'gauge', this.tugFill), el('div', 'gauge slim', this.tugTime));
     this.alarm.append(this.alarmText, this.alarmCount);
     this.grantSlip.hidden = true;
@@ -531,6 +536,7 @@ export class Ui {
     if (this.shown['plan'] !== String(on)) {
       this.shown['plan'] = String(on);
       this.hud.classList.toggle('besieged', on);
+      this.hud.classList.toggle('decisive', on && siege.limit > 0);
     }
     if (on) {
       const key = `${siege.bites}/${siege.need}`;
@@ -543,6 +549,15 @@ export class Ui {
         this.shown['budget'] = time;
         this.planTime.replaceChildren(...marked(t('hud.budget', { time })).filter((c) => c !== null));
       }
+      const { hits, limit } = siege;
+      const hit = limit > 0 ? t('hud.corked', { n: hits, all: limit }) : '';
+      if (this.shown['corked'] !== hit) {
+        this.shown['corked'] = hit;
+        this.planHits.replaceChildren(...marked(hit).filter((c) => c !== null));
+        this.planHits.classList.toggle('last', limit > 0 && hits >= limit - 1);
+      }
+      const todo = limit > 0 ? t(`hud.do_${air.todo}`) : '';
+      if (this.shown['todo'] !== todo) this.planDo.textContent = this.shown['todo'] = todo;
     }
     const tug = lid.phase === 'tug';
     this.tug.classList.toggle('on', tug);
@@ -1335,7 +1350,7 @@ export class Ui {
     const steps = el('ol', 'levels');
     for (const n of [1, 2, 3, 4, 5] as const) {
       const now = n === level;
-      const row = el('li', now ? 'now' : n <= level ? 'past' : '', el('span', `stamp${n <= level ? ' on' : ''}`, String(n)), el('div', '', el('strong', '', t(`casefile.step_${n}`)), now ? el('em', '', t('casefile.here')) : null, el('p', '', t(`casefile.step_${n}_note`))));
+      const row = el('li', now ? 'now' : n <= level ? 'past' : '', el('span', `stamp${n <= level ? ' on' : ''}`, String(n)), el('div', '', el('strong', '', t(`casefile.step_${n}`)), now ? el('em', '', t('casefile.here')) : null, el('p', '', t(n === 5 && air.plugging ? 'casefile.step_5_plug' : `casefile.step_${n}_note`))));
       if (now) row.setAttribute('aria-current', 'true');
       steps.append(row);
     }
@@ -1429,7 +1444,7 @@ export class Ui {
       el(
         'div',
         'slip report',
-        el('h2', '', lettering(t(modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'))),
+        el('h2', '', lettering(t(i.corked ? 'over.title_corked' : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'))),
         el('p', 'total', number(i.score)),
         el('p', 'rank', rank),
         el('p', 'epitaph', t(i.epitaph)),

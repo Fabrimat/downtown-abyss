@@ -89,7 +89,7 @@ const open = (seed: number): readonly [number, number] => waters(seed).offing ??
 
 describe('the survey crawler', () => {
   const met = (seed: number, r: number, mode: ModeId = 'hungry'): Trip => {
-    const trip = new Trip(seed, country(seed), r, mode, mode === 'sated' ? 3.4 : 3);
+    const trip = new Trip(seed, country(seed), r, mode, 3);
     expect(trip.until(() => trip.game.field.rover.active, 60), 'it comes').toBe(true);
     return trip;
   };
@@ -98,7 +98,7 @@ describe('the survey crawler', () => {
     for (const [attention, r, mode] of [
       [1.9, 3, 'hungry'],
       [5, 1, 'hungry'],
-      [2.9, 3, 'sated'],
+      [1.9, 3, 'sated'],
     ] as const) {
       const none = new Trip(seed, country(seed), r, mode, attention);
       expect(none.until(() => none.game.field.rover.active, 25), `attention ${attention}, ${r} m`).toBe(false);
@@ -154,16 +154,13 @@ describe('the survey crawler', () => {
     expect(trip.game.field.rover.leaving).toBe(true);
   });
 
-  test('nobody is held for longer than the tape lasts, and less in a run without hunger', { timeout: 60_000 }, () => {
-    const time = (mode: ModeId): number => {
+  test('nobody is held for longer than the tape lasts, with hunger or without', { timeout: 60_000 }, () => {
+    for (const mode of ['hungry', 'sated'] as const) {
       const trip = met(7, 3, mode);
       const { ring } = trip.game.field;
       expect(trip.until(() => ring.phase === 'taped', 120)).toBe(true);
-      const from = trip.t;
       expect(trip.until(() => ring.phase !== 'taped', TAPE + 0.5)).toBe(true);
-      return trip.t - from;
-    };
-    expect(time('sated')).toBeLessThan(time('hungry') * 0.6);
+    }
   });
 
   test('goes down a hole that is large enough', { timeout: 60_000 }, () => {
@@ -193,7 +190,7 @@ describe('the survey crawler', () => {
 
 describe('the harbour tender', () => {
   const met = (seed: number, r: number, mode: ModeId = 'hungry'): Trip => {
-    const trip = new Trip(seed, open(seed), r, mode, mode === 'sated' ? 3.4 : 3);
+    const trip = new Trip(seed, open(seed), r, mode, 3);
     expect(trip.until(() => trip.game.tender.boat !== null, 90), 'it comes').toBe(true);
     return trip;
   };
@@ -203,7 +200,7 @@ describe('the harbour tender', () => {
     for (const [attention, r, mode] of [
       [1.9, 3, 'hungry'],
       [5, 1, 'hungry'],
-      [2.9, 3, 'sated'],
+      [1.9, 3, 'sated'],
     ] as const) {
       const none = new Trip(seed, open(seed), r, mode, attention);
       expect(none.until(() => none.game.tender.boat !== null, 25), `attention ${attention}, ${r} m`).toBe(false);

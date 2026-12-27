@@ -4,7 +4,8 @@
  * can drag the helicopter down with it.
  *
  * At attention 5 the same machinery becomes Operation Cork: a heavy carrier with a plug that
- * is wider than the hole. It has to be bitten to pieces, or outlasted.
+ * is wider than the hole. It has to be bitten to pieces, or outlasted. In a mode where it can plug
+ * the hole for good, every cork that hits is one step closer to the end of the run.
  */
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import type { Rng } from '../core/rng';
@@ -61,7 +62,10 @@ export interface AirHooks {
   siege(event: SiegeEvent): void;
 }
 
-export type SiegeEvent = 'warn' | 'start' | 'won' | 'held';
+export type SiegeEvent = 'warn' | 'start' | 'won' | 'held' | 'lost';
+
+/** What the player should do about the operation right now. */
+export type Todo = 'move' | 'dodge' | 'bite' | 'pull';
 
 export const LID_AIM = 1.9;
 export const LID_FALL = 0.45;
@@ -81,6 +85,10 @@ export const WARNING = 6;
 export const BUDGET = 75;
 export const TRUCE_WON = 80;
 export const TRUCE_HELD = 35;
+/** Corks that plug the hole for good, in the first operation of a run, the second and so on. The last one stays. */
+export const LIMITS = [5, 4, 3] as const;
+/** Such a cork comes down where the hole is heading. Seconds to turn away from it, for the same operations. */
+const SETTLED = [1.75, 1.5, 1.3] as const;
 /** From here on the attention counts as 5. */
 export const FULL_ATTENTION = 4.9;
 /** Seconds without a helicopter after a run has been taken up again. */
@@ -94,7 +102,9 @@ export const craftReach = (r: number, big: boolean): number => craftScale(r, big
 export class Airlift {
   readonly heli = { active: false, big: false, x: 0, z: 0, y: 60, yaw: 0, cooldown: 6 };
   readonly lid: Lid = { phase: 'idle', x: 0, z: 0, r: 1, t: 0, big: false, hx: 0, hy: 40, hz: 0, ready: 1, fresh: false };
-  readonly siege = { phase: 'none' as 'none' | 'warn' | 'on', t: 0, bites: 0, need: 3, wave: 0 };
+  readonly siege = { phase: 'none' as 'none' | 'warn' | 'on', t: 0, bites: 0, need: 3, wave: 0, hits: 0, limit: 0 };
+  /** Can the operation plug the hole for good? Then `siege.limit` is the number of hits that does it, otherwise it is 0. */
+  plugging = false;
   /** 0 to 1: how far the helicopter has been dragged down. */
   strain = 0;
   /** Seconds in which the Department leaves the hole alone. */
@@ -106,6 +116,8 @@ export class Airlift {
   private gulping = false;
   /** Attention has been at 5, and the operation starts as soon as the lid is out of the way. */
   private pending = false;
+  /** Hits of an operation that was on when the run was put away. */
+  private carried = 0;
   private readonly from = { x: 0, y: 0, z: 0 };
   /** Something the pilot takes for the hole. */
   bait: Target | null = null;
@@ -118,16 +130,19 @@ export class Airlift {
     private readonly hooks: AirHooks,
   ) {}
 
-  /** How far the Department has got, for a run that is put away. An operation that was on begins again. */
-  freeze(): { truce: number; wave: number; siege: boolean } {
-    return { truce: this.truce, wave: this.siege.wave - (this.siege.phase === 'none' ? 0 : 1), siege: this.final };
+  /** How far the Department has got, for a run that is put away. An operation that was on begins again, but its hits stay. */
+  freeze(): { truce: number; wave: number; siege: boolean; hits: number } {
+    const { siege } = this;
+    const on = siege.phase !== 'none';
+    return { truce: this.truce, wave: siege.wave - (on ? 1 : 0), siege: this.final, hits: on ? siege.hits : this.carried };
   }
 
   /** The other way round. Whoever comes back gets a moment to look around first. */
-  thaw(s: { truce: number; wave: number; siege: boolean }): void {
+  thaw(s: { truce: number; wave: number; siege: boolean; hits: number }): void {
     this.truce = s.truce;
     this.siege.wave = s.wave;
     this.pending = s.siege;
+    this.carried = s.hits;
     this.grounded = WELCOME;
   }
 
@@ -176,6 +191,9 @@ export class Airlift {
       siege.t = WARNING;
       siege.bites = 0;
       siege.need = Math.min(5, 3 + siege.wave);
+      siege.limit = this.plugging ? LIMITS[Math.min(siege.wave, LIMITS.length - 1)]! : 0;
+      siege.hits = Math.min(this.carried, Math.max(0, siege.limit - 1));
+      this.carried = 0;
       siege.wave++;
       this.hooks.siege('warn');
     } else if (siege.phase === 'warn') {
@@ -232,6 +250,12 @@ export class Airlift {
     return this.lid.phase === 'rest' ? this.obj : null;
   }
 
+  /** The best thing to do while the operation is on. */
+  get todo(): Todo {
+    const { phase } = this.lid;
+    return phase === 'aim' || phase === 'fall' ? 'dodge' : phase === 'rest' ? 'bite' : phase === 'tug' ? 'pull' : 'move';
+  }
+
   /** Is the Department going all in, or about to? */
   get final(): boolean {
     return this.pending || this.siege.phase !== 'none';
@@ -270,6 +294,19 @@ export class Airlift {
     if (mx * mx + mz * mz > 1e-5) heli.yaw = Math.atan2(mx, mz);
   }
 
+  /** Seconds before it lands that the circle of a cork that counts stops following the hole. */
+  private get settled(): number {
+    return SETTLED[Math.min(this.siege.wave, SETTLED.length) - 1]!;
+  }
+
+  /** Moves the circle towards where the hole will be if it goes on like this for `lead` seconds. */
+  private aim(h: Target, lead: number, share: number): void {
+    const { lid } = this;
+    const at = this.bait ?? h;
+    lid.x += (at.x + at.vx * lead - lid.x) * share;
+    lid.z += (at.z + at.vz * lead - lid.z) * share;
+  }
+
   private work(dt: number, h: Target, leaving: boolean, gulping: boolean): void {
     const { heli, lid, siege } = this;
     if (lid.phase === 'idle') {
@@ -280,14 +317,13 @@ export class Airlift {
       if (heli.cooldown > 0 || leaving || lid.ready < 1) return;
       lid.phase = 'aim';
       lid.t = heli.big ? Math.max(1.5, 2.1 - 0.2 * siege.wave) : LID_AIM;
-      const at = this.bait ?? h;
-      lid.x = at.x + at.vx * 0.6;
-      lid.z = at.z + at.vz * 0.6;
+      this.aim(h, siege.limit > 0 ? this.settled : 0.6, 1);
       this.hooks.lidAim(lid);
       return;
     }
     lid.t -= dt;
     if (lid.phase === 'aim') {
+      if (lid.big && siege.limit > 0 && lid.t + LID_FALL > this.settled) this.aim(h, this.settled, damp(8, dt));
       this.hang();
       if (lid.t > 0) return;
       lid.phase = 'fall';
@@ -334,7 +370,7 @@ export class Airlift {
   }
 
   private land(h: Target, gulping: boolean): void {
-    const { lid } = this;
+    const { lid, siege } = this;
     const d = Math.hypot(lid.x - h.x, lid.z - h.z);
     let hit = d < h.r * (lid.big ? 1.1 : 0.95);
     if (hit && !gulping) {
@@ -353,8 +389,18 @@ export class Airlift {
         this.hooks.lidLanded(lid, 'caught');
         return this.bite(2);
       }
+      if (hit && siege.limit > 0) siege.hits++;
       this.hooks.lidLanded(lid, hit ? 'hit' : 'miss');
-      if (hit) return this.rewind(2.6, false);
+      if (hit) {
+        if (siege.limit === 0 || siege.hits < siege.limit) return this.rewind(2.6, false);
+        // This one stays where it is.
+        lid.x = lid.hx = h.x;
+        lid.z = lid.hz = h.z;
+        lid.hy = 0;
+        lid.phase = 'rest';
+        lid.t = LID_REST;
+        return this.hooks.siege('lost');
+      }
       lid.phase = 'rest';
       lid.t = LID_REST;
       lid.hy = 0;
