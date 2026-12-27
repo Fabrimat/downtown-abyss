@@ -750,7 +750,9 @@ export class Ui {
     if (!this.hud.hidden) return;
     const { hud } = this;
     hud.classList.add('warm');
+    // Nobody is to reach or hear it yet, also where a browser does not know `inert`.
     hud.inert = true;
+    hud.setAttribute('aria-hidden', 'true');
     hud.hidden = false;
     let left = 3;
     const next = (): void => {
@@ -766,6 +768,7 @@ export class Ui {
   private cool(): void {
     this.hud.classList.remove('warm');
     this.hud.inert = false;
+    this.hud.removeAttribute('aria-hidden');
   }
 
   showHud(on: boolean): void {
