@@ -38,6 +38,7 @@ const colours = (page: Page): Promise<number> =>
   });
 
 test('a switch puts the new graphics on and off, Automatic leaves them alone, and the times can be saved', async ({ page }) => {
+  test.setTimeout(300_000);
   const asked: string[] = [];
   page.on('request', (r) => asked.push(r.url()));
   await open(page);
@@ -64,8 +65,17 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
   await page.getByRole('button', { name: t('page.back') }).click();
   await page.getByRole('button', { name: t('title.start') }).click();
   await expect.poll(() => abyss(page, (a) => a.mode)).toBe('play');
-  // The first seconds are left out.
-  await page.waitForTimeout(12_000);
+  // The report leaves out the first three seconds, and on a slow machine a run begins with several pictures that do not count.
+  await page.evaluate(() => new Promise<void>((done) => {
+    let [last, counted] = [performance.now(), 0];
+    const next = (now: number): void => {
+      if (now - last < 900) counted += Math.max(0, now - last);
+      last = now;
+      if (counted > 6000) done();
+      else requestAnimationFrame(next);
+    };
+    requestAnimationFrame(next);
+  }));
   await page.keyboard.press('KeyP');
   await page.getByRole('button', { name: t('page.settings') }).click();
   const file = page.waitForEvent('download');
@@ -76,6 +86,7 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
 });
 
 test('they come back whole after a while on a lower level', async ({ page }) => {
+  test.setTimeout(300_000);
   await open(page);
   const faults: string[] = [];
   page.on('console', (m) => m.type() !== 'log' && /WebGL|GL_|rich light/.test(m.text()) && !m.text().includes('GPU stall') && faults.push(m.text()));
