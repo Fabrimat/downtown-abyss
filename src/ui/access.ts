@@ -52,8 +52,11 @@ export function keyLines(s: Settings, commit: () => void, click: () => void): HT
       b.classList.remove('waits');
     }
   };
+  /** Ends the question that is open. */
+  let cancel = (): void => undefined;
   /** Waits for a key, until there is one or the focus goes elsewhere. */
   const ask = (act: Act, b: HTMLButtonElement): void => {
+    cancel();
     const done = (): void => {
       window.removeEventListener('keydown', got, true);
       b.removeEventListener('blur', done);
@@ -74,7 +77,7 @@ export function keyLines(s: Settings, commit: () => void, click: () => void): HT
         done();
       } else said.textContent = t('keys.taken');
     };
-    refresh();
+    cancel = done;
     b.textContent = t('keys.press');
     b.classList.add('waits');
     said.textContent = t('keys.press');

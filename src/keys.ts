@@ -9,9 +9,9 @@ export type Keys = Record<Act, string>;
 export const USUAL_KEYS: Readonly<Keys> = { up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD', gulp: 'Space', map: 'KeyM', case: 'KeyC', pause: 'KeyP' };
 const ALWAYS: Readonly<Record<string, Act>> = { ArrowUp: 'up', ArrowLeft: 'left', ArrowDown: 'down', ArrowRight: 'right', Space: 'gulp', Escape: 'pause' };
 
-/** Those with a meaning of their own, here or in the browser, stay what they are. */
+/** Those with a meaning of their own, here or in the browser, stay what they are. F is for full screen. */
 export const usable = (code: string): boolean =>
-  code !== '' && (code === 'Space' || !(code in ALWAYS)) && !/^(Tab|Enter|NumpadEnter|F\d+|(Meta|Control|Alt|Shift|OS)(Left|Right)|CapsLock|NumLock|ContextMenu|Unidentified)$/.test(code);
+  code !== '' && (code === 'Space' || !(code in ALWAYS)) && !/^(KeyF|Tab|Enter|NumpadEnter|F\d+|(Meta|Control|Alt|Shift|OS)(Left|Right)|CapsLock|NumLock|ContextMenu|Unidentified)$/.test(code);
 
 export function actOf(code: string, keys: Keys): Act | null {
   return ACTS.find((a) => keys[a] === code) ?? ALWAYS[code] ?? null;
@@ -27,12 +27,17 @@ export function onMap(code: string, keys: Keys): { act: Act | null; code: string
 /** One of the player's own choice, or Space: not an arrow and not Escape. */
 export const isOwn = (code: string): boolean => code === 'Space' || !(code in ALWAYS);
 
+/** For what has lost its key to the gulp: one more than can be taken. */
+const SPARE = [...Object.values(USUAL_KEYS).filter((k) => k !== 'Space'), 'KeyE', 'KeyQ'];
+
 /** Gives a key to something. Whatever had it before gets the other one in exchange. */
 export function assign(keys: Keys, act: Act, code: string): boolean {
-  if (!usable(code)) return false;
+  // Space presses the button that has the focus. With another meaning it would do both.
+  if (!usable(code) || (code === 'Space' && act !== 'gulp')) return false;
   const other = ACTS.find((a) => keys[a] === code);
-  if (other) keys[other] = keys[act];
+  const old = keys[act];
   keys[act] = code;
+  if (other && other !== act) keys[other] = old === 'Space' ? SPARE.find((k) => !ACTS.some((a) => keys[a] === k))! : old;
   return true;
 }
 
@@ -43,7 +48,7 @@ export function parseKeys(v: Record<string, unknown>): Keys {
     const code = v[a];
     if (typeof code === 'string') out[a] = code;
   }
-  const fine = ACTS.every((a) => out[a].length < 24 && usable(out[a])) && new Set(Object.values(out)).size === ACTS.length;
+  const fine = ACTS.every((a) => out[a].length < 24 && usable(out[a]) && (out[a] !== 'Space' || a === 'gulp')) && new Set(Object.values(out)).size === ACTS.length;
   return fine ? out : { ...USUAL_KEYS };
 }
 

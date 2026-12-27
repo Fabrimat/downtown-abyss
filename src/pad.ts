@@ -45,12 +45,15 @@ export class Pad {
   x = 0;
   z = 0;
   private was: boolean[] = [];
+  /** The direction that stays, where nobody has to hold it. */
+  private readonly kept = { x: 0, z: 0 };
   /** Seconds until the next step, or null when no direction is held. */
   private wait: number | null = null;
 
   constructor(
     private readonly keys: () => Keys,
     private readonly gulp: () => void,
+    private readonly stays: () => boolean,
   ) {}
 
   /** Once per frame. `page` is what lies over the city. */
@@ -58,7 +61,10 @@ export class Pad {
     this.x = this.z = 0;
     // Old browsers know none, and some pages may not have any.
     const pad = navigator.getGamepads?.().find((p) => p?.connected && p.mapping === 'standard');
-    if (!pad) return;
+    if (!pad) {
+      this.kept.x = this.kept.z = 0;
+      return;
+    }
     const now = pad.buttons.map((b) => b.pressed);
     const { was } = this;
     this.was = now;
@@ -69,7 +75,12 @@ export class Pad {
     this.x = clamp(ax * push + (now[CROSS.right] ? 1 : 0) - (now[CROSS.left] ? 1 : 0), -1, 1);
     this.z = clamp(az * push + (now[CROSS.down] ? 1 : 0) - (now[CROSS.up] ? 1 : 0), -1, 1);
     const keys = this.keys();
+    if (where !== 'play' || !this.stays() || fresh(EAST)) this.kept.x = this.kept.z = 0;
     if (where === 'play') {
+      if (this.stays()) {
+        if (this.x !== 0 || this.z !== 0) Object.assign(this.kept, { x: this.x, z: this.z });
+        else Object.assign(this, this.kept);
+      }
       if ([SOUTH, SHOULDER_RIGHT, ...TRIGGERS].some(fresh)) this.gulp();
       if (fresh(NORTH)) key(keys.map);
       if (fresh(WEST)) key(keys.case);
@@ -78,7 +89,13 @@ export class Pad {
     }
     if (fresh(EAST) || fresh(START)) key('Escape');
     if (where === 'map') {
-      if (fresh(SOUTH)) key('Enter');
+      // The left button goes through the buttons at the edge, and the lower one presses them.
+      if (fresh(WEST)) walk(page, 1, 0);
+      const at = document.activeElement;
+      if (fresh(SOUTH)) {
+        if (at instanceof HTMLButtonElement && page.contains(at)) at.click();
+        else key('Enter');
+      }
       if (fresh(SHOULDER_LEFT)) key('Minus');
       if (fresh(SHOULDER_RIGHT)) key('Equal');
     } else if (fresh(SOUTH)) (document.activeElement as HTMLElement | null)?.click();

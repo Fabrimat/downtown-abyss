@@ -641,7 +641,8 @@ export class CityMap {
     this.canvas.height = Math.round(this.h * this.ratio);
     this.widths.clear();
     this.family = getComputedStyle(this.root).fontFamily;
-    this.letter = parseFloat(getComputedStyle(document.documentElement).fontSize) * 0.84;
+    const page = getComputedStyle(document.documentElement);
+    this.letter = parseFloat(page.fontSize) * 0.84 * (parseFloat(page.getPropertyValue('--grow')) || 1);
     this.dirty = true;
   }
 

@@ -104,7 +104,7 @@ async function walk(page: Page, where: string): Promise<string[]> {
 for (const bigText of [false, true]) {
   test(`the title and its pages follow the rules and the keyboard${bigText ? ', with larger text' : ''}`, async ({ page }) => {
     test.setTimeout(400_000);
-    await open(page, { bigText });
+    await open(page, { text: bigText ? 2 : 1 });
     const found: string[] = [];
     const look = async (where: string): Promise<void> => {
       found.push(...(await rules(page, where)), ...(await walk(page, where)));
@@ -119,6 +119,11 @@ for (const bigText of [false, true]) {
         await look('keys');
         await page.keyboard.press('Escape');
         await expect(page.getByRole('heading', { name: t('page.settings') })).toBeVisible();
+        await page.getByRole('button', { name: t('settings.progress_open') }).click();
+        await expect(page.getByRole('heading', { name: t('page.progress') })).toBeVisible();
+        await look('progress');
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('heading', { name: t('page.settings') })).toBeVisible();
       }
       await page.keyboard.press('Escape');
       await expect(page.locator('.title .primary')).toBeVisible();
@@ -130,7 +135,7 @@ for (const bigText of [false, true]) {
 
   test(`a run and its papers follow the rules and the keyboard${bigText ? ', with larger text' : ''}`, async ({ page }) => {
     test.setTimeout(400_000);
-    await open(page, { bigText });
+    await open(page, { text: bigText ? 2 : 1 });
     await play(page);
     const found: string[] = [];
     const look = async (where: string): Promise<void> => {

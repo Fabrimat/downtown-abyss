@@ -23,12 +23,23 @@ describe('the keys', () => {
   });
 
   test('keys with a meaning of their own cannot be chosen', () => {
-    for (const code of ['Tab', 'Enter', 'Escape', 'ArrowLeft', 'ShiftLeft', 'ControlRight', 'F5', '']) {
+    for (const code of ['Tab', 'Enter', 'Escape', 'ArrowLeft', 'ShiftLeft', 'ControlRight', 'F5', 'KeyF', '']) {
       const keys = usual();
       expect(usable(code), code).toBe(false);
       expect(assign(keys, 'map', code)).toBe(false);
       expect(keys).toEqual(USUAL_KEYS);
     }
+  });
+
+  test('Space is only for the gulp, and nothing gets it in exchange', () => {
+    const keys = usual();
+    expect(assign(keys, 'pause', 'Space')).toBe(false);
+    expect(keys).toEqual(USUAL_KEYS);
+    expect(assign(keys, 'gulp', 'KeyM')).toBe(true);
+    expect(keys.gulp).toBe('KeyM');
+    expect(keys.map).toBe('KeyE');
+    expect(parseKeys({ ...keys })).toEqual(keys);
+    expect(parseKeys({ gulp: 'KeyG', pause: 'Space' })).toEqual(USUAL_KEYS);
   });
 
   test('the key that opens the map closes it, and the chosen ones move it', () => {
@@ -42,8 +53,8 @@ describe('the keys', () => {
 
   test('a save keeps them, and a broken one brings the usual ones back', () => {
     const save = defaultSave();
-    assign(save.settings.keys, 'case', 'KeyF');
-    expect(parseSave(JSON.stringify(save)).settings.keys.case).toBe('KeyF');
+    assign(save.settings.keys, 'case', 'KeyG');
+    expect(parseSave(JSON.stringify(save)).settings.keys.case).toBe('KeyG');
     expect(parseKeys({ up: 'KeyM' })).toEqual(USUAL_KEYS);
     expect(parseKeys({ up: 7, gulp: 'Tab' })).toEqual(USUAL_KEYS);
     expect(parseKeys({})).toEqual(USUAL_KEYS);

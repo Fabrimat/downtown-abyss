@@ -132,7 +132,7 @@ async function boot(): Promise<void> {
   const autoplay = params.has('auto');
   const input = new Input(canvas);
   const want = { x: 0, z: 0 };
-  const pad = new Pad(() => save.settings.keys, () => input.onGulp());
+  const pad = new Pad(() => save.settings.keys, () => input.onGulp(), () => save.settings.stays);
   /** Next step of the first run lessons. */
   let lesson = 0;
   /** Destination picked on the map. */
@@ -697,6 +697,8 @@ async function boot(): Promise<void> {
 
   /** The cards have been answered: the next ones, or on with the run. */
   const answered = (): void => {
+    // The arrows that went through the cards have not steered.
+    if (input.stays) input.release();
     // The run may have been paused behind the cards, for example by a phone call.
     if (mode === 'paused') resume();
     else if (game.choice) ui.choose(game);
@@ -970,6 +972,7 @@ async function boot(): Promise<void> {
 
   const clock = (): number => performance.now();
   let last = 0;
+  let polled = 0;
   let cpu = 0;
   let worst = 0;
   let frames = 0;
@@ -1019,7 +1022,8 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    pad.poll(1 / 60, mode === 'map' ? 'map' : mode === 'play' && !game.choice ? 'play' : 'page', ui.layer);
+    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !game.choice ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
+    polled = now;
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map') return;
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;

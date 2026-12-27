@@ -20,8 +20,9 @@ Everything is in *Settings*, under *Accessibility*. What the device already asks
 **Moving**
 
 - Everything works by touch with one thumb, by mouse, by keyboard and with a gamepad.
-- Keys can be changed. The arrows, Space and Escape always work as well, so nobody can lock themselves out.
-- *Steer without holding*: the hole goes on until it is steered again. Nothing has to be tapped fast.
+- Keys can be changed. The arrows, Space and Escape always work as well, so nobody can lock themselves out. Space is always the gulp, and F is kept for full screen.
+- With a gamepad the lower button gulps and presses, the right one goes back, the upper one opens the map and the left one the case file. On the map the left one goes through its buttons.
+- *Steer without holding*: the hole goes on until it is steered again. The same key, a finger that rests, or the right button of a gamepad stops it. Nothing has to be tapped fast.
 - *Left hand* moves the button, *Way of the thumb* sets how far the thumb has to go. Targets are at least 44 by 44 pixels.
 
 **Understanding and comfort**
@@ -35,11 +36,13 @@ Everything is in *Settings*, under *Accessibility*. What the device already asks
 ## What does not work
 
 - **Playing without seeing.** Menus, settings, cards and reports have names and can be used with a screen reader. The city itself cannot: where food, streets and dangers are is only drawn. A run cannot be steered by ear.
+- Car horns and ship horns have no sign. They are never a danger.
+- Contrast is measured between the colours of the papers, and not on pictures of the city. That nothing flashes comes from reading the code, and has not been measured on recordings.
 - Switch control has not been built for, beyond what the keyboard gives.
 
 ## How it is checked
 
-- `e2e/access.spec.ts` opens every screen, checks it against the rules that a program can check (axe) and walks through it with Tab: everything is reached, in sight and shows that it has the focus.
+- `e2e/access.spec.ts` opens the title, all its pages, the run and its papers, in usual text and at 200 percent, checks it against the rules that a program can check (axe) and walks through it with Tab: everything is reached, in sight and shows that it has the focus.
 - `e2e/title.spec.ts`, `e2e/pages.spec.ts` and `e2e/slips.spec.ts` also run with text at 200 percent, on a phone held upright and on its side.
 - `tests/interface.test.ts` measures the contrast of the colours by day, at night, with more contrast, and as people with the three kinds of colour blindness see them.
 
