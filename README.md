@@ -19,7 +19,7 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 - **Hunger never stops.** The ring around the hole shows how full you are. When it is empty you have six seconds to eat something. Small things stop filling you up as you grow, so keep moving to bigger neighbourhoods.
 - **Or switch hunger off.** The Hunger switch on the title screen starts a relaxed run: no starving, no end, and a list of best scores of its own.
 - **People always count.** Every person you swallow is counted, feeds you and scores, whatever your size, and so does everybody on board a bus, a car or a train.
-- **Eat a varied diet.** The score multiplier is the number of *different* kinds of things in your current chain: street clutter, people, greenery, vehicles, rail, buildings and Department property. Five kinds in one chain make a square meal.
+- **Eat a varied diet.** The score multiplier is the number of *different* kinds of things in your current chain: street clutter, people, animals, greenery, vehicles, rail, buildings and Department property. Five kinds in one chain make a square meal.
 - **Gulp** pulls in things from further away, and things slightly too big. It costs a little hunger.
 - **Mutate.** Every level offers three changes to pick from.
 - **Mind the Department of Subsidence.** The more you eat, the more paperwork you cause. First come cement mixers, whose wet cement slows you down, then a helicopter that tries to put a lid on you. If the lid misses, swallow it while it is still on its cable and drag the helicopter down with you. At five stamps they start Operation Cork: bite the cork to pieces and drag its carrier down, or hold out until the budget is gone. Tap the stamps to read your case file.

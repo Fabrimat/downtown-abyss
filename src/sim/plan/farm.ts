@@ -5,7 +5,7 @@
 import { ARCH, type ArchKey } from '../archetypes';
 import type { Lot } from './fill';
 import { TETHER } from '../animals';
-import { centroid } from './shape';
+import { centroid, inside } from './shape';
 
 const GREENS = [0x5f9e4a, 0x79b052, 0x4b8a55, 0x8db552] as const;
 const WHEAT = [0xe6bf52, 0xdcae45, 0xeccb68] as const;
@@ -86,7 +86,8 @@ function rows(l: Lot, gap: number, step: number, r: number, visit: (x: number, z
         if (!within(up, u) || !within(down, u)) continue;
         const x = u * ux - v * uz;
         const z = u * uz + v * ux;
-        if (l.free(x, z, r)) visit(x, z, row, i);
+        // A row that is cut in two goes on with numbers of its own, so nobody takes it for one.
+        if (l.free(x, z, r)) visit(x, z, row, i + k * 5000);
       }
     }
   }
@@ -104,12 +105,35 @@ function herd(l: Lot, key: Beast, n: number, x: number, z: number, spread: numbe
       const d = Math.sqrt(rng.next()) * spread;
       const young = rng.chance(0.18) ? 0.62 : rng.range(0.92, 1.08);
       if (l.place(key, x + Math.cos(turn) * d, z + Math.sin(turn) * d, rng.range(-1, 1), rng.range(-1, 1), rng.chance(0.7) ? coat : rng.pick(COATS[key]), young, young, young, a.d * 0.35)) {
-        // Found by its place, so that a small animal has as much ground as a large one.
-        const it = l.out.at(-1)!;
-        it.roam = Math.max(0, Math.min(l.room(it.x, it.z) - a.d / 2, TETHER * 0.7));
+        // How far it may go is known once everything else stands, see settle().
+        l.out.at(-1)!.roam = 0;
         break;
       }
     }
+  }
+}
+
+/** Gives every animal the ground around its place that is free of anything it could walk into. */
+export function settle(l: Lot): void {
+  const solid = l.out.filter((it) => it.arch.cat !== 'animals' && it.arch.cat !== 'people' && (it.arch.cat !== 'nature' || it.arch.h > 1.5) && Math.max(it.arch.w * it.sx, it.arch.d * it.sz) > 0.7);
+  for (const it of l.out) {
+    if (it.arch.cat !== 'animals') continue;
+    const self = (it.arch.d * it.sz) / 2;
+    let r = Math.min(l.room(it.x, it.z) - self, TETHER * 0.7);
+    for (const q of solid) {
+      const dx = q.x - it.x;
+      const dz = q.z - it.z;
+      const most = r + self + (q.arch.w * q.sx + q.arch.d * q.sz) / 2;
+      if (dx > most || dx < -most || dz > most || dz < -most) continue;
+      const c = Math.cos(q.yaw);
+      const s = Math.sin(q.yaw);
+      // Nobody bumps into the crown of a tree, only into its trunk.
+      const k = q.arch.cat === 'nature' && q.arch.key !== 'haystack' ? 0.3 : 0.5;
+      const u = Math.max(0, Math.abs(dx * c - dz * s) - q.arch.w * q.sx * k);
+      const v = Math.max(0, Math.abs(dx * s + dz * c) - q.arch.d * q.sz * k);
+      r = Math.min(r, Math.hypot(u, v) - self);
+    }
+    it.roam = Math.max(0, r);
   }
 }
 
@@ -188,7 +212,7 @@ class Lanes {
     for (const key of keys) {
       const r = this.runs.shift();
       if (!r) return;
-      const half = Math.hypot(r.ex - r.x, r.ez - r.z) / 2 - ARCH[key].d / 2;
+      const half = Math.hypot(r.ex - r.x, r.ez - r.z) / 2 - ARCH[key].d / 2 - 2;
       if (half < 5) return;
       const { rng } = this.l;
       this.l.put(key, (r.x + r.ex) / 2, (r.z + r.ez) / 2, Math.atan2(r.ex - r.x, r.ez - r.z), rng.pick(MACHINES), 1, 1, 1, false);
@@ -211,12 +235,14 @@ function flowers(l: Lot, n: number): void {
     const x = rng.range(l.x0, l.x1);
     const z = rng.range(l.z0, l.z1);
     const tint = rng.pick(PETALS);
-    if (!l.free(x, z, 1)) continue;
+    if (!inside(l.block.pts, x, z) || !l.free(x, z, 1)) continue;
     for (let i = 3 + rng.int(5); i > 0; i--) {
       const a = rng.range(0, 6.283);
       const d = 0.8 + rng.next() * 3.4;
       const s = rng.range(0.7, 1.2);
-      if (l.free(x + Math.cos(a) * d, z + Math.sin(a) * d, 0.6)) l.put('bloom', x + Math.cos(a) * d, z + Math.sin(a) * d, a, rng.chance(0.8) ? tint : rng.pick(PETALS), s, s, s, false);
+      const px = x + Math.cos(a) * d;
+      const pz = z + Math.sin(a) * d;
+      if (inside(l.block.pts, px, pz) && l.free(px, pz, 0.6)) l.put('bloom', px, pz, a, rng.chance(0.8) ? tint : rng.pick(PETALS), s, s, s, false);
     }
   }
 }
@@ -323,18 +349,24 @@ export function field(l: Lot): void {
     l.scatter('crate', 8, [0xffffff], 0.7, 0.9);
     l.scatter('trailer', 1, MACHINES);
     herd(l, rng.pick(['hen', 'sheep'] as const), 8, rng.range(l.x0, l.x1), rng.range(l.z0, l.z1), 10);
-    return rows(l, 7.2, 6.6, 1.5, (x, z, row) => {
+    const lanes = new Lanes(l);
+    rows(l, 7.2, 6.6, 1.5, (x, z, row, k) => {
       if (row % 6 !== 5) sow('appletree', GREENS, x, z, 0.85, 1.1);
-      else if (rng.chance(0.6)) sow('bloom', PETALS, x, z);
+      else lanes.add(x, z, row, k);
     });
+    lanes.drive('tractor');
+    return;
   }
   people(4);
   l.scatter('barrel', 5, [0x9d6b45]);
   l.scatter('crate', 5, [0xffffff], 0.7, 0.9);
-  rows(l, 5, 4.4, 1.2, (x, z, row) => {
+  const lanes = new Lanes(l);
+  rows(l, 5, 4.4, 1.2, (x, z, row, k) => {
     if (row % 5 < 3) sow('vine', GREENS, x, z);
-    else if (row % 5 === 4 && rng.chance(0.35)) sow('bloom', PETALS, x, z);
+    else if (row % 5 === 3) lanes.add(x, z, row, k);
+    else if (rng.chance(0.35)) sow('bloom', PETALS, x, z);
   });
+  lanes.drive('tractor');
 }
 
 /** Open grass. Most of what grows there comes from `wild`. */

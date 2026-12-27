@@ -6,7 +6,7 @@ import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import type { Area } from './face';
-import { camp, field, meadow } from './farm';
+import { camp, field, meadow, settle } from './farm';
 import type { Climb } from './macro';
 import { ROADS, type Block, type Line } from './net';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
@@ -413,6 +413,8 @@ function park(l: Lot): void {
 export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[]): { items: Item[]; boxes: readonly Box[] } {
   const l = new Lot(b, area, seed, obstacles);
   if (b.area > 500) {
+    // Before anything is sown.
+    if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
     if (area === 'suburbs') suburbs(l);
     else if (area === 'village') village(l);
     else if (area === 'oldtown') oldtown(l);
@@ -421,7 +423,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     else if (area === 'park') park(l);
     else if (area === 'fields') field(l);
     else if (area === 'meadow') meadow(l);
-    if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
+    settle(l);
   }
   return { items: l.out, boxes: l.boxes };
 }
@@ -460,8 +462,7 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
       if (y < 66) return r < 0.14 ? ['pine', 0.45 + 0.5 * s, tint(PINES)] : r < 0.42 ? ['rock', 0.4 + 1.8 * s, tint(STONES)] : r < 0.56 ? ['bush', 0.45 + 0.4 * s, 0x7c9a58] : r < 0.74 ? ['bloom', 0.7 + 0.5 * s, flower] : null;
       return r < 0.36 ? ['rock', 0.5 + 2 * s, tint(STONES)] : r < 0.42 ? ['pine', 0.4 + 0.3 * s, 0x9cb8ae] : null;
     }
-    case 'fields':
-      return r < 0.02 ? ['bush', 0.7 + 0.6 * s, tint(LEAVES)] : r < 0.026 ? ['tree', 0.9 + 0.4 * s, tint(LEAVES)] : null;
+    // Nothing wild grows on the fields: it would stand in the rows and in the way of the machines.
     case 'shore':
       if (r < 0.1) return ['bush', 0.6 + 0.6 * s, tint(LEAVES)];
       if (r < 0.18) return ['tree', 0.8 + 0.4 * s, tint(LEAVES)];

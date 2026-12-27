@@ -73,7 +73,7 @@ const rows = {
   sprinkler: ['Sprinkler', 'street', 1.1, 1.3, 1.1],
   churn: ['Milk churn', 'street', 0.45, 0.75, 0.45],
   beehive: ['Beehive', 'street', 0.8, 1.2, 0.8, { worth: 1.3 }],
-  tent: ['Tent', 'street', 2.6, 1.6, 3.0],
+  tent: ['Tent', 'street', 3.0, 1.6, 2.6],
   campfire: ['Camp fire', 'street', 1.2, 0.8, 1.2],
   backpack: ['Backpack', 'street', 0.5, 0.75, 0.45],
   washline: ['Washing line', 'street', 4.2, 1.9, 0.5, { need: 0.8 }],

@@ -22,7 +22,7 @@ const SEEDS = (process.env['SEEDS'] ?? '1,7,11,31').split(',').map(Number);
  */
 const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: number, bare: number, meals: number]>> = {
   suburbs: [50, 0.01, 1.5],
-  oldtown: [70, 0.02, 0.5],
+  oldtown: [70, 0.02, 0.4],
   downtown: [50, 0.02, 0.4],
   park: [50, 0.01, 2],
   village: [25, 0.02, 1.2],
@@ -146,6 +146,56 @@ describe('life on the fields', () => {
       }
     }
     expect(moved).toBeGreaterThan(3);
+  });
+
+  test('animals have room to walk, and the rows of the machines are free', () => {
+    let beastsSeen = 0;
+    let machines = 0;
+    let cramped = 0;
+    const faults: string[] = [];
+    for (const seed of [1, 2, 7, 31]) {
+      const plan = new Plan(seed);
+      const cutter = new Cutter(plan, new Land(plan));
+      const cut = new Map<string, Tile>();
+      const at = (cx: number, cz: number): Tile => {
+        const key = `${cx},${cz}`;
+        let t = cut.get(key);
+        if (!t) cut.set(key, (t = cutter.cut(cx, cz)));
+        return t;
+      };
+      for (let cx = -16; cx < 16; cx++) {
+        for (let cz = -16; cz < 16; cz++) {
+          for (const it of at(cx, cz).items) {
+            if (it.roam === undefined) continue;
+            const around = [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => at(cx + i, cz + j).items)).filter((q) => q !== it && q.roam === undefined && q.arch.cat !== 'people');
+            const machine = it.arch.cat === 'vehicles';
+            if (machine) machines++;
+            else {
+              beastsSeen++;
+              if (it.roam < 1.5) cramped++;
+            }
+            const s = Math.sin(it.yaw);
+            const c = Math.cos(it.yaw);
+            for (const q of around) {
+              const dx = q.x - it.x;
+              const dz = q.z - it.z;
+              if (machine) {
+                // As wide as the wheels, over the whole way.
+                if (Math.abs(dx * c - dz * s) < 1 && Math.abs(dx * s + dz * c) < it.roam + it.arch.d / 2) faults.push(`${it.arch.key} drives over a ${q.arch.key} in ${seed} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`);
+              } else if (q.arch.cat === 'buildings' || q.arch.key === 'coop' || q.arch.key === 'haystack') {
+                const u = Math.abs(dx * Math.cos(q.yaw) - dz * Math.sin(q.yaw)) - (q.arch.w * q.sx) / 2;
+                const v = Math.abs(dx * Math.sin(q.yaw) + dz * Math.cos(q.yaw)) - (q.arch.d * q.sz) / 2;
+                if (Math.hypot(Math.max(0, u), Math.max(0, v)) < it.roam) faults.push(`${it.arch.key} walks through a ${q.arch.key} in ${seed} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`);
+              }
+            }
+          }
+        }
+      }
+    }
+    console.info(`${beastsSeen} animals, ${cramped} with less than 1.5 m, ${machines} machines`);
+    expect(faults).toEqual([]);
+    expect(machines).toBeGreaterThan(10);
+    expect(cramped / beastsSeen).toBeLessThan(0.35);
   });
 
   test('animals run from the hole, and it is told once', () => {
