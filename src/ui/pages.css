@@ -162,7 +162,8 @@
   background: var(--manila);
 }
 
-.cards {
+/* A list: the title has a tile with the same name. */
+ul.cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
   gap: var(--gap-2);
@@ -171,7 +172,7 @@
   list-style: none;
 }
 
-.cards li {
+ul.cards li {
   display: grid;
 }
 

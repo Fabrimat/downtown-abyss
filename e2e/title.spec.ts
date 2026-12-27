@@ -70,6 +70,19 @@ function trouble(small: boolean): string[] {
   buttons.forEach(({ name, b }, i) => {
     for (const o of buttons.slice(i + 1)) if (b.left < o.b.right && b.right > o.b.left && b.top < o.b.bottom && b.bottom > o.b.top) out.push(`${name} lies on ${o.name}`);
   });
+  // The tiles that stand side by side have their icon, their name and their value on the same lines.
+  const tiles = [...document.querySelectorAll('.options .tile')].map((e) => ({
+    name: e.querySelector('b')!.textContent,
+    top: Math.round(e.getBoundingClientRect().top),
+    lines: ['.icon svg', 'b', 'small'].flatMap((q) => {
+      const b = e.querySelector(q)!.getBoundingClientRect();
+      return [b.top, b.bottom];
+    }),
+  }));
+  for (const [k, o] of tiles.entries()) {
+    const first = tiles.find((p) => p.top === o.top)!;
+    if (first !== tiles[k] && o.lines.some((y, n) => Math.abs(y - first.lines[n]!) > 0.6)) out.push(`${o.name} is not level with ${first.name}: ${o.lines.map(Math.round).join()} and ${first.lines.map(Math.round).join()}`);
+  }
   const go = document.querySelector('.title .primary')!.getBoundingClientRect();
   if (go.bottom > innerHeight || go.top < 0) out.push('the way in is out of sight');
   for (const e of document.querySelectorAll('.title .mode, .title .left')) {
