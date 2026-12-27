@@ -5,6 +5,7 @@ export const it: Words = {
   title: {
     pitch: 'Sei una buca molto giovane sotto una città molto grande. Mangiala, una via alla volta.',
     news: '*Nuova mappa.* Strade curve, fiumi, mare, colline e montagne. I nomi di città che hai già usato ora danno una città diversa. I tuoi record restano agli atti.',
+    news_close: 'Chiudi',
     stamps: { one: '*{n} timbro per le partite passate.* Vedi Permessi.', other: '*{n} timbri per le partite passate.* Vedi Permessi.' },
     start: 'Apri i lavori',
     go_on: 'Continua',

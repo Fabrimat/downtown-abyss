@@ -19,13 +19,20 @@ const SCREENS: Record<string, { width: number; height: number; scale?: number; b
   laptop: { width: 1366, height: 768 },
   pc: { width: 1600, height: 900 },
 };
-const SCENES: Record<string, { season: string; clock?: number }> = { day: { season: 'spring' }, night: { season: 'autumn', clock: 135 }, snow: { season: 'winter' } };
+const SCENES: Record<string, { season: string; clock?: number; world?: number }> = {
+  day: { season: 'spring' },
+  // Whoever played on the old map finds a slip with news.
+  news: { season: 'summer', world: 1 },
+  night: { season: 'autumn', clock: 135 },
+  snow: { season: 'winter' },
+};
 
 const pick = (name: string, all: string[]): string[] => process.env[name]?.split(',') ?? all;
 const shots = process.env['SHOTS'] !== undefined;
 
 const SAVE = {
   version: 1,
+  world: 5,
   taught: true,
   records: [{ score: 482_310, time: 900, radius: 21, city: 'Gravelton', world: 5 }],
   relaxed: [{ score: 96_400, time: 1500, radius: 12, city: '', world: 5 }],
@@ -34,22 +41,22 @@ const SAVE = {
 };
 
 for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
-  for (const scene of pick('SCENE', shots ? Object.keys(SCENES) : ['day'])) {
+  for (const scene of pick('SCENE', shots ? Object.keys(SCENES) : ['day', 'news'])) {
     for (const lang of pick('TONGUE', ['en', 'it'])) {
       test(`the title leaves the hole in sight, ${screen} ${scene} ${lang}`, async ({ browser }) => {
         const { width, height, scale = 1, big = false } = SCREENS[screen]!;
-        const { season, clock } = SCENES[scene]!;
+        const { season, clock, world = SAVE.world } = SCENES[scene]!;
         const touch = width < 1000;
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
         const page = await context.newPage();
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, settings: { bigText: big, season } });
+        await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, world, settings: { bigText: big, season } });
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
         await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
         if (clock) await page.evaluate((at) => ((window as never as { abyss: Hook }).abyss.game.time = at), clock);
         await page.waitForTimeout(2500);
-        const found = await page.evaluate(() => {
+        const found = await page.evaluate((small) => {
           const { game, view } = (window as never as { abyss: Hook }).abyss;
           const { x, z, r } = game.hole;
           const at = { x: 0, y: 0 };
@@ -67,10 +74,36 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
           }
           const go = document.querySelector('.title .primary')!.getBoundingClientRect();
           if (go.bottom > innerHeight || go.top < 0) out.push('the way in is out of sight');
+          for (const e of document.querySelectorAll('.title .mode')) {
+            const b = e.getBoundingClientRect();
+            if (b.bottom > go.top + 1) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
+          }
+          // On the smallest screens one has to scroll to the files.
+          if (!small) {
+            for (const e of document.querySelectorAll('.title .dossier')) {
+              const b = e.getBoundingClientRect();
+              if (b.bottom > innerHeight) out.push(`below the screen by ${Math.round(b.bottom - innerHeight)}: ${e.textContent}`);
+            }
+          }
           return out;
-        });
+        }, big);
         if (shots) await page.screenshot({ path: `shots/title-${screen}-${scene}-${lang}.png` });
         expect(found).toEqual([]);
+        const slip = page.locator('.news');
+        await expect(slip).toHaveCount(scene === 'news' ? 1 : 0);
+        if (scene === 'news') {
+          await expect(slip.locator('p')).toBeHidden();
+          await slip.locator('summary').click();
+          await expect(slip.locator('p')).toBeVisible();
+          if (shots) await page.screenshot({ path: `shots/title-${screen}-open-${lang}.png` });
+          await slip.locator('.news-close').click();
+          await expect(slip).toHaveCount(0);
+          await expect(page.locator('.title .primary')).toBeFocused();
+          // Put away for good.
+          await page.reload();
+          await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
+          await expect(slip).toHaveCount(0);
+        }
         expect(errors).toEqual([]);
         await context.close();
       });

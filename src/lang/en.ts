@@ -8,6 +8,7 @@ export const en = {
   title: {
     pitch: 'You are a very young hole under a very large city. Eat it, one street at a time.',
     news: '*New map.* Curved streets, rivers, sea, hills and mountains. A city name you used before now builds a different city. Your records are kept.',
+    news_close: 'Close',
     stamps: { one: '*{n} stamp for your earlier runs.* See Permits.', other: '*{n} stamps for your earlier runs.* See Permits.' },
     start: 'Open up',
     /** The run that was left, and the way to another one. */

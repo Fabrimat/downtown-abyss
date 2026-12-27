@@ -12,8 +12,8 @@ import { dayAt } from '../sim/game';
 import { MUTATIONS } from '../sim/mutations';
 import { radiusForMass } from '../sim/rules';
 import { SEASONS, nextSeason, type Season } from '../sim/seasons';
-import { el, icon, marked, type Child } from './dom';
-import { homeHint } from './home';
+import { el, icon, type Child } from './dom';
+import { homeHint, newsSlip } from './home';
 import { ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import { bar, button, tile } from './parts';
@@ -149,7 +149,7 @@ function form(h: Host, again: () => void): HTMLElement[] {
     h.click();
     h.settings(s);
   });
-  const city = el('button', `tile ${s.city ? 'set' : ''}`.trim(), icon(ICON.city), el('b', '', t('over.city')), el('small', '', s.city || t('title.city_new')));
+  const city = el('button', s.city ? 'tile city set' : 'tile city', icon(ICON.city), el('b', '', t('over.city')), el('small', '', s.city || t('title.city_new')));
   city.type = 'button';
   city.addEventListener('click', () => cityPage(h, again));
   return [modes(h), el('div', 'options', cards, season(h), press(h, city))];
@@ -193,8 +193,15 @@ function dossier(h: Host, which: Drawer, sign: string, note = '', share?: number
     // The note says the same in words.
     gauge.el.setAttribute('aria-hidden', 'true');
   }
-  const b = el('button', `dossier ${which}`, icon(sign), el('b', '', t(`page.${which}`)), note ? el('small', '', note) : null, gauge?.el ?? null);
+  const small = note ? el('small', '', note) : null;
+  const b = el('button', which === 'settings' ? 'dossier settings' : 'dossier', icon(sign), el('b', '', t(`page.${which}`)), small, gauge?.el ?? null);
   b.type = 'button';
+  if (small) {
+    // The name of the button is the name of the page. How full it is comes after it.
+    small.id = `file-${which}`;
+    b.setAttribute('aria-label', t(`page.${which}`));
+    b.setAttribute('aria-describedby', small.id);
+  }
   b.addEventListener('click', () => h.drawer(which));
   return press(h, b);
 }
@@ -221,10 +228,22 @@ const pitch = (h: Host): HTMLElement | null => (h.save.totals.runs === 0 && !h.l
 /** One piece of news at a time, and a word of welcome for whoever is new. */
 function news(h: Host): HTMLElement | null {
   const { save } = h;
-  const say = (text: string): HTMLElement => el('p', 'news', ...marked(text, 'strong'));
+  /** The bold part is the line, and the rest opens on a tap. */
+  const say = (text: string, closed = (): void => {}): HTMLElement => {
+    const [, title = '', more = ''] = text.split('*');
+    return newsSlip(title, [el('p', '', more)], () => {
+      h.click();
+      closed();
+    });
+  };
   const old = save.world < WORLD ? 0 : h.backlog();
   const spoilt = h.spoilt();
-  if (save.world < WORLD) return say(t('title.news'));
+  if (save.world < WORLD) {
+    return say(t('title.news'), () => {
+      save.world = WORLD;
+      h.settings(save.settings);
+    });
+  }
   if (spoilt) return say(t(`title.spoilt_${spoilt}`));
   if (old > 0) return say(t('title.stamps', { n: old }));
   if (h.offline().install === 'apple') return homeHint(save.totals.runs, () => h.copyOut(), () => h.progress(), () => h.click()) ?? pitch(h);

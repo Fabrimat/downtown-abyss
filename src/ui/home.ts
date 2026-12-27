@@ -4,7 +4,8 @@
  * to be taken along by hand.
  */
 import { t } from '../lang';
-import { el } from './dom';
+import { el, icon, type Child } from './dom';
+import { ICON } from './icons';
 import { button } from './parts';
 
 /** All browsers there are built on Safari and say so, but the others add a name of their own. */
@@ -22,6 +23,22 @@ function answeredAt(): number {
     // Nothing is stored here at all, so there is nothing to lose either.
     return Infinity;
   }
+}
+
+/** News on the title screen: one short line that opens on a tap, and a way to put it away. */
+export function newsSlip(title: string, more: Child[], close: () => void): HTMLElement {
+  const shut = el('button', 'news-close', icon(ICON.close));
+  shut.type = 'button';
+  shut.setAttribute('aria-label', t('title.news_close'));
+  const slip = el('div', 'news', el('details', '', el('summary', '', el('strong', '', title)), ...more), shut);
+  shut.addEventListener('click', () => {
+    const next = slip.parentElement?.querySelector<HTMLElement>('.primary');
+    slip.remove();
+    close();
+    // Or a keyboard would have to begin at the top again.
+    next?.focus({ preventScroll: true });
+  });
+  return slip;
 }
 
 /** The slip, or null when it is not for this player, or they have answered it. */
@@ -51,6 +68,6 @@ export function homeHint(runs: number, copyOut: () => string, byHand: () => void
     answered();
     slip.remove();
   });
-  const slip = el('div', 'news home', el('strong', '', t('home.title')), words, el('div', 'answers', copy, later));
+  const slip = newsSlip(t('home.title'), [words, el('div', 'answers', copy, later)], answered);
   return slip;
 }
