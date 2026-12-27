@@ -14,8 +14,8 @@ const THICK = 3;
 const HOUSES = 8;
 /** Below this part of it, there is next to nothing. */
 const THIN = 0.1;
-/** Trees and stones smell of little. */
-const GREEN = 0.15;
+/** Trees and stones fill a hole as well, but do not smell as good as a town. With less than this, a forest would be the best place to stay. Small holes have little else on their way, and it counts for less. */
+const GREEN = 0.5;
 /** Seconds until a hole has got used to a place with less, and to one with more. */
 const CALM = 1.5;
 const ROUSE = 6;
@@ -33,6 +33,8 @@ export class Larder {
   /** The nearest town that is worth the way, while the hole is hungry and there is nothing here. */
   town: { x: number; z: number } | null = null;
   private search = 0;
+  /** Hungry, and nothing here. */
+  private lost = false;
   /** 0 where there is next to nothing, 1 in the middle of a town. */
   plenty = 1;
   /** What it is on the way to. */
@@ -52,8 +54,10 @@ export class Larder {
     }
     this.plenty += (this.now - this.plenty) * Math.min(1, dt / (this.now < this.plenty ? CALM : ROUSE));
     // Once shown it stays until the hole has eaten or arrived.
-    const lost = this.plenty < (this.town ? BARE * 1.5 : BARE) && hunger < (this.town ? PECKISH + 25 : PECKISH);
-    if ((this.search -= dt) > 0 && lost === (this.town !== null)) return;
+    const lost = this.plenty < (this.lost ? BARE * 1.5 : BARE) && hunger < (this.lost ? PECKISH + 25 : PECKISH);
+    // Also when there is none: looking around that far takes time.
+    if ((this.search -= dt) > 0 && lost === this.lost) return;
+    this.lost = lost;
     this.search = 4;
     this.town = lost ? this.next(x, z) : null;
   }
@@ -100,6 +104,7 @@ export class Larder {
     const n = Math.ceil((20 + 4 * r) / CH);
     const cx = Math.floor(x / CH);
     const cz = Math.floor(z / CH);
+    const green = GREEN * Math.min(1, r / HOUSES);
     let food = 0;
     let area = 0;
     for (let i = cx - n; i <= cx + n; i++) {
@@ -108,7 +113,7 @@ export class Larder {
         if (!c) continue;
         area += CH * CH;
         for (const o of c.objs) {
-          if (o && o.need <= r && o.need > r * 0.05) food += feedOf(o.need, r, o.arch.worth) * (o.arch.cat === 'nature' ? GREEN : 1);
+          if (o && o.need <= r && o.need > r * 0.05) food += feedOf(o.need, r, o.arch.worth) * (o.arch.cat === 'nature' ? green : 1);
         }
       }
     }

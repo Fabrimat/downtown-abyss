@@ -1364,7 +1364,8 @@ export class View {
       }
     }
     const lid = game.crews.lid;
-    if (this.lidMesh.visible || this.corkMesh.visible) this.under(lid.hx, lid.hz, lid.r, lid.hy);
+    const load = this.corkMesh.visible ? this.corkMesh : this.lidMesh;
+    if (load.visible) this.under(lid.hx, lid.hz, load.scale.x, lid.hy);
     if (this.plugMesh.visible) this.under(plug.x, plug.z, plug.r, 0.05);
     if (lid.phase === 'aim' || lid.phase === 'fall' || lid.phase === 'rest') this.lidMarker(lid);
     if (this.alarm > 0.02) {

@@ -467,8 +467,9 @@ export class Ui {
     }
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
-    if (this.shown['meal'] !== String(meal)) {
-      this.shown['meal'] = String(meal);
+    const lost = String(town !== null);
+    if (this.shown['meal'] !== lost) {
+      this.shown['meal'] = lost;
       if (town) this.live.textContent = `Little to eat here. The next town: ${distanceText(Math.hypot(town.x - g.hole.x, town.z - g.hole.z))} ${heading(town.x - g.hole.x, town.z - g.hole.z)}`;
     }
   }

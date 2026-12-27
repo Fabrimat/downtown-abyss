@@ -1,6 +1,6 @@
 /**
  * Food against hunger. The probes measure, and are slow: LAND=300 for what every kind of land offers,
- * WAY=1 for the distance from town to town, CROSS=4 for the way there with a hole of each size, RUN=1
+ * WAY=1 for the distance from town to town, NET=3 for what is left of the food after hunger, CROSS=4 for the way there with a hole of each size, RUN=1
  * for whole runs. See docs/tuning.md.
  */
 import { expect, test } from 'vitest';
@@ -245,6 +245,71 @@ test.runIf(process.env['RUN'])('a run', { timeout: 300_000 }, () => {
   console.log(out.join('\n'));
 });
 
+const TOWNS = ['suburbs', 'oldtown', 'downtown'];
+
+/** Starts of straight ways that lie in one kind of land from end to end. */
+function stretches(world: World, kinds: readonly string[], length: number, n: number): { x: number; z: number; dx: number; dz: number }[] {
+  const out: { x: number; z: number; dx: number; dz: number }[] = [];
+  const within = (x: number, z: number): boolean => kinds.includes(world.cutter.areaAt(x, z) ?? '');
+  for (let k = 0; k < 6000 && out.length < n; k++) {
+    const x = (((k * 37) % 201) - 100) * CH;
+    const z = (((k * 71 + (k >> 5)) % 201) - 100) * CH;
+    if (!within(x, z) || out.some((o) => Math.hypot(o.x - x, o.z - z) < length)) continue;
+    for (const [dx, dz] of [[1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
+      let fits = 0;
+      for (let q = 1; q <= 10; q++) if (within(x + (dx * length * q) / 10, z + (dz * length * q) / 10)) fits++;
+      if (fits < 9) continue;
+      out.push({ x, z, dx, dz });
+      break;
+    }
+  }
+  return out;
+}
+
+/** Fullness that comes in and that hunger takes, per second, for somebody who eats on the way through fresh land. */
+function balance(world: World, kinds: readonly string[], r: number, n: number, length = 500): { eats: number; takes: number; n: number } {
+  let [eats, takes, seconds] = [0, 0, 0];
+  const ways = stretches(world, kinds, length, n);
+  for (const { x, z, dx, dz } of ways) {
+    const game = new Game({ seed: world.seed, season: 'summer', x, z, mass: massFor(r), cards: false });
+    game.time = WHEN[r]!;
+    game.range = 70 + 8.5 * r;
+    game.prepare();
+    game.larder.plenty = game.larder.smell(x, z, r) > 1 ? 1 : 0;
+    game.hunger = 70;
+    const { feed, update } = game;
+    game.feed = (v: number) => {
+      eats += v;
+      feed.call(game, v);
+    };
+    // Always a little hungry, so that nothing is spilt.
+    game.update = (dt: number, ix: number, iz: number) => {
+      update.call(game, dt, ix, iz);
+      takes += drainRate(game.time, game.traits.drain * steady(game.without), game.night, game.larder.plenty) * dt;
+      seconds += dt;
+      game.hunger = 70;
+    };
+    travel(game, x + dx * length, z + dz * length, r, 1);
+  }
+  return { eats: eats / seconds, takes: takes / seconds, n: ways.length };
+}
+
+test.runIf(process.env['NET'])('food less hunger, by land', { timeout: 600_000 }, () => {
+  for (const r of process.env['AT']?.split(',').map(Number) ?? [8, 12, 18]) {
+    for (const kinds of [TOWNS, ['village'], ['forest'], ['fields'], ['meadow']]) {
+      let [eats, takes, n] = [0, 0, 0];
+      for (const seed of SEEDS) {
+        const b = balance(new World(seed), kinds, r, Number(process.env['NET']));
+        if (b.n === 0) continue;
+        eats += b.eats * b.n;
+        takes += b.takes * b.n;
+        n += b.n;
+      }
+      console.log(`${String(r).padStart(2)} m ${kinds[0]!.padEnd(8)} ${n} ways: eats ${(eats / n).toFixed(1)}, hunger ${(takes / n).toFixed(1)}, left ${((eats - takes) / n).toFixed(1)}`);
+    }
+  }
+});
+
 /** The way from one emptied town to the next, for a hole of this size at the usual time. */
 function crossing(seed: number, { from, to, d }: { from: Town; to: Town; d: number }, r: number, cards = true): ReturnType<typeof travel> {
   const e = (edge(from) * 0.5) / d;
@@ -263,7 +328,7 @@ const LARGE = SIZES.filter((r) => r >= 8);
 test('hunger always rises, but never beyond what a town can give', () => {
   for (const plenty of [0, 0.5, 1]) for (let t = 0; t < 3000; t += 60) expect(drainRate(t + 60, 1, 0, plenty)).toBeGreaterThan(drainRate(t, 1, 0, plenty));
   for (const r of LARGE) {
-    // Who eats what lies ahead in a town gets 9 to 12 a second, who only goes straight on about 5.
+    // Who eats what lies ahead in a town gets 9 to 12 a second, who only goes straight on 3 to 4.
     expect(drainRate(WHEN[r]!), `${r} m`).toBeGreaterThan(5.5);
     expect(drainRate(WHEN[r]!), `${r} m`).toBeLessThan(12);
     // A full hole gets a kilometre and a half over land with nothing on it.
@@ -277,7 +342,7 @@ test.each([
   [15, 1],
   [18, 5],
 ])('a full hole of %i m gets from an empty town to the next one, plan %i', { timeout: 120_000 }, (r, seed) => {
-  // Nine of ten ways are shorter than 1700 m.
+  // Nine of ten ways are shorter than 1900 m.
   const list = towns(new Plan(seed), 8).filter((t) => !t.sea && t.d - edge(t.from) - edge(t.to) < 2500).slice(0, 3);
   expect(list.length).toBeGreaterThan(1);
   for (const t of list) {
@@ -312,6 +377,7 @@ test('whoever stands still starves, in the city sooner than in the country', () 
   const q = (edge(from) + (d - edge(from) - edge(to)) / 2) / d;
   const country = last(from.x + (to.x - from.x) * q, from.z + (to.z - from.z) * q);
   expect(city).toBeLessThan(45);
+  expect(city).toBeLessThan(country);
   expect(country).toBeLessThan(160);
 });
 
@@ -341,6 +407,31 @@ test('a town is worth more than any forest', { timeout: 60_000 }, () => {
     expect(per('oldtown', 'points'), `old town at ${r} m`).toBeGreaterThan(per('forest', 'points') * 1.1);
     expect(per('oldtown', 'mass'), `old town at ${r} m`).toBeGreaterThan(per('forest', 'mass') * 0.9);
   });
+});
+
+test.each([12, 18])('nobody of %i m lives better in the country than in a town', { timeout: 120_000 }, (r) => {
+  const world = new World(1);
+  const left = (kinds: readonly string[]): number => {
+    const { eats, takes, n } = balance(world, kinds, r, 2);
+    expect(n, kinds[0]).toBe(2);
+    return eats - takes;
+  };
+  const town = left(TOWNS);
+  for (const land of ['forest', 'fields']) {
+    const rest = left([land]);
+    expect(rest, land).toBeLessThan(Math.max(town, -1) + 1.2);
+    // Nor does it last for ever there.
+    if (r === 18) expect(rest, land).toBeLessThan(0.6);
+  }
+});
+
+test('whoever finds no town does not look for one all the time', () => {
+  const game = new Game({ seed: 1, mass: massFor(10) });
+  let looks = 0;
+  game.larder.next = () => (looks++, null);
+  for (let k = 0; k < 60 * 20; k++) game.larder.update(1 / 60, 0, 0, 10, 20);
+  expect(looks).toBeGreaterThan(1);
+  expect(looks).toBeLessThan(7);
 });
 
 test('a hungry hole in an empty town is shown the next one', () => {

@@ -37,11 +37,11 @@ export const steady = (without: number): number => 1 / (1 + STEADY * without);
 
 /**
  * What hunger comes close to in a long run, per second: in the middle of plenty, and where there is
- * nothing. A town gives about 10 a second to who eats what lies ahead, and 5 to who just goes straight on.
+ * nothing. A town gives about 10 a second to who eats what lies ahead, and 3 to 4 to who just goes straight on. More of it is in larder.ts.
  */
 export const FEAST = 11;
 export const FAST = 1.2;
-/** Seconds that make the middle of plenty ask for one more. */
+/** Seconds that make the middle of plenty ask for one more. Where there is nothing it takes twice as long. */
 const LONGER = 1200;
 
 /**
@@ -50,7 +50,7 @@ const LONGER = 1200;
  */
 export function drainRate(seconds: number, drain = 1, night = 0, plenty = 1): number {
   const wish = 1.9 + seconds / 115 + (seconds / 460) ** 2 + (seconds / 900) ** 3;
-  const top = FAST + (FEAST + seconds / LONGER - FAST) * plenty;
+  const top = FAST + (FEAST - FAST) * plenty + (seconds / LONGER) * (0.5 + 0.5 * plenty);
   return (wish / Math.cbrt(1 + (wish / top) ** 3)) * drain * (1 + 0.2 * night);
 }
 
