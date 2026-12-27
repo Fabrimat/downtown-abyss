@@ -1,5 +1,5 @@
 /** The rich light comes in small steps behind the plain picture, and finds everything ready when it goes on. */
-import { beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import type { Lustre } from '../src/render/lustre';
 import { LEVELS } from '../src/render/quality';
 import { View } from '../src/render/view';
@@ -10,6 +10,15 @@ import { Paper } from './paper';
 interface Inside {
   lustre: Lustre | null;
 }
+
+/** The clock of these tests, in milliseconds. It only goes on with a picture. */
+let clock = 0;
+
+/** One picture, and the time until it is over. */
+const picture = (view: View, game: Game, dt = 1 / 60, ms = 1000 / 60): void => {
+  clock += ms;
+  view.render(game, dt);
+};
 
 const start = (more: Record<string, unknown> = {}): { paper: Paper; view: View; game: Game; inside: Inside } => {
   const paper = new Paper({
@@ -28,11 +37,15 @@ const start = (more: Record<string, unknown> = {}): { paper: Paper; view: View; 
 };
 
 describe('the rich light', () => {
-  beforeAll(() => void vi.stubGlobal('window', { devicePixelRatio: 1 }));
+  beforeAll(() => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+  });
+  afterAll(() => void vi.restoreAllMocks());
 
   test('makes a few programs at a time, and has drawn with all of them before it goes on', async () => {
     const { paper, view, game, inside } = start();
-    for (let k = 0; k < 5; k++) view.render(game, 1 / 60);
+    for (let k = 0; k < 5; k++) picture(view, game);
     view.enrich(true);
     await vi.waitFor(() => expect(inside.lustre).not.toBeNull());
     const programs = (): number => view.renderer.info.programs!.length;
@@ -43,7 +56,7 @@ describe('the rich light', () => {
     for (; !view.lit && steps < 400; steps++) {
       const before = programs();
       known = new Set(paper.met);
-      view.render(game, 1 / 60);
+      picture(view, game);
       if (!view.lit) most = Math.max(most, programs() - before);
     }
     expect(view.glow).toBe('on');
@@ -52,7 +65,7 @@ describe('the rich light', () => {
     expect(most).toBeLessThanOrEqual(7);
     expect(steps).toBeLessThan(200);
     // The picture in which it went on, and those after it.
-    for (let k = 0; k < 30; k++) view.render(game, 1 / 60);
+    for (let k = 0; k < 30; k++) picture(view, game);
     expect([...paper.met].filter((k) => !known.has(k))).toEqual([]);
   }, 60_000);
 
@@ -60,14 +73,24 @@ describe('the rich light', () => {
     const { view, game, inside } = start();
     view.enrich(true);
     await vi.waitFor(() => expect(inside.lustre).not.toBeNull());
-    for (let k = 0; k < 70; k++) view.render(game, 1 / 60);
+    for (let k = 0; k < 70; k++) picture(view, game);
     expect(view.lit).toBe(false);
     view.reset(game);
     const before = view.renderer.info.programs!.length;
-    for (let k = 0; k < 50; k++) view.render(game, 1 / 60);
+    for (let k = 0; k < 50; k++) picture(view, game);
     expect(view.renderer.info.programs!.length).toBe(before);
-    for (let k = 0; k < 400 && !view.lit; k++) view.render(game, 1 / 60);
+    for (let k = 0; k < 400 && !view.lit; k++) picture(view, game);
     expect(view.lit).toBe(true);
+  }, 60_000);
+
+  test('does not take minutes on a slow device', async () => {
+    const { view, game, inside } = start();
+    view.enrich(true);
+    await vi.waitFor(() => expect(inside.lustre).not.toBeNull());
+    const from = clock;
+    while (!view.lit && clock - from < 90_000) picture(view, game, 0.1, 1000);
+    expect(view.lit).toBe(true);
+    expect(clock - from).toBeLessThan(30_000);
   }, 60_000);
 
   test('leaves the plain picture alone while it comes', async () => {
@@ -79,7 +102,7 @@ describe('the rich light', () => {
     for (let k = 0; k < 400 && !a.view.lit; k++) {
       for (const { paper, view, game } of [a, b]) {
         paper.picture.length = 0;
-        view.render(game, 0);
+        picture(view, game, 0, 1000 / 120);
       }
       if (a.view.lit) break;
       expect(a.paper.picture).toEqual(b.paper.picture);
@@ -103,7 +126,7 @@ describe('the rich light', () => {
     set('getProgramParameter', (p: object, k: unknown) => (k === own['LINK_STATUS'] ? !bad.has(p) : ask(p, k)));
     view.enrich(true);
     await vi.waitFor(() => expect(inside.lustre).not.toBeNull());
-    for (let k = 0; k < 120; k++) view.render(game, 1 / 60);
+    for (let k = 0; k < 120; k++) picture(view, game);
     expect(view.glow).toBe('failed');
     expect(view.lit).toBe(false);
     expect(error).toHaveBeenCalled();
