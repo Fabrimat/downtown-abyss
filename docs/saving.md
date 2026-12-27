@@ -43,7 +43,11 @@ Before there were modes, hunger could be switched off (`settings.hunger`, and `r
 | `totals` | stay as they are. If only one of the two lists has runs, they are the totals of that mode as well |
 | A run in progress | keeps the rules it had |
 
-With runs in both lists nobody can tell which of the old totals belong to which mode. Then each mode has as many runs, as much time and as wide a hole as its own list proves, and the rest is only in `totals`. What a mode does not know, `split()` in `src/modes.ts` gives as null, and the page shows a dash instead of a zero. The first version with modes gave all of the old totals to the normal mode. `divide()` in `src/save.ts` finds that out when the save is read, because a list then proves more than was counted for its mode, and puts it right. Doing it again changes nothing.
+With runs in both lists the old totals are divided as far as the lists prove it. A list with less than five runs has never been cut, so it holds every run with points, and all other runs with their time belong to the other mode. With two full lists each mode has as many runs and as much time as its own list. What was eaten in which mode nobody knows: it is only in `totals`. `split()` in `src/modes.ts` gives that as null, and the page shows a dash instead of a zero.
+
+The first version with modes gave all of the old totals to the normal mode. `divide()` in `src/save.ts` notices when the save is read, and puts it right: the list of a mode proves more than was counted for it, or more was counted than a list that is not full can stand for. `divided` in the save says that this is done, so it happens once.
+
+It cannot notice with two full lists, once the runs without hunger that were played with that first version have replaced all the older ones in their list. Then the old totals stay with the normal mode. The sum of all modes is right in any case, and so are permits and looks.
 
 `totals` has size and days with hunger only, because looks are earned with them. `together()` is what the page shows: at least the widest hole of any list.
 
