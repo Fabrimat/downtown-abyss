@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test';
 
 const port = Number(process.env['PORT'] ?? 4173);
+/** Which way to draw. ANGLE=d3d11-warp is Direct3D without a graphics card, on Windows only. */
+const angle = process.env['ANGLE'] ?? 'swiftshader';
 
 export default defineConfig({
   testDir: 'e2e',
@@ -15,7 +17,7 @@ export default defineConfig({
     baseURL: `http://localhost:${port}/`,
     // Software rendering: these machines have no graphics card. The map is painted by the processor
     // directly, or its tiles queue up in front of the frames of the city.
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-accelerated-2d-canvas'] },
+    launchOptions: { args: [`--use-angle=${angle}`,'--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-accelerated-2d-canvas'] },
   },
   webServer: {
     command: `npx vite preview --port ${port} --strictPort`,
@@ -24,6 +26,8 @@ export default defineConfig({
   },
   projects: [
     { name: 'smoke', testMatch: ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts'] },
+    // The full browser: the light one without a window knows no Direct3D.
+    { name: 'shaders', testMatch: 'shaders.spec.ts', use: angle === 'swiftshader' ? {} : { channel: 'chromium' } },
     { name: 'long', testMatch: 'long.spec.ts', timeout: 900_000 },
     { name: 'shots', testMatch: ['shots.spec.ts', 'screens.spec.ts', 'props.spec.ts', 'life.spec.ts', 'map.spec.ts', 'department.spec.ts', 'mutations.spec.ts', 'hills.spec.ts', 'camera.spec.ts', 'drawings.spec.ts', 'sirens.spec.ts', 'people.spec.ts', 'folk.spec.ts', 'seasons.spec.ts', 'harbour.spec.ts', 'trains.spec.ts'], timeout: 300_000 },
   ],
