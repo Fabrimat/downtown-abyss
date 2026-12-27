@@ -178,6 +178,8 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         // Things that hatch from something in the picture: passengers from doors and wrecks, lids from the helicopter.
         const collect = (): void => {
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.openAt >= game.tick - 1) for (let k = 0; k < h.doors; k++) doors.push([h.doorX[k]!, h.doorZ[k]!]);
+          // Large stations have stairs, or a hall, that people come from and go to.
+          for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.way !== 0) doors.push([h.x + h.ux * (h.way - Math.sign(h.way) * 1.2), h.z + h.uz * (h.way - Math.sign(h.way) * 1.2)]);
           for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
         };

@@ -25,6 +25,8 @@ const HARD = 6.5;
 const PUSH = 1.7;
 /** Metres from the kerb to the middle of somebody who has no path. */
 const KERB = 0.42;
+/** Metres on both sides of a corner in the road in which they turn. */
+const ROUND = 4;
 /** Metres that stay free around them in a junction. */
 const APART = 0.3;
 /** Metres that two boxes may share before it is a bump, and the difference in speed that throws somebody off. */
@@ -33,6 +35,8 @@ const JOLT = 1.6;
 /** Metres in front of a junction from which a car that turns off lets them go first, and seconds that it has the patience for. */
 const BESIDE = 7;
 const PATIENCE = 8;
+/** They look along their way in steps of so many metres: in a sharp bend the corner of a car is soon missed. */
+const LOOK = 0.5;
 /** Seconds in front of an obstacle until they look for a way around it, and until they get off. */
 const AROUND = 2.5;
 const ENOUGH = 14;
@@ -115,6 +119,8 @@ export class Cycles {
   target = 0;
   /** What is close enough to matter for the one whose turn it is. */
   private readonly near: Box[] = [];
+  /** What is in the way of the one whose turn it is. */
+  private behind: Box | null = null;
   private readonly probe = new Box();
   private readonly spot = { x: 0, z: 0, fx: 0, fz: 1 };
 
@@ -158,11 +164,11 @@ export class Cycles {
     this.traffic.saddles.spill(c.obj, vx, vz);
   }
 
-  /** Falls over. */
+  /** Falls over, to the side of the kerb: one leans away from the traffic. */
   topple(c: Cycle, vx = c.vx, vz = c.vz): void {
     this.release(c, vx, vz);
-    const side = this.rng.chance(0.5) ? 0.9 : -0.9;
-    this.traffic.shove(c.obj, vx * 0.6 + Math.cos(c.yaw) * side, vz * 0.6 - Math.sin(c.yaw) * side);
+    const side = this.rng.range(1.2, 2.2);
+    this.traffic.shove(c.obj, vx * 0.6 - Math.cos(c.yaw) * side, vz * 0.6 + Math.sin(c.yaw) * side);
   }
 
   /** The one who rode this has gone down alone. */
@@ -300,11 +306,11 @@ export class Cycles {
     let t = c.turn + by;
     if (c.turn < 0) {
       const enter = c.line.length - this.traffic.clear(c.line, c.dir, true);
-      if (c.s + by < enter || !c.next) return void glide(c.line, c.dir, c.s + by, c.off, b);
+      if (c.s + by < enter || !c.next) return void glide(c.line, c.dir, c.s + by, c.off, b, ROUND);
       t = c.s + by - enter;
     }
     const next = c.next!;
-    if (t >= c.turnLen) return void glide(next, c.nextDir, this.traffic.clear(next, c.nextDir, false) + t - c.turnLen, Cycles.side(next), b);
+    if (t >= c.turnLen) return void glide(next, c.nextDir, this.traffic.clear(next, c.nextDir, false) + t - c.turnLen, Cycles.side(next), b, ROUND);
     trail(c.path, t / c.turnLen, b);
   }
 
@@ -402,6 +408,7 @@ export class Cycles {
       c.over = c.pass && left < (c.v * c.v) / (2 * HARD) + 0.3;
     }
     // One behind the other.
+    let jam = false;
     for (const q of this.list) {
       if (q === c || !q.active) continue;
       const dx = q.box.x - box.x;
@@ -415,12 +422,14 @@ export class Cycles {
       const free = on - box.hd - q.box.hd - 0.5 + (same ? (q.v * q.v) / (2 * SOFT) : 0);
       if (free >= gap) continue;
       gap = Math.max(0, free);
-      waits = true;
+      // Whoever is stuck there makes this one impatient as well, or a queue would leave one by one.
+      jam = same && q.stuck > 0;
+      waits = !jam;
     }
     const block = this.look(c);
     if (block < gap) {
       gap = block;
-      waits = false;
+      waits = jam = false;
     }
     gap = Math.min(gap, this.people(c));
 
@@ -430,10 +439,12 @@ export class Cycles {
     if (to > 0 && Math.abs(hx * box.fz - hz * box.fx) < env.r + 1.2) {
       const d = to - env.r - box.hd;
       if (d < LATE && c.clumsy && c.v > 2.5) return this.topple(c);
-      if (d < 16) gap = Math.min(gap, Math.max(0, d - BRINK));
+      if (d < 16 && d - BRINK < gap) {
+        gap = Math.max(0, d - BRINK);
+        waits = true;
+      }
       if (d < BRINK + 1.5 && c.v < 0.3) c.faced += dt;
       if (c.faced > NERVE) return this.topple(c);
-      waits = true;
     } else {
       c.faced = 0;
       // Away from it as fast as the legs can.
@@ -442,7 +453,10 @@ export class Cycles {
 
     const goal = gap <= 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * SOFT * gap));
     c.v = goal < c.v ? Math.max(goal, c.v - HARD * dt) : Math.min(goal, c.v + PUSH * dt);
-    c.stuck = c.v < 0.1 && !waits ? c.stuck + dt : Math.max(0, c.stuck - dt * 2);
+    // Behind or beside a car in a queue one has more patience than in front of a thing that lies there.
+    const queue = jam || (this.behind !== null && this.traffic.cars.some((k) => k.active && k.box === this.behind && k.crash <= 0));
+    c.stuck = c.v < 0.1 && !waits ? c.stuck + (queue ? dt / 2.5 : dt) : Math.max(0, c.stuck - dt * 2);
+    if (c.stuck > AROUND && this.behind && traffic.clearAway(this.behind, c.yaw)) c.stuck = 0;
     if (c.stuck > AROUND && c.dodging <= 0 && c.turn < 0) this.evade(c);
     if (c.stuck > ENOUGH) return this.dismount(c);
 
@@ -481,15 +495,18 @@ export class Cycles {
   /** Metres until there is something in its way that is no cyclist. */
   private look(c: Cycle): number {
     const { near } = this;
+    this.behind = null;
     if (near.length === 0) return Infinity;
     const b = this.probe;
     const far = Math.ceil((c.v * c.v) / (2 * SOFT) + 1.2);
-    for (let k = 1; k <= far; k++) {
+    for (let k = LOOK; k <= far; k += LOOK) {
       this.pose(c, k, b);
       for (const o of near) {
         const d = depth(b, o);
         // Whoever touches something may ride out of it.
-        if (d > 0.05 && d > depth(c.box, o) + 0.02) return Math.max(0, k - 1 - 0.4);
+        if (d <= 0.05 || d <= depth(c.box, o) + 0.02) continue;
+        this.behind = o;
+        return Math.max(0, k - LOOK - 0.4);
       }
     }
     return Infinity;
@@ -536,17 +553,17 @@ export class Cycles {
     }
   }
 
-  /** Enough of this. The bicycle stays where it is. */
+  /** Enough of this. The bicycle is pushed onto the kerb and left there. */
   private dismount(c: Cycle): void {
     this.release(c, 0, 0);
-    this.world.abandon(c.obj);
+    this.traffic.shove(c.obj, -Math.cos(c.yaw) * 2.4, Math.sin(c.yaw) * 2.4);
   }
 
   private place(c: Cycle): void {
     const { spot } = this;
     const { obj: o } = c;
     if (c.turn < 0) {
-      glide(c.line, c.dir, c.s, c.off, spot);
+      glide(c.line, c.dir, c.s, c.off, spot, ROUND);
       o.x = spot.x;
       o.z = spot.z;
       c.yaw = Math.atan2(spot.fx, spot.fz);

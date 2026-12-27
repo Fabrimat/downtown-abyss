@@ -378,7 +378,9 @@ export class FaceBuilder {
     const [bx, bz] = at(rail + CURVE, siding);
     const [cx, cz] = at(rail, siding);
     const [ex, ez] = at(quay + 10, siding);
-    const bend = curve(hub.x, hub.z, dx, dz, ax, az, -ix, -iz, 1);
+    // Straight on as far as the curves from the other railways reach, or their rails would not meet its own.
+    const [sx, sz] = [hub.x + dx * (CURVE + 6), hub.z + dz * (CURVE + 6)];
+    const bend = join([hub.x, hub.z, sx, sz], curve(sx, sz, dx, dz, ax, az, -ix, -iz, 1, 6));
     const path = join(join(bend, quarter(ax, az, bx, bz, cx, cz, 16)), [bx, bz, bx + ox * 100, bz + oz * 100, ex, ez]);
     const made = this.net.draw(path, hub, null, 'rail', RAIL_WIDTH, 1, (l) => l === this.end);
     const last = made?.[made.length - 1];

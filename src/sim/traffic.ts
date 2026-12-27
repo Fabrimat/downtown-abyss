@@ -297,7 +297,7 @@ export class Traffic {
   update(dt: number, env: TrafficEnv): void {
     let alive = 0;
     this.filled = 0;
-    for (const o of this.world.strays) if (o.need >= 0.9 && o.arch.cat !== 'people' && this.world.cutter.onRoad(o.x, o.z, o.reach)) this.note(o);
+    for (const o of this.world.strays) if ((o.need >= 0.9 || saddled(o.arch.key)) && o.arch.cat !== 'people' && this.world.cutter.onRoad(o.x, o.z, o.reach)) this.note(o);
     this.littered = this.filled;
     for (const g of this.guests) this.note(g.obj, g);
     this.sirens.length = 0;
@@ -745,12 +745,25 @@ export class Traffic {
     for (let k = 0; k < this.filled; k++) if (!not(this.things[k]!.from)) add(this.things[k]!.box);
   }
 
+  /** Somebody who stands in front of a bicycle that lies there pulls it to the right, out of the way. Returns true when it was one. */
+  clearAway(b: Box, yaw: number): boolean {
+    for (let k = 0; k < this.littered; k++) {
+      const t = this.things[k]!;
+      if (t.box !== b || !saddled(t.obj.arch.key) || t.obj.state !== State.Still) continue;
+      this.shove(t.obj, -Math.cos(yaw) * 3.4, Math.sin(yaw) * 3.4);
+      return true;
+    }
+    return false;
+  }
+
   /** Is a car in this junction, or can it no longer stop in front of it, on a way that crosses another one? */
   inside(node: Node, path: Float64Array, hw: number, hd: number): boolean {
     const reach = hd + hw;
     const b = this.other;
     for (const o of this.cars) {
       if (!o.active || o.ahead !== node || !o.next || (o.turn < 0 && !o.over)) continue;
+      // It has hardly begun and cannot go on, maybe because of the very one who asks: its tail would swing into them.
+      if (o.turn < 1.5 && o.stuck > 2) continue;
       const done = o.turn < 0 || o.turnLen === 0 ? 0 : clamp(Math.floor((o.turn / o.turnLen) * (POINTS - 1)), 0, POINTS - 1);
       b.hw = o.wide / 2;
       b.hd = o.len / 2;
