@@ -517,6 +517,7 @@ async function boot(): Promise<void> {
 
   /** Works on the plan of the next run for a moment, so that its start need not wait for it. True when there is nothing left to do. */
   const planAhead = (budget: number): boolean => {
+    const end = clock() + budget;
     const ready = (seed: number, x = 0, z = 0): boolean => {
       let plan = plans.get(seed);
       if (!plan) {
@@ -524,7 +525,7 @@ async function boot(): Promise<void> {
         if (plans.size > 3) plans.clear();
         plans.set(seed, (plan = new Plan(seed)));
       }
-      return plan.prepare(x, z, PLANNED, budget, clock);
+      return plan.prepare(x, z, PLANNED, end - clock(), clock);
     };
     return (!left || ready(left.run.seed, left.run.x, left.run.z)) && ready(nextSeed());
   };
