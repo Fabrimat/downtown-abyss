@@ -167,8 +167,9 @@ describe('putting things into the city', () => {
     there.prepare();
     let buses = 0;
     for (const at of [g, there])
-      for (const k of GOING.road)
-        for (let n = 0; n < 4; n++) {
+      // The bus first: of every line there is only one close by, and it needs a free place on its own way.
+      for (const k of [...GOING.road].sort((a, b) => Number(b === 'bus') - Number(a === 'bus')))
+        for (let n = 0; n < (k === 'bus' ? 12 : 4); n++) {
           const cars = at.traffic.cars.filter((c) => c.active).length;
           const o = send(at, 'road', k);
           if (o) expect(o.arch.key).toBe(k);
