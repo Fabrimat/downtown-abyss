@@ -22,7 +22,8 @@ export default defineConfig({
   webServer: {
     command: `npx vite preview --port ${port} --strictPort`,
     port,
-    reuseExistingServer: true,
+    // Whoever asks for a port of their own must not be shown the build of somebody else.
+    reuseExistingServer: !process.env['PORT'],
   },
   projects: [
     { name: 'smoke', testMatch: ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts', 'picture.spec.ts', 'rich.spec.ts', 'languages.spec.ts'] },

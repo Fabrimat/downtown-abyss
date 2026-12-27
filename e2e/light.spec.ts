@@ -69,12 +69,16 @@ for (const s of SCENES) {
     mkdirSync(OUT, { recursive: true });
     const file = (k: string): string => `${OUT}/light-${s.name}-${k}.png`;
     for (const light of lights) {
+      // Everything is made ready in a tiny picture: a large one takes seconds without a graphics card.
+      await page.setViewportSize({ width: Math.round(size.width / 5), height: Math.round(size.height / 5) });
       await load(page, `&fixed=${process.env['LEVEL'] ?? (s.size ? 'high' : 'ultra')}&light=${light}&at=${x},${z}&mass=${s.mass}&season=${s.season ?? 'summer'}`);
       if (light === '1') await page.waitForFunction(() => (window as never as { abyss: Hook }).abyss.view.lit, undefined, { timeout: 120_000 });
+      // From here on nothing is drawn that was not asked for.
+      await page.evaluate(() => void (window.requestAnimationFrame = () => 0));
+      await page.setViewportSize(size);
+      await page.waitForFunction((w) => document.querySelector<HTMLCanvasElement>('#scene')!.width >= w, size.width, { polling: 100 });
       const cost = await page.evaluate((o) => {
         const a = (window as never as { abyss: Hook }).abyss;
-        // From here on nothing is drawn that was not asked for.
-        window.requestAnimationFrame = () => 0;
         [...document.querySelectorAll('button')].find((b) => b.textContent.includes(o.start))!.click();
         document.head.insertAdjacentHTML('beforeend', '<style>#app > :not(#scene) { display: none !important }</style>');
         a.view.marksOn = false;
