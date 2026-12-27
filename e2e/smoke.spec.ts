@@ -581,13 +581,13 @@ test('nothing stands on the rim until somebody asks for it, whatever was saved b
 test('settings are kept', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
-  await page.getByText(t('settings.big')).tap();
+  await choose(page, t('settings.big'), '1.25');
   await choose(page, t('settings.quality'), 'low');
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(chosen(page, t('settings.quality'))).toHaveValue('low');
-  await expect(page.getByLabel(t('settings.big'))).toBeChecked();
+  await expect(chosen(page, t('settings.big'))).toHaveValue('1.25');
 });
 
 test('the camera moves at once while its distance is chosen, and stays there', async ({ page }) => {
