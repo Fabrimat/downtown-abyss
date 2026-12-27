@@ -130,9 +130,9 @@ test('a large hole has to be covered more than a small one, and what it can swal
     return Infinity;
   };
   const [small, large] = [least(1), least(9)];
-  expect(small).toBeGreaterThanOrEqual(0.2);
-  expect(small).toBeLessThan(0.35);
-  expect(large).toBeGreaterThanOrEqual(0.4);
+  expect(small).toBeGreaterThanOrEqual(0.3);
+  expect(small).toBeLessThan(0.4);
+  expect(large).toBeGreaterThanOrEqual(0.45);
   // Counted on a few points, so a straight wall takes it in steps.
   expect(large).toBeLessThan(0.65);
   const house = place('house', 0, south('house', 9));

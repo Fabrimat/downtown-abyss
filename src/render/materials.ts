@@ -39,6 +39,7 @@ export const shared = {
   uSight: { value: new Vector4(0, -1, 0, 1) },
   /** See `Port` in lens.ts. */
   uPort: { value: new Vector4() },
+  uRoom: { value: new Vector2() },
   /** Things that open up in front of the hole, see curtain.ts: where they stand (x, z) and how far they are open. */
   uPane: { value: Array.from({ length: MOST }, () => new Vector3()) },
   uPanes: { value: 0 },
@@ -213,7 +214,7 @@ float cutShare(){
       vec2 w = mix(vec2(core, core + ${P.brink}), uPort.xy, wide) * t / uSight.w;
       share = vOpen * (1. - smoothstep(w.x, w.y, d)) * smoothstep(0., ${P.soft}, clearance) * mix(${P.screen}, 1., wide);
     }
-    vec2 room = uPort.zw + vec2(${P.past}, ${P.beyond}) * uSight.w / sqrt(max(1., r)) * (vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
+    vec2 room = uPort.zw + uRoom * (vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
     share = max(share, 1. - smoothstep(room.x, room.y, length(rel)));
   }
   if (vUpright > .5 && r < vSee.y && vHigh > .02 && vHigh < r * 1.1 + 1.)
@@ -321,6 +322,7 @@ uniform float uCutaway;
 uniform vec3 uEye;
 uniform vec4 uSight;
 uniform vec4 uPort;
+uniform vec2 uRoom;
 uniform vec3 uAbyss;
 uniform float uLift;
 flat varying vec3 vSee;

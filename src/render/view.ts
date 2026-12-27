@@ -728,7 +728,7 @@ export class View {
     this.water.place(h.r, range, this.stage.relief.wet);
   }
 
-  private readonly port: Port = [0, 0, 0, 0];
+  private readonly port: Port = [0, 0, 0, 0, 0, 0];
   readonly curtain = new Curtain((o) => this.stage.base(o));
   private span = 60;
   private dist = 20;
@@ -750,10 +750,12 @@ export class View {
     const far = this.v.length();
     this.v.divideScalar(far);
     shared.uSight.value.set(this.v.x, this.v.y, this.v.z, far);
-    shared.uPort.value.fromArray(porthole(h.r, far, this.port));
     // Whatever covers the hole opens up.
     this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
     this.curtain.update(this.stage.pools, this.stage.land, this.v, h, dt);
+    porthole(h.r, far, this.curtain.need, this.port);
+    shared.uPort.value.fromArray(this.port);
+    shared.uRoom.value.fromArray(this.port, 4);
     const { panes } = this.curtain;
     shared.uPanes.value = panes.length;
     panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open));
