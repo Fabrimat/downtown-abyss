@@ -201,6 +201,14 @@ for (const [name, size] of [['phone', { width: 390, height: 844 }], ['small', { 
       await page.keyboard.press('Escape');
       await expect(page.locator('.title .primary')).toBeVisible();
     }
+    // From the cards to all mutations, and back to the slip.
+    await page.locator('.tile.cards').click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.locator('.picker .btn').last().click();
+    await page.locator('header .back').click();
+    await expect(page.locator('.picker.dialog .with-cards')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.title .primary')).toBeVisible();
     // With the keyboard: arrows go around, Enter takes, and the focus is back on the tile.
     await page.locator('.tile.season').focus();
     await page.keyboard.press('Enter');

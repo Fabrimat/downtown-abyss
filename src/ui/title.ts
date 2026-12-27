@@ -30,8 +30,8 @@ export type Drawer = 'permits' | 'mutations' | 'looks' | 'records' | 'settings';
 export interface Host {
   readonly save: Save;
   open(cls: string, back: (() => void) | null, ...kids: Child[]): void;
-  /** Opens one of the pages. */
-  drawer(which: Drawer): void;
+  /** Opens one of the pages. The way back leads to the title, or to where it was opened. */
+  drawer(which: Drawer, back?: () => void): void;
   /** Shows the title again. */
   title(): void;
   click(): void;
@@ -94,7 +94,11 @@ function modes(h: Host): HTMLElement {
 /** A slip about one thing. On a phone it comes up from below, where the thumb is. */
 function slip(h: Host, cls: string, name: string, back: () => void, ...kids: Child[]): void {
   const shut = press(h, signButton(ICON.close, t('page.back'), back, 'shut'));
-  h.open('dialog picker', back, el('div', `paper ask ${cls}`, el('div', 'ask-head', el('h2', '', lettering(name)), shut), ...kids));
+  const paper = el('div', `paper ask ${cls}`, el('div', 'ask-head', el('h2', '', lettering(name)), shut), ...kids);
+  paper.setAttribute('role', 'dialog');
+  paper.setAttribute('aria-modal', 'true');
+  paper.setAttribute('aria-label', name);
+  h.open('dialog picker', back, paper);
 }
 
 /** The season of the next run. */
@@ -121,11 +125,11 @@ function cardsSlip(h: Host, back: () => void): void {
     h.click();
     h.settings(s);
     back();
-  }), press(h, button(t('title.cards_see'), () => h.drawer('mutations'), { sign: ICON.cards })));
+  }), press(h, button(t('title.cards_see'), () => h.drawer('mutations', () => cardsSlip(h, back)), { sign: ICON.cards })));
 }
 
-/** Names used last, and before there are any, those of the best runs. */
-const lastCities = (save: Save): string[] => [...new Set([...save.settings.cities, ...MODES.flatMap((m) => m.records(save)).map((r) => r.city)])].filter((c) => c !== '').slice(0, CITIES);
+/** The name that is chosen, those used last, and those of the best runs. */
+export const lastCities = (save: Save): string[] => [...new Set([save.settings.city, ...save.settings.cities, ...MODES.flatMap((m) => m.records(save)).map((r) => r.city)])].filter((c) => c !== '').slice(0, CITIES);
 
 /** The name of the city: a new one, one from before, or one to type in. */
 function citySlip(h: Host, back: () => void): void {
