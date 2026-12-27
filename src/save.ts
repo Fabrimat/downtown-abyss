@@ -100,6 +100,8 @@ export interface Save {
   version: number;
   settings: Settings;
   modes: Record<ModeId, Results>;
+  /** The totals from before there were modes have been divided among them, see `divide`. */
+  divided: true;
   /** Of all modes together, for permits and looks. Size and days only count with hunger: `together` in modes.ts is what can be shown. */
   totals: Totals;
   /** The run in progress when the page was last hidden. It counts if nobody comes back to it. */
@@ -148,6 +150,7 @@ export function defaultSave(): Save {
     version: SAVE_VERSION,
     settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
+    divided: true,
     totals: noTotals(),
     open: null,
     look: LOOKS[0]!.id,
@@ -191,44 +194,64 @@ function parseTotals(v: unknown): Totals {
 /** Raises the sums of a mode to what its own list proves. */
 export function atLeast({ records, totals }: Results): Results {
   totals.runs = Math.max(totals.runs, records.length);
-  totals.time = Math.max(totals.time, records.reduce((sum, r) => sum + r.time, 0));
+  totals.time = Math.max(totals.time, timeOf(records));
   totals.bestRadius = Math.max(totals.bestRadius, ...records.map((r) => r.radius));
   return { records, totals };
 }
 
+/** Seconds that a run with hunger lasts at most when it has eaten nothing, also where there is no food. Such runs are in no list. */
+export const BITELESS = 100;
+
+const timeOf = (records: readonly RunRecord[]): number => records.reduce((sum, r) => sum + r.time, 0);
+
 /**
  * Before there were modes, runs without hunger only had their own list of records, and the totals
  * were one sum. The first version with modes gave all of that sum to the normal mode, and can have
- * been played since. So this looks for what cannot be: a list that proves more than was counted for
- * its mode, or meals in a mode without a run. If only one mode has runs, everything is its own.
- * Otherwise each keeps what its list proves, and the rest is only in the sum, see `split` in
- * modes.ts. Afterwards nothing is left to be found, so doing it again changes nothing. The sum
- * itself stays as it is: permits and looks are counted from it.
+ * been played since. This puts it right, once: `divided` says that it has been done.
+ *
+ * - If only one mode has runs, everything is its own.
+ * - A list that is not full has never been cut: it holds every run with points. So all other runs
+ *   and their time belong to the other mode.
+ * - What was eaten in which mode nobody knows then. It is only in the sum, see `split` in modes.ts.
+ *
+ * The sum itself stays as it is: permits and looks are counted from it.
  */
-function divide({ hungry, sated }: Record<ModeId, Results>): void {
+function divide({ hungry, sated }: Record<ModeId, Results>, sum: Totals): void {
   if (sated.records.length === 0) return;
   const [was, own] = [hungry.totals, sated.totals];
-  const proven = atLeast({ records: sated.records, totals: noTotals() }).totals;
-  // Sums of the same numbers in another order can differ a little.
-  const short = own.runs < proven.runs || own.time < proven.time - 1 || own.bestRadius < proven.bestRadius - 0.001;
-  if (hungry.records.length > 0) {
-    // Its size and days were always counted with hunger only.
-    if (short) hungry.totals = { ...noTotals(), bestRadius: was.bestRadius, bestDay: was.bestDay };
+  const whole = (of: Results): boolean => of.records.length < MAX_RECORDS;
+  // Without hunger the list proves more than was counted. Sums of the same numbers in another order can differ a little.
+  const short = own.runs < sated.records.length || own.time < timeOf(sated.records) - 1 || own.bestRadius < Math.max(...sated.records.map((r) => r.radius)) - 0.001;
+  // With hunger more was counted than its runs can have been.
+  const others = was.runs - hungry.records.length;
+  const over = whole(hungry) && was.time - timeOf(hungry.records) > Math.max(0, others) * BITELESS + 1;
+  if (hungry.records.length === 0) {
+    if (!short && !over && was.meals === 0 && CATEGORIES.every((c) => was.swallowed[c] === 0)) return;
+    for (const k of ['runs', 'time', 'meals', 'downs', 'corks'] as const) own[k] += was[k];
+    for (const c of CATEGORIES) own.swallowed[c] += was.swallowed[c];
+    hungry.totals = noTotals();
     return;
   }
-  if (!short && was.meals === 0 && CATEGORIES.every((c) => was.swallowed[c] === 0)) return;
-  for (const k of ['runs', 'time', 'meals', 'downs', 'corks'] as const) own[k] += was[k];
-  for (const c of CATEGORIES) own.swallowed[c] += was.swallowed[c];
-  hungry.totals = noTotals();
+  if (!short && !over) return;
+  // Its size and days were always counted with hunger only.
+  hungry.totals = { ...noTotals(), bestRadius: was.bestRadius, bestDay: was.bestDay };
+  atLeast(hungry);
+  atLeast(sated);
+  const rest = (to: Totals, from: Totals): void => {
+    to.runs = Math.max(to.runs, sum.runs - from.runs);
+    to.time = Math.max(to.time, sum.time - from.time);
+  };
+  if (whole(hungry)) rest(sated.totals, hungry.totals);
+  else if (whole(sated)) rest(hungry.totals, sated.totals);
 }
 
-function parseModes(data: Loose): Record<ModeId, Results> {
+function parseModes(data: Loose, sum: Totals): Record<ModeId, Results> {
   const from = data['modes'] === undefined ? { hungry: { records: data['records'], totals: data['totals'] }, sated: { records: data['relaxed'] } } : obj(data['modes']);
   const modes = perMode((id) => {
     const m = obj((from as Loose)[id]);
     return { records: parseRecords(m['records']), totals: parseTotals(m['totals']) };
   });
-  divide(modes);
+  if (data['divided'] !== true) divide(modes, sum);
   for (const id of MODE_IDS) atLeast(modes[id]);
   return modes;
 }
@@ -285,8 +308,8 @@ export function parseSave(raw: string | null): Save {
     cities: Array.isArray(s['cities']) ? [...new Set(s['cities'].map((c) => text(c, 24)))].filter((c) => c !== '').slice(0, CITIES) : [],
     lang: oneOf(s['lang'], ['', ...LANGS], ''),
   };
-  d.modes = parseModes(data);
   d.totals = parseTotals(data['totals']);
+  d.modes = parseModes(data, d.totals);
   d.open = parseOpen(data['open']);
   d.permits = parseIssued(data['permits']);
   d.feats = parseFeats(data['feats']);

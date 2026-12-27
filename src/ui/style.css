@@ -305,7 +305,7 @@ button {
   top: 0;
   color: var(--chalk);
   /* Also has to be readable on snow and sand. */
-  text-shadow: 0 0 2px var(--ink), 0 1px 1px var(--ink), 0 0 4px var(--ink), 0 0 8px rgb(38 26 63 / 0.6);
+  text-shadow: 1.5px 0 var(--ink), -1.5px 0 var(--ink), 0 1.5px var(--ink), 0 -1.5px var(--ink), 1px 1px var(--ink), -1px 1px var(--ink), 1px -1px var(--ink), -1px -1px var(--ink);
   font-weight: 800;
   font-size: calc(0.95rem * var(--grow));
   opacity: 0;
@@ -892,7 +892,7 @@ textarea::placeholder {
 :root.calm *::after {
   animation-duration: 0.01s !important;
   animation-delay: 0s !important;
-  transition-duration: 0.01s !important;
+  transition-duration: 0s !important;
 }
 
 :root.calm .banner.go {

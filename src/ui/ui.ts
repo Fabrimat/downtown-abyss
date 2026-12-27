@@ -23,6 +23,7 @@ import { Signs } from './heard';
 import { lettering } from './lettering';
 import { choice as pickOne, fill } from './parts';
 import type { Goal } from './map';
+import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
 import { Figures, bar, signButton } from './parts';
@@ -758,7 +759,34 @@ export class Ui {
     Object.assign(this.untold, { spoilt: null, backlog: 0 });
   }
 
+  /**
+   * Draws the play view for a moment behind the title, almost without colour. The browser makes what
+   * it needs for it then, and not in the first pictures of a run.
+   */
+  warm(): void {
+    if (!this.hud.hidden) return;
+    const { hud } = this;
+    hud.classList.add('warm');
+    hud.inert = true;
+    hud.hidden = false;
+    let left = 3;
+    const next = (): void => {
+      // A run may have begun meanwhile.
+      if (!hud.classList.contains('warm')) return;
+      if (left-- > 0) return void requestAnimationFrame(next);
+      this.cool();
+      hud.hidden = true;
+    };
+    requestAnimationFrame(next);
+  }
+
+  private cool(): void {
+    this.hud.classList.remove('warm');
+    this.hud.inert = false;
+  }
+
   showHud(on: boolean): void {
+    this.cool();
     this.hud.hidden = !on;
     if (on) this.forgetNews();
     else {
@@ -1100,6 +1128,8 @@ export class Ui {
     // Not in the middle of a run: that one would have to end first.
     if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
+    // Only where somebody has opened them before.
+    if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
   }
 
