@@ -301,7 +301,9 @@ export function tuning(): Plugin {
     },
     load(id) {
       if (!id.endsWith(MARK)) return null;
-      const path = id.slice(0, -MARK.length);
+      const path = resolve(id.slice(0, -MARK.length)).replaceAll('\\', '/');
+      // A development server hands on whatever it was asked for. Only the source of the game is read here.
+      if (!path.startsWith(`${src}/`) || !path.endsWith('.ts') || path.includes('?')) return null;
       const file = path.slice(src.length + 1).replace(/\.ts$/, '');
       const all = (uses ??= new Uses(src));
       return { code: tune(file, readFileSync(path, 'utf8'), (place) => all.when(place), all.counts), moduleType: 'ts', map: null };
