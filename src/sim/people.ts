@@ -152,6 +152,8 @@ const REACH = AHEAD[1] + BODY + 0.05;
 /** They look at the walls around them again after so many metres or seconds. */
 const STRIDE = 0.5;
 const GLANCE = 0.3;
+/** Half a side of what somebody in a fright can climb over. */
+const LOW = 0.4;
 /** People closer than this step apart, and how quickly. */
 const ELBOW = 0.56;
 const NUDGE = 1.6;
@@ -1126,6 +1128,15 @@ export class People {
           w.bend = side;
           return [Math.sin(b) * v, Math.cos(b) * v];
         }
+      }
+    }
+    // Hemmed in between a bench and a bin bag: in a fright one climbs over what is small.
+    if (runs) {
+      const large = walls.filter((t) => t.hw > LOW || t.hd > LOW);
+      for (let k = 0; large.length < walls.length && k <= 14; k++) {
+        const b = a + (k % 2 === 0 ? k : -k - 1) * 0.15;
+        const [x, z] = [o.x + Math.sin(b) * AHEAD[1], o.z + Math.cos(b) * AHEAD[1]];
+        if (dry(b) && large.every((t) => sunk(t, x, z, BODY) <= Math.max(0, sunk(t, o.x, o.z, BODY)))) return [Math.sin(b) * v, Math.cos(b) * v];
       }
     }
     return [0, 0];
