@@ -2,7 +2,7 @@
  * The run that was left, kept on the device until somebody comes back to it. It stands beside the
  * save, which only holds its summary. The rules are in docs/saving.md.
  */
-import { FILED, MAX_RECORDS, WORLD, recordRun, type Mark, type RunSummary, type Save, type Totals } from './save';
+import { FILED, MAX_RECORDS, WORLD, atLeast, recordRun, type Mark, type RunSummary, type Save, type Totals } from './save';
 import type { Shelf } from './shelf';
 import { RUN_FORMAT, parseFrozen, type Frozen } from './sim/frozen';
 import { MODE_IDS } from './sim/modes';
@@ -157,7 +157,7 @@ export function join(a: State, b: State): Joined {
   for (const id of MODE_IDS) {
     const [mine, theirs] = [x.modes[id], y.modes[id]];
     const all = new Map([...mine.records, ...theirs.records].map((r) => [`${r.score} ${r.time} ${r.radius} ${r.city}`, r]));
-    save.modes[id] = { records: [...all.values()].sort((p, q) => q.score - p.score).slice(0, MAX_RECORDS), totals: bestTotals(mine.totals, theirs.totals) };
+    save.modes[id] = atLeast({ records: [...all.values()].sort((p, q) => q.score - p.score).slice(0, MAX_RECORDS), totals: bestTotals(mine.totals, theirs.totals) });
   }
   save.totals = bestTotals(x.totals, y.totals);
   save.feats = { n: best(x.feats.n, y.feats.n), areas: both(x.feats.areas, y.feats.areas), mutations: both(x.feats.mutations, y.feats.mutations) };

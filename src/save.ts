@@ -75,7 +75,7 @@ export interface Save {
   version: number;
   settings: Settings;
   modes: Record<ModeId, Results>;
-  /** Of all modes together, for permits and looks. Size and days only count with hunger. */
+  /** Of all modes together, for permits and looks. Size and days only count with hunger: `together` in modes.ts is what can be shown. */
   totals: Totals;
   /** The run in progress when the page was last hidden. It counts if nobody comes back to it. */
   open: RunSummary | null;
@@ -163,16 +163,49 @@ function parseTotals(v: unknown): Totals {
   return out;
 }
 
+/** Raises the sums of a mode to what its own list proves. */
+export function atLeast({ records, totals }: Results): Results {
+  totals.runs = Math.max(totals.runs, records.length);
+  totals.time = Math.max(totals.time, records.reduce((sum, r) => sum + r.time, 0));
+  totals.bestRadius = Math.max(totals.bestRadius, ...records.map((r) => r.radius));
+  return { records, totals };
+}
+
 /**
- * Before there were modes, runs without hunger had their own list of records, so those can be told
- * apart. The totals were one sum: they stay with the normal mode, and the other one starts from zero.
+ * Before there were modes, runs without hunger only had their own list of records, and the totals
+ * were one sum. The first version with modes gave all of that sum to the normal mode, and can have
+ * been played since. So this looks for what cannot be: a list that proves more than was counted for
+ * its mode, or meals in a mode without a run. If only one mode has runs, everything is its own.
+ * Otherwise each keeps what its list proves, and the rest is only in the sum, see `split` in
+ * modes.ts. Afterwards nothing is left to be found, so doing it again changes nothing. The sum
+ * itself stays as it is: permits and looks are counted from it.
  */
+function divide({ hungry, sated }: Record<ModeId, Results>): void {
+  if (sated.records.length === 0) return;
+  const [was, own] = [hungry.totals, sated.totals];
+  const proven = atLeast({ records: sated.records, totals: noTotals() }).totals;
+  // Sums of the same numbers in another order can differ a little.
+  const short = own.runs < proven.runs || own.time < proven.time - 1 || own.bestRadius < proven.bestRadius - 0.001;
+  if (hungry.records.length > 0) {
+    // Its size and days were always counted with hunger only.
+    if (short) hungry.totals = { ...noTotals(), bestRadius: was.bestRadius, bestDay: was.bestDay };
+    return;
+  }
+  if (!short && was.meals === 0 && CATEGORIES.every((c) => was.swallowed[c] === 0)) return;
+  for (const k of ['runs', 'time', 'meals', 'downs', 'corks'] as const) own[k] += was[k];
+  for (const c of CATEGORIES) own.swallowed[c] += was.swallowed[c];
+  hungry.totals = noTotals();
+}
+
 function parseModes(data: Loose): Record<ModeId, Results> {
-  const modes = data['modes'] === undefined ? { hungry: { records: data['records'], totals: data['totals'] }, sated: { records: data['relaxed'] } } : obj(data['modes']);
-  return perMode((id) => {
-    const m = obj((modes as Loose)[id]);
+  const from = data['modes'] === undefined ? { hungry: { records: data['records'], totals: data['totals'] }, sated: { records: data['relaxed'] } } : obj(data['modes']);
+  const modes = perMode((id) => {
+    const m = obj((from as Loose)[id]);
     return { records: parseRecords(m['records']), totals: parseTotals(m['totals']) };
   });
+  divide(modes);
+  for (const id of MODE_IDS) atLeast(modes[id]);
+  return modes;
 }
 
 function parseOpen(v: unknown): RunSummary | null {
