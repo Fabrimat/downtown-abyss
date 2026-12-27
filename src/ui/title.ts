@@ -131,7 +131,11 @@ function cityPage(h: Host, back: () => void): void {
     h.settings(s);
   });
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') back();
+    if (e.key === 'Enter' && !e.isComposing) {
+      // Or the same key would press the button that has the focus next, and start the run.
+      e.preventDefault();
+      back();
+    }
   });
   const name = el('label', '', lettering(t('settings.city')));
   name.htmlFor = input.id;

@@ -253,6 +253,9 @@ describe('save data', () => {
     for (const settings of [{}, { hunger: true }, { hunger: 'no' }, { mode: 'upside down' }]) expect(parseSave(JSON.stringify({ settings })).settings.mode).toBe('hungry');
     expect(parseSave('{"settings":{"mode":"hungry","hunger":false}}').settings.mode).toBe('hungry');
     expect(parseSave('{"modes":{"sated":7,"upside down":{"records":[{"score":5}]}}}')).toEqual(defaultSave());
+    // A run left in a mode of a later version is not counted for another one.
+    expect(parseSave('{"open":{"score":5,"mode":"sated"}}').open?.mode).toBe('sated');
+    expect(parseSave('{"open":{"score":5,"mode":"upside down"}}').open).toBeNull();
   });
 
   test('settings from before there was a choice', () => {
