@@ -16,6 +16,7 @@ import { WALK } from './plan/streets';
 import { dress } from './seasonal';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
+import type { Front } from './trades';
 
 export const enum State {
   /** Standing in the city. */
@@ -27,6 +28,8 @@ export const enum State {
   /** Back in the pool. */
   Gone,
 }
+
+const NO_FRONTS: readonly Front[] = [];
 
 export class Obj {
   arch!: Archetype;
@@ -57,6 +60,8 @@ export class Obj {
   aid = 0;
   held = 0;
   act: Act = Act.Free;
+  /** Businesses on its ground floor. */
+  fronts: readonly Front[] = NO_FRONTS;
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
@@ -167,7 +172,7 @@ export class World {
     stage.begin(this.land);
   }
 
-  spawn(arch: Archetype, x: number, z: number, yaw: number, sx: number, sy: number, sz: number, tint: number, state: State): Obj {
+  spawn(arch: Archetype, x: number, z: number, yaw: number, sx: number, sy: number, sz: number, tint: number, state: State, fronts = NO_FRONTS): Obj {
     let o = this.pool.pop();
     if (!o) {
       o = new Obj();
@@ -190,6 +195,7 @@ export class World {
     o.riders = 0;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
+    o.fronts = fronts;
     o.carrier = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
@@ -398,7 +404,7 @@ export class World {
         chunk.objs.push(null);
         continue;
       }
-      const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+      const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still, it.fronts);
       o.riders = it.riders ?? 0;
       // A bird comes right after its post. Without the post it is on the water.
       if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {
