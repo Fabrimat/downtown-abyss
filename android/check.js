@@ -1,4 +1,4 @@
-/* global process, console, setTimeout, clearTimeout, window, document, navigator, localStorage, getComputedStyle, innerWidth, innerHeight, AudioContext, WebSocket, fetch */
+/* global process, console, setTimeout, clearTimeout, setInterval, clearInterval, window, document, navigator, localStorage, getComputedStyle, innerWidth, innerHeight, AudioContext, WebSocket, fetch */
 /**
  * Plays with the package on an Android that is already running, a phone or an emulator:
  * `node check.js first.apk second.apk pictures/`. The second package is the same game with a
@@ -130,6 +130,14 @@ function listen() {
 async function play() {
   [device] = await android.devices();
   if (!device) throw new Error('no Android here');
+  // Otherwise everything waits for an answer that never comes.
+  let done = false;
+  const watch = setInterval(() => {}, 1000);
+  device.on('close', () => {
+    if (done) return clearInterval(watch);
+    check('went through to the end', false, 'the connection to Android was lost');
+    process.exit(1);
+  });
   shell('cmd connectivity airplane-mode enable');
   // Android explains full screen once, on top of everything.
   shell('settings put secure immersive_mode_confirmations confirmed');
@@ -189,6 +197,8 @@ async function play() {
   await button(page, 'Keep eating').waitFor({ state: 'detached' });
   check('back goes on with it', true);
 
+  // The web view writes to disk a little later. How much later is measured further down.
+  await wait(15_000);
   await close();
   const plain = await direct();
   // The game makes its sound at the first touch, so this is in time.
@@ -212,6 +222,25 @@ async function play() {
   await until('the page to be back', () => plain.run('!document.hidden'));
   check('comes back paused', (await plain.run(STATE)).paused);
   plain.close();
+  await wait(15_000);
+
+  // Somebody leaves the game and throws it out of the recent apps at once: is the last save on the disk?
+  const lasts = [];
+  for (const seconds of [1, 3, 6, 12]) {
+    let app = await direct();
+    await wait(8000);
+    await app.run(`localStorage.setItem('probe', '${seconds}')`);
+    shell('input keyevent KEYCODE_HOME');
+    await until('the page to be hidden', () => app.run('document.hidden'));
+    await wait(seconds * 1000);
+    app.close();
+    await close();
+    app = await direct();
+    lasts.push(`${seconds} s ${(await app.run(`localStorage.getItem('probe')`)) === String(seconds) ? 'kept' : 'lost'}`);
+    app.close();
+    await wait(1000);
+  }
+  console.log(`      a save, then out of the app and killed after: ${lasts.join(', ')}`);
 
   await close();
   adb('install', '-r', second);
@@ -239,6 +268,7 @@ async function play() {
   // Nobody has touched the scene for measuring, so it may not vibrate.
   const wrong = errors.filter((e, i) => i < early || !e.startsWith('Blocked call to navigator.vibrate'));
   check('no error in the page', wrong.length === 0, wrong.join(' | '));
+  done = true;
   await device.close();
 }
 
