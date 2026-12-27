@@ -26,7 +26,7 @@ export const it: Words = {
     hungry: 'Senza fondo',
     hungry_line: 'Mangia sempre, o ti asfaltano',
     sated: 'Fuori pasto',
-    sated_line: "Niente fame. Solo l'Ufficio può fermarti",
+    sated_line: "Niente fame. L'Ufficio passa lo stesso",
   },
 
   page: {

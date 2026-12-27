@@ -31,7 +31,7 @@ export const en = {
     hungry: 'Bottomless',
     hungry_line: 'Keep eating, or be filled in',
     sated: 'Between Meals',
-    sated_line: 'No hunger. Only the Department can stop you',
+    sated_line: 'No hunger. The Department still drops by',
   },
 
   /** Headings, and the links that lead there. */
