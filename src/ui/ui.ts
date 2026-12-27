@@ -48,7 +48,7 @@ export interface Actions {
   /** A volume was moved. */
   slide(): void;
   /** Switches to the new version now. */
-  update(): void;
+  update(): boolean;
   /** Looks for a new version. */
   check(): Promise<Found>;
   updateReady(): boolean;
@@ -1094,11 +1094,21 @@ export class Ui {
     line('City name', city, 'The same name always builds the same city. Applies to the next run');
     const state = el('small', '', `This is ${BUILD_LABEL}`);
     state.setAttribute('role', 'status');
+    let held = false;
     const look = this.button('Check for updates', 'link', () => {
+      if (held && this.actions.update()) return;
       state.textContent = 'Asking the Department...';
       void this.actions.check().then((r) => {
-        state.textContent =
-          r === 'failed' ? `Could not reach the host. This is ${BUILD_LABEL}` : r === 'current' ? `Up to date. This is ${BUILD_LABEL}` : 'New version found. It starts as soon as this run is over';
+        held = r === 'held';
+        look.textContent = held ? 'Start it now' : 'Check for updates';
+        state.textContent = {
+          mute: `The host answers, but does not say which version it has. This is ${BUILD_LABEL}`,
+          failed: `Could not reach the host. This is ${BUILD_LABEL}`,
+          broken: `A new version did not arrive whole. This is still ${BUILD_LABEL}`,
+          current: `Up to date. This is ${BUILD_LABEL}`,
+          held: `A newer version is here already. This is still ${BUILD_LABEL}`,
+          ready: 'New version found. It starts as soon as this run is over',
+        }[r];
       });
     });
     // Not in the middle of a run: that one would have to end first.

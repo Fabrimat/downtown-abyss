@@ -141,7 +141,10 @@ self.addEventListener('fetch', (event) => {
     caches.open(CACHE).then(async (cache) => {
       const same = { ignoreSearch: true, ignoreVary: true };
       const hit = (await cache.match(request, same)) ?? (request.mode === 'navigate' ? await cache.match('./', same) : undefined);
-      return hit ?? fetch(request);
+      if (hit) return hit;
+      // Without a copy, for example because a newer version has just thrown it away, the page must not come
+      // out of the browser's own cache: that one may be older than the host.
+      return request.mode === 'navigate' ? fetch(request, { cache: 'no-cache' }) : fetch(request);
     }),
   );
 });
