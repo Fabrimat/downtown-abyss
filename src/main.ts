@@ -496,6 +496,8 @@ async function boot(): Promise<void> {
 
   /** Works on the plan of the next run for a moment, so that its start need not wait for it. True when there is nothing left to do. */
   const planAhead = (budget: number): boolean => {
+    // The numbers that shape a city can still be changed with these, up to its start.
+    if (tools) return true;
     const end = clock() + budget;
     const ready = (seed: number, x = 0, z = 0): boolean => {
       let plan = plans.get(seed);
