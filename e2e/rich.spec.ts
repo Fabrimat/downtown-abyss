@@ -73,6 +73,35 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
   expect(text).toMatch(/Between pictures: [\d.]+ ms/);
 });
 
+test('they come back whole after a while on a lower level', async ({ page }) => {
+  await open(page);
+  const faults: string[] = [];
+  page.on('console', (m) => m.type() !== 'log' && /WebGL|GL_|rich light/.test(m.text()) && faults.push(m.text()));
+  await page.getByRole('button', { name: t('page.settings') }).click();
+  const quality = page.getByLabel(t('settings.quality'), { exact: true });
+  await quality.selectOption('high');
+  await page.getByRole('switch', { name: t('settings.rich') }).check();
+  await expect.poll(() => glow(page), { timeout: 90_000 }).toBe('on');
+  await quality.selectOption('low');
+  await expect.poll(() => glow(page)).toBe('off');
+  await colours(page);
+  await quality.selectOption('high');
+  await expect.poll(() => glow(page), { timeout: 90_000 }).toBe('on');
+  expect(await colours(page)).toBeGreaterThan(12);
+  const bare = await page.evaluate(() => {
+    const { view } = (window as unknown as { abyss: { view: { scene: { traverse(f: (o: { material?: object }) => void): void }; renderer: { properties: { get(m: object): { currentProgram?: { cacheKey: string }; uniforms?: object } } } } } }).abyss;
+    const out: string[] = [];
+    view.scene.traverse(({ material }) => {
+      const p = material && !Array.isArray(material) ? view.renderer.properties.get(material) : null;
+      const key = p?.currentProgram?.cacheKey ?? '';
+      if (/ rich /.test(key) && !('uPools' in (p!.uniforms ?? {}))) out.push(key.slice(0, 40));
+    });
+    return out;
+  });
+  expect(bare).toEqual([]);
+  expect(faults).toEqual([]);
+});
+
 test('a shader that fails leaves the simple graphics on, and says so', async ({ page }) => {
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype;

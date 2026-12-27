@@ -8,7 +8,8 @@ import { ShaderChunk, ShaderLib, ShaderMaterial, type Material, type WebGLProgra
 import { describe, expect, test } from 'vitest';
 import * as figures from '../src/render/figures';
 import * as materials from '../src/render/materials';
-import { dress, missing } from '../src/render/surfaces';
+import { mirrored } from '../src/render/lustre';
+import { dress, light, missing, undress } from '../src/render/surfaces';
 
 const plain = (s: string): string => s.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 const unfold = (s: string): string => s.replace(/^[ \t]*#include +<([\w.]+)>/gm, (_, k: string) => unfold((ShaderChunk as Record<string, string>)[k] ?? ''));
@@ -96,6 +97,26 @@ describe('shaders', () => {
       expect(built(rich(m))[1], m.customProgramCacheKey()).not.toBe(before);
     }
     expect(missing).toEqual([]);
+  });
+
+  test('a plain program made after a rich one keeps the light for when the rich one comes back', () => {
+    for (const m of [materials.cityMaterial(), figures.figureMaterial({} as never), materials.groundMaterial(), materials.waterMaterial()]) {
+      const key = m.customProgramCacheKey();
+      for (let i = 0; i < 2; i++) undress(rich(m));
+      const s = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader } as unknown as WebGLProgramParametersWithUniforms;
+      m.onBeforeCompile(s, null as unknown as WebGLRenderer);
+      expect(Object.keys(s.uniforms), key).toEqual(expect.arrayContaining(Object.keys(light)));
+      expect(m.customProgramCacheKey()).toBe(key);
+      expect(s.fragmentShader).not.toContain('pools(');
+    }
+  });
+
+  test('one flat colour is no picture, also with darker corners', () => {
+    const row = (f: (x: number) => number): Uint8Array => Uint8Array.from({ length: 400 }, (_, i) => f(Math.floor(i / 4)));
+    const dim = row((x) => 128 - Math.round(17 * Math.abs(x - 49.5) / 50));
+    expect(mirrored(dim, dim)).toBe(true);
+    expect(mirrored(dim, row(() => 90))).toBe(false);
+    expect(mirrored(row((x) => 90 + x), row((x) => 90 + x))).toBe(false);
   });
 
   test.each([

@@ -3,7 +3,7 @@
  * see lustre.ts. It takes the shaders of materials.ts and puts a better light into them: the same
  * colours and shapes, but paint shines, windows mirror the sky and roofs have tiles.
  */
-import { BufferAttribute, Matrix4, type BufferGeometry, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import { BufferAttribute, Matrix4, ShaderMaterial, type BufferGeometry, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Category } from '../sim/archetypes';
 import { climate } from './season';
 import { shared } from './materials';
@@ -530,12 +530,21 @@ export function dress(m: Material, taps: number, town: boolean): void {
   m.needsUpdate = true;
 }
 
-/** Back to the plain light. */
+/**
+ * Back to the plain light. three.js keeps one set of uniforms per material, the one of the program
+ * made last, also when it takes an older program from the shelf. So a plain program that is made from
+ * now on brings the uniforms of the rich ones along, or they would come back without their light.
+ */
 export function undress(m: Material): void {
   const old = plain.get(m);
   if (!old) return;
   m.onBeforeCompile = old.onBeforeCompile;
   m.customProgramCacheKey = old.customProgramCacheKey;
-  plain.delete(m);
+  if (!(m instanceof ShaderMaterial) && nameOf(m) in DRESS) {
+    m.onBeforeCompile = (s, renderer) => {
+      old.onBeforeCompile.call(m, s, renderer);
+      Object.assign(s.uniforms, shared, climate, light);
+    };
+  }
   m.needsUpdate = true;
 }

@@ -292,12 +292,23 @@ interface Made {
   isReady(): boolean;
 }
 
+/** Whether two rows of a picture, equally far from its middle, are the same from left, right, above and below. */
+export function mirrored(a: Uint8Array, b: Uint8Array): boolean {
+  for (let i = 0; i < a.length; i++) {
+    const other = a.length - 4 - (i - (i % 4)) + (i % 4);
+    if (Math.max(a[i]!, a[other]!, b[i]!, b[other]!) - Math.min(a[i]!, a[other]!, b[i]!, b[other]!) > 3) return false;
+  }
+  return true;
+}
+
 export class Lustre {
   /** Is the city dressed for it, so that the next picture can be drawn? */
   on = false;
   /** Something did not work on this device. */
   failed = false;
   private level: 0 | 1 | 2 = 0;
+  /** Levels with a program that failed. It stays on the shelf and would not be looked at again. */
+  private readonly broken = new Set<number>();
   /** Programs that are still being made. */
   private pending: Made[] = [];
   /** Has there been a good picture at this level? */
@@ -390,6 +401,10 @@ export class Lustre {
     this.on = this.failed = this.proven = false;
     this.pending = [];
     if (level === 0) return;
+    if (this.broken.has(level)) {
+      this.failed = true;
+      return;
+    }
     this.s.stage.pools.forEach((p, i) => furnish(p.mesh.geometry, ARCHETYPES[i]!.cat));
     this.s.scene.traverse((o) => {
       if (o instanceof Mesh && (o.geometry as BufferGeometry).getAttribute('aFx')) furnish(o.geometry as BufferGeometry, 'civic');
@@ -408,6 +423,7 @@ export class Lustre {
     // Some programs are only made when something is drawn for the first time.
     renderer.debug.onShaderError = (gl, program, vertex, pixel) => {
       this.failed = true;
+      this.broken.add(level);
       console.error('A shader of the rich light failed.', gl.getProgramInfoLog(program), gl.getShaderInfoLog(vertex), gl.getShaderInfoLog(pixel));
     };
   }
@@ -427,6 +443,7 @@ export class Lustre {
     for (const { name, program } of this.pending) {
       if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
       this.failed = true;
+      this.broken.add(this.level);
       console.error(`The rich light cannot be used, ${name} failed.`, gl.getProgramInfoLog(program));
     }
     this.pending = [];
@@ -466,22 +483,23 @@ export class Lustre {
     renderer.setRenderTarget(null);
   }
 
-  /** A picture of a city is never of one colour. Asked once, because reading back takes time. */
+  /**
+   * A picture of a city is never of one colour. Asked once, because reading back takes time.
+   * The finish darkens the corners, so only places equally far from the middle are compared.
+   */
   private blank(): boolean {
     const gl = this.s.renderer.getContext();
     const w = gl.drawingBufferWidth;
     const h = gl.drawingBufferHeight;
-    const row = new Uint8Array(w * 4);
-    let least = 255;
-    let most = 0;
-    for (const at of [0.2, 0.4, 0.6, 0.8]) {
-      gl.readPixels(0, Math.floor(h * at), w, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
-      for (let i = 0; i < row.length; i += 4) {
-        least = Math.min(least, row[i + 1]!);
-        most = Math.max(most, row[i + 1]!);
-      }
-    }
-    return most - least < 4;
+    const row = (y: number): Uint8Array => {
+      const out = new Uint8Array(w * 4);
+      gl.readPixels(0, y, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+      return out;
+    };
+    return [0.2, 0.4].every((at) => {
+      const y = Math.floor(h * at);
+      return mirrored(row(y), row(h - 1 - y));
+    });
   }
 
   private pass(m: ShaderMaterial, to: WebGLRenderTarget | null): void {
