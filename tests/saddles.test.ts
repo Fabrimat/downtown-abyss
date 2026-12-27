@@ -43,7 +43,7 @@ function until(game: Game, seats: number): Car {
 /** Every rider has a saddle under them, and every vehicle a driver. */
 function sound(game: Game): void {
   const { saddles, cars } = game.traffic;
-  const driven = new Set(cars.filter((c) => c.active && saddled(c.obj.arch.key)).map((c) => c.obj));
+  const driven = new Set([...cars, ...game.cycles.list].filter((c) => c.active && saddled(c.obj.arch.key)).map((c) => c.obj));
   for (const p of saddles.riders) {
     expect(p.state).toBe(State.Driven);
     expect(driven.has(p.carrier!)).toBe(true);

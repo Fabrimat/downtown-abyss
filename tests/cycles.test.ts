@@ -1,0 +1,135 @@
+/**
+ * Cyclists share the roads with everybody else: they are not inside cars, they do not jump, they get on, and
+ * where they have a path they use it. SEEDS=1,2 picks cities, SECONDS makes it longer, TELL=1 prints the numbers.
+ */
+import { describe, expect, test } from 'vitest';
+import { ARCH } from '../src/sim/archetypes';
+import { Box, cover, depth } from '../src/sim/boxes';
+import type { Cycle } from '../src/sim/cycles';
+import { Game } from '../src/sim/game';
+import { laneFor } from '../src/sim/plan/profile';
+import { away } from '../src/sim/plan/shape';
+import { State, type Obj } from '../src/sim/world';
+import { herds, massFor } from './places';
+
+const DT = 1 / 30;
+const SEEDS = (process.env['SEEDS'] ?? '1,2,3').split(',').map(Number);
+const SECONDS = Number(process.env['SECONDS'] ?? 100);
+const TELL = Number(process.env['TELL'] ?? 0);
+
+function start(seed: number, x?: number, z?: number, r = 0.85): Game {
+  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: true });
+  game.range = 110;
+  game.prepare();
+  return game;
+}
+
+function step(game: Game, r = 0.85, ix = 0, iz = 0): void {
+  game.hunger = 90;
+  game.attention = 0;
+  game.mass = massFor(r);
+  game.update(DT, ix, iz);
+  if (game.choice) game.decline();
+}
+
+const deep = (a: Obj, b: Obj): number => depth(cover(a, new Box()), cover(b, new Box()));
+
+describe.each(SEEDS)('city %i', (seed) => {
+  // In town, and out in the country.
+  test.each(['town', 'country'] as const)('cyclists get on with everybody in the %s', { timeout: 120_000 }, (where) => {
+    const at = where === 'country' ? herds(seed) : null;
+    const game = start(seed, at?.x, at?.z);
+    const last = new Map<Cycle, { born: number; x: number; z: number }>();
+    const stands = new Map<Cycle, number>();
+    const touching = new Map<string, number>();
+    let looks = 0;
+    let metres = 0;
+    let most = 0;
+    let longest = 0;
+    let longestAt = '';
+    let onPath = 0;
+    let withPath = 0;
+    let worst = 0;
+    let fell = 0;
+    let parked = 0;
+    const told: string[] = [];
+    const release = game.cycles.release.bind(game.cycles);
+    game.cycles.release = (c, vx, vz) => {
+      fell++;
+      if (TELL > 1) told.push(`off ${c.obj.arch.key} v ${c.v.toFixed(1)} turn ${c.turn.toFixed(1)} stuck ${c.stuck.toFixed(0)} faced ${c.faced.toFixed(1)} from the hole ${Math.hypot(c.obj.x - game.hole.x, c.obj.z - game.hole.z).toFixed(1)} ${c.line.kind}`);
+      release(c, vx, vz);
+    };
+    for (let t = 0; t < SECONDS; t += DT) {
+      step(game);
+      most = Math.max(most, game.cycles.count);
+      for (const c of game.cycles.list) {
+        if (!c.active) {
+          last.delete(c);
+          continue;
+        }
+        const { obj: o } = c;
+        looks++;
+        metres += c.v * DT;
+        const was = last.get(c);
+        if (was?.born === c.born) {
+          const jump = Math.hypot(o.x - was.x, o.z - was.z);
+          if (jump > worst) {
+            worst = jump;
+            if (jump > 0.6) told.push(`${t.toFixed(1)} jump ${jump.toFixed(2)} turn ${c.turn.toFixed(1)}/${c.turnLen.toFixed(1)} s ${c.s.toFixed(1)} off ${c.off.toFixed(2)} v ${c.v.toFixed(1)} ${c.line.kind} ${c.line.profile}`);
+          }
+        }
+        last.set(c, { born: c.born, x: o.x, z: o.z });
+        const still = c.v < 0.1 && was?.born === c.born ? (stands.get(c) ?? 0) + DT : 0;
+        stands.set(c, still);
+        if (still > longest) {
+          longest = still;
+          longestAt = `${t.toFixed(0)} s ${o.x.toFixed(1)},${o.z.toFixed(1)} s ${c.s.toFixed(1)}/${c.line.length.toFixed(0)} turn ${c.turn.toFixed(1)}/${c.turnLen.toFixed(1)} waited ${c.waited.toFixed(0)} stuck ${c.stuck.toFixed(0)} pass ${c.pass} ${c.line.kind} ${c.line.profile}`;
+        }
+        const path = laneFor(c.line, 'cycle');
+        if (path && c.turn < 0 && c.dodging <= 0) {
+          withPath++;
+          if (Math.abs(away(c.line.pts, o.x, o.z) - path.at) < path.wide / 2) onPath++;
+        }
+        for (const k of game.traffic.cars) {
+          if (!k.active || Math.hypot(k.obj.x - o.x, k.obj.z - o.z) > 8) continue;
+          const d = deep(o, k.obj);
+          if (d < 0.1) continue;
+          const key = `${k.obj.arch.key} turn ${k.turn >= 0} with ${o.arch.key} turn ${c.turn >= 0} on ${c.line.kind} ${c.line.profile} same way ${k.line === c.line && k.dir === c.dir}`;
+          touching.set(key, Math.max(touching.get(key) ?? 0, d));
+        }
+        if (Math.round(t / DT) % 15 === 0) for (const p of game.world.chunkAt(o.x, o.z)?.objs ?? []) if (p && p.arch.cat === 'vehicles' && p.state === State.Still && deep(o, p) > 0.1) parked++;
+      }
+      for (const p of game.traffic.saddles.riders) expect(p.carrier?.state).toBe(State.Driven);
+    }
+    const pace = metres / (looks * DT);
+    if (TELL) console.log(`CYCLES ${seed} ${where}: ${(looks / (SECONDS / DT)).toFixed(1)} on the road, ${pace.toFixed(1)} m/s, longest stand ${longest.toFixed(0)} s (${longestAt}), worst step ${worst.toFixed(2)}, on their path ${onPath} of ${withPath}, fell ${fell}, in parked ${parked}, touching ${JSON.stringify([...touching].map(([k, d]) => `${k}: ${d.toFixed(2)}`))}${TELL > 1 ? told.join('\n') : ''}`);
+    expect(most).toBeGreaterThan(2);
+    expect(pace).toBeGreaterThan(1.5);
+    expect(longest).toBeLessThan(45);
+    // The fastest go 12 m/s down a hill.
+    expect(worst).toBeLessThan(0.6);
+    expect(onPath).toBeGreaterThanOrEqual(withPath * 0.9);
+    expect([...touching.values()].filter((d) => d > 0.35)).toEqual([]);
+    expect(fell).toBeLessThan(4);
+    expect(parked).toBe(0);
+  });
+});
+
+test('whoever comes to the hole stops, falls or runs, and rider and bicycle can be eaten apart', { timeout: 60_000 }, () => {
+  const game = start(2, undefined, undefined, 3);
+  let off = 0;
+  const seen = new Set<Obj>();
+  for (let t = 0; t < 60; t += DT) {
+    const on = game.cycles.list.filter((c) => c.active);
+    // Along a road, so that somebody meets it.
+    step(game, 3, Math.sin(t / 6), Math.cos(t / 6));
+    for (const c of on) if (!c.active && c.obj.state !== State.Driven && !seen.has(c.obj)) {
+      seen.add(c.obj);
+      off++;
+    }
+    for (const c of game.cycles.list) if (c.active) expect(game.traffic.saddles.driven(c.obj)).toBe(true);
+  }
+  if (TELL) console.log('off', off, 'eaten', JSON.stringify(game.counts));
+  expect(off).toBeGreaterThan(0);
+  expect(ARCH.cycle.need).toBeGreaterThan(ARCH.person.need);
+});

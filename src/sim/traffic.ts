@@ -262,6 +262,8 @@ export class Traffic {
   onHonk: (x: number, z: number) => void = () => undefined;
   /** Called when two vehicles run into each other, with the speed. */
   onCrash: (x: number, z: number, v: number) => void = () => undefined;
+  /** Does the way of a car through the junction ahead cross that of a cyclist, whose turn it is? */
+  crossing: (c: Car) => boolean = () => false;
   /** Accidents so far. */
   crashes = 0;
   /** What else moves on the ground in this step. Whoever moves it writes it down here. */
@@ -359,7 +361,7 @@ export class Traffic {
   }
 
   /** Metres that the junction behind and the one ahead take away from a line. */
-  private clear(line: Line, dir: number, ahead: boolean): number {
+  clear(line: Line, dir: number, ahead: boolean): number {
     const start = dir > 0 !== ahead;
     const j = this.world.cutter.junction(start ? line.a : line.b);
     for (const a of j.arms) if (a.line === line && a.start === start) return a.clear;
@@ -724,6 +726,71 @@ export class Traffic {
     return most;
   }
 
+  // For those on bicycles, who are no cars but share the road with them.
+
+  /** The same for everything on the road. */
+  covered(b: Box): number {
+    let most = this.touching(b);
+    for (let k = 0; k < this.filled; k++) most = Math.max(most, depth(b, this.things[k]!.box));
+    return most;
+  }
+
+  /** The ground that others cover close to a place. `not` leaves some of them out. */
+  around(x: number, z: number, r: number, not: (g: Guest | null) => boolean, out: Box[]): void {
+    const add = (b: Box): void => {
+      const by = r + b.hd;
+      if (Math.abs(b.x - x) < by && Math.abs(b.z - z) < by) out.push(b);
+    };
+    for (const o of this.cars) if (o.active) add(o.box);
+    for (let k = 0; k < this.filled; k++) if (!not(this.things[k]!.from)) add(this.things[k]!.box);
+  }
+
+  /** Is a car in this junction, or can it no longer stop in front of it, on a way that crosses another one? */
+  inside(node: Node, path: Float64Array, hw: number, hd: number): boolean {
+    const reach = hd + hw;
+    const b = this.other;
+    for (const o of this.cars) {
+      if (!o.active || o.ahead !== node || !o.next || (o.turn < 0 && !o.over)) continue;
+      const done = o.turn < 0 || o.turnLen === 0 ? 0 : clamp(Math.floor((o.turn / o.turnLen) * (POINTS - 1)), 0, POINTS - 1);
+      b.hw = o.wide / 2;
+      b.hd = o.len / 2;
+      for (let k = done; k < POINTS; k++) {
+        this.trail(o, k, b);
+        for (let i = 0; i < path.length; i += 2) {
+          const dx = path[i]! - b.x;
+          const dz = path[i + 1]! - b.z;
+          const along = Math.abs(dx * b.fx + dz * b.fz);
+          const beside = Math.abs(dx * b.fz - dz * b.fx);
+          if (along < b.hd + reach && beside < b.hw + reach) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Does the way of a car through the junction lead through this box? */
+  leads(c: Car, b: Box): boolean {
+    return this.crosses(c, b, NARROW);
+  }
+
+  /** Whoever is inside this box and moves against it with some speed: how fast, and where to. A driver gets a fright. */
+  bump(b: Box, not: (g: Guest | null) => boolean, least: number, vx: number, vz: number, jolt: number): [number, number] | null {
+    for (const o of this.cars) {
+      if (!o.active || depth(b, o.box) < least) continue;
+      const by: [number, number] = [o.box.fx * o.v, o.box.fz * o.v];
+      if (Math.hypot(by[0] - vx, by[1] - vz) < jolt) continue;
+      o.shock = 1.6;
+      this.beep(o);
+      return by;
+    }
+    for (let k = 0; k < this.filled; k++) {
+      const t = this.things[k]!;
+      if (not(t.from) || depth(b, t.box) < least || Math.hypot(t.vx - vx, t.vz - vz) < jolt) continue;
+      return [t.vx, t.vz];
+    }
+    return null;
+  }
+
   /** Can it move sideways to there without touching anybody? */
   private room(c: Car, pull: number): boolean {
     const b = this.probe;
@@ -947,6 +1014,8 @@ export class Traffic {
       if (!c.active) continue;
       for (let k = this.littered; k < this.filled; k++) {
         const t = this.things[k]!;
+        // A bicycle is the one that falls over.
+        if (t.obj.state === State.Driven && saddled(t.obj.arch.key)) continue;
         const v = Math.hypot(t.vx, t.vz);
         if (v < BUMP || depth(c.box, t.box) < DENT) continue;
         if (this.hit(c, t, v)) break;
@@ -1332,6 +1401,7 @@ export class Traffic {
     const next = c.next!;
     const out = this.clear(next, c.nextDir, false);
     if (this.full(c, next, out)) return false;
+    if (this.crossing(c)) return false;
     // Past those who made room, but only when there is enough of it to get out of the junction.
     if (rush && !this.fits(c, next, out)) return false;
     for (const o of this.cars) {
