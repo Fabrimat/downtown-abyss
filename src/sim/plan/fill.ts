@@ -12,7 +12,7 @@ import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './s
 import { paved } from './ground';
 import { SLOPE } from './land';
 import type { junction } from './streets';
-import { WALK, clearance } from './streets';
+import { TURN, WALK, clearance, turning } from './streets';
 
 export interface Item {
   arch: Archetype;
@@ -114,6 +114,10 @@ class Lot {
     this.x1 = x1;
     this.z1 = z1;
     for (const pts of obstacles) this.limits.push({ pts, keep: 7 });
+    for (const s of block.ring) {
+      const n = s.ahead ? s.line.a : s.line.b;
+      if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: TURN + WALK + 0.2 });
+    }
   }
 
   /** Is there room for a rectangle with this middle, direction and size? */
@@ -511,7 +515,7 @@ export interface LineItems {
 }
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly { side: number; s: number; tint: number }[] = []): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -534,7 +538,9 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const b = areaOf(l.left);
     if (a !== 'fields' && b !== 'fields' && a !== 'meadow') return out;
     // Hedges and trees between the fields.
-    for (let s = 5; s < l.length - 5; s += 4.3) {
+    const first = turning(l.a) ? TURN + 2.5 : 5;
+    const last = l.length - (turning(l.b) ? TURN + 2.5 : 5);
+    for (let s = first; s < last; s += 4.3) {
       const [, , dx, dz] = spot(s, 0);
       if (rng.chance(0.62)) drop('hedge', s, 0, -dz, dx, rng.pick(LEAVES));
       else if (rng.chance(0.25)) drop('tree', s, 0, 0, 1, rng.pick(LEAVES), rng.range(0.9, 1.3));
@@ -588,6 +594,16 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       for (let s = a + 6; s < b - 4; s += rng.range(12, 26)) drop(rng.chance(0.5) ? 'poplar' : 'tree', s, side * (l.half + 1.6), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
       continue;
     }
+    // The stop comes first, everything else finds a place around it.
+    for (const h of halts) {
+      if (h.side !== side) continue;
+      const item = drop('busstop', h.s, wall, ...face(h.s, true), h.tint);
+      out.stops.push({ item, side, s: h.s });
+      // Hands off the pavement in front of it, where people queue and get off.
+      for (const d of [-2.6, -1.3, 0, 1.3, 2.6]) taken.push([h.s + d, side * (l.half + 1.1), 0.7]);
+      drop('stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
+      drop('bin', h.s - side * 3.2, wall, 0, 1, 0x46597a);
+    }
     for (let s = a + 3 + rng.range(0, 3); s < b - 2; s += 15) {
       const [fx, fz] = face(s, true);
       drop('lamp', s, kerb, fx, fz);
@@ -605,11 +621,6 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     if (rng.chance(0.5)) {
       const s = any();
       drop('sign', s, kerb, ...face(s, true), rng.pick([0x2f7fa8, 0xd9574a, 0x4aa38a]));
-    }
-    if (b - a > 26 && rng.chance(0.36)) {
-      const s = rng.range(a + 8, b - 8);
-      const item = drop('busstop', s, wall, ...face(s, true), 0x4aa38a);
-      if (item >= 0) out.stops.push({ item, side, s });
     }
     if (rng.chance(lively ? 0.7 : 0.2)) {
       const s = any();

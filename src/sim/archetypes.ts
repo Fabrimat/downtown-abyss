@@ -54,6 +54,7 @@ const rows = {
   stall: ['Market stall', 'street', 3.0, 2.7, 2.2, S],
   kiosk: ['News kiosk', 'street', 2.6, 3.0, 2.2, S],
   busstop: ['Bus shelter', 'street', 4.2, 2.6, 1.5],
+  stopsign: ['Bus stop sign', 'street', 0.7, 3.0, 0.3, { need: 0.6 }],
   barrel: ['Barrel', 'street', 0.75, 1.0, 0.75],
   pallet: ['Pallet stack', 'street', 1.3, 1.1, 1.2],
   crate: ['Crate', 'street', 1.2, 1.2, 1.2],
@@ -67,6 +68,7 @@ const rows = {
   container: ['Shipping container', 'street', 6.4, 2.6, 2.5, S],
   containers: ['Container stack', 'street', 6.4, 5.2, 5.2, S],
   gate: ['Crossing barrier', 'rail', 0.7, 2.6, 0.7],
+  buffers: ['Buffer stop', 'rail', 2.9, 1.7, 1.6, S],
   // People
   person: ['Pedestrian', 'people', 0.55, 1.75, 0.5],
   jogger: ['Jogger', 'people', 0.55, 1.8, 0.55],
@@ -132,7 +134,7 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal']);
+const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log']);
 
 export const ARCHETYPES: readonly Archetype[] = (Object.entries(rows) as [ArchKey, Row][]).map(([key, r], id) => ({

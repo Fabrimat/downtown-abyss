@@ -19,6 +19,8 @@ export class Halt {
   /** Step number in which a vehicle last held its doors open here. */
   openAt = -10;
   doors = 0;
+  /** People get into a bus one after the other: nobody else sets out before this time. */
+  nextAt = 0;
   readonly doorX = new Float64Array(MAX_DOORS);
   readonly doorZ = new Float64Array(MAX_DOORS);
   readonly carriers: (Obj | null)[] = new Array<Obj | null>(MAX_DOORS).fill(null);

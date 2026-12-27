@@ -224,7 +224,8 @@ test('a gulp sends cement back to the mixer', () => {
     (g) => {
       const p = g.crews.patches.find((q) => q.active && q.t > 0 && q.t < 0.5);
       if (p) g.gulp();
-      return [0.2, 0];
+      // Waits for the mixer: racing away, it depends on luck whether one catches up.
+      return [0, 0];
     },
     () => log.returned > 0,
     2.5,

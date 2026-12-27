@@ -246,6 +246,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (const x of [-1.9, 1.9]) g.box(x, 0, -0.5, 0.1, 2.4, 0.1, DARK).box(x, 0, 0.5, 0.1, 2.4, 0.1, DARK);
     g.box(0, 2.4, 0, 4.2, 0.14, 1.5, WHITE, T).box(0, 0.3, -0.55, 3.8, 1.8, 0.05, 0xa9cfd6).box(0, 0.4, -0.2, 2.6, 0.08, 0.4, WOOD).box(1.7, 0.4, 0, 0.12, 1.7, 0.9, LIGHT, 0, GLOW.lamp);
   },
+  // A round plate in the colour of the line, and the timetable below.
+  stopsign: (g) => void g.cyl(0, 0, 0, 0.06, 0.05, 2.9, 5, DARK, 0, 0, false).box(0, 2.15, 0, 0.68, 0.68, 0.07, WHITE, T).box(0, 2.36, 0, 0.46, 0.24, 0.09, LIGHT).box(0, 1.05, 0.05, 0.4, 0.6, 0.05, LIGHT),
   barrel: (g) => void g.cyl(0, 0, 0, 0.32, 0.36, 0.5, 8, WHITE, T, 0, false).cyl(0, 0.5, 0, 0.36, 0.32, 0.5, 8, WHITE, T),
   pallet: (g) => void g.box(0, 0, 0, 1.3, 0.14, 1.2, WOOD).box(-0.02, 0.14, 0, 1.1, 0.48, 1.0, 0xd8b27a).box(0.05, 0.62, 0.03, 1.0, 0.44, 0.9, 0xc99a63),
   crate: (g) => void g.box(0, 0, 0, 1.15, 1.15, 1.15, WOOD).box(0, 0.45, 0, 1.2, 0.2, 1.2, 0x97683f),
@@ -288,6 +290,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.box(0, 0.05, -1.3, 6.3, 2.5, 2.4, WHITE, T).box(0.1, 0.05, 1.35, 6.3, 2.5, 2.4, 0xd9b36a, 0).box(-0.15, 2.6, -1.2, 6.3, 2.5, 2.4, 0x6fb0ad, 0).box(0.3, 2.6, 1.3, 6.2, 2.5, 2.4, WHITE, T);
     for (let x = -2.4; x <= 2.41; x += 1.6) g.box(x, 0.2, 0.05, 0.3, 4.7, 5.25, 0xcfcfcf, T);
   },
+  buffers: (g) => void g.box(-0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0, 0.75, 0, 2.7, 0.6, 0.34, WHITE, T).box(0, 0.9, 0.18, 0.8, 0.3, 0.02, WHITE).box(-0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0, 1.35, -0.1, 0.3, 0.3, 0.16, 0xe4574c, 0, GLOW.lamp),
   gate: (g) => void g.box(0, 0, 0, 0.5, 1.2, 0.5, 0xf0ece0).box(0, 1.2, 0, 0.16, 1.3, 0.16, DARK).box(0, 2.0, 0, 0.62, 0.28, 0.2, 0xe4574c, 0, GLOW.lamp),
 
   person: (g) => person(g, false),

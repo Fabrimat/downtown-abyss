@@ -6,7 +6,8 @@
  * Names: an area ('park', 'harbour', ...), a slope with houses ('hill', 'hill-suburbs', ...),
  * 'flat', 'summit', 'flank' (east of a summit, so uphill is west), 'foot', 'shore-edge' (bank of a
  * lake or of the sea, water to one side), 'open' (open water), 'bridge', 'coast', 'port', 'quay',
- * 'station' (beside the line), 'crossing' (a level crossing).
+ * 'station' (beside the line), 'crossing' (a level crossing), 'stop' (a bus stop, seen from across the road), 'lights' (a
+ * junction with traffic lights), 'dirt' (a dirt road meets a street), 'road-end' (a turning circle), 'rail-end' (a buffer stop).
  */
 import type { Page } from '@playwright/test';
 import { CH, WATER } from '../src/sim/terrain';
@@ -48,7 +49,7 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     world: {
       land: { high(cx: number, cz: number): number; low(cx: number, cz: number): number; rise(x: number, z: number): number; ground(x: number, z: number): number };
       cutter: {
-        cut(cx: number, cz: number): { items: { arch: { cat: string } }[] };
+        cut(cx: number, cz: number): { items: { arch: { cat: string } }[]; stops: { line: Line; side: number }[]; signals: { node: Node }[] };
         areaAt(x: number, z: number): string | null;
         junction(n: Node): { rail: boolean; arms: unknown[] };
         station(l: Line): unknown;
@@ -176,6 +177,21 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     }
   };
 
+  const street = (name: 'stop' | 'lights'): void => {
+    for (const [cx, cz] of rings(1, 40)) {
+      const c = cutter.cut(cx, cz);
+      if (name === 'lights' && c.signals[0]) return put(name, c.signals[0].node.x + 13, c.signals[0].node.z + 13);
+      if (name === 'stop') {
+        for (const { line, side } of c.stops) {
+          const k = (line.pts.length >> 2) * 2;
+          const [x0, z0, x1, z1] = [line.pts[k - 2]!, line.pts[k - 1]!, line.pts[k]!, line.pts[k + 1]!];
+          // Buses there drive west, so the shelter stands on the far side of the road.
+          if (((x1 - x0) * side) / Math.hypot(x1 - x0, z1 - z0) < -0.75) return put(name, x1, z1 + 9);
+        }
+      }
+    }
+  };
+
   const rails = (name: 'station' | 'crossing'): void => {
     for (const reach of [700, 1600, 3200]) {
       const lines = plan
@@ -205,8 +221,35 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     }
   };
 
+  /** Where the only road or railway at a node comes to its end, just south of it. */
+  const end = (name: 'road-end' | 'rail-end'): void => {
+    for (const reach of [900, 2000, 4000]) {
+      const nodes = new Set(plan.around(-reach, -reach, reach, reach).flatMap((f) => f.net.lines).flatMap((l) => [l.a, l.b]));
+      const mine = [...nodes].filter((n) => {
+        if (Math.max(Math.abs(n.x), Math.abs(n.z)) > reach - 100) return false;
+        const roads = n.lines.filter((l) => l.kind === 'street' || l.kind === 'lane').length;
+        const rails = n.lines.filter((l) => l.kind === 'rail').length;
+        return name === 'rail-end' ? rails === 1 : roads === 1 && rails === 0 && !n.lines.some((l) => l.kind === 'link');
+      });
+      mine.sort((p, q) => Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z));
+      if (mine[0]) return put(name, mine[0].x + 2, mine[0].z + 9);
+    }
+  };
+
+  const dirt = (): void => {
+    const nodes = new Set(plan.around(-900, -900, 900, 900).flatMap((f) => f.net.lines).flatMap((l) => [l.a, l.b]));
+    const mine = [...nodes].filter((n) => {
+      const of = (kind: string): number => n.lines.filter((l) => l.kind === kind).length;
+      return Math.max(Math.abs(n.x), Math.abs(n.z)) < 800 && of('lane') > 0 && of('street') > 1 && of('rail') === 0;
+    });
+    mine.sort((p, q) => q.lines.length - p.lines.length || Math.hypot(p.x, p.z) - Math.hypot(q.x, q.z));
+    if (mine[0]) put('dirt', mine[0].x + 3, mine[0].z + 22);
+  };
+
   for (const name of names) {
-    if (name.startsWith('hill')) hill(name, name.split('-')[1] ?? null);
+    if (name === 'dirt') dirt();
+    else if (name === 'road-end' || name === 'rail-end') end(name);
+    else if (name.startsWith('hill')) hill(name, name.split('-')[1] ?? null);
     else if (name === 'flat') void (middle('suburbs', true) || middle('oldtown', true) || middle('downtown', true));
     else if (name === 'summit' || name === 'flank' || name === 'foot') {
       const m = massif();
@@ -217,6 +260,7 @@ function search({ names, CH, WATER }: { names: string[]; CH: number; WATER: numb
     } else if (name === 'shore-edge' || name === 'open') water();
     else if (name === 'bridge' || name === 'coast' || name === 'port') link(name);
     else if (name === 'quay') quay();
+    else if (name === 'stop' || name === 'lights') street(name);
     else if (name === 'station' || name === 'crossing') rails(name);
     else middle(name);
   }

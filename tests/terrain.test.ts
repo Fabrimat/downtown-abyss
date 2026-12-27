@@ -3,6 +3,7 @@ import type { BufferAttribute, InstancedBufferAttribute, Mesh } from 'three';
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { LAYER, drape } from '../src/render/drape';
+import { LAYERS } from '../src/sim/plan/ground';
 import { RELIEF, shared } from '../src/render/materials';
 import { CityStage, origin } from '../src/render/stage';
 import { Game } from '../src/sim/game';
@@ -86,7 +87,7 @@ describe('what is drawn', () => {
               if (Number.isNaN(lift)) lift = above;
               expect(above, `chunk ${cx},${cz}`).toBeCloseTo(lift, 3);
               expect(above).toBeGreaterThan(-0.001);
-              expect(above).toBeLessThan(LAYER * 6 + 0.001);
+              expect(above).toBeLessThan(LAYER * LAYERS + 0.001);
               checked++;
             }
           }

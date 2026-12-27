@@ -7,15 +7,19 @@ What is planned, in this order. Every stage ends with something that can be play
 | 1 | The first playable city, relaxed runs, the city map, updates that arrive by themselves | Done |
 | 2 | The helicopter can be caught, and full attention ends in Operation Cork | Done |
 | 3 | A new world: curved streets, districts with shapes of their own, rivers, lakes and sea, hills and mountains, curved railways | Done |
-| 4 | Buses that run a line and serve their stops, traffic lights that stop working once swallowed | Next |
-| 5 | Many more mutations, with rarities, upgrades and a collection | In progress |
-| 6 | New sounds and music, and everything offline after one visit | Done |
-| 7 | Seasons: every run begins in the next one | Prototype |
-| 8 | Harbour and shores: ports, a fishing village, a marina, beaches | Planned |
-| 9 | Trains and stations: working switches, branches, tunnels, several kinds of trains, from a halt to a terminal | Planned |
-| 10 | Areas: many more kinds of districts and villages, farms and animals, power stations, hospitals, building sites and other services, and people doing things there | Planned |
-| 11 | Unique places and large events, some in every city, with a page that collects them | Planned |
-| 12 | Life beyond the largest size | Planned |
+| 4 | New sounds and music, and everything offline after one visit | In review |
+| 5 | Buses that run a line and serve their stops, traffic lights that stop working once swallowed, no road or railway that ends in nothing, and a camera whose distance can be chosen | In review |
+| 6 | Full everywhere: farms with fields, animals and machines, boats on lakes, rivers and the sea, and a tent here and there | In progress |
+| 7 | New people: better models, clothes that suit the place and the work, a natural walk, things in their hands and things to do | Prototype |
+| 8 | Achievements, and a way to take all progress to another device | Planned |
+| 9 | Ambulances, police and fire engines that come for a reason, and something to look out for away from the roads and on the water | Planned |
+| 10 | Many more mutations, with rarities, upgrades and a collection | In progress |
+| 11 | Seasons: every run begins in the next one | Prototype |
+| 12 | Harbour and shores: ports, a fishing village, a marina, beaches | Planned |
+| 13 | Trains and stations: working switches, branches, tunnels, several kinds of trains, from a halt to a terminal | Planned |
+| 14 | Areas: many more kinds of districts and villages, food streets, camp sites with motorhomes, power stations, hospitals, building sites and other services, and people doing things there | Planned |
+| 15 | Unique places and large events, some in every city, with a page that collects them | Planned |
+| 16 | Life beyond the largest size | Planned |
 
 ## Rules for every stage
 

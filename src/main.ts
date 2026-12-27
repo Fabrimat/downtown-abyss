@@ -261,6 +261,13 @@ function boot(): void {
     honk(x, z) {
       if (mode === 'play') ears.honk(game, x, z);
     },
+    crashed(x, z, v) {
+      view.crash(x, z);
+      if (mode !== 'play') return;
+      // Tin, not a falling helicopter: further off, and softer when it was slow.
+      const at = from(x, z);
+      sound.play('crash', { ...at, far: at.far + (v > 6 ? 0.5 : 0.8) });
+    },
     closing(on) {
       if (on && mode === 'play') buzz([40, 60, 40]);
     },
@@ -275,9 +282,13 @@ function boot(): void {
     },
   };
 
+  /** What the player wants, as far as this device can draw it smoothly. */
+  const distance = (): number => Math.min(save.settings.distance, level().zoom);
+
   const newGame = (seed: number, relaxed: boolean, x?: number, z?: number, mass?: number): void => {
     view.stage.clear();
     game = new Game({ seed, stage: view.stage, hooks, relaxed, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+    game.lens.wish = distance();
     view.reset(game);
     game.prepare();
     ears.reset();
@@ -468,6 +479,7 @@ function boot(): void {
       updateReady: () => updater.ready,
       offline: () => ({ text: updater.copy.text, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
       install: () => void installer.ask(),
+      farthest: () => level().zoom,
       click: () => {
         sound.unlock();
         sound.play('click');
@@ -496,7 +508,11 @@ function boot(): void {
     view.reducedMotion = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     if (view.quality !== level()) view.applyQuality(level());
-    if (game) game.density = level().density;
+    if (!game) return;
+    game.density = level().density;
+    const was = game.lens.wish;
+    game.lens.wish = distance();
+    if (game.lens.wish !== was) view.refit(game);
   };
 
   input.onGulp = () => {
@@ -618,6 +634,7 @@ function boot(): void {
     if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(real)) {
       view.applyQuality(level());
       game.density = level().density;
+      game.lens.wish = distance();
     }
   };
 

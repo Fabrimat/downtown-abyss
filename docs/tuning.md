@@ -95,6 +95,6 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 
 ## Look (`src/render`)
 
-- `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius`, and more on a mountain: see `HIGH`, `TILT` and `PULL` in `sim/lens.ts`.
+- `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.

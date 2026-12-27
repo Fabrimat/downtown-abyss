@@ -5,7 +5,9 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { M, RAIL_OFF, type Link, type Macro, type Site } from './macro';
 import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { onward } from './rails';
 import { along, area2, away, centroid, curve, dist, inside, join, lengthOf, offset, reversed, slice, type Pts } from './shape';
+import { turning } from './streets';
 
 export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain'] as const;
 export type Area = (typeof AREAS)[number];
@@ -14,6 +16,8 @@ export const RAIL_WIDTH = 5.4;
 const STREET = 3.6;
 const LANE_HALF = 2.5;
 export const AVENUE = 7;
+/** Metres between the buffers at the end of a railway and the streets beyond. */
+const BUFFERS = 36;
 
 export interface Face {
   i: number;
@@ -149,6 +153,7 @@ export class FaceBuilder {
       if (!this.corner.sea) this.railways();
       yield;
       yield* this.streets();
+      this.finish();
       yield* this.reserve();
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
@@ -456,6 +461,51 @@ export class FaceBuilder {
     };
     arm(north.link, east);
     arm(west.link, south);
+    // A railway that does not go straight on here stops well before the streets, or the railway
+    // that passes, at its buffers.
+    const rails = hub.lines.filter((l) => l.kind === 'rail');
+    for (const l of rails.filter((r) => !onward(r, hub))) if (!this.shorten(l, hub, BUFFERS)) this.failed.push('buffers');
+  }
+
+  /** Takes the last metres of a line away. A border between two plots stays in its place. */
+  private shorten(l: Line, end: Node, by: number): boolean {
+    if (l.length < by + 24) return false;
+    const n = this.net.insert(l, l.a === end ? by : l.length - by);
+    const rest = n.lines.find((q) => q.a === end || q.b === end)!;
+    rest.kind = 'edge';
+    rest.half = 0;
+    return true;
+  }
+
+  /**
+   * Streets that lead nowhere. Where the land on both sides can be reached from somewhere else the
+   * street is given up, so that the others close around it. If not it becomes a cul-de-sac: it
+   * stops short of the railway, the water or the field, with room to turn round.
+   */
+  private finish(): void {
+    const loose = (n: Node): boolean => !this.shared.has(n) && n.lines.filter((l) => ROADS[l.kind]).length === 1;
+    const needed = (b: Block | null, l: Line): boolean => {
+      const area = b && this.area.get(b.id);
+      if (!area || !ROADS[PATTERN[area]?.kind ?? 'edge']) return false;
+      return !b.ring.some((s) => s.line !== l && ROADS[s.line.kind] && s.line.length > 18);
+    };
+    const todo = [...this.own].filter((l) => l.kind === 'street' || l.kind === 'lane');
+    while (todo.length > 0) {
+      const l = todo.pop()!;
+      if (!ROADS[l.kind]) continue;
+      const end = loose(l.b) ? l.b : loose(l.a) ? l.a : null;
+      if (!end) continue;
+      if (needed(l.left, l) || needed(l.right, l)) {
+        let by = 0;
+        for (const q of end.lines) if (q !== l) by = Math.max(by, q.half + (q.kind === 'river' ? 30 : q.kind === 'shore' || q.kind === 'open' ? 24 : 13));
+        // It has its turning circle already, or gets one now if it is long enough.
+        if (turning(end) && end.lines.length === 2 || this.shorten(l, end, by)) continue;
+      }
+      l.kind = 'edge';
+      l.half = 0;
+      // Now one of the streets it came from may lead nowhere.
+      for (const n of [l.a, l.b]) for (const q of n.lines) if (this.own.has(q) && ROADS[q.kind]) todo.push(q);
+    }
   }
 
   private *streets(): Generator<undefined, void> {
@@ -662,11 +712,14 @@ export class FaceBuilder {
     // Nodes on a link take one line from each side. What the other side does must not matter here.
     if (slot !== undefined && (slot !== 'street' || n.lines.some((l) => this.own.has(l)))) return false;
     let roads = 0;
+    // Over a railway the road goes straight on.
+    const rail = n.lines.some((l) => l.kind === 'rail');
     for (const l of n.lines) {
       if (l.kind === 'shore' || l.kind === 'open') return false;
       if (slot !== undefined && l.kind !== 'link') continue;
       const [, , ux, uz] = along(l.pts, l.a === n ? 0 : l.length);
-      if ((ux * dx + uz * dz) * (l.a === n ? 1 : -1) > 0.74) return false;
+      const same = (ux * dx + uz * dz) * (l.a === n ? 1 : -1);
+      if (same > (rail && ROADS[l.kind] ? -0.86 : 0.74)) return false;
       if (l.kind !== 'edge') roads++;
     }
     return roads < 4;

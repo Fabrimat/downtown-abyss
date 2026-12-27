@@ -14,7 +14,7 @@ import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import type { Halt } from './halts';
 import { ROOM, type People } from './people';
-import type { Line, Node } from './plan/net';
+import { ROADS, type Line, type Node } from './plan/net';
 import { TRACK, apart, buffer, crossing, onward } from './plan/rails';
 import { ride } from './plan/streets';
 import type { Traffic } from './traffic';
@@ -236,6 +236,13 @@ export class Trains {
     for (let k = 0; k <= n; k++) {
       const [x, z] = this.point(t, t.at - PITCH * k);
       if (!this.world.hidden(x, z, PITCH / 2 + 1, 5) || Math.hypot(x - env.x, z - env.z) < env.range * 0.8) return false;
+    }
+    // Barriers need time to come down: no train starts on or right in front of a road with cars on it.
+    for (const l of t.path) {
+      for (const [node, at] of [[l.dir > 0 ? l.line.a : l.line.b, l.from], [l.dir > 0 ? l.line.b : l.line.a, l.from + l.line.length]] as const) {
+        if (at < tail - 12 || at > t.at + PITCH / 2 + 20 + t.v * 4 || !node.lines.some((r) => ROADS[r.kind])) continue;
+        if (Math.hypot(node.x - env.x, node.z - env.z) < env.range * 1.15 + 16) return false;
+      }
     }
     for (const l of t.path) {
       const end = l.from + l.line.length;

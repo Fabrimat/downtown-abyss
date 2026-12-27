@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { LOOKS } from '../src/looks';
 import { Governor, LEVELS } from '../src/render/quality';
+import { ZOOM } from '../src/sim/lens';
 import { MAX_RECORDS, WORLD, defaultSave, parseSave, recordRun, type RunSummary } from '../src/save';
 import { ARCH, ARCHETYPES, MENU, footprintNeed } from '../src/sim/archetypes';
 import { MUTATIONS, offer, traitsOf } from '../src/sim/mutations';
@@ -240,6 +241,10 @@ describe('save data', () => {
     // Saves from before there was a choice.
     // The volume of the city used to be part of the other sounds.
     expect(parseSave('{"settings":{"sound":0.3,"music":0.1}}').settings).toMatchObject({ sound: 0.3, music: 0.1, ambience: 0.6 });
+    expect(parseSave('{"settings":{"sound":0.3}}').settings.distance).toBe(ZOOM.usual);
+    expect(parseSave('{"settings":{"distance":"far"}}').settings.distance).toBe(ZOOM.usual);
+    expect(parseSave('{"settings":{"distance":9}}').settings.distance).toBe(ZOOM.max);
+    expect(parseSave('{"settings":{"distance":0.1}}').settings.distance).toBe(ZOOM.min);
     expect(parseSave('{"settings":{"sound":0,"music":0.4}}').settings).toMatchObject({ sound: 0, music: 0.4, ambience: 0 });
     expect(parseSave('{"settings":{"sound":0,"ambience":0.9}}').settings).toMatchObject({ sound: 0, ambience: 0.9 });
     expect(parseSave('{"settings":{"sound":0.5},"records":[{"score":5}]}')).toMatchObject({ settings: { hunger: true }, relaxed: [], records: [{ score: 5 }] });
