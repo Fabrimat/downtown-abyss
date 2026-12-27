@@ -33,6 +33,30 @@ const show = (page: Page, note: GuideNote): Promise<void> =>
     });
   }, note);
 
+test('the focus shows in both of its colours on every button of a run', async ({ page }) => {
+  await page.addInitScript(() => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, taught: true, settings: { motion: 'reduced' } })));
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=60');
+  await page.getByRole('button', { name: t('title.start') }).click();
+  await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
+  // Only a key shows the focus.
+  await page.keyboard.press('Shift');
+  const plain = await page.evaluate(() => {
+    const yellow = document.body.appendChild(document.createElement('i'));
+    yellow.style.color = 'var(--yellow)';
+    const want = getComputedStyle(yellow).color;
+    yellow.remove();
+    return [...document.querySelectorAll<HTMLElement>('.hud button')]
+      .filter((b) => b.checkVisibility())
+      .filter((b) => {
+        b.focus();
+        const s = getComputedStyle(b);
+        return s.outlineStyle !== 'solid' || !s.boxShadow.includes(want);
+      })
+      .map((b) => b.className);
+  });
+  expect(plain).toEqual([]);
+});
+
 for (const [name, size, big] of [
   ['a phone', { width: 390, height: 844 }, false],
   ['a phone on its side', { width: 844, height: 390 }, false],

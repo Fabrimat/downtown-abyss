@@ -32,6 +32,7 @@ export class Folder {
   readonly el = el('button', 'file', this.state, el('span', 'case-body', this.office, this.row.el));
   private shown = '';
   private near = -1;
+  private game: Game | null = null;
 
   constructor() {
     this.el.type = 'button';
@@ -46,6 +47,11 @@ export class Folder {
   }
 
   update(g: Game): void {
+    if (g !== this.game) {
+      this.game = g;
+      this.row.fresh();
+      this.near = -1;
+    }
     const s = statusOf(g);
     const near = Math.round(s.near * 20);
     if (s.state === this.shown && near === this.near) return;

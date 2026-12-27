@@ -438,7 +438,8 @@ export class Ui {
       this.bite.set(next.progress);
     }
     // A step of the tutorial needs the room on a small screen.
-    this.biteLabel.hidden = !next || now > this.biteUntil || this.guideSlip.note !== null;
+    const old = !next || now > this.biteUntil || this.guideSlip.note !== null;
+    if (this.biteLabel.hidden !== old) this.biteLabel.hidden = old;
     const chain = g.chain;
     const on = chain.count > 1;
     this.diet.classList.toggle('on', on);
