@@ -9,12 +9,12 @@ import { driver, empty, linesAround, live } from './places';
 test('it may turn round right behind a junction that is much smaller than the next one', () => {
   let tried = 0;
   let turned = 0;
-  for (const seed of [3, 7, 21]) {
+  for (const seed of [3, 7, 21, 5, 11, 2]) {
     const game = empty({ seed });
     const { cutter } = game.world;
     const reach = (node: ReturnType<typeof cutter.junction>['node'], line: unknown): number => cutter.junction(node).arms.find((a) => a.line === line)?.clear ?? 0;
     for (const line of linesAround(game.world, 0, 0, 12)) {
-      if (!ROADS[line.kind] || line.a === line.b || tried > 20) continue;
+      if (!ROADS[line.kind] || line.a === line.b || tried > 40) continue;
       for (const dir of [1, -1]) {
         const behind = reach(dir > 0 ? line.a : line.b, line);
         const ahead = reach(dir > 0 ? line.b : line.a, line);

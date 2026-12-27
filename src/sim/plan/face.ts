@@ -5,9 +5,10 @@
 import { Rng, hash, hash01 } from '../../core/rng';
 import { M, RAIL_OFF, type Link, type Macro, type Site } from './macro';
 import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
-import { onward } from './rails';
-import { along, area2, away, centroid, curve, dist, inside, join, lengthOf, offset, reversed, slice, type Pts } from './shape';
-import { turning } from './streets';
+import { CURVE, onward } from './rails';
+import { along, area2, away, centroid, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
+import { turning, WALK } from './streets';
+import { LOOP, TERMINAL, YARD_HALF, layout, straight } from './yards';
 
 export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach'] as const;
 export type Area = (typeof AREAS)[number];
@@ -18,6 +19,8 @@ const LANE_HALF = 2.5;
 export const AVENUE = 7;
 /** Metres between the buffers at the end of a railway and the streets beyond. */
 const BUFFERS = 36;
+/** A train that waits for a station must not stand in a junction: so far apart they are. */
+const QUEUE = 150;
 
 export interface Face {
   i: number;
@@ -106,6 +109,8 @@ export class FaceBuilder {
   private urban = 0;
   /** Nodes on the links, and what they are for. */
   private readonly shared = new Map<Node, string>();
+  /** Where railways meet or part. No street may end here. */
+  private readonly points = new Set<Node>();
   /** Lines made here. */
   private readonly own = new Set<Line>();
 
@@ -478,13 +483,17 @@ export class FaceBuilder {
   private railways(): void {
     const { macro, i, j } = this;
     const [north, east, south, west] = this.borders as [Border, Border, Border, Border];
+    const w = macro.link(i - 1, j, false);
+    const n = macro.link(i, j - 1, true);
+    // A railway that comes over the road only to end here ends before the road.
+    const single = (a: number, b: number): boolean => macro.hub(a, b).count === 1;
+    const early = (l: Link): boolean => l.rail && single(l.i + (l.south ? 0 : 1), l.j + (l.south ? 1 : 0));
     const style = (l: Link): [LineKind, number] => {
+      if (l.rail && (l === w || l === n) && early(l)) return ['edge', 0];
       if (l.rail) return ['rail', RAIL_WIDTH];
       const pop = Math.max(l.a.pop, l.b.pop);
       return pop > 0.4 ? ['street', STREET] : pop > 0.2 ? ['lane', LANE_HALF] : ['edge', 0];
     };
-    const w = macro.link(i - 1, j, false);
-    const n = macro.link(i, j - 1, true);
     const from = this.slot(west, 'rail')!;
     const to = this.slot(north, 'rail')!;
     const jn = macro.junction(this.corner);
@@ -496,14 +505,132 @@ export class FaceBuilder {
       if (!l.beside) return;
       const path = macro.railPath(l);
       const [kind, half] = style(l);
-      if (!this.net.draw(slice(path, 0, lengthOf(path) - RAIL_OFF), hub, this.slot(end, 'rail'), kind, half, 1, undefined) && l.rail) this.failed.push(`rail: ${this.net.why}`);
+      const last = this.slot(end, 'rail')!;
+      const made = this.net.draw(slice(path, 0, lengthOf(path) - RAIL_OFF), hub, last, kind, half, 1, undefined);
+      if (!made && l.rail) this.failed.push(`rail: ${this.net.why}`);
+      if (made && early(l) && !this.shorten(made[made.length - 1]!, last, BUFFERS)) this.failed.push('buffers');
     };
     arm(north.link, east);
     arm(west.link, south);
+    for (const [p, q] of macro.hub(i, j).curves) this.bend(hub, p, q);
+    // Where the curves have taken over, the way to the middle is given up.
+    for (const n of this.points) {
+      if (n === hub) continue;
+      const inner = n.lines.find((l) => l.kind === 'rail' && (l.a === hub || l.b === hub));
+      if (!inner) continue;
+      inner.open = false;
+      if (onward(inner, hub)) continue;
+      inner.kind = 'edge';
+      inner.half = 0;
+    }
     // A railway that does not go straight on here stops well before the streets, or the railway
     // that passes, at its buffers.
     const rails = hub.lines.filter((l) => l.kind === 'rail');
     for (const l of rails.filter((r) => !onward(r, hub))) if (!this.shorten(l, hub, BUFFERS)) this.failed.push('buffers');
+    this.yards();
+  }
+
+  /** Large stations: at the end of a railway in a town, and here and there on the way through one. */
+  private yards(): void {
+    const { macro, net } = this;
+    const house = hash01(macro.seed, this.i, this.j, 554) < 0.5 ? -1 : 1;
+    for (const l of net.lines.filter((c) => c.kind === 'rail' && c.open)) {
+      const last = [l.a, l.b].find((n) => !this.shared.has(n) && n.lines.filter((q) => q.kind === 'rail').length === 1);
+      if (last) {
+        if (l.length < TERMINAL + QUEUE) continue;
+        const end = last === l.b ? 1 : -1;
+        const from = end > 0 ? l.length - TERMINAL : 0;
+        const y = this.lay(l, from, TERMINAL, 'terminal', end, house);
+        if (y) continue;
+      }
+      let best = -1;
+      let score = 0.5;
+      for (let s = QUEUE; s < l.length - QUEUE - LOOP; s += 14) {
+        const [x, z] = along(l.pts, s + LOOP / 2);
+        const d = macro.density(x, z);
+        if (d > score && this.fits(l, s, LOOP, 0)) {
+          score = d;
+          best = s;
+        }
+      }
+      if (best >= 0 && hash01(macro.seed, this.i, this.j, 555 + (l.id % 7)) < 0.6) this.lay(l, best, LOOP, 'loop', 0, house);
+    }
+  }
+
+  /** Is there room for a station on this stretch, and is it straight where the platforms are? */
+  private fits(l: Line, from: number, by: number, end: -1 | 0 | 1): boolean {
+    const part = { pts: slice(l.pts, from, from + by), length: by };
+    for (const d of layout(end ? 'terminal' : 'loop', end, 1, part).decks) if (d.waits && !straight(part, d.s)) return false;
+    for (const o of this.net.lines) {
+      if (o === l || o.kind === 'edge' || o.kind === 'open') continue;
+      const keep = YARD_HALF + o.half + (o.kind === 'river' || o.kind === 'shore' ? 14 : WALK + 1);
+      for (let s = 0; s <= by; s += 13) {
+        const [x, z] = along(part.pts, s);
+        if (away(o.pts, x, z) < keep) return false;
+      }
+    }
+    return true;
+  }
+
+  private lay(l: Line, from: number, by: number, kind: 'loop' | 'terminal', end: -1 | 0 | 1, house: -1 | 1): boolean {
+    if (!this.fits(l, from, by, end)) return false;
+    let mid = l;
+    if (from > 0) {
+      const n = this.net.insert(l, from);
+      this.points.add(n);
+      mid = n.lines.find((q) => q.a === n)!;
+    }
+    if (mid.length > by + 1) this.points.add(this.net.insert(mid, by));
+    this.points.add(mid.a).add(mid.b);
+    mid.open = false;
+    mid.half = YARD_HALF;
+    mid.layout = layout(kind, end, house, mid);
+    return true;
+  }
+
+  /** The place on an arm of the railway where its curves begin. */
+  private tangent(hub: Node, dx: number, dz: number, make: boolean): { node: Node | null; line: Line } | null {
+    for (const l of hub.lines) {
+      const [, , x, z] = along(l.pts, l.a === hub ? 0 : l.length);
+      if ((x * dx + z * dz) * (l.a === hub ? 1 : -1) < 0.99) continue;
+      const far = l.a === hub ? l.b : l.a;
+      if (this.points.has(far)) return { node: far, line: l };
+      if (l.kind !== 'rail' || l.length < CURVE + 12) return null;
+      return { node: make ? this.net.insert(l, l.a === hub ? CURVE : l.length - CURVE) : null, line: l };
+    }
+    return null;
+  }
+
+  /** A curve from one arm of the railway to the next. Where something is in the way there is none. */
+  private bend(hub: Node, p: number, q: number): void {
+    const { ux, uz } = this.corner;
+    const way = (k: number): [number, number] => [[ux, uz], [-uz, ux], [-ux, -uz], [uz, -ux]][k] as [number, number];
+    const [ax, az] = way(p);
+    const [bx, bz] = way(q);
+    const a = this.tangent(hub, ax, az, false);
+    const b = this.tangent(hub, bx, bz, false);
+    if (!a || !b) return;
+    const path = quarter(hub.x + ax * CURVE, hub.z + az * CURVE, hub.x + bx * CURVE, hub.z + bz * CURVE, hub.x, hub.z, 16);
+    const total = lengthOf(path);
+    const [mx, mz] = along(path, total / 2);
+    const block = this.net.blocks.find((c) => inside(c.pts, mx, mz));
+    if (!block || !Net.has(block, hub) || this.net.meet(block, slice(path, 1, total - 1), 0)) return;
+    for (const { line } of block.ring) {
+      if (line === a.line || line === b.line || line.a === a.node || line.b === a.node || line.a === b.node || line.b === b.node) continue;
+      for (let k = 0; k < path.length; k += 2) if (away(line.pts, path[k]!, path[k + 1]!) < RAIL_WIDTH + line.half + 3) return;
+    }
+    const from = this.tangent(hub, ax, az, true)!.node!;
+    this.points.add(from);
+    const to = this.tangent(hub, bx, bz, true)!.node!;
+    this.points.add(to).add(hub);
+    path[0] = from.x;
+    path[1] = from.z;
+    path[path.length - 2] = to.x;
+    path[path.length - 1] = to.z;
+    const [line, one, two] = this.net.split(block, from, to, path, 'rail', RAIL_WIDTH);
+    line.open = false;
+    // The corner inside the curve is nobody's.
+    this.area.set((one.area < two.area ? one : two).id, 'meadow');
   }
 
   /** Takes the last metres of a line away. A border between two plots stays in its place. */
@@ -708,6 +835,8 @@ export class FaceBuilder {
         const t = along(line.pts, to ? (near === line.a ? 0 : line.length) : s);
         const a1 = Math.abs(ux * t[3] - uz * t[2]);
         if (a1 < 0.8 || (to && !this.joins(to, -ux, -uz)) || (c.n && !this.joins(c.n, ux, uz))) continue;
+        // Not through a station.
+        if (b.ring.some((r) => r.line.layout && [0, 0.25, 0.5, 0.75, 1].some((t) => away(r.line.pts, c.x + (x - c.x) * t, c.z + (z - c.z) * t) < YARD_HALF + 8))) continue;
         if (this.net.meet(b, [c.x + ux * 2, c.z + uz * 2, x - ux * 2, z - uz * 2], 0)) continue;
         // Halves of the same size, neither of them a sliver.
         const part = this.half(b, c.n, c.line, c.s, to, line, s, c.x, c.z, x, z);
@@ -750,6 +879,7 @@ export class FaceBuilder {
 
   /** May one more line leave this node in this direction? */
   private joins(n: Node, dx: number, dz: number): boolean {
+    if (this.points.has(n)) return false;
     const slot = this.shared.get(n);
     // Nodes on a link take one line from each side. What the other side does must not matter here.
     if (slot !== undefined && (slot !== 'street' || n.lines.some((l) => this.own.has(l)))) return false;

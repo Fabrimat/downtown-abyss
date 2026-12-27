@@ -101,7 +101,7 @@ const TIPS: readonly string[] = [
   'Everyone on board counts. A full bus is worth waiting for.',
   'Freight comes off piece by piece, long before the wagon fits.',
   'The map shows which districts suit your size. Tap one to set a course.',
-  'Passenger trains stop at every platform. Freight trains never do.',
+  'Passenger trains stop at every platform, the express only at large stations. Freight trains never do.',
   'Behind survey tape? Go for a stake, not for the tape.',
   'The plug of the harbour tender hangs on a chain. Gulp it as it comes by, and the boat follows.',
   'A police car that can see you keeps your file open. It also fits.',

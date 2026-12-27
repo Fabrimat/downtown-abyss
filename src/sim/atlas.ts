@@ -192,7 +192,8 @@ export class Survey {
     yield;
     for (const l of f.net.lines) {
       if (!this.cutter.station(l)) continue;
-      const [x, z] = along(l.pts, l.length / 2);
+      const waits = l.layout?.decks.filter((d) => d.waits) ?? [];
+      const [x, z] = along(l.pts, waits.length > 0 ? waits.reduce((s, d) => s + d.s, 0) / waits.length : l.length / 2);
       out.stations.push([x, z]);
     }
     const route = routeOf(this.plan, f);

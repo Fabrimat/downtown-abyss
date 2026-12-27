@@ -12,7 +12,7 @@ import { ROADS, type Line, type Node } from './plan/net';
 import { away } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
 import { walkLeft } from './signals';
-import { State, type Chunk, type Obj, type World } from './world';
+import { QUEUE, State, type Chunk, type Obj, type World } from './world';
 
 /**
  * walk, wait (at a kerb or a barrier), flee, idle (dancing), queue (at a halt),
@@ -68,6 +68,8 @@ export class Walker {
   timer = 0;
   /** Platform underfoot, and the height it gives. */
   deck: Halt | null = null;
+  /** Goes down the stairs of a station, or into its hall, and is gone. */
+  under = false;
   base = 0;
   /** Is somebody on asphalt or rails? Refreshed in every step. */
   exposed = false;
@@ -368,6 +370,16 @@ export class People {
   /** Off the end of a platform and to the street that crosses the rails there, on the same side of them. */
   private leave(w: Walker, h: Halt): void {
     const { rng, world } = this;
+    if (h.way !== 0) {
+      const at = this.way(h);
+      if (!at) return this.goHome(w);
+      w.mode = 'walk';
+      w.obj.act = Act.Free;
+      w.under = true;
+      w.via.length = 0;
+      [w.tx, w.tz] = at;
+      return;
+    }
     // Both ends of the line are level crossings, or at least one of them is.
     let best: { line: Line; side: number; dir: number; s: number; x: number; z: number } | null = null;
     let score = Infinity;
@@ -394,6 +406,38 @@ export class People {
     // First along the platform, then across to the pavement.
     const t = (best.x - h.x) * h.ux + (best.z - h.z) * h.uz;
     w.via.push(best.x, best.z, h.x + h.ux * t, h.z + h.uz * t);
+  }
+
+  /** The way out of a large station, if it is still there. */
+  private way(h: Halt): [number, number] | null {
+    const f = Math.sign(h.way);
+    const x = h.x + h.ux * h.way;
+    const z = h.z + h.uz * h.way;
+    // Stairs stand on the platform, the hall behind its end.
+    for (const d of [0, 7 * f]) {
+      const [px, pz] = [x + h.ux * d, z + h.uz * d];
+      // The middle of the hall is often in the next chunk.
+      const found = [-9, 9].some((a) => [-9, 9].some((b) => this.world.chunkAt(px + a, pz + b)?.objs.some((o) => o && (o.arch === ARCH.stairs || o.arch === ARCH.terminus) && Math.hypot(o.x - px, o.z - pz) < 9)));
+      if (found) return [x - h.ux * f * 1.2, z - h.uz * f * 1.2];
+    }
+    return null;
+  }
+
+  /** Somebody comes up from the street to wait for the next train. */
+  arrive(h: Halt): void {
+    if (this.alive > this.target * 1.3 + 10 || !h.standing) return;
+    const at = this.way(h);
+    const w = at && this.slot();
+    if (!w) return;
+    this.alive++;
+    this.create(w, this.rng.chance(0.35) ? 'worker' : 'person', at[0], at[1]);
+    w.line = h.line;
+    w.side = h.side;
+    w.dir = h.side;
+    w.deck = h;
+    w.base = Math.abs(h.way - h.side * QUEUE) < 15 ? DECK : 0;
+    this.join(w, h);
+    if (w.halt !== h) this.leave(w, h);
   }
 
   /** How far a place is from a line, and how far along: distance, metres from the start, side. */
@@ -454,6 +498,7 @@ export class People {
     // Nobody is afraid of this hole. Their bus is gone, so they walk.
     if (this.r < 0) return this.walkOn(w);
     w.mode = 'flee';
+    w.under = false;
     w.timer = time;
     w.friend = null;
     w.obj.act = Act.Flee;
@@ -561,6 +606,7 @@ export class People {
     w.line = w.over = null;
     w.halt = null;
     w.deck = null;
+    w.under = false;
     w.base = 0;
     w.dash = false;
     w.timer = 0;
@@ -861,7 +907,7 @@ export class People {
     const o = w.obj;
     for (const c of this.world.chunks.values()) {
       for (const h of c.halts) {
-        if (h.kind !== 'rail' || !h.standing) continue;
+        if (h.kind !== 'rail' || !h.standing || h.way !== 0) continue;
         const rx = -h.uz * h.side;
         const rz = h.ux * h.side;
         const dx = o.x - h.x;
@@ -1049,6 +1095,11 @@ export class People {
           return;
         }
         if (w.mode === 'board') return this.enter(w);
+        if (w.under) {
+          this.release(w);
+          this.world.destroy(o);
+          return;
+        }
         if (w.halt) {
           if (w.halt.standing) this.settle(w);
           else this.walkOn(w);
@@ -1269,6 +1320,7 @@ export class People {
 
   /** After running away, walk back to the closest street. */
   private goHome(w: Walker): void {
+    w.under = false;
     const o = w.obj;
     this.unqueue(w);
     const line = this.road(o.x, o.z);

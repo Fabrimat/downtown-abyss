@@ -10,13 +10,14 @@ import type { PlugEvent } from './sim/tender';
 import { WATER } from './sim/terrain';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
+import { ENGINES } from './sim/trains';
 import type { Obj } from './sim/world';
 
 const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'yacht']);
 const CATCH: ReadonlySet<ArchKey> = new Set<ArchKey>(['nets', 'netrack', 'pots', 'fishbox']);
 const TOWELS: ReadonlySet<ArchKey> = new Set<ArchKey>(['towel', 'parasol', 'deckchair']);
 const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'cabbage', 'pumpkin', 'sunflower', 'vine', 'bale', 'haystack']);
-const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar']);
+const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane']);
 
 /** Seconds between two looks at the books. */
 const PAUSE = 0.5;
@@ -107,8 +108,8 @@ export class Ledger {
       if (this.services.size === 3) this.best('trio', 1);
       if (this.game.services.witness(o)) this.best('witness', 1);
     }
-    if (key === 'loco' || WAGONS.has(key)) {
-      if (key === 'loco') this.loco = time;
+    if (ENGINES.has(key) || WAGONS.has(key)) {
+      if (ENGINES.has(key)) this.loco = time;
       else this.wagons.push(time);
       this.wagons = this.wagons.filter((t) => time - t <= 30);
       if (this.wagons.length >= 3 && time - this.loco <= 30) this.best('train', 1);

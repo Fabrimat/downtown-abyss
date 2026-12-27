@@ -9,7 +9,8 @@ import type { Line } from './plan/net';
 import type { Chunk, Obj } from './world';
 
 export const DECK = 0.8;
-const MAX_DOORS = 10;
+/** Enough for two trains at the same platform. */
+const MAX_DOORS = 20;
 
 export class Halt {
   /** Its chunk has been unloaded. */
@@ -43,6 +44,8 @@ export class Halt {
     readonly s: number,
     /** The street or the railway it belongs to. */
     readonly line: Line,
+    /** Metres along (ux, uz) from the middle to the stairs or the hall. 0 where the street is the only way. */
+    readonly way = 0,
   ) {}
 
   /** The shelter or the platform is still there. */
@@ -71,8 +74,9 @@ export class Halt {
 
   /** Called by a vehicle in every step in which its doors are open. */
   open(tick: number): void {
+    // Two trains may stand at the same platform.
+    if (this.openAt !== tick) this.doors = 0;
     this.openAt = tick;
-    this.doors = 0;
   }
 
   door(x: number, z: number, carrier: Obj): void {

@@ -20,7 +20,7 @@ Everything about the world is a pure function of the seed and a place. It is mad
 1. `macro.ts` is the plan of the region: a bent lattice of places about 960 m apart, the coast, rivers that run downhill into a lake or the sea, main roads and railways between the places, and mountains. Neighbours ask the same function about the link they share, so they always agree.
 2. `face.ts` fills one field between four links, a *face*. Water comes first, then the railway, then roads along the water, then streets. Streets are made by splitting blocks until they have the size their district likes; each kind of district has its own pattern of size, angle and bend.
 3. `net.ts` is the result: a planar net of nodes, lines and blocks. Lines are roads, lanes, rails, rivers, shores or mere borders. Every line knows the block on either side.
-4. `streets.ts` works out junctions: arms, crossings, lights, and which lane may turn where. `rails.ts` does the same for tracks, buffers and stations.
+4. `streets.ts` works out junctions: arms, crossings, lights, and which lane may turn where. `rails.ts` does the same for tracks, switches, buffers and stations. `yards.ts` lays out large stations: a stretch of railway carries a layout, and every track in it is a distance from the middle of that line. `forecourt.ts` fills the open ground around them.
 5. `land.ts` shapes the ground after the plan: beds for water, level ground for roads and rails near it, hills and terraced mountains.
 6. `ground.ts` draws streets, banks and squares as flat convex pieces, `fill.ts` decides what stands in a block and along a line, `farm.ts` does the same for open land (crops in rows, orchards, pastures, farmyards and a camp now and then), and `chunk.ts` cuts all that into squares of 56 m.
 
@@ -99,6 +99,10 @@ Who somebody is, is a few numbers on their object, written once and kept for as 
 What walkers do between two corners (stopping for a chat, a shop window or the phone, a look at the hole from a safe distance, a helping hand) takes its luck from a generator of its own, `whim`. The rest of the city must not change because somebody waved. All of that ends at once when the hole comes close, and running away is as fast as ever.
 
 Some let go of what they hold when they run, and everybody does who falls or is hit. The thing leaves the hand as a small object of its own that can be eaten. There are never more than `DROPPED` of them, and what is too small to be seen beside the hole stays in the hand.
+
+A train follows a path of lines, and every vehicle is a distance along it. At a junction it picks a way by its own number, so it always decides the same. All switches of a junction are one zone that belongs to one train at a time, and it only enters if there is room for all of it on the other side. Large stations work the same way: the switches at each end are zones, and a train takes the entry together with a free track. The signals show exactly this: green for the train that holds what comes next, red for everybody else. Without its lamp a switch cannot be set, and trains go straight on.
+
+`MAKES` in `trains.ts` lists the kinds of trains with their vehicles, speed and stops. Passengers of a large station come and go by the stairs on the platform, or through the hall at the end of the tracks.
 
 Freight trains are longer, slower and never call at stations. Each crate or container is an object of its own that rides on a wagon until something knocks it off. A train that loses a wagon in the middle is cut in two, and the line stays closed while wreckage lies on it.
 

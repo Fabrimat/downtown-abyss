@@ -36,11 +36,19 @@ describe.each(SEEDS)('city %i', (seed) => {
     const trains = new Set<unknown>();
     let apart = Infinity;
     const worst: Record<string, number> = { car: 0, train: 0, queue: 0, board: 0, wait: 0 };
+    /** Where the longest wait was, for whoever has to find out why. */
+    const where: Record<string, string> = {};
     const stay = (who: object, what: string, still: boolean): void => {
       const s = since.get(who);
       if (!still) since.delete(who);
       else if (!s || s[0] !== what) since.set(who, [what, game.time]);
-      else worst[what] = Math.max(worst[what]!, game.time - s[1]);
+      else if (game.time - s[1] > worst[what]!) {
+        worst[what] = game.time - s[1];
+        const o = 'obj' in who ? (who.obj as { x: number; z: number }) : 'cars' in who ? (who.cars as { x: number; z: number }[])[0] : null;
+        where[what] = `${what}${o ? ` at ${o.x.toFixed(0)},${o.z.toFixed(0)}` : ''}, second ${game.time.toFixed(0)}, the hole at ${game.hole.x.toFixed(0)},${game.hole.z.toFixed(0)}`;
+        // All that a car counts while it waits.
+        if (what === 'car') for (const [k, v] of Object.entries(who)) if (typeof v === 'number' && v > 0) where[what] += `, ${k} ${v.toFixed(1)}`;
+      }
     };
     for (let t = 0; t < SECONDS && !game.over; t += DT) {
       if (plays) auto.update(DT);
@@ -74,7 +82,7 @@ describe.each(SEEDS)('city %i', (seed) => {
     if (process.env['TELL']) console.log(seed, mode, r, JSON.stringify(worst), 'cars', game.traffic.count, 'people', game.people.list.filter((w) => w.active).length, 'trains', trains.size, 'apart', apart.toFixed(1), 'eaten', JSON.stringify(game.counts));
     // Two tracks are 4.6 m apart. Anything closer is one train inside another.
     expect(apart).toBeGreaterThan(4.2);
-    for (const [what, limit] of Object.entries(LIMIT)) expect(worst[what], what).toBeLessThan(limit);
+    for (const [what, limit] of Object.entries(LIMIT)) expect(worst[what], where[what] ?? what).toBeLessThan(limit);
     expect(game.traffic.count).toBeGreaterThan(5);
   });
 });

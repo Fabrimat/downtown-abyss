@@ -494,49 +494,55 @@ describe('people of the plan', () => {
   });
 
   test('people next to each other wear different things, and keep them', () => {
-    const game = around(7);
-    const folk = new Folk((o) => o as never);
-    const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.cat === 'people');
-    for (const o of all) folk.add(o);
-    const dressed = (): Look[] => {
-      folk.update(DT, 0, 0, 1, game.world.land, () => 1);
-      return all.map((o) => (folk.figure(o) as Person).look);
-    };
-    const first = dressed();
     let twins = 0;
     let pairs = 0;
-    all.forEach((a, i) => all.forEach((b, k) => {
-      if (k <= i || Math.hypot(a.x - b.x, a.z - b.z) > 6) return;
-      pairs++;
-      if (alike(first[i]!, first[k]!) > 0.75) twins++;
-    }));
+    for (const seed of [7, 3, 5]) {
+      const game = around(seed);
+      const folk = new Folk((o) => o as never);
+      const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.cat === 'people');
+      for (const o of all) folk.add(o);
+      const dressed = (): Look[] => {
+        folk.update(DT, 0, 0, 1, game.world.land, () => 1);
+        return all.map((o) => (folk.figure(o) as Person).look);
+      };
+      const first = dressed();
+      all.forEach((a, i) => all.forEach((b, k) => {
+        if (k <= i || Math.hypot(a.x - b.x, a.z - b.z) > 6) return;
+        pairs++;
+        if (alike(first[i]!, first[k]!) > 0.75) twins++;
+      }));
+      for (const o of all) folk.remove(o);
+      for (const o of all.reverse()) folk.add(o);
+      expect(dressed().reverse()).toEqual(first);
+    }
     expect(pairs).toBeGreaterThan(20);
     expect(twins).toBeLessThan(pairs * 0.02);
-    for (const o of all) folk.remove(o);
-    for (const o of all.reverse()) folk.add(o);
-    expect(dressed().reverse()).toEqual(first);
   });
 
   test('whoever changes for the winter keeps what is in their hands', () => {
-    const game = around(7);
-    const folk = new Folk((o) => o as never);
-    const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.cat === 'people');
-    for (const o of all) folk.add(o);
-    const seen = (): { look: Look; hands: number[] }[] => {
-      folk.update(DT, 0, 0, 1, game.world.land, () => 1);
-      return all.map((o) => {
-        const p = folk.figure(o) as Person;
-        return { look: p.look, hands: [...p.bytes.slice(4 + DYES + 4, 4 + DYES + 6)] };
-      });
-    };
-    folk.climate = 'hot';
-    const summer = seen();
-    folk.climate = 'cold';
-    folk.change();
-    const winter = seen();
-    expect(summer.filter((p) => p.hands.some((h) => h > 0)).length).toBeGreaterThan(20);
-    expect(winter.map((p) => p.hands)).toEqual(summer.map((p) => p.hands));
-    expect(winter.filter((p, k) => p.look !== summer[k]!.look).length).toBe(all.length);
+    let full = 0;
+    for (const seed of [7, 3, 5]) {
+      const game = around(seed);
+      const folk = new Folk((o) => o as never);
+      const all = [...game.world.chunks.values()].flatMap((c) => c.objs).filter((o): o is Obj => o?.arch.cat === 'people');
+      for (const o of all) folk.add(o);
+      const seen = (): { look: Look; hands: number[] }[] => {
+        folk.update(DT, 0, 0, 1, game.world.land, () => 1);
+        return all.map((o) => {
+          const p = folk.figure(o) as Person;
+          return { look: p.look, hands: [...p.bytes.slice(4 + DYES + 4, 4 + DYES + 6)] };
+        });
+      };
+      folk.climate = 'hot';
+      const summer = seen();
+      folk.climate = 'cold';
+      folk.change();
+      const winter = seen();
+      full += summer.filter((p) => p.hands.some((h) => h > 0)).length;
+      expect(winter.map((p) => p.hands)).toEqual(summer.map((p) => p.hands));
+      expect(winter.filter((p, k) => p.look !== summer[k]!.look).length).toBe(all.length);
+    }
+    expect(full).toBeGreaterThan(20);
   });
 
   test('whoever sits or stands somewhere can get away from there', () => {

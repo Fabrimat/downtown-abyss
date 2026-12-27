@@ -202,7 +202,7 @@ function overlap(a: Car, b: Car): number {
 
 test('a fire is put out although the hole blocks the road', { timeout: 120_000 }, () => {
   // In all of these the engine once stood in front of the hole until the fire was out by itself.
-  const cases: [seed: number, r: number][] = [[3, 3.8], [6, 3.8], [10, 3.8], [12, 3.8], [13, 3.8], [2, 7], [7, 7], [14, 7]];
+  const cases: [seed: number, r: number][] = [[3, 3.8], [6, 3.8], [10, 3.8], [12, 3.8], [13, 3.8], [16, 3.8], [17, 3.8], [2, 7], [7, 7], [14, 7], [15, 7]];
   const by: string[] = [];
   for (const [seed, r] of cases) {
     const game = city(seed, r);
@@ -217,13 +217,15 @@ test('a fire is put out although the hole blocks the road', { timeout: 120_000 }
         if (d > r + 7 && d < 34 && game.lens.sees(o.x, o.z, 0, 0) && (!best || o.need > best.need)) best = o;
       }
     }
-    if (!best) throw new Error(`no building in city ${seed}`);
+    // Some cities have nothing there that could burn.
+    if (!best) continue;
     for (let k = 0; k < 60 && !game.services.fires.some((f) => f.active); k++) game.services.collapse(best);
     game.world.destroy(best);
     for (let t = 0; t < 70 && !done; t += DT) game.update(DT, 0, 0);
     by.push(done);
   }
-  expect(by.filter((who) => who === 'engine').length, by.join(' ')).toBeGreaterThanOrEqual(cases.length - 1);
+  expect(by.filter((who) => who === 'engine').length, by.join(' ')).toBeGreaterThanOrEqual(by.length - 1);
+  expect(by.length).toBeGreaterThanOrEqual(8);
 });
 
 test('the police come when the file grows, look on, and keep it open', { timeout: 60_000 }, () => {

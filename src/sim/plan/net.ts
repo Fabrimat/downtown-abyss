@@ -3,6 +3,7 @@
  * and splits each one it passes. So there are always clean blocks between the lines, and every
  * meeting of two lines is a node.
  */
+import type { Layout } from './yards';
 import { along, area2, cross, dist, inside, join, lengthOf, reversed, slice, type Pts } from './shape';
 
 /** What a line on the plan is. `edge` is the border of a field, without a road. */
@@ -29,6 +30,8 @@ export interface Line {
   lanes: number;
   /** New nodes may be made on it. Shared lines have a fixed set. */
   open: boolean;
+  /** Tracks beside the main ones, on a railway. */
+  layout?: Layout;
   /** Block on the right hand side when looking from a to b, and on the left. */
   right: Block | null;
   left: Block | null;

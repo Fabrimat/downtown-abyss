@@ -6,6 +6,7 @@ import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { PORT } from './models/port';
+import { RAIL } from './models/rail';
 import { SHORE } from './models/shore';
 import { measureVeil, type Veil } from './veil';
 
@@ -342,6 +343,7 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...PORT,
   ...SHORE,
+  ...RAIL,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {
@@ -789,7 +791,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   flatcar: (g) => {
     g.box(0, 0.62, 0, 2.7, 0.3, 11.9, 0x59616e).box(0, 0.92, 0, 2.5, 0.14, 11.7, WOOD).box(0, 0.4, 0, 0.5, 0.24, 11.0, DARK);
-    for (const z of [-5.8, 5.8]) g.box(0, 0.92, z, 2.6, 0.34, 0.12, 0xe07f3a);
+    for (const z of [-5.8, 5.8]) g.box(0, 0.92, z, 2.6, 0.34, 0.14, 0xe07f3a);
     for (const z of [-4.2, -3, 3, 4.2]) for (const s of [-1, 1]) g.roll(s * 1.05, 0.45, z, 0.45, 0.2, 7, TYRE, 0, true);
   },
   platform: (g) => {

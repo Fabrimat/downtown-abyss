@@ -882,35 +882,35 @@ export class View {
     const col = sm.instanceColor!.array as Float32Array;
     const am = this.armMesh.instanceMatrix.array as Float32Array;
     const showSignals = g.hole.r < 13;
+    const lamps = (o: Obj | null | undefined, go: boolean, high: number): void => {
+      if (!o || n + 2 >= 360) return;
+      const sin = 2 * o.qw * o.qy;
+      const cos = 1 - 2 * o.qy * o.qy;
+      const y = this.ground(o.x, o.z);
+      for (let k = 0; k < 2; k++) {
+        const i = n * 16;
+        mat.fill(0, i, i + 16);
+        mat[i] = cos;
+        mat[i + 2] = -sin;
+        mat[i + 5] = 1;
+        mat[i + 8] = sin;
+        mat[i + 10] = cos;
+        mat[i + 12] = o.x - origin.x + sin * 0.2;
+        mat[i + 13] = y + high - k * 0.65;
+        mat[i + 14] = o.z - origin.z + cos * 0.2;
+        mat[i + 15] = 1;
+        const on = k === 0 ? !go : go;
+        // Red on top, green below: position tells them apart as well.
+        col[n * 3] = on ? (k === 0 ? 1 : 0.1) : 0.05;
+        col[n * 3 + 1] = on ? (k === 0 ? 0.12 : 0.85) : 0.05;
+        col[n * 3 + 2] = on ? (k === 0 ? 0.08 : 0.45) : 0.06;
+        n++;
+      }
+    };
     for (const c of this.stage.chunks) {
       if (showSignals) {
-        for (const s of c.data.signals) {
-          const o = c.objs[s.item];
-          if (!o || n + 2 >= 360) continue;
-          const go = signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0);
-          const sin = 2 * o.qw * o.qy;
-          const cos = 1 - 2 * o.qy * o.qy;
-          const y = this.ground(o.x, o.z);
-          for (let k = 0; k < 2; k++) {
-            const i = n * 16;
-            mat.fill(0, i, i + 16);
-            mat[i] = cos;
-            mat[i + 2] = -sin;
-            mat[i + 5] = 1;
-            mat[i + 8] = sin;
-            mat[i + 10] = cos;
-            mat[i + 12] = o.x - origin.x + sin * 0.2;
-            mat[i + 13] = y + (k === 0 ? 3.9 : 3.25);
-            mat[i + 14] = o.z - origin.z + cos * 0.2;
-            mat[i + 15] = 1;
-            const on = k === 0 ? !go : go;
-            // Red on top, green below: position tells them apart as well.
-            col[n * 3] = on ? (k === 0 ? 1 : 0.1) : 0.05;
-            col[n * 3 + 1] = on ? (k === 0 ? 0.12 : 0.85) : 0.05;
-            col[n * 3 + 2] = on ? (k === 0 ? 0.08 : 0.45) : 0.06;
-            n++;
-          }
-        }
+        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), 3.9);
+        for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), 4.6);
       }
       for (const s of c.data.gates) {
         const o = c.objs[s.item];
@@ -948,6 +948,7 @@ export class View {
     }
     if (this.armState.size > 200) this.armState.clear();
     this.doors(g);
+    this.chimneys(g, dt);
     sm.count = n;
     sm.visible = n > 0;
     sm.instanceMatrix.needsUpdate = true;
@@ -1256,6 +1257,18 @@ export class View {
     }
   }
 
+  /** Steam from the chimneys of old engines, in puffs that follow each other faster the faster they go. */
+  private chimneys(g: Game, dt: number): void {
+    if (this.reducedMotion) return;
+    for (const t of g.trains.list) {
+      const o = t.cars[0];
+      if (!t.active || !o || o.arch.key !== 'steamer' || Math.random() > dt * (1.5 + Math.abs(t.v) * 0.8) * this.quality.effects) continue;
+      const sin = 2 * o.qw * o.qy;
+      const cos = 1 - 2 * o.qy * o.qy;
+      this.puff(o.x + sin * 4.8, 4.2 + o.y, o.z + cos * 4.8, 0.45, 0xf1eee6, (Math.random() - 0.5) * 0.8, 2.6, (Math.random() - 0.5) * 0.8, 1.6, -0.5, 2.8);
+    }
+  }
+
   /** Bright panels where a bus or a train has its doors open. */
   private doors(g: Game): void {
     const mat = this.doorMesh.instanceMatrix.array as Float32Array;
@@ -1266,18 +1279,19 @@ export class View {
         for (let k = 0; k < h.doors && n < 40; k++) {
           const o = h.carriers[k]!;
           const rail = h.kind === 'rail';
-          const flat = rail || h.side % 2 === 0;
           // Toward the kerb or the platform.
-          const out = (rail ? h.side : h.side === 0 || h.side === 3 ? 1 : -1) * ((o.arch.w * o.sx) / 2 + 0.02);
+          const [ex, ez] = [h.doorX[k]! - o.x, h.doorZ[k]! - o.z];
+          const beside = ez * h.ux - ex * h.uz;
+          const out = Math.sign(beside) * ((o.arch.w * o.sx) / 2 + 0.02) - beside;
           const i = n * 16;
           mat.fill(0, i, i + 16);
-          mat[i] = mat[i + 10] = flat ? 1 : 0;
-          mat[i + 2] = flat ? 0 : -1;
-          mat[i + 8] = flat ? 0 : 1;
+          mat[i] = mat[i + 10] = h.ux;
+          mat[i + 2] = h.uz;
+          mat[i + 8] = -h.uz;
           mat[i + 5] = 1;
-          mat[i + 12] = (flat ? h.doorX[k]! : o.x + out) - origin.x;
+          mat[i + 12] = h.doorX[k]! - h.uz * out - origin.x;
           mat[i + 13] = this.ground(h.doorX[k]!, o.z) + (rail ? 1.85 : 1.5);
-          mat[i + 14] = (flat ? o.z + out : h.doorZ[k]!) - origin.z;
+          mat[i + 14] = h.doorZ[k]! + h.ux * out - origin.z;
           mat[i + 15] = 1;
           n++;
         }

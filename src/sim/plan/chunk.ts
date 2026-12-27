@@ -13,9 +13,11 @@ import type { Area, Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
 import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
+import { COURT, forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
 import type { Plan } from './plan';
-import { PLATFORM, PLATFORM_AT, apart, buffer, stations } from './rails';
+import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rails';
+import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, inside, type Pts } from './shape';
 import { TURN, turning, WALK, junction, type Junction } from './streets';
 
@@ -59,8 +61,15 @@ export interface Tile {
   signals: SignalSpot[];
   gates: SignalSpot[];
   stops: StopSpot[];
-  /** Platforms of a station: the side is also the direction of the trains that stop there. */
-  platforms: StopSpot[];
+  /**
+   * Platforms of a station: the side is also the direction of the trains that stop there.
+   * `way`: how far along the line the stairs or the hall are, 0 if people come over the street.
+   */
+  platforms: (StopSpot & { way: number })[];
+  /** Signals of the railway. */
+  semaphores: (Semaphore & { item: number })[];
+  /** Lamps of its switches. */
+  points: { item: number; node: Node }[];
   /** Numbers of the items that are on the water. */
   floats: number[];
   /** Is there a bathing beach in it? */
@@ -109,6 +118,7 @@ export class Cutter {
   private readonly ways = new Shelf<Way>();
   private readonly busesOf = new Shelf<ReturnType<typeof routesOn>>();
   private readonly stopsOf = new Shelf<ReturnType<typeof stopsOn>>();
+  private readonly courts = new Shelf<readonly Item[]>();
   private readonly around = new Shelf<Line[]>();
   private readonly knots = new Map<Node, Junction>();
   private version = 0;
@@ -218,11 +228,16 @@ export class Cutter {
     });
   }
 
+  /** What stands on and around a large station. */
+  private court(l: Line): readonly Item[] {
+    return this.courts.get(l.id, () => [...furnish(l, this.plan.seed), ...forecourt(l, this.plan.seed, (x, z, r) => this.open(x, z, r))]);
+  }
+
   /** Middle lines of the platforms along these lines. */
   private decksOf(lines: readonly Line[]): Pts[] {
     const out: Pts[] = [];
     for (const l of lines) {
-      if (!this.station(l)) continue;
+      if (l.layout || !this.station(l)) continue;
       const [x, z, dx, dz] = along(l.pts, l.length / 2);
       for (const o of [-PLATFORM_AT, PLATFORM_AT]) out.push([x - dz * o - dx * PLATFORM, z + dx * o - dz * PLATFORM, x - dz * o + dx * PLATFORM, z + dx * o + dz * PLATFORM]);
     }
@@ -242,7 +257,7 @@ export class Cutter {
     const blocks: { block: Block; area: Area }[] = [];
     for (const f of faces) {
       for (const b of f.net.blocks) if (touches(b.id, b.pts, 0)) blocks.push({ block: b, area: f.area.get(b.id) ?? 'fields' });
-      for (const l of plan.lines(f)) if (touches(l.id, l.pts, REACH)) lines.set(l.id, l);
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + COURT : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
     blocks.sort((a, b) => a.block.id - b.block.id);
@@ -272,7 +287,7 @@ export class Cutter {
     for (const c of climbs) paintClimb(g, c.path);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
-    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], floats: [], beach: false };
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
@@ -292,7 +307,7 @@ export class Cutter {
     for (const n of knots) {
       const j = this.junction(n);
       const rails = n.lines.filter((l) => l.kind === 'rail');
-      if (rails.length === 1) {
+      if (rails.length === 1 && !rails[0]!.layout) {
         // The end of the line. The buffers look at the train.
         const [l] = rails as [Line];
         const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
@@ -309,13 +324,40 @@ export class Cutter {
     }
     for (const l of near) {
       if (!this.station(l)) continue;
-      const [x, z, dx, dz] = along(l.pts, l.length / 2);
-      for (const side of [1, -1]) {
-        const it: Item = { arch: ARCH.platform, x: x - dz * side * PLATFORM_AT, z: z + dx * side * PLATFORM_AT, yaw: Math.atan2(-dz * side, dx * side), sx: 1, sy: 1, sz: 1, tint: 0x3f8f86 };
+      for (const { s, off, waits, way } of l.layout?.decks ?? [1, -1].map((side) => ({ s: l.length / 2, off: side * PLATFORM_AT, waits: true, way: 0 }))) {
+        const [x, z, dx, dz] = along(l.pts, s);
+        const side = off > 0 ? 1 : -1;
+        const it: Item = { arch: ARCH.platform, x: x - dz * off, z: z + dx * off, yaw: Math.atan2(-dz * side, dx * side), sx: 1, sy: 1, sz: 1, tint: 0x3f8f86 };
         if (!here(it)) continue;
-        out.platforms.push({ item: items.length, line: l, side, s: l.length / 2 });
+        if (waits) out.platforms.push({ item: items.length, line: l, side, s, way });
         items.push(it);
       }
+      if (l.layout) for (const it of this.court(l)) if (here(it)) items.push(it);
+    }
+    for (const l of near) {
+      if (l.kind !== 'rail') continue;
+      for (const m of semaphores(l)) {
+        const [x, z, dx, dz] = along(l.pts, m.s);
+        // It looks at the train that comes.
+        const it: Item = { arch: ARCH.railsignal, x: x - dz * m.off, z: z + dx * m.off, yaw: Math.atan2(-dx * m.dir, -dz * m.dir), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
+        if (!here(it)) continue;
+        out.semaphores.push({ ...m, item: items.length });
+        items.push(it);
+      }
+    }
+    for (const n of knots) {
+      if (!crossing(n)) continue;
+      // Where a curve leaves the main line, on the other side of it.
+      const bend = n.lines.find((l) => l.kind === 'rail' && !l.open && l.length < 140);
+      const main = n.lines.find((l) => l.kind === 'rail' && l !== bend && l.open);
+      if (!bend || !main) continue;
+      const [, , dx, dz] = along(main.pts, main.a === n ? 0 : main.length);
+      const [bx, bz] = along(bend.pts, bend.length / 2);
+      const f = (bz - n.z) * dx - (bx - n.x) * dz > 0 ? -5 : 5;
+      const it: Item = { arch: ARCH.points, x: n.x - dz * f, z: n.z + dx * f, yaw: Math.atan2(dx, dz), sx: 1, sy: 1, sz: 1, tint: 0xffffff };
+      if (!here(it)) continue;
+      out.points.push({ item: items.length, node: n });
+      items.push(it);
     }
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);

@@ -8,6 +8,7 @@ import { AREAS, type Area } from '../src/sim/plan/face';
 import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
 import { PLATFORM_AT } from '../src/sim/plan/rails';
+import { PIECE } from '../src/sim/plan/yards';
 import { away, inside } from '../src/sim/plan/shape';
 import { CH } from '../src/sim/terrain';
 
@@ -97,9 +98,11 @@ describe('the map and the streets', () => {
           for (const p of t.platforms) platforms.push([t.items[p.item]!.x, t.items[p.item]!.z]);
         }
       }
+      // Opposite each other, or in a large station one behind the other: half of a platform further along.
+      const beside = (d: number): boolean => Math.abs(d - PLATFORM_AT) < 0.1 || Math.abs(d - Math.hypot(PLATFORM_AT, PIECE / 2)) < 0.5;
       for (const [x, z] of platforms) {
         expect(
-          shown.some(([a, b]) => Math.abs(Math.hypot(a - x, b - z) - PLATFORM_AT) < 0.1),
+          shown.some(([a, b]) => beside(Math.hypot(a - x, b - z))),
           `${seed}: platform at ${x.toFixed(0)},${z.toFixed(0)} is not on the map`,
         ).toBe(true);
       }
@@ -107,7 +110,7 @@ describe('the map and the streets', () => {
         // Well inside the square that was cut.
         if (Math.max(Math.abs(x), Math.abs(z)) > (r - 1) * CH) continue;
         stations++;
-        const near = platforms.filter(([a, b]) => Math.abs(Math.hypot(a - x, b - z) - PLATFORM_AT) < 0.1);
+        const near = platforms.filter(([a, b]) => beside(Math.hypot(a - x, b - z)));
         expect(near, `${seed}: station at ${x.toFixed(0)},${z.toFixed(0)}`).toHaveLength(2);
       }
     }

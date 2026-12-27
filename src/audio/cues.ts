@@ -221,6 +221,8 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   freighter: 'metal',
   platform: 'stone',
   portal: 'stone',
+  station: 'stone',
+  terminus: 'stone',
   shed: 'wood',
   cabin: 'wood',
   house: 'wood',

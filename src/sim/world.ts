@@ -118,6 +118,8 @@ export function chunkKey(cx: number, cz: number): number {
 export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
+/** The queue on a platform stands this far behind its middle, where the carriages will be. */
+export const QUEUE = 5;
 
 /** Things without a home chunk that may lie around. More only while all of them are in view. */
 const LITTER = 80;
@@ -366,9 +368,9 @@ export class World {
     for (const s of data.platforms) {
       if (!chunk.objs[s.item]) continue;
       // The queue stands where the carriages will be, behind the locomotive.
-      const [x, z, dx, dz] = along(s.line.pts, s.s - s.side * 5);
+      const [x, z, dx, dz] = along(s.line.pts, s.s - s.side * QUEUE);
       const o = s.side * 6.1;
-      chunk.halts.push(new Halt(chunk, 'rail', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 12, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+      chunk.halts.push(new Halt(chunk, 'rail', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 12, s.side > 0 ? s.s : s.line.length - s.s, s.line, s.way && s.way + s.side * QUEUE));
     }
   }
 
