@@ -55,6 +55,7 @@ function cases(seed: number): Case[] {
 
 test.each(SEEDS)('city %i: nobody stays where they are', { timeout: 240_000 }, (seed) => {
   const still: string[] = [];
+  let seen = 0;
   const all = cases(seed);
   for (const [k, c] of all.entries()) {
     for (const r of EACH > 1 ? SIZES : [SIZES[k % SIZES.length]!]) {
@@ -65,6 +66,7 @@ test.each(SEEDS)('city %i: nobody stays where they are', { timeout: 240_000 }, (
       game.prepare();
       const o = game.world.chunkAt(c.x, c.z)?.objs.find((q) => q && (q.arch.cat === 'people' || q.arch.cat === 'animals') && Math.hypot(q.x - c.x, q.z - c.z) < 0.6);
       if (!o) continue;
+      seen++;
       const from = Math.hypot(o.x - game.hole.x, o.z - game.hole.z);
       let most = from;
       // Animals stay on their own ground, so what counts is that they run.
@@ -83,7 +85,9 @@ test.each(SEEDS)('city %i: nobody stays where they are', { timeout: 240_000 }, (
       still.push(`${c.kind}, r ${r}, at ${c.x.toFixed(0)},${c.z.toFixed(0)}: ${from.toFixed(1)} to ${most.toFixed(1)}, ran ${ran.toFixed(1)}, state ${o.state}, act ${ACTS[o.act]}`);
     }
   }
-  if (process.env['REPORT']) console.log(all.length, [...new Set(all.map((c) => c.kind))].join('; '));
+  if (process.env['REPORT']) console.log(all.length, seen, [...new Set(all.map((c) => c.kind))].join('; '));
+  // Some have walked off before the hole opens beside them, but not many.
   expect(all.length).toBeGreaterThan(20);
+  expect(seen).toBeGreaterThan(all.length * 0.8);
   expect(still).toEqual([]);
 });

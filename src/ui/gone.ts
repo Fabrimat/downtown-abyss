@@ -91,8 +91,8 @@ export class Lost {
             ? 'The graphics card has stopped working for this page. Your run is saved up to here and counts.'
             : 'The graphics card has stopped working for this page. Your records are safe.',
         ),
-        again,
-        ...(before ? restart(this.phone) : [el('p', '', 'The game will begin with simpler graphics.')]),
+        // After the second time in a row it is the browser that has to begin anew.
+        ...(before ? [...restart(this.phone), again] : [again, el('p', '', 'The game will begin with simpler graphics.')]),
       ),
     );
     again.focus({ preventScroll: true });
