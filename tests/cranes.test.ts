@@ -23,7 +23,7 @@ function corners(key: ArchKey): Map<number, [y: number, z: number][]> {
 
 test('only cranes and birds have parts that move', () => {
   const moving = (Object.keys(ARCH) as ArchKey[]).filter((k) => [...corners(k).keys()].some((m) => m > 0));
-  expect(moving.sort()).toEqual(['crane', 'gantry', 'gull', 'hen', 'swan']);
+  expect(moving.sort()).toEqual(['crane', 'gantry', 'gull', 'hen', 'quaycrane', 'swan', 'yardcrane']);
 });
 
 test('the load of a container crane stays on its arm, and never goes into the ground', () => {

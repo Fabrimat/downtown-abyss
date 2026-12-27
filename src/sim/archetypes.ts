@@ -166,6 +166,16 @@ const rows = {
   linkspan: ['street', 7.0, 4.6, 9.0, S],
   harbourmaster: ['buildings', 9.0, 13.0, 8.0, S],
   bollard: ['street', 0.6, 0.7, 0.6],
+  // The large terminal. A ship of 120 m is made of sections with bays of containers on top, so it can be eaten bit by bit.
+  shipbow: ['vehicles', 18.0, 16.5, 24.0, { worth: 1.3 }],
+  shipmid: ['vehicles', 18.0, 12.4, 24.0, { worth: 1.3 }],
+  shipstern: ['vehicles', 18.0, 28.0, 24.0, { worth: 1.5 }],
+  boxbay: ['street', 16.3, 10.4, 6.3, S],
+  quaycrane: ['buildings', 15.4,44.0, 52.0, { solid: true, need: 12.5 }],
+  yardcrane: ['buildings', 10.1,18.1, 24.0, { solid: true, need: 7.5 }],
+  straddle: ['vehicles', 5.0, 12.0, 9.0],
+  carferry: ['vehicles', 14.0, 16.6, 64.0, { need: 13, worth: 1.6 }],
+  ferryflap: ['street', 8.4, 0.6, 7.0],
   // Where the fish comes ashore
   fishhall: ['buildings', 18.0, 7.0, 10.0, S],
   icehouse: ['buildings', 5.4, 9.5, 5.4, S],
@@ -260,7 +270,7 @@ const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign'
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
-export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse']);
+export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse', 'shipbow', 'shipmid', 'shipstern', 'carferry']);
 export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);
 /** Flat enough for a boat to pass over. */
 export const FLAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['lilies', 'shoal']);

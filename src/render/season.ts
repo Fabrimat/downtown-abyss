@@ -205,10 +205,12 @@ export const SHAPE_BODY = /* glsl */ `
         float a = 1.1 * (smoothstep(.1, .35, at) - smoothstep(.55, .8, at)) - .5;
         transformed.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * transformed.xz;
       } else {
-        transformed.z += mix(1.4, -9.9, smoothstep(.2, .38, at) - smoothstep(.7, .88, at));
+        // Larger cranes have a longer way: aFx.w says how many tenths of this one.
+        float reach = aFx.w > .5 ? aFx.w * .1 : 1.;
+        transformed.z += reach * mix(1.4, -9.9, smoothstep(.2, .38, at) - smoothstep(.7, .88, at));
         float ship = fract(at + .1);
         // On the ship it stops on the highest stack, on the pier it goes down to the ground.
-        if (move == ${MOVES.load}) transformed.y -= .7 * (smoothstep(0., .1, ship) - smoothstep(.15, .25, ship)) + 8.8 * (smoothstep(.39, .49, at) - smoothstep(.58, .68, at));
+        if (move == ${MOVES.load}) transformed.y -= .7 * reach * (smoothstep(0., .1, ship) - smoothstep(.15, .25, ship)) + reach * 8.8 * (smoothstep(.39, .49, at) - smoothstep(.58, .68, at));
       }
     }
     if (part == 3 || part > 6) {
