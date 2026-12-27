@@ -5,7 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { PERMITS } from '../src/permits';
-import { t } from './words';
+import { BROAD, t } from './words';
 
 const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean; huge?: boolean }> = {
   phone: { width: 390, height: 844, scale: 2 },
@@ -69,6 +69,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         page.on('pageerror', (e) => errors.push(e.message));
         await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { bigText: big, ...(huge && { text: 2 }) } });
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
+        if (process.env['LETTERS']) await page.addStyleTag({ content: BROAD });
         const files = page.locator('.title .dossier');
         await expect(files).toHaveCount(5, { timeout: 60_000 });
         if (scene === 'night') await page.evaluate(() => ((window as never as { abyss: { game: { time: number } } }).abyss.game.time = 135));

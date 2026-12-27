@@ -737,7 +737,8 @@ textarea::placeholder {
 .rarity {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
+  flex-wrap: wrap;
+  gap: 0 0.3rem;
   font-size: calc(0.85rem * var(--grow));
   font-weight: 700;
 }

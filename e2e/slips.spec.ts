@@ -1,10 +1,11 @@
 /**
  * The slips over a run: the choice of a mutation, the map, the pause and the report. What one does next is in
  * sight without scrolling, and nothing runs off the side. SHOTS=1 also takes pictures to
- * shots/slip-*.png, and SCREEN, TONGUE and SCENE=day,night pick some of them, as in title.spec.ts.
+ * shots/slip-*.png, and SCREEN, TONGUE and SCENE=day,night pick some of them, as in title.spec.ts. LETTERS=broad has wider letters.
  */
 import { expect, test } from '@playwright/test';
 import { WORLD } from '../src/save';
+import { BROAD } from './words';
 
 interface Hook {
   mode: string;
@@ -64,6 +65,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
           settings: { bigText: big, ...(huge && { text: 2 }), city: 'Lower Subsidence-on-Sea' },
         });
         await page.goto(`./?debug&nosw&fixed=low&seed=7&mass=900&lang=${lang}`);
+        if (process.env['LETTERS']) await page.addStyleTag({ content: BROAD });
         await page.locator('.title .primary').click({ timeout: 60_000 });
         await expect.poll(() => page.evaluate(() => (window as never as { abyss: Hook }).abyss.mode)).toBe('play');
         const found: string[] = [];

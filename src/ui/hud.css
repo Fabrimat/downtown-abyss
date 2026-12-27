@@ -400,7 +400,7 @@
 
 /* New stamps, below the other slips: away from the hole, the gauges and the thumbs. */
 .grant {
-  max-width: 11.5rem;
+  max-width: 11.25rem;
   padding: 0.3rem 0.65rem 0.35rem 0.35rem;
   font-size: var(--text-s);
   animation: slip var(--calm-in) var(--ease);

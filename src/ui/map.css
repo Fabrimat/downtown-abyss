@@ -182,6 +182,14 @@
   visibility: hidden;
 }
 
+.map-legend header > :first-child {
+  min-width: 0;
+}
+
+.map-legend header svg {
+  max-width: 100%;
+}
+
 .map-legend ul {
   display: grid;
   grid-template-columns: auto;
@@ -304,6 +312,13 @@
   }
 }
 
+/* The card is high with text up to twice as large, and must not push the buttons over the one that closes the map. */
+@media (orientation: portrait) {
+  :root.huge-text .map-tools {
+    grid-auto-flow: column;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 560px) {
   .map-foot {
     flex-direction: row;
@@ -320,6 +335,10 @@
 
   :root.big-text .map-tools {
     grid-template-columns: auto auto;
+  }
+
+  :root.huge-text .map-legend ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
