@@ -6,7 +6,7 @@
  * warned about in test-results/.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { t } from './words';
 
 interface Hook {
@@ -33,39 +33,39 @@ const CASES = [
 ] as const;
 
 /**
- * How long the compiler needs for each program, one after the other. It runs on the processor, so a
- * machine without a graphics card tells as much as any other. Only for reading: machines differ.
+ * Prints how long the compiler needs for each program, one after the other. It runs on the processor,
+ * so a machine without a graphics card tells as much as any other. Only for reading: machines differ.
  */
-function clock(): string {
-  const { programs } = window as unknown as Spied;
-  const gl = document.createElement('canvas').getContext('webgl2')!;
-  const seen = new Set<string>();
-  const rows: [ms: number, first: number, what: string][] = [];
-  for (const { raw } of programs) {
-    if (seen.has(raw.join())) continue;
-    seen.add(raw.join());
-    const p = gl.createProgram();
-    const t0 = performance.now();
-    [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((kind, k) => {
-      const s = gl.createShader(kind)!;
-      // Not the same text as before, or the answer would come from a cache.
-      gl.shaderSource(s, `${raw[k]!}\n// ${Math.random()}`);
-      gl.compileShader(s);
-      gl.attachShader(p, s);
-    });
-    gl.linkProgram(p);
-    gl.getProgramParameter(p, gl.LINK_STATUS);
-    const t1 = performance.now();
-    gl.useProgram(p);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    const rich = /uSky;|uPlan;/.test(raw[1]!) ? ' rich' : '';
-    rows.push([t1 - t0, performance.now() - t1, `${/#define SHADER_NAME (\S+)/.exec(raw[1]!)?.[1] ?? '?'}${rich}, ${raw[0]!.length} and ${raw[1]!.length} characters`]);
-    gl.deleteProgram(p);
+async function clock(page: Page): Promise<void> {
+  const end = Date.now() + 90_000;
+  const count = await page.evaluate(() => (window as unknown as Spied).programs.length);
+  const rows: { ms: number; what: string }[] = [];
+  for (let k = 0; k < count && Date.now() < end; k++) {
+    const row = await page.evaluate((k) => {
+      const { programs } = window as unknown as Spied;
+      const { raw } = programs[k]!;
+      if (programs.findIndex((q) => q.raw.join() === raw.join()) < k) return null;
+      const gl = document.createElement('canvas').getContext('webgl2')!;
+      const p = gl.createProgram();
+      const from = performance.now();
+      [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((kind, n) => {
+        const s = gl.createShader(kind)!;
+        // Not the same text as before, or the answer would come from a cache.
+        gl.shaderSource(s, `${raw[n]!}\n// ${Math.random()}\n`);
+        gl.compileShader(s);
+        gl.attachShader(p, s);
+      });
+      gl.linkProgram(p);
+      gl.getProgramParameter(p, gl.LINK_STATUS);
+      const ms = performance.now() - from;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      const rich = /uSky;|uPlan;/.test(raw[1]!) ? ' rich' : '';
+      return { ms, what: `${/#define SHADER_NAME (\S+)/.exec(raw[1]!)?.[1] ?? '?'}${rich}, ${raw[0]!.length} and ${raw[1]!.length} characters` };
+    }, k);
+    if (row) rows.push(row);
   }
-  rows.sort((a, b) => b[0] - a[0]);
-  const all = rows.reduce((n, r) => n + r[0], 0);
-  return [`${rows.length} programs take ${Math.round(all)} ms:`, ...rows.map(([ms, first, what]) => `  ${Math.round(ms)} ms, first use ${Math.round(first)} ms: ${what}`)].join('\n');
+  rows.sort((a, b) => b.ms - a.ms);
+  console.log([`${rows.length} programs take ${Math.round(rows.reduce((n, r) => n + r.ms, 0))} ms:`, ...rows.map((r) => `  ${Math.round(r.ms)} ms: ${r.what}`)].join('\n'));
 }
 
 for (const [level, rich] of CASES) {
@@ -154,6 +154,6 @@ for (const [level, rich] of CASES) {
     expect.soft(await page.evaluate(() => (window as unknown as Spied).abyss.game.people.count), 'somebody to draw').toBeGreaterThan(0);
     expect.soft(await glow()).toBe(rich ? 'on' : 'off');
     await look('run');
-    if (level === 'ultra' && rich && process.env['ANGLE']?.startsWith('d3d11')) console.log(await page.evaluate(clock));
+    if (level === 'ultra' && rich && process.env['ANGLE']?.startsWith('d3d11')) await clock(page);
   });
 }
