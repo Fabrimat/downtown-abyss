@@ -20,6 +20,8 @@ const SCREENS: Record<string, { width: number; height: number; scale?: number; b
   tablet: { width: 820, height: 1180 },
   laptop: { width: 1366, height: 768 },
   pc: { width: 1600, height: 900 },
+  window: { width: 720, height: 600 },
+  turned: { width: 1200, height: 1920 },
 };
 const SCENES: Record<string, { season: string; clock?: number; world?: number }> = {
   day: { season: 'spring' },
@@ -124,6 +126,36 @@ for (const screen of ['phone', 'side']) {
     await context.close();
   });
 }
+
+test('news stays until it is put away, and a keyboard goes on where it was', async ({ page }) => {
+  // Older runs that earned stamps before there were any.
+  await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, permits: {} });
+  await page.goto('./?debug&nosw&fixed=low&seed=7&lang=en');
+  const slip = page.locator('.news');
+  await expect(slip).toHaveCount(1, { timeout: 60_000 });
+  const line = await slip.locator('summary').textContent();
+  await page.keyboard.press('Tab');
+  await page.locator('.title .city').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Gravelton');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.title .city')).toBeFocused();
+  await expect(slip.locator('summary')).toHaveText(line!);
+  // The city behind the title begins again, and the page that is open stays.
+  await page.keyboard.press('Enter');
+  await page.evaluate(() => ((window as never as { abyss: { game: { over: boolean } } }).abyss.game.over = true));
+  await expect.poll(() => page.evaluate(() => (window as never as { abyss: { game: { over: boolean } } }).abyss.game.over)).toBe(false);
+  await expect(page.locator('#city-name')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await slip.locator('.news-close').focus();
+  await page.keyboard.press('Enter');
+  await expect(slip).toHaveCount(0);
+  await expect(page.locator('.title .primary')).toBeFocused();
+  await page.locator('.title .dossier').nth(3).click();
+  await page.locator('header .back').click();
+  await expect(page.locator('.title .primary')).toBeVisible();
+  await expect(slip).toHaveCount(0);
+});
 
 for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
   for (const scene of pick('SCENE', shots ? Object.keys(SCENES) : ['day', 'news'])) {
