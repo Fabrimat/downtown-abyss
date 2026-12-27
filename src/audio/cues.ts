@@ -79,6 +79,11 @@ export const CUES = {
   people: cue('people', -9, 3, 0.18, { vary: 1.6 }),
   'people-many': cue('people', -7, 4, 0.9, { vary: 1 }),
   scream: cue('people', -9, 3, 0.7, { vary: 1.5 }),
+  gasp: cue('people', -15, 1, 0.9, { vary: 1.8 }),
+  tumble: cue('street', -14, 2, 0.4),
+  clatter: cue('street', -17, 1, 0.3, { vary: 1.5 }),
+  woof: cue('beast', -15, 2, 1.5, { vary: 2 }),
+  photo: cue('street', -21, 0, 1.5),
   bonk: cue('street', -10, 2, 0.2),
   // At the edge of the hole.
   scrape: cue('rim', -12, 2, 0.5),

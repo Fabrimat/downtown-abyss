@@ -10,6 +10,10 @@ export interface QualityLevel {
   shadow: number;
   /** Fraction of people and cars. */
   density: number;
+  /** Most people on foot at once. */
+  crowd: number;
+  /** Pixels per metre from which on people are drawn in detail. */
+  detail: number;
   /** Fraction of particles. */
   effects: number;
   /** Waves in several layers on open water. */
@@ -19,10 +23,10 @@ export interface QualityLevel {
 }
 
 export const LEVELS: readonly QualityLevel[] = [
-  { name: 'low', pixelRatio: 1, shadow: 0, density: 0.6, effects: 0.5, waves: false, zoom: 1.25 },
-  { name: 'medium', pixelRatio: 1.35, shadow: 1024, density: 0.8, effects: 0.8, waves: false, zoom: 1.45 },
-  { name: 'high', pixelRatio: 1.75, shadow: 1536, density: 1, effects: 1, waves: true, zoom: ZOOM.max },
-  { name: 'ultra', pixelRatio: 2, shadow: 2048, density: 1, effects: 1, waves: true, zoom: ZOOM.max },
+  { name: 'low', pixelRatio: 1, shadow: 0, density: 0.6, crowd: 50, detail: 34, effects: 0.5, waves: false, zoom: 1.25 },
+  { name: 'medium', pixelRatio: 1.35, shadow: 1024, density: 0.8, crowd: 70, detail: 30, effects: 0.8, waves: false, zoom: 1.45 },
+  { name: 'high', pixelRatio: 1.75, shadow: 1536, density: 1, crowd: 90, detail: 27, effects: 1, waves: true, zoom: ZOOM.max },
+  { name: 'ultra', pixelRatio: 2, shadow: 2048, density: 1, crowd: 90, detail: 24, effects: 1, waves: true, zoom: ZOOM.max },
 ];
 
 /** Steps down quickly when frames are slow and up reluctantly when there is headroom. */

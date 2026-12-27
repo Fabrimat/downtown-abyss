@@ -94,10 +94,22 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | --- | --- |
 | Seats in a bus and a carriage | `ROOM` in `people.ts` |
 | How many get up again, and when | `knock()` in `people.ts`: two out of three within 6 seconds, the others within a minute |
+| Most people on foot at once, and how close the detailed figures begin | `crowd` and `detail` in `render/quality.ts` |
+| Who is seen where, by day and by night, and what they hold | `LOCALS`, `LATE`, `CARRIES` and `cast()` in `sim/folk.ts` |
+| How often people stop for something, and what they do when they see the hole | `idea()` and `gawk()` in `people.ts` |
+| How often somebody trips, and how long a fall takes | `chance(dt * 0.09)` in `step()` of `people.ts`; `TRIP`, `FALL`, `RISE` in `sim/folk.ts` |
+| Things that lie around at once, and which ones they are | `DROPPED` in `people.ts`, `DROPS` in `sim/folk.ts` |
+| Benches, tables, queues and groups of the plan | `plan/folk.ts` |
+| Steps, falls and gestures | `render/gait.ts` |
+| Clothes, colours and hair | `render/wardrobe.ts`, with the shapes in `render/tailor.ts` |
 | Braking of cars, and how long drivers wait before they creep | `BRAKE`, `PATIENCE` in `traffic.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 
 `npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough.
+
+A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
+
+Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spec.ts` draws a sheet of figures and scenes from the game into `shots/`. `FOLK=street,camp` picks some of the scenes, `COST=<file>` measures frames of ordinary play.
 
 ## Life on the water
 

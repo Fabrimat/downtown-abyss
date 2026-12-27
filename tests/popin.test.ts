@@ -177,6 +177,10 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         lens.follow(game.hole, DT, aspect);
         game.range += (lens.range - game.range) * 0.05;
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        // What somebody drops starts in the hand of a person who has been there before.
+        for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
+          for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
+        }
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
         for (const o of added) {
           if (['lid', 'chopper', 'carrier', 'stake'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;

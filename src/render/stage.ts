@@ -12,15 +12,17 @@ import {
   PlaneGeometry,
   Sphere,
   Vector3,
+  type Camera,
   type Material,
 } from 'three';
 import { clamp } from '../core/math';
-import { AFLOAT, ARCHETYPES, type Archetype } from '../sim/archetypes';
+import { AFLOAT, ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
 import type { Chunk, Obj, Stage } from '../sim/world';
 import { buildModel } from './geometry';
 import { drape } from './drape';
+import { Folk, type Bed } from './folk';
 import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { Relief } from './relief';
 
@@ -77,8 +79,43 @@ function settle(o: Obj, land: Terrain): void {
   if (arch.key !== 'crag' && arch.key !== 'portal') seat.drop = Math.min(DEEPEST, seat.y - lo + 0.05);
 }
 
+/** Where the land puts an object, and its turn once it lies along the slope. Used again for the next one. */
+const bed: Bed = { y: 0, ground: 0, gx: 0, gz: 0, qx: 0, qy: 0, qz: 0, qw: 1 };
+
+function lay(o: Obj, land: Terrain): Bed {
+  settle(o, land);
+  const { gx, gz } = seat;
+  const { qx, qy, qz, qw } = o;
+  bed.y = seat.y;
+  bed.ground = seat.ground;
+  bed.gx = gx;
+  bed.gz = gz;
+  bed.qx = qx;
+  bed.qy = qy;
+  bed.qz = qz;
+  bed.qw = qw;
+  if (o.lean > 0 && (gx !== 0 || gz !== 0)) {
+    // The shortest turn from straight up to the normal of the land.
+    const nx = -gx * o.lean;
+    const nz = -gz * o.lean;
+    const n = Math.hypot(nx, 1, nz);
+    const s = 1 / Math.sqrt(2 * n * (n + 1));
+    const tx = nz * s;
+    const tz = -nx * s;
+    const tw = (n + 1) * s;
+    bed.qx = tw * qx + tx * qw - tz * qy;
+    bed.qy = tw * qy + tz * qx - tx * qz;
+    bed.qz = tw * qz + tz * qw + tx * qy;
+    bed.qw = tw * qw - tx * qx - tz * qz;
+  }
+  return bed;
+}
+
 /** Land until the first run begins: near its centre every world is level. */
 const LEVEL: Terrain = new Level(0);
+
+/** What people drop. */
+const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase']);
 
 /** All instances of one archetype: one draw call. */
 class Pool {
@@ -94,6 +131,9 @@ class Pool {
   fade = 1;
   land = LEVEL;
 
+  /** Only keeps count: people and their things are drawn as figures, see folk.ts. */
+  readonly ghost: boolean;
+
   constructor(
     readonly arch: Archetype,
     private readonly geometry: BufferGeometry,
@@ -103,6 +143,7 @@ class Pool {
     private readonly parent: Group,
     private capacity = 32,
   ) {
+    this.ghost = arch.cat === 'people' || LOST.has(arch.key);
     this.mesh = this.make(capacity);
   }
 
@@ -165,29 +206,12 @@ class Pool {
   }
 
   write(o: Obj): void {
+    if (this.ghost) return;
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const i = o.slot * 16;
-    let { qx, qy, qz, qw } = o;
-    settle(o, this.land);
-    const standing = o.y > -0.03 && qx * qx + qz * qz < 0.0008;
+    const { qx, qy, qz, qw } = lay(o, this.land);
+    const standing = o.y > -0.03 && o.qx * o.qx + o.qz * o.qz < 0.0008;
     this.stand(o.slot * 4, seat.ground, seat.gx, seat.gz, standing ? seat.drop * this.fade : -1);
-    if (o.lean > 0 && (seat.gx !== 0 || seat.gz !== 0)) {
-      // The shortest turn from straight up to the normal of the land.
-      const nx = -seat.gx * o.lean;
-      const nz = -seat.gz * o.lean;
-      const n = Math.hypot(nx, 1, nz);
-      const s = 1 / Math.sqrt(2 * n * (n + 1));
-      const tx = nz * s;
-      const tz = -nx * s;
-      const tw = (n + 1) * s;
-      const ax = tw * qx + tx * qw - tz * qy;
-      const ay = tw * qy + tz * qx - tx * qz;
-      const az = tw * qz + tz * qw + tx * qy;
-      qw = tw * qw - tx * qx - tz * qz;
-      qx = ax;
-      qy = ay;
-      qz = az;
-    }
     const sx = o.sx * this.fade;
     const sy = o.sy * this.fade;
     const sz = o.sz * this.fade;
@@ -237,8 +261,8 @@ class Pool {
   /** Marks changed ranges for upload. */
   flush(visible: boolean): void {
     const n = this.objs.length;
-    this.mesh.count = n;
-    this.mesh.visible = visible && n > 0;
+    this.mesh.count = this.ghost ? 0 : n;
+    this.mesh.visible = visible && n > 0 && !this.ghost;
     if (!this.mesh.visible) return;
     if (this.hi >= 0) {
       const a = this.mesh.instanceMatrix;
@@ -459,6 +483,7 @@ export class CityStage implements Stage {
   readonly bent: Decals;
   readonly relief = new Relief();
   land = LEVEL;
+  readonly folk = new Folk((o) => lay(o, this.land));
   private readonly grounds = new Map<number, GroundMesh>();
   private readonly spare: GroundMesh[] = [];
   private readonly groundMat = groundMaterial();
@@ -477,7 +502,7 @@ export class CityStage implements Stage {
     const flat = decalMaterial();
     this.decals = new Decals(6144, flat);
     this.bent = new Decals(1024, flat, 5, BENT);
-    this.group.add(this.decals.mesh, this.bent.mesh);
+    this.group.add(this.decals.mesh, this.bent.mesh, this.folk.group);
   }
 
   begin(land: Terrain): void {
@@ -504,7 +529,9 @@ export class CityStage implements Stage {
   }
 
   added(o: Obj): void {
-    this.pools[o.arch.id]!.add(o);
+    const pool = this.pools[o.arch.id]!;
+    pool.add(o);
+    if (pool.ghost) this.folk.add(o);
     o.shadowSlot = o.arch.need > 0.42 || o.arch.cat === 'people' ? this.decals.add(o) : -1;
     if (o.shadowSlot >= 0) this.shade(o);
   }
@@ -517,7 +544,9 @@ export class CityStage implements Stage {
 
   removed(o: Obj): void {
     if (o.slot < 0) return;
-    this.pools[o.arch.id]!.remove(o);
+    const pool = this.pools[o.arch.id]!;
+    pool.remove(o);
+    if (pool.ghost) this.folk.remove(o);
     if (o.shadowSlot >= 0) this.unshade(o);
   }
 
@@ -591,6 +620,7 @@ export class CityStage implements Stage {
   /** Empties the stage before a new run. Buffers are kept for reuse. */
   clear(): void {
     for (const p of this.pools) p.clear();
+    this.folk.clear();
     this.decals.reset();
     this.bent.reset();
     for (const g of this.grounds.values()) {
@@ -629,8 +659,20 @@ export class CityStage implements Stage {
       // Tiny things rely on their contact shadow alone.
       p.mesh.castShadow = shadows && p.arch.h > radius * 0.16 + climb * 1.6;
     }
+    this.folk.crowd.shadows = this.pools[ARCH.person.id]!.mesh.castShadow;
     this.decals.flush();
     this.bent.flush();
+  }
+
+  private readonly fadeOf = (o: Obj): number => this.pools[o.arch.id]!.fade;
+
+  /**
+   * People move once per picture, after `flush`. `pixels` is how many of them a metre has at a
+   * distance of one metre.
+   */
+  people(dt: number, hole: { x: number; z: number; r: number }, camera: Camera, pixels: number): void {
+    this.folk.update(dt, hole.x, hole.z, hole.r, this.land, this.fadeOf);
+    this.folk.draw(camera, pixels, origin.x, origin.z);
   }
 
   /** Triangles of all loaded ground, for the statistics. */

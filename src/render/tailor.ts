@@ -1,0 +1,411 @@
+/**
+ * The bodies of people and everything they can wear or hold, built from tubes and boxes.
+ *
+ * All people are drawn from one mesh: a body, and a few empty places for hair, face, skirt, back
+ * and hands. What fills a place is looked up in a table by the graphics card, one row per piece,
+ * so any mixture of clothes stays a single draw call and nobody carries triangles of clothes that
+ * somebody else wears. Colours are numbers too: either a dye that everybody has their own of, or a
+ * fixed colour of the material.
+ */
+import { TAU } from '../core/math';
+import { BODY, BONE, STICK, euler, rotate, type Turn, type Vec } from './gait';
+
+/** What has its own colour on everybody. `hat` also dyes scarves, ties and what is on the back, `item` what is in the hands. */
+export const DYE = { skin: 0, hair: 1, top: 2, sleeve: 3, cuff: 4, front: 5, thigh: 6, shin: 7, shoe: 8, skirt: 9, hat: 10, item: 11 } as const;
+export const DYES = 12;
+
+/** Every colour there is, by name. Dyes are picked from these too. */
+export const COLOURS = {
+  // Skin, light to dark.
+  skin0: 0xf6d3b8, skin1: 0xeebf9d, skin2: 0xe0a981, skin3: 0xcd9268, skin4: 0xb87a52, skin5: 0x9c6340, skin6: 0x7f4d31, skin7: 0x643a26, skin8: 0x4b2b1e,
+  // Hair.
+  black: 0x231d22, coffee: 0x3b2720, brown: 0x5d3d29, chestnut: 0x7d4a2b, ginger: 0xb7602c, sand: 0xc79a5b, blond: 0xe3c27c, ash: 0x8c857f, silver: 0xc4c1bd, snow: 0xebe8e3, plum: 0x8c3f74, teal: 0x2f8a92,
+  // Cloth.
+  white: 0xf7f3ea, cream: 0xeadfc6, stone: 0xb9ae9c, grey: 0x868b95, slate: 0x55606f, night: 0x2f3648, ink: 0x23252f, navy: 0x2d4468, denim: 0x486d97, wash: 0x7ba0c0, sky: 0x9cc7dc, mint: 0x9fd0b4, sage: 0x7d9a72, forest: 0x3f6b4d, olive: 0x7a7a45, mustard: 0xdca437, sun: 0xf4c84f, orange: 0xea7f35, coral: 0xec7c66, red: 0xd2473f, wine: 0x8a2f42, pink: 0xeea6b4, rose: 0xc95c7c, lilac: 0xa88bc4, violet: 0x68509a, tan: 0xc49a6c, camel: 0xa9774b, earth: 0x6f4d38, sea: 0x2f8f9d,
+  // Work.
+  hivis: 0xf28a24, lime: 0xcfe04a, shine: 0xf2f4ee, scrubs: 0x4fa3a8, police: 0x27365c,
+  // Things.
+  screen: 0xc8efff, metal: 0xaab2bd, tyre: 0x2b2f3a, wood: 0xa9764a, straw: 0xe6c47a, paper: 0xf3efe4, print: 0x9a978f, card: 0xc99a63, leaf: 0x6da14f, bread: 0xd9a25c, vanilla: 0xfbeecb, glass: 0xa9c3d1, foam: 0xd9d4c8,
+} as const;
+export type Colour = keyof typeof COLOURS;
+export const COLOUR_NAMES = Object.keys(COLOURS) as Colour[];
+
+/** Number of a colour in the table of colours. */
+export const colourIndex = Object.fromEntries(COLOUR_NAMES.map((name, i) => [name, i])) as Record<Colour, number>;
+const fixed = (name: Colour): number => DYES + colourIndex[name];
+/** Lit by itself, in figures.ts. */
+export const SCREEN = fixed('screen');
+
+/** Height, radius to the side and to the front, middle to the side and to the front, how much higher the front is, bone, how much higher the left is. */
+type Ring = readonly [number, number, number, number?, number?, number?, number?, number?];
+type Paint = number | ((span: number, seg: number) => number);
+/** Bone, second bone, weight of the second one. */
+type Hold = number | ((ring: number, angle: number) => readonly [number, number, number]);
+
+interface Tube {
+  top?: Paint;
+  bottom?: Paint;
+  /** Turned by so much of one side. */
+  phase?: number;
+  /** Leaves out some of the sides. */
+  gap?: (span: number, seg: number) => boolean;
+}
+
+/** Numbers per corner: x, y, z, bone, second bone, its weight, paint. */
+export const STEP = 7;
+
+export class Shape {
+  readonly data: number[] = [];
+  private turn: Turn | null = null;
+  private shift: Vec = [0, 0, 0];
+
+  constructor(readonly far: boolean) {}
+
+  /** Everything made in there is turned and moved. */
+  placed(turn: Turn, x: number, y: number, z: number, make: () => void): this {
+    this.turn = turn;
+    this.shift = [x, y, z];
+    make();
+    this.turn = null;
+    this.shift = [0, 0, 0];
+    return this;
+  }
+
+  private corner(v: Vec, hold: readonly [number, number, number], paint: number): void {
+    const p = this.turn ? rotate(this.turn, v) : v;
+    this.data.push(p[0] + this.shift[0], p[1] + this.shift[1], p[2] + this.shift[2], ...hold, paint);
+  }
+
+  /** Rings of `n` corners on top of each other, listed from the bottom to the top of the outer side. */
+  tube(on: Hold, rings: readonly Ring[], n: number, paint: Paint, { top, bottom, phase = -0.5, gap }: Tube = {}): this {
+    const angle = (k: number): number => ((k + phase) / n) * TAU;
+    const at = (r: number, k: number): [Vec, readonly [number, number, number]] => {
+      const [h, rx, rz, x = 0, z = 0, tilt = 0, bone, skew = 0] = rings[r]!;
+      const a = angle(k);
+      const c = Math.cos(a);
+      return [[x + rx * Math.sin(a), h + tilt * c + skew * Math.sin(a), z + rz * c], typeof on === 'function' ? on(r, a) : [bone ?? on, 0, 0]];
+    };
+    const tri = (paint_: number, ...c: [Vec, readonly [number, number, number]][]): void => {
+      for (const [v, h] of c) this.corner(v, h, paint_);
+    };
+    const dye = (p: Paint, span: number, seg: number): number => (typeof p === 'function' ? p(span, seg) : p);
+    for (let r = 0; r < rings.length - 1; r++) {
+      for (let k = 0; k < n; k++) {
+        if (gap?.(r, k)) continue;
+        const p = dye(paint, r, k);
+        const flat0 = rings[r]![1] < 1e-4;
+        const flat1 = rings[r + 1]![1] < 1e-4;
+        if (!flat0) tri(p, at(r, k), at(r, k + 1), at(r + 1, k + 1));
+        if (!flat1) tri(p, at(r, k), at(r + 1, k + 1), at(r + 1, k));
+      }
+    }
+    const last = rings.length - 1;
+    for (let k = 1; k < n - 1; k++) {
+      if (top !== undefined) tri(dye(top, last, k), at(last, 0), at(last, k), at(last, k + 1));
+      if (bottom !== undefined) tri(dye(bottom, 0, k), at(0, 0), at(0, k + 1), at(0, k));
+    }
+    return this;
+  }
+
+  /** Box standing at height y. `taper` widens or narrows its top. */
+  box(on: Hold, x: number, y: number, z: number, w: number, h: number, d: number, paint: number, taper = 1): this {
+    const a = w * Math.SQRT1_2;
+    const c = d * Math.SQRT1_2;
+    return this.tube(on, [[y, a, c, x, z], [y + h, a * taper, c * taper, x, z]], 4, paint, { top: paint, bottom: paint });
+  }
+
+  /** Thin upright rod without ends. */
+  rod(on: Hold, x: number, y: number, z: number, r: number, h: number, paint: number): this {
+    return this.tube(on, [[y, r, r, x, z], [y + h, r, r, x, z]], 3, paint);
+  }
+
+  /** Details that nobody sees from far away. */
+  fine(more: () => void): this {
+    if (!this.far) more();
+    return this;
+  }
+
+  /** Lumpy ball. */
+  ball(on: Hold, x: number, y: number, z: number, r: number, paint: number, tall = 1, n = this.far ? 4 : 6): this {
+    const h = r * tall;
+    return this.tube(on, this.far ? [[y - h, 0, 0, x, z], [y, r, r, x, z], [y + h, 0, 0, x, z]] : [[y - h, 0, 0, x, z], [y - h * 0.5, r * 0.87, r * 0.87, x, z], [y + h * 0.35, r * 0.94, r * 0.94, x, z], [y + h, 0, 0, x, z]], n, paint);
+  }
+
+  get corners(): number {
+    return this.data.length / STEP;
+  }
+
+  get triangles(): number {
+    return this.corners / 3;
+  }
+}
+
+const { hips: H, chest: C, head: HEAD, holdR: HAND, front: FRONT, back: BACK } = BONE;
+
+// The body
+
+export function body(s: Shape): void {
+  const { far } = s;
+  const n = far ? 5 : 8;
+  // Trousers up to the waist, and the shirt from there. The strip in front is a colour of its own.
+  s.tube(H, far ? [[-0.09, 0.11, 0.09], [0.03, 0.17, 0.125]] : [[-0.1, 0.1, 0.085], [-0.01, 0.165, 0.122], [0.09, 0.156, 0.116]], n, DYE.thigh, { bottom: DYE.thigh });
+  const shirt = (span: number, seg: number): number => (seg === 0 && span < 3 ? DYE.front : DYE.top);
+  if (far) s.tube(C, [[-0.05, 0.16, 0.12], [0.3, 0.2, 0.13], [0.45, 0.15, 0.1]], n, DYE.top, { top: DYE.top });
+  else s.tube(C, [[-0.01, 0.157, 0.117], [0.16, 0.166, 0.122], [0.33, 0.192, 0.127], [0.43, 0.186, 0.108], [0.485, 0.105, 0.075], [0.5, 0.06, 0.06]], n, shirt);
+  if (!far) s.tube(C, [[0.46, 0.06, 0.058], [0.57, 0.056, 0.056, 0, 0.008]], 5, DYE.skin);
+
+  for (const side of [1, -1]) {
+    const arm = side > 0 ? BONE.armL : BONE.armR;
+    const fore = arm + 1;
+    if (far) {
+      s.tube(arm, [[-0.31, 0.04, 0.045, 0, 0, 0, fore], [-0.22, 0.036, 0.04, 0, 0, 0, fore], [-0.24, 0.052, 0.052], [0.04, 0.058, 0.055]], 3, (span) => (span === 0 ? DYE.skin : span === 1 ? DYE.cuff : DYE.sleeve), { top: DYE.sleeve });
+    } else {
+      s.tube(arm, [[-0.235, 0.036, 0.037, 0, 0, 0, fore], [-0.045, 0.047, 0.047, 0, 0, 0, fore], [-0.215, 0.05, 0.051], [-0.03, 0.066, 0.066], [0.05, 0.036, 0.04]], 5, (span) => (span < 2 ? DYE.cuff : DYE.sleeve), { top: DYE.sleeve, phase: 0 });
+      s.tube(fore, [[-0.36, 0.024, 0.036], [-0.305, 0.04, 0.056], [-0.225, 0.03, 0.036]], 4, DYE.skin, { bottom: DYE.skin });
+    }
+    const thigh = side > 0 ? BONE.thighL : BONE.thighR;
+    const shin = thigh + 1;
+    if (far) {
+      s.tube(thigh, [[-0.37, 0.05, 0.055, 0, 0, 0, shin], [-0.02, 0.066, 0.07, 0, 0, 0, shin], [-0.02, 0.095, 0.1]], 3, (span) => (span === 0 ? DYE.shin : DYE.thigh), { phase: 0 });
+      s.box(shin + 1, 0, -BODY.ankle, 0.045, 0.11, 0.1, 0.25, DYE.shoe, 0.75);
+    } else {
+      s.tube(thigh, [[-0.365, 0.044, 0.048, 0, 0, 0, shin], [-0.17, 0.057, 0.062, 0, -0.012, 0, shin], [-0.05, 0.06, 0.064, 0, 0, 0, shin], [-0.35, 0.066, 0.07], [-0.02, 0.085, 0.096]], 5, (span) => (span < 2 ? DYE.shin : DYE.thigh), { top: DYE.thigh, phase: 0 });
+      s.tube(shin + 1, [[-BODY.ankle, 0.056, 0.134, 0, 0.05], [-0.035, 0.054, 0.125, 0, 0.045], [0.02, 0.048, 0.056, 0, -0.008]], 6, DYE.shoe, { top: DYE.shoe, bottom: DYE.shoe });
+    }
+  }
+
+  if (far) s.tube(HEAD, [[-0.02, 0.07, 0.07], [0.1, 0.14, 0.15], [0.27, 0.148, 0.154], [0.36, 0.07, 0.08]], 5, DYE.skin, { top: DYE.skin });
+  else {
+    s.tube(HEAD, [[0.025, 0.07, 0.085, 0, 0.014], [0.09, 0.132, 0.142], [0.19, 0.163, 0.17], [0.3, 0.15, 0.158], [0.375, 0.08, 0.09]], 8, DYE.skin, { top: DYE.skin, bottom: DYE.skin });
+    s.box(HEAD, 0, 0.125, 0.158, 0.036, 0.052, 0.045, DYE.skin, 0.7);
+    for (const x of [-0.06, 0.06]) s.box(HEAD, x, 0.187, 0.146, 0.03, 0.05, 0.02, fixed('ink'));
+  }
+}
+
+// Clothes
+
+type Piece = (s: Shape) => void;
+
+/** From far away the lowest ring can be missed. */
+const less = (s: Shape, rings: readonly Ring[]): readonly Ring[] => (s.far ? rings.slice(1) : rings);
+/** A cap of hair or cloth on the head. */
+const lathe = (s: Shape, rings: readonly Ring[], paint: Paint, more: Tube = {}): Shape => s.tube(HEAD, s.far && rings.length > 3 ? [rings[0]!, rings[rings.length >> 1]!, rings[rings.length - 1]!] : rings, s.far ? 5 : 8, paint, more);
+/** Leaves the face free: the front side, or the three in front. */
+const face = (s: Shape, wide: boolean, spans = 1) => (span: number, seg: number): boolean => span < (s.far ? 1 : spans) && (seg === 0 || (wide && !s.far && (seg === 1 || seg === 7)));
+/** Hair at the sides and the back, below a hat. */
+const nape = (s: Shape): Shape => lathe(s, [[0.13, 0.166, 0.17, 0, -0.018, 0.07], [0.285, 0.172, 0.178, 0, -0.012]], DYE.hair, { gap: face(s, true) });
+/** Parted on the left. */
+const CROP: readonly Ring[] = [[0.18, 0.174, 0.178, 0, -0.01, 0.13, HEAD, 0.055], [0.285, 0.18, 0.184, 0, -0.008, 0.055, HEAD, 0.025], [0.375, 0.14, 0.146, 0.012, -0.012, 0.012], [0.42, 0.06, 0.07, 0.03, -0.014]];
+const crop = (s: Shape): Shape => lathe(s, CROP, DYE.hair, { top: DYE.hair });
+/** Hair down the back. */
+const mane = (s: Shape, low: number): Shape => s.tube(HEAD, s.far ? [[low, 0.11, 0.05, 0, -0.14], [0.27, 0.165, 0.09, 0, -0.09]] : [[low, 0.1, 0.035, 0, -0.14], [0.05, 0.155, 0.06, 0, -0.125], [0.27, 0.165, 0.09, 0, -0.09]], s.far ? 4 : 5, DYE.hair, { bottom: DYE.hair });
+const tress = (s: Shape, low: number, z: number): Shape => s.tube(HEAD, [[low, 0.018, 0.018, 0, z - 0.03], [0.16, 0.048, 0.044, 0, z], [0.3, 0.045, 0.045, 0, z + 0.065]], s.far ? 3 : 5, DYE.hair);
+const peak = (s: Shape, y: number, paint: number): Shape => s.box(HEAD, 0, y, 0.215, 0.21, 0.018, 0.14, paint, 0.92);
+
+const HAIR = {
+  crop: (s) => void crop(s),
+  buzz: (s) => void lathe(s, [[0.2, 0.17, 0.176, 0, -0.004, 0.105], [0.305, 0.159, 0.167, 0, -0.003, 0.02], [0.386, 0.086, 0.096, 0, -0.003]], DYE.hair, { top: DYE.hair }),
+  quiff: (s) => void crop(s).tube(HEAD, [[0.3, 0.125, 0.06, 0.01, 0.125], [0.4, 0.13, 0.075, 0.02, 0.115], [0.46, 0.085, 0.045, 0.035, 0.1]], s.far ? 3 : 5, DYE.hair, { top: DYE.hair }),
+  bob: (s) => void lathe(s, [[0.05, 0.188, 0.165, 0, -0.035, 0.02], [0.24, 0.192, 0.19, 0, -0.012, 0.055], [0.35, 0.165, 0.17, 0, -0.01, 0.015], [0.42, 0.08, 0.09, 0, -0.01]], DYE.hair, { top: DYE.hair, gap: face(s, true) }),
+  long: (s) => void mane(crop(s), -0.17),
+  tail: (s) => void tress(crop(s), 0, -0.235),
+  bun: (s) => void crop(s).ball(HEAD, 0, 0.4, -0.1, 0.075, DYE.hair),
+  curls: (s) => void lathe(s, [[0.13, 0.2, 0.19, 0, -0.035, 0.125], [0.26, 0.238, 0.23, 0, -0.02, 0.05], [0.38, 0.205, 0.2, 0, -0.012], [0.465, 0.09, 0.09, 0, -0.01]], DYE.hair, { top: DYE.hair }),
+  // Only a wreath of it is left.
+  crown: (s) => void lathe(s, [[0.13, 0.157, 0.163, 0, -0.012, 0.09], [0.2, 0.174, 0.18, 0, -0.008], [0.275, 0.162, 0.168, 0, -0.008, -0.05]], DYE.hair, { gap: (_, seg) => seg === 0 || (!s.far && (seg === 1 || seg === 7)) }),
+  plaits: (s) => {
+    crop(s);
+    for (const x of [-0.17, 0.17]) s.tube(HEAD, less(s, [[-0.09, 0.015, 0.015, x * 1.12, 0.02], [0.03, 0.036, 0.036, x * 1.1, 0], [0.2, 0.034, 0.034, x, -0.02]]), s.far ? 3 : 4, DYE.hair);
+  },
+  // Cloth around the head.
+  scarf: (s) => void lathe(s, [[-0.06, 0.175, 0.15, 0, 0.0], [0.07, 0.15, 0.165, 0, -0.004], [0.2, 0.183, 0.186, 0, -0.012], [0.31, 0.178, 0.182, 0, -0.012], [0.405, 0.095, 0.105, 0, -0.012]], DYE.hat, { top: DYE.hat, gap: (span, seg) => !s.far && seg === 0 && (span === 1 || span === 2) }),
+  turban: (s) => void lathe(nape(s), [[0.235, 0.186, 0.19, 0, -0.012, 0.035], [0.3, 0.226, 0.228, 0, -0.012, 0.03], [0.385, 0.2, 0.204, 0, -0.015], [0.445, 0.1, 0.1, 0, -0.015]], DYE.hat, { top: DYE.hat }),
+  hood: (s) => void lathe(s, [[0.0, 0.14, 0.15, 0, -0.02], [0.13, 0.188, 0.19, 0, -0.026], [0.31, 0.186, 0.196, 0, -0.018], [0.42, 0.095, 0.12, 0, -0.03]], DYE.top, { top: DYE.top, gap: face(s, false, 2) }),
+  // Hats.
+  cap: (s) => void peak(lathe(nape(s), [[0.265, 0.18, 0.184, 0, -0.008], [0.34, 0.172, 0.176, 0, -0.008], [0.41, 0.1, 0.105, 0, -0.008]], DYE.hat, { top: DYE.hat }), 0.268, DYE.hat),
+  capTail: (s) => void peak(lathe(nape(s), [[0.265, 0.18, 0.184, 0, -0.008], [0.34, 0.172, 0.176, 0, -0.008], [0.41, 0.1, 0.105, 0, -0.008]], DYE.hat, { top: DYE.hat }), 0.268, DYE.hat).fine(() => tress(s, 0.02, -0.225)),
+  beanie: (s) => void lathe(nape(s), [[0.235, 0.187, 0.191, 0, -0.01, 0.02], [0.295, 0.19, 0.194, 0, -0.01, 0.02], [0.38, 0.146, 0.15, 0, -0.012], [0.445, 0.045, 0.045, 0, -0.014]], DYE.hat, { top: DYE.hat }),
+  beanieLong: (s) => void lathe(mane(nape(s), -0.12), [[0.235, 0.187, 0.191, 0, -0.01, 0.02], [0.295, 0.19, 0.194, 0, -0.01, 0.02], [0.38, 0.146, 0.15, 0, -0.012], [0.445, 0.045, 0.045, 0, -0.014]], DYE.hat, { top: DYE.hat }),
+  sunhat: (s) => void brim(mane(s, -0.12), 0.31, DYE.hat, fixed('white')),
+  straw: (s) => void brim(nape(s), 0.33, fixed('straw'), DYE.hat),
+  bucket: (s) => void lathe(nape(s), [[0.235, 0.232, 0.236, 0, 0, 0], [0.33, 0.168, 0.172], [0.395, 0.146, 0.15]], DYE.hat, { top: DYE.hat, bottom: DYE.hat }),
+  beret: (s) => void lathe(nape(s), [[0.3, 0.165, 0.17, 0, -0.01, -0.01], [0.35, 0.225, 0.22, 0.04, -0.02, -0.02], [0.41, 0.12, 0.12, 0.04, -0.02]], DYE.hat, { top: DYE.hat }),
+  helmet: (s) => void peak(lathe(nape(s), [[0.255, 0.192, 0.205, 0, 0], [0.35, 0.182, 0.192, 0, -0.004], [0.44, 0.09, 0.095, 0, -0.006]], DYE.hat, { top: DYE.hat }), 0.255, DYE.hat).fine(() => s.box(HEAD, 0, 0.4, -0.006, 0.05, 0.055, 0.24, DYE.hat, 0.8)),
+  peaked: (s) => void peak(lathe(nape(s), [[0.265, 0.18, 0.184], [0.325, 0.182, 0.186], [0.355, 0.226, 0.23, 0, 0, 0.02], [0.4, 0.19, 0.194, 0, 0, 0.02]], (span) => (span === 0 ? fixed('ink') : DYE.hat), { top: DYE.hat }), 0.268, fixed('ink')).fine(() => s.box(HEAD, 0, 0.29, 0.18, 0.05, 0.06, 0.03, fixed('sun'))),
+  bonnet: (s) => void lathe(nape(s), [[0.275, 0.18, 0.184, 0, -0.01, 0.02], [0.34, 0.186, 0.19, 0, -0.015, 0.02], [0.41, 0.12, 0.12, 0, -0.02]], DYE.hat, { top: DYE.hat }),
+} satisfies Record<string, Piece>;
+
+function brim(s: Shape, r: number, paint: number, band: number): Shape {
+  if (s.far) return s.tube(HEAD, [[0.26, r, r], [0.3, 0.19, 0.19], [0.345, 0.18, 0.18], [0.42, 0.13, 0.135]], 5, (span) => (span === 1 ? band : paint), { top: paint, bottom: paint });
+  return s.tube(HEAD, [[0.26, r, r * 1.02], [0.3, 0.188, 0.192], [0.345, 0.178, 0.182], [0.425, 0.13, 0.135]], 8, (span) => (span === 1 ? band : paint), { top: paint, bottom: paint });
+}
+
+const glasses = (s: Shape, lens: number): Shape => {
+  if (s.far) return s;
+  for (const x of [-0.058, 0.058]) s.box(HEAD, x, 0.18, 0.166, 0.084, 0.066, 0.014, lens);
+  return s.box(HEAD, 0, 0.222, 0.168, 0.2, 0.026, 0.02, fixed('ink'));
+};
+const beard = (s: Shape): Shape => s.tube(HEAD, less(s, [[0.0, 0.08, 0.1, 0, 0.024], [0.08, 0.146, 0.158, 0, 0.004], [0.155, 0.175, 0.182, 0, -0.004, -0.035]]), s.far ? 5 : 8, DYE.hair, { bottom: DYE.hair });
+const shawl = (s: Shape): Shape => s.tube(C, less(s, [[0.43, 0.11, 0.1], [0.48, 0.135, 0.135, 0, 0.01], [0.545, 0.12, 0.125, 0, 0.012], [0.575, 0.08, 0.085, 0, 0.01]]), s.far ? 4 : 7, DYE.hat).fine(() => s.box(C, 0.06, 0.2, 0.135, 0.085, 0.28, 0.03, DYE.hat));
+
+const FACE = {
+  glasses: (s) => void glasses(s, fixed('glass')),
+  shades: (s) => void glasses(s, fixed('ink')),
+  beard: (s) => void beard(s),
+  moustache: (s) => void s.fine(() => s.box(HEAD, 0, 0.095, 0.15, 0.11, 0.028, 0.03, DYE.hair, 0.8)),
+  beardGlasses: (s) => void glasses(beard(s), fixed('glass')),
+  shawl: (s) => void shawl(s),
+} satisfies Record<string, Piece>;
+
+/** Cloth that hangs from the waist. In front it follows the leg that is ahead, behind the other one. */
+function hem(s: Shape, rings: readonly Ring[], loose: readonly number[], paint: Paint, more: Tube = {}): Shape {
+  const last = rings.length - 1;
+  const on = (ring: number, a: number): readonly [number, number, number] => {
+    const c = Math.cos(a);
+    const by = loose[s.far && ring ? last : ring]!;
+    // At the sides the lower edge goes mostly with the leg next to it, so that knees apart stay under it.
+    if (by >= 0.9 && Math.abs(c) < 0.5) return [c > -0.1 ? FRONT : BACK, Math.sin(a) > 0 ? BONE.thighL : BONE.thighR, 0.7];
+    return [H, c >= 0 ? FRONT : BACK, Math.min(1, Math.abs(c) * 2.3) * by];
+  };
+  const [h, x, z] = rings[0]!;
+  // Legs begin beside the middle and take the cloth with them: that much narrower here.
+  const low: Ring = [h, loose[0]! >= 0.9 ? x - BODY.hip * 0.6 : x, z];
+  return s.tube(on, [low, ...(s.far ? rings.slice(last) : rings.slice(1))], s.far ? 6 : 8, paint, more);
+}
+
+const SKIRT = {
+  mini: (s) => void hem(s, [[-0.26, 0.235, 0.18], [-0.05, 0.205, 0.148], [0.1, 0.162, 0.122]], [1, 0.4, 0], DYE.skirt, { bottom: DYE.skirt }),
+  knee: (s) => void hem(s, [[-0.43, 0.25, 0.2], [-0.05, 0.206, 0.15], [0.1, 0.162, 0.122]], [1, 0.4, 0], DYE.skirt, { bottom: DYE.skirt }),
+  long: (s) => void hem(s, [[-0.68, 0.265, 0.215], [-0.05, 0.207, 0.152], [0.1, 0.162, 0.122]], [1, 0.4, 0], DYE.skirt, { bottom: DYE.skirt }),
+  coat: (s) => void hem(s, [[-0.4, 0.24, 0.192], [-0.05, 0.21, 0.154], [0.13, 0.174, 0.132]], [1, 0.4, 0], DYE.top, { bottom: DYE.top }),
+  jacket: (s) => void hem(s, [[-0.1, 0.21, 0.153], [0.12, 0.173, 0.131]], [0.35, 0], DYE.top, { bottom: DYE.top }),
+  tunic: (s) => void hem(s, [[-0.22, 0.226, 0.166], [-0.05, 0.207, 0.15], [0.12, 0.168, 0.127]], [0.9, 0.4, 0], DYE.top, { bottom: DYE.top }),
+  apron: (s) => void hem(s, [[-0.36, 0.2, 0.175], [0.1, 0.17, 0.13]], [1, 0], DYE.skirt, { gap: (_, seg) => seg > 1 && seg < (s.far ? 5 : 7) }).box(C, 0, 0.03, 0.125, 0.22, 0.27, 0.02, DYE.skirt, 0.85),
+} satisfies Record<string, Piece>;
+
+const straps = (s: Shape, paint: number): Shape => (s.far ? s : s.box(C, 0.1, 0.14, 0.11, 0.035, 0.31, 0.05, paint, 0.8).box(C, -0.1, 0.14, 0.11, 0.035, 0.31, 0.05, paint, 0.8));
+const band = (s: Shape, y: number, h: number, paint: number, out = 0): Shape => s.tube(C, [[y, 0.17 + out, 0.127 + out], [y + h, 0.176 + out, 0.13 + out]], s.far ? 5 : 8, paint);
+
+const LOAD = {
+  rucksack: (s) => void straps(s, DYE.hat).box(C, 0, 0.06, -0.19, 0.27, 0.36, 0.16, DYE.hat, 0.86).fine(() => s.box(C, 0, 0.09, -0.285, 0.18, 0.14, 0.05, fixed('ink'))),
+  satchel: (s) => void straps(s, DYE.hat).box(C, 0, 0.05, -0.195, 0.31, 0.35, 0.17, DYE.hat, 0.94).fine(() => s.box(C, 0, 0.16, -0.285, 0.31, 0.05, 0.015, fixed('shine'))),
+  hood: (s) => void s.tube(C, [[0.36, 0.08, 0.03, 0, -0.12], [0.44, 0.15, 0.08, 0, -0.1], [0.52, 0.12, 0.06, 0, -0.085]], s.far ? 4 : 6, DYE.top, { top: DYE.top }),
+  sling: (s) => {
+    s.box(C, 0.225, -0.17, 0, 0.09, 0.2, 0.26, DYE.hat);
+    if (!s.far) s.placed(euler(0, 0, 0.62), 0.02, 0.22, 0, () => s.tube(C, [[-0.26, 0.026, 0.192], [0.25, 0.026, 0.18]], 4, DYE.hat, { phase: 0.5 }));
+  },
+  stripes: (s) => void band(band(s, 0.05, 0.045, fixed('shine'), 0.004), 0.2, 0.045, fixed('shine'), 0.006),
+  belt: (s) => void band(s, -0.02, 0.055, fixed('ink'), 0.004).fine(() => s.box(C, 0.11, 0.27, 0.12, 0.05, 0.06, 0.03, fixed('sun')).box(C, -0.18, -0.08, 0.02, 0.05, 0.12, 0.1, fixed('ink'))),
+  tie: (s) => void s.box(C, 0, 0.1, 0.118, 0.05, 0.34, 0.02, DYE.hat, 0.6),
+  lanyard: (s) => void s.box(C, 0.0, 0.13, 0.122, 0.07, 0.09, 0.018, fixed('white')).fine(() => s.box(C, 0, 0.22, 0.116, 0.02, 0.2, 0.02, DYE.hat)),
+} satisfies Record<string, Piece>;
+
+// Things in the hands. The grip is at the origin; bags, sticks and brooms hang down from it.
+
+const ITEM = {
+  phone: (s) => void s.box(HAND, 0, -0.05, 0, 0.1, 0.19, 0.018, fixed('ink')).fine(() => s.box(HAND, 0, -0.035, -0.012, 0.086, 0.16, 0.008, SCREEN)),
+  bag: (s) => void s.box(HAND, 0, -0.5, 0, 0.17, 0.34, 0.3, DYE.item, 1.1).fine(() => [-0.05, 0.05].map((x) => s.box(HAND, x, -0.17, 0, 0.014, 0.18, 0.13, fixed('cream'), 0.3))),
+  groceries: (s) => {
+    s.box(HAND, 0, -0.5, 0, 0.18, 0.34, 0.28, fixed('card'), 1.08).ball(HAND, 0.02, -0.12, 0.08, 0.075, fixed('leaf'));
+    s.fine(() => s.box(HAND, 0, -0.18, -0.02, 0.02, 0.2, 0.12, fixed('card'), 0.4).tube(HAND, [[-0.3, 0.035, 0.035, -0.03, -0.1], [0.08, 0.035, 0.035, -0.03, -0.1], [0.12, 0.018, 0.018, -0.03, -0.1]], 4, fixed('bread'), { top: fixed('bread') }));
+  },
+  coffee: (s) => void s.tube(HAND, s.far ? [[-0.07, 0.034, 0.034], [0.05, 0.047, 0.047], [0.085, 0.045, 0.045]] : [[-0.07, 0.034, 0.034], [-0.035, 0.039, 0.039], [0.03, 0.045, 0.045], [0.085, 0.047, 0.047]], s.far ? 3 : 6, (span) => (span === (s.far ? 1 : 2) ? fixed('ink') : span === 1 ? DYE.item : fixed('white')), { top: fixed('ink') }),
+  umbrella: (s) => {
+    const n = s.far ? 6 : 8;
+    s.rod(HAND, 0, -0.1, 0, 0.014, 1.0, fixed('ink'));
+    s.tube(HAND, s.far ? [[0.7, 0.55, 0.55], [0.93, 0, 0]] : [[0.7, 0.55, 0.55], [0.84, 0.36, 0.36], [0.93, 0, 0]], n, (_, seg) => (seg % 2 ? DYE.item : DYE.hat), { bottom: fixed('slate') });
+  },
+  newspaper: (s) => {
+    for (const k of [-1, 1]) s.placed(euler(0, k * 0.22), 0.2 + k * 0.11, -0.06, 0.02, () => s.box(HAND, 0, 0, 0, 0.225, 0.33, 0.008, fixed('paper')).fine(() => s.box(HAND, 0, 0.06, 0.006, 0.18, 0.2, 0.006, fixed(k > 0 ? 'print' : 'foam'))));
+  },
+  suitcase: (s) => {
+    s.box(HAND, 0, -0.95, 0, 0.33, 0.54, 0.22, DYE.item).fine(() => s.box(HAND, 0, -0.02, 0, 0.14, 0.03, 0.03, fixed('ink')).box(HAND, 0, -0.99, 0, 0.26, 0.05, 0.08, fixed('tyre')));
+    s.rod(HAND, -0.055, -0.42, 0, 0.012, 0.41, fixed('metal')).rod(HAND, 0.055, -0.42, 0, 0.012, 0.41, fixed('metal'));
+  },
+  briefcase: (s) => void s.box(HAND, 0, -0.34, 0, 0.1, 0.28, 0.38, DYE.item).box(HAND, 0, -0.06, 0, 0.03, 0.06, 0.13, fixed('ink'), 0.8),
+  flowers: (s) => {
+    s.tube(HAND, [[-0.14, 0.02, 0.02], [0.13, 0.085, 0.085]], s.far ? 3 : 5, fixed('paper'), { top: fixed('leaf') });
+    if (s.far) s.ball(HAND, 0, 0.19, 0, 0.1, DYE.item, 0.8);
+    else for (const [x, y, z, c] of [[0, 0.21, 0, DYE.item], [0.08, 0.16, 0.03, fixed('sun')], [-0.075, 0.17, 0.035, DYE.item], [0.01, 0.16, -0.085, fixed('pink')]] as const) s.tube(HAND, [[y - 0.055, 0, 0, x, z], [y, 0.056, 0.056, x, z], [y + 0.045, 0, 0, x, z]], 5, c);
+  },
+  hammer: (s) => void s.rod(HAND, 0, -0.06, 0, 0.02, 0.34, fixed('wood')).box(HAND, 0, 0.25, 0.01, 0.055, 0.07, 0.17, fixed('metal')),
+  broom: (s) => void s.rod(HAND, 0, -0.82, 0, 0.016, 1.14, fixed('wood')).box(HAND, 0, -0.95, 0, 0.34, 0.15, 0.07, fixed('straw'), 0.75),
+  hoe: (s) => void s.rod(HAND, 0, -0.86, 0, 0.018, 1.22, fixed('wood')).box(HAND, 0, -0.9, -0.05, 0.17, 0.045, 0.17, fixed('metal')),
+  stick: (s) => void s.rod(HAND, 0, -STICK, 0, 0.016, STICK, DYE.item).box(HAND, 0, -0.01, 0.03, 0.03, 0.035, 0.14, DYE.item),
+  rod: (s) => {
+    s.tube(HAND, [[-2.3, 0.005, 0.005], [-0.3, 0.015, 0.015], [0.28, 0.018, 0.018]], 3, (span) => (span ? fixed('ink') : fixed('wood')));
+    // The line hangs straight down when the rod is held up.
+    s.fine(() => s.box(HAND, 0, -0.2, -0.035, 0.05, 0.08, 0.05, fixed('red')).placed(euler(1.95), 0, -2.3, 0, () => s.rod(HAND, 0, -1.9, 0, 0.005, 1.9, fixed('white')).ball(HAND, 0, -1.9, 0, 0.05, fixed('red'), 1, 5)));
+  },
+  balloon: (s) => void s.fine(() => s.rod(HAND, 0, -0.03, 0, 0.006, 0.98, fixed('white'))).tube(HAND, s.far ? [[0.92, 0, 0], [1.18, 0.2, 0.2], [1.4, 0.08, 0.08]] : [[0.92, 0.02, 0.02], [1.07, 0.155, 0.155], [1.23, 0.21, 0.21], [1.37, 0.14, 0.14], [1.42, 0, 0]], s.far ? 4 : 7, DYE.item, s.far ? { top: DYE.item } : {}),
+  icecream: (s) => void s.tube(HAND, [[-0.09, 0, 0], [0.05, 0.045, 0.045]], s.far ? 3 : 5, fixed('bread')).ball(HAND, 0, s.far ? 0.1 : 0.075, 0, 0.06, DYE.item).fine(() => s.ball(HAND, 0, 0.15, 0, 0.045, fixed('vanilla'), 1, 4)),
+  camera: (s) => void s.box(HAND, 0.1, -0.02, 0, 0.19, 0.12, 0.07, fixed('ink')).fine(() => s.box(HAND, 0.1, 0.1, 0, 0.06, 0.03, 0.05, fixed('slate')).placed(euler(Math.PI / 2), 0.1, 0.04, 0.03, () => s.tube(HAND, [[0, 0.045, 0.045], [0.08, 0.04, 0.04]], 6, fixed('slate'), { top: fixed('glass') }))),
+  parcel: (s) => void s.box(HAND, 0.2, -0.13, 0.1, 0.36, 0.28, 0.3, fixed('card')).fine(() => s.box(HAND, 0.2, 0.151, 0.1, 0.06, 0.006, 0.302, fixed('cream'))),
+  book: (s) => void s.box(HAND, 0, -0.16, 0, 0.05, 0.22, 0.16, DYE.item),
+} satisfies Record<string, Piece>;
+
+// Things beside people, on bones of their own: see the clips `chair`, `pram`, `trot` and `heel`.
+
+/** Upright disc on the outside of a bone. Two shades, so that it can be seen turning. */
+function disc(s: Shape, bone: number, r: number, wide: number, n: number): void {
+  const pie = (_: number, seg: number): number => (seg % 4 < 2 ? fixed('metal') : fixed('slate'));
+  s.placed(euler(0, 0, -Math.PI / 2), 0, 0, 0, () => s.tube(bone, [[-wide / 2, r, r], [wide / 2, r, r]], n, fixed('tyre'), { top: pie, bottom: pie }));
+}
+
+const GEAR = {
+  wheelchair: (s) => {
+    for (const b of [BONE.thighL, BONE.thighR]) {
+      disc(s, b, 0.3, 0.05, s.far ? 7 : 16);
+      disc(s, b + 1, 0.09, 0.04, s.far ? 4 : 6);
+    }
+    s.box(H, 0, 0.43, 0, 0.44, 0.06, 0.44, DYE.item).box(H, 0, 0.47, -0.23, 0.42, 0.45, 0.05, DYE.item).box(H, 0, 0.13, 0.46, 0.34, 0.03, 0.18, fixed('ink'));
+    for (const x of [-0.225, 0.225]) s.box(H, x, 0.66, 0.0, 0.04, 0.04, 0.36, fixed('ink')).box(H, x, 0.14, 0.36, 0.03, 0.34, 0.03, fixed('metal')).box(H, x, 0.86, -0.3, 0.035, 0.035, 0.14, fixed('ink'));
+  },
+  pram: (s) => {
+    for (const b of [BONE.thighL, BONE.thighR]) {
+      disc(s, b, 0.14, 0.04, s.far ? 5 : 8);
+      disc(s, b + 1, 0.14, 0.04, s.far ? 5 : 8);
+    }
+    s.box(H, 0, 0.5, 0.88, 0.36, 0.26, 0.66, DYE.item, 1.14).box(H, 0, 0.75, 1.05, 0.36, 0.07, 0.3, fixed('cream'), 0.92).box(H, 0, 0.985, 0.36, 0.42, 0.035, 0.035, fixed('ink'));
+    // The hood is at the end of who pushes, so the child looks ahead.
+    s.placed(euler(0, 0, -Math.PI / 2), 0, 0.74, 0.71, () => s.tube(H, [[-0.2, 0.24, 0.2], [0.2, 0.24, 0.2]], s.far ? 6 : 8, DYE.item, { top: DYE.item, bottom: DYE.item }));
+    s.ball(H, 0, 0.83, 0.93, 0.085, DYE.skin);
+    for (const x of [-0.19, 0.19]) {
+      s.placed(euler(0.42), x, 0.98, 0.37, () => s.box(H, 0, -0.52, 0, 0.026, 0.52, 0.026, fixed('metal')));
+      s.box(H, x, 0.14, 0.87, 0.03, 0.03, 0.52, fixed('metal')).box(H, x, 0.15, 0.87, 0.03, 0.36, 0.03, fixed('metal'));
+    }
+  },
+  dog: (s) => void dog(s, false),
+  poodle: (s) => void dog(s, true),
+} satisfies Record<string, Piece>;
+
+function dog(s: Shape, curly: boolean): void {
+  const n = s.far ? 4 : 6;
+  const coat = DYE.hair;
+  const k = curly ? 1.25 : 1;
+  s.placed(euler(Math.PI / 2), 0, 0, 0, () => s.tube(H, [[-0.31, 0.05, 0.06], [-0.22, 0.095 * k, 0.1 * k], [0.08, 0.1 * k, 0.125 * k], [0.25, 0.09 * k, 0.11 * k], [0.32, 0.05, 0.06]], n, coat, { top: coat, bottom: coat }));
+  // Neck, skull, snout and ears.
+  s.tube(HEAD, [[-0.12, 0.075, 0.085, 0, -0.05], [0.08, 0.07, 0.07, 0, 0.0]], n, coat).box(HEAD, 0, 0.03, 0.05, 0.15 * k, 0.15 * k, 0.17, coat, 0.88).box(HEAD, 0, 0.04, 0.17, 0.08, 0.075, 0.13, curly ? coat : DYE.skin, 0.9).box(HEAD, 0, 0.09, 0.235, 0.04, 0.03, 0.02, fixed('ink'));
+  for (const x of [-0.075, 0.075]) s.box(HEAD, x * k, curly ? 0.03 : 0.15, 0.0, 0.05, curly ? 0.13 : 0.085, 0.06, DYE.top, curly ? 0.8 : 0.4);
+  if (!s.far) s.tube(HEAD, [[-0.035, 0.083, 0.095, 0, -0.03], [0.0, 0.081, 0.09, 0, -0.022]], n, DYE.item);
+  for (const b of [BONE.thighL, BONE.thighR, BONE.armL, BONE.armR]) s.tube(b, [[-0.21, 0.03, 0.036, 0, 0.012, 0, b + 1], [-0.17, 0.024, 0.026, 0, 0, 0, b + 1], [-0.02, 0.03, 0.032, 0, 0, 0, b + 1], [-0.02, 0.05 * k, 0.062 * k]], s.far ? 3 : 4, (span) => (span ? coat : DYE.skin), { bottom: DYE.skin });
+  s.placed(euler(-0.75), 0, 0, 0, () => s.tube(BONE.front, [[0, 0.032, 0.032], [0.15, 0.026, 0.026], [0.27, curly ? 0.05 : 0.012, curly ? 0.05 : 0.012]], 4, coat, { top: coat }));
+  // The lead, from the collar to the hand.
+  s.tube(HEAD, [[0.02, 0.011, 0.011, 0, -0.06], [0, 0.011, 0.011, 0, 0, 0, HAND]], 3, DYE.item);
+}
+
+/** The left hand has room for something small only. */
+export const LEFT = 36;
+
+/** Places that can be filled, and what fits into them. */
+export const PIECES = { hair: HAIR, face: FACE, skirt: SKIRT, load: LOAD, item: ITEM, gear: { ...GEAR, ...ITEM } } as const;
+export type Slot = keyof typeof PIECES;
+export type Wear = { [K in Slot]: keyof (typeof PIECES)[K] };
+
+export function make(piece: Piece, far: boolean): Shape {
+  const s = new Shape(far);
+  piece(s);
+  return s;
+}
+
+export const pieces = (slot: Slot): [string, Piece][] => Object.entries(PIECES[slot]) as [string, Piece][];

@@ -8,6 +8,7 @@ import list from '../src/audio/packs/index.json';
 import { Rng } from '../src/core/rng';
 import { ARCH, ARCHETYPES } from '../src/sim/archetypes';
 import { Autoplayer } from '../src/sim/autoplayer';
+import { AID, Act, HOLD } from '../src/sim/folk';
 import { Game } from '../src/sim/game';
 import { DT, driver, findHalt, live } from './places';
 
@@ -184,6 +185,44 @@ describe('the ears', () => {
     ears.update(1 / 30, game);
     expect(heard.get('hunger')).toBe(1);
     expect(heard.get('heart')).toBe(1);
+  });
+
+  it('hear people who fall, gasp and drop what they hold, and their dogs, once each', () => {
+    const game = new Game({ seed: 7, mass: 60 });
+    game.prepare();
+    const w = game.people.list.find((k) => k.active)!;
+    const heard: CueName[] = [];
+    const ears = new Ears({ play: (name: CueName) => void heard.push(name), mood: () => undefined }, () => 0.5);
+    const listen = (): CueName[] => {
+      heard.length = 0;
+      // The game stands still meanwhile.
+      for (let k = 0; k < 3; k++) ears.update(0.11, game);
+      return heard.filter((k) => ['gasp', 'tumble', 'clatter', 'soft-s', 'woof', 'photo'].includes(k));
+    };
+    w.obj.x = game.hole.x + 6;
+    w.obj.z = game.hole.z;
+    w.obj.act = Act.Free;
+    w.obj.aid = AID.none;
+    w.obj.held = HOLD.camera;
+    expect(listen()).toEqual([]);
+    w.obj.act = Act.Film;
+    expect(listen()).toEqual(['photo']);
+    w.obj.act = Act.Shock;
+    expect(listen()).toEqual(['gasp']);
+    w.obj.act = Act.Trip;
+    w.obj.held = HOLD.none;
+    expect(listen()).toEqual(['clatter', 'gasp']);
+    w.obj.act = Act.Fall;
+    expect(listen()).toEqual([]);
+    w.obj.act = Act.Floor;
+    expect(listen()).toEqual(['tumble']);
+    w.obj.aid = AID.dog;
+    w.obj.act = Act.Back;
+    expect(listen()).toEqual(['woof']);
+    // Somebody else has this place in the list now, who has not done anything yet.
+    w.n++;
+    w.obj.act = Act.Shock;
+    expect(listen()).toEqual([]);
   });
 
   it('hear a bus open its doors at a stop, and close them', () => {

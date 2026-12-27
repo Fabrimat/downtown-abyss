@@ -18,10 +18,10 @@ interface Log {
   gifts: number;
 }
 
-function start(r: number, relaxed = false): { game: Game; log: Log } {
+function start(r: number, relaxed = false, seed = 5): { game: Game; log: Log } {
   const log: Log = { landings: [], siege: [], downed: [], snapped: 0, hooked: 0, bites: 0, returned: 0, gifts: 0 };
   const game = new Game({
-    seed: 5,
+    seed,
     mass: massFor(r),
     relaxed,
     hooks: {
@@ -216,7 +216,8 @@ describe('Operation Cork', () => {
 });
 
 test('a gulp sends cement back to the mixer', () => {
-  const { game, log } = start(2);
+  // In every third city no mixer ever comes by. In this one it does soon.
+  const { game, log } = start(2, false, 6);
   const back = play(
     game,
     2,

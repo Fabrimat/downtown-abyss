@@ -5,13 +5,15 @@
 import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
+import { Act, type Held, type Role } from '../folk';
 import type { Area } from './face';
 import { camp, field, meadow, settle } from './farm';
+import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { ROADS, type Block, type Line } from './net';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
 import { paved } from './ground';
-import { SLOPE } from './land';
+import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { TURN, WALK, clearance, turning } from './streets';
 
@@ -30,6 +32,8 @@ export interface Item {
   /** Metres above the ground or the water, and people on board. */
   y?: number;
   riders?: number;
+  /** People who do something particular. `day`: at night hardly any of them are there. */
+  folk?: { act?: Act; role?: Role; held?: Held; day?: boolean };
 }
 
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
@@ -427,6 +431,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     else if (area === 'fields') field(l);
     else if (area === 'meadow') meadow(l);
     settle(l);
+    settleIn(l.out, area, seed);
   }
   return { items: l.out, boxes: l.boxes };
 }
@@ -520,6 +525,7 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
   for (let k = 0; k < 4; k++) put('bench', length - 3 + k * 0.1, (k % 2 ? 1 : -1) * (4.5 + 3 * (k >> 1)), 0xb98a5e);
   put('statue', length, 8.5, 0xcfc9bb);
   for (let k = 0; k < 5; k++) put('person', length - rng.range(0, 7), rng.range(-6, 6), coat());
+  settleIn(items, 'mountain', seed);
   return items;
 }
 
@@ -581,6 +587,9 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       } else if (rng.chance(busy ? 0.6 : 0.16)) drop('boat', s, sea * rng.range(4.5, 9), dx, dz, rng.pick(BOATS), rng.range(0.75, 1));
       if (busy && rng.chance(0.3) && firm(s)) drop('crane', s, sea * -6.6, -dz * sea, dx * sea, rng.pick([0xe07f3a, 0xf0b63c, 0x2f7fa8]));
       else if (busy && firm(s)) drop('barrel', s, sea * -1, 0, 1, 0xe0a52e, 0.6);
+      // Somebody with a rod, looking out over the water. A natural bank is under water at its edge.
+      const [x, z] = spot(s + 4, sea * (docks(land) ? -0.9 : -4.5));
+      if (hash01(seed, Math.round(x * 4), Math.round(z * 4), 742) < (busy ? 0.3 : 0.14) && firm(s + 4)) items.push({ arch: ARCH.person, x, z, yaw: Math.atan2(-dz * sea, dx * sea), sx: 1, sy: 1, sz: 1, tint: 0xf0b63c, folk: { act: Act.Fish, role: 'fisher', held: 'rod', day: true } });
     }
     return out;
   }
@@ -655,6 +664,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const litter = Math.round(((lively ? 7 : 5) * (b - a)) / 34);
     for (let k = 0; k < litter; k++) drop(rng.pick(['can', 'can', 'boxes', 'bag'] as const), any(), side * rng.range(l.half + 0.55, l.half + WALK - 0.45), rng.range(-1, 1), rng.range(-1, 1), rng.pick([0xd9574a, 0x3a9aa8, 0xf0b63c, 0xffffff]));
   }
+  // Last, so that the numbers of the bus stops stay right.
+  takeSeats(items, seed);
   return out;
 }
 
