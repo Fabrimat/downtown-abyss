@@ -18,6 +18,8 @@ interface Hook {
 interface Program {
   p: WebGLProgram;
   source: string;
+  /** As three.js wrote them: for the corners, for the pixels. */
+  raw: string[];
 }
 type Spied = { abyss: Hook; programs: Program[] };
 
@@ -30,11 +32,47 @@ const CASES = [
   ['ultra', true],
 ] as const;
 
+/**
+ * How long the compiler needs for each program, one after the other. It runs on the processor, so a
+ * machine without a graphics card tells as much as any other. Only for reading: machines differ.
+ */
+function clock(): string {
+  const { programs } = window as unknown as Spied;
+  const gl = document.createElement('canvas').getContext('webgl2')!;
+  const seen = new Set<string>();
+  const rows: [ms: number, first: number, what: string][] = [];
+  for (const { raw } of programs) {
+    if (seen.has(raw.join())) continue;
+    seen.add(raw.join());
+    const p = gl.createProgram();
+    const t0 = performance.now();
+    [gl.VERTEX_SHADER, gl.FRAGMENT_SHADER].forEach((kind, k) => {
+      const s = gl.createShader(kind)!;
+      // Not the same text as before, or the answer would come from a cache.
+      gl.shaderSource(s, `${raw[k]!}\n// ${Math.random()}`);
+      gl.compileShader(s);
+      gl.attachShader(p, s);
+    });
+    gl.linkProgram(p);
+    gl.getProgramParameter(p, gl.LINK_STATUS);
+    const t1 = performance.now();
+    gl.useProgram(p);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    const rich = /uSky;|uPlan;/.test(raw[1]!) ? ' rich' : '';
+    rows.push([t1 - t0, performance.now() - t1, `${/#define SHADER_NAME (\S+)/.exec(raw[1]!)?.[1] ?? '?'}${rich}, ${raw[0]!.length} and ${raw[1]!.length} characters`]);
+    gl.deleteProgram(p);
+  }
+  rows.sort((a, b) => b[0] - a[0]);
+  const all = rows.reduce((n, r) => n + r[0], 0);
+  return [`${rows.length} programs take ${Math.round(all)} ms:`, ...rows.map(([ms, first, what]) => `  ${Math.round(ms)} ms, first use ${Math.round(first)} ms: ${what}`)].join('\n');
+}
+
 for (const [level, rich] of CASES) {
   const name = `${level}, ${rich ? 'rich' : 'plain'} light`;
   test(`every shader compiles and the picture survives a run, ${name}`, async ({ page }, info) => {
     // Direct3D without a graphics card takes its time.
-    test.setTimeout(360_000);
+    test.setTimeout(480_000);
     // A small picture: this is about compilers, and the strong levels are slow without a graphics card.
     await page.setViewportSize({ width: 640, height: 400 });
     const said: string[] = [];
@@ -53,12 +91,14 @@ for (const [level, rich] of CASES) {
       const link = gl.linkProgram;
       gl.linkProgram = function (p) {
         const spy = this.getExtension('WEBGL_debug_shaders');
+        const raw: string[] = [];
         const part = (kind: number): string => {
           const s = this.getAttachedShaders(p)!.find((k) => this.getShaderParameter(k, this.SHADER_TYPE) === kind)!;
+          raw.push(this.getShaderSource(s)!);
           return `${this.getShaderSource(s)}\n\n// Translated\n\n${spy?.getTranslatedShaderSource(s) ?? ''}`;
         };
         // The shaders are thrown away after this.
-        programs.push({ p, source: `// Vertex shader\n\n${part(this.VERTEX_SHADER)}\n\n// Pixel shader\n\n${part(this.FRAGMENT_SHADER)}` });
+        programs.push({ p, raw, source: `// Vertex shader\n\n${part(this.VERTEX_SHADER)}\n\n// Pixel shader\n\n${part(this.FRAGMENT_SHADER)}` });
         link.call(this, p);
       };
     });
@@ -91,8 +131,8 @@ for (const [level, rich] of CASES) {
 
     await page.goto(`./?debug&nosw&fixed=${level}&light=${rich ? 1 : 0}&seed=7`);
     await page.waitForFunction(() => 'abyss' in window);
-    // The rich light comes in a file of its own and is looked over first.
-    if (rich) await expect.poll(glow, { message: 'the rich light is on', timeout: 90_000 }).toBe('on');
+    // The rich light comes in a file of its own and is made in small steps, one in each picture.
+    if (rich) await expect.poll(glow, { message: 'the rich light is on', timeout: 240_000 }).toBe('on');
     await page.waitForTimeout(2000);
     await look('title');
     // Without waiting for the button to stand still: that takes pictures, and each may take a second.
@@ -114,5 +154,6 @@ for (const [level, rich] of CASES) {
     expect.soft(await page.evaluate(() => (window as unknown as Spied).abyss.game.people.count), 'somebody to draw').toBeGreaterThan(0);
     expect.soft(await glow()).toBe(rich ? 'on' : 'off');
     await look('run');
+    if (level === 'ultra' && rich && process.env['ANGLE']?.startsWith('d3d11')) console.log(await page.evaluate(clock));
   });
 }
