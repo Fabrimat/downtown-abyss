@@ -626,6 +626,23 @@
   }
 }
 
+/* Text up to twice as large on a phone on its side: the slip is only as long as the screen, with its sign beside the name. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root.huge-text .more {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--gap-2);
+    min-height: 0;
+    padding: var(--gap-2);
+  }
+
+  :root.huge-text .permits-page,
+  :root.huge-text .mutations-page,
+  :root.huge-text .looks-page {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
 @media (forced-colors: active) {
   .card,
   .more,

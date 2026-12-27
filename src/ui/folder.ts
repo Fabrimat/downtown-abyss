@@ -29,7 +29,7 @@ export class Folder {
   private readonly state = el('span', 'case-state');
   private readonly office = el('span', 'case-office');
   private readonly row = stampRow(STEPS.map((n) => SIGNS[n]));
-  readonly el = el('button', 'file', this.state, el('span', 'case-body', this.office, this.row.el));
+  readonly el = el('button', 'file', this.state, ' ', el('span', 'case-body', this.office, this.row.el));
   private shown = '';
   private near = -1;
 

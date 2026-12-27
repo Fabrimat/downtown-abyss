@@ -733,6 +733,61 @@
   }
 }
 
+/* Text up to twice as large: one thing per line, and what does not fit is further down and not on top of something else. */
+:root.huge-text .paper .options {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root.huge-text .paper .options .tile {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-1) var(--gap-2);
+  min-height: var(--touch);
+  padding: var(--gap-1) var(--gap-2);
+}
+
+:root.huge-text .paper .options .icon {
+  display: none;
+}
+
+:root.huge-text .title .files {
+  position: static;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root.huge-text .title .dossier b {
+  hyphens: auto;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  :root.huge-text .title {
+    grid-template-rows: max-content max-content;
+    align-content: start;
+  }
+
+  :root.huge-text .title .run {
+    align-self: start;
+  }
+
+  :root.huge-text .title .files {
+    align-self: start;
+  }
+
+  :root.huge-text .title .dossier:not(.settings) .icon {
+    display: none;
+  }
+
+  :root.huge-text .title .dossier:not(.settings) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root.huge-text .title .dossier:not(.settings) small {
+    grid-column: 1;
+  }
+}
+
 @media (forced-colors: active) {
   .paper,
   .dossier {

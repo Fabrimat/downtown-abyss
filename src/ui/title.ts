@@ -167,12 +167,9 @@ function citySlip(h: Host, back: () => void): void {
 function form(h: Host, again: () => void): HTMLElement[] {
   const s = h.save.settings;
   const tile = (cls: string, sign: string, name: string, state: string, set: boolean, open: (h: Host, back: () => void) => void): HTMLElement => {
-    const small = el('small', '', state);
-    small.id = `tile-${cls}`;
-    const b = el('button', `tile ${cls}${set ? ' set' : ''}`, icon(sign), el('b', '', name), small);
+    // The space is for whoever hears it: the name and what is chosen are two things.
+    const b = el('button', `tile ${cls}${set ? ' set' : ''}`, icon(sign), el('b', '', name), ' ', el('small', '', state));
     b.type = 'button';
-    b.setAttribute('aria-label', name);
-    b.setAttribute('aria-describedby', small.id);
     b.setAttribute('aria-haspopup', 'dialog');
     b.addEventListener('click', () => open(h, () => {
       again();

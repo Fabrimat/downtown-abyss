@@ -23,13 +23,13 @@ const WAYS = { short: 0.6, usual: 1, long: 1.4 } as const;
 
 export function accessLines(s: Settings, to: Lines, keys: () => void): void {
   to.part(t('settings.part_access'), CATEGORY_ICON.people);
-  to.choice(t('settings.big'), String(s.text), TEXT_SIZES.map((v) => [String(v), t('settings.speed_is', { n: v * 100 })]), (v) => (s.text = Number(v) as TextSize));
+  to.choice(t('settings.big'), String(s.text), TEXT_SIZES.map((v) => [String(v), t('settings.percent', { n: v * 100 })]), (v) => (s.text = Number(v) as TextSize));
   to.choice(t('settings.contrast'), s.contrast, (['auto', 'usual', 'more'] as const).map((v) => [v, t(`settings.contrast_${v}`)]), (v) => (s.contrast = v), t('settings.contrast_note'));
   to.choice(t('settings.motion'), s.motion, (['auto', 'reduced', 'full'] as const).map((v) => [v, t(`settings.motion_${v}`)]), (v) => (s.motion = v), t('settings.motion_note'));
   to.toggle(t('settings.shake'), 'shake');
   if ('vibrate' in navigator) to.toggle(t('settings.haptics'), 'haptics');
   const near = SPEEDS.reduce((a, b) => (Math.abs(b - s.speed) < Math.abs(a - s.speed) ? b : a));
-  to.choice(t('settings.speed'), String(near), SPEEDS.map((v) => [String(v), t('settings.speed_is', { n: v * 100 })]), (v) => (s.speed = Number(v)), t('settings.speed_note'));
+  to.choice(t('settings.speed'), String(near), SPEEDS.map((v) => [String(v), t('settings.percent', { n: v * 100 })]), (v) => (s.speed = Number(v)), t('settings.speed_note'));
   to.toggle(t('settings.stays'), 'stays', t('settings.stays_note'));
   const way = s.reach < 0.8 ? 'short' : s.reach > 1.2 ? 'long' : 'usual';
   to.choice(t('settings.reach'), way, (['short', 'usual', 'long'] as const).map((v) => [v, t(`settings.reach_${v}`)]), (v) => (s.reach = WAYS[v]), t('settings.reach_note'));

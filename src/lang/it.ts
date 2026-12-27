@@ -467,7 +467,7 @@ export const it: Words = {
     motion_reduced: 'Ridotto',
     motion_full: 'Completo',
     speed: 'Velocità di gioco',
-    speed_is: '{n} per cento',
+    percent: '{n} per cento',
     speed_note: 'Anche più lenta vale per permessi e record',
     stays: 'Guida senza tenere premuto',
     stays_note: 'La buca prosegue finché non cambi direzione. Per fermarla premi lo stesso tasto o appoggia un dito',

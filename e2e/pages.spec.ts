@@ -38,10 +38,12 @@ const SAVE = {
 function trouble(): string[] {
   const out: string[] = [];
   const more = document.querySelector('.more')?.getBoundingClientRect();
-  if (more && (more.bottom > innerHeight + 1 || more.top < 0 || more.right > innerWidth + 1)) out.push('the slip is not in sight');
+  // With doubled text on a phone on its side it begins below the tabs, and all of it is there once the cards go by.
+  const low = document.documentElement.classList.contains('huge-text') && innerWidth > innerHeight;
+  if (more && ((low ? more.height > innerHeight : more.bottom > innerHeight + 1) || more.top < 0 || more.right > innerWidth + 1)) out.push(`the slip is not in sight: ${Math.round(more.top)} to ${Math.round(more.bottom)}`);
   if (more && innerHeight > innerWidth && more.height > innerHeight * 0.45) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
   const words = document.querySelector('.more > div')?.getBoundingClientRect();
-  if (more && words && (words.bottom > Math.min(more.bottom, innerHeight) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
+  if (more && words && (words.bottom > (low ? more.bottom : Math.min(more.bottom, innerHeight)) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
   for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice label, .records li, .facts > div, .more *, .count')) {
     const b = e.getBoundingClientRect();
     if (b.width === 0) continue;

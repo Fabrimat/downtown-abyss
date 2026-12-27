@@ -491,7 +491,7 @@ export const en = {
     motion_reduced: 'Reduced',
     motion_full: 'Full',
     speed: 'Game speed',
-    speed_is: '{n} percent',
+    percent: '{n} percent',
     speed_note: 'Slower also counts for permits and records',
     stays: 'Steer without holding',
     stays_note: 'The hole goes on until you steer again. Press the same key, or rest a finger, to stop',

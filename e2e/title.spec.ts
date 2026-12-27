@@ -76,7 +76,7 @@ function trouble(small: boolean): string[] {
     const b = e.getBoundingClientRect();
     if (b.bottom > go.top + 1) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
   }
-  // On the smallest phone one has to scroll to the files.
+  // On the smallest phone and with doubled text one has to scroll to the files.
   if (!small) {
     for (const e of document.querySelectorAll('.title .dossier')) {
       const b = e.getBoundingClientRect();
@@ -250,7 +250,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
         if (clock) await page.evaluate((at) => ((window as never as { abyss: Hook }).abyss.game.time = at), clock);
         await page.waitForTimeout(2500);
-        const found = await page.evaluate(trouble, screen === 'small');
+        const found = await page.evaluate(trouble, screen === 'small' || huge);
         if (shots) await page.screenshot({ path: `shots/title-${screen}-${scene}-${lang}.png` });
         expect(found).toEqual([]);
         const slip = page.locator('.news');
