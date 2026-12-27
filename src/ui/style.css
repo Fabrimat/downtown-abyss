@@ -1,20 +1,9 @@
 /*
   Paperwork of the Department of Subsidence: ledger green forms with pink and yellow
-  carbon copies, violet ink, road marking letters.
+  carbon copies, violet ink, road marking letters. Measures and colours are in tokens.css, the
+  title in title.css.
 */
 :root {
-  --ink: #261a3f;
-  --ledger: #e2f1df;
-  --ledger-deep: #bcd9bf;
-  --pink: #f9c6d2;
-  --yellow: #ffe07a;
-  --hazard: #f2703a;
-  --chalk: #fffdf3;
-  --font: ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Nunito, 'Varela Round', 'Segoe UI', Roboto, system-ui, sans-serif;
-  --top: max(12px, env(safe-area-inset-top));
-  --bottom: max(14px, env(safe-area-inset-bottom));
-  --left: max(14px, env(safe-area-inset-left));
-  --right: max(14px, env(safe-area-inset-right));
   font-size: 16px;
 }
 
@@ -846,7 +835,6 @@ button {
 }
 
 /* Never wider than the screen, however long a word is. */
-.title,
 .dialog {
   grid-template-columns: minmax(0, 1fr);
 }
@@ -911,48 +899,6 @@ button {
   overflow-wrap: break-word;
 }
 
-.title {
-  align-content: space-between;
-  justify-items: center;
-}
-
-.logo {
-  width: min(82vw, 25rem);
-  margin-top: 3vh;
-  color: var(--chalk);
-  filter: drop-shadow(0 4px 0 var(--ink));
-}
-
-.logo svg {
-  width: 100%;
-}
-
-/* The second word is cut off by the ground it is sinking into. */
-.sink {
-  display: block;
-  overflow: hidden;
-  margin: 0.7rem -0.6rem 0;
-  padding: 0.2rem 0.8rem 0;
-  border-bottom: 0.5rem solid var(--chalk);
-}
-
-.title .slip {
-  margin-bottom: 1vh;
-}
-
-.pitch {
-  font-size: 1.05rem;
-  font-weight: 600;
-}
-
-.news {
-  padding: 0.5rem 0.7rem;
-  background: var(--yellow);
-  color: var(--ink);
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
 .line.mode {
   gap: 0.5rem;
   min-height: 3.2rem;
@@ -978,41 +924,6 @@ button {
   background: rgb(38 26 63 / 0.45);
 }
 
-/* One strip of five stamps, big enough for a thumb. */
-.seasons {
-  display: flex;
-  flex: none;
-  border: 2px solid var(--ink);
-  border-radius: 0.5rem;
-  overflow: hidden;
-  background: var(--chalk);
-}
-
-.line.mode .seasons label {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2.6rem;
-  padding: 0;
-  cursor: pointer;
-}
-
-.seasons .icon svg {
-  display: block;
-  width: 1.4rem;
-  height: 1.4rem;
-}
-
-.seasons label:has(:checked) {
-  background: var(--ink);
-  color: var(--yellow);
-}
-
-.seasons label:has(:focus-visible) {
-  box-shadow: inset 0 0 0 3px var(--hazard);
-}
-
 .season .icon svg {
   display: block;
   width: 1.25rem;
@@ -1022,12 +933,6 @@ button {
 .aside {
   font-size: 0.9rem;
   font-weight: 600;
-}
-
-.best,
-.left {
-  text-align: center;
-  font-variant-numeric: tabular-nums;
 }
 
 .dialog {
@@ -1783,22 +1688,6 @@ select {
   margin: 0.6rem 0 -0.4rem;
 }
 
-.title .links {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  justify-items: center;
-}
-
-.title .left + .links {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-/* As many in a row as fit: how long they are depends on the language and the font. */
-:root.big-text .title .links {
-  display: flex;
-  justify-content: center;
-}
-
 .desk {
   display: grid;
   /* The buttons on the right come first. */
@@ -2311,24 +2200,6 @@ select {
 }
 
 @media (orientation: landscape) and (max-height: 560px) {
-  .title {
-    grid-template-columns: 1fr auto;
-    /* Safe: what is taller than the screen starts at its top, or nobody could scroll there. */
-    align-content: safe center;
-    align-items: center;
-    gap: 2rem;
-  }
-
-  .logo {
-    width: min(42vw, 25rem);
-    margin-top: 0;
-  }
-
-  .title .slip {
-    width: 21rem;
-    margin: 0;
-  }
-
   .copies {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     width: min(100%, 50rem);
@@ -2367,14 +2238,6 @@ select {
 
   .again small {
     grid-column: 3;
-  }
-
-  .title .links {
-    grid-template-columns: repeat(4, auto);
-  }
-
-  .title .link {
-    padding: 0.4rem 0.2rem;
   }
 
   .report {

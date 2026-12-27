@@ -256,7 +256,7 @@ test('a new run asks first when another one was left, and one from an older city
   });
   await page.reload();
   await page.getByRole('button', { name: t('title.anew') }).tap();
-  await expect(page.locator('.slip')).toContainText(like('title.anew_what'));
+  await expect(page.locator('.ask')).toContainText(like('title.anew_what'));
   await page.getByRole('button', { name: t('progress.keep') }).tap();
   await expect(page.getByRole('button', { name: t('title.go_on') })).toBeVisible();
   await page.getByRole('button', { name: t('title.anew') }).tap();
@@ -321,16 +321,15 @@ test('two windows do not undo what the other one saved', async ({ page, context 
   expect(await totals(page)).toEqual([runs, open]);
 });
 
-test('hunger can be turned off before a run, and relaxed runs are kept apart', async ({ page }) => {
+test('the mode is chosen before a run and remembered, and each has its own best runs', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  await expect(page.getByRole('switch', { name: t('title.hunger') })).toBeChecked();
-  await page.getByText(t('title.hunger'), { exact: true }).tap();
-  await expect(page.getByText(t('title.relaxed'))).toBeVisible();
+  const mode = (id: 'hungry' | 'sated') => page.getByRole('radio', { name: t(`mode.${id}`) });
+  await expect(mode('hungry')).toBeChecked();
+  await page.getByText(t('mode.sated')).tap();
+  await expect(mode('sated')).toBeChecked();
   await page.reload();
-  await expect(page.getByRole('switch', { name: t('title.hunger') })).not.toBeChecked();
-  await page.getByRole('button', { name: t('page.settings') }).tap();
-  await expect(page.getByRole('switch', { name: t('title.hunger') })).not.toBeChecked();
-  await page.getByRole('button', { name: t('page.back') }).tap();
+  await expect(mode('sated')).toBeChecked();
+  await expect(mode('hungry')).not.toBeChecked();
   await page.getByRole('button', { name: t('title.start') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   await expect(page.getByRole('meter', { name: t('hud.fullness') })).toBeHidden();
@@ -350,10 +349,10 @@ test('hunger can be turned off before a run, and relaxed runs are kept apart', a
   await page.getByRole('button', { name: t('pause.end') }).tap();
   await expect(page.getByText(t('over.first_relaxed'))).toBeVisible();
   await page.getByRole('button', { name: t('over.quit') }).tap();
-  await expect(page.getByText(like('title.best_relaxed'))).toBeVisible();
+  const line = (id: 'hungry' | 'sated') => page.locator('.mode').filter({ hasText: t(`mode.${id}`) });
+  await expect(line('sated')).toContainText(like('title.best'));
   // The other list has not heard of it.
-  await page.getByText(t('title.hunger'), { exact: true }).tap();
-  await expect(page.getByText(like('title.best'))).toBeHidden();
+  await expect(line('hungry')).not.toContainText(like('title.best'));
 });
 
 test('levelling up offers three cards', async ({ page }) => {
@@ -522,13 +521,15 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
 
 test('a season can be chosen, and the run begins in it', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
-  await expect(page.getByText(t('season.spring_next'))).toBeVisible();
-  await page.getByRole('radio', { name: t('season.winter') }).check({ force: true });
-  await expect(page.getByText(t('season.winter_always'))).toBeVisible();
+  const pick = page.getByRole('combobox', { name: t('season.label') });
+  await expect(pick).toHaveValue('next');
+  await pick.selectOption('winter');
   await page.getByRole('button', { name: t('title.start') }).tap();
   await expect(page.getByRole('img', { name: t('season.winter') })).toBeVisible();
   await page.goto('./?debug&nosw&seed=7');
-  await expect(page.getByText(t('season.winter_always'))).toBeVisible();
+  await page.getByRole('button', { name: either('title.start', 'title.go_on') }).waitFor();
+  if (await page.locator('.title .anew').isVisible()) await page.locator('.title .anew').tap();
+  await expect(pick).toHaveValue('winter');
 });
 
 test('nothing stands on the rim until somebody asks for it, whatever was saved before', async ({ page }) => {

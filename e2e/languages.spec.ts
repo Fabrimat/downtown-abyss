@@ -148,7 +148,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
 
     test(`no text is cut off on the pages at ${width}x${height}, ${lang}`, ({ browser }) => inspect(browser, async (page, look) => {
       const back = page.locator('header .back');
-      const links = page.locator('.title .links .link');
+      const links = page.locator('.title .files .dossier');
       await expect(links).toHaveCount(5);
       await look('title');
       for (const [k, where] of ['permits', 'mutations', 'looks', 'records'].entries()) {
@@ -244,10 +244,10 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await expect(page.locator('.left')).toBeVisible();
       if (lang === 'xx') await page.addStyleTag({ content: WIDE });
       await look('left');
-      await page.locator('.left + .links .link').tap();
-      await expect(page.locator('.slip')).toBeVisible();
+      await page.locator('.title .anew').tap();
+      await expect(page.locator('.ask')).toBeVisible();
       await look('anew');
-      await page.locator('.slip .primary').tap();
+      await page.locator('.ask .go .btn').last().tap();
       await page.locator('.title .primary').tap();
       await expect.poll(() => page.evaluate(() => window.abyss.mode)).toBe('play');
       await page.locator('.round.pause').tap();

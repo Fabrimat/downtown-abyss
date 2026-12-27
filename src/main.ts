@@ -1,4 +1,7 @@
+import './ui/tokens.css';
 import './ui/style.css';
+import './ui/parts.css';
+import './ui/title.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
@@ -538,6 +541,7 @@ async function boot(): Promise<void> {
       from?.books,
     );
     view.orbit = 0;
+    view.seat = null;
     view.marksOn = save.settings.marks;
     ui.close();
     ui.showHud(true);
@@ -749,6 +753,7 @@ async function boot(): Promise<void> {
         storeSave(shelf, save);
         view.setLook(lookById(id));
       },
+      seat: (at) => (view.seat = at),
       // The run is kept when the page goes away, like any other that is cut off.
       update: () => updater.apply(),
       check: () => updater.check(),
@@ -985,6 +990,7 @@ async function boot(): Promise<void> {
     game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
+    ui.dim(mode === 'title' ? game.night : 0);
     if (frames === 60) log.worked();
     if (mode === 'play') {
       log.played(dt);

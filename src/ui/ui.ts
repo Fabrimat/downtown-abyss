@@ -9,12 +9,10 @@ import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG, type Airlift } from '../sim/airlift';
-import { dayAt, type Game } from '../sim/game';
-import { radiusForMass } from '../sim/rules';
+import { type Game } from '../sim/game';
 import { ZOOM } from '../sim/lens';
 import { KINDS, MUTATIONS, type Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
-import { SEASONS, nextSeason, type Season } from '../sim/seasons';
 import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import type { Goal } from './map';
@@ -22,6 +20,7 @@ import { rarity, sticker } from './mutations';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
 import { BUILD_LABEL, type Found } from '../update';
 import { amountText, effectText, goalText, offlineText, tip, type Sounds } from './texts';
+import { titlePage, type Seat } from './title';
 
 export interface Actions {
   start(): void;
@@ -46,6 +45,8 @@ export interface Actions {
   reroll(): void;
   settings(s: Settings): void;
   look(id: string): void;
+  /** Where the title leaves room for the hole. */
+  seat(at: Seat): void;
   click(): void;
   back(): void;
   /** A volume was moved. */
@@ -751,128 +752,35 @@ export class Ui {
 
   title(): void {
     this.page = () => this.title();
-    const s = this.save.settings;
-    const best = el('p', 'best');
-    const note = el('small', '', '');
-    const refresh = (): void => {
-      const top = (s.hunger ? this.save.records : this.save.relaxed)[0];
-      best.textContent = top ? t(s.hunger ? 'title.best' : 'title.best_relaxed', { n: top.score }) : '';
-      best.hidden = !top;
-      note.textContent = t(s.hunger ? 'title.hungry' : 'title.relaxed');
-    };
-    const hunger = this.toggle('hunger', () => {
-      this.actions.settings(s);
-      refresh();
+    const back = (): void => this.title();
+    titlePage({
+      ...this.actions,
+      save: this.save,
+      open: (cls, back, ...kids) => {
+        // A page of its own is drawn again by itself, when the language changes.
+        if (cls !== 'title') this.page = back;
+        this.open(cls, back, ...kids);
+      },
+      drawer: (which) => {
+        if (which === 'permits') this.permits(back);
+        else if (which === 'settings') this.settings(back);
+        else if (which === 'mutations') this.collection();
+        else if (which === 'looks') this.looks();
+        else this.records();
+      },
+      title: back,
+      backlog: () => this.actions.backlog().reduce((n, g) => n + g.stamps, 0),
     });
-    hunger.id = 'title-hunger';
-    note.id = 'title-hunger-note';
-    hunger.setAttribute('aria-describedby', note.id);
-    const label = el('label', '', t('title.hunger'));
-    label.htmlFor = hunger.id;
-    refresh();
-    const cardNote = el('small', '', '');
-    cardNote.id = 'title-cards-note';
-    const sayCards = (): void => void (cardNote.textContent = t(s.cards ? 'title.cards_on' : 'title.cards_off'));
-    const cards = this.toggle('cards', () => {
-      this.actions.settings(s);
-      sayCards();
-    });
-    cards.id = 'title-cards';
-    cards.setAttribute('aria-describedby', cardNote.id);
-    const cardLabel = el('label', '', t('title.cards'));
-    cardLabel.htmlFor = cards.id;
-    sayCards();
-    // The second word goes under, letter by letter.
-    const name = el(
-      'h1',
-      'logo',
-      lettering('Downtown', { gap: 2.15, label: 'Downtown Abyss' }),
-      el('span', 'sink', lettering('Abyss', { gap: 2.5, weight: 1.6, label: '', drop: (i) => [0.1, 0.8, 0.35, 1.2, 1.75][i] ?? 0 })),
-    );
-    name.querySelector('.sink svg')!.setAttribute('aria-hidden', 'true');
-    // One piece of news at a time.
-    const old = this.save.world < WORLD ? [] : this.actions.backlog();
-    const left = this.actions.left();
-    const spoilt = this.actions.spoilt();
-    this.open(
-      'title',
-      null,
-      name,
-      el(
-        'div',
-        'slip',
-        el('p', 'pitch', t('title.pitch')),
-        this.save.world < WORLD ? el('p', 'news', ...marked(t('title.news'), 'strong')) : null,
-        old.length > 0 ? el('p', 'news', ...marked(t('title.stamps', { n: old.reduce((n, g) => n + g.stamps, 0) }), 'strong')) : null,
-        spoilt ? el('p', 'news', ...marked(t(`title.spoilt_${spoilt}`), 'strong')) : null,
-        ...(left ? this.goOn(left) : [this.button(t('title.start'), 'primary', () => this.actions.start(), true)]),
-        el('div', 'line mode', el('div', '', label, note), hunger),
-        el('div', 'line mode', el('div', '', cardLabel, cardNote), cards),
-        this.seasons(),
-        el(
-          'div',
-          'links',
-          this.button(t('page.permits'), 'link', () => this.permits(() => this.title())),
-          this.button(t('page.mutations'), 'link', () => this.collection()),
-          this.button(t('page.looks'), 'link', () => this.looks()),
-          this.button(t('page.records'), 'link', () => this.records()),
-          this.button(t('page.settings'), 'link',() => this.settings(() => this.title())),
-        ),
-        best,
-      ),
-    );
   }
 
-  /** The run that was left, and the way to a new one. The settings below are for the new one. */
-  private goOn({ run, city }: Kept): HTMLElement[] {
-    const facts = [t('title.left_points', { n: run.score }), metres(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
-    if (city) facts.push(city);
-    if (run.relaxed) facts.push(t('title.left_relaxed'));
-    const about = el('p', 'left', list(facts));
-    about.id = 'title-left';
-    const go = this.button(t('title.go_on'), 'primary', () => this.actions.goOn(), true);
-    go.setAttribute('aria-describedby', about.id);
-    const anew = this.button(t('title.anew'), 'link', () =>
-      this.ask(t('title.anew_sure'), [t('title.anew_what', { n: run.score })], t('title.anew_do'), () => this.title(), () => this.actions.start()),
-    );
-    return [go, about, el('div', 'links', anew)];
-  }
-
-  /** Five small signs: whatever comes next, or one season for good. The city behind them turns at once. */
-  private seasons(): HTMLElement {
-    const s = this.save.settings;
-    const note = el('small', '', '');
-    const row = el('div', 'seasons');
-    row.setAttribute('role', 'radiogroup');
-    row.setAttribute('aria-label', t('season.label'));
-    const refresh = (): void => {
-      note.textContent = t(s.season === 'next' ? `season.${nextSeason(this.save.season)}_next` : `season.${s.season}_always`);
-      for (const i of row.querySelectorAll('input')) i.checked = i.value === s.season;
-    };
-    const add = (value: 'next' | Season, text: string, sign: string): void => {
-      const i = el('input', 'sr-only');
-      i.type = 'radio';
-      i.name = 'season';
-      i.value = value;
-      i.setAttribute('aria-label', text);
-      i.addEventListener('change', () => {
-        s.season = value;
-        this.actions.click();
-        this.actions.settings(s);
-        refresh();
-      });
-      const l = el('label', '', i, icon(sign));
-      l.title = text;
-      row.append(l);
-    };
-    add('next', t('season.each'), ICON.next);
-    for (const k of SEASONS) add(k, t(`season.${k}`), SEASON_ICON[k]);
-    refresh();
-    return el('div', 'line mode', el('div', '', el('b', '', t('season.label')), note), row);
+  /** The papers dim with the city, and the step back is a small one, or they would flicker at dusk. */
+  dim(night: number): void {
+    const { classList } = document.documentElement;
+    classList.toggle('night', night > (classList.contains('night') ? 0.45 : 0.55));
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', changed: () => void): HTMLInputElement {
+  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -1113,7 +1021,7 @@ export class Ui {
       });
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
+    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
     const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): HTMLSelectElement => {
       const i = el('select');
       for (const [v, text] of options) {
@@ -1130,7 +1038,6 @@ export class Ui {
       return i;
     };
     this.languages(choice, commit);
-    toggle(t('title.hunger'), 'hunger', t('settings.hunger_note'));
     toggle(t('title.cards'), 'cards', t('settings.cards_note'));
     slider(t('settings.effects'), 'sound');
     slider(t('settings.music'), 'music');

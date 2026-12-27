@@ -133,13 +133,14 @@ test('season title', async ({ browser }) => {
   for (const [name, size] of [['portrait', PORTRAIT], ['small', { width: 360, height: 640 }], ['landscape', LANDSCAPE]] as const) {
     const { page, errors, close } = await open(browser, size);
     await page.goto('./?debug&nosw&fixed&seed=7');
-    await expect(page.getByText(t('season.spring_next'))).toBeVisible();
+    const pick = page.getByRole('combobox', { name: t('season.label') });
+    await expect(pick).toHaveValue('next');
     if (name === 'portrait') {
       // Everybody in the picture has to change, not only the trees.
-      await page.getByRole('radio', { name: t('season.summer') }).check({ force: true });
+      await pick.selectOption('summer');
       await page.waitForTimeout(1200);
       await page.screenshot({ path: 'shots/season2-title-before.png' });
-      await page.getByRole('radio', { name: t('season.winter') }).check({ force: true });
+      await pick.selectOption('winter');
     }
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `shots/season2-title-${name}.png` });

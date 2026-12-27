@@ -152,6 +152,9 @@ export class View {
   charmsOn = false;
   /** Extra camera distance for the title screen. */
   orbit = 0;
+  /** Where in the picture the hole should stand, as a share of it. Null for the usual place. */
+  seat: { x: number; y: number } | null = null;
+  private readonly shift = { x: 0, y: 0 };
 
   private readonly sun = new DirectionalLight(0xffffff, 2);
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
@@ -697,6 +700,24 @@ export class View {
   private readonly w = new Vector3();
 
   /**
+   * Moves the picture until the hole stands in its seat. Only as far as the city reaches: it is
+   * built for a hole near the middle.
+   */
+  private slide(x: number, y: number, z: number, k: number): void {
+    const { shift, seat, width, height } = this;
+    let dx = 0;
+    let dy = 0;
+    if (seat) {
+      this.v.set(x, y, z).project(this.camera);
+      dx = clamp(this.v.x * 0.5 + 0.5 - seat.x, -0.14, 0.14);
+      dy = clamp(0.5 - this.v.y * 0.5 - seat.y, -0.04, 0.2);
+    }
+    shift.x += (dx - shift.x) * k;
+    shift.y += (dy - shift.y) * k;
+    if (Math.abs(shift.x) + Math.abs(shift.y) > 0.0005) this.camera.setViewOffset(width, height, shift.x * width, shift.y * height, width, height);
+  }
+
+  /**
    * Places the camera and tells the game how much of the city must exist. The living
    * area reaches exactly as far as the corners of the screen can see.
    */
@@ -724,8 +745,10 @@ export class View {
     cam.near = dist * 0.12;
     // From a mountain the picture can reach a long way down.
     cam.far = Math.max(dist * 5 + 60, dist + lens.range * 1.6);
-    cam.updateProjectionMatrix();
+    // Also brings the projection up to date.
+    cam.clearViewOffset();
     cam.updateMatrixWorld();
+    this.slide(h.x - origin.x, lens.lift, h.z - origin.z, this.fitted === 0 ? 1 : damp(4, dt));
     shared.uEye.value.copy(cam.position);
 
     const { range } = lens;

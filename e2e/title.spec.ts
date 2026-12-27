@@ -1,0 +1,79 @@
+/**
+ * The title screen on all kinds of screens: the hole can be seen, the way into the game is in
+ * reach, and nothing runs off the side. SHOTS=1 also takes pictures to shots/title-*.png, and
+ * SCREEN=phone,side, SCENE=day,night,snow and TONGUE=en,it pick some of them.
+ */
+import { expect, test } from '@playwright/test';
+
+interface Hook {
+  game: { time: number; hole: { x: number; z: number; r: number } };
+  view: { project(x: number, y: number, z: number, out: { x: number; y: number }): boolean };
+}
+
+const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean }> = {
+  phone: { width: 390, height: 844, scale: 2 },
+  small: { width: 320, height: 568, scale: 2, big: true },
+  side: { width: 844, height: 390, scale: 2 },
+  sidebig: { width: 667, height: 375, scale: 2, big: true },
+  tablet: { width: 820, height: 1180 },
+  laptop: { width: 1366, height: 768 },
+  pc: { width: 1600, height: 900 },
+};
+const SCENES: Record<string, { season: string; clock?: number }> = { day: { season: 'spring' }, night: { season: 'autumn', clock: 135 }, snow: { season: 'winter' } };
+
+const pick = (name: string, all: string[]): string[] => process.env[name]?.split(',') ?? all;
+const shots = process.env['SHOTS'] !== undefined;
+
+const SAVE = {
+  version: 1,
+  taught: true,
+  records: [{ score: 482_310, time: 900, radius: 21, city: 'Gravelton', world: 5 }],
+  relaxed: [{ score: 96_400, time: 1500, radius: 12, city: '', world: 5 }],
+  totals: { runs: 41, time: 30_000, meals: 9000, bestRadius: 21, bestDay: 6 },
+  feats: { mutations: ['legs', 'dish', 'lungs'] },
+};
+
+for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
+  for (const scene of pick('SCENE', shots ? Object.keys(SCENES) : ['day'])) {
+    for (const lang of pick('TONGUE', ['en', 'it'])) {
+      test(`the title leaves the hole in sight, ${screen} ${scene} ${lang}`, async ({ browser }) => {
+        const { width, height, scale = 1, big = false } = SCREENS[screen]!;
+        const { season, clock } = SCENES[scene]!;
+        const touch = width < 1000;
+        const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
+        const page = await context.newPage();
+        const errors: string[] = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, settings: { bigText: big, season } });
+        await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
+        await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
+        if (clock) await page.evaluate((at) => ((window as never as { abyss: Hook }).abyss.game.time = at), clock);
+        await page.waitForTimeout(2500);
+        const found = await page.evaluate(() => {
+          const { game, view } = (window as never as { abyss: Hook }).abyss;
+          const { x, z, r } = game.hole;
+          const at = { x: 0, y: 0 };
+          const edge = { x: 0, y: 0 };
+          view.project(x, 0, z, at);
+          view.project(x + r, 0, z, edge);
+          const wide = edge.x - at.x;
+          const out: string[] = [];
+          for (const e of document.querySelectorAll('.title .paper, .title .dossier, .title .logo')) {
+            const b = e.getBoundingClientRect();
+            const name = e.className;
+            if (b.left < 0 || b.right > innerWidth + 0.5) out.push(`off the screen: ${name}`);
+            // The hole is flatter than wide, seen from the side.
+            if (at.x + wide > b.left && at.x - wide < b.right && at.y + wide * 0.8 > b.top && at.y - wide * 0.8 < b.bottom) out.push(`on the hole: ${name}`);
+          }
+          const go = document.querySelector('.title .primary')!.getBoundingClientRect();
+          if (go.bottom > innerHeight || go.top < 0) out.push('the way in is out of sight');
+          return out;
+        });
+        if (shots) await page.screenshot({ path: `shots/title-${screen}-${scene}-${lang}.png` });
+        expect(found).toEqual([]);
+        expect(errors).toEqual([]);
+        await context.close();
+      });
+    }
+  }
+}
