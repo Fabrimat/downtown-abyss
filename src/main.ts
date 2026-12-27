@@ -671,8 +671,8 @@ async function boot(): Promise<void> {
   }
 
   const updater = new Updater({
-    // Not while somebody is typing the name of a city.
-    safe: () => (mode === 'title' && !(document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text')) || (mode === 'over' && document.hidden),
+    // Not while a slip of the title is open: a name that was typed there is only taken over at the end.
+    safe: () => (mode === 'title' && !document.querySelector('.picker') && !(document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text')) || (mode === 'over' && document.hidden),
     offer: () => ui.offerUpdate(),
   });
   document.addEventListener('focusout', () => setTimeout(() => updater.settle()));

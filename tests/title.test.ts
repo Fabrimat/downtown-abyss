@@ -1,5 +1,13 @@
 import { expect, test } from 'vitest';
+import { parseSave } from '../src/save';
 import { inSafari } from '../src/ui/home';
+import { lastCities } from '../src/ui/title';
+
+test('a city chosen before there were cards for it is one of them', () => {
+  const runs = ['One', 'Two', 'Three', 'Four'].map((city, k) => ({ score: 900 - k, city }));
+  expect(lastCities(parseSave(JSON.stringify({ version: 1, settings: { city: 'Gravelton' }, records: runs })))).toEqual(['Gravelton', 'One', 'Two', 'Three']);
+  expect(lastCities(parseSave(JSON.stringify({ version: 1 })))).toEqual([]);
+});
 
 test('Safari is told apart from the other browsers on an iPhone', () => {
   const phone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';

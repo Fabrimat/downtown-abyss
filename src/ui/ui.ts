@@ -782,10 +782,10 @@ export class Ui {
         if (cls !== 'title') this.page = back;
         this.open(cls, back, ...kids);
       },
-      drawer: (which) => {
+      drawer: (which, from = back) => {
         if (which === 'permits') this.permits(back);
         else if (which === 'settings') this.settings(back);
-        else if (which === 'mutations') this.collection();
+        else if (which === 'mutations') this.collection(from);
         else if (which === 'looks') this.looks();
         else this.records();
       },
@@ -1319,9 +1319,8 @@ export class Ui {
   }
 
   /** Every mutation there is: what it does if it has been worn once, and a hint if not. */
-  private collection(): void {
-    this.page = () => this.collection();
-    const back = (): void => this.title();
+  private collection(back: () => void): void {
+    this.page = () => this.collection(back);
     const found = new Set(this.save.feats.mutations);
     const sheet: Child[] = [];
     const page = (title: string, all: readonly Mutation[]): void => {
