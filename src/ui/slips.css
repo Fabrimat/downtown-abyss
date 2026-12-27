@@ -32,10 +32,17 @@
   left: calc(50% + 1.65rem);
 }
 
-/* What goes by under the buttons does not show between them. */
 .slip .go {
-  background: var(--ledger);
-  box-shadow: 0 calc(var(--gap-2) * -1) 0 var(--ledger);
+  --fade: var(--gap-3);
+}
+
+/* With more height there is more room above the buttons. */
+@media (min-height: 700px) {
+  .slip .go {
+    --fade: var(--gap-5);
+
+    margin-top: var(--gap-3);
+  }
 }
 
 .slip h2 svg {
