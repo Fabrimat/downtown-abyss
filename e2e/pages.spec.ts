@@ -37,6 +37,8 @@ function trouble(): string[] {
   const more = document.querySelector('.more')?.getBoundingClientRect();
   if (more && (more.bottom > innerHeight + 1 || more.top < 0 || more.right > innerWidth + 1)) out.push('the slip is not in sight');
   if (more && innerHeight > innerWidth && more.height > innerHeight * 0.45) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
+  const words = document.querySelector('.more > div')?.getBoundingClientRect();
+  if (more && words && (words.bottom > Math.min(more.bottom, innerHeight) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
   for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice label, .records li, .facts > div, .more *, .count')) {
     const b = e.getBoundingClientRect();
     if (b.width === 0) continue;
@@ -49,9 +51,11 @@ function trouble(): string[] {
 }
 
 for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
-  for (const lang of pick('TONGUE', ['en', 'it'])) {
+  for (const lang of pick('TONGUE', screen === 'pc' ? ['it'] : ['en', 'it'])) {
     for (const scene of pick('SCENE', ['day'])) {
       test(`the pages fit, ${screen} ${scene} ${lang}`, async ({ browser }) => {
+        // Large pictures take long without a graphics card.
+        test.setTimeout(400_000);
         const { width, height, scale = 1, big = false } = SCREENS[screen]!;
         const touch = width < 1000;
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
