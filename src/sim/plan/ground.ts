@@ -8,7 +8,7 @@ import { SLOPE, docks, type Deck } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
 import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
 import { laneFor, type Lane as Strip } from './profile';
-import { aside, courses } from './yards';
+import { aside, courses, type Gate } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
@@ -627,6 +627,32 @@ function bar(g: Painter, x: number, z: number, dx: number, dz: number, s0: numbe
     SURFACE.plain,
     MARKING,
   );
+}
+
+/** The way from the door of a large station to the road, wide in front of the door. A crossing leads to the other side if there is none close by. */
+export function paintGate(g: Painter, gate: Gate, stops: readonly Place[]): void {
+  const [ax, az, bx, bz] = gate.pts as [number, number, number, number];
+  const { line: l, s } = gate;
+  g.deck = true;
+  const d = Math.hypot(bx - ax, bz - az);
+  const [ux, uz] = [(bx - ax) / d, (bz - az) / d];
+  const at = (u: number, o: number): [number, number] => [ax + ux * u - uz * o, az + uz * u + ux * o];
+  const mid = Math.min(9, d / 2);
+  g.piece([...at(-1, -GATE_WIDE), ...at(mid, -GATE_WIDE * 0.6), ...at(mid, GATE_WIDE * 0.6), ...at(-1, GATE_WIDE)], LAYER.yard, SURFACE.paving, PAVING);
+  g.piece([...at(mid, -GATE_WIDE * 0.6), ...at(d, -GATE_WIDE * 0.6), ...at(d, GATE_WIDE * 0.6), ...at(mid, GATE_WIDE * 0.6)], LAYER.yard, SURFACE.paving, PAVING);
+  if (!paved(l) || s < clearance(l, true) + 6 || s > l.length - clearance(l, false) - 6 || stops.some((q) => Math.abs(q.s - s) < BAY + 3)) return;
+  const [x, z, dx, dz] = along(l.pts, s);
+  const track = railed(l);
+  for (let o = -l.half + 0.4; o < l.half - 0.6; o += 1.15) if (!track || (Math.abs(o) > LINE + 0.2 && Math.abs(o + 0.6) > LINE + 0.2)) bar(g, x, z, dx, dz, -1.3, 1.3, o, o + 0.6);
+}
+/** Half of the paving in front of the door of a large station. */
+export const GATE_WIDE = 7;
+
+/** The paved way along the tracks to the platforms of a small stop, on both sides. */
+export function paintFootway(g: Painter, l: Line, [from, to]: readonly [number, number]): void {
+  g.deck = true;
+  const p = slice(l.pts, from, to);
+  for (const side of [-1, 1]) g.ribbon(p, side * (l.half - 0.2), side * (l.half + 3.4), LAYER.yard, SURFACE.paving, PAVING);
 }
 
 /** The place of a bus at the kerb: a yellow frame with a zigzag in it. */

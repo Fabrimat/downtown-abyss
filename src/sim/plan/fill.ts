@@ -707,6 +707,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   const taken: Box[] = [];
   const drop = (key: ArchKey, s: number, o: number, fx: number, fz: number, tint = 0xffffff, scale = 1): number => {
     const [x, z] = spot(s, o);
+    if (l.kind !== 'shore' && planned(x, z)) return -1;
     const arch = ARCH[key];
     const f = Math.hypot(fx, fz) || 1;
     const [ux, uz] = [fz / f, -fx / f];

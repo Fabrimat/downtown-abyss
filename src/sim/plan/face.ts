@@ -7,8 +7,8 @@ import { M, RAIL_OFF, type Link, type Macro, type Site } from './macro';
 import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { CURVE, onward } from './rails';
 import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
-import { turning, WALK } from './streets';
-import { LOOP, TERMINAL, YARD_HALF, layout, straight } from './yards';
+import { TURN, turning, WALK } from './streets';
+import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate } from './yards';
 
 export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach'] as const;
 export type Area = (typeof AREAS)[number];
@@ -21,6 +21,11 @@ export const AVENUE = 7;
 const BUFFERS = 36;
 /** A train that waits for a station must not stand in a junction: so far apart they are. */
 const QUEUE = 150;
+/** The next road may be this far from the door of a station. If there is none a new one is made, up to so long. */
+export const GATE = 40;
+const APPROACH = 330;
+/** From the door to the middle of the turning circle where such a road ends. */
+const SQUARE = TURN + WALK + 6;
 
 export interface Face {
   i: number;
@@ -167,6 +172,8 @@ export class FaceBuilder {
       yield;
       yield* this.streets();
       this.finish();
+      yield;
+      this.gates();
       yield* this.reserve();
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
@@ -713,6 +720,151 @@ export class FaceBuilder {
     }
   }
 
+  /** Every large station gets a way to a road. Where no road can reach it there is no station, only the railway. */
+  private gates(): void {
+    const large = this.net.lines.filter((q) => q.layout);
+    for (const l of large) if (!this.gate(l)) this.approach(l);
+    // Only now, because a new road may divide the one that another station looks at.
+    for (const l of large) {
+      const gate = this.gate(l);
+      if (gate) l.layout!.gate = gate;
+      else {
+        delete l.layout;
+        l.half = RAIL_WIDTH;
+      }
+    }
+  }
+
+  /** All lines in here and around it. */
+  private all(): Line[] {
+    return [...new Set([...this.net.lines, ...this.borders.flatMap((b) => b.lines)])];
+  }
+
+  /** The nearest road in front of the door of a station, if one can walk there. */
+  private gate(l: Line): Gate | null {
+    const [x, z, dx, dz] = entrance(l);
+    const all = this.all();
+    let best: Gate | null = null;
+    let most = GATE;
+    for (const r of all) {
+      if (!ROADS[r.kind] || r.climb) continue;
+      for (let s = 0; ; s = Math.min(s + 2, r.length)) {
+        const [px, pz] = along(r.pts, s);
+        const d = dist(x, z, px, pz);
+        const way = d - r.half;
+        if (way < most && way > 1 && (px - x) * dx + (pz - z) * dz > d * 0.5 && !blocked(all, x, z, px, pz)) {
+          most = way;
+          best = { pts: [x, z, px, pz], line: r, s };
+        }
+        if (s >= r.length) break;
+      }
+    }
+    return best;
+  }
+
+  /** A new road to a station: it ends in a turning circle in front of the door. */
+  private approach(l: Line): boolean {
+    const { net } = this;
+    const y = l.layout!;
+    const [dx0, dz0, dx, dz] = entrance(l);
+    const [x, z] = [dx0 + dx * SQUARE, dz0 + dz * SQUARE];
+    const all = this.all();
+    const roads = all.filter((r) => ROADS[r.kind]);
+    if (all.some((q) => q !== l && q.kind !== 'edge' && away(q.pts, x, z) < q.half + TURN + WALK + 1)) return false;
+    interface From {
+      n: Node | null;
+      line: Line | null;
+      s: number;
+      x: number;
+      z: number;
+      d: number;
+    }
+    const from: From[] = [];
+    const look = (n: Node | null, line: Line | null, s: number, ax: number, az: number): void => {
+      const d = dist(ax, az, x, z);
+      if (d < 14 || d > APPROACH) return;
+      const [ux, uz] = [(x - ax) / d, (z - az) / d];
+      if (n && !this.joins(n, ux, uz)) return;
+      if (line) {
+        const [, , vx, vz] = along(line.pts, s);
+        if (Math.abs(ux * vz - uz * vx) < 0.75) return;
+      }
+      if (blocked(all, ax, az, x, z) || roads.some((r) => crossed(r.pts, ax + ux, az + uz, x, z))) return;
+      for (let t = 6; t < d; t += 6) {
+        const [px, pz] = [ax + ux * t, az + uz * t];
+        for (const q of all) {
+          if (q === line || q.kind === 'edge' || (n && n.lines.includes(q)) || (t < 24 && ROADS[q.kind])) continue;
+          if (away(q.pts, px, pz) < q.half + STREET + WALK * 2) return;
+        }
+      }
+      from.push({ n, line, s, x: ax, z: az, d });
+    };
+    for (const r of roads) {
+      if (!r.open || r.climb || !this.own.has(r) || r.length < 44) continue;
+      for (let s = 20; s <= r.length - 20; s += 7) {
+        const [ax, az] = along(r.pts, s);
+        look(null, r, s, ax, az);
+      }
+    }
+    for (const n of this.shared.keys()) look(n, null, 0, n.x, n.z);
+    from.sort((a, b) => a.d - b.d);
+    if (from.length === 0) return false;
+
+    // Where the blocks lie, for the area of those that become two.
+    const old = net.blocks.map((b) => ({ id: b.id, pts: b.pts.slice() }));
+    const known = new Set(old.map((b) => b.id));
+    const made = new Set(this.own);
+    const [c] = from as [From];
+    const end = this.square(l, x, z);
+    const start = end && (c.n ?? net.insert(c.line!, c.s));
+    const road = start && net.draw([start.x, start.z, end.x, end.z], start, end, 'street', STREET);
+    for (const b of net.blocks) {
+      if (known.has(b.id)) continue;
+      const { line, ahead } = b.ring.reduce((p, q) => (q.line.length > p.line.length ? q : p));
+      const [px, pz, ux, uz] = along(line.pts, line.length / 2);
+      const f = ahead ? 0.5 : -0.5;
+      const was = old.find((o) => inside(o.pts, px - uz * f, pz + ux * f));
+      const area = was && this.area.get(was.id);
+      if (area) this.area.set(b.id, area);
+    }
+    if (road) return true;
+    // What was begun leads nowhere.
+    for (const q of this.own) {
+      if (made.has(q) || !ROADS[q.kind] || (c.line && q.kind === c.line.kind && away(c.line.pts, q.a.x, q.a.z) < 0.1)) continue;
+      q.kind = 'edge';
+      q.half = 0;
+    }
+    if (y.end === 0) this.failed.push(`station: ${net.why}`);
+    return false;
+  }
+
+  /** A node in front of a station where a road can end. Blocks have to be closed, so it lies on a border between two plots. */
+  private square(l: Line, x: number, z: number): Node | null {
+    const { net } = this;
+    const y = l.layout!;
+    if (y.end !== 0) {
+      const last = y.end > 0 ? l.b : l.a;
+      const e = last.lines.find((q) => q.kind === 'edge' && this.own.has(q));
+      const by = dist(last.x, last.z, x, z);
+      if (!e || e.length < by + 2) return null;
+      const n = net.insert(e, e.a === last ? by : e.length - by);
+      return dist(n.x, n.z, x, z) < 2 ? n : null;
+    }
+    const path = [l.a.x, l.a.z, x, z, l.b.x, l.b.z];
+    for (const q of this.all()) if (q !== l && q.kind !== 'edge' && (crossed(q.pts, ...inset(path[0]!, path[1]!, x, z)) || crossed(q.pts, ...inset(path[4]!, path[5]!, x, z)))) return null;
+    const made = net.draw(path, l.a, l.b, 'edge', 0);
+    if (!made) return null;
+    for (const e of made) {
+      let s = 0;
+      for (let k = 0; k < e.pts.length; k += 2) {
+        if (k > 0) s += dist(e.pts[k - 2]!, e.pts[k - 1]!, e.pts[k]!, e.pts[k + 1]!);
+        if (dist(e.pts[k]!, e.pts[k + 1]!, x, z) > 0.01) continue;
+        return s < 1 ? e.a : s > e.length - 1 ? e.b : net.insert(e, s);
+      }
+    }
+    return null;
+  }
+
   private *streets(): Generator<undefined, void> {
     const massif = this.macro.massif(this.i, this.j) !== null;
     // First the quarters, then what is inside them.
@@ -1006,3 +1158,19 @@ function ringLength(b: Block): number {
   return n;
 }
 
+/** Does a straight way cross this line? */
+function crossed(p: Pts, ax: number, az: number, bx: number, bz: number): boolean {
+  for (let k = 2; k < p.length; k += 2) if (cross(ax, az, bx, bz, p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!)) return true;
+  return false;
+}
+
+/** The same way without its first two metres. */
+function inset(ax: number, az: number, bx: number, bz: number): [number, number, number, number] {
+  const d = dist(ax, az, bx, bz);
+  return [ax + ((bx - ax) * 2) / d, az + ((bz - az) * 2) / d, bx, bz];
+}
+
+/** Is there a railway or water between two places? */
+function blocked(lines: readonly Line[], ax: number, az: number, bx: number, bz: number): boolean {
+  return lines.some((l) => l.kind !== 'edge' && !ROADS[l.kind] && crossed(l.pts, ax, az, bx, bz));
+}

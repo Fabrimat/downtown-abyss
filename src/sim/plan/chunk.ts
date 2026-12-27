@@ -9,16 +9,16 @@ import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
-import type { Area, Face } from './face';
+import { GATE, type Area, type Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
-import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
+import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import type { Land } from './land';
-import { COURT, forecourt } from './forecourt';
+import { forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
 import type { Plan } from './plan';
-import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rails';
+import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
-import { along, away, inside, type Pts } from './shape';
+import { along, away, inside, offset, slice, type Pts } from './shape';
 import { TURN, turning, WALK, junction, type Junction } from './streets';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
@@ -178,7 +178,11 @@ export class Cutter {
       const c = this.box(b.id, b.pts);
       // Whether a street ends at a corner is only certain once all faces around it are there.
       for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null);
+      // The way to a station may lead over a border into the next plot, but never into another face.
+      const [x, z] = [b.pts[0]!, b.pts[1]!];
+      const home = this.plan.around(x - 1, z - 1, x + 1, z + 1).find((f) => f.net.blocks.includes(b));
+      const gates = (home?.net.lines ?? []).flatMap((l) => l.layout?.gate?.pts ? [l.layout.gate.pts] : []);
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), [...this.decksOf(b.ring.map((s) => s.line)), ...gates], area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null);
     });
   }
 
@@ -189,7 +193,14 @@ export class Cutter {
       this.junction(l.a);
       this.junction(l.b);
       const trams = this.tramStops(l).map(({ side, s }) => ({ side, s, tint: TRAMS, tram: true }));
-      return fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined);
+      // No hedge grows across the way to a station, and nothing stands on the pavement where it arrives.
+      const [mx, mz] = along(l.pts, l.length / 2);
+      const gates = this.plan.around(mx - 2, mz - 2, mx + 2, mz + 2).flatMap((f) => f.net.lines).flatMap((q) => q.layout?.gate?.pts ?? []);
+      const way = (x: number, z: number): boolean => {
+        for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
+        return false;
+      };
+      return fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined);
     });
   }
 
@@ -254,13 +265,16 @@ export class Cutter {
     return this.courts.get(l.id, () => [...furnish(l, this.plan.seed), ...forecourt(l, this.plan.seed, (x, z, r) => this.open(x, z, r))]);
   }
 
-  /** Middle lines of the platforms along these lines. */
+  /** Middle lines of the platforms along these lines, and of the ways to stations. */
   private decksOf(lines: readonly Line[]): Pts[] {
     const out: Pts[] = [];
     for (const l of lines) {
+      if (l.layout?.gate) out.push(l.layout.gate.pts);
       const s = l.layout ? null : this.stop(l);
       if (s === null) continue;
       const [x, z, dx, dz] = along(l.pts, s);
+      const way = footway(l, s);
+      for (const o of [-PLATFORM_AT, PLATFORM_AT]) if (way) out.push(offset(slice(l.pts, ...way), o));
       for (const o of [-PLATFORM_AT, PLATFORM_AT]) out.push([x - dz * o - dx * PLATFORM, z + dx * o - dz * PLATFORM, x - dz * o + dx * PLATFORM, z + dx * o + dz * PLATFORM]);
     }
     return out;
@@ -279,7 +293,7 @@ export class Cutter {
     const blocks: { block: Block; area: Area }[] = [];
     for (const f of faces) {
       for (const b of f.net.blocks) if (touches(b.id, b.pts, 0)) blocks.push({ block: b, area: f.area.get(b.id) ?? 'fields' });
-      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + COURT : REACH)) lines.set(l.id, l);
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
     blocks.sort((a, b) => a.block.id - b.block.id);
@@ -303,6 +317,11 @@ export class Cutter {
         paintRails(g, l, (s) => apart(l, s, a, b));
       } else paintLine(g, l, plan.areaOf, this.halts(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
+      const { gate } = l.layout ?? {};
+      if (gate) paintGate(g, gate, [...this.halts(gate.line), ...this.tramStops(gate.line)]);
+      const stop = l.kind === 'rail' && !l.layout ? this.stop(l) : null;
+      const way = stop === null ? null : footway(l, stop);
+      if (way) paintFootway(g, l, way);
       paintTracks(g, l, this.tramStops(l));
     }
     for (const n of knots) paintNode(g, n);
