@@ -344,6 +344,8 @@
   left: 0;
   top: 0;
   pointer-events: none;
+  /* With less movement everything changes over a hundredth of a second, and the ring would come from the corner. */
+  transition: none;
 }
 
 .guide-ring i {
@@ -825,6 +827,11 @@
 
   :root.big-text .file:not(.slim) .case-body {
     padding-top: 0.6rem;
+  }
+
+  :root.big-text .guide {
+    padding-block: 0;
+    line-height: 1.1;
   }
 
   /* The corks and the time are enough, the banner has said what it is. */

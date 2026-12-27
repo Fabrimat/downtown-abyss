@@ -6,7 +6,7 @@ import { t } from './words';
 interface Hook {
   mode: string;
   game: { time: number; hunger: number; attention: number; chain: { count: number; mask: number; timer: number; span: number }; choice: unknown; deal(): unknown; hooks: { levelUp?(n: number): void } };
-  ui: { guide(note: GuideNote | null, skip?: () => void): void; guideAt(x: number | null, y?: number, r?: number): void; hush(): void; notice(title: string, note: string): void };
+  ui: { guide(note: GuideNote | null, skip?: () => void): void; guideAt(x: number | null, y?: number, r?: number): void; hush(): void; notice?: (title: string, note: string) => void };
 }
 type Win = { abyss: Hook; skipped: number };
 
@@ -51,6 +51,8 @@ for (const [name, size, big] of [
       Object.assign(game.chain, { count: 3, mask: 0b11, timer: 500, span: 500 });
       game.attention = 1.5;
       game.hunger = 100;
+      // The run goes on, and its own news would take turns with the steps.
+      (window as never as Win).abyss.ui.notice = () => undefined;
     });
     const slip = page.locator('.guide');
     const ring = page.locator('.guide-ring');
@@ -77,7 +79,11 @@ for (const [name, size, big] of [
     await page.evaluate(() => (window as never as Win).abyss.ui.guideAt(null));
     await expect(ring).toBeHidden();
     // News comes first, and the step comes back after it.
-    await page.evaluate(() => (window as never as Win).abyss.ui.notice('News', 'Something happened'));
+    await page.evaluate(() => {
+      const { ui } = (window as never as Win).abyss;
+      delete ui.notice;
+      ui.notice!('News', 'Something happened');
+    });
     await expect(page.locator('.notice')).toBeVisible();
     await expect(slip).toBeHidden();
     await expect(slip).toBeVisible();

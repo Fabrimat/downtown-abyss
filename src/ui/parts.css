@@ -44,6 +44,13 @@
   transition: transform var(--quick);
 }
 
+/* A long word with large letters breaks before it runs off a small phone. */
+.btn-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
 .btn.main {
   min-height: calc(var(--touch) * 1.3);
   background: var(--ink);
