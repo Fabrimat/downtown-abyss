@@ -194,9 +194,91 @@ test('a save from the old map says so once and keeps its records', async ({ page
   await page.getByRole('button', { name: 'Open up' }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Open up' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Open up|Continue/ })).toBeVisible();
   await expect(page.locator('.news')).toHaveCount(0);
   await expect(page.getByText('Best so far: 4,321')).toBeVisible();
+});
+
+test('a run goes on after the page was closed, and counts once', async ({ page }) => {
+  interface Run {
+    mode: string;
+    game: { score: number; mass: number; time: number; hole: { x: number; z: number }; world: { missing(): Iterable<unknown> } };
+    save: { totals: { runs: number }; records: { score: number }[]; open: unknown };
+  }
+  const look = (): Promise<{ score: number; mass: number; time: number; x: number; z: number; eaten: number }> =>
+    page.evaluate(() => {
+      const { game } = (window as never as { abyss: Run }).abyss;
+      return { score: game.score, mass: game.mass, time: game.time, x: game.hole.x, z: game.hole.z, eaten: [...game.world.missing()].length };
+    });
+  const totals = (): Promise<[number, number]> =>
+    page.evaluate(() => {
+      const { save } = (window as never as { abyss: Run }).abyss;
+      return [save.totals.runs, save.records.length] as [number, number];
+    });
+  await start(page);
+  await read(page, (a) => {
+    a.useAutoplayer();
+    a.advance(20, 1 / 30, false);
+  });
+  await page.keyboard.press('KeyP');
+  const before = await look();
+  expect(before.score).toBeGreaterThan(0);
+  expect(before.eaten).toBeGreaterThan(0);
+  await page.reload();
+  const go = page.getByRole('button', { name: 'Continue' });
+  await expect(go).toBeVisible();
+  await expect(page.locator('.left')).toContainText(`${before.score.toLocaleString('en')} points`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'shots/continue.png' });
+  expect(await totals()).toEqual([0, 0]);
+  await go.tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  await page.keyboard.press('KeyP');
+  const after = await look();
+  expect(after.score).toBeGreaterThanOrEqual(before.score);
+  expect(after.time - before.time).toBeLessThan(8);
+  expect(Math.hypot(after.x - before.x, after.z - before.z)).toBeLessThan(30);
+  expect(after.eaten).toBeGreaterThanOrEqual(before.eaten);
+  // Ended here, it is in the records and cannot be continued.
+  await page.getByRole('button', { name: 'End this run' }).tap();
+  await expect(page.getByRole('button', { name: 'Open up again' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Open up' })).toBeVisible();
+  expect(await totals()).toEqual([1, 1]);
+});
+
+test('a new run asks first when another one was left, and one from an older city leaves its score', async ({ page }) => {
+  await start(page);
+  await read(page, (a) => {
+    a.useAutoplayer();
+    a.advance(12, 1 / 30, false);
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'New run' }).tap();
+  await expect(page.locator('.slip')).toContainText('go to your records');
+  await page.getByRole('button', { name: 'Keep what I have' }).tap();
+  await expect(page.getByRole('button', { name: 'Continue' })).toBeVisible();
+  await page.getByRole('button', { name: 'New run' }).tap();
+  await page.getByRole('button', { name: 'Start a new one' }).tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  const runs = (): Promise<number> => page.evaluate(() => (window as never as { abyss: { save: { totals: { runs: number } } } }).abyss.save.totals.runs);
+  expect(await runs()).toBe(1);
+
+  await read(page, (a) => {
+    a.useAutoplayer();
+    a.advance(12, 1 / 30, false);
+  });
+  // On the way out the page writes it once more, so it is changed on a page without the game.
+  await page.goto('./licences.txt');
+  await page.evaluate(() => {
+    const kept = JSON.parse(localStorage.getItem('downtown-abyss run')!) as { run: { world: number } };
+    kept.run.world--;
+    localStorage.setItem('downtown-abyss run', JSON.stringify(kept));
+  });
+  await page.goto('./?debug&nosw&fixed=low&seed=7');
+  await expect(page.locator('.news')).toContainText('Your last run could not come along');
+  await expect(page.getByRole('button', { name: 'Open up' })).toBeVisible();
+  expect(await runs()).toBe(2);
 });
 
 test('hunger can be turned off before a run, and relaxed runs are kept apart', async ({ page }) => {

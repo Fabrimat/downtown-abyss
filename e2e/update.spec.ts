@@ -189,7 +189,7 @@ test('a run is never interrupted: the switch comes after it', async ({ page }) =
   expect((await saved(page)).records.map((r) => r.score)).toContain(4321);
 });
 
-test('a tap switches during a run, and the score so far is filed', async ({ page }) => {
+test('a tap switches during a run, and the run goes on afterwards', async ({ page }) => {
   const seen = await install(page, 'alpha');
   await page.goto(`${home}?debug&seed=7&fixed`);
   seen.loads = 0;
@@ -202,9 +202,10 @@ test('a tap switches during a run, and the score so far is filed', async ({ page
   await becomes(page, 'beta');
   await quiet(page);
   expect(seen.loads).toBe(1);
-  const scores = (await saved(page)).records.map((r) => r.score);
-  expect(scores[0]).toBeGreaterThanOrEqual(9999);
-  expect(scores).toContain(4321);
+  expect((await saved(page)).records.map((r) => r.score)).toEqual([4321]);
+  await page.getByRole('button', { name: 'Continue' }).tap();
+  await expect.poll(() => page.evaluate(() => (window as never as { abyss: { mode: string } }).abyss.mode)).toBe('play');
+  expect(await page.evaluate(() => (window as never as { abyss: { game: { score: number } } }).abyss.game.score)).toBeGreaterThanOrEqual(9999);
 });
 
 test('without a connection everything goes on, and says so', async ({ page, context }) => {

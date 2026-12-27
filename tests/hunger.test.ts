@@ -409,7 +409,7 @@ test('a town is worth more than any forest', { timeout: 60_000 }, () => {
   });
 });
 
-test.each([12, 18])('nobody of %i m lives better in the country than in a town', { timeout: 120_000 }, (r) => {
+test.each([12, 18])('nobody of %i m lives much better in the country than in a town, or for ever', { timeout: 120_000 }, (r) => {
   const world = new World(1);
   const left = (kinds: readonly string[]): number => {
     const { eats, takes, n } = balance(world, kinds, r, 2);

@@ -117,6 +117,20 @@ describe('a run that is put away', () => {
     expect(unpack(pack(save, kept))!.kept!.run).toEqual(f);
   });
 
+  test('is kept without a hitch', () => {
+    const g = new Game({ seed: 3 });
+    for (let k = 0; k < TRAIL; k++) g.trail.mark(k % 80, Math.floor(k / 80));
+    g.world.miss(Array.from({ length: 600 }, (_, k) => [k, -k, new Uint8Array(24).fill(255)] as const));
+    let least = Infinity;
+    for (let k = 0; k < 8; k++) {
+      const from = performance.now();
+      JSON.stringify(g.freeze(WORLD));
+      least = Math.min(least, performance.now() - from);
+    }
+    // Milliseconds, on a machine that is busy with other tests.
+    expect(least).toBeLessThan(12);
+  });
+
   test('is refused when it does not fit', () => {
     expect(parseFrozen(frozen, WORLD)).not.toBeNull();
     expect(parseFrozen(frozen, WORLD + 1)).toBeNull();

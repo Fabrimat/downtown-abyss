@@ -1,0 +1,72 @@
+# What is kept, and how
+
+Everything is on the device of the player, in the local storage of the browser. There is no account and no server, and the game is complete without them. This page describes the format, and the rules for making one state of two, so that another place can be added later without losing anything.
+
+| Key | Holds | File |
+| --- | --- | --- |
+| `downtown-abyss` | the save: settings, records, totals, permits, and the summary of the run in progress | `src/save.ts` |
+| `downtown-abyss run` | the run in progress, to go on with | `src/kept.ts`, `src/sim/frozen.ts` |
+| `downtown-abyss picture` | what is known about the graphics of this device; it never leaves it | `src/picture.ts` |
+
+The first two are read and written through the small interface in `src/shelf.ts` only.
+
+## The run in progress
+
+It is written every 20 seconds of play, on pause, when something is stamped, when the page goes into the background and when it is closed. A long run takes about 50 kB.
+
+The city is only its seed. Kept is what is different:
+
+- `taken`: for each chunk one bit for everything that is gone from it, for the last 600 chunks that were touched
+- `trail`: the chunks the hole has been in
+- the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
+- the Department: attention, truce and the number of operations; one that was on begins again
+- time, position in the year, and the state of the dice, so that nobody gets other cards by coming back
+- `books`: what counts towards permits within one run
+- `stamped`: what was stamped during it, for the report at the end
+
+Not kept, and set again: people, vehicles, trains, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. After coming back there is no helicopter for 8 seconds.
+
+`RUN_FORMAT` in `frozen.ts` goes up when a kept run cannot be read any more, `WORLD` in `save.ts` when the same seed builds another city. **Whoever changes the order or the number of the things in a chunk has to raise `WORLD`**: the bits count them. A run that does not fit is dropped, its score goes to the records, and the title says so.
+
+## Every run counts once
+
+A run gets a random name when it begins. While it is in progress, the save has its summary in `open`, with the same name. A run is counted by `recordRun`, which remembers the last 40 names in `filed` and does nothing for a name it knows.
+
+- A run can only be continued if `open` has its name and `filed` has not. So one that is over is over, also if its copy is still there.
+- If there is a summary and no run that fits, the summary is counted at the next start.
+- A new run counts the one that was left. The player is asked first.
+- At the end the run is counted and stored before its copy is removed.
+
+If another window went on with the same run, this one loads the page again before it does anything.
+
+## The version of each part
+
+`device` is a random name for the device. It says nothing about who or where. The settings (`settingsMark`) and the run carry a mark: the device that wrote it, the time, and a counter that goes up with every change. On the same device the counter decides what is newer, between two devices the time.
+
+## Making one state of two
+
+`join()` in `kept.ts` does this. Nothing uses it yet, and nothing goes over the network. The order does not matter, and doing it twice changes nothing.
+
+| Part | Rule |
+| --- | --- |
+| Records | put together, the best five of each list; the same run once |
+| Totals, counts for permits | the larger value of each |
+| Areas, mutations and seasons seen | put together |
+| Permits | the higher step of each |
+| Settings, look, season | from the side with the newer settings |
+| Finished runs (`filed`) | put together; a run that is over on one side is over |
+| The same run on both sides | the newer one |
+| A run on one side | it goes on |
+| Two different runs | the player chooses; the other one is counted with the score it had |
+
+Totals are not added up, because nobody can tell how much of them both sides have in common.
+
+## Taking it along
+
+"Progress" in the settings turns the save and the run into one text (`src/transfer.ts`). What comes in is read by the same functions as the storage, field by field, so a damaged or foreign text cannot do harm. Bringing in a copy replaces everything, it does not use `join()`.
+
+## Browsers that delete
+
+Browsers may clear the storage of a site when the device is full. The game asks for lasting storage after the first run that is worth it (`persist()` in `src/offline.ts`).
+
+Safari goes further. It deletes everything a page has stored, this game's saves and its offline copy included, after [seven days without a tap, a click or a key on that site](https://webkit.org/tracking-prevention/). Scrolling does not count. So in Safari itself a run and all records can be lost after a week away, and asking for lasting storage does not promise anything against that. A game on the home screen is exempt from this rule. Its storage is separate from Safari's, so somebody who played in Safari first has to take the progress along once.
