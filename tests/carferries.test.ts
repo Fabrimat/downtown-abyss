@@ -9,7 +9,7 @@ import { parseFrozen } from '../src/sim/frozen';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import type { Berth, Route } from '../src/sim/plan/ferries';
 import { WATER } from '../src/sim/terrain';
-import { World } from '../src/sim/world';
+import { State, World, chunkKey, type Obj } from '../src/sim/world';
 import { massFor } from './places';
 
 const STEP = 1 / 30;
@@ -100,14 +100,15 @@ test('it waits in front of the hole, and goes on when the hole has gone', { time
   expect(near).toBeGreaterThan(5);
   const { x, z } = o;
   run(game, 30, () => ship().obj === null);
-  if (ship().obj) expect(Math.hypot(ship().obj!.x - x, ship().obj!.z - z)).toBeGreaterThan(30);
+  expect(ship().obj).not.toBeNull();
+  expect(Math.hypot(ship().obj!.x - x, ship().obj!.z - z)).toBeGreaterThan(30);
 });
 
 test('no boat ever touches it', { timeout: 120_000 }, () => {
   const { game, ship } = open(1);
   let worst = Infinity;
   let seen = 0;
-  run(game, 170, () => {
+  run(game, 200, () => {
     const s = ship();
     if (!s.obj) return;
     if (s.v !== 0) seen += STEP;
@@ -188,25 +189,69 @@ test.each([1, 2, 5])('city %i: cars and people go aboard one after the other, an
   expect(waiting(game, b).sort()).toEqual(before.sort());
 });
 
-test('who is on the ramp falls when the ship is gone, and is not put back', { timeout: 120_000 }, () => {
+test.each([
+  ['people', 'ship'],
+  ['people', 'link span'],
+  ['cars', 'ship'],
+  ['cars', 'link span'],
+] as const)('%s on the ramp fall when the %s is gone, and are not put back', { timeout: 120_000 }, (who, what) => {
   const { game, ship, b } = open(2, 45, 30, 45, 1);
   const { boarding } = game.ferries;
-  const up = (): Mover[] => boarding.movers.filter((m) => m.on && m.obj.y > 1);
+  const up = (): Mover[] => boarding.movers.filter((m) => m.on && m.walks === (who === 'people') && m.obj.y > 0.5);
   run(game, 130, () => up().length > 0);
   const on = up();
   expect(on.length).toBeGreaterThan(0);
-  const things = on.map((m) => m.obj);
-  const s = ship();
-  game.world.destroy(s.obj!);
-  game.ferries.lose(s);
-  run(game, 0.1, () => {});
-  for (const o of things) expect(game.world.strays).toContain(o);
-  expect(up()).toEqual([]);
+  const height = (o: Obj): number => game.world.land.surface(o.x, o.z) + o.y;
+  const things = on.map((m) => ({ o: m.obj, key: m.obj.arch.key, look: m.obj.look, h: height(m.obj), y: m.obj.y }));
+  if (what === 'ship') {
+    const s = ship();
+    game.world.destroy(s.obj!);
+    game.ferries.lose(s);
+  } else game.world.destroy([...game.world.chunks.values()].flatMap((k) => k.objs).find((o) => o?.arch === ARCH.linkspan && Math.hypot(o.x - b.x, o.z - b.z) < 8)!);
+  // The whole game, because others see to it that nothing hangs in the air.
+  for (let t = 0; t < 6; t += STEP) {
+    game.update(STEP, 0, 0);
+    for (const q of things) {
+      if (q.o.state === State.Gone || q.o.arch.key !== q.key || q.o.look !== q.look) continue;
+      const h = height(q.o);
+      expect(q.h - h, `${q.key} falls, and does not jump`).toBeLessThan(0.45);
+      q.h = h;
+      q.y = q.o.y;
+    }
+  }
+  for (const q of things) expect(q.y, `${q.key} above the ground or the water`).toBeLessThan(0.6);
+  expect(boarding.movers.filter((m) => m.on)).toEqual([]);
   game.world.hidden = () => true;
-  const left = waiting(game, b).length;
   run(game, 2, () => {});
   for (const m of on) expect(game.world.lends(m.loan)).toBe(true);
-  expect(waiting(game, b).length).toBeGreaterThanOrEqual(left);
+});
+
+test('the hole takes a car on its way to the ship, and its place stays empty', { timeout: 120_000 }, () => {
+  const { game } = open(2, 45, 30, 45, 3);
+  const { boarding } = game.ferries;
+  const car = (): Mover | undefined => boarding.movers.find((m) => !m.walks && !m.on);
+  run(game, 130, () => car() !== undefined);
+  const m = car()!;
+  game.hole.x = m.obj.x;
+  game.hole.z = m.obj.z;
+  const before = game.counts.vehicles;
+  for (let t = 0; t < 3; t += STEP) game.update(STEP, 0, 0);
+  expect(game.counts.vehicles).toBeGreaterThan(before);
+  expect(boarding.movers).not.toContain(m);
+  expect([...game.world.missing()].some(([cx, cz, bits]) => chunkKey(cx, cz) === m.loan.key && (bits[m.loan.index >> 3]! & (1 << (m.loan.index & 7))) !== 0)).toBe(true);
+});
+
+test('who goes aboard when nobody looks any more is not lost', { timeout: 120_000 }, () => {
+  const { game, ship } = open(2, 45, 30, 45, 1);
+  const { boarding } = game.ferries;
+  run(game, 130, () => boarding.movers.some((m) => m.on));
+  const on = boarding.movers.filter((m) => m.on);
+  game.world.hidden = () => true;
+  run(game, 0.2, () => {}, 0.1, game.hole.x + 900);
+  expect(ship()?.obj ?? null).toBeNull();
+  const gone = [...game.world.missing()];
+  for (const { loan } of on) expect(gone.some(([cx, cz, bits]) => chunkKey(cx, cz) === loan.key && (bits[loan.index >> 3]! & (1 << (loan.index & 7))) !== 0)).toBe(false);
+  expect(boarding.movers.filter((m) => m.on)).toEqual([]);
 });
 
 test('without its link span the berth is closed, and a run that comes back remembers it', { timeout: 120_000 }, () => {

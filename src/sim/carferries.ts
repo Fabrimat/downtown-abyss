@@ -65,6 +65,8 @@ export class Ship {
   /** The end that sails ahead: 1 or -1. */
   way = 1;
   waited = 0;
+  /** The hole has it. */
+  lost = false;
 
   constructor(readonly route: Route) {
     this.crossing = { id: route.id, from: route.from.id, to: route.to.id, pts: route.pts };
@@ -80,6 +82,7 @@ export class CarFerries {
   /** How often one has cast off, and which was the last. */
   sailings = 0;
   sailed: Ship | null = null;
+  private readonly circles: Buoyed[] = [];
   private readonly berths = new Map<number, Berth>();
   private look = 0;
   private atX = Infinity;
@@ -132,6 +135,7 @@ export class CarFerries {
   /** The hole has it. Its route is closed for good, and the ramps fall into the water. */
   lose(s: Ship): void {
     this.timetable.loseShip(s.route.id);
+    s.lost = true;
     s.obj = null;
     s.flaps.forEach((f, k) => {
       if (f) this.world.abandon(f);
@@ -248,7 +252,12 @@ export class CarFerries {
     const sin = Math.sin(s.yaw) * s.way;
     const cos = Math.cos(s.yaw) * s.way;
     const to = HALF + (s.v !== 0 || s.left < 8 ? AHEAD : 0);
-    for (let a = -HALF + ROUND / 2; a < to; a += APART) wide.push({ x: o.x + sin * a, z: o.z + cos * a, r: ROUND });
+    for (let a = -HALF + ROUND / 2; a < to; a += APART) {
+      const c = (this.circles[wide.length] ??= { x: 0, z: 0, r: ROUND });
+      c.x = o.x + sin * a;
+      c.z = o.z + cos * a;
+      wide.push(c);
+    }
     if (s.v === 0) return;
     for (const q of this.world.strays) {
       if (q.y < -2 || q.state !== State.Still || q.arch.cat === 'people' || FLAT.has(q.arch.key)) continue;

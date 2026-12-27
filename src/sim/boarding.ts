@@ -49,6 +49,10 @@ export class Mover {
   rest: number;
   /** Has it been let on? */
   on = false;
+  /** The ship it goes aboard, once it has been let on. */
+  ship: Ship | null = null;
+  /** Metres per second downwards, or -1 while there is something below its feet. */
+  fall = -1;
 
   constructor(
     readonly obj: Obj,
@@ -99,7 +103,7 @@ export class Boarding {
   /** Has a ship to wait for somebody who is on the ramp? */
   waits(s: Ship): boolean {
     if (s.berth === null || s.left > OPEN) return false;
-    for (const m of this.movers) if (m.on && m.berth.id === s.berth && m.rest / (m.walks ? STEP : DRIVE) + SHUT + SPARE - 1 > s.left) return true;
+    for (const m of this.movers) if (m.ship === s && m.rest / (m.walks ? STEP : DRIVE) + SHUT + SPARE - 1 > s.left) return true;
     return false;
   }
 
@@ -114,15 +118,14 @@ export class Boarding {
     this.movers.sort((a, b) => a.rest - b.rest);
     for (let k = 0; k < this.movers.length; k++) {
       const m = this.movers[k]!;
-      const s = ships.find((q) => q.obj && q.berth === m.berth.id);
-      if (this.move(m, k, s, shut(m.berth.id), dt, env)) continue;
+      if (this.move(m, k, ships, shut, dt, env)) continue;
       this.movers.splice(k--, 1);
     }
   }
 
   /** Something has been eaten: its place in the city stays empty. */
   lose(m: Mover): void {
-    this.world.forfeit(m.loan);
+    if (m.fall < 0) this.world.forfeit(m.loan);
     this.movers.splice(this.movers.indexOf(m), 1);
   }
 
@@ -184,20 +187,34 @@ export class Boarding {
   }
 
   /** One step. False when it is no longer on its way. */
-  private move(m: Mover, k: number, s: Ship | undefined, shut: boolean, dt: number, env: Around): boolean {
+  private move(m: Mover, k: number, ships: readonly Ship[], shut: (id: number) => boolean, dt: number, env: Around): boolean {
     const o = m.obj;
-    const open = s !== undefined && !shut && s.ramp === 1 && s.left !== Infinity;
+    if (m.fall >= 0) return this.drop(m, dt);
+    const closed = shut(m.berth.id);
     const top = m.walks ? STEP : DRIVE;
-    const d = Math.hypot(o.x - env.x, o.z - env.z);
-    if (m.walks && d < env.r + 5 && this.startle(o)) {
+    // On the ramp there is only one way, and that is aboard.
+    if (m.walks && o.y < 0.05 && Math.hypot(o.x - env.x, o.z - env.z) < env.r + 5 && this.startle(o)) {
       this.world.forfeit(m.loan);
       return false;
     }
-    if (!m.on && m.rest - m.gate < 0.3 && open && (m.walks || s.left <= OPEN) && m.rest / top + SPARE < s.left - SHUT) m.on = true;
-    // The ship or the bridge to it is gone, and whoever was on it falls.
-    if (m.on && !open) {
+    if (!m.on && !closed && m.rest - m.gate < 0.3) {
+      for (const s of ships) {
+        if (!s.obj || s.berth !== m.berth.id || s.ramp < 1 || s.left === Infinity || (!m.walks && s.left > OPEN) || m.rest / top + SPARE >= s.left - SHUT) continue;
+        m.on = true;
+        m.ship = s;
+        break;
+      }
+    }
+    if (m.ship && (closed || m.ship.lost || (m.ship.obj && m.ship.berth !== m.berth.id))) {
+      // The ship or the bridge to it is gone, and whoever was on it falls.
       this.world.forfeit(m.loan);
-      this.world.abandon(o);
+      m.fall = 0;
+      return this.drop(m, dt);
+    }
+    if (m.ship && !m.ship.obj) {
+      // Nobody looks any more, and the ship is only a number again. They are aboard.
+      this.away.push({ loan: m.loan, berth: m.berth });
+      this.world.destroy(o);
       return false;
     }
     let to = m.on ? 0 : m.gate;
@@ -222,6 +239,27 @@ export class Boarding {
     }
     if (m.v > 0) this.put(m, dt);
     return true;
+  }
+
+  /** There is nothing below it any more. Down it goes, to the pier or the water. False when it has got there. */
+  private drop(m: Mover, dt: number): boolean {
+    const o = m.obj;
+    const { world } = this;
+    // Whatever is heavy falls into the water by the rules of the water.
+    if (!m.walks && world.land.ground(o.x, o.z) < WATER && world.open(o.x, o.z)) {
+      world.abandon(o);
+      return false;
+    }
+    m.fall += 9.8 * dt;
+    o.y = Math.max(0, o.y - m.fall * dt);
+    if (o.y > 0) {
+      world.stage.moved(o);
+      return true;
+    }
+    o.setYaw(Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy)));
+    world.stage.moved(o);
+    if (!m.walks || !this.startle(o)) world.abandon(o);
+    return false;
   }
 
   /** Where lanes meet: would it touch one of those who go first? The one in front of all never waits, so all get on. */
