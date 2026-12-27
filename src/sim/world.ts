@@ -1,6 +1,6 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
-import { BIRDS, type Archetype } from './archetypes';
+import { ARCH, BIRDS, type Archetype } from './archetypes';
 import { Act, HOLD, SEATED, cast, chill } from './folk';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
@@ -18,6 +18,7 @@ import { Solids } from './solids';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
 import type { Front } from './trades';
+import { Wires } from './wires';
 
 export const enum State {
   /** Standing in the city. */
@@ -157,6 +158,7 @@ export class World {
   private readonly easing: Obj[] = [];
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
+  readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
   private readonly lamps = new Map<number, { chunk: Chunk; item: number }>();
@@ -244,6 +246,23 @@ export class World {
     this.pool.push(o);
   }
 
+  /** Puts something else in the place of what stands there, as the same thing to the chunk. */
+  swap(chunk: Chunk, i: number, it: Item): void {
+    const o = chunk.objs[i];
+    if (!o) return;
+    this.solids.remove(o);
+    o.chunk = null;
+    o.index = -1;
+    o.state = State.Gone;
+    this.stage.removed(o);
+    this.pool.push(o);
+    const q = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+    q.chunk = chunk;
+    q.index = i;
+    chunk.objs[i] = q;
+    this.solids.add(q);
+  }
+
   /** Takes an object out of its chunk. The chunk remembers that it is gone. */
   detach(o: Obj): void {
     this.solids.remove(o);
@@ -267,6 +286,7 @@ export class World {
       o.chunk = null;
       o.index = -1;
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
+      if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
       return;
     }
     const s = this.strays.indexOf(o);
@@ -444,7 +464,8 @@ export class World {
         chunk.objs.push(null);
         continue;
       }
-      const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still, it.fronts);
+      const sag = it.hung ? this.wires.sag(it) : null;
+      const o = this.spawn(sag?.arch ?? it.arch, it.x, it.z, it.yaw + (sag?.turn ?? 0), it.sx, it.sy, it.sz, it.tint, State.Still, it.fronts);
       o.riders = it.riders ?? 0;
       // A bird comes right after its post. Without the post it is on the water.
       if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {

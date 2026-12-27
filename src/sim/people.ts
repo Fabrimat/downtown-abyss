@@ -58,6 +58,8 @@ export class Walker {
   /** Where a fall started. */
   fx = 0;
   fz = 0;
+  /** Seconds left in which others brake for them, whatever it takes: they have just got off a saddle. */
+  alit = 0;
   /** Crosses without looking. */
   heedless = false;
   /** Seconds spent looking for a gap in the traffic. */
@@ -123,6 +125,10 @@ class Toss {
 
 /** Most things that people have dropped and that lie around at once. */
 export const DROPPED = 16;
+/** Seconds that somebody who got off a saddle has to leave the road, how many of them the step off it takes, and how wide it is in metres. */
+export const ALIT = 5;
+const OFF = 0.35;
+const BESIDE = 0.65;
 /** Things smaller than this part of the hole cannot be seen, so they are not dropped either. */
 const SPECK = 0.0205;
 
@@ -148,6 +154,8 @@ const REACH = AHEAD[1] + BODY + 0.05;
 /** They look at the walls around them again after so many metres or seconds. */
 const STRIDE = 0.5;
 const GLANCE = 0.3;
+/** Half a side of what somebody in a fright can climb over. */
+const LOW = 0.4;
 /** People closer than this step apart, and how quickly. */
 const ELBOW = 0.56;
 const NUDGE = 1.6;
@@ -732,7 +740,7 @@ export class People {
     w.halt = null;
     w.deck = null;
     w.under = null;
-    w.bend = w.bent = w.lost = 0;
+    w.bend = w.bent = w.lost = w.alit = 0;
     w.seat = null;
     w.base = 0;
     w.dash = false;
@@ -751,7 +759,7 @@ export class People {
   }
 
   /** Someone who was standing around becomes a runner. */
-  startle(o: Obj, must = false): Walker | null {
+  startle(o: Obj, must = false, calm = false): Walker | null {
     // Whoever fell into the water does not run on it: out they go, to where it ends.
     const shore = this.wet(o.x, o.z) ? this.landing(o.x, o.z) : undefined;
     if (shore === null && !must) return null;
@@ -764,7 +772,8 @@ export class People {
     this.start(w, o);
     w.seat = this.world.solids.hit(o.x, o.z, BODY);
     w.speed = 1.5;
-    if (!shore) this.scare(w);
+    if (!shore && calm) this.walkOn(w);
+    else if (!shore) this.scare(w);
     else {
       w.mode = 'fly';
       o.act = Act.Fly;
@@ -1149,6 +1158,15 @@ export class People {
         }
       }
     }
+    // Hemmed in between a bench and a bin bag: in a fright one climbs over what is small.
+    if (runs) {
+      const large = walls.filter((t) => t.hw > LOW || t.hd > LOW);
+      for (let k = 0; large.length < walls.length && k <= 14; k++) {
+        const b = a + (k % 2 === 0 ? k : -k - 1) * 0.15;
+        const [x, z] = [o.x + Math.sin(b) * AHEAD[1], o.z + Math.cos(b) * AHEAD[1]];
+        if (dry(b) && large.every((t) => sunk(t, x, z, BODY) <= Math.max(0, sunk(t, o.x, o.z, BODY)))) return [Math.sin(b) * v, Math.cos(b) * v];
+      }
+    }
     return [0, 0];
   }
 
@@ -1397,6 +1415,16 @@ export class People {
   private step(w: Walker, dt: number, env: PeopleEnv, dx: number, dz: number, d: number): void {
     const o = w.obj;
     if (w.mode === 'fly') return this.fly(w, dt);
+    if (w.alit > 0 && w.mode !== 'down' && w.mode !== 'fallen') {
+      w.alit -= dt;
+      // Off the saddle first, on the side away from the kerb, where the vehicle does not fall. Then away from there.
+      if (w.alit > ALIT - OFF) {
+        o.x += (Math.cos(w.yaw) * BESIDE * dt) / OFF;
+        o.z -= (Math.sin(w.yaw) * BESIDE * dt) / OFF;
+        this.world.stage.moved(o);
+        return;
+      }
+    }
     if (w.mode === 'down') {
       w.timer -= dt;
       if (w.timer > 0) return;
@@ -1486,7 +1514,7 @@ export class People {
             return;
           }
         }
-      } else if (d > fear * 1.15 && w.timer <= 0 && !w.exposed && w.base === 0 && o.aid === AID.none && this.whim.chance(dt * 0.09)) {
+      } else if (d > fear * 1.15 && w.timer <= 0 && w.alit <= 0 && !w.exposed && w.base === 0 && o.aid === AID.none && this.whim.chance(dt * 0.09)) {
         w.mode = 'trip';
         w.timer = 0;
         o.act = Act.Trip;

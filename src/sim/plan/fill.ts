@@ -48,6 +48,8 @@ export interface Item {
   folk?: { act?: Act; role?: Role; held?: Held; day?: boolean };
   /** Businesses on the ground floor. */
   fronts?: readonly Front[];
+  /** A wire: the places at both ends where a mast holds it, as x and z in turn. */
+  hung?: readonly [number, number, number, number];
 }
 
 /** Where a business opens onto a street. */
