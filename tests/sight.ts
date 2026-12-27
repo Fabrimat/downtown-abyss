@@ -30,6 +30,8 @@ export interface Scene {
   hole: { x: number; z: number; r: number };
   /** Height of the land under the hole. */
   lift: number;
+  /** How large the opening is, see curtain.ts. */
+  need: number;
 }
 
 /** Share of the pixels that are left out of this spot, 0 to 1. */
@@ -233,7 +235,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     if (out.steps === 1) draw();
     const lift = world.land.surface(x, z);
     const eye = new Vector3(lens.x, lens.y, lens.z);
-    const at: Scene = { eye, hole: { x, z, r }, lift };
+    const at: Scene = { eye, hole: { x, z, r }, lift, need: curtain.need };
     /**
      * How much can be seen of a place behind everything on the way from the camera, how far away
      * the first solid thing is, and how much was cut out of whatever is most open.
