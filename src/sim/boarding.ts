@@ -57,8 +57,8 @@ const ROAD = -70;
 /** How many come ashore, at least and at most, and what they drive. */
 const CARS = [2, 4] as const;
 const FEW = [3, 6] as const;
-/** Seconds that one of their cars waits for the traffic at the end of the road. */
-const PATIENCE = 15;
+/** Seconds that one of their cars waits for the traffic at the end of the road: longer than all the lights of a crossing take. */
+const PATIENCE = 25;
 const DRIVEN = ['car', 'car', 'sedan', 'van'] as const;
 const PAINT = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99] as const;
 
