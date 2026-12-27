@@ -29,6 +29,8 @@ const SCENES: Scene[] = [
   { name: 'street', at: [28, 28], mass: 150, clock: 36 },
   { name: 'street-night', at: [28, 28], mass: 150, clock: 135 },
   { name: 'port', at: 'port', mass: 2500, clock: 40 },
+  { name: 'port-night', at: 'port', mass: 2500, clock: 135 },
+  { name: 'beach', at: 'beach', mass: 300, clock: 40, zoom: 0.8 },
   { name: 'winter', at: [-196, -588], mass: 500, clock: 30, season: 'winter' },
   { name: 'close', at: 'lights', by: [-17, -9], mass: 14, clock: 30, zoom: 0.55 },
   { name: 'phone', at: [28, 28], mass: 60, clock: 62, size: PHONE },
@@ -54,6 +56,10 @@ for (const s of SCENES) {
     const size = s.size ?? WIDE;
     const context = await browser.newContext({ viewport: size, deviceScaleFactor: s.size ? 2 : 1 });
     const page = await context.newPage();
+    // Each picture begins a run of its own, and never goes on with the one before it.
+    await page.addInitScript(() => {
+      if (location.protocol.startsWith('http')) localStorage.clear();
+    });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {

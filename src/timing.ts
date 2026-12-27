@@ -1,6 +1,7 @@
 /**
  * Keeps books about how long pictures take, and writes them up as a short report. Knows nothing
- * about the page: it gets numbers and gives back text.
+ * about the page: it gets numbers and gives back text. The report is in English in every language,
+ * because it is made to be sent to whoever works on the game. The settings say so.
  */
 
 /** What stays the same while a stretch of play is measured. Anything else begins a new stretch. */

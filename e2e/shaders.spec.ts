@@ -33,15 +33,21 @@ const CASES = [
 for (const [level, rich] of CASES) {
   const name = `${level}, ${rich ? 'rich' : 'plain'} light`;
   test(`every shader compiles and the picture survives a run, ${name}`, async ({ page }, info) => {
+    // Direct3D without a graphics card takes its time.
+    test.setTimeout(360_000);
     // A small picture: this is about compilers, and the strong levels are slow without a graphics card.
     await page.setViewportSize({ width: 640, height: 400 });
     const said: string[] = [];
     page.on('pageerror', (e) => said.push(e.message));
     page.on('console', (m) => {
       // Reading pixels back is slow, and some drivers say so. Nobody is harmed.
-      if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall')) said.push(m.text().slice(0, 4000));
+      // The machines of the tests have no loudspeakers either.
+      if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|AudioContext encountered an error from the audio device/.test(m.text())) said.push(m.text().slice(0, 4000));
     });
     await page.addInitScript(() => {
+      // Room between the pictures, or a slow machine never gets to answer what the test asks.
+      window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 400);
+      window.cancelAnimationFrame = (id) => window.clearTimeout(id);
       const programs: Program[] = ((window as unknown as Spied).programs = []);
       const gl = WebGL2RenderingContext.prototype;
       const link = gl.linkProgram;
@@ -89,17 +95,21 @@ for (const [level, rich] of CASES) {
     if (rich) await expect.poll(glow, { message: 'the rich light is on', timeout: 90_000 }).toBe('on');
     await page.waitForTimeout(2000);
     await look('title');
-    await page.getByRole('button', { name: t('title.start') }).click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as Spied).abyss.mode)).toBe('play');
+    // Without waiting for the button to stand still: that takes pictures, and each may take a second.
+    await page.getByRole('button', { name: t('title.start') }).dispatchEvent('click');
+    await expect.poll(() => page.evaluate(() => (window as unknown as Spied).abyss.mode), { timeout: 60_000 }).toBe('play');
+    // From here on only what is asked for is drawn. The run is long, the pictures of it are few.
+    await page.evaluate(() => void (window.requestAnimationFrame = () => 0));
     for (let k = 0; k < 5; k++) {
       await page.evaluate((night) => {
         const { abyss } = window as unknown as Spied;
         if (night) abyss.game.time = 135;
-        abyss.advance(2);
+        abyss.advance(2, 1 / 30, false);
+        abyss.advance(0.1);
         abyss.game.gulp();
-        abyss.advance(0.3);
+        abyss.advance(0.2);
       }, k === 3);
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(100);
     }
     expect.soft(await page.evaluate(() => (window as unknown as Spied).abyss.game.people.count), 'somebody to draw').toBeGreaterThan(0);
     expect.soft(await glow()).toBe(rich ? 'on' : 'off');

@@ -873,7 +873,11 @@ async function boot(): Promise<void> {
   const applySettings = (): void => {
     const s = save.settings;
     void measure(s.meter);
-    if (rich() && view.glow !== 'on') log.trial = true;
+    // Another level brings other programs, so it is on trial again.
+    if (rich() && (view.glow !== 'on' || view.quality !== level())) {
+      log.trial = true;
+      proven = 0;
+    }
     view.enrich(rich());
     sound.volumes(s);
     view.shakeOn = s.shake;

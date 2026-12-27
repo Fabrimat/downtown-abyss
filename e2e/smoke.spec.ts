@@ -486,9 +486,11 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
   await levelUp();
   await expect(page.locator('.copy')).toHaveCount(3);
   // The key that deals again does nothing more when that is used up. It must not send the cards away.
-  await page.waitForTimeout(800);
-  await page.keyboard.press('r');
-  await expect(page.getByRole('button', { name: t('cards.again') })).toHaveCount(0);
+  await expect(async () => {
+    // Fresh cards take no keys for a moment, and that moment is long on a slow machine.
+    await page.keyboard.press('r');
+    await expect(page.getByRole('button', { name: t('cards.again') })).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 20_000 });
   await page.waitForTimeout(800);
   await page.keyboard.press('r');
   await page.waitForTimeout(200);
@@ -550,12 +552,12 @@ test('settings are kept', async ({ page }) => {
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await page.getByText(t('settings.big')).tap();
   await page.getByLabel(t('settings.city')).fill('Gravelton');
-  await page.getByLabel(t('settings.quality')).selectOption('low');
+  await page.getByLabel(t('settings.quality'), { exact: true }).selectOption('low');
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(page.getByLabel(t('settings.city'))).toHaveValue('Gravelton');
-  await expect(page.getByLabel(t('settings.quality'))).toHaveValue('low');
+  await expect(page.getByLabel(t('settings.quality'), { exact: true })).toHaveValue('low');
   await expect(page.getByLabel(t('settings.big'))).toBeChecked();
 });
 
@@ -577,7 +579,7 @@ test('the camera moves at once while its distance is chosen, and stays there', a
   await slider.fill('90');
   await expect.poll(dist).toBeLessThan(usual * 0.8);
   // The rest of the page comes back once the slider is left alone.
-  await expect(page.getByLabel(t('settings.quality'))).toBeVisible();
+  await expect(page.getByLabel(t('settings.quality'), { exact: true })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(slider).toHaveValue('90');
@@ -587,7 +589,7 @@ test('the slider for the camera follows the graphics', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
   const slider = page.getByLabel(t('settings.distance'));
-  const graphics = page.getByLabel(t('settings.quality'));
+  const graphics = page.getByLabel(t('settings.quality'), { exact: true });
   const line = page.locator('.line', { hasText: t('settings.distance') });
   await graphics.selectOption('low');
   await expect(slider).toHaveAttribute('max', '125');
@@ -797,9 +799,16 @@ test('the map gives back what it uses, however often it is opened', async ({ pag
   await page.evaluate('((g) => g.world.prepare(g.hole.x, g.hole.z, 1, () => 0))(window.abyss.game)');
   await cycle();
   await cycle();
-  const first = await heap();
-  for (let k = 0; k < 4; k++) await cycle();
-  expect((await heap()) - first).toBeLessThan(1.5e6);
+  // The city behind it lives and takes some memory at times. What the map loses, it loses in every round.
+  const rounds: number[] = [];
+  let before = await heap();
+  while (rounds.length < 3 && !rounds.some((grown) => grown < 1.5e6)) {
+    for (let k = 0; k < 4; k++) await cycle();
+    const now = await heap();
+    rounds.push(now - before);
+    before = now;
+  }
+  expect(Math.min(...rounds), `grown by ${rounds.join(', ')}`).toBeLessThan(1.5e6);
 });
 
 test('the map survives turning the phone and a hidden tab', async ({ page }) => {

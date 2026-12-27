@@ -1,9 +1,12 @@
 /** A small display of how long pictures take, for those who want to know. Loaded only when it is switched on. */
+import { t } from './lang';
 import { rendererName } from './picture';
+import type { QualityLevel } from './render/quality';
 import { Timing, type Scene } from './timing';
 import { BUILD_LABEL } from './update';
 
 export interface Reading extends Scene {
+  level: QualityLevel['name'];
   /** Pixels of the canvas per pixel of the page. */
   ratio: number;
   calls: number;
@@ -103,8 +106,12 @@ export class Meter {
     this.worst = Math.max(this.worst, dt);
     if (this.sum < 1) return;
     const mean = (this.sum / this.frames) * 1000;
-    const card = this.busyFrames ? `, card ${(this.busy / this.busyFrames).toFixed(1)} ms` : '';
-    this.box.textContent = `${mean.toFixed(1)} ms${card}, worst ${(this.worst * 1000).toFixed(1)} ms, ${Math.round(1000 / mean)} per second\n${r.level}, ${r.light} light, ${r.width} x ${r.height} (ratio ${r.ratio.toFixed(2)})\n${r.calls} draw calls, ${Math.round(r.triangles / 1000)}k triangles\n${this.card.slice(0, 90)}`;
+    const tenth = (v: number): number => Math.round(v * 10) / 10;
+    const lines = [t('settings.meter_times', { ms: tenth(mean), worst: tenth(this.worst * 1000), n: Math.round(1000 / mean) })];
+    if (this.busyFrames) lines.push(t('settings.meter_card', { ms: tenth(this.busy / this.busyFrames) }));
+    lines.push(`${t(`settings.quality_${r.level}`)}${r.light === 'rich' ? `, ${t('settings.rich')}` : ''}, ${r.width} x ${r.height}`);
+    lines.push(t('settings.meter_work', { calls: r.calls, triangles: Math.round(r.triangles / 1000) * 1000 }), this.card.slice(0, 90));
+    this.box.textContent = lines.join('\n');
     this.sum = this.frames = this.worst = this.busy = this.busyFrames = 0;
   }
 

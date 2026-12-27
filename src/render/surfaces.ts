@@ -3,7 +3,7 @@
  * see lustre.ts. It takes the shaders of materials.ts and puts a better light into them: the same
  * colours and shapes, but paint shines, windows mirror the sky and roofs have tiles.
  */
-import { BufferAttribute, Matrix4, type BufferGeometry, type Material, type WebGLProgramParametersWithUniforms } from 'three';
+import { BufferAttribute, Matrix4, ShaderMaterial, type BufferGeometry, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Category } from '../sim/archetypes';
 import { WATER } from '../sim/terrain';
 import { climate } from './season';
@@ -225,7 +225,9 @@ const LIT = /* glsl */ `
   vec3 f0 = mix(vec3(.03), albedo * .9 + .05, stuff.y);
   float nv = max(dot(m, v), 0.);
   float edge_ = pow(1. - nv, 3.);
-  vec3 shown = mirror(f0, rough, nv) * (1. - .7 * coat) + coat * coat * vec3(mix(.085, .25, glassy) + .5 * edge_);
+  // Panes and puddles mirror more than varnish does.
+  float clear_ = max(glassy, pool_);
+  vec3 shown = mirror(f0, rough, nv) * (1. - .7 * coat) + coat * coat * vec3(mix(.045, .25, clear_) + mix(.32, .5, clear_) * edge_);
   // What is mirrored does not reach the paint below, and on pale paint the eye hardly sees it.
   float pale = smoothstep(.25, .8, dot(albedo, vec3(.3, .59, .11))) * (1. - glassy) * coat;
   shown *= 1. - .6 * pale;
@@ -244,7 +246,7 @@ const LIT = /* glsl */ `
       sum += town.rgb * town.a * pool_ * (.3 + .6 * edge_);
     }
   #endif
-  sum += seen_ * mix(1., grey_ * grey_ * 1.5, coat * (1. - uNight)) * shown * open * mix(1., .34, uNight);
+  sum += seen_ * mix(1., min(grey_ * grey_ * 1.5, mix(.8, 1.6, clear_)), coat * (1. - uNight)) * shown * open * mix(1., .34, uNight);
   sum += sun * lit * glint(m, v, l, max(mix(rough, .14, coat), .14)) * mix(f0, vec3(.4), coat) * .5;
   sum += lamps * coat * .5;
   reflectedLight.directDiffuse = sum;
@@ -589,12 +591,21 @@ export function dress(m: Material, taps: number, town: boolean): void {
   m.needsUpdate = true;
 }
 
-/** Back to the plain light. */
+/**
+ * Back to the plain light. three.js keeps one set of uniforms per material, the one of the program
+ * made last, also when it takes an older program from the shelf. So a plain program that is made from
+ * now on brings the uniforms of the rich ones along, or they would come back without their light.
+ */
 export function undress(m: Material): void {
   const old = plain.get(m);
   if (!old) return;
   m.onBeforeCompile = old.onBeforeCompile;
   m.customProgramCacheKey = old.customProgramCacheKey;
-  plain.delete(m);
+  if (!(m instanceof ShaderMaterial) && nameOf(m) in DRESS) {
+    m.onBeforeCompile = (s, renderer) => {
+      old.onBeforeCompile.call(m, s, renderer);
+      Object.assign(s.uniforms, shared, climate, light);
+    };
+  }
   m.needsUpdate = true;
 }
