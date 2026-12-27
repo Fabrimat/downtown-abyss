@@ -18,9 +18,9 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires', 'snowmen', 'cranes', 'towels', 'catch',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch',
   // Which ones, one bit for each
-  'seasons',
+  'seasons', 'kitchens',
   // Done once is done
   'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse',
 ] as const;
@@ -75,6 +75,11 @@ type Entry = [id: string, name: string, goal: string, steps: readonly number[], 
 
 const ONE = [1] as const;
 const HOUR = 3600;
+const bitsOf = (n: number): number => {
+  let k = 0;
+  for (let m = n; m > 0; m = Math.floor(m / 2)) k += m % 2;
+  return k;
+};
 const eaten = (c: Category) => (t: Tally): number => t.swallowed[c];
 
 const LIST: Record<Group, readonly Entry[]> = {
@@ -99,6 +104,7 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['ferry', 'Commuter service', 'Swallow a ferry with people on board', ONE, 'Replacement buses have been ordered.', 'ferry'],
     ['cranes', 'Heavy lifting', 'Swallow # container cranes', [1, 10, 50], 'Nothing was dropped.', 'cranes'],
     ['catch', 'Catch of the day', 'Swallow # nets, lobster pots and boxes of fish', [10, 100, 500], 'The quota was not mentioned.', 'catch'],
+    ['menu', 'Tasting menu', 'Swallow # different kinds of restaurant', [3, 8, 15], 'The compliments never reached the chef.', (t) => bitsOf(t.feats.n.kitchens)],
     ['trio', 'Emergency contact', 'Swallow an ambulance, a police car and a fire engine in one run', ONE, 'Please hold the line.', 'trio'],
     ['civic', 'Company property', 'Swallow # vehicles and tools of the Department', [1, 25, 250], 'Please return the keys.', eaten('civic')],
   ],
@@ -110,6 +116,7 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['towels', 'Reserved seating', 'Swallow # beach towels, parasols and deck chairs', [5, 50, 300], 'The towel was there first.', 'towels'],
     ['farm', 'Harvest festival', 'Swallow 100 crops, bales and stacks in one run', [100], 'Yield: total.', 'crops'],
     ['camp', 'Quiet hours', 'Swallow a tent at night', ONE, 'Checkout was at ten.', 'camp'],
+    ['campers', 'Pitch closed', 'Swallow # motorhomes, camper vans and caravans', [3, 40, 250], 'Deposit withheld.', 'campers'],
     ['far', 'Business trip', 'Get 3 km away from where the run began', ONE, 'Mileage claimed.', 'far'],
     ['seasons', 'All year round', 'Be open in # different seasons', [2, 4], 'The opening hours now fill a calendar.', (t) => [0, 1, 2, 3].filter((k) => t.feats.n.seasons & (1 << k)).length],
     ['skate', 'Figure skating', 'Slide # across frozen lakes in one run', [100, 500], 'Artistic impression: a hole.', 'skated', 'metres'],

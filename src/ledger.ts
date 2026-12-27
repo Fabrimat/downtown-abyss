@@ -3,6 +3,7 @@ import { settle, type Feat, type Grant } from './permits';
 import type { Save } from './save';
 import type { Landing, Lid, SiegeEvent } from './sim/airlift';
 import type { ArchKey } from './sim/archetypes';
+import { KITCHENS } from './sim/eateries';
 import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
 import type { Service } from './sim/services';
@@ -86,7 +87,7 @@ export class Ledger {
       }
       this.best('night', ++this.bites);
       if (key === 'lamp') this.best('lamps', ++this.lamps);
-      if (key === 'tent') this.best('camp', 1);
+      if (key === 'tent' || key === 'bigtent') this.best('camp', 1);
     }
     if (CROPS.has(key)) this.best('crops', ++this.crops);
     if (BOATS.has(key)) this.add('boats');
@@ -95,6 +96,9 @@ export class Ledger {
     if (key === 'gantry') this.add('cranes');
     if (key === 'lighthouse') this.best('lighthouse', 1);
     if (CATCH.has(key)) this.add('catch');
+    if (key === 'motorhome' || key === 'campervan' || key === 'caravan') this.add('campers');
+    const kitchen = KITCHENS.indexOf(key);
+    if (kitchen >= 0) this.save.feats.n.kitchens |= 1 << kitchen;
     if (TOWELS.has(key)) this.add('towels');
     if (key === 'ferry' && people > 0) this.best('ferry', 1);
     if (key === 'bus' && people >= 12) this.best('bus', 1);

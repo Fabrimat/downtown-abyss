@@ -35,6 +35,8 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   meadow: [30, 0.01, 2],
   forest: [70, 0.01, 2],
   mountain: [30, 0.04, 2],
+  food: [90, 0.02, 0.5],
+  camping: [30, 0.03, 2],
 };
 const SIZES = [
   ['the smallest hole', 0, 0.8],
@@ -55,13 +57,13 @@ describe('no area is ever empty', () => {
       list.push(cutter.cut(cx, cz));
     };
     for (let cx = -36; cx < 36; cx += 3) for (let cz = -36; cz < 36; cz += 3) look(cx, cz);
-    // Beaches are narrow, and fishing villages small.
+    // Beaches are narrow, and fishing villages and camp sites small.
     for (let i = -3; i <= 3; i++) {
       for (let j = -3; j <= 3; j++) {
         const f = plan.face(i, j);
         for (const b of f.net.blocks) {
           const area = f.area.get(b.id);
-          if (area !== 'beach' && area !== 'fishing') continue;
+          if (area !== 'beach' && area !== 'fishing' && area !== 'camping') continue;
           const [x, z] = centroid(b.pts);
           look(Math.floor(x / CH), Math.floor(z / CH));
           for (const { line, ahead } of b.ring) {

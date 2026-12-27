@@ -7,9 +7,12 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { Act, type Held, type Role } from '../folk';
 import type { Area } from './face';
+import { eatery, food } from './eats';
 import { camp, field, meadow, settle } from './farm';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
+import { pitches } from './pitches';
+import type { Pad } from './plot';
 import { REACH_OUT, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
@@ -56,6 +59,7 @@ const WALLS: Partial<Record<Area, readonly number[]>> = {
   village: [0xf3ead3, 0xe6d3b0, 0xf0e4d4, 0xd9b48c, 0xc9b9a6],
   fishing: [0xb5473c, 0x2f6f8f, 0xf0c04a, 0xf2efe6, 0x4a7f6a, 0xd98a4e],
   beach: [0xe4574c, 0x2f8f9d, 0xf4b942, 0xf2efe6, 0x6fae9a, 0xf2a7b8],
+  food: [0xf6e3c0, 0xf2c4a4, 0xf4d58a, 0xcfe0d2, 0xf3ece0, 0xe9b7a2],
 };
 
 interface Box {
@@ -88,9 +92,11 @@ function keep(l: Line): number {
 export class Lot {
   readonly out: Item[] = [];
   readonly boxes: Box[] = [];
+  /** Ground that is not the same as the rest of the block. */
+  readonly pads: Pad[] = [];
   readonly rng: Rng;
   readonly walls: readonly number[];
-  private readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
+  readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
   readonly x0: number;
   readonly z0: number;
   readonly x1: number;
@@ -131,6 +137,11 @@ export class Lot {
       const n = s.ahead ? s.line.a : s.line.b;
       if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: TURN + WALK + 0.2 });
     }
+  }
+
+  /** How far buildings keep from the middle of a line. */
+  inset(line: Line): number {
+    return keep(line);
   }
 
   /** How close to the water of its quays one may build from now on. */
@@ -238,7 +249,8 @@ function touch(a: Box, x: number, z: number, ux: number, uz: number, hw: number,
 /** A row of buildings along all streets. */
 function row(l: Lot, pick: () => [ArchKey, number, number, number, number], set: () => number, gap: () => number): void {
   l.front((place, left) => {
-    const [key, sx, sy, sz, tint] = pick();
+    const kitchen = eatery(l.rng, l.area);
+    const [key, sx, sy, sz, tint] = kitchen ? [kitchen, 1, 1, 1, l.rng.pick(l.walls)] : pick();
     const a = ARCH[key];
     const w = a.w * sx;
     if (w > left + 4) return left;
@@ -565,7 +577,7 @@ function beach(l: Lot): void {
 }
 
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null): { items: Item[]; boxes: readonly Box[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null): { items: Item[]; boxes: readonly Box[]; pads: readonly Pad[] } {
   const l = new Lot(b, area, seed, obstacles);
   if (b.area > 500) {
     // Before anything is sown.
@@ -580,10 +592,12 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     else if (area === 'park') park(l);
     else if (area === 'fields') field(l);
     else if (area === 'meadow') meadow(l);
+    else if (area === 'food') food(l);
+    else if (area === 'camping' && !pitches(l)) meadow(l);
     settle(l);
     settleIn(l.out, area, seed);
   }
-  return { items: l.out, boxes: l.boxes };
+  return { items: l.out, boxes: l.boxes, pads: l.pads };
 }
 
 /** Trees and other wild things, for one cell of the ground. Null where nothing grows. */
@@ -604,6 +618,10 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
       if (r < 0.3) return ['tree', 0.8 + 0.5 * s, tint(LEAVES_OLD)];
       if (r < 0.38) return ['pine', 0.7 + 0.5 * s, tint(PINES)];
       return r < 0.5 ? ['bush', 0.7 + 0.7 * s, tint(LEAVES)] : null;
+    case 'camping':
+      if (r < 0.34) return ['pine', 0.75 + 0.6 * s, tint(PINES)];
+      if (r < 0.5) return ['tree', 0.8 + 0.4 * s, tint(LEAVES)];
+      return r < 0.66 ? ['bush', 0.7 + 0.6 * s, tint(LEAVES)] : null;
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];

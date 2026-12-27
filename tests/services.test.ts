@@ -170,12 +170,13 @@ test('vehicles do not drive through each other, however urgent it is', { timeout
       for (const c of on) {
         if (!c.duty) continue;
         driven += DT;
-        const deep = Math.max(0, ...on.map((o) => (o === c ? 0 : overlap(c, o))));
+        const other = on.reduce<Car | null>((most, o) => (o !== c && overlap(c, o) > (most ? overlap(c, most) : 0) ? o : most), null);
+        const deep = other ? overlap(c, other) : 0;
         // Mirrors may touch when a truck stands beside a siren in the middle of the road.
         if (deep > 0.6) touching += DT;
         if (deep > worst) {
           worst = deep;
-          where = `city ${seed} at ${t.toFixed(1)} s`;
+          where = `city ${seed} at ${t.toFixed(1)} s: ${[c, other!].map((o) => `${o.obj.arch.key} v ${o.v.toFixed(1)} side ${o.side.toFixed(1)} turn ${o.turn} crash ${o.crash.toFixed(1)} at ${o.obj.x.toFixed(1)}, ${o.obj.z.toFixed(1)} to ${o.yaw.toFixed(2)}`).join(' and ')}`;
         }
       }
     }

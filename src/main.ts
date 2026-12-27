@@ -17,6 +17,7 @@ import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks } from './sim/game';
 import type { MutationId } from './sim/mutations';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
+import { signOf } from './sim/eateries';
 import { WATER } from './sim/terrain';
 import { CityMap, type Goal } from './ui/map';
 import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SEASON_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
@@ -123,6 +124,8 @@ function boot(): void {
       if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
         ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${(points / mult).toLocaleString('en')} x${mult}` : `+${points.toLocaleString('en')}`, big);
       }
+      const sign = signOf(o.arch.key, o.x, o.z);
+      if (sign && view.project(h.x, h.r * 0.4, h.z + h.r, spot)) ui.pop(spot.x, spot.y + 10, `${sign}: closed`, true);
       if (big) buzz(18);
       else if (ratio > 0.25) buzz(7);
     },

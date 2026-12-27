@@ -217,7 +217,7 @@ describe('Operation Cork', () => {
 
 test('a gulp sends cement back to the mixer', () => {
   // In every third city no mixer ever comes by. In this one it does soon.
-  const { game, log } = start(2, false, 6);
+  const { game, log } = start(2, false, 1);
   const back = play(
     game,
     2,

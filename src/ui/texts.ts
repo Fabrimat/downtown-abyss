@@ -29,6 +29,8 @@ export const DISTRICT_TEXT: Record<Area, [title: string, note: string]> = {
   shore: ['The shore', 'Mind the edge. It minds you'],
   beach: ['The beach', 'Sand gets everywhere. So do you'],
   fishing: ['Fishing village', 'The catch of the day is the village'],
+  food: ['Food quarter', 'Eat where the locals eat. Then the locals'],
+  camping: ['Camp site', 'Quiet hours from ten. Pitches from one bite'],
   water: ['Open water', 'Deeper than you, so far'],
 };
 

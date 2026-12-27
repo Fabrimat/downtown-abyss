@@ -36,6 +36,8 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   harbour: [0, 0.8, 0.1],
   industrial: [0, 0, 0],
   mountain: [0.5, 0, 0.6],
+  food: [0.1, 0, 0],
+  camping: [0.9, 0.1, 0.1],
 };
 
 /** Seconds between two looks at the city. */

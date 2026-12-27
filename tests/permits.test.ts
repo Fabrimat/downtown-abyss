@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { Ledger } from '../src/ledger';
 import { LOOKS } from '../src/looks';
+import { KITCHENS } from '../src/sim/eateries';
 import { ALL_STAMPS, PERMITS, VISITS, countStamps, goalText, settle, type Grant } from '../src/permits';
 import { defaultSave, parseSave, recordRun, type Save } from '../src/save';
 import type { Lid } from '../src/sim/airlift';
@@ -176,6 +177,8 @@ const EARN: Record<string, (d: Desk) => void> = {
   cranes: (d) => d.eat('gantry', 50),
   lighthouse: (d) => d.eat('lighthouse'),
   towels: (d) => (['towel', 'parasol', 'deckchair'] as const).forEach((k) => d.eat(k, 100)),
+  menu: (d) => KITCHENS.slice(0, 15).forEach((k) => d.eat(k)),
+  campers: (d) => (['motorhome', 'campervan', 'caravan'] as const).forEach((k) => d.eat(k, 84)),
   catch: (d) => (['nets', 'netrack', 'pots', 'fishbox'] as const).forEach((k) => d.eat(k, 125)),
   trio: (d) => (['ambulance', 'police', 'engine'] as const).forEach((k) => d.eat(k)),
   fires: (d) => times(50, () => d.ledger.doused('hole')),

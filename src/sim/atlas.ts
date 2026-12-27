@@ -39,6 +39,8 @@ export interface Sheet {
   contours: number[];
   names: Name[];
   stations: [x: number, z: number][];
+  /** Restaurants of the food quarters, by name. */
+  signs: { x: number; z: number; name: string }[];
   /** The bus line of the face, one way after the other, and where its stops are: x and z in turn. */
   bus: { tint: number; ways: Pts[]; stops: number[] } | null;
 }
@@ -150,7 +152,7 @@ export class Survey {
   }
 
   private *draw(f: Face): Generator<undefined, Sheet> {
-    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], bus: null };
+    const out: Sheet = { bounds: f.bounds, areas: [], lines: [], contours: [], names: [], stations: [], signs: [], bus: null };
     const sum = new Map<Area, { size: number; x: number; z: number }>();
     let high: [number, number, number, number] | null = null;
     for (const b of f.net.blocks) {
@@ -195,6 +197,11 @@ export class Survey {
       const waits = l.layout?.decks.filter((d) => d.waits) ?? [];
       const [x, z] = along(l.pts, waits.length > 0 ? waits.reduce((s, d) => s + d.s, 0) / waits.length : l.length / 2);
       out.stations.push([x, z]);
+    }
+    for (const b of f.net.blocks) {
+      if (f.area.get(b.id) !== 'food') continue;
+      yield;
+      out.signs.push(...this.cutter.signs(b, 'food'));
     }
     const route = routeOf(this.plan, f);
     if (route) {
@@ -253,6 +260,22 @@ export class Survey {
 
 /** What there is to eat in each district. */
 export const FARE: Record<Area, readonly (readonly [key: ArchKey, label: string])[]> = {
+  food: [
+    ['menuboard', 'menu boards'],
+    ['table', 'cafe tables'],
+    ['beertable', 'long tables'],
+    ['gelateria', 'ice cream parlours'],
+    ['pizzeria', 'pizzerias'],
+    ['trattoria', 'trattorias'],
+  ],
+  camping: [
+    ['powerpost', 'power posts'],
+    ['deckchair', 'deck chairs'],
+    ['awning', 'awnings'],
+    ['tent', 'tents'],
+    ['motorhome', 'motorhomes'],
+    ['washhouse', 'wash houses'],
+  ],
   suburbs: [
     ['bin', 'litter bins'],
     ['person', 'people'],

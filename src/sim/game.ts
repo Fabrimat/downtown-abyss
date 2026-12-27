@@ -1,7 +1,8 @@
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash } from '../core/rng';
-import { ARCH, MENU, type ArchKey, type Category } from './archetypes';
+import { ARCH, MENU, type ArchKey, type Archetype, type Category } from './archetypes';
+import { DISH } from './eateries';
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
@@ -878,6 +879,9 @@ export class Game {
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a.cat === 'buildings') this.services.collapse(o);
+    const dish = DISH[a.key];
+    if (dish) this.serve(ARCH[dish], h.x, h.z, h.r);
+    if (a === ARCH.gasbottle) this.pop(o.x, o.z);
     meal = organs.swallowed(o, ratio, people) || meal;
     this.hooks.swallowed(o, points, mult, ratio, people);
     if (meal) {
@@ -901,6 +905,29 @@ export class Game {
       news = next.label;
     }
     if (news) this.hooks.menu(news);
+  }
+
+  /** The kitchen has sent something up: what it sold flies out and lands around the hole. */
+  private serve(dish: Archetype, x: number, z: number, r: number): void {
+    const from = this.rng.range(0, 6.283);
+    for (let k = 0; k < 5; k++) {
+      const a = from + k * 1.257;
+      const [dx, dz] = [Math.cos(a), Math.sin(a)];
+      const o = this.world.spawn(dish, x + dx * (r + 0.6), z + dz * (r + 0.6), a, 1, 1, 1, 0xffffff, State.Still);
+      if (!this.claim(o, dx * this.rng.range(2, 5), dz * this.rng.range(2, 5), null, 0, this.rng.range(7, 11))) this.world.destroy(o);
+    }
+  }
+
+  /** One gas bottle goes, and those beside it jump. */
+  private pop(x: number, z: number): void {
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        for (const q of this.world.chunkAt(x + i * 7, z + j * 7)?.objs ?? []) {
+          if (!q || q.arch !== ARCH.gasbottle || q.state !== State.Still || Math.hypot(q.x - x, q.z - z) > 7) continue;
+          this.claim(q, (x - q.x) * 0.6, (z - q.z) * 0.6, null, 0, this.rng.range(5, 10));
+        }
+      }
+    }
   }
 
   feed(points: number): void {

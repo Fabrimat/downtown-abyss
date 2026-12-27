@@ -53,6 +53,8 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   beach: [SURFACE.loose, [SAND, 0xe6d3a0]],
   fishing: [SURFACE.cobble, [0xc9bda3, 0xc2b79f]],
   mountain: [SURFACE.wild, [0x86a95f]],
+  food: [SURFACE.cobble, [0xdcc3a0, 0xd6b995, 0xe0c9a8]],
+  camping: [SURFACE.grass, [0x86b45e, 0x7fae5a]],
 };
 
 export class Painter {
@@ -262,6 +264,12 @@ export function paintBlock(g: Painter, b: Block, area: Area): void {
     if (rivers.length > 0) g.squares(piece, LAYER.block, surface, colour, low);
     else g.piece(piece, LAYER.block, surface, colour);
   }
+}
+
+/** Lanes, yards and lawns of a place that is laid out as a whole. */
+export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; over: boolean }[]): void {
+  g.deck = false;
+  for (const p of pads) g.piece(p.pts, p.over ? LAYER.yard : LAYER.river, p.surface, p.colour);
 }
 
 /** Is there a town around, with pavements, crossings and lights? */

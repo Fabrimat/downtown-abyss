@@ -10,8 +10,9 @@ import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
 import type { Area, Face } from './face';
+import { signOf } from '../eateries';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
-import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
+import { Painter, paintBlock, paintPads, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { COURT, forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
@@ -100,6 +101,8 @@ class Shelf<T> {
 }
 
 type Filled = ReturnType<typeof fillBlock>;
+/** Areas with lanes and yards of their own. */
+const LAID: ReadonlySet<Area> = new Set<Area>(['camping']);
 
 const NONE: ReturnType<typeof stopsOn> = [];
 
@@ -173,6 +176,14 @@ export class Cutter {
       for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
       return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null);
     });
+  }
+
+  /** Whatever in a block has a name over its door. */
+  *signs(b: Block, area: Area): Generator<{ x: number; z: number; name: string }> {
+    for (const it of this.fill(b, area).items) {
+      const name = signOf(it.arch.key, it.x, it.z);
+      if (name) yield { x: it.x, z: it.z, name };
+    }
   }
 
   /** What stands along a line. */
@@ -268,6 +279,7 @@ export class Cutter {
 
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
+    for (const { block, area } of blocks) if (LAID.has(area)) paintPads(g, this.fill(block, area).pads);
     for (const l of near) {
       if (ROADS[l.kind]) {
         this.junction(l.a);
