@@ -6,7 +6,9 @@
 import { expect, test } from '@playwright/test';
 
 interface Hook {
-  game: { time: number; hole: { x: number; z: number; r: number } };
+  mode: string;
+  advance(seconds: number, dt?: number, draw?: boolean): void;
+  game: { time: number; score: number; hole: { x: number; z: number; r: number } };
   view: { project(x: number, y: number, z: number, out: { x: number; y: number }): boolean };
 }
 
@@ -40,6 +42,83 @@ const SAVE = {
   feats: { mutations: ['legs', 'dish', 'lungs'] },
 };
 
+/** Runs in the page. What is in the way, or cannot be reached. */
+function trouble(small: boolean): string[] {
+  const { game, view } = (window as never as { abyss: Hook }).abyss;
+  const { x, z, r } = game.hole;
+  const at = { x: 0, y: 0 };
+  const edge = { x: 0, y: 0 };
+  view.project(x, 0, z, at);
+  view.project(x + r, 0, z, edge);
+  const wide = edge.x - at.x;
+  const out: string[] = [];
+  for (const e of document.querySelectorAll('.title .paper, .title .dossier, .title .logo')) {
+    const b = e.getBoundingClientRect();
+    const name = e.className;
+    if (b.left < 0 || b.right > innerWidth + 0.5) out.push(`off the screen: ${name}`);
+    // The hole is flatter than wide, seen from the side.
+    if (at.x + wide > b.left && at.x - wide < b.right && at.y + wide * 0.8 > b.top && at.y - wide * 0.8 < b.bottom) out.push(`on the hole: ${name}`);
+  }
+  const go = document.querySelector('.title .primary')!.getBoundingClientRect();
+  if (go.bottom > innerHeight || go.top < 0) out.push('the way in is out of sight');
+  for (const e of document.querySelectorAll('.title .mode, .title .left')) {
+    const b = e.getBoundingClientRect();
+    if (b.bottom > go.top + 1) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
+  }
+  // On the smallest screens one has to scroll to the files.
+  if (!small) {
+    for (const e of document.querySelectorAll('.title .dossier')) {
+      const b = e.getBoundingClientRect();
+      if (b.bottom > innerHeight) out.push(`below the screen by ${Math.round(b.bottom - innerHeight)}: ${e.textContent}`);
+    }
+  }
+  return out;
+}
+
+for (const screen of ['phone', 'side']) {
+  test(`the first visit, a run that was left, and the pages before a run, ${screen}`, async ({ browser }) => {
+    const { width, height, scale = 1 } = SCREENS[screen]!;
+    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: true, isMobile: true });
+    const page = await context.newPage();
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    const shot = async (name: string): Promise<void> => {
+      if (shots) await page.screenshot({ path: `shots/title-${screen}-${name}.png` });
+    };
+    const primary = page.locator('.title .primary');
+    await page.goto('./?debug&nosw&fixed=low&seed=7&lang=en');
+    await expect(page.locator('.pitch')).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(2500);
+    await shot('first');
+    expect(await page.evaluate(trouble, false)).toEqual([]);
+    await page.locator('.title .city').tap();
+    await expect(page.locator('#city-name')).toBeFocused();
+    await page.locator('#city-name').fill('Lower Subsidence-on-Sea');
+    await shot('city');
+    await page.locator('#city-name').press('Enter');
+    await expect(page.locator('.title .city small')).toHaveText('Lower Subsidence-on-Sea');
+    await primary.tap();
+    await expect.poll(() => page.evaluate(() => (window as never as { abyss: Hook }).abyss.mode)).toBe('play');
+    await page.evaluate(() => {
+      const { abyss } = window as never as { abyss: Hook };
+      abyss.advance(12, 1 / 30, false);
+      abyss.game.score = 48_310;
+    });
+    await page.reload();
+    await expect(page.locator('.title .left')).toBeVisible({ timeout: 60_000 });
+    await page.waitForTimeout(2500);
+    await shot('left');
+    expect(await page.evaluate(trouble, false)).toEqual([]);
+    await page.locator('.title .anew').tap();
+    await expect(page.locator('.ask .modes')).toBeVisible();
+    await shot('anew');
+    const box = (await page.locator('.ask .primary').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    expect(errors).toEqual([]);
+    await context.close();
+  });
+}
+
 for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
   for (const scene of pick('SCENE', shots ? Object.keys(SCENES) : ['day', 'news'])) {
     for (const lang of pick('TONGUE', ['en', 'it'])) {
@@ -56,37 +135,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
         if (clock) await page.evaluate((at) => ((window as never as { abyss: Hook }).abyss.game.time = at), clock);
         await page.waitForTimeout(2500);
-        const found = await page.evaluate((small) => {
-          const { game, view } = (window as never as { abyss: Hook }).abyss;
-          const { x, z, r } = game.hole;
-          const at = { x: 0, y: 0 };
-          const edge = { x: 0, y: 0 };
-          view.project(x, 0, z, at);
-          view.project(x + r, 0, z, edge);
-          const wide = edge.x - at.x;
-          const out: string[] = [];
-          for (const e of document.querySelectorAll('.title .paper, .title .dossier, .title .logo')) {
-            const b = e.getBoundingClientRect();
-            const name = e.className;
-            if (b.left < 0 || b.right > innerWidth + 0.5) out.push(`off the screen: ${name}`);
-            // The hole is flatter than wide, seen from the side.
-            if (at.x + wide > b.left && at.x - wide < b.right && at.y + wide * 0.8 > b.top && at.y - wide * 0.8 < b.bottom) out.push(`on the hole: ${name}`);
-          }
-          const go = document.querySelector('.title .primary')!.getBoundingClientRect();
-          if (go.bottom > innerHeight || go.top < 0) out.push('the way in is out of sight');
-          for (const e of document.querySelectorAll('.title .mode')) {
-            const b = e.getBoundingClientRect();
-            if (b.bottom > go.top + 1) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
-          }
-          // On the smallest screens one has to scroll to the files.
-          if (!small) {
-            for (const e of document.querySelectorAll('.title .dossier')) {
-              const b = e.getBoundingClientRect();
-              if (b.bottom > innerHeight) out.push(`below the screen by ${Math.round(b.bottom - innerHeight)}: ${e.textContent}`);
-            }
-          }
-          return out;
-        }, big);
+        const found = await page.evaluate(trouble, big);
         if (shots) await page.screenshot({ path: `shots/title-${screen}-${scene}-${lang}.png` });
         expect(found).toEqual([]);
         const slip = page.locator('.news');
