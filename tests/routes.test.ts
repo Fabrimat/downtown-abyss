@@ -15,7 +15,22 @@ function routes(world: World): Route[] {
   return [...all.values()].slice(0, 4);
 }
 
-test.for([1, 2, 5])('city %i', { timeout: 180_000 }, (seed) => {
+test.for([1, 2, 3, 5, 7, 8])('city %i: a berth has one ferry, and a landing is only there for one', { timeout: 60_000 }, (seed) => {
+  const { macro } = new World(seed).plan;
+  const calls = new Map<number, Set<number>>();
+  const berths = new Map<number, boolean>();
+  for (let x = -5600; x <= 5600; x += 800) {
+    for (let z = -5600; z <= 5600; z += 800) {
+      for (const r of macro.routes(x, z)) for (const b of [r.from, r.to]) calls.set(b.id, (calls.get(b.id) ?? new Set()).add(r.id));
+      if (Math.max(Math.abs(x), Math.abs(z)) <= 3200) for (const b of macro.berths(x, z)) berths.set(b.id, b.landing);
+    }
+  }
+  expect(calls.size).toBeGreaterThan(0);
+  expect([...calls].filter(([, r]) => r.size > 1).map(([b]) => b)).toEqual([]);
+  expect([...berths].filter(([b, landing]) => landing && !calls.has(b)).map(([b]) => b)).toEqual([]);
+});
+
+test.for([1, 2, 5])('city %i',{ timeout: 180_000 }, (seed) => {
   const world = new World(seed);
   const found = routes(world);
   expect(found.length).toBeGreaterThan(0);
