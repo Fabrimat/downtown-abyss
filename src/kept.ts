@@ -2,7 +2,7 @@
  * The run that was left, kept on the device until somebody comes back to it. It stands beside the
  * save, which only holds its summary. The rules are in docs/saving.md.
  */
-import { FILED, MAX_RECORDS, WORLD,recordRun, type Mark, type RunSummary, type Save } from './save';
+import { FILED, MAX_RECORDS, WORLD, recordRun, type Mark, type RunSummary, type Save } from './save';
 import type { Shelf } from './shelf';
 import { RUN_FORMAT, parseFrozen, type Frozen } from './sim/frozen';
 

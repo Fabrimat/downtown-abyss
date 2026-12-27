@@ -417,7 +417,8 @@ function boot(): void {
   const newGame = (opts: Pick<GameOptions, 'seed' | 'relaxed' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
     shown = planned();
-    game = new Game({ ...opts, stage: view.stage, hooks, season: shown, cards: save.settings.cards, density: level().density });
+    const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
+    game = new Game({ ...opts, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.lens.wish = distance();
     view.reset(game);

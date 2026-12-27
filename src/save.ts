@@ -287,7 +287,8 @@ export function storeSave(shelf: Shelf, save: Save, now = Date.now()): boolean {
     written.set(save, as);
     save.settingsMark = { device: save.device, at: now, n: save.settingsMark.n + 1 };
   }
-  const raw = JSON.stringify(save);
+  // The way it is read again. Otherwise a window that only opens writes the same in another order, and looks newer.
+  const raw = JSON.stringify(parseSave(JSON.stringify(save)));
   if (!shelf.write(SAVE_KEY, raw)) return false;
   known.set(save, raw);
   return true;

@@ -165,6 +165,8 @@ export interface GameOptions {
   relaxed?: boolean;
   /** Off: no mutation is ever offered. Can be changed during the run. */
   cards?: boolean;
+  /** Shuffles the cards. Without it they depend on the city alone, and every run in it gets the same ones. */
+  shuffle?: number;
   /** Season at the start. Long runs pass on to the next one. */
   season?: Season;
   /** A run that was put away. It decides about everything above, apart from the density. */
@@ -326,7 +328,7 @@ export class Game {
     this.hooks = opts.hooks ?? NO_HOOKS;
     this.density = opts.density ?? 1;
     this.rng = new Rng(hash(opts.seed, 99));
-    this.dealer = new Rng(hash(opts.seed, 95));
+    this.dealer = new Rng(hash(opts.seed, 95, opts.shuffle ?? 0));
     const rng = this.rng;
     this.world = new World(opts.seed, opts.stage ?? NULL_STAGE);
     this.plan = this.world.plan;

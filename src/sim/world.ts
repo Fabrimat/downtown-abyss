@@ -132,7 +132,6 @@ const STRIDE = 10;
  */
 const AHEAD = 1700;
 
-
 export class World {
   /** What the player can see. Nothing comes or goes in there. */
   readonly lens: Lens;

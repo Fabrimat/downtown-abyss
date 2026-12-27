@@ -170,6 +170,23 @@ describe('a run that is put away', () => {
     }
   });
 
+  test('a mass beyond all sense does not hold up the page', () => {
+    const from = parseFrozen({ ...frozen, mass: 1e308 }, WORLD)!;
+    const began = performance.now();
+    const back = new Game({ seed: from.seed, from });
+    expect(performance.now() - began).toBeLessThan(5000);
+    expect(Number.isFinite(back.hole.r)).toBe(true);
+  });
+
+  test('another run in the same city is dealt other cards', () => {
+    const hand = (shuffle: number): string => {
+      const g = new Game({ seed: 4, mass: massFor(5), shuffle });
+      return Array.from({ length: 6 }, () => (g as unknown as { dealer: { next(): number } }).dealer.next()).join();
+    };
+    expect(hand(1)).toBe(hand(1));
+    expect(hand(1)).not.toBe(hand(2));
+  });
+
   test('cannot ask for more memory than a run needs', () => {
     const empty = (n: number, bytes: number): string => packTaken(Array.from({ length: n }, (_, k) => [k, 0, new Uint8Array(bytes)] as const));
     expect(parseFrozen({ ...frozen, taken: empty(600, 60) }, WORLD)).not.toBeNull();
@@ -274,6 +291,9 @@ describe('on the device', () => {
     two.open = summary('a');
     storeSave(shelf, two);
     expect([overtaken(shelf, one), overtaken(shelf, two)]).toEqual([true, false]);
+    // A window that only opens writes what it has read, also while a run is on.
+    storeSave(shelf, loadSave(shelf));
+    expect(overtaken(shelf, two)).toBe(false);
     // Without room, or with the storage emptied, there is nothing newer.
     shelf.room = 0;
     two.totals.runs++;

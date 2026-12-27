@@ -127,10 +127,12 @@ export function unpackTaken(text: string): Taken[] {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const NUMBERS = ['world', 'seed', 'year', 'time', 'x', 'z', 'startX', 'startZ', 'farthest', 'mass', 'level', 'hunger', 'closing', 'score', 'attention', 'truce', 'wave', 'meals', 'downs', 'corks', 'plugs', 'aboard', 'biggestNeed', 'menu', 'without', 'rerolls', 'gifts', 'pantry', 'spare'] as const;
-/** These have no end. Mass neither: the radius flattens out, so 18 m are 2 million already. */
+/** Far beyond any hole. The levels are counted one by one, so a mass without an end would hold up the page. */
+const HEAVIEST = 1e15;
+/** These may be large. Mass too: the radius flattens out, so 18 m are 2 million already. */
 const LARGE: ReadonlySet<string> = new Set(['seed', 'score', 'time', 'mass']);
 const SIGNED: ReadonlySet<string> = new Set(['seed', 'year', 'x', 'z', 'startX', 'startZ']);
-const FLAGS =['relaxed', 'cards', 'siege', 'pure', 'gifted'] as const;
+const FLAGS = ['relaxed', 'cards', 'siege', 'pure', 'gifted'] as const;
 
 /** Reads a kept run. Null when anything about it is not as it should be: a half right run is worse than none. */
 export function parseFrozen(v: unknown, world: number): Frozen | null {
@@ -152,5 +154,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return f as unknown as Frozen;
+  return { ...(f as unknown as Frozen), mass: Math.min(f['mass'] as number, HEAVIEST) };
 }
