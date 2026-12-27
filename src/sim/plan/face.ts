@@ -3,7 +3,8 @@
  * then streets, by splitting blocks until they have the size their district likes.
  */
 import { Rng, hash, hash01 } from '../../core/rng';
-import { M, RAIL_OFF, type Link, type Macro, type Site } from './macro';
+import { M, RAIL_OFF, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
+import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { CURVE, onward } from './rails';
 import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
@@ -118,6 +119,12 @@ export class FaceBuilder {
   private readonly points = new Set<Node>();
   /** Where the road up a mountain ends. */
   private summit: Node | null = null;
+  /** The border at which a container terminal begins, and the line where a harbour ends. */
+  private wharf = -1;
+  private readonly docks = new Set<number>();
+  private end: Line | null = null;
+  /** Roads that end where a ferry lands. */
+  private readonly quays = new Set<Line>();
   /** Lines made here. */
   private readonly own = new Set<Line>();
 
@@ -246,9 +253,16 @@ export class FaceBuilder {
         // The road along the coast.
         const s0 = this.slot(this.borders[p]!, 'bank');
         const s1 = this.slot(this.borders[q]!, 'bank');
-        if (s0 && s1 && this.attempt < PLAIN) this.along(base, seaRight ? -40 : 40, s0, s1, 'street');
+        const large = quay > 0 ? [p, q].find((k) => this.large(k)) : undefined;
+        if (large !== undefined) this.landside(large, large === p ? base : reversed(base), seaRight === (large === p) ? -40 : 40, large === p ? q : p);
+        else if (s0 && s1 && this.attempt < PLAIN) this.along(base, seaRight ? -40 : 40, s0, s1, 'street');
         // The harbour ends where its quay does.
-        if (quay > 0) for (const [k, e] of [[p, a], [q, b]] as const) if (this.borders[k]!.link.port) this.close(e, quay - 3);
+        if (quay > 0) for (const [k, e] of [[p, a], [q, b]] as const) if (this.borders[k]!.link.port) {
+          const end = this.close(e, (k === large ? WHARF.quay : quay) - 3, k === large ? WHARF.deep + 20 : 70);
+          if (k === large) this.end = end;
+        }
+        if (large !== undefined) this.wharf = large;
+        if (quay > 0) for (const [k, e] of [[p, a], [q, b]] as const) this.landing(k, e);
       });
       for (const l of made) wet.push(() => this.area.set((seaRight ? l.right! : l.left!).id, 'water'));
     });
@@ -256,12 +270,137 @@ export class FaceBuilder {
     for (const f of shores) f();
   }
 
-  /** Divides the land behind the shore, `s` metres along the quay that begins at `e`, up to the road along the coast. */
-  private close(e: readonly number[], s: number): void {
+  /** Does a container terminal begin at border k and lie in this face? */
+  private large(k: number): boolean {
+    return (k === 0 || k === 3) && this.borders[k]!.link.large;
+  }
+
+  /** The ferry pier at border k, if it lies in this face. */
+  private ferry(k: number): Jetty | null {
+    const { link } = this.borders[k]!;
+    const p = this.macro.pier(link);
+    // The face of site a lies on side 1 of a link to the east, and on side -1 of one to the south.
+    const own = k === 0 || k === 3;
+    return p?.side === (own !== link.south ? 1 : -1) ? p.jetty : null;
+  }
+
+  /**
+   * The road to a ferry, from the one along the coast. It ends in a turning circle on the pier, and from there to the
+   * edge the cars wait. `e` is the coast at border k. A landing outside of a harbour also gets a quay of its own here.
+   */
+  private landing(k: number, e: readonly number[]): void {
+    const jetty = this.ferry(k);
+    if (!jetty) return;
+    const { net } = this;
+    const { mid, wide, stop } = jetty;
+    const at = this.ground(k);
+    if (jetty === LANDING && !this.close(e, STRAIGHT - 6, 70)) return void this.failed.push(`landing: ${net.why}`);
+    const [sx, sz] = at(mid, 40);
+    const [ex, ez] = at(mid + wide / 2, -stop);
+    const node = (kind: LineKind, x: number, z: number, keep: number): Node | null => {
+      const l = net.lines.find((c) => c.kind === kind && away(c.pts, x, z) < 1);
+      if (!l) return null;
+      let s = 0;
+      let best = Infinity;
+      for (let t = 0; t <= l.length; t += 0.5) {
+        const [px, pz] = along(l.pts, t);
+        const d = dist(px, pz, x, z);
+        if (d >= best) continue;
+        best = d;
+        s = t;
+      }
+      return s < keep || s > l.length - keep ? null : net.insert(l, s);
+    };
+    const start = node('street', sx, sz, 20);
+    const end = start && node('shore', ex, ez, 2);
+    const [tx, tz] = at(mid, -stop);
+    const made = end && net.draw([start.x, start.z, tx, tz, end.x, end.z], start, end, 'street', STREET, 1, undefined, 1);
+    if (!made || made.length !== 1 || !this.shorten(made[0]!, end, wide / 2)) return void this.failed.push(`ferry: ${net.why}`);
+    const [road] = made as [Line];
+    road.open = false;
+    this.quays.add(road);
+    // In a town the harbour is one already. A terminal may also lie at a small place, see classify.
+    if (jetty !== LANDING && this.macro.density(sx, sz) > 0.4) return;
+    for (const [o, v] of [[mid - 12, 20], [mid + 12, 20], [mid, -stop - 30]] as const) {
+      const [x, z] = at(o, v);
+      const b = net.blocks.find((c) => inside(c.pts, x, z));
+      if (!b) continue;
+      this.area.set(b.id, 'harbour');
+      this.docks.add(b.id);
+    }
+  }
+
+  /** A place on the shore at border k: metres along the quay, and from there inland. The last two are the directions of both. */
+  private ground(k: number): (o: number, v: number) => [number, number, number, number, number, number] {
+    const { link } = this.borders[k]!;
+    const [x, z, dx, dz] = this.inward(k, link.coast);
+    const [, , fx, fz] = along(link.pts, link.coast);
+    const [ex, ez] = link.a.sea ? [-fx, -fz] : [fx, fz];
+    return (o, v) => [x + dx * o - ex * v, z + dz * o - ez * v, dx, dz, -ex, -ez];
+  }
+
+  /** The road along the land side of a terminal, and from its end along the coast to the next border. `base` is the coast from border k on. */
+  private landside(k: number, base: Pts, by: number, other: number): void {
+    const from = this.slot(this.borders[k]!, 'gate')!;
+    const to = this.slot(this.borders[other]!, 'bank')!;
+    const at = this.ground(k);
+    const { quay, deep } = WHARF;
+    const { link } = this.borders[k]!;
+    const [gx, gz, hx, hz] = this.inward(k, link.coast - deep);
+    const [bx, bz] = at(110, deep);
+    const [cx, cz, dx, dz] = at(quay + 14, deep);
+    // The link may bend on its way to the coast.
+    let path = join(curve(gx, gz, hx, hz, bx, bz, dx, dz, 0.9), [bx, bz, cx, cz]);
+    const total = lengthOf(base);
+    const s = quay + 14 + deep * 1.3;
+    if (s < total - 90) {
+      // Back to the coast in a long bend, and on beside it.
+      const rest = offset(slice(base, s, total), by);
+      const [ex, ez, fx, fz] = along(rest, 0);
+      path = join(join(path, curve(cx, cz, dx, dz, ex, ez, fx, fz, 1)), rest.slice(0, -4));
+      path.push(to.x, to.z);
+    } else {
+      const far = this.borders[other]!.link;
+      const [ex, ez, fx, fz] = this.inward(other, far.coast + (far.a.sea ? 40 : -40));
+      path = join(path, curve(cx, cz, dx, dz, ex, ez, -fx, -fz, 1));
+    }
+    const made = this.net.draw(path, from, to, 'street', STREET);
+    if (!made) this.failed.push(`land side: ${this.net.why}`);
+  }
+
+  /** The siding of the terminal, from the junction of the railways to its buffers beside the containers. */
+  private siding(k: number, hub: Node): void {
+    const at = this.ground(k);
+    const { quay, deep, siding, rail } = WHARF;
+    const { ux, uz } = this.corner;
+    const [dx, dz] = k === 0 ? [ux, uz] : [-uz, ux];
+    const [ax, az, ox, oz, ix, iz] = at(rail, siding + CURVE);
+    const [bx, bz] = at(rail + CURVE, siding);
+    const [cx, cz] = at(rail, siding);
+    const [ex, ez] = at(quay + 10, siding);
+    const bend = curve(hub.x, hub.z, dx, dz, ax, az, -ix, -iz, 1);
+    const path = join(join(bend, quarter(ax, az, bx, bz, cx, cz, 16)), [bx, bz, bx + ox * 100, bz + oz * 100, ex, ez]);
+    const made = this.net.draw(path, hub, null, 'rail', RAIL_WIDTH, 1, (l) => l === this.end);
+    const last = made?.[made.length - 1];
+    if (!last || deep < siding || !this.end || !(last.b.lines.includes(this.end) || last.b === this.end.a || last.b === this.end.b)) return void this.failed.push(`siding: ${this.net.why}`);
+    if (!this.shorten(last, last.b, BUFFERS)) this.failed.push('siding buffers');
+    for (const l of made) l.open = false;
+    // All of it belongs to the terminal, and no street divides it.
+    for (const v of [siding - 60, siding + 40]) {
+      const [x, z] = at(quay * 0.6, v);
+      const b = this.net.blocks.find((c) => inside(c.pts, x, z));
+      if (!b) continue;
+      this.area.set(b.id, 'harbour');
+      this.docks.add(b.id);
+    }
+  }
+
+  /** Divides the land behind the shore, `s` metres along the quay that begins at `e`, up to the road behind it. */
+  private close(e: readonly number[], s: number, deep: number): Line | null {
     const x = e[0]! + e[2]! * s;
     const z = e[1]! + e[3]! * s;
     const l = this.net.lines.find((c) => c.kind === 'shore' && away(c.pts, x, z) < 0.5);
-    if (!l) return;
+    if (!l) return null;
     let at = 0;
     let best = Infinity;
     for (let k = 0; k < l.length; k++) {
@@ -271,19 +410,19 @@ export class FaceBuilder {
       best = d;
       at = k;
     }
-    if (at < 12 || at > l.length - 12) return;
+    if (at < 12 || at > l.length - 12) return null;
     const land = this.area.get(l.right?.id ?? -1) === 'water' ? l.left : l.right;
-    if (!land) return;
+    if (!land) return null;
     for (const f of [1, -1]) {
       const [nx, nz] = [-e[3]! * f, e[2]! * f];
       if (!inside(land.pts, x + nx * 6, z + nz * 6)) continue;
-      const hit = this.net.meet(land, [x + nx * 2, z + nz * 2, x + nx * 70, z + nz * 70], 0);
-      if (!hit || !ROADS[hit.side.line.kind] || !hit.side.line.open || Math.min(hit.s, hit.side.line.length - hit.s) < 20) return;
+      const hit = this.net.meet(land, [x + nx * 2, z + nz * 2, x + nx * deep, z + nz * deep], 0);
+      if (!hit || !ROADS[hit.side.line.kind] || !hit.side.line.open || Math.min(hit.s, hit.side.line.length - hit.s) < 20) return null;
       const from = this.net.insert(l, at);
       const to = this.net.insert(hit.side.line, hit.s);
-      this.net.split(land, from, to, [from.x, from.z, to.x, to.z], 'edge', 0);
-      return;
+      return this.net.split(land, from, to, [from.x, from.z, to.x, to.z], 'edge', 0)[0];
     }
+    return null;
   }
 
   /** Looking into the face along the coast from border k: is the sea on the right? */
@@ -297,27 +436,33 @@ export class FaceBuilder {
   private coastline(p: number, q: number, a: number[], b: number[], sea: number, layer: number, quay: number): [Pts, Pts] {
     const first = this.borders[p]!.link.port && quay > 0;
     const last = this.borders[q]!.link.port && quay > 0;
-    const s: Pts = first ? [a[0]!, a[1]!, a[0]! + a[2]! * quay, a[1]! + a[3]! * quay] : [a[0]!, a[1]!];
-    const e: Pts = last ? [b[0]! + b[2]! * quay, b[1]! + b[3]! * quay, b[0]!, b[1]!] : [b[0]!, b[1]!];
+    const alone = (k: number): boolean => quay > 0 && this.ferry(k) === LANDING;
+    const long = (k: number): number => (this.large(k) ? WHARF.quay : alone(k) ? STRAIGHT : quay);
+    const s: Pts = first || alone(p) ? [a[0]!, a[1]!, a[0]! + a[2]! * long(p), a[1]! + a[3]! * long(p)] : [a[0]!, a[1]!];
+    const e: Pts = last || alone(q) ? [b[0]! + b[2]! * long(q), b[1]! + b[3]! * long(q), b[0]!, b[1]!] : [b[0]!, b[1]!];
     const n = s.length;
     // Bays and headlands first. The road follows those, the water also has smaller ones.
     const bays = this.wander(curve(s[n - 2]!, s[n - 1]!, a[2]!, a[3]!, e[0]!, e[1]!, -b[2]!, -b[3]!, 1), 52, layer, 210);
     const mid = this.wander(bays, 9, layer + 5, 34);
     const base = join(join(s, bays), e);
-    // Two piers on every stretch of quay.
-    const piers = (l: Pts, from: number): Pts => {
+    // Two piers on every stretch of quay, and one at a landing.
+    const piers = (l: Pts, all: readonly number[], wide: number, far: number): Pts => {
       const [x, z] = l as [number, number];
       const d = dist(x, z, l[2]!, l[3]!);
       const ux = (l[2]! - x) / d;
       const uz = (l[3]! - z) / d;
       const out: Pts = [x, z];
-      for (const t of [from, from + 130]) {
-        for (const [u, v] of [[t, 0], [t, 96], [t + 54, 96], [t + 54, 0]] as const) out.push(x + ux * u - uz * v * sea, z + uz * u + ux * v * sea);
+      for (const t of all) {
+        for (const [u, v] of [[t, 0], [t, far], [t + wide, far], [t + wide, 0]] as const) out.push(x + ux * u - uz * v * sea, z + uz * u + ux * v * sea);
       }
       out.push(l[2]!, l[3]!);
       return out;
     };
-    return [base, join(join(first ? piers(s, 46) : s, mid), last ? piers(e, 70) : e)];
+    // Large ships lie at the quay itself.
+    const { mid: m, wide, out: far } = LANDING;
+    const one = alone(p) ? piers(s, [m - wide / 2], wide, far) : first && !this.large(p) ? piers(s, [46, 176], 54, 96) : s;
+    const two = alone(q) ? piers(e, [STRAIGHT - m - wide / 2], wide, far) : last && !this.large(q) ? piers(e, [70, 200], 54, 96) : e;
+    return [base, join(join(one, mid), two)];
   }
 
   /** A road beside something, from node to node. */
@@ -521,6 +666,7 @@ export class FaceBuilder {
     };
     arm(north.link, east);
     arm(west.link, south);
+    if (this.wharf >= 0) this.siding(this.wharf, hub);
     for (const [p, q] of macro.hub(i, j).curves) this.bend(hub, p, q);
     // Where the curves have taken over, the way to the middle is given up.
     for (const n of this.points) {
@@ -706,7 +852,7 @@ export class FaceBuilder {
       const l = todo.pop()!;
       if (!ROADS[l.kind]) continue;
       const end = loose(l.b) ? l.b : loose(l.a) ? l.a : null;
-      if (!end || end === this.summit) continue;
+      if (!end || end === this.summit || this.quays.has(l)) continue;
       if (needed(l.left, l) || needed(l.right, l)) {
         let by = 0;
         for (const q of end.lines) if (q !== l) by = Math.max(by, q.half + (q.kind === 'river' ? 30 : q.kind === 'shore' || q.kind === 'open' ? 24 : 13));
@@ -908,7 +1054,7 @@ export class FaceBuilder {
     let best = 0;
     for (const b of this.net.blocks) {
       const area = this.area.get(b.id);
-      if (!area || area === 'water' || area === 'shore' || area === 'mountain' || b.area < 3000) continue;
+      if (!area || area === 'water' || area === 'shore' || area === 'mountain' || b.area < 3000 || this.docks.has(b.id)) continue;
       yield;
       const spot = widest(b);
       if (spot.r < ROOMY) continue;

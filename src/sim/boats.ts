@@ -15,7 +15,7 @@ import { clamp, damp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH, BIRDS, FLAT, type ArchKey } from './archetypes';
 import { OFFING, wetAt, type Wet } from './plan/afloat';
-import { CROSSING, type Berth } from './plan/port';
+import { CROSSING, type Mooring } from './plan/port';
 import { CH, WATER } from './terrain';
 import { State, type Chunk, type Obj, type World } from './world';
 
@@ -169,7 +169,7 @@ export class Boats {
   ferry: Boat | null = null;
   /** How often it has left its berth. */
   sailings = 0;
-  private berth: Berth | null = null;
+  private berth: Mooring | null = null;
   private leg: 'in' | 'stay' | 'astern' | 'about' | 'out' = 'stay';
   private way = 0;
   /** What comes after it has turned. */

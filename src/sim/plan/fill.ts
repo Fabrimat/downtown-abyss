@@ -10,7 +10,8 @@ import type { Area } from './face';
 import { camp, field, meadow, settle } from './farm';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
-import { REACH_OUT, type Port } from './port';
+import { LANDING } from './ferries';
+import { REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
@@ -110,7 +111,7 @@ export class Lot {
     const own = Math.floor(block.id / 16384);
     for (const { line, ahead } of block.ring) {
       for (const l of (ahead ? line.a : line.b).lines) {
-        if ((l.kind === 'river' || l.kind === 'shore') && Math.floor(l.id / 16384) === own && l.left !== block && l.right !== block) this.limits.push({ pts: l.pts, keep: keep(l) });
+        if ((l.kind === 'river' || l.kind === 'shore') && Math.floor(l.id / 16384) === own && l.left !== block && l.right !== block) this.limits.push({ pts: l.pts, keep: keep(l), shore: l.kind === 'shore' });
       }
     }
     let x0 = Infinity;
@@ -132,6 +133,11 @@ export class Lot {
       const n = s.ahead ? s.line.a : s.line.b;
       if (turning(n)) this.limits.push({ pts: [n.x, n.z, n.x + 0.1, n.z], keep: TURN + WALK + 0.2 });
     }
+  }
+
+  /** Keeps a strip free from now on, `by` metres to both sides of a line. */
+  spare(pts: Pts, by: number): void {
+    this.limits.push({ pts, keep: by });
   }
 
   /** How close to the water of its quays one may build from now on. */
@@ -389,7 +395,16 @@ function pier(l: Lot, port: Port): void {
 
 function yards(l: Lot, port: Port | null): void {
   const { rng } = l;
-  if (port) pier(l, port);
+  if (port) {
+    pier(l, port);
+    // Where the cars wait for the ferry nothing else has a place.
+    l.spare(port.apron, 13);
+    if (port.quay.jetty === LANDING) return void l.scatter('tree', 4, LEAVES, 0.7, 1);
+  }
+  const [mx, mz] = centroid(l.block.pts);
+  const large = port !== null && wharf(port.quay, mx, mz);
+  // Nothing else in front of the stacks, not even a crate.
+  if (large) l.hem(STRIP);
   row(
     l,
     () => {
@@ -407,6 +422,12 @@ function yards(l: Lot, port: Port | null): void {
     l.scatter('silo', Math.round(rng.range(0, 2) * n), [0xd9dde0, 0xe8e2d2], 0.8, 1.1, 0.6);
     l.scatter('chimney', Math.round(rng.range(0.2, 0.9) * n), [0xc77b5a, 0xd8cdb5], 0.8, 1.1, 0.6);
     l.scatter('billboard', rng.int(2), [0xf0b63c, 0x3f8f86]);
+  }
+  if (large) {
+    // Its containers stand in their rows already, and the aisles stay free.
+    l.scatter('pallet', 12, WHITE);
+    l.scatter('barrel', 12, [0x2f7fa8, 0xd9574a, 0xe0a52e]);
+    return;
   }
   // Containers in straight rows, square to the longest street.
   let long = l.block.ring[0]!.line;
