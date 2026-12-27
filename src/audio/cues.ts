@@ -142,6 +142,8 @@ export const CUES = {
   neigh: cue('beast', -12, 3, 1.5, { vary: 1 }),
   // Now and then, somewhere around.
   bird: cue('place', -20, 1, 2, { vary: 1.2, sway: 3 }),
+  cricket: cue('place', -26, 1, 1.5, { vary: 1, sway: 3 }),
+  crow: cue('place', -23, 1, 4, { vary: 1, sway: 3 }),
   owl: cue('place', -16, 1, 8),
   gull: cue('place', -21, 1, 5, { sway: 3 }),
   ship: cue('place', -18, 1, 25, { vary: 0.3 }),
@@ -277,6 +279,9 @@ export interface Scene {
   traffic: number;
   /** Height of the view: wind and distance come in as the hole grows. */
   height: number;
+  /** Wind of the season, and how much a cover of snow swallows. */
+  gusts: number;
+  snow: number;
 }
 
 export const LAYERS = ['base', 'calm', 'size', 'danger', 'night'] as const;
@@ -307,11 +312,11 @@ interface Bed {
 
 /** Ambience that is always there, more or less of it. A new area is one more line. */
 export const BEDS = {
-  city: { gain: -21, when: (s) => (0.35 + 0.65 * s.traffic) * (1 - 0.45 * s.night) },
+  city: { gain: -21, when: (s) => (0.35 + 0.65 * s.traffic) * (1 - 0.45 * s.night) * (1 - 0.4 * s.snow) },
   crowd: { gain: -23, when: (s) => s.people * (1 - 0.7 * s.night) * (1 - 0.6 * s.height) },
-  wind: { gain: -23, when: (s) => 0.15 + 0.85 * s.height },
+  wind: { gain: -23, when: (s) => Math.min(1, 0.15 + 0.85 * s.height + 0.45 * s.gusts) },
   water: { gain: -22, when: (s) => s.water * (1 - 0.5 * s.height) },
-  night: { gain: -25, when: (s) => s.night * (0.35 + 0.65 * s.green) },
+  night: { gain: -25, when: (s) => s.night * (0.35 + 0.65 * s.green) * (1 - 0.8 * s.snow) },
 } satisfies Record<string, Bed>;
 
 export type BedName = keyof typeof BEDS;

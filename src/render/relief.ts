@@ -1,9 +1,10 @@
 /**
  * The heights of the land around the camera in a small texture, one texel per node, for the
- * few things that a shader lays over the ground. It wraps around: a node always has the same
- * texel, so moving only changes the rows and columns that come into reach.
+ * few things that a shader lays over the ground. The second number tells how still the water is
+ * there (`Land.still`), or -1 on dry land. It wraps around: a node always has the same texel, so
+ * moving only changes the rows and columns that come into reach.
  */
-import { DataTexture, FloatType, NearestFilter, RedFormat } from 'three';
+import { DataTexture, FloatType, NearestFilter, RGFormat } from 'three';
 import { CH, NODE, WATER, type Terrain } from '../sim/terrain';
 import { RELIEF, shared } from './materials';
 
@@ -11,8 +12,8 @@ import { RELIEF, shared } from './materials';
 const STEP = 4;
 
 export class Relief {
-  readonly data = new Float32Array(RELIEF * RELIEF);
-  readonly texture = new DataTexture(this.data, RELIEF, RELIEF, RedFormat, FloatType);
+  readonly data = new Float32Array(RELIEF * RELIEF * 2);
+  readonly texture = new DataTexture(this.data, RELIEF, RELIEF, RGFormat, FloatType);
   private land: Terrain | null = null;
   /** Is there any open water around? */
   wet = false;
@@ -36,18 +37,29 @@ export class Relief {
     const j = Math.round(z / NODE / STEP) * STEP - RELIEF / 2;
     const { land } = this;
     if (!land || (i === this.i && j === this.j)) return false;
+    const had = (a: number, from: number): boolean => a >= from && a < from + RELIEF;
+    const i0 = this.i;
+    const j0 = this.j;
     this.i = i;
     this.j = j;
     let changed = false;
     let lowest = Infinity;
     for (let b = j; b < j + RELIEF; b++) {
       const row = (b & (RELIEF - 1)) * RELIEF;
+      const old = had(b, j0);
       for (let a = i; a < i + RELIEF; a++) {
-        const at = row + (a & (RELIEF - 1));
+        if (old && had(a, i0)) {
+          lowest = Math.min(lowest, this.data[(row + (a & (RELIEF - 1))) * 2]!);
+          continue;
+        }
+        const at = (row + (a & (RELIEF - 1))) * 2;
         const y = land.node(a, b);
         if (y < lowest) lowest = y;
-        if (this.data[at] === y) continue;
+        // Only shores and water ask for more: everything else is dry, and most of it level.
+        const still = y < 0 ? land.still(a * NODE, b * NODE) : -1;
+        if (this.data[at] === y && this.data[at + 1] === still) continue;
         this.data[at] = y;
+        this.data[at + 1] = still;
         changed = true;
       }
     }

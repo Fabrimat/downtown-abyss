@@ -685,6 +685,21 @@ def bird():
     return [bend(cut(431746, a, n, r, 1400, 8000, 0.08, 0.02), 5000, -4) for a, n, r in ((0.04, 0.85, 0.95), (1.66, 0.8, 0.9), (2.75, 0.95, 1.0), (5.78, 0.9, 0.92), (7.56, 0.95, 0.9))]
 
 
+@cue('cricket')
+def cricket():
+    # One chirp, and the short rows that they come in.
+    def row(rate, n, gap):
+        x = cut(341855, 0.53, 0.2, rate, 2200, 9000, 0.03, 0.004)
+        return bend(mix(*((x, k * gap, -1.5 * (k % 2)) for k in range(n))), 6000, -5)
+
+    return [row(1.0, 3, 0.26), row(1.06, 4, 0.24), row(0.95, 2, 0.28)]
+
+
+@cue('crow')
+def crow():
+    return [bend(cut(389609, a, n, r, 500, 6500, 0.12, 0.02), 3500, -5) for a, n, r in ((2.54, 0.42, 0.95), (3.26, 0.42, 1.0), (4.07, 0.38, 0.9))]
+
+
 @cue('owl')
 def owl():
     return [cut(398734, 1.40, 0.75, 1.0, 280, 1500, 0.2, 0.03), cut(398734, 2.36, 1.25, 1.0, 280, 1500, 0.2, 0.03)]

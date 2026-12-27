@@ -348,7 +348,7 @@ export class Boats {
     const d = env.range * rng.range(from, 1.12);
     let x = env.x + Math.cos(a) * d;
     let z = env.z + Math.sin(a) * d;
-    if (land.ground(x, z) > WATER - 0.7) return null;
+    if (land.ground(x, z) > WATER - 0.7 || world.frozen(x, z)) return null;
     const wet = wetAt(plan, land, x, z);
     if (!wet) return null;
     const kind = KINDS[name ?? this.choose(wet, x, z)];
@@ -491,6 +491,16 @@ export class Boats {
     const { rng } = this;
     const { kind } = b;
     const o = b.obj;
+    if (this.world.frozen(o.x, o.z)) {
+      // Stuck in the ice until spring.
+      b.rest = LOOK * 2;
+      b.want = b.yaw;
+      // Until it has stopped, every metre is checked.
+      b.room = 0;
+      b.open = false;
+      b.haste = 1;
+      return;
+    }
     const len = b.r * 2.2 + 12 + kind.pace * 4;
     this.gather(b, kind, o.x, o.z, b.r, len, env);
     b.room = Infinity;

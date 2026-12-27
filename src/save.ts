@@ -4,6 +4,7 @@ import { ZOOM } from './sim/lens';
 import { LOOKS } from './looks';
 import { catchUp, noFeats, parseFeats, parseIssued, type Feats, type Issued } from './permits';
 import { dayAt } from './sim/game';
+import { SEASONS, type Season } from './sim/seasons';
 
 export const SAVE_KEY = 'downtown-abyss';
 export const SAVE_VERSION = 1;
@@ -27,6 +28,8 @@ export interface Settings {
   distance: number;
   /** Off means a relaxed run: no hunger and no end. */
   hunger: boolean;
+  /** Season of the next run: the one after the last, or always the same. */
+  season: 'next' | Season;
   city: string;
 }
 
@@ -64,6 +67,8 @@ export interface Save {
   /** Steps of the permits that are stamped, and what counts towards the others. */
   permits: Issued;
   feats: Feats;
+  /** Season in which the last run ended. Empty before the first one. */
+  season: Season | '';
   /** Has the player seen the controls hint? */
   taught: boolean;
   /** The last world the player has started a run in. */
@@ -73,7 +78,7 @@ export interface Save {
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, city: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, season: 'next', city: '' },
     records: [],
     relaxed: [],
     totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
@@ -81,6 +86,7 @@ export function defaultSave(): Save {
     look: LOOKS[0]!.id,
     permits: {},
     feats: noFeats(),
+    season: '',
     taught: false,
     world: WORLD,
   };
@@ -137,6 +143,7 @@ export function parseSave(raw: string | null): Save {
     bigText: bool(s['bigText'], d.settings.bigText),
     distance: num(s['distance'], d.settings.distance, ZOOM.min, ZOOM.max),
     hunger: bool(s['hunger'], d.settings.hunger),
+    season: oneOf(s['season'], ['next', ...SEASONS], 'next'),
     city: text(s['city'], 24),
   };
   d.records = parseRecords(data['records']);
@@ -158,6 +165,7 @@ export function parseSave(raw: string | null): Save {
     LOOKS.filter((l) => l.unlocked(d)).map((l) => l.id),
     LOOKS[0]!.id,
   );
+  d.season = oneOf(data['season'], ['', ...SEASONS], '');
   d.taught = bool(data['taught'], false);
   // Somebody who never played has nothing to be told.
   d.world = d.taught || d.totals.runs > 0 ? num(data['world'], 1) : WORLD;

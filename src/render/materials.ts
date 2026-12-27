@@ -10,6 +10,7 @@ import { LAYERS } from '../sim/plan/ground';
 import { NODE, WATER } from '../sim/terrain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
+import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
 
 /** Nodes along each side of the height texture. A power of two. */
 export const RELIEF = 128;
@@ -37,6 +38,7 @@ export const shared = {
   /** Fade buildings that stand between the camera and the hole. */
   uCutaway: { value: 1 },
   ...gapUniforms,
+  ...climate,
   /** 1 for open water with everything, 0 for the version that slow devices get. */
 };
 
@@ -56,11 +58,7 @@ export function depthStep(bits: number): number {
   return Math.max(4e-6, 5 / 2 ** bits);
 }
 
-const NOISE = /* glsl */ `
-float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-  return mix(mix(hash12(i), hash12(i+vec2(1,0)), f.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), f.x), f.y); }
-`;
+const SNOW = glsl(0xf7fbff);
 
 /** Slightly irregular opening, shared by everything that lies flat on the ground. */
 const RIM = /* glsl */ `
@@ -136,11 +134,13 @@ float floated = 0.;
 #endif
 `;
 
-/** Shadows of the instanced objects, with the same feet as the objects themselves. */
+/** Shadows of the instanced objects, with the same feet, leaves and hats as the objects themselves. */
 export function cityShadowMaterial(): MeshDepthMaterial {
   const m = new MeshDepthMaterial();
   m.onBeforeCompile = (s) => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${INSTANCE_LAND}`).replace('#include <begin_vertex>', PLINTH);
+    Object.assign(s.uniforms, climate);
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\n${LEAF_HEAD}`).replace('#include <map_fragment>', 'if (leafGone()) discard;');
   };
   m.customProgramCacheKey = () => 'city-shadow';
   return m;
@@ -186,11 +186,15 @@ export function cityMaterial(): MeshLambertMaterial {
     'city',
     /* glsl */ `
 attribute vec2 aFx;
-attribute vec4 aSee; // see veil.ts, in steps of 0.1 m
+attribute vec4 aSee; // see veil.ts, in steps of 0.1 m; the last one is how much snow it takes
 ${INSTANCE_LAND}
 uniform float uLift;
 uniform vec4 uHole;
 ${FUNNEL}
+${SNOW_AT}
+${SHAPE_HEAD}
+${TINT}
+flat varying float vSnow;
 flat varying vec3 vSee;
 varying vec3 vWPos;
 varying float vHigh;
@@ -220,6 +224,11 @@ flat varying float vUpright;
   // Horizontal metres along the wall, height in metres, and whether this is a wall at all.
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
   vGlow = aFx.y;
+  // Snow lies on whatever faced the sky when the model was made, also while it tips over.
+  int part = int(aFx.x + .5);
+  vSnow = min(1., aSee.w * .01) * (part == 4 ? smoothstep(0., .35, normal.y) * .8 : smoothstep(.3, .62, normal.y));
+  // The height of the land counts, not that of the roof.
+  if (vSnow > .01) vSnow *= snowAt(vec3(vWPos.x, vWPos.y - vHigh, vWPos.z));
 }`,
     /* glsl */ `
 vColor = vec4(1.);
@@ -231,16 +240,28 @@ vSeed = 0.;
     tint = instanceColor.rgb;
     vSeed = fract(dot(tint, vec3(7.31, 3.17, 5.73)) + length(instanceMatrix[0].xyz) * 13.7);
   #endif
-  if (aFx.x > 1.5) {
+  int part = int(aFx.x + .5);
+  if (part > 1) {
     float s = fract(dot(tint, vec3(17.3, 9.1, 23.7)));
-    base = mix(vec3(.13, .055, .03), vec3(.78, .48, .33), s);
+    vec3 skin = mix(vec3(.13, .055, .03), vec3(.78, .48, .33), s);
+    float own = ownNumber();
+    if (part == 2) base = skin;
+    else base *= seasonTint(part, tint, own);
     tint = vec3(1.);
   }
   vColor.rgb = base * mix(vec3(1.), tint, min(aFx.x, 1.));
+  if (aSee.w > 150.) {
+    // Green shoots, ripe ears, and pale stubble.
+    float light = dot(vColor.rgb, vec3(.35, .5, .15));
+    vColor.rgb = mix(vColor.rgb, vec3(.42, .8, .2) * (.35 + .6 * light), uCrop.y);
+    vColor.rgb = mix(vColor.rgb, vec3(.62, .5, .28) * (.6 + .5 * light), uCrop.z);
+  }
 }`,
     /* glsl */ `
 ${NOISE}
 ${GAPS}
+${LEAF_HEAD}
+flat varying float vSnow;
 uniform vec4 uHole;
 uniform float uNight;
 uniform float uTime;
@@ -258,6 +279,7 @@ flat varying float vUpright;
 `,
     /* glsl */ `
 vec3 glowOut = vec3(0.);
+if (leafGone()) discard;
 {
   bool ink = false;
   // A porthole through whatever hides the hole from the camera. It has the same outline on
@@ -322,6 +344,14 @@ vec3 glowOut = vec3(0.);
     vec3 lamp = mix(vec3(1., .62, .25), vec3(1., .84, .5), r);
     glowOut = lamp * lit * uNight * mix(cover * .55, win, keepDetail) * .85;
   }
+  if (vSnow > .01) {
+    // Patches that grow together, with soft edges.
+    float n = vnoise(vLocal.xz * 1.25 + vLocal.y * .6 + vSeed * 31.) * .7 + vnoise(vLocal.xz * 4.3) * .3;
+    // Under full snow even the thin places are nearly white: small red gaps on a roof look like stains.
+    float s = max(smoothstep(n * .8, n * .8 + .22, vSnow), smoothstep(.4, .75, vSnow) * .88);
+    diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (.94 + .08 * n), s);
+    glowOut *= 1. - s;
+  }
   if (ink) {
     diffuseColor.rgb = vec3(.022, .012, .05);
     glowOut = vec3(0.);
@@ -337,7 +367,7 @@ vec3 glowOut = vec3(0.);
   }
 }`,
     'totalEmissiveRadiance += glowOut;',
-    PLINTH + FLOAT,
+    PLINTH + SHAPE_BODY + FLOAT,
   );
   return m;
 }
@@ -369,9 +399,23 @@ ${NOISE}
 ${RIM}
 ${SURFACE}
 ${GAPS}
+${SNOW_AT}
+// How still the water is, 0 to 1. Only the nodes that know count: the dry ones say -1.
+float still(vec2 p){
+  vec2 q = p / ${NODE.toFixed(1)}, i = floor(q), f = q - i, s = vec2(0., .001);
+  ivec2 n = ivec2(i) + ivec2(uNodes);
+  for (int k = 0; k < 4; k++) {
+    ivec2 o = ivec2(k & 1, k >> 1);
+    float v = texelFetch(uRelief, (n + o) & ${RELIEF - 1}, 0).g;
+    vec2 w = mix(1. - f, f, vec2(o));
+    if (v >= 0.) s += w.x * w.y * vec2(v, 1.);
+  }
+  return s.x / s.y;
+}
 uniform float uTime;
 uniform float uNight;
 uniform vec3 uSun;
+uniform vec4 uMood;
 varying vec3 vWPos;
 varying vec2 vPat;
 varying float vFall;
@@ -449,6 +493,23 @@ varying vec3 vTurn;
   }
   c = mix(c, vec3(.80, .92, .92) * (1. - .5 * vFall), foam * (1. - .35 * uNight));
   diffuseColor = vec4(c, max(alpha, foam));
+  float frost = vFall > 0. ? 0. : iceAt(vWPos.xz, uMood.w);
+  if (frost > .01) {
+    // Ice grows from the shore: over a whole lake, along the banks of a river, never at sea.
+    // It is broken around the hole.
+    vec2 q = mat2(.8, .6, -.6, .8) * p;
+    float calm = still(vWPos.xz), lump = vnoise(p * .35), chip = vnoise(q * 1.1);
+    float reach = frost * (3.6 * calm + 30. * smoothstep(.7, .95, calm)) - .5 - 1.4 * lump - .3 * chip;
+    float shut = smoothstep(-.06 - px * .1, .06, reach - deep) * smoothstep(.13, .1, pull - .16 * chip);
+    vec3 ice = mix(${glsl(0x8fc3da)}, ${glsl(0xc6e4ef)}, lump);
+    #ifdef RICH
+      // Cracks, skate marks and drifts of snow.
+      ice += .15 * smoothstep(.035 + px * .4, .0, abs(vnoise(p * .42 + vnoise(p * .6) * 1.3) - .5));
+      ice += .08 * smoothstep(.03, .0, abs(fract((p.x * .8 + p.y * .6) * .21 + .8 * vnoise(p * .21)) - .5));
+    #endif
+    ice = mix(ice, ${SNOW}, smoothstep(.5, .6, vnoise(q * .33 + 7.) * .72 + chip * .28) * .9);
+    diffuseColor = mix(diffuseColor, vec4(ice, .97), shut);
+  }
 }`,
     '',
     /* glsl */ `
@@ -474,6 +535,19 @@ varying vec3 vTurn;
   return m;
 }
 
+/** Loose leaves and petals: x is whether there is one here, y which one. */
+const SCATTER = /* glsl */ `
+uniform vec3 uFallen;
+vec4 scatter(vec2 p, float cell, float much){
+  vec2 q = p / cell, id = floor(q);
+  float h = hash12(id + 5.);
+  float a = h * 6.2832 * 40.;
+  vec2 d = fract(q) - .5 - .3 * vec2(cos(a), sin(a * 1.7));
+  d = vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a));
+  return step(h, much) * vec4(step(length(d * vec2(1., 1.7)), .27), hash12(id + 17.), 0., 0.);
+}
+`;
+
 /** Streets, lawns, squares and water. Detail is drawn by the shader, not by textures. */
 export function groundMaterial(): MeshLambertMaterial {
   const m = new MeshLambertMaterial({ vertexColors: true });
@@ -486,10 +560,12 @@ uniform vec3 uOrigin;
 ${LAYERED}
 varying vec3 vWPos;
 varying vec2 vPat;
+varying float vTake;
 varying vec3 vNor;
 flat varying float vKind;
 `,
     /* glsl */ `
+vTake = color.r;
 vWPos = (modelMatrix * vec4(transformed, 1.)).xyz;
 vNor = normal;
 vPat = vWPos.xz + uOrigin.xz;
@@ -501,10 +577,16 @@ layered(color.a * ${(1 / TIER).toFixed(1)});
 ${NOISE}
 ${RIM}
 ${GAPS}
+${SNOW_AT}
+${FALL}
+${SCATTER}
 uniform float uTime;
 uniform float uNight;
+uniform vec4 uMood;
+uniform vec3 uGrass;
 varying vec3 vWPos;
 varying vec2 vPat;
+varying float vTake; // how thick the slush is here, see drape.ts
 varying vec3 vNor;
 flat varying float vKind;
 uniform vec3 uSun;
@@ -525,11 +607,21 @@ vec3 glowOut = vec3(0.);
   float fine = 1. - smoothstep(.12, .5, px);
   float broad = vnoise(p * .13);
   vec3 c = diffuseColor.rgb;
-  if (k == 1) {
+  // How well snow lies on this kind of ground: well on grass, badly where people and cars go.
+  float lies = k == 2 ? 1.05 : k == 5 ? .62 : k == 3 ? .1 : k == 0 || k == 9 ? 0. : .75;
+  float high = vWPos.y;
+  if (k == 9) {
+    // Heaps of slush along the kerbs. Without snow there is nothing here.
+    float n = vnoise(p * 1.1) * .6 + vnoise(p * 3.7) * .4;
+    float heap = vTake * 1.15 * snowAt(vWPos) - n * .72;
+    if (heap < .1) discard;
+    c = mix(${glsl(0x9aa2b0)}, ${SNOW}, smoothstep(.1, .5, heap)) * (.93 + .1 * vnoise(p * 6.));
+  } else if (k == 1) {
     // Sand and gravel: soft drifts and single grains, no joints.
     float drift = vnoise(p * vec2(.9, .35) + broad * 2.);
     c *= .9 + .1 * broad + .1 * drift + (hash12(floor(p * 9.)) - .5) * .09 * fine;
   } else if (k == 2) {
+    c *= uGrass;
     float mow = step(.5, fract(p.x / 5. + .03 * sin(p.y * .5)));
     c *= .9 + .16 * broad + .035 * mow;
     float tuft = vnoise(p * 2.7);
@@ -557,7 +649,7 @@ vec3 glowOut = vec3(0.);
     // The bed of deep water hardly shows.
     c = vec3(.30, .26, .18);
   } else if (k == 8) {
-    // Open mountain: meadow, bare rock where it is steep, snow near the top.
+    // Open mountain: meadow, and bare rock where it is steep. Its snow comes from the season, below.
     float steep = length(vNor.xz) / max(vNor.y, .1);
     float mid = vnoise(p * .045);
     float small = vnoise(p * .7);
@@ -570,16 +662,17 @@ vec3 glowOut = vec3(0.);
     float brink = smoothstep(.16 + soft, .16, bed) * smoothstep(0., soft, bed);
     float detail = 1. - smoothstep(.25, .6, soft);
     // Fresh meadow, dark needles under the woods, dry grass above them.
-    float high = vWPos.y + (mid - .5) * 14. + (small - .5) * 4.;
-    c = mix(c, vec3(.13, .20, .085), smoothstep(6., 13., high) * smoothstep(50., 40., high) * .75);
-    c = mix(c, vec3(.42, .36, .17), smoothstep(42., 54., high) * .85);
+    float zone = high + (mid - .5) * 14. + (small - .5) * 4.;
+    c = mix(c * uGrass, vec3(.13, .20, .085), smoothstep(6., 13., zone) * smoothstep(50., 40., zone) * .75);
+    c = mix(c, vec3(.42, .36, .17), smoothstep(42., 54., zone) * .85);
     c *= .86 + .24 * broad + .1 * (tiny - .5) * fine;
     float bare = smoothstep(.0, .05, steep + (broad - .5) * .12 + (small - .5) * .1 - .335);
     vec3 stone = mix(vec3(.25, .225, .205), vec3(.40, .365, .325), .5 * hash12(vec2(floor(at), 3.)) + .3 * small + .2 * mid);
     stone *= 1. + detail * (.2 * smoothstep(.55, .95, bed) - .2 * brink);
     c = mix(c, stone, bare);
-    float snow = smoothstep(66., 67.5, vWPos.y + (mid - .5) * 22. + (small - .5) * 9. + (tiny - .5) * 2. - max(0., steep - .22) * 70.);
-    c = mix(c, vec3(.93, .97, 1.) * (.95 + .07 * broad), snow);
+    // The snow line runs unevenly, and the snow slides off where it is steep.
+    high += (mid - .5) * 22. + (small - .5) * 9. - max(0., steep - .22) * 70.;
+    lies = 1.05 - .5 * bare;
     // Sand along the water, wet at its edge, and mud below it.
     float over = vWPos.y - ${WATER.toFixed(2)};
     float sand = smoothstep(1.02, .8, over + (small - .5) * .4 + (mid - .5) * .3);
@@ -587,8 +680,35 @@ vec3 glowOut = vec3(0.);
     grit *= mix(.68, 1., smoothstep(.04, .2, over + (tiny - .5) * .06)) * mix(.45, 1., smoothstep(-6., -.5, over));
     c = mix(c, grit, sand);
   }
+  // Blossom and leaves lie thickest on the grass, in drifts. Daisies only grow there.
+  float fallen = k == 2 ? 1. : k == 3 ? .13 : k < 2 || k > 7 ? 0. : .3;
+  if (fallen > 0. && uFallen.x + uFallen.y > .01) {
+    float drift = smoothstep(.25, .85, vnoise(p * .17 + 3.)) * .8 + .2;
+    vec4 l = scatter(p, .5, fallen * drift * uFallen.y * .62);
+    vec4 f = scatter(p, .36, fallen * drift * uFallen.x * .3);
+    c = mix(c, fallColour(l.y) * .92, l.x * fine);
+    c = mix(c, fallColour(.4), uFallen.y * fallen * drift * .34 * (1. - .6 * fine));
+    c = mix(c, k == 2 && f.y > .6 ? vec3(.92, .9, .84) : petalColour(f.y), f.x * fine);
+  }
+  // Nothing is white under water.
+  float snow = lies > 0. ? snowAt(vec3(vWPos.x, high, vWPos.z)) * smoothstep(${WATER.toFixed(2)}, ${(WATER + 0.25).toFixed(2)}, vWPos.y) : 0.;
+  float white = 0.;
+  if (lies * snow > .01) {
+    // Turned against each other, or the patches would show the grid of the noise.
+    float n = vnoise(mat2(.8, .6, -.6, .8) * p * .45) * .62 + vnoise(mat2(.28, .96, -.96, .28) * p * 1.6 + 11.) * .38;
+    float s = smoothstep(n * .95 - .05, n * .95 + .2, lies * snow);
+    if (k == 3) c = mix(c * (1. - .12 * snow), ${glsl(0xb4bcc8)}, s * .5);
+    else {
+      // Gentle hollows, so that a white lawn is not an empty sheet of paper.
+      vec3 cover = ${SNOW} * (.9 + .1 * smoothstep(.2, .75, vnoise(p * .3)) + .05 * (vnoise(p * 1.3) - .5) + .05 * (hash12(floor(p * 9.)) - .5) * fine);
+      // Trodden and frosted where the snow is thin, or the gaps would look like mud.
+      c = mix(mix(c, k == 2 ? c * .86 : mix(c * .86, ${glsl(0xb3bbc6)}, .68), snow), k == 2 ? cover : cover * .97, s);
+      white = s;
+    }
+  }
   // From high above a slope hardly shows. This makes the sides towards and away from the sun differ more.
-  c *= clamp(1. + (k == 8 ? 2.4 : 1.5) * dot(vNor.xz, uSun.xz), .34, 1.6);
+  // Snow is as bright as it gets already.
+  c *= clamp(1. + (k == 8 ? 2.4 : 1.5) * dot(vNor.xz, uSun.xz), .34, mix(1.6, 1.02, white));
   // Broken edge, cracks and settling dust around the opening.
   float edge = (dist - rr) / uHole.z;
   ${GAP_GROUND}
@@ -611,7 +731,7 @@ vec3 glowOut = vec3(0.);
  * Flat decals: contact shadows, light pools, cement, target markers.
  * Premultiplied output, so one draw call can both darken and add light.
  */
-export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11 } as const;
+export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12 } as const;
 
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({
@@ -656,6 +776,11 @@ void main(){
 ${NOISE}
 ${RIM}
 ${GAPS}
+${FALL}
+${SCATTER}
+uniform vec3 uSnow;
+uniform vec4 uLeaf;
+uniform vec3 uOrigin;
 uniform float uNight;
 uniform float uTime;
 varying vec2 vP;
@@ -676,6 +801,18 @@ void main(){
   vec3 warm = vec3(1., .68, .32);
   if (k == 0) o.a = soft * vTint.a;
   else if (k == 7) { float d = length(vP) / (vHalf.x + vMargin); o.a = vTint.a * smoothstep(1., .35, d); }
+  else if (k == 12) {
+    // Under a tree: its shadow, thin without leaves, and what has come down from it.
+    float r = length(vP);
+    o.a = vTint.a * (.3 + .7 * uLeaf.x) * smoothstep(1., .35, r / (vHalf.x + .3));
+    vec2 p = vW + uOrigin.xz;
+    float near = smoothstep(1., .3, r / (vHalf.x + vMargin)) * min(1., vTint.a * 2.2);
+    vec4 l = scatter(p + 9., .42, near * uFallen.y * .85);
+    vec4 f = scatter(p + 9., .3, near * uFallen.x * .6 * vTint.r);
+    float light = .72 * (1. - .62 * uNight);
+    o = mix(o, vec4(fallColour(l.y * .5 + vTint.g * .5) * light, 1.), l.x);
+    o = mix(o, vec4(petalColour(f.y) * light, 1.), f.x);
+  }
   else if (k == 1) {
     float d = length(vP) / (vHalf.x + vMargin);
     float g = pow(max(0., 1. - d), 1.6);
@@ -701,6 +838,8 @@ void main(){
     float hatch = smoothstep(.42, .5, abs(fract((vP.x + vP.y) / 1.5) - .5)) * smoothstep(rim - .26, rim - .16, d);
     c = mix(c, vec3(.95, .55, .16), hatch);
     c *= .82 + .3 * smoothstep(rim - .1, rim - .3, d);
+    // Darker and with an inked edge on snow, which has the same colour.
+    c = mix(c * (1. - .35 * uSnow.x), vec3(.1, .07, .16), uSnow.x * smoothstep(rim - .07, rim - .03, d));
     c *= 1. - .55 * uNight;
     o = vec4(c * body, body) * vTint.a;
   } else if (k == 4) {
@@ -715,7 +854,8 @@ void main(){
   } else if (k == 5) {
     float d = length(vP) / vHalf.x;
     float m = smoothstep(.84, .97, d) * smoothstep(1., .985, d) * (1. - vTint.a) * .85;
-    o = vec4(vTint.rgb * m, m);
+    // White rings turn blue on snow.
+    o = vec4(mix(vTint.rgb, vTint.rgb * vec3(.16, .3, .62), uSnow.x * step(.55, vTint.b)) * m, m);
   } else if (k == 6) {
     float n = vnoise(vW * 1.4) * .5 + vnoise(vW * 4.) * .25;
     float b = smoothstep(.0, .5, soft + n - .42);

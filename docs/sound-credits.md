@@ -77,6 +77,7 @@ collection. The pages listed here are the original pages of the clips; the links
 | Metallic_Barrel_Hits_Various.wav | mickyman5000 | https://freesound.org/s/340496/ | CC0 1.0 | lid-miss, metal-l |
 | Steel_Disk_Scraping_Concrete_Fast_2.wav | mickyman5000 | https://freesound.org/s/340510/ | CC0 1.0 | scrape |
 | Crowd cheering at parade | SoundsAreGr8 | https://freesound.org/s/340965/ | CC0 1.0 | cheer |
+| Cricketsample 1.wav | nervousneal | https://freesound.org/s/341855/ | CC0 1.0 | cricket |
 | AOOHa.wav | Reitanna | https://freesound.org/s/343962/ | CC0 1.0 | people |
 | Body fall_04.wav | Adam_N | https://freesound.org/s/346692/ | CC0 1.0 | tumble |
 | Body fall_03.wav | Adam_N | https://freesound.org/s/346693/ | CC0 1.0 | tumble |
@@ -99,6 +100,7 @@ collection. The pages listed here are the original pages of the clips; the links
 | Steel - Chain drop | ldezem | https://freesound.org/s/386213/ | CC0 1.0 | crash, links, metal-l, snap |
 | Wood - Chopping 4 | ldezem | https://freesound.org/s/386222/ | CC0 1.0 | wood-l, wood-m |
 | Wood - Steel on Wood 1 | ldezem | https://freesound.org/s/386226/ | CC0 1.0 | closed, music, stamp |
+| Crows-Clean_mixdown.wav | 16coreyn | https://freesound.org/s/389609/ | CC0 1.0 | crow |
 | Thump; close.wav | TylerAM | https://freesound.org/s/389665/ | CC0 1.0 | soft-s |
 | Tiny Hammer on Stone.wav | meggiepie | https://freesound.org/s/389692/ | CC0 1.0 | stone-s |
 | Breaking Glass Window.wav | krnash | https://freesound.org/s/389793/ | CC0 1.0 | glass-l, glass-m |

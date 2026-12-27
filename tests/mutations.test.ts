@@ -365,6 +365,21 @@ describe('what they do', () => {
     expect(near([['crowd', 2]])).toBe(0);
   });
 
+  test('people person: whoever climbs out of a wreck walks on instead of running', () => {
+    const out = (worn: [string, number][]): number => {
+      const { game, run } = wearing(worn, 3, { seed: 9 });
+      run(1);
+      const bus = game.world.spawn(ARCH.bus, game.hole.x + 14, game.hole.z, 0, 1, 1, 1, 0xffffff, State.Still);
+      bus.riders = 5;
+      const before = game.people.screams;
+      game.people.evacuate(bus, 3);
+      expect(bus.riders).toBe(2);
+      return game.people.screams - before;
+    };
+    expect(out([])).toBe(3);
+    expect(out([['crowd', 1]])).toBe(0);
+  });
+
   test('undermining: a building that is too big gives in after a while', () => {
     const { game, run } = wearing([['rot', 2]], 4);
     const homes: Obj[] = [];

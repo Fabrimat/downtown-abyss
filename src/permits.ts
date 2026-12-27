@@ -16,9 +16,11 @@ export type Group = keyof typeof GROUPS;
  */
 export const FEATS = [
   // The best so far
-  'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night',
+  'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires', 'snowmen',
+  // Which ones, one bit for each
+  'seasons',
   // Done once is done
   'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness',
 ] as const;
@@ -105,6 +107,9 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['farm', 'Harvest festival', 'Swallow 100 crops, bales and stacks in one run', [100], 'Yield: total.', 'crops'],
     ['camp', 'Quiet hours', 'Swallow a tent at night', ONE, 'Checkout was at ten.', 'camp'],
     ['far', 'Business trip', 'Get 3 km away from where the run began', ONE, 'Mileage claimed.', 'far'],
+    ['seasons', 'All year round', 'Be open in # different seasons', [2, 4], 'The opening hours now fill a calendar.', (t) => [0, 1, 2, 3].filter((k) => t.feats.n.seasons & (1 << k)).length],
+    ['skate', 'Figure skating', 'Slide # across frozen lakes in one run', [100, 500], 'Artistic impression: a hole.', 'skated', 'metres'],
+    ['snowmen', 'Meltdown', 'Swallow # snowmen', [1, 10, 50], 'The carrots were returned.', 'snowmen'],
   ],
   skill: [
     ['meal', 'Balanced diet', 'Finish # square meals', [1, 25, 250], 'Approved by the canteen.', (t) => t.meals],

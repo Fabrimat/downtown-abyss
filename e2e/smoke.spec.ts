@@ -351,6 +351,17 @@ test('a run paused behind the cards goes on after picking one', async ({ page })
   await expect.poll(() => read(page, (a) => a.game.time)).toBeGreaterThan(time);
 });
 
+test('a season can be chosen, and the run begins in it', async ({ page }) => {
+  await page.goto('./?debug&nosw&seed=7');
+  await expect(page.getByText('Spring is next')).toBeVisible();
+  await page.getByRole('radio', { name: 'Winter' }).check({ force: true });
+  await expect(page.getByText('Always winter')).toBeVisible();
+  await page.getByRole('button', { name: 'Open up' }).tap();
+  await expect(page.getByRole('img', { name: 'Winter' })).toBeVisible();
+  await page.goto('./?debug&nosw&seed=7');
+  await expect(page.getByText('Always winter')).toBeVisible();
+});
+
 test('settings are kept', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await page.getByRole('button', { name: 'Settings' }).tap();

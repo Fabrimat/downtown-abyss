@@ -134,6 +134,20 @@ Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, s
 
 `quality.ts` has four levels that change resolution, shadow size, crowd density, particles and water. In automatic mode the governor steps down after about a second and a half of slow frames, and does not return to a level that turned out too expensive.
 
+## Seasons
+
+`sim/seasons.ts` turns one number, the year position from 0 to 4, into everything that depends on the season: leaves, blossom, crops, autumn colours, snow, ice, clothes and what drifts through the air. All of it is read off curves that go round without a jump, so a long run passes from one season to the next by itself. The game keeps the result in `world.weather`.
+
+`render/season.ts` copies that into a few uniforms once per frame. The shaders do the rest: which parts of a model are leaves, needles or fruit is part of its geometry, and the bare branches are always inside the crown. No instance and no ground mesh is written again. What people wear is chosen in `suit` (`wardrobe.ts`) when somebody comes into view, on top of the clothes that they would wear on a mild day. Petals, leaves, flakes and fireflies are one instanced batch (`drift.ts`) in a box fitted to the picture. Slush lies on strips along the kerbs. The painter of a chunk lays them out together with the streets (`Tile.drifts`), so they follow every bend, and the ground shader leaves them out while there is no snow.
+
+`snowAt(weather, x, y, z)` is the only answer to "is there snow here", and `SNOW_AT` is the same function for the shaders. Besides the season it knows a height above which there is snow (`weather.snowLine`) and up to two places with a winter of their own (`weather.spots`). Ground, roofs and trees follow. The height is always that of the land: a tower is not a mountain. The snow line goes up in summer and down to the foot of the mountains in winter, and nothing else in the game draws snow.
+
+`Land.still` tells how still some water is: lakes freeze from shore to shore, rivers only along their banks, and the sea not at all. `relief.ts` hands that number to the water shader next to the height of the land. The ice is a part of the water, broken open around the hole. `World.frozen` is the same for the simulation: no boat sets out on a frozen lake, and those that are out stay where they are until spring.
+
+`seasonal.ts` puts picnics, ice cream carts, piles of leaves or snowmen near trees when a chunk loads. They are no part of the plan. In the list of a chunk they come after everything that the plan put there, and their places are the same in every season, because eaten things are remembered by their number. Things only change with the season when their chunk loads again, out of sight. On the title nobody has seen them yet, so `World.redress` swaps them at once.
+
+`tintOf` in `ui/map.ts` gives the colours of the map a touch of the season when it opens.
+
 ## The map
 
 `ui/map.ts` draws the city map on a canvas of its own while the run stands still and the scene is not drawn. Areas, water, streets, rails and contours come as outlines, one sheet per face of the plan, and are painted from the middle outwards, only as many per frame as fit in a few milliseconds. Names, stations, crews and the hole are drawn on top in every frame that changes something. All tiles are given back when the map closes.
@@ -185,4 +199,4 @@ The ids, the names in `FEATS` and the steps are on the devices of the players: a
 
 ## Testing hooks
 
-Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `nosw` (no service worker).
+Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `season=winter`, `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `nosw` (no service worker).

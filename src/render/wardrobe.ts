@@ -277,6 +277,69 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
   }
 }
 
+export type Climate = 'mild' | 'hot' | 'cool' | 'cold';
+
+/** What a day like this asks for. */
+export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ? 'cold' : cold > 0.3 ? 'cool' : heat > 0.5 ? 'hot' : 'mild');
+
+/** Clothes that go with a job and are not left at home because of the weather. */
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier']);
+const COVERED: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['helmet', 'peaked', 'scarf', 'turban', 'hood', 'beanie', 'beanieLong']);
+const LONG: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['long', 'tail', 'bob', 'capTail', 'plaits', 'curls']);
+
+/** Dresses somebody for the weather: the same person, with less on or with more. */
+export function suit(look: Look, climate: Climate): Look {
+  if (climate === 'mild') return look;
+  const r = new Rng(hash(look.seed, 9));
+  const { role, age } = look;
+  const dyes = [...look.dyes];
+  const skin = dyes[DYE.skin]!;
+  const out: Look = { ...look, dyes };
+  const job = UNIFORM.has(role);
+  const seated = look.aid === 'wheelchair';
+  if (climate === 'hot') {
+    if (job || look.hair === 'scarf') return out;
+    // Coats stay at home, and sleeves and trousers get short.
+    if (look.skirt === 'coat' || look.skirt === 'jacket') {
+      out.skirt = null;
+      dyes[DYE.top] = dyes[DYE.sleeve] = dyes[DYE.front]!;
+    }
+    if (out.load === 'hood') out.load = null;
+    if (out.face === 'shawl') out.face = r.chance(0.5) ? 'shades' : null;
+    if (out.hair === 'beanie') out.hair = 'crop';
+    else if (out.hair === 'beanieLong') out.hair = 'long';
+    else if (out.hair === 'hood') out.hair = 'crop';
+    dyes[DYE.cuff] = skin;
+    if (r.chance(0.25)) dyes[DYE.sleeve] = skin;
+    if (r.chance(0.6)) dyes[DYE.shin] = skin;
+    return out;
+  }
+  const deep = climate === 'cold';
+  // Long sleeves first, and nobody has bare legs.
+  if (dyes[DYE.sleeve] === skin) dyes[DYE.sleeve] = dyes[DYE.top]!;
+  if (dyes[DYE.cuff] === skin) dyes[DYE.cuff] = dyes[DYE.sleeve]!;
+  if (deep || r.chance(0.6)) {
+    const tights = r.pick(['night', 'ink', 'earth', 'slate', 'wine'] as const);
+    if (dyes[DYE.thigh] === skin) dyes[DYE.thigh] = tights;
+    if (dyes[DYE.shin] === skin) dyes[DYE.shin] = dyes[DYE.thigh]!;
+  }
+  if (!job && role !== 'sport' && (deep || r.chance(0.55)) && (out.skirt === null || out.skirt === 'mini' || out.skirt === 'jacket')) {
+    // Something warm over it all. What was worn before looks out at the front.
+    const coat = r.pick(COATS);
+    if (out.skirt !== 'jacket') dyes[DYE.front] = dyes[DYE.top]!;
+    dyes[DYE.top] = dyes[DYE.sleeve] = dyes[DYE.cuff] = coat;
+    out.skirt = seated || age === 'child' || r.chance(0.4) ? 'jacket' : 'coat';
+    if (out.load === 'hood') out.load = null;
+  }
+  if (!deep) return out;
+  if (!COVERED.has(look.hair ?? 'crop') && r.chance(job ? 0.5 : 0.75)) {
+    out.hair = LONG.has(look.hair ?? 'crop') ? 'beanieLong' : 'beanie';
+    dyes[DYE.hat] = r.pick(BRIGHT);
+  }
+  if ((out.face === null || out.face === 'shades') && r.chance(0.6)) out.face = 'shawl';
+  return out;
+}
+
 /** How many of the things that one sees from far away two people have in common, from 0 to 1. */
 export function alike(a: Look, b: Look): number {
   const same = [a.dyes[DYE.top] === b.dyes[DYE.top], a.dyes[DYE.thigh] === b.dyes[DYE.thigh] && a.dyes[DYE.shin] === b.dyes[DYE.shin], a.hair === b.hair, a.dyes[DYE.hair] === b.dyes[DYE.hair], a.skirt === b.skirt, a.dyes[DYE.skin] === b.dyes[DYE.skin], Math.abs(a.size - b.size) < 0.04, a.load === b.load];
@@ -284,11 +347,11 @@ export function alike(a: Look, b: Look): number {
 }
 
 /** Somebody who does not look like those who are already there. */
-export function dressApart(seed: number, near: readonly Look[], role?: Role, aid?: Aid): Look {
-  let best = dress(seed, role, aid);
+export function dressApart(seed: number, near: readonly Look[], role?: Role, aid?: Aid, climate: Climate = 'mild'): Look {
+  let best = suit(dress(seed, role, aid), climate);
   let least = Infinity;
   for (let k = 0; k < 4; k++) {
-    const look = k ? dress(hash(seed, k), role, aid) : best;
+    const look = k ? suit(dress(hash(seed, k), role, aid), climate) : best;
     const most = near.reduce((m, n) => Math.max(m, alike(look, n)), 0);
     if (most < least) {
       least = most;

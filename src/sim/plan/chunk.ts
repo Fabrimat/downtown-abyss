@@ -51,6 +51,8 @@ export interface Tile {
   polys: number[];
   /** x0, z0, x1, z1, bottom, colour: seen from the right hand side of the way from 0 to 1. */
   walls: number[];
+  /** See Painter. */
+  drifts: number[];
   /** World coordinates. */
   items: Item[];
   signals: SignalSpot[];
@@ -265,7 +267,7 @@ export class Cutter {
     for (const c of climbs) paintClimb(g, c.path);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
-    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, items: [], signals: [], gates: [], stops: [], platforms: [], floats: [] };
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], floats: [] };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
@@ -393,6 +395,27 @@ export class Cutter {
         const a = f.area.get(b.id) ?? 'fields';
         return a === 'water' || a === 'shore' ? null : a;
       }
+    }
+    return null;
+  }
+
+  /** What a place belongs to if a circle around it is open ground, clear of buildings, roads, tracks and water. */
+  open(x: number, z: number, r: number): Area | null {
+    const { land } = this;
+    if (land.ground(x, z) < -0.2 || land.steepness(x, z) > 0.25) return null;
+    const near = this.lines(x, z);
+    if (near.some((l) => away(l.pts, x, z) < room(l) + r) || this.decksOf(near).some((p) => away(p, x, z) < 3.4 + r)) return null;
+    for (const f of this.plan.around(x, z, x, z)) {
+      const home = f.net.blocks.find((b) => inside(b.pts, x, z));
+      if (!home) continue;
+      const area = f.area.get(home.id) ?? 'fields';
+      const c = this.climb(f);
+      if (c && away(c.path, x, z) < 3.4 + r) return null;
+      return this.fill(home, area).boxes.some((q) => {
+        const dx = x - q.x;
+        const dz = z - q.z;
+        return Math.abs(dx * q.ux + dz * q.uz) < q.hw + r && Math.abs(-dx * q.uz + dz * q.ux) < q.hd + r;
+      }) ? null : area;
     }
     return null;
   }

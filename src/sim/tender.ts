@@ -77,7 +77,7 @@ export class Tender {
 
   /** `busy` while a lid is on its way: one warning at a time is enough. */
   update(dt: number, h: Target, attention: number, quiet: boolean, busy: boolean, gulping: boolean, env: WaterEnv): void {
-    const wet = this.world.land.ground(h.x, h.z) < WATER - 0.4;
+    const wet = this.world.land.ground(h.x, h.z) < WATER - 0.4 && !this.world.frozen(h.x, h.z);
     this.afloat = clamp(this.afloat + (wet ? dt : -2 * dt), 0, NOTICE + 4);
     this.rest = Math.max(0, this.rest - dt);
     const { boat } = this;

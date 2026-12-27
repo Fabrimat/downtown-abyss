@@ -16,9 +16,10 @@ import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks } from './sim/game';
 import type { MutationId } from './sim/mutations';
+import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
 import { CityMap, type Goal } from './ui/map';
-import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
+import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SEASON_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
 import { Ui } from './ui/ui';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -378,6 +379,12 @@ function boot(): void {
       sound.play('dawn');
       ui.notice(`Day ${day}`, dawnText(game.relaxed));
     },
+    season(s) {
+      if (mode !== 'play') return;
+      save.season = s;
+      ui.notice(...SEASON_TEXT[s], 'yellow');
+      sound.play('dawn');
+    },
     over() {
       if (mode !== 'play') return;
       finish();
@@ -387,9 +394,20 @@ function boot(): void {
   /** What the player wants, as far as this device can draw it smoothly. */
   const distance = (): number => Math.min(save.settings.distance, level().zoom);
 
+  /** Season of the next run, as chosen on the title screen. */
+  const planned = (): Season => {
+    const asked = SEASONS.find((s) => debug && s === params.get('season'));
+    const { season } = save.settings;
+    return asked ?? (season === 'next' ? nextSeason(save.season) : season);
+  };
+
+  /** The season that the city began with. */
+  let shown: Season = 'spring';
+
   const newGame = (seed: number, relaxed: boolean, x?: number, z?: number, mass?: number): void => {
     view.stage.clear();
-    game = new Game({ seed, stage: view.stage, hooks, relaxed, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+    shown = planned();
+    game = new Game({ seed, stage: view.stage, hooks, relaxed, season: shown, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
     game.crowd = level().crowd;
     game.lens.wish = distance();
     view.reset(game);
@@ -430,6 +448,8 @@ function boot(): void {
     if (updater.ready) return updater.apply();
     sound.unlock();
     newGame(seedFor(), !save.settings.hunger, ...debugStart());
+    save.season = game.season;
+    storeSave(save);
     mode = 'play';
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
@@ -449,6 +469,7 @@ function boot(): void {
     sound.run(true, true);
     lesson = 0;
     lessons = LESSONS(phone, game.relaxed);
+    if (save.taught) ui.notice(...SEASON_TEXT[game.season]);
     if (save.taught) ui.notice(...(game.relaxed ? RELAXED_TEXT : DISTRICT_TEXT[game.district]));
   };
 
@@ -667,6 +688,12 @@ function boot(): void {
     view.shakeOn = s.shake;
     view.reducedMotion = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
+    else if (shown !== planned()) {
+      // Only when another one has been chosen: the title may have moved on by itself.
+      shown = planned();
+      game.setYear(yearOf(shown));
+      view.stage.jump(game.weather);
+    }
     if (view.quality !== level()) view.applyQuality(level());
     if (!game) return;
     game.density = level().density;

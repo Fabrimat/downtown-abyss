@@ -6,7 +6,7 @@ import type { Area } from './face';
 import { NODE } from '../terrain';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
-import { along, away, offset, slice, triangles, type Pts } from './shape';
+import { along, away, offset, reversed, slice, triangles, type Pts } from './shape';
 import { TURN, turning, WALK, clearance, junction, type Arm } from './streets';
 
 export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8 } as const;
@@ -19,6 +19,10 @@ export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 const LAYER = { block: 0, river: 1, yard: 2, verge: 3, climb: 4, lane: 5, walk: 6, ballast: 7, sleeper: 8, road: 9, mark: 10, rail: 11 } as const;
 /** How many there are. Shadows and signs on the ground lie above all of them. */
 export const LAYERS = Object.keys(LAYER).length;
+
+/** Width of the slush on the road, and how far it lies over the kerb, so that no line shows between them. */
+const PLOUGHED = 1.25;
+const KERB = 0.15;
 
 const ASPHALT = 0x5c606c;
 const MARKING = 0xf3efe2;
@@ -57,6 +61,11 @@ export class Painter {
   readonly polys: number[] = [];
   /** See Tile. */
   readonly walls: number[] = [];
+  /**
+   * Slush along the kerbs, only drawn in snow. One convex piece after the other: number of
+   * corners, then a, b and c, which give the thickness a * x + b * z + c, then the corners.
+   */
+  readonly drifts: number[] = [];
   /** Do the next pieces stay on level 0 above the water? */
   deck = false;
 
@@ -99,6 +108,34 @@ export class Painter {
 
   /** A convex piece in world coordinates, in any order. */
   piece(p: Pts, layer: number, surface: Surface, colour: number): void {
+    const q = this.crop(p);
+    if (!q) return;
+    this.polys.push(q.length / 2, layer, surface, colour, this.deck ? 1 : 0);
+    for (const c of q) this.polys.push(c);
+  }
+
+  /** Where the plough leaves its slush: a strip along a line, thick at the kerb and thin towards the road. `side` is 1 on the right. */
+  slush(p: Pts, half: number, side: number): void {
+    const a = offset(p, side * half);
+    const b = offset(p, side * (half + KERB));
+    const c = offset(p, side * (half - PLOUGHED));
+    for (let k = 2; k < a.length; k += 2) {
+      const ax = a[k - 2]!;
+      const az = a[k - 1]!;
+      const dx = a[k]! - ax;
+      const dz = a[k + 1]! - az;
+      const d = Math.sqrt(dx * dx + dz * dz) || 1;
+      const q = this.crop([b[k - 2]!, b[k - 1]!, b[k]!, b[k + 1]!, c[k]!, c[k + 1]!, c[k - 2]!, c[k - 1]!]);
+      if (!q) continue;
+      const nx = (-dz / d) * (side / PLOUGHED);
+      const nz = (dx / d) * (side / PLOUGHED);
+      this.drifts.push(q.length / 2, nx, nz, 1 - nx * (ax - this.x0) - nz * (az - this.z0));
+      for (const v of q) this.drifts.push(v);
+    }
+  }
+
+  /** The part of a convex piece inside the square, from its corner, in the order that is seen from above. */
+  private crop(p: Pts): Pts | null {
     const { x0, z0, size } = this;
     let lx = Infinity;
     let hx = -Infinity;
@@ -114,19 +151,16 @@ export class Painter {
       if (z < lz) lz = z;
       if (z > hz) hz = z;
     }
-    if (hx <= 0 || hz <= 0 || lx >= size || lz >= size) return;
+    if (hx <= 0 || hz <= 0 || lx >= size || lz >= size) return null;
     if (lx < 0) q = clip(q, 0, 1, 0);
     if (hx > size) q = clip(q, 0, -1, size);
     if (lz < 0) q = clip(q, 1, 1, 0);
     if (hz > size) q = clip(q, 1, -1, size);
-    if (q.length < 6) return;
+    if (q.length < 6) return null;
     let area = 0;
     for (let k = 2; k + 2 < q.length; k += 2) area += (q[k]! - q[0]!) * (q[k + 3]! - q[1]!) - (q[k + 2]! - q[0]!) * (q[k + 1]! - q[1]!);
-    if (area < 0.002 && area > -0.002) return;
-    const { polys } = this;
-    polys.push(q.length / 2, layer, surface, colour, this.deck ? 1 : 0);
-    if (area > 0) for (let k = q.length - 2; k >= 0; k -= 2) polys.push(q[k]!, q[k + 1]!);
-    else for (const c of q) polys.push(c);
+    if (area < 0.002 && area > -0.002) return null;
+    return area > 0 ? reversed(q) : q;
   }
 
   /** A wall from the level of the roads down to `bottom`, seen from the right hand side of its way. */
@@ -272,10 +306,34 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area): void
       g.ribbon(l.pts, -l.half - WALK, l.half + WALK, LAYER.walk, SURFACE.paving, PAVING);
       g.ribbon(l.pts, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
       marks(g, l);
+      for (const side of [1, -1]) {
+        const from = kerb(l, true, side);
+        const to = l.length - kerb(l, false, side);
+        if (to - from > 1) g.slush(slice(l.pts, from, to), l.half, side);
+      }
       return;
     }
     default:
   }
+}
+
+/** Where the kerb on one side of a road begins: at the corner with the next road, or clear of the tracks. */
+function kerb(l: Line, start: boolean, side: number): number {
+  const node = start ? l.a : l.b;
+  if (turning(node)) return Math.min(Math.sqrt(TURN * TURN - l.half * l.half), l.length * 0.42);
+  const j = junction(node);
+  if (j.rail) return clearance(l, start);
+  if (j.through || j.arms.length < 2) return 0;
+  const k = j.arms.findIndex((a) => a.line === l && a.start === start);
+  const arm = j.arms[k]!;
+  // Seen along the line, the way out of its far end points back.
+  const right = side * (start ? 1 : -1);
+  for (const c of [j.corners[k]!, j.corners[(k + j.arms.length - 1) % j.arms.length]!]) {
+    const x = c[0] - node.x;
+    const z = c[1] - node.z;
+    if ((z * arm.dx - x * arm.dz) * right > 0) return Math.min(Math.max(0, x * arm.dx + z * arm.dz), l.length * 0.42);
+  }
+  return arm.clear;
 }
 
 /** The road up a mountain: gravel, with a pale edge on both sides. */

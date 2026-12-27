@@ -121,6 +121,11 @@ const rows = {
   appletree: ['Apple tree', 'nature', 3.2, 3.8, 3.2, { need: 1.25 }],
   bale: ['Hay bale', 'nature', 1.5, 1.4, 1.3],
   log: ['Log', 'nature', 3.6, 0.7, 0.7, { need: 1.1 }],
+  // One for each season
+  picnic: ['Picnic', 'street', 2.4, 0.6, 2.0, { need: 0.85, worth: 1.6 }],
+  icecart: ['Ice cream cart', 'street', 2.0, 2.6, 1.3, { worth: 1.6 }],
+  leafpile: ['Pile of leaves', 'nature', 2.4, 0.9, 2.2, { need: 0.8, worth: 1.6 }],
+  snowman: ['Snowman', 'street', 1.3, 2.2, 1.2, { need: 0.75, worth: 1.6 }],
   // Vehicles
   car: ['Hatchback', 'vehicles', 1.85, 1.5, 4.0],
   sedan: ['Sedan', 'vehicles', 1.9, 1.45, 4.6],

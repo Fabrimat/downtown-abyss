@@ -7,6 +7,7 @@ import type { Lid } from '../src/sim/airlift';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Game } from '../src/sim/game';
 import { MUTATIONS } from '../src/sim/mutations';
+import { SEASONS } from '../src/sim/seasons';
 import { World, type Obj } from '../src/sim/world';
 import { pack, unpack, wipe } from '../src/transfer';
 import { PERMIT_ICON } from '../src/ui/permit-icons';
@@ -159,6 +160,19 @@ const EARN: Record<string, (d: Desk) => void> = {
     d.eat('mixer');
   },
   buffers: (d) => d.eat('buffers'),
+  seasons: (d) => {
+    d.eat('can');
+    for (const s of SEASONS) {
+      d.game.season = s;
+      d.look();
+    }
+  },
+  skate: (d) => {
+    d.game.world.frozen = () => true;
+    d.look();
+    d.game.hole.x += 500;
+  },
+  snowmen: (d) => d.eat('snowman', 50),
   trio: (d) => (['ambulance', 'police', 'engine'] as const).forEach((k) => d.eat(k)),
   fires: (d) => times(50, () => d.ledger.doused('hole')),
   stakes: (d) => times(50, () => d.ledger.field('cut')),

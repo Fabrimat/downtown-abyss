@@ -1,0 +1,207 @@
+/**
+ * How the time of the year looks. A few uniforms, set once per frame from the weather, and the
+ * shader functions that read them. Nothing here writes to instances or to the ground: the same
+ * tree is green, red or bare because the shader says so.
+ */
+import { Color, Vector3, Vector4 } from 'three';
+import { mod, smoothstep } from '../core/math';
+import { MAX_SPOTS, SNOW_FADE, type Weather } from '../sim/seasons';
+
+export const climate = {
+  /** Cover at street level, height of the snow line, metres it fades over. */
+  uSnow: { value: new Vector3(0, 1e6, SNOW_FADE) },
+  /** x, z, radius, cover, in scene space. */
+  uSnowSpot: { value: Array.from({ length: MAX_SPOTS }, () => new Vector4(0, 0, 0, 0)) },
+  /** Leaves left, new leaves, blossom, autumn colours. */
+  uLeaf: { value: new Vector4(1, 0, 0, 0) },
+  /** Flower beds, cold, heat, ice. */
+  uMood: { value: new Vector4(1, 0, 1, 0) },
+  /** Petals and leaves on the ground. */
+  uFallen: { value: new Vector3() },
+  /** Crops: how high they stand, how green they are, how much of them is stubble, and fruit. */
+  uCrop: { value: new Vector4(1, 0, 0, 1) },
+  uGrass: { value: new Vector3(1, 1, 1) },
+};
+
+/** What the season does to the light: sky, sun and fill are multiplied by these. */
+interface Light {
+  sky: readonly [number, number, number];
+  sun: readonly [number, number, number];
+  power: number;
+  /** A low sun throws long shadows. */
+  height: number;
+  grass: readonly [number, number, number];
+}
+
+const LIGHT: readonly Light[] = [
+  { sky: [1, 1, 1.03], sun: [1, 0.99, 0.97], power: 1, height: 0.95, grass: [0.9, 1.14, 0.8] },
+  { sky: [0.95, 1.01, 1.03], sun: [1.02, 1, 0.94], power: 1.04, height: 1, grass: [1.06, 1, 0.88] },
+  { sky: [1.05, 0.95, 0.84], sun: [1.06, 0.93, 0.74], power: 1, height: 0.8, grass: [1.5, 0.98, 0.62] },
+  { sky: [0.97, 1, 1.08], sun: [0.92, 0.98, 1.1], power: 1, height: 0.82, grass: [1.15, 0.92, 0.95] },
+];
+
+export class SeasonLight {
+  readonly sky = new Color();
+  readonly sun = new Color();
+  power = 1;
+  height = 1;
+
+  /** The light of one season gives way to the next in the last fifth of it. */
+  set(year: number): this {
+    const y = mod(year, 4);
+    const i = Math.floor(y);
+    const a = LIGHT[i]!;
+    const b = LIGHT[(i + 1) % 4]!;
+    const t = smoothstep(0.8, 1, y - i);
+    const mix = (p: number, q: number): number => p + (q - p) * t;
+    this.sky.setRGB(mix(a.sky[0], b.sky[0]), mix(a.sky[1], b.sky[1]), mix(a.sky[2], b.sky[2]));
+    this.sun.setRGB(mix(a.sun[0], b.sun[0]), mix(a.sun[1], b.sun[1]), mix(a.sun[2], b.sun[2]));
+    this.power = mix(a.power, b.power);
+    this.height = mix(a.height, b.height);
+    climate.uGrass.value.set(mix(a.grass[0], b.grass[0]), mix(a.grass[1], b.grass[1]), mix(a.grass[2], b.grass[2]));
+    return this;
+  }
+}
+
+/** `ox`, `oz`: where scene space starts in the world. */
+export function applyWeather(w: Weather, ox: number, oz: number): void {
+  climate.uSnow.value.set(w.snow, w.snowLine, SNOW_FADE);
+  climate.uLeaf.value.set(w.leaf, w.fresh, w.blossom, w.fall);
+  climate.uMood.value.set(w.bloom, w.cold, w.heat, w.ice);
+  climate.uFallen.value.set(w.petals, w.litter, 0);
+  climate.uCrop.value.set(w.crop, w.young, w.stubble, w.fruit);
+  climate.uSnowSpot.value.forEach((v, k) => {
+    const s = w.spots[k];
+    if (s) v.set(s.x - ox, s.z - oz, s.r, s.cover);
+    else v.set(0, 0, 0, 0);
+  });
+}
+
+const c = new Color();
+/** A colour as a constant for the shader, in the space it calculates in. */
+export const glsl = (hex: number): string => {
+  c.setHex(hex);
+  return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
+};
+
+export const NOISE = /* glsl */ `
+float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(hash12(i), hash12(i+vec2(1,0)), f.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), f.x), f.y); }
+`;
+
+/**
+ * Is there snow here? The season, the height and the area, as in `snowAt` of sim/seasons.ts.
+ * Whatever wants snow in a shader asks this, with a place in scene space. Its height is that of
+ * the land there, never that of a roof.
+ */
+export const SNOW_AT = /* glsl */ `
+uniform vec3 uSnow;
+uniform vec4 uSnowSpot[${MAX_SPOTS}];
+float snowAt(vec3 w){
+  float s = max(uSnow.x, smoothstep(uSnow.y, uSnow.y + uSnow.z, w.y));
+  for (int k = 0; k < ${MAX_SPOTS}; k++) {
+    vec4 p = uSnowSpot[k];
+    if (p.w > 0.) s = max(s, p.w * (1. - smoothstep(p.z - uSnow.z, p.z, distance(w.xz, p.xy))));
+  }
+  return s;
+}
+// The ice of the season does not wait for the snow to melt, so only the spots are asked.
+float iceAt(vec2 at, float ice){
+  for (int k = 0; k < ${MAX_SPOTS}; k++) {
+    vec4 p = uSnowSpot[k];
+    if (p.w > 0.) ice = max(ice, p.w * (1. - smoothstep(p.z - uSnow.z, p.z, distance(at, p.xy))));
+  }
+  return ice;
+}
+`;
+
+/** From gold to deep red, for leaves on trees, on the ground and in the air. */
+export const FALL = /* glsl */ `
+vec3 fallColour(float t){
+  t = clamp(t, 0., 1.) * 4.;
+  vec3 a = mix(${glsl(0xf2c230)}, ${glsl(0xeb9a24)}, clamp(t, 0., 1.));
+  a = mix(a, ${glsl(0xdd6a22)}, clamp(t - 1., 0., 1.));
+  a = mix(a, ${glsl(0xc23a24)}, clamp(t - 2., 0., 1.));
+  return mix(a, ${glsl(0x8c2230)}, clamp(t - 3., 0., 1.));
+}
+vec3 petalColour(float t){ return mix(${glsl(0xf39cb8)}, ${glsl(0xfdf0f2)}, t); }
+`;
+
+/** Vertex shader, before main: which parts of a model are there at all. Needs aFx, aSee, aLand and SNOW_AT. */
+export const SHAPE_HEAD = /* glsl */ `
+uniform vec4 uLeaf;
+uniform vec4 uMood;
+uniform vec4 uCrop;
+flat varying float vLeaf;
+varying vec3 vLocal;
+// The same number for a tree for as long as it lives, however it turns or falls.
+float ownNumber(){
+  float n = .5;
+  #ifdef USE_INSTANCING
+    n = length(instanceMatrix[0].xyz) * 41.7 + length(instanceMatrix[1].xyz) * 23.3;
+    #ifdef USE_INSTANCING_COLOR
+      n += dot(instanceColor.rgb, vec3(7.31, 3.17, 5.73));
+    #endif
+    n = fract(n);
+  #endif
+  return n;
+}
+`;
+
+/** Goes right after begin_vertex. */
+export const SHAPE_BODY = /* glsl */ `
+{
+  vLeaf = 1.;
+  vLocal = position;
+  #ifdef USE_INSTANCING
+    vLocal *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    int part = int(aFx.x + .5);
+    if (aSee.w > 150.) transformed.y *= uCrop.x * (1. + .3 * (ownNumber() - .5) * (1. - uCrop.x));
+    if (part == 3 || part > 6) {
+      float left = part == 8 ? uCrop.w : uLeaf.x;
+      // Not all of them drop their leaves on the same day. Where it is always winter there are none.
+      left = clamp(left + left * (1. - left) * (ownNumber() - .5) * 2.4, 0., 1.);
+      left *= 1. - smoothstep(.3, .8, snowAt(vec3(instanceMatrix[3].x, aLand.x, instanceMatrix[3].z)) - uSnow.x);
+      vLeaf = left;
+      if (left < .02) transformed = vec3(0.);
+    }
+  #endif
+}
+`;
+
+/** Fragment shader: a crown gets holes until nothing is left of it. */
+export const LEAF_HEAD = /* glsl */ `
+flat varying float vLeaf;
+varying vec3 vLocal;
+bool leafGone(){
+  return vLeaf < .995 && vnoise(vec2(vLocal.x * 2.1 + vLocal.z * 1.7, vLocal.y * 2.4 - vLocal.z * 1.3)) > mix(.08, .97, vLeaf);
+}
+`;
+
+/** Colour of a tinted part: leaves, needles, shrubs, vines and fruit. */
+export const TINT = /* glsl */ `
+${FALL}
+vec3 seasonTint(int part, vec3 tint, float own){
+  // The same for the three corners of a facet, so that no two facets of a crown are quite alike.
+  float facet = fract(sin(dot(normal, vec3(12.99, 78.23, 37.72))) * 43.75);
+  vec3 leaf = tint;
+  if (part == 8) leaf = vec3(1.);
+  // Out of season flowers and lily pads are dry and brown, but still there to be eaten.
+  else if (part == 6) leaf = mix(vec3(.33, .23, .13) * (.8 + .4 * facet), tint, uMood.x);
+  else if (part == 3 || part == 5 || part == 7) {
+  float a = fract(own * 7.7);
+  float b = fract(own * 5.3);
+  // A few trees are planned in warm colours. Outside autumn they are green like the others.
+  leaf = mix(tint, vec3(.19, .4, .075) * (.8 + .4 * a), smoothstep(0., .1, tint.r - tint.g));
+  leaf = mix(leaf, vec3(.36, .62, .13) * (.85 + .3 * facet), uLeaf.y * (part == 3 ? .62 : .4));
+  if (part == 3 && a < .62) leaf = mix(leaf, petalColour(fract(a * 6.) * .7 + facet * .3), uLeaf.z * step(.1, facet));
+  if (part == 3) {
+    vec3 gold = fallColour(b * 1.06 + (facet - .5) * .24);
+    // Some take their time.
+    leaf = mix(leaf, b > .95 ? vec3(.42, .45, .08) : gold, uLeaf.w);
+  } else leaf = mix(leaf, a < .4 ? fallColour(.65 + .35 * b) : tint * vec3(1.5, .95, .7), uLeaf.w * .85);
+  }
+  return leaf;
+}
+`;

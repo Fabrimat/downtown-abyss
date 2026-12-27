@@ -13,6 +13,19 @@ export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5
 /** Tint amounts: 0 fixed colour, 1 multiplied by the instance colour, 2 skin tone, for the crews of boats. */
 const T = 1;
 const SKIN = 2;
+/**
+ * Tinted parts that follow the seasons; see render/season.ts. Leaves turn and fall, needles
+ * stay, shrubs turn but keep their leaves, petals go in autumn. Vines drop their
+ * leaves without ever being in blossom, and fruit hangs from late summer until autumn.
+ */
+const LEAF = 3;
+const NEEDLE = 4;
+const SHRUB = 5;
+const PETAL = 6;
+const VINE = 7;
+const FRUIT = 8;
+/** Models that grow in spring and are cut in autumn, all of them at once. */
+const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'sunflower']);
 
 const WHITE = 0xffffff;
 const STEEL = 0x8d95a3;
@@ -24,6 +37,12 @@ const STONE = 0xe6dcc6;
 const LIGHT = 0xffe9b0;
 
 const tmp = new Color();
+
+/** Vertices in the order branches, all year round, leaves: see `CityStage.season`. */
+export interface Parts {
+  cold: number;
+  leaves: number;
+}
 
 export class Geo {
   private readonly pos: number[] = [];
@@ -98,6 +117,27 @@ export class Geo {
       if (r1 > 0.001) this.face(p1, p0, q0, q1, hex, tint, glow);
       else this.tri(p1, p0, q0, hex, tint, glow);
       if (cap && r1 > 0.001) this.tri([x, y + h, z], q1, q0, hex, tint, 0);
+    }
+    return this;
+  }
+
+  /** Bare branch with three sides from one point to another. One of them faces up and catches the snow. */
+  limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, hex: number, r1 = 0): this {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    const flat = Math.hypot(dx, dz) || 1;
+    const len = Math.hypot(flat, dy);
+    // Around either end, in the plane across the branch.
+    const at = (k: number, t: number, q: number): number[] => {
+      const a = (k / 3) * TAU + 0.52;
+      const u = Math.cos(a) * q;
+      const v = Math.sin(a) * q;
+      return [x0 + dx * t - (dz / flat) * u - ((dx * dy) / (flat * len)) * v, y0 + dy * t + (flat / len) * v, z0 + dz * t + (dx / flat) * u - ((dz * dy) / (flat * len)) * v];
+    };
+    for (let k = 0; k < 3; k++) {
+      if (r1 > 0) this.face(at(k + 1, 0, r), at(k, 0, r), at(k, 1, r1), at(k + 1, 1, r1), hex, 0, 0);
+      else this.tri(at(k + 1, 0, r), at(k, 0, r), [x1, y1, z1], hex, 0, 0);
     }
     return this;
   }
@@ -231,8 +271,24 @@ export class Geo {
     return this.pos.length / 9;
   }
 
+  /** What came before are branches, which nobody sees in summer. */
+  private cold = 0;
+  /** What comes after are leaves. */
+  private leaves = Infinity;
+
+  coldSoFar(): this {
+    this.cold = this.pos.length / 3;
+    return this;
+  }
+
+  leavesFromHere(): this {
+    this.leaves = this.pos.length / 3;
+    return this;
+  }
+
   build(): BufferGeometry {
     const g = new BufferGeometry();
+    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3) } satisfies Parts;
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     const n = new Int8Array(this.nor.length);
     for (let i = 0; i < n.length; i++) n[i] = Math.round(this.nor[i]! * 127);
@@ -247,6 +303,20 @@ export class Geo {
 
 function wheels(g: Geo, w: number, z: number, r: number, axles: readonly number[] = [-1, 1]): void {
   for (const a of axles) for (const s of [-1, 1]) g.roll(s * (w / 2 - 0.1), r, a * z, r, 0.26, 7, TYRE, 0, true);
+}
+
+/** A leader up to the top, and branches to the given tips, which fork into three twigs. */
+function boughs(g: Geo, y0: number, top: number, r: number, tips: readonly (readonly [number, number, number])[]): void {
+  const bark = 0x74573f;
+  g.limb(0, y0 - 0.1, 0, 0.08, top, 0.05, r, bark, r * 0.3);
+  for (const [x, y, z] of tips) {
+    const out = Math.hypot(x, z);
+    const from = Math.max(y0 - 0.15, y - out * 0.95);
+    const [mx, my, mz] = [x * 0.55, from + (y - from) * 0.55, z * 0.55];
+    g.limb(0, from, 0, mx, my, mz, r * 0.62, bark, r * 0.42);
+    for (const s of [-0.42, 0, 0.45]) g.limb(mx, my, mz, x * (1 - Math.abs(s) * 0.4) - z * s, y + out * Math.abs(s) * 0.55, z * (1 - Math.abs(s) * 0.4) + x * s, r * 0.36, bark);
+  }
+  g.coldSoFar();
 }
 
 /** People and what they drop are drawn as figures, see folk.ts. This only stands for their size. */
@@ -317,12 +387,13 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   vine: (g) => {
     for (const x of [-1.8, 0, 1.8]) g.box(x, 0, 0, 0.1, 1.7, 0.1, WOOD);
-    g.box(0, 0.65, 0, 3.9, 0.85, 0.5, WHITE, T, 0, 0.98, 0.7);
-    for (const x of [-1.2, -0.4, 0.5, 1.3]) g.cyl(x, 0.42, 0.28, 0, 0.12, 0.36, 4, 0x6a4c93, 0, 0, true);
+    g.limb(-1.8, 1, 0, 1.8, 1.05, 0, 0.05, 0x74573f, 0.05).box(0, 0.65, 0, 3.9, 0.85, 0.5, WHITE, VINE, 0, 0.98, 0.7);
+    for (const x of [-1.2, -0.4, 0.5, 1.3]) g.cyl(x, 0.42, 0.28, 0, 0.12, 0.36, 4, 0x6a4c93, FRUIT, 0, true);
   },
   appletree: (g) => {
-    g.cyl(0, 0, 0, 0.2, 0.15, 1.3, 5, 0x8a6244, 0, 0, false).ball(0, 2.35, 0, 1.5, 1.3, 1.5, WHITE, T);
-    for (const [x, y, z] of [[1.0, 2.7, 0.75], [-0.9, 2.9, 0.7], [0.3, 3.35, -0.75], [-0.5, 2.2, 1.3], [1.3, 2.1, -0.4], [0.2, 3.5, 0.5]] as const) g.box(x, y, z, 0.2, 0.2, 0.2, 0xd9382e);
+    boughs(g, 1.2, 3.1, 0.14, [[1, 2.3, 0.3], [-1, 2.4, 0.3], [0.2, 2.5, -1], [-0.1, 2.3, 1], [0.5, 3.2, 0.3], [-0.5, 3.2, -0.3]]);
+    g.cyl(0, 0, 0, 0.2, 0.15, 1.3, 5, 0x8a6244, 0, 0, false).leavesFromHere().ball(0, 2.35, 0, 1.5, 1.3, 1.5, WHITE, LEAF);
+    for (const [x, y, z] of [[1.0, 2.7, 0.75], [-0.9, 2.9, 0.7], [0.3, 3.35, -0.75], [-0.5, 2.2, 1.3], [1.3, 2.1, -0.4], [0.2, 3.5, 0.5]] as const) g.box(x, y, z, 0.2, 0.2, 0.2, 0xd9382e, FRUIT);
   },
   bale: (g) => void g.roll(0, 0.68, 0, 0.68, 1.25, 10, WHITE, T, true).roll(0, 0.68, 0, 0.36, 1.27, 8, 0xc99f4a, 0, true),
   cow: (g) => {
@@ -404,7 +475,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.roll(0, 0.34, 0.52, 0.33, 0.06, 9, TYRE, 0, true).roll(0, 0.34, -0.52, 0.33, 0.06, 9, TYRE, 0, true);
     g.box(0, 0.5, 0, 0.06, 0.34, 0.9, WHITE, T, 0, 1, 0.75).box(0, 0.84, -0.3, 0.16, 0.1, 0.28, DARK).box(0, 0.88, 0.42, 0.55, 0.06, 0.08, DARK);
   },
-  planter: (g) => void g.box(0, 0, 0, 1.6, 0.5, 0.8, STONE, 0, 0, 1.06).ball(-0.4, 0.68, 0, 0.42, 0.36, 0.38, WHITE, T).ball(0.35, 0.72, 0.02, 0.46, 0.4, 0.38, WHITE, T),
+  planter: (g) => void g.box(0, 0, 0, 1.6, 0.5, 0.8, STONE, 0, 0, 1.06).ball(-0.4, 0.68, 0, 0.42, 0.36, 0.38, WHITE, SHRUB).ball(0.35, 0.72, 0.02, 0.46, 0.4, 0.38, WHITE, SHRUB),
   table: (g) => {
     g.cyl(0, 0, 0, 0.05, 0.05, 2.3, 5, WOOD, 0, 0, false).cyl(0, 0.7, 0, 0.5, 0.5, 0.07, 8, 0xf3ead8);
     g.cyl(0, 1.95, 0, 0.98, 0.06, 0.5, 8, WHITE, T).box(0.7, 0, 0, 0.36, 0.44, 0.36, WOOD).box(-0.7, 0, 0.1, 0.36, 0.44, 0.36, WOOD);
@@ -483,29 +554,66 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   parcel: stand('parcel'),
   suitcase: stand('suitcase'),
 
-  bush: (g) => void g.ball(-0.18, 0.4, 0, 0.55, 0.5, 0.55, WHITE, T).ball(0.32, 0.36, 0.14, 0.42, 0.4, 0.42, 0xe4e4e4, T),
+  bush: (g) => void g.ball(-0.18, 0.4, 0, 0.55, 0.5, 0.55, WHITE, SHRUB).ball(0.32, 0.36, 0.14, 0.42, 0.4, 0.42, 0xe4e4e4, SHRUB),
   flowers: (g) => {
     g.box(0, 0, 0, 1.6, 0.16, 1.0, 0x7a5a3e);
-    for (let k = 0; k < 7; k++) g.ball(-0.6 + (k % 4) * 0.4 + (k > 3 ? 0.2 : 0), 0.28, k > 3 ? 0.22 : -0.22, 0.17, 0.17, 0.17, k % 3 === 1 ? 0x6da14f : WHITE, k % 3 === 1 ? 0 : T);
+    for (let k = 0; k < 7; k++) g.ball(-0.6 + (k % 4) * 0.4 + (k > 3 ? 0.2 : 0), 0.28, k > 3 ? 0.22 : -0.22, 0.17, 0.17, 0.17, k % 3 === 1 ? 0x6da14f : WHITE, k % 3 === 1 ? 0 : PETAL);
+  },
+  // Inside every crown there are bare branches. They show when the leaves are down.
+  tree: (g) => {
+    boughs(g, 2.1, 4.75, 0.14, [[0.85, 3.25, 0.25], [-0.85, 3.4, 0.2], [0.15, 3.5, -0.85], [-0.1, 3.3, 0.85], [0.8, 4.5, -0.1], [-0.3, 4.6, 0.3], [0.45, 4.6, 0.6]]);
+    g.cyl(0, 0, 0, 0.2, 0.14, 2.2, 5, 0x8a6244, 0, 0, false).leavesFromHere();
+    g.ball(0, 3.1, 0, 1.25, 1.2, 1.25, WHITE, LEAF).ball(0.3, 4.2, 0.15, 0.95, 0.9, 0.95, 0xf2f2f2, LEAF);
+  },
+  pine: (g) => void g.cyl(0, 0, 0, 0.18, 0.14, 1.3, 5, 0x7a553b, 0, 0, false).cyl(0, 1.1, 0, 1.35, 0.5, 2.0, 7, 0xe0e0e0, NEEDLE).cyl(0, 2.7, 0, 1.1, 0.35, 1.9, 7, 0xefefef, NEEDLE).cyl(0, 4.3, 0, 0.8, 0, 2.6, 7, WHITE, NEEDLE),
+  poplar: (g) => {
+    boughs(g, 1.4, 7.3, 0.14, [[0.6, 3.3, 0.2], [-0.6, 3.7, 0.1], [0.1, 4.2, -0.6], [0.1, 3.6, 0.65], [0.5, 5.7, 0.1], [-0.4, 6, 0.2], [0.1, 6.4, -0.4]]);
+    g.cyl(0, 0, 0, 0.18, 0.14, 1.4, 5, 0x8a6244, 0, 0, false).leavesFromHere();
+    g.ball(0, 3.2, 0, 0.95, 2.2, 0.95, 0xe8e8e8, LEAF).ball(0.05, 5.6, 0, 0.72, 2.3, 0.72, WHITE, LEAF);
   },
   bloom: (g) => {
     g.cyl(0, 0, 0, 0.42, 0, 0.3, 4, 0x6da14f, 0, 0, false);
-    for (const [x, y, z] of [[-0.24, 0.16, 0.1], [0.04, 0.2, -0.2], [0.24, 0.13, 0.16]] as const) g.cyl(x, y, z, 0, 0.13, 0.2, 4, WHITE, T, 0, false).cyl(x, y + 0.2, z, 0.13, 0, 0.05, 4, WHITE, T, 0, false);
+    for (const [x, y, z] of [[-0.24, 0.16, 0.1], [0.04, 0.2, -0.2], [0.24, 0.13, 0.16]] as const) g.cyl(x, y, z, 0, 0.13, 0.2, 4, WHITE, PETAL, 0, false).cyl(x, y + 0.2, z, 0.13, 0, 0.05, 4, WHITE, PETAL, 0, false);
   },
-  tree: (g) => void g.cyl(0, 0, 0, 0.2, 0.14, 2.2, 5, 0x8a6244, 0, 0, false).ball(0, 3.1, 0, 1.25, 1.2, 1.25, WHITE, T).ball(0.3, 4.2, 0.15, 0.95, 0.9, 0.95, 0xf2f2f2, T),
-  pine: (g) => void g.cyl(0, 0, 0, 0.18, 0.14, 1.3, 5, 0x7a553b, 0, 0, false).cyl(0, 1.1, 0, 1.35, 0.5, 2.0, 7, 0xe0e0e0, T).cyl(0, 2.7, 0, 1.1, 0.35, 1.9, 7, 0xefefef, T).cyl(0, 4.3, 0, 0.8, 0, 2.6, 7, WHITE, T),
-  poplar: (g) => void g.cyl(0, 0, 0, 0.18, 0.14, 1.4, 5, 0x8a6244, 0, 0, false).ball(0, 3.2, 0, 0.95, 2.2, 0.95, 0xe8e8e8, T).ball(0.05, 5.6, 0, 0.72, 2.3, 0.72, WHITE, T),
   bigtree: (g) => {
-    g.cyl(0, 0, 0, 0.5, 0.34, 3.2, 6, 0x7d583f, 0, 0, false).ball(0, 4.6, 0, 2.4, 1.9, 2.4, 0xe9e9e9, T).ball(1.0, 6.2, 0.5, 1.7, 1.5, 1.7, WHITE, T);
-    g.ball(-1.0, 6.4, -0.5, 1.8, 1.6, 1.8, 0xf6f6f6, T).ball(0, 7.4, 0.2, 1.3, 1.2, 1.3, WHITE, T);
+    boughs(g, 3.1, 7.9, 0.33, [[1.75, 4.9, 0.7], [-1.8, 5, 0.6], [0.6, 5.1, -1.8], [-0.5, 5, 1.8], [2, 6.7, 1], [0.9, 7.1, 1.1], [-2, 6.9, -0.9], [-0.9, 7.2, -1.3], [-1, 7.1, 0.3], [0.7, 8, 0.1]]);
+    g.cyl(0, 0, 0, 0.5, 0.34, 3.2, 6, 0x7d583f, 0, 0, false).leavesFromHere();
+    g.ball(0, 4.6, 0, 2.4, 1.9, 2.4, 0xe9e9e9, LEAF).ball(1.0, 6.2, 0.5, 1.7, 1.5, 1.7, WHITE, LEAF);
+    g.ball(-1.0, 6.4, -0.5, 1.8, 1.6, 1.8, 0xf6f6f6, LEAF).ball(0, 7.4, 0.2, 1.3, 1.2, 1.3, WHITE, LEAF);
   },
   rock: (g) => void g.ball(0, 0.4, 0, 0.9, 0.7, 0.75, WHITE, T).ball(0.55, 0.25, 0.3, 0.45, 0.4, 0.4, 0xdddddd, T),
-  hedge: (g) => void g.box(0, 0, 0, 4, 1.15, 0.8, WHITE, T, 0, 0.96),
+  hedge: (g) => void g.box(0, 0, 0, 4, 1.15, 0.8, WHITE, SHRUB, 0, 0.96),
   crag: (g) => {
     // Reaches below the ground, so that it grows out of a slope instead of lying on it.
     g.ball(-0.5, 1.2, 0, 2.3, 3.4, 2.1, WHITE, T).ball(1.4, 0.6, 0.6, 1.7, 2.3, 1.8, 0xe2e2e2, T).ball(-1.7, 0.3, 1.1, 1.4, 1.5, 1.4, 0xd2d2d2, T).ball(0.7, 0.4, -1.4, 1.5, 1.9, 1.2, 0xeeeeee, T);
   },
   log: (g) => void g.roll(0, 0.34, 0, 0.34, 3.4, 8, WHITE, T, true).roll(0, 0.34, 0, 0.24, 3.42, 7, 0xe8c79a, 0, true).roll(0.7, 0.62, 0, 0.09, 0.5, 5, 0xd8d8d8, T),
+
+  picnic: (g) => {
+    // A checked cloth, a basket, and something to eat.
+    g.box(0, 0, 0, 2.3, 0.05, 1.9, WHITE, T);
+    for (let k = 0; k < 6; k++) g.box(-0.96 + (k % 3) * 0.77 + (k > 2 ? 0.385 : 0), 0.05, k > 2 ? 0.48 : -0.48, 0.38, 0.012, 0.95, 0xfff8ea);
+    g.box(-0.55, 0.05, -0.4, 0.62, 0.34, 0.42, WOOD, 0, 0, 1.1).box(-0.55, 0.39, -0.52, 0.66, 0.05, 0.24, 0xd9b27a).box(-0.55, 0.4, -0.4, 0.05, 0.22, 0.44, 0x97683f);
+    g.cyl(0.35, 0.06, 0.2, 0.24, 0.26, 0.04, 8, WHITE).ball(0.35, 0.15, 0.2, 0.16, 0.12, 0.16, 0xd9483b).cyl(0.75, 0.06, -0.35, 0.09, 0.07, 0.34, 6, 0x3f7d6e).cyl(-0.2, 0.06, 0.55, 0.3, 0.3, 0.1, 9, 0xf4d9a0).cyl(-0.2, 0.16, 0.55, 0.22, 0.2, 0.06, 9, 0xe98a9b);
+  },
+  icecart: (g) => {
+    g.box(0, 0.42, 0, 1.7, 0.85, 0.95, WHITE, T).box(0, 1.27, 0, 1.8, 0.08, 1.05, 0xfff8ea).box(0, 0.62, 0.49, 1.3, 0.34, 0.02, 0xfff8ea);
+    for (const s of [-1, 1]) g.roll(s * 0.45, 0.36, 0.5, 0.36, 0.08, 9, DARK).roll(s * 0.45, 0.36, -0.5, 0.36, 0.08, 9, DARK).roll(s * 0.45, 0.36, 0.55, 0.12, 0.06, 6, 0xffe07a);
+    g.cyl(-0.5, 1.35, -0.1, 0.05, 0.05, 1.1, 5, STEEL, 0, 0, false).cyl(-0.5, 2.15, -0.1, 1.05, 0.72, 0.18, 8, 0xfff8ea).cyl(-0.5, 2.33, -0.1, 0.72, 0.04, 0.3, 8, WHITE, T);
+    // The product, much enlarged.
+    g.cyl(0.62, 1.35, 0.05, 0.05, 0.24, 0.55, 7, 0xd9a35c).ball(0.62, 2.02, 0.05, 0.3, 0.26, 0.3, 0xfff0d8).ball(0.62, 2.3, 0.05, 0.21, 0.2, 0.21, 0xf08aa0);
+  },
+  leafpile: (g) => {
+    g.ball(0, 0.22, 0, 1.15, 0.5, 1.0, 0xd9822b).ball(0.35, 0.42, 0.1, 0.75, 0.42, 0.68, 0xe8b23a).ball(-0.4, 0.38, -0.12, 0.62, 0.38, 0.6, 0xc9502b).ball(-0.05, 0.6, 0.02, 0.5, 0.3, 0.46, 0xe89a2f);
+    for (let k = 0; k < 11; k++) g.box(Math.cos(k * 2.4) * (0.95 + (k % 3) * 0.12), 0.02 + (k % 4) * 0.02, Math.sin(k * 2.4) * (0.85 + (k % 3) * 0.12), 0.24, 0.05, 0.2, [0xe8b23a, 0xc9502b, 0xd9822b][k % 3]!);
+  },
+  snowman: (g) => {
+    const snow = 0xf4f8fc;
+    g.ball(0, 0.42, 0, 0.62, 0.56, 0.6, snow).ball(0, 1.12, 0, 0.45, 0.42, 0.44, snow).ball(0, 1.66, 0, 0.32, 0.31, 0.31, snow);
+    g.cyl(0, 1.36, 0, 0.36, 0.33, 0.13, 8, WHITE, T).box(0.16, 0.95, 0.38, 0.15, 0.45, 0.07, WHITE, T).cyl(0, 1.88, 0, 0.36, 0.36, 0.05, 9, DARK).cyl(0, 1.92, 0, 0.23, 0.22, 0.34, 9, DARK).cyl(0, 1.94, 0, 0.24, 0.24, 0.07, 9, WHITE, T);
+    g.limb(0, 1.66, 0.25, 0, 1.63, 0.66, 0.075, 0xf08a2c).box(-0.11, 1.74, 0.26, 0.06, 0.06, 0.06, DARK).box(0.11, 1.74, 0.26, 0.06, 0.06, 0.06, DARK).box(0, 1.16, 0.41, 0.07, 0.07, 0.06, DARK).box(0, 0.98, 0.42, 0.07, 0.07, 0.06, DARK);
+    g.limb(0.36, 1.2, 0, 1.0, 1.55, 0.1, 0.045, 0x6b4a34).limb(-0.36, 1.2, 0, -0.95, 1.42, 0.2, 0.045, 0x6b4a34);
+  },
 
   car: (g) => {
     g.box(0, 0.32, 0, 1.85, 0.55, 4.0, WHITE, T, 0, 0.96).box(0, 0.86, -0.3, 1.62, 0.6, 2.4, GLASS, 0, 0, 0.82, 0.76).box(0, 1.42, -0.32, 1.32, 0.07, 1.78, WHITE, T);
@@ -577,8 +685,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (const s of [-1, 1]) g.sheet([s * 0.16, 0.5, 0.3], [s * 0.55, 0.42, -0.2], [s * 0.2, 0.62, -0.75], 0xeef1f4);
   },
   lilies: (g) => {
-    for (const [x, z, r] of [[-0.55, 0.3, 0.55], [0.5, -0.5, 0.6], [0.45, 0.62, 0.42], [-0.45, -0.7, 0.38], [0.95, 0.2, 0.26]] as const) g.cyl(x, 0.02, z, r, r * 0.94, 0.06, 7, WHITE, T);
-    g.cyl(-0.5, 0.08, 0.3, 0.05, 0.2, 0.18, 5, 0xf6d9e4, 0, 0, false).cyl(0.52, 0.08, -0.5, 0.05, 0.17, 0.16, 5, 0xfdf6e3, 0, 0, false);
+    for (const [x, z, r] of [[-0.55, 0.3, 0.55], [0.5, -0.5, 0.6], [0.45, 0.62, 0.42], [-0.45, -0.7, 0.38], [0.95, 0.2, 0.26]] as const) g.cyl(x, 0.02, z, r, r * 0.94, 0.06, 7, WHITE, PETAL);
+    g.cyl(-0.5, 0.08, 0.3, 0.05, 0.2, 0.18, 5, 0xf6d9e4, FRUIT, 0, false).cyl(0.52, 0.08, -0.5, 0.05, 0.17, 0.16, 5, 0xfdf6e3, FRUIT, 0, false);
   },
   shoal: (g) => {
     // Backs that just break the surface, and one that is too curious.
@@ -870,13 +978,16 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   const geometry = g.build();
   const position = geometry.getAttribute('position') as BufferAttribute;
   const veil = measureVeil(position.array);
-  const { need } = ARCH[key];
+  const { need, cat } = ARCH[key];
   // What the hole can swallow falls in and needs no opening; a building needs one until then.
   veil.over = Math.min(veil.over, need);
   if (veil.porthole === Infinity) veil.behind = Math.max(veil.behind, need);
   // The same for every vertex. In steps of 0.1 m, which leaves 25.5 for "always".
   const see = new Uint8Array(position.count * 4);
   const steps = [veil.behind, veil.over, veil.porthole].map((r) => Math.min(255, Math.round(r * 10)));
+  // Last, how much snow settles on it, in percent. People shake it off, and so does the Department.
+  // Roofs are warm, so a little of their colour comes through. What is above 100 grows and is cut.
+  steps.push(cat === 'people' || cat === 'civic' ? 0 : cat === 'buildings' ? 80 : CROPS.has(key) ? 200 : 100);
   for (let i = 0; i < see.length; i += 4) see.set(steps, i);
   geometry.setAttribute('aSee', new BufferAttribute(see, 4, false));
   return { geometry, triangles: g.triangles, veil };

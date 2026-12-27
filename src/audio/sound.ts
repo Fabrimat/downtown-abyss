@@ -63,7 +63,7 @@ export class Sound {
   private readonly missing = new Set<Pack>();
   private level: Volumes = { ...USUAL };
   private playing = false;
-  private scene: Scene = { size: 0, danger: 0, night: 0, people: 0, green: 0, water: 0, traffic: 0, height: 0 };
+  private scene: Scene = { size: 0, danger: 0, night: 0, people: 0, green: 0, water: 0, traffic: 0, height: 0, gusts: 0, snow: 0 };
   private near: Partial<Record<NearName, number>> = {};
   /** For the tests: how many voices were started. */
   started = 0;

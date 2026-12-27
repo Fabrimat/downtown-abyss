@@ -239,6 +239,23 @@ No run went on for more than 33 minutes, and attention stays between two and thr
 
 A new one needs its line in the table, what it does in `organs.ts`, an icon, a charm and a sound. If it only works in some places, `fits` keeps it off the cards everywhere else, and what that needs to know is a field in `Situation`.
 
+## Seasons
+
+| What | Where |
+| --- | --- |
+| Length of a season, and how far into it a run starts | `SEASON_LENGTH`, `SETTLED` in `sim/seasons.ts` |
+| When leaves turn, snow falls, ponds freeze | `CURVES` and `AIR` in `sim/seasons.ts` |
+| People outside | `crowdOf()`: 20% more in summer, 20% fewer in winter |
+| Height above which there is snow | `SNOW_LINE` in `sim/seasons.ts`: 74 m in summer, 4 m in winter |
+| Which water freezes | `still()` in `plan/land.ts`: lakes, the edges of rivers, never the sea |
+| Frozen lakes | `World.frozen` (`FROZEN` in `sim/seasons.ts`), and `move` in `game.ts`: 15% faster, four times slower to turn and stop. Mutations that need water do not count ice as water |
+| Picnics, carts, leaves and snowmen per chunk | `SHARE` in `sim/seasonal.ts` |
+| Clothes for the weather | `climateOf()` and `suit()` in `render/wardrobe.ts` |
+| Light and grass colours | `LIGHT` in `render/season.ts` |
+| Colours of the map | `GREEN` and `tintOf()` in `ui/map.ts` |
+
+`SCENE=park SEASON=winter npx playwright test --project=shots e2e/seasons.spec.ts` takes pictures of the same place in each season.
+
 ## The world (`src/sim/plan`)
 
 | What | Where |
