@@ -9,8 +9,13 @@ src/ui/parts.ts     the parts: buttons, tiles, choices, bars, tabs, drawn number
 src/ui/hud.css      the play view: receipt, slips, chain, folder, buttons
 src/ui/folder.ts    the Department: the folder in the corner and the case file (folder.css)
 src/ui/casefile.ts  what the case file says about a run, without any page
+src/ui/title.ts     the title: the form for the next run, and the files (title.css)
+src/ui/pages.ts     permits, mutations, looks and records: tabs and cards of binder.ts (pages.css)
+src/ui/slips.ts     what lies over a run: pause, choice of a mutation, report, questions (slips.css)
 e2e/parts           a page with each part once, for tests and for looking at them
 ```
+
+A slip is signed at its lower edge: the button for what one does next is in sight without scrolling, however long the slip is. `e2e/title.spec.ts`, `e2e/pages.spec.ts` and `e2e/slips.spec.ts` check that on all shapes of screen, and take pictures with `SHOTS=1`.
 
 The look is the paperwork of the Department of Subsidence: a receipt for the gauges, manila folders, pink letters from the Department, yellow slips from the city, round stamps in rust. `SCREEN=phone SCENE=night npx playwright test --project=shots interface.spec.ts` takes pictures of the play view, see the top of that file.
 

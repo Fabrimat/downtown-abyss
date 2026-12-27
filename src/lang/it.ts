@@ -290,7 +290,6 @@ export const it: Words = {
     update_do: 'Aggiorna ora',
     end: 'Chiudi la partita',
     cards: 'Carte mutazione',
-    cards_note: 'A ogni nuovo livello di questa partita',
     cards_pure: 'Finora nessuna mutazione in questa partita',
     worn: 'Che cosa sei diventata',
     level: 'livello {n} di {all}',

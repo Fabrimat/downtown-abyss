@@ -253,7 +253,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.locator('.title .primary').tap();
       await expect.poll(() => page.evaluate(() => window.abyss.mode)).toBe('play');
       await page.locator('.round.pause').tap();
-      await page.locator('.slip .links .link').last().tap();
+      await page.locator('.doors .tile').last().tap();
       await expect(page.locator('.report')).toBeVisible();
       await look('over');
       await page.evaluate(() => window.abyss.view.renderer.getContext().getExtension('WEBGL_lose_context')!.loseContext());

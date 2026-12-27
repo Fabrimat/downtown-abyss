@@ -3,6 +3,7 @@ import './ui/style.css';
 import './ui/parts.css';
 import './ui/pages.css';
 import './ui/title.css';
+import './ui/slips.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';

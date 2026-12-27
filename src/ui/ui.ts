@@ -4,7 +4,7 @@ import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type L
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
-import { MODES, modeOf, type ModeId } from '../modes';
+import { MODES, type ModeId } from '../modes';
 import type { Save, Settings } from '../save';
 import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
@@ -12,15 +12,15 @@ import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG, type Airlift } from '../sim/airlift';
 import { type Game } from '../sim/game';
 import { ZOOM } from '../sim/lens';
-import { MUTATIONS, type Mutation } from '../sim/mutations';
+import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import type { Goal } from './map';
-import { rarity, sticker } from './mutations';
 import { BUILD_LABEL, type Found } from '../update';
-import { lookPage, mutationPage, permitPage, recordPage, seal, swatch } from './pages';
-import { clockText, effectText, offlineText, tip, type Sounds } from './texts';
+import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
+import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
+import { clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
 export interface Actions {
@@ -721,6 +721,14 @@ export class Ui {
     return this.screen.classList.contains('on');
   }
 
+  /** What a button does, with its click. */
+  private tap(run: () => void): () => void {
+    return () => {
+      this.actions.click();
+      run();
+    };
+  }
+
   private button(label: string, cls: string, run: () => void, focus = false): HTMLButtonElement {
     const b = el('button', cls, label);
     b.type = 'button';
@@ -903,7 +911,7 @@ export class Ui {
   /** A question before something that cannot be undone. The safe answer comes first. */
   private ask(title: string, lines: readonly string[], yes: string, no: () => void, run: () => void): void {
     this.page = no;
-    this.open('dialog', no, el('div', 'slip', el('h2', '', lettering(title)), ...lines.map((l) => el('p', '', l)), this.button(t('progress.keep'), 'primary', no, true), el('div', 'links', this.button(yes, 'link', run))));
+    this.open('dialog', no, questionSlip(title, lines, yes, this.tap(no), this.tap(run)));
   }
 
   private settings(back: () => void): void {
@@ -1096,43 +1104,22 @@ export class Ui {
 
   paused(g: Game): void {
     this.page = () => this.paused(g);
-    // The level of every active mutation.
-    const worn = g.owned;
-    const cards = el('input', 'switch');
-    cards.type = 'checkbox';
-    cards.id = 'pause-cards';
-    cards.setAttribute('role', 'switch');
-    cards.checked = g.cards;
-    cards.addEventListener('change', () => {
-      this.actions.click();
-      this.actions.cards(cards.checked);
-    });
-    const label = el('label', '', t('pause.cards'));
-    label.htmlFor = cards.id;
-    const again = (): void => this.actions.resume();
-    const active = MUTATIONS.filter((m) => worn.has(m.id))
-      .sort((a, b) => b.tier - a.tier)
-      .map((m) => {
-        const n = worn.get(m.id)!;
-        return el('li', '', sticker(m), el('div', '', el('strong', '', t(`mutation.${m.id}`)), m.max > 1 ? el('small', '', n === m.max ? t('pause.level_top') : t('pause.level', { n, all: m.max })) : null, el('p', '', effectText(m, n))));
-      });
+    const { actions } = this;
+    const again = (): void => this.paused(g);
     this.open(
       'dialog',
-      again,
-      el(
-        'div',
-        'slip',
-        el('h2', '', lettering(t('pause.title'))),
-        el('p', '', tip(g.rules.hunger)),
-        g.rules.hunger ? null : el('p', 'aside', t('pause.endless')),
-        this.button(t('pause.resume'), 'primary', again, true),
-        this.actions.updateReady() ? el('p', 'aside', t('pause.update')) : null,
-        this.actions.updateReady() ? this.button(t('pause.update_do'), 'link', () => this.actions.update()) : null,
-        el('div', 'links', this.button(t('page.permits'), 'link', () => this.permits(() => this.paused(g))), this.button(t('page.settings'), 'link', () => this.settings(() => this.paused(g))), this.button(t('pause.end'), 'link', () => this.actions.quit())),
-        el('div', 'line mode', el('div', '', label, el('small', '', t(g.pure ? 'pause.cards_pure' : 'pause.cards_note'))), cards),
-        active.length > 0 ? el('h3', '', t('pause.worn')) : null,
-        active.length > 0 ? el('ul', 'worn', ...active) : null,
-      ),
+      () => actions.resume(),
+      pauseSlip(g, {
+        resume: this.tap(() => actions.resume()),
+        permits: this.tap(() => this.permits(again)),
+        settings: this.tap(() => this.settings(again)),
+        quit: this.tap(() => actions.quit()),
+        cards: (on) => {
+          actions.click();
+          actions.cards(on);
+        },
+        update: actions.updateReady() ? this.tap(() => actions.update()) : null,
+      }),
     );
   }
 
@@ -1154,36 +1141,17 @@ export class Ui {
   /** The three carbon copies: pick a mutation. */
   choose(g: Game): void {
     this.page = () => this.choose(g);
-    const row = el('div', 'copies');
-    g.choice!.forEach((m, i) => {
-      const have = g.owned.get(m.id) ?? 0;
-      const evolved = m.from !== null;
-      const step = m.treat ? t('cards.treat') : have > 0 ? t('cards.upgrade', { n: have + 1 }) : evolved ? null : this.save.feats.mutations.includes(m.id) ? null : t('cards.fresh');
-      const b = el(
-        'button',
-        `copy c${i}${evolved ? ' evolved' : ''}`,
-        sticker(m),
-        el('strong', '', t(`mutation.${m.id}`)),
-        el('span', 'about', el('span', '', t(`album.${m.kind}`)), rarity(m)),
-        el('span', 'effect', effectText(m, have + 1)),
-        el('em', '', m.from ? t('cards.grown', { one: t(`mutation.${m.from[0]}`), two: t(`mutation.${m.from[1]}`) }) : t(`mutation.${m.id}_remark`)),
-        step ? el('span', `step${have > 0 ? ' up' : ''}`, have > 0 ? icon(ICON.up) : null, step) : null,
-      );
-      b.type = 'button';
-      b.addEventListener('click', () => this.actions.choose(m));
-      row.append(b);
+    const { actions } = this;
+    const { head, table } = copies(g, {
+      pick: (m) => actions.choose(m),
+      again: () => actions.reroll(),
+      stay: () => actions.stay(),
+      enough: this.tap(() => actions.cards(false)),
+      known: this.save.feats.mutations,
     });
-    const again = el('button', 'again', icon(ICON.again), el('span', '', g.rerolls > 1 ? t('cards.again_left', { n: g.rerolls }) : t('cards.again')), el('small', '', t('cards.again_note')));
-    again.type = 'button';
-    again.addEventListener('click', () => this.actions.reroll());
     // A thumb that was steering, or a key that was being tapped, must not pick a card by accident.
-    const stay = el('button', 'again stay', icon(ICON.back), el('span', '', t('cards.stay')), el('small', '', t(g.choice!.some((m) => m.treat) ? 'cards.stay_treat' : 'cards.stay_note')));
-    stay.type = 'button';
-    stay.addEventListener('click', () => this.actions.stay());
-    const none = this.button(t('cards.enough'), 'link enough', () => this.actions.cards(false));
-    const table = el('div', 'table', row, el('div', 'others', g.rerolls > 0 ? again : null, stay), none);
     table.inert = true;
-    this.open('mutate', null, el('div', 'mutate-head', el('h2', '', lettering(t('cards.title'), { weight: 1.2 })), el('p', '', g.gifted ? t('cards.gift') : t('cards.level', { n: g.level }))), table);
+    this.open('mutate', null, head, table);
     window.setTimeout(() => {
       table.inert = false;
       if (this.keyboard && table.isConnected) table.querySelector('button')?.focus({ preventScroll: true });
@@ -1192,40 +1160,12 @@ export class Ui {
 
   over(i: OverInfo): void {
     this.page = () => this.over(i);
-    const facts = el('dl', 'sums');
-    const add = (k: Plain, v: string): void => facts.append(el('dt', '', t(k)), el('dd', '', v));
-    add('over.people', i.aboard > 0 ? t('over.people_aboard', { n: i.people, aboard: i.aboard }) : number(i.people));
-    add('over.time', clockText(i.time));
-    add('over.widest', metres(i.radius));
-    add('over.reached', t('over.reached_day', { n: i.day }));
-    if (i.biggest) add('over.biggest', t(`thing.${i.biggest}`));
-    add('over.meals', number(i.meals));
-    if (i.downs > 0) add('over.downs', number(i.downs));
-    if (i.corks > 0) add('over.corks', number(i.corks));
-    if (i.city) add('over.city', i.city);
-    add('mode.label', t(`mode.${i.mode}`));
-    const rank = i.rank === 1 ? t('over.first') : i.rank > 1 ? t('over.rank', { n: i.rank }) : t('over.best', { n: i.best });
-    this.open(
-      'dialog',
-      () => this.actions.quit(),
-      el(
-        'div',
-        'slip report',
-        el('h2', '', lettering(t(modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'))),
-        el('p', 'total', number(i.score)),
-        el('p', 'rank', rank),
-        el('p', 'epitaph', t(i.epitaph)),
-        facts,
-        i.stamped.length > 0 ? stampLine(i.stamped) : null,
-        ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', t('over.look', { look: t(`look.${l.id}`) })))),
-        this.button(t('over.again'), 'primary', () => this.actions.start(), true),
-        el('div', 'links', this.button(t('over.quit'), 'link', () => this.actions.quit())),
-      ),
-    );
+    const quit = (): void => this.actions.quit();
+    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(quit)));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {
-    this.open('dialog', null, el('div', 'slip', el('h2', '', lettering(title)), el('p', '', note), action ? this.button(action[0], 'primary', action[1], true) : null));
+    this.open('dialog', null, messageSlip(title, note, action && [action[0], this.tap(action[1])]));
   }
 
   private keys(e: KeyboardEvent): void {
@@ -1241,7 +1181,7 @@ export class Ui {
       if (e.code === 'Enter' || e.code === 'Space') e.preventDefault();
       return;
     }
-    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again:not(.stay)')?.click();
+    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again')?.click();
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (n >= 0) cards[n]?.click();
     const at = [...cards].indexOf(document.activeElement as HTMLButtonElement);

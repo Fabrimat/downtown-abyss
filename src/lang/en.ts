@@ -305,7 +305,6 @@ export const en = {
     update_do: 'Switch to the new version',
     end: 'End this run',
     cards: 'Mutation cards',
-    cards_note: 'At every new level of this run',
     cards_pure: 'This run is still without mutations',
     worn: 'What you have become',
     level: 'level {n} of {all}',

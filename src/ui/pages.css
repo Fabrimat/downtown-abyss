@@ -509,9 +509,8 @@
   font-size: var(--text-s);
 }
 
-/* Buttons of a page or a question that are not the main one. */
-.sheet .link,
-.dialog .link {
+/* Buttons of a page that are not the main one. */
+.sheet .link {
   min-height: var(--touch);
   padding: var(--gap-2) var(--gap-4);
   border: var(--line) solid var(--ink);
@@ -521,40 +520,30 @@
   text-decoration: none;
 }
 
-.sheet .links,
-.dialog .links {
+.sheet .links {
   gap: var(--gap-2);
 }
 
-.dialog .links .link {
-  flex: 1 1 auto;
-}
-
-.dialog .primary,
 .sheet .primary {
   min-height: calc(var(--touch) * 1.3);
   border-radius: var(--corner);
 }
 
-.sheet .link:active,
-.dialog .link:active {
+.sheet .link:active {
   transform: translateY(2px);
 }
 
 /* The switch is square, like everything the Department uses. Off is empty, on is filled and ticked. */
-.sheet .switch,
-.dialog .switch {
+.sheet .switch {
   border-radius: var(--corner);
   background: var(--sheet);
 }
 
-.sheet .switch::after,
-.dialog .switch::after {
+.sheet .switch::after {
   border-radius: 1px;
 }
 
-.sheet .switch:checked,
-.dialog .switch:checked {
+.sheet .switch:checked {
   background: var(--ink);
 }
 
