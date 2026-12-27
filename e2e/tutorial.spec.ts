@@ -26,7 +26,9 @@ for (const mode of ['hungry', 'sated'] as const) {
     await page.addInitScript(([key, m]) => (localStorage[key!] ??= JSON.stringify({ version: 1, settings: { mode: m, motion: 'reduced' } })), [KEY, mode]);
     await page.goto('./?debug&nosw&fixed=low&seed=7');
     await begin(page);
-    await expect(slip(page)).toContainText(t('lesson.move_touch'));
+    // The first step comes after a moment of the run, which takes long where drawing is slow.
+    await page.evaluate(() => (window as never as Win).abyss.advance(2, 1 / 30, false));
+    await expect(slip(page)).toContainText(t('lesson.move_touch'), { timeout: 20_000 });
     if (process.env['SHOTS']) await page.screenshot({ path: `shots/tutorial-${mode}-move.png` });
     // Standing still ends nothing, neither the step nor the run.
     await page.waitForTimeout(3000);
