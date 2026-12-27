@@ -39,9 +39,12 @@ export interface Host {
   start(): void;
   goOn(): void;
   left(): Kept | null;
+  /** Why the last run could not come along. */
   spoilt(): 'city' | 'copy' | null;
-  /** Stamps given for older runs, once. */
+  /** Stamps given for older runs. */
   backlog(): number;
+  /** These news have been put away. */
+  told(which: 'spoilt' | 'backlog'): void;
   /** Where the hole should stand. */
   seat(at: Seat): void;
   offline(): { install: 'ask' | 'apple' | 'none' };
@@ -157,7 +160,15 @@ function form(h: Host, again: () => void): HTMLElement[] {
   });
   const city = el('button', s.city ? 'tile city set' : 'tile city', icon(ICON.city), el('b', '', t('over.city')), el('small', '', s.city || t('title.city_new')));
   city.type = 'button';
-  city.addEventListener('click', () => cityPage(h, again));
+  city.addEventListener('click', () => cityPage(h, () => {
+    again();
+    // Whoever uses a keyboard goes on where they were, and not on the button that starts the run.
+    if (document.activeElement?.matches('[data-focus]')) document.querySelector<HTMLElement>('.paper .city')?.focus();
+  }));
+  city.addEventListener('keydown', (e) => {
+    // The key that ended the name may still be down.
+    if (e.repeat) e.preventDefault();
+  });
   return [modes(h), el('div', 'options', cards, season(h), press(h, city))];
 }
 
@@ -249,7 +260,7 @@ function news(h: Host): HTMLElement | null {
   };
   // Some news is only told once, so nothing is asked for before it is its turn.
   const spoilt = h.spoilt();
-  if (spoilt) return say(t(`title.spoilt_${spoilt}`));
+  if (spoilt) return say(t(`title.spoilt_${spoilt}`), () => h.told('spoilt'));
   if (save.world < WORLD) {
     return say(t('title.news'), () => {
       save.world = WORLD;
@@ -257,7 +268,7 @@ function news(h: Host): HTMLElement | null {
     });
   }
   const old = h.backlog();
-  if (old > 0) return say(t('title.stamps', { n: old }));
+  if (old > 0) return say(t('title.stamps', { n: old }), () => h.told('backlog'));
   if (h.offline().install === 'apple') return homeHint(save.totals.runs, () => h.copyOut(), () => h.progress(), () => h.click()) ?? pitch(h);
   return pitch(h);
 }

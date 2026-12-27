@@ -35,8 +35,8 @@ export function newsSlip(title: string, more: Child[], close: (from: HTMLElement
     const sheet = slip.parentElement;
     slip.remove();
     close(sheet);
-    // Or a keyboard would have to begin at the top again.
-    sheet?.querySelector<HTMLElement>('.primary')?.focus({ preventScroll: true });
+    // To the next piece of news, or on to the game. Or a keyboard would have to begin at the top again.
+    (sheet?.querySelector<HTMLElement>('.news summary') ?? sheet?.querySelector<HTMLElement>('.primary'))?.focus({ preventScroll: true });
   });
   return slip;
 }

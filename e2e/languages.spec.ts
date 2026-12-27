@@ -100,7 +100,7 @@ function trouble(width: number): string[] {
       // The offer of a new version lies over the gauges for a few seconds, on purpose.
       if (b.classList.contains('fresh') || a.classList.contains('fresh')) continue;
       // The way into the game stays at the edge while the form goes by under it, see title.spec.ts.
-      if (!a.closest('.go') !== !b.closest('.go')) continue;
+      if (!a.closest('.paper .go') !== !b.closest('.paper .go')) continue;
       const q = b.getBoundingClientRect();
       if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2) out.add(`${name(a)} lies on ${name(b)}`);
     }

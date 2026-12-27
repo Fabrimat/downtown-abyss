@@ -454,7 +454,8 @@
 /* Wider than high: the papers go to the edges and the hole has the middle. */
 @media (orientation: landscape) {
   .title {
-    grid-template-columns: minmax(0, 27rem) minmax(0, 13rem);
+    /* In a small window the hole keeps a strip between them as well. */
+    grid-template-columns: minmax(0, min(27rem, 48vw)) minmax(0, min(13rem, 24vw));
     grid-template-rows: auto auto;
     align-content: space-between;
     justify-content: space-between;
@@ -571,7 +572,7 @@
 }
 
 /* A large screen has room for everything on one side. */
-@media (min-width: 1100px) and (min-height: 860px) {
+@media (orientation: landscape) and (min-width: 1100px) and (min-height: 860px) {
   .title {
     grid-template-columns: minmax(0, 27rem);
     grid-template-rows: 1fr auto auto;
