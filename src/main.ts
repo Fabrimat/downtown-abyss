@@ -71,6 +71,8 @@ function boot(): void {
   let ledger: Ledger | null = null;
   /** Looks that could be worn when the run began. */
   let wardrobe = new Set<string>();
+  /** Everything that was stamped during the run. */
+  let stamped: Grant[] = [];
   const autoplay = params.has('auto');
   const input = new Input(canvas);
   const want = { x: 0, z: 0 };
@@ -223,7 +225,7 @@ function boot(): void {
       view.shake(0.5);
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 3, 0xffe07a, 0.6);
       if (mode !== 'play') return;
-      ledger?.hooked();
+      ledger?.hooked(big);
       sound.play('hooked');
       ui.hush();
       ui.shout('Got the cable', big ? 'Now drag the carrier down' : 'Now drag it down');
@@ -360,7 +362,9 @@ function boot(): void {
     mode = 'play';
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
+    stamped = [];
     ledger = new Ledger(game, save, (news) => {
+      stamped.push(...news);
       sound.play('stamp');
       ui.grant(news);
       storeSave(save);
@@ -465,6 +469,7 @@ function boot(): void {
       biggest: game.biggest,
       epitaph: epitaph({ ...run, ...run.counts }),
       unlocked,
+      stamped,
     });
   }
 

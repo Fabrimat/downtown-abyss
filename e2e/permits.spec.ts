@@ -33,12 +33,17 @@ const total = (page: Page) => page.locator('.permit-total b');
 for (const [name, size] of [
   ['portrait', { width: 390, height: 844 }],
   ['landscape', { width: 844, height: 390 }],
+  ['a small phone with larger text', { width: 360, height: 640 }],
+  ['a small phone on its side with larger text', { width: 667, height: 375 }],
 ] as const) {
   test(`a new stamp shows at the edge and covers nothing, ${name}`, async ({ page }) => {
     await page.setViewportSize(size);
+    if (name.includes('larger')) await page.addInitScript(() => localStorage.getItem('downtown-abyss') ?? localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, settings: { bigText: true } })));
     await page.goto('./?debug&nosw&fixed=low&seed=7');
     await page.getByRole('button', { name: 'Open up' }).tap();
     await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+    // With a course set there is one more button.
+    await page.evaluate(() => (document.querySelector<HTMLElement>('.course')!.hidden = false));
     await read(page, (a) => {
       a.game.counts['vehicles'] = 25;
       a.game.counts['people'] = 60;
@@ -46,14 +51,14 @@ for (const [name, size] of [
     const slip = page.locator('.grant');
     await expect(slip).toContainText('permits stamped');
     const box = (await slip.boundingBox())!;
-    for (const other of ['.gulp', '.round.pause', '.round.chart', '.file', '.tally', '.notices', '.diet']) {
+    for (const other of ['.gulp', '.round.pause', '.round.chart', '.file', '.tally', '.notices > div:first-child', '.diet', '.course']) {
       const b = (await page.locator(other).boundingBox())!;
       const apart = box.x >= b.x + b.width || b.x >= box.x + box.width || box.y >= b.y + b.height || b.y >= box.y + box.height;
       expect(apart, `the slip covers ${other}`).toBe(true);
     }
     // The hole is in the middle.
-    expect(box.x > size.width / 2 + 40 || box.y + box.height < size.height / 2 - 40).toBe(true);
-    await page.screenshot({ path: `shots/permit-slip-${name}.png` });
+    expect(box.x + box.width < size.width / 2 - 40 || box.y + box.height < size.height / 2 - 40).toBe(true);
+    await page.screenshot({ path: `shots/permit-slip-${name.replace(/\W+/g, '-')}.png` });
     await expect(slip).toBeHidden();
     expect(await read(page, (a) => [a.save.permits['vehicles'], a.save.permits['people']])).toEqual([1, 1]);
     // They are on the page behind the pause button too, and survive a reload in the middle of the run.

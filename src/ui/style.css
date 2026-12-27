@@ -1012,11 +1012,8 @@ button {
   background: none;
 }
 
-/* New stamps, above the buttons: away from the hole, the gauges and the other slips. */
+/* New stamps, below the other slips: away from the hole, the gauges and the thumbs. */
 .grant {
-  position: absolute;
-  bottom: calc(var(--bottom) + 13.4rem);
-  right: var(--right);
   display: flex;
   align-items: center;
   gap: 0.5rem;
@@ -1029,7 +1026,7 @@ button {
   line-height: 1.2;
   border-radius: 2px;
   box-shadow: 3px 4px 0 rgb(38 26 63 / 0.45);
-  animation: file-in 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  animation: slip 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
 
 .grant strong,
@@ -1045,12 +1042,6 @@ button {
 .grant .seal .icon svg {
   width: 1.2rem;
   height: 1.2rem;
-}
-
-@keyframes file-in {
-  from {
-    transform: translateX(120%);
-  }
 }
 
 .seal {

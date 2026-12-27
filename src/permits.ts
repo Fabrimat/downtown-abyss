@@ -132,7 +132,7 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['nightonly', 'Night shift', 'Swallow 250 things between dusk and dawn', [250], 'The bonus rate does not apply.', 'night'],
     ['vegetarian', 'Meat-free Monday', 'Grow to 3 metres without swallowing a person or an animal', ONE, 'The canteen is delighted.', 'meatless'],
     ['lights', 'Power saving', 'Swallow 30 street lamps in one night', [30], 'The city thanks you for your contribution.', 'lamps'],
-    ['peckish', 'Just a small one', 'Go 40 seconds without a bite, with hunger, and live', ONE, 'Self-control was noted.', 'fast'],
+    ['peckish', 'Just a small one', 'Go 40 seconds from one bite to the next, with hunger', ONE, 'Self-control was noted.', 'fast'],
     ['convoy', 'Convoy', 'Swallow two cement mixers within ten seconds', ONE, 'Two forms, one stamp.', 'convoy'],
     ['buffers', 'Terminus', 'Swallow the buffers at the end of a railway', ONE, 'There was a sign.', 'buffers'],
   ],

@@ -82,6 +82,8 @@ export interface OverInfo {
   city: string;
   epitaph: string;
   unlocked: Look[];
+  /** Stamps of this run. */
+  stamped: Grant[];
 }
 
 export function clockText(seconds: number): string {
@@ -107,6 +109,14 @@ const stampsText = (n: number): string => (n === 1 ? '1 stamp' : `${n} stamps`);
 
 /** The stamp of a permit in the colour of its step. */
 const seal = (p: Permit, step: number): HTMLElement => el('span', `seal ${step > 0 ? stampOf(p, step) : 'blank'}`, icon(PERMIT_ICON[p.id] ?? ICON.lock));
+
+/** All stamps of a run on one line. */
+const stampLine = (news: readonly Grant[]): HTMLElement => {
+  const names = [...new Set(news.map((g) => g.permit.name))];
+  const top = news.reduce((a, b) => (b.step > a.step ? b : a));
+  const rest = names.length > 3 ? ` and ${names.length - 3} more` : '';
+  return el('p', 'unlock', seal(top.permit, top.step), el('span', '', `${stampsText(news.reduce((n, g) => n + g.stamps, 0))} in this run: ${names.slice(0, 3).join(', ')}${rest}`));
+};
 
 const grantText = (news: readonly Grant[]): [string, string] => {
   if (news.length > 1) return [`${news.length} permits stamped`, news.slice(0, 2).map((g) => g.permit.name).join(', ') + (news.length > 2 ? ' and more' : '')];
@@ -134,6 +144,8 @@ export class Ui {
   private readonly hud: HTMLElement;
   private readonly screen: HTMLElement;
   private readonly notices: HTMLElement;
+  /** One slip at a time goes in here. */
+  private readonly slot = el('div');
   private readonly score = el('output', 'score');
   private readonly size = el('span', 'size');
   private readonly crowdCount = el('b', '', '0');
@@ -253,7 +265,8 @@ export class Ui {
     this.plan.append(el('strong', '', 'Operation Cork'), this.planBites, el('span', '', 'Budget left ', this.planTime));
     this.tug.append(el('strong', '', 'Pull away!'), el('div', 'gauge', this.tugFill), el('div', 'gauge slim', this.tugTime));
     this.alarm.append(this.alarmText, this.alarmCount);
-    this.notices = el('div', 'notices');
+    this.grantSlip.hidden = true;
+    this.notices = el('div', 'notices', this.slot, this.grantSlip);
     this.live.setAttribute('aria-live', 'polite');
 
     this.hud = el(
@@ -283,8 +296,7 @@ export class Ui {
     this.fresh.tabIndex = -1;
     this.fresh.hidden = true;
     this.fresh.addEventListener('click', () => this.actions.update());
-    this.grantSlip.hidden = true;
-    this.hud.append(this.grantSlip, this.fresh);
+    this.hud.append(this.fresh);
     this.crowd.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
@@ -375,7 +387,7 @@ export class Ui {
     // A slip only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
     if (this.slip && !quiet) this.slip.age += passed;
-    this.grantAge += passed;
+    if (!quiet) this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
     this.turnGrant();
@@ -513,7 +525,7 @@ export class Ui {
     const q = this.queue.shift();
     if (!q) return;
     const e = el('div', `notice ${q.kind}`, el('strong', '', q.title), el('span', '', q.note));
-    this.notices.replaceChildren(e);
+    this.slot.replaceChildren(e);
     this.slip = { title: q.title, note: q.note, el: e, age: 0 };
     this.live.textContent = `${q.title}. ${q.note}`;
   }
@@ -594,7 +606,7 @@ export class Ui {
   showHud(on: boolean): void {
     this.hud.hidden = !on;
     if (!on) this.stick.classList.remove('on');
-    this.notices.replaceChildren();
+    this.slot.replaceChildren();
     this.queue.length = 0;
     this.slip = null;
     this.grants.length = 0;
@@ -666,7 +678,8 @@ export class Ui {
       el('span', 'sink', lettering('Abyss', { gap: 2.5, weight: 1.6, label: '', drop: (i) => [0.1, 0.8, 0.35, 1.2, 1.75][i] ?? 0 })),
     );
     name.querySelector('.sink svg')!.setAttribute('aria-hidden', 'true');
-    const old = this.actions.backlog();
+    // One piece of news at a time.
+    const old = this.save.world < WORLD ? [] : this.actions.backlog();
     this.open(
       'title',
       null,
@@ -760,7 +773,7 @@ export class Ui {
         const done = step === p.steps.length;
         const next = p.steps[Math.min(step, p.steps.length - 1)]!;
         const have = Math.min(p.have(t), next);
-        const words = el('div', '', el('strong', '', p.name), el('p', '', goalText(p, done ? step : step + 1)));
+        const words = el('div', '', el('strong', '', p.name), step > 0 && p.steps.length === 1 ? el('span', 'sr-only', 'Issued') : null, el('p', '', goalText(p, done ? step : step + 1)));
         if (step > 0) words.append(el('em', '', p.remark));
         if (!done && next > 1) {
           const bar = el('i');
@@ -1128,6 +1141,7 @@ export class Ui {
         el('p', 'rank', i.rank === 1 ? (i.relaxed ? 'Your best relaxed run yet' : 'Your best run yet') : i.rank > 1 ? `Number ${i.rank} on your ${i.relaxed ? 'relaxed ' : ''}list` : `Your best is ${i.best.toLocaleString('en')}`),
         el('p', 'epitaph', i.epitaph),
         facts,
+        i.stamped.length > 0 ? stampLine(i.stamped) : null,
         ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', `New look: ${l.name}`))),
         this.button('Open up again', 'primary', () => this.actions.start(), true),
         el('div', 'links', this.button('Title screen', 'link', () => this.actions.quit())),

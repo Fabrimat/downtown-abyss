@@ -40,15 +40,14 @@ export class Ledger {
   private low = false;
   /** The file has had four stamps, and no operation has closed it since. */
   private hot = false;
-  private bite = 0;
+  /** When the last bite was. Doing nothing at the very start is no achievement. */
+  private bite = Infinity;
 
   constructor(
     private readonly game: Game,
     private readonly save: Save,
     private readonly issued: (g: Grant[]) => void,
-  ) {
-    this.bite = game.time;
-  }
+  ) {}
 
   private add(k: Feat, n = 1): void {
     this.save.feats.n[k] += n;
@@ -110,8 +109,9 @@ export class Ledger {
     this.add('returned');
   }
 
-  hooked(): void {
-    this.best('lid', 1);
+  /** The cork of the big operation hangs on a cable as well, but is no lid. */
+  hooked(big: boolean): void {
+    if (!big) this.best('lid', 1);
   }
 
   lidLanded(l: Lid, how: Landing): void {

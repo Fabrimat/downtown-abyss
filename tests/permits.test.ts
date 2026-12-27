@@ -124,7 +124,7 @@ const EARN: Record<string, (d: Desk) => void> = {
   return: (d) => times(50, () => d.ledger.returned()),
   dodge: (d) => times(50, () => d.ledger.lidLanded(lid(d.game.hole.x + d.game.hole.r + 1.5, d.game.hole.z), 'miss')),
   file: (d) => d.ledger.attention(5),
-  lid: (d) => d.ledger.hooked(),
+  lid: (d) => d.ledger.hooked(false),
   helicopter: (d) => void (d.game.downs = 50),
   cork: (d) => void (d.game.corks = 20),
   clean: (d) => [4, 3, 2].forEach((n) => d.ledger.attention(n)),
@@ -147,7 +147,10 @@ const EARN: Record<string, (d: Desk) => void> = {
     d.game.time = NIGHT;
     d.eat('lamp', 30);
   },
-  peckish: (d) => void (d.game.time += 40),
+  peckish: (d) => {
+    d.eat('can');
+    d.game.time += 40;
+  },
   convoy: (d) => {
     d.eat('mixer');
     d.game.time += 9;
@@ -229,6 +232,9 @@ describe('permits', () => {
       d.game.hole.r = 4;
     });
     not('camp', (d) => d.eat('tent'));
+    not('lid', (d) => d.ledger.hooked(true));
+    // Nobody has to touch anything for this.
+    not('peckish', (d) => void (d.game.time += 45));
     not('dodge', (d) => d.ledger.lidLanded(lid(d.game.hole.x, d.game.hole.z), 'hit'));
     not('dodge', (d) => d.ledger.lidLanded(lid(d.game.hole.x + 40, d.game.hole.z), 'miss'));
     not('clean', (d) => {
