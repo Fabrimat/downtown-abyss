@@ -1,27 +1,27 @@
 /** Which things open up in front of the hole, and when they open and close. */
 import { expect, test } from 'vitest';
-import { bulkOf, Curtain, type Solid } from '../src/render/curtain';
+import { bulkOf, Curtain, type Crowd } from '../src/render/curtain';
 import { buildModel } from '../src/render/geometry';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Lens } from '../src/sim/lens';
 import { Level } from '../src/sim/terrain';
-import { Obj, type Chunk } from '../src/sim/world';
+import { Obj } from '../src/sim/world';
 
 const land = new Level(0);
-const solids = new Map<string, Solid>();
+const models = new Map<ArchKey, Pick<Crowd, 'veil' | 'bulk'>>();
 
-function solid(o: Obj): Solid {
-  let s = solids.get(o.arch.key);
-  if (!s) {
-    const { geometry, veil } = buildModel(o.arch.key);
-    solids.set(o.arch.key, (s = { veil, bulk: bulkOf(geometry.getAttribute('position').array) }));
+function crowd(key: ArchKey, objs: Obj[]): Crowd {
+  let m = models.get(key);
+  if (!m) {
+    const { geometry, veil } = buildModel(key);
+    models.set(key, (m = { veil, bulk: bulkOf(geometry.getAttribute('position').array) }));
   }
-  return s;
+  return { ...m, objs };
 }
 
 function place(key: ArchKey, x: number, z: number): Obj {
   const o = new Obj();
-  Object.assign(o, { arch: ARCH[key], x, z, reach: Math.hypot(ARCH[key].w, ARCH[key].d) / 2, index: 0 });
+  Object.assign(o, { arch: ARCH[key], x, z, reach: Math.hypot(ARCH[key].w, ARCH[key].d) / 2, slot: 0 });
   return o;
 }
 
@@ -30,19 +30,19 @@ function scene(r: number, ...objs: Obj[]) {
   const lens = new Lens(land);
   const hole = { x: 0, z: 0, r, vx: 0, vz: 0 };
   lens.cut(hole);
-  const curtain = new Curtain(solid);
-  const chunk = { cx: 0, cz: 0, objs: objs as (Obj | null)[] } as unknown as Chunk;
+  const curtain = new Curtain((o) => o.y);
   const run = (s: number, dt = 1 / 60): void => {
     for (let t = 0; t < s; t += dt) {
       hole.x += hole.vx * dt;
       hole.z += hole.vz * dt;
       lens.follow(hole, dt, 16 / 9);
-      curtain.update([chunk], land, lens, hole, dt);
+      const crowds = [...new Set(objs.map((o) => o.arch.key))].map((key) => crowd(key, objs.filter((o) => o.arch.key === key && o.slot >= 0)));
+      curtain.update(crowds, land, lens, hole, dt);
     }
   };
   lens.follow(hole, 0, 16 / 9);
   run(1 / 60);
-  return { hole, chunk, curtain, run };
+  return { hole, curtain, run };
 }
 
 /** Metres between the hole and the middle of a thing whose wall is `gap` metres away from the rim. */
@@ -100,26 +100,57 @@ test('it is open before the hole has gone behind it, and closes soon after', () 
   expect(curtain.panes.length).toBe(0);
 });
 
-test('a large hole opens a house later than a small one, and what it can swallow never', () => {
-  const small = place('tower', 0, south('tower', 1));
-  expect(scene(1, small).curtain.at(small)).toBe(1);
-  const large = place('house', 0, south('house', 9));
-  const wide = scene(9, large);
-  wide.run(1);
-  expect(wide.curtain.at(large)).toBe(0);
+test('what drives or floats opens as well', () => {
+  for (const key of ['bus', 'railcar', 'ferry'] as const) {
+    const o = place(key, 0, 0);
+    // Across the picture, with the hole right behind it.
+    o.setYaw(Math.PI / 2);
+    o.z = 1 + 0.3 + ARCH[key].w / 2;
+    const { curtain, run } = scene(1, o);
+    expect(curtain.covered, key).toBeGreaterThan(0.2);
+    expect(curtain.at(o), key).toBe(1);
+    // It takes its opening along, but one that comes back elsewhere starts closed.
+    o.x += 0.2;
+    run(1 / 60);
+    expect(curtain.at(o), key).toBe(1);
+    o.x += 60;
+    run(1 / 60);
+    expect(curtain.at(o), key).toBe(0);
+  }
+});
+
+test('a large hole has to be covered more than a small one, and what it can swallow never opens', () => {
+  /** The smallest share that opens a tower which comes closer from the side. */
+  const least = (r: number): number => {
+    for (let x = r + ARCH.tower.w; x > 0; x -= r / 20) {
+      const o = place('tower', x, south('tower', r));
+      const { curtain } = scene(r, o);
+      if (curtain.at(o) > 0) return curtain.covered;
+    }
+    return Infinity;
+  };
+  const [small, large] = [least(1), least(9)];
+  expect(small).toBeGreaterThanOrEqual(0.2);
+  expect(small).toBeLessThan(0.35);
+  expect(large).toBeGreaterThanOrEqual(0.4);
+  // Counted on a few points, so a straight wall takes it in steps.
+  expect(large).toBeLessThan(0.65);
+  const house = place('house', 0, south('house', 9));
+  const { curtain, run } = scene(9, house);
+  run(1);
+  expect(curtain.at(house)).toBe(0);
 });
 
 test('what tips over or has been swallowed closes', () => {
   const o = place('house', 0, south('house', 1));
-  const { chunk, curtain, run } = scene(1, o);
+  const { curtain, run } = scene(1, o);
   o.qx = 0.3;
   run(1.2);
   expect(curtain.at(o)).toBe(0);
   o.qx = 0;
   run(1);
   expect(curtain.at(o)).toBe(1);
-  o.index = -1;
-  chunk.objs[0] = null;
+  o.slot = -1;
   run(1 / 60);
   expect(curtain.panes.length).toBe(0);
 });

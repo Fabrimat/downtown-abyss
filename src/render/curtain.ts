@@ -7,8 +7,8 @@
  * each model. That is exact to about a metre and costs next to nothing.
  */
 import { clamp, lerp, smoothstep } from '../core/math';
-import { CH, type Terrain } from '../sim/terrain';
-import type { Chunk, Obj } from '../sim/world';
+import type { Terrain } from '../sim/terrain';
+import type { Obj } from '../sim/world';
 import type { Veil } from './veil';
 
 /** So many things can be open at the same time. The shader looks through the whole list for every corner. */
@@ -18,15 +18,15 @@ const START = { small: 0.2, large: 0.4, from: 1.5, to: 8 } as const;
 /** Once open, things stay so until less than this part of that share is covered. */
 const END = 0.3;
 /** What covers less than this share of the hole never opens. */
-const SLIVER = 0.05;
+const SLIVER = 0.1;
 /** So many seconds ahead the hole is looked at as well, and an opening stays for so long when it is no longer needed. */
 const AHEAD = 0.4;
 const HOLD = 0.35;
 /** Seconds that it takes to open and to close. */
 const OPENS = 0.25;
 const CLOSES = 0.4;
-/** Nothing reaches further than this from its middle. */
-const WIDEST = 45;
+/** Whatever is further away than this from where it was in the last picture is something else. */
+const LEAP = 4;
 
 /** Places in the hole, in radii: the middle, a ring half way out and one at the rim. */
 const SPOTS: readonly (readonly [x: number, z: number])[] = [[0, 0], ...ring(4, 0.5, 0.5), ...ring(8, 0.9, 0)];
@@ -87,17 +87,15 @@ export function pierces(b: Bulk, ax: number, ay: number, az: number, ex: number,
   const dx = ex - ax;
   const dy = ey - ay;
   const dz = ez - az;
-  let k0 = 0;
-  let k1 = 1;
-  const clip = (from: number, by: number, lo: number, hi: number): void => {
-    const u = (lo - from) / (by || 1e-9);
-    const v = (hi - from) / (by || 1e-9);
-    k0 = Math.max(k0, Math.min(u, v));
-    k1 = Math.min(k1, Math.max(u, v));
-  };
-  clip(ax, dx, b.x, b.x + b.dx * N);
-  clip(ay, dy, 0, b.top);
-  clip(az, dz, b.z, b.z + b.dz * N);
+  // The part of the way that lies within the box around the model.
+  const x0 = (b.x - ax) / (dx || 1e-9);
+  const x1 = (b.x + b.dx * N - ax) / (dx || 1e-9);
+  const y0 = -ay / (dy || 1e-9);
+  const y1 = (b.top - ay) / (dy || 1e-9);
+  const z0 = (b.z - az) / (dz || 1e-9);
+  const z1 = (b.z + b.dz * N - az) / (dz || 1e-9);
+  const k0 = Math.max(0, Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1));
+  const k1 = Math.min(1, Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1));
   if (k0 >= k1) return false;
   const n = Math.max(1, Math.ceil(2 * (k1 - k0) * Math.max(Math.abs(dx) / b.dx, Math.abs(dz) / b.dz)));
   const step = (k1 - k0) / n;
@@ -116,10 +114,12 @@ function within(b: Bulk, x: number, y: number, z: number): boolean {
   return x > b.x && z > b.z && x < b.x + b.dx * N && z < b.z + b.dz * N && y > 0 && y < b.hi[cell(b, x, z)]!;
 }
 
-/** What the curtain has to know of a model. */
-export interface Solid {
-  veil: Veil;
-  bulk: Bulk;
+/** Everything of one kind that is drawn, whether it stands or drives: people never hide the hole. */
+export interface Crowd {
+  readonly veil: Veil;
+  /** Only asked for when one of them comes between the camera and the hole. */
+  readonly bulk: Bulk;
+  readonly objs: readonly Obj[];
 }
 
 interface Point {
@@ -135,6 +135,9 @@ export interface Pane {
   wanted: boolean;
   /** Seconds since it was last needed. */
   idle: number;
+  /** Where it was in the last picture. */
+  x: number;
+  z: number;
 }
 
 export class Curtain {
@@ -146,7 +149,8 @@ export class Curtain {
   private readonly found: { o: Obj; own: number }[] = [];
   private readonly hits = [new Uint8Array(SPOTS.length), new Uint8Array(SPOTS.length)] as const;
 
-  constructor(private readonly solid: (o: Obj) => Solid) {}
+  /** `base` is the height at which a thing is drawn. */
+  constructor(private readonly base: (o: Obj) => number) {}
 
   /** How far this thing is open. */
   at(o: Obj): number {
@@ -162,9 +166,16 @@ export class Curtain {
   private fresh = true;
 
   /** `eye` is where the camera is, in the world. */
-  update(chunks: Iterable<Chunk>, land: Pick<Terrain, 'surface'>, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }, dt: number): void {
+  update(crowds: Iterable<Crowd>, land: Pick<Terrain, 'surface'>, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }, dt: number): void {
     const { r } = hole;
-    this.gather(chunks, land, eye, hole);
+    // What has been swallowed or left behind is gone, and so is what has come back somewhere else.
+    for (let i = this.panes.length - 1; i >= 0; i--) {
+      const l = this.panes[i]!;
+      if (l.o.slot < 0 || Math.hypot(l.o.x - l.x, l.o.z - l.z) > LEAP) this.panes.splice(i, 1);
+      l.x = l.o.x;
+      l.z = l.o.z;
+    }
+    this.gather(crowds, land, eye, hole);
     const share = (h: Uint8Array): number => h.reduce((n, v) => n + v, 0) / SPOTS.length;
     this.covered = share(this.hits[0]);
     this.soon = share(this.hits[1]);
@@ -177,7 +188,7 @@ export class Curtain {
       if (own <= 1 && most < start * (l && l.idle < HOLD ? END : 1)) continue;
       if (!l) {
         if (this.panes.length >= MOST) continue;
-        this.panes.push((l = { o, open: 0, wanted: true, idle: 0 }));
+        this.panes.push((l = { o, open: 0, wanted: true, idle: 0, x: o.x, z: o.z }));
       }
       l.wanted = true;
       l.idle = 0;
@@ -186,14 +197,13 @@ export class Curtain {
       const l = this.panes[i]!;
       if (!l.wanted) l.idle += dt;
       l.open = this.fresh && l.wanted ? 1 : clamp(l.open + (l.idle < HOLD ? dt / OPENS : -dt / CLOSES), 0, 1);
-      // Also what has been swallowed or left behind.
-      if ((l.open === 0 && l.idle >= HOLD) || l.o.index < 0) this.panes.splice(i, 1);
+      if (l.open === 0 && l.idle >= HOLD) this.panes.splice(i, 1);
     }
     this.fresh = false;
   }
 
   /** Finds everything between the camera and the hole, and which places in the hole it covers. */
-  private gather(chunks: Iterable<Chunk>, land: Pick<Terrain, 'surface'>, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }): void {
+  private gather(crowds: Iterable<Crowd>, land: Pick<Terrain, 'surface'>, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }): void {
     const { x, z, r } = hole;
     this.found.length = 0;
     for (const h of this.hits) h.fill(0);
@@ -207,15 +217,14 @@ export class Curtain {
       const k = clamp(((px - eye.x) * dx + (pz - eye.z) * dz) / len2, 0, 1);
       return Math.hypot(eye.x + dx * k - px, eye.z + dz * k - pz);
     };
-    for (const c of chunks) {
-      if (off((c.cx + 0.5) * CH, (c.cz + 0.5) * CH) > room + WIDEST + CH * Math.SQRT1_2) continue;
+    for (const c of crowds) {
+      const { behind } = c.veil;
+      if (behind === 0) continue;
       for (const o of c.objs) {
-        if (!o || off(o.x, o.z) > room + o.reach) continue;
+        if (behind * Math.max(o.sx, o.sz) <= r || off(o.x, o.z) > room + o.reach) continue;
         // What tips over is on its way down and stays whole.
         if (Math.abs(o.qx) + Math.abs(o.qz) > 0.05) continue;
-        const solid = this.solid(o);
-        if (solid.veil.behind * Math.max(o.sx, o.sz) <= r) continue;
-        const own = this.cover(o, solid.bulk, land, eye, hole, lift);
+        const own = this.cover(o, c.bulk, eye, hole, lift);
         if (own > 0) this.found.push({ o, own });
       }
     }
@@ -223,10 +232,10 @@ export class Curtain {
   }
 
   /** The larger one of the shares of the hole that a thing covers now and in a moment, or 2 if the camera is inside of it. */
-  private cover(o: Obj, b: Bulk, land: Pick<Terrain, 'surface'>, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }, lift: readonly [number, number]): number {
+  private cover(o: Obj, b: Bulk, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }, lift: readonly [number, number]): number {
     const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
     const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
-    const y = land.surface(o.x, o.z) + o.y;
+    const y = this.base(o);
     let own = 0;
     for (const t of [0, 1] as const) {
       const mx = hole.vx * AHEAD * t;
