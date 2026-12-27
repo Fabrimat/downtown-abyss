@@ -44,6 +44,8 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
+- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed.
+- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender. Both from 3 in a relaxed run.
 - At 5: Operation Cork.
 
 ### On the cable
@@ -56,6 +58,30 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 | Until the next helicopter | `REPLACEMENT` | 50 s |
 
 A gulp just before the lid lands catches it, and one in the last 0.6 seconds before cement lands sends it back (`RETURN_TIME`). Everything scales with the radius, so this works at any size.
+
+### Away from the roads
+
+| What | Constant | Now |
+| --- | --- | --- |
+| Warning before the stakes, flight of a stake | `MARK_TIME`, `FLIGHT` in `field.ts` | 1.8 s, 0.5 s |
+| The tape holds, and tears when pulled | `TAPE`, `TEAR` | 12 s, 2.6 s |
+| Sites that one crawler has stakes for | `STOCK` | 2 |
+| Warning before the plug, and its swing | `AIM_TIME`, `SWING` in `tender.ts` | 1.9 s, 1.7 s |
+| Half of the arc | `SWEEP` | 1.15 rad |
+| Until the next one | `REST` | about 40 s, longer when it was eaten |
+| What changes in a relaxed run | `CALM` in both | longer warnings, longer breaks, tape for less than half the time |
+
+Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts` checks at four sizes that whoever leaves at the warning gets away.
+
+### Sirens (`src/sim/services.ts`)
+
+| What | Constant | Now |
+| --- | --- | --- |
+| Sirens at the same time | `MOST` | 4 |
+| Until they give up | `TRYING` | 45 s |
+| Work at an accident, at a fire, and length of a patrol | `CARE`, `HOSING`, `PATROL` | 6 s, 7 s, 40 s |
+| How long a fire burns when nobody comes | `BURNING` | 60 s |
+| Buildings that always burn, and the luck of the others | `TINDER`, `LUCK` | 40% |
 
 ### Operation Cork
 

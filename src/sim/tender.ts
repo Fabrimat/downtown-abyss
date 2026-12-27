@@ -75,7 +75,8 @@ export class Tender {
     return this.plug.mid + this.plug.side * SWEEP * (2 * p - 1);
   }
 
-  update(dt: number, h: Target, attention: number, quiet: boolean, gulping: boolean, env: WaterEnv): void {
+  /** `busy` while a lid is on its way: one warning at a time is enough. */
+  update(dt: number, h: Target, attention: number, quiet: boolean, busy: boolean, gulping: boolean, env: WaterEnv): void {
     const wet = this.world.land.ground(h.x, h.z) < WATER - 0.4;
     this.afloat = clamp(this.afloat + (wet ? dt : -2 * dt), 0, NOTICE + 4);
     this.rest = Math.max(0, this.rest - dt);
@@ -95,7 +96,7 @@ export class Tender {
     if (quiet || attention < UNTIL || this.afloat <= 0) this.leaving = true;
     boat.hunting = !this.leaving;
     boat.stand = this.reach(h);
-    this.swing(dt, h, gulping, boat);
+    this.swing(dt, h, busy, gulping, boat);
   }
 
   /** It is gone, one way or another. */
@@ -107,7 +108,7 @@ export class Tender {
 
   /** Where the boat likes to stand: as far from the middle of the hole as this. */
   private reach(h: Target): number {
-    return h.r * 2 + 6 + (this.boat?.r ?? 5);
+    return h.r * 1.9 + 4.5 + (this.boat?.r ?? 5);
   }
 
   private at(boat: Boat, a: number): void {
@@ -116,7 +117,7 @@ export class Tender {
     plug.z = boat.obj.z + Math.cos(a) * plug.chain;
   }
 
-  private swing(dt: number, h: Target, gulping: boolean, boat: Boat): void {
+  private swing(dt: number, h: Target, wait: boolean, gulping: boolean, boat: Boat): void {
     const { plug } = this;
     const o = boat.obj;
     plug.t -= dt;
@@ -126,7 +127,7 @@ export class Tender {
       const tz = h.z + h.vz * 0.8;
       const d = Math.hypot(tx - o.x, tz - o.z);
       const want = this.reach(h);
-      if (this.leaving || this.reload > 0 || d > want * 1.35 + 3 || d < h.r + boat.r + 1) return;
+      if (this.leaving || wait || this.reload > 0 || !this.world.shown(o.x, o.z) || d > want * 1.35 + 3 || d < h.r + boat.r + 1) return;
       // The arc is only true from a boat that stands still.
       boat.rest = Math.max(boat.rest, 0.3);
       if (boat.v > 0.15) return;

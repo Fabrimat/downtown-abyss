@@ -75,6 +75,8 @@ const TRYING = 45;
 const CARE = 6;
 const HOSING = 7;
 const PATROL = 40;
+/** Metres that the water reaches if need be. */
+const FAR = 48;
 /** Seconds until the next patrol, and between two fires. */
 const SHIFT = 24;
 const SPARKS = 22;
@@ -106,7 +108,7 @@ export class Services {
   private sparks = 0;
 
   constructor(
-    world: World,
+    private readonly world: World,
     private readonly traffic: Traffic,
     private readonly hooks: ServiceHooks,
   ) {
@@ -150,6 +152,8 @@ export class Services {
       const j = this.jobs[k]!;
       if (this.work(j, dt, env, attention, quiet)) continue;
       if (j.fire) j.fire.hose = null;
+      // It took a wrong turn, or went down the hole: somebody phones again.
+      if (j.fire?.active && !j.duty.there && j.fire.t > 20) this.calls.push({ what: 'engine', x: j.fire.x, z: j.fire.z, near: 17, fire: j.fire, t: 0 });
       if (j.what === 'police' && j.duty.there && j.obj.state === State.Loose) this.fallen = j.obj;
       // Somebody else may have this car by now.
       if (j.car.duty === j.duty) j.car.duty = null;
@@ -239,7 +243,8 @@ export class Services {
     if (patrol) {
       duty.x = env.x;
       duty.z = env.z;
-      duty.near = env.r + WATCH;
+      // A patrol is there to be seen.
+      duty.near = env.r + (duty.there || this.world.shown(obj.x, obj.z) ? WATCH : 5);
       if (quiet || attention < WORRIED - 0.7) return false;
     }
     const d = Math.hypot(obj.x - duty.x, obj.z - duty.z);
@@ -252,7 +257,9 @@ export class Services {
       j.held = car.v < 0.3 ? j.held + dt : 0;
       // From the other side of a junction that is blocked by what they came for, they walk.
       const walk = !patrol && j.held > 1.5 && d < duty.near + 15;
-      if (car.turn < 0 && (d < duty.near + 1.5 || passed || walk)) {
+      // With the hole on the only road there, a fire engine aims high from where it stands, even in a junction.
+      const far = j.what === 'engine' && j.held > 4 && d < FAR;
+      if (far || (car.turn < 0 && (d < duty.near + 1.5 || passed || walk))) {
         duty.there = true;
         j.at = 0;
       }

@@ -508,12 +508,15 @@ export class Game {
     this.animals.update(dt, this.hole, this.range);
     this.boats.update(dt, env);
     this.birds.update(dt, env);
+    // One thing at a time. The helicopter waits for the others, they wait for its lid, and during the big operation they stay away.
+    const { heli, lid } = this.crews;
+    if (this.field.ring.phase !== 'none' || (this.tender.plug.phase !== 'idle' && this.tender.plug.phase !== 'reel')) heli.cooldown = Math.max(heli.cooldown, 2.5);
     this.crews.update(dt, this.hole, this.attention, this.gulpTime > 0, env);
-    // One thing at a time: during the big operation the others stay away.
+    const busy = lid.phase !== 'idle';
     const quiet = this.crews.air.final || this.crews.air.truce > 0;
     this.services.update(dt, env, this.attention, quiet);
-    this.field.update(dt, this.hole, this.attention, quiet, this.range);
-    this.tender.update(dt, this.hole, this.attention, quiet, this.gulpTime > 0, env);
+    this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
+    this.tender.update(dt, this.hole, this.attention, quiet, busy, this.gulpTime > 0, env);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);

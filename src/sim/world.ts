@@ -237,6 +237,11 @@ export class World {
     return !this.lens.sees(x, z, reach, height, this.lens.margin);
   }
 
+  /** Is this place in the picture, and not only just? */
+  shown(x: number, z: number): boolean {
+    return this.lens.sees(x, z, -1, 0);
+  }
+
   /** Can any part of a chunk be seen, or soon? Towers show long before the ground they stand on. */
   private inView(cx: number, cz: number, margin: number): boolean {
     const top = this.cutter.tallest(cx, cz, SKYLINE) + (this.land.level(cx, cz) ? 0 : RAISED);

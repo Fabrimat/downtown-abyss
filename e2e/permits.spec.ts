@@ -102,7 +102,7 @@ test('earlier runs count, and sealed files keep their secret', async ({ page }) 
   await page.getByRole('button', { name: 'Permits' }).tap();
   await expect(page.locator('.permit', { hasText: 'Rateable value' })).toContainText('4,078,243 of 20,000,000');
   await expect(page.locator('.permit', { hasText: 'Rateable value' }).getByLabel('3 of 4 stamps')).toBeVisible();
-  await expect(page.locator('.permit.shut')).toHaveCount(6);
+  await expect(page.locator('.permit.shut')).toHaveCount(7);
   await expect(page.locator('.screen')).not.toContainText('Meat-free Monday');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.screenshot({ path: 'shots/permit-page.png' });

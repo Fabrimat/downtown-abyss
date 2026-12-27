@@ -5,7 +5,7 @@ import { ARCH } from '../src/sim/archetypes';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
 import type { Service } from '../src/sim/services';
 import type { Car } from '../src/sim/traffic';
-import { State } from '../src/sim/world';
+import { State, type Obj } from '../src/sim/world';
 
 const DT = 1 / 30;
 const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
@@ -197,6 +197,32 @@ function overlap(a: Car, b: Car): number {
   }
   return Math.max(0, least);
 }
+
+test('a fire is put out although the hole blocks the road', { timeout: 120_000 }, () => {
+  // In all of these the engine once stood in front of the hole until the fire was out by itself.
+  const cases: [seed: number, r: number][] = [[3, 3.8], [6, 3.8], [10, 3.8], [12, 3.8], [13, 3.8], [2, 7], [7, 7], [14, 7]];
+  const by: string[] = [];
+  for (const [seed, r] of cases) {
+    const game = city(seed, r);
+    let done = '';
+    game.hooks = { ...game.hooks, doused: (_f, who) => void (done = who) };
+    for (let t = 0; t < 4; t += DT) game.update(DT, 0, 0);
+    let best: Obj | null = null;
+    for (const c of game.world.chunks.values()) {
+      for (const o of c.objs) {
+        if (o?.arch.cat !== 'buildings') continue;
+        const d = Math.hypot(o.x - game.hole.x, o.z - game.hole.z);
+        if (d > r + 7 && d < 34 && game.lens.sees(o.x, o.z, 0, 0) && (!best || o.need > best.need)) best = o;
+      }
+    }
+    if (!best) throw new Error(`no building in city ${seed}`);
+    for (let k = 0; k < 60 && !game.services.fires.some((f) => f.active); k++) game.services.collapse(best);
+    game.world.destroy(best);
+    for (let t = 0; t < 70 && !done; t += DT) game.update(DT, 0, 0);
+    by.push(done);
+  }
+  expect(by.filter((who) => who === 'engine').length, by.join(' ')).toBeGreaterThanOrEqual(cases.length - 1);
+});
 
 test('the police come when the file grows, look on, and keep it open', { timeout: 60_000 }, () => {
   const game = city(7, 2.4, false);

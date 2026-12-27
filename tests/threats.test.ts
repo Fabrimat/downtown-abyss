@@ -55,6 +55,7 @@ class Trip {
     game.attention = this.attention;
     game.crews.heli.active = false;
     game.update(DT, ix, iz);
+    game.lens.follow(game.hole, DT, 390 / 844);
     if (game.choice) game.choose(game.choice[0]!);
     game.stun = Math.min(game.stun, 1);
     this.t += DT;

@@ -464,20 +464,23 @@ def plop():
     return [mix((cut(434143, POPS[i] - 0.004, 0.3, 0.42, 90, 3500), 0, 2), (thump(0.9, i), 0.01, -3), (cut(164595, 0.1, 0.8, 0.8, 150, 6000, 0.5), 0.08, -6)) for i in (0, 3)]
 
 
-def wail(inst, low, high, each):
+def wail(inst, low, high, each, soft):
     """Two notes in turn, played by the band, three times round."""
     x = play(*[(inst, high if k % 2 else low, k * each, each * 0.98, 0) for k in range(9)], wet=0.25)
-    return lib.loop(x, each * 6, 0.05, start=each)
+    # Before the cut: a filter that starts at the loop point would be heard there.
+    x = bend(x, 2500, soft)
+    # In the middle of a note, where nothing starts.
+    return lib.loop(x, each * 6, each * 0.3, start=each * 1.35)
 
 
 @cue('siren-high', loop=True)
 def siren_high():
-    return [bend(wail('mute', 'A4', 'D5', 0.46), 2500, -3)]
+    return [wail('mute', 'A4', 'D5', 0.46, -3)]
 
 
 @cue('siren-low', loop=True)
 def siren_low():
-    return [bend(wail('horn', 'F3', 'A#3', 0.62), 2500, -5)]
+    return [wail('horn', 'F3', 'A#3', 0.62, -5)]
 
 
 @cue('hooked')

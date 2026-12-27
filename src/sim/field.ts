@@ -52,6 +52,8 @@ const REST = 38;
 const WILD: ReadonlySet<Area> = new Set<Area>(['fields', 'meadow', 'forest', 'mountain', 'park']);
 const FAN = [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.8, -1.8, 2.6] as const;
 const PACE = 7.5;
+/** Seconds that it looks for a place in the picture. */
+const SHY = 9;
 /** In a relaxed run it comes later and less often, warns for longer and holds for less. */
 const CALM = { from: 3, rest: 2, mark: 1.5, tape: 0.45 } as const;
 const PLAIN = { from: FROM, rest: 1, mark: 1, tape: 1 } as const;
@@ -67,6 +69,8 @@ export class Field {
   private want = 0;
   private run = 0;
   private stuck = 0;
+  /** Seconds that it has been out of the picture since it last had stakes ready. */
+  private unseen = 0;
   /** Trees, walls and the like nearby: x, z and radius. */
   private readonly near: number[] = [];
 
@@ -86,7 +90,8 @@ export class Field {
     return this.ring.phase === 'taped';
   }
 
-  update(dt: number, h: Target, attention: number, quiet: boolean, range: number): void {
+  /** `busy` while a lid is on its way: one warning at a time is enough. */
+  update(dt: number, h: Target, attention: number, quiet: boolean, busy: boolean, range: number): void {
     const area = this.world.cutter.areaAt(h.x, h.z);
     const wild = area !== null && WILD.has(area) && this.world.land.ground(h.x, h.z) > WATER;
     this.outside = clamp(this.outside + (wild ? dt : -2 * dt), 0, NOTICE + 6);
@@ -96,7 +101,7 @@ export class Field {
       if (!quiet && attention >= this.way.from && this.outside > NOTICE && this.rest <= 0 && h.r >= 1.3) this.arrive(h, range);
     } else {
       if (quiet || attention < UNTIL || this.outside <= 0) rover.leaving = true;
-      this.drive(dt, h, range);
+      this.drive(dt, h, busy, range);
     }
     this.site(dt, h);
   }
@@ -234,6 +239,7 @@ export class Field {
       rover.obj = world.spawn(ARCH.crawler, x, z, rover.yaw, k, k, k, 0xf2a03a, State.Driven);
       rover.obj.riders = 2;
       this.reload = 3;
+      this.unseen = 0;
       this.stuck = this.look = 0;
       this.hooks.field('come', x, z);
       return;
@@ -269,11 +275,13 @@ export class Field {
   }
 
   private cast(x: number, z: number, yaw: number, len: number): number {
-    for (let s = 1.5; s <= len; s += 1.5) if (!this.free(x + Math.sin(yaw) * s, z + Math.cos(yaw) * s)) return s - 1.5;
+    // Right at the bumper too: between two steps there is room for the edge of a trunk.
+    if (!this.free(x + Math.sin(yaw) * 0.3, z + Math.cos(yaw) * 0.3)) return 0;
+    for (let s = 1; s <= len; s += 1) if (!this.free(x + Math.sin(yaw) * s, z + Math.cos(yaw) * s)) return s - 1;
     return len;
   }
 
-  private drive(dt: number, h: Target, range: number): void {
+  private drive(dt: number, h: Target, wait: boolean, range: number): void {
     const { rover, ring } = this;
     const o = rover.obj!;
     const dx = h.x - o.x;
@@ -286,15 +294,18 @@ export class Field {
     }
     const busy = ring.phase === 'mark' || ring.phase === 'shoot';
     // From here it can shoot, and is out of the way.
-    const close = h.r + 7;
-    const far = h.r * 2.6 + 17;
+    const close = h.r + 5;
+    const far = h.r * 2.4 + 13;
+    // It wants to be seen: whoever is held should know by whom. But it does not look for a place forever.
+    this.unseen = this.world.shown(o.x, o.z) ? 0 : this.unseen + dt;
+    const shown = this.unseen === 0 || (this.unseen > SHY && !this.world.hidden(o.x, o.z, 0, 1));
     this.look -= dt;
     if (this.look <= 0) {
       this.look = 0.25;
       this.gather(o.x, o.z);
       const to = Math.atan2(dx, dz);
       // Towards the hole, away from it, or around it.
-      const goal = rover.leaving || d < close + 2 ? to + Math.PI : d > far ? to : to + Math.PI * 0.5;
+      const goal = rover.leaving || d < close + 2 ? to + Math.PI : d > far ? to : shown ? to + Math.PI * 0.5 : this.spot(h, o, close + 3, to);
       let score = -Infinity;
       for (const f of FAN) {
         const free = this.cast(o.x, o.z, goal + f, 9);
@@ -322,7 +333,7 @@ export class Field {
     this.world.stage.moved(o);
     if (rover.leaving || ring.phase !== 'none') return;
     this.reload -= dt;
-    if (this.reload > 0 || d > far + 4 || d < h.r + 4 || rover.stock <= 0 || this.outside < 2) return;
+    if (wait || !shown || this.reload > 0 || d > far + 4 || d < h.r + 4 || rover.stock <= 0 || this.outside < 2) return;
     ring.phase = 'mark';
     ring.t = MARK_TIME * this.way.mark;
     // Where the hole is going to be, if nobody warns it.
@@ -331,6 +342,20 @@ export class Field {
     ring.r = h.r * 2 + 4;
     this.reload = 9;
     this.hooks.field('mark', ring.x, ring.z);
+  }
+
+  /** The way around the hole to the closest place in the picture. */
+  private spot(h: Target, o: Obj, d: number, to: number): number {
+    const me = Math.atan2(o.x - h.x, o.z - h.z);
+    let turn = Infinity;
+    for (let k = 0; k < 16; k++) {
+      const a = (k * TAU) / 16;
+      const off = wrap(a - me);
+      if (Math.abs(off) < Math.abs(turn) && this.world.shown(h.x + Math.sin(a) * d, h.z + Math.cos(a) * d)) turn = off;
+    }
+    // Right in front of it, only a bit too far out.
+    if (turn === Infinity || Math.abs(turn) < 0.25) return to;
+    return me + (Math.sign(turn) * Math.PI) / 2;
   }
 
   /** Nothing goes any more: the smallest thing in the way has to give. */
