@@ -15,8 +15,10 @@ import type { Car } from '../src/sim/traffic';
 import { NULL_STAGE, State, World, chunkKey, type Obj } from '../src/sim/world';
 import { DT, crossings, empty, findHalt, junctions, live, signalJunctions } from './places';
 
+/** One city for all that is dropped: only its ground matters, and it takes a while to plan. */
+const world = new World(1);
+
 function drop(key: ArchKey, r: number, offset: number, seconds = 4): { eaten: Obj[]; body: Obj; bodies: Bodies } {
-  const world = new World(1);
   const eaten: Obj[] = [];
   const bodies = new Bodies(world, (o) => eaten.push(o));
   const hole: HoleShape = { x: 0, z: 0, r, vx: 0, vz: 0 };

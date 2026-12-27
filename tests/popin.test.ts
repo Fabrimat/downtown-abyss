@@ -12,7 +12,7 @@ import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
 import type { Chunk, Obj, Stage } from '../src/sim/world';
-import { herds, hillTown, massFor, mountain, shore } from './places';
+import { herds, hillTown, massFor, mountain, shore, waters } from './places';
 
 const SECONDS = Number(process.env['SECONDS'] ?? 45);
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [4, 11];
@@ -83,6 +83,7 @@ const PLACES: readonly (readonly [seed: number, place: string, x: number | undef
       ['a mountain', mountain(7)],
       ['the water', shore(7)],
       ['farms and herds', herds(7)],
+      ...(['port', 'lake', 'offing', 'river'] as const).map((k) => [k, { x: waters(7)[k]![0], z: waters(7)[k]![1] }] as const),
     ] as const
   ).map(([place, p]) => [7, place, p.x, p.z] as const),
 ];

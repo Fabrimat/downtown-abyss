@@ -4,8 +4,9 @@
  * several chunks. Pure: the same plan and coordinates always give the same chunk.
  */
 import { hash, hash01 } from '../../core/rng';
-import { ARCH } from '../archetypes';
+import { AFLOAT, ARCH } from '../archetypes';
 import { CH } from '../terrain';
+import { Fairways, fillWater } from './afloat';
 import { routesOn, stopsOn } from './buses';
 import type { Area, Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
@@ -57,6 +58,8 @@ export interface Tile {
   stops: StopSpot[];
   /** Platforms of a station: the side is also the direction of the trains that stop there. */
   platforms: StopSpot[];
+  /** Numbers of the items that are on the water. */
+  floats: number[];
 }
 
 /** Remembers the latest results for things of the plan, by their number. */
@@ -104,11 +107,14 @@ export class Cutter {
   private readonly around = new Shelf<Line[]>();
   private readonly knots = new Map<Node, Junction>();
   private version = 0;
+  readonly fairways: Fairways;
 
   constructor(
     readonly plan: Plan,
     readonly land: Land,
-  ) {}
+  ) {
+    this.fairways = new Fairways(plan.seed);
+  }
 
   private box(id: number, p: readonly number[]): Box {
     return this.boxes.get(id, () => {
@@ -149,6 +155,16 @@ export class Cutter {
       // Whether a street ends at a corner is only certain once all faces around it are there.
       for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
       return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)));
+    });
+  }
+
+  /** What stands along a line. */
+  private dress(l: Line): LineItems {
+    return this.dressed.get(l.id, () => {
+      // What stands along a line depends on its ends, which have to be known first.
+      this.junction(l.a);
+      this.junction(l.b);
+      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l));
     });
   }
 
@@ -208,7 +224,6 @@ export class Cutter {
 
   cut(cx: number, cz: number): Tile {
     const { plan, land } = this;
-    const { seed } = plan;
     const x0 = cx * CH;
     const z0 = cz * CH;
     const touches = (id: number, p: readonly number[], by: number): boolean => {
@@ -250,16 +265,12 @@ export class Cutter {
     for (const c of climbs) paintClimb(g, c.path);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
 
-    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, items: [], signals: [], gates: [], stops: [], platforms: [] };
+    const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, items: [], signals: [], gates: [], stops: [], platforms: [], floats: [] };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
     for (const l of near) {
-      const made = this.dressed.get(l.id, () => {
-        this.junction(l.a);
-        this.junction(l.b);
-        return fillLine(l, seed, plan.areaOf, this.halts(l));
-      });
+      const made = this.dress(l);
       const first = new Map<number, number>();
       made.items.forEach((it, k) => {
         if (!here(it)) return;
@@ -302,6 +313,8 @@ export class Cutter {
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
+    fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items);
+    items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
     return out;
   }

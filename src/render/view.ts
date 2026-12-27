@@ -474,6 +474,15 @@ export class View {
     }
   }
 
+  /** Water thrown up in a ring of radius r. */
+  splash(x: number, z: number, r: number): void {
+    for (let k = 0; k < clamp(5 + r * 1.5, 6, 14) * (this.reducedMotion ? 0.5 : 1) * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      const out = 0.7 + r * 0.45;
+      this.puff(x + Math.cos(a) * r * 0.7, 0.1, z + Math.sin(a) * r * 0.7, (0.14 + r * 0.09) * (0.7 + Math.random() * 0.7), k % 3 ? 0xf2fbff : 0xa9dbe6, Math.cos(a) * out, 2.2 + r * 0.7 + Math.random() * (1 + r * 0.5), Math.sin(a) * out, 0.6 + Math.random() * 0.3, 12);
+    }
+  }
+
   /** Stars around somebody who did not look. */
   bonk(x: number, z: number): void {
     for (let k = 0; k < (this.reducedMotion ? 3 : 7) * this.quality.effects; k++) {
@@ -955,6 +964,19 @@ export class View {
       if (p.t > 0) fx.set(i, p.x, p.z, p.r, p.r, 0, 1, DECAL.target, 0, 1, 0.55, 0.16, clamp(p.t / 1.1, 0, 1));
       else fx.set(i, p.x, p.z, p.r * 1.1, p.r * 1.1, 0, 1, DECAL.cement, p.r * 0.2, (p.full * 7.7) % 1, 0, 0, 1);
     }
+    for (const b of game.boats.list) {
+      // Animals leave no wake.
+      if (!b.active || b.v < 0.4 || b.obj.y !== 0) continue;
+      const { arch } = b.obj;
+      // From the bow to well behind the stern.
+      const half = arch.d * 0.5 + 1 + b.v * 1.1;
+      const back = half - arch.d * 0.5;
+      const sin = Math.sin(b.yaw);
+      const cos = Math.cos(b.yaw);
+      const i = fx.add(null);
+      if (i < 0) break;
+      fx.set(i, b.obj.x - sin * back, b.obj.z - cos * back, Math.min(arch.w, 6) * 0.62 + 0.5 + b.v * 0.12, half, sin, cos, DECAL.wake, 0, 0, 0, 0, clamp(b.v / 3, 0, 0.85));
+    }
     const lid = game.crews.lid;
     if (lid.phase === 'aim' || lid.phase === 'fall' || lid.phase === 'rest') this.lidMarker(lid);
     if (this.alarm > 0.02) {
@@ -1072,6 +1094,7 @@ export class View {
         }
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);
+      for (const b of game.boats.list) if (b.active && b.up) consider(b.obj);
       for (const t of game.trains.list) if (t.active) for (const o of t.loads) consider(o);
       for (const o of game.world.strays) consider(o);
     }

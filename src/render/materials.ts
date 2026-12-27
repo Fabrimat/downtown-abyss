@@ -595,7 +595,7 @@ vec3 glowOut = vec3(0.);
  * Flat decals: contact shadows, light pools, cement, target markers.
  * Premultiplied output, so one draw call can both darken and add light.
  */
-export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8 } as const;
+export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9 } as const;
 
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({
@@ -708,6 +708,15 @@ void main(){
     float d = length(vP) / vHalf.x;
     float g = smoothstep(1., .75, d);
     o.rgb = vec3(1., .96, .8) * g * vTint.a * (.12 + .42 * uNight);
+  } else if (k == 9) {
+    // Two lines of foam that open towards the stern, and churned water between them.
+    float t = .5 - .5 * vP.y / vHalf.y;
+    float w = vHalf.x * mix(.4, .86, t);
+    float n = vnoise(vec2(vP.x * 1.7, vP.y * 1.1 + uTime * 1.6));
+    float line = smoothstep(.34, .06, abs(abs(vP.x) - w) - .1 * n);
+    float churn = smoothstep(vHalf.x * .5, .0, abs(vP.x)) * step(.55, n) * smoothstep(.35, .5, t) * .7;
+    float m = max(line, churn) * smoothstep(0., .12, t) * smoothstep(1., .45, t) * vTint.a;
+    o = vec4(vec3(.93, .98, 1.) * (1. - .6 * uNight) * m, m);
   }
   if (k != 4 && k != 5) o *= vClear;
   if (o.a + o.r + o.g + o.b < .004) discard;

@@ -103,7 +103,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 6, shore: 12, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
+export const SKYLINE: Record<Area, number> = { water: 8, shore: 12, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 
@@ -324,6 +324,11 @@ export class World {
       }
       const it = data.items[i]!;
       const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+      o.riders = it.riders ?? 0;
+      if (it.y) {
+        o.y = it.y;
+        this.stage.moved(o);
+      }
       o.chunk = chunk;
       o.index = i;
       chunk.objs.push(o);

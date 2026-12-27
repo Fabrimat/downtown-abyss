@@ -95,6 +95,7 @@ export class Autoplayer {
       }
     }
     for (const c of g.traffic.cars) if (c.active) consider(c.obj);
+    for (const b of g.boats.list) if (b.active && b.up) consider(b.obj);
     for (const w of g.people.list) if (w.active) consider(w.obj);
     for (const t of g.trains.list) if (t.active) for (const o of t.loads) consider(o);
     for (const o of g.world.strays) consider(o);

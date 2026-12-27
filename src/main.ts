@@ -12,6 +12,7 @@ import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
 import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks } from './sim/game';
+import { WATER } from './sim/terrain';
 import { CityMap, type Goal } from './ui/map';
 import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, LESSONS, RELAXED_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
 import { Ui } from './ui/ui';
@@ -81,6 +82,7 @@ function boot(): void {
       const h = game.hole;
       const big = ratio > 0.55;
       view.crumble(h.x, h.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, h.r);
+      if (game.world.land.ground(h.x, h.z) < WATER) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
       if (o.need > 2) {
         const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
         const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
@@ -263,6 +265,13 @@ function boot(): void {
     },
     honk(x, z) {
       if (mode === 'play') ears.honk(game, x, z);
+    },
+    splash(x, z, r) {
+      view.splash(x, z, r);
+      if (mode === 'play') sound.play('water-s', from(x, z));
+    },
+    flight(x, z) {
+      if (mode === 'play') sound.play('gull', from(x, z));
     },
     crashed(x, z, v) {
       view.crash(x, z);

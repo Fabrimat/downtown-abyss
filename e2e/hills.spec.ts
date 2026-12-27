@@ -58,6 +58,16 @@ const SHOTS: Shot[] = [
   { name: 'open-mid', at: 'open', mass: 900, go: [[1, 0, 2]] },
   { name: 'open-wide', at: 'open', mass: 3000, size: LANDSCAPE, go: [[1, 0, 2]] },
   { name: 'open-huge', at: 'open', mass: 20000, go: [[1, 0, 2]] },
+  { name: 'sea-ships', at: 'offing', mass: 6000, wait: 12 },
+  { name: 'sea-wide', at: 'offing', mass: 20000, size: LANDSCAPE, wait: 12 },
+  { name: 'sea-small', at: 'offing', mass: 60, go: [[1, 0, 2]] },
+  { name: 'lake', at: 'lake', mass: 900, wait: 8 },
+  { name: 'lake-small', at: 'lake', mass: 60, wait: 4 },
+  { name: 'lake-night', at: 'lake', mass: 3000, clock: 130, wait: 8 },
+  { name: 'river', at: 'river', mass: 900, wait: 8 },
+  { name: 'harbour-ships', at: 'roads', mass: 6000, wait: 12 },
+  { name: 'fall-ferry', at: 'offing', mass: 30000, eats: 'ferry' },
+  { name: 'fall-sailboat', at: 'lake', mass: 900, eats: 'sailboat' },
   { name: 'fall-boat', at: 'quay', mass: 1500, eats: 'boat' },
   { name: 'quay', at: 'quay', mass: 900, wait: 1 },
   { name: 'bridge', at: 'bridge', mass: 900, wait: 1 },
@@ -95,6 +105,7 @@ interface Hooks {
     update(dt: number, x: number, z: number): void;
     hole: { x: number; z: number; r: number };
     traffic: { cars: { active: boolean; obj: Thing }[] };
+    boats: { list: { active: boolean; obj: Thing }[]; put(kind: string, x: number, z: number, yaw: number): unknown };
     world: { chunks: Map<number, { objs: (Thing | null)[] }> };
     bodies: { list: { active: boolean; obj: Thing }[] };
   };
@@ -147,6 +158,9 @@ for (const s of SHOTS) {
         const all: Thing[] = [];
         for (const c of g.world.chunks.values()) for (const k of c.objs) if (k) all.push(k);
         for (const c of g.traffic.cars) if (c.active) all.push(c.obj);
+        // Not every kind of ship is always around.
+        if (o.eats === 'ferry') g.boats.put('ferry', g.hole.x, g.hole.z - 45, 1.5);
+        for (const b of g.boats.list) if (b.active) all.push(b.obj);
         const what = all.filter((k) => k.arch.key === o.eats).sort((p, q) => Math.hypot(p.x - g.hole.x, p.z - g.hole.z) - Math.hypot(q.x - g.hole.x, q.z - g.hole.z))[0];
         done = what !== undefined;
         if (what) {

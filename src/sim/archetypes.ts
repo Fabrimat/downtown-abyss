@@ -126,6 +126,23 @@ const rows = {
   trailer: ['Farm trailer', 'vehicles', 2.3, 1.9, 4.8],
   boat: ['Boat', 'vehicles', 2.4, 2.6, 6.4],
   barge: ['Barge', 'vehicles', 5.0, 4.6, 16.0],
+  // On the water
+  buoy: ['Buoy', 'street', 1.1, 2.0, 1.1],
+  post: ['Mooring post', 'street', 0.5, 1.5, 0.5],
+  jetty: ['Jetty', 'street', 2.4, 0.9, 12.0, S],
+  gull: ['Seagull', 'nature', 2.0, 0.6, 0.95, { need: 0.42 }],
+  swan: ['Swan', 'nature', 1.1, 1.3, 1.5, { need: 0.6 }],
+  lilies: ['Water plants', 'nature', 2.4, 0.3, 2.2],
+  shoal: ['Shoal of fish', 'nature', 2.4, 0.4, 2.4, { need: 0.9 }],
+  dolphin: ['Dolphin', 'nature', 0.9, 1.0, 2.6],
+  whale: ['Whale', 'nature', 4.4, 3.2, 14.0, { worth: 2 }],
+  rowboat: ['Rowing boat', 'vehicles', 1.7, 1.6, 3.8],
+  pedalo: ['Pedal boat', 'vehicles', 1.8, 2.2, 3.0],
+  sailboat: ['Sailing boat', 'vehicles', 2.2, 8.4, 6.6],
+  tug: ['Harbour tug', 'vehicles', 3.6, 5.2, 8.6],
+  trawler: ['Fishing boat', 'vehicles', 3.2, 5.6, 9.4],
+  ferry: ['Ferry', 'vehicles', 6.8, 7.6, 21.0],
+  freighter: ['Cargo ship', 'vehicles', 7.6, 11.0, 28.0],
   // Rail
   loco: ['Locomotive', 'rail', 2.8, 3.8, 12.0, { worth: 1.3 }],
   carriage: ['Train carriage', 'rail', 2.8, 3.6, 12.0, { worth: 1.2 }],
@@ -166,8 +183,14 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse']);
+const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale']);
+
+/** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
+export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter']);
+export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);
+/** Flat enough for a boat to pass over. */
+export const FLAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['lilies', 'shoal']);
 
 export const ARCHETYPES: readonly Archetype[] = (Object.entries(rows) as [ArchKey, Row][]).map(([key, r], id) => ({
   id,

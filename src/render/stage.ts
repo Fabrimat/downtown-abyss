@@ -15,7 +15,7 @@ import {
   type Material,
 } from 'three';
 import { clamp } from '../core/math';
-import { ARCHETYPES, type Archetype } from '../sim/archetypes';
+import { AFLOAT, ARCHETYPES, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
 import type { Chunk, Obj, Stage } from '../sim/world';
@@ -549,7 +549,7 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
-    } else if (a.cat === 'vehicles' && a.key !== 'boat' && a.key !== 'barge') {
+    } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.cat === 'nature' || a.key === 'person' || a.cat === 'people') {

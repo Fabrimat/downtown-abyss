@@ -58,7 +58,7 @@ High up the camera pulls back and looks further towards the horizon (`climb` in 
 
 ## A step of the simulation
 
-`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. In a relaxed run hunger stays at 100, and mutations that only save food are not offered.
+`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. In a relaxed run hunger stays at 100, and mutations that only save food are not offered.
 
 Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
 
@@ -81,6 +81,14 @@ Buses drive closed lines that the plan lays along larger roads (`plan/buses.ts`)
 People usually cross at the lights. Some are in a hurry, and all of them run when the hole comes close, so some get knocked over. They get up again after a while, or stay down and can be eaten either way. Passengers are only a number on the vehicle (`riders`): they turn into walkers when they get off, and are counted when the vehicle is swallowed.
 
 Freight trains are longer, slower and never call at stations. Each crate or container is an object of its own that rides on a wagon until something knocks it off. A train that loses a wagon in the middle is cut in two, and the line stays closed while wreckage lies on it.
+
+### Life on the water
+
+What stays in its place on the water belongs to the plan (`plan/afloat.ts`): jetties, buoys, anglers, water plants and birds, in small cells so that there is something to see everywhere.
+
+What moves is in `boats.ts`. A boat has a course, looks along it a few times per second, and takes the free heading closest to it. Around each boat lies a circle as wide as the boat is long, and it may not touch land, a bridge, anything moored or another circle. So a boat can always turn on the spot and never needs a way back planned in advance. Bridges are too low for everybody and end a stretch of river. Ferries and cargo ships keep to the fairways, a lattice of lanes over the sea that the plan keeps free, one ship to a lane.
+
+`birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time.
 
 `rules.ts` holds the formulas for growth, hunger, chains, levels and attention. See [tuning.md](tuning.md).
 

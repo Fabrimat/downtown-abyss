@@ -6,6 +6,7 @@ import { LAYER, drape } from '../src/render/drape';
 import { LAYERS } from '../src/sim/plan/ground';
 import { RELIEF, shared } from '../src/render/materials';
 import { CityStage, origin } from '../src/render/stage';
+import { AFLOAT } from '../src/sim/archetypes';
 import { Game } from '../src/sim/game';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
@@ -199,8 +200,8 @@ describe('open water', () => {
         for (const o of cutter.cut(Math.floor(SHORE.x / CH) + i, Math.floor(SHORE.z / CH) + j).items) {
           // Bridges and quays carry what stands on them.
           if (land.surface(o.x, o.z) > WATER + 0.01) continue;
-          expect(['boat', 'barge'], `${o.arch.key} at ${o.x.toFixed(0)},${o.z.toFixed(0)}`).toContain(o.arch.key);
-          boats++;
+          expect(AFLOAT.has(o.arch.key), `${o.arch.key} at ${o.x.toFixed(0)},${o.z.toFixed(0)}`).toBe(true);
+          if (o.riders || o.arch.key === 'boat' || o.arch.key === 'barge') boats++;
         }
       }
     }

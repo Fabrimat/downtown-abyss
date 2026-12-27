@@ -1,5 +1,6 @@
 import { clamp, damp } from '../core/math';
 import type { ArchKey } from '../sim/archetypes';
+import type { Boat } from '../sim/boats';
 import type { Body } from '../sim/bodies';
 import type { Game } from '../sim/game';
 import type { Area } from '../sim/plan/face';
@@ -37,6 +38,8 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
 const LOOK = 0.1;
 /** The sound of a passing car is loudest this long after it starts. */
 const PASSING = 1.4;
+/** Boats with an engine that is worth hearing. */
+const ENGINES: ReadonlySet<ArchKey> = new Set<ArchKey>(['tug', 'trawler', 'barge', 'ferry', 'freighter']);
 
 interface Seen {
   v: number;
@@ -55,6 +58,7 @@ export class Ears {
   private cars = new WeakMap<Car, Seen>();
   private trains = new WeakMap<Train, { near: boolean; dwell: number }>();
   private bodies = new WeakMap<Body, { age: number; done: boolean }>();
+  private ships = new WeakMap<Boat, Obj>();
   private beat = 0;
   private growl = 0;
   private bird = 3;
@@ -75,6 +79,7 @@ export class Ears {
     this.cars = new WeakMap();
     this.trains = new WeakMap();
     this.bodies = new WeakMap();
+    this.ships = new WeakMap();
     this.wait = this.beat = this.growl = 0;
     this.green = this.water = this.height = 0;
   }
@@ -101,6 +106,7 @@ export class Ears {
     const near: Partial<Record<NearName, number>> = {};
     const cars = this.traffic(step, game, near);
     this.rails(game, near);
+    this.harbour(game, near);
     const { heli, lid } = game.crews;
     if (heli.active) near.helicopter = strength(Ears.where(game, heli.x, heli.z).far * 0.8);
     if (lid.phase === 'tug') this.to.play('strain', { rate: 1 + 0.25 * game.crews.air.strain });
@@ -168,6 +174,23 @@ export class Ears {
       if (there.far < 0.5) this.to.play('car', there);
     }
     return n;
+  }
+
+  /** Engines of the larger boats. A ship sounds its horn once when it comes into the picture. */
+  private harbour(game: Game, near: Partial<Record<NearName, number>>): void {
+    for (const b of game.boats.list) {
+      if (!b.active || !ENGINES.has(b.kind.key)) continue;
+      const at = Ears.where(game, b.obj.x, b.obj.z);
+      near.engine = Math.max(near.engine ?? 0, strength(at.far) * 0.7);
+      if (!b.kind.lane) continue;
+      const before = this.ships.get(b);
+      if (at.far < 0.9 && before !== b.obj) {
+        this.ships.set(b, b.obj);
+        this.to.play('ship', at);
+        // That was the ship from somewhere.
+        this.ship = 25 + this.random() * 35;
+      }
+    }
   }
 
   private rails(game: Game, near: Partial<Record<NearName, number>>): void {
@@ -285,7 +308,7 @@ export class Ears {
     };
   }
 
-  /** Birds and ships do not exist in the city. They are only heard. */
+  /** Birds and ships that are somewhere, but not in the picture. */
   private around(dt: number, game: Game): void {
     const somewhere = (): Where => ({ side: this.random() * 2 - 1, far: 0.3 + this.random() * 0.6 });
     this.bird -= dt;

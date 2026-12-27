@@ -342,8 +342,15 @@ export const FARE: Record<Area, readonly (readonly [key: ArchKey, label: string]
     ['tree', 'trees'],
   ],
   water: [
+    ['gull', 'gulls'],
+    ['buoy', 'buoys'],
+    ['rowboat', 'rowing boats'],
     ['boat', 'boats'],
+    ['sailboat', 'sailing boats'],
+    ['trawler', 'fishing boats'],
     ['barge', 'barges'],
+    ['ferry', 'ferries'],
+    ['freighter', 'cargo ships'],
   ],
   industrial: [
     ['barrel', 'barrels'],

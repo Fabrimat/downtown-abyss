@@ -26,6 +26,7 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 - **The world never ends** and never repeats. Every city lies differently between rivers, lakes, the sea, hills and mountains, with twelve kinds of districts and countryside, rush hours, street parties and one gravy train. Everybody goes home at night, and you get hungrier.
 - **Open the map** to see where the parks, the harbour and the towers are, and which of them suit your size. Tap a place to set a course, and an arrow shows the way until you get there. The run waits while you look.
 - **The city has a life of its own.** Cars stop for people on the crossings, most of the time. Buses follow their lines from stop to stop, and trains pull in at their stations; both open their doors and leave with whoever was waiting. Swallow a traffic light and that road has to manage without it, which does not always end well. Freight trains rumble through with crates and containers you can knock off and eat one by one, long before a wagon fits.
+- **So has the water.** Fishing boats, ferries and cargo ships at sea, barges on the rivers, pedal boats on the lakes. They would rather not meet you.
 
 | | Touch | Keyboard and mouse |
 | --- | --- | --- |

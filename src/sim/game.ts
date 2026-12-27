@@ -2,6 +2,8 @@
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash } from '../core/rng';
 import { ARCH, MENU, type ArchKey, type Category } from './archetypes';
+import { Birds } from './birds';
+import { Boats } from './boats';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
@@ -70,6 +72,10 @@ export interface GameHooks {
   honk(x: number, z: number): void;
   /** Two vehicles ran into each other. */
   crashed(x: number, z: number, v: number): void;
+  /** Something heavy meets the water: `r` is about how wide. */
+  splash(x: number, z: number, r: number): void;
+  /** Birds take off from the water. */
+  flight(x: number, z: number): void;
   closing(on: boolean): void;
   dawn(day: number): void;
   over(): void;
@@ -105,6 +111,8 @@ export const NO_HOOKS: GameHooks = {
   knocked: noop,
   honk: noop,
   crashed: noop,
+  splash: noop,
+  flight: noop,
   closing: noop,
   dawn: noop,
   over: noop,
@@ -179,6 +187,8 @@ export class Game {
   readonly trains: Trains;
   readonly people: People;
   readonly animals: Animals;
+  readonly boats: Boats;
+  readonly birds: Birds;
   readonly crews: Crews;
   readonly chain = new Chain();
   readonly owned = new Map<string, number>();
@@ -248,6 +258,11 @@ export class Game {
     this.traffic = new Traffic(this.world, rng);
     this.trains = new Trains(this.world, rng);
     this.people = new People(this.world, rng);
+    // The water has luck of its own, so that the streets do not notice it.
+    this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
+    this.birds = new Birds(this.world, this.boats);
+    this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
+    this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
     this.crews = new Crews(this.world, this.traffic, rng, {
       pour: (...a) => this.hooks.pour(...a),
       splat: (p) => this.hooks.splat(p),
@@ -268,7 +283,7 @@ export class Game {
     const shove = (o: Obj, vx: number, vz: number): void => {
       if (this.bodies.add(o, vx, vz)) return;
       // No room in the solver. Cargo has to come down now, anything else can wait for the next push.
-      if (o.y > 0.3) {
+      if (o.y > 0.3 && !this.world.strays.includes(o)) {
         o.y = 0;
         o.z += Math.sign(vz) * 3.4;
       }
@@ -345,6 +360,7 @@ export class Game {
     const env = this.env();
     this.traffic.prefill(env);
     this.people.prefill(env);
+    this.boats.prefill(env);
   }
 
   /** A trail of rubbish along the pavement, so that the first bites are easy to find. */
@@ -411,6 +427,7 @@ export class Game {
     const night = this.night;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
     this.people.target = Math.round(clamp(38 * area, 22, 90) * this.density * (1 - 0.6 * night));
+    this.boats.density = this.density * (1 - 0.35 * night);
   }
 
   gulp(): void {
@@ -452,6 +469,8 @@ export class Game {
     this.people.screams = 0;
     this.people.update(dt, env);
     this.animals.update(dt, this.hole, this.range);
+    this.boats.update(dt, env);
+    this.birds.update(dt, env);
     this.crews.update(dt, this.hole, this.attention, this.gulpTime > 0, env);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
@@ -578,6 +597,10 @@ export class Game {
       if (o.state !== State.Still || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
       if (o.need < crumb) this.world.destroy(o);
       else this.take(o, 0, 0);
+    }
+    for (const b of this.boats.list) {
+      if (!b.active || !b.up || !canSwallow(b.obj.need, h.r, bite) || !this.under(b.obj, rim)) continue;
+      if (this.take(b.obj, Math.sin(b.yaw) * b.v, Math.cos(b.yaw) * b.v)) this.boats.release(b);
     }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;

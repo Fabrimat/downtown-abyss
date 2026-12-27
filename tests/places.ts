@@ -264,6 +264,48 @@ export function herds(seed: number): { x: number; z: number } {
   throw new Error(`no farmland in city ${seed}`);
 }
 
+export type Waters = 'port' | 'coast' | 'offing' | 'lake' | 'river';
+
+/** Water of every kind close to the origin of a city. */
+export function waters(seed: number): Partial<Record<Waters, [x: number, z: number]>> {
+  const { macro } = new World(seed).plan;
+  const { land } = new World(seed);
+  const out: Partial<Record<Waters, [number, number]>> = {};
+  let widest = 0;
+  for (let r = 0; r <= 7; r++) {
+    for (let i = -r; i <= r; i++) {
+      for (let j = -r; j <= r; j++) {
+        if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+        const [x, z] = macro.centre(i, j);
+        if (macro.flow(i, j).lake) out.lake ??= [x, z];
+        for (const s of [false, true]) {
+          const l = macro.link(i, j, s);
+          if (l.port && !out.port) {
+            // From the middle of the quay out to the water.
+            const [px, pz] = macro.at(l, l.coast);
+            for (let k = 0; k < 16 && !out.port; k++) {
+              const a = (k * Math.PI) / 8;
+              const p: [number, number] = [px + Math.cos(a) * 60, pz + Math.sin(a) * 60];
+              if (land.ground(...p) < WATER - 5 && land.ground(px + Math.cos(a) * 120, pz + Math.sin(a) * 120) < WATER - 5) out.port = p;
+            }
+          }
+          if (l.river >= 0 && l.width > widest && r <= 5) {
+            const [px, pz] = macro.at(l, l.river);
+            if (land.ground(px, pz) > WATER - 2) continue;
+            widest = l.width;
+            out.river = [px, pz];
+          }
+        }
+        if (macro.wet(i, j) <= 0 || land.ground(x, z) > WATER - 7.7) continue;
+        const d = land.offshore(x, z);
+        if (d > 175) out.offing ??= [x, z];
+        else if (d > 30 && d < 110) out.coast ??= [x, z];
+      }
+    }
+  }
+  return out;
+}
+
 /** The edge of a lake or of the sea: land and water in one chunk, and open water close by. */
 export function shore(seed: number): { x: number; z: number; wet: [number, number] } {
   const { land, cutter } = new World(seed);

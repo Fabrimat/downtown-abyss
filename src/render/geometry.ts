@@ -203,6 +203,30 @@ export class Geo {
     return this;
   }
 
+  /** Hull of a boat with its bow towards +z: straight from the stern to `mid`, then to a point. Narrower at the bottom. */
+  hull(y: number, w: number, h: number, stern: number, mid: number, bow: number, hex: number, tint: number, deck: number, deckTint = 0): this {
+    const a = w / 2;
+    const plan = [[0, bow], [-a, mid], [-a * 0.88, stern], [a * 0.88, stern], [a, mid]] as const;
+    const top = plan.map(([x, z]) => [x, y + h, z]);
+    const low = plan.map(([x, z]) => [x * 0.72, y, z * 0.9]);
+    for (let k = 0; k < 5; k++) {
+      const n = (k + 1) % 5;
+      this.face(low[n]!, low[k]!, top[k]!, top[n]!, hex, tint, 0);
+      if (k > 0 && k < 4) {
+        this.tri(top[0]!, top[k + 1]!, top[k]!, deck, deckTint, 0);
+        this.tri(low[0]!, low[k]!, low[k + 1]!, hex, tint, 0, 0.6);
+      }
+    }
+    return this;
+  }
+
+  /** A flat triangle that is seen from both sides, for sails and fins. */
+  sheet(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, tint = 0): this {
+    this.tri(a, b, c, hex, tint, 0);
+    this.tri(a, c, b, hex, tint, 0, 0.88);
+    return this;
+  }
+
   get triangles(): number {
     return this.pos.length / 9;
   }
@@ -232,6 +256,12 @@ function person(g: Geo, hat: boolean): void {
   g.ball(0, 1.53, 0, 0.2, 0.22, 0.2, WHITE, SKIN);
   if (hat) g.cyl(0, 1.62, 0, 0.23, 0.17, 0.16, 7, WHITE, T);
   else g.ball(0, 1.62, -0.05, 0.21, 0.17, 0.2, 0x4a3428);
+}
+
+/** Somebody who sits in a boat: enough of a person to be recognised from above. */
+function sailor(g: Geo, x: number, y: number, z: number, coat: number, hat = 0): Geo {
+  g.box(x, y, z, 0.46, 0.62, 0.32, coat, 0, 0, 0.8).box(x, y + 0.62, z, 0.3, 0.32, 0.3, WHITE, SKIN);
+  return hat ? g.box(x, y + 0.9, z, 0.52, 0.1, 0.52, hat) : g.box(x, y + 0.84, z - 0.04, 0.33, 0.14, 0.33, 0x4a3428);
 }
 
 function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: number): void {
@@ -529,6 +559,115 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   barge: (g) => {
     g.box(0, 0, 0, 4.4, 1.7, 14.6, DARK, 0, 0, 1.12, 1.08).box(0, 1.7, 0, 4.9, 0.18, 15.6, 0xb5654a).box(0, 1.9, -6, 3.6, 2.5, 2.8, 0xf4efe2).box(0, 3.0, -4.58, 3.0, 0.7, 0.08, GLASS);
     g.box(0, 1.88, -0.5, 3.9, 1.7, 5.4, WHITE, T).box(0, 1.88, 5.0, 3.9, 1.7, 4.4, 0xe0b45c);
+  },
+
+  buoy: (g) => {
+    g.cyl(0, -0.15, 0, 0.42, 0.55, 0.45, 8, DARK, 0, 0, false).cyl(0, 0.3, 0, 0.55, 0.16, 1.05, 8, WHITE, T).cyl(0, 0.72, 0, 0.42, 0.33, 0.22, 8, 0xf4efe2, 0, 0, false);
+    g.box(0, 1.35, 0, 0.1, 0.3, 0.1, DARK).box(0, 1.62, 0, 0.3, 0.3, 0.3, LIGHT, 0, GLOW.always);
+  },
+  // Its foot goes down to the bottom, see PLINTH.
+  post: (g) => void g.cyl(0, 0, 0, 0.21, 0.19, 1.42, 6, 0x8a6a4c).cyl(0, 1.18, 0, 0.24, 0.24, 0.16, 6, 0xf4efe2, 0, 0, false),
+  jetty: (g) => {
+    for (const z of [-5.2, -1.2, 2.4, 5.6]) for (const x of [-1.05, 1.05]) g.box(x, 0, z, 0.24, z > 5 ? 1.45 : 0.75, 0.24, 0x7d5f44);
+    for (let k = 0; k < 6; k++) g.box(0, 0.6, -5 + k * 2, 2.2, 0.14, 1.86, k % 2 ? 0xc9a273 : 0xb98f62);
+    g.box(0.8, 0.74, 4.6, 0.5, 0.5, 0.5, WOOD);
+  },
+  // Wings and body are one width: folded they are drawn narrow, see birds.ts.
+  gull: (g) => {
+    g.ball(0, 0.26, 0, 0.26, 0.2, 0.42, WHITE).ball(0, 0.46, 0.36, 0.2, 0.16, 0.16, WHITE).box(0, 0.4, 0.52, 0.12, 0.08, 0.2, 0xf0a030);
+    for (const s of [-1, 1]) {
+      const [a, b, c, d] = [[s * 0.18, 0.34, 0.22], [s * 0.18, 0.34, -0.2], [s * 0.72, 0.5, 0.12], [s * 1, 0.42, -0.16]] as const;
+      g.sheet(a, b, c, 0xc3cad2).sheet(b, d, c, 0x5d6672);
+    }
+    g.sheet([0, 0.3, -0.3], [-0.22, 0.32, -0.6], [0.22, 0.32, -0.6], WHITE);
+  },
+  swan: (g) => {
+    g.ball(0, 0.26, -0.1, 0.42, 0.34, 0.66, WHITE).box(0, 0.36, 0.44, 0.16, 0.72, 0.16, WHITE, 0, 0, 0.8).ball(0, 1.1, 0.5, 0.15, 0.13, 0.2, WHITE).box(0, 1.04, 0.72, 0.1, 0.08, 0.2, 0xe8762c);
+    for (const s of [-1, 1]) g.sheet([s * 0.16, 0.5, 0.3], [s * 0.55, 0.42, -0.2], [s * 0.2, 0.62, -0.75], 0xeef1f4);
+  },
+  lilies: (g) => {
+    for (const [x, z, r] of [[-0.55, 0.3, 0.55], [0.5, -0.5, 0.6], [0.45, 0.62, 0.42], [-0.45, -0.7, 0.38], [0.95, 0.2, 0.26]] as const) g.cyl(x, 0.02, z, r, r * 0.94, 0.06, 7, WHITE, T);
+    g.cyl(-0.5, 0.08, 0.3, 0.05, 0.2, 0.18, 5, 0xf6d9e4, 0, 0, false).cyl(0.52, 0.08, -0.5, 0.05, 0.17, 0.16, 5, 0xfdf6e3, 0, 0, false);
+  },
+  shoal: (g) => {
+    // Backs that just break the surface, and one that is too curious.
+    for (const [x, z, s] of [[-0.7, 0.4, 1], [0, 0.9, 0.9], [0.7, 0.3, 1.1], [-0.3, -0.3, 1], [0.5, -0.7, 0.9], [-0.9, -0.8, 0.8]] as const) {
+      g.sheet([x - 0.16 * s, 0.06, z], [x + 0.16 * s, 0.06, z], [x, 0.08, z + 0.5 * s], 0xbfd2dc).sheet([x - 0.16 * s, 0.06, z], [x, 0.07, z - 0.34 * s], [x + 0.16 * s, 0.06, z], 0x9fb6c4);
+      g.sheet([x, 0.07, z - 0.28 * s], [x - 0.15 * s, 0.07, z - 0.52 * s], [x + 0.15 * s, 0.07, z - 0.52 * s], 0x7f9bab).sheet([x, 0.07, z + 0.16 * s], [x, 0.07, z - 0.12 * s], [x, 0.26, z - 0.06 * s], 0xf0b63c);
+    }
+  },
+  dolphin: (g) => {
+    const back = 0x6f8fa8;
+    g.ball(0, 0.45, 0.1, 0.36, 0.38, 0.95, back).ball(0, 0.36, 0.2, 0.3, 0.3, 0.8, 0xdfe8ec).box(0, 0.3, 1.0, 0.18, 0.14, 0.5, back).box(0, 0.4, -0.95, 0.2, 0.22, 0.6, back, 0, 0, 0.7);
+    g.sheet([0, 0.78, 0.2], [0, 0.72, -0.35], [0, 1.1, -0.3], back).sheet([0, 0.48, -1.0], [-0.45, 0.48, -1.35], [0.45, 0.48, -1.35], back);
+    for (const s of [-1, 1]) g.sheet([s * 0.28, 0.36, 0.45], [s * 0.28, 0.32, 0.1], [s * 0.62, 0.18, 0.05], back);
+  },
+  whale: (g) => {
+    const back = 0x4f6b85;
+    g.ball(0, 1.6, 1.4, 2.15, 1.6, 5.4, back).ball(0, 1.1, 2.0, 1.9, 1.3, 4.6, 0xd5dfe2).box(0, 1.5, -4.4, 1.5, 1.2, 4.0, back, 0, 0, 0.7, 0.96);
+    g.sheet([0, 1.9, -5.6], [-2.2, 2.2, -7], [-0.2, 2, -6.4], back).sheet([0, 1.9, -5.6], [2.2, 2.2, -7], [0.2, 2, -6.4], back).sheet([0, 2.9, -1.0], [0, 2.6, -2.6], [0, 3.6, -2.4], back);
+    for (const s of [-1, 1]) g.sheet([s * 1.9, 1.3, 3.2], [s * 1.9, 1.1, 1.6], [s * 3.1, 0.9, 1.2], back).box(s * 1.72, 1.5, 4.1, 0.2, 0.3, 0.3, DARK);
+    g.box(0, 3.1, 2.4, 0.5, 0.12, 0.4, DARK);
+  },
+  rowboat: (g) => {
+    g.hull(-0.25, 1.5, 0.75, -1.7, 0.5, 1.9, WHITE, T, 0x7d5a3e).box(0, 0.52, -0.9, 1.3, 0.1, 0.34, WOOD).box(0, 0.52, 0.3, 1.36, 0.1, 0.34, WOOD);
+    sailor(g, 0, 0.55, -0.2, 0x2f5f7a, 0xf4d35e);
+    for (const s of [-1, 1]) g.box(s * 1.25, 0.46, 0.15, 1.3, 0.07, 0.09, 0xe9d3a4).box(s * 1.95, 0.4, 0.15, 0.4, 0.05, 0.24, 0xe9d3a4);
+  },
+  // Two floats, two people and the head of a swan. The hire is by the half hour.
+  pedalo: (g) => {
+    g.box(-0.58, -0.2, -0.05, 0.6, 0.62, 2.7, WHITE, T, 0, 1.05, 0.95).box(0.58, -0.2, -0.05, 0.6, 0.62, 2.7, WHITE, T, 0, 1.05, 0.95).box(0, 0.4, -0.2, 1.7, 0.16, 2.1, 0xf4efe2).box(0, 0.5, -0.95, 1.5, 0.6, 0.2, WHITE, T);
+    g.box(0, 0.4, 1.05, 0.28, 1.3, 0.28, 0xffffff, 0, 0, 0.8).ball(0, 1.8, 1.15, 0.27, 0.24, 0.34, 0xffffff).box(0, 1.7, 1.52, 0.18, 0.13, 0.32, 0xe8762c);
+    sailor(sailor(g, -0.38, 0.55, -0.5, 0xe4574c), 0.38, 0.55, -0.5, 0xf4b942);
+  },
+  sailboat: (g) => {
+    g.hull(-0.35, 2.1, 1.05, -3, 0.6, 3.3, 0xf6f2e8, 0, 0xc9a273).box(0, 0.7, -0.1, 1.15, 0.42, 1.9, 0xf4efe2, 0, 0, 0.85).box(0, 0.42, 0, 2.16, 0.16, 0.01, DARK);
+    g.cyl(0, 0.7, 0.75, 0.08, 0.05, 7.6, 5, 0xd8b27a, 0, 0, false).box(0, 1.55, -0.95, 0.1, 0.1, 3.4, 0xd8b27a);
+    // Set a little to one side, so that they are seen from above.
+    g.sheet([0, 1.7, 0.7], [0.95, 1.7, -2.6], [0, 8.1, 0.7], WHITE, T).sheet([0, 1.2, 3.1], [0.7, 1.3, 0.8], [0, 7.4, 0.8], 0xf4efe2);
+    sailor(g, 0, 0.7, -2.0, 0x2f5f7a);
+  },
+  tug: (g) => {
+    g.hull(-0.45, 3.4, 1.75, -4, 1.6, 4.2, WHITE, T, 0xb5654a).box(0, 1.3, -1.4, 3.3, 0.3, 4.9, DARK).box(0, 1.3, 0.8, 2.4, 1.7, 2.6, 0xf4efe2).box(0, 3.0, 0.9, 2.0, 0.95, 2.0, GLASS, 0, 0, 0.92).box(0, 3.95, 0.9, 2.3, 0.16, 2.3, WHITE, T);
+    g.cyl(0, 1.5, -1.3, 0.5, 0.42, 2.7, 8, DARK).cyl(0, 3.3, -1.3, 0.49, 0.47, 0.45, 8, 0xf0b63c, 0, 0, false).box(0, 1.6, -3.2, 0.7, 0.6, 0.5, STEEL).box(0, 4.1, 0.9, 0.3, 0.3, 0.3, LIGHT, 0, GLOW.always);
+    // Old tyres all around.
+    for (const z of [-2.8, -0.9, 1]) for (const s of [-1, 1]) g.roll(s * 1.68, 0.75, z, 0.4, 0.22, 7, TYRE, 0, true);
+    g.roll(0, 0.85, 3.9, 0.45, 0.5, 7, TYRE, 0);
+  },
+  trawler: (g) => {
+    g.hull(-0.45, 3.0, 1.7, -4.4, 1.6, 4.6, WHITE, T, 0xc9a273).box(0, 1.25, 1.2, 2.0, 1.9, 2.2, 0xf4efe2).box(0, 2.35, 1.35, 2.06, 0.65, 2.0, GLASS).box(0, 3.15, 1.2, 2.3, 0.16, 2.5, WHITE, T);
+    // Mast, boom and the net that hangs from it.
+    g.cyl(0, 1.25, -0.5, 0.1, 0.07, 4.2, 5, WOOD, 0, 0, false).box(0, 3.6, -2.0, 0.12, 0.12, 3.2, WOOD).sheet([0, 3.6, -0.7], [0.5, 1.4, -3.3], [0, 3.6, -3.5], 0x4aa38a).sheet([0, 3.6, -0.7], [-0.5, 1.4, -2.0], [0.5, 1.4, -3.3], 0x3f8f7c);
+    g.box(-0.75, 1.25, -2.9, 0.9, 0.55, 0.9, 0xf0b63c).box(-0.75, 1.78, -2.9, 0.7, 0.1, 0.7, 0xbfd2dc).box(0.7, 1.25, -3.4, 0.8, 0.5, 0.8, 0x3a7ca5).box(0, 5.4, -0.5, 0.26, 0.24, 0.26, LIGHT, 0, GLOW.always);
+    sailor(g, 0.75, 1.25, -1.7, 0xf0b63c, 0xf0b63c);
+  },
+  ferry: (g) => {
+    g.hull(-0.6, 6.6, 2.5, -10.2, 5.2, 10.4, WHITE, T, 0xb9c0c8).box(0, 1.1, -2.4, 6.62, 0.3, 15.4, 0xf4efe2, 0, 0, 1);
+    g.box(0, 1.9, -1.6, 5.4, 2.0, 13.4, 0xf4efe2).box(0, 2.5, -1.6, 5.46, 0.85, 12.6, GLASS).box(0, 3.9, -1.6, 5.9, 0.2, 14.2, WOOD);
+    for (let z = -7.4; z <= 4.4; z += 1.96) g.box(0, 2.5, z, 5.5, 0.85, 0.2, 0xf4efe2);
+    // The bridge in front, benches and passengers behind it.
+    g.box(0, 4.1, 3.4, 4.2, 1.7, 2.6, 0xf4efe2).box(0, 4.7, 3.7, 4.26, 0.7, 2.1, GLASS).box(0, 5.8, 3.4, 4.6, 0.18, 3.0, WHITE, T).cyl(0, 4.1, -5.9, 0.85, 0.7, 2.8, 9, WHITE, T).cyl(0, 6.3, -5.9, 0.75, 0.72, 0.4, 9, DARK, 0, 0, false);
+    for (const x of [-2.85, 2.85]) g.box(x, 4.1, -2.9, 0.08, 0.7, 11.2, WHITE);
+    for (const [x, z] of [[-1.5, 0.4], [1.5, 0.4], [-1.5, -2], [1.5, -2]] as const) g.box(x, 4.1, z, 1.9, 0.42, 0.5, WOOD);
+    const coats = [0xe4574c, 0xf4b942, 0x2f8f9d, 0x6a4c93, 0x5b8e55, 0xe98a6b];
+    [[-1.9, 0.4], [-1.1, 0.4], [1.6, 0.4], [-1.5, -2], [2.0, -2], [2.4, -4.2]].forEach(([x, z], k) => sailor(g, x!, k === 5 ? 4.1 : 4.45, z!, coats[k]!));
+    g.box(-1.5, 2.2, 5.15, 0.4, 0.3, 0.1, LIGHT, 0, GLOW.lamp).box(1.5, 2.2, 5.15, 0.4, 0.3, 0.1, LIGHT, 0, GLOW.lamp);
+  },
+  freighter: (g) => {
+    g.hull(-0.8, 7.4, 3.6, -13.6, 8, 13.9, 0x3b4252, 0, 0xb5654a).box(0, 2.1, -2.8, 7.46, 0.5, 21.4, WHITE, T, 0, 1);
+    // The house at the stern.
+    g.box(0, 2.8, -11.2, 6, 5.2, 3.6, 0xf4efe2).box(0, 6.2, -11.1, 6.06, 0.9, 3.5, GLASS).box(0, 8.0, -11.1, 7.2, 0.3, 4.0, WHITE, T).box(-1.4, 8.3, -12, 1.4, 1.9, 1.4, WHITE, T).box(-1.4, 9.7, -12, 1.46, 0.5, 1.46, DARK).box(1.4, 8.3, -11, 0.14, 2.6, 0.14, STEEL).box(1.4, 10.6, -11, 0.3, 0.3, 0.3, LIGHT, 0, GLOW.always);
+    // Boxes, in no order anybody would admit to.
+    const paint = [0xd9574a, 0x3a7ca5, 0xf0b23a, 0x4aa38a, 0xf2efe6, 0x8c6bb1];
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 3; c++) {
+        const z = -5.6 + r * 6.3;
+        const high = 1 + ((r * 5 + c * 7) % 3);
+        g.box((c - 1) * 2.35, 2.8, z, 2.25, 2.2, 6, paint[(r * 2 + c) % 6]!);
+        if (high > 1) g.box((c - 1) * 2.35, 5, z, 2.25, 2.2 * (high - 1), 6, paint[(r + c * 3 + 3) % 6]!);
+      }
+    }
+    g.box(0, 2.8, 10.6, 1.0, 0.8, 0.8, STEEL).box(0, 2.8, 9.2, 0.2, 3.4, 0.2, STEEL);
   },
 
   loco: (g) => {

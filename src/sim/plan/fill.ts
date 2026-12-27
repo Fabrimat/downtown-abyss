@@ -27,6 +27,9 @@ export interface Item {
   tint: number;
   /** An animal strays this far from its place. A machine drives this far to and fro along its own direction. */
   roam?: number;
+  /** Metres above the ground or the water, and people on board. */
+  y?: number;
+  riders?: number;
 }
 
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
