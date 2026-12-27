@@ -187,7 +187,7 @@ const LIT = /* glsl */ `
   vec3 f0 = mix(vec3(.03), albedo * .9 + .05, stuff.y);
   float nv = max(dot(m, v), 0.);
   float edge_ = pow(1. - nv, 3.);
-  vec3 shown = mirror(f0, rough, nv) * (1. - .7 * coat) + coat * coat * vec3(mix(.085, .25, glassy) + .5 * edge_);
+  vec3 shown = mirror(f0, rough, nv) * (1. - .7 * coat) + coat * coat * vec3(mix(.045, .25, glassy) + mix(.32, .5, glassy) * edge_);
   // What is mirrored does not reach the paint below, and on pale paint the eye hardly sees it.
   float pale = smoothstep(.25, .8, dot(albedo, vec3(.3, .59, .11))) * (1. - glassy) * coat;
   shown *= 1. - .6 * pale;

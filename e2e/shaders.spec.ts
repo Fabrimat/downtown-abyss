@@ -33,17 +33,21 @@ const CASES = [
 for (const [level, rich] of CASES) {
   const name = `${level}, ${rich ? 'rich' : 'plain'} light`;
   test(`every shader compiles and the picture survives a run, ${name}`, async ({ page }, info) => {
-    // Twice as many programs, and Direct3D takes its time with each.
-    if (rich) test.setTimeout(360_000);
+    // Direct3D without a graphics card takes its time.
+    test.setTimeout(360_000);
     // A small picture: this is about compilers, and the strong levels are slow without a graphics card.
     await page.setViewportSize({ width: 640, height: 400 });
     const said: string[] = [];
     page.on('pageerror', (e) => said.push(e.message));
     page.on('console', (m) => {
       // Reading pixels back is slow, and some drivers say so. Nobody is harmed.
-      if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall')) said.push(m.text().slice(0, 4000));
+      // The machines of the tests have no loudspeakers either.
+      if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|AudioContext encountered an error from the audio device/.test(m.text())) said.push(m.text().slice(0, 4000));
     });
     await page.addInitScript(() => {
+      // Room between the pictures, or a slow machine never gets to answer what the test asks.
+      window.requestAnimationFrame = (f) => window.setTimeout(() => f(performance.now()), 400);
+      window.cancelAnimationFrame = (id) => window.clearTimeout(id);
       const programs: Program[] = ((window as unknown as Spied).programs = []);
       const gl = WebGL2RenderingContext.prototype;
       const link = gl.linkProgram;
