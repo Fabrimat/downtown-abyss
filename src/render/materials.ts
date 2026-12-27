@@ -663,7 +663,7 @@ vec3 glowOut = vec3(0.);
     float line = smoothstep(.5 - .035 - px, .5 - .02, max(g.x, g.y));
     c *= 1. - line * .13 * fine;
     c *= .96 + .07 * hash12(floor(q) + .5) * fine + .04 * broad;
-  } else if (k == 5) {
+  } else if (k == 5 && PLAIN) {
     c *= .86 + .28 * hash12(floor(p * 5.)) * fine + .07;
   } else if (k == 6) {
     vec2 q = p / vec2(.8, .55);

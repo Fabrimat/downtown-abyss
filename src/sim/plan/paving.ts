@@ -16,7 +16,7 @@ import { along, offset, slice, type Pts } from './shape';
 import { TURN, WALK, clearance, junction, turning, type Arm, type Junction } from './streets';
 
 /** Numbers of the looks, as the shader knows them. The first ones are roads. */
-export const LOOK = { none: 0, city: 1, setts: 2, suburb: 3, slabs: 4, country: 5, gravel: 6, walk: 7, cover: 8, drain: 9, patch: 10, drop: 11, duct: 12, sleeper: 13, bed: 14, mark: 15, boards: 16, pit: 17, weeds: 18, lid: 19, skirt: 20 } as const;
+export const LOOK = { none: 0, city: 1, setts: 2, suburb: 3, slabs: 4, country: 5, gravel: 6, walk: 7, cover: 8, drain: 9, patch: 10, drop: 11, duct: 12, sleeper: 13, bed: 14, mark: 15, boards: 16, pit: 17, weeds: 18, lid: 19, skirt: 20, ballast: 21 } as const;
 /** There is room for so many. What is above is a number of its own for the piece, up to 255. */
 export const LOOKS = 32;
 
@@ -117,6 +117,9 @@ interface End {
   full: number;
 }
 
+/** Half the length of the boards between and beside the rails where a road crosses a railway. */
+export const BOARDS = 5.4;
+
 const square = (s: number): End => ({ right: [s, s], left: [s, s], full: s });
 
 function endOf(l: Line, start: boolean): End {
@@ -125,6 +128,8 @@ function endOf(l: Line, start: boolean): End {
   const j = junction(node);
   const n = j.arms.length;
   const k = j.arms.findIndex((a) => a.line === l && a.start === start);
+  // At a level crossing the road goes on up to the boards.
+  if (j.rail && j.through) return square(Math.min(BOARDS, l.length * 0.42));
   if (j.rail || n < 2 || k < 0) return square(clearance(l, start));
   const a = j.arms[k]!;
   const next = j.arms[(k + 1) % n]!;

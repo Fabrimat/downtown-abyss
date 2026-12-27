@@ -134,8 +134,11 @@ if (vLook.y > .5 && large > 0.) {
   } else if (look == ${LOOK.duct}) {
     at.y += 50.;
     size = vec2(1., 100.);
-  } else if (look == ${LOOK.weeds}) {
-    size = vec2(.14);
+  } else if (look == ${LOOK.weeds} || look == ${LOOK.ballast}) {
+    // Broken stones, pushed out of their rows.
+    at = p + vec2(grain, rough) * .3;
+    size = vec2(.21, .17);
+    shift = .5;
   }
   vec2 s = at / size;
   s.x += shift * mod(floor(s.y), 2.);
@@ -143,15 +146,25 @@ if (vLook.y > .5 && large > 0.) {
   // Metres to the nearest joint, and a number for the piece.
   float gap = min(f.x, f.y), die = hash12(floor(s) + 3.);
 
-  // Cracks are the lines where a slow noise passes its middle.
-  float web = 1.;
+  // Metres to the nearest crack, and a number for it.
+  float web = 9., chance = 0.;
   #if STREET > 1
-  if (look <= ${LOOK.country} || look == ${LOOK.walk}) web = abs(vnoise(p * .62 + 1.7 * rough) - .5);
+  float jag = (rough - .5) * .4 + (grain - .5) * .12;
+  if (look <= ${LOOK.country} && w > 0.) {
+    // Old ground cracks from a kerb across the road, and along the edge of the wheel tracks. Few cracks go all the way.
+    float cell = floor(u / 8.);
+    chance = hash12(vec2(mod(cell, 32.), 7.));
+    float lean = fract(chance * 13.) - .5, from = fract(chance * 29.) > .5 ? v + w : w - v;
+    web = abs(u - cell * 8. - 4. + 2. * lean + .7 * lean * v + jag) + (chance > .3 && from < w * (.3 + 1.6 * chance) ? 0. : 9.);
+    web = min(web, abs(abs(v) - w * .5 - .95 + jag) + (broad > .56 ? 0. : 9.));
+  } else if (look == ${LOOK.walk} && own > 2.5 && own < 3.5) {
+    web = abs((fract(s.x) - .5) * 3. + (v - 1.3) * (die - .5) * 1.6 + jag) + (die > .55 ? 0. : 9.);
+  }
   #endif
 
   if (look <= ${LOOK.country}) {
     float side = abs(v), kerb = w > 0. ? w - side : 9.;
-    float crack = (1. - smoothstep(.0, .016 + soft * .5, web)) * small;
+    float crack = (1. - smoothstep(.006, .014 + soft, web)) * small;
     float track = 0., oil = 0.;
     #if STREET > 1
     // Wheels polish two tracks in every lane, and oil drips between them.
@@ -171,11 +184,11 @@ if (vLook.y > .5 && large > 0.) {
       c = mix(c, c * vec3(.62, .5, .42), smoothstep(.62, .82, broad * .7 + rough * .3) * .7);
       c *= 1. - .1 * track - .2 * oil;
     } else {
-      float old = look == ${LOOK.city} ? .74 : look == ${LOOK.suburb} ? .5 : .42;
+      float old = look == ${LOOK.city} ? .62 : look == ${LOOK.suburb} ? .46 : .4;
       c *= .94 + .12 * broad + (die - .5) * .13 * tiny + .07 * track - .13 * oil;
       c *= 1. - .45 * crack * smoothstep(old - .06, old + .08, broad);
       // Some cracks have been closed with tar.
-      c *= 1. - .32 * (1. - smoothstep(.022, .04, web)) * smoothstep(.62, .7, 1. - broad) * small;
+      c *= 1. - .3 * (1. - smoothstep(.035, .045 + soft, web)) * step(.78, chance) * small;
     }
     if (kerb < .7) {
       if (look == ${LOOK.country}) {
@@ -209,7 +222,7 @@ if (vLook.y > .5 && large > 0.) {
         c = mix(c, vec3(.2, .29, .09) * uGrass, line * small * smoothstep(.5, .7, rough));
         line *= .7;
       } else if (own > 2.5 && own < 3.5) {
-        line = max(line, (1. - smoothstep(0., .015 + soft, web)) * step(.55, broad) * .8);
+        line = max(line, (1. - smoothstep(.004, .012 + soft, web)) * .8);
       }
       c *= (.93 + .12 * broad) * (1. + .18 * (die - .5) * show) * (1. - .32 * line * show);
       c *= mix(.8, 1., smoothstep(.17, .2 + soft, v));
@@ -286,7 +299,15 @@ if (vLook.y > .5 && large > 0.) {
     }
   } else if (look == ${LOOK.duct}) {
     c *= (1. - .55 * stripe(gap, .012, soft) * small) * (.9 + .2 * die * small) * mix(.66, 1., smoothstep(.0, .05, w - abs(v)));
-  } else if (look == ${LOOK.weeds}) {
+  } else if (look == ${LOOK.ballast} || look == ${LOOK.weeds}) {
+    c *= (.97 + .12 * rough + .08 * broad) * (1. + .34 * (die - .5) * small);
+    #if STREET > 1
+    // Every stone is lit from one side, and it is dark between them.
+    vec2 lit = fract(s) - .5;
+    c *= 1. + (.3 * smoothstep(.0, .06, gap) - .2 - .22 * (lit.x + lit.y)) * small;
+    #endif
+  }
+  if (look == ${LOOK.weeds}) {
     // Seeds find the stones where hardly a train runs.
     float tuft = smoothstep(.42, .62, grain * .5 + rough * .5) * (1. - smoothstep(.55 * w, w, abs(v)));
     c = mix(c, mix(vec3(.2, .3, .09), vec3(.42, .39, .16), broad) * uGrass * (.75 + .5 * grain), tuft * .85);

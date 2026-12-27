@@ -8,7 +8,7 @@ import { NODE } from '../terrain';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
 import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
-import { LOOK, detail, duct, knot, look, makeOf, pave, ramps, ruts, signs, stamp, type Frame } from './paving';
+import { BOARDS, LOOK, detail, duct, knot, look, makeOf, pave, ramps, ruts, signs, stamp, type Frame } from './paving';
 import { laneFor, type Lane as Strip } from './profile';
 import { aside, courses, type Gate } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
@@ -31,7 +31,7 @@ export const SLUSH_LAYER = LAYER.mark + 0.5;
 /** Metres after which the patterns along a line begin again. */
 const REPEAT = 256;
 
-/** Width of the slush on the road,and how far it lies over the kerb, so that no line shows between them. */
+/** Width of the slush on the road, and how far it lies over the kerb, so that no line shows between them. */
 const PLOUGHED = 1.25;
 const KERB = 0.15;
 
@@ -450,9 +450,9 @@ export function paintRails(g: Painter, l: Line, apart: (s: number) => number): v
   // Where stones have rolled down and nothing grows.
   g.ribbon(l.pts, -l.half - 0.55, l.half + 0.55, LAYER.skirt, SURFACE.loose, DUST);
   if (!single) {
-    g.ribbon(l.pts, -l.half, l.half, LAYER.ballast, SURFACE.ballast, 0x8d8378);
+    g.ribbon(l.pts, -l.half, l.half, LAYER.ballast, SURFACE.ballast, 0x8d8378, { wide: l.half, look: LOOK.ballast });
     for (const track of [-2.3, 2.3]) {
-      g.ribbon(l.pts, track - TRAY, track + TRAY, LAYER.bed, SURFACE.ballast, OILY);
+      g.ribbon(l.pts, track - TRAY, track + TRAY, LAYER.bed, SURFACE.ballast, OILY, { wide: l.half, look: LOOK.ballast });
       for (const r of [-0.75, 0.75]) {
         g.ribbon(l.pts, track + r - FOOT, track + r + FOOT, LAYER.foot, SURFACE.plain, RUST);
         g.ribbon(l.pts, track + r - 0.09, track + r + 0.09, LAYER.rail, SURFACE.plain, 0xd8dbe0);
@@ -467,7 +467,10 @@ export function paintRails(g: Painter, l: Line, apart: (s: number) => number): v
     const [x, z, dx, dz] = along(l.pts, (l.length * k) / n);
     return [x - dz * o, z + dx * o];
   };
-  const strip = (k: number, a0: number, b0: number, a1: number, b1: number, layer: number, surface: Surface, colour: number): void => g.piece([...at(k, a0), ...at(k + 1, a1), ...at(k + 1, b1), ...at(k, b0)], layer, surface, colour);
+  const strip = (k: number, a0: number, b0: number, a1: number, b1: number, layer: number, surface: Surface, colour: number): void => {
+    const [x, z] = at(k, 0);
+    g.piece([...at(k, a0), ...at(k + 1, a1), ...at(k + 1, b1), ...at(k, b0)], layer, surface, colour, surface === SURFACE.ballast ? { x, z, ux: 1, uz: 0, u: 0, side: 1, wide: l.half, look: LOOK.ballast } : undefined);
+  };
   for (let k = 0; k < n; k++) {
     const p = mid[k]!;
     const q = mid[k + 1]!;
@@ -488,7 +491,7 @@ function paintYard(g: Painter, l: Line): void {
   const { house, end } = y;
   // Paved on the side of the building, ballast everywhere else.
   g.ribbon(l.pts, house * 13.4, house * l.half, LAYER.yard, SURFACE.paving, PAVING);
-  g.ribbon(l.pts, house * 13.4, -house * 21.6, LAYER.ballast, SURFACE.ballast, 0x8d8378);
+  g.ribbon(l.pts, house * 13.4, -house * 21.6, LAYER.ballast, SURFACE.ballast, 0x8d8378, { wide: 21.6, look: LOOK.ballast });
   if (end !== 0) {
     // The hall stands across the end, on paving.
     const p = end > 0 ? slice(l.pts, l.length - 15, l.length) : slice(l.pts, 0, 15);
@@ -529,7 +532,7 @@ function paintYard(g: Painter, l: Line): void {
         const [mx, mz] = at(u, 0);
         const [ex, ez] = at(v, 0);
         const d = Math.sqrt((ex - mx) * (ex - mx) + (ez - mz) * (ez - mz)) || 1;
-        g.piece([...at(u, -w), ...at(v, -w), ...at(v, w), ...at(u, w)], wild ? LAYER.weeds : LAYER.bed, SURFACE.ballast, wild ? 0x8d8378 : OILY, wild ? { x: mx, z: mz, ux: (ex - mx) / d, uz: (ez - mz) / d, u: u, side: 1, wide: w, look: LOOK.weeds } : undefined);
+        g.piece([...at(u, -w), ...at(v, -w), ...at(v, w), ...at(u, w)], wild ? LAYER.weeds : LAYER.bed, SURFACE.ballast, wild ? 0x8d8378 : OILY, { x: mx, z: mz, ux: (ex - mx) / d, uz: (ez - mz) / d, u: u, side: 1, wide: w, look: wild ? LOOK.weeds : LOOK.ballast });
       }
     }
     // The sleepers of all tracks lie in the same rows. So those of two that part make one long sleeper under the switch.
@@ -827,7 +830,7 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
     for (const l of roads) {
       const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
       const f = l.a === n ? 1 : -1;
-      bar2(g, n.x, n.z, dx * f, dz * f, 0, 5.4, l.half);
+      bar2(g, n.x, n.z, dx * f, dz * f, 0, BOARDS, l.half);
     }
   }
 }
