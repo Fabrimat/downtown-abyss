@@ -5,15 +5,16 @@ import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { tuning } from './scripts/tuning.ts';
+import { EARLY, LANGS, pick } from './src/lang/early.ts';
 
-/** Commit and day of this build, for people. */
+/** Commit and day of this build, for people. A plus stands for changes that were not committed. */
 function label(): string {
   if (process.env['BUILD_LABEL']) return process.env['BUILD_LABEL'];
   const git = (...args: string[]): string => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   try {
-    return `${git('log', '-1', '--format=%h')}${git('status', '--porcelain') ? ' with changes' : ''}, ${git('log', '-1', '--format=%cs')}`;
+    return `${git('log', '-1', '--format=%h')}${git('status', '--porcelain') ? '+' : ''}, ${git('log', '-1', '--format=%cs')}`;
   } catch {
-    return 'unknown';
+    return '?';
   }
 }
 
@@ -100,11 +101,32 @@ function shortShaders(): Plugin {
   };
 }
 
+/** Writes the first texts into the page, in English for whoever does not run scripts, and with what it takes to choose another language. */
+function firstWords(): Plugin {
+  const fill: Record<string, string> = {
+    ...EARLY.en,
+    noscript: LANGS.map((l) => `<p lang="${l}">${EARLY[l].noscript}</p>`).join(''),
+    early: JSON.stringify(EARLY),
+    pick: pick.toString(),
+  };
+  return {
+    name: 'first-words',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) =>
+        html.replace(/\{\{(\w+)\}\}/g, (_, k: string) => {
+          if (!(k in fill)) throw new Error(`index.html asks for ${k}`);
+          return fill[k]!;
+        }),
+    },
+  };
+}
+
 export default defineConfig({
   // Relative paths: the build runs from any folder of any static host.
   base: './',
   define: { __BUILD_LABEL__: JSON.stringify(LABEL) },
-  plugins: [tuning(), shortShaders(), offline()],
+  plugins: [tuning(), shortShaders(), firstWords(), offline()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,

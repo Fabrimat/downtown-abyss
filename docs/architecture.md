@@ -8,6 +8,7 @@ src/sim       the whole game, without drawing, sound or input devices
 src/render    draws a running game with three.js
 src/audio     which sounds are played, when and how loud
 src/ui        menus and heads-up display, plain DOM
+src/lang      everything there is to read, in every language
 src/main.ts   wires everything together and runs the frame loop
 src/dev       developer tools, only loaded with ?dev, see tools.md
 ```

@@ -1,25 +1,28 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
-import { LOOKS, lookById, type Look } from '../looks';
-import { ALL_STAMPS, GROUPS, PERMITS, countStamps, goalText, numberText, stampOf, tally, type Grant, type Group, type Live, type Permit } from '../permits';
+import { LOOKS, type Look } from '../looks';
+import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept, State } from '../kept';
+import type { OfflineState } from '../offline';
+import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
 import { WORLD, type RunRecord, type Save, type Settings } from '../save';
-import { CATEGORIES } from '../sim/archetypes';
+import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
-import { distanceText, heading } from '../sim/atlas';
+import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG, type Airlift } from '../sim/airlift';
 import { dayAt, type Game } from '../sim/game';
 import { radiusForMass } from '../sim/rules';
 import { ZOOM } from '../sim/lens';
-import { KINDS, MUTATIONS, mutationName, type Mutation } from '../sim/mutations';
-import { el, icon, onPress, type Child } from './dom';
+import { KINDS, MUTATIONS, type Mutation } from '../sim/mutations';
+import { el, icon, marked, onPress, type Child } from './dom';
 import { SEASONS, nextSeason, type Season } from '../sim/seasons';
-import { CATEGORY_ICON, CATEGORY_NAME, ICON, SEASON_ICON } from './icons';
+import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
-import { KIND_NAME, rarity, sticker } from './mutations';
+import type { Goal } from './map';
+import { rarity, sticker } from './mutations';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
-import { known, tools, turn } from '../tools';
+import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
-import { LEVEL_TEXT, SEASON_NAME, tip } from './texts';
+import { amountText, effectText, goalText, offlineText, tip, type Sounds } from './texts';
 
 export interface Actions {
   start(): void;
@@ -49,10 +52,12 @@ export interface Actions {
   /** A volume was moved. */
   slide(): void;
   /** Switches to the new version now. */
-  update(): void;
+  update(): boolean;
   /** Looks for a new version. */
   check(): Promise<Found>;
   updateReady(): boolean;
+  /** Another language was chosen. False if it could not be loaded. */
+  language(): Promise<boolean>;
   offline(): OfflineInfo;
   /** Asks the browser to install the game. */
   install(): void;
@@ -72,11 +77,11 @@ export interface Actions {
 }
 
 export interface OfflineInfo {
-  text: string;
+  now: OfflineState;
   /** Another attempt makes sense. */
   retry: boolean;
   /** Sounds that could not be loaded. */
-  silent: readonly string[];
+  silent: Sounds;
   install: 'ask' | 'apple' | 'none';
 }
 
@@ -87,7 +92,7 @@ export interface OverInfo {
   time: number;
   radius: number;
   day: number;
-  biggest: string;
+  biggest: ArchKey | '';
   meals: number;
   /** People swallowed, and how many of them were inside something. */
   people: number;
@@ -96,7 +101,7 @@ export interface OverInfo {
   corks: number;
   relaxed: boolean;
   city: string;
-  epitaph: string;
+  epitaph: Key & Plain;
   unlocked: Look[];
   /** Stamps of this run. */
   stamped: Grant[];
@@ -107,7 +112,8 @@ export function clockText(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-export const metres = (r: number): string => `${r.toFixed(1)} m`;
+/** The build, with its day as people write it. */
+const versionText = (): string => BUILD_LABEL.replace(/\d{4}-\d\d-\d\d$/, date);
 
 /** A cross-section swatch of a look: its layers, seen from the side. */
 function swatch(look: Look): HTMLElement {
@@ -121,8 +127,6 @@ function swatch(look: Look): HTMLElement {
   return s;
 }
 
-const stampsText = (n: number): string => (n === 1 ? '1 stamp' : `${n} stamps`);
-
 /** The stamp of a permit in the colour of its step. */
 const seal = (p: Permit, step: number): HTMLElement => el('span', `seal ${step > 0 ? stampOf(p, step) : 'blank'}`, icon(PERMIT_ICON[p.id] ?? ICON.lock));
 
@@ -131,18 +135,19 @@ const best = (news: readonly Grant[]): Grant => news.reduce((a, b) => (b.step > 
 
 /** All stamps of a run on one line. */
 const stampLine = (news: readonly Grant[]): HTMLElement => {
-  const names = [...new Set(news.map((g) => g.permit.name))];
+  const all = [...new Set(news.map((g) => t(`permit.${g.permit.id}`)))];
   const top = best(news);
-  const rest = names.length > 3 ? ` and ${names.length - 3} more` : '';
-  return el('p', 'unlock', seal(top.permit, top.step), el('span', '', `${stampsText(news.reduce((n, g) => n + g.stamps, 0))} in this run: ${names.slice(0, 3).join(', ')}${rest}`));
+  const some = list(all.slice(0, 3));
+  const names = all.length > 3 ? t('permits.run_more', { names: some, n: all.length - 3 }) : some;
+  return el('p', 'unlock', seal(top.permit, top.step), el('span', '', t('permits.run', { n: news.reduce((n, g) => n + g.stamps, 0), names })));
 };
 
 const grantText = (news: readonly Grant[]): [string, string] => {
   // Two short lines: the hole is not far below.
-  if (news.length > 1) return [`${news.length} permits stamped`, `${best(news).permit.name} and ${news.length - 1} more`];
+  if (news.length > 1) return [t('permits.several', { n: news.length }), t('permits.several_note', { name: t(`permit.${best(news).permit.id}`), n: news.length - 1 })];
   const { permit, step } = news[0]!;
   const stamp = stampOf(permit, step);
-  return [permit.name, stamp === 'plain' ? 'Permit issued' : stamp === 'great' ? 'Great seal' : `Stamped in ${stamp}`];
+  return [t(`permit.${permit.id}`), t(stamp === 'plain' ? 'permits.got' : `permits.got_${stamp}`)];
 };
 
 const POPS = 12;
@@ -160,6 +165,8 @@ const SLIP_BUSY = 1.9;
 const FRESH = 500;
 
 export class Ui {
+  /** Writes the labels that never change during a run, in the language of the moment. */
+  private readonly labels: (() => void)[] = [];
   private readonly root: HTMLElement;
   private readonly hud: HTMLElement;
   private readonly screen: HTMLElement;
@@ -185,11 +192,11 @@ export class Ui {
   private readonly multiplier = el('b', 'multiplier');
   private readonly chainFill = el('i');
   private readonly caseFile = el('span', 'case');
-  private readonly file = el('button', 'file', el('span', 'caption', 'Department'), this.caseFile);
+  private readonly file = el('button', 'file', this.say(el('span', 'caption'), 'hud.department'), this.caseFile);
   /** Operation Cork: bites taken, and how long the budget lasts. */
   private readonly plan = el('div', 'plan');
   private readonly planBites = el('span', 'plan-bites');
-  private readonly planTime = el('b');
+  private readonly planTime = el('span');
   private readonly tug = el('div', 'tug');
   private readonly tugFill = el('i');
   private readonly tugTime = el('i');
@@ -224,11 +231,13 @@ export class Ui {
   private readonly grants: Grant[] = [];
   private readonly grantSlip = el('div', 'grant');
   private grantAge = 0;
-  private readonly shown: Record<string, string> = {};
+  private shown: Record<string, string> = {};
   /** Focus is only moved for people who use a keyboard, so touch never sees a focus ring. */
   private keyboard = false;
   /** Called by Escape or the back button of the current screen. */
   private onBack: (() => void) | null = null;
+  /** Writes the current screen anew. */
+  private page: (() => void) | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -238,10 +247,10 @@ export class Ui {
     this.root = parent;
     const pause = el('button', 'round pause', icon(ICON.pause));
     pause.type = 'button';
-    pause.setAttribute('aria-label', 'Pause');
+    this.name(pause, 'hud.pause');
     onPress(pause, () => this.actions.pause());
 
-    this.gulpButton = el('button', 'round gulp', icon(ICON.gulp), el('span', 'gulp-label', 'Gulp'), this.spare);
+    this.gulpButton = el('button', 'round gulp', icon(ICON.gulp), this.say(el('span', 'gulp-label'), 'hud.gulp'), this.spare);
     this.spare.hidden = this.today.hidden = true;
     this.gulpButton.type = 'button';
     this.gulpButton.tabIndex = -1;
@@ -257,7 +266,7 @@ export class Ui {
 
     const map = el('button', 'round chart', icon(ICON.map));
     map.type = 'button';
-    map.setAttribute('aria-label', 'City map');
+    this.name(map, 'hud.map');
     this.course = el('button', 'course', this.courseArrow, this.courseText);
     this.course.type = 'button';
     this.course.hidden = true;
@@ -265,7 +274,7 @@ export class Ui {
 
     this.hungerBar = el('div', 'gauge hunger', this.hungerFill);
     this.hungerBar.setAttribute('role', 'meter');
-    this.hungerBar.setAttribute('aria-label', 'Fullness');
+    this.name(this.hungerBar, 'hud.fullness');
     this.hungerBar.setAttribute('aria-valuemin', '0');
     this.hungerBar.setAttribute('aria-valuemax', '100');
     this.bite.append(this.biteFill);
@@ -273,7 +282,7 @@ export class Ui {
     const row = el('div', 'plates');
     for (const c of CATEGORIES) {
       const p = el('span', 'plate', icon(CATEGORY_ICON[c]));
-      p.title = CATEGORY_NAME[c];
+      this.labels.push(() => (p.title = t(`food.${c}`)));
       this.plates.push(p);
       row.append(p);
     }
@@ -287,8 +296,8 @@ export class Ui {
     this.file.type = 'button';
     // Touches go through to the steering, which sorts out the calm taps. This is for everything else.
     this.file.addEventListener('click', () => this.actions.department());
-    this.plan.append(el('strong', '', 'Operation Cork'), this.planBites, el('span', '', 'Budget left ', this.planTime));
-    this.tug.append(el('strong', '', 'Pull away!'), el('div', 'gauge', this.tugFill), el('div', 'gauge slim', this.tugTime));
+    this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime);
+    this.tug.append(this.say(el('strong'), 'hud.pull'),el('div', 'gauge', this.tugFill), el('div', 'gauge slim', this.tugTime));
     this.alarm.append(this.alarmText, this.alarmCount);
     this.grantSlip.hidden = true;
     this.notices = el('div', 'notices', this.slot, this.grantSlip);
@@ -297,7 +306,7 @@ export class Ui {
     this.hud = el(
       'div',
       'hud',
-      el('div', 'top', el('div', 'tally', el('div', 'row head', this.score, this.crowd, this.season), el('div', 'row fullness', el('span', 'caption', 'Fullness'), this.hungerBar), el('div', 'row', this.size, this.biteLabel), this.bite), pause),
+      el('div', 'top', el('div', 'tally', el('div', 'row head', this.score, this.crowd, this.season), el('div', 'row fullness', this.say(el('span', 'caption'), 'hud.fullness'), this.hungerBar), el('div', 'row', this.size, this.biteLabel), this.bite), pause),
       this.diet,
       el('div', 'tape'),
       this.plan,
@@ -316,7 +325,7 @@ export class Ui {
       this.hud.append(p);
     }
     this.hud.append(this.folk);
-    this.fresh = el('button', 'fresh', el('strong', '', 'New version'), el('span', '', 'Tap to switch now, or finish this run first'));
+    this.fresh = el('button', 'fresh', this.say(el('strong'), 'hud.fresh'), this.say(el('span'), 'hud.fresh_note'));
     this.fresh.type = 'button';
     this.fresh.tabIndex = -1;
     this.fresh.hidden = true;
@@ -327,10 +336,38 @@ export class Ui {
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
     this.hud.hidden = true;
+    this.words();
     this.applySettings();
     window.addEventListener('keydown', () => (this.keyboard = true), true);
     window.addEventListener('pointerdown', () => (this.keyboard = false), true);
     window.addEventListener('keydown', (e) => this.keys(e));
+  }
+
+  /** A label that stays the same during a run. */
+  private say<E extends HTMLElement>(node: E, key: Plain): E {
+    this.labels.push(() => (node.textContent = t(key)));
+    return node;
+  }
+
+  /** The same for a name that is only read out. */
+  private name(node: HTMLElement, key: Plain): void {
+    this.labels.push(() => node.setAttribute('aria-label', t(key)));
+  }
+
+  /** Writes everything again: the language has changed. The open page stays where it was. */
+  words(): void {
+    for (const write of this.labels) write();
+    // What is only written when it changes has to be written too.
+    this.shown = {};
+    this.hush();
+    this.grantAge = SLIP_TIME;
+    if (!this.page) return;
+    const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea')];
+    const { scrollTop } = this.screen;
+    const at = controls().indexOf(document.activeElement as HTMLElement);
+    this.page();
+    this.screen.scrollTop = scrollTop;
+    controls()[at]?.focus({ preventScroll: true });
   }
 
   applySettings(): void {
@@ -358,12 +395,12 @@ export class Ui {
   }
 
   update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
-    this.set(this.score, 'score', g.score.toLocaleString('en'));
+    this.set(this.score, 'score', number(g.score));
     this.set(this.size, 'size', metres(g.hole.r));
     const people = g.counts.people;
-    if (this.shown['crowd'] !== String(people)) {
-      this.set(this.crowdCount, 'crowd', String(people));
-      this.crowd.setAttribute('aria-label', `People swallowed: ${people}`);
+    if (this.shown['crowd'] !== number(people)) {
+      this.set(this.crowdCount, 'crowd', number(people));
+      this.crowd.setAttribute('aria-label', t('hud.swallowed', { n: people }));
       this.crowd.classList.remove('go');
       if (people > 0) {
         void this.crowd.offsetWidth;
@@ -373,7 +410,7 @@ export class Ui {
     if (this.shown['season'] !== g.season) {
       this.shown['season'] = g.season;
       this.season.replaceChildren(icon(SEASON_ICON[g.season]));
-      this.season.setAttribute('aria-label', SEASON_NAME[g.season]);
+      this.season.setAttribute('aria-label', t(`season.${g.season}`));
     }
     const snowy = String(g.weather.snow > 0.4);
     if (this.shown['snowy'] !== snowy) {
@@ -394,7 +431,7 @@ export class Ui {
     const next = g.nextBite;
     this.bite.hidden = this.biteLabel.hidden = !next;
     if (next) {
-      this.set(this.biteLabel, 'bite', `Next bite: ${next.label}`);
+      this.set(this.biteLabel, 'bite', t('hud.bite', { what: t(`many.${next.key}`) }));
       this.style(this.biteFill, 'biteFill', 'transform', `scaleX(${next.progress.toFixed(2)})`);
     }
     const chain = g.chain;
@@ -409,7 +446,7 @@ export class Ui {
     if (this.shown['case'] !== String(level)) {
       this.shown['case'] = String(level);
       this.stamps.forEach((s, i) => s.classList.toggle('on', i < level));
-      this.file.setAttribute('aria-label', `Department attention: ${level} of 5. Read the case file`);
+      this.file.setAttribute('aria-label', t('hud.attention', { n: level }));
     }
     const ready = g.gulpWait <= 0;
     this.gulpButton.classList.toggle('ready', ready);
@@ -419,12 +456,12 @@ export class Ui {
     if (this.shown['spare'] !== String(spare)) {
       this.set(this.spare, 'spare', String(spare));
       this.spare.hidden = spare === 0;
-      this.gulpButton.setAttribute('aria-label', spare > 0 ? `Gulp, ${spare} in reserve` : 'Gulp');
+      this.gulpButton.setAttribute('aria-label', spare > 0 ? t('hud.gulp_spare', { n: spare }) : t('hud.gulp'));
     }
     if (this.shown['dish'] !== String(dish)) {
       this.shown['dish'] = String(dish);
       this.today.hidden = dish === null;
-      if (dish) this.today.replaceChildren(icon(CATEGORY_ICON[dish]), el('span', '', `Today: ${CATEGORY_NAME[dish].toLowerCase()}`));
+      if (dish) this.today.replaceChildren(icon(CATEGORY_ICON[dish]), el('span', '', t(`food.${dish}_today`)));
     }
 
     const closing = g.hunger <= 0 && !g.over;
@@ -440,7 +477,7 @@ export class Ui {
     this.turnSlip();
     this.turnGrant();
     if (closing) {
-      this.set(this.alarmText, 'alarm', 'Closing up! Eat something');
+      this.set(this.alarmText, 'alarm', t('hud.closing'));
       this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
     }
 
@@ -478,7 +515,10 @@ export class Ui {
     const lost = String(town !== null);
     if (this.shown['meal'] !== lost) {
       this.shown['meal'] = lost;
-      if (town) this.live.textContent = `Little to eat here. The next town: ${distanceText(Math.hypot(town.x - g.hole.x, town.z - g.hole.z))} ${heading(town.x - g.hole.x, town.z - g.hole.z)}`;
+      if (town) {
+        const [dx, dz] = [town.x - g.hole.x, town.z - g.hole.z];
+        this.live.textContent = t('hud.town', { way: t(`way.${heading(dx, dz)}`, { distance: distance(Math.hypot(dx, dz)) }) });
+      }
     }
   }
 
@@ -497,7 +537,11 @@ export class Ui {
         this.shown['bites'] = key;
         this.planBites.replaceChildren(...Array.from({ length: siege.need }, (_, k) => el('i', k < siege.bites ? 'gone' : '')));
       }
-      this.set(this.planTime, 'budget', clockText(Math.max(0, Math.ceil(siege.t))));
+      const time = clockText(Math.max(0, Math.ceil(siege.t)));
+      if (this.shown['budget'] !== time) {
+        this.shown['budget'] = time;
+        this.planTime.replaceChildren(...marked(t('hud.budget', { time })).filter((c) => c !== null));
+      }
     }
     const tug = lid.phase === 'tug';
     this.tug.classList.toggle('on', tug);
@@ -546,7 +590,7 @@ export class Ui {
     this.folkSum = now < this.folkUntil ? this.folkSum + n : n;
     this.folkUntil = now + 700;
     const f = this.folk;
-    f.textContent = this.folkSum === 1 ? '1 person' : `${this.folkSum} people`;
+    f.textContent = t('hud.people', { n: this.folkSum });
     f.style.left = `${x}px`;
     f.style.top = `${y}px`;
     f.classList.remove('go');
@@ -584,7 +628,7 @@ export class Ui {
     const e = el('div', `notice ${q.kind}`, el('strong', '', q.title), el('span', '', q.note));
     this.slot.replaceChildren(e);
     this.slip = { title: q.title, note: q.note, el: e, age: 0 };
-    this.live.textContent = `${q.title}. ${q.note}`;
+    this.live.textContent = t('hud.said', { title: q.title, note: q.note });
   }
 
   /** New stamps. Those that come close together share one slip. */
@@ -603,7 +647,7 @@ export class Ui {
     s.replaceChildren(seal(top.permit, top.step), el('div', '', el('strong', '', title), el('span', '', note)));
     s.hidden = false;
     this.grantAge = 0;
-    this.live.textContent = `${title}. ${note}`;
+    this.live.textContent = t('hud.said', { title, note });
   }
 
   private bannerUntil = 0;
@@ -620,7 +664,7 @@ export class Ui {
   }
 
   /** Where the chosen destination lies: an arrow with the distance, and a flag once it is in sight. */
-  heading(goal: { x: number; z: number; name: string } | null, from: { x: number; z: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
+  heading(goal: Goal | null, from: { x: number; z: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
     const on = goal !== null;
     if (on !== this.bound) {
       this.bound = on;
@@ -630,10 +674,10 @@ export class Ui {
     if (!goal) return;
     const dx = goal.x - from.x;
     const dz = goal.z - from.z;
-    const text = distanceText(Math.hypot(dx, dz));
+    const text = distance(Math.hypot(dx, dz));
     if (this.shown['course'] !== text) {
       this.set(this.courseText, 'course', text);
-      this.course.setAttribute('aria-label', `${goal.name}, ${text} ${heading(dx, dz)}. Open the map`);
+      this.course.setAttribute('aria-label', t('hud.course', { place: t(`area.${goal.area}`), way: t(`way.${heading(dx, dz)}`, { distance: text }) }));
     }
     this.style(this.courseArrow, 'courseArrow', 'transform', `rotate(${Math.atan2(dz, dx).toFixed(2)}rad)`);
     const p = this.spot;
@@ -655,7 +699,7 @@ export class Ui {
   /** A small slip under the pause button. It goes away by itself, the pause menu keeps the offer. */
   offerUpdate(): void {
     this.fresh.hidden = false;
-    this.live.textContent = 'A new version is ready. You can switch in the pause menu, or finish this run first.';
+    this.live.textContent = t('hud.fresh_said');
     setTimeout(() => (this.fresh.hidden = true), 9000);
   }
 
@@ -688,7 +732,7 @@ export class Ui {
     this.hud.classList.remove('away');
     this.screen.className = 'screen';
     this.screen.replaceChildren();
-    this.onBack = null;
+    this.onBack = this.page = null;
   }
 
   get busy(): boolean {
@@ -707,14 +751,15 @@ export class Ui {
   }
 
   title(): void {
+    this.page = () => this.title();
     const s = this.save.settings;
     const best = el('p', 'best');
     const note = el('small', '', '');
     const refresh = (): void => {
       const top = (s.hunger ? this.save.records : this.save.relaxed)[0];
-      best.textContent = top ? `${s.hunger ? 'Best so far' : 'Best relaxed run'}: ${top.score.toLocaleString('en')}` : '';
+      best.textContent = top ? t(s.hunger ? 'title.best' : 'title.best_relaxed', { n: top.score }) : '';
       best.hidden = !top;
-      note.textContent = s.hunger ? 'Keep eating, or be filled in' : 'Relaxed: no hunger and no end';
+      note.textContent = t(s.hunger ? 'title.hungry' : 'title.relaxed');
     };
     const hunger = this.toggle('hunger', () => {
       this.actions.settings(s);
@@ -723,19 +768,19 @@ export class Ui {
     hunger.id = 'title-hunger';
     note.id = 'title-hunger-note';
     hunger.setAttribute('aria-describedby', note.id);
-    const label = el('label', '', 'Hunger');
+    const label = el('label', '', t('title.hunger'));
     label.htmlFor = hunger.id;
     refresh();
     const cardNote = el('small', '', '');
     cardNote.id = 'title-cards-note';
-    const sayCards = (): void => void (cardNote.textContent = s.cards ? 'Pick one at every new level' : 'None: you stay as you are');
+    const sayCards = (): void => void (cardNote.textContent = t(s.cards ? 'title.cards_on' : 'title.cards_off'));
     const cards = this.toggle('cards', () => {
       this.actions.settings(s);
       sayCards();
     });
     cards.id = 'title-cards';
     cards.setAttribute('aria-describedby', cardNote.id);
-    const cardLabel = el('label', '', 'Mutations');
+    const cardLabel = el('label', '', t('title.cards'));
     cardLabel.htmlFor = cards.id;
     sayCards();
     // The second word goes under, letter by letter.
@@ -757,22 +802,22 @@ export class Ui {
       el(
         'div',
         'slip',
-        el('p', 'pitch', 'You are a very young hole under a very large city. Eat it, one street at a time.'),
-        this.save.world < WORLD ? el('p', 'news', el('strong', '', 'New map. '), 'Curved streets, rivers, sea, hills and mountains. A city name you used before now builds a different city. Your records are kept.') : null,
-        old.length > 0 ? el('p', 'news', el('strong', '', `${stampsText(old.reduce((n, g) => n + g.stamps, 0))} for your earlier runs. `), 'See Permits.') : null,
-        spoilt ? el('p', 'news', el('strong', '', 'Your last run could not come along. '), spoilt === 'city' ? 'This version builds the city in another way. Its score is in your records.' : 'There is no complete copy of it on this device. Its score is in your records.') : null,
-        ...(left ? this.goOn(left) : [this.button('Open up', 'primary', () => this.actions.start(), true)]),
+        el('p', 'pitch', t('title.pitch')),
+        this.save.world < WORLD ? el('p', 'news', ...marked(t('title.news'), 'strong')) : null,
+        old.length > 0 ? el('p', 'news', ...marked(t('title.stamps', { n: old.reduce((n, g) => n + g.stamps, 0) }), 'strong')) : null,
+        spoilt ? el('p', 'news', ...marked(t(`title.spoilt_${spoilt}`), 'strong')) : null,
+        ...(left ? this.goOn(left) : [this.button(t('title.start'), 'primary', () => this.actions.start(), true)]),
         el('div', 'line mode', el('div', '', label, note), hunger),
         el('div', 'line mode', el('div', '', cardLabel, cardNote), cards),
         this.seasons(),
         el(
           'div',
           'links',
-          this.button('Permits', 'link', () => this.permits(() => this.title())),
-          this.button('Mutations', 'link', () => this.collection()),
-          this.button('Looks', 'link', () => this.looks()),
-          this.button('Records', 'link', () => this.records()),
-          this.button('Settings', 'link', () => this.settings(() => this.title())),
+          this.button(t('page.permits'), 'link', () => this.permits(() => this.title())),
+          this.button(t('page.mutations'), 'link', () => this.collection()),
+          this.button(t('page.looks'), 'link', () => this.looks()),
+          this.button(t('page.records'), 'link', () => this.records()),
+          this.button(t('page.settings'), 'link',() => this.settings(() => this.title())),
         ),
         best,
       ),
@@ -781,13 +826,15 @@ export class Ui {
 
   /** The run that was left, and the way to a new one. The settings below are for the new one. */
   private goOn({ run, city }: Kept): HTMLElement[] {
-    const score = run.score.toLocaleString('en');
-    const about = el('p', 'left', `${score} points, ${metres(radiusForMass(run.mass))}, day ${dayAt(run.time)}${city ? `, ${city}` : ''}${run.relaxed ? ', relaxed' : ''}`);
+    const facts = [t('title.left_points', { n: run.score }), metres(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
+    if (city) facts.push(city);
+    if (run.relaxed) facts.push(t('title.left_relaxed'));
+    const about = el('p', 'left', list(facts));
     about.id = 'title-left';
-    const go = this.button('Continue', 'primary', () => this.actions.goOn(), true);
+    const go = this.button(t('title.go_on'), 'primary', () => this.actions.goOn(), true);
     go.setAttribute('aria-describedby', about.id);
-    const anew = this.button('New run', 'link', () =>
-      this.ask('Start a new run?', [`The run you left ends here. Its ${score} points go to your records.`], 'Start a new one', () => this.title(), () => this.actions.start()),
+    const anew = this.button(t('title.anew'), 'link', () =>
+      this.ask(t('title.anew_sure'), [t('title.anew_what', { n: run.score })], t('title.anew_do'), () => this.title(), () => this.actions.start()),
     );
     return [go, about, el('div', 'links', anew)];
   }
@@ -798,9 +845,9 @@ export class Ui {
     const note = el('small', '', '');
     const row = el('div', 'seasons');
     row.setAttribute('role', 'radiogroup');
-    row.setAttribute('aria-label', 'Season');
+    row.setAttribute('aria-label', t('season.label'));
     const refresh = (): void => {
-      note.textContent = s.season === 'next' ? `${SEASON_NAME[nextSeason(this.save.season)]} is next` : `Always ${s.season}`;
+      note.textContent = t(s.season === 'next' ? `season.${nextSeason(this.save.season)}_next` : `season.${s.season}_always`);
       for (const i of row.querySelectorAll('input')) i.checked = i.value === s.season;
     };
     const add = (value: 'next' | Season, text: string, sign: string): void => {
@@ -819,10 +866,10 @@ export class Ui {
       l.title = text;
       row.append(l);
     };
-    add('next', 'The next season each time', ICON.next);
-    for (const k of SEASONS) add(k, SEASON_NAME[k], SEASON_ICON[k]);
+    add('next', t('season.each'), ICON.next);
+    for (const k of SEASONS) add(k, t(`season.${k}`), SEASON_ICON[k]);
     refresh();
-    return el('div', 'line mode', el('div', '', el('b', '', 'Season'), note), row);
+    return el('div', 'line mode', el('div', '', el('b', '', t('season.label')), note), row);
   }
 
   /** A switch for one of the yes or no settings. */
@@ -842,7 +889,7 @@ export class Ui {
   private header(text: string, back: () => void): HTMLElement {
     const b = el('button', 'round back', icon(ICON.back));
     b.type = 'button';
-    b.setAttribute('aria-label', 'Back');
+    b.setAttribute('aria-label', t('page.back'));
     b.addEventListener('click', () => {
       this.actions.back();
       back();
@@ -851,12 +898,14 @@ export class Ui {
   }
 
   private looks(): void {
+    this.page = () => this.looks();
     const back = (): void => this.title();
-    const list = el('div', 'looks');
+    const rack = el('div', 'looks');
     for (const l of LOOKS) {
       const open = l.unlocked(this.save);
       const [have, need] = l.progress(this.save);
-      const b = el('button', 'look', swatch(l), el('strong', '', l.name), el('span', 'goal', open ? (this.save.look === l.id ? 'Wearing it now' : 'Tap to wear') : `${l.goal} (${Math.min(have, need)}/${need})`));
+      const goal = open ? t(this.save.look === l.id ? 'looks.worn' : 'looks.wear') : t('looks.left', { goal: t(`look.${l.id}_goal`), have: Math.min(have, need), need });
+      const b = el('button', 'look', swatch(l), el('strong', '', t(`look.${l.id}`)), el('span', 'goal', goal));
       b.type = 'button';
       if (!open) {
         b.setAttribute('aria-disabled', 'true');
@@ -870,89 +919,99 @@ export class Ui {
         this.looks();
         this.screen.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
       });
-      list.append(b);
+      rack.append(b);
     }
-    this.open('sheet', back, this.header('Looks', back), list, el('p', 'aside', 'Size and days only count in runs with hunger.'));
+    this.open('sheet', back, this.header(t('page.looks'), back), rack, el('p', 'aside', t('looks.note')));
   }
 
   /** Everything the Department has issued, and what it is still waiting for. */
   private permits(back: () => void): void {
+    this.page = () => this.permits(back);
     const issued = this.save.permits;
-    const t = tally(this.save, this.actions.live());
+    const sums = tally(this.save, this.actions.live());
     const total = countStamps(issued);
     const out: HTMLElement[] = [];
-    for (const group of Object.keys(GROUPS) as Group[]) {
+    for (const group of GROUPS) {
       const all = PERMITS.filter((p) => p.group === group);
-      const list = el('ul', 'permits');
+      const rows = el('ul', 'permits');
       for (const p of all) {
         const step = issued[p.id] ?? 0;
         if (group === 'sealed' && step === 0) {
-          list.append(el('li', 'permit shut', el('span', 'seal', icon(SEALED_ICON)), el('div', '', el('strong', '', 'Sealed file'), el('p', '', 'Nobody will tell you what is in it'))));
+          rows.append(el('li', 'permit shut', el('span', 'seal', icon(SEALED_ICON)), el('div', '', el('strong', '', t('permits.shut')), el('p', '', t('permits.shut_note')))));
           continue;
         }
         const done = step === p.steps.length;
         const next = p.steps[Math.min(step, p.steps.length - 1)]!;
-        const have = Math.min(p.have(t), next);
-        const words = el('div', '', el('strong', '', p.name), step > 0 && p.steps.length === 1 ? el('span', 'sr-only', 'Issued') : null, el('p', '', goalText(p, done ? step : step + 1)));
-        if (step > 0) words.append(el('em', '', p.remark));
+        const have = Math.min(p.have(sums), next);
+        const words = el('div', '', el('strong', '', t(`permit.${p.id}`)), step > 0 && p.steps.length === 1 ? el('span', 'sr-only', t('permits.issued')) : null, el('p', '', goalText(p, done ? step : step + 1)));
+        if (step > 0) words.append(el('em', '', t(`permit.${p.id}_remark`)));
         if (!done && next > 1) {
           const bar = el('i');
           bar.style.transform = `scaleX(${(have / next).toFixed(3)})`;
-          words.append(el('div', 'progress', el('div', 'gauge slim', bar), el('span', '', `${numberText(p, have)} of ${numberText(p, next)}`)));
+          words.append(el('div', 'progress', el('div', 'gauge slim', bar), el('span', '', t('permits.of', { n: amountText(p, have), all: amountText(p, next) }))));
         }
         if (p.steps.length > 1) {
           const dots = el('span', 'dots', ...p.steps.map((_, k) => el('i', k < step ? stampOf(p, k + 1) : '')));
           dots.setAttribute('role', 'img');
-          dots.setAttribute('aria-label', `${step} of ${p.steps.length} stamps`);
+          dots.setAttribute('aria-label', t('permits.dots', { n: step, all: p.steps.length }));
           words.append(dots);
         }
-        list.append(el('li', `permit${step > 0 ? ' has' : ''}`, seal(p, step), words));
+        rows.append(el('li', `permit${step > 0 ? ' has' : ''}`, seal(p, step), words));
       }
       const got = all.reduce((n, p) => n + (issued[p.id] ?? 0), 0);
       const of = all.reduce((n, p) => n + p.steps.length, 0);
-      out.push(el('h3', 'permit-group', GROUPS[group], el('small', '', `${got} of ${of}`)), list);
+      out.push(el('h3', 'permit-group', t(`permits.${group}`), el('small', '', t('permits.of', { n: got, all: of }))), rows);
     }
     const bar = el('i');
     bar.style.transform = `scaleX(${(total / ALL_STAMPS).toFixed(3)})`;
-    this.open('sheet permit-page', back, this.header('Permits', back), el('div', 'permit-total', el('p', '', el('b', '', `${total} of ${ALL_STAMPS}`), ' stamps'), el('div', 'gauge slim', bar), el('p', 'aside', 'New looks come with 10, 25 and 45 stamps')), ...out);
+    this.open('sheet permit-page', back, this.header(t('page.permits'), back), el('div', 'permit-total', el('p', '', ...marked(t('permits.total', { n: total, all: ALL_STAMPS }))), el('div', 'gauge slim', bar), el('p', 'aside', t('permits.looks'))), ...out);
   }
 
   /** Moving all progress to another device or address, and throwing it away. */
   private progress(back: () => void): void {
     const again = (): void => this.progress(back);
+    this.page = again;
     const state = el('p', 'aside');
     state.setAttribute('role', 'status');
     const text = el('textarea', 'code');
     text.rows = 4;
     text.spellcheck = false;
-    text.setAttribute('aria-label', 'Text with your progress');
-    text.placeholder = 'Paste the text from the other device here';
-    const copy = this.button('Copy as text', 'link', () => {
+    text.setAttribute('aria-label', t('progress.text'));
+    text.placeholder = t('progress.text_empty');
+    const copy = this.button(t('progress.copy'), 'link', () => {
       const code = this.actions.copyOut();
-      const done = (): string => (state.textContent = 'Copied. Paste it on the other device, on this same page');
+      const done = (): string => (state.textContent = t('progress.copied'));
       const byHand = (): void => {
         text.value = code;
         text.select();
-        state.textContent = 'Copy the marked text below, then paste it on the other device';
+        state.textContent = t('progress.by_hand');
       };
       if (!navigator.clipboard) return byHand();
       navigator.clipboard.writeText(code).then(done, byHand);
     });
-    const file = this.button('Save as file', 'link', () => {
+    const file = this.button(t('progress.file'), 'link', () => {
       this.actions.fileOut();
-      state.textContent = 'The file is with your downloads';
+      state.textContent = t('progress.filed');
     });
     const take = (code: string): void => {
       const by = this.actions.read(code);
       if (!by) {
-        state.textContent = 'This is not a complete copy of your progress. Nothing has changed';
+        state.textContent = t('progress.broken');
         return;
       }
-      const line = ({ save: s, kept }: State): string => {
-        const top = Math.max(0, ...[...s.records, ...s.relaxed].map((r) => r.score));
-        return `${s.totals.runs.toLocaleString('en')} runs, best ${top.toLocaleString('en')}, ${stampsText(countStamps(s.permits))}${kept ? `, and a run to continue with ${kept.run.score.toLocaleString('en')} points` : ''}`;
-      };
-      this.ask('Replace progress?', [`The copy: ${line(by)}.`, `On this device: ${line({ save: this.save, kept: this.actions.left() })}. It will be gone.`], 'Replace it', again, () => {
+      const sums = (s: Save): { runs: string; best: number; stamps: string } => ({
+        runs: t('progress.runs', { n: s.totals.runs }),
+        best: Math.max(0, ...[...s.records, ...s.relaxed].map((r) => r.score)),
+        stamps: t('progress.stamps', { n: countStamps(s.permits) }),
+      });
+      const left = this.actions.left();
+      const lines = [
+        t('progress.replace_copy', sums(by.save)),
+        by.kept ? t('progress.replace_copy_left', { n: by.kept.run.score }) : null,
+        t('progress.replace_mine', sums(this.save)),
+        left ? t('progress.replace_mine_left', { n: left.run.score }) : null,
+      ].filter((l) => l !== null);
+      this.ask(t('progress.replace'), lines, t('progress.replace_do'), again, () => {
         this.actions.bringIn(by);
         this.permits(() => this.title());
       });
@@ -970,17 +1029,17 @@ export class Ui {
     this.open(
       'sheet',
       back,
-      this.header('Progress', back),
-      el('p', 'aside', 'Records, permits, looks, settings and the run you left are kept on this device only. Take them along when you move to another device or address.'),
-      el('h3', '', 'Take along'),
+      this.header(t('page.progress'), back),
+      el('p', 'aside', t('progress.note')),
+      el('h3', '', t('progress.out')),
       el('div', 'links start', copy, file),
-      el('h3', '', 'Bring in'),
+      el('h3', '', t('progress.in')),
       text,
-      el('div', 'links start', this.button('Use this text', 'link', () => take(text.value)), this.button('Choose a file', 'link', () => pick.click()), pick),
+      el('div', 'links start', this.button(t('progress.use'), 'link', () => take(text.value)), this.button(t('progress.pick'), 'link', () => pick.click()), pick),
       state,
-      el('h3', '', 'Start over'),
-      el('div', 'links start', this.button('Delete all progress', 'link', () => {
-        this.ask('Delete everything?', ['Records, permits, looks and the run you left will be gone. Settings stay as they are.', 'This cannot be undone.'], 'Delete it', again, () => {
+      el('h3', '', t('progress.over')),
+      el('div', 'links start', this.button(t('progress.wipe'), 'link', () => {
+        this.ask(t('progress.wipe_sure'), [t('progress.wipe_what'), t('progress.wipe_final')], t('progress.wipe_do'), again, () => {
           this.actions.wipe();
           this.title();
         });
@@ -990,38 +1049,44 @@ export class Ui {
 
   /** A question before something that cannot be undone. The safe answer comes first. */
   private ask(title: string, lines: readonly string[], yes: string, no: () => void, run: () => void): void {
-    this.open('dialog', no, el('div', 'slip', el('h2', '', lettering(title)), ...lines.map((l) => el('p', '', l)), this.button('Keep what I have', 'primary', no, true), el('div', 'links', this.button(yes, 'link', run))));
+    this.page = no;
+    this.open('dialog', no, el('div', 'slip', el('h2', '', lettering(title)), ...lines.map((l) => el('p', '', l)), this.button(t('progress.keep'), 'primary', no, true), el('div', 'links', this.button(yes, 'link', run))));
   }
 
   private records(): void {
+    this.page = () => this.records();
     const back = (): void => this.title();
-    const t = this.save.totals;
-    const row = (r: RunRecord): HTMLElement => el('li', '', el('b', '', r.score.toLocaleString('en')), el('span', '', `${clockText(r.time)}, ${metres(r.radius)}${r.city ? `, ${r.city}${r.world < WORLD ? ' (old map)' : ''}` : ''}`));
+    const { totals } = this.save;
+    const row = (r: RunRecord): HTMLElement => {
+      const run = { time: clockText(r.time), size: metres(r.radius) };
+      return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
+    };
     const { records, relaxed } = this.save;
     const sums = el('dl', 'sums');
     const add = (k: string, v: string): void => sums.append(el('dt', '', k), el('dd', '', v));
-    add('Runs', String(t.runs));
-    add('Time open', clockText(t.time));
-    add('Widest', metres(t.bestRadius));
-    add('Square meals', String(t.meals));
-    add('Helicopters', String(t.downs));
-    add('Operations beaten', String(t.corks));
-    for (const c of CATEGORIES) add(CATEGORY_NAME[c], t.swallowed[c].toLocaleString('en'));
+    add(t('records.runs'), number(totals.runs));
+    add(t('records.time'), clockText(totals.time));
+    add(t('over.widest'), metres(totals.bestRadius));
+    add(t('over.meals'), number(totals.meals));
+    add(t('over.downs'), number(totals.downs));
+    add(t('over.corks'), number(totals.corks));
+    for (const c of CATEGORIES) add(t(`food.${c}`), number(totals.swallowed[c]));
     this.open(
       'sheet',
       back,
-      this.header('Records', back),
-      relaxed.length && records.length ? el('h3', '', 'With hunger') : null,
+      this.header(t('page.records'), back),
+      relaxed.length && records.length ? el('h3', '', t('records.hungry')) : null,
       records.length ? el('ol', 'records', ...records.map(row)) : null,
-      relaxed.length ? el('h3', '', 'Relaxed') : null,
+      relaxed.length ? el('h3', '', t('records.relaxed')) : null,
       relaxed.length ? el('ol', 'records', ...relaxed.map(row)) : null,
-      records.length || relaxed.length ? null : el('p', 'empty', 'No holes on file yet. Finish a run and it will be listed here.'),
-      el('h3', '', 'Swallowed over the years'),
+      records.length || relaxed.length ? null : el('p', 'empty', t('records.none')),
+      el('h3', '', t('records.sums')),
       sums,
     );
   }
 
   private settings(back: () => void): void {
+    this.page = () => this.settings(back);
     const s = this.save.settings;
     const commit = (): void => {
       this.actions.settings(s);
@@ -1050,9 +1115,7 @@ export class Ui {
       line(label, i, note);
     };
     const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
-    toggle('Hunger', 'hunger', 'Off for a relaxed run: you never starve and nobody fills you in. Applies to the next run');
-    toggle('Mutations', 'cards', 'Off for runs without any: no cards at a new level. Applies to the next run');
-    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): void => {
+    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): HTMLSelectElement => {
       const i = el('select');
       for (const [v, text] of options) {
         const o = el('option', '', text);
@@ -1065,18 +1128,22 @@ export class Ui {
         commit();
       });
       line(label, i, note);
+      return i;
     };
-    slider('Effects', 'sound');
-    slider('Music', 'music');
-    slider('Ambience', 'ambience', 'Traffic, wind, water, birds');
+    this.languages(choice, commit);
+    toggle(t('title.hunger'), 'hunger', t('settings.hunger_note'));
+    toggle(t('title.cards'), 'cards', t('settings.cards_note'));
+    slider(t('settings.effects'), 'sound');
+    slider(t('settings.music'), 'music');
+    slider(t('settings.ambience'), 'ambience', t('settings.ambience_note'));
     const refit = this.distance(line, commit);
-    if ('vibrate' in navigator) toggle('Vibration', 'haptics');
-    toggle('Screen shake', 'shake');
-    choice('Motion', s.motion, [['auto', 'Same as device'], ['reduced', 'Reduced'], ['full', 'Full']], (v) => (s.motion = v), 'Reduced also stops shaking and bobbing');
-    toggle('Signs over food', 'marks', 'An arrow fits, a cross is too big');
-    toggle('Mutations on the hole', 'charms', 'Shows what you wear around the rim. The pause menu always lists it');
-    toggle('Larger text', 'bigText');
-    choice('Graphics', s.quality, [['auto', 'Automatic'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']], (v) => {
+    if ('vibrate' in navigator) toggle(t('settings.haptics'), 'haptics');
+    toggle(t('settings.shake'), 'shake');
+    choice(t('settings.motion'), s.motion, (['auto', 'reduced', 'full'] as const).map((v) => [v, t(`settings.motion_${v}`)]), (v) => (s.motion = v), t('settings.motion_note'));
+    toggle(t('settings.marks'), 'marks', t('settings.marks_note'));
+    toggle(t('settings.charms'), 'charms', t('settings.charms_note'));
+    toggle(t('settings.big'), 'bigText');
+    choice(t('settings.quality'), s.quality, (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((v) => [v, t(`settings.quality_${v}`)]), (v) => {
       s.quality = v;
       commit();
       // How far the camera may go depends on it.
@@ -1085,38 +1152,53 @@ export class Ui {
     const city = el('input');
     city.type = 'text';
     city.maxLength = 24;
-    city.placeholder = 'Somewhere new';
+    city.placeholder = t('settings.city_empty');
     city.autocomplete = 'off';
     city.value = s.city;
     city.addEventListener('input', () => {
       s.city = city.value.trim();
       commit();
     });
-    line('City name', city, 'The same name always builds the same city. Applies to the next run');
-    const state = el('small', '', `This is ${BUILD_LABEL}`);
+    line(t('settings.city'), city, t('settings.city_note'));
+    const version = versionText();
+    const state = el('small', '', t('settings.version_is', { version }));
     state.setAttribute('role', 'status');
     let held = false;
-    const look = this.button('Check for updates', 'link', () => {
-      if (held) return this.actions.update();
-      state.textContent = 'Asking the Department...';
+    const look = this.button(t('settings.check'), 'link', () => {
+      if (held && this.actions.update()) return;
+      state.textContent = t('settings.check_now');
       void this.actions.check().then((r) => {
         held = r === 'held';
-        if (held) look.textContent = 'Start it now';
-        state.textContent = {
-          failed: `Could not reach the host. This is ${BUILD_LABEL}`,
-          broken: `A new version did not arrive whole. This is still ${BUILD_LABEL}`,
-          current: `Up to date. This is ${BUILD_LABEL}`,
-          held: `A newer version is here already. This is still ${BUILD_LABEL}`,
-          ready: 'New version found. It starts as soon as this run is over',
-        }[r];
+        look.textContent = t(held ? 'settings.check_start' : 'settings.check');
+        state.textContent = r === 'ready' ? t('settings.check_ready') : t(`settings.check_${r}`, { version });
       });
     });
     // Not in the middle of a run: that one would have to end first.
-    if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', 'Progress'), el('small', '', 'Take it to another device, or start over')), this.button('Open', 'link', () => this.progress(() => this.settings(back)))));
-    form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', 'Version'), state), look));
+    if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
+    form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
     // Only where somebody has opened them before.
-    if (known()) form.append(el('div', 'line', el('div', '', el('b', '', 'Developer tools'), el('small', '', 'Numbers and shortcuts for testing')), this.button(tools ? 'Close' : 'Open', 'link', () => turn(!tools))));
-    this.open('sheet', back, this.header('Settings', back), form);
+    if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
+    this.open('sheet', back, this.header(t('page.settings'), back), form);
+  }
+
+  /** The choice of the language. The page is written anew as soon as the words are there, or says that they are not. */
+  private languages(choice: (label: string, value: Lang | '', options: readonly [Lang | '', string][], set: (v: Lang | '') => void) => HTMLSelectElement, commit: () => void): void {
+    const s = this.save.settings;
+    const box = choice(t('settings.language'), s.lang, [['', t('settings.language_auto')], ...LANGS.map((l): [Lang, string] => [l, EARLY[l].name])], (v) => {
+      const was = s.lang;
+      s.lang = v;
+      void this.actions.language().then((there) => {
+        if (there || s.lang !== v) return;
+        s.lang = box.value = was;
+        commit();
+        trouble.textContent = t('settings.language_failed');
+      });
+    });
+    // Each name is read out in its own language.
+    for (const o of box.options) o.lang = o.value;
+    const trouble = el('small');
+    trouble.setAttribute('role', 'status');
+    box.previousElementSibling!.append(trouble);
   }
 
   /**
@@ -1129,7 +1211,7 @@ export class Ui {
     i.type = 'range';
     i.min = String(ZOOM.min * 100);
     i.step = '5';
-    const say = (): void => i.setAttribute('aria-valuetext', `${i.value} percent`);
+    const say = (): void => i.setAttribute('aria-valuetext', t('settings.distance_said', { n: Number(i.value) }));
     let timer = 0;
     let finger = false;
     const later = (): void => {
@@ -1162,14 +1244,14 @@ export class Ui {
       peek();
       this.actions.slide();
     });
-    line('Camera distance', i, ' ');
+    line(t('settings.distance'), i, ' ');
     const refit = (): void => {
       const far = this.actions.farthest();
       i.max = String(Math.round(far * 100));
       i.value = String(Math.round(Math.min(s.distance, far) * 100));
       say();
       const note = i.closest('.line')?.querySelector('small');
-      if (note) note.textContent = far < ZOOM.max ? 'To the right you see more of the city. Lower graphics keep the camera a little closer' : 'To the right you see more of the city';
+      if (note) note.textContent = t(far < ZOOM.max ? 'settings.distance_low' : 'settings.distance_note');
     };
     refit();
     return refit;
@@ -1181,17 +1263,17 @@ export class Ui {
   private offlineLines(): HTMLElement[] {
     const state = el('small');
     state.setAttribute('role', 'status');
-    const retry = this.button('Try again', 'link', () => {
+    const retry = this.button(t('offline.retry'), 'link', () => {
       void this.actions.check().then(() => this.offlineChanged());
     });
     const note = el('small');
-    const install = this.button('Install', 'link', () => this.actions.install());
-    const lines = [el('div', 'line', el('div', '', el('b', '', 'Offline play'), state), retry), el('div', 'line', el('div', '', el('b', '', 'Install the game'), note), install)];
+    const install = this.button(t('offline.install_do'), 'link', () => this.actions.install());
+    const lines = [el('div', 'line', el('div', '', el('b', '', t('offline.label')), state), retry), el('div', 'line', el('div', '', el('b', '', t('offline.install')), note), install)];
     this.offlineChanged = () => {
-      const { text, retry: again, silent, install: way } = this.actions.offline();
-      state.textContent = silent.length ? `${text}. Could not load: ${silent.join(', ')}. The next run tries again` : text;
+      const { now, retry: again, silent, install: way } = this.actions.offline();
+      state.textContent = offlineText(now, silent);
       retry.hidden = !again;
-      note.textContent = way === 'apple' ? 'Tap Share, then Add to Home Screen. In the browser, a week without a visit can delete your records' : 'It gets an icon and a window of its own';
+      note.textContent = t(way === 'apple' ? 'offline.install_apple' : 'offline.install_note');
       install.hidden = way !== 'ask';
       lines[1]!.hidden = way === 'none';
     };
@@ -1200,6 +1282,7 @@ export class Ui {
   }
 
   paused(g: Game): void {
+    this.page = () => this.paused(g);
     // The level of every active mutation.
     const worn = g.owned;
     const cards = el('input', 'switch');
@@ -1211,14 +1294,14 @@ export class Ui {
       this.actions.click();
       this.actions.cards(cards.checked);
     });
-    const label = el('label', '', 'Mutation cards');
+    const label = el('label', '', t('pause.cards'));
     label.htmlFor = cards.id;
     const again = (): void => this.actions.resume();
     const active = MUTATIONS.filter((m) => worn.has(m.id))
       .sort((a, b) => b.tier - a.tier)
       .map((m) => {
         const n = worn.get(m.id)!;
-        return el('li', '', sticker(m), el('div', '', el('strong', '', m.name), m.max > 1 ? el('small', '', n === m.max ? 'highest level' : `level ${n} of ${m.max}`) : null, el('p', '', m.effect(n))));
+        return el('li', '', sticker(m), el('div', '', el('strong', '', t(`mutation.${m.id}`)), m.max > 1 ? el('small', '', n === m.max ? t('pause.level_top') : t('pause.level', { n, all: m.max })) : null, el('p', '', effectText(m, n))));
       });
     this.open(
       'dialog',
@@ -1226,15 +1309,15 @@ export class Ui {
       el(
         'div',
         'slip',
-        el('h2', '', lettering('Paused')),
+        el('h2', '', lettering(t('pause.title'))),
         el('p', '', tip(this.relaxed)),
-        this.relaxed ? el('p', 'aside', 'This is a relaxed run. It lasts until you end it.') : null,
-        this.button('Keep eating', 'primary', again, true),
-        this.actions.updateReady() ? el('p', 'aside', 'A new version is ready. You can go on with this run after switching. If the city has changed, only its score comes along.') : null,
-        this.actions.updateReady() ? this.button('Switch to the new version', 'link', () => this.actions.update()) : null,
-        el('div', 'links', this.button('Permits', 'link', () => this.permits(() => this.paused(g))), this.button('Settings', 'link', () => this.settings(() => this.paused(g))), this.button('End this run', 'link', () => this.actions.quit())),
-        el('div', 'line mode', el('div', '', label, el('small', '', g.pure ? 'This run is still without mutations' : 'At every new level of this run')), cards),
-        active.length > 0 ? el('h3', '', 'What you have become') : null,
+        this.relaxed ? el('p', 'aside', t('pause.relaxed')) : null,
+        this.button(t('pause.resume'), 'primary', again, true),
+        this.actions.updateReady() ? el('p', 'aside', t('pause.update')) : null,
+        this.actions.updateReady() ? this.button(t('pause.update_do'), 'link', () => this.actions.update()) : null,
+        el('div', 'links', this.button(t('page.permits'), 'link', () => this.permits(() => this.paused(g))), this.button(t('page.settings'), 'link', () => this.settings(() => this.paused(g))), this.button(t('pause.end'), 'link', () => this.actions.quit())),
+        el('div', 'line mode', el('div', '', label, el('small', '', t(g.pure ? 'pause.cards_pure' : 'pause.cards_note'))), cards),
+        active.length > 0 ? el('h3', '', t('pause.worn')) : null,
         active.length > 0 ? el('ul', 'worn', ...active) : null,
       ),
     );
@@ -1242,50 +1325,52 @@ export class Ui {
 
   /** What each level of attention means, with the current one marked. */
   department(level: number, air: Airlift): void {
+    this.page = () => this.department(level, air);
     const again = (): void => this.actions.resume();
-    const list = el('ol', 'levels');
-    LEVEL_TEXT.forEach(([title, note], k) => {
-      const now = k + 1 === level;
-      const row = el('li', now ? 'now' : k < level ? 'past' : '', el('span', `stamp${k < level ? ' on' : ''}`, String(k + 1)), el('div', '', el('strong', '', title), now ? el('em', '', 'You are here') : null, el('p', '', note)));
+    const steps = el('ol', 'levels');
+    for (const n of [1, 2, 3, 4, 5] as const) {
+      const now = n === level;
+      const row = el('li', now ? 'now' : n <= level ? 'past' : '', el('span', `stamp${n <= level ? ' on' : ''}`, String(n)), el('div', '', el('strong', '', t(`casefile.step_${n}`)), now ? el('em', '', t('casefile.here')) : null, el('p', '', t(`casefile.step_${n}_note`))));
       if (now) row.setAttribute('aria-current', 'true');
-      list.append(row);
-    });
-    const state = air.truce > 0 ? `The case is closed for another ${Math.ceil(air.truce)} seconds.` : level === 0 ? 'Nobody is looking for you yet.' : 'Every bite is evidence. Big ones count most. Lying low, and the night, help them forget.';
-    this.open('sheet casefile', again, this.header('Case file', again), el('p', 'aside', state), list, this.button('Keep eating', 'primary', again, true));
+      steps.append(row);
+    }
+    const state = air.truce > 0 ? t('casefile.truce', { n: Math.ceil(air.truce) }) : t(level === 0 ? 'casefile.none' : 'casefile.open');
+    this.open('sheet casefile', again, this.header(t('page.casefile'), again), el('p', 'aside', state), steps, this.button(t('pause.resume'), 'primary', again, true));
   }
 
   /** The three carbon copies: pick a mutation. */
   choose(g: Game): void {
+    this.page = () => this.choose(g);
     const row = el('div', 'copies');
     g.choice!.forEach((m, i) => {
       const have = g.owned.get(m.id) ?? 0;
       const evolved = m.from !== null;
-      const step = m.treat ? 'Right now' : have > 0 ? `Upgrade to level ${have + 1}` : evolved ? null : this.save.feats.mutations.includes(m.id) ? null : 'New to you';
+      const step = m.treat ? t('cards.treat') : have > 0 ? t('cards.upgrade', { n: have + 1 }) : evolved ? null : this.save.feats.mutations.includes(m.id) ? null : t('cards.fresh');
       const b = el(
         'button',
         `copy c${i}${evolved ? ' evolved' : ''}`,
         sticker(m),
-        el('strong', '', m.name),
-        el('span', 'about', el('span', '', KIND_NAME[m.kind]), rarity(m)),
-        el('span', 'effect', m.effect(have + 1)),
-        el('em', '', m.from ? `${mutationName(m.from[0])} and ${mutationName(m.from[1])} have grown together.` : m.remark),
+        el('strong', '', t(`mutation.${m.id}`)),
+        el('span', 'about', el('span', '', t(`album.${m.kind}`)), rarity(m)),
+        el('span', 'effect', effectText(m, have + 1)),
+        el('em', '', m.from ? t('cards.grown', { one: t(`mutation.${m.from[0]}`), two: t(`mutation.${m.from[1]}`) }) : t(`mutation.${m.id}_remark`)),
         step ? el('span', `step${have > 0 ? ' up' : ''}`, have > 0 ? icon(ICON.up) : null, step) : null,
       );
       b.type = 'button';
       b.addEventListener('click', () => this.actions.choose(m));
       row.append(b);
     });
-    const again = el('button', 'again', icon(ICON.again), el('span', '', g.rerolls > 1 ? `Deal again (${g.rerolls} left)` : 'Deal again'), el('small', '', 'Once a run'));
+    const again = el('button', 'again', icon(ICON.again), el('span', '', g.rerolls > 1 ? t('cards.again_left', { n: g.rerolls }) : t('cards.again')), el('small', '', t('cards.again_note')));
     again.type = 'button';
     again.addEventListener('click', () => this.actions.reroll());
     // A thumb that was steering, or a key that was being tapped, must not pick a card by accident.
-    const stay = el('button', 'again stay', icon(ICON.back), el('span', '', 'Stay as you are'), el('small', '', g.choice!.some((m) => m.treat) ? 'Take none of them' : 'Take none, lose nothing'));
+    const stay = el('button', 'again stay', icon(ICON.back), el('span', '', t('cards.stay')), el('small', '', t(g.choice!.some((m) => m.treat) ? 'cards.stay_treat' : 'cards.stay_note')));
     stay.type = 'button';
     stay.addEventListener('click', () => this.actions.stay());
-    const none = this.button('No more cards in this run', 'link enough', () => this.actions.cards(false));
+    const none = this.button(t('cards.enough'), 'link enough', () => this.actions.cards(false));
     const table = el('div', 'table', row, el('div', 'others', g.rerolls > 0 ? again : null, stay), none);
     table.inert = true;
-    this.open('mutate', null, el('div', 'mutate-head', el('h2', '', lettering('You are changing', { weight: 1.2 })), el('p', '', g.gifted ? 'The Department left these behind. Pick one' : `Level ${g.level}. Pick one`)), table);
+    this.open('mutate', null, el('div', 'mutate-head', el('h2', '', lettering(t('cards.title'), { weight: 1.2 })), el('p', '', g.gifted ? t('cards.gift') : t('cards.level', { n: g.level }))), table);
     window.setTimeout(() => {
       table.inert = false;
       if (this.keyboard && table.isConnected) table.querySelector('button')?.focus({ preventScroll: true });
@@ -1294,55 +1379,60 @@ export class Ui {
 
   /** Every mutation there is: what it does if it has been worn once, and a hint if not. */
   private collection(): void {
+    this.page = () => this.collection();
     const back = (): void => this.title();
     const found = new Set(this.save.feats.mutations);
     const sheet: Child[] = [];
-    const page = (title: string, list: readonly Mutation[]): void => {
-      if (list.length === 0) return;
-      const rows = list.map((m) => {
+    const page = (title: string, all: readonly Mutation[]): void => {
+      if (all.length === 0) return;
+      const rows = all.map((m) => {
         const known = found.has(m.id);
         // The halves of an evolved one are named once they have been worn themselves.
-        const halves = m.from?.map((k) => (found.has(k) ? mutationName(k) : 'something else'));
-        const from = halves ? `${halves[0]![0]!.toUpperCase()}${halves[0]!.slice(1)}, with ${halves[1]}` : '';
-        const line = known ? m.effect(1) : (halves ? (halves.every((h) => h === 'something else') ? 'Two others, grown together' : from) : m.remark);
-        return el('li', known ? '' : 'hidden-one', sticker(m, known), el('div', '', el('strong', '', known ? m.name : 'Not seen yet'), rarity(m), el('p', '', line), known && m.max > 1 ? el('small', '', `Up to level ${m.max}: ${m.effect(m.max)}`) : null, known && from ? el('small', '', from) : null));
+        const [one, two] = (m.from ?? []).filter((k) => found.has(k)).map((k) => t(`mutation.${k}`));
+        const from = !m.from ? '' : one && two ? t('album.both_seen', { one, two }) : one ? t('album.one_seen', { one }) : t('album.two_unseen');
+        const line = known ? effectText(m, 1) : from || t(`mutation.${m.id}_remark`);
+        return el('li', known ? '' : 'hidden-one', sticker(m, known), el('div', '', el('strong', '', t(known ? `mutation.${m.id}` : 'album.unseen')), rarity(m), el('p', '', line), known && m.max > 1 ? el('small', '', t('album.top', { n: m.max, effect: effectText(m, m.max) })) : null, known && from ? el('small', '', from) : null));
       });
       sheet.push(el('h3', '', title), el('ul', 'album', ...rows));
     };
-    for (const k of KINDS) page(KIND_NAME[k], MUTATIONS.filter((m) => m.kind === k && !m.from));
-    page('Evolved', MUTATIONS.filter((m) => m.from));
+    for (const k of KINDS) page(t(`album.${k}`), MUTATIONS.filter((m) => m.kind === k && !m.from));
+    page(t('album.evolved'), MUTATIONS.filter((m) => m.from));
     const n = MUTATIONS.filter((m) => found.has(m.id)).length;
-    const head = el('p', 'aside', n === 0 ? 'Nothing yet. Every mutation you pick in a run is pressed and kept here.' : n === MUTATIONS.length ? `All ${n} of them. The Department would like a copy.` : `${n} of ${MUTATIONS.length} found. For the others, this is all the Department has on file.`);
-    this.open('sheet collection', back, this.header('Mutations', back), head, ...sheet);
+    const all = MUTATIONS.length;
+    const head = el('p', 'aside', n === 0 ? t('album.none') : n === all ? t('album.all', { n }) : t('album.some', { n, all }));
+    this.open('sheet collection', back, this.header(t('page.mutations'), back), head, ...sheet);
   }
 
   over(i: OverInfo): void {
+    this.page = () => this.over(i);
     const facts = el('dl', 'sums');
-    const add = (k: string, v: string): void => facts.append(el('dt', '', k), el('dd', '', v));
-    add('People', i.aboard > 0 ? `${i.people.toLocaleString('en')}, ${i.aboard.toLocaleString('en')} on board something` : i.people.toLocaleString('en'));
-    add('Open for', clockText(i.time));
-    add('Widest', metres(i.radius));
-    add('Reached', `day ${i.day}`);
-    if (i.biggest) add('Largest meal', i.biggest);
-    add('Square meals', String(i.meals));
-    if (i.downs > 0) add('Helicopters', String(i.downs));
-    if (i.corks > 0) add('Operations beaten', String(i.corks));
-    if (i.city) add('City', i.city);
+    const add = (k: Plain, v: string): void => facts.append(el('dt', '', t(k)), el('dd', '', v));
+    add('over.people', i.aboard > 0 ? t('over.people_aboard', { n: i.people, aboard: i.aboard }) : number(i.people));
+    add('over.time', clockText(i.time));
+    add('over.widest', metres(i.radius));
+    add('over.reached', t('over.reached_day', { n: i.day }));
+    if (i.biggest) add('over.biggest', t(`thing.${i.biggest}`));
+    add('over.meals', number(i.meals));
+    if (i.downs > 0) add('over.downs', number(i.downs));
+    if (i.corks > 0) add('over.corks', number(i.corks));
+    if (i.city) add('over.city', i.city);
+    const first = t(i.relaxed ? 'over.first_relaxed' : 'over.first');
+    const rank = i.rank === 1 ? first : i.rank > 1 ? t(i.relaxed ? 'over.rank_relaxed' : 'over.rank', { n: i.rank }) : t('over.best', { n: i.best });
     this.open(
       'dialog',
       () => this.actions.quit(),
       el(
         'div',
         'slip report',
-        el('h2', '', lettering(i.relaxed ? 'Closed up' : 'Filled in')),
-        el('p', 'total', i.score.toLocaleString('en')),
-        el('p', 'rank', i.rank === 1 ? (i.relaxed ? 'Your best relaxed run yet' : 'Your best run yet') : i.rank > 1 ? `Number ${i.rank} on your ${i.relaxed ? 'relaxed ' : ''}list` : `Your best is ${i.best.toLocaleString('en')}`),
-        el('p', 'epitaph', i.epitaph),
+        el('h2', '', lettering(t(i.relaxed ? 'over.title_relaxed' : 'over.title'))),
+        el('p', 'total', number(i.score)),
+        el('p', 'rank', rank),
+        el('p', 'epitaph', t(i.epitaph)),
         facts,
         i.stamped.length > 0 ? stampLine(i.stamped) : null,
-        ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', `New look: ${l.name}`))),
-        this.button('Open up again', 'primary', () => this.actions.start(), true),
-        el('div', 'links', this.button('Title screen', 'link', () => this.actions.quit())),
+        ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', t('over.look', { look: t(`look.${l.id}`) })))),
+        this.button(t('over.again'), 'primary', () => this.actions.start(), true),
+        el('div', 'links', this.button(t('over.quit'), 'link', () => this.actions.quit())),
       ),
     );
   }
@@ -1370,9 +1460,5 @@ export class Ui {
     const at = [...cards].indexOf(document.activeElement as HTMLButtonElement);
     if (e.code === 'ArrowRight' || e.code === 'ArrowDown') cards[(at + 1) % cards.length]!.focus();
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') cards[(at + cards.length - 1) % cards.length]!.focus();
-  }
-
-  get lookName(): string {
-    return lookById(this.save.look).name;
   }
 }

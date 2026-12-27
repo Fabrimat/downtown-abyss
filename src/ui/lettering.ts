@@ -2,7 +2,7 @@
  * The game's own display alphabet: road marking letters, drawn as strokes on a
  * 4 by 6 grid. Used for titles only, everything else is set in the system font.
  */
-const GLYPHS: Record<string, [width: number, path: string]> = {
+export const GLYPHS: Record<string, [width: number, path: string]> = {
   A: [4, 'M0 6V1.6L1.6 0H2.4L4 1.6V6M0 3.8H4'],
   B: [4, 'M0 0H2.6L3.7 1V2L2.8 2.9H0M2.8 2.9L4 3.9V5L3 6H0V0'],
   C: [3.6, 'M3.6 0H1.4L0 1.4V4.6L1.4 6H3.6'],
@@ -29,6 +29,22 @@ const GLYPHS: Record<string, [width: number, path: string]> = {
   X: [4, 'M0 0L4 6M4 0L0 6'],
   Y: [4, 'M0 0L2 3L4 0M2 3V6'],
   Z: [3.8, 'M0 0H3.8L0 6H3.8'],
+  "'": [0, 'M0 0V1.6'],
+  '-': [2.2, 'M0 3H2.2'],
+};
+
+/** Accents, by the code of the mark they are in Unicode. Drawn around the middle of the letter. */
+export const MARKS: Record<string, string> = {
+  // Grave, acute, circumflex, tilde, dots, ring, caron
+  '\u0300': 'M-1 -2.7L.6 -1.6',
+  '\u0301': 'M1 -2.7L-.6 -1.6',
+  '\u0302': 'M-1.4 -1.6L0 -2.7L1.4 -1.6',
+  '\u0303': 'M-1.6 -1.7L-.7 -2.5L.7 -1.8L1.6 -2.6',
+  '\u0308': 'M-1.2 -2.6V-1.7M1.2 -2.6V-1.7',
+  '\u030a': 'M0 -3L.9 -2.2L0 -1.4L-.9 -2.2Z',
+  '\u030c': 'M-1.4 -2.7L0 -1.6L1.4 -2.7',
+  // Cedilla
+  '\u0327': 'M.3 6.6V7.4L-.8 8',
 };
 
 export function lettering(text: string, options: { gap?: number; weight?: number; label?: string; drop?: (i: number, n: number) => number } = {}): SVGSVGElement {
@@ -36,18 +52,29 @@ export function lettering(text: string, options: { gap?: number; weight?: number
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   let x = 0;
-  const chars = text.toUpperCase().split('');
+  /** Middle of the last letter. */
+  let middle = 0;
+  const draw = (d: string, at: number, y: number): SVGPathElement => {
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', d);
+    p.setAttribute('transform', `translate(${at} ${y})`);
+    svg.append(p);
+    return p;
+  };
+  // Taken apart into letters and accents.
+  const chars = text.toUpperCase().normalize('NFD').split('');
   chars.forEach((c, i) => {
+    const y = drop ? drop(i, chars.length) : 0;
     if (c === ' ') {
       x += 2.6;
       return;
     }
+    // Accents stand above the line and take no room, so that all titles are of one size.
+    if (MARKS[c]) return void (draw(MARKS[c], middle, y).style.strokeWidth = String(weight * 0.75));
     const g = GLYPHS[c];
     if (!g) return;
-    const p = document.createElementNS(ns, 'path');
-    p.setAttribute('d', g[1]);
-    p.setAttribute('transform', `translate(${x} ${drop ? drop(i, chars.length) : 0})`);
-    svg.append(p);
+    draw(g[1], x, y);
+    middle = x + g[0] / 2;
     x += g[0] + gap;
   });
   const w = x - gap;

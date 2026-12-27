@@ -1,5 +1,6 @@
 /** Pictures of the city map, in portrait and landscape. Output goes to shots/. */
 import { expect, test, type Page } from '@playwright/test';
+import { t } from './words';
 
 interface Hook {
   chart: { stats: { pending: boolean; scale: number }; locate(x: number, z: number): { x: number; y: number }; frame(now: number): void };
@@ -23,7 +24,7 @@ for (const [mode, size, big] of [
     const at = process.env['AT'];
     await page.goto(`./?debug&nosw&fixed&seed=${process.env['SEED'] ?? 7}&mass=${process.env['MASS'] ?? 60}${at ? `&at=${at}` : ''}`);
     const shot = (name: string): Promise<Buffer> => page.screenshot({ path: `shots/map-${mode}-${name}.png` });
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     await page.waitForTimeout(400);
     await page.evaluate(() => {
       const { game } = (window as never as { abyss: Hook }).abyss;
@@ -44,20 +45,20 @@ for (const [mode, size, big] of [
     await page.touchscreen.tap(size.width * 0.7, size.height * 0.3);
     await settled(page);
     await shot('course');
-    await page.getByRole('button', { name: 'Legend', exact: true }).click();
+    await page.getByRole('button', { name: t('map.legend'), exact: true }).click();
     await page.waitForTimeout(150);
     await shot('legend');
-    await page.getByRole('button', { name: 'Close the legend' }).click();
-    for (let k = 0; k < 4; k++) await page.getByRole('button', { name: 'Zoom out' }).click();
+    await page.getByRole('button', { name: t('map.legend_close') }).click();
+    for (let k = 0; k < 4; k++) await page.getByRole('button', { name: t('map.out') }).click();
     await page.waitForTimeout(500);
     await settled(page);
     await shot('far');
-    for (let k = 0; k < 7; k++) await page.getByRole('button', { name: 'Zoom in' }).click();
-    await page.getByRole('button', { name: 'Back to you' }).click();
+    for (let k = 0; k < 7; k++) await page.getByRole('button', { name: t('map.in') }).click();
+    await page.getByRole('button', { name: t('map.home') }).click();
     await page.waitForTimeout(500);
     await settled(page);
     await shot('near');
-    await page.getByRole('button', { name: 'Go', exact: true }).click();
+    await page.getByRole('button', { name: t('map.go'), exact: true }).click();
     await page.waitForTimeout(400);
     await shot('bound');
     expect(errors).toEqual([]);

@@ -251,145 +251,40 @@ export class Survey {
 }
 
 /** What there is to eat in each district. */
-export const FARE: Record<Area, readonly (readonly [key: ArchKey, label: string])[]> = {
-  suburbs: [
-    ['bin', 'litter bins'],
-    ['person', 'people'],
-    ['tree', 'trees'],
-    ['shed', 'garden sheds'],
-    ['car', 'cars'],
-    ['house', 'houses'],
-    ['villa', 'villas'],
-  ],
-  oldtown: [
-    ['person', 'people'],
-    ['table', 'cafe tables'],
-    ['stall', 'market stalls'],
-    ['car', 'cars'],
-    ['cornershop', 'corner shops'],
-    ['rowhouse', 'town houses'],
-    ['church', 'churches'],
-  ],
-  park: [
-    ['person', 'people'],
-    ['bench', 'benches'],
-    ['tree', 'trees'],
-    ['swing', 'swings'],
-    ['bigtree', 'old oaks'],
-    ['fountain', 'fountains'],
-    ['gazebo', 'bandstands'],
-  ],
-  downtown: [
-    ['worker', 'office workers'],
-    ['planter', 'planters'],
-    ['taxi', 'taxis'],
-    ['foodtruck', 'food trucks'],
-    ['office', 'office blocks'],
-    ['tower', 'glass towers'],
-    ['spire', 'skyscrapers'],
-  ],
-  harbour: [
-    ['barrel', 'barrels'],
-    ['pallet', 'pallets'],
-    ['boat', 'boats'],
-    ['container', 'containers'],
-    ['gantry', 'container cranes'],
-    ['barge', 'barges'],
-    ['warehouse', 'warehouses'],
-  ],
-  beach: [
-    ['bin', 'litter bins'],
-    ['person', 'people'],
-    ['bush', 'bushes'],
-    ['volleynet', 'volleyball nets'],
-    ['beachhut', 'beach huts'],
-    ['lifeguard', 'lifeguard towers'],
-    ['beachbar', 'beach bars'],
-  ],
-  fishing: [
-    ['fishbox', 'fish boxes'],
-    ['pots', 'lobster pots'],
-    ['person', 'people'],
-    ['netrack', 'drying nets'],
-    ['cradle', 'boats on land'],
-    ['smokehouse', 'smokehouses'],
-    ['fishhut', 'fishing huts'],
-    ['stilthouse', 'houses on stilts'],
-  ],
-  mountain: [
-    ['bloom', 'flowers'],
-    ['person', 'hikers'],
-    ['log', 'logs'],
-    ['rock', 'boulders'],
-    ['pine', 'pines'],
-    ['crag', 'crags'],
-  ],
-  village: [
-    ['bin', 'litter bins'],
-    ['person', 'people'],
-    ['bush', 'bushes'],
-    ['tree', 'trees'],
-    ['house', 'cottages'],
-    ['cornershop', 'village shops'],
-    ['church', 'churches'],
-  ],
-  fields: [
-    ['bush', 'bushes'],
-    ['hedge', 'hedges'],
-    ['tree', 'trees'],
-    ['poplar', 'poplars'],
-    ['house', 'farmhouses'],
-  ],
-  meadow: [
-    ['bloom', 'flowers'],
-    ['bush', 'bushes'],
-    ['rock', 'boulders'],
-    ['tree', 'trees'],
-    ['bigtree', 'old oaks'],
-  ],
-  forest: [
-    ['bush', 'bushes'],
-    ['rock', 'boulders'],
-    ['tree', 'trees'],
-    ['pine', 'pines'],
-    ['bigtree', 'old oaks'],
-  ],
-  shore: [
-    ['rock', 'boulders'],
-    ['bush', 'bushes'],
-    ['boat', 'boats'],
-    ['tree', 'trees'],
-  ],
-  water: [
-    ['gull', 'gulls'],
-    ['buoy', 'buoys'],
-    ['rowboat', 'rowing boats'],
-    ['boat', 'boats'],
-    ['sailboat', 'sailing boats'],
-    ['trawler', 'fishing boats'],
-    ['barge', 'barges'],
-    ['ferry', 'ferries'],
-    ['freighter', 'cargo ships'],
-  ],
-  industrial: [
-    ['barrel', 'barrels'],
-    ['crate', 'crates'],
-    ['truck', 'trucks'],
-    ['silo', 'silos'],
-    ['tank', 'storage tanks'],
-    ['factory', 'factories'],
-    ['warehouse', 'warehouses'],
-  ],
-};
+const DISHES = {
+  suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
+  oldtown: ['person', 'table', 'stall', 'car', 'cornershop', 'rowhouse', 'church'],
+  park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],
+  downtown: ['worker', 'planter', 'taxi', 'foodtruck', 'office', 'tower', 'spire'],
+  harbour: ['barrel', 'pallet', 'boat', 'container', 'gantry', 'barge', 'warehouse'],
+  beach: ['bin', 'person', 'bush', 'volleynet', 'beachhut', 'lifeguard', 'beachbar'],
+  fishing: ['fishbox', 'pots', 'person', 'netrack', 'cradle', 'smokehouse', 'fishhut', 'stilthouse'],
+  mountain: ['bloom', 'hiker', 'log', 'rock', 'pine', 'crag'],
+  village: ['bin', 'person', 'bush', 'tree', 'cottage', 'villageshop', 'church'],
+  fields: ['bush', 'hedge', 'tree', 'poplar', 'farmhouse'],
+  meadow: ['bloom', 'bush', 'rock', 'tree', 'bigtree'],
+  forest: ['bush', 'rock', 'tree', 'pine', 'bigtree'],
+  shore: ['rock', 'bush', 'boat', 'tree'],
+  water: ['gull', 'buoy', 'rowboat', 'boat', 'sailboat', 'trawler', 'barge', 'ferry', 'freighter'],
+  industrial: ['barrel', 'crate', 'truck', 'silo', 'tank', 'factory', 'warehouse'],
+} as const satisfies Record<Area, readonly (ArchKey | keyof typeof LOCAL)[]>;
+
+/** The same thing by another name, where people call it that. */
+const LOCAL = { hiker: 'person', cottage: 'house', farmhouse: 'house', villageshop: 'cornershop' } as const satisfies Record<string, ArchKey>;
+
+/** Something on the menu of a district. The words for it are in src/lang. */
+export type Dish = (typeof DISHES)[Area][number];
+
+export const FARE = Object.fromEntries(Object.entries(DISHES).map(([area, list]) => [area, list.map((d): [ArchKey, Dish] => [d in LOCAL ? LOCAL[d as keyof typeof LOCAL] : (d as ArchKey), d])])) as unknown as Record<Area, readonly (readonly [key: ArchKey, dish: Dish])[]>;
 
 export type Grade = 'hard' | 'fair' | 'easy';
 
 export interface Appetite {
   grade: Grade;
   /** The largest things that fit, largest first. */
-  fits: string[];
+  fits: Dish[];
   /** The smallest things that do not fit yet, smallest first. */
-  tooBig: string[];
+  tooBig: Dish[];
 }
 
 const SORTED = Object.fromEntries(Object.entries(FARE).map(([d, list]) => [d, [...list].sort((a, b) => ARCH[a[0]].need - ARCH[b[0]].need)])) as unknown as typeof FARE;
@@ -407,18 +302,12 @@ export function appetite(district: Area, radius: number, bite = 1): Appetite {
   };
 }
 
-const COMPASS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'] as const;
+const COMPASS = ['east', 'southeast', 'south', 'southwest', 'west', 'northwest', 'north', 'northeast'] as const;
+export type Compass = (typeof COMPASS)[number];
 
-/** Name of the direction of a vector. North is up, which is negative z. */
-export function heading(dx: number, dz: number): (typeof COMPASS)[number] {
+/** The direction of a vector. North is up, which is negative z. */
+export function heading(dx: number, dz: number): Compass {
   return COMPASS[(Math.round(Math.atan2(dz, dx) / (Math.PI / 4)) + 8) % 8]!;
-}
-
-/** Distance in words: rounded, so that it does not flicker. */
-export function distanceText(metres: number): string {
-  if (metres >= 9950) return `${Math.round(metres / 1000)} km`;
-  if (metres >= 995) return `${(metres / 1000).toFixed(1)} km`;
-  return `${Math.round(metres / 10) * 10} m`;
 }
 
 /** Close enough to a destination to call it reached. */

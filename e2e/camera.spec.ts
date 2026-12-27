@@ -1,5 +1,6 @@
 /** Pictures of the same place at every distance of the camera, and what each of them costs to draw. */
 import { test } from '@playwright/test';
+import { t } from './words';
 
 interface Hooks {
   advance(s: number, dt?: number, draw?: boolean): void;
@@ -20,7 +21,7 @@ for (const [screen, viewport] of Object.entries(SCREENS)) {
         await page.addInitScript((d) => localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, taught: true, settings: { distance: d } })), distance);
         await page.goto(`./?debug&nosw&fixed=high&seed=7&mass=${mass}`);
         await page.waitForFunction(() => 'abyss' in window);
-        await page.getByRole('button', { name: 'Open up' }).click();
+        await page.getByRole('button', { name: t('title.start') }).click();
         const cost = await page.evaluate(() => {
           const a = (window as never as { abyss: Hooks }).abyss;
           window.requestAnimationFrame = () => 0;

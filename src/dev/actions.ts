@@ -1,5 +1,5 @@
 /** What the tools can do to a run. Everything in here marks it, see `session.ts`. */
-import { seedFromText } from '../core/rng';
+import { seedOfCity } from '../core/rng';
 import { MENU } from '../sim/archetypes';
 import { DAY_LENGTH, type Game } from '../sim/game';
 import { MUTATIONS } from '../sim/mutations';
@@ -244,7 +244,7 @@ export class Actions {
   again(city: string | null = null): void {
     mark('new run');
     const g = this.game;
-    this.next = city === null ? { seed: g.seed, x: g.hole.x, z: g.hole.z, mass: g.mass } : { seed: seedFromText(city.trim().toLowerCase()) };
+    this.next = city === null ? { seed: g.seed, x: g.hole.x, z: g.hole.z, mass: g.mass } : { seed: seedOfCity(city.trim()) };
     const { full, open } = this;
     this.h.start();
     this.next = {};

@@ -296,7 +296,8 @@ export function tuning(): Plugin {
       const found = await this.resolve(asked ? source.slice(0, -MARK.length) : source, importer?.replace(MARK, ''), { skipSelf: true });
       const id = found?.id.replaceAll('\\', '/');
       if (!found || !id?.startsWith(`${src}/`) || !id.endsWith('.ts')) return found;
-      return (importer?.startsWith(`${src}/dev/`) ? id : (swaps.get(id) ?? id)) + MARK;
+      // Whoever asks with the mark means this very file, for example a server that asks once more for what it was told.
+      return (asked || importer?.startsWith(`${src}/dev/`) ? id : (swaps.get(id) ?? id)) + MARK;
     },
     load(id) {
       if (!id.endsWith(MARK)) return null;

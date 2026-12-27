@@ -1,6 +1,7 @@
 /** Mutations: the list, the cards that are dealt, and what each of them does while it is worn. */
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
+import { t } from '../src/lang';
 import { ARCH, CATEGORIES, type ArchKey, type Category } from '../src/sim/archetypes';
 import { Bodies } from '../src/sim/bodies';
 import { Game, NO_HOOKS, type GameHooks } from '../src/sim/game';
@@ -8,6 +9,7 @@ import { Gaps, MAX_GAPS } from '../src/sim/gaps';
 import { KINDS, MUTATIONS, TREATS, offer, traitsOf, type Mutation, type MutationId, type Situation } from '../src/sim/mutations';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS, massForLevel, speedFor } from '../src/sim/rules';
 import { State, World, type Obj } from '../src/sim/world';
+import { effectText } from '../src/ui/texts';
 import { mountain, waters } from './places';
 
 const DT = 1 / 30;
@@ -66,11 +68,12 @@ describe('the list', () => {
     expect(MUTATIONS.filter((m) => m.tier < 4).length).toBeGreaterThanOrEqual(30);
     expect(MUTATIONS.filter((m) => m.tier === 4).length).toBeGreaterThanOrEqual(8);
     for (const kind of KINDS) expect(MUTATIONS.filter((m) => m.kind === kind).length, kind).toBeGreaterThanOrEqual(2);
-    expect(new Set([...MUTATIONS, ...TREATS].map((m) => m.name)).size).toBe(MUTATIONS.length + TREATS.length);
+    const name = (m: Mutation): string => t(`mutation.${m.id}`);
+    expect(new Set([...MUTATIONS, ...TREATS].map(name)).size).toBe(MUTATIONS.length + TREATS.length);
     for (const m of [...MUTATIONS, ...TREATS]) {
-      const lines = m.dose.map((_, k) => m.effect(k + 1));
-      expect(new Set(lines).size, `${m.name}: every level says something else`).toBe(m.max);
-      for (const line of [...lines, m.remark, m.name]) {
+      const lines = m.dose.map((_, k) => effectText(m, k + 1));
+      expect(new Set(lines).size, `${m.id}: every level says something else`).toBe(m.max);
+      for (const line of [...lines, t(`mutation.${m.id}_remark`), name(m)]) {
         expect(line).not.toMatch(/[#\u2013\u2014\u2019]|undefined|NaN/);
         expect(line.length, line).toBeLessThan(105);
       }
@@ -98,10 +101,10 @@ describe('cards', () => {
         expect(new Set(cards.map((c) => c.kind)).size).toBe(3);
         for (const c of cards) {
           if (c.treat) continue;
-          expect(owned.get(c.id) ?? 0, c.name).toBeLessThan(c.max);
-          expect(s.relaxed && c.hungry, `${c.name} in a relaxed run`).toBe(false);
+          expect(owned.get(c.id) ?? 0, c.id).toBeLessThan(c.max);
+          expect(s.relaxed && c.hungry, `${c.id} in a relaxed run`).toBe(false);
           if (c.from) expect(c.from.every((k) => owned.has(k))).toBe(true);
-          expect(c.fits(s), `${c.name} is of no use here`).toBe(true);
+          expect(c.fits(s), `${c.id} is of no use here`).toBe(true);
         }
         const c = cards[rng.int(3)]!;
         if (!c.treat) owned.set(c.id, (owned.get(c.id) ?? 0) + 1);
@@ -589,8 +592,8 @@ describe('living together', () => {
       game.organs.lipWait = 0;
       game.wear([...need(a), ...need(b), [a.id, a.max], [b.id, b.max]]);
       play(game, run, 2.6, k * 0.7);
-      sane(game, `${a.name} with ${b.name}`);
-      expect(game.over, `${a.name} with ${b.name}`).toBe(false);
+      sane(game, `${a.id} with ${b.id}`);
+      expect(game.over, `${a.id} with ${b.id}`).toBe(false);
     });
   });
 

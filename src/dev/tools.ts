@@ -10,7 +10,7 @@ import { Panel } from './panel';
 import { clockwork, mark, session } from './session';
 import { shelf } from '../shelf';
 
-export { known, turn } from '../tools';
+export { DOOR, known, turn } from '../tools';
 
 /** Longest step the simulation is asked to take, and milliseconds that a frame may spend on fast time. */
 const STEP = 1 / 30;
@@ -115,6 +115,6 @@ class DevTools implements Tools {
 export const tools: Tools | null = new DevTools();
 
 /** The copy is only loaded when it is wanted. */
-export function begin(boot: () => void): void {
+export function launch(boot: () => void): void {
   boot();
 }

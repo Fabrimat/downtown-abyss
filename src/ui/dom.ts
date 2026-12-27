@@ -1,4 +1,4 @@
-/** Two helpers instead of a framework. */
+/** A few helpers instead of a framework. */
 export type Child = Node | string | null;
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...kids: Child[]): HTMLElementTagNameMap[K] {
@@ -7,6 +7,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', ...k
   for (const k of kids) if (k !== null) e.append(k);
   return e;
 }
+
+/** Words with a part between two stars, which gets a tag of its own. */
+export const marked = (text: string, tag: 'b' | 'strong' = 'b'): Child[] => text.split('*').map((part, k) => (k % 2 ? el(tag, '', part) : part));
 
 export function icon(html: string, cls = 'icon'): HTMLSpanElement {
   const s = el('span', cls);

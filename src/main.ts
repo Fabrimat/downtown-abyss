@@ -3,8 +3,9 @@ import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
 import { clamp } from './core/math';
-import { seedFromText } from './core/rng';
+import { seedOfCity } from './core/rng';
 import { Input } from './input';
+import { EARLY, number, onLanguage, pretend, speak, spoken, t, wanted } from './lang';
 import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
 import { Installer, persist } from './offline';
@@ -23,9 +24,9 @@ import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
-import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SEASON_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
+import { LESSONS, areaNews, epitaph, lessons, news, seasonNews } from './ui/texts';
 import { Ui } from './ui/ui';
-import { begin, tools } from './tools';
+import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
 
@@ -51,12 +52,43 @@ storeSave(shelf, save);
 const sound = new Sound();
 const ears = new Ears(sound);
 
-function boot(): void {
+/** Milliseconds that the start waits for its language. English fills in after that. */
+const GREETING = 4000;
+
+/** The language of the settings, or the one a test asks for: `lang=xx` is made up, see src/lang/stretch.ts. */
+function greet(): Promise<unknown> {
+  const asked = debug ? params.get('lang') : null;
+  return asked === 'xx' ? pretend() : speak(wanted(asked ?? save.settings.lang));
+}
+
+/** What the page says about itself. */
+function introduce(): void {
+  const tag = spoken();
+  const lang = wanted(tag);
+  const { title, description, scene } = EARLY[lang];
+  document.documentElement.lang = tag;
+  document.title = title;
+  document.querySelector('meta[name="description"]')?.setAttribute('content', description);
+  const manifest = document.querySelector<HTMLLinkElement>('link[rel="manifest"]');
+  if (manifest) manifest.href = `./manifest${lang === 'en' ? '' : `.${lang}`}.webmanifest`;
+  canvas.setAttribute('aria-label', scene);
+}
+
+/** From here on there are words, in the language of the player if it came in time. */
+async function begin(): Promise<void> {
+  await Promise.race([greet(), new Promise((go) => setTimeout(go, GREETING))]);
+  introduce();
   document.getElementById('boot')?.remove();
+}
+
+async function boot(): Promise<void> {
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
   const log = new PictureLog(tools?.storage ?? siteStorage());
-  const fail = (reason: string): void => app.append(noPicture(troubleOf('WebGL2RenderingContext' in window, log.drawn), phone, reason));
+  const fail = async (reason: string): Promise<void> => {
+    await begin();
+    app.append(noPicture(troubleOf('WebGL2RenderingContext' in window, log.drawn), phone, reason));
+  };
   const { gl, reason } = openPicture(canvas);
   if (!gl) return fail(reason);
   // `fixed` holds the level for tests and pictures, `fixed=low` picks which one.
@@ -72,6 +104,7 @@ function boot(): void {
   } catch (e) {
     return fail(String(e));
   }
+  await begin();
 
   let mode: Mode = 'title';
   let city = '';
@@ -90,7 +123,6 @@ function boot(): void {
   const want = { x: 0, z: 0 };
   /** Next step of the first run lessons. */
   let lesson = 0;
-  let lessons = LESSONS(phone, false);
   /** Destination picked on the map. */
   let goal: Goal | null = null;
 
@@ -130,7 +162,7 @@ function boot(): void {
         if (view.project(h.x, h.r * 0.4, h.z - h.r, spot)) ui.people(spot.x, spot.y - 34, people);
       }
       if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
-        ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${(points / mult).toLocaleString('en')} x${mult}` : `+${points.toLocaleString('en')}`, big);
+        ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${number(points / mult)} x${mult}` : `+${number(points)}`, big);
       }
       if (big) buzz(18);
       else if (ratio > 0.25) buzz(7);
@@ -140,7 +172,7 @@ function boot(): void {
       view.confetti(game.hole.x, game.hole.z, game.hole.r);
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 4, 0xffe07a, 0.7);
       if (mode !== 'play') return;
-      ui.shout('Square meal', `Five kinds in one sitting. +${bonus.toLocaleString('en')}`);
+      ui.shout(...news('meal', { points: bonus }));
       sound.play('meal');
       buzz([20, 40, 20, 40, 40]);
     },
@@ -166,27 +198,27 @@ function boot(): void {
         keep();
       }
     },
-    menu(label) {
+    menu(key) {
       if (mode !== 'play') return;
       sound.play('grow');
-      ui.notice(`You can now swallow ${label}`, 'The city has been informed', 'yellow');
+      ui.notice(t('news.menu', { what: t(`many.${key}`) }), t('news.menu_note'), 'yellow');
     },
     district(d) {
       if (mode !== 'play') return;
       sound.play('paper');
-      ui.notice(...DISTRICT_TEXT[d]);
+      ui.notice(...areaNews(d));
     },
     attention(n, up) {
       if (mode !== 'play') return;
       ledger?.attention(n);
       sound.play('stamp');
       // The last step has an announcement of its own.
-      if (up && n > 0 && n < 5) ui.notice('Department of Subsidence', ATTENTION_UP[n]!, 'pink');
-      else if (!up && n < 1) ui.notice('Department of Subsidence', ATTENTION_DOWN, 'pink');
+      if (up && n > 0 && n < 5) ui.notice(t('news.office'), t(`news.file_${n as 1 | 2 | 3 | 4}`), 'pink');
+      else if (!up && n < 1) ui.notice(t('news.office'), t('news.file_lost'), 'pink');
     },
     cityEvent(e) {
       if (mode !== 'play') return;
-      ui.notice(...EVENT_TEXT[e], 'yellow');
+      ui.notice(...news(e), 'yellow');
       sound.play('notice');
       if (e === 'gravy') sound.play('steam');
       else if (e === 'rush') sound.play('horn');
@@ -218,13 +250,12 @@ function boot(): void {
       if (mode !== 'play') return;
       ledger?.returned();
       sound.play('splat', from(p.x, p.z));
-      ui.notice('Return to sender', `The mixer is going home. +${points.toLocaleString('en')}`, 'yellow', true);
+      ui.notice(...news('returned', { points }), 'yellow', true);
     },
     lidAim(l) {
       if (mode !== 'play') return;
       sound.play('fall', from(l.x, l.z));
-      if (l.big) ui.notice('Cork incoming', 'Get out of the marked circle', 'pink', true);
-      else ui.notice('Lid incoming', 'Get out, or gulp just as it lands', 'pink', true);
+      ui.notice(...news(l.big ? 'cork' : 'lid'), 'pink', true);
     },
     lidLanded(l, how) {
       view.shake((how === 'hit' ? 0.9 : 0.5) + (l.big ? 0.2 : 0));
@@ -235,10 +266,9 @@ function boot(): void {
       if (how === 'caught') return sound.play('gulp');
       sound.play(how === 'hit' ? 'lid-hit' : 'lid-miss', from(l.x, l.z));
       if (how === 'hit') {
-        ui.shout(l.big ? 'Corked' : 'Lidded');
+        ui.shout(t(l.big ? 'news.cork_hit' : 'news.lid_hit'));
         buzz([60, 30, 90]);
-      } else if (l.big) ui.notice('Missed', 'Roll under the cork and take a bite', 'yellow', true);
-      else ui.notice('Missed', 'Swallow the lid while the cable is on', 'yellow', true);
+      } else ui.notice(...news(l.big ? 'cork_missed' : 'lid_missed'), 'yellow', true);
     },
     hooked(big) {
       view.shake(0.5);
@@ -247,14 +277,14 @@ function boot(): void {
       ledger?.hooked(big);
       sound.play('hooked');
       ui.hush();
-      ui.shout('Got the cable', big ? 'Now drag the carrier down' : 'Now drag it down');
+      ui.shout(t('news.hooked'), t(big ? 'news.hooked_big' : 'news.hooked_note'));
       buzz([20, 30, 20]);
     },
     snapped() {
       view.shake(0.4);
       if (mode !== 'play') return;
       sound.play('snap');
-      ui.notice('The cable broke', 'Pull harder next time, and gulp to help', 'plain', true);
+      ui.notice(...news('snapped'), 'plain', true);
     },
     downed(big, points) {
       const h = game.hole;
@@ -266,7 +296,7 @@ function boot(): void {
       if (mode !== 'play') return;
       sound.play('crash', { rate: big ? 0.85 : 1 });
       buzz(big ? [80, 40, 80, 40, 200] : [60, 40, 120]);
-      if (!big) ui.shout('Grounded', `One helicopter less. +${points.toLocaleString('en')}`);
+      if (!big) ui.shout(...news('downed', { points }));
     },
     corkBite(left) {
       const { lid } = game.crews;
@@ -276,12 +306,12 @@ function boot(): void {
       if (mode !== 'play') return;
       sound.play('crunch');
       buzz(30);
-      if (left > 0) ui.shout('Crunch', left === 1 ? 'One more bite' : `${left} more bites`);
+      if (left > 0) ui.shout(...news('crunch', { n: left }));
     },
     siege(e, points) {
       if (mode !== 'play') return;
       ledger?.siege(e);
-      const [title, note] = SIEGE_TEXT[e];
+      const [title, note] = news(`siege_${e}`);
       if (e === 'warn') {
         sound.play('siren');
         ui.shout(title, note);
@@ -289,7 +319,7 @@ function boot(): void {
       } else if (e === 'start') ui.notice(title, note, 'pink', true);
       else {
         sound.play('win');
-        ui.shout(title, points > 0 ? `${note} +${points.toLocaleString('en')}` : note);
+        ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note);
       }
     },
     scream(n) {
@@ -306,11 +336,11 @@ function boot(): void {
       if (mode === 'play') ears.honk(game, x, z);
     },
     called(what) {
-      if (mode === 'play' && what === 'police') ui.notice(...PATROL_TEXT);
+      if (mode === 'play' && what === 'police') ui.notice(...news('police'));
     },
     burning(f) {
       if (mode !== 'play') return;
-      ui.notice(...FIRE_TEXT);
+      ui.notice(...news('fire'));
       sound.play('notice', from(f.x, f.z));
     },
     doused(f, by) {
@@ -324,7 +354,7 @@ function boot(): void {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
       if (mode !== 'play') return;
       ledger?.field(e);
-      const [title, note] = FIELD_TEXT[e]!;
+      const [title, note] = news(`field_${e}`);
       if (e === 'taped') {
         ui.shout(title, note);
         sound.play('strain');
@@ -334,7 +364,7 @@ function boot(): void {
       if (e === 'cut' || e === 'torn') sound.play('snap');
       else if (e === 'mark') sound.play('fall', from(x, z));
       else sound.play('notice');
-      ui.notice(title, points > 0 ? `${note}. +${points.toLocaleString('en')}` : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'cut');
+      ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'cut');
     },
     shot(x, z, tx, tz, time) {
       view.dart(x, z, tx, tz, time);
@@ -354,9 +384,8 @@ function boot(): void {
       if (mode !== 'play') return;
       ledger?.plug(e);
       if (e === 'swing') return sound.play('links', from(x, z));
-      const words = PLUG_TEXT[e];
-      if (!words) return;
-      const [title, note] = words;
+      if (e === 'miss') return;
+      const [title, note] = news(`plug_${e}`);
       if (e === 'come' || e === 'aim') {
         sound.play(e === 'come' ? 'ship' : 'fall', from(x, z));
         ui.notice(title, note, 'pink', e === 'aim');
@@ -365,7 +394,7 @@ function boot(): void {
       sound.play(e === 'sunk' ? 'crash' : 'plop');
       if (e === 'caught') sound.play('links');
       ui.hush();
-      ui.shout(title, points > 0 ? `${note}. +${points.toLocaleString('en')}` : note);
+      ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note);
       buzz(e === 'hit' ? [60, 30, 90] : [30, 30, 60]);
     },
     splash(x, z, r) {
@@ -388,12 +417,12 @@ function boot(): void {
     dawn(day) {
       if (mode !== 'play') return;
       sound.play('dawn');
-      ui.notice(`Day ${day}`, dawnText(game.relaxed));
+      ui.notice(t('news.dawn', { n: day }), t(game.relaxed ? 'news.dawn_relaxed' : 'news.dawn_note'));
     },
     season(s) {
       if (mode !== 'play') return;
       save.season = s;
-      ui.notice(...SEASON_TEXT[s], 'yellow');
+      ui.notice(...seasonNews(s), 'yellow');
       sound.play('dawn');
     },
     over() {
@@ -437,7 +466,7 @@ function boot(): void {
   const seedFor = (): number => {
     if (debug && params.has('seed')) return Number(params.get('seed'));
     city = save.settings.city;
-    return city ? seedFromText(city.toLowerCase()) : (Math.random() * 0x7fffffff) | 0;
+    return city ? seedOfCity(city) : (Math.random() * 0x7fffffff) | 0;
   };
 
   const attract = (): void => {
@@ -474,7 +503,7 @@ function boot(): void {
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
   const start = (from: Kept | null = null): void => {
     if (lost || !upToDate()) return;
-    if (updater.ready) return updater.apply();
+    if (updater.ready) return void updater.apply();
     save.world = WORLD;
     sound.unlock();
     if (from) {
@@ -519,9 +548,8 @@ function boot(): void {
     canvas.focus();
     sound.run(true, true);
     lesson = 0;
-    lessons = LESSONS(phone, game.relaxed);
-    if (save.taught) ui.notice(...SEASON_TEXT[game.season]);
-    if (save.taught) ui.notice(...(game.relaxed ? RELAXED_TEXT : DISTRICT_TEXT[game.district]));
+    if (save.taught) ui.notice(...seasonNews(game.season));
+    if (save.taught) ui.notice(...(game.relaxed ? news('relaxed') : areaNews(game.district)));
     // The cards that were on the table still are.
     if (game.choice && !auto) {
       input.release();
@@ -705,7 +733,7 @@ function boot(): void {
         keep();
         if (!open) return;
         answered();
-        ui.notice('No more cards in this run', 'The pause menu brings them back');
+        ui.notice(...news('stay'));
       },
       reroll: () => {
         if (!game.reroll()) return;
@@ -728,7 +756,8 @@ function boot(): void {
       update: () => updater.apply(),
       check: () => updater.check(),
       updateReady: () => updater.ready,
-      offline: () => ({ text: updater.copy.text, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
+      language: () => speak(wanted(save.settings.lang)),
+      offline: () => ({ now: updater.copy.now, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
       install: () => void installer.ask(),
       farthest: () => level().zoom,
       click: () => {
@@ -782,10 +811,18 @@ function boot(): void {
     click: () => sound.play('click'),
   });
 
+  // Nothing is lost by it: whatever is on screen is written again.
+  onLanguage(() => {
+    introduce();
+    ui.words();
+    chart.words();
+  });
+
   /** All progress has been replaced or thrown away. Only happens on the title screen. */
   const changed = (): void => {
     settle(save);
     storeSave(shelf, save);
+    void speak(wanted(save.settings.lang));
     view.setLook(lookById(save.look));
     ui.applySettings();
     applySettings();
@@ -922,9 +959,9 @@ function boot(): void {
     const eaten = counts.street + counts.people + counts.nature;
     const ready = [true, eaten >= 2 || time > 9, time > 14, time > 21, (time > 27 && chain.variety > 1) || time > 38][lesson];
     if (!ready) return;
-    ui.notice(...lessons[lesson]!, 'plain', true);
+    ui.notice(...lessons(phone, game.relaxed)[lesson]!, 'plain', true);
     lesson++;
-    if (lesson < lessons.length) return;
+    if (lesson < LESSONS) return;
     save.taught = true;
     keep();
   };
@@ -957,7 +994,7 @@ function boot(): void {
       log.played(dt);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
-        ui.notice(...arrivedText(goal.name), 'yellow');
+        ui.notice(...news('arrived', { place: t(`area.${goal.area}`) }), 'yellow');
         sound.play('notice');
         goal = null;
       }
@@ -1063,4 +1100,4 @@ function boot(): void {
   if (!params.has('nosw')) updater.start();
 }
 
-begin(boot);
+launch(() => void boot());

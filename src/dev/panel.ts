@@ -1,4 +1,5 @@
 /** The panel of the developer tools. It lives in a shadow tree, so neither its styles nor those of the game reach over. */
+import { en } from '../lang/en';
 import { MUTATIONS } from '../sim/mutations';
 import { SEASONS } from '../sim/seasons';
 import { turn, type Handle } from '../tools';
@@ -506,8 +507,8 @@ export class Panel {
           const more = this.button('More', by(1));
           less.disabled = n === 0;
           more.disabled = n >= m.max;
-          for (const [b, t] of [[less, 'Less'], [more, 'More']] as const) b.setAttribute('aria-label', `${t} ${m.name}`);
-          return el('div', n > 0 ? 'mutation on' : 'mutation', el('span', '', m.name), el('small', '', `${n} of ${m.max}`), less, more);
+          for (const [b, t] of [[less, 'Less'], [more, 'More']] as const) b.setAttribute('aria-label', `${t} ${en.mutation[m.id]}`);
+          return el('div', n > 0 ? 'mutation on' : 'mutation', el('span', '', en.mutation[m.id]), el('small', '', `${n} of ${m.max}`), less, more);
         }),
       );
     };

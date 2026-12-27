@@ -3,6 +3,7 @@
  * and anything that keeps growing: memory, draw calls, geometries, pooled objects.
  */
 import { expect, test } from '@playwright/test';
+import { t } from './words';
 
 interface Sample {
   time: number;
@@ -59,7 +60,7 @@ for (const run of RUNS) {
       return (await cdp.send('Runtime.getHeapUsage')).usedSize / 1048576;
     };
     await page.goto(`./?debug&nosw&fixed&seed=${run.seed}&at=${run.at}&mass=${run.mass}`);
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     await page.evaluate(() => {
       const a = (window as never as { abyss: Hook }).abyss;
       a.useAutoplayer();

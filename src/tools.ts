@@ -71,6 +71,9 @@ function asked(): boolean {
   return how !== 'off';
 }
 
+/** The line in the settings. Everything about the tools is in English only, so it is not in `src/lang`. */
+export const DOOR = { title: 'Developer tools', note: 'Numbers and shortcuts for testing', open: 'Open', close: 'Close' } as const;
+
 /** Has somebody opened the tools on this device before? Only then is there a switch for them. */
 export const known = (): boolean => flag() !== null;
 
@@ -88,7 +91,7 @@ export function turn(on: boolean): void {
 export const isKey = (e: KeyboardEvent): boolean => (e.code === 'F2' || e.code === 'Backquote') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement);
 
 /** Starts the game: this one, or the copy with the tools. */
-export function begin(boot: () => void): void {
+export function launch(boot: () => void): void {
   if (!asked()) {
     if (known()) window.addEventListener('keydown', (e) => isKey(e) && turn(true));
     return boot();

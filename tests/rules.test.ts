@@ -141,7 +141,7 @@ describe('save data', () => {
   test('a run cut off by the browser survives, damaged ones do not', () => {
     const counts = { street: 3, people: 2, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
     const s = defaultSave();
-    s.open = { score: 900, time: 60, radius: 2, city: 'Gravelton', world: WORLD, day: 1, meals: 1, downs: 2, corks: 1, counts, relaxed: true };
+    s.open = { id: 'k3x-1', score: 900, time: 60, radius: 2, city: 'Gravelton', world: WORLD, day: 1, meals: 1, downs: 2, corks: 1, counts, relaxed: true };
     const back = parseSave(JSON.stringify(s));
     expect(back.open).toEqual(s.open);
     recordRun(back, back.open!);

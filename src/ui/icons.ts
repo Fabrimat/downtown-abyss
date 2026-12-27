@@ -53,17 +53,6 @@ export const SEASON_ICON: Record<Season, string> = {
   winter: svg('<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.700 4.500L12 6.800l2.300-2.300M9.700 19.500l2.300-2.300 2.300 2.300M4.300 11l3.100-.900L6.600 7M19.700 13l-3.100.900.800 3.100M17.400 7l-.800 3.100 3.100.900M6.600 17l.800-3.100-3.100-.900"/>'),
 };
 
-export const CATEGORY_NAME: Record<Category, string> = {
-  street: 'Street clutter',
-  people: 'People',
-  animals: 'Animals',
-  nature: 'Greenery',
-  vehicles: 'Vehicles',
-  rail: 'Rail',
-  buildings: 'Buildings',
-  civic: 'Department property',
-};
-
 export const ICON = {
   up: svg('<path d="M12 20V5M5.500 11.500L12 5l6.500 6.500"/>'),
   again: svg('<path d="M19.500 9A8 8 0 0 0 5 8M4.500 3.500V8.500h5M4.500 15A8 8 0 0 0 19 16M19.500 20.500V15.500h-5"/>'),

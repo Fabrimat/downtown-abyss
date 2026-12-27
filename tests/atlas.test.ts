@@ -1,7 +1,8 @@
 /** The map must show the city that is really there. */
 import { beforeAll, describe, expect, it } from 'vitest';
+import { distance } from '../src/lang';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
-import { FARE, MARGIN, Survey, appetite, cover, arrival, distanceText, heading, type Sheet } from '../src/sim/atlas';
+import { FARE, MARGIN, Survey, appetite, cover, arrival, heading, type Sheet } from '../src/sim/atlas';
 import { Game, TRAIL, Trail } from '../src/sim/game';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { AREAS, type Area } from '../src/sim/plan/face';
@@ -252,11 +253,11 @@ describe('what an area has to offer', () => {
 
 describe('finding the way', () => {
   it('names directions with north up', () => {
-    expect([heading(1, 0), heading(0, 1), heading(-1, 0), heading(0, -1), heading(1, -1), heading(-1, 1)]).toEqual(['east', 'south', 'west', 'north', 'north-east', 'south-west']);
+    expect([heading(1, 0), heading(0, 1), heading(-1, 0), heading(0, -1), heading(1, -1), heading(-1, 1)]).toEqual(['east', 'south', 'west', 'north', 'northeast', 'southwest']);
   });
 
   it('writes distances that are easy to read', () => {
-    expect([4, 14, 994, 996, 1234, 9949, 9951, 25_400].map(distanceText)).toEqual(['0 m', '10 m', '990 m', '1.0 km', '1.2 km', '9.9 km', '10 km', '25 km']);
+    expect([4, 14, 994, 996, 1234, 9949, 9951, 25_400].map(distance)).toEqual(['0 m', '10 m', '990 m', '1.0 km', '1.2 km', '9.9 km', '10 km', '25 km']);
     expect(arrival(1)).toBe(14);
     expect(arrival(20)).toBeGreaterThan(20);
   });

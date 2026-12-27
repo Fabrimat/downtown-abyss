@@ -1,5 +1,6 @@
 /** The graphics card can stop at any time. The run must survive it, and the player must read what to do. */
 import { expect, test, type Page } from '@playwright/test';
+import { either, t } from './words';
 
 interface Abyss {
   mode: string;
@@ -24,14 +25,14 @@ async function lose(page: Page): Promise<void> {
 async function play(page: Page): Promise<void> {
   await page.goto('./?debug&nosw&seed=1&season=summer&mass=600');
   await page.waitForFunction(() => 'abyss' in window);
-  await page.getByRole('button', { name: 'Open up' }).click();
+  await page.getByRole('button', { name: t('title.start') }).click();
   await expect.poll(() => abyss(page, (a) => a.mode)).toBe('play');
 }
 
 test('the run goes on when the picture comes back', async ({ page }) => {
   await play(page);
   await lose(page);
-  await expect(page.getByRole('alert')).toContainText('The picture is gone');
+  await expect(page.getByRole('alert')).toContainText(t('gone.wait'));
   expect(await abyss(page, (a) => a.mode)).toBe('paused');
   await page.evaluate(() => (window as unknown as { box: { lost: WEBGL_lose_context } }).box.lost.restoreContext());
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -59,15 +60,15 @@ test('the run goes on when the picture comes back', async ({ page }) => {
 test('says what to do when it does not, and begins lower after that', async ({ page }) => {
   await play(page);
   await lose(page);
-  const again = page.getByRole('button', { name: 'Load again' });
+  const again = page.getByRole('button', { name: t('gone.again') });
   await expect(again).toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('alert')).not.toContainText('Close the browser');
+  await expect(page.getByRole('alert')).not.toContainText(t('gone.restart'));
   await again.click();
   await page.waitForFunction(() => 'abyss' in window && (window as unknown as { abyss: Abyss }).abyss.mode === 'title');
   expect(await abyss(page, (a) => a.stats().quality)).toBe('low');
   // A second time in a row a reload is not enough.
   await lose(page);
-  await expect(page.getByRole('alert')).toContainText('Close the browser completely', { timeout: 15_000 });
+  await expect(page.getByRole('alert')).toContainText(t('gone.restart'),{ timeout: 15_000 });
 });
 
 test('nothing behind the message can be used with keys', async ({ page }) => {
@@ -92,7 +93,7 @@ test('nothing behind the message can be used with keys', async ({ page }) => {
 
   await page.goto('./?debug&nosw&seed=1&season=summer');
   await page.waitForFunction(() => 'abyss' in window);
-  const first = page.getByRole('button', { name: /^(Open up|Continue)$/ });
+  const first = page.getByRole('button', { name: either('title.start', 'title.go_on') });
   await first.focus();
   await lose(page);
   await expect(page.getByRole('alert')).toBeVisible();
@@ -110,8 +111,8 @@ test('says so when the browser gives no picture at all', async ({ page }) => {
     } as typeof get;
   });
   await page.goto('./?nosw');
-  await expect(page.getByRole('alert')).toContainText('The browser has switched off 3D graphics');
+  await expect(page.getByRole('alert')).toContainText(t('gone.off'));
   await page.addInitScript(() => Reflect.deleteProperty(window, 'WebGL2RenderingContext'));
   await page.reload();
-  await expect(page.getByRole('alert')).toContainText('This browser cannot draw the city');
+  await expect(page.getByRole('alert')).toContainText(t('gone.missing'));
 });

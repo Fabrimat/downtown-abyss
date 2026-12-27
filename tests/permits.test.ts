@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
+import { t } from '../src/lang';
 import { Ledger } from '../src/ledger';
 import { LOOKS } from '../src/looks';
-import { ALL_STAMPS, PERMITS, VISITS, countStamps, goalText, settle, type Grant } from '../src/permits';
+import { ALL_STAMPS, PERMITS, VISITS, countStamps, settle,type Grant } from '../src/permits';
 import { defaultSave, parseSave, recordRun, type Save } from '../src/save';
 import type { Lid } from '../src/sim/airlift';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
@@ -11,6 +12,7 @@ import { SEASONS } from '../src/sim/seasons';
 import { World, type Obj } from '../src/sim/world';
 import { pack, unpack, wipe } from '../src/transfer';
 import { PERMIT_ICON } from '../src/ui/permit-icons';
+import { goalText } from '../src/ui/texts';
 import { waters } from './places';
 
 /** Seconds of the first day at which it is dark. */
@@ -205,16 +207,16 @@ function summit(w: World): { x: number; z: number } {
 describe('permits', () => {
   test('each has a name of its own, a drawing, rising steps and words for every step', () => {
     expect(new Set(PERMITS.map((p) => p.id)).size).toBe(PERMITS.length);
-    expect(new Set(PERMITS.map((p) => p.name)).size).toBe(PERMITS.length);
+    expect(new Set(PERMITS.map((p) => t(`permit.${p.id}`))).size).toBe(PERMITS.length);
     expect(Object.keys(PERMIT_ICON).sort()).toEqual(PERMITS.map((p) => p.id).sort());
     expect(new Set(Object.values(PERMIT_ICON)).size, 'two permits share a drawing').toBe(PERMITS.length);
     for (const p of PERMITS) {
       expect(p.steps.length, p.id).toBeLessThanOrEqual(4);
       p.steps.forEach((n, k) => {
         if (k > 0) expect(n, p.id).toBeGreaterThan(p.steps[k - 1]!);
-        expect(goalText(p, k + 1), p.id).not.toMatch(/#|NaN|undefined/);
+        expect(goalText(p, k + 1), p.id).not.toMatch(/[#{}]|NaN|undefined/);
       });
-      if (p.steps.length > 1) expect(p.goal, p.id).toContain('#');
+      expect(new Set(p.steps.map((_, k) => goalText(p, k + 1))).size, `${p.id}: every step asks for something else`).toBe(p.steps.length);
     }
   });
 
