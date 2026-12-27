@@ -33,6 +33,14 @@ export const it: Words = {
     sated_line: "Niente fame. L'Ufficio passa lo stesso",
   },
 
+  home: {
+    title: 'Metti al sicuro i tuoi record',
+    text: 'Safari svuota questa pagina dopo una settimana senza visite. Aggiungi il gioco alla schermata Home per non perdere nulla. Lì si parte da zero, quindi porta con te i progressi una volta sola: copiali qui e incollali lì.',
+    copy: 'Copia i progressi',
+    later: 'Non ora',
+    copied: 'Copiati. Ora apri il gioco dalla schermata Home, vai in Impostazioni e Progressi, e incollali lì.',
+  },
+
   page: {
     permits: 'Permessi',
     mutations: 'Mutazioni',

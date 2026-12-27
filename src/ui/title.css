@@ -56,6 +56,21 @@
   font-size: var(--text-s);
 }
 
+.home {
+  display: grid;
+  gap: var(--gap-2);
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+
+.answers .btn {
+  flex: 1 1 auto;
+}
+
 /* The modes: lines of a form, one of them stamped. */
 .modes {
   display: grid;
@@ -300,7 +315,7 @@
   .title {
     grid-template-columns: minmax(0, 27rem) minmax(0, 13rem);
     grid-template-rows: auto auto;
-    align-content: safe space-between;
+    align-content: space-between;
     justify-content: space-between;
   }
 

@@ -13,6 +13,7 @@ import { MUTATIONS } from '../sim/mutations';
 import { radiusForMass } from '../sim/rules';
 import { SEASONS, nextSeason, type Season } from '../sim/seasons';
 import { el, icon, marked, type Child } from './dom';
+import { homeHint } from './home';
 import { ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import { bar, button, tile } from './parts';
@@ -43,6 +44,10 @@ export interface Host {
   backlog(): number;
   /** Where the hole should stand. */
   seat(at: Seat): void;
+  offline(): { install: 'ask' | 'apple' | 'none' };
+  /** All progress as a text, and the page where it can be copied by hand. */
+  copyOut(): string;
+  progress(): void;
 }
 
 export const MODE_ICON: Record<ModeId, string> = { hungry: ICON.eat, sated: ICON.cup };
@@ -212,6 +217,8 @@ function files(h: Host): HTMLElement {
   return e;
 }
 
+const pitch = (h: Host): HTMLElement | null => (h.save.totals.runs === 0 && !h.left() ? el('p', 'pitch', t('title.pitch')) : null);
+
 /** One piece of news at a time, and a word of welcome for whoever is new. */
 function news(h: Host): HTMLElement | null {
   const { save } = h;
@@ -221,7 +228,8 @@ function news(h: Host): HTMLElement | null {
   if (save.world < WORLD) return say(t('title.news'));
   if (spoilt) return say(t(`title.spoilt_${spoilt}`));
   if (old > 0) return say(t('title.stamps', { n: old }));
-  return save.totals.runs === 0 && !h.left() ? el('p', 'pitch', t('title.pitch')) : null;
+  if (h.offline().install === 'apple') return homeHint(save.totals.runs, () => h.copyOut(), () => h.progress(), () => h.click()) ?? pitch(h);
+  return pitch(h);
 }
 
 let watch: ResizeObserver | null = null;

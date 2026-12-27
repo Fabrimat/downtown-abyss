@@ -769,6 +769,7 @@ export class Ui {
         else this.records();
       },
       title: back,
+      progress: () => this.progress(back),
       backlog: () => this.actions.backlog().reduce((n, g) => n + g.stamps, 0),
     });
   }

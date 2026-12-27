@@ -38,6 +38,15 @@ export const en = {
     sated_line: 'No hunger. The Department still drops by',
   },
 
+  /** For Safari on an iPhone or iPad, see src/ui/home.ts. */
+  home: {
+    title: 'Keep your records',
+    text: 'Safari clears this page after a week without a visit. Add the game to your home screen to keep everything. It starts empty there, so take your progress along once: copy it here, and paste it there.',
+    copy: 'Copy my progress',
+    later: 'Not now',
+    copied: 'Copied. Now open the game from your home screen, go to Settings and Progress, and paste it there.',
+  },
+
   /** Headings, and the links that lead there. */
   page: {
     permits: 'Permits',
