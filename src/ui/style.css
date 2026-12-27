@@ -625,7 +625,7 @@ button {
 
 .notice {
   display: grid;
-  max-width: min(17.5rem, 78vw);
+  max-width: min(20rem, 100%);
   padding: 0.4rem 0.8rem 0.45rem;
   background: var(--ledger);
   color: var(--ink);
@@ -1031,7 +1031,7 @@ button {
 
 @media (orientation: portrait) {
   .grant {
-    max-width: min(17.5rem, 78vw);
+    max-width: min(20rem, 100%);
   }
 }
 

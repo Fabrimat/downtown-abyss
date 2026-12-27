@@ -33,16 +33,24 @@ const OTHERS = ['.gulp', '.round.pause', '.round.chart', '.file', '.tally', '.no
 
 const total = (page: Page) => page.locator('.permit-total b');
 
+/** Every system has its own letters. These are wider and taller than most. */
+const BROAD = `
+  @font-face { font-family: Broad; src: local('Liberation Sans'), local('DejaVu Sans'); size-adjust: 112%; ascent-override: 105%; descent-override: 32%; }
+  :root { --font: Broad, sans-serif; }`;
+
 for (const [name, size] of [
   ['portrait', { width: 390, height: 844 }],
   ['landscape', { width: 844, height: 390 }],
   ['a small phone with larger text', { width: 360, height: 640 }],
   ['a small phone on its side with larger text', { width: 667, height: 375 }],
+  ['a small phone with larger, broad text', { width: 360, height: 640 }],
+  ['a small phone on its side with larger, broad text', { width: 667, height: 375 }],
 ] as const) {
   test(`a new stamp shows at the edge and covers nothing, ${name}`, async ({ page }) => {
     await page.setViewportSize(size);
     if (name.includes('larger')) await page.addInitScript(() => localStorage.getItem('downtown-abyss') ?? localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, settings: { bigText: true } })));
     await page.goto('./?debug&nosw&fixed=low&seed=7');
+    if (name.includes('broad')) await page.addStyleTag({ content: BROAD });
     await page.getByRole('button', { name: 'Open up' }).tap();
     await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
     // With a course set there is one more button.
