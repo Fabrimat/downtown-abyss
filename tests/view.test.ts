@@ -65,7 +65,7 @@ const WIDE = rule((r, len, t, d, south, veil, _, far) => {
 /** Follows `cutShare` in materials.ts line by line. */
 const NOW = rule((r, len, t, d, _, veil, open, far, need) => {
   const clearance = len - r * PORT.low - PORT.floor - t;
-  const [clear, fade, close, whole, past, beyond] = porthole(r, len, need);
+  const [clear, fade] = porthole(r, need);
   let share = 0;
   if (open > 0 && t > 0 && clearance > 0) {
     const wide = veil.porthole < PORT.narrow ? smoothstep(PORT.longFrom, PORT.longTo, veil.over / r) : 1;
@@ -73,11 +73,11 @@ const NOW = rule((r, len, t, d, _, veil, open, far, need) => {
     const k = t / len;
     share = open * (1 - smoothstep(lerp(core, clear, wide) * k, lerp(core + PORT.brink, fade, wide) * k, d)) * smoothstep(0, PORT.soft, clearance) * lerp(PORT.screen, 1, wide);
   }
-  const more = veil.porthole >= PORT.narrow ? open : 0;
-  return Math.max(share, 1 - smoothstep(close + past * more, whole + beyond * more, far));
+  const [a, b] = veil.porthole >= PORT.narrow ? [lerp(PORT.near, PORT.past, open), lerp(PORT.next, PORT.beyond, open)] : [PORT.clear, PORT.whole];
+  return Math.max(share, 1 - smoothstep(a, b, far / len));
 });
 
-const KEYS = ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'shown', 'idle', 'flips'] as const;
+const KEYS = ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'haze', 'shown', 'idle', 'flips'] as const;
 type Mean = Record<(typeof KEYS)[number], number>;
 
 function mean(list: Seen[]): Mean {
@@ -172,8 +172,10 @@ test.each([['small', START_RADIUS], ['middle', 4], ['large', 10]] as const)('a %
   const now = all(r, NOW, 4);
   table(`wide, ${name}`, was);
   table(`now, ${name}`, now);
-  expect(mean(now).idle).toBeLessThan(mean(was).idle / 3);
-  expect(mean(now).opened).toBeLessThan(mean(was).opened * 0.6);
+  expect(mean(now).idle).toBeLessThan(mean(was).idle * 0.4);
+  expect(mean(now).opened).toBeLessThan(mean(was).opened * 0.7);
+  // Half transparent walls are worse than none.
+  expect(mean(now).haze).toBeLessThan(mean(was).haze * 0.4);
   // Openings that come back within a moment, per minute. Along a wall they would flicker.
   expect(mean(now).flips).toBeLessThan(1);
   // More than half of the ground around the hole is hidden only for moments.

@@ -38,8 +38,7 @@ export const shared = {
   /** Direction from the camera to the hole, and how far that is. */
   uSight: { value: new Vector4(0, -1, 0, 1) },
   /** See `Port` in lens.ts. */
-  uPort: { value: new Vector4() },
-  uRoom: { value: new Vector2() },
+  uPort: { value: new Vector2() },
   /** Things that open up in front of the hole, see curtain.ts: where they stand (x, z) and how far they are open. */
   uPane: { value: Array.from({ length: MOST }, () => new Vector3()) },
   uPanes: { value: 0 },
@@ -211,11 +210,11 @@ float cutShare(){
       float wide = vSee.z < ${P.narrow} ? smoothstep(${P.longFrom}, ${P.longTo}, vSee.y / r) : 1.;
       float core = r * ${P.core} + ${P.rim}, d = length(rel - uSight.xyz * t);
       // As large in the picture at any height as it is around the hole.
-      vec2 w = mix(vec2(core, core + ${P.brink}), uPort.xy, wide) * t / uSight.w;
+      vec2 w = mix(vec2(core, core + ${P.brink}), uPort, wide) * t / uSight.w;
       share = vOpen * (1. - smoothstep(w.x, w.y, d)) * smoothstep(0., ${P.soft}, clearance) * mix(${P.screen}, 1., wide);
     }
-    vec2 room = uPort.zw + uRoom * (vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
-    share = max(share, 1. - smoothstep(room.x, room.y, length(rel)));
+    vec2 room = vUpright > .5 && vSee.z >= ${P.narrow} ? mix(vec2(${P.near}, ${P.next}), vec2(${P.past}, ${P.beyond}), vOpen) : vec2(${P.clear}, ${P.whole});
+    share = max(share, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w));
   }
   if (vUpright > .5 && r < vSee.y && vHigh > .02 && vHigh < r * 1.1 + 1.)
     share = max(share, (1. - smoothstep(.97, 1.03, length(vWPos.xz - uHole.xy) / r)) * (r > vSee.z ? .5 : 1.));
@@ -321,8 +320,7 @@ uniform float uTime;
 uniform float uCutaway;
 uniform vec3 uEye;
 uniform vec4 uSight;
-uniform vec4 uPort;
-uniform vec2 uRoom;
+uniform vec2 uPort;
 uniform vec3 uAbyss;
 uniform float uLift;
 flat varying vec3 vSee;

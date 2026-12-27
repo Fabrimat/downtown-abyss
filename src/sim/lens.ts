@@ -35,12 +35,18 @@ export const PORT = {
   /** The hole itself is always free, in a circle of so many radii and so many metres more, and `brink` metres in which that fades. */
   core: 1.04,
   rim: 0.35,
-  /** Nothing closer to the camera than this part of the way to the hole is drawn, and everything beyond the other. */
-  clear: 0.14,
-  whole: 0.24,
-  /** So much more of the way for things that are open, around a hole with a radius of 1 m that is covered completely, and less for a larger one. */
-  past: 0.2,
-  beyond: 0.36,
+  /**
+   * Nothing closer to the camera than the first part of the way to the hole is drawn, and everything
+   * beyond the second: for narrow things, for the others, and for those that are open. A tower that
+   * reaches up to the camera would fill the picture. The steps are short, because a wide one turns
+   * the whole tower into a veil.
+   */
+  clear: 0.16,
+  whole: 0.2,
+  near: 0.34,
+  next: 0.37,
+  past: 0.5,
+  beyond: 0.53,
   /**
    * Narrow things, whose `porthole` in veil.ts is below `narrow`, open only for the share `screen`, and
    * only over the hole and `brink` metres around it: many of them are the next bite. Long ones such as
@@ -58,18 +64,14 @@ export const PORT = {
   /** Nothing lower than this above the land is cut. */
   above: 0.6,
 } as const;
-/** Radius of the porthole at the hole where it is clear and where it ends, of the room around the camera where it is clear and where it ends, and how much larger that is in things that are open. */
-export type Port = [clear: number, fade: number, close: number, whole: number, past: number, beyond: number];
+/** Radius of the porthole at the hole where it is clear and where it ends. */
+export type Port = [clear: number, fade: number];
 
-/** The porthole for a hole of radius `r`, seen from `dist` metres away. `need` is 0 when it only peeps out behind a corner, and 1 when it is covered completely. */
-export function porthole(r: number, dist: number, need: number, out: Port = [0, 0, 0, 0, 0, 0]): Port {
+/** The porthole for a hole of radius `r`. `need` is 0 when it only peeps out behind a corner, and 1 when it is covered completely. */
+export function porthole(r: number, need: number, out: Port = [0, 0]): Port {
   const less = need / Math.sqrt(Math.max(1, r));
   out[0] = r * PORT.core + PORT.rim + (PORT.ground - PORT.rim) * less;
   out[1] = out[0] + lerp(PORT.brink, PORT.fade, need);
-  out[2] = dist * PORT.clear;
-  out[3] = dist * PORT.whole;
-  out[4] = dist * PORT.past * less;
-  out[5] = dist * PORT.beyond * less;
   return out;
 }
 

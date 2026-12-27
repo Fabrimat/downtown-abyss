@@ -163,6 +163,8 @@ export interface Seen {
   walled: number;
   /** Share of the picture where something is cut open, share of the walk with any of that, and the same while nothing covered the hole. */
   opened: number;
+  /** Share of the picture behind something that is neither there nor gone. */
+  haze: number;
   shown: number;
   idle: number;
   /** Times per minute that the curtain opens a thing again less than two seconds after it was closed. */
@@ -192,7 +194,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
   const hole = { x: x0, z: z0, r, vx: 0, vz: 0 };
   lens.cut(hole);
   lens.follow(hole, 0, aspect);
-  const out: Seen = { walk: walk.name, hole: 0, ring: 0, lost: 0, inside: 0, within: 0, sliced: 0, walled: 0, opened: 0, shown: 0, idle: 0, flips: 0, pace: 0, jolt: 0, nod: 0, steps: 0, worst: { x: 0, z: 0, hidden: -1 } };
+  const out: Seen = { walk: walk.name, hole: 0, ring: 0, lost: 0, inside: 0, within: 0, sliced: 0, walled: 0, opened: 0, haze: 0, shown: 0, idle: 0, flips: 0, pace: 0, jolt: 0, nod: 0, steps: 0, worst: { x: 0, z: 0, hidden: -1 } };
   let things: Thing[] = [];
   let gathered: [number, number] = [Infinity, 0];
   let next = 0;
@@ -258,6 +260,20 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
       return [light, first, cut];
     };
     const depth = lens.dist * 0.12;
+    /** Is there half a wall in front of the first solid thing? */
+    const veiled = (to: Vector3): boolean => {
+      const hits: [m: number, cut: number][] = [];
+      for (const t of things) {
+        cast(t, eye, to, false, (m) => {
+          if (m < 0.12 || m > 0.9999) return;
+          q.copy(eye).lerp(to, m);
+          hits.push([m, rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o) }, at)]);
+        });
+      }
+      hits.sort((a, b) => a[0] - b[0]);
+      const first = hits.find((h) => h[1] < 0.9);
+      return first !== undefined && first[1] > 0.1;
+    };
     const target = new Vector3();
     /** Depth in front of the camera, and whether it is in the picture. */
     const half = Math.tan((lens.fov * Math.PI) / 360);
@@ -327,6 +343,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
         const [, first, cut] = look(target, 0.12);
         out.opened += cut / 49;
         if (cut > 0.3) any = true;
+        if (veiled(target)) out.haze += 1 / 49;
         nearest = Math.min(nearest, first);
         if (first < 0.5) close++;
       }
@@ -343,7 +360,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
       if (nearest < 0.3) out.inside++;
     }
   }
-  for (const k of ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'shown', 'idle'] as const) out[k] /= out.steps;
+  for (const k of ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'haze', 'shown', 'idle'] as const) out[k] /= out.steps;
   out.flips /= total / speed / 60;
   return out;
 }
