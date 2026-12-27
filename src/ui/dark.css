@@ -40,7 +40,6 @@
     .tab[aria-selected='true']:not(.binder-tabs .tab, .mode-tabs .tab),
     .offer,
     .copy.c2,
-    .more,
     .records li:first-child,
     .card.look.on small,
     .sticker.t4,
@@ -49,7 +48,6 @@
     .in-autumn .seal,
     .in-spring .seal,
     .seal:is(.plain, .bronze, .silver, .gold, .great),
-    .dots i:is(.plain, .bronze, .silver, .gold, .great),
     .map-swatch:is(.event, .meal, .civic, .you)
   ) {
   --ink: var(--day-ink);
@@ -76,7 +74,6 @@
     .options .set small,
     .tile[aria-checked='true'] small,
     .offer,
-    .more,
     .records li:first-child,
     .card.look.on small,
     .file[data-alarm='2'] .case-state,
@@ -86,4 +83,9 @@
     .map-swatch:is(.event, .meal, .civic)
   ) {
   color: var(--ink);
+}
+
+/* What is said about a card is large and always there: a slip from the folder, so that yellow is left for what matters. */
+:root.dark .more {
+  background: var(--manila);
 }

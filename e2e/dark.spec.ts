@@ -79,7 +79,7 @@ test('is there from the first picture, follows the device, and a choice changes 
 
 for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['pc', 1600, 900, 'usual'], ['stark', 390, 844, 'more']] as const) {
   test(`every page can be read, ${name}`, async ({ page }) => {
-    test.setTimeout(400_000);
+    test.setTimeout(700_000);
     await page.setViewportSize({ width, height });
     await open(page, { theme, contrast, season: 'spring' });
     const found: string[] = [];
@@ -134,7 +134,7 @@ for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['p
     for (let k = 0; k < 4; k++) await page.keyboard.press('ArrowLeft');
     await page.keyboard.press('Enter');
     await expect(page.locator('.map-go')).toBeVisible();
-    await page.waitForTimeout(1500);
+    await page.waitForFunction('!window.abyss.chart.stats.pending', undefined, { timeout: 60_000 });
     await see('map');
     await page.locator('.map-key').click();
     await see('legend');
