@@ -114,7 +114,7 @@ export const SHORE: Record<Key, (g: Geo) => void> = {
       g.box(0, 0, z, 2.7, 0.24, 0.4, WOOD);
       for (const s of [-1, 1]) g.limb(s * 1.25, 0.1, z, s * 1.12, 1.55, z, 0.12, WOOD, 0.1);
     }
-    g.box(0, 0.24, -0.3, 0.26, 0.6, 4, DARK).hull(0.75, 2.6, 1.5, -3.2, 0.8, 3.4, WHITE, T, PLANK).box(0, 2.25, 0.2, 1.5, 1, 1.9, CREAM, 0, 0, 0.88).box(0, 2.55, 0.25, 1.52, 0.42, 1.76, GLASS, 0, 0, 0.94).box(0, 3.25, 0.2, 1.65, 0.12, 2.1, WHITE, T);
+    g.box(0, 0.24, -0.3, 0.26, 0.6, 4, DARK).hull(0.75, 2.6, 1.5, -3.2, 0.8, 3.4, WHITE, T, PLANK).box(0, 2.25, 0.2, 1.5, 1, 1.9, CREAM, 0, 0, 0.88).box(0, 2.55, 0.27, 1.52,0.42, 1.76, GLASS, 0, 0, 0.94).box(0, 3.25, 0.2, 1.65, 0.12, 2.1, WHITE, T);
     g.box(0, 2.25, -1.9, 1.7, 0.2, 0.4, WOOD).box(0, 1.5, -3.1, 0.4, 1.1, 0.5, DARK).box(0.45, 3.37, -0.4, 0.1, 0.4, 0.1, DARK);
   },
   parasol: (g) => {
@@ -127,7 +127,7 @@ export const SHORE: Record<Key, (g: Geo) => void> = {
       plate(g, at(k + 1, 1.78), at(k, 1.78), at(k, 1.95), at(k + 1, 1.95), hex, tint);
     }
   },
-  towel: (g) => void g.box(0, 0, 0, 1, 0.05, 2, WHITE, T).box(0, 0, 0.5, 1.05, 0.075, 0.24, CREAM).box(0, 0, 0, 1.05, 0.075, 0.24, CREAM).box(0, 0.05, -0.78, 0.7, 0.075, 0.34, CREAM, 0, 0, 0.8),
+  towel: (g) => void g.box(0, 0, 0, 1, 0.03, 2, WHITE, T).box(0, 0, 0.5, 1.05, 0.055, 0.24, CREAM).box(0, 0, 0, 1.05, 0.055, 0.24, CREAM).box(0, 0.03, -0.78, 0.7, 0.11,0.34, CREAM, 0, 0, 0.8),
   // Whoever sits in it looks at +z.
   deckchair: (g) => {
     for (const s of [-1, 1]) g.limb(s * 0.42, 0, 0.68, s * 0.42, 0.98, -0.66, 0.055, WOOD, 0.055).limb(s * 0.36, 0, -0.62, s * 0.36, 0.52, 0.5, 0.055, WOOD, 0.055);
@@ -190,7 +190,7 @@ export const SHORE: Record<Key, (g: Geo) => void> = {
   },
   surfboards: (g) => {
     for (const x of [-0.95, 0.95]) g.box(x, 0, -0.12, 0.1, 1.1, 0.12, WOOD);
-    g.box(0, 1, -0.12, 2, 0.12, 0.14, WOOD).box(0, 0, 0, 2.06, 0.08, 0.7, PLANK);
+    g.box(0, 1, -0.12, 2, 0.12, 0.14, WOOD).box(0, 0, 0, 2.06, 0.14, 0.7, PLANK);
     for (const [x, h, hex, tint, line] of [[-0.62, 1.3, WHITE, T, CREAM], [0, 1.4, CREAM, 0, RED], [0.62, 1.22, YELLOW, 0, 0x2f7fa8]] as const) g.ball(x, h * 0.85, 0.12, 0.35, h, 0.12, hex, tint).box(x, h * 0.25, 0.12, 0.1, h * 1.2, 0.25, line);
   },
   beachball: (g) => {

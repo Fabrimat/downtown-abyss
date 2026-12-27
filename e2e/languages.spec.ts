@@ -2,7 +2,7 @@
  * Every page in Italian and in a language that is longer than most, on small screens with larger
  * text: nothing may be cut off and no buttons may lie on each other. And how a language is chosen.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { EARLY } from '../src/lang/early';
 import { it as italian } from '../src/lang/it';
 import { PERMITS } from '../src/permits';
@@ -63,8 +63,11 @@ function trouble(width: number): string[] {
       const b = a.getBoundingClientRect();
       const paper = s.backgroundColor !== 'rgba(0, 0, 0, 0)' || a.tagName === 'BUTTON';
       if ((paper || s.overflowX !== 'visible') && (r.left < b.left - 1 || r.right > b.right + 1)) out.add(`too wide for ${name(a)}: ${text}`);
-      // Whatever is further down a page that scrolls is not lost.
-      if (s.overflowY === 'auto' || s.overflowY === 'scroll') break;
+      // Whatever is further down a page that scrolls is not lost. Above its top nobody gets to.
+      if (s.overflowY === 'auto' || s.overflowY === 'scroll') {
+        if (r.top - b.top + a.scrollTop < -5) out.add(`out of reach in ${name(a)}: ${text}`);
+        break;
+      }
       // Letters may stand a little out of a tight line.
       if ((paper || s.overflowY === 'hidden') && (r.top < b.top - 5 || r.bottom > b.bottom + 5)) out.add(`too high for ${name(a)}: ${text}`);
       if (s.position === 'fixed') break;
@@ -105,9 +108,19 @@ function trouble(width: number): string[] {
 
 const act = (page: Page, run: (a: Hook) => unknown): Promise<unknown> => page.evaluate(`void (${run.toString()})(window.abyss)`);
 
+let last = '';
+test.afterEach(({ browserName }, info) => {
+  if (info.status === 'timedOut') console.log(`${browserName}: the last page looked at was "${last}"`);
+});
+
+/** The letters of some systems are this much wider than those of others. */
+const WIDE = `@font-face { font-family: Wide; src: local('Liberation Sans'), local('Arial'), local('DejaVu Sans'); size-adjust: 110%; }
+  :root { --font: Wide, sans-serif !important; }`;
+
 for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
   for (const lang of ['it', 'xx']) {
-    test(`no text is cut off at ${width}x${height}, ${lang}`, async ({ browser }) => {
+    /** Opens the game there and does something. Every page it looks at must be in order. */
+    const inspect = async (browser: Browser, run: (page: Page, look: (where: string) => Promise<void>) => Promise<void>): Promise<void> => {
       test.setTimeout(400_000);
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
       const page = await context.newPage();
@@ -116,8 +129,10 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), SAVE);
       await page.goto(`./?debug&nosw&fixed=low&seed=7&mass=900&lang=${lang}`);
       await expect(page.locator('html')).toHaveAttribute('lang', lang === 'xx' ? 'en-XA' : lang);
+      if (lang === 'xx') await page.addStyleTag({ content: WIDE });
       const found: string[] = [];
       const look = async (where: string): Promise<void> => {
+        last = where;
         await page.evaluate(() => {
           // A slip that has just been made still stands beside the screen.
           for (const a of document.getAnimations()) if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
@@ -125,6 +140,13 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
         for (const line of await page.evaluate(trouble, width)) found.push(`${where}: ${line}`);
         if (process.env['SHOTS']) await page.screenshot({ path: `shots/lang-${lang}-${width}-${where}.png` });
       };
+      await run(page, look);
+      expect(errors).toEqual([]);
+      expect(found).toEqual([]);
+      await context.close();
+    };
+
+    test(`no text is cut off on the pages at ${width}x${height}, ${lang}`, ({ browser }) => inspect(browser, async (page, look) => {
       const back = page.locator('header .back');
       const links = page.locator('.title .links .link');
       await expect(links).toHaveCount(5);
@@ -142,9 +164,9 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.locator('.links.start .link').last().tap();
       await look('question');
       await page.locator('.slip .primary').tap();
-      await back.tap();
-      await back.tap();
+    }));
 
+    test(`no text is cut off in a run at ${width}x${height}, ${lang}`, ({ browser }) => inspect(browser, async (page, look) => {
       await page.locator('.title .primary').tap();
       await expect.poll(() => page.evaluate(() => window.abyss.mode)).toBe('play');
       await page.waitForTimeout(500);
@@ -181,8 +203,11 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await expect(page.locator('.map')).toBeVisible();
       await look('map');
       await page.touchscreen.tap(width * 0.3, height * 0.3);
+      // A slow machine hands the tap over late. If the legend is open by then, the tap only closes it.
+      await expect(page.locator('.map-go')).toBeVisible();
       await look('map-course');
-      await page.locator('.map-key').tap();
+      await page.locator('.map-key').dispatchEvent('click');
+      await expect(page.locator('.map-legend')).toBeVisible();
       await look('legend');
       await page.locator('.map-legend .round').tap();
       await page.locator('.map-go').tap();
@@ -218,6 +243,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       // The page is closed and opened again: the run is still there.
       await page.reload();
       await expect(page.locator('.left')).toBeVisible();
+      if (lang === 'xx') await page.addStyleTag({ content: WIDE });
       await look('left');
       await page.locator('.left + .links .link').tap();
       await expect(page.locator('.slip')).toBeVisible();
@@ -232,10 +258,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.evaluate(() => window.abyss.view.renderer.getContext().getExtension('WEBGL_lose_context')!.loseContext());
       await expect(page.getByRole('alert')).toBeVisible();
       await look('gone');
-      expect(errors).toEqual([]);
-      expect(found).toEqual([]);
-      await context.close();
-    });
+    }));
   }
 }
 
