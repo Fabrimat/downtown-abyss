@@ -9,7 +9,7 @@ What is planned, in this order. Every stage ends with something that can be play
 | 3 | A new world: curved streets, districts with shapes of their own, rivers, lakes and sea, hills and mountains, curved railways | Done |
 | 4 | Buses that run a line and serve their stops, traffic lights that stop working once swallowed | Next |
 | 5 | Many more mutations, with rarities, upgrades and a collection | In progress |
-| 6 | New sounds and music | In progress |
+| 6 | New sounds and music, and everything offline after one visit | Done |
 | 7 | Seasons: every run begins in the next one | Prototype |
 | 8 | Harbour and shores: ports, a fishing village, a marina, beaches | Planned |
 | 9 | Trains and stations: working switches, branches, tunnels, several kinds of trains, from a halt to a terminal | Planned |

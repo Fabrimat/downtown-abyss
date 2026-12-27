@@ -11,6 +11,8 @@ export const WORLD = 2;
 export interface Settings {
   sound: number;
   music: number;
+  /** The city around: traffic, wind, water, birds. */
+  ambience: number;
   haptics: boolean;
   shake: boolean;
   /** Follow the system preference, or force it. */
@@ -63,7 +65,7 @@ export interface Save {
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, haptics: true, shake: true, motion: 'auto', marks: true, quality: 'auto', bigText: false, hunger: true, city: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, quality: 'auto', bigText: false, hunger: true, city: '' },
     records: [],
     relaxed: [],
     totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
@@ -115,6 +117,8 @@ export function parseSave(raw: string | null): Save {
   d.settings = {
     sound: num(s['sound'], d.settings.sound, 0, 1),
     music: num(s['music'], d.settings.music, 0, 1),
+    // Used to be part of the effects: whoever had silenced those does not want to hear the city now.
+    ambience: num(s['ambience'], s['sound'] === 0 ? 0 : d.settings.ambience, 0, 1),
     haptics: bool(s['haptics'], d.settings.haptics),
     shake: bool(s['shake'], d.settings.shake),
     motion: oneOf(s['motion'], ['auto', 'reduced', 'full'], 'auto'),

@@ -282,6 +282,12 @@ button {
 
 .line b {
   display: block;
+  padding-top: 0.6rem;
+}
+
+.line b + small {
+  display: block;
+  padding-bottom: 0.6rem;
 }
 
 /* Nothing but the cards matters while choosing. */

@@ -160,3 +160,10 @@ vite.config.ts.timestamp-*
 test-results/
 playwright-report/
 shots/
+
+# Python
+__pycache__/
+
+# Recordings the sounds are made from
+tools/sound/clips/
+tools/sound/instruments/

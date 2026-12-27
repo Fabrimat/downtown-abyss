@@ -26,11 +26,26 @@ export interface Actions {
   settings(s: Settings): void;
   look(id: string): void;
   click(): void;
+  back(): void;
+  /** A volume was moved. */
+  slide(): void;
   /** Switches to the new version now. */
   update(): void;
   /** Looks for a new version. */
   check(): Promise<Found>;
   updateReady(): boolean;
+  offline(): OfflineInfo;
+  /** Asks the browser to install the game. */
+  install(): void;
+}
+
+export interface OfflineInfo {
+  text: string;
+  /** Another attempt makes sense. */
+  retry: boolean;
+  /** Sounds that could not be loaded. */
+  silent: readonly string[];
+  install: 'ask' | 'apple' | 'none';
 }
 
 export interface OverInfo {
@@ -635,7 +650,7 @@ export class Ui {
     b.type = 'button';
     b.setAttribute('aria-label', 'Back');
     b.addEventListener('click', () => {
-      this.actions.click();
+      this.actions.back();
       back();
     });
     return el('header', '', b, el('h2', '', lettering(text)));
@@ -708,7 +723,7 @@ export class Ui {
       l.htmlFor = id;
       form.append(el('div', 'line', el('div', '', l, note ? el('small', '', note) : null), control));
     };
-    const slider = (label: string, key: 'sound' | 'music'): void => {
+    const slider = (label: string, key: 'sound' | 'music' | 'ambience', note = ''): void => {
       const i = el('input');
       i.type = 'range';
       i.min = '0';
@@ -718,8 +733,9 @@ export class Ui {
       i.addEventListener('input', () => {
         s[key] = Number(i.value) / 100;
         commit();
+        this.actions.slide();
       });
-      line(label, i);
+      line(label, i, note);
     };
     const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'bigText' | 'hunger', note = ''): void => line(label, this.toggle(key, commit), note);
     toggle('Hunger', 'hunger', 'Off for a relaxed run: you never starve and nobody fills you in. Applies to the next run');
@@ -737,8 +753,9 @@ export class Ui {
       });
       line(label, i, note);
     };
-    slider('Sound', 'sound');
+    slider('Effects', 'sound');
     slider('Music', 'music');
+    slider('Ambience', 'ambience', 'Traffic, wind, water, birds');
     if ('vibrate' in navigator) toggle('Vibration', 'haptics');
     toggle('Screen shake', 'shake');
     choice('Motion', s.motion, [['auto', 'Same as device'], ['reduced', 'Reduced'], ['full', 'Full']], (v) => (s.motion = v), 'Reduced also stops shaking and bobbing');
@@ -765,8 +782,32 @@ export class Ui {
           r === 'failed' ? `Could not reach the host. This is ${BUILD_LABEL}` : r === 'current' ? `Up to date. This is ${BUILD_LABEL}` : 'New version found. It starts as soon as this run is over';
       });
     });
-    form.append(el('div', 'line', el('div', '', el('b', '', 'Version'), state), look));
+    form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', 'Version'), state), look));
     this.open('sheet', back, this.header('Settings', back), form);
+  }
+
+  /** Brings the lines about playing offline up to date while the settings are open. */
+  offlineChanged: () => void = () => undefined;
+
+  private offlineLines(): HTMLElement[] {
+    const state = el('small');
+    state.setAttribute('role', 'status');
+    const retry = this.button('Try again', 'link', () => {
+      void this.actions.check().then(() => this.offlineChanged());
+    });
+    const note = el('small');
+    const install = this.button('Install', 'link', () => this.actions.install());
+    const lines = [el('div', 'line', el('div', '', el('b', '', 'Offline play'), state), retry), el('div', 'line', el('div', '', el('b', '', 'Install the game'), note), install)];
+    this.offlineChanged = () => {
+      const { text, retry: again, silent, install: way } = this.actions.offline();
+      state.textContent = silent.length ? `${text}. Could not load: ${silent.join(', ')}. The next run tries again` : text;
+      retry.hidden = !again;
+      note.textContent = way === 'apple' ? 'Tap Share, then Add to Home Screen. In the browser, a week without a visit can delete your records' : 'It gets an icon and a window of its own';
+      install.hidden = way !== 'ask';
+      lines[1]!.hidden = way === 'none';
+    };
+    this.offlineChanged();
+    return lines;
   }
 
   paused(): void {

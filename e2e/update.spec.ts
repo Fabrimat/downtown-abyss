@@ -1,14 +1,15 @@
 /**
  * New versions have to reach players by themselves. Real builds are served one after the
- * other from one address, by a host that says nothing about caching.
+ * other from one address, by a host that says nothing about caching. And whatever happens
+ * on the way, the game has to go on without a connection.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 /** The game lives in a folder of its host, not at the top. Everything outside is missing. */
 const BASE = '/downtown-abyss/';
@@ -18,8 +19,12 @@ let work = '';
 let server: Server;
 let home = '';
 /** What the host does with a request, instead of just answering it. */
-let trouble: (path: string) => 'fail' | 'cut' | 'page' | number | string | undefined = () => undefined;
+let trouble: (path: string) => 'fail' | 'cut' | 'page' | 'damaged' | number | string | undefined = () => undefined;
 let current = '';
+/** The host is gone. Browsers told to be offline still let their own requests for the worker through. */
+let down = false;
+/** Everything the host has been asked for. */
+const asked: string[] = [];
 
 const folder = (name: string): string => join(work, name);
 const serve = (name: string): void => void (current = folder(name));
@@ -38,15 +43,19 @@ test.beforeAll(async () => {
     const full = decodeURIComponent(new URL(req.url!, 'http://x').pathname);
     if (!full.startsWith(BASE)) return void res.writeHead(404).end();
     const path = full.slice(BASE.length - 1);
+    asked.push(path);
+    if (down) return void req.socket.destroy();
     const answer = async (): Promise<void> => {
       let from = current;
       const t = trouble(path);
       if (typeof t === 'number') await new Promise((r) => setTimeout(r, t));
       else if (t === 'fail') return void res.writeHead(500).end();
-      else if (t && t !== 'cut' && t !== 'page') from = folder(t);
+      else if (t && t !== 'cut' && t !== 'page' && t !== 'damaged') from = folder(t);
       const file = join(from, path === '/' || t === 'page' ? 'index.html' : path);
       if (!existsSync(file)) return void res.writeHead(404).end();
       const body = readFileSync(file);
+      // The right length, and nonsense in the second half.
+      if (t === 'damaged') body.fill(0, body.length >> 1);
       // An old date and nothing else: browsers may keep such files for days.
       res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'text/plain', 'content-length': body.length, 'last-modified': 'Mon, 01 Jan 2024 00:00:00 GMT' });
       if (t !== 'cut') return void res.end(body);
@@ -66,6 +75,7 @@ test.afterAll(() => {
 });
 
 test.beforeEach(() => {
+  down = false;
   trouble = () => undefined;
 });
 
@@ -246,7 +256,204 @@ test('half an upload is not mixed with old files', async ({ page }) => {
   await becomes(page, 'beta');
 });
 
-test('a host that keeps handing out an old page causes one reload, not a loop', async ({ browser }) => {
+interface Hook {
+  mode: string;
+  game: { time: number };
+  sound: { ready: string[]; started: number };
+  setLook(id: string): void;
+  useAutoplayer(): void;
+  advance(seconds: number, dt?: number, draw?: boolean): void;
+}
+const read = <T>(page: Page, f: (a: Hook) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.abyss)`);
+const offlineLine = (page: Page) => page.locator('.line', { hasText: 'Offline play' });
+
+/** Opens the game without a connection, uses all of it for a while, and loads it again. */
+async function withoutConnection(context: BrowserContext, name: string): Promise<void> {
+  await context.setOffline(true);
+  down = true;
+  const before = asked.length;
+  const failed: string[] = [];
+  const outside: string[] = [];
+  const errors: string[] = [];
+  const page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('requestfailed', (r) => failed.push(r.url()));
+  page.on('response', (r) => {
+    if (/^https?:/.test(r.url()) && !r.fromServiceWorker()) outside.push(r.url());
+  });
+  await page.goto(`${home}?debug&seed=7&fixed=low`);
+  for (const again of [false, true]) {
+    if (again) await page.reload();
+    expect(await running(page)).toBe(buildOf(name));
+    await play(page);
+    await expect.poll(() => read(page, (a) => a.sound.ready.length), { timeout: 60_000 }).toBe(3);
+    await read(page, (a) => a.useAutoplayer());
+    const from = await read(page, (a) => ({ time: a.game.time, started: a.sound.started }));
+    await read(page, (a) => a.advance(20, 1 / 30, false));
+    await expect.poll(() => read(page, (a) => a.game.time), { timeout: 60_000 }).toBeGreaterThan(from.time + 21);
+    await expect.poll(() => read(page, (a) => a.sound.started)).toBeGreaterThan(from.started);
+    await page.getByRole('button', { name: 'City map' }).tap();
+    await expect.poll(() => read(page, (a) => a.mode)).toBe('map');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+    await page.getByRole('button', { name: 'Pause' }).tap();
+    await page.getByRole('button', { name: 'Settings' }).tap();
+    await expect(offlineLine(page)).toContainText('Ready to play offline');
+    await expect(offlineLine(page)).not.toContainText('Could not load');
+  }
+  expect(errors).toEqual([]);
+  // The browser may look for a new version, and nothing else may even try.
+  expect(failed.filter((u) => !u.endsWith('/sw.js'))).toEqual([]);
+  expect(outside).toEqual([]);
+  expect(asked.slice(before).filter((p) => p !== '/sw.js')).toEqual([]);
+  await page.close();
+  down = false;
+  await context.setOffline(false);
+}
+
+/** Somebody with a history: records, a look that had to be earned, settings of their own. */
+async function history(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('downtown-abyss')) return;
+    const swallowed = { vehicles: 80 };
+    localStorage.setItem('downtown-abyss', JSON.stringify({ taught: true, look: 'basement', totals: { runs: 3, swallowed }, settings: { sound: 0.3, ambience: 0.15, quality: 'low' }, records: [{ score: 4321, time: 60, radius: 2, city: 'Gravelton' }] }));
+  });
+}
+const HISTORY = { look: 'basement', settings: { sound: 0.3, ambience: 0.15 } };
+
+test('after one visit everything works without a connection', async ({ page, context }) => {
+  test.setTimeout(400_000);
+  serve('alpha');
+  await history(page);
+  await page.goto(home);
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  await expect(offlineLine(page)).toContainText('Ready to play offline', { timeout: 40_000 });
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeHidden();
+  const have = await page.evaluate(async () => {
+    const [name] = await caches.keys();
+    return (await (await caches.open(name!)).keys()).map((r) => new URL(r.url).pathname);
+  });
+  const built = readdirSync(folder('alpha'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(folder('alpha').length + 1).replaceAll('\\', '/'));
+  const wanted = built.filter((f) => f !== 'sw.js' && f !== 'version.json').map((f) => BASE + (f === 'index.html' ? '' : f));
+  expect(have.sort()).toEqual(wanted.sort());
+  await page.close();
+  await withoutConnection(context, 'alpha');
+  const after = await context.newPage();
+  await after.goto(home);
+  const now = await saved(after);
+  expect(now).toMatchObject(HISTORY);
+  // The runs that were cut off have been filed as well.
+  expect(now.records.map((r) => r.score)).toContain(4321);
+  // Papers can be read offline too, and are not mistaken for the game.
+  await context.setOffline(true);
+  await after.goto(`${home}licences.txt`);
+  await expect(after.getByText('three.js, https://threejs.org')).toBeVisible();
+});
+
+test('an update that was cut off leaves the old version to play offline', async ({ page, context }) => {
+  test.setTimeout(400_000);
+  await history(page);
+  await install(page, 'alpha');
+  serve('beta');
+  trouble = (p) => (p.endsWith('.js') && p.includes('assets') ? 'cut' : undefined);
+  await page.reload();
+  await expect.poll(() => asked.filter((p) => p.includes('assets') && p.endsWith('.js')).length).toBeGreaterThan(1);
+  await quiet(page);
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  await expect(offlineLine(page)).toContainText('Ready to play offline');
+  await page.close();
+  await withoutConnection(context, 'alpha');
+  trouble = () => undefined;
+  const after = await context.newPage();
+  await after.goto(home);
+  await becomes(after, 'beta');
+  expect(await saved(after)).toMatchObject(HISTORY);
+  expect(await caches_(after)).toBe(1);
+});
+
+test('an update only fetches what is new', async ({ page }) => {
+  await install(page, 'alpha');
+  serve('beta');
+  const before = asked.length;
+  await page.goto(home);
+  await becomes(page, 'beta');
+  const fetched = asked.slice(before);
+  expect(fetched.some((p) => p.endsWith('.js') && p.includes('assets'))).toBe(true);
+  expect(fetched.filter((p) => p.endsWith('.bin'))).toEqual([]);
+  await version(page);
+  await expect(offlineLine(page)).toContainText('Ready to play offline');
+});
+
+test('a first download that fails says so, does not stop the game, and can be repeated', async ({ page }) => {
+  serve('alpha');
+  trouble = (p) => (p.includes('music') ? 'fail' : undefined);
+  await page.goto(`${home}?debug&seed=7&fixed=low`);
+  await version(page);
+  await expect(offlineLine(page)).toContainText('Not saved for offline play. The host did not send every file');
+  expect(await caches_(page)).toBe(0);
+  await page.getByRole('button', { name: 'Back' }).tap();
+  await play(page);
+  await expect.poll(() => read(page, (a) => [...a.sound.ready])).toEqual(['effects', 'places']);
+  await page.getByRole('button', { name: 'Pause' }).tap();
+  await version(page);
+  await expect(offlineLine(page)).toContainText('Could not load: music');
+  trouble = () => undefined;
+  await page.getByRole('button', { name: 'Try again' }).tap();
+  await expect(offlineLine(page)).toContainText('Ready to play offline', { timeout: 40_000 });
+  await page.getByRole('button', { name: 'Back' }).tap();
+  await page.getByRole('button', { name: 'Keep eating' }).tap();
+  await expect.poll(() => read(page, (a) => a.sound.ready.length), { timeout: 40_000 }).toBe(3);
+});
+
+test('a damaged file is never kept, and one that got damaged is fetched again', async ({ page }) => {
+  serve('alpha');
+  trouble = (p) => (p.includes('music') ? 'damaged' : undefined);
+  await page.goto(home);
+  await version(page);
+  await expect(offlineLine(page)).toContainText('Not saved for offline play. The host did not send every file');
+  expect(await caches_(page)).toBe(0);
+  // Without a connection there is nothing to be sure about.
+  down = true;
+  await page.getByRole('button', { name: 'Check for updates' }).tap();
+  await expect(page.getByText('Could not reach the host')).toBeVisible();
+  down = false;
+  trouble = () => undefined;
+  await page.getByRole('button', { name: 'Try again' }).tap();
+  await expect(offlineLine(page)).toContainText('Ready to play offline', { timeout: 40_000 });
+  const zeros = (): Promise<number> => page.evaluate(async () => {
+    const cache = await caches.open((await caches.keys())[0]!);
+    const r = (await cache.keys()).find((k) => k.url.includes('music'))!;
+    return new Uint8Array(await (await cache.match(r))!.arrayBuffer()).slice(-1000).filter((b) => b === 0).length;
+  });
+  expect(await zeros()).toBeLessThan(900);
+  await page.evaluate(async () => {
+    const cache = await caches.open((await caches.keys())[0]!);
+    const r = (await cache.keys()).find((k) => k.url.includes('music'))!;
+    await cache.put(r, new Response(new Uint8Array(5000)));
+  });
+  expect(await zeros()).toBe(1000);
+  await page.reload();
+  await expect.poll(zeros, { timeout: 40_000 }).toBeLessThan(900);
+});
+
+test('a copy that has lost a file is mended', async ({ page }) => {
+  await install(page, 'alpha');
+  const music = (): Promise<number> => page.evaluate(async () => {
+    const cache = await caches.open((await caches.keys())[0]!);
+    return (await cache.keys()).filter((r) => r.url.includes('music')).length;
+  });
+  await page.evaluate(async () => {
+    const cache = await caches.open((await caches.keys())[0]!);
+    for (const r of await cache.keys()) if (r.url.includes('music')) await cache.delete(r);
+  });
+  expect(await music()).toBe(0);
+  await page.reload();
+  await expect.poll(music).toBe(1);
+  await version(page);
+  await expect(offlineLine(page)).toContainText('Ready to play offline');
+});
+
+test('a host that keeps handing out an old page causes one reload, not a loop',async ({ browser }) => {
   // No worker here, as on a plain HTTP address.
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();

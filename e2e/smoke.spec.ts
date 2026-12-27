@@ -95,6 +95,24 @@ test('keyboard: arrows move, space gulps, escape pauses', async ({ page }) => {
   await expect.poll(() => read(page, (a) => a.game.time)).toBeGreaterThan(time);
 });
 
+test('the sounds arrive after the start and are played, and the volumes are remembered', async ({ page }) => {
+  await start(page);
+  const sound = (): Promise<{ ready: string[]; started: number }> => page.evaluate(() => {
+    const { sound } = (window as never as { abyss: { sound: { ready: string[]; started: number } } }).abyss;
+    return { ready: [...sound.ready], started: sound.started };
+  });
+  await expect.poll(async () => (await sound()).ready, { timeout: 60_000 }).toEqual(['effects', 'places', 'music']);
+  const before = (await sound()).started;
+  await page.keyboard.press('Space');
+  await expect.poll(async () => (await sound()).started).toBeGreaterThan(before);
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  for (const [name, value] of [['Effects', '30'], ['Music', '0'], ['Ambience', '85']] as const) await page.getByLabel(name).fill(value);
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  for (const [name, value] of [['Effects', '30'], ['Music', '0'], ['Ambience', '85']] as const) await expect(page.getByLabel(name)).toHaveValue(value);
+});
+
 test('hiding the tab pauses the run', async ({ page }) => {
   await start(page);
   await page.evaluate(() => {
@@ -260,7 +278,45 @@ test('settings are kept', async ({ page }) => {
   await expect(page.getByLabel('Larger text')).toBeChecked();
 });
 
-test('a lost graphics context comes back', async ({ page }) => {
+test('the game offers to be installed, where the browser can do it', async ({ page }) => {
+  const line = page.locator('.line', { hasText: 'Install the game' });
+  await page.goto('./?debug&nosw&fixed=low&seed=7');
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  // What browsers send when they are ready for it.
+  await page.evaluate(() => {
+    const offer = Object.assign(new Event('beforeinstallprompt', { cancelable: true }), {
+      prompt: () => {
+        document.body.dataset['asked'] = 'yes';
+        return Promise.resolve();
+      },
+      userChoice: Promise.resolve({ outcome: 'accepted' }),
+    });
+    window.dispatchEvent(offer);
+    document.body.dataset['kept'] = String(offer.defaultPrevented);
+  });
+  expect(await page.evaluate(() => document.body.dataset['kept'])).toBe('true');
+  await line.getByRole('button', { name: 'Install' }).tap();
+  await expect(line).toBeHidden();
+  expect(await page.evaluate(() => document.body.dataset['asked'])).toBe('yes');
+});
+
+test.describe('on an iPhone', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1' });
+  test('the settings say how to install the game, unless it is installed', async ({ page }) => {
+    const line = page.locator('.line', { hasText: 'Install the game' });
+    await page.goto('./?debug&nosw&fixed=low&seed=7');
+    await page.getByRole('button', { name: 'Settings' }).tap();
+    await expect(line).toContainText('Tap Share, then Add to Home Screen');
+    await expect(line.getByRole('button')).toBeHidden();
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { get: () => true }));
+    await page.reload();
+    await page.getByRole('button', { name: 'Settings' }).tap();
+    await expect(page.getByText('Offline play')).toBeVisible();
+    await expect(line).toBeHidden();
+  });
+});
+
+test('a lost graphics context comes back',async ({ page }) => {
   await start(page);
   await page.evaluate(() => {
     const gl = (window as never as { abyss: Hook }).abyss.view.renderer.getContext();
@@ -282,13 +338,15 @@ test('plays offline and never talks to another host', async ({ page, context, ba
   page.on('request', (r) => {
     if (!r.url().startsWith(baseURL!) && !/^(data|blob):/.test(r.url())) foreign.push(r.url());
   });
-  await page.goto('./');
+  await page.goto('./?debug');
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined));
   await expect.poll(() => page.evaluate(() => navigator.serviceWorker.controller !== null)).toBe(true);
   await context.setOffline(true);
   await page.reload();
   await page.getByRole('button', { name: 'Open up' }).tap();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  // With all of its sounds.
+  await expect.poll(() => page.evaluate(() => (window as never as { abyss: { sound: { ready: string[] } } }).abyss.sound.ready.length), { timeout: 60_000 }).toBe(3);
   await context.setOffline(false);
   const manifest = (await (await page.request.get('./manifest.webmanifest')).json()) as { icons: { src: string }[] };
   for (const i of manifest.icons) expect((await page.request.get(`./${i.src}`)).ok()).toBe(true);
