@@ -581,6 +581,13 @@ button {
   top: calc(var(--top) + 12.4rem);
 }
 
+/* The higher panel pushes them down to the buttons on the right. */
+@media (max-width: 360px) {
+  .decisive .notices {
+    right: calc(var(--right) + 3.6rem);
+  }
+}
+
 .tug {
   position: absolute;
   left: 50%;
@@ -2459,6 +2466,13 @@ select {
   .besieged .banner,
   .decisive .banner {
     top: 20%;
+  }
+
+  /* No room below the panel, but between the gauges and the pause button. */
+  .decisive .notices {
+    top: var(--top);
+    left: calc(var(--left) + 15rem);
+    right: calc(var(--right) + 3.6rem);
   }
 
   .tug {
