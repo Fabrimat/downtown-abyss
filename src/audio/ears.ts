@@ -263,7 +263,7 @@ export class Ears {
         // Announces itself once on its way in.
         if (!seen.near && best.far < 1.3 && Math.abs(t.v) > 4) {
           seen.near = true;
-          this.to.play(t.special ? 'steam' : 'train-horn', best);
+          this.to.play(t.special || t.make.engine === 'steamer' ? 'steam' : 'train-horn', best);
         } else if (best.far > 2.2) seen.near = false;
         if (seen.dwell < 0 !== t.dwell < 0) this.to.play('doors', best);
         seen.dwell = t.dwell;

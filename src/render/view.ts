@@ -948,6 +948,7 @@ export class View {
     }
     if (this.armState.size > 200) this.armState.clear();
     this.doors(g);
+    this.chimneys(g, dt);
     sm.count = n;
     sm.visible = n > 0;
     sm.instanceMatrix.needsUpdate = true;
@@ -1253,6 +1254,18 @@ export class View {
       const a = Math.random() * TAU;
       const v = r * (0.8 + Math.random() * 1.6);
       this.puff(x + Math.cos(a) * r * 0.5, r * 0.4, z + Math.sin(a) * r * 0.5, r * (0.08 + Math.random() * 0.16), k % 4 ? colour : 0xffd23f, Math.cos(a) * v, 4 + r * (0.6 + Math.random()), Math.sin(a) * v, 0.8 + Math.random() * 0.5, 13);
+    }
+  }
+
+  /** Steam from the chimneys of old engines, in puffs that follow each other faster the faster they go. */
+  private chimneys(g: Game, dt: number): void {
+    if (this.reducedMotion) return;
+    for (const t of g.trains.list) {
+      const o = t.cars[0];
+      if (!t.active || !o || o.arch.key !== 'steamer' || Math.random() > dt * (1.5 + Math.abs(t.v) * 0.8) * this.quality.effects) continue;
+      const sin = 2 * o.qw * o.qy;
+      const cos = 1 - 2 * o.qy * o.qy;
+      this.puff(o.x + sin * 4.8, 4.2 + o.y, o.z + cos * 4.8, 0.45, 0xf1eee6, (Math.random() - 0.5) * 0.8, 2.6, (Math.random() - 0.5) * 0.8, 1.6, -0.5, 2.8);
     }
   }
 
