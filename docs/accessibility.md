@@ -9,7 +9,7 @@ Everything is in *Settings*, under *Accessibility*. What the device already asks
 **Seeing**
 
 - Text from 100 to 200 percent. Up to 125 percent everything grows, beyond that only the texts do.
-- More contrast: black on white, stronger lines, a ring around the hole and signs over the Department.
+- More contrast: black on white, or white on black in the dark theme, stronger lines, a ring around the hole and signs over the Department.
 - Colour is never the only sign. The states of the Department differ in word, pattern and number of marks, stamps in shape, rarity in its name. *Signs over food* puts an arrow over what fits and a cross over what does not.
 
 **Hearing**
@@ -44,6 +44,6 @@ Everything is in *Settings*, under *Accessibility*. What the device already asks
 
 - `e2e/access.spec.ts` opens the title, all its pages, the run and its papers, in usual text and at 200 percent, checks it against the rules that a program can check (axe) and walks through it with Tab: everything is reached, in sight and shows that it has the focus.
 - `e2e/title.spec.ts`, `e2e/pages.spec.ts` and `e2e/slips.spec.ts` also run with text at 200 percent, on a phone held upright and on its side.
-- `tests/interface.test.ts` measures the contrast of the colours by day, at night, with more contrast, and as people with the three kinds of colour blindness see them.
+- `tests/interface.test.ts` measures the contrast of the colours by day, at night, with more contrast, and as people with the three kinds of colour blindness see them. `tests/dark.test.ts` does it for the dark theme, and `e2e/dark.spec.ts` measures it there on every page.
 
 Only a person with a real device can check VoiceOver, TalkBack, switch control, a gamepad in the hand and how the settings feel in a long run. That has not been done yet. Reports are welcome in the issues.
