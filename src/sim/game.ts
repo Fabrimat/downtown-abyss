@@ -5,6 +5,7 @@ import { ARCH, MENU, type ArchKey, type Category, type Milestone } from './arche
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
+import { Flotsam } from './flotsam';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
 import { CH } from './terrain';
@@ -99,6 +100,8 @@ export interface GameHooks {
   plug(e: PlugEvent, x: number, z: number, points: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
   splash(x: number, z: number, r: number): void;
+  /** Air comes up from something that sinks. */
+  bubbles(x: number, z: number, r: number): void;
   /** Birds take off from the water. */
   flight(x: number, z: number): void;
   closing(on: boolean): void;
@@ -146,6 +149,7 @@ export const NO_HOOKS: GameHooks = {
   staked: noop,
   plug: noop,
   splash: noop,
+  bubbles: noop,
   flight: noop,
   closing: noop,
   dawn: noop,
@@ -233,6 +237,7 @@ export class Game {
   readonly plan: Plan;
   readonly world: World;
   readonly bodies: Bodies;
+  readonly flotsam: Flotsam;
   readonly traffic: Traffic;
   readonly cycles: Cycles;
   readonly trains: Trains;
@@ -340,6 +345,9 @@ export class Game {
     this.startYear = yearOf(this.season);
     weatherAt(this.startYear, this.weather);
     this.bodies = new Bodies(this.world, (o) => this.swallow(o));
+    this.bodies.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
+    this.bodies.onBubbles = (x, z, r) => this.hooks.bubbles(x, z, r);
+    this.flotsam = new Flotsam(this.world, this.bodies);
     this.traffic = new Traffic(this.world, rng);
     this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)));
     this.trains = new Trains(this.world, rng);
@@ -788,6 +796,7 @@ export class Game {
     this.gulpWait = Math.max(0, this.gulpWait - dt);
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
+    this.flotsam.update(dt, this.crews.air.tethered);
     const kinds = this.chain.variety;
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);

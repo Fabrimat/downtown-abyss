@@ -196,7 +196,7 @@ export class Boats {
     let alive = 0;
     if (this.target > 0 || this.active > 0) {
       this.loose.length = 0;
-      for (const o of this.world.strays) if (o.need > 0.5 && !FLAT.has(o.arch.key) && this.world.land.ground(o.x, o.z) < WATER) this.loose.push(o);
+      for (const o of this.world.strays) if (o.need > 0.5 && o.y > -2 && !FLAT.has(o.arch.key) && this.world.land.ground(o.x, o.z) < WATER) this.loose.push(o);
     }
     for (const b of this.list) {
       if (!b.active) continue;

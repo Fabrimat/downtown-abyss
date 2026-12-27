@@ -400,6 +400,7 @@ async function boot(): Promise<void> {
       view.splash(x, z, r);
       if (mode === 'play') sound.play('water-s', from(x, z));
     },
+    bubbles: (x, z, r) => view.bubbles(x, z, r),
     flight(x, z) {
       if (mode === 'play') sound.play('gull', from(x, z));
     },

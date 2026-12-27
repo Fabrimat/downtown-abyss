@@ -559,6 +559,14 @@ export class View {
     }
   }
 
+  /** Air that comes up from something about 2 r wide. */
+  bubbles(x: number, z: number, r: number): void {
+    if (Math.random() > (this.reducedMotion ? 0.4 : 1) * this.quality.effects) return;
+    const a = Math.random() * TAU;
+    const d = Math.random() * r;
+    this.puff(x + Math.cos(a) * d, 0.05, z + Math.sin(a) * d, (0.1 + Math.min(r, 3) * 0.06) * (0.7 + Math.random() * 0.8), 0xdff6ff, 0, 0.5, 0, 0.6 + Math.random() * 0.4, 0, 1.7);
+  }
+
   /** Stars around somebody who did not look. */
   bonk(x: number, z: number): void {
     for (let k = 0; k < (this.reducedMotion ? 3 : 7) * this.quality.effects; k++) {

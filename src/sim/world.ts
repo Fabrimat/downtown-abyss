@@ -421,6 +421,11 @@ export class World {
     }
   }
 
+  /** Is there open water at this place: no bridge over it, and no ice? */
+  open(x: number, z: number): boolean {
+    return this.land.surface(x, z) === WATER && !this.frozen(x, z);
+  }
+
   /** Is this place on the ice of a lake? */
   frozen(x: number, z: number): boolean {
     return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === WATER && this.land.still(x, z) === 1;
