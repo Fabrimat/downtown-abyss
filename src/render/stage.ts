@@ -23,6 +23,7 @@ import { spoken, t } from '../lang';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
 import type { Chunk, Obj, Stage } from '../sim/world';
 import { buildModel, type Parts } from './geometry';
+import { bulkOf, type Solid } from './curtain';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
@@ -30,6 +31,7 @@ import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
 import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { Relief } from './relief';
+import type { Veil } from './veil';
 import { climateOf } from './wardrobe';
 
 /** Scene space is world space minus this. Always a multiple of the chunk size. Heights are the same in both. */
@@ -154,6 +156,7 @@ class Pool {
     private readonly material: Material,
     private readonly shadow: Material,
     private readonly parent: Group,
+    private readonly veil: Veil,
     private capacity = 32,
   ) {
     this.ghost = arch.cat === 'people' || LOST.has(arch.key);
@@ -161,6 +164,12 @@ class Pool {
     const see = geometry.getAttribute('aSee');
     this.see = [see.getX(0), see.getY(0), see.getZ(0)];
     this.mesh = this.make(capacity);
+  }
+
+  private known: Solid | null = null;
+  /** What it can hide. Most kinds never come between the camera and the hole, so it is only measured when asked for. */
+  get solid(): Solid {
+    return (this.known ??= { veil: this.veil, bulk: bulkOf(this.geometry.getAttribute('position').array) });
   }
 
   wear(bare: boolean, leaves: boolean): void {
@@ -523,8 +532,8 @@ export class CityStage implements Stage {
     const mat = cityMaterial();
     const shadow = cityShadowMaterial();
     this.pools = ARCHETYPES.map((a) => {
-      const { geometry, triangles } = buildModel(a.key);
-      return new Pool(a, geometry, triangles, mat, shadow, this.group);
+      const { geometry, triangles, veil } = buildModel(a.key);
+      return new Pool(a, geometry, triangles, mat, shadow, this.group, veil);
     });
     const sights = this.pools.map(({ see }) => see);
     this.fronts = new Fronts(this.group, (o) => lay(o, this.land), (o) => sights[o.arch.id]!, origin);
