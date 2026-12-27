@@ -1095,11 +1095,23 @@ export class Traffic {
     c.v = 0;
     c.blind = false;
     const jolt = this.rng.range(0.16, 0.4) * (this.rng.chance(0.5) ? 1 : -1);
-    this.knock(c, jolt);
+    // One crash after the other does not turn it across the road: from there no wheels would get it back.
+    const was = this.askew(c);
+    const to = Math.abs(was) > 0.1 ? Math.abs(jolt) * Math.sign(was) : jolt;
+    this.knock(c, to - was);
     if (!this.wedged(c)) return;
     // Not into somebody else.
-    this.knock(c, -jolt * 2);
-    if (this.wedged(c)) this.knock(c, jolt);
+    this.knock(c, -to * 2);
+    if (this.wedged(c)) this.knock(c, was + to);
+  }
+
+  /** How far its nose points away from where its way leads, in radians. */
+  private askew(c: Car): number {
+    if (c.swing > 0) return 0;
+    const { spot } = this;
+    if (c.turn < 0) glide(c.line, c.dir, c.s, 0, spot);
+    else this.along(c, Math.min(1, c.turn / c.turnLen) * (POINTS - 1), spot);
+    return Math.atan2(c.box.fx * spot.fz - c.box.fz * spot.fx, c.box.fx * spot.fx + c.box.fz * spot.fz);
   }
 
   /** Whoever is hit may slide: the blow turns it around its middle. It steers straight again as it drives on. */
