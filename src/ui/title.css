@@ -501,6 +501,11 @@
     display: none;
   }
 
+  /* What sticks is a frame of its own, and the settings belong in the corner of the screen. */
+  .title .dossier.settings {
+    position: fixed;
+  }
+
   /* The form needs the whole height, so the name stands over the files, next to the settings. */
   .title .logo {
     grid-row: 1;
