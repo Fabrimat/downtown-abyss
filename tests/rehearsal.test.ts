@@ -120,13 +120,13 @@ const each = (view: View, f: (m: Mesh) => void): void => view.scene.traverse((o)
 describe('what waits hidden', () => {
   beforeAll(() => void vi.stubGlobal('window', { devicePixelRatio: 1 }));
 
-  for (const level of [0, 2]) {
-    test(`is drawn once before the run, ${LEVELS[level]!.name}`, () => {
-      const { paper, view, game } = start(level);
-      let pictures = 0;
-      for (let last = -1; pictures < 200 && (last !== paper.met.size || pictures < 60); pictures++) {
-        last = paper.met.size;
-        view.render(game, 1 / 60);
+  // From one level to the next the waves change, or the shadows go: both make new programs.
+  for (const levels of [[0], [2], [2, 1], [1, 0]]) {
+    test(`is drawn once in the first pictures, ${levels.map((k) => LEVELS[k]!.name).join(' to ')}`, () => {
+      const { paper, view, game } = start(levels[0]!);
+      for (const level of levels) {
+        view.applyQuality(LEVELS[level]!);
+        for (let k = 0; k < 30; k++) view.render(game, 1 / 60);
       }
       const known = new Set(paper.met);
       expect(known.size).toBeGreaterThan(5);
@@ -170,15 +170,15 @@ describe('what waits hidden', () => {
       // Fewer waves are another program, so all begins again.
       view.applyQuality(LEVELS[1]!);
     }
-    const before = real.paper.met.size;
     for (let k = 0; k < 25; k++) same();
-    expect(real.paper.met.size).toBeGreaterThan(before);
+    expect(real.paper.met.size).toBeGreaterThan(plain.paper.met.size);
   });
 
-  test('is all that a run needs, over a level crossing and with everything worn', { timeout: 60_000 }, () => {
+  test('is all that a run needs, over a level crossing and with everything worn', () => {
     const { paper, view, game } = start(2);
     view.charmsOn = true;
-    for (let k = 0; k < 40; k++) view.render(game, 1 / 60);
+    // One picture has to be enough: some start at once.
+    view.render(game, 1 / 60);
     const known = new Set(paper.met);
     let barriers = 0;
     MUTATIONS.forEach((m) => void (game.choice = [m], game.choose(m)));

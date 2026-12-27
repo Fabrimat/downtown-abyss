@@ -3,15 +3,15 @@
  * for the first time, because only then it knows what the vertices look like. That takes a tenth of a
  * second or two, in the middle of a run, for instance when the first level crossing comes into view.
  *
- * So whatever waits hidden is drawn once in the first pictures, one thing in each. It is alone in a
- * picture of its own, and the real one is drawn over it before anybody can see it.
+ * So whatever waits hidden is drawn once before the first picture, which takes long anyway. Each thing
+ * is alone in a picture of its own, and the real one is drawn over it before anybody can see it.
  */
 import { InstancedBufferGeometry, InstancedMesh, Light, Mesh, type InterleavedBufferAttribute, type BufferAttribute, type Material, type Object3D } from 'three';
 
 const layoutOf = (a: BufferAttribute | InterleavedBufferAttribute): string => `${a.array.constructor.name}${a.itemSize}${a.normalized ? 'n' : ''}${'isInstancedBufferAttribute' in a ? 'i' : ''}`;
 
 /** Two things with the same signature are drawn by the same finished programs. */
-export function signature(m: Mesh): string {
+function signature(m: Mesh): string {
   const { attributes } = m.geometry;
   const layout = Object.keys(attributes).sort().map((k) => `${k}:${layoutOf(attributes[k]!)}`);
   const many = m instanceof InstancedMesh ? (m.instanceColor ? 'tinted' : 'many') : 'one';
@@ -24,21 +24,29 @@ export class Rehearsal {
   private readonly done = new Set<string>();
   private readonly undo: (() => void)[] = [];
   private open = true;
+  private atOnce = true;
 
-  /** Looks once more for things that were never drawn. */
-  again(): void {
-    this.open = true;
+  /** A run begins, and its first picture takes long anyway: whatever was never drawn is drawn before it. */
+  begin(): void {
+    this.open = this.atOnce = true;
   }
 
-  /** The programs are made anew, so everything starts over. */
+  /** The programs are made anew, so everything starts over. Perhaps in the middle of a run, so one thing at a time. */
   forget(): void {
     this.done.clear();
     this.open = true;
+    this.atOnce = false;
   }
 
-  /** Call right before a picture: draws one thing that was never drawn, if there is one left. The real picture has to follow at once. */
+  /** Call right before a picture: draws what was never drawn. The real picture has to follow at once. */
   step(scene: Object3D, draw: () => void): void {
-    if (!this.open) return;
+    while (this.open) {
+      this.one(scene, draw);
+      if (!this.atOnce) return;
+    }
+  }
+
+  private one(scene: Object3D, draw: () => void): void {
     let next: Mesh | null = null;
     scene.traverse((o) => {
       if (next || !(o instanceof Mesh) || !(o.geometry.getAttribute('position')?.count > 0) || this.done.has(signature(o))) return;
