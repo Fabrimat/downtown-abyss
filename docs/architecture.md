@@ -172,6 +172,7 @@ High and Ultra can be drawn with a better light. It is a switch in the settings 
 
 - `surfaces.ts` says what things are made of. `furnish` gives every corner of a model four bytes: roughness, metal, varnish and a pattern such as tiles or leaves. They follow from the category and the colour, so a new model needs nothing. `dress` takes the shader of a material as `materials.ts` wrote it and replaces pieces of it. `undress` gives the old one back. If a piece cannot be found because `materials.ts` has changed, `tests/shaders.test.ts` names it.
 - `lustre.ts` draws a picture in steps: the sky into a small cube, twice a second; the pools of all lamps from above; the city into a buffer that knows more than white; dark corners, found from the distances; the glow of what is bright; and the finish. `LEVELS` in `quality.ts` says how much of it a level gets (`light`).
+- On Ultra, water and puddles mirror the town as well as the sky. `inPast` in `surfaces.ts` follows the mirrored ray through the picture before this one, which `lustre.ts` keeps at half its size. What is not in that picture cannot be mirrored, so the ray fades out there and the sky takes its place. `light.uWet` says how wet the streets are, and nothing in the game depends on it.
 
 It must never leave a broken picture behind:
 
