@@ -66,8 +66,8 @@ export interface Actions {
   farthest(): number;
   /** How the new graphics are doing. */
   light(): LightState;
-  /** Saves the frame times as a file. False if there are none. */
-  report(): boolean;
+  /** Hands over the frame times as a text to share or as a file, if there are any. */
+  report(): Promise<'filed' | 'shared' | 'empty'>;
   /** Stamps that were given for older runs, once. */
   backlog(): Grant[];
   /** What the run in progress adds, if there is one. */
@@ -1171,7 +1171,9 @@ export class Ui {
         'line',
         el('div', '', el('b', '', t('settings.report')), told),
         this.button(t('progress.file'), 'link', () => {
-          told.textContent = this.actions.report() ? t('progress.filed') : t('settings.report_empty');
+          void this.actions.report().then((how) => {
+            told.textContent = how === 'filed' ? t('progress.filed') : how === 'empty' ? t('settings.report_empty') : t('settings.report_note');
+          });
         }),
       ),
     );

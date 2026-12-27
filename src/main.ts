@@ -48,6 +48,21 @@ function hand(name: string, text: string): void {
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
 }
 
+/** Phones can send a text to any other app. Elsewhere, or when that does not work, it becomes a file. */
+async function share(name: string, text: string): Promise<'filed' | 'shared'> {
+  if (matchMedia('(pointer: coarse)').matches && 'share' in navigator) {
+    try {
+      await navigator.share({ text });
+      return 'shared';
+    } catch (e) {
+      // Thought better of it.
+      if ((e as Error).name === 'AbortError') return 'shared';
+    }
+  }
+  hand(name, text);
+  return 'filed';
+}
+
 type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
 
 const params = new URLSearchParams(location.search);
@@ -154,8 +169,14 @@ async function boot(): Promise<void> {
   /** Destination picked on the map. */
   let goal: Goal | null = null;
 
+  /** Frame times, when somebody wants to see them. What was measured stays when the display goes. */
+  let meter: Meter | null = null;
+
   const buzz = (pattern: number | number[]): void => {
-    if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) navigator.vibrate(pattern);
+    if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) {
+      navigator.vibrate(pattern);
+      meter?.did('vibration');
+    }
   };
 
   const spot = { x: 0, y: 0 };
@@ -654,6 +675,7 @@ async function boot(): Promise<void> {
       stored = writeKept(shelf, left);
     } else if (!left) save.open = null;
     storeSave(shelf, save);
+    meter?.did('saving');
     if (log.caution > 0) log.keep();
   };
 
@@ -789,10 +811,9 @@ async function boot(): Promise<void> {
       install: () => void installer.ask(),
       farthest: () => level().zoom,
       light: () => (refused && !rich() ? 'failed' : view.glow),
-      report: () => {
-        const text = meter?.report();
-        if (text) hand('downtown-abyss-frame-times.txt', text);
-        return !!text;
+      report: async () => {
+        const text = await meter?.report();
+        return text ? share('downtown-abyss-frame-times.txt', text) : 'empty';
       },
       click: () => {
         sound.unlock();
@@ -856,8 +877,6 @@ async function boot(): Promise<void> {
     applySettings();
   };
 
-  /** Frame times, when somebody wants to see them. What was measured stays when the display goes. */
-  let meter: Meter | null = null;
   let metered = false;
   const measure = async (on: boolean): Promise<void> => {
     if (on === metered) return;
@@ -866,8 +885,10 @@ async function boot(): Promise<void> {
     if (!on || meter) return;
     try {
       const { Meter } = await import('./meter');
-      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', ratio: view.renderer.getPixelRatio(), width: canvas.width, height: canvas.height }));
+      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', by: params.has('fixed') ? 'fixed' : save.settings.quality === 'auto' ? 'automatic' : 'by hand', ratio: view.renderer.getPixelRatio(), width: canvas.width, height: canvas.height }));
       meter.show(metered);
+      // Whoever measures does not touch the screen, and it would go dark.
+      if (debug && params.has('meter')) void navigator.wakeLock?.request('screen').catch(() => undefined);
     } catch {
       metered = false;
     }
@@ -875,7 +896,8 @@ async function boot(): Promise<void> {
 
   const applySettings = (): void => {
     const s = save.settings;
-    void measure(s.meter);
+    // `meter` measures without the switch, so that two devices or browsers are easily compared.
+    void measure(s.meter || (debug && params.has('meter')));
     // Another level brings other programs, so it is on trial again.
     if (rich() && (view.glow !== 'on' || view.quality !== level())) {
       log.trial = true;

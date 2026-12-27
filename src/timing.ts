@@ -11,7 +11,14 @@ export interface Scene {
   /** Pixels of the city. */
   width: number;
   height: number;
+  /** Pixels of the city per pixel of the page. */
+  ratio: number;
+  /** Who has chosen the level. */
+  by: 'automatic' | 'by hand' | 'fixed';
 }
+
+/** What the game did in a picture that may have cost the next ones. */
+export type Act = 'saving' | 'vibration';
 
 export interface Device {
   version: string;
@@ -21,6 +28,8 @@ export interface Device {
   /** Processor cores, and gigabytes of memory if the browser tells. */
   cores: number;
   memory: number | null;
+  /** What an app around the game knows, one line each. */
+  host?: readonly string[];
 }
 
 /** Seconds after a change that are left out: programs are made, and memory is filled. */
@@ -61,6 +70,8 @@ class Stretch {
   readonly slowest: { ms: number; at: number }[] = [];
   private readonly steps = new Uint32Array(STEPS + 1);
   private settle = SETTLE;
+  /** How long the two pictures after something took, and how often it happened. */
+  readonly after = new Map<Act, { times: number; longest: number; readonly frame: Mean; left: number }>();
   /** Seconds played, without those that were left out. */
   time = 0;
 
@@ -70,6 +81,13 @@ class Stretch {
     if (this.settle > 0) {
       this.settle -= ms / 1000;
       return;
+    }
+    for (const a of this.after.values()) {
+      if (a.left === 0) continue;
+      // The first time that comes in is the one before it.
+      if (--a.left > 1) continue;
+      a.frame.add(ms);
+      a.longest = Math.max(a.longest, ms);
     }
     this.minute().frame.add(ms);
     this.time += ms / 1000;
@@ -81,6 +99,27 @@ class Stretch {
       this.slowest.sort((a, b) => b.ms - a.ms);
       this.slowest.length = Math.min(WORST, this.slowest.length);
     }
+  }
+
+  did(what: Act): void {
+    if (this.settle > 0) return;
+    let a = this.after.get(what);
+    if (!a) this.after.set(what, (a = { times: 0, longest: 0, frame: new Mean(), left: 0 }));
+    a.times++;
+    a.left = 3;
+  }
+
+  /** Milliseconds between two steps of the screen, as far as the quickest pictures show it. */
+  get beat(): number {
+    return this.share(5) - STEP / 2;
+  }
+
+  /** How many of a hundred pictures took one step of the screen, two, and more. */
+  get beats(): readonly [number, number, number] {
+    const n: [number, number, number] = [0, 0, 0];
+    const { beat } = this;
+    this.steps.forEach((count, k) => (n[Math.min(3, Math.max(1, Math.round(((k + 0.5) * STEP) / beat))) - 1]! += count));
+    return n.map((v) => (v / this.frame.n) * 100) as [number, number, number];
   }
 
   /** Time on the graphics card. It is known some pictures later. */
@@ -128,8 +167,13 @@ export class Timing {
   add(frame: number, cpu: number, s: Scene): void {
     if (!(frame > 0) || frame > PAUSE) return;
     const was = this.now?.scene;
-    if (!was || was.level !== s.level || was.light !== s.light || was.width !== s.width || was.height !== s.height) this.stretches.push((this.now = new Stretch({ ...s })));
+    if (!was || was.level !== s.level || was.light !== s.light || was.width !== s.width || was.height !== s.height || was.by !== s.by) this.stretches.push((this.now = new Stretch({ ...s })));
     this.now!.add(frame, cpu);
+  }
+
+  /** Call it in the picture in which it happens, before `add`. */
+  did(what: Act): void {
+    this.now?.did(what);
   }
 
   addCard(time: number): void {
@@ -147,13 +191,16 @@ export class Timing {
   }
 
   report(d: Device): string {
-    const out = ['Downtown Abyss, frame times', '', `Version: ${d.version}`, `Card: ${d.card}`, `Browser: ${d.browser}`, `Screen: ${d.screen}`, `Processor cores: ${d.cores}${d.memory ? `, memory: ${d.memory} GB or more` : ''}`];
+    const out = ['Downtown Abyss, frame times', '', `Version: ${d.version}`, `Card: ${d.card}`, `Browser: ${d.browser}`, `Screen: ${d.screen}`, `Processor cores: ${d.cores}${d.memory ? `, memory: ${d.memory} GB or more` : ''}`, ...(d.host ?? [])];
     if (this.stops) out.push(`The graphics card stopped and came back: ${this.stops}`);
     for (const s of this.stretches) {
       if (s.frame.n === 0) continue;
-      const { level, light, width, height } = s.scene;
-      out.push('', `${level}, ${light} light, ${width} x ${height}, ${clock(s.time)} played`);
+      const { level, light, width, height, ratio, by } = s.scene;
+      out.push('', `${level} (${by}), ${light} light, ${width} x ${height}, pixel ratio ${ratio.toFixed(2)}, ${clock(s.time)} played`);
       out.push(`  Between pictures: ${ms(s.frame.value)} ms on average (${Math.round(1000 / s.frame.value)} per second), 95 of 100 within ${ms(s.share(95))} ms, 99 of 100 within ${ms(s.share(99))} ms`);
+      const [one, two, more] = s.beats;
+      out.push(`  Steps of the screen: ${ms(s.beat)} ms at the quickest (${Math.round(1000 / s.beat)} per second). Pictures that took one step: ${ms(one)} %, two: ${ms(two)} %, more: ${ms(more)} %`);
+      for (const [what, a] of s.after) out.push(`  Right after ${what} (${a.times} times): ${ms(a.frame.value)} ms on average, ${ms(a.longest)} ms at the longest`);
       out.push(`  Processor: ${ms(s.cpu.value)} ms`);
       out.push(`  Graphics card: ${s.card.n ? `${ms(s.card.value)} ms` : 'this browser does not tell'}`);
       out.push(`  Slowest: ${s.slowest.map((w) => `${ms(w.ms)} ms at ${clock(w.at)}`).join(', ')}`);

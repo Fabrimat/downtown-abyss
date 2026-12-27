@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { Timing, type Scene } from '../src/timing';
 
 const DEVICE = { version: 'version 1', card: 'a card', browser: 'a browser', screen: '10 x 10', cores: 8, memory: null };
-const HIGH: Scene = { level: 'high', light: 'rich', width: 1920, height: 1080 };
+const HIGH: Scene = { level: 'high', light: 'rich', width: 1920, height: 1080, ratio: 1.5, by: 'fixed' };
 
 /** Plays for some seconds with pictures of the same length. */
 function play(t: Timing, seconds: number, ms: number, scene = HIGH, card: number | null = null): void {
@@ -24,7 +24,7 @@ test('tells the average, the slow ones and the device', () => {
   play(t, 10, 20);
   const text = t.report(DEVICE);
   expect(text).toContain('Card: a card');
-  expect(text).toContain('high, rich light, 1920 x 1080, 0:30 played');
+  expect(text).toContain('high (fixed), rich light, 1920 x 1080, pixel ratio 1.50, 0:30 played');
   expect(text).toMatch(/20\.1 ms on average \(50 per second\), 95 of 100 within 20\.3 ms/);
   expect(text).toMatch(/Slowest: 120\.0 ms at 0:20, 20\.0 ms/);
   expect(text).toContain('Graphics card: this browser does not tell');
@@ -59,4 +59,24 @@ test('keeps levels apart and forgets pauses', () => {
   expect(text.match(/played$/gm)).toHaveLength(3);
   expect(text).toContain('came back: 1');
   expect(text).not.toContain('60000');
+});
+
+test('tells how many steps of the screen a picture took', () => {
+  const t = new Timing();
+  play(t, 3, 1000 / 120);
+  for (let k = 0; k < 1000; k++) t.add(k % 10 === 0 ? 2000 / 120 : k % 100 === 5 ? 5000 / 120 : 1000 / 120, 2, HIGH);
+  expect(t.report(DEVICE)).toMatch(/at the quickest \((119|120|121) per second\)\. Pictures that took one step: 89\.1 %, two: 9\.9 %, more: 1\.0 %/);
+});
+
+test('blames saving only for the pictures after it', () => {
+  const t = new Timing();
+  play(t, 5, 10);
+  t.did('saving');
+  // The time before it, the two after it, and one that has nothing to do with it.
+  for (const ms of [90, 30, 20, 80]) t.add(ms, 2, HIGH);
+  play(t, 1, 10);
+  const text = t.report({ ...DEVICE, host: ['Web view: 1'] });
+  expect(text).toContain('Right after saving (1 times): 25.0 ms on average, 30.0 ms at the longest');
+  expect(text).not.toContain('vibration');
+  expect(text).toContain('Web view: 1');
 });

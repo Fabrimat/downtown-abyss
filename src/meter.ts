@@ -2,16 +2,23 @@
 import { t } from './lang';
 import { rendererName } from './picture';
 import type { QualityLevel } from './render/quality';
-import { Timing, type Scene } from './timing';
+import { Timing, type Act, type Scene } from './timing';
 import { BUILD_LABEL } from './update';
 
 export interface Reading extends Scene {
   level: QualityLevel['name'];
-  /** Pixels of the canvas per pixel of the page. */
-  ratio: number;
   calls: number;
   triangles: number;
 }
+
+/** An app that the game runs in may know more about the device than the page does. */
+interface Host {
+  /** Begin to watch. */
+  watch(): void;
+  /** Lines for the report. */
+  about(): Promise<string[]>;
+}
+const host = (): Host | undefined => (window as { abyssHost?: Host }).abyssHost;
 
 /** What the extension for time on the graphics card is called, and its names for things. */
 interface TimerExtension {
@@ -79,6 +86,7 @@ export class Meter {
     this.box.setAttribute('aria-hidden', 'true');
     this.box.style.cssText = 'position:absolute;left:8px;bottom:8px;margin:0;padding:6px 8px;z-index:50;pointer-events:none;font:11px/1.35 ui-monospace,monospace;color:#e8ffe8;background:#000a;border-radius:6px;white-space:pre-wrap;max-width:60vw';
     parent.append(this.box);
+    host()?.watch();
   }
 
   /** Before and after the drawing of a picture. */
@@ -88,6 +96,11 @@ export class Meter {
 
   end(): void {
     this.clock.end();
+  }
+
+  /** Something happened in this picture that may cost time. */
+  did(what: Act): void {
+    this.timing.did(what);
   }
 
   /** Once per picture: seconds since the last one, milliseconds of work, and whether somebody plays. */
@@ -116,11 +129,11 @@ export class Meter {
   }
 
   /** Everything measured so far as a text, or null if there is nothing. */
-  report(): string | null {
+  async report(): Promise<string | null> {
     if (this.timing.empty) return null;
     const { userAgent, hardwareConcurrency } = navigator;
     const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? null;
-    return this.timing.report({ version: BUILD_LABEL, card: this.card, browser: userAgent, screen: `${window.innerWidth} x ${window.innerHeight}, ratio ${window.devicePixelRatio.toFixed(2)}`, cores: hardwareConcurrency, memory });
+    return this.timing.report({ version: BUILD_LABEL, card: this.card, browser: userAgent, screen: `${window.innerWidth} x ${window.innerHeight}, ratio ${window.devicePixelRatio.toFixed(2)}`, cores: hardwareConcurrency, memory, host: (await host()?.about().catch(() => [])) ?? [] });
   }
 
   show(on: boolean): void {
