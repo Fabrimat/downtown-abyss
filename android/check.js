@@ -12,9 +12,6 @@ import { ACTIVITY, PKG, adb, direct, shell, until, wait } from './phone.js';
 
 const [first, second, folder = 'pictures'] = process.argv.slice(2);
 const LONG = 180_000;
-/** To find out what makes the emulator freeze: without asking for more pictures, or without the developer tools. */
-const CALM = process.env.VARIANT === 'calm';
-const TOOLS = process.env.VARIANT !== 'no tools';
 mkdirSync(folder, { recursive: true });
 
 const picture = (name) => writeFileSync(join(folder, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
@@ -30,7 +27,7 @@ const errors = [];
 let device;
 /** Starts the app and takes hold of its page. */
 async function open(extra = '') {
-  shell(`am start -W -n ${ACTIVITY} --ez inspect true ${CALM ? '--ez asis true' : ''} ${extra}`);
+  shell(`am start -W -n ${ACTIVITY} --ez inspect true ${extra}`);
   const view = await device.webView({ pkg: PKG }, { timeout: LONG });
   const page = await view.page();
   page.setDefaultTimeout(LONG);
@@ -92,7 +89,6 @@ async function play() {
 
   let page = await open();
   await page.addInitScript(listen);
-  if (!TOOLS) await page.evaluate(() => localStorage.removeItem('downtown-abyss dev'));
   await page.reload();
   await button(page, 'Open up').waitFor();
   check('starts without a network', shell('cmd connectivity airplane-mode').includes('enabled'));
@@ -106,16 +102,14 @@ async function play() {
   check('bars of the system are hidden', !/type=(statusBars|navigationBars)[^\n]*visible=true/.test(shell(`dumpsys window ${PKG}`).split('mRequestedVisibleTypes')[0]) && Math.abs(size.w - screen[0]) < 4);
   if (webView >= 140) check('the page fills the screen and knows of the camera hole', Math.abs(size.h - screen[1]) < 4 && Number(size.top.match(/, (\d+)/)?.[1]) > 12, size.top);
 
-  if (TOOLS) {
-    check('the developer tools are there, folded', await tools(page).isVisible());
-    await tools(page).click();
-    await button(page, 'Fold').waitFor();
-    await wait(1500);
-    picture('1-tools');
-    shell('input keyevent KEYCODE_BACK');
-    await wait(1000);
-    check('back folds the developer tools', (await tools(page).isVisible()) && front().includes(PKG));
-  }
+  check('the developer tools are there, folded', await tools(page).isVisible());
+  await tools(page).click();
+  await button(page, 'Fold').waitFor();
+  await wait(1500);
+  picture('1-tools');
+  shell('input keyevent KEYCODE_BACK');
+  await wait(1000);
+  check('back folds the developer tools', (await tools(page).isVisible()) && front().includes(PKG));
 
   await button(page, 'Settings').click();
   check('says that it is ready offline', await page.getByText('Ready to play offline').isVisible());
