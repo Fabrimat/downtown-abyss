@@ -68,8 +68,8 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
-- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed, at 60% in a calm mode (`calm` in `src/sim/modes.ts`). One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
-- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender. Both from 3 in a calm mode.
+- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
+- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender.
 - At 5: Operation Cork.
 
 ### On the cable
@@ -94,7 +94,6 @@ A gulp just before the lid lands catches it, and one in the last 0.6 seconds bef
 | Warning before the plug, and its swing | `AIM_TIME`, `SWING` in `tender.ts` | 1.9 s, 1.7 s |
 | Half of the arc | `SWEEP` | 1.15 rad |
 | Until the next one | `REST` | about 40 s, longer when it was eaten |
-| What changes in a calm mode | `CALM` in both | longer warnings, longer breaks, tape for less than half the time |
 
 Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts` checks at four sizes that whoever leaves at the warning gets away.
 
@@ -111,6 +110,8 @@ Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts
 ### Operation Cork
 
 Six seconds of warning, then the carrier comes with a cork that is a quarter wider than the hole. A cork that misses can be bitten; three bites, one more each time it comes back (at most five), and it goes down like the helicopter. Otherwise the budget runs out after 75 seconds. Winning gives a mutation, 9% growth, points and 80 quiet seconds, holding out gives some points and 35. Afterwards the attention starts again near zero. The automatic player meets the first operation after 4 to 9 minutes and the next ones every 2 to 3 minutes.
+
+Without hunger it can end the run (see [modes.md](modes.md)). There the circle follows the hole, ahead of it by as far as it gets until the cork lands, and stops 1.75 seconds before that, 1.5 in the second operation and 1.3 later (`SETTLED` in `airlift.ts`). Whoever goes straight on is hit, whoever turns away is not. `PLUG=idle,beginner,busy,good npx vitest run tests/plug.test.ts --silent=false` plays single operations with players of different skill, and `PLUG_RUNS=beginner` whole runs.
 
 ## Life in the streets
 
