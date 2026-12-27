@@ -21,6 +21,7 @@ export const gapUniforms = {
 };
 
 export const GAPS = /* glsl */ `
+// Direct3D gives up on a shader that leaves a loop early, or discards inside of one, and needs derivatives later.
 uniform int uGaps;
 uniform vec4 uGap[${MAX_GAPS}];
 uniform vec4 uGapAxis[${MAX_GAPS}];
@@ -37,43 +38,52 @@ float gapEdge(int i, vec2 p, vec2 o){
   return length(o) / r - 1. - .03 * sin(atan(o.y, o.x) * 5. + float(i)) - .022 * sin(s) - .016 * sin((p.x + p.y) * 4.7 / r);
 }
 bool inGap(vec2 p){
-  if (!nearGaps(p)) return false;
-  for (int i = 0; i < uGaps; i++) { vec2 o = gapOff(i, p); if (dot(o, o) < uGap[i].z * uGap[i].z * 1.2 && gapEdge(i, p, o) < 0.) return true; }
-  return false;
+  bool inside = false;
+  if (nearGaps(p)) for (int i = 0; i < uGaps; i++) {
+    vec2 o = gapOff(i, p);
+    if (dot(o, o) < uGap[i].z * uGap[i].z * 1.2) inside = inside || gapEdge(i, p, o) < 0.;
+  }
+  return inside;
 }
 `;
 
 /** In the ground shader: cuts the openings, and moves its broken edge to the closest one. */
 export const GAP_GROUND = /* glsl */ `
+bool gapCut = false;
 if (nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
   vec2 o = gapOff(i, vWPos.xz);
-  if (dot(o, o) > uGap[i].z * uGap[i].z * 2.2) continue;
-  float g = gapEdge(i, vWPos.xz, o);
-  if (g < 0.) discard;
-  if (g < edge) { edge = g; dh = o; dist = length(o) * uHole.z / uGap[i].z; }
+  if (dot(o, o) <= uGap[i].z * uGap[i].z * 2.2) {
+    float g = gapEdge(i, vWPos.xz, o);
+    gapCut = gapCut || g < 0.;
+    if (g < edge) { edge = g; dh = o; dist = length(o) * uHole.z / uGap[i].z; }
+  }
 }
+if (gapCut) discard;
 `;
 
 /** In the water: cuts the openings, and says how far away the closest one is, in its radii. */
 export const GAP_WATER = /* glsl */ `
+bool gapCut = false;
 if (nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
   vec2 o = gapOff(i, vWPos.xz);
-  if (dot(o, o) > uGap[i].z * uGap[i].z * 2.2) continue;
-  float g = gapEdge(i, vWPos.xz, o);
-  if (g < 0. && vFall <= 0.) discard;
-  brim = min(brim, g);
+  if (dot(o, o) <= uGap[i].z * uGap[i].z * 2.2) {
+    float g = gapEdge(i, vWPos.xz, o);
+    gapCut = gapCut || (g < 0. && vFall <= 0.);
+    brim = min(brim, g);
+  }
 }
+if (gapCut) discard;
 `;
 
 /** In the city shader: the same porthole as in front of the hole, with the outline of the opening. */
 export const GAP_CITY = /* glsl */ `
+bool gapCut = false;
 if (uGaps > 0 && vHigh < .02) {
   // Falling in, or the foundation of something that stands on a slope.
   if (nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
     float d = length(gapOff(i, vWPos.xz)) / uGap[i].z;
-    if (d > 1.2) continue;
-    if (vUpright > 1.5 && d < 1.05) discard;
-    hollow = max(hollow, uGap[i].w);
+    gapCut = gapCut || (vUpright > 1.5 && d < 1.05);
+    if (d <= 1.2) hollow = max(hollow, uGap[i].w);
   }
 } else if (uGaps > 0 && vUpright > .5) {
 vec2 rel = vWPos.xz - uEye.xz;
@@ -88,13 +98,14 @@ if (nearGaps(spot) || nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
     vec2 o = gapOff(i, spot);
     float d = length(o), w = r * 1.22 + .3;
     if (d < w * 1.2 && dot(spot - o - vWPos.xz, normalize(rel)) > r * 1.1 + .6) {
-      if (d < w && (gap || !fine)) discard;
+      gapCut = gapCut || (d < w && (gap || !fine));
       ink = ink || (!fine && d < w + length(vec3(rel, uEye.y - uGapAxis[i].z)) * .0045);
     }
   }
-  if (r < vSee.y && (gap || !fine) && vHigh < r * 1.1 + 1. && length(gapOff(i, vWPos.xz)) < r * 1.02) discard;
+  gapCut = gapCut || (r < vSee.y && (gap || !fine) && vHigh < r * 1.1 + 1. && length(gapOff(i, vWPos.xz)) < r * 1.02);
 }
 }
+if (gapCut) discard;
 `;
 
 /** Shaft depth in radii. What falls in is taken away just above the bottom. */

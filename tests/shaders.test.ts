@@ -45,6 +45,24 @@ describe('shaders', () => {
     expect(bad).toEqual([]);
   });
 
+  test('no loop is left early, and none throws a pixel away', () => {
+    let n = 0;
+    const bad: string[] = [];
+    for (const { file, code } of PIECES) {
+      for (const m of code.matchAll(/\bfor\s*\((?:[^()]|\([^()]*\))*\)\s*\{/g)) {
+        n++;
+        let depth = 1;
+        let end = m.index + m[0].length;
+        const from = end;
+        for (; depth > 0 && end < code.length; end++) depth += code[end] === '{' ? 1 : code[end] === '}' ? -1 : 0;
+        const jump = /\b(continue|break|discard|return)\b/.exec(code.slice(from, end));
+        if (jump) bad.push(`${file}: ${jump[0]} in ${m[0]}`);
+      }
+    }
+    expect(n).toBeGreaterThan(3);
+    expect(bad).toEqual([]);
+  });
+
   test('whatever comes out of a function is set in any case', () => {
     const bad: string[] = [];
     for (const { file, code } of PIECES) {
