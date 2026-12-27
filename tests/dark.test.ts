@@ -131,6 +131,43 @@ test('follows the device until something is chosen, and remembers what was', () 
   expect(parseSave(JSON.stringify({ version: 1, settings: { theme: 'pink' } })).settings.theme).toBe('auto');
 });
 
+/** Machado, Oliveira and Fernandes 2009, as in interface.test.ts. */
+const BLIND = {
+  'without red': [0.152286, 1.052583, -0.204868, 0.114503, 0.786281, 0.099216, -0.003882, -0.048116, 1.051998],
+  'without green': [0.367322, 0.860646, -0.227968, 0.280085, 0.672501, 0.047413, -0.01182, 0.04294, 0.968881],
+  'without blue': [1.255528, -0.076749, -0.178779, -0.078411, 0.930809, 0.147602, 0.004733, 0.691367, 0.3039],
+} as const;
+
+describe.each(Object.entries(BLIND))('the dark theme for eyes %s', (_, m) => {
+  const seen = (hex: string): number => {
+    const c = [1, 3, 5].map((k) => {
+      const v = parseInt(hex.slice(k, k + 2), 16) / 255;
+      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+    });
+    return [0.2126, 0.7152, 0.0722].reduce((sum, w, row) => sum + w * Math.min(1, Math.max(0, m[row * 3]! * c[0]! + m[row * 3 + 1]! * c[1]! + m[row * 3 + 2]! * c[2]!)), 0);
+  };
+
+  test.each([
+    ...PAPERS.map((p) => ['ink', p, 4.5] as const),
+    ['rust', 'sheet', 4.5],
+    ['rust', 'ledger', 4.5],
+    ['chalk', 'ink', 4.5],
+    ['day-ink', 'yellow', 4.5],
+    ['day-ink', 'hazard', 3],
+    ['day-rust', 'yellow', 4.5],
+    ['yellow', 'sheet', 3],
+    ['yellow', 'ledger', 3],
+    ['hazard', 'sheet', 3],
+    ['hazard', 'ledger', 3],
+    ['great', 'sheet', 3],
+  ] as const)('%s stands out from %s', (a, b, least) => {
+    for (const [when, theme] of [['dark', dark], ['at night', late], ['with more contrast', stark]] as const) {
+      const [x, y] = [seen(theme[a]!), seen(theme[b]!)];
+      expect((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05), when).toBeGreaterThanOrEqual(least);
+    }
+  });
+});
+
 test('no page has a colour of its own for the dark theme', () => {
   for (const f of ['title', 'pages', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) expect(readFileSync(`src/ui/${f}.css`, 'utf8'), f).not.toMatch(/\.dark\b/);
   expect(readFileSync('src/ui/dark.css', 'utf8')).not.toMatch(/#[0-9a-f]{3,8}\b(?! )|rgb\(/i);
