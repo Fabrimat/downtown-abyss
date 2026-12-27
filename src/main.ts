@@ -17,6 +17,7 @@ import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, trouble
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
+import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
@@ -419,7 +420,7 @@ async function boot(): Promise<void> {
     dawn(day) {
       if (mode !== 'play') return;
       sound.play('dawn');
-      ui.notice(t('news.dawn', { n: day }), t(game.relaxed ? 'news.dawn_relaxed' : 'news.dawn_note'));
+      ui.notice(t('news.dawn', { n: day }), t(game.rules.hunger ? 'news.dawn_note' : 'news.dawn_sated'));
     },
     season(s) {
       if (mode !== 'play') return;
@@ -446,7 +447,7 @@ async function boot(): Promise<void> {
   /** The season that the city began with. */
   let shown: Season = 'spring';
 
-  const newGame = (opts: Pick<GameOptions, 'seed' | 'relaxed' | 'x' | 'z' | 'mass' | 'from'>): void => {
+  const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
@@ -474,7 +475,7 @@ async function boot(): Promise<void> {
   const attract = (): void => {
     mode = 'title';
     ledger = null;
-    newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, relaxed: false, mass: 30 });
+    newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
     auto = new Autoplayer(game, Math.random() * 6);
     view.orbit = 0.12;
     view.marksOn = false;
@@ -516,7 +517,7 @@ async function boot(): Promise<void> {
       left = null;
       shelf.remove(RUN_KEY);
       settle(save);
-      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart() });
+      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart() });
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -550,7 +551,7 @@ async function boot(): Promise<void> {
     sound.run(true, true);
     lesson = 0;
     if (save.taught) ui.notice(...seasonNews(game.season));
-    if (save.taught) ui.notice(...(game.relaxed ? news('relaxed') : areaNews(game.district)));
+    if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district) : news('endless')));
     // The cards that were on the table still are.
     if (game.choice && !auto) {
       input.release();
@@ -611,7 +612,7 @@ async function boot(): Promise<void> {
     if (lost) pause();
   };
 
-  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.hole.r, city, world: WORLD, day: game.day, meals: game.meals, relaxed: game.relaxed, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
+  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.hole.r, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
 
   /** Whether there was room for the run when it was last kept. */
   let stored = true;
@@ -632,7 +633,7 @@ async function boot(): Promise<void> {
 
   function finish(): void {
     if (!upToDate()) return;
-    const run = { ...summary(), relaxed: game.relaxed };
+    const run = summary();
     // The last bites count as well, while they are not yet part of the totals.
     ledger?.close();
     ledger = null;
@@ -652,14 +653,14 @@ async function boot(): Promise<void> {
     ui.showHud(false);
     ui.over({
       ...run,
-      best: (game.relaxed ? save.relaxed : save.records)[0]?.score ?? 0,
+      best: modeOf(game.mode).records(save)[0]?.score ?? 0,
       people: game.counts.people,
       aboard: game.aboard,
       downs: game.downs,
       corks: game.corks,
       rank,
       biggest: game.biggest,
-      epitaph: epitaph({ ...run, ...run.counts }),
+      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger),
       unlocked,
       stamped,
     });
@@ -961,7 +962,7 @@ async function boot(): Promise<void> {
     const eaten = counts.street + counts.people + counts.nature;
     const ready = [true, eaten >= 2 || time > 9, time > 14, time > 21, (time > 27 && chain.variety > 1) || time > 38][lesson];
     if (!ready) return;
-    ui.notice(...lessons(phone, game.relaxed)[lesson]!, 'plain', true);
+    ui.notice(...lessons(phone, game.rules.hunger)[lesson]!, 'plain', true);
     lesson++;
     if (lesson < LESSONS) return;
     save.taught = true;

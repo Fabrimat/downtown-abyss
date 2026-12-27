@@ -1,29 +1,18 @@
-/**
- * The ways to play. One is chosen in the menu before a run and stays for all of it. Another one is
- * an entry in MODES, two texts in src/lang and a sign in src/ui/title.ts.
- */
-import type { RunRecord, Save, Settings } from './save';
+/** The game modes as the menu sees them: the rules, and the results that belong to each. The names are in src/lang, as `mode.<id>`. */
+import type { RunRecord, Save, Totals } from './save';
+import { MODE_IDS, RULES, isMode, type Rules } from './sim/modes';
 
-export const MODE_IDS = ['hungry', 'sated'] as const;
-export type ModeId = (typeof MODE_IDS)[number];
+export { MODE_IDS, type ModeId } from './sim/modes';
 
-export interface Mode {
-  id: ModeId;
-  hunger: boolean;
-  /** The best runs, the best one first. */
+export interface Mode extends Rules {
+  /** The best runs in this mode, best first. */
   records(save: Save): readonly RunRecord[];
+  /** What all runs in this mode add up to. */
+  totals(save: Save): Totals;
 }
 
-/** In the order of the menu. The first one is for new players. */
-export const MODES: readonly Mode[] = [
-  { id: 'hungry', hunger: true, records: (save) => save.records },
-  { id: 'sated', hunger: false, records: (save) => save.relaxed },
-];
+/** In the order of the menu. New players get the first. */
+export const MODES: readonly Mode[] = MODE_IDS.map((id) => ({ ...RULES[id], records: (save) => save.modes[id].records, totals: (save) => save.modes[id].totals }));
 
-export const modeOf = (id: string): Mode => MODES.find((m) => m.id === id) ?? MODES[0]!;
-
-/** The mode of the next run, as the settings have it. */
-export const chosenMode = (s: Settings): ModeId => (s.hunger ? 'hungry' : 'sated');
-export function chooseMode(s: Settings, id: ModeId): void {
-  s.hunger = modeOf(id).hunger;
-}
+/** The first one for an id that this version does not know. */
+export const modeOf = (id: string): Mode => MODES[isMode(id) ? MODE_IDS.indexOf(id) : 0]!;

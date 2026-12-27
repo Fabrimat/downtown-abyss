@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { BUDGET, TRUCE_HELD, TRUCE_WON, craftScale, type Landing, type SiegeEvent } from '../src/sim/airlift';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
+import type { ModeId } from '../src/sim/modes';
 
 const DT = 1 / 60;
 const massFor = (r: number): number => GROWTH_BASE * ((r / START_RADIUS) ** (1 / GROWTH_POWER) - 1);
@@ -18,12 +19,12 @@ interface Log {
   gifts: number;
 }
 
-function start(r: number, relaxed = false, seed = 5): { game: Game; log: Log } {
+function start(r: number, mode: ModeId = 'hungry', seed = 5): { game: Game; log: Log } {
   const log: Log = { landings: [], siege: [], downed: [], snapped: 0, hooked: 0, bites: 0, returned: 0, gifts: 0 };
   const game = new Game({
     seed,
     mass: massFor(r),
-    relaxed,
+    mode,
     hooks: {
       ...NO_HOOKS,
       lidLanded: (_, how) => void log.landings.push(how),
@@ -93,7 +94,7 @@ describe('the helicopter', () => {
   }
 
   test('works the same without hunger', () => {
-    const { game, log } = start(3, true);
+    const { game, log } = start(3, 'sated');
     expect(play(game, 3, 90, skilled, () => log.downed.length > 0)).toBe(true);
   });
 
@@ -217,7 +218,7 @@ describe('Operation Cork', () => {
 
 test('a gulp sends cement back to the mixer', () => {
   // In every third city no mixer ever comes by. In this one it does soon.
-  const { game, log } = start(2, false, 6);
+  const { game, log } = start(2, 'hungry', 6);
   const back = play(
     game,
     2,

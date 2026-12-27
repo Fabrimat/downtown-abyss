@@ -5,7 +5,7 @@
 import { list, metres, number, t } from '../lang';
 import type { Kept } from '../kept';
 import { LOOKS } from '../looks';
-import { MODES, chooseMode, chosenMode, modeOf, type ModeId } from '../modes';
+import { MODES, type ModeId } from '../modes';
 import { ALL_STAMPS, countStamps } from '../permits';
 import { WORLD, type Save, type Settings } from '../save';
 import { dayAt } from '../sim/game';
@@ -70,10 +70,10 @@ function modes(h: Host): HTMLElement {
     pick.type = 'radio';
     pick.name = 'mode';
     pick.value = m.id;
-    pick.checked = m.id === chosenMode(s);
+    pick.checked = m.id === s.mode;
     pick.setAttribute('aria-label', t(`mode.${m.id}`));
     pick.addEventListener('change', () => {
-      chooseMode(s, m.id);
+      s.mode = m.id;
       h.click();
       h.settings(s);
     });
@@ -164,10 +164,9 @@ function press<T extends HTMLElement>(h: Host, b: T): T {
 
 /** The run that was left. Its mode is fixed, so there is nothing to choose. */
 function leftRun(h: Host, { run, city }: Kept): HTMLElement[] {
-  const mode = modeOf(run.relaxed ? 'sated' : 'hungry');
   const facts = [t('title.left_points', { n: run.score }), metres(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
   if (city) facts.push(city);
-  const about = el('div', 'left', el('span', 'tick', icon(MODE_ICON[mode.id])), el('span', 'words', el('b', '', t(`mode.${mode.id}`)), el('small', '', list(facts))));
+  const about = el('div', 'left', el('span', 'tick', icon(MODE_ICON[run.mode])), el('span', 'words', el('b', '', t(`mode.${run.mode}`)), el('small', '', list(facts))));
   about.id = 'title-left';
   const go = press(h, button(t('title.go_on'), () => h.goOn(), { kind: 'main' }));
   go.classList.add('primary');

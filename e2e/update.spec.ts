@@ -99,7 +99,7 @@ async function install(page: Page, name: string): Promise<{ loads: number }> {
 /** A page can be gone in the middle of a question while it reloads. */
 const running = (page: Page): Promise<string> => page.evaluate(() => document.querySelector<HTMLMetaElement>('meta[name="build"]')?.content ?? '').catch(() => 'loading');
 const becomes = (page: Page, name: string): Promise<void> => expect.poll(() => running(page), { timeout: 40_000 }).toBe(buildOf(name));
-const saved = (page: Page): Promise<{ records: { score: number }[]; settings: { sound: number } }> => page.evaluate(() => JSON.parse(localStorage.getItem('downtown-abyss')!) as never);
+const saved = (page: Page): Promise<{ modes: { hungry: { records: { score: number }[] } }; settings: { sound: number } }> => page.evaluate(() => JSON.parse(localStorage.getItem('downtown-abyss')!) as never);
 const caches_ = (page: Page): Promise<number> => page.evaluate(async () => (await caches.keys()).length);
 /** Loaded to the end, however slow the machine, and then long enough for a second reload to show. */
 const quiet = async (page: Page): Promise<void> => {
@@ -141,7 +141,7 @@ test('a new version starts by itself on the title screen, once, with everything 
   // The page that was asked for, and one reload.
   expect(seen.loads).toBeLessThanOrEqual(2);
   expect(await caches_(page)).toBe(1);
-  expect(await saved(page)).toMatchObject({ records: [{ score: 4321 }], settings: { sound: 0.3 } });
+  expect(await saved(page)).toMatchObject({ modes: { hungry: { records: [{ score: 4321 }] } }, settings: { sound: 0.3 } });
   await version(page);
   await expect(page.getByText(t('settings.version_is', { version: 'beta' }))).toBeVisible();
   await page.getByRole('button', { name: t('settings.check') }).tap();
@@ -247,7 +247,7 @@ test('a run is never interrupted: the switch comes after it', async ({ page }) =
   await becomes(page, 'beta');
   await quiet(page);
   expect(seen.loads).toBe(1);
-  expect((await saved(page)).records.map((r) => r.score)).toContain(4321);
+  expect((await saved(page)).modes.hungry.records.map((r) => r.score)).toContain(4321);
 });
 
 test('a tap switches during a run, and the run goes on afterwards', async ({ page }) => {
@@ -263,7 +263,7 @@ test('a tap switches during a run, and the run goes on afterwards', async ({ pag
   await becomes(page, 'beta');
   await quiet(page);
   expect(seen.loads).toBe(1);
-  expect((await saved(page)).records.map((r) => r.score)).toEqual([4321]);
+  expect((await saved(page)).modes.hungry.records.map((r) => r.score)).toEqual([4321]);
   await page.getByRole('button', { name: t('title.go_on') }).tap();
   await expect.poll(() => page.evaluate(() => (window as never as { abyss: { mode: string } }).abyss.mode)).toBe('play');
   expect(await page.evaluate(() => (window as never as { abyss: { game: { score: number } } }).abyss.game.score)).toBeGreaterThanOrEqual(9999);
@@ -414,7 +414,7 @@ test('after one visit everything works without a connection', async ({ page, con
   const now = await saved(after);
   expect(now).toMatchObject(HISTORY);
   // Nothing of what was there before has gone.
-  expect(now.records.map((r) => r.score)).toContain(4321);
+  expect(now.modes.hungry.records.map((r) => r.score)).toContain(4321);
   // Papers can be read offline too, and are not mistaken for the game.
   await context.setOffline(true);
   await after.goto(`${home}licences.txt`);

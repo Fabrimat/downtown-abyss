@@ -35,7 +35,7 @@ const FROM = 2;
 const UNTIL = 1.2;
 const NOTICE = 5;
 const REST = 40;
-/** In a relaxed run it comes later and less often, and warns for longer. */
+/** In a calm mode it comes later and less often, and warns for longer. */
 const CALM = { from: 3, rest: 2, aim: 1.5 } as const;
 const PLAIN = { from: FROM, rest: 1, aim: 1 } as const;
 

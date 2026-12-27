@@ -29,9 +29,9 @@ export const en = {
     files: 'Files',
   },
 
-  /** How to play. The name has 14 characters at most and the line 45, or the form gets too high for a phone. */
+  /** The game modes. The name has 14 characters at most and the line 45, or the form gets too high for a phone. */
   mode: {
-    label: 'Game mode',
+    label: 'Mode',
     hungry: 'Bottomless',
     hungry_line: 'Keep eating, or be filled in',
     sated: 'Between Meals',
@@ -185,11 +185,11 @@ export const en = {
     police_note: 'Nothing to see here, they say, and look at you',
     fire: 'Fire reported',
     fire_note: 'Give way to the engine, or roll over the flames yourself',
-    relaxed: 'No hunger today',
-    relaxed_note: 'The run goes on until you end it in the pause menu',
+    endless: 'No hunger today',
+    endless_note:'The run goes on until you end it in the pause menu',
     dawn: 'Day {n}',
     dawn_note: 'The city is hungry too. Everything costs more',
-    dawn_relaxed: 'The city has decided to live with you',
+    dawn_sated:'The city has decided to live with you',
     meal: 'Square meal',
     meal_note: 'Five kinds in one sitting. +{points}',
     stay: 'No more cards in this run',
@@ -298,7 +298,7 @@ export const en = {
   pause: {
     title: 'Paused',
     resume: 'Keep eating',
-    relaxed: 'This is a relaxed run. It lasts until you end it.',
+    endless: 'This run lasts until you end it.',
     update: 'A new version is ready. You can go on with this run after switching. If the city has changed, only its score comes along.',
     update_do: 'Switch to the new version',
     end: 'End this run',
@@ -373,12 +373,10 @@ export const en = {
 
   over: {
     title: 'Filled in',
-    title_relaxed: 'Closed up',
-    first: 'Your best run yet',
-    first_relaxed: 'Your best relaxed run yet',
-    rank: 'Number {n} on your list',
-    rank_relaxed: 'Number {n} on your relaxed list',
-    best: 'Your best is {n}',
+    title_left: 'Closed up',
+    first: 'Your best run yet in this mode',
+    rank: 'Number {n} on your list for this mode',
+    best: 'Your best in this mode is {n}',
     people: 'People',
     people_aboard: '{n}, {aboard} on board something',
     time: 'Open for',
@@ -400,7 +398,7 @@ export const en = {
     end_people: 'Remembered fondly by nobody who met you.',
     end_meals: 'Ate well. Ate everything.',
     end_big: 'Residents describe the view as "deeper than before".',
-    end_relaxed: 'Left of its own accord. The Department is taking the credit.',
+    end_left:'Left of its own accord. The Department is taking the credit.',
     end_plain: 'Traffic is moving again. Nobody will admit who signed this off.',
   },
 
@@ -408,8 +406,6 @@ export const en = {
     row: '{time}, {size}',
     row_city: '{time}, {size}, {city}',
     row_old: '{time}, {size}, {city} (old map)',
-    hungry: 'With hunger',
-    relaxed: 'Relaxed',
     none: 'No holes on file yet. Finish a run and it will be listed here.',
     sums: 'Swallowed over the years',
     runs: 'Runs',
@@ -591,7 +587,7 @@ export const en = {
     worn: 'Wearing it now',
     wear: 'Tap to wear',
     left: '{goal} ({have}/{need})',
-    note: 'Size and days only count in runs with hunger.',
+    note: 'Size and days only count in modes with hunger.',
   },
 
   look: {

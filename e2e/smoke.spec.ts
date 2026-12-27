@@ -204,7 +204,7 @@ test('a run goes on after the page was closed, and counts once', async ({ page }
   interface Run {
     mode: string;
     game: { score: number; mass: number; time: number; hole: { x: number; z: number }; world: { missing(): Iterable<unknown> } };
-    save: { totals: { runs: number }; records: { score: number }[]; open: unknown };
+    save: { totals: { runs: number }; modes: { hungry: { records: { score: number }[] } }; open: unknown };
   }
   const look = (): Promise<{ score: number; mass: number; time: number; x: number; z: number; eaten: number }> =>
     page.evaluate(() => {
@@ -214,7 +214,7 @@ test('a run goes on after the page was closed, and counts once', async ({ page }
   const totals = (): Promise<[number, number]> =>
     page.evaluate(() => {
       const { save } = (window as never as { abyss: Run }).abyss;
-      return [save.totals.runs, save.records.length] as [number, number];
+      return [save.totals.runs, save.modes.hungry.records.length] as [number, number];
     });
   await start(page);
   await read(page, (a) => {
@@ -321,7 +321,7 @@ test('two windows do not undo what the other one saved', async ({ page, context 
   expect(await totals(page)).toEqual([runs, open]);
 });
 
-test('the mode is chosen before a run and remembered, and each has its own best runs', async ({ page }) => {
+test('the mode is chosen before a run and remembered, has no trace of hunger without it, and results of its own',async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   const mode = (id: 'hungry' | 'sated') => page.getByRole('radio', { name: t(`mode.${id}`) });
   await expect(mode('hungry')).toBeChecked();
@@ -344,15 +344,32 @@ test('the mode is chosen before a run and remembered, and each has its own best 
   await expect(page.locator('.folk.go')).toHaveText(like('hud.people'), { timeout: 30_000 });
   await expect(page.getByRole('img', { name: like('hud.swallowed', { n: '[1-9]' }) })).toBeVisible();
   expect(await read(page, (a) => a.game.hunger)).toBe(100);
+  // The ring on the ground is a gauge too.
+  expect(await page.evaluate(() => (window as never as { abyss: { view: { ring: { visible: boolean } } } }).abyss.view.ring.visible)).toBe(false);
   await page.getByRole('button', { name: t('hud.pause') }).tap();
-  await expect(page.getByText(t('pause.relaxed'))).toBeVisible();
+  await expect(page.getByText(t('pause.endless'))).toBeVisible();
+  // The run keeps its mode, whatever is chosen for the next one.
+  await page.reload();
+  await expect(page.locator('.left')).toContainText(t('mode.sated'));
+  await page.getByRole('button', { name: t('title.anew') }).tap();
+  await page.getByText(t('mode.hungry')).tap();
+  await page.getByRole('button', { name: t('progress.keep') }).tap();
+  await expect(page.locator('.left')).toContainText(t('mode.sated'));
+  await page.getByRole('button', { name: t('title.go_on') }).tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  await expect(page.getByRole('meter', { name: t('hud.fullness') })).toBeHidden();
+  await page.getByRole('button', { name: t('hud.pause') }).tap();
   await page.getByRole('button', { name: t('pause.end') }).tap();
-  await expect(page.getByText(t('over.first_relaxed'))).toBeVisible();
+  await expect(page.getByText(t('over.first'))).toBeVisible();
   await page.getByRole('button', { name: t('over.quit') }).tap();
+  await expect(mode('hungry')).toBeChecked();
   const line = (id: 'hungry' | 'sated') => page.locator('.mode').filter({ hasText: t(`mode.${id}`) });
   await expect(line('sated')).toContainText(like('title.best'));
   // The other list has not heard of it.
   await expect(line('hungry')).not.toContainText(like('title.best'));
+  await page.getByRole('button', { name: t('page.records') }).tap();
+  await expect(page.getByRole('heading', { name: t('mode.sated') })).toBeVisible();
+  await expect(page.locator('.records li')).toHaveCount(1);
 });
 
 test('levelling up offers three cards', async ({ page }) => {

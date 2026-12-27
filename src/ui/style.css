@@ -180,7 +180,7 @@ button {
   }
 }
 
-.hud.relaxed .fullness {
+.hud.no-hunger .fullness {
   display: none;
 }
 

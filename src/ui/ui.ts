@@ -4,7 +4,8 @@ import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type L
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
-import { WORLD, type RunRecord, type Save, type Settings } from '../save';
+import { MODES, modeOf, type ModeId } from '../modes';
+import { WORLD, type RunRecord, type Save, type Settings, type Totals } from '../save';
 import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
 import { heading } from '../sim/atlas';
@@ -99,7 +100,7 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
-  relaxed: boolean;
+  mode: ModeId;
   city: string;
   epitaph: Key & Plain;
   unlocked: Look[];
@@ -181,7 +182,8 @@ export class Ui {
   private readonly folk = el('span', 'folk');
   private folkSum = 0;
   private folkUntil = 0;
-  private relaxed = false;
+  /** Whether the mode of the run has any. */
+  private hunger = true;
   private readonly bite = el('div', 'gauge slim bite');
   private readonly biteLabel = el('span', 'bite-label');
   private readonly biteFill = el('i');
@@ -423,9 +425,9 @@ export class Ui {
       this.shown['aria'] = String(hunger);
       this.hungerBar.setAttribute('aria-valuenow', String(hunger));
     }
-    if (this.relaxed !== g.relaxed) {
-      this.relaxed = g.relaxed;
-      this.hud.classList.toggle('relaxed', g.relaxed);
+    if (this.hunger !== g.rules.hunger) {
+      this.hunger = g.rules.hunger;
+      this.hud.classList.toggle('no-hunger', !this.hunger);
     }
     this.hungerBar.classList.toggle('low', g.hunger < 25);
     const next = g.nextBite;
@@ -909,7 +911,7 @@ export class Ui {
       }
       const sums = (s: Save): { runs: string; best: number; stamps: string } => ({
         runs: t('progress.runs', { n: s.totals.runs }),
-        best: Math.max(0, ...[...s.records, ...s.relaxed].map((r) => r.score)),
+        best: Math.max(0, ...MODES.flatMap((m) => m.records(s)).map((r) => r.score)),
         stamps: t('progress.stamps', { n: countStamps(s.permits) }),
       });
       const left = this.actions.left();
@@ -969,27 +971,31 @@ export class Ui {
       const run = { time: clockText(r.time), size: metres(r.radius) };
       return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
     };
-    const { records, relaxed } = this.save;
-    const sums = el('dl', 'sums');
-    const add = (k: string, v: string): void => sums.append(el('dt', '', k), el('dd', '', v));
-    add(t('records.runs'), number(totals.runs));
-    add(t('records.time'), clockText(totals.time));
-    add(t('over.widest'), metres(totals.bestRadius));
-    add(t('over.meals'), number(totals.meals));
-    add(t('over.downs'), number(totals.downs));
-    add(t('over.corks'), number(totals.corks));
-    for (const c of CATEGORIES) add(t(`food.${c}`), number(totals.swallowed[c]));
+    const table = (...rows: [string, string][]): HTMLElement => el('dl', 'sums', ...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
+    const sums = (of: Totals): [string, string][] => [
+      [t('records.runs'), number(of.runs)],
+      [t('records.time'), clockText(of.time)],
+      [t('over.widest'), metres(of.bestRadius)],
+      [t('over.meals'), number(of.meals)],
+      [t('over.downs'), number(of.downs)],
+      [t('over.corks'), number(of.corks)],
+    ];
+    const played = MODES.filter((m) => m.records(this.save).length > 0 || m.totals(this.save).runs > 0);
+    // Somebody who only knows one mode has no use for its name, or for the same sums twice.
+    const several = played.length > 1 || played.some((m) => m !== MODES[0]);
+    const results = played.flatMap((m) => {
+      const list = m.records(this.save);
+      const own = m.totals(this.save);
+      return [several ? el('h3', '', t(`mode.${m.id}`)) : null, list.length ? el('ol', 'records', ...list.map(row)) : null, several && own.runs > 0 ? table(...sums(own)) : null];
+    });
     this.open(
       'sheet',
       back,
       this.header(t('page.records'), back),
-      relaxed.length && records.length ? el('h3', '', t('records.hungry')) : null,
-      records.length ? el('ol', 'records', ...records.map(row)) : null,
-      relaxed.length ? el('h3', '', t('records.relaxed')) : null,
-      relaxed.length ? el('ol', 'records', ...relaxed.map(row)) : null,
-      records.length || relaxed.length ? null : el('p', 'empty', t('records.none')),
+      ...results,
+      MODES.some((m) => m.records(this.save).length > 0) ? null : el('p', 'empty', t('records.none')),
       el('h3', '', t('records.sums')),
-      sums,
+      table(...sums(totals), ...CATEGORIES.map((c): [string, string] => [t(`food.${c}`), number(totals.swallowed[c])])),
     );
   }
 
@@ -1215,8 +1221,8 @@ export class Ui {
         'div',
         'slip',
         el('h2', '', lettering(t('pause.title'))),
-        el('p', '', tip(this.relaxed)),
-        this.relaxed ? el('p', 'aside', t('pause.relaxed')) : null,
+        el('p', '', tip(g.rules.hunger)),
+        g.rules.hunger ? null : el('p', 'aside', t('pause.endless')),
         this.button(t('pause.resume'), 'primary', again, true),
         this.actions.updateReady() ? el('p', 'aside', t('pause.update')) : null,
         this.actions.updateReady() ? this.button(t('pause.update_do'), 'link', () => this.actions.update()) : null,
@@ -1321,15 +1327,15 @@ export class Ui {
     if (i.downs > 0) add('over.downs', number(i.downs));
     if (i.corks > 0) add('over.corks', number(i.corks));
     if (i.city) add('over.city', i.city);
-    const first = t(i.relaxed ? 'over.first_relaxed' : 'over.first');
-    const rank = i.rank === 1 ? first : i.rank > 1 ? t(i.relaxed ? 'over.rank_relaxed' : 'over.rank', { n: i.rank }) : t('over.best', { n: i.best });
+    add('mode.label', t(`mode.${i.mode}`));
+    const rank = i.rank === 1 ? t('over.first') : i.rank > 1 ? t('over.rank', { n: i.rank }) : t('over.best', { n: i.best });
     this.open(
       'dialog',
       () => this.actions.quit(),
       el(
         'div',
         'slip report',
-        el('h2', '', lettering(t(i.relaxed ? 'over.title_relaxed' : 'over.title'))),
+        el('h2', '', lettering(t(modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'))),
         el('p', 'total', number(i.score)),
         el('p', 'rank', rank),
         el('p', 'epitaph', t(i.epitaph)),
