@@ -510,6 +510,10 @@
   }
 }
 
+:root.calm .picker .ask {
+  animation: none;
+}
+
 @keyframes comes-up {
   from {
     transform: translateY(100%);

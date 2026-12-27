@@ -2180,7 +2180,7 @@ textarea::placeholder {
 :root.calm *::after {
   animation-duration: 0.01s !important;
   animation-delay: 0s !important;
-  transition-duration: 0.01s !important;
+  transition-duration: 0s !important;
 }
 
 :root.calm .banner.go {
