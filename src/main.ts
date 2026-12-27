@@ -488,7 +488,7 @@ async function boot(): Promise<void> {
   };
 
   /** Works on the plan of the next run for a moment, so that its start need not wait for it. True when there is nothing left to do. */
-  const planAhead = (): boolean => {
+  const planAhead = (budget: number): boolean => {
     const ready = (seed: number, x = 0, z = 0): boolean => {
       let plan = plans.get(seed);
       if (!plan) {
@@ -496,7 +496,7 @@ async function boot(): Promise<void> {
         if (plans.size > 3) plans.clear();
         plans.set(seed, (plan = new Plan(seed)));
       }
-      return plan.prepare(x, z, PLANNED, 2.5, clock);
+      return plan.prepare(x, z, PLANNED, budget, clock);
     };
     return (!left || ready(left.run.seed, left.run.x, left.run.z)) && ready(nextSeed());
   };
@@ -1020,7 +1020,8 @@ async function boot(): Promise<void> {
     let dt = clamp(real, 0.001, 0.05);
     if (tools) dt = tools.run(dt, step);
     else step(dt);
-    if ((mode !== 'title' && mode !== 'over') || planAhead()) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
+    // A slow machine draws few pictures, so it does more in each.
+    if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
     if (frames === 60) log.worked();
