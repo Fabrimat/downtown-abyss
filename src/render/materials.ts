@@ -840,12 +840,15 @@ void main(){
 #ifdef GAP
   if (length(vW.xz - uHole.xy) < uHole.z * .97) discard;
 #endif
+  bool gapCut = false;
   for (int i = 0; i < uGaps; i++) {
+    bool other = true;
 #ifdef GAP
-    if (i == int(vAxis.w + .5) || floorMask > .5) continue;
+    other = i != int(vAxis.w + .5) && floorMask <= .5;
 #endif
-    if (vW.y > uGapAxis[i].z - uGap[i].w && length(gapOff(i, vW.xz)) < uGap[i].z * .98) discard;
+    gapCut = gapCut || (other && vW.y > uGapAxis[i].z - uGap[i].w && length(gapOff(i, vW.xz)) < uGap[i].z * .98);
   }
+  if (gapCut) discard;
   float spin = a + uHole.x * .02;
   float n = vnoise(vec2(spin * 3., depth * 7.)) * .6 + vnoise(vec2(spin * 9., depth * 22.)) * .3;
   float wob = depth + .045 * sin(a * 3. + 1.) + .03 * sin(a * 7.) + .05 * (n - .45);
