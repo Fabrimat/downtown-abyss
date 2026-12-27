@@ -4,12 +4,14 @@ import { TETHER } from '../src/sim/animals';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import type { Game } from '../src/sim/game';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
+import { CIVIC } from '../src/sim/plan/civic';
 import type { Area } from '../src/sim/plan/face';
 import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { along, centroid } from '../src/sim/plan/shape';
 import { away } from '../src/sim/plan/shape';
+import { VILLAGES } from '../src/sim/plan/villages';
 import { CH, WATER } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
 import { DT, empty, massFor } from './places';
@@ -37,7 +39,23 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   mountain: [30, 0.04, 2],
   food: [90, 0.02, 0.5],
   camping: [30, 0.03, 2],
+  power: [25, 0.03, 0.8],
+  landfill: [30, 0.03, 1],
+  site: [30, 0.02, 0.5],
+  hospital: [35, 0.02, 1],
+  precinct: [35, 0.02, 1],
+  firestation: [35, 0.02, 1],
+  prison: [20, 0.04, 0.8],
+  school: [35, 0.02, 1],
+  sports: [25, 0.03, 0.8],
+  cemetery: [45, 0.02, 1],
+  airfield: [15, 0.05, 0.8],
+  walled: [35, 0.02, 0.8],
+  alpine: [35, 0.02, 0.8],
+  yule: [35, 0.02, 0.8],
 };
+/** Small, and only here and there: every one of them is looked at. */
+const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'camping', ...CIVIC, ...VILLAGES]);
 const SIZES = [
   ['the smallest hole', 0, 0.8],
   ['a hole of 1 to 2 m', 0.8, 1.6],
@@ -57,13 +75,13 @@ describe('no area is ever empty', () => {
       list.push(cutter.cut(cx, cz));
     };
     for (let cx = -36; cx < 36; cx += 3) for (let cz = -36; cz < 36; cz += 3) look(cx, cz);
-    // Beaches are narrow, and fishing villages and camp sites small.
+    // Beaches are narrow, and many other places small.
     for (let i = -3; i <= 3; i++) {
       for (let j = -3; j <= 3; j++) {
         const f = plan.face(i, j);
         for (const b of f.net.blocks) {
           const area = f.area.get(b.id);
-          if (area !== 'beach' && area !== 'fishing' && area !== 'camping') continue;
+          if (!area || !RARE.has(area)) continue;
           const [x, z] = centroid(b.pts);
           look(Math.floor(x / CH), Math.floor(z / CH));
           for (const { line, ahead } of b.ring) {

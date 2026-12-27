@@ -14,7 +14,7 @@ import type { Area } from './plan/face';
 import type { Season } from './seasons';
 import { CH } from './terrain';
 
-const SHARE: Readonly<Partial<Record<Area, number>>> = { park: 4, suburbs: 3, village: 2, downtown: 1, oldtown: 1, meadow: 1, shore: 1, fishing: 1 };
+const SHARE: Readonly<Partial<Record<Area, number>>> = { park: 4, suburbs: 3, village: 2, walled: 2, alpine: 2, school: 2, hospital: 1, downtown: 1, oldtown: 1, meadow: 1, shore: 1, fishing: 1 };
 /** Places on a stretch of beach, each for two things. */
 const PITCHES = 12;
 /** Radius that is kept free around a place, enough for the largest of them. */

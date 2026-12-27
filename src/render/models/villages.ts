@@ -57,7 +57,7 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
     for (const s of [-1, 1]) {
       const z = s * 4.07;
       for (const x of [-3.5, -1.2, 1.2, 3.5]) g.box(x, 2.9, z, 0.24, 2.6, 0.1, BEAM);
-      g.box(0, 2.85, z, 7.4, 0.24, 0.14, BEAM).box(0, 4.0, z, 7.4, 0.18, 0.08, BEAM).box(0, 5.8, s * 4.32, 0.24, 3.3, 0.08, BEAM).box(0, 6.9, s * 4.32, 5, 0.2, 0.08, BEAM);
+      g.box(0, 2.85, z, 7.46, 0.24, 0.14, BEAM).box(0, 4.0, z, 7.46, 0.18, 0.08, BEAM).box(0, 5.8, s * 4.32, 0.24, 3.3, 0.08, BEAM).box(0, 6.9, s * 4.32, 5, 0.2, 0.08, BEAM);
       for (const x of [-2.35, 2.35]) window(g, x, 4.25, z + s * 0.04, 0.9, 1, GREEN, s);
       window(g, -1.0, 7.2, s * 4.35, 0.6, 0.8, GREEN, s);
     }
@@ -67,7 +67,7 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
     g.box(2.2, 6.6, -2, 0.8, 3.4, 0.8, 0x9c6b52);
   },
   townwall: (g) => {
-    g.box(0, 0, 0, 8.1, 4.1, 1.3, STONE).box(0, 0, 0, 8.1, 0.7, 1.6, ROCK).box(0, 4.1, -0.1, 8.1, 0.25, 1.6, ROCK);
+    g.box(0, 0, 0, 8.1, 4.1, 1.3, STONE).box(0, 0, 0, 8.06, 0.7, 1.6, ROCK).box(0, 4.1, -0.1, 8.1, 0.25, 1.6, ROCK);
     for (let k = 0; k < 5; k++) g.box(-3.2 + k * 1.6, 4.35, 0.5, 0.9, 0.85, 0.5, STONE);
     for (const [x, y] of [[-2.7, 1.5], [0.4, 2.6], [2.6, 1.2], [-0.9, 3.2]] as const) g.box(x, y, 0.66, 0.7, 0.32, 0.05, ROCK).box(-x, y, -0.66, 0.7, 0.32, 0.05, ROCK);
     for (const x of [-2, 2]) g.box(x, 2.2, 0.66, 0.18, 0.9, 0.04, DARK);
@@ -103,7 +103,7 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
       for (const z of [-1, 1]) g.box(s * 1.8, 13.2, z * 1.8, 0.4, 3, 0.4, BEAM);
     }
     // The bell hangs in the open.
-    g.cyl(0, 14, 0, 1.05, 0.55, 1.3, 8, GOLD).cyl(0, 16.2, 0, 3.1, 0, 5, 4, SLATE).box(0, 21, 0, 0.1, 1.2, 0.1, DARK).box(0.35, 21.6, 0, 0.8, 0.4, 0.05, GOLD);
+    g.cyl(0, 14, 0, 1.05, 0.55, 1.3, 8, GOLD).cyl(0, 16.2, 0, 3.1, 0, 5, 4, SLATE).box(0, 21, 0, 0.1, 1.2, 0.1, DARK).box(0.4, 21.6, 0, 0.8, 0.4, 0.05, GOLD);
     g.box(0, 0, 3.1, 1.6, 2.8, 0.1, 0x6b4a34).box(0, 5, 3.12, 1.2, 2.6, 0.05, WHITE, T);
   },
   well: (g) => {
@@ -121,7 +121,7 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
     for (const x of [-0.6, 0, 0.6]) g.cyl(x, 1.28, 0.2, 0.2, 0.2, 0.09, 6, 0xb9713a);
   },
   pretzel: (g) => {
-    for (const s of [-1, 1]) g.box(s * 0.44, 0, 0, 0.18, 0.2, 0.62, 0xb9713a).box(s * 0.24, 0, 0.33, 0.42, 0.2, 0.18, 0xb9713a).box(s * 0.26, 0, -0.33, 0.4, 0.2, 0.18, 0xb9713a).box(s * 0.1, 0.06, 0, 0.16, 0.18, 0.62, 0xc9834a).box(s * 0.3, 0.2, -0.32, 0.07, 0.05, 0.07, CREAM);
+    for (const s of [-1, 1]) g.box(s * 0.44, 0, 0, 0.18, 0.2, 0.62, 0xb9713a).box(s * 0.25, 0, 0.33, 0.4, 0.2, 0.18, 0xb9713a).box(s * 0.26, 0, -0.33, 0.4, 0.2, 0.18, 0xb9713a).box(s * 0.1, 0.06, 0, 0.16, 0.18, 0.62, 0xc9834a).box(s * 0.3, 0.2, -0.32, 0.07, 0.05, 0.07, CREAM);
   },
 
   // Wide roof with stones on it, a balcony all along, and flowers.
@@ -129,7 +129,7 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, 0, 8, 2.6, 7.6, CREAM).box(0, 2.6, 0, 8.3, 3, 7.9, WHITE, T).box(0, 5.6, 0, 8.3, 1.9, 7.9, WHITE, T, 0, 0.02, 1);
     for (const s of [-1, 1]) g.sheet([0, 7.75, 4.7], [s * 5, 5.25, 4.7], [s * 5, 5.25, -4.7], 0x6e4c37).sheet([0, 7.75, 4.7], [s * 5, 5.25, -4.7], [0, 7.75, -4.7], 0x6e4c37);
     for (const s of [-1, 1]) for (const z of [-3, -0.4, 2.4]) g.box(s * 3.1, 6.25, z, 0.5, 0.26, 0.42, ROCK);
-    g.box(0, 2.55, 4.45, 8.3, 0.16, 1.1, HONEY).box(0, 3.35, 4.95, 8.3, 0.12, 0.12, BEAM);
+    g.box(0, 2.55, 4.45, 8.4, 0.16, 1.1, HONEY).box(0, 3.35, 4.95, 8.3, 0.12, 0.12, BEAM);
     for (let k = 0; k < 9; k++) g.box(-4 + k, 2.7, 4.95, 0.42, 0.66, 0.06, HONEY);
     for (let k = 0; k < 7; k++) g.ball(-3.6 + k * 1.2, 3.55, 5.02, 0.36, 0.22, 0.22, k % 2 ? 0xf2f0ea : RED);
     for (const x of [-2.6, 0, 2.6]) window(g, x, 3.4, 3.98, 0.9, 1.3, GREEN);
@@ -159,23 +159,23 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
   },
   maypole: (g) => {
     g.cyl(0, 0, 0, 0.2, 0.14, 11.4, 6, WHITE).cyl(0, 0, 0, 0.7, 0.6, 0.35, 8, STONE);
-    for (let k = 0; k < 7; k++) g.cyl(0, 0.9 + k * 1.4, 0, 0.215 - k * 0.006, 0.21 - k * 0.006, 0.6, 6, 0x3a7ca5, 0, 0, false);
+    for (let k = 0; k < 7; k++) g.cyl(0, 0.9 + k * 1.4, 0, 0.222 - k * 0.0074, 0.219 - k * 0.0074, 0.6, 6, 0x3a7ca5, 0, 0, false);
     // Wreaths, the signs of the trades, and a small tree at the top.
     for (const [y, r] of [[9.6, 1.35], [7.6, 1]] as const) for (let k = 0; k < 8; k++) g.box(Math.cos(k * 0.785) * r, y, Math.sin(k * 0.785) * r, 0.5, 0.3, 0.5, k % 2 ? GREEN : 0x5f9e4a);
-    for (const [y, x, c] of [[6.2, 0.8, RED], [6.2, -0.8, GOLD], [4.8, 0.8, GREEN], [4.8, -0.8, 0x2f7fa8]] as const) g.box(x, y, 0, 0.8, 0.8, 0.08, c).box(x * 0.5, y + 0.2, 0, 0.9, 0.08, 0.06, BEAM);
+    for (const [y, x, c] of [[6.2, 0.8, RED], [6.2, -0.8, GOLD], [4.8, 0.8, GREEN], [4.8, -0.8, 0x2f7fa8]] as const) g.box(x, y, 0, 0.8, 0.8, 0.08, c).box(x * 0.5, y + 0.2, 0, 0.9, 0.08, 0.13, BEAM);
     g.cyl(0, 11.2, 0, 0.75, 0, 1.8, 6, GREEN);
     for (let k = 0; k < 4; k++) g.sheet([Math.cos(k * 1.571) * 1.3, 9.5, Math.sin(k * 1.571) * 1.3], [Math.cos(k * 1.571) * 1.4, 7.2, Math.sin(k * 1.571) * 1.4], [Math.cos(k * 1.571 + 0.2) * 1.4, 7.2, Math.sin(k * 1.571 + 0.2) * 1.4], [RED, 0x3a7ca5, GOLD, CREAM][k]!);
   },
   cheesestand: (g) => {
     g.box(0, 0, 0, 2.3, 0.95, 1.1, HONEY).box(0, 0.95, 0, 2.5, 0.08, 1.3, WOOD);
-    for (const x of [-1.15, 1.15]) for (const z of [-0.6, 0.6]) g.box(x, 0, z, 0.1, 2.2, 0.1, BEAM);
+    for (const x of [-1.15, 1.15]) for (const z of [-0.56, 0.56]) g.box(x, 0, z, 0.1, 2.2, 0.1, BEAM);
     g.roof(0, 2.2, 0, 2.7, 0.6, 1.8, WHITE, T, WHITE, T);
     for (const [x, z] of [[-0.7, 0.1], [0.1, -0.15], [0.8, 0.15]] as const) g.cyl(x, 1.03, z, 0.32, 0.32, 0.24, 9, GOLD);
     // One with a slice out of it, on the roof.
-    g.cyl(0, 2.7, 0, 0.7, 0.7, 0.4, 10, 0xf4c95a).box(0.42, 2.72, 0.42, 0.5, 0.42, 0.5, 0xfbe7a8);
+    g.cyl(0, 2.7, 0, 0.7, 0.7, 0.4, 10, 0xf4c95a).box(0.42, 2.72, 0.45, 0.5, 0.42, 0.5, 0xfbe7a8);
   },
   // Lies on its rim, or it would not roll.
-  cheesewheel: (g) => void g.roll(0, 0.5, 0, 0.5, 0.4, 11, GOLD, 0, true).roll(0, 0.5, 0, 0.4, 0.43, 9, 0xfbe7a8, 0, true).roll(0, 0.5, 0, 0.2, 0.45, 6, RED, 0, true),
+  cheesewheel: (g) => void g.roll(0, 0.5, 0, 0.5, 0.4, 11, GOLD, 0, true).roll(0, 0.5, 0, 0.4, 0.45, 9, 0xfbe7a8, 0, true).roll(0, 0.5, 0, 0.2, 0.5, 6, RED, 0, true),
 
   gingerhouse: (g) => {
     g.box(0, 0, 0, 6.2, 3.4, 6, WHITE, T).box(0, 3.35, 0, 6.5, 0.24, 6.3, SNOW).box(0, 3.4, 0, 6.2, 3, 6, WHITE, T, 0, 0.02, 1);
@@ -185,7 +185,8 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
       g.box(s * 3.65, 2.95, 0, 0.4, 0.3, 7.2, SNOW);
       for (const z of [-2.6, -0.9, 0.8, 2.4]) g.box(s * 3.68, 2.6, z, 0.22, 0.4, 0.3, SNOW);
       for (const z of [-3, -1, 1, 3]) g.ball(s * 1.9, 5.05, z, 0.24, 0.24, 0.24, z % 3 ? RED : 0x58c46a);
-      g.cyl(s * 2.75, 0, 3.25, 0.16, 0.16, 2.9, 6, CREAM).cyl(s * 2.75, 0.6, 3.25, 0.17, 0.17, 0.4, 6, RED, 0, 0, false).cyl(s * 2.75, 1.5, 3.25, 0.17, 0.17, 0.4, 6, RED, 0, 0, false).cyl(s * 2.75, 2.3, 3.25, 0.17, 0.17, 0.4, 6, RED, 0, 0, false);
+      g.cyl(s * 2.75, 0, 3.25, 0.16, 0.16, 2.9, 6, CREAM);
+      for (const y of [0.6, 1.5, 2.3]) g.cyl(s * 2.75, y, 3.25, 0.19, 0.19, 0.4, 6, RED, 0, 0, false);
       window(g, s * 1.6, 1, 3.04, 0.9, 1.1, RED);
       g.box(s * 3.12, 1.1, 0.8, 0.08, 1, 0.9, LIGHT, 0, LAMP);
     }
@@ -199,7 +200,7 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
   // The one in the middle of the village. It is lit day and night.
   yuletree: (g) => {
     g.cyl(0, 0, 0, 0.6, 0.5, 1.6, 7, BEAM).cyl(0, 0, 0, 2.2, 2, 0.6, 10, RED).cyl(0, 0.6, 0, 2.05, 1.9, 0.1, 10, SNOW);
-    for (const [y, r, h] of [[1.4, 4.3, 4.6], [4.3, 3.5, 4.4], [7.4, 2.6, 4], [10.4, 1.7, 3.6]] as const) g.cyl(0, y, 0, r, r * 0.16, h, 10, 0x2f7350).cyl(0, y + h * 0.52, 0, r * 0.57, r * 0.17, h * 0.49, 10, 0x3d8a60);
+    for (const [y, r, h] of [[1.4, 4.3, 4.6], [4.3, 3.5, 4.4], [7.4, 2.6, 4], [10.4, 1.7, 3.6]] as const) g.cyl(0, y, 0, r, r * 0.16, h, 10, 0x2f7350).cyl(0, y + h * 0.52, 0, r * 0.6, r * 0.19, h * 0.49, 10, 0x3d8a60);
     let n = 0;
     for (const [y, r, m] of [[1.6, 4.25, 13], [3.1, 3.05, 9], [4.5, 3.45, 11], [6, 2.45, 8], [7.6, 2.55, 9], [10.6, 1.65, 6], [12, 1.1, 4]] as const) {
       for (let k = 0; k < m; k++, n++) {
@@ -214,23 +215,23 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
   sleigh: (g) => {
     for (const s of [-1, 1]) g.box(s * 0.6, 0.06, 0, 0.1, 0.1, 3.2, GOLD).box(s * 0.6, 0.1, 1.55, 0.1, 0.5, 0.12, GOLD).box(s * 0.6, 0.1, -0.7, 0.08, 0.4, 0.08, GOLD).box(s * 0.6, 0.1, 0.7, 0.08, 0.4, 0.08, GOLD);
     g.box(0, 0.45, -0.1, 1.35, 0.6, 2.5, RED, 0, 0, 1.08).box(0, 1.05, -1.2, 1.4, 0.6, 0.3, RED).box(0, 0.95, 0.2, 1.2, 0.16, 0.6, CREAM);
-    for (const [x, y, z, c] of [[-0.3, 1.05, -0.7, 0x4aa38a], [0.3, 1.05, -0.65, GOLD], [0, 1.45, -0.7, 0x3a7ca5]] as const) g.box(x, y, z, 0.52, 0.44, 0.5, c).box(x, y, z, 0.12, 0.46, 0.52, CREAM);
+    for (const [x, y, z, c] of [[-0.3, 1.05, -0.7, 0x4aa38a], [0.3, 1.05, -0.65, GOLD], [0, 1.5, -0.7, 0x3a7ca5]] as const) g.box(x, y, z, 0.52, 0.44, 0.5, c).box(x, y, z, 0.12, 0.47, 0.56, CREAM);
   },
   giftpile: (g) => {
     for (const [x, y, z, s, c, d] of [[-0.55, 0, 0.3, 0.9, RED, GOLD], [0.5, 0, 0.35, 0.8, 0x3a7ca5, CREAM], [0.1, 0, -0.5, 0.95, GREEN, RED], [-0.15, 0.85, 0.05, 0.7, GOLD, RED], [0.75, 0, -0.45, 0.5, 0xf2a7b8, CREAM]] as const) {
-      g.box(x, y, z, s, s * 0.85, s, c).box(x, y, z, s * 0.18, s * 0.87, s * 1.02, d).box(x, y, z, s * 1.02, s * 0.87, s * 0.18, d).box(x, y + s * 0.86, z, s * 0.4, s * 0.14, s * 0.16, d);
+      g.box(x, y, z, s, s * 0.85, s, c).box(x, y, z, s * 0.18, s * 0.85 + 0.025, s + 0.05, d).box(x, y, z, s + 0.05, s * 0.85 + 0.025, s * 0.18, d).box(x, y + s * 0.86, z, s * 0.4, s * 0.14, s * 0.16, d);
     }
   },
-  gift: (g) => void g.box(0, 0, 0, 0.72, 0.6, 0.72, WHITE, T).box(0, 0, 0, 0.14, 0.62, 0.74, GOLD).box(0, 0, 0, 0.74, 0.62, 0.14, GOLD).box(0, 0.6, 0, 0.36, 0.16, 0.14, GOLD).box(0, 0.6, 0, 0.14, 0.16, 0.36, GOLD),
+  gift: (g) => void g.box(0, 0, 0, 0.72, 0.6, 0.72, WHITE, T).box(0, 0, 0, 0.14, 0.625, 0.77, GOLD).box(0, 0, 0, 0.77, 0.625, 0.14, GOLD).box(0, 0.6, 0, 0.36, 0.16, 0.14, GOLD).box(0, 0.6, 0, 0.14, 0.16, 0.36, GOLD),
   candycane: (g) => {
     for (let k = 0; k < 8; k++) g.box(-0.25, k * 0.33, 0, 0.2, 0.33, 0.2, k % 2 ? RED : SNOW);
-    g.box(-0.18, 2.64, 0, 0.26, 0.24, 0.2, SNOW).box(0.05, 2.78, 0, 0.3, 0.2, 0.2, RED).box(0.27, 2.62, 0, 0.22, 0.24, 0.2, SNOW).box(0.32, 2.36, 0, 0.2, 0.28, 0.2, RED);
+    g.box(-0.2, 2.64, 0, 0.2, 0.24, 0.2, SNOW).box(0.05, 2.78, 0, 0.3, 0.2, 0.2, RED).box(0.29, 2.64, 0, 0.18, 0.22, 0.2, SNOW).box(0.32, 2.36, 0, 0.2, 0.28, 0.2, RED);
     // A lantern hangs from it.
     g.box(0.32, 1.95, 0, 0.26, 0.34, 0.26, 0xffd98a, 0, ALWAYS).box(0.32, 2.29, 0, 0.32, 0.08, 0.32, GREEN);
   },
   reindeer: (g) => {
     for (const x of [-0.18, 0.18]) for (const z of [-0.55, 0.45]) g.box(x, 0, z, 0.12, 0.74, 0.12, 0x5d3f2c);
-    g.box(0, 0.7, -0.05, 0.52, 0.54, 1.4, WHITE, T, 0, 0.9).box(0, 1.0, 0.72, 0.28, 0.55, 0.3, CREAM).box(0, 1.35, 0.92, 0.3, 0.3, 0.5, WHITE, T).box(0, 1.38, 1.2, 0.14, 0.14, 0.1, RED, 0, ALWAYS);
+    g.box(0, 0.7, -0.05, 0.52, 0.54, 1.4, WHITE, T, 0, 0.9).box(0, 1.0, 0.72, 0.28, 0.55, 0.3, CREAM).box(0, 1.35, 0.92, 0.35, 0.3, 0.5, WHITE, T).box(0, 1.38, 1.2, 0.14, 0.14, 0.1, RED, 0, ALWAYS);
     for (const s of [-1, 1]) g.box(s * 0.2, 1.62, 0.78, 0.06, 0.55, 0.06, WOOD).box(s * 0.32, 1.95, 0.84, 0.3, 0.06, 0.06, WOOD).box(s * 0.3, 1.78, 0.68, 0.06, 0.06, 0.3, WOOD);
     g.box(0, 0.98, 0.5, 0.56, 0.12, 0.14, RED).box(0, 1.05, -0.78, 0.16, 0.2, 0.12, CREAM);
   },
@@ -245,9 +246,9 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
   },
   nutcracker: (g) => {
     g.box(0, 0, 0, 1, 0.24, 0.8, GREEN);
-    for (const s of [-1, 1]) g.box(s * 0.17, 0.24, 0, 0.26, 0.42, 0.32, DARK).box(s * 0.17, 0.66, 0, 0.24, 0.6, 0.28, CREAM).box(s * 0.46, 1.3, 0, 0.18, 0.86, 0.24, RED).box(s * 0.46, 2.1, 0, 0.3, 0.12, 0.32, GOLD);
+    for (const s of [-1, 1]) g.box(s * 0.17, 0.24, 0, 0.26, 0.42, 0.32, DARK).box(s * 0.17, 0.66, 0, 0.24, 0.6, 0.28, CREAM).box(s * 0.46, 1.3, 0, 0.18, 0.86, 0.24, RED).box(s * 0.46, 2.1, 0, 0.3, 0.16, 0.32, GOLD);
     g.box(0, 1.24, 0, 0.72, 0.98, 0.44, RED).box(0, 1.3, 0.23, 0.14, 0.86, 0.03, GOLD).box(0, 1.2, 0, 0.76, 0.12, 0.48, DARK);
-    g.box(0, 2.22, 0, 0.5, 0.52, 0.44, 0xf0c9a4).box(0, 2.26, 0.2, 0.36, 0.2, 0.1, CREAM).box(0, 2.46, 0.24, 0.1, 0.12, 0.08, 0xe49a80).box(0, 2.74, 0, 0.6, 0.66, 0.5, DARK).box(0, 2.74, 0.04, 0.64, 0.1, 0.56, GOLD).box(0, 3.1, 0.27, 0.2, 0.2, 0.04, GOLD);
+    g.box(0, 2.22, 0, 0.5, 0.52, 0.44, 0xf0c9a4).box(0, 2.26, 0.2, 0.36, 0.2, 0.1, CREAM).box(0, 2.46, 0.24, 0.1, 0.12, 0.08, 0xe49a80).box(0, 2.74, 0, 0.6, 0.66, 0.5, DARK).box(0, 2.74, 0.04, 0.66, 0.1, 0.66, GOLD).box(0, 3.1, 0.27, 0.2, 0.2, 0.04, GOLD);
     g.box(0.6, 0.5, 0.2, 0.06, 1.6, 0.06, STEEL);
   },
 };

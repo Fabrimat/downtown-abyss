@@ -38,6 +38,20 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   mountain: [0.5, 0, 0.6],
   food: [0.1, 0, 0],
   camping: [0.9, 0.1, 0.1],
+  power: [0.2, 0, 0.1],
+  landfill: [0.2, 0, 0.15],
+  site: [0, 0, 0],
+  hospital: [0.4, 0, 0],
+  precinct: [0.3, 0, 0],
+  firestation: [0.3, 0, 0],
+  prison: [0.3, 0, 0.15],
+  school: [0.4, 0, 0],
+  sports: [0.7, 0, 0.05],
+  cemetery: [0.9, 0, 0],
+  airfield: [0.6, 0, 0.3],
+  walled: [0.5, 0, 0],
+  alpine: [0.8, 0, 0.3],
+  yule: [0.5, 0, 0.1],
 };
 
 /** Seconds between two looks at the city. */

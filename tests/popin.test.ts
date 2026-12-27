@@ -7,6 +7,7 @@ import { appendFileSync } from 'node:fs';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
+import { SPILL } from '../src/sim/aftermath';
 import { craftScale } from '../src/sim/airlift';
 import { DISH } from '../src/sim/eateries';
 import { CRUMB, Game } from '../src/sim/game';
@@ -207,6 +208,8 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         const indoors = (x: number, z: number): boolean =>
           [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => game.world.chunkAt(x + i * 12, z + j * 12)?.objs.some((o) => o && ((o.arch.key === 'stairs' && Math.hypot(o.x - x, o.z - z) < 2) || (o.arch.key === 'terminus' && inside(o, x, z))))));
         for (const o of added) {
+          // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
+          if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;
           if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && (hatched(o.x, o.z) || indoors(o.x, o.z)))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }

@@ -63,7 +63,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     // Roof in teeth, with light from the north.
     for (let k = 0; k < 5; k++) g.box(-7.6 + k * 3.8, 8, 0, 3.7, 1.7, 11, STEEL, 0, 0, 0.35, 1);
     for (const s of [-1, 1]) for (let k = 0; k < 6; k++) g.box(-7.75 + k * 3.1, 2.4, s * 5.53, 1.8, 4.2, 0.08, GLASS, 0, LAMP);
-    g.box(0, 0, 5.6, 3, 3.6, 0.12, IRON).box(9.6, 1, 0, 0.6, 3.4, 5, IRON);
+    g.box(0, 0, 5.63, 3, 3.6, 0.12, IRON).box(9.6, 1, 0, 0.6, 3.4, 5, IRON);
     for (const z of [-3, 0, 3]) g.cyl(-9.7, 0, z, 0.5, 0.5, 6.5, 7, STEEL).box(-9.4, 6.3, z, 1, 0.6, 0.6, STEEL);
     // A yellow bolt, large enough to be read from above.
     g.box(1.1, 9.75, -1.2, 1.6, 0.25, 3.2, YELLOW, 0, ALWAYS).box(-0.3, 9.75, 0.2, 3.4, 0.25, 0.9, YELLOW, 0, ALWAYS).box(-1.1, 9.75, 1.7, 1.6, 0.25, 3.2, YELLOW, 0, ALWAYS);
@@ -89,7 +89,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     g.box(0, 0.8, 0.77, 0.6, 0.5, 0.04, YELLOW);
   },
   windturbine: (g) => {
-    g.cyl(0, 0, 0, 0.95, 0.45, 19, 9, CREAM, 0, 0, false).cyl(0, 0, 0, 1.4, 1.3, 0.4, 9, CONCRETE).cyl(0, 14.5, 0, 0.56, 0.54, 0.7, 9, RED, 0, 0, false);
+    g.cyl(0, 0, 0, 0.95, 0.45, 19, 9, CREAM, 0, 0, false).cyl(0, 0, 0, 1.4, 1.3, 0.4, 9, CONCRETE).cyl(0, 14.5, 0, 0.602, 0.584, 0.7, 9, RED, 0, 0, false);
     g.box(0, 18.8, -0.4, 1.1, 1.2, 2.8, CREAM).ball(0, 19.4, 1.3, 0.6, 0.6, 0.6, WHITE, T).box(0, 20, -1.4, 0.2, 0.3, 0.2, 0xff5a4a, 0, ALWAYS);
     for (let k = 0; k < 3; k++) {
       const a = k * 2.094 + 0.35;
@@ -133,7 +133,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     g.box(0, 0.6, -3.2, 2.2, 2.1, 0.6, IRON).box(0, 0.7, -3.52, 1.6, 0.9, 0.1, DARK);
     for (const s of [-1, 1]) g.box(s * 0.75, 0.75, 3.27, 0.36, 0.22, 0.05, LIGHT, 0, LAMP).box(s * 1.17, 1.5, 2.6, 0.04, 0.7, 0.7, GLASS);
     g.box(0, 2.5, 2.5, 0.8, 0.16, 0.3, 0xffa32e, 0, ALWAYS);
-    wheels(g, 2.3, [-2.2, -1.1, 2.3], 0.48);
+    wheels(g, 2.36, [-2.2, -1.1, 2.3], 0.48);
   },
 
   towercrane: (g) => {
@@ -169,7 +169,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
   },
   excavator: (g) => {
     for (const s of [-1, 1]) g.box(s * 0.95, 0, -0.3, 0.55, 0.75, 3.4, DARK).box(s * 0.95, 0.2, -0.3, 0.6, 0.3, 2.6, IRON);
-    g.box(0, 0.8, -0.7, 2.2, 1.1, 2.4, WHITE, T).box(-0.55, 1.9, -0.2, 0.95, 1.15, 1.3, GLASS, 0, LAMP).box(-0.55, 3.05, -0.2, 1.05, 0.1, 1.4, WHITE, T).box(0.2, 1, -1.95, 1.9, 0.9, 0.3, IRON);
+    g.box(0, 0.8, -0.7, 2.2, 1.1, 2.4, WHITE, T).box(-0.55, 1.9, -0.2, 0.95, 1.15, 1.3, GLASS, 0, LAMP).box(-0.55, 3.05, -0.2, 1.05, 0.1, 1.4, WHITE, T).box(0.2, 1, -1.95, 1.9, 0.85, 0.3, IRON);
     g.limb(0.35, 1.5, 0.3, 0.35, 3.5, 2, 0.24, YELLOW, 0.2).limb(0.35, 3.5, 2, 0.35, 1.2, 3.1, 0.2, YELLOW, 0.14).box(0.35, 0.5, 3.0, 0.95, 0.75, 0.6, IRON, 0, 0, 1.1);
   },
   sitehut: (g) => {
@@ -246,7 +246,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     g.box(-7, 8.4, 0, 3, 1.4, 3, STEEL).cyl(6, 8.4, 0, 1.3, 1.3, 1.5, 8, STEEL);
   },
   prisonwall: (g) => {
-    g.box(0, 0, 0, 8.1, 4.6, 0.6, CONCRETE).box(0, 0, 0, 8.1, 0.5, 0.9, 0x9d988c).box(0, 4.6, 0, 8.1, 0.2, 0.8, 0x9d988c);
+    g.box(0, 0, 0, 8.1, 4.6, 0.6, CONCRETE).box(0, 0, 0, 8.06, 0.5, 0.9, 0x9d988c).box(0, 4.6, 0, 8.1, 0.2, 0.8, 0x9d988c);
     // Rolls of wire along the top.
     for (let k = 0; k < 9; k++) g.roll(-3.6 + k * 0.9, 5.12, 0, 0.3, 0.05, 7, STEEL, 0, true);
     for (const x of [-2.6, 0, 2.6]) g.box(x, 0.5, 0.31, 0.1, 4.1, 0.04, 0x9d988c).box(x, 0.5, -0.31, 0.1, 4.1, 0.04, 0x9d988c);
@@ -266,7 +266,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
   grandstand: (g) => {
     for (let k = 0; k < 5; k++) for (let i = 0; i < 9; i++) g.box(-7.6 + i * 1.9, 0.5 + k * 0.75, 1.9 - k * 1.05, 1.7, 0.4, 0.6, (i + k) % 5 === 0 ? CREAM : WHITE, (i + k) % 5 === 0 ? 0 : T);
     for (let k = 0; k < 5; k++) g.box(0, 0, 2 - k * 1.05, 17.4, 0.5 + k * 0.75, 1.05, CONCRETE);
-    g.box(0, 0, -2.7, 17.4, 6.2, 0.3, STONE).box(0, 6.1, -0.6, 18, 0.24, 4.8, CREAM, 0, 0, 1).box(0, 6.05, 1.75, 18, 0.5, 0.12, WHITE, T);
+    g.box(0, 0, -2.7, 17.5, 6.2, 0.3, STONE).box(0, 6.1, -0.6, 18, 0.24, 4.7, CREAM, 0, 0, 1).box(0, 6.05, 1.75, 18.1, 0.5, 0.12, WHITE, T);
     for (const x of [-8.5, 0, 8.5]) g.box(x, 0, -2.4, 0.3, 6.1, 0.3, STEEL);
   },
   goal: (g) => {
@@ -293,7 +293,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     for (const x of [-1.6, -0.6, 0.6, 1.6]) g.cyl(x, 0.5, 2.1, 0.2, 0.17, 2.6, 7, STONE, 0, 0, false);
     g.box(0, 0.5, 1.52, 1.1, 2, 0.08, 0x4f6a5c).box(0, 3.35, 2.53, 0.5, 0.5, 0.06, 0x7d8791).ball(0, 4.6, 2.3, 0.2, 0.24, 0.2, STONE);
   },
-  grave: (g) => void g.box(0, 0, 0, 0.8, 0.8, 0.22, WHITE, T).cyl(0, 0.8, 0, 0.4, 0.28, 0.2, 7, WHITE, T).box(0, 0, 0.75, 0.8, 0.12, 1.2, 0x6f8f55).ball(0, 0.2, 0.85, 0.2, 0.14, 0.2, 0xf2b8c6).box(0, 0.42, 0.12, 0.5, 0.05, 0.02, DARK).box(0, 0.56, 0.12, 0.34, 0.05, 0.02, DARK),
+  grave: (g) => void g.box(0, 0, 0, 0.8, 0.8, 0.22, WHITE, T).cyl(0, 0.8, 0, 0.4, 0.28, 0.2, 7, WHITE, T).box(0, 0, 0.75, 0.8, 0.16, 1.2, 0x6f8f55).ball(0, 0.24, 0.85, 0.2, 0.14, 0.2, 0xf2b8c6).box(0, 0.42, 0.12, 0.5, 0.05, 0.02, DARK).box(0, 0.56, 0.12, 0.34, 0.05, 0.02, DARK),
   ghost: (g) => {
     g.ball(0, 0.95, 0, 0.42, 0.5, 0.36, 0xf2f6ff, 0, ALWAYS).cyl(0, 0.2, 0, 0.5, 0.4, 0.8, 8, 0xe4ecff, 0, ALWAYS, false);
     for (let k = 0; k < 5; k++) g.cyl(Math.cos(k * 1.257) * 0.32, 0, Math.sin(k * 1.257) * 0.28, 0, 0.18, 0.24, 4, 0xe4ecff, 0, ALWAYS, false);
@@ -318,7 +318,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
   },
   lightplane: (g) => {
     g.box(0, 0.8, 0.5, 1.1, 1.1, 3.6, WHITE, T, 0, 0.85).box(0, 1, -2.2, 0.7, 0.7, 2.6, WHITE, T, 0, 0.8).box(0, 1.6, 0.4, 0.96, 0.72, 1.5, GLASS).box(0, 0.95, 2.5, 0.9, 0.8, 0.7, CREAM, 0, 0, 0.8);
-    g.box(0, 2.3, 0.5, 9.6, 0.16, 1.5, CREAM).box(-4.1, 2.31, 0.5, 1.2, 0.17, 1.52, RED).box(4.1, 2.31, 0.5, 1.2, 0.17, 1.52, RED).box(0, 1.4, -3.2, 3.2, 0.1, 0.9, CREAM).box(0, 1.45, -3.3, 0.12, 1.35, 0.9, WHITE, T, 0, 1, 0.7);
+    g.box(0, 2.3, 0.5, 9.6, 0.16, 1.5, CREAM).box(-4.1, 2.32, 0.5, 1.2, 0.17, 1.56, RED).box(4.1, 2.32, 0.5, 1.2, 0.17, 1.56, RED).box(0, 1.4, -3.2, 3.2, 0.1, 0.9, CREAM).box(0, 1.45, -3.3, 0.12, 1.35, 0.9, WHITE, T, 0, 1, 0.7);
     for (const s of [-1, 1]) g.limb(s * 0.5, 1, 0.6, s * 2.4, 2.32, 0.6, 0.06, STEEL, 0.05).roll(s * 0.85, 0.3, 0.8, 0.3, 0.18, 8, TYRE, 0, true).limb(s * 0.4, 0.9, 0.8, s * 0.85, 0.35, 0.8, 0.06, STEEL, 0.05);
     g.roll(0, 0.24, 2.3, 0.24, 0.16, 8, TYRE, 0, true).box(0, 0.35, 2.95, 0.14, 1.9, 0.06, DARK).ball(0, 1.32, 2.95, 0.18, 0.18, 0.2, RED);
   },

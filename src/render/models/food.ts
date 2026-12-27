@@ -97,7 +97,7 @@ function shell(g: Geo, x: number, y: number, z: number, r: number): void {
 }
 
 function roll(g: Geo, x: number, y: number, z: number, r: number): void {
-  g.cyl(x, y, z, r, r, r * 1.1, 10, 0x243b34).cyl(x, y + r * 1.1, z, r * 0.88, r * 0.86, r * 0.07, 10, WHITE).cyl(x, y + r * 1.15, z, r * 0.42, r * 0.4, r * 0.07, 7, 0xf5825a);
+  g.cyl(x, y, z, r, r, r * 1.1, 10, 0x243b34).cyl(x, y + r * 1.1, z, r * 0.88, r * 0.86, r * 0.07, 10, WHITE).cyl(x, y + r * 1.15, z, r * 0.42, r * 0.4, r * 0.1, 7, 0xf5825a);
 }
 
 function doughnut(g: Geo, x: number, y: number, z: number, r: number): void {
@@ -206,7 +206,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, 0, 11.6, 0.3, 8.4, STONE).box(0, 0.3, -0.9, 11, 5.4, 6.2, WHITE, T).roof(0, 5.7, -0.9, 11.8, 1.9, 7.2, 0xc7683f);
     for (const x of [-3.6, 0, 3.6]) g.box(x, 0.5, 2.24, 1.5, 2, 0.08, LIGHT, 0, LAMP).box(x, 3.5, 2.24, 1.1, 1.4, 0.08, GLASS, 0, 1).box(x - 0.85, 3.5, 2.28, 0.45, 1.4, 0.06, GREEN).box(x + 0.85, 3.5, 2.28, 0.45, 1.4, 0.06, GREEN);
     for (const x of [-5.2, 0, 5.2]) g.box(x, 0, 4, 0.18, 2.7, 0.18, BROWN);
-    g.box(0, 2.65, 3.1, 11, 0.14, 2.2, BROWN);
+    g.box(0, 2.65, 3.1, 11.1, 0.14, 2.2, BROWN);
     for (let k = 0; k < 7; k++) g.ball(-4.8 + k * 1.6, 2.95, 3.2 + (k % 2) * 0.4, 1, 0.36, 0.9, GREEN);
     flue(g, -3.8, -2.4, 5.8, 2.2);
     // A bottle in its basket.
@@ -225,7 +225,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
   // Copper kettles behind glass, and a mug as high as the house.
   brewery: (g) => {
     g.box(0, 0, 0, 13.6, 0.3, 10.4, STONE).box(-2.6, 0.3, 0, 8, 7, 9.6, WHITE, T).roof(-2.6, 7.3, 0, 8.8, 2.4, 10.4, 0x5a6b5a);
-    g.box(4, 0.3, 0, 5.2, 4.2, 9.2, BRICK).box(4, 4.5, 0, 5.6, 0.3, 9.6, CREAM);
+    g.box(4, 0.3, 0, 5.2, 4.2, 9.2, BRICK).box(4, 4.5, 0, 5.6, 0.3, 9.7, CREAM);
     for (const z of [-2.4, 2.4]) g.box(6.63, 1, z, 0.08, 2.6, 3, GLASS, 0, SHOP);
     for (const x of [-5, -2.6, -0.2]) g.box(x, 1, 4.83, 1.5, 2.2, 0.08, LIGHT, 0, LAMP).box(x, 4.4, 4.83, 1.3, 1.6, 0.08, GLASS, 0, 1);
     g.cyl(4, 4.8, 1, 1.7, 1.9, 4, 10, 0xf2b233).cyl(4, 4.8, 1, 1.95, 1.95, 0.4, 10, CREAM);
@@ -237,7 +237,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
   // Dark beams on white walls, and a sign with a bell on an arm.
   inn: (g) => {
     g.box(0, 0, 0, 12.6, 0.5, 9.2, 0xa9a49a).box(0, 0.5, 0, 12, 3, 8.4, WHITE, T).box(0, 3.5, 0, 12.6, 3, 9, WHITE, T).roof(0, 6.5, 0, 13, 3.6, 9.8, 0x8a4f3a);
-    for (const y of [3.5, 6.3]) g.box(0, y, 4.52, 12.6, 0.24, 0.1, BROWN).box(0, y, -4.52, 12.6, 0.24, 0.1, BROWN);
+    for (const y of [3.5, 6.3]) g.box(0, y, 4.52, 12.7, 0.24, 0.1, BROWN).box(0, y, -4.52, 12.7, 0.24, 0.1, BROWN);
     for (let k = 0; k < 7; k++) g.box(-6 + k * 2, 3.6, 4.52, 0.22, 2.8, 0.1, BROWN).box(-6 + k * 2, 3.6, -4.52, 0.22, 2.8, 0.1, BROWN);
     for (const x of [-5, -1, 3, 5]) g.box(x, 4.4, 4.54, 1.1, 1.3, 0.08, GLASS, 0, 1);
     for (const x of [-4, -1.4, 4]) g.box(x, 1.4, 4.24, 1.5, 1.4, 0.08, LIGHT, 0, LAMP).box(x, 1.1, 4.42, 1.7, 0.3, 0.4, 0xd9574a);
@@ -270,7 +270,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
   scooter: moped,
   delivery: (g) => {
     moped(g);
-    g.box(0, 0.86, -0.3, 0.42, 0.56, 0.3, WHITE, T, 0, 0.9).ball(0, 1.56, -0.26, 0.19, 0.2, 0.2, 0xb98a6b, SKIN).ball(0, 1.64, -0.29, 0.22, 0.2, 0.23, WHITE, T);
+    g.box(0, 0.86, -0.3, 0.42, 0.56, 0.3, WHITE, T, 0, 0.9).ball(0, 1.56, -0.26, 0.19, 0.2, 0.2, 0xb98a6b, SKIN).ball(0, 1.64, -0.32, 0.22, 0.2, 0.23, WHITE, T);
     for (const s of [-1, 1]) g.limb(s * 0.22, 1.34, -0.28, s * 0.3, 1, 0.46, 0.07, 0x3a4256, 0.06).limb(s * 0.14, 0.84, -0.2, s * 0.18, 0.42, 0.24, 0.09, 0x3a4256, 0.07);
   },
   // Two posts and bulbs on a slack wire.
@@ -283,7 +283,11 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
       if (k > 0) g.ball(x, at(x) - 0.14, 0, 0.13, 0.15, 0.13, [LIGHT, 0xffb46b, LIGHT, 0xff9aa2][k % 4]!, 0, LAMP);
     }
   },
-  pizza: (g) => pie(g, 0, 0, 0, 0.55),
+  // On its carton: lying flat on the street it would be as low as the soft patches there.
+  pizza: (g) => {
+    g.box(0, 0, 0, 1.16, 0.06, 1.16, 0xd8b88a);
+    pie(g, 0, 0.06, 0, 0.55);
+  },
   doughnut: (g) => doughnut(g, 0, 0.16, 0, 0.36),
   burger: (g) => bun(g, 0, 0, 0, 0.42),
   gelato: (g) => cornet(g, 0, 0, 0, 0.24),

@@ -106,6 +106,8 @@ export function food(l: Lot): void {
   const turn = rng.range(0, 3.14);
   const [fx, fz] = [Math.sin(turn), Math.cos(turn)];
   l.place(rng.chance(0.5) ? 'brewery' : 'fountain', cx, cz, fx, fz, rng.pick(l.walls));
+  // A few old trees for the shade: the tables go around them.
+  l.scatter('bigtree', 3, [0x6fa04c, 0x88ad55], 0.7, 0.85);
   for (let v = -20; v <= 20; v += 3.4) {
     for (let u = -20; u <= 20; u += 3.4) {
       const [x, z] = [cx + fz * u + fx * v, cz - fx * u + fz * v];

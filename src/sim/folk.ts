@@ -108,6 +108,20 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   mountain: WILD,
   food: ['tourist', 'casual', 'smart', 'smart', 'shopper', 'casual', 'tourist', 'waiter'],
   camping: ['tourist', 'tourist', 'casual', 'pupil', 'tourist'],
+  power: ['builder', 'builder', 'office', 'cleaner'],
+  landfill: ['cleaner', 'builder', 'cleaner', 'casual'],
+  site: ['builder', 'builder', 'builder', 'casual', 'office'],
+  hospital: ['nurse', 'nurse', 'casual', 'casual', 'smart', 'cleaner'],
+  precinct: ['police', 'police', 'casual', 'smart', 'shopper'],
+  firestation: ['builder', 'casual', 'pupil', 'shopper'],
+  prison: ['police', 'casual', 'smart'],
+  school: ['pupil', 'pupil', 'pupil', 'pupil', 'casual', 'office'],
+  sports: ['sport', 'sport', 'pupil', 'casual', 'tourist'],
+  cemetery: ['smart', 'casual', 'smart', 'cleaner'],
+  airfield: ['tourist', 'smart', 'builder', 'casual'],
+  walled: ['tourist', 'tourist', 'shopper', 'casual', 'smart', 'waiter', 'pupil'],
+  alpine: ['tourist', 'tourist', 'farmer', 'farmer', 'casual', 'pupil'],
+  yule: ['tourist', 'pupil', 'pupil', 'shopper', 'casual', 'smart'],
 };
 const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'police', 'courier', 'cleaner'];
 

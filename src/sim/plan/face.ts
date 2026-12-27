@@ -3,15 +3,17 @@
  * then streets, by splitting blocks until they have the size their district likes.
  */
 import { Rng, hash, hash01 } from '../../core/rng';
+import { found } from './civic';
 import { M, RAIL_OFF, type Link, type Macro, type Site } from './macro';
 import { Net, ROADS, ringLength, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { assign } from './places';
 import { CURVE, onward } from './rails';
 import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { turning, WALK } from './streets';
+import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, layout, straight } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -72,6 +74,21 @@ const PATTERN: Record<Area, Pattern | null> = {
   // Blocks of these are picked when all streets are there, see places.ts.
   food: null,
   camping: null,
+  // And of these, see civic.ts and villages.ts.
+  power: null,
+  landfill: null,
+  site: null,
+  hospital: null,
+  precinct: null,
+  firestation: null,
+  prison: null,
+  school: null,
+  sports: null,
+  cemetery: null,
+  airfield: null,
+  walled: null,
+  alpine: null,
+  yule: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
@@ -173,6 +190,9 @@ export class FaceBuilder {
       this.finish();
       yield* this.reserve();
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, this.room?.block ?? null);
+      const taken = new Set(this.room ? [this.room.block] : []);
+      yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      dressUp(this.macro, this.net.blocks, this.area, taken);
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
   }

@@ -55,6 +55,20 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   mountain: [SURFACE.wild, [0x86a95f]],
   food: [SURFACE.cobble, [0xdcc3a0, 0xd6b995, 0xe0c9a8]],
   camping: [SURFACE.grass, [0x86b45e, 0x7fae5a]],
+  power: [SURFACE.grass, [0xa3b46a, 0x9aad66]],
+  landfill: [SURFACE.grass, [0xaeae6c, 0xa5a768]],
+  site: [SURFACE.paving, [0xb4bcc6, 0xadb8c2]],
+  hospital: [SURFACE.grass, [0x8fb56a, 0x98ba6c]],
+  precinct: [SURFACE.grass, [0x8fb56a, 0x87b066]],
+  firestation: [SURFACE.grass, [0x8fb56a, 0x98ba6c]],
+  prison: [SURFACE.grass, [0xb3b86e, 0xabb269]],
+  school: [SURFACE.grass, [0x8fb56a, 0x87b066]],
+  sports: [SURFACE.grass, [0x87b066, 0x8fb56a]],
+  cemetery: [SURFACE.grass, [0x7fa860, 0x86ad64]],
+  airfield: [SURFACE.grass, [0x9dc068, 0xa8c66f]],
+  walled: [SURFACE.cobble, [0xcdb48c, 0xc6ad86]],
+  alpine: [SURFACE.grass, [0x8cbf62, 0x94c468]],
+  yule: [SURFACE.grass, [0xb9cdb4, 0xc3d4bf]],
 };
 
 export class Painter {

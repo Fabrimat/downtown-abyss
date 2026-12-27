@@ -9,6 +9,7 @@ import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
+import { CIVIC } from './civic';
 import type { Area, Face } from './face';
 import { signOf, type Sign } from '../eateries';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
@@ -21,6 +22,7 @@ import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rail
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, inside, type Pts } from './shape';
 import { TURN, turning, WALK, junction, type Junction } from './streets';
+import { VILLAGES } from './villages';
 
 export type { Item } from './fill';
 
@@ -102,7 +104,7 @@ class Shelf<T> {
 
 type Filled = ReturnType<typeof fillBlock>;
 /** Areas with lanes and yards of their own. */
-const LAID: ReadonlySet<Area> = new Set<Area>(['camping']);
+const LAID: ReadonlySet<Area> = new Set<Area>(['camping', ...CIVIC, ...VILLAGES]);
 
 const NONE: ReturnType<typeof stopsOn> = [];
 

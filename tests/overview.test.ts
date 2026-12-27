@@ -22,6 +22,20 @@ const FILL: Record<Area, string> = {
   fishing: '#e0562f',
   food: '#ff2f6d',
   camping: '#1fd07a',
+  power: '#e8b800',
+  landfill: '#8a6a3c',
+  site: '#ff8a1f',
+  hospital: '#ff4f4f',
+  precinct: '#2f5fd0',
+  firestation: '#c21f1f',
+  prison: '#4a4a52',
+  school: '#ffa8d8',
+  sports: '#2fe04a',
+  cemetery: '#5a7a6a',
+  airfield: '#7ad0ff',
+  walled: '#a0522d',
+  alpine: '#7a4fd0',
+  yule: '#e01fa0',
 };
 
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4').split(',').map(Number);

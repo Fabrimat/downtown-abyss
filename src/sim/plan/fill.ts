@@ -6,6 +6,7 @@ import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { Act, type Held, type Role } from '../folk';
+import { civic, isCivic } from './civic';
 import type { Area } from './face';
 import { eatery, food } from './eats';
 import { camp, field, meadow, settle } from './farm';
@@ -21,6 +22,7 @@ import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
 import { TURN, WALK, clearance, turning } from './streets';
+import { gardens, home, square } from './villages';
 
 export interface Item {
   arch: Archetype;
@@ -77,6 +79,18 @@ const WALLS: Partial<Record<Area, readonly number[]>> = {
   fishing: [0xb5473c, 0x2f6f8f, 0xf0c04a, 0xf2efe6, 0x4a7f6a, 0xd98a4e],
   beach: [0xe4574c, 0x2f8f9d, 0xf4b942, 0xf2efe6, 0x6fae9a, 0xf2a7b8],
   food: [0xf6e3c0, 0xf2c4a4, 0xf4d58a, 0xcfe0d2, 0xf3ece0, 0xe9b7a2],
+  power: [0xb5654a, 0xcdb58c, 0x8d9aa5, 0xd8cdb5],
+  landfill: [0xcdb58c, 0x8d9aa5, 0x9d7b63],
+  site: [0x5fa3b8, 0x3f6f95, 0xd9e3e8, 0xc98f63, 0xe4d5bd],
+  hospital: [0xf4e3c1, 0xa9cfc4, 0xe9ecef, 0xb9c7e6],
+  precinct: [0xf4e3c1, 0xe9ecef, 0xb9c7e6, 0xf6d27a],
+  firestation: [0xf4e3c1, 0xf2b8a0, 0xf6d27a, 0xe9ecef],
+  school: [0xf4e3c1, 0xf2b8a0, 0xa9cfc4, 0xf6d27a],
+  sports: [0xf4e3c1, 0xa9cfc4, 0xf6d27a, 0xe9ecef],
+  cemetery: [0xf4e3c1, 0xe9ecef, 0xb9c7e6],
+  walled: [0xf3ead3, 0xe8c9a0, 0xd9a78a, 0xc9d3b0, 0xf0cf8e],
+  alpine: [0xb98556, 0xa9713f, 0xc99a63, 0x9c6b45],
+  yule: [0xb9713a, 0xa8622f, 0xc9834a, 0xb5553c],
 };
 
 interface Box {
@@ -646,6 +660,18 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     else if (area === 'meadow') meadow(l);
     else if (area === 'food') food(l);
     else if (area === 'camping' && !pitches(l)) meadow(l);
+    else if (isCivic(area)) {
+      civic(l);
+      // What is left of the block looks like the ones around it.
+      if (area === 'prison' || area === 'airfield' || (grand < 0.14 && (area === 'power' || area === 'landfill'))) meadow(l);
+      else if (area === 'power' || area === 'landfill' || (area === 'site' && grand < 0.6)) yards(l, null);
+      else if (area === 'site') downtown(l, grand);
+      else suburbs(l);
+    } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
+      square(l);
+      row(l, () => home(l), () => l.rng.range(0.5, 2.4), () => l.rng.range(1.4, 5.5));
+      gardens(l);
+    }
     settle(l);
     settleIn(l.out, area, seed);
   }
@@ -674,6 +700,10 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
       if (r < 0.34) return ['pine', 0.75 + 0.6 * s, tint(PINES)];
       if (r < 0.5) return ['tree', 0.8 + 0.4 * s, tint(LEAVES)];
       return r < 0.66 ? ['bush', 0.7 + 0.6 * s, tint(LEAVES)] : null;
+    case 'prison':
+    case 'airfield':
+    case 'power':
+    case 'landfill':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];

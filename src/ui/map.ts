@@ -54,10 +54,24 @@ export const TINT: Record<Area, string> = {
   mountain: '#b9b59a',
   food: '#f59a86',
   camping: '#9fd6a4',
+  power: '#e3c65a',
+  landfill: '#c2a878',
+  site: '#eeb06a',
+  hospital: '#f3b9b4',
+  precinct: '#a9c0ee',
+  firestation: '#f08a78',
+  prison: '#b8b4ac',
+  school: '#f7cf7a',
+  sports: '#8fdc8a',
+  cemetery: '#a8bfa0',
+  airfield: '#c4dde6',
+  walled: '#e2b48c',
+  alpine: '#c4e0a0',
+  yule: '#e8b8b8',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
-const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9 };
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6 };
 
 const mix = (a: string, b: string, t: number): string => {
   const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);
