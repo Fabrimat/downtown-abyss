@@ -4,6 +4,7 @@
  * SCREEN=phone,side, SCENE=day,night,snow and TONGUE=en,it pick some of them.
  */
 import { expect, test } from '@playwright/test';
+import { t } from './words';
 
 interface Hook {
   mode: string;
@@ -148,13 +149,27 @@ test('news stays until it is put away, and a keyboard goes on where it was', asy
   await expect(page.locator('#city-name')).toBeVisible();
   await page.keyboard.press('Enter');
   await slip.locator('.news-close').focus();
-  await page.keyboard.press('Enter');
+  // Held for too long, it does not press the button that comes next.
+  for (let k = 0; k < 4; k++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
   await expect(slip).toHaveCount(0);
   await expect(page.locator('.title .primary')).toBeFocused();
   await page.locator('.title .dossier').nth(3).click();
   await page.locator('header .back').click();
   await expect(page.locator('.title .primary')).toBeVisible();
   await expect(slip).toHaveCount(0);
+});
+
+test('news about progress goes with the progress', async ({ page }) => {
+  await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, permits: {} });
+  await page.goto('./?debug&nosw&fixed=low&seed=7&lang=en');
+  await expect(page.locator('.news')).toHaveCount(1, { timeout: 60_000 });
+  await page.getByRole('button', { name: t('page.settings') }).click();
+  await page.getByRole('button', { name: t('page.progress') }).click();
+  await page.getByRole('button', { name: t('progress.wipe') }).click();
+  await page.getByRole('button', { name: t('progress.wipe_do') }).click();
+  await expect(page.locator('.title .primary')).toBeVisible();
+  await expect(page.locator('.news')).toHaveCount(0);
 });
 
 for (const screen of pick('SCREEN', Object.keys(SCREENS))) {

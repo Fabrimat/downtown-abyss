@@ -824,6 +824,10 @@ async function boot(): Promise<void> {
 
   /** All progress has been replaced or thrown away. Only happens on the title screen. */
   const changed = (): void => {
+    // What there was to tell was about the progress that has gone.
+    backlog = [];
+    spoilt = false;
+    ui.forgetNews();
     settle(save);
     storeSave(shelf, save);
     void speak(wanted(save.settings.lang));

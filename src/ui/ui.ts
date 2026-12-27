@@ -343,6 +343,10 @@ export class Ui {
     this.words();
     this.applySettings();
     window.addEventListener('keydown', () => (this.keyboard = true), true);
+    window.addEventListener('keydown', (e) => {
+      // The key that pressed a button may still be down when the next one has the focus.
+      if (e.repeat && e.key === 'Enter' && e.target instanceof Element && e.target.closest('button, summary')) e.preventDefault();
+    }, true);
     window.addEventListener('pointerdown', () => (this.keyboard = false), true);
     window.addEventListener('keydown', (e) => this.keys(e));
   }
@@ -710,9 +714,14 @@ export class Ui {
     setTimeout(() => (this.fresh.hidden = true), 9000);
   }
 
+  /** The news was about progress that has gone, or a run has begun. */
+  forgetNews(): void {
+    Object.assign(this.untold, { spoilt: null, backlog: 0 });
+  }
+
   showHud(on: boolean): void {
     this.hud.hidden = !on;
-    if (on) Object.assign(this.untold, { spoilt: null, backlog: 0 });
+    if (on) this.forgetNews();
     if (!on) this.stick.classList.remove('on');
     this.slot.replaceChildren();
     this.queue.length = 0;
