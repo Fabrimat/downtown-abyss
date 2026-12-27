@@ -547,6 +547,8 @@ export const it: Words = {
     rails: 'Ferrovia',
     buses: 'Linea di autobus, con le fermate',
     station: 'Stazione',
+    ferry: 'Traghetto per auto',
+    ferry_shut: 'Traghetto soppresso',
     been: 'Qui sei già passata',
     you: 'Tu, e dove stai andando',
     event: 'Sta succedendo qualcosa',

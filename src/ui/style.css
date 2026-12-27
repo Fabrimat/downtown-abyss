@@ -2199,6 +2199,7 @@ select {
 }
 
 .map-swatch.station,
+.map-swatch.ferry,
 .map-swatch.event,
 .map-swatch.meal,
 .map-swatch.civic,
@@ -2213,6 +2214,24 @@ select {
 .map-swatch.station {
   background: var(--ink);
   color: var(--chalk);
+}
+
+.map-swatch.ferry {
+  background: var(--chalk);
+}
+
+.map-swatch.ferry.shut {
+  background: #b9b7c2;
+}
+
+.map-swatch.ferry.shut::after {
+  content: '';
+  position: absolute;
+  width: 1.3rem;
+  height: 0.2rem;
+  outline: 1px solid var(--chalk);
+  background: #c8402f;
+  transform: rotate(45deg);
 }
 
 .map-swatch.event {

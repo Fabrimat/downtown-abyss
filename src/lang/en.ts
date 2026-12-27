@@ -564,6 +564,8 @@ export const en = {
     rails: 'Railway',
     buses: 'Bus line, with its stops',
     station: 'Station',
+    ferry: 'Car ferry',
+    ferry_shut: 'Ferry that no longer runs',
     been: 'You have been here',
     you: 'You, and where you are heading',
     event: 'Something is going on',
