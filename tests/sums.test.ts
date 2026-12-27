@@ -4,8 +4,9 @@ import { Rng } from '../src/core/rng';
 import { LOOKS } from '../src/looks';
 import { MODES, split, together } from '../src/modes';
 import { settle } from '../src/permits';
-import { WORLD, defaultSave, parseSave, recordRun, type RunSummary, type Save } from '../src/save';
+import { BITELESS, WORLD, defaultSave, parseSave, recordRun, type RunSummary, type Save } from '../src/save';
 import { CATEGORIES } from '../src/sim/archetypes';
+import { CLOSING_TIME, drainRate } from '../src/sim/rules';
 
 const best = (list: [score: number, time: number, radius: number][]) => list.map(([score, time, radius]) => ({ score, time, radius, city: '', world: WORLD }));
 const LIST = best([[13_154_117, 1522, 18.3], [9_506_366, 1482, 17.9], [230_417, 876, 6.3], [100_612, 593, 5], [98_107, 480, 4.8]]);
@@ -93,6 +94,14 @@ describe('sums that nobody kept apart', () => {
       expect(split(s, 'sated')).toMatchObject({ runs: 13, time: 13_204, meals: 5, since: true });
     });
 
+    test('a run without a bite ends in the time that is reckoned with', () => {
+      let [time, left] = [0, 100];
+      // By day and where there is nothing to eat, hunger is slowest.
+      for (; left > 0; time += 0.1) left -= drainRate(time, 1, 0, 0) * 0.1;
+      expect(time + CLOSING_TIME).toBeLessThan(BITELESS);
+      expect(time + CLOSING_TIME).toBeGreaterThan(BITELESS * 0.8);
+    });
+
     test('who began with it loses nothing', () => {
       const rng = new Rng(5);
       for (let k = 0; k < 80; k++) {
@@ -100,7 +109,7 @@ describe('sums that nobody kept apart', () => {
         for (let n = rng.int(16); n > 0; n--) {
           // Some are filled in before the first bite. Without hunger that can take as long as one likes.
           const mode = rng.chance(0.5) ? 'sated' : 'hungry';
-          if (rng.chance(0.2)) recordRun(s, run(0, { mode, time: rng.range(1, mode === 'hungry' ? 59 : 900), counts: { ...none.swallowed } }));
+          if (rng.chance(0.2)) recordRun(s, run(0, { mode, time: rng.range(1, mode === 'hungry' ? BITELESS : 900), counts: { ...none.swallowed } }));
           else recordRun(s, run(1 + rng.int(100_000), { mode, time: rng.range(1, 2000), radius: rng.range(1, 20), meals: rng.int(3) }));
         }
         expect(parseSave(JSON.stringify({ ...s, divided: undefined }))).toEqual(again(s));

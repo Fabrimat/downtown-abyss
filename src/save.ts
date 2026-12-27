@@ -174,8 +174,8 @@ export function atLeast({ records, totals }: Results): Results {
   return { records, totals };
 }
 
-/** Seconds that a run with hunger lasts at most when it has eaten nothing. Such runs are in no list. */
-const BITELESS = 60;
+/** Seconds that a run with hunger lasts at most when it has eaten nothing, also where there is no food. Such runs are in no list. */
+export const BITELESS = 100;
 
 const timeOf = (records: readonly RunRecord[]): number => records.reduce((sum, r) => sum + r.time, 0);
 
