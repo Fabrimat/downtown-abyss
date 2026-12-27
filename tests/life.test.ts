@@ -355,9 +355,13 @@ describe('bus stops', () => {
         expect(bus.dwell).toBe(-1);
         expect(halt.mask).toBe(0);
       } else {
-        // Without another bus the queue loses patience. Later somebody may stroll by and wait again.
-        live(game, 85, () => halt.mask === 0);
-        expect(halt.mask).toBe(0);
+        // Without another bus everybody loses patience. Later somebody may stroll by and wait again, even one of them.
+        const left = new Set<Walker>();
+        live(game, 85, () => {
+          for (const w of waiting) if (w.halt !== halt) left.add(w);
+          return left.size === waiting.length;
+        });
+        expect(left.size).toBe(waiting.length);
       }
     }
   });

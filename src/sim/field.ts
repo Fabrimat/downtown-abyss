@@ -11,8 +11,10 @@ import { TAU, clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH } from './archetypes';
 import type { Target } from './airlift';
+import { Box, cover } from './boxes';
 import type { Area } from './plan/face';
 import { CH, WATER } from './terrain';
+import type { Guest, Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
 
 export interface Stake {
@@ -73,6 +75,9 @@ export class Field {
   private unseen = 0;
   /** Trees, walls and the like nearby: x, z and radius. */
   private readonly near: number[] = [];
+  private readonly seen: Guest = { obj: null as unknown as Obj, vx: 0, vz: 0 };
+  /** The ground it is about to roll over. */
+  private readonly tracks = new Box();
 
   constructor(
     private readonly world: World,
@@ -80,9 +85,19 @@ export class Field {
     private readonly hooks: FieldHooks,
     /** Pushes something out of the way. */
     private readonly shove: (o: Obj, vx: number, vz: number) => void,
+    private readonly traffic: Traffic,
     calm = false,
   ) {
     this.way = calm ? CALM : PLAIN;
+  }
+
+  /** The crawler as drivers see it, while there is one. */
+  get guest(): Guest {
+    const { rover, seen } = this;
+    seen.obj = rover.obj!;
+    seen.vx = Math.sin(rover.yaw) * rover.v;
+    seen.vz = Math.cos(rover.yaw) * rover.v;
+    return seen;
   }
 
   /** Is the hole behind the tape? */
@@ -264,6 +279,8 @@ export class Field {
         }
       }
     }
+    // And what drives there right now.
+    for (const c of this.traffic.cars) if (c.active && Math.abs(c.obj.x - x) < 22 && Math.abs(c.obj.z - z) < 22) near.push(c.obj.x, c.obj.z, c.obj.reach + 1.5);
   }
 
   /** Dry, not on a cliff, and nothing in the way. */
@@ -326,7 +343,16 @@ export class Field {
     rover.v += clamp(pace - rover.v, -9 * dt, 5 * dt);
     const x = o.x + Math.sin(rover.yaw) * rover.v * dt;
     const z = o.z + Math.cos(rover.yaw) * rover.v * dt;
-    if (this.free(x, z) || !this.free(o.x, o.z)) {
+    // Cars have the right of way, and it stops for them, with some room to spare. If one is that close already, it may only get away from it.
+    const sees = cover(o, this.tracks);
+    sees.fx = Math.sin(rover.yaw);
+    sees.fz = Math.cos(rover.yaw);
+    const ahead = 0.5 + (rover.v * rover.v) / 14;
+    const now = this.traffic.touching(sees);
+    sees.x += sees.fx * ahead;
+    sees.z += sees.fz * ahead;
+    if (this.traffic.touching(sees) > now + 0.01) rover.v = Math.max(0, rover.v - 14 * dt);
+    else if (this.free(x, z) || !this.free(o.x, o.z)) {
       o.x = x;
       o.z = z;
     } else rover.v = 0;

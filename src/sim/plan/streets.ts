@@ -96,6 +96,31 @@ export function ride(line: Line, dir: number, s: number, off: number): [number, 
   return [p[0] - dz * off, p[1] + dx * off, dx, dz];
 }
 
+/** The same for those who ask many times in a step: writes the place and the direction instead of making a list of them. */
+export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }): void {
+  const p = line.pts;
+  let left = dir > 0 ? s : line.length - s;
+  for (let k = 2; k < p.length; k += 2) {
+    const ax = p[k - 2]!;
+    const az = p[k - 1]!;
+    const ex = p[k]! - ax;
+    const ez = p[k + 1]! - az;
+    const d = Math.sqrt(ex * ex + ez * ez);
+    if (d === 0) continue;
+    if (left > d && k < p.length - 2) {
+      left -= d;
+      continue;
+    }
+    const ux = ex / d;
+    const uz = ez / d;
+    out.fx = ux * dir;
+    out.fz = uz * dir;
+    out.x = ax + ux * left - out.fz * off;
+    out.z = az + uz * left + out.fx * off;
+    return;
+  }
+}
+
 const cache = new WeakMap<Node, { lines: number; j: Junction }>();
 
 /** A face went away, and its streets with it. */
