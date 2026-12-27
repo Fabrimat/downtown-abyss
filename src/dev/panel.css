@@ -135,6 +135,15 @@ input[type='checkbox'] {
   accent-color: #ffe07a;
 }
 
+/* Fingers and the mouse go to the box around the slider, see slide.ts. */
+.slide {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
 input[type='range'] {
   flex: 1;
   min-width: 0;
@@ -142,7 +151,7 @@ input[type='range'] {
   border: 0;
   background: none;
   accent-color: #ffe07a;
-  touch-action: pan-y;
+  pointer-events: none;
 }
 
 input[type='number'] {

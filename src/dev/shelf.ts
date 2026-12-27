@@ -23,6 +23,16 @@ const loose = (text: string | null): Loose | null => {
   }
 };
 
+/** Settings on the device, with every single one that was changed here. */
+function mixed(old: unknown, by: unknown, was: unknown): Loose {
+  const out = { ...(old as Loose | undefined) };
+  for (const [k, v] of Object.entries((by ?? {}) as Loose)) {
+    // The limits of the camera distance are numbers that can be changed, so that one stays as it was.
+    if (k !== 'distance' && JSON.stringify((was as Loose | undefined)?.[k]) !== JSON.stringify(v)) out[k] = v;
+  }
+  return out;
+}
+
 /**
  * The save on the device, with the settings of another one. Null if there is nothing to change. Only what
  * differs from `before` is taken: the rest may have been changed in another window since.
@@ -35,8 +45,7 @@ export function withTaste(old: string | null, from: string, before: string | nul
   let same = true;
   for (const k of TASTE) {
     if (JSON.stringify(was?.[k]) === JSON.stringify(by[k])) continue;
-    // The limits of the camera distance are numbers that can be changed, so that one stays as it was.
-    const next = k === 'settings' ? { ...(by[k] as Loose), distance: (save[k] as Loose | undefined)?.['distance'] } : by[k];
+    const next = k === 'settings' ? mixed(save[k], by[k], was?.[k]) : by[k];
     if (JSON.stringify(save[k]) === JSON.stringify(next)) continue;
     save[k] = next;
     same = false;

@@ -16,6 +16,13 @@ const stored = (page: Page, key: string): Promise<string | null> => page.evaluat
 
 const OPTIONS = 'debug&nosw&fixed=low&seed=7';
 const panel = (page: Page) => page.getByRole('region', { name: 'Developer tools' });
+/** On a phone the panel waits folded, so that the title screen stays free. */
+const unfold = async (page: Page): Promise<void> => {
+  await expect(page.getByRole('button', { name: 'Open the developer tools' })).toBeVisible();
+  await expect(panel(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Open the developer tools' }).tap();
+  await expect(panel(page)).toBeVisible();
+};
 const tab = (page: Page, name: string) => panel(page).getByRole('navigation').getByRole('button', { name }).tap();
 const play = async (page: Page): Promise<void> => {
   await page.getByRole('button', { name: 'Open up' }).tap();
@@ -40,7 +47,7 @@ test('a number is found, changed, kept and put back, and the game stays in sight
   const faults: string[] = [];
   page.on('pageerror', (e) => faults.push(e.message));
   await page.goto(`./?dev&${OPTIONS}`);
-  await expect(panel(page)).toBeVisible();
+  await unfold(page);
   // The hole is in the middle of the picture, and the panel leaves it alone.
   const box = (await panel(page).boundingBox())!;
   expect(box.y).toBeGreaterThan(844 / 2 + 20);
@@ -65,11 +72,69 @@ test('a number is found, changed, kept and put back, and the game stays in sight
 
   // The address does not say it any more, and the tools are still there.
   await page.reload();
+  await unfold(page);
   await expect(panel(page)).toContainText('1 changed');
   await panel(page).getByRole('button', { name: 'All normal' }).first().tap();
   await expect(panel(page)).not.toContainText('1 changed');
   expect(await stored(page, 'downtown-abyss dev values')).toBeNull();
   expect(faults).toEqual([]);
+});
+
+test('a thumb that scrolls over a slider leaves the number alone', async ({ page }) => {
+  await page.goto(`./?dev&${OPTIONS}`);
+  await unfold(page);
+  await panel(page).getByRole('searchbox').fill('hole');
+  const name = 'Start radius';
+  const slider = panel(page).getByRole('slider', { name });
+  const field = panel(page).getByRole('spinbutton', { name });
+  await slider.scrollIntoViewIfNeeded();
+  const cdp = await page.context().newCDPSession(page);
+  /** Puts a finger on the slider, away from its handle, moves it and lifts it. */
+  const swipe = async (dx: number, dy: number): Promise<void> => {
+    const box = (await slider.boundingBox())!;
+    const [x, y] = [box.x + box.width * 0.8, box.y + box.height / 2];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let k = 1; k <= 10; k++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (dx * k) / 10, y: y + (dy * k) / 10 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  };
+
+  const normal = await field.inputValue();
+  await swipe(0, 0);
+  await expect(field).toHaveValue(normal);
+  const before = (await slider.boundingBox())!.y;
+  await swipe(4, -90);
+  await expect.poll(async () => (await slider.boundingBox())!.y).toBeLessThan(before - 30);
+  await expect(field).toHaveValue(normal);
+  await expect(panel(page)).not.toContainText('1 changed');
+
+  // Sideways it moves from where it was, and does not jump to the finger.
+  await slider.scrollIntoViewIfNeeded();
+  await swipe(-30, 2);
+  await expect(panel(page)).toContainText('1 changed');
+  expect(Number(await field.inputValue())).toBeLessThan(Number(normal));
+
+  // A number beyond the end of the slider is not pulled back to it.
+  await field.fill('10');
+  await field.press('Enter');
+  await swipe(30, 2);
+  await expect(field).toHaveValue('10');
+});
+
+test('values with which the game does not start are left out the next time', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('downtown-abyss dev values') === null) return;
+    window.requestAnimationFrame = () => {
+      throw new Error('no start');
+    };
+  });
+  await page.goto(`./?${OPTIONS}`);
+  await page.evaluate(() => localStorage.setItem('downtown-abyss dev values', '{"sim/rules START_RADIUS":3}'));
+  await page.goto('about:blank');
+  await page.goto(`./?dev&${OPTIONS}`);
+  await unfold(page);
+  await expect(panel(page)).toContainText('1 changed value was not used');
+  expect(await stored(page, 'downtown-abyss dev values')).toBeNull();
+  await play(page);
 });
 
 test('actions do something, and neither the records nor the run that was left notice', async ({ page }) => {
@@ -86,6 +151,7 @@ test('actions do something, and neither the records nor the run that was left no
 
   await page.getByRole('button', { name: 'Continue' }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  await unfold(page);
   await tab(page, 'Actions');
   const radius = panel(page).getByRole('spinbutton', { name: 'Radius in metres' });
   await radius.fill('8');
@@ -127,8 +193,7 @@ test('actions do something, and neither the records nor the run that was left no
 
 test('the settings turn the tools off and on where they are known', async ({ page }) => {
   await page.goto(`./?dev&${OPTIONS}`);
-  await panel(page).getByRole('button', { name: 'Fold' }).tap();
-  await expect(panel(page)).toBeHidden();
+  await expect(page.locator('#dev-tools')).toHaveCount(1);
   await page.getByRole('button', { name: 'Settings' }).tap();
   const line = page.locator('.line', { hasText: 'Developer tools' });
   await line.getByRole('button', { name: 'Close' }).tap();
@@ -136,4 +201,17 @@ test('the settings turn the tools off and on where they are known', async ({ pag
   await page.getByRole('button', { name: 'Settings' }).tap();
   await line.getByRole('button', { name: 'Open' }).tap();
   await expect(page.locator('#dev-tools')).toHaveCount(1);
+
+  // The button in the panel is for good: nothing is left that could bring them back.
+  await unfold(page);
+  await panel(page).getByRole('button', { name: 'Close tools' }).tap();
+  await expect(page.locator('#dev-tools')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  await expect(page.getByText('City name')).toBeVisible();
+  await expect(line).toHaveCount(0);
+  await page.keyboard.press('F2');
+  await page.reload();
+  await page.getByRole('button', { name: 'Settings' }).tap();
+  await expect(page.getByText('City name')).toBeVisible();
+  await expect(page.locator('#dev-tools')).toHaveCount(0);
 });

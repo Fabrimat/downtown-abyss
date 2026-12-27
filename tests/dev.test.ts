@@ -5,6 +5,7 @@ import type * as GroupsModule from '../src/dev/groups';
 import type * as NumbersModule from '../src/dev/numbers';
 import type * as SessionModule from '../src/dev/session';
 import type * as ShelfModule from '../src/dev/shelf';
+import type * as ToolsModule from '../src/dev/tools';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Game } from '../src/sim/game';
 import type * as GameModule from '../src/sim/game';
@@ -200,6 +201,17 @@ describe('a value that breaks the game', () => {
 });
 
 describe('a session that does not count', () => {
+  it('tells the next visit nothing about its faults with the picture', async () => {
+    await page();
+    const { tools } = (await import('../src/dev/tools?tune')) as typeof ToolsModule;
+    const { mark } = (await import('../src/dev/session?tune')) as typeof SessionModule;
+    tools!.storage.setItem('downtown-abyss picture', 'before');
+    mark('a test');
+    tools!.storage.setItem('downtown-abyss picture', 'broken');
+    expect(tools!.storage.getItem('downtown-abyss picture')).toBe('broken');
+    expect(drawer.getItem('downtown-abyss picture')).toBe('before');
+  });
+
   it('leaves everything on the device as it was, except for the settings', async () => {
     const { session } = await page();
     const { shelf } = (await import('../src/dev/shelf?tune')) as typeof ShelfModule;
@@ -227,6 +239,10 @@ describe('a session that does not count', () => {
     // The distance of the camera has limits that can be changed, so it stays.
     shelf.write('downtown-abyss', JSON.stringify({ settings: { sound: 0.2, distance: 9 }, look: 'b' }));
     expect((JSON.parse(drawer.getItem('downtown-abyss')!) as { settings: unknown }).settings).toEqual({ sound: 0.2, distance: 1 });
+    // One setting there, another one here: both stay.
+    drawer.setItem('downtown-abyss', JSON.stringify({ ...save, settings: { sound: 0.2, distance: 1, lang: 'it' } }));
+    shelf.write('downtown-abyss', JSON.stringify({ settings: { sound: 0.2, distance: 9, shake: false }, look: 'b' }));
+    expect((JSON.parse(drawer.getItem('downtown-abyss')!) as { settings: unknown }).settings).toEqual({ sound: 0.2, distance: 1, lang: 'it', shake: false });
   });
 });
 

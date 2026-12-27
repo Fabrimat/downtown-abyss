@@ -7,8 +7,10 @@ import { isKey, type Handle, type Tools } from '../tools';
 import { Actions } from './actions';
 import { $tune } from './numbers';
 import { Panel } from './panel';
-import { clockwork, mark, session } from './session';
+import { PREFIX, clockwork, mark, session } from './session';
 import { shelf } from '../shelf';
+// The other one always reaches the device, which is only right for what the tools themselves remember.
+import { shelf as careful } from './shelf';
 
 export { DOOR, known, turn } from '../tools';
 
@@ -22,10 +24,11 @@ class DevTools implements Tools {
   private panel: Panel | null = null;
   /** A run was played that does not count. */
   private stained = false;
+  private failed = false;
 
   readonly storage = {
-    getItem: (key: string): string | null => shelf.read(key),
-    setItem: (key: string, text: string): void => void shelf.write(key, text),
+    getItem: (key: string): string | null => careful.read(key),
+    setItem: (key: string, text: string): void => void careful.write(key, text),
   };
 
   get marked(): boolean {
@@ -52,7 +55,18 @@ class DevTools implements Tools {
       if (e.error && $tune.trying) this.trouble(e.message);
     });
     // Closing the page is not a crash.
-    window.addEventListener('pagehide', () => $tune.trust());
+    window.addEventListener('pagehide', () => {
+      if (!this.failed) $tune.trust();
+    });
+  }
+
+  /** The game did not get through its start. With changed values the next page begins without them. */
+  stillborn(e: unknown): void {
+    console.error(e);
+    this.failed = true;
+    // Only if the next page can know about it. Otherwise this would go on forever.
+    if ($tune.trying && shelf.read(`${PREFIX}trial`) !== null) location.reload();
+    else this.panel?.say(`The game did not start: ${e instanceof Error ? e.message : String(e)}`);
   }
 
   opening(): Partial<Pick<GameOptions, 'seed' | 'x' | 'z' | 'mass'>> {
@@ -112,9 +126,10 @@ class DevTools implements Tools {
   }
 }
 
-export const tools: Tools | null = new DevTools();
+const own = new DevTools();
+export const tools: Tools | null = own;
 
 /** The copy is only loaded when it is wanted. */
-export function launch(boot: () => void): void {
-  boot();
+export function launch(boot: () => Promise<void>): void {
+  boot().catch((e: unknown) => own.stillborn(e));
 }

@@ -1,4 +1,5 @@
 /** Everything somebody else needs to see the same thing, as a text to paste next to a picture. */
+import { seedOfCity } from '../core/rng';
 import { rendererName } from '../picture';
 import type { Handle } from '../tools';
 import { BUILD, BUILD_LABEL } from '../update';
@@ -28,7 +29,8 @@ export function faultReport(h: Handle): string {
   const gl = h.app.querySelector('canvas')?.getContext('webgl2');
   return [
     `Version: ${BUILD_LABEL}${BUILD ? ` (${BUILD})` : ''}`,
-    `City: ${h.city || 'no name'}, number ${g.seed}`,
+    // The tools can go to another city than the one in the settings.
+    `City: ${h.city && seedOfCity(h.city) === g.seed ? h.city : 'no name'}, number ${g.seed}`,
     `Place: ${at}, ${g.district}`,
     `Hole: radius ${round(hole.r, 2)} m, mass ${round(g.mass)}, level ${g.level}, score ${g.score}`,
     `State: ${h.mode}, fullness ${round(g.hunger, 0)}, stamps ${round(g.attention)}${g.relaxed ? ', relaxed' : ''}`,
