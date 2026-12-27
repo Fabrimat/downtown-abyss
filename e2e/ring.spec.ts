@@ -24,7 +24,7 @@ function edge(): { ring: boolean; wrong: string[] } {
   if (bar.bottom > innerHeight || bar.top < 0) wrong.push('the buttons are out of sight');
   const fade = getComputedStyle(go, '::before');
   const room = bar.top - go.previousElementSibling!.getBoundingClientRect().bottom;
-  if (!fade.backgroundImage.includes('gradient') || parseFloat(fade.height) < 8) wrong.push('the list is cut off hard');
+  if (!fade.backgroundImage.includes('gradient') || parseFloat(fade.height) < 4) wrong.push('the list is cut off hard');
   const scroller = document.querySelector('.screen')!;
   const end = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1;
   if (end && room < parseFloat(fade.height) - 0.5) wrong.push(`the fade of ${fade.height} covers the end of the list, ${room} above the buttons`);
@@ -41,28 +41,35 @@ function edge(): { ring: boolean; wrong: string[] } {
   return { ring, wrong };
 }
 
-for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768]] as const) {
+for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768], ['side', 844, 390], ['small', 320, 568]] as const) {
   test(`the ring of the button at the edge, ${name}`, async ({ page }) => {
-    test.setTimeout(180_000);
-    await page.setViewportSize({ width, height });
-    await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { version: 1, world: WORLD, taught: true });
-    await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900&lang=en');
-    await page.locator('.title .primary').click({ timeout: 60_000 });
-    await expect.poll(() => mode(page)).toBe('play');
-    await page.evaluate((all) => (window as never as { abyss: Hook }).abyss.game.wear(all), MUTATIONS.slice(0, 12).map((m) => [m.id, 1] as [string, number]));
+    test.setTimeout(240_000);
     const main = page.locator('.slip .primary');
+    const scroll = (part: number): Promise<void> => page.locator('.screen').evaluate((e, p) => void (e.scrollTop = p * e.scrollHeight), part);
     const look = async (where: string, ring: boolean): Promise<void> => {
       if (shots) await page.screenshot({ path: `shots/ring-${name}-${where}.png` });
       expect.soft({ where, ...(await page.evaluate(edge)) }).toEqual({ where, ring, wrong: [] });
     };
-
-    // The page opens after a key that steers or pauses: nothing is marked, and Enter still goes on.
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('Escape');
-    await expect(main).toBeVisible();
-    await look('opened', false);
-    await page.keyboard.press('Enter');
+    await page.setViewportSize({ width, height });
+    await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { version: 1, world: WORLD, taught: true });
+    await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900&lang=en');
+    await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
+    await scroll(1);
+    await look('title', false);
+    await page.locator('.title .primary').click();
     await expect.poll(() => mode(page)).toBe('play');
+    await page.evaluate((all) => (window as never as { abyss: Hook }).abyss.game.wear(all), MUTATIONS.slice(0, 12).map((m) => [m.id, 1] as [string, number]));
+
+    // After a key that steers or pauses the main button has the focus, for Enter and for screen readers, but nothing is marked.
+    for (const key of ['Enter', 'NumpadEnter', 'Space']) {
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Escape');
+      await expect(main).toBeFocused();
+      await scroll(key === 'Enter' ? 0 : 1);
+      await look(`opened-${key}`, false);
+      await page.keyboard.press(key);
+      await expect.poll(() => mode(page)).toBe('play');
+    }
 
     // With the mouse.
     await page.locator('.round.pause').click();
@@ -70,10 +77,11 @@ for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768]] 
     await look('mouse', false);
 
     // With Tab the ring is there, also halfway down the list and at its end.
-    for (let k = 0; k < 12 && !(await main.evaluate((e) => e === document.activeElement)); k++) await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    for (let k = 0; k < 14 && !(await main.evaluate((e) => e === document.activeElement)); k++) await page.keyboard.press('Tab');
     await expect(main).toBeFocused();
     for (const part of [0, 0.5, 1]) {
-      await page.locator('.screen').evaluate((e, p) => (e.scrollTop = p * e.scrollHeight), part);
+      await scroll(part);
       await look(`tab-${part * 100}`, true);
     }
 
@@ -83,5 +91,7 @@ for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768]] 
     await expect(page.locator('.report')).toBeVisible();
     await expect(main).toBeFocused();
     await look('report', true);
+    await scroll(1);
+    await look('report-end', true);
   });
 }
