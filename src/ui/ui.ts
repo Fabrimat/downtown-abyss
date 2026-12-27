@@ -426,7 +426,8 @@ export class Ui {
       this.bite.set(next.progress);
     }
     // A step of the tutorial needs the room on a small screen.
-    this.biteLabel.hidden = !next || now > this.biteUntil || this.guideSlip.note !== null;
+    const old = !next || now > this.biteUntil || this.guideSlip.note !== null;
+    if (this.biteLabel.hidden !== old) this.biteLabel.hidden = old;
     const chain = g.chain;
     const on = chain.count > 1;
     this.diet.classList.toggle('on', on);
@@ -744,7 +745,9 @@ export class Ui {
     if (!this.hud.hidden) return;
     const { hud } = this;
     hud.classList.add('warm');
+    // Nobody is to reach or hear it yet, also where a browser does not know `inert`.
     hud.inert = true;
+    hud.setAttribute('aria-hidden', 'true');
     hud.hidden = false;
     let left = 3;
     const next = (): void => {
@@ -760,6 +763,7 @@ export class Ui {
   private cool(): void {
     this.hud.classList.remove('warm');
     this.hud.inert = false;
+    this.hud.removeAttribute('aria-hidden');
   }
 
   showHud(on: boolean): void {
