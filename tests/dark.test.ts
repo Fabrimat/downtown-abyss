@@ -97,12 +97,13 @@ test('bus lines stand out from the streets they run on', () => {
 });
 
 const plain = (text: string): string => text.replace(/\/\*[^]*?\*\//g, '');
+const NOT = /:not\(((?:[^()]|\([^()]*\))*)\)/g;
 /** The single selectors of a list, with every :is() written out and what a :not() leaves out dropped. */
 function apart(list: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let one = '';
-  for (const c of `${list.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, '')},`) {
+  for (const c of `${list.replace(NOT, '')},`) {
     if (c === ',' && depth === 0) {
       const is = /^([^]*?):is\(([^()]*)\)([^]*)$/.exec(one.trim());
       if (is) out.push(...is[2]!.split(',').map((s) => `${is[1]!}${s.trim()}${is[3]!}`));
@@ -118,35 +119,49 @@ function apart(list: string): string[] {
 const marks = (part: string): string[] => part.match(/::?[\w-]+(?:\([^()]*(?:\([^()]*\))?[^()]*\))?|\.[\w-]+|\[[^\]]*\]|^[a-z]\w*/g) ?? [];
 /** Whether a selector is an entry of the list, or lies inside of one: its parts have all the marks of the entry, in the same order. */
 function inside(one: string, entry: string): boolean {
-  const parts = one.split(/[\s>+~]+/).map(marks);
+  // A neighbour hands nothing down.
+  const parts = one.replace(/\S+\s*[+~]\s*/g, '').split(/[\s>]+/).map(marks);
   let from = 0;
-  return entry.split(/[\s>+~]+/).map(marks).every((want) => {
+  return entry.split(/[\s>]+/).map(marks).every((want) => {
     const at = parts.findIndex((p, k) => k >= from && want.every((m) => p.includes(m)));
     from = at + 1;
     return at >= 0;
   });
 }
 
+/** What lies in a background is bright: one of the bright colours by its name, or a pale one that is written out. */
+function bright(body: string): boolean {
+  const ground = [...body.matchAll(/background(?:-color|-image)?:([^;]*)/g)].map((m) => m[1]!).join(' ');
+  if (/var\(--(yellow|hazard|day-(sheet|ledger|pink|chalk))\)|\b(white|ivory|gold|yellow|orange)\b(?!\))/.test(ground)) return true;
+  const hex = (ground.match(/#[0-9a-f]{3,8}\b/gi) ?? []).map((c) => (c.length < 6 ? `#${[...c.slice(1, 4)].map((d) => d + d).join('')}` : c.slice(0, 7)));
+  const rgb = [...ground.matchAll(/rgba?\((\d+)[\s,]+(\d+)[\s,]+(\d+)\)/g)].map((m) => `#${m.slice(1, 4).map((d) => Number(d).toString(16).padStart(2, '0')).join('')}`);
+  return [...hex, ...rgb].some((c) => shine(c) > 0.3);
+}
+
 test('the check of the list tells a new part from one that is on it', () => {
   expect(apart('.a:is(.x, .y) i, .b:not(.c .d)')).toEqual(['.a.x i', '.a.y i', '.b']);
   expect(inside('.hud .gulp.ready', '.hud .gulp')).toBe(true);
   expect(inside('.news p', '.news')).toBe(true);
+  expect(inside('.news + .newpart', '.news')).toBe(false);
+  expect(inside('.news + .newpart b', '.newpart')).toBe(true);
+  for (const c of ['#fff', '#FFE07A', '#ffe07acc', 'white', 'rgb(255 224 122)', 'var(--day-sheet)', 'linear-gradient(var(--yellow), var(--yellow))']) expect(bright(`color: red; background-image: ${c};`), c).toBe(true);
+  for (const c of ['none', 'var(--sheet)', '#1b1330', 'rgb(8 5 18 / 0.6)']) expect(bright(`background: ${c}; color: #fff;`), c).toBe(false);
   for (const one of ['.hud .newthing', '.btn.shiny', '.tile.newpart', '.binder-tabs .new']) expect(inside(one, '.hud .gulp'), one).toBe(false);
 });
 
-/** Bright, with colours of its own for the dark theme, or with an edge in --ring. */
+/** Bright, and right without the ink of the day: with other colours in the dark theme, an edge in --ring, or a dark point in a pale ring. */
 const BARE = ['.bar.low i', '.dots i.plain', '.dots i.bronze', '.dots i.silver', '.dots i.gold', '.stamp-place.next::before', '.more', "input[type='range']::-webkit-slider-thumb", "input[type='range']::-moz-range-thumb"];
 
 test('every part with a bright background is on the list of those that keep the ink of the day', () => {
-  const list = apart(/:is\(([^]*?)\n {2}\) \{\s+--ink: var\(--day-ink\)/.exec(plain(readFileSync('src/ui/dark.css', 'utf8')))![1]!);
+  const text = /:is\(([^]*?)\n {2}\) \{\s+--ink: var\(--day-ink\)/.exec(plain(readFileSync('src/ui/dark.css', 'utf8')))![1]!;
+  // Every entry stands on a line of its own.
+  const list = text.split(/,\n/).flatMap((line) => apart(line).map((entry) => ({ entry, not: [...line.matchAll(NOT)].flatMap((m) => apart(m[1]!)) })));
   const missing: string[] = [];
   for (const f of ['title', 'pages', 'slips', 'map', 'hud', 'folder', 'parts', 'style']) {
     const rules = plain(readFileSync(`src/ui/${f}.css`, 'utf8'));
     for (const [, head, body] of rules.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      const ground = /background(?:-color)?:([^;]*)/.exec(body!)?.[1] ?? '';
-      const bright = /var\(--(yellow|hazard)\)/.test(ground) || (ground.match(/#[0-9a-f]{6}\b/g) ?? []).some((c) => shine(c) > 0.3);
-      if (!bright) continue;
-      for (const one of apart(head!)) if (!BARE.includes(one) && !list.some((entry) => inside(one, entry))) missing.push(`${f}: ${one}`);
+      if (!bright(body!)) continue;
+      for (const one of apart(head!)) if (!BARE.includes(one) && !list.some(({ entry, not }) => inside(one, entry) && !not.some((n) => inside(one, n)))) missing.push(`${f}: ${one}`);
     }
   }
   expect(missing).toEqual([]);
