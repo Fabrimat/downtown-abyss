@@ -14,6 +14,7 @@ import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
 import { dress } from './seasonal';
+import { Solids } from './solids';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
 
@@ -132,6 +133,8 @@ export const QUEUE = 5;
 
 /** Things without a home chunk that may lie around. More only while all of them are in view. */
 const LITTER = 80;
+/** Metres per second by which something slides out of a wall. */
+const EASE = 5;
 /** Metres the hole may move before the surroundings are looked over again. */
 const STRIDE = 10;
 /**
@@ -149,8 +152,12 @@ export class World {
   /** The time of the year. The game keeps it up to date. */
   readonly weather = newWeather();
   readonly chunks = new Map<number, Chunk>();
+  /** Everything that stands still and is in the way of people. */
+  readonly solids = new Solids();
   /** Objects without a home chunk: wrecks, lids, uncoupled carriages. */
   readonly strays: Obj[] = [];
+  /** Those that lie inside something, and are on their way out. */
+  private readonly easing: Obj[] = [];
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
   private readonly queue: number[] = [];
@@ -231,6 +238,7 @@ export class World {
 
   /** Takes an object out of its chunk. The chunk remembers that it is gone. */
   detach(o: Obj): void {
+    this.solids.remove(o);
     if (o.chunk) {
       this.forfeit(this.lend(o));
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
@@ -247,6 +255,7 @@ export class World {
   lend(o: Obj): Loan {
     const c = o.chunk!;
     const loan = { key: c.key, index: o.index, of: c.objs.length };
+    this.solids.remove(o);
     c.objs[o.index] = null;
     o.chunk = null;
     o.index = -1;
@@ -282,7 +291,9 @@ export class World {
     const c = this.chunks.get(loan.key)!;
     const it = c.data.items[loan.index]!;
     if (!this.hidden(it.x, it.z, Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2, it.arch.h * it.sy)) return false;
-    c.objs[loan.index] = this.stand(c, it, loan.index);
+    const o = this.stand(c, it, loan.index);
+    c.objs[loan.index] = o;
+    if (o && it.roam === undefined) this.solids.add(o);
     return true;
   }
 
@@ -301,9 +312,31 @@ export class World {
   abandon(o: Obj): void {
     o.state = State.Still;
     if (!this.strays.includes(o)) this.strays.push(o);
+    // What lies in open water drifts, or is on the bed. It is in nobody's way.
+    if (!this.open(o.x, o.z)) this.solids.add(o);
+    if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o) && !this.easing.includes(o)) this.easing.push(o);
     if (this.strays.length <= LITTER) return;
     const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
+  }
+
+  /** What has come to rest inside something else slides out of it, by the shortest way. */
+  ease(dt: number): void {
+    const { easing, solids } = this;
+    for (let k = easing.length - 1; k >= 0; k--) {
+      const o = easing[k]!;
+      const out = o.state === State.Still && solids.of(o) ? solids.sunk(o) : null;
+      if (out) {
+        const by = Math.min(out.d, EASE * dt);
+        o.x += out.x * by;
+        o.z += out.z * by;
+        solids.add(o);
+        this.stage.moved(o);
+        continue;
+      }
+      easing[k] = easing[easing.length - 1]!;
+      easing.pop();
+    }
   }
 
   /** Is this place out of the picture, with some room to spare? Only there may things come and go. */
@@ -427,7 +460,11 @@ export class World {
       }
       const o = this.stand(chunk, it, i);
       chunk.objs.push(o);
-      if (!o || it.roam === undefined) continue;
+      if (!o) continue;
+      if (it.roam === undefined) {
+        this.solids.add(o);
+        continue;
+      }
       chunk.herd.push(i);
       if (it.arch.cat === 'vehicles') o.riders = 1;
     }
@@ -497,6 +534,7 @@ export class World {
     for (const s of c.data.signals) this.lamps.delete(s.node.id * 8 + s.arm);
     for (const o of c.objs) {
       if (!o) continue;
+      this.solids.remove(o);
       o.chunk = null;
       o.index = -1;
       o.state = State.Gone;

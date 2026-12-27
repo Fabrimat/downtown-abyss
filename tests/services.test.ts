@@ -53,12 +53,14 @@ describe.each([7, 21, 11, 5])('city %i', (seed) => {
     const game = city(seed);
     for (let t = 0; t < 4; t += DT) game.update(DT, 0, 0);
     const called: Service[] = [];
-    game.hooks = { ...game.hooks, called: (w) => called.push(w) };
+    // Somebody else may have an accident of their own meanwhile, and gets an ambulance for it.
+    let others = 0;
+    game.hooks = { ...game.hooks, called: (w) => called.push(w), crashed: () => others++ };
     const wrecks = soon(game);
     const [x, z] = [wrecks[0]!.obj.x, wrecks[0]!.obj.z];
     let arrived = Infinity;
     let started = Infinity;
-    for (let t = 0; t < 60; t += DT) {
+    for (let t = 0; t < 60 || (others > 0 && game.services.jobs.length > 0 && t < 150); t += DT) {
       game.attention = 0;
       game.update(DT, 0, 0);
       const c = game.traffic.cars.find((k) => k.active && k.obj.arch.key === 'ambulance' && k.duty);
@@ -71,7 +73,8 @@ describe.each([7, 21, 11, 5])('city %i', (seed) => {
         expect(c.turn, `it blocks the junction: ${tell(c)}, behind ${tell(c.foe)}, for ${tell(wrecks[0]!)}`).toBeLessThan(0);
       }
     }
-    expect(called).toEqual(['ambulance']);
+    expect(new Set(called)).toEqual(new Set(['ambulance']));
+    expect(called.length).toBeLessThanOrEqual(1 + others);
     if (process.env['TELL']) console.log(seed, 'started', started.toFixed(1), 'arrived', arrived.toFixed(1));
     expect(wrecks.every((c) => c.crash <= 0)).toBe(true);
     expect(game.services.jobs.length).toBe(0);

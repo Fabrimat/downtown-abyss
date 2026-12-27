@@ -4,6 +4,7 @@
  */
 import { TAU, clamp, damp, turnTo } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
+import { Box, cover, sunk } from './boxes';
 import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, slow, AIDS, ROLES } from './folk';
 import { DECK, type Halt } from './halts';
@@ -13,7 +14,7 @@ import { away } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
 import { walkLeft } from './signals';
 import { WATER } from './terrain';
-import { QUEUE, State, type Chunk, type Obj, type World } from './world';
+import { QUEUE, State, type Obj, type World } from './world';
 
 /**
  * walk, wait (at a kerb or a barrier), flee, idle (dancing), queue (at a halt),
@@ -69,8 +70,12 @@ export class Walker {
   timer = 0;
   /** Platform underfoot, and the height it gives. */
   deck: Halt | null = null;
-  /** Goes down the stairs of a station, or into its hall, and is gone. */
-  under = false;
+  /** Goes down these stairs of a station, or into this hall, and is gone. */
+  under: Obj | null = null;
+  /** Goes round something on its right (1) or its left (-1), for this many more seconds, and how long it has been at that. */
+  bend = 0;
+  bent = 0;
+  lost = 0;
   base = 0;
   /** Is somebody on asphalt or rails? Refreshed in every step. */
   exposed = false;
@@ -90,6 +95,14 @@ export class Walker {
   /** Who is being helped up, and who that was when it began. */
   friend: Walker | null = null;
   met = 0;
+  /** What stands close by, where they were when they looked, and how long until they look again. */
+  readonly walls: Box[] = [];
+  wallX = 0;
+  wallZ = 0;
+  glance = 0;
+  /** Its place in the row of all people from west to east, and where it was when the row was made. */
+  rank = 0;
+  rowX = 0;
   /** Goes up with everybody who gets this place in the list. */
   n = 0;
 }
@@ -126,6 +139,25 @@ export interface PeopleEnv {
 const CROSS = 3.1;
 /** How far ahead people look for water, in metres. */
 const SHORE = [0.35, 0.9, 1.6] as const;
+/** How far ahead they look for walls and benches, and how much room they need around their middle. */
+const AHEAD = [0.3, 0.75] as const;
+const BODY = 0.27;
+const REACH = AHEAD[1] + BODY + 0.05;
+/** They look at the walls around them again after so many metres or seconds. */
+const STRIDE = 0.5;
+const GLANCE = 0.3;
+/** People closer than this step apart, and how quickly. */
+const ELBOW = 0.56;
+const NUDGE = 1.6;
+const ASIDE = [0, 1.1, -1.1] as const;
+/** Metres that somebody may have moved since the row of all people was made. */
+const SINCE = 0.4;
+/** Seconds of going round something before somebody tries the other way, or another aim. */
+const PATIENCE = 7;
+
+const FREE: readonly Box[] = [];
+/** Those who do this are on their way. Others go round everybody else. */
+const GOING: ReadonlySet<Mode> = new Set<Mode>(['walk', 'flee', 'trip', 'fly', 'board', 'help']);
 
 export class People {
   readonly list: Walker[] = [];
@@ -137,6 +169,11 @@ export class People {
   /** Called when a vehicle hits somebody. */
   onKnock: (x: number, z: number) => void = () => undefined;
   alive = 0;
+  /** Vehicles that people have to go round when they stand still. */
+  cars: readonly { readonly active: boolean; readonly v: number; readonly box: Box }[] = [];
+  /** The crawler of the Department: it drives over pavements too, so everybody goes round it. */
+  rover: { readonly active: boolean; readonly obj: Obj | null } | null = null;
+  private readonly crawler = new Box();
   /** Is something fast coming towards this place? */
   rushing: (x: number, z: number) => boolean = () => false;
   /** Whims have their own luck, so that they do not change what the rest of the city does. */
@@ -236,13 +273,31 @@ export class People {
     const s = rng.range(0.15, 0.85) * line.length;
     const [x, z] = ride(line, 1, s, side * walkAt(line));
     if (Math.hypot(x - env.x, z - env.z) > env.range * 1.1 || (from > 0.5 && !this.world.hidden(x, z, 0.5, 2))) return false;
+    const at = this.place(x, z);
+    if (!at) return false;
     const key: ArchKey = rng.chance(0.13) ? 'jogger' : rng.chance(0.16) ? 'gazer' : rng.chance(0.3) ? 'worker' : 'person';
-    this.create(w, key, x, z);
+    this.create(w, key, at[0], at[1]);
     const dir = rng.chance(0.5) ? 1 : -1;
     this.stroll(w, line, side, dir, s);
     // On a lane and its narrow bridges there is no room for two.
     if (key === 'person' && line.kind !== 'lane' && !slow(w.obj) && this.whim.chance(0.24)) this.pal(w, line, side, dir, s, from > 0.5);
     return true;
+  }
+
+  /** Is there room for somebody to stand here? */
+  private vacant(x: number, z: number): boolean {
+    if (this.world.solids.hit(x, z, BODY)) return false;
+    for (const c of this.cars) if (c.active && sunk(c.box, x, z, BODY) > 0) return false;
+    for (const q of this.list) if (q.active && Math.abs(q.obj.x - x) < ELBOW && Math.abs(q.obj.z - z) < ELBOW) return false;
+    return true;
+  }
+
+  /** The closest place where somebody can appear, off the road unless they are on it already. Null if there is none close by. */
+  private place(x: number, z: number, most = 2.1): [number, number] | null {
+    if (this.vacant(x, z)) return [x, z];
+    const { cutter, solids } = this.world;
+    const road = cutter.onRoad(x, z);
+    return solids.free(x, z, BODY, most, (px, pz) => this.vacant(px, pz) && !this.wet(px, pz) && (road || !cutter.onRoad(px, pz, 0.2)));
   }
 
   private create(w: Walker, key: ArchKey, x: number, z: number): void {
@@ -263,7 +318,7 @@ export class People {
     const w = this.slot();
     if (!w) return;
     const [x, z] = ride(line, dir, dir > 0 ? s : line.length - s, side * dir * walkAt(line) + 0.42);
-    if (unseen && !this.world.hidden(x, z, 0.5, 2)) return;
+    if ((unseen && !this.world.hidden(x, z, 0.5, 2)) || !this.vacant(x, z)) return;
     this.create(w, 'person', x, z);
     w.speed = first.speed;
     this.stroll(first, line, side, dir, s, -0.36);
@@ -379,9 +434,8 @@ export class People {
       if (!at) return this.goHome(w);
       w.mode = 'walk';
       w.obj.act = Act.Free;
-      w.under = true;
+      [w.tx, w.tz, w.under] = at;
       w.via.length = 0;
-      [w.tx, w.tz] = at;
       return;
     }
     // Both ends of the line are level crossings, or at least one of them is.
@@ -412,8 +466,8 @@ export class People {
     w.via.push(best.x, best.z, h.x + h.ux * t, h.z + h.uz * t);
   }
 
-  /** The way out of a large station, if it is still there. */
-  private way(h: Halt): [number, number] | null {
+  /** The way out of a large station, if it is still there: the place where people disappear, and the stairs or the hall. */
+  private way(h: Halt): [number, number, Obj] | null {
     const f = Math.sign(h.way);
     const x = h.x + h.ux * h.way;
     const z = h.z + h.uz * h.way;
@@ -421,8 +475,14 @@ export class People {
     for (const d of [0, 7 * f]) {
       const [px, pz] = [x + h.ux * d, z + h.uz * d];
       // The middle of the hall is often in the next chunk.
-      const found = [-9, 9].some((a) => [-9, 9].some((b) => this.world.chunkAt(px + a, pz + b)?.objs.some((o) => o && (o.arch === ARCH.stairs || o.arch === ARCH.terminus) && Math.hypot(o.x - px, o.z - pz) < 9)));
-      if (found) return [x - h.ux * f * 1.2, z - h.uz * f * 1.2];
+      let found: Obj | null = null;
+      for (const a of [-9, 9]) for (const b of [-9, 9]) found ??= this.world.chunkAt(px + a, pz + b)?.objs.find((o) => o && (o.arch === ARCH.stairs || o.arch === ARCH.terminus) && Math.hypot(o.x - px, o.z - pz) < 9) ?? null;
+      if (!found) continue;
+      if (found.arch === ARCH.stairs) return [x - h.ux * f * 1.2, z - h.uz * f * 1.2, found];
+      // Straight ahead and through the door, half a metre behind the wall.
+      const wall = (found.arch.d * found.sz) / 2;
+      const to = Math.abs((found.x - h.x) * h.ux + (found.z - h.z) * h.uz) - wall + 0.5;
+      return [h.x + h.ux * f * to, h.z + h.uz * f * to, found];
     }
     return null;
   }
@@ -503,12 +563,13 @@ export class People {
     for (let k = 0; k < most && o.riders > 1; k++) {
       const w = this.slot();
       if (!w) return;
-      o.riders--;
       const a = this.rng.range(0, TAU);
       const [x, z] = [o.x + Math.cos(a) * 2, o.z + (Math.sin(a) < 0 ? -1 : 1) * 2.6];
-      // On a narrow bridge they stay between the rails.
-      const dry = !this.wet(x, z);
-      this.create(w, 'person', dry ? x : o.x, dry ? z : o.z);
+      // On a narrow bridge they stay between the rails. Out of the water they climb where it ends, or not at all.
+      const at = !this.wet(x, z) ? (this.place(x, z) ?? [x, z]) : !this.wet(o.x, o.z) ? [o.x, o.z] : this.landing(o.x, o.z);
+      if (!at) return;
+      o.riders--;
+      this.create(w, 'person', at[0]!, at[1]!);
       // Whatever they had with them stays inside.
       w.obj.held = 0;
       this.scare(w, 3);
@@ -520,7 +581,7 @@ export class People {
     // Nobody is afraid of this hole. Their bus is gone, so they walk.
     if (this.r < 0) return this.walkOn(w);
     w.mode = 'flee';
-    w.under = false;
+    w.under = null;
     w.timer = time;
     w.friend = null;
     w.obj.act = Act.Flee;
@@ -611,17 +672,35 @@ export class People {
       x += -uz * by + ux * on;
       z += ux * by + uz * on;
     }
+    // Nor in a wall or on a bench.
+    if (this.world.solids.hit(x, z, BODY)) [x, z] = this.world.solids.free(x, z, BODY + 0.1, 7, (px, pz) => !this.world.cutter.onRoad(px, pz, 0.6)) ?? [x, z];
     if (this.wet(x, z)) [x, z] = this.landing(x, z) ?? [o.x, o.z];
     w.tx = x;
     w.tz = z;
+    w.yaw = this.layout(x, z, w.yaw);
     w.via.length = 0;
     w.speed = clamp(v, 4, 12);
     this.onKnock(o.x, o.z);
   }
 
+  /** Which way to look so that whoever falls on the back here lies on free ground, and not across a kerb or in a wall. */
+  private layout(x: number, z: number, yaw: number): number {
+    const { cutter, solids } = this.world;
+    for (let k = 0; k < 12; k++) {
+      const a = yaw + (k & 1 ? -1 : 1) * Math.ceil(k / 2) * 0.55;
+      const [s, c] = [Math.sin(a), Math.cos(a)];
+      if ([0.8, 1.6].every((d) => !solids.hit(x - s * d, z - c * d, BODY) && !cutter.onRoad(x - s * d, z - c * d, 0.3) && !this.wet(x - s * d, z - c * d))) return a;
+    }
+    return yaw;
+  }
+
   private start(w: Walker, o: Obj): void {
     w.active = true;
     w.obj = o;
+    w.rank = -1;
+    w.glance = 0;
+    w.walls.length = 0;
+    w.rowX = o.x;
     w.mode = 'walk';
     w.phase = this.rng.range(0, 6);
     w.calm = 0;
@@ -629,7 +708,8 @@ export class People {
     w.line = w.over = null;
     w.halt = null;
     w.deck = null;
-    w.under = false;
+    w.under = null;
+    w.bend = w.bent = w.lost = 0;
     w.base = 0;
     w.dash = false;
     w.timer = 0;
@@ -648,6 +728,9 @@ export class People {
 
   /** Someone who was standing around becomes a runner. */
   startle(o: Obj, must = false): Walker | null {
+    // Whoever fell into the water does not run on it: out they go, to where it ends.
+    const shore = this.wet(o.x, o.z) ? this.landing(o.x, o.z) : undefined;
+    if (shore === null && !must) return null;
     let w = this.slot();
     // Whoever has nowhere else to go is in the picture already, so there is room for one more.
     if (!w && must) this.list.push((w = new Walker()));
@@ -656,7 +739,13 @@ export class People {
     o.state = State.Driven;
     this.start(w, o);
     w.speed = 1.5;
-    this.scare(w);
+    if (!shore) this.scare(w);
+    else {
+      w.mode = 'fly';
+      o.act = Act.Fly;
+      [w.fx, w.fz] = [o.x, o.z];
+      [w.tx, w.tz] = shore;
+    }
     return w;
   }
 
@@ -681,7 +770,9 @@ export class People {
       const a = this.rng.range(0, TAU);
       const d = Math.sqrt(this.rng.next()) * 7;
       if (this.wet(x + Math.cos(a) * d, z + Math.sin(a) * d)) continue;
-      const o = this.world.spawn(ARCH.reveller, x + Math.cos(a) * d, z + Math.sin(a) * d, a, 1, 1, 1, this.rng.pick(CLOTHES), State.Driven);
+      const at = this.place(x + Math.cos(a) * d, z + Math.sin(a) * d, 5);
+      if (!at) continue;
+      const o = this.world.spawn(ARCH.reveller, at[0], at[1], a, 1, 1, 1, this.rng.pick(CLOTHES), State.Driven);
       o.look = hash(this.world.seed, ++this.born, 42);
       cast(o, 'oldtown', this.world.night);
       this.start(w, o);
@@ -701,6 +792,8 @@ export class People {
     this.r = env.r;
     for (const t of this.tosses) if (t.obj) this.tumble(t, dt);
     this.exposed.length = 0;
+    this.lineUp();
+    if (this.rover?.obj) cover(this.rover.obj, this.crawler);
     for (const w of this.list) {
       if (!w.active) continue;
       const o = w.obj;
@@ -719,6 +812,7 @@ export class People {
       if (w.exposed) this.exposed.push(w);
       else if (w.mode === 'walk' && w.base === 0 && !w.over && !w.dash) this.part(w, dt);
     }
+    this.jostle(dt);
     for (let tries = 0; tries < 5 && alive < this.target; tries++) if (this.spawn(env, 0.7)) alive++;
     this.alive = alive;
   }
@@ -729,15 +823,18 @@ export class People {
     const { line } = w;
     const s = Math.sin(w.yaw);
     const c = Math.cos(w.yaw);
-    for (const q of this.list) {
+    const { row } = this;
+    for (let k = this.west(w, 2.7); k < row.length; k++) {
+      const q = row[k]!;
+      if (q.rowX > w.rowX + 2.7 + SINCE) break;
       if (q === w || !q.active || q.mode === 'fly') continue;
       const dx = q.obj.x - o.x;
       const dz = q.obj.z - o.z;
-      if (dx > 2.2 || dx < -2.2 || dz > 2.2 || dz < -2.2) continue;
+      if (dx > 2.7 || dx < -2.7 || dz > 2.7 || dz < -2.7) continue;
       const ahead = dx * s + dz * c;
       const right = dz * s - dx * c;
       if (w.greet <= 0 && o.act === Act.Free && ahead > 0.8 && q.mode === 'walk' && this.whim.chance(dt * 0.12)) w.greet = 1.3;
-      if (ahead < -0.3 || ahead > 1.6 || right > 0.62 || right < -0.62) continue;
+      if (ahead < -0.3 || ahead > 1.1 + w.v * 0.5 || right > 0.62 || right < -0.62) continue;
       // Away from the other, to the right when in doubt.
       const by = (right > 0.05 ? -0.75 : 0.75) * dt;
       const x = o.x - c * by;
@@ -746,7 +843,7 @@ export class People {
         const out = away(line.pts, x, z) - line.half;
         if (out < 0.3 || out > (line.kind === 'lane' ? 1.4 : WALK - 0.2)) continue;
       }
-      if (this.world.cutter.onRoad(x, z) || this.wet(x, z)) continue;
+      if (this.world.cutter.onRoad(x, z) || this.wet(x, z) || this.world.solids.hit(x, z, BODY)) continue;
       o.x = x;
       o.z = z;
     }
@@ -819,8 +916,7 @@ export class People {
   private open(x: number, z: number, tx: number, tz: number, d: number): boolean {
     for (let s = 0.4; s < d - 0.9; s += 0.4) {
       const [px, pz] = [x + ((tx - x) * s) / d, z + ((tz - z) * s) / d];
-      const chunk = this.world.chunkAt(px, pz);
-      if (!chunk || blocked(chunk, px, pz) || this.wet(px, pz)) return false;
+      if (this.world.solids.hit(px, pz, BODY) || this.wet(px, pz)) return false;
     }
     return true;
   }
@@ -863,11 +959,98 @@ export class People {
     return null;
   }
 
+  private readonly close: Box[] = [];
+
+  /** What is in the way of somebody on foot. On a platform and at the door of a ride there is nothing. */
+  private around(w: Walker, runs: boolean, dt: number): readonly Box[] {
+    if (w.base > 0 || w.deck || w.under || w.mode === 'board') return FREE;
+    const { x, z } = w.obj;
+    const { walls } = w;
+    if ((w.glance -= dt) < 0 || Math.abs(x - w.wallX) + Math.abs(z - w.wallZ) > STRIDE) {
+      walls.length = 0;
+      for (const t of this.world.solids.at(x, z)) if (sunk(t, x, z, REACH + STRIDE) > 0) walls.push(t);
+      w.wallX = x;
+      w.wallZ = z;
+      w.glance = GLANCE;
+    }
+    const { close, crawler } = this;
+    const rover = this.rover?.active && sunk(crawler, x, z, REACH) > 0;
+    if (!rover && !runs && !w.exposed) return walls;
+    close.length = 0;
+    for (const t of walls) close.push(t);
+    if (rover) close.push(crawler);
+    // On the road there are cars as well. The moving ones look out for people themselves.
+    if (runs || w.exposed) for (const c of this.cars) if (c.active && c.v < 1.5 && sunk(c.box, x, z, REACH) > 0) close.push(c.box);
+    return close;
+  }
+
+  /** Everybody from west to east, so that whoever looks for others close by need not look at all of them. */
+  private readonly row: Walker[] = [];
+
+  /** Puts the row in order. It hardly changes from one step to the next. */
+  private lineUp(): void {
+    const { row } = this;
+    let n = 0;
+    for (const w of row) if (w.active) row[n++] = w;
+    row.length = n;
+    for (const w of row) w.rank = -2;
+    for (const w of this.list) if (w.active && w.rank !== -2) row.push(w);
+    for (let i = 0; i < row.length; i++) {
+      const w = row[i]!;
+      w.rowX = w.obj.x;
+      let k = i;
+      for (; k > 0 && row[k - 1]!.rowX > w.rowX; k--) {
+        row[k] = row[k - 1]!;
+        row[k]!.rank = k;
+      }
+      row[k] = w;
+      w.rank = k;
+    }
+  }
+
+  /** The first place in the row that can be within `d` metres of somebody. */
+  private west(w: Walker, d: number): number {
+    const { row } = this;
+    // Somebody who has only just appeared has no place in it yet.
+    let k = row[w.rank] === w ? w.rank : row.length;
+    while (k > 0 && row[k - 1]!.rowX > w.rowX - d - SINCE) k--;
+    return k;
+  }
+
+  /** Places close to a walker where somebody stands or lies who is not going anywhere, as x and z in turn. */
+  private readonly near: number[] = [];
+
+  private bystanders(w: Walker): readonly number[] {
+    const { near, row } = this;
+    near.length = 0;
+    if (w.mode === 'board' || w.base !== 0) return near;
+    const { x, z } = w.obj;
+    const add = (qx: number, qz: number): void => {
+      const [dx, dz] = [qx - x, qz - z];
+      // Whoever is this close already is pushed apart instead.
+      if (dx < 1.4 && dx > -1.4 && dz < 1.4 && dz > -1.4 && dx * dx + dz * dz > ELBOW * ELBOW) near.push(qx, qz);
+    };
+    for (let k = this.west(w, 2.7); k < row.length; k++) {
+      const q = row[k]!;
+      if (q.rowX > w.rowX + 2.7 + SINCE) break;
+      if (q === w || !q.active || q.base > 0 || GOING.has(q.mode)) continue;
+      if (q.mode !== 'down') {
+        add(q.obj.x, q.obj.z);
+        continue;
+      }
+      const [s, c] = [Math.sin(q.yaw), Math.cos(q.yaw)];
+      add(q.obj.x - s * 0.4, q.obj.z - c * 0.4);
+      add(q.obj.x - s * 1.3, q.obj.z - c * 1.3);
+    }
+    return near;
+  }
+
   /**
-   * Turns `vx` and `vz` along the shore when they lead into the water, and around houses for
-   * somebody who runs without a way. Nowhere to go: no speed at all.
+   * Turns `vx` and `vz` along the shore when they lead into the water, and around whatever stands in the
+   * way. Nowhere to go: no speed at all.
    */
-  private ashore(o: Obj, vx: number, vz: number, runs: boolean): [number, number] {
+  private ashore(w: Walker, vx: number, vz: number, runs: boolean, dt: number): [number, number] {
+    const o = w.obj;
     const v = Math.hypot(vx, vz);
     if (v < 1e-6) return [vx, vz];
     const a = Math.atan2(vx, vz);
@@ -881,21 +1064,63 @@ export class People {
       }
       return [vx, vz];
     }
-    const home = this.world.chunkAt(o.x, o.z);
-    const walls = runs && home !== undefined && !blocked(home, o.x, o.z);
-    const dry = (b: number): boolean => {
-      for (const d of SHORE) {
-        const [x, z] = [o.x + Math.sin(b) * d, o.z + Math.cos(b) * d];
-        if (this.wet(x, z)) return false;
-        const chunk = walls && d < 1 && this.world.chunkAt(x, z);
-        if (chunk && blocked(chunk, x, z)) return false;
+    const walls = this.around(w, runs, dt);
+    const near = this.bystanders(w);
+    // Whoever is inside something already gets out of it first, and is not held by it.
+    for (const t of walls) if (sunk(t, o.x, o.z, BODY - 0.03) > 0) this.shake(o, t, dt);
+    let what: Box | null = null;
+    const clear = (b: number): boolean => {
+      const s = Math.sin(b);
+      const c = Math.cos(b);
+      for (const t of walls) {
+        // Out of it is always fine, further into it never.
+        const now = Math.max(0, sunk(t, o.x, o.z, BODY));
+        for (const d of AHEAD) if (sunk(t, o.x + s * d, o.z + c * d, BODY) > now) return ((what = t), false);
+      }
+      for (let k = 0; k < near.length; k += 2) {
+        const [dx, dz] = [near[k]! - o.x, near[k + 1]! - o.z];
+        const on = dx * s + dz * c;
+        const by = dx * c - dz * s;
+        if (on > 0 && by < ELBOW && by > -ELBOW) return false;
       }
       return true;
     };
-    if (dry(a)) return [vx, vz];
-    // Everybody has a side they try first, so that nobody runs to and fro.
-    const first = hash01(o.look, 57) < 0.5 ? -1 : 1;
-    for (let k = 1; k <= 7; k++) for (const side of [first, -first]) if (dry(a + side * k * 0.3)) return [Math.sin(a + side * k * 0.3) * v, Math.cos(a + side * k * 0.3) * v];
+    const dry = (b: number): boolean => {
+      for (const d of SHORE) if (this.wet(o.x + Math.sin(b) * d, o.z + Math.cos(b) * d)) return false;
+      return true;
+    };
+    if (dry(a) && ((walls.length === 0 && near.length === 0) || clear(a))) {
+      if ((w.bent -= dt) < 0) w.bend = w.lost = 0;
+      return [vx, vz];
+    }
+    // Nobody steps onto the road to get round a bin, as long as there is another way.
+    const pavement = !runs && !w.exposed && !w.over && !w.dash;
+    const { cutter } = this.world;
+    const fine = (b: number, kerb: boolean): boolean => clear(b) && dry(b) && !(kerb && cutter.onRoad(o.x + Math.sin(b) * 0.75, o.z + Math.cos(b) * 0.75));
+    if (w.bend === 0) {
+      // Everybody has a side they try first. Along a wall it is the one where the wall ends sooner.
+      w.bend = hash01(o.look, 57) < 0.5 ? -1 : 1;
+      const t = what as Box | null;
+      if (t) {
+        const by = (t.x - o.x) * Math.cos(a) - (t.z - o.z) * Math.sin(a);
+        if (Math.abs(by) > 0.1) w.bend = by > 0 ? -1 : 1;
+      }
+    }
+    w.bent = 0.5;
+    if ((w.lost += dt) > PATIENCE) {
+      w.lost = 0;
+      w.bend = -w.bend;
+    }
+    for (const kerb of pavement ? [true, false] : [false]) {
+      for (const side of [w.bend, -w.bend]) {
+        for (let k = 1; k <= 7; k++) {
+          const b = a + side * k * 0.3;
+          if (!fine(b, kerb)) continue;
+          w.bend = side;
+          return [Math.sin(b) * v, Math.cos(b) * v];
+        }
+      }
+    }
     return [0, 0];
   }
 
@@ -904,6 +1129,83 @@ export class People {
     const n = Math.ceil(d / 0.1);
     for (let k = 0; k <= n; k++) if (this.wet(x + ((tx - x) * k) / n, z + ((tz - z) * k) / n)) return false;
     return true;
+  }
+
+  /** Pushes somebody out of a wall by the shortest way, a little in every step. */
+  private shake(o: Obj, t: Box, dt: number): void {
+    const f = (o.x - t.x) * t.fx + (o.z - t.z) * t.fz;
+    const s = (o.x - t.x) * t.fz - (o.z - t.z) * t.fx;
+    const front = t.hd + BODY - Math.abs(f);
+    const side = t.hw + BODY - Math.abs(s);
+    const by = Math.min(Math.min(front, side), 2.4 * dt);
+    const [ux, uz] = front < side ? [t.fx * Math.sign(f || 1), t.fz * Math.sign(f || 1)] : [t.fz * Math.sign(s || 1), -t.fx * Math.sign(s || 1)];
+    if (this.wet(o.x + ux * by, o.z + uz * by)) return;
+    o.x += ux * by;
+    o.z += uz * by;
+  }
+
+  /** Points on the ground that somebody takes up: one for whoever stands, three for whoever lies there. */
+  private readonly spots: { x: number; z: number; w: Walker; stays: boolean }[] = [];
+
+  /** Steps apart: whoever has come too close to somebody else is pushed aside, gently and never onto a road. */
+  private jostle(dt: number): void {
+    const { spots } = this;
+    let n = 0;
+    const add = (w: Walker, x: number, z: number, stays: boolean): void => {
+      const s = (spots[n++] ??= { x, z, w, stays });
+      s.x = x;
+      s.z = z;
+      s.w = w;
+      s.stays = stays;
+    };
+    for (const w of this.row) {
+      if (!w.active || w.mode === 'fly' || w.under) continue;
+      const { x, z } = w.obj;
+      if (w.mode === 'down') for (const d of [0.1, 0.8, 1.5]) add(w, x - Math.sin(w.yaw) * d, z - Math.cos(w.yaw) * d, true);
+      else add(w, x, z, w.mode === 'queue' || w.mode === 'fallen' || w.mode === 'busy');
+    }
+    // From west to east, so that everybody only looks at the next few.
+    for (let i = 1; i < n; i++) {
+      const p = spots[i]!;
+      let k = i;
+      for (; k > 0 && spots[k - 1]!.x > p.x; k--) spots[k] = spots[k - 1]!;
+      spots[k] = p;
+    }
+    const by = NUDGE * dt;
+    for (let i = 0; i < n; i++) {
+      const p = spots[i]!;
+      for (let k = i + 1; k < n; k++) {
+        const q = spots[k]!;
+        const dx = q.x - p.x;
+        // They have been pushed a little since they were put in order.
+        if (dx > ELBOW + 0.2) break;
+        if (dx > ELBOW || dx < -ELBOW) continue;
+        const dz = q.z - p.z;
+        const dd = dx * dx + dz * dz;
+        if (dd > ELBOW * ELBOW || p.w === q.w || (p.stays && q.stays) || Math.abs(p.w.base - q.w.base) > 0.4) continue;
+        const d = Math.sqrt(dd);
+        // Right on top of each other: any direction will do.
+        const [ux, uz] = d > 0.02 ? [dx / d, dz / d] : [Math.sin(p.w.obj.look), Math.cos(p.w.obj.look)];
+        const far = Math.min(by, ELBOW - d);
+        if (!p.stays) this.yield(p, -ux * far, -uz * far);
+        if (!q.stays) this.yield(q, ux * far, uz * far);
+      }
+    }
+  }
+
+  private yield(s: { x: number; z: number; w: Walker }, dx: number, dz: number): void {
+    const { w } = s;
+    // Straight away from the other one, or else a little to the side.
+    for (const turn of ASIDE) {
+      const [c, n] = [Math.cos(turn), Math.sin(turn)];
+      const x = s.x + dx * c - dz * n;
+      const z = s.z + dx * n + dz * c;
+      if (this.wet(x, z) || (!w.exposed && this.world.cutter.onRoad(x, z)) || (w.base === 0 && !w.deck && this.world.solids.hit(x, z, BODY - 0.04))) continue;
+      s.x = w.obj.x = x;
+      s.z = w.obj.z = z;
+      this.world.stage.moved(w.obj);
+      return;
+    }
   }
 
   /** Somebody close by may come and help. */
@@ -1097,6 +1399,8 @@ export class People {
       o.act = Act.Free;
     }
     if (w.mode === 'help') return this.assist(w, dt);
+    // The hall is gone, and with it the way out. They walk on.
+    if (w.under && (w.under.chunk === null || (w.under.arch !== ARCH.stairs && w.under.arch !== ARCH.terminus))) this.goHome(w);
     if (w.mode === 'walk' && !w.exposed && !w.halt && !w.over && !w.dash && w.base === 0) {
       if (d < fear + 6 + env.r * 0.5 && env.time > w.shy) this.gawk(w, env.time, dx, dz);
       else if ((w.mind -= dt) < 0) this.idea(w, d, fear);
@@ -1196,7 +1500,8 @@ export class People {
       const gx = (last ? w.tx : w.via[n - 2]!) - o.x;
       const gz = (last ? w.tz : w.via[n - 1]!) - o.z;
       const g = Math.hypot(gx, gz);
-      if (g < 0.4) {
+      // Something stands right where they wanted to go: beside it is close enough.
+      if (g < 0.4 || (w.bend !== 0 && w.mode !== 'board' && !w.under && g < 1.5 && this.world.solids.hit(o.x + gx, o.z + gz, BODY + 0.1))) {
         if (!last) {
           w.via.length = n - 2;
           return;
@@ -1244,23 +1549,14 @@ export class People {
       } else if (o.act === Act.Wave) o.act = Act.Free;
     }
     const bound = vx !== 0 || vz !== 0;
-    [vx, vz] = this.ashore(o, vx, vz, runs);
+    [vx, vz] = this.ashore(w, vx, vz, runs, dt);
     if (bound && vx === 0 && vz === 0) return this.cornered(w, dx, dz);
     if (w.mode === 'flee' && o.act === Act.Shock) o.act = Act.Flee;
     const nx = o.x + vx * dt;
     const nz = o.z + vz * dt;
     const [sx, sz] = [o.x, o.z];
-    const chunk = this.world.chunkAt(sx, sz);
-    if (!runs || !chunk || !blocked(chunk, nx, nz)) {
-      o.x = nx;
-      o.z = nz;
-    } else if (!blocked(chunk, nx, o.z)) o.x = nx;
-    else if (!blocked(chunk, o.x, nz)) o.z = nz;
-    else if (blocked(chunk, o.x, o.z)) {
-      // Jumped up from a bench at a wall: the way they looked is free.
-      o.x += Math.sin(w.face) * pace * dt;
-      o.z += Math.cos(w.face) * pace * dt;
-    }
+    o.x = nx;
+    o.z = nz;
     if (this.wet(o.x, o.z) && !this.wet(sx, sz)) {
       // Along a wall and into the water? Rather not.
       o.x = sx;
@@ -1281,8 +1577,7 @@ export class People {
     w.v += (0.85 - w.v) * damp(5, dt);
     const x = o.x + ux * w.v * dt;
     const z = o.z + uz * w.v * dt;
-    const chunk = this.world.chunkAt(x, z);
-    if (this.world.cutter.onRoad(x, z, 0.3) || (chunk && blocked(chunk, x, z)) || this.wet(x + ux * 0.4, z + uz * 0.4)) {
+    if (this.world.cutter.onRoad(x, z, 0.3) || this.world.solids.hit(x + ux * 0.2, z + uz * 0.2, BODY) || this.wet(x + ux * 0.4, z + uz * 0.4)) {
       o.act = Act.Shock;
       return;
     }
@@ -1437,7 +1732,8 @@ export class People {
 
   /** After running away, walk back to the closest street. */
   private goHome(w: Walker): void {
-    w.under = false;
+    w.under = null;
+    w.bend = w.lost = 0;
     const o = w.obj;
     this.unqueue(w);
     const line = this.road(o.x, o.z);
@@ -1465,21 +1761,4 @@ function pitched(o: Obj, yaw: number, pitch: number): void {
   o.qy = sy * c;
   o.qz = -sy * s;
   o.qw = cy * c;
-}
-
-/** Is a point inside a solid object of this chunk? */
-function blocked(chunk: Chunk, x: number, z: number): boolean {
-  for (const o of chunk.objs) {
-    if (!o || !o.arch.solid) continue;
-    const dx = x - o.x;
-    const dz = z - o.z;
-    if (dx * dx + dz * dz > (o.reach + 0.4) * (o.reach + 0.4)) continue;
-    // Rotate into the box: yaw only, solids stand upright.
-    const c = 1 - 2 * o.qy * o.qy;
-    const s = 2 * o.qy * o.qw;
-    const lx = dx * c - dz * s;
-    const lz = dx * s + dz * c;
-    if (Math.abs(lx) < (o.arch.w * o.sx) / 2 + 0.3 && Math.abs(lz) < (o.arch.d * o.sz) / 2 + 0.3) return true;
-  }
-  return false;
 }

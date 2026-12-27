@@ -23,6 +23,8 @@ export interface Spot {
   veil: Veil;
   /** How far this thing is open, 0 to 1, see curtain.ts. */
   open: number;
+  /** How far it is left out altogether. */
+  gone: number;
 }
 
 export interface Scene {
@@ -30,6 +32,8 @@ export interface Scene {
   hole: { x: number; z: number; r: number };
   /** Height of the land under the hole. */
   lift: number;
+  /** How large the opening is, see curtain.ts. */
+  need: number;
 }
 
 /** Share of the pixels that are left out of this spot, 0 to 1. */
@@ -161,6 +165,8 @@ export interface Seen {
   walled: number;
   /** Share of the picture where something is cut open, share of the walk with any of that, and the same while nothing covered the hole. */
   opened: number;
+  /** Share of the picture behind something that is neither there nor gone. */
+  haze: number;
   shown: number;
   idle: number;
   /** Times per minute that the curtain opens a thing again less than two seconds after it was closed. */
@@ -190,7 +196,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
   const hole = { x: x0, z: z0, r, vx: 0, vz: 0 };
   lens.cut(hole);
   lens.follow(hole, 0, aspect);
-  const out: Seen = { walk: walk.name, hole: 0, ring: 0, lost: 0, inside: 0, within: 0, sliced: 0, walled: 0, opened: 0, shown: 0, idle: 0, flips: 0, pace: 0, jolt: 0, nod: 0, steps: 0, worst: { x: 0, z: 0, hidden: -1 } };
+  const out: Seen = { walk: walk.name, hole: 0, ring: 0, lost: 0, inside: 0, within: 0, sliced: 0, walled: 0, opened: 0, haze: 0, shown: 0, idle: 0, flips: 0, pace: 0, jolt: 0, nod: 0, steps: 0, worst: { x: 0, z: 0, hidden: -1 } };
   let things: Thing[] = [];
   let gathered: [number, number] = [Infinity, 0];
   let next = 0;
@@ -213,10 +219,10 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     pace = v;
     const draw = (): void => curtain.update(crowds, world.land, lens, hole, DT);
     if (crowds.length > 0) draw();
-    for (const { o, open } of curtain.panes) {
+    for (const { o, open, gone } of curtain.panes) {
       const gap = s / speed - (lately.get(o) ?? -9);
       if (gap > 2 * DT && gap < 2) out.flips++;
-      if (open > 0) lately.set(o, s / speed);
+      if (open + gone > 0) lately.set(o, s / speed);
     }
     if (s < next) continue;
     next += STEP;
@@ -233,7 +239,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     if (out.steps === 1) draw();
     const lift = world.land.surface(x, z);
     const eye = new Vector3(lens.x, lens.y, lens.z);
-    const at: Scene = { eye, hole: { x, z, r }, lift };
+    const at: Scene = { eye, hole: { x, z, r }, lift, need: curtain.need };
     /**
      * How much can be seen of a place behind everything on the way from the camera, how far away
      * the first solid thing is, and how much was cut out of whatever is most open.
@@ -246,7 +252,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
         cast(t, eye, to, false, (m) => {
           if (m < near || m > 0.9999) return;
           q.copy(eye).lerp(to, m);
-          const kept = 1 - rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o) }, at);
+          const kept = 1 - rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o), gone: curtain.gone(t.o) }, at);
           // The screen has the same pattern everywhere, so what is behind another screen does not make it denser.
           light = Math.min(light, 1 - kept);
           cut = Math.max(cut, 1 - kept);
@@ -256,6 +262,20 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
       return [light, first, cut];
     };
     const depth = lens.dist * 0.12;
+    /** Is there half a wall in front of the first solid thing? */
+    const veiled = (to: Vector3): boolean => {
+      const hits: [m: number, cut: number][] = [];
+      for (const t of things) {
+        cast(t, eye, to, false, (m) => {
+          if (m < 0.12 || m > 0.9999) return;
+          q.copy(eye).lerp(to, m);
+          hits.push([m, rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o), gone: curtain.gone(t.o) }, at)]);
+        });
+      }
+      hits.sort((a, b) => a[0] - b[0]);
+      const first = hits.find((h) => h[1] < 0.9);
+      return first !== undefined && first[1] > 0.1;
+    };
     const target = new Vector3();
     /** Depth in front of the camera, and whether it is in the picture. */
     const half = Math.tan((lens.fov * Math.PI) / 360);
@@ -325,6 +345,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
         const [, first, cut] = look(target, 0.12);
         out.opened += cut / 49;
         if (cut > 0.3) any = true;
+        if (veiled(target)) out.haze += 1 / 49;
         nearest = Math.min(nearest, first);
         if (first < 0.5) close++;
       }
@@ -341,7 +362,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
       if (nearest < 0.3) out.inside++;
     }
   }
-  for (const k of ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'shown', 'idle'] as const) out[k] /= out.steps;
+  for (const k of ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened', 'haze', 'shown', 'idle'] as const) out[k] /= out.steps;
   out.flips /= total / speed / 60;
   return out;
 }

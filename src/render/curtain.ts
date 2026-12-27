@@ -3,10 +3,13 @@
  * good part of the hole from the camera, or is about to; whatever stands beside or behind the hole
  * stays solid. How the opening looks is the business of the shader, see CUT in materials.ts.
  *
+ * Towers that reach up to the camera are left out as a whole. A cut through one would leave half a
+ * roof hanging over the street.
+ *
  * Rays from the camera to a few places in the hole are followed through a coarse grid of heights of
  * each model. That is exact to about a metre and costs next to nothing.
  */
-import { clamp, lerp, smoothstep } from '../core/math';
+import { clamp, damp, lerp, smoothstep } from '../core/math';
 import type { Terrain } from '../sim/terrain';
 import type { Obj } from '../sim/world';
 import type { Veil } from './veil';
@@ -14,7 +17,7 @@ import type { Veil } from './veil';
 /** So many things can be open at the same time. The shader looks through the whole list for every corner. */
 export const MOST = 12;
 /** The share of the hole that has to be covered before anything opens: for a small hole and for a large one, and their radii. */
-const START = { small: 0.2, large: 0.4, from: 1.5, to: 8 } as const;
+const START = { small: 0.3, large: 0.45, from: 1.5, to: 8 } as const;
 /** Once open, things stay so until less than this part of that share is covered. */
 const END = 0.3;
 /** What covers less than this share of the hole never opens. */
@@ -22,9 +25,13 @@ const SLIVER = 0.1;
 /** So many seconds ahead the hole is looked at as well, and an opening stays for so long when it is no longer needed. */
 const AHEAD = 0.4;
 const HOLD = 0.35;
+/** The opening is as small as it can be when less than the first share of the hole is covered, and as large as it gets from the second. It changes this fast. */
+const NEED = { from: 0.65, to: 1, speed: 5 } as const;
 /** Seconds that it takes to open and to close. */
 const OPENS = 0.25;
 const CLOSES = 0.4;
+/** What comes closer to the camera than the first part of the way to the hole goes, and it is back beyond the second. */
+const LOOM = { in: 0.15, out: 0.2 } as const;
 /** Whatever is further away than this from where it was in the last picture is something else. */
 const LEAP = 4;
 
@@ -109,11 +116,6 @@ export function pierces(b: Bulk, ax: number, ay: number, az: number, ex: number,
   return false;
 }
 
-/** Is this point of the model below its roof? */
-function within(b: Bulk, x: number, y: number, z: number): boolean {
-  return x > b.x && z > b.z && x < b.x + b.dx * N && z < b.z + b.dz * N && y > 0 && y < b.hi[cell(b, x, z)]!;
-}
-
 /** Everything of one kind that is drawn, whether it stands or drives: people never hide the hole. */
 export interface Crowd {
   readonly veil: Veil;
@@ -132,6 +134,9 @@ export interface Pane {
   o: Obj;
   /** 0 closed, 1 open. */
   open: number;
+  /** 0 there, 1 left out altogether. */
+  gone: number;
+  looms: boolean;
   wanted: boolean;
   /** Seconds since it was last needed. */
   idle: number;
@@ -146,6 +151,8 @@ export class Curtain {
   /** Share of the hole that is covered right now, and in a moment at most. */
   covered = 0;
   soon = 0;
+  /** How large the opening has to be, 0 to 1. */
+  need = 0;
   private readonly found: { o: Obj; own: number }[] = [];
   private readonly hits = [new Uint8Array(SPOTS.length), new Uint8Array(SPOTS.length)] as const;
 
@@ -155,6 +162,11 @@ export class Curtain {
   /** How far this thing is open. */
   at(o: Obj): number {
     return this.panes.find((l) => l.o === o)?.open ?? 0;
+  }
+
+  /** How far it is left out altogether. */
+  gone(o: Obj): number {
+    return this.panes.find((l) => l.o === o)?.gone ?? 0;
   }
 
   /** Forgets everything. The next update opens at once what has to be open. */
@@ -181,23 +193,30 @@ export class Curtain {
     this.soon = share(this.hits[1]);
     const most = Math.max(this.covered, this.soon);
     const start = lerp(START.small, START.large, smoothstep(START.from, START.to, r));
-    for (const l of this.panes) l.wanted = false;
+    const need = smoothstep(NEED.from, NEED.to, most);
+    this.need = this.fresh ? need : this.need + (need - this.need) * damp(NEED.speed, dt);
+    for (const l of this.panes) l.wanted = l.looms = false;
     for (const { o, own } of this.found) {
       if (own < SLIVER) continue;
       let l = this.panes.find((e) => e.o === o);
-      if (own <= 1 && most < start * (l && l.idle < HOLD ? END : 1)) continue;
+      const looms = own > 1;
+      if (!looms && most < start * (l && l.open > 0 && l.idle < HOLD ? END : 1)) continue;
       if (!l) {
         if (this.panes.length >= MOST) continue;
-        this.panes.push((l = { o, open: 0, wanted: true, idle: 0, x: o.x, z: o.z }));
+        this.panes.push((l = { o, open: 0, gone: 0, looms, wanted: !looms, idle: looms ? HOLD : 0, x: o.x, z: o.z }));
       }
-      l.wanted = true;
-      l.idle = 0;
+      if (looms) l.looms = true;
+      else {
+        l.wanted = true;
+        l.idle = 0;
+      }
     }
     for (let i = this.panes.length - 1; i >= 0; i--) {
       const l = this.panes[i]!;
       if (!l.wanted) l.idle += dt;
       l.open = this.fresh && l.wanted ? 1 : clamp(l.open + (l.idle < HOLD ? dt / OPENS : -dt / CLOSES), 0, 1);
-      if (l.open === 0 && l.idle >= HOLD) this.panes.splice(i, 1);
+      l.gone = this.fresh && l.looms ? 1 : clamp(l.gone + (l.looms ? dt / OPENS : -dt / CLOSES), 0, 1);
+      if (l.open === 0 && l.gone === 0 && l.idle >= HOLD) this.panes.splice(i, 1);
     }
     this.fresh = false;
   }
@@ -212,6 +231,7 @@ export class Curtain {
     const dx = x - eye.x;
     const dz = z - eye.z;
     const len2 = dx * dx + dz * dz || 1;
+    const far = Math.hypot(dx, dz, lift[0] - eye.y);
     /** Metres between a place on the ground and the line of sight, seen from above. */
     const off = (px: number, pz: number): number => {
       const k = clamp(((px - eye.x) * dx + (pz - eye.z) * dz) / len2, 0, 1);
@@ -221,17 +241,35 @@ export class Curtain {
       const { behind } = c.veil;
       if (behind === 0) continue;
       for (const o of c.objs) {
-        if (behind * Math.max(o.sx, o.sz) <= r || off(o.x, o.z) > room + o.reach) continue;
+        const near = Math.hypot(o.x - eye.x, o.z - eye.z) < o.reach + far * LOOM.out;
+        // What is too small to hide the hole can still reach up to the camera.
+        const hides = behind * Math.max(o.sx, o.sz) > r && off(o.x, o.z) <= room + o.reach;
+        if (!near && !hides) continue;
         // What tips over is on its way down and stays whole.
         if (Math.abs(o.qx) + Math.abs(o.qz) > 0.05) continue;
-        const own = this.cover(o, c.bulk, eye, hole, lift);
+        if (near && this.away(o, c.bulk, eye) < far * (this.gone(o) > 0 ? LOOM.out : LOOM.in)) {
+          this.found.push({ o, own: 2 });
+          continue;
+        }
+        const own = hides ? this.cover(o, c.bulk, eye, hole, lift) : 0;
         if (own > 0) this.found.push({ o, own });
       }
     }
-    this.found.sort((a, b) => b.own - a.own);
+    // When there is not enough room for all, what covers the hole goes before what looms at the camera.
+    this.found.sort((a, b) => (b.own % 2) - (a.own % 2));
   }
 
-  /** The larger one of the shares of the hole that a thing covers now and in a moment, or 2 if the camera is inside of it. */
+  /** Metres between the camera and the box around a thing. */
+  private away(o: Obj, b: Bulk, eye: Point): number {
+    const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
+    const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
+    const [ex, ez] = [eye.x - o.x, eye.z - o.z];
+    const [x, z] = [(ex * cos - ez * sin) / o.sx, (ex * sin + ez * cos) / o.sz];
+    const out = (v: number, lo: number, hi: number): number => Math.max(lo - v, v - hi, 0);
+    return Math.hypot(out(x, b.x, b.x + b.dx * N) * o.sx, out((eye.y - this.base(o)) / o.sy, 0, b.top) * o.sy, out(z, b.z, b.z + b.dz * N) * o.sz);
+  }
+
+  /** The larger one of the shares of the hole that a thing covers now and in a moment. */
   private cover(o: Obj, b: Bulk, eye: Point, hole: { x: number; z: number; r: number; vx: number; vz: number }, lift: readonly [number, number]): number {
     const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
     const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
@@ -245,7 +283,6 @@ export class Curtain {
       const ax = (ex * cos - ez * sin) / o.sx;
       const az = (ex * sin + ez * cos) / o.sz;
       const ay = (eye.y - y) / o.sy;
-      if (within(b, ax, ay, az)) return 2;
       let n = 0;
       SPOTS.forEach(([u, v], i) => {
         const px = hole.x + mx + u * hole.r - o.x;
