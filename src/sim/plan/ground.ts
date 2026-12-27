@@ -142,7 +142,7 @@ export class Painter {
       // Every pattern along a road repeats after so many metres, and small numbers keep their digits.
       const u = frame.u + (q[0]! - x) * frame.ux + (q[1]! - z) * frame.uz;
       // What is measured from its own middle begins a little before 0 and has to stay there.
-      this.frames.push(this.polys.length, x, z, frame.ux, frame.uz, frame.u - Math.floor((u + 12) / REPEAT) * REPEAT,frame.side, frame.wide, frame.look);
+      this.frames.push(this.polys.length, x, z, frame.ux, frame.uz, frame.u - Math.floor((u + 12) / REPEAT) * REPEAT, frame.side, frame.wide, frame.look);
     }
     this.polys.push(q.length / 2, layer, surface, colour, this.deck ? 1 : 0);
     for (const c of q) this.polys.push(c);
@@ -458,7 +458,8 @@ export function paintRails(g: Painter, l: Line, apart: (s: number) => number): v
         g.ribbon(l.pts, track + r - 0.09, track + r + 0.09, LAYER.rail, SURFACE.plain, 0xd8dbe0);
       }
     }
-    const [from, to] = [l.a, l.b].map((q) => (q.lines.some((o) => ROADS[o.kind]) ? 8 : q.lines.length > 2 ? 16 : 0)) as [number, number];
+    // Where lines part, the duct begins once the tracks of the other one are out of its way.
+    const [from, to] = [l.a, l.b].map((q) => (q.lines.filter((o) => o.kind === 'rail').length > 2 ? 36 : q.lines.some((o) => ROADS[o.kind]) ? 8 : q.lines.length > 2 ? 16 : 0)) as [number, number];
     duct(g, l, from, l.length - to);
     return;
   }
