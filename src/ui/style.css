@@ -1392,6 +1392,10 @@ button {
   gap: 0.3rem 1rem;
 }
 
+.since {
+  font-size: 0.85rem;
+}
+
 /* On the smallest phones a long word gives way to the value beside it. */
 .sums dt {
   overflow-wrap: anywhere;

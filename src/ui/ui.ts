@@ -4,7 +4,7 @@ import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type L
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
-import { MODES, modeOf, type ModeId } from '../modes';
+import { MODES, modeOf, split, together, type ModeId, type Split } from '../modes';
 import { WORLD, type RunRecord, type Save, type Settings, type Totals } from '../save';
 import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
@@ -1062,27 +1062,28 @@ export class Ui {
   private records(): void {
     this.page = () => this.records();
     const back = (): void => this.title();
-    const { totals } = this.save;
+    const totals = together(this.save);
     const row = (r: RunRecord): HTMLElement => {
       const run = { time: clockText(r.time), size: metres(r.radius) };
       return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
     };
     const table = (...rows: [string, string][]): HTMLElement => el('dl', 'sums', ...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
-    const sums = (of: Totals): [string, string][] => [
-      [t('records.runs'), number(of.runs)],
-      [t('records.time'), clockText(of.time)],
+    const known = (n: number | null, as: (n: number) => string = number): string => (n === null ? '-' : as(n));
+    const sums = (of: Totals | Split): [string, string][] => [
+      [t('records.runs'), known(of.runs)],
+      [t('records.time'), known(of.time, clockText)],
       [t('over.widest'), metres(of.bestRadius)],
-      [t('over.meals'), number(of.meals)],
-      [t('over.downs'), number(of.downs)],
-      [t('over.corks'), number(of.corks)],
+      [t('over.meals'), known(of.meals)],
+      [t('over.downs'), known(of.downs)],
+      [t('over.corks'), known(of.corks)],
     ];
     const played = MODES.filter((m) => m.records(this.save).length > 0 || m.totals(this.save).runs > 0);
     // Somebody who only knows one mode has no use for its name, or for the same sums twice.
     const several = played.length > 1 || played.some((m) => m !== MODES[0]);
     const results = played.flatMap((m) => {
       const list = m.records(this.save);
-      const own = m.totals(this.save);
-      return [several ? el('h3', '', t(`mode.${m.id}`)) : null, list.length ? el('ol', 'records', ...list.map(row)) : null, several && own.runs > 0 ? table(...sums(own)) : null];
+      const own = split(this.save, m.id);
+      return [several ? el('h3', '', t(`mode.${m.id}`)) : null, list.length ? el('ol', 'records', ...list.map(row)) : null, several && own.runs !== 0 ? table(...sums(own)) : null, several && own.since ? el('p', 'since', t('records.since')) : null];
     });
     this.open(
       'sheet',
