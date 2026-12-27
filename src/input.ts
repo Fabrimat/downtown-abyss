@@ -1,4 +1,5 @@
 /** One thumb anywhere on the screen, or keys, or a mouse. */
+import type { Hand } from './ui/steps';
 
 const REACH = 58;
 const TAP_TIME = 230;
@@ -20,6 +21,8 @@ const KEYS: Record<string, readonly [number, number]> = {
 export class Input {
   x = 0;
   z = 0;
+  /** What was used last. Before that, what the device most likely has. */
+  by: Hand = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   onGulp: () => void = () => undefined;
   /** A calm tap, not in the middle of steering. Returns true when something other than a gulp was meant. */
   onTap: (x: number, y: number) => boolean = () => false;
@@ -73,6 +76,7 @@ export class Input {
 
   private readonly down = (e: PointerEvent): void => {
     if (!this.enabled) return;
+    this.by = e.pointerType === 'mouse' ? 'mouse' : 'touch';
     if (this.pointer >= 0) {
       // A second finger is a gulp, so nobody has to let go of the stick.
       this.onGulp();
@@ -135,8 +139,10 @@ export class Input {
       if (!e.repeat) this.stale.delete(e.code);
       else if (performance.now() < this.afresh && !this.held.has(e.code)) this.stale.add(e.code);
       if (this.stale.has(e.code)) return;
+      this.by = 'keys';
       this.held.add(e.code);
     } else if (e.code === 'Space' && !e.repeat) {
+      this.by = 'keys';
       this.onGulp();
       e.preventDefault();
     }

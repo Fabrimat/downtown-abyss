@@ -1,9 +1,12 @@
 /** What the first runs explain, in which order, and that it never gets in the way or comes back. */
 import { expect, test } from 'vitest';
-import { Guide, STEPS, joinLearned, parseLearned, type GuideOptions, type Learned, type Scene } from '../src/guide';
+import { Guide, STEPS, joinLearned, parseLearned, veteran, type GuideOptions, type Learned, type Scene } from '../src/guide';
+import { parseSave } from '../src/save';
+import { Game } from '../src/sim/game';
+import { wipe } from '../src/transfer';
 
-const NOTHING: Scene = { time: 0, moved: 0, eaten: 0, larger: 0, fits: 3, hunger: 100, gulps: 0, reach: 0, maps: 0, level: 1, cards: false, chosen: 0, variety: 0, stamps: 0, files: 0, threat: 'none', afloat: false, fire: false, permits: 0 };
-const ALL: GuideOptions = { hunger: true, cards: true };
+const NOTHING: Scene = { time: 0, moved: 0, eaten: 0, larger: 0, fits: 3, hunger: 100, gulps: 0, reach: 0, maps: 0, level: 1, cards: false, variety: 0, stamps: 0, files: 0, threat: 'none', afloat: false, fire: false, permits: 0 };
+const ALL: GuideOptions = { hunger: true, cards: true, marks: true };
 
 /** Plays for some seconds and lists what was shown. */
 function play(g: Guide, s: Scene, seconds: number, act: (s: Scene, step: string) => void = () => undefined): string[] {
@@ -33,7 +36,6 @@ test('goes through the first things in order, each once', () => {
   s.cards = true;
   expect(play(g, s, 5)).toEqual(['cards']);
   s.cards = false;
-  s.chosen = 1;
   play(g, s, 1);
   expect(g.step).toBeNull();
   expect(g.early).toBe(false);
@@ -52,10 +54,10 @@ test('waits for ever for the first two, and shows nothing else before them', () 
   expect(play(g, s, 60)).toEqual(['eat']);
 });
 
-test('what was not done goes away, and comes at most once more', () => {
+test('what was not done goes away, and comes at most once more, after a while', () => {
   const learned: Learned = { move: 9, eat: 9, signs: 9, hunger: 9, grow: 9, chain: 9, cards: 9 };
   const s = { ...NOTHING, reach: 1 };
-  expect(play(new Guide(learned, ALL), s, 200)).toEqual(['gulp', 'gulp', 'map', 'map']);
+  expect(play(new Guide(learned, ALL), s, 200)).toEqual(['gulp', 'map', 'gulp', 'map']);
   expect(play(new Guide(learned, ALL), s, 200)).toEqual([]);
 });
 
@@ -86,7 +88,6 @@ test('cards come first and are explained while they lie there, also in the middl
   expect(g.step?.id).toBe('cards');
   // Leaving them there is an answer as well.
   s.cards = false;
-  s.chosen = 1;
   play(g, s, 0.1);
   expect(g.step).toBeNull();
   // What was interrupted comes back.
@@ -104,10 +105,92 @@ test('dangers and places are explained when they are met, over several runs', ()
 test('a relaxed run without cards leaves out what it does not have, and the next one brings it', () => {
   const learned: Learned = {};
   const s = { ...NOTHING, eaten: 5, hunger: 60, reach: 1, variety: 2 };
-  const g = new Guide(learned, { hunger: false, cards: false });
+  const g = new Guide(learned, { hunger: false, cards: false, marks: true });
   expect(play(g, s, 150, obey)).not.toContain('hunger');
   expect(g.early).toBe(false);
   expect(play(new Guide(learned, ALL), { ...NOTHING, hunger: 60 }, 20)).toEqual(['hunger']);
+});
+
+test('without signs on things nobody explains them', () => {
+  const g = new Guide({ move: 9, eat: 9 }, { ...ALL, marks: false });
+  expect(play(g, { ...NOTHING }, 30)).toEqual([]);
+});
+
+test('what somebody does by themselves is never explained', () => {
+  const g = new Guide({}, ALL);
+  const s = { ...NOTHING, moved: 20, eaten: 5, gulps: 2, maps: 1, files: 1, stamps: 1, variety: 5, reach: 1, time: 100 };
+  expect(play(g, s, 60)).toEqual(['signs']);
+});
+
+test('a danger takes the place of what can wait, which comes back, and is gone with its reason', () => {
+  const learned: Learned = { move: 9, eat: 9 };
+  const g = new Guide(learned, ALL);
+  const s: Scene = { ...NOTHING };
+  play(g, s, 3);
+  expect(g.step?.id).toBe('signs');
+  expect(g.tells('lid')).toBe(true);
+  s.threat = 'lid';
+  play(g, s, 0.3);
+  expect(g.step?.id).toBe('lid');
+  // Gone before anybody could read it.
+  s.threat = 'none';
+  play(g, s, 0.2);
+  expect(g.step).toBeNull();
+  expect(g.tells('lid')).toBe(true);
+  expect(play(g, s, 3)).toEqual(['signs']);
+  s.threat = 'lid';
+  play(g, s, 3);
+  s.threat = 'none';
+  play(g, s, 0.2);
+  expect(g.tells('lid')).toBe(false);
+});
+
+test('no danger is explained before moving and eating', () => {
+  const g = new Guide({}, ALL);
+  expect(g.basic).toBe(false);
+  expect(g.tells('lid')).toBe(false);
+  expect(play(g, { ...NOTHING, threat: 'lid' }, 10)).toEqual(['move']);
+});
+
+test('time only counts while the step can be read', () => {
+  const g = new Guide({ move: 9, eat: 9 }, ALL);
+  const s = { ...NOTHING };
+  play(g, s, 2);
+  for (let t = 0; t < 30; t += 0.1) g.update(0.1, s, false);
+  expect(g.step?.id).toBe('signs');
+  play(g, s, 10);
+  expect(g.step).toBeNull();
+});
+
+test('whoever has played before knows everything', () => {
+  expect(new Guide(veteran(), ALL).finished).toBe(true);
+});
+
+test('an old save has nothing to learn, a new one everything, and forgetting the progress changes neither', () => {
+  expect(parseSave(null).learned).toEqual({});
+  expect(parseSave('{"taught":true}').learned).toEqual(veteran());
+  expect(parseSave('{"totals":{"runs":3}}').learned).toEqual(veteran());
+  // Asked to be shown everything again.
+  expect(parseSave('{"taught":false,"totals":{"runs":3},"learned":{}}').learned).toEqual({});
+  const save = parseSave('{"taught":true,"learned":{"move":9,"map":1}}');
+  wipe(save);
+  expect(save.learned).toEqual({ move: 9, map: 1 });
+});
+
+test('while somebody learns to move, waiting starves nobody and the Department looks away', () => {
+  const after = (gentle: boolean): Game => {
+    const game = new Game({ seed: 7, density: 0 });
+    game.prepare();
+    game.gentle = gentle;
+    game.hunger = 40;
+    game.attention = 2;
+    for (let t = 0; t < 30; t += 0.1) game.update(0.1, 0, 0);
+    return game;
+  };
+  const calm = after(true);
+  expect(calm.hunger).toBeCloseTo(35);
+  expect(calm.attention).toBeLessThan(1);
+  expect(after(false).hunger).toBeLessThan(35);
 });
 
 test('can be skipped at any moment, and starts again from nothing', () => {
