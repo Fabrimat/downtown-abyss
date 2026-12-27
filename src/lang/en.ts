@@ -409,6 +409,7 @@ export const en = {
     row_city: '{time}, {size}, {city}',
     row_old: '{time}, {size}, {city} (old map)',
     none: 'No holes on file yet. Finish a run and it will be listed here.',
+    since: 'Counted by mode since the modes exist. Everything older is only in the sum of all modes.',
     sums: 'Swallowed over the years',
     runs: 'Runs',
     time: 'Time open',
