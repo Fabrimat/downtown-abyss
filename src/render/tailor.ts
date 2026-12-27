@@ -65,6 +65,8 @@ export class Shape {
   readonly data: number[] = [];
   private turn: Turn | null = null;
   private shift: Vec = [0, 0, 0];
+  private scale = 1;
+  private push: Vec = [0, 0, 0];
 
   constructor(readonly far: boolean) {}
 
@@ -78,9 +80,20 @@ export class Shape {
     return this;
   }
 
+  /** Everything made in there is `k` times as large, around the origin, and then moved by `y` and `z`. */
+  sized(k: number, y: number, z: number, make: () => void): this {
+    this.scale = k;
+    this.push = [0, y, z];
+    make();
+    this.scale = 1;
+    this.push = [0, 0, 0];
+    return this;
+  }
+
   private corner(v: Vec, hold: readonly [number, number, number], paint: number): void {
     const p = this.turn ? rotate(this.turn, v) : v;
-    this.data.push(p[0] + this.shift[0], p[1] + this.shift[1], p[2] + this.shift[2], ...hold, paint);
+    const { scale: k, shift, push } = this;
+    this.data.push((p[0] + shift[0]) * k + push[0], (p[1] + shift[1]) * k + push[1], (p[2] + shift[2]) * k + push[2], ...hold, paint);
   }
 
   /** Rings of `n` corners on top of each other, listed from the bottom to the top of the outer side. */
@@ -425,6 +438,9 @@ const LOAD = {
   lanyard: (s) => void s.box(C, 0.0, 0.13, 0.122, 0.07, 0.09, 0.018, fixed('white')).fine(() => s.box(C, 0, 0.22, 0.116, 0.02, 0.2, 0.02, DYE.hat)),
 } satisfies Record<string, Piece>;
 
+/** A piece that is drawn larger than it is written, see `Shape.sized`. */
+const sized = (k: number, y: number, z: number, piece: Piece): Piece => (shape) => void shape.sized(k, y, z, () => piece(shape));
+
 // Things in the hands. The grip is at the origin; bags, sticks and brooms hang down from it.
 
 const ITEM = {
@@ -467,64 +483,67 @@ const ITEM = {
   camera: (s) => void s.box(HAND, 0.1, -0.02, 0, 0.19, 0.12, 0.07, fixed('ink')).fine(() => s.box(HAND, 0.1, 0.1, 0, 0.06, 0.03, 0.05, fixed('slate')).placed(euler(Math.PI / 2), 0.1, 0.04, 0.03, () => s.tube(HAND, [[0, 0.045, 0.045], [0.08, 0.04, 0.04]], 6, fixed('slate'), { top: fixed('glass') }))),
   parcel: (s) => void s.box(HAND, 0.2, -0.13, 0.1, 0.36, 0.28, 0.3, fixed('card')).fine(() => s.box(HAND, 0.2, 0.151, 0.1, 0.06, 0.006, 0.302, fixed('cream'))),
   book: (s) => void s.box(HAND, 0, -0.16, 0, 0.05, 0.22, 0.16, DYE.item),
-  // Food, about 1.6 times as large as in reality and in clear colours. Whoever eats it has the mouth towards -z.
-  pizza: (s) => {
+  // Food, far larger than in reality and in clear colours, to be told apart from high up. Whoever eats it has the mouth
+  // towards -z. The numbers are: how large, and how far down and away from the body.
+  pizza: sized(1.35, 0, 0.02, (s) => {
     s.tube(HAND, [[0.0, 0.18, 0.18, 0, 0.04], [0.035, 0.18, 0.18, 0, 0.04]], 3, fixed('bread'), { top: fixed('sun'), phase: 0.5 }).box(HAND, 0, 0.0, 0.13, 0.31, 0.06, 0.055, fixed('camel'));
     s.fine(() => [[-0.04, 0.07], [0.045, 0.065], [0.0, -0.01]].forEach(([x, z]) => s.box(HAND, x!, 0.035, z!, 0.042, 0.008, 0.042, fixed('red'))));
-  },
+  }),
   pizzabox: (s) => void s.box(HAND, 0.2, -0.04, 0.12, 0.48, 0.08, 0.48, fixed('paper')).box(HAND, 0.2, 0.04, 0.12, 0.24, 0.01, 0.24, fixed('red')).fine(() => s.box(HAND, 0.2, 0.05, 0.12, 0.11, 0.008, 0.11, fixed('sun'))),
-  hamburger: (s) => {
-    const paint = (span: number): number => fixed(([ 'bread', 'leaf', 'earth', 'sun', 'camel', 'camel'] as const)[span]!);
-    if (s.far) s.tube(HAND, [[-0.055, 0.09, 0.09], [0.005, 0.11, 0.11], [0.085, 0.045, 0.045]], 4, (span) => fixed(span ? 'camel' : 'earth'), { top: fixed('camel') });
-    else s.tube(HAND, [[-0.055, 0.085, 0.085], [-0.02, 0.092, 0.092], [-0.008, 0.108, 0.108], [0.022, 0.098, 0.098], [0.036, 0.096, 0.096], [0.074, 0.075, 0.075], [0.092, 0.03, 0.03]], 5, paint, { top: fixed('camel'), bottom: fixed('bread') });
-  },
-  hotdog: (s) => {
+  hamburger: sized(1.6, -0.01, 0.03, (s) => {
+    const paint = (span: number): number => fixed(([ 'bread', 'lime', 'earth', 'sun', 'bread', 'bread'] as const)[span]!);
+    if (s.far) s.tube(HAND, [[-0.055, 0.09, 0.09], [0.005, 0.11, 0.11], [0.085, 0.045, 0.045]], 4, (span) => fixed(span ? 'bread' : 'earth'), { top: fixed('bread') });
+    else s.tube(HAND, [[-0.055, 0.085, 0.085], [-0.02, 0.092, 0.092], [-0.008, 0.108, 0.108], [0.022, 0.098, 0.098], [0.036, 0.096, 0.096], [0.074, 0.075, 0.075], [0.092, 0.03, 0.03]], 5, paint, { top: fixed('bread'), bottom: fixed('bread') });
+  }),
+  hotdog: sized(1.35, 0, 0.01, (s) => {
     s.box(HAND, 0, -0.04, 0, 0.27, 0.07, 0.12, fixed('bread'), 0.9).box(HAND, 0, 0.02, 0, 0.35, 0.04, 0.05, fixed('red'), 0.9);
     s.fine(() => s.box(HAND, 0, 0.061, 0, 0.26, 0.008, 0.018, fixed('sun')));
-  },
-  chips: (s) => {
-    s.tube(HAND, [[-0.12, 0.012, 0.012], [0.05, 0.075, 0.075]], s.far ? 3 : 6, (_, seg) => (seg % 2 ? fixed('red') : fixed('white')), { top: fixed('mustard') });
-    if (s.far) s.box(HAND, 0, 0.05, 0, 0.08, 0.09, 0.07, fixed('sun'));
-    else for (const [x, z, h] of [[0, 0, 0.14], [-0.04, 0.02, 0.1], [0.04, 0.015, 0.11], [-0.01, -0.038, 0.09], [0.025, 0.035, 0.085]] as const) s.rod(HAND, x, 0.04, z, 0.014, h, fixed('sun'));
-  },
-  kebab: (s) => {
-    s.tube(HAND, [[-0.11, 0.035, 0.035], [0.01, 0.058, 0.058], [0.1, 0.07, 0.07]], s.far ? 3 : 6, (span) => fixed(span ? 'bread' : 'white'), { top: fixed('earth'), bottom: fixed('white') });
-    s.fine(() => s.box(HAND, -0.025, 0.09, 0, 0.04, 0.04, 0.05, fixed('leaf')).box(HAND, 0.025, 0.095, 0.01, 0.038, 0.038, 0.038, fixed('red')));
-  },
-  sandwich: (s) => {
+  }),
+  chips: sized(1.6, -0.06, 0.02, (s) => {
+    s.tube(HAND, [[-0.12, 0.012, 0.012], [0.05, 0.075, 0.075]], s.far ? 3 : 6, fixed('red'), { top: fixed('mustard') });
+    if (s.far) s.box(HAND, 0, 0.05, 0, 0.1, 0.12, 0.08, fixed('sun'));
+    else for (const [x, z, h] of [[0, 0, 0.17], [-0.045, 0.02, 0.13], [0.045, 0.015, 0.14], [-0.015, -0.042, 0.11], [0.03, 0.04, 0.1]] as const) s.rod(HAND, x, 0.04, z, 0.018, h, fixed('sun'));
+  }),
+  kebab: sized(1.6, -0.06, 0.02, (s) => {
+    // A pale wrap, green along its rim and red on top.
+    const rings: readonly Ring[] = [[-0.11, 0.035, 0.035], [0.02, 0.058, 0.058], [0.07, 0.066, 0.066], [0.115, 0.07, 0.07]];
+    s.tube(HAND, s.far ? [rings[0]!, rings[2]!, rings[3]!] : rings, s.far ? 3 : 6, (span) => fixed(span < (s.far ? 1 : 2) ? 'paper' : 'leaf'), { top: fixed('red'), bottom: fixed('paper') });
+    s.fine(() => s.box(HAND, -0.02, 0.11, 0, 0.05, 0.04, 0.06, fixed('leaf')));
+  }),
+  sandwich: sized(1.6, 0, 0.03, (s) => {
     const layer = (y: number, h: number, w: number, c: number): void => void s.box(HAND, 0, y, 0, w, h, w * 0.85, c);
     s.fine(() => layer(-0.05, 0.035, 0.19, fixed('vanilla')));
     s.fine(() => layer(-0.015, 0.018, 0.22, fixed('leaf')));
     layer(0.003, 0.022, 0.2, fixed('coral'));
     layer(0.025, 0.035, 0.19, fixed('vanilla'));
     s.fine(() => layer(0.06, 0.004, 0.15, fixed('camel')));
-  },
-  doughnut: (s) => {
+  }),
+  doughnut: sized(1.6, 0, 0.03, (s) => {
     // A ring, up the outside and down into the hole. Icing on top.
     const rings: readonly Ring[] = s.far ? [[-0.025, 0.08, 0.08], [0.025, 0.11, 0.11], [0.04, 0.04, 0.04]] : [[-0.025, 0.04, 0.04], [-0.025, 0.085, 0.085], [0.005, 0.11, 0.11], [0.04, 0.078, 0.078], [0.012, 0.035, 0.035]];
     s.tube(HAND, rings, s.far ? 4 : 7, (span) => fixed(span >= (s.far ? 1 : 2) ? 'pink' : 'bread'));
-  },
-  croissant: (s) => {
+  }),
+  croissant: sized(1.6, 0, 0.02, (s) => {
     // Lying across, with both ends bent towards whoever eats it.
     const rings: readonly Ring[] = s.far ? [[-0.16, 0.012, 0.012, 0, -0.07], [0, 0.065, 0.07, 0, 0.025], [0.16, 0.012, 0.012, 0, -0.07]] : [[-0.165, 0.008, 0.008, 0, -0.085], [-0.1, 0.042, 0.045, 0, -0.015], [-0.035, 0.058, 0.066, 0, 0.022], [0.035, 0.058, 0.066, 0, 0.022], [0.1, 0.042, 0.045, 0, -0.015], [0.165, 0.008, 0.008, 0, -0.085]];
-    s.placed(euler(0, 0, Math.PI / 2), 0, 0, 0, () => s.tube(HAND, rings, s.far ? 3 : 5, (span) => fixed(span % 2 ? 'camel' : 'mustard')));
-  },
-  apple: (s) => void s.ball(HAND, 0, 0.01, 0, 0.082, fixed('red'), 0.92).box(HAND, 0, 0.075, 0, 0.014, 0.045, 0.014, fixed('earth')).fine(() => s.box(HAND, 0.028, 0.095, 0, 0.05, 0.012, 0.028, fixed('leaf'))),
-  noodles: (s) => {
+    s.placed(euler(0, 0, Math.PI / 2), 0, 0, 0, () => s.tube(HAND, rings, s.far ? 3 : 5, (span) => fixed(span % 2 ? 'sun' : 'straw')));
+  }),
+  apple: sized(1.6, 0, 0.01, (s) => void s.ball(HAND, 0, 0.01, 0, 0.082, fixed('red'), 0.92).box(HAND, 0, 0.075, 0, 0.014, 0.045, 0.014, fixed('earth')).fine(() => s.box(HAND, 0.028, 0.095, 0, 0.05, 0.012, 0.028, fixed('leaf')))),
+  noodles: sized(1.6, -0.06, 0.02, (s) => {
     s.box(HAND, 0, -0.1, 0, 0.11, 0.18, 0.11, fixed('red'), 1.4).box(HAND, 0, 0.08, 0, 0.13, 0.015, 0.13, fixed('sun'));
     s.fine(() => s.box(HAND, 0, -0.05, 0, 0.14, 0.05, 0.14, fixed('paper'), 1.08));
     s.fine(() => [0.02, 0.055].forEach((x) => s.placed(euler(0, 0, -0.5), x, 0.06, 0, () => s.rod(HAND, 0, 0, 0, 0.008, 0.17, fixed('wood')))));
-  },
-  popcorn: (s) => {
+  }),
+  popcorn: sized(1.6, -0.06, 0.03, (s) => {
     s.tube(HAND, [[-0.11, 0.055, 0.055], [0.07, 0.095, 0.095]], s.far ? 4 : 6, (_, seg) => (seg % 2 ? fixed('white') : fixed('red')), { top: fixed('vanilla') });
     s.ball(HAND, 0, 0.09, 0, 0.065, fixed('vanilla'), 0.8, 4);
     s.fine(() => s.ball(HAND, -0.05, 0.085, 0.02, 0.038, fixed('sun'), 1, 4).ball(HAND, 0.048, 0.085, -0.025, 0.04, fixed('cream'), 1, 4));
-  },
-  drink: (s) => {
+  }),
+  drink: sized(1.6, -0.07, 0.02, (s) => {
     const rings: readonly Ring[] = [[-0.1, 0.045, 0.045], [-0.02, 0.055, 0.055], [0.04, 0.062, 0.062], [0.11, 0.072, 0.072]];
     s.tube(HAND, s.far ? [rings[0]!, rings[3]!] : rings, s.far ? 3 : 6, (span) => fixed(span === 1 ? 'white' : 'sea'), { top: fixed('white') });
     s.box(HAND, 0.02, 0.11, 0, 0.018, 0.13, 0.018, fixed('coral'));
-  },
+  }),
 } satisfies Record<string, Piece>;
 
 // Things beside people, on bones of their own: see the clips `chair`, `pram`, `trot` and `heel`.

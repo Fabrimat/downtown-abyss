@@ -21,7 +21,7 @@ import { DYE, type Wear } from '../../src/render/tailor';
 import { View } from '../../src/render/view';
 import { cap, dress, dressApart, type Cover, type Look, type Mane } from '../../src/render/wardrobe';
 import { ROLES, type Aid, type Role } from '../../src/sim/folk';
-import { SNACKS, sellerNear } from '../../src/sim/food';
+import { SNACKS, isFood, sellerNear } from '../../src/sim/food';
 import { CH } from '../../src/sim/terrain';
 import { World } from '../../src/sim/world';
 
@@ -37,6 +37,7 @@ const newGame = (seed: number, x?: number, z?: number, mass?: number): Game => {
   view.stage.clear();
   const g = new Game({ seed, stage: view.stage, relaxed: true, density: 1, season: (params.get('season') as Season | null) ?? 'summer', ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
   g.time = Number(params.get('clock') ?? 30);
+  g.world.hour = g.dayPhase;
   view.reset(g);
   g.prepare();
   return g;
@@ -766,6 +767,19 @@ const lab = {
   view,
   bench,
   busiest: () => (scene instanceof City ? busiest(scene.game) : null),
+  /** How many people with food are in the picture of the city. */
+  eaters(): number {
+    let n = 0;
+    for (const pool of view.stage.pools) {
+      if (pool.arch.cat !== 'people') continue;
+      for (const o of pool.objs) {
+        if (!isFood(o.held)) continue;
+        const v = new Vector3(o.x - origin.x, view.stage.base(o) + 1, o.z - origin.z).project(view.camera);
+        if (Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.9) n++;
+      }
+    }
+    return n;
+  },
   get scene(): Scene | null {
     return scene;
   },

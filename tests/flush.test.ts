@@ -8,6 +8,7 @@ import { expect, test } from 'vitest';
 import { LAYER } from '../src/render/drape';
 import { depthStep } from '../src/render/materials';
 import { AFLOAT, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
+import { HOLD, dropOf } from '../src/sim/folk';
 import { SNACKS } from '../src/sim/food';
 import { LAYERS } from '../src/sim/plan/ground';
 import { blur, clash, face, facesOf, seen, type Tri } from './planes';
@@ -79,7 +80,7 @@ test('no foundation brings two faces into one plane', { timeout: 120_000 }, () =
  */
 const PATCHES = LAYERS * LAYER;
 /** Drawn as figures too: what people drop. */
-const DROPPED: readonly ArchKey[] = ['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase', ...SNACKS];
+const DROPPED: readonly ArchKey[] = ['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase', ...SNACKS.map((s) => dropOf(HOLD[s])!)];
 
 test('nothing flat lies in one plane with the soft patches', () => {
   check(

@@ -1,9 +1,10 @@
 /** Food in people's hands: what is sold where and when, who holds it, and what falls to the ground. */
 import { describe, expect, test } from 'vitest';
 import { hash, hash01 } from '../src/core/rng';
-import { LEFT, PIECES, make, pieces } from '../src/render/tailor';
+import { BONE, CLIPS, bake, rotate, type ClipName, type Turn, type Vec } from '../src/render/gait';
+import { LEFT, PIECES, STEP, make, pieces } from '../src/render/tailor';
 import { HABITS } from '../src/render/wardrobe';
-import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { ARCH } from '../src/sim/archetypes';
 import { AID, AIDS, HELD, HOLD, JOB, ROLES, chill, dropOf, type Held } from '../src/sim/folk';
 import { FOODS, MENUS, SNACKS, foodOf, sellerNear, serve, type Seller } from '../src/sim/food';
 import type { Game } from '../src/sim/game';
@@ -179,7 +180,6 @@ describe('dropped food', () => {
   test('is worth a point or two', () => {
     for (const food of SNACKS) {
       const key = dropOf(HOLD[food])!;
-      expect(key).toBe(food);
       const points = scoreFor(ARCH[key].need, ARCH[key].worth, 1);
       expect(points, food).toBeGreaterThanOrEqual(1);
       expect(points, food).toBeLessThanOrEqual(2);
@@ -194,7 +194,7 @@ describe('dropped food', () => {
       // Far off and harmless at first, then close.
       step(game, { x: x + 4, z, r: 1.5 }, 0.3);
       const [thing] = lying(game);
-      expect(thing?.arch, food).toBe(ARCH[food as ArchKey]);
+      expect(thing?.arch, food).toBe(ARCH[dropOf(HOLD[food])!]);
       expect(w.obj.held).toBe(0);
       step(game, { x: 1e5, z: 1e5, r: 1 }, 2);
       expect(thing!.y).toBe(0);
@@ -221,7 +221,50 @@ describe('dropped food', () => {
   });
 });
 
+const moves = bake();
+
+/** A bone of a gesture at a time from 0 to 1: turn and place, from the chest. */
+function bone(clip: ClipName, t: number, b: number): { q: Turn; p: Vec } {
+  const j = ((moves.first[clip] + Math.round(t * CLIPS[clip].frames)) * moves.width + b * 2) * 4;
+  return { q: [...moves.data.slice(j, j + 4)] as unknown as Turn, p: [...moves.data.slice(j + 4, j + 7)] as unknown as Vec };
+}
+
+/** Half the width and half the depth of the chest at a height, as in `body`. */
+const CHEST = [[-0.01, 0.157, 0.117], [0.16, 0.166, 0.122], [0.33, 0.192, 0.127], [0.43, 0.186, 0.108], [0.485, 0.105, 0.075]] as const;
+
 describe('the shapes', () => {
+  test('nothing that is eaten goes into the face or the body', () => {
+    const deep: string[] = [];
+    for (const food of SNACKS) {
+      if (HABITS[food].hold !== 'bite') continue;
+      const { data } = make(PIECES.item[food], false);
+      let face = 9;
+      let chest = 9;
+      for (const clip of ['bite', 'snack'] as const) {
+        for (let f = 0; f <= CLIPS[clip].frames; f++) {
+          const t = f / CLIPS[clip].frames;
+          const hand = bone(clip, t, BONE.holdR);
+          const head = bone(clip, t, BONE.head);
+          const back: Turn = [-head.q[0], -head.q[1], -head.q[2], head.q[3]];
+          for (let i = 0; i < data.length; i += STEP) {
+            const r = rotate(hand.q, [data[i]!, data[i + 1]!, data[i + 2]!]);
+            const v: Vec = [r[0] + hand.p[0], r[1] + hand.p[1], r[2] + hand.p[2]];
+            // The head of a grown-up, a ball a little flat at the front.
+            const h = rotate(back, [v[0] - head.p[0], v[1] - head.p[1], v[2] - head.p[2]]);
+            face = Math.min(face, Math.hypot(h[0] / 0.17, (h[1] - 0.2) / 0.19, h[2] / 0.176));
+            // The broadest chest there is.
+            const ring = CHEST.find(([y]) => v[1] <= y);
+            if (ring && v[1] > CHEST[0][0]) chest = Math.min(chest, Math.hypot(v[0] / (ring[1] * 1.32 * 1.1), v[2] / (ring[2] * 1.32)));
+          }
+        }
+      }
+      deep.push(`${food} face ${face.toFixed(2)} chest ${chest.toFixed(2)}`);
+      expect(face, `${food} in the face`).toBeGreaterThan(0.92);
+      expect(chest, `${food} in the chest`).toBeGreaterThan(1);
+    }
+    console.log(deep.join(', '));
+  });
+
   test('every food has a gesture and few triangles', () => {
     const others = pieces('item').filter(([name]) => !(SNACKS as readonly string[]).includes(name));
     const most = (far: boolean): number => Math.max(...others.map(([, p]) => make(p, far).triangles));
