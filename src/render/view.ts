@@ -4,6 +4,7 @@ import {
   BoxGeometry,
   CircleGeometry,
   Color,
+  ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
   DynamicDrawUsage,
@@ -14,12 +15,14 @@ import {
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   InstancedMesh,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
+  Quaternion,
   RingGeometry,
   Scene,
   SphereGeometry,
@@ -28,9 +31,12 @@ import {
 } from 'three';
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
+import type { ArchKey } from '../sim/archetypes';
+import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
 import { CH } from '../sim/terrain';
 import { signalPhase } from '../sim/signals';
+import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
@@ -68,8 +74,13 @@ const SKY: readonly SkyKey[] = [
 ];
 
 const MAX_PUFFS = 220;
-/** Boxes for open doors and hazard lights. */
+/** Boxes for open doors, hazard lights and blue lights. */
 const DOORS = 60;
+/** Where the blue lights are: height, and metres from the middle to the front. */
+const BLUES: Partial<Record<ArchKey, readonly [number, number]>> = { ambulance: [2.65, 0.9], police: [1.66, -0.15], engine: [2.84, 2.9] };
+const AHEAD = new Vector3(0, 0, 1);
+/** Flames of one fire. */
+const FLAMES = 9;
 
 interface Puff {
   life: number;
@@ -111,7 +122,7 @@ export class View {
   private readonly eyeMat = new MeshBasicMaterial({ color: 0xfff3c4, fog: false });
   private readonly fx = new Decals(160, decalMaterial(), 6);
   /** Rings and targets that can be many times wider than the hole. */
-  private readonly wide = new Decals(16, decalMaterial(), 24);
+  private readonly wide = new Decals(30, decalMaterial(), 24);
   private readonly water = new Water();
   /** Open doors of buses, and the hazard lights of those who had an accident. */
   private readonly doorMesh: InstancedMesh;
@@ -128,6 +139,14 @@ export class View {
   private readonly lidMesh: Mesh;
   private readonly corkMesh: Mesh;
   private readonly cable: Mesh;
+  /** The plug of the harbour tender, and its chain. */
+  private readonly plugMesh: Mesh;
+  private readonly chainMesh: Mesh;
+  /** The tape around a site, and stakes on their way there. */
+  private readonly tapeMesh: InstancedMesh;
+  private readonly dartMesh: InstancedMesh;
+  private readonly darts: { x0: number; z0: number; x1: number; z1: number; t: number; time: number }[] = [];
+  private readonly flameMesh: InstancedMesh;
   /** 0 to 1: the city is under emergency law. */
   private alarm = 0;
   private readonly blobs: { mesh: Mesh; t: number; time: number; x0: number; z0: number; x1: number; z1: number; r: number }[] = [];
@@ -281,6 +300,26 @@ export class View {
     this.corkMesh.visible = false;
     this.scene.add(this.corkMesh);
 
+    // What a sink has, two metres wide: rubber, with a ring for the chain.
+    const bung = new Geo().cyl(0, -0.25, 0, 0.78, 0.86, 0.45, 20, 0x2b2f3a).cyl(0, 0.2, 0, 1, 1, 0.2, 20, 0x3b4252).cyl(0, 0.4, 0, 0.72, 0.66, 0.08, 20, 0xf2703a).box(-0.16, 0.48, 0, 0.08, 0.3, 0.1, 0xc7ccd1).box(0.16, 0.48, 0, 0.08, 0.3, 0.1, 0xc7ccd1).box(0, 0.74, 0, 0.4, 0.08, 0.1, 0xc7ccd1);
+    this.plugMesh = new Mesh(bung.build(), cityMaterial());
+    this.plugMesh.castShadow = true;
+    this.chainMesh = new Mesh(new CylinderGeometry(0.5, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: 0x8a8292 }));
+    const tape = new Geo();
+    for (let k = 0; k < 10; k++) tape.box(0.05 + k * 0.1, -0.5, 0, 0.1, 1, 1, k % 2 ? 0xe4574c : 0xfdf6e3);
+    this.tapeMesh = new InstancedMesh(tape.build(), new MeshLambertMaterial({ vertexColors: true }), STAKES);
+    this.dartMesh = new InstancedMesh(new BoxGeometry(0.16, 0.16, 1.6), new MeshLambertMaterial({ color: 0xf2703a }), STAKES);
+    this.flameMesh = new InstancedMesh(new ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new MeshBasicMaterial(), FLAMES * 3);
+    this.flameMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(FLAMES * 9), 3);
+    for (const m of [this.tapeMesh, this.dartMesh, this.flameMesh]) {
+      m.instanceMatrix.setUsage(DynamicDrawUsage);
+      m.frustumCulled = false;
+    }
+    for (const m of [this.plugMesh, this.chainMesh, this.tapeMesh, this.dartMesh, this.flameMesh]) {
+      m.visible = false;
+      this.scene.add(m);
+    }
+
     const blobGeo = new IcosahedronGeometry(1, 1);
     const blobMat = new MeshLambertMaterial({ color: 0xc9c7c0 });
     for (let k = 0; k < 8; k++) {
@@ -364,6 +403,7 @@ export class View {
     this.armState.clear();
     for (const p of this.puffs) p.life = 0;
     for (const b of this.blobs) b.t = b.time;
+    this.darts.length = 0;
     for (const p of this.pulses) p.t = p.time;
     this.rebaseTo(game.hole.x, game.hole.z);
     this.aim(game, 0);
@@ -465,6 +505,11 @@ export class View {
     const b = this.blobs.find((k) => k.mesh.visible && k.x1 === x && k.z1 === z);
     if (b) b.mesh.visible = false;
     this.pour(x, z, toX, toZ, 0.6, r);
+  }
+
+  /** A stake on its way. */
+  dart(x0: number, z0: number, x1: number, z1: number, time: number): void {
+    if (this.darts.length < STAKES) this.darts.push({ x0, z0, x1, z1, t: 0, time });
   }
 
   splat(x: number, z: number, r: number): void {
@@ -781,6 +826,9 @@ export class View {
 
     this.vehicles(g, dt);
     this.aircraft(g, dt);
+    this.survey(g, dt);
+    this.tender(g);
+    this.fires(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
       b.t += dt;
@@ -807,7 +855,7 @@ export class View {
     if (puff) this.steam = 0;
     const blink = g.time % 0.8 < 0.4;
     for (const c of g.traffic.cars) {
-      if (!c.active || (c.doors <= 0 && c.crash <= 0)) continue;
+      if (!c.active || (c.doors <= 0 && c.crash <= 0 && !c.duty)) continue;
       const o = c.obj;
       const yaw = 2 * Math.atan2(o.qy, o.qw);
       const sin = Math.sin(yaw);
@@ -840,6 +888,15 @@ export class View {
           for (const side of [-1, 1]) box(-half - 0.07, at + side * (0.32 + 0.62 * c.doors), 1.35, 0.05, 2.1, 0.6, 0.1, 0.13, 0.2);
         }
       }
+      if (c.duty) {
+        // One after the other, about once a second. With less motion they simply stay on.
+        const [high, front] = BLUES[o.arch.key] ?? [2, 0];
+        const left = g.time % 0.9 < 0.45;
+        for (const s of [-1, 1]) {
+          const on = this.reducedMotion || left === s < 0;
+          box(s * 0.42, front, high, 0.6, 0.24, 0.3, on ? 0.25 : 0.03, on ? 0.6 : 0.09, on ? 1 : 0.3);
+        }
+      }
       if (c.crash > 0) {
         if (blink) for (const u of [-half + 0.2, half - 0.2]) for (const f of [-c.len / 2, c.len / 2]) box(u, f, 0.75, 0.34, 0.22, 0.12, 1, 0.55, 0.05);
         if (puff && !this.reducedMotion) this.puff(o.x + sin * c.len * 0.4, 1.2, o.z + cos * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
@@ -850,6 +907,152 @@ export class View {
     if (n === 0) return;
     this.vehicleMesh.instanceMatrix.needsUpdate = true;
     this.vehicleMesh.instanceColor!.needsUpdate = true;
+  }
+
+  /** Tape from stake to stake, and those stakes that are still in the air. */
+  private survey(g: Game, dt: number): void {
+    const { ring } = g.field;
+    const tape = this.tapeMesh;
+    tape.visible = ring.phase === 'taped';
+    if (tape.visible) {
+      const mat = tape.instanceMatrix.array as Float32Array;
+      mat.fill(0);
+      const high = ring.stakes[0]!.obj?.sy ?? 1;
+      ring.stakes.forEach((a, k) => {
+        const b = ring.stakes[(k + 1) % STAKES]!;
+        const i = k * 16;
+        const shake = this.reducedMotion ? 0 : Math.sin(this.clock * 30 + k) * Math.min(1, ring.tear) * 0.06;
+        const y0 = this.ground(a.x, a.z) + 1.15 * high + shake;
+        const y1 = this.ground(b.x, b.z) + 1.15 * high + shake;
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+        const len = Math.hypot(dx, dz) || 1;
+        // Along x from stake to stake, a hand high, and hardly any thickness.
+        mat[i] = dx;
+        mat[i + 1] = y1 - y0;
+        mat[i + 2] = dz;
+        mat[i + 5] = 0.24 * high;
+        mat[i + 8] = (-dz / len) * 0.04;
+        mat[i + 10] = (dx / len) * 0.04;
+        mat[i + 12] = a.x - origin.x;
+        mat[i + 13] = y0;
+        mat[i + 14] = a.z - origin.z;
+        mat[i + 15] = 1;
+      });
+      tape.instanceMatrix.needsUpdate = true;
+    }
+    for (let k = this.darts.length - 1; k >= 0; k--) {
+      const d = this.darts[k]!;
+      d.t += dt;
+      if (d.t >= d.time) this.darts.splice(k, 1);
+    }
+    const n = this.darts.length;
+    this.dartMesh.count = n;
+    this.dartMesh.visible = n > 0;
+    if (n === 0) return;
+    const size = clamp(0.8 + g.hole.r * 0.22, 1, 3.4);
+    this.darts.forEach((d, k) => {
+      // They wait in their barrels for their turn.
+      const t = clamp((d.t - d.time + FLIGHT) / FLIGHT, 0, 1);
+      const x = lerp(d.x0, d.x1, t);
+      const z = lerp(d.z0, d.z1, t);
+      const high = 4 + size * 2;
+      this.v.set(x - origin.x, lerp(this.ground(d.x0, d.z0) + 2, this.ground(d.x1, d.z1) + 0.8 * size, t) + 4 * t * (1 - t) * high, z - origin.z);
+      this.w.set(d.x1 - d.x0, 4 * (1 - 2 * t) * high, d.z1 - d.z0).normalize();
+      this.turn.setFromUnitVectors(AHEAD, this.w);
+      this.big.setScalar(t > 0 ? size : 0.001);
+      this.dartMesh.setMatrixAt(k, this.matrix.compose(this.v, this.turn, this.big));
+    });
+    this.dartMesh.instanceMatrix.needsUpdate = true;
+  }
+
+  private readonly turn = new Quaternion();
+  private readonly big = new Vector3();
+  private readonly matrix = new Matrix4();
+
+  /** The plug on its chain. */
+  private tender(g: Game): void {
+    const { boat, plug } = g.tender;
+    const out = boat !== null && plug.phase !== 'idle';
+    this.chainMesh.visible = out;
+    this.plugMesh.visible = out && plug.phase !== 'pull';
+    if (!out) return;
+    const o = boat.obj;
+    const under = plug.phase === 'pull';
+    // The post at the stern.
+    const sx = o.x - Math.sin(boat.yaw) * 2.5 * o.sx;
+    const sz = o.z - Math.cos(boat.yaw) * 2.5 * o.sx;
+    const top = this.w.set(sx - origin.x, this.ground(o.x, o.z) + 4.2 * o.sx, sz - origin.z);
+    const water = this.ground(plug.x, plug.z);
+    const end = this.v.set(plug.x - origin.x, water + (under ? -g.hole.r * 0.6 : plug.r * 0.5), plug.z - origin.z);
+    if (!under) {
+      this.plugMesh.position.set(plug.x - origin.x, water + 0.05, plug.z - origin.z);
+      this.plugMesh.rotation.set(0, this.reducedMotion ? 0 : this.clock * (plug.phase === 'swing' ? 3 : 0.4), 0);
+      this.plugMesh.scale.setScalar(plug.r);
+      if (plug.phase === 'swing' && !this.reducedMotion && Math.random() < 0.5 * this.quality.effects) this.puff(plug.x, 0.1, plug.z, 0.3 + plug.r * 0.15, 0xf2fbff, (Math.random() - 0.5) * 3, 2.5 + plug.r, (Math.random() - 0.5) * 3, 0.6, 12);
+    }
+    const width = 0.12 + plug.r * 0.04;
+    this.chainMesh.position.addVectors(end, top).multiplyScalar(0.5);
+    top.sub(end);
+    this.chainMesh.scale.set(width, Math.max(0.01, top.length()), width);
+    this.chainMesh.quaternion.setFromUnitVectors(UP, top.normalize());
+  }
+
+  private soot = 0;
+
+  /** Buildings that did not take it well, and the water from the fire engine. */
+  private fires(g: Game, dt: number): void {
+    const mat = this.flameMesh.instanceMatrix.array as Float32Array;
+    const col = this.flameMesh.instanceColor!.array as Float32Array;
+    this.soot += dt;
+    const puff = this.soot > 0.12;
+    if (puff) this.soot = 0;
+    let n = 0;
+    for (const f of g.services.fires) {
+      if (!f.active) continue;
+      const hot = f.lit ? 0.35 + 0.65 * f.heat : 0;
+      if (f.lit) {
+        const base = this.ground(f.x, f.z);
+        for (let k = 0; k < FLAMES; k++) {
+          const a = k * 2.4;
+          const d = f.size * 0.4 * Math.sqrt(k / FLAMES);
+          const wave = this.reducedMotion ? 0 : Math.sin(this.clock * (5 + (k % 3)) + k * 1.7);
+          const wide = f.size * (0.42 - 0.02 * k) * hot;
+          const high = f.size * (1.05 - 0.07 * k + 0.16 * wave) * hot;
+          const i = n * 16;
+          mat.fill(0, i, i + 16);
+          mat[i] = wide;
+          mat[i + 4] = wave * 0.1 * high;
+          mat[i + 5] = high;
+          mat[i + 10] = wide;
+          mat[i + 12] = f.x + Math.cos(a) * d - origin.x;
+          mat[i + 13] = base;
+          mat[i + 14] = f.z + Math.sin(a) * d - origin.z;
+          mat[i + 15] = 1;
+          col[n * 3] = 1;
+          col[n * 3 + 1] = k % 3 === 0 ? 0.62 : k % 3 === 1 ? 0.34 : 0.16;
+          col[n * 3 + 2] = k % 3 === 0 ? 0.12 : 0.04;
+          n++;
+        }
+      }
+      if (puff && Math.random() < this.quality.effects) {
+        const s = f.size * 0.22;
+        this.puff(f.x + (Math.random() - 0.5) * f.size * 0.7, f.size * hot, f.z + (Math.random() - 0.5) * f.size * 0.7, s, f.hose ? 0xe9e6de : 0x6d6478, 0.7, 2.4 + f.size * 0.3, -0.3, 1.8, -0.3, 2.6);
+      }
+      const hose = f.hose;
+      if (!hose || (this.reducedMotion && !puff)) continue;
+      // From the roof of the engine, in an arc.
+      const T = 0.8;
+      const dx = f.x - hose.obj.x;
+      const dz = f.z - hose.obj.z;
+      const rise = this.ground(f.x, f.z) - this.ground(hose.obj.x, hose.obj.z) + 0.5 - 3;
+      this.puff(hose.obj.x, 3, hose.obj.z, 0.22, 0xd8f1f8, dx / T + (Math.random() - 0.5), rise / T + 0.5 * 14 * T, dz / T + (Math.random() - 0.5), T, 14, 2);
+    }
+    this.flameMesh.count = n;
+    this.flameMesh.visible = n > 0;
+    if (n === 0) return;
+    this.flameMesh.instanceMatrix.needsUpdate = true;
+    this.flameMesh.instanceColor!.needsUpdate = true;
   }
 
   private smoke = 0;
@@ -977,6 +1180,31 @@ export class View {
       if (i < 0) break;
       fx.set(i, b.obj.x - sin * back, b.obj.z - cos * back, Math.min(arch.w, 6) * 0.62 + 0.5 + b.v * 0.12, half, sin, cos, DECAL.wake, 0, 0, 0, 0, clamp(b.v / 3, 0, 0.85));
     }
+    const { ring } = game.field;
+    if (ring.phase === 'mark' || ring.phase === 'shoot') {
+      const i = wide.add(null);
+      if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / MARK_TIME, 0, 1) : 0);
+    }
+    const { plug, boat } = game.tender;
+    if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) {
+      // The way of the plug, in the order in which it comes by.
+      const ARC = 9;
+      for (let k = 0; k < ARC; k++) {
+        const i = wide.add(null);
+        if (i < 0) break;
+        const a = game.tender.angle(k / (ARC - 1));
+        const t = plug.phase === 'aim' ? clamp((plug.t / AIM_TIME) * 1.6 - (0.6 * (ARC - k)) / ARC, 0, 1) : 0;
+        wide.set(i, boat.obj.x + Math.sin(a) * plug.chain, boat.obj.z + Math.cos(a) * plug.chain, plug.r, plug.r, 0, 1, DECAL.target, 0, 1, 0.32, 0.26, t);
+      }
+    }
+    if (game.night > 0.2) {
+      for (const c of game.traffic.cars) {
+        if (!c.active || !c.duty) continue;
+        const i = fx.add(null);
+        if (i < 0) break;
+        fx.set(i, c.obj.x, c.obj.z, 6, 6, 0, 1, DECAL.pulse, 0, 0.3, 0.6, 1, this.reducedMotion ? 0.4 : (game.time % 0.45) / 0.45);
+      }
+    }
     const lid = game.crews.lid;
     if (lid.phase === 'aim' || lid.phase === 'fall' || lid.phase === 'rest') this.lidMarker(lid);
     if (this.alarm > 0.02) {
@@ -1095,6 +1323,7 @@ export class View {
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);
       for (const b of game.boats.list) if (b.active && b.up) consider(b.obj);
+      if (game.field.rover.obj) consider(game.field.rover.obj);
       for (const t of game.trains.list) if (t.active) for (const o of t.loads) consider(o);
       for (const o of game.world.strays) consider(o);
     }

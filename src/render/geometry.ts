@@ -808,6 +808,48 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     carrier(g, 2.1);
     for (const [x, up, z] of CARRIER_ROTORS) g.box(x, 2.1 + up, z, 11, 0.07, 0.42, DARK).box(x, 2.1 + up, z, 0.42, 0.07, 11, DARK);
   },
+  crawler: (g) => {
+    // Two tracks, a cabin with a view, and six barrels for the stakes on the back.
+    for (const s of [-1, 1]) {
+      g.box(s * 0.88, 0.12, 0, 0.5, 0.72, 3.7, TYRE, 0, 0, 1, 0.8);
+      for (const z of [-1.25, -0.42, 0.42, 1.25]) g.roll(s * 1.12, 0.46, z, 0.3, 0.06, 7, STEEL, 0, true);
+    }
+    g.box(0, 0.62, 0, 1.7, 0.4, 3.3, WHITE, T).box(0, 1.02, 0.85, 1.5, 0.95, 1.3, WHITE, T).box(0, 1.35, 0.9, 1.54, 0.5, 1.26, GLASS).box(0, 1.97, 0.85, 1.6, 0.1, 1.4, 0xf4efe2);
+    g.box(0, 1.02, -0.75, 1.4, 0.35, 1.4, DARK);
+    for (const x of [-0.42, 0, 0.42]) for (const z of [-1.05, -0.5]) g.cyl(x, 1.3, z, 0.15, 0.15, 0.85, 6, 0xf2703a).cyl(x, 2.15, z, 0.09, 0, 0.18, 5, 0xf4efe2);
+    g.box(0, 2.07, 0.85, 0.34, 0.2, 0.34, 0xffb347, 0, GLOW.always).box(-0.5, 0.75, 1.68, 0.3, 0.18, 0.05, LIGHT, 0, GLOW.lamp).box(0.5, 0.75, 1.68, 0.3, 0.18, 0.05, LIGHT, 0, GLOW.lamp);
+  },
+  stake: (g) => void g.box(0, 0, 0, 0.13, 1.6, 0.13, WHITE, T).box(0, 1.05, 0, 0.15, 0.2, 0.15, 0xf4efe2).box(0, 1.6, 0, 0.2, 0.1, 0.2, DARK),
+  tender: (g) => {
+    g.hull(-0.4, 3.2, 1.5, -3.8, 1.4, 3.9, WHITE, T, 0xc9a273).box(0, 1.05, 1.1, 2.0, 1.5, 2.0, 0xf4efe2).box(0, 1.65, 1.2, 2.06, 0.6, 1.9, GLASS).box(0, 2.55, 1.1, 2.3, 0.14, 2.3, DARK).box(0, 2.69, 1.1, 0.3, 0.26, 0.3, 0xffb347, 0, GLOW.always);
+    // The winch, and the post that the chain runs over.
+    g.roll(0, 1.45, -1.1, 0.5, 1.5, 8, STEEL, 0, true).box(-0.85, 1.05, -1.1, 0.14, 0.9, 0.8, DARK).box(0.85, 1.05, -1.1, 0.14, 0.9, 0.8, DARK);
+    g.cyl(0, 1.05, -2.5, 0.22, 0.16, 3.3, 6, 0xf2703a).box(0, 4.2, -2.5, 0.7, 0.24, 0.3, DARK);
+  },
+  ambulance: (g) => {
+    g.box(0, 0.4, -0.75, 2.05, 2.0, 3.9, 0xf6f2e6).box(0, 0.4, 1.95, 2.0, 0.85, 1.5, 0xf6f2e6).box(0, 1.25, 1.75, 1.9, 0.85, 1.1, GLASS, 0, 0, 0.92, 0.4).box(0, 1.0, -0.75, 2.08, 0.34, 3.92, WHITE, T).box(0, 0.8, 2.0, 2.03, 0.26, 1.46, WHITE, T);
+    // A green cross on every side.
+    for (const s of [-1, 1]) g.box(s * 1.04, 1.55, -0.9, 0.04, 0.72, 0.24, 0x2f9e6e).box(s * 1.04, 1.79, -0.9, 0.04, 0.24, 0.72, 0x2f9e6e);
+    g.box(0, 1.5, -2.72, 0.24, 0.72, 0.04, 0x2f9e6e).box(0, 1.74, -2.72, 0.72, 0.24, 0.04, 0x2f9e6e).box(0, 2.4, 0.9, 1.5, 0.14, 0.4, DARK);
+    wheels(g, 2.1, 1.75, 0.4);
+    g.box(-0.7, 0.7, 2.72, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp).box(0.7, 0.7, 2.72, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp).box(-0.85, 0.8, -2.72, 0.2, 0.3, 0.04, 0xe23b30, 0, GLOW.lamp).box(0.85, 0.8, -2.72, 0.2, 0.3, 0.04, 0xe23b30, 0, GLOW.lamp);
+  },
+  police: (g) => {
+    g.box(0, 0.32, 0, 1.9, 0.55, 4.6, 0xf6f2e6, 0, 0, 0.96).box(0, 0.5, 0, 1.94, 0.22, 4.4, WHITE, T).box(0, 0.86, -0.15, 1.64, 0.55, 2.6, GLASS, 0, 0, 0.84, 0.7).box(0, 1.38, -0.15, 1.38, 0.07, 1.75, 0xf6f2e6).box(0, 1.45, -0.15, 1.3, 0.1, 0.34, DARK);
+    for (let k = 0; k < 6; k++) g.box(k % 2 ? 0.97 : -0.97, 0.52, -1.5 + k * 0.55, 0.03, 0.18, 0.3, 0xf4d35e);
+    wheels(g, 1.9, 1.45, 0.34);
+    g.box(-0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0, 0.62, -2.3, 1.5, 0.1, 0.04, 0xe23b30, 0, GLOW.lamp);
+  },
+  engine: (g) => {
+    g.box(0, 0.5, 0, 2.3, 0.3, 6.9, DARK).box(0, 0.7, 2.45, 2.45, 1.9, 1.95, WHITE, T).box(0, 1.55, 2.5, 2.5, 0.7, 1.75, GLASS).box(0, 1.5, 3.42, 2.2, 0.8, 0.08, GLASS).box(0, 0.75, -1.05, 2.45, 1.75, 4.8, WHITE, T).box(0, 1.15, -1.05, 2.5, 0.24, 4.82, 0xf6f2e6);
+    // Shutters, a ladder on the roof and a hose reel at the back.
+    for (const s of [-1, 1]) for (const z of [-2.6, -1.1, 0.4]) g.box(s * 1.23, 1.45, z, 0.04, 0.85, 1.15, 0xc7ccd1);
+    for (const x of [-0.42, 0.42]) g.box(x, 2.72, -0.5, 0.1, 0.12, 5.6, 0xe9e6de);
+    for (let z = -3; z <= 2; z += 0.7) g.box(0, 2.74, z, 0.84, 0.07, 0.09, 0xe9e6de);
+    g.box(-0.42, 2.5, -2.8, 0.12, 0.24, 0.12, DARK).box(0.42, 2.5, -2.8, 0.12, 0.24, 0.12, DARK).roll(0, 1.5, -3.5, 0.42, 0.9, 8, 0xf4d35e, 0, true).box(0, 2.6, 2.9, 1.7, 0.12, 0.36, DARK);
+    wheels(g, 2.5, 2.2, 0.5);
+    g.box(-0.9, 0.85, 3.45, 0.36, 0.2, 0.04, LIGHT, 0, GLOW.lamp).box(0.9, 0.85, 3.45, 0.36, 0.2, 0.04, LIGHT, 0, GLOW.lamp);
+  },
 };
 
 /** The body of the helicopter, without its rotor. The middle of the cabin is at height y. */

@@ -163,6 +163,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         doors.length = 0;
         // The largest reach: whatever is pulled in must still go down through the opening.
         game.gulp();
+        // Stakes land where they were seen flying to, see view.dart.
         // Things that hatch from something in the picture: passengers from doors and wrecks, lids from the helicopter.
         const collect = (): void => {
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.openAt >= game.tick - 1) for (let k = 0; k < h.doors; k++) doors.push([h.doorX[k]!, h.doorZ[k]!]);
@@ -178,7 +179,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
         for (const o of added) {
-          if (['lid', 'chopper', 'carrier'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
+          if (['lid', 'chopper', 'carrier', 'stake'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }
         for (const k of removed) {

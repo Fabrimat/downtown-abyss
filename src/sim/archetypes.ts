@@ -178,16 +178,23 @@ const rows = {
   lid: ['Emergency lid', 'civic', 2.0, 0.25, 2.0, { need: 1.15, worth: 2 }],
   chopper: ['Department helicopter', 'civic', 3.0, 3.4, 8.6, { worth: 2.5 }],
   carrier: ['Operation Cork', 'civic', 3.6, 4.4, 12.0, { worth: 4 }],
+  crawler: ['Survey crawler', 'civic', 2.3, 2.5, 3.8, { worth: 2 }],
+  stake: ['Survey stake', 'civic', 0.35, 1.7, 0.35, { need: 0.3 }],
+  tender: ['Harbour tender', 'civic', 3.4, 4.6, 8.0, { worth: 2 }],
+  // Those who come for a reason
+  ambulance: ['Ambulance', 'vehicles', 2.1, 2.7, 5.6, { worth: 1.5 }],
+  police: ['Police car', 'vehicles', 1.9, 1.7, 4.6, { worth: 1.5 }],
+  engine: ['Fire engine', 'vehicles', 2.5, 3.3, 7.0, { worth: 1.6 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty']);
+const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
-export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter']);
+export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender']);
 export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);
 /** Flat enough for a boat to pass over. */
 export const FLAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['lilies', 'shoal']);

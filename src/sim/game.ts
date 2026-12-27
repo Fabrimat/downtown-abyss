@@ -33,6 +33,9 @@ import {
   speedFor,
 } from './rules';
 import { Traffic } from './traffic';
+import { Field, type FieldEvent } from './field';
+import { Services, type Fire, type Service } from './services';
+import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
 import { NULL_STAGE, State, World, type Obj, type Stage } from './world';
 
@@ -72,6 +75,16 @@ export interface GameHooks {
   honk(x: number, z: number): void;
   /** Two vehicles ran into each other. */
   crashed(x: number, z: number, v: number): void;
+  /** An ambulance, the police or a fire engine sets out. */
+  called(what: Service, x: number, z: number): void;
+  burning(f: Fire): void;
+  doused(f: Fire, by: Service | 'hole' | 'none'): void;
+  /** The survey crawler and its site. */
+  field(e: FieldEvent, x: number, z: number, points: number): void;
+  shot(x: number, z: number, tx: number, tz: number, time: number): void;
+  staked(x: number, z: number): void;
+  /** The harbour tender and its plug. */
+  plug(e: PlugEvent, x: number, z: number, points: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
   splash(x: number, z: number, r: number): void;
   /** Birds take off from the water. */
@@ -111,6 +124,13 @@ export const NO_HOOKS: GameHooks = {
   knocked: noop,
   honk: noop,
   crashed: noop,
+  called: noop,
+  burning: noop,
+  doused: noop,
+  field: noop,
+  shot: noop,
+  staked: noop,
+  plug: noop,
   splash: noop,
   flight: noop,
   closing: noop,
@@ -192,6 +212,9 @@ export class Game {
   readonly boats: Boats;
   readonly birds: Birds;
   readonly crews: Crews;
+  readonly services: Services;
+  readonly field: Field;
+  readonly tender: Tender;
   readonly chain = new Chain();
   readonly owned = new Map<string, number>();
   readonly beacon: Beacon = { active: false, x: 0, z: 0, follow: null, time: 0 };
@@ -216,6 +239,8 @@ export class Game {
   /** Helicopters dragged down, and operations won. */
   downs = 0;
   corks = 0;
+  /** Harbour tenders pulled in by their own chain. */
+  plugs = 0;
   farthest = 0;
   biggest = '';
   private biggestNeed = 0;
@@ -298,6 +323,15 @@ export class Game {
     this.traffic.shove = this.trains.shove = shove;
     this.traffic.onHonk = (x, z) => this.hooks.honk(x, z);
     this.traffic.onCrash = (x, z, v) => this.hooks.crashed(x, z, v);
+    // Those who come later have luck of their own, so that the streets do not notice it.
+    this.services = new Services(this.world, this.traffic, {
+      called: (...a) => this.hooks.called(...a),
+      burning: (f) => this.hooks.burning(f),
+      doused: (f, by) => this.hooks.doused(f, by),
+    });
+    const luck = new Rng(hash(opts.seed, 96));
+    this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.relaxed);
+    this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
     this.animals = new Animals(this.world);
     this.people.rushing = this.traffic.rushing;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
@@ -474,7 +508,15 @@ export class Game {
     this.animals.update(dt, this.hole, this.range);
     this.boats.update(dt, env);
     this.birds.update(dt, env);
+    // One thing at a time. The helicopter waits for the others, they wait for its lid, and during the big operation they stay away.
+    const { heli, lid } = this.crews;
+    if (this.field.ring.phase !== 'none' || (this.tender.plug.phase !== 'idle' && this.tender.plug.phase !== 'reel')) heli.cooldown = Math.max(heli.cooldown, 2.5);
     this.crews.update(dt, this.hole, this.attention, this.gulpTime > 0, env);
+    const busy = lid.phase !== 'idle';
+    const quiet = this.crews.air.final || this.crews.air.truce > 0;
+    this.services.update(dt, env, this.attention, quiet);
+    this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
+    this.tender.update(dt, this.hole, this.attention, quiet, busy, this.gulpTime > 0, env);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -523,6 +565,7 @@ export class Game {
     const a = damp(len > 0.01 ? 8 : 10, dt);
     h.vx += (ix * k * top - h.vx) * a;
     h.vz += (iz * k * top - h.vz) * a;
+    if (this.field.taped) [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
     this.farthest = Math.max(this.farthest, Math.hypot(h.x - this.startX, h.z - this.startZ));
@@ -596,14 +639,20 @@ export class Game {
       if (!c.active || !canSwallow(c.obj.need, h.r, bite) || !this.under(c.obj, rim)) continue;
       if (this.take(c.obj, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v)) this.traffic.release(c);
     }
+    const { rover } = this.field;
+    if (rover.active && canSwallow(rover.obj!.need, h.r, bite) && this.under(rover.obj!, rim) && this.take(rover.obj!, Math.sin(rover.yaw) * rover.v, Math.cos(rover.yaw) * rover.v)) this.field.release(true);
     for (const o of this.animals.near) {
       if (o.state !== State.Still || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
       if (o.need < crumb) this.world.destroy(o);
       else this.take(o, 0, 0);
     }
     for (const b of this.boats.list) {
+      // On its own chain it has an end of its own.
+      if (b === this.tender.boat && this.tender.plug.phase === 'pull') continue;
       if (!b.active || !b.up || !canSwallow(b.obj.need, h.r, bite) || !this.under(b.obj, rim)) continue;
-      if (this.take(b.obj, Math.sin(b.yaw) * b.v, Math.cos(b.yaw) * b.v)) this.boats.release(b);
+      if (!this.take(b.obj, Math.sin(b.yaw) * b.v, Math.cos(b.yaw) * b.v)) continue;
+      this.boats.release(b);
+      if (b === this.tender.boat) this.tender.release(true);
     }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;
@@ -690,6 +739,8 @@ export class Game {
     }
     this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.stealth);
     if (a === ARCH.lid) this.crews.air.eaten(o);
+    if (a === ARCH.stake) this.field.eaten(o);
+    if (a.cat === 'buildings') this.services.collapse(o);
     this.hooks.swallowed(o, points, mult, ratio, people);
     if (meal) {
       this.meals++;
@@ -736,7 +787,7 @@ export class Game {
   private live(dt: number): void {
     const wasClosing = this.hunger <= 0;
     if (this.relaxed) this.hunger = 100;
-    else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain, this.night) + this.stuck * 2.2));
+    else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain, this.night) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
     if (this.hunger <= 0) {
       if (!wasClosing) this.hooks.closing(true);
       this.closing -= dt;
@@ -752,7 +803,9 @@ export class Game {
     const { air } = this.crews;
     if (air.final) this.attention = 5;
     else {
-      this.attention = attentionDecay(this.attention, this.time, this.night, dt);
+      // While a patrol is looking, the file stays open on the desk.
+      const eased = attentionDecay(this.attention, this.time, this.night, dt);
+      this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? (this.relaxed ? 0.6 : 0.35) : 1);
       if (air.truce > 0) this.attention = Math.min(this.attention, 0.9);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
@@ -900,6 +953,42 @@ export class Game {
       this.chain.reset();
     }
     this.hooks.lidLanded(l, how);
+  }
+
+  /** The survey crawler reports. */
+  private surveyed(e: FieldEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'cut' || e === 'empty') {
+      points = (e === 'cut' ? 100 : 200) * this.level;
+      this.score += points;
+      if (e === 'empty') this.attention = Math.max(0, this.attention - 0.4);
+    }
+    this.hooks.field(e, x, z, points);
+  }
+
+  /** The harbour tender reports. */
+  private plugged(e: PlugEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'hit') {
+      this.stun = this.relaxed ? 1.4 : 1;
+      if (!this.relaxed) this.hunger = Math.max(4, this.hunger - 12);
+      this.chain.reset();
+    }
+    if (e === 'sunk') {
+      this.plugs++;
+      points = 800 + 250 * this.level;
+      this.score += points;
+      this.attention = Math.max(0, this.attention - 0.8);
+    }
+    this.hooks.plug(e, x, z, points);
+  }
+
+  /** A boat on its own chain goes down, whatever its size. */
+  private sink(o: Obj): void {
+    o.need = Math.min(o.need, this.hole.r * 0.7);
+    if (this.bodies.add(o, 0, 0)) return;
+    this.swallow(o);
+    this.world.destroy(o);
   }
 
   /** What is left of a helicopter goes the way of everything else. */

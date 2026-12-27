@@ -3,7 +3,10 @@ import { settle, type Feat, type Grant } from './permits';
 import type { Save } from './save';
 import type { Landing, Lid, SiegeEvent } from './sim/airlift';
 import type { ArchKey } from './sim/archetypes';
+import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
+import type { Service } from './sim/services';
+import type { PlugEvent } from './sim/tender';
 import { WATER } from './sim/terrain';
 import { MUTATIONS } from './sim/mutations';
 import type { Obj } from './sim/world';
@@ -32,6 +35,7 @@ export class Ledger {
   private loco = -Infinity;
   private mixer = -Infinity;
   private wagons: number[] = [];
+  private readonly services = new Set<ArchKey>();
   private gulps = 0;
   private crops = 0;
   private night = -1;
@@ -87,6 +91,11 @@ export class Ledger {
       if (time - this.mixer <= 10) this.best('convoy', 1);
       this.mixer = time;
     }
+    if (key === 'ambulance' || key === 'police' || key === 'engine') {
+      this.services.add(key);
+      if (this.services.size === 3) this.best('trio', 1);
+      if (this.game.services.witness(o)) this.best('witness', 1);
+    }
     if (key === 'loco' || WAGONS.has(key)) {
       if (key === 'loco') this.loco = time;
       else this.wagons.push(time);
@@ -107,6 +116,18 @@ export class Ledger {
 
   returned(): void {
     this.add('returned');
+  }
+
+  field(e: FieldEvent): void {
+    if (e === 'cut') this.add('cut');
+  }
+
+  plug(e: PlugEvent): void {
+    if (e === 'sunk') this.add('plugs');
+  }
+
+  doused(by: Service | 'hole' | 'none'): void {
+    if (by === 'hole') this.add('fires');
   }
 
   /** The cork of the big operation hangs on a cable as well, but is no lid. */

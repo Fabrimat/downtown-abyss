@@ -103,6 +103,9 @@ export const CUES = {
   'lid-hit': cue('team', 0, 8, 0.4, { duck: 5 }),
   'lid-miss': cue('team', -4, 6, 0.3, { duck: 2 }),
   siren: cue('team', -9, 7, 4, { vary: 0, duck: 2 }),
+  stake: cue('team', -11, 3, 0.08),
+  links: cue('team', -8, 5, 0.8),
+  plop: cue('team', -2, 8, 0.4, { duck: 4 }),
   hooked: cue('team', -4, 7, 0.4, { duck: 3 }),
   strain: cue('team', -10, 4, 0.7),
   snap: cue('team', -4, 7, 0.3, { duck: 2 }),
@@ -219,6 +222,8 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   tank: 'metal',
   silo: 'metal',
   crane: 'metal',
+  stake: 'wood',
+  tender: 'metal',
   office: 'glass',
   tower: 'glass',
   spire: 'glass',
@@ -314,6 +319,8 @@ export const NEAR = {
   train: { gain: -12 },
   crossing: { gain: -17 },
   fire: { gain: -18 },
+  'siren-high': { gain: -19 },
+  'siren-low': { gain: -18 },
 } satisfies Record<string, { readonly gain: number }>;
 
 export type NearName = keyof typeof NEAR;

@@ -49,6 +49,15 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   lid: path('M12 2.500V9M4 13c0-2.500 3.500-4 8-4s8 1.500 8 4zM4 13v2.500h16V13M9 19.500l3 2.500 3-2.500'),
   helicopter: path('M4 5h13M10.500 5v3M7 8h6a5 5 0 0 1 5 5v1H9.500A4.500 4.500 0 0 1 5 9.500L2.500 8.500M9 18h9M11 14v4M15.500 14v4'),
   cork: path('M8 3h8l-1 8H9zM9 11v0M4 21c0-4 3-6.500 8-6.500s8 2.500 8 6.500M12 5.500v.500M10.500 8v.500M13.500 8v.500'),
+  // A star of life, or nearly
+  trio: path('M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 3h5M9.500 21h5'),
+  // Two stakes and the tape between them, cut
+  stakes: path('M5 5v16M19 5v16M3.500 5h3M17.500 5h3M5 10l5 1.500-1 2 1 1.500L5 14M19 10l-5 1.500 1 2-1 1.500 5-1'),
+  // What a sink has
+  plug: svg('<path d="M5 14h14v2.500H5zM7 16.500l1 4h8l1-4"/><circle cx="12" cy="11.500" r="2.500"/><path d="M12 9V7M12 5V3"/>'),
+  fires: path('M12 3c1 4 5.500 6 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.500-4 2.500-5 .500 1.500 1 2 2 2.500C11 8.500 10.500 6 12 3M9 21.500h6'),
+  // An eye, shut
+  witness: path('M3 10c5 6 13 6 18 0M6 13.500L4.500 16M10 15.500L9.500 18.500M14 15.500l.500 3M18 13.500l1.500 2.500'),
   // A stamp struck through
   clean: svg('<circle cx="12" cy="12" r="8.500"/><path d="M6 18L18 6M9 9.500h2M13 14.500h2"/>'),
   mutant: svg('<circle cx="8" cy="9" r="2.500"/><circle cx="16.500" cy="7" r="1.800"/><circle cx="14" cy="14.500" r="3"/><path d="M4 20c-2-4-2-9 1-13S15 1.500 19 5s3 10 0 14-11 4-15 1z"/>'),

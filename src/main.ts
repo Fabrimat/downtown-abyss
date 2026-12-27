@@ -16,7 +16,7 @@ import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks } from './sim/game';
 import { WATER } from './sim/terrain';
 import { CityMap, type Goal } from './ui/map';
-import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, LESSONS, RELAXED_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
+import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
 import { Ui } from './ui/ui';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -285,6 +285,69 @@ function boot(): void {
     },
     honk(x, z) {
       if (mode === 'play') ears.honk(game, x, z);
+    },
+    called(what) {
+      if (mode === 'play' && what === 'police') ui.notice(...PATROL_TEXT);
+    },
+    burning(f) {
+      if (mode !== 'play') return;
+      ui.notice(...FIRE_TEXT);
+      sound.play('notice', from(f.x, f.z));
+    },
+    doused(f, by) {
+      if (by === 'none') return;
+      view.splash(f.x, f.z, f.size * 0.6);
+      if (mode !== 'play') return;
+      ledger?.doused(by);
+      sound.play('steam', from(f.x, f.z));
+    },
+    field(e, x, z, points) {
+      if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
+      if (mode !== 'play') return;
+      ledger?.field(e);
+      const [title, note] = FIELD_TEXT[e]!;
+      if (e === 'taped') {
+        ui.shout(title, note);
+        sound.play('strain');
+        buzz([40, 30, 40]);
+        return;
+      }
+      if (e === 'cut' || e === 'torn') sound.play('snap');
+      else if (e === 'mark') sound.play('fall', from(x, z));
+      else sound.play('notice');
+      ui.notice(title, points > 0 ? `${note}. +${points.toLocaleString('en')}` : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'cut');
+    },
+    shot(x, z, tx, tz, time) {
+      view.dart(x, z, tx, tz, time);
+    },
+    staked(x, z) {
+      view.puff(x, 0.2, z, 0.5, 0xd9c4a0, 0, 1.2, 0, 0.6, 0, 2);
+      if (mode === 'play') sound.play('stake', from(x, z));
+    },
+    plug(e, x, z, points) {
+      if (e === 'hit') view.shake(0.8);
+      if (e === 'hit' || e === 'caught') view.splash(x, z, game.hole.r * 1.2);
+      if (e === 'sunk') {
+        view.shake(0.8);
+        view.splash(x, z, game.hole.r * 2);
+        view.confetti(x, z, game.hole.r);
+      }
+      if (mode !== 'play') return;
+      ledger?.plug(e);
+      if (e === 'swing') return sound.play('links', from(x, z));
+      const words = PLUG_TEXT[e];
+      if (!words) return;
+      const [title, note] = words;
+      if (e === 'come' || e === 'aim') {
+        sound.play(e === 'come' ? 'ship' : 'fall', from(x, z));
+        ui.notice(title, note, 'pink', e === 'aim');
+        return;
+      }
+      sound.play(e === 'sunk' ? 'crash' : 'plop');
+      if (e === 'caught') sound.play('links');
+      ui.hush();
+      ui.shout(title, points > 0 ? `${note}. +${points.toLocaleString('en')}` : note);
+      buzz(e === 'hit' ? [60, 30, 90] : [30, 30, 60]);
     },
     splash(x, z, r) {
       view.splash(x, z, r);
