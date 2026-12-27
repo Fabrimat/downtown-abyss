@@ -7,7 +7,7 @@ import { NODE } from '../terrain';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
 import { along, away, offset, reversed, slice, triangles, type Pts } from './shape';
-import { RAMP, aside, reach, type Lane } from './yards';
+import { aside, courses } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm } from './streets';
 
 export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8 } as const;
@@ -402,7 +402,7 @@ export function paintRails(g: Painter, l: Line, apart: (s: number) => number): v
 /** A stretch with several tracks: one bed of ballast, and every track wherever its layout puts it. */
 function paintYard(g: Painter, l: Line): void {
   const y = l.layout!;
-  const { house, end, lanes } = y;
+  const { house, end } = y;
   // Paved on the side of the building, ballast everywhere else.
   g.ribbon(l.pts, house * 13.4, house * l.half, LAYER.yard, SURFACE.paving, PAVING);
   g.ribbon(l.pts, house * 13.4, -house * 21.6, LAYER.ballast, SURFACE.ballast, 0x8d8378);
@@ -411,52 +411,51 @@ function paintYard(g: Painter, l: Line): void {
     const p = end > 0 ? slice(l.pts, l.length - 15, l.length) : slice(l.pts, 0, 15);
     g.ribbon(p, -l.half, l.half, LAYER.walk, SURFACE.paving, PAVING);
   }
-  const tracks: [Lane | null, number][] = [];
-  if (!end) tracks.push([null, 1], [null, -1]);
-  for (const c of lanes) {
-    // Into a terminal and out of it lead two different ways.
-    if (c.base !== 0) tracks.push([c, 1]);
-    else if (end) tracks.push([c, 1], [c, -1]);
-    else tracks.push([c, c.off > 0 ? 1 : -1]);
-  }
-  const STEP = 5.2;
-  for (const [lane, dir] of tracks) {
-    const [s0, s1] = reach(l, lane);
+  const tracks = courses(l);
+  const beams = Math.floor(l.length / BEAMS);
+  /** Where in every row there is a sleeper already. */
+  const rows: number[][] = Array.from({ length: beams }, () => []);
+  for (const [k, c] of tracks.entries()) {
+    const off = (s: number): number => aside(l, c.lane, s, c.dir);
+    /** Where it is still one with a track that is laid already it needs nothing of its own. */
+    const laid = (s: number): boolean => tracks.slice(0, k).some((o) => s >= o.from && s <= o.to && Math.abs(aside(l, o.lane, s, o.dir) - off(s)) < 0.02);
     const at = (s: number, by: number): [number, number] => {
       const [x, z, dx, dz] = along(l.pts, s);
-      const o = aside(l, lane, s, dir) + by;
+      const o = off(s) + by;
       return [x - dz * o, z + dx * o];
     };
-    const n = Math.ceil((s1 - s0) / STEP);
-    for (let k = 0; k < n; k++) {
-      const a = s0 + ((s1 - s0) * k) / n;
-      const b = s0 + ((s1 - s0) * (k + 1)) / n;
-      const [x, z] = at((a + b) / 2, 0);
+    const n = Math.ceil((c.to - c.from) / STEP);
+    const step = (c.to - c.from) / n;
+    for (let i = 0; i < n; i++) {
+      const s = c.from + step * i;
+      const [x, z] = at(s + step / 2, 0);
       if (!g.near(x, z, 8)) continue;
-      // Where it only follows its neighbour it has no rails of its own.
-      const main = (s: number): number => Math.abs(aside(l, lane, s, dir) - (lane?.base || TRACK_AT * dir));
-      if (lane && end === 0 && Math.max(main(a), main(b)) < 0.02) continue;
-      if (lane && end !== 0 && dir < 0 && lane.off > 0 === dir > 0 && Math.max(main(a), main(b)) < 0.02) continue;
-      for (const r of [-0.75, 0.75]) g.piece([...at(a, r - 0.09), ...at(b, r - 0.09), ...at(b, r + 0.09), ...at(a, r + 0.09)], LAYER.rail, SURFACE.plain, 0xd8dbe0);
+      // Short pieces where it swings aside, so that the curve has no corners.
+      const parts = Math.abs(off(s) - off(s + step / 2)) + Math.abs(off(s + step / 2) - off(s + step)) > 0.01 ? 4 : 1;
+      for (let j = 0; j < parts; j++) {
+        const u = s + (step * j) / parts;
+        const v = s + (step * (j + 1)) / parts;
+        if (laid(u) && laid(v)) continue;
+        for (const r of [-0.75, 0.75]) g.piece([...at(u, r - 0.09), ...at(v, r - 0.09), ...at(v, r + 0.09), ...at(u, r + 0.09)], LAYER.rail, SURFACE.plain, 0xd8dbe0);
+      }
     }
-    const beams = Math.floor((s1 - s0) / BEAMS);
-    for (let k = 0; k < beams; k++) {
-      const s = s0 + ((k + 0.5) * (s1 - s0)) / beams;
-      // Under a switch lie the sleepers of the main track.
-      if (lane && Math.abs(aside(l, lane, s, dir) - (lane.base || TRACK_AT * dir)) < 2.6 && !(lane.base === 0 && end !== 0 && Math.abs(lane.off) < 3)) continue;
-      const left = end < 0 ? l.length - s : s;
-      if (lane && end !== 0 && dir < 0 && left > RAMP) continue;
+    // The sleepers of all tracks lie in the same rows. So those of two that part make one long sleeper under the switch.
+    for (let i = 0; i < beams; i++) {
+      const s = ((i + 0.5) * l.length) / beams;
+      // The last one may lie just beyond the rails, under the buffers.
+      if (s < c.from - BEAMS / 2 || s > c.to + BEAMS / 2 || rows[i]!.some((o) => Math.abs(o - off(s)) < 0.3)) continue;
+      rows[i]!.push(off(s));
       const [x, z] = at(s, 0);
       if (!g.near(x, z, 3)) continue;
       const [, , dx, dz] = along(l.pts, s);
-      const c = (u: number, o: number): [number, number] => [x + dx * u - dz * o, z + dz * u + dx * o];
-      g.piece([...c(-0.21, -1.25), ...c(0.21, -1.25), ...c(0.21, 1.25), ...c(-0.21, 1.25)], LAYER.sleeper, SURFACE.plain, 0x6a5444);
+      const p = (u: number, o: number): [number, number] => [x + dx * u - dz * o, z + dz * u + dx * o];
+      g.piece([...p(-0.21, -1.25), ...p(0.21, -1.25), ...p(0.21, 1.25), ...p(-0.21, 1.25)], LAYER.sleeper, SURFACE.plain, 0x6a5444);
     }
   }
 }
 
-/** The main tracks, from the middle of the line. */
-const TRACK_AT = 2.3;
+/** Metres of rail in one piece where a track in a yard runs straight on. */
+const STEP = 5.2;
 
 function marks(g: Painter, l: Line): void {
   const a = clearance(l, true);

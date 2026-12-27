@@ -85,10 +85,27 @@ export const glsl = (hex: number): string => {
   return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
 };
 
+/**
+ * `hash12` is a number for a thing: one window, one stone. It is only good for something that asks
+ * once. Its fractions blow up the smallest difference in rounding, so two places in a shader that ask
+ * for the same number may get different ones.
+ *
+ * `vnoise` needs the same number in all four cells around a corner, or it jumps from cell to cell and
+ * a grid of squares shows. Some graphics cards did that. So its corners are whole numbers, which are
+ * never rounded: 32 bits of them, also on phones.
+ */
 export const NOISE = /* glsl */ `
 float hash12(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float vnoise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-  return mix(mix(hash12(i), hash12(i+vec2(1,0)), f.x), mix(hash12(i+vec2(0,1)), hash12(i+vec2(1,1)), f.x), f.y); }
+float vnoise(vec2 p){
+  vec2 i = floor(p), f = p - i;
+  f = f * f * (3. - 2. * f);
+  const highp uvec2 STEP = uvec2(1597334677u, 3812015801u);
+  highp uvec2 a = uvec2(ivec2(i)) * STEP, b = a + STEP;
+  highp uvec4 h = uvec4(a.x ^ a.y, b.x ^ a.y, a.x ^ b.y, b.x ^ b.y);
+  h = (h ^ (h >> 16u)) * 2246822519u;
+  vec4 v = vec4(h >> 8u) / 16777216.;
+  return mix(mix(v.x, v.y, f.x), mix(v.z, v.w, f.x), f.y);
+}
 `;
 
 /**
