@@ -6,11 +6,15 @@
  * laid over the ground (decals, ring, lip of the shaft) read its height from a texture.
  */
 import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector3, Vector4, type Material, type Texture } from 'three';
+import { PORT } from '../sim/lens';
 import { LAYERS } from '../sim/plan/ground';
 import { NODE, WATER } from '../sim/terrain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
+
+/** The numbers of the porthole the way a shader writes them. */
+const P = Object.fromEntries(Object.entries(PORT).map(([k, v]) => [k, v.toFixed(3)])) as Record<keyof typeof PORT, string>;
 
 /** Nodes along each side of the height texture. A power of two. */
 export const RELIEF = 128;
@@ -30,6 +34,10 @@ export const shared = {
   /** Offset that keeps ground patterns continuous when the origin moves. */
   uOrigin: { value: new Vector3() },
   uEye: { value: new Vector3() },
+  /** Direction from the camera to the hole, and how far that is. */
+  uSight: { value: new Vector4(0, -1, 0, 1) },
+  /** Radius of the porthole at the camera, where it is clear and where it ends, and the same at the hole. */
+  uPort: { value: new Vector4() },
   /** Drift of the clouds (x, z), height of the hole, and how far up a mountain it is (0 to 1). */
   uAir: { value: new Vector4() },
   uAbyss: { value: new Color(0x1a1030) },
@@ -267,6 +275,11 @@ uniform float uNight;
 uniform float uTime;
 uniform float uCutaway;
 uniform vec3 uEye;
+uniform vec4 uSight;
+uniform vec4 uPort;
+// Ordered dither in blocks of four by four pixels: 1/32 to 31/32, all of them the same number of times.
+float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
+float sieve(vec2 p){ return sieve2(p * .5) * .25 + sieve2(p) + .03125; }
 uniform vec3 uAbyss;
 uniform float uLift;
 flat varying vec3 vSee;
@@ -282,26 +295,31 @@ vec3 glowOut = vec3(0.);
 if (leafGone()) discard;
 {
   bool ink = false;
-  // A porthole through whatever hides the hole from the camera. It has the same outline on
-  // screen at any height, with an inked edge like a section drawing. Things that a porthole
-  // would swallow whole become a fine screen instead, and things too thin or too small to
-  // hide the hole stay as they are. Things that are falling in are left whole too.
+  // A wide porthole through whatever hides the hole or the ground around it from the camera, see
+  // PORT in lens.ts. Its edge is a screen that gets finer outwards. Narrow things such as trees
+  // become a screen, and only where they cover the hole itself. Things too thin or too small to
+  // hide the hole stay as they are, and things that are falling in are left whole too.
   bool screened = uHole.z > vSee.z;
   bool gap = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < .5;
   float away = length(vWPos.xz - uHole.xy);
-  if (uCutaway > .5 && vHigh > .6) {
-    vec3 dir = vec3(uHole.x, uLift, uHole.y) - uEye;
-    float len = length(dir);
-    dir /= len;
+  if (uCutaway > .5 && vHigh > ${P.above}) {
     vec3 rel = vWPos - uEye;
-    float t = dot(rel, dir);
-    if (vUpright > .5 && uHole.z < vSee.x && t < len - uHole.z * 1.1 - .6) {
-      float w = (uHole.z * 1.22 + .5) * t / len;
-      float d = length(rel - dir * t);
-      if (d < w && (gap || !screened)) discard;
-      ink = !screened && d < w + t * .0045;
+    float t = dot(rel, uSight.xyz), clearance = uSight.w - uHole.z * ${P.low} - ${P.floor} - t;
+    if (vUpright > .5 && uHole.z < vSee.x * (1. + ${P.grow}) && clearance > 0.) {
+      bool narrow = vSee.z < ${P.narrow};
+      float k = t / uSight.w, d = length(rel - uSight.xyz * t), core = (uHole.z * ${P.core} + ${P.rim}) * k;
+      float near = (1. - k) * (1. - k), wide = narrow ? smoothstep(${P.longFrom}, ${P.longTo}, vSee.y / uHole.z) : 1.;
+      vec2 w = mix(mix(vec2(core, core + ${P.brink}), uPort.zw, wide), uPort.xy, narrow ? near * near : near);
+      // North of the hole a wall hides nothing but what is behind itself: only the hole counts there.
+      w = mix(vec2(core), w, smoothstep(-uHole.z - ${P.north}, 0., vWPos.z - uHole.y));
+      float share = clamp((w.y - d) / max(w.y - w.x, .01), 0., 1.) * smoothstep(0., ${P.soft}, clearance);
+      // A trace of the building stays, but not over the hole or right in front of the camera.
+      if (d > core) share *= 1. - ${P.trace} * smoothstep(${P.traceFrom}, ${P.traceTo}, k);
+      // It closes slowly once the hole can swallow the thing.
+      share *= min(1., (vSee.x * (1. + ${P.grow}) - uHole.z) / (vSee.x * ${P.grow}));
+      if (share * mix(${P.screen}, 1., wide) > sieve(gl_FragCoord.xy)) discard;
     }
-    if (length(rel) < 5.) discard;
+    if (length(rel) < ${P.close}) discard;
   }
   // Whatever still stands over the opening is too big to fall: look through it.
   if (vUpright > .5 && uHole.z < vSee.y && (gap || !screened) && vHigh > .02 && vHigh < uHole.z * 1.1 + 1. && away < uHole.z * 1.02) discard;
@@ -932,6 +950,9 @@ export function applyLook(look: LookColours): void {
   shared.uAbyss.value.set(look.strata[4]).multiplyScalar(0.55);
 }
 
+/** Colour of eyelids: the soil they are made of, with some of the glow from below. */
+export const LID = 'mix(uStrata[3], uGlow, .42)';
+
 /** Inside of the shaft: soil layers, pipes and whatever lives further down. `GAP` is for the small openings. */
 export function shaftMaterial(gap = false): ShaderMaterial {
   return new ShaderMaterial({
@@ -1043,10 +1064,15 @@ void main(){
     // Pups have eyes, on the wall that faces the camera.
     vec2 e = vec2((abs(a + 1.5708) - .42) * .95, (depth - .34) * 2.2);
     float shut = smoothstep(.96, 1., sin(uTime * 1.7 + vAxis.w * 2.));
-    e.y *= 1. + shut * 8.;
     float d = length(e);
-    c = mix(c, vec3(1., .96, .8), smoothstep(.27, .24, d));
-    c = mix(c, vec3(.08, .05, .14), smoothstep(.14, .11, length(e + vec2(0., -.05))));
+    vec3 look = mix(vec3(1., .96, .8), vec3(.08, .05, .14), smoothstep(.14, .11, length(e + vec2(0., -.05))));
+    // Lids from above and below, that meet in a line a little below the middle.
+    float bow = sqrt(max(0., 1. - e.x * e.x / .073));
+    float line = mix(-.3, .1, shut) * bow;
+    float over = max(smoothstep(line + .01, line - .01, e.y), smoothstep(-.01, .01, e.y - mix(.3, .1, shut) * bow));
+    look = mix(look, ${LID}, over);
+    look = mix(look, vec3(.08, .05, .14), smoothstep(.035, .015, abs(e.y - line)) * smoothstep(.1, .4, shut));
+    c = mix(c, look, smoothstep(.27, .24, d));
   }
 #endif
   gl_FragColor = vec4(c, 1.);
