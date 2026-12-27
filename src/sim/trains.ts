@@ -383,14 +383,16 @@ export class Trains {
   /** Is there nothing but buffers ahead, without a junction where a long train could turn off? */
   private closes(t: Train): boolean {
     const last = t.path.at(-1)!;
+    // Where others only cross or join nobody can turn off, nor at a switch without its lamp.
+    const turns = (l: Line, n: Node): boolean => ways(l, n).length > 1 && !this.stuck(n);
     // The nearest junction may already be on the path.
-    if (t.path.some((l) => l.from + l.line.length > t.at && crossing(this.end(l)))) return false;
+    if (t.path.some((l) => l.from + l.line.length > t.at && turns(l.line, this.end(l)))) return false;
     let { line } = last;
     let node = this.end(last);
     // Two sites are less than this apart.
     for (let d = 0; d < 1600; d += line.length) {
-      if (crossing(node)) return false;
       this.world.plan.around(node.x - 1, node.z - 1, node.x + 1, node.z + 1);
+      if (turns(line, node)) return false;
       const next = onward(line, node);
       if (!next) return true;
       node = next.a === node ? next.b : next.a;
