@@ -5,6 +5,7 @@ import { ARCH, MENU, type ArchKey, type Category, type Milestone } from './arche
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
+import { CarFerries } from './carferries';
 import { Flotsam } from './flotsam';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
@@ -244,6 +245,7 @@ export class Game {
   readonly people: People;
   readonly animals: Animals;
   readonly boats: Boats;
+  readonly ferries: CarFerries;
   readonly birds: Birds;
   readonly crews: Crews;
   readonly services: Services;
@@ -354,6 +356,7 @@ export class Game {
     this.people = new People(this.world, rng);
     // The water has luck of its own, so that the streets do not notice it.
     this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
+    this.ferries = new CarFerries(this.world, this.boats);
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
@@ -463,6 +466,7 @@ export class Game {
       spare: organs.spare,
       trail: packPairs(this.trail),
       taken: packTaken(this.world.missing()),
+      ferries: this.ferries.timetable.save(),
     };
   }
 
@@ -508,6 +512,7 @@ export class Game {
     this.lastDay = this.day;
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
+    if (f.ferries) this.ferries.timetable.load(f.ferries);
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
@@ -587,6 +592,7 @@ export class Game {
     this.traffic.prefill(env);
     this.cycles.prefill(env);
     this.people.prefill(env);
+    this.ferries.update(0, env, true);
     this.boats.prefill(env);
   }
 
@@ -773,6 +779,7 @@ export class Game {
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
     this.animals.update(dt, this.hole, this.range, !this.organs.hushed);
+    this.ferries.update(dt, env);
     // To a boat that sees no hole it is as small as this, and there is nothing to steer around.
     this.boats.update(dt, this.organs.level.glide ? Object.assign(this.calmEnv, env, { r: -1.2 }) : env);
     this.birds.update(dt, env);
@@ -965,6 +972,7 @@ export class Game {
       this.boats.release(b);
       if (b === this.tender.boat) this.tender.release(true);
     }
+    for (const s of this.ferries.ships) if (s.obj && canSwallow(s.obj.need, h.r, bite) && this.under(s.obj, rim) && this.take(s.obj, Math.sin(s.yaw) * s.v, Math.cos(s.yaw) * s.v)) this.ferries.lose(s);
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;
       if (this.take(w.obj, 0, 0)) this.people.release(w);

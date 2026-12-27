@@ -18,6 +18,7 @@ The city is only its seed. Kept is what is different:
 
 - `taken`: for each chunk one bit for everything that is gone from it, for the last 600 chunks that were touched
 - `trail`: the chunks the hole has been in
+- `ferries`: the numbers of the ferry berths and of the ferries that are gone; a run without it has lost none
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
 - the Department: attention, truce and the number of operations; one that was on begins again
 - time, position in the year, and the state of the dice that deal the cards, so that nobody gets other ones by coming back; every new run shuffles them anew, also in the same city

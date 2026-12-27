@@ -129,6 +129,7 @@ export class Autoplayer {
     for (const b of g.boats.list) if (b.active && b.up) consider(b.obj);
     for (const w of g.people.list) if (w.active) consider(w.obj);
     for (const t of g.trains.list) if (t.active) for (const o of t.loads) consider(o);
+    for (const s of g.ferries.ships) if (s.obj) consider(s.obj);
     for (const o of g.world.strays) consider(o);
   }
 }

@@ -3,6 +3,7 @@
  * People, vehicles and everything in the air are set again. The format is described in docs/saving.md.
  */
 import { CATEGORIES, type Category } from './archetypes';
+import type { FerryLog } from './ferries';
 
 /** Goes up when a kept run of the last version cannot be read any more. */
 export const RUN_FORMAT = 1;
@@ -59,6 +60,8 @@ export interface Frozen {
   /** Chunks the hole has been in, and what was taken from the city. Both packed. */
   trail: string;
   taken: string;
+  /** Berths and ferries that are gone. Runs from before there were any do not have it. */
+  ferries?: FerryLog;
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -134,6 +137,13 @@ const LARGE: ReadonlySet<string> = new Set(['seed', 'score', 'time', 'mass']);
 const SIGNED: ReadonlySet<string> = new Set(['seed', 'year', 'x', 'z', 'startX', 'startZ']);
 const FLAGS = ['relaxed', 'cards', 'siege', 'pure', 'gifted'] as const;
 
+/** Two short lists of numbers: nobody eats a thousand ferries. */
+function sunk(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) return false;
+  const { berths, ships } = v as Record<string, unknown>;
+  return [berths, ships].every((l) => Array.isArray(l) && l.length <= 1000 && l.every(Number.isSafeInteger));
+}
+
 /** Reads a kept run. Null when anything about it is not as it should be: a half right run is worse than none. */
 export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (typeof v !== 'object' || v === null) return null;
@@ -148,6 +158,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (!Array.isArray(owned) || !owned.every((o) => Array.isArray(o) && typeof o[0] === 'string' && finite(o[1]))) return null;
   if (choice !== null && !(Array.isArray(choice) && choice.every((c) => typeof c === 'string'))) return null;
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
+  if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
   try {
     unpackPairs(trail);
     unpackTaken(taken);

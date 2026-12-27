@@ -222,18 +222,19 @@ export class Ears {
 
   /** Engines of the larger boats. A ship sounds its horn once when it comes into the picture. */
   private harbour(game: Game, near: Partial<Record<NearName, number>>): void {
-    const { ferry, sailings } = game.boats;
-    // It says goodbye before it leaves its berth.
-    if (sailings !== this.sailings && ferry?.active) {
-      const at = Ears.where(game, ferry.obj.x, ferry.obj.z);
+    const { ships, sailed, sailings } = game.ferries;
+    // It says goodbye when it leaves its berth.
+    if (sailings !== this.sailings && sailed?.obj) {
+      const at = Ears.where(game, sailed.obj.x, sailed.obj.z);
       if (at.far < 1.2) this.to.play('ship', at);
     }
     this.sailings = sailings;
+    for (const s of ships) if (s.obj) near.engine = Math.max(near.engine ?? 0, strength(Ears.where(game, s.obj.x, s.obj.z).far) * (s.v === 0 ? 0.4 : 0.8));
     for (const b of game.boats.list) {
       if (!b.active || !ENGINES.has(b.kind.key)) continue;
       const at = Ears.where(game, b.obj.x, b.obj.z);
       near.engine = Math.max(near.engine ?? 0, strength(at.far) * 0.7);
-      if (!b.kind.lane && b.kind.habit !== 'call') continue;
+      if (!b.kind.lane) continue;
       const before = this.ships.get(b);
       if (at.far < 0.9 && before !== b.obj) {
         this.ships.set(b, b.obj);
