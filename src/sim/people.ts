@@ -647,8 +647,10 @@ export class People {
   }
 
   /** Someone who was standing around becomes a runner. */
-  startle(o: Obj): Walker | null {
-    const w = this.slot();
+  startle(o: Obj, must = false): Walker | null {
+    let w = this.slot();
+    // Whoever has nowhere else to go is in the picture already, so there is room for one more.
+    if (!w && must) this.list.push((w = new Walker()));
     if (!w) return null;
     this.world.detach(o);
     o.state = State.Driven;

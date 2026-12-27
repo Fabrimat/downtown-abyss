@@ -139,20 +139,41 @@ const HOPS = 5;
 const BEND = 0.62;
 const WAVE = 5;
 
+/** Railways with no more links than this are lonely, and look for a way of so many links to a larger one. */
+const PIECE = 60;
+const DETOUR = 7;
+
+/** Railways that hang together, and the links that connect them with the network, once somebody asked: null if nothing leads there. */
+interface Piece {
+  readonly large: boolean;
+  readonly sites: readonly [number, number][];
+  links?: ReadonlySet<number> | null;
+}
+
+const NETWORK: Piece = { large: true, sites: [], links: new Set() };
+
+/** A site as a number, and a link, which is known by its site in the north or the west. */
+const key = (i: number, j: number): number => (i + 1048576) * 2097152 + (j + 1048576);
+const name = (i: number, j: number, south: boolean): number => key(i, j) * 2 + (south ? 1 : 0);
+/** The link that leaves a site to one of the four sides. */
+const edge = (i: number, j: number, d: number): [i: number, j: number, south: boolean] => (d === 0 ? [i, j, false] : d === 1 ? [i, j, true] : d === 2 ? [i - 1, j, false] : [i, j - 1, true]);
+
 /** Remembers the latest results. */
 class Memo<T> {
   private readonly map = new Map<number, T>();
 
   constructor(private readonly size: number) {}
 
-  get(i: number, j: number, make: () => T): T {
-    const k = (i + 1048576) * 2097152 + (j + 1048576);
-    let v = this.map.get(k);
-    if (v === undefined) {
-      v = make();
-      if (this.map.size >= this.size) this.map.delete(this.map.keys().next().value!);
-      this.map.set(k, v);
-    }
+  get(i: number, j: number): T | undefined;
+  get(i: number, j: number, make: () => T): T;
+  get(i: number, j: number, make?: () => T): T | undefined {
+    const v = this.map.get(key(i, j));
+    return v === undefined && make ? this.put(i, j, make()) : v;
+  }
+
+  put(i: number, j: number, v: T): T {
+    if (this.map.size >= this.size) this.map.delete(this.map.keys().next().value!);
+    this.map.set(key(i, j), v);
     return v;
   }
 }
@@ -161,7 +182,8 @@ export class Macro {
   private readonly sites = new Memo<Site>(900);
   private readonly spots = new Memo<[number, number]>(1200);
   private readonly links = [new Memo<Link>(300), new Memo<Link>(300)] as const;
-  private readonly rails = [new Memo<boolean>(900), new Memo<boolean>(900)] as const;
+  private readonly rails = [new Memo<boolean>(1500), new Memo<boolean>(1500)] as const;
+  private readonly pieces = new Memo<Piece | null>(1500);
   private readonly flows = new Memo<Flow>(900);
   private readonly sources = new Memo<number>(900);
   private readonly hubs = new Memo<Hub>(600);
@@ -328,14 +350,107 @@ export class Macro {
     return trunk || hash01(this.seed, i, j, south ? 552 : 551) < 0.16;
   }
 
-  /** Is there a railway beside a link, as far as the land allows it? */
-  private laid(i: number, j: number, south: boolean): boolean {
+  /** Does the land allow a railway beside a link? */
+  private free(i: number, j: number, south: boolean): boolean {
     return this.rails[south ? 1 : 0].get(i, j, () => {
-      if (!this.railway(i, j, south)) return false;
       const a = this.site(i, j);
       const b = south ? this.site(i, j + 1) : this.site(i + 1, j);
       return !a.sea && !b.sea && this.roomy(this.railPath({ a, b, south }), this.way(a, b, south));
     });
+  }
+
+  /** Is there a railway beside a link, as far as the land allows it? */
+  private laid(i: number, j: number, south: boolean): boolean {
+    return this.railway(i, j, south) && this.free(i, j, south);
+  }
+
+  /** And if it does not end in the middle of nowhere? */
+  private kept(i: number, j: number, south: boolean): boolean {
+    return this.laid(i, j, south) && !this.pointless(i, j) && !this.pointless(south ? i : i + 1, south ? j + 1 : j);
+  }
+
+  /**
+   * The railways that hang together with those of a site. Sea and hills leave short pieces alone, and such a
+   * piece is small enough to look at as a whole: whoever asks, from any of its sites, gets the same one. It is
+   * connected with the network by the shortest way that the land allows, or not built at all.
+   */
+  private piece(i: number, j: number): Piece | null {
+    const known = this.pieces.get(i, j);
+    if (known !== undefined) return known;
+    const sites: [number, number][] = [[i, j]];
+    const seen = new Set([key(i, j)]);
+    let ways = 0;
+    for (let k = 0; k < sites.length && ways <= PIECE * 2; k++) {
+      const [x, z] = sites[k]!;
+      for (let d = 0; d < 4; d++) {
+        if (!this.kept(...edge(x, z, d))) continue;
+        ways++;
+        const a = x + DI[d]!;
+        const b = z + DJ[d]!;
+        if (seen.has(key(a, b))) continue;
+        seen.add(key(a, b));
+        sites.push([a, b]);
+      }
+    }
+    if (ways === 0) return this.pieces.put(i, j, null);
+    // Each link was counted from both of its ends.
+    if (ways > PIECE * 2) {
+      for (const [x, z] of sites) this.pieces.put(x, z, NETWORK);
+      return NETWORK;
+    }
+    const piece: Piece = { large: false, sites };
+    for (const [x, z] of sites) this.pieces.put(x, z, piece);
+    return piece;
+  }
+
+  /** What connects a piece with the network. */
+  private tie(piece: Piece): ReadonlySet<number> | null {
+    if (piece.links === undefined) piece.links = this.join(piece.sites);
+    return piece.links;
+  }
+
+  /** The shortest way from a lonely piece to the network, link by link. Null if there is none. */
+  private join(sites: readonly [number, number][]): Set<number> | null {
+    // In the same order from wherever somebody asks.
+    let last = [...sites].sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+    const from = new Map<number, [number, number, number] | null>();
+    for (const [x, z] of last) from.set(key(x, z), null);
+    for (let step = 0; step < DETOUR && last.length > 0; step++) {
+      const next: [number, number][] = [];
+      for (const [x, z] of last) {
+        for (let d = 0; d < 4; d++) {
+          const a = x + DI[d]!;
+          const b = z + DJ[d]!;
+          if (from.has(key(a, b)) || !this.free(...edge(x, z, d))) continue;
+          from.set(key(a, b), [x, z, d]);
+          if (!this.piece(a, b)?.large) {
+            next.push([a, b]);
+            continue;
+          }
+          const links = new Set<number>();
+          for (let at = from.get(key(a, b)); at; at = from.get(key(at[0], at[1]))) links.add(name(...edge(at[0], at[1], at[2])));
+          return links;
+        }
+      }
+      last = next;
+    }
+    return null;
+  }
+
+  /** Is there a railway beside a link, now that all of them belong to one network? */
+  private connected(i: number, j: number, south: boolean): boolean {
+    if (this.kept(i, j, south)) return this.tie(this.piece(i, j)!) !== null;
+    if (!this.free(i, j, south)) return false;
+    // Or a lonely piece somewhere around needs it.
+    const me = name(i, j, south);
+    for (let b = -DETOUR; b <= DETOUR; b++) {
+      for (let a = -DETOUR; a <= DETOUR; a++) {
+        if (Math.abs(a) + Math.abs(b) > DETOUR) continue;
+        const piece = this.piece(i + a, j + b);
+        if (piece && this.tie(piece)?.has(me)) return true;
+      }
+    }
+    return false;
   }
 
   /** Would a railway end at this site, in a place too small for that? */
@@ -353,9 +468,16 @@ export class Macro {
 
   /** Only where a railway can keep clear of its road and bend gently. */
   private roomy(path: Pts, road: Pts): boolean {
-    let clear = tightest(path) > 95;
-    for (let k = 0; k < path.length && clear; k += 2) clear = away(road, path[k]!, path[k + 1]!) > RAIL_OFF * 0.6;
-    return clear;
+    if (tightest(path) <= 95) return false;
+    // Whoever is far away cannot be close a few steps further on, so most points need no look.
+    let spare = 0;
+    for (let k = 0; k < path.length; k += 2) {
+      if (k > 0) spare -= dist(path[k - 2]!, path[k - 1]!, path[k]!, path[k + 1]!);
+      if (spare > 0.01) continue;
+      spare = away(road, path[k]!, path[k + 1]!) - RAIL_OFF * 0.6;
+      if (spare <= 0) return false;
+    }
+    return true;
   }
 
   link(i: number, j: number, south: boolean): Link {
@@ -437,7 +559,7 @@ export class Macro {
       road: !a.sea || !b.sea,
       quiet: both && Math.max(a.pop, b.pop) < 0.42 && r01(1) < 0.4,
       avenue: Math.min(a.pop, b.pop) > 0.5,
-      rail: both && this.laid(i, j, south) && !this.pointless(i, j) && !this.pointless(south ? i : i + 1, south ? j + 1 : j),
+      rail: both && this.connected(i, j, south),
       beside: false,
       river,
       width,

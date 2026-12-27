@@ -663,7 +663,7 @@ export class FaceBuilder {
     if (!block || !Net.has(block, hub) || this.net.meet(block, slice(path, 1, total - 1), 0)) return;
     for (const { line } of block.ring) {
       if (line === a.line || line === b.line || line.a === a.node || line.b === a.node || line.a === b.node || line.b === b.node) continue;
-      for (let k = 0; k < path.length; k += 2) if (away(line.pts, path[k]!, path[k + 1]!) < RAIL_WIDTH + line.half + 3) return;
+      for (let k = 0; k < path.length; k += 2) if (away(line.pts, path[k]!, path[k + 1]!) < RAIL_WIDTH + line.half + 1) return;
     }
     const from = this.tangent(hub, ax, az, true)!.node!;
     this.points.add(from);

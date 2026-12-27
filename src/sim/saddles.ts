@@ -111,7 +111,7 @@ export class Saddles {
       const p = this.riders[k]!;
       if (p.carrier !== o) continue;
       this.leave(p);
-      const w = this.people?.startle(p);
+      const w = this.people?.startle(p, true);
       if (!w) this.world.destroy(p);
       else if (v > THROWN) this.people!.knock(w, vx / v, vz / v, v);
     }

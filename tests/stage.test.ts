@@ -29,7 +29,7 @@ test('buffers mirror the simulation and upload ranges stay in bounds', { timeout
       }
     });
     if (k % 100 !== 0) continue;
-    let live = game.world.strays.length + game.bodies.count + game.people.count + game.boats.active;
+    let live = game.world.strays.length + game.bodies.count + game.people.count + game.boats.active + game.cycles.count + game.traffic.saddles.riders.length;
     for (const c of game.world.chunks.values()) for (const o of c.objs) if (o) live++;
     for (const c of game.traffic.cars) if (c.active) live++;
     for (const t of game.trains.list) if (t.active) live += t.cars.length + t.loads.length;
