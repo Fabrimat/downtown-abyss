@@ -148,9 +148,11 @@
   width: fit-content;
   max-width: 100%;
   flex-wrap: wrap;
+  gap: var(--line);
   border: var(--line) solid var(--ink);
   border-radius: var(--corner);
-  background: var(--sheet);
+  /* The lines between the buttons, also when they stand in two rows. */
+  background: var(--ink);
   color: var(--ink);
 }
 
@@ -160,6 +162,7 @@
   place-items: center;
   width: var(--touch);
   height: var(--touch);
+  background: var(--sheet);
 }
 
 /* Underlined as well as filled. */
@@ -179,8 +182,11 @@
   text-align: center;
 }
 
-.choice .word + .word {
-  border-left: var(--line) solid var(--ink);
+/* Five do not fit side by side on a phone: three and two, and not one alone. */
+@media (max-width: 520px) {
+  .choice:has(.word:nth-child(5)) .word {
+    flex-basis: 30%;
+  }
 }
 
 /* Large cards. The chosen one is stamped: round, solid and a little crooked. */

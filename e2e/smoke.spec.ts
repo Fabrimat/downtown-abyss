@@ -446,7 +446,7 @@ for (const [name, size] of [
     await expect(worn).toContainText(picked);
     await page.getByRole('button', { name: t('pause.end') }).tap();
     await page.reload();
-    await page.getByRole('button', { name: t('page.mutations'), exact: true }).tap();
+    await page.locator('.files .dossier', { hasText: t('page.mutations') }).tap();
     await expect(page.locator('.count')).toHaveText(/^[123] /);
     // It lies under one of the tabs.
     let found = 0;
