@@ -358,7 +358,7 @@ export class Game {
     this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
     this.people.swimming.hulls = this.boats.list;
     this.people.swimming.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
-    this.ferries = new CarFerries(this.world, this.boats, (o) => this.people.startle(o));
+    this.ferries = new CarFerries(this.world, this.boats, this.people, this.traffic);
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
@@ -836,6 +836,7 @@ export class Game {
     guests.length = 0;
     if (this.field.rover.obj) guests.push(this.field.guest);
     for (const c of this.cycles.list) if (c.active) guests.push(c);
+    for (const m of this.ferries.boarding.movers) if (m.exit?.side === 0 && !m.ship) guests.push(m);
     // What has begun to fall, or flies over the roofs, is out of everybody's way.
     for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
   }

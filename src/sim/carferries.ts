@@ -10,8 +10,10 @@ import { ARCH, FLAT } from './archetypes';
 import { Boarding, SILL, tilt } from './boarding';
 import type { Boats } from './boats';
 import { Ferries, type Call, type Crossing } from './ferries';
+import type { People } from './people';
 import type { Berth, Route } from './plan/ferries';
 import { WATER } from './terrain';
+import type { Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
 
 const SHIP = ARCH.carferry;
@@ -65,6 +67,8 @@ export class Ship {
   /** The end that sails ahead: 1 or -1. */
   way = 1;
   waited = 0;
+  /** Has it come over the water, with everybody still aboard? */
+  full = false;
   /** The hole has it. */
   lost = false;
 
@@ -91,10 +95,11 @@ export class CarFerries {
   constructor(
     private readonly world: World,
     private readonly boats: Boats,
-    startle: (o: Obj) => unknown,
+    people: People,
+    traffic: Traffic,
   ) {
     this.timetable = new Ferries(world.seed);
-    this.boarding = new Boarding(world, startle);
+    this.boarding = new Boarding(world, people, traffic);
   }
 
   private readonly shut = (berth: number): boolean => this.timetable.closed(berth);

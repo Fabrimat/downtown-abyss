@@ -142,6 +142,7 @@ test.each([1, 2, 5])('city %i: cars and people go aboard one after the other, an
   const before = waiting(game, b);
   const last = new Map<Mover, [number, number, number]>();
   const went = { cars: 0, walkers: 0 };
+  const came = { cars: 0, walkers: 0 };
   const faults = new Set<string>();
   let sailed = false;
   const [one, two] = [new Box(), new Box()];
@@ -156,8 +157,14 @@ test.each([1, 2, 5])('city %i: cars and people go aboard one after the other, an
         if (Math.abs(h - y) > 5.2 * STEP) faults.add('jumps up or down');
         continue;
       }
-      // The only way to go is through the door of the ship.
       const u = (x - b.x) * b.dx + (z - b.z) * b.dz;
+      if (m.exit) {
+        // Out of the picture nobody has to go on to the road.
+        if (u > -64 && !game.world.hidden(x, z, 3, 2)) faults.add(`somebody from the ship is gone at ${u.toFixed(1)}`);
+        came[m.walks ? 'walkers' : 'cars']++;
+        continue;
+      }
+      // The only way to go is through the door of the ship.
       if (u < 12 || Math.abs(y - SILL) > 0.05) faults.add(`${m.obj.arch.key} is gone at ${u.toFixed(1)}`);
       if (s.berth !== b.id || s.ramp < 1) faults.add('goes aboard without a ramp');
       went[m.walks ? 'walkers' : 'cars']++;
@@ -177,6 +184,8 @@ test.each([1, 2, 5])('city %i: cars and people go aboard one after the other, an
   expect(sailed).toBe(true);
   expect(went.cars).toBeGreaterThan(5);
   expect(went.walkers).toBeGreaterThan(0);
+  expect(came.cars, 'cars ashore').toBeGreaterThan(0);
+  expect(came.walkers, 'people ashore').toBeGreaterThan(0);
   // In the picture nobody comes back, and out of it not before the ship is far enough away. Then everybody does.
   game.world.hidden = () => true;
   run(game, 2, () => {});
@@ -197,7 +206,7 @@ test.each([
 ] as const)('%s on the ramp fall when the %s is gone, and are not put back', { timeout: 120_000 }, (who, what) => {
   const { game, ship, b } = open(2, 45, 30, 45, 1);
   const { boarding } = game.ferries;
-  const up = (): Mover[] => boarding.movers.filter((m) => m.on && m.walks === (who === 'people') && m.obj.y > 0.5);
+  const up = (): Mover[] => boarding.movers.filter((m) => m.on && m.loan && m.walks === (who === 'people') && m.obj.y > 0.5);
   run(game, 130, () => up().length > 0);
   const on = up();
   expect(on.length).toBeGreaterThan(0);
@@ -220,10 +229,38 @@ test.each([
     }
   }
   for (const q of things) expect(q.y, `${q.key} above the ground or the water`).toBeLessThan(0.6);
-  expect(boarding.movers.filter((m) => m.on)).toEqual([]);
+  expect(boarding.movers.filter((m) => m.ship)).toEqual([]);
   game.world.hidden = () => true;
   run(game, 2, () => {});
-  for (const m of on) expect(game.world.lends(m.loan)).toBe(true);
+  for (const m of on) if (m.loan) expect(game.world.lends(m.loan)).toBe(true);
+});
+
+test.each([1, 2, 5])('city %i: those who came with the ship go ashore and on into the streets', { timeout: 180_000 }, (seed) => {
+  const { game, ship, b } = open(seed, 20, 30, 45, 1);
+  const { boarding } = game.ferries;
+  const came = new Map<Mover, Obj>();
+  const [one, two] = [new Box(), new Box()];
+  let worst = 0;
+  // All of the pier is in the picture, so everybody has to go all the way.
+  game.world.hidden = () => false;
+  // It may have to wait for a boat, both when it comes and when it goes.
+  for (let t = 0; t < 220 && (t < 110 || ship().berth === b.id); t += STEP) {
+    game.hole.x = b.x + b.dx * 30 + b.dz * 45;
+    game.hole.z = b.z + b.dz * 30 - b.dx * 45;
+    game.update(STEP, 0, 0);
+    for (const m of boarding.movers) {
+      if (!m.exit) continue;
+      came.set(m, m.obj);
+      if (!m.walks && !m.ship) worst = Math.max(worst, game.traffic.touching(cover(m.obj, one)));
+      for (const q of boarding.movers) if (q !== m && (!q.walks || !m.walks)) worst = Math.max(worst, depth(cover(m.obj, one), cover(q.obj, two)));
+    }
+  }
+  const all = [...came];
+  expect(all.filter(([m]) => !m.walks).length, 'cars').toBeGreaterThanOrEqual(2);
+  expect(all.filter(([m]) => m.walks).length, 'people').toBeGreaterThanOrEqual(3);
+  expect(boarding.movers.filter((m) => m.exit), 'still on their way').toEqual([]);
+  expect(worst).toBeLessThan(0.05);
+  expect(ship().berth, 'the ship sails all the same').not.toBe(b.id);
 });
 
 test('the hole takes a car on its way to the ship, and its place stays empty', { timeout: 120_000 }, () => {
@@ -232,25 +269,26 @@ test('the hole takes a car on its way to the ship, and its place stays empty', {
   const car = (): Mover | undefined => boarding.movers.find((m) => !m.walks && !m.on);
   run(game, 130, () => car() !== undefined);
   const m = car()!;
+  const loan = m.loan!;
   game.hole.x = m.obj.x;
   game.hole.z = m.obj.z;
   const before = game.counts.vehicles;
   for (let t = 0; t < 3; t += STEP) game.update(STEP, 0, 0);
   expect(game.counts.vehicles).toBeGreaterThan(before);
   expect(boarding.movers).not.toContain(m);
-  expect([...game.world.missing()].some(([cx, cz, bits]) => chunkKey(cx, cz) === m.loan.key && (bits[m.loan.index >> 3]! & (1 << (m.loan.index & 7))) !== 0)).toBe(true);
+  expect([...game.world.missing()].some(([cx, cz, bits]) => chunkKey(cx, cz) === loan.key && (bits[loan.index >> 3]! & (1 << (loan.index & 7))) !== 0)).toBe(true);
 });
 
 test('who goes aboard when nobody looks any more is not lost', { timeout: 120_000 }, () => {
   const { game, ship } = open(2, 45, 30, 45, 1);
   const { boarding } = game.ferries;
-  run(game, 130, () => boarding.movers.some((m) => m.on));
-  const on = boarding.movers.filter((m) => m.on);
+  run(game, 130, () => boarding.movers.some((m) => m.on && m.loan));
+  const on = boarding.movers.filter((m) => m.on).flatMap((m) => m.loan ?? []);
   game.world.hidden = () => true;
   run(game, 0.2, () => {}, 0.1, game.hole.x + 900);
   expect(ship()?.obj ?? null).toBeNull();
   const gone = [...game.world.missing()];
-  for (const { loan } of on) expect(gone.some(([cx, cz, bits]) => chunkKey(cx, cz) === loan.key && (bits[loan.index >> 3]! & (1 << (loan.index & 7))) !== 0)).toBe(false);
+  for (const loan of on) expect(gone.some(([cx, cz, bits]) => chunkKey(cx, cz) === loan.key && (bits[loan.index >> 3]! & (1 << (loan.index & 7))) !== 0)).toBe(false);
   expect(boarding.movers.filter((m) => m.on)).toEqual([]);
 });
 

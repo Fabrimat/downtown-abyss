@@ -213,6 +213,15 @@ export interface Guest {
   vz: number;
 }
 
+/** The end of a road, for those who come from where there is none: `s` metres from it, along the line (1) or against it (-1). */
+export interface Entry {
+  line: Line;
+  dir: number;
+  s: number;
+}
+/** Metres from a place to the end of its road, at most. */
+const ENTRY = 16;
+
 interface Thing extends Guest {
   box: Box;
   /** Who told us, or null for what just lies there. */
@@ -447,34 +456,12 @@ export class Traffic {
     if (from > 0.5 && !call && (env.x - px) * dx + (env.z - pz) * dz < 0 && !rng.chance(0.12)) return null;
     if (from > 0.5 && !world.hidden(px, pz, len / 2 + 1, arch.h * scale)) return null;
     if (!this.vacant(px, pz, dx, dz, len, wide, line)) return null;
-    c.active = true;
-    c.line = line;
-    c.dir = dir;
-    c.lane = lane;
-    c.s = s;
-    c.v = 5;
-    c.len = len;
-    c.wide = wide;
-    c.pass = c.over = false;
-    c.stuck = 0;
-    c.foe = null;
+    this.begin(c, line, dir, lane, s, len, wide);
     c.top = (key === 'bus' || key === 'truck' || key === 'scooter' ? 7.6 : 9.4) * rng.range(0.9, 1.1);
     c.duty = call?.duty ?? null;
-    c.aside = false;
-    c.side = c.gave = c.deaf = 0;
-    c.next = null;
-    c.turn = -1;
-    c.waited = c.queued = 0;
     c.hunter = hunter;
-    c.halt = null;
-    c.looked = false;
-    c.dwell = -1;
     c.route = route;
     c.leg = leg;
-    c.blind = c.quick = false;
-    c.doors = c.crash = c.jolt = c.spared = 0;
-    c.swing = c.held = c.blocked = c.faced = c.shock = c.honk = 0;
-    c.pull = c.traced = keep(c, line, lane);
     c.yaw = Math.atan2(dx, dz);
     c.obj = world.spawn(arch, 0, 0, c.yaw, scale, scale, scale, tint, State.Driven);
     c.obj.riders = call ? call.riders : key === 'bus' ? 3 + rng.int(12) : key === 'taxi' || (key !== 'mixer' && rng.chance(0.35)) ? 2 : 1;
@@ -485,6 +472,76 @@ export class Traffic {
       this.saddles.mount(c.obj, seatsOf(key) > 1 && rng.chance(PAIRS) ? 2 : 1);
     }
     return c;
+  }
+
+  /** A place in the traffic for somebody new, who drives and has nothing special to do. */
+  private begin(c: Car, line: Line, dir: number, lane: number, s: number, len: number, wide: number): void {
+    c.active = true;
+    c.line = line;
+    c.dir = dir;
+    c.lane = lane;
+    c.s = s;
+    c.v = 5;
+    c.top = 9.4;
+    c.len = len;
+    c.wide = wide;
+    c.pass = c.over = false;
+    c.stuck = 0;
+    c.foe = null;
+    c.duty = null;
+    c.aside = false;
+    c.side = c.gave = c.deaf = 0;
+    c.next = null;
+    c.turn = -1;
+    c.waited = c.queued = 0;
+    c.hunter = false;
+    c.halt = null;
+    c.looked = false;
+    c.dwell = -1;
+    c.route = null;
+    c.leg = -1;
+    c.blind = c.quick = false;
+    c.doors = c.crash = c.jolt = c.spared = 0;
+    c.swing = c.held = c.blocked = c.faced = c.shock = c.honk = 0;
+    c.pull = c.traced = keep(c, line, lane);
+  }
+
+  /** The road that ends close to a place, seen from its end, with room for a car of this length on it. */
+  entry(x: number, z: number, len: number): Entry | null {
+    let best: Entry | null = null;
+    let near = ENTRY;
+    for (const line of this.world.cutter.lines(x, z)) {
+      if (!ROADS[line.kind]) continue;
+      for (const dir of [1, -1]) {
+        const end = dir > 0 ? line.a : line.b;
+        const d = Math.hypot(end.x - x, end.z - z);
+        const s = this.clear(line, dir, false) + len / 2 + 1.5;
+        if (d >= near || roads(end) > 1 || s + len > line.length - this.clear(line, dir, true)) continue;
+        near = d;
+        best = { line, dir, s };
+      }
+    }
+    return best;
+  }
+
+  /** Where a car stands that comes in there, and which way it looks. */
+  lane(e: Entry, wide: number): [number, number, number, number] {
+    const at = laneAt(e.line, 0);
+    return ride(e.line, e.dir, e.s, at + Math.max(0, wide / 2 + MARGIN - at));
+  }
+
+  /** Somebody from outside the streets, who has come to that place at this pace, drives on in the traffic. False while there is no room. */
+  join(o: Obj, e: Entry, v: number): boolean {
+    const c = this.cars.find((k) => !k.active);
+    if (!c) return false;
+    cover(o, this.probe);
+    this.probe.hd += 1;
+    if (this.touching(this.probe) > 0) return false;
+    this.begin(c, e.line, e.dir, 0, e.s, o.arch.d * o.sz, o.arch.w * o.sx);
+    c.v = v;
+    c.obj = o;
+    this.place(c);
+    return true;
   }
 
   /** Is there room for a new car, with everybody around it far enough away to notice it? */

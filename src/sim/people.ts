@@ -296,6 +296,16 @@ export class People {
     return true;
   }
 
+  /** Somebody who comes from elsewhere walks on along this pavement, starting `s` metres from the beginning of the line. False when there are too many already. */
+  onward(o: Obj, line: Line, side: number, dir: number, s: number): boolean {
+    const w = this.slot();
+    if (!w) return false;
+    this.start(w, o);
+    w.speed = w.v = 1.5;
+    this.stroll(w, line, side, dir, s);
+    return true;
+  }
+
   /** Is there room for somebody to stand here? */
   private vacant(x: number, z: number): boolean {
     if (this.world.solids.hit(x, z, BODY)) return false;
