@@ -32,7 +32,7 @@ const FRONTS: Readonly<Partial<Record<ArchKey, readonly [out: number, from: numb
 const MOVES: Readonly<Partial<Record<ArchKey, number>>> = {
   tree: 13, pine: 13, poplar: 13, bigtree: 9, appletree: 5,
   rock: 5, log: 4, hedge: 3,
-  can: 1.5, bin: 0.8, planter: 1.2, bench: 0.8, lamp: 0.9, boxes: 1.5, bag: 1.5, barrel: 1.5, pots: 1.5, fishbox: 1.5, netrack: 2, table: 1.5, swing: 2, postbox: 0.8, bike: 0.8,
+  can: 1.5, cone: 0.9, bin: 0.8, planter: 1.2, bench: 0.8, lamp: 0.9, boxes: 1.5, bag: 1.5, barrel: 1.5, pots: 1.5, fishbox: 1.5, netrack: 2, table: 1.5, swing: 2, postbox: 0.8, bike: 0.8,
 };
 export const movable = (it: Item): boolean => it.arch.key in MOVES;
 /** Soft or flat: nobody minds what grows into them. */

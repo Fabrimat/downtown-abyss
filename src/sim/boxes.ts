@@ -30,6 +30,18 @@ export function cover(o: Obj, out: Box): Box {
   return out;
 }
 
+/** How far a circle around this place is in the box, in metres to the closest side. Nothing or less: it is not. */
+export function sunk(b: Box, x: number, z: number, r: number): number {
+  const dx = x - b.x;
+  const dz = z - b.z;
+  const f = dx * b.fx + dz * b.fz;
+  const front = b.hd + r - (f < 0 ? -f : f);
+  if (front <= 0) return front;
+  const s = dx * b.fz - dz * b.fx;
+  const side = b.hw + r - (s < 0 ? -s : s);
+  return front < side ? front : side;
+}
+
 /** How far two boxes are inside each other: the shortest way apart in metres, or 0 when they do not touch. */
 export function depth(a: Box, b: Box): number {
   const dx = b.x - a.x;

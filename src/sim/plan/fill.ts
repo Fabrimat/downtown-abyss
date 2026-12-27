@@ -692,8 +692,8 @@ export interface LineItems {
   stops: { item: number; side: number; s: number }[];
 }
 
-/** Metres from the kerb to the middle of a row of cones. */
-const CONES = 0.2;
+/** Metres from the kerb to the middle of a row of cones, on the pavement: cars pull over to the kerb. */
+const CONES = 0.3;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
 export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly { side: number; s: number; tint: number }[] = [], planned: (x: number, z: number) => boolean = () => false): LineItems {
@@ -829,9 +829,9 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const s = any();
       for (let k = 0; k < 4 && s + k * 1.3 < b; k++) {
         const n = drop('cone', s + k * 1.3, side * (l.half - 0.6), 0, 1);
-        // Along the kerb: further out they stand in the way of every van.
+        // Behind the kerb: on the asphalt they stand in the way of every van.
         const it = items[n];
-        const [x, z] = spot(s + k * 1.3, side * (l.half - CONES));
+        const [x, z] = spot(s + k * 1.3, side * (l.half + CONES));
         if (it) it.to = { x, z };
       }
     }

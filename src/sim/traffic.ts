@@ -44,6 +44,8 @@ const APART = 0.35;
 const NARROW = 0.1;
 /** How fast everybody brakes who sees it coming, in metres per second squared. */
 const SOFT = 7;
+/** Slower than this a car looks at the light again before it drives into a junction. */
+const CRAWL = 4;
 /** Metres between two looks along the way ahead, and metres that stay free in front of the bumper. */
 const LOOK = 1;
 const BUMPER = 0.8;
@@ -239,6 +241,13 @@ const MIX: readonly (readonly [ArchKey, number, readonly number[]])[] = [
 ];
 const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
 
+/** Things smaller than this are driven over. A fallen lamp is not. */
+const HINDERS = 0.6;
+/** And what is larger than this a car cannot push away. */
+const HEAVY = 2;
+/** Vehicles whose middles are further apart than this cannot touch. */
+const LONGEST = 24;
+
 export class Traffic {
   readonly cars: Car[] = [];
   /** Wanted number of ordinary cars. */
@@ -282,7 +291,12 @@ export class Traffic {
   update(dt: number, env: TrafficEnv): void {
     let alive = 0;
     this.filled = 0;
-    for (const o of this.world.strays) if (o.need >= 0.9 && o.arch.cat !== 'people' && this.world.cutter.onRoad(o.x, o.z, o.reach)) this.note(o);
+    for (const o of this.world.strays) {
+      if (o.need < HINDERS || o.arch.cat === 'people') continue;
+      // A fallen lamp has its foot on the pavement and its head on the road.
+      const lies = this.world.solids.of(o);
+      if (lies ? this.world.cutter.onRoad(lies.x, lies.z, Math.max(lies.hw, lies.hd)) : this.world.cutter.onRoad(o.x, o.z, o.reach)) this.note(o);
+    }
     this.littered = this.filled;
     for (const g of this.guests) this.note(g.obj, g);
     this.sirens.length = 0;
@@ -309,7 +323,9 @@ export class Traffic {
     t.from = from;
     t.vx = from?.vx ?? 0;
     t.vz = from?.vz ?? 0;
-    cover(o, t.box);
+    const lies = this.world.solids.of(o);
+    if (lies) Object.assign(t.box, { x: lies.x, z: lies.z, fx: lies.fx, fz: lies.fz, hw: lies.hw, hd: lies.hd });
+    else cover(o, t.box);
   }
 
   /** Fills the streets at the start of a run. */
@@ -749,8 +765,8 @@ export class Traffic {
     // It has moved sideways since it chose its way.
     if (c.turn < 0 && Math.abs(c.pull - c.traced) > 0.02) this.trace(c);
 
-    // Whoever cannot stop any more drives on, unless they stopped there for somebody on foot: the light may have changed.
-    const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && (j.signal || front <= stopAt + 0.6));
+    // Whoever cannot stop any more drives on, unless they stopped there for somebody on foot or crawl over the line: the light may have changed.
+    const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && (j.signal || front <= stopAt + 0.6)) || (j.signal && c.v < CRAWL && front + (c.v * c.v) / (2 * SOFT) <= enter);
     if (c.turn < 0 && !open && bound && front > stopAt - 34) {
       c.pass = this.mayEnter(c, j, env);
       if (!c.pass) {
@@ -906,14 +922,23 @@ export class Traffic {
       if (!c.active) continue;
       for (let k = this.littered; k < this.filled; k++) {
         const t = this.things[k]!;
+        if (t.vx * t.vx + t.vz * t.vz < BUMP * BUMP || depth(c.box, t.box) < DENT) continue;
         const v = Math.hypot(t.vx, t.vz);
-        if (v < BUMP || depth(c.box, t.box) < DENT) continue;
         if (this.hit(c, t, v)) break;
+      }
+      // What has fallen onto it, or right in front of it, is pushed off to the side.
+      for (let k = 0; k < this.littered; k++) {
+        const { obj, box } = this.things[k]!;
+        if (obj.state !== State.Still || obj.need > HEAVY || obj.arch.key === 'stake' || depth(c.box, box) < DENT) continue;
+        const s = this.rightOf(c, obj) ? 1 : -1;
+        this.shove(obj, c.box.fx - c.box.fz * s * 5, c.box.fz + c.box.fx * s * 5);
       }
       if (!c.active || c.spared > 0) continue;
       for (let b = a + 1; b < cars.length; b++) {
         const o = cars[b]!;
-        if (!o.active || o.spared > 0 || (c.crash > 0 && o.crash > 0)) continue;
+        const dx = o.box.x - c.box.x;
+        // Nearly all of them are far apart.
+        if (dx > LONGEST || dx < -LONGEST || !o.active || o.spared > 0 || (c.crash > 0 && o.crash > 0)) continue;
         if (depth(c.box, o.box) < DENT) continue;
         const v = Math.hypot(c.box.fx * c.v - o.box.fx * o.v, c.box.fz * c.v - o.box.fz * o.v);
         if (v < BUMP) continue;
