@@ -156,6 +156,43 @@ const rows = {
   trawler: ['Fishing boat', 'vehicles', 3.2, 5.6, 9.4],
   ferry: ['Ferry', 'vehicles', 6.8, 7.6, 21.0],
   freighter: ['Cargo ship', 'vehicles', 7.6, 11.0, 28.0],
+  // The port
+  gantry: ['Container crane', 'buildings', 11.0, 23.0, 22.0, S],
+  stacker: ['Container stacker', 'vehicles', 3.2, 4.4, 7.6],
+  mole: ['Breakwater', 'street', 9.0, 3.4, 12.4, { need: 5.4, solid: true }],
+  lighthouse: ['Lighthouse', 'buildings', 5.6, 19.0, 5.6, S],
+  beacon: ['Harbour light', 'street', 1.6, 5.4, 1.6, { need: 1.2 }],
+  ferryhall: ['Ferry terminal', 'buildings', 22.0, 8.5, 11.0, S],
+  linkspan: ['Ferry ramp', 'street', 7.0, 4.6, 9.0, S],
+  harbourmaster: ['Harbour office', 'buildings', 9.0, 13.0, 8.0, S],
+  bollard: ['Bollard', 'street', 0.6, 0.7, 0.6],
+  // Where the fish comes ashore
+  fishhall: ['Fish market', 'buildings', 18.0, 7.0, 10.0, S],
+  icehouse: ['Ice house', 'buildings', 5.4, 9.5, 5.4, S],
+  smokehouse: ['Smokehouse', 'buildings', 4.4, 6.6, 4.4, S],
+  fishhut: ['Fishing hut', 'buildings', 5.6, 5.4, 6.6, S],
+  stilthouse: ['House on stilts', 'buildings', 6.6, 7.6, 8.6, S],
+  netrack: ['Drying nets', 'street', 5.0, 2.3, 0.9, { need: 1.0 }],
+  nets: ['Heap of nets', 'street', 1.8, 0.8, 1.6],
+  pots: ['Lobster pots', 'street', 1.7, 1.2, 1.2],
+  fishbox: ['Fish boxes', 'street', 1.3, 1.0, 0.9, { worth: 1.5 }],
+  cradle: ['Boat on a cradle', 'vehicles', 2.8, 3.8, 6.8],
+  // The marina
+  pontoon: ['Pontoon', 'street', 2.2, 0.9, 12.0, S],
+  yacht: ['Yacht', 'vehicles', 3.3, 13.5, 11.0],
+  boatlift: ['Boat lift', 'street', 6.4, 7.2, 7.4, S],
+  // The beach
+  parasol: ['Parasol', 'street', 2.6, 2.6, 2.6, { need: 0.8 }],
+  towel: ['Beach towel', 'street', 1.0, 0.12, 2.0, { need: 0.6 }],
+  deckchair: ['Deck chair', 'street', 0.9, 1.0, 1.5],
+  beachhut: ['Beach hut', 'buildings', 2.6, 3.5, 2.8, S],
+  lifeguard: ['Lifeguard tower', 'buildings', 3.0, 5.0, 3.4, S],
+  beachbar: ['Beach bar', 'buildings', 6.4, 4.4, 5.0, S],
+  sandcastle: ['Sandcastle', 'street', 1.5, 1.0, 1.5, { worth: 1.5 }],
+  volleynet: ['Volleyball net', 'street', 9.0, 2.5, 0.4, { need: 1.6 }],
+  surfboards: ['Surfboards', 'street', 2.0, 2.4, 0.7],
+  beachball: ['Beach ball', 'street', 0.5, 0.5, 0.5],
+  driftwood: ['Driftwood', 'nature', 2.6, 0.7, 0.9],
   // Rail
   loco: ['Locomotive', 'rail', 2.8, 3.8, 12.0, { worth: 1.3 }],
   carriage: ['Train carriage', 'rail', 2.8, 3.6, 12.0, { worth: 1.2 }],
@@ -203,11 +240,11 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake']);
-const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale']);
+const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet']);
+const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
-export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender']);
+export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse']);
 export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);
 /** Flat enough for a boat to pass over. */
 export const FLAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['lilies', 'shoal']);
