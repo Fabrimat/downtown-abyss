@@ -51,7 +51,22 @@ async function play(page: Page): Promise<void> {
 /** Rules a program can check. What stands on the moving city cannot be measured, and tests/interface.test.ts has the colours. */
 async function rules(page: Page, where: string): Promise<string[]> {
   const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice']).disableRules(['region']).analyze();
-  return violations.map((v) => `${where}: ${v.id}, ${v.help}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`);
+  const out: string[] = [];
+  for (const v of violations) {
+    let targets = v.nodes.map((n) => n.target.join(' '));
+    // A form longer than the screen goes by under its button. What lies half under it is measured again in full sight.
+    if (v.id === 'target-size') {
+      const small: string[] = [];
+      for (const target of targets) {
+        await page.locator(target).evaluate((e) => e.scrollIntoView({ block: 'center' }));
+        const again = await new AxeBuilder({ page }).include(target).withRules(['target-size']).analyze();
+        if (again.violations.length) small.push(target);
+      }
+      targets = small;
+    }
+    if (targets.length) out.push(`${where}: ${v.id}, ${v.help}: ${targets.join(' | ')}`);
+  }
+  return out;
 }
 
 /** Goes once around with Tab. Everything has to be reached, be in sight and say what it is. */
