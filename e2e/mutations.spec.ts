@@ -1,5 +1,6 @@
 /** Pictures of what mutations look like, and of the cards, the collection and the pause list. Output goes to shots/. */
 import { expect, test, type Page } from '@playwright/test';
+import { t } from './words';
 import { places } from './places';
 
 interface Card {
@@ -81,7 +82,7 @@ const LANDED: Record<string, Pose & { at: string; mass: number }> = {
 
 async function open(page: Page, query: string): Promise<void> {
   await page.goto(`./?debug&nosw&fixed&seed=7${query}`);
-  await page.getByRole('button', { name: 'Open up' }).click();
+  await page.getByRole('button', { name: t('title.start') }).click();
   await page.waitForTimeout(300);
 }
 
@@ -237,12 +238,12 @@ for (const [mode, size, bigText] of [
     await page.goto('./?debug&nosw&fixed&seed=7&mass=300');
     const shot = (name: string): Promise<Buffer> => page.screenshot({ path: `shots/cards-${mode}-${name}.png` });
     await shot('title');
-    await page.getByRole('button', { name: 'Mutations', exact: true }).click();
+    await page.getByRole('button', { name: t('page.mutations'), exact: true }).click();
     await shot('collection');
     await page.locator('.screen').evaluate((s) => s.scrollTo(0, 1e6));
     await shot('collection-end');
-    await page.getByRole('button', { name: 'Back' }).click();
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('page.back') }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     await page.waitForTimeout(300);
     /** Drawing is slow here, so the cards may still be on their way after any fixed time. */
     const settled = async (): Promise<void> => {
@@ -279,7 +280,7 @@ for (const [mode, size, bigText] of [
     });
     await page.waitForTimeout(900);
     await shot('hud');
-    await page.getByRole('button', { name: 'Pause' }).click();
+    await page.getByRole('button', { name: t('hud.pause') }).click();
     await shot('paused');
     await page.locator('.screen').evaluate((s) => s.scrollTo(0, 1e6));
     await shot('paused-end');

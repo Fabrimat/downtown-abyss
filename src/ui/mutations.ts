@@ -1,26 +1,13 @@
-/** Signs and names for everything the abyss can turn into. */
-import type { Kind, Mutation, MutationId, Tier } from '../sim/mutations';
+/** Signs for everything the abyss can turn into. */
+import { t } from '../lang';
+import type { Mutation } from '../sim/mutations';
 import { el, icon } from './dom';
 import { svg } from './icons';
-
-export const KIND_NAME: Record<Kind, string> = {
-  move: 'Movement',
-  body: 'Shape',
-  gulp: 'Gulp',
-  taste: 'Appetite',
-  guard: 'Department',
-  chain: 'Chain',
-  dare: 'Risk',
-  place: 'Time and place',
-  odd: 'Oddity',
-};
-
-export const TIER_NAME: Record<Tier, string> = { 1: 'Common', 2: 'Unusual', 3: 'Rare', 4: 'Evolved' };
 
 const round = (x: number, y: number, rx: number, ry = rx): string => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0`;
 const dot = (x: number, y: number): string => `M${x} ${y}h.01`;
 
-const PATH: Record<MutationId | 'dessert' | 'bonus' | 'opinion', string> = {
+const PATH: Record<Mutation['id'], string> = {
   legs: 'M5 4v9l-2 4h7v-4L9 4M15 4v9l-2 4h7v-4l-1-9M3 20.500h7M13 20.500h7',
   ice: 'M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.500 4.500L12 7l2.500-2.500M9.500 19.500L12 17l2.500 2.500',
   runup: 'M3 7h8M3 12h14M3 17h8M14 6l6 6-6 6',
@@ -84,7 +71,7 @@ const EVOLVED = 'M12 3l2.600 5.800 6.200.6-4.700 4.200 1.400 6.200L12 16.500l-5.
 
 /** The sign of a mutation on a sticker. The shape of the sticker tells the tier, too. */
 export function sticker(m: Mutation, known = true): HTMLElement {
-  return icon(svg(`<path d="${known ? PATH[m.id as keyof typeof PATH] : UNKNOWN}"/>`), `icon sticker t${m.tier}${known ? '' : ' unknown'}`);
+  return icon(svg(`<path d="${known ? PATH[m.id] : UNKNOWN}"/>`), `icon sticker t${m.tier}${known ? '' : ' unknown'}`);
 }
 
 /** How rare it is: one to three pips, or a star, and always the word as well. */
@@ -93,5 +80,5 @@ export function rarity(m: Mutation): HTMLElement {
   pips.setAttribute('aria-hidden', 'true');
   if (m.tier === 4) pips.append(icon(svg(`<path d="${EVOLVED}"/>`)));
   else for (let k = 1; k <= 3; k++) pips.append(el('i', k <= m.tier ? 'on' : ''));
-  return el('span', 'rarity', pips, TIER_NAME[m.tier]);
+  return el('span', 'rarity', pips, t(`album.tier_${m.tier}`));
 }

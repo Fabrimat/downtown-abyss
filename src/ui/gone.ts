@@ -1,4 +1,5 @@
 /** What the player reads when there is no picture. It must work without the rest of the game. */
+import { t } from '../lang';
 import type { Trouble } from '../picture';
 import { el, onPress } from './dom';
 
@@ -20,22 +21,19 @@ function button(cls: string, label: string, run: () => void): HTMLButtonElement 
 
 function restart(phone: boolean): Node[] {
   const at = phone ? null : restartAddress(navigator.userAgent);
-  const how = phone
-    ? 'Close the browser completely, swipe it away from the list of open apps, and open it again. Loading the page again is not enough.'
-    : 'Close the browser completely, with all its windows, and open it again. Loading the page again is not enough.';
-  const out: Node[] = [el('p', '', how)];
+  const out: Node[] = [el('p', '', t(phone ? 'gone.restart_phone' : 'gone.restart'))];
   if (!at) return out;
   const said = el('span');
   said.setAttribute('role', 'status');
-  const copy = button('gone-copy', 'Copy', () => {
+  const copy = button('gone-copy', t('gone.copy'), () => {
     // Without a secure address there is no clipboard.
     const done = navigator.clipboard ? navigator.clipboard.writeText(at) : Promise.reject(new Error('no clipboard'));
     done.then(
-      () => (said.textContent = 'Copied'),
-      () => (said.textContent = 'Please type it'),
+      () => (said.textContent = t('gone.copied')),
+      () => (said.textContent = t('gone.by_hand')),
     );
   });
-  out.push(el('p', '', 'If that does not help, open this address in a new tab. It restarts the browser:'), el('p', 'gone-address', el('code', '', at), copy, said));
+  out.push(el('p', '', t('gone.address')), el('p', 'gone-address', el('code', '', at), copy, said));
   return out;
 }
 
@@ -47,21 +45,9 @@ function panel(title: string, ...kids: (Node | null)[]): HTMLElement {
 
 /** There is no picture at all, from the start. */
 export function noPicture(trouble: Trouble, phone: boolean, reason: string): HTMLElement {
-  const details = reason ? el('details', '', el('summary', '', 'What the browser says'), el('p', '', el('code', '', reason))) : null;
-  if (trouble === 'missing') {
-    return panel(
-      'This browser cannot draw the city',
-      el('p', '', 'The game needs WebGL 2, and this browser does not have it. Please update it, or try another one.'),
-      details,
-    );
-  }
-  return panel(
-    'The browser has switched off 3D graphics',
-    el('p', '', 'It can draw the city, but it does not at the moment. Browsers do that after a fault in the graphics.'),
-    ...restart(phone),
-    el('p', '', 'If it stays like this, look for hardware acceleration in the settings of the browser and turn it on. Your records are safe.'),
-    details,
-  );
+  const details = reason ? el('details', '', el('summary', '', t('gone.reason')), el('p', '', el('code', '', reason))) : null;
+  if (trouble === 'missing') return panel(t('gone.missing'), el('p', '', t('gone.missing_note')), details);
+  return panel(t('gone.off'), el('p', '', t('gone.off_note')), ...restart(phone), el('p', '', t('gone.off_more')), details);
 }
 
 /** The picture broke while the game was open. First it waits, then it says what to do. */
@@ -75,7 +61,7 @@ export class Lost {
   ) {}
 
   wait(): void {
-    this.show(panel('The picture is gone', el('p', '', 'The graphics card has stopped for a moment. The game waits for it.')));
+    this.show(panel(t('gone.wait'), el('p', '', t('gone.wait_note'))));
   }
 
   /**
@@ -83,22 +69,13 @@ export class Lost {
    * `before` whether this has happened before, and `next` what the player should know about the graphics.
    */
   giveUp(run: 'none' | 'kept' | 'unkept', before: boolean, next: 'simpler' | 'chosen' | null): void {
-    const tip = next === 'simpler' ? 'The game will begin with simpler graphics.' : next === 'chosen' ? 'If it happens again, choose a lower quality or Automatic in the settings.' : null;
-    const again = button('gone-again', 'Load again', this.again);
+    const again = button('gone-again', t('gone.again'), this.again);
     this.show(
       panel(
-        'The picture did not come back',
-        el(
-          'p',
-          '',
-          {
-            none: 'The graphics card has stopped working for this page. Your records are safe.',
-            kept: 'The graphics card has stopped working for this page. Your run is saved up to here. You can go on with it afterwards.',
-            unkept: 'The graphics card has stopped working for this page. This device had no room to save your run.',
-          }[run],
-        ),
+        t('gone.lost'),
+        el('p', '', t(`gone.lost_${run}`)),
         // After the second time in a row it is the browser that has to begin anew.
-        ...(before ? [...restart(this.phone), again] : [again, tip === null ? null : el('p', '', tip)]),
+        ...(before ? [...restart(this.phone), again] : [again, next === null ? null : el('p', '', t(next === 'simpler' ? 'gone.simpler' : 'gone.chosen'))]),
       ),
     );
     again.focus({ preventScroll: true });
