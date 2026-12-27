@@ -1,4 +1,4 @@
-/* global process, console, setTimeout, window, document, navigator, localStorage, getComputedStyle, innerWidth, innerHeight, AudioContext, WebSocket, fetch */
+/* global process, console, setTimeout, clearTimeout, window, document, navigator, localStorage, getComputedStyle, innerWidth, innerHeight, AudioContext, WebSocket, fetch */
 /**
  * Plays with the package on an Android that is already running, a phone or an emulator:
  * `node check.js first.apk second.apk pictures/`. The second package is the same game with a
@@ -15,7 +15,7 @@ const ACTIVITY = `${PKG}/io.github.fabrimat.abyss.MainActivity`;
 const LONG = 180_000;
 mkdirSync(folder, { recursive: true });
 
-const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1e8 }).trim();
+const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', maxBuffer: 1e8, timeout: 120_000 }).trim();
 const shell = (line) => adb('shell', line);
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 const picture = (name) => writeFileSync(join(folder, `${name}.png`), execFileSync('adb', ['exec-out', 'screencap', '-p'], { maxBuffer: 1e8 }));
@@ -75,10 +75,17 @@ async function direct() {
     waiting.get(id)?.(answer);
     waiting.delete(id);
   };
+  socket.onclose = () => console.log(`      connection closed, app ${shell(`pidof ${PKG} || true`) || 'gone'}, was ${pid}`);
+  /** An answer can get lost while the page loads again. */
   const send = (method, params = {}) =>
-    new Promise((done) => {
-      waiting.set(++last, done);
-      socket.send(JSON.stringify({ id: last, method, params }));
+    new Promise((done, fail) => {
+      const id = ++last;
+      const late = setTimeout(() => fail(new Error(`no answer to ${method}, connection ${socket.readyState}, app ${shell(`pidof ${PKG} || true`)}, was ${pid}`)), 30_000);
+      waiting.set(id, (answer) => {
+        clearTimeout(late);
+        done(answer);
+      });
+      socket.send(JSON.stringify({ id, method, params }));
     });
   /** With a touch, as far as the page knows. */
   const run = async (expression) => {
@@ -180,7 +187,9 @@ async function play() {
   await plain.send('Page.enable');
   await plain.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${listen})()` });
   await plain.send('Page.reload');
-  await until('the button to go on', () => plain.press('Continue').catch(() => false), LONG);
+  await wait(5000);
+  let why = '';
+  await until('the button to go on', () => plain.press('Continue').catch((e) => ((why = e.message), false)), LONG).finally(() => why && console.log(`      ${why}`));
   await wait(5000);
   await plain.press('Keep eating');
   await wait(5000);

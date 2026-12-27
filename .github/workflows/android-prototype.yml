@@ -71,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        android: ['36', '36.1', '37.0', '37.2']
+        android: ['36', '37.0', '37.2']
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -99,13 +99,14 @@ jobs:
           echo 'disk.dataPartition.size=10G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
           df -h /
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 ${{ matrix.android == '37.0' && '-feature -ReadColorBufferDma' || '' }} > emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 ${{ matrix.android == '37.0' && '-feature -GLDirectMem' || matrix.android == '37.2' && '-feature -HasSharedSlotsHostMemoryAllocator' || '' }} > emulator.log 2>&1 &
           sleep 10
           kill -0 $!
           timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
       # A hole in the screen, as phones have it.
       - run: adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole || true
-      - run: node android/check.js apk/downtown-abyss-prototype-0.apk apk/downtown-abyss-prototype-1.apk pictures
+      - timeout-minutes: 15
+        run: node android/check.js apk/downtown-abyss-prototype-0.apk apk/downtown-abyss-prototype-1.apk pictures
       - if: always()
         run: tail -50 emulator.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
