@@ -174,6 +174,11 @@ test.each([['small', START_RADIUS], ['middle', 4], ['large', 10]] as const)('a %
   table(`now, ${name}`, now);
   expect(mean(now).idle).toBeLessThan(mean(was).idle / 3);
   expect(mean(now).opened).toBeLessThan(mean(was).opened * 0.6);
+  // Openings that come back within a moment, per minute. Along a wall they would flicker.
+  expect(mean(now).flips).toBeLessThan(1);
+  // More than half of the ground around the hole is hidden only for moments.
+  expect(mean(now).lost).toBeLessThan(3);
+  expect(mean(now).hole).toBeLessThan(0.5);
 });
 
 test.each([2.5, 6])('a hole of %s m stays in sight as well', { timeout: 900_000 }, (r) => {

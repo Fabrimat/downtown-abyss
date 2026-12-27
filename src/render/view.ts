@@ -723,7 +723,7 @@ export class View {
   }
 
   private readonly port: Port = [0, 0, 0, 0];
-  readonly curtain = new Curtain((o) => this.stage.pools[o.arch.id]!.solid);
+  readonly curtain = new Curtain((o) => this.stage.base(o));
   private span = 60;
   private dist = 20;
   private lived = 0;
@@ -747,7 +747,7 @@ export class View {
     shared.uPort.value.fromArray(porthole(h.r, far, this.port));
     // Whatever covers the hole opens up.
     this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
-    this.curtain.update(game.world.chunks.values(), this.stage.land, this.v, h, dt);
+    this.curtain.update(this.stage.pools, this.stage.land, this.v, h, dt);
     const { panes } = this.curtain;
     shared.uPanes.value = panes.length;
     panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open));

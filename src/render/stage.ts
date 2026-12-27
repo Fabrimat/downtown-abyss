@@ -23,7 +23,7 @@ import { spoken, t } from '../lang';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
 import type { Chunk, Obj, Stage } from '../sim/world';
 import { buildModel, type Parts } from './geometry';
-import { bulkOf, type Solid } from './curtain';
+import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
@@ -156,7 +156,7 @@ class Pool {
     private readonly material: Material,
     private readonly shadow: Material,
     private readonly parent: Group,
-    private readonly veil: Veil,
+    readonly veil: Veil,
     private capacity = 32,
   ) {
     this.ghost = arch.cat === 'people' || LOST.has(arch.key);
@@ -166,10 +166,10 @@ class Pool {
     this.mesh = this.make(capacity);
   }
 
-  private known: Solid | null = null;
-  /** What it can hide. Most kinds never come between the camera and the hole, so it is only measured when asked for. */
-  get solid(): Solid {
-    return (this.known ??= { veil: this.veil, bulk: bulkOf(this.geometry.getAttribute('position').array) });
+  private solid: Bulk | null = null;
+  /** Most kinds never come between the camera and the hole, so it is only measured when asked for. */
+  get bulk(): Bulk {
+    return (this.solid ??= bulkOf(this.geometry.getAttribute('position').array));
   }
 
   wear(bare: boolean, leaves: boolean): void {
@@ -541,6 +541,12 @@ export class CityStage implements Stage {
     this.decals = new Decals(6144, flat);
     this.bent = new Decals(1024, flat, 5, BENT);
     this.group.add(this.decals.mesh, this.bent.mesh, this.folk.group);
+  }
+
+  /** The height at which a thing is drawn, with its foundation on a slope. */
+  base(o: Obj): number {
+    settle(o, this.land);
+    return seat.y + o.y;
   }
 
   begin(land: Terrain): void {
