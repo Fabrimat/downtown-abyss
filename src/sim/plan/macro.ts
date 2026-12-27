@@ -8,8 +8,9 @@
  * also once. So nothing can cross anywhere it was not meant to, and each link can be worked
  * out alone, from its two ends, in any order.
  */
-import { hash, hash01 } from '../../core/rng';
+import { hash, hash01, Rng } from '../../core/rng';
 import { clamp, smoothstep } from '../../core/math';
+import { FERRY, Ferries, LANDING, type Berth, type Jetty, type Pier, type Route } from './ferries';
 import type { Profile } from './profile';
 import { along, away, curve, dist, join, lengthOf, tightest, type Pts } from './shape';
 
@@ -40,8 +41,8 @@ export interface Site {
 /** Something at a fixed place along a link. */
 export interface Slot {
   s: number;
-  /** street: a side street may join. rail: the railway crosses. bank: a road along water joins. river, coast: water. */
-  what: 'street' | 'rail' | 'bank' | 'river' | 'coast';
+  /** street: a side street may join. rail: the railway crosses. bank: a road along water joins. river, coast: water. gate: the road along the land side of a terminal. */
+  what: 'street' | 'rail' | 'bank' | 'river' | 'coast' | 'gate';
 }
 
 export interface Link {
@@ -70,6 +71,10 @@ export interface Link {
   coast: number;
   /** A big harbour lies where the coast crosses. */
   port: boolean;
+  /** With a container terminal, and a siding that leads there from site a. */
+  large: boolean;
+  /** On which side along the quay of the harbour the containers are: 1 or -1. The ferry is on the other. */
+  hand: 1 | -1;
   slots: Slot[];
 }
 
@@ -83,7 +88,19 @@ export interface Quay {
   uz: number;
   vx: number;
   vz: number;
+  /** On which side along it a container terminal lies: 1 or -1, or 0 without one. */
+  large: -1 | 0 | 1;
+  /** On which side the containers are in any case. */
+  hand: 1 | -1;
+  /** The pier of the ferry, on the other side of a harbour or alone on a landing. */
+  jetty: Jetty;
 }
+
+/**
+ * The ground of a container terminal: length of its quay, metres from there to the road along its land side, and to
+ * the middle of its siding, and where along the quay the railway turns into it.
+ */
+export const TERMINAL = { quay: 400, deep: 248, siding: 166, rail: RAIL_OFF } as const;
 
 export interface Massif {
   x: number;
@@ -139,20 +156,41 @@ const HOPS = 5;
 const BEND = 0.62;
 const WAVE = 5;
 
+/** Railways with no more links than this are lonely, and look for a way of so many links to a larger one. */
+const PIECE = 60;
+const DETOUR = 7;
+
+/** Railways that hang together, and the links that connect them with the network, once somebody asked: null if nothing leads there. */
+interface Piece {
+  readonly large: boolean;
+  readonly sites: readonly [number, number][];
+  links?: ReadonlySet<number> | null;
+}
+
+const NETWORK: Piece = { large: true, sites: [], links: new Set() };
+
+/** A site as a number, and a link, which is known by its site in the north or the west. */
+const key = (i: number, j: number): number => (i + 1048576) * 2097152 + (j + 1048576);
+const name = (i: number, j: number, south: boolean): number => key(i, j) * 2 + (south ? 1 : 0);
+/** The link that leaves a site to one of the four sides. */
+const edge = (i: number, j: number, d: number): [i: number, j: number, south: boolean] => (d === 0 ? [i, j, false] : d === 1 ? [i, j, true] : d === 2 ? [i - 1, j, false] : [i, j - 1, true]);
+
 /** Remembers the latest results. */
 class Memo<T> {
   private readonly map = new Map<number, T>();
 
   constructor(private readonly size: number) {}
 
-  get(i: number, j: number, make: () => T): T {
-    const k = (i + 1048576) * 2097152 + (j + 1048576);
-    let v = this.map.get(k);
-    if (v === undefined) {
-      v = make();
-      if (this.map.size >= this.size) this.map.delete(this.map.keys().next().value!);
-      this.map.set(k, v);
-    }
+  get(i: number, j: number): T | undefined;
+  get(i: number, j: number, make: () => T): T;
+  get(i: number, j: number, make?: () => T): T | undefined {
+    const v = this.map.get(key(i, j));
+    return v === undefined && make ? this.put(i, j, make()) : v;
+  }
+
+  put(i: number, j: number, v: T): T {
+    if (this.map.size >= this.size) this.map.delete(this.map.keys().next().value!);
+    this.map.set(key(i, j), v);
     return v;
   }
 }
@@ -161,7 +199,10 @@ export class Macro {
   private readonly sites = new Memo<Site>(900);
   private readonly spots = new Memo<[number, number]>(1200);
   private readonly links = [new Memo<Link>(300), new Memo<Link>(300)] as const;
-  private readonly rails = [new Memo<boolean>(900), new Memo<boolean>(900)] as const;
+  private readonly rails = [new Memo<boolean>(1500), new Memo<boolean>(1500)] as const;
+  private readonly ships = [new Memo<boolean>(900), new Memo<boolean>(900)] as const;
+  private readonly ferries = new Ferries(this);
+  private readonly pieces =new Memo<Piece | null>(1500);
   private readonly flows = new Memo<Flow>(900);
   private readonly sources = new Memo<number>(900);
   private readonly hubs = new Memo<Hub>(600);
@@ -328,14 +369,107 @@ export class Macro {
     return trunk || hash01(this.seed, i, j, south ? 552 : 551) < 0.16;
   }
 
-  /** Is there a railway beside a link, as far as the land allows it? */
-  private laid(i: number, j: number, south: boolean): boolean {
+  /** Does the land allow a railway beside a link? */
+  private free(i: number, j: number, south: boolean): boolean {
     return this.rails[south ? 1 : 0].get(i, j, () => {
-      if (!this.railway(i, j, south)) return false;
       const a = this.site(i, j);
       const b = south ? this.site(i, j + 1) : this.site(i + 1, j);
       return !a.sea && !b.sea && this.roomy(this.railPath({ a, b, south }), this.way(a, b, south));
     });
+  }
+
+  /** Is there a railway beside a link, as far as the land allows it? */
+  private laid(i: number, j: number, south: boolean): boolean {
+    return this.railway(i, j, south) && this.free(i, j, south);
+  }
+
+  /** And if it does not end in the middle of nowhere? */
+  private kept(i: number, j: number, south: boolean): boolean {
+    return this.laid(i, j, south) && !this.pointless(i, j) && !this.pointless(south ? i : i + 1, south ? j + 1 : j);
+  }
+
+  /**
+   * The railways that hang together with those of a site. Sea and hills leave short pieces alone, and such a
+   * piece is small enough to look at as a whole: whoever asks, from any of its sites, gets the same one. It is
+   * connected with the network by the shortest way that the land allows, or not built at all.
+   */
+  private piece(i: number, j: number): Piece | null {
+    const known = this.pieces.get(i, j);
+    if (known !== undefined) return known;
+    const sites: [number, number][] = [[i, j]];
+    const seen = new Set([key(i, j)]);
+    let ways = 0;
+    for (let k = 0; k < sites.length && ways <= PIECE * 2; k++) {
+      const [x, z] = sites[k]!;
+      for (let d = 0; d < 4; d++) {
+        if (!this.kept(...edge(x, z, d))) continue;
+        ways++;
+        const a = x + DI[d]!;
+        const b = z + DJ[d]!;
+        if (seen.has(key(a, b))) continue;
+        seen.add(key(a, b));
+        sites.push([a, b]);
+      }
+    }
+    if (ways === 0) return this.pieces.put(i, j, null);
+    // Each link was counted from both of its ends.
+    if (ways > PIECE * 2) {
+      for (const [x, z] of sites) this.pieces.put(x, z, NETWORK);
+      return NETWORK;
+    }
+    const piece: Piece = { large: false, sites };
+    for (const [x, z] of sites) this.pieces.put(x, z, piece);
+    return piece;
+  }
+
+  /** What connects a piece with the network. */
+  private tie(piece: Piece): ReadonlySet<number> | null {
+    if (piece.links === undefined) piece.links = this.join(piece.sites);
+    return piece.links;
+  }
+
+  /** The shortest way from a lonely piece to the network, link by link. Null if there is none. */
+  private join(sites: readonly [number, number][]): Set<number> | null {
+    // In the same order from wherever somebody asks.
+    let last = [...sites].sort((p, q) => p[1] - q[1] || p[0] - q[0]);
+    const from = new Map<number, [number, number, number] | null>();
+    for (const [x, z] of last) from.set(key(x, z), null);
+    for (let step = 0; step < DETOUR && last.length > 0; step++) {
+      const next: [number, number][] = [];
+      for (const [x, z] of last) {
+        for (let d = 0; d < 4; d++) {
+          const a = x + DI[d]!;
+          const b = z + DJ[d]!;
+          if (from.has(key(a, b)) || !this.free(...edge(x, z, d))) continue;
+          from.set(key(a, b), [x, z, d]);
+          if (!this.piece(a, b)?.large) {
+            next.push([a, b]);
+            continue;
+          }
+          const links = new Set<number>();
+          for (let at = from.get(key(a, b)); at; at = from.get(key(at[0], at[1]))) links.add(name(...edge(at[0], at[1], at[2])));
+          return links;
+        }
+      }
+      last = next;
+    }
+    return null;
+  }
+
+  /** Is there a railway beside a link, now that all of them belong to one network? */
+  private connected(i: number, j: number, south: boolean): boolean {
+    if (this.kept(i, j, south)) return this.tie(this.piece(i, j)!) !== null;
+    if (!this.free(i, j, south)) return false;
+    // Or a lonely piece somewhere around needs it.
+    const me = name(i, j, south);
+    for (let b = -DETOUR; b <= DETOUR; b++) {
+      for (let a = -DETOUR; a <= DETOUR; a++) {
+        if (Math.abs(a) + Math.abs(b) > DETOUR) continue;
+        const piece = this.piece(i + a, j + b);
+        if (piece && this.tie(piece)?.has(me)) return true;
+      }
+    }
+    return false;
   }
 
   /** Would a railway end at this site, in a place too small for that? */
@@ -353,9 +487,16 @@ export class Macro {
 
   /** Only where a railway can keep clear of its road and bend gently. */
   private roomy(path: Pts, road: Pts): boolean {
-    let clear = tightest(path) > 95;
-    for (let k = 0; k < path.length && clear; k += 2) clear = away(road, path[k]!, path[k + 1]!) > RAIL_OFF * 0.6;
-    return clear;
+    if (tightest(path) <= 95) return false;
+    // Whoever is far away cannot be close a few steps further on, so most points need no look.
+    let spare = 0;
+    for (let k = 0; k < path.length; k += 2) {
+      if (k > 0) spare -= dist(path[k - 2]!, path[k - 1]!, path[k]!, path[k + 1]!);
+      if (spare > 0.01) continue;
+      spare = away(road, path[k]!, path[k + 1]!) - RAIL_OFF * 0.6;
+      if (spare <= 0) return false;
+    }
+    return true;
   }
 
   link(i: number, j: number, south: boolean): Link {
@@ -425,7 +566,9 @@ export class Macro {
         width = Math.min(30, 11 + 4.5 * n);
       }
     }
-    const coast = a.sea === b.sea ? -1 : length * (a.sea ? 0.5 + 0.1 * r01(0) : 0.4 + 0.1 * r01(0));
+    const large = this.shipping(i, j, south);
+    // A terminal needs land behind it.
+    const coast = a.sea === b.sea ? -1 : length * (large ? 0.52 + 0.04 * r01(0) : a.sea ? 0.5 + 0.1 * r01(0) : 0.4 + 0.1 * r01(0));
     const link: Link = {
       i,
       j,
@@ -437,13 +580,15 @@ export class Macro {
       road: !a.sea || !b.sea,
       quiet: both && Math.max(a.pop, b.pop) < 0.42 && r01(1) < 0.4,
       avenue: Math.min(a.pop, b.pop) > 0.5,
-      rail: both && this.laid(i, j, south) && !this.pointless(i, j) && !this.pointless(south ? i : i + 1, south ? j + 1 : j),
+      rail: both && this.connected(i, j, south),
       beside: false,
       river,
       width,
       forward,
       coast,
-      port: coast >= 0 && this.harboured(a.sea ? b : a, a.sea ? a : b, i, j, layer),
+      port: this.seaport(i, j, south),
+      large,
+      hand: large ? (south ? -1 : 1) : new Rng(hash(this.seed, name(i, j, south) % 4294967296, Math.floor(name(i, j, south) / 4294967296), 960)).chance(0.5) ? 1 : -1,
       slots: [],
     };
     if (both) link.beside = this.roomy(this.railPath(link), pts);
@@ -451,10 +596,65 @@ export class Macro {
     return link;
   }
 
+  /** Is there a big harbour at this link? */
+  seaport(i: number, j: number, south: boolean): boolean {
+    const a = this.site(i, j);
+    const b = south ? this.site(i, j + 1) : this.site(i + 1, j);
+    if (a.sea === b.sea) return false;
+    return this.harboured(a.sea ? b : a, a.sea ? a : b, i, j, south ? 561 : 560) || this.shipping(i, j, south);
+  }
+
+  /** Does no river end in this face? */
+  calm(i: number, j: number): boolean {
+    const f = this.flow(i, j);
+    if (f.lake || (f.down >= 0 && this.upstream(i, j, HOPS) > 0)) return false;
+    for (let d = 0; d < 4; d++) {
+      const g = this.flow(i + DI[d]!, j + DJ[d]!);
+      if (!g.lake && g.down === (d + 2) % 4 && this.upstream(i + DI[d]!, j + DJ[d]!, HOPS) > 0) return false;
+    }
+    return true;
+  }
+
+  /** The ferry pier at a link, in a harbour or alone. */
+  pier(l: Link): Pier | null {
+    return l.coast < 0 ? null : this.ferries.pier(l.i, l.j, l.south);
+  }
+
+  /** Where ferries land around a place. */
+  berths(x: number, z: number): Berth[] {
+    return this.ferries.berths(...this.nearest(x, z), 2);
+  }
+
+  /** The ways of ferries that may pass around a place, with their berths at both ends. */
+  routes(x: number, z: number): Route[] {
+    return this.ferries.routes(...this.nearest(x, z));
+  }
+
   /** Big towns by the sea have a harbour, and the first town always does. */
   private harboured(land: Site, sea: Site, i: number, j: number, layer: number): boolean {
     if (land.i >= 0 && land.i <= 1 && land.j >= 0 && land.j <= 1) return land.pop === 1 && [land.i + DI[this.seaward]!, land.j + DJ[this.seaward]!].join() === [sea.i, sea.j].join();
     return land.pop > 0.5 && hash01(this.seed, i, j, layer + 7) < 0.25;
+  }
+
+  /**
+   * Is there a container terminal where the coast crosses this link? It lies on the side of the link where railways
+   * run, and its siding begins at the junction of the site, so there have to be railways that meet or pass there.
+   * The harbour of the first town stays as everybody knows it.
+   */
+  private shipping(i: number, j: number, south: boolean): boolean {
+    return this.ships[south ? 1 : 0].get(i, j, () => this.deepwater(i, j, south));
+  }
+
+  private deepwater(i: number, j: number, south: boolean): boolean {
+    const land = this.site(i, j);
+    const at = (a: number, b: number): boolean => this.site(a, b).sea;
+    if (land.sea || land.pop < 0.12 || !at(south ? i : i + 1, south ? j + 1 : j) || (i >= 0 && i <= 1 && j >= 0 && j <= 1)) return false;
+    // One for each town, because both would need the same ground, and none on a tip of land or where a river comes to the sea.
+    if ((south && at(i + 1, j)) || this.wet(i, j) > 2 || !this.calm(i, j)) return false;
+    if (lengthOf(this.way(land, south ? this.site(i, j + 1) : this.site(i + 1, j), south)) * 0.52 < TERMINAL.deep + 220) return false;
+    let n = 0;
+    for (let d = 0; d < 4; d++) if (d !== (south ? 1 : 0) && this.connected(...edge(i, j, d))) n++;
+    return n > 1;
   }
 
   /** Metres to the closest big harbour, if there is one around. */
@@ -473,16 +673,42 @@ export class Macro {
         for (const south of [false, true]) {
           const l = this.link(i, j, south);
           if (!l.port) continue;
-          const [px, pz, dx, dz] = along(l.pts, l.coast);
+          const [px, pz] = along(l.pts, l.coast);
           const d = dist(x, z, px, pz);
           if (d >= best) continue;
           best = d;
-          const f = l.a.sea ? -1 : 1;
-          at = { id: ((i + 1048576) * 2097152 + j + 1048576) * 2 + (south ? 1 : 0), x: px, z: pz, ux: -dz, uz: dx, vx: dx * f, vz: dz * f };
+          at = this.front(l, l.hand, FERRY);
         }
       }
     }
     return at;
+  }
+
+  /** The closest landing of a ferry outside of the harbours, if there is one around, seen like a quay. */
+  jetty(x: number, z: number): Quay | null {
+    const [gi, gj] = this.nearest(x, z);
+    let best = Infinity;
+    let at: Quay | null = null;
+    for (let j = gj - 1; j <= gj + 1; j++) {
+      for (let i = gi - 1; i <= gi + 1; i++) {
+        for (const south of [false, true]) {
+          const p = this.ferries.pier(i, j, south);
+          if (p?.jetty !== LANDING) continue;
+          const [px, pz] = along(p.link.pts, p.link.coast);
+          const d = dist(x, z, px, pz);
+          if (d >= best) continue;
+          best = d;
+          at = this.front(p.link, p.side === 1 ? -1 : 1, LANDING);
+        }
+      }
+    }
+    return at;
+  }
+
+  private front(l: Link, hand: 1 | -1, jetty: Jetty): Quay {
+    const [x, z, dx, dz] = along(l.pts, l.coast);
+    const f = l.a.sea ? -1 : 1;
+    return { id: name(l.i, l.j, l.south), x, z, ux: -dz, uz: dx, vx: dx * f, vz: dz * f, large: l.large ? hand : 0, hand, jetty };
   }
 
   /** Metres to the closest place where the coast crosses the way from a site to the next, harbour or not. */
@@ -513,6 +739,7 @@ export class Macro {
       fixed.push({ s: l.river - bank, what: 'bank' }, { s: l.river, what: 'river' }, { s: l.river + bank, what: 'bank' });
     }
     if (l.coast >= 0) fixed.push({ s: l.coast + (l.a.sea ? 40 : -40), what: 'bank' }, { s: l.coast, what: 'coast' });
+    if (l.large) fixed.push({ s: l.coast - TERMINAL.deep, what: 'gate' });
     const lo = l.a.sea ? l.coast : 0;
     const hi = l.b.sea ? l.coast : length;
     const n = Math.round((hi - lo) / 72);
@@ -534,7 +761,11 @@ export class Macro {
     return this.hubs.get(i, j, () => {
       const s = this.site(i, j);
       const [x, z] = this.junction(s);
-      const arms = [this.link(i, j, false).rail, this.link(i, j, true).rail, this.link(i - 1, j, false).rail, this.link(i, j - 1, true).rail];
+      // The siding of a terminal is a railway as well.
+      const arms = [0, 1, 2, 3].map((d) => {
+        const l = this.link(...edge(i, j, d));
+        return l.rail || l.large;
+      });
       const count = arms.filter(Boolean).length;
       const curves: [number, number][] = [];
       if (count === 4) {

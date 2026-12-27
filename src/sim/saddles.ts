@@ -6,7 +6,7 @@ import type { Rng } from '../core/rng';
 import { hash } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import { Act, AID, HOLD, JOB, ageOf, type Role } from './folk';
-import type { People } from './people';
+import { ALIT, type People } from './people';
 import { State, type Obj, type World } from './world';
 
 interface Seat {
@@ -104,16 +104,18 @@ export class Saddles {
     p.act = Act.Free;
   }
 
-  /** The vehicle falls over or is gone. Fast, they fly on for a bit. Slow, they let go of it and run. */
-  spill(o: Obj, vx: number, vz: number): void {
+  /** The vehicle falls over or is gone. Fast, they fly on for a bit. Slow, they get off and run, or walk away when they are `calm`. */
+  spill(o: Obj, vx: number, vz: number, calm = false): void {
     const v = Math.hypot(vx, vz);
     for (let k = this.riders.length - 1; k >= 0; k--) {
       const p = this.riders[k]!;
       if (p.carrier !== o) continue;
       this.leave(p);
-      const w = this.people?.startle(p);
+      const w = this.people?.startle(p, true, calm);
       if (!w) this.world.destroy(p);
       else if (v > THROWN) this.people!.knock(w, vx / v, vz / v, v);
+      // Whoever drives behind them has seen it.
+      else w.alit = ALIT;
     }
   }
 

@@ -9,6 +9,7 @@ import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLam
 import { PORT } from '../sim/lens';
 import { LAYERS } from '../sim/plan/ground';
 import { NODE, WATER } from '../sim/terrain';
+import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
@@ -37,8 +38,11 @@ export const shared = {
   uEye: { value: new Vector3() },
   /** Direction from the camera to the hole, and how far that is. */
   uSight: { value: new Vector4(0, -1, 0, 1) },
-  /** Radius of the porthole at the camera, where it is clear and where it ends, and the same at the hole. */
-  uPort: { value: new Vector4() },
+  /** See `Port` in lens.ts. */
+  uPort: { value: new Vector2() },
+  /** Things that open up in front of the hole, see curtain.ts: where they stand (x, z), how far they are open and how far they are left out altogether. */
+  uPane: { value: Array.from({ length: MOST }, () => new Vector4()) },
+  uPanes: { value: 0 },
   /** Drift of the clouds (x, z), height of the hole, and how far up a mountain it is (0 to 1). */
   uAir: { value: new Vector4() },
   uAbyss: { value: new Color(0x1a1030) },
@@ -191,6 +195,41 @@ function patch(m: Material, key: string, vertexHead: string, vertexBody: string,
   m.customProgramCacheKey = () => key;
 }
 
+/**
+ * What is left out of a thing so that the hole can be seen. `cutShare` says how much of a place is
+ * gone, 0 to 1 with soft edges: by the porthole in whatever covers the hole, see curtain.ts and PORT
+ * in lens.ts, right in front of the camera, and at the foot of what stands over the hole and is too
+ * big to fall. Things that are falling in stay whole. `sieve` turns the share into dots.
+ */
+const CUT = /* glsl */ `
+// Ordered dots in blocks of eight by eight pixels: 1/128 to 127/128, all of them the same number of times.
+float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
+float sieve(vec2 p){ return sieve2(p * .25) * .0625 + sieve2(p * .5) * .25 + sieve2(p) + .0078125; }
+float cutShare(){
+  float r = uHole.z, share = 0.;
+  if (uCutaway > .5 && vHigh > ${P.above}) {
+    vec3 rel = vWPos - uEye;
+    float t = dot(rel, uSight.xyz), clearance = uSight.w - r * ${P.low} - ${P.floor} - t;
+    if (vUpright > .5 && vOpen > 0. && t > 0. && clearance > 0.) {
+      // Narrow things such as trees are often the next bite, and only become a screen.
+      float wide = vSee.z < ${P.narrow} ? smoothstep(${P.longFrom}, ${P.longTo}, vSee.y / r) : 1.;
+      float core = r * ${P.core} + ${P.rim}, d = length(rel - uSight.xyz * t);
+      // As large in the picture at any height as it is around the hole.
+      vec2 w = mix(vec2(core, core + ${P.brink}), uPort, wide) * t / uSight.w;
+      share = vOpen * (1. - smoothstep(w.x, w.y, d)) * smoothstep(0., ${P.soft}, clearance) * mix(${P.screen}, 1., wide);
+    }
+    vec2 room = mix(vec2(${P.clear}, ${P.whole}), vec2(${P.past}, ${P.beyond}), vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
+    share = max(share, max(vGone, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w)));
+  }
+  // What an open house stands on is too low to be cut with the rest, and would lie around the hole like a lid.
+  if (uCutaway > .5 && vUpright > .5 && vSee.z >= ${P.narrow} && vHigh > .02 && vHigh <= ${P.above})
+    share = max(vOpen, vGone) * (1. - smoothstep(uPort.x, uPort.y, length(vWPos.xz - uHole.xy)));
+  if (vUpright > .5 && r < vSee.y && vHigh > .02 && vHigh < r * 1.1 + 1.)
+    share = max(share, (1. - smoothstep(.97, 1.03, length(vWPos.xz - uHole.xy) / r)) * (r > vSee.z ? .5 : 1.));
+  return share;
+}
+`;
+
 /** Buildings, vehicles, people, trees: every instanced object. */
 export function cityMaterial(): MeshLambertMaterial {
   // Boxes have no underside. With their backs alone, light would fall through every ledge and draw thin lines into the shadows.
@@ -208,8 +247,12 @@ ${FUNNEL}
 ${SNOW_AT}
 ${SHAPE_HEAD}
 ${TINT}
+uniform vec4 uPane[${MOST}];
+uniform int uPanes;
 flat varying float vSnow;
 flat varying vec3 vSee;
+flat varying float vOpen;
+flat varying float vGone;
 varying vec3 vWPos;
 varying float vHigh;
 varying vec3 vFacade;
@@ -220,6 +263,7 @@ flat varying float vUpright;
     /* glsl */ `
 {
   vUpright = 0.;
+  vOpen = vGone = 0.;
   vec4 w = vec4(transformed, 1.);
   vec3 scl = vec3(1.);
   #ifdef USE_INSTANCING
@@ -228,6 +272,13 @@ flat varying float vUpright;
     // 0 fallen or falling, 1 standing, 2 standing on a foundation.
     vUpright = aLand.w < 0. ? 0. : aLand.w > 0. ? 2. : 1.;
     vHigh = w.y - floated - aLand.x - dot(aLand.yz, w.xz - instanceMatrix[3].xz);
+    for (int i = 0; i < uPanes; i++) {
+      vec2 off = instanceMatrix[3].xz - uPane[i].xy;
+      if (dot(off, off) < .0004) {
+        vOpen = uPane[i].z;
+        vGone = uPane[i].w;
+      }
+    }
   #endif
   vWPos = (modelMatrix * w).xyz;
   #ifndef USE_INSTANCING
@@ -282,53 +333,28 @@ uniform float uTime;
 uniform float uCutaway;
 uniform vec3 uEye;
 uniform vec4 uSight;
-uniform vec4 uPort;
-// Ordered dither in blocks of four by four pixels: 1/32 to 31/32, all of them the same number of times.
-float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
-float sieve(vec2 p){ return sieve2(p * .5) * .25 + sieve2(p) + .03125; }
+uniform vec2 uPort;
 uniform vec3 uAbyss;
 uniform float uLift;
 flat varying vec3 vSee;
+flat varying float vOpen;
+flat varying float vGone;
 varying vec3 vWPos;
 varying float vHigh; // metres above the land right there
 varying vec3 vFacade;
 flat varying float vGlow;
 flat varying float vSeed;
 flat varying float vUpright;
+${CUT}
 `,
     /* glsl */ `
 vec3 glowOut = vec3(0.);
 if (leafGone()) discard;
 {
   bool ink = false;
-  // A wide porthole through whatever hides the hole or the ground around it from the camera, see
-  // PORT in lens.ts. Its edge is a screen that gets finer outwards. Narrow things such as trees
-  // become a screen, and only where they cover the hole itself. Things too thin or too small to
-  // hide the hole stay as they are, and things that are falling in are left whole too.
-  bool screened = uHole.z > vSee.z;
   bool gap = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < .5;
   float away = length(vWPos.xz - uHole.xy);
-  if (uCutaway > .5 && vHigh > ${P.above}) {
-    vec3 rel = vWPos - uEye;
-    float t = dot(rel, uSight.xyz), clearance = uSight.w - uHole.z * ${P.low} - ${P.floor} - t;
-    if (vUpright > .5 && uHole.z < vSee.x * (1. + ${P.grow}) && clearance > 0.) {
-      bool narrow = vSee.z < ${P.narrow};
-      float k = t / uSight.w, d = length(rel - uSight.xyz * t), core = (uHole.z * ${P.core} + ${P.rim}) * k;
-      float near = (1. - k) * (1. - k), wide = narrow ? smoothstep(${P.longFrom}, ${P.longTo}, vSee.y / uHole.z) : 1.;
-      vec2 w = mix(mix(vec2(core, core + ${P.brink}), uPort.zw, wide), uPort.xy, narrow ? near * near : near);
-      // North of the hole a wall hides nothing but what is behind itself: only the hole counts there.
-      w = mix(vec2(core), w, smoothstep(-uHole.z - ${P.north}, 0., vWPos.z - uHole.y));
-      float share = clamp((w.y - d) / max(w.y - w.x, .01), 0., 1.) * smoothstep(0., ${P.soft}, clearance);
-      // A trace of the building stays, but not over the hole or right in front of the camera.
-      if (d > core) share *= 1. - ${P.trace} * smoothstep(${P.traceFrom}, ${P.traceTo}, k);
-      // It closes slowly once the hole can swallow the thing.
-      share *= min(1., (vSee.x * (1. + ${P.grow}) - uHole.z) / (vSee.x * ${P.grow}));
-      if (share * mix(${P.screen}, 1., wide) > sieve(gl_FragCoord.xy)) discard;
-    }
-    if (length(rel) < ${P.close}) discard;
-  }
-  // Whatever still stands over the opening is too big to fall: look through it.
-  if (vUpright > .5 && uHole.z < vSee.y && (gap || !screened) && vHigh > .02 && vHigh < uHole.z * 1.1 + 1. && away < uHole.z * 1.02) discard;
+  if (cutShare() > sieve(gl_FragCoord.xy)) discard;
   // Depth of the shaft that this point may hang into.
   float hollow = away < uHole.z * 1.2 ? uHole.w : 0.;
   ${GAP_CITY}
@@ -1104,13 +1130,14 @@ varying vec2 vP;
 varying vec2 vW;
 uniform float uLift;
 uniform vec4 uHole;
+attribute float aDeck; // 1 on a quay or a bridge: the land below it is under water
 ${LAYERED}
 ${SURFACE}
 void main(){
   vP = position.xz;
   vec4 w = modelMatrix * vec4(position, 1.);
   vW = w.xz;
-  w.y += surface(w.xz) - uLift;
+  w.y += (aDeck > .5 ? 0. : surface(w.xz)) - uLift;
   gl_Position = projectionMatrix * viewMatrix * w;
   layered(${(LAYERS + 1).toFixed(1)});
 }`,

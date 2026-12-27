@@ -1,6 +1,6 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
-import { BIRDS, type Archetype } from './archetypes';
+import { ARCH, BIRDS, type Archetype } from './archetypes';
 import { Act, HOLD, SEATED, cast, chill } from './folk';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
@@ -14,8 +14,10 @@ import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
 import { dress } from './seasonal';
+import { Solids } from './solids';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
+import { Wires } from './wires';
 
 export const enum State {
   /** Standing in the city. */
@@ -124,6 +126,8 @@ export const QUEUE = 5;
 
 /** Things without a home chunk that may lie around. More only while all of them are in view. */
 const LITTER = 80;
+/** Metres per second by which something slides out of a wall. */
+const EASE = 5;
 /** Metres the hole may move before the surroundings are looked over again. */
 const STRIDE = 10;
 /**
@@ -141,10 +145,15 @@ export class World {
   /** The time of the year. The game keeps it up to date. */
   readonly weather = newWeather();
   readonly chunks = new Map<number, Chunk>();
+  /** Everything that stands still and is in the way of people. */
+  readonly solids = new Solids();
   /** Objects without a home chunk: wrecks, lids, uncoupled carriages. */
   readonly strays: Obj[] = [];
+  /** Those that lie inside something, and are on their way out. */
+  private readonly easing: Obj[] = [];
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
+  readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
   private readonly lamps = new Map<number, { chunk: Chunk; item: number }>();
@@ -221,8 +230,26 @@ export class World {
     this.pool.push(o);
   }
 
+  /** Puts something else in the place of what stands there, as the same thing to the chunk. */
+  swap(chunk: Chunk, i: number, it: Item): void {
+    const o = chunk.objs[i];
+    if (!o) return;
+    this.solids.remove(o);
+    o.chunk = null;
+    o.index = -1;
+    o.state = State.Gone;
+    this.stage.removed(o);
+    this.pool.push(o);
+    const q = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+    q.chunk = chunk;
+    q.index = i;
+    chunk.objs[i] = q;
+    this.solids.add(q);
+  }
+
   /** Takes an object out of its chunk. The chunk remembers that it is gone. */
   detach(o: Obj): void {
+    this.solids.remove(o);
     const c = o.chunk;
     if (c) {
       c.objs[o.index] = null;
@@ -243,6 +270,7 @@ export class World {
       o.chunk = null;
       o.index = -1;
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
+      if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
       return;
     }
     const s = this.strays.indexOf(o);
@@ -267,9 +295,30 @@ export class World {
   abandon(o: Obj): void {
     o.state = State.Still;
     if (!this.strays.includes(o)) this.strays.push(o);
+    this.solids.add(o);
+    if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o) && !this.easing.includes(o)) this.easing.push(o);
     if (this.strays.length <= LITTER) return;
     const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
+  }
+
+  /** What has come to rest inside something else slides out of it, by the shortest way. */
+  ease(dt: number): void {
+    const { easing, solids } = this;
+    for (let k = easing.length - 1; k >= 0; k--) {
+      const o = easing[k]!;
+      const out = o.state === State.Still && solids.of(o) ? solids.sunk(o) : null;
+      if (out) {
+        const by = Math.min(out.d, EASE * dt);
+        o.x += out.x * by;
+        o.z += out.z * by;
+        solids.add(o);
+        this.stage.moved(o);
+        continue;
+      }
+      easing[k] = easing[easing.length - 1]!;
+      easing.pop();
+    }
   }
 
   /** Is this place out of the picture, with some room to spare? Only there may things come and go. */
@@ -399,7 +448,8 @@ export class World {
         chunk.objs.push(null);
         continue;
       }
-      const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+      const sag = it.hung ? this.wires.sag(it) : null;
+      const o = this.spawn(sag?.arch ?? it.arch, it.x, it.z, it.yaw + (sag?.turn ?? 0), it.sx, it.sy, it.sz, it.tint, State.Still);
       o.riders = it.riders ?? 0;
       // A bird comes right after its post. Without the post it is on the water.
       if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {
@@ -415,7 +465,10 @@ export class World {
         if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
         o.act = it.folk?.act ?? Act.Free;
       }
-      if (it.roam === undefined) continue;
+      if (it.roam === undefined) {
+        this.solids.add(o);
+        continue;
+      }
       chunk.herd.push(i);
       if (it.arch.cat === 'vehicles') o.riders = 1;
     }
@@ -456,6 +509,7 @@ export class World {
     for (const s of c.data.signals) this.lamps.delete(s.node.id * 8 + s.arm);
     for (const o of c.objs) {
       if (!o) continue;
+      this.solids.remove(o);
       o.chunk = null;
       o.index = -1;
       o.state = State.Gone;

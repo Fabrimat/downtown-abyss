@@ -12,6 +12,8 @@ interface Scene {
   name: string;
   /** In the harbour: metres along the quay, the container piers on the positive side, and out to sea. */
   port?: [a: number, v: number];
+  /** Not the first harbour, but the first with a container terminal, or the first landing of a ferry. */
+  kind?: 'large' | 'landing';
   /** Or the n-th block of an area, and how far from its shore. */
   area?: ['fishing' | 'beach', number];
   mass: number;
@@ -40,6 +42,12 @@ const SCENES: Scene[] = [
   { name: 'beach-wide', area: ['beach', 0], mass: 6000, size: WIDE, season: 'summer' },
   { name: 'beach-winter', area: ['beach', 0], mass: 150, season: 'winter' },
   { name: 'map', port: [0, 40], mass: 2500, map: 1 },
+  { name: 'wharf', kind: 'large', port: [200, -14], mass: 6000 },
+  { name: 'wharf-stacks', kind: 'large', port: [220, -90], mass: 900 },
+  { name: 'wharf-wide', kind: 'large', port: [200, -60], mass: 60000, size: WIDE },
+  { name: 'wharf-map', kind: 'large', port: [150, -60], mass: 2500, map: 1 },
+  { name: 'landing', kind: 'landing', port: [-31, 46], mass: 2500 },
+  { name: 'landing-map', kind: 'landing', port: [-31, 46], mass: 2500, map: 1 },
 ];
 
 interface Block {
@@ -54,14 +62,15 @@ interface Quay {
   uz: number;
   vx: number;
   vz: number;
+  large: number;
+  hand: number;
 }
 interface Hook {
   game: {
     time: number;
     world: {
       cutter: {
-        ports: { get(q: Quay): { berth: { x: number; z: number } } };
-        plan: { macro: { centre(i: number, j: number): [number, number]; quay(x: number, z: number): Quay | null }; face(i: number, j: number): { area: Map<number, string>; net: { blocks: Block[] } } };
+        plan: { macro: { centre(i: number, j: number): [number, number]; quay(x: number, z: number): Quay | null; jetty(x: number, z: number): Quay | null }; face(i: number, j: number): { area: Map<number, string>; net: { blocks: Block[] } } };
       };
     };
   };
@@ -78,18 +87,16 @@ const load = async (page: Page, more = ''): Promise<void> => {
 
 /** Where a scene is, asked from the plan itself. */
 const find = (page: Page, s: Scene): Promise<[number, number]> =>
-  page.evaluate(({ port, area }) => {
+  page.evaluate(({ port, area, kind: which }) => {
     const { cutter } = (window as never as { abyss: Hook }).abyss.game.world;
     const { macro } = cutter.plan;
     if (port) {
-      for (let r = 0; r < 4; r++) {
+      for (let r = 0; r < 8; r++) {
         for (let i = -r; i <= r; i++) {
           for (let j = -r; j <= r; j++) {
-            const q = macro.quay(...macro.centre(i, j));
-            if (!q) continue;
-            const { berth } = cutter.ports.get(q);
-            const hand = (berth.x - q.x) * q.ux + (berth.z - q.z) * q.uz < 0 ? 1 : -1;
-            const u = port[0] * hand;
+            const q = which === 'landing' ? macro.jetty(...macro.centre(i, j)) : macro.quay(...macro.centre(i, j));
+            if (!q || (which === 'large' && !q.large)) continue;
+            const u = port[0] * q.hand;
             return [q.x + q.ux * u + q.vx * port[1], q.z + q.uz * u + q.vz * port[1]] as [number, number];
           }
         }
@@ -117,7 +124,7 @@ const find = (page: Page, s: Scene): Promise<[number, number]> =>
       }
     }
     throw new Error(`no ${kind}`);
-  }, { port: s.port, area: s.area });
+  }, { port: s.port, area: s.area, kind: s.kind });
 
 for (const s of SCENES) {
   if (only && !only.includes(s.name)) continue;

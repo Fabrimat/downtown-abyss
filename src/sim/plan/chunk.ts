@@ -9,6 +9,7 @@ import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
+import { asunder, movable } from './asunder';
 import { GATE, type Area, type Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
 import { GATE_WIDE, Painter, paintPits, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
@@ -30,6 +31,8 @@ const CELLS = 11;
 const CELL = CH / CELLS;
 /** Blocks and streets to remember. */
 const KEEP = 700;
+/** Houses whose block ends this close to a chunk may reach into it, or their roofs do. */
+const FRINGE = 3;
 /** Nothing that belongs to a line or a node reaches further than this from it. */
 const REACH = 16;
 
@@ -293,8 +296,13 @@ export class Cutter {
     const faces: Face[] = plan.around(x0 - REACH, z0 - REACH, x0 + CH + REACH, z0 + CH + REACH);
     const lines = new Map<number, Line>();
     const blocks: { block: Block; area: Area }[] = [];
+    /** Not in this chunk, but their houses may stand right beside it. */
+    const fringe: { block: Block; area: Area }[] = [];
     for (const f of faces) {
-      for (const b of f.net.blocks) if (touches(b.id, b.pts, 0)) blocks.push({ block: b, area: f.area.get(b.id) ?? 'fields' });
+      for (const b of f.net.blocks) {
+        if (!touches(b.id, b.pts, FRINGE)) continue;
+        (touches(b.id, b.pts, 0) ? blocks : fringe).push({ block: b, area: f.area.get(b.id) ?? 'fields' });
+      }
       for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + GATE + 14 : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
@@ -342,7 +350,7 @@ export class Cutter {
       made.items.forEach((it, k) => {
         if (!here(it)) return;
         first.set(k, items.length);
-        items.push(it);
+        items.push(it.to && here(it.to) ? { ...it, ...it.to } : it);
       });
       for (const s of made.stops) {
         const item = first.get(s.item);
@@ -410,11 +418,40 @@ export class Cutter {
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
+    if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
     out.beach = blocks.some((b) => b.area === 'beach');
     return out;
+  }
+
+  /** Finds another place for trees and furniture that would stand in a wall, or in each other. */
+  private part(items: Item[], cx: number, cz: number, blocks: readonly { block: Block; area: Area }[], near: readonly Line[], climbs: readonly Way[]): void {
+    const { land } = this;
+    const [x0, z0] = [cx * CH, cz * CH];
+    const others: Item[] = [];
+    const beside = (it: Item): void => {
+      const r = 2.5 + Math.max(it.arch.w, it.arch.d) * 0.7;
+      const inside = it.x >= x0 && it.x < x0 + CH && it.z >= z0 && it.z < z0 + CH;
+      if (!inside && it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r) others.push(it);
+    };
+    for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (it.arch.solid) beside(it);
+    for (const l of near) for (const it of this.dress(l).items) beside(it);
+    const decks = this.decksOf(near);
+    asunder(items, cx, cz, others, (it, x, z) => {
+      if ((land.ground(x, z) < -0.3 && !land.deck(x, z)) || climbs.some((c) => away(c.path, x, z) < 3.4) || decks.some((p) => away(p, x, z) < 3.4)) return false;
+      const small = it.arch.cat === 'street';
+      return near.every((l) => {
+        if (!ROADS[l.kind] && l.kind !== 'rail' && l.kind !== 'river') return true;
+        const now = away(l.pts, x, z) - l.half;
+        if (now > WALK + 0.35) return true;
+        // Trees of the pavement stay in their row or leave it for the garden. Nothing gets closer to the asphalt than it was.
+        const was = away(l.pts, it.x, it.z) - l.half;
+        if (small) return now > Math.min(was, 0.5) - 0.01 && (l.kind !== 'rail' || now > 1.2);
+        return paved(l) ? Math.abs(now - was) < 0.3 : now > 1.1 && l.kind !== 'river';
+      });
+    });
   }
 
   private readonly tops = new Map<number, number>();

@@ -97,8 +97,11 @@ export function ride(line: Line, dir: number, s: number, off: number): [number, 
   return [p[0] - dz * off, p[1] + dx * off, dx, dz];
 }
 
-/** The same for those who ask many times in a step: writes the place and the direction instead of making a list of them. */
-export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }): void {
+/**
+ * The same for those who ask many times in a step: writes the place and the direction instead of making a list of them.
+ * With `round` one turns steadily over so many metres on both sides of a corner, and does not hop around the outside of it.
+ */
+export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }, round = 0): void {
   const p = line.pts;
   let left = dir > 0 ? s : line.length - s;
   for (let k = 2; k < p.length; k += 2) {
@@ -114,8 +117,26 @@ export function glide(line: Line, dir: number, s: number, off: number, out: { x:
     }
     const ux = ex / d;
     const uz = ez / d;
-    out.fx = ux * dir;
-    out.fz = uz * dir;
+    let fx = ux;
+    let fz = uz;
+    const reach = Math.min(round, d / 2);
+    const n = left < reach ? k - 4 : d - left < reach ? k : -1;
+    if (n >= 0 && n + 3 < p.length) {
+      const wx = p[n + 2]! - p[n]!;
+      const wz = p[n + 3]! - p[n + 1]!;
+      const w = Math.sqrt(wx * wx + wz * wz);
+      if (w > 0) {
+        // Half of each right at the corner.
+        const t = (1 - Math.max(0, Math.min(left, d - left)) / reach) / 2;
+        fx += (wx / w - ux) * t;
+        fz += (wz / w - uz) * t;
+        const f = Math.sqrt(fx * fx + fz * fz) || 1;
+        fx /= f;
+        fz /= f;
+      }
+    }
+    out.fx = fx * dir;
+    out.fz = fz * dir;
     out.x = ax + ux * left - out.fz * off;
     out.z = az + uz * left + out.fx * off;
     return;
