@@ -61,11 +61,18 @@ test('keeps levels apart and forgets pauses', () => {
   expect(text).not.toContain('60000');
 });
 
-test('tells how many steps of the screen a picture took', () => {
-  const t = new Timing();
-  play(t, 3, 1000 / 120);
-  for (let k = 0; k < 1000; k++) t.add(k % 10 === 0 ? 2000 / 120 : k % 100 === 5 ? 5000 / 120 : 1000 / 120, 2, HIGH);
-  expect(t.report(DEVICE)).toMatch(/at the quickest \((119|120|121) per second\)\. Pictures that took one step: 89\.1 %, two: 9\.9 %, more: 1\.0 %/);
+test('tells steady from uneven, however fast the screen is', () => {
+  // Half as fast as the screen, but always the same: no stutter.
+  const steady = new Timing();
+  play(steady, 20, 1000 / 60);
+  expect(steady.report(DEVICE)).toContain('Uneven: 0.0 %');
+  expect(steady.report(DEVICE)).toContain('up to 13.5 ms 0.0 %, up to 19.5 ms 100.0 %');
+  // Every fourth picture misses its step on a screen with 120.
+  const uneven = new Timing();
+  play(uneven, 3, 1000 / 120);
+  for (let k = 0; k < 4000; k++) uneven.add((k % 4 === 0 ? 2000 : 1000) / 120, 2, HIGH);
+  expect(uneven.report(DEVICE)).toMatch(/Uneven: (49\.\d|50\.0) %/);
+  expect(uneven.report(DEVICE)).toMatch(/up to 9\.7 ms 75\.\d %, up to 13\.5 ms 0\.0 %, up to 19\.5 ms (24\.\d|25\.0) %/);
 });
 
 test('blames saving only for the pictures after it', () => {

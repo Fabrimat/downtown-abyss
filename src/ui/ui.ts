@@ -1170,7 +1170,7 @@ export class Ui {
         'div',
         'line',
         el('div', '', el('b', '', t('settings.report')), told),
-        this.button(t('progress.file'), 'link', () => {
+        this.button(matchMedia('(pointer: coarse)').matches && 'share' in navigator ? t('settings.report_share') : t('progress.file'), 'link', () => {
           void this.actions.report().then((how) => {
             told.textContent = how === 'filed' ? t('progress.filed') : how === 'empty' ? t('settings.report_empty') : t('settings.report_note');
           });

@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">Abyss prototype</string>
     <string name="measure_medium">Measure, medium</string>
+    <string name="measure_steady">Measure, 60 per second</string>
     <string name="measure_high">Measure, high</string>
     <color name="start">#e2f1df</color>
     <color name="grass">#8fb46b</color>

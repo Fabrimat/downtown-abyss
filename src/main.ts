@@ -172,10 +172,13 @@ async function boot(): Promise<void> {
   /** Frame times, when somebody wants to see them. What was measured stays when the display goes. */
   let meter: Meter | null = null;
 
+  /** Between the pictures nothing can hold one up. */
+  let drawing = false;
+
   const buzz = (pattern: number | number[]): void => {
     if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) {
-      navigator.vibrate(pattern);
-      meter?.did('vibration');
+      // Refused, for example before the first touch: it cost nothing.
+      if (navigator.vibrate(pattern)) meter?.did('vibration');
     }
   };
 
@@ -675,7 +678,7 @@ async function boot(): Promise<void> {
       stored = writeKept(shelf, left);
     } else if (!left) save.open = null;
     storeSave(shelf, save);
-    meter?.did('saving');
+    if (drawing) meter?.did('saving');
     if (log.caution > 0) log.keep();
   };
 
@@ -885,7 +888,7 @@ async function boot(): Promise<void> {
     if (!on || meter) return;
     try {
       const { Meter } = await import('./meter');
-      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', by: params.has('fixed') ? 'fixed' : save.settings.quality === 'auto' ? 'automatic' : 'by hand', ratio: view.renderer.getPixelRatio(), width: canvas.width, height: canvas.height }));
+      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', by: params.has('fixed') ? 'fixed' : save.settings.quality === 'auto' ? 'automatic' : 'by hand', ratio: view.renderer.getPixelRatio(), width: canvas.width, height: canvas.height }), tools ? 'with the developer tools' : 'the normal game');
       meter.show(metered);
       // Whoever measures does not touch the screen, and it would go dark.
       if (debug && params.has('meter')) void navigator.wakeLock?.request('screen').catch(() => undefined);
@@ -1060,8 +1063,11 @@ async function boot(): Promise<void> {
     if (document.hidden) return;
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map') return;
-    const real = last === 0 ? 1 / 60 : (now - last) / 1000;
+    // The first picture after a pause has nothing to be compared with.
+    const fresh = last === 0;
+    const real = fresh ? 1 / 60 : (now - last) / 1000;
     last = now;
+    drawing = true;
     const t0 = performance.now();
     let dt = clamp(real, 0.001, 0.05);
     if (tools) dt = tools.run(dt, step);
@@ -1086,8 +1092,9 @@ async function boot(): Promise<void> {
       }
       ui.heading(goal, game.hole, ground);
     }
+    drawing = false;
     const spent = performance.now() - t0;
-    if (metered) meter?.tick(real, spent, mode === 'play');
+    if (metered && !fresh) meter?.tick(real, spent, mode === 'play');
     cpu += (spent - cpu) * 0.05;
     worst = Math.max(worst * 0.995, spent);
     frames++;

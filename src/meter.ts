@@ -13,7 +13,7 @@ export interface Reading extends Scene {
 
 /** An app that the game runs in may know more about the device than the page does. */
 interface Host {
-  /** Begin to watch. */
+  /** Begin to watch, from nothing. */
   watch(): void;
   /** Lines for the report. */
   about(): Promise<string[]>;
@@ -74,11 +74,14 @@ export class Meter {
   private worst = 0;
   private busy = 0;
   private busyFrames = 0;
+  private watched = false;
 
   constructor(
     parent: HTMLElement,
     private readonly gl: WebGL2RenderingContext,
     private readonly read: () => Reading,
+    /** Which copy of the game this is. */
+    private readonly copy: string,
   ) {
     this.card = rendererName(gl);
     this.clock = new CardClock(gl);
@@ -86,7 +89,6 @@ export class Meter {
     this.box.setAttribute('aria-hidden', 'true');
     this.box.style.cssText = 'position:absolute;left:8px;bottom:8px;margin:0;padding:6px 8px;z-index:50;pointer-events:none;font:11px/1.35 ui-monospace,monospace;color:#e8ffe8;background:#000a;border-radius:6px;white-space:pre-wrap;max-width:60vw';
     parent.append(this.box);
-    host()?.watch();
   }
 
   /** Before and after the drawing of a picture. */
@@ -109,6 +111,11 @@ export class Meter {
     if (dt > 1) return;
     const r = this.read();
     if (playing) this.timing.add(dt * 1000, cpu, r);
+    if (!this.watched && !this.timing.empty) {
+      // Not before the game counts itself, or loading would be part of it.
+      this.watched = true;
+      host()?.watch();
+    }
     for (let ms = this.clock.read(); ms !== null; ms = this.clock.read()) {
       if (playing) this.timing.addCard(ms);
       this.busy += ms;
@@ -133,7 +140,7 @@ export class Meter {
     if (this.timing.empty) return null;
     const { userAgent, hardwareConcurrency } = navigator;
     const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? null;
-    return this.timing.report({ version: BUILD_LABEL, card: this.card, browser: userAgent, screen: `${window.innerWidth} x ${window.innerHeight}, ratio ${window.devicePixelRatio.toFixed(2)}`, cores: hardwareConcurrency, memory, host: (await host()?.about().catch(() => [])) ?? [] });
+    return this.timing.report({ version: `${BUILD_LABEL}, ${this.copy}`, card: this.card, browser: userAgent, screen: `${window.innerWidth} x ${window.innerHeight}, ratio ${window.devicePixelRatio.toFixed(2)}`, cores: hardwareConcurrency, memory, host: (await host()?.about().catch(() => [])) ?? [] });
   }
 
   show(on: boolean): void {

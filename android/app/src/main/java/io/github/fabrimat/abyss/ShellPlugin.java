@@ -47,8 +47,11 @@ public class ShellPlugin extends Plugin {
     /** Begins to measure how long the app itself works on its pictures. */
     @PluginMethod
     public void watch(PluginCall call) {
-        if (frames == null) frames = new FrameWatch(getActivity());
-        call.resolve();
+        getActivity()
+            .runOnUiThread(() -> {
+                if (frames == null) frames = new FrameWatch(getActivity());
+                call.resolve();
+            });
     }
 
     /** What the page cannot know about the device, for the frame time report. */

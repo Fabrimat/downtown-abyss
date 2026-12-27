@@ -432,6 +432,7 @@ export const it: Words = {
     meter_work: '{calls} chiamate di disegno, {triangles} triangoli',
     report: 'Resoconto dei tempi',
     report_note: 'Quello che è stato misurato mentre giocavi, come testo in inglese',
+    report_share: 'Condividi',
     report_empty: 'Ancora niente di misurato. Accendi i tempi dei fotogrammi e gioca qualche minuto',
     city: 'Nome della città',
     city_empty: 'Un posto nuovo',

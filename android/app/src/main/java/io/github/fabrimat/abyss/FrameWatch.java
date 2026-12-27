@@ -57,8 +57,9 @@ class FrameWatch implements Window.OnFrameMetricsAvailableListener {
     synchronized List<String> lines() {
         if (pictures == 0) return List.of("Pictures through the app: none, the web view shows them by itself");
         List<String> out = new ArrayList<>();
-        out.add(String.format(Locale.ROOT, "Pictures through the app: %d, %.1f %% of them late, %d not measured", pictures, (100.0 * late) / pictures, lost));
-        out.add(String.format(Locale.ROOT, "Main thread of the app: %s, drawing thread: %s, graphics card %.1f ms", time(main, mainLongest), time(drawing, drawingLongest), card / 1e6 / pictures));
+        boolean told = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+        out.add(String.format(Locale.ROOT, "Pictures through the app: %d, %s of them late, %d not measured", pictures, told ? String.format(Locale.ROOT, "%.1f %%", (100.0 * late) / pictures) : "unknown how many", lost));
+        out.add(String.format(Locale.ROOT, "Main thread of the app: %s, drawing thread: %s, graphics card: %s", time(main, mainLongest), time(drawing, drawingLongest), told ? String.format(Locale.ROOT, "%.1f ms", card / 1e6 / pictures) : "unknown"));
         return out;
     }
 

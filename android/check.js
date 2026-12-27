@@ -40,6 +40,8 @@ const close = async () => {
   await wait(2000);
 };
 const button = (page, name) => page.getByRole('button', { name, exact: true });
+/** The small Dev button, by the name it has for screen readers. */
+const tools = (page) => page.getByRole('button', { name: 'Open the developer tools' });
 
 /** Middle of something on the screen of the system, by its text. */
 async function tapText(pattern) {
@@ -100,14 +102,14 @@ async function play() {
   check('bars of the system are hidden', !/type=(statusBars|navigationBars)[^\n]*visible=true/.test(shell(`dumpsys window ${PKG}`).split('mRequestedVisibleTypes')[0]) && Math.abs(size.w - screen[0]) < 4);
   if (webView >= 140) check('the page fills the screen and knows of the camera hole', Math.abs(size.h - screen[1]) < 4 && Number(size.top.match(/, (\d+)/)?.[1]) > 12, size.top);
 
-  check('the developer tools are there, folded', await button(page, 'Dev').isVisible());
-  await button(page, 'Dev').click();
+  check('the developer tools are there, folded', await tools(page).isVisible());
+  await tools(page).click();
+  await button(page, 'Fold').waitFor();
   await wait(1500);
   picture('1-tools');
   shell('input keyevent KEYCODE_BACK');
   await wait(1000);
-  picture('1-tools-back');
-  console.log(`      after back: Dev ${await button(page, 'Dev').isVisible() ? 'folded' : 'open'}, ${front().includes(PKG) ? 'game in front' : 'game in the background'}`);
+  check('back folds the developer tools', (await tools(page).isVisible()) && front().includes(PKG));
   await close();
   page = await open();
   await page.addInitScript(listen);
@@ -211,7 +213,7 @@ async function play() {
   picture('6-measure');
   const own = await page.evaluate(() => ({ run: localStorage['downtown-abyss run'], stats: window.abyss.stats() }));
   check('the scene for measuring plays by itself and leaves the run alone', own.run === after && own.stats.frames > 0, `${own.stats.calls} draw calls, ${own.stats.triangles} triangles`);
-  check('the scene for measuring is the normal game, without the tools', !(await button(page, 'Dev').isVisible()));
+  check('the scene for measuring is the normal game, without the tools', !(await tools(page).isVisible()));
   await button(page, 'Pause').click();
   await button(page, 'Settings').click();
   const line = page.locator('.line', { hasText: 'Frame time report' }).getByRole('button');
@@ -224,7 +226,7 @@ async function play() {
   const told = await until('the report', () => page.evaluate(() => window.told));
   console.log(told.replace(/^/gm, '        '));
   writeFileSync(join(folder, 'report.txt'), told);
-  check('the report knows the web view, the refresh rate, the pixel ratio and the level', /web view com\.\S+ \d+/.test(told) && /Refresh rate: \d+ now/.test(told) && /medium \(fixed\), plain light, .*pixel ratio \d/.test(told) && told.includes('Steps of the screen') && told.includes('App: not debuggable'));
+  check('the report knows the web view, the refresh rate, the pixel ratio and the level', /web view com\.\S+ \d+/.test(told) && /Refresh rate: \d+ now/.test(told) && /medium \(fixed\), plain light, .*pixel ratio \d/.test(told) && told.includes('Uneven: ') && told.includes('the normal game') && told.includes('App: not debuggable'));
   await page.evaluate(() => Object.defineProperty(navigator, 'share', { value: window.real, configurable: true }));
   await line.click();
   await until('the choice of apps', () => !front().includes(PKG), 20_000);

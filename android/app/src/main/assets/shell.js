@@ -35,6 +35,12 @@
 
   // The back button is the Escape key. True if the game has done something with it.
   window.shellBack = () => {
+    // Open developer tools lie on top of the game, so they go first.
+    const tools = document.getElementById('dev-tools')?.shadowRoot;
+    if (tools?.querySelector('.box:not([hidden])')) {
+      [...tools.querySelectorAll('button')].find((b) => b.textContent === 'Fold')?.click();
+      return true;
+    }
     let passed = false;
     const last = () => (passed = true);
     const key = new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true, cancelable: true });

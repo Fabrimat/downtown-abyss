@@ -35,21 +35,29 @@ At the first start Android explains once how to leave full screen.
 
 ## Developer tools
 
-They are on from the start. *Dev* at the left edge opens them. With them every number of the game can be changed, which costs some speed, so the scene for measuring leaves them out.
+They are on from the start. *Dev* at the left edge opens them, and *Fold* or the back button puts them away. With them every number of the game can be changed, which costs some speed, so the scene for measuring leaves them out.
 
 ## Measure
 
 Both sides must have the same build. The run has it for the browser as well, as `the-same-game-for-the-browser`: put it on any host with https. The first line of both reports, *Version*, has to be the same.
 
-Before: battery above half, no charger, battery saver off, the same brightness.
+Before each round: battery above half, no charger, battery saver off, the same brightness, and five minutes of rest for the phone.
 
-1. **App:** press long on the icon, *Measure, medium*. Rest one finger on the screen and let it play for three minutes. Then pause, *Settings*, *Frame time report*, and share the text.
-2. **Chrome:** let the phone cool down for five minutes. In a private tab open the same game with `?debug&auto&meter&seed=7&mass=300&season=summer&fixed=medium` behind the address, make it full screen if the browser offers it, and do the same as in step 1.
+1. **App:** press long on the icon, *Measure, medium*. Touch the screen once, then let it play by itself for three minutes. Pause, *Settings*, *Frame time report*, *Share*.
+2. **Chrome:** in a private tab open the same game with `?debug&auto&meter&seed=7&mass=300&season=summer&fixed=medium` behind the address, and do the same.
 3. **App, as usual:** switch on *Settings*, *Frame times*, play for three minutes yourself, and share the report. It shows the level that *Automatic* chooses, and what saving and vibration cost.
 
 Close the app from the list of recent apps to get from the scene back to the normal game. The scene has a save of its own.
 
-What to look at: *Steps of the screen* shows the refresh rate and how many pictures missed a step, which is what stutter is. *Refresh rate*, *Pictures through the app* and the heat are only in the report of the app.
+What to look at:
+
+- *Uneven* is the stutter: how many pictures were clearly longer or shorter than the one before.
+- *Lengths* shows whether both had the same speed. Two different refresh rates are not a fair comparison.
+- The size of the picture differs a little, because Chrome keeps its bars.
+- *Refresh rate*, *Pictures through the app* and the heat are only in the report of the app.
+- *Version* tells whether the developer tools were open. The scene is always the normal game.
+
+*Measure, 60 per second* is for later: if the first report shows many uneven pictures at 120, it tells whether a calmer pace looks better.
 
 ## Build
 

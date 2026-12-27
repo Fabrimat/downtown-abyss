@@ -43,6 +43,11 @@ const STEPS = 1000;
 /** Seconds that a minute needs to count when the first is compared with the last. */
 const WHOLE = 45;
 
+/** Ends of the classes of lengths in milliseconds: one step of a screen with 120, 90 and 60 per second, and two and three steps at 60. */
+const LENGTHS = [9.7, 13.5, 19.5, 26, 36, Infinity];
+/** A picture is uneven if it differs by so many milliseconds from the one before. */
+const UNEVEN = 3;
+
 class Mean {
   sum = 0;
   n = 0;
@@ -70,6 +75,8 @@ class Stretch {
   readonly slowest: { ms: number; at: number }[] = [];
   private readonly steps = new Uint32Array(STEPS + 1);
   private settle = SETTLE;
+  private before = 0;
+  private uneven = 0;
   /** How long the two pictures after something took, and how often it happened. */
   readonly after = new Map<Act, { times: number; longest: number; readonly frame: Mean; left: number }>();
   /** Seconds played, without those that were left out. */
@@ -89,6 +96,8 @@ class Stretch {
       a.frame.add(ms);
       a.longest = Math.max(a.longest, ms);
     }
+    if (this.before > 0 && Math.abs(ms - this.before) > UNEVEN) this.uneven++;
+    this.before = ms;
     this.minute().frame.add(ms);
     this.time += ms / 1000;
     this.frame.add(ms);
@@ -109,17 +118,16 @@ class Stretch {
     a.left = 3;
   }
 
-  /** Milliseconds between two steps of the screen, as far as the quickest pictures show it. */
-  get beat(): number {
-    return this.share(5) - STEP / 2;
+  /** How many of a hundred pictures were as long as each class of LENGTHS allows. */
+  get lengths(): number[] {
+    const n = LENGTHS.map(() => 0);
+    this.steps.forEach((count, k) => (n[LENGTHS.findIndex((most) => (k + 0.5) * STEP < most)]! += count));
+    return n.map((v) => (v / this.frame.n) * 100);
   }
 
-  /** How many of a hundred pictures took one step of the screen, two, and more. */
-  get beats(): readonly [number, number, number] {
-    const n: [number, number, number] = [0, 0, 0];
-    const { beat } = this;
-    this.steps.forEach((count, k) => (n[Math.min(3, Math.max(1, Math.round(((k + 0.5) * STEP) / beat))) - 1]! += count));
-    return n.map((v) => (v / this.frame.n) * 100) as [number, number, number];
+  /** How many of a hundred pictures were clearly longer or shorter than the one before. That is what stutter looks like, at any speed. */
+  get unevenness(): number {
+    return (this.uneven / this.frame.n) * 100;
   }
 
   /** Time on the graphics card. It is known some pictures later. */
@@ -198,9 +206,9 @@ export class Timing {
       const { level, light, width, height, ratio, by } = s.scene;
       out.push('', `${level} (${by}), ${light} light, ${width} x ${height}, pixel ratio ${ratio.toFixed(2)}, ${clock(s.time)} played`);
       out.push(`  Between pictures: ${ms(s.frame.value)} ms on average (${Math.round(1000 / s.frame.value)} per second), 95 of 100 within ${ms(s.share(95))} ms, 99 of 100 within ${ms(s.share(99))} ms`);
-      const [one, two, more] = s.beats;
-      out.push(`  Steps of the screen: ${ms(s.beat)} ms at the quickest (${Math.round(1000 / s.beat)} per second). Pictures that took one step: ${ms(one)} %, two: ${ms(two)} %, more: ${ms(more)} %`);
-      for (const [what, a] of s.after) out.push(`  Right after ${what} (${a.times} times): ${ms(a.frame.value)} ms on average, ${ms(a.longest)} ms at the longest`);
+      out.push(`  Uneven: ${ms(s.unevenness)} % of the pictures were over ${UNEVEN} ms longer or shorter than the one before`);
+      out.push(`  Lengths: ${s.lengths.map((v, k) => `${LENGTHS[k] === Infinity ? `longer ${ms(v)}` : `up to ${LENGTHS[k]} ms ${ms(v)}`} %`).join(', ')}`);
+      for (const [what, a] of s.after) if (a.frame.n > 0) out.push(`  Right after ${what} (${a.times} times): ${ms(a.frame.value)} ms on average, ${ms(a.longest)} ms at the longest`);
       out.push(`  Processor: ${ms(s.cpu.value)} ms`);
       out.push(`  Graphics card: ${s.card.n ? `${ms(s.card.value)} ms` : 'this browser does not tell'}`);
       out.push(`  Slowest: ${s.slowest.map((w) => `${ms(w.ms)} ms at ${clock(w.at)}`).join(', ')}`);

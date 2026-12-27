@@ -42,20 +42,25 @@ public class MainActivity extends BridgeActivity {
             );
     }
 
-    /** Asks for as many pictures per second as the screen can show. Without that Android may choose fewer. */
+    /**
+     * Asks for as many pictures per second as the screen can show, because Android may choose fewer without
+     * that. With `steady` it asks for 60: if the phone cannot keep up with the screen, that looks calmer.
+     */
     private void quicken() {
         Display display = getWindowManager().getDefaultDisplay();
         Display.Mode now = display.getMode();
         Display.Mode best = now;
+        boolean steady = getIntent().getBooleanExtra("steady", false);
         for (Display.Mode m : display.getSupportedModes()) {
-            if (m.getPhysicalWidth() == now.getPhysicalWidth() && m.getPhysicalHeight() == now.getPhysicalHeight() && m.getRefreshRate() > best.getRefreshRate()) best = m;
+            if (m.getPhysicalWidth() != now.getPhysicalWidth() || m.getPhysicalHeight() != now.getPhysicalHeight()) continue;
+            if (steady ? Math.abs(m.getRefreshRate() - 60) < Math.abs(best.getRefreshRate() - 60) : m.getRefreshRate() > best.getRefreshRate()) best = m;
         }
         WindowManager.LayoutParams p = getWindow().getAttributes();
         p.preferredDisplayModeId = best.getModeId();
         getWindow().setAttributes(p);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM && getBridge() != null) {
             getWindow().setFrameRatePowerSavingsBalanced(false);
-            getBridge().getWebView().setRequestedFrameRate(View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
+            getBridge().getWebView().setRequestedFrameRate(steady ? 60 : View.REQUESTED_FRAME_RATE_CATEGORY_HIGH);
         }
     }
 

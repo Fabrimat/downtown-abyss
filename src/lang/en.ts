@@ -447,6 +447,7 @@ export const en = {
     meter_work: '{calls} draw calls, {triangles} triangles',
     report: 'Frame time report',
     report_note: 'What was measured while you played, as a text',
+    report_share: 'Share',
     report_empty: 'Nothing measured yet. Switch on the frame times and play for some minutes',
     city: 'City name',
     city_empty: 'Somewhere new',
