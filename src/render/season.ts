@@ -137,15 +137,15 @@ flat varying float vLeaf;
 varying vec3 vLocal;
 // The same number for a tree for as long as it lives, however it turns or falls.
 float ownNumber(){
+  float n = .5;
   #ifdef USE_INSTANCING
-    float n = length(instanceMatrix[0].xyz) * 41.7 + length(instanceMatrix[1].xyz) * 23.3;
+    n = length(instanceMatrix[0].xyz) * 41.7 + length(instanceMatrix[1].xyz) * 23.3;
     #ifdef USE_INSTANCING_COLOR
       n += dot(instanceColor.rgb, vec3(7.31, 3.17, 5.73));
     #endif
-    return fract(n);
-  #else
-    return .5;
+    n = fract(n);
   #endif
+  return n;
 }
 `;
 
@@ -185,14 +185,15 @@ ${FALL}
 vec3 seasonTint(int part, vec3 tint, float own){
   // The same for the three corners of a facet, so that no two facets of a crown are quite alike.
   float facet = fract(sin(dot(normal, vec3(12.99, 78.23, 37.72))) * 43.75);
-  if (part == 8) return vec3(1.);
+  vec3 leaf = tint;
+  if (part == 8) leaf = vec3(1.);
   // Out of season flowers and lily pads are dry and brown, but still there to be eaten.
-  if (part == 6) return mix(vec3(.33, .23, .13) * (.8 + .4 * facet), tint, uMood.x);
-  if (part != 3 && part != 5 && part != 7) return tint;
+  else if (part == 6) leaf = mix(vec3(.33, .23, .13) * (.8 + .4 * facet), tint, uMood.x);
+  else if (part == 3 || part == 5 || part == 7) {
   float a = fract(own * 7.7);
   float b = fract(own * 5.3);
   // A few trees are planned in warm colours. Outside autumn they are green like the others.
-  vec3 leaf = mix(tint, vec3(.19, .4, .075) * (.8 + .4 * a), smoothstep(0., .1, tint.r - tint.g));
+  leaf = mix(tint, vec3(.19, .4, .075) * (.8 + .4 * a), smoothstep(0., .1, tint.r - tint.g));
   leaf = mix(leaf, vec3(.36, .62, .13) * (.85 + .3 * facet), uLeaf.y * (part == 3 ? .62 : .4));
   if (part == 3 && a < .62) leaf = mix(leaf, petalColour(fract(a * 6.) * .7 + facet * .3), uLeaf.z * step(.1, facet));
   if (part == 3) {
@@ -200,6 +201,7 @@ vec3 seasonTint(int part, vec3 tint, float own){
     // Some take their time.
     leaf = mix(leaf, b > .95 ? vec3(.42, .45, .08) : gold, uLeaf.w);
   } else leaf = mix(leaf, a < .4 ? fallColour(.65 + .35 * b) : tint * vec3(1.5, .95, .7), uLeaf.w * .85);
+  }
   return leaf;
 }
 `;
