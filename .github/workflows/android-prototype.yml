@@ -81,7 +81,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        round: [1, 2, 3, rate]
+        round: [normal 1, normal 2, calm 1, calm 2, no tools 1, no tools 2, three cores 1, three cores 2, rate]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -107,7 +107,7 @@ jobs:
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
           if [ '${{ matrix.round }}' = rate ]; then echo 'hw.lcd.vsync=120' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"; fi
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -memory 4096 -cores ${{ startsWith(matrix.round, 'three') && 3 || 4 }} > emulator.log 2>&1 &
           sleep 10
           kill -0 $!
           timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
@@ -115,6 +115,8 @@ jobs:
       - run: adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole || true
       - timeout-minutes: 15
         if: matrix.round != 'rate'
+        env:
+          VARIANT: ${{ startsWith(matrix.round, 'calm') && 'calm' || startsWith(matrix.round, 'no ') && 'no tools' || '' }}
         run: node android/check.js apk/downtown-abyss-prototype-0.apk apk/downtown-abyss-prototype-1.apk pictures
       - timeout-minutes: 15
         if: matrix.round == 'rate'
