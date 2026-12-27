@@ -1234,7 +1234,7 @@ export class Ui {
     again.type = 'button';
     again.addEventListener('click', () => this.actions.reroll());
     // A thumb that was steering, or a key that was being tapped, must not pick a card by accident.
-    const stay = el('button', 'again stay', icon(ICON.back), el('span', '', 'Stay as you are'), el('small', '', 'Take none, lose nothing'));
+    const stay = el('button', 'again stay', icon(ICON.back), el('span', '', 'Stay as you are'), el('small', '', g.choice!.some((m) => m.treat) ? 'Take none of them' : 'Take none, lose nothing'));
     stay.type = 'button';
     stay.addEventListener('click', () => this.actions.stay());
     const none = this.button('No more cards in this run', 'link enough', () => this.actions.cards(false));
@@ -1319,7 +1319,7 @@ export class Ui {
       if (e.code === 'Enter' || e.code === 'Space') e.preventDefault();
       return;
     }
-    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again')?.click();
+    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again:not(.stay)')?.click();
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (n >= 0) cards[n]?.click();
     const at = [...cards].indexOf(document.activeElement as HTMLButtonElement);
