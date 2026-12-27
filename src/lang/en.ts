@@ -494,6 +494,8 @@ export const en = {
     reach_note: 'With a short way, a small movement is enough',
     left_hand: 'Left hand',
     left_hand_note: 'Puts the gulp button on the left',
+    signs: 'Signs for sounds',
+    signs_note: 'Shows from which side sirens, the helicopter or a train are coming',
     mono: 'Mono sound',
     mono_note: 'The same in both ears',
     keys_note: 'Choose which key does what',

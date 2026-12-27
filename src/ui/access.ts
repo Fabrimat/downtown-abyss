@@ -7,7 +7,7 @@ import { CATEGORY_ICON } from './icons';
 import { button } from './parts';
 
 /** The settings that are a yes or a no. */
-export type Switch = 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards' | 'stays' | 'leftHand' | 'mono';
+export type Switch = 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards' | 'stays' | 'leftHand' | 'mono' | 'signs';
 
 /** How the page of the settings writes its lines. */
 export interface Lines {
@@ -33,6 +33,7 @@ export function accessLines(s: Settings, to: Lines, keys: () => void): void {
   const way = s.reach < 0.8 ? 'short' : s.reach > 1.2 ? 'long' : 'usual';
   to.choice(t('settings.reach'), way, (['short', 'usual', 'long'] as const).map((v) => [v, t(`settings.reach_${v}`)]), (v) => (s.reach = WAYS[v]), t('settings.reach_note'));
   to.toggle(t('settings.left_hand'), 'leftHand', t('settings.left_hand_note'));
+  to.toggle(t('settings.signs'), 'signs', t('settings.signs_note'));
   to.toggle(t('settings.mono'), 'mono', t('settings.mono_note'));
   to.door(t('page.keys'), t('settings.keys_note'), t('settings.keys_open'), keys);
 }

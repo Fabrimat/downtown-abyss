@@ -39,6 +39,8 @@ export interface Settings {
   speed: number;
   /** The same sound for both ears. */
   mono: boolean;
+  /** What is heard is also shown, see ui/heard.ts. */
+  signs: boolean;
   marks: boolean;
   /** Ornaments on the rim for the mutations that are worn. */
   charms: boolean;
@@ -134,7 +136,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     totals: noTotals(),
     open: null,
@@ -224,6 +226,7 @@ export function parseSave(raw: string | null): Save {
     leftHand: bool(s['leftHand'], d.settings.leftHand),
     speed: num(s['speed'], d.settings.speed, 0.5, 1),
     mono: bool(s['mono'], d.settings.mono),
+    signs: bool(s['signs'], d.settings.signs),
     marks: bool(s['marks'], d.settings.marks),
     charms: bool(s['charms'], d.settings.charms),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),

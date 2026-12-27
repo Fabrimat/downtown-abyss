@@ -19,6 +19,7 @@ import { accessLines, keyLines, type Switch } from './access';
 import { Folder, caseSheet } from './folder';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
+import { Signs } from './heard';
 import { lettering } from './lettering';
 import type { Goal } from './map';
 import { BUILD_LABEL, type Found } from '../update';
@@ -212,6 +213,7 @@ export class Ui {
   private readonly alarmCount = el('b');
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
+  private readonly signs = new Signs();
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
@@ -298,6 +300,7 @@ export class Ui {
       el('div', 'tape'),
       this.heave,
       this.arrow,
+      this.signs.el,
       this.flag,
       el(
         'div',
@@ -506,6 +509,7 @@ export class Ui {
         this.arrow.style.transform = `translate(${w / 2 + Math.cos(a) * k}px, ${h / 2 + Math.sin(a) * k}px) rotate(${a}rad)`;
       }
     }
+    this.signs.update(g, this.save.settings.signs, this.root.clientWidth, this.root.clientHeight, project);
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
     const lost = String(town !== null);

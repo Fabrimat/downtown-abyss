@@ -470,6 +470,8 @@ export const it: Words = {
     reach_note: 'Con la corsa corta basta un piccolo movimento',
     left_hand: 'Mano sinistra',
     left_hand_note: 'Mette il pulsante Risucchia a sinistra',
+    signs: 'Segni per i suoni',
+    signs_note: 'Mostra da che parte arrivano sirene, elicottero o treni',
     mono: 'Audio mono',
     mono_note: 'Uguale nelle due orecchie',
     keys_note: 'Scegli quale tasto fa che cosa',

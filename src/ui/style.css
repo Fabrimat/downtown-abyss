@@ -387,6 +387,52 @@ button {
   transform: rotate(45deg);
 }
 
+/* What is heard and not seen: a sign on the side it comes from, with a point that shows the way. */
+.heard > div {
+  position: absolute;
+  left: -1.2rem;
+  top: -1.2rem;
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--chalk);
+  color: var(--ink);
+  transition: none;
+}
+
+.heard > div[hidden] {
+  display: none;
+}
+
+.heard .icon svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.heard i {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--turn));
+}
+
+.heard i::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.5rem);
+  left: calc(100% + 1px);
+  border: 0.5rem solid transparent;
+  border-left-color: var(--ink);
+  border-right-width: 0;
+}
+
+.heard .close {
+  background: var(--yellow);
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 5px var(--ink);
+}
+
 .stick {
   position: absolute;
   z-index: 1;
