@@ -51,7 +51,7 @@ export interface Actions {
   /** A volume was moved. */
   slide(): void;
   /** Switches to the new version now. */
-  update(): void;
+  update(): boolean;
   /** Looks for a new version. */
   check(): Promise<Found>;
   updateReady(): boolean;
@@ -1164,11 +1164,11 @@ export class Ui {
     state.setAttribute('role', 'status');
     let held = false;
     const look = this.button(t('settings.check'), 'link', () => {
-      if (held) return this.actions.update();
+      if (held && this.actions.update()) return;
       state.textContent = t('settings.check_now');
       void this.actions.check().then((r) => {
         held = r === 'held';
-        if (held) look.textContent = t('settings.check_start');
+        look.textContent = t(held ? 'settings.check_start' : 'settings.check');
         state.textContent = r === 'ready' ? t('settings.check_ready') : t(`settings.check_${r}`, { version });
       });
     });

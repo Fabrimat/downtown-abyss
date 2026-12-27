@@ -501,7 +501,7 @@ async function boot(): Promise<void> {
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
   const start = (from: Kept | null = null): void => {
     if (lost || !upToDate()) return;
-    if (updater.ready) return updater.apply();
+    if (updater.ready) return void updater.apply();
     save.world = WORLD;
     sound.unlock();
     if (from) {

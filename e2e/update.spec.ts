@@ -204,6 +204,28 @@ test('a new version that does not arrive whole is not taken for a host that is g
   await expect(page.getByText(t('settings.check_broken', { version: 'alpha' }))).toBeVisible({ timeout: 40_000 });
 });
 
+test('a host that answers is never called out of reach, and this version is not taken for a new one', async ({ page }) => {
+  serve('alpha');
+  // The copy of this very version breaks off.
+  trouble = (p) => (p.includes('music') ? 'fail' : undefined);
+  await page.goto(`${home}?debug&seed=7&fixed=low`);
+  await version(page);
+  await expect(offlineLine(page)).toContainText(t('offline.failed_host'));
+  const check = page.getByRole('button', { name: t('settings.check') });
+  await check.tap();
+  await expect(page.getByText(t('settings.check_current', { version: 'alpha' }))).toBeVisible({ timeout: 40_000 });
+  // In the middle of an upload.
+  trouble = (p) => (p === '/sw.js' || p === '/version.json' ? 'fail' : undefined);
+  await check.tap();
+  await expect(page.getByText(t('settings.check_mute', { version: 'alpha' }))).toBeVisible({ timeout: 40_000 });
+  trouble = (p) => (p === '/version.json' ? 'page' : p === '/sw.js' ? 'fail' : undefined);
+  await check.tap();
+  await expect(page.getByText(t('settings.check_mute', { version: 'alpha' }))).toBeVisible({ timeout: 40_000 });
+  down = true;
+  await check.tap();
+  await expect(page.getByText(like('settings.check_failed'))).toBeVisible({ timeout: 40_000 });
+});
+
 test('a run is never interrupted: the switch comes after it', async ({ page }) => {
   const seen = await install(page, 'alpha');
   await page.reload();
