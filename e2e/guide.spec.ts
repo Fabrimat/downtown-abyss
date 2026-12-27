@@ -73,6 +73,8 @@ test('the focus shows in both of its colours on every button of a run', async ({
       .filter((b) => b.checkVisibility())
       .map((b) => {
         b.focus();
+        // The ring of the folder fades in, and what counts is how it ends.
+        for (const a of b.getAnimations()) a.finish();
         const s = getComputedStyle(b);
         return { name: b.className, focused: document.activeElement === b, outline: s.outlineStyle, shadow: s.boxShadow, yellow: s.boxShadow.includes(want) };
       })
