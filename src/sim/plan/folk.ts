@@ -19,6 +19,7 @@ const PLACES: Readonly<Partial<Record<ArchKey, readonly (readonly [number, numbe
     [0.78, 0, -Math.PI / 2],
     [-0.78, 0.1, Math.PI / 2],
   ],
+  deckchair: [[0, 0.1, 0]],
   log: [
     [0.85, 0, 0],
     [-0.75, 0, 0],
@@ -55,9 +56,9 @@ function clear(items: readonly Item[], x: number, z: number, but: readonly Item[
   return true;
 }
 
-/** The people of one block. Nobody is added: whoever is there finds a place. */
+/** The people of one block. Nobody is added: whoever is there finds a place, except for those who have one. */
 export function settleIn(items: Item[], area: Area, seed: number): void {
-  const folk = items.filter((it) => it.arch.cat === 'people');
+  const folk = items.filter((it) => it.arch.cat === 'people' && !it.folk);
   if (folk.length === 0) return;
   const fire = items.find((it) => it.arch === ARCH.campfire);
   const idle: Item[] = [];

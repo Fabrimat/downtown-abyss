@@ -15,14 +15,16 @@ import { clamp, damp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH, BIRDS, FLAT, type ArchKey } from './archetypes';
 import { OFFING, wetAt, type Wet } from './plan/afloat';
+import { CROSSING, type Berth } from './plan/port';
 import { CH, WATER } from './terrain';
 import { State, type Chunk, type Obj, type World } from './world';
 
 /**
  * steady keeps its course, tack goes from side to side against the wind, fish stops for the nets,
  * row drifts about and rests, leap and dive are animals. hunt goes where it is sent, see tender.ts.
+ * call goes to and fro between the open sea and its berth in a port.
  */
-type Habit = 'steady' | 'tack' | 'fish' | 'row' | 'leap' | 'dive' | 'hunt';
+type Habit = 'call' | 'steady' | 'tack' | 'fish' | 'row' | 'leap' | 'dive' | 'hunt';
 
 interface Kind {
   readonly key: ArchKey;
@@ -41,7 +43,7 @@ interface Kind {
 const PAINT = [0xf2efe6, 0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a] as const;
 const CLOTH = [0xffffff, 0xf4d35e, 0xe4574c, 0xf2efe6, 0x7fb6c9] as const;
 
-type Name = 'rowboat' | 'pedalo' | 'sailboat' | 'boat' | 'tug' | 'trawler' | 'barge' | 'ferry' | 'freighter' | 'dolphin' | 'whale' | 'tender';
+type Name = 'rowboat' | 'pedalo' | 'sailboat' | 'boat' | 'tug' | 'trawler' | 'barge' | 'ferry' | 'freighter' | 'dolphin' | 'whale' | 'tender' | 'shuttle';
 
 const KINDS: Readonly<Record<Name, Kind>> = {
   rowboat: { key: 'rowboat', habit: 'row', pace: 1.5, turn: 0.7, depth: 0.7, riders: [1, 1], tints: PAINT },
@@ -55,6 +57,7 @@ const KINDS: Readonly<Record<Name, Kind>> = {
   freighter: { key: 'freighter', habit: 'steady', pace: 3.4, turn: 0.18, depth: 5, riders: [5, 11], tints: [0xd9574a, 0x2f7fa8, 0x4aa38a, 0xe07f3a], lane: true },
   dolphin: { key: 'dolphin', habit: 'leap', pace: 5, turn: 0.7, depth: 6.5, riders: [0, 0], tints: [0xffffff] },
   whale: { key: 'whale', habit: 'dive', pace: 2, turn: 0.16, depth: 7.4, riders: [0, 0], tints: [0xffffff] },
+  shuttle: { key: 'ferry', habit: 'call', pace: 5, turn: 0.26, depth: 2, riders: [14, 46], tints: [0x2f7fa8] },
   tender: { key: 'tender', habit: 'hunt', pace: 6.5, turn: 0.9, depth: 1.3, riders: [3, 3], tints: [0xf2a03a] },
 };
 
@@ -82,6 +85,15 @@ const DEEP = 7.75;
 const APART = 1;
 /** Metres that two boats can never come closer between two looks. */
 const CLOSE = 7;
+/** Seconds a ferry stays at its berth, and until the next one comes in. */
+const ASHORE = 26;
+const BETWEEN = 24;
+/** Metres from its berth where it turns, inside the breakwater, and where it may be out of sight. */
+const ABOUT = 46;
+const AWAY = 100;
+/** Half of the width that has to be free in front of it. */
+const BEAM = 4;
+
 /** How deep an animal swims when nobody can see it. */
 const UNDER: Partial<Record<Name, number>> = { dolphin: -1.7, whale: -4.2 };
 
@@ -147,10 +159,16 @@ export class Boats {
   /** Until new boats are looked for again. */
   private again = 0;
   /** Circles that are in the way of the boat that is looking: x, z and radius. */
-  private readonly near = new Float64Array(3 * 96);
+  private readonly near = new Float64Array(3 * 256);
   private count = 0;
   /** Things that came loose and lie on the water. */
   private readonly loose: Obj[] = [];
+  /** The ferry of the closest port: what it is doing, and how far from its berth it is. */
+  private ferry: Boat | null = null;
+  private berth: Berth | null = null;
+  private leg: 'in' | 'stay' | 'astern' | 'about' | 'out' = 'stay';
+  private way = 0;
+  private wait = 0;
 
   constructor(
     private readonly world: World,
@@ -176,6 +194,10 @@ export class Boats {
     }
     for (const b of this.list) {
       if (!b.active) continue;
+      if (b.kind.habit === 'call') {
+        this.call(b, dt, env);
+        continue;
+      }
       this.sail(b, dt, env);
       const o = b.obj;
       const dx = o.x - env.x;
@@ -190,6 +212,8 @@ export class Boats {
         b.active = false;
       } else if (b.kind.habit !== 'hunt') alive++;
     }
+    this.wait -= dt;
+    if (this.wait <= 0 && !this.ferry?.active) this.timetable(env, false);
     this.again -= dt;
     if (this.again > 0) return;
     this.again = 0.08;
@@ -199,10 +223,109 @@ export class Boats {
   /** Boats that are out already when a run begins. */
   prefill(env: WaterEnv): void {
     this.survey(env);
+    this.timetable(env, true);
     for (let k = 0; k < this.target * 6 && this.active < this.target; k++) this.spawn(env, 0.15);
   }
 
+  /** Is there a port, and does its ferry have to come? At first it may lie at its berth, later it comes in from the sea. */
+  private timetable(env: WaterEnv, first: boolean): void {
+    this.wait = 1;
+    const { world } = this;
+    const q = world.plan.macro.quay(env.x, env.z);
+    if (!q || Math.hypot(q.x - env.x, q.z - env.z) > env.range * 1.2 + 260) return;
+    const berth = (this.berth = world.cutter.ports.get(q).berth);
+    const b = this.list.find((k) => !k.active);
+    if (!b) return;
+    const kind = KINDS.shuttle;
+    const { w, d, h } = ARCH[kind.key];
+    const r = Math.hypot(w, d) / 2;
+    const free = (s: number, seen: boolean): boolean => {
+      const x = berth.x + berth.dx * s;
+      const z = berth.z + berth.dz * s;
+      if (!world.chunkAt(x, z) || (!seen && !world.hidden(x, z, r + 1, h)) || WATER - world.land.ground(x, z) < kind.depth) return false;
+      if (Math.hypot(x - env.x, z - env.z) < env.r + r + 6) return false;
+      this.gather(null, kind, x, z, BEAM, r + 4, env);
+      for (let k = 0; k < this.count; k++) if (Math.hypot(this.near[k * 3]! - x, this.near[k * 3 + 1]! - z) < this.near[k * 3 + 2]! + d / 2) return false;
+      return true;
+    };
+    let s = 0;
+    if (!free(0, first)) for (s = ABOUT + 20; s < CROSSING && !free(s, first); s += 10);
+    if (s >= CROSSING) return;
+    b.kind = kind;
+    b.r = r;
+    this.launch(b, berth.x + berth.dx * s, berth.z + berth.dz * s, Math.atan2(-berth.dx, -berth.dz));
+    this.ferry = b;
+    this.way = s;
+    this.leg = s > 0 ? 'in' : 'stay';
+    b.v = s > 0 ? kind.pace : 0;
+    b.rest = s > 0 ? 0 : this.rng.range(5, ASHORE);
+  }
+
+  /** The ferry goes on: in, ashore, astern away from the quay, about, and out. It waits for whoever is in its way. */
+  private call(b: Boat, dt: number, env: WaterEnv): void {
+    const o = b.obj;
+    const { berth, world } = this;
+    if (!berth || b !== this.ferry) return;
+    const sea = Math.atan2(berth.dx, berth.dz);
+    const half = o.arch.d / 2;
+    b.look -= dt;
+    b.rest = Math.max(0, b.rest - dt);
+    const dir = this.leg === 'in' ? -1 : this.leg === 'astern' || this.leg === 'out' ? 1 : 0;
+    if (b.look <= 0) {
+      b.look += LOOK;
+      // Only what is between the two sides of its way counts, and only ahead.
+      b.run = 60;
+      this.gather(b, b.kind, o.x, o.z, 0, 60, env);
+      for (let k = 0; k < this.count; k++) {
+        const ax = this.near[k * 3]! - o.x;
+        const az = this.near[k * 3 + 1]! - o.z;
+        const r = this.near[k * 3 + 2]!;
+        const ahead = (ax * berth.dx + az * berth.dz) * dir;
+        if (dir !== 0 && ahead > 0 && Math.abs(ax * berth.dz - az * berth.dx) < r + BEAM) b.run = Math.min(b.run, Math.max(0, ahead - r - half));
+      }
+      // The sea may end, too.
+      if (this.leg === 'out') for (let s = 0; s < 40; s += 8) if (WATER - world.land.ground(o.x + berth.dx * (half + s), o.z + berth.dz * (half + s)) < b.kind.depth) b.run = Math.min(b.run, s);
+    }
+    b.run = Math.max(0, b.run - b.v * dt);
+    const left = this.leg === 'in' ? this.way : this.leg === 'astern' ? ABOUT - this.way : 60;
+    const top = this.leg === 'astern' ? b.kind.pace * 0.45 : b.kind.pace;
+    const pace = dir === 0 ? 0 : Math.min(top, 0.12 + left * 0.16, b.run * 0.3);
+    b.v = Math.max(0, b.v + clamp(pace - b.v, -1.4 * dt, 0.6 * dt));
+    this.way = Math.max(0, this.way + dir * b.v * dt);
+    if (this.leg === 'in' && this.way < 0.05) {
+      this.leg = 'stay';
+      this.way = b.v = 0;
+      b.rest = ASHORE;
+    } else if (this.leg === 'stay' && b.rest <= 0) this.leg = 'astern';
+    else if (this.leg === 'astern' && this.way > ABOUT - 0.4) this.leg = 'about';
+    else if (this.leg === 'about') {
+      const off = turn(sea - b.yaw);
+      b.spin += (clamp(off * 1.2, -b.kind.turn, b.kind.turn) - b.spin) * damp(1.6, dt);
+      b.yaw = turn(b.yaw + b.spin * dt);
+      if (Math.abs(off) < 0.01) {
+        b.yaw = sea;
+        b.spin = 0;
+        this.leg = 'out';
+      }
+    }
+    o.x = berth.x + berth.dx * this.way;
+    o.z = berth.z + berth.dz * this.way;
+    o.setYaw(b.yaw);
+    world.stage.moved(o);
+    // Out of sight it is gone, and after a while the next one comes.
+    const far = Math.hypot(o.x - env.x, o.z - env.z);
+    if ((this.way > AWAY || far > env.range * 1.3 + 40 || !world.chunkAt(o.x, o.z)) && this.leg !== 'in' && world.hidden(o.x, o.z, b.r, o.arch.h)) this.dismiss(b);
+    else if (far > env.range * 1.6 + 80 && world.hidden(o.x, o.z, b.r, o.arch.h)) this.dismiss(b);
+  }
+
+  private dismiss(b: Boat): void {
+    this.world.destroy(b.obj);
+    b.active = false;
+    this.wait = BETWEEN;
+  }
+
   release(b: Boat): void {
+    if (b === this.ferry) this.wait = BETWEEN * 2;
     b.active = false;
   }
 
@@ -413,7 +536,7 @@ export class Boats {
     const b = this.list.find((k) => !k.active);
     if (!b) return null;
     b.kind = KINDS[name];
-    b.r = Math.hypot(ARCH[name].w, ARCH[name].d) / 2;
+    b.r = Math.hypot(ARCH[b.kind.key].w, ARCH[b.kind.key].d) / 2;
     if (b.kind.lane) {
       const ways = this.world.cutter.fairways;
       b.axis = ways.closest(0, x, z)[2] < ways.closest(1, x, z)[2] ? 0 : 1;

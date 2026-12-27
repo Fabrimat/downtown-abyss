@@ -47,11 +47,13 @@ export const TINT: Record<Area, string> = {
   forest: '#6fae7c',
   meadow: '#b9dca0',
   shore: '#f6ebc2',
+  beach: '#fbe3a2',
+  fishing: '#e9c9a6',
   mountain: '#b9b59a',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
-const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4 };
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3 };
 
 const mix = (a: string, b: string, t: number): string => {
   const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);

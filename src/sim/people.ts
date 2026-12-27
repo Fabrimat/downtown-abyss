@@ -717,7 +717,7 @@ export class People {
     }
     if (o.held > 0 && whim.chance(0.55)) return stop(Act.Use, whim.range(4, 10), w.yaw + whim.range(-0.5, 0.5));
     const area = this.world.cutter.areaAt(o.x + Math.sin(wall) * 4, o.z + Math.cos(wall) * 4);
-    if ((area === 'oldtown' || area === 'downtown' || area === 'village') && whim.chance(0.6)) stop(Act.Use, whim.range(3, 8), wall);
+    if ((area === 'oldtown' || area === 'downtown' || area === 'village' || area === 'fishing') && whim.chance(0.6)) stop(Act.Use, whim.range(3, 8), wall);
   }
 
   /** Something is wrong over there. What people do about it depends on who they are. */

@@ -23,6 +23,8 @@ export interface Speaker {
 const AIR: Readonly<Record<Area, readonly [green: number, water: number, height: number]>> = {
   water: [0, 1, 0.1],
   shore: [0.3, 0.9, 0.1],
+  beach: [0.05, 1, 0.1],
+  fishing: [0.2, 0.7, 0.1],
   fields: [0.7, 0, 0.15],
   meadow: [0.9, 0, 0.15],
   forest: [1, 0, 0.1],

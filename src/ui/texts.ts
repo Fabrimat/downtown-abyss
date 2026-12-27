@@ -27,6 +27,8 @@ export const DISTRICT_TEXT: Record<Area, [title: string, note: string]> = {
   meadow: ['Meadows', 'Nothing to see, and plenty of it'],
   forest: ['Woods', 'If a tree falls, you were probably there'],
   shore: ['The shore', 'Mind the edge. It minds you'],
+  beach: ['The beach', 'Sand gets everywhere. So do you'],
+  fishing: ['Fishing village', 'The catch of the day is the village'],
   water: ['Open water', 'Deeper than you, so far'],
 };
 

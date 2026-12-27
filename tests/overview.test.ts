@@ -18,6 +18,8 @@ const FILL: Record<Area, string> = {
   meadow: '#b2d08a',
   mountain: '#8a8f7a',
   shore: '#f0e6c4',
+  beach: '#ffd23f',
+  fishing: '#e0562f',
 };
 
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4').split(',').map(Number);
