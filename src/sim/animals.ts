@@ -130,7 +130,7 @@ export class Animals {
       m.phase += dt * 13;
       this.flap(o, m);
       m.going = false;
-      o.y = m.fear > 0 ? Math.abs(Math.sin(m.phase)) * o.arch.h * o.sy * 0.2 : 0;
+      o.y = m.fear > 0 ? Math.abs(Math.sin(m.phase)) * o.arch.h * o.sz * 0.2 : 0;
       this.world.stage.moved(o);
       return;
     }
