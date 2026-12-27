@@ -359,17 +359,17 @@ vec3 hang(float b, vec3 v){
   if (b > 9.5) { bone(1., q, p); v = spin(q, v) + p.xyz; }
   return v;
 }
-/** False for corners that nobody needs. */
+/** False for corners that nobody needs. One way out only: Direct3D loses track of the others. */
 bool figure(out vec3 at, out float paint){
   vec3 v = position;
   vec4 tag = aTag;
+  bool needed = true;
   if (tag.x > 254.5) {
     int slot = int(v.x + .5);
     float row = slot < 4 ? aWear[slot] : aHold[slot - 4];
-    if (row < .5) return false;
-    ivec2 cell = ivec2(int(v.y + .5) * 2, int(row + .5) - 1);
+    ivec2 cell = ivec2(int(v.y + .5) * 2, max(0, int(row + .5) - 1));
     tag = texelFetch(uTable, cell + ivec2(1, 0), 0);
-    if (tag.x < 0.) return false;
+    needed = row >= .5 && tag.x >= 0.;
     v = texelFetch(uTable, cell, 0).xyz;
     // Things are made for the right hand.
     if (slot == 5 && tag.x == ${BONE.holdR}.) tag.x = ${BONE.holdL}.;
@@ -384,7 +384,7 @@ bool figure(out vec3 at, out float paint){
   at = spin(aTurn, at);
   if (aLand.w >= 0.) at.y += dot(aLand.yz, at.xz) * (1. - smoothstep(.1, .85, high));
   at += aAt;
-  return true;
+  return needed;
 }
 const vec4 NOWHERE = vec4(0., 0., 2., 1.);
 `;
@@ -413,7 +413,7 @@ flat varying float vUpright;
 void main(){
   vec3 at;
   float paint;
-  if (!figure(at, paint)) { gl_Position = NOWHERE; return; }
+  bool needed = figure(at, paint);
   int d = int(paint + .5);
   int c = d < 4 ? int(aDye0[d]) : d < 8 ? int(aDye1[d - 4]) : d < ${DYES} ? int(aDye2[d - 8]) : d - ${DYES};
   vColor = vec4(texelFetch(uDyes, ivec2(c, 0), 0).rgb, 1.);
@@ -432,6 +432,7 @@ void main(){
   gl_Position = projectionMatrix * mvPosition;
   #include <shadowmap_vertex>
   #include <fog_vertex>
+  if (!needed) gl_Position = NOWHERE;
 }`;
 
 const SHADOW = /* glsl */ `
@@ -441,8 +442,8 @@ varying vec2 vHighPrecisionZW;
 void main(){
   vec3 at;
   float paint;
-  if (!figure(at, paint)) { gl_Position = NOWHERE; return; }
-  gl_Position = projectionMatrix * viewMatrix * vec4(at, 1.);
+  bool needed = figure(at, paint);
+  gl_Position = needed ? projectionMatrix * viewMatrix * vec4(at, 1.) : NOWHERE;
   vHighPrecisionZW = gl_Position.zw;
 }`;
 
@@ -461,7 +462,7 @@ interface Tables {
 }
 
 /** The material of the city with bodies that move: same light, same hole, same fog. */
-function figureMaterial(tables: Tables): MeshLambertMaterial {
+export function figureMaterial(tables: Tables): MeshLambertMaterial {
   const m = cityMaterial();
   const city = m.onBeforeCompile;
   m.flatShading = true;

@@ -43,13 +43,15 @@ test('every shader compiles and the picture survives a run', async ({ page }, in
   });
 
   const look = async (when: string): Promise<void> => {
-    const { count, bad, lost, on } = await page.evaluate(() => {
+    const { count, all, bad, lost, on } = await page.evaluate(() => {
       const { abyss, programs } = window as unknown as Spied;
       const gl = abyss.view.renderer.getContext();
       const names = gl.getExtension('WEBGL_debug_renderer_info');
       const alive = programs.filter(({ p }) => gl.isProgram(p));
       return {
         count: alive.length,
+        // Nothing can be asked any more once the context is gone.
+        all: gl.isContextLost() ? programs.map((q) => q.source) : [],
         bad: alive.map(({ p, source }) => ({ ok: gl.getProgramParameter(p, gl.LINK_STATUS) as boolean, log: (gl.getProgramInfoLog(p) ?? '').trim(), source })).filter((l) => !l.ok || l.log),
         lost: gl.isContextLost(),
         on: names ? String(gl.getParameter(names.UNMASKED_RENDERER_WEBGL)) : '',
@@ -59,6 +61,7 @@ test('every shader compiles and the picture survives a run', async ({ page }, in
     if (process.env['ANGLE']?.startsWith('d3d11') && !lost) expect.soft(on).toContain('Direct3D11');
     mkdirSync(info.outputDir, { recursive: true });
     bad.forEach((l, k) => writeFileSync(info.outputPath(`${when}-${k}-${l.ok ? 'warned' : 'failed'}.txt`), `${l.log}\n\n${l.source}`));
+    all.forEach((source, k) => writeFileSync(info.outputPath(`${when}-all-${k}.txt`), source));
     expect.soft(bad.map((l) => l.log), `what the compiler said, ${when}`).toEqual([]);
     expect.soft(lost, `context lost, ${when}`).toBe(false);
     expect.soft(said.splice(0), `what the page said, ${when}`).toEqual([]);
