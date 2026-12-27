@@ -1,5 +1,6 @@
 /** Pictures of the ambulance, the police and the fire engine at work, of the survey crawler and of the harbour tender. */
 import { expect, test, type Page } from '@playwright/test';
+import { t } from './words';
 import { places } from './places';
 
 interface Obj {
@@ -46,7 +47,7 @@ async function open(page: Page, at: string, mass: number, clock: number, errors:
   await page.addInitScript(() => localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, taught: true })));
   await page.goto(`./?debug&nosw&fixed=high&seed=7&mass=${mass}${at}`);
   await page.waitForFunction(() => 'abyss' in window);
-  await page.getByRole('button', { name: 'Open up' }).click();
+  await page.getByRole('button', { name: t('title.start') }).click();
   await page.evaluate((t) => void (window.abyss.game.time = t), clock);
 }
 

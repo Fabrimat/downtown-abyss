@@ -144,6 +144,7 @@ button {
 
 .tally {
   display: grid;
+  min-width: 0;
   gap: 0.3rem;
   justify-items: start;
 }
@@ -162,7 +163,8 @@ button {
 }
 
 .head {
-  gap: 0.8rem;
+  flex-wrap: wrap;
+  gap: 0 0.8rem;
 }
 
 .crowd {
@@ -703,7 +705,8 @@ button {
   color: var(--ink);
   text-shadow: none;
   font-weight: 700;
-  white-space: nowrap;
+  width: max-content;
+  max-width: calc(100vw - 1.6rem);
 }
 
 .alarm b {
@@ -842,6 +845,12 @@ button {
   display: grid;
 }
 
+/* Never wider than the screen, however long a word is. */
+.title,
+.dialog {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .slip {
   position: relative;
   width: min(100%, 23rem);
@@ -850,6 +859,7 @@ button {
   border-radius: 3px;
   box-shadow: 5px 7px 0 rgb(38 26 63 / 0.5);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
 }
 
@@ -897,6 +907,8 @@ button {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 0.25em;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .title {
@@ -964,10 +976,6 @@ button {
 
 .hud.snowy .file .stamp:not(.on) {
   background: rgb(38 26 63 / 0.45);
-}
-
-.line.mode small {
-  white-space: nowrap;
 }
 
 /* One strip of five stamps, big enough for a thumb. */
@@ -1047,8 +1055,13 @@ button {
   padding: 0.4rem 0;
 }
 
+.sheet h2 {
+  min-width: 0;
+}
+
 .sheet h2 svg {
   height: 1.7rem;
+  max-width: 100%;
 }
 
 .levels {
@@ -1061,7 +1074,7 @@ button {
 
 .levels li {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0.9rem;
   align-items: start;
   padding: 0.6rem 0.8rem;
@@ -1380,11 +1393,17 @@ button {
 
 .line {
   display: flex;
+  /* A control goes under its label when there is no room beside it. */
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  justify-content: flex-end;
+  gap: 0 1rem;
   min-height: 3.6rem;
   border-bottom: 2px solid var(--ledger-deep);
+}
+
+.line > div:first-child {
+  flex: 1 1 6rem;
 }
 
 .line label {
@@ -1432,6 +1451,18 @@ select {
   border-radius: 0.3rem;
   user-select: text;
   -webkit-user-select: text;
+}
+
+/* Some languages need more room for a choice. */
+select {
+  width: auto;
+  min-width: 11rem;
+  max-width: 100%;
+}
+
+:root.big-text input[type='text'] {
+  width: min(100%, 17rem);
+  padding: 0 0.5rem;
 }
 
 .switch {
@@ -1509,7 +1540,7 @@ select {
 .copy {
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-content: start;
   gap: 0.1rem 0.85rem;
   padding: 0.75rem 1rem 0.8rem 0.85rem;
@@ -1538,6 +1569,8 @@ select {
 
 .copy > * {
   grid-column: 2;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .copy > .sticker {
@@ -1757,11 +1790,19 @@ select {
 }
 
 .title .left + .links {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* As many in a row as fit: how long they are depends on the language and the font. */
+:root.big-text .title .links {
+  display: flex;
+  justify-content: center;
 }
 
 .desk {
   display: grid;
+  /* The buttons on the right come first. */
+  min-width: 0;
   justify-items: start;
   gap: 0.6rem;
 }
@@ -1807,7 +1848,7 @@ select {
 }
 
 .total {
-  font-size: 2.9rem;
+  font-size: min(2.9rem, 13vw);
   font-weight: 800;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1916,6 +1957,7 @@ select {
   top: var(--top);
   left: var(--left);
   display: grid;
+  grid-template-columns: minmax(0, max-content);
   justify-items: start;
   gap: 0.35rem;
   max-width: calc(100% - var(--left) - var(--right) - 4rem);
@@ -1926,8 +1968,13 @@ select {
   pointer-events: none;
 }
 
+.map-title h2 {
+  max-width: 100%;
+}
+
 .map-title svg {
   height: 1.15rem;
+  max-width: 100%;
 }
 
 .map-sheet,
@@ -2198,6 +2245,21 @@ select {
   }
 }
 
+/* Two lines have to fit above the slips. */
+@media (max-width: 430px) {
+  :root.big-text .bite-label {
+    font-size: 0.82rem;
+    line-height: 1.1;
+  }
+}
+
+/* The slip and the course button share a line on the narrowest phones. */
+@media (max-width: 340px) and (orientation: portrait) {
+  .grant {
+    max-width: calc(100% - 4rem);
+  }
+}
+
 /* Small phones: the buttons go in one row. */
 @media (orientation: portrait) and (max-height: 700px) {
   .mutate {
@@ -2233,10 +2295,26 @@ select {
 }
 
 /* Landscape phones: little height, plenty of width. */
+/* Larger text on a phone on its side: the slips of an operation need the whole left edge. */
+@media (orientation: landscape) and (max-height: 430px) {
+  :root.big-text .alarm {
+    top: calc(var(--top) + 7rem);
+  }
+
+  :root.big-text .besieged .today {
+    display: none;
+  }
+
+  :root.big-text .besieged .desk {
+    margin-left: 12.5rem;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 560px) {
   .title {
     grid-template-columns: 1fr auto;
-    align-content: center;
+    /* Safe: what is taller than the screen starts at its top, or nobody could scroll there. */
+    align-content: safe center;
     align-items: center;
     gap: 2rem;
   }
@@ -2252,7 +2330,7 @@ select {
   }
 
   .copies {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     width: min(100%, 50rem);
   }
 

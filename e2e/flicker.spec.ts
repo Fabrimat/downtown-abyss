@@ -8,6 +8,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { t } from './words';
 
 interface Obj {
   x: number;
@@ -127,7 +128,7 @@ function watch({ ways, frames, pace, part }: Watch): { jumps: number; turns: num
 async function open(page: Page, query: string): Promise<void> {
   await page.goto(`./?debug&nosw&fixed&${query}`);
   await page.waitForFunction(() => 'abyss' in window);
-  await page.getByRole('button', { name: 'Open up' }).click();
+  await page.getByRole('button', { name: t('title.start') }).click();
   await page.evaluate(() => {
     const { game } = (window as never as { abyss: Hook }).abyss;
     game.update = () => {};

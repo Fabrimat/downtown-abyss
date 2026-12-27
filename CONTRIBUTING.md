@@ -35,7 +35,7 @@ For anything visible, run `npm run shots` and look at the pictures in `shots/`. 
 - Everything the game needs is in the offline copy. Do not load anything from elsewhere, or anything the build does not know about.
 - No accounts, tracking, adverts or network requests.
 - Meaning must never depend on colour alone, and motion must respect the reduced motion setting.
-- Texts are short, dry and polite. The Department of Subsidence is overworked, not evil.
+- Texts are short, dry and polite. The Department of Subsidence is overworked, not evil. They all live in `src/lang`, never in the code: [docs/languages.md](docs/languages.md) says how, and how to add a language.
 - Names, characters, sounds and layouts must be your own work, not taken from other games. Recordings may also be CC0, and nothing else: list them with author, page and licence in `tools/sound/sources.json`, and run `tools/sound/credits.py`. A recording whose licence you cannot confirm does not go in.
 - Keep commits small, with a subject line that says what changes.
 

@@ -1,5 +1,6 @@
 /** Takes pictures of many situations for visual review and for the README. Output goes to shots/. */
 import { expect, test, type Page } from '@playwright/test';
+import { t } from './words';
 import { places } from './places';
 
 const PORTRAIT = { width: 390, height: 844 };
@@ -67,7 +68,7 @@ for (const s of SHOTS) {
     });
     await open(page, s);
     if (s.name === 'birth') await page.screenshot({ path: 'shots/title.png' });
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     await page.evaluate((o) => {
       const a = (window as never as { abyss: { game: { time: number; attention: number }; useAutoplayer(): void; advance(s: number, dt?: number, draw?: boolean): void; setLook(id: string): void } }).abyss;
       if (o.look) a.setLook(o.look);

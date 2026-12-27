@@ -4,21 +4,21 @@
  * given back when the map closes, so looking around costs no lasting memory.
  */
 import { TAU, clamp, lerp } from '../core/math';
-import { MARGIN, Survey, appetite, arrival, cover, distanceText, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
+import { distance, length, list, metres, t, type Plain } from '../lang';
+import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
 import type { Pts } from '../sim/plan/shape';
 import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
-import { el, icon, onPress } from './dom';
+import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
 import { lettering } from './lettering';
-import { DISTRICT_TEXT } from './texts';
 
 export interface Goal {
   x: number;
   z: number;
-  name: string;
+  area: Area;
 }
 
 export interface MapHost {
@@ -73,7 +73,6 @@ export function tintOf(w: Weather): Record<Area, string> {
   return out;
 }
 
-export const GRADE_TEXT: Record<Grade, string> = { hard: 'Mostly too big', fair: 'Fair eating', easy: 'Easy eating' };
 const GRADE_PIPS: Record<Grade, number> = { easy: 3, fair: 2, hard: 1 };
 
 /** Screen pixels per chunk. The far end keeps the map useful and cheap: a phone shows about 3 km. */
@@ -152,8 +151,11 @@ export class CityMap {
   private readonly scaleText = el('span');
   private readonly card = el('div', 'map-card');
   private readonly live = el('div', 'sr-only');
-  private readonly legend: HTMLElement;
+  private readonly title = el('h2');
+  private readonly legend = el('div', 'map-legend');
   private readonly legendButton: HTMLButtonElement;
+  /** What is only read out: written anew for every language. */
+  private readonly names: [HTMLElement, Plain][] = [];
   private game: Game | null = null;
   private goal: Goal | null = null;
   private calm = false;
@@ -204,21 +206,20 @@ export class CityMap {
     this.ctx = this.canvas.getContext('2d', { alpha: false })!;
     this.canvas.tabIndex = 0;
     this.canvas.setAttribute('role', 'application');
-    this.canvas.setAttribute('aria-label', 'City map. Arrow keys move it, plus and minus zoom, Enter sets a course to the middle, C returns to you');
+    this.names.push([this.canvas, 'map.said']);
 
-    const button = (cls: string, mark: string, label: string, run: () => void): HTMLButtonElement => {
+    const button = (cls: string, mark: string, label: Plain, run: () => void): HTMLButtonElement => {
       const b = el('button', `round ${cls}`, icon(mark));
       b.type = 'button';
-      b.setAttribute('aria-label', label);
+      this.names.push([b, label]);
       onPress(b, () => {
         this.host.click();
         run();
       });
       return b;
     };
-    this.legend = this.buildLegend();
     this.legend.hidden = true;
-    this.legendButton = button('map-key', ICON.legend, 'Legend', () => this.toggleLegend());
+    this.legendButton = button('map-key', ICON.legend, 'map.legend',() => this.toggleLegend());
     this.legendButton.setAttribute('aria-expanded', 'false');
     const bar = el('div', 'map-scale', this.scaleBar, this.scaleText);
     this.live.setAttribute('aria-live', 'polite');
@@ -226,8 +227,8 @@ export class CityMap {
       'div',
       'map',
       this.canvas,
-      el('header', 'map-title', el('h2', '', lettering('City survey', { weight: 1.5 })), this.sheetNo, bar),
-      button('map-close', ICON.close, 'Close the map', () => this.host.close()),
+      el('header', 'map-title', this.title, this.sheetNo, bar),
+      button('map-close', ICON.close, 'map.close', () => this.host.close()),
       el(
         'div',
         'map-foot',
@@ -236,16 +237,17 @@ export class CityMap {
           'div',
           'map-tools',
           this.legendButton,
-          button('', ICON.plus, 'Zoom in', () => this.zoomBy(1.7)),
-          button('', ICON.minus, 'Zoom out', () => this.zoomBy(1 / 1.7)),
-          button('', ICON.home, 'Back to you', () => this.home()),
+          button('', ICON.plus, 'map.in', () => this.zoomBy(1.7)),
+          button('', ICON.minus, 'map.out', () => this.zoomBy(1 / 1.7)),
+          button('', ICON.home, 'map.home', () => this.home()),
         ),
       ),
       this.legend,
       this.live,
     );
     this.root.setAttribute('role', 'dialog');
-    this.root.setAttribute('aria-label', 'City map');
+    this.names.push([this.root, 'hud.map']);
+    this.words();
     this.root.setAttribute('aria-modal', 'true');
     this.root.tabIndex = -1;
     this.root.hidden = true;
@@ -262,6 +264,17 @@ export class CityMap {
     c.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
     this.root.addEventListener('wheel', this.wheel, { passive: false });
     window.addEventListener('keydown', this.key, true);
+  }
+
+  /** Writes everything in the language of the moment. */
+  words(): void {
+    for (const [node, key] of this.names) node.setAttribute('aria-label', t(key));
+    this.title.replaceChildren(lettering(t('map.title'), { weight: 1.5 }));
+    this.fillLegend();
+    this.widths.clear();
+    if (!this.on) return;
+    this.describe();
+    this.dirty = true;
   }
 
   open(game: Game, goal: Goal | null, calm: boolean, keyboard: boolean): void {
@@ -506,7 +519,7 @@ export class CityMap {
     const d = this.survey!.at(x, z);
     // Somebody who points at themselves is not going anywhere.
     const { hole } = this.game!;
-    this.goal = Math.hypot(x - hole.x, z - hole.z) < arrival(hole.r) ? null : { x, z, name: DISTRICT_TEXT[d][0] };
+    this.goal = Math.hypot(x - hole.x, z - hole.z) < arrival(hole.r) ? null : { x, z, area: d };
     this.host.click();
     this.host.course(this.goal);
     this.describe();
@@ -520,10 +533,10 @@ export class CityMap {
     const at = this.goal ?? hole;
     const d = this.survey!.at(at.x, at.z);
     const a = appetite(d, hole.r);
-    const size = `${hole.r.toFixed(1)} m`;
-    const where = this.goal ? `${distanceText(Math.hypot(at.x - hole.x, at.z - hole.z))} ${heading(at.x - hole.x, at.z - hole.z)}` : 'You are here';
-    const go = el('button', 'map-go', 'Go');
-    const clear = el('button', 'link', 'Clear course');
+    const place = t(`area.${d}`);
+    const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
+    const go = el('button', 'map-go', t('map.go'));
+    const clear = el('button', 'link', t('map.clear'));
     go.type = clear.type = 'button';
     onPress(go, () => {
       this.host.click();
@@ -538,49 +551,50 @@ export class CityMap {
       this.canvas.focus({ preventScroll: true });
     });
     this.card.replaceChildren(
-      el('h3', '', sign(DISTRICT_PATH[d]), el('span', '', DISTRICT_TEXT[d][0]), el('small', '', where)),
-      el('p', 'map-grade', pips(a.grade), `${GRADE_TEXT[a.grade]} at ${size}`),
-      ...(a.fits.length ? [el('p', 'map-fits', el('b', '', 'Fits: '), a.fits.join(', '))] : []),
-      ...(a.tooBig.length ? [el('p', 'map-big', el('b', '', 'Too big: '), a.tooBig.join(', '))] : []),
-      this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', 'Tap anywhere to set a course'),
+      el('h3', '', sign(DISTRICT_PATH[d]), el('span', '', place), el('small', '', way)),
+      el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: metres(hole.r) })),
+      ...(a.fits.length ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
+      ...(a.tooBig.length ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
+      this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', t('map.hint')),
     );
     // Later, because text that arrives together with its container is not announced.
-    const news = `${DISTRICT_TEXT[d][0]}, ${where}. ${GRADE_TEXT[a.grade]}`;
+    const news = t('map.news', { place, way, grade: t(`map.${a.grade}`) });
     setTimeout(() => (this.live.textContent = news), 150);
   }
 
-  private buildLegend(): HTMLElement {
-    const list = el('ul');
-    const row = (mark: Node, text: string): void => list.append(el('li', '', mark, text));
+  private fillLegend(): void {
+    const rows = el('ul');
+    const row = (mark: Node, text: string): void => rows.append(el('li', '', mark, text));
     for (const d of AREAS) {
       const s = el('span', 'map-swatch', sign(DISTRICT_PATH[d]));
+      s.style.background = this.tint[d];
       this.swatches.set(d, s);
-      row(s, DISTRICT_TEXT[d][0]);
+      row(s, t(`area.${d}`));
     }
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
-    row(drawn('roads'), 'Avenue and street');
-    row(drawn('contours'), 'Rising ground, 15 m a line');
-    row(drawn('rails'), 'Railway');
-    row(drawn('buses'), 'Bus line, with its stops');
-    row(el('span', 'map-swatch station', sign(MAP_PATH.station)), 'Station');
-    row(drawn('been'), 'You have been here');
-    row(el('span', 'map-swatch you'), 'You, and where you are heading');
-    row(el('span', 'map-swatch event', sign(MAP_PATH.event)), 'Something is going on');
-    row(el('span', 'map-swatch meal', sign(MAP_PATH.meal)), 'The next town, when you are hungry');
-    row(el('span', 'map-swatch civic', sign(MAP_PATH.mixer)), 'Cement mixer');
-    row(el('span', 'map-swatch civic', sign(MAP_PATH.heli)), 'Helicopter');
-    row(el('span', 'map-swatch civic', sign(MAP_PATH.crawler)), 'Survey crawler');
-    row(el('span', 'map-swatch civic', sign(MAP_PATH.tender)), 'Harbour tender');
-    row(el('span', 'map-swatch event', sign(MAP_PATH.fire)), 'Fire');
-    for (const g of ['easy', 'fair', 'hard'] as const) row(pips(g), GRADE_TEXT[g]);
+    row(drawn('roads'), t('map.roads'));
+    row(drawn('contours'), t('map.contours', { height: length(15) }));
+    row(drawn('rails'), t('map.rails'));
+    row(drawn('buses'), t('map.buses'));
+    row(el('span', 'map-swatch station', sign(MAP_PATH.station)), t('map.station'));
+    row(drawn('been'), t('map.been'));
+    row(el('span', 'map-swatch you'), t('map.you'));
+    row(el('span', 'map-swatch event', sign(MAP_PATH.event)), t('map.event'));
+    row(el('span', 'map-swatch meal', sign(MAP_PATH.meal)), t('map.meal'));
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.mixer)), t('map.mixer'));
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.heli)), t('map.heli'));
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.crawler)), t('map.crawler'));
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.tender)), t('map.tender'));
+    row(el('span', 'map-swatch event', sign(MAP_PATH.fire)), t('map.fire'));
+    for (const g of ['easy', 'fair', 'hard'] as const) row(pips(g), t(`map.${g}`));
     const shut = el('button', 'round', icon(ICON.close));
     shut.type = 'button';
-    shut.setAttribute('aria-label', 'Close the legend');
+    shut.setAttribute('aria-label', t('map.legend_close'));
     onPress(shut, () => {
       this.host.click();
       this.toggleLegend(false);
     });
-    return el('div', 'map-legend', el('header', '', el('h3', '', 'Legend'), shut), list);
+    this.legend.replaceChildren(el('header', '', el('h3', '', t('map.legend')), shut), rows);
   }
 
   // Drawing
@@ -676,12 +690,13 @@ export class CityMap {
       ctx.stroke();
     }
 
-    const metres = [50, 100, 200, 500, 1000, 2000].find((m) => (m / CH) * scale > 52) ?? 2000;
-    this.scaleBar.style.width = `${((metres / CH) * scale).toFixed(1)}px`;
-    this.scaleText.textContent = distanceText(metres);
+    const bar = [50, 100, 200, 500, 1000, 2000].find((m) => (m / CH) * scale > 52) ?? 2000;
+    this.scaleBar.style.width = `${((bar / CH) * scale).toFixed(1)}px`;
+    this.scaleText.textContent = distance(bar);
     const sx = Math.round(this.x / 1000);
     const sz = Math.round(this.z / 1000);
-    this.sheetNo.textContent = `Sheet ${Math.abs(sx)} ${sx < 0 ? 'west' : 'east'}, ${Math.abs(sz)} ${sz < 0 ? 'north' : 'south'}${g.rush > 0 ? '. Rush hour' : ''}`;
+    const at = { x: t(sx < 0 ? 'map.west' : 'map.east', { n: Math.abs(sx) }), z: t(sz < 0 ? 'map.north' : 'map.south', { n: Math.abs(sz) }) };
+    this.sheetNo.textContent = t(g.rush > 0 ? 'map.sheet_rush' : 'map.sheet', at);
   }
 
   /** Puts the painted tiles on the paper and paints missing ones while there is time. */
@@ -907,7 +922,7 @@ export class CityMap {
     const placed: [number, number, Area][] = [];
     for (const { x, z, area: d } of names) {
       const p = this.locate(x, z);
-      const name = DISTRICT_TEXT[d][0];
+      const name = t(`area.${d}`);
       ctx.font = `800 ${px}px ${this.family}`;
       let tw = this.widths.get(name);
       if (tw === undefined) this.widths.set(name, (tw = ctx.measureText(name).width));

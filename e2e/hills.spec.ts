@@ -4,6 +4,7 @@
  * and is drawn.
  */
 import { expect, test } from '@playwright/test';
+import { t } from './words';
 import { places } from './places';
 
 const PORTRAIT = { width: 390, height: 844 };
@@ -137,7 +138,7 @@ for (const s of SHOTS) {
     const query = new URLSearchParams({ debug: '', nosw: '', fixed: '', seed: '7', at: at.join(','), mass: String(s.mass ?? 100) });
     await page.goto(`./?${query}`);
     await page.waitForFunction(() => 'abyss' in window);
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     const found = await page.evaluate((o) => {
       const a = (window as never as { abyss: Hooks }).abyss;
       // From here on only this script moves the city.
