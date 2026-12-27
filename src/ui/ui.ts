@@ -633,6 +633,11 @@ export class Ui {
     this.guideSlip.at(x, y, r);
   }
 
+  /** False while news or something urgent is in the place of the step. */
+  get guideSeen(): boolean {
+    return this.guideSlip.note !== null && !this.guideSlip.el.hidden;
+  }
+
   /** The play view is hidden behind the cards, so a step about them goes on their page. */
   private seatGuide(): void {
     const { el: slip, note } = this.guideSlip;

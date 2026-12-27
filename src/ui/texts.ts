@@ -25,16 +25,6 @@ export function tip(hunger: boolean): string {
 export const areaNews = (a: Area): Slip => [t(`area.${a}`), t(`area.${a}_note`)];
 export const seasonNews = (s: Season): Slip => [t(`season.${s}`), t(`season.${s}_note`)];
 
-/** Shown one by one during the first run. */
-export const LESSONS = 5;
-export const lessons = (touch: boolean, hunger: boolean): readonly Slip[] => [
-  [t(touch ? 'lesson.move_touch' : 'lesson.move'), t('lesson.move_note')],
-  [t('lesson.signs'), t('lesson.signs_note')],
-  hunger ? [t('lesson.hunger'), t('lesson.hunger_note')] : news('endless'),
-  [t(touch ? 'lesson.gulp_touch' : 'lesson.gulp'), t('lesson.gulp_note')],
-  [t('lesson.mix'), t('lesson.mix_note')],
-];
-
 /** One line of obituary, picked by how the run went. */
 export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number }, hunger: boolean): Key & `over.end_${string}` {
   if (run.time < 45) return 'over.end_short';
