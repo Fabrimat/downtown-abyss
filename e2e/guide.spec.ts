@@ -60,8 +60,10 @@ test('the focus shows in both of its colours on every button of a run', async ({
   await page.goto('./?debug&nosw&fixed=low&seed=7&mass=60');
   await page.getByRole('button', { name: t('title.start') }).click();
   await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
-  // Only a key shows the focus.
-  await page.keyboard.press('Shift');
+  // Names and values come with the first picture of the run.
+  await expect(page.locator('.file')).toHaveAttribute('aria-label', /./);
+  // Only a key that moves the focus shows it. Shift alone does not count for that.
+  await page.keyboard.press('Tab');
   const plain = await page.evaluate(() => {
     const yellow = document.body.appendChild(document.createElement('i'));
     yellow.style.color = 'var(--yellow)';
@@ -69,12 +71,12 @@ test('the focus shows in both of its colours on every button of a run', async ({
     yellow.remove();
     return [...document.querySelectorAll<HTMLElement>('.hud button')]
       .filter((b) => b.checkVisibility())
-      .filter((b) => {
+      .map((b) => {
         b.focus();
         const s = getComputedStyle(b);
-        return s.outlineStyle !== 'solid' || !s.boxShadow.includes(want);
+        return { name: b.className, focused: document.activeElement === b, outline: s.outlineStyle, shadow: s.boxShadow, yellow: s.boxShadow.includes(want) };
       })
-      .map((b) => b.className);
+      .filter((b) => !b.focused || b.outline !== 'solid' || !b.yellow);
   });
   expect(plain).toEqual([]);
 });
