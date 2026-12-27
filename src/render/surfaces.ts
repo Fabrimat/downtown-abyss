@@ -117,6 +117,8 @@ float shade(sampler2DShadow map, vec3 c, float texel, float bias){
       above += 1. - textureLod(map, vec3(o, c.z - 7. * uRay.y), 0.);
     }
     float r = mix(1.1 * texel, wide, above * .1);
+    // The offsets of steady.ts are made for a filter of two texels. A wider one needs more, or walls shade themselves.
+    c.z += bias * max(0., .5 * r / texel - 1.);
     lit = 0.;
     for (int i = 0; i < TAPS; i++) lit += textureLod(map, vec3(c.xy + disc(i, float(TAPS)) * r, c.z), 0.);
     lit /= float(TAPS);

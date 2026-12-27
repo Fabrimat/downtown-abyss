@@ -1,0 +1,169 @@
+/**
+ * The hole and the ground around it stay in sight wherever it goes, no wall stands in front of the
+ * camera, and the camera stays calm. The same walks with the narrow porthole of earlier versions
+ * show that the test would notice. LONG=1 looks at every walk on every screen, and at more of them;
+ * SEEDS=1,2,3 chooses the cities, and TABLE=1 prints the numbers.
+ */
+import { Vector3 } from 'three';
+import { expect, test } from 'vitest';
+import { lerp, smoothstep } from '../src/core/math';
+import { buildModel } from '../src/render/geometry';
+import type { Veil } from '../src/render/veil';
+import { Lens, PORT, porthole, ZOOM } from '../src/sim/lens';
+import { START_RADIUS } from '../src/sim/rules';
+import { measure, walks, type Cut, type Seen } from './sight';
+
+const LONG = process.env['LONG'] === '1';
+const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? (LONG ? [1, 3, 7, 11, 23] : [1, 7]);
+const VIEWS = [
+  [390 / 844, ZOOM.min],
+  [1920 / 1080, ZOOM.max],
+  [390 / 844, ZOOM.max],
+  [1920 / 1080, ZOOM.min],
+] as const;
+
+/** Share that a porthole leaves out of a thing, `d` metres from the line of sight, `t` of its `len` metres away from the camera and `south` of the hole. */
+type Shape = (r: number, len: number, t: number, d: number, south: number, veil: Veil) => number;
+
+/** What both rules have in common: only what is not on the ground, and nothing right in front of the camera. */
+const rule = (shape: Shape): Cut => ({ x, y, z, high, veil }, { eye, hole, lift }) => {
+  const { r } = hole;
+  const [ax, ay, az] = [hole.x - eye.x, lift - eye.y, hole.z - eye.z];
+  const len = Math.hypot(ax, ay, az);
+  const [bx, by, bz] = [x - eye.x, y - eye.y, z - eye.z];
+  const t = (ax * bx + ay * by + az * bz) / len;
+  const far = Math.hypot(bx, by, bz);
+  let share = 0;
+  if (high > PORT.above) {
+    share = shape(r, len, t, Math.sqrt(Math.max(0, far * far - t * t)), z - hole.z, veil);
+    if (far < PORT.close) share = 1;
+  }
+  const over = r < veil.over && high > 0.02 && high < r * 1.1 + 1 && Math.hypot(x - hole.x, z - hole.z) < r * 1.02;
+  return Math.max(share, over ? (r > veil.porthole ? 0.5 : 1) : 0);
+};
+
+/** What it was before: a narrow cone that ends in a point at the camera. */
+const BEFORE = rule((r, len, t, d, _, veil) => (r < veil.behind && t < len - r * 1.1 - 0.6 && d < ((r * 1.22 + 0.5) * t) / len ? (r > veil.porthole ? 0.5 : 1) : 0));
+
+/** Follows the pixels of `cityMaterial` line by line. */
+const NOW = rule((r, len, t, d, south, veil) => {
+  const most = veil.behind * (1 + PORT.grow);
+  const clearance = len - r * PORT.low - PORT.floor - t;
+  if (r >= most || clearance <= 0) return 0;
+  const [eye, end, clear, fade] = porthole(r, len);
+  const narrow = veil.porthole < PORT.narrow;
+  const k = t / len;
+  const core = (r * PORT.core + PORT.rim) * k;
+  const near = narrow ? (1 - k) ** 4 : (1 - k) ** 2;
+  const f = smoothstep(-r - PORT.north, 0, south);
+  const wide = narrow ? smoothstep(PORT.longFrom, PORT.longTo, veil.over / r) : 1;
+  const a = lerp(core, lerp(lerp(core, clear, wide), eye, near), f);
+  const b = lerp(core, lerp(lerp(core + PORT.brink, fade, wide), end, near), f);
+  let share = Math.min(1, Math.max(0, (b - d) / Math.max(b - a, 0.01))) * smoothstep(0, PORT.soft, clearance);
+  if (d > core) share *= 1 - PORT.trace * smoothstep(PORT.traceFrom, PORT.traceTo, k);
+  share *= Math.min(1, (most - r) / (veil.behind * PORT.grow));
+  return share * lerp(PORT.screen, 1, wide);
+});
+
+const KEYS = ['hole', 'ring', 'lost', 'inside', 'within', 'sliced', 'walled', 'opened'] as const;
+type Mean = Record<(typeof KEYS)[number], number>;
+
+function mean(list: Seen[]): Mean {
+  return Object.fromEntries(KEYS.map((k) => [k, (list.reduce((n, s) => n + s[k], 0) / list.length) * 100])) as Mean;
+}
+
+const cities = SEEDS.map((seed) => ({ seed, ...walks(seed, LONG ? 2 : 1) }));
+
+/** Every walk in every city. In the short run each walk has one tall and one wide screen, one near and one far. */
+function all(r: number, cut: Cut, every = 1, most = Infinity): Seen[] {
+  return cities.slice(0, LONG ? Infinity : most).flatMap(({ world, walks: list }, c) =>
+    list
+      .filter((_, i) => LONG || (i + c) % every === 0)
+      .flatMap((w, i) => VIEWS.filter((_, v) => LONG || v >> 1 === (i + c) % 2).map(([aspect, zoom]) => measure(world, w, r, aspect, zoom, cut))),
+  );
+}
+
+function table(title: string, list: Seen[]): void {
+  if (!process.env['TABLE']) return;
+  const names = [...new Set(list.map((s) => s.walk))].sort();
+  const row = (name: string, part: Seen[]): string => `${name.padEnd(28)}${Object.values(mean(part)).map((v) => v.toFixed(1).padStart(8)).join('')}`;
+  process.stdout.write([`\n${title.padEnd(28)}${KEYS.map((k) => k.padStart(8)).join('')}`, ...names.map((n) => row(n, list.filter((s) => s.walk === n))), row('all', list), `${'most in one walk'.padEnd(28)}${KEYS.map((k) => (Math.max(...list.map((s) => s[k])) * 100).toFixed(1).padStart(8)).join('')}`, ''].join('\n'));
+}
+
+test('a small hole and the ground around it stay in sight', { timeout: 900_000 }, () => {
+  // One city is enough to see that.
+  const before = all(START_RADIUS, BEFORE, 1, 1);
+  const now = all(START_RADIUS, NOW);
+  table('before', before);
+  table('now', now);
+  const was = mean(before);
+  // The walks go where the trouble was.
+  expect(was.ring).toBeGreaterThan(15);
+  expect(was.lost).toBeGreaterThan(10);
+  expect(was.walled).toBeGreaterThan(8);
+  expect(was.sliced).toBeGreaterThan(0.5);
+  expect(was.inside).toBeGreaterThan(0.1);
+  const is = mean(now);
+  expect(is.hole).toBeLessThan(1);
+  expect(is.ring).toBeLessThan(5);
+  for (const s of now) {
+    const where = `${s.walk}, worst at ${s.worst.x}, ${s.worst.z}`;
+    expect(s.hole, where).toBeLessThan(0.12);
+    expect(s.lost, where).toBeLessThan(0.06);
+    expect(s.inside, where).toBe(0);
+    expect(s.sliced, where).toBe(0);
+    expect(s.walled, where).toBe(0);
+  }
+  // At most a little faster than the hole itself, whatever stands beside it. It never nods or zooms because of a wall.
+  for (const s of now) {
+    expect(s.pace, s.walk).toBeLessThan(12);
+    expect(s.nod, s.walk).toBeLessThan(6);
+  }
+});
+
+/** What is left out of a spot of a thing, seen from the usual place. x and z are metres from the hole. */
+function cutAt(key: 'tree' | 'house' | 'tower', r: number, x: number, y: number, z: number): number {
+  const lens = new Lens();
+  const hole = { x: 0, z: 0, r, vx: 0, vz: 0 };
+  lens.cut(hole);
+  lens.follow(hole, 0, 390 / 844);
+  return NOW({ x, y, z, high: y, veil: buildModel(key).veil }, { eye: new Vector3(lens.x, lens.y, lens.z), hole, lift: 0 });
+}
+
+test('a tree is a screen only where it covers the hole', () => {
+  // Its crown is at 4 m, and hides the ground 2.3 m north of it.
+  expect(cutAt('tree', START_RADIUS, 0, 4, 2.3)).toBeGreaterThan(0.6);
+  for (const [x, z] of [[2.9, 0], [-2.9, 0], [2.9, 2.3], [0, -3], [0, 6.5]] as const) expect(cutAt('tree', START_RADIUS, x, 4, z), `${x}, ${z}`).toBe(0);
+});
+
+test('a porthole has no hard edge, neither in the picture nor while the hole grows', () => {
+  let last = cutAt('house', 1, 0, 0.61, 1.5);
+  for (let y = 0.65; y < 6; y += 0.05) {
+    const now = cutAt('house', 1, 0, y, 1.5);
+    expect(Math.abs(now - last), `${y} m high`).toBeLessThan(0.12);
+    last = now;
+  }
+  expect(last).toBeGreaterThan(0.9);
+  for (const key of ['house', 'tower'] as const) {
+    const { behind } = buildModel(key).veil;
+    last = cutAt(key, behind * 0.95, 0, 7, behind);
+    expect(last, key).toBeGreaterThan(0.9);
+    for (let r = behind * 0.95; r < behind * 1.2; r *= 1.005) {
+      const now = cutAt(key, r, 0, 7, behind);
+      expect(Math.abs(now - last), `${key} at ${r}`).toBeLessThan(0.12);
+      last = now;
+    }
+    expect(last, key).toBe(0);
+  }
+});
+
+test.each([2.5, 6])('a hole of %s m stays in sight as well', { timeout: 900_000 }, (r) => {
+  const now = all(r, NOW, 5);
+  table(`radius ${r}`, now);
+  for (const s of now) {
+    const where = `${s.walk}, worst at ${s.worst.x}, ${s.worst.z}`;
+    expect(s.hole, where).toBeLessThan(0.02);
+    expect(s.sliced + s.inside, where).toBe(0);
+  }
+  expect(mean(now).ring).toBeLessThan(5);
+});
