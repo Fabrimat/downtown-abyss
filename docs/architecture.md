@@ -113,7 +113,7 @@ What stays in its place on the water belongs to the plan (`plan/afloat.ts`): jet
 
 What moves is in `boats.ts`. A boat has a course, looks along it a few times per second, and takes the free heading closest to it. Around each boat lies a circle as wide as the boat is long, and it may not touch land, a bridge, anything moored or another circle. So a boat can always turn on the spot and never needs a way back planned in advance. Bridges are too low for everybody and end a stretch of river. Ferries and cargo ships keep to the fairways, a lattice of lanes over the sea that the plan keeps free, one ship to a lane.
 
-`birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time.
+`birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time. A bird says with its scale what its wings do (`core/wings.ts`): the height how far they are open, the width where they are in their beat. `SHAPE_BODY` takes that message out again, unfolds the wings and stretches the neck of a swan, for the picture and for its shadow. So a bird that sits costs nothing, and hens that run away flutter in the same way. With little motion wings are spread but do not beat.
 
 ### Mutations
 

@@ -5,6 +5,7 @@
  * roads, water and houses.
  */
 import { Rng } from '../core/rng';
+import { wing } from '../core/wings';
 import type { ArchKey } from './archetypes';
 import { State, World, type Obj } from './world';
 
@@ -45,6 +46,8 @@ export class Animals {
   scaredX = 0;
   scaredZ = 0;
   scaredKey: ArchKey = 'cow';
+  /** Hens hold their wings out without beating them, for people who asked for little motion. */
+  still = false;
   private readonly rng: Rng;
   private readonly minds = new WeakMap<object, Mind[]>();
 
@@ -114,6 +117,8 @@ export class Animals {
     }
     const running = m.fear > 0;
     m.fear -= dt;
+    // Hens do not get far with their wings, but they try.
+    if (o.arch.key === 'hen') wing(o, m.fear > 0 ? 1 : 0, this.still ? 0.4 : Math.sin(m.phase * 2));
     if (roam < 1.2 && running) {
       // In a narrow pen there is no way to run. They turn away and jump.
       m.yaw = towards(m.yaw, Math.atan2(o.x - hole.x, o.z - hole.z), 9 * dt);
@@ -132,7 +137,8 @@ export class Animals {
     if (left <= step + 0.05) {
       m.going = false;
       m.wait = rng.range(3, 14);
-      if (o.y === 0) return;
+      if (o.arch.key === 'hen') wing(o, 0, 0);
+      else if (o.y === 0) return;
       o.y = 0;
     } else {
       m.yaw = towards(m.yaw, Math.atan2(dx, dz), (running ? 9 : 2.5) * dt);

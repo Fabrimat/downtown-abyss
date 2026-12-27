@@ -63,6 +63,8 @@ export class Geo {
   private readonly fx: number[] = [];
   /** Which moving part of a machine is being built, by the height of a corner: see MOVES. */
   moving: (y: number) => number = () => 0;
+  /** Height of the shoulder that a wing turns around, in centimetres. */
+  hinge = 0;
 
   private tri(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, tint: number, glow: number, shade = 1): void {
     const ux = b[0]! - a[0]!;
@@ -84,7 +86,7 @@ export class Geo {
       this.pos.push(p[0]!, p[1]!, p[2]!);
       this.nor.push(nx, ny, nz);
       this.col.push(tmp.r * shade, tmp.g * shade, tmp.b * shade);
-      this.fx.push(tint, glow, this.moving(p[1]!), 0);
+      this.fx.push(tint, glow, this.moving(p[1]!), this.hinge);
     }
   }
 
@@ -385,6 +387,24 @@ function sailor(g: Geo, x: number, y: number, z: number, coat: number, hat = 0):
   return hat ? g.box(x, y + 0.9, z, 0.52, 0.1, 0.52, hat) : g.box(x, y + 0.84, z - 0.05, 0.345, 0.14, 0.345, 0x4a3428);
 }
 
+/**
+ * Both wings, folded along the body: `h` high and `len` long, `x` from the middle, with their
+ * shoulders at the height `y`. How they open is in SHAPE_BODY, see season.ts.
+ */
+function wings(g: Geo, x: number, y: number, h: number, len: number, hex: number, tip: number, tint = 0): void {
+  const was = g.moving;
+  g.moving = () => MOVES.wing;
+  g.hinge = Math.round(y * 100);
+  const z = y * 0.45;
+  for (const s of [-1, 1]) {
+    const [a, b] = [[s * x, y + h * 0.5, z], [s * x, y - h * 0.5, z]] as const;
+    const [c, d] = [[s * x * 0.95, y + h * 0.5, z - len * 0.5], [s * x * 0.95, y - h * 0.35, z - len * 0.45]] as const;
+    g.sheet(a, b, d, hex, tint).sheet(a, d, c, hex, tint).sheet(c, d, [s * x * 0.55, y + h * 0.1, z - len], tip, tint);
+  }
+  g.hinge = 0;
+  g.moving = was;
+}
+
 function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: number): void {
   const t = 0.4;
   g.box(0, y, d / 2 - t / 2, w, 0.7, t, hex, tint).box(0, y, -d / 2 + t / 2, w, 0.7, t, hex, tint);
@@ -466,7 +486,11 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (const x of [-0.18, 0.18]) for (const z of [-0.36, 0.34]) g.box(x, 0, z, 0.13, 0.28, 0.13, WHITE, T);
     g.ball(0, 0.52, -0.04, 0.34, 0.34, 0.62, WHITE, T).box(0, 0.4, 0.5, 0.32, 0.34, 0.26, WHITE, T).box(0, 0.44, 0.67, 0.18, 0.15, 0.09, 0xd9857a).box(-0.13, 0.72, 0.46, 0.11, 0.14, 0.05, 0xd9857a).box(0.13, 0.72, 0.46, 0.11, 0.14, 0.05, 0xd9857a);
   },
-  hen: (g) => void g.box(0, 0, 0, 0.1, 0.16, 0.06, 0xe9a53a).ball(0, 0.28, -0.03, 0.15, 0.15, 0.2, WHITE, T).box(0, 0.36, 0.13, 0.11, 0.16, 0.11, WHITE, T).box(0, 0.42, 0.21, 0.05, 0.05, 0.07, 0xe9a53a).box(0, 0.51, 0.13, 0.03, 0.07, 0.11, 0xd9382e).box(0, 0.34, -0.21, 0.05, 0.16, 0.08, WHITE, T),
+  hen: (g) => {
+    g.moving = () => MOVES.bird;
+    wings(g, 0.155, 0.3, 0.16, 0.3, WHITE, WHITE, T);
+    g.box(0, 0, 0, 0.1, 0.16, 0.06, 0xe9a53a).ball(0, 0.28, -0.03, 0.15, 0.15, 0.2, WHITE, T).box(0, 0.36, 0.13, 0.11, 0.16, 0.11, WHITE, T).box(0, 0.42, 0.21, 0.05, 0.05, 0.07, 0xe9a53a).box(0, 0.51, 0.13, 0.03, 0.07, 0.11, 0xd9382e).box(0, 0.34, -0.21, 0.05, 0.16, 0.08, WHITE, T);
+  },
   horse: (g) => {
     for (const x of [-0.22, 0.22]) for (const z of [-0.68, 0.55]) g.box(x, 0, z, 0.15, 0.95, 0.15, WHITE, T).box(x, 0, z, 0.195, 0.14, 0.2, DARK);
     g.box(0, 0.88, -0.06, 0.62, 0.64, 1.6, WHITE, T, 0, 0.9).box(0, 1.2, 0.78, 0.3, 0.72, 0.4, WHITE, T, 0, 0.85).box(0, 1.68, 0.98, 0.26, 0.3, 0.6, WHITE, T, 0, 0.9);
@@ -729,18 +753,20 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (let k = 0; k < 6; k++) g.box(0, 0.6, -5 + k * 2, 2.2, 0.14, 1.86, k % 2 ? 0xc9a273 : 0xb98f62);
     g.box(0.8, 0.74, 4.6, 0.5, 0.5, 0.5, WOOD);
   },
-  // Wings and body are one width: folded they are drawn narrow, see birds.ts.
   gull: (g) => {
+    g.moving = () => MOVES.bird;
     g.ball(0, 0.26, 0, 0.26, 0.2, 0.42, WHITE).ball(0, 0.46, 0.36, 0.2, 0.16, 0.16, WHITE).box(0, 0.4, 0.52, 0.12, 0.08, 0.2, 0xf0a030);
-    for (const s of [-1, 1]) {
-      const [a, b, c, d] = [[s * 0.18, 0.34, 0.22], [s * 0.18, 0.34, -0.2], [s * 0.72, 0.5, 0.12], [s * 1, 0.42, -0.16]] as const;
-      g.sheet(a, b, c, 0xc3cad2).sheet(b, d, c, 0x5d6672);
-    }
+    wings(g, 0.26, 0.34, 0.22, 0.78, 0xc3cad2, 0x5d6672);
     g.sheet([0, 0.3, -0.3], [-0.22, 0.32, -0.6], [0.22, 0.32, -0.6], WHITE);
   },
   swan: (g) => {
-    g.ball(0, 0.26, -0.1, 0.42, 0.34, 0.66, WHITE).box(0, 0.36, 0.44, 0.16, 0.72, 0.16, WHITE, 0, 0, 0.8).ball(0, 1.1, 0.5, 0.15, 0.13, 0.2, WHITE).box(0, 1.04, 0.72, 0.1, 0.08, 0.2, 0xe8762c);
-    for (const s of [-1, 1]) g.sheet([s * 0.16, 0.5, 0.3], [s * 0.55, 0.42, -0.2], [s * 0.2, 0.62, -0.75], 0xeef1f4);
+    g.moving = () => MOVES.bird;
+    g.ball(0, 0.26, -0.1, 0.42, 0.34, 0.66, WHITE).sheet([0, 0.36, -0.55], [-0.2, 0.42, -0.95], [0.2, 0.42, -0.95], WHITE);
+    wings(g, 0.42, 0.46, 0.36, 1, 0xeef1f4, 0xeef1f4);
+    g.moving = () => MOVES.neck;
+    g.box(0, 0.36, 0.44, 0.16, 0.72, 0.16, WHITE, 0, 0, 0.8);
+    g.moving = () => MOVES.head;
+    g.ball(0, 1.1, 0.5, 0.15, 0.13, 0.2, WHITE).box(0, 1.04, 0.72, 0.1, 0.08, 0.2, 0xe8762c);
   },
   lilies: (g) => {
     for (const [x, z, r] of [[-0.55, 0.3, 0.55], [0.5, -0.5, 0.6], [0.45, 0.62, 0.42], [-0.45, -0.7, 0.38], [0.95, 0.2, 0.26]] as const) g.cyl(x, 0.02, z, r, r * 0.94, 0.06, 7, WHITE, PETAL);
