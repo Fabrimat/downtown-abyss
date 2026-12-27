@@ -3,6 +3,7 @@
  * SCENE=terminal,express picks some of them, SEED=3 another city.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { t } from './words';
 
 const SEED = Number(process.env['SEED'] ?? 2);
 const only = process.env['SCENE']?.split(',');
@@ -108,7 +109,7 @@ for (const s of SCENES) {
     await load(page);
     const [x, z, id] = await find(page, s.at, s.off ?? 0);
     await load(page, `&at=${x.toFixed(0)},${z.toFixed(0)}&mass=${s.mass}&season=summer`);
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     const passed = await page.evaluate(({ o, id: line }) => {
       const a = (window as never as { abyss: Hook }).abyss;
       const { game } = a;

@@ -3,8 +3,9 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-    <title>Downtown Abyss</title>
-    <meta name="description" content="You are a newborn abyss under an endless city. Stay hungry, or be filled in." />
+    <!-- The texts in braces come from src/lang/early.ts. -->
+    <title>{{title}}</title>
+    <meta name="description" content="{{description}}" />
     <meta name="build" content="__BUILD__" />
     <meta name="theme-color" content="#261a3f" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -34,6 +35,21 @@
       </style>
     </noscript>
     <script>
+      // The language is chosen before anything else is loaded, so that also the first words are in it.
+      var early = (function () {
+        var texts = {{early}};
+        var chosen = '';
+        try {
+          chosen = JSON.parse(localStorage.getItem('downtown-abyss')).settings.lang || '';
+        } catch (e) {
+          // Nothing saved yet, or nothing can be.
+        }
+        var pick = {{pick}};
+        var lang = pick(chosen, navigator.languages || [], Object.keys(texts));
+        document.documentElement.lang = lang;
+        document.title = texts[lang].title;
+        return texts[lang];
+      })();
       // A stale page can ask for files that no longer exist: say so instead of staying blank.
       addEventListener(
         'error',
@@ -41,7 +57,7 @@
           if (!e.target || e.target.tagName !== 'SCRIPT') return;
           function tell() {
             var boot = document.getElementById('boot');
-            if (boot) boot.innerHTML = 'The city did not load. <a href="">Try again</a>';
+            if (boot) boot.innerHTML = early.stale + ' <a href="">' + early.again + '</a>';
           }
           if (document.readyState === 'loading') addEventListener('DOMContentLoaded', tell);
           else tell();
@@ -52,10 +68,13 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="scene" tabindex="-1" aria-label="A city seen from above, with a hole in it"></canvas>
+      <canvas id="scene" tabindex="-1" aria-label="{{scene}}"></canvas>
     </div>
-    <p id="boot">Digging...</p>
-    <noscript>Downtown Abyss needs JavaScript.</noscript>
+    <p id="boot">{{boot}}</p>
+    <script>
+      document.getElementById('boot').textContent = early.boot;
+    </script>
+    <noscript>{{noscript}}</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

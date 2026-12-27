@@ -4,15 +4,17 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { tuning } from './scripts/tuning.ts';
+import { EARLY, LANGS, pick } from './src/lang/early.ts';
 
-/** Commit and day of this build, for people. */
+/** Commit and day of this build, for people. A plus stands for changes that were not committed. */
 function label(): string {
   if (process.env['BUILD_LABEL']) return process.env['BUILD_LABEL'];
   const git = (...args: string[]): string => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   try {
-    return `${git('log', '-1', '--format=%h')}${git('status', '--porcelain') ? ' with changes' : ''}, ${git('log', '-1', '--format=%cs')}`;
+    return `${git('log', '-1', '--format=%h')}${git('status', '--porcelain') ? '+' : ''}, ${git('log', '-1', '--format=%cs')}`;
   } catch {
-    return 'unknown';
+    return '?';
   }
 }
 
@@ -33,6 +35,9 @@ function notices(): string {
   return [`Downtown Abyss\n\n${read('LICENSE')}`, `three.js, https://threejs.org\n\n${read('node_modules/three/LICENSE')}`, read('docs/sound-credits.md')].join('\n\n\n') + '\n';
 }
 
+/** The developer tools, with their copy of the game. */
+const TOOLS = 'assets/dev-';
+
 /** Stamps the build and writes the service worker with the exact list of built files, so the game works offline. */
 function offline(): Plugin {
   /** Always asked of the host: the way to find out about a new version. */
@@ -52,7 +57,9 @@ function offline(): Plugin {
       handler(_, bundle) {
         const contents = new Map<string, string | Uint8Array>();
         for (const f of filesIn(config.publicDir)) contents.set(f, readFileSync(join(config.publicDir, f)));
-        for (const [name, item] of Object.entries(bundle)) contents.set(name, item.type === 'chunk' ? item.code : item.source);
+        // The developer tools are only fetched by those who open them.
+        const extra = Object.keys(bundle).filter((f) => f.startsWith(TOOLS));
+        for (const [name, item] of Object.entries(bundle)) if (!extra.includes(name)) contents.set(name, item.type === 'chunk' ? item.code : item.source);
         const licences = notices();
         this.emitFile({ type: 'asset', fileName: 'licences.txt', source: licences });
         contents.set('licences.txt', licences);
@@ -65,7 +72,7 @@ function offline(): Plugin {
         if (page?.type !== 'asset') throw new Error('index.html is missing from the build');
         page.source = String(page.source).replace('__BUILD__', version);
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: version, label: LABEL }) });
-        list = [...contents.keys()];
+        list = [...contents.keys(), ...extra];
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
@@ -94,12 +101,37 @@ function shortShaders(): Plugin {
   };
 }
 
+/** Writes the first texts into the page, in English for whoever does not run scripts, and with what it takes to choose another language. */
+function firstWords(): Plugin {
+  const fill: Record<string, string> = {
+    ...EARLY.en,
+    noscript: LANGS.map((l) => `<p lang="${l}">${EARLY[l].noscript}</p>`).join(''),
+    early: JSON.stringify(EARLY),
+    pick: pick.toString(),
+  };
+  return {
+    name: 'first-words',
+    transformIndexHtml: {
+      order: 'pre',
+      handler: (html) =>
+        html.replace(/\{\{(\w+)\}\}/g, (_, k: string) => {
+          if (!(k in fill)) throw new Error(`index.html asks for ${k}`);
+          return fill[k]!;
+        }),
+    },
+  };
+}
+
 export default defineConfig({
   // Relative paths: the build runs from any folder of any static host.
   base: './',
   define: { __BUILD_LABEL__: JSON.stringify(LABEL) },
-  plugins: [shortShaders(), offline()],
-  build: { target: 'es2022', chunkSizeWarningLimit: 900 },
+  plugins: [tuning(), shortShaders(), firstWords(), offline()],
+  build: {
+    target: 'es2022',
+    chunkSizeWarningLimit: 900,
+    rolldownOptions: { output: { chunkFileNames: (c) => (c.facadeModuleId?.endsWith('?tune') ? `${TOOLS}[hash].js` : 'assets/[name]-[hash].js') } },
+  },
   // Machines that build other things at the same time are slow.
   test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
 });

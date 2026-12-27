@@ -5,6 +5,7 @@
  */
 import { appendFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { t } from './words';
 import { Act } from '../src/sim/folk';
 import { CH } from '../src/sim/terrain';
 import { places } from './places';
@@ -79,8 +80,8 @@ for (const s of SCENES) {
     });
     await page.goto(`./?debug&nosw&fixed&seed=7&mass=${s.mass ?? 0}`);
     const at = (await places(page, [s.at]))[s.at]!;
-    await page.getByText('Hunger', { exact: true }).click();
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByText(t('title.hunger'), { exact: true }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     await page.addStyleTag({ content: '.screen, .hud { display: none !important }' });
     await page.evaluate(
       ([o, x0, z0, size]) => {
@@ -148,8 +149,8 @@ test('people: cost of ordinary play', async ({ browser }) => {
   for (const [size, mass] of [['small', 0], ['medium', 300], ['large', 20000]] as const) {
     for (const level of ['low', 'high']) {
       await page.goto(`./?debug&nosw&fixed=${level}&seed=7&mass=${mass}`);
-      await page.getByText('Hunger', { exact: true }).click();
-      await page.getByRole('button', { name: 'Open up' }).click();
+      await page.getByText(t('title.hunger'), { exact: true }).click();
+      await page.getByRole('button', { name: t('title.start') }).click();
       const out = await page.evaluate(() => {
         const a = (window as never as { abyss: Hook }).abyss;
         const g = a.game;

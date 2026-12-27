@@ -6,6 +6,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { t } from './words';
 
 interface Hook {
   mode: string;
@@ -71,7 +72,7 @@ test('every shader compiles and the picture survives a run', async ({ page }, in
   await page.waitForFunction(() => 'abyss' in window);
   await page.waitForTimeout(3000);
   await look('title');
-  await page.getByRole('button', { name: 'Open up' }).click();
+  await page.getByRole('button', { name: t('title.start') }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as Spied).abyss.mode)).toBe('play');
   for (let k = 0; k < 6; k++) {
     await page.evaluate(() => {

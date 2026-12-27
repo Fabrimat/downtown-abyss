@@ -1,4 +1,5 @@
 /** Local save data. Anything unreadable falls back to sensible defaults, field by field. */
+import { LANGS, type Lang } from './lang/early';
 import { CATEGORIES, type Category } from './sim/archetypes';
 import { ZOOM } from './sim/lens';
 import { LOOKS } from './looks';
@@ -38,6 +39,8 @@ export interface Settings {
   /** Season of the next run: the one after the last, or always the same. */
   season: 'next' | Season;
   city: string;
+  /** Empty for the language of the device. Nothing else in here depends on it. */
+  lang: Lang | '';
 }
 
 export interface RunRecord {
@@ -108,7 +111,7 @@ export function runId(now = Date.now()): string {
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, cards: true, season: 'next', city: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, cards: true, season: 'next', city: '', lang: '' },
     records: [],
     relaxed: [],
     totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
@@ -182,6 +185,7 @@ export function parseSave(raw: string | null): Save {
     cards: bool(s['cards'], d.settings.cards),
     season: oneOf(s['season'], ['next', ...SEASONS], 'next'),
     city: text(s['city'], 24),
+    lang: oneOf(s['lang'], ['', ...LANGS], ''),
   };
   d.records = parseRecords(data['records']);
   d.relaxed = parseRecords(data['relaxed']);

@@ -92,6 +92,8 @@ The browser tests need a build first, and `npx playwright install chromium` once
 
 - [docs/architecture.md](docs/architecture.md): how it works
 - [docs/tuning.md](docs/tuning.md): the numbers behind the game
+- [docs/tools.md](docs/tools.md): changing them while playing, with `?dev`
+- [docs/languages.md](docs/languages.md): texts, and how to add a language
 - [docs/roadmap.md](docs/roadmap.md): what comes next
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to help
 

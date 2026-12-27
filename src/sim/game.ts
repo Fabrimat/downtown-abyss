@@ -1,7 +1,7 @@
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
-import { ARCH, MENU, type ArchKey, type Category } from './archetypes';
+import { ARCH, MENU, type ArchKey, type Category, type Milestone } from './archetypes';
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
@@ -56,7 +56,8 @@ export interface GameHooks {
   swallowed(o: Obj, points: number, multiplier: number, ratio: number, people: number): void;
   squareMeal(bonus: number): void;
   levelUp(level: number): void;
-  menu(label: string): void;
+  /** Something new fits. */
+  menu(key: Milestone): void;
   district(d: Area): void;
   attention(level: number, up: boolean): void;
   cityEvent(e: CityEvent): void;
@@ -272,7 +273,7 @@ export class Game {
   /** Harbour tenders pulled in by their own chain. */
   plugs = 0;
   farthest = 0;
-  biggest = '';
+  biggest: ArchKey | '' = '';
   private biggestNeed = 0;
   over = false;
   /** Waiting for the player to pick one of these. */
@@ -474,7 +475,8 @@ export class Game {
     this.plugs = f.plugs;
     this.aboard = f.aboard;
     Object.assign(this.counts, f.counts);
-    this.biggest = f.biggest;
+    // Anything that is not the name of a thing is left out of the report.
+    this.biggest = Object.hasOwn(ARCH, f.biggest) ? (f.biggest as ArchKey) : '';
     this.biggestNeed = f.biggestNeed;
     this.menuIndex = Math.min(MENU.length, f.menu);
     this.wear(f.owned.flatMap(([id, n]) => {
@@ -624,11 +626,11 @@ export class Game {
   }
 
   /** Next thing to look forward to, with progress from 0 to 1. */
-  get nextBite(): { label: string; need: number; progress: number } | null {
+  get nextBite(): { key: Milestone; need: number; progress: number } | null {
     const next = MENU[this.menuIndex];
     if (!next) return null;
     const from = this.menuIndex > 0 ? MENU[this.menuIndex - 1]!.need : 0.5;
-    return { label: next.label, need: next.need, progress: clamp((this.hole.r - from) / (next.need - from), 0, 1) };
+    return { key: next.key, need: next.need, progress: clamp((this.hole.r - from) / (next.need - from), 0, 1) };
   }
 
   get levelProgress(): number {
@@ -1028,7 +1030,7 @@ export class Game {
     if (people > 0) this.feed(people * feedOf(Math.max(ARCH.person.need, h.r * PERSON_RATIO), h.r, a.cat === 'people' ? worth : each));
     if (o.need > this.biggestNeed) {
       this.biggestNeed = o.need;
-      this.biggest = a.label;
+      this.biggest = a.key;
     }
     this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice);
     if (a === ARCH.lid) this.crews.air.eaten(o);
@@ -1051,10 +1053,10 @@ export class Game {
     }
     this.checkLevel();
     // One big meal can open up several entries: announce the best of them.
-    let news = '';
+    let news: Milestone | '' = '';
     for (let next = MENU[this.menuIndex]; next && radiusForMass(this.mass) >= next.need; next = MENU[this.menuIndex]) {
       this.menuIndex++;
-      news = next.label;
+      news = next.key;
     }
     if (news) this.hooks.menu(news);
   }
