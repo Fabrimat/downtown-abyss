@@ -183,6 +183,33 @@ describe('the edge of a quay', () => {
     expect(closest, 'it did reach the wall').toBeLessThan(1);
   });
 
+  test('stops a tree that lies on its side and drifts towards it, top first or foot first', () => {
+    const w = wall();
+    const wide = ARCH.poplar.h;
+    for (const way of [1, -1]) {
+      const s = sea(w.x, w.z);
+      const o = put(s, 'poplar', w.x + w.dx * (w.far - 13), w.z + w.dz * (w.far - 13), 0);
+      run(s, 26);
+      expect(s.flotsam.afloat).toBe(1);
+      // Laid down again so that it points at the wall or away from it, with a wind that blows there.
+      const { x, z } = { x: w.x + w.dx * (w.far - 11), z: w.z + w.dz * (w.far - 11) };
+      const a = Math.SQRT1_2;
+      Object.assign(o, { x, z, qx: a * w.dz * way, qy: 0, qz: -a * w.dx * way, qw: a });
+      const top = (): [number, number] => [o.x + 2 * (o.qx * o.qy - o.qw * o.qz) * wide, o.z + 2 * (o.qy * o.qz + o.qw * o.qx) * wide];
+      expect((top()[0] - o.x) * w.dx + (top()[1] - o.z) * w.dz).toBeCloseTo(wide * way, 3);
+      const flotsam = s.flotsam as unknown as { drift(o: Obj, r: unknown, dt: number, wind: number): void; rest: Map<Obj, unknown> };
+      const wind = Math.atan2(w.dx, w.dz);
+      const from = (o.x - w.x) * w.dx + (o.z - w.z) * w.dz;
+      let dry = 0;
+      for (let t = 0; t < 60; t += DT) {
+        flotsam.drift(o, flotsam.rest.get(o), DT, wind);
+        for (const [px, pz] of [[o.x, o.z], top()] as const) if (s.world.land.surface(px, pz) > WATER) dry++;
+      }
+      expect(dry, `on land for ${dry} steps, pointing ${way > 0 ? 'at the wall' : 'away'}`).toBe(0);
+      expect((o.x - w.x) * w.dx + (o.z - w.z) * w.dz - from, 'it did drift').toBeGreaterThan(0.5);
+    }
+  });
+
   test('is a step down for what is pushed over it', () => {
     const w = wall();
     const s = sea(w.x, w.z);

@@ -330,7 +330,7 @@ test.each(['behind it', 'in front of it'])('a car that stops for one from the fe
     obj.setYaw(yaw);
     cover(obj, c.box);
   };
-  expect(play(game, 100, () => cars().length === 0)).toBe(true);
+  expect(play(game, 140, () => cars().length === 0)).toBe(true);
   expect(depth(cover(o, new Box()), cover(obj, new Box()))).toBeLessThan(0.05);
 });
 

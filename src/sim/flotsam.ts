@@ -79,8 +79,12 @@ export class Flotsam {
       if (world.land.ground(o.x, o.z) < WATER && world.open(o.x, o.z)) this.bodies.add(o);
     }
     // Eaten, or out of sight and gone. The object may be something else by now.
-    for (const [o, r] of rest) if (r.seen !== this.pass) rest.delete(o);
+    rest.forEach(this.forget);
   }
+
+  private readonly forget = (r: Rest, o: Obj): void => {
+    if (r.seen !== this.pass) this.rest.delete(o);
+  };
 
   private drift(o: Obj, r: Rest, dt: number, wind: number): void {
     const { world } = this;
@@ -122,9 +126,15 @@ export class Flotsam {
   private free(o: Obj, x: number, z: number): boolean {
     const { world } = this;
     const { reach } = o;
-    for (let k = 0; k < 4; k++) {
-      const px = x + (k === 0 ? reach : k === 1 ? -reach : 0);
-      const pz = z + (k === 2 ? reach : k === 3 ? -reach : 0);
+    // What lies on its side is as long as it was high: water at its foot, in the middle and at its top.
+    const lx = leanX(o) / 2;
+    const lz = leanZ(o) / 2;
+    const parts = Math.hypot(lx, lz) > 0.3 ? 3 : 1;
+    for (let k = 0; k < 4 * parts; k++) {
+      const side = k % 4;
+      const part = (k - side) / 4;
+      const px = x + lx * part + (side === 0 ? reach : side === 1 ? -reach : 0);
+      const pz = z + lz * part + (side === 2 ? reach : side === 3 ? -reach : 0);
       if (!world.chunkAt(px, pz) || world.land.ground(px, pz) > WATER - 0.3 || !world.open(px, pz)) return false;
     }
     for (let i = -1; i <= 1; i++) {
@@ -145,7 +155,25 @@ export class Flotsam {
 /** Headings that are tried, away from the wind. */
 const WAYS = [0, 0.9, -0.9] as const;
 
+/** How far the top of something is from its foot, seen from above. */
+const leanX = (o: Obj): number => 2 * (o.qx * o.qy - o.qw * o.qz) * o.arch.h * o.sy;
+const leanZ = (o: Obj): number => 2 * (o.qy * o.qz + o.qw * o.qx) * o.arch.h * o.sy;
+
+/** The least distance between two things from foot to top, the second one with its foot at (x, z). */
+function between(q: Obj, o: Obj, x: number, z: number): number {
+  const ax = leanX(q) / 2;
+  const az = leanZ(q) / 2;
+  const bx = leanX(o) / 2;
+  const bz = leanZ(o) / 2;
+  let least = Infinity;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) least = Math.min(least, Math.hypot(q.x + ax * i - x - bx * j, q.z + az * i - z - bz * j));
+  return least;
+}
+
 function blocks(q: Obj, o: Obj, x: number, z: number): boolean {
-  const near = Math.hypot(q.x - x, q.z - z);
-  return near < q.reach + o.reach && near < Math.hypot(q.x - o.x, q.z - o.z);
+  const by = q.reach + o.reach;
+  // Most are nowhere near.
+  if (Math.hypot(q.x - x, q.z - z) > by + q.arch.h * q.sy + o.arch.h * o.sy) return false;
+  const near = between(q, o, x, z);
+  return near < by && near < between(q, o, o.x, o.z);
 }
