@@ -80,6 +80,9 @@ test.for([1, 2, 5])('the terminal of city %i is full, and its strip and its wate
   expect(count.get('mole') ?? 0).toBe(0);
   expect(count.get('boxbay') ?? 0).toBeGreaterThan(100);
   expect(count.get('yardcrane') ?? 0).toBeGreaterThan(8);
+  // What has no room is left out without a word, so each kind of machine is counted.
+  expect(count.get('truck') ?? 0).toBeGreaterThan(2);
+  expect(count.get('stacker') ?? 0).toBeGreaterThan(1);
 
   // Ships are whole: one stern, three pieces and one bow in a line, without a gap.
   const ships = count.get('shipstern') ?? 0;

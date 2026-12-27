@@ -300,7 +300,7 @@ function build(q: Quay, seed: number): Port {
     });
   };
 
-  /** Two large ships and a small one below their cranes, and behind the strip four blocks of containers with a lane for trucks along each. */
+  /** Cranes for two large ships and a small one, of which at least one large ship is there, and behind the strip four blocks of containers with a lane for trucks along each. */
   const terminal = (): void => {
     const { quay } = TERMINAL;
     const paint = rng.pick(CRANES);
@@ -327,8 +327,9 @@ function build(q: Quay, seed: number): Port {
         }
       }
       for (let a = 50 + rng.range(0, 50); a < quay - 30; a += rng.range(45, 90)) {
-        if (rng.chance(0.7)) add('truck', a, v - 8, 1, 0, rng.pick(CARS));
-        else add('stacker', a, v - 8, rng.chance(0.5) ? 1 : -1, 0, rng.chance(0.5) ? 0xf0b63c : 0xe07f3a);
+        // Any closer to the rows and the stackers would have no room.
+        if (rng.chance(0.7)) add('truck', a, v - 8.5, 1, 0, rng.pick(CARS));
+        else add('stacker', a, v - 8.5,rng.chance(0.5) ? 1 : -1, 0, rng.chance(0.5) ? 0xf0b63c : 0xe07f3a);
       }
       for (let a = 34; a < quay; a += 70) add('lamp', a, v - 13, 0, 1);
       crew(4, quay / 2, v - 8.5, quay / 2 - 20, 1.5, 'builder');
