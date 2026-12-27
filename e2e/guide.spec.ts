@@ -132,7 +132,8 @@ for (const [name, size, big] of [
     });
     await expect(page.locator('.notice')).toBeVisible();
     await expect(slip).toBeHidden();
-    await expect(slip).toBeVisible();
+    // News ages by a quarter of a second at most with every picture, and a machine without a graphics card draws few.
+    await expect(slip).toBeVisible({ timeout: 90_000 });
     // The way out is a fingertip wide and does not steer.
     const out = page.getByRole('button', { name: t('hud.skip') });
     const box = (await out.boundingBox())!;
