@@ -6,6 +6,7 @@
  */
 import { Rng } from '../core/rng';
 import type { ArchKey } from './archetypes';
+import { sunk } from './boxes';
 import { State, World, type Obj } from './world';
 
 /** Walking and running speed in metres per second. */
@@ -45,6 +46,8 @@ export class Animals {
   scaredX = 0;
   scaredZ = 0;
   scaredKey: ArchKey = 'cow';
+  /** The animals of the chunk that is being looked after. */
+  private readonly friends: (Obj | null)[] = [];
   private readonly rng: Rng;
   private readonly minds = new WeakMap<object, Mind[]>();
 
@@ -65,6 +68,9 @@ export class Animals {
         minds = herd.map((i) => ({ yaw: chunk.data.items[i]!.yaw, tx: 0, tz: 0, wait: this.rng.range(0, 9), going: false, fear: 0, phase: this.rng.range(0, 6), s: 0, way: this.rng.chance(0.5) ? 1 : -1 }));
         this.minds.set(chunk, minds);
       }
+      const { friends } = this;
+      friends.length = 0;
+      for (const i of herd) friends.push(chunk.objs[i] ?? null);
       for (let k = 0; k < herd.length; k++) {
         const o = chunk.objs[herd[k]!];
         if (!o || o.state !== State.Still) continue;
@@ -72,13 +78,13 @@ export class Animals {
         const m = minds[k]!;
         const d = Math.hypot(o.x - hole.x, o.z - hole.z);
         if (o.arch.cat === 'vehicles') this.drive(o, m, home.x, home.z, home.yaw, home.roam!, d < hole.r + 16, dt);
-        else this.graze(o, m, home.x, home.z, home.roam!, hole, shy ? d : Infinity, dt);
+        else this.graze(o, m, home.x, home.z, home.roam!, hole, shy ? d : Infinity, dt, friends);
         if (d - o.reach < reach) this.near.push(o);
       }
     }
   }
 
-  private graze(o: Obj, m: Mind, hx: number, hz: number, roam: number, hole: { x: number; z: number; r: number }, d: number, dt: number): void {
+  private graze(o: Obj, m: Mind, hx: number, hz: number, roam: number, hole: { x: number; z: number; r: number }, d: number, dt: number, herd: readonly (Obj | null)[]): void {
     const { rng } = this;
     const [walk, run] = PACE[o.arch.key] ?? [1, 4];
     if (d < hole.r * 1.6 + 7) {
@@ -138,12 +144,38 @@ export class Animals {
       m.yaw = towards(m.yaw, Math.atan2(dx, dz), (running ? 9 : 2.5) * dt);
       o.setYaw(m.yaw);
       // Straight to the place, not along the nose: nobody may end up outside of their ground.
-      o.x += (dx / left) * step;
-      o.z += (dz / left) * step;
+      const [ux, uz] = [dx / left, dz / left];
+      if (this.taken(o, ux, uz, herd)) {
+        // Somebody else or a rock is in the way. They look for another place.
+        m.going = false;
+        m.wait = running ? 0 : rng.range(0.5, 2);
+        m.fear = Math.min(m.fear, 0.2);
+        o.y = 0;
+        this.world.stage.moved(o);
+        return;
+      }
+      o.x += ux * step;
+      o.z += uz * step;
       m.phase += dt * (running ? 13 : 6);
       o.y = Math.abs(Math.sin(m.phase)) * o.arch.h * o.sy * (running ? 0.16 : 0.025);
     }
     this.world.stage.moved(o);
+  }
+
+  /** Would an animal walk into something, or into one of its own? */
+  private taken(o: Obj, ux: number, uz: number, herd: readonly (Obj | null)[]): boolean {
+    const own = (o.arch.d * o.sz) / 2;
+    const [x, z] = [o.x + ux * own, o.z + uz * own];
+    const wall = this.world.solids.hit(x, z, 0.35);
+    if (wall && sunk(wall, x, z, 0.35) > sunk(wall, o.x, o.z, 0.35)) return true;
+    for (const q of herd) {
+      if (!q || q === o) continue;
+      const [dx, dz] = [q.x - o.x, q.z - o.z];
+      const r = own + (q.arch.d * q.sz) / 2;
+      // Away from each other is always fine.
+      if (dx * dx + dz * dz < r * r && dx * ux + dz * uz > 0) return true;
+    }
+    return false;
   }
 
   private drive(o: Obj, m: Mind, hx: number, hz: number, yaw: number, roam: number, hurry: boolean, dt: number): void {

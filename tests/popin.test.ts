@@ -10,6 +10,7 @@ import { Rng } from '../src/core/rng';
 import { SPILL } from '../src/sim/aftermath';
 import { craftScale } from '../src/sim/airlift';
 import { DISH } from '../src/sim/eateries';
+import { Box, cover, sunk } from '../src/sim/boxes';
 import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
@@ -47,14 +48,6 @@ test('a pause does not hurry a camera that is on its way', () => {
   for (let k = 0; k < 600; k++) lens.follow(hole, 1 / 60, 0.46);
   expect(lens.dist / before).toBeCloseTo(ZOOM.max / ZOOM.usual, 2);
 });
-
-/** Is this place within the walls of a building? */
-function inside(o: Obj, x: number, z: number): boolean {
-  const yaw = 2 * Math.atan2(o.qy, o.qw);
-  const [dx, dz] = [x - o.x, z - o.z];
-  const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
-  return Math.abs(dx * c - dz * s) < o.arch.w / 2 - 0.5 && Math.abs(dx * s + dz * c) < o.arch.d / 2 - 0.5;
-}
 
 /** Everything that opens the ground elsewhere, pulls from far away or throws the hole about. */
 const MUTANT: [string, number][] = [
@@ -188,6 +181,8 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         // Things that hatch from something in the picture: passengers from doors and wrecks, lids from the helicopter.
         const collect = (): void => {
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.openAt >= game.tick - 1) for (let k = 0; k < h.doors; k++) doors.push([h.doorX[k]!, h.doorZ[k]!]);
+          // Large stations have stairs, or a hall, that people come from and go to.
+          for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.way !== 0) doors.push([h.x + h.ux * (h.way - Math.sign(h.way) * 1.2), h.z + h.uz * (h.way - Math.sign(h.way) * 1.2)]);
           for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
         };
@@ -203,10 +198,12 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
           for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
+        // Behind the door of a station, or on its stairs.
+        const indoors = (x: number, z: number): boolean => {
+          for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
+          return false;
+        };
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
-        // Down the stairs of a station or under the roof of its hall, and up from there.
-        const indoors = (x: number, z: number): boolean =>
-          [-1, 0, 1].some((i) => [-1, 0, 1].some((j) => game.world.chunkAt(x + i * 12, z + j * 12)?.objs.some((o) => o && ((o.arch.key === 'stairs' && Math.hypot(o.x - x, o.z - z) < 2) || (o.arch.key === 'terminus' && inside(o, x, z))))));
         for (const o of added) {
           // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
           if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;

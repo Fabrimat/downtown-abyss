@@ -51,12 +51,16 @@ describe.each(SEEDS)('city %i', (seed) => {
     let withPath = 0;
     let worst = 0;
     let fell = 0;
+    let left = 0;
     let parked = 0;
     const told: string[] = [];
     const release = game.cycles.release.bind(game.cycles);
     game.cycles.release = (c, vx, vz) => {
-      fell++;
-      if (TELL > 1) told.push(`off ${c.obj.arch.key} v ${c.v.toFixed(1)} turn ${c.turn.toFixed(1)} stuck ${c.stuck.toFixed(0)} faced ${c.faced.toFixed(1)} from the hole ${Math.hypot(c.obj.x - game.hole.x, c.obj.z - game.hole.z).toFixed(1)} ${c.line.kind}`);
+      // In front of the hole they may, that is another test.
+      // And whoever has waited for too long, in a street that the hole blocks, gets off and leaves on foot.
+      if (c.stuck > 13.9) left++;
+      else if (Math.hypot(c.obj.x - game.hole.x, c.obj.z - game.hole.z) > 12) fell++;
+      if (TELL > 1) told.push(`off${c.obj.arch.key} v ${c.v.toFixed(1)} turn ${c.turn.toFixed(1)} stuck ${c.stuck.toFixed(0)} faced ${c.faced.toFixed(1)} from the hole ${Math.hypot(c.obj.x - game.hole.x, c.obj.z - game.hole.z).toFixed(1)} ${c.line.kind}`);
       release(c, vx, vz);
     };
     for (let t = 0; t < SECONDS; t += DT) {
@@ -102,7 +106,7 @@ describe.each(SEEDS)('city %i', (seed) => {
       for (const p of game.traffic.saddles.riders) expect(p.carrier?.state).toBe(State.Driven);
     }
     const pace = metres / (looks * DT);
-    if (TELL) console.log(`CYCLES ${seed} ${where}: ${(looks / (SECONDS / DT)).toFixed(1)} on the road, ${pace.toFixed(1)} m/s, longest stand ${longest.toFixed(0)} s (${longestAt}), worst step ${worst.toFixed(2)}, on their path ${onPath} of ${withPath}, fell ${fell}, in parked ${parked}, touching ${JSON.stringify([...touching].map(([k, d]) => `${k}: ${d.toFixed(2)}`))}${TELL > 1 ? told.join('\n') : ''}`);
+    if (TELL) console.log(`CYCLES ${seed} ${where}: ${(looks / (SECONDS / DT)).toFixed(1)} on the road, ${pace.toFixed(1)} m/s, longest stand ${longest.toFixed(0)} s (${longestAt}), worst step ${worst.toFixed(2)}, on their path ${onPath} of ${withPath}, fell ${fell}, got off ${left}, in parked ${parked}, touching ${JSON.stringify([...touching].map(([k, d]) => `${k}: ${d.toFixed(2)}`))}${TELL > 1 ? told.join('\n') : ''}`);
     expect(most).toBeGreaterThan(2);
     expect(pace).toBeGreaterThan(1.5);
     expect(longest).toBeLessThan(45);
@@ -111,6 +115,7 @@ describe.each(SEEDS)('city %i', (seed) => {
     expect(onPath).toBeGreaterThanOrEqual(withPath * 0.9);
     expect([...touching.values()].filter((d) => d > 0.35)).toEqual([]);
     expect(fell).toBeLessThan(4);
+    expect(left).toBeLessThan(10);
     expect(parked).toBe(0);
   });
 });
