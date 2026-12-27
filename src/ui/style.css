@@ -945,30 +945,6 @@ button {
   max-width: 100%;
 }
 
-.sheet {
-  background: var(--ledger);
-  align-content: start;
-  justify-content: center;
-  grid-template-columns: minmax(0, 34rem);
-  gap: 1.2rem;
-}
-
-.sheet header {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 0.4rem 0;
-}
-
-.sheet h2 {
-  min-width: 0;
-}
-
-.sheet h2 svg {
-  height: 1.7rem;
-  max-width: 100%;
-}
-
 .levels {
   display: grid;
   gap: 0.4rem;
@@ -1049,134 +1025,6 @@ button {
   height: 1.2rem;
 }
 
-.seal {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 3rem;
-  height: 3rem;
-  border-radius: 50%;
-  border: 2px solid var(--ink);
-  background: var(--chalk);
-  transform: rotate(-8deg);
-}
-
-.seal .icon svg {
-  width: 1.7rem;
-  height: 1.7rem;
-  stroke-width: 1.8;
-}
-
-.seal.blank,
-.shut .seal {
-  background: none;
-  border-style: dashed;
-}
-
-.seal.plain,
-.dots i.plain {
-  background: #f7a9bb;
-}
-
-.seal.bronze,
-.dots i.bronze {
-  background: #dfa06c;
-}
-
-.seal.silver,
-.dots i.silver {
-  background: #cfd6e2;
-}
-
-.seal.gold,
-.dots i.gold {
-  background: #ffd24a;
-}
-
-.seal.great,
-.dots i.great {
-  background: #a51f38;
-  color: var(--chalk);
-}
-
-.permit-total {
-  display: grid;
-  gap: 0.4rem;
-}
-
-.permit-total b {
-  font-size: 1.5rem;
-}
-
-.permit-group {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: -0.6rem;
-}
-
-.permits {
-  display: grid;
-  gap: 0.3rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.permit {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 0.9rem;
-  align-items: start;
-  padding: 0.7rem 0;
-  border-bottom: 2px solid var(--ledger-deep);
-}
-
-.permit > div {
-  display: grid;
-  gap: 0.15rem;
-  justify-items: start;
-}
-
-.permit p,
-.permit em {
-  font-size: 0.9rem;
-}
-
-.progress {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 0.82rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.dots {
-  display: flex;
-  gap: 0.3rem;
-  margin-top: 0.2rem;
-}
-
-.dots i {
-  width: 0.8rem;
-  height: 0.8rem;
-  border-radius: 50%;
-  border: 2px solid var(--ink);
-}
-
-.progress .gauge {
-  flex: 0 1 9rem;
-}
-
-.progress span {
-  white-space: nowrap;
-}
-
-.sheet .gauge.slim {
-  border-color: var(--ink);
-}
-
 .links.start {
   justify-content: flex-start;
 }
@@ -1194,90 +1042,6 @@ button {
   -webkit-user-select: text;
   word-break: break-all;
   resize: vertical;
-}
-
-.looks {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
-  gap: 1.2rem 1rem;
-}
-
-.look {
-  display: grid;
-  gap: 0.15rem;
-  text-align: left;
-  align-content: start;
-}
-
-.look strong {
-  margin-top: 0.4rem;
-}
-
-.goal {
-  font-size: 0.88rem;
-}
-
-.swatch {
-  position: relative;
-  display: block;
-  height: 7rem;
-  border-radius: 0.3rem 0.3rem 3.5rem 3.5rem;
-  overflow: hidden;
-}
-
-.look[aria-pressed='true'] .swatch {
-  box-shadow: 0 0 0 4px var(--ledger), 0 0 0 8px var(--ink);
-}
-
-.look[aria-disabled='true'] .swatch-eyes {
-  display: none;
-}
-
-.look[aria-disabled='true'] {
-  cursor: default;
-}
-
-.look[aria-disabled='true'] .swatch::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: rgb(38 26 63 / 0.55);
-}
-
-.swatch-eyes {
-  position: absolute;
-  left: 50%;
-  bottom: 1.2rem;
-  display: flex;
-  gap: 0.5rem;
-  transform: translateX(-50%);
-}
-
-.swatch-eyes i {
-  width: 1.15rem;
-  height: 1.15rem;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 45%, var(--ink) 34%, currentColor 38%);
-}
-
-.padlock {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  color: var(--ledger);
-}
-
-.records {
-  padding: 0 0 0 1.6rem;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.records b {
-  font-size: 1.2rem;
-  margin-right: 0.7rem;
-  font-variant-numeric: tabular-nums;
 }
 
 .sums {
@@ -1333,6 +1097,7 @@ input[type='range'] {
 }
 
 .sheet.peek header,
+.sheet.peek h3,
 .sheet.peek .line:not(.held) {
   /* Still there for the keyboard. */
   opacity: 0;
@@ -1626,8 +1391,7 @@ select {
   line-height: 1;
 }
 
-.worn,
-.album {
+.worn {
   display: grid;
   gap: 0.9rem;
   margin: 0;
@@ -1635,8 +1399,7 @@ select {
   list-style: none;
 }
 
-.worn li,
-.album li {
+.worn li {
   display: flex;
   gap: 0.9rem;
   align-items: flex-start;
@@ -1658,30 +1421,10 @@ select {
   font-weight: 700;
 }
 
-.worn p,
-.album p {
+.worn p {
   margin: 0.1rem 0 0;
   font-size: 0.95rem;
   line-height: 1.3;
-}
-
-.album {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15.5rem), 1fr));
-  gap: 1.2rem 1.4rem;
-}
-
-.album strong,
-.album small {
-  display: block;
-}
-
-.album small {
-  margin-top: 0.2rem;
-  font-size: 0.85rem;
-}
-
-.collection {
-  grid-template-columns: minmax(0, 44rem);
 }
 
 .collection h3 {

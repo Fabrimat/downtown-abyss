@@ -58,6 +58,7 @@ export const en = {
     progress: 'Progress',
     casefile: 'Case file',
     back: 'Back',
+    of: 'of {all}',
   },
 
   hud: {
@@ -349,8 +350,6 @@ export const en = {
   /** The collection of mutations. */
   album: {
     none: 'Nothing yet. Every mutation you pick in a run is pressed and kept here.',
-    some: '{n} of {all} found. For the others, this is all the Department has on file.',
-    all: 'All {n} of them. The Department would like a copy.',
     unseen: 'Not seen yet',
     two_unseen: 'Two others, grown together',
     one_seen: '{one}, with something else',
@@ -417,7 +416,11 @@ export const en = {
     language: 'Language',
     language_auto: 'Same as device',
     language_failed: 'This language could not be loaded. Try again with a connection',
-    cards_note: 'Off for runs without any: no cards at a new level. Applies to the next run',
+    part_text: 'Text',
+    part_sound: 'Sound',
+    part_motion: 'Movement',
+    part_picture: 'Picture',
+    part_game: 'This game',
     effects: 'Effects',
     music: 'Music',
     ambience: 'Ambience',
@@ -587,7 +590,6 @@ export const en = {
   looks: {
     worn: 'Wearing it now',
     wear: 'Tap to wear',
-    left: '{goal} ({have}/{need})',
     note: 'Size and days only count in modes with hunger.',
   },
 
@@ -628,8 +630,8 @@ export const en = {
     department: 'The Department',
     changes: 'Mutations',
     sealed: 'Sealed files',
-    total: '*{n} of {all}* stamps',
-    looks: 'New looks come with 10, 25 and 45 stamps',
+    of_stamps: 'of {all} stamps',
+    missing: 'Not issued yet',
     shut: 'Sealed file',
     shut_note: 'Nobody will tell you what is in it',
     issued: 'Issued',

@@ -441,9 +441,14 @@ for (const [name, size] of [
     await page.getByRole('button', { name: t('pause.end') }).tap();
     await page.reload();
     await page.getByRole('button', { name: t('page.mutations'), exact: true }).tap();
-    await expect(page.locator('.album').first()).toBeVisible();
-    await expect(page.locator('.screen').getByText(picked, { exact: true })).toHaveCount(1);
-    await expect(page.locator('.screen')).toContainText(like('album.some', { n: '[123]' }));
+    await expect(page.locator('.count')).toHaveText(/^[123] /);
+    // It lies under one of the tabs.
+    let found = 0;
+    for (const tab of await page.getByRole('tab').all()) {
+      await tab.tap();
+      found += await page.locator('.card.known', { hasText: picked }).count();
+    }
+    expect(found).toBe(1);
     await page.getByRole('button', { name: t('page.back') }).tap();
     await expect(page.getByRole('button', { name: t('title.start') })).toBeVisible();
   });
@@ -569,12 +574,10 @@ test('settings are kept', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await page.getByText(t('settings.big')).tap();
-  await page.getByLabel(t('settings.city')).fill('Gravelton');
   await page.getByLabel(t('settings.quality')).selectOption('low');
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
-  await expect(page.getByLabel(t('settings.city'))).toHaveValue('Gravelton');
   await expect(page.getByLabel(t('settings.quality'))).toHaveValue('low');
   await expect(page.getByLabel(t('settings.big'))).toBeChecked();
 });

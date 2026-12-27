@@ -1,6 +1,7 @@
 import './ui/tokens.css';
 import './ui/style.css';
 import './ui/parts.css';
+import './ui/pages.css';
 import './ui/title.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';

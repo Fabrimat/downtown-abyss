@@ -1,0 +1,111 @@
+/**
+ * The pages behind the title: every tab of them fits, can be tapped, and says more about a card
+ * at the edge of the screen. SHOTS=1 also takes pictures to shots/page-*.png, and SCREEN, TONGUE
+ * and SCENE=day,night pick some of them, as in title.spec.ts.
+ */
+import { expect, test } from '@playwright/test';
+import { PERMITS } from '../src/permits';
+import { t } from './words';
+
+const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean }> = {
+  phone: { width: 390, height: 844, scale: 2 },
+  small: { width: 320, height: 568, scale: 2, big: true },
+  side: { width: 844, height: 390, scale: 2 },
+  pc: { width: 1600, height: 900 },
+};
+const pick = (name: string, all: string[]): string[] => process.env[name]?.split(',') ?? all;
+const shots = process.env['SHOTS'] !== undefined;
+
+const SAVE = {
+  version: 1,
+  world: 5,
+  taught: true,
+  records: [
+    { score: 482_310, time: 900, radius: 21, city: 'Gravelton', world: 5 },
+    { score: 120_400, time: 610, radius: 9, city: 'Lower Subsidence-on-Sea', world: 3 },
+    { score: 9_310, time: 90, radius: 2, city: '', world: 5 },
+  ],
+  relaxed: [{ score: 96_400, time: 1500, radius: 12, city: '', world: 5 }],
+  totals: { runs: 41, time: 30_000, meals: 60, downs: 3, corks: 1, bestRadius: 21, bestDay: 6, swallowed: { street: 900, people: 1400, animals: 60, nature: 500, vehicles: 300, rail: 4, buildings: 80, civic: 9 } },
+  feats: { mutations: ['legs', 'dish', 'lungs', 'jaw', 'crowd'] },
+  permits: Object.fromEntries(PERMITS.filter((_, k) => k % 3).map((p, k) => [p.id, 1 + (k % p.steps.length)])),
+};
+
+/** Runs in the page. */
+function trouble(): string[] {
+  const out: string[] = [];
+  const more = document.querySelector('.more')?.getBoundingClientRect();
+  if (more && (more.bottom > innerHeight + 1 || more.top < 0 || more.right > innerWidth + 1)) out.push('the slip is not in sight');
+  if (more && innerHeight > innerWidth && more.height > innerHeight * 0.45) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
+  for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen select, .records li, .facts > div, .more *, .count')) {
+    const b = e.getBoundingClientRect();
+    if (b.width === 0) continue;
+    const name = `${e.className} ${e.textContent}`.trim();
+    if (b.left < -0.5 || b.right > innerWidth + 0.5) out.push(`off the screen: ${name}`);
+    if (e.tagName === 'BUTTON' && (b.width < 44 || b.height < 44)) out.push(`too small: ${name} ${b.width}x${b.height}`);
+    if (e.tagName !== 'SPAN' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`cut off: ${name}`);
+  }
+  return out;
+}
+
+for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
+  for (const lang of pick('TONGUE', ['en', 'it'])) {
+    for (const scene of pick('SCENE', ['day'])) {
+      test(`the pages fit, ${screen} ${scene} ${lang}`, async ({ browser }) => {
+        const { width, height, scale = 1, big = false } = SCREENS[screen]!;
+        const touch = width < 1000;
+        const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
+        const page = await context.newPage();
+        const errors: string[] = [];
+        page.on('pageerror', (e) => errors.push(e.message));
+        await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { bigText: big } });
+        await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
+        const files = page.locator('.title .dossier');
+        await expect(files).toHaveCount(5, { timeout: 60_000 });
+        if (scene === 'night') await page.evaluate(() => ((window as never as { abyss: { game: { time: number } } }).abyss.game.time = 135));
+        await page.waitForTimeout(800);
+        const found: string[] = [];
+        const look = async (where: string, picture = true): Promise<void> => {
+          for (const line of await page.evaluate(trouble)) found.push(`${where}: ${line}`);
+          if (shots && picture) await page.screenshot({ path: `shots/page-${screen}-${scene}-${lang}-${where}.png` });
+        };
+        for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'settings'].entries()) {
+          await files.nth(k).click();
+          await expect(page.locator('.sheet')).toBeVisible();
+          await look(where);
+          for (const [n, tab] of (await page.getByRole('tab').all()).entries()) {
+            await tab.click();
+            await look(`${where}-${n}`, false);
+          }
+          // The last card tells about itself, and stays chosen.
+          const last = page.locator('.card').last();
+          if (await last.count()) {
+            await last.click();
+            await expect(last).toHaveAttribute('aria-pressed', 'true');
+            await expect(page.locator('.more strong')).toHaveText((await last.locator('b').textContent())!);
+            await look(`${where}-end`);
+          }
+          await page.locator('header .back').click();
+        }
+        expect(found).toEqual([]);
+        expect(errors).toEqual([]);
+        await context.close();
+      });
+    }
+  }
+}
+
+test('a look is put on with a tap, and a locked one says what it takes', async ({ page }) => {
+  await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), SAVE);
+  await page.goto('./?debug&nosw&fixed=low&seed=7');
+  await page.getByRole('button', { name: t('page.looks') }).click();
+  const worn = (): Promise<string> => page.evaluate(() => (window as never as { abyss: { save: { look: string } } }).abyss.save.look);
+  const before = await worn();
+  await page.locator('.card.look.locked').first().click();
+  expect(await worn()).toBe(before);
+  await expect(page.locator('.more .measure')).toBeVisible();
+  await page.locator('.card.look:not(.locked):not(.on)').first().click();
+  expect(await worn()).not.toBe(before);
+  await expect(page.locator('.card.look.on')).toHaveCount(1);
+  await expect(page.locator('.more')).toContainText(t('looks.worn'));
+});

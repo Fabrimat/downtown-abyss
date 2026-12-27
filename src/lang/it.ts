@@ -51,6 +51,7 @@ export const it: Words = {
     progress: 'Progressi',
     casefile: 'Fascicolo',
     back: 'Indietro',
+    of: 'su {all}',
   },
 
   hud: {
@@ -332,8 +333,6 @@ export const it: Words = {
 
   album: {
     none: "Ancora niente. Ogni mutazione che scegli in partita viene pressata e conservata qui.",
-    some: { one: "{n} trovata su {all}. Delle altre, agli atti c'è solo questo.", other: "{n} trovate su {all}. Delle altre, agli atti c'è solo questo." },
-    all: "Tutte e {n}. L'Ufficio ne gradirebbe copia conforme.",
     unseen: 'Mai vista',
     two_unseen: 'Altre due, cresciute insieme',
     one_seen: "{one}, con qualcos'altro",
@@ -400,7 +399,11 @@ export const it: Words = {
     language: 'Lingua',
     language_auto: 'Come il dispositivo',
     language_failed: 'Impossibile caricare questa lingua. Riprova quando hai una connessione',
-    cards_note: 'Spegnile per giocare senza: niente carte ai nuovi livelli. Vale dalla prossima partita',
+    part_text: 'Testo',
+    part_sound: 'Audio',
+    part_motion: 'Movimento',
+    part_picture: 'Immagine',
+    part_game: 'Il gioco',
     effects: 'Effetti',
     music: 'Musica',
     ambience: 'Ambiente',
@@ -568,7 +571,6 @@ export const it: Words = {
   looks: {
     worn: 'In opera',
     wear: 'Tocca per applicarlo',
-    left: '{goal} ({have}/{need})',
     note: 'Dimensioni e giorni contano solo nelle modalità con fame.',
   },
 
@@ -609,8 +611,8 @@ export const it: Words = {
     department: "L'Ufficio",
     changes: 'Mutazioni',
     sealed: 'Atti secretati',
-    total: 'Timbri: *{n} su {all}*',
-    looks: 'Nuovi rivestimenti a 10, 25 e 45 timbri',
+    of_stamps: 'timbri su {all}',
+    missing: 'Non ancora rilasciato',
     shut: 'Atto secretato',
     shut_note: 'Nessuno ti dirà che cosa contiene',
     issued: 'Rilasciato',

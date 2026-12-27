@@ -1,26 +1,26 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
-import { LOOKS, type Look } from '../looks';
+import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
-import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
+import { countStamps, stampOf, type Grant, type Live } from '../permits';
 import { MODES, modeOf, type ModeId } from '../modes';
-import { WORLD, type RunRecord, type Save, type Settings, type Totals } from '../save';
+import type { Save, Settings } from '../save';
 import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG, type Airlift } from '../sim/airlift';
 import { type Game } from '../sim/game';
 import { ZOOM } from '../sim/lens';
-import { KINDS, MUTATIONS, type Mutation } from '../sim/mutations';
+import { MUTATIONS, type Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import type { Goal } from './map';
 import { rarity, sticker } from './mutations';
-import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
 import { BUILD_LABEL, type Found } from '../update';
-import { amountText, effectText, goalText, offlineText, tip, type Sounds } from './texts';
+import { lookPage, mutationPage, permitPage, recordPage, seal, swatch } from './pages';
+import { clockText, effectText, offlineText, tip, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
 export interface Actions {
@@ -108,28 +108,8 @@ export interface OverInfo {
   stamped: Grant[];
 }
 
-export function clockText(seconds: number): string {
-  const s = Math.floor(seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
 /** The build, with its day as people write it. */
 const versionText = (): string => BUILD_LABEL.replace(/\d{4}-\d\d-\d\d$/, date);
-
-/** A cross-section swatch of a look: its layers, seen from the side. */
-function swatch(look: Look): HTMLElement {
-  const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
-  const s = el('span', 'swatch');
-  const stops = [0, 14, 32, 54, 76, 100];
-  s.style.background = `linear-gradient(${look.strata.map((c, i) => `${hex(c)} ${stops[i]}% ${stops[i + 1]}%`).join(', ')})`;
-  const eyes = el('span', 'swatch-eyes', el('i'), el('i'));
-  eyes.style.color = hex(look.eyes);
-  s.append(eyes);
-  return s;
-}
-
-/** The stamp of a permit in the colour of its step. */
-const seal = (p: Permit, step: number): HTMLElement => el('span', `seal ${step > 0 ? stampOf(p, step) : 'blank'}`, icon(PERMIT_ICON[p.id] ?? ICON.lock));
 
 /** The one to show when there is room for a single picture. */
 const best = (news: readonly Grant[]): Grant => news.reduce((a, b) => (b.step > a.step ? b : a));
@@ -796,7 +776,7 @@ export class Ui {
     return i;
   }
 
-  private header(text: string, back: () => void): HTMLElement {
+  private header(text: string, back: () => void, count: HTMLElement | null = null): HTMLElement {
     const b = el('button', 'round back', icon(ICON.back));
     b.type = 'button';
     b.setAttribute('aria-label', t('page.back'));
@@ -804,77 +784,40 @@ export class Ui {
       this.actions.back();
       back();
     });
-    return el('header', '', b, el('h2', '', lettering(text)));
+    return el('header', '', b, el('h2', '', lettering(text)), count);
+  }
+
+  /** One of the files: see pages.ts for what is in it. */
+  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
+    this.open(`sheet binder ${name}-page`, back, this.header(t(`page.${name}`), back, page.count), ...page.body);
   }
 
   private looks(): void {
     this.page = () => this.looks();
-    const back = (): void => this.title();
-    const rack = el('div', 'looks');
-    for (const l of LOOKS) {
-      const open = l.unlocked(this.save);
-      const [have, need] = l.progress(this.save);
-      const goal = open ? t(this.save.look === l.id ? 'looks.worn' : 'looks.wear') : t('looks.left', { goal: t(`look.${l.id}_goal`), have: Math.min(have, need), need });
-      const b = el('button', 'look', swatch(l), el('strong', '', t(`look.${l.id}`)), el('span', 'goal', goal));
-      b.type = 'button';
-      if (!open) {
-        b.setAttribute('aria-disabled', 'true');
-        b.querySelector('.swatch')!.append(icon(ICON.lock, 'icon padlock'));
-      }
-      b.setAttribute('aria-pressed', String(this.save.look === l.id));
-      b.addEventListener('click', () => {
-        if (!open) return;
-        this.actions.click();
-        this.actions.look(l.id);
-        this.looks();
-        this.screen.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
-      });
-      rack.append(b);
-    }
-    this.open('sheet', back, this.header(t('page.looks'), back), rack, el('p', 'aside', t('looks.note')));
+    const page = lookPage(this.save, (id) => {
+      this.actions.click();
+      this.actions.look(id);
+      const { scrollTop } = this.screen;
+      this.looks();
+      this.screen.scrollTop = scrollTop;
+      this.screen.querySelector<HTMLElement>('.look.on')?.focus({ preventScroll: true });
+    });
+    this.openFile('looks', () => this.title(), page);
   }
 
-  /** Everything the Department has issued, and what it is still waiting for. */
   private permits(back: () => void): void {
     this.page = () => this.permits(back);
-    const issued = this.save.permits;
-    const sums = tally(this.save, this.actions.live());
-    const total = countStamps(issued);
-    const out: HTMLElement[] = [];
-    for (const group of GROUPS) {
-      const all = PERMITS.filter((p) => p.group === group);
-      const rows = el('ul', 'permits');
-      for (const p of all) {
-        const step = issued[p.id] ?? 0;
-        if (group === 'sealed' && step === 0) {
-          rows.append(el('li', 'permit shut', el('span', 'seal', icon(SEALED_ICON)), el('div', '', el('strong', '', t('permits.shut')), el('p', '', t('permits.shut_note')))));
-          continue;
-        }
-        const done = step === p.steps.length;
-        const next = p.steps[Math.min(step, p.steps.length - 1)]!;
-        const have = Math.min(p.have(sums), next);
-        const words = el('div', '', el('strong', '', t(`permit.${p.id}`)), step > 0 && p.steps.length === 1 ? el('span', 'sr-only', t('permits.issued')) : null, el('p', '', goalText(p, done ? step : step + 1)));
-        if (step > 0) words.append(el('em', '', t(`permit.${p.id}_remark`)));
-        if (!done && next > 1) {
-          const bar = el('i');
-          bar.style.transform = `scaleX(${(have / next).toFixed(3)})`;
-          words.append(el('div', 'progress', el('div', 'gauge slim', bar), el('span', '', t('permits.of', { n: amountText(p, have), all: amountText(p, next) }))));
-        }
-        if (p.steps.length > 1) {
-          const dots = el('span', 'dots', ...p.steps.map((_, k) => el('i', k < step ? stampOf(p, k + 1) : '')));
-          dots.setAttribute('role', 'img');
-          dots.setAttribute('aria-label', t('permits.dots', { n: step, all: p.steps.length }));
-          words.append(dots);
-        }
-        rows.append(el('li', `permit${step > 0 ? ' has' : ''}`, seal(p, step), words));
-      }
-      const got = all.reduce((n, p) => n + (issued[p.id] ?? 0), 0);
-      const of = all.reduce((n, p) => n + p.steps.length, 0);
-      out.push(el('h3', 'permit-group', t(`permits.${group}`), el('small', '', t('permits.of', { n: got, all: of }))), rows);
-    }
-    const bar = el('i');
-    bar.style.transform = `scaleX(${(total / ALL_STAMPS).toFixed(3)})`;
-    this.open('sheet permit-page', back, this.header(t('page.permits'), back), el('div', 'permit-total', el('p', '', ...marked(t('permits.total', { n: total, all: ALL_STAMPS }))), el('div', 'gauge slim', bar), el('p', 'aside', t('permits.looks'))), ...out);
+    this.openFile('permits', back, permitPage(this.save, this.actions.live()));
+  }
+
+  private collection(): void {
+    this.page = () => this.collection();
+    this.openFile('mutations', () => this.title(), mutationPage(this.save));
+  }
+
+  private records(): void {
+    this.page = () => this.records();
+    this.openFile('records', () => this.title(), { body: recordPage(this.save) });
   }
 
   /** Moving all progress to another device or address, and throwing it away. */
@@ -963,42 +906,6 @@ export class Ui {
     this.open('dialog', no, el('div', 'slip', el('h2', '', lettering(title)), ...lines.map((l) => el('p', '', l)), this.button(t('progress.keep'), 'primary', no, true), el('div', 'links', this.button(yes, 'link', run))));
   }
 
-  private records(): void {
-    this.page = () => this.records();
-    const back = (): void => this.title();
-    const { totals } = this.save;
-    const row = (r: RunRecord): HTMLElement => {
-      const run = { time: clockText(r.time), size: metres(r.radius) };
-      return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
-    };
-    const table = (...rows: [string, string][]): HTMLElement => el('dl', 'sums', ...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
-    const sums = (of: Totals): [string, string][] => [
-      [t('records.runs'), number(of.runs)],
-      [t('records.time'), clockText(of.time)],
-      [t('over.widest'), metres(of.bestRadius)],
-      [t('over.meals'), number(of.meals)],
-      [t('over.downs'), number(of.downs)],
-      [t('over.corks'), number(of.corks)],
-    ];
-    const played = MODES.filter((m) => m.records(this.save).length > 0 || m.totals(this.save).runs > 0);
-    // Somebody who only knows one mode has no use for its name, or for the same sums twice.
-    const several = played.length > 1 || played.some((m) => m !== MODES[0]);
-    const results = played.flatMap((m) => {
-      const list = m.records(this.save);
-      const own = m.totals(this.save);
-      return [several ? el('h3', '', t(`mode.${m.id}`)) : null, list.length ? el('ol', 'records', ...list.map(row)) : null, several && own.runs > 0 ? table(...sums(own)) : null];
-    });
-    this.open(
-      'sheet',
-      back,
-      this.header(t('page.records'), back),
-      ...results,
-      MODES.some((m) => m.records(this.save).length > 0) ? null : el('p', 'empty', t('records.none')),
-      el('h3', '', t('records.sums')),
-      table(...sums(totals), ...CATEGORIES.map((c): [string, string] => [t(`food.${c}`), number(totals.swallowed[c])])),
-    );
-  }
-
   private settings(back: () => void): void {
     this.page = () => this.settings(back);
     const s = this.save.settings;
@@ -1044,35 +951,30 @@ export class Ui {
       line(label, i, note);
       return i;
     };
+    // What belongs to the next run is chosen on the title.
+    const part = (name: string, sign: string): void => form.append(el('h3', '', icon(sign), name));
+    part(t('settings.part_text'), ICON.legend);
     this.languages(choice, commit);
-    toggle(t('title.cards'), 'cards', t('settings.cards_note'));
+    toggle(t('settings.big'), 'bigText');
+    part(t('settings.part_sound'), ICON.news);
     slider(t('settings.effects'), 'sound');
     slider(t('settings.music'), 'music');
     slider(t('settings.ambience'), 'ambience', t('settings.ambience_note'));
-    const refit = this.distance(line, commit);
-    if ('vibrate' in navigator) toggle(t('settings.haptics'), 'haptics');
-    toggle(t('settings.shake'), 'shake');
+    part(t('settings.part_motion'), ICON.drag);
     choice(t('settings.motion'), s.motion, (['auto', 'reduced', 'full'] as const).map((v) => [v, t(`settings.motion_${v}`)]), (v) => (s.motion = v), t('settings.motion_note'));
+    toggle(t('settings.shake'), 'shake');
+    if ('vibrate' in navigator) toggle(t('settings.haptics'), 'haptics');
+    part(t('settings.part_picture'), ICON.look);
+    const refit = this.distance(line, commit);
     toggle(t('settings.marks'), 'marks', t('settings.marks_note'));
     toggle(t('settings.charms'), 'charms', t('settings.charms_note'));
-    toggle(t('settings.big'), 'bigText');
     choice(t('settings.quality'), s.quality, (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((v) => [v, t(`settings.quality_${v}`)]), (v) => {
       s.quality = v;
       commit();
       // How far the camera may go depends on it.
       refit();
     });
-    const city = el('input');
-    city.type = 'text';
-    city.maxLength = 24;
-    city.placeholder = t('settings.city_empty');
-    city.autocomplete = 'off';
-    city.value = s.city;
-    city.addEventListener('input', () => {
-      s.city = city.value.trim();
-      commit();
-    });
-    line(t('settings.city'), city, t('settings.city_note'));
+    part(t('settings.part_game'), ICON.settings);
     const version = versionText();
     const state = el('small', '', t('settings.version_is', { version }));
     state.setAttribute('role', 'status');
@@ -1286,32 +1188,6 @@ export class Ui {
       table.inert = false;
       if (this.keyboard && table.isConnected) table.querySelector('button')?.focus({ preventScroll: true });
     }, FRESH);
-  }
-
-  /** Every mutation there is: what it does if it has been worn once, and a hint if not. */
-  private collection(): void {
-    this.page = () => this.collection();
-    const back = (): void => this.title();
-    const found = new Set(this.save.feats.mutations);
-    const sheet: Child[] = [];
-    const page = (title: string, all: readonly Mutation[]): void => {
-      if (all.length === 0) return;
-      const rows = all.map((m) => {
-        const known = found.has(m.id);
-        // The halves of an evolved one are named once they have been worn themselves.
-        const [one, two] = (m.from ?? []).filter((k) => found.has(k)).map((k) => t(`mutation.${k}`));
-        const from = !m.from ? '' : one && two ? t('album.both_seen', { one, two }) : one ? t('album.one_seen', { one }) : t('album.two_unseen');
-        const line = known ? effectText(m, 1) : from || t(`mutation.${m.id}_remark`);
-        return el('li', known ? '' : 'hidden-one', sticker(m, known), el('div', '', el('strong', '', t(known ? `mutation.${m.id}` : 'album.unseen')), rarity(m), el('p', '', line), known && m.max > 1 ? el('small', '', t('album.top', { n: m.max, effect: effectText(m, m.max) })) : null, known && from ? el('small', '', from) : null));
-      });
-      sheet.push(el('h3', '', title), el('ul', 'album', ...rows));
-    };
-    for (const k of KINDS) page(t(`album.${k}`), MUTATIONS.filter((m) => m.kind === k && !m.from));
-    page(t('album.evolved'), MUTATIONS.filter((m) => m.from));
-    const n = MUTATIONS.filter((m) => found.has(m.id)).length;
-    const all = MUTATIONS.length;
-    const head = el('p', 'aside', n === 0 ? t('album.none') : n === all ? t('album.all', { n }) : t('album.some', { n, all }));
-    this.open('sheet collection', back, this.header(t('page.mutations'), back), head, ...sheet);
   }
 
   over(i: OverInfo): void {
