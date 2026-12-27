@@ -70,6 +70,37 @@ test('says what to do when it does not, and begins lower after that', async ({ p
   await expect(page.getByRole('alert')).toContainText('Close the browser completely', { timeout: 15_000 });
 });
 
+test('nothing behind the message can be used with keys', async ({ page }) => {
+  const back = (): Promise<void> => page.evaluate(() => (window as unknown as { box: { lost: WEBGL_lose_context } }).box.lost.restoreContext());
+  await play(page);
+  await page.evaluate(() => {
+    const { game } = (window as unknown as { abyss: { game: { mass: number; checkLevel(): void } } }).abyss;
+    game.mass *= 3;
+    game.checkLevel();
+  });
+  await expect(page.locator('.copy')).toHaveCount(3);
+  // The cards can be picked now.
+  await page.waitForTimeout(800);
+  await lose(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  for (const key of ['Digit1', 'Enter', 'Space', 'KeyP', 'Escape']) await page.keyboard.press(key);
+  await back();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(page.locator('.copy')).toHaveCount(3);
+  await page.locator('.copy').first().click();
+  await expect.poll(() => abyss(page, (a) => a.mode)).toBe('play');
+
+  await page.goto('./?debug&nosw&seed=1&season=summer');
+  await page.waitForFunction(() => 'abyss' in window);
+  await page.getByRole('button', { name: 'Open up' }).focus();
+  await lose(page);
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.keyboard.press('Enter');
+  expect(await abyss(page, (a) => a.mode)).toBe('title');
+  await back();
+  await expect(page.getByRole('button', { name: 'Open up' })).toBeFocused();
+});
+
 test('says so when the browser gives no picture at all', async ({ page }) => {
   await page.addInitScript(() => {
     const get = HTMLCanvasElement.prototype.getContext;

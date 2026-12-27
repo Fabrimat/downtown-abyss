@@ -9,7 +9,7 @@ import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
 import { Installer, persist } from './offline';
 import { settle, type Grant } from './permits';
-import { HEALED, PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
+import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
@@ -446,6 +446,7 @@ function boot(): void {
   };
 
   const start = (): void => {
+    if (lost) return;
     save.world = WORLD;
     if (updater.ready) return updater.apply();
     sound.unlock();
@@ -533,6 +534,7 @@ function boot(): void {
   const keep = (): void => {
     save.open = (mode === 'play' || mode === 'map' || mode === 'paused') && game.score > 0 ? summary() : null;
     storeSave(save);
+    log.keep();
   };
 
   function finish(): void {
@@ -768,8 +770,6 @@ function boot(): void {
   });
 
   let lost = false;
-  /** Seconds of play since the last fault. */
-  let healing = 0;
   let waiting = 0;
   const gone = new Lost(app, phone, () => location.reload());
   canvas.addEventListener('webglcontextlost', (e) => {
@@ -777,14 +777,21 @@ function boot(): void {
     e.preventDefault();
     lost = true;
     const before = log.caution > 0;
-    log.broke();
-    healing = 0;
-    if (!params.has('fixed')) governor.drop();
+    const next = save.settings.quality !== 'auto' ? 'chosen' : governor.level > 0 ? 'simpler' : null;
+    // Phones take the picture away from hidden pages. That is no fault.
+    if (!document.hidden) {
+      log.broke();
+      if (!params.has('fixed')) governor.drop();
+    }
     pause();
     keep();
     gone.wait();
-    clearTimeout(waiting);
-    waiting = window.setTimeout(() => gone.giveUp(save.open !== null, before), PATIENCE);
+    // Nor does it come back while nobody is looking.
+    const wait = (): void => {
+      clearTimeout(waiting);
+      waiting = window.setTimeout(() => (document.hidden ? wait() : gone.giveUp(save.open !== null, before, next)), PATIENCE);
+    };
+    wait();
   });
   canvas.addEventListener('webglcontextrestored', () => {
     clearTimeout(waiting);
@@ -852,11 +859,7 @@ function boot(): void {
     view.render(game, mode === 'paused' ? 0 : dt);
     if (frames === 60) log.worked();
     if (mode === 'play') {
-      healing += dt;
-      if (healing > HEALED) {
-        healing = 0;
-        log.healed();
-      }
+      log.played(dt);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
         ui.notice(...arrivedText(goal.name), 'yellow');

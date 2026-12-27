@@ -78,8 +78,12 @@ export class Lost {
     this.show(panel('The picture is gone', el('p', '', 'The graphics card has stopped for a moment. The game waits for it.')));
   }
 
-  /** It did not come back. `run` tells whether there is a run that counts, `before` whether this has happened before. */
-  giveUp(run: boolean, before: boolean): void {
+  /**
+   * It did not come back. `run` tells whether there is a run that counts, `before` whether this
+   * has happened before, and `next` what the player should know about the graphics.
+   */
+  giveUp(run: boolean, before: boolean, next: 'simpler' | 'chosen' | null): void {
+    const tip = next === 'simpler' ? 'The game will begin with simpler graphics.' : next === 'chosen' ? 'If it happens again, choose a lower quality or Automatic in the settings.' : null;
     const again = button('gone-again', 'Load again', this.again);
     this.show(
       panel(
@@ -92,19 +96,37 @@ export class Lost {
             : 'The graphics card has stopped working for this page. Your records are safe.',
         ),
         // After the second time in a row it is the browser that has to begin anew.
-        ...(before ? [...restart(this.phone), again] : [again, el('p', '', 'The game will begin with simpler graphics.')]),
+        ...(before ? [...restart(this.phone), again] : [again, tip === null ? null : el('p', '', tip)]),
       ),
     );
     again.focus({ preventScroll: true });
   }
 
   close(): void {
-    this.el?.remove();
+    if (!this.el) return;
+    this.el.remove();
     this.el = null;
+    for (const e of this.behind) e.inert = false;
+    this.behind = [];
+    window.removeEventListener('keydown', this.deaf, true);
+    this.focus?.focus({ preventScroll: true });
+    this.focus = null;
   }
 
+  /** What was usable before. Nobody should pick a card that cannot be seen, with keys neither. */
+  private behind: HTMLElement[] = [];
+  private focus: HTMLElement | null = null;
+  /** Buttons on this page still work, the keys of the game do not. */
+  private readonly deaf = (e: KeyboardEvent): void => e.stopImmediatePropagation();
+
   private show(sheet: HTMLElement): void {
-    this.close();
+    if (this.el) this.el.remove();
+    else {
+      this.focus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      this.behind = [...this.app.children].filter((e): e is HTMLElement => e instanceof HTMLElement && !e.inert);
+      for (const e of this.behind) e.inert = true;
+      window.addEventListener('keydown', this.deaf, true);
+    }
     this.app.append(sheet);
     this.el = sheet;
   }

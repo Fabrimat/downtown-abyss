@@ -9,16 +9,18 @@ interface History {
   drawn: boolean;
   /** Faults that are not healed yet. */
   faults: number;
+  /** Seconds of play since the last one. */
+  good: number;
 }
 
 /** Works without storage as well, it only remembers nothing then. */
 export class PictureLog {
-  private history: History = { drawn: false, faults: 0 };
+  private history: History = { drawn: false, faults: 0, good: 0 };
 
   constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null) {
     try {
       const h = JSON.parse(storage?.getItem(KEY) ?? 'null') as Partial<History> | null;
-      if (h) this.history = { drawn: h.drawn === true, faults: Number.isInteger(h.faults) ? Math.min(3, Math.max(0, h.faults!)) : 0 };
+      if (h) this.history = { drawn: h.drawn === true, faults: Number.isInteger(h.faults) ? Math.min(3, Math.max(0, h.faults!)) : 0, good: Number.isFinite(h.good) ? Math.max(0, h.good!) : 0 };
     } catch {
       // Unreadable: as if this was the first time.
     }
@@ -41,16 +43,22 @@ export class PictureLog {
 
   broke(): void {
     this.history.faults = Math.min(3, this.history.faults + 1);
+    this.history.good = 0;
     this.keep();
   }
 
-  healed(): void {
-    if (this.history.faults === 0) return;
-    this.history.faults--;
+  /** Play without a fault, in seconds. It adds up over several visits, if `keep` is called at the end of each. */
+  played(dt: number): void {
+    const h = this.history;
+    if (h.faults === 0) return;
+    h.good += dt;
+    if (h.good < HEALED) return;
+    h.good = 0;
+    h.faults--;
     this.keep();
   }
 
-  private keep(): void {
+  keep(): void {
     try {
       this.storage?.setItem(KEY, JSON.stringify(this.history));
     } catch {

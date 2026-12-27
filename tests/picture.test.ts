@@ -1,6 +1,6 @@
 /** After a fault in the graphics the game has to begin more carefully, and to say the right thing. */
 import { expect, test } from 'vitest';
-import { PictureLog, firstLevel, troubleOf } from '../src/picture';
+import { HEALED, PictureLog, firstLevel, troubleOf } from '../src/picture';
 import { Governor } from '../src/render/quality';
 import { restartAddress } from '../src/ui/gone';
 
@@ -19,7 +19,14 @@ test('faults are remembered over a reload and heal one by one', () => {
   for (let k = 0; k < 5; k++) log.broke();
   const next = new PictureLog(b);
   expect([next.drawn, next.caution]).toEqual([true, 3]);
-  next.healed();
+  // Short visits add up.
+  for (let k = 0; k < 10; k++) {
+    const visit = new PictureLog(b);
+    expect(visit.caution).toBe(3);
+    visit.played(HEALED / 10 - 1);
+    visit.keep();
+  }
+  new PictureLog(b).played(11);
   expect(new PictureLog(b).caution).toBe(2);
 });
 
