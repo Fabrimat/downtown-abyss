@@ -4,6 +4,7 @@ import './ui/parts.css';
 import './ui/pages.css';
 import './ui/title.css';
 import './ui/slips.css';
+import './ui/map.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';

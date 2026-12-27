@@ -211,7 +211,7 @@ export class CityMap {
     this.names.push([this.canvas, 'map.said']);
 
     const button = (cls: string, mark: string, label: Plain, run: () => void): HTMLButtonElement => {
-      const b = el('button', `round ${cls}`, icon(mark));
+      const b = el('button', `btn sign ${cls}`.trim(), icon(mark));
       b.type = 'button';
       this.names.push([b, label]);
       onPress(b, () => {
@@ -539,8 +539,8 @@ export class CityMap {
     const a = appetite(d, hole.r);
     const place = t(`area.${d}`);
     const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
-    const go = el('button', 'map-go', t('map.go'));
-    const clear = el('button', 'link', t('map.clear'));
+    const go = el('button', 'btn main map-go', el('span', 'btn-text', t('map.go')));
+    const clear = el('button', 'btn plain map-clear', el('span', 'btn-text', t('map.clear')));
     go.type = clear.type = 'button';
     onPress(go, () => {
       this.host.click();
@@ -593,7 +593,7 @@ export class CityMap {
     row(el('span', 'map-swatch civic', sign(MAP_PATH.tender)), t('map.tender'));
     row(el('span', 'map-swatch event', sign(MAP_PATH.fire)), t('map.fire'));
     for (const g of ['easy', 'fair', 'hard'] as const) row(pips(g), t(`map.${g}`));
-    const shut = el('button', 'round', icon(ICON.close));
+    const shut = el('button', 'btn sign', icon(ICON.close));
     shut.type = 'button';
     shut.setAttribute('aria-label', t('map.legend_close'));
     onPress(shut, () => {

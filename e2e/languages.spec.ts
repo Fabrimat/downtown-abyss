@@ -211,12 +211,12 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.locator('.map-key').dispatchEvent('click');
       await expect(page.locator('.map-legend')).toBeVisible();
       await look('legend');
-      await page.locator('.map-legend .round').tap();
+      await page.locator('.map-legend .btn').tap();
       await page.locator('.map-go').tap();
       await page.waitForTimeout(300);
       await look('course');
       await page.locator('.course').tap();
-      await page.locator('.map-act .link').tap();
+      await page.locator('.map-clear').tap();
       await page.locator('.map-close').tap();
 
       await act(page, (a) => {

@@ -1,5 +1,5 @@
 /**
- * The slips over a run: the choice of a mutation, the pause and the report. What one does next is in
+ * The slips over a run: the choice of a mutation, the map, the pause and the report. What one does next is in
  * sight without scrolling, and nothing runs off the side. SHOTS=1 also takes pictures to
  * shots/slip-*.png, and SCREEN, TONGUE and SCENE=day,night pick some of them, as in title.spec.ts.
  */
@@ -33,8 +33,9 @@ function trouble(): string[] {
   const out: string[] = [];
   const go = document.querySelector('.slip .primary')?.getBoundingClientRect();
   if (go && (go.top < 0 || go.bottom > innerHeight + 0.5)) out.push(`the main button ends at ${Math.round(go.bottom)} of ${innerHeight}`);
-  for (const e of document.querySelectorAll<HTMLElement>('.screen button, .slip, .slip li, .slip .facts > div, .total')) {
+  for (const e of document.querySelectorAll<HTMLElement>('.screen button, .map:not(.keyed) button, .map-legend button, .map-card, .slip, .slip li, .slip .facts > div, .total')) {
     const b = e.getBoundingClientRect();
+    if (b.width === 0) continue;
     const name = `${e.className} ${e.textContent}`.trim();
     if (b.left < -0.5 || b.right > innerWidth + 0.5) out.push(`off the screen: ${name}`);
     if (e.tagName === 'BUTTON' && (b.width < 44 || b.height < 44)) out.push(`too small: ${name} ${b.width}x${b.height}`);
@@ -81,6 +82,18 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         await look('cards');
         await page.locator('.copy').first().click();
         await expect(page.locator('.copy')).toHaveCount(0);
+        await page.locator('.chart').click();
+        await expect(page.locator('.map')).toBeVisible();
+        // The arrows move the sheet, and Enter sets the course to its middle.
+        await page.locator('.map canvas').focus();
+        for (let k = 0; k < 4; k++) await page.keyboard.press('ArrowLeft');
+        await page.keyboard.press('Enter');
+        await expect(page.locator('.map-go')).toBeVisible();
+        await look('map');
+        await page.locator('.map-key').click();
+        await look('legend');
+        await page.locator('.map-legend .btn').click();
+        await page.locator('.map-close').click();
         await page.locator('.round.pause').click();
         await expect(page.locator('.pause-slip')).toBeVisible();
         await look('pause');
