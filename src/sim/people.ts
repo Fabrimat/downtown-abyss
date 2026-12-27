@@ -894,7 +894,13 @@ export class People {
     };
     if (dry(a)) return [vx, vz];
     // Everybody has a side they try first, so that nobody runs to and fro.
-    const first = hash01(o.look, 57) < 0.5 ? -1 : 1;
+    let first = hash01(o.look, 57) < 0.5 ? -1 : 1;
+    if (runs) {
+      // Whoever runs along the water already goes on that way, also where the other way is a little shorter.
+      const on = Math.sin(2 * Math.atan2(o.qy, o.qw) - a);
+      if (Math.abs(on) > 0.1) first = Math.sign(on);
+      for (let k = 1; k <= 5; k++) if (dry(a + first * k * 0.3)) return [Math.sin(a + first * k * 0.3) * v, Math.cos(a + first * k * 0.3) * v];
+    }
     for (let k = 1; k <= 7; k++) for (const side of [first, -first]) if (dry(a + side * k * 0.3)) return [Math.sin(a + side * k * 0.3) * v, Math.cos(a + side * k * 0.3) * v];
     return [0, 0];
   }
