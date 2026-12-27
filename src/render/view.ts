@@ -154,6 +154,8 @@ export class View {
   charmsOn = false;
   /** Extra camera distance for the title screen. */
   orbit = 0;
+  /** Asked once the camera is in its place, to put it somewhere else. What is loaded still follows from its own place. */
+  eye: ((game: Game) => void) | null = null;
 
   readonly sun = new DirectionalLight(0xffffff, 2);
   readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
@@ -822,6 +824,7 @@ export class View {
     // The camera looks north, so there is more to see on that side.
     this.stage.relief.follow(h.x, h.z - range * 0.12);
     this.water.place(h.r, range, this.stage.relief.wet);
+    this.eye?.(game);
   }
 
   private span = 60;

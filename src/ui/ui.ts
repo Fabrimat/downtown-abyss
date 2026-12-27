@@ -21,6 +21,7 @@ import { lettering } from './lettering';
 import type { Goal } from './map';
 import { rarity, sticker } from './mutations';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
+import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { amountText, effectText, goalText, offlineText, tip, type Sounds } from './texts';
 
@@ -1201,6 +1202,8 @@ export class Ui {
     // Not in the middle of a run: that one would have to end first.
     if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
+    // Only where somebody has opened them before.
+    if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
   }
 
