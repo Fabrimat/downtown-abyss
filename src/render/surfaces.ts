@@ -182,7 +182,10 @@ vec4 inPast(vec3 at, vec3 ray){
     float yes = step(0., before(at + ray * mid).z);
     span = mix(vec2(mid, span.y), vec2(span.x, mid), yes);
   }
-  vec2 hit = before(at + ray * span.y).xy;
+  vec3 last = before(at + ray * span.y);
+  vec2 hit = last.xy;
+  // Far behind the surface even now: the ray went past an edge and met nothing. That fades out, or edges are ragged.
+  found *= 1. - smoothstep(.12, .7, last.z);
   vec2 e = abs(hit - .5);
   return vec4(min(textureLod(uPast, hit, 0.).rgb, 6.), found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
 }
