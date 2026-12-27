@@ -44,6 +44,7 @@ import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type 
 import { Traffic } from './traffic';
 import { Field, type FieldEvent } from './field';
 import { Inspection, type InspectionEvent } from './inspection';
+import { Lookout, type LookoutEvent } from './lookout';
 import { HUSH, Quiet, type QuietEvent } from './quiet';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
@@ -100,6 +101,8 @@ export interface GameHooks {
   inspection(e: InspectionEvent, x: number, z: number, points: number): void;
   /** A crossing that is closed off for a while. */
   quiet(e: QuietEvent, x: number, z: number): void;
+  /** The balloon of the survey crawler. */
+  lookout(e: LookoutEvent, x: number, z: number, points: number): void;
   /** The harbour tender and its plug. */
   plug(e: PlugEvent, x: number, z: number, points: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -151,6 +154,7 @@ export const NO_HOOKS: GameHooks = {
   staked: noop,
   inspection: noop,
   quiet: noop,
+  lookout: noop,
   plug: noop,
   splash: noop,
   flight: noop,
@@ -252,6 +256,7 @@ export class Game {
   readonly tender: Tender;
   readonly inspection: Inspection;
   readonly quiet: Quiet;
+  readonly lookout: Lookout;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -402,6 +407,7 @@ export class Game {
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic, this.relaxed);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
     this.inspection = new Inspection(this.world, new Rng(hash(opts.seed, 98)), { inspection: (e, x, z) => this.inspected(e, x, z) }, this.traffic, this.relaxed);
+    this.lookout = new Lookout(this.world, this.field, { lookout: (e, x, z) => this.lookedOut(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
     this.quiet = new Quiet(this.world, new Rng(hash(opts.seed, 100)), { quiet: (e, x, z) => this.hooks.quiet(e, x, z) }, this.traffic, this.people, this.relaxed);
     this.animals = new Animals(this.world);
     this.people.rushing = this.traffic.rushing;
@@ -784,6 +790,7 @@ export class Game {
     const quiet = this.crews.air.final || this.crews.air.truce > 0;
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, this.range);
+    this.lookout.update(dt, this.hole, this.attention, quiet, snap);
     this.tender.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, snap, env);
     this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck, env);
     this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
@@ -1145,9 +1152,10 @@ export class Game {
     const { air } = this.crews;
     if (air.final) this.attention = 5;
     else {
-      // While a patrol is looking, the file stays open on the desk.
+      // While a patrol is looking, the file stays open on the desk. With somebody up in a balloon it is not closed at all.
       const eased = attentionDecay(this.attention, this.time, this.night, dt);
-      this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? (this.relaxed ? 0.6 : 0.35) : 1);
+      const slow = this.lookout.sees ? (this.relaxed ? 0.4 : 0) : this.services.watched ? (this.relaxed ? 0.6 : 0.35) : 1;
+      this.attention += (eased - this.attention) * (eased < this.attention ? slow : 1);
       if (air.truce > 0) this.attention = Math.min(this.attention, 0.9);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
@@ -1274,6 +1282,16 @@ export class Game {
       if (e === 'empty') this.attention = Math.max(0, this.attention - 0.4);
     }
     this.hooks.field(e, x, z, points);
+  }
+
+  /** The balloon reports. */
+  private lookedOut(e: LookoutEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'down') {
+      points = this.reward(400 * this.level);
+      this.attention = Math.max(0, this.attention - 0.6);
+    }
+    this.hooks.lookout(e, x, z, points);
   }
 
   /** The inspection reports. */

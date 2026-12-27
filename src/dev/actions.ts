@@ -18,10 +18,11 @@ export interface Inside {
   tender: { afloat: number; rest: number };
   inspection: { rest: number };
   zone: { rest: number };
+  lookout: { rest: number };
   traffic: { place(c: Car): void };
 }
 export function inside(g: Game): Inside {
-  return { game: g, crews: g.crews, services: g.services, field: g.field, tender: g.tender, inspection: g.inspection, zone: g.quiet, traffic: g.traffic } as unknown as Inside;
+  return { game: g, crews: g.crews, services: g.services, field: g.field, tender: g.tender, inspection: g.inspection, zone: g.quiet, lookout: g.lookout, traffic: g.traffic } as unknown as Inside;
 }
 
 /** Mass of a hole of this radius. The formula only goes the other way, and it can be changed. */
@@ -50,6 +51,7 @@ export const THREATS = {
   tender: 'Harbour tender',
   inspector: 'Inspector',
   zone: 'Closed crossing',
+  lookout: 'Crawler with a balloon',
   accident: 'Accident',
   fire: 'Fire',
   quiet: 'Send them all home',
@@ -189,6 +191,12 @@ export class Actions {
       alarm(4.5);
       inside(g).zone.rest = 0;
       return g.quiet.zone.phase === 'none' ? 'It needs a crossing nearby without rails, stops or bus lines' : 'One is closed already';
+    } else if (t === 'lookout') {
+      if (g.hole.r < 1.3) return 'It only comes for a hole of 1.3 m or more';
+      alarm(4.5);
+      field.rest = inside(g).lookout.rest = 0;
+      field.outside = 99;
+      return 'It comes with the crawler, and only in the country';
     } else if (t === 'crawler' || t === 'tender') {
       if (g.hole.r < 1.3) return 'It only comes for a hole of 1.3 m or more';
       alarm(3.1);

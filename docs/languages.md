@@ -79,6 +79,7 @@ These words stay the same everywhere. *Downtown Abyss* is never translated.
 | harbour tender | pilotina del porto | |
 | inspector | ispezione, auto del ministero | the office and the car, never whether it is a man or a woman |
 | rising barrier, trestle | barriera a scomparsa, transenna | |
+| lookout balloon | pallone di vedetta | |
 | Closed for inspection | Chiuso per ispezione | a crossing that is closed off, never with a reason beyond the inspection |
 | police | i vigili | |
 | City survey | Mappa catastale | |

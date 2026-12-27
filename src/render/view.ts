@@ -33,6 +33,7 @@ import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
+import { Lookout } from '../sim/lookout';
 import { GATES } from '../sim/quiet';
 import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
@@ -196,6 +197,8 @@ export class View {
   private readonly lidMesh: Mesh;
   private readonly corkMesh: Mesh;
   private readonly cable: Mesh;
+  /** The one of the balloon. */
+  private readonly tetherMesh: Mesh;
   /** The plug of the harbour tender, and its chain. */
   private readonly plugMesh: Mesh;
   private readonly chainMesh: Mesh;
@@ -317,6 +320,9 @@ export class View {
     this.cable = new Mesh(new CylinderGeometry(0.5, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: 0x2b2540 }));
     this.cable.visible = false;
     this.scene.add(this.cable);
+    this.tetherMesh = new Mesh(this.cable.geometry, this.cable.material);
+    this.tetherMesh.visible = false;
+    this.scene.add(this.tetherMesh);
 
     const plate = new Geo().cyl(0, 0, 0, 1, 1, 0.16, 24, 0xf0b63c);
     for (let k = -2; k <= 2; k++) plate.box(k * 0.3, 0.16, 0, 0.09, 0.02, 1.5 - Math.abs(k) * 0.25, 0x3b4252);
@@ -955,6 +961,7 @@ export class View {
     this.aircraft(g, dt);
     this.survey(g, dt);
     this.tender(g);
+    this.tether(g);
     this.fires(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
@@ -1107,6 +1114,21 @@ export class View {
   private readonly turn = new Quaternion();
   private readonly big = new Vector3();
   private readonly matrix = new Matrix4();
+
+  /** The cable from the crawler up to its balloon. Without the crawler the rest of it hangs from the basket. */
+  private tether(g: Game): void {
+    const { anchor, balloon } = g.lookout;
+    const o = balloon.obj;
+    this.tetherMesh.visible = o !== null && balloon.phase !== 'fall';
+    if (!o || !this.tetherMesh.visible) return;
+    const top = this.w.set(o.x - origin.x, this.ground(o.x, o.z) + o.y, o.z - origin.z);
+    const end = anchor ? this.v.set(anchor.x - origin.x, this.ground(anchor.x, anchor.z) + 1.4 * anchor.sy, anchor.z - origin.z) : this.v.copy(top).setY(top.y - 5);
+    this.tetherMesh.position.addVectors(end, top).multiplyScalar(0.5);
+    top.sub(end);
+    const width = 0.07 + g.hole.r * 0.01;
+    this.tetherMesh.scale.set(width, Math.max(0.01, top.length()), width);
+    this.tetherMesh.quaternion.setFromUnitVectors(UP, top.normalize());
+  }
 
   /** The plug on its chain. */
   private tender(g: Game): void {
@@ -1337,6 +1359,13 @@ export class View {
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
       if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / MARK_TIME, 0, 1) : 0);
+    }
+    const { balloon, sees } = game.lookout;
+    if (balloon.phase === 'watch') {
+      // What can be seen from up there. It fills while somebody looks, and stays full once they have the hole.
+      const i = wide.add(null);
+      const r = Lookout.wide(game.hole.r);
+      if (i >= 0) wide.set(i, balloon.x, balloon.z, r, r, 0, 1, DECAL.target, 0, 1, sees ? 0.45 : 0.82, sees ? 0.16 : 0.25, 1 - balloon.eye);
     }
     for (const b of game.inspection.blocks) {
       if (b.phase !== 'mark' && b.phase !== 'rise') continue;

@@ -107,6 +107,19 @@ From 4, also during Operation Cork: one crossing near the hole and the streets t
 | Streets that are closed at most, and how long they may be | `GATES`, `SHORT`, `LONG` | 5, 22 to 130 m |
 | What changes in a relaxed run | `CALM` | from 4.4, longer breaks |
 
+### The balloon
+
+From 4, in the country, on the cable of a crawler that is there.
+
+| What | Constant in `lookout.ts` | Now |
+| --- | --- | --- |
+| It rises, and falls after a gulp | `RISE`, `FALL` | 3 s, 0.7 s |
+| In the circle until it has the hole, and out of it until it has lost it | `NOTICE`, `FORGET` | 1.8 s, 1.4 s |
+| Radius of the circle | `wide()` | 4 m and 1.6 times the radius of the hole |
+| Trees that hide the hole, their height, and metres from its edge | `TREES`, `TALL`, `SHADE` | 2, 4 m, 2.5 m |
+| While it sees the hole | `field.ts`: `HELP`, `told`; `live()` in `game.ts` | the crawler is ready 1.5 times as fast and aims further ahead, the file does not get thinner (at 40% in a relaxed run) |
+| Until the next one | `REST` | 60 s |
+
 ### Away from the roads
 
 | What | Constant | Now |

@@ -965,6 +965,12 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.box(0, 0, 0, 0.4, 0.16, 0.4, DARK).cyl(0, 0.16, 0, 0.06, 0.06, 4.8, 6, STEEL).box(0, 4.96, 0, 0.18, 0.2, 0.18, 0xffd23f, 0, GLOW.always);
     g.box(0, 2.0, 0, 0.66, 0.66, 0.16, 0xd9432f).box(0, 2.24, 0, 0.46, 0.16, 0.22, 0xf4efe2);
   },
+  balloon: (g) => {
+    // A basket with somebody in it who leans over with a spyglass, four ropes, and the envelope with a pale belt.
+    g.box(0, 0, 0, 0.95, 0.6, 0.95, 0x8a6244).box(0, 0.56, 0, 1.05, 0.09, 1.05, WOOD).box(0, 0.62, 0, 0.36, 0.4, 0.3, DARK).ball(0, 1.16, 0, 0.17, 0.18, 0.17, 0xe0b08c).box(0, 1.27, 0, 0.36, 0.08, 0.36, 0x2b2540).box(0.1, 1.1, 0.3, 0.09, 0.09, 0.42, STEEL);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) g.limb(x * 0.46, 0.6, z * 0.46, x * 0.8, 2.3, z * 0.8, 0.03, 0x6b5a45, 0.03);
+    g.ball(0, 3.5, 0, 1.68, 1.68, 1.68, WHITE, T).cyl(0, 3.3, 0, 1.7, 1.7, 0.42, 12, 0xf4efe2);
+  },
   ambulance: (g) => {
     g.box(0, 0.4, -0.75, 2.05, 2.0, 3.9, 0xf6f2e6).box(0, 0.4, 1.95, 2.0, 0.85, 1.5, 0xf6f2e6).box(0, 1.25, 1.75, 1.9, 0.85, 1.1, GLASS, 0, 0, 0.92, 0.4).box(0, 1.0, -0.75, 2.1, 0.34, 3.95, WHITE, T).box(0, 0.8, 2.0, 2.05, 0.26, 1.46, WHITE, T);
     // A green cross on every side.

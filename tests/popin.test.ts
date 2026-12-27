@@ -194,7 +194,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         }
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
         for (const o of added) {
-          if (['lid', 'chopper', 'carrier', 'stake', 'riser', 'trestle', 'zonepost'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
+          if (['lid', 'chopper', 'carrier', 'stake', 'riser', 'trestle', 'zonepost', 'balloon'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }
         for (const k of removed) {

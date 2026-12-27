@@ -403,6 +403,14 @@ async function boot(): Promise<void> {
       const [title, note] = news(`quiet_${e}`);
       ui.notice(title, note, 'yellow');
     },
+    lookout(e, x, z, points) {
+      if (e === 'down') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
+      if (mode !== 'play') return;
+      const [title, note] = news(`lookout_${e}`);
+      if (e === 'seen') buzz([40, 30, 40]);
+      sound.play(e === 'down' || e === 'free' ? 'snap' : 'notice', from(x, z));
+      ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'up' || e === 'seen' ? 'pink' : 'yellow', e === 'seen' || e === 'down');
+    },
     plug(e, x, z, points) {
       if (e === 'hit') view.shake(0.8);
       if (e === 'hit' || e === 'caught') view.splash(x, z, game.hole.r * 1.2);

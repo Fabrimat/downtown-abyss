@@ -251,6 +251,7 @@ const rows = {
   riser: ['civic', 2.2, 1.0, 0.6, { need: 2.0 }],
   trestle: ['civic', 1.9, 1.15, 0.6, { need: 0.45, worth: 2 }],
   zonepost: ['civic', 0.7, 5.2, 0.4, { need: 0.6 }],
+  balloon: ['civic', 3.4, 5.2, 3.4, { worth: 2 }],
   // Those who come for a reason
   ambulance: ['vehicles', 2.1, 2.7, 5.6, { worth: 1.5 }],
   police: ['vehicles', 1.9, 1.7, 4.6, { worth: 1.5 }],
@@ -260,7 +261,7 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
+const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'balloon']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */

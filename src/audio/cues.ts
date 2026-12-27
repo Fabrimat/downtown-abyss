@@ -235,6 +235,7 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   trestle: 'wood',
   riser: 'stone',
   zonepost: 'metal',
+  balloon: 'wood',
   tender: 'metal',
   office: 'glass',
   tower: 'glass',
