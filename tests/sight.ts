@@ -5,13 +5,12 @@
  */
 import { Quaternion, Vector3 } from 'three';
 import { buildModel } from '../src/render/geometry';
-import { bulkOf, Curtain, type Bulk } from '../src/render/curtain';
+import { bulkOf, Curtain, type Bulk, type Crowd } from '../src/render/curtain';
 import type { Veil } from '../src/render/veil';
 import { ARCHETYPES } from '../src/sim/archetypes';
 import { Lens } from '../src/sim/lens';
 import { along } from '../src/sim/plan/shape';
-import { World, type Chunk, type Obj } from '../src/sim/world';
-import { CH } from '../src/sim/terrain';
+import { World, type Obj } from '../src/sim/world';
 import { hillTown, linesAround, mountain } from './places';
 
 /** One point of a surface, with everything the shader knows about it. All of it in metres, in the world. */
@@ -197,7 +196,8 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
   let next = 0;
   let before = [lens.x - hole.x, lens.y, lens.z - hole.z, lens.pitch];
   let pace: number[] | null = null;
-  const curtain = new Curtain((o) => shape(o.arch.id));
+  const curtain = new Curtain((o) => world.land.surface(o.x, o.z) + o.y);
+  let crowds: Crowd[] = [];
   /** When each thing was last open. */
   const lately = new Map<Obj, number>();
   for (let s = 0; s < total; s += speed * DT) {
@@ -211,8 +211,8 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     out.nod = Math.max(out.nod, (Math.abs(v[3]!) * 180) / Math.PI);
     before = now;
     pace = v;
-    const draw = (): void => curtain.update([{ cx: Math.floor(x / CH), cz: Math.floor(z / CH), objs: things.map((t) => t.o) } as unknown as Chunk], world.land, lens, hole, DT);
-    if (things.length > 0) draw();
+    const draw = (): void => curtain.update(crowds, world.land, lens, hole, DT);
+    if (crowds.length > 0) draw();
     for (const { o, open } of curtain.panes) {
       const gap = s / speed - (lately.get(o) ?? -9);
       if (gap > 2 * DT && gap < 2) out.flips++;
@@ -224,9 +224,12 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     if (Math.hypot(x - gathered[0], z - gathered[1]) > 8) {
       things = around(world, x, z, lens.dist * 1.1 + 25);
       gathered = [x, z];
+      // Nothing draws them here, and what is not drawn never opens.
+      for (const t of things) t.o.slot = 0;
     }
     // What the hole is on top of and can swallow is gone by now.
     things = things.filter((t) => t.o.need > r || Math.hypot(t.o.x - x, t.o.z - z) > r + t.o.reach);
+    crowds = [...new Set(things.map((t) => t.s))].map((k) => ({ veil: k.veil, bulk: k.bulk, objs: things.filter((t) => t.s === k).map((t) => t.o) }));
     if (out.steps === 1) draw();
     const lift = world.land.surface(x, z);
     const eye = new Vector3(lens.x, lens.y, lens.z);
