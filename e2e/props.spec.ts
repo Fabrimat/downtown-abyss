@@ -3,6 +3,7 @@
  * the opening. Output goes to shots/. PROPS=lamp,tree limits the kinds, RADII=0.85 the sizes.
  */
 import { expect, test } from '@playwright/test';
+import { t } from './words';
 
 interface Obj {
   arch: { key: string };
@@ -32,7 +33,7 @@ for (const [place, light, time] of [
       const context = await browser.newContext({ viewport: { width: W, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
       const page = await context.newPage();
       await page.goto('./?debug&nosw&fixed&seed=7');
-      await page.getByRole('button', { name: 'Open up' }).click();
+      await page.getByRole('button', { name: t('title.start') }).click();
       const keys = await page.evaluate(
         ([time, r]) => {
           const { game: g, view } = (window as never as { abyss: Hook }).abyss;

@@ -6,6 +6,7 @@
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { t } from './words';
 
 interface Obj {
   arch: { key: string };
@@ -34,7 +35,7 @@ for (const key of KEYS) {
     const page = await context.newPage();
     await page.goto('./?debug&nosw&fixed&seed=7&season=summer');
     await page.waitForFunction(() => 'abyss' in window);
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     const found = await page.evaluate((key) => {
       const { game: g, view } = (window as never as { abyss: Hook }).abyss;
       g.update = () => {};

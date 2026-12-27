@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { either, like, t } from './words';
 
 /** The game lives in a folder of its host, not at the top. Everything outside is missing. */
 const BASE = '/downtown-abyss/';
@@ -122,13 +123,13 @@ async function resume(page: Page): Promise<void> {
 
 /** Begins a run, or goes on with the one that was left. */
 async function play(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^(Open up|Continue)$/ }).tap();
-  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await page.getByRole('button', { name: either('title.start', 'title.go_on') }).tap();
+  await expect(page.getByRole('button', { name: t('hud.pause') })).toBeVisible();
 }
 
 async function version(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByRole('button', { name: 'Check for updates' })).toBeVisible();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  await expect(page.getByRole('button', { name: t('settings.check') })).toBeVisible();
 }
 
 test('a new version starts by itself on the title screen, once, with everything saved', async ({ page }) => {
@@ -142,9 +143,9 @@ test('a new version starts by itself on the title screen, once, with everything 
   expect(await caches_(page)).toBe(1);
   expect(await saved(page)).toMatchObject({ records: [{ score: 4321 }], settings: { sound: 0.3 } });
   await version(page);
-  await expect(page.getByText('This is beta')).toBeVisible();
-  await page.getByRole('button', { name: 'Check for updates' }).tap();
-  await expect(page.getByText('Up to date. This is beta')).toBeVisible();
+  await expect(page.getByText(t('settings.version_is', { version: 'beta' }))).toBeVisible();
+  await page.getByRole('button', { name: t('settings.check') }).tap();
+  await expect(page.getByText(t('settings.check_current', { version: 'beta' }))).toBeVisible();
 });
 
 test('an open game that comes back to the front switches on the title screen', async ({ page }) => {
@@ -160,7 +161,7 @@ test('the button in the settings finds it too', async ({ page }) => {
   const seen = await install(page, 'alpha');
   serve('beta');
   await version(page);
-  await page.getByRole('button', { name: 'Check for updates' }).tap();
+  await page.getByRole('button', { name: t('settings.check') }).tap();
   await becomes(page, 'beta');
   await quiet(page);
   expect(seen.loads).toBe(1);
@@ -172,8 +173,8 @@ test('an old page with the new copy already in place says so and starts it', asy
   await page.evaluate((b) => sessionStorage.setItem('downtown-abyss reload', `${b} ${Date.now()}`), buildOf('beta'));
   serve('beta');
   await version(page);
-  const says = page.getByText('A newer version is here already. This is still alpha');
-  await page.getByRole('button', { name: 'Check for updates' }).tap();
+  const says = page.getByText(t('settings.check_held', { version: 'alpha' }));
+  await page.getByRole('button', { name: t('settings.check') }).tap();
   await expect(says).toBeVisible({ timeout: 40_000 });
   // The same once the new worker has taken over, while the page is still the old one.
   await page.evaluate(async () => {
@@ -182,13 +183,13 @@ test('an old page with the new copy already in place says so and starts it', asy
     r.waiting!.postMessage('switch');
     await over;
   });
-  await page.getByRole('button', { name: 'Back' }).tap();
+  await page.getByRole('button', { name: t('page.back') }).tap();
   await version(page);
-  await page.getByRole('button', { name: 'Check for updates' }).tap();
+  await page.getByRole('button', { name: t('settings.check') }).tap();
   await expect(says).toBeVisible();
   expect(await running(page)).toBe(buildOf('alpha'));
   expect(seen.loads).toBe(0);
-  await page.getByRole('button', { name: 'Start it now' }).tap();
+  await page.getByRole('button', { name: t('settings.check_start') }).tap();
   await becomes(page, 'beta');
   await quiet(page);
   expect(seen.loads).toBe(1);
@@ -199,8 +200,8 @@ test('a new version that does not arrive whole is not taken for a host that is g
   serve('beta');
   trouble = (p) => (p.endsWith('.js') && p.includes('assets') ? 'fail' : undefined);
   await version(page);
-  await page.getByRole('button', { name: 'Check for updates' }).tap();
-  await expect(page.getByText('A new version did not arrive whole. This is still alpha')).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('button', { name: t('settings.check') }).tap();
+  await expect(page.getByText(t('settings.check_broken', { version: 'alpha' }))).toBeVisible({ timeout: 40_000 });
 });
 
 test('a host that answers is never called out of reach, and this version is not taken for a new one', async ({ page }) => {
@@ -209,20 +210,20 @@ test('a host that answers is never called out of reach, and this version is not 
   trouble = (p) => (p.includes('music') ? 'fail' : undefined);
   await page.goto(`${home}?debug&seed=7&fixed=low`);
   await version(page);
-  await expect(offlineLine(page)).toContainText('The host did not send every file');
-  const check = page.getByRole('button', { name: 'Check for updates' });
+  await expect(offlineLine(page)).toContainText(t('offline.failed_host'));
+  const check = page.getByRole('button', { name: t('settings.check') });
   await check.tap();
-  await expect(page.getByText('Up to date. This is alpha')).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText(t('settings.check_current', { version: 'alpha' }))).toBeVisible({ timeout: 40_000 });
   // In the middle of an upload.
   trouble = (p) => (p === '/sw.js' || p === '/version.json' ? 'fail' : undefined);
   await check.tap();
-  await expect(page.getByText('does not say which version it has. This is alpha')).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText(t('settings.check_mute', { version: 'alpha' }))).toBeVisible({ timeout: 40_000 });
   trouble = (p) => (p === '/version.json' ? 'page' : p === '/sw.js' ? 'fail' : undefined);
   await check.tap();
-  await expect(page.getByText('does not say which version it has. This is alpha')).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText(t('settings.check_mute', { version: 'alpha' }))).toBeVisible({ timeout: 40_000 });
   down = true;
   await check.tap();
-  await expect(page.getByText('Could not reach the host')).toBeVisible({ timeout: 40_000 });
+  await expect(page.getByText(like('settings.check_failed'))).toBeVisible({ timeout: 40_000 });
 });
 
 test('a run is never interrupted: the switch comes after it', async ({ page }) => {
@@ -233,15 +234,15 @@ test('a run is never interrupted: the switch comes after it', async ({ page }) =
   serve('beta');
   await resume(page);
   // Coming back finds the run paused, as always.
-  await page.getByRole('button', { name: 'Keep eating' }).tap();
-  await expect(page.getByRole('button', { name: /New version/ })).toBeVisible({ timeout: 40_000 });
+  await page.getByRole('button', { name: t('pause.resume') }).tap();
+  await expect(page.getByRole('button', { name: like('hud.fresh') })).toBeVisible({ timeout: 40_000 });
   await quiet(page);
   expect(seen.loads).toBe(0);
   expect(await running(page)).toBe(buildOf('alpha'));
-  await page.getByRole('button', { name: 'Pause' }).tap();
-  await expect(page.getByRole('button', { name: 'Switch to the new version' })).toBeVisible();
-  await page.getByRole('button', { name: 'End this run' }).tap();
-  const title = page.getByRole('button', { name: 'Title screen' });
+  await page.getByRole('button', { name: t('hud.pause') }).tap();
+  await expect(page.getByRole('button', { name: t('pause.update_do') })).toBeVisible();
+  await page.getByRole('button', { name: t('pause.end') }).tap();
+  const title = page.getByRole('button', { name: t('over.quit') });
   if (await title.isVisible()) await title.tap();
   await becomes(page, 'beta');
   await quiet(page);
@@ -258,12 +259,12 @@ test('a tap switches during a run, and the run goes on afterwards', async ({ pag
   serve('beta');
   await page.evaluate(() => new Promise((r) => setTimeout(r, 5200)));
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await page.getByRole('button', { name: /New version/ }).tap({ timeout: 40_000 });
+  await page.getByRole('button', { name: like('hud.fresh') }).tap({ timeout: 40_000 });
   await becomes(page, 'beta');
   await quiet(page);
   expect(seen.loads).toBe(1);
   expect((await saved(page)).records.map((r) => r.score)).toEqual([4321]);
-  await page.getByRole('button', { name: 'Continue' }).tap();
+  await page.getByRole('button', { name: t('title.go_on') }).tap();
   await expect.poll(() => page.evaluate(() => (window as never as { abyss: { mode: string } }).abyss.mode)).toBe('play');
   expect(await page.evaluate(() => (window as never as { abyss: { game: { score: number } } }).abyss.game.score)).toBeGreaterThanOrEqual(9999);
 });
@@ -274,9 +275,9 @@ test('without a connection everything goes on, and says so', async ({ page, cont
   await context.setOffline(true);
   await page.reload();
   await version(page);
-  await page.getByRole('button', { name: 'Check for updates' }).tap();
-  await expect(page.getByText(/Could not reach the host/)).toBeVisible();
-  await page.getByRole('button', { name: 'Back' }).tap();
+  await page.getByRole('button', { name: t('settings.check') }).tap();
+  await expect(page.getByText(like('settings.check_failed'))).toBeVisible();
+  await page.getByRole('button', { name: t('page.back') }).tap();
   await play(page);
   expect(await running(page)).toBe(buildOf('alpha'));
   await page.reload();
@@ -330,7 +331,7 @@ interface Hook {
   advance(seconds: number, dt?: number, draw?: boolean): void;
 }
 const read = <T>(page: Page, f: (a: Hook) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.abyss)`);
-const offlineLine = (page: Page) => page.locator('.line', { hasText: 'Offline play' });
+const offlineLine = (page: Page) => page.locator('.line', { hasText: t('offline.label') });
 
 /** Opens the game without a connection, uses all of it for a while, and loads it again. */
 async function withoutConnection(context: BrowserContext, name: string): Promise<void> {
@@ -357,14 +358,19 @@ async function withoutConnection(context: BrowserContext, name: string): Promise
     await read(page, (a) => a.advance(20, 1 / 30, false));
     await expect.poll(() => read(page, (a) => a.game.time), { timeout: 60_000 }).toBeGreaterThan(from.time + 21);
     await expect.poll(() => read(page, (a) => a.sound.started)).toBeGreaterThan(from.started);
-    await page.getByRole('button', { name: 'City map' }).tap();
+    await page.getByRole('button', { name: t('hud.map') }).tap();
     await expect.poll(() => read(page, (a) => a.mode)).toBe('map');
     await page.keyboard.press('Escape');
     await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
-    await page.getByRole('button', { name: 'Pause' }).tap();
-    await page.getByRole('button', { name: 'Settings' }).tap();
-    await expect(offlineLine(page)).toContainText('Ready to play offline');
-    await expect(offlineLine(page)).not.toContainText('Could not load');
+    await page.getByRole('button', { name: t('hud.pause') }).tap();
+    await page.getByRole('button', { name: t('page.settings') }).tap();
+    await expect(offlineLine(page)).toContainText(t('offline.ready'));
+    await expect(offlineLine(page)).not.toContainText(like('offline.silent'));
+  }
+  // The other languages are part of the copy.
+  for (const [choice, lang] of [['it', 'it'], ['', 'en']] as const) {
+    await page.locator('.form select').first().selectOption(choice);
+    await expect(page.locator('html')).toHaveAttribute('lang', lang);
   }
   expect(errors).toEqual([]);
   // The browser may look for a new version, and nothing else may even try.
@@ -391,9 +397,9 @@ test('after one visit everything works without a connection', async ({ page, con
   serve('alpha');
   await history(page);
   await page.goto(home);
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(offlineLine(page)).toContainText('Ready to play offline', { timeout: 40_000 });
-  await expect(page.getByRole('button', { name: 'Try again' })).toBeHidden();
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  await expect(offlineLine(page)).toContainText(t('offline.ready'), { timeout: 40_000 });
+  await expect(page.getByRole('button', { name: t('offline.retry') })).toBeHidden();
   const have = await page.evaluate(async () => {
     const [name] = await caches.keys();
     return (await (await caches.open(name!)).keys()).map((r) => new URL(r.url).pathname);
@@ -424,8 +430,8 @@ test('an update that was cut off leaves the old version to play offline', async 
   await page.reload();
   await expect.poll(() => asked.filter((p) => p.includes('assets') && p.endsWith('.js')).length).toBeGreaterThan(1);
   await quiet(page);
-  await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(offlineLine(page)).toContainText('Ready to play offline');
+  await page.getByRole('button', { name: t('page.settings') }).tap();
+  await expect(offlineLine(page)).toContainText(t('offline.ready'));
   await page.close();
   await withoutConnection(context, 'alpha');
   trouble = () => undefined;
@@ -446,7 +452,7 @@ test('an update only fetches what is new', async ({ page }) => {
   expect(fetched.some((p) => p.endsWith('.js') && p.includes('assets'))).toBe(true);
   expect(fetched.filter((p) => p.endsWith('.bin'))).toEqual([]);
   await version(page);
-  await expect(offlineLine(page)).toContainText('Ready to play offline');
+  await expect(offlineLine(page)).toContainText(t('offline.ready'));
 });
 
 test('a first download that fails says so, does not stop the game, and can be repeated', async ({ page }) => {
@@ -454,19 +460,19 @@ test('a first download that fails says so, does not stop the game, and can be re
   trouble = (p) => (p.includes('music') ? 'fail' : undefined);
   await page.goto(`${home}?debug&seed=7&fixed=low`);
   await version(page);
-  await expect(offlineLine(page)).toContainText('Not saved for offline play. The host did not send every file');
+  await expect(offlineLine(page)).toContainText(t('offline.failed_host'));
   expect(await caches_(page)).toBe(0);
-  await page.getByRole('button', { name: 'Back' }).tap();
+  await page.getByRole('button', { name: t('page.back') }).tap();
   await play(page);
   await expect.poll(() => read(page, (a) => [...a.sound.ready])).toEqual(['effects', 'places']);
-  await page.getByRole('button', { name: 'Pause' }).tap();
+  await page.getByRole('button', { name: t('hud.pause') }).tap();
   await version(page);
-  await expect(offlineLine(page)).toContainText('Could not load: music');
+  await expect(offlineLine(page)).toContainText(like('offline.silent', { what: t('offline.music') }));
   trouble = () => undefined;
-  await page.getByRole('button', { name: 'Try again' }).tap();
-  await expect(offlineLine(page)).toContainText('Ready to play offline', { timeout: 40_000 });
-  await page.getByRole('button', { name: 'Back' }).tap();
-  await page.getByRole('button', { name: 'Keep eating' }).tap();
+  await page.getByRole('button', { name: t('offline.retry') }).tap();
+  await expect(offlineLine(page)).toContainText(t('offline.ready'), { timeout: 40_000 });
+  await page.getByRole('button', { name: t('page.back') }).tap();
+  await page.getByRole('button', { name: t('pause.resume') }).tap();
   await expect.poll(() => read(page, (a) => a.sound.ready.length), { timeout: 40_000 }).toBe(3);
 });
 
@@ -475,16 +481,16 @@ test('a damaged file is never kept, and one that got damaged is fetched again', 
   trouble = (p) => (p.includes('music') ? 'damaged' : undefined);
   await page.goto(home);
   await version(page);
-  await expect(offlineLine(page)).toContainText('Not saved for offline play. The host did not send every file');
+  await expect(offlineLine(page)).toContainText(t('offline.failed_host'));
   expect(await caches_(page)).toBe(0);
   // Without a connection there is nothing to be sure about.
   down = true;
-  await page.getByRole('button', { name: 'Check for updates' }).tap();
-  await expect(page.getByText('Could not reach the host')).toBeVisible();
+  await page.getByRole('button', { name: t('settings.check') }).tap();
+  await expect(page.getByText(like('settings.check_failed'))).toBeVisible();
   down = false;
   trouble = () => undefined;
-  await page.getByRole('button', { name: 'Try again' }).tap();
-  await expect(offlineLine(page)).toContainText('Ready to play offline', { timeout: 40_000 });
+  await page.getByRole('button', { name: t('offline.retry') }).tap();
+  await expect(offlineLine(page)).toContainText(t('offline.ready'), { timeout: 40_000 });
   const zeros = (): Promise<number> => page.evaluate(async () => {
     const cache = await caches.open((await caches.keys())[0]!);
     const r = (await cache.keys()).find((k) => k.url.includes('music'))!;
@@ -515,7 +521,7 @@ test('a copy that has lost a file is mended', async ({ page }) => {
   await page.reload();
   await expect.poll(music).toBe(1);
   await version(page);
-  await expect(offlineLine(page)).toContainText('Ready to play offline');
+  await expect(offlineLine(page)).toContainText(t('offline.ready'));
 });
 
 test('a host that keeps handing out an old page causes one reload, not a loop',async ({ browser }) => {

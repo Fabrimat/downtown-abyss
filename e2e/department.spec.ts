@@ -1,5 +1,6 @@
 /** Pictures of the helicopter, Operation Cork and the case file, to be looked at by a person. */
 import { expect, test } from '@playwright/test';
+import { t } from './words';
 
 interface Hooks {
   game: {
@@ -44,7 +45,7 @@ for (const s of SCREENS) {
     });
     await page.goto(`./?debug&nosw&fixed&seed=7&mass=${s.mass}`);
     await page.waitForFunction(() => 'abyss' in window);
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     await page.evaluate((clock) => {
       window.abyss.useAutoplayer();
       window.abyss.game.time = clock;
@@ -80,10 +81,10 @@ for (const s of SCREENS) {
     await until('8-cork-bitten', 5, { phase: 'aim', big: true, bites: 1 });
     await until('9-cork-tug', 5, { phase: 'tug', big: true, strain: 0.5 });
     await page.keyboard.press('c');
-    await expect(page.getByRole('heading', { name: 'Case file' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: t('page.casefile') })).toBeVisible();
     await page.screenshot({ path: `shots/dep-${s.name}-case.png` });
     expect(await page.evaluate(() => window.abyss.mode)).toBe('paused');
-    await page.getByRole('button', { name: 'Keep eating' }).tap();
+    await page.getByRole('button', { name: t('pause.resume') }).tap();
     expect(await page.evaluate(() => window.abyss.mode)).toBe('play');
     expect(errors).toEqual([]);
     await context.close();
@@ -100,7 +101,7 @@ for (const s of SCREENS) {
     });
     await page.goto(`./?debug&nosw&fixed&seed=7&mass=${s.mass}`);
     await page.waitForFunction(() => 'abyss' in window);
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     await page.evaluate((clock) => {
       window.abyss.useAutoplayer();
       window.abyss.game.time = clock;

@@ -3,6 +3,7 @@
  * shots/harbour-*.png. SCENE=marina,ferry picks some of them, SEED=3 another city.
  */
 import { expect, test, type Page } from '@playwright/test';
+import { t } from './words';
 
 const SEED = Number(process.env['SEED'] ?? 7);
 const only = process.env['SCENE']?.split(',');
@@ -131,7 +132,7 @@ for (const s of SCENES) {
     await load(page);
     const at = await find(page, s);
     await load(page, `&at=${at.map((v) => v.toFixed(0)).join(',')}&mass=${s.mass}&season=${s.season ?? 'summer'}`);
-    await page.getByRole('button', { name: 'Open up' }).click();
+    await page.getByRole('button', { name: t('title.start') }).click();
     await page.evaluate((o) => {
       const a = (window as never as { abyss: Hook }).abyss;
       if (o.clock !== undefined) a.game.time = o.clock;
@@ -140,7 +141,7 @@ for (const s of SCENES) {
     }, s);
     if (s.map !== undefined) {
       await page.evaluate(() => document.querySelector<HTMLElement>('.chart')!.click());
-      for (let n = 0; n < s.map; n++) await page.getByRole('button', { name: 'Zoom out' }).click();
+      for (let n = 0; n < s.map; n++) await page.getByRole('button', { name: t('map.out') }).click();
       await page.waitForTimeout(500);
       await page.waitForFunction('!window.abyss.chart.stats.pending', undefined, { timeout: 150_000 });
     } else await page.waitForTimeout(900);
