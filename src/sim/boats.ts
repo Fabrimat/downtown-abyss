@@ -88,6 +88,8 @@ const CLOSE = 7;
 /** Seconds a ferry stays at its berth, and until the next one comes in. */
 const ASHORE = 26;
 const BETWEEN = 24;
+/** Seconds in front of an obstacle before it goes back. */
+const GIVE_UP = 40;
 /** Metres from its berth where it turns, inside the breakwater, and where it may be out of sight. */
 const ABOUT = 46;
 const AWAY = 100;
@@ -170,6 +172,8 @@ export class Boats {
   private berth: Berth | null = null;
   private leg: 'in' | 'stay' | 'astern' | 'about' | 'out' = 'stay';
   private way = 0;
+  /** What comes after it has turned. */
+  private then: 'in' | 'out' = 'out';
   private wait = 0;
 
   constructor(
@@ -251,6 +255,8 @@ export class Boats {
       return true;
     };
     let s = 0;
+    // So far away it would leave again at once.
+    if (Math.hypot(berth.x - env.x, berth.z - env.z) > env.range * 1.3 + 40) return;
     if (!free(0, first)) for (s = ABOUT + 20; s < CROSSING && !free(s, first); s += 10);
     if (s >= CROSSING) return;
     b.kind = kind;
@@ -301,16 +307,26 @@ export class Boats {
     } else if (this.leg === 'stay' && b.rest <= 0) {
       this.leg = 'astern';
       this.sailings++;
-    } else if (this.leg === 'astern' && this.way > ABOUT - 0.4) this.leg = 'about';
+    } else if (this.leg === 'astern' && this.way > ABOUT - 0.4) this.face('out');
     else if (this.leg === 'about') {
-      const off = turn(sea - b.yaw);
+      const to = this.then === 'out' ? sea : turn(sea + Math.PI);
+      const off = turn(to - b.yaw);
       b.spin += (clamp(off * 1.2, -b.kind.turn, b.kind.turn) - b.spin) * damp(1.6, dt);
       b.yaw = turn(b.yaw + b.spin * dt);
       if (Math.abs(off) < 0.01) {
-        b.yaw = sea;
+        b.yaw = to;
         b.spin = 0;
-        this.leg = 'out';
+        this.leg = this.then;
       }
+    }
+    // Nobody waits forever for a wreck to go away.
+    b.idle = dir !== 0 && b.v < 0.05 && left > 1 ? b.idle + dt : 0;
+    if (b.idle > GIVE_UP) {
+      b.idle = 0;
+      if (this.leg === 'out') this.face('in');
+      else if (this.leg === 'astern') this.leg = 'in';
+      else if (this.way < ABOUT) this.leg = 'astern';
+      else this.face('out');
     }
     o.x = berth.x + berth.dx * this.way;
     o.z = berth.z + berth.dz * this.way;
@@ -322,14 +338,24 @@ export class Boats {
     else if (far > env.range * 1.6 + 80 && world.hidden(o.x, o.z, b.r, o.arch.h)) this.dismiss(b);
   }
 
+  private face(then: 'in' | 'out'): void {
+    this.leg = 'about';
+    this.then = then;
+  }
+
   private dismiss(b: Boat): void {
     this.world.destroy(b.obj);
     b.active = false;
     this.wait = BETWEEN;
+    // Another boat may use this place in the list from now on.
+    this.ferry = null;
   }
 
   release(b: Boat): void {
-    if (b === this.ferry) this.wait = BETWEEN * 2;
+    if (b === this.ferry) {
+      this.wait = BETWEEN * 2;
+      this.ferry = null;
+    }
     b.active = false;
   }
 

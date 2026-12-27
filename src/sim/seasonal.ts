@@ -29,7 +29,7 @@ const SCARVES = [0xd9483b, 0x2f8f9d, 0xf0a030, 0x5b8e55] as const;
 /** Something with a crown: the trunk is all that stands in the way. */
 const crowned = (it: Item): boolean => it.arch.cat === 'nature' && it.arch.h > 5 && it.arch.key !== 'crag';
 
-function clear(items: readonly Item[], own: readonly Item[], x: number, z: number, r: number): boolean {
+function clear(items: readonly Item[], own: readonly { x: number; z: number }[], x: number, z: number, r: number): boolean {
   return (
     items.every((it) => Math.hypot(it.x - x, it.z - z) >= r + (crowned(it) ? 0.6 : Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2)) &&
     // Those of the season all count as equally large, or the season would move them.
@@ -57,14 +57,16 @@ function strand(season: Season, k: number): readonly [ArchKey, ArchKey] {
 /** Parasols and towels in summer, and what the sea left there in winter. */
 function bathe(out: Item[], data: Tile, cutter: Cutter, season: Season): void {
   const rng = new Rng(hash(cutter.plan.seed, data.cx, data.cz, 62));
-  const from = out.length;
-  for (let k = 0; k < PITCHES * 6 && out.length - from < PITCHES * 2; k++) {
+  // Where the places are, not what lies there: that is not the same in every season.
+  const places: { x: number; z: number }[] = [];
+  for (let k = 0; k < PITCHES * 6 && places.length < PITCHES; k++) {
     const x = (data.cx + rng.range(0.06, 0.94)) * CH;
     const z = (data.cz + rng.range(0.06, 0.94)) * CH;
     const yaw = rng.range(0, 6.283);
     const [t, u] = [rng.next(), rng.next()];
-    if (!clear(data.items, out, x, z, ROOM) || cutter.open(x, z, ROOM, STRAND) !== 'beach') continue;
-    const [one, two] = strand(season, (out.length - from) / 2);
+    if (!clear(data.items, places, x, z, ROOM) || cutter.open(x, z, ROOM, STRAND) !== 'beach') continue;
+    const [one, two] = strand(season, places.length);
+    places.push({ x, z });
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
     const add = (key: ArchKey, a: number, f: number): void => void out.push({ arch: ARCH[key], x: x + s * a, z: z + c * a, yaw: yaw + (key === 'driftwood' ? f * 2 : 0), sx: 1, sy: 1, sz: 1, tint: key === 'driftwood' || key === 'sandcastle' ? 0xffffff : (key === 'snowman' ? SCARVES : CLOTH)[Math.floor(f * 4)]! });
     // The shade of a parasol falls on whoever lies beside it.

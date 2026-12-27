@@ -94,6 +94,7 @@ export class Ears {
     this.ships = new WeakMap();
     this.folk = new WeakMap();
     this.wait = this.beat = this.growl = 0;
+    this.sailings = 0;
     this.green = this.water = this.height = 0;
   }
 

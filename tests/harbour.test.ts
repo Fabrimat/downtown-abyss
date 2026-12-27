@@ -5,6 +5,7 @@ import { Game, NO_HOOKS } from '../src/sim/game';
 import type { Item } from '../src/sim/plan/fill';
 import type { Quay } from '../src/sim/plan/macro';
 import { away } from '../src/sim/plan/shape';
+import { dress } from '../src/sim/seasonal';
 import { CH, WATER } from '../src/sim/terrain';
 import { World } from '../src/sim/world';
 import { massFor } from './places';
@@ -117,6 +118,33 @@ test('fishing villages and beaches lie by the water, and there are enough of the
   expect(count.beach, 'beaches').toBeGreaterThan(8);
 });
 
+test('a beach has the same places in every season', () => {
+  let places = 0;
+  for (const seed of SEEDS.slice(0, 4)) {
+    const { cutter } = new World(seed);
+    const { plan } = cutter;
+    for (let i = -2; i <= 2; i++) {
+      for (let j = -2; j <= 2; j++) {
+        const f = plan.face(i, j);
+        for (const b of f.net.blocks) {
+          if (f.area.get(b.id) !== 'beach') continue;
+          for (let k = 0; k < b.pts.length; k += 12) {
+            const tile = cutter.cut(Math.floor(b.pts[k]! / CH), Math.floor(b.pts[k + 1]! / CH));
+            const [summer, ...rest] = (['summer', 'autumn', 'winter', 'spring'] as const).map((s) => dress(tile, cutter, s));
+            // Both things of a place lie close to its middle.
+            for (const other of rest) {
+              expect(other.length).toBe(summer!.length);
+              other.forEach((it, n) => expect(Math.hypot(it.x - summer![n]!.x, it.z - summer![n]!.z)).toBeLessThan(1));
+            }
+            places += summer!.length;
+          }
+        }
+      }
+    }
+  }
+  expect(places).toBeGreaterThan(200);
+});
+
 describe('the ferry', () => {
   const STEP = 1 / 30;
   const open = (seed: number, out: number, r = 4): Game => {
@@ -158,6 +186,25 @@ describe('the ferry', () => {
     expect(back).toBeGreaterThan(gone);
     // It never leaps.
     expect(jump).toBeLessThan(5.5 * STEP * 1.05);
+  });
+
+  test('is followed by another one, whoever takes its place in the list', { timeout: 120_000 }, () => {
+    const game = open(2, 20);
+    const env = { x: game.hole.x, z: game.hole.z, r: 0.1, range: game.range };
+    const { boats } = game;
+    const first = find(game)!;
+    game.world.destroy(first.obj);
+    boats.release(first);
+    expect(boats.ferry).toBeNull();
+    // Somebody else sails in its place at once, and stays.
+    const other = boats.put('rowboat', env.x, env.z, 0)!;
+    expect(other).toBe(first);
+    let next = -1;
+    for (let t = 0; t < 120 && next < 0; t += STEP) {
+      boats.update(STEP, env);
+      if (find(game)) next = t;
+    }
+    expect(next).toBeGreaterThan(20);
   });
 
   test('waits when the hole is in its way', () => {
