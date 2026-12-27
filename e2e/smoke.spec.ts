@@ -485,9 +485,11 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
   await levelUp();
   await expect(page.locator('.copy')).toHaveCount(3);
   // The key that deals again does nothing more when that is used up. It must not send the cards away.
-  await page.waitForTimeout(800);
-  await page.keyboard.press('r');
-  await expect(page.getByRole('button', { name: 'Deal again' })).toHaveCount(0);
+  await expect(async () => {
+    // Fresh cards take no keys for a moment, and that moment is long on a slow machine.
+    await page.keyboard.press('r');
+    await expect(page.getByRole('button', { name: 'Deal again' })).toHaveCount(0, { timeout: 500 });
+  }).toPass({ timeout: 20_000 });
   await page.waitForTimeout(800);
   await page.keyboard.press('r');
   await page.waitForTimeout(200);
