@@ -224,6 +224,8 @@ export class Ui {
   private readonly untold: { spoilt: 'city' | 'copy' | null; backlog: number } = { spoilt: null, backlog: 0 };
   /** Focus is only moved for people who use a keyboard, so touch never sees a focus ring. */
   private keyboard = false;
+  /** They go from button to button with it. Steering the hole or a key for the pause is not that, and shows no ring. */
+  private walking = false;
   /** Called by Escape or the back button of the current screen. */
   private onBack: (() => void) | null = null;
   /** Writes the current screen anew. */
@@ -328,12 +330,12 @@ export class Ui {
     this.hud.hidden = true;
     this.words();
     this.applySettings();
-    window.addEventListener('keydown', () => (this.keyboard = true), true);
+    window.addEventListener('keydown', (e) => this.typed(e), true);
     window.addEventListener('keydown', (e) => {
       // The key that pressed a button may still be down when the next one has the focus.
       if (e.repeat && e.key === 'Enter' && e.target instanceof Element && e.target.closest('button, summary')) e.preventDefault();
     }, true);
-    window.addEventListener('pointerdown', () => (this.keyboard = false), true);
+    window.addEventListener('pointerdown', () => (this.keyboard = this.walking = false), true);
     window.addEventListener('keydown', (e) => this.keys(e));
   }
 
@@ -729,8 +731,13 @@ export class Ui {
     this.onBack = back;
     this.screen.scrollTop = 0;
     const first = this.screen.querySelector<HTMLElement>('[data-focus]') ?? this.screen.querySelector<HTMLElement>('button');
-    if (this.keyboard) first?.focus({ preventScroll: true });
+    if (this.walking) first?.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
+    // The page itself has the focus of a player who only steers with keys: the arrows scroll it, and Tab goes to its first button.
+    if (this.keyboard && !this.walking) {
+      this.screen.tabIndex = -1;
+      this.screen.focus({ preventScroll: true });
+    } else this.screen.removeAttribute('tabindex');
   }
 
   close(): void {
@@ -1211,7 +1218,25 @@ export class Ui {
     this.open('dialog', null, messageSlip(title, note, action && [action[0], this.tap(action[1])]));
   }
 
+  /** Tells the keys that go from button to button from those that only steer the hole. */
+  private typed(e: KeyboardEvent): void {
+    this.keyboard = true;
+    const press = e.code === 'Enter' || e.code === 'Space';
+    const control = e.target instanceof Element && e.target.closest('button, input, summary');
+    if (e.code === 'Tab' || (control && (press || (this.busy && /^Arrow/.test(e.code))))) this.walking = true;
+    else if (!this.busy) this.walking = false;
+  }
+
   private keys(e: KeyboardEvent): void {
+    // Enter takes the main button of a page that opened by itself.
+    if (e.code === 'Enter' && !e.repeat && e.target === this.screen) {
+      const main = this.screen.querySelector<HTMLButtonElement>('button[data-focus]');
+      if (main) {
+        e.preventDefault();
+        main.click();
+        return;
+      }
+    }
     if (e.code === 'Escape' && this.onBack) {
       e.stopImmediatePropagation();
       this.onBack();
