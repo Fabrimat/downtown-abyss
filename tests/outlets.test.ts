@@ -7,6 +7,8 @@ import { DISH, EATERY_NAMES, KITCHENS } from '../src/sim/eateries';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
+import { dress } from '../src/sim/seasonal';
+import type { Season } from '../src/sim/seasons';
 import { WATER } from '../src/sim/terrain';
 
 const PLACES: readonly ArchKey[] = ['fuelroof', 'fuelshop', 'pump', 'supermarket', 'mall', 'cinema', 'marketstall', 'icekiosk', 'flowerkiosk'];
@@ -58,6 +60,48 @@ test('they stand beside the road, on dry ground, and not in one another', () => 
   }
   expect([...new Set(wrong)]).toEqual([]);
   expect(looked).toBeGreaterThan(60);
+});
+
+test('a retail park has its restaurant, and nobody stands in the car at the pump', () => {
+  let parks = 0;
+  let pumps = 0;
+  for (const { items } of cities) {
+    const near = (it: Item, key: ArchKey, d: number): Item[] => items.filter((o) => o.arch.key === key && Math.hypot(o.x - it.x, o.z - it.z) < d);
+    for (const it of items) {
+      if (it.arch.key === 'mall') {
+        parks++;
+        expect(near(it, 'burgerbar', 40).length, `mall at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`).toBeGreaterThan(0);
+      }
+      if (it.arch.key !== 'pump') continue;
+      pumps++;
+      for (const car of [...near(it, 'car', 8), ...near(it, 'sedan', 8)]) {
+        const [s, c] = [Math.sin(car.yaw), Math.cos(car.yaw)];
+        for (const o of near(car, 'person', 4)) {
+          const [dx, dz] = [o.x - car.x, o.z - car.z];
+          const inside = Math.abs(dx * c - dz * s) < car.arch.w / 2 && Math.abs(dx * s + dz * c) < car.arch.d / 2;
+          expect(inside, `person at ${o.x.toFixed(1)}, ${o.z.toFixed(1)}`).toBe(false);
+        }
+      }
+    }
+  }
+  expect(parks).toBeGreaterThan(2);
+  expect(pumps).toBeGreaterThan(5);
+});
+
+test('snowmen wait for snow, and the stalls of winter for the calendar', () => {
+  const { cutter } = cities[0]!;
+  const keys = (season: Season, date: Season): Set<string> => {
+    const out = new Set<string>();
+    for (let i = -REACH; i < REACH; i++) for (let j = -REACH; j < REACH; j++) for (const it of dress(cutter.cut(i, j), cutter, season, date)) out.add(it.arch.key);
+    return out;
+  };
+  const bare = keys('spring', 'winter');
+  expect(bare).toContain('xmasstall');
+  expect(bare).not.toContain('snowman');
+  const white = keys('winter', 'summer');
+  expect(white).toContain('snowman');
+  expect(white).not.toContain('icecart');
+  expect(white).not.toContain('xmasstall');
 });
 
 test('a city is always the same', () => {

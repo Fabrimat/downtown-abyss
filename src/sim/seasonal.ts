@@ -109,10 +109,12 @@ const put = (out: Item[], [key, tint, s, folk]: Stand, x: number, z: number, yaw
   void out.push({ arch: ARCH[key], x, z, yaw, sx: s, sy: s, sz: s, tint, ...(folk && { folk }) });
 
 /** Things that stand by something the plan has put there. Two for each place, see above. */
-function anchored(out: Item[], data: Tile, cutter: Cutter, season: Season): void {
+function anchored(out: Item[], data: Tile, cutter: Cutter, season: Season, date: Season): void {
   const rng = new Rng(hash(cutter.plan.seed, data.cx, data.cz, 63));
   const here = (x: number, z: number): boolean => Math.floor(x / CH) === data.cx && Math.floor(z / CH) === data.cz;
 
+  // Stalls go by the calendar, but nobody sells ice cream in the snow.
+  const stalls = season === 'winter' && date === 'summer' ? 'spring' : date;
   const corners: Item[] = [];
   for (const it of data.items) {
     if (corners.length >= CORNERS) break;
@@ -125,7 +127,7 @@ function anchored(out: Item[], data: Tile, cutter: Cutter, season: Season): void
       const z = it.z + Math.sin(a) * d;
       const area = here(x, z) && clear(data.items, out, x, z, ROOM) ? cutter.open(x, z, ROOM) : null;
       if (!area || !TOWN.has(area)) continue;
-      put(out, market(season, corners.length, placed++), x, z, Math.atan2(it.x - x, it.z - z));
+      put(out, market(stalls, corners.length, placed++), x, z, Math.atan2(it.x - x, it.z - z));
     }
     if (placed > 0) corners.push(it);
   }
@@ -144,12 +146,12 @@ function anchored(out: Item[], data: Tile, cutter: Cutter, season: Season): void
   }
 }
 
-/** The things of the season for one chunk, in world coordinates. `date` is the season of the calendar: stalls do not wait for snow. */
+/** The things of the season for one chunk, in world coordinates. `season` is what the ground looks like and `date` what the calendar says: stalls do not wait for snow, snowmen do. */
 export function dress(data: Tile, cutter: Cutter, season: Season, date: Season = season): Item[] {
   const out: Item[] = [];
   if (data.beach) bathe(out, data, cutter, season);
   if (out.length === 0) scatter(out, data, cutter, season);
-  anchored(out, data, cutter, date);
+  anchored(out, data, cutter, season, date);
   return out;
 }
 

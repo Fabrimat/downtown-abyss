@@ -47,10 +47,10 @@ function petrol(l: Lot): boolean {
   p.put('fuelroof', -4.5, 7.2, 0, -1, brand);
   for (const a of [-7.8, -4.5, -1.2]) p.under('pump', a, 7.2, 0, -1, brand);
   p.pad(-10, 1, 6.5, 7.9, SURFACE.concrete, PAVE, 1);
-  // Somebody fills up.
+  // Somebody fills up, and stands behind the car.
   p.under(rng.chance(0.5) ? 'car' : 'sedan', -6.2, 5.1, 1, 0, rng.pick(CARS));
   if (rng.chance(0.6)) p.under('car', -2.2, 9.4, -1, 0, rng.pick(CARS));
-  p.under('person', -4.2, 6, 0, 1, rng.pick(CLOTHES), { act: Act.Use, held: 'none' });
+  p.under('person', -3.5, 6.2, -1, 1, rng.pick(CLOTHES), { act: Act.Use, held: 'none' });
   p.put('fuelshop', 8.6, 12.6, 0, -1, brand);
   p.put('priceboard', 12.8, 1.2, 0, -1, brand);
   p.put('bin', 4, 9, 0, -1);
@@ -88,7 +88,7 @@ function retail(l: Lot): boolean {
   p.put('mall', -6.5, 28.6, 0, -1, rng.pick(BRANDS));
   p.pad(-23.5, 10.5, 17.2, 19.4, SURFACE.concrete, PAVE, 1);
   // A restaurant of its own at the corner of the car park.
-  p.put(rng.chance(0.5) ? 'burgerbar' : 'diner', 16.6, 7, -1, 0, rng.pick(BRANDS));
+  p.put('burgerbar', 16.6, 7, -1, 0, rng.pick(BRANDS));
   for (const b of [3, 7.5]) {
     p.put('table', 9.4, b + 0.3, 0, -1, rng.pick(CLOTH), 0.05);
     p.under('person', 8.6, b + 0.3, 1, 0, rng.pick(CLOTHES), { act: Act.Sit });

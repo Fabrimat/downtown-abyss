@@ -279,10 +279,10 @@ const rows = {
   maki: ['street', 0.7, 0.42, 0.7, { need: 0.4, worth: 2 }],
   loaf: ['street', 1.35, 0.5, 0.6, { need: 0.4, worth: 2 }],
   // Shops with a building of their own
-  supermarket: ['buildings', 22.0, 7.4, 13.0, S],
-  mall: ['buildings', 34.0, 9.4, 18.0, { solid: true, need: 11 }],
+  supermarket: ['buildings', 22.0, 10.4, 13.0, S],
+  mall: ['buildings', 34.0, 10.9, 18.0, { solid: true, need: 11 }],
   cinema: ['buildings', 16.0, 13.0, 13.0, S],
-  fuelroof: ['buildings', 13.0, 6.2, 5.0, { need: 4 }],
+  fuelroof: ['buildings', 13.0, 8.3, 5.0, { need: 4 }],
   fuelshop: ['buildings', 8.0, 5.0, 5.6, S],
   pump: ['street', 0.9, 1.9, 0.6],
   priceboard: ['street', 1.9, 6.0, 0.5, { need: 0.9 }],

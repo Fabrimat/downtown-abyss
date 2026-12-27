@@ -1361,7 +1361,7 @@ export const it: Words = {
   eateries: {
     pizzeria: 'Margherita | Il Cornicione | Forno a Legna',
     bakery: 'Lievito Madre | La Michetta | Pane al Pane',
-    cafe: 'Il Macchiato | Buco Nel Caffè | La Tazzina',
+    cafe: 'Il Macchiato | Buco nel Caffè | La Tazzina',
     gelateria: 'Cuore Freddo | Il Terzo Gusto | Panna Sopra',
     burgerbar: 'Il Panino Alto | Carne e Pane | Mezzo Chilo',
     kebabhouse: 'Lo Spiedo | Con Tutto | Salsa Bianca',
