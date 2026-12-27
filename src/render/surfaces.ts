@@ -203,6 +203,10 @@ const LIT = /* glsl */ `
   vec3 sun = directionalLights[0].color;
   n = bumped(n, vWPos, relief);
   vec3 albedo = diffuseColor.rgb;
+  // Rain darkens what lies open to the sky, and leaves a film of water on it.
+  float film_ = soak * smoothstep(.1, .7, n.y);
+  albedo *= 1. - .3 * film_;
+  stuff = mix(stuff, vec3(stuff.x * .35, stuff.y, max(stuff.z, .6)), film_);
   // Clouds pass over the town.
   vec2 air = vWPos.xz + uAir.xy;
   float lit = 1. - .22 * (1. - uNight) * smoothstep(.5, .74, vnoise(air * .021) * .7 + vnoise(air * .06) * .3);
@@ -307,7 +311,7 @@ function relight(s: Shader, head: string): void {
 const LOCALS = /* glsl */ `
 vec3 glowOut = vec3(0.);
 vec3 stuff = vec3(.85, 0., 0.), tilt = vec3(0.);
-float glassy = 0., relief = 0., through = 0., high = 0., pool_ = 0.;
+float glassy = 0., relief = 0., through = 0., high = 0., pool_ = 0., soak = 0.;
 `;
 
 /** Buildings, vehicles, people, trees. */
@@ -354,6 +358,8 @@ function city(s: Shader, figure: boolean): void {
     diffuseColor.rgb *= 1. + (vnoise(vFacade.xy * vec2(.9, .35)) - .5) * .11;
     relief = g * .012 * fine;
   }
+  // Below this it is only the dew of the night. Leaves let most of it run off.
+  soak = smoothstep(.5, .9, uWet) * (1. - .6 * through);
 `,
   );
   f = swap(
@@ -377,12 +383,12 @@ function city(s: Shader, figure: boolean): void {
   );
   f = swap(f, 'glowOut = diffuseColor.rgb * uNight * 1.25;', 'glowOut = diffuseColor.rgb * (uNight * 5. + .1);');
   f = swap(f, 'glowOut = diffuseColor.rgb * .9;', 'glowOut = diffuseColor.rgb * mix(1.1, 2.6, uNight);');
-  f = swap(f, 'glowOut *= 1. - s;', 'glowOut *= 1. - s; glassy *= 1. - s; tilt *= 1. - s; stuff = mix(stuff, vec3(.62, 0., .05), s); relief = mix(relief, .05 * n, s); diffuseColor.rgb *= mix(1., .87 + .1 * n, s);');
+  f = swap(f, 'glowOut *= 1. - s;', 'glowOut *= 1. - s; soak *= 1. - s; glassy *= 1. - s; tilt *= 1. - s; stuff = mix(stuff, vec3(.62, 0., .05), s); relief = mix(relief, .05 * n, s); diffuseColor.rgb *= mix(1., .87 + .1 * n, s);');
   // The passes find the corners by themselves.
   f = swap(f, 'float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));', 'float ao = mix(.8, 1., smoothstep(-.1, 2.4, vHigh));');
   f = swap(f, 'void main() {', 'flat varying vec4 vStuff;\nvarying vec3 vBulge;\nvoid main() {');
   s.fragmentShader = f;
-  relight(s, '');
+  relight(s, 'uniform float uWet;');
   if (figure) {
     s.vertexShader = swap(s.vertexShader, 'void main(){', 'flat varying vec4 vStuff;\nvarying vec3 vBulge;\nvoid main(){\n  vStuff = vec4(.85, 0., 0., 0.);\n  vBulge = vec3(0.);');
     return;
