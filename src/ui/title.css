@@ -762,6 +762,11 @@
 }
 
 @media (orientation: landscape) and (max-height: 560px) {
+  :root.big-text .title .dossier:not(.settings) {
+    min-height: 44px;
+    padding-block: 0;
+  }
+
   :root.huge-text .title {
     grid-template-rows: max-content max-content;
     align-content: start;

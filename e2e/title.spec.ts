@@ -74,7 +74,8 @@ function trouble(small: boolean): string[] {
   if (go.bottom > innerHeight || go.top < 0) out.push('the way in is out of sight');
   for (const e of document.querySelectorAll('.title .mode, .title .left')) {
     const b = e.getBoundingClientRect();
-    if (b.bottom > go.top + 1) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
+    // Doubled text scrolls by under the button that stays.
+    if (b.bottom > go.top + 1 && !document.documentElement.classList.contains('huge-text')) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
   }
   // On the smallest phone and with doubled text one has to scroll to the files.
   if (!small) {
