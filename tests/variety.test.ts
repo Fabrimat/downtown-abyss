@@ -7,7 +7,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { hash } from '../src/core/rng';
 import { BONE } from '../src/render/gait';
 import { COLOURS, DYE, LEFT, PIECES, STEP, Shape, body, make, pieces, type Colour, type Slot, type Wear } from '../src/render/tailor';
-import { EXPRESSIONS, cap, dress, dressApart, suit, type Climate, type Look, type Mane } from '../src/render/wardrobe';
+import { EXPRESSIONS, YOUNG, cap, dress, dressApart, suit, type Climate, type Look, type Mane } from '../src/render/wardrobe';
 import { AIDS, Act, CHAIRED, ELDERS, FREE, ROLES, ROUGH, WHEELS, type Aid, type Role } from '../src/sim/folk';
 import { AREAS } from '../src/sim/plan/face';
 import { ROWS, born, census, covered, doing, groups, hairKind, hatted, maneKind, mixing, share, shade, tone, type Census, type Soul } from './census';
@@ -25,7 +25,7 @@ const SHARE: readonly (readonly [string, number, (s: Soul) => boolean, ((s: Soul
   ['deep skin', 1 / 3, (s) => shade(s.look) === 'deep'],
   // The years take hair away, and there are more old people where people walk with a stick.
   ['curly, coiled or braided hair', 0.537, (s) => ['curly', 'coiled', 'braided'].includes(hairKind(s.look)), (s) => !covered(s.look) && s.look.age !== 'old'],
-  ['covered head', 0.1, (s) => covered(s.look)],
+  ['covered head', 0.1, (s) => covered(s.look), grown],
   ['broad body', 0.2, (s) => s.look.girth > 1.15, grown],
   ['slim body', 0.255, (s) => s.look.girth < 0.97, grown],
   ['beard or moustache', 0.159, (s) => ['beard', 'beardGlasses', 'moustache'].includes(s.look.face ?? ''), grown],
@@ -85,7 +85,7 @@ describe('who is out there', () => {
       expect(new Set(some.map((s) => tone(s.look))).size, e).toBe(9);
       expect(new Set(some.map((s) => s.look.mane)).size, e).toBeGreaterThanOrEqual(16);
       // A headscarf is for women, and for those who are not clearly either.
-      for (const cover of ['scarf', 'wrap', 'turban', 'kippah']) if (cover !== 'scarf' || e !== 'man') expect(some.some((s) => s.look.cover === cover), `${e} ${cover}`).toBe(true);
+      for (const cover of ['scarf', 'wrap', 'turban', 'kippah']) if (role !== 'pupil' && (cover !== 'scarf' || e !== 'man')) expect(some.some((s) => s.look.cover === cover), `${e} ${cover}`).toBe(true);
     }
     for (const climate of ['hot', 'cool', 'cold'] as const) expect(lopsided(team(role, climate), `${role}, ${climate}`)).toEqual([]);
   }, 60_000);
@@ -199,6 +199,27 @@ describe('the same person', () => {
       expect(self(twin), role).toEqual(self(alone));
       near.push(twin);
     }
+  }, 60_000);
+
+  test('children wear caps, sun hats and woolly hats, and nothing else on their heads', () => {
+    const own: ReadonlySet<string | null> = new Set(YOUNG);
+    expect([...own].sort()).toEqual(['beanie', 'cap', 'sunhat']);
+    const seen = new Set<string>();
+    for (const role of ROLES) {
+      for (const climate of CLIMATES) {
+        for (let k = 0; k < 3000; k++) {
+          const l = suit(dress(hash(k, 13), role, 'none', 'child'), climate);
+          if (l.cover || covered(l)) expect.fail(`${role}, ${climate}: ${l.cover} ${l.hair} ${l.under}`);
+          if (!hatted(l)) continue;
+          if (!own.has(l.hair)) expect.fail(`${role}, ${climate}: ${l.hair}`);
+          seen.add(l.hair!);
+        }
+      }
+    }
+    expect(seen).toEqual(own);
+    // Whoever is out in the city as a child, too.
+    expect(all.souls.filter((s) => s.look.age === 'child').length).toBeGreaterThan(300);
+    expect(all.souls.filter((s) => s.look.age === 'child' && (s.look.cover || (hatted(s.look) && !own.has(s.look.hair)))).length).toBe(0);
   }, 60_000);
 
   test('it is the clothes that change for the neighbours', () => {

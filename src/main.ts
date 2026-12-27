@@ -26,6 +26,7 @@ import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { LESSONS, areaNews, epitaph, lessons, news, seasonNews } from './ui/texts';
 import { Ui } from './ui/ui';
+import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
 
@@ -83,7 +84,7 @@ async function begin(): Promise<void> {
 async function boot(): Promise<void> {
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
-  const log = new PictureLog(siteStorage());
+  const log = new PictureLog(tools?.storage ?? siteStorage());
   const fail = async (reason: string): Promise<void> => {
     await begin();
     app.append(noPicture(troubleOf('WebGL2RenderingContext' in window, log.drawn), phone, reason));
@@ -481,6 +482,7 @@ async function boot(): Promise<void> {
     ui.title();
     // Nothing to lose here: the moment for a new version.
     updater.settle();
+    tools?.home();
   };
 
   /** The page is on its way out: it needs no picture any more and writes nothing that is old. */
@@ -513,7 +515,7 @@ async function boot(): Promise<void> {
       left = null;
       shelf.remove(RUN_KEY);
       settle(save);
-      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart() });
+      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart(), ...tools?.opening() });
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -537,6 +539,7 @@ async function boot(): Promise<void> {
       },
       from?.books,
     );
+    if (tools?.marked) ledger = null;
     view.orbit = 0;
     view.marksOn = save.settings.marks;
     ui.close();
@@ -633,7 +636,7 @@ async function boot(): Promise<void> {
     ledger?.close();
     ledger = null;
     save.open = left = null;
-    const { rank } = recordRun(save, run);
+    const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
@@ -980,8 +983,9 @@ async function boot(): Promise<void> {
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
     const t0 = performance.now();
-    const dt = clamp(real, 0.001, 0.05);
-    step(dt);
+    let dt = clamp(real, 0.001, 0.05);
+    if (tools) dt = tools.run(dt, step);
+    else step(dt);
     game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
@@ -1007,6 +1011,27 @@ async function boot(): Promise<void> {
       game.lens.wish = distance();
     }
   };
+
+  tools?.attach({
+    app,
+    view,
+    save,
+    get game() {
+      return game;
+    },
+    get mode() {
+      return mode;
+    },
+    get city() {
+      return city;
+    },
+    start: () => start(),
+    keep,
+    unbook: () => {
+      ledger = null;
+    },
+    refit: applySettings,
+  });
 
   view.setLook(lookById(save.look));
   attract();
@@ -1075,4 +1100,4 @@ async function boot(): Promise<void> {
   if (!params.has('nosw')) updater.start();
 }
 
-void boot();
+launch(boot);
