@@ -3,6 +3,7 @@ import { InstancedMesh, Mesh } from 'three';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import type { Lustre } from '../src/render/lustre';
 import { LEVELS } from '../src/render/quality';
+import type { Rehearsal } from '../src/render/rehearsal';
 import { View } from '../src/render/view';
 import { Game } from '../src/sim/game';
 import { Paper } from './paper';
@@ -10,6 +11,7 @@ import { Paper } from './paper';
 /** Parts of the view that nobody else needs to see. */
 interface Inside {
   lustre: Lustre | null;
+  rehearsal: Rehearsal;
 }
 
 /** The clock of these tests, in milliseconds. It only goes on with a picture. */
@@ -68,6 +70,38 @@ describe('the rich light', () => {
     // The picture in which it went on, and those after it.
     for (let k = 0; k < 30; k++) picture(view, game);
     expect([...paper.met].filter((k) => !known.has(k))).toEqual([]);
+  }, 60_000);
+
+  test('rehearses in its own picture, never on the screen', async () => {
+    const { paper, view, game, inside } = start();
+    view.enrich(true);
+    await vi.waitFor(() => expect(inside.lustre).not.toBeNull(), 20_000);
+    for (let k = 0; k < 400 && !view.lit; k++) picture(view, game);
+    expect(view.lit).toBe(true);
+    const { rehearsal } = inside;
+    const { renderer } = view;
+    const step = rehearsal.step.bind(rehearsal);
+    const render = renderer.render.bind(renderer);
+    const screens: boolean[] = [];
+    let trying = false;
+    rehearsal.step = (scene, draw) => {
+      trying = true;
+      step(scene, draw);
+      trying = false;
+    };
+    renderer.render = (scene, camera) => {
+      if (trying) screens.push(renderer.getRenderTarget() === null);
+      render(scene, camera);
+    };
+    // One thing in a picture after the light went on, and all at once when a run begins.
+    for (let k = 0; k < 10; k++) picture(view, game);
+    view.reset(game);
+    picture(view, game);
+    expect(screens.length).toBeGreaterThan(10);
+    expect(screens).not.toContain(true);
+    expect(renderer.getRenderTarget()).toBeNull();
+    // Only the last pass of the light.
+    expect(paper.picture).toHaveLength(1);
   }, 60_000);
 
   test('waits when a run begins', async () => {
