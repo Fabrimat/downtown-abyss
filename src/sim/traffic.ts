@@ -28,6 +28,8 @@ import { State, type Obj, type World } from './world';
 const BRAKE = 9;
 /** Seconds before a driver starts to inch through a crowd. */
 const PATIENCE = 5;
+/** And in front of the hole before a driver turns round. */
+const FACED = 12;
 /** Doors of a bus, in metres from its middle. */
 export const BUS_DOORS = [3.4, -0.6] as const;
 /** Points on the path through a junction, and how close two paths may come. */
@@ -120,6 +122,8 @@ export class Car {
   /** Seconds spent behind people, and behind things that lie in the road. */
   held = 0;
   blocked = 0;
+  /** Seconds spent in front of the hole. */
+  faced = 0;
   /** The driver has just hit somebody and needs a moment. */
   shock = 0;
   /** Line of a bus, and the number of the leg it is on, or -1 on a detour. */
@@ -329,7 +333,7 @@ export class Traffic {
     c.leg = leg;
     c.blind = c.quick = false;
     c.doors = c.crash = c.jolt = c.spared = 0;
-    c.pull = c.swing = c.held = c.blocked = c.shock = c.honk = 0;
+    c.pull = c.swing = c.held = c.blocked = c.faced = c.shock = c.honk = 0;
     c.yaw = Math.atan2(dx, dz);
     c.obj = world.spawn(arch, 0, 0, c.yaw, scale, scale, scale, tint, State.Driven);
     c.obj.riders = call ? call.riders : key === 'bus' ? 3 + rng.int(12) : key === 'taxi' || (key !== 'mixer' && rng.chance(0.35)) ? 2 : 1;
@@ -538,8 +542,12 @@ export class Traffic {
     if (c.hunter) {
       if (Math.hypot(hx, hz) < env.r + 9) gap = Math.min(gap, 0);
     } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2) {
-      gap = Math.min(gap, ahead - env.r - c.len / 2 - 1);
-    }
+      // Whoever has looked into it for long enough tries another road, or else creeps across if it is small.
+      if (c.v < 0.1) c.faced += dt;
+      if (c.faced > FACED && this.turnRound(c)) c.faced = 0;
+      if (c.faced > FACED * 2 && env.r < o.arch.w * o.sx * 0.8) cap = Math.min(cap, 2);
+      else gap = Math.min(gap, ahead - env.r - c.len / 2 - 1);
+    } else if (c.v > 1) c.faced = 0;
 
     if (!c.hunter) gap = Math.min(gap, this.avoid(c, dt, fx, fz));
     // It has just turned round: all of the above was about the other direction.
