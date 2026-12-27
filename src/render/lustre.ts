@@ -45,7 +45,7 @@ import { DECAL, shared } from './materials';
 import { NOISE, climate } from './season';
 import type { CityStage } from './stage';
 import { dress, furnish, light, undress } from './surfaces';
-import { drawAlone, samples } from './tryout';
+import { drawAlone, samples, signature } from './tryout';
 
 /** What the view lends to this. */
 export interface Studio {
@@ -450,6 +450,7 @@ export class Lustre {
   /** A run begins, or the title. That is work enough for a while. */
   pause(): void {
     this.rest = REST;
+    this.budget.again();
   }
 
   /** Whether the next picture can be drawn. Until then every call does a little of what is left to do. */
@@ -466,12 +467,17 @@ export class Lustre {
     if (this.rest > 0 || !this.work || this.s.renderer.getContext().isContextLost()) return false;
     // With one step in every picture a slow device would wait for minutes.
     let steps = slow > SLOW ? STEPS : 1;
-    let step: ReturnType<Work['next']>;
-    do step = this.work.next();
-    while (!step.done && !step.value && !this.failed && --steps > 0 && performance.now() - now < slow / 4);
+    let step: ReturnType<Work['next']> | undefined;
+    try {
+      do step = this.work.next();
+      while (!step.done && !step.value && !this.failed && --steps > 0 && performance.now() - now < slow / 4);
+    } catch (e) {
+      this.failed = true;
+      console.error('The rich light could not be made.', e);
+    }
     // The plain picture comes next, and belongs on the screen.
     this.s.renderer.setRenderTarget(null);
-    if (!step.done || this.failed) return false;
+    if (!step?.done || this.failed) return false;
     this.work = null;
     this.dressAll();
     return (this.on = true);
@@ -485,9 +491,33 @@ export class Lustre {
     const { renderer, scene, camera } = this.s;
     const town = level > 1;
     this.fit();
-    const all = samples(scene);
-    for (const [m, meshes] of all) {
-      if (Array.isArray(m)) continue;
+    yield* this.made(() => this.compilePasses());
+    this.paintSky(0);
+    yield false;
+    for (const o of this.lamps.children) drawAlone(renderer, this.lamps, this.eye, o as Mesh, this.plan);
+    yield false;
+    for (const [m, to] of this.passes()) {
+      if (m === this.skyMat) continue;
+      this.pass(m, to);
+      yield false;
+    }
+
+    const begun = new Set<string>();
+    const drawn = new Set<string>();
+    const key = (o: Mesh): string => `${(o.material as Material).uuid} ${signature(o)}`;
+    // Asked again for every step: the hole moves on meanwhile, and what was in the scene may be gone.
+    const left = (): Mesh[] | undefined => {
+      for (const [m, meshes] of samples(scene)) {
+        if (Array.isArray(m)) continue;
+        const open = meshes.filter((o) => !drawn.has(key(o)));
+        if (open.length > 0) return open;
+      }
+      return undefined;
+    };
+    for (let meshes = left(); meshes; meshes = left()) {
+      const some = meshes;
+      const first = some[0]!;
+      const m = first.material as Material;
       // Only for a moment: they stay on the shelf of the material until they are wanted.
       const dressed = (what: () => void): void => {
         dress(m, TAPS[level], town);
@@ -497,25 +527,18 @@ export class Lustre {
           undress(m);
         }
       };
-      yield* this.made(() =>
-        dressed(() => {
-          renderer.setRenderTarget(this.city);
-          for (const o of meshes) renderer.compile(o, camera, scene);
-        }),
-      );
-      for (const o of meshes) {
-        dressed(() => drawAlone(renderer, scene, camera, o, this.city));
-        yield false;
+      if (some.some((o) => !begun.has(key(o)))) {
+        for (const o of some) begun.add(key(o));
+        yield* this.made(() =>
+          dressed(() => {
+            renderer.setRenderTarget(this.city);
+            for (const o of some) renderer.compile(o, camera, scene);
+          }),
+        );
+        continue;
       }
-    }
-    yield* this.made(() => this.compilePasses());
-    this.paintSky(0);
-    yield false;
-    for (const o of this.lamps.children) drawAlone(renderer, this.lamps, this.eye, o as Mesh, this.plan);
-    yield false;
-    for (const [m, to] of this.passes()) {
-      if (m === this.skyMat) continue;
-      this.pass(m, to);
+      drawn.add(key(first));
+      dressed(() => drawAlone(renderer, scene, camera, first, this.city));
       yield false;
     }
   }

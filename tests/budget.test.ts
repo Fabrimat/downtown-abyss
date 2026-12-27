@@ -53,6 +53,43 @@ describe('the size of the inner picture', () => {
     expect(screen.share).toBe(1);
   });
 
+  test('stays small when a small picture was enough for a while and then there is more to draw', () => {
+    const b = new Budget();
+    /** Seconds with a given share of late pictures. */
+    let owed = 0;
+    const late = (seconds: number, share: number): void => {
+      for (let t = 0; t < seconds; ) {
+        owed += share;
+        const dt = owed >= 1 ? 2 / 60 : 1 / 60;
+        if (owed >= 1) owed--;
+        b.sample(dt);
+        t += dt;
+      }
+    };
+    for (let k = 0; k < 300 && b.share > SHARES[3]; k++) late(0.1, 0.09);
+    late(10, 0);
+    expect(b.share).toBe(SHARES[3]);
+    late(20, 0.25);
+    expect(b.share).toBe(SHARES[3]);
+  });
+
+  test('helps a card that is slow all the time, and tries again in another run', () => {
+    // The game never tells of more than 50 ms.
+    const told = (b: Budget, seconds: number, cost: (share: number) => number): void => {
+      for (let t = 0; t < seconds; t += 0.05) b.sample(Math.min(0.05, cost(b.share) / 1000));
+    };
+    const b = new Budget();
+    told(b, 5, () => 60);
+    expect(b.share).toBeLessThan(1);
+    told(b, 30, () => 60);
+    expect(b.share).toBe(1);
+    told(b, 30, () => 60);
+    expect(b.share).toBe(1);
+    b.again();
+    told(b, 5, () => 60);
+    expect(b.share).toBeLessThan(1);
+  });
+
   test('a single long stop, another tab or a pause is no reason', () => {
     const b = new Budget();
     for (let k = 0; k < 2000; k++) expect(b.sample(k % 120 === 7 ? 0.5 : k % 90 === 3 ? 0 : k % 60 === 5 ? 0.034 : 1 / 60)).toBe(false);
