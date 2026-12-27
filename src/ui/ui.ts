@@ -471,14 +471,17 @@ export class Ui {
     // A slip only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
     if (this.slip && !quiet) this.slip.age += passed;
-    // Where there is only room for one slip above the hole, new stamps wait for the news.
-    const wait = this.slip !== null && this.tight.matches && this.save.settings.bigText;
+    // Where there is only room for one slip above the hole, new stamps wait for the news, and a step
+    // of the tutorial for the stamps, unless it is about them.
+    const single = this.tight.matches && this.save.settings.bigText;
+    const wait = single && this.slip !== null;
     this.grantSlip.classList.toggle('waits', wait);
     if (!quiet && !wait) this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
-    this.guideSlip.update(now, quiet || this.slip !== null);
     this.turnGrant();
+    const stamped = single && !this.grantSlip.hidden && this.guideSlip.note?.at !== 'permit';
+    this.guideSlip.update(now, quiet || this.slip !== null || stamped);
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
       this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
