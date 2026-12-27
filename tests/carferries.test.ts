@@ -292,6 +292,60 @@ test('who goes aboard when nobody looks any more is not lost', { timeout: 120_00
   expect(boarding.movers.filter((m) => m.on)).toEqual([]);
 });
 
+test('a run that is saved while they go aboard has lost nobody', { timeout: 120_000 }, () => {
+  const { game, b } = open(2, 45, 30, 45, 1);
+  const before = waiting(game, b).length;
+  const { boarding } = game.ferries;
+  run(game, 130, () => boarding.movers.filter((m) => m.on && m.loan).length > 2);
+  expect(waiting(game, b).length).toBeLessThan(before - 2);
+  const again = new Game({ seed: 2, from: parseFrozen(JSON.parse(JSON.stringify(game.freeze(7))), 7)!, hooks: NO_HOOKS });
+  again.lens.follow(again.hole, 0, 390 / 844);
+  again.range = again.lens.range;
+  again.prepare();
+  expect([...again.world.missing()]).toEqual([]);
+  // The ship lies there, and some set out at once.
+  expect(waiting(again, b).length + again.ferries.boarding.movers.filter((m) => m.loan).length).toBe(before);
+});
+
+test('nobody stands there twice when the place was away while they went aboard', { timeout: 120_000 }, () => {
+  const { game, b } = open(2, 45, 30, 45, 1);
+  const before = waiting(game, b).sort();
+  const { boarding } = game.ferries;
+  run(game, 130, () => boarding.movers.filter((m) => m.on && m.loan).length > 2);
+  const [x, z] = [game.hole.x, game.hole.z];
+  const go = (tx: number, tz: number): void => {
+    game.hole.x = tx;
+    game.hole.z = tz;
+    game.lens.follow(game.hole, 0, 390 / 844);
+    for (let k = 0; k < 90; k++) game.update(STEP, 0, 0);
+  };
+  go(x + b.dx * 1500, z + b.dz * 1500);
+  expect(game.world.chunkAt(b.x, b.z)).toBeFalsy();
+  go(x, z);
+  expect(boarding.movers.filter((m) => m.loan && !game.world.lends(m.loan))).toEqual([]);
+  const now = waiting(game, b);
+  expect(new Set(now).size).toBe(now.length);
+  expect(now.length).toBeLessThanOrEqual(before.length);
+  expect(now.length + boarding.movers.filter((m) => m.loan).length).toBeGreaterThan(before.length - 6);
+});
+
+test('the ferry waits for somebody who swims in its way', { timeout: 120_000 }, () => {
+  const { game, ship } = open(2);
+  run(game, 200, () => ship().obj && Math.abs(ship().v) > 6);
+  const s = ship();
+  const o = s.obj!;
+  const ahead = [o.x + Math.sin(s.yaw) * s.way * 66, o.z + Math.cos(s.yaw) * s.way * 66] as const;
+  const who = game.world.spawn(ARCH.person, ...ahead, 0, 1, 1, 1, 0xffffff, State.Driven);
+  const w = game.people.startle(who)!;
+  expect(w.mode).toBe('swim');
+  run(game, 25, () => {});
+  expect(s.v).toBe(0);
+  expect(Math.hypot(o.x - who.x, o.z - who.z)).toBeGreaterThan(ARCH.carferry.d / 2);
+  w.active = false;
+  run(game, 20, () => Math.abs(s.v) > 1);
+  expect(Math.abs(s.v)).toBeGreaterThan(1);
+});
+
 test('without its link span the berth is closed, and a run that comes back remembers it', { timeout: 120_000 }, () => {
   const { game, ship, b } = open(5);
   const c = [...game.world.chunks.values()].flatMap((k) => k.objs).find((o) => o?.arch === ARCH.linkspan && Math.hypot(o.x - b.x, o.z - b.z) < 8)!;

@@ -359,6 +359,7 @@ export class Game {
     this.people.swimming.hulls = this.boats.list;
     this.people.swimming.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.ferries = new CarFerries(this.world, this.boats, this.people, this.traffic);
+    this.people.swimming.ships = this.ferries.ships;
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);

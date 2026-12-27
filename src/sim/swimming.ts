@@ -43,6 +43,8 @@ export class Swimming {
   onSplash: (x: number, z: number, r: number) => void = () => undefined;
   /** Boats that are on their way. */
   hulls: readonly { readonly active: boolean; readonly obj: Obj }[] = [];
+  /** The car ferries, which are only there while somebody can see them. */
+  ships: readonly { readonly obj: Obj | null }[] = [];
   private readonly box = new Box();
 
   constructor(
@@ -192,6 +194,7 @@ export class Swimming {
       }
     }
     for (const b of this.hulls) if (b.active && this.into(b.obj, o, x, z)) return true;
+    for (const s of this.ships) if (s.obj && this.into(s.obj, o, x, z)) return true;
     return false;
   }
 

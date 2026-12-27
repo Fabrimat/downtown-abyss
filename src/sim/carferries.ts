@@ -95,7 +95,7 @@ export class CarFerries {
   constructor(
     private readonly world: World,
     private readonly boats: Boats,
-    people: People,
+    private readonly people: People,
     traffic: Traffic,
   ) {
     this.timetable = new Ferries(world.seed);
@@ -195,6 +195,7 @@ export class CarFerries {
       if (!b.active || (b.leap < 0 && (b.kind.habit === 'leap' || b.kind.habit === 'dive'))) continue;
       if (this.ahead(s, b.obj.x, b.obj.z, b.r)) busy = true;
     }
+    for (const w of this.people.list) if (w.active && w.mode === 'swim' && this.ahead(s, w.obj.x, w.obj.z, 1)) busy = true;
     // Where two ways cross the older route goes first.
     for (const o of this.ships) if (o !== s && o.obj && o.route.id < s.route.id && this.ahead(s, o.obj.x, o.obj.z, HALF)) busy = true;
     s.waited = busy ? s.waited + dt : 0;
