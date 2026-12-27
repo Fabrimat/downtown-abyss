@@ -478,8 +478,9 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   sign: (g) => void g.cyl(0, 0, 0, 0.05, 0.05, 2.0, 5, STEEL, 0, 0, false).box(0, 1.7, 0.04, 0.6, 0.6, 0.06, WHITE, T).box(0, 1.94, 0.085, 0.36, 0.12, 0.02, WHITE),
   bike: (g) => {
-    g.roll(0, 0.34, 0.52, 0.33, 0.06, 9, TYRE, 0, true).roll(0, 0.34, -0.52, 0.33, 0.06, 9, TYRE, 0, true);
-    g.box(0, 0.5, 0, 0.1, 0.34, 0.9, WHITE, T, 0, 1, 0.75).box(0, 0.84, -0.3, 0.16, 0.1, 0.28, DARK).box(0, 0.88, 0.42, 0.55, 0.06, 0.08, DARK);
+    // Along x, like its footprint: a row of them stands side by side.
+    g.roll(0.52, 0.34, 0, 0.33, 0.06, 9, TYRE).roll(-0.52, 0.34, 0, 0.33, 0.06, 9, TYRE);
+    g.box(0, 0.5, 0, 0.9, 0.34, 0.1, WHITE, T, 0, 0.75).box(-0.3, 0.84, 0, 0.28, 0.1, 0.16, DARK).box(0.42, 0.88, 0, 0.08, 0.06, 0.55, DARK);
   },
   planter: (g) => void g.box(0, 0, 0, 1.6, 0.5, 0.8, STONE, 0, 0, 1.06).ball(-0.4, 0.68, 0, 0.42, 0.36, 0.38, WHITE, SHRUB).ball(0.35, 0.72, 0.02, 0.46, 0.4, 0.38, WHITE, SHRUB),
   table: (g) => {

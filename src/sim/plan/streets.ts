@@ -85,7 +85,7 @@ export function laneAt(line: Line, lane: number): number {
 
 /** Metres between the middle of a road and where people walk beside it. */
 export function walkAt(line: Line): number {
-  return line.kind === 'lane' ? line.half + 0.7 : line.half + WALK * 0.55;
+  return line.kind === 'lane' ? line.half + 0.45 : line.half + WALK * 0.55;
 }
 
 /** A place on a line for somebody who goes along it (1) or against it (-1): x, z and the direction of travel. `off` is to the right. */
