@@ -25,7 +25,8 @@ const unfold = async (page: Page): Promise<void> => {
 };
 const tab = (page: Page, name: string) => panel(page).getByRole('navigation').getByRole('button', { name }).tap();
 const play = async (page: Page): Promise<void> => {
-  await page.getByRole('button', { name: 'Open up' }).tap();
+  // With the keyboard: on a phone the open panel lies over the button.
+  await page.getByRole('button', { name: 'Open up' }).press('Enter');
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
 };
 
@@ -36,7 +37,7 @@ test('whoever does not ask for the tools never gets them', async ({ page }) => {
   page.on('request', (r) => files.push(r.url()));
   await page.goto(`./?${OPTIONS}`);
   await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByText('City name')).toBeVisible();
+  await expect(page.locator('.sheet .form')).toBeVisible();
   await expect(page.getByText('Developer tools')).toHaveCount(0);
   await page.keyboard.press('F2');
   await expect(page.locator('#dev-tools')).toHaveCount(0);
@@ -209,11 +210,11 @@ test('the settings turn the tools off and on where they are known', async ({ pag
   await panel(page).getByRole('button', { name: 'Close tools' }).tap();
   await expect(page.locator('#dev-tools')).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByText('City name')).toBeVisible();
+  await expect(page.locator('.sheet .form')).toBeVisible();
   await expect(line).toHaveCount(0);
   await page.keyboard.press('F2');
   await page.reload();
   await page.getByRole('button', { name: 'Settings' }).tap();
-  await expect(page.getByText('City name')).toBeVisible();
+  await expect(page.locator('.sheet .form')).toBeVisible();
   await expect(page.locator('#dev-tools')).toHaveCount(0);
 });
