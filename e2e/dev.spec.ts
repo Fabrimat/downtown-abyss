@@ -225,6 +225,11 @@ test('the city can be looked at from elsewhere, and a thing that was put there t
   await page.mouse.move(100, 300, { steps: 5 });
   await page.mouse.up();
   await expect.poll(async () => Math.abs((await eye()) - before)).toBeGreaterThan(1);
+  // The buttons of the game are not behind it.
+  await page.locator('.round.pause').tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('paused');
+  await page.locator('.slip .primary').tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   await free.uncheck();
 
   // The car is where it was put, and a tap on it says so.

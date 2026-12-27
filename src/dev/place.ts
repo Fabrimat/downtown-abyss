@@ -21,7 +21,7 @@ export const GOING = {
 export type Way = keyof typeof GOING;
 
 export const NOWHERE: Readonly<Record<Way, string>> = {
-  road: 'No free road is near, or there are too many vehicles',
+  road: 'No free road is near, or there are too many vehicles. A bus needs a bus line',
   walk: 'No pavement is near, or there are too many people',
   rail: 'No railway is near, or it is not free',
   water: 'No water is near that is wide and deep enough',
@@ -75,6 +75,12 @@ function drive(g: Game, env: TrafficEnv, key: ArchKey): Obj | null {
   const { x, z } = g.hole;
   const c = g.traffic.spawn(env, 0.2, false, 1, { key, tint: PAINT, riders: 1, duty: { x, z, near: 0, there: true } });
   if (!c) return null;
+  if (c.obj.arch.key !== key) {
+    // Where no bus line runs the game sends a van instead.
+    g.world.destroy(c.obj);
+    g.traffic.release(c);
+    return null;
+  }
   // Called up like a siren, but it has nothing to do here.
   c.duty = null;
   return c.obj;

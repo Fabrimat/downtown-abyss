@@ -1,5 +1,5 @@
 /**
- * A pane over the game that takes the fingers while somebody looks around: it moves the free camera and
+ * A pane over the picture, and under every button of the game, that takes the fingers while somebody looks around: it moves the free camera and
  * picks the things that are tapped. The rest of the time it lets everything through.
  */
 import type { Game } from '../sim/game';
@@ -18,6 +18,8 @@ export class Glass {
   /** Told when something was picked. */
   picked: () => void = () => undefined;
   private readonly fingers = new Map<number, { x: number; y: number }>();
+  /** Where the first finger came down, and how far from there it has been. A finger that only trembles is still a tap. */
+  private readonly from = { x: 0, y: 0 };
   private travelled = 0;
 
   constructor(
@@ -26,9 +28,12 @@ export class Glass {
     private readonly game: () => Game,
   ) {
     const { pane } = this;
-    pane.className = 'glass';
+    pane.style.cssText = 'position:absolute;inset:0;touch-action:none;cursor:crosshair';
     pane.addEventListener('pointerdown', (e) => {
-      if (this.fingers.size === 0) this.travelled = 0;
+      if (this.fingers.size === 0) {
+        this.travelled = 0;
+        Object.assign(this.from, { x: e.clientX, y: e.clientY });
+      } else this.travelled = Infinity;
       this.fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       pane.setPointerCapture(e.pointerId);
     });
@@ -64,7 +69,7 @@ export class Glass {
     if (!f) return;
     const dx = e.clientX - f.x;
     const dy = e.clientY - f.y;
-    this.travelled += Math.hypot(dx, dy);
+    this.travelled = Math.max(this.travelled, Math.hypot(e.clientX - this.from.x, e.clientY - this.from.y));
     const { camera } = this;
     const other = [...this.fingers].find(([id]) => id !== e.pointerId)?.[1];
     const [ox, oy] = [f.x, f.y];

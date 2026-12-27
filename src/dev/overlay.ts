@@ -59,6 +59,7 @@ export interface Patches {
 }
 
 type Point = { x: number; y: number };
+type Removing = { removed(o: Obj): void };
 
 export class Overlay {
   readonly canvas = document.createElement('canvas');
@@ -70,6 +71,7 @@ export class Overlay {
   private readonly pen: CanvasRenderingContext2D;
   private readonly a: Point = { x: 0, y: 0 };
   private clean = true;
+  private readonly watched = new WeakSet<object>();
 
   constructor(private readonly view: View) {
     this.pen = this.canvas.getContext('2d')!;
@@ -97,7 +99,7 @@ export class Overlay {
       height: () => this.height(g),
       squares: () => this.squares(g),
       camera: () => this.camera(g),
-      patches: () => this.patches(),
+      patches: () => this.patches(g),
       roads: () => this.roads(g),
       rails: () => this.rails(g),
       shapes: () => this.shapes(g),
@@ -117,6 +119,30 @@ export class Overlay {
     this.picked = o;
     this.of = g;
     this.arch = o?.arch ?? null;
+    if (o) this.watch(g.world.stage as Removing);
+  }
+
+  /** Something that is destroyed can be somebody else before the next picture, so this has to be told at once. */
+  private watch(stage: Removing): void {
+    if (this.watched.has(stage)) return;
+    this.watched.add(stage);
+    const own = stage.removed.bind(stage);
+    stage.removed = (o) => {
+      if (o === this.picked) this.picked = null;
+      own(o);
+    };
+  }
+
+  /** Those around the hole, and if there are too many the closest ones. */
+  private closest<T>(g: Game, all: Iterable<T>, at: (t: T) => readonly [number, number]): T[] {
+    const { hole } = g;
+    const list: [number, T][] = [];
+    for (const t of all) {
+      const [x, z] = at(t);
+      if (this.near(g, x, z)) list.push([Math.hypot(x - hole.x, z - hole.z), t]);
+    }
+    if (list.length > MOST) list.sort((a, b) => a[0] - b[0]);
+    return list.slice(0, MOST).map((e) => e[1]);
   }
 
   /** Things are used again once they are gone, and a new run has new ones. */
@@ -377,11 +403,7 @@ export class Overlay {
   }
 
   private shapes(g: Game): void {
-    let n = 0;
-    for (const o of standing(g.world)) {
-      if (!this.near(g, o.x, o.z) || ++n > MOST) continue;
-      this.box(o, o.arch.solid ? '#ff5a5a' : '#fffa', o.arch.solid);
-    }
+    for (const o of this.closest(g, standing(g.world), (k) => [k.x, k.z])) this.box(o, o.arch.solid ? '#ff5a5a' : '#fffa', o.arch.solid);
     for (const c of g.traffic.cars) if (c.active) this.box(c.obj, '#fff', true);
     for (const w of g.people.list) if (w.active) this.box(w.obj, '#fffa', false);
     for (const t of g.trains.list) if (t.active) for (const o of t.cars) this.box(o, '#fff', true);
@@ -474,14 +496,13 @@ export class Overlay {
     this.text(x, z - lens.range, `range ${lens.range.toFixed(0)} m`);
   }
 
-  private patches(): void {
+  private patches(g: Game): void {
     const { decals, bent } = this.view.stage as unknown as { decals: Patches; bent: Patches };
     for (const d of [decals, bent]) {
       const [p, s, t] = [d.place.array, d.shape.array, d.tint.array];
-      for (let i = 0; i < Math.min(d.count, MOST); i++) {
-        const k = i * 4;
-        // The fourth part of the tint is how dark it is.
-        if (!(t[k + 3]! > 0)) continue;
+      // The fourth part of the tint is how dark it is.
+      const seen = Array.from({ length: d.count }, (_, i) => i * 4).filter((k) => t[k + 3]! > 0);
+      for (const k of this.closest(g, seen, (i) => [p[i]! + origin.x, p[i + 1]! + origin.z])) {
         const [x, z] = [p[k]! + origin.x, p[k + 1]! + origin.z];
         const [sin, cos] = [s[k]!, s[k + 1]!];
         // The rounder, the closer to an oval.

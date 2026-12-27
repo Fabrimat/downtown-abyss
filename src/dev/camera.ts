@@ -15,6 +15,9 @@ interface Inside {
   fog: { near: number; far: number };
 }
 
+/** Metres that no hole moves from one picture to the next. */
+const LEAP = 40;
+
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 
 export class FreeCamera {
@@ -26,6 +29,8 @@ export class FreeCamera {
   pitch = 1;
   yaw = 0;
   private readonly inside: Inside;
+  /** The run, and where the hole was in the last picture. */
+  private seen: { game: Game; x: number; z: number } | null = null;
 
   constructor(private readonly view: View) {
     this.inside = view as unknown as Inside;
@@ -33,7 +38,9 @@ export class FreeCamera {
     const own = inside.aim.bind(view);
     inside.aim = (game, dt) => {
       own(game, dt);
-      if (this.on) this.place();
+      if (!this.on) return;
+      this.follow(game);
+      this.place();
     };
   }
 
@@ -46,6 +53,15 @@ export class FreeCamera {
     this.pitch = lens.pitch;
     this.yaw = 0;
     this.on = true;
+    this.seen = null;
+  }
+
+  /** After a jump, or in a new run, there is nothing left to see where the camera was. */
+  private follow(game: Game): void {
+    const { x, z } = game.hole;
+    const { seen } = this;
+    if (seen && (seen.game !== game || Math.hypot(x - seen.x, z - seen.z) > LEAP)) Object.assign(this, { x, z });
+    this.seen = { game, x, z };
   }
 
   /** Moves over the ground by so many pixels of the page: the ground stays under the finger. */

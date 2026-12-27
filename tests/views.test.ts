@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { FreeCamera } from '../src/dev/camera';
 import { LAYERS, Overlay, type Layer } from '../src/dev/overlay';
 import { GOING, inside, put, send, type Way } from '../src/dev/place';
 import { PLACES, Search, type Place } from '../src/dev/search';
@@ -7,12 +8,13 @@ import { session } from '../src/dev/session';
 import { describe as tell, everything, yawOf } from '../src/dev/things';
 import type { View } from '../src/render/view';
 import { ARCHETYPES } from '../src/sim/archetypes';
+import { shared } from '../src/render/materials';
 import { Game } from '../src/sim/game';
 import { State } from '../src/sim/world';
 
 /** Looks straight down from the hole: ten pixels to a metre. */
 const eye = (g: Game): View => {
-  const batch = { count: 1, place: { array: [1, 2, 3, 4] }, shape: { array: [0, 1, 0, 0.5] }, tint: { array: [1, 0, 0, 0.4] } };
+  const batch = { count: 1, place: { array: [g.hole.x + 1, g.hole.z + 2, 3, 4] }, shape: { array: [0, 1, 0, 0.5] }, tint: { array: [1, 0, 0, 0.4] } };
   return {
     stage: { decals: batch, bent: { ...batch, count: 0 } },
     project: (x: number, y: number, z: number, out: { x: number; y: number }) => {
@@ -94,6 +96,41 @@ describe('drawings over the city', () => {
     o.draw(g, true);
     expect(o.picked).toBeNull();
   });
+
+  it('do not take a stranger for the thing that was tapped', () => {
+    paper();
+    const o = new Overlay(eye(g));
+    const first = put(g, 'person');
+    o.take(g, first);
+    g.world.destroy(first);
+    // Whatever is destroyed is used again for the next one, here even of the same kind.
+    const second = put(g, 'person');
+    expect(second).toBe(first);
+    o.draw(g, true);
+    expect(o.picked).toBeNull();
+    g.world.destroy(second);
+  });
+});
+
+describe('the free camera', () => {
+  it('stays where it is while the hole moves, and goes along with a jump and a new run', () => {
+    const camera = { position: { set: () => undefined }, rotation: { set: () => undefined }, updateProjectionMatrix: () => undefined, updateMatrixWorld: () => undefined };
+    const view = { aim: () => undefined, camera, fog: {}, stage: { land: { surface: () => 0 } } } as unknown as { aim(game: Game, dt: number): void };
+    vi.spyOn(shared.uEye.value, 'copy').mockImplementation(() => shared.uEye.value);
+    const free = new FreeCamera(view as unknown as View);
+    const run = (x: number, z: number): Game => ({ hole: { x, z }, lens: { dist: 60, pitch: 1 } }) as unknown as Game;
+    const game = run(10, 20);
+    free.take(game);
+    view.aim(game, 0);
+    game.hole.x = 12;
+    view.aim(game, 0);
+    expect([free.x, free.z]).toEqual([10, 20]);
+    Object.assign(game.hole, { x: 900, z: -300 });
+    view.aim(game, 0);
+    expect([free.x, free.z]).toEqual([900, -300]);
+    view.aim(run(5, 6), 0);
+    expect([free.x, free.z]).toEqual([5, 6]);
+  });
 });
 
 describe('putting things into the city', () => {
@@ -113,13 +150,32 @@ describe('putting things into the city', () => {
     const { people, boats, game } = inside(g);
     expect([people.slot, people.paths, people.create, people.stroll, boats.spawn, game.env].every((f) => typeof f === 'function')).toBe(true);
     for (const way of ['road', 'walk'] as const) {
-      const o = GOING[way].map((k) => send(g, way, k)).find((k) => k !== null)!;
-      expect(o, way).toBeTruthy();
-      const [x, z] = [o.x, o.z];
+      const all = GOING[way].flatMap((k) => send(g, way, k) ?? []);
+      expect(all.length, way).toBeGreaterThan(0);
+      const from = all.map((o) => [o.x, o.z] as const);
       for (let k = 0; k < 60; k++) g.update(1 / 30, 0, 0);
-      expect(Math.hypot(o.x - x, o.z - z), way).toBeGreaterThan(0.5);
+      // One or the other may stop to look at the hole.
+      expect(Math.max(...all.map((o, k) => Math.hypot(o.x - from[k]![0], o.z - from[k]![1]))), way).toBeGreaterThan(0.5);
     }
     expect([...everything(g)].length).toBeGreaterThan(100);
+  });
+
+  it('sends what was asked for, or nobody', () => {
+    const search = new Search(() => 0);
+    const [x, z] = search.next(g.world, 'busstop', 0, 0)!;
+    const there = new Game({ seed: 7, x, z });
+    there.prepare();
+    let buses = 0;
+    for (const at of [g, there])
+      for (const k of GOING.road)
+        for (let n = 0; n < 4; n++) {
+          const cars = at.traffic.cars.filter((c) => c.active).length;
+          const o = send(at, 'road', k);
+          if (o) expect(o.arch.key).toBe(k);
+          else expect(at.traffic.cars.filter((c) => c.active).length).toBe(cars);
+          if (o?.arch.key === 'bus') buses++;
+        }
+    expect(buses).toBeGreaterThan(0);
   });
 });
 
@@ -128,7 +184,7 @@ describe('the next place of a kind', () => {
     const search = new Search(() => 0);
     const missing: string[] = [];
     // Of those that take long only some that are close by.
-    for (const k of (Object.keys(PLACES) as Place[]).filter((p) => !Search.slow(p) || ['busstop', 'church', 'farm', 'lights'].includes(p))) {
+    for (const k of (Object.keys(PLACES) as Place[]).filter((p) => !['camp', 'ferry', 'lighthouse', 'marina', 'port', 'skyscraper', 'windmill'].includes(p))) {
       const first = search.next(g.world, k, 0, 0);
       if (!first) {
         missing.push(k);
@@ -138,6 +194,19 @@ describe('the next place of a kind', () => {
       if (second) expect(Math.hypot(first[0] - second[0], first[1] - second[1]), k).toBeGreaterThan(90);
     }
     expect(missing).toEqual([]);
+  });
+
+  it('keeps its place when the time is up', () => {
+    let now = 0;
+    const search = new Search(() => now);
+    const first = search.next(g.world, 'downtown', 0, 0)!;
+    expect(search.late).toBe(false);
+    // From here on every look at the clock is a long time later.
+    const hurry = vi.spyOn(search as unknown as { now(): number }, 'now').mockImplementation(() => (now += 5000));
+    for (const k of ['downtown', 'lighthouse'] as const) expect([search.next(g.world, k, 0, 0), search.late]).toEqual([null, true]);
+    hurry.mockImplementation(() => 0);
+    const second = search.next(g.world, 'downtown', 0, 0);
+    expect(second).not.toEqual(first);
   });
 
   it('lies where such a thing is', () => {

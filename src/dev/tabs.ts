@@ -8,7 +8,7 @@ import type { Glass } from './glass';
 import { LAYERS, LEGEND, type Layer, type Overlay } from './overlay';
 import { GOING, NOWHERE, floats, put, send, type Way } from './place';
 import type { Pulse } from './pulse';
-import { PLACES, Search, type Place } from './search';
+import { PLACES, type Place, type Search } from './search';
 import { mark } from './session';
 import { describe, nameOf } from './things';
 
@@ -76,7 +76,7 @@ export function viewsPage(kit: Kit, h: Handle, { overlay, glass, camera, pulse }
           kit.button('Copy', () => void kit.copy(what.textContent)),
         ),
         what,
-        hint('While this is on, a finger does not steer the hole. The keys still do.'),
+        hint('While this is on, a finger does not steer the hole. The keys and the buttons still work.'),
       ),
       kit.section(
         'Free camera',
@@ -121,6 +121,7 @@ export function worldPage(kit: Kit, h: Handle, act: Actions, search: Search): No
   const next = (k: Place): string => {
     const { hole, world } = h.game;
     const at = search.next(world, k, hole.x, hole.z);
+    if (!at && search.late) return `${PLACES[k]}: not found in time. It may be further away, or not in this city`;
     if (!at) return `${PLACES[k]}: no other one within reach. The next tap begins again with the closest one`;
     const far = Math.hypot(at[0] - hole.x, at[1] - hole.z);
     act.jump(at[0], at[1]);
@@ -128,7 +129,6 @@ export function worldPage(kit: Kit, h: Handle, act: Actions, search: Search): No
   };
 
   const go = (k: Place): void => {
-    if (!Search.slow(k)) return kit.doing(() => next(k));
     // The words have to be on the screen before everything stands still.
     kit.doing(() => `Looking for it, this can take some seconds: ${PLACES[k]}`);
     setTimeout(() => kit.doing(() => next(k)), 60);
@@ -172,7 +172,7 @@ export function worldPage(kit: Kit, h: Handle, act: Actions, search: Search): No
           }),
         ),
       ),
-      hint('It stands there and does nothing. The second number is its scale.'),
+      hint('It stands there and does nothing, but people run off. The second number is its scale.'),
     ),
     kit.section(
       'Send somebody on their way',

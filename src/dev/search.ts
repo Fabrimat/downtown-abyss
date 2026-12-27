@@ -13,7 +13,7 @@ const REACHES = [700, 1600, 3200, 5000];
 const SQUARES = 45;
 /** So close to a place that was shown before, it is still the same one. */
 const SAME = 90;
-/** Milliseconds after which a search for single things gives up. */
+/** Milliseconds after which a search gives up. */
 const PATIENCE = 4000;
 
 const area = (a: Area) => (w: World, x: number, z: number, reach: number): At[] =>
@@ -107,27 +107,27 @@ const dist = (a: At, x: number, z: number): number => Math.hypot(a[0] - x, a[1] 
 export class Search {
   /** Places that were shown already, by kind. */
   private readonly shown = new Map<Place, At[]>();
+  /** The last search ended because it took too long, not because there is nothing. */
+  late = false;
 
   constructor(private readonly now: () => number = () => performance.now()) {}
 
-  /** Does the search for this take so long that somebody has to be told? */
-  static slow(kind: Place): boolean {
-    return kind in SMALL;
-  }
-
   /** The closest one that was not shown yet, or null if there is no other one within reach. */
   next(w: World, kind: Place, x: number, z: number): At | null {
+    this.late = false;
+    const until = this.now() + PATIENCE;
     const old = this.shown.get(kind) ?? [];
     const fresh = (p: At): boolean => old.every((o) => dist(o, p[0], p[1]) > SAME);
-    const found = kind in SMALL ? this.thing(w, SMALL[kind as keyof typeof SMALL][1], x, z, fresh) : this.large(w, LARGE[kind as keyof typeof LARGE][1], x, z, fresh);
+    const found = kind in SMALL ? this.thing(w, SMALL[kind as keyof typeof SMALL][1], x, z, fresh, until) : this.large(w, LARGE[kind as keyof typeof LARGE][1], x, z, fresh, until);
     if (found) this.shown.set(kind, [...old, found]);
     // The next search begins again with the closest one.
-    else this.shown.delete(kind);
+    else if (!this.late) this.shown.delete(kind);
     return found;
   }
 
-  private large(w: World, find: Finder, x: number, z: number, fresh: (p: At) => boolean): At | null {
+  private large(w: World, find: Finder, x: number, z: number, fresh: (p: At) => boolean, until: number): At | null {
     for (const reach of REACHES) {
+      if ((this.late = this.now() > until)) return null;
       const near = find(w, x, z, reach)
         .filter((p) => dist(p, x, z) <= reach && fresh(p))
         .sort((a, b) => dist(a, x, z) - dist(b, x, z));
@@ -136,13 +136,12 @@ export class Search {
     return null;
   }
 
-  private thing(w: World, key: ArchKey, x: number, z: number, fresh: (p: At) => boolean): At | null {
-    const until = this.now() + PATIENCE;
+  private thing(w: World, key: ArchKey, x: number, z: number, fresh: (p: At) => boolean, until: number): At | null {
     const [i, j] = [Math.floor(x / CH), Math.floor(z / CH)];
     for (let r = 0; r <= SQUARES; r++) {
-      if (this.now() > until) return null;
       let best: At | null = null;
       for (let a = -r; a <= r; a++) {
+        if ((this.late = this.now() > until)) return best;
         // Only the rim of the square.
         for (let b = -r; b <= r; b += Math.abs(a) === r ? 1 : Math.max(1, 2 * r)) {
           for (const it of w.cutter.cut(i + a, j + b).items) {

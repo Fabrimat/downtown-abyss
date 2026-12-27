@@ -121,7 +121,8 @@ export class Panel implements Kit {
     this.box.setAttribute('aria-label', 'Developer tools');
     const style = el('style');
     style.textContent = css;
-    root.append(style, sight.overlay.canvas, sight.glass.pane, this.box, this.bubble);
+    root.append(style, sight.overlay.canvas, this.box, this.bubble);
+    document.getElementById('scene')!.after(sight.glass.pane);
     document.body.append(this.host);
 
     this.keepKeys();

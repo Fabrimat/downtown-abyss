@@ -30,15 +30,15 @@ All numbers are found in the source, with their comments. Constants come first i
 
 ## World
 
-- *Go to the next* jumps to the closest place of a kind, and with every further tap to the next one. Looking for a single thing, for example a lighthouse, can take up to four seconds, during which the game stands still.
-- *Put* stands any thing in front of the hole, in any size. It does nothing there.
-- *Send somebody on their way* does the opposite: a vehicle, a person, a train or a boat begins close by and goes on by itself. That needs a road, a pavement, a railway or water within reach.
+- *Go to the next* jumps to the closest place of a kind, and with every further tap to the next one. Looking for something that is far away or not there can take four seconds and a little more, during which the game stands still. The panel then says that it was not found in time.
+- *Put* stands any thing in front of the hole, in any size. It does nothing there, only people run off.
+- *Send somebody on their way* does the opposite: a vehicle, a person, a train or a boat begins close by and goes on by itself. That needs a road, a pavement, a railway or water within reach, and for a bus a bus line.
 
 ## Views
 
-- *Tap to look* tells what a thing is: size, what hole it needs, value, what it is doing, and the square it belongs to. Meanwhile a finger does not steer the hole, but the keys do.
-- *Free camera*: one finger moves it, two zoom, turn and tilt. With a mouse: drag, wheel, and the right button to turn. The game goes on believing in its own camera, so only what is loaded around the hole can be seen, and one can watch what comes and goes out of sight.
-- *Drawn over the city*: roads, ways, railway sections, collision shapes, loaded squares, food, height, the camera check and soft patches. The colours are explained below the switches. The drawings are on top of everything, also of what is in front of them.
+- *Tap to look* tells what a thing is: size, what hole it needs, value, what it is doing, and the square it belongs to. Meanwhile a finger on the city does not steer the hole, but the keys do, and all buttons of the game work.
+- *Free camera*: one finger moves it, two zoom, turn and tilt. With a mouse: drag, wheel, and the right button to turn. The game goes on believing in its own camera, so only what is loaded around the hole can be seen, and one can watch what comes and goes out of sight. After a jump, and in a new run, it begins at the hole again.
+- *Drawn over the city*: roads, ways, railway sections, collision shapes, loaded squares, food, height, the camera check and soft patches. The colours are explained below the switches. At most 1500 outlines of a kind are drawn, those around the hole first. The drawings are on top of everything, also of what is in front of them.
 - *Time for a picture* shows how long the last pictures took and how much was in them. The tools themselves take a part of that.
 
 ## What counts

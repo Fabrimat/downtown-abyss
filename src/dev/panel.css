@@ -71,15 +71,6 @@ nav button {
   font-size: 13px;
 }
 
-/* Between the game and the panel. */
-.glass {
-  position: absolute;
-  inset: 0;
-  pointer-events: auto;
-  touch-action: none;
-  cursor: crosshair;
-}
-
 .graph {
   display: block;
   width: 100%;
