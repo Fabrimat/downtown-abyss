@@ -447,7 +447,10 @@ export class Lustre {
     if (this.rest > 0) this.rest--;
     // Once the context is lost nothing can be asked any more, and it is not the fault of a program.
     if (this.rest > 0 || !this.work || this.s.renderer.getContext().isContextLost()) return false;
-    if (!this.work.next().done || this.failed) return false;
+    const { done } = this.work.next();
+    // The plain picture comes next, and belongs on the screen.
+    this.s.renderer.setRenderTarget(null);
+    if (!done || this.failed) return false;
     this.work = null;
     this.dressAll();
     return (this.on = true);
@@ -501,7 +504,6 @@ export class Lustre {
     const { renderer } = this.s;
     const before = new Set(renderer.info.programs);
     begin();
-    renderer.setRenderTarget(null);
     const fresh = (renderer.info.programs ?? []).filter((p) => !before.has(p)) as unknown as Made[];
     do yield;
     while (!fresh.every((p) => p.isReady()));

@@ -77,7 +77,10 @@ describe('the rich light', () => {
     await vi.waitFor(() => expect(a.inside.lustre).not.toBeNull());
     let compared = 0;
     for (let k = 0; k < 400 && !a.view.lit; k++) {
-      for (const { view, game } of [a, b]) view.render(game, 0);
+      for (const { paper, view, game } of [a, b]) {
+        paper.picture.length = 0;
+        view.render(game, 0);
+      }
       if (a.view.lit) break;
       expect(a.paper.picture).toEqual(b.paper.picture);
       compared++;
