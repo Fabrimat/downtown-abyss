@@ -1,6 +1,7 @@
 import './ui/style.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
+import { CHANGE } from './audio/changes';
 import { clamp } from './core/math';
 import { seedFromText } from './core/rng';
 import { Input } from './input';
@@ -14,6 +15,7 @@ import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
 import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks } from './sim/game';
+import type { MutationId } from './sim/mutations';
 import { WATER } from './sim/terrain';
 import { CityMap, type Goal } from './ui/map';
 import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
@@ -88,11 +90,17 @@ function boot(): void {
 
   const spot = { x: 0, y: 0 };
   const from = (x: number, z: number): { side: number; far: number } => Ears.where(game, x, z);
+  const change = (id: MutationId, where: { side?: number; far?: number } = {}): void => {
+    for (const [cue, rate, gain = 0] of CHANGE[id]) sound.play(cue, { ...where, rate, gain });
+  };
   const hooks: GameHooks = {
     swallowed(o, points, mult, ratio, people) {
       if (mode === 'play') ledger?.swallowed(o, people);
-      const h = game.hole;
+      const { hole } = game;
       const big = ratio > 0.55;
+      // It may have gone down one of the small openings.
+      const elsewhere = Math.hypot(o.x - hole.x, o.z - hole.z) > hole.r * 1.3;
+      const h = elsewhere ? { x: o.x, z: o.z, r: Math.max(o.need, hole.r * 0.3) } : hole;
       view.crumble(h.x, h.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, h.r);
       const { land } = game.world;
       if (land.ground(h.x, h.z) < WATER && !land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
@@ -126,7 +134,7 @@ function boot(): void {
       sound.play('meal');
       buzz([20, 40, 20, 40, 40]);
     },
-    levelUp(n) {
+    levelUp() {
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 3, 0xffffff, 0.6);
       if (mode !== 'play') return;
       sound.play('level');
@@ -134,7 +142,7 @@ function boot(): void {
       if (game.choice && !auto) {
         sound.play('cards');
         input.release();
-        ui.choose(n, game.choice, game.owned, game.gifted);
+        ui.choose(game);
       }
     },
     gift() {
@@ -143,7 +151,7 @@ function boot(): void {
       if (game.choice && !auto) {
         sound.play('cards');
         input.release();
-        ui.choose(game.level, game.choice, game.owned, true);
+        ui.choose(game);
       }
     },
     menu(label) {
@@ -180,10 +188,9 @@ function boot(): void {
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 2.4 + 4, 0xfffdf3, 0.45);
       buzz(12);
     },
-    tremor() {
-      view.shake(0.35);
-      view.pulse(game.hole.x, game.hole.z, game.hole.r * 2.1 + 3, 0xd9c4a0, 0.6);
-      if (mode === 'play') sound.play('rumble');
+    mutation(id, x, z, r) {
+      view.mutation(id, x, z, r);
+      if (mode === 'play') change(id, from(x, z));
     },
     pour(x, z, tx, tz, time, r) {
       view.pour(x, z, tx, tz, time, r);
@@ -450,7 +457,7 @@ function boot(): void {
     mode = 'paused';
     input.enable(false);
     sound.run(false);
-    if (!game.choice) ui.paused();
+    if (!game.choice) ui.paused(game.owned);
   };
 
   const resume = (): void => {
@@ -458,7 +465,7 @@ function boot(): void {
     mode = 'play';
     sound.unlock();
     sound.run(true);
-    if (game.choice && !auto) ui.choose(game.level, game.choice, game.owned, game.gifted);
+    if (game.choice && !auto) ui.choose(game);
     else ui.close();
     input.enable(true);
     canvas.focus();
@@ -556,7 +563,12 @@ function boot(): void {
         if (mode === 'paused' && game.score > 0) {
           mode = 'play';
           finish();
-        } else attract();
+        } else {
+          // Without a point there is no report, but what was tried stays in the collection.
+          ledger?.close();
+          storeSave(save);
+          attract();
+        }
       },
       gulp: () => {
         if (mode === 'play') game.gulp();
@@ -565,14 +577,20 @@ function boot(): void {
       department: openCase,
       choose: (m) => {
         sound.play('stamp');
+        if (!m.treat) change(m.id as MutationId);
         game.choose(m);
         // The run may have been paused behind the cards, for example by a phone call.
         if (mode === 'paused') resume();
-        else if (game.choice) ui.choose(game.level, game.choice, game.owned, game.gifted);
+        else if (game.choice) ui.choose(game);
         else {
           ui.close();
           canvas.focus();
         }
+      },
+      reroll: () => {
+        if (!game.reroll()) return;
+        sound.play('cards');
+        ui.choose(game);
       },
       settings: () => {
         storeSave(save);

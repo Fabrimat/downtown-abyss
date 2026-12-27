@@ -1,0 +1,169 @@
+/**
+ * The openings besides the hole, as the shaders see them: a short list of circles, each of
+ * which may be stretched along a line. Ground, decals and the see-through veil use the same
+ * few lines of code to find out how far they are from the closest rim. Seen from above they are
+ * circles on any slope, so all of this works in x and z.
+ */
+import { CylinderGeometry, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, Vector3, Vector4, type Material } from 'three';
+import { MAX_GAPS, type Gaps } from '../sim/gaps';
+import type { Terrain } from '../sim/terrain';
+
+const list = (): Vector4[] => Array.from({ length: MAX_GAPS }, () => new Vector4());
+
+export const gapUniforms = {
+  uGaps: { value: 0 },
+  /** x, z, radius, depth. */
+  uGap: { value: list() },
+  /** Half of the line it is stretched along, and the height of the land there. */
+  uGapAxis: { value: list() },
+  /** x, z and radius of a circle around all of them, so that most of the picture has nothing to do. */
+  uGapAll: { value: new Vector3() },
+};
+
+export const GAPS = /* glsl */ `
+// Direct3D gives up on a shader that leaves a loop early, or discards inside of one, and needs derivatives later.
+uniform int uGaps;
+uniform vec4 uGap[${MAX_GAPS}];
+uniform vec4 uGapAxis[${MAX_GAPS}];
+uniform vec3 uGapAll;
+bool nearGaps(vec2 p){ vec2 o = p - uGapAll.xy; return dot(o, o) < uGapAll.z * uGapAll.z; }
+// From the closest point on the line of an opening.
+vec2 gapOff(int i, vec2 p){
+  vec2 a = uGapAxis[i].xy, q = p - uGap[i].xy;
+  return q - a * clamp(dot(q, a) / max(dot(a, a), 1e-6), -1., 1.);
+}
+// Distance to the rim in radii: below 0 is inside.
+float gapEdge(int i, vec2 p, vec2 o){
+  float r = uGap[i].z, s = (p.x - p.y) * 3.1 / r;
+  return length(o) / r - 1. - .03 * sin(atan(o.y, o.x) * 5. + float(i)) - .022 * sin(s) - .016 * sin((p.x + p.y) * 4.7 / r);
+}
+bool inGap(vec2 p){
+  bool inside = false;
+  if (nearGaps(p)) for (int i = 0; i < uGaps; i++) {
+    vec2 o = gapOff(i, p);
+    if (dot(o, o) < uGap[i].z * uGap[i].z * 1.2) inside = inside || gapEdge(i, p, o) < 0.;
+  }
+  return inside;
+}
+`;
+
+/** In the ground shader: cuts the openings, and moves its broken edge to the closest one. */
+export const GAP_GROUND = /* glsl */ `
+bool gapCut = false;
+if (nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
+  vec2 o = gapOff(i, vWPos.xz);
+  if (dot(o, o) <= uGap[i].z * uGap[i].z * 2.2) {
+    float g = gapEdge(i, vWPos.xz, o);
+    gapCut = gapCut || g < 0.;
+    if (g < edge) { edge = g; dh = o; dist = length(o) * uHole.z / uGap[i].z; }
+  }
+}
+if (gapCut) discard;
+`;
+
+/** In the water: cuts the openings, and says how far away the closest one is, in its radii. */
+export const GAP_WATER = /* glsl */ `
+bool gapCut = false;
+if (nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
+  vec2 o = gapOff(i, vWPos.xz);
+  if (dot(o, o) <= uGap[i].z * uGap[i].z * 2.2) {
+    float g = gapEdge(i, vWPos.xz, o);
+    gapCut = gapCut || (g < 0. && vFall <= 0.);
+    brim = min(brim, g);
+  }
+}
+if (gapCut) discard;
+`;
+
+/** In the city shader: the same porthole as in front of the hole, with the outline of the opening. */
+export const GAP_CITY = /* glsl */ `
+bool gapCut = false;
+if (uGaps > 0 && vHigh < .02) {
+  // Falling in, or the foundation of something that stands on a slope.
+  if (nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
+    float d = length(gapOff(i, vWPos.xz)) / uGap[i].z;
+    gapCut = gapCut || (vUpright > 1.5 && d < 1.05);
+    if (d <= 1.2) hollow = max(hollow, uGap[i].w);
+  }
+} else if (uGaps > 0 && vUpright > .5) {
+vec2 rel = vWPos.xz - uEye.xz;
+// The place on the ground that this point hides, at the height of the hole.
+float drop = max(.1, uEye.y - vWPos.y);
+vec2 spot = uEye.xz + rel * (uEye.y - uLift) / drop;
+if (nearGaps(spot) || nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
+  float r = uGap[i].z;
+  bool fine = r > vSee.z;
+  if (uCutaway > .5 && vHigh > .6 && r < vSee.x) {
+    spot = uEye.xz + rel * (uEye.y - uGapAxis[i].z) / drop;
+    vec2 o = gapOff(i, spot);
+    float d = length(o), w = r * 1.22 + .3;
+    if (d < w * 1.2 && dot(spot - o - vWPos.xz, normalize(rel)) > r * 1.1 + .6) {
+      gapCut = gapCut || (d < w && (gap || !fine));
+      ink = ink || (!fine && d < w + length(vec3(rel, uEye.y - uGapAxis[i].z)) * .0045);
+    }
+  }
+  gapCut = gapCut || (r < vSee.y && (gap || !fine) && vHigh < r * 1.1 + 1. && length(gapOff(i, vWPos.xz)) < r * 1.02);
+}
+}
+if (gapCut) discard;
+`;
+
+/** Shaft depth in radii. What falls in is taken away just above the bottom. */
+const DEPTH = 2.5;
+const LOOK = { slot: 0, pup: 1, seam: 2, trap: 3 } as const;
+
+/** Draws the inside of all openings in one call, and keeps the uniforms up to date. */
+export class Openings {
+  readonly mesh: Mesh;
+  private readonly geo = new InstancedBufferGeometry();
+  private readonly place = new InstancedBufferAttribute(new Float32Array(MAX_GAPS * 4), 4);
+  private readonly axis = new InstancedBufferAttribute(new Float32Array(MAX_GAPS * 4), 4);
+  private readonly lift = new InstancedBufferAttribute(new Float32Array(MAX_GAPS), 1);
+
+  constructor(material: Material) {
+    // Seen from the inside, so the lid of the cylinder is never drawn and its bottom always is.
+    const tube = new CylinderGeometry(1.08, 0.9, 1, 28, 4).translate(0, -0.5, 0);
+    this.geo.index = tube.index;
+    this.geo.setAttribute('position', tube.getAttribute('position'));
+    this.geo.setAttribute('aGap', this.place.setUsage(DynamicDrawUsage));
+    this.geo.setAttribute('aAxis', this.axis.setUsage(DynamicDrawUsage));
+    this.geo.setAttribute('aLift', this.lift.setUsage(DynamicDrawUsage));
+    this.geo.instanceCount = 0;
+    this.mesh = new Mesh(this.geo, material);
+    this.mesh.frustumCulled = false;
+    // After the ground, which hides most of it.
+    this.mesh.renderOrder = 1;
+  }
+
+  /** (ox, oz) is where scene space begins, `lift` the height of the land under the hole. */
+  sync(gaps: Gaps, land: Pick<Terrain, 'surface'>, lift: number, ox: number, oz: number): void {
+    let n = 0;
+    let apart = 0;
+    for (const g of gaps.list) {
+      if (!g.active || g.r < 0.02) continue;
+      const p = gapUniforms.uGap.value[n]!.set(g.x - ox, g.z - oz, g.r, g.r * DEPTH);
+      const y = land.surface(g.x, g.z);
+      apart = Math.max(apart, Math.abs(y - lift));
+      const a = gapUniforms.uGapAxis.value[n]!.set(g.ax, g.az, LOOK[g.kind], n);
+      p.toArray(this.place.array, n * 4);
+      a.toArray(this.axis.array, n * 4);
+      a.z = this.lift.array[n] = y;
+      n++;
+    }
+    gapUniforms.uGaps.value = this.geo.instanceCount = n;
+    this.mesh.visible = n > 0;
+    const all = gapUniforms.uGapAll.value.set(0, 0, 0);
+    if (n === 0) return;
+    const { value: at } = gapUniforms.uGap;
+    const { value: along } = gapUniforms.uGapAxis;
+    for (let k = 0; k < n; k++) {
+      all.x += at[k]!.x / n;
+      all.y += at[k]!.y / n;
+    }
+    // The widest thing around an opening is its porthole, with an outline.
+    for (let k = 0; k < n; k++) all.z = Math.max(all.z, Math.hypot(at[k]!.x - all.x, at[k]!.y - all.y) + Math.hypot(along[k]!.x, along[k]!.y) + at[k]!.z * 1.6 + 1);
+    // From the camera, one that lies higher or lower hides behind something else.
+    all.z += apart * 1.5;
+    this.place.needsUpdate = this.axis.needsUpdate = this.lift.needsUpdate = true;
+  }
+}

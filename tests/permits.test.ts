@@ -131,7 +131,9 @@ const EARN: Record<string, (d: Desk) => void> = {
   mutant: (d) => {
     for (const m of MUTATIONS) d.game.owned.set(m.id, m.max);
   },
-  maxed: (d) => void d.game.owned.set('legs', 3),
+  maxed: (d) => {
+    for (const m of MUTATIONS.filter((m) => m.max > 1).slice(0, 3)) d.game.owned.set(m.id, m.max);
+  },
   collector: (d) => {
     for (const m of MUTATIONS.filter((m) => !m.hungry)) d.game.owned.set(m.id, 1);
   },
@@ -327,6 +329,14 @@ describe('older saves', () => {
     expect(settle(d.save)).toEqual([]);
     expect(d.save.permits['people']).toBeUndefined();
     expect(d.save.totals.swallowed.people).toBe(30);
+  });
+
+  test('a card picked right before the end is still in the collection', () => {
+    const d = new Desk();
+    d.ledger.update(1);
+    d.game.owned.set('pup', 1);
+    d.ledger.close();
+    expect(d.save.feats.mutations).toEqual(['pup']);
   });
 
   test('nonsense in the file becomes nothing, or the most there is', () => {

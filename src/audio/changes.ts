@@ -1,0 +1,65 @@
+import type { MutationId } from '../sim/mutations';
+import type { CueName } from './cues';
+
+/** A cue, how much faster it runs than usual, and extra level in dB. */
+type Part = readonly [cue: CueName, rate: number, gain?: number];
+
+/**
+ * What every mutation sounds like, when it is picked and whenever it goes off: one or two of the
+ * sounds in cues.ts, at a pitch that nothing else uses.
+ */
+export const CHANGE: Readonly<Record<MutationId, readonly Part[]>> = {
+  legs: [['air', 1.6, 6]],
+  ice: [['glass-s', 1.7, 4], ['glass-s', 1.25]],
+  runup: [['air', 0.8, 5]],
+  glide: [['water-s', 1.35, 4], ['ship', 1.9, 2]],
+  jaw: [['tip-wood', 0.62, 3], ['stone-s', 0.7, 2]],
+  grin: [['tip-metal', 1.4], ['glass-s', 2, 1]],
+  pup: [['gulp-empty', 1.9, 2]],
+  seam: [['scrape', 1.6, 4], ['slide', 1.8, 6]],
+  rim: [['water-s', 0.8, 4]],
+  digestion: [['gulp-empty', 0.6, 4], ['strain', 0.6]],
+  lungs: [['air', 0.6, 7]],
+  cone: [['air', 0.7, 6], ['gulp', 1.4, -8]],
+  echo: [['gulp-empty', 0.85, 3]],
+  trap: [['doors', 0.8, 5], ['stone-m', 1.2]],
+  helping: [['metal-s', 1.8, 3], ['gulp-empty', 1.3]],
+  crowd: [['people-many', 1.15, 1]],
+  fare: [['train-horn', 1.3, -4], ['stamp', 1.3, -5]],
+  green: [['leaf-m', 1.25, 2], ['bird', 1.1, 8]],
+  octane: [['toot', 0.7, 2], ['steam', 1.3, 3]],
+  rot: [['stone-l', 0.75, -3]],
+  crumbs: [['leaf-s', 1.6, 5]],
+  seafood: [['water-s', 1.1, 4], ['gull', 1.1, 9]],
+  acid: [['steam', 1.8, 5]],
+  rubber: [['bonk', 0.6, 6], ['tip-wood', 1.7]],
+  breath: [['steam', 0.55, 5]],
+  tongue: [['snap', 1.7, -3], ['soft-s', 0.7, 3]],
+  haven: [['ship', 1.2, 4], ['paper', 0.85, 2]],
+  paperwork: [['paper', 1.2, 4], ['stamp', 0.9, -4]],
+  memory: [['tip-metal', 2, 2]],
+  dish: [['metal-s', 1.35, 5]],
+  finale: [['crash', 1.35, -7], ['cheer', 1.1, 3]],
+  metabolism: [['heart', 1.5, 4], ['steam', 0.8]],
+  gluttony: [['eat-l', 0.7, -3]],
+  poster: [['stamp', 0.75, -2], ['siren', 0.8, -8]],
+  lean: [['heart', 0.75, 6]],
+  owl: [['owl', 1, 10]],
+  sight: [['click', 0.8, 9], ['paper', 1.5, 2]],
+  tremor: [['rumble', 1]],
+  slide: [['rumble', 1.35, 1], ['stone-m', 0.75, 3]],
+  decoy: [['slide', 0.7, 11], ['wood-s', 1.3, 2]],
+  hiccups: [['gulp-empty', 1.6, 4]],
+  eye: [['glass-m', 0.6, 1]],
+  litter: [['gulp-empty', 2, 2], ['cluck', 1.5, 3]],
+  croc: [['crunch', 1.3, -3], ['snap', 0.8, -3]],
+  joyride: [['horn', 1.2, 3], ['brake', 1.2, 3]],
+  horizon: [['crash', 0.55, -6], ['air', 0.5, 6]],
+  minefield: [['crunch', 0.7], ['stone-l', 1.25, -4]],
+  headliner: [['cheer', 1.25, 5]],
+  fault: [['rumble', 0.7, 3], ['stone-l', 0.6, -2]],
+  owngoal: [['cheer', 0.95, 5], ['toot', 1.5, 1]],
+  licence: [['hooked', 1.25, -1], ['water-s', 0.7, 3]],
+  critic: [['metal-s', 1.6, 4], ['notice', 1.3]],
+  kraken: [['water-l', 0.65, 1], ['gulp', 0.7, -7]],
+};

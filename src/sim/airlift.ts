@@ -105,6 +105,10 @@ export class Airlift {
   /** Attention has been at 5, and the operation starts as soon as the lid is out of the way. */
   private pending = false;
   private readonly from = { x: 0, y: 0, z: 0 };
+  /** Something the pilot takes for the hole. */
+  bait: Target | null = null;
+  /** Asked when a lid is about to hit: does it, does it bounce off, or does it stay on the hook? */
+  shield: () => 'none' | 'bounce' | 'hook' = () => 'none';
 
   constructor(
     private readonly world: World,
@@ -261,8 +265,9 @@ export class Airlift {
       if (heli.cooldown > 0 || leaving || lid.ready < 1) return;
       lid.phase = 'aim';
       lid.t = heli.big ? Math.max(1.5, 2.1 - 0.2 * siege.wave) : LID_AIM;
-      lid.x = h.x + h.vx * 0.6;
-      lid.z = h.z + h.vz * 0.6;
+      const at = this.bait ?? h;
+      lid.x = at.x + at.vx * 0.6;
+      lid.z = at.z + at.vz * 0.6;
       this.hooks.lidAim(lid);
       return;
     }
@@ -316,7 +321,18 @@ export class Airlift {
   private land(h: Target, gulping: boolean): void {
     const { lid } = this;
     const d = Math.hypot(lid.x - h.x, lid.z - h.z);
-    const hit = d < h.r * (lid.big ? 1.1 : 0.95);
+    let hit = d < h.r * (lid.big ? 1.1 : 0.95);
+    if (hit && !gulping) {
+      const how = this.shield();
+      if (how === 'hook' && !lid.big) return this.hook();
+      if (how !== 'none') {
+        // Off the rim and into the street next to it.
+        const a = d > 0.1 ? Math.atan2(lid.z - h.z, lid.x - h.x) : this.rng.range(0, TAU);
+        lid.x = lid.hx = h.x + Math.cos(a) * (h.r + lid.r * 1.2);
+        lid.z = lid.hz = h.z + Math.sin(a) * (h.r + lid.r * 1.2);
+        hit = false;
+      }
+    }
     if (lid.big) {
       if (hit && gulping) {
         this.hooks.lidLanded(lid, 'caught');
@@ -350,6 +366,11 @@ export class Airlift {
     this.hooks.corkBite(siege.need - siege.bites);
     if (siege.bites >= siege.need) this.hook();
     else this.rewind(1.8, false);
+  }
+
+  /** Catches the cable while the lid still hangs on it. */
+  grab(): void {
+    if (this.heli.active && !this.lid.big && this.lid.phase === 'aim') this.hook();
   }
 
   private hook(): void {

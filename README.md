@@ -21,7 +21,7 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 - **People always count.** Every person you swallow is counted, feeds you and scores, whatever your size, and so does everybody on board a bus, a car or a train.
 - **Eat a varied diet.** The score multiplier is the number of *different* kinds of things in your current chain: street clutter, people, animals, greenery, vehicles, rail, buildings and Department property. Five kinds in one chain make a square meal.
 - **Gulp** pulls in things from further away, and things slightly too big. It costs a little hunger.
-- **Mutate.** Every level offers three changes to pick from.
+- **Mutate.** Every level offers three changes of three different kinds to pick from: a slot for a grin, a small hole that follows you, trapdoors, an echo, acid for wet cement, sea legs. Most have a second level, and some pairs grow together into something new. Once in a run you can have the cards dealt again. The title screen keeps a collection of all you have been, and the pause screen lists what you are now.
 - **Collect permits.** The Department cannot stop you, so it issues papers for what you do: 50 permits, many with several stamps, and new looks to earn with them. All progress can be taken to another device.
 - **Mind the Department of Subsidence.** The more you eat, the more paperwork you cause. First come cement mixers, whose wet cement slows you down, then a helicopter that tries to put a lid on you. If the lid misses, swallow it while it is still on its cable and drag the helicopter down with you. At five stamps they start Operation Cork: bite the cork to pieces and drag its carrier down, or hold out until the budget is gone. Tap the stamps to read your case file.
 - **Leaving the road does not help.** In the country a survey crawler marks a circle around you and shoots stakes into it, with tape in between: get out in time, or swallow a stake and the tape is off. On the water the harbour tender swings a bath plug on a chain. Slip out of the arc, or gulp just as the plug arrives and pull the whole boat in.
@@ -36,6 +36,8 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 | Move | Drag anywhere | Arrow keys or WASD, or drag |
 | Gulp | Tap, second finger, or the button | Space, or click |
 | Map | Button | M |
+| Pick a card | Tap it | 1, 2, 3, or arrows and Enter |
+| Deal again | Button | R |
 | Case file | The stamps | C |
 | Pause | Button | Esc or P |
 

@@ -490,7 +490,7 @@ export class CityMap {
     const { hole } = g;
     const at = this.goal ?? hole;
     const d = this.survey!.at(at.x, at.z);
-    const a = appetite(d, hole.r, g.traits.bite);
+    const a = appetite(d, hole.r);
     const size = `${hole.r.toFixed(1)} m`;
     const where = this.goal ? `${distanceText(Math.hypot(at.x - hole.x, at.z - hole.z))} ${heading(at.x - hole.x, at.z - hole.z)}` : 'You are here';
     const go = el('button', 'map-go', 'Go');
@@ -898,7 +898,7 @@ export class CityMap {
       ctx.strokeText(name, left + mark + 4, top);
       ctx.fillStyle = INK;
       ctx.fillText(name, left + mark + 4, top);
-      const full = GRADE_PIPS[appetite(d, g.hole.r, g.traits.bite).grade];
+      const full = GRADE_PIPS[appetite(d, g.hole.r).grade];
       for (let k = 0; k < 3; k++) {
         const cx = left + mark + 8 + k * px * 0.72;
         ctx.beginPath();

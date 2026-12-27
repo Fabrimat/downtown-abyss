@@ -6,7 +6,10 @@ import { describe, expect, test } from 'vitest';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Game } from '../src/sim/game';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
+import { ARCH } from '../src/sim/archetypes';
+import type { Line, Node } from '../src/sim/plan/net';
 import { State } from '../src/sim/world';
+import { driver, empty, linesAround, live } from './places';
 
 const DT = 1 / 30;
 const SECONDS = Number(process.env['SECONDS'] ?? 150);
@@ -74,4 +77,29 @@ describe.each(SEEDS)('city %i', (seed) => {
     for (const [what, limit] of Object.entries(LIMIT)) expect(worst[what], what).toBeLessThan(limit);
     expect(game.traffic.count).toBeGreaterThan(5);
   });
+});
+
+test('a car that turns round near a wide junction stays on its road', () => {
+  const game = empty({ seed: 7 });
+  const { cutter } = game.world;
+  const clear = (l: Line, n: Node, start: boolean): number => cutter.junction(n).arms.find((a) => a.line === l && a.start === start)?.clear ?? 0;
+  const { d } = ARCH.car;
+  const apart = d / 2 + ARCH.truck.d / 2 + 1;
+  let turned = false;
+  for (const line of linesAround(game.world)) {
+    // The junction ahead takes much more of the road than the one behind.
+    if (line.kind !== 'street' || line.length < 40 || clear(line, line.b, false) - clear(line, line.a, true) < d / 2 + 2.3) continue;
+    const c = driver(game, 'car', line, 1, clear(line, line.a, true) + d / 2 + 2.1);
+    c.v = 0;
+    c.blocked = 5.1;
+    const wreck = game.world.spawn(ARCH.truck, c.obj.x + Math.sin(c.yaw) * apart, c.obj.z + Math.cos(c.yaw) * apart, c.yaw, 1, 1, 1, 0, State.Still);
+    game.world.strays.push(wreck);
+    live(game, 0.5, () => c.dir < 0 && (turned = true), ['traffic']);
+    expect(c.line).toBe(line);
+    game.traffic.release(c);
+    game.world.destroy(c.obj);
+    game.world.destroy(wreck);
+    if (turned) break;
+  }
+  expect(turned).toBe(true);
 });

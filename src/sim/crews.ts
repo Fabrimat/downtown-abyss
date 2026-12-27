@@ -40,6 +40,8 @@ export class Crews {
   readonly air: Airlift;
   private readonly reload = new Map<Car, number>();
   private spawnTimer = 4;
+  /** Something that everybody takes for the hole. */
+  bait: Target | null = null;
 
   constructor(
     world: World,
@@ -97,7 +99,7 @@ export class Crews {
       this.reload.set(c, left);
       const d = Math.hypot(c.obj.x - h.x, c.obj.z - h.z);
       if (left <= 0 && d < h.r + 24 && d > h.r + 2) {
-        this.pour(c, h);
+        this.pour(c, this.bait ?? h);
         this.reload.set(c, 4.6 - attention * 0.35);
       }
     }
@@ -123,7 +125,27 @@ export class Crews {
       if (-p.t > PATCH_LIFE) p.r -= dt * p.full * 0.8;
       if (p.r < 0.25) p.active = false;
     }
+    this.air.bait = this.bait;
     this.air.update(dt, h, attention, gulping);
+  }
+
+  /** The closest mixer that is after the hole. */
+  closest(x: number, z: number, reach: number): Car | null {
+    let best: Car | null = null;
+    for (const c of this.traffic.cars) {
+      if (!c.active || !c.hunter) continue;
+      const d = Math.hypot(c.obj.x - x, c.obj.z - z);
+      if (d > reach) continue;
+      reach = d;
+      best = c;
+    }
+    return best;
+  }
+
+  /** This one has had enough and drives home like everybody else. */
+  dismiss(c: Car): void {
+    c.hunter = false;
+    this.reload.delete(c);
   }
 
   private pour(c: Car, h: Target): void {

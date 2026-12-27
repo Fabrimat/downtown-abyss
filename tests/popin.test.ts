@@ -46,6 +46,13 @@ test('a pause does not hurry a camera that is on its way', () => {
   expect(lens.dist / before).toBeCloseTo(ZOOM.max / ZOOM.usual, 2);
 });
 
+/** Everything that opens the ground elsewhere, pulls from far away or throws the hole about. */
+const MUTANT: [string, number][] = [
+  ...['legs', 'octane', 'ice', 'runup', 'grin', 'pup', 'seam', 'trap', 'cone', 'echo', 'tremor', 'finale', 'hiccups', 'rot', 'crowd'].map((id): [string, number] => [id, 2]),
+  ...['litter', 'croc', 'horizon', 'minefield', 'joyride', 'fault'].map((id): [string, number] => [id, 1]),
+  ['jaw', 3],
+];
+
 test('the lens agrees with the camera that draws the picture', () => {
   const rng = new Rng(5);
   let inside = 0;
@@ -96,7 +103,10 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
   const far = [views[1]!, views[2]!, views[5]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, far out`, aspect, ZOOM.max] as const);
   // And with a device that changes its mind about how far that is.
   const torn = [views[3]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, in and out`, aspect, 0] as const);
-  for (const [size, r, screen, aspect, zoom] of [...views, ...far, ...torn]) {
+  const cases = [...views, ...far, ...torn].map((v) => [...v, false] as const);
+  // Wearing everything that moves things, where there is something to see.
+  const dressed = views.filter(([size, , screen]) => size !== 'small' && screen === 'portrait').map(([size, r, screen, aspect, zoom]) => [size, r, `${screen}, mutated`, aspect, zoom, true] as const);
+  for (const [size, r, screen, aspect, zoom, dress] of [...cases, ...dressed]) {
     test(`${size}, ${screen}`, { timeout: 300_000 }, () => {
       const added = new Set<Obj>();
       const removed: { o: Obj; kind: string; cat: string; need: number; x: number; y: number; z: number; reach: number; h: number }[] = [];
@@ -131,6 +141,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
       game.update(DT, 0, 0);
       added.clear();
       for (const [o, p] of last) Object.assign(p, { x: o.x, z: o.z });
+      if (dress) game.wear(MUTANT);
       const rng = new Rng(seed * 7 + 1);
       const found: Record<string, number> = {};
       const examples: string[] = [];
@@ -202,7 +213,9 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         // A jump is as bad as a disappearance. Only what tips over the rim may move that fast: the foot of a lamp swings.
         const track = (o: Obj): void => {
           const p = last.get(o);
-          if (p && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + (o.arch.h * o.sy) / 2 && Math.hypot(o.x - p.x, o.z - p.z) > 96 * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
+          // On its way down, and more than half of it out of sight already.
+          const falling = dress && (o.y < -0.5 * o.arch.h * o.sy || game.organs.gaps.list.some((g) => g.active && Math.hypot(o.x - game.organs.gaps.at(g, o.x, o.z).x, o.z - game.organs.gaps.at(g, o.x, o.z).z) < g.r + (o.arch.h * o.sy) / 2));
+          if (p && !falling && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + (o.arch.h * o.sy) / 2 && Math.hypot(o.x - p.x, o.z - p.z) > (96 + (dress ? Math.hypot(game.hole.vx, game.hole.vz) : 0)) * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
           if (p) {
             p.x = o.x;
             p.z = o.z;

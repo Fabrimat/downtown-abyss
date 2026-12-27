@@ -100,7 +100,11 @@ const running = (page: Page): Promise<string> => page.evaluate(() => document.qu
 const becomes = (page: Page, name: string): Promise<void> => expect.poll(() => running(page), { timeout: 40_000 }).toBe(buildOf(name));
 const saved = (page: Page): Promise<{ records: { score: number }[]; settings: { sound: number } }> => page.evaluate(() => JSON.parse(localStorage.getItem('downtown-abyss')!) as never);
 const caches_ = (page: Page): Promise<number> => page.evaluate(async () => (await caches.keys()).length);
-const quiet = (page: Page): Promise<void> => page.waitForTimeout(1500);
+/** Loaded to the end, however slow the machine, and then long enough for a second reload to show. */
+const quiet = async (page: Page): Promise<void> => {
+  await page.waitForLoadState('load');
+  await page.waitForTimeout(1500);
+};
 
 async function background(page: Page, hidden: boolean): Promise<void> {
   await page.evaluate((h) => {

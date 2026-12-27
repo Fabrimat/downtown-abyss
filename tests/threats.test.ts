@@ -234,8 +234,9 @@ describe('the harbour tender', () => {
     }
   });
 
-  test.each([1.4, 3, 8])('a breath at the right moment pulls the boat in, %f m', { timeout: 60_000 }, (r) => {
+  test.each([[1.4], [3], [8], [8, 'cone', 2], [8, 'horizon', 1], [12, 'horizon', 1], [12, 'pup', 2]] as [number, string?, number?][])('a breath at the right moment pulls the boat in, %f m %s', { timeout: 60_000 }, (r, worn, n) => {
     const trip = met(7, r);
+    if (worn) trip.game.wear([[worn, n!]]);
     expect(aimed(trip)).toBe(true);
     const { plug } = trip.game.tender;
     const { hole } = trip.game;

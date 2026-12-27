@@ -16,11 +16,11 @@ export type Group = keyof typeof GROUPS;
  */
 export const FEATS = [
   // The best so far
-  'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'crops', 'lamps', 'night',
+  'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night',
   // Added up
   'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'maxed', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -128,9 +128,9 @@ const LIST: Record<Group, readonly Entry[]> = {
   ],
   changes: [
     ['mutant', 'Change of use', 'Collect # mutations in one run', [4, 10, 18], 'Not what the zoning plan had in mind.', 'mutant'],
-    ['maxed', 'Fully developed', 'Take one mutation as often as it is offered, at least three times', ONE, 'No further extensions possible.', 'maxed'],
-    // One of the twelve is never offered without hunger, so eleven is all of them.
-    ['collector', 'Complete set of forms', 'Try # different mutations over all runs', [4, 8, 11], 'Form 12 was hard to find.', (t) => t.feats.mutations.length],
+    ['maxed', 'Fully developed', 'Bring # mutations to their highest level in one run', [3], 'No further extensions possible.', 'maxed'],
+    // Not all of them: a few only fit certain places, and some are never offered without hunger.
+    ['collector', 'Complete set of forms', 'Try # different mutations over all runs', [10, 25, 40], 'Several forms refer to each other.', (t) => t.feats.mutations.length],
   ],
   sealed: [
     ['nightonly', 'Night shift', 'Swallow 250 things between dusk and dawn', [250], 'The bonus rate does not apply.', 'night'],

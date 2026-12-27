@@ -52,7 +52,8 @@ export class Animals {
     this.rng = new Rng(world.seed ^ 0x51ab);
   }
 
-  update(dt: number, hole: { x: number; z: number; r: number }, range: number): void {
+  /** `shy` is off when the hole frightens nobody. */
+  update(dt: number, hole: { x: number; z: number; r: number }, range: number, shy = true): void {
     this.near.length = 0;
     this.scared = 0;
     const reach = hole.r * 2.4 + 6;
@@ -71,7 +72,7 @@ export class Animals {
         const m = minds[k]!;
         const d = Math.hypot(o.x - hole.x, o.z - hole.z);
         if (o.arch.cat === 'vehicles') this.drive(o, m, home.x, home.z, home.yaw, home.roam!, d < hole.r + 16, dt);
-        else this.graze(o, m, home.x, home.z, home.roam!, hole, d, dt);
+        else this.graze(o, m, home.x, home.z, home.roam!, hole, shy ? d : Infinity, dt);
         if (d - o.reach < reach) this.near.push(o);
       }
     }

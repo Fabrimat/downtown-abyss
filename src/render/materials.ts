@@ -9,6 +9,7 @@ import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLam
 import { LAYERS } from '../sim/plan/ground';
 import { NODE, WATER } from '../sim/terrain';
 import { TIER } from './drape';
+import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
 
 /** Nodes along each side of the height texture. A power of two. */
 export const RELIEF = 128;
@@ -35,6 +36,7 @@ export const shared = {
   uStep: { value: 4e-6 },
   /** Fade buildings that stand between the camera and the hole. */
   uCutaway: { value: 1 },
+  ...gapUniforms,
   /** 1 for open water with everything, 0 for the version that slow devices get. */
 };
 
@@ -91,7 +93,7 @@ float funnel(float d){ return .5 * uHole.z * exp(-1.6 * max(0., d / uHole.z - 1.
 `;
 
 /** Height of the land, or of the water where it is covered. Needs `uHole`. */
-const SURFACE = /* glsl */ `
+export const SURFACE = /* glsl */ `
 ${LAND}
 ${FUNNEL}
 /** The same where the water is so deep. It never falls dry, or the shore would change its shape. */
@@ -238,6 +240,7 @@ vSeed = 0.;
 }`,
     /* glsl */ `
 ${NOISE}
+${GAPS}
 uniform vec4 uHole;
 uniform float uNight;
 uniform float uTime;
@@ -280,6 +283,9 @@ vec3 glowOut = vec3(0.);
   }
   // Whatever still stands over the opening is too big to fall: look through it.
   if (vUpright > .5 && uHole.z < vSee.y && (gap || !screened) && vHigh > .02 && vHigh < uHole.z * 1.1 + 1. && away < uHole.z * 1.02) discard;
+  // Depth of the shaft that this point may hang into.
+  float hollow = away < uHole.z * 1.2 ? uHole.w : 0.;
+  ${GAP_CITY}
   // The foundation on a slope is bare stone, and never hangs into the shaft.
   if (vFacade.y < -.01 && vUpright > 1.5) {
     if (away < uHole.z * 1.05) discard;
@@ -323,8 +329,8 @@ vec3 glowOut = vec3(0.);
   // Baked-looking occlusion where things meet the ground.
   float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));
   diffuseColor.rgb *= ao;
-  if (vHigh < 0. && away < uHole.z * 1.2) {
-    float k = clamp(-vHigh / (uHole.w * .62), 0., 1.);
+  if (vHigh < 0. && hollow > 0.) {
+    float k = clamp(-vHigh / (hollow * .62), 0., 1.);
     diffuseColor.rgb = mix(diffuseColor.rgb, uAbyss, sqrt(k));
     glowOut *= 1. - k;
     glowOut += uAbyss * k * .8;
@@ -362,6 +368,7 @@ varying vec3 vTurn; // five times the angle as cosine and sine, and the logarith
 ${NOISE}
 ${RIM}
 ${SURFACE}
+${GAPS}
 uniform float uTime;
 uniform float uNight;
 uniform vec3 uSun;
@@ -377,6 +384,8 @@ varying vec3 vTurn;
   vec2 dh = vWPos.xz - uHole.xy;
   float dist = length(dh);
   if (vFall <= 0. && dist < uHole.z * 1.1 && dist < rimRadius(dh)) discard;
+  float brim = 9.;
+  ${GAP_WATER}
   float deep = ${WATER.toFixed(2)} - land(vWPos.xz);
   vec2 p = vPat;
   float px = max(fwidth(p.x), fwidth(p.y));
@@ -424,6 +433,11 @@ varying vec3 vTurn;
     alpha = mix(alpha, 1., smoothstep(0., .35, pull));
     // The near side of the funnel lies in the light, the far side does not.
     c *= clamp(1. - 1.3 * pull * dot(dh / max(dist, .01), uSun.xz), .5, 1.6);
+  }
+  // A white edge where it runs into the small openings.
+  if (brim < .3) {
+    foam = max(foam, smoothstep(.3, .1, brim + .12 * n) * .85);
+    alpha = max(alpha, foam);
   }
   if (vFall > 0.) {
     // Over the edge, in strands that get thinner.
@@ -486,6 +500,7 @@ layered(color.a * ${(1 / TIER).toFixed(1)});
     /* glsl */ `
 ${NOISE}
 ${RIM}
+${GAPS}
 uniform float uTime;
 uniform float uNight;
 varying vec3 vWPos;
@@ -576,6 +591,7 @@ vec3 glowOut = vec3(0.);
   c *= clamp(1. + (k == 8 ? 2.4 : 1.5) * dot(vNor.xz, uSun.xz), .34, 1.6);
   // Broken edge, cracks and settling dust around the opening.
   float edge = (dist - rr) / uHole.z;
+  ${GAP_GROUND}
   if (edge < .42) {
     float a = atan(dh.y, dh.x);
     float n = vnoise(vec2(a * 7., dist / uHole.z * 5.) + p * .02);
@@ -595,7 +611,7 @@ vec3 glowOut = vec3(0.);
  * Flat decals: contact shadows, light pools, cement, target markers.
  * Premultiplied output, so one draw call can both darken and add light.
  */
-export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9 } as const;
+export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11 } as const;
 
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({
@@ -639,6 +655,7 @@ void main(){
     fragmentShader: /* glsl */ `
 ${NOISE}
 ${RIM}
+${GAPS}
 uniform float uNight;
 uniform float uTime;
 varying vec2 vP;
@@ -651,7 +668,7 @@ flat varying float vKind;
 void main(){
   int k = int(vKind + .5);
   vec2 dh = vW - uHole.xy;
-  if (k != 5 && k != 4 && dot(dh, dh) < uHole.z * uHole.z * 1.2 && length(dh) < rimRadius(dh)) discard;
+  if (k != 5 && k != 4 && ((dot(dh, dh) < uHole.z * uHole.z * 1.2 && length(dh) < rimRadius(dh)) || inGap(vW))) discard;
   vec4 o = vec4(0.);
   vec2 ex = max(abs(vP) - vHalf, 0.);
   float soft = clamp(1. - length(ex) / vMargin, 0., 1.);
@@ -717,6 +734,24 @@ void main(){
     float churn = smoothstep(vHalf.x * .5, .0, abs(vP.x)) * step(.55, n) * smoothstep(.35, .5, t) * .7;
     float m = max(line, churn) * smoothstep(0., .12, t) * smoothstep(1., .45, t) * vTint.a;
     o = vec4(vec3(.93, .98, 1.) * (1. - .6 * uNight) * m, m);
+  } else if (k == 10) {
+    // A hole as somebody would paint it: chalk edge, brush strokes, two hopeful eyes.
+    float a = atan(vP.y, vP.x);
+    float d = length(vP) / vHalf.x + .03 * sin(a * 7.) + .02 * sin(a * 13.);
+    float body = smoothstep(1., .97, d);
+    vec3 c = mix(vec3(.13, .08, .22), vec3(.27, .18, .42), step(.55, fract(d * 4. + a * .16)));
+    c = mix(c, vec3(.95, .93, .86), smoothstep(.88, .91, d) * (.75 + .25 * sin(a * 31.)));
+    vec2 e = vP / vHalf.x; e = vec2(abs(e.x) - .3, e.y + .2);
+    c = mix(c, vec3(.98, .95, .82), smoothstep(.2, .18, length(e)));
+    c = mix(c, vec3(.1, .06, .18), smoothstep(.1, .08, length(e + vec2(0., .05))));
+    o = vec4(c * (1. - .55 * uNight), 1.) * body * vTint.a;
+  } else if (k == 11) {
+    // Stripes that run toward the hole, within the reach of a gulp. The tint holds the spread.
+    float d = length(vP) / vHalf.x;
+    float a = abs(atan(vP.x, vP.y));
+    float wedge = smoothstep(vTint.r, vTint.r - .08, a) * smoothstep(1., .9, d) * smoothstep(vTint.g, vTint.g + .06, d);
+    float m = wedge * smoothstep(.55, .7, fract(d * 7. + uTime * 2.6)) * vTint.a * (.35 + .5 * d);
+    o = vec4(vec3(1., .97, .86) * m, m);
   }
   if (k != 4 && k != 5) o *= vClear;
   if (o.a + o.r + o.g + o.b < .004) discard;
@@ -740,6 +775,8 @@ export const wallUniforms = {
   uEffect: { value: 0 },
   uPulse: { value: 0 },
   uHunger: { value: 1 },
+  /** What the second stomach holds. */
+  uStore: { value: 0 },
 };
 
 export function applyLook(look: LookColours): void {
@@ -749,12 +786,19 @@ export function applyLook(look: LookColours): void {
   shared.uAbyss.value.set(look.strata[4]).multiplyScalar(0.55);
 }
 
-/** Inside of the shaft: soil layers, pipes and whatever lives further down. */
-export function shaftMaterial(): ShaderMaterial {
+/** Inside of the shaft: soil layers, pipes and whatever lives further down. `GAP` is for the small openings. */
+export function shaftMaterial(gap = false): ShaderMaterial {
   return new ShaderMaterial({
     side: BackSide,
     uniforms: { ...shared, ...wallUniforms },
+    defines: gap ? { GAP: 1 } : {},
     vertexShader: /* glsl */ `
+#ifdef GAP
+attribute vec4 aGap; // x, z, radius, depth
+attribute vec4 aAxis; // half of its line, what it is, number
+attribute float aLift;
+flat varying vec4 vAxis;
+#endif
 varying vec3 vL;
 varying vec3 vW;
 uniform float uLift;
@@ -762,14 +806,26 @@ uniform vec4 uHole;
 ${SURFACE}
 void main(){
   vL = position;
-  vec4 w = modelMatrix * vec4(position, 1.);
+  #ifdef GAP
+    vAxis = aAxis;
+    float lift = aLift;
+    vec2 p = aGap.xy + position.xz * aGap.z + aAxis.xy * (dot(position.xz, aAxis.xy) < 0. ? -1. : 1.);
+    vec4 w = vec4(p.x, lift + position.y * aGap.w, p.y, 1.);
+  #else
+    float lift = uLift;
+    vec4 w = modelMatrix * vec4(position, 1.);
+  #endif
   // The lip lies on the land, just below its surface. The bottom is level.
-  w.y += (surface(w.xz) - uLift - .02) * (1. + position.y);
+  w.y += (surface(w.xz) - lift - .02) * (1. + position.y);
   vW = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
     fragmentShader: /* glsl */ `
 ${NOISE}
+${GAPS}
+#ifdef GAP
+flat varying vec4 vAxis;
+#endif
 uniform vec4 uHole;
 uniform vec3 uStrata[5];
 uniform vec3 uGlow;
@@ -780,6 +836,19 @@ void main(){
   float a = atan(vL.z, vL.x);
   float depth = -vL.y;            // 0 at the rim, 1 at the bottom
   float floorMask = step(.985, depth);
+  // Openings run into each other: no wall stands in the middle of another one.
+#ifdef GAP
+  if (length(vW.xz - uHole.xy) < uHole.z * .97) discard;
+#endif
+  bool gapCut = false;
+  for (int i = 0; i < uGaps; i++) {
+    bool other = true;
+#ifdef GAP
+    other = i != int(vAxis.w + .5) && floorMask <= .5;
+#endif
+    gapCut = gapCut || (other && vW.y > uGapAxis[i].z - uGap[i].w && length(gapOff(i, vW.xz)) < uGap[i].z * .98);
+  }
+  if (gapCut) discard;
   float spin = a + uHole.x * .02;
   float n = vnoise(vec2(spin * 3., depth * 7.)) * .6 + vnoise(vec2(spin * 9., depth * 22.)) * .3;
   float wob = depth + .045 * sin(a * 3. + 1.) + .03 * sin(a * 7.) + .05 * (n - .45);
@@ -823,6 +892,17 @@ void main(){
     float sw = .5 + .5 * sin(a * 3. + r * 9. - uTime * 1.2);
     c = uStrata[4] * .25 + uGlow * (.32 + .3 * uPulse) * mix(.55, 1., sw * (1. - r));
   }
+#ifdef GAP
+  if (vAxis.z > .5 && vAxis.z < 1.5) {
+    // Pups have eyes, on the wall that faces the camera.
+    vec2 e = vec2((abs(a + 1.5708) - .42) * .95, (depth - .34) * 2.2);
+    float shut = smoothstep(.96, 1., sin(uTime * 1.7 + vAxis.w * 2.));
+    e.y *= 1. + shut * 8.;
+    float d = length(e);
+    c = mix(c, vec3(1., .96, .8), smoothstep(.27, .24, d));
+    c = mix(c, vec3(.08, .05, .14), smoothstep(.14, .11, length(e + vec2(0., -.05))));
+  }
+#endif
   gl_FragColor = vec4(c, 1.);
   #include <colorspace_fragment>
 }`,
@@ -837,6 +917,7 @@ export function ringMaterial(): ShaderMaterial {
     uniforms: { ...shared, ...wallUniforms },
     vertexShader: /* glsl */ `
 varying vec2 vP;
+varying vec2 vW;
 uniform float uLift;
 uniform vec4 uHole;
 ${LAYERED}
@@ -844,14 +925,18 @@ ${SURFACE}
 void main(){
   vP = position.xz;
   vec4 w = modelMatrix * vec4(position, 1.);
+  vW = w.xz;
   w.y += surface(w.xz) - uLift;
   gl_Position = projectionMatrix * viewMatrix * w;
   layered(${(LAYERS + 1).toFixed(1)});
 }`,
     fragmentShader: /* glsl */ `
-uniform float uHunger, uTime;
+${GAPS}
+uniform float uHunger, uTime, uStore;
 varying vec2 vP;
+varying vec2 vW;
 void main(){
+  if (inGap(vW)) discard;
   float r = length(vP);
   float a = atan(vP.x, vP.y) / 6.2831853 + .5;
   float w = fwidth(r);
@@ -862,6 +947,11 @@ void main(){
   vec3 c = mix(vec3(1., .97, .86), vec3(1., .42, .25), low);
   float alpha = inBand * seg * mix(.16, .92, full);
   alpha *= mix(1., .55 + .45 * sin(uTime * 9.), low * full);
+  // The second stomach: a thin line outside, as long as there is something in it.
+  if (r > 1.225) {
+    c = vec3(.72, 1., .55);
+    alpha = smoothstep(1.24 - w, 1.24, r) * smoothstep(1.29 + w, 1.29, r) * step(a, uStore) * .95;
+  }
   if (alpha < .01) discard;
   gl_FragColor = vec4(c, alpha);
 }`,
