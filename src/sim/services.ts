@@ -75,6 +75,8 @@ const TRYING = 45;
 const CARE = 6;
 const HOSING = 7;
 const PATROL = 40;
+/** The same for one that got stuck in a junction. */
+const PASS = 8;
 /** Metres that the water reaches if need be. */
 const FAR = 48;
 /** Seconds until the next patrol, and between two fires. */
@@ -178,6 +180,8 @@ export class Services {
     this.shift -= dt;
     if (this.shift > 0 || quiet || env.r < 1.4 || attention < WORRIED) return;
     const out = this.jobs.filter((j) => j.what === 'police').length + this.calls.filter((c) => c.what === 'police').length;
+    // Not every step.
+    this.shift = 1;
     if (out >= (attention < ALARMED ? 1 : 2)) return;
     this.shift = SHIFT;
     this.calls.push({ what: 'police', x: env.x, z: env.z, near: env.r + WATCH, fire: null, t: 0 });
@@ -258,7 +262,8 @@ export class Services {
       // From the other side of a junction that is blocked by what they came for, they walk.
       const walk = !patrol && j.held > 1.5 && d < duty.near + 15;
       // With the hole on the only road there, a fire engine aims high from where it stands, even in a junction.
-      const far = j.what === 'engine' && j.held > 4 && d < FAR;
+      // A patrol that gets no nearer looks on from there.
+      const far = j.held > 4 && ((j.what === 'engine' && d < FAR) || (patrol && d < env.r + WATCH + 8));
       if (far || (car.turn < 0 && (d < duty.near + 1.5 || passed || walk))) {
         duty.there = true;
         j.at = 0;
@@ -270,7 +275,8 @@ export class Services {
       // The hole has gone on, and so does the patrol.
       if (d > duty.near + 12) duty.there = false;
       j.t += dt;
-      return j.t < PATROL;
+      // In a junction it is in everybody's way.
+      return j.t < PATROL && !(car.turn >= 0 && j.at > PASS);
     }
     if (j.what === 'ambulance') {
       if (j.at < CARE) return true;

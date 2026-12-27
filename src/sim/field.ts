@@ -244,6 +244,8 @@ export class Field {
       this.hooks.field('come', x, z);
       return;
     }
+    // No room for it anywhere: it asks again a little later.
+    this.rest = 0.5;
   }
 
   private gather(x: number, z: number): void {

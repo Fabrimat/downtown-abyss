@@ -92,6 +92,7 @@ describe.each([7, 21, 11, 5])('city %i', (seed) => {
       game.update(DT, 0, 0);
     }
     expect(f.active).toBe(false);
+    expect(ends).toEqual(['engine']);
     if (process.env['TELL']) console.log(seed, 'fire', ends.join());
     for (let t = 0; t < 25; t += DT) game.update(DT, 0, 0);
     burn();
@@ -240,6 +241,21 @@ test('the police come when the file grows, look on, and keep it open', { timeout
   game.attention = 0;
   for (let t = 0; t < 1; t += DT) game.update(DT, 0, 0);
   expect(game.services.watched).toBe(false);
+});
+
+test('a patrol that cannot get any nearer looks on from where it stands', { timeout: 60_000 }, () => {
+  // In all of these it once stood behind a house or in a junction for as long as it lasted.
+  for (const [seed, r] of [[2, 2.5], [11, 2.5], [9, 6], [16, 6]] as const) {
+    const game = city(seed, r, false);
+    let t = 0;
+    for (; t < 45 && !game.services.watched; t += DT) {
+      game.attention = 3;
+      game.hunger = 90;
+      game.update(DT, 0, 0);
+      if (game.choice) game.choose(game.choice[0]!);
+    }
+    expect(t, `city ${seed}`).toBeLessThan(40);
+  }
 });
 
 test('the same car can have an accident again and is helped again', { timeout: 60_000 }, () => {

@@ -168,10 +168,11 @@ describe('the survey crawler', () => {
   test('goes down a hole that is large enough', { timeout: 60_000 }, () => {
     const trip = met(7, 9);
     const { rover } = trip.game.field;
-    const eaten = trip.until(() => !rover.active, 90, () => trip.towards(rover.obj!.x, rover.obj!.z));
-    expect(eaten).toBe(true);
+    const down: string[] = [];
+    trip.game.hooks = { ...trip.game.hooks, swallowed: (o) => void down.push(o.arch.key) };
+    trip.until(() => !rover.active, 90, () => trip.towards(rover.obj!.x, rover.obj!.z));
     trip.until(() => false, 3);
-    expect(trip.game.counts.civic).toBeGreaterThan(0);
+    expect(down).toContain('crawler');
     // The next one takes its time.
     expect(trip.until(() => rover.active, 30)).toBe(false);
   });

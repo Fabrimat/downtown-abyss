@@ -44,7 +44,7 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
-- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed.
+- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed, at 60% in a relaxed run. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
 - From 2, in the country: the survey crawler. From 2, on the water: the harbour tender. Both from 3 in a relaxed run.
 - At 5: Operation Cork.
 
@@ -65,6 +65,7 @@ A gulp just before the lid lands catches it, and one in the last 0.6 seconds bef
 | --- | --- | --- |
 | Warning before the stakes, flight of a stake | `MARK_TIME`, `FLIGHT` in `field.ts` | 1.8 s, 0.5 s |
 | The tape holds, and tears when pulled | `TAPE`, `TEAR` | 12 s, 2.6 s |
+| Hunger inside the tape | `live()` in `game.ts` | 1.2 more per second |
 | Sites that one crawler has stakes for | `STOCK` | 2 |
 | Warning before the plug, and its swing | `AIM_TIME`, `SWING` in `tender.ts` | 1.9 s, 1.7 s |
 | Half of the arc | `SWEEP` | 1.15 rad |

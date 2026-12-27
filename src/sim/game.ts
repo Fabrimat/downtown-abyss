@@ -565,7 +565,7 @@ export class Game {
     const a = damp(len > 0.01 ? 8 : 10, dt);
     h.vx += (ix * k * top - h.vx) * a;
     h.vz += (iz * k * top - h.vz) * a;
-    [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
+    if (this.field.taped) [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
     this.farthest = Math.max(this.farthest, Math.hypot(h.x - this.startX, h.z - this.startZ));
@@ -805,7 +805,7 @@ export class Game {
     else {
       // While a patrol is looking, the file stays open on the desk.
       const eased = attentionDecay(this.attention, this.time, this.night, dt);
-      this.attention += (eased - this.attention) * (eased < this.attention && !this.relaxed && this.services.watched ? 0.35 : 1);
+      this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? (this.relaxed ? 0.6 : 0.35) : 1);
       if (air.truce > 0) this.attention = Math.min(this.attention, 0.9);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);

@@ -77,11 +77,11 @@ async function until(page: Page, name: string, what: string, attention: number, 
   await page.screenshot({ path: `shots/sirens-${name}.png` });
 }
 
-const near = (key: string, there: boolean): string => `(g) => g.traffic.cars.some((c) => c.active && c.duty && c.duty.there === ${there} && c.obj.arch.key === '${key}' && g.lens.sees(c.obj.x, c.obj.z, -4, 1))`;
+const near = (key: string, there: boolean): string => `(g) => g.traffic.cars.some((c) => c.active && c.duty${there ? ' && c.duty.there' : ''} && c.obj.arch.key === '${key}' && g.lens.sees(c.obj.x, c.obj.z, -4, 1))`;
 
 const SCENES: Record<string, (page: Page, errors: string[]) => Promise<void>> = {
   accident: async (page, errors) => {
-    await open(page, await place(page, 'stop'), 60, 20, errors);
+    await open(page, '', 60, 20, errors);
     const crash = `(g) => { const c = g.traffic.cars.find((k) => k.active && k.turn < 0 && !k.route && !k.duty && Math.hypot(k.obj.x - g.hole.x, k.obj.z - g.hole.z) > 9 && g.lens.sees(k.obj.x, k.obj.z, -3, 1)); if (!c) return false; c.crash = 14; c.v = 0; return true; }`;
     await until(page, 'accident-0', crash, 0, 60);
     // One that cannot get through goes home. Then somebody else has an accident.
