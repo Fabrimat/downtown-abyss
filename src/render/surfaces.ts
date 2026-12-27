@@ -257,7 +257,7 @@ const LIT = /* glsl */ `
     // Standing water shows the houses and lamps around it.
     if (pool_ > .01) {
       // Rings shake that picture only a little, or it would fall to pieces.
-      vec3 still_ = reflect(-v, normalize(n + tilt * .2));
+      vec3 still_ = reflect(-v, normalize(n + tilt * .07));
       vec4 town = inPast(vWPos + vec3(0., .05, 0.), vec3(still_.x, abs(still_.y), still_.z));
       seen_ *= 1. - town.a * pool_;
       sum += town.rgb * town.a * pool_ * (.3 + .6 * edge_);
