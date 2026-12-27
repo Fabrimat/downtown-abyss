@@ -42,7 +42,8 @@ import { clamp, lerp } from '../core/math';
 import { ARCHETYPES } from '../sim/archetypes';
 import { DECAL, shared } from './materials';
 import { NOISE, climate } from './season';
-import type { CityStage } from './stage';
+import { Shower } from './shower';
+import { origin, type CityStage } from './stage';
 import { dress, furnish, light, undress } from './surfaces';
 
 /** What the view lends to this. */
@@ -54,6 +55,9 @@ export interface Studio {
   sun: DirectionalLight;
   hemi: HemisphereLight;
   fog: Fog;
+  reducedMotion: boolean;
+  /** Which city, and the second of the run. */
+  moment: { seed: number; time: number };
 }
 
 /** Side of a face of the sky, and of the picture of the lamps. */
@@ -80,7 +84,7 @@ ${NOISE}
 varying vec2 vPage;
 uniform int uFace;
 uniform vec3 uTop, uHaze, uFloor, uBeam, uSun;
-uniform float uNight;
+uniform float uNight, uCover;
 void main(){
   vec2 q = vPage * 2. - 1.;
   vec3 d = uFace == 0 ? vec3(1., -q.y, -q.x) : uFace == 1 ? vec3(-1., -q.y, q.x) : uFace == 2 ? vec3(q.x, 1., q.y) : uFace == 3 ? vec3(q.x, -1., -q.y) : uFace == 4 ? vec3(q.x, -q.y, 1.) : vec3(-q.x, -q.y, -1.);
@@ -89,10 +93,10 @@ void main(){
   vec3 c = mix(uHaze, uTop, pow(smoothstep(0., .8, up), .6));
   vec2 p = d.xz / (up + .45) * 1.5 + 3.;
   float n = vnoise(p) * .8 + vnoise(p * 2.6 + 5.) * .2;
-  float cloud = smoothstep(.4, .78, n) * smoothstep(.02, .2, up);
+  float cloud = smoothstep(.4 - .5 * uCover, .78 - .3 * uCover, n) * smoothstep(.02, .2, up);
   c = mix(c, uHaze * .7 + (uBeam * .28 + .08) * (1. - uNight), cloud * mix(.8, .35, uNight));
   float s = max(dot(d, uSun), 0.);
-  c += uBeam * (3.5 * smoothstep(.985, .997, s) + .5 * pow(s, 14.));
+  c += (1. - uCover) * uBeam * (3.5 * smoothstep(.985, .997, s) + .5 * pow(s, 14.));
   // Houses far away. Their windows are lit at night.
   float a = atan(d.z, d.x) * 7.;
   float id = floor(a);
@@ -319,6 +323,7 @@ export class Lustre {
   private readonly sky = new WebGLCubeRenderTarget(SKY, { type: HalfFloatType, format: RGBAFormat, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, depthBuffer: false });
   private readonly plan = new WebGLRenderTarget(PLAN, PLAN, { ...small });
   private readonly lamps = new Scene();
+  readonly shower = new Shower();
   private readonly city: WebGLRenderTarget;
   private readonly corners = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false }));
   private readonly glow = Array.from({ length: GLOWS }, () => new WebGLRenderTarget(1, 1, { ...small }));
@@ -351,7 +356,7 @@ export class Lustre {
     this.city = new WebGLRenderTarget(1, 1, { format: RGBFormat, type: UnsignedInt101111Type, samples: 4, depthTexture: new DepthTexture(1, 1) });
     const uDepth = { value: this.city.depthTexture };
     const { uLens } = this;
-    this.skyMat = pass(SKY_FACE, { uFace: { value: 0 }, uTop: { value: new Color() }, uHaze: { value: new Color() }, uFloor: { value: new Color() }, uBeam: { value: new Color() }, uSun: shared.uSun, uNight: shared.uNight });
+    this.skyMat = pass(SKY_FACE, { uFace: { value: 0 }, uTop: { value: new Color() }, uHaze: { value: new Color() }, uFloor: { value: new Color() }, uBeam: { value: new Color() }, uSun: shared.uSun, uNight: shared.uNight, uCover: { value: 0 } });
     this.cornerMat = pass(CORNER, { uDepth, uLens, uTexel: { value: new Vector2() }, uReach: { value: 1 } }, { defines: { COUNT: 8 } });
     this.smoothMat = pass(SMOOTH, { uFrom: { value: null }, uTexel: { value: new Vector2() } });
     this.downMat = pass(DOWN, { uFrom: { value: null }, uTexel: { value: new Vector2() }, uFloor: { value: 0 } });
@@ -368,6 +373,7 @@ export class Lustre {
       m.frustumCulled = false;
       this.lamps.add(m);
     }
+    s.scene.add(this.shower.mesh);
     light.uSky.value = this.sky.texture;
     light.uPools.value = this.plan.texture;
     light.uPast.value = this.past.texture;
@@ -399,6 +405,7 @@ export class Lustre {
     }
     this.level = level;
     this.on = this.failed = this.proven = false;
+    this.shower.mesh.visible = false;
     this.pending = [];
     if (level === 0) return;
     if (this.broken.has(level)) {
@@ -456,6 +463,7 @@ export class Lustre {
   /** The card has lost everything. This object is of no use after that. */
   forget(): void {
     this.each(undress);
+    this.s.scene.remove(this.shower.mesh);
     this.s.renderer.debug.onShaderError = null;
     this.level = 0;
     this.on = false;
@@ -557,23 +565,35 @@ export class Lustre {
   private readonly warm = new Color();
 
   /** More sun, less of the light that comes from everywhere, and shadows that are blue. */
-  private balance(night: number): void {
-    const { sun, hemi } = this.s;
+  private balance(night: number, cover: number): void {
+    const { sun, hemi, fog } = this.s;
     const snow = clamp(climate.uSnow.value.x, 0, 1);
     sun.intensity *= lerp(1.36, 1.1, night) * (1 - 0.1 * snow);
     hemi.intensity *= lerp(0.56 + 0.12 * snow, 0.5, night);
     hemi.color.lerp(this.warm.setRGB(0.42, 0.66, 1), lerp(0.42, 0.3, night) * (1 - 0.35 * snow));
     sun.color.lerp(this.warm.setRGB(1, 0.8, 0.52), 0.17 * (1 - night) * (1 - snow));
     sun.color.lerp(this.warm.setRGB(1, 1, 1), 0.45 * snow * (1 - night));
+    // Behind clouds: light from everywhere, hardly a shadow, and grey air.
+    sun.intensity *= 1 - 0.68 * cover;
+    hemi.intensity *= 1 + lerp(0.32, 0.1, night) * cover;
+    this.dull(fog.color, 0.6 * cover, 1 - 0.22 * cover);
+    this.dull(hemi.color, 0.35 * cover, 1);
+    this.dull(sun.color, 0.6 * cover, 1);
   }
 
-  private paintSky(night: number): void {
+  private dull(c: Color, k: number, bright: number): void {
+    const grey = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+    c.lerp(this.warm.setRGB(grey * 0.94, grey, grey * 1.07), k).multiplyScalar(bright);
+  }
+
+  private paintSky(night: number, cover: number): void {
     const { renderer, sun, hemi, fog } = this.s;
     const u = this.skyMat.uniforms;
     (u['uHaze']!.value as Color).copy(fog.color).multiplyScalar(lerp(1.05, 0.55, night));
     (u['uTop']!.value as Color).copy(hemi.color).multiply(this.warm.setRGB(0.36, 0.57, 0.84)).multiplyScalar(lerp(1, 0.16, night));
     (u['uFloor']!.value as Color).copy(hemi.groundColor).multiplyScalar(lerp(0.7, 0.3, night));
     (u['uBeam']!.value as Color).copy(sun.color).multiplyScalar(sun.intensity * lerp(0.4, 0.25, night));
+    u['uCover']!.value = cover;
     this.sheet.material = this.skyMat;
     const { texture } = this.sky;
     for (let k = 0; k < 6; k++) {
@@ -611,18 +631,24 @@ export class Lustre {
     const { renderer, scene, camera } = this.s;
     const night = shared.uNight.value;
     this.fit();
-    this.balance(night);
+    const { seed, time } = this.s.moment;
+    const { rain, wet, cover } = this.shower.tell(seed, time, climate.uMood.value.y);
+    this.balance(night, cover);
     if (this.s.sun.castShadow) this.settle();
     this.skyAge += dt;
     if (this.skyAge > REFRESH) {
       this.skyAge = 0;
-      this.paintSky(night);
+      this.paintSky(night, cover);
     }
     const hole = shared.uHole.value;
     this.paintLamps(night, hole.x, hole.y - reach * 0.15, reach);
 
-    // Dew at night, and melting snow.
-    light.uWet.value = Math.max(0.42 * night, 0.5 * clamp(climate.uSnow.value.x * 2, 0, 1));
+    // Rain, dew at night, and melting snow.
+    light.uWet.value = Math.max(0.9 * wet, 0.42 * night, 0.5 * clamp(climate.uSnow.value.x * 2, 0, 1));
+    light.uRain.value = this.s.reducedMotion ? 0 : rain;
+    const { r, g, b } = this.s.fog.color;
+    const shine = lerp(1.25, 0.7, night);
+    this.shower.update(dt, camera, hole.x + origin.x, hole.y + origin.z, origin.x, origin.z, shared.uLift.value, dist, reach, this.level > 1 ? 1 : 0.6, this.s.reducedMotion, [r * shine, g * shine, b * shine]);
     // The last picture is of no use after a jump, or when the scene has moved under it.
     light.uStride.value = this.from.equals(shared.uOrigin.value) ? [dist * 0.006, 0] : [0, 0];
     renderer.setRenderTarget(this.city);
@@ -666,7 +692,7 @@ export class Lustre {
 
     const f = this.finishMat.uniforms;
     const snow = clamp(climate.uSnow.value.x, 0, 1);
-    f['uGrade']!.value = [lerp(1.04, 1.06, night) * (1 + 0.02 * snow * (1 - night)), lerp(0.12 * (1 - 0.7 * snow), 0.42, night), 0.95, lerp(0.24, 0.2, night)];
+    f['uGrade']!.value = [lerp(1.04, 1.06, night) * (1 + 0.02 * snow * (1 - night)), lerp(0.12 * (1 - 0.7 * snow), 0.42, night), 0.95, lerp(0.24, 0.2, night) * (1 - 0.35 * cover)];
     (f['uCool']!.value as Color).setRGB(0.93, 0.98, 1.1);
     (f['uWarm']!.value as Color).setRGB(1.03, 1.0, 0.96);
     this.pass(this.finishMat, null);

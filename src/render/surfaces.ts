@@ -85,6 +85,8 @@ export const light = {
   uStride: { value: [0, 0] },
   /** How wet the streets are: 0 dry, 1 after heavy rain. */
   uWet: { value: 0 },
+  /** How hard it rains right now. */
+  uRain: { value: 0 },
 };
 
 /** Reads the sky, the pools of light and the shadow. Works in the scene, not in front of the camera. */
@@ -253,6 +255,25 @@ const LIT = /* glsl */ `
 }
 `;
 
+/** Rings that drops leave on standing water: the slope of the surface. */
+const RINGS = /* glsl */ `
+uniform float uRain;
+vec2 rings(vec2 p, float time){
+  vec2 sum = vec2(0.);
+  for (int k = 0; k < 2; k++) {
+    vec2 q = p * (1.5 + .7 * float(k)) + 7.3 * float(k), id = floor(q);
+    // Every cell has a drop of its own, each time at another place.
+    float beat = time * 1.3 + hash12(id + 31.);
+    float t = fract(beat), turn = mod(floor(beat), 64.);
+    vec2 o = fract(q) - .3 - .4 * vec2(hash12(id + turn), hash12(id + turn + 57.));
+    float d = length(o);
+    float wave = sin(clamp((d - t * .32) * 42., -3.1416, 3.1416));
+    sum += o / max(d, .001) * wave * (1. - t) * smoothstep(.33, .26, d) * step(hash12(id + turn + 11.), uRain);
+  }
+  return sum;
+}
+`;
+
 const HEAD = /* glsl */ `
 ${LIGHT}
 `;
@@ -413,6 +434,7 @@ function ground(s: Shader): void {
     pool_ = smoothstep(.86 - .3 * uWet, .9 - .3 * uWet, low_) * smoothstep(.05, .2, uWet);
     c *= (1. - .3 * damp_) * (1. - .4 * pool_);
     stuff = mix(vec3(mix(.62, .16, damp_), 0., .12 + .5 * damp_), vec3(.04, 0., .95), pool_);
+    tilt.xz += rings(p, uTime) * pool_ * near_ * .22;
   } else if (k == 4 || k == 6 || k == 7) {
     // Joints are grooves between slabs that are not quite level.
     relief = .07 * dot(c, vec3(.33)) * fine;
@@ -421,6 +443,7 @@ function ground(s: Shader): void {
     relief *= 1. - pool_;
     c *= (1. - .22 * uWet) * (1. - .3 * pool_);
     stuff = mix(vec3(mix(.66, .3, uWet), 0., .06 + .4 * uWet), vec3(.04, 0., .95), pool_);
+    tilt.xz += rings(p, uTime) * pool_ * near_ * .22;
   } else if (k == 8) relief = .25 * dot(c, vec3(.33)) * near_;
   if ((k == 1 || k == 8) && vWPos.y < ${(WATER + 0.5).toFixed(2)}) {
     // Waves have just been here: dark and shining sand.
@@ -448,7 +471,7 @@ function ground(s: Shader): void {
   );
   f = swap(f, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glowOut;');
   s.fragmentShader = f;
-  relight(s, '#define PUDDLES\nuniform float uWet;');
+  relight(s, `#define PUDDLES\nuniform float uWet;\n${RINGS}`);
 }
 
 /** Water: colour from its depth, waves that mirror the sky, and a sparkle. */
@@ -476,6 +499,8 @@ function water(s: Shader): void {
   vec2 e = vec2(.09, 0.);
   float h0 = swell(vPat), hx = swell(vPat + e.xy), hz = swell(vPat + e.yx);
   vec3 n = normalize(vec3((h0 - hx) / e.x * .34 * near_, 1., (h0 - hz) / e.x * .34 * near_));
+  vec2 drop_ = rings(vPat, uTime) * .3 * near_;
+  n = normalize(n + vec3(drop_.x, 0., drop_.y));
   vec3 v = normalize(cameraPosition - vWPos);
   vec3 r = reflect(-v, n);
   r.y = abs(r.y) + .02;
@@ -499,6 +524,7 @@ function water(s: Shader): void {
 #include <opaque_fragment>`);
   f = swap(f, 'void main() {', /* glsl */ `
 ${HEAD}
+${RINGS}
 float swell(vec2 p){
   return .55 * vnoise(p * .55 + vec2(uTime * .33, uTime * .2)) + .3 * vnoise(mat2(.8, .6, -.6, .8) * p * 1.25 - vec2(uTime * .42, -uTime * .3)) + .15 * vnoise(mat2(.6, -.8, .8, .6) * p * 2.9 + uTime * .6);
 }

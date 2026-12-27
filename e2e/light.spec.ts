@@ -23,9 +23,14 @@ interface Scene {
   clock: number;
   season?: string;
   zoom?: number;
+  /** Only the rich light has showers. */
+  rain?: boolean;
 }
 
 const SCENES: Scene[] = [
+  { name: 'rain', at: [28, 28], mass: 60, clock: 36, zoom: 0.8, rain: true },
+  { name: 'rain-night', at: [28, 28], mass: 150, clock: 135, rain: true },
+  { name: 'rain-port', at: 'port', mass: 1200, clock: 60, rain: true },
   { name: 'street', at: [28, 28], mass: 150, clock: 36 },
   { name: 'street-night', at: [28, 28], mass: 150, clock: 135 },
   { name: 'port', at: 'port', mass: 2500, clock: 40 },
@@ -38,7 +43,7 @@ const SCENES: Scene[] = [
 
 interface Hook {
   game: { time: number; lens: { wish: number } };
-  view: { lit?: boolean; refit(g: unknown): void; marksOn: boolean };
+  view: { lit?: boolean; refit(g: unknown): void; marksOn: boolean; lustre?: { shower: { always: boolean } } };
   advance(s: number, dt?: number, draw?: boolean): void;
   stats(): Record<string, unknown>;
 }
@@ -90,6 +95,7 @@ for (const s of SCENES) {
         a.view.marksOn = false;
         a.game.time = o.clock;
         if (o.zoom) a.game.lens.wish = o.zoom;
+        if (a.view.lustre) a.view.lustre.shower.always = !!o.rain;
         for (let t = 0; t < 4; t++) a.advance(1, 1 / 30, false);
         a.view.refit(a.game);
         // The first pictures bring everything into place and compile, the last one counts.

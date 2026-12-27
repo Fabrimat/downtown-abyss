@@ -820,6 +820,8 @@ export class View {
   private span = 60;
   private dist = 20;
   private lived = 0;
+  /** Which city, and the second of the run: the weather of the rich light follows from it. */
+  readonly moment = { seed: 0, time: 0 };
 
   render(game: Game, dt: number): void {
     this.clock += dt;
@@ -848,6 +850,8 @@ export class View {
     // They live in the time of the city, which stands still while cards are on the table.
     const lived = Math.max(0, game.time - this.lived);
     this.lived = game.time;
+    this.moment.seed = game.seed;
+    this.moment.time = game.time;
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.renderer.info.reset();
     this.expose(dt);
