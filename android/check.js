@@ -56,8 +56,9 @@ const button = (page, name) => page.getByRole('button', { name, exact: true });
 /** Middle of something on the screen of the system, by its text. */
 async function tapText(pattern) {
   const at = await until(String(pattern), () => {
-    shell('uiautomator dump /sdcard/window.xml');
-    const node = shell('cat /sdcard/window.xml').match(/<node [^>]*>/g)?.find((n) => pattern.test(n.match(/ text="([^"]*)"/)?.[1] ?? ''));
+    // Fails while windows are still moving.
+    const all = shell('rm -f /sdcard/window.xml; uiautomator dump /sdcard/window.xml > /dev/null 2>&1; cat /sdcard/window.xml 2> /dev/null || true');
+    const node = all.match(/<node [^>]*>/g)?.find((n) => pattern.test(n.match(/ text="([^"]*)"/)?.[1] ?? ''));
     return node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)?.slice(1).map(Number);
   });
   shell(`input tap ${(at[0] + at[2]) >> 1} ${(at[1] + at[3]) >> 1}`);
@@ -67,7 +68,10 @@ async function play() {
   [device] = await android.devices();
   if (!device) throw new Error('no Android here');
   shell('cmd connectivity airplane-mode enable');
-  console.log(shell('getprop ro.build.version.release'), shell('dumpsys webviewupdate').match(/Current WebView package.*/)?.[0] ?? '');
+  // Android explains full screen once, on top of everything.
+  shell('settings put secure immersive_mode_confirmations confirmed');
+  const webView = Number(shell('dumpsys webviewupdate').match(/Current WebView package.*?, (\d+)\./)?.[1]);
+  console.log(`      Android ${shell('getprop ro.build.version.release')}, web view ${webView}`);
   adb('install', '-r', first);
   shell('logcat -c');
 
@@ -96,12 +100,14 @@ async function play() {
   const insets = shell('dumpsys window displays').match(/DisplayCutout\{insets=Rect\([^)]*\)/)?.[0] ?? 'no cutout';
   console.log(`      page ${Math.round(size.w)} x ${Math.round(size.h)}, screen ${screen.join(' x ')}, --top ${size.top}, ${insets}`);
   check('bars of the system are hidden', !/type=(statusBars|navigationBars)[^\n]*visible=true/.test(shell(`dumpsys window ${PKG}`).split('mRequestedVisibleTypes')[0]) && Math.abs(size.w - screen[0]) < 4);
+  if (webView >= 140) check('the page fills the screen and knows of the camera hole', Math.abs(size.h - screen[1]) < 4 && Number(size.top.match(/, (\d+)/)?.[1]) > 12, size.top);
 
   await button(page, 'Settings').click();
   check('says that it is ready offline', await page.getByText('Ready to play offline').isVisible());
   await page.locator('.line', { hasText: 'Progress' }).getByRole('button').click();
   await button(page, 'Save as file').click();
   await until('the dialog of the system', () => front().includes('documentsui'));
+  await wait(3000);
   picture('2-save');
   await tapText(/^save$/i);
   await until('the game in front again', () => front().includes(PKG));

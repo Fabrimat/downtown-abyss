@@ -51,7 +51,7 @@ Needs Java 21, Gradle 9 and the Android SDK 37. The package is in `app/build/out
 | | Licence | In the package |
 | --- | --- | --- |
 | [Capacitor](https://capacitorjs.com) 9, Android part | MIT | Yes |
-| AndroidX libraries that Capacitor needs, and Kotlin's | Apache 2.0 | Yes |
+| AndroidX libraries that Capacitor needs, and the parts of Kotlin, Guava and JSpecify that those need | Apache 2.0 | Yes |
 | Android Gradle plugin, Gradle | Apache 2.0 | No |
 
 The Capacitor command line tool is left out on purpose: it brings many packages, and `sync.js` does the one thing needed here. The licences are in the package as `assets/licences-shell.txt`.
