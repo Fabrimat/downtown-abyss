@@ -331,7 +331,7 @@ function stand(key: ArchKey): (g: Geo) => void {
 /** Somebody who sits in a boat: enough of a person to be recognised from above. */
 function sailor(g: Geo, x: number, y: number, z: number, coat: number, hat = 0): Geo {
   g.box(x, y, z, 0.46, 0.62, 0.32, coat, 0, 0, 0.8).box(x, y + 0.62, z, 0.3, 0.32, 0.3, WHITE, SKIN);
-  return hat ? g.box(x, y + 0.9, z, 0.52, 0.1, 0.52, hat) : g.box(x, y + 0.84, z - 0.04, 0.33, 0.14, 0.33, 0x4a3428);
+  return hat ? g.box(x, y + 0.9, z, 0.52, 0.1, 0.52, hat) : g.box(x, y + 0.84, z - 0.05, 0.345, 0.14, 0.345, 0x4a3428);
 }
 
 function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: number): void {
@@ -673,7 +673,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   // Its foot goes down to the bottom, see PLINTH.
   post: (g) => void g.cyl(0, 0, 0, 0.21, 0.19, 1.42, 6, 0x8a6a4c).cyl(0, 1.18, 0, 0.24, 0.24, 0.16, 6, 0xf4efe2, 0, 0, false),
   jetty: (g) => {
-    for (const z of [-5.2, -1.2, 2.4, 5.6]) for (const x of [-1.05, 1.05]) g.box(x, 0, z, 0.24, z > 5 ? 1.45 : 0.75, 0.24, 0x7d5f44);
+    for (const z of [-5.2, -1.2, 2.4, 5.6]) for (const x of [-1.05, 1.05]) g.box(x, 0, z, 0.24, z > 5 ? 1.45 : 0.71, 0.24, 0x7d5f44);
     for (let k = 0; k < 6; k++) g.box(0, 0.6, -5 + k * 2, 2.2, 0.14, 1.86, k % 2 ? 0xc9a273 : 0xb98f62);
     g.box(0.8, 0.74, 4.6, 0.5, 0.5, 0.5, WOOD);
   },
@@ -709,7 +709,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   whale: (g) => {
     const back = 0x4f6b85;
-    g.ball(0, 1.6, 1.4, 2.15, 1.6, 5.4, back).ball(0, 1.1, 2.0, 1.9, 1.3, 4.6, 0xd5dfe2).box(0, 1.5, -4.4, 1.5, 1.2, 4.0, back, 0, 0, 0.7, 0.96);
+    g.ball(0, 1.6, 1.4, 2.15, 1.6, 5.4, back).ball(0, 1.1, 1.9, 1.9, 1.3, 4.6, 0xd5dfe2).box(0, 1.5, -4.4, 1.5, 1.2, 4.0, back, 0, 0, 0.7, 0.96);
     g.sheet([0, 1.9, -5.6], [-2.2, 2.2, -7], [-0.2, 2, -6.4], back).sheet([0, 1.9, -5.6], [2.2, 2.2, -7], [0.2, 2, -6.4], back).sheet([0, 2.9, -1.0], [0, 2.6, -2.6], [0, 3.6, -2.4], back);
     for (const s of [-1, 1]) g.sheet([s * 1.9, 1.3, 3.2], [s * 1.9, 1.1, 1.6], [s * 3.1, 0.9, 1.2], back).box(s * 1.72, 1.5, 4.1, 0.2, 0.3, 0.3, DARK);
     g.box(0, 3.1, 2.4, 0.5, 0.12, 0.4, DARK);
@@ -761,7 +761,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   freighter: (g) => {
     g.hull(-0.8, 7.4, 3.6, -13.6, 8, 13.9, 0x3b4252, 0, 0xb5654a).box(0, 2.1, -2.8, 7.46, 0.5, 21.4, WHITE, T, 0, 1);
     // The house at the stern.
-    g.box(0, 2.8, -11.2, 6, 5.2, 3.6, 0xf4efe2).box(0, 6.2, -11.1, 6.06, 0.9, 3.5, GLASS).box(0, 8.0, -11.1, 7.2, 0.3, 4.0, WHITE, T).box(-1.4, 8.3, -12, 1.4, 1.9, 1.4, WHITE, T).box(-1.4, 9.7, -12, 1.46, 0.5, 1.46, DARK).box(1.4, 8.3, -11, 0.14, 2.6, 0.14, STEEL).box(1.4, 10.6, -11, 0.3, 0.3, 0.3, LIGHT, 0, GLOW.always);
+    g.box(0, 2.8, -11.2, 6, 5.2, 3.6, 0xf4efe2).box(0, 6.2, -11.1, 6.06, 0.9, 3.5, GLASS).box(0, 8.0, -11.1, 7.2, 0.3, 4.0, WHITE, T).box(-1.4, 8.3, -12, 1.4, 1.9, 1.4, WHITE, T).box(-1.4, 9.74, -12, 1.46, 0.5, 1.46, DARK).box(1.4, 8.3, -11, 0.14, 2.6, 0.14, STEEL).box(1.4, 10.64, -11, 0.3, 0.3, 0.3, LIGHT, 0, GLOW.always);
     // Boxes, in no order anybody would admit to.
     const paint = [0xd9574a, 0x3a7ca5, 0xf0b23a, 0x4aa38a, 0xf2efe6, 0x8c6bb1];
     for (let r = 0; r < 3; r++) {

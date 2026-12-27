@@ -176,7 +176,7 @@ export function findHalt(kind: 'bus' | 'rail', fits: (h: Halt) => boolean = () =
     for (const l of linesAround(world, 0, 0, 14)) {
       // The plan knows where stops are, long before a city stands there.
       if (kind === 'rail' ? l.kind !== 'rail' || !world.cutter.station(l) : l.kind === 'rail' || stopsOn(world.plan, l).length === 0) continue;
-      const [x, z, dx, dz] = along(l.pts, l.length / 2);
+      const [x, z, dx, dz] = along(l.pts, (kind === 'rail' ? world.cutter.stop(l) : null) ?? l.length / 2);
       // Beside the line, so that the hole is in nobody's way.
       const game = empty({ seed, x: x - dz * 28, z: z + dx * 28 });
       // Stops lie anywhere along their street.

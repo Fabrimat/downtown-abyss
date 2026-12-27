@@ -4,7 +4,7 @@
  * there are, with the usual depth buffer and with one as coarse as on the simplest phones, and leaves
  * shots/flicker-*.png with the places in red.
  */
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 
 interface Obj {
@@ -90,6 +90,7 @@ for (const key of KEYS) {
       }
       return out;
     }, key);
+    mkdirSync('shots', { recursive: true });
     found.forEach((f, k) => writeFileSync(`shots/flicker-${key}-${k ? 'coarse' : 'usual'}${process.env['TAG'] ?? ''}.png`, Buffer.from(f.url.split(',')[1]!, 'base64')));
     console.log(key, found.map((f) => f.jumps).join(' '));
     expect(found.length).toBe(2);

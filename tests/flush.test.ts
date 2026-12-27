@@ -14,9 +14,6 @@ const APART = 0.019;
 /** Overlaps smaller than this, in square metres, are only a corner. */
 const PATCH = 0.004;
 
-/** Still to be moved apart, all of them out on the water. */
-const LATER: ReadonlySet<string> = new Set(['jetty', 'whale', 'pedalo', 'sailboat', 'ferry', 'freighter']);
-
 type V = [number, number, number];
 interface Tri {
   p: [V, V, V];
@@ -94,7 +91,7 @@ test('no model has two faces in one plane', { timeout: 120_000 }, () => {
   const found: string[] = [];
   for (const { key, cat } of ARCHETYPES) {
     // Drawn as figures, not with these models.
-    if (cat === 'people' || (LATER.has(key) && !REPORT)) continue;
+    if (cat === 'people') continue;
     const all = triangles(key);
     const seen = new Set<string>();
     for (let i = 0; i < all.length; i++) {
