@@ -149,6 +149,8 @@ export function asunder(items: Item[], cx: number, cz: number, others: readonly 
           if (dx > r || dx < -r || dz > r || dz < -r || t === m) continue;
           // Of two that could both move, the later one does.
           if (gap === 0 && t.moves && t.k > m.k) continue;
+          // The pieces of a hedge grow into each other, or there would be gaps in it.
+          if (key === 'hedge' && t.it.arch.key === key) continue;
           if (meets((m.body ??= body(it)), x, z, (t.body ??= body(t.it)), gap)) return false;
         }
       }

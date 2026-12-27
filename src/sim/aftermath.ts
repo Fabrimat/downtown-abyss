@@ -76,8 +76,8 @@ export class Consequences {
     const { dark } = this.world;
     const already = dark.t > 0;
     const inside = already && Math.hypot(x - dark.x, z - dark.z) < dark.r;
-    if (inside && r <= dark.r) {
-      dark.t = Math.max(dark.t, t);
+    if (already && (r < dark.r || (inside && r === dark.r))) {
+      if (inside) dark.t = Math.max(dark.t, t);
       return false;
     }
     Object.assign(dark, { x, z, r, t });

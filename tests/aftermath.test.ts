@@ -69,6 +69,11 @@ describe('the power', () => {
     run(6);
     expect(told).toEqual(['blackout', 'blackout']);
     expect(game.world.dark.r).toBe(330);
+    // A single turbine somewhere else does not bring the lights back.
+    game.world.dark.x += 400;
+    feed(game, 'windturbine');
+    run(5);
+    expect(game.world.dark.r).toBe(330);
   });
 
   test.each([7, 21, 11, 5])('without lights nobody in city %i is stuck for good', { timeout: 120_000 }, (seed) => {

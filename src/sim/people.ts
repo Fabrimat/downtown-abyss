@@ -76,6 +76,8 @@ export class Walker {
   bend = 0;
   bent = 0;
   lost = 0;
+  /** The table or the bench that somebody is getting up from. */
+  seat: Box | null = null;
   base = 0;
   /** Is somebody on asphalt or rails? Refreshed in every step. */
   exposed = false;
@@ -579,16 +581,22 @@ export class People {
   /** Prisoners climb out around a hole of this radius and make the most of it. Returns how many. */
   escape(x: number, z: number, r: number, most: number): number {
     const from = this.rng.range(0, TAU);
+    let out = 0;
     for (let k = 0; k < most; k++) {
       const w = this.slot();
-      if (!w) return k;
+      if (!w) return out;
       const a = from + (k * TAU) / most;
-      this.create(w, 'person', x + Math.cos(a) * (r + 1), z + Math.sin(a) * (r + 1));
+      const [px, pz] = [x + Math.cos(a) * (r + 1), z + Math.sin(a) * (r + 1)];
+      // Not into the next wall, and not into a river beside the prison.
+      const at = this.wet(px, pz) ? null : this.place(px, pz, 3);
+      if (!at) continue;
+      out++;
+      this.create(w, 'person', at[0], at[1]);
       cast(w.obj, 'suburbs', 0, 'prisoner');
       w.speed = this.rng.range(1.6, 2);
       this.scare(w, 5);
     }
-    return most;
+    return out;
   }
 
   /** Runs from now on, for at least some seconds. One in four lets go of what they hold: more would feed the hole. */
@@ -725,6 +733,7 @@ export class People {
     w.deck = null;
     w.under = null;
     w.bend = w.bent = w.lost = 0;
+    w.seat = null;
     w.base = 0;
     w.dash = false;
     w.timer = 0;
@@ -753,6 +762,7 @@ export class People {
     this.world.detach(o);
     o.state = State.Driven;
     this.start(w, o);
+    w.seat = this.world.solids.hit(o.x, o.z, BODY);
     w.speed = 1.5;
     if (!shore) this.scare(w);
     else {
@@ -1081,13 +1091,16 @@ export class People {
     }
     const walls = this.around(w, runs, dt);
     const near = this.bystanders(w);
+    // Up from the table by any way, also between two of them.
+    if (w.seat && sunk(w.seat, o.x, o.z, BODY) <= 0) w.seat = null;
     // Whoever is inside something already gets out of it first, and is not held by it.
-    for (const t of walls) if (sunk(t, o.x, o.z, BODY - 0.03) > 0) this.shake(o, t, dt);
+    for (const t of walls) if (t !== w.seat && sunk(t, o.x, o.z, BODY - 0.03) > 0) this.shake(o, t, dt);
     let what: Box | null = null;
     const clear = (b: number): boolean => {
       const s = Math.sin(b);
       const c = Math.cos(b);
       for (const t of walls) {
+        if (t === w.seat) continue;
         // Out of it is always fine, further into it never.
         const now = Math.max(0, sunk(t, o.x, o.z, BODY));
         for (const d of AHEAD) if (sunk(t, o.x + s * d, o.z + c * d, BODY) > now) return ((what = t), false);

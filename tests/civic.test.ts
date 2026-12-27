@@ -1,7 +1,10 @@
 /** Public buildings and villages with a character: every kind exists, stands complete, and leaves alone what is not its own. */
 import { describe, expect, test } from 'vitest';
-import type { ArchKey } from '../src/sim/archetypes';
+import { ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
+import { Cutter } from '../src/sim/plan/chunk';
 import { CIVIC, type Civic } from '../src/sim/plan/civic';
+import { Land } from '../src/sim/plan/land';
+import { CH } from '../src/sim/terrain';
 import type { Area } from '../src/sim/plan/face';
 import { fillBlock, type Item } from '../src/sim/plan/fill';
 import type { Block } from '../src/sim/plan/net';
@@ -84,6 +87,28 @@ describe('public buildings', () => {
       expect(open, 'ends of the wall that meet nothing').toEqual([]);
     }
   });
+
+  test('the hedge of a cemetery stays in its row', () => {
+    const { plan, block, items } = found.get('cemetery')![0]!;
+    const cutter = new Cutter(plan, new Land(plan));
+    const there = new Map<string, readonly Item[]>();
+    let moved = 0;
+    const hedge = items.filter((it) => it.arch.key === 'hedge');
+    for (const it of hedge) {
+      const [cx, cz] = [Math.floor(it.x / CH), Math.floor(it.z / CH)];
+      const key = `${cx},${cz}`;
+      if (!there.has(key)) there.set(key, cutter.cut(cx, cz).items);
+      if (!there.get(key)!.some((o) => o.arch === it.arch && Math.hypot(o.x - it.x, o.z - it.z) < 0.05)) moved++;
+    }
+    expect(hedge.length, `block ${block.id}`).toBeGreaterThan(20);
+    // One of them may make room for a lamp or a tree.
+    expect(moved).toBeLessThanOrEqual(1);
+  });
+});
+
+test('only what the Department drives and throws belongs to it', () => {
+  // The permit for its property and the attention it pays go by this.
+  expect(ARCHETYPES.filter((a) => a.cat === 'civic').map((a) => a.key).sort()).toEqual(['carrier', 'chopper', 'crawler', 'lid', 'mixer', 'stake', 'tender']);
 });
 
 describe('villages', () => {
