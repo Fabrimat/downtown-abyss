@@ -39,7 +39,7 @@ export function fullLine(full: Fullscreen, click: () => void, how: () => void): 
   });
   b.className = 'link';
   if (full.way === 'button') full.follow(b, (on) => (b.textContent = words(on)));
-  return el('div', 'line', el('div', '', el('b', '', t('full.name')), el('small', '', t('full.note'))), b);
+  return el('div', 'line whole', el('div', '', el('b', '', t('full.name')), el('small', '', t('full.note'))), b);
 }
 
 /** On an iPhone. Short: three steps, and what to take along. */

@@ -160,8 +160,8 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       }
       await links.nth(4).tap();
       await look('settings');
-      // All progress: the only small button of a line that stands before the ones about playing offline.
-      await page.locator('.form .line > button.link').first().tap();
+      // All progress: the first small button of a line, but for the one about the full screen.
+      await page.locator('.form .line:not(.whole) > button.link').first().tap();
       await look('progress');
       await page.locator('.links.start .link').last().tap();
       await look('question');
