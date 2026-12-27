@@ -19,14 +19,14 @@ const SEED = 7;
 const PORTRAIT = { width: 412, height: 915 };
 const LANDSCAPE = { width: 1280, height: 720 };
 
-/** The place in front of the most businesses that look at the camera, in areas of one kind. */
-function busiest(area: Area): [number, number] {
+/** The place in front of the most businesses that look at the camera, in areas of one kind, or in low buildings of the kind `low`. */
+function busiest(area: Area, low?: string): [number, number] {
   const plan = new Plan(SEED);
   const cutter = new Cutter(plan, new Land(plan));
   const fronts: [number, number, number][] = [];
   for (let i = -30; i < 30; i++) {
     for (let j = -30; j < 30; j++) {
-      for (const it of cutter.cut(i, j).items) if (it.fronts && Math.cos(it.yaw) > 0.8 && cutter.areaAt(it.x, it.z) === area) fronts.push([it.x + Math.sin(it.yaw) * 9, it.z + Math.cos(it.yaw) * 9, it.fronts.length]);
+      for (const it of cutter.cut(i, j).items) if (it.fronts && Math.cos(it.yaw) > 0.8 && cutter.areaAt(it.x, it.z) === area && (!low || (it.arch.key === low && it.sy < 0.8))) fronts.push([it.x + Math.sin(it.yaw) * 9, it.z + Math.cos(it.yaw) * 9, it.fronts.length]);
     }
   }
   let best: [number, number] = [CH / 2, CH / 2];
@@ -46,6 +46,7 @@ interface Shot {
   night?: boolean;
   season?: string;
   lang?: string;
+  low?: string;
 }
 
 const SHOTS: Shot[] = [
@@ -55,6 +56,7 @@ const SHOTS: Shot[] = [
   { name: 'oldtown-snow', area: 'oldtown', mass: 200, season: 'winter' },
   { name: 'downtown', area: 'downtown', mass: 200, size: LANDSCAPE },
   { name: 'downtown-night', area: 'downtown', mass: 900, night: true },
+  { name: 'balconies', area: 'downtown', mass: 200, low: 'slab' },
   { name: 'village', area: 'village', mass: 200, size: LANDSCAPE },
   { name: 'suburbs', area: 'suburbs', mass: 200 },
 ];
@@ -65,7 +67,7 @@ for (const s of SHOTS) {
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     await page.setViewportSize(s.size ?? PORTRAIT);
-    const [x, z] = busiest(s.area);
+    const [x, z] = busiest(s.area, s.low);
     await page.goto(`./?debug&nosw&fixed=high&seed=${SEED}&season=${s.season ?? 'summer'}&mass=${s.mass}&at=${x.toFixed(1)},${z.toFixed(1)}&lang=${s.lang ?? 'en'}`);
     await page.waitForFunction(() => 'abyss' in window);
     await page.locator('.title .primary').click();

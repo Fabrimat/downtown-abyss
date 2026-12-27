@@ -1300,7 +1300,7 @@ export const it: Words = {
     furniture: 'Casa Dolce Casa | La Quarta Gamba | Il Divano',
     barber: 'Barba e Capelli | Taglio Corto | Per un Pelo',
     laundry: 'Panni Sporchi | Calzino Spaiato | Bucato Pulito',
-    post: 'Ufficio Postale | Posta Celere | Bollo e Busta',
+    post: 'Ufficio Postale | Lettere Perse | Bollo e Busta',
     bank: 'Banca Comunale | Fondo Perduto | Il Salvadanaio',
     hotel: 'Grand Hotel | Sonni Profondi | Mezza Pensione',
     gym: 'Peso Massimo | Tutto Muscoli | Senza Fiato',
