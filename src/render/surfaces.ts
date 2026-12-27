@@ -188,6 +188,10 @@ const LIT = /* glsl */ `
   float nv = max(dot(m, v), 0.);
   float edge_ = pow(1. - nv, 3.);
   vec3 shown = mirror(f0, rough, nv) * (1. - .7 * coat) + coat * coat * vec3(mix(.085, .25, glassy) + .5 * edge_);
+  // What is mirrored does not reach the paint below, and on pale paint the eye hardly sees it.
+  float pale = smoothstep(.25, .8, dot(albedo, vec3(.3, .59, .11))) * (1. - glassy) * coat;
+  shown *= 1. - .6 * pale;
+  sum *= 1. - min(shown, vec3(.6)) * coat * (1. - glassy);
   float open = smoothstep(-.6, .3, r.y) * mix(.55, 1., lit);
   sum = mix(sum, sum * .55, glassy);
   // Varnish shows the bright parts of the sky more than the dull ones, and keeps its own colour.
