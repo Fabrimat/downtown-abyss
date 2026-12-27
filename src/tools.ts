@@ -4,6 +4,7 @@
  * that copy `src/dev/tools.ts` stands in the place of this file. See docs/tools.md.
  */
 import type { Save } from './save';
+import { shelf } from './shelf';
 import type { Game, GameOptions } from './sim/game';
 import type { View } from './render/view';
 
@@ -28,6 +29,8 @@ export interface Handle {
 export interface Tools {
   /** Nothing that happens now may count. */
   readonly marked: boolean;
+  /** Storage in which a session that does not count leaves no traces. */
+  readonly storage: Pick<Storage, 'getItem' | 'setItem'>;
   attach(h: Handle): void;
   /** Lets time pass, in steps of its own. Returns how much of it. */
   run(dt: number, step: (dt: number) => void): number;
@@ -82,7 +85,7 @@ export function turn(on: boolean): void {
 }
 
 /** The key left of the 1, or F2. */
-export const isKey = (e: KeyboardEvent): boolean => (e.code === 'F2' || e.code === 'Backquote') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement);
+export const isKey = (e: KeyboardEvent): boolean => (e.code === 'F2' || e.code === 'Backquote') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement);
 
 /** Starts the game: this one, or the copy with the tools. */
 export function begin(boot: () => void): void {
@@ -90,10 +93,15 @@ export function begin(boot: () => void): void {
     if (known()) window.addEventListener('keydown', (e) => isKey(e) && turn(true));
     return boot();
   }
-  import('./main?tune').catch((e: unknown) => {
-    console.error(e);
-    // With changed values the next try leaves them out. Without any there is no copy here, for example offline.
-    if (flag() !== null && localStorage.getItem(`${KEY} trial`) !== null) location.reload();
-    else boot();
-  });
+  const again = `${KEY} again`;
+  import('./main?tune').then(
+    () => shelf.remove(again),
+    (e: unknown) => {
+      console.error(e);
+      // With changed values one more try leaves them out. If that is no better there is no copy here, for example offline.
+      if (shelf.read(`${KEY} trial`) !== null && shelf.read(again) === null && shelf.write(again, '1')) return location.reload();
+      shelf.remove(again);
+      boot();
+    },
+  );
 }

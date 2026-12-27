@@ -8,7 +8,7 @@ import { grouped, matches, titleOf, type Group } from './groups';
 import { $tune, limits, parseValues, type Dial, type Value, type Values } from './numbers';
 import css from './panel.css?inline';
 import { changeList, faultReport, presetText, valueText } from './report';
-import { PREFIX, clockwork, session } from './session';
+import { PREFIX, clockwork, mark, session } from './session';
 import { shelf } from '../shelf';
 
 const PLACE = `${PREFIX}panel`;
@@ -122,6 +122,11 @@ export class Panel {
       this.refresh();
     };
     window.addEventListener('resize', () => this.move());
+    // The way back from the picture without anything on it.
+    const corner = (e: PointerEvent): void => {
+      if (this.bare && e.clientX <= 80 && e.clientY <= 80) this.clean(false);
+    };
+    window.addEventListener('pointerdown', corner, true);
     this.draw();
     this.show();
   }
@@ -178,13 +183,6 @@ export class Panel {
     else this.hider.remove();
     this.h.view.marksOn = !on && this.h.save.settings.marks;
     this.show();
-    if (!on) return;
-    const corner = (e: PointerEvent): void => {
-      if (e.clientX > 80 || e.clientY > 80) return;
-      window.removeEventListener('pointerdown', corner, true);
-      if (this.bare) this.clean(false);
-    };
-    window.addEventListener('pointerdown', corner, true);
   }
 
   /** Keys that are meant for a field must not steer the hole, and a button must not hold on to them. */
@@ -193,11 +191,10 @@ export class Panel {
       const t = e.composedPath()[0];
       return t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type !== 'checkbox');
     };
-    for (const type of ['keydown', 'keyup'] as const) {
-      this.host.addEventListener(type, (e) => {
-        if (field(e)) e.stopPropagation();
-      });
-    }
+    // Letting go of a key still reaches the game: it may have been pressed there.
+    this.host.addEventListener('keydown', (e) => {
+      if (field(e) || e.code === 'Space') e.stopPropagation();
+    });
     this.host.addEventListener('pointerup', (e) => {
       const t = e.composedPath()[0];
       if (t instanceof HTMLInputElement && t.type === 'range') t.blur();
@@ -467,6 +464,7 @@ export class Panel {
 
     const speeds = [0.1, 0.25, 0.5, 1, 2, 4, 8].map((s) => {
       const b = this.button(`x${s}`, () => {
+        mark('time');
         clockwork.speed = s;
         clockwork.paused = false;
         tell();
@@ -474,6 +472,7 @@ export class Panel {
       return [s, b] as const;
     });
     const stop = this.button('Pause', () => {
+      mark('time');
       clockwork.paused = !clockwork.paused;
       tell();
     });
@@ -521,6 +520,7 @@ export class Panel {
         this.row(
           stop,
           this.button('One step', () => {
+            mark('time');
             clockwork.paused = clockwork.once = true;
             tell();
           }),

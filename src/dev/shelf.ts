@@ -23,15 +23,22 @@ const loose = (text: string | null): Loose | null => {
   }
 };
 
-/** The save on the device, with the settings of another one. Null if there is nothing to change. */
-export function withTaste(old: string | null, from: string): string | null {
+/**
+ * The save on the device, with the settings of another one. Null if there is nothing to change. Only what
+ * differs from `before` is taken: the rest may have been changed in another window since.
+ */
+export function withTaste(old: string | null, from: string, before: string | null): string | null {
   const save = loose(old);
   const by = loose(from);
+  const was = loose(before);
   if (!save || !by) return null;
   let same = true;
   for (const k of TASTE) {
-    if (JSON.stringify(save[k]) === JSON.stringify(by[k])) continue;
-    save[k] = by[k];
+    if (JSON.stringify(was?.[k]) === JSON.stringify(by[k])) continue;
+    // The limits of the camera distance are numbers that can be changed, so that one stays as it was.
+    const next = k === 'settings' ? { ...(by[k] as Loose), distance: (save[k] as Loose | undefined)?.['distance'] } : by[k];
+    if (JSON.stringify(save[k]) === JSON.stringify(next)) continue;
+    save[k] = next;
     same = false;
   }
   return same ? null : JSON.stringify(save);
@@ -41,8 +48,9 @@ export const shelf: Shelf = {
   read: (key) => (session.marked && air.has(key) ? air.get(key)! : real.read(key)),
   write(key, text) {
     if (!session.marked) return real.write(key, text);
+    const old = real.read(key);
+    const next = key === SAVE_KEY ? withTaste(old, text, air.get(key) ?? old) : null;
     air.set(key, text);
-    const next = key === SAVE_KEY ? withTaste(real.read(key), text) : null;
     if (next !== null) real.write(key, next);
     return true;
   },

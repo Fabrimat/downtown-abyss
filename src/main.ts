@@ -55,7 +55,7 @@ function boot(): void {
   document.getElementById('boot')?.remove();
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
-  const log = new PictureLog(siteStorage());
+  const log = new PictureLog(tools?.storage ?? siteStorage());
   const fail = (reason: string): void => app.append(noPicture(troubleOf('WebGL2RenderingContext' in window, log.drawn), phone, reason));
   const { gl, reason } = openPicture(canvas);
   if (!gl) return fail(reason);

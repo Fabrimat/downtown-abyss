@@ -23,11 +23,11 @@ All numbers are found in the source, with their comments. Constants come first i
 - Changed values stay until they are put back, also after the page was closed.
 - *Presets* keeps sets of changed values, and copies them as a list or as JSON to send them to somebody.
 - A number can go from 0 to a hundred times its normal value, and not below zero unless it is there already.
-- When the game stops within a second and a half of a change, the change is taken back. When the page hangs, that happens the next time it is opened, and the values wait under *Presets*.
+- When the game stops within a second and a half of a change, the change is taken back. When the page hangs, that happens the next time it is opened, and the values wait under *Presets*. Harm that shows only much later is not noticed: `?dev=reset` helps then.
 
 ## What counts
 
-From the first changed value or the first action on, nothing counts any more: no records, permits, finds or collection. The panel says *does not count*. A run in progress is put away as it was right before, and can be continued later. All of this lasts until the page is loaded again without changed values. Only the settings are still saved.
+From the first changed value or the first action on, nothing counts any more: no records, permits, finds or collection. The panel says *does not count*. A run in progress is put away as it was right before, and can be continued later. All of this lasts until the page is loaded again without changed values. Only the settings are still saved, apart from the camera distance. Bringing in or wiping progress changes nothing on the device meanwhile.
 
 ## Fault reports
 
@@ -41,7 +41,7 @@ What to keep in mind when writing code:
 
 - A tuning constant is at the top level of a file in `src/sim`, `src/render` or `src/audio`, in capital letters, with a comment right above it. The comment is its description in the panel.
 - Entries of a table that have an `id`, a `key` or a name in first place are called by it.
-- Sizes that other code relies on belong into `FIXED` in `scripts/tuning.ts`, and files that hold only shapes or formats into `CLOSED`.
+- Sizes that other code relies on belong into `FIXED` in `scripts/tuning.ts`. Those that count the turns of a loop or the places of a list are left out without that. Put files that hold only shapes or formats into `CLOSED`.
 - A new file gets a group of its own. `src/dev/groups.ts` puts it into another one.
 - In the copy, `src/dev/tools.ts` and `src/dev/shelf.ts` take the place of the files of the same name in `src`. The second one is what keeps a session that does not count away from the save.
 

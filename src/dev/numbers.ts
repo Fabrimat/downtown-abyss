@@ -247,6 +247,11 @@ class Numbers {
     shelf.write(TRIAL, JSON.stringify(this.before));
   }
 
+  /** Is a change so new that it still has to show that it does no harm? */
+  get trying(): boolean {
+    return this.proof < Infinity;
+  }
+
   /** The game has run for this long. */
   proven(dt: number): void {
     if (this.proof === Infinity) return;

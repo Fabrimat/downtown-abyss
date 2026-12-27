@@ -7,7 +7,8 @@ import { isKey, type Handle, type Tools } from '../tools';
 import { Actions } from './actions';
 import { $tune } from './numbers';
 import { Panel } from './panel';
-import { clockwork, session } from './session';
+import { clockwork, mark, session } from './session';
+import { shelf } from '../shelf';
 
 export { known, turn } from '../tools';
 
@@ -22,11 +23,19 @@ class DevTools implements Tools {
   /** A run was played that does not count. */
   private stained = false;
 
+  readonly storage = {
+    getItem: (key: string): string | null => shelf.read(key),
+    setItem: (key: string, text: string): void => void shelf.write(key, text),
+  };
+
   get marked(): boolean {
     return session.marked;
   }
 
   attach(h: Handle): void {
+    // The address in a fault report leads to a place that nobody has reached by playing.
+    const asked = new URLSearchParams(location.search);
+    if (asked.has('debug') && (asked.has('at') || asked.has('mass'))) mark('address');
     this.handle = h;
     this.actions = new Actions(h);
     this.panel = new Panel(h, this.actions);
@@ -37,6 +46,10 @@ class DevTools implements Tools {
     };
     window.addEventListener('keydown', (e) => {
       if (isKey(e)) this.panel?.toggle();
+    });
+    // The picture is drawn after `run`, so its faults arrive here.
+    window.addEventListener('error', (e) => {
+      if (e.error && $tune.trying) this.trouble(e.message);
     });
     // Closing the page is not a crash.
     window.addEventListener('pagehide', () => $tune.trust());

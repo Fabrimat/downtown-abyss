@@ -74,7 +74,10 @@ function isSum(given: ts.Expression): boolean {
     if (ts.isPropertyAccessExpression(n)) return n.expression.getText() === 'Math' || ok(n.expression);
     if (ts.isPrefixUnaryExpression(n)) return ok(n.operand);
     if (ts.isBinaryExpression(n)) return ok(n.left) && ok(n.right);
-    return ts.isCallExpression(n) && n.expression.getText().startsWith('Math.') && n.arguments.every(ok);
+    if (!ts.isCallExpression(n)) return false;
+    // The total of a table.
+    if (ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'reduce') return ok(n.expression.expression);
+    return n.expression.getText().startsWith('Math.') && n.arguments.every(ok);
   };
   return ok(given) && names;
 }
@@ -86,8 +89,9 @@ function placeOf(node: ts.Node, file: string): string {
     if (isFn(n)) inside = true;
     if (ts.isClassDeclaration(n.parent)) {
       if (BUILT.test(file)) return 'run';
-      // What a class sets up, it sets up once in a run.
-      return ts.isConstructorDeclaration(n) || (ts.isPropertyDeclaration(n) && !inside) ? 'run' : 'now';
+      // What a class sets up, it sets up once: the picture with the page, the city with every run.
+      const once = /^(render|audio)\//.test(file) ? 'page' : 'run';
+      return ts.isConstructorDeclaration(n) || (ts.isPropertyDeclaration(n) && !inside) ? once : 'now';
     }
     if (!ts.isSourceFile(n.parent)) continue;
     if (inside && BUILT.test(file)) return 'run';
@@ -105,9 +109,29 @@ function placeOf(node: ts.Node, file: string): string {
   return 'page';
 }
 
+const BELOW: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken]);
+
+/** Does this name say how often a loop goes round, or how large a list is? Other code relies on that, and 0 may mean for ever. */
+function counting(n: ts.Identifier): boolean {
+  if (ts.isPropertyAssignment(n.parent) && n.parent.name.getText() === 'length') return true;
+  let times = false;
+  for (let q: ts.Node = n; q.parent && !isFn(q) && !ts.isBlock(q); q = q.parent) {
+    const up = q.parent;
+    if (ts.isNewExpression(up) && /Array$|^InstancedMesh$|^Memo$/.test(up.expression.getText())) return true;
+    if (ts.isBinaryExpression(up) && up.operatorToken.kind === ts.SyntaxKind.AsteriskToken) times = true;
+    if (!ts.isForStatement(up)) continue;
+    if (q === up.incrementor) return true;
+    if (q !== up.condition || !ts.isBinaryExpression(q) || !BELOW.has(q.operatorToken.kind)) return false;
+    return q.right === n ? ts.isIdentifier(q.left) : times && n.end <= q.left.end;
+  }
+  return false;
+}
+
 /** Who uses which name, over all files. Tells from when on a changed number counts. */
 export class Uses {
   private readonly at = new Map<string, Set<string>>();
+  /** Names of numbers that only count, see `counting`. */
+  readonly counts = new Set<string>();
 
   constructor(root: string) {
     for (const f of readdirSync(root, { recursive: true, encoding: 'utf8' })) {
@@ -133,6 +157,7 @@ export class Uses {
         const to = names.get(n.text);
         const p = n.parent;
         const label = (ts.isPropertyAccessExpression(p) || ts.isPropertyAssignment(p) || ts.isVariableDeclaration(p) || ts.isFunctionDeclaration(p)) && p.name === n;
+        if (to && !label && counting(n)) this.counts.add(to);
         if (to && !label) this.at.set(to, (this.at.get(to) ?? new Set<string>()).add(placeOf(n, file)));
       }
       ts.forEachChild(n, visit);
@@ -193,7 +218,7 @@ function docOf(s: ts.Node, code: string): string {
 }
 
 /** Rewrites one file so that its numbers can be changed. `file` is its path in src, without the ending. */
-export function tune(file: string, code: string, when: (place: string) => When): string {
+export function tune(file: string, code: string, when: (place: string) => When, counts: ReadonlySet<string> = new Set()): string {
   if (CLOSED.test(file) || !/^(sim|render|audio)\//.test(file)) return code;
   const source = parse(file, code);
   const edits: [from: number, to: number, text: string][] = [];
@@ -210,6 +235,7 @@ export function tune(file: string, code: string, when: (place: string) => When):
       const name = d.name.text;
       // A table is changed from the inside, a number has to be put in its place.
       const table = ts.isObjectLiteralExpression(e) || ts.isArrayLiteralExpression(e);
+      if (!table && counts.has(`${file}#${name}`)) continue;
       loose ||= !table;
       const about: About = { doc: docOf(s, code), when: BUILT.test(file) ? 'run' : APPLIED.has(file) ? 'now' : when(`${file}#${name}`), hex: /0x[0-9a-f]{6}/i.test(e.getText()) };
       text += ` $tune.top(${JSON.stringify(file)},${JSON.stringify(name)},${name},${table ? 'null' : `(v)=>{${name}=v}`},${JSON.stringify(about)}${isSum(e) ? `,()=>${e.getText()}` : ''});`;
@@ -277,7 +303,7 @@ export function tuning(): Plugin {
       const path = id.slice(0, -MARK.length);
       const file = path.slice(src.length + 1).replace(/\.ts$/, '');
       const all = (uses ??= new Uses(src));
-      return { code: tune(file, readFileSync(path, 'utf8'), (place) => all.when(place)), moduleType: 'ts', map: null };
+      return { code: tune(file, readFileSync(path, 'utf8'), (place) => all.when(place), all.counts), moduleType: 'ts', map: null };
     },
   };
 }

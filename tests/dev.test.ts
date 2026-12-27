@@ -99,6 +99,18 @@ describe('the copy with numbers that can be changed', () => {
   });
 });
 
+describe('numbers that only count', () => {
+  it('are left out, and a total follows its table', async () => {
+    const { $tune } = await page();
+    for (const id of ['sim/trains STEP', 'sim/field STAKES', 'sim/bodies MAX_BODIES']) expect($tune.dials.get(id), id).toBeUndefined();
+    const total = $tune.dials.get('sim/traffic MIX_TOTAL')!;
+    const before = total.read() as number;
+    const bus = [...$tune.dials.values()].find((d) => d.id.startsWith('sim/traffic MIX.bus'))!;
+    $tune.set({ [bus.id]: (bus.normal as number) + 2 });
+    expect(total.read()).toBeCloseTo(before + 2);
+  });
+});
+
 describe('changing them', () => {
   it('counts at once, marks the session and can be taken back', async () => {
     const { $tune, rules, session } = await page();
@@ -208,6 +220,13 @@ describe('a session that does not count', () => {
     expect(shelf.read('downtown-abyss run')).toBeNull();
     expect(JSON.parse(drawer.getItem('downtown-abyss')!)).toEqual({ ...save, settings: { sound: 0 }, look: 'b' });
     expect(drawer.getItem('downtown-abyss run')).toBe('the run');
+    // Another window has other settings by now, and this one has not touched its own again.
+    drawer.setItem('downtown-abyss', JSON.stringify({ ...save, settings: { sound: 0.5, distance: 1 }, look: 'c' }));
+    shelf.write('downtown-abyss', JSON.stringify({ settings: { sound: 0 }, totals: { runs: 10 }, look: 'b' }));
+    expect(JSON.parse(drawer.getItem('downtown-abyss')!)).toMatchObject({ settings: { sound: 0.5 }, look: 'c' });
+    // The distance of the camera has limits that can be changed, so it stays.
+    shelf.write('downtown-abyss', JSON.stringify({ settings: { sound: 0.2, distance: 9 }, look: 'b' }));
+    expect((JSON.parse(drawer.getItem('downtown-abyss')!) as { settings: unknown }).settings).toEqual({ sound: 0.2, distance: 1 });
   });
 });
 

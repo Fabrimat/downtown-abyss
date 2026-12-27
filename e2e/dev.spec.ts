@@ -7,7 +7,11 @@ interface Hook {
   game: { seed: number; season: string; hole: { x: number; z: number; r: number }; mass: number; level: number; score: number; time: number; hunger: number; owned: Map<string, number> };
   save: { totals: { runs: number }; records: unknown[] };
 }
-const read = <T>(page: Page, f: (a: Hook) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.abyss)`);
+const read = async <T>(page: Page, f: (a: Hook) => T): Promise<T> => {
+  // The copy with the tools arrives after the page.
+  await page.waitForFunction(() => 'abyss' in window);
+  return page.evaluate(`(${f.toString()})(window.abyss)`);
+};
 const stored = (page: Page, key: string): Promise<string | null> => page.evaluate((k) => localStorage.getItem(k), key);
 
 const OPTIONS = 'debug&nosw&fixed=low&seed=7';
