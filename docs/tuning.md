@@ -301,7 +301,7 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | Width of beaches and quays | `BEACH`, `QUAY`, `SLOPE` in `land.ts` |
 | Steps of a mountain | `TERRACE` in `land.ts` |
 
-A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`.
+A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`. Things tip over the edge, so no shape may be open from below. Boxes, cylinders and roofs get their underside by themselves, but only where it can be seen (`underside.ts`), and it is dark on everything that drives. Faces made with `tri3` or `roofside` are seen from one side and need a partner; `sheet` has two. `REPORT=1 npx vitest run tests/closed.test.ts` names what is open, and `PROPS=bus RADII=3 npx playwright test --project=shots e2e/props.spec.ts -g below` shows it on its back.
 
 Look at the result from above before judging it. `OVERVIEW=1 npx vitest run tests/overview.test.ts` draws large maps of many seeds into `shots/`. `SEEDS=1,2,3 npx vitest run tests/plan.test.ts tests/land.test.ts tests/tile.test.ts` checks more worlds than usual.
 

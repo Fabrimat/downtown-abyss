@@ -298,7 +298,6 @@ flat varying float vUpright;
 vec3 glowOut = vec3(0.);
 if (leafGone()) discard;
 {
-  bool ink = false;
   // A wide porthole through whatever hides the hole or the ground around it from the camera, see
   // PORT in lens.ts. Its edge is a screen that gets finer outwards. Narrow things such as trees
   // become a screen, and only where they cover the hole itself. Things too thin or too small to
@@ -373,10 +372,6 @@ if (leafGone()) discard;
     float s = max(smoothstep(n * .8, n * .8 + .22, vSnow), smoothstep(.4, .75, vSnow) * .88);
     diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (.94 + .08 * n), s);
     glowOut *= 1. - s;
-  }
-  if (ink) {
-    diffuseColor.rgb = vec3(.022, .012, .05);
-    glowOut = vec3(0.);
   }
   // Baked-looking occlusion where things meet the ground.
   float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));
