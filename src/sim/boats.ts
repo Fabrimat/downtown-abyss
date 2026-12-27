@@ -164,7 +164,9 @@ export class Boats {
   /** Things that came loose and lie on the water. */
   private readonly loose: Obj[] = [];
   /** The ferry of the closest port: what it is doing, and how far from its berth it is. */
-  private ferry: Boat | null = null;
+  ferry: Boat | null = null;
+  /** How often it has left its berth. */
+  sailings = 0;
   private berth: Berth | null = null;
   private leg: 'in' | 'stay' | 'astern' | 'about' | 'out' = 'stay';
   private way = 0;
@@ -296,8 +298,10 @@ export class Boats {
       this.leg = 'stay';
       this.way = b.v = 0;
       b.rest = ASHORE;
-    } else if (this.leg === 'stay' && b.rest <= 0) this.leg = 'astern';
-    else if (this.leg === 'astern' && this.way > ABOUT - 0.4) this.leg = 'about';
+    } else if (this.leg === 'stay' && b.rest <= 0) {
+      this.leg = 'astern';
+      this.sailings++;
+    } else if (this.leg === 'astern' && this.way > ABOUT - 0.4) this.leg = 'about';
     else if (this.leg === 'about') {
       const off = turn(sea - b.yaw);
       b.spin += (clamp(off * 1.2, -b.kind.turn, b.kind.turn) - b.spin) * damp(1.6, dt);

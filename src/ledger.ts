@@ -12,7 +12,9 @@ import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
 import type { Obj } from './sim/world';
 
-const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter']);
+const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'yacht']);
+const CATCH: ReadonlySet<ArchKey> = new Set<ArchKey>(['nets', 'netrack', 'pots', 'fishbox']);
+const TOWELS: ReadonlySet<ArchKey> = new Set<ArchKey>(['towel', 'parasol', 'deckchair']);
 const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'cabbage', 'pumpkin', 'sunflower', 'vine', 'bale', 'haystack']);
 const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar']);
 
@@ -89,6 +91,10 @@ export class Ledger {
     if (BOATS.has(key)) this.add('boats');
     if (key === 'freighter') this.best('ship', 1);
     if (key === 'snowman') this.add('snowmen');
+    if (key === 'gantry') this.add('cranes');
+    if (key === 'lighthouse') this.best('lighthouse', 1);
+    if (CATCH.has(key)) this.add('catch');
+    if (TOWELS.has(key)) this.add('towels');
     if (key === 'ferry' && people > 0) this.best('ferry', 1);
     if (key === 'bus' && people >= 12) this.best('bus', 1);
     if (key === 'buffers') this.best('buffers', 1);

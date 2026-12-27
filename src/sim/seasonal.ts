@@ -16,7 +16,7 @@ import { CH } from './terrain';
 
 const SHARE: Readonly<Partial<Record<Area, number>>> = { park: 4, suburbs: 3, village: 2, downtown: 1, oldtown: 1, meadow: 1, shore: 1, fishing: 1 };
 /** Places on a stretch of beach, each for two things. */
-const PITCHES = 7;
+const PITCHES = 12;
 /** Radius that is kept free around a place, enough for the largest of them. */
 export const ROOM = 1.55;
 /** And from the edges of the chunk: nobody asks what stands on the other side. */
