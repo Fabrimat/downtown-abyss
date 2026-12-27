@@ -169,8 +169,11 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       }
       await links.nth(4).tap();
       await look('settings');
-      // All progress: the only small button of a line that stands before the ones about playing offline.
-      await page.locator('.form .line > button.link').first().tap();
+      await page.locator('.form .line > button.link[aria-label]').first().tap();
+      await look('keys');
+      await back.tap();
+      await page.locator('.form .to-progress > button').tap();
+      await expect(page.locator('.links.start')).not.toHaveCount(0);
       await look('progress');
       await page.locator('.links.start .link').last().tap();
       await look('question');
