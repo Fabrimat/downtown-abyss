@@ -7,16 +7,16 @@ import type { Kept } from '../kept';
 import { LOOKS } from '../looks';
 import { MODES, type ModeId } from '../modes';
 import { ALL_STAMPS, countStamps } from '../permits';
-import { WORLD, type Save, type Settings } from '../save';
+import { CITIES, WORLD, type Save, type Settings } from '../save';
 import { dayAt } from '../sim/game';
 import { MUTATIONS } from '../sim/mutations';
 import { radiusForMass } from '../sim/rules';
-import { SEASONS, nextSeason, type Season } from '../sim/seasons';
+import { SEASONS, nextSeason } from '../sim/seasons';
 import { el, icon, type Child } from './dom';
 import { homeHint, newsSlip } from './home';
 import { ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
-import { bar, button, tile } from './parts';
+import { bar, button, signButton, stampCards } from './parts';
 import { PERMIT_ICON } from './permit-icons';
 
 /** A place in the picture, as a share of its width and height. */
@@ -30,8 +30,8 @@ export type Drawer = 'permits' | 'mutations' | 'looks' | 'records' | 'settings';
 export interface Host {
   readonly save: Save;
   open(cls: string, back: (() => void) | null, ...kids: Child[]): void;
-  /** Opens one of the pages. */
-  drawer(which: Drawer): void;
+  /** Opens one of the pages. The way back leads to the title, or to where it was opened. */
+  drawer(which: Drawer, back?: () => void): void;
   /** Shows the title again. */
   title(): void;
   click(): void;
@@ -91,36 +91,59 @@ function modes(h: Host): HTMLElement {
   return rows;
 }
 
-/** The season of the next run. A list of the device lies over the tile, so it opens the way people know. */
-function season(h: Host): HTMLElement {
+/** A slip about one thing. On a phone it comes up from below, where the thumb is. */
+function slip(h: Host, cls: string, name: string, back: () => void, ...kids: Child[]): void {
+  const shut = press(h, signButton(ICON.close, t('page.back'), back, 'shut'));
+  const paper = el('div', `paper ask ${cls}`, el('div', 'ask-head', el('h2', '', lettering(name)), shut), ...kids);
+  paper.setAttribute('role', 'dialog');
+  paper.setAttribute('aria-modal', 'true');
+  paper.setAttribute('aria-label', name);
+  h.open('dialog picker', back, paper);
+}
+
+/** The season of the next run. */
+function seasonSlip(h: Host, back: () => void): void {
   const s = h.save.settings;
-  const pick = el('select');
-  pick.setAttribute('aria-label', t('season.label'));
-  pick.append(...(['next', ...SEASONS] as const).map((k) => new Option(k === 'next' ? t('season.each') : t(`season.${k}_always`), k, false, k === s.season)));
-  const sign = el('span', 'sign');
-  const state = el('small');
-  const refresh = (): void => {
-    const now = s.season === 'next' ? nextSeason(h.save.season) : s.season;
-    sign.replaceChildren(icon(SEASON_ICON[now]));
-    state.textContent = t(`season.${now}`);
-    // Dashed as long as it goes round by itself.
-    box.classList.toggle('set', s.season !== 'next');
-  };
-  const box = el('div', 'tile pick', sign, el('b', '', t('season.label')), state, pick);
-  pick.addEventListener('change', () => {
-    s.season = pick.value as 'next' | Season;
+  const cards = (['next', ...SEASONS] as const).map((k) => ({ value: k, name: k === 'next' ? t('season.turn') : t(`season.${k}`), sign: k === 'next' ? ICON.again : SEASON_ICON[k], cls: `in-${k}` }));
+  slip(h, 'seasons', t('season.label'), back, stampCards(t('season.label'), cards, s.season, (k) => {
+    s.season = k;
     h.click();
     // The city behind turns at once.
     h.settings(s);
-    refresh();
-  });
-  refresh();
-  return box;
+    back();
+  }), el('p', '', t('season.turn_note')));
 }
 
-/** The name of the city: a page of its own, because a keyboard takes half of a phone. */
-function cityPage(h: Host, back: () => void): void {
+function cardsSlip(h: Host, back: () => void): void {
   const s = h.save.settings;
+  const cards = [
+    { value: 'on', name: t('title.cards_on'), note: t('title.cards_on_note'), sign: ICON.cards },
+    { value: 'off', name: t('title.cards_off'), note: t('title.cards_off_note'), sign: ICON.close },
+  ] as const;
+  slip(h, 'with-cards', t('title.cards'), back, stampCards(t('title.cards'), cards, s.cards ? 'on' : 'off', (v) => {
+    s.cards = v === 'on';
+    h.click();
+    h.settings(s);
+    back();
+  }), press(h, button(t('title.cards_see'), () => h.drawer('mutations', () => cardsSlip(h, back)), { sign: ICON.cards })));
+}
+
+/** The name that is chosen, those used last, and those of the best runs. */
+export const lastCities = (save: Save): string[] => [...new Set([save.settings.city, ...save.settings.cities, ...MODES.flatMap((m) => m.records(save)).map((r) => r.city)])].filter((c) => c !== '').slice(0, CITIES);
+
+/** The name of the city: a new one, one from before, or one to type in. */
+function citySlip(h: Host, back: () => void): void {
+  const s = h.save.settings;
+  const name = (city: string): void => {
+    s.city = city;
+    if (city) s.cities = [...new Set([city, ...s.cities])].slice(0, CITIES);
+    h.settings(s);
+    back();
+  };
+  const cards = stampCards(t('settings.city'), [{ value: '', name: t('title.city_new'), sign: ICON.city }, ...lastCities(h.save).map((c) => ({ value: c, name: c }))], s.city, (c) => {
+    h.click();
+    name(c);
+  });
   const input = el('input');
   input.type = 'text';
   input.id = 'city-name';
@@ -128,44 +151,52 @@ function cityPage(h: Host, back: () => void): void {
   input.placeholder = t('settings.city_empty');
   input.autocomplete = 'off';
   input.value = s.city;
-  input.dataset['focus'] = '';
-  input.addEventListener('input', () => {
-    s.city = input.value.trim();
-    h.settings(s);
-  });
+  const done = (): void => name(input.value.trim());
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.isComposing) {
       // Or the same key would press the button that has the focus next, and start the run.
       e.preventDefault();
-      back();
+      done();
     }
   });
-  const name = el('label', '', lettering(t('settings.city')));
-  name.htmlFor = input.id;
+  const label = el('label', '', t('title.city_name'));
+  label.htmlFor = input.id;
   const note = el('p', '', t('settings.city_note'));
   note.id = 'city-note';
   input.setAttribute('aria-describedby', note.id);
-  h.open('dialog', back, el('div', 'paper ask', el('h2', '', name), input, note, press(h, button(t('title.city_done'), back, { kind: 'main' }))));
-  // Also after a tap: there is nothing else to do here.
-  input.focus({ preventScroll: true });
+  slip(h, 'cities', t('settings.city'), back, cards, el('div', 'typed', label, input, press(h, button(t('title.city_done'), done, { kind: 'main' }))), note);
 }
 
-/** What a run needs to know before it starts. */
+/** What a run needs to know before it starts. Each tile opens a slip of its own. */
 function form(h: Host, again: () => void): HTMLElement[] {
   const s = h.save.settings;
-  const cards = tile(ICON.cards, t('title.cards'), s.cards, (on) => t(on ? 'title.cards_on' : 'title.cards_off'), (on) => {
-    s.cards = on;
-    h.click();
-    h.settings(s);
-  });
-  const city = el('button', s.city ? 'tile city set' : 'tile city', icon(ICON.city), el('b', '', t('over.city')), el('small', '', s.city || t('title.city_new')));
-  city.type = 'button';
-  city.addEventListener('click', () => cityPage(h, () => {
-    again();
-    // Whoever uses a keyboard goes on where they were, and not on the button that starts the run.
-    if (document.activeElement?.matches('[data-focus]')) document.querySelector<HTMLElement>('.paper .city')?.focus();
-  }));
-  return [modes(h), el('div', 'options', cards, season(h), press(h, city))];
+  const tile = (cls: string, sign: string, name: string, state: string, set: boolean, open: (h: Host, back: () => void) => void): HTMLElement => {
+    const small = el('small', '', state);
+    small.id = `tile-${cls}`;
+    const b = el('button', `tile ${cls}${set ? ' set' : ''}`, icon(sign), el('b', '', name), small);
+    b.type = 'button';
+    b.setAttribute('aria-label', name);
+    b.setAttribute('aria-describedby', small.id);
+    b.setAttribute('aria-haspopup', 'dialog');
+    b.addEventListener('click', () => open(h, () => {
+      again();
+      // Whoever uses a keyboard goes on where they were, and not on the button that starts the run.
+      if (document.activeElement?.matches('[data-focus]')) document.querySelector<HTMLElement>(`.paper .${cls}`)?.focus();
+    }));
+    return press(h, b);
+  };
+  // Dashed as long as it goes round by itself.
+  const season = s.season === 'next' ? nextSeason(h.save.season) : s.season;
+  return [
+    modes(h),
+    el(
+      'div',
+      'options',
+      tile('cards', ICON.cards, t('title.cards'), t(s.cards ? 'title.cards_on' : 'title.cards_off'), s.cards, cardsSlip),
+      tile('season', SEASON_ICON[season], t('season.label'), t(`season.${season}`), s.season !== 'next', seasonSlip),
+      tile('city', ICON.city, t('over.city'), s.city || t('title.city_new'), s.city !== '', citySlip),
+    ),
+  ];
 }
 
 /** Every button of this page sounds the same. */

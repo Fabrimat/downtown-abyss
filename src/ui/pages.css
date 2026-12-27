@@ -64,7 +64,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The binder fills the screen, so that its slip lies at the lower edge also with few cards. */
+/* The binder fills the screen, so that its slip lies at the lower edge also with few cards. A row that
+   is `auto` would be as high as the least height of the slip, and cut off what stands in it. */
 .binder {
   grid-auto-rows: max-content;
   /* What gets the focus stops above the slip. */
@@ -74,16 +75,16 @@
 .permits-page,
 .mutations-page,
 .looks-page {
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: max-content max-content minmax(max-content, 1fr) max-content;
 }
 
 .looks-page {
-  grid-template-rows: auto 1fr auto;
+  grid-template-rows: max-content minmax(max-content, 1fr) max-content;
 }
 
 /* A word for whoever has not found any yet, above the tabs. */
 .mutations-page:has(> .aside) {
-  grid-template-rows: auto auto auto 1fr auto;
+  grid-template-rows: max-content max-content max-content minmax(max-content, 1fr) max-content;
 }
 
 .tab-page {
@@ -144,12 +145,17 @@
 }
 
 .mode-tabs .tab {
-  flex: 1 1 8rem;
+  flex: 1 1 auto;
+  max-width: 100%;
   grid-template-columns: auto minmax(0, auto);
   align-items: center;
   justify-content: center;
   gap: var(--gap-2);
   background: var(--manila-deep);
+}
+
+.mode-tabs .tab b {
+  overflow-wrap: anywhere;
 }
 
 .mode-tabs .tab[aria-selected='true'] {
@@ -570,7 +576,6 @@
   background: var(--ink);
 }
 
-.sheet select,
 .sheet input[type='text'] {
   border-radius: var(--corner);
   background: var(--sheet);
@@ -582,15 +587,15 @@
   .mutations-page,
   .looks-page {
     grid-template-columns: minmax(0, 40rem) minmax(11rem, 17rem);
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: max-content max-content minmax(max-content, 1fr);
   }
 
   .looks-page {
-    grid-template-rows: auto 1fr;
+    grid-template-rows: max-content minmax(max-content, 1fr);
   }
 
   .mutations-page:has(> .aside) {
-    grid-template-rows: auto auto auto 1fr;
+    grid-template-rows: max-content max-content max-content minmax(max-content, 1fr);
   }
 
   .binder {

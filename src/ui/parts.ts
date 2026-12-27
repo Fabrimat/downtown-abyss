@@ -103,12 +103,15 @@ export function tile(sign: string, name: string, on: boolean, say: (on: boolean)
 export interface Option<T extends string> {
   value: T;
   name: string;
-  sign: string;
+  /** Without one the name is shown. */
+  sign?: string;
+  /** The language of the name, when it is another one. */
+  lang?: string;
 }
 
 let groups = 0;
 
-/** One out of a few, each of them a sign. Real radio buttons, so that the arrow keys work. */
+/** One out of a few, side by side, as signs or as words. Real radio buttons, so that the arrow keys work. */
 export function choice<T extends string>(name: string, options: readonly Option<T>[], value: T, change: (value: T) => void): HTMLElement {
   const group = `choice-${++groups}`;
   const row = el('div', 'choice');
@@ -122,12 +125,49 @@ export function choice<T extends string>(name: string, options: readonly Option<
     i.checked = o.value === value;
     i.setAttribute('aria-label', o.name);
     i.addEventListener('change', () => change(o.value));
-    const l = el('label', '', i, icon(o.sign));
-    l.title = o.name;
+    const l = el('label', o.sign ? '' : 'word', i, o.sign ? icon(o.sign) : o.name);
+    if (o.sign) l.title = o.name;
+    if (o.lang) l.lang = o.lang;
     row.append(l);
   }
   return row;
 }
+
+export interface Card<T extends string> extends Option<T> {
+  note?: string;
+  cls?: string;
+}
+
+/** Large cards, one of them stamped. The arrows only move the focus: a tap, Enter or the space bar chooses, and that may close the page. */
+export function stampCards<T extends string>(name: string, cards: readonly Card<T>[], value: T | null, choose: (value: T) => void): HTMLElement {
+  const row = el('div', 'stamp-cards');
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', name);
+  const at = Math.max(0, cards.findIndex((c) => c.value === value));
+  const all = cards.map((c, k) => {
+    const b = el('button', `stamp-card ${c.cls ?? ''}`.trim(), c.sign ? el('span', 'seal', icon(c.sign)) : null, el('b', '', c.name), c.note ? el('small', '', c.note) : null);
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(c.value === value));
+    b.tabIndex = k === at ? 0 : -1;
+    if (k === at) b.dataset['focus'] = '';
+    return press(b, () => choose(c.value));
+  });
+  row.append(...all);
+  row.addEventListener('keydown', (e) => {
+    const from = all.indexOf(document.activeElement as HTMLButtonElement);
+    const to = { ArrowRight: from + 1, ArrowDown: from + 1, ArrowLeft: from - 1, ArrowUp: from - 1, Home: 0, End: all.length - 1 }[e.key];
+    if (to === undefined || from < 0) return;
+    e.preventDefault();
+    const next = all[(to + all.length) % all.length]!;
+    for (const b of all) b.tabIndex = b === next ? 0 : -1;
+    next.focus();
+  });
+  return row;
+}
+
+/** Fills the line of a slider up to its handle. After every change of its value or its ends. */
+export const fill = (i: HTMLInputElement): void => i.style.setProperty('--share', String((Number(i.value) - Number(i.min)) / (Number(i.max) - Number(i.min) || 1)));
 
 export interface Tab<T extends string> {
   id: T;

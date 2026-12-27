@@ -192,6 +192,28 @@
   line-height: 1.2;
 }
 
+/* The best run stands beside the name, so that the line below has the whole width. */
+.modes .mode {
+  row-gap: 0;
+}
+
+.modes .tick {
+  grid-row: 1 / span 2;
+}
+
+.modes .words {
+  display: contents;
+}
+
+.modes .words b {
+  align-self: end;
+}
+
+.modes .words small {
+  grid-column: 2 / -1;
+  align-self: start;
+}
+
 /* No word alone on the last line. */
 .paper .words small {
   text-wrap: balance;
@@ -207,27 +229,28 @@
 }
 
 .modes .best {
-  max-width: 6rem;
+  grid-row: 1;
+  grid-column: 3;
+  align-self: end;
   font-weight: var(--strong);
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 /* Too narrow for words and figures side by side. */
-@container (max-width: 17rem) {
+@container (max-width: 18.5rem) {
   .modes .mode {
     grid-template-columns: auto minmax(0, 1fr);
-    row-gap: 0;
     padding-block: var(--gap-1);
   }
 
   .modes .tick {
-    grid-row: 1 / span 2;
+    grid-row: 1 / span 3;
   }
 
   .modes .best {
+    grid-row: 3;
     grid-column: 2;
-    max-width: none;
     text-align: left;
   }
 }
@@ -278,22 +301,6 @@
 .options .set small {
   border-style: solid;
   background: var(--yellow);
-}
-
-/* The list of the device is there, but only the tile can be seen. */
-.pick select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-
-.pick:has(:focus-visible) {
-  outline: 3px solid var(--ink);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
 
 /* The signature. It stays in reach when the form is longer than the screen. */
@@ -413,6 +420,104 @@
 .ask h2 svg {
   max-width: 100%;
   height: 1.75rem;
+}
+
+.ask-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-3);
+}
+
+.picker .ask {
+  overflow: auto;
+  max-height: 100%;
+}
+
+.picker .seasons {
+  width: min(100%, 36rem);
+}
+
+.seasons .stamp-cards {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.stamp-card:not([aria-checked='true']) .seal {
+  border-style: solid;
+}
+
+.in-next .seal {
+  background: var(--manila);
+}
+
+.in-spring .seal {
+  background: var(--pink);
+}
+
+.in-summer .seal {
+  background: var(--yellow);
+}
+
+.in-autumn .seal {
+  background: var(--hazard);
+}
+
+.in-winter .seal {
+  background: var(--ledger-deep);
+}
+
+.with-cards .stamp-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
+.cities .stamp-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.typed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--gap-1) var(--gap-2);
+}
+
+.typed label {
+  grid-column: 1 / -1;
+  font-weight: var(--strong);
+}
+
+/* In the hand: up from below, as wide as the phone. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .dialog.picker {
+    align-items: end;
+    padding-inline: 0;
+    padding-bottom: 0;
+  }
+
+  .picker .ask {
+    width: 100%;
+    padding-bottom: calc(var(--gap-4) + env(safe-area-inset-bottom));
+    border-radius: 0.6rem 0.6rem 0 0;
+    animation: comes-up var(--calm-in) var(--ease);
+  }
+
+  /* Five in a row would be too small to tell apart: the one that goes round has a line of its own. */
+  .seasons .stamp-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .seasons .in-next {
+    grid-column: 1 / -1;
+  }
+}
+
+:root.calm .picker .ask {
+  animation: none;
+}
+
+@keyframes comes-up {
+  from {
+    transform: translateY(100%);
+  }
 }
 
 .ask input[type='text'] {
@@ -548,8 +653,7 @@
     padding-block: var(--gap-1);
   }
 
-  .paper .options .icon,
-  .paper .options .sign {
+  .paper .options .icon {
     display: none;
   }
 

@@ -13,6 +13,8 @@ import type { Shelf } from './shelf';
 export const SAVE_KEY = 'downtown-abyss';
 export const SAVE_VERSION = 1;
 export const MAX_RECORDS = 5;
+/** How many names of cities are remembered. */
+export const CITIES = 4;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /** Goes up when the same city name starts to build a different city. */
@@ -41,6 +43,8 @@ export interface Settings {
   /** Season of the next run: the one after the last, or always the same. */
   season: 'next' | Season;
   city: string;
+  /** Names used last, the latest first. */
+  cities: string[];
   /** Empty for the language of the device. Nothing else in here depends on it. */
   lang: Lang | '';
 }
@@ -76,7 +80,9 @@ export interface Save {
   version: number;
   settings: Settings;
   modes: Record<ModeId, Results>;
-  /** Of all modes together, for permits and looks. Size and days only count with hunger. */
+  /** The totals from before there were modes have been divided among them, see `divide`. */
+  divided: true;
+  /** Of all modes together, for permits and looks. Size and days only count with hunger: `together` in modes.ts is what can be shown. */
   totals: Totals;
   /** The run in progress when the page was last hidden. It counts if nobody comes back to it. */
   open: RunSummary | null;
@@ -124,8 +130,9 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
+    divided: true,
     totals: noTotals(),
     open: null,
     look: LOOKS[0]!.id,
@@ -167,16 +174,69 @@ function parseTotals(v: unknown): Totals {
   return out;
 }
 
+/** Raises the sums of a mode to what its own list proves. */
+export function atLeast({ records, totals }: Results): Results {
+  totals.runs = Math.max(totals.runs, records.length);
+  totals.time = Math.max(totals.time, timeOf(records));
+  totals.bestRadius = Math.max(totals.bestRadius, ...records.map((r) => r.radius));
+  return { records, totals };
+}
+
+/** Seconds that a run with hunger lasts at most when it has eaten nothing, also where there is no food. Such runs are in no list. */
+export const BITELESS = 100;
+
+const timeOf = (records: readonly RunRecord[]): number => records.reduce((sum, r) => sum + r.time, 0);
+
 /**
- * Before there were modes, runs without hunger had their own list of records, so those can be told
- * apart. The totals were one sum: they stay with the normal mode, and the other one starts from zero.
+ * Before there were modes, runs without hunger only had their own list of records, and the totals
+ * were one sum. The first version with modes gave all of that sum to the normal mode, and can have
+ * been played since. This puts it right, once: `divided` says that it has been done.
+ *
+ * - If only one mode has runs, everything is its own.
+ * - A list that is not full has never been cut: it holds every run with points. So all other runs
+ *   and their time belong to the other mode.
+ * - What was eaten in which mode nobody knows then. It is only in the sum, see `split` in modes.ts.
+ *
+ * The sum itself stays as it is: permits and looks are counted from it.
  */
-function parseModes(data: Loose): Record<ModeId, Results> {
-  const modes = data['modes'] === undefined ? { hungry: { records: data['records'], totals: data['totals'] }, sated: { records: data['relaxed'] } } : obj(data['modes']);
-  return perMode((id) => {
-    const m = obj((modes as Loose)[id]);
+function divide({ hungry, sated }: Record<ModeId, Results>, sum: Totals): void {
+  if (sated.records.length === 0) return;
+  const [was, own] = [hungry.totals, sated.totals];
+  const whole = (of: Results): boolean => of.records.length < MAX_RECORDS;
+  // Without hunger the list proves more than was counted. Sums of the same numbers in another order can differ a little.
+  const short = own.runs < sated.records.length || own.time < timeOf(sated.records) - 1 || own.bestRadius < Math.max(...sated.records.map((r) => r.radius)) - 0.001;
+  // With hunger more was counted than its runs can have been.
+  const others = was.runs - hungry.records.length;
+  const over = whole(hungry) && was.time - timeOf(hungry.records) > Math.max(0, others) * BITELESS + 1;
+  if (hungry.records.length === 0) {
+    if (!short && !over && was.meals === 0 && CATEGORIES.every((c) => was.swallowed[c] === 0)) return;
+    for (const k of ['runs', 'time', 'meals', 'downs', 'corks'] as const) own[k] += was[k];
+    for (const c of CATEGORIES) own.swallowed[c] += was.swallowed[c];
+    hungry.totals = noTotals();
+    return;
+  }
+  if (!short && !over) return;
+  // Its size and days were always counted with hunger only.
+  hungry.totals = { ...noTotals(), bestRadius: was.bestRadius, bestDay: was.bestDay };
+  atLeast(hungry);
+  atLeast(sated);
+  const rest = (to: Totals, from: Totals): void => {
+    to.runs = Math.max(to.runs, sum.runs - from.runs);
+    to.time = Math.max(to.time, sum.time - from.time);
+  };
+  if (whole(hungry)) rest(sated.totals, hungry.totals);
+  else if (whole(sated)) rest(hungry.totals, sated.totals);
+}
+
+function parseModes(data: Loose, sum: Totals): Record<ModeId, Results> {
+  const from = data['modes'] === undefined ? { hungry: { records: data['records'], totals: data['totals'] }, sated: { records: data['relaxed'] } } : obj(data['modes']);
+  const modes = perMode((id) => {
+    const m = obj((from as Loose)[id]);
     return { records: parseRecords(m['records']), totals: parseTotals(m['totals']) };
   });
+  if (data['divided'] !== true) divide(modes, sum);
+  for (const id of MODE_IDS) atLeast(modes[id]);
+  return modes;
 }
 
 function parseOpen(v: unknown): RunSummary | null {
@@ -219,10 +279,11 @@ export function parseSave(raw: string | null): Save {
     cards: bool(s['cards'], d.settings.cards),
     season: oneOf(s['season'], ['next', ...SEASONS], 'next'),
     city: text(s['city'], 24),
+    cities: Array.isArray(s['cities']) ? [...new Set(s['cities'].map((c) => text(c, 24)))].filter((c) => c !== '').slice(0, CITIES) : [],
     lang: oneOf(s['lang'], ['', ...LANGS], ''),
   };
-  d.modes = parseModes(data);
   d.totals = parseTotals(data['totals']);
+  d.modes = parseModes(data, d.totals);
   d.open = parseOpen(data['open']);
   d.permits = parseIssued(data['permits']);
   d.feats = parseFeats(data['feats']);

@@ -37,6 +37,7 @@ import { CityMap, type Goal } from './ui/map';
 import { stepNote, type Hand } from './ui/steps';
 import { areaNews, epitaph, news, seasonNews } from './ui/texts';
 import { Ui } from './ui/ui';
+import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
 
@@ -94,7 +95,7 @@ async function begin(): Promise<void> {
 async function boot(): Promise<void> {
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
-  const log = new PictureLog(siteStorage());
+  const log = new PictureLog(tools?.storage ?? siteStorage());
   const fail = async (reason: string): Promise<void> => {
     await begin();
     app.append(noPicture(troubleOf('WebGL2RenderingContext' in window, log.drawn), phone, reason));
@@ -485,6 +486,8 @@ async function boot(): Promise<void> {
     return city ? seedOfCity(city) : (Math.random() * 0x7fffffff) | 0;
   };
 
+  /** The play view has been drawn once. */
+  let warmed = false;
   /** The city behind the title. When it has to begin again, whatever page is open stays open. */
   const attract = (again = false): void => {
     mode = 'title';
@@ -498,8 +501,15 @@ async function boot(): Promise<void> {
     ui.showHud(false);
     sound.run(false);
     if (!again) ui.title();
+    // Once the title itself is there and somebody is reading it.
+    if (!warmed) setTimeout(() => {
+      if (mode !== 'title' || document.hidden) return;
+      warmed = true;
+      ui.warm();
+    }, 1500);
     // Nothing to lose here: the moment for a new version.
     updater.settle();
+    tools?.home();
   };
 
   /** The page is on its way out: it needs no picture any more and writes nothing that is old. */
@@ -532,7 +542,7 @@ async function boot(): Promise<void> {
       left = null;
       shelf.remove(RUN_KEY);
       settle(save);
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart() });
+      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -557,6 +567,7 @@ async function boot(): Promise<void> {
       },
       from?.books,
     );
+    if (tools?.marked) ledger = null;
     view.orbit = 0;
     view.seat = null;
     view.marksOn = save.settings.marks;
@@ -659,7 +670,7 @@ async function boot(): Promise<void> {
     ledger = null;
     coach = null;
     save.open = left = null;
-    const { rank } = recordRun(save, run);
+    const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
@@ -688,8 +699,8 @@ async function boot(): Promise<void> {
   }
 
   const updater = new Updater({
-    // Not while somebody is typing the name of a city.
-    safe: () => (mode === 'title' && !(document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text')) || (mode === 'over' && document.hidden),
+    // Not while a slip of the title is open: a name that was typed there is only taken over at the end.
+    safe: () => (mode === 'title' && !document.querySelector('.picker') && !(document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text')) || (mode === 'over' && document.hidden),
     offer: () => ui.offerUpdate(),
   });
   document.addEventListener('focusout', () => setTimeout(() => updater.settle()));
@@ -1045,8 +1056,9 @@ async function boot(): Promise<void> {
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
     const t0 = performance.now();
-    const dt = clamp(real, 0.001, 0.05);
-    step(dt);
+    let dt = clamp(real, 0.001, 0.05);
+    if (tools) dt = tools.run(dt, step);
+    else step(dt);
     game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
@@ -1074,6 +1086,27 @@ async function boot(): Promise<void> {
       game.lens.wish = distance();
     }
   };
+
+  tools?.attach({
+    app,
+    view,
+    save,
+    get game() {
+      return game;
+    },
+    get mode() {
+      return mode;
+    },
+    get city() {
+      return city;
+    },
+    start: () => start(),
+    keep,
+    unbook: () => {
+      ledger = null;
+    },
+    refit: applySettings,
+  });
 
   view.setLook(lookById(save.look));
   attract();
@@ -1143,4 +1176,4 @@ async function boot(): Promise<void> {
   if (!params.has('nosw')) updater.start();
 }
 
-void boot();
+launch(boot);

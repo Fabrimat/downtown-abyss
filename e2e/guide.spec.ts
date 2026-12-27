@@ -92,7 +92,7 @@ for (const [name, size, big] of [
     const box = (await out.boundingBox())!;
     expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
     await out.tap();
-    expect(await page.evaluate(() => (window as never as Win).skipped)).toBe(1);
+    await expect.poll(() => page.evaluate(() => (window as never as Win).skipped)).toBe(1);
     await expect(slip).toBeHidden();
     // On the page with the cards it stands above them.
     await page.evaluate(() => {

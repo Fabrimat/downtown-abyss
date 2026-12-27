@@ -238,7 +238,7 @@ for (const [mode, size, bigText] of [
     await page.goto('./?debug&nosw&fixed&seed=7&mass=300');
     const shot = (name: string): Promise<Buffer> => page.screenshot({ path: `shots/cards-${mode}-${name}.png` });
     await shot('title');
-    await page.getByRole('button', { name: t('page.mutations'), exact: true }).click();
+    await page.locator('.files .dossier', { hasText: t('page.mutations') }).click();
     await shot('collection');
     await page.locator('.screen').evaluate((s) => s.scrollTo(0, 1e6));
     await shot('collection-end');

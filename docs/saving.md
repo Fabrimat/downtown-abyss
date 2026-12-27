@@ -40,14 +40,22 @@ Before there were modes, hunger could be switched off (`settings.hunger`, and `r
 | Hunger switched off | the mode without hunger is chosen |
 | `records` | best runs of the normal mode |
 | `relaxed` | best runs of the mode without hunger |
-| `totals` | stay as they are, and are the first totals of the normal mode: runs with and without hunger were added up in them and cannot be told apart. The other mode counts from zero |
+| `totals` | stay as they are. If only one of the two lists has runs, they are the totals of that mode as well |
 | A run in progress | keeps the rules it had |
+
+With runs in both lists the old totals are divided as far as the lists prove it. A list with less than five runs has never been cut, so it holds every run with points, and all other runs with their time go to the other mode. A run without any points goes there as well, because no list has it. With two full lists each mode has as many runs and as much time as its own list. What was eaten in which mode nobody knows: it is only in `totals`. `split()` in `src/modes.ts` gives that as null, and the page shows a dash instead of a zero.
+
+The first version with modes gave all of the old totals to the normal mode. `divide()` in `src/save.ts` notices when the save is read, and puts it right: the list of a mode proves more than was counted for it, or more was counted than a list that is not full can stand for. `divided` in the save says that this is done, so it happens once.
+
+It can miss that once runs without hunger that were played with that first version have replaced all the older ones in their list: always if the other list is full as well, and otherwise if the older runs were very short. Then the old totals stay with the normal mode. The sum of all modes is right in any case, and so are permits and looks.
+
+`totals` has size and days with hunger only, because looks are earned with them. `together()` is what the page shows: at least the widest hole of any list.
 
 An older version of the game does not know `modes`. If it is opened on the same address after a newer one, it finds no best runs, and writes the save without them.
 
 ## What has been explained
 
-`learned` in the save has a number for each step of the tutorial (`src/guide.ts`): how often it was shown, or 9 when it is learned. A save from before there was one, with a run in it, knows everything. "Forget everything" leaves it alone, because the controls are not progress; showing the tutorial again empties it. A kept run does not remember that it was gentle: the guide decides that anew.
+`learned` in the save has a number for each step of the tutorial (`src/guide.ts`): how often it was shown, or 9 when it is learned. A save from before there was one, with a run in it, knows everything. "Delete all progress" leaves it alone, because the controls are not progress; showing the tutorial again empties it. A kept run does not remember that it was gentle: the guide decides that anew.
 
 ## Every run counts once
 
