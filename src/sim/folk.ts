@@ -14,7 +14,7 @@ export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
 export type Aid = (typeof AIDS)[number];
 
 /** Everything that somebody can hold, by the way it is held. An object only carries the number. */
-export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod'] as const;
+export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink'] as const;
 export type Held = (typeof HELD)[number];
 
 const numbers = <T extends string>(names: readonly T[]): Readonly<Record<T, number>> => Object.fromEntries(names.map((n, i) => [n, i])) as Record<T, number>;
@@ -42,6 +42,19 @@ const DROPS: Readonly<Partial<Record<Held, ArchKey>>> = {
   broom: 'tool',
   hoe: 'tool',
   rod: 'tool',
+  pizza: 'pizza',
+  pizzabox: 'pizzabox',
+  hamburger: 'hamburger',
+  hotdog: 'hotdog',
+  chips: 'chips',
+  kebab: 'kebab',
+  sandwich: 'sandwich',
+  doughnut: 'doughnut',
+  croissant: 'croissant',
+  apple: 'apple',
+  noodles: 'noodles',
+  popcorn: 'popcorn',
+  drink: 'drink',
 };
 export const dropOf = (held: number): ArchKey | undefined => DROPS[HELD[held]!];
 
@@ -124,7 +137,7 @@ export const ROUGH: ReadonlySet<Area> = new Set<Area>(['fields', 'mountain', 'fo
 /** Metres up per metre: no wheelchair is left standing on a steeper bank. */
 export const STEEP = 0.1;
 /** What can be held on a lap. Bags and cases would hang into the wheels. */
-const LAP: ReadonlySet<Held> = new Set<Held>(['phone', 'call', 'film', 'coffee', 'newspaper', 'flowers', 'balloon', 'icecream', 'camera', 'parcel', 'rod']);
+const LAP: ReadonlySet<Held> = new Set<Held>(['phone', 'call', 'film', 'coffee', 'newspaper', 'flowers', 'balloon', 'icecream', 'camera', 'parcel', 'rod', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink']);
 
 /** The same number is always as old. Jobs are for grown-ups of any age. */
 export function ageOf(seed: number, role: Role, aid: Aid): Age {

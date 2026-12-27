@@ -122,7 +122,7 @@ function lay(o: Obj, land: Terrain): Bed {
 const LEVEL: Terrain = new Level(0);
 
 /** What people drop. */
-const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase']);
+const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink']);
 
 /** All instances of one archetype: one draw call. */
 class Pool {

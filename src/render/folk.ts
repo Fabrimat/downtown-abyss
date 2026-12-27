@@ -57,9 +57,12 @@ interface Rest {
   at: Vec;
 }
 
+/** What stays the right way up on the ground: on its side it would be hard to tell what it is. */
+const LEVEL: ReadonlySet<Habit['item']> = new Set<Habit['item']>(['pizza', 'pizzabox', 'hamburger', 'sandwich', 'doughnut', 'croissant', 'hotdog']);
+
 /** How each thing lies on the ground: flat, with its grip somewhere beside it. */
 const resting = new Map<string, Rest>();
-function rest(item: Habit['item']): Rest {
+export function rest(item: Habit['item']): Rest {
   let r = resting.get(item);
   if (r) return r;
   const { data } = make(PIECES.item[item], false);
@@ -74,8 +77,8 @@ function rest(item: Habit['item']): Rest {
   const size = lo.map((v, k) => hi[k]! - v);
   const mid: Vec = [(lo[0]! + hi[0]!) / 2, (lo[1]! + hi[1]!) / 2, (lo[2]! + hi[2]!) / 2];
   // The thinnest side goes down.
-  const flat = size[0]! < size[2]! ? 0 : 2;
-  const turn = flat === 0 ? euler(0, 0, Math.PI / 2) : euler(Math.PI / 2);
+  const flat = LEVEL.has(item) ? 1 : size[0]! < size[2]! ? 0 : 2;
+  const turn = flat === 0 ? euler(0, 0, Math.PI / 2) : flat === 2 ? euler(Math.PI / 2) : euler(0);
   const c = rotate(turn, mid);
   r = { turn, at: [-c[0], -c[1] + size[flat]! / 2, -c[2]] };
   resting.set(item, r);
@@ -332,7 +335,7 @@ export class Folk {
         return motion.play(goes ? 'back' : 'stand', goes ? 'none' : (tied ?? 'shock'));
       case Act.Flee:
         clip = p.pace > slow * 0.9 || goes ? 'flee' : 'stand';
-        return motion.play(clip, tied ?? (habit && habit.hold !== 'sip' && habit.hold !== 'lick' && habit.hold !== 'read' ? this.manner(habit, false) : p.nerve < 0.4 && !this.calm ? 'panic' : 'none'));
+        return motion.play(clip, tied ?? (habit && habit.hold !== 'sip' && habit.hold !== 'lick' && habit.hold !== 'bite' && habit.hold !== 'read' ? this.manner(habit, false) : p.nerve < 0.4 && !this.calm ? 'panic' : 'none'));
       default:
     }
     if (goes) clip = p.pace > slow ? 'jog' : look.gait === 'jog' ? 'walk' : look.gait;
@@ -401,6 +404,9 @@ export class Folk {
       case 'read':
       case 'photo':
         return busy ? h.hold : (h.idle ?? 'none');
+      // With little motion food is only held.
+      case 'bite':
+        return this.calm ? 'snack' : 'bite';
       default:
         return h.hold;
     }

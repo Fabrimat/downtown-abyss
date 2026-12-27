@@ -749,6 +749,9 @@ export const CLIPS = {
   carry2: body(1, 1, () => gesture([0, 0.8, 0.8], { armL: swing(1, 0.03, 0.17, 0.06), armR: swing(-1, 0.03, 0.17, 0.06) })),
   sip: body(32, 7, (t) => taste(t, 0.55, 0.78, 0.6)),
   lick: body(32, 3.2, (t) => taste(t, 0.35, 0.75, 0.54)),
+  /** Food: a bite now and then, and in between it waits in front of the chest. */
+  bite: body(40, 4.5, (t) => taste(t, 0.62, 0.8, 0.6)),
+  snack: body(1, 1, () => taste(0, 0.62, 0.8, 0.6)),
   brolly: body(1, 1, () => gesture([0, 0, 1], { armR: reach(-0.13, 0.25, 0.23, -0.8, -1, -0.2), holdR: [0.02, 0, 0] })),
   read: body(24, 6, (t) => gesture([0.9, 1, 1], { head: [0.36, 0.14 * wave(t), 0], armR: reach(-0.2, 0.27, 0.32), armL: reach(0.2, 0.27, 0.32), holdR: [0.45, 0, 0] })),
   bouquet: body(16, 4, (t) => gesture([0.3, 0, 1], { head: [0.12, 0, 0], armR: reach(-0.08, 0.24, 0.29, -0.8, -0.9, 0), holdR: [0.35, 0, 0.08 * wave(t)] })),

@@ -99,7 +99,9 @@ Who somebody is, is a few numbers on their object, written once and kept for as 
 
 What walkers do between two corners (stopping for a chat, a shop window or the phone, a look at the hole from a safe distance, a helping hand) takes its luck from a generator of its own, `whim`. The rest of the city must not change because somebody waved. All of that ends at once when the hole comes close, and running away is as fast as ever.
 
-Some let go of what they hold when they run, and everybody does who falls or is hit. The thing leaves the hand as a small object of its own that can be eaten. There are never more than `DROPPED` of them, and what is too small to be seen beside the hole stays in the hand.
+Some have food in their hands. `food.ts` has one table of what each kind of place sells and one of when it is eaten, and `serve()` hands it out after `cast()`: often beside a counter or a table, now and then elsewhere, and never to somebody with both hands full or at work. It has a number of its own, so it goes with nothing that somebody looks like. A new kind of place, such as a shop, only has to name its menu.
+
+Whoever is frightened lets their food fall. Of the others some let go of what they hold when they run, and everybody does who falls or is hit. The thing leaves the hand as a small object of its own that can be eaten. There are never more than `DROPPED` of them, and what is too small to be seen beside the hole stays in the hand.
 
 A train follows a path of lines, and every vehicle is a distance along it. At a junction it picks a way by its own number, so it always decides the same. All switches of a junction are one zone that belongs to one train at a time, and it only enters if there is room for all of it on the other side. Large stations work the same way: the switches at each end are zones, and a train takes the entry together with a free track. The signals show exactly this: green for the train that holds what comes next, red for everybody else. Without its lamp a switch cannot be set, and trains go straight on.
 

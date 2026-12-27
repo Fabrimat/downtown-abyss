@@ -59,6 +59,7 @@ for (const [name, query, width, height] of [
   ['people/hats-more', 'scene=hats&level=ultra&rows=5,6,7,8&fov=4.2', 2000, 900],
   ['people/wheels', 'scene=wheels&level=ultra', 1600, 1000],
   ['people/shapes', 'scene=shapes&level=ultra', 1600, 900],
+  ['people/food', 'scene=food&level=ultra', 1600, 1200],
 ] as const) {
   test(name, async ({ page }) => {
     const errors = await open(page, query, width, height);
@@ -73,6 +74,16 @@ test('people-game-view', async ({ browser }) => {
   const errors = await open(page, `scene=game&${process.env['WHERE'] ?? 'crowd=130&within=20&at=20,185'}`, 390, 844);
   await page.evaluate((n) => (window as never as Hook).lab.shoot(n, 1 / 30), Number(process.env['STEPS'] ?? 8));
   await page.screenshot({ path: 'shots/people-game-view.png' });
+  expect(errors).toEqual([]);
+  await context.close();
+});
+
+test('people-market', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  const errors = await open(page, `scene=market&${process.env['WHERE'] ?? 'seed=7'}`, 390, 844);
+  await page.evaluate((n) => (window as never as Hook).lab.shoot(n, 1 / 30), Number(process.env['STEPS'] ?? 20));
+  await page.screenshot({ path: 'shots/people/market.png' });
   expect(errors).toEqual([]);
   await context.close();
 });
