@@ -204,8 +204,21 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.locator('.chart').tap();
       await expect(page.locator('.map')).toBeVisible();
       await look('map');
-      await page.touchscreen.tap(width * 0.3, height * 0.3);
-      // A slow machine hands the tap over late. If the legend is open by then, the tap only closes it.
+      // Where the buttons are depends on how many lines the text of the card takes with the letters of this system.
+      const free = await page.evaluate(() => {
+        const paper = document.querySelector('.map canvas')!;
+        const [w, h] = [innerWidth, innerHeight];
+        for (let y = 12; y < h; y += 8) {
+          for (let x = 24; x < w - 24; x += 8) {
+            // Whoever points at the hole in the middle is not going anywhere.
+            if (Math.hypot(x - w / 2, y - h / 2) < 70) continue;
+            if ([[0, 0], [-12, 0], [12, 0], [0, -10], [0, 10]].every(([i, j]) => document.elementFromPoint(x + i!, y + j!) === paper)) return { x, y };
+          }
+        }
+        return null;
+      });
+      expect(free, 'a free place on the map').not.toBeNull();
+      await page.touchscreen.tap(free!.x, free!.y);
       await expect(page.locator('.map-go')).toBeVisible();
       await look('map-course');
       await page.locator('.map-key').dispatchEvent('click');

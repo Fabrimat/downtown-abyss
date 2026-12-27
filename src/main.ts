@@ -1,6 +1,8 @@
 import './ui/tokens.css';
 import './ui/style.css';
 import './ui/parts.css';
+import './ui/hud.css';
+import './ui/folder.css';
 import './ui/pages.css';
 import './ui/title.css';
 import './ui/slips.css';
@@ -588,7 +590,7 @@ async function boot(): Promise<void> {
     if (mode !== 'play' || game.choice || game.over) return;
     pause();
     sound.play('paper');
-    ui.department(game.attentionLevel, game.crews.air);
+    ui.department(game);
   };
 
   /** The run stands still while the map is open. */
@@ -994,7 +996,7 @@ async function boot(): Promise<void> {
     game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
-    ui.dim(mode === 'title' ? game.night : 0);
+    ui.dim(game.night);
     if (frames === 60) log.worked();
     if (mode === 'play') {
       log.played(dt);
@@ -1037,6 +1039,7 @@ async function boot(): Promise<void> {
           return mode;
         },
         view,
+        ui,
         sound,
         chart,
         get goal() {

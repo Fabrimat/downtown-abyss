@@ -74,7 +74,8 @@ export function stampRow(signs: readonly string[]): { el: HTMLElement; set(stamp
         p.classList.toggle('on', k < stamps);
         p.classList.toggle('next', k === stamps);
         // Not when the row is new: those have been there for a while.
-        p.classList.toggle('falls', last >= 0 && k >= last && k < stamps);
+        // Only when the number changes, or filling up the next one would cut the fall short.
+        if (stamps !== last) p.classList.toggle('falls', last >= 0 && k >= last && k < stamps);
       });
       all[stamps]?.style.setProperty('--near', `${Math.round(near * 20) * 5}%`);
       row.setAttribute('aria-label', name);
