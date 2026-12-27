@@ -532,14 +532,14 @@ test('a host that keeps handing out an old page causes one reload, not a loop',a
   let loads = 0;
   page.on('load', () => loads++);
   trouble = (p) => (p === '/version.json' ? 'beta' : undefined);
-  await page.goto(home);
+  await page.goto(home, { waitUntil: 'commit' });
   await page.waitForTimeout(4000);
   expect(loads).toBeLessThanOrEqual(2);
   expect(await running(page)).toBe(buildOf('alpha'));
   serve('beta');
   // Some time later.
   await page.evaluate(() => sessionStorage.clear());
-  await page.goto(home);
+  await page.goto(home, { waitUntil: 'commit' });
   await becomes(page, 'beta');
   await context.close();
 });
