@@ -87,7 +87,7 @@ const BURNING = 60;
 /** Sirens at the same time. */
 const MOST = 4;
 /** What always catches fire, and how likely other buildings of some size do. */
-const TINDER: ReadonlySet<ArchKey> = new Set<ArchKey>(['tank', 'factory', 'chimney', 'warehouse', 'barn', 'windmill', 'turbinehall', 'petrolstation']);
+const TINDER: ReadonlySet<ArchKey> = new Set<ArchKey>(['tank', 'factory', 'chimney', 'warehouse', 'barn', 'windmill', 'turbinehall', 'fuelroof']);
 const LUCK = 0.4;
 /** Smaller buildings only leave dust. */
 const LARGE = 3;

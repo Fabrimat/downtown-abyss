@@ -1121,9 +1121,9 @@ export class Game {
 
   /** The kitchen has sent something up: what it sold flies out and lands around the hole. */
   private serve(dish: Archetype, x: number, z: number, r: number): void {
-    const from = this.rng.range(0, 6.283);
+    const from = this.rng.range(0, TAU);
     for (let k = 0; k < 5; k++) {
-      const a = from + k * 1.257;
+      const a = from + k * (TAU / 5);
       const [dx, dz] = [Math.cos(a), Math.sin(a)];
       const o = this.world.spawn(dish, x + dx * (r + 0.6), z + dz * (r + 0.6), a, 1, 1, 1, 0xffffff, State.Still);
       if (!this.claim(o, dx * this.rng.range(2, 5), dz * this.rng.range(2, 5), null, 0, this.rng.range(7, 11))) this.world.destroy(o);

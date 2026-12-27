@@ -12,7 +12,6 @@ type Key = Extract<
   | 'grandstand' | 'goal' | 'floodlight' | 'football' | 'scoreboard'
   | 'crypt' | 'grave' | 'ghost'
   | 'hangar' | 'lightplane' | 'controltower' | 'windsock'
-  | 'petrolstation'
 >;
 
 const WHITE = 0xffffff;
@@ -329,16 +328,5 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
   windsock: (g) => {
     g.cyl(0, 0, 0, 0.09, 0.06, 4.9, 5, CREAM);
     for (let k = 0; k < 4; k++) g.roll(0.25 + k * 0.42, 4.6 - k * 0.06, 0, 0.34 - k * 0.05, 0.42, 7, k % 2 ? CREAM : 0xf2703a, 0, true);
-  },
-  petrolstation: (g) => {
-    // The shop at the back, pumps under a roof in front of it.
-    g.box(0, 0, -3.6, 11, 3.6, 4, CREAM).box(0, 3.6, -3.6, 11.4, 0.3, 4.4, WHITE, T).box(-1.4, 0.6, -1.56, 6.4, 2, 0.08, LIGHT, 0, LAMP).box(3.6, 0, -1.56, 1.3, 2.3, 0.08, GLASS);
-    g.box(0, 4.6, 2.2, 12.6, 0.8, 5.8, WHITE, T).box(0, 4.4, 2.2, 12.2, 0.2, 5.4, CREAM).box(0, 4.36, 2.2, 8, 0.05, 1.2, 0xfff5d8, 0, LAMP);
-    for (const s of [-1, 1]) {
-      g.box(s * 4, 0, 2.2, 0.4, 4.5, 0.4, STEEL).box(s * 2.6, 0, 2.2, 4.6, 0.2, 1.1, CONCRETE);
-      for (const x of [1.5, 3.1]) g.box(s * x, 0.2, 2.2, 0.75, 1.6, 0.6, WHITE, T).box(s * x, 1.2, 2.52, 0.5, 0.35, 0.04, LIGHT, 0, LAMP).box(s * x + 0.42, 0.7, 2.2, 0.1, 0.7, 0.3, DARK);
-    }
-    // A drop on the roof.
-    g.cyl(0, 5.4, 2.2, 0.8, 1.1, 0.6, 9, 0x2b2f3a).cyl(0, 6, 2.2, 1.1, 0, 1.9, 9, 0x2b2f3a);
   },
 };

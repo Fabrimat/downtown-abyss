@@ -1,42 +1,22 @@
-/** Which name a restaurant has over its door, and what flies out of the kitchen when one goes down. */
+/**
+ * Restaurants: which there are, which name is over the door and what flies out of the kitchen
+ * when one goes down. The names themselves are in src/lang.
+ */
 import { hash } from '../core/rng';
 import type { ArchKey } from './archetypes';
-import { NAMES } from './trades';
-
-/** Where the names of each kitchen are in src/lang. Some share them with the businesses of the same kind. */
-const SIGNS = {
-  pizzeria: 'signs.pizzeria',
-  bakery: 'signs.bakery',
-  cafe: 'signs.cafe',
-  gelateria: 'signs.gelateria',
-  burgerbar: 'signs.burgers',
-  kebabhouse: 'signs.kebab',
-  sushibar: 'signs.sushi',
-  noodlebar: 'signs.noodles',
-  taqueria: 'signs.tacos',
-  trattoria: 'signs.trattoria',
-  fishgrill: 'signs.fish',
-  brewery: 'kitchen.brewery',
-  inn: 'kitchen.inn',
-  farmshop: 'kitchen.farmshop',
-  diner: 'kitchen.diner',
-  beachbar: 'kitchen.beachbar',
-  cabin: 'kitchen.cabin',
-} as const satisfies Partial<Record<ArchKey, string>>;
-
-/** One name out of a list of them. */
-export interface Sign {
-  key: (typeof SIGNS)[keyof typeof SIGNS];
-  n: number;
-}
 
 /** Every kind of kitchen, in an order that never changes: a save remembers them by number. */
-export const KITCHENS: readonly ArchKey[] = ['pizzeria', 'bakery', 'cafe', 'gelateria', 'burgerbar', 'kebabhouse', 'sushibar', 'noodlebar', 'taqueria', 'trattoria', 'fishgrill', 'brewery', 'inn', 'farmshop', 'diner', 'beachbar', 'cabin'];
+export const KITCHENS = ['pizzeria', 'bakery', 'cafe', 'gelateria', 'burgerbar', 'kebabhouse', 'sushibar', 'noodlebar', 'taqueria', 'trattoria', 'fishgrill', 'brewery', 'inn', 'farmshop', 'diner', 'beachbar', 'cabin'] as const satisfies readonly ArchKey[];
+export type Kitchen = (typeof KITCHENS)[number];
+
+/** So many names each kind has. */
+export const EATERY_NAMES = 3;
+
+const IS: ReadonlySet<ArchKey> = new Set<ArchKey>(KITCHENS);
 
 /** The name over the door, always the same for the same place. Null for anything that is not a restaurant. */
-export function signOf(key: ArchKey, x: number, z: number): Sign | null {
-  if (!(key in SIGNS)) return null;
-  return { key: SIGNS[key as keyof typeof SIGNS], n: hash(Math.round(x), Math.round(z), 90) % NAMES };
+export function signOf(key: ArchKey, x: number, z: number): { kitchen: Kitchen; name: number } | null {
+  return IS.has(key) ? { kitchen: key as Kitchen, name: hash(Math.round(x), Math.round(z), 90) % EATERY_NAMES } : null;
 }
 
 /** What each kitchen sells. */

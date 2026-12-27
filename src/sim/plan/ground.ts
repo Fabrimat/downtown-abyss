@@ -287,10 +287,10 @@ export function paintBlock(g: Painter, b: Block, area: Area): void {
   }
 }
 
-/** Lanes, yards and lawns of a place that is laid out as a whole. */
-export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; over: boolean }[]): void {
+/** Lanes, car parks, squares and lawns of what is laid out as a whole. Call right after the block. */
+export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[]): void {
   g.deck = false;
-  for (const p of pads) g.piece(p.pts, p.over ? LAYER.yard : LAYER.river, p.surface, p.colour);
+  for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge][p.layer]!, p.surface, p.colour);
 }
 
 /** Is there a town around, with pavements, crossings and lights? */

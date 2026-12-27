@@ -28,7 +28,7 @@ const PLACES: Readonly<Partial<Record<ArchKey, readonly (readonly [number, numbe
 /** What people sit on. */
 export const SEATS: ReadonlySet<ArchKey> = new Set(Object.keys(PLACES) as ArchKey[]);
 /** Where people queue: how far in front of the middle, and to which side it is open. */
-const COUNTERS: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = { stall: [1.75, 0], kiosk: [1.85, 0], foodtruck: [1.95, Math.PI / 2] };
+const COUNTERS: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = { stall: [1.75, 0], kiosk: [1.85, 0], marketstall: [1.85, 0], icekiosk: [1.8, 0], flowerkiosk: [1.9, 0],foodtruck: [1.95, Math.PI / 2] };
 
 const luck = (seed: number, it: Item, salt: number): number => hash01(seed, Math.round(it.x * 4), Math.round(it.z * 4), 750 + salt);
 

@@ -127,7 +127,8 @@ describe('things of the season', () => {
             if (cx === far) expect(dress(rough.cut(cx, cz), rough, 'winter')).toEqual(all[3]);
             for (const it of all[3]!) {
               count++;
-              expect(it.arch.key).toBe('snowman');
+              // Under the trees there are snowmen, on squares and by kiosks the stalls of winter.
+              expect(['snowman', 'xmasstall', 'chestnuts']).toContain(it.arch.key);
               expect(Math.floor(it.x / CH)).toBe(cx);
               expect(Math.floor(it.z / CH)).toBe(cz);
               expect(land.surface(it.x, it.z)).toBeGreaterThan(-0.5);
@@ -145,9 +146,14 @@ describe('things of the season', () => {
     g.prepare();
     const things = (): string[] => [...g.world.chunks.values()].flatMap((c) => c.objs.slice(c.data.items.length).map((o) => o?.arch.key ?? 'eaten'));
     const before = things();
-    expect(new Set(before)).toEqual(new Set(['snowman']));
+    // Snowmen under the trees, stalls on the squares.
+    expect(before).toContain('snowman');
+    expect(before.filter((k) => !['snowman', 'xmasstall', 'chestnuts'].includes(k))).toEqual([]);
     g.setYear(yearOf('autumn'));
-    expect(things()).toEqual(before.map(() => 'leafpile'));
+    const after = things();
+    expect(after).toHaveLength(before.length);
+    expect(after).toContain('leafpile');
+    expect(after.filter((k) => !['leafpile', 'pumpkin', 'crate', 'bin'].includes(k))).toEqual([]);
     const some = [...g.world.chunks.values()].find((c) => c.objs.length > c.data.items.length)!;
     g.world.destroy(some.objs[some.data.items.length]!);
     g.setYear(yearOf('winter'));

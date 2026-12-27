@@ -2,7 +2,7 @@
 import type { ArchKey } from '../archetypes';
 import type { Item, Lot } from './fill';
 import type { Surface } from './ground';
-import { ROADS, type Block, type Line } from './net';
+import { ROADS, type Block, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
 
 /** A convex piece of ground with a colour of its own. */
@@ -10,8 +10,8 @@ export interface Pad {
   pts: Pts;
   surface: Surface;
   colour: number;
-  /** Lies on top of the other pads. */
-  over: boolean;
+  /** 0 is the yard itself, 1 lies on it, 2 is paint on top of that. */
+  layer: 0 | 1 | 2;
 }
 
 /** Metres between the places where the ground is looked at. */
@@ -23,7 +23,7 @@ export class Plot {
     /** Middle of the side towards the road. */
     private readonly x: number,
     private readonly z: number,
-    /** Along the road, and away from it. */
+    /** Along the road. */
     private readonly ux: number,
     private readonly uz: number,
     readonly wide: number,
@@ -44,26 +44,48 @@ export class Plot {
     return this.lot.out[this.lot.out.length - 1]!;
   }
 
-  /** A person, who needs hardly any room and may sit at a table. */
-  stand(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
+  /** The same without asking for room: under a roof, or somebody who needs hardly any. */
+  under(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, folk?: Item['folk']): void {
     const [x, z] = this.at(a, b);
-    this.lot.put('person', x, z, Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
-    this.lot.out[this.lot.out.length - 1]!.folk = folk;
+    this.lot.put(key, x, z, Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
+    if (folk) this.lot.out[this.lot.out.length - 1]!.folk = folk;
   }
 
-  pad(a0: number, a1: number, b0: number, b1: number, surface: Surface, colour: number, over = true): void {
-    this.lot.pads.push({ over, pts: [...this.at(a0, b0), ...this.at(a1, b0), ...this.at(a1, b1), ...this.at(a0, b1)], surface, colour });
+  /** A person, who may sit at a table. */
+  stand(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
+    this.under('person', a, b, fa, fb, tint, folk);
   }
 
-  /** Nothing grows on the plot. Only once everything stands. */
+  pad(a0: number, a1: number, b0: number, b1: number, surface: Surface, colour: number, layer: Pad['layer'] = 1): void {
+    this.lot.pads.push({ layer, pts: [...this.at(a0, b0), ...this.at(a1, b0), ...this.at(a1, b1), ...this.at(a0, b1)], surface, colour });
+  }
+
+  /** Nothing else is built or grows on the plot. Only once everything stands. */
   close(): void {
     const [x, z] = this.at(0, this.deep / 2);
     this.lot.boxes.push({ x, z, ux: this.ux, uz: this.uz, hw: this.wide / 2, hd: this.deep / 2 });
   }
 }
 
+/** A plot of this size beside one of the roads of a block, the main roads first, or null if there is none. */
+export function plot(l: Lot, wide: number, deep: number, only?: LineKind): Plot | null {
+  const sides = l.block.ring.filter((s) => ROADS[s.line.kind] && s.line.length >= wide * 0.8 && (!only || s.line.kind === only));
+  sides.sort((a, b) => Number(b.line.kind === 'link') - Number(a.line.kind === 'link') || b.line.length - a.line.length);
+  for (const { line, ahead } of sides) {
+    const pts = ahead ? line.pts : reversed(line.pts);
+    const inset = l.inset(line) + 0.4;
+    for (const t of [0.5, 0.38, 0.62, 0.26, 0.74]) {
+      const [x, z, dx, dz] = along(pts, line.length * t);
+      const [px, pz] = [x - dz * inset, z + dx * inset];
+      if (!open(l, px, pz, dx, dz, wide, deep) || !l.fits(px - (dz * deep) / 2, pz + (dx * deep) / 2, dx, dz, wide / 2, deep / 2, 0)) continue;
+      return new Plot(l, px, pz, dx, dz, wide, deep, inset - line.half);
+    }
+  }
+  return null;
+}
+
 /** The largest plot of the wanted shape along one of the roads of a block, or null if even the smallest does not fit. */
-export function plot(l: Lot, wide: number, deep: number, least: number): Plot | null {
+export function largest(l: Lot, wide: number, deep: number, least: number): Plot | null {
   let best: Plot | null = null;
   for (const s of l.block.ring) {
     const { line } = s;
@@ -101,6 +123,7 @@ export function seat(b: Block, limits: Limits, inset: (l: Line) => number, wide:
 
 type Limits = readonly { pts: Pts; keep: number }[];
 
+/** Is the ground there part of the block, and clear of everything around it? */
 function open(l: { block: Block; limits: Limits }, x: number, z: number, ux: number, uz: number, w: number, d: number): boolean {
   const n = Math.ceil(w / PROBE);
   const m = Math.ceil(d / PROBE);

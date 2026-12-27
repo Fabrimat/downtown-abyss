@@ -299,6 +299,7 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | How often a place is kept free, and how large | `ROOMS`, `ROOMY` in `face.ts` |
 | Colours and buildings of a district | `WALLS` and one function per district in `fill.ts` |
 | How often there is a quarter of restaurants or a camp site | `FOOD`, `CAMP` in `places.ts` |
+| How often there is a petrol station, a supermarket, a retail park, a cinema or a market square, and how much room each needs | `ERRANDS` in `places.ts` |
 | How often there is a hospital, a school, a prison and so on, how much room each needs and what it wants to be near | `PLACES` in `civic.ts` |
 | What stands in each of them, and where | one function per place in `civic.ts` |
 | Which villages have old walls, chalets or Christmas all year | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |

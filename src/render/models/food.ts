@@ -36,11 +36,10 @@ const T = 1;
 const SKIN = 2;
 
 /** A shop: walls, a large window on the street with a door beside it, and a cornice. */
-function shop(g: Geo, w: number, h: number, d: number, trim: number, floors = 1): void {
+function shop(g: Geo, w: number, h: number, d: number, trim: number): void {
   const f = d / 2;
   g.box(0, 0, 0, w + 0.2, 0.3, d + 0.2, STONE).box(0, 0.3, 0, w, h - 0.3, d, WHITE, T).box(0, h, 0, w + 0.4, 0.35, d + 0.4, trim);
   g.box(-w * 0.14, 0.75, f + 0.03, w * 0.58, 1.75, 0.08, GLASS, 0, SHOP).box(w * 0.33, 0.3, f + 0.03, 1.3, 2.3, 0.08, LIGHT, 0, LAMP);
-  for (let k = 1; k < floors; k++) for (const x of [-0.3, 0, 0.3]) g.box(x * w, 0.9 + k * 3, f + 0.03, 1.2, 1.5, 0.08, GLASS, 0, 1).box(x * w, 0.9 + k * 3, -f - 0.03, 1.2, 1.5, 0.08, GLASS, 0, 1);
 }
 
 /** A striped awning that slopes down over the pavement. */
@@ -67,7 +66,7 @@ function ring(g: Geo, x: number, y: number, z: number, r: number, thick: number,
 /** A chimney pot. View puts the smoke on it. */
 const flue = (g: Geo, x: number, z: number, y: number, h: number): void => void g.box(x, y, z, 1, h, 1, BRICK).box(x, y + h, z, 1.25, 0.25, 1.25, STONE);
 
-/** A whole pizza that lies there, or leans back so that the street can see it. */
+/** A whole pizza. */
 function pie(g: Geo, x: number, y: number, z: number, r: number): void {
   g.cyl(x, y, z, r, r * 0.97, r * 0.13, 12, CRUST).cyl(x, y + r * 0.1, z, r * 0.86, r * 0.84, r * 0.07, 12, CHEESE);
   for (let k = 0; k < 6; k++) g.cyl(x + Math.cos(k * 1.05 + 0.4) * r * 0.52, y + r * 0.15, z + Math.sin(k * 1.05 + 0.4) * r * 0.52, r * 0.17, r * 0.16, r * 0.06, 7, TOMATO);
@@ -97,7 +96,7 @@ function shell(g: Geo, x: number, y: number, z: number, r: number): void {
 }
 
 function roll(g: Geo, x: number, y: number, z: number, r: number): void {
-  g.cyl(x, y, z, r, r, r * 1.1, 10, 0x243b34).cyl(x, y + r * 1.1, z, r * 0.88, r * 0.86, r * 0.07, 10, WHITE).cyl(x, y + r * 1.15, z, r * 0.42, r * 0.4, r * 0.1, 7, 0xf5825a);
+  g.cyl(x, y, z, r, r, r * 1.1, 10, 0x243b34).cyl(x, y + r * 1.1, z, r * 0.88, r * 0.86, r * 0.07, 10, WHITE).cyl(x, y + r * 1.17, z, r * 0.42, r * 0.4, r * 0.09, 7, 0xf5825a);
 }
 
 function doughnut(g: Geo, x: number, y: number, z: number, r: number): void {
@@ -181,7 +180,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
     g.box(0, 2.75, 4, 9.6, 0.16, 1.2, BROWN);
     for (const x of [-3.6, -1.2, 1.2, 3.6]) g.ball(x, 2.3, 4.2, 0.36, 0.42, 0.36, TOMATO, 0, LAMP);
     // A board with two rolls and a prawn on rice.
-    g.box(0, 3.95, 0, 8, 0.3, 4.4, WOOD).box(0, 3.95, 1.4, 7.6, 0.02, 0.4, BROWN);
+    g.box(0, 3.95, 0, 8, 0.3, 4.4, WOOD).box(0, 3.95, 1.45, 7.6, 0.33, 0.4, BROWN);
     roll(g, -2.7, 4.25, 0.6, 1.05);
     roll(g, -0.6, 4.25, -0.7, 1.05);
     g.ball(2.3, 4.75, 0, 1.6, 0.75, 0.95, WHITE).ball(2.3, 5.4, 0, 1.75, 0.5, 0.85, 0xf5825a);
@@ -206,7 +205,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, 0, 11.6, 0.3, 8.4, STONE).box(0, 0.3, -0.9, 11, 5.4, 6.2, WHITE, T).roof(0, 5.7, -0.9, 11.8, 1.9, 7.2, 0xc7683f);
     for (const x of [-3.6, 0, 3.6]) g.box(x, 0.5, 2.24, 1.5, 2, 0.08, LIGHT, 0, LAMP).box(x, 3.5, 2.24, 1.1, 1.4, 0.08, GLASS, 0, 1).box(x - 0.85, 3.5, 2.28, 0.45, 1.4, 0.06, GREEN).box(x + 0.85, 3.5, 2.28, 0.45, 1.4, 0.06, GREEN);
     for (const x of [-5.2, 0, 5.2]) g.box(x, 0, 4, 0.18, 2.7, 0.18, BROWN);
-    g.box(0, 2.65, 3.1, 11.1, 0.14, 2.2, BROWN);
+    g.box(0, 2.65, 3.1, 11.15, 0.14, 2.2, BROWN);
     for (let k = 0; k < 7; k++) g.ball(-4.8 + k * 1.6, 2.95, 3.2 + (k % 2) * 0.4, 1, 0.36, 0.9, GREEN);
     flue(g, -3.8, -2.4, 5.8, 2.2);
     // A bottle in its basket.
@@ -217,7 +216,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, 0, 10.8, 0.3, 8.6, WOOD).box(0, 0.3, -0.6, 10, 3.6, 6.6, WHITE, T).roof(0, 3.9, -0.6, 10.8, 1.5, 7.4, 0x4f6d8a);
     g.box(-1.6, 1, 2.74, 5.2, 1.5, 0.08, GLASS, 0, SHOP).box(3.2, 0.3, 2.74, 1.3, 2.3, 0.08, LIGHT, 0, LAMP);
     awning(g, 8.4, 2.7, 2.7, 0x2f7fa8);
-    g.ball(-0.3, 6.6, -0.6, 3, 1.25, 0.85, 0x6fb0cf).ball(-0.5, 6.2, -0.6, 2.5, 0.85, 0.8, CREAM);
+    g.ball(-0.3, 6.6, -0.6, 3, 1.25, 0.85, 0x6fb0cf).ball(-0.5, 6.2, -0.6, 2.5, 0.85, 0.95, CREAM);
     g.sheet([2.3, 6.6, -0.6], [4.4, 7.9, -0.6], [4.1, 5.5, -0.6], 0x3f7fa8).sheet([-0.9, 7.6, -0.6], [1.2, 8.7, -0.6], [1.3, 7.3, -0.6], 0x3f7fa8);
     for (const s of [-1, 1]) g.ball(-2.2, 6.9, -0.6 + s * 0.62, 0.3, 0.3, 0.18, WHITE).ball(-2.3, 6.9, -0.6 + s * 0.76, 0.14, 0.14, 0.1, DARK);
     flue(g, 4, -2.6, 4.2, 2.2);
@@ -225,7 +224,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
   // Copper kettles behind glass, and a mug as high as the house.
   brewery: (g) => {
     g.box(0, 0, 0, 13.6, 0.3, 10.4, STONE).box(-2.6, 0.3, 0, 8, 7, 9.6, WHITE, T).roof(-2.6, 7.3, 0, 8.8, 2.4, 10.4, 0x5a6b5a);
-    g.box(4, 0.3, 0, 5.2, 4.2, 9.2, BRICK).box(4, 4.5, 0, 5.6, 0.3, 9.7, CREAM);
+    g.box(4, 0.3, 0, 5.2, 4.2, 9.2, BRICK).box(4, 4.5, 0, 5.6, 0.3, 9.66, CREAM);
     for (const z of [-2.4, 2.4]) g.box(6.63, 1, z, 0.08, 2.6, 3, GLASS, 0, SHOP);
     for (const x of [-5, -2.6, -0.2]) g.box(x, 1, 4.83, 1.5, 2.2, 0.08, LIGHT, 0, LAMP).box(x, 4.4, 4.83, 1.3, 1.6, 0.08, GLASS, 0, 1);
     g.cyl(4, 4.8, 1, 1.7, 1.9, 4, 10, 0xf2b233).cyl(4, 4.8, 1, 1.95, 1.95, 0.4, 10, CREAM);
@@ -237,7 +236,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
   // Dark beams on white walls, and a sign with a bell on an arm.
   inn: (g) => {
     g.box(0, 0, 0, 12.6, 0.5, 9.2, 0xa9a49a).box(0, 0.5, 0, 12, 3, 8.4, WHITE, T).box(0, 3.5, 0, 12.6, 3, 9, WHITE, T).roof(0, 6.5, 0, 13, 3.6, 9.8, 0x8a4f3a);
-    for (const y of [3.5, 6.3]) g.box(0, y, 4.52, 12.7, 0.24, 0.1, BROWN).box(0, y, -4.52, 12.7, 0.24, 0.1, BROWN);
+    for (const y of [3.5, 6.3]) g.box(0, y, 4.52, 12.66, 0.24, 0.1, BROWN).box(0, y, -4.52, 12.66, 0.24, 0.1, BROWN);
     for (let k = 0; k < 7; k++) g.box(-6 + k * 2, 3.6, 4.52, 0.22, 2.8, 0.1, BROWN).box(-6 + k * 2, 3.6, -4.52, 0.22, 2.8, 0.1, BROWN);
     for (const x of [-5, -1, 3, 5]) g.box(x, 4.4, 4.54, 1.1, 1.3, 0.08, GLASS, 0, 1);
     for (const x of [-4, -1.4, 4]) g.box(x, 1.4, 4.24, 1.5, 1.4, 0.08, LIGHT, 0, LAMP).box(x, 1.1, 4.42, 1.7, 0.3, 0.4, 0xd9574a);
@@ -282,11 +281,8 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
       if (k > 0) g.ball(x, at(x) - 0.14, 0, 0.13, 0.15, 0.13, [LIGHT, 0xffb46b, LIGHT, 0xff9aa2][k % 4]!, 0, LAMP);
     }
   },
-  // On its carton: lying flat on the street it would be as low as the soft patches there.
-  pizza: (g) => {
-    g.box(0, 0, 0, 1.16, 0.06, 1.16, 0xd8b88a);
-    pie(g, 0, 0.06, 0, 0.55);
-  },
+  // On its board, clear of the soft patches on the ground.
+  pizza: (g) => pie(g.cyl(0, 0, 0, 0.6, 0.6, 0.055, 12, 0xa9764a), 0, 0.055, 0, 0.55),
   doughnut: (g) => doughnut(g, 0, 0.16, 0, 0.36),
   burger: (g) => bun(g, 0, 0, 0, 0.42),
   gelato: (g) => cornet(g, 0, 0, 0, 0.24),

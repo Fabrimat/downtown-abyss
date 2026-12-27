@@ -12,7 +12,7 @@ import { routesOn, stopsOn } from './buses';
 import { CIVIC } from './civic';
 import { asunder, movable } from './asunder';
 import { GATE, type Area, type Face } from './face';
-import { signOf, type Sign } from '../eateries';
+import { signOf, type Kitchen } from '../eateries';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import type { Land } from './land';
@@ -195,10 +195,10 @@ export class Cutter {
   }
 
   /** Whatever in a block has a name over its door. */
-  *signs(b: Block, area: Area): Generator<{ x: number; z: number; sign: Sign }> {
+  *signs(b: Block, area: Area): Generator<{ x: number; z: number; kitchen: Kitchen; name: number }> {
     for (const it of this.fill(b, area).items) {
       const sign = signOf(it.arch.key, it.x, it.z);
-      if (sign) yield { x: it.x, z: it.z, sign };
+      if (sign) yield { x: it.x, z: it.z, ...sign };
     }
   }
 
@@ -330,7 +330,7 @@ export class Cutter {
 
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
-    for (const { block, area } of blocks) if (LAID.has(area)) paintPads(g, this.fill(block, area).pads);
+    for (const { block, area } of blocks) if (block.use || LAID.has(area)) paintPads(g, this.fill(block, area).pads);
     for (const l of near) {
       if (ROADS[l.kind]) {
         this.junction(l.a);

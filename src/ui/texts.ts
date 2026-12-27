@@ -2,7 +2,7 @@
 import { duration, length, list, number, t, type Given, type Key, type Name } from '../lang';
 import type { OfflineState } from '../offline';
 import type { Permit } from '../permits';
-import type { Sign } from '../sim/eateries';
+import type { Kitchen } from '../sim/eateries';
 import type { Mutation } from '../sim/mutations';
 import type { Area } from '../sim/plan/face';
 import type { Season } from '../sim/seasons';
@@ -37,7 +37,7 @@ export const lessons = (touch: boolean, relaxed: boolean): readonly Slip[] => [
 ];
 
 /** The name over the door of a restaurant. */
-export const signText = (s: Sign): string => t(s.key).split(' | ')[s.n] ?? '';
+export const signText = (s: { kitchen: Kitchen; name: number }): string => t(`eateries.${s.kitchen}`).split(' | ')[s.name] ?? '';
 
 /** One line of obituary, picked by how the run went. */
 export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number; relaxed: boolean }): Key & `over.end_${string}` {

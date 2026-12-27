@@ -999,9 +999,9 @@ export class CityMap {
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
     for (const s of this.survey!.drawn(...this.view(60))) {
-      for (const { x, z, sign } of s.signs) {
+      for (const sign of s.signs) {
         const name = signText(sign);
-        const p = this.locate(x, z);
+        const p = this.locate(sign.x, sign.z);
         const hw = ctx.measureText(name).width / 2 + 3;
         if (this.taken(p.x, p.y, hw, px * 0.7)) continue;
         this.block(p.x, p.y, hw, px * 0.7);

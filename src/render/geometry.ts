@@ -11,6 +11,7 @@ import { CYCLES } from './models/cycles';
 import { FOOD } from './models/food';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
+import { RETAIL } from './models/retail';
 import { SHORE } from './models/shore';
 import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
@@ -353,6 +354,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...CYCLES,
   ...TRAMS,
   ...FOOD,
+  ...RETAIL,
   ...CAMPING,
   ...VILLAGES,
   ...CIVIC,
@@ -506,7 +508,12 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   kiosk: (g) => {
     g.box(0, 0, 0, 2.3, 2.4, 1.9, WHITE, T).box(0, 1.0, 0.96, 1.8, 0.95, 0.05, LIGHT, 0, GLOW.lamp).box(0, 0.85, 1.12, 2.1, 0.1, 0.4, WOOD);
-    g.box(0, 2.4, 0, 2.7, 0.18, 2.3, STONE).box(0, 2.58, 0, 1.2, 0.4, 0.2, WHITE, T);
+    g.box(0, 2.4, 0, 2.7, 0.18, 2.3, WHITE, T);
+    // Newspapers and magazines in a rack below the counter.
+    for (let k = 0; k < 5; k++) g.box(-0.84 + k * 0.42, 0.2, 1.0, 0.34, 0.55, 0.08, [0xf4efe2, 0xe4574c, 0xf4efe2, 0x3d7fc0, 0xf4efe2][k]!);
+    // And one front page lying over the whole roof, to be read from above: masthead, picture, columns.
+    g.box(0, 2.58, 0, 2.3, 0.08, 1.9, 0xf4efe2).box(0, 2.66, -0.62, 2.0, 0.05, 0.36, 0xe4574c).box(-0.55, 2.66, 0.25, 0.9, 0.05, 1.0, 0x8d95a3);
+    for (let k = 0; k < 5; k++) g.box(0.5, 2.66, -0.19 + k * 0.22, 0.95, 0.05, 0.1, 0x2f3c4f);
   },
   busstop: (g) => {
     for (const x of [-1.9, 1.9]) g.box(x, 0, -0.5, 0.1, 2.4, 0.1, DARK).box(x, 0, 0.5, 0.1, 2.4, 0.1, DARK);

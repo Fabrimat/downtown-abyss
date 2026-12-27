@@ -9,6 +9,7 @@ import { Act, type Held, type Role } from '../folk';
 import { civic, isCivic } from './civic';
 import type { Area } from './face';
 import { eatery, food } from './eats';
+import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
@@ -391,7 +392,7 @@ function oldtown(l: Lot): void {
   if (roll < 0.11) {
     // A market square.
     l.place(rng.chance(0.6) ? 'fountain' : 'statue', cx, cz, 0, 1, 0xffffff);
-    l.scatter('stall', 9, [0xd9574a, 0x3f8f86, 0xf0b63c], 0.9, 1.05, 0.8);
+    l.scatter('marketstall', 9, [0xd9574a, 0x3f8f86, 0xf0b63c], 0.9, 1.05, 0.8);
     l.scatter('table', 8, [0xd9574a, 0xf4d9a0]);
     l.scatter('bench', 4, WHITE);
     l.scatter('crate', 6, WHITE, 0.7, 1);
@@ -429,7 +430,8 @@ function downtown(l: Lot, grand: number): void {
     const [cx, cz] = centroid(l.block.pts);
     l.place(rng.chance(0.5) ? 'statue' : 'fountain', cx, cz, 0, 1, 0xffffff);
     l.scatter('foodtruck', 3, [0xe4574c, 0xf4b942, 0x3f8f86], 1, 1, 0.6);
-    l.scatter('kiosk', 2, [0x3f8f86, 0xd9574a]);
+    l.scatter('kiosk', 1, [0x3f8f86, 0xd9574a]);
+    l.scatter('flowerkiosk', 1, [0x3f8f86, 0x8a5aa8]);
     l.scatter('planter', 10, LEAVES);
     l.scatter('bench', 9, WHITE);
     l.scatter('tree', 9, LEAVES, 0.8, 1);
@@ -542,6 +544,8 @@ function park(l: Lot): void {
   // In a crooked park the middle may lie on a path.
   if (!l.place(piece, cx, cz, 0, 1, 0xffffff)) l.scatter(piece, 1, WHITE);
   if (l.block.area > 20000) l.scatter(piece === 'fountain' ? 'gazebo' : 'fountain', 1, WHITE);
+  l.scatter('icekiosk', rng.chance(0.5) ? 1 : 0, [0xf2a7b8, 0x8fd0c4, 0xf6d27a]);
+  l.scatter('flowerkiosk', rng.chance(0.2) ? 1 : 0, [0x3f8f86, 0x8a5aa8]);
   const n = Math.min(4, l.block.area / 4000);
   l.scatter('swing', Math.round(n), [0xe4574c, 0xf4b942, 0x2f7fa8]);
   l.scatter('trampoline', 1, [0xe4574c, 0x2f7fa8]);
@@ -662,7 +666,7 @@ function beach(l: Lot): void {
     return rng.range(15, 24);
   });
   const n = l.block.area / 1000;
-  l.scatter('kiosk', rng.chance(0.5) ? 1 : 0, [0xd9574a, 0x3f8f86]);
+  l.scatter('icekiosk', rng.chance(0.6) ? 1 : 0, [0xf2a7b8, 0x8fd0c4]);
   l.scatter('bench', Math.round(0.8 * n), WHITE);
   l.scatter('rock', Math.round(1.2 * n), STONES, 0.3, 0.9);
   l.scatter('bush', Math.round(1.2 * n), [0xa3b84b, 0xb9b765], 0.5, 0.9);
@@ -677,6 +681,8 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
   if (b.area > 500) {
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
+    // What is laid out as a whole comes before the rows of houses, which then keep off it.
+    if (b.use) errand(l, b.use);
     if (area === 'suburbs') suburbs(l);
     else if (area === 'village') village(l);
     else if (area === 'fishing') fishing(l);
@@ -952,6 +958,12 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
           guests.push({ arch: ARCH.person, x, z, yaw: Math.atan2(-dx * Math.sign(left), -dz * Math.sign(left)), sx: 1, sy: 1, sz: 1, tint: 0xf4b942, folk: { act: Act.Sit, day: !TRADES[d.trade]!.late } });
         }
       });
+    }
+    // Some stops have a small kiosk, with its back to the houses.
+    for (const h of halts) {
+      if (h.side !== side || hash01(seed, Math.round(h.s), l.id % 4294967296, 779) > 0.45) continue;
+      const s = h.s - side * 6.4;
+      if (s > a + 1 && s < b - 1) drop(h.tint % 2 ? 'icekiosk' : 'kiosk', s, side * (l.half + WALK - 0.7), ...face(s, true), h.tint, 0.65);
     }
     if (rng.chance(0.75)) drop('hydrant', any(), kerb, 0, 1, 0xd9483b);
     for (let n = lively ? 2 : 1; n > 0; n--) drop('bin', any(), wall, 0, 1, rng.pick([0x3f7d6e, 0x46597a, 0x8a5a44]));

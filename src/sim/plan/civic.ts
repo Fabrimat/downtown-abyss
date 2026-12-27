@@ -11,7 +11,7 @@ import type { Lot } from './fill';
 import { SURFACE, paved } from './ground';
 import type { Macro } from './macro';
 import { ROADS, type Block, type Line } from './net';
-import { plot, seat, type Plot } from './plot';
+import { largest, seat, type Plot } from './plot';
 import { centroid } from './shape';
 import { WALK } from './streets';
 
@@ -94,7 +94,7 @@ export function* found(macro: Macro, i: number, j: number, blocks: readonly Bloc
     const room = q.wide * q.deep * q.least * q.least;
     const list: [score: number, b: Block][] = [];
     for (const b of free) {
-      if (b.area < room || !q.on.has(area.get(b.id) ?? 'fields')) continue;
+      if (b.use || b.area < room || !q.on.has(area.get(b.id) ?? 'fields')) continue;
       const [x, z] = centroid(b.pts);
       const s = q.suits(b, macro.density(x, z));
       // Not on a field of the size of a village: most of it would be left over.
@@ -118,7 +118,7 @@ export function civic(l: Lot): boolean {
   if (!isCivic(l.area)) return false;
   const q = PLACES[l.area];
   // Corners and platforms may have taken a little since the block was picked.
-  const p = plot(l, q.wide, q.deep, q.least - 0.1);
+  const p = largest(l, q.wide, q.deep, q.least - 0.1);
   if (!p) return false;
   q.lay(p);
   p.close();
@@ -155,7 +155,7 @@ function drive(p: Plot, a: number, half: number, to: number, colour = ASPHALT): 
   p.pad(a - half, a + half, -p.verge, to, colour === GRAVEL ? SURFACE.loose : SURFACE.asphalt, colour);
 }
 
-const base = (p: Plot, surface: (typeof SURFACE)[keyof typeof SURFACE], colour: number): void => p.pad(-p.wide / 2, p.wide / 2, 0, p.deep, surface, colour, false);
+const base = (p: Plot, surface: (typeof SURFACE)[keyof typeof SURFACE], colour: number): void => p.pad(-p.wide / 2, p.wide / 2, 0, p.deep, surface, colour, 0);
 
 /** Turbines, towers that steam, and wires in every direction. */
 function power(p: Plot): void {
@@ -395,12 +395,14 @@ function airfield(p: Plot): void {
   const strip = far - 9;
   // On a short field the aeroplanes stand right beside it.
   const apron = Math.min(30, strip - 7.5);
-  p.pad(-wide / 2 + 2, wide / 2 - 2, strip - 7, strip + 7, SURFACE.asphalt, 0x63676f, true);
+  p.pad(-wide / 2 + 2, wide / 2 - 2, strip - 7, strip + 7, SURFACE.asphalt, 0x63676f);
   p.pad(-wide / 2 + 12, wide / 2 - 12, 21, apron, SURFACE.concrete, CONCRETE);
   for (const s of [-1, 1]) p.pad(s * (wide / 2 - 17) - 3, s * (wide / 2 - 17) + 3, apron, strip - 7, SURFACE.asphalt, ASPHALT);
   for (const a of [-wide * 0.3, -wide * 0.3 + 21]) p.put('hangar', a, 12, 0, 1, rng.pick([0x8fb0c4, 0xd9b36c, 0xa9b8a0]));
   p.put('controltower', 10, 11, 0, 1, WHITE);
-  p.put('petrolstation', wide * 0.3, 11.4, 0, 1, 0x3f8f86);
+  p.put('fuelroof', wide * 0.3, 13.6, 0, 1, 0x3f8f86);
+  for (const a of [-3.3, 0, 3.3]) p.under('pump', wide * 0.3 + a, 13.6, 0, 1, 0x3f8f86);
+  p.put('fuelshop', wide * 0.3, 6.4, 0, 1, 0x3f8f86);
   for (const a of [-wide * 0.3, -wide * 0.12, wide * 0.06, wide * 0.24]) if (rng.chance(0.85)) p.put('lightplane', a, 26, rng.range(-0.4, 0.4), 1, rng.pick([0xe4574c, 0x2f7fa8, 0xf4b942, 0xf2efe6]));
   p.put('lightplane', -wide * 0.36, strip, 1, 0, 0xe4574c);
   for (const s of [-1, 1]) p.put('windsock', s * (wide / 2 - 5), strip - 10, 1, 0, 0xf08a2c);

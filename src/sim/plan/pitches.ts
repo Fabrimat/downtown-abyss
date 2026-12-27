@@ -2,7 +2,7 @@
 import { Act } from '../folk';
 import type { Lot } from './fill';
 import { SURFACE } from './ground';
-import { plot, type Plot } from './plot';
+import { largest, type Plot } from './plot';
 
 const PAINT = [0x4aa38a, 0xe98a3c, 0x2f7fa8, 0xd9574a, 0xf0b23a, 0x8c6bb1] as const;
 const CLOTH = [0xe98a3c, 0x2f8f9d, 0xd9574a, 0x6f9f4a, 0xf0c04a] as const;
@@ -18,13 +18,13 @@ const PITCH = 8.6;
 const FIRST = 17;
 
 export function pitches(l: Lot): boolean {
-  const p = plot(l, 74, 72, 0.6);
+  const p = largest(l, 74, 72, 0.6);
   if (!p) return false;
   const { rng } = l;
   const { wide, deep } = p;
   const lanes = wide >= LANE * 2 + 21 ? [-LANE, 0, LANE] : wide >= LANE + 21 ? [-LANE / 2, LANE / 2] : [0];
   const end = deep - 11;
-  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.grass, LAWN, false);
+  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.grass, LAWN, 0);
   // From the road up to the first lanes, and along the front of them.
   p.pad(-HALF, HALF, -p.verge, FIRST - 3, SURFACE.loose, GRAVEL);
   p.pad(lanes[0]! - HALF, lanes[lanes.length - 1]! + HALF, FIRST - 6, FIRST - 2, SURFACE.loose, GRAVEL);

@@ -3,26 +3,25 @@ import type { Rng } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { Act } from '../folk';
 import type { Area } from './face';
-import type { Item, Lot } from './fill';
+import { CLOTHES, type Item, type Lot } from './fill';
 import { centroid } from './shape';
 
 const CLOTH = [0xd9574a, 0x3f8f86, 0xf0b63c, 0x2f7fa8, 0xf4d9a0] as const;
-const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
 const SCOOTERS = [0xe4574c, 0x4aa38a, 0xf0b23a] as const;
 const WHITE = 0xffffff;
 
-/** Where which kitchen feels at home, and which part of the shops there is a restaurant. */
+/** Where which kitchen feels at home, and which part of the buildings there is a restaurant. */
 const LOCAL: Readonly<Partial<Record<Area, readonly [share: number, keys: readonly ArchKey[]]>>> = {
-  oldtown: [0.09, ['trattoria', 'cafe', 'bakery', 'gelateria', 'pizzeria']],
-  downtown: [0.3, ['noodlebar', 'sushibar', 'kebabhouse', 'burgerbar', 'cafe', 'taqueria']],
-  suburbs: [0.035, ['pizzeria', 'bakery', 'burgerbar', 'diner']],
-  village: [0.09, ['inn', 'bakery', 'inn', 'cafe', 'farmshop']],
-  fishing: [0.1, ['fishgrill', 'cafe', 'fishgrill']],
-  harbour: [0.12, ['fishgrill', 'diner']],
-  industrial: [0.1, ['diner', 'burgerbar', 'kebabhouse']],
+  oldtown: [0.05, ['trattoria', 'cafe', 'bakery', 'gelateria', 'pizzeria']],
+  downtown: [0.12, ['noodlebar', 'sushibar', 'kebabhouse', 'burgerbar', 'cafe', 'taqueria']],
+  suburbs: [0.02, ['pizzeria', 'bakery', 'burgerbar', 'diner']],
+  village: [0.05, ['inn', 'bakery', 'inn', 'cafe', 'farmshop']],
+  fishing: [0.06, ['fishgrill', 'cafe', 'fishgrill']],
+  harbour: [0.1, ['fishgrill', 'diner']],
+  industrial: [0.08, ['diner', 'burgerbar', 'kebabhouse']],
 };
 /** Everything a food quarter offers. */
-const KITCHENS: readonly ArchKey[] = ['pizzeria', 'trattoria', 'bakery', 'cafe', 'gelateria', 'burgerbar', 'kebabhouse', 'sushibar', 'noodlebar', 'taqueria'];
+const OFFER: readonly ArchKey[] = ['pizzeria', 'trattoria', 'bakery', 'cafe', 'gelateria', 'burgerbar', 'kebabhouse', 'sushibar', 'noodlebar', 'taqueria'];
 
 /** Now and then a restaurant takes the place of a house or a shop. */
 export function eatery(rng: Rng, area: Area): ArchKey | null {
@@ -117,14 +116,14 @@ export function food(l: Lot): void {
     }
   }
   l.scatter('foodtruck', 1, [0xf4b942, 0xe98a6b, 0x3f8f86], 1, 1, 0.8);
-  l.scatter('stall', 3, CLOTH, 0.9, 1.05, 0.6);
+  l.scatter('marketstall', 3, CLOTH, 0.9, 1.05, 0.6);
   l.scatter('tree', 5, [0x6fa04c, 0xd9a441, 0x88ad55], 0.8, 1.05);
   l.scatter('barrel', 4, [0x9d6b45]);
   l.scatter('person', 9, CLOTHES);
 }
 
 function shuffled(rng: Rng): ArchKey[] {
-  const out = [...KITCHENS];
+  const out = [...OFFER];
   for (let k = out.length - 1; k > 0; k--) {
     const n = rng.int(k + 1);
     [out[k], out[n]] = [out[n]!, out[k]!];

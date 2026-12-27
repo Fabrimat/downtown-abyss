@@ -480,7 +480,7 @@ export class World {
     const z = (data.cz + 0.5) * CH;
     // Snowmen need snow. Once it has melted, winter is over for them.
     const season = seasonAt(this.weather.year);
-    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season);
+    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
   }
 
   /** Swaps the things of the season in all loaded chunks at once. Only while nobody is playing: it happens in view. */

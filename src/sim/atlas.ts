@@ -3,7 +3,7 @@
  * from the same plan as the streets themselves and without building a chunk.
  */
 import { ARCH, type ArchKey } from './archetypes';
-import type { Sign } from './eateries';
+import type { Kitchen } from './eateries';
 import { Cutter } from './plan/chunk';
 import { routeOf } from './plan/buses';
 import type { Area, Face } from './plan/face';
@@ -40,8 +40,8 @@ export interface Sheet {
   contours: number[];
   names: Name[];
   stations: [x: number, z: number][];
-  /** What the restaurants of the food quarters are called. */
-  signs: { x: number; z: number; sign: Sign }[];
+  /** Restaurants of the food quarters. */
+  signs: { x: number; z: number; kitchen: Kitchen; name: number }[];
   /** The bus line of the face, one way after the other, and where its stops are: x and z in turn. */
   bus: { tint: number; ways: Pts[]; stops: number[] } | null;
 }
@@ -260,7 +260,6 @@ export class Survey {
 
 /** What there is to eat in each district. */
 const DISHES = {
-  food: ['menuboard', 'table', 'beertable', 'gelateria', 'pizzeria', 'trattoria'],
   camping: ['powerpost', 'deckchair', 'awning', 'tent', 'motorhome', 'washhouse'],
   power: ['barrel', 'transformer', 'solarpanel', 'pylon', 'windturbine', 'coolingtower', 'turbinehall'],
   landfill: ['bag', 'barrel', 'pallet', 'compactor', 'bintruck', 'trashheap'],
@@ -272,18 +271,19 @@ const DISHES = {
   school: ['person', 'bench', 'swing', 'playtower', 'schoolbus', 'school'],
   sports: ['person', 'floodlight', 'goal', 'scoreboard', 'grandstand'],
   cemetery: ['bloom', 'grave', 'hedge', 'poplar', 'bigtree', 'crypt'],
-  airfield: ['gasbottle', 'windsock', 'lightplane', 'controltower', 'petrolstation', 'hangar'],
+  airfield: ['gasbottle', 'windsock', 'lightplane', 'controltower', 'fuelroof', 'hangar'],
   walled: ['barrel', 'person', 'pretzelcart', 'bigtree', 'townwall', 'timberhouse', 'belfry'],
   alpine: ['person', 'woodpile', 'cow', 'pine', 'chalet', 'onionchurch'],
   yule: ['person', 'candycane', 'reindeer', 'giftpile', 'sleigh', 'cocoastand', 'gingerhouse', 'yuletree'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
-  oldtown: ['person', 'table', 'stall', 'car', 'cornershop', 'rowhouse', 'church'],
+  oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],
   downtown: ['worker', 'planter', 'taxi', 'foodtruck', 'office', 'tower', 'spire'],
   harbour: ['barrel', 'pallet', 'boat', 'container', 'gantry', 'barge', 'warehouse'],
   beach: ['bin', 'person', 'bush', 'volleynet', 'beachhut', 'lifeguard', 'beachbar'],
   fishing: ['fishbox', 'pots', 'person', 'netrack', 'cradle', 'smokehouse', 'fishhut', 'stilthouse'],
   mountain: ['bloom', 'hiker', 'log', 'rock', 'pine', 'crag'],
+  food: ['menuboard', 'table', 'beertable', 'gelateria', 'pizzeria', 'trattoria'],
   village: ['bin', 'person', 'bush', 'tree', 'cottage', 'villageshop', 'church'],
   fields: ['bush', 'hedge', 'tree', 'poplar', 'farmhouse'],
   meadow: ['bloom', 'bush', 'rock', 'tree', 'bigtree'],

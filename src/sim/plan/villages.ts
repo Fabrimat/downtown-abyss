@@ -12,7 +12,7 @@ import type { Lot } from './fill';
 import { SURFACE } from './ground';
 import type { Macro } from './macro';
 import type { Block } from './net';
-import { plot, type Plot } from './plot';
+import { largest, type Plot } from './plot';
 import { centroid } from './shape';
 
 export const VILLAGES = ['walled', 'alpine', 'yule'] as const;
@@ -43,8 +43,8 @@ function kindOf(macro: Macro, a: number, b: number): Village | null {
 /** Gives the blocks of the villages in a face their kind. */
 export function dressUp(macro: Macro, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): void {
   for (const b of blocks) {
-    // At the water they stay as they are: the shore has its own plans there.
-    if (area.get(b.id) !== 'village' || taken.has(b) || b.ring.some((s) => s.line.kind === 'shore')) continue;
+    // At the water they stay as they are: the shore has its own plans there. So does a market square.
+    if (area.get(b.id) !== 'village' || taken.has(b) || b.use || b.ring.some((s) => s.line.kind === 'shore')) continue;
     const [x, z] = centroid(b.pts);
     const kind = kindOf(macro, ...macro.nearest(x, z));
     if (kind) area.set(b.id, kind);
@@ -103,14 +103,14 @@ export function gardens(l: Lot): void {
 }
 
 /** Only so many blocks have more than houses. */
-const middle = (l: Lot, share: number, wide: number, deep: number, least: number): Plot | null => (l.rng.chance(share) ? plot(l, wide, deep, least) : null);
+const middle = (l: Lot, share: number, wide: number, deep: number, least: number): Plot | null => (l.rng.chance(share) ? largest(l, wide, deep, least) : null);
 
 /** The old yard, with its wall, a gate to the street and a tower with a bell. */
 function castle(l: Lot): void {
   const p = middle(l, 0.5, 44, 40, 0.8);
   if (!p) return;
   const { rng } = l;
-  p.pad(-p.wide / 2, p.wide / 2, 0, p.deep, SURFACE.cobble, COBBLE, false);
+  p.pad(-p.wide / 2, p.wide / 2, 0, p.deep, SURFACE.cobble, COBBLE, 0);
   p.pad(-3.4, 3.4, -p.verge, 3, SURFACE.cobble, COBBLE);
   const [half, near, far] = wall(p, 'townwall', 2.9, 15.2);
   p.put('towngate', 0, near, 0, -1, 0xf3ead3, 1, -0.4);
@@ -136,7 +136,7 @@ function green(l: Lot): void {
   if (!p) return;
   const { rng } = l;
   const { wide, deep } = p;
-  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.grass, 0x93c163, false);
+  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.grass, 0x93c163, 0);
   p.pad(-1.4, 1.4, -p.verge, 6.4, SURFACE.loose, 0xcdbb94);
   p.pad(-wide / 2 + 1, wide / 2 - 1, 6.4, 11, SURFACE.loose, 0xcdbb94);
   p.put('onionchurch', -4.6, deep - 8.2, 0, -1, 0x4f8a72);
@@ -156,7 +156,7 @@ function market(l: Lot): void {
   if (!p) return;
   const { rng } = l;
   const { wide, deep } = p;
-  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.paving, SNOW, false);
+  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.paving, SNOW, 0);
   p.pad(-2, 2, -p.verge, 6, SURFACE.paving, 0xd98f8a);
   p.put('yuletree', 0, deep / 2 + 2, 0, -1);
   for (const s of [-1, 1]) {
