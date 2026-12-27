@@ -62,7 +62,7 @@ describe.each(SEEDS)('bus lines of world %i', (seed) => {
           const o = q.side * (line.half + 2.15);
           const tile = cutter.cut(Math.floor((x - dz * o) / 56), Math.floor((z + dx * o) / 56));
           expect(tile.stops.some((t) => t.line === line && t.side === q.side), `line ${r.number}`).toBe(true);
-          for (const t of tile.stops) expect(stopsOn(plan, t.line).some((p) => p.side === t.side)).toBe(true);
+          for (const t of tile.stops) if (!t.tram) expect(stopsOn(plan, t.line).some((p) => p.side === t.side)).toBe(true);
           seen++;
         }
       }

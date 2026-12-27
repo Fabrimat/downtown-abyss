@@ -25,6 +25,8 @@ Everything about the world is a pure function of the seed and a place. It is mad
 5. `land.ts` shapes the ground after the plan: beds for water, level ground for roads and rails near it, hills and terraced mountains.
 6. `ground.ts` draws streets, banks and squares as flat convex pieces, `fill.ts` decides what stands in a block and along a line, `farm.ts` does the same for open land (crops in rows, orchards, pastures, farmyards and a camp now and then), and `chunk.ts` cuts all that into squares of 56 m.
 
+What a wide road is used for is its *profile* (`profile.ts`): lanes for cars, a bus lane, a cycle path, tracks for trams. `macro.ts` chooses one for a whole link, so both fields beside it agree and the width only changes at a place. `half` is always the distance from the middle to the kerb. Whoever paints, builds or drives asks the profile where a lane is. `tracks.ts` works out where trams go: a curve between any two roads with tracks at a junction, and a switch and buffers where only one road has them. `tramway.ts` hangs the wire over exactly those tracks.
+
 `plan.ts` keeps the faces in memory. It builds them ahead in small steps, a few milliseconds per frame, and forgets those far away. They come back the same. Only `+ - * /` and square roots are used for the plan, because those give the same result on every device.
 
 A finished face is looked over by `check.ts`: slivers, stumps of roads, corners too sharp to drive, lines that cross, water that touches anything but a shore. About one face in a thousand fails and is drawn again, each time with calmer lines. The check only looks at the face itself, so the result never depends on where somebody came from.

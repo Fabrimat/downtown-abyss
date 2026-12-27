@@ -12,6 +12,7 @@ import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { REACH_OUT, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
+import { laneFor } from './profile';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
 import { paved } from './ground';
 import { SLOPE, docks } from './land';
@@ -681,12 +682,20 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
 
 export interface LineItems {
   items: Item[];
-  /** Bus stops: number of the item, side (1 right, -1 left of the line), metres along the line. */
-  stops: { item: number; side: number; s: number }[];
+  /** Bus and tram stops: number of the item, side (1 right, -1 left of the line), metres along the line. */
+  stops: { item: number; side: number; s: number; tram?: boolean }[];
+}
+
+/** A place on the pavement where people wait. */
+export interface Shelter {
+  side: number;
+  s: number;
+  tint: number;
+  tram?: boolean;
 }
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly { side: number; s: number; tint: number }[] = [], planned: (x: number, z: number) => boolean = () => false): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -770,21 +779,21 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const [, , dx, dz] = spot(s, 0);
       return out2 ? [dz * side, -dx * side] : [-dz * side, dx * side];
     };
-    const urban = area !== 'fields' && area !== 'forest' && area !== 'meadow';
-    if (!urban) {
-      for (let s = a + 6; s < b - 4; s += rng.range(12, 26)) drop(rng.chance(0.5) ? 'poplar' : 'tree', s, side * (l.half + 1.6), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
-      continue;
-    }
     // The stop comes first, everything else finds a place around it.
     for (const h of halts) {
       if (h.side !== side) continue;
       const item = drop('busstop', h.s, wall, ...face(h.s, true), h.tint);
-      out.stops.push({ item, side, s: h.s });
+      out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
       // Hands off the pavement in front of it, where people queue and get off.
       const [qx, qz, ux, uz] = spot(h.s, side * (l.half + 1.1));
       taken.push({ x: qx, z: qz, ux, uz, hw: 3.3, hd: 0.7 });
-      drop('stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
+      drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
       drop('bin', h.s - side * 3.2, wall, 0, 1, 0x46597a);
+    }
+    const urban = area !== 'fields' && area !== 'forest' && area !== 'meadow';
+    if (!urban) {
+      for (let s = a + 6; s < b - 4; s += rng.range(12, 26)) drop(rng.chance(0.5) ? 'poplar' : 'tree', s, side * (l.half + 1.6), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
+      continue;
     }
     for (let s = a + 3 + rng.range(0, 3); s < b - 2; s += 15) {
       const [fx, fz] = face(s, true);
@@ -815,7 +824,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     }
     if (area === 'downtown') for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
     if ((area === 'suburbs' || area === 'park' || area === 'village') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
-    if (rng.chance(0.12)) {
+    if (rng.chance(0.12) && !laneFor(l, 'cycle')) {
       const s = any();
       for (let k = 0; k < 4 && s + k * 1.3 < b; k++) drop('cone', s + k * 1.3, side * (l.half - 0.6), 0, 1);
     }

@@ -7,7 +7,7 @@
 export const en = {
   title: {
     pitch: 'You are a very young hole under a very large city. Eat it, one street at a time.',
-    news: '*New map.* Curved streets, rivers, sea, hills and mountains. A city name you used before now builds a different city. Your records are kept.',
+    news: '*New streets.* Tram tracks, cycle paths and bus lanes. A city name you used before now builds a different city. A run you had left has ended, with its score in the records. Your records are kept.',
     stamps: { one: '*{n} stamp for your earlier runs.* See Permits.', other: '*{n} stamps for your earlier runs.* See Permits.' },
     start: 'Open up',
     /** The run that was left, and the way to another one. */
@@ -1259,6 +1259,7 @@ export const en = {
     tramcar: 'Tram, middle part',
     worktram: 'Works tram',
     trammast: 'Mast of the tram wire',
+    tramwire: 'Tram wire',
     tramsign: 'Tram stop sign',
     tramlight: 'Tram light',
     stairs: 'Stairs to the street',

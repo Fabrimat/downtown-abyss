@@ -11,7 +11,7 @@ import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
 import type { Area, Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
-import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
+import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { COURT, forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
@@ -20,6 +20,8 @@ import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rail
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, inside, type Pts } from './shape';
 import { TURN, turning, WALK, junction, type Junction } from './streets';
+import { railed, tramArms, tramStops, type TramStop } from './tracks';
+import { hang, hangOver } from './tramway';
 
 export type { Item } from './fill';
 
@@ -43,6 +45,8 @@ export interface StopSpot {
   /** 1 on the right hand side of the line, -1 on the left. */
   side: number;
   s: number;
+  /** Here stops the tram, not the bus. */
+  tram?: boolean;
 }
 
 export interface Tile {
@@ -102,6 +106,9 @@ class Shelf<T> {
 type Filled = ReturnType<typeof fillBlock>;
 
 const NONE: ReturnType<typeof stopsOn> = [];
+const NOWHERE: readonly TramStop[] = [];
+/** Shelters of the trams. */
+const TRAMS = 0x3f6b62;
 
 interface Box {
   x0: number;
@@ -181,7 +188,8 @@ export class Cutter {
       // What stands along a line depends on its ends, which have to be known first.
       this.junction(l.a);
       this.junction(l.b);
-      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined);
+      const trams = this.tramStops(l).map(({ side, s }) => ({ side, s, tint: TRAMS, tram: true }));
+      return fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined);
     });
   }
 
@@ -231,6 +239,14 @@ export class Cutter {
       this.junction(l.b);
       return stopsOn(this.plan, l);
     });
+  }
+
+  /** Tram stops along a road. */
+  tramStops(l: Line): readonly TramStop[] {
+    if (!railed(l)) return NOWHERE;
+    this.junction(l.a);
+    this.junction(l.b);
+    return tramStops(this.plan, l);
   }
 
   /** What stands on and around a large station. */
@@ -285,8 +301,9 @@ export class Cutter {
         const a = buffer(this.plan, l, l.a);
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
-      } else paintLine(g, l, plan.areaOf);
+      } else paintLine(g, l, plan.areaOf, this.halts(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
+      paintTracks(g, l, this.tramStops(l));
     }
     for (const n of knots) paintNode(g, n);
     const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));
@@ -307,9 +324,11 @@ export class Cutter {
       });
       for (const s of made.stops) {
         const item = first.get(s.item);
-        if (item !== undefined) out.stops.push({ item, line: l, side: s.side, s: s.s });
+        if (item !== undefined) out.stops.push(s.tram ? { item, line: l, side: s.side, s: s.s, tram: true } : { item, line: l, side: s.side, s: s.s });
       }
+      for (const it of hang(l)) if (here(it)) items.push(it);
     }
+    for (const n of knots) if (tramArms(this.junction(n)).length > 1) for (const it of hangOver(n)) if (here(it)) items.push(it);
     for (const n of knots) {
       const j = this.junction(n);
       const rails = n.lines.filter((l) => l.kind === 'rail');

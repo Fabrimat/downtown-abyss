@@ -225,6 +225,7 @@ const rows = {
   tramcar: ['rail', 2.7, 5.2, 6.4, { worth: 1.2 }],
   worktram: ['rail', 2.5, 5.2, 8.4, { worth: 1.7 }],
   trammast: ['rail', 4.1, 6.3, 0.5, { need: 0.8 }],
+  tramwire: ['rail', 0.05, 5.3, 10.0, { need: 0.8 }],
   tramsign: ['rail', 0.7, 3.0, 0.3],
   tramlight: ['rail', 0.5, 3.5, 0.5, { need: 0.6 }],
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],

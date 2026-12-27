@@ -7,7 +7,7 @@ import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, T, TYRE, WHITE, WOOD, YELLOW } from './parts';
 
-type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'tramsign' | 'tramlight'>;
+type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'tramwire' | 'tramsign' | 'tramlight'>;
 
 /** Height of the wire above the rails. */
 export const WIRE = 5.2;
@@ -103,6 +103,8 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
       g.box(s * 1.8, WIRE + 0.02, 0, 0.09, 0.32, 0.09, CREAM);
     }
   },
+  // Ten metres of it, made longer or shorter to reach from mast to mast.
+  tramwire: (g) => void g.box(0, WIRE - 0.03, 0, 0.05, 0.05, 10, DARK),
   // A round sign on a post, with the timetable below it.
   tramsign: (g) => {
     g.cyl(0, 0, 0, 0.06, 0.05, 2.9, 6, DARK, 0, 0, false).roll(0, 2.65, 0, 0.34, 0.08, 12, WHITE, T).roll(0, 2.65, 0, 0.24, 0.14, 12, CREAM).box(0, 2.6, 0, 0.3, 0.1, 0.2, RED);

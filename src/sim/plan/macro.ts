@@ -10,6 +10,7 @@
  */
 import { hash, hash01 } from '../../core/rng';
 import { clamp, smoothstep } from '../../core/math';
+import type { Profile } from './profile';
 import { along, away, curve, dist, join, lengthOf, tightest, type Pts } from './shape';
 
 /** Metres between two sites, more or less. */
@@ -107,6 +108,9 @@ export interface Hub {
 
 /** A railway may end in a place of this size, not in a smaller one. */
 const TERMINUS = 0.3;
+
+/** Only places larger than this have trams. */
+const TRAMS = 0.7;
 
 /** Legs of the road up a mountain. */
 const LEGS = 6;
@@ -356,6 +360,40 @@ export class Macro {
 
   link(i: number, j: number, south: boolean): Link {
     return this.links[south ? 1 : 0].get(i, j, () => this.build(i, j, south));
+  }
+
+  /** The four links that meet at a site: east, south, west, north. */
+  private around(i: number, j: number): [Link, Link, Link, Link] {
+    return [this.link(i, j, false), this.link(i, j, true), this.link(i - 1, j, false), this.link(i, j - 1, true)];
+  }
+
+  /** Is this the middle of a network of trams? Only large places are, and only where a line can go somewhere. */
+  trams(i: number, j: number): boolean {
+    return this.site(i, j).pop > TRAMS && hash01(this.seed, i, j, 830) < 0.6 && this.around(i, j).filter((l) => l.avenue).length > 1;
+  }
+
+  /** Do people here like to ride? Cycle paths run between two places that do. */
+  private rides(i: number, j: number): boolean {
+    return hash01(this.seed, i, j, 831) < 0.6;
+  }
+
+  private railed(l: Link): boolean {
+    return l.avenue && (this.trams(l.i, l.j) || this.trams(l.south ? l.i : l.i + 1, l.south ? l.j + 1 : l.j));
+  }
+
+  private ridden(l: Link): boolean {
+    return l.road && !l.quiet && l.coast < 0 && this.rides(l.i, l.j) && this.rides(l.south ? l.i : l.i + 1, l.south ? l.j + 1 : l.j);
+  }
+
+  /** What the road along a link is used for, or null for a narrow one. Everybody who asks gets the same answer. */
+  profile(i: number, j: number, south: boolean): Exclude<Profile, 'path'> | null {
+    const l = this.link(i, j, south);
+    if (this.railed(l)) return 'tram';
+    // A path that leads nowhere is no use to anybody.
+    const goes = this.ridden(l) && [...this.around(i, j), ...(south ? this.around(i, j + 1) : this.around(i + 1, j))].some((q) => q !== l && (this.ridden(q) || this.railed(q)));
+    if (!l.avenue) return goes ? 'road' : null;
+    if (goes) return 'cycle';
+    return hash01(this.seed, i, j, south ? 833 : 832) < 0.6 ? 'bus' : 'avenue';
   }
 
   private build(i: number, j: number, south: boolean): Link {

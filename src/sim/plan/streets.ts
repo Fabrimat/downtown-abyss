@@ -3,6 +3,7 @@
  * the corners of the pavement are and how far from the middle a car has to stop.
  */
 import { ROADS, type Line, type Node } from './net';
+import { broad, motorLane } from './profile';
 import { along } from './shape';
 
 /** Width of a pavement. */
@@ -78,9 +79,9 @@ export function corner(j: Junction, k: number): [number, number] {
   return meetAt(j.node, j.arms, k, WALK / 2);
 }
 
-/** Metres between the middle of a road and the middle of a lane. */
+/** Metres between the middle of a road and the middle of a lane for motor traffic. */
 export function laneAt(line: Line, lane: number): number {
-  return line.lanes > 1 ? LANE * (lane + 0.5) + 0.1 : line.half / 2;
+  return motorLane(line, lane).at;
 }
 
 /** Metres between the middle of a road and where people walk beside it. */
@@ -146,7 +147,7 @@ export function junction(node: Node): Junction {
   if (turning(node)) arms[0]!.clear = Math.min(TURN + 1, arms[0]!.line.length * 0.42);
   if (rail) for (const a of arms) a.clear = Math.max(a.clear, Math.min(7.6, a.line.length * 0.42));
   let wide = 0;
-  for (const a of arms) if (a.line.lanes > 1) wide++;
+  for (const a of arms) if (broad(a.line)) wide++;
   const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || (n === 4 && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
   cache.set(node, { lines: node.lines.length, j });
   return j;

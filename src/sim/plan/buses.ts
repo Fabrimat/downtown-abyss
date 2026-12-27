@@ -10,6 +10,7 @@ import type { Block, Line, Node } from './net';
 import type { Plan } from './plan';
 import { along } from './shape';
 import { clearance } from './streets';
+import { tramStops } from './tracks';
 
 /** Metres between two stops of a line, at least. */
 const SPACING = 150;
@@ -61,6 +62,8 @@ export function routesOn(plan: Plan, line: Line): { route: Route; leg: number }[
 /** Sides of a road with a bus stop: 1 right, -1 left. All faces around both ends have to be there. */
 export function stopsOn(plan: Plan, line: Line): { side: number; s: number; tint: number }[] {
   if ((line.kind !== 'link' && line.kind !== 'street') || line.length < ROADSIDE) return [];
+  // Where the tram stops, people take the tram.
+  if (tramStops(plan, line).length > 0) return [];
   const out: { side: number; s: number; tint: number }[] = [];
   for (const { route, leg } of routesOn(plan, line)) {
     const side = route.legs[leg]!.dir;
