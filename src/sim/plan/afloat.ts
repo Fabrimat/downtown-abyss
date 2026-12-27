@@ -26,6 +26,8 @@ const LANES = 252;
 const SWAY = 14;
 const BEND = 190;
 export const FAIRWAY = 17;
+/** Half of the width that stays free along the way of a ferry. */
+const FERRYWAY = 10;
 /** Metres between two buoys on the same side of a fairway. */
 const BUOYS = 48;
 /** The open sea begins this far from the coast. */
@@ -170,14 +172,16 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
   // Two rows of buoys along every fairway.
   const mx = (cx + 0.5) * CH;
   const mz = (cz + 0.5) * CH;
-  if (wet.some((b) => b.sea)) {
+  const sea = wet.some((b) => b.sea);
+  const courses = sea ? plan.macro.routes(mx, mz).filter((r) => away(r.pts, mx, mz) < CH + FERRYWAY) : [];
+  if (sea) {
     for (const axis of [0, 1]) {
       const [lane, s, gap] = ways.closest(axis, mx, mz);
       if (gap > CH + FAIRWAY) continue;
       for (let k = Math.floor((s - CH) / BUOYS); k <= (s + CH) / BUOYS; k++) {
         for (const side of [-1, 1]) {
           const [x, z] = ways.at(axis, lane, (k + (side > 0 ? 0.5 : 0)) * BUOYS, side * (FAIRWAY + 2));
-          if (!here(x, z) || deep(x, z) < 2.5 || kindAt(wet, x, z) !== 'sea' || ways.closest(1 - axis, x, z)[2] < FAIRWAY + 5 || close(x, z) < MARGIN + 1 || moored(x, z, 2)) continue;
+          if (!here(x, z) || deep(x, z) < 2.5 || kindAt(wet, x, z) !== 'sea' || ways.closest(1 - axis, x, z)[2] < FAIRWAY + 5 || close(x, z) < MARGIN + 1 || moored(x, z, 2) || ferried('buoy', x, z)) continue;
           put('buoy', x, z, k, side > 0 ? 0xd9483b : 0x3f9a5f);
         }
       }
@@ -219,6 +223,12 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
     return berths.some((b) => dist(b.x, b.z, x, z) < b.r + by) || (port !== null && crossing(port.berth, x, z, by));
   }
 
+  /** Would any part of this be in the way of a ferry? */
+  function ferried(key: ArchKey, x: number, z: number): boolean {
+    const by = FERRYWAY + Math.hypot(ARCH[key].w, ARCH[key].d) / 2;
+    return courses.some((r) => away(r.pts, x, z) < by);
+  }
+
   /** Has this thing water below all of it, and is it out of the way of the ships? */
   function berth(s: Spot): boolean {
     const { w, d } = ARCH[s.key];
@@ -250,8 +260,8 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
 
   function cell(what: Mix[number][0], x: number, z: number, h: number, d: number, kind: Wet): void {
     const yaw = (h % 628) / 100;
-    // Fairways are for ships: only what makes room or lies flat may be there.
-    const free = kind !== 'sea' || ways.gap(x, z) > FAIRWAY + 8;
+    // Fairways and the ways of ferries are for ships: only what makes room or lies flat may be there.
+    const free = kind !== 'sea' || (ways.gap(x, z) > FAIRWAY + 8 && !ferried('sailboat', x, z));
     const solid = free && !(what === 'perch' && d > 6);
     switch (what) {
       case 'swans':
