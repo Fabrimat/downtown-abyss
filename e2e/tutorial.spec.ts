@@ -19,6 +19,18 @@ async function begin(page: Page): Promise<void> {
   await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
 }
 
+/** Lets the run go on until a slip is out, or until steering is learned. Counts the time of the game, however slowly this machine draws. */
+async function until(page: Page, what: 'slip' | 'moved'): Promise<void> {
+  const seconds = await page.evaluate((w) => {
+    const { abyss } = window as never as Win;
+    const there = (): boolean => (w === 'slip' ? document.querySelector('.guide')!.textContent !== '' : abyss.save.learned['move']! > 1);
+    let n = 0;
+    for (; n < 12 && !there(); n += 0.1) abyss.advance(0.1, 1 / 30, false);
+    return n;
+  }, what);
+  expect(seconds, `${what} within twelve seconds of the run`).toBeLessThan(12);
+}
+
 for (const mode of ['hungry', 'sated'] as const) {
   test(`a first run explains itself, ${mode}`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
@@ -27,18 +39,18 @@ for (const mode of ['hungry', 'sated'] as const) {
     await page.goto('./?debug&nosw&fixed=low&seed=7');
     await begin(page);
     // The first step comes after a moment of the run, which takes long where drawing is slow.
-    await page.evaluate(() => (window as never as Win).abyss.advance(2, 1 / 30, false));
-    await expect(slip(page)).toContainText(t('lesson.move_touch'), { timeout: 20_000 });
+    await until(page, 'slip');
+    await expect(slip(page)).toContainText(t('lesson.move_touch'));
     if (process.env['SHOTS']) await page.screenshot({ path: `shots/tutorial-${mode}-move.png` });
     // Standing still ends nothing, neither the step nor the run.
     await page.waitForTimeout(3000);
     await expect(slip(page)).toContainText(t('lesson.move_touch'));
     // Steering does. The keyboard steers as well as a finger, and then the words are for the keyboard.
     await page.keyboard.down('ArrowRight');
-    // As much time as a run needs for it, however slowly this machine draws.
-    await page.evaluate(() => (window as never as Win).abyss.advance(3, 1 / 30, false));
-    await expect(slip(page)).toContainText(t('lesson.eat'), { timeout: 20_000 });
+    await until(page, 'moved');
     await page.keyboard.up('ArrowRight');
+    await until(page, 'slip');
+    await expect(slip(page)).toContainText(t('lesson.eat'));
     if (process.env['SHOTS']) await page.screenshot({ path: `shots/tutorial-${mode}-eat.png` });
     expect((await page.evaluate(() => (window as never as Win).abyss.save.learned))['move']).toBeGreaterThan(1);
     // One tap ends all of it, for good.

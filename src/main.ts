@@ -1144,9 +1144,12 @@ async function boot(): Promise<void> {
         useAutoplayer: () => {
           auto = new Autoplayer(game);
         },
-        /** Runs the simulation ahead without drawing every step. */
+        /** Runs the simulation ahead without drawing every step, and the tutorial with it. */
         advance: (seconds: number, dt = 1 / 30, draw = true) => {
-          for (let t = 0; t < seconds && mode === 'play'; t += dt) step(dt);
+          for (let t = 0; t < seconds && mode === 'play'; t += dt) {
+            step(dt);
+            teach(dt);
+          }
           if (draw) view.render(game, dt);
         },
         stats: () => ({
