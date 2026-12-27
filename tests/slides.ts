@@ -108,8 +108,9 @@ export class Slips {
     if (was?.obj !== o || was.arch !== o.arch || Math.hypot(o.x - was.x, o.z - was.z) > 0.9) return;
     const a = o.arch.d * o.sz * axle;
     const sum = Math.hypot(fx + was.fx, fz + was.fz) || 1;
-    const mx = (fx + was.fx) / sum;
-    const mz = (fz + was.fz) / sum;
+    // Wheels go halfway between the old and the new direction. What turns around its middle turns first and then drives.
+    const mx = axle > 0 ? (fx + was.fx) / sum : fx;
+    const mz = axle > 0 ? (fz + was.fz) / sum : fz;
     const side = (by: number): number => (o.x + fx * by - was.x - was.fx * by) * mz - (o.z + fz * by - was.z - was.fz * by) * mx;
     const rear = Math.abs(side(-a));
     const front = side(a);
