@@ -17,7 +17,7 @@ const make = (seed = 1): Director => {
   const rng = new Rng(seed);
   return new Director(CUES, { room: ROOM, voices: VOICES }, (k) => (effects[k] ?? []).map((t) => t[2]), () => rng.next());
 };
-const calm: Scene = { size: 0, danger: 0, night: 0, people: 0, green: 0, water: 0, traffic: 0, height: 0 };
+const calm: Scene = { size: 0, danger: 0, night: 0, people: 0, green: 0, water: 0, traffic: 0, height: 0, gusts: 0, snow: 0 };
 
 describe('the sound files', () => {
   it('hold every sound the game can ask for, and stay small', () => {

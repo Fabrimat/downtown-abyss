@@ -18,13 +18,15 @@ import {
 import { clamp } from '../core/math';
 import { AFLOAT, ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
+import type { Weather } from '../sim/seasons';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
 import type { Chunk, Obj, Stage } from '../sim/world';
-import { buildModel } from './geometry';
+import { buildModel, type Parts } from './geometry';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
 import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { Relief } from './relief';
+import { climateOf } from './wardrobe';
 
 /** Scene space is world space minus this. Always a multiple of the chunk size. Heights are the same in both. */
 export const origin = { x: 0, z: 0 };
@@ -145,6 +147,12 @@ class Pool {
   ) {
     this.ghost = arch.cat === 'people' || LOST.has(arch.key);
     this.mesh = this.make(capacity);
+  }
+
+  wear(bare: boolean, leaves: boolean): void {
+    const parts = this.geometry.userData as Parts;
+    const from = bare ? 0 : parts.cold;
+    this.geometry.setDrawRange(from, (leaves ? Infinity : parts.leaves) - from);
   }
 
   private make(capacity: number): InstancedMesh {
@@ -488,6 +496,8 @@ export class CityStage implements Stage {
   private readonly spare: GroundMesh[] = [];
   private readonly groundMat = groundMaterial();
   readonly chunks = new Set<Chunk>();
+  /** Highest land of all chunks, NaN while nobody knows. */
+  private peak = NaN;
   /** Ring buffer of bare plots left behind by buildings. */
   private readonly scars: { x: number; z: number; hw: number; hd: number; sin: number; cos: number; t: number }[] = [];
   private scarAt = 0;
@@ -516,12 +526,14 @@ export class CityStage implements Stage {
     g.fill(chunk, this.land);
     this.grounds.set(chunk.key, g);
     this.chunks.add(chunk);
+    this.peak = NaN;
     this.group.add(g.mesh);
   }
 
   chunkRemoved(chunk: Chunk): void {
     const g = this.grounds.get(chunk.key);
     this.chunks.delete(chunk);
+    this.peak = NaN;
     if (!g) return;
     this.grounds.delete(chunk.key);
     this.group.remove(g.mesh);
@@ -572,6 +584,8 @@ export class CityStage implements Stage {
     let alpha = 0.42 * upright * fade;
     let x = o.x;
     let z = o.z;
+    let r = 0;
+    let g = 0;
     if (a.key === 'lamp' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
       kind = DECAL.lamp;
       hw = hd = 5.6;
@@ -581,6 +595,14 @@ export class CityStage implements Stage {
     } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key)) {
       kind = DECAL.car;
       margin = 7;
+    } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {
+      // Its leaves and petals come down around it.
+      kind = DECAL.tree;
+      hw = hd = Math.max(hw, hd) * 0.9;
+      margin = hw * 1.1;
+      alpha *= 1.15;
+      r = a.key === 'tree' || a.key === 'appletree' ? 1 : 0.3;
+      g = (o.sx * 41.7) % 1;
     } else if (a.cat === 'nature' || a.key === 'person' || a.cat === 'people') {
       kind = DECAL.round;
       hw = hd = Math.max(hw, hd) * 0.9;
@@ -597,7 +619,7 @@ export class CityStage implements Stage {
       }
     }
     const into = o.shadowSlot >= BENT ? this.bent : this.decals;
-    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, 0, 0, 0, alpha);
+    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, 0, alpha);
   }
 
   /** Remembers the plot of something large that has just been swallowed. */
@@ -615,6 +637,21 @@ export class CityStage implements Stage {
       if (i < 0) return;
       into.set(i, s.x, s.z, s.hw * 0.9, s.hd * 0.9, s.sin, s.cos, DECAL.scar, 1.6 + Math.min(s.hw, s.hd) * 0.35, 0, 0, 0, s.t * 0.85);
     }
+  }
+
+  /**
+   * Skips what the season hides from everybody: branches inside full crowns, or crowns when
+   * all the leaves are down. Costs nothing, saves a lot of triangles.
+   */
+  season(w: Weather): void {
+    if (Number.isNaN(this.peak)) {
+      this.peak = 0;
+      for (const c of this.chunks) this.peak = Math.max(this.peak, this.land.high(c.cx, c.cz));
+    }
+    // Trees in the snow are bare at any time of the year.
+    const bare = w.leaf < 1 || w.spots.length > 0 || this.peak > w.snowLine;
+    for (const p of this.pools) p.wear(bare, w.leaf > 0);
+    this.folk.climate = climateOf(w.cold, w.heat);
   }
 
   /** Empties the stage before a new run. Buffers are kept for reuse. */

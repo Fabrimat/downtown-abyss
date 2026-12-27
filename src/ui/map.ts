@@ -3,11 +3,12 @@
  * open. Streets and districts are painted into tiles, a few per frame, and every tile is
  * given back when the map closes, so looking around costs no lasting memory.
  */
-import { TAU, clamp } from '../core/math';
+import { TAU, clamp, lerp } from '../core/math';
 import { MARGIN, Survey, appetite, arrival, cover, distanceText, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
 import type { Pts } from '../sim/plan/shape';
+import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
 import { el, icon, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
@@ -48,6 +49,26 @@ export const TINT: Record<Area, string> = {
   shore: '#f6ebc2',
   mountain: '#b9b59a',
 };
+
+/** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4 };
+
+const mix = (a: string, b: string, t: number): string => {
+  const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);
+  return `#${[1, 3, 5].map((k) => Math.round(lerp(at(a, k), at(b, k), t)).toString(16).padStart(2, '0')).join('')}`;
+};
+
+/** The colours of the areas at this time of the year. Snow is pale blue, so that white streets stay clear on it. */
+export function tintOf(w: Weather): Record<Area, string> {
+  const out = { ...TINT };
+  for (const a of AREAS) {
+    if (a === 'water') continue;
+    const g = GREEN[a] ?? 0;
+    const grown = mix(mix(TINT[a], '#a9e06a', 0.35 * w.fresh * g), '#e8964a', 0.45 * w.fall * g);
+    out[a] = mix(grown, '#c3d6ee', w.snow * (g > 0 ? 0.62 : 0.3));
+  }
+  return out;
+}
 
 export const GRADE_TEXT: Record<Grade, string> = { hard: 'Mostly too big', fair: 'Fair eating', easy: 'Easy eating' };
 const GRADE_PIPS: Record<Grade, number> = { easy: 3, fair: 2, hard: 1 };
@@ -133,6 +154,9 @@ export class CityMap {
   private game: Game | null = null;
   private goal: Goal | null = null;
   private calm = false;
+  /** The colours of the season, and where the legend shows them. */
+  private tint: Record<Area, string> = TINT;
+  private readonly swatches = new Map<Area, HTMLElement>();
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -242,6 +266,8 @@ export class CityMap {
     this.survey = new Survey(game.seed);
     this.surveyed = false;
     this.goal = goal;
+    this.tint = tintOf(game.weather);
+    for (const [area, s] of this.swatches) s.style.background = this.tint[area];
     this.calm = calm;
     this.on = true;
     this.cross = false;
@@ -525,7 +551,7 @@ export class CityMap {
     const row = (mark: Node, text: string): void => list.append(el('li', '', mark, text));
     for (const d of AREAS) {
       const s = el('span', 'map-swatch', sign(DISTRICT_PATH[d]));
-      s.style.background = TINT[d];
+      this.swatches.set(d, s);
       row(s, DISTRICT_TEXT[d][0]);
     }
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
@@ -752,13 +778,13 @@ export class CityMap {
       if (!p) this.plates.set(q, (p = plateOf(q)));
       return p;
     });
-    ctx.fillStyle = TINT.fields;
+    ctx.fillStyle = this.tint.fields;
     ctx.fillRect(x0 * CH, z0 * CH, n * CH, n * CH);
     ctx.lineWidth = thin;
     for (const p of plates) {
       for (const [area, path] of p.areas) {
         // The outline as well, or the paper shows between neighbours.
-        ctx.fillStyle = ctx.strokeStyle = TINT[area];
+        ctx.fillStyle = ctx.strokeStyle = this.tint[area];
         ctx.fill(path);
         ctx.stroke(path);
       }
@@ -891,9 +917,9 @@ export class CityMap {
       placed.push([p.x, p.y, d]);
       const left = p.x - hw + 3;
       const top = p.y - px * 0.4;
-      this.stroke(DISTRICT_PATH[d], left + mark / 2, top, mark, TINT[d], 7);
+      this.stroke(DISTRICT_PATH[d], left + mark / 2, top, mark, this.tint[d], 7);
       this.stroke(DISTRICT_PATH[d], left + mark / 2, top, mark, INK, 2.5);
-      ctx.strokeStyle = TINT[d];
+      ctx.strokeStyle = this.tint[d];
       ctx.lineWidth = 4.5;
       ctx.strokeText(name, left + mark + 4, top);
       ctx.fillStyle = INK;

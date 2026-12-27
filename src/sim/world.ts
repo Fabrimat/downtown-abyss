@@ -5,14 +5,16 @@ import { Act, HOLD, SEATED, cast } from './folk';
 import { SEATS } from './plan/folk';
 import { Halt } from './halts';
 import { Lens } from './lens';
-import { Cutter, type Tile } from './plan/chunk';
+import { Cutter, type Item, type Tile } from './plan/chunk';
 import type { Area } from './plan/face';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
-import { CH } from './terrain';
+import { dress } from './seasonal';
+import { newWeather, seasonAt, snowAt } from './seasons';
+import { CH, WATER } from './terrain';
 
 export const enum State {
   /** Standing in the city. */
@@ -77,6 +79,7 @@ export interface Chunk {
   cx: number;
   cz: number;
   data: Tile;
+  /** The things of the plan first, then those of the season: see `dress`. */
   objs: (Obj | null)[];
   halts: Halt[];
   /** Animals and machines on the fields: their numbers among `objs`. */
@@ -135,6 +138,8 @@ export class World {
   readonly land: Land;
   readonly plan: Plan;
   readonly cutter: Cutter;
+  /** The time of the year. The game keeps it up to date. */
+  readonly weather = newWeather();
   readonly chunks = new Map<number, Chunk>();
   /** Objects without a home chunk: wrecks, lids, uncoupled carriages. */
   readonly strays: Obj[] = [];
@@ -347,12 +352,34 @@ export class World {
       this.taken.delete(key);
       this.taken.set(key, bits);
     }
-    for (let i = 0; i < data.items.length; i++) {
+    this.furnish(chunk, data.items, bits);
+    this.furnish(chunk, this.extras(data), bits);
+    if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
+    for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
+    for (const s of data.stops) {
+      if (!chunk.objs[s.item]) continue;
+      // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
+      const o = s.side * (s.line.half + WALK * 0.36);
+      const [x, z, dx, dz] = along(s.line.pts, s.s);
+      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+    }
+    for (const s of data.platforms) {
+      if (!chunk.objs[s.item]) continue;
+      // The queue stands where the carriages will be, behind the locomotive.
+      const [x, z, dx, dz] = along(s.line.pts, s.s - s.side * 5);
+      const o = s.side * 6.1;
+      chunk.halts.push(new Halt(chunk, 'rail', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 12, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+    }
+  }
+
+  /** Puts things into a chunk, except those that were taken from it. Their numbers go on from those before. */
+  private furnish(chunk: Chunk, items: readonly Item[], bits: Uint8Array | undefined): void {
+    for (const it of items) {
+      const i = chunk.objs.length;
       if (bits && bits[i >> 3]! & (1 << (i & 7))) {
         chunk.objs.push(null);
         continue;
       }
-      const it = data.items[i]!;
       const folk = it.arch.cat === 'people';
       // From the place alone, so that the same person stands there next time.
       const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
@@ -373,7 +400,7 @@ export class World {
       chunk.objs.push(o);
       if (folk) {
         o.look = look;
-        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true);
+        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold);
         if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
         o.act = it.folk?.act ?? Act.Free;
       }
@@ -381,21 +408,33 @@ export class World {
       chunk.herd.push(i);
       if (it.arch.cat === 'vehicles') o.riders = 1;
     }
-    if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
-    for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
-    for (const s of data.stops) {
-      if (!chunk.objs[s.item]) continue;
-      // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
-      const o = s.side * (s.line.half + WALK * 0.36);
-      const [x, z, dx, dz] = along(s.line.pts, s.s);
-      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
-    }
-    for (const s of data.platforms) {
-      if (!chunk.objs[s.item]) continue;
-      // The queue stands where the carriages will be, behind the locomotive.
-      const [x, z, dx, dz] = along(s.line.pts, s.s - s.side * 5);
-      const o = s.side * 6.1;
-      chunk.halts.push(new Halt(chunk, 'rail', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 12, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+  }
+
+  /** Is this place on the ice of a lake? */
+  frozen(x: number, z: number): boolean {
+    return this.weather.ice > 0.4 && this.land.surface(x, z) === WATER && this.land.still(x, z) === 1;
+  }
+
+  /** What the season adds to a chunk. */
+  private extras(data: Tile): Item[] {
+    const x = (data.cx + 0.5) * CH;
+    const z = (data.cz + 0.5) * CH;
+    // Snowmen need snow. Once it has melted, winter is over for them.
+    const season = seasonAt(this.weather.year);
+    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season);
+  }
+
+  /** Swaps the things of the season in all loaded chunks at once. Only while nobody is playing: it happens in view. */
+  redress(): void {
+    for (const c of this.chunks.values()) {
+      const first = c.data.items.length;
+      for (const o of c.objs.splice(first)) {
+        if (!o) continue;
+        o.chunk = null;
+        o.index = -1;
+        this.destroy(o);
+      }
+      this.furnish(c, this.extras(c.data), this.taken.get(c.key));
     }
   }
 

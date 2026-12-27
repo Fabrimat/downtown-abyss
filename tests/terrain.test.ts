@@ -33,7 +33,7 @@ function only(t: Tile, wanted: (layer: number, dry: boolean) => boolean): Tile {
   for (let q = 0; q < p.length; q += 5 + p[q]! * 2) {
     if (wanted(p[q + 1]!, p[q + 4] === 1)) polys.push(...p.slice(q, q + 5 + p[q]! * 2));
   }
-  return { ...t, polys, walls: [] };
+  return { ...t, polys, walls: [], drifts: [] };
 }
 
 describe('the height of the land', () => {
@@ -169,7 +169,7 @@ describe('what is drawn', () => {
     // The same arithmetic as `land` in materials.ts.
     const { data } = stage.relief;
     const base = shared.uNodes.value;
-    const texel = (i: number, j: number): number => data[((j + base.y) & (RELIEF - 1)) * RELIEF + ((i + base.x) & (RELIEF - 1))]!;
+    const texel = (i: number, j: number): number => data[(((j + base.y) & (RELIEF - 1)) * RELIEF + ((i + base.x) & (RELIEF - 1))) * 2]!;
     const rng = new Rng(4);
     for (let k = 0; k < 3000; k++) {
       const sx = rng.range(-380, 380);

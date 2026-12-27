@@ -138,7 +138,7 @@ const TOOL: Readonly<Partial<Record<Role, Held>>> = { cleaner: 'broom', courier:
 const from = <T>(list: readonly T[], roll: number): T => list[Math.floor(roll * list.length)]!;
 
 /** Gives somebody a job that fits the place and the time, and what goes with it. `look` has to be there already. */
-export function cast(o: Obj, area: Area, night: number, role?: Role, still = false): void {
+export function cast(o: Obj, area: Area, night: number, role?: Role, still = false, cold = 0): void {
   const seed = o.look;
   const { key } = o.arch;
   let job = role ?? (key === 'jogger' ? 'sport' : key === 'farmer' ? 'farmer' : hash01(seed, 21) < night * 0.85 ? from(LATE, hash01(seed, 22)) : from(LOCALS[area], hash01(seed, 22)));
@@ -155,6 +155,8 @@ export function cast(o: Obj, area: Area, night: number, role?: Role, still = fal
   if (key === 'gazer') held = 'phone';
   else if (key === 'reveller') held = hash01(seed, 25) < 0.4 ? 'balloon' : 'none';
   else if (aid === 'none' && list && hash01(seed, 25) < 0.72) held = from(list, hash01(seed, 26));
+  // Nobody eats ice cream in the snow.
+  if (held === 'icecream' && cold > 0.3) held = age === 'child' ? 'none' : 'coffee';
   o.held = HOLD[TOOL[job] ?? held];
 }
 

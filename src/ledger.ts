@@ -9,6 +9,7 @@ import type { Service } from './sim/services';
 import type { PlugEvent } from './sim/tender';
 import { WATER } from './sim/terrain';
 import { MUTATIONS } from './sim/mutations';
+import { SEASONS } from './sim/seasons';
 import type { Obj } from './sim/world';
 
 const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter']);
@@ -40,6 +41,9 @@ export class Ledger {
   private crops = 0;
   private night = -1;
   private lamps = 0;
+  /** Metres on the ice, and where the hole was at the last look if that was on the ice. */
+  private skated = 0;
+  private ice: { x: number; z: number } | null = null;
   private bites = 0;
   private low = false;
   /** The file has had four stamps, and no operation has closed it since. */
@@ -84,6 +88,7 @@ export class Ledger {
     if (CROPS.has(key)) this.best('crops', ++this.crops);
     if (BOATS.has(key)) this.add('boats');
     if (key === 'freighter') this.best('ship', 1);
+    if (key === 'snowman') this.add('snowmen');
     if (key === 'ferry' && people > 0) this.best('ferry', 1);
     if (key === 'bus' && people >= 12) this.best('bus', 1);
     if (key === 'buffers') this.best('buffers', 1);
@@ -200,6 +205,13 @@ export class Ledger {
     }
     this.best('mutant', owned);
     this.best('maxed', full);
+    // On the title nobody plays, and without a bite nobody was open.
+    if (this.bite < Infinity) feats.n.seasons |= 1 << SEASONS.indexOf(g.season);
+    if (world.frozen(hole.x, hole.z)) {
+      if (this.ice) this.skated += Math.hypot(hole.x - this.ice.x, hole.z - this.ice.z);
+      this.ice = { x: hole.x, z: hole.z };
+      this.best('skated', this.skated);
+    } else this.ice = null;
     const area = world.cutter.areaAt(hole.x, hole.z);
     if (area && !feats.areas.includes(area)) feats.areas.push(area);
     if (feats.n.sea === 0 && world.land.ground(hole.x, hole.z) < WATER && world.land.offshore(hole.x, hole.z) >= OFFSHORE) this.best('sea', 1);

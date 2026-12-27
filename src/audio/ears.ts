@@ -70,6 +70,7 @@ export class Ears {
   private beat = 0;
   private growl = 0;
   private bird = 3;
+  private insect = 2;
   private ship = 12;
   private beast = 2;
   private fires = new WeakMap<object, number[]>();
@@ -347,20 +348,33 @@ export class Ears {
       water: this.water,
       traffic: clamp(cars / 9, 0, 1),
       height: clamp(this.height + size * 0.6, 0, 1),
+      gusts: Math.max(game.weather.air[1], game.weather.air[2] * 0.7),
+      snow: game.weather.snow,
     };
   }
 
-  /** Birds and ships that are somewhere, but not in the picture. */
+  /** Birds, crickets and ships that are somewhere, but not in the picture. */
   private around(dt: number, game: Game): void {
     const somewhere = (): Where => ({ side: this.random() * 2 - 1, far: 0.3 + this.random() * 0.6 });
     this.bird -= dt;
     if (this.bird <= 0) {
-      this.bird = 2.5 + this.random() * 6;
+      const { fresh, fall, cold } = game.weather;
+      // Most of them sing in spring, and hardly any in winter.
+      this.bird = (2.5 + this.random() * 6) * (1 - 0.4 * fresh);
       const r = this.random();
       if (game.night > 0.5) {
         if (r < this.green * 0.45) this.to.play('owl', somewhere());
       } else if (r < this.water * 0.7) this.to.play('gull', somewhere());
-      else if (r < this.water * 0.7 + this.green) this.to.play('bird', somewhere());
+      else if (r < this.water * 0.7 + this.green) {
+        if (this.random() < Math.max(fall, cold) * 0.75) {
+          if (this.random() < 0.4) this.to.play('crow', somewhere());
+        } else this.to.play('bird', somewhere());
+      }
+    }
+    this.insect -= dt;
+    if (this.insect <= 0) {
+      this.insect = 1.2 + this.random() * 2.5;
+      if (game.night > 0.5 && this.random() < game.weather.heat * this.green) this.to.play('cricket', somewhere());
     }
     this.ship -= dt;
     if (this.ship <= 0) {

@@ -48,8 +48,9 @@ interface Around {
   rivers: number[];
   shores: number[];
   quays: number[];
-  /** Outlines of lakes and seas. */
+  /** Outlines of lakes and seas, and those of the lakes alone. */
   wet: Pts[];
+  lakes: Pts[];
   decks: Deck[];
 }
 
@@ -128,7 +129,7 @@ export class Land extends Terrain {
 
   private gather(x: number, z: number): Around {
     const { plan } = this;
-    const out: Around = { rivers: [], shores: [], quays: [], wet: [], decks: [] };
+    const out: Around = { rivers: [], shores: [], quays: [], wet: [], lakes: [], decks: [] };
     const x0 = x - VALLEY;
     const z0 = z - VALLEY;
     const x1 = x + CH + VALLEY;
@@ -156,7 +157,12 @@ export class Land extends Terrain {
           cut(l, docks(plan.areaOf(land)) ? out.quays : out.shores);
         }
       }
-      for (const b of f.net.blocks) if (f.area.get(b.id) === 'water') out.wet.push(b.pts);
+      const { lake } = plan.macro.flow(f.i, f.j);
+      for (const b of f.net.blocks) {
+        if (f.area.get(b.id) !== 'water') continue;
+        out.wet.push(b.pts);
+        if (lake) out.lakes.push(b.pts);
+      }
     }
     if (out.rivers.length + out.shores.length > 0) for (const l of seen) if (ROADS[l.kind] || l.kind === 'rail') this.raise(l, out, x, z);
     return out;
@@ -203,6 +209,15 @@ export class Land extends Terrain {
   offshore(x: number, z: number): number {
     const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
     return Math.min(closest(a.shores, x, z), closest(a.quays, x, z));
+  }
+
+  /** How still the water is here or right beside: 1 on a lake, half of that on a river, 0 at sea. Still water freezes. */
+  override still(x: number, z: number): number {
+    const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
+    if (a.lakes.some((w) => inside(w, x, z))) return 1;
+    if (a.wet.length > 0 && a.wet.some((w) => inside(w, x, z))) return 0;
+    if (a.rivers.length > 0 && closest(a.rivers, x, z) < Math.min(closest(a.shores, x, z), closest(a.quays, x, z))) return 0.5;
+    return a.lakes.length > 0 ? 1 : 0;
   }
 
   /** How much of the hills there is, from 0 to 1. */

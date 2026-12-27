@@ -1,6 +1,7 @@
 /** Hand-drawn line icons on a 24 pixel grid. */
 import type { Category } from '../sim/archetypes';
 import type { Area } from '../sim/plan/face';
+import type { Season } from '../sim/seasons';
 
 export const svg = (body: string): string => `<svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
 
@@ -42,6 +43,13 @@ export const CATEGORY_ICON: Record<Category, string> = {
   civic: svg('<path d="M12 3L4 20h16zM8 14h8M10 9.500h4"/>'),
 };
 
+export const SEASON_ICON: Record<Season, string> = {
+  spring: svg('<circle cx="12" cy="12" r="2.2"/><path d="M12 9.800C9 7 10 3.500 12 3.500S15 7 12 9.800M14.100 11.300c1.700-3.700 5.300-3.600 5.900-1.700s-2.200 4.200-5.900 1.700M13.300 13.800c4 .500 5.100 3.900 3.500 5.100s-4.700-1.100-3.500-5.100M10.700 13.800c1.200 4-1.900 6.300-3.500 5.100s-.500-4.600 3.500-5.100M9.900 11.300C6.200 13.800 3.400 11.500 4 9.600s4.200-2 5.900 1.700"/>'),
+  summer: svg('<circle cx="12" cy="12" r="4.300"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300L7 7M17 17l1.700 1.700M5.300 18.700L7 17M17 7l1.700-1.700"/>'),
+  autumn: svg('<path d="M5 19.500C4 11 9 4.500 19.500 4.500 20 15 13.500 20 6.500 17.500M4 21c2-5 5.500-8.500 10-11M10 13V8.800M8 16h4.500"/>'),
+  winter: svg('<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9M9.700 4.500L12 6.800l2.300-2.300M9.700 19.500l2.300-2.300 2.300 2.300M4.300 11l3.100-.900L6.600 7M19.700 13l-3.100.900.800 3.100M17.400 7l-.800 3.100 3.100.900M6.600 17l.800-3.100-3.100-.900"/>'),
+};
+
 export const CATEGORY_NAME: Record<Category, string> = {
   street: 'Street clutter',
   people: 'People',
@@ -61,6 +69,8 @@ export const ICON = {
   back: svg('<path d="M14.500 5L7.500 12l7 7"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  /** Round the year, to whatever comes next. */
+  next: svg('<path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500M17.500 2.500v4.300h-4.300"/>'),
   minus: svg('<path d="M5 12h14"/>'),
   /** A folded sheet. */
   map: svg('<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14"/>'),

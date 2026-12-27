@@ -3,6 +3,16 @@ import type { CityEvent } from '../sim/game';
 import type { FieldEvent } from '../sim/field';
 import type { PlugEvent } from '../sim/tender';
 import type { Area } from '../sim/plan/face';
+import type { Season } from '../sim/seasons';
+
+export const SEASON_NAME: Record<Season, string> = { spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter' };
+
+export const SEASON_TEXT: Record<Season, [title: string, note: string]> = {
+  spring: ['Spring', 'Everything is opening up. So are you'],
+  summer: ['Summer', 'The whole city is outside. Bring a cone'],
+  autumn: ['Autumn', 'Things are coming down by themselves'],
+  winter: ['Winter', 'The lakes are frozen. Holes can skate'],
+};
 
 export const DISTRICT_TEXT: Record<Area, [title: string, note: string]> = {
   suburbs: ['Suburbs', 'Quiet streets, well fed bins'],

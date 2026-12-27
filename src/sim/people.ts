@@ -243,7 +243,7 @@ export class People {
     const { rng } = this;
     const o = this.world.spawn(ARCH[key], x, z, 0, 1, rng.range(0.88, 1.08), 1, rng.pick(CLOTHES), State.Driven);
     o.look = hash(this.world.seed, ++this.born, 42);
-    cast(o, this.world.cutter.areaAt(x, z) ?? 'suburbs', this.world.night);
+    cast(o, this.world.cutter.areaAt(x, z) ?? 'suburbs', this.world.night, undefined, false, this.world.weather.cold);
     this.start(w, o);
     w.speed = key === 'jogger' ? 3 : rng.range(1.2, 1.8);
     if (o.aid === AID.stick) w.speed *= 0.55;

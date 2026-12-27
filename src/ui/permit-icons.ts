@@ -56,6 +56,12 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   // What a sink has
   plug: svg('<path d="M5 14h14v2.500H5zM7 16.500l1 4h8l1-4"/><circle cx="12" cy="11.500" r="2.500"/><path d="M12 9V7M12 5V3"/>'),
   fires: path('M12 3c1 4 5.500 6 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.500-4 2.500-5 .500 1.500 1 2 2 2.500C11 8.500 10.500 6 12 3M9 21.500h6'),
+  // A sheet of a calendar
+  seasons: path('M4 5.500h16V20H4zM4 9.500h16M8 3v4M16 3v4M12 9.500V20M4 14.700h16'),
+  // A skate
+  skate: path('M6 3v9.500h11.500a2.500 2.500 0 0 1 2.500 2.500v1H5V3zM7.500 16v3M16.500 16v3M3 17c0 2 1 2.500 2.500 2.500H21'),
+  // What is left of one
+  snowmen: svg('<circle cx="12" cy="14.500" r="6"/><path d="M8 8.500h8M9.500 8.500V3h5v5.500M10 13v.500M14 13v.500M12 15l4.500 1.500"/>'),
   // An eye, shut
   witness: path('M3 10c5 6 13 6 18 0M6 13.500L4.500 16M10 15.500L9.500 18.500M14 15.500l.500 3M18 13.500l1.500 2.500'),
   // A stamp struck through

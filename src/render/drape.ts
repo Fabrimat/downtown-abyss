@@ -6,9 +6,13 @@
  * There is one set of work buffers. The caller copies the result out before the next chunk.
  */
 import { Color } from 'three';
+import { clamp } from '../core/math';
 import type { Tile } from '../sim/plan/chunk';
 import { NODE, NODES, type Terrain } from '../sim/terrain';
 
+/** Slush lies over the ends of the zebra stripes. Its kind comes after those of `SURFACE`. */
+const SLUSH_LAYER = 5.5;
+export const SLUSH = 9;
 /**
  * Metres between two layers. This is only what is seen from very near: further away it is far
  * less than the depth buffer can tell apart, and the order comes from `LAYERED` in materials.ts.
@@ -43,6 +47,10 @@ class Drape {
   private red = 0;
   private green = 0;
   private blue = 0;
+  /** Thickness of the slush at (x, z): ta * x + tb * z + tc. It goes into the red of its colour, which is white all over. */
+  private ta = 0;
+  private tb = 0;
+  private tc = 1;
   // Corners of the polygon that is being cut, x and z in turn, and room for the pieces.
   private work = new Float64Array(96);
   private spare = new Float64Array(96);
@@ -63,30 +71,47 @@ class Drape {
         }
       }
     }
-    const { polys, walls } = data;
-    const { work } = this;
+    const { polys, walls, drifts } = data;
     for (let q = 0; q < polys.length; ) {
       const n = polys[q]!;
       this.paint(polys[q + 1]!, polys[q + 2]!, polys[q + 3]!);
       this.dry = polys[q + 4] === 1;
-      q += 5;
-      let x0 = Infinity;
-      let z0 = Infinity;
-      let x1 = -Infinity;
-      let z1 = -Infinity;
-      for (let k = 0; k < n; k++) {
-        const x = polys[q++]!;
-        const z = polys[q++]!;
-        work[k * 2] = x;
-        work[k * 2 + 1] = z;
-        x0 = Math.min(x0, x);
-        x1 = Math.max(x1, x);
-        z0 = Math.min(z0, z);
-        z1 = Math.max(z1, z);
-      }
-      this.lay(n, x0, z0, x1, z1);
+      this.piece(polys, q + 5, n);
+      q += 5 + n * 2;
     }
+    this.paint(SLUSH_LAYER, SLUSH, 0xffffff);
+    this.dry = true;
+    for (let q = 0; q < drifts.length; ) {
+      const n = drifts[q]!;
+      this.ta = drifts[q + 1]!;
+      this.tb = drifts[q + 2]!;
+      this.tc = drifts[q + 3]!;
+      this.piece(drifts, q + 4, n);
+      q += 4 + n * 2;
+    }
+    this.ta = this.tb = 0;
+    this.tc = 1;
     for (let q = 0; q < walls.length; q += 6) this.wall(walls[q]!, walls[q + 1]!, walls[q + 2]!, walls[q + 3]!, walls[q + 4]!, walls[q + 5]!);
+  }
+
+  /** Lays down the polygon whose n corners start at `from`. */
+  private piece(p: readonly number[], from: number, n: number): void {
+    const { work } = this;
+    let x0 = Infinity;
+    let z0 = Infinity;
+    let x1 = -Infinity;
+    let z1 = -Infinity;
+    for (let k = 0; k < n * 2; k += 2) {
+      const x = p[from + k]!;
+      const z = p[from + k + 1]!;
+      work[k] = x;
+      work[k + 1] = z;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      z0 = Math.min(z0, z);
+      z1 = Math.max(z1, z);
+    }
+    this.lay(n, x0, z0, x1, z1);
   }
 
   /** An upright rectangle from the level of the quays down into the water. */
@@ -214,7 +239,7 @@ class Drape {
       const y = a + sx * u + sz * w;
       this.pos[v * 3 + 1] = (this.dry && y < 0 ? 0 : y) + this.lift;
       this.pos[v * 3 + 2] = z;
-      this.col[v * 4] = this.red;
+      this.col[v * 4] = this.red * clamp(this.ta * x + this.tb * z + this.tc, 0, 1);
       this.col[v * 4 + 1] = this.green;
       this.col[v * 4 + 2] = this.blue;
       this.col[v * 4 + 3] = this.tier;

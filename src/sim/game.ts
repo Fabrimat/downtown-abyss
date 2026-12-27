@@ -36,6 +36,7 @@ import {
   GROWTH_BASE,
   GROWTH_POWER,
 } from './rules';
+import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
 import { Traffic } from './traffic';
 import { Field, type FieldEvent } from './field';
 import { Services, type Fire, type Service } from './services';
@@ -96,6 +97,8 @@ export interface GameHooks {
   flight(x: number, z: number): void;
   closing(on: boolean): void;
   dawn(day: number): void;
+  /** A long run has reached the next season. */
+  season(s: Season): void;
   over(): void;
 }
 
@@ -140,6 +143,7 @@ export const NO_HOOKS: GameHooks = {
   flight: noop,
   closing: noop,
   dawn: noop,
+  season: noop,
   over: noop,
 };
 
@@ -155,6 +159,8 @@ export interface GameOptions {
   density?: number;
   /** No hunger: the run goes on until the player ends it. */
   relaxed?: boolean;
+  /** Season at the start. Long runs pass on to the next one. */
+  season?: Season;
 }
 
 export const DAY_LENGTH = 180;
@@ -275,6 +281,9 @@ export class Game {
   rush = 0;
   /** What the hole is in: the last one that has a name of its own. */
   district: Area;
+  season: Season;
+  /** Year position at the start; see seasons.ts. */
+  private startYear: number;
   private menuIndex = 0;
   private attentionStep = 0;
   private eventWait = 38;
@@ -294,6 +303,9 @@ export class Game {
     const rng = this.rng;
     this.world = new World(opts.seed, opts.stage ?? NULL_STAGE);
     this.plan = this.world.plan;
+    this.season = opts.season ?? 'summer';
+    this.startYear = yearOf(this.season);
+    weatherAt(this.startYear, this.weather);
     this.bodies = new Bodies(this.world, (o) => this.swallow(o));
     this.traffic = new Traffic(this.world, rng);
     this.trains = new Trains(this.world, rng);
@@ -383,6 +395,26 @@ export class Game {
       }
     }
     return best ?? [10, 10];
+  }
+
+  get weather(): Weather {
+    return this.world.weather;
+  }
+
+  /** Moves the run to another time of the year. The city turns with it, there and then. */
+  setYear(year: number): void {
+    this.startYear = year - this.time / SEASON_LENGTH;
+    weatherAt(year, this.weather);
+    this.season = seasonAt(year);
+    this.world.redress();
+  }
+
+  private turnYear(): void {
+    weatherAt(this.startYear + this.time / SEASON_LENGTH, this.weather);
+    const s = seasonAt(this.weather.year);
+    if (s === this.season) return;
+    this.season = s;
+    this.hooks.season(s);
   }
 
   /** What the player can see. Whoever draws the game keeps it up to date. */
@@ -488,7 +520,7 @@ export class Game {
     const night = (this.world.night = this.night);
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
-    this.people.target = Math.round(Math.min(clamp(38 * area, 22, 90) * this.density, this.crowd) * (1 - 0.6 * night));
+    this.people.target = Math.round(Math.min(clamp(38 * area, 22, 90) * this.density, this.crowd) * (1 - 0.6 * night) * crowdOf(this.weather));
   }
 
   gulp(): void {
@@ -555,6 +587,7 @@ export class Game {
   update(dt: number, ix: number, iz: number): void {
     if (this.over || this.choice) return;
     this.time += dt;
+    this.turnYear();
     this.move(dt, ix, iz);
     // More of the city is visible to the north, away from the camera.
     this.surround(1);
@@ -633,7 +666,10 @@ export class Game {
       land.slope(h.x, h.z);
       top *= climb((land.gx * ix + land.gz * iz) / len);
     }
-    const a = damp(this.stun > 0 ? 10 : this.organs.turn(len > 0.01), dt);
+    // On ice it goes a little faster, and takes longer to turn and to stop.
+    const ice = this.world.frozen(h.x, h.z);
+    if (ice) top *= 1.15;
+    const a = damp((this.stun > 0 ? 10 : this.organs.turn(len > 0.01)) * (ice ? 0.25 : 1), dt);
     h.vx += (ix * k * top - h.vx) * a;
     h.vz += (iz * k * top - h.vz) * a;
     this.organs.move(dt, ix, iz);

@@ -40,9 +40,11 @@ import { signalPhase } from '../sim/signals';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
+import { Drift } from './drift';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { QualityLevel } from './quality';
+import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
@@ -171,6 +173,8 @@ export class View {
   private readonly doorMesh: InstancedMesh;
   /** Doors of buses, and hazard lights. */
   private readonly vehicleMesh: InstancedMesh;
+  private readonly drift = new Drift();
+  private readonly seasonLight = new SeasonLight();
   private readonly puffMesh: InstancedMesh;
   private readonly puffs: Puff[] = [];
   private puffAt = 0;
@@ -263,7 +267,7 @@ export class View {
       this.eyes.add(eye);
     }
     this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.openings.mesh, this.charms.group);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.drift.mesh, this.openings.mesh, this.charms.group);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -751,6 +755,9 @@ export class View {
     shared.uLift.value = this.ground(h.x, h.z);
     this.openings.sync(game.organs.gaps, this.stage.land, shared.uLift.value, origin.x, origin.z);
     shared.uTime.value = this.clock % 1000;
+    applyWeather(game.weather, origin.x, origin.z);
+    this.stage.season(game.weather);
+    this.drift.update(game.weather, dt, game.lens, this.camera.aspect, origin.x, origin.z, this.quality.effects, this.reducedMotion);
     // Clouds move with the wind, not with the origin of the scene.
     shared.uAir.value.set((origin.x + this.clock * 3.1) % 90000, (origin.z + this.clock * 1.3) % 90000, game.lens.lift, game.lens.climb);
     this.light(game, hx, hz);
@@ -782,6 +789,9 @@ export class View {
     mix(this.sun.color, k0.sun, k1.sun);
     mix(this.hemi.color, k0.up, k1.up);
     mix(this.hemi.groundColor, k0.down, k1.down);
+    const season = this.seasonLight.set(game.weather.year);
+    this.fog.color.multiply(season.sky);
+    this.sun.color.multiply(season.sun);
     if (this.alarm > 0.001) {
       // Emergency lighting: the whole sky turns, slowly enough not to flash.
       const k = this.alarm * (this.reducedMotion ? 0.68 : 0.64 + 0.08 * Math.sin(this.clock * 1.6));
@@ -790,12 +800,12 @@ export class View {
       this.hemi.color.lerp(this.a.setHex(0xe98a94), k * 0.8);
       this.hemi.groundColor.lerp(this.a.setHex(0x5a2a5e), k);
     }
-    this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t);
+    this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t) * season.power;
     this.hemi.intensity = lerp(k0.fill, k1.fill, t);
     shared.uNight.value = game.night;
     // The sun swings from east to west; the moon takes over from the same side.
     const swing = lerp(-0.85, 0.85, clamp(p / 0.62, 0, 1));
-    const lift = 0.95 - Math.abs(swing) * 0.35;
+    const lift = (0.95 - Math.abs(swing) * 0.35) * season.height;
     const reach = this.span * 0.95;
     this.v.set(-swing * 0.8 + 0.25, lift, 0.55).normalize();
     shared.uSun.value.copy(this.v);

@@ -80,11 +80,25 @@ function offline(): Plugin {
   };
 }
 
+/** Shaders are strings, so the minifier keeps their comments and indentation. In these files both can go before it runs. */
+function shortShaders(): Plugin {
+  return {
+    name: 'short-shaders',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!/\/src\/render\/(materials|season|drift)\.ts$/.test(id)) return null;
+      // Not the spaces in a - -b, which would become something else. Behind ${ there may be a negative number.
+      return { code: code.replace(/(^|[ \t])\/\/ .*$/gm, '').replace(/^\s+/gm, '').replace(/ ([*/=<>?:]|[-+*/=<>!]=|&&|\|\|) /g, '$1').replace(/ ([+-]) (?![+-]|\$\{)/g, '$1').replace(/ ?([,;{}]) /g, '$1'), map: null };
+    },
+  };
+}
+
 export default defineConfig({
   // Relative paths: the build runs from any folder of any static host.
   base: './',
   define: { __BUILD_LABEL__: JSON.stringify(LABEL) },
-  plugins: [offline()],
+  plugins: [shortShaders(), offline()],
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
   // Machines that build other things at the same time are slow.
   test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },

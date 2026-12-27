@@ -10,12 +10,13 @@ import type { Game } from '../sim/game';
 import { ZOOM } from '../sim/lens';
 import { KINDS, MUTATIONS, mutationName, type Mutation } from '../sim/mutations';
 import { el, icon, onPress, type Child } from './dom';
-import { CATEGORY_ICON, CATEGORY_NAME, ICON } from './icons';
+import { SEASONS, nextSeason, type Season } from '../sim/seasons';
+import { CATEGORY_ICON, CATEGORY_NAME, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import { KIND_NAME, rarity, sticker } from './mutations';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
 import { BUILD_LABEL, type Found } from '../update';
-import { LEVEL_TEXT, tip } from './texts';
+import { LEVEL_TEXT, SEASON_NAME, tip } from './texts';
 
 export interface Actions {
   start(): void;
@@ -157,6 +158,7 @@ export class Ui {
   private readonly size = el('span', 'size');
   private readonly crowdCount = el('b', '', '0');
   private readonly crowd = el('span', 'crowd', icon(CATEGORY_ICON.people), this.crowdCount);
+  private readonly season = el('span', 'season');
   private readonly folk = el('span', 'folk');
   private folkSum = 0;
   private folkUntil = 0;
@@ -283,7 +285,7 @@ export class Ui {
     this.hud = el(
       'div',
       'hud',
-      el('div', 'top', el('div', 'tally', el('div', 'row head', this.score, this.crowd), el('div', 'row fullness', el('span', 'caption', 'Fullness'), this.hungerBar), el('div', 'row', this.size, this.biteLabel), this.bite), pause),
+      el('div', 'top', el('div', 'tally', el('div', 'row head', this.score, this.crowd, this.season), el('div', 'row fullness', el('span', 'caption', 'Fullness'), this.hungerBar), el('div', 'row', this.size, this.biteLabel), this.bite), pause),
       this.diet,
       el('div', 'tape'),
       this.plan,
@@ -309,6 +311,7 @@ export class Ui {
     this.fresh.addEventListener('click', () => this.actions.update());
     this.hud.append(this.fresh);
     this.crowd.setAttribute('role', 'img');
+    this.season.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
     this.hud.hidden = true;
@@ -354,6 +357,16 @@ export class Ui {
         void this.crowd.offsetWidth;
         this.crowd.classList.add('go');
       }
+    }
+    if (this.shown['season'] !== g.season) {
+      this.shown['season'] = g.season;
+      this.season.replaceChildren(icon(SEASON_ICON[g.season]));
+      this.season.setAttribute('aria-label', SEASON_NAME[g.season]);
+    }
+    const snowy = String(g.weather.snow > 0.4);
+    if (this.shown['snowy'] !== snowy) {
+      this.shown['snowy'] = snowy;
+      this.hud.classList.toggle('snowy', snowy === 'true');
     }
     const hunger = Math.round(g.hunger);
     this.style(this.hungerFill, 'hunger', 'transform', `scaleX(${hunger / 100})`);
@@ -714,6 +727,7 @@ export class Ui {
         old.length > 0 ? el('p', 'news', el('strong', '', `${stampsText(old.reduce((n, g) => n + g.stamps, 0))} for your earlier runs. `), 'See Permits.') : null,
         this.button('Open up', 'primary', () => this.actions.start(), true),
         el('div', 'line mode', el('div', '', label, note), hunger),
+        this.seasons(),
         el(
           'div',
           'links',
@@ -726,6 +740,39 @@ export class Ui {
         best,
       ),
     );
+  }
+
+  /** Five small signs: whatever comes next, or one season for good. The city behind them turns at once. */
+  private seasons(): HTMLElement {
+    const s = this.save.settings;
+    const note = el('small', '', '');
+    const row = el('div', 'seasons');
+    row.setAttribute('role', 'radiogroup');
+    row.setAttribute('aria-label', 'Season');
+    const refresh = (): void => {
+      note.textContent = s.season === 'next' ? `${SEASON_NAME[nextSeason(this.save.season)]} is next` : `Always ${s.season}`;
+      for (const i of row.querySelectorAll('input')) i.checked = i.value === s.season;
+    };
+    const add = (value: 'next' | Season, text: string, sign: string): void => {
+      const i = el('input', 'sr-only');
+      i.type = 'radio';
+      i.name = 'season';
+      i.value = value;
+      i.setAttribute('aria-label', text);
+      i.addEventListener('change', () => {
+        s.season = value;
+        this.actions.click();
+        this.actions.settings(s);
+        refresh();
+      });
+      const l = el('label', '', i, icon(sign));
+      l.title = text;
+      row.append(l);
+    };
+    add('next', 'The next season each time', ICON.next);
+    for (const k of SEASONS) add(k, SEASON_NAME[k], SEASON_ICON[k]);
+    refresh();
+    return el('div', 'line mode', el('div', '', el('b', '', 'Season'), note), row);
   }
 
   /** A switch for one of the yes or no settings. */

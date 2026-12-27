@@ -410,6 +410,9 @@ varying vec3 vFacade;
 flat varying float vGlow;
 flat varying float vSeed;
 flat varying float vUpright;
+flat varying float vLeaf;
+flat varying float vSnow;
+varying vec3 vLocal;
 void main(){
   vec3 at;
   float paint;
@@ -421,6 +424,10 @@ void main(){
   // Nobody is large enough to hide the hole.
   vSee = vec3(0.);
   vSeed = 0.;
+  // No leaves, and people shake the snow off.
+  vLeaf = 1.;
+  vSnow = 0.;
+  vLocal = vec3(0.);
   vFacade = vec3(0.);
   vUpright = aLand.w < 0. ? 0. : 1.;
   vWPos = at;
