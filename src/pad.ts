@@ -34,14 +34,7 @@ function walk(page: Element, dx: number, dy: number): void {
     at.dispatchEvent(new Event('input', { bubbles: true }));
     return;
   }
-  if (dx !== 0 && at instanceof HTMLSelectElement) {
-    const to = clamp(at.selectedIndex + dx, 0, at.options.length - 1);
-    if (to === at.selectedIndex) return;
-    at.selectedIndex = to;
-    at.dispatchEvent(new Event('change', { bubbles: true }));
-    return;
-  }
-  const all = [...page.querySelectorAll<HTMLElement>('button, input, select, textarea, summary')].filter((e) => e.getClientRects().length > 0 && !e.closest('[inert]') && !e.matches(':disabled'));
+  const all = [...page.querySelectorAll<HTMLElement>('button, input, textarea, summary')].filter((e) => e.getClientRects().length > 0 && !e.closest('[inert]') && !e.matches(':disabled'));
   const from = all.indexOf(at as HTMLElement);
   const to = from < 0 ? all[0] : all[(from + (dx + dy > 0 ? 1 : all.length - 1)) % all.length];
   to?.focus({ preventScroll: true });

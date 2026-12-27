@@ -45,6 +45,8 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 
 Give a city a name in the settings to play the same streets again, or to share them with a friend.
 
+Text size, contrast, keys, game speed and more are in the settings under *Accessibility*. All menus work with a keyboard and have names for a screen reader, but a run cannot be played without seeing: [what there is and what is missing](docs/accessibility.md).
+
 ## Install it and play offline
 
 Open the link once and wait until the settings say *Ready to play offline*. That is a download of about 3.7 MB, most of it sound. From then on the whole game starts and plays without a connection, in the browser or installed.
@@ -94,6 +96,7 @@ The browser tests need a build first, and `npx playwright install chromium` once
 - [docs/tuning.md](docs/tuning.md): the numbers behind the game
 - [docs/modes.md](docs/modes.md): the game modes, and how to add one
 - [docs/tools.md](docs/tools.md): changing them while playing, with `?dev`
+- [docs/accessibility.md](docs/accessibility.md): aids for seeing, hearing and moving, and what does not work yet
 - [docs/languages.md](docs/languages.md): texts, and how to add a language
 - [docs/roadmap.md](docs/roadmap.md): what comes next
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to help
