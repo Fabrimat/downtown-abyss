@@ -32,6 +32,8 @@ The drain never stops rising, so every run ends. The exponent of the food value 
 
 In a relaxed run there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Relaxed runs have their own list of records and do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger.
 
+A hole that takes no mutation has nothing to answer the rising drain with, so every one it could have had and went without slows its hunger a little: the drain is divided by `1 + 0.05 * without` (`STEADY` in `rules.ts`). A new level fills it up by 12 with or without a mutation. In whole runs with the automatic player this is enough for some cities to get past Operation Cork after 13 to 18 minutes, and for others not. The permit "As built" asks for exactly that; a relaxed run counts for it too.
+
 The goals of the permits are in `src/permits.ts`. Steps that have been released stay as they are.
 
 ## Chains

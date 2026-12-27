@@ -351,6 +351,43 @@ test('a run paused behind the cards goes on after picking one', async ({ page })
   await expect.poll(() => read(page, (a) => a.game.time)).toBeGreaterThan(time);
 });
 
+test('nobody has to mutate: leave the cards, or switch them off for this run or the next', async ({ page }) => {
+  const worn = (): Promise<number> => page.evaluate(() => (window as never as { abyss: { game: Dealer } }).abyss.game.owned.size);
+  /** Two levels at once, so that a second set of cards would follow the first. */
+  const levelUp = (): Promise<void> =>
+    page.evaluate(() => {
+      const { game } = (window as never as { abyss: { game: { mass: number; level: number; checkLevel(): void } } }).abyss;
+      game.mass = 15 * (game.level + 0.5) ** 3;
+      game.checkLevel();
+    });
+  await start(page, '&mass=14');
+  await levelUp();
+  await expect(page.locator('.copy')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Stay as you are' }).tap();
+  await expect(page.locator('.copy')).toHaveCount(0);
+  expect(await read(page, (a) => a.mode)).toBe('play');
+  await levelUp();
+  await page.getByRole('button', { name: 'No more cards in this run' }).tap();
+  await expect(page.locator('.copy')).toHaveCount(0);
+  await levelUp();
+  await page.waitForTimeout(300);
+  await expect(page.locator('.copy')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Pause' }).tap();
+  await expect(page.getByText('This run is still without mutations')).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Mutation cards' })).not.toBeChecked();
+  expect(await worn()).toBe(0);
+  // Only for that run: the title still deals them, until they are switched off there.
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=14');
+  const cards = page.getByRole('switch', { name: 'Mutations' });
+  await expect(cards).toBeChecked();
+  await cards.tap();
+  await page.getByRole('button', { name: 'Open up' }).tap();
+  await levelUp();
+  await page.waitForTimeout(300);
+  await expect(page.locator('.copy')).toHaveCount(0);
+  expect(await worn()).toBe(0);
+});
+
 test('a season can be chosen, and the run begins in it', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
   await expect(page.getByText('Spring is next')).toBeVisible();

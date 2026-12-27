@@ -119,6 +119,7 @@ What moves is in `boats.ts`. A boat has a course, looks along it a few times per
 - `mutations.ts` is the table: name, kind, rarity, one number per level, the line on the card, and optionally `fits`, which looks at a `Situation` and says whether it would do anything here and now. It also deals the cards. Constant numbers such as speed or hunger are folded into `Traits`.
 - `organs.ts` is what they do. `Game` calls it at a few fixed moments (moving, gulping, capturing, swallowing, the end of a chain) and does not know single mutations. When something happens that can be seen or heard it reports `hooks.mutation(id, x, z, r)`.
 - `gaps.ts` holds up to 12 additional openings: a circle, or a line with round ends. An opening is a `HoleShape` like the hole itself, so the solver in `bodies.ts` needs no special case. A body remembers the opening it went into, and the opening stays until everything in it is out of sight.
+- Nobody has to take one. `Game.cards` says whether new levels deal any (a setting for new runs, a switch in the pause menu for the one that is on), `decline()` puts the cards on the table back, `without` counts what was left out and `pure` stays true until the first one is worn.
 
 `rules.ts` holds the formulas for growth, hunger, chains, levels and attention. See [tuning.md](tuning.md).
 
