@@ -70,6 +70,8 @@ for (const name of process.env['SCENE']?.split(',') ?? Object.keys(SCENES)) {
       hole.vx = hole.vz = 0;
     });
     await go(60, false);
+    // The camera follows the hole with the pictures.
+    await page.waitForTimeout(2000);
     await page.screenshot({ path: `shots/quiet-${name}-2-gate.png` });
     // In the middle, once it is empty.
     await page.evaluate(() => {
@@ -78,6 +80,7 @@ for (const name of process.env['SCENE']?.split(',') ?? Object.keys(SCENES)) {
       hole.z = quiet.zone.z;
     });
     await go(300, false);
+    await page.waitForTimeout(2000);
     await page.screenshot({ path: `shots/quiet-${name}-3-inside.png` });
     expect(errors).toEqual([]);
     await context.close();
