@@ -130,8 +130,10 @@ export function civic(l: Lot): boolean {
  * gate in the middle of the front. Returns half of the width and the near and far side.
  */
 export function wall(p: Plot, key: ArchKey, inset: number, gate: number, tint = WHITE): [half: number, near: number, far: number] {
-  const { w } = ARCH[key];
-  const across = Math.floor((p.wide - 2 * inset) / w);
+  const { w, d } = ARCH[key];
+  let across = Math.floor((p.wide - 2 * inset) / w);
+  // As many pieces to the left of the gate as to the right, and no more left out than it needs.
+  if ((across - Math.ceil((gate - 0.1) / w)) % 2 !== 0) across--;
   const down = Math.floor((p.deep - 2 * inset) / w);
   const half = (across * w) / 2;
   const [near, far] = [inset, inset + down * w];
@@ -140,7 +142,8 @@ export function wall(p: Plot, key: ArchKey, inset: number, gate: number, tint = 
     p.put(key, a, far, 0, 1, tint, 1, -0.02);
     if (Math.abs(a) > (gate + w) / 2 - 0.05) p.put(key, a, near, 0, -1, tint, 1, -0.02);
   }
-  for (let k = 0; k < down; k++) for (const s of [-1, 1]) p.put(key, s * half, near + (k + 0.5) * w, s, 0, tint, 1, -0.02);
+  // The sides stand just outside of the ends of the front and the back. In line with them there would be no room at the corners.
+  for (let k = 0; k < down; k++) for (const s of [-1, 1]) p.put(key, s * (half + d / 2 - 0.01), near + (k + 0.5) * w, s, 0, tint, 1, -0.02);
   return [half, near, far];
 }
 

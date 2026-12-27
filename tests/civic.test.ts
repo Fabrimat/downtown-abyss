@@ -3,11 +3,10 @@ import { describe, expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
 import { CIVIC, type Civic } from '../src/sim/plan/civic';
 import type { Area } from '../src/sim/plan/face';
-import { fillBlock } from '../src/sim/plan/fill';
+import { fillBlock, type Item } from '../src/sim/plan/fill';
 import type { Block } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
-import { inside } from '../src/sim/plan/shape';
-import { centroid } from '../src/sim/plan/shape';
+import { away, centroid, inside } from '../src/sim/plan/shape';
 import { VILLAGES } from '../src/sim/plan/villages';
 
 const SEEDS = [1, 7, 11];
@@ -31,6 +30,7 @@ const HEART: Readonly<Record<Civic, readonly ArchKey[]>> = {
 interface Found {
   plan: Plan;
   block: Block;
+  items: readonly Item[];
   keys: Map<ArchKey, number>;
 }
 
@@ -49,13 +49,16 @@ for (const seed of SEEDS) {
         expect(block.ring.some((s) => s.line.kind === 'shore'), `${area} at the water`).toBe(false);
         const keys = new Map<ArchKey, number>();
         const [x, z] = centroid(block.pts);
-        for (const it of fillBlock(block, area, seed, plan.macro.density(x, z), []).items) {
-          expect(inside(block.pts, it.x, it.z), `${it.arch.key} in its block`).toBe(true);
+        const { items } = fillBlock(block, area, seed, plan.macro.density(x, z), []);
+        for (const it of items) {
+          // Whoever joins a group or a queue may put a foot over the line to the next field, but not onto a road.
+          const step = it.arch.cat === 'people' && block.ring.some((s) => s.line.kind === 'edge' && away(s.line.pts, it.x, it.z) < 1);
+          expect(step || inside(block.pts, it.x, it.z), `${it.arch.key} in its block`).toBe(true);
           keys.set(it.arch.key, (keys.get(it.arch.key) ?? 0) + 1);
         }
         let list = found.get(area);
         if (!list) found.set(area, (list = []));
-        list.push({ plan, block, keys });
+        list.push({ plan, block, items, keys });
       }
     }
   }
@@ -73,9 +76,12 @@ describe('public buildings', () => {
   });
 
   test('a prison has a wall all around, with one gate', () => {
-    for (const { keys } of found.get('prison')!) {
+    for (const { items, keys } of found.get('prison')!) {
       expect(keys.get('prisongate')).toBe(1);
-      expect(keys.get('prisonwall')).toBeGreaterThanOrEqual(23);
+      const parts = items.filter((it) => it.arch.key === 'prisonwall' || it.arch.key === 'prisongate');
+      const ends = parts.map((it) => [-1, 1].map((s): [number, number] => [it.x + (s * Math.cos(it.yaw) * it.arch.w) / 2, it.z - (s * Math.sin(it.yaw) * it.arch.w) / 2]));
+      const open = ends.flatMap((own, k) => own.filter(([x, z]) => !ends.some((other, n) => n !== k && other.some(([u, v]) => Math.hypot(u - x, v - z) < 1))));
+      expect(open, 'ends of the wall that meet nothing').toEqual([]);
     }
   });
 });
