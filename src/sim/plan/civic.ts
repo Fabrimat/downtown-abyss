@@ -230,7 +230,7 @@ function hospital(p: Plot): void {
   for (const s of [-1, 1]) drive(p, s * (wide / 2 - 4), 2.3, 9.5);
   p.pad(-wide / 2 + 1.7, wide / 2 - 1.7, 5, 9.5, SURFACE.asphalt, ASPHALT);
   p.put('hospital', 0, 17.4, 0, -1, WHITE);
-  for (const a of [-8, 1]) p.put('ambulance', a, 7.2, 1, 0);
+  for (const a of [-8, 1]) p.put('ambulance', a, 7.2, 1, 0, 0xf4d35e);
   for (const a of [-7, 7]) p.put('planter', a, 2.6, 0, -1, rng.pick(LEAVES));
   for (const a of [-3.4, 3.4]) p.put('bench', a, 2.6, 0, -1);
   p.stand(-3.7, 2.6, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, day: true });
@@ -251,8 +251,8 @@ function precinct(p: Plot): void {
   drive(p, wide / 2 - 3.2, 2.4, deep - 1);
   p.pad(-wide / 2 + 1, wide / 2 - 0.8, deep - 9, deep - 1, SURFACE.asphalt, ASPHALT);
   p.put('policestation', -3.4, 11, 0, -1, 0xe6ecf2);
-  for (let k = 0; k < 4; k++) p.put('police', -wide / 2 + 4 + k * 4.2, deep - 5, 0, -1);
-  p.put('police', wide / 2 - 3.2, 9, 0, 1);
+  for (let k = 0; k < 4; k++) p.put('police', -wide / 2 + 4 + k * 4.2, deep - 5, 0, -1, 0x2f6fb5);
+  p.put('police', wide / 2 - 3.2, 9, 0, 1, 0x2f6fb5);
   p.put('bench', -9.5, 2.8, 0, -1);
   p.put('planter', 3, 2.8, 0, -1, rng.pick(LEAVES));
   p.stand(-1.2, 3.4, 0, -1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'coffee' });
@@ -268,8 +268,8 @@ function firestation(p: Plot): void {
   p.pad(-9, 9, -p.verge, 8.8, SURFACE.asphalt, ASPHALT);
   p.put('firehouse', 0, 14.4, 0, -1, 0xd98f6c);
   // Ready to go, with the nose to the road.
-  p.put('engine', -5.4, 4.6, 0, -1);
-  p.put('engine', 0.4, 4.6, 0, -1);
+  p.put('engine', -5.4, 4.6, 0, -1, 0xd63a2f);
+  p.put('engine', 0.4, 4.6, 0, -1, 0xd63a2f);
   for (const a of [-wide / 2 + 2.6, wide / 2 - 2.6]) p.put('hydrant', a, 2, 0, -1, 0xd9382e);
   // Behind it they practise, when they are not cooking.
   p.pad(-wide / 2 + 1, wide / 2 - 1, 21, deep - 0.6, SURFACE.concrete, CONCRETE);
@@ -400,6 +400,7 @@ function airfield(p: Plot): void {
   for (const s of [-1, 1]) p.pad(s * (wide / 2 - 17) - 3, s * (wide / 2 - 17) + 3, apron, strip - 7, SURFACE.asphalt, ASPHALT);
   for (const a of [-wide * 0.3, -wide * 0.3 + 21]) p.put('hangar', a, 12, 0, 1, rng.pick([0x8fb0c4, 0xd9b36c, 0xa9b8a0]));
   p.put('controltower', 10, 11, 0, 1, WHITE);
+  p.pad(wide * 0.3 - 8, wide * 0.3 + 8, 2.5, 21, SURFACE.asphalt, ASPHALT);
   p.put('fuelroof', wide * 0.3, 13.6, 0, 1, 0x3f8f86);
   for (const a of [-3.3, 0, 3.3]) p.under('pump', wide * 0.3 + a, 13.6, 0, 1, 0x3f8f86);
   p.put('fuelshop', wide * 0.3, 6.4, 0, 1, 0x3f8f86);
