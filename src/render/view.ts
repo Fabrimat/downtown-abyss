@@ -803,7 +803,7 @@ export class View {
     this.span = Math.min(range, lens.near * 1.25);
     this.dist = dist;
     // The camera looks north, so there is more to see on that side.
-    this.stage.relief.follow(h.x, h.z - range * 0.12);
+    this.stage.relief.follow(h.x, h.z - range * 0.12, range * 1.45 + CH);
     this.water.place(h.r, range, this.stage.relief.wet);
   }
 
