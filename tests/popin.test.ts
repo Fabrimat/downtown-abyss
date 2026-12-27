@@ -194,6 +194,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
           for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
+        const inHall = (x: number, z: number): boolean => [...game.world.chunks.values()].some((c) => c.objs.some((o) => o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && Math.hypot(o.x - x, o.z - z) < 12));
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
         for (const o of added) {
           if (['lid', 'chopper', 'carrier', 'stake'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
@@ -202,7 +203,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         for (const k of removed) {
           // Down the hole, or too small to be drawn at all.
           if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
-          if (k.cat === 'people' && (down.has(k.o) || hatched(k.x, k.z))) continue;
+          if (k.cat === 'people' && ((down.has(k.o) && inHall(k.x, k.z)) || hatched(k.x, k.z))) continue;
           if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
         }
         for (const c of ground) if (lens.seesBox(c.cx * CH, c.cz * CH, (c.cx + 1) * CH, (c.cz + 1) * CH, game.world.land.low(c.cx, c.cz), game.world.land.high(c.cx, c.cz))) fail('ground changed', 'chunk', (c.cx + 0.5) * CH, (c.cz + 0.5) * CH);

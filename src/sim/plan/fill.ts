@@ -252,7 +252,7 @@ function kerbside(l: Lot, n: number, pick: () => [Kind, number]): void {
 
 const stands = (l: Lot, where: keyof typeof PARKED): [Kind, number] => parked(l.rng, where);
 
-/** Three places for electric cars side by side, and a charging point between each two. */
+/** Three places for electric cars side by side, each with a charging point. */
 function charging(l: Lot): void {
   const { rng } = l;
   let at = rng.range(4, 60);

@@ -500,6 +500,8 @@ export class People {
 
   /** People climb out of a wreck and run. */
   evacuate(o: Obj, most: number): void {
+    // In a convertible both can be seen in their seats, so both stay there.
+    if (o.arch === ARCH.cabrio) return;
     for (let k = 0; k < most && o.riders > 1; k++) {
       const w = this.slot();
       if (!w) return;

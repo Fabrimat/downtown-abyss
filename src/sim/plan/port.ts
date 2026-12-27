@@ -259,9 +259,10 @@ function build(q: Quay, seed: number): Port {
   for (const a of [246, 262, 278, 294]) if (rng.chance(0.7)) add('barge', a, 3.4, rng.chance(0.5) ? 1 : -1, 0, rng.pick(HULLS), 1, { riders: 1 });
   for (const a of [250, 284]) add('crane', a, -5.6, 0, 1, rng.pick(CRANES));
   for (const a of [240, 262, 271, 296]) add(rng.chance(0.5) ? 'tank' : 'silo', a, -14, 0, 1, rng.pick([0xe8e2d2, 0xb9d3d6, 0xf0c98a]));
-  add('tanker', 251, -14, 0, 1, paint(rng, 'tanker'));
-  add('tipper', 267, -5, 1, 0, paint(rng, 'tipper'));
-  crew(4, 262, -8, 30, 5, 'builder');
+  // Lorries at the edge and behind the tanks, clear of the people in between.
+  add('tanker', 251, -18.4, 0, 1, paint(rng, 'tanker'));
+  add('tipper', 267, -3, 1, 0, paint(rng, 'tipper'));
+  crew(4, 262, -9, 30, 4, 'builder');
   // A ship at the quay between the container piers, and work in front of it.
   add('freighter', (NEAR + PIER + FAR) / 2, 5.2, 1, 0, rng.pick(HULLS), 1, { riders: 4 });
   for (const a of [116, 158]) add('crane', a, -5.6, 0, 1, rng.pick(CRANES));

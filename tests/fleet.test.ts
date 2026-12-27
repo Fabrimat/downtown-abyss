@@ -163,6 +163,8 @@ describe('the models', () => {
     // With some room for undersides.
     const heavy = [...shapes].filter(([k, s]) => !BEFORE.has(k) && s.triangles > (LARGE.has(k) ? 390 : 260)).map(([k, s]) => `${k} ${Math.round(s.triangles)}`);
     expect(heavy).toEqual([]);
+    // Every vehicle carries all its kits, folded up when they are not shown. That costs corners, but no pixels.
+    expect([...shapes].filter(([, s]) => all(s) > 640).map(([k, s]) => `${k} ${Math.round(all(s))}`)).toEqual([]);
   });
 
   test('lamps in front and behind', () => {

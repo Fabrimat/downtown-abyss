@@ -110,7 +110,7 @@ export class Ears {
   honk(game: Game, x: number, z: number): void {
     const who = game.traffic.cars.find((c) => c.active && c.obj.x === x && c.obj.z === z);
     const key = who?.obj.arch.key;
-    this.to.play(key === 'foodtruck' || key === 'icevan' || key === 'classic' ? 'toot' : 'horn',Ears.where(game, x, z));
+    this.to.play(key === 'foodtruck' || key === 'icevan' || key === 'classic' ? 'toot' : 'horn', Ears.where(game, x, z));
   }
 
   update(dt: number, game: Game): void {
