@@ -897,13 +897,20 @@ export class People {
     return [0, 0];
   }
 
+  /** Is it dry all the way? A step past the corner of a bridge is enough to say no. */
+  private ashoreTo(x: number, z: number, tx: number, tz: number, d: number): boolean {
+    const n = Math.ceil(d / 0.1);
+    for (let k = 0; k <= n; k++) if (this.wet(x + ((tx - x) * k) / n, z + ((tz - z) * k) / n)) return false;
+    return true;
+  }
+
   /** Somebody close by may come and help. */
   private beg(w: Walker): void {
     if (!this.whim.chance(0.55)) return;
     for (const q of this.list) {
       if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || slow(q.obj) || q.obj.act !== Act.Free) continue;
       const d = Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z);
-      if (d > 11 || !this.safe(q.obj.x, q.obj.z, w.obj.x, w.obj.z) || !this.open(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d)) continue;
+      if (d > 11 || !this.safe(q.obj.x, q.obj.z, w.obj.x, w.obj.z) || !this.open(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d) || !this.ashoreTo(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d)) continue;
       q.mode = 'help';
       q.timer = 9;
       q.friend = w;

@@ -17,6 +17,8 @@ const SECONDS = Number(process.env['SECONDS'] ?? 60);
 const STRIP = 0.32;
 /** An axle on the line is nobody's fault. */
 const SLACK = 0.12;
+/** Seconds that it takes to come back from the kerb after a siren. */
+const BACK = 3;
 
 /** The nearest long road of a sort, and a place beside it where the hole troubles nobody. */
 function road(seed: number, profile: Profile): Line | null {
@@ -49,6 +51,7 @@ describe.each(SEEDS)('city %i', (seed) => {
     const lanes = lanesOf(line).filter((l) => l.use === 'car' || l.use === 'bus');
     const inner = Math.max(STRIP, lanes[0]!.at - lanes[0]!.wide / 2);
     const outer = lanes.at(-1)!.at + lanes.at(-1)!.wide / 2;
+    const made = new Map<unknown, number>();
     const bad = new Set<string>();
     let seen = 0;
     let least = Infinity;
@@ -59,13 +62,18 @@ describe.each(SEEDS)('city %i', (seed) => {
       game.update(DT, 0, 0);
       for (const c of game.traffic.cars) {
         // Sirens take the middle and others make room for them. Whoever turns round or has crashed is somewhere else for a moment.
-        if (!c.active || c.line.profile !== profile || c.turn >= 0 || c.duty || c.aside || c.swing > 0 || c.crash > 0 || c.over || !c.obj) continue;
+        if (!c.active || c.line.profile !== profile || c.turn >= 0 || c.duty || c.aside || c.swing > 0 || c.crash > 0 || c.over || !c.obj) {
+          made.set(c, t);
+          continue;
+        }
+        // Nor is anybody back in the lane at once.
+        if (c.pull > c.side && t - (made.get(c) ?? -99) < BACK) continue;
         const off = away(c.line.pts, c.obj.x, c.obj.z);
         const [a, b] = [off - c.wide / 2, off + c.wide / 2];
         seen++;
         least = Math.min(least, a);
         most = Math.max(most, b);
-        if (a < inner - SLACK || b > outer + SLACK) bad.add(`${c.obj.arch.key} from ${a.toFixed(2)} to ${b.toFixed(2)}, the lanes from ${inner.toFixed(2)} to ${outer.toFixed(2)}`);
+        if (a < inner - SLACK || b > outer + SLACK) bad.add(`${c.obj.arch.key} from ${a.toFixed(2)} to ${b.toFixed(2)}, the lanes from ${inner.toFixed(2)} to ${outer.toFixed(2)}, ${t.toFixed(1)} s, shift ${c.pull.toFixed(2)} on its way to ${c.side.toFixed(2)}, lane ${c.lane}, ${c.halt ? 'stops here' : 'no stop'}, sirens ${game.traffic.cars.filter((k) => k.active && k.duty).length}`);
       }
     }
     if (process.env['TELL']) console.log(`LANES ${seed} ${profile}: ${seen} looks, from ${least.toFixed(2)} to ${most.toFixed(2)}, lanes from ${inner.toFixed(2)} to ${outer.toFixed(2)}`);

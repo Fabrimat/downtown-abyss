@@ -104,7 +104,11 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
     }
   },
   // Ten metres of it, made longer or shorter to reach from mast to mast.
-  tramwire: (g) => void g.box(0, WIRE - 0.03, 0, 0.05, 0.05, 10, DARK),
+  // The clamps at both ends hang on the arms of the masts.
+  tramwire: (g) => {
+    g.box(0, WIRE - 0.03, 0, 0.05, 0.05, 10, DARK);
+    for (const s of [-1, 1]) g.box(0, WIRE + 0.02, s * 4.8, 0.09, 0.1, 0.22, DARK);
+  },
   // A round sign on a post, with the timetable below it.
   tramsign: (g) => {
     g.cyl(0, 0, 0, 0.06, 0.05, 2.9, 6, DARK, 0, 0, false).roll(0, 2.65, 0, 0.34, 0.08, 12, WHITE, T).roll(0, 2.65, 0, 0.24, 0.14, 12, CREAM).box(0, 2.6, 0, 0.3, 0.1, 0.2, RED);
