@@ -147,7 +147,19 @@ async function play() {
   await button(page, 'Keep eating').waitFor({ state: 'detached' });
   check('back goes on with it', true);
 
+  // A run without a single bite is not kept, on purpose. So move until there is one, and pause to keep it.
   const RUN = `localStorage.getItem('downtown-abyss run')?.length ?? 0`;
+  let turn = 0;
+  await until('the first bite', async () => {
+    const [x, y] = [[900, 1400], [540, 1900], [180, 1400], [540, 900]][turn++ >> 1 & 3];
+    shell(`input swipe 540 1400 ${x} ${y} 4000`);
+    shell('input keyevent KEYCODE_BACK');
+    await button(page, 'Keep eating').waitFor();
+    const kept = await page.evaluate(RUN);
+    shell('input keyevent KEYCODE_BACK');
+    await button(page, 'Keep eating').waitFor({ state: 'detached' });
+    return kept > 0;
+  }, LONG);
   console.log(`      the run in the storage of the page: ${await page.evaluate(RUN)} characters`);
   await close();
 
@@ -238,9 +250,13 @@ async function play() {
   await close();
 
   const early = errors.length;
+  // The emulator needs over a second for a picture of the whole screen, and the report takes that for a pause.
+  shell('wm size 360x800');
+  shell('wm density 140');
+  await wait(3000);
   page = await open('--activity-clear-task --es measure medium');
   await page.waitForFunction(() => window.abyss?.mode === 'play' && window.abyss.stats().quality === 'medium');
-  await wait(25_000);
+  await wait(40_000);
   picture('6-measure');
   const own = await page.evaluate(() => ({ run: localStorage['downtown-abyss run'], stats: window.abyss.stats() }));
   check('the scene for measuring plays by itself and leaves the run alone', own.run === after && own.stats.frames > 0, `${own.stats.calls} draw calls, ${own.stats.triangles} triangles`);
