@@ -85,3 +85,53 @@ test('every shader compiles and the picture survives a run', async ({ page }, in
   expect.soft(await page.evaluate(() => (window as unknown as Spied).abyss.game.people.count), 'somebody to draw').toBeGreaterThan(0);
   await look('run');
 });
+
+interface Stage {
+  abyss: {
+    view: {
+      rehearsal: { open: boolean; begin(): boolean };
+      armMesh: { visible: boolean; count: number };
+      scene: object;
+      camera: object;
+      renderer: { render(scene: object, camera: object): void; getContext(): WebGL2RenderingContext };
+    };
+  };
+}
+
+/**
+ * Direct3D finishes a program at its first draw, which once stopped the game for 0.2 s at the first
+ * level crossing. This tells how long a picture takes when the barrier comes into it, with the
+ * rehearsal behind the title and without. Machines differ too much to ask for a number.
+ */
+for (const rehearsed of [false, true]) {
+  test(`the first barrier, ${rehearsed ? 'rehearsed' : 'unprepared'}`, async ({ playwright, launchOptions, channel, headless, baseURL }) => {
+    // A browser of its own, because programs are kept for as long as one is open.
+    const browser = await playwright.chromium.launch({ ...launchOptions, ...(channel ? { channel } : {}), ...(headless === undefined ? {} : { headless }) });
+    const page = await browser.newPage(baseURL ? { baseURL } : {});
+    await page.goto('./?debug&nosw&fixed=high&seed=7', { waitUntil: 'commit' });
+    await page.waitForFunction(() => 'abyss' in window, undefined, { polling: 1 });
+    if (rehearsed) await page.waitForFunction(() => !(window as unknown as Stage).abyss.view.rehearsal.open, undefined, { timeout: 60_000 });
+    else {
+      await page.evaluate(() => void ((window as unknown as Stage).abyss.view.rehearsal.begin = () => false));
+      await page.waitForTimeout(3000);
+    }
+    const ms = await page.evaluate(() => {
+      const { view } = (window as unknown as Stage).abyss;
+      const gl = view.renderer.getContext();
+      const draw = (): number => {
+        const t = performance.now();
+        view.renderer.render(view.scene, view.camera);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        return Math.round(performance.now() - t);
+      };
+      draw();
+      const before = draw();
+      view.armMesh.visible = true;
+      view.armMesh.count = 1;
+      return { before, first: draw(), second: draw(), lost: gl.isContextLost() };
+    });
+    console.log(`barrier ${rehearsed ? 'rehearsed' : 'unprepared'}: ${ms.before} ms before it, ${ms.first} ms the first time, ${ms.second} ms the second time`);
+    expect(ms.lost).toBe(false);
+    await browser.close();
+  });
+}

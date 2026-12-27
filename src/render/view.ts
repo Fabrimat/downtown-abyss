@@ -48,6 +48,7 @@ import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
+import { Rehearsal } from './rehearsal';
 import { Water } from './water';
 
 const REBASE = 1024;
@@ -170,6 +171,7 @@ export class View {
   private readonly water = new Water();
   private readonly charms = new Charms();
   private readonly openings = new Openings(shaftMaterial(true));
+  private readonly rehearsal = new Rehearsal();
   private wake = 0;
   /** Open doors of buses, and the hazard lights of those who had an accident. */
   private readonly doorMesh: InstancedMesh;
@@ -404,6 +406,7 @@ export class View {
 
   applyQuality(q: QualityLevel): void {
     this.quality = q;
+    this.rehearsal.forget();
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
     const on = q.shadow > 0;
@@ -466,6 +469,7 @@ export class View {
     this.aim(game, 0);
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
     this.renderer.compile(this.scene, this.camera);
+    this.rehearsal.again();
   }
 
   private rebaseTo(x: number, z: number): void {
@@ -780,7 +784,9 @@ export class View {
     this.lived = game.time;
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.renderer.info.reset();
+    this.rehearsal.begin(this.scene);
     this.renderer.render(this.scene, this.camera);
+    this.rehearsal.end();
   }
 
   private readonly a = new Color();
