@@ -169,8 +169,8 @@ test('a save from the old map says so once and keeps its records', async ({ page
     localStorage.setItem('downtown-abyss', JSON.stringify(save));
   }, old);
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  // The old records are also worth a stamp, which is said next to it.
-  await expect(page.locator('.news')).toHaveText([/^New map\./, /for your earlier runs/]);
+  await expect(page.locator('.news')).toHaveCount(1);
+  await expect(page.locator('.news')).toContainText('New map');
   await expect(page.getByText('Best so far: 4,321')).toBeVisible();
   await page.getByRole('button', { name: 'Records' }).tap();
   const records = page.locator('.records li');

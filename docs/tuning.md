@@ -176,7 +176,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Wanted | Risk | Common | 60 / 120% more points | The Department notices you twice as fast | A poster | With something from the Department kind | |
 | Lean and mean | Risk | Unusual | Below 30 / 45 fullness a quarter faster, everything counts double | You live on the edge, not in relaxed runs | A bone | Late, when hunger bites | |
 | Night shift | Time and place | Common | After dark no person or animal runs and everything counts 30 / 60% more | Nothing by day | An owl | Dealt from the late afternoon on | |
-| Sightseer | Time and place | Common | Arriving in another district makes you 4 / 7% bigger, every 40 seconds | You have to travel | A camera | Where districts meet | |
+| Sightseer | Time and place | Common | Arriving in another district makes you 2 / 3% bigger, every 40 seconds | You have to travel | A camera | Where districts meet | |
 | Landslide | Time and place | Common | On a slope, gulp also brings down up to 6 / 12 things from above you | Nothing on flat ground | A mountain with loose rocks | Hills, mountains, towns on a slope | |
 | Rumbling tummy | Oddity | Common | A tremor every 9 / 5 seconds shakes nearby food loose | | Two leaning houses | Dense streets | Undermining |
 | Painted hole | Oddity | Unusual | Gulp paints a hole for 5 / 8 seconds. The Department aims at it, and every load it wastes there gives 9 fullness | A lid on the painting is no helicopter to drag down | A tin of paint, and the painting | From one stamp | |

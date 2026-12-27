@@ -112,7 +112,7 @@ const rows = {
   lean: ['Lean and mean', 'dare', 2, [30, 45], 'Below # fullness you are a quarter faster and everything counts double', 'Do not make eye contact.', { hungry: true }],
   // Time and place. Whatever needs a place asks for it in `fits`, with a field in Situation.
   owl: ['Night shift', 'place', 1, [30, 60], 'After dark no person or animal runs from you, and everything counts #% more', 'Not entitled to overtime.', { fits: (s) => s.dusk }],
-  sight: ['Sightseer', 'place', 1, [4, 7], 'Arriving in another district makes you #% bigger, once every 40 seconds', 'Takes nothing but pictures. And houses.'],
+  sight: ['Sightseer', 'place', 1, [2, 3], 'Arriving in another district makes you #% bigger, once every 40 seconds', 'Takes nothing but pictures. And houses.'],
   slide: ['Landslide', 'place', 1, [6, 12], 'On a slope, gulp also brings down up to # things from above you', 'Mind the falling cows.', { fits: (s) => s.steep > 0.25 }],
   // The rest.
   tremor: ['Rumbling tummy', 'odd', 1, [9, 5], 'Every # seconds a tremor shakes nearby food loose', 'Not covered by insurance.', { traits: (t, d) => void (t.tremor = d) }],

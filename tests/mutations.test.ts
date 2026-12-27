@@ -238,10 +238,12 @@ describe('what they do', () => {
     const { gaps } = game.organs;
     run(1, 1, 0);
     if (id === 'trap') game.gulp();
-    run(2.5, id === 'trap' ? 0 : 1, 0);
+    // Away from it, or the hole would do the work.
+    run(2.5, 1, 0);
     const g = gaps.list.find((k) => k.active)!;
     expect(g.kind).toBe(id === 'grin' ? 'slot' : id);
     expect(g.r).toBeGreaterThan(0.8);
+    if (id === 'trap') expect(Math.hypot(g.x - game.hole.x, g.z - game.hole.z)).toBeGreaterThan(game.hole.r + g.r);
     const o = game.world.spawn(ARCH.hydrant, g.x + g.ax * 0.9, g.z + g.az * 0.9, 0, 1, 1, 1, 0xffffff, State.Still);
     game.world.strays.push(o);
     run(1.5, 0, 0);
@@ -311,6 +313,37 @@ describe('what they do', () => {
     run(2.5);
     expect(ahead.state).toBe(State.Gone);
     expect(behind.state).toBe(State.Still);
+  });
+
+  test('sightseer: as much bigger as it says', () => {
+    const { game } = wearing([['sight', 1]]);
+    const before = game.hole.r;
+    game.district = 'water';
+    game.mass = massFor(4);
+    game.update(DT, 0, 0);
+    game.update(DT, 0, 0);
+    for (let t = 0; t < 3; t += DT) game.update(DT, 0, 0);
+    expect(game.hole.r / before).toBeGreaterThan(1.019);
+    expect(game.hole.r / before).toBeLessThan(1.04);
+  });
+
+  test('a dash ends when something hits the hole', () => {
+    const { game, run } = wearing([]);
+    (game.organs as unknown as { dash: number }).dash = 1;
+    game.stun = 0.5;
+    run(0.6);
+    expect((game.organs as unknown as { dash: number }).dash).toBe(0);
+    expect(Math.hypot(game.hole.vx, game.hole.vz)).toBeLessThan(1);
+  });
+
+  test('wanted: everything means the Department too', () => {
+    const points = (worn: [string, number][]): number => {
+      const { game } = wearing(worn);
+      const from = game.score;
+      (game as unknown as { surveyed(e: string, x: number, z: number): void }).surveyed('cut', 0, 0);
+      return game.score - from;
+    };
+    expect(points([['poster', 1]])).toBeCloseTo(points([]) * 1.6);
   });
 
   test('echo: comes back for free, as often as it says', () => {

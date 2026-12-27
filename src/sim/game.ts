@@ -3,7 +3,7 @@ import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash } from '../core/rng';
 import { ARCH, MENU, type ArchKey, type Category } from './archetypes';
 import { Birds } from './birds';
-import { Boats } from './boats';
+import { Boats, type Boat } from './boats';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
@@ -33,6 +33,8 @@ import {
   radiusForMass,
   scoreFor,
   speedFor,
+  GROWTH_BASE,
+  GROWTH_POWER,
 } from './rules';
 import { Traffic } from './traffic';
 import { Field, type FieldEvent } from './field';
@@ -646,7 +648,8 @@ export class Game {
     if (d && d !== this.district) {
       this.district = d;
       this.hooks.district(d);
-      this.mass *= 1 + this.organs.arrived();
+      // Bigger means wider, and mass counts for less the more there is.
+      this.mass = (this.mass + GROWTH_BASE) * (1 + this.organs.arrived()) ** (1 / GROWTH_POWER) - GROWTH_BASE;
     }
   }
 
@@ -767,6 +770,15 @@ export class Game {
     const steep = Math.hypot(land.gx, land.gz);
     if (steep < ROLLING || dx * land.gx + dz * land.gz < d * steep * 0.75 || this.bodies.count > MAX_BODIES / 2) return;
     this.bodies.add(o, -dx / d, -dz / d);
+  }
+
+  /** The same for a boat, on behalf of whoever wants it. The tender that swings its plug has an end of its own. */
+  sip(b: Boat, take: (o: Obj) => boolean): void {
+    const { tender } = this;
+    const mine = b === tender.boat;
+    if (!b.active || !b.up || (mine && (tender.plug.phase === 'swing' || tender.plug.phase === 'pull')) || !take(b.obj)) return;
+    this.boats.release(b);
+    if (mine) tender.release(true);
   }
 
   private take(o: Obj, vx: number, vz: number): boolean {
@@ -1011,6 +1023,7 @@ export class Game {
       this.stun = (this.relaxed ? 1.8 : 1.1) + (l.big ? 0.5 : 0);
       if (!this.relaxed) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
       this.chain.reset();
+      this.organs.chainBroken();
     } else if (how === 'miss') this.organs.wasted(l.x, l.z);
     this.hooks.lidLanded(l, how);
   }
@@ -1019,8 +1032,7 @@ export class Game {
   private surveyed(e: FieldEvent, x: number, z: number): void {
     let points = 0;
     if (e === 'cut' || e === 'empty') {
-      points = (e === 'cut' ? 100 : 200) * this.level;
-      this.score += points;
+      points = this.reward((e === 'cut' ? 100 : 200) * this.level);
       if (e === 'empty') this.attention = Math.max(0, this.attention - 0.4);
     }
     this.hooks.field(e, x, z, points);
@@ -1033,11 +1045,11 @@ export class Game {
       this.stun = this.relaxed ? 1.4 : 1;
       if (!this.relaxed) this.hunger = Math.max(4, this.hunger - 12);
       this.chain.reset();
+      this.organs.chainBroken();
     }
     if (e === 'sunk') {
       this.plugs++;
-      points = 800 + 250 * this.level;
-      this.score += points;
+      points = this.reward(800 + 250 * this.level);
       this.attention = Math.max(0, this.attention - 0.8);
     }
     this.hooks.plug(e, x, z, points);
@@ -1059,8 +1071,7 @@ export class Game {
     const o = this.world.spawn(big ? ARCH.carrier : ARCH.chopper, h.x, h.z, heli.yaw, s, s, s, 0xffffff, State.Still);
     o.y = 0.5;
     o.need = Math.min(o.need, h.r * 0.7);
-    const points = big ? 6000 + 1500 * this.level : 1200 + 300 * this.level;
-    this.score += points;
+    const points = this.reward(big ? 6000 + 1500 * this.level : 1200 + 300 * this.level);
     this.mass += big ? 20 + this.mass * 0.09 : 8 + this.mass * 0.03;
     this.feed(big ? 100 : 35);
     if (big) this.corks++;
@@ -1078,8 +1089,7 @@ export class Game {
   private siege(e: SiegeEvent): void {
     let points = 0;
     if (e === 'held') {
-      points = 1500 + 400 * this.level;
-      this.score += points;
+      points = this.reward(1500 + 400 * this.level);
       this.feed(40);
     }
     if (e === 'won') {

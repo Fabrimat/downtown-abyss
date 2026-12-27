@@ -18,7 +18,7 @@ import { State, type Obj } from './world';
 /** Seconds a gulp lasts, and how much of it catches lids and cement. */
 export const GULP = 0.95;
 const WEAK_GULP = 0.5;
-const ECHO_WAIT = 1.4;
+const ECHO_WAIT = 1;
 const TRAP_WAIT = 2;
 const TRAP_OPEN = 2.6;
 /** Seconds a dash takes, at least. Large holes need longer. */
@@ -194,7 +194,8 @@ export class Organs {
     const { level } = this;
     const h = this.game.hole;
     this.afloat = this.wet(h.x, h.z);
-    if (this.dash > 0 && this.game.stun <= 0) {
+    if (this.game.stun > 0) this.dash = 0;
+    if (this.dash > 0) {
       this.dash -= dt;
       h.vx = this.dashX;
       h.vz = this.dashZ;
@@ -417,6 +418,11 @@ export class Organs {
   }
 
   /** A chain is over, with this many kinds in it. */
+  /** A lid or a plug has ended it. */
+  chainBroken(): void {
+    this.crowd = 0;
+  }
+
   chainOver(kinds: number): void {
     this.crowd = 0;
     if (!this.level.finale || kinds < this.dose('finale')) return;
@@ -704,7 +710,7 @@ export class Organs {
     const k = all ? 0 : reach / 2;
     this.around(h.x + this.dx * k, h.z + this.dz * k, all ? reach : reach * 0.6, pull);
     for (const c of game.traffic.cars) if (c.active && pull(c.obj)) game.traffic.release(c);
-    for (const b of game.boats.list) if (b.active && b.up && pull(b.obj)) game.boats.release(b);
+    for (const b of game.boats.list) game.sip(b, pull);
     for (const w of game.people.list) if (w.active && pull(w.obj)) game.people.release(w);
   }
 
@@ -867,7 +873,7 @@ export class Organs {
     this.mouth = g;
     this.around(g.x, g.z, g.r + Math.hypot(g.ax, g.az), this.taste);
     for (const c of game.traffic.cars) if (c.active && this.taste(c.obj)) game.traffic.release(c);
-    for (const b of game.boats.list) if (b.active && b.up && this.taste(b.obj)) game.boats.release(b);
+    for (const b of game.boats.list) game.sip(b, this.taste);
     for (const w of game.people.list) if (w.active && this.taste(w.obj)) game.people.release(w);
     // Whatever was already sliding toward the hole can end here as well.
     for (const b of game.bodies.list) {

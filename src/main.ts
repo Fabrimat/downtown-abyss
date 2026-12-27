@@ -563,7 +563,12 @@ function boot(): void {
         if (mode === 'paused' && game.score > 0) {
           mode = 'play';
           finish();
-        } else attract();
+        } else {
+          // Without a point there is no report, but what was tried stays in the collection.
+          ledger?.close();
+          storeSave(save);
+          attract();
+        }
       },
       gulp: () => {
         if (mode === 'play') game.gulp();
