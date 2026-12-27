@@ -218,7 +218,7 @@ export class Ui {
   private shown: Record<string, string> = {};
   /** News for the title screen that nobody has put away yet. A new run ends it as well. */
   private readonly untold: { spoilt: 'city' | 'copy' | null; backlog: number } = { spoilt: null, backlog: 0 };
-  /** Focus is only moved for people who use a keyboard, so touch never sees a focus ring. */
+  /** Focus is only moved for people who use a keyboard. */
   private keyboard = false;
   /** They go from button to button with it. Steering the hole or a key for the pause is not that, and shows no ring. */
   private walking = false;
@@ -323,7 +323,6 @@ export class Ui {
     this.season.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
-    this.screen.addEventListener('focusin', () => this.screen.classList.remove('still'));
     this.hud.hidden = true;
     this.words();
     this.applySettings();
@@ -730,7 +729,7 @@ export class Ui {
     const first = this.screen.querySelector<HTMLElement>('[data-focus]') ?? this.screen.querySelector<HTMLElement>('button');
     if (this.keyboard) first?.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
-    // Who only steers has the focus as well, for Enter and for screen readers. The ring shows once it moves.
+    // Who only steers has the focus as well, for Enter and for screen readers. The ring shows once a key moves it, see typed().
     this.screen.classList.toggle('still', !this.walking);
   }
 
@@ -1188,7 +1187,10 @@ export class Ui {
     this.open('mutate', null, head, table);
     window.setTimeout(() => {
       table.inert = false;
-      if (this.keyboard && table.isConnected) table.querySelector('button')?.focus({ preventScroll: true });
+      if (!this.keyboard || !table.isConnected) return;
+      // Enter takes this card, so it is marked for everybody with a keyboard.
+      this.screen.classList.remove('still');
+      table.querySelector('button')?.focus({ preventScroll: true });
     }, FRESH);
   }
 
@@ -1205,9 +1207,13 @@ export class Ui {
   /** Tells the keys that go from button to button from those that only steer the hole. */
   private typed(e: KeyboardEvent): void {
     this.keyboard = true;
-    const press = e.key === 'Enter' || e.key === ' ';
-    if (e.key === 'Tab' || (press && e.target instanceof Element && e.target.closest('button, input, summary'))) this.walking = true;
-    else if (!this.busy) this.walking = false;
+    const on = (what: string): boolean => e.target instanceof Element && e.target.matches(what);
+    const press = (e.key === 'Enter' || e.key === ' ') && on(':is(button,summary,input):not([type="text"])');
+    const move = /^Arrow/.test(e.key) && on(':is(input,.copy):not([type="text"])');
+    if (e.key === 'Tab' || press || move) {
+      this.walking = true;
+      this.screen.classList.remove('still');
+    } else if (!this.busy) this.walking = false;
   }
 
   private keys(e: KeyboardEvent): void {

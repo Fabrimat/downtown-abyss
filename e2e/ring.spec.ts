@@ -56,6 +56,20 @@ for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768], 
     await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
     await scroll(1);
     await look('title', false);
+
+    // A name typed for the city is not a walk from button to button, and neither is Escape after a click.
+    await page.locator('.tile.city').click();
+    await page.locator('.typed input').click();
+    await page.keyboard.type('New Hole');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.tile.city')).toBeFocused();
+    await look('named', false);
+    await page.locator('.tile.season').click();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.tile.season')).toBeFocused();
+    await look('handed-back', false);
+    await page.keyboard.press('Shift+Tab');
+    await look('walked', true);
     await page.locator('.title .primary').click();
     await expect.poll(() => mode(page)).toBe('play');
     await page.evaluate((all) => (window as never as { abyss: Hook }).abyss.game.wear(all), MUTATIONS.slice(0, 12).map((m) => [m.id, 1] as [string, number]));
@@ -88,8 +102,9 @@ for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768], 
     // The next page was opened with the keys, so it shows where they are.
     // Only a run with a score ends in a report.
     await page.evaluate(() => ((window as never as { abyss: Hook }).abyss.game.score = 1234));
+    await page.locator('.screen').dispatchEvent('pointerdown');
     await page.locator('.doors .tile').last().focus();
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('NumpadEnter');
     await expect(page.locator('.report')).toBeVisible();
     await expect(main).toBeFocused();
     await look('report', true);
