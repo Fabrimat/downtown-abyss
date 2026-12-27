@@ -16,7 +16,7 @@ export interface Inside {
   services: { shift: number };
   field: { outside: number; rest: number };
   tender: { afloat: number; rest: number };
-  traffic: { place(c: Car): void };
+  traffic: { knock(c: Car, by: number): void };
 }
 export function inside(g: Game): Inside {
   return { game: g, crews: g.crews, services: g.services, field: g.field, tender: g.tender, traffic: g.traffic } as unknown as Inside;
@@ -209,9 +209,8 @@ export class Actions {
     for (const [k, q] of [c, other].entries()) {
       if (!q || far(q, c.obj.x, c.obj.z) > 12) continue;
       q.crash = 10 + k * 3;
-      q.jolt = k === 0 ? 0.3 : -0.25;
       q.v = 0;
-      inside(g).traffic.place(q);
+      inside(g).traffic.knock(q, k === 0 ? 0.3 : -0.25);
     }
     g.traffic.onCrash(c.obj.x, c.obj.z, 8);
     g.people.gape(c.obj.x, c.obj.z);
