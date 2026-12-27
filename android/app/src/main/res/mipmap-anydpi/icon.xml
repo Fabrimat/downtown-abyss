@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/grass" />
+    <foreground>
+        <!-- The icon of the web app is made to fill the visible part. -->
+        <inset android:drawable="@drawable/icon_maskable" android:inset="16.67%" />
+    </foreground>
+</adaptive-icon>

@@ -1,0 +1,5 @@
+rootProject.name = 'downtown-abyss'
+
+include ':app'
+include ':capacitor-android'
+project(':capacitor-android').projectDir = file('node_modules/@capacitor/android/capacitor')
