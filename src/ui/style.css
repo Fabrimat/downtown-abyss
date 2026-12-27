@@ -1012,10 +1012,10 @@ button {
   background: none;
 }
 
-/* New stamps, under the pause button: away from the hole, the thumbs and the other slips. */
+/* New stamps, above the buttons: away from the hole, the gauges and the other slips. */
 .grant {
   position: absolute;
-  top: calc(var(--top) + 3.7rem);
+  bottom: calc(var(--bottom) + 13.4rem);
   right: var(--right);
   display: flex;
   align-items: center;
@@ -1149,6 +1149,7 @@ button {
 
 .progress {
   display: flex;
+  width: 100%;
   align-items: center;
   gap: 0.6rem;
   font-size: 0.82rem;
@@ -1166,6 +1167,14 @@ button {
   height: 0.8rem;
   border-radius: 50%;
   border: 2px solid var(--ink);
+}
+
+.progress .gauge {
+  flex: 0 1 9rem;
+}
+
+.progress span {
+  white-space: nowrap;
 }
 
 .sheet .gauge.slim {

@@ -149,6 +149,14 @@ A new object that can be swallowed gets its material in `OF`, a new area its lin
 
 A run that is cut off, by an update or because the phone dropped the page, is filed with its score at the next start.
 
+## Permits and progress
+
+`permits.ts` is the list: what each permit asks for, its steps, and how far a save has come. `ledger.ts` watches a run through the hooks in `main.ts`, looks at the game twice a second, and stamps what has been earned. Most goals read the totals of the save plus the counts of the run in progress, so nothing is counted twice. What the totals do not know is kept in `feats`, which is written directly while playing.
+
+The ids, the names in `FEATS` and the steps are on the devices of the players: add new ones, never change or reuse one. A snapshot in `tests/permits.test.ts` guards this. A stamp is never taken back.
+
+`transfer.ts` turns the whole save into a text that can be copied or stored as a file. What comes in goes through the same `parseSave` as the save on the device, so a damaged or foreign text cannot do harm.
+
 ## Testing hooks
 
 Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `nosw` (no service worker).

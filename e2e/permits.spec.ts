@@ -1,0 +1,130 @@
+/** Permits: earned while playing, found on their page, and taken along to another device. */
+import { expect, test, type Page } from '@playwright/test';
+
+interface Hook {
+  mode: string;
+  game: { hole: { r: number }; mass: number; hunger: number; score: number; counts: Record<string, number> };
+  save: { permits: Record<string, number>; totals: { runs: number }; settings: { city: string } };
+}
+
+const read = <T>(page: Page, f: (a: Hook) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.abyss)`);
+
+/** As an older version left it. */
+const OLD = {
+  version: 1,
+  settings: { city: 'Gravelton' },
+  records: [],
+  relaxed: [{ score: 4_078_243, time: 7300, radius: 14.4, city: '', world: 3 }],
+  totals: { runs: 9, time: 9000, meals: 30, bestRadius: 4, bestDay: 3, downs: 2, corks: 1, swallowed: { people: 2108, vehicles: 700 } },
+  world: 3,
+  taught: true,
+};
+
+/** Only the first time: later loads find what the game has written itself. */
+const seed = (page: Page): Promise<unknown> =>
+  page.addInitScript((s) => {
+    if (localStorage.getItem('downtown-abyss') === null) localStorage.setItem('downtown-abyss', JSON.stringify(s));
+  }, OLD);
+
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+
+const total = (page: Page) => page.locator('.permit-total b');
+
+for (const [name, size] of [
+  ['portrait', { width: 390, height: 844 }],
+  ['landscape', { width: 844, height: 390 }],
+] as const) {
+  test(`a new stamp shows at the edge and covers nothing, ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('./?debug&nosw&fixed=low&seed=7');
+    await page.getByRole('button', { name: 'Open up' }).tap();
+    await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+    await read(page, (a) => {
+      a.game.counts['vehicles'] = 25;
+      a.game.counts['people'] = 60;
+    });
+    const slip = page.locator('.grant');
+    await expect(slip).toContainText('permits stamped');
+    const box = (await slip.boundingBox())!;
+    for (const other of ['.gulp', '.round.pause', '.round.chart', '.file', '.tally', '.notices', '.diet']) {
+      const b = (await page.locator(other).boundingBox())!;
+      const apart = box.x >= b.x + b.width || b.x >= box.x + box.width || box.y >= b.y + b.height || b.y >= box.y + box.height;
+      expect(apart, `the slip covers ${other}`).toBe(true);
+    }
+    // The hole is in the middle.
+    expect(box.x > size.width / 2 + 40 || box.y + box.height < size.height / 2 - 40).toBe(true);
+    await page.screenshot({ path: `shots/permit-slip-${name}.png` });
+    await expect(slip).toBeHidden();
+    expect(await read(page, (a) => [a.save.permits['vehicles'], a.save.permits['people']])).toEqual([1, 1]);
+    // They are on the page behind the pause button too, and survive a reload in the middle of the run.
+    await page.getByRole('button', { name: 'Pause' }).tap();
+    await page.getByRole('button', { name: 'Permits' }).tap();
+    await expect(page.locator('.permit', { hasText: 'Free parking' })).toContainText('25 of 500');
+    const before = await total(page).textContent();
+    await page.getByRole('button', { name: 'Back' }).tap();
+    await expect(page.getByRole('button', { name: 'Keep eating' })).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Permits' }).tap();
+    await expect(total(page)).toHaveText(before!);
+  });
+}
+
+test('earlier runs count, and sealed files keep their secret', async ({ page }) => {
+  await seed(page);
+  await page.goto('./?debug&nosw&fixed=low&seed=7');
+  await expect(page.locator('.news')).toContainText('for your earlier runs');
+  await page.getByRole('button', { name: 'Permits' }).tap();
+  await expect(page.locator('.permit', { hasText: 'Rateable value' })).toContainText('4,078,243 of 20,000,000');
+  await expect(page.locator('.permit', { hasText: 'Rateable value' }).getByLabel('3 of 4 stamps')).toBeVisible();
+  await expect(page.locator('.permit.shut')).toHaveCount(6);
+  await expect(page.locator('.screen')).not.toContainText('Meat-free Monday');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: 'shots/permit-page.png' });
+  // Said once.
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Open up' })).toBeVisible();
+  await expect(page.locator('.news')).toHaveCount(0);
+});
+
+test('all progress moves to another device as a text, and can be thrown away', async ({ page, browser, baseURL }) => {
+  await seed(page);
+  await page.goto('./?debug&nosw&fixed=low&seed=7');
+  const progress = async (p: Page): Promise<void> => {
+    await p.getByRole('button', { name: 'Settings' }).tap();
+    await p.locator('.line', { hasText: 'Progress' }).getByRole('button', { name: 'Open' }).tap();
+  };
+  await progress(page);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save as file' }).tap()]);
+  const path = await file.path();
+  await page.screenshot({ path: 'shots/permit-progress.png' });
+  // One city at a time is enough for a machine without a graphics card. This one still holds the file.
+  await page.goto('about:blank');
+
+  const other = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  const there = await other.newPage();
+  await there.goto(`${baseURL}?debug&nosw&fixed=low&seed=7`);
+  await progress(there);
+  const text = there.getByLabel('Text with your progress');
+  await text.fill('ABYSS1:half');
+  await there.getByRole('button', { name: 'Use this text' }).tap();
+  await expect(there.getByRole('status')).toContainText('not a complete copy');
+  await there.locator('input[type=file]').setInputFiles(path);
+  await expect(there.locator('.slip')).toContainText('9 runs, best 4,078,243');
+  await there.screenshot({ path: 'shots/permit-replace.png' });
+  // The safe answer changes nothing.
+  await there.getByRole('button', { name: 'Keep what I have' }).tap();
+  expect(await read(there, (a) => a.save.totals.runs)).toBe(0);
+  await there.locator('input[type=file]').setInputFiles(path);
+  await there.getByRole('button', { name: 'Replace it' }).tap();
+  await expect(there.locator('.permit', { hasText: 'Rateable value' })).toContainText('4,078,243');
+  await there.reload();
+  expect(await read(there, (a) => [a.save.totals.runs, a.save.permits['score'], a.save.settings.city])).toEqual([9, 3, 'Gravelton']);
+
+  await progress(there);
+  await there.getByRole('button', { name: 'Delete all progress' }).tap();
+  await there.getByRole('button', { name: 'Delete it' }).tap();
+  await expect(there.getByRole('button', { name: 'Open up' })).toBeVisible();
+  await there.reload();
+  expect(await read(there, (a) => [a.save.totals.runs, Object.keys(a.save.permits).length, a.save.settings.city])).toEqual([0, 0, 'Gravelton']);
+  await other.close();
+});

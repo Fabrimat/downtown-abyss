@@ -26,7 +26,7 @@ for (const [mode, size] of [
     await page.goto('./?debug&nosw&fixed&seed=7&mass=40');
     const shot = (name: string): Promise<Buffer> => page.screenshot({ path: `shots/ui-${mode}-${name}.png` });
     await shot('title');
-    for (const name of ['Looks', 'Records', 'Settings']) {
+    for (const name of ['Permits', 'Looks', 'Records', 'Settings']) {
       await page.getByRole('button', { name, exact: true }).click();
       await shot(name.toLowerCase());
       await page.getByRole('button', { name: 'Back' }).click();

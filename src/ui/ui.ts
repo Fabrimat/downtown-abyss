@@ -525,10 +525,9 @@ export class Ui {
 
   private turnGrant(): void {
     const s = this.grantSlip;
-    // The offer of a new version is in the same place, and does not wait.
-    if (!s.hidden && this.grantAge < SLIP_TIME && this.fresh.hidden) return;
+    if (!s.hidden && this.grantAge < SLIP_TIME) return;
     s.hidden = true;
-    if (this.grants.length === 0 || !this.fresh.hidden) return;
+    if (this.grants.length === 0) return;
     const news = this.grants.splice(0);
     const [title, note] = grantText(news);
     // The best one is on the picture.

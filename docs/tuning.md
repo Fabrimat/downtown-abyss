@@ -30,7 +30,9 @@ It plays whole runs with a simple automatic player and prints size, hunger, atte
 
 The drain never stops rising, so every run ends. The exponent of the food value decides how quickly small things stop being food; at 1.7 something a tenth of your size is worth almost nothing. People are the exception: they count at every size (`PERSON_RATIO`).
 
-In a relaxed run there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Relaxed runs have their own list of records and do not unlock looks that ask for size or days.
+In a relaxed run there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Relaxed runs have their own list of records and do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger.
+
+The goals of the permits are in `src/permits.ts`. Steps that have been released stay as they are.
 
 ## Chains
 
