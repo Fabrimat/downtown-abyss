@@ -37,14 +37,11 @@ export const PORT = {
   rim: 0.35,
   /**
    * Nothing closer to the camera than the first part of the way to the hole is drawn, and everything
-   * beyond the second: for narrow things, for the others, and for those that are open. A tower that
-   * reaches up to the camera would fill the picture. The steps are short, because a wide one turns
-   * the whole tower into a veil.
+   * beyond the second. What comes that close is left out as a whole before, see curtain.ts.
    */
-  clear: 0.16,
-  whole: 0.2,
-  near: 0.34,
-  next: 0.37,
+  clear: 0.12,
+  whole: 0.14,
+  /** The same for things that are open. The step is short, because a wide one turns a tower into a veil. */
   past: 0.5,
   beyond: 0.53,
   /**

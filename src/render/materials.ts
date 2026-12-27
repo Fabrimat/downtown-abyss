@@ -39,8 +39,8 @@ export const shared = {
   uSight: { value: new Vector4(0, -1, 0, 1) },
   /** See `Port` in lens.ts. */
   uPort: { value: new Vector2() },
-  /** Things that open up in front of the hole, see curtain.ts: where they stand (x, z) and how far they are open. */
-  uPane: { value: Array.from({ length: MOST }, () => new Vector3()) },
+  /** Things that open up in front of the hole, see curtain.ts: where they stand (x, z), how far they are open and how far they are left out altogether. */
+  uPane: { value: Array.from({ length: MOST }, () => new Vector4()) },
   uPanes: { value: 0 },
   /** Drift of the clouds (x, z), height of the hole, and how far up a mountain it is (0 to 1). */
   uAir: { value: new Vector4() },
@@ -213,9 +213,12 @@ float cutShare(){
       vec2 w = mix(vec2(core, core + ${P.brink}), uPort, wide) * t / uSight.w;
       share = vOpen * (1. - smoothstep(w.x, w.y, d)) * smoothstep(0., ${P.soft}, clearance) * mix(${P.screen}, 1., wide);
     }
-    vec2 room = vUpright > .5 && vSee.z >= ${P.narrow} ? mix(vec2(${P.near}, ${P.next}), vec2(${P.past}, ${P.beyond}), vOpen) : vec2(${P.clear}, ${P.whole});
-    share = max(share, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w));
+    vec2 room = mix(vec2(${P.clear}, ${P.whole}), vec2(${P.past}, ${P.beyond}), vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
+    share = max(share, max(vGone, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w)));
   }
+  // What an open house stands on is too low to be cut with the rest, and would lie around the hole like a lid.
+  if (uCutaway > .5 && vUpright > .5 && vSee.z >= ${P.narrow} && vHigh > .02 && vHigh <= ${P.above})
+    share = max(vOpen, vGone) * (1. - smoothstep(uPort.x, uPort.y, length(vWPos.xz - uHole.xy)));
   if (vUpright > .5 && r < vSee.y && vHigh > .02 && vHigh < r * 1.1 + 1.)
     share = max(share, (1. - smoothstep(.97, 1.03, length(vWPos.xz - uHole.xy) / r)) * (r > vSee.z ? .5 : 1.));
   return share;
@@ -238,11 +241,12 @@ ${FUNNEL}
 ${SNOW_AT}
 ${SHAPE_HEAD}
 ${TINT}
-uniform vec3 uPane[${MOST}];
+uniform vec4 uPane[${MOST}];
 uniform int uPanes;
 flat varying float vSnow;
 flat varying vec3 vSee;
 flat varying float vOpen;
+flat varying float vGone;
 varying vec3 vWPos;
 varying float vHigh;
 varying vec3 vFacade;
@@ -253,7 +257,7 @@ flat varying float vUpright;
     /* glsl */ `
 {
   vUpright = 0.;
-  vOpen = 0.;
+  vOpen = vGone = 0.;
   vec4 w = vec4(transformed, 1.);
   vec3 scl = vec3(1.);
   #ifdef USE_INSTANCING
@@ -264,7 +268,10 @@ flat varying float vUpright;
     vHigh = w.y - floated - aLand.x - dot(aLand.yz, w.xz - instanceMatrix[3].xz);
     for (int i = 0; i < uPanes; i++) {
       vec2 off = instanceMatrix[3].xz - uPane[i].xy;
-      vOpen = max(vOpen, dot(off, off) < .0004 ? uPane[i].z : 0.);
+      if (dot(off, off) < .0004) {
+        vOpen = uPane[i].z;
+        vGone = uPane[i].w;
+      }
     }
   #endif
   vWPos = (modelMatrix * w).xyz;
@@ -325,6 +332,7 @@ uniform vec3 uAbyss;
 uniform float uLift;
 flat varying vec3 vSee;
 flat varying float vOpen;
+flat varying float vGone;
 varying vec3 vWPos;
 varying float vHigh; // metres above the land right there
 varying vec3 vFacade;
@@ -1110,13 +1118,14 @@ varying vec2 vP;
 varying vec2 vW;
 uniform float uLift;
 uniform vec4 uHole;
+attribute float aDeck; // 1 on a quay or a bridge: the land below it is under water
 ${LAYERED}
 ${SURFACE}
 void main(){
   vP = position.xz;
   vec4 w = modelMatrix * vec4(position, 1.);
   vW = w.xz;
-  w.y += surface(w.xz) - uLift;
+  w.y += (aDeck > .5 ? 0. : surface(w.xz)) - uLift;
   gl_Position = projectionMatrix * viewMatrix * w;
   layered(${(LAYERS + 1).toFixed(1)});
 }`,

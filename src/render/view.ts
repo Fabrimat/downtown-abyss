@@ -8,6 +8,7 @@ import {
   CylinderGeometry,
   DirectionalLight,
   DynamicDrawUsage,
+  Float32BufferAttribute,
   Fog,
   Group,
   HemisphereLight,
@@ -45,6 +46,7 @@ import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
+import { moor } from './mooring';
 import type { QualityLevel } from './quality';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
@@ -246,6 +248,7 @@ export class View {
     this.ring = new Mesh(new RingGeometry(1.08, 1.33, 72).rotateX(-Math.PI / 2), ringMaterial());
     this.ring.renderOrder = 3;
     this.ring.frustumCulled = false;
+    this.ring.geometry.setAttribute('aDeck', new Float32BufferAttribute(new Float32Array(this.ring.geometry.getAttribute('position').count), 1));
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
@@ -757,7 +760,7 @@ export class View {
     shared.uPort.value.fromArray(this.port);
     const { panes } = this.curtain;
     shared.uPanes.value = panes.length;
-    panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open));
+    panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open, l.gone));
     this.openings.sync(game.organs.gaps, this.stage.land, shared.uLift.value, origin.x, origin.z);
     shared.uTime.value = this.clock % 1000;
     applyWeather(game.weather, origin.x, origin.z);
@@ -843,6 +846,7 @@ export class View {
     this.shaft.scale.set(h.r, h.r * DEPTH, h.r);
     this.ring.position.y = 0.1;
     this.ring.scale.setScalar(h.r * (1 + this.punch * 0.05));
+    moor(this.ring.geometry, this.stage.land, this.stage.relief.wet, h.x, h.z, this.ring.scale.x);
     this.charms.group.position.copy(this.hole.position);
     this.charms.group.scale.setScalar(h.r);
     this.charms.update(game, dt, this.reducedMotion, this.charmsOn);

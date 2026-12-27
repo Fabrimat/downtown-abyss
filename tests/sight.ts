@@ -23,6 +23,8 @@ export interface Spot {
   veil: Veil;
   /** How far this thing is open, 0 to 1, see curtain.ts. */
   open: number;
+  /** How far it is left out altogether. */
+  gone: number;
 }
 
 export interface Scene {
@@ -217,10 +219,10 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
     pace = v;
     const draw = (): void => curtain.update(crowds, world.land, lens, hole, DT);
     if (crowds.length > 0) draw();
-    for (const { o, open } of curtain.panes) {
+    for (const { o, open, gone } of curtain.panes) {
       const gap = s / speed - (lately.get(o) ?? -9);
       if (gap > 2 * DT && gap < 2) out.flips++;
-      if (open > 0) lately.set(o, s / speed);
+      if (open + gone > 0) lately.set(o, s / speed);
     }
     if (s < next) continue;
     next += STEP;
@@ -250,7 +252,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
         cast(t, eye, to, false, (m) => {
           if (m < near || m > 0.9999) return;
           q.copy(eye).lerp(to, m);
-          const kept = 1 - rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o) }, at);
+          const kept = 1 - rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o), gone: curtain.gone(t.o) }, at);
           // The screen has the same pattern everywhere, so what is behind another screen does not make it denser.
           light = Math.min(light, 1 - kept);
           cut = Math.max(cut, 1 - kept);
@@ -267,7 +269,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
         cast(t, eye, to, false, (m) => {
           if (m < 0.12 || m > 0.9999) return;
           q.copy(eye).lerp(to, m);
-          hits.push([m, rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o) }, at)]);
+          hits.push([m, rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o), gone: curtain.gone(t.o) }, at)]);
         });
       }
       hits.sort((a, b) => a[0] - b[0]);
