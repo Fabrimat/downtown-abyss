@@ -524,7 +524,7 @@ test('a copy that has lost a file is mended', async ({ page }) => {
   await expect(offlineLine(page)).toContainText(t('offline.ready'));
 });
 
-test('a host that keeps handing out an old page causes one reload, not a loop',async ({ browser }) => {
+test('a host that keeps handing out an old page causes one reload, not a loop', async ({ browser }) => {
   // No worker here, as on a plain HTTP address.
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();
@@ -535,8 +535,11 @@ test('a host that keeps handing out an old page causes one reload, not a loop',a
     if (r.isNavigationRequest() && r.frame() === page.mainFrame()) loads++;
   });
   trouble = (p) => (p === '/version.json' ? 'beta' : undefined);
+  const looks = (): number => asked.filter((p) => p === '/version.json').length;
+  const before = looks();
   await page.goto(home, { waitUntil: 'commit' });
-  await expect.poll(() => loads, { timeout: 40_000 }).toBe(2);
+  // The second page has looked as well. If it wanted another reload, that would come now.
+  await expect.poll(() => looks() - before, { timeout: 60_000 }).toBeGreaterThanOrEqual(2);
   await page.waitForTimeout(4000);
   expect(loads).toBe(2);
   expect(await running(page)).toBe(buildOf('alpha'));
