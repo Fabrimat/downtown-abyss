@@ -53,7 +53,7 @@ export const it: Words = {
     people: { one: '{n} persona', other: '{n} persone' },
     cork: 'Operazione Tappo',
     budget: 'Fondi ancora per *{time}*',
-    corked: 'Tappata *{n}* volte su {all}',
+    corked: 'Colpi presi: *{n}* su {all}',
     do_move: 'Non fermarti',
     do_dodge: 'Gira al largo dal cerchio',
     do_bite: 'Infilati sotto il tappo e mordi',

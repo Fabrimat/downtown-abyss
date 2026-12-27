@@ -252,7 +252,8 @@ export class Airlift {
 
   /** The best thing to do while the operation is on. */
   get todo(): Todo {
-    const { phase } = this.lid;
+    // The last lid from before may still lie around.
+    const phase = this.lid.big ? this.lid.phase : 'idle';
     return phase === 'aim' || phase === 'fall' ? 'dodge' : phase === 'rest' ? 'bite' : phase === 'tug' ? 'pull' : 'move';
   }
 
@@ -317,7 +318,7 @@ export class Airlift {
       if (heli.cooldown > 0 || leaving || lid.ready < 1) return;
       lid.phase = 'aim';
       lid.t = heli.big ? Math.max(1.5, 2.1 - 0.2 * siege.wave) : LID_AIM;
-      this.aim(h, siege.limit > 0 ? this.settled : 0.6, 1);
+      this.aim(h, lid.big && siege.limit > 0 ? this.settled : 0.6, 1);
       this.hooks.lidAim(lid);
       return;
     }
@@ -389,7 +390,8 @@ export class Airlift {
         this.hooks.lidLanded(lid, 'caught');
         return this.bite(2);
       }
-      if (hit && siege.limit > 0) siege.hits++;
+      // Whoever has outlasted the budget is safe, even from the one that is still on its way.
+      if (hit && siege.limit > 0 && siege.t > 0) siege.hits++;
       this.hooks.lidLanded(lid, hit ? 'hit' : 'miss');
       if (hit) {
         if (siege.limit === 0 || siege.hits < siege.limit) return this.rewind(2.6, false);

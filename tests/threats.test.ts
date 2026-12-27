@@ -89,7 +89,7 @@ const open = (seed: number): readonly [number, number] => waters(seed).offing ??
 
 describe('the survey crawler', () => {
   const met = (seed: number, r: number, mode: ModeId = 'hungry'): Trip => {
-    const trip = new Trip(seed, country(seed), r, mode, 3);
+    const trip = new Trip(seed, country(seed), r, mode, mode === 'sated' ? 2.1 : 3);
     expect(trip.until(() => trip.game.field.rover.active, 60), 'it comes').toBe(true);
     return trip;
   };
@@ -190,7 +190,7 @@ describe('the survey crawler', () => {
 
 describe('the harbour tender', () => {
   const met = (seed: number, r: number, mode: ModeId = 'hungry'): Trip => {
-    const trip = new Trip(seed, open(seed), r, mode, 3);
+    const trip = new Trip(seed, open(seed), r, mode, mode === 'sated' ? 2.1 : 3);
     expect(trip.until(() => trip.game.tender.boat !== null, 90), 'it comes').toBe(true);
     return trip;
   };

@@ -319,6 +319,44 @@ describe('Operation Cork without hunger', () => {
     expect(parseFrozen({ ...kept, hits: -1 }, 1)).toBeNull();
   });
 
+  test('does not count what is caught, what bounces off, or what lands when the budget is gone', () => {
+    const next = (change: (g: Game) => void, steer: Steer = still): ReturnType<typeof start> => {
+      const run = plugged(LIMITS[0] - 1);
+      change(run.game);
+      const n = run.log.landings.length;
+      play(run.game, 4, 30, steer, () => run.log.landings.length > n || run.game.over, null);
+      return run;
+    };
+    const caught = next(() => {}, (g) => {
+      if (g.crews.lid.phase === 'fall') g.gulp();
+      return [0, 0];
+    });
+    expect([caught.log.landings.at(-1), caught.game.over]).toEqual(['caught', false]);
+    const bounced = next((g) => void (g.crews.air.shield = () => 'bounce'));
+    expect([bounced.log.landings.at(-1), bounced.game.over]).toEqual(['miss', false]);
+    const late = next(() => {}, (g) => {
+      if (g.crews.lid.phase === 'fall') g.crews.air.siege.t = 0;
+      return [0, 0];
+    });
+    expect([late.log.landings.at(-1), late.game.over]).toEqual(['hit', false]);
+    expect(play(late.game, 4, 5, still, () => late.log.siege.includes('held'), null)).toBe(true);
+    expect(next(() => {}).game.over).toBe(true);
+  });
+
+  test('leaves the ordinary lids as they are', () => {
+    const lead = (limit: number): number => {
+      const { game } = start(4, 'sated');
+      const { air, lid } = game.crews;
+      Object.assign(air.siege, { limit, wave: 1 });
+      let at = NaN;
+      game.hooks = { ...game.hooks, lidAim: () => void (at = Math.hypot(lid.x - game.hole.x, lid.z - game.hole.z)) };
+      expect(play(game, 4, 60, () => [1, 0.3], () => !Number.isNaN(at))).toBe(true);
+      expect([lid.big, air.todo]).toEqual([false, 'move']);
+      return at;
+    };
+    expect(lead(LIMITS[0])).toBeCloseTo(lead(0), 5);
+  });
+
   test('says what to do in every moment', () => {
     const { game, log } = start(4, 'sated');
     const { air, lid } = game.crews;
