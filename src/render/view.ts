@@ -405,8 +405,9 @@ export class View {
   }
 
   applyQuality(q: QualityLevel): void {
+    // Other waves are another program.
+    if (this.quality.waves !== q.waves) this.rehearsal.forget();
     this.quality = q;
-    this.rehearsal.forget();
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
     const on = q.shadow > 0;
@@ -414,6 +415,7 @@ export class View {
       this.renderer.shadowMap.enabled = on;
       this.sun.castShadow = on;
       // Shadow code is compiled into the materials.
+      this.rehearsal.forget();
       this.scene.traverse((o) => {
         if (o instanceof Mesh && !Array.isArray(o.material)) o.material.needsUpdate = true;
       });
@@ -446,6 +448,7 @@ export class View {
   restored(): void {
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+    this.rehearsal.forget();
     this.applyQuality(this.quality);
   }
 
@@ -783,11 +786,12 @@ export class View {
     const lived = Math.max(0, game.time - this.lived);
     this.lived = game.time;
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+    this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();
-    this.rehearsal.begin(this.scene);
-    this.renderer.render(this.scene, this.camera);
-    this.rehearsal.end();
+    this.draw();
   }
+
+  private readonly draw = (): void => this.renderer.render(this.scene, this.camera);
 
   private readonly a = new Color();
   private readonly b = new Color();

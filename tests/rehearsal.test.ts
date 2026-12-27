@@ -2,13 +2,19 @@
 import { InstancedBufferGeometry, InstancedMesh, Mesh, type Object3D } from 'three';
 import { beforeAll, describe, expect, test, vi } from 'vitest';
 import { LEVELS } from '../src/render/quality';
-import { signature } from '../src/render/rehearsal';
+import type { Decals } from '../src/render/stage';
 import { View } from '../src/render/view';
 import { Game } from '../src/sim/game';
+import { MUTATIONS } from '../src/sim/mutations';
 
 /** Takes every call and draws nothing, but writes down which program meets which vertices for the first time. */
 class Paper {
   readonly met = new Set<string>();
+  /** What is on the screen, in order: how long the code is, how many corners, how many times. */
+  readonly picture: string[] = [];
+  /** Drawing into something else than the screen. */
+  private aside = false;
+  private readonly steps = new Map<object | null, Set<number>>();
   private readonly names = new Map<string, number>();
   private readonly codes = new Map<object, string[]>();
   private readonly layouts = new Map<object | null, Map<number, string>>();
@@ -43,7 +49,19 @@ class Paper {
       vertexAttribPointer: (at: number, size: number, type: number, normalized: boolean) => this.layout().set(at, `${size}x${type}${normalized ? 'n' : ''}`),
       vertexAttribIPointer: (at: number, size: number, type: number) => this.layout().set(at, `${size}x${type}i`),
     };
-    for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) own[k] = () => this.drawn();
+    own['vertexAttribDivisor'] = (at: number, n: number) => {
+      const set = this.steps.get(this.vao) ?? new Set();
+      this.steps.set(this.vao, set);
+      if (n > 0) set.add(at);
+      else set.delete(at);
+    };
+    own['bindFramebuffer'] = (_: number, f: object | null) => void (this.aside = !!f);
+    // Whatever was on the screen is gone.
+    own['clear'] = () => void (!this.aside && (this.picture.length = 0));
+    own['drawArrays'] = (_: number, __: number, n: number) => this.drawn(n, 1);
+    own['drawElements'] = (_: number, n: number) => this.drawn(n, 1);
+    own['drawArraysInstanced'] = (_: number, __: number, n: number, many: number) => this.drawn(n, many);
+    own['drawElementsInstanced'] = (_: number, n: number, __: number, ___: number, many: number) => this.drawn(n, many);
     this.gl = new Proxy(own, {
       get: (o, k) => {
         if (typeof k !== 'string' || k in o) return o[k as string];
@@ -69,10 +87,13 @@ class Paper {
     return this.layouts.get(this.vao)!;
   }
 
-  private drawn(): void {
+  private drawn(count: number, many: number): void {
     const p = this.program!;
     if (!this.ids.has(p)) this.ids.set(p, this.ids.size);
-    this.met.add(`${this.ids.get(p)} ${[...this.layout()].sort((a, b) => a[0] - b[0]).map(([k, v]) => `${k}=${v}`).join(' ')}`);
+    const layout = [...this.layout()].sort((a, b) => a[0] - b[0]).map(([k, v]) => `${k}=${v}${this.steps.get(this.vao)?.has(k) ? 'i' : ''}`);
+    this.met.add(`${this.ids.get(p)} ${layout.join(' ')}`);
+    // Programs are numbered by when they are used first, so the code tells which one it is.
+    if (!this.aside) this.picture.push(`${this.codes.get(p)!.join('').length} ${count} ${many}`);
   }
 }
 
@@ -86,6 +107,13 @@ const start = (level: number): { paper: Paper; view: View; game: Game } => {
   game.prepare();
   return { paper, view, game };
 };
+
+/** Parts of the view that nobody else needs to see. */
+interface Inside {
+  rehearsal: { step(): void };
+  wide: Decals;
+  armMesh: InstancedMesh;
+}
 
 const each = (view: View, f: (m: Mesh) => void): void => view.scene.traverse((o) => void (o instanceof Mesh && o.geometry.getAttribute('position')?.count > 0 && f(o)));
 
@@ -114,21 +142,56 @@ describe('what waits hidden', () => {
     });
   }
 
-  test('comes back exactly as it was', () => {
-    const { view, game } = start(2);
-    const state = (): string => {
+  test('is never seen, and comes back exactly as it was', () => {
+    const real = start(2);
+    const plain = start(2);
+    (plain.view as unknown as Inside).rehearsal.step = () => {};
+    const state = (view: View): unknown[] => {
       const all: unknown[] = [];
-      each(view, (m) => all.push([signature(m), m.visible, m.frustumCulled, m.matrixWorldAutoUpdate, m.parent?.visible, m.geometry.drawRange.count, m instanceof InstancedMesh ? m.count : 0]));
-      return JSON.stringify(all);
+      view.scene.traverse((o) => {
+        const g = o instanceof Mesh ? (o.geometry as InstancedBufferGeometry) : null;
+        all.push([o.visible, o.frustumCulled, o.matrixWorld.elements.join(), g?.drawRange.count, g?.instanceCount, o instanceof InstancedMesh ? o.count : 0].join(' '));
+      });
+      return all;
     };
-    for (let k = 0; k < 80; k++) view.render(game, 0);
-    const calm = state();
-    const paper = view.scene.children.map((c) => c.visible);
-    view.applyQuality(LEVELS[2]!);
-    for (let k = 0; k < 80; k++) {
-      view.render(game, 0);
-      expect(state()).toBe(calm);
+    const same = (): void => {
+      for (const { view, game } of [real, plain]) view.render(game, 0);
+      expect(real.paper.picture).toEqual(plain.paper.picture);
+      expect(state(real.view)).toEqual(state(plain.view));
+    };
+    for (let k = 0; k < 25; k++) same();
+    // Something was marked and is gone again, but its numbers are still in the buffer.
+    for (const { view } of [real, plain]) {
+      const { wide } = view as unknown as Inside;
+      wide.set(wide.add(null), 30, 30, 5, 5, 0, 1, 0, 0, 1, 1, 1, 1);
+      wide.flush();
+      wide.reset();
+      wide.flush();
+      // Fewer waves are another program, so all begins again.
+      view.applyQuality(LEVELS[1]!);
     }
-    expect(view.scene.children.map((c) => c.visible)).toEqual(paper);
+    const before = real.paper.met.size;
+    for (let k = 0; k < 25; k++) same();
+    expect(real.paper.met.size).toBeGreaterThan(before);
+  });
+
+  test('is all that a run needs, over a level crossing and with everything worn', { timeout: 60_000 }, () => {
+    const { paper, view, game } = start(2);
+    view.charmsOn = true;
+    for (let k = 0; k < 40; k++) view.render(game, 1 / 60);
+    const known = new Set(paper.met);
+    let barriers = 0;
+    MUTATIONS.forEach((m) => void (game.choice = [m], game.choose(m)));
+    for (let k = 0; k < 720; k++) {
+      game.mass = 300;
+      game.hunger = 100;
+      if (game.choice) game.choose(game.choice[0]!);
+      game.update(1 / 30, 0.8, 0.6);
+      if (k % 12 > 0) continue;
+      view.render(game, 0.4);
+      if ((view as unknown as Inside).armMesh.visible) barriers++;
+    }
+    expect(barriers).toBeGreaterThan(0);
+    expect([...paper.met].filter((k) => !known.has(k))).toEqual([]);
   });
 });

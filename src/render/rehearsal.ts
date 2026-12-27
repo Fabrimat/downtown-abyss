@@ -3,12 +3,10 @@
  * for the first time, because only then it knows what the vertices look like. That takes a tenth of a
  * second or two, in the middle of a run, for instance when the first level crossing comes into view.
  *
- * So whatever waits hidden is drawn once in the first pictures, one thing in each, far too small to be seen.
+ * So whatever waits hidden is drawn once in the first pictures, one thing in each. It is alone in a
+ * picture of its own, and the real one is drawn over it before anybody can see it.
  */
-import { InstancedBufferGeometry, InstancedMesh, Mesh, type InterleavedBufferAttribute, type BufferAttribute, type Material, type Object3D } from 'three';
-
-/** Not zero: some shaders divide by it. */
-const TINY = 1e-5;
+import { InstancedBufferGeometry, InstancedMesh, Light, Mesh, type InterleavedBufferAttribute, type BufferAttribute, type Material, type Object3D } from 'three';
 
 const layoutOf = (a: BufferAttribute | InterleavedBufferAttribute): string => `${a.array.constructor.name}${a.itemSize}${a.normalized ? 'n' : ''}${'isInstancedBufferAttribute' in a ? 'i' : ''}`;
 
@@ -38,22 +36,23 @@ export class Rehearsal {
     this.open = true;
   }
 
-  /** Call right before a picture is drawn: takes one thing along that was never drawn. Tells whether there was one. */
-  begin(scene: Object3D): boolean {
-    if (!this.open) return false;
+  /** Call right before a picture: draws one thing that was never drawn, if there is one left. The real picture has to follow at once. */
+  step(scene: Object3D, draw: () => void): void {
+    if (!this.open) return;
     let next: Mesh | null = null;
     scene.traverse((o) => {
       if (next || !(o instanceof Mesh) || !(o.geometry.getAttribute('position')?.count > 0) || this.done.has(signature(o))) return;
       if (!shown(o) || (o instanceof InstancedMesh && o.count === 0) || (o.geometry instanceof InstancedBufferGeometry && o.geometry.instanceCount === 0)) next = o;
     });
     this.open = next !== null;
-    if (next) this.bring(next);
-    return this.open;
-  }
-
-  /** Call right after the picture: everything is as it was. */
-  end(): void {
-    while (this.undo.length > 0) this.undo.pop()!();
+    if (!next) return;
+    this.done.add(signature(next));
+    try {
+      this.alone(next);
+      draw();
+    } finally {
+      while (this.undo.length > 0) this.undo.pop()!();
+    }
   }
 
   private set<T extends object, K extends keyof T>(o: T, k: K, v: T[K]): void {
@@ -62,20 +61,17 @@ export class Rehearsal {
     o[k] = v;
   }
 
-  private bring(m: Mesh): void {
-    this.done.add(signature(m));
-    const { geometry } = m;
-    // Nothing else that is hidden together with it may show.
-    for (let o: Object3D = m; o.parent; o = o.parent) {
-      if (!o.parent.visible) for (const other of o.parent.children) if (other !== o) this.set(other, 'visible', false);
+  /** Hides everything else but the lights, which are part of the programs. */
+  private alone(m: Mesh): void {
+    for (let o: Object3D = m; ; o = o.parent) {
       this.set(o, 'visible', true);
+      if (!o.parent) break;
+      for (const other of o.parent.children) if (other !== o && other.visible && !(other instanceof Light)) this.set(other, 'visible', false);
     }
+    const { geometry } = m;
     this.set(m, 'frustumCulled', false);
     if (m instanceof InstancedMesh) this.set(m, 'count', Math.max(1, m.count));
     if (geometry instanceof InstancedBufferGeometry) this.set(geometry, 'instanceCount', Math.max(1, geometry.instanceCount));
     if (geometry.drawRange.count === 0) this.set(geometry.drawRange, 'count', 3);
-    this.undo.push(() => void (m.matrixWorldNeedsUpdate = true));
-    this.set(m, 'matrixWorldAutoUpdate', false);
-    m.matrixWorld.makeScale(TINY, TINY, TINY);
   }
 }
