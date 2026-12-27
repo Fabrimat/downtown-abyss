@@ -57,6 +57,14 @@ Open water is wherever the ground is lower than `WATER`. There is no outline to 
 
 High up the camera pulls back and looks further towards the horizon (`climb` in `lens.ts`), so that height can be seen. The lens walks along its lines of sight to find out which chunks are in the picture, because on a mountain that is no longer a simple rectangle.
 
+## Businesses
+
+A business is not an object of its own but a part of its building (`Obj.fronts`), so it comes down with it. `trades.ts` lists the kinds with their colours, what hangs over the window, what stands on the pavement and whether they are open at night. `SHOPFRONTS` says where in a building there is room for one, `chance` how many ground floors of a district have one, and `choose` picks the kind: by the district, by the theme of the street if it has one, and never the same as next door. All luck comes from the place, so a new kind changes nothing else in the city.
+
+`Lot.open` in `fill.ts` opens them while the buildings are placed, and hands their doorsteps on to `fillLine`, which puts tables, crates and guests in front and keeps the door free.
+
+`render/fronts.ts` draws all of them in one draw call. There is one model with everything a front can have, and the shader folds away what a kind does without. Symbols, window pictures and names are painted once into one picture by `signs.ts`, again when the language changes. A new kind needs a row in `trades.ts`, a place in `MIXES`, a symbol in `signs.ts` and three names in every language file.
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.
