@@ -17,6 +17,8 @@ const UP = 0.18;
 /** How often it closes twice, and the short look in between. */
 const TWICE = 0.16;
 const BETWEEN = 0.09;
+/** With reduced motion it never closes twice, and rests this many times longer. */
+const CALM = 2.5;
 
 /** Seconds to open again from closed when something happens in the middle of a blink. */
 const STARTLED = 0.06;
@@ -28,6 +30,8 @@ export class Blink {
   private wait = 2;
   private t = -1;
   private again = false;
+  /** Reduced motion. */
+  calm = false;
 
   constructor(private readonly random: () => number = Math.random) {}
 
@@ -41,7 +45,7 @@ export class Blink {
         return;
       }
       this.t = 0;
-      if (!this.again) this.again = this.random() < TWICE;
+      if (!this.again) this.again = this.random() < TWICE && !this.calm;
       else this.again = false;
     }
     if (busy) {
@@ -57,7 +61,7 @@ export class Blink {
     if (this.t >= DOWN + HOLD + UP) {
       this.t = -1;
       this.shut = 0;
-      this.wait = this.again ? BETWEEN : 1.6 + this.random() * 3.6;
+      this.wait = this.again ? BETWEEN : (1.6 + this.random() * 3.6) * (this.calm ? CALM : 1);
     } else this.shut = this.t < DOWN ? smoothstep(0, DOWN, this.t) : 1 - smoothstep(DOWN + HOLD, DOWN + HOLD + UP, this.t);
   }
 }

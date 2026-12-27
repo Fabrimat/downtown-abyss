@@ -38,6 +38,16 @@ test('closes twice now and then, never three times', () => {
   expect(never.slice(1).every((s, k) => s.from - never[k]!.from > 1.5)).toBe(true);
 });
 
+test('closes rarely and never twice with reduced motion', () => {
+  const usual = watch(new Blink(() => 0.1), 60);
+  const b = new Blink(() => 0.1);
+  b.calm = true;
+  const calm = watch(b, 60);
+  expect(calm.length).toBeGreaterThan(3);
+  expect(calm.length).toBeLessThan(usual.length / 3);
+  expect(calm.slice(1).every((s, k) => s.from - calm[k]!.from > 4)).toBe(true);
+});
+
 test('waits while something is going on, and still closes at a low frame rate', () => {
   const b = new Blink(() => 0.5);
   expect(watch(b, 20, true)).toEqual([]);

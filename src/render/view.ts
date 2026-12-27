@@ -853,6 +853,7 @@ export class View {
     mood.gape = this.gape;
     mood.x = this.lookX;
     mood.z = this.lookZ;
+    e.blink.calm = this.reducedMotion;
     e.update(dt, mood);
   }
 
