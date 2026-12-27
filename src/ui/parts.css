@@ -225,6 +225,11 @@
   background: repeating-linear-gradient(-45deg, var(--hazard) 0 4px, var(--yellow) 4px 8px);
 }
 
+/* The sign stays clear of the stripes. */
+.stamp-place.next .icon svg {
+  filter: drop-shadow(0 0 1px var(--sheet)) drop-shadow(0 0 1px var(--sheet));
+}
+
 .stamp-place.next[style*='--near: 0%']::before {
   display: none;
 }
