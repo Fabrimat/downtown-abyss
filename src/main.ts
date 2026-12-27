@@ -686,6 +686,7 @@ async function boot(): Promise<void> {
   const installer = new Installer();
   // Leaving it takes a gesture or a key that somebody may have pressed by accident: nothing goes on behind it.
   full.onLeft = () => {
+    if (mode === 'map') closeMap();
     if (!game.choice) pause();
   };
   updater.copy.changed = installer.changed = () => ui.offlineChanged();

@@ -30,6 +30,7 @@ export class Fullscreen {
   readonly way: FullWay;
   /** The player has left it with a gesture, the back key or Escape, and not with a button of the game. */
   onLeft: () => void = () => undefined;
+  private shown: () => void = () => undefined;
   private was = false;
   /** The game itself has asked to leave. */
   private asked = false;
@@ -69,18 +70,17 @@ export class Fullscreen {
     }
   }
 
-  /** Calls back whenever it changes, for as long as the element is on the page. */
+  /** Calls back whenever it changes, for as long as the element is on the page. Only one page is open at a time, so the next one takes its place. */
   follow(e: HTMLElement, show: (on: boolean) => void): void {
-    const change = (): void => {
-      if (e.isConnected) return show(this.on);
-      for (const name of CHANGES) document.removeEventListener(name, change);
+    this.shown = () => {
+      if (e.isConnected) show(this.on);
     };
-    for (const name of CHANGES) document.addEventListener(name, change);
   }
 
   private look(): void {
     const { on, was, asked } = this;
     this.was = on;
+    this.shown();
     if (on) return;
     this.asked = false;
     if (was && !asked) this.onLeft();
