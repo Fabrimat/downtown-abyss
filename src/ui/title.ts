@@ -165,10 +165,6 @@ function form(h: Host, again: () => void): HTMLElement[] {
     // Whoever uses a keyboard goes on where they were, and not on the button that starts the run.
     if (document.activeElement?.matches('[data-focus]')) document.querySelector<HTMLElement>('.paper .city')?.focus();
   }));
-  city.addEventListener('keydown', (e) => {
-    // The key that ended the name may still be down.
-    if (e.repeat) e.preventDefault();
-  });
   return [modes(h), el('div', 'options', cards, season(h), press(h, city))];
 }
 
