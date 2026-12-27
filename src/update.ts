@@ -13,9 +13,10 @@ export const BUILD_LABEL: string = __BUILD_LABEL__;
 
 /**
  * `held`: a newer version is here, but a reload has not brought it, so it only starts when the
- * player says so. `broken`: there is one, and it did not arrive whole. `failed`: no answer at all.
+ * player says so. `broken`: there is one, and it did not arrive whole. `mute`: the host answers,
+ * but not with a version. `failed`: no answer at all.
  */
-export type Found = 'current' | 'ready' | 'held' | 'broken' | 'failed';
+export type Found = 'current' | 'ready' | 'held' | 'broken' | 'mute' | 'failed';
 
 export interface UpdateHost {
   /** May the page reload right now without anybody losing anything? */
@@ -151,14 +152,20 @@ export class Updater {
       const r = this.registration;
       if (r) {
         const coming = r.installing ?? r.waiting;
-        // Broken off: either the host is gone by now, or what it handed out was not whole.
-        if (coming && !(await this.arrived(coming))) return (await this.ask()) === null ? 'failed' : 'broken';
+        if (coming && !(await this.arrived(coming))) return await this.without();
         this.copy.look(r);
       }
-      return (await this.look()) ? 'ready' : this.held ? 'held' : r || (await this.ask()) !== null ? 'current' : 'failed';
+      return (await this.look()) ? 'ready' : this.held ? 'held' : r ? 'current' : await this.without();
     } catch {
-      return 'failed';
+      return this.without();
     }
+  }
+
+  /** What can be said when the worker brought nothing. It may also have been the copy of this very version that broke off. */
+  private async without(): Promise<Found> {
+    const there = await this.ask();
+    if (there === null) return 'failed';
+    return there === '' ? 'mute' : there === BUILD ? 'current' : 'broken';
   }
 
   /** Call whenever nothing can get lost any more. Switches if there is something to switch to. */
@@ -166,17 +173,21 @@ export class Updater {
     if (this.ready && this.host.safe()) this.apply();
   }
 
-  /** Switches now, also to a version that did not come the last time. */
-  apply(): void {
+  /** Switches now, also to a version that did not come the last time. False if there is none any more. */
+  apply(): boolean {
     this.target ||= this.held;
-    if (!this.ready || this.leaving) return;
+    if (!this.ready || this.leaving) return this.leaving;
     this.leaving = true;
     const waiting = this.registration?.waiting;
-    if (!waiting) return this.reload();
+    if (!waiting) {
+      this.reload();
+      return true;
+    }
     navigator.serviceWorker.addEventListener('controllerchange', () => this.reload(), { once: true });
     waiting.postMessage('switch');
     // Should the worker never answer, a reload is still worth a try.
     setTimeout(() => this.reload(), 5000);
+    return true;
   }
 
   private reloading = false;
@@ -232,20 +243,30 @@ export class Updater {
     return worker ? this.found(await versionOf(worker)) : false;
   }
 
-  /** Without a worker, for example on a plain HTTP address: ask the host directly. */
+  /**
+   * Without a worker, for example on a plain HTTP address: ask the host directly. Empty if it
+   * answers with anything but a version, null if it does not answer.
+   */
   private async ask(): Promise<string | null> {
+    let r: Response;
     try {
-      const r = await fetch('./version.json', { cache: 'no-store' });
-      const v = r.ok ? ((await r.json()) as { build?: unknown }) : null;
-      return typeof v?.build === 'string' ? v.build : null;
+      r = await fetch('./version.json', { cache: 'no-store' });
     } catch {
       return null;
+    }
+    try {
+      const v = r.ok ? ((await r.json()) as { build?: unknown } | null) : null;
+      return typeof v?.build === 'string' ? v.build : '';
+    } catch {
+      return '';
     }
   }
 
   private found(version: string): boolean {
-    this.held = version && version !== BUILD && tried(version) ? version : '';
-    if (!version || version === BUILD || this.held) return false;
+    // No answer in time says nothing about what was known before.
+    if (!version) return false;
+    this.held = version !== BUILD && tried(version) ? version : '';
+    if (version === BUILD || this.held) return false;
     this.target = version;
     if (this.host.safe()) this.apply();
     else if (!this.offered) {

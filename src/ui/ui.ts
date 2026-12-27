@@ -48,7 +48,7 @@ export interface Actions {
   /** A volume was moved. */
   slide(): void;
   /** Switches to the new version now. */
-  update(): void;
+  update(): boolean;
   /** Looks for a new version. */
   check(): Promise<Found>;
   updateReady(): boolean;
@@ -1096,12 +1096,13 @@ export class Ui {
     state.setAttribute('role', 'status');
     let held = false;
     const look = this.button('Check for updates', 'link', () => {
-      if (held) return this.actions.update();
+      if (held && this.actions.update()) return;
       state.textContent = 'Asking the Department...';
       void this.actions.check().then((r) => {
         held = r === 'held';
-        if (held) look.textContent = 'Start it now';
+        look.textContent = held ? 'Start it now' : 'Check for updates';
         state.textContent = {
+          mute: `The host answers, but does not say which version it has. This is ${BUILD_LABEL}`,
           failed: `Could not reach the host. This is ${BUILD_LABEL}`,
           broken: `A new version did not arrive whole. This is still ${BUILD_LABEL}`,
           current: `Up to date. This is ${BUILD_LABEL}`,
