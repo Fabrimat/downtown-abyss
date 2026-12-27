@@ -18,7 +18,10 @@ const UP = 0.18;
 const TWICE = 0.16;
 const BETWEEN = 0.09;
 
-/** When the lids go down and up again. They never begin while something is going on. */
+/** Seconds to open again from closed when something happens in the middle of a blink. */
+const STARTLED = 0.06;
+
+/** When the lids go down and up again. Never while something is going on. */
 export class Blink {
   /** 0 open, 1 closed. */
   shut = 0;
@@ -40,6 +43,15 @@ export class Blink {
       this.t = 0;
       if (!this.again) this.again = this.random() < TWICE;
       else this.again = false;
+    }
+    if (busy) {
+      this.again = false;
+      this.shut = Math.max(0, this.shut - dt / STARTLED);
+      if (this.shut === 0) {
+        this.t = -1;
+        this.wait = 0.4;
+      }
+      return;
     }
     this.t += dt;
     if (this.t >= DOWN + HOLD + UP) {
@@ -143,7 +155,9 @@ void main(){
   c = mix(c, vec3(1.), smoothstep(.15 + w, .15 - w, length(vP - uLook - vec2(.15, .23))));
 
   vec3 skin = ${LID} * mix(.72, 1.22, smoothstep(-1., .9, vP.y));
-  float over = max(smoothstep(upper - w, upper + w, vP.y), smoothstep(lower + w, lower - w, vP.y));
+  // Closed lids lie a little over each other, so that nothing shines through where they meet.
+  float lap = w * uShut;
+  float over = max(smoothstep(upper - lap - w, upper - lap + w, vP.y), smoothstep(lower + lap + w, lower + lap - w, vP.y));
   c = mix(c, skin, over);
   float line = mix(.0, .075, smoothstep(.05, .5, uShut));
   c = mix(c, uInk, smoothstep(line + w, line - w, abs(vP.y - upper)) * smoothstep(.05, .2, uShut));

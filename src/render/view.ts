@@ -40,7 +40,7 @@ import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { Drift } from './drift';
-import { Eyes } from './eyes';
+import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { QualityLevel } from './quality';
@@ -161,6 +161,8 @@ export class View {
   private readonly shaft: Mesh;
   private readonly ring: Mesh;
   private readonly eyes = new Eyes();
+  /** Filled anew in every frame. */
+  private readonly mood: Mood = { hungry: false, hurt: false, busy: false, gape: 0, x: 0, z: 0 };
   private readonly fx = new Decals(160, decalMaterial(), 6);
   /** Rings and targets that can be many times wider than the hole. */
   private readonly wide = new Decals(30, decalMaterial(), 24);
@@ -842,15 +844,16 @@ export class View {
     e.scale.set(size, size, size);
     e.position.set(this.lookX * h.r * 0.12, -h.r * 0.95, -h.r * 0.42 + this.lookZ * h.r * 0.1);
     e.rotation.x = -this.camera.rotation.x * -0.92;
-    const { phase } = game.crews.lid;
-    e.update(dt, {
-      hungry: game.hunger < 25,
-      hurt: game.stun > 0,
-      busy: game.hunger <= 0 || phase === 'aim' || phase === 'fall',
-      gape: this.gape,
-      x: this.lookX,
-      z: this.lookZ,
-    });
+    const { mood } = this;
+    const lid = game.crews.lid.phase;
+    const plug = game.tender.plug.phase;
+    mood.hungry = game.hunger < 25;
+    mood.hurt = game.stun > 0;
+    mood.busy = game.hunger <= 0 || lid === 'aim' || lid === 'fall' || plug === 'aim' || plug === 'swing';
+    mood.gape = this.gape;
+    mood.x = this.lookX;
+    mood.z = this.lookZ;
+    e.update(dt, mood);
   }
 
   private animate(game: Game, dt: number): void {

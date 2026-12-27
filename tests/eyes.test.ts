@@ -1,6 +1,6 @@
 /** How the hole blinks: quick down, slower up, sometimes twice, and never in the middle of something. */
 import { expect, test } from 'vitest';
-import { Blink } from '../src/render/eyes';
+import { Blink, Eyes, type Mood } from '../src/render/eyes';
 
 const STEP = 1 / 120;
 
@@ -49,4 +49,40 @@ test('waits while something is going on, and still closes at a low frame rate', 
     most = Math.max(most, slow.shut);
   }
   expect(most).toBe(1);
+});
+
+test('opens at once when something happens in the middle of a blink', () => {
+  const b = new Blink(() => 0.5);
+  while (b.shut < 1) b.update(STEP, false);
+  for (let t = 0; t < 0.08; t += STEP) b.update(STEP, true);
+  expect(b.shut).toBe(0);
+  expect(watch(b, 5, true)).toEqual([]);
+});
+
+/** The lowest and the highest position of the lids in some seconds, once they have settled. */
+function lids(mood: Partial<Mood>): [number, number] {
+  const eyes = new Eyes();
+  const all: Mood = { hungry: false, hurt: false, busy: false, gape: 0, x: 0, z: 0, ...mood };
+  let lo = 1;
+  let hi = 0;
+  for (let t = 0; t < 22; t += STEP) {
+    eyes.update(STEP, all);
+    const shut = eyes.material.uniforms['uShut']!.value as number;
+    if (t < 1.5) continue;
+    lo = Math.min(lo, shut);
+    hi = Math.max(hi, shut);
+  }
+  return [lo, hi];
+}
+
+test('closes all the way from any mood, and hardly moves when hurt, busy or after a gulp', () => {
+  expect(lids({})).toEqual([0, 1]);
+  const [low, high] = lids({ hungry: true });
+  expect(low).toBeCloseTo(0.36, 2);
+  expect(high).toBe(1);
+  const [a, b] = lids({ hurt: true });
+  expect(a).toBeCloseTo(0.78, 2);
+  expect(b).toBeCloseTo(0.78, 2);
+  expect(lids({ busy: true })).toEqual([0, 0]);
+  expect(lids({ gape: 0.5 })).toEqual([0, 0]);
 });
