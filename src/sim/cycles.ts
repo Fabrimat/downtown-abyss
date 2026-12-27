@@ -335,17 +335,19 @@ export class Cycles {
       if (!o.active || !o.next || o.ahead !== c.ahead) continue;
       const inside = o.turn >= 0 || o.over;
       if (!inside) {
-        const { waited } = c;
+        const { ceded } = c;
         // Next to it, and about to go straight on. Or it has stood there for much longer.
-        const beside = o.line === c.line && o.dir === c.dir && o.pass && waited < PATIENCE && o.line.length - this.traffic.clear(o.line, o.dir, true) - o.s < BESIDE;
+        const beside = o.line === c.line && o.dir === c.dir && o.pass && ceded < PATIENCE && o.line.length - this.traffic.clear(o.line, o.dir, true) - o.s < BESIDE;
         // Only when nothing else keeps it there, and not for ever: whoever is in the junction may be waiting for this car.
         const first = o.ready && o.waited > PATIENCE && o.waited < PATIENCE * 4;
         if (!beside && !first) continue;
       }
       const done = inside && o.turn > 0 ? Math.min(POINTS - 1, Math.floor((o.turn / o.turnLen) * (POINTS - 1))) : 0;
       const b = this.probe;
-      b.hw = o.box.hw + APART;
-      b.hd = o.box.hd + APART;
+      // Side by side out of the same road they need no more than what they take.
+      const apart = o.line === c.line && o.dir === c.dir ? 0 : APART;
+      b.hw = o.box.hw + apart;
+      b.hd = o.box.hd + apart;
       for (let k = done; k < POINTS; k++) {
         trail(o.path, k / (POINTS - 1), b);
         if (this.traffic.leads(c, b)) return true;
@@ -423,7 +425,8 @@ export class Cycles {
       gap = Math.max(0, free);
       // Whoever is stuck there makes this one impatient as well, or a queue would leave one by one.
       jam = same && q.stuck > 0;
-      waits = !jam;
+      // In the middle of a junction nobody waits for ever, or everybody else would.
+      waits = !jam && c.turn < 0;
     }
     const block = this.look(c);
     if (block < gap) {

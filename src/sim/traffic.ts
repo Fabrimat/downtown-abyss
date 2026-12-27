@@ -146,6 +146,9 @@ export class Car {
   waited = 0;
   /** Seconds it has been standing at the line of the junction ahead, whatever way it wanted to take. */
   queued = 0;
+  /** Seconds of that in which it let cyclists go first, and whether it does so now. */
+  ceded = 0;
+  gives = false;
   yaw = 0;
   /** Sent by the Department: follows the hole. */
   hunter = false;
@@ -464,7 +467,7 @@ export class Traffic {
     c.side = c.gave = c.deaf = 0;
     c.next = null;
     c.turn = -1;
-    c.waited = c.queued = 0;
+    c.waited = c.queued = c.ceded = 0;
     c.hunter = hunter;
     c.halt = null;
     c.looked = false;
@@ -888,11 +891,13 @@ export class Traffic {
     // Whoever cannot stop any more drives on, unless they stopped there for somebody on foot or crawl over the line: the light may have changed.
     const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && (j.signal || front <= stopAt + 0.6)) || (j.signal && c.v < CRAWL && front + (c.v * c.v) / (2 * SOFT) <= enter);
     if (c.turn < 0 && !open && bound && front > stopAt - 34) {
+      c.gives = false;
       c.pass = this.mayEnter(c, j, env);
       if (!c.pass) {
         gap = Math.min(gap, stopAt - front);
         if (c.v < 0.5) {
           c.waited += dt;
+          if (c.gives) c.ceded += dt;
           if (front > stopAt - 2) c.queued += dt;
         }
         if (c.waited > (rush ? STUBBORN : 14)) {
@@ -1014,7 +1019,7 @@ export class Traffic {
       c.next = null;
       c.turn = -1;
       c.pass = c.over = false;
-      c.waited = c.queued = 0;
+      c.waited = c.queued = c.ceded = 0;
       c.looked = false;
       c.halt = null;
     }
@@ -1267,7 +1272,7 @@ export class Traffic {
       c.pull = pull;
       return false;
     }
-    c.blocked = c.held = c.waited = c.queued = 0;
+    c.blocked = c.held = c.waited = c.queued = c.ceded = 0;
     c.halt = null;
     c.looked = true;
     return true;
@@ -1469,7 +1474,10 @@ export class Traffic {
     const next = c.next!;
     const out = this.clear(next, c.nextDir, false);
     if (this.full(c, next, out)) return false;
-    if (this.crossing(c)) return false;
+    if (this.crossing(c)) {
+      c.gives = true;
+      return false;
+    }
     // Past those who made room, but only when there is enough of it to get out of the junction.
     if (rush && !this.fits(c, next, out)) return false;
     for (const o of this.cars) {
