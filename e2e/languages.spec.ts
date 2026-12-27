@@ -2,7 +2,7 @@
  * Every page in Italian and in a language that is longer than most, on small screens with larger
  * text: nothing may be cut off and no buttons may lie on each other. And how a language is chosen.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { EARLY } from '../src/lang/early';
 import { it as italian } from '../src/lang/it';
 import { PERMITS } from '../src/permits';
@@ -105,9 +105,14 @@ function trouble(width: number): string[] {
 
 const act = (page: Page, run: (a: Hook) => unknown): Promise<unknown> => page.evaluate(`void (${run.toString()})(window.abyss)`);
 
+/** The letters of some systems are this much wider than those of others. */
+const WIDE = `@font-face { font-family: Wide; src: local('Liberation Sans'), local('Arial'), local('DejaVu Sans'); size-adjust: 110%; }
+  :root { --font: Wide, sans-serif !important; }`;
+
 for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
   for (const lang of ['it', 'xx']) {
-    test(`no text is cut off at ${width}x${height}, ${lang}`, async ({ browser }) => {
+    /** Opens the game there and does something. Every page it looks at must be in order. */
+    const inspect = async (browser: Browser, run: (page: Page, look: (where: string) => Promise<void>) => Promise<void>): Promise<void> => {
       test.setTimeout(400_000);
       const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
       const page = await context.newPage();
@@ -116,6 +121,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), SAVE);
       await page.goto(`./?debug&nosw&fixed=low&seed=7&mass=900&lang=${lang}`);
       await expect(page.locator('html')).toHaveAttribute('lang', lang === 'xx' ? 'en-XA' : lang);
+      if (lang === 'xx') await page.addStyleTag({ content: WIDE });
       const found: string[] = [];
       const look = async (where: string): Promise<void> => {
         await page.evaluate(() => {
@@ -125,6 +131,13 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
         for (const line of await page.evaluate(trouble, width)) found.push(`${where}: ${line}`);
         if (process.env['SHOTS']) await page.screenshot({ path: `shots/lang-${lang}-${width}-${where}.png` });
       };
+      await run(page, look);
+      expect(errors).toEqual([]);
+      expect(found).toEqual([]);
+      await context.close();
+    };
+
+    test(`no text is cut off on the pages at ${width}x${height}, ${lang}`, ({ browser }) => inspect(browser, async (page, look) => {
       const back = page.locator('header .back');
       const links = page.locator('.title .links .link');
       await expect(links).toHaveCount(5);
@@ -142,9 +155,9 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.locator('.links.start .link').last().tap();
       await look('question');
       await page.locator('.slip .primary').tap();
-      await back.tap();
-      await back.tap();
+    }));
 
+    test(`no text is cut off in a run at ${width}x${height}, ${lang}`, ({ browser }) => inspect(browser, async (page, look) => {
       await page.locator('.title .primary').tap();
       await expect.poll(() => page.evaluate(() => window.abyss.mode)).toBe('play');
       await page.waitForTimeout(500);
@@ -218,6 +231,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       // The page is closed and opened again: the run is still there.
       await page.reload();
       await expect(page.locator('.left')).toBeVisible();
+      if (lang === 'xx') await page.addStyleTag({ content: WIDE });
       await look('left');
       await page.locator('.left + .links .link').tap();
       await expect(page.locator('.slip')).toBeVisible();
@@ -232,10 +246,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.evaluate(() => window.abyss.view.renderer.getContext().getExtension('WEBGL_lose_context')!.loseContext());
       await expect(page.getByRole('alert')).toBeVisible();
       await look('gone');
-      expect(errors).toEqual([]);
-      expect(found).toEqual([]);
-      await context.close();
-    });
+    }));
   }
 }
 
