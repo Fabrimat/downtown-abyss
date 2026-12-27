@@ -395,6 +395,14 @@ async function boot(): Promise<void> {
       else sound.play(e === 'open' || e === 'forced' ? 'snap' : 'notice');
       ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'open');
     },
+    quiet(e, x, z) {
+      if (mode !== 'play') return;
+      // The loudspeaker, from where it stands.
+      sound.play(e === 'open' ? 'snap' : 'notice', from(x, z));
+      if (e === 'call') return;
+      const [title, note] = news(`quiet_${e}`);
+      ui.notice(title, note, 'yellow');
+    },
     plug(e, x, z, points) {
       if (e === 'hit') view.shake(0.8);
       if (e === 'hit' || e === 'caught') view.splash(x, z, game.hole.r * 1.2);

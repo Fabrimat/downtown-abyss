@@ -33,6 +33,8 @@ export const MAP_PATH = {
   tender: 'M3 14h18l-3 5H6zM7 14V9h5v5M16 14V4M16 5l3 5M19 10v1',
   // A briefcase
   inspector: 'M3 8h18v11H3zM9 8V5h6v3M3 13h18M12 12v2.500',
+  // No entry
+  quiet: 'M12 3a9 9 0 0 1 0 18a9 9 0 0 1 0-18M7 12h10',
   fire: 'M12 3c1 4 5.500 6 5.500 11a5.500 5.500 0 0 1-11 0c0-2.500 1.500-4 2.500-5 .500 1.500 1 2 2 2.500C11 8.500 10.500 6 12 3',
   heli: 'M5 5h14M12 5v4M8 9h6a5 5 0 0 1 5 5v1h-9a4 4 0 0 1-4-4L3 9.500M9 19h10M12 15v4M16 15v4',
 } as const;

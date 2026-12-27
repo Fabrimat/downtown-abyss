@@ -587,6 +587,7 @@ export class CityMap {
     row(el('span', 'map-swatch civic', sign(MAP_PATH.crawler)), t('map.crawler'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.tender)), t('map.tender'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.inspector)), t('map.inspector'));
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.quiet)), t('map.quiet'));
     row(el('span', 'map-swatch event', sign(MAP_PATH.fire)), t('map.fire'));
     for (const g of ['easy', 'fair', 'hard'] as const) row(pips(g), t(`map.${g}`));
     const shut = el('button', 'round', icon(ICON.close));
@@ -993,6 +994,8 @@ export class CityMap {
     if (g.tender.boat) spot(g.tender.boat.obj.x, g.tender.boat.obj.z, MAP_PATH.tender, HAZARD, 9);
     const { obj } = g.inspection.visit;
     if (obj) spot(obj.x, obj.z, MAP_PATH.inspector, HAZARD, 9);
+    const { zone } = g.quiet;
+    if (zone.phase !== 'none') spot(zone.x, zone.z, MAP_PATH.quiet, HAZARD, 9);
     for (const f of g.services.fires) if (f.active && f.lit) spot(f.x, f.z, MAP_PATH.fire, YELLOW, 10);
     if (g.crews.heli.active) spot(g.crews.heli.x, g.crews.heli.z, MAP_PATH.heli, HAZARD, 11);
     if (g.larder.town) spot(g.larder.town.x, g.larder.town.z, MAP_PATH.meal, PINK, 13);

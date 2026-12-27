@@ -95,6 +95,18 @@ A gulp just before the lid lands catches it, and one in the last 0.6 seconds bef
 | Until the next visit, when the file got too thin, and after the car was eaten | `REST`, `THIN`, `SHOCK` | 50 s, 15 s, 110 s |
 | What changes in a relaxed run | `CALM` | from 4.4, longer warnings, 8 s per street, two streets per visit, twice the breaks |
 
+### Closed for inspection
+
+From 4, also during Operation Cork: one crossing near the hole and the streets that meet there.
+
+| What | Constant in `quiet.ts` | Now |
+| --- | --- | --- |
+| It stays, and the break until the next one | `LAST`, `REST` | 40 s, 60 s |
+| What the file notices of a meal in there | `HUSH` | half |
+| Metres beside the street that belong to it | `BESIDE` | 16 |
+| Streets that are closed at most, and how long they may be | `GATES`, `SHORT`, `LONG` | 5, 22 to 130 m |
+| What changes in a relaxed run | `CALM` | from 4.4, longer breaks |
+
 ### Away from the roads
 
 | What | Constant | Now |

@@ -244,6 +244,8 @@ export class Traffic {
   /** Wanted number of ordinary cars. */
   target = 30;
   people: People | null = null;
+  /** Is this street closed off? Only those who are called drive into it, or who have no other way. */
+  closed: (line: Line) => boolean = () => false;
   /** Throws something that lies in the way aside. */
   shove: (o: Obj, vx: number, vz: number) => void = () => undefined;
   /** Called when a driver leans on the horn. */
@@ -344,6 +346,7 @@ export class Traffic {
     const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => ROADS[l.kind]);
     if (roads.length === 0) return null;
     let line = rng.pick(roads);
+    if (!hunter && !call && this.closed(line)) return null;
     // Out in the country there is less going on.
     if (line.kind === 'lane' && !hunter && !call && rng.chance(0.6)) return null;
     let dir = rng.chance(0.5) ? 1 : -1;
@@ -474,6 +477,7 @@ export class Traffic {
         // On avenues the inner lane goes straight or left, the outer lane straight or right.
         if (c.line.lanes > 1 && j.arms.length > 2 && ((w === 1 && c.lane === 0) || (w === -1 && c.lane > 0))) v -= 3;
         if (a.line.kind === 'lane') v -= c.len > 7 ? 6 : 0.3;
+        if (this.closed(a.line)) v -= 40;
         if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
         else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
       }

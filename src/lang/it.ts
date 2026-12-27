@@ -244,6 +244,10 @@ export const it: Words = {
     inspection_leave_note: 'Il verbale arriverà tra qualche anno',
     inspection_caught: 'Ispezione annullata',
     inspection_caught_note: "L'auto non c'è più, e nemmeno i moduli",
+    quiet_shut: 'Chiuso per ispezione',
+    quiet_shut_note: 'Lì dentro non passa più nessuno. E nessuno guarda',
+    quiet_open: 'Riaperto',
+    quiet_open_note: "L'Ufficio ha visto abbastanza",
   },
 
   lesson: {
@@ -570,6 +574,7 @@ export const it: Words = {
     crawler: 'Cingolato del catasto',
     tender: 'Pilotina del porto',
     inspector: 'Ispezione del ministero',
+    quiet: 'Chiuso per ispezione',
     fire: 'Incendio',
   },
 
@@ -1280,6 +1285,7 @@ export const it: Words = {
     official: 'Auto del ministero',
     riser: 'Barriera a scomparsa',
     trestle: 'Vecchia transenna',
+    zonepost: 'Palo di chiusura',
     ambulance: 'Ambulanza',
     police: 'Auto dei vigili',
     engine: 'Autopompa',

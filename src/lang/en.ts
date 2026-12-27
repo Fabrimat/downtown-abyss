@@ -255,6 +255,10 @@ export const en = {
     inspection_leave_note: 'Expect the report in a few years',
     inspection_caught: 'Inspection cancelled',
     inspection_caught_note: 'The car is gone, and so are the forms',
+    quiet_shut: 'Closed for inspection',
+    quiet_shut_note: 'Nobody walks in there now. Nobody watches either',
+    quiet_open: 'Open again',
+    quiet_open_note: 'The Department has seen enough',
   },
 
   /** Shown one by one during the first run. */
@@ -587,6 +591,7 @@ export const en = {
     crawler: 'Survey crawler',
     tender: 'Harbour tender',
     inspector: 'Inspector of the ministry',
+    quiet: 'Closed for inspection',
     fire: 'Fire',
   },
 
@@ -1301,6 +1306,7 @@ export const en = {
     official: 'Ministry car',
     riser: 'Rising barrier',
     trestle: 'Old road trestle',
+    zonepost: 'Closing post',
     ambulance: 'Ambulance',
     police: 'Police car',
     engine: 'Fire engine',

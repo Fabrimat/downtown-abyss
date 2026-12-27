@@ -30,9 +30,10 @@ import {
 } from 'three';
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
-import type { ArchKey } from '../sim/archetypes';
+import { ARCH, type ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
+import { GATES } from '../sim/quiet';
 import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
@@ -342,7 +343,7 @@ export class View {
     this.chainMesh = new Mesh(new CylinderGeometry(0.5, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: 0x8a8292 }));
     const tape = new Geo();
     for (let k = 0; k < 10; k++) tape.box(0.05 + k * 0.1, -0.5, 0, 0.1, 1, 1, k % 2 ? 0xe4574c : 0xfdf6e3);
-    this.tapeMesh = new InstancedMesh(tape.build(), new MeshLambertMaterial({ vertexColors: true }), STAKES);
+    this.tapeMesh = new InstancedMesh(tape.build(), new MeshLambertMaterial({ vertexColors: true }), STAKES + GATES);
     this.dartMesh = new InstancedMesh(new BoxGeometry(0.16, 0.16, 1.6), new MeshLambertMaterial({ color: 0xf2703a }), STAKES);
     this.flameMesh = new InstancedMesh(new ConeGeometry(0.5, 1, 5).translate(0, 0.5, 0), new MeshBasicMaterial(), FLAMES * 3);
     this.flameMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(FLAMES * 9), 3);
@@ -1035,36 +1036,47 @@ export class View {
     this.vehicleMesh.instanceColor!.needsUpdate = true;
   }
 
-  /** Tape from stake to stake, and those stakes that are still in the air. */
+  /** Tape number `n` from a to b, `up` metres over the ground, with hardly any thickness. */
+  private strand(mat: Float32Array, n: number, a: { x: number; z: number }, b: { x: number; z: number }, up: number, wide: number): void {
+    const i = n * 16;
+    const y0 = this.ground(a.x, a.z) + up;
+    const y1 = this.ground(b.x, b.z) + up;
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const len = Math.hypot(dx, dz) || 1;
+    mat[i] = dx;
+    mat[i + 1] = y1 - y0;
+    mat[i + 2] = dz;
+    mat[i + 5] = wide;
+    mat[i + 8] = (-dz / len) * 0.04;
+    mat[i + 10] = (dx / len) * 0.04;
+    mat[i + 12] = a.x - origin.x;
+    mat[i + 13] = y0;
+    mat[i + 14] = a.z - origin.z;
+    mat[i + 15] = 1;
+  }
+
+  /** Tape from stake to stake and over closed streets, and those stakes that are still in the air. */
   private survey(g: Game, dt: number): void {
     const { ring } = g.field;
     const tape = this.tapeMesh;
-    tape.visible = ring.phase === 'taped';
+    const { gates } = g.quiet;
+    tape.visible = ring.phase === 'taped' || gates.length > 0;
     if (tape.visible) {
       const mat = tape.instanceMatrix.array as Float32Array;
       mat.fill(0);
-      const high = ring.stakes[0]!.obj?.sy ?? 1;
-      ring.stakes.forEach((a, k) => {
-        const b = ring.stakes[(k + 1) % STAKES]!;
-        const i = k * 16;
-        const shake = this.reducedMotion ? 0 : Math.sin(this.clock * 30 + k) * Math.min(1, ring.tear) * 0.06;
-        const y0 = this.ground(a.x, a.z) + 1.15 * high + shake;
-        const y1 = this.ground(b.x, b.z) + 1.15 * high + shake;
-        const dx = b.x - a.x;
-        const dz = b.z - a.z;
-        const len = Math.hypot(dx, dz) || 1;
-        // Along x from stake to stake, a hand high, and hardly any thickness.
-        mat[i] = dx;
-        mat[i + 1] = y1 - y0;
-        mat[i + 2] = dz;
-        mat[i + 5] = 0.24 * high;
-        mat[i + 8] = (-dz / len) * 0.04;
-        mat[i + 10] = (dx / len) * 0.04;
-        mat[i + 12] = a.x - origin.x;
-        mat[i + 13] = y0;
-        mat[i + 14] = a.z - origin.z;
-        mat[i + 15] = 1;
-      });
+      if (ring.phase === 'taped') {
+        const high = ring.stakes[0]!.obj?.sy ?? 1;
+        for (let k = 0; k < STAKES; k++) {
+          const shake = this.reducedMotion ? 0 : Math.sin(this.clock * 30 + k) * Math.min(1, ring.tear) * 0.06;
+          this.strand(mat, k, ring.stakes[k]!, ring.stakes[(k + 1) % STAKES]!, 1.15 * high + shake, 0.24 * high);
+        }
+      }
+      // Over the street from mast to mast, as long as both of them stand.
+      for (let k = 0; k < gates.length; k++) {
+        const [a, b] = gates[k]!.masts;
+        if (a && b && g.quiet.stands(a) && g.quiet.stands(b)) this.strand(mat, STAKES + k, a, b, ARCH.zonepost.h * a.sy - 0.2, 0.34);
+      }
       tape.instanceMatrix.needsUpdate = true;
     }
     for (let k = this.darts.length - 1; k >= 0; k--) {

@@ -250,6 +250,7 @@ const rows = {
   official: ['civic', 1.95, 1.6, 5.0, { worth: 3 }],
   riser: ['civic', 2.2, 1.0, 0.6, { need: 2.0 }],
   trestle: ['civic', 1.9, 1.15, 0.6, { need: 0.45, worth: 2 }],
+  zonepost: ['civic', 0.7, 5.2, 0.4, { need: 0.6 }],
   // Those who come for a reason
   ambulance: ['vehicles', 2.1, 2.7, 5.6, { worth: 1.5 }],
   police: ['vehicles', 1.9, 1.7, 4.6, { worth: 1.5 }],

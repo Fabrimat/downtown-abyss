@@ -90,6 +90,8 @@ The crawler and the tender have the same shape: they come from out of sight once
 
 The inspection (`inspection.ts`) is their counterpart where there are streets. The inspector is a car with a `Duty` like the patrol. From there it picks a line of the plan in front of the hole, away from junctions, stops, rails and bridges, and closes it with `riser` and `trestle` objects that stand on the ground like everything else, so drivers and people see them by themselves. A driver does not push them aside but turns round or waits (`avoid`). `hold()` keeps the hole back, much as the tape does. One missing piece or enough pulling opens the block, and every block sinks by itself.
 
+A closed crossing (`quiet.ts`) is no threat but a trade. It answers one question for `people.ts` and `traffic.ts`, `closed(line)`: nobody sets out on such a street, and nobody turns into it who has another way. Nothing stands on the asphalt, the tape hangs above the vehicles, so it cannot cause a jam. A meal in there counts for half in the file.
+
 Buses drive closed lines that the plan lays along larger roads (`plan/buses.ts`), one for each piece of the plan that has room for it. The plan also decides where the stops are, so the street, the map and the drivers agree on them without a word. A bus that is forced off its line looks for the way back. Trains brake for stations and wrecks, and close the level crossings they approach.
 
 ### Nothing comes or goes in the picture

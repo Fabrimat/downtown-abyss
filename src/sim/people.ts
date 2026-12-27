@@ -139,6 +139,8 @@ export class People {
   alive = 0;
   /** Is something fast coming towards this place? */
   rushing: (x: number, z: number) => boolean = () => false;
+  /** Is this street closed off? Nobody sets out there, and nobody turns into it. */
+  closed: (line: Line) => boolean = () => false;
   /** Whims have their own luck, so that they do not change what the rest of the city does. */
   private readonly whim: Rng;
   private readonly tosses: Toss[] = [];
@@ -231,7 +233,7 @@ export class People {
     if (paths.length === 0) return false;
     const line = rng.pick(paths);
     // Few people walk through the fields.
-    if (line.kind === 'lane' && rng.chance(0.5)) return false;
+    if (this.closed(line) || (line.kind === 'lane' && rng.chance(0.5))) return false;
     const side = rng.chance(0.5) ? 1 : -1;
     const s = rng.range(0.15, 0.85) * line.length;
     const [x, z] = ride(line, 1, s, side * walkAt(line));
@@ -496,6 +498,19 @@ export class People {
       }
     }
     return best ?? across;
+  }
+
+  /** The streets around a crossing have been closed: whoever walks there turns to the way out, without any hurry. */
+  disperse(node: Node): void {
+    for (const w of this.list) {
+      const { line } = w;
+      if (!w.active || w.mode !== 'walk' || !line || w.halt || w.over || w.dash || w.base > 0 || !this.closed(line)) continue;
+      const dir = line.a === node ? 1 : -1;
+      if (w.dir === dir) continue;
+      const { act } = w.obj;
+      // Two who walk side by side go on doing so.
+      this.stroll(w, line, w.side, dir, this.closest(line, w.obj.x, w.obj.z)[1], act === Act.Talk ? -0.36 : act === Act.Chat ? 0.42 : undefined);
+    }
   }
 
   /** People climb out of a wreck and run. */
@@ -1422,7 +1437,12 @@ export class People {
     // Right of arm `k`, left of the one after it.
     const k = w.arm % n;
     // The lights are too quick for some. They stay on their side.
-    const roll = n < 3 || slow(w.obj) ? rng.next() * 0.55 : rng.next();
+    let roll = n < 3 || slow(w.obj) ? rng.next() * 0.55 : rng.next();
+    // Not into a street that is closed off, if the other one is open.
+    if (n > 1 && roll < 0.55) {
+      const [right, left] = [this.closed(arms[k]!.line), this.closed(arms[(k + 1) % n]!.line)];
+      if (right !== left) roll = right ? 0.4 : 0.1;
+    }
     if (roll < 0.28 || n === 1) return this.take(w, arms[k]!, 1);
     if (roll < 0.55) return this.take(w, arms[(k + 1) % n]!, -1);
     const back = roll < 0.78;

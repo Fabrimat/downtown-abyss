@@ -44,6 +44,7 @@ import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type 
 import { Traffic } from './traffic';
 import { Field, type FieldEvent } from './field';
 import { Inspection, type InspectionEvent } from './inspection';
+import { HUSH, Quiet, type QuietEvent } from './quiet';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
@@ -97,6 +98,8 @@ export interface GameHooks {
   staked(x: number, z: number): void;
   /** The inspector of the ministry and the streets that are closed. */
   inspection(e: InspectionEvent, x: number, z: number, points: number): void;
+  /** A crossing that is closed off for a while. */
+  quiet(e: QuietEvent, x: number, z: number): void;
   /** The harbour tender and its plug. */
   plug(e: PlugEvent, x: number, z: number, points: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -147,6 +150,7 @@ export const NO_HOOKS: GameHooks = {
   shot: noop,
   staked: noop,
   inspection: noop,
+  quiet: noop,
   plug: noop,
   splash: noop,
   flight: noop,
@@ -247,6 +251,7 @@ export class Game {
   readonly field: Field;
   readonly tender: Tender;
   readonly inspection: Inspection;
+  readonly quiet: Quiet;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -397,6 +402,7 @@ export class Game {
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic, this.relaxed);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
     this.inspection = new Inspection(this.world, new Rng(hash(opts.seed, 98)), { inspection: (e, x, z) => this.inspected(e, x, z) }, this.traffic, this.relaxed);
+    this.quiet = new Quiet(this.world, new Rng(hash(opts.seed, 100)), { quiet: (e, x, z) => this.hooks.quiet(e, x, z) }, this.traffic, this.people, this.relaxed);
     this.animals = new Animals(this.world);
     this.people.rushing = this.traffic.rushing;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
@@ -780,6 +786,7 @@ export class Game {
     this.field.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, snap, env);
     this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck, env);
+    this.quiet.update(dt, this.hole, this.attention, this.crews.air.truce > 0, this.range);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -1062,7 +1069,7 @@ export class Game {
       this.biggestNeed = o.need;
       this.biggest = a.key;
     }
-    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice);
+    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice * (this.quiet.holds(o.x, o.z) ? HUSH : 1));
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a === ARCH.official) this.inspection.caught(o);

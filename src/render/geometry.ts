@@ -960,6 +960,11 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (const x of [-0.6, 0, 0.6]) g.box(x, 0.595, 0, 0.2, 0.29, 0.15, 0xf4efe2);
     g.box(0.5, 0.86, 0, 0.2, 0.26, 0.2, 0xffd23f, 0, GLOW.always);
   },
+  zonepost: (g) => {
+    // A tall pole that holds one end of the tape, with a no entry sign on both sides and a lamp on top.
+    g.box(0, 0, 0, 0.4, 0.16, 0.4, DARK).cyl(0, 0.16, 0, 0.06, 0.06, 4.8, 6, STEEL).box(0, 4.96, 0, 0.18, 0.2, 0.18, 0xffd23f, 0, GLOW.always);
+    g.box(0, 2.0, 0, 0.66, 0.66, 0.16, 0xd9432f).box(0, 2.24, 0, 0.46, 0.16, 0.22, 0xf4efe2);
+  },
   ambulance: (g) => {
     g.box(0, 0.4, -0.75, 2.05, 2.0, 3.9, 0xf6f2e6).box(0, 0.4, 1.95, 2.0, 0.85, 1.5, 0xf6f2e6).box(0, 1.25, 1.75, 1.9, 0.85, 1.1, GLASS, 0, 0, 0.92, 0.4).box(0, 1.0, -0.75, 2.1, 0.34, 3.95, WHITE, T).box(0, 0.8, 2.0, 2.05, 0.26, 1.46, WHITE, T);
     // A green cross on every side.
