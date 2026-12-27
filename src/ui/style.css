@@ -1029,6 +1029,12 @@ button {
   animation: slip 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
 }
 
+@media (orientation: portrait) {
+  .grant {
+    max-width: min(17.5rem, 78vw);
+  }
+}
+
 .grant strong,
 .grant div > span {
   display: block;

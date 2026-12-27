@@ -3,6 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 interface Hook {
   mode: string;
+  advance(seconds: number, dt?: number, draw?: boolean): void;
   game: { hole: { r: number }; mass: number; hunger: number; score: number; counts: Record<string, number> };
   save: { permits: Record<string, number>; totals: { runs: number }; settings: { city: string } };
 }
@@ -28,6 +29,8 @@ const seed = (page: Page): Promise<unknown> =>
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
 
+const OTHERS = ['.gulp', '.round.pause', '.round.chart', '.file', '.tally', '.notices > div:first-child', '.diet', '.course'];
+
 const total = (page: Page) => page.locator('.permit-total b');
 
 for (const [name, size] of [
@@ -47,17 +50,27 @@ for (const [name, size] of [
     await read(page, (a) => {
       a.game.counts['vehicles'] = 25;
       a.game.counts['people'] = 60;
+      // Does not depend on how fast this machine draws.
+      a.advance(0.7, 1 / 30, false);
     });
     const slip = page.locator('.grant');
     await expect(slip).toContainText('permits stamped');
-    const box = (await slip.boundingBox())!;
-    for (const other of ['.gulp', '.round.pause', '.round.chart', '.file', '.tally', '.notices > div:first-child', '.diet', '.course']) {
-      const b = (await page.locator(other).boundingBox())!;
-      const apart = box.x >= b.x + b.width || b.x >= box.x + box.width || box.y >= b.y + b.height || b.y >= box.y + box.height;
-      expect(apart, `the slip covers ${other}`).toBe(true);
-    }
-    // The hole is in the middle.
-    expect(box.x + box.width < size.width / 2 - 40 || box.y + box.height < size.height / 2 - 40).toBe(true);
+    // All in one moment, once the slips have come to rest: they do not stay for long.
+    const boxes = await page.evaluate(async (others) => {
+      const e = document.querySelector('.grant')!;
+      await Promise.all(document.querySelector('.notices')!.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)));
+      const box = (n: Element): { x: number; y: number; right: number; bottom: number } => {
+        const { x, y, right, bottom } = n.getBoundingClientRect();
+        return { x, y, right, bottom };
+      };
+      return { slip: box(e), others: others.map((o) => box(document.querySelector(o)!)) };
+    }, OTHERS);
+    const { slip: a } = boxes;
+    expect(a.right, 'the slip is on the screen').toBeGreaterThan(a.x);
+    expect(a.x).toBeGreaterThanOrEqual(0);
+    boxes.others.forEach((b, k) => expect(a.x >= b.right || b.x >= a.right || a.y >= b.bottom || b.y >= a.bottom, `the slip covers ${OTHERS[k]}`).toBe(true));
+    // The hole sits a little below the middle, and its rim reaches up to here when it is large.
+    expect(a.right < size.width / 2 - 90 || a.bottom < size.height * 0.45, `the slip ends at ${a.right}, ${a.bottom}`).toBe(true);
     await page.screenshot({ path: `shots/permit-slip-${name.replace(/\W+/g, '-')}.png` });
     await expect(slip).toBeHidden();
     expect(await read(page, (a) => [a.save.permits['vehicles'], a.save.permits['people']])).toEqual([1, 1]);

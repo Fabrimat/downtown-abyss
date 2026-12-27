@@ -110,16 +110,20 @@ const stampsText = (n: number): string => (n === 1 ? '1 stamp' : `${n} stamps`);
 /** The stamp of a permit in the colour of its step. */
 const seal = (p: Permit, step: number): HTMLElement => el('span', `seal ${step > 0 ? stampOf(p, step) : 'blank'}`, icon(PERMIT_ICON[p.id] ?? ICON.lock));
 
+/** The one to show when there is room for a single picture. */
+const best = (news: readonly Grant[]): Grant => news.reduce((a, b) => (b.step > a.step ? b : a));
+
 /** All stamps of a run on one line. */
 const stampLine = (news: readonly Grant[]): HTMLElement => {
   const names = [...new Set(news.map((g) => g.permit.name))];
-  const top = news.reduce((a, b) => (b.step > a.step ? b : a));
+  const top = best(news);
   const rest = names.length > 3 ? ` and ${names.length - 3} more` : '';
   return el('p', 'unlock', seal(top.permit, top.step), el('span', '', `${stampsText(news.reduce((n, g) => n + g.stamps, 0))} in this run: ${names.slice(0, 3).join(', ')}${rest}`));
 };
 
 const grantText = (news: readonly Grant[]): [string, string] => {
-  if (news.length > 1) return [`${news.length} permits stamped`, news.slice(0, 2).map((g) => g.permit.name).join(', ') + (news.length > 2 ? ' and more' : '')];
+  // Two short lines: the hole is not far below.
+  if (news.length > 1) return [`${news.length} permits stamped`, `${best(news).permit.name} and ${news.length - 1} more`];
   const { permit, step } = news[0]!;
   const stamp = stampOf(permit, step);
   return [permit.name, stamp === 'plain' ? 'Permit issued' : stamp === 'great' ? 'Great seal' : `Stamped in ${stamp}`];
@@ -542,8 +546,7 @@ export class Ui {
     if (this.grants.length === 0) return;
     const news = this.grants.splice(0);
     const [title, note] = grantText(news);
-    // The best one is on the picture.
-    const top = news.reduce((a, b) => (b.step > a.step ? b : a));
+    const top = best(news);
     s.replaceChildren(seal(top.permit, top.step), el('div', '', el('strong', '', title), el('span', '', note)));
     s.hidden = false;
     this.grantAge = 0;
