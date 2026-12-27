@@ -126,6 +126,8 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | Benches, tables, queues and groups of the plan | `plan/folk.ts` |
 | Steps, falls and gestures | `render/gait.ts` |
 | Clothes, colours and hair | `render/wardrobe.ts`, with the shapes in `render/tailor.ts` |
+| Who drives where and in which season, colours, top speeds, what lies on the roof or in the back | `MIXES`, `weight()` and `MAKES` in `sim/fleet.ts` |
+| What is parked in drives, yards, at the beach and in front of the ferry | `PARKED` in `sim/fleet.ts` |
 | Braking of cars, and how long drivers wait before they creep | `BRAKE`, `PATIENCE` in `traffic.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 | Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |
@@ -301,7 +303,7 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | Width of beaches and quays | `BEACH`, `QUAY`, `SLOPE` in `land.ts` |
 | Steps of a mountain | `TERRACE` in `land.ts` |
 
-A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`.
+A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`. Vehicles have theirs in `render/models/cars.ts` and `lorries.ts`, and a line in `sim/fleet.ts`. What only some of them carry (a roof box, a ladder, a load of logs) is a kit inside the same model, see `Geo.kit()`: the last three bits of the colour say which one is shown, so it costs no draw call. `e2e/fleet.spec.ts` draws all of them side by side.
 
 Look at the result from above before judging it. `OVERVIEW=1 npx vitest run tests/overview.test.ts` draws large maps of many seeds into `shots/`. `SEEDS=1,2,3 npx vitest run tests/plan.test.ts tests/land.test.ts tests/tile.test.ts` checks more worlds than usual.
 

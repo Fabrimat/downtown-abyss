@@ -5,7 +5,7 @@
 import { appendFileSync } from 'node:fs';
 import type { BufferAttribute } from 'three';
 import { expect, test } from 'vitest';
-import { buildModel } from '../src/render/geometry';
+import { KIT, buildModel } from '../src/render/geometry';
 import { ARCHETYPES } from '../src/sim/archetypes';
 
 const REPORT = process.env['FLUSH'];
@@ -21,6 +21,8 @@ interface Tri {
   /** Distance of its plane from the origin. */
   d: number;
   paint: string;
+  /** Only one kit is shown at a time, see Geo.kit. 0 is always there. */
+  kit: number;
 }
 
 const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -42,7 +44,7 @@ function triangles(key: (typeof ARCHETYPES)[number]['key']): Tri[] {
   for (let i = cold; i < Math.min(leaves, pos.count); i += 3) {
     const p = [0, 1, 2].map((k): V => [pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)]) as Tri['p'];
     const n = unit(cross(sub(p[1], p[0]), sub(p[2], p[0])));
-    out.push({ p, n, d: dot(n, p[0]), paint: [col.getX(i).toFixed(2), col.getY(i).toFixed(2), col.getZ(i).toFixed(2), fx.getX(i), fx.getY(i)].join() });
+    out.push({ p, n, d: dot(n, p[0]), paint: [col.getX(i).toFixed(2), col.getY(i).toFixed(2), col.getZ(i).toFixed(2), fx.getX(i), fx.getY(i)].join(), kit: Math.floor((fx.getY(i) + 0.5) / KIT) });
   }
   return out;
 }
@@ -92,32 +94,40 @@ test('no model has two faces in one plane', { timeout: 120_000 }, () => {
   for (const { key, cat } of ARCHETYPES) {
     // Drawn as figures, not with these models.
     if (cat === 'people') continue;
-    const all = triangles(key);
+    const model = triangles(key);
     const seen = new Set<string>();
-    for (let i = 0; i < all.length; i++) {
-      const a = all[i]!;
-      if (a.n[1] < -0.1) continue;
-      // Two directions within the plane.
-      const u = unit(cross(a.n, Math.abs(a.n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
-      const v = cross(a.n, u);
-      const flat = (t: Tri): P2[] => t.p.map((q): P2 => [dot(q, u), dot(q, v)]);
-      const mine = flat(a);
-      for (let j = i + 1; j < all.length; j++) {
-        const b = all[j]!;
-        if (a.paint === b.paint || dot(a.n, b.n) < 0.9998 || Math.abs(a.d - b.d) > APART) continue;
-        const both = clip(mine, flat(b));
-        if (both.length < 3 || area(both) < PATCH) continue;
-        const mid = both.reduce((s, q): P2 => [s[0] + q[0] / both.length, s[1] + q[1] / both.length], [0, 0]);
-        const lift = Math.max(a.d, b.d) + 0.002;
-        const from: V = [0, 1, 2].map((k) => u[k]! * mid[0] + v[k]! * mid[1] + a.n[k]! * lift) as V;
-        if (!LOOKS.some((dir) => dot(dir, a.n) > 0.05 && !blocked(from, dir, all))) continue;
-        const side = ['x', 'y', 'z'][[0, 1, 2].reduce((m, k) => (Math.abs(a.n[k]!) > Math.abs(a.n[m]!) ? k : m), 0)]!;
-        // One line for each plane is enough to find it.
-        seen.add(`${key}: ${Math.round(Math.abs(a.d - b.d) * 1000)} mm apart, facing ${a.n[['x', 'y', 'z'].indexOf(side)]! < 0 ? '-' : '+'}${side} at ${from[['x', 'y', 'z'].indexOf(side)]!.toFixed(2)}`);
-      }
+    for (const kit of new Set([0, ...model.map((t) => t.kit)])) {
+      const all = model.filter((t) => t.kit === 0 || t.kit === kit);
+      check(key, all, seen);
     }
     found.push(...seen);
   }
   if (REPORT) appendFileSync(REPORT, found.join('\n') + '\n');
   else expect(found).toEqual([]);
 });
+
+/** Notes every pair of faces in `all` that fights, once for each plane. */
+function check(key: string, all: readonly Tri[], seen: Set<string>): void {
+  for (let i = 0; i < all.length; i++) {
+    const a = all[i]!;
+    if (a.n[1] < -0.1) continue;
+    // Two directions within the plane.
+    const u = unit(cross(a.n, Math.abs(a.n[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]));
+    const v = cross(a.n, u);
+    const flat = (t: Tri): P2[] => t.p.map((q): P2 => [dot(q, u), dot(q, v)]);
+    const mine = flat(a);
+    for (let j = i + 1; j < all.length; j++) {
+      const b = all[j]!;
+      if (a.paint === b.paint || dot(a.n, b.n) < 0.9998 || Math.abs(a.d - b.d) > APART) continue;
+      const both = clip(mine, flat(b));
+      if (both.length < 3 || area(both) < PATCH) continue;
+      const mid = both.reduce((s, q): P2 => [s[0] + q[0] / both.length, s[1] + q[1] / both.length], [0, 0]);
+      const lift = Math.max(a.d, b.d) + 0.002;
+      const from: V = [0, 1, 2].map((k) => u[k]! * mid[0] + v[k]! * mid[1] + a.n[k]! * lift) as V;
+      if (!LOOKS.some((dir) => dot(dir, a.n) > 0.05 && !blocked(from, dir, all))) continue;
+      const side = ['x', 'y', 'z'][[0, 1, 2].reduce((m, k) => (Math.abs(a.n[k]!) > Math.abs(a.n[m]!) ? k : m), 0)]!;
+      // One line for each plane is enough to find it.
+      seen.add(`${key}: ${Math.round(Math.abs(a.d - b.d) * 1000)} mm apart, facing ${a.n[['x', 'y', 'z'].indexOf(side)]! < 0 ? '-' : '+'}${side} at ${from[['x', 'y', 'z'].indexOf(side)]!.toFixed(2)}`);
+    }
+  }
+}

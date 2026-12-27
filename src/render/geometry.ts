@@ -8,10 +8,14 @@ import { ARCH, type ArchKey } from '../sim/archetypes';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { SHORE } from './models/shore';
+import { CARS } from './models/cars';
+import { LORRIES } from './models/lorries';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
 export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
+/** The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it. */
+export const KIT = 8;
 
 /** Tint amounts: 0 fixed colour, 1 multiplied by the instance colour, 2 skin tone, for the crews of boats. */
 const T = 1;
@@ -41,10 +45,11 @@ const LIGHT = 0xffe9b0;
 
 const tmp = new Color();
 
-/** Vertices in the order branches, all year round, leaves: see `CityStage.season`. */
+/** Vertices in the order branches, all year round, leaves: see `CityStage.season`. `kits`: has parts that not all of them carry. */
 export interface Parts {
   cold: number;
   leaves: number;
+  kits: boolean;
 }
 
 export class Geo {
@@ -73,9 +78,23 @@ export class Geo {
       this.pos.push(p[0]!, p[1]!, p[2]!);
       this.nor.push(nx, ny, nz);
       this.col.push(tmp.r * shade, tmp.g * shade, tmp.b * shade);
-      this.fx.push(tint, glow);
+      this.fx.push(tint, glow + KIT * this.extra);
     }
   }
+
+  private extra = 0;
+
+  /**
+   * What follows is only there on vehicles that carry this kit, 1 to 7, see `paint` in sim/fleet.ts. 0 goes back
+   * to what all of them have. So a roof box is a few corners more in a model that is drawn anyway, not a model of its own.
+   */
+  kit(n: number): this {
+    this.extra = n;
+    this.kits ||= n > 0;
+    return this;
+  }
+
+  private kits = false;
 
   private face(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint: number, glow: number, shade = 1): void {
     this.tri(a, b, c, hex, tint, glow, shade);
@@ -291,7 +310,7 @@ export class Geo {
 
   build(): BufferGeometry {
     const g = new BufferGeometry();
-    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3) } satisfies Parts;
+    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3), kits: this.kits } satisfies Parts;
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     const n = new Int8Array(this.nor.length);
     for (let i = 0; i < n.length; i++) n[i] = Math.round(this.nor[i]! * 127);
@@ -344,6 +363,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...PORT,
   ...SHORE,
   ...RAIL,
+  ...CARS,
+  ...LORRIES,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {
@@ -622,26 +643,11 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.limb(0.36, 1.2, 0, 1.0, 1.55, 0.1, 0.045, 0x6b4a34).limb(-0.36, 1.2, 0, -0.95, 1.42, 0.2, 0.045, 0x6b4a34);
   },
 
-  car: (g) => {
-    g.box(0, 0.32, 0, 1.85, 0.55, 4.0, WHITE, T, 0, 0.96).box(0, 0.86, -0.3, 1.62, 0.6, 2.4, GLASS, 0, 0, 0.82, 0.76).box(0, 1.42, -0.32, 1.32, 0.07, 1.78, WHITE, T);
-    wheels(g, 1.85, 1.25, 0.34);
-    g.box(-0.6, 0.55, 2.0, 0.34, 0.16, 0.04, LIGHT, 0, GLOW.lamp).box(0.6, 0.55, 2.0, 0.34, 0.16, 0.04, LIGHT, 0, GLOW.lamp).box(-0.6, 0.6, -2.0, 0.34, 0.14, 0.04, 0xe23b30, 0, GLOW.lamp).box(0.6, 0.6, -2.0, 0.34, 0.14, 0.04, 0xe23b30, 0, GLOW.lamp);
-  },
-  sedan: (g) => {
-    g.box(0, 0.32, 0, 1.9, 0.52, 4.6, WHITE, T, 0, 0.96).box(0, 0.83, -0.15, 1.64, 0.55, 2.5, GLASS, 0, 0, 0.82, 0.66).box(0, 1.35, -0.15, 1.34, 0.07, 1.6, WHITE, T);
-    wheels(g, 1.9, 1.45, 0.34);
-    g.box(-0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0, 0.6, -2.3, 1.5, 0.1, 0.04, 0xe23b30, 0, GLOW.lamp);
-  },
   taxi: (g) => {
     g.box(0, 0.32, 0, 1.9, 0.55, 4.6, WHITE, T, 0, 0.96).box(0, 0.86, -0.15, 1.64, 0.55, 2.6, GLASS, 0, 0, 0.84, 0.7).box(0, 1.38, -0.15, 1.38, 0.07, 1.75, WHITE, T).box(0, 1.45, -0.15, 0.7, 0.22, 0.26, LIGHT, 0, GLOW.always);
     g.box(0, 0.58, 0, 1.93, 0.14, 3.2, 0x2b2f3a);
     wheels(g, 1.9, 1.45, 0.34);
     g.box(-0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp);
-  },
-  van: (g) => {
-    g.box(0, 0.38, -0.5, 2.05, 1.95, 4.0, WHITE, T).box(0, 0.38, 2.0, 2.05, 0.85, 1.1, WHITE, T).box(0, 1.23, 1.85, 1.95, 1.0, 0.9, GLASS, 0, 0, 0.92, 0.35);
-    wheels(g, 2.1, 1.6, 0.4);
-    g.box(-0.7, 0.75, 2.56, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp).box(0.7, 0.75, 2.56, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp);
   },
   truck: (g) => {
     g.box(0, 0.5, -1.0, 2.4, 0.2, 5.3, DARK).box(0, 0.75, -1.05, 2.5, 2.4, 5.2, 0xf0ece0).box(0, 0.45, 2.7, 2.4, 2.0, 1.8, WHITE, T).box(0, 1.5, 3.5, 2.2, 0.75, 0.24, GLASS).box(0, 1.5, -1.05, 2.55, 0.5, 5.25, WHITE, T);

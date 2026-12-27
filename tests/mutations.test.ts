@@ -236,8 +236,9 @@ describe('what they do', () => {
 
   test.each([['grin'], ['pup'], ['seam'], ['trap']] as const)('%s: an opening of its own that swallows', (id) => {
     const { game, run } = wearing([[id, byId(id).max]], 5);
-    let taken = 0;
-    game.hooks = { ...game.hooks };
+    // What is gone comes back as something else at once, so its state says nothing afterwards.
+    const eaten = new Set<Obj>();
+    game.hooks = { ...game.hooks, swallowed: (e) => void eaten.add(e) };
     const { gaps } = game.organs;
     run(1, 1, 0);
     if (id === 'trap') game.gulp();
@@ -249,9 +250,9 @@ describe('what they do', () => {
     if (id === 'trap') expect(Math.hypot(g.x - game.hole.x, g.z - game.hole.z)).toBeGreaterThan(game.hole.r + g.r);
     const o = game.world.spawn(ARCH.hydrant, g.x + g.ax * 0.9, g.z + g.az * 0.9, 0, 1, 1, 1, 0xffffff, State.Still);
     game.world.strays.push(o);
+    eaten.clear();
     run(1.5, 0, 0);
-    if (o.state === State.Gone) taken++;
-    expect(taken).toBe(1);
+    expect(eaten.has(o)).toBe(true);
   });
 
   test('a trapdoor closes again, but not on what is still falling', () => {

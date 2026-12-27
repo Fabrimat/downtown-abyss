@@ -5,6 +5,7 @@
 import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
+import { paint, parked, type Kind, type PARKED } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
 import type { Area } from './face';
 import { camp, field, meadow, settle } from './farm';
@@ -40,7 +41,6 @@ export interface Item {
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
 const LEAVES_OLD = [0x6fa04c, 0xd9a441, 0xc9743c, 0x88ad55] as const;
 const PINES = [0x3e7a5a, 0x4a8a5e, 0x356b57] as const;
-const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99, 0xd97f52] as const;
 export const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
 const BOATS = [0xf2efe6, 0xd9574a, 0x2f7fa8, 0xf0b63c] as const;
 const WHITE = [0xffffff] as const;
@@ -235,6 +235,41 @@ function touch(a: Box, x: number, z: number, ux: number, uz: number, hw: number,
   return Math.abs(-dx * uz + dz * ux) <= hd + a.hw * s + a.hd * c;
 }
 
+/** Leaves vehicles along the kerbs of a block, up to `n` of them. Where there is no room for one, there is none. */
+function kerbside(l: Lot, n: number, pick: () => [Kind, number]): void {
+  const { rng } = l;
+  let left = n;
+  l.front((place) => {
+    if (left > 0 && rng.chance(0.3)) {
+      const [key, tint] = pick();
+      const a = ARCH[key];
+      const [x, z, fx, fz] = place(a.d / 2, 0.2 + a.w / 2);
+      if (l.place(key, x, z, fz, -fx, tint)) left--;
+    }
+    return 11;
+  });
+}
+
+const stands = (l: Lot, where: keyof typeof PARKED): [Kind, number] => parked(l.rng, where);
+
+/** Three places for electric cars side by side, and a charging point between each two. */
+function charging(l: Lot): void {
+  const { rng } = l;
+  let at = rng.range(4, 60);
+  l.front((place, left) => {
+    at -= 4;
+    if (at > 0 || left < 14) return 4;
+    at = Infinity;
+    for (let k = 0; k < 3; k++) {
+      const [x, z, fx, fz] = place(2 + k * 3, 2.6);
+      if (rng.chance(0.7)) l.place('electric', x, z, fx, fz, paint(rng, 'electric'), 1, 1, 1, 0.1);
+      const [a, b] = place(3.5 + k * 3, 4.4);
+      l.place('charger', a, b, fx, fz, 0xf4f6f4, 1, 1, 1, 0.05);
+    }
+    return 14;
+  });
+}
+
 /** A row of buildings along all streets. */
 function row(l: Lot, pick: () => [ArchKey, number, number, number, number], set: () => number, gap: () => number): void {
   l.front((place, left) => {
@@ -258,8 +293,11 @@ function suburbs(l: Lot): void {
   );
   // Drives with cars, then what people keep in their gardens.
   l.front((place) => {
-    const [x, z, fx, fz] = place(1.5, 2.2);
-    if (rng.chance(0.5)) l.place(rng.pick(['car', 'sedan'] as const), x, z, fx, fz, rng.pick(CARS), 1, 1, 1, 0.3);
+    if (rng.chance(0.5)) {
+      const [key, tint] = parked(rng, 'drive');
+      const [x, z, fx, fz] = place(1.5, 0.2 + ARCH[key].d / 2);
+      if (l.place(key, x, z, fx, fz, tint, 1, 1, 1, 0.3) && key === 'electric') l.place('charger', x + fz * 1.45, z - fx * 1.45, -fz, fx, 0xf4f6f4, 1, 1, 1, 0.05);
+    }
     return rng.range(9, 17);
   });
   l.front((place) => {
@@ -309,11 +347,16 @@ function oldtown(l: Lot): void {
     l.scatter('table', 8, [0xd9574a, 0xf4d9a0]);
     l.scatter('bench', 4, WHITE);
     l.scatter('crate', 6, WHITE, 0.7, 1);
+    // Those who came to see it, and those who sell there.
+    if (rng.chance(0.6)) kerbside(l, 1, () => ['coach', paint(rng, 'coach')]);
+    kerbside(l, 4, () => stands(l, 'town'));
     l.scatter('tree', 6, LEAVES_OLD, 0.9, 1.1);
     l.scatter('person', 12, CLOTHES);
     return;
   }
   if (roll < 0.17 && l.place('church', cx, cz, 0, 1, rng.pick([0xf3e6cf, 0xe6b8a2, 0xc9b28f]), rng.range(0.9, 1.15))) {
+    if (rng.chance(0.4)) kerbside(l, 1, () => ['coach', paint(rng, 'coach')]);
+    kerbside(l, 3, () => stands(l, 'town'));
     l.scatter('bigtree', 9, LEAVES_OLD, 0.7, 1);
     l.scatter('bench', 5, WHITE);
     l.scatter('flowers', 5, [0xf2b8c6, 0xf4d35e]);
@@ -337,6 +380,7 @@ function downtown(l: Lot, grand: number): void {
   if (rng.chance(0.12)) {
     const [cx, cz] = centroid(l.block.pts);
     l.place(rng.chance(0.5) ? 'statue' : 'fountain', cx, cz, 0, 1, 0xffffff);
+    charging(l);
     l.scatter('foodtruck', 3, [0xe4574c, 0xf4b942, 0x3f8f86], 1, 1, 0.6);
     l.scatter('kiosk', 2, [0x3f8f86, 0xd9574a]);
     l.scatter('planter', 10, LEAVES);
@@ -345,6 +389,7 @@ function downtown(l: Lot, grand: number): void {
     l.scatter('worker', 14, [0x3d4a66, 0x59616e, 0xf2efe6, 0x7a4b52]);
     return;
   }
+  if (rng.chance(0.08)) charging(l);
   row(
     l,
     () => {
@@ -422,10 +467,19 @@ function yards(l: Lot, port: Port | null): void {
       l.place(rng.chance(0.4) ? 'containers' : 'container', x, z, -uz, ux, rng.pick(WALLS.harbour!), 1, 1, 1, 0.1);
     }
   }
-  l.scatter('truck', Math.round(1.4 * n), CARS, 1, 1, 0.6);
+  // Tankers wait beside the tanks they fill up at.
+  for (const { x, z, sx } of l.out.filter((o) => o.arch.key === 'tank' && rng.chance(0.6))) {
+    const a = rng.int(4) * 1.5708;
+    const d = (ARCH.tank.w * sx) / 2 + 2.6;
+    l.place('tanker', x + Math.cos(a) * d, z + Math.sin(a) * d, -Math.sin(a), Math.cos(a), paint(rng, 'tanker'), 1, 1, 1, 0.4);
+  }
+  for (let k = Math.round(1.7 * n); k > 0; k--) {
+    const [key, tint] = parked(rng, 'yard');
+    l.scatter(key, 1, [tint], 1, 1, 0.6);
+  }
   l.scatter('pallet', Math.round(4 * n), WHITE);
   l.scatter('barrel', Math.round(5 * n), [0x2f7fa8, 0xd9574a, 0xe0a52e]);
-  l.scatter('crate', Math.round(3 * n), WHITE, 0.7, 1.2);
+  l.scatter('crate', Math.round(4.5 * n), WHITE, 0.8, 1.3);
   l.scatter('worker', Math.round(2 * n), HIVIS);
 }
 
@@ -436,6 +490,7 @@ function park(l: Lot): void {
   // In a crooked park the middle may lie on a path.
   if (!l.place(piece, cx, cz, 0, 1, 0xffffff)) l.scatter(piece, 1, WHITE);
   if (l.block.area > 20000) l.scatter(piece === 'fountain' ? 'gazebo' : 'fountain', 1, WHITE);
+  if (rng.chance(0.5)) kerbside(l, 2, () => stands(l, 'beach'));
   const n = Math.min(4, l.block.area / 4000);
   l.scatter('swing', Math.round(n), [0xe4574c, 0xf4b942, 0x2f7fa8]);
   l.scatter('trampoline', 1, [0xe4574c, 0x2f7fa8]);
@@ -542,6 +597,7 @@ function beach(l: Lot): void {
     next += rng.range(40, 75);
     return 19;
   });
+  kerbside(l, 7, () => stands(l, 'beach'));
   let k = 0;
   waterside(l, (place) => {
     const [x, z, fx, fz] = place(6, 13);
@@ -653,7 +709,10 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
     for (let k = 0; k < 3; k++) put('person', s - 8 + k * 1.3, o - f * (3.5 + rng.range(0, 2)), coat());
   };
   // A car park at the foot, where the road begins.
-  for (let k = 0; k < 4; k++) if (rng.chance(0.7)) put('car', 34 + k * 3.4, 6.2, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a, 0xf2efe6]));
+  for (let k = 0; k < 4; k++) if (rng.chance(0.7)) {
+    const [key, tint] = parked(rng, 'trail');
+    put(key, 34 + k * 3.4, 6.2, tint);
+  }
   put('sign', 28, -4.4);
   put('bin', 31, -4.6);
   hut(length * 0.36, 9.5);
@@ -668,8 +727,10 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
       for (let k = 0; k < n; k++) put(rng.chance(0.2) ? 'jogger' : 'person', s + k * 1.1, side * (3 + rng.range(0, 0.7)), coat(), 1, true);
     } else if (roll < 0.62) put('sign', s, side * 4.2);
     else if (roll < 0.76) put('bench', s, side * 4.4, 0xb98a5e);
-    else if (roll < 0.86) put('car', s, side * 3.9, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a]), 1, true);
-    else put('boxes', s, side * 4.2);
+    else if (roll < 0.86) {
+      const [key, tint] = parked(rng, 'trail');
+      put(key, s, side * 3.9, tint, 1, true);
+    } else put('boxes', s, side * 4.2);
   }
   // The view from the top.
   for (let k = 0; k < 4; k++) put('bench', length - 4 * (k >> 1), (k % 2 ? 1 : -1) * 8.6, 0xb98a5e);

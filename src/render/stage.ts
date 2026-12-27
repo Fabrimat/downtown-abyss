@@ -202,6 +202,8 @@ class Pool {
     this.objs.push(o);
     colour.setHex(o.tint);
     colour.toArray(this.mesh.instanceColor!.array as Float32Array, o.slot * 3);
+    // The last bits of its colour, which nobody can see, say what it carries. The shader wants to know that exactly.
+    if ((this.geometry.userData as Parts).kits) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & 7);
     this.tintDirty = true;
     this.write(o);
   }
@@ -599,7 +601,7 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
-    } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key)) {
+    } else if (a.cat === 'vehicles' && a.key !== 'caravan' && !AFLOAT.has(a.key)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {

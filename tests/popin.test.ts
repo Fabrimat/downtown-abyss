@@ -182,6 +182,8 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
         };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        // On their way down the stairs of a station, or into its hall.
+        const down = new Set(game.people.list.filter((w) => w.active && w.under).map((w) => w.obj));
         game.update(DT, ix, iz);
         if (game.choice) game.choose(game.choice[0]!);
         if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
@@ -200,7 +202,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         for (const k of removed) {
           // Down the hole, or too small to be drawn at all.
           if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
-          if (k.cat === 'people' && hatched(k.x, k.z)) continue;
+          if (k.cat === 'people' && (down.has(k.o) || hatched(k.x, k.z))) continue;
           if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
         }
         for (const c of ground) if (lens.seesBox(c.cx * CH, c.cz * CH, (c.cx + 1) * CH, (c.cz + 1) * CH, game.world.land.low(c.cx, c.cz), game.world.land.high(c.cx, c.cz))) fail('ground changed', 'chunk', (c.cx + 0.5) * CH, (c.cz + 0.5) * CH);
