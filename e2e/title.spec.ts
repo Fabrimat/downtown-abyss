@@ -180,6 +180,8 @@ for (const [name, size] of [['phone', { width: 390, height: 844 }], ['small', { 
         const paper = document.querySelector('.ask, .sheet .form')!.getBoundingClientRect();
         if (paper.left < -0.5 || paper.right > innerWidth + 0.5) out.push('over the side');
         if (document.querySelector('.picker') && (paper.top < -0.5 || paper.bottom > innerHeight + 0.5)) out.push(`from ${Math.round(paper.top)} to ${Math.round(paper.bottom)} of ${innerHeight}`);
+        // In the hand it comes up from below, where the thumb is.
+        if (document.querySelector('.picker') && innerWidth <= 640 && innerHeight > innerWidth && Math.abs(paper.bottom - innerHeight) > 1) out.push(`ends at ${Math.round(paper.bottom)}, not at the lower edge`);
         for (const e of document.querySelectorAll<HTMLElement>('.ask button, .choice label, .switch, input[type=range]')) {
           const b = e.getBoundingClientRect();
           if (b.height < 43.5 && !e.matches('.switch')) out.push(`too small: ${e.textContent} ${b.height}`);
