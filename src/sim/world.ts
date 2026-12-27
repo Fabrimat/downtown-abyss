@@ -1,5 +1,7 @@
 /** Streams chunks around the hole and owns every object in the city. */
+import { hash } from '../core/rng';
 import { BIRDS, type Archetype } from './archetypes';
+import { Act, HOLD, cast } from './folk';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Tile } from './plan/chunk';
@@ -45,6 +47,12 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
+  /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
+  look = 0;
+  job = 0;
+  aid = 0;
+  held = 0;
+  act: Act = Act.Free;
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
@@ -137,6 +145,8 @@ export class World {
   private lastX = NaN;
   private lastZ = NaN;
   private lastRadius = 0;
+  /** 0 by day, 1 in the middle of the night. */
+  night = 0;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
 
@@ -172,6 +182,8 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
+    o.look = o.job = o.aid = o.held = 0;
+    o.act = Act.Free;
     o.carrier = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
@@ -328,6 +340,14 @@ export class World {
         continue;
       }
       const it = data.items[i]!;
+      const folk = it.arch.cat === 'people';
+      // From the place alone, so that the same person stands there next time.
+      const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
+      if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) {
+        // At home, asleep.
+        chunk.objs.push(null);
+        continue;
+      }
       const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
       o.riders = it.riders ?? 0;
       // A bird comes right after its post. Without the post it is on the water.
@@ -338,6 +358,12 @@ export class World {
       o.chunk = chunk;
       o.index = i;
       chunk.objs.push(o);
+      if (folk) {
+        o.look = look;
+        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', this.night, it.folk?.role, true);
+        if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
+        o.act = it.folk?.act ?? Act.Free;
+      }
       if (it.roam === undefined) continue;
       chunk.herd.push(i);
       if (it.arch.cat === 'vehicles') o.riders = 1;

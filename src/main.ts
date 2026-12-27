@@ -383,6 +383,7 @@ function boot(): void {
   const newGame = (seed: number, relaxed: boolean, x?: number, z?: number, mass?: number): void => {
     view.stage.clear();
     game = new Game({ seed, stage: view.stage, hooks, relaxed, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+    game.crowd = level().crowd;
     game.lens.wish = distance();
     view.reset(game);
     game.prepare();
@@ -651,6 +652,7 @@ function boot(): void {
     if (view.quality !== level()) view.applyQuality(level());
     if (!game) return;
     game.density = level().density;
+    game.crowd = level().crowd;
     const was = game.lens.wish;
     game.lens.wish = distance();
     if (game.lens.wish !== was) view.refit(game);
@@ -776,6 +778,7 @@ function boot(): void {
     if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(real)) {
       view.applyQuality(level());
       game.density = level().density;
+      game.crowd = level().crowd;
       game.lens.wish = distance();
     }
   };

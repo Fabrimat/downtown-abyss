@@ -129,6 +129,7 @@ describe('what is drawn', () => {
     stage.relief.follow(x, z);
     const { land } = game.world;
     for (let k = 0; k < 30; k++) game.update(1 / 30, 0.3, 0.3);
+    stage.folk.update(1 / 30, game.hole.x, game.hole.z, game.hole.r, land, () => 1);
     let foundations = 0;
     for (const p of stage.pools) {
       const m = p.mesh.instanceMatrix.array;
@@ -136,6 +137,14 @@ describe('what is drawn', () => {
       for (const o of p.objs) {
         const y = m[o.slot * 16 + 13]!;
         const g = land.surface(o.x, o.z);
+        // People are drawn as figures. Whoever is small sits a little higher, whoever is tall a little lower.
+        const figure = stage.folk.figure(o);
+        if (figure) {
+          expect(figure.ground).toBeCloseTo(g, 3);
+          expect(figure.y - g - o.y, o.arch.key).toBeGreaterThan(-0.06);
+          expect(figure.y - g - o.y, o.arch.key).toBeLessThan(0.3);
+          continue;
+        }
         expect(under[o.slot * 4]).toBeCloseTo(g, 3);
         const drop = under[o.slot * 4 + 3]!;
         if (o.arch.cat !== 'buildings') expect(y - g, o.arch.key).toBeCloseTo(o.y, 3);

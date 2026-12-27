@@ -3,7 +3,14 @@ import { describe, expect, test } from 'vitest';
 import { Motion } from '../src/render/figures';
 import { BODY, BONE, BONES, CLIPS, UPPER, bake, rotate, type Clip, type ClipName, type Turn, type Vec } from '../src/render/gait';
 import { COLOURS, DYE, LEFT, PIECES, STEP, Shape, body, make, pieces, type Slot } from '../src/render/tailor';
-import { ROLES, alike, dress, dressApart, type Look } from '../src/render/wardrobe';
+import { alike, dress, dressApart, type Look } from '../src/render/wardrobe';
+import { ARCH } from '../src/sim/archetypes';
+import { Act, FALL, HELD, HOLD, JOB, RISE, ROLES, TRIP, dropOf } from '../src/sim/folk';
+import type { Game } from '../src/sim/game';
+import { DROPPED, type Walker } from '../src/sim/people';
+import { State, World, type Obj } from '../src/sim/world';
+import { CH, WATER } from '../src/sim/terrain';
+import { DT, herds, live, massFor, onStreet, shore, walker } from './places';
 
 const moves = bake();
 
@@ -207,6 +214,279 @@ describe('looks', () => {
     expect(new Set(all.map((l) => l.dyes[DYE.skin])).size).toBe(9);
     expect(new Set(all.map((l) => l.hair)).size).toBeGreaterThan(18);
     for (const l of all) if (['builder', 'police', 'nurse', 'office', 'farmer'].includes(l.role)) expect(l.age).toBe('adult');
+  });
+});
+
+/** The people alone, with a hole of any size anywhere. Nobody new arrives. */
+function crowd(game: Game, hole: { x: number; z: number; r: number }, seconds: number, each: (t: number) => unknown = () => undefined): void {
+  game.people.target = 0;
+  const env = { ...hole, time: game.time, range: 1e6, tick: 1000, railClosed: () => false };
+  for (let t = 0; t < seconds; t += DT) {
+    env.tick++;
+    game.time = env.time += DT;
+    game.people.update(DT, env);
+    if (each(t) === true) return;
+  }
+}
+const dropped = (game: Game): Obj[] => game.world.strays.filter((o) => o.held > 0 && o.arch.cat === 'street');
+/** Somebody grown up on the pavement of a quiet street. */
+function passer(game: Game, x: number, z: number, held = 0): Walker {
+  const w = walker(game, x, z);
+  w.obj.look = 5;
+  w.obj.job = JOB.office;
+  w.obj.aid = 0;
+  w.obj.held = held;
+  w.obj.act = Act.Free;
+  return w;
+}
+
+describe('what people do', () => {
+  test('movements take as long as the city thinks', () => {
+    expect(CLIPS.fall.time).toBe(FALL);
+    expect(CLIPS.rise.time).toBe(RISE);
+    expect(CLIPS.trip.stride).toBe(TRIP);
+  });
+
+  test('whoever is too close runs at once, whatever they were doing', () => {
+    for (const mode of ['walk', 'wait', 'busy', 'gawk', 'stare', 'help', 'idle'] as const) {
+      const { game } = onStreet(3);
+      const w = passer(game, game.hole.x + 5, game.hole.z);
+      w.mode = mode;
+      w.timer = 60;
+      crowd(game, { x: game.hole.x, z: game.hole.z, r: 2 }, DT);
+      expect(w.mode, mode).toBe('flee');
+      expect(w.obj.act, mode).toBe(Act.Flee);
+    }
+  });
+
+  test('a hole at some distance is noticed, pointed at and filmed, and life goes on', () => {
+    const seen = new Set<Act>();
+    for (let k = 0; k < 24; k++) {
+      const { game } = onStreet(3);
+      for (let i = 0; i < k; i++) (game.people as unknown as { whim: { next(): number } }).whim.next();
+      const w = passer(game, game.hole.x + 11, game.hole.z, k % 2 ? HOLD.phone : 0);
+      w.speed = w.v = 0;
+      let gawked = false;
+      crowd(game, { x: game.hole.x, z: game.hole.z, r: 2 }, 6, () => {
+        if (w.mode !== 'gawk') return void 0;
+        gawked = true;
+        seen.add(w.obj.act);
+        return undefined;
+      });
+      if (gawked) expect(w.mode).not.toBe('gawk');
+    }
+    for (const act of [Act.Point, Act.Film, Act.Shock]) expect(seen.has(act), `${act}`).toBe(true);
+  });
+
+  test('somebody who falls sits there, gets up and walks on, and does not run on the spot when it comes back', () => {
+    const { game } = onStreet(3);
+    const w = passer(game, game.hole.x, game.hole.z);
+    w.mode = 'fallen';
+    w.timer = 0;
+    w.dazed = 1;
+    const acts: Act[] = [];
+    let took = 0;
+    crowd(game, { x: 1e5, z: 1e5, r: 1 }, 8, (t) => {
+      if (w.mode !== 'fallen') return true;
+      took = t;
+      if (acts.at(-1) !== w.obj.act) acts.push(w.obj.act);
+      return undefined;
+    });
+    expect(acts).toEqual([Act.Fall, Act.Floor, Act.Rise]);
+    expect(took).toBeCloseTo(FALL + 1 + RISE, 1);
+    expect(w.mode).not.toBe('fallen');
+    w.mode = 'fallen';
+    w.timer = 0.2;
+    crowd(game, { x: w.obj.x + 4, z: w.obj.z, r: 2 }, DT);
+    expect(w.mode).toBe('flee');
+  });
+
+  test('somebody helps, and both walk away', () => {
+    let helped = 0;
+    for (let k = 0; k < 12; k++) {
+      const { game } = onStreet(3);
+      for (let i = 0; i < k; i++) (game.people as unknown as { whim: { next(): number } }).whim.next();
+      const w = passer(game, game.hole.x, game.hole.z);
+      const q = passer(game, game.hole.x + 4, game.hole.z);
+      q.speed = q.v = 0;
+      w.mode = 'fallen';
+      w.timer = 0;
+      w.dazed = 2.6;
+      let hand = false;
+      crowd(game, { x: 1e5, z: 1e5, r: 1 }, 12, () => void (hand ||= q.obj.act === Act.Help));
+      if (hand) helped++;
+      expect([w.mode, q.mode]).not.toContain('fallen');
+      expect(q.mode).not.toBe('help');
+    }
+    expect(helped).toBeGreaterThan(1);
+  });
+
+  test('nobody jumps, spins or stands about forever', () => {
+    const { game } = onStreet(3);
+    game.people.target = 40;
+    const at = new Map<Walker, { x: number; z: number; yaw: number; n: number }>();
+    const still = new Map<Walker, number>();
+    const env = { x: game.hole.x, z: game.hole.z, r: 2, time: 0, range: 90, tick: 1000, railClosed: () => false };
+    game.people.prefill(env);
+    for (let k = 0; k < 60 * 90; k++) {
+      env.tick++;
+      env.time += DT;
+      game.people.update(DT, env);
+      for (const w of game.people.list) {
+        const p = at.get(w);
+        if (!w.active) {
+          at.delete(w);
+          still.delete(w);
+          continue;
+        }
+        const { x, z } = w.obj;
+        if (p && p.n === w.n && w.mode !== 'fly') {
+          const d = Math.hypot(x - p.x, z - p.z);
+          expect(d, w.mode).toBeLessThan(6 * DT);
+          if (w.mode !== 'down' && w.mode !== 'fallen') expect(Math.abs(Math.atan2(Math.sin(w.yaw - p.yaw), Math.cos(w.yaw - p.yaw))), w.mode).toBeLessThan(1);
+          const rests = d > 0.002 || w.mode === 'queue' || w.mode === 'idle' || w.mode === 'down';
+          still.set(w, rests ? 0 : (still.get(w) ?? 0) + DT);
+          expect(still.get(w), `${w.mode} ${w.obj.act}`).toBeLessThan(45);
+        }
+        at.set(w, { x, z, yaw: w.yaw, n: w.n });
+      }
+    }
+  });
+});
+
+describe('dropped things', () => {
+  test('everything that can be dropped is small and fits an early hole', () => {
+    for (let k = 1; k < HELD.length; k++) {
+      const key = dropOf(k);
+      if (HELD[k] === 'balloon') expect(key).toBeUndefined();
+      else {
+        expect(key, HELD[k]).toBeDefined();
+        expect(ARCH[key!].need).toBeLessThan(0.85);
+      }
+    }
+  });
+
+  test('a thing starts in the hand, comes to rest on the ground and can be eaten', () => {
+    const { game } = onStreet(3);
+    const w = passer(game, game.hole.x, game.hole.z, HOLD.suitcase);
+    const { look } = w.obj;
+    game.people.knock(w, 1, 0, 8);
+    const [thing, ...more] = dropped(game);
+    expect(more).toEqual([]);
+    expect(thing!.arch).toBe(ARCH.suitcase);
+    expect(thing!.look).toBe(look);
+    expect(w.obj.held).toBe(0);
+    expect(Math.hypot(thing!.x - w.obj.x, thing!.z - w.obj.z)).toBeLessThan(0.5);
+    expect(thing!.y).toBeGreaterThan(0.5);
+    crowd(game, { x: 1e5, z: 1e5, r: 1 }, 2);
+    expect(thing!.y).toBe(0);
+    const [x, z] = [thing!.x, thing!.z];
+    crowd(game, { x: 1e5, z: 1e5, r: 1 }, 1);
+    expect([thing!.x, thing!.z]).toEqual([x, z]);
+    game.density = 0;
+    game.mass = massFor(0.85);
+    game.hole.x = x;
+    game.hole.z = z;
+    let eaten = false;
+    game.hooks = { ...game.hooks, swallowed: (o) => void (eaten ||= o === thing) };
+    for (let k = 0; k < 120 && !eaten; k++) {
+      game.choice = null;
+      game.update(DT, 0, 0);
+    }
+    expect(eaten).toBe(true);
+  });
+
+  test('there are never too many of them, and nobody loses a thing without dropping it', () => {
+    const { game } = onStreet(3);
+    const all = Array.from({ length: 60 }, (_, k) => passer(game, game.hole.x + (k % 10), game.hole.z + k / 10, HOLD.phone));
+    for (const w of all) game.people.knock(w, 1, 0, 6);
+    expect(dropped(game).length).toBe(DROPPED);
+    expect(all.filter((w) => w.obj.held === 0).length).toBe(DROPPED);
+    // Far too small for a large hole to be seen: they are held on to.
+    const big = onStreet(3).game;
+    crowd(big, { x: 1e5, z: 1e5, r: 40 }, DT);
+    const w = passer(big, big.hole.x, big.hole.z, HOLD.phone);
+    big.people.knock(w, 1, 0, 6);
+    expect(w.obj.held).toBe(HOLD.phone);
+    expect(dropped(big)).toEqual([]);
+  });
+
+  test('looks and jobs stay with somebody who is knocked over', () => {
+    const { game } = onStreet(3);
+    const w = passer(game, game.hole.x, game.hole.z);
+    const { look, job, aid } = w.obj;
+    game.people.knock(w, 1, 0, 8);
+    live(game, 12);
+    expect([w.obj.look, w.obj.job, w.obj.aid]).toEqual([look, job, aid]);
+  });
+});
+
+describe('people of the plan', () => {
+  const at = herds(7);
+  const folk = (): { x: number; z: number; key: string; act?: number }[] => {
+    const { cutter } = new World(7);
+    const out = [];
+    for (let i = -6; i <= 6; i++)
+      for (let j = -6; j <= 6; j++)
+        for (const [x, z] of [[at.x, at.z], [0, 0]] as const)
+          for (const it of cutter.cut(Math.floor(x / 24) + i, Math.floor(z / 24) + j).items) if (it.arch.cat === 'people') out.push({ x: it.x, z: it.z, key: it.arch.key, act: it.folk?.act });
+    return out;
+  };
+
+  test('the same city has the same people, who are busy with the same things', () => {
+    const all = folk();
+    expect(all.length).toBeGreaterThan(30);
+    expect(folk()).toEqual(all);
+    const acts = new Set(all.map((p) => p.act));
+    for (const act of [Act.Sit, Act.Hoe, Act.Talk]) expect(acts.has(act), `${act}`).toBe(true);
+    for (const p of all) if (p.key === 'farmer') expect([Act.Hoe, Act.Rest]).toContain(p.act);
+  });
+
+  test('whoever fishes has dry feet', () => {
+    let rods = 0;
+    for (const seed of [3, 7, 11]) {
+      const { cutter, land } = new World(seed);
+      const at = shore(seed);
+      for (let i = -9; i <= 9; i++)
+        for (let j = -9; j <= 9; j++)
+          for (const it of cutter.cut(Math.floor(at.x / CH) + i, Math.floor(at.z / CH) + j).items) {
+            if (it.folk?.act !== Act.Fish) continue;
+            rods++;
+            expect(land.surface(it.x, it.z), `${seed}: ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`).toBeGreaterThan(WATER + 0.05);
+          }
+    }
+    expect(rods).toBeGreaterThan(3);
+  });
+
+  test('whoever sits or stands somewhere can get away from there', () => {
+    let all = 0;
+    let stuck = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const { game } = onStreet(seed);
+      const folk = [...game.world.chunks.values()].flatMap((c) => c.objs.filter((o) => o?.arch.cat === 'people' && o.state === State.Still) as Obj[]);
+      for (const o of folk) {
+        const w = game.people.startle(o)!;
+        const { x, z } = o;
+        crowd(game, { x: x + 3, z, r: 2 }, 2);
+        all++;
+        // Some run into a corner, which is their bad luck. But nobody runs on the spot.
+        if (w.active && Math.hypot(o.x - x, o.z - z) < 0.5) stuck++;
+        game.people.release(w);
+        game.world.destroy(o);
+      }
+    }
+    expect(all).toBeGreaterThan(60);
+    expect(stuck).toBe(0);
+  });
+
+  test('somebody who gets up and runs is still the same person', () => {
+    const { game } = onStreet(3);
+    const o = game.world.spawn(ARCH.person, game.hole.x, game.hole.z, 0, 1, 1, 1, 0, State.Still);
+    Object.assign(o, { look: 77, job: JOB.nurse, held: HOLD.coffee });
+    const w = game.people.startle(o)!;
+    expect(w.obj).toBe(o);
+    expect([o.look, o.job]).toEqual([77, JOB.nurse]);
+    expect(o.act).toBe(Act.Flee);
   });
 });
 

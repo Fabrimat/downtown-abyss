@@ -3,13 +3,9 @@
  * decides all of it, so a person looks the same whenever they come back into view.
  */
 import { Rng, hash } from '../core/rng';
+import { ROLES, ageOf, type Age, type Aid, type Held, type Role } from '../sim/folk';
 import type { ClipName } from './gait';
 import { DYE, DYES, type Colour, type Wear } from './tailor';
-
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart'] as const;
-export type Role = (typeof ROLES)[number];
-export type Age = 'child' | 'adult' | 'old';
-export type Aid = 'none' | 'stick' | 'wheelchair' | 'pram' | 'dog';
 
 export interface Look {
   seed: number;
@@ -26,8 +22,6 @@ export interface Look {
   face: Wear['face'] | null;
   skirt: Wear['skirt'] | null;
   load: Wear['load'] | null;
-  /** Things this person may take along, and how each is held on the way. */
-  carries: readonly Habit[];
   aid: Aid;
   /** How this person walks when nothing is the matter. */
   gait: ClipName;
@@ -37,16 +31,18 @@ export interface Habit {
   item: Wear['item'];
   /** Gesture while walking or standing. */
   hold: ClipName;
+  /** Gesture while there is no time for it. */
+  idle?: ClipName;
 }
 
-const HABITS = {
+/** What each thing looks like, and how it is held. */
+export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   phone: { item: 'phone', hold: 'text' },
   call: { item: 'phone', hold: 'call' },
   film: { item: 'phone', hold: 'film' },
   bag: { item: 'bag', hold: 'carry' },
   groceries: { item: 'groceries', hold: 'carry' },
   coffee: { item: 'coffee', hold: 'sip' },
-  umbrella: { item: 'umbrella', hold: 'brolly' },
   newspaper: { item: 'newspaper', hold: 'read' },
   suitcase: { item: 'suitcase', hold: 'trolley' },
   briefcase: { item: 'briefcase', hold: 'carry' },
@@ -54,10 +50,13 @@ const HABITS = {
   hammer: { item: 'hammer', hold: 'carry' },
   balloon: { item: 'balloon', hold: 'balloon' },
   icecream: { item: 'icecream', hold: 'lick' },
-  camera: { item: 'camera', hold: 'photo' },
+  camera: { item: 'camera', hold: 'photo', idle: 'carry' },
   parcel: { item: 'parcel', hold: 'parcel' },
   book: { item: 'book', hold: 'carry' },
-} as const satisfies Record<string, Habit>;
+  broom: { item: 'broom', hold: 'shoulder' },
+  hoe: { item: 'hoe', hold: 'shoulder' },
+  rod: { item: 'rod', hold: 'cast' },
+};
 
 const SKIN = ['skin0', 'skin1', 'skin1', 'skin2', 'skin2', 'skin3', 'skin4', 'skin5', 'skin6', 'skin7', 'skin8'] as const;
 const DARK_HAIR = ['black', 'black', 'black', 'coffee', 'coffee', 'brown'] as const;
@@ -74,12 +73,9 @@ const LEATHER = ['earth', 'camel', 'ink', 'tan', 'wine'] as const;
 
 export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.length]!, aid: Aid = 'none'): Look {
   const r = new Rng(hash(seed, 7));
-  // Some roles are for grown-ups.
-  const free = role === 'casual' || role === 'shopper' || role === 'tourist' || role === 'smart';
-  const roll = r.next();
-  let age: Age = role === 'pupil' ? 'child' : free && roll < 0.15 ? 'child' : free && roll > 0.78 ? 'old' : 'adult';
-  if (aid === 'stick') age = 'old';
-  else if (aid === 'pram' || (aid === 'dog' && age === 'child')) age = 'adult';
+  // The first number is the one that decides the age.
+  r.next();
+  const age = ageOf(seed, role, aid);
   const child = age === 'child';
   const old = age === 'old';
   // One of two wardrobes. Much is in both of them.
@@ -100,7 +96,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     face: null,
     skirt: null,
     load: null,
-    carries: [],
     aid,
     gait: child ? 'skip' : aid === 'stick' ? 'hobble' : old && r.chance(0.5) ? 'shuffle' : r.pick(['walk', 'walk', 'stroll'] as const),
   };
@@ -119,13 +114,11 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
   if (bearded) look.face = sighted ? 'beardGlasses' : r.chance(0.22) ? 'moustache' : 'beard';
   else if (sighted) look.face = 'glasses';
 
-  const { phone, call, film, bag, groceries, coffee, umbrella, newspaper, suitcase, briefcase, flowers, hammer, balloon, icecream, camera, parcel, book } = HABITS;
   switch (role) {
     case 'casual':
     case 'shopper':
     case 'smart':
       everyday();
-      look.carries = role === 'shopper' ? [bag, groceries, bag, groceries] : child ? [icecream, balloon] : role === 'smart' ? [flowers, bag, umbrella] : old ? [newspaper, bag, umbrella] : [phone, call, coffee, bag, film];
       break;
     case 'office': {
       const suit = r.pick(SUITS);
@@ -140,7 +133,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       }
       look.load = she ? (r.chance(0.5) ? 'sling' : 'lanyard') : 'tie';
       set({ shoe: r.pick(['ink', 'earth', 'camel'] as const), hat: look.load === 'sling' ? r.pick(LEATHER) : r.pick(['red', 'sea', 'mustard', 'wine', 'violet'] as const), item: r.pick(LEATHER) });
-      look.carries = [briefcase, coffee, call, phone, briefcase];
       if (look.gait !== 'shuffle') look.gait = 'brisk';
       break;
     }
@@ -152,7 +144,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.load = r.chance(0.75) ? 'rucksack' : 'sling';
       look.gait = child ? 'skip' : 'stroll';
       set({ hat: r.pick(['cream', 'red', 'sea', 'sun', 'forest', 'orange'] as const) });
-      look.carries = child ? [icecream, balloon] : [camera, icecream, film, suitcase, camera];
       break;
     case 'builder': {
       const vest = r.pick(['hivis', 'hivis', 'lime'] as const);
@@ -163,7 +154,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.hair = 'helmet';
       look.load = 'stripes';
       look.gait = 'laden';
-      look.carries = [hammer, coffee];
       break;
     }
     case 'farmer':
@@ -173,7 +163,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       set({ shin: look.dyes[DYE.shoe]! });
       look.skirt = 'apron';
       look.hair = r.chance(0.7) ? 'straw' : 'cap';
-      look.carries = [hammer];
       break;
     case 'fisher':
       top(r.pick(['mustard', 'sun', 'navy', 'cream'] as const));
@@ -181,7 +170,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       set({ shoe: 'forest', shin: 'forest', hat: r.pick(['sage', 'navy', 'sun', 'red'] as const) });
       look.skirt = 'jacket';
       look.hair = r.pick(['bucket', 'beanie', 'bucket'] as const);
-      look.carries = [hammer];
       break;
     case 'nurse': {
       const c = r.pick(['scrubs', 'sky', 'mint', 'white'] as const);
@@ -191,7 +179,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.load = 'lanyard';
       set({ shoe: 'white', hat: r.pick(['red', 'navy', 'sea'] as const) });
       if (she && !covered) look.hair = r.pick(['bun', 'tail', 'bob', 'crop'] as const);
-      look.carries = [coffee, phone];
       look.gait = 'brisk';
       break;
     }
@@ -202,7 +189,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.hair = 'peaked';
       look.load = 'belt';
       look.gait = 'stroll';
-      look.carries = [call];
       break;
     case 'pupil': {
       const c = r.pick(['wine', 'navy', 'forest', 'red', 'sea', 'mustard'] as const);
@@ -213,7 +199,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       } else legs(r.pick(['slate', 'navy', 'tan'] as const), r.chance(0.6));
       look.load = 'satchel';
       set({ hat: r.pick(BRIGHT), shoe: r.pick(['ink', 'white', 'red'] as const) });
-      look.carries = [book, icecream];
       break;
     }
     case 'sport': {
@@ -232,7 +217,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       set({ hat: look.dyes[DYE.top]!, shoe: 'ink' });
       look.hair = r.chance(0.6) ? (she ? 'capTail' : 'cap') : look.hair;
       look.load = 'stripes';
-      look.carries = [hammer];
       break;
     case 'courier':
       top(r.pick(['earth', 'red', 'sun', 'violet'] as const), undefined, r.chance(0.4));
@@ -240,7 +224,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       set({ hat: look.dyes[DYE.top]! });
       look.hair = she ? 'capTail' : 'cap';
       look.gait = 'brisk';
-      look.carries = [parcel];
       break;
   }
   if (covered && role !== 'builder' && role !== 'police') {

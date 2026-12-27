@@ -10,7 +10,7 @@ import { measureVeil, type Veil } from './veil';
 /** Glow kinds understood by the city shader. */
 export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
 
-/** Tint amounts: 0 fixed colour, 1 multiplied by the instance colour, 2 skin tone. */
+/** Tint amounts: 0 fixed colour, 1 multiplied by the instance colour, 2 skin tone, for the crews of boats. */
 const T = 1;
 const SKIN = 2;
 
@@ -249,13 +249,10 @@ function wheels(g: Geo, w: number, z: number, r: number, axles: readonly number[
   for (const a of axles) for (const s of [-1, 1]) g.roll(s * (w / 2 - 0.1), r, a * z, r, 0.26, 7, TYRE, 0, true);
 }
 
-function person(g: Geo, hat: boolean): void {
-  g.box(-0.12, 0, 0, 0.17, 0.72, 0.2, DARK).box(0.12, 0, 0, 0.17, 0.72, 0.2, DARK);
-  g.box(0, 0.68, 0, 0.5, 0.66, 0.3, WHITE, T, 0, 0.8);
-  g.box(-0.31, 0.72, 0.02, 0.12, 0.56, 0.16, WHITE, T).box(0.31, 0.72, 0.02, 0.12, 0.56, 0.16, WHITE, T);
-  g.ball(0, 1.53, 0, 0.2, 0.22, 0.2, WHITE, SKIN);
-  if (hat) g.cyl(0, 1.62, 0, 0.23, 0.17, 0.16, 7, WHITE, T);
-  else g.ball(0, 1.62, -0.05, 0.21, 0.17, 0.2, 0x4a3428);
+/** People and what they drop are drawn as figures, see folk.ts. This only stands for their size. */
+function stand(key: ArchKey): (g: Geo) => void {
+  const { w, h, d } = ARCH[key];
+  return (g) => void g.box(0, 0, 0, w, h, d, WHITE, T);
 }
 
 /** Somebody who sits in a boat: enough of a person to be recognised from above. */
@@ -328,10 +325,6 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (const [x, y, z] of [[1.0, 2.7, 0.75], [-0.9, 2.9, 0.7], [0.3, 3.35, -0.75], [-0.5, 2.2, 1.3], [1.3, 2.1, -0.4], [0.2, 3.5, 0.5]] as const) g.box(x, y, z, 0.2, 0.2, 0.2, 0xd9382e);
   },
   bale: (g) => void g.roll(0, 0.68, 0, 0.68, 1.25, 10, WHITE, T, true).roll(0, 0.68, 0, 0.36, 1.27, 8, 0xc99f4a, 0, true),
-  farmer: (g) => {
-    person(g, false);
-    g.cyl(0, 1.66, 0, 0.36, 0.34, 0.04, 8, 0xe3c169).cyl(0, 1.7, 0, 0.2, 0.15, 0.13, 7, 0xe3c169).box(0, 0.7, 0.16, 0.34, 0.5, 0.03, 0x3d5a80);
-  },
   cow: (g) => {
     for (const x of [-0.26, 0.26]) for (const z of [-0.72, 0.6]) g.box(x, 0, z, 0.17, 0.66, 0.17, 0xe9ddc8);
     g.box(0, 0.6, -0.08, 0.82, 0.76, 1.75, WHITE, T, 0, 0.92).box(0.18, 1.0, -0.4, 0.5, 0.38, 0.55, 0x4a3a32).box(-0.24, 0.8, 0.35, 0.38, 0.5, 0.42, 0x4a3a32);
@@ -476,21 +469,19 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   buffers: (g) => void g.box(-0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0, 0.75, 0, 2.7, 0.6, 0.34, WHITE, T).box(0, 0.9, 0.18, 0.8, 0.3, 0.02, WHITE).box(-0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0, 1.35, -0.1, 0.3, 0.3, 0.16, 0xe4574c, 0, GLOW.lamp),
   gate: (g) => void g.box(0, 0, 0, 0.5, 1.2, 0.5, 0xf0ece0).box(0, 1.2, 0, 0.16, 1.3, 0.16, DARK).box(0, 2.0, 0, 0.62, 0.28, 0.2, 0xe4574c, 0, GLOW.lamp),
 
-  person: (g) => person(g, false),
-  jogger: (g) => person(g, false),
-  gazer: (g) => {
-    person(g, false);
-    // Arm up, phone lit.
-    g.box(0.24, 1.08, 0.24, 0.12, 0.13, 0.42, WHITE, T).box(0.2, 1.12, 0.46, 0.2, 0.3, 0.04, 0xbfe9ff, 0, GLOW.always);
-  },
-  worker: (g) => {
-    person(g, true);
-    g.box(0.42, 0.42, 0.05, 0.1, 0.3, 0.42, 0x6b4a34);
-  },
-  reveller: (g) => {
-    person(g, false);
-    g.box(0.34, 1.2, 0, 0.02, 0.8, 0.02, DARK).ball(0.34, 2.24, 0, 0.26, 0.31, 0.26, WHITE, T);
-  },
+  person: stand('person'),
+  jogger: stand('jogger'),
+  gazer: stand('gazer'),
+  worker: stand('worker'),
+  reveller: stand('reveller'),
+  farmer: stand('farmer'),
+  phone: stand('phone'),
+  cup: stand('cup'),
+  paper: stand('paper'),
+  tool: stand('tool'),
+  shopping: stand('shopping'),
+  parcel: stand('parcel'),
+  suitcase: stand('suitcase'),
 
   bush: (g) => void g.ball(-0.18, 0.4, 0, 0.55, 0.5, 0.55, WHITE, T).ball(0.32, 0.36, 0.14, 0.42, 0.4, 0.42, 0xe4e4e4, T),
   flowers: (g) => {

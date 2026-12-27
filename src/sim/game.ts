@@ -259,6 +259,8 @@ export class Game {
   /** Radius of the living and loaded area. Set by the camera. */
   range = 90;
   density: number;
+  /** Most people on foot at once. */
+  crowd = 90;
   rush = 0;
   /** What the hole is in: the last one that has a name of its own. */
   district: Area;
@@ -313,7 +315,8 @@ export class Game {
       // No room in the solver. Cargo has to come down now, anything else can wait for the next push.
       if (o.y > 0.3 && !this.world.strays.includes(o)) {
         o.y = 0;
-        o.z += Math.sign(vz) * 3.4;
+        // Not far: it can be seen.
+        o.z += Math.sign(vz) * 1.5;
       }
       if (!o.chunk) this.world.abandon(o);
       this.world.stage.moved(o);
@@ -461,10 +464,10 @@ export class Game {
   private population(): void {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
-    const night = this.night;
+    const night = (this.world.night = this.night);
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
-    this.people.target = Math.round(clamp(38 * area, 22, 90) * this.density * (1 - 0.6 * night));
     this.boats.density = this.density * (1 - 0.35 * night);
+    this.people.target = Math.round(Math.min(clamp(38 * area, 22, 90) * this.density, this.crowd) * (1 - 0.6 * night));
   }
 
   gulp(): void {

@@ -262,9 +262,15 @@ function hem(s: Shape, rings: readonly Ring[], loose: readonly number[], paint: 
   const last = rings.length - 1;
   const on = (ring: number, a: number): readonly [number, number, number] => {
     const c = Math.cos(a);
-    return [H, c >= 0 ? FRONT : BACK, Math.min(1, Math.abs(c) * 2.3) * loose[s.far && ring ? last : ring]!];
+    const by = loose[s.far && ring ? last : ring]!;
+    // At the sides the lower edge goes mostly with the leg next to it, so that knees apart stay under it.
+    if (by >= 0.9 && Math.abs(c) < 0.5) return [c > -0.1 ? FRONT : BACK, Math.sin(a) > 0 ? BONE.thighL : BONE.thighR, 0.7];
+    return [H, c >= 0 ? FRONT : BACK, Math.min(1, Math.abs(c) * 2.3) * by];
   };
-  return s.tube(on, s.far ? [rings[0]!, rings[last]!] : rings, s.far ? 6 : 8, paint, more);
+  const [h, x, z] = rings[0]!;
+  // Legs begin beside the middle and take the cloth with them: that much narrower here.
+  const low: Ring = [h, loose[0]! >= 0.9 ? x - BODY.hip * 0.6 : x, z];
+  return s.tube(on, [low, ...(s.far ? rings.slice(last) : rings.slice(1))], s.far ? 6 : 8, paint, more);
 }
 
 const SKIRT = {

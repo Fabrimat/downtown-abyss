@@ -22,3 +22,8 @@ export function smoothstep(a: number, b: number, v: number): number {
 export function mod(a: number, n: number): number {
   return ((a % n) + n) % n;
 }
+
+/** The shorter way from one heading to another. */
+export function turnTo(from: number, to: number): number {
+  return mod(to - from + Math.PI, TAU) - Math.PI;
+}

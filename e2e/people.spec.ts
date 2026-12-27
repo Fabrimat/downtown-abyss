@@ -11,7 +11,7 @@ const PAGE = `http://localhost:${PORT}/e2e/people/index.html`;
 
 interface Lab {
   shoot(steps: number, dt: number, ix?: number, iz?: number, type?: string): string;
-  bench(kind: 'old' | 'near' | 'far', n: number, frames: number): { frame: number; work: number; triangles: number; calls: number };
+  bench(kind: 'near' | 'far', n: number, frames: number): { frame: number; work: number; triangles: number; calls: number };
   numbers(): { triangles: number; corners: number; bytes: number }[];
 }
 type Hook = { lab: Lab };
@@ -45,6 +45,7 @@ for (const [name, query, width, height] of [
   ['people/street', 'scene=street&level=ultra', 720, 960],
   ['people/square', 'scene=square&level=ultra', 720, 960],
   ['people/phases', 'scene=phases&level=ultra', 1500, 1500],
+  ['people/falls', 'scene=phases&level=ultra&who=6&clips=fall,fall,fall,fall,fall,rise', 1500, 1200],
   ['people/levels-near', 'scene=levels&force=near', 900, 700],
   ['people/levels-far', 'scene=levels&force=far', 900, 700],
 ] as const) {
@@ -73,7 +74,7 @@ for (const n of [0, 60, 150, 300]) {
       const { lab } = window as never as Hook;
       const rows: unknown[] = [lab.numbers()];
       // One after the other and once more, because other programs on the machine disturb it.
-      for (let k = 0; k < 2; k++) for (const kind of ['old', 'near', 'far'] as const) rows.push({ kind, n: count, ...lab.bench(kind, count, 9) });
+      for (let k = 0; k < 2; k++) for (const kind of ['near', 'far'] as const) rows.push({ kind, n: count, ...lab.bench(kind, count, 9) });
       return rows;
     }, n);
     writeFileSync(`shots/people/numbers-${n}.json`, out.map((r) => JSON.stringify(r)).join('\n'));

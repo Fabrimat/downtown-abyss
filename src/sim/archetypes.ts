@@ -77,6 +77,14 @@ const rows = {
   campfire: ['Camp fire', 'street', 1.2, 0.8, 1.2],
   backpack: ['Backpack', 'street', 0.5, 0.75, 0.45],
   washline: ['Washing line', 'street', 4.2, 1.9, 0.5, { need: 0.8 }],
+  // What people drop when they run or fall. The renderer knows which phone or bag it is.
+  phone: ['Lost phone', 'street', 0.2, 0.06, 0.3],
+  cup: ['Paper cup', 'street', 0.2, 0.16, 0.24],
+  paper: ['Newspaper', 'street', 0.32, 0.08, 0.4],
+  tool: ['Tool', 'street', 0.18, 0.1, 0.6],
+  shopping: ['Shopping bag', 'street', 0.42, 0.24, 0.44],
+  parcel: ['Parcel', 'street', 0.38, 0.3, 0.34],
+  suitcase: ['Suitcase', 'street', 0.42, 0.26, 0.7],
   gate: ['Crossing barrier', 'rail', 0.7, 2.6, 0.7],
   buffers: ['Buffer stop', 'rail', 2.9, 1.7, 1.6, S],
   // People

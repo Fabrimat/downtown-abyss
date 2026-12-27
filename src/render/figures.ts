@@ -13,23 +13,26 @@ import {
   DataUtils,
   DynamicDrawUsage,
   FloatType,
+  Frustum,
   Group,
   HalfFloatType,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   LinearFilter,
+  Matrix4,
   Mesh,
   MeshDepthMaterial,
   NearestFilter,
   RGBAFormat,
+  Sphere,
   type Camera,
   type Material,
   type MeshLambertMaterial,
   type Texture,
 } from 'three';
-import { TAU, clamp, mod, smoothstep } from '../core/math';
+import { clamp, damp, mod, smoothstep, turnTo } from '../core/math';
 import { hash01 } from '../core/rng';
-import { BODY, BONE, CLIPS, UPPER, bake, type Clip, type ClipName } from './gait';
+import { BODY, BONE, CLIPS, HEEL, UPPER, bake, type Clip, type ClipName } from './gait';
 import { cityMaterial } from './materials';
 import { COLOURS, COLOUR_NAMES, DYE, DYES, LEFT, SCREEN, STEP, Shape, body, colourIndex, make, pieces, type Colour, type Slot, type Wear } from './tailor';
 import type { Look } from './wardrobe';
@@ -53,12 +56,16 @@ interface Track {
   g: number;
 }
 
+/** Place of a moment in the table, as part of its height. */
+const row = (clip: ClipName, t: number): number => (moves.first[clip] + t * CLIPS[clip].frames) / moves.rows;
+
 /** What somebody is doing, and what they were doing a moment ago. */
 export class Motion {
-  private now: Track;
-  private old: Track;
+  private readonly now: Track;
+  private readonly old: Track;
   private blend = 1;
-  private next: [ClipName, ClipName] | null = null;
+  private next: ClipName | null = null;
+  private nextGesture: ClipName = 'none';
   /** Rows of the table, as parts of its height: movement and gesture now, then a moment ago. */
   readonly rows = new Float32Array(4);
 
@@ -73,7 +80,7 @@ export class Motion {
   }
 
   get clip(): ClipName {
-    return (this.next ?? [this.now.clip])[0];
+    return this.next ?? this.now.clip;
   }
 
   /** Has a movement that runs only once come to its end? */
@@ -93,11 +100,15 @@ export class Motion {
       return;
     }
     if (this.blend < 1) {
-      this.next = [clip, gesture];
+      this.next = clip;
+      this.nextGesture = gesture;
       return;
     }
-    const { now } = this;
-    this.old = { ...now };
+    const { now, old } = this;
+    old.clip = now.clip;
+    old.gesture = now.gesture;
+    old.t = now.t;
+    old.g = now.g;
     this.blend = 0;
     this.next = null;
     if (clip !== now.clip) {
@@ -115,15 +126,19 @@ export class Motion {
 
   /** `way` is how far the feet have come in this step, in metres. */
   step(dt: number, way: number): void {
-    for (const track of this.blend < 1 ? [this.now, this.old] : [this.now]) {
-      const clip: Clip = CLIPS[track.clip];
-      const by = clip.stride ? way / (clip.stride * this.size) : dt / clip.time;
-      track.t = clip.once ? Math.min(1, track.t + by) : mod(track.t + by, 1);
-      track.g = mod(track.g + dt / (CLIPS[track.gesture] as Clip).time, 1);
-    }
-    if (this.blend < 1) this.blend = Math.min(1, this.blend + dt / FADE);
-    else if (this.next) this.play(...this.next);
+    this.run(this.now, dt, way);
+    if (this.blend < 1) {
+      this.run(this.old, dt, way);
+      this.blend = Math.min(1, this.blend + dt / FADE);
+    } else if (this.next) this.play(this.next, this.nextGesture);
     this.write();
+  }
+
+  private run(track: Track, dt: number, way: number): void {
+    const clip: Clip = CLIPS[track.clip];
+    const by = clip.stride ? way / (clip.stride * this.size) : dt / clip.time;
+    track.t = clip.once ? Math.min(1, track.t + by) : mod(track.t + by, 1);
+    track.g = mod(track.g + dt / (CLIPS[track.gesture] as Clip).time, 1);
   }
 
   get mix(): number {
@@ -131,7 +146,6 @@ export class Motion {
   }
 
   private write(): void {
-    const row = (clip: ClipName, t: number): number => (moves.first[clip] + t * CLIPS[clip].frames) / moves.rows;
     this.rows[0] = row(this.now.clip, this.now.t);
     this.rows[1] = row(this.now.gesture, this.now.g);
     this.rows[2] = row(this.old.clip, this.old.t);
@@ -235,22 +249,46 @@ export class Person extends Figure {
     this.wear(left ? 5 : 4, item ? rowOf.item[item]! : 0);
   }
 
+  /** Where a dog looks. It goes round its owner a little later than they turn. */
+  private trail = NaN;
+
   /** Moves on: `way` metres over the ground since the last step. */
   step(dt: number, way: number): void {
     this.motion.step(dt, way);
     const { gear } = this;
     if (!gear) return;
-    if (this.look.aid === 'dog') gear.motion.play(way > 0.002 ? 'trot' : 'heel');
-    gear.motion.step(dt, way);
+    if (this.look.aid === 'dog') {
+      const yaw = 2 * Math.atan2(this.qy, this.qw);
+      const by = Number.isNaN(this.trail) || !this.upright ? Infinity : turnTo(this.trail, yaw) * damp(2.6, dt);
+      this.trail = by === Infinity ? yaw : this.trail + by;
+      const run = by === Infinity ? way : way + Math.abs(by) * REACH;
+      gear.motion.play(run > dt * 0.12 ? 'trot' : 'heel');
+      gear.motion.step(dt, run);
+    } else gear.motion.step(dt, way);
   }
 
   /** Whatever goes along stands in the same place. */
   settle(): void {
     const { gear } = this;
     if (!gear) return;
-    for (const k of ['x', 'y', 'z', 'qx', 'qy', 'qz', 'qw', 'ground', 'gx', 'gz', 'upright', 'fade'] as const) (gear as unknown as Record<string, unknown>)[k] = this[k];
+    gear.x = this.x;
+    gear.y = this.y;
+    gear.z = this.z;
+    gear.qx = this.qx;
+    gear.qy = this.qy;
+    gear.qz = this.qz;
+    gear.qw = this.qw;
+    gear.ground = this.ground;
+    gear.gx = this.gx;
+    gear.gz = this.gz;
+    gear.upright = this.upright;
+    gear.fade = this.fade;
+    if (this.look.aid === 'dog' && this.upright) gear.setYaw(this.trail);
   }
 }
+
+/** From the owner to the dog. */
+const REACH = Math.hypot(HEEL[0], HEEL[2]);
 
 /** Something that lies or flies around on its own. */
 export function loose(item: Wear['item'], colour: Colour, second: Colour = colour): Figure {
@@ -476,6 +514,9 @@ class Batch {
   private capacity = 64;
   private readonly fixed: { pos: BufferAttribute; tag: BufferAttribute; index: BufferAttribute };
   private attrs!: Record<'aAt' | 'aTurn' | 'aRows' | 'aMood' | 'aLand' | 'aBody' | 'aDye0' | 'aDye1' | 'aDye2' | 'aWear' | 'aHold', InstancedBufferAttribute>;
+  /** What changes in every frame, and what only when somebody else is drawn there. */
+  private place!: InstancedBufferAttribute[];
+  private dress!: InstancedBufferAttribute[];
   /** Who is drawn where, and in which clothes. */
   private who: (Figure | null)[] = [];
   private seen: number[] = [];
@@ -519,7 +560,7 @@ class Batch {
     this.mesh.frustumCulled = false;
     // Until there is somebody to draw.
     this.mesh.visible = false;
-    this.mesh.castShadow =this.mesh.receiveShadow = true;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
   }
 
   private allocate(): number {
@@ -550,6 +591,9 @@ class Batch {
       aHold: attr('aHold', new Uint8Array(n * 4), 4),
     };
     this.geometry = g;
+    const { aAt, aTurn, aRows, aMood, aLand, aBody, aDye0, aDye1, aDye2, aWear, aHold } = this.attrs;
+    this.place = [aAt, aTurn, aRows, aMood, aLand];
+    this.dress = [aBody, aDye0, aDye1, aDye2, aWear, aHold];
     this.who = new Array<Figure | null>(n).fill(null);
     this.seen = new Array<number>(n).fill(-1);
     return bytes;
@@ -595,10 +639,10 @@ class Batch {
     this.seen[i] = f.version;
     this.dirty = true;
     const { bytes } = f;
-    const { aBody, aDye0, aDye1, aDye2, aWear, aHold } = this.attrs;
-    [aBody, aDye0, aDye1, aDye2, aWear].forEach((a, j) => (a.array as Uint8Array).set(bytes.subarray(j * 4, j * 4 + 4), k));
-    aHold.array[k] = bytes[20]!;
-    aHold.array[k + 1] = bytes[21]!;
+    for (let part = 0; part < 6; part++) {
+      const { array } = this.dress[part]!;
+      for (let j = 0; j < 4; j++) array[k + j] = bytes[part * 4 + j] ?? 0;
+    }
   }
 
   flush(): void {
@@ -606,20 +650,29 @@ class Batch {
     this.geometry.instanceCount = n;
     this.mesh.visible = n > 0;
     if (n === 0) return;
-    const send = (a: InstancedBufferAttribute): void => {
-      a.clearUpdateRanges();
-      a.addUpdateRange(0, n * a.itemSize);
-      a.needsUpdate = true;
-    };
-    const { aAt, aTurn, aRows, aMood, aLand, ...rest } = this.attrs;
-    [aAt, aTurn, aRows, aMood, aLand].forEach(send);
-    if (this.dirty) Object.values(rest).forEach(send);
+    for (const a of this.place) send(a, n);
+    if (this.dirty) for (const a of this.dress) send(a, n);
     this.dirty = false;
   }
 }
 
+/** Uploads the first n instances. */
+function send(a: InstancedBufferAttribute, n: number): void {
+  const range = a.updateRanges[0];
+  // The same range again and again, so nothing has to be made anew in every frame.
+  if (range) range.count = n * a.itemSize;
+  else a.addUpdateRange(0, n * a.itemSize);
+  a.needsUpdate = true;
+}
+
 /** Pixels per metre from which on people are drawn in detail, and a little less to go back. */
 const DETAIL = 27;
+/** Radius around the feet of what has to be in the picture, with a shadow, and without one. */
+const ROUND = 4.5;
+const BARE = 2.5;
+const view = new Frustum();
+const lens = new Matrix4();
+const ball = new Sphere();
 
 export class Crowd {
   readonly group = new Group();
@@ -630,6 +683,7 @@ export class Crowd {
   readonly far: Batch;
   readonly gearNear: Batch;
   readonly gearFar: Batch;
+  readonly batches: readonly Batch[];
   /** For pictures of one level only. */
   force: 'near' | 'far' | null = null;
   detail = DETAIL;
@@ -643,11 +697,8 @@ export class Crowd {
     this.far = new Batch('people', true, uMoves, uDyes);
     this.gearNear = new Batch('gear', false, uMoves, uDyes);
     this.gearFar = new Batch('gear', true, uMoves, uDyes);
+    this.batches = [this.near, this.far, this.gearNear, this.gearFar];
     this.group.add(...this.batches.map((b) => b.mesh));
-  }
-
-  get batches(): Batch[] {
-    return [this.near, this.far, this.gearNear, this.gearFar];
   }
 
   add(look: Look): Person {
@@ -665,23 +716,42 @@ export class Crowd {
   flush(camera: Camera, pixels: number, ox = 0, oz = 0): void {
     const all = this.people.length + this.things.length;
     for (const b of this.batches) b.begin(all);
-    const { x, y, z } = camera.position;
-    const draw = (f: Figure, near: Batch, far: Batch): void => {
-      if (this.force) f.near = this.force === 'near';
-      else {
-        const size = pixels / Math.hypot(f.x - ox - x, f.y - y, f.z - oz - z);
-        f.near = size > this.detail * (f.near ? 0.9 : 1);
-      }
-      (f.near ? near : far).add(f, ox, oz);
-    };
+    view.setFromProjectionMatrix(lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    this.pixels = pixels;
+    this.ox = ox;
+    this.oz = oz;
     for (const p of this.people) {
-      draw(p, this.near, this.far);
+      this.draw(p, camera, this.near, this.far);
       if (!p.gear) continue;
       p.settle();
-      draw(p.gear, this.gearNear, this.gearFar);
+      this.draw(p.gear, camera, this.gearNear, this.gearFar);
     }
-    for (const t of this.things) draw(t, this.gearNear, this.gearFar);
+    for (const t of this.things) this.draw(t, camera, this.gearNear, this.gearFar);
     for (const b of this.batches) b.flush();
+  }
+
+  private pixels = 0;
+  private ox = 0;
+  private oz = 0;
+
+  private draw(f: Figure, camera: Camera, near: Batch, far: Batch): void {
+    if (f.fade <= 0) return;
+    const x = f.x - this.ox;
+    const z = f.z - this.oz;
+    ball.center.set(x, f.y + 0.9, z);
+    ball.radius = near.mesh.castShadow ? ROUND : BARE;
+    if (!view.intersectsSphere(ball)) return;
+    if (this.force) f.near = this.force === 'near';
+    else {
+      const c = camera.position;
+      const size = this.pixels / Math.hypot(x - c.x, f.y - c.y, z - c.z);
+      f.near = size > this.detail * (f.near ? 0.9 : 1);
+    }
+    (f.near ? near : far).add(f, this.ox, this.oz);
+  }
+
+  set shadows(on: boolean) {
+    for (const b of this.batches) b.mesh.castShadow = on;
   }
 
   dispose(): void {
@@ -691,6 +761,3 @@ export class Crowd {
     }
   }
 }
-
-/** The shorter way from one heading to another. */
-export const turnTo = (from: number, to: number): number => mod(to - from + Math.PI, TAU) - Math.PI;

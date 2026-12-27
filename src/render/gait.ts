@@ -7,6 +7,7 @@
  * Metres, for somebody 1.8 m tall who stands at the origin and looks along +z. Left is +x.
  */
 import { TAU, clamp, lerp, mod, smoothstep } from '../core/math';
+import { FALL as FALL_TIME, RISE as RISE_TIME, TRIP } from '../sim/folk';
 
 export type Vec = readonly [number, number, number];
 /** Quaternion: x, y, z, w. */
@@ -214,6 +215,7 @@ export function bones(p: Pose): Bone[] {
   const flat = undo(hq);
   /** How far forward each leg reaches, as the hem of a skirt feels it. */
   const swung: number[] = [];
+  let high = 0;
   for (const [side, foot, thigh] of [
     [1, p.footL, BONE.thighL],
     [-1, p.footR, BONE.thighR],
@@ -228,12 +230,15 @@ export function bones(p: Pose): Bone[] {
     const k = rotate(flat, sub(leg.mid, joint));
     const a = rotate(flat, sub(leg.end, joint));
     swung.push(Math.atan2(k[2], -k[1]), Math.atan2(a[2], Math.max(0.05, -a[1])));
+    // Legs in the air take the hem with them, or they would come out through it.
+    if (a[1] > 0) high = Math.max(high, Math.atan2(a[2], -a[1]));
   }
   // A sitting lap is level: the feet have no say in it.
   const [kl, al, kr, ar] = swung as [number, number, number, number];
-  const fore = Math.max(kl, kr, 0);
+  const fore = Math.max(kl, kr, high);
   const aft = Math.min(kl, kr, (al + kl) / 2, (ar + kr) / 2);
-  out[BONE.front] = { q: mul(hq, euler(-fore)), p: hp };
+  // Cloth on a lap lies flat on it instead of standing up in front.
+  out[BONE.front] = { q: mul(hq, euler(-fore + 0.17 * smoothstep(0.7, 1.4, fore))), p: hp };
   out[BONE.back] = { q: mul(hq, euler(-Math.min(aft, 1.35))), p: hp };
 
   out[BONE.head] = { q: euler(p.head[0]!, p.head[1]!, p.head[2]!), p: [0, BODY.neck, 0] };
@@ -407,9 +412,9 @@ function floor(t: number): Pose {
     hips: [0, 0.115, -0.3, -0.28, 0, 0],
     chest: [0.2, 0.05 * k, 0.05 * k],
     head: [0.1 + 0.08 * wave(t, 2), 0.22 * wave(t, 3), 0.12 * wave(t, 3, 0.25)],
-    footL: [0.22, 0.085, 0.42, 1.2, 0.35],
-    footR: [-0.24, 0.085, 0.34, 1.15, -0.4],
-    knees: [0.3, 0.3],
+    footL: [0.15, 0.085, 0.42, 1.2, 0.3],
+    footR: [-0.17, 0.085, 0.34, 1.15, -0.35],
+    knees: [0, 0],
     armL: reach(0.34, -0.13, -0.16, 0.6, 0.1, -0.9),
     // The hand goes up in a curve around the shoulder.
     armR: reach(lerp(-0.34, -0.2, rub) - 0.12 * Math.sin(Math.PI * rub), lerp(-0.13, 0.86, rub) + 0.03 * rub * wave(t, 9), lerp(-0.16, -0.05, rub) + 0.3 * Math.sin(Math.PI * rub), -1, 0.1, -0.7),
@@ -447,9 +452,9 @@ const FALL: readonly (readonly [number, Pose])[] = [
   [0, stand()],
   [0.14, pose({ hips: [0, HIPS - 0.05, -0.05, -0.2, 0, 0.05], chest: [-0.15, 0.1, 0], head: [0.2, 0, 0], footL: [0.12, 0.2, 0.2, 0.3, 0.2], armL: swing(1, 1.6, 0.9, 0.3), armR: swing(-1, -0.6, 1.2, 0.3) })],
   [0.28, pose({ hips: [0, HIPS - 0.16, -0.16, -0.4, 0, -0.05], chest: [-0.05, -0.15, 0], head: [0.3, 0, 0], footL: [0.15, 0.42, 0.36, 0.5, 0.2], footR: [-0.1, BODY.ankle + 0.03, 0.08, 0.25, -0.2], armL: swing(1, -0.8, 1.4, 0.2), armR: swing(-1, 1.9, 0.9, 0.3) })],
-  [0.46, pose({ hips: [0, 0.14, -0.36, -0.6, 0, 0], chest: [0.15, 0, 0], head: [0.35, 0, 0], footL: [0.2, 0.62, 0.3, 0.7, 0.3], footR: [-0.18, 0.5, 0.33, 0.6, -0.3], knees: [0.2, 0.2], armL: swing(1, 1.3, 1.1, 0.2), armR: swing(-1, 1.5, 1.0, 0.2) })],
-  [0.58, pose({ hips: [0, 0.2, -0.33, -0.75, 0, 0], chest: [0.1, 0, 0], head: [0.3, 0, 0], footL: [0.24, 0.78, 0.16, 0.5, 0.3], footR: [-0.2, 0.72, 0.2, 0.5, -0.3], knees: [0.2, 0.2], armL: swing(1, 0.8, 1.5, 0.2), armR: swing(-1, 0.9, 1.5, 0.2) })],
-  [0.78, pose({ hips: [0, 0.115, -0.3, -0.35, 0, 0], chest: [0.1, 0, 0], head: [-0.1, 0, 0], footL: [0.23, 0.09, 0.4, 0.9, 0.35], footR: [-0.24, 0.14, 0.32, 0.9, -0.4], knees: [0.3, 0.3], armL: reach(0.36, -0.13, -0.12, 0.6, 0.1, -0.9), armR: reach(-0.36, -0.13, -0.12, -0.6, 0.1, -0.9) })],
+  [0.46, pose({ hips: [0, 0.14, -0.36, -0.6, 0, 0], chest: [0.15, 0, 0], head: [0.35, 0, 0], footL: [0.14, 0.62, 0.3, 0.7, 0.2], footR: [-0.13, 0.5, 0.33, 0.6, -0.2], knees: [0, 0], armL: swing(1, 1.3, 1.1, 0.2), armR: swing(-1, 1.5, 1.0, 0.2) })],
+  [0.58, pose({ hips: [0, 0.2, -0.33, -0.75, 0, 0], chest: [0.1, 0, 0], head: [0.3, 0, 0], footL: [0.16, 0.78, 0.16, 0.5, 0.2], footR: [-0.13, 0.72, 0.2, 0.5, -0.2], knees: [0, 0], armL: swing(1, 0.8, 1.5, 0.2), armR: swing(-1, 0.9, 1.5, 0.2) })],
+  [0.78, pose({ hips: [0, 0.115, -0.3, -0.35, 0, 0], chest: [0.1, 0, 0], head: [-0.1, 0, 0], footL: [0.16, 0.09, 0.4, 0.9, 0.3], footR: [-0.17, 0.14, 0.32, 0.9, -0.35], knees: [0, 0], armL: reach(0.36, -0.13, -0.12, 0.6, 0.1, -0.9), armR: reach(-0.36, -0.13, -0.12, -0.6, 0.1, -0.9) })],
   [1, floor(0)],
 ];
 
@@ -695,10 +700,10 @@ export const CLIPS = {
     p.head = [0.12, 0, 0];
     return p;
   }, GAITS.back.stride),
-  trip: body(28, 0, trip, 1.5, true),
-  fall: body(44,1.5, (t) => through(FALL, t), 0, true),
+  trip: body(28, 0, trip, TRIP, true),
+  fall: body(44, FALL_TIME, (t) => through(FALL, t), 0, true),
   floor: body(48, 4, floor),
-  rise: body(28, 1.5, (t) => through(RISE, t), 0, true),
+  rise: body(28, RISE_TIME, (t) => through(RISE, t), 0, true),
   flat: body(1, 1, () => FLAT),
   tumble: body(20, 0.6, tumble),
   sit: body(48, 8, (t) => sit(t)),
@@ -748,6 +753,9 @@ export const CLIPS = {
   }),
   panic: body(20, 0.62, (t) => gesture([0.5, 1, 1], { head: [-0.1, 0.15 * wave(t), 0], armL: swing(1, 2.3 + 0.35 * wave(t), 0.35, 0.5 - 0.3 * wave(t)), armR: swing(-1, 2.3 - 0.35 * wave(t), 0.35, 0.5 + 0.3 * wave(t)) })),
   shock: body(16, 1.2, (t) => gesture([0.7, 1, 1], { head: [-0.02, 0.05 * wave(t, 2), 0], armL: reach(0.17, 0.62, 0.13, 1, -0.4, 0.1), armR: reach(-0.17, 0.62, 0.13, -1, -0.4, 0.1) })),
+  /** A long handle over the shoulder, and both hands out to somebody on the ground. */
+  shoulder: body(1, 1, () => gesture([0, 0, 1], { armR: reach(-0.2, 0.24, 0.21, -0.7, -1, -0.2), holdR: [2.35, 0, -0.1] })),
+  lend: body(24, 1.4, (t) => gesture([0.9, 1, 1], { head: [0.42, 0, 0], armR: reach(-0.1, 0.05 + 0.05 * wave(t), 0.47, -0.8, -0.6, 0), armL: reach(0.1, 0.05 + 0.05 * wave(t), 0.47, 0.8, -0.6, 0) })),
   akimbo: body(1, 1, () => gesture([0, 1, 1], { armL: reach(0.17, 0.02, 0.05, 1, 0.1, -0.35), armR: reach(-0.17, 0.02, 0.05, -1, 0.1, -0.35) })),
   folded: body(1, 1, () => gesture([0, 1, 1], { armL: reach(-0.12, 0.25, 0.2, 1, -0.6, 0.1), armR: reach(0.11, 0.2, 0.18, -1, -0.6, 0.1) })),
 

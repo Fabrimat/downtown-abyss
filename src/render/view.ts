@@ -355,6 +355,7 @@ export class View {
 
   applyQuality(q: QualityLevel): void {
     this.quality = q;
+    this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pixelRatio));
     const on = q.shadow > 0;
@@ -624,6 +625,7 @@ export class View {
 
   private span = 60;
   private dist = 20;
+  private lived = 0;
 
   render(game: Game, dt: number): void {
     this.clock += dt;
@@ -644,6 +646,11 @@ export class View {
     this.animate(game, dt);
     this.effects(game, dt);
     this.stage.flush(h.r, this.renderer.shadowMap.enabled, game.lens.climb);
+    this.stage.folk.calm = this.reducedMotion;
+    // They live in the time of the city, which stands still while cards are on the table.
+    const lived = Math.max(0, game.time - this.lived);
+    this.lived = game.time;
+    this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.renderer.info.reset();
     this.renderer.render(this.scene, this.camera);
   }

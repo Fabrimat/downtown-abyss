@@ -177,6 +177,10 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         lens.follow(game.hole, DT, aspect);
         game.range += (lens.range - game.range) * 0.05;
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        // What somebody drops starts in the hand of a person who has been there before.
+        for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
+          for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
+        }
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
         for (const o of added) {
           if (['lid', 'chopper', 'carrier', 'stake'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
@@ -197,8 +201,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         heli = h.active;
         // A jump is as bad as a disappearance. Only what tips over the rim may move that fast: the foot of a lamp swings.
         const track = (o: Obj): void => {
-          const p = last.get(o);
-          if (p && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + (o.arch.h * o.sy) / 2 && Math.hypot(o.x - p.x, o.z - p.z) > 96 * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
+          const p = last.get(o);          if (p && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + (o.arch.h * o.sy) / 2 && Math.hypot(o.x - p.x, o.z - p.z) > 96 * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
           if (p) {
             p.x = o.x;
             p.z = o.z;

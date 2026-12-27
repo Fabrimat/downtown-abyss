@@ -7,10 +7,8 @@ import { BufferAttribute, DirectionalLight, Group, Light, Mesh,PerspectiveCamera
 import { LOOKS } from '../../src/looks';
 import { TAU } from '../../src/core/math';
 import { hash, hash01 } from '../../src/core/rng';
-import { ARCH } from '../../src/sim/archetypes';
 import { Game } from '../../src/sim/game';
-import { CLOTHES } from '../../src/sim/plan/fill';
-import { State, type Obj } from '../../src/sim/world';
+import type { Obj } from '../../src/sim/world';
 import { Crowd, type Person } from '../../src/render/figures';
 import type { ClipName } from '../../src/render/gait';
 import { buildModel } from '../../src/render/geometry';
@@ -19,8 +17,8 @@ import { LEVELS } from '../../src/render/quality';
 import { Decals, origin } from '../../src/render/stage';
 import type { Wear } from '../../src/render/tailor';
 import { View } from '../../src/render/view';
-import { ROLES, dress, dressApart, type Aid, type Look, type Role } from '../../src/render/wardrobe';
-import { Litter, Puppets } from './puppets';
+import { dress, dressApart, type Look } from '../../src/render/wardrobe';
+import { ROLES, type Aid, type Role } from '../../src/sim/folk';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
@@ -44,7 +42,6 @@ type Act = (p: Person, dt: number, t: number) => void;
 /** A paved place in the light of the game, with a camera of its own. */
 class Studio {
   readonly crowd = new Crowd();
-  readonly litter = new Litter(this.crowd);
   readonly camera = new PerspectiveCamera(20, 1, 1, 400);
   private readonly shadows = new Decals(512, decalMaterial());
   private readonly acts: { p: Person; act: Act }[] = [];
@@ -60,7 +57,8 @@ class Studio {
     shared.uLift.value = 0;
     const plane = new PlaneGeometry(160, 160).rotateX(-Math.PI / 2);
     const n = plane.getAttribute('position').count;
-    plane.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).map((_, i) => [0.72, 0.62, 0.5][i % 3]!), 3));
+    // The last number is the layer: the lowest one.
+    plane.setAttribute('color', new BufferAttribute(new Float32Array(n * 4).map((_, i) => [0.72, 0.62, 0.5, 0][i % 4]!), 4));
     plane.setAttribute('aKind', new BufferAttribute(new Float32Array(n).fill(4), 1));
     const floor = new Mesh(plane, groundMaterial());
     floor.receiveShadow = true;
@@ -122,7 +120,6 @@ class Studio {
   step(dt: number): void {
     this.time += dt;
     for (const { p, act } of this.acts) act(p, dt, this.time);
-    this.litter.step(dt);
   }
 
   draw(): void {
@@ -400,11 +397,11 @@ function levels(): { step(dt: number): void; draw(): void } {
 /** The city itself. `crowd` puts more people into the streets than usual. */
 class City {
   readonly game: Game;
-  readonly puppets: Puppets;
+  /** Seconds since the last picture. */
+  private moved = 0;
 
   constructor(seed: number, at: [number, number] | null, crowd = 0) {
     this.game = newGame(seed, at?.[0], at?.[1]);
-    this.puppets = new Puppets(this.game, view);
     const { people, hole } = this.game;
     if (crowd) {
       people.target = crowd;
@@ -415,12 +412,12 @@ class City {
 
   step(dt: number, ix = 0, iz = 0): void {
     this.game.update(dt, ix, iz);
-    this.puppets.update(dt);
+    this.moved += dt;
   }
 
   draw(): void {
-    // Places the camera first, then the figures see where it is.
-    view.render(this.game, 0);
+    view.render(this.game, this.moved);
+    this.moved = 0;
   }
 }
 
@@ -441,7 +438,7 @@ const busiest = (g: Game): [number, number] => {
 };
 
 /** Time of one frame with `n` people of one kind in the same city, in milliseconds. */
-function bench(kind: 'old' | 'near' | 'far', n: number, frames: number): { frame: number; work: number; triangles: number; calls: number } {
+function bench(kind: 'near' | 'far', n: number, frames: number): { frame: number; work: number; triangles: number; calls: number } {
   const g = newGame(7);
   for (const p of g.people.list) if (p.active) g.people.release(p);
   for (const pool of view.stage.pools) if (pool.arch.cat === 'people') for (const o of [...pool.objs]) g.world.destroy(o);
@@ -449,15 +446,12 @@ function bench(kind: 'old' | 'near' | 'far', n: number, frames: number): { frame
   view.scene.add(crowd.group);
   crowd.force = kind === 'far' ? 'far' : 'near';
   const place = (i: number): [number, number] => [g.hole.x + ((i % 20) - 9.5) * 0.9, g.hole.z + (Math.floor(i / 20) - 7) * 1.7];
-  const objs: Obj[] = [];
-  if (kind === 'old') for (let i = 0; i < n; i++) objs.push(g.world.spawn(ARCH.person, ...place(i), i, 1, 1, 1, CLOTHES[i % CLOTHES.length]!, State.Driven));
-  else
-    for (let i = 0; i < n; i++) {
-      const p = crowd.add(dress(i));
-      [p.x, p.z] = place(i);
-      p.ground = p.y = 0;
-      p.motion.play(p.look.gait);
-    }
+  for (let i = 0; i < n; i++) {
+    const p = crowd.add(dress(i));
+    [p.x, p.z] = place(i);
+    p.ground = p.y = 0;
+    p.motion.play(p.look.gait);
+  }
   const gl = view.renderer.getContext();
   const pixel = new Uint8Array(4);
   const times: number[] = [];
@@ -466,21 +460,12 @@ function bench(kind: 'old' | 'near' | 'far', n: number, frames: number): { frame
   for (let f = -3; f < frames; f++) {
     const t0 = performance.now();
     // The same work that a frame of the game does for each of them.
-    if (kind === 'old') {
-      for (const [i, o] of objs.entries()) {
-        o.z += 0.02;
-        o.y = Math.abs(Math.sin(f * 0.1 + i)) * 0.07;
-        o.setYaw(f * 0.01 + i);
-        view.stage.moved(o);
-      }
-    } else {
-      for (const [i, p] of crowd.people.entries()) {
-        p.z += 0.02;
-        p.setYaw(f * 0.01 + i);
-        p.step(dt, 0.02);
-      }
-      crowd.flush(view.camera, 1000, origin.x, origin.z);
+    for (const [i, p] of crowd.people.entries()) {
+      p.z += 0.02;
+      p.setYaw(f * 0.01 + i);
+      p.step(dt, 0.02);
     }
+    crowd.flush(view.camera, 1000, origin.x, origin.z);
     const t1 = performance.now();
     view.render(g, 0);
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);

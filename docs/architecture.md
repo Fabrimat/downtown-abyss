@@ -84,6 +84,12 @@ Buses drive closed lines that the plan lays along larger roads (`plan/buses.ts`)
 
 People usually cross at the lights. Some are in a hurry, and all of them run when the hole comes close, so some get knocked over. They get up again after a while, or stay down and can be eaten either way. Passengers are only a number on the vehicle (`riders`): they turn into walkers when they get off, and are counted when the vehicle is swallowed.
 
+Who somebody is, is a few numbers on their object, written once and kept for as long as the object lives: `look` for body and clothes, and job, companion (a dog, a pram, a stick, a wheelchair) and thing in hand. `folk.ts` chooses them by the district and the time of day. `Obj.act` says what they are busy with. The plan does the same for its own people in `plan/folk.ts`: they sit on benches and logs, queue at stalls, talk in groups or work the fields, until something frightens them and they become walkers like everybody else.
+
+What walkers do between two corners (stopping for a chat, a shop window or the phone, a look at the hole from a safe distance, a helping hand) takes its luck from a generator of its own, `whim`. The rest of the city must not change because somebody waved. All of that ends at once when the hole comes close, and running away is as fast as ever.
+
+Some let go of what they hold when they run, and everybody does who falls or is hit. The thing leaves the hand as a small object of its own that can be eaten. There are never more than `DROPPED` of them, and what is too small to be seen beside the hole stays in the hand.
+
 Freight trains are longer, slower and never call at stations. Each crate or container is an object of its own that rides on a wagon until something knocks it off. A train that loses a wagon in the middle is cut in two, and the line stays closed while wreckage lies on it.
 
 ### Life on the water
@@ -108,6 +114,13 @@ The simulation reports to a `Stage` (chunk added, object moved, object removed) 
 - `water.ts` is one sheet of rings around the hole for all open water in view. It sinks towards the hole, and what floats goes with it. Water can fill the whole picture, so the two lower levels of quality use a lighter version with one layer of waves and no shadows. Phones start with it.
 - Two instanced batches of ground decals, small and bending ones, for contact shadows, light pools, cement, warnings and scars.
 - Whatever hides the hole from the camera gets a round porthole with an inked edge, cut in the shader, which needs no sorting and no transparency. `veil.ts` measures from each model how large a hole it can hide: lamps, signs, people and other thin or small things always stay whole. Things narrower than the porthole, such as trees, turn into a fine screen instead of vanishing.
+
+People are drawn apart from everything else:
+
+- `gait.ts` works out all movements once at the start, as a table of turns for 17 bones that the vertex shader reads from a texture. No bones are moved by the processor. `tailor.ts` builds bodies, hair, clothes and things to hold from a few shapes, and `wardrobe.ts` turns a number, a job and an age into a choice of those with colours.
+- `figures.ts` puts everybody into four instanced batches: people, and what goes along with them (dogs, prams, wheelchairs), each once near and once far. The far figure has less than half the triangles, and `detail` in `quality.ts` says at how many pixels per metre it takes over. There is no allocation per frame.
+- `folk.ts` picks the movement from what the simulation says and from how far somebody has really moved since the last picture. The step follows that distance, so feet do not slide, and a change of movement is always blended.
+- `stage.ts` still keeps an instance for each person, which is never drawn. It tells how large people are drawn beside the hole, as for all other kinds.
 
 Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, so precision is the same at any distance. The far edge of the loaded city is hidden by fog in the colour of the sky.
 
