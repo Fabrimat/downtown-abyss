@@ -1,0 +1,94 @@
+/*
+  The measures of the interface. Everything else in src/ui takes its sizes, colours and times
+  from here, see docs/interface.md. Whoever needs a new one adds it here first.
+*/
+:root {
+  /* Ink and papers. Text is ink on paper, or chalk on ink: nothing else has enough contrast. */
+  --ink: #261a3f;
+  --ink-soft: #51417a;
+  --chalk: #fffdf3;
+  /* The same white as a sheet of paper, which dims at night. Chalk is for lines and letters. */
+  --sheet: #fffdf3;
+  --manila: #f3cf86;
+  --manila-deep: #d9a955;
+  --ledger: #e2f1df;
+  --ledger-deep: #bcd9bf;
+  --pink: #f9c6d2;
+  --yellow: #ffe07a;
+  /* The Department: danger, never decoration. Rust is the same warning as a text. */
+  --hazard: #f2703a;
+  --rust: #a5341b;
+  --shade: rgb(24 15 43 / 0.62);
+  --drop: rgb(38 26 63 / 0.55);
+
+  /* Type: six sizes, and no others. They grow with the text size of the player. */
+  --font: ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Nunito, 'Varela Round', 'Segoe UI', Roboto, system-ui, sans-serif;
+  --text-s: 0.8125rem;
+  --text-m: 1rem;
+  --text-l: 1.1875rem;
+  --text-xl: 1.5rem;
+  --text-2xl: 2rem;
+  --text-3xl: 2.875rem;
+  --regular: 500;
+  --strong: 800;
+
+  /* Space, in steps that double or nearly do. */
+  --gap-1: 0.25rem;
+  --gap-2: 0.5rem;
+  --gap-3: 0.75rem;
+  --gap-4: 1rem;
+  --gap-5: 1.5rem;
+  --gap-6: 2.25rem;
+
+  /* No target is smaller than a fingertip. With larger text they grow, until a row no longer fits a phone. */
+  --touch: clamp(44px, 2.75rem, 60px);
+  --thumb: clamp(76px, 5rem, 104px);
+  --icon: 1.5rem;
+  --icon-l: 2.25rem;
+  --icon-xl: 3.5rem;
+
+  --line: 2px;
+  --corner: 3px;
+
+  /* Movement: an answer to a finger, something that comes in, a stamp that falls. */
+  --quick: 0.12s;
+  --calm-in: 0.26s;
+  --thud: 0.36s;
+  --ease: cubic-bezier(0.2, 0.9, 0.3, 1);
+
+  /* What is left of the screen beside notches and rounded corners. */
+  --top: max(12px, env(safe-area-inset-top));
+  --bottom: max(14px, env(safe-area-inset-bottom));
+  --left: max(14px, env(safe-area-inset-left));
+  --right: max(14px, env(safe-area-inset-right));
+}
+
+/* A wide screen is further away. */
+@media (min-width: 1100px) and (min-height: 700px) {
+  :root {
+    --top: max(24px, env(safe-area-inset-top));
+    --bottom: max(28px, env(safe-area-inset-bottom));
+    --left: max(28px, env(safe-area-inset-left));
+    --right: max(28px, env(safe-area-inset-right));
+  }
+}
+
+/* Night in the city: the papers lie in the dark as well, or they would glare. The ink stays. */
+:root.night {
+  --sheet: #d6d0c4;
+  --manila: #cda55e;
+  --manila-deep: #b5873c;
+  --ledger: #b4c6b4;
+  --ledger-deep: #94ae99;
+  --pink: #d39aab;
+  --yellow: #dcb850;
+  --hazard: #e2662f;
+  --rust: #7d2210;
+}
+
+/* The player or the device asks for less movement. */
+:root.calm {
+  --quick: 0.01s;
+  --calm-in: 0.01s;
+  --thud: 0.01s;
+}
