@@ -11,7 +11,7 @@ import { InstancedBufferGeometry, InstancedMesh, Light, Mesh, type InterleavedBu
 const layoutOf = (a: BufferAttribute | InterleavedBufferAttribute): string => `${a.array.constructor.name}${a.itemSize}${a.normalized ? 'n' : ''}${'isInstancedBufferAttribute' in a ? 'i' : ''}`;
 
 /** Two things with the same signature are drawn by the same finished programs. */
-export function signature(m: Mesh): string {
+function signature(m: Mesh): string {
   const { attributes } = m.geometry;
   const layout = Object.keys(attributes).sort().map((k) => `${k}:${layoutOf(attributes[k]!)}`);
   const many = m instanceof InstancedMesh ? (m.instanceColor ? 'tinted' : 'many') : 'one';
