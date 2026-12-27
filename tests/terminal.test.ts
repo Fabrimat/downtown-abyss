@@ -4,7 +4,8 @@ import { faults } from '../src/sim/plan/check';
 import { Macro, TERMINAL } from '../src/sim/plan/macro';
 import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
-import { away, inside } from '../src/sim/plan/shape';
+import { stations } from '../src/sim/plan/rails';
+import { along, away, inside } from '../src/sim/plan/shape';
 
 const SEEDS = Number(process.env['SEEDS'] ?? 24);
 const TELL = Number(process.env['TELL'] ?? 0);
@@ -30,7 +31,7 @@ test('most cities have a container terminal within a fair distance', () => {
   expect(far.filter((d) => d < 6000).length / SEEDS).toBeGreaterThan(0.8);
 });
 
-test('a terminal has its quay, its road and its siding', { timeout: 120_000 }, () => {
+test('a terminal has its quay, its road and a goods yard on its siding', { timeout: 120_000 }, () => {
   const bad: string[] = [];
   let n = 0;
   for (let seed = 1; seed <= SEEDS / 2; seed++) {
@@ -67,6 +68,25 @@ test('a terminal has its quay, its road and its siding', { timeout: 120_000 }, (
             say('no siding');
             continue;
           }
+          // Trains come in from the junction and end at buffers beside the containers, on a straight stretch far enough from it.
+          const y = siding.layout;
+          if (!y?.goods) {
+            say('no goods yard');
+            continue;
+          }
+          if (f.net.lines.filter((k) => k.layout?.goods).length !== 1) say('more than one goods yard');
+          if (y.end !== (siding.b.lines.some((k) => k !== siding && k.kind === 'rail') ? -1 : 1)) say('the buffers stand at the wrong end');
+          if (stations(plan, f).some(([k]) => k === siding)) say('people wait in the goods yard');
+          for (let s = 0; s <= siding.length; s += 20) {
+            const [px, pz, dx, dz] = along(siding.pts, s);
+            if (Math.abs(dx * q.vx + dz * q.vz) > 0.01) say(`the goods yard is not beside the quay at ${s}`);
+            const out = (px - dz * y.house * 10 - q.x) * q.vx + (pz + dx * y.house * 10 - q.z) * q.vz;
+            if (Math.abs(out + TERMINAL.siding - 10) > 1) say(`the containers stand on the wrong side at ${s}`);
+          }
+          const hub = macro.hub(i, j);
+          if (hub.yard !== (south ? 1 : 0)) say('the junction does not know its goods yard');
+          const from = y.end > 0 ? siding.a : siding.b;
+          if (Math.hypot(from.x - hub.x, from.z - hub.z) < 150) say('a train that waits for the yard stands in the junction');
           // The network may go on in the fields next to it.
           const { x, z } = macro.hub(i, j);
           plan.around(x - 300, z - 300, x + 300, z + 300);

@@ -6,10 +6,11 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { M, RAIL_OFF, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { GOODS, GOODS_HALF } from './goods';
 import { CURVE, onward } from './rails';
 import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { TURN, turning, WALK } from './streets';
-import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate } from './yards';
+import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate, type Kind } from './yards';
 
 export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach'] as const;
 export type Area = (typeof AREAS)[number];
@@ -387,6 +388,8 @@ export class FaceBuilder {
     if (!last || deep < siding || !this.end || !(last.b.lines.includes(this.end) || last.b === this.end.a || last.b === this.end.b)) return void this.failed.push(`siding: ${this.net.why}`);
     if (!this.shorten(last, last.b, BUFFERS)) this.failed.push('siding buffers');
     for (const l of made) l.open = false;
+    // Its last part is a goods yard, with the containers on the side of the quay.
+    if (!this.lay(last, last.length - GOODS, GOODS, 'goods', 1, oz * ix - ox * iz > 0 ? 1 : -1)) this.failed.push('goods yard');
     // All of it belongs to the terminal, and no street divides it.
     for (const v of [siding - 60, siding + 40]) {
       const [x, z] = at(quay * 0.6, v);
@@ -716,9 +719,9 @@ export class FaceBuilder {
   }
 
   /** Is there room for a station on this stretch, and is it straight where the platforms are? */
-  private fits(l: Line, from: number, by: number, end: -1 | 0 | 1): boolean {
+  private fits(l: Line, from: number, by: number, end: -1 | 0 | 1, kind: Kind = end ? 'terminal' : 'loop'): boolean {
     const part = { pts: slice(l.pts, from, from + by), length: by };
-    for (const d of layout(end ? 'terminal' : 'loop', end, 1, part).decks) if (d.waits && !straight(part, d.s)) return false;
+    for (const d of layout(kind, end, 1, part).decks) if (d.waits && !straight(part, d.s)) return false;
     for (const o of this.net.lines) {
       if (o === l || o.kind === 'edge' || o.kind === 'open') continue;
       const keep = YARD_HALF + o.half + (o.kind === 'river' || o.kind === 'shore' ? 14 : WALK + 1);
@@ -730,8 +733,8 @@ export class FaceBuilder {
     return true;
   }
 
-  private lay(l: Line, from: number, by: number, kind: 'loop' | 'terminal', end: -1 | 0 | 1, house: -1 | 1): boolean {
-    if (!this.fits(l, from, by, end)) return false;
+  private lay(l: Line, from: number, by: number, kind: Kind, end: -1 | 0 | 1, house: -1 | 1): boolean {
+    if (!this.fits(l, from, by, end, kind)) return false;
     let mid = l;
     if (from > 0) {
       const n = this.net.insert(l, from);
@@ -741,7 +744,7 @@ export class FaceBuilder {
     if (mid.length > by + 1) this.points.add(this.net.insert(mid, by));
     this.points.add(mid.a).add(mid.b);
     mid.open = false;
-    mid.half = YARD_HALF;
+    mid.half = kind === 'goods' ? GOODS_HALF : YARD_HALF;
     mid.layout = layout(kind, end, house, mid);
     return true;
   }
@@ -870,7 +873,7 @@ export class FaceBuilder {
 
   /** Every large station gets a way to a road. Where no road can reach it there is no station, only the railway. */
   private gates(): void {
-    const large = this.net.lines.filter((q) => q.layout);
+    const large = this.net.lines.filter((q) => q.layout && !q.layout.goods);
     for (const l of large) if (!this.gate(l)) this.approach(l);
     // Only now, because a new road may divide the one that another station looks at.
     for (const l of large) {

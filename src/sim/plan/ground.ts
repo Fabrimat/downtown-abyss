@@ -4,6 +4,7 @@
  */
 import type { Area } from './face';
 import { NODE } from '../terrain';
+import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, type Block, type Line, type Node } from './net';
 import { along, away, lengthOf, offset, reversed, slice, triangles, type Pts } from './shape';
@@ -409,11 +410,12 @@ export function paintRails(g: Painter, l: Line, apart: (s: number) => number): v
 /** A stretch with several tracks: one bed of ballast, and every track wherever its layout puts it. */
 function paintYard(g: Painter, l: Line): void {
   const y = l.layout!;
-  const { house, end } = y;
+  const { house, end, goods } = y;
   // Paved on the side of the building, ballast everywhere else.
-  g.ribbon(l.pts, house * 13.4, house * l.half, LAYER.yard, SURFACE.paving, PAVING);
-  g.ribbon(l.pts, house * 13.4, -house * 21.6, LAYER.ballast, SURFACE.ballast, 0x8d8378);
-  if (end !== 0) {
+  const edge = goods ? EDGE : 13.4;
+  g.ribbon(l.pts, house * edge, house * l.half, LAYER.yard, goods ? SURFACE.concrete : SURFACE.paving, goods ? STONE : PAVING);
+  g.ribbon(l.pts, house * edge, -house * (goods ? l.half : 21.6), LAYER.ballast, SURFACE.ballast, 0x8d8378);
+  if (end !== 0 && !goods) {
     // The hall stands across the end, on paving.
     const p = end > 0 ? slice(l.pts, l.length - 15, l.length) : slice(l.pts, 0, 15);
     g.ribbon(p, -l.half, l.half, LAYER.walk, SURFACE.paving, PAVING);

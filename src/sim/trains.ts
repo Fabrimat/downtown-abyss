@@ -23,7 +23,7 @@ import { ROOM, type People } from './people';
 import { ROADS, type Line, type Node } from './plan/net';
 import { TRACK, apart, buffer, crossing, onward, radius, ways, zone } from './plan/rails';
 import { along } from './plan/shape';
-import { HEAD, PIECE, RAMP, aside, gate, type Lane, type Semaphore } from './plan/yards';
+import { PIECE, RAMP, aside, gate, type Lane, type Semaphore } from './plan/yards';
 import { ride } from './plan/streets';
 import type { Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
@@ -87,6 +87,7 @@ export const MAKES = {
   steam: { kind: 'passenger', engine: 'steamer', cars: ['oldcoach'], cruise: 11, pull: 1.6, n: [2, 4], tints: [0x3f6b4f, 0x7a3d34, 0x33456b], calls: 'all' },
   containers: { kind: 'freight', engine: 'loco', cars: ['flatcar'], cruise: 10.5, pull: 2, n: [7, 9], tints: [0x4d5563], calls: 'none' },
   goods: { kind: 'freight', engine: 'loco', cars: ['boxcar', 'tankcar', 'hopper', 'flatcar'], cruise: 10.5, pull: 2, n: [7, 9], tints: [0x4d5563, 0x7a3d34], calls: 'none' },
+  shuttle: { kind: 'freight', engine: 'loco', cars: ['flatcar'], cruise: 10.5, pull: 2.4, n: [3, 5], tints: [0xe07f3a, 0x2f7fa8], calls: 'none' },
   works: { kind: 'freight', engine: 'shunter', cars: ['railcrane', 'flatcar', 'hopper'], cruise: 8, pull: 1.6, n: [2, 4], tints: [0xf0b23a], calls: 'none' },
   gravy: { kind: 'gravy', engine: 'loco', cars: ['gravy'], cruise: 14, pull: 3.5, n: [5, 5], tints: [0x8a4a2c], calls: 'none' },
 } as const satisfies Record<string, Make>;
@@ -95,7 +96,7 @@ export type MakeKey = keyof typeof MAKES;
 /** How often each sort of train comes, out of the ones of its kind. */
 const TRAFFIC: Record<TrainKind, readonly (readonly [MakeKey, number])[]> = {
   passenger: [['commuter', 0.36], ['regional', 0.3], ['express', 0.22], ['steam', 0.12]],
-  freight: [['goods', 0.5], ['containers', 0.32], ['works', 0.18]],
+  freight: [['goods', 0.42], ['containers', 0.24], ['shuttle', 0.2], ['works', 0.14]],
   gravy: [['gravy', 1]],
 };
 /** What a train is if nobody says more than its kind. */
@@ -302,8 +303,10 @@ export class Trains {
     let best: Line | null = null;
     let score = -1;
     for (const l of all) {
-      // Long trains cannot turn back at buffers.
-      const v = hash01(t.serial, node.id % 16384, l.id % 16384, 731) + (t.cars.length > SHORT && this.dead(node, l) ? 0 : 1);
+      // Long trains cannot turn back at buffers, and nobody gets on or off in a goods yard.
+      const to = this.leads(node, l);
+      const likes = to === 'on' ? 1 : t.cars.length > SHORT ? 0 : to === 'end' ? 1 : t.kind === 'freight' ? 2 : 0;
+      const v = hash01(t.serial, node.id % 16384, l.id % 16384, 731) + likes;
       if (v > score) {
         score = v;
         best = l;
@@ -312,8 +315,8 @@ export class Trains {
     return best;
   }
 
-  /** Does this way out of a junction lead to buffers at the next site? */
-  private dead(node: Node, l: Line): boolean {
+  /** What this way out of a junction leads to: buffers at the next site, a goods yard, or more railway. */
+  private leads(node: Node, l: Line): 'on' | 'end' | 'yard' {
     const { macro } = this.world.plan;
     const k = Math.floor(node.id / 16384);
     const i = Math.floor(k / 65536) - 32768;
@@ -323,8 +326,10 @@ export class Trains {
     const [, , x, z] = along(l.pts, f > 0 ? l.length : 0);
     const u = (x * h.ux + z * h.uz) * f;
     const v = (z * h.ux - x * h.uz) * f;
-    const [a, b] = Math.abs(u) > Math.abs(v) ? [i + Math.sign(u), j] : [i, j + Math.sign(v)];
-    return macro.hub(a, b).count < 2;
+    const wide = Math.abs(u) > Math.abs(v);
+    if (h.yard === (wide ? (u > 0 ? 0 : 2) : v > 0 ? 1 : 3)) return 'yard';
+    const [a, b] = wide ? [i + Math.sign(u), j] : [i, j + Math.sign(v)];
+    return macro.hub(a, b).count < 2 ? 'end' : 'on';
   }
 
   /** Where the path is at a distance: x, z and direction, on the right hand track. */
@@ -401,6 +406,22 @@ export class Trains {
     return false;
   }
 
+  /** Does the railway ahead lead to a goods yard, and nowhere else? */
+  private bound(t: Train): boolean {
+    let { line } = t.path.at(-1)!;
+    let node = this.end(t.path.at(-1)!);
+    // From the junction to the yard it is less than this.
+    for (let d = 0; d < 600; d += line.length) {
+      if (line.layout?.end) return line.layout.goods;
+      this.world.plan.around(node.x - 1, node.z - 1, node.x + 1, node.z + 1);
+      if (ways(line, node).length !== 1) return false;
+      const next = onward(line, node)!;
+      node = next.a === node ? next.b : next.a;
+      line = next;
+    }
+    return false;
+  }
+
   /** Puts an empty train on a line. */
   private put(t: Train, make: Make, line: Line, dir: number, s: number, n: number): boolean {
     this.reset(t, make, make.cruise);
@@ -437,6 +458,7 @@ export class Trains {
       if (end > tail - 30 && end < t.at + 60 && crossing(l.dir > 0 ? l.line.b : l.line.a)) return false;
     }
     if (n + 1 > SHORT && this.closes(t)) return false;
+    if (t.kind === 'passenger' && this.bound(t)) return false;
     if (t.ends) {
       const last = t.path.at(-1)!;
       // Long trains do not go where they would have to turn back.
@@ -841,10 +863,10 @@ export class Trains {
         return 0;
       }
       if (free < Infinity || nose < last.from) return free;
-      const left = t.served === last.line ? 0 : d - HEAD - nose - 3;
+      const left = t.served === last.line ? 0 : d - last.line.layout.head - nose - 3;
       if (left > 0.4) return this.brake(left);
       t.resting += dt;
-      if (t.resting > 3 && t.leaving <= 0 && t.dwell < 0) this.turnBack(t);
+      if (t.resting > (last.line.layout.goods ? 14 : 3) && t.leaving <= 0 && t.dwell < 0) this.turnBack(t);
       return 0;
     }
     if (free < Infinity) return free;
@@ -950,7 +972,7 @@ export class Trains {
     let gap = Infinity;
     const first = t.path[0]!;
     const { tail } = t;
-    if (!onward(first.line, first.dir > 0 ? first.line.a : first.line.b)) gap = tail - PITCH / 2 - first.from - 3 - (first.line.layout ? HEAD : 0);
+    if (!onward(first.line, first.dir > 0 ? first.line.a : first.line.b)) gap = tail - PITCH / 2 - first.from - 3 - (first.line.layout?.head ?? 0);
     this.look(t, tail, -1);
     for (const o of this.world.strays) if (o.need > 0.8) gap = Math.min(gap, this.meet(o.x, o.z, 2.6) - PITCH / 2 - o.reach - 1);
     if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3);

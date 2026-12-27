@@ -32,6 +32,7 @@ const CLOTHES = [0xd9574a, 0x3a7ca5, 0xf0b23a, 0x4aa38a, 0xf2efe6, 0x5a4a78] as 
 export function forecourt(line: Line, seed: number, open: (x: number, z: number, r: number) => Area | null): Item[] {
   const y = line.layout!;
   const out: Item[] = [];
+  if (y.goods) return out;
   const put = (n: number, x: number, z: number, dx: number, dz: number, front: boolean): void => {
     const roll = hash(seed, line.id % 4294967296, n, 733);
     if (roll % 100 > 62) return;

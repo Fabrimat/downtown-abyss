@@ -375,6 +375,7 @@ export class Cutter {
       }
     }
     for (const l of near) {
+      if (l.layout?.goods) for (const it of this.court(l)) if (here(it)) items.push(it);
       const at = this.stop(l);
       if (at === null) continue;
       for (const { s, off, waits, way } of l.layout?.decks ?? [1, -1].map((side) => ({ s: at, off: side * PLATFORM_AT, waits: true, way: 0 }))) {
