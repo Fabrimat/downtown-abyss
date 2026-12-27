@@ -67,8 +67,13 @@ jobs:
   # An emulator shows whether it works. It has no graphics card, so it says nothing about speed.
   # Its web view is older than version 140, where the page stays below the camera hole. The images of Android 17
   # have a newer one, but their display service crashes in the emulator (hasReadColorBufferDma).
+  # Three times, because the emulated Android has been seen to freeze as a whole.
   check:
     needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -106,7 +111,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: pictures
+          name: pictures-${{ matrix.round }}
           path: pictures
           retention-days: 7
           if-no-files-found: ignore

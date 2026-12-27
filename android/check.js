@@ -68,6 +68,14 @@ async function direct() {
     socket.onopen = done;
     socket.onerror = fail;
   });
+  /** Whether the app has died, or all of Android has stopped answering. */
+  const alive = () => {
+    try {
+      return `Android answers, app ${shell(`pidof ${PKG} || true`) || 'gone'}, was ${pid}`;
+    } catch (e) {
+      return `Android does not answer (${e.message.trim()})`;
+    }
+  };
   const waiting = new Map();
   let last = 0;
   socket.onmessage = (m) => {
@@ -75,12 +83,11 @@ async function direct() {
     waiting.get(id)?.(answer);
     waiting.delete(id);
   };
-  socket.onclose = () => console.log(`      connection closed, app ${shell(`pidof ${PKG} || true`) || 'gone'}, was ${pid}`);
-  /** An answer can get lost while the page loads again. */
+  socket.onclose = () => console.log(`      connection closed, ${alive()}`);
   const send = (method, params = {}) =>
     new Promise((done, fail) => {
       const id = ++last;
-      const late = setTimeout(() => fail(new Error(`no answer to ${method}, connection ${socket.readyState}, app ${shell(`pidof ${PKG} || true`)}, was ${pid}`)), 30_000);
+      const late = setTimeout(() => fail(new Error(`no answer to ${method}, ${alive()}`)), 30_000);
       waiting.set(id, (answer) => {
         clearTimeout(late);
         done(answer);
@@ -94,7 +101,7 @@ async function direct() {
     return result.result.value;
   };
   const press = (name) => run(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.innerText.trim().startsWith('${name}') && b.checkVisibility()); b?.click(); return Boolean(b); })()`);
-  return { send, run, press, close: () => socket.close() };
+  return { run, press, close: () => socket.close() };
 }
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
@@ -184,9 +191,8 @@ async function play() {
 
   await close();
   const plain = await direct();
-  await plain.send('Page.enable');
-  await plain.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${listen})()` });
-  await plain.send('Page.reload');
+  // The game makes its sound at the first touch, so this is in time.
+  await plain.run(`(${listen})()`);
   await wait(5000);
   let why = '';
   await until('the button to go on', () => plain.press('Continue').catch((e) => ((why = e.message), false)), LONG).finally(() => why && console.log(`      ${why}`));
@@ -237,7 +243,12 @@ try {
   await play();
 } catch (e) {
   check('went through to the end', false, e.stack);
-  picture('9-where-it-stopped');
+  try {
+    picture('9-where-it-stopped');
+  } catch (e) {
+    console.log(`      no picture: ${e.message}`);
+    process.exit(1);
+  }
 }
 writeFileSync(join(folder, 'log.txt'), shell('logcat -d').split('\n').filter((l) => /Capacitor|chromium|AndroidRuntime|fabrimat/.test(l)).join('\n'));
 process.exit(results.every(Boolean) ? 0 : 1);
