@@ -542,6 +542,12 @@ export class Traffic {
     }
 
     if (!c.hunter) gap = Math.min(gap, this.avoid(c, dt, fx, fz));
+    // It has just turned round: all of the above was about the other direction.
+    if (!c.next) {
+      c.v = 0;
+      this.place(c);
+      return;
+    }
     if (c.blind && c.turn >= 0) gap = Math.min(gap, this.startled(c, fx, fz));
     const want = gap <= 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * 7 * gap));
     // People step out without warning. Real brakes are not always good enough.
