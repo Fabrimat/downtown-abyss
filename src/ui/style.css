@@ -788,6 +788,10 @@ button {
   place-items: center;
 }
 
+.arrow.meal {
+  background: var(--pink);
+}
+
 .arrow i {
   width: 0.8rem;
   height: 0.8rem;
@@ -2137,6 +2141,7 @@ select {
 
 .map-swatch.station,
 .map-swatch.event,
+.map-swatch.meal,
 .map-swatch.civic,
 .map-swatch.you {
   width: 1.8rem;
@@ -2153,6 +2158,10 @@ select {
 
 .map-swatch.event {
   background: var(--yellow);
+}
+
+.map-swatch.meal {
+  background: var(--pink);
 }
 
 .map-swatch.civic {
