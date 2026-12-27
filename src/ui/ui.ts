@@ -1212,7 +1212,7 @@ export class Ui {
       .sort((a, b) => b.tier - a.tier)
       .map((m) => {
         const n = worn.get(m.id)!;
-        return el('li', '', sticker(m), el('div', '', el('strong', '', t(`mutation.${m.id}`)), m.max > 1 ? el('small', '', n === m.max ? t('pause.level_top') : t('pause.level', { n, all: m.max })) : null, el('p', '', effectText(m, n))));
+        return el('li', '', sticker(m), el('div', '', el('strong', '', t(`mutation.${m.id}`)), m.max > 1 ? el('small', '', n === m.max ? t('pause.level_top') : t('pause.level', { n, all: m.max })) : null, el('p', '', effectText(m, n, g.rules.hunger))));
       });
     this.open(
       'dialog',
@@ -1263,7 +1263,7 @@ export class Ui {
         sticker(m),
         el('strong', '', t(`mutation.${m.id}`)),
         el('span', 'about', el('span', '', t(`album.${m.kind}`)), rarity(m)),
-        el('span', 'effect', effectText(m, have + 1)),
+        el('span', 'effect', effectText(m, have + 1, g.rules.hunger)),
         el('em', '', m.from ? t('cards.grown', { one: t(`mutation.${m.from[0]}`), two: t(`mutation.${m.from[1]}`) }) : t(`mutation.${m.id}_remark`)),
         step ? el('span', `step${have > 0 ? ' up' : ''}`, have > 0 ? icon(ICON.up) : null, step) : null,
       );

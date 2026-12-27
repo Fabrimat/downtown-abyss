@@ -118,7 +118,7 @@ describe('the code', () => {
   });
 
   test('has no text for something that does not exist', () => {
-    const base = (section: object): string[] => Object.keys(section).filter((k) => !/_(goal|remark|effect2?)$/.test(k));
+    const base = (section: object): string[] => Object.keys(section).filter((k) => !/_(goal|remark|effect2?|sated)$/.test(k));
     expect(base(en.permit).sort()).toEqual(PERMITS.map((p) => p.id).sort());
     expect(base(en.mutation).sort()).toEqual([...MUTATIONS, ...TREATS].map((m) => m.id).sort());
     expect(base(en.look).sort()).toEqual(LOOKS.map((l) => l.id).sort());

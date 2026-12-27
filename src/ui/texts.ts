@@ -50,9 +50,14 @@ export function epitaph(run: { time: number; radius: number; people: number; bui
 /** Mutations whose second level does something else, not just more of the same. */
 const SECOND = ['pup', 'lungs', 'echo', 'helping', 'crowd', 'breath'] as const;
 
+/** Mutations that also feed the hole. Without hunger only the rest of what they do is worth a word. */
+const FEEDING = ['crumbs', 'decoy'] as const;
+
 /** What a mutation does at a level, in plain words and with the exact number. */
-export function effectText(m: Mutation, level: number): string {
+export function effectText(m: Mutation, level: number, hunger = true): string {
   const k = Math.min(m.max, Math.max(1, level)) - 1;
+  const feeding = hunger ? undefined : FEEDING.find((id) => id === m.id);
+  if (feeding) return t(`mutation.${feeding}_sated`, { n: m.dose[k]! });
   const own = k > 0 ? SECOND.find((id) => id === m.id) : undefined;
   return own ? t(`mutation.${own}_effect2`) : t(`mutation.${m.id}_effect`, { n: m.dose[k]! });
 }
