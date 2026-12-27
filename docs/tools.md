@@ -61,6 +61,6 @@ What to keep in mind when writing code:
 - A new file gets a group of its own. `src/dev/groups.ts` puts it into another one.
 - In the copy, `src/dev/tools.ts` and `src/dev/shelf.ts` take the place of the files of the same name in `src`. The second one is what keeps a session that does not count away from the save.
 
-The drawings and the free camera reach into private parts of the renderer and the simulation, so that these need no extra doors. `tests/views.test.ts` fails when such a part is renamed or gone.
+The free camera is put into `View.eye`. The drawings reach into private parts of the renderer and the simulation, so that these need no extra doors. `tests/views.test.ts` fails when such a part is renamed or gone.
 
 `tests/dev.test.ts` plays the same run with both copies and compares them, and `e2e/dev.spec.ts` uses the panel in a browser.

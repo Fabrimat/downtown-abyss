@@ -55,7 +55,7 @@ beforeAll(() => {
 describe('drawings over the city', () => {
   it('reach for things in the renderer that are still there', () => {
     const view = readFileSync('src/render/view.ts', 'utf8');
-    for (const part of ['private aim(game: Game, dt: number): void', 'this.camera', 'private readonly fog = ']) expect(view).toContain(part);
+    for (const part of ['this.eye?.(game);', 'this.scene.fog = this.fog;']) expect(view).toContain(part);
     const stage = readFileSync('src/render/stage.ts', 'utf8');
     for (const part of ['readonly decals: Decals', ' bent: Decals', 'private readonly place:', 'private readonly shape:', 'private readonly tint:']) expect(stage).toContain(part);
   });
@@ -115,20 +115,20 @@ describe('drawings over the city', () => {
 describe('the free camera', () => {
   it('stays where it is while the hole moves, and goes along with a jump and a new run', () => {
     const camera = { position: { set: () => undefined }, rotation: { set: () => undefined }, updateProjectionMatrix: () => undefined, updateMatrixWorld: () => undefined };
-    const view = { aim: () => undefined, camera, fog: {}, stage: { land: { surface: () => 0 } } } as unknown as { aim(game: Game, dt: number): void };
+    const view = { eye: null, camera, scene: { fog: {} }, stage: { land: { surface: () => 0 } } } as unknown as View;
     vi.spyOn(shared.uEye.value, 'copy').mockImplementation(() => shared.uEye.value);
-    const free = new FreeCamera(view as unknown as View);
+    const free = new FreeCamera(view);
     const run = (x: number, z: number): Game => ({ hole: { x, z }, lens: { dist: 60, pitch: 1 } }) as unknown as Game;
     const game = run(10, 20);
     free.take(game);
-    view.aim(game, 0);
+    view.eye!(game);
     game.hole.x = 12;
-    view.aim(game, 0);
+    view.eye!(game);
     expect([free.x, free.z]).toEqual([10, 20]);
     Object.assign(game.hole, { x: 900, z: -300 });
-    view.aim(game, 0);
+    view.eye!(game);
     expect([free.x, free.z]).toEqual([900, -300]);
-    view.aim(run(5, 6), 0);
+    view.eye!(run(5, 6));
     expect([free.x, free.z]).toEqual([5, 6]);
   });
 });
