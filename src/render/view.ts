@@ -51,6 +51,7 @@ import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
 import { Sunlight } from './steady';
+import { Rehearsal } from './rehearsal';
 import { Water } from './water';
 
 const REBASE = 1024;
@@ -172,6 +173,7 @@ export class View {
   private readonly water = new Water();
   private readonly charms = new Charms();
   private readonly openings = new Openings(shaftMaterial(true));
+  private readonly rehearsal = new Rehearsal();
   private wake = 0;
   /** Open doors of buses, and the hazard lights of those who had an accident. */
   private readonly doorMesh: InstancedMesh;
@@ -391,6 +393,8 @@ export class View {
   }
 
   applyQuality(q: QualityLevel): void {
+    // Other waves are another program.
+    if (this.quality.waves !== q.waves) this.rehearsal.forget();
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
@@ -399,6 +403,7 @@ export class View {
       this.renderer.shadowMap.enabled = on;
       this.sun.castShadow = on;
       // Shadow code is compiled into the materials.
+      this.rehearsal.forget();
       this.scene.traverse((o) => {
         if (o instanceof Mesh && !Array.isArray(o.material)) o.material.needsUpdate = true;
       });
@@ -460,6 +465,8 @@ export class View {
       }
     } else this.renderer.render(this.scene, this.camera);
     if (this.glow === this.glowTold) return;
+    // Another light, other programs.
+    this.rehearsal.forget();
     this.glowTold = this.glow;
     this.onLight(this.glow);
   }
@@ -485,6 +492,7 @@ export class View {
     // What the rich light had on the card is gone, and may be the reason for all this.
     this.lustre?.forget();
     this.lustre = null;
+    this.rehearsal.forget();
     this.applyQuality(this.quality);
   }
 
@@ -510,6 +518,7 @@ export class View {
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
     if (this.lustre?.on) this.lustre.compile();
     else this.renderer.compile(this.scene, this.camera);
+    this.rehearsal.again();
   }
 
   private rebaseTo(x: number, z: number): void {
@@ -837,9 +846,15 @@ export class View {
     const lived = Math.max(0, game.time - this.lived);
     this.lived = game.time;
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+    this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();
     this.expose(dt);
   }
+
+  private readonly draw = (): void => {
+    if (this.lustre?.on) this.lustre.rehearse();
+    else this.renderer.render(this.scene, this.camera);
+  };
 
   private readonly a = new Color();
   private readonly b = new Color();
