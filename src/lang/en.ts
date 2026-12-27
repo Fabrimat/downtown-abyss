@@ -1386,7 +1386,7 @@ export const en = {
     bakery: 'Flour Power | The Daily Crumb | Proof Positive',
     cafe: 'Hole in One Coffee | Latte Returns | Steam Team',
     gelateria: 'Brain Freeze | The Third Scoop | Lick of Paint',
-    burgerbar: 'Burger Off | Stack Exchange | Grill Seekers',
+    burgerbar: 'Burger Off | Bun Voyage | Grill Seekers',
     kebabhouse: 'Skewer Luck | Doner Party | Grate Expectations',
     sushibar: 'Miso Happy | The Rice Field | Fin and Tonic',
     noodlebar: 'Pho Real | Oodles | The Slurp Inn',
