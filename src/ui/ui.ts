@@ -3,6 +3,7 @@ import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
+import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
 import { MODES, type ModeId } from '../modes';
 import type { Save, Settings } from '../save';
@@ -17,6 +18,7 @@ import { el, icon, marked, onPress, type Child } from './dom';
 import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import { choice as pickOne, fill } from './parts';
+import { fullDoor, fullLine, homeSlip } from './full';
 import type { Goal } from './map';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
@@ -61,6 +63,8 @@ export interface Actions {
   /** Another language was chosen. False if it could not be loaded. */
   language(): Promise<boolean>;
   offline(): OfflineInfo;
+  /** The whole screen, where the browser can do that. */
+  readonly full: Fullscreen;
   /** Asks the browser to install the game. */
   install(): void;
   /** How far out the camera may stand on this device, see ZOOM. */
@@ -794,7 +798,7 @@ export class Ui {
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', changed: () => void): HTMLInputElement {
+  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'fullscreen' | 'bigText' | 'cards', changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -968,7 +972,7 @@ export class Ui {
       fill(i);
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
+    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'fullscreen' | 'bigText' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
     const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = '', langs = false): HTMLElement => {
       const row = pickOne(label, options.map(([v, name]) => ({ value: v, name, ...(langs && v !== '' && { lang: v }) })), value, (v) => {
         set(v);
@@ -997,6 +1001,9 @@ export class Ui {
     if ('vibrate' in navigator) toggle(t('settings.haptics'), 'haptics');
     part(t('settings.part_picture'), ICON.look);
     const refit = this.distance(line, commit);
+    const { full } = this.actions;
+    if (full.way !== 'none') form.append(fullLine(full, () => this.actions.click(), () => this.howToHome(() => this.settings(back))));
+    if (full.way === 'button') toggle(t('full.runs'), 'fullscreen', t('full.runs_note'));
     toggle(t('settings.marks'), 'marks', t('settings.marks_note'));
     toggle(t('settings.charms'), 'charms', t('settings.charms_note'));
     choice(t('settings.quality'), s.quality, (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((v) => [v, t(`settings.quality_${v}`)]), (v) => {
@@ -1144,9 +1151,16 @@ export class Ui {
           actions.click();
           actions.cards(on);
         },
+        full: fullDoor(actions.full, () => actions.click(), () => this.howToHome(again)),
         update: actions.updateReady() ? this.tap(() => actions.update()) : null,
       }),
     );
+  }
+
+  /** How to get rid of the bars where a page cannot. */
+  private howToHome(back: () => void): void {
+    this.page = () => this.howToHome(back);
+    this.open('dialog', back, homeSlip(this.tap(back)));
   }
 
   /** What each level of attention means, with the current one marked. */

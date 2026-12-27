@@ -54,6 +54,7 @@ export const SEASON_ICON: Record<Season, string> = {
 };
 
 export const ICON = {
+  full: svg('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
   up: svg('<path d="M12 20V5M5.500 11.500L12 5l6.500 6.500"/>'),
   again: svg('<path d="M19.500 9A8 8 0 0 0 5 8M4.500 3.500V8.500h5M4.500 15A8 8 0 0 0 19 16M19.500 20.500V15.500h-5"/>'),
   pause: svg('<path d="M8.500 5v14M15.500 5v14"/>'),

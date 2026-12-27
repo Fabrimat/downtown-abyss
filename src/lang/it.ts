@@ -297,6 +297,24 @@ export const it: Words = {
     level_top: 'livello massimo',
   },
 
+  full: {
+    name: 'Schermo intero',
+    on: 'Sì',
+    off: 'No',
+    enter: 'Riempi lo schermo',
+    leave: 'Esci',
+    note: 'Senza le barre del browser',
+    runs: 'Schermo intero a ogni partita',
+    runs_note: 'Appena inizia una partita',
+    how: 'Mostra come',
+    home_title: 'Via le barre',
+    home_1: 'Tocca Condividi nel browser.',
+    home_2: 'Scegli Aggiungi alla schermata Home.',
+    home_3: 'Apri il gioco da lì: riempie lo schermo.',
+    home_note: 'Lì si parte da zero. Porta con te i progressi da Impostazioni, Progressi, Copia come testo.',
+    home_done: 'Indietro',
+  },
+
   casefile: {
     none: 'Non ti cerca ancora nessuno.',
     open: "Ogni boccone è una prova. Quelli grossi pesano di più. Se non dai nell'occhio dimenticano prima, e la notte aiuta.",

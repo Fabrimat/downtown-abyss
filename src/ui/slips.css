@@ -53,6 +53,18 @@
   gap: var(--gap-2);
 }
 
+/* The last of an odd number takes the row to itself. */
+.doors > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.steps {
+  display: grid;
+  gap: var(--gap-2);
+  margin: 0;
+  padding-left: 1.4rem;
+}
+
 /* A new version is waiting: yellow, like all news. */
 .offer {
   display: grid;
@@ -350,7 +362,11 @@
   }
 
   .doors {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  }
+
+  .doors > :last-child:nth-child(odd) {
+    grid-column: auto;
   }
 
   .report {

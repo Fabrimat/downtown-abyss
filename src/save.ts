@@ -31,6 +31,8 @@ export interface Settings {
   marks: boolean;
   /** Ornaments on the rim for the mutations that are worn. */
   charms: boolean;
+  /** Fill the screen by itself when a run starts, where the browser can do that. */
+  fullscreen: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
   bigText: boolean;
   /** Distance of the camera, see ZOOM. */
@@ -125,7 +127,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, fullscreen: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     totals: noTotals(),
     open: null,
@@ -244,6 +246,7 @@ export function parseSave(raw: string | null): Save {
     motion: oneOf(s['motion'], ['auto', 'reduced', 'full'], 'auto'),
     marks: bool(s['marks'], d.settings.marks),
     charms: bool(s['charms'], d.settings.charms),
+    fullscreen: bool(s['fullscreen'], d.settings.fullscreen),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
     bigText: bool(s['bigText'], d.settings.bigText),
     distance: num(s['distance'], d.settings.distance, ZOOM.min, ZOOM.max),
