@@ -26,7 +26,7 @@ export default defineConfig({
     reuseExistingServer: !process.env['PORT'],
   },
   projects: [
-    { name: 'smoke', testMatch: ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts', 'picture.spec.ts', 'rich.spec.ts', 'languages.spec.ts'] },
+    { name: 'smoke', testMatch: ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts', 'picture.spec.ts', 'rich.spec.ts', 'languages.spec.ts', 'dev.spec.ts'] },
     // The full browser: the light one without a window knows no Direct3D.
     { name: 'shaders', testMatch: 'shaders.spec.ts', use: angle === 'swiftshader' ? {} : { channel: 'chromium' } },
     { name: 'long', testMatch: 'long.spec.ts', timeout: 900_000 },
