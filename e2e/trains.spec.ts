@@ -10,7 +10,7 @@ const only = process.env['SCENE']?.split(',');
 interface Scene {
   name: string;
   /** What to look at, and how far beside the middle of the line the hole is. */
-  at: 'terminal' | 'loop' | 'junction' | 'line';
+  at: 'terminal' | 'loop' | 'junction' | 'signal' | 'line';
   off?: number;
   /** This kind of train passes. */
   make?: string;
@@ -28,6 +28,7 @@ const SCENES: Scene[] = [
   { name: 'station', at: 'loop', mass: 2500, seconds: 25 },
   { name: 'station-wide', at: 'loop', mass: 60000, size: WIDE, seconds: 25 },
   { name: 'junction', at: 'junction', mass: 60000, size: WIDE },
+  { name: 'signal', at: 'signal', mass: 400, size: WIDE },
   ...['commuter', 'regional', 'express', 'steam', 'goods', 'containers', 'works'].map((make): Scene => ({ name: make, at: 'line', off: 9, make, mass: 400, size: WIDE })),
 ];
 
@@ -75,6 +76,14 @@ const find = (page: Page, at: Scene['at'], off: number): Promise<[number, number
             const [x, z, x2, z2] = l.pts.slice(m - (m + 3 < l.pts.length ? 0 : 2)) as [number, number, number, number];
             const d = Math.hypot(x2 - x, z2 - z);
             if (what === 'junction' && l.a.lines.filter((q) => q.kind === 'rail').length > 2) return [l.pts[0]!, l.pts[1]!, l.id] as [number, number, number];
+            const p = l.pts;
+            const e = p.length;
+            // Beside the switches at the end of an open line.
+            if (what === 'signal' && l.open && l.length > 60 && l.b.lines.filter((q) => q.kind === 'rail').length > 2) {
+              const [ex, ez] = [p[e - 2]! - p[e - 4]!, p[e - 1]! - p[e - 3]!];
+              const n = Math.hypot(ex, ez);
+              return [p[e - 2]! - (ez / n) * 11 - (ex / n) * 5, p[e - 1]! + (ex / n) * 11 - (ez / n) * 5, l.id] as [number, number, number];
+            }
             const fits = what === 'terminal' ? !!l.layout?.end : what === 'loop' ? l.layout?.end === 0 : what === 'line' && !l.layout && l.length > 90 && d > 8;
             if (!fits) continue;
             const [px, pz] = [(x + x2) / 2, (z + z2) / 2];
