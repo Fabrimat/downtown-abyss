@@ -282,7 +282,7 @@ export class Traffic {
   update(dt: number, env: TrafficEnv): void {
     let alive = 0;
     this.filled = 0;
-    for (const o of this.world.strays) if (o.need >= 0.9 && o.arch.cat !== 'people' && this.world.cutter.onRoad(o.x, o.z, o.reach)) this.note(o);
+    for (const o of this.world.strays) if ((o.need >= 0.9 || o.arch === ARCH.trestle) && o.arch.cat !== 'people' && this.world.cutter.onRoad(o.x, o.z, o.reach)) this.note(o);
     this.littered = this.filled;
     for (const g of this.guests) this.note(g.obj, g);
     this.sirens.length = 0;

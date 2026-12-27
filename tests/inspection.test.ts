@@ -1,6 +1,7 @@
 /** The inspection at level 4: a warning, a way through for every hole, a way round, and an end by itself. */
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
+import { Box, cover, depth } from '../src/sim/boxes';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { NOTICE_TIME, SHUT, TEAR, type Block, type InspectionEvent } from '../src/sim/inspection';
 import { WATER } from '../src/sim/terrain';
@@ -86,7 +87,7 @@ const sideOf = (v: Visit, b: Block): number => Math.sign((v.game.hole.x - b.x) *
 describe('the inspection', () => {
   test.each([
     [3.9, 3, false],
-    [5, 1.1, false],
+    [4.5, 1.1, false],
     [4.3, 3, true],
   ] as const)('stays away without a reason: file %f, %f m, relaxed %s', { timeout: 60_000 }, (attention, r, relaxed) => {
     const v = new Visit(7, r, relaxed, attention);
@@ -125,15 +126,87 @@ describe('the inspection', () => {
     expect(v.until(() => behind(v, place, side), 6, () => [-side * place.ux, -side * place.uz]), 'and the hole gets through').toBe(true);
   });
 
-  test('pulling long enough opens it as well', { timeout: 120_000 }, () => {
+  test('holds the hole back, and pulling long enough opens it as well', { timeout: 120_000 }, () => {
     const v = new Visit(7, 1.4);
     const b = v.shut();
     b.t = SHUT;
     // Beside the trestle, where there is only concrete that does not fit.
-    v.before(b, b.half * 0.6);
+    v.before(b, b.half - 0.2);
+    const side = sideOf(v, b);
+    // The edge has to reach the line first.
+    expect(v.until(() => b.tear > 0, 6, () => at(v, b)), 'it reaches the barrier').toBe(true);
     const from = v.t;
+    const { x, z } = v.game.hole;
     expect(v.until(() => v.count('forced') + v.count('open') > 0, 12, () => at(v, b))).toBe(true);
-    if (v.count('forced')) expect(v.t - from).toBeGreaterThanOrEqual(TEAR);
+    expect(v.count('forced'), 'nothing went in').toBe(1);
+    expect(v.t - from).toBeGreaterThanOrEqual(TEAR - DT * 2);
+    expect(sideOf(v, b), 'still on the same side').toBe(side);
+    expect(Math.hypot(v.game.hole.x - x, v.game.hole.z - z), 'hardly any further').toBeLessThan(2);
+  });
+
+  test('a street is not closed any more once the inspection is over', { timeout: 120_000 }, () => {
+    const v = new Visit(7);
+    expect(v.until(() => v.blocks.some((b) => b.phase === 'mark'), 110)).toBe(true);
+    v.attention = 2.4;
+    v.until(() => false, NOTICE_TIME + 1);
+    expect(v.count('leave')).toBe(1);
+    expect(v.count('shut')).toBe(0);
+    expect(v.blocks.every((b) => b.phase === 'none')).toBe(true);
+  });
+
+  test('a truce opens the streets', { timeout: 120_000 }, () => {
+    const v = new Visit(7);
+    v.shut();
+    v.game.crews.air.truce = 5;
+    v.game.update(DT, 0, 0);
+    expect(v.blocks.some((b) => b.phase === 'mark' || b.phase === 'shut')).toBe(false);
+  });
+
+  test('the wreck of the car counts as well', { timeout: 120_000 }, () => {
+    const v = new Visit(7, 5);
+    v.shut();
+    const { inspection, traffic, hole } = v.game;
+    const { car, obj } = inspection.visit;
+    traffic.release(car!);
+    traffic.shove(obj!, 0.5, 0);
+    v.until(() => inspection.visit.car === null, 8);
+    expect(v.count('caught')).toBe(0);
+    hole.x = obj!.x;
+    hole.z = obj!.z;
+    expect(v.until(() => v.count('caught') > 0, 5)).toBe(true);
+  });
+
+  test('the others wait while a street is being closed', { timeout: 120_000 }, () => {
+    const v = new Visit(7);
+    expect(v.until(() => v.blocks.some((b) => b.phase === 'mark'), 110)).toBe(true);
+    const { field, tender } = v.game;
+    const told: boolean[] = [];
+    const [f, t] = [field.update.bind(field), tender.update.bind(tender)];
+    field.update = (dt, h, a, quiet, busy, range) => (told.push(busy), f(dt, h, a, quiet, busy, range));
+    tender.update = (dt, h, a, quiet, busy, snap, env) => (told.push(busy), t(dt, h, a, quiet, busy, snap, env));
+    v.step();
+    expect(told).toEqual([true, true]);
+  });
+
+  test.each(CITIES)('nobody drives through a closed street, city %i', { timeout: 180_000 }, (seed) => {
+    const v = new Visit(seed);
+    const box = new Box();
+    let looked = 0;
+    const inside = new Set<string>();
+    v.until(() => {
+      for (const b of v.blocks) {
+        if (b.phase !== 'shut') continue;
+        for (const p of b.pieces) {
+          if (!p.obj) continue;
+          cover(p.obj, box);
+          looked++;
+          for (const c of v.game.traffic.cars) if (c.active && depth(c.box, box) > 0.15) inside.add(`${c.obj.arch.key} in ${p.obj.arch.key} at ${v.t.toFixed(1)}`);
+        }
+      }
+      return v.count('shut') >= 4;
+    }, 110);
+    expect(looked).toBeGreaterThan(0);
+    expect([...inside]).toEqual([]);
   });
 
   test.each(CITIES)('without the car there are no orders and no barriers, city %i', { timeout: 120_000 }, (seed) => {

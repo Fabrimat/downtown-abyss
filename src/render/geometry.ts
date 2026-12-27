@@ -941,7 +941,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   official: (g) => {
     // Long, black and spotless, with two pennants on the bonnet and a small lamp on the roof.
-    g.box(0, 0.32, 0, 1.95, 0.56, 5.0, WHITE, T, 0, 0.97).box(0, 0.87, -0.3, 1.68, 0.55, 2.7, GLASS, 0, 0, 0.84, 0.74).box(0, 1.4, -0.3, 1.42, 0.07, 1.96, WHITE, T).box(0, 0.6, 0, 1.98, 0.06, 4.5, 0xd8dade);
+    g.box(0, 0.32, 0, 1.95, 0.56, 5.0, WHITE, T, 0, 0.97).box(0, 0.87, -0.3, 1.68, 0.55, 2.7, GLASS, 0, 0, 0.84, 0.74).box(0, 1.4, -0.3, 1.42, 0.07, 1.96, WHITE, T).box(0, 0.6, 0, 1.96, 0.06, 4.5, 0xd8dade);
     wheels(g, 1.95, 1.6, 0.35);
     g.box(-0.64, 0.52, 2.5, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.64, 0.52, 2.5, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0, 0.64, -2.5, 1.5, 0.1, 0.04, 0xe23b30, 0, GLOW.lamp).box(0, 0.44, 2.5, 0.8, 0.26, 0.05, 0xd8dade);
     for (const s of [-1, 1]) g.box(s * 0.86, 0.88, 2.1, 0.03, 0.5, 0.03, STEEL).box(s * 0.86, 1.2, 1.94, 0.02, 0.18, 0.3, 0xffd23f);
@@ -957,7 +957,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     // The old one: two legs of wood, one plank, and a lamp that hangs askew.
     for (const s of [-1, 1]) g.box(s * 0.76, 0, 0.18, 0.08, 0.84, 0.08, WOOD).box(s * 0.76, 0, -0.18, 0.08, 0.84, 0.08, WOOD);
     g.box(0, 0.62, 0, 1.86, 0.24, 0.1, WHITE, T);
-    for (const x of [-0.6, 0, 0.6]) g.box(x, 0.62, 0, 0.2, 0.24, 0.15, 0xf4efe2);
+    for (const x of [-0.6, 0, 0.6]) g.box(x, 0.595, 0, 0.2, 0.29, 0.15, 0xf4efe2);
     g.box(0.5, 0.86, 0, 0.2, 0.26, 0.2, 0xffd23f, 0, GLOW.always);
   },
   ambulance: (g) => {

@@ -33,7 +33,6 @@ import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim
 import type { ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
-import { NOTICE_TIME } from '../sim/inspection';
 import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
@@ -1330,7 +1329,7 @@ export class View {
     for (const b of game.inspection.blocks) {
       if (b.phase !== 'mark' && b.phase !== 'rise') continue;
       const i = wide.add(null);
-      if (i >= 0) wide.set(i, b.x, b.z, b.half, 0.9, b.ux, b.uz, DECAL.closing, 0, 1, 0.45, 0.16, b.phase === 'mark' ? clamp(b.t / NOTICE_TIME, 0, 1) : 0);
+      if (i >= 0) wide.set(i, b.x, b.z, b.half, 0.9, b.ux, b.uz, DECAL.closing, 0, 1, 0.45, 0.16, b.phase === 'mark' ? clamp(b.t / b.notice, 0, 1) : 0);
     }
     const { plug, boat } = game.tender;
     if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) {

@@ -17,7 +17,7 @@ import { Box, cover, depth } from './boxes';
 import { ROADS, type Line } from './plan/net';
 import { ride } from './plan/streets';
 import { WATER } from './terrain';
-import type { Car, Duty, Traffic, TrafficEnv } from './traffic';
+import type { CallUp, Car, Duty, Traffic, TrafficEnv } from './traffic';
 import { State, type Obj, type World } from './world';
 
 export type InspectionEvent = 'come' | 'mark' | 'shut' | 'open' | 'forced' | 'leave' | 'caught';
@@ -37,8 +37,9 @@ export interface Block {
   uz: number;
   /** Half the width that is closed. */
   half: number;
-  /** Seconds left in this phase. */
+  /** Seconds left in this phase, and seconds of warning that there were. */
   t: number;
+  notice: number;
   /** Seconds that somebody has been pulling at it. */
   tear: number;
   readonly pieces: Piece[];
@@ -69,6 +70,8 @@ const STAY = 55;
 const REST = 50;
 const THIN = 15;
 const SHOCK = 110;
+/** Seconds between two looks for a street that the car can come from. */
+const AGAIN = 0.1;
 /** Places looked at in one go when a street is wanted. */
 const LOOKS = 4;
 /** Seconds that a line waits for those who are still driving over it. */
@@ -93,11 +96,12 @@ const CALM = { from: 4.4, rest: 2, mark: 1.5, shut: 0.6, orders: 2 } as const;
 const PLAIN = { from: FROM, rest: 1, mark: 1, shut: 1, orders: ORDERS } as const;
 
 export class Inspection {
-  readonly blocks: Block[] = Array.from({ length: BLOCKS }, () => ({ phase: 'none' as const, line: null, x: 0, z: 0, ux: 0, uz: 1, half: 1, t: 0, tear: 0, pieces: [] }));
+  readonly blocks: Block[] = Array.from({ length: BLOCKS }, () => ({ phase: 'none' as const, line: null, x: 0, z: 0, ux: 0, uz: 1, half: 1, t: 0, notice: NOTICE_TIME, tear: 0, pieces: [] }));
   readonly visit = { car: null as Car | null, obj: null as Obj | null, orders: 0, t: 0, fall: 0, there: false };
   private readonly duty: Duty = { x: 0, z: 0, near: 0, there: false };
+  private readonly order: CallUp = { key: 'official', tint: 0x23262e, riders: 0, duty: this.duty };
   private readonly way: typeof CALM | typeof PLAIN;
-  private rest = 6;
+  private rest = THIN;
   private pause = 0;
   /** From the first car until the end of the visit, also while the car has been left behind. */
   private visiting = false;
@@ -129,15 +133,18 @@ export class Inspection {
   /** `quiet` while nobody works on the case, `busy` while somebody else gives a warning. */
   update(dt: number, h: Target, attention: number, quiet: boolean, busy: boolean, env: TrafficEnv): void {
     this.rest = Math.max(0, this.rest - dt);
+    // A truce or the big operation: every street is open again.
+    if (quiet) for (const b of this.blocks) this.lower(b);
     if (this.visit.car) this.watch(dt, h, attention, quiet, busy);
     else if (this.visiting && (quiet || attention < UNTIL)) this.gone(THIN);
+    else if (this.visiting && (this.visit.t += dt) > STAY) this.gone(REST);
     else if (this.rest <= 0 && (this.visiting || (!quiet && attention >= this.way.from && h.r >= SMALL))) this.arrive(env);
     for (const b of this.blocks) if (b.phase !== 'none') this.stand(b, dt, h);
   }
 
-  /** The car went down. Nobody is left to give orders. */
+  /** The car went down, on its wheels, as a wreck or on its way home. Nobody is left to give orders. */
   caught(o: Obj): boolean {
-    if (this.visit.obj !== o) return false;
+    if (o.arch !== ARCH.official) return false;
     this.gone(SHOCK);
     for (const b of this.blocks) this.lower(b);
     this.hooks.inspection('caught', o.x, o.z);
@@ -172,9 +179,12 @@ export class Inspection {
     duty.z = env.z;
     duty.near = env.r + WATCH;
     duty.there = false;
-    const car = this.traffic.spawn(env, 0.7, false, 1, { key: 'official', tint: 0x23262e, riders: 0, duty });
-    // No street there, or no room on it: again in the next step, as everybody does who is in a hurry.
-    if (!car) return;
+    const car = this.traffic.spawn(env, 0.7, false, 1, this.order);
+    // No street there, or no room on it: again in a moment.
+    if (!car) {
+      this.rest = AGAIN;
+      return;
+    }
     car.top = 12;
     visit.car = car;
     visit.obj = car.obj;
@@ -245,6 +255,8 @@ export class Inspection {
     this.visit.car = this.visit.obj = null;
     this.visiting = false;
     this.rest = rest * this.way.rest;
+    // What stands may stay for its time, but nothing new closes once the inspection is over.
+    for (const b of this.blocks) if (b.phase !== 'shut') this.lower(b);
   }
 
   // The blocks
@@ -291,7 +303,7 @@ export class Inspection {
     if (this.taken(b)) return false;
     b.phase = 'mark';
     b.line = line;
-    b.t = NOTICE_TIME * this.way.mark;
+    b.t = b.notice = NOTICE_TIME * this.way.mark;
     b.tear = 0;
     b.pieces.length = 0;
     this.hooks.inspection('mark', x, z);
@@ -314,7 +326,10 @@ export class Inspection {
       }
       return;
     }
-    if (b.phase !== 'sink' && b.pieces.some((p) => !this.stands(p))) {
+    // All of them, so that none of those that are gone can be mistaken for a new one later.
+    let whole = true;
+    for (const p of b.pieces) if (!this.stands(p)) whole = false;
+    if (b.phase !== 'sink' && !whole) {
       // Out of its place is enough, it need not be down yet. Far away it was only cleared up with everything else.
       if (Math.hypot(b.x - h.x, b.z - h.z) < h.r * 3 + b.half + 12) this.hooks.inspection('open', b.x, b.z);
       return this.lower(b);

@@ -769,8 +769,7 @@ export class Game {
     this.birds.update(dt, env);
     // One thing at a time. The helicopter waits for the others, they wait for its lid, and during the big operation they stay away.
     const { heli, lid } = this.crews;
-    const others = this.field.ring.phase !== 'none' || (this.tender.plug.phase !== 'idle' && this.tender.plug.phase !== 'reel');
-    if (others || this.inspection.warning) heli.cooldown = Math.max(heli.cooldown, 2.5);
+    if (this.struck || this.inspection.warning) heli.cooldown = Math.max(heli.cooldown, 2.5);
     // However long it lasts, only the beginning of a gulp catches a lid or a plug.
     this.gulpAge += dt;
     const snap = this.gulpTime > 0 && this.gulpAge < GULP;
@@ -778,9 +777,9 @@ export class Game {
     const busy = lid.phase !== 'idle';
     const quiet = this.crews.air.final || this.crews.air.truce > 0;
     this.services.update(dt, env, this.attention, quiet);
-    this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
-    this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
-    this.inspection.update(dt, this.hole, this.attention, quiet, busy || others, env);
+    this.field.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, this.range);
+    this.tender.update(dt, this.hole, this.attention, quiet, busy || this.inspection.warning, snap, env);
+    this.inspection.update(dt, this.hole, this.attention, quiet, busy || this.struck, env);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -806,6 +805,12 @@ export class Game {
         if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.range * 1.3 + 30 && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
+  }
+
+  /** Is the crawler or the tender at work on the hole right now? */
+  private get struck(): boolean {
+    const { plug } = this.tender;
+    return this.field.ring.phase !== 'none' || (plug.phase !== 'idle' && plug.phase !== 'reel');
   }
 
   /** Tells the traffic what else is on the move: the crawler, and large things that slide about. */
@@ -929,7 +934,7 @@ export class Game {
       if (!c.active || !canSwallow(c.obj.need, h.r, bite) || !this.under(c.obj, rim)) continue;
       if (!this.take(c.obj, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v)) continue;
       this.traffic.release(c);
-      if (c.obj !== this.inspection.visit.obj) continue;
+      if (c.obj.arch !== ARCH.official) continue;
       // The door on the far side opens just in time.
       const d = Math.hypot(c.obj.x - h.x, c.obj.z - h.z) || 1;
       const out = Math.max(d, h.r) + 2;
