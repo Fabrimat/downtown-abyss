@@ -158,12 +158,12 @@ export class Ledger {
     this.wait -= dt;
     if (this.wait > 0) return;
     this.wait = PAUSE;
-    this.look();
     this.close();
   }
 
-  /** Stamps what has been earned up to now. */
+  /** Stamps what has been earned up to now. The last look comes at the end of a run, however soon after a card. */
   close(): void {
+    this.look();
     const { counts, time, meals, downs, corks } = this.game;
     const news = settle(this.save, { counts, time, meals, downs, corks });
     if (news.length > 0) this.issued(news);
@@ -190,14 +190,16 @@ export class Ledger {
       }
     }
     let owned = 0;
+    let full = 0;
     for (const m of MUTATIONS) {
       const n = g.owned.get(m.id) ?? 0;
       if (n === 0) continue;
       owned += n;
-      if (n >= m.max && m.max >= 3) this.best('maxed', 1);
+      if (n >= m.max && m.max > 1) full++;
       if (!feats.mutations.includes(m.id)) feats.mutations.push(m.id);
     }
     this.best('mutant', owned);
+    this.best('maxed', full);
     const area = world.cutter.areaAt(hole.x, hole.z);
     if (area && !feats.areas.includes(area)) feats.areas.push(area);
     if (feats.n.sea === 0 && world.land.ground(hole.x, hole.z) < WATER && world.land.offshore(hole.x, hole.z) >= OFFSHORE) this.best('sea', 1);

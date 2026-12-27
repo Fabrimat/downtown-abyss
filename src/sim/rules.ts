@@ -33,7 +33,7 @@ export function feedOf(need: number, radius: number, worth = 1): number {
 
 /** Percentage points of hunger lost per second. Rises forever, so every run ends one day. */
 export function drainRate(seconds: number, drain = 1, night = 0): number {
-  return (1.9 + seconds / 78 + (seconds / 340) ** 2) * drain * (1 + 0.2 * night);
+  return (1.9 + seconds / 115 + (seconds / 460) ** 2 + (seconds / 900) ** 3) * drain * (1 + 0.2 * night);
 }
 
 /** Total mass needed to reach a level. Level 1 is where a run starts. */
@@ -67,6 +67,10 @@ export class Chain {
   count = 0;
   mask = 0;
   timer = 0;
+  /** Seconds the timer started from. */
+  span = 1;
+  /** When the time is up, the chain loses one kind and gets this many seconds more. 0 ends it. */
+  linger = 0;
 
   get variety(): number {
     let n = 0;
@@ -88,14 +92,18 @@ export class Chain {
     if (cat !== 'people' && need < radius * 0.09) return false;
     this.count++;
     this.mask |= 1 << CATEGORIES.indexOf(cat);
-    this.timer = window;
+    this.timer = this.span = window;
     return this.variety >= SQUARE_MEAL;
   }
 
   tick(dt: number): void {
     if (this.timer <= 0) return;
     this.timer -= dt;
-    if (this.timer <= 0) this.reset();
+    if (this.timer > 0) return;
+    if (this.linger > 0 && this.variety > 1) {
+      this.mask &= this.mask - 1;
+      this.timer = this.span = this.linger;
+    } else this.reset();
   }
 
   reset(): void {

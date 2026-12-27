@@ -13,7 +13,9 @@ import type { Node } from './plan/net';
 import type { Plan } from './plan/plan';
 import { corner } from './plan/streets';
 import type { Lens } from './lens';
-import { MUTATIONS, baseTraits, offer, traitsOf, type Mutation, type Traits } from './mutations';
+import type { Gap } from './gaps';
+import { MUTATIONS, baseTraits, offer, traitsOf, type Mutation, type MutationId, type Traits } from './mutations';
+import { GULP, Organs, treat } from './organs';
 import { Animals } from './animals';
 import { People } from './people';
 import {
@@ -52,7 +54,8 @@ export interface GameHooks {
   attention(level: number, up: boolean): void;
   cityEvent(e: CityEvent): void;
   gulp(ok: boolean): void;
-  tremor(): void;
+  /** A mutation did something here, within this radius. */
+  mutation(id: MutationId, x: number, z: number, r: number): void;
   pour(x: number, z: number, tx: number, tz: number, time: number, r: number): void;
   splat(p: Patch): void;
   /** Cement goes back to the mixer at (x, z). */
@@ -107,7 +110,7 @@ export const NO_HOOKS: GameHooks = {
   attention: noop,
   cityEvent: noop,
   gulp: noop,
-  tremor: noop,
+  mutation: noop,
   pour: noop,
   splat: noop,
   lidAim: noop,
@@ -215,6 +218,8 @@ export class Game {
   readonly services: Services;
   readonly field: Field;
   readonly tender: Tender;
+  /** What the mutations do. */
+  readonly organs: Organs;
   readonly chain = new Chain();
   readonly owned = new Map<string, number>();
   readonly beacon: Beacon = { active: false, x: 0, z: 0, follow: null, time: 0 };
@@ -249,9 +254,13 @@ export class Game {
   choice: Mutation[] | null = null;
   /** The cards on offer are a gift, not a new level. */
   gifted = false;
+  /** How often the cards may be dealt again. */
+  rerolls = 1;
   private gifts = 0;
   private giftWait = 0;
   gulpTime = 0;
+  /** Seconds since the last gulp the player asked for. */
+  private gulpAge = 99;
   gulpWait = 0;
   stun = 0;
   /** 0 to 1, how much cement is holding the hole back. */
@@ -268,7 +277,6 @@ export class Game {
   private attentionStep = 0;
   private eventWait = 38;
   private lastEvent = -1;
-  private tremorWait = 7;
   private sweep = 0;
   /** Where the run began. */
   readonly startX: number;
@@ -295,12 +303,14 @@ export class Game {
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
     this.crews = new Crews(this.world, this.traffic, rng, {
       pour: (...a) => this.hooks.pour(...a),
-      splat: (p) => this.hooks.splat(p),
+      splat: (p) => {
+        this.organs.wasted(p.x, p.z);
+        this.hooks.splat(p);
+      },
       lidAim: (l) => this.hooks.lidAim(l),
       lidLanded: (l, how) => this.lidLanded(l, how),
       returned: (p, c) => {
-        const points = 150 * this.level;
-        this.score += points;
+        const points = this.reward(150 * this.level);
         this.attention = Math.max(0, this.attention - 0.25);
         this.hooks.returned(p, c.obj.x, c.obj.z, points);
       },
@@ -310,6 +320,7 @@ export class Game {
       corkBite: (left) => this.hooks.corkBite(left),
       siege: (e) => this.siege(e),
     });
+    this.organs = new Organs(this, new Rng(hash(opts.seed, 97)));
     const shove = (o: Obj, vx: number, vz: number): void => {
       if (this.bodies.add(o, vx, vz)) return;
       // No room in the solver. Cargo has to come down now, anything else can wait for the next push.
@@ -423,6 +434,14 @@ export class Game {
     return e;
   }
 
+  private readonly calmEnv = { ...this.envCache };
+
+  /** What people see of the hole. If they are not afraid of it, it has no size to run from. */
+  private crowdEnv(env: typeof this.envCache): typeof this.envCache {
+    if (this.organs.scary) return env;
+    return Object.assign(this.calmEnv, env, { r: -3 });
+  }
+
   /** Number of the current step. */
   get tick(): number {
     return this.envCache.tick;
@@ -458,7 +477,7 @@ export class Game {
   }
 
   get gulpCooldown(): number {
-    return 5.5 * this.traits.gulp;
+    return 5.5;
   }
 
   private population(): void {
@@ -472,22 +491,58 @@ export class Game {
 
   gulp(): void {
     if (this.over || this.choice || this.stun > 0) return;
-    if (this.gulpWait > 0) {
+    const { organs } = this;
+    if (this.gulpWait <= 0) this.gulpWait = this.gulpCooldown;
+    else if (organs.spare > 0 && this.gulpTime <= 0) organs.spare--;
+    else {
       this.hooks.gulp(false);
       return;
     }
-    this.gulpTime = 0.95;
-    this.gulpWait = this.gulpCooldown;
-    if (!this.relaxed) this.hunger = Math.max(1, this.hunger - 3);
+    this.gulpTime = organs.gulpLength;
+    this.gulpAge = 0;
+    if (!this.relaxed) this.hunger = Math.max(1, this.hunger - organs.gulpCost);
+    organs.gulped();
     this.hooks.gulp(true);
+  }
+
+  /** A gulp that nobody asked for. */
+  puff(seconds: number): void {
+    this.gulpTime = Math.max(this.gulpTime, seconds);
+  }
+
+  /** Points for something else than eating. Returns how many it were. */
+  reward(points: number): number {
+    const n = Math.round(points * this.traits.score);
+    this.score += n;
+    return n;
+  }
+
+  /** Deals the cards on the table again, if there is a try left. */
+  reroll(): boolean {
+    if (!this.choice || this.rerolls <= 0) return false;
+    this.rerolls--;
+    this.choice = this.deal(this.choice);
+    return true;
+  }
+
+  private deal(not: readonly Mutation[] = []): Mutation[] {
+    return offer(this.owned, this.rng, this.organs.situation(), not);
+  }
+
+  /** Puts on exactly these mutations. */
+  wear(owned: Iterable<readonly [string, number]>): void {
+    this.owned.clear();
+    for (const [id, n] of owned) this.owned.set(id, n);
+    this.traits = traitsOf(this.owned);
+    this.organs.refit();
   }
 
   /** Takes one of the offered mutations. */
   choose(m: Mutation): void {
     if (!this.choice) return;
     this.choice = null;
-    this.owned.set(m.id, (this.owned.get(m.id) ?? 0) + 1);
-    this.traits = traitsOf(this.owned);
+    if (m.treat) treat(this, m);
+    else this.wear([...this.owned, [m.id, (this.owned.get(m.id) ?? 0) + 1]]);
     this.hunger = Math.min(100, this.hunger + 12);
     this.gifted = false;
     this.checkLevel();
@@ -507,30 +562,36 @@ export class Game {
     this.trains.update(dt, env);
     this.traffic.update(dt, env);
     this.people.screams = 0;
-    this.people.update(dt, env);
-    this.animals.update(dt, this.hole, this.range);
-    this.boats.update(dt, env);
+    this.people.update(dt, this.crowdEnv(env));
+    this.animals.update(dt, this.hole, this.range, !this.organs.hushed);
+    // To a boat that sees no hole it is as small as this, and there is nothing to steer around.
+    this.boats.update(dt, this.organs.level.glide ? Object.assign(this.calmEnv, env, { r: -1.2 }) : env);
     this.birds.update(dt, env);
     // One thing at a time. The helicopter waits for the others, they wait for its lid, and during the big operation they stay away.
     const { heli, lid } = this.crews;
     if (this.field.ring.phase !== 'none' || (this.tender.plug.phase !== 'idle' && this.tender.plug.phase !== 'reel')) heli.cooldown = Math.max(heli.cooldown, 2.5);
-    this.crews.update(dt, this.hole, this.attention, this.gulpTime > 0, env);
+    // However long it lasts, only the beginning of a gulp catches a lid or a plug.
+    this.gulpAge += dt;
+    const snap = this.gulpTime > 0 && this.gulpAge < GULP;
+    this.crews.update(dt, this.hole, this.attention, snap, env);
     const busy = lid.phase !== 'idle';
     const quiet = this.crews.air.final || this.crews.air.truce > 0;
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
-    this.tender.update(dt, this.hole, this.attention, quiet, busy, this.gulpTime > 0, env);
+    this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
+    this.organs.update(dt);
     this.gulpTime = Math.max(0, this.gulpTime - dt);
     this.gulpWait = Math.max(0, this.gulpWait - dt);
-    this.bodies.pull = this.traits.pull;
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
-    this.bodies.step(dt, this.hole, this.bite);
+    this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
+    const kinds = this.chain.variety;
+    this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
+    if (kinds > 0 && this.chain.count === 0) this.organs.chainOver(kinds);
     this.live(dt);
-    this.tremor(dt);
     this.events(dt);
     this.giftWait -= dt;
     this.unwrap();
@@ -545,8 +606,13 @@ export class Game {
     }
   }
 
-  private get bite(): number {
-    return this.traits.bite * (this.gulpTime > 0 ? 1.12 : 1);
+  /** How much larger than the hole something may be right now, without a gulp. */
+  get bite(): number {
+    return this.organs.bite;
+  }
+
+  private get reach(): number {
+    return this.bite * (this.gulpTime > 0 ? 1.12 : 1);
   }
 
   private move(dt: number, ix: number, iz: number): void {
@@ -554,8 +620,8 @@ export class Game {
     const target = radiusForMass(this.mass) * (this.hunger <= 0 ? 0.72 + 0.28 * (this.closing / CLOSING_TIME) : 1);
     h.r += (target - h.r) * damp(3.5, dt);
     this.stun = Math.max(0, this.stun - dt);
-    this.stuck = this.crews.grip(h) * this.traits.cement;
-    let top = speedFor(h.r, this.traits.speed) * (1 - 0.62 * this.stuck);
+    this.stuck = this.crews.grip(h) * this.organs.stick;
+    let top = speedFor(h.r, this.organs.pace) * (1 - 0.62 * this.stuck);
     if (this.crews.lid.phase === 'tug') top *= 0.8;
     if (this.stun > 0) top = 0;
     const len = Math.hypot(ix, iz);
@@ -565,9 +631,10 @@ export class Game {
       land.slope(h.x, h.z);
       top *= climb((land.gx * ix + land.gz * iz) / len);
     }
-    const a = damp(len > 0.01 ? 8 : 10, dt);
+    const a = damp(this.stun > 0 ? 10 : this.organs.turn(len > 0.01), dt);
     h.vx += (ix * k * top - h.vx) * a;
     h.vz += (iz * k * top - h.vz) * a;
+    this.organs.move(dt, ix, iz);
     if (this.field.taped) [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
@@ -579,13 +646,14 @@ export class Game {
     if (d && d !== this.district) {
       this.district = d;
       this.hooks.district(d);
+      this.mass *= 1 + this.organs.arrived();
     }
   }
 
-  /** Does the hole overlap the footprint of an object by at least a little? */
-  private under(o: Obj, r: number): boolean {
-    const dx = this.hole.x - o.x;
-    const dz = this.hole.z - o.z;
+  /** Does an opening overlap the footprint of an object by at least a little? The hole does, if no place is given. */
+  under(o: Obj, r: number, x = this.hole.x, z = this.hole.z): boolean {
+    const dx = x - o.x;
+    const dz = z - o.z;
     const lim = r + o.reach;
     if (dx * dx + dz * dz > lim * lim) return false;
     // Yaw only: tilted wrecks are close enough.
@@ -600,11 +668,12 @@ export class Game {
 
   private capture(): void {
     const h = this.hole;
-    const bite = this.bite;
+    const bite = this.reach;
     const gulping = this.gulpTime > 0;
-    const rim = h.r * (0.93 + 0.12 * (this.traits.pull - 1)) + (gulping ? h.r * 1.3 + 3 : 0);
+    const { scary, breadth } = this.organs;
+    const rim = h.r * 0.93 + (gulping ? (h.r * 1.3 + 3) * breadth : 0);
     const crumb = h.r * CRUMB;
-    const fear = h.r * 1.5 + 4.5;
+    const fear = scary ? h.r * 1.5 + 4.5 : rim;
     const span = Math.max(rim + 12, fear);
     const x0 = Math.floor((h.x - span) / CH);
     const x1 = Math.floor((h.x + span) / CH);
@@ -618,7 +687,7 @@ export class Game {
           if (!o) continue;
           if (o.arch.cat === 'people') {
             // Everybody runs. When the streets are too full for that, they go down where they stand.
-            if (Math.hypot(o.x - h.x, o.z - h.z) < fear && !this.people.startle(o) && this.under(o, rim)) this.take(o, 0, 0);
+            if (Math.hypot(o.x - h.x, o.z - h.z) < fear && !(scary && this.people.startle(o)) && this.under(o, rim)) this.take(o, 0, 0);
             continue;
           }
           if (!canSwallow(o.need, h.r, bite)) continue;
@@ -702,7 +771,11 @@ export class Game {
 
   private take(o: Obj, vx: number, vz: number): boolean {
     const b = this.bodies.add(o, vx, vz);
-    if (b) return true;
+    if (b) {
+      // The solver pulls as far as an ordinary gulp goes. Whatever a wider one has caught needs a hand.
+      if (this.gulpTime > 0 && this.organs.breadth > 1) b.tow = Math.max(b.tow, GULP);
+      return true;
+    }
     // Solver is full: small fry over the opening goes down without ceremony, the rest waits its turn.
     if (o.need > this.hole.r * 0.35 || Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.hole.r * 0.9) return false;
     this.swallow(o);
@@ -710,28 +783,39 @@ export class Game {
     return true;
   }
 
+  /**
+   * Hands something over to an opening, by default the hole. `tow` lets it slide there for a
+   * while from any distance, `hop` throws it up first. Returns false when there is no room.
+   */
+  claim(o: Obj, vx: number, vz: number, home: Gap | null = null, tow = 0, hop = 0): boolean {
+    const b = this.bodies.add(o, vx, vz);
+    if (!b) return false;
+    b.home = home;
+    b.tow = tow;
+    b.vy = hop;
+    return true;
+  }
+
   private swallow(o: Obj): void {
     const a = o.arch;
     const h = this.hole;
-    let worth = a.worth;
-    if (a.cat === 'people') worth *= this.traits.people;
-    if (a.cat === 'rail') worth *= this.traits.rail;
-    worth *= 1 + this.traits.night * this.night;
+    const { organs } = this;
+    const worth = a.worth * organs.worth(o);
+    const need = organs.size(o);
     const ratio = o.need / h.r;
-    const window = 2.7 * this.traits.chain;
-    let meal = this.chain.bite(a.cat, o.need, h.r, window);
+    const window = 2.7;
+    let meal = this.chain.bite(a.cat, need, h.r, window);
     // Whoever was inside counts like anybody else.
     let people = a.cat === 'people' ? 0 : o.riders;
-    const each = this.traits.people * (1 + this.traits.night * this.night);
+    const each = organs.riderWorth;
     if (people > 0) meal = this.chain.bite('people', ARCH.person.need, h.r, window) || meal;
     const mult = this.chain.multiplier;
-    const points = scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult);
-    this.score += points;
-    this.mass += massOf(o.need, worth) + people * massOf(ARCH.person.need, each);
+    const points = this.reward(scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult));
+    this.mass += (massOf(o.need, worth) + people * massOf(ARCH.person.need, each)) * this.traits.growth;
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;
     else {
-      this.feed(feedOf(o.need, h.r, worth));
+      this.feed(feedOf(need, h.r, worth));
       this.counts.people += people;
       this.aboard += people;
     }
@@ -740,18 +824,23 @@ export class Game {
       this.biggestNeed = o.need;
       this.biggest = a.label;
     }
-    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.stealth);
+    this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice);
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a.cat === 'buildings') this.services.collapse(o);
+    meal = organs.swallowed(o, ratio, people) || meal;
     this.hooks.swallowed(o, points, mult, ratio, people);
     if (meal) {
       this.meals++;
-      const bonus = 250 * this.level;
-      this.score += bonus;
-      this.mass += 6 + this.mass * 0.018;
+      const bonus = this.reward(250 * this.level);
+      // A part of what is there already, but never enough to feed on itself.
+      const step = massForLevel(this.level + 1) - massForLevel(this.level);
+      this.mass += (6 + Math.min(this.mass * 0.018, step * 0.1)) * this.traits.growth;
       this.feed(20);
+      organs.meal();
+      const kinds = this.chain.variety;
       this.chain.reset();
+      organs.chainOver(kinds);
       this.hooks.squareMeal(bonus);
     }
     this.checkLevel();
@@ -764,15 +853,16 @@ export class Game {
     if (news) this.hooks.menu(news);
   }
 
-  private feed(points: number): void {
-    this.hunger = Math.min(100, Math.max(0, this.hunger) + points);
+  feed(points: number): void {
+    const full = Math.max(0, this.hunger) + points;
+    this.hunger = Math.min(100, full);
+    if (full > 100) this.organs.surplus(full - 100);
   }
 
   private checkLevel(): void {
     if (this.choice || this.over || this.mass < massForLevel(this.level + 1)) return;
     this.level++;
-    const cards = offer(this.owned, this.rng, 3, this.relaxed);
-    if (cards.length > 0) this.choice = cards;
+    this.choice = this.deal();
     this.hooks.levelUp(this.level);
   }
 
@@ -780,9 +870,7 @@ export class Game {
   private unwrap(): void {
     if (this.gifts === 0 || this.giftWait > 0 || this.choice || this.over) return;
     this.gifts--;
-    const cards = offer(this.owned, this.rng, 3, this.relaxed);
-    if (cards.length === 0) return;
-    this.choice = cards;
+    this.choice = this.deal();
     this.gifted = true;
     this.hooks.gift();
   }
@@ -791,6 +879,7 @@ export class Game {
     const wasClosing = this.hunger <= 0;
     if (this.relaxed) this.hunger = 100;
     else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain, this.night) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
+    if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {
       if (!wasClosing) this.hooks.closing(true);
       this.closing -= dt;
@@ -829,38 +918,6 @@ export class Game {
 
   get attentionLevel(): number {
     return this.attentionStep;
-  }
-
-  private tremor(dt: number): void {
-    if (this.traits.tremor === 0) return;
-    this.tremorWait -= dt;
-    if (this.tremorWait > 0) return;
-    this.tremorWait = 9 / this.traits.tremor;
-    const h = this.hole;
-    const reach = h.r * 2.1 + 3;
-    const x0 = Math.floor((h.x - reach) / CH);
-    const x1 = Math.floor((h.x + reach) / CH);
-    const z0 = Math.floor((h.z - reach) / CH);
-    const z1 = Math.floor((h.z + reach) / CH);
-    let left = 14;
-    for (let cx = x0; cx <= x1; cx++) {
-      for (let cz = z0; cz <= z1; cz++) {
-        const chunk = this.world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH);
-        if (!chunk) continue;
-        for (const o of chunk.objs) {
-          if (!o || left <= 0 || o.arch.cat === 'people' || o.need > h.r * 0.8 || o.need < h.r * 0.1) continue;
-          const dx = h.x - o.x;
-          const dz = h.z - o.z;
-          const d = Math.hypot(dx, dz);
-          if (d > reach) continue;
-          const b = this.bodies.add(o, (dx / d) * (3 + d * 0.9), (dz / d) * (3 + d * 0.9));
-          if (!b) return;
-          b.vy = 4 + h.r * 0.5;
-          left--;
-        }
-      }
-    }
-    if (left < 14) this.hooks.tremor();
   }
 
   private events(dt: number): void {
@@ -954,7 +1011,7 @@ export class Game {
       this.stun = (this.relaxed ? 1.8 : 1.1) + (l.big ? 0.5 : 0);
       if (!this.relaxed) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
       this.chain.reset();
-    }
+    } else if (how === 'miss') this.organs.wasted(l.x, l.z);
     this.hooks.lidLanded(l, how);
   }
 

@@ -1,12 +1,10 @@
-/** Growth, hunger, chains, mutations, save data and quality. */
+/** Growth, hunger, chains, save data and quality. */
 import { describe, expect, test } from 'vitest';
-import { Rng } from '../src/core/rng';
 import { LOOKS } from '../src/looks';
 import { Governor, LEVELS } from '../src/render/quality';
 import { ZOOM } from '../src/sim/lens';
 import { MAX_RECORDS, WORLD, defaultSave, parseSave, recordRun, type RunSummary } from '../src/save';
 import { ARCH, ARCHETYPES, MENU, footprintNeed } from '../src/sim/archetypes';
-import { MUTATIONS, offer, traitsOf } from '../src/sim/mutations';
 import { Chain, SOFT_CAP, START_RADIUS, attentionDecay, attentionGain, canSwallow, drainRate, feedOf, massForLevel, massOf, radiusForMass, scoreFor, speedFor } from '../src/sim/rules';
 
 describe('growth', () => {
@@ -127,37 +125,6 @@ describe('attention', () => {
   });
 });
 
-describe('mutations', () => {
-  test('stack up to their limit and do something', () => {
-    for (const m of MUTATIONS) {
-      const base = JSON.stringify(traitsOf(new Map()));
-      expect(JSON.stringify(traitsOf(new Map([[m.id, 1]])))).not.toBe(base);
-    }
-    expect(traitsOf(new Map([['jaw', 3]])).bite).toBeCloseTo(1.21);
-  });
-
-  test('nothing about hunger is offered in a relaxed run', () => {
-    const rng = new Rng(5);
-    for (let k = 0; k < 60; k++) for (const m of offer(new Map(), rng, 3, true)) expect(m.hungry).toBeUndefined();
-  });
-
-  test('offers are distinct, respect limits and run dry gracefully', () => {
-    const owned = new Map<string, number>();
-    const rng = new Rng(3);
-    let picks = 0;
-    for (;;) {
-      const cards = offer(owned, rng);
-      if (cards.length === 0) break;
-      expect(new Set(cards.map((c) => c.id)).size).toBe(cards.length);
-      const c = cards[0]!;
-      owned.set(c.id, (owned.get(c.id) ?? 0) + 1);
-      expect(owned.get(c.id)).toBeLessThanOrEqual(c.max);
-      picks++;
-    }
-    expect(picks).toBe(MUTATIONS.reduce((n, m) => n + m.max, 0));
-  });
-});
-
 const run = (score: number, extra: Partial<RunSummary> = {}): RunSummary => ({
   score,
   time: 100,
@@ -190,6 +157,30 @@ describe('save data', () => {
     s.settings.quality = 'low';
     recordRun(s, run(500));
     expect(parseSave(JSON.stringify(s))).toEqual(s);
+  });
+
+  test('a save from before the collection keeps everything and starts with an empty one', () => {
+    const s = defaultSave();
+    recordRun(s, run(700, { radius: 9, downs: 2, corks: 1 }));
+    recordRun(s, run(300, { relaxed: true }));
+    s.look = 'cake';
+    s.taught = true;
+    s.totals.runs = 40;
+    const { feats, ...old } = s;
+    expect(feats.mutations).toEqual([]);
+    const back = parseSave(JSON.stringify({ ...old, version: 1 }));
+    expect({ ...back, look: 'cake' }).toEqual(s);
+  });
+
+  test('the collection survives, without strangers or doubles', () => {
+    const s = defaultSave();
+    s.feats.mutations = ['jaw', 'litter'];
+    expect(parseSave(JSON.stringify(s)).feats.mutations).toEqual(['jaw', 'litter']);
+    expect(parseSave('{"feats":{"mutations":["litter","jaw","jaw","dessert","planet",7,null]}}').feats.mutations).toEqual(['jaw', 'litter']);
+    for (const list of ['"jaw"', '{}', '3', 'null']) expect(parseSave(`{"feats":{"mutations":${list}}}`).feats.mutations).toEqual([]);
+    // Everything that could be collected before there were so many is still there.
+    const before = ['jaw', 'digestion', 'legs', 'rim', 'memory', 'lungs', 'acid', 'owl', 'crowd', 'fare', 'tremor', 'paperwork'];
+    expect(new Set(parseSave(JSON.stringify({ feats: { mutations: before } })).feats.mutations)).toEqual(new Set(before));
   });
 
   test('falls back field by field when it is damaged', () => {

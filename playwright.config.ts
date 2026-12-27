@@ -25,6 +25,6 @@ export default defineConfig({
   projects: [
     { name: 'smoke', testMatch: ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts'] },
     { name: 'long', testMatch: 'long.spec.ts', timeout: 900_000 },
-    { name: 'shots', testMatch: ['shots.spec.ts', 'screens.spec.ts', 'props.spec.ts', 'life.spec.ts', 'map.spec.ts', 'department.spec.ts', 'hills.spec.ts', 'camera.spec.ts', 'drawings.spec.ts', 'sirens.spec.ts', 'people.spec.ts', 'folk.spec.ts'], timeout: 300_000 },
+    { name: 'shots', testMatch: ['shots.spec.ts', 'screens.spec.ts', 'props.spec.ts', 'life.spec.ts', 'map.spec.ts', 'department.spec.ts', 'mutations.spec.ts', 'hills.spec.ts', 'camera.spec.ts', 'drawings.spec.ts', 'sirens.spec.ts', 'people.spec.ts', 'folk.spec.ts'], timeout: 300_000 },
   ],
 });

@@ -13,6 +13,16 @@ interface Hook {
   stats(): { calls: number; frames: number; triangles: number };
 }
 
+/** The part of a run that deals cards. */
+interface Dealer {
+  level: number;
+  owned: Map<string, number>;
+  choice: { id: string; kind: string }[] | null;
+  hooks: { levelUp(n: number): void };
+  deal(): { id: string; kind: string }[];
+  wear(worn: [string, number][]): void;
+}
+
 const PHONE = { width: 390, height: 844 };
 
 const test = base.extend<{ errors: string[] }>({
@@ -159,8 +169,8 @@ test('a save from the old map says so once and keeps its records', async ({ page
     localStorage.setItem('downtown-abyss', JSON.stringify(save));
   }, old);
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  await expect(page.locator('.news')).toHaveCount(1);
-  await expect(page.locator('.news')).toContainText('New map');
+  // The old records are also worth a stamp, which is said next to it.
+  await expect(page.locator('.news')).toHaveText([/^New map\./, /for your earlier runs/]);
   await expect(page.getByText('Best so far: 4,321')).toBeVisible();
   await page.getByRole('button', { name: 'Records' }).tap();
   const records = page.locator('.records li');
@@ -222,6 +232,73 @@ test('levelling up offers three cards', async ({ page }) => {
   expect(await read(page, (a) => a.mode)).toBe('play');
 });
 
+for (const [name, size] of [
+  ['portrait', PHONE],
+  ['landscape', { width: 844, height: 390 }],
+] as const) {
+  test(`cards can be dealt again once, are kept in the collection and listed in the pause, ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    // A save from before there was a collection.
+    await page.addInitScript(() => {
+      localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, runs: [], totals: { runs: 3 }, taught: true });
+    });
+    await start(page, '&mass=14');
+    // Restless ground is worn already, and one card is always the next level of something.
+    const levelUp = (): Promise<void> =>
+      page.evaluate(() => {
+        const { game } = (window as never as { abyss: { game: Dealer } }).abyss;
+        if (game.owned.size === 0) game.wear([['legs', 1]]);
+        for (let k = 0; k < 500 && !game.choice?.some((m) => m.id === 'legs'); k++) game.choice = game.deal();
+        game.hooks.levelUp(game.level);
+      });
+    await levelUp();
+    const cards = page.locator('.copy');
+    await expect(cards).toHaveCount(3);
+    await expect(cards.filter({ hasText: 'Restless ground' })).toContainText('Upgrade to level 2');
+    const kinds = await read(page, (a) => (a.game as unknown as Dealer).choice!.map((m) => m.kind));
+    expect(new Set(kinds).size).toBe(3);
+    const names = await cards.locator('strong').allTextContents();
+
+    const again = page.getByRole('button', { name: /Deal again/ });
+    const box = (await again.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+    // For a moment nothing can be picked, so that nothing is picked by accident.
+    await expect(page.locator('.table')).toHaveJSProperty('inert', false);
+    if (name === 'portrait') await again.tap();
+    else await page.keyboard.press('r');
+    await expect(again).toHaveCount(0);
+    await expect(cards).toHaveCount(3);
+    expect(await cards.locator('strong').allTextContents()).not.toEqual(names);
+    await page.keyboard.press('r');
+    await expect(cards).toHaveCount(3);
+    const picked = (await cards.first().locator('strong').textContent())!;
+    await cards.first().tap();
+    await expect(cards).toHaveCount(0);
+
+    // It stays used for the rest of the run.
+    await levelUp();
+    await expect(cards).toHaveCount(3);
+    await expect(again).toHaveCount(0);
+    await cards.first().tap();
+    await expect(cards).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'Pause' }).tap();
+    const worn = page.locator('.worn');
+    await expect(worn).toContainText('Restless ground');
+    await expect(worn).toContainText('Gulp also throws you forward by');
+    await expect(worn).toContainText(picked);
+    await page.getByRole('button', { name: 'End this run' }).tap();
+    await page.reload();
+    await page.getByRole('button', { name: 'Mutations', exact: true }).tap();
+    await expect(page.locator('.album').first()).toBeVisible();
+    await expect(page.locator('.screen').getByText(picked, { exact: true })).toHaveCount(1);
+    await expect(page.locator('.screen')).toContainText(/[123] of \d\d found/);
+    await page.getByRole('button', { name: 'Back' }).tap();
+    await expect(page.getByRole('button', { name: 'Open up' })).toBeVisible();
+  });
+}
+
 test('tapping a key while the cards come up does not pick one', async ({ page }) => {
   await start(page, '&mass=14');
   await page.evaluate(() => {
@@ -230,7 +307,7 @@ test('tapping a key while the cards come up does not pick one', async ({ page })
       const row = document.querySelector<HTMLElement>('.copies');
       if (!row) return;
       o.disconnect();
-      document.body.dataset['inert'] = String(row.inert);
+      document.body.dataset['inert'] = String(row.closest('[inert]') !== null);
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit1', bubbles: true }));
     }).observe(document.body, { childList: true, subtree: true });
     (window as never as { abyss: Hook }).abyss.game.mass = 60;

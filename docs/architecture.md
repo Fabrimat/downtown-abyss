@@ -100,6 +100,12 @@ What moves is in `boats.ts`. A boat has a course, looks along it a few times per
 
 `birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time.
 
+### Mutations
+
+- `mutations.ts` is the table: name, kind, rarity, one number per level, the line on the card, and optionally `fits`, which looks at a `Situation` and says whether it would do anything here and now. It also deals the cards. Constant numbers such as speed or hunger are folded into `Traits`.
+- `organs.ts` is what they do. `Game` calls it at a few fixed moments (moving, gulping, capturing, swallowing, the end of a chain) and does not know single mutations. When something happens that can be seen or heard it reports `hooks.mutation(id, x, z, r)`.
+- `gaps.ts` holds up to 12 additional openings: a circle, or a line with round ends. An opening is a `HoleShape` like the hole itself, so the solver in `bodies.ts` needs no special case. A body remembers the opening it went into, and the opening stays until everything in it is out of sight.
+
 `rules.ts` holds the formulas for growth, hunger, chains, levels and attention. See [tuning.md](tuning.md).
 
 ## Drawing
@@ -107,7 +113,7 @@ What moves is in `boats.ts`. A boat has a course, looks along it a few times per
 The simulation reports to a `Stage` (chunk added, object moved, object removed) and `render/stage.ts` mirrors that into GPU buffers.
 
 - One `InstancedMesh` per kind of object, all sharing one patched Lambert material. Window grids, night lights, skin tones and the darkening towards the ground are computed in the shader, so there are no textures.
-- One mesh per chunk for the ground. Pavements, lanes, crossings, water and grass are drawn by the shader. The opening is cut out of the ground by discarding pixels, and the shaft below is real geometry.
+- One mesh per chunk for the ground. Pavements, lanes, crossings, water and grass are drawn by the shader. The opening is cut out of the ground by discarding pixels, and the shaft below is real geometry. Additional openings work the same way: `openings.ts` passes them to the shader as a fixed set of uniforms, with a count that skips the loop when there are none, and draws all their shafts in one instanced call. Each lies at the height of the land under it, and is cut out of the sheet of water as well.
 - `drape.ts` cuts the flat drawing of a chunk along the triangles of the land, so all layers stay a fixed distance apart on any slope. That distance is far too small for the depth buffer once the camera is high up, so the shader also moves each layer a fixed step towards the camera, in depth only (`LAYERED` in `materials.ts`). The order is the list `LAYER` in `sim/plan/ground.ts`. Two surfaces that look different must never share a layer where they can overlap: `tests/layers.test.ts` looks for that.
 - Each instance carries the height and slope of the land below it. Buildings on a slope stand on a foundation: the shader pulls their lowest vertices down to the lowest corner of the plot.
 - `relief.ts` keeps the nodes around the camera in a small texture, for what is laid over the ground: decals, the ring, the lip of the shaft and the water.
@@ -121,6 +127,8 @@ People are drawn apart from everything else:
 - `figures.ts` puts everybody into four instanced batches: people, and what goes along with them (dogs, prams, wheelchairs), each once near and once far. The far figure has less than half the triangles, and `detail` in `quality.ts` says at how many pixels per metre it takes over. There is no allocation per frame.
 - `folk.ts` picks the movement from what the simulation says and from how far somebody has really moved since the last picture. The step follows that distance, so feet do not slide, and a change of movement is always blended.
 - `stage.ts` still keeps an instance for each person, which is never drawn. It tells how large people are drawn beside the hole, as for all other kinds.
+
+What is worn shows on the rim: `charms.ts` merges one small model per mutation into at most three meshes, rebuilt only when something is added, and the shader lifts them onto the land. The icons are single paths in `ui/mutations.ts`.
 
 Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, so precision is the same at any distance. The far edge of the loaded city is hidden by fog in the colour of the sky.
 
@@ -138,6 +146,7 @@ The simulation knows nothing about sound. What it announces goes through the hoo
 
 - `cues.ts` is the list of all sounds with their level, importance and limits, what every object is made of, and when each loop is heard.
 - `director.ts` decides what is really played. Every group has a few places, important sounds take the place of unimportant ones, everything gets quieter while a lot is falling in, and music and ambience step back for the big moments. It has no clock and no chance of its own, so it can be tested.
+- `changes.ts` says which of these sounds a mutation makes, at which pitch. Mutations have no recordings of their own.
 - `sound.ts` is the only file that touches Web Audio.
 
 Bites get lower with the size of what goes down. The chain does not change them: it adds quiet notes of its own that fit the music. The music is one piece in five layers of the same length that always run together; size, danger and night only change how loud each layer is.
@@ -156,7 +165,7 @@ The sounds are in three files in `src/audio/packs`, 2.5 MB together. The effects
 
 A new object that can be swallowed gets its material in `OF`, a new area its line in `AIR` in `ears.ts`. For traffic there are already `doors`, `air` (brakes of buses and lorries), `horn`, `toot` and `brake`.
 
-`save.ts` stores settings, best runs, totals and the chosen look in local storage. Every field is checked when it is read; damaged data falls back to defaults field by field.
+`save.ts` stores settings, best runs, totals and the chosen look in local storage. Every field is checked when it is read; damaged data falls back to defaults field by field. The collection of mutations is the list of ids that the permits keep anyway (`feats.mutations`), so it moves to another device with everything else. The collection page skips ids it does not know.
 
 `vite.config.ts` writes a service worker (`sw.template.js`) with the list of files in the build. The list is made from what was built and what is in `public/`, and the build stops if a file in `dist/` is missing from it. On the first visit the worker downloads all of them, sounds included, and stores them only when every one has arrived, so there is never half a copy. After that the only requests are for `sw.js` (or `version.json` where workers are not allowed), to find out whether there is a new version. Files in `assets/` carry their content in their name: an update takes those that have not changed from the old copy.
 

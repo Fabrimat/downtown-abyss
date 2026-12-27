@@ -35,6 +35,7 @@ import type { ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
 import { CH } from '../sim/terrain';
+import type { MutationId } from '../sim/mutations';
 import { signalPhase } from '../sim/signals';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
@@ -43,6 +44,8 @@ import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { QualityLevel } from './quality';
 import { CityStage, Decals, origin } from './stage';
+import { Charms } from './charms';
+import { Openings } from './openings';
 import { Water } from './water';
 
 const REBASE = 1024;
@@ -72,6 +75,43 @@ const SKY: readonly SkyKey[] = [
   { t: 0.92, sky: 0x323a68, sun: 0x9db4ff, sunPower: 1.0, up: 0x8896da, down: 0x524c7c, fill: 1.35 },
   { t: 1, sky: 0xf6cfc0, sun: 0xffc59a, sunPower: 2.1, up: 0xffe3dc, down: 0xb98f8a, fill: 1.35 },
 ];
+
+/**
+ * What is seen when a mutation goes off: the colour of a ring on the ground, what flies up
+ * (0 nothing, 1 clouds, 2 confetti, 3 rubble) and how much the ground shakes.
+ */
+const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 2 | 3, shake: number]>> = {
+  legs: [0xf2703a, 1, 0],
+  jaw: [0xfff6df, 0, 0.12],
+  cone: [0xffffff, 0, 0],
+  horizon: [0xffc93c, 0, 0.25],
+  echo: [0xffe07a, 0, 0],
+  trap: [0xffc93c, 3, 0.15],
+  minefield: [0xe4574c, 3, 0.25],
+  helping: [0xffc93c, 0, 0],
+  green: [0x9be07a, 1, 0],
+  octane: [0xf2703a, 1, 0],
+  rot: [0xd9c4a0, 3, 0.3],
+  fault: [0xb98556, 3, 0.4],
+  acid: [0xa7f04c, 1, 0],
+  owngoal: [0xa7f04c, 2, 0.1],
+  rubber: [0xffc93c, 0, 0.3],
+  licence: [0x5fc3e4, 1, 0.3],
+  breath: [0xb6c94f, 1, 0],
+  tongue: [0xff8fab, 0, 0.1],
+  paperwork: [0xe2f1df, 2, 0],
+  digestion: [0xb8ff8c, 1, 0],
+  finale: [0xffc93c, 2, 0.35],
+  headliner: [0xffc93c, 2, 0],
+  sight: [0x5fc3e4, 2, 0],
+  tremor: [0xd9c4a0, 0, 0.35],
+  hiccups: [0xc6f0ff, 1, 0],
+  eye: [0xffc93c, 2, 0],
+  decoy: [0xb48cff, 1, 0],
+  haven: [0xfff6df, 2, 0],
+  slide: [0xd9c4a0, 3, 0.35],
+  kraken: [0xc4516c, 0, 0.2],
+};
 
 const MAX_PUFFS = 220;
 /** Boxes for open doors, hazard lights and blue lights. */
@@ -124,6 +164,9 @@ export class View {
   /** Rings and targets that can be many times wider than the hole. */
   private readonly wide = new Decals(30, decalMaterial(), 24);
   private readonly water = new Water();
+  private readonly charms = new Charms();
+  private readonly openings = new Openings(shaftMaterial(true));
+  private wake = 0;
   /** Open doors of buses, and the hazard lights of those who had an accident. */
   private readonly doorMesh: InstancedMesh;
   /** Doors of buses, and hazard lights. */
@@ -194,7 +237,7 @@ export class View {
     this.shaft.frustumCulled = bottom.frustumCulled = false;
     this.hole.add(this.shaft);
 
-    this.ring = new Mesh(new RingGeometry(1.08, 1.24, 72).rotateX(-Math.PI / 2), ringMaterial());
+    this.ring = new Mesh(new RingGeometry(1.08, 1.33, 72).rotateX(-Math.PI / 2), ringMaterial());
     this.ring.renderOrder = 3;
     this.ring.frustumCulled = false;
     this.hole.add(this.ring);
@@ -220,7 +263,7 @@ export class View {
       this.eyes.add(eye);
     }
     this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.openings.mesh, this.charms.group);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -561,6 +604,74 @@ export class View {
     this.gape = 1;
   }
 
+  /** A mutation went off at this place, within r. */
+  mutation(id: MutationId, x: number, z: number, r: number): void {
+    const show = SHOWS[id];
+    if (!show || r <= 0) return;
+    const [colour, bits, shake] = show;
+    this.pulse(x, z, r, colour, 0.6);
+    if (shake > 0) this.shake(shake);
+    if (id === 'kraken') return this.splash(x, z, r * 0.8);
+    if (bits === 2) this.confetti(x, z, Math.min(r, 6));
+    else if (bits === 3) this.debris(x, z, Math.min(r, 5), colour, 8);
+    else if (bits === 1) {
+      const n = (this.reducedMotion ? 4 : 10) * this.quality.effects;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * TAU + Math.random();
+        const d = r * (0.5 + Math.random() * 0.4);
+        this.puff(x + Math.cos(a) * d, 0.3, z + Math.sin(a) * d, r * 0.16, colour, Math.cos(a) * r * 0.6, 1.5 + Math.random() * r, Math.sin(a) * r * 0.6, 0.5 + Math.random() * 0.4, -0.5, 1.8);
+      }
+    }
+  }
+
+  /** What a quick, or a slippery, hole leaves behind. */
+  private trail(game: Game, dt: number): void {
+    const { organs, hole: h } = game;
+    this.wake -= dt;
+    if (this.wake > 0 || Math.hypot(h.vx, h.vz) < 1.5) return;
+    const fuel = organs.fuel > 0;
+    const quick = organs.boost > 0 || organs.run > 0.7;
+    const wet = organs.afloat;
+    if (!quick && organs.level.ice === 0 && !(wet && organs.level.glide)) return;
+    this.wake = (this.reducedMotion ? 0.16 : 0.05) / Math.max(0.3, this.quality.effects);
+    const side = (Math.random() - 0.5) * (fuel ? 0.5 : 1.6) * h.r;
+    const x = h.x - organs.dx * h.r * 1.25 - organs.dz * side;
+    const z = h.z - organs.dz * h.r * 1.25 + organs.dx * side;
+    if (fuel) this.puff(x, 0.25, z, h.r * 0.2 + 0.1, Math.random() < 0.4 ? 0xffc93c : 0x8a8292, -organs.dx * 3, 1.2, -organs.dz * 3, 0.45, 0, 1.8);
+    else if (wet) this.puff(x, 0.1, z, h.r * 0.1 + 0.08, 0xf2fbff, -organs.dx * 2, 2 + h.r * 0.3, -organs.dz * 2, 0.5, 9);
+    else if (quick) this.puff(x, 0.15, z, h.r * 0.14 + 0.1, 0xeadfc8, 0, 0.8, 0, 0.5, 0, 2);
+    else this.puff(x, 0.12, z, h.r * 0.07 + 0.05, 0xdff6ff, (Math.random() - 0.5) * 2, 1.6, (Math.random() - 0.5) * 2, 0.4, 6);
+  }
+
+  /** Painted decoys, trapdoors about to open, the way a long throat reaches, and what an eye wants. */
+  private omens(game: Game): void {
+    const { fx, wide } = this;
+    const { organs, hole: h } = game;
+    const { paint, gaze, throat } = organs;
+    if (paint.t > 0) {
+      const i = fx.add(null);
+      if (i >= 0) fx.set(i, paint.x, paint.z, paint.r, paint.r, 0, 1, DECAL.paint, 0, 0, 0, 0, clamp(paint.t * 2, 0, 1));
+    }
+    for (const f of organs.fuses) {
+      if (f.t <= 0) continue;
+      const i = fx.add(null);
+      if (i >= 0) fx.set(i, f.x, f.z, f.r, f.r, 0, 1, DECAL.target, 0, 0.72, 0.55, 1, clamp(f.t / 2, 0, 1));
+    }
+    if (gaze && gaze.state === State.Still) {
+      const i = fx.add(null);
+      const r = Math.max(gaze.reach, 0.6) * 1.15 + 0.3;
+      if (i >= 0) fx.set(i, gaze.x, gaze.z, r, r, 0, 1, DECAL.target, 0, 1, 0.82, 0.25, 0.25);
+    }
+    if (organs.dig && organs.dug > 0) {
+      const i = fx.add(null);
+      if (i >= 0) fx.set(i, h.x, h.z, h.r * 1.5, h.r * 1.5, 0, 1, DECAL.target, 0, 1, 0.55, 0.2, 1 - organs.dug);
+    }
+    if (throat > 0) {
+      const i = wide.add(null);
+      if (i >= 0) wide.set(i, h.x, h.z, throat, throat, organs.dx, organs.dz, DECAL.reach, 0, organs.level.horizon ? 4 : 0.6, h.r / throat, 0, game.gulpTime > 0 ? 0.95 : 0.22);
+    }
+  }
+
   /** Projects a place, y metres above the ground there, to CSS pixels. */
   project(x: number, y: number, z: number, out: { x: number; y: number }): boolean {
     this.v.set(x - origin.x, this.ground(x, z) + y, z - origin.z).project(this.camera);
@@ -638,6 +749,7 @@ export class View {
     const hz = h.z - origin.z;
     shared.uHole.value.set(hx, hz, h.r, h.r * DEPTH);
     shared.uLift.value = this.ground(h.x, h.z);
+    this.openings.sync(game.organs.gaps, this.stage.land, shared.uLift.value, origin.x, origin.z);
     shared.uTime.value = this.clock % 1000;
     // Clouds move with the wind, not with the origin of the scene.
     shared.uAir.value.set((origin.x + this.clock * 3.1) % 90000, (origin.z + this.clock * 1.3) % 90000, game.lens.lift, game.lens.climb);
@@ -716,6 +828,10 @@ export class View {
     this.shaft.scale.set(h.r, h.r * DEPTH, h.r);
     this.ring.position.y = 0.1;
     this.ring.scale.setScalar(h.r * (1 + this.punch * 0.05));
+    this.charms.group.position.copy(this.hole.position);
+    this.charms.group.scale.setScalar(h.r);
+    this.charms.update(game, dt, this.reducedMotion);
+    wallUniforms.uStore.value = game.organs.pantry / 100;
     wallUniforms.uHunger.value += (game.hunger / 100 - wallUniforms.uHunger.value) * damp(8, dt);
     wallUniforms.uPulse.value = Math.max(this.gape, 0.4 + 0.4 * Math.sin(this.clock * 2.2));
 
@@ -1167,6 +1283,8 @@ export class View {
     fx.reset();
     wide.reset();
     this.stage.drawScars(fx, dt);
+    this.trail(game, dt);
+    this.omens(game);
     for (const p of game.crews.patches) {
       if (!p.active) continue;
       const i = fx.add(null);
@@ -1305,7 +1423,7 @@ export class View {
       this.markScore.length = 0;
       const reach = h.r * 2.6 + 6;
       const consider = (o: Obj): void => {
-        const ratio = o.need / (h.r * game.traits.bite);
+        const ratio = o.need / (h.r * game.bite);
         if (ratio < 0.5 || ratio > 1.7) return;
         const d = Math.hypot(o.x - h.x, o.z - h.z) - o.reach;
         if (d > reach) return;
@@ -1345,7 +1463,7 @@ export class View {
       a[n * 4 + 1] = this.ground(o.x, o.z) + Math.min(o.y + o.arch.h * o.sy, h.r * 2 + 6) + size * 1.8 + bob;
       a[n * 4 + 2] = o.z - origin.z;
       a[n * 4 + 3] = size;
-      s[n] = o.need <= h.r * game.traits.bite ? 0 : 1;
+      s[n] = o.need <= h.r * game.bite ? 0 : 1;
       n++;
     }
     this.markGeo.instanceCount = n;

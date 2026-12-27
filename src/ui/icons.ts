@@ -54,6 +54,8 @@ export const CATEGORY_NAME: Record<Category, string> = {
 };
 
 export const ICON = {
+  up: svg('<path d="M12 20V5M5.500 11.500L12 5l6.500 6.500"/>'),
+  again: svg('<path d="M19.500 9A8 8 0 0 0 5 8M4.500 3.500V8.500h5M4.500 15A8 8 0 0 0 19 16M19.500 20.500V15.500h-5"/>'),
   pause: svg('<path d="M8.500 5v14M15.500 5v14"/>'),
   gulp: svg('<path d="M4 8c2 5 5 7 8 7s6-2 8-7M7 11l1 3M12 12.500V16M17 11l-1 3M9 4l3 3 3-3"/>'),
   back: svg('<path d="M14.500 5L7.500 12l7 7"/>'),

@@ -23,7 +23,7 @@ It plays whole runs with a simple automatic player and prints size, hunger, atte
 
 | What | Formula |
 | --- | --- |
-| Drain per second | `1.9 + seconds / 78 + (seconds / 340) ^ 2`, 20% more at night |
+| Drain per second | `1.9 + seconds / 115 + (seconds / 460) ^ 2 + (seconds / 900) ^ 3`, 20% more at night |
 | Food value | `9.5 * (need / radius) ^ 1.7`, at most 30 |
 | Food value of a person | the same formula, but `need` is at least 12% of the radius |
 | Closing time | 6 seconds once hunger is empty |
@@ -36,7 +36,7 @@ The goals of the permits are in `src/permits.ts`. Steps that have been released 
 
 ## Chains
 
-A bite extends the chain for 2.7 seconds. The multiplier is the number of different categories in the chain. Five categories make a square meal: a bonus of 250 points per level, 20 hunger and `6 + 1.8%` extra mass. Crumbs below 9% of the radius neither start nor extend a chain, but people always do.
+A bite extends the chain for 2.7 seconds. The multiplier is the number of different categories in the chain. Five categories make a square meal: a bonus of 250 points per level, 20 hunger and `6 + 1.8%` extra mass, but no more than 6 and a tenth of a level. Crumbs below 9% of the radius neither start nor extend a chain, but people always do.
 
 ## The Department (`src/sim/crews.ts`)
 
@@ -124,7 +124,120 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 ## Mutations (`src/sim/mutations.ts`)
 
-One table with name, text, limit and effect. A new mutation needs a line there and, if it does something new, a field in `Traits` read by `game.ts`.
+The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.
+
+### How cards are dealt
+
+- Three cards of three different kinds. Common ones come up three times as often as rare ones, upgrades 1.6 times as often as something new, and the missing half of a pair 1.8 times as often.
+- Nothing is dealt that would do nothing here and now. `fits` gets a `Situation`: size, time of day, whether the Department is about, how many things of each kind stand around or float, and how much of the land around is water or steep. Relaxed runs never see a card about hunger.
+- When both halves of a pair are worn, what they evolve into is always one of the three cards, as long as it would do something here. The halves keep working.
+- When there is nothing left to grow, the gaps are filled with a treat that works at once: Second dessert, Expense claim or Second opinion.
+- One new deal per run. The cards that were refused do not come back in it.
+
+### The list
+
+Two numbers are the first and the second level. "Early" is a hole up to 3 m, "late" from about 8 m.
+
+| Name | Kind | Rarity | Effect | Drawback | On the hole | Most useful | Evolves with |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Restless ground | Movement | Common | Gulp also throws you forward by 80 / 140% of your width | Gulps no longer hold still | Boots all the way round, dust behind the jump | Everywhere, against mixers and lids | High octane |
+| Black ice | Movement | Common | 20 / 35% faster | Slow to turn and to stop | A rim of ice | Wide streets, late | |
+| Long run-up | Movement | Common | Up to 35 / 55% faster on a straight line | A sharp turn ends it | A rear wing, streaks at full speed | Avenues, crossing districts | |
+| Sea legs | Movement | Common | 40 / 70% faster on water, and boats do not get out of your way | Nothing on land | A rubber duck | Sea, lakes and wide rivers | Seafood platter |
+| Loose jaw | Shape | Common | Stand still: things 15 / 25 / 35% too big fit | You have to stop | Teeth that grow while the jaw drops | One step below the next size of building | Wide grin |
+| Wide grin | Shape | Unusual | A slot 2 / 2.6 times your width takes small things | | The slot itself, across your path | Crowded pavements, rows of parked cars | Loose jaw |
+| Pothole pup | Shape | Rare | One / two small holes follow you and eat | | The small holes themselves | Everywhere | Slippery rim |
+| Loose seam | Shape | Unusual | The street stays open behind you for 3 / 5 seconds | | The open trail behind you | Circling, being followed | Trapdoor |
+| Slippery rim | Shape | Common | Up to 3 / 6 small things a second slide in | | Drops of water | Early, parks and terraces | Pothole pup |
+| Second stomach | Shape | Common | Food eaten while full is kept, up to 20 / 35 / 50 | Not in relaxed runs | A bag with a handle | Late, long ways between meals | |
+| Deep breath | Gulp | Common | One / two gulps in reserve | | A pair of lungs, dots on the button | Dodging, chasing | |
+| Long throat | Gulp | Unusual | Gulp reaches 1.8 / 2.3 times as far ahead | Half as far to the sides | A funnel that points ahead and swells | Avenues, trains, crowds that run | Echo |
+| Echo | Gulp | Unusual | Every gulp comes back once / twice for free | | A gong, rings that repeat | Dense streets | Long throat |
+| Trapdoor | Gulp | Unusual | Gulp leaves a trapdoor, 70 / 100% of your size, open after two seconds | Late by design | A hatch, a mark on the street, then an opening | Traffic, places you circle | Loose seam |
+| Second helping | Gulp | Rare | A gulp that lands something over half your size recharges at once, once / twice in a row | | Knife and fork | One size above the crowd | |
+| People person | Appetite | Unusual | People walk up to you / and count double | More people in every chain, no more variety | A moustache | Squares, stations, by day | Long lunch |
+| Season ticket | Appetite | Unusual | Trains crawl past you, rails count 2 / 3 times | | A conductor's cap | Near a line or a station | |
+| Carbon offset | Appetite | Common | Every 60 / 40 plants take a stamp off your file | Plants feed little | A potted plant | Parks and suburbs | |
+| High octane | Appetite | Common | Every vehicle makes you a third faster for 2.5 / 4.5 seconds | | Two exhaust pipes | Roads, car parks, harbour | Restless ground |
+| Undermining | Appetite | Unusual | Wait 3 / 1.8 seconds under a building up to 40% too big and it falls in | You have to wait | A pickaxe, a ring on the ground that fills up | Any size with buildings around | Rumbling tummy |
+| Crumb lover | Appetite | Common | Street clutter feeds you and keeps chains going as if it were 10 / 13% of your size | No extra growth or points | A broom | Late, when clutter is no longer food | |
+| Seafood platter | Appetite | Unusual | What floats or swims counts 2 / 3 times | Nothing on land | A fish on a plate | Harbours, coast, lakes | Sea legs |
+| Acid lining | Department | Common | Wet cement fizzes away and makes you a third faster for 1.5 / 3 seconds | | A flask of something green | From one stamp | Bad breath |
+| Rubber lip | Department | Unusual | A lid or cork bounces off, every 45 / 25 seconds | | A thick rubber ring | From three stamps | Sticky tongue |
+| Bad breath | Department | Common | Gulp sends the nearest / three nearest mixers home | They were food as well | Garlic | From one stamp | Acid lining |
+| Sticky tongue | Department | Rare | Gulp while the helicopter takes aim and you catch its cable | Waste your gulp and it is gone | A tongue | From three stamps | Rubber lip |
+| Lost paperwork | Department | Common | A square meal takes a stamp off your file, every 60 / 35 seconds | | A pile of forms | Mixed districts | |
+| Offshore account | Department | Unusual | On water your file loses a stamp every 18 / 10 seconds | You have to stay out there | A small island with a briefcase | Coast and lakes, from one stamp | |
+| Long lunch | Chain | Common | A chain that runs out loses one kind every 1.5 / 2.5 seconds | | An alarm clock | Thin suburbs, long ways | People person |
+| Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Third eye |
+| Grand finale | Chain | Unusual | When a chain of 4 / 3 kinds or more ends, what stands around falls in | | Three rockets | Dense districts | |
+| Hot metabolism | Risk | Unusual | You grow 25 / 45% more | Hungry a tenth faster, not in relaxed runs | Flames | Early | |
+| Gluttony | Risk | Unusual | Gulp reaches 60 / 110% further | Costs 6 fullness instead of 3, not in relaxed runs | A burger | Rich districts | |
+| Wanted | Risk | Common | 60 / 120% more points | The Department notices you twice as fast | A poster | With something from the Department kind | |
+| Lean and mean | Risk | Unusual | Below 30 / 45 fullness a quarter faster, everything counts double | You live on the edge, not in relaxed runs | A bone | Late, when hunger bites | |
+| Night shift | Time and place | Common | After dark no person or animal runs and everything counts 30 / 60% more | Nothing by day | An owl | Dealt from the late afternoon on | |
+| Sightseer | Time and place | Common | Arriving in another district makes you 4 / 7% bigger, every 40 seconds | You have to travel | A camera | Where districts meet | |
+| Landslide | Time and place | Common | On a slope, gulp also brings down up to 6 / 12 things from above you | Nothing on flat ground | A mountain with loose rocks | Hills, mountains, towns on a slope | |
+| Rumbling tummy | Oddity | Common | A tremor every 9 / 5 seconds shakes nearby food loose | | Two leaning houses | Dense streets | Undermining |
+| Painted hole | Oddity | Unusual | Gulp paints a hole for 5 / 8 seconds. The Department aims at it, and every load it wastes there gives 9 fullness | A lid on the painting is no helicopter to drag down | A tin of paint, and the painting | From one stamp | |
+| Hiccups | Oddity | Common | Every 8 / 5 seconds a free small gulp | And a jump to one side | Bubbles | Open places | |
+| Third eye | Oddity | Rare | It stares at one thing nearby, which counts 2.5 / 4 times | It picks, not you | An eye that looks at its choice, and a mark there | Everywhere | Dish of the day |
+
+Evolved. These have one level and always need both halves.
+
+| Name | From | Effect | On the hole |
+| --- | --- | --- | --- |
+| The litter | Pothole pup, Slippery rim | Three small holes that run after food by themselves | Three small holes, a paw |
+| Crocodile | Wide grin, Loose jaw | The slot takes things up to 50% of your size | A wider slot, a snapping head |
+| Joyride | Restless ground, High octane | While a vehicle makes you faster, things 25% too big fit in | A steering wheel |
+| Event horizon | Long throat, Echo | Gulp lasts 1.4 seconds and reaches as far to all sides as ahead | A black ball in a ring of light |
+| Minefield | Trapdoor, Loose seam | Three trapdoors around you | Three hatches, a mine |
+| Headliner | People person, Long lunch | Every person makes a chain last a second longer, and 40 in one chain are a square meal | A microphone |
+| Fault line | Undermining, Rumbling tummy | Every tremor makes the buildings around you 25% easier to swallow | Ground that is split in two |
+| Own goal | Acid lining, Bad breath | Cement that fizzes away lands on a mixer and sends it home | A football |
+| Fishing licence | Rubber lip, Sticky tongue | A lid that bounces off leaves its helicopter on your hook | A fish |
+| Restaurant critic | Third eye, Dish of the day | The eye finds the dish of the day, and swallowing that takes a stamp off your file | A star with ribbons |
+| Kraken | Sea legs, Seafood platter | On water gulp reaches twice as far on every side | Eight arms around the rim |
+
+### Keeping them in line
+
+- Extras for what a thing is worth (night, dish, eye, lean, rails, people, seafood) are added up, not multiplied. Multiplied, a hole of 15 m grew without end.
+- The extra mass of a square meal is at most a tenth of the way to the next level, for the same reason.
+- Whatever takes stamps off the file stops at a floor that rises with time, `min(1.6, seconds / 200)`, and does nothing during Operation Cork.
+- The small openings take part in everything: what goes down there feeds the chain, hunger, points and attention like the rest. At most four things a step are pulled in from afar, and 30 places in the solver stay free for the hole itself.
+- Nothing that is pulled in goes faster than 22 m/s plus twice the size of the hole, so that even with every gulp worn it can be seen on its way.
+
+`tests/builds.test.ts` has two slow probes. The first plays whole runs with a player who follows a plan, the second wears one mutation at its highest level and compares it with none:
+
+```sh
+BUILDS=1 SEEDS=1,2,3 npx vitest run tests/builds.test.ts --silent=false
+SINGLES=eye,cone SECONDS=301 npx vitest run tests/builds.test.ts --silent=false
+```
+
+`CARELESS=1` makes the player ignore the Department, which is what defences are for.
+
+Whole runs, mean of the seeds 1 to 6. The last minutes of a run bring the most, so scores at the end differ a lot from seed to seed.
+
+| Plan | Lasts | Radius after 5 min | Score after 5 min | Score at the end | Attention | Minutes hungry |
+| --- | --- | --- | --- | --- | --- | --- |
+| Nothing worn | 561 s | 5.9 m | 0.22 M | 1.1 M | 2.4 | 0.8 |
+| Whatever comes | 1069 s | 6.9 m | 0.37 M | 36 M | 2.8 | 1.5 |
+| Runner | 573 s | 6.1 m | 0.30 M | 2.6 M | 2.6 | 0.6 |
+| Small mouths | 731 s | 5.9 m | 0.24 M | 4.6 M | 2.7 | 0.9 |
+| Gulper | 631 s | 6.9 m | 0.36 M | 4.4 M | 2.6 | 1.1 |
+| Traps and tremors | 622 s | 5.2 m | 0.26 M | 5.1 M | 2.4 | 0.9 |
+| Crowds and night | 1124 s | 7.0 m | 0.38 M | 30 M | 2.7 | 3.3 |
+| Against the Department | 745 s | 6.4 m | 0.33 M | 5.0 M | 2.8 | 1.2 |
+| Lying low | 697 s | 6.6 m | 0.40 M | 4.3 M | 2.7 | 1.1 |
+| Larder | 799 s | 6.5 m | 0.35 M | 8.5 M | 2.5 | 1.4 |
+| Risks | 893 s | 7.2 m | 0.59 M | 18 M | 2.6 | 2.0 |
+| Points | 714 s | 6.8 m | 0.46 M | 7.3 M | 2.9 | 0.8 |
+
+No run went on for more than 33 minutes, and attention stays between two and three stamps whatever is worn. On its own, the strongest mutation (Event horizon) triples the score after five minutes. Defences barely show in these numbers, because the player dodges almost everything. Neither do the ones for water and slopes: in its first five minutes the player meets neither.
+
+### Room for more
+
+A new one needs its line in the table, what it does in `organs.ts`, an icon, a charm and a sound. If it only works in some places, `fits` keeps it off the cards everywhere else, and what that needs to know is a field in `Situation`.
 
 ## The world (`src/sim/plan`)
 

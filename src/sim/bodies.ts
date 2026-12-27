@@ -8,6 +8,7 @@
  * it adds the part of gravity that points downhill to everything that rests on the ground.
  */
 import { clamp, damp, smoothstep } from '../core/math';
+import type { Gap, Gaps } from './gaps';
 import { State, type Obj, type World } from './world';
 
 export interface HoleShape {
@@ -44,6 +45,10 @@ export class Body {
   gx = 0;
   gz = 0;
   rolls = false;
+  /** Another opening that this one is going into, instead of the hole. */
+  home: Gap | null = null;
+  /** Seconds in which it slides toward its opening from any distance. */
+  tow = 0;
 }
 
 export const MAX_BODIES = 110;
@@ -54,8 +59,7 @@ const ROLL_TIME = 5;
 
 export class Bodies {
   readonly list: Body[] = [];
-  /** Extra inward pull on edible bodies, set while gulping. */
-  pull = 1;
+  /** 1 while gulping: edible bodies are pulled in from further away. */
   gulp = 0;
 
   constructor(
@@ -102,13 +106,33 @@ export class Bodies {
     b.age = 0;
     b.caught = -1;
     b.eaten = false;
+    b.home = null;
+    b.tow = 0;
     return b;
+  }
+
+  /** Is anything on its way down through this opening? */
+  busy(g: Gap): boolean {
+    for (const b of this.list) if (b.active && b.home === g && b.caught >= 0 && !b.eaten && b.age < 6) return true;
+    return false;
+  }
+
+  /** An opening has closed. What fell in is gone, the rest is ordinary rubble again. */
+  leave(g: Gap): void {
+    for (const b of this.list) {
+      if (!b.active || b.home !== g) continue;
+      b.home = null;
+      b.caught = -1;
+      if (!b.eaten) continue;
+      b.active = false;
+      this.world.destroy(b.obj);
+    }
   }
 
   /** Makes room: whatever has fallen deepest, and has been counted, is gone a little early. */
   private hurry(): Body | null {
     let deepest: Body | null = null;
-    for (const b of this.list) if (b.eaten && b.py + Math.max(b.hx, b.hy, b.hz) < 0 && (!deepest || b.py < deepest.py)) deepest = b;
+    for (const b of this.list) if (b.eaten && b.py + Math.max(b.hx, b.hy, b.hz) < -0.4 && (!deepest || b.py < deepest.py)) deepest = b;
     if (deepest) {
       deepest.active = false;
       this.world.destroy(deepest.obj);
@@ -116,10 +140,13 @@ export class Bodies {
     return deepest;
   }
 
-  step(dt: number, hole: HoleShape, bite: number): void {
+  step(dt: number, main: HoleShape, bite: number, gaps?: Gaps): void {
     const sub = dt > 0.018 ? 2 : 1;
     for (const b of this.list) {
       if (!b.active) continue;
+      // Whatever rolls under it, the hole comes first.
+      if (b.home && b.caught < 0 && Math.hypot(b.px - main.x, b.pz - main.z) < main.r) b.home = null;
+      const hole = b.home && gaps ? gaps.at(b.home, b.px, b.pz) : main;
       const { land } = this.world;
       land.slope(b.px, b.pz);
       b.gx = land.gx;
@@ -127,7 +154,7 @@ export class Bodies {
       b.rolls = b.obj.arch.round && b.caught < 0 && b.gx * b.gx + b.gz * b.gz > ROLL * ROLL;
       // Whatever stood upright settles onto the slope, or into the shaft, as it falls over.
       b.obj.lean = Math.min(1, b.obj.lean + dt * 1.8);
-      for (let k = 0; k < sub; k++) this.integrate(b, dt / sub, hole, bite);
+      for (let k = 0; k < sub; k++) this.integrate(b, dt / sub, hole, b.home ? 1 : bite);
       this.finish(b, hole);
     }
   }
@@ -144,6 +171,7 @@ export class Bodies {
   private integrate(b: Body, dt: number, hole: HoleShape, bite: number): void {
     const o = b.obj;
     const R = hole.r;
+    const gulp = b.home ? 0 : this.gulp;
     b.age += dt;
 
     let dx = hole.x - b.px;
@@ -159,6 +187,11 @@ export class Bodies {
       const lean = 2.6 / (1 + b.hy * 0.12);
       b.wx += dz * inward * lean;
       b.wz -= dx * inward * lean;
+    }
+    // The hole was thrown away from under it before it could fall: it can only slide after it.
+    if (b.caught >= 0 && b.py > 0 && dist > R * 1.35) {
+      b.caught = -1;
+      b.tow = 0.6;
     }
     const g = 15 + 1.7 * R;
     b.vy -= g * (b.caught >= 0 ? 1.35 : 1) * dt;
@@ -182,14 +215,23 @@ export class Bodies {
         // The hole moves quickly: whatever it caught travels with it.
         b.caught += dt;
         const k = damp(11, dt);
-        b.vx += (hole.vx + dx * 2.6 - b.vx) * k;
-        b.vz += (hole.vz + dz * 2.6 - b.vz) * k;
+        const pull = Math.min(2.6, 40 * inward);
+        b.vx += (hole.vx + dx * pull - b.vx) * k;
+        b.vz += (hole.vz + dz * pull - b.vz) * k;
       } else {
-        const range = R * (1.05 + 0.18 * this.pull) + this.gulp * (R * 1.5 + 4);
-        if (dist < range + Math.min(o.reach, R) * 0.5) {
-          const a = (5 + R * 1.6) * this.pull + this.gulp * (26 + R * 3);
+        b.tow -= dt;
+        const range = R * 1.23 + gulp * (R * 1.5 + 4);
+        if (b.tow > 0 || dist < range + Math.min(o.reach, R) * 0.5) {
+          const a = 5 + R * 1.6 + (b.tow > 0 ? 1 : gulp) * (26 + R * 3);
           b.vx += dx * inward * a * dt;
           b.vz += dz * inward * a * dt;
+          // However far away it comes from, it can be seen coming.
+          const v = Math.hypot(b.vx, b.vz);
+          const top = (b.tow > 0 ? 22 : 60) + R * 2;
+          if (v > top) {
+            b.vx *= top / v;
+            b.vz *= top / v;
+          }
         }
       }
     }
@@ -244,7 +286,7 @@ export class Bodies {
           b.wz += rx * j * b.invI;
           const slip = Math.hypot(cvx, cvz);
           if (slip > 0.001) {
-            const grip = b.rolls || (edible && this.gulp > 0) ? 0.08 : 0.55;
+            const grip = b.rolls || (edible && (gulp > 0 || b.tow > 0)) ? 0.08 : 0.55;
             const f = Math.min(grip * j, slip / (1 + (ry * ry + arm) * b.invI)) / slip;
             const fx = -cvx * f;
             const fz = -cvz * f;
@@ -315,7 +357,8 @@ export class Bodies {
     dist = Math.hypot(dx, dz);
     // The ground closes behind the hole: whatever is already below stays inside.
     if (b.py < -0.1 && dist > R * 0.9) {
-      const over = clamp(dist - R * 0.9, 0, R);
+      // Quickly, but not in one leap: the hole may have been thrown far away, or the opening may be another one now.
+      const over = clamp(dist - R * 0.9, 0, 30 * dt);
       b.px += (dx / dist) * over;
       b.pz += (dz / dist) * over;
     }

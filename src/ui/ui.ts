@@ -8,10 +8,11 @@ import { distanceText, heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG, type Airlift } from '../sim/airlift';
 import type { Game } from '../sim/game';
 import { ZOOM } from '../sim/lens';
-import type { Mutation } from '../sim/mutations';
+import { KINDS, MUTATIONS, mutationName, type Mutation } from '../sim/mutations';
 import { el, icon, onPress, type Child } from './dom';
 import { CATEGORY_ICON, CATEGORY_NAME, ICON } from './icons';
 import { lettering } from './lettering';
+import { KIND_NAME, rarity, sticker } from './mutations';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
 import { BUILD_LABEL, type Found } from '../update';
 import { LEVEL_TEXT, tip } from './texts';
@@ -26,6 +27,8 @@ export interface Actions {
   /** Opens the case file and stops the run. */
   department(): void;
   choose(m: Mutation): void;
+  /** Deals other cards. */
+  reroll(): void;
   settings(s: Settings): void;
   look(id: string): void;
   click(): void;
@@ -178,6 +181,9 @@ export class Ui {
   private readonly tugTime = el('i');
   private readonly heave = el('div', 'heave', el('i'), el('i'), el('i'));
   private readonly stamps: HTMLElement[] = [];
+  /** Gulps in reserve, and the dish of the day. */
+  private readonly spare = el('b', 'spare');
+  private readonly today = el('div', 'today');
   private readonly gulpButton: HTMLButtonElement;
   private readonly stick = el('div', 'stick', el('i'));
   private readonly arrow = el('div', 'arrow', el('i'));
@@ -221,7 +227,8 @@ export class Ui {
     pause.setAttribute('aria-label', 'Pause');
     onPress(pause, () => this.actions.pause());
 
-    this.gulpButton = el('button', 'round gulp', icon(ICON.gulp), el('span', 'gulp-label', 'Gulp'));
+    this.gulpButton = el('button', 'round gulp', icon(ICON.gulp), el('span', 'gulp-label', 'Gulp'), this.spare);
+    this.spare.hidden = this.today.hidden = true;
     this.gulpButton.type = 'button';
     this.gulpButton.tabIndex = -1;
     this.gulpButton.addEventListener('pointerdown', (e) => {
@@ -286,7 +293,7 @@ export class Ui {
       this.tug,
       this.heave,
       this.arrow,
-      el('div', 'bottom', this.file, el('div', 'hands', this.course, map, this.gulpButton)),
+      el('div', 'bottom', el('div', 'desk', this.today, this.file), el('div', 'hands', this.course, map, this.gulpButton)),
       this.flag,
     );
     for (let k = 0; k < POPS; k++) {
@@ -370,7 +377,7 @@ export class Ui {
     this.diet.classList.toggle('on', on);
     if (on) {
       this.set(this.multiplier, 'mult', `x${chain.multiplier}`);
-      this.style(this.chainFill, 'chain', 'transform', `scaleX(${Math.max(0, chain.timer / (2.7 * g.traits.chain)).toFixed(2)})`);
+      this.style(this.chainFill, 'chain', 'transform', `scaleX(${Math.max(0, chain.timer / chain.span).toFixed(2)})`);
     }
     CATEGORIES.forEach((c, i) => this.plates[i]!.classList.toggle('full', chain.has(c)));
     const level = g.attentionLevel;
@@ -382,6 +389,18 @@ export class Ui {
     const ready = g.gulpWait <= 0;
     this.gulpButton.classList.toggle('ready', ready);
     this.style(this.gulpButton, 'gulp', '--wait', (g.gulpWait / g.gulpCooldown).toFixed(2));
+
+    const { spare, dish } = g.organs;
+    if (this.shown['spare'] !== String(spare)) {
+      this.set(this.spare, 'spare', String(spare));
+      this.spare.hidden = spare === 0;
+      this.gulpButton.setAttribute('aria-label', spare > 0 ? `Gulp, ${spare} in reserve` : 'Gulp');
+    }
+    if (this.shown['dish'] !== String(dish)) {
+      this.shown['dish'] = String(dish);
+      this.today.hidden = dish === null;
+      if (dish) this.today.replaceChildren(icon(CATEGORY_ICON[dish]), el('span', '', `Today: ${CATEGORY_NAME[dish].toLowerCase()}`));
+    }
 
     const closing = g.hunger <= 0 && !g.over;
     this.alarm.classList.toggle('on', closing);
@@ -699,6 +718,7 @@ export class Ui {
           'div',
           'links',
           this.button('Permits', 'link', () => this.permits(() => this.title())),
+          this.button('Mutations', 'link', () => this.collection()),
           this.button('Looks', 'link', () => this.looks()),
           this.button('Records', 'link', () => this.records()),
           this.button('Settings', 'link', () => this.settings(() => this.title())),
@@ -1068,8 +1088,15 @@ export class Ui {
     return lines;
   }
 
-  paused(): void {
+  /** `worn` holds the level of every active mutation. */
+  paused(worn: ReadonlyMap<string, number>): void {
     const again = (): void => this.actions.resume();
+    const active = MUTATIONS.filter((m) => worn.has(m.id))
+      .sort((a, b) => b.tier - a.tier)
+      .map((m) => {
+        const n = worn.get(m.id)!;
+        return el('li', '', sticker(m), el('div', '', el('strong', '', m.name), m.max > 1 ? el('small', '', n === m.max ? 'highest level' : `level ${n} of ${m.max}`) : null, el('p', '', m.effect(n))));
+      });
     this.open(
       'dialog',
       again,
@@ -1082,7 +1109,9 @@ export class Ui {
         this.button('Keep eating', 'primary', again, true),
         this.actions.updateReady() ? el('p', 'aside', 'A new version is ready. Switching ends this run and files its score.') : null,
         this.actions.updateReady() ? this.button('Switch to the new version', 'link', () => this.actions.update()) : null,
-        el('div', 'links', this.button('Permits', 'link', () => this.permits(() => this.paused())), this.button('Settings', 'link', () => this.settings(() => this.paused())), this.button('End this run', 'link', () => this.actions.quit())),
+        el('div', 'links', this.button('Permits', 'link', () => this.permits(() => this.paused(worn))), this.button('Settings', 'link', () => this.settings(() => this.paused(worn))), this.button('End this run', 'link', () => this.actions.quit())),
+        active.length > 0 ? el('h3', '', 'What you have become') : null,
+        active.length > 0 ? el('ul', 'worn', ...active) : null,
       ),
     );
   }
@@ -1102,23 +1131,61 @@ export class Ui {
   }
 
   /** The three carbon copies: pick a mutation. */
-  choose(level: number, cards: readonly Mutation[], owned: ReadonlyMap<string, number>, gift = false): void {
+  choose(g: Game): void {
     const row = el('div', 'copies');
-    cards.forEach((m, i) => {
-      const have = owned.get(m.id) ?? 0;
-      const dots = el('span', 'step', m.max === 1 ? 'One only' : `${have + 1} of ${m.max}`);
-      const b = el('button', `copy c${i}`, el('strong', '', m.name), el('span', 'effect', m.effect), el('em', '', m.remark), dots);
+    g.choice!.forEach((m, i) => {
+      const have = g.owned.get(m.id) ?? 0;
+      const evolved = m.from !== null;
+      const step = m.treat ? 'Right now' : have > 0 ? `Upgrade to level ${have + 1}` : evolved ? null : this.save.feats.mutations.includes(m.id) ? null : 'New to you';
+      const b = el(
+        'button',
+        `copy c${i}${evolved ? ' evolved' : ''}`,
+        sticker(m),
+        el('strong', '', m.name),
+        el('span', 'about', el('span', '', KIND_NAME[m.kind]), rarity(m)),
+        el('span', 'effect', m.effect(have + 1)),
+        el('em', '', m.from ? `${mutationName(m.from[0])} and ${mutationName(m.from[1])} have grown together.` : m.remark),
+        step ? el('span', `step${have > 0 ? ' up' : ''}`, have > 0 ? icon(ICON.up) : null, step) : null,
+      );
       b.type = 'button';
       b.addEventListener('click', () => this.actions.choose(m));
       row.append(b);
     });
+    const again = el('button', 'again', icon(ICON.again), el('span', '', g.rerolls > 1 ? `Deal again (${g.rerolls} left)` : 'Deal again'), el('small', '', 'Once a run'));
+    again.type = 'button';
+    again.addEventListener('click', () => this.actions.reroll());
     // A thumb that was steering, or a key that was being tapped, must not pick a card by accident.
-    row.inert = true;
-    this.open('mutate', null, el('div', 'mutate-head', el('h2', '', lettering(`You are changing`, { weight: 1.2 })), el('p', '', gift ? 'The Department left these behind. Pick one' : `Level ${level}. Pick one`)), row);
+    const table = el('div', 'table', row, g.rerolls > 0 ? again : null);
+    table.inert = true;
+    this.open('mutate', null, el('div', 'mutate-head', el('h2', '', lettering('You are changing', { weight: 1.2 })), el('p', '', g.gifted ? 'The Department left these behind. Pick one' : `Level ${g.level}. Pick one`)), table);
     window.setTimeout(() => {
-      row.inert = false;
-      if (this.keyboard && row.isConnected) row.querySelector('button')?.focus({ preventScroll: true });
+      table.inert = false;
+      if (this.keyboard && table.isConnected) table.querySelector('button')?.focus({ preventScroll: true });
     }, FRESH);
+  }
+
+  /** Every mutation there is: what it does if it has been worn once, and a hint if not. */
+  private collection(): void {
+    const back = (): void => this.title();
+    const found = new Set(this.save.feats.mutations);
+    const sheet: Child[] = [];
+    const page = (title: string, list: readonly Mutation[]): void => {
+      if (list.length === 0) return;
+      const rows = list.map((m) => {
+        const known = found.has(m.id);
+        // The halves of an evolved one are named once they have been worn themselves.
+        const halves = m.from?.map((k) => (found.has(k) ? mutationName(k) : 'something else'));
+        const from = halves ? `${halves[0]![0]!.toUpperCase()}${halves[0]!.slice(1)}, with ${halves[1]}` : '';
+        const line = known ? m.effect(1) : (halves ? (halves.every((h) => h === 'something else') ? 'Two others, grown together' : from) : m.remark);
+        return el('li', known ? '' : 'hidden-one', sticker(m, known), el('div', '', el('strong', '', known ? m.name : 'Not seen yet'), rarity(m), el('p', '', line), known && m.max > 1 ? el('small', '', `Up to level ${m.max}: ${m.effect(m.max)}`) : null, known && from ? el('small', '', from) : null));
+      });
+      sheet.push(el('h3', '', title), el('ul', 'album', ...rows));
+    };
+    for (const k of KINDS) page(KIND_NAME[k], MUTATIONS.filter((m) => m.kind === k && !m.from));
+    page('Evolved', MUTATIONS.filter((m) => m.from));
+    const n = MUTATIONS.filter((m) => found.has(m.id)).length;
+    const head = el('p', 'aside', n === 0 ? 'Nothing yet. Every mutation you pick in a run is pressed and kept here.' : n === MUTATIONS.length ? `All ${n} of them. The Department would like a copy.` : `${n} of ${MUTATIONS.length} found. For the others, this is all the Department has on file.`);
+    this.open('sheet collection', back, this.header('Mutations', back), head, ...sheet);
   }
 
   over(i: OverInfo): void {
@@ -1169,6 +1236,7 @@ export class Ui {
       if (e.code === 'Enter' || e.code === 'Space') e.preventDefault();
       return;
     }
+    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again')?.click();
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (n >= 0) cards[n]?.click();
     const at = [...cards].indexOf(document.activeElement as HTMLButtonElement);

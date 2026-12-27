@@ -10,17 +10,33 @@ export class Autoplayer {
   private tz = 0;
   private wait = 0;
   private wander = 0;
+  /** What it is heading for, how long it has been waiting over it, and what it has given up on. */
+  private goal: Obj | null = null;
+  private patience = 0;
+  private spurned: Obj | null = null;
+  /** Walks into cement and lids like somebody who is busy eating. */
+  careless = false;
 
   constructor(
     private readonly game: Game,
     /** Prefer to travel this way when nothing tasty is around. */
     private readonly heading = 0.7,
+    /** Mutations it would like to have, most wanted first. */
+    private readonly build: readonly string[] = [],
   ) {}
+
+  private pick(): void {
+    const g = this.game;
+    const rank = (id: string): number => (this.build.includes(id) ? this.build.indexOf(id) : 99);
+    let cards = g.choice!;
+    if (this.build.length > 0 && cards.every((m) => rank(m.id) === 99) && g.reroll()) cards = g.choice!;
+    g.choose(cards.reduce((a, b) => (rank(b.id) < rank(a.id) ? b : a)));
+  }
 
   update(dt: number): void {
     const g = this.game;
     if (g.choice) {
-      g.choose(g.choice[0]!);
+      this.pick();
       return;
     }
     this.wait -= dt;
@@ -40,7 +56,7 @@ export class Autoplayer {
     dz /= d;
     // Sidestep wet cement and falling lids.
     for (const p of g.crews.patches) {
-      if (!p.active) continue;
+      if (!p.active || this.careless) continue;
       const px = g.hole.x - p.x;
       const pz = g.hole.z - p.z;
       const q = Math.hypot(px, pz);
@@ -56,7 +72,7 @@ export class Autoplayer {
     } else if (lid.phase === 'rest') {
       dx = lid.hx - g.hole.x;
       dz = lid.hz - g.hole.z;
-    } else if (lid.phase === 'aim' || lid.phase === 'fall') {
+    } else if ((lid.phase === 'aim' || lid.phase === 'fall') && !(this.careless && Math.floor(g.time / 8) % 2)) {
       const px = g.hole.x - g.crews.lid.x;
       const pz = g.hole.z - g.crews.lid.z;
       const q = Math.hypot(px, pz) + 0.1;
@@ -66,7 +82,17 @@ export class Autoplayer {
     const n = Math.hypot(dx, dz) || 1;
     this.ix = dx / n;
     this.iz = dz / n;
-    if (g.gulpWait <= 0 && g.hunger > 25) g.gulp();
+    // Waiting over something large until the jaw drops or the ground gives in.
+    const { goal } = this;
+    if (goal && lid.phase === 'idle' && goal.need > g.hole.r && Math.hypot(goal.x - g.hole.x, goal.z - g.hole.z) < g.hole.r * 0.5) {
+      this.ix = this.iz = 0;
+      this.patience += dt;
+      if (this.patience > 4.5) this.spurned = goal;
+    } else this.patience = 0;
+    // A sticky tongue is worth waiting for.
+    const { level, spare } = g.organs;
+    if (level.tongue && heli.active && !heli.big && lid.phase === 'idle' && heli.cooldown < 3) return;
+    if (g.gulpTime <= 0 && (g.gulpWait <= 0 || (spare > 0 && spare === level.lungs)) && g.hunger > 16 + g.organs.gulpCost * 3) g.gulp();
   }
 
   private look(): void {
@@ -76,12 +102,17 @@ export class Autoplayer {
     this.wander += 0.02;
     this.tx = h.x + Math.cos(this.heading + Math.sin(this.wander)) * 40;
     this.tz = h.z + Math.sin(this.heading + Math.sin(this.wander)) * 40;
+    this.goal = null;
+    const { level, gaze, dish } = g.organs;
+    const jaw = 1 + level.jaw * 0.1;
     const consider = (o: Obj): void => {
-      if (o.need > h.r * g.traits.bite * 0.98) return;
+      const large = o.need > h.r * 0.98;
+      if (large && (o === this.spurned || o.need > h.r * (level.rot && o.arch.cat === 'buildings' ? 1.38 : jaw * 0.98))) return;
       const d = Math.hypot(o.x - h.x, o.z - h.z);
-      const v = o.need ** 1.6 / (d + h.r * 1.5 + 2);
+      const v = (o.need ** 1.6 / (d + h.r * 1.5 + 2)) * (large ? 0.4 : 1) * (o === gaze ? 4 : 1) * (o.arch.cat === dish ? 2 : 1);
       if (v > best) {
         best = v;
+        this.goal = o;
         this.tx = o.x;
         this.tz = o.z;
       }
