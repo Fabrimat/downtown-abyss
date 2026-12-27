@@ -61,6 +61,10 @@ function trouble(small: boolean): string[] {
     // The hole is flatter than wide, seen from the side.
     if (at.x + wide > b.left && at.x - wide < b.right && at.y + wide * 0.8 > b.top && at.y - wide * 0.8 < b.bottom) out.push(`on the hole: ${name}`);
   }
+  const buttons = [...document.querySelectorAll('.title .dossier, .title .logo')].map((e) => ({ name: e.textContent, b: e.getBoundingClientRect() }));
+  buttons.forEach(({ name, b }, i) => {
+    for (const o of buttons.slice(i + 1)) if (b.left < o.b.right && b.right > o.b.left && b.top < o.b.bottom && b.bottom > o.b.top) out.push(`${name} lies on ${o.name}`);
+  });
   const go = document.querySelector('.title .primary')!.getBoundingClientRect();
   if (go.bottom > innerHeight || go.top < 0) out.push('the way in is out of sight');
   for (const e of document.querySelectorAll('.title .mode, .title .left')) {
