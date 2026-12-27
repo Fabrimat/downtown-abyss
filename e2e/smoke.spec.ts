@@ -374,7 +374,7 @@ test('the mode is chosen before a run and remembered, has no trace of hunger wit
   // The other list has not heard of it.
   await expect(line('hungry')).not.toContainText(like('title.best'));
   await page.getByRole('button', { name: t('page.records') }).tap();
-  await expect(page.getByRole('heading', { name: t('mode.sated') })).toBeVisible();
+  await expect(page.getByRole('tab', { name: t('mode.sated'), selected: true })).toBeVisible();
   await expect(page.locator('.records li')).toHaveCount(1);
 });
 
