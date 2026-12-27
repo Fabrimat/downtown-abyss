@@ -204,7 +204,9 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await look('map');
       await page.touchscreen.tap(width * 0.3, height * 0.3);
       await look('map-course');
-      await page.locator('.map-key').tap();
+      // The legend opens under the finger. On a slow machine the tap is then never reported back, and the test waits for ever.
+      await page.locator('.map-key').dispatchEvent('click');
+      await expect(page.locator('.map-legend')).toBeVisible();
       await look('legend');
       await page.locator('.map-legend .round').tap();
       await page.locator('.map-go').tap();
