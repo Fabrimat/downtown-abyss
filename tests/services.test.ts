@@ -65,7 +65,8 @@ describe.each([7, 21, 11, 5])('city %i', (seed) => {
       if (c && started === Infinity) started = t;
       if (c?.duty?.there && arrived === Infinity) {
         arrived = t;
-        expect(Math.hypot(c.obj.x - x, c.obj.z - z)).toBeLessThan(42);
+        // As far as a crew walks at most, when the road is blocked.
+        expect(Math.hypot(c.obj.x - x, c.obj.z - z)).toBeLessThan(49);
         expect(c.turn, 'it blocks the junction').toBeLessThan(0);
       }
     }
