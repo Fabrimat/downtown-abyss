@@ -292,6 +292,61 @@ test('who goes aboard when nobody looks any more is not lost', { timeout: 120_00
   expect(boarding.movers.filter((m) => m.on)).toEqual([]);
 });
 
+/** Runs the whole game, with the hole kept in its place, until something is true. */
+function play(game: Game, seconds: number, until: () => unknown = () => false): boolean {
+  const { x, z } = game.hole;
+  for (let t = 0; t < seconds; t += STEP) {
+    game.hole.x = x;
+    game.hole.z = z;
+    game.update(STEP, 0, 0);
+    if (until()) return true;
+  }
+  return false;
+}
+
+test.each(['behind it', 'in front of it'])('a car that stops for one from the ferry, %s, does not block it for ever', { timeout: 120_000 }, (where) => {
+  const { game } = open(1, 20, 30, 45, 1);
+  game.world.hidden = () => false;
+  const { movers } = game.ferries.boarding;
+  const cars = (): Mover[] => movers.filter((m) => m.exit && !m.walks);
+  expect(play(game, 90, () => cars().some((m) => !m.ship && m.rest < 25))).toBe(true);
+  const m = cars().sort((p, q) => p.rest - q.rest)[0]!;
+  const o = m.obj;
+  const { traffic } = game;
+  // Somebody who has broken down there, and does not move at all.
+  const other = traffic.cars.find((c) => !c.active)!;
+  const e = m.exit!;
+  const obj = game.world.spawn(ARCH.car, o.x, o.z, 0, 1, 1, 1, 0xffffff, State.Driven);
+  expect(traffic.join(obj, { ...e, s: e.s + 60 }, 0) || traffic.cars.some((c) => c.active)).toBe(true);
+  const c = traffic.cars.find((k) => k.active && k.obj === obj) ?? other;
+  const drive = traffic as unknown as { drive(c: unknown, dt: number, env: unknown): void };
+  const usual = drive.drive.bind(traffic);
+  const yaw = Math.atan2(m.vx, m.vz);
+  const off = where === 'behind it' ? -5.2 : 7;
+  const at = [o.x + Math.sin(yaw) * off, o.z + Math.cos(yaw) * off] as const;
+  drive.drive = (k, dt, env) => {
+    if (k !== c) return usual(k, dt, env);
+    [obj.x, obj.z] = at;
+    obj.setYaw(yaw);
+    cover(obj, c.box);
+  };
+  expect(play(game, 100, () => cars().length === 0)).toBe(true);
+  expect(depth(cover(o, new Box()), cover(obj, new Box()))).toBeLessThan(0.05);
+});
+
+test('when the ship is eaten nobody who wanted to go ashore is left on it', { timeout: 120_000 }, () => {
+  const { game, ship } = open(2, 20, 30, 45, 1);
+  const { movers } = game.ferries.boarding;
+  expect(play(game, 90, () => movers.filter((m) => m.exit && m.ship).length > 3)).toBe(true);
+  const all = movers.filter((m) => m.exit && m.ship);
+  const s = ship();
+  game.world.destroy(s.obj!);
+  game.ferries.lose(s);
+  play(game, 6);
+  expect(movers.filter((m) => m.ship)).toEqual([]);
+  for (const m of all) if (m.obj.state !== State.Gone) expect(m.obj.y).toBeLessThan(0.6);
+});
+
 test('a run that is saved while they go aboard has lost nobody', { timeout: 120_000 }, () => {
   const { game, b } = open(2, 45, 30, 45, 1);
   const before = waiting(game, b).length;

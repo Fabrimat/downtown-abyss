@@ -266,8 +266,8 @@ vec3 seasonTint(int part, vec3 tint, float own){
   float facet = fract(sin(dot(normal, vec3(12.99, 78.23, 37.72))) * 43.75);
   vec3 leaf = tint;
   if (part == 8) leaf = vec3(1.);
-  // The step keeps the first four of a stack apart, whatever its number.
-  else if (part >= ${BOXED}) leaf = boxColour(floor(fract(own * 7.7 + float(part - ${BOXED}) * .39) * 8.));
+  // Three colours further for each of them, so that all eight are different.
+  else if (part >= ${BOXED}) leaf = boxColour(floor(fract(own * 7.7 + float(part - ${BOXED}) * .375) * 8.));
   // Out of season flowers and lily pads are dry and brown, but still there to be eaten.
   else if (part == 6) leaf = mix(vec3(.33, .23, .13) * (.8 + .4 * facet), tint, uMood.x);
   else if (part == 3 || part == 5 || part == 7) {

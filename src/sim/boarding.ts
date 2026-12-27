@@ -57,6 +57,8 @@ const ROAD = -70;
 /** How many come ashore, at least and at most, and what they drive. */
 const CARS = [2, 4] as const;
 const FEW = [3, 6] as const;
+/** Seconds that one of their cars waits for the traffic at the end of the road. */
+const PATIENCE = 15;
 const DRIVEN = ['car', 'car', 'sedan', 'van'] as const;
 const PAINT = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99] as const;
 
@@ -69,8 +71,9 @@ export class Mover implements Guest {
   v = 0;
   vx = 0;
   vz = 0;
-  /** Only for those who come ashore. */
+  /** Only for those who come ashore: where they go on, and how many seconds something has been in their way. */
   exit: Exit | null = null;
+  waited = 0;
   /** Metres it still has to go, and where it waits until it is let on. */
   rest: number;
   /** Has it been let on? */
@@ -140,6 +143,7 @@ export class Boarding {
   private readonly at = { u: 0, w: 0, du: 0, dw: 0 };
   private readonly own = new Box();
   private readonly other = new Box();
+  private readonly others: Box[] = [];
 
   constructor(
     private readonly world: World,
@@ -228,16 +232,18 @@ export class Boarding {
     const end = place(b, ROAD, 0);
     const entry = traffic.entry(end.x, end.z, ARCH.van.d);
     if (!entry) return;
-    const crowd = (side: number): boolean => found.some(([o, , w]) => o.arch.cat === 'people' && w * side > 0) || this.movers.some((m) => m.berth === b && m.walks && (m.obj.z - b.z) * b.dx * side > (m.obj.x - b.x) * b.dz * side);
+    const crowd = (side: number): boolean => found.some(([o, , w]) => o.arch.cat === 'people' && o.act !== Act.Sit && w * side > LINE) || this.movers.some((m) => m.berth === b && m.walks && (m.obj.z - b.z) * b.dx * side > (m.obj.x - b.x) * b.dz * side);
     const first = luck & 1 ? 1 : -1;
     const at = (x: number, z: number): [number, number] => [(x - b.x) * b.dx + (z - b.z) * b.dz, (z - b.z) * b.dx - (x - b.x) * b.dz];
+    let [cars, folk] = [false, false];
     for (const side of [first, -first]) {
       if (crowd(side)) continue;
       const [tx, tz, dx, dz] = traffic.lane(entry, ARCH.van.w);
       const [tu, tw] = at(tx, tz);
       const [bu, bw] = at(tx - dx * 9, tz - dz * 9);
       const way = round([INSIDE + 5, side * LANE, TURN, side * LANE, TURN, side * PAST, Math.max(ROAD + 5, bu + 3), side * PAST, bu, bw, tu, tw], 3.6);
-      if (this.free(b, way, 1.1)) {
+      if (!cars && this.free(b, way, 1.1)) {
+        cars = true;
         const n = CARS[0] + ((luck >>> 3) % (CARS[1] - CARS[0] + 1));
         let deep = 0;
         for (let k = 0; k < n; k++) {
@@ -251,13 +257,14 @@ export class Boarding {
         }
       }
       // There may be a lamp or a bench on the pavement: then a little further on.
-      for (let s0 = entry.s - 8; s0 < entry.s + 6; s0 += 2) {
+      for (let s0 = entry.s - 8; !folk && s0 < entry.s + 6; s0 += 2) {
         const [px, pz] = ride(entry.line, entry.dir, s0, walkAt(entry.line));
         const [qx, qz] = ride(entry.line, entry.dir, s0, -walkAt(entry.line));
         const right = at(px, pz)[1] * side > at(qx, qz)[1] * side;
         const [ku, kw] = right ? at(px, pz) : at(qx, qz);
         const path = [INSIDE + 1, side * EDGE, SPAN - 0.6, side * EDGE, SPAN - 0.6, side * LINE, ROAD + 7, side * LINE, ku, kw];
         if (!this.free(b, path, 0.32)) continue;
+        folk = true;
         const n = FEW[0] + ((luck >>> 9) % (FEW[1] - FEW[0] + 1));
         for (let k = 0; k < n; k++) {
           const o = world.spawn(ARCH.person, b.x, b.z, 0, 1, 0.9 + 0.03 * k, 1, CLOTHES[(luck >>> (k * 3)) % CLOTHES.length]!, State.Driven);
@@ -266,9 +273,7 @@ export class Boarding {
           o.lean = 0;
           this.ashore(s, b, o, 4, [INSIDE + 1 + k * 1.3, ...path.slice(1)], 1.1, { ...entry, s: s0, side: right ? entry.dir : -entry.dir });
         }
-        break;
       }
-      return;
     }
   }
 
@@ -356,7 +361,16 @@ export class Boarding {
     const { at } = this;
     this.spot(m);
     const ahead = place(m.berth, at.u + at.du * (m.long / 2 + 2), at.w + at.dw * (m.long / 2 + 2));
-    const held = Math.hypot(ahead.x - env.x, ahead.z - env.z) < env.r + 2.5 || (m.exit ? this.yields(m) : !m.walks && this.close(m, k));
+    const barred = m.exit ? this.yields(m) : !m.walks && this.close(m, k);
+    const held = barred || Math.hypot(ahead.x - env.x, ahead.z - env.z) < env.r + 2.5;
+    if (m.exit && !m.walks) {
+      m.waited = m.v < 0.1 && (barred || m.rest < 0.25) ? m.waited + dt : 0;
+      // The way does not get free any more. It stays there, and the traffic sees to it like to any other wreck.
+      if (m.waited > PATIENCE && !m.ship) {
+        this.world.abandon(o);
+        return false;
+      }
+    }
     const want = held || room <= 0 ? 0 : Math.min(top, Math.sqrt(2 * PULL * room));
     m.v = want < m.v ? Math.max(want, m.v - PULL * 3 * dt) : Math.min(want, m.v + PULL * dt);
     m.rest -= Math.min(m.v * dt, Math.max(0, room));
@@ -384,11 +398,18 @@ export class Boarding {
   /** Does somebody who comes ashore have to wait: people for the cars, and cars for the traffic at the end of the road? */
   private yields(m: Mover): boolean {
     if (m.walks) return this.at.u > INSIDE && this.landing(m.berth);
-    const { own } = this;
+    // Only what is in front counts, or it would wait for those who wait behind it.
+    const { own, others, world } = this;
     cover(m.obj, own);
-    own.hd += 2.5;
-    own.hw += 0.3;
-    return this.traffic.touching(own) > 0;
+    const look = 0.2 + (m.v * m.v) / (PULL * 12);
+    const to = own.hd + 0.1 + look;
+    own.x += own.fx * to;
+    own.z += own.fz * to;
+    own.hd = look;
+    own.hw += 0.1;
+    others.length = 0;
+    this.traffic.around(own.x, own.z, own.hd + own.hw, (g) => g instanceof Mover, others);
+    return others.some((b) => depth(own, b) > 0) || (m.ship === null && world.solids.hit(own.x, own.z, 0.7) !== null);
   }
 
   /** There is nothing below it any more. Down it goes, to the pier or the water. False when it has got there. */

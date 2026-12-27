@@ -535,7 +535,8 @@ export class Traffic {
     const c = this.cars.find((k) => !k.active);
     if (!c) return false;
     cover(o, this.probe);
-    this.probe.hd += 1;
+    // Those who stand behind it have left some room.
+    this.probe.hd += 0.3;
     if (this.touching(this.probe) > 0) return false;
     this.begin(c, e.line, e.dir, 0, e.s, o.arch.d * o.sz, o.arch.w * o.sx);
     c.v = v;
