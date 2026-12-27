@@ -32,5 +32,5 @@ export const chosen = (page: Page, group: string): Locator => page.getByRole('ra
 /** Opens the slip of a tile on the title and takes one of its cards. */
 export async function card(page: Page, tile: 'cards' | 'season' | 'city', name: string): Promise<void> {
   await page.locator(`.paper .tile.${tile}`).click();
-  await page.locator('.picker').getByRole('radio', { name, exact: true }).click();
+  await page.locator('.picker .stamp-card').filter({ has: page.locator('b').getByText(name, { exact: true }) }).click();
 }
