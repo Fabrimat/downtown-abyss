@@ -187,8 +187,6 @@ export class Survey {
     for (const l of this.plan.lines(f)) {
       if (l.kind !== 'open' && l.kind !== 'shore') out.lines.push({ kind: l.kind, pts: l.pts, half: l.half });
     }
-    const climb = this.plan.macro.climb(f.i, f.j);
-    if (climb) out.lines.push({ kind: 'lane', pts: climb.path, half: 2.4 });
     yield;
     for (const l of f.net.lines) {
       const at = this.cutter.stop(l);

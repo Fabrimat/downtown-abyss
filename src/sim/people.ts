@@ -858,8 +858,11 @@ export class People {
     return null;
   }
 
-  /** Turns `vx` and `vz` along the shore when they lead into the water. Nowhere to go: no speed at all. */
-  private ashore(o: Obj, vx: number, vz: number): [number, number] {
+  /**
+   * Turns `vx` and `vz` along the shore when they lead into the water, and around houses for
+   * somebody who runs without a way. Nowhere to go: no speed at all.
+   */
+  private ashore(o: Obj, vx: number, vz: number, runs: boolean): [number, number] {
     const v = Math.hypot(vx, vz);
     if (v < 1e-6) return [vx, vz];
     const a = Math.atan2(vx, vz);
@@ -873,8 +876,15 @@ export class People {
       }
       return [vx, vz];
     }
+    const home = this.world.chunkAt(o.x, o.z);
+    const walls = runs && home !== undefined && !blocked(home, o.x, o.z);
     const dry = (b: number): boolean => {
-      for (const d of SHORE) if (this.wet(o.x + Math.sin(b) * d, o.z + Math.cos(b) * d)) return false;
+      for (const d of SHORE) {
+        const [x, z] = [o.x + Math.sin(b) * d, o.z + Math.cos(b) * d];
+        if (this.wet(x, z)) return false;
+        const chunk = walls && d < 1 && this.world.chunkAt(x, z);
+        if (chunk && blocked(chunk, x, z)) return false;
+      }
       return true;
     };
     if (dry(a)) return [vx, vz];
@@ -1222,7 +1232,7 @@ export class People {
       } else if (o.act === Act.Wave) o.act = Act.Free;
     }
     const bound = vx !== 0 || vz !== 0;
-    [vx, vz] = this.ashore(o, vx, vz);
+    [vx, vz] = this.ashore(o, vx, vz, runs);
     if (bound && vx === 0 && vz === 0) return this.cornered(w, dx, dz);
     if (w.mode === 'flee' && o.act === Act.Shock) o.act = Act.Flee;
     const nx = o.x + vx * dt;

@@ -93,8 +93,15 @@ export class Animals {
         const a = Math.atan2(hz - hole.z, hx - hole.x) + rng.range(-0.7, 0.7);
         m.tx = hx + Math.cos(a) * roam;
         m.tz = hz + Math.sin(a) * roam;
-        m.going = true;
         m.fear = rng.range(1.8, 3.2);
+        if (Math.hypot(m.tx - o.x, m.tz - o.z) < 1.5) {
+          // At the end of its ground already: to and fro in a panic.
+          const b = a + rng.range(1.2, 2.4) * (rng.chance(0.5) ? 1 : -1);
+          m.tx = hx + Math.cos(b) * roam;
+          m.tz = hz + Math.sin(b) * roam;
+          m.fear = rng.range(1.3, 1.7);
+        }
+        m.going = true;
       }
     } else if (m.fear <= 0 && !m.going) {
       m.wait -= dt;
@@ -107,6 +114,16 @@ export class Animals {
     }
     const running = m.fear > 0;
     m.fear -= dt;
+    if (roam < 1.2 && running) {
+      // In a narrow pen there is no way to run. They turn away and jump.
+      m.yaw = towards(m.yaw, Math.atan2(o.x - hole.x, o.z - hole.z), 9 * dt);
+      o.setYaw(m.yaw);
+      m.phase += dt * 13;
+      m.going = false;
+      o.y = m.fear > 0 ? Math.abs(Math.sin(m.phase)) * o.arch.h * o.sy * 0.2 : 0;
+      this.world.stage.moved(o);
+      return;
+    }
     if (!m.going) return;
     const dx = m.tx - o.x;
     const dz = m.tz - o.z;

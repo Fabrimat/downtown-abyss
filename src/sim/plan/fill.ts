@@ -668,13 +668,13 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
       for (let k = 0; k < n; k++) put(rng.chance(0.2) ? 'jogger' : 'person', s + k * 1.1, side * (3 + rng.range(0, 0.7)), coat(), 1, true);
     } else if (roll < 0.62) put('sign', s, side * 4.2);
     else if (roll < 0.76) put('bench', s, side * 4.4, 0xb98a5e);
-    else if (roll < 0.86) put('car', s, side * 2.2, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a]), 1, true);
+    else if (roll < 0.86) put('car', s, side * 3.9, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a]), 1, true);
     else put('boxes', s, side * 4.2);
   }
   // The view from the top.
-  for (let k = 0; k < 4; k++) put('bench', length - 3 + k * 0.1, (k % 2 ? 1 : -1) * (4.5 + 3 * (k >> 1)), 0xb98a5e);
-  put('statue', length, 8.5, 0xcfc9bb);
-  for (let k = 0; k < 5; k++) put('person', length - rng.range(0, 7), rng.range(-6, 6), coat());
+  for (let k = 0; k < 4; k++) put('bench', length - 4 * (k >> 1), (k % 2 ? 1 : -1) * 8.6, 0xb98a5e);
+  put('statue', length, 12.5, 0xcfc9bb);
+  for (let k = 0; k < 5; k++) put('person', length - rng.range(0, 7), (k % 2 ? 1 : -1) * rng.range(7.2, 10.5), coat());
   settleIn(items, 'mountain', seed);
   return items;
 }
@@ -752,6 +752,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   const a = clearance(l, true) + 1;
   const b = l.length - clearance(l, false) - 1;
   if (b - a < 8) return out;
+  // The road up a mountain has things of its own beside it.
+  if (l.climb) return out;
   if (!paved(l)) {
     // Country lanes: trees here and there.
     for (let s = a + 4; s < b - 4; s += rng.range(9, 22)) for (const side of [-1, 1]) if (rng.chance(0.35)) drop(rng.chance(0.4) ? 'poplar' : 'tree', s, side * (l.half + 2.4), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));

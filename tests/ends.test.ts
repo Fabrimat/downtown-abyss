@@ -150,3 +150,38 @@ test('what stands in a square does not depend on what is known around it', () =>
   expect(looked).toBeGreaterThan(20);
   expect(bad).toEqual([]);
 }, 240_000);
+
+test('the road up a mountain leaves a real road, and ends in a turning circle at the top', () => {
+  const bad: string[] = [];
+  let up = 0;
+  let wild = 0;
+  for (const seed of SEEDS) {
+    const plan = new Plan(seed);
+    const cutter = new Cutter(plan, new Land(plan));
+    for (let i = -4; i <= 4; i++) {
+      for (let j = -4; j <= 4; j++) {
+        if (!plan.macro.massif(i, j)) continue;
+        const at = `seed ${seed}, mountain ${i},${j}`;
+        const climb = plan.macro.climb(i, j);
+        if (!climb) {
+          wild++;
+          continue;
+        }
+        up++;
+        const { path } = climb;
+        const lanes = plan.face(i, j).net.lines.filter((l) => l.climb && ROADS[l.kind]);
+        // Every metre of it belongs to the streets, so cars and people can use it.
+        for (let k = 0; k < path.length; k += 14) if (!lanes.some((l) => away(l.pts, path[k]!, path[k + 1]!) < 0.6)) bad.push(`${at}: a stretch that belongs to no street`);
+        const ends = [...new Set(lanes.flatMap((l) => [l.a, l.b]))];
+        const feet = ends.filter((n) => n.lines.some((l) => l.kind === 'link'));
+        for (const n of feet) plan.around(n.x - 1, n.z - 1, n.x + 1, n.z + 1);
+        if (feet.length !== 1 || cutter.junction(feet[0]!).arms.length < 3) bad.push(`${at}: no junction at the foot`);
+        const tops = ends.filter((n) => turning(n));
+        if (tops.length !== 1 || Math.hypot(tops[0]!.x - path[path.length - 2]!, tops[0]!.z - path[path.length - 1]!) > 1) bad.push(`${at}: no turning circle at the top`);
+      }
+    }
+  }
+  expect(bad).toEqual([]);
+  expect(up).toBeGreaterThan(20);
+  expect(wild).toBeLessThan(up * 0.1);
+}, 240_000);
