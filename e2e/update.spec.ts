@@ -405,7 +405,8 @@ test('after one visit everything works without a connection', async ({ page, con
     return (await (await caches.open(name!)).keys()).map((r) => new URL(r.url).pathname);
   });
   const built = readdirSync(folder('alpha'), { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).map((f) => join(f.parentPath, f.name).slice(folder('alpha').length + 1).replaceAll('\\', '/'));
-  const wanted = built.filter((f) => f !== 'sw.js' && f !== 'version.json').map((f) => BASE + (f === 'index.html' ? '' : f));
+  // The developer tools are only fetched by those who open them.
+  const wanted = built.filter((f) => f !== 'sw.js' && f !== 'version.json' && !f.startsWith('assets/dev-')).map((f) => BASE + (f === 'index.html' ? '' : f));
   expect(have.sort()).toEqual(wanted.sort());
   await page.close();
   await withoutConnection(context, 'alpha');
