@@ -363,6 +363,14 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
   await start(page, '&mass=14');
   await levelUp();
   await expect(page.locator('.copy')).toHaveCount(3);
+  // The key that deals again does nothing more when that is used up. It must not send the cards away.
+  await page.waitForTimeout(800);
+  await page.keyboard.press('r');
+  await expect(page.getByRole('button', { name: 'Deal again' })).toHaveCount(0);
+  await page.waitForTimeout(800);
+  await page.keyboard.press('r');
+  await page.waitForTimeout(200);
+  await expect(page.locator('.copy')).toHaveCount(3);
   await page.getByRole('button', { name: 'Stay as you are' }).tap();
   await expect(page.locator('.copy')).toHaveCount(0);
   expect(await read(page, (a) => a.mode)).toBe('play');
