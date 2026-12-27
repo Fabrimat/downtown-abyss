@@ -159,8 +159,9 @@ export class World {
   constructor(
     readonly seed: number,
     public stage: Stage = NULL_STAGE,
+    plan = new Plan(seed),
   ) {
-    this.plan = new Plan(seed);
+    this.plan = plan;
     this.land = new Land(this.plan);
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);

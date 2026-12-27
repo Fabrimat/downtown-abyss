@@ -25,7 +25,8 @@ test('every shader compiles and the picture survives a run', async ({ page }, in
   page.on('pageerror', (e) => said.push(e.message));
   page.on('console', (m) => {
     // Reading pixels back is slow, and some drivers say so. Nobody is harmed.
-    if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall')) said.push(m.text().slice(0, 4000));
+    // The machines of the tests have no loudspeakers either.
+    if ((m.type() === 'error' || m.type() === 'warning') && !/GPU stall|AudioContext encountered an error from the audio device/.test(m.text())) said.push(m.text().slice(0, 4000));
   });
   await page.addInitScript(() => {
     const programs: Program[] = ((window as unknown as Spied).programs = []);
