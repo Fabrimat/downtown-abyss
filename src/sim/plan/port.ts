@@ -48,6 +48,8 @@ export interface Spot {
   fz: number;
   tint: number;
   scale: number;
+  /** Taller or lower than others of its kind, on the same plot. */
+  high?: number;
   folk?: Item['folk'];
   riders?: number;
 }
@@ -146,8 +148,8 @@ function build(q: Quay, seed: number): Port {
     for (const e of [-1, 1]) {
       for (const v of [24, 66]) {
         const at = v + rng.range(-5, 5);
-        // No two are quite the same size, and so each of them works at its own time: see `ownNumber` in season.ts.
-        add('gantry', m + e * (PIER / 2 + REACH_OUT - ARCH.gantry.d / 2), at, e, 0, paint, 0.97 + 0.03 * ((at * 7.7) % 1));
+        // No two are quite as high, and so each of them works at its own time: see `ownNumber` in season.ts.
+        add('gantry', m + e * (PIER / 2 + REACH_OUT - ARCH.gantry.d / 2), at, e, 0, paint, 1, { high: 0.97 + 0.03 * ((at * 7.7) % 1) });
         if (rng.chance(0.78)) add('freighter', m + e * (PIER / 2 + 5.2), v, 0, rng.chance(0.5) ? 1 : -1, rng.pick(HULLS), 1, { riders: 2 + rng.int(4) });
       }
     }

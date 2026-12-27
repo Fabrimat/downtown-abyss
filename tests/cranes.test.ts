@@ -55,7 +55,7 @@ test('the cranes of a port do not all work at the same time', () => {
       const q = plan.macro.quay(...plan.macro.centre(i, j));
       if (!q || seen.has(q.id)) continue;
       seen.add(q.id);
-      const sizes = ports.get(q).ashore.filter((s) => s.key === 'gantry').map((s) => s.scale);
+      const sizes = ports.get(q).ashore.filter((s) => s.key === 'gantry').map((s) => s.high!);
       expect(sizes).toHaveLength(8);
       expect(new Set(sizes.map((s) => s.toFixed(4))).size).toBeGreaterThan(5);
       for (const s of sizes) expect(s).toBeGreaterThan(0.96);
