@@ -47,6 +47,9 @@ export interface Block {
 
 interface Piece {
   obj: Obj | null;
+  /** Where it was put. */
+  x: number;
+  z: number;
   /** Its height once it stands. */
   high: number;
 }
@@ -246,12 +249,14 @@ export class Inspection {
   private home(rest = REST): void {
     const { visit } = this;
     const o = visit.obj!;
-    if (visit.car!.duty === this.duty) visit.car!.duty = null;
     this.gone(rest);
     this.hooks.inspection('leave', o.x, o.z);
   }
 
   private gone(rest: number): void {
+    // Whoever still drives it goes on like everybody else.
+    const { car } = this.visit;
+    if (car?.duty === this.duty) car.duty = null;
     this.visit.car = this.visit.obj = null;
     this.visiting = false;
     this.rest = rest * this.way.rest;
@@ -362,7 +367,7 @@ export class Inspection {
   /** Is this piece still where it was put? The hole, an echo or a machine may have it. */
   private stands(p: Piece): boolean {
     const o = p.obj;
-    if (o && o.state === State.Still && (o.arch === ARCH.riser || o.arch === ARCH.trestle)) return true;
+    if (o && o.state === State.Still && o.x === p.x && o.z === p.z && (o.arch === ARCH.riser || o.arch === ARCH.trestle)) return true;
     p.obj = null;
     return false;
   }
@@ -394,7 +399,7 @@ export class Inspection {
     const put = (arch: typeof ARCH.riser, off: number, sx: number, high: number, s: number, tint: number): void => {
       const o = world.spawn(arch, b.x + b.uz * off, b.z - b.ux * off, yaw, sx, high * FLOOR, s, tint, State.Still);
       world.abandon(o);
-      b.pieces.push({ obj: o, high });
+      b.pieces.push({ obj: o, x: o.x, z: o.z, high });
     };
     put(ARCH.trestle, 0, 1, 1, 1, 0xf2a03a);
     for (let q = 0; q < n; q++) {
