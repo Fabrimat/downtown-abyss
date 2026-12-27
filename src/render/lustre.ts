@@ -751,6 +751,14 @@ export class Lustre {
     renderer.autoClear = auto;
   }
 
+  /** Draws the scene as it is into the picture that `draw` begins with, and nothing else. See rehearsal.ts. */
+  rehearse(): void {
+    const { renderer, scene, camera } = this.s;
+    renderer.setRenderTarget(this.city);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(null);
+  }
+
   /**
    * Draws the whole picture. `dist` is how far away the camera stands, `reach` how much of the land it sees.
    * False if it did not work: then the plain one has to be drawn over it.
@@ -854,7 +862,7 @@ export class Lustre {
     // Four samples of colour and depth, and both once more in the end.
     n += px * (4 * 8 + 8);
     for (const c of this.corners) n += c.width * c.height * 4;
-    if (this.town) n += this.past.width * this.past.height * 4;
+    if (this.town) n += this.past.width * this.past.height * 4 * 1.33;
     for (const g of this.glow) n += g.width * g.height * 4;
     return Math.round(n);
   }

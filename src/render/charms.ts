@@ -242,6 +242,12 @@ export class Charms {
       m.customDepthMaterial = this.shadow;
       this.group.add(m);
     }
+    // Before the first mutation there is nothing to draw. This never shows, it is there for the rehearsal.
+    const double = new Mesh(merge([{ g: new Geo().box(0, 0, 0, 1, 1, 1, INK), x: 0, z: 0, s: 1 }]), this.material);
+    double.visible = false;
+    double.castShadow = true;
+    double.customDepthMaterial = this.shadow;
+    this.group.add(double);
   }
 
   private dress(game: Game, full: boolean): void {
