@@ -82,7 +82,7 @@ function carried([x, z]: Point, c: Point[]): boolean {
   }
   const mx = x - (c[0]![0] + c[2]![0]) / 2;
   const mz = z - (c[0]![1] + c[2]![1]) / 2;
-  return Math.abs(mx * ux + mz * uz) < long / 2 && Math.abs(mx * uz - mz * ux) < 1.1;
+  return Math.abs(mx * ux + mz * uz) < long / 2 && Math.abs(mx * uz - mz * ux) < 1;
 }
 
 test('no rail ends loose, and sleepers lie under all of them', () => {
@@ -124,7 +124,7 @@ test('no rail ends loose, and sleepers lie under all of them', () => {
         ends++;
         if (!stops.some((s) => Math.hypot(s[0] - e[0], s[1] - e[1]) < STOP)) bad.push(`${at}: a loose end at ${e.map((v) => v.toFixed(1)).join()}`);
       }
-      const n = Math.ceil(Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]) / 1.5);
+      const n = Math.ceil(Math.hypot(a[1][0] - a[0][0], a[1][1] - a[0][1]) / 0.5);
       for (let k = 0; k < n; k++) {
         const x = a[0][0] + ((a[1][0] - a[0][0]) * (k + 0.5)) / n;
         const z = a[0][1] + ((a[1][1] - a[0][1]) * (k + 0.5)) / n;
@@ -163,7 +163,7 @@ test('tracks part and meet at switches only, in smooth curves', () => {
             for (let o = 0; o < k; o++) {
               if (!within(o, s)) continue;
               const gap = Math.abs(off(k, s) - off(o, s));
-              if (left > RAMP * 1.6 && gap < 4) bad.add(`${at}: two tracks overlap at ${s}`);
+              if (left > RAMP * (c.lane?.base ? 1.6 : 1) && gap < 4) bad.add(`${at}: two tracks overlap at ${s}`);
               // A siding leaves to one side, and never comes back over the track it left.
               if (c.lane?.base && Math.abs(off(k, s)) < Math.abs(off(o, s)) - 0.001) bad.add(`${at}: a siding crosses the next track`);
             }
@@ -183,5 +183,5 @@ test('tracks part and meet at switches only, in smooth curves', () => {
     }
   }
   expect([...bad].slice(0, 40)).toEqual([]);
-  expect(kinds.size).toBeGreaterThan(4);
+  expect(kinds.size).toBe(6);
 }, 240_000);

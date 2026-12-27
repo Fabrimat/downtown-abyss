@@ -413,10 +413,12 @@ function paintYard(g: Painter, l: Line): void {
   }
   const tracks = courses(l);
   const beams = Math.floor(l.length / BEAMS);
+  /** Where in every row there is a sleeper already. */
+  const rows: number[][] = Array.from({ length: beams }, () => []);
   for (const [k, c] of tracks.entries()) {
     const off = (s: number): number => aside(l, c.lane, s, c.dir);
     /** Where it is still one with a track that is laid already it needs nothing of its own. */
-    const laid = (s: number, by: number): boolean => tracks.slice(0, k).some((o) => s >= o.from && s <= o.to && Math.abs(aside(l, o.lane, s, o.dir) - off(s)) < by);
+    const laid = (s: number): boolean => tracks.slice(0, k).some((o) => s >= o.from && s <= o.to && Math.abs(aside(l, o.lane, s, o.dir) - off(s)) < 0.02);
     const at = (s: number, by: number): [number, number] => {
       const [x, z, dx, dz] = along(l.pts, s);
       const o = off(s) + by;
@@ -433,14 +435,16 @@ function paintYard(g: Painter, l: Line): void {
       for (let j = 0; j < parts; j++) {
         const u = s + (step * j) / parts;
         const v = s + (step * (j + 1)) / parts;
-        if (laid(u, 0.02) && laid(v, 0.02)) continue;
+        if (laid(u) && laid(v)) continue;
         for (const r of [-0.75, 0.75]) g.piece([...at(u, r - 0.09), ...at(v, r - 0.09), ...at(v, r + 0.09), ...at(u, r + 0.09)], LAYER.rail, SURFACE.plain, 0xd8dbe0);
       }
     }
     // The sleepers of all tracks lie in the same rows. So those of two that part make one long sleeper under the switch.
     for (let i = 0; i < beams; i++) {
       const s = ((i + 0.5) * l.length) / beams;
-      if (s < c.from || s > c.to || laid(s, 0.3)) continue;
+      // The last one may lie just beyond the rails, under the buffers.
+      if (s < c.from - BEAMS / 2 || s > c.to + BEAMS / 2 || rows[i]!.some((o) => Math.abs(o - off(s)) < 0.3)) continue;
+      rows[i]!.push(off(s));
       const [x, z] = at(s, 0);
       if (!g.near(x, z, 3)) continue;
       const [, , dx, dz] = along(l.pts, s);
