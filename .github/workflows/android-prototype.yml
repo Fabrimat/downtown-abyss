@@ -81,7 +81,10 @@ jobs:
           name: both-for-the-check
           path: apk
       - name: Start an Android 16
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
           sudo chmod 666 /dev/kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
           image='system-images;android-36;google_apis;x86_64'
@@ -89,6 +92,8 @@ jobs:
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
+          sleep 10
+          kill -0 $!
           timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
       # A hole in the screen, as phones have it.
       - run: adb shell cmd overlay enable com.android.internal.display.cutout.emulation.hole || true
