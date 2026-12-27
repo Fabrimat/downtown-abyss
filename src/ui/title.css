@@ -9,6 +9,8 @@
   grid-template-rows: auto minmax(17vh, 1fr) auto auto;
   justify-content: center;
   row-gap: var(--gap-2);
+  /* What gets the focus stops above the button that stays at the edge. */
+  scroll-padding-bottom: 6rem;
 }
 
 .logo {
@@ -552,7 +554,10 @@
     border: var(--line) solid CanvasText;
   }
 
-  .modes .mode:has(:checked) {
-    outline: 3px solid Highlight;
+  /* The outline is for the focus alone. */
+  .modes .mode:has(:checked) .tick {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
   }
 }

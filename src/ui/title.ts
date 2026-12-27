@@ -139,6 +139,8 @@ function cityPage(h: Host, back: () => void): void {
   note.id = 'city-note';
   input.setAttribute('aria-describedby', note.id);
   h.open('dialog', back, el('div', 'paper ask', el('h2', '', name), input, note, press(h, button(t('title.city_done'), back, { kind: 'main' }))));
+  // Also after a tap: there is nothing else to do here.
+  input.focus({ preventScroll: true });
 }
 
 /** What a run needs to know before it starts. */
@@ -182,7 +184,10 @@ function newRun(h: Host, score: number): void {
   const back = (): void => h.title();
   const start = press(h, button(t('title.anew_do'), () => h.start(), { kind: 'main' }));
   start.classList.add('primary');
-  h.open('dialog', back, el('div', 'paper ask', el('h2', '', lettering(t('title.anew_sure'))), el('p', '', t('title.anew_what', { n: score })), ...form(h, () => newRun(h, score)), el('div', 'go', start, press(h, button(t('progress.keep'), back)))));
+  const keep = press(h, button(t('progress.keep'), back));
+  // The safe answer has the focus.
+  keep.dataset['focus'] = '';
+  h.open('dialog', back, el('div', 'paper ask', el('h2', '', lettering(t('title.anew_sure'))), el('p', '', t('title.anew_what', { n: score })), ...form(h, () => newRun(h, score)), el('div', 'go', start, keep)));
 }
 
 /** One of the files, with how much of it is full. */
@@ -231,20 +236,23 @@ function news(h: Host): HTMLElement | null {
   /** The bold part is the line, and the rest opens on a tap. */
   const say = (text: string, closed = (): void => {}): HTMLElement => {
     const [, title = '', more = ''] = text.split('*');
-    return newsSlip(title, [el('p', '', more)], () => {
+    return newsSlip(title, [el('p', '', more)], (sheet) => {
       h.click();
       closed();
+      const next = news(h);
+      if (next) sheet?.prepend(next);
     });
   };
-  const old = save.world < WORLD ? 0 : h.backlog();
+  // Some news is only told once, so nothing is asked for before it is its turn.
   const spoilt = h.spoilt();
+  if (spoilt) return say(t(`title.spoilt_${spoilt}`));
   if (save.world < WORLD) {
     return say(t('title.news'), () => {
       save.world = WORLD;
       h.settings(save.settings);
     });
   }
-  if (spoilt) return say(t(`title.spoilt_${spoilt}`));
+  const old = h.backlog();
   if (old > 0) return say(t('title.stamps', { n: old }));
   if (h.offline().install === 'apple') return homeHint(save.totals.runs, () => h.copyOut(), () => h.progress(), () => h.click()) ?? pitch(h);
   return pitch(h);

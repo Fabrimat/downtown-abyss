@@ -26,17 +26,17 @@ function answeredAt(): number {
 }
 
 /** News on the title screen: one short line that opens on a tap, and a way to put it away. */
-export function newsSlip(title: string, more: Child[], close: () => void): HTMLElement {
+export function newsSlip(title: string, more: Child[], close: (from: HTMLElement | null) => void): HTMLElement {
   const shut = el('button', 'news-close', icon(ICON.close));
   shut.type = 'button';
   shut.setAttribute('aria-label', t('title.news_close'));
   const slip = el('div', 'news', el('details', '', el('summary', '', el('strong', '', title)), ...more), shut);
   shut.addEventListener('click', () => {
-    const next = slip.parentElement?.querySelector<HTMLElement>('.primary');
+    const sheet = slip.parentElement;
     slip.remove();
-    close();
+    close(sheet);
     // Or a keyboard would have to begin at the top again.
-    next?.focus({ preventScroll: true });
+    sheet?.querySelector<HTMLElement>('.primary')?.focus({ preventScroll: true });
   });
   return slip;
 }
@@ -58,16 +58,14 @@ export function homeHint(runs: number, copyOut: () => string, byHand: () => void
     answered();
     const done = (): void => {
       words.textContent = t('home.copied');
+      slip.querySelector('summary')!.focus({ preventScroll: true });
       copy.remove();
       later.remove();
     };
     if (!navigator.clipboard) return byHand();
     navigator.clipboard.writeText(copyOut()).then(done, byHand);
   });
-  const later = button(t('home.later'), () => {
-    answered();
-    slip.remove();
-  });
+  const later = button(t('home.later'), () => slip.querySelector<HTMLElement>('.news-close')!.click());
   const slip = newsSlip(t('home.title'), [words, el('div', 'answers', copy, later)], answered);
   return slip;
 }

@@ -275,9 +275,15 @@ test('a new run asks first when another one was left, and one from an older city
     const kept = JSON.parse(localStorage.getItem('downtown-abyss run')!) as { run: { world: number } };
     kept.run.world--;
     localStorage.setItem('downtown-abyss run', JSON.stringify(kept));
+    const save = JSON.parse(localStorage.getItem('downtown-abyss')!) as { world: number };
+    save.world--;
+    localStorage.setItem('downtown-abyss', JSON.stringify(save));
   });
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await expect(page.locator('.news')).toContainText(like('title.spoilt_city'));
+  // One after the other, and none is lost.
+  await page.locator('.news-close').tap();
+  await expect(page.locator('.news')).toContainText(like('title.news'));
   await expect(page.getByRole('button', { name: t('title.start') })).toBeVisible();
   expect(await runs()).toBe(2);
 });
