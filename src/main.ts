@@ -25,6 +25,7 @@ import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, FIELD_TEXT, FIRE_TEXT, LESSONS, PATROL_TEXT, PLUG_TEXT, RELAXED_TEXT, SEASON_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
 import { Ui } from './ui/ui';
+import { begin, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
 
@@ -452,6 +453,7 @@ function boot(): void {
     ui.title();
     // Nothing to lose here: the moment for a new version.
     updater.settle();
+    tools?.home();
   };
 
   /** The page is on its way out: it needs no picture any more and writes nothing that is old. */
@@ -484,7 +486,7 @@ function boot(): void {
       left = null;
       shelf.remove(RUN_KEY);
       settle(save);
-      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart() });
+      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart(), ...tools?.opening() });
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -508,6 +510,7 @@ function boot(): void {
       },
       from?.books,
     );
+    if (tools?.marked) ledger = null;
     view.orbit = 0;
     view.marksOn = save.settings.marks;
     ui.close();
@@ -605,7 +608,7 @@ function boot(): void {
     ledger?.close();
     ledger = null;
     save.open = left = null;
-    const { rank } = recordRun(save, run);
+    const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
@@ -943,8 +946,9 @@ function boot(): void {
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
     const t0 = performance.now();
-    const dt = clamp(real, 0.001, 0.05);
-    step(dt);
+    let dt = clamp(real, 0.001, 0.05);
+    if (tools) dt = tools.run(dt, step);
+    else step(dt);
     game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
@@ -970,6 +974,27 @@ function boot(): void {
       game.lens.wish = distance();
     }
   };
+
+  tools?.attach({
+    app,
+    view,
+    save,
+    get game() {
+      return game;
+    },
+    get mode() {
+      return mode;
+    },
+    get city() {
+      return city;
+    },
+    start: () => start(),
+    keep,
+    unbook: () => {
+      ledger = null;
+    },
+    refit: applySettings,
+  });
 
   view.setLook(lookById(save.look));
   attract();
@@ -1038,4 +1063,4 @@ function boot(): void {
   if (!params.has('nosw')) updater.start();
 }
 
-boot();
+begin(boot);

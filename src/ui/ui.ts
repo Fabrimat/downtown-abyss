@@ -17,6 +17,7 @@ import { CATEGORY_ICON, CATEGORY_NAME, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import { KIND_NAME, rarity, sticker } from './mutations';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
+import { known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { LEVEL_TEXT, SEASON_NAME, tip } from './texts';
 
@@ -1113,6 +1114,8 @@ export class Ui {
     // Not in the middle of a run: that one would have to end first.
     if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', 'Progress'), el('small', '', 'Take it to another device, or start over')), this.button('Open', 'link', () => this.progress(() => this.settings(back)))));
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', 'Version'), state), look));
+    // Only where somebody has opened them before.
+    if (known()) form.append(el('div', 'line', el('div', '', el('b', '', 'Developer tools'), el('small', '', 'Numbers and shortcuts for testing')), this.button(tools ? 'Close' : 'Open', 'link', () => turn(!tools))));
     this.open('sheet', back, this.header('Settings', back), form);
   }
 

@@ -1,0 +1,107 @@
+/**
+ * Stands in the place of `src/tools.ts` in the copy of the game that comes with the tools. It lets time
+ * pass, watches that nothing breaks, and opens the panel.
+ */
+import type { GameOptions } from '../sim/game';
+import { isKey, type Handle, type Tools } from '../tools';
+import { Actions } from './actions';
+import { $tune } from './numbers';
+import { Panel } from './panel';
+import { clockwork, session } from './session';
+
+export { known, turn } from '../tools';
+
+/** Longest step the simulation is asked to take, and milliseconds that a frame may spend on fast time. */
+const STEP = 1 / 30;
+const PATIENCE = 40;
+
+class DevTools implements Tools {
+  private handle: Handle | null = null;
+  private actions: Actions | null = null;
+  private panel: Panel | null = null;
+  /** A run was played that does not count. */
+  private stained = false;
+
+  get marked(): boolean {
+    return session.marked;
+  }
+
+  attach(h: Handle): void {
+    this.handle = h;
+    this.actions = new Actions(h);
+    this.panel = new Panel(h, this.actions);
+    session.before = () => h.keep();
+    session.after = () => {
+      h.unbook();
+      this.panel?.refresh();
+    };
+    window.addEventListener('keydown', (e) => {
+      if (isKey(e)) this.panel?.toggle();
+    });
+    // Closing the page is not a crash.
+    window.addEventListener('pagehide', () => $tune.trust());
+  }
+
+  opening(): Partial<Pick<GameOptions, 'seed' | 'x' | 'z' | 'mass'>> {
+    return this.actions?.next ?? {};
+  }
+
+  home(): void {
+    // The real records and the real run are on the device. A fresh page finds them there.
+    if (this.stained) location.reload();
+  }
+
+  run(dt: number, step: (dt: number) => void): number {
+    const h = this.handle;
+    if (!h) return dt;
+    if (session.marked && h.mode === 'play') this.stained = true;
+    this.panel?.tick(dt);
+    const { paused, once, speed } = clockwork;
+    // The title is a show, and nobody is there to press the button.
+    const free = h.mode !== 'play';
+    if (paused && !once && !free) return 0;
+    clockwork.once = false;
+    const whole = once && paused ? STEP : dt * (free ? 1 : speed);
+    let left = whole;
+    try {
+      const until = performance.now() + PATIENCE;
+      do {
+        const now = Math.min(left, Math.max(dt, STEP));
+        this.actions?.hold();
+        step(now);
+        left -= now;
+      } while (left > 1e-6 && performance.now() < until);
+      this.check(h);
+      $tune.proven(dt);
+    } catch (e) {
+      console.error(e);
+      this.trouble(e instanceof Error ? e.message : String(e));
+    }
+    return Math.min(whole - left, 0.05);
+  }
+
+  /** Numbers that have become nonsense spread through everything, and stay. */
+  private check(h: Handle): void {
+    const g = h.game;
+    const { hole } = g;
+    if (![hole.x, hole.z, hole.r, hole.vx, hole.vz, g.mass, g.hunger, g.score, g.attention].every(Number.isFinite)) throw new Error('A number of the hole is not a number any more');
+  }
+
+  private trouble(why: string): void {
+    const bad = Object.keys($tune.takeBack());
+    if (bad.length > 0) {
+      this.panel?.say(`Taken back, because the game stopped: ${bad.join(', ')}. ${why}`);
+      if (this.handle?.mode === 'play') this.handle.start();
+    } else {
+      clockwork.paused = true;
+      this.panel?.say(`The game stopped and is paused: ${why}`);
+    }
+  }
+}
+
+export const tools: Tools | null = new DevTools();
+
+/** The copy is only loaded when it is wanted. */
+export function begin(boot: () => void): void {
+  boot();
+}
