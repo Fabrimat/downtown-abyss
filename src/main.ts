@@ -1100,4 +1100,4 @@ async function boot(): Promise<void> {
   if (!params.has('nosw')) updater.start();
 }
 
-launch(() => void boot());
+launch(boot);

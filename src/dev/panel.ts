@@ -2,7 +2,7 @@
 import { en } from '../lang/en';
 import { MUTATIONS } from '../sim/mutations';
 import { SEASONS } from '../sim/seasons';
-import { turn, type Handle } from '../tools';
+import { leave, type Handle } from '../tools';
 import { el } from '../ui/dom';
 import { EVENTS, HOURS, THREATS, type Actions, type Event, type Hour, type Threat } from './actions';
 import { grouped, matches, titleOf, type Group } from './groups';
@@ -13,9 +13,12 @@ import { Search } from './search';
 import { PREFIX, clockwork, mark, session } from './session';
 import { viewsPage, worldPage, type Kit, type Sight } from './tabs';
 import { shelf } from '../shelf';
+import { slide, type Held } from './slide';
 
 const PLACE = `${PREFIX}panel`;
 const PRESETS = `${PREFIX}presets`;
+/** Upright or on its side. */
+const PHONE = '(max-width: 699px), (max-height: 480px)';
 /** Rows that are drawn in one go. */
 const PAGE = 40;
 const TABS = ['Values', 'Actions', 'World', 'Views', 'Presets', 'Report'] as const;
@@ -88,7 +91,8 @@ export class Panel implements Kit {
     } catch {
       // Then it opens where it always does.
     }
-    this.open = place.open !== false;
+    // On a phone it would lie on the buttons of the title screen, so there it waits folded, whatever was before.
+    this.open = place.open !== false && !matchMedia(PHONE).matches;
     this.at = typeof place.x === 'number' && typeof place.y === 'number' ? { x: place.x, y: place.y } : null;
 
     const root = this.host.attachShadow({ mode: 'open' });
@@ -100,7 +104,9 @@ export class Panel implements Kit {
     this.bubble.className = 'bubble';
     this.bubble.setAttribute('aria-label', 'Open the developer tools');
     const fold = this.button('Fold', () => this.toggle());
-    this.head.append(el('b', '', 'Developer tools'), this.state, fold);
+    const close = this.button('Close tools', leave);
+    close.title = 'Until the address has ?dev again';
+    this.head.append(this.state, fold, close);
     const bar = el('nav');
     for (const t of TABS) {
       const b = this.button(t, () => {
@@ -146,6 +152,8 @@ export class Panel implements Kit {
       return;
     }
     this.open = !this.open;
+    // Whoever folds it has read what it said.
+    if (!this.open) this.say('');
     this.show();
     this.remember();
   }
@@ -154,6 +162,9 @@ export class Panel implements Kit {
   say(text: string): void {
     this.note.textContent = text;
     this.note.hidden = text === '';
+    // Folded, there has to be a sign that there is something to read.
+    this.bubble.textContent = text === '' ? 'Dev' : 'Dev !';
+    this.bubble.setAttribute('aria-label', `Open the developer tools${text === '' ? '' : ', there is a message'}`);
   }
 
   /** What the head says about this session. */
@@ -207,10 +218,6 @@ export class Panel implements Kit {
     // Letting go of a key still reaches the game: it may have been pressed there.
     this.host.addEventListener('keydown', (e) => {
       if (field(e) || e.code === 'Space') e.stopPropagation();
-    });
-    this.host.addEventListener('pointerup', (e) => {
-      const t = e.composedPath()[0];
-      if (t instanceof HTMLInputElement && t.type === 'range') t.blur();
     });
   }
 
@@ -419,7 +426,7 @@ export class Panel implements Kit {
     const back = this.button('', () => $tune.reset([d]), 'back');
     back.textContent = `Normal ${valueText(d.normal, d.kind === 'colour')}`;
     back.title = 'Put the normal value back';
-    const controls: { node: HTMLInputElement; show: (v: Value) => void }[] = [];
+    const controls: { node: HTMLInputElement; box?: HTMLElement; show: (v: Value) => void }[] = [];
     const set = (v: Value): void => void $tune.set({ [d.id]: v });
     const name = titleOf(d);
     if (d.kind === 'switch') {
@@ -443,10 +450,14 @@ export class Panel implements Kit {
       slider.max = String(high);
       slider.step = 'any';
       const step = stepOf(d);
-      slider.addEventListener('input', () => {
-        const near = Math.round(slider.valueAsNumber / step) * step;
-        set(Number(near.toPrecision(6)));
-      });
+      const near = (v: number): void => set(Number((Math.round(v / step) * step).toPrecision(6)));
+      // Only the keys: fingers and the mouse go another way.
+      slider.addEventListener('input', () => near(slider.valueAsNumber));
+      const hold = (): Held => {
+        const { mine } = d;
+        const value = d.read() as number;
+        return { value, to: near, back: () => (mine ? set(value) : $tune.reset([d])) };
+      };
       const field = el('input');
       field.type = 'number';
       field.step = 'any';
@@ -455,7 +466,7 @@ export class Panel implements Kit {
         if (field.value !== '' && Number.isFinite(field.valueAsNumber)) set(field.valueAsNumber);
         field.value = valueText(d.read());
       });
-      controls.push({ node: slider, show: (v) => void (slider.value = String(v)) });
+      controls.push({ node: slider, box: slide(slider, hold), show: (v) => void (slider.value = String(v)) });
       controls.push({ node: field, show: (v) => void (field.value = valueText(v)) });
     }
     for (const c of controls) c.node.setAttribute('aria-label', name);
@@ -468,7 +479,7 @@ export class Panel implements Kit {
     };
     tell();
     this.live.push(tell);
-    box.append(el('div', 'set', ...controls.map((c) => c.node), back));
+    box.append(el('div', 'set', ...controls.map((c) => c.box ?? c.node), back));
     if (d.when !== 'now') box.append(el('p', 'when', `Counts ${WHEN[d.when]}`));
     else if (d.sum) box.append(el('p', 'when', 'Follows from other values until it is changed'));
     return box;
@@ -686,7 +697,7 @@ export class Panel implements Kit {
         this.button('Read again', () => this.draw()),
       ),
       el('pre', '', text),
-      this.section('Tools', this.row(this.button('Close the tools', () => turn(false)), this.button('Normal values and reload', () => {
+      this.section('Tools', this.row(this.button('Normal values and reload', () => {
         $tune.reset($tune.dials.values());
         location.reload();
       }))),

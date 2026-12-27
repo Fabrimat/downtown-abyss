@@ -87,14 +87,28 @@ export function turn(on: boolean): void {
   location.reload();
 }
 
+/** Closes the tools as if they had never been open: only ?dev brings them back. Changed values wait until then. */
+export function leave(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // Then the address asked for them, and does not any more.
+  }
+  const url = new URL(location.href);
+  url.searchParams.delete('dev');
+  history.replaceState(history.state, '', url);
+  location.reload();
+}
+
 /** The key left of the 1, or F2. */
 export const isKey = (e: KeyboardEvent): boolean => (e.code === 'F2' || e.code === 'Backquote') && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement);
 
 /** Starts the game: this one, or the copy with the tools. */
-export function launch(boot: () => void): void {
+export function launch(boot: () => Promise<void>): void {
   if (!asked()) {
     if (known()) window.addEventListener('keydown', (e) => isKey(e) && turn(true));
-    return boot();
+    void boot();
+    return;
   }
   const again = `${KEY} again`;
   import('./main?tune').then(
@@ -104,7 +118,7 @@ export function launch(boot: () => void): void {
       // With changed values one more try leaves them out. If that is no better there is no copy here, for example offline.
       if (shelf.read(`${KEY} trial`) !== null && shelf.read(again) === null && shelf.write(again, '1')) return location.reload();
       shelf.remove(again);
-      boot();
+      void boot();
     },
   );
 }
