@@ -799,7 +799,13 @@ void main(){
   float soft = clamp(1. - length(ex) / vMargin, 0., 1.);
   soft *= soft;
   vec3 warm = vec3(1., .68, .32);
-  if (k == 0) o.a = soft * vTint.a;
+  if (k == 0) {
+    // Between a block and an oval in the same plot, see footprint.ts.
+    float l = max(length(vP / max(vHalf, vec2(.01))), .001);
+    float oval = max(0., 1. - 1. / l) * length(vP);
+    float s = clamp(1. - mix(length(ex), oval, vTint.r) / vMargin, 0., 1.);
+    o.a = s * s * vTint.a;
+  }
   else if (k == 7) { float d = length(vP) / (vHalf.x + vMargin); o.a = vTint.a * smoothstep(1., .35, d); }
   else if (k == 12) {
     // Under a tree: its shadow, thin without leaves, and what has come down from it.

@@ -1364,6 +1364,9 @@ export class View {
       }
     }
     const lid = game.crews.lid;
+    const load = this.corkMesh.visible ? this.corkMesh : this.lidMesh;
+    if (load.visible) this.under(lid.hx, lid.hz, load.scale.x, lid.hy);
+    if (this.plugMesh.visible) this.under(plug.x, plug.z, plug.r, 0.05);
     if (lid.phase === 'aim' || lid.phase === 'fall' || lid.phase === 'rest') this.lidMarker(lid);
     if (this.alarm > 0.02) {
       // Searchlights.
@@ -1432,6 +1435,13 @@ export class View {
     this.puffMesh.visible = live > 0;
     if (live > 0) this.puffMesh.instanceMatrix.needsUpdate = true;
     this.marks(game, dt);
+  }
+
+  /** The soft patch under something round in the air: wide and faint up there, small and sharp just above the ground. */
+  private under(x: number, z: number, r: number, height: number): void {
+    const i = this.fx.add(null);
+    const up = Math.max(0, height) / r;
+    if (i >= 0) this.fx.set(i, x, z, r, r, 0, 1, DECAL.shadow, 0.25 + r * Math.min(1.6, 0.12 + up * 0.22), 1, 0, 0, 0.5 / (1 + up * 0.45));
   }
 
   private lidMarker(lid: Lid): void {

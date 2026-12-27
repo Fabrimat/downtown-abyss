@@ -444,9 +444,12 @@ export class Ui {
       (this.stick.firstChild as HTMLElement).style.transform = `translate(${stick.x - stick.ox}px, ${stick.y - stick.oy}px)`;
     }
 
-    const b = g.beacon;
+    // What is going on comes first, then the way to the next meal.
+    const { town } = g.larder;
+    const b = g.beacon.active ? g.beacon : town;
+    const meal = b !== null && b === town;
     let pointing = false;
-    if (b.active) {
+    if (b) {
       const p = this.spot;
       const ahead = project(b.x, b.z, p);
       const w = this.root.clientWidth;
@@ -463,6 +466,12 @@ export class Ui {
       }
     }
     this.arrow.classList.toggle('on', pointing);
+    this.arrow.classList.toggle('meal', pointing && meal);
+    const lost = String(town !== null);
+    if (this.shown['meal'] !== lost) {
+      this.shown['meal'] = lost;
+      if (town) this.live.textContent = `Little to eat here. The next town: ${distanceText(Math.hypot(town.x - g.hole.x, town.z - g.hole.z))} ${heading(town.x - g.hole.x, town.z - g.hole.z)}`;
+    }
   }
 
   /** Progress of the operation, and which way to pull while the cable is taut. */

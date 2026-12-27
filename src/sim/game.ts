@@ -12,6 +12,7 @@ import type { Area } from './plan/face';
 import type { Node } from './plan/net';
 import type { Plan } from './plan/plan';
 import { corner } from './plan/streets';
+import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
 import { MUTATIONS, baseTraits, offer, traitsOf, type Mutation, type MutationId, type Traits } from './mutations';
@@ -232,6 +233,8 @@ export class Game {
   readonly tender: Tender;
   /** What the mutations do. */
   readonly organs: Organs;
+  /** What there is to eat around. */
+  readonly larder: Larder;
   readonly chain = new Chain();
   readonly owned = new Map<string, number>();
   readonly beacon: Beacon = { active: false, x: 0, z: 0, follow: null, time: 0 };
@@ -314,6 +317,7 @@ export class Game {
     const rng = this.rng;
     this.world = new World(opts.seed, opts.stage ?? NULL_STAGE);
     this.plan = this.world.plan;
+    this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
     this.season = opts.season ?? 'summer';
     this.startYear = yearOf(this.season);
     weatherAt(this.startYear, this.weather);
@@ -971,8 +975,9 @@ export class Game {
 
   private live(dt: number): void {
     const wasClosing = this.hunger <= 0;
+    this.larder.update(dt, this.hole.x, this.hole.z, this.hole.r, this.hunger);
     if (this.relaxed) this.hunger = 100;
-    else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain * steady(this.without), this.night) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
+    else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
     if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {
       if (!wasClosing) this.hooks.closing(true);

@@ -6,7 +6,7 @@ Most of the feel of the game sits in a few numbers. Change one at a time and run
 BALANCE=1 SEEDS=1,2,3 npx vitest run tests/balance.test.ts --silent=false --reporter=verbose
 ```
 
-It plays whole runs with a simple automatic player and prints size, hunger, attention and score every 90 seconds. That player always knows where the best food is, so a person will last less long. At the current settings it survives for roughly 12 to 22 minutes.
+It plays whole runs with a simple automatic player and prints size, hunger, attention and score every 90 seconds. That player always knows where the best food is, so a person will last less long. At the current settings it usually survives for more than 20 minutes, and the same player who stands still half of the time for 5 to 20.
 
 ## Growth (`src/sim/rules.ts`)
 
@@ -23,12 +23,34 @@ It plays whole runs with a simple automatic player and prints size, hunger, atte
 
 | What | Formula |
 | --- | --- |
-| Drain per second | `1.9 + seconds / 115 + (seconds / 460) ^ 2 + (seconds / 900) ^ 3`, 20% more at night |
+| Wish per second | `1.9 + seconds / 115 + (seconds / 460) ^ 2 + (seconds / 900) ^ 3` |
+| Ceiling | from `FAST` = 1.2 `+ seconds / 2400` where there is nothing to `FEAST` = 11 `+ seconds / 1200` in the middle of plenty |
+| Drain per second | `wish / (1 + (wish / ceiling) ^ 3) ^ (1 / 3)`, 20% more at night |
+| Plenty, 0 to 1 | what a straight way through the surroundings would give per second, see `src/sim/larder.ts` |
 | Food value | `9.5 * (need / radius) ^ 1.7`, at most 30 |
 | Food value of a person | the same formula, but `need` is at least 12% of the radius |
 | Closing time | 6 seconds once hunger is empty |
 
-The drain never stops rising, so every run ends. The exponent of the food value decides how quickly small things stop being food; at 1.7 something a tenth of your size is worth almost nothing. People are the exception: they count at every size (`PERSON_RATIO`).
+The drain never stops rising, but it comes close to a ceiling, because what a street offers does not grow with the clock. From 8 m on a town gives 9 to 12 a second to somebody who eats what lies ahead and 3 to 4 to somebody who only goes straight on, whatever the size. The ceiling lies just above the first number, so in the city you have to eat well and cannot stand about.
+
+Hunger also follows the surroundings: the more there is to eat, the hungrier the hole. Trees and stones count for half (`GREEN`): with less, a forest would be the best place to stay, and with more, nobody would get through one. When a quarter has been eaten up, hunger calms down within two seconds and takes its time to come back (`CALM`, `ROUSE`), and that pays for the way to the next town. Half of these ways are shorter than 130 m of open country, nine of ten shorter than 1900 m, a few longer than 4 km. While a hungry hole has little around it, an arrow and the map show the next town that has not been eaten yet; open water counts as a detour.
+
+`tests/hunger.test.ts` keeps this in place: a full hole of 4, 8, 15 and 18 m reaches the next town with something left, whoever stands still starves, nobody lives better in the country than in a town, and a town is worth more points than a forest. Its probes print the numbers behind it:
+
+```sh
+CROSS=4 SEEDS=1 AT=8,15 npx vitest run tests/hunger.test.ts --silent=false -t "way to the next"
+NET=3 SEEDS=1 npx vitest run tests/hunger.test.ts --silent=false -t "food less hunger"
+RUN=1 npx vitest run tests/hunger.test.ts --silent=false -t "a run"
+```
+
+| Full holes that reach the next town, 19 ways in 5 plans | 4 m | 8 m | 12 m | 15 m | 18 m |
+| --- | --- | --- | --- | --- | --- |
+| Without a ceiling | 14 | 12 | 8 | 0 | 0 |
+| Now | 16 | 19 | 18 | 18 | 17 |
+
+The ways that still end badly are longer than 2.5 km, except for a hole of 4 m that goes out to sea.
+
+The exponent of the food value decides how quickly small things stop being food; at 1.7 something a tenth of your size is worth almost nothing. People are the exception: they count at every size (`PERSON_RATIO`).
 
 In a relaxed run there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Relaxed runs have their own list of records and do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger.
 
@@ -223,7 +245,7 @@ SINGLES=eye,cone SECONDS=301 npx vitest run tests/builds.test.ts --silent=false
 
 `CARELESS=1` makes the player ignore the Department, which is what defences are for.
 
-Whole runs, mean of the seeds 1 to 6. The last minutes of a run bring the most, so scores at the end differ a lot from seed to seed.
+Whole runs, mean of the seeds 1 to 6. Measured before hunger had a ceiling: runs last longer now, the order of the plans is what counts. The last minutes of a run bring the most, so scores at the end differ a lot from seed to seed.
 
 | Plan | Lasts | Radius after 5 min | Score after 5 min | Score at the end | Attention | Minutes hungry |
 | --- | --- | --- | --- | --- | --- | --- |

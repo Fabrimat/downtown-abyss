@@ -24,6 +24,7 @@ import type { Chunk, Obj, Stage } from '../sim/world';
 import { buildModel, type Parts } from './geometry';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
+import { footprintOf, type Footprint } from './footprint';
 import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { Relief } from './relief';
 import { climateOf } from './wardrobe';
@@ -134,6 +135,8 @@ class Pool {
   /** Things that are about to become too small to matter are drawn smaller and smaller. */
   fade = 1;
   land = LEVEL;
+  /** What its soft patch looks like. */
+  readonly foot: Footprint;
 
   /** Only keeps count: people and their things are drawn as figures, see folk.ts. */
   readonly ghost: boolean;
@@ -148,6 +151,7 @@ class Pool {
     private capacity = 32,
   ) {
     this.ghost = arch.cat === 'people' || LOST.has(arch.key);
+    this.foot = footprintOf(geometry);
     this.mesh = this.make(capacity);
   }
 
@@ -578,7 +582,7 @@ export class CityStage implements Stage {
     const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
     const n = Math.hypot(sin, cos) || 1;
     const upright = Math.max(0, 1 - Math.abs(o.y) * 0.5) * (o.y < -0.4 ? 0 : 1);
-    const { fade } = this.pools[a.id]!;
+    const { fade, foot } = this.pools[a.id]!;
     let hw = (a.w * o.sx * fade) / 2;
     let hd = (a.d * o.sz * fade) / 2;
     let kind: number = DECAL.shadow;
@@ -586,7 +590,8 @@ export class CityStage implements Stage {
     let alpha = 0.42 * upright * fade;
     let x = o.x;
     let z = o.z;
-    let r = 0;
+    // For a plain shadow this is how round it is. What has gaps to look through has a thin one.
+    let r = foot.round;
     let g = 0;
     if (a.key === 'lamp' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
       kind = DECAL.lamp;
@@ -605,13 +610,14 @@ export class CityStage implements Stage {
       alpha *= 1.15;
       r = a.key === 'tree' || a.key === 'appletree' ? 1 : 0.3;
       g = (o.sx * 41.7) % 1;
-    } else if (a.cat === 'nature' || a.key === 'person' || a.cat === 'people') {
+    } else if (a.cat === 'people' || (a.cat === 'nature' && foot.round > 0.5 && Math.min(hw, hd) > 0.7 * Math.max(hw, hd))) {
       kind = DECAL.round;
       hw = hd = Math.max(hw, hd) * 0.9;
       margin = 0.3;
       alpha *= 1.15;
-    }
+    } else alpha *= Math.min(1, 0.35 + foot.cover * 0.95);
     if (THIN.has(a.key)) {
+      r = 0;
       // Hardly any ground under it, so a row of them must not become one dark block.
       if (a.key === 'bike') hd = 0.05 * fade;
       margin = 0.2 * fade;

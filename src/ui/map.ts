@@ -33,6 +33,7 @@ const PAPER = '#e2f1df';
 const CHALK = '#fffdf3';
 const YELLOW = '#ffe07a';
 const HAZARD = '#f2703a';
+const PINK = '#f9c6d2';
 const WATER = '#4fa3c0';
 export const TINT: Record<Area, string> = {
   water: WATER,
@@ -565,6 +566,7 @@ export class CityMap {
     row(drawn('been'), 'You have been here');
     row(el('span', 'map-swatch you'), 'You, and where you are heading');
     row(el('span', 'map-swatch event', sign(MAP_PATH.event)), 'Something is going on');
+    row(el('span', 'map-swatch meal', sign(MAP_PATH.meal)), 'The next town, when you are hungry');
     row(el('span', 'map-swatch civic', sign(MAP_PATH.mixer)), 'Cement mixer');
     row(el('span', 'map-swatch civic', sign(MAP_PATH.heli)), 'Helicopter');
     row(el('span', 'map-swatch civic', sign(MAP_PATH.crawler)), 'Survey crawler');
@@ -974,6 +976,7 @@ export class CityMap {
     if (g.tender.boat) spot(g.tender.boat.obj.x, g.tender.boat.obj.z, MAP_PATH.tender, HAZARD, 9);
     for (const f of g.services.fires) if (f.active && f.lit) spot(f.x, f.z, MAP_PATH.fire, YELLOW, 10);
     if (g.crews.heli.active) spot(g.crews.heli.x, g.crews.heli.z, MAP_PATH.heli, HAZARD, 11);
+    if (g.larder.town) spot(g.larder.town.x, g.larder.town.z, MAP_PATH.meal, PINK, 13);
     if (g.beacon.active) spot(g.beacon.x, g.beacon.z, MAP_PATH.event, YELLOW, 13);
   }
 
