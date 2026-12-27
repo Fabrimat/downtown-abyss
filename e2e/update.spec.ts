@@ -226,28 +226,6 @@ test('a host that answers is never called out of reach, and this version is not 
   await expect(page.getByText(like('settings.check_failed'))).toBeVisible({ timeout: 40_000 });
 });
 
-test('a host that answers is never called out of reach, and this version is not taken for a new one', async ({ page }) => {
-  serve('alpha');
-  // The copy of this very version breaks off.
-  trouble = (p) => (p.includes('music') ? 'fail' : undefined);
-  await page.goto(`${home}?debug&seed=7&fixed=low`);
-  await version(page);
-  await expect(offlineLine(page)).toContainText('The host did not send every file');
-  const check = page.getByRole('button', { name: 'Check for updates' });
-  await check.tap();
-  await expect(page.getByText('Up to date. This is alpha')).toBeVisible({ timeout: 40_000 });
-  // In the middle of an upload.
-  trouble = (p) => (p === '/sw.js' || p === '/version.json' ? 'fail' : undefined);
-  await check.tap();
-  await expect(page.getByText('does not say which version it has. This is alpha')).toBeVisible({ timeout: 40_000 });
-  trouble = (p) => (p === '/version.json' ? 'page' : p === '/sw.js' ? 'fail' : undefined);
-  await check.tap();
-  await expect(page.getByText('does not say which version it has. This is alpha')).toBeVisible({ timeout: 40_000 });
-  down = true;
-  await check.tap();
-  await expect(page.getByText('Could not reach the host')).toBeVisible({ timeout: 40_000 });
-});
-
 test('a run is never interrupted: the switch comes after it', async ({ page }) => {
   const seen = await install(page, 'alpha');
   await page.reload();
