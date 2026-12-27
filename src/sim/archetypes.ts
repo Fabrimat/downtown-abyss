@@ -213,8 +213,8 @@ const rows = {
   points: ['Switch lamp', 'rail', 0.9, 1.4, 0.6],
   railsignal: ['Railway signal', 'rail', 0.7, 5.1, 0.7, { need: 0.75 }],
   stairs: ['Stairs to the street', 'rail', 3.8, 3.6, 2.1, { need: 1.6 }],
-  station: ['Station', 'buildings', 30.0, 11.0, 9.0, S],
-  terminus: ['Terminus', 'buildings', 46.0, 17.0, 13.0, S],
+  station: ['Station', 'buildings', 30.0, 11.0, 9.0, { solid: true, need: 7 }],
+  terminus: ['Terminus', 'buildings', 46.0, 17.0, 13.0, { solid: true, need: 10.5 }],
   portal: ['Tunnel mouth', 'rail', 26.0, 7.6, 13.0, S],
   // Buildings
   shed: ['Garden shed', 'buildings', 3.0, 2.6, 2.6, S],

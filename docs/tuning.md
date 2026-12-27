@@ -104,6 +104,10 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | Clothes, colours and hair | `render/wardrobe.ts`, with the shapes in `render/tailor.ts` |
 | Braking of cars, and how long drivers wait before they creep | `BRAKE`, `PATIENCE` in `traffic.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
+| Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |
+| How hard trains lean into curves | `SIDEWAYS`, `EASE` in `trains.ts` |
+| Large stations: lengths, distances between tracks | `RAMP`, `LOOP`, `TERMINAL` in `plan/yards.ts` |
+| What stands in front of a station | `SQUARE`, `ROWS` in `plan/forecourt.ts` |
 
 `npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough.
 

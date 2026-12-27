@@ -13,6 +13,7 @@ import type { Area, Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
 import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
+import { forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rails';
@@ -117,6 +118,7 @@ export class Cutter {
   private readonly ways = new Shelf<Way>();
   private readonly busesOf = new Shelf<ReturnType<typeof routesOn>>();
   private readonly stopsOf = new Shelf<ReturnType<typeof stopsOn>>();
+  private readonly courts = new Shelf<readonly Item[]>();
   private readonly around = new Shelf<Line[]>();
   private readonly knots = new Map<Node, Junction>();
   private version = 0;
@@ -226,6 +228,11 @@ export class Cutter {
     });
   }
 
+  /** What stands on and around a large station. */
+  private court(l: Line): readonly Item[] {
+    return this.courts.get(l.id, () => [...furnish(l, this.plan.seed), ...forecourt(l, this.plan.seed, (x, z, r) => this.open(x, z, r))]);
+  }
+
   /** Middle lines of the platforms along these lines. */
   private decksOf(lines: readonly Line[]): Pts[] {
     const out: Pts[] = [];
@@ -325,7 +332,7 @@ export class Cutter {
         if (waits) out.platforms.push({ item: items.length, line: l, side, s, way });
         items.push(it);
       }
-      if (l.layout) for (const it of furnish(l, plan.seed)) if (here(it)) items.push(it);
+      if (l.layout) for (const it of this.court(l)) if (here(it)) items.push(it);
     }
     for (const l of near) {
       if (l.kind !== 'rail') continue;
