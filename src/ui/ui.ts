@@ -16,6 +16,7 @@ import { KINDS, MUTATIONS, type Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { SEASONS, nextSeason, type Season } from '../sim/seasons';
 import { Folder, caseSheet } from './folder';
+import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import type { Goal } from './map';
@@ -75,6 +76,8 @@ export interface Actions {
   read(text: string): State | null;
   bringIn(by: State): void;
   wipe(): void;
+  /** Explains everything once more from the next run on. */
+  relearn?(): void;
 }
 
 export interface OfflineInfo {
@@ -178,7 +181,7 @@ export class Ui {
   private readonly screen: HTMLElement;
   private readonly notices: HTMLElement;
   /** One slip at a time goes in here. */
-  private readonly slot = el('div');
+  private readonly slot = el('div', 'slot');
   private readonly score = new Figures('score');
   private readonly size = el('span', 'size');
   private readonly crowdCount = el('b', '', '0');
@@ -212,6 +215,7 @@ export class Ui {
   private readonly gulpButton: HTMLButtonElement;
   private readonly stick = el('div', 'stick', el('i'));
   private readonly arrow = el('div', 'arrow', el('i'));
+  private readonly chart = el('button', 'round chart', icon(ICON.map));
   private readonly course: HTMLButtonElement;
   private readonly courseArrow = icon(ICON.course);
   private readonly courseText = el('span');
@@ -223,6 +227,7 @@ export class Ui {
   private readonly alarmCount = el('b');
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
+  private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
   private bannerTimer = 0;
@@ -235,6 +240,8 @@ export class Ui {
   private readonly grants: Grant[] = [];
   private readonly grantSlip = el('div', 'grant');
   private grantAge = 0;
+  /** The same condition as for the small phones in hud.css. */
+  private readonly tight = matchMedia('(orientation: portrait) and (max-height: 700px)');
   private shown: Record<string, string> = {};
   /** Focus is only moved for people who use a keyboard, so touch never sees a focus ring. */
   private keyboard = false;
@@ -268,7 +275,7 @@ export class Ui {
       if (e.detail === 0) this.actions.gulp();
     });
 
-    const map = el('button', 'round chart', icon(ICON.map));
+    const map = this.chart;
     map.type = 'button';
     this.name(map, 'hud.map');
     this.course = el('button', 'course', this.courseArrow, this.courseText);
@@ -295,7 +302,7 @@ export class Ui {
     this.tug.append(this.say(el('strong'), 'hud.pull'), this.strain.el, this.cable.el);
     this.alarm.append(this.alarmText, this.alarmCount);
     this.grantSlip.hidden = true;
-    this.notices = el('div', 'notices', this.slot, this.grantSlip);
+    this.notices = el('div', 'notices', this.slot, this.guideSlip.el, this.grantSlip);
     this.live.setAttribute('aria-live', 'polite');
 
     this.hud = el(
@@ -310,11 +317,11 @@ export class Ui {
         'side',
         el('div', 'tally', el('div', 'row head', this.score.el, this.crowd), el('div', 'row fullness', icon(ICON.eat), this.hunger.el), el('div', 'row', this.biteSign, this.bite.el, this.size), this.biteLabel),
         this.plan,
+        this.alarm,
         this.notices,
       ),
       pause,
       this.banner,
-      this.alarm,
       el('div', 'bottom', el('div', 'mid', this.diet, this.tug), el('div', 'desk', this.today, this.folder.el), el('div', 'hands', this.course, map, this.gulpButton)),
     );
     for (let k = 0; k < POPS; k++) {
@@ -328,7 +335,7 @@ export class Ui {
     this.fresh.tabIndex = -1;
     this.fresh.hidden = true;
     this.fresh.addEventListener('click', () => this.actions.update());
-    this.hud.append(this.fresh);
+    this.hud.append(this.fresh, this.guideSlip.ring);
     this.crowd.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
@@ -430,7 +437,8 @@ export class Ui {
       }
       this.bite.set(next.progress);
     }
-    this.biteLabel.hidden = !next || now > this.biteUntil;
+    // A step of the tutorial needs the room on a small screen.
+    this.biteLabel.hidden = !next || now > this.biteUntil || this.guideSlip.note !== null;
     const chain = g.chain;
     const on = chain.count > 1;
     this.diet.classList.toggle('on', on);
@@ -463,9 +471,13 @@ export class Ui {
     // A slip only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
     if (this.slip && !quiet) this.slip.age += passed;
-    if (!quiet) this.grantAge += passed;
+    // Where there is only room for one slip above the hole, new stamps wait for the news.
+    const wait = this.slip !== null && this.tight.matches && this.save.settings.bigText;
+    this.grantSlip.classList.toggle('waits', wait);
+    if (!quiet && !wait) this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
+    this.guideSlip.update(now, quiet || this.slip !== null);
     this.turnGrant();
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
@@ -622,6 +634,38 @@ export class Ui {
     this.live.textContent = t('hud.said', { title: q.title, note: q.note });
   }
 
+  /** A step of the tutorial, until it is called with null. In another language it has to be called again. */
+  guide(note: GuideNote | null, skip: () => void = () => undefined): void {
+    if (this.guideSlip.show(note, skip)) this.seatGuide();
+  }
+
+  /** Where the hole, the threat or the place of the step is on the screen, or null. */
+  guideAt(x: number | null, y = 0, r = 0): void {
+    this.guideSlip.at(x, y, r);
+  }
+
+  /** The play view is hidden behind the cards, so a step about them goes on their page. */
+  private seatGuide(): void {
+    const { el: slip, note } = this.guideSlip;
+    const head = note?.at === 'cards' ? this.screen.querySelector('.mutate-head') : null;
+    if (head) {
+      head.after(slip);
+      slip.hidden = false;
+    } else this.slot.after(slip);
+  }
+
+  /** The part of the play view that a step of the tutorial is about. */
+  private part(at: Pointer): HTMLElement | null {
+    if (at === 'fullness') return this.relaxed ? null : this.hunger.el;
+    if (at === 'level') return this.bite.el.hidden ? null : this.bite.el;
+    if (at === 'gulp') return this.gulpButton;
+    if (at === 'map') return this.chart;
+    if (at === 'chain') return this.diet.classList.contains('on') ? this.diet : null;
+    if (at === 'stamps') return this.folder.el;
+    if (at === 'permit') return this.grantSlip.hidden ? null : this.grantSlip;
+    return null;
+  }
+
   /** New stamps. Those that come close together share one slip. */
   grant(news: readonly Grant[]): void {
     this.grants.push(...news);
@@ -706,6 +750,7 @@ export class Ui {
     this.slip = null;
     this.grants.length = 0;
     this.grantSlip.hidden = true;
+    this.guide(null);
     this.banner.classList.remove('go');
     this.folk.classList.remove('go');
   }
@@ -727,6 +772,8 @@ export class Ui {
     this.hud.classList.remove('away');
     this.screen.className = 'screen';
     this.screen.replaceChildren();
+    // It may have been on the page with the cards.
+    this.slot.after(this.guideSlip.el);
     this.onBack = this.page = null;
   }
 
@@ -1155,6 +1202,15 @@ export class Ui {
       commit();
     });
     line(t('settings.city'), city, t('settings.city_note'));
+    if (this.actions.relearn) {
+      const said = el('small');
+      said.setAttribute('role', 'status');
+      const again = this.button(t('settings.tutorial_do'), 'link', () => {
+        this.actions.relearn?.();
+        said.textContent = t('settings.tutorial_done');
+      });
+      form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
+    }
     const version = versionText();
     const state = el('small', '', t('settings.version_is', { version }));
     state.setAttribute('role', 'status');
@@ -1363,6 +1419,7 @@ export class Ui {
     const table = el('div', 'table', row, el('div', 'others', g.rerolls > 0 ? again : null, stay), none);
     table.inert = true;
     this.open('mutate', null, el('div', 'mutate-head', el('h2', '', lettering(t('cards.title'), { weight: 1.2 })), el('p', '', g.gifted ? t('cards.gift') : t('cards.level', { n: g.level }))), table);
+    this.seatGuide();
     window.setTimeout(() => {
       table.inert = false;
       if (this.keyboard && table.isConnected) table.querySelector('button')?.focus({ preventScroll: true });

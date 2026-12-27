@@ -16,6 +16,12 @@ The look is the paperwork of the Department of Subsidence: a receipt for the gau
 
 `npm run dev`, then open `/e2e/parts/index.html`. `?text=200` doubles the text, `?lang=it` and `?lang=xx` change the language, `?calm` takes the movement out.
 
+## A step of the tutorial
+
+`ui.guide(note, skip)` shows a step and `ui.guide(null)` takes it away. It is one slip in the column of the news, with a picture of the hand or a key, and always with "Skip tutorial". News goes first; the step comes back after it. A ring stands around the part that `note.at` names. The hole, a threat and a place are in the city, so `ui.guideAt(x, y, r)` says where they are, in every frame. The arrows on what fits are their own marker, and a step about the cards stands on their page.
+
+The text has 32 characters at most and the note 45, in every language, or the slip gets too high for a small phone.
+
 ## Rules
 
 - **Colour.** Text is ink on paper, or chalk on ink. Text has a contrast of at least 4.5 to 1, edges and signs of 3 to 1. `tests/interface.test.ts` measures it. Orange belongs to the Department and means danger.

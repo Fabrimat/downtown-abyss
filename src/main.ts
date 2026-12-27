@@ -1031,6 +1031,7 @@ async function boot(): Promise<void> {
           return mode;
         },
         view,
+        ui,
         sound,
         chart,
         get goal() {

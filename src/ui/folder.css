@@ -19,7 +19,8 @@
 .case-folder::before {
   content: '';
   position: absolute;
-  inset: 2.2rem 0 0;
+  /* A little under the tab, or a seam would show. */
+  inset: calc(2.2rem - 1px) 0 0;
   z-index: -1;
   border-radius: 0 6px 6px;
   background: var(--manila);
@@ -208,11 +209,6 @@
   border-color: var(--ink);
 }
 
-.before .case-sign svg {
-  width: 2.25rem;
-  height: 2.25rem;
-}
-
 .case-resume {
   display: grid;
   place-items: center;
@@ -253,6 +249,10 @@
   .case-folder {
     gap: var(--gap-4);
     padding: 0 var(--gap-4) var(--gap-4);
+  }
+
+  .case-tab {
+    margin-left: calc(var(--gap-4) * -1);
   }
 
   .case-page {

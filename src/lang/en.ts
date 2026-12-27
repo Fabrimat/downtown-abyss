@@ -64,6 +64,8 @@ export const en = {
     fresh_said: 'A new version is ready. You can switch in the pause menu, or finish this run first.',
     /** How a slip of paper is read out. */
     said: '{title}. {note}',
+    /** On every step of the tutorial. Ends all of it. */
+    skip: 'Skip tutorial',
     /** Points that come with a piece of news. */
     earned: '{note}. +{points}',
     earned_after: '{note} +{points}',
@@ -323,9 +325,10 @@ export const en = {
     step_3_do: 'Eat the lid, then pull away',
     step_4_do: 'Keep moving',
     step_5_do: 'Bite the cork to pieces',
-    step_1: 'Case opened',
+    /** Who comes with each stamp. */
+    step_1: 'Cement mixer',
     step_1_note: 'A cement mixer follows you. Go around the wet patches, or gulp just before one lands to send it back',
-    step_2: 'Issue',
+    step_2: 'Police and surveyors',
     step_2_note: 'A second mixer, and the police: while they look at you the file stays open. Away from the roads a survey crawler stakes you out, and on the water a tender swings a plug at you',
     step_3: 'Air support',
     step_3_note: 'A helicopter drops lids. Swallow a lid while it is still on its cable, then pull away to drag the helicopter down',
@@ -430,6 +433,9 @@ export const en = {
     language_failed: 'This language could not be loaded. Try again with a connection',
     hunger_note: 'Off for a relaxed run: you never starve and nobody fills you in. Applies to the next run',
     cards_note: 'Off for runs without any: no cards at a new level. Applies to the next run',
+    tutorial: 'Tutorial',
+    tutorial_do: 'Show it again',
+    tutorial_done: 'It starts with your next run',
     effects: 'Effects',
     music: 'Music',
     ambience: 'Ambience',

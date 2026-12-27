@@ -16,6 +16,12 @@
   pointer-events: auto;
 }
 
+/* Some systems only have a really bold font from here on. */
+.hud strong,
+.case-folder :is(h2, h4, strong) {
+  font-weight: var(--strong);
+}
+
 /* Nothing but the cards matters while choosing. */
 .hud.away {
   visibility: hidden;
@@ -230,8 +236,12 @@
   max-width: 100%;
 }
 
+.slot:empty {
+  display: none;
+}
+
 /* The closing alarm matters more. */
-.notices.quiet {
+.notices.quiet > * {
   opacity: 0;
 }
 
@@ -279,6 +289,95 @@
   background: var(--yellow);
 }
 
+/* A step of the tutorial. It takes turns with the news, in the same place. */
+.guide {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.6rem;
+  width: fit-content;
+  max-width: min(22rem, 100%);
+  padding: 0.35rem 0.35rem 0.4rem 0.65rem;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  color: var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.2;
+  box-shadow: 0 3px 0 var(--drop);
+}
+
+.guide strong,
+.guide div > span {
+  display: block;
+}
+
+.guide-key {
+  display: grid;
+  place-items: center;
+  min-width: 1.9rem;
+  height: 1.9rem;
+  padding: 0 0.4rem;
+  border: var(--line) solid var(--ink);
+  border-bottom-width: 4px;
+  border-radius: 5px;
+  background: var(--ledger);
+  font: inherit;
+  font-weight: var(--strong);
+}
+
+.guide-skip {
+  width: min-content;
+  min-width: var(--touch);
+  min-height: var(--touch);
+  padding: 0 0.5rem;
+  border-left: var(--line) dashed var(--ink);
+  font-size: var(--text-s);
+  font-weight: var(--strong);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Around what the step is about. Two colours, and broken in the middle of each side: a frame, not an edge. */
+.guide-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.guide-ring i {
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--ink);
+  border-radius: 6px;
+  outline: 3px solid var(--yellow);
+  animation: guide-ring 1.3s ease-in-out infinite alternate;
+}
+
+.guide-ring:not(.about) i {
+  --arm: min(1.1rem, 40%);
+  clip-path: polygon(
+    -4px -4px, var(--arm) -4px, var(--arm) calc(100% + 4px), calc(100% - var(--arm)) calc(100% + 4px),
+    calc(100% - var(--arm)) -4px, calc(100% + 4px) -4px, calc(100% + 4px) calc(100% + 4px), -4px calc(100% + 4px)
+  );
+}
+
+.guide-ring.about i {
+  border-style: dashed;
+  border-radius: 50%;
+}
+
+@keyframes guide-ring {
+  to {
+    transform: scale(1.05);
+  }
+}
+
+:root.calm .guide-ring i {
+  animation: none;
+}
+
 /* New stamps, below the other slips: away from the hole, the gauges and the thumbs. */
 .grant {
   max-width: 11.5rem;
@@ -305,15 +404,11 @@
 
 /* The pit closes: the largest thing on the screen, in stripes and with a number. */
 .alarm {
-  position: absolute;
-  left: 50%;
-  top: max(28%, calc(var(--top) + 8.2rem));
-  transform: translateX(-50%);
   display: none;
   align-items: center;
+  justify-self: center;
   gap: 0.8rem;
-  width: max-content;
-  max-width: calc(100% - var(--left) - var(--right));
+  max-width: 100%;
   padding: 0.9rem 1rem 0.5rem;
   border: var(--line) solid var(--ink);
   border-radius: var(--corner);
@@ -333,8 +428,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-.besieged .alarm {
-  top: max(32%, calc(var(--top) + 12.5rem));
+.grant.waits {
+  display: none;
 }
 
 /* The lower edge: on a tall screen the chain lies on the desk, beside the thumb. */
@@ -598,9 +693,14 @@
   aspect-ratio: 1;
 }
 
+.file .stamp-place .icon {
+  width: 72%;
+  max-width: 1.5rem;
+}
+
 .file .stamp-place .icon svg {
   width: 100%;
-  max-width: 1.4rem;
+  height: auto;
 }
 
 .file.slim .stamp-row {
@@ -649,43 +749,45 @@
 }
 
 @media (orientation: landscape) and (max-height: 560px) {
-  .besieged .side {
-    grid-template-columns: auto minmax(0, 1fr);
+  /*
+    There is no room for two slips below each other, neither under the receipt nor above the
+    hole. The news and the alarm go beside the receipt, new stamps below it.
+  */
+  .side {
+    grid-template: auto 1fr auto / auto minmax(0, 1fr);
     align-items: start;
     max-width: calc(100% - var(--touch) - var(--gap-2));
   }
 
-  .besieged .tally {
+  .tally {
+    grid-area: 1 / 1 / span 2;
     max-width: none;
   }
 
-  .besieged .notices {
-    grid-column: 1 / -1;
+  .plan {
+    grid-area: 1 / 2;
+  }
+
+  .notices {
+    display: contents;
   }
 
   .alarm,
-  .besieged .alarm {
-    top: calc(var(--top) + 7.4rem);
+  .slot,
+  .notices > .guide {
+    grid-area: 2 / 2;
   }
 
-  /* Larger text: slips lie beside the receipt, there is no room left below it. */
-  :root.big-text .side {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: start;
-    max-width: calc(100% - var(--touch) - var(--gap-2));
+  .alarm {
+    justify-self: start;
   }
 
-  :root.big-text .tally {
-    grid-row: 1 / span 2;
-    max-width: none;
+  .grant {
+    grid-area: 3 / 1;
   }
 
-  :root.big-text .notices {
-    grid-column: 2;
-  }
-
-  :root.big-text .grant {
-    max-width: min(18rem, 100%);
+  :root.big-text .bottom {
+    grid-template-columns: minmax(0, 12rem) minmax(0, 1fr) auto;
   }
 
   :root.big-text .besieged .today {
@@ -693,22 +795,84 @@
   }
 }
 
+/*
+  Larger text on a small phone: only what is needed right now, or the papers would meet over the
+  hole. The folder says its name when it is opened, and the chain shows the kinds it has.
+*/
+@media (orientation: portrait) and (max-height: 700px) {
+  :root.big-text .score {
+    font-size: 1.3rem;
+  }
+
+  :root.big-text .tally {
+    gap: 0.25rem;
+    padding: 0.45rem 0.65rem 0.75rem;
+  }
+
+  :root.big-text .tally .head {
+    gap: 0.2rem 0.5rem;
+  }
+
+  :root.big-text .file:not(.slim) .case-office,
+  :root.big-text .plate:not(.full) {
+    display: none;
+  }
+
+  :root.big-text .file:not(.slim) .case-body {
+    padding-top: 0.6rem;
+  }
+
+  /* The corks and the time are enough, the banner has said what it is. */
+  :root.big-text .plan {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  :root.big-text .plan strong {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  :root.big-text .plan > span:last-child {
+    grid-column: auto;
+  }
+}
+
+/* A tall screen has room for the alarm to stand out. */
+@media (orientation: portrait) and (min-height: 701px) {
+  .alarm {
+    margin-top: 1.5rem;
+  }
+}
+
 /* A screen on a desk is further away. */
 @media (min-width: 1100px) and (min-height: 700px) {
-  .side,
+  .alarm {
+    position: absolute;
+    left: 50%;
+    top: 22%;
+    transform: translateX(-50%);
+  }
+  .tally,
+  .plan,
+  .notices,
+  .alarm,
+  .mid,
+  .desk,
+  .hands,
+  .hud .pause {
+    zoom: 1.25;
+  }
+
+  /* Its distance from the corner is not to grow with it. */
+  .hud .pause {
+    top: calc(var(--top) / 1.25);
+    right: calc(var(--right) / 1.25);
+  }
+
   .bottom {
-    font-size: 1.125rem;
-  }
-
-  .score {
-    font-size: 2rem;
-  }
-
-  .tally {
-    min-width: 14rem;
-  }
-
-  .notice {
-    font-size: var(--text-m);
+    grid-template-columns: minmax(0, 17.5rem) minmax(0, 1fr) auto;
   }
 }
