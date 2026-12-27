@@ -254,7 +254,7 @@ flat varying float vUpright;
 {
   vUpright = 0.;
   vOpen = 0.;
-  vec4 w =vec4(transformed, 1.);
+  vec4 w = vec4(transformed, 1.);
   vec3 scl = vec3(1.);
   #ifdef USE_INSTANCING
     w = instanceMatrix * w;
