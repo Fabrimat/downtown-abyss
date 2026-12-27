@@ -147,11 +147,21 @@ async function play() {
   await button(page, 'Keep eating').waitFor({ state: 'detached' });
   check('back goes on with it', true);
 
-  // The web view writes to disk later, but at the latest when the game goes to the background. See further down.
+  const RUN = `localStorage.getItem('downtown-abyss run')?.length ?? 0`;
+  console.log(`      the run in the storage of the page: ${await page.evaluate(RUN)} characters`);
+  await close();
+
+  // From here on without Playwright, for which the page is always in front and so never told to save.
+  const leaving = await direct();
   await wait(5000);
+  console.log(`      and after the app was killed in front: ${await leaving.run(RUN)} characters`);
+  await until('a way into a run', async () => (await leaving.press('Continue')) || (await leaving.press('Open up')));
+  await wait(8000);
   shell('input keyevent KEYCODE_HOME');
-  await until('the launcher', () => !front().includes(PKG));
+  await until('the page to be hidden', () => leaving.run('document.hidden'));
+  console.log(`      the run when the game went to the background: ${await leaving.run(RUN)} characters`);
   await wait(3000);
+  leaving.close();
   await close();
   const plain = await direct();
   // The game makes its sound at the first touch, so this is in time.
