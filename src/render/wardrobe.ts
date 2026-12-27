@@ -377,6 +377,11 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     // The cloth lies where the hood would be.
     if (look.load === 'hood') look.load = null;
   }
+  // Long cloth falls over the knees of somebody who sits, and hangs down along the legs.
+  if (aid === 'wheelchair' && look.skirt === 'long') {
+    look.skirt = 'knee';
+    legs(look.dyes[DYE.skirt]!);
+  }
   // The back of the chair is where a bag would hang.
   if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes') look.load = null;
   if (aid === 'dog') look.gait = 'walk';

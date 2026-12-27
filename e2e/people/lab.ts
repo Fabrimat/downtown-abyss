@@ -515,7 +515,7 @@ function wheels(): Studio {
     ['point', 'shopper', 'roll', 'point', null, 0, 0.4],
     ['coffee', 'office', 'roll', 'sip', 'coffee', 1.2, 0.5],
   ];
-  const wear = ['mini', 'knee', 'long', 'coat', 'tunic', 'jacket'] as const;
+  const wear = ['mini', 'knee', 'coat', 'tunic', 'jacket'] as const;
   for (const skirt of wear) list.push([skirt, 'casual', 'wheel', 'none', null, 1.1, 0.7]);
   const s = new Studio();
   const spots: [string, number, number, number][] = [];
