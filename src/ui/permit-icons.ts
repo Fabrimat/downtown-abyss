@@ -1,0 +1,67 @@
+/** The drawing on the stamp of every permit, on the same 24 pixel grid as the other icons. */
+import { svg } from './icons';
+
+const path = (d: string): string => svg(`<path d="${d}"/>`);
+
+export const PERMIT_ICON: Readonly<Record<string, string>> = {
+  // A hole with arrows pulling it wider
+  size: svg('<ellipse cx="12" cy="12" rx="4.500" ry="3"/><path d="M5 12H2M4 10l-2 2 2 2M19 12h3M20 10l2 2-2 2M12 6V3M12 18v3"/>'),
+  level: path('M3 20h5v-4h4v-4h4V8h5M15 4h6v6'),
+  days: svg('<path d="M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7"/><path d="M9 15.500l2 2 4-4"/>'),
+  hours: svg('<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2.500"/>'),
+  score: path('M4 20h16M6 17v-4M10 17V9M14 17v-6M18 17V4'),
+  // A knife and a fork
+  first: path('M8 3v18M5 3v5a3 3 0 0 0 6 0V3M16.500 21V3c-2.500 2-3 6-2.500 10h2.500'),
+  people: svg('<circle cx="8" cy="7" r="2.400"/><circle cx="16.500" cy="8" r="2"/><path d="M3.500 20c0-5 1.500-8 4.500-8s4.500 3 4.500 8M14 13c3-1.500 6.500.500 6.500 7"/>'),
+  // The letter that stands for parking
+  vehicles: path('M4 4h16v16H4zM10 17V7.500h3a2.700 2.700 0 0 1 0 5.500h-3'),
+  // A house with a crack
+  buildings: path('M4 20V10l8-6 8 6v10zM12 4l-2 5 4 3-3 3 2 5'),
+  // A cow, from the front
+  animals: svg('<path d="M7 8c-2 0-4-1-4-3 2 0 4 0 5 2h8c1-2 3-2 5-2 0 2-2 3-4 3v5c0 5-2 8-5 8s-5-3-5-8z"/><path d="M9.500 17h5M9.800 11.500v.500M14.200 11.500v.500"/>'),
+  trees: path('M12 21v-6M12 15H5.500l4-5H7l5-7 5 7h-2.500l4 5zM8 21h8'),
+  train: path('M5 4h10l4 5v7H5zM9 4v5h10M4 20h16M8 16v4M15 16v4'),
+  bus: svg('<path d="M4 5h16v12H4zM4 11h16M9.300 5v6M14.700 5v6"/><circle cx="8" cy="18.500" r="1.500"/><circle cx="16" cy="18.500" r="1.500"/>'),
+  boats: path('M11 3v11M11 4c4 2 6 5 7 9h-7M8.500 6.500C6 9 5 11 4.500 13H8.500zM3 16h18l-3 4.500H6z'),
+  ship: path('M2.500 15h19l-3 5.500H5.500zM5 15v-5h4v5M10.500 15v-3h7v3M10.500 12V9h7v3M7 10V6'),
+  ferry: path('M2.500 14h19l-2.500 5H5zM6 14v-4h12v4M8.500 10V6.500h7V10M9 12h.500M12 12h.500M15 12h.500M3 22c2-1.300 4-1.300 6 0s4 1.300 6 0 4-1.300 6 0'),
+  // A traffic cone
+  civic: path('M4 20h16M7 20L11 4h2l4 16M9 12.500h6M8 16.500h8'),
+  // A sheet with a pin
+  areas: svg('<path d="M9 5H4v16h16V11"/><path d="M15.500 13c-3-3.500-4-5-4-7a4 4 0 0 1 8 0c0 2-1 3.500-4 7z"/><path d="M7.500 12h2M7.500 16h7"/>'),
+  summit: path('M2 20L10 7l4 6 2-2.500L22 20zM10 7V2.500l4 1.500-4 1.500'),
+  sea: svg('<circle cx="12" cy="8" r="3.500"/><path d="M12 11.500V14M3 16c2-1.800 4-1.800 6 0s4 1.800 6 0 4-1.800 6 0M3 20.500c2-1.800 4-1.800 6 0s4 1.800 6 0 4-1.800 6 0"/>'),
+  farm: path('M12 21V7M12 7c-2-1-2-3 0-5 2 2 2 4 0 5M12 12c-3 0-4.500-1.500-4.500-4M12 12c3 0 4.500-1.500 4.500-4M12 17c-3 0-4.500-1.500-4.500-4M12 17c3 0 4.500-1.500 4.500-4'),
+  camp: path('M3 20L11 6l8 14zM8.500 20L11 15l2.500 5M9.800 4L11 6l1.200-2M18 3a3.200 3.200 0 1 0 3.500 4.500A3 3 0 0 1 18 3'),
+  // A suitcase
+  far: path('M3 8h18v12H3zM8.500 8V4.500h7V8M3 13h18M12 11.500v3'),
+  meal: svg('<path d="M4 4h16v16H4z"/><circle cx="12" cy="12" r="4.500"/><circle cx="12" cy="12" r="1.500"/>'),
+  chain: path('M10 14a3.700 3.700 0 0 1 0-5.200l3-3a3.700 3.700 0 0 1 5.200 5.200l-1.500 1.500M14 10a3.700 3.700 0 0 1 0 5.200l-3 3a3.700 3.700 0 0 1-5.200-5.200l1.500-1.500'),
+  variety: svg('<path d="M3 3h11v11H3zM18 9h3v12H9v-3"/><path d="M8.500 6v5M6 8.500h5"/>'),
+  // A closed mouth
+  nogulp: path('M4 13c5-3 11-3 16 0M12 11v0M8 14.500l-.500 2M12 14.500V17M16 14.500l.500 2M7 7v1.500M17 7v1.500'),
+  // The last letter
+  starving: path('M3 6h18v13H3zM3 7l9 7 9-7M12 1.500v1'),
+  hungry: svg('<circle cx="12" cy="12" r="8.500"/><circle cx="12" cy="12" r="5"/><path d="M8.500 15.500l7-7"/>'),
+  return: path('M20 18v-5a4 4 0 0 0-4-4H4M8.500 4.500L4 9l4.500 4.500'),
+  dodge: svg('<ellipse cx="7.500" cy="17" rx="4.500" ry="2.800"/><path d="M13.500 14.500h8v3h-8zM17.500 11V3M15 8.500l2.500 2.500L20 8.500"/>'),
+  file: path('M3 6h6l2 2.500h10V20H3zM7 13h10M7 16.500h6'),
+  lid: path('M12 2.500V9M4 13c0-2.500 3.500-4 8-4s8 1.500 8 4zM4 13v2.500h16V13M9 19.500l3 2.500 3-2.500'),
+  helicopter: path('M4 5h13M10.500 5v3M7 8h6a5 5 0 0 1 5 5v1H9.500A4.500 4.500 0 0 1 5 9.500L2.500 8.500M9 18h9M11 14v4M15.500 14v4'),
+  cork: path('M8 3h8l-1 8H9zM9 11v0M4 21c0-4 3-6.500 8-6.500s8 2.500 8 6.500M12 5.500v.500M10.500 8v.500M13.500 8v.500'),
+  // A stamp struck through
+  clean: svg('<circle cx="12" cy="12" r="8.500"/><path d="M6 18L18 6M9 9.500h2M13 14.500h2"/>'),
+  mutant: svg('<circle cx="8" cy="9" r="2.500"/><circle cx="16.500" cy="7" r="1.800"/><circle cx="14" cy="14.500" r="3"/><path d="M4 20c-2-4-2-9 1-13S15 1.500 19 5s3 10 0 14-11 4-15 1z"/>'),
+  maxed: path('M12 21V4M6 10l6-6 6 6M5 14h4M15 14h4M5 18h4M15 18h4'),
+  collector: path('M8 3h12v13H8zM8 6H4.500v15H16v-5M11 7h6M11 10h6M11 13h3'),
+  nightonly: path('M19.500 14.500A8.500 8.500 0 1 1 10 4a7 7 0 0 0 9.500 10.500zM17 3v4M15 5h4'),
+  // A carrot
+  vegetarian: path('M14 8c3 3 1.500 5-1 7L4 20l5-9c2-2.500 3-6 5-3zM14.500 8.500c-1-3 0-5 1.500-6M15.500 9.500c3 1 5 0 6-1.500M15 9l5-5'),
+  lights: path('M8 21V6a4 4 0 0 1 8 0v1.500M13 7.500h6l-1 3h-4zM5.500 21h5M14 14l-1 2M16 14v2.500M18 14l1 2'),
+  peckish: svg('<circle cx="10" cy="14" r="6.500"/><path d="M10 7.500c0-2 1-3.500 3-4.500M19.500 7l2-1M20 11h2M18 4l1-2"/>'),
+  convoy: svg('<path d="M2 15V9h3v6M2 15h8M4 9l5-3v9M13 15V9h3v6M13 15h8M15 9l5-3v9"/><circle cx="4.500" cy="18" r="1.300"/><circle cx="8.500" cy="18" r="1.300"/><circle cx="15.500" cy="18" r="1.300"/><circle cx="19.500" cy="18" r="1.300"/>'),
+  buffers: svg('<path d="M4 9h16v4H4zM7 13l-2 8M17 13l2 8M3 21h18"/><circle cx="7.500" cy="6.500" r="1.800"/><circle cx="16.500" cy="6.500" r="1.800"/>'),
+};
+
+/** A folder with a seal: nobody may know what is in it. */
+export const SEALED_ICON = svg('<path d="M3 6h6l2 2.500h10V20H3z"/><circle cx="12" cy="14" r="2.500"/>');

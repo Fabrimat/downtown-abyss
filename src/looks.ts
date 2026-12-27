@@ -1,14 +1,18 @@
 /** What the inside of the abyss looks like, and how to earn each version. */
 import type { LookColours } from './render/materials';
-import type { Totals } from './save';
+import { countStamps, golds, seals } from './permits';
+import type { Save } from './save';
+
+/** What a look can be earned with. */
+export type Earned = Pick<Save, 'totals' | 'permits'>;
 
 export interface Look extends LookColours {
   id: string;
   name: string;
   /** How to unlock it. */
   goal: string;
-  progress(t: Totals): [have: number, need: number];
-  unlocked(t: Totals): boolean;
+  progress(s: Earned): [have: number, need: number];
+  unlocked(s: Earned): boolean;
 }
 
 type Spec = Omit<Look, 'unlocked'>;
@@ -32,7 +36,7 @@ const SPECS: Spec[] = [
     glow: 0x38d6d0,
     eyes: 0xe9fff4,
     effect: 2,
-    progress: (t) => [t.swallowed.vehicles, 60],
+    progress: ({ totals: t }) => [t.swallowed.vehicles, 60],
   },
   {
     id: 'boiler',
@@ -42,7 +46,7 @@ const SPECS: Spec[] = [
     glow: 0xff6a2b,
     eyes: 0xffd75e,
     effect: 3,
-    progress: (t) => [Math.floor(t.bestRadius * 10) / 10, 6],
+    progress: ({ totals: t }) => [Math.floor(t.bestRadius * 10) / 10, 6],
   },
   {
     id: 'cake',
@@ -52,7 +56,7 @@ const SPECS: Spec[] = [
     glow: 0xff8fb0,
     eyes: 0xffffff,
     effect: 0,
-    progress: (t) => [t.meals, 12],
+    progress: ({ totals: t }) => [t.meals, 12],
   },
   {
     id: 'nightbus',
@@ -62,7 +66,7 @@ const SPECS: Spec[] = [
     glow: 0x5f7dff,
     eyes: 0xcfe0ff,
     effect: 1,
-    progress: (t) => [t.bestDay, 3],
+    progress: ({ totals: t }) => [t.bestDay, 3],
   },
   {
     id: 'archive',
@@ -72,7 +76,7 @@ const SPECS: Spec[] = [
     glow: 0xb6ff9a,
     eyes: 0xf4ffd8,
     effect: 1,
-    progress: (t) => [t.swallowed.buildings, 250],
+    progress: ({ totals: t }) => [t.swallowed.buildings, 250],
   },
   {
     id: 'vintage',
@@ -82,14 +86,64 @@ const SPECS: Spec[] = [
     glow: 0xff5470,
     eyes: 0xffe3b8,
     effect: 2,
-    progress: (t) => [t.corks, 1],
+    progress: ({ totals: t }) => [t.corks, 1],
+  },
+  {
+    id: 'redtape',
+    name: 'Red tape',
+    goal: 'Collect 10 stamps on your permits',
+    strata: [0xf3ead7, 0xd8404a, 0xf3ead7, 0xb8303c, 0x5a1420],
+    glow: 0xff7a7a,
+    eyes: 0xfff6e6,
+    effect: 0,
+    progress: ({ permits }) => [countStamps(permits), 10],
+  },
+  {
+    id: 'cabinet',
+    name: 'Filing cabinet',
+    goal: 'Collect 25 stamps on your permits',
+    strata: [0x8f9b8a, 0x6f7f72, 0xe6d9b0, 0x4c5a52, 0x1e2823],
+    glow: 0xf0d68a,
+    eyes: 0xf7f1d8,
+    effect: 1,
+    progress: ({ permits }) => [countStamps(permits), 25],
+  },
+  {
+    id: 'manhole',
+    name: 'Polished brass',
+    goal: 'Collect 45 stamps on your permits',
+    strata: [0xe9c46a, 0xb98532, 0x7d5522, 0x4a3018, 0x1f140c],
+    glow: 0xffc94a,
+    eyes: 0xfff0b8,
+    effect: 3,
+    progress: ({ permits }) => [countStamps(permits), 45],
+  },
+  {
+    id: 'wax',
+    name: 'Sealing wax',
+    goal: 'Earn a great seal on any permit',
+    strata: [0xc23a4b, 0x9a2238, 0x74152c, 0x4d0c20, 0x260410],
+    glow: 0xff4a5e,
+    eyes: 0xffd9b0,
+    effect: 2,
+    progress: ({ permits }) => [seals(permits), 1],
+  },
+  {
+    id: 'marble',
+    name: 'Marble lobby',
+    goal: 'Earn gold on every permit that has it',
+    strata: [0xf7f5f0, 0xdcd8d2, 0xf2e6c4, 0xb9b4b8, 0x5d5a6b],
+    glow: 0xffe9b0,
+    eyes: 0xffffff,
+    effect: 1,
+    progress: ({ permits }) => golds(permits),
   },
 ];
 
 export const LOOKS: readonly Look[] = SPECS.map((s) => ({
   ...s,
-  unlocked: (t) => {
-    const [have, need] = s.progress(t);
+  unlocked: (e) => {
+    const [have, need] = s.progress(e);
     return have >= need;
   },
 }));

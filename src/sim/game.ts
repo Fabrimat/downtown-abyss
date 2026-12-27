@@ -141,6 +141,8 @@ const ROLLING = 0.14;
 export const TRAIL = 4000;
 /** Runs start in the morning. */
 const DAWN_OFFSET = 0.12;
+/** Number of the day after so many seconds. */
+export const dayAt = (time: number): number => Math.floor(time / DAY_LENGTH + DAWN_OFFSET) + 1;
 
 /** Chunks a hole has been under. The oldest are forgotten first, so an endless run stays small. */
 export class Trail {
@@ -241,8 +243,9 @@ export class Game {
   private lastEvent = -1;
   private tremorWait = 7;
   private sweep = 0;
-  private readonly startX: number;
-  private readonly startZ: number;
+  /** Where the run began. */
+  readonly startX: number;
+  readonly startZ: number;
   private readonly rng: Rng;
 
   constructor(opts: GameOptions) {
@@ -400,7 +403,7 @@ export class Game {
   }
 
   get day(): number {
-    return Math.floor(this.time / DAY_LENGTH + DAWN_OFFSET) + 1;
+    return dayAt(this.time);
   }
 
   /** Next thing to look forward to, with progress from 0 to 1. */

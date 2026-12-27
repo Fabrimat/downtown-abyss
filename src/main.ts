@@ -4,8 +4,10 @@ import { Sound } from './audio/sound';
 import { clamp } from './core/math';
 import { seedFromText } from './core/rng';
 import { Input } from './input';
+import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
 import { Installer, persist } from './offline';
+import { settle, type Grant } from './permits';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { WORLD, loadSave, recordRun, storeSave, type RunSummary } from './save';
@@ -16,6 +18,7 @@ import { WATER } from './sim/terrain';
 import { CityMap, type Goal } from './ui/map';
 import { ATTENTION_DOWN, ATTENTION_UP, DISTRICT_TEXT, EVENT_TEXT, LESSONS, RELAXED_TEXT, SIEGE_TEXT, arrivedText, dawnText, epitaph } from './ui/texts';
 import { Ui } from './ui/ui';
+import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
 
 type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
@@ -28,8 +31,10 @@ const save = loadSave();
 if (save.open) {
   recordRun(save, save.open);
   save.open = null;
-  storeSave(save);
 }
+/** Stamps for what older versions had counted already, and for a run that was cut off. */
+let backlog: Grant[] = settle(save);
+storeSave(save);
 const sound = new Sound();
 const ears = new Ears(sound);
 
@@ -62,6 +67,10 @@ function boot(): void {
   let city = '';
   let game: Game;
   let auto: Autoplayer | null = null;
+  /** The books of the run that is being played. */
+  let ledger: Ledger | null = null;
+  /** Looks that could be worn when the run began. */
+  let wardrobe = new Set<string>();
   const autoplay = params.has('auto');
   const input = new Input(canvas);
   const want = { x: 0, z: 0 };
@@ -79,6 +88,7 @@ function boot(): void {
   const from = (x: number, z: number): { side: number; far: number } => Ears.where(game, x, z);
   const hooks: GameHooks = {
     swallowed(o, points, mult, ratio, people) {
+      if (mode === 'play') ledger?.swallowed(o, people);
       const h = game.hole;
       const big = ratio > 0.55;
       view.crumble(h.x, h.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, h.r);
@@ -106,6 +116,7 @@ function boot(): void {
       else if (ratio > 0.25) buzz(7);
     },
     squareMeal(bonus) {
+      if (mode === 'play') ledger?.squareMeal();
       view.confetti(game.hole.x, game.hole.z, game.hole.r);
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 4, 0xffe07a, 0.7);
       if (mode !== 'play') return;
@@ -145,6 +156,7 @@ function boot(): void {
     },
     attention(n, up) {
       if (mode !== 'play') return;
+      ledger?.attention(n);
       sound.play('stamp');
       // The last step has an announcement of its own.
       if (up && n > 0 && n < 5) ui.notice('Department of Subsidence', ATTENTION_UP[n]!, 'pink');
@@ -159,6 +171,7 @@ function boot(): void {
       else sound.play('cheer');
     },
     gulp(ok) {
+      if (mode === 'play') ledger?.gulp(ok);
       if (mode === 'play') sound.play(ok ? 'gulp' : 'gulp-empty');
       if (!ok) return;
       view.gulp();
@@ -182,6 +195,7 @@ function boot(): void {
       view.sendBack(p.x, p.z, x, z, p.r);
       view.pulse(p.x, p.z, p.r * 2, 0xffe07a, 0.4);
       if (mode !== 'play') return;
+      ledger?.returned();
       sound.play('splat', from(p.x, p.z));
       ui.notice('Return to sender', `The mixer is going home. +${points.toLocaleString('en')}`, 'yellow', true);
     },
@@ -196,6 +210,7 @@ function boot(): void {
       if (how === 'caught') view.pulse(l.x, l.z, l.r * 2.4, 0xffe07a, 0.5);
       else view.splat(l.x, l.z, l.r);
       if (mode !== 'play') return;
+      ledger?.lidLanded(l, how);
       if (how === 'caught') return sound.play('gulp');
       sound.play(how === 'hit' ? 'lid-hit' : 'lid-miss', from(l.x, l.z));
       if (how === 'hit') {
@@ -208,6 +223,7 @@ function boot(): void {
       view.shake(0.5);
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 3, 0xffe07a, 0.6);
       if (mode !== 'play') return;
+      ledger?.hooked();
       sound.play('hooked');
       ui.hush();
       ui.shout('Got the cable', big ? 'Now drag the carrier down' : 'Now drag it down');
@@ -243,6 +259,7 @@ function boot(): void {
     },
     siege(e, points) {
       if (mode !== 'play') return;
+      ledger?.siege(e);
       const [title, note] = SIEGE_TEXT[e];
       if (e === 'warn') {
         sound.play('siren');
@@ -322,6 +339,7 @@ function boot(): void {
 
   const attract = (): void => {
     mode = 'title';
+    ledger = null;
     newGame(debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, false, undefined, undefined, 30);
     auto = new Autoplayer(game, Math.random() * 6);
     view.orbit = 0.12;
@@ -341,6 +359,12 @@ function boot(): void {
     newGame(seedFor(), !save.settings.hunger, ...debugStart());
     mode = 'play';
     auto = autoplay ? new Autoplayer(game) : null;
+    wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
+    ledger = new Ledger(game, save, (news) => {
+      sound.play('stamp');
+      ui.grant(news);
+      storeSave(save);
+    });
     view.orbit = 0;
     view.marksOn = save.settings.marks;
     ui.close();
@@ -415,8 +439,12 @@ function boot(): void {
 
   function finish(): void {
     const run = { ...summary(), relaxed: game.relaxed };
+    // The last bites count as well, while they are not yet part of the totals.
+    ledger?.close();
+    ledger = null;
     save.open = null;
-    const { rank, unlocked } = recordRun(save, run);
+    const { rank } = recordRun(save, run);
+    const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     storeSave(save);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
@@ -436,7 +464,7 @@ function boot(): void {
       rank,
       biggest: game.biggest,
       epitaph: epitaph({ ...run, ...run.counts }),
-      unlocked: unlocked.map(lookById),
+      unlocked,
     });
   }
 
@@ -502,6 +530,29 @@ function boot(): void {
         sound.play('back');
       },
       slide: () => sound.play('slide'),
+      backlog: () => {
+        const news = backlog;
+        backlog = [];
+        return news;
+      },
+      live: () => (ledger ? game : null),
+      copyOut: () => pack(save),
+      fileOut: () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([pack(save)], { type: 'text/plain' }));
+        a.download = FILE_NAME;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+      },
+      read: unpack,
+      bringIn: (by) => {
+        replace(save, by);
+        changed();
+      },
+      wipe: () => {
+        wipe(save);
+        changed();
+      },
     },
     save,
   );
@@ -513,6 +564,15 @@ function boot(): void {
     },
     click: () => sound.play('click'),
   });
+
+  /** All progress has been replaced or thrown away. Only happens on the title screen. */
+  const changed = (): void => {
+    settle(save);
+    storeSave(save);
+    view.setLook(lookById(save.look));
+    ui.applySettings();
+    applySettings();
+  };
 
   const applySettings = (): void => {
     const s = save.settings;
@@ -591,6 +651,7 @@ function boot(): void {
         want.z = auto.iz;
       } else input.read(want);
       game.update(dt, want.x, want.z);
+      if (mode === 'play') ledger?.update(dt);
       if (mode === 'title' && game.over) attract();
     }
   };

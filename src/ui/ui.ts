@@ -1,5 +1,6 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
 import { LOOKS, lookById, type Look } from '../looks';
+import { ALL_STAMPS, GROUPS, PERMITS, countStamps, goalText, numberText, stampOf, tally, type Grant, type Group, type Live, type Permit } from '../permits';
 import { WORLD, type RunRecord, type Save, type Settings } from '../save';
 import { CATEGORIES } from '../sim/archetypes';
 import { clamp } from '../core/math';
@@ -11,6 +12,7 @@ import type { Mutation } from '../sim/mutations';
 import { el, icon, onPress, type Child } from './dom';
 import { CATEGORY_ICON, CATEGORY_NAME, ICON } from './icons';
 import { lettering } from './lettering';
+import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
 import { BUILD_LABEL, type Found } from '../update';
 import { LEVEL_TEXT, tip } from './texts';
 
@@ -40,6 +42,17 @@ export interface Actions {
   install(): void;
   /** How far out the camera may stand on this device, see ZOOM. */
   farthest(): number;
+  /** Stamps that were given for older runs, once. */
+  backlog(): Grant[];
+  /** What the run in progress adds, if there is one. */
+  live(): Live | null;
+  /** All progress as a text, or as a file. */
+  copyOut(): string;
+  fileOut(): void;
+  /** Null if the text is not such a copy. */
+  read(text: string): Save | null;
+  bringIn(by: Save): void;
+  wipe(): void;
 }
 
 export interface OfflineInfo {
@@ -89,6 +102,18 @@ function swatch(look: Look): HTMLElement {
   s.append(eyes);
   return s;
 }
+
+const stampsText = (n: number): string => (n === 1 ? '1 stamp' : `${n} stamps`);
+
+/** The stamp of a permit in the colour of its step. */
+const seal = (p: Permit, step: number): HTMLElement => el('span', `seal ${step > 0 ? stampOf(p, step) : 'blank'}`, icon(PERMIT_ICON[p.id] ?? ICON.lock));
+
+const grantText = (news: readonly Grant[]): [string, string] => {
+  if (news.length > 1) return [`${news.length} permits stamped`, news.slice(0, 2).map((g) => g.permit.name).join(', ') + (news.length > 2 ? ' and more' : '')];
+  const { permit, step } = news[0]!;
+  const stamp = stampOf(permit, step);
+  return [permit.name, stamp === 'plain' ? 'Permit issued' : stamp === 'great' ? 'Great seal' : `Stamped in ${stamp}`];
+};
 
 const POPS = 12;
 
@@ -159,6 +184,10 @@ export class Ui {
   private readonly queue: Slip[] = [];
   private slip: { title: string; note: string; el: HTMLElement; age: number } | null = null;
   private slipClock = 0;
+  /** Stamps to be announced, and the slip that does it. */
+  private readonly grants: Grant[] = [];
+  private readonly grantSlip = el('div', 'grant');
+  private grantAge = 0;
   private readonly shown: Record<string, string> = {};
   /** Focus is only moved for people who use a keyboard, so touch never sees a focus ring. */
   private keyboard = false;
@@ -254,7 +283,8 @@ export class Ui {
     this.fresh.tabIndex = -1;
     this.fresh.hidden = true;
     this.fresh.addEventListener('click', () => this.actions.update());
-    this.hud.append(this.fresh);
+    this.grantSlip.hidden = true;
+    this.hud.append(this.grantSlip, this.fresh);
     this.crowd.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
@@ -343,9 +373,12 @@ export class Ui {
     const quiet = closing || now < this.bannerUntil;
     this.notices.classList.toggle('quiet', quiet);
     // A slip only ages while it can be read. Time spent paused shows up as one long gap.
-    if (this.slip && !quiet && !this.hud.classList.contains('away')) this.slip.age += Math.min(0.25, (now - this.slipClock) / 1000);
+    const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
+    if (this.slip && !quiet) this.slip.age += passed;
+    this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
+    this.turnGrant();
     if (closing) {
       this.set(this.alarmText, 'alarm', 'Closing up! Eat something');
       this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
@@ -485,6 +518,27 @@ export class Ui {
     this.live.textContent = `${q.title}. ${q.note}`;
   }
 
+  /** New stamps. Those that come close together share one slip. */
+  grant(news: readonly Grant[]): void {
+    this.grants.push(...news);
+  }
+
+  private turnGrant(): void {
+    const s = this.grantSlip;
+    // The offer of a new version is in the same place, and does not wait.
+    if (!s.hidden && this.grantAge < SLIP_TIME && this.fresh.hidden) return;
+    s.hidden = true;
+    if (this.grants.length === 0 || !this.fresh.hidden) return;
+    const news = this.grants.splice(0);
+    const [title, note] = grantText(news);
+    // The best one is on the picture.
+    const top = news.reduce((a, b) => (b.step > a.step ? b : a));
+    s.replaceChildren(seal(top.permit, top.step), el('div', '', el('strong', '', title), el('span', '', note)));
+    s.hidden = false;
+    this.grantAge = 0;
+    this.live.textContent = `${title}. ${note}`;
+  }
+
   private bannerUntil = 0;
 
   /** Large lettering in the middle of the screen. */
@@ -544,6 +598,8 @@ export class Ui {
     this.notices.replaceChildren();
     this.queue.length = 0;
     this.slip = null;
+    this.grants.length = 0;
+    this.grantSlip.hidden = true;
     this.banner.classList.remove('go');
     this.folk.classList.remove('go');
   }
@@ -611,6 +667,7 @@ export class Ui {
       el('span', 'sink', lettering('Abyss', { gap: 2.5, weight: 1.6, label: '', drop: (i) => [0.1, 0.8, 0.35, 1.2, 1.75][i] ?? 0 })),
     );
     name.querySelector('.sink svg')!.setAttribute('aria-hidden', 'true');
+    const old = this.actions.backlog();
     this.open(
       'title',
       null,
@@ -620,11 +677,13 @@ export class Ui {
         'slip',
         el('p', 'pitch', 'You are a very young hole under a very large city. Eat it, one street at a time.'),
         this.save.world < WORLD ? el('p', 'news', el('strong', '', 'New map. '), 'Curved streets, rivers, sea, hills and mountains. A city name you used before now builds a different city. Your records are kept.') : null,
+        old.length > 0 ? el('p', 'news', el('strong', '', `${stampsText(old.reduce((n, g) => n + g.stamps, 0))} for your earlier runs. `), 'See Permits.') : null,
         this.button('Open up', 'primary', () => this.actions.start(), true),
         el('div', 'line mode', el('div', '', label, note), hunger),
         el(
           'div',
           'links',
+          this.button('Permits', 'link', () => this.permits(() => this.title())),
           this.button('Looks', 'link', () => this.looks()),
           this.button('Records', 'link', () => this.records()),
           this.button('Settings', 'link', () => this.settings(() => this.title())),
@@ -663,8 +722,8 @@ export class Ui {
     const back = (): void => this.title();
     const list = el('div', 'looks');
     for (const l of LOOKS) {
-      const open = l.unlocked(this.save.totals);
-      const [have, need] = l.progress(this.save.totals);
+      const open = l.unlocked(this.save);
+      const [have, need] = l.progress(this.save);
       const b = el('button', 'look', swatch(l), el('strong', '', l.name), el('span', 'goal', open ? (this.save.look === l.id ? 'Wearing it now' : 'Tap to wear') : `${l.goal} (${Math.min(have, need)}/${need})`));
       b.type = 'button';
       if (!open) {
@@ -682,6 +741,123 @@ export class Ui {
       list.append(b);
     }
     this.open('sheet', back, this.header('Looks', back), list, el('p', 'aside', 'Size and days only count in runs with hunger.'));
+  }
+
+  /** Everything the Department has issued, and what it is still waiting for. */
+  private permits(back: () => void): void {
+    const issued = this.save.permits;
+    const t = tally(this.save, this.actions.live());
+    const total = countStamps(issued);
+    const out: HTMLElement[] = [];
+    for (const group of Object.keys(GROUPS) as Group[]) {
+      const all = PERMITS.filter((p) => p.group === group);
+      const list = el('ul', 'permits');
+      for (const p of all) {
+        const step = issued[p.id] ?? 0;
+        if (group === 'sealed' && step === 0) {
+          list.append(el('li', 'permit shut', el('span', 'seal', icon(SEALED_ICON)), el('div', '', el('strong', '', 'Sealed file'), el('p', '', 'Nobody will tell you what is in it'))));
+          continue;
+        }
+        const done = step === p.steps.length;
+        const next = p.steps[Math.min(step, p.steps.length - 1)]!;
+        const have = Math.min(p.have(t), next);
+        const words = el('div', '', el('strong', '', p.name), el('p', '', goalText(p, done ? step : step + 1)));
+        if (step > 0) words.append(el('em', '', p.remark));
+        if (!done && next > 1) {
+          const bar = el('i');
+          bar.style.transform = `scaleX(${(have / next).toFixed(3)})`;
+          words.append(el('div', 'progress', el('div', 'gauge slim', bar), el('span', '', `${numberText(p, have)} of ${numberText(p, next)}`)));
+        }
+        if (p.steps.length > 1) {
+          const dots = el('span', 'dots', ...p.steps.map((_, k) => el('i', k < step ? stampOf(p, k + 1) : '')));
+          dots.setAttribute('role', 'img');
+          dots.setAttribute('aria-label', `${step} of ${p.steps.length} stamps`);
+          words.append(dots);
+        }
+        list.append(el('li', `permit${step > 0 ? ' has' : ''}`, seal(p, step), words));
+      }
+      const got = all.reduce((n, p) => n + (issued[p.id] ?? 0), 0);
+      const of = all.reduce((n, p) => n + p.steps.length, 0);
+      out.push(el('h3', 'permit-group', GROUPS[group], el('small', '', `${got} of ${of}`)), list);
+    }
+    const bar = el('i');
+    bar.style.transform = `scaleX(${(total / ALL_STAMPS).toFixed(3)})`;
+    this.open('sheet permit-page', back, this.header('Permits', back), el('div', 'permit-total', el('p', '', el('b', '', `${total} of ${ALL_STAMPS}`), ' stamps'), el('div', 'gauge slim', bar), el('p', 'aside', 'New looks come with 10, 25 and 45 stamps')), ...out);
+  }
+
+  /** Moving all progress to another device or address, and throwing it away. */
+  private progress(back: () => void): void {
+    const again = (): void => this.progress(back);
+    const state = el('p', 'aside');
+    state.setAttribute('role', 'status');
+    const text = el('textarea', 'code');
+    text.rows = 4;
+    text.spellcheck = false;
+    text.setAttribute('aria-label', 'Text with your progress');
+    text.placeholder = 'Paste the text from the other device here';
+    const copy = this.button('Copy as text', 'link', () => {
+      const code = this.actions.copyOut();
+      const done = (): string => (state.textContent = 'Copied. Paste it on the other device, on this same page');
+      const byHand = (): void => {
+        text.value = code;
+        text.select();
+        state.textContent = 'Copy the marked text below, then paste it on the other device';
+      };
+      if (!navigator.clipboard) return byHand();
+      navigator.clipboard.writeText(code).then(done, byHand);
+    });
+    const file = this.button('Save as file', 'link', () => {
+      this.actions.fileOut();
+      state.textContent = 'The file is with your downloads';
+    });
+    const take = (code: string): void => {
+      const by = this.actions.read(code);
+      if (!by) {
+        state.textContent = 'This is not a complete copy of your progress. Nothing has changed';
+        return;
+      }
+      const best = Math.max(0, ...[...by.records, ...by.relaxed].map((r) => r.score));
+      const line = (s: Save, top: number): string => `${s.totals.runs.toLocaleString('en')} runs, best ${top.toLocaleString('en')}, ${stampsText(countStamps(s.permits))}`;
+      const mine = Math.max(0, ...[...this.save.records, ...this.save.relaxed].map((r) => r.score));
+      this.ask('Replace progress?', [`The copy: ${line(by, best)}.`, `On this device: ${line(this.save, mine)}. It will be gone.`], 'Replace it', again, () => {
+        this.actions.bringIn(by);
+        this.permits(() => this.title());
+      });
+    };
+    const pick = el('input', 'sr-only');
+    pick.type = 'file';
+    pick.accept = '.txt,text/plain';
+    pick.tabIndex = -1;
+    pick.setAttribute('aria-hidden', 'true');
+    pick.addEventListener('change', () => {
+      const f = pick.files?.[0];
+      if (f) void f.text().then(take, () => take(''));
+      pick.value = '';
+    });
+    this.open(
+      'sheet',
+      back,
+      this.header('Progress', back),
+      el('p', 'aside', 'Records, permits, looks and settings are kept on this device only. Take them along when you move to another device or address.'),
+      el('h3', '', 'Take along'),
+      el('div', 'links start', copy, file),
+      el('h3', '', 'Bring in'),
+      text,
+      el('div', 'links start', this.button('Use this text', 'link', () => take(text.value)), this.button('Choose a file', 'link', () => pick.click()), pick),
+      state,
+      el('h3', '', 'Start over'),
+      el('div', 'links start', this.button('Delete all progress', 'link', () => {
+        this.ask('Delete everything?', ['Records, permits and looks on this device will be gone. Settings stay as they are.', 'This cannot be undone.'], 'Delete it', again, () => {
+          this.actions.wipe();
+          this.title();
+        });
+      })),
+    );
+  }
+
+  /** A question before something that cannot be undone. The safe answer comes first. */
+  private ask(title: string, lines: readonly string[], yes: string, no: () => void, run: () => void): void {
+    this.open('dialog', no, el('div', 'slip', el('h2', '', lettering(title)), ...lines.map((l) => el('p', '', l)), this.button('Keep what I have', 'primary', no, true), el('div', 'links', this.button(yes, 'link', run))));
   }
 
   private records(): void {
@@ -791,6 +967,8 @@ export class Ui {
           r === 'failed' ? `Could not reach the host. This is ${BUILD_LABEL}` : r === 'current' ? `Up to date. This is ${BUILD_LABEL}` : 'New version found. It starts as soon as this run is over';
       });
     });
+    // Not in the middle of a run: that one would have to end first.
+    if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', 'Progress'), el('small', '', 'Take it to another device, or start over')), this.button('Open', 'link', () => this.progress(() => this.settings(back)))));
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', 'Version'), state), look));
     this.open('sheet', back, this.header('Settings', back), form);
   }
@@ -889,7 +1067,7 @@ export class Ui {
         this.button('Keep eating', 'primary', again, true),
         this.actions.updateReady() ? el('p', 'aside', 'A new version is ready. Switching ends this run and files its score.') : null,
         this.actions.updateReady() ? this.button('Switch to the new version', 'link', () => this.actions.update()) : null,
-        el('div', 'links', this.button('Settings', 'link', () => this.settings(() => this.paused())), this.button('End this run', 'link', () => this.actions.quit())),
+        el('div', 'links', this.button('Permits', 'link', () => this.permits(() => this.paused())), this.button('Settings', 'link', () => this.settings(() => this.paused())), this.button('End this run', 'link', () => this.actions.quit())),
       ),
     );
   }

@@ -2,6 +2,8 @@
 import { CATEGORIES, type Category } from './sim/archetypes';
 import { ZOOM } from './sim/lens';
 import { LOOKS } from './looks';
+import { catchUp, noFeats, parseFeats, parseIssued, type Feats, type Issued } from './permits';
+import { dayAt } from './sim/game';
 
 export const SAVE_KEY = 'downtown-abyss';
 export const SAVE_VERSION = 1;
@@ -59,6 +61,9 @@ export interface Save {
   /** The run in progress when the page was last hidden. It counts if nobody comes back to it. */
   open: RunSummary | null;
   look: string;
+  /** Steps of the permits that are stamped, and what counts towards the others. */
+  permits: Issued;
+  feats: Feats;
   /** Has the player seen the controls hint? */
   taught: boolean;
   /** The last world the player has started a run in. */
@@ -74,6 +79,8 @@ export function defaultSave(): Save {
     totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
     open: null,
     look: LOOKS[0]!.id,
+    permits: {},
+    feats: noFeats(),
     taught: false,
     world: WORLD,
   };
@@ -143,9 +150,12 @@ export function parseSave(raw: string | null): Save {
   d.totals.corks = num(t['corks'], 0);
   for (const c of CATEGORIES) d.totals.swallowed[c] = num(w[c], 0);
   d.open = parseOpen(data['open']);
+  d.permits = parseIssued(data['permits']);
+  d.feats = parseFeats(data['feats']);
+  catchUp(d, dayAt);
   d.look = oneOf(
     data['look'],
-    LOOKS.filter((l) => l.unlocked(d.totals)).map((l) => l.id),
+    LOOKS.filter((l) => l.unlocked(d)).map((l) => l.id),
     LOOKS[0]!.id,
   );
   d.taught = bool(data['taught'], false);
@@ -167,7 +177,7 @@ export interface RunSummary extends RunRecord {
 
 /** Adds a finished run. Returns its rank among the records (1 is best) or 0, and the looks it unlocked. */
 export function recordRun(save: Save, run: RunSummary): { rank: number; unlocked: string[] } {
-  const before = new Set(LOOKS.filter((l) => l.unlocked(save.totals)).map((l) => l.id));
+  const before = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
   const t = save.totals;
   t.runs++;
   t.time += run.time;
@@ -189,7 +199,8 @@ export function recordRun(save: Save, run: RunSummary): { rank: number; unlocked
     list.length = Math.min(list.length, MAX_RECORDS);
     rank = list.indexOf(entry) + 1;
   }
-  return { rank, unlocked: LOOKS.filter((l) => l.unlocked(t) && !before.has(l.id)).map((l) => l.id) };
+  catchUp(save, dayAt);
+  return { rank, unlocked: LOOKS.filter((l) => l.unlocked(save) && !before.has(l.id)).map((l) => l.id) };
 }
 
 /** Storage can be missing or full, for example in private windows. The game goes on. */
