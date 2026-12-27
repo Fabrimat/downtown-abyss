@@ -8,7 +8,7 @@ import { it as italian } from '../src/lang/it';
 import { PERMITS } from '../src/permits';
 import { WORLD } from '../src/save';
 import { MUTATIONS } from '../src/sim/mutations';
-import { t } from './words';
+import { choose, chosen, t } from './words';
 
 interface Hook {
   mode: string;
@@ -287,10 +287,9 @@ test.describe('choosing a language', () => {
     await page.getByRole('button', { name: t('hud.pause') }).tap();
     await page.getByRole('button', { name: t('page.settings') }).tap();
     const time = await page.evaluate(() => window.abyss.game.time);
-    await page.getByLabel(t('settings.language')).focus();
-    await page.getByLabel(t('settings.language')).selectOption('it');
+    await choose(page, t('settings.language'), 'it');
     await expect(page.getByRole('heading', { name: italian.page.settings as string })).toBeVisible();
-    await expect(page.getByLabel(italian.settings.language as string)).toBeFocused();
+    await expect(chosen(page, italian.settings.language as string)).toBeFocused();
     await expect(page.locator('html')).toHaveAttribute('lang', 'it');
     await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', EARLY.it.description);
     await expect(page.locator('canvas#scene')).toHaveAttribute('aria-label', EARLY.it.scene);
@@ -309,9 +308,9 @@ test.describe('choosing a language', () => {
     await page.route(/assets\/it-/, (r) => r.abort());
     await page.goto('./?debug&nosw&fixed=low&seed=7');
     await page.getByRole('button', { name: t('page.settings') }).tap();
-    await page.getByLabel(t('settings.language')).selectOption('it');
+    await choose(page, t('settings.language'), 'it');
     await expect(page.getByText(t('settings.language_failed'))).toBeVisible();
-    await expect(page.locator('.form select').first()).toHaveValue('');
+    await expect(chosen(page, t('settings.language'))).toHaveValue('');
     expect(await page.evaluate(() => window.abyss.save.settings.lang)).toBe('');
   });
 

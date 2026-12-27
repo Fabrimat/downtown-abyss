@@ -1017,6 +1017,10 @@ button {
   }
 }
 
+.besieged .grant {
+  display: none;
+}
+
 .grant strong,
 .grant div > span {
   display: block;
@@ -1048,13 +1052,17 @@ button {
   user-select: text;
   -webkit-user-select: text;
   word-break: break-all;
-  resize: vertical;
+  resize: none;
 }
 
 .sums {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.3rem 1rem;
+}
+
+.since {
+  font-size: 0.85rem;
 }
 
 /* On the smallest phones a long word gives way to the value beside it. */
@@ -1097,10 +1105,56 @@ button {
   font-size: 0.85rem;
 }
 
+/* A line that fills up, with a stamp for a handle. */
 input[type='range'] {
+  appearance: none;
   width: 11rem;
   height: 3rem;
-  accent-color: var(--ink);
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: linear-gradient(var(--ink), var(--ink)) 0 / calc(var(--share, 0) * 100%) 100% no-repeat var(--chalk);
+}
+
+input[type='range']::-moz-range-track {
+  box-sizing: border-box;
+  height: 0.75rem;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: linear-gradient(var(--ink), var(--ink)) 0 / calc(var(--share, 0) * 100%) 100% no-repeat var(--chalk);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 1.4rem;
+  height: 2rem;
+  /* The middle of the line, inside its frame. */
+  margin-top: calc(-0.625rem - 2px);
+  border: 3px solid var(--ink);
+  border-radius: 3px;
+  background: var(--yellow);
+}
+
+input[type='range']::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 1.4rem;
+  height: 2rem;
+  border: 3px solid var(--ink);
+  border-radius: 3px;
+  background: var(--yellow);
+}
+
+/* What scrolls has a thin line in ink. */
+.screen,
+.screen * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink-soft) transparent;
 }
 
 /* The city shows through while the camera is being moved. */
@@ -1121,8 +1175,7 @@ input[type='range'] {
   box-shadow: 0 0 0 0.6rem var(--ledger);
 }
 
-input[type='text'],
-select {
+input[type='text'] {
   height: 2.7rem;
   width: 11rem;
   padding: 0 0.7rem;
@@ -1135,11 +1188,16 @@ select {
   -webkit-user-select: text;
 }
 
-/* Some languages need more room for a choice. */
-select {
-  width: auto;
-  min-width: 11rem;
-  max-width: 100%;
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-soft);
+  opacity: 1;
+}
+
+/* Buttons side by side need the whole width of the form, below their name. */
+.line > .choice {
+  flex: 1 1 100%;
+  margin-bottom: 0.6rem;
 }
 
 :root.big-text input[type='text'] {

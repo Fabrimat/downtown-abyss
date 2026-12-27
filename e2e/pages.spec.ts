@@ -37,12 +37,12 @@ function trouble(): string[] {
   const more = document.querySelector('.more')?.getBoundingClientRect();
   if (more && (more.bottom > innerHeight + 1 || more.top < 0 || more.right > innerWidth + 1)) out.push('the slip is not in sight');
   if (more && innerHeight > innerWidth && more.height > innerHeight * 0.45) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
-  for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen select, .records li, .facts > div, .more *, .count')) {
+  for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice label, .records li, .facts > div, .more *, .count')) {
     const b = e.getBoundingClientRect();
     if (b.width === 0) continue;
     const name = `${e.className} ${e.textContent}`.trim();
     if (b.left < -0.5 || b.right > innerWidth + 0.5) out.push(`off the screen: ${name}`);
-    if (e.tagName === 'BUTTON' && (b.width < 44 || b.height < 44)) out.push(`too small: ${name} ${b.width}x${b.height}`);
+    if (e.matches('button, label') && (b.width < 44 || b.height < 44)) out.push(`too small: ${name} ${b.width}x${b.height}`);
     if (e.tagName !== 'SPAN' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline') out.push(`cut off: ${name}`);
   }
   return out;
@@ -83,6 +83,16 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
             await last.click();
             await expect(last).toHaveAttribute('aria-pressed', 'true');
             await expect(page.locator('.more strong')).toHaveText((await last.locator('b').textContent())!);
+            await look(`${where}-end`);
+          }
+          if (where === 'settings') {
+            // Every choice is a row of buttons, and every one of them can be tapped.
+            await expect(page.locator('.screen select')).toHaveCount(0);
+            for (const [n, row] of (await page.locator('.form .choice').all()).entries()) {
+              await row.scrollIntoViewIfNeeded();
+              await look(`${where}-choice-${n}`);
+            }
+            await page.locator('.form .line').last().scrollIntoViewIfNeeded();
             await look(`${where}-end`);
           }
           await page.locator('header .back').click();

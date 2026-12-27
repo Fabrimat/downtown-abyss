@@ -16,6 +16,7 @@ import { MUTATIONS, type Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
+import { choice as pickOne, fill } from './parts';
 import type { Goal } from './map';
 import { rarity, sticker } from './mutations';
 import { BUILD_LABEL, type Found } from '../update';
@@ -323,6 +324,10 @@ export class Ui {
     this.words();
     this.applySettings();
     window.addEventListener('keydown', () => (this.keyboard = true), true);
+    window.addEventListener('keydown', (e) => {
+      // The key that pressed a button may still be down when the next one has the focus.
+      if (e.repeat && e.key === 'Enter' && e.target instanceof Element && e.target.closest('button, summary')) e.preventDefault();
+    }, true);
     window.addEventListener('pointerdown', () => (this.keyboard = false), true);
     window.addEventListener('keydown', (e) => this.keys(e));
   }
@@ -459,10 +464,12 @@ export class Ui {
     // A slip only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
     if (this.slip && !quiet) this.slip.age += passed;
-    if (!quiet) this.grantAge += passed;
+    // Stamps can wait until an operation is over: there is no room for them below its panel.
+    const held = g.crews.air.siege.phase === 'on';
+    if (!quiet && !held) this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
-    this.turnGrant();
+    if (!held) this.turnGrant();
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
       this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
@@ -690,9 +697,14 @@ export class Ui {
     setTimeout(() => (this.fresh.hidden = true), 9000);
   }
 
+  /** The news was about progress that has gone, or a run has begun. */
+  forgetNews(): void {
+    Object.assign(this.untold, { spoilt: null, backlog: 0 });
+  }
+
   showHud(on: boolean): void {
     this.hud.hidden = !on;
-    if (on) Object.assign(this.untold, { spoilt: null, backlog: 0 });
+    if (on) this.forgetNews();
     if (!on) this.stick.classList.remove('on');
     this.slot.replaceChildren();
     this.queue.length = 0;
@@ -941,26 +953,26 @@ export class Ui {
       i.value = String(Math.round(s[key] * 100));
       i.addEventListener('input', () => {
         s[key] = Number(i.value) / 100;
+        fill(i);
         commit();
         this.actions.slide();
       });
+      fill(i);
       line(label, i, note);
     };
     const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
-    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): HTMLSelectElement => {
-      const i = el('select');
-      for (const [v, text] of options) {
-        const o = el('option', '', text);
-        o.value = v;
-        o.selected = v === value;
-        i.append(o);
-      }
-      i.addEventListener('change', () => {
-        set(i.value as T);
+    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = '', langs = false): HTMLElement => {
+      const row = pickOne(label, options.map(([v, name]) => ({ value: v, name, ...(langs && v !== '' && { lang: v }) })), value, (v) => {
+        set(v);
         commit();
       });
-      line(label, i, note);
-      return i;
+      const small = note ? el('small', '', note) : null;
+      if (small) {
+        small.id = `f${form.childElementCount}-note`;
+        row.setAttribute('aria-describedby', small.id);
+      }
+      form.append(el('div', 'line', el('div', '', el('b', '', label), small), row));
+      return row;
     };
     // What belongs to the next run is chosen on the title.
     const part = (name: string, sign: string): void => form.append(el('h3', '', icon(sign), name));
@@ -1006,20 +1018,20 @@ export class Ui {
   }
 
   /** The choice of the language. The page is written anew as soon as the words are there, or says that they are not. */
-  private languages(choice: (label: string, value: Lang | '', options: readonly [Lang | '', string][], set: (v: Lang | '') => void) => HTMLSelectElement, commit: () => void): void {
+  private languages(choice: (label: string, value: Lang | '', options: readonly [Lang | '', string][], set: (v: Lang | '') => void, note: string, langs: boolean) => HTMLElement, commit: () => void): void {
     const s = this.save.settings;
     const box = choice(t('settings.language'), s.lang, [['', t('settings.language_auto')], ...LANGS.map((l): [Lang, string] => [l, EARLY[l].name])], (v) => {
       const was = s.lang;
       s.lang = v;
       void this.actions.language().then((there) => {
         if (there || s.lang !== v) return;
-        s.lang = box.value = was;
+        s.lang = was;
+        for (const i of box.querySelectorAll('input')) i.checked = i.value === was;
         commit();
         trouble.textContent = t('settings.language_failed');
       });
-    });
-    // Each name is read out in its own language.
-    for (const o of box.options) o.lang = o.value;
+      // Each name is read out in its own language.
+    }, '', true);
     const trouble = el('small');
     trouble.setAttribute('role', 'status');
     box.previousElementSibling!.append(trouble);
@@ -1035,7 +1047,10 @@ export class Ui {
     i.type = 'range';
     i.min = String(ZOOM.min * 100);
     i.step = '5';
-    const say = (): void => i.setAttribute('aria-valuetext', t('settings.distance_said', { n: Number(i.value) }));
+    const say = (): void => {
+      fill(i);
+      i.setAttribute('aria-valuetext', t('settings.distance_said', { n: Number(i.value) }));
+    };
     let timer = 0;
     let finger = false;
     const later = (): void => {
