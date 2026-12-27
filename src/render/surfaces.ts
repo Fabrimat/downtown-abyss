@@ -5,6 +5,7 @@
  */
 import { BufferAttribute, Matrix4, type BufferGeometry, type Material, type WebGLProgramParametersWithUniforms } from 'three';
 import type { Category } from '../sim/archetypes';
+import { WATER } from '../sim/terrain';
 import { climate } from './season';
 import { shared } from './materials';
 
@@ -82,6 +83,8 @@ export const light = {
   uPastFar: { value: null as unknown },
   uPastView: { value: new Matrix4() },
   uStride: { value: [0, 0] },
+  /** How wet the streets are: 0 dry, 1 after heavy rain. */
+  uWet: { value: 0 },
 };
 
 /** Reads the sky, the pools of light and the shadow. Works in the scene, not in front of the camera. */
@@ -149,6 +152,41 @@ vec3 bumped(vec3 n, vec3 w, float h){
   vec3 g = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
   return normalize(size * n - clamp(g, -size * .9, size * .9));
 }
+#ifdef TOWN
+uniform sampler2D uPast, uPastFar;
+uniform mat4 uPastView;
+uniform vec2 uStride; // length of the first step, 0 when there is no picture before this one
+/** Where a place in the town was in the last picture, and how far behind what is seen there. */
+vec3 before(vec3 w){
+  vec4 q = uPastView * vec4(w, 1.);
+  vec2 uv = q.xy / q.w * .5 + .5;
+  return vec3(uv, q.w - textureLod(uPastFar, uv, 0.).g);
+}
+/** Follows a ray through the last picture. The colour that it meets, and how sure that is. */
+vec4 inPast(vec3 at, vec3 ray){
+  float t = uStride.x, wide = uStride.x, found = 0.;
+  // The ray passes behind something between these two.
+  vec2 span = vec2(0.);
+  for (int i = 0; i < 18; i++) {
+    vec3 q = before(at + ray * t);
+    vec2 e = abs(q.xy - .5);
+    float yes = step(.02 * wide, q.z) * step(q.z, wide * 1.6 + .25) * step(max(e.x, e.y), .5) * (1. - step(.5, found));
+    span = mix(span, vec2(t - wide, t), yes);
+    found = max(found, yes);
+    wide *= 1.17;
+    t += wide;
+  }
+  // Halving finds the very edge, or far walls would come out as steps.
+  for (int i = 0; i < 4; i++) {
+    float mid = .5 * (span.x + span.y);
+    float yes = step(0., before(at + ray * mid).z);
+    span = mix(vec2(mid, span.y), vec2(span.x, mid), yes);
+  }
+  vec2 hit = before(at + ray * span.y).xy;
+  vec2 e = abs(hit - .5);
+  return vec4(min(textureLod(uPast, hit, 0.).rgb, 6.), found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
+}
+#endif
 `;
 
 /** Takes the place of the lights of three.js. Expects `stuff` (rough, metal, coat), `relief`, `glassy`, `tilt` and `high`. */
@@ -198,6 +236,14 @@ const LIT = /* glsl */ `
   vec3 seen_ = skyward(r, mix(rough, mix(.12, .45, uNight * (1. - glassy)), coat));
   float grey_ = dot(seen_, vec3(.3, .59, .11));
   seen_ = mix(seen_, vec3(grey_), .4 * coat * (1. - glassy) * (1. - uNight));
+  #if defined(TOWN) && defined(PUDDLES)
+    // Standing water shows the houses and lamps around it.
+    if (pool_ > .01) {
+      vec4 town = inPast(vWPos + vec3(0., .05, 0.), r);
+      seen_ *= 1. - town.a * pool_;
+      sum += town.rgb * town.a * pool_ * (.3 + .6 * edge_);
+    }
+  #endif
   sum += seen_ * mix(1., grey_ * grey_ * 1.5, coat * (1. - uNight)) * shown * open * mix(1., .34, uNight);
   sum += sun * lit * glint(m, v, l, max(mix(rough, .14, coat), .14)) * mix(f0, vec3(.4), coat) * .5;
   sum += lamps * coat * .5;
@@ -233,7 +279,7 @@ function relight(s: Shader, head: string): void {
 const LOCALS = /* glsl */ `
 vec3 glowOut = vec3(0.);
 vec3 stuff = vec3(.85, 0., 0.), tilt = vec3(0.);
-float glassy = 0., relief = 0., through = 0., high = 0.;
+float glassy = 0., relief = 0., through = 0., high = 0., pool_ = 0.;
 `;
 
 /** Buildings, vehicles, people, trees. */
@@ -332,6 +378,13 @@ function city(s: Shader, figure: boolean): void {
 function ground(s: Shader): void {
   let f = s.fragmentShader;
   f = swap(f, 'vec3 glowOut = vec3(0.);', LOCALS);
+  // The bed sways when it is seen through the waves.
+  f = swap(
+    f,
+    'vec2 p = vPat;',
+    `vec2 p = vPat;
+  p += smoothstep(.1, 1.2, ${WATER.toFixed(2)} - vWPos.y) * .34 * (vec2(vnoise(p * .7 + uTime * .4), vnoise(p * .7 - uTime * .36 + 9.)) - .5);`,
+  );
   f = swap(
     f,
     'diffuseColor.rgb = c;\n',
@@ -351,15 +404,35 @@ function ground(s: Shader): void {
     float worn = vnoise(p * vec2(.35, .35) + 9.);
     c *= 1. + (stone - .5) * .16 * near_ + (worn - .5) * .14;
     // Damp patches, more of them at night and between the snow.
-    float damp_ = smoothstep(.56, .8, vnoise(p * .23 + 4.) * .75 + .25 * vnoise(p * .9)) * (.35 + .4 * uNight) + .5 * snow;
+    float low_ = vnoise(p * .23 + 4.) * .75 + .25 * vnoise(p * .9);
+    float damp_ = smoothstep(.56, .8, low_) * (.35 + .4 * uNight) + .5 * snow + .6 * uWet;
     damp_ = clamp(damp_, 0., .8);
-    c *= 1. - .3 * damp_;
-    stuff = vec3(mix(.62, .16, damp_), 0., .12 + .5 * damp_);
+    // Water stands in the hollows.
+    pool_ = smoothstep(.86 - .3 * uWet, .9 - .3 * uWet, low_) * smoothstep(.05, .2, uWet);
+    c *= (1. - .3 * damp_) * (1. - .4 * pool_);
+    stuff = mix(vec3(mix(.62, .16, damp_), 0., .12 + .5 * damp_), vec3(.04, 0., .95), pool_);
   } else if (k == 4 || k == 6 || k == 7) {
     // Joints are grooves between slabs that are not quite level.
     relief = .07 * dot(c, vec3(.33)) * fine;
-    stuff = vec3(.66, 0., .06);
+    float low_ = vnoise(p * .31 + 2.) * .75 + .25 * vnoise(p * 1.1);
+    pool_ = smoothstep(.94 - .3 * uWet, .98 - .3 * uWet, low_) * smoothstep(.05, .2, uWet) * (1. - white);
+    relief *= 1. - pool_;
+    c *= (1. - .22 * uWet) * (1. - .3 * pool_);
+    stuff = mix(vec3(mix(.66, .3, uWet), 0., .06 + .4 * uWet), vec3(.04, 0., .95), pool_);
   } else if (k == 8) relief = .25 * dot(c, vec3(.33)) * near_;
+  if ((k == 1 || k == 8) && vWPos.y < ${(WATER + 0.5).toFixed(2)}) {
+    // Waves have just been here: dark and shining sand.
+    float over_ = vWPos.y - ${WATER.toFixed(2)};
+    float wet_ = smoothstep(.42, .1, over_ + .16 * vnoise(p * .5 + uTime * .1));
+    c *= 1. - .2 * wet_ * step(0., over_);
+    stuff = mix(stuff, vec3(.2, 0., .5), wet_);
+    relief *= 1. - .7 * wet_;
+    // Below the water the waves throw a net of light on the bed. It fades with the depth.
+    vec2 q = p * .9 + .35 * vec2(vnoise(p * .8 + uTime * .3), vnoise(p * .8 - uTime * .27 + 5.));
+    float net = 1. - abs(2. * vnoise(q + uTime * .16) - 1.);
+    net *= 1. - abs(2. * vnoise(mat2(.8, .6, -.6, .8) * q * 1.3 - uTime * .13) - 1.);
+    c *= 1. + 1.5 * net * net * net * smoothstep(.05, .35, -over_) * exp(.6 * min(over_, 0.)) * (1. - .85 * uNight) * near_;
+  }
   if (white > 0.) {
     float soft_ = vnoise(p * .55) * .5 + vnoise(p * 1.7) * .16;
     relief = mix(relief, .55 * soft_, white);
@@ -373,14 +446,23 @@ function ground(s: Shader): void {
   );
   f = swap(f, '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glowOut;');
   s.fragmentShader = f;
-  relight(s, '');
+  relight(s, '#define PUDDLES\nuniform float uWet;');
 }
 
 /** Water: colour from its depth, waves that mirror the sky, and a sparkle. */
 function water(s: Shader): void {
   let f = s.fragmentShader;
   f = swap(f, 'vec3 c = mix(vec3(.12, .47, .47), vec3(.018, .16, .235), smoothstep(.1, 7., d));', 'vec3 c = mix(vec3(.13, .60, .53), vec3(.008, .125, .2), 1. - exp(-.42 * d));\n  wet = smoothstep(.0, .25, d);');
-  f = swap(f, 'float foam = smoothstep(.035, .012, abs(w - .6)) * crest * .3 * fine', 'float foam = smoothstep(.035, .012, abs(w - .6)) * crest * .11 * fine');
+  f = swap(f, 'float foam = smoothstep(.035, .012, abs(w - .6)) * crest * .3 * fine', 'float foam = smoothstep(.66, .82, w) * smoothstep(.42, .7, vnoise(p * 3.1 + uTime * .2)) * .4 * fine * smoothstep(1.2, 4., d)');
+  // At sea the surf rolls in: a sharp front and a trail that melts away. Lakes and rivers only lap.
+  f = swap(
+    f,
+    'foam = max(foam, .5 * smoothstep(.09, .02, abs(d - .42 - beat)) * smoothstep(.25, .55, w1));',
+    /* glsl */ `float open_ = 1. - still(vWPos.xz);
+  float roll = fract(d * .62 + uTime * .1 + n * .7);
+  float surf = smoothstep(0., .05, roll) * smoothstep(.42, .05, roll) * smoothstep(1.7, .35, d) * smoothstep(.22, .6, vnoise(p * 1.4 - uTime * .1));
+  foam = max(foam, mix(.3 * smoothstep(.09, .02, abs(d - .42 - beat)) * smoothstep(.25, .55, w1), .75 * surf, open_));`,
+  );
   f = swap(f, 'float alpha = mix(.5, .96, smoothstep(0., 3.5, d));', 'float alpha = mix(.38, .97, 1. - exp(-.9 * d));');
   f = swap(f, 'diffuseColor = vec4(c, max(alpha, foam));', 'diffuseColor = vec4(c, max(alpha, foam));\n  wet *= 1. - .85 * foam;\n  calm_ = 1. - min(1., .7 * pull + step(.001, vFall));');
   f = swap(f, 'diffuseColor = mix(diffuseColor, vec4(ice, .97), shut);', 'diffuseColor = mix(diffuseColor, vec4(ice, .97), shut);\n    wet *= 1. - .6 * shut; frozen = shut;');
@@ -415,29 +497,6 @@ function water(s: Shader): void {
 #include <opaque_fragment>`);
   f = swap(f, 'void main() {', /* glsl */ `
 ${HEAD}
-#ifdef TOWN
-uniform sampler2D uPast, uPastFar;
-uniform mat4 uPastView;
-uniform vec2 uStride; // length of the first step, 0 when there is no picture before this one
-/** Follows a ray through the last picture. The colour that it meets, and how sure that is. */
-vec4 inPast(vec3 at, vec3 ray){
-  float t = uStride.x, wide = uStride.x, found = 0.;
-  vec2 hit = vec2(0.);
-  for (int i = 0; i < 18; i++) {
-    vec4 q = uPastView * vec4(at + ray * t, 1.);
-    vec2 uv = q.xy / q.w * .5 + .5;
-    float behind = q.w - textureLod(uPastFar, uv, 0.).g;
-    vec2 e = abs(uv - .5);
-    float yes = step(.02 * wide, behind) * step(behind, wide * 1.6 + .25) * step(max(e.x, e.y), .5) * (1. - step(.5, found));
-    hit = mix(hit, uv, yes);
-    found = max(found, yes);
-    wide *= 1.17;
-    t += wide;
-  }
-  vec2 e = abs(hit - .5);
-  return vec4(textureLod(uPast, hit, 0.).rgb, found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
-}
-#endif
 float swell(vec2 p){
   return .55 * vnoise(p * .55 + vec2(uTime * .33, uTime * .2)) + .3 * vnoise(mat2(.8, .6, -.6, .8) * p * 1.25 - vec2(uTime * .42, -uTime * .3)) + .15 * vnoise(mat2(.6, -.8, .8, .6) * p * 2.9 + uTime * .6);
 }

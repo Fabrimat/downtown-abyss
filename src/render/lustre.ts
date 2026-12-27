@@ -603,6 +603,8 @@ export class Lustre {
     const hole = shared.uHole.value;
     this.paintLamps(night, hole.x, hole.y - reach * 0.15, reach);
 
+    // Dew at night, and melting snow.
+    light.uWet.value = Math.max(0.42 * night, 0.5 * clamp(climate.uSnow.value.x * 2, 0, 1));
     // The last picture is of no use after a jump, or when the scene has moved under it.
     light.uStride.value = this.from.equals(shared.uOrigin.value) ? [dist * 0.006, 0] : [0, 0];
     renderer.setRenderTarget(this.city);
