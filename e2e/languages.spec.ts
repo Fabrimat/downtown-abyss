@@ -63,8 +63,11 @@ function trouble(width: number): string[] {
       const b = a.getBoundingClientRect();
       const paper = s.backgroundColor !== 'rgba(0, 0, 0, 0)' || a.tagName === 'BUTTON';
       if ((paper || s.overflowX !== 'visible') && (r.left < b.left - 1 || r.right > b.right + 1)) out.add(`too wide for ${name(a)}: ${text}`);
-      // Whatever is further down a page that scrolls is not lost.
-      if (s.overflowY === 'auto' || s.overflowY === 'scroll') break;
+      // Whatever is further down a page that scrolls is not lost. Above its top nobody gets to.
+      if (s.overflowY === 'auto' || s.overflowY === 'scroll') {
+        if (r.top - b.top + a.scrollTop < -5) out.add(`out of reach in ${name(a)}: ${text}`);
+        break;
+      }
       // Letters may stand a little out of a tight line.
       if ((paper || s.overflowY === 'hidden') && (r.top < b.top - 5 || r.bottom > b.bottom + 5)) out.add(`too high for ${name(a)}: ${text}`);
       if (s.position === 'fixed') break;
@@ -105,6 +108,11 @@ function trouble(width: number): string[] {
 
 const act = (page: Page, run: (a: Hook) => unknown): Promise<unknown> => page.evaluate(`void (${run.toString()})(window.abyss)`);
 
+let last = '';
+test.afterEach(({ browserName }, info) => {
+  if (info.status === 'timedOut') console.log(`${browserName}: the last page looked at was "${last}"`);
+});
+
 /** The letters of some systems are this much wider than those of others. */
 const WIDE = `@font-face { font-family: Wide; src: local('Liberation Sans'), local('Arial'), local('DejaVu Sans'); size-adjust: 110%; }
   :root { --font: Wide, sans-serif !important; }`;
@@ -124,6 +132,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       if (lang === 'xx') await page.addStyleTag({ content: WIDE });
       const found: string[] = [];
       const look = async (where: string): Promise<void> => {
+        last = where;
         await page.evaluate(() => {
           // A slip that has just been made still stands beside the screen.
           for (const a of document.getAnimations()) if (Number.isFinite(a.effect?.getComputedTiming().endTime)) a.finish();
