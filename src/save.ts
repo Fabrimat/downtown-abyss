@@ -27,6 +27,8 @@ export interface Settings {
   shake: boolean;
   /** Follow the system preference, or force it. */
   motion: 'auto' | 'reduced' | 'full';
+  /** Stronger colours and outlines. */
+  contrast: 'auto' | 'usual' | 'more';
   /** Which key does what, see keys.ts. */
   keys: Keys;
   /** A direction stays until it is changed, so that nothing has to be held. */
@@ -136,7 +138,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     totals: noTotals(),
     open: null,
@@ -220,6 +222,7 @@ export function parseSave(raw: string | null): Save {
     haptics: bool(s['haptics'], d.settings.haptics),
     shake: bool(s['shake'], d.settings.shake),
     motion: oneOf(s['motion'], ['auto', 'reduced', 'full'], 'auto'),
+    contrast: oneOf(s['contrast'], ['auto', 'usual', 'more'], 'auto'),
     keys: parseKeys(obj(s['keys'])),
     stays: bool(s['stays'], d.settings.stays),
     reach: num(s['reach'], d.settings.reach, 0.4, 1.6),

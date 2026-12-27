@@ -86,6 +86,25 @@
   --rust: #7d2210;
 }
 
+/* More contrast, by day and by night: black on white, solid shades, and lines that are twice as strong. */
+:root.contrast {
+  --ink: #000000;
+  --ink-soft: #2e2e2e;
+  --chalk: #ffffff;
+  --sheet: #ffffff;
+  --manila: #ffe9b8;
+  --manila-deep: #ffcf66;
+  --ledger: #ffffff;
+  --ledger-deep: #d5e8d7;
+  --pink: #ffd9e2;
+  --yellow: #ffe45c;
+  --hazard: #ff8a4f;
+  --rust: #8a1f08;
+  --shade: rgb(0 0 0 / 0.85);
+  --drop: #000000;
+  --line: 3px;
+}
+
 /* The player or the device asks for less movement. */
 :root.calm {
   --quick: 0.01s;

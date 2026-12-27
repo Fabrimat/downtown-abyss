@@ -29,6 +29,8 @@ const SIGN: Record<Kind, string> = {
   train: CATEGORY_ICON.rail,
   fire: mapSign(MAP_PATH.fire),
 };
+/** Those that are after the hole. With more contrast they have their sign in the picture as well. */
+const THREATS: ReadonlySet<Kind> = new Set<Kind>(['helicopter', 'mixer', 'crawler', 'tender']);
 /** Beyond this, nothing is heard any more. */
 const EARSHOT = 1.4;
 
@@ -65,10 +67,13 @@ export function seat(dx: number, dz: number, w: number, h: number): { x: number;
 export class Signs {
   readonly el = el('div', 'heard');
   private readonly all = new Map<Kind, HTMLElement>();
+  /** Around the hole, with more contrast. */
+  private readonly ring = el('div', 'hole-ring');
   private readonly spot = { x: 0, y: 0 };
 
   constructor() {
     this.el.setAttribute('aria-hidden', 'true');
+    this.el.append(this.ring);
     for (const kind of KINDS) {
       const sign = el('div', `heard-${kind}`, icon(SIGN[kind]), el('i'));
       sign.hidden = true;
@@ -77,20 +82,45 @@ export class Signs {
     }
   }
 
-  /** In every frame. With `on` false there are none. */
-  update(g: Game, on: boolean, w: number, h: number, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
-    const now = new Map(on ? heard(g).map((s) => [s.kind, s]) : []);
+  /** In every frame: `on` for what is heard, `stark` for what is seen. */
+  update(g: Game, on: boolean, stark: boolean, w: number, h: number, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
+    this.around(g, stark, project);
+    const now = new Map(on || stark ? heard(g).map((s) => [s.kind, s]) : []);
     for (const [kind, sign] of this.all) {
       const s = now.get(kind);
       const p = this.spot;
       const seen = s !== undefined && project(s.x, s.z, p) && p.x > 0 && p.y > 0 && p.x < w && p.y < h;
-      sign.hidden = !s || seen;
-      if (!s || seen) continue;
+      const here = seen && stark && THREATS.has(kind);
+      sign.hidden = !s || (seen ? !here : !on);
+      if (!s || sign.hidden) continue;
+      sign.classList.toggle('here', here);
+      if (here) {
+        sign.style.transform = `translate(${p.x.toFixed(1)}px, ${(p.y - 52).toFixed(1)}px)`;
+        continue;
+      }
       const at = seat(s.x - g.hole.x, s.z - g.hole.z, w, h);
       sign.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
       sign.style.setProperty('--turn', `${at.turn.toFixed(2)}rad`);
       // Closer is larger, and has a second ring.
       sign.classList.toggle('close', s.far < 0.9);
     }
+  }
+
+  private around(g: Game, on: boolean, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
+    this.ring.hidden = !on;
+    if (!on) return;
+    const { x, z, r } = g.hole;
+    const p = this.spot;
+    project(x - r, z, p);
+    const left = p.x;
+    project(x + r, z, p);
+    const right = p.x;
+    project(x, z - r, p);
+    const top = p.y;
+    project(x, z + r, p);
+    const { style } = this.ring;
+    style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
+    style.width = `${(right - left).toFixed(1)}px`;
+    style.height = `${(p.y - top).toFixed(1)}px`;
   }
 }

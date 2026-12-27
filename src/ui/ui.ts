@@ -371,12 +371,19 @@ export class Ui {
   applySettings(): void {
     document.documentElement.classList.toggle('big-text', this.save.settings.bigText);
     document.documentElement.classList.toggle('calm', this.reduced);
+    document.documentElement.classList.toggle('contrast', this.stark);
     document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
   }
 
   /** What lies over the city. */
   get layer(): Element {
     return this.screen;
+  }
+
+  /** More contrast, by the setting or the device. */
+  get stark(): boolean {
+    const c = this.save.settings.contrast;
+    return c === 'more' || (c === 'auto' && matchMedia('(prefers-contrast: more)').matches);
   }
 
   get reduced(): boolean {
@@ -509,7 +516,7 @@ export class Ui {
         this.arrow.style.transform = `translate(${w / 2 + Math.cos(a) * k}px, ${h / 2 + Math.sin(a) * k}px) rotate(${a}rad)`;
       }
     }
-    this.signs.update(g, this.save.settings.signs, this.root.clientWidth, this.root.clientHeight, project);
+    this.signs.update(g, this.save.settings.signs, this.stark, this.root.clientWidth, this.root.clientHeight, project);
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
     const lost = String(town !== null);

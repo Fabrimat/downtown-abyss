@@ -24,6 +24,7 @@ const WAYS = { short: 0.6, usual: 1, long: 1.4 } as const;
 export function accessLines(s: Settings, to: Lines, keys: () => void): void {
   to.part(t('settings.part_access'), CATEGORY_ICON.people);
   to.toggle(t('settings.big'), 'bigText');
+  to.choice(t('settings.contrast'), s.contrast, (['auto', 'usual', 'more'] as const).map((v) => [v, t(`settings.contrast_${v}`)]), (v) => (s.contrast = v), t('settings.contrast_note'));
   to.choice(t('settings.motion'), s.motion, (['auto', 'reduced', 'full'] as const).map((v) => [v, t(`settings.motion_${v}`)]), (v) => (s.motion = v), t('settings.motion_note'));
   to.toggle(t('settings.shake'), 'shake');
   if ('vibrate' in navigator) to.toggle(t('settings.haptics'), 'haptics');

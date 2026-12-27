@@ -7,6 +7,7 @@ import { layOut } from '../src/ui/parts';
 
 const css = readFileSync('src/ui/tokens.css', 'utf8');
 const dark = /:root\.night \{([^}]+)\}/.exec(css)![1]!;
+const strong = /:root\.contrast \{([^}]+)\}/.exec(css)![1]!;
 /** What a name stands for. At night some papers have a colour of their own. */
 const token = (name: string, night = false): string => {
   const find = (text: string): string | undefined => new RegExp(`--${name}: ([^;]+);`).exec(text)?.[1];
@@ -62,6 +63,28 @@ describe.each([
 
   test('every paper is darker at night', () => {
     for (const [, name] of dark.matchAll(/--([\w-]+):/g)) expect(light(token(name!, true)), name).toBeLessThan(light(token(name!)));
+  });
+});
+
+describe('colours with more contrast', () => {
+  const stark = (name: string): string => new RegExp(`--${name}: ([^;]+);`).exec(strong)![1]!;
+  const between = (a: string, b: string): number => {
+    const [x, y] = [light(stark(a)), light(stark(b))];
+    return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+  };
+
+  // The step above the one that is asked for elsewhere: AAA.
+  test.each(['sheet', 'manila', 'manila-deep', 'ledger', 'ledger-deep', 'pink', 'yellow', 'hazard'])('ink on %s', (ground) => expect(between('ink', ground)).toBeGreaterThanOrEqual(7));
+  test.each([
+    ['chalk', 'ink'],
+    ['chalk', 'ink-soft'],
+    ['yellow', 'ink'],
+    ['rust', 'sheet'],
+    ['rust', 'yellow'],
+  ])('%s on %s', (a, b) => expect(between(a, b)).toBeGreaterThanOrEqual(7));
+
+  test('has every colour that the night changes', () => {
+    for (const [, name] of dark.matchAll(/--([\w-]+):/g)) expect(strong).toContain(`--${name}:`);
   });
 });
 
