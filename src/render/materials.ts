@@ -31,6 +31,8 @@ export const shared = {
   /** Direction towards the sun or the moon. */
   uSun: { value: new Vector3(0, 1, 0) },
   uNight: { value: 0 },
+  /** Where the power is out: x, z, radius in scene space, and how far down the lights are. */
+  uDark: { value: new Vector4(0, 0, 1, 0) },
   uTime: { value: 0 },
   /** Offset that keeps ground patterns continuous when the origin moves. */
   uOrigin: { value: new Vector3() },
@@ -63,6 +65,12 @@ export const shared = {
 const LAYERED = /* glsl */ `
 uniform float uStep;
 void layered(float layer){ gl_Position.z -= uStep * layer * gl_Position.w; }
+`;
+
+/** How much of the light at night is left here. */
+const POWER = /* glsl */ `
+uniform vec4 uDark;
+float power(vec2 p){ return 1. - uDark.w * smoothstep(uDark.z + 4., uDark.z - 4., distance(p, uDark.xy)); }
 `;
 
 /** The step for a depth buffer with this many bits. */
@@ -317,6 +325,7 @@ vSeed = 0.;
 ${NOISE}
 ${GAPS}
 ${LEAF_HEAD}
+${POWER}
 flat varying float vSnow;
 uniform vec4 uHole;
 uniform float uNight;
@@ -354,8 +363,9 @@ if (leafGone()) discard;
     diffuseColor.rgb = mix(vec3(.4, .36, .31), diffuseColor.rgb, .25) * (.93 + .1 * step(.5, fract(vFacade.y * 1.1)));
   }
   int g = int(vGlow + .5);
+  float light = uNight * power(vWPos.xz);
   if (g == 3) {
-    glowOut = diffuseColor.rgb * uNight * 1.25;
+    glowOut = diffuseColor.rgb * light * 1.25;
     diffuseColor.rgb *= 1. - .3 * uNight;
   } else if (g == 4) {
     glowOut = diffuseColor.rgb * .9;
@@ -382,7 +392,7 @@ if (leafGone()) discard;
     diffuseColor.rgb = mix(far, near, keepDetail);
     float lit = step(g == 5 ? .15 : .52, hash12(id * 1.7 + floor(vSeed * 57.) + 3.1));
     vec3 lamp = mix(vec3(1., .62, .25), vec3(1., .84, .5), r);
-    glowOut = lamp * lit * uNight * mix(cover * .55, win, keepDetail) * .85;
+    glowOut = lamp * lit * light * mix(cover * .55, win, keepDetail) * .85;
   }
   if (vSnow > .01) {
     // Patches that grow together, with soft edges.
@@ -818,6 +828,7 @@ ${RIM}
 ${GAPS}
 ${FALL}
 ${SCATTER}
+${POWER}
 uniform vec3 uSnow;
 uniform vec4 uLeaf;
 uniform vec3 uOrigin;
@@ -863,7 +874,7 @@ void main(){
     float d = length(vP) / (vHalf.x + vMargin);
     float g = pow(max(0., 1. - d), 1.6);
     o.a = smoothstep(.62, .1, length(vP + vec2(0., 1.2))) * .34;
-    o.rgb = warm * g * .62 * uNight;
+    o.rgb = warm * g * .62 * uNight * power(vW);
   } else if (k == 2) {
     vec2 q = vP; q.y += 0.;
     vec2 e2 = max(abs(vP - vec2(0., 0.)) - vHalf, 0.);

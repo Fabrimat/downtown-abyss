@@ -35,6 +35,7 @@ import type { Game } from '../sim/game';
 import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
+import type { Tile } from '../sim/plan/chunk';
 import { signalPhase } from '../sim/signals';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
@@ -118,6 +119,19 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 };
 
 const MAX_PUFFS = 220;
+/** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
+const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
+  pizzeria: [3, 8, -2.6, 0.42],
+  bakery: [3.2, 7.1, -2.6, 0.38],
+  trattoria: [-3.8, 8.2, -2.4, 0.36],
+  fishgrill: [4, 6.6, -2.6, 0.38],
+  brewery: [-5, 11.6, -3, 0.5],
+  inn: [3.6, 10.8, -1.6, 0.42],
+  smokehouse: [0, 6.6, 0, 0.4],
+  chimney: [0, 20.2, 0, 0.8],
+  campfire: [0, 0.9, 0, 0.2],
+  grill: [0, 1, 0, 0.14],
+};
 /** Boxes for open doors, hazard lights and blue lights. */
 const DOORS = 60;
 /** Where the blue lights are: height, and metres from the middle to the front. */
@@ -758,7 +772,7 @@ export class View {
     this.drift.update(game.weather, dt, game.lens, this.camera.aspect, origin.x, origin.z, this.quality.effects, this.reducedMotion);
     // Clouds move with the wind, not with the origin of the scene.
     shared.uAir.value.set((origin.x + this.clock * 3.1) % 90000, (origin.z + this.clock * 1.3) % 90000, game.lens.lift, game.lens.climb);
-    this.light(game, hx, hz);
+    this.light(game, dt, hx, hz);
     this.abyss(game, dt, hx, hz);
     this.animate(game, dt);
     this.effects(game, dt);
@@ -775,7 +789,7 @@ export class View {
   private readonly a = new Color();
   private readonly b = new Color();
 
-  private light(game: Game, hx: number, hz: number): void {
+  private light(game: Game, dt: number, hx: number, hz: number): void {
     const p = game.dayPhase;
     let i = 0;
     while (i < SKY.length - 2 && SKY[i + 1]!.t < p) i++;
@@ -801,6 +815,10 @@ export class View {
     this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t) * season.power;
     this.hemi.intensity = lerp(k0.fill, k1.fill, t);
     shared.uNight.value = game.night;
+    // The lights go down and come back in a moment, but never flicker.
+    const { dark } = game.world;
+    const out = shared.uDark.value;
+    out.set(dark.x - origin.x, dark.z - origin.z, dark.r, out.w + ((dark.t > 0 ? 1 : 0) - out.w) * damp(5, dt));
     // The sun swings from east to west; the moon takes over from the same side.
     const swing = lerp(-0.85, 0.85, clamp(p / 0.62, 0, 1));
     const lift = (0.95 - Math.abs(swing) * 0.35) * season.height;
@@ -857,7 +875,7 @@ export class View {
     const col = sm.instanceColor!.array as Float32Array;
     const am = this.armMesh.instanceMatrix.array as Float32Array;
     const showSignals = g.hole.r < 13;
-    const lamps = (o: Obj | null | undefined, go: boolean, high: number): void => {
+    const lamps = (o: Obj | null | undefined, go: boolean, high: number, power = true): void => {
       if (!o || n + 2 >= 360) return;
       const sin = 2 * o.qw * o.qy;
       const cos = 1 - 2 * o.qy * o.qy;
@@ -874,7 +892,7 @@ export class View {
         mat[i + 13] = y + high - k * 0.65;
         mat[i + 14] = o.z - origin.z + cos * 0.2;
         mat[i + 15] = 1;
-        const on = k === 0 ? !go : go;
+        const on = power && (k === 0 ? !go : go);
         // Red on top, green below: position tells them apart as well.
         col[n * 3] = on ? (k === 0 ? 1 : 0.1) : 0.05;
         col[n * 3 + 1] = on ? (k === 0 ? 0.12 : 0.85) : 0.05;
@@ -884,7 +902,7 @@ export class View {
     };
     for (const c of this.stage.chunks) {
       if (showSignals) {
-        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), 3.9);
+        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), 3.9, !g.world.dimmed(s.node.x, s.node.z));
         for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), 4.6);
       }
       for (const s of c.data.gates) {
@@ -924,6 +942,7 @@ export class View {
     if (this.armState.size > 200) this.armState.clear();
     this.doors(g);
     this.chimneys(g, dt);
+    this.hearths(g, dt);
     sm.count = n;
     sm.visible = n > 0;
     sm.instanceMatrix.needsUpdate = true;
@@ -1165,6 +1184,8 @@ export class View {
   }
 
   private smoke = 0;
+  private hearth = 0;
+  private readonly flues = new WeakMap<Tile, number[]>();
 
   /** The helicopter or the carrier, its load, and the cable between them. */
   private aircraft(g: Game, dt: number): void {
@@ -1229,6 +1250,26 @@ export class View {
       const a = Math.random() * TAU;
       const v = r * (0.8 + Math.random() * 1.6);
       this.puff(x + Math.cos(a) * r * 0.5, r * 0.4, z + Math.sin(a) * r * 0.5, r * (0.08 + Math.random() * 0.16), k % 4 ? colour : 0xffd23f, Math.cos(a) * v, 4 + r * (0.6 + Math.random()), Math.sin(a) * v, 0.8 + Math.random() * 0.5, 13);
+    }
+  }
+
+  /** Smoke from ovens, kettles, works and camp fires near the hole. */
+  private hearths(g: Game, dt: number): void {
+    this.hearth -= dt;
+    if (this.reducedMotion || this.hearth > 0) return;
+    this.hearth = 0.35 / Math.max(0.3, this.quality.effects);
+    const { hole } = g;
+    for (const c of g.world.chunks.values()) {
+      let list = this.flues.get(c.data);
+      if (!list) this.flues.set(c.data, (list = c.data.items.flatMap((it, i) => (FLUES[it.arch.key] ? [i] : []))));
+      for (const i of list) {
+        const o = c.objs[i];
+        if (!o || o.y < -0.1 || Math.random() > 0.55 || Math.hypot(o.x - hole.x, o.z - hole.z) > 40 + hole.r * 6) continue;
+        const [fx, fy, fz, size] = FLUES[o.arch.key]!;
+        const sin = 2 * o.qw * o.qy;
+        const cos = 1 - 2 * o.qy * o.qy;
+        this.puff(o.x + (fx * cos + fz * sin) * o.sx, o.y + fy * o.sy, o.z + (-fx * sin + fz * cos) * o.sz, size, 0xe9e4da, 0.5 + Math.random() * 0.4, 1.5, (Math.random() - 0.5) * 0.4, 2.4, -0.25, 2.6);
+      }
     }
   }
 

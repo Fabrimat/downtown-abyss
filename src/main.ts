@@ -18,13 +18,14 @@ import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummar
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
+import { signOf } from './sim/eateries';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import type { MutationId } from './sim/mutations';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
-import { LESSONS, areaNews, epitaph, lessons, news, seasonNews } from './ui/texts';
+import { LESSONS, areaNews, epitaph, lessons, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -163,6 +164,8 @@ async function boot(): Promise<void> {
       if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
         ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${number(points / mult)} x${mult}` : `+${number(points)}`, big);
       }
+      const sign = signOf(o.arch.key, o.x, o.z);
+      if (sign && view.project(h.x, h.r * 0.4, h.z + h.r, spot)) ui.pop(spot.x, spot.y + 10, t('news.shut', { name: signText(sign) }), true);
       if (big) buzz(18);
       else if (ratio > 0.25) buzz(7);
     },
@@ -348,6 +351,11 @@ async function boot(): Promise<void> {
       if (mode !== 'play') return;
       ledger?.doused(by);
       sound.play('steam', from(f.x, f.z));
+    },
+    aftermath(what, x, z) {
+      if (mode !== 'play') return;
+      ui.notice(...news(`lost_${what}`), what === 'jailbreak' ? 'pink' : 'yellow');
+      sound.play('notice', from(x, z));
     },
     field(e, x, z, points) {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);

@@ -235,7 +235,7 @@ describe('what they do', () => {
   });
 
   test.each([['grin'], ['pup'], ['seam'], ['trap']] as const)('%s: an opening of its own that swallows', (id) => {
-    const { game, run } = wearing([[id, byId(id).max]], 5);
+    const { game, run } = wearing([[id, byId(id).max]], 5, { seed: 1 });
     let taken = 0;
     game.hooks = { ...game.hooks };
     const { gaps } = game.organs;

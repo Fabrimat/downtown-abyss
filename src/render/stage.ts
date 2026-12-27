@@ -638,7 +638,11 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
-    } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key)) {
+    } else if (a.key === 'campfire' || a.key === 'garland') {
+      kind = DECAL.lamp;
+      hw = hd = a.key === 'campfire' ? 5 : 4.2;
+      margin = 0.4;
+    } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe') {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {

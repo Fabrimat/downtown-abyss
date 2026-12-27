@@ -175,6 +175,9 @@ const MIX: readonly (readonly [ArchKey, number, readonly number[]])[] = [
   ['truck', 1.2, [0xd9574a, 0x3a7ca5, 0xf2efe6]],
   ['bus', 3, [0xe4574c, 0x2f8f9d]],
   ['foodtruck', 0.5, [0xf4b942, 0xe98a6b]],
+  ['delivery', 1.3, [0xe4574c, 0x4aa38a, 0xf0b23a]],
+  ['campervan', 0.7, [0x4aa38a, 0xe98a3c, 0x2f7fa8]],
+  ['motorhome', 0.6, [0x4aa38a, 0xd9574a, 0x2f7fa8]],
 ];
 const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
 
@@ -282,6 +285,10 @@ export class Traffic {
         }
       }
     }
+    // Nobody orders a pizza to the middle of a field, but that is where the campers go.
+    if (line.kind === 'lane' && !hunter && !call) {
+      if (key === 'delivery' || key === 'taxi' || rng.chance(0.12)) [key, tint] = rng.chance(0.5) ? ['motorhome', 0x4aa38a] : ['campervan', 0xe98a3c];
+    }
     if (key === 'bus') {
       // Only where a bus line runs, and not two of the same line behind each other.
       const ways = roads.flatMap((l) => world.cutter.buses(l));
@@ -318,7 +325,7 @@ export class Traffic {
     c.s = s;
     c.v = 5;
     c.len = len;
-    c.top = (key === 'bus' || key === 'truck' ? 7.6 : 9.4) * rng.range(0.9, 1.1);
+    c.top = (key === 'bus' || key === 'truck' || key === 'motorhome' ? 7.6 : key === 'campervan' ? 8.3 : 9.4) * rng.range(0.9, 1.1);
     c.duty = call?.duty ?? null;
     c.aside = false;
     c.side = c.gave = c.deaf = 0;
@@ -919,8 +926,11 @@ export class Traffic {
       for (const s of this.sirens) {
         // Nobody overlooks a siren.
         if (s.ahead === node) c.blind = false;
-        if (s.ahead !== node || s.turn >= 0 || c.waited > POLITE || (s.line === c.line && s.dir === c.dir)) continue;
-        if (s.line.length - s.s < NEARBY) return false;
+        if (s.ahead !== node || s.turn >= 0 || (s.line === c.line && s.dir === c.dir)) continue;
+        const left = s.line.length - s.s;
+        // Patience has an end, but not in front of one that cannot stop any more.
+        const late = left - this.clear(s.line, s.dir, true) - s.len / 2 < (s.v * s.v) / 10 + 1.5 && s.v > 1;
+        if (c.waited > POLITE ? late : left < NEARBY) return false;
       }
     }
     let group = 0;
@@ -953,8 +963,8 @@ export class Traffic {
         }
       }
       if (o.ahead !== node || !o.next || (o.line === c.line && o.dir === c.dir && o.lane === c.lane)) continue;
-      // A siren counts from the moment it is over the line.
-      if (o.turn >= 0 || (o.rushing && o.v > 0.5 && o.line.length - this.clear(o.line, o.dir, true) - o.s - o.len / 2 < 1)) {
+      // Whoever is over the line does not look any more, so they count as well. A siren does from the line itself.
+      if (o.turn >= 0 || (o.v > 0.5 && o.line.length - this.clear(o.line, o.dir, true) - o.s - o.len / 2 < (o.rushing ? 1 : 0.4))) {
         // Never while somebody is still on a path that crosses this one, except for those who do not look.
         if ((!c.blind || o.crash > 0) && this.meets(c, o)) return false;
         continue;

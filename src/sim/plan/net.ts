@@ -242,3 +242,10 @@ export class Net {
     return null;
   }
 }
+
+/** Metres around a block. */
+export function ringLength(b: Block): number {
+  let n = 0;
+  for (const s of b.ring) n += s.line.length;
+  return n;
+}

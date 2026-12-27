@@ -5,9 +5,13 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
 import { ARCH, type ArchKey } from '../sim/archetypes';
+import { CAMPING } from './models/camping';
+import { CIVIC } from './models/civic';
+import { FOOD } from './models/food';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { SHORE } from './models/shore';
+import { VILLAGES } from './models/villages';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
@@ -344,6 +348,10 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...PORT,
   ...SHORE,
   ...RAIL,
+  ...FOOD,
+  ...CAMPING,
+  ...VILLAGES,
+  ...CIVIC,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {

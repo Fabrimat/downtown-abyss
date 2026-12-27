@@ -14,6 +14,7 @@ import { CH } from '../sim/terrain';
 import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
 import { lettering } from './lettering';
+import { signText } from './texts';
 
 export interface Goal {
   x: number;
@@ -51,10 +52,12 @@ export const TINT: Record<Area, string> = {
   beach: '#fbe3a2',
   fishing: '#e9c9a6',
   mountain: '#b9b59a',
+  food: '#f59a86',
+  camping: '#9fd6a4',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
-const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3 };
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9 };
 
 const mix = (a: string, b: string, t: number): string => {
   const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);
@@ -79,6 +82,8 @@ const GRADE_PIPS: Record<Grade, number> = { easy: 3, fair: 2, hard: 1 };
 const NEAR = 84;
 const FAR = 7;
 const HOME = 17;
+/** From this scale on restaurants show their names. */
+const SIGNS = 48;
 /** Tiles are this many CSS pixels wide at their own scale. */
 const TILE = 256;
 const TAP_SLOP = 10;
@@ -677,6 +682,7 @@ export class CityMap {
     this.crews(g, false);
     this.labels(g);
     this.stations();
+    if (this.scale >= SIGNS) this.signs();
     this.crews(g, true);
     this.you(g, me.x, me.y);
     if (this.goal) this.pin(this.goal);
@@ -968,6 +974,30 @@ export class CityMap {
     ctx.strokeStyle = fill === INK ? CHALK : INK;
     ctx.stroke();
     this.stroke(path, x, y, r * 1.35, ink, 2.6);
+  }
+
+  /** Names of restaurants, once there is room for them. */
+  private signs(): void {
+    const { ctx } = this;
+    const px = this.letter * 0.82;
+    ctx.font = `700 ${px}px ${this.family}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    for (const s of this.survey!.drawn(...this.view(60))) {
+      for (const { x, z, sign } of s.signs) {
+        const name = signText(sign);
+        const p = this.locate(x, z);
+        const hw = ctx.measureText(name).width / 2 + 3;
+        if (this.taken(p.x, p.y, hw, px * 0.7)) continue;
+        this.block(p.x, p.y, hw, px * 0.7);
+        ctx.strokeStyle = CHALK;
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(name, p.x, p.y);
+        ctx.fillStyle = INK;
+        ctx.fillText(name, p.x, p.y);
+      }
+    }
   }
 
   private stations(): void {
