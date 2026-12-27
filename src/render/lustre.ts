@@ -40,10 +40,12 @@ import {
 } from 'three';
 import { clamp, lerp } from '../core/math';
 import { ARCHETYPES } from '../sim/archetypes';
+import { Budget } from './budget';
 import { DECAL, shared } from './materials';
 import { NOISE, climate } from './season';
 import type { CityStage } from './stage';
 import { dress, furnish, light, undress } from './surfaces';
+import { drawAlone, samples } from './tryout';
 
 /** What the view lends to this. */
 export interface Studio {
@@ -61,6 +63,13 @@ const SKY = 128;
 const PLAN = 512;
 /** Seconds between two pictures of the sky. */
 const REFRESH = 0.5;
+/** Milliseconds after the start of a run, or of the title, in which nothing new is made. */
+const REST = 1000;
+/** Most that one picture counts for that, so that a single long one is not all of the rest. */
+const LONG = 250;
+/** From this many milliseconds between two pictures on, one of them takes several steps. */
+const SLOW = 100;
+const STEPS = 8;
 /** Most pixels of the city. Beyond that the picture is enlarged a little, which nobody sees at that size. */
 const MOST = [0, 3.4e6, 5.2e6] as const;
 const TAPS = [0, 10, 18] as const;
@@ -292,6 +301,9 @@ interface Made {
   isReady(): boolean;
 }
 
+/** Goes on in small steps. True when there is nothing to do but wait for the driver. */
+type Work = Generator<boolean, void>;
+
 /** Whether two rows of a picture, equally far from its middle, are the same from left, right, above and below. */
 export function mirrored(a: Uint8Array, b: Uint8Array): boolean {
   for (let i = 0; i < a.length; i++) {
@@ -309,8 +321,12 @@ export class Lustre {
   private level: 0 | 1 | 2 = 0;
   /** Levels with a program that failed. It stays on the shelf and would not be looked at again. */
   private readonly broken = new Set<number>();
-  /** Programs that are still being made. */
-  private pending: Made[] = [];
+  /** What is left to do until the light can go on. */
+  private work: Work | null = null;
+  private rest = REST;
+  /** When it was last asked whether it is ready, and how long after the time before. */
+  private last = 0;
+  private gap = 0;
   /** Has there been a good picture at this level? */
   private proven = false;
   private readonly eye = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -334,6 +350,8 @@ export class Lustre {
   private readonly upMat: ShaderMaterial;
   private readonly finishMat: ShaderMaterial;
   private readonly size = new Vector2();
+  private readonly asked = new Vector2();
+  readonly budget = new Budget();
   private skyAge = Infinity;
   private dark = false;
   private w = 0;
@@ -386,7 +404,7 @@ export class Lustre {
 
   /**
    * Goes over to a level, or back to the plain light with 0. A level takes a moment: its programs
-   * are made and looked over while the plain light is still on, see `ready`.
+   * are made and tried out while the plain light is still on, see `load`.
    */
   set(level: 0 | 1 | 2): void {
     if (level === this.level) return;
@@ -398,8 +416,9 @@ export class Lustre {
       renderer.debug.onShaderError = null;
     }
     this.level = level;
+    this.budget.reset();
     this.on = this.failed = this.proven = false;
-    this.pending = [];
+    this.work = null;
     if (level === 0) return;
     if (this.broken.has(level)) {
       this.failed = true;
@@ -414,12 +433,7 @@ export class Lustre {
     this.skyAge = Infinity;
     this.dark = false;
     this.from.x = NaN;
-    const before = new Set(renderer.info.programs);
-    this.dressAll();
-    this.compile();
-    // They stay on the shelf of each material until they are wanted.
-    this.each(undress);
-    this.pending = (renderer.info.programs ?? []).filter((p) => !before.has(p)) as unknown as Made[];
+    this.work = this.load(level);
     // Some programs are only made when something is drawn for the first time.
     renderer.debug.onShaderError = (gl, program, vertex, pixel) => {
       this.failed = true;
@@ -433,24 +447,94 @@ export class Lustre {
     if (level > 0) this.each((m) => dress(m, TAPS[level], level > 1));
   }
 
-  /** Whether the next picture can be drawn. Puts the light on as soon as every program is there and good. */
+  /** A run begins, or the title. That is work enough for a while. */
+  pause(): void {
+    this.rest = REST;
+  }
+
+  /** Whether the next picture can be drawn. Until then every call does a little of what is left to do. */
   ready(): boolean {
     if (this.on || this.level === 0 || this.failed) return this.on && !this.failed;
-    if (!this.pending.every((p) => p.isReady())) return false;
-    const gl = this.s.renderer.getContext();
-    // Nothing can be asked any more, and it is not the fault of a program.
-    if (gl.isContextLost()) return false;
-    for (const { name, program } of this.pending) {
+    const now = performance.now();
+    const gap = now - this.last;
+    // One long picture alone does not make a slow device.
+    const slow = Math.min(gap, this.gap);
+    this.last = now;
+    this.gap = gap;
+    if (this.rest > 0) this.rest -= Math.min(gap, LONG);
+    // Once the context is lost nothing can be asked any more, and it is not the fault of a program.
+    if (this.rest > 0 || !this.work || this.s.renderer.getContext().isContextLost()) return false;
+    // With one step in every picture a slow device would wait for minutes.
+    let steps = slow > SLOW ? STEPS : 1;
+    let step: ReturnType<Work['next']>;
+    do step = this.work.next();
+    while (!step.done && !step.value && !this.failed && --steps > 0 && performance.now() - now < slow / 4);
+    // The plain picture comes next, and belongs on the screen.
+    this.s.renderer.setRenderTarget(null);
+    if (!step.done || this.failed) return false;
+    this.work = null;
+    this.dressAll();
+    return (this.on = true);
+  }
+
+  /**
+   * Makes the programs one after the other, and draws once with each of them where nobody sees it.
+   * All at once they would keep every core busy for seconds, and the first picture would have to wait.
+   */
+  private *load(level: 1 | 2): Work {
+    const { renderer, scene, camera } = this.s;
+    const town = level > 1;
+    this.fit();
+    const all = samples(scene);
+    for (const [m, meshes] of all) {
+      if (Array.isArray(m)) continue;
+      // Only for a moment: they stay on the shelf of the material until they are wanted.
+      const dressed = (what: () => void): void => {
+        dress(m, TAPS[level], town);
+        try {
+          what();
+        } finally {
+          undress(m);
+        }
+      };
+      yield* this.made(() =>
+        dressed(() => {
+          renderer.setRenderTarget(this.city);
+          for (const o of meshes) renderer.compile(o, camera, scene);
+        }),
+      );
+      for (const o of meshes) {
+        dressed(() => drawAlone(renderer, scene, camera, o, this.city));
+        yield false;
+      }
+    }
+    yield* this.made(() => this.compilePasses());
+    this.paintSky(0);
+    yield false;
+    for (const o of this.lamps.children) drawAlone(renderer, this.lamps, this.eye, o as Mesh, this.plan);
+    yield false;
+    for (const [m, to] of this.passes()) {
+      if (m === this.skyMat) continue;
+      this.pass(m, to);
+      yield false;
+    }
+  }
+
+  /** Begins to make programs, and waits until they are there and good. */
+  private *made(begin: () => void): Work {
+    const { renderer } = this.s;
+    const before = new Set(renderer.info.programs);
+    begin();
+    const fresh = (renderer.info.programs ?? []).filter((p) => !before.has(p)) as unknown as Made[];
+    yield false;
+    while (!fresh.every((p) => p.isReady())) yield true;
+    const gl = renderer.getContext();
+    for (const { name, program } of fresh) {
       if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
       this.failed = true;
-      this.broken.add(this.level);
+      if (this.level > 0) this.broken.add(this.level);
       console.error(`The rich light cannot be used, ${name} failed.`, gl.getProgramInfoLog(program));
     }
-    this.pending = [];
-    if (this.failed) return false;
-    this.dressAll();
-    this.on = true;
-    return true;
   }
 
   /** The card has lost everything. This object is of no use after that. */
@@ -461,21 +545,31 @@ export class Lustre {
     this.on = false;
   }
 
-  /** Programs depend on what they draw into, so they are compiled for the right thing. */
-  compile(): void {
-    const { renderer, scene, camera } = this.s;
-    renderer.setRenderTarget(this.city);
-    renderer.compile(scene, camera);
-    renderer.setRenderTarget(this.plan);
-    renderer.compile(this.lamps, this.eye);
-    for (const [m, to] of [
+  private passes(): (readonly [ShaderMaterial, WebGLRenderTarget | null])[] {
+    return [
       [this.skyMat, this.sky],
       [this.cornerMat, this.corners[0]!],
       [this.smoothMat, this.corners[1]!],
       [this.downMat, this.glow[0]!],
       [this.upMat, this.glow[0]!],
+      // On the screen, but the plain picture is drawn over it right away.
       [this.finishMat, null],
-    ] as const) {
+    ];
+  }
+
+  /** Programs depend on what they draw into, so they are compiled for the right thing. */
+  compile(): void {
+    const { renderer, scene, camera } = this.s;
+    renderer.setRenderTarget(this.city);
+    renderer.compile(scene, camera);
+    this.compilePasses();
+  }
+
+  private compilePasses(): void {
+    const { renderer } = this.s;
+    renderer.setRenderTarget(this.plan);
+    renderer.compile(this.lamps, this.eye);
+    for (const [m, to] of this.passes()) {
       this.sheet.material = m;
       renderer.setRenderTarget(to);
       renderer.compile(this.page, this.eye);
@@ -508,9 +602,16 @@ export class Lustre {
     this.s.renderer.render(this.page, this.eye);
   }
 
+  get drawn(): { width: number; height: number } {
+    return { width: this.w, height: this.h };
+  }
+
   private fit(): void {
     this.s.renderer.getDrawingBufferSize(this.size);
-    const k = Math.min(1, Math.sqrt(MOST[this.level as 1 | 2] / (this.size.x * this.size.y)));
+    // Another window is another amount of work.
+    if (!this.size.equals(this.asked)) this.budget.reset();
+    this.asked.copy(this.size);
+    const k = Math.min(1, Math.sqrt(MOST[this.level as 1 | 2] / (this.size.x * this.size.y))) * this.budget.share;
     const w = Math.round(this.size.x * k);
     const h = Math.round(this.size.y * k);
     if (w === this.w && h === this.h) return;
@@ -610,6 +711,7 @@ export class Lustre {
   draw(dt: number, dist: number, reach: number): boolean {
     const { renderer, scene, camera } = this.s;
     const night = shared.uNight.value;
+    this.budget.sample(dt);
     this.fit();
     this.balance(night);
     if (this.s.sun.castShadow) this.settle();

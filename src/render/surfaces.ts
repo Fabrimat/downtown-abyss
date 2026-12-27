@@ -111,18 +111,24 @@ float shade(sampler2DShadow map, vec3 c, float texel, float bias){
   vec2 e = abs(c.xy - .5);
   if (max(e.x, e.y) < .5 && c.z < 1.) {
     c.z += bias;
-    // Whatever still covers this place when it is lifted towards the sun must be high above it.
     float wide = clamp(uRay.z * uRay.x, 2. * texel, 6. * texel);
-    float above = 0.;
-    for (int i = 0; i < 5; i++) {
-      vec2 o = c.xy + disc(i, 5.) * wide;
-      above += 1. - textureLod(map, vec3(o, c.z - 1.2 * uRay.y), 0.);
-      above += 1. - textureLod(map, vec3(o, c.z - 7. * uRay.y), 0.);
+    // Most places lie far from any edge of a shadow: here, and as far around as it can be soft, all is the same.
+    lit = textureLod(map, c, 0.);
+    for (int i = 0; i < 5; i++) lit += textureLod(map, vec3(c.xy + disc(i, 5.) * wide, c.z), 0.);
+    lit /= 6.;
+    if (lit > .001 && lit < .999) {
+      // Whatever still covers this place when it is lifted towards the sun must be high above it.
+      float above = 0.;
+      for (int i = 0; i < 5; i++) {
+        vec2 o = c.xy + disc(i, 5.) * wide;
+        above += 1. - textureLod(map, vec3(o, c.z - 1.2 * uRay.y), 0.);
+        above += 1. - textureLod(map, vec3(o, c.z - 7. * uRay.y), 0.);
+      }
+      float r = mix(1.1 * texel, wide, above * .1);
+      lit = 0.;
+      for (int i = 0; i < TAPS; i++) lit += textureLod(map, vec3(c.xy + disc(i, float(TAPS)) * r, c.z), 0.);
+      lit /= float(TAPS);
     }
-    float r = mix(1.1 * texel, wide, above * .1);
-    lit = 0.;
-    for (int i = 0; i < TAPS; i++) lit += textureLod(map, vec3(c.xy + disc(i, float(TAPS)) * r, c.z), 0.);
-    lit /= float(TAPS);
     lit = mix(lit, 1., smoothstep(.44, .5, max(e.x, e.y)));
   }
   return lit;
