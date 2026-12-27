@@ -75,6 +75,13 @@ Falling objects are handled by `bodies.ts`, a small rigid body solver for at mos
 
 Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it, except whether it still stands. A light belongs to one approach of a junction. Where it was swallowed, drivers on that approach have to look for themselves, and some do not. A crash holds both vehicles for some seconds and then lets them go one after the other, so every junction clears by itself.
 
+Vehicles move sideways only by steering. `steering.ts` knows nothing about roads and cars, so anything on wheels can use it:
+
+- **Along a line.** The middle of the vehicle follows its line, and `trail()` turns the nose so that the rear axle only rolls along the body. `veer()` changes the distance to the line (`Drift`) along a curve that fits the wheels and the speed. Both take metres and not seconds, so whoever stands cannot slide: somebody who wants to be further to the side has to roll there.
+- **Freely.** `roll()` moves a vehicle along the curve of its front wheels, forward or in reverse. `Turnabout` turns round with it: one curve to the left where the road is wide, three moves with a reverse where it is not.
+
+`traffic.ts` gives every car a `side` where it should be and an `aim` that it steers for, looks along that curve before it drives it (`expect`, `reach`), and shows white lights while `gear` is -1. A car turns round only where the whole way is free, so vans and longer vehicles stay where they are in a narrow street. A siren that stands nose to nose with somebody backs up a little (`retreat`) and tries another way past (`weave`), and so does whoever is left on the wrong side of the road when the siren is off. Only what is hit or pulled may slide. The machines on the fields drive up their rows and back in reverse. `tests/steering.test.ts` follows all vehicles through several cities and fails when one of them slides, or moves against its nose without being in reverse.
+
 Vehicles do not drive through each other. Everything on the ground is a `Box` (`boxes.ts`) with the length and width from `archetypes.ts` and its scale, and `depth()` tells for any two of them how far they are inside each other. Three rules in `traffic.ts` use it:
 
 - **The way through a junction belongs to one at a time.** From the moment a car can no longer stop at the line (`over`), everybody else counts on it. `meets()` compares whole vehicles on their ways, so a long one that swings out needs more room.

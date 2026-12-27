@@ -338,11 +338,14 @@ export class Field {
     }
     const still = busy || (this.taped && d > close + 3);
     const off = wrap(this.want - rover.yaw);
-    rover.yaw += clamp(off, -1.9 * dt, 1.9 * dt);
+    const turn = clamp(off, -1.9 * dt, 1.9 * dt);
+    // It has tracks and turns around its middle. Halfway through the turn is where it goes in this step.
+    const mean = rover.yaw + turn / 2;
+    rover.yaw += turn;
     const pace = still ? 0 : (PACE + h.r * 0.45) * (rover.leaving || d > far + 12 ? 1.25 : 1) * clamp(1.2 - Math.abs(off), 0.1, 1) * clamp(this.run / 4, 0, 1);
     rover.v += clamp(pace - rover.v, -9 * dt, 5 * dt);
-    const x = o.x + Math.sin(rover.yaw) * rover.v * dt;
-    const z = o.z + Math.cos(rover.yaw) * rover.v * dt;
+    const x = o.x + Math.sin(mean) * rover.v * dt;
+    const z = o.z + Math.cos(mean) * rover.v * dt;
     // Cars have the right of way, and it stops for them, with some room to spare. If one is that close already, it may only get away from it.
     const sees = cover(o, this.tracks);
     sees.fx = Math.sin(rover.yaw);

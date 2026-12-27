@@ -1,6 +1,6 @@
 /**
  * What moves about on the fields: animals that graze, wander and run from the hole, and machines
- * that drive to and fro along their rows. Each of them belongs to its chunk and never strays
+ * that drive up their rows and back down again in reverse. Each of them belongs to its chunk and never strays
  * further from its place than the plan has found room for, so it needs to know nothing about
  * roads, water and houses.
  */
@@ -19,6 +19,8 @@ const PACE: Partial<Record<ArchKey, readonly [walk: number, run: number]>> = {
   harvester: [1.6, 3.6],
 };
 
+/** How fast a machine is in reverse, as a share of its speed forward. */
+const REVERSE = 0.6;
 /** Longest way from its place, in metres. A chunk out of the picture goes away with whatever belongs to it. */
 export const TETHER = 34;
 
@@ -40,6 +42,8 @@ interface Mind {
 export class Animals {
   /** Those the hole could reach in this step. */
   readonly near: Obj[] = [];
+  /** Machines that are in reverse now, with their white lights on. */
+  readonly backing: Obj[] = [];
   /** How many have been frightened in this step, and where the last of them stands. */
   scared = 0;
   scaredX = 0;
@@ -55,6 +59,7 @@ export class Animals {
   /** `shy` is off when the hole frightens nobody. */
   update(dt: number, hole: { x: number; z: number; r: number }, range: number, shy = true): void {
     this.near.length = 0;
+    this.backing.length = 0;
     this.scared = 0;
     const reach = hole.r * 2.4 + 6;
     for (const chunk of this.world.chunks.values()) {
@@ -148,19 +153,15 @@ export class Animals {
 
   private drive(o: Obj, m: Mind, hx: number, hz: number, yaw: number, roam: number, hurry: boolean, dt: number): void {
     const [slow, fast] = PACE[o.arch.key] ?? [2, 4];
-    const want = m.way > 0 ? yaw : yaw + Math.PI;
-    const off = Math.abs(wrap(want - m.yaw));
-    if (off > 0.02) {
-      m.yaw = towards(m.yaw, want, 1.1 * dt);
-      if (off <= 1.1 * dt) m.yaw = want;
-    } else {
-      m.s += m.way * (hurry ? fast : slow) * dt;
-      if (Math.abs(m.s) >= roam) {
-        m.s = Math.sign(m.s) * roam;
-        m.way = m.s > 0 ? -1 : 1;
-      }
+    // There is no room to turn at the end of a row without driving over the next one.
+    const back = m.way < 0;
+    if (back) this.backing.push(o);
+    m.s += m.way * (hurry ? fast : slow) * (back ? REVERSE : 1) * dt;
+    if (Math.abs(m.s) >= roam) {
+      m.s = Math.sign(m.s) * roam;
+      m.way = m.s > 0 ? -1 : 1;
     }
-    o.setYaw(m.yaw);
+    o.setYaw(yaw);
     o.x = hx + Math.sin(yaw) * m.s;
     o.z = hz + Math.cos(yaw) * m.s;
     this.world.stage.moved(o);
