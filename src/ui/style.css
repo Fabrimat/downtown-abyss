@@ -907,6 +907,8 @@ button {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 0.25em;
+  max-width: 100%;
+  overflow-wrap: break-word;
 }
 
 .title {
@@ -1459,8 +1461,7 @@ select {
 }
 
 :root.big-text input[type='text'] {
-  width: 13rem;
-  max-width: 100%;
+  width: min(100%, 17rem);
   padding: 0 0.5rem;
 }
 
@@ -1539,7 +1540,7 @@ select {
 .copy {
   position: relative;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-content: start;
   gap: 0.1rem 0.85rem;
   padding: 0.75rem 1rem 0.8rem 0.85rem;
@@ -1568,6 +1569,8 @@ select {
 
 .copy > * {
   grid-column: 2;
+  min-width: 0;
+  overflow-wrap: break-word;
 }
 
 .copy > .sticker {
@@ -1787,7 +1790,13 @@ select {
 }
 
 .title .left + .links {
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* As many in a row as fit: how long they are depends on the language and the font. */
+:root.big-text .title .links {
+  display: flex;
+  justify-content: center;
 }
 
 .desk {
@@ -2320,7 +2329,7 @@ select {
   }
 
   .copies {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     width: min(100%, 50rem);
   }
 
@@ -2361,10 +2370,6 @@ select {
 
   .title .links {
     grid-template-columns: repeat(4, auto);
-  }
-
-  :root.big-text .title .links {
-    grid-template-columns: repeat(3, auto);
   }
 
   .title .link {
