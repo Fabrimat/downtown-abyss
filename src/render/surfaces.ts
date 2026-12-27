@@ -227,7 +227,7 @@ const LIT = /* glsl */ `
   float edge_ = pow(1. - nv, 3.);
   // Panes and puddles mirror more than varnish does.
   float clear_ = max(glassy, pool_);
-  vec3 shown = mirror(f0, rough, nv) * (1. - .7 * coat) + coat * coat * vec3(mix(.045, .25, clear_) + mix(.32, .5, clear_) * edge_);
+  vec3 shown = mirror(f0, rough, nv) * (1. - .7 * coat) + coat * coat * vec3(mix(mix(.045, .25, glassy), .12, pool_) + mix(.32, .5, clear_) * edge_);
   // What is mirrored does not reach the paint below, and on pale paint the eye hardly sees it.
   float pale = smoothstep(.25, .8, dot(albedo, vec3(.3, .59, .11))) * (1. - glassy) * coat;
   shown *= 1. - .6 * pale;
@@ -410,14 +410,14 @@ function ground(s: Shader): void {
     float damp_ = smoothstep(.56, .8, low_) * (.35 + .4 * uNight) + .5 * snow + .6 * uWet;
     damp_ = clamp(damp_, 0., .8);
     // Water stands in the hollows.
-    pool_ = smoothstep(.86 - .3 * uWet, .9 - .3 * uWet, low_) * smoothstep(.05, .2, uWet);
+    pool_ = smoothstep(.83 - .3 * uWet, .93 - .3 * uWet, low_) * smoothstep(.05, .2, uWet);
     c *= (1. - .3 * damp_) * (1. - .4 * pool_);
     stuff = mix(vec3(mix(.62, .16, damp_), 0., .12 + .5 * damp_), vec3(.04, 0., .95), pool_);
   } else if (k == 4 || k == 6 || k == 7) {
     // Joints are grooves between slabs that are not quite level.
     relief = .07 * dot(c, vec3(.33)) * fine;
     float low_ = vnoise(p * .31 + 2.) * .75 + .25 * vnoise(p * 1.1);
-    pool_ = smoothstep(.94 - .3 * uWet, .98 - .3 * uWet, low_) * smoothstep(.05, .2, uWet) * (1. - white);
+    pool_ = smoothstep(.91 - .3 * uWet, 1.01 - .3 * uWet, low_) * smoothstep(.05, .2, uWet) * (1. - white);
     relief *= 1. - pool_;
     c *= (1. - .22 * uWet) * (1. - .3 * pool_);
     stuff = mix(vec3(mix(.66, .3, uWet), 0., .06 + .4 * uWet), vec3(.04, 0., .95), pool_);
@@ -455,7 +455,7 @@ function ground(s: Shader): void {
 function water(s: Shader): void {
   let f = s.fragmentShader;
   f = swap(f, 'vec3 c = mix(vec3(.12, .47, .47), vec3(.018, .16, .235), smoothstep(.1, 7., d));', 'vec3 c = mix(vec3(.13, .60, .53), vec3(.008, .125, .2), 1. - exp(-.42 * d));\n  wet = smoothstep(.0, .25, d);');
-  f = swap(f, 'float foam = smoothstep(.035, .012, abs(w - .6)) * crest * .3 * fine', 'float foam = smoothstep(.66, .82, w) * smoothstep(.42, .7, vnoise(p * 3.1 + uTime * .2)) * .4 * fine * smoothstep(1.2, 4., d)');
+  f = swap(f, 'float foam = smoothstep(.035, .012, abs(w - .6)) * crest * .3 * fine', 'float foam = smoothstep(.62, .92, w) * smoothstep(.3, .85, vnoise(p * 3.1 + uTime * .2)) * .5 * fine * smoothstep(1.2, 4., d)');
   // At sea the surf rolls in: a sharp front and a trail that melts away. Lakes and rivers only lap.
   f = swap(
     f,
@@ -483,7 +483,7 @@ function water(s: Shader): void {
   vec3 up = skyward(normalize(r), .12 + .3 * frozen);
   #ifdef TOWN
     // Boats, quays and houses, from the picture before this one. The waves only shake it a little.
-    vec4 town = inPast(vWPos, normalize(reflect(-v, normalize(vec3(n.x * .3, 1., n.z * .3)))));
+    vec4 town = inPast(vWPos, normalize(reflect(-v, normalize(vec3(n.x * .13, 1., n.z * .13)))));
     up = mix(up, town.rgb, town.a);
     f = mix(f, .42, town.a);
   #endif
@@ -492,8 +492,8 @@ function water(s: Shader): void {
   outgoingLight += vec3(.02, .16, .14) * smoothstep(.45, 1., h0) * near_ * wet * (1. - .8 * uNight) * calm_;
   // The sun stands behind the camera. Its sparkle is borrowed from the other side.
   vec3 s_ = normalize(vec3(uSun.x, uSun.y, -uSun.z));
-  float spark = pow(max(dot(normalize(r), s_), 0.), 420.) * smoothstep(.42, .62, vnoise(vPat * .09 + uTime * .05));
-  outgoingLight += directionalLights[0].color * spark * .8 * wet * near_ * calm_ * smoothstep(2., 5., length(vWPos.xz - uHole.xy) / uHole.z) * mix(1., .5, uNight);
+  float spark = pow(max(dot(normalize(r), s_), 0.), 150.) * smoothstep(.42, .62, vnoise(vPat * .09 + uTime * .05));
+  outgoingLight += directionalLights[0].color * spark * .4 * wet * near_ * calm_ * smoothstep(2., 5., length(vWPos.xz - uHole.xy) / uHole.z) * mix(1., .5, uNight);
   outgoingLight += diffuseColor.rgb * pools(vWPos, 0., vec3(0., 1., 0.));
 }
 #include <opaque_fragment>`);
