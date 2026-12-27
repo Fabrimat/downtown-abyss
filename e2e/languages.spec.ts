@@ -203,8 +203,9 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await expect(page.locator('.map')).toBeVisible();
       await look('map');
       await page.touchscreen.tap(width * 0.3, height * 0.3);
+      // A slow machine hands the tap over late. If the legend is open by then, the tap only closes it.
+      await expect(page.locator('.map-go')).toBeVisible();
       await look('map-course');
-      // The legend opens under the finger. On a slow machine the tap is then never reported back, and the test waits for ever.
       await page.locator('.map-key').dispatchEvent('click');
       await expect(page.locator('.map-legend')).toBeVisible();
       await look('legend');
