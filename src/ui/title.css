@@ -354,7 +354,7 @@
 }
 
 .paper .go .main:focus-visible {
-  outline-color: var(--yellow);
+  outline-color: var(--spark);
 }
 
 /* The files: manila, with a tab. */

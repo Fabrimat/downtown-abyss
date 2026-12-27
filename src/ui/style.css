@@ -26,7 +26,7 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #cfe6e4;
+  background: var(--ground);
   color: var(--ink);
   font-family: var(--font);
   font-size: var(--text-m);
@@ -728,7 +728,7 @@ textarea::placeholder {
 }
 
 .switch:checked::after {
-  background: var(--yellow);
+  background: var(--spark);
   transform: translateX(1.45rem);
 }
 
@@ -809,7 +809,7 @@ textarea::placeholder {
 }
 
 .sticker.unknown {
-  background: rgb(38 26 63 / 0.22);
+  background: color-mix(in srgb, var(--ink) 22%, transparent);
   color: var(--ink);
 }
 
@@ -934,7 +934,7 @@ textarea::placeholder {
   display: grid;
   overflow-y: auto;
   padding: var(--top) var(--right) var(--bottom) var(--left);
-  background: #cfe6e4;
+  background: var(--ground);
 }
 
 .gone-sheet {

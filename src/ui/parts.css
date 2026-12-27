@@ -169,12 +169,12 @@
 /* Underlined as well as filled. */
 .choice label:has(:checked) {
   background: var(--ink);
-  color: var(--yellow);
-  box-shadow: inset 0 -4px 0 var(--yellow);
+  color: var(--spark);
+  box-shadow: inset 0 -4px 0 var(--spark);
 }
 
 .choice label:has(:checked:focus-visible) {
-  box-shadow: inset 0 -4px 0 var(--yellow), 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+  box-shadow: inset 0 -4px 0 var(--spark), 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
 
 .choice .word {

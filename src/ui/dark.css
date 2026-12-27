@@ -1,0 +1,89 @@
+/*
+  The dark theme: the same paperwork, late at night in the office. Paper and ink change places in
+  tokens.css, and this is the one list of what does not take part: slips in a bright colour, and
+  whatever is drawn straight onto the city. They keep the ink of the day, with everything on them.
+*/
+:root.dark
+  :is(
+    /* In the play view */
+    .hud .fresh,
+    .plan,
+    .notice.yellow,
+    .alarm,
+    .plate.full,
+    .tug,
+    .today,
+    .spare,
+    .file[data-alarm='2'] .case-state,
+    .folk,
+    .arrow,
+    .heard,
+    .heave,
+    .gauge,
+    .banner,
+    .pop,
+    .flag,
+    .tape,
+    .hud .gulp,
+    .guide-ring,
+    /* Over the city */
+    .logo,
+    .sink,
+    .mutate-head,
+    .others .btn.quiet,
+    /* On the papers */
+    .news,
+    .modes .mode:has(:checked),
+    .options .set small,
+    .tile[aria-checked='true'] small,
+    .stamp-card[aria-checked='true'],
+    .tab[aria-selected='true']:not(.binder-tabs .tab, .mode-tabs .tab),
+    .offer,
+    .copy.c2,
+    .more,
+    .records li:first-child,
+    .card.look.on small,
+    .sticker.t4,
+    .swatch,
+    .in-summer .seal,
+    .in-autumn .seal,
+    .in-spring .seal,
+    .seal:is(.plain, .bronze, .silver, .gold, .great),
+    .dots i:is(.plain, .bronze, .silver, .gold, .great),
+    .map-swatch:is(.event, .meal, .civic, .you)
+  ) {
+  --ink: var(--day-ink);
+  --ink-soft: var(--day-ink-soft);
+  --chalk: var(--day-chalk);
+  --sheet: var(--day-sheet);
+  --ledger: var(--day-ledger);
+  --pink: var(--day-pink);
+  --rust: var(--day-rust);
+  --spark: var(--yellow);
+}
+
+/* What only took its colour from the paper around it needs that of its own. */
+:root.dark
+  :is(
+    .plan,
+    .notice.yellow,
+    .alarm,
+    .plate.full,
+    .tug,
+    .today,
+    .news,
+    .modes .mode:has(:checked),
+    .options .set small,
+    .tile[aria-checked='true'] small,
+    .offer,
+    .more,
+    .records li:first-child,
+    .card.look.on small,
+    .file[data-alarm='2'] .case-state,
+    .in-summer .seal,
+    .in-autumn .seal,
+    .in-spring .seal,
+    .map-swatch:is(.event, .meal, .civic)
+  ) {
+  color: var(--ink);
+}

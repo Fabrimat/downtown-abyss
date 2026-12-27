@@ -32,6 +32,8 @@ export interface Settings {
   shake: boolean;
   /** Follow the system preference, or force it. */
   motion: 'auto' | 'reduced' | 'full';
+  /** The colours of the interface. The city has its own light. */
+  theme: 'auto' | 'light' | 'dark';
   /** Stronger colours and outlines. */
   contrast: 'auto' | 'usual' | 'more';
   /** Which key does what, see keys.ts. */
@@ -148,7 +150,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     divided: true,
     totals: noTotals(),
@@ -286,6 +288,7 @@ export function parseSave(raw: string | null): Save {
     haptics: bool(s['haptics'], d.settings.haptics),
     shake: bool(s['shake'], d.settings.shake),
     motion: oneOf(s['motion'], ['auto', 'reduced', 'full'], 'auto'),
+    theme: oneOf(s['theme'], ['auto', 'light', 'dark'], 'auto'),
     contrast: oneOf(s['contrast'], ['auto', 'usual', 'more'], 'auto'),
     keys: parseKeys(obj(s['keys'])),
     stays: bool(s['stays'], d.settings.stays),

@@ -230,6 +230,7 @@ export class Ui {
   private readonly grantSlip = el('div', 'grant');
   private grantAge = 0;
   /** The same condition as for the small phones in hud.css. */
+  private readonly dusk = matchMedia('(prefers-color-scheme: dark)');
   private readonly tight = matchMedia('(orientation: portrait) and (max-height: 700px)');
   private shown: Record<string, string> = {};
   /** News for the title screen that nobody has put away yet. A new run ends it as well. */
@@ -337,6 +338,7 @@ export class Ui {
     this.hud.hidden = true;
     this.words();
     this.applySettings();
+    this.dusk.addEventListener('change', () => this.applySettings());
     window.addEventListener('keydown', (e) => this.typed(e), true);
     window.addEventListener('keydown', (e) => {
       // The key that pressed a button may still be down when the next one has the focus.
@@ -385,12 +387,21 @@ export class Ui {
     document.documentElement.style.setProperty('--grow', String(Math.max(1, text / 1.25)));
     document.documentElement.classList.toggle('calm', this.reduced);
     document.documentElement.classList.toggle('contrast', this.stark);
+    document.documentElement.classList.toggle('dark', this.dark);
+    // The bar of the browser has the colour of the page that index.html begins with.
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue(this.dark ? '--ground' : '--day-ledger').trim());
     document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
   }
 
   /** What lies over the city. */
   get layer(): Element {
     return this.screen;
+  }
+
+  /** Dark papers, by the setting or the device. */
+  get dark(): boolean {
+    const c = this.save.settings.theme;
+    return c === 'dark' || (c === 'auto' && this.dusk.matches);
   }
 
   /** More contrast, by the setting or the device. */
@@ -1102,6 +1113,7 @@ export class Ui {
     slider(t('settings.music'), 'music');
     slider(t('settings.ambience'), 'ambience', t('settings.ambience_note'));
     part(t('settings.part_picture'), ICON.look);
+    choice(t('settings.theme'), s.theme, (['auto', 'light', 'dark'] as const).map((v) => [v, t(`settings.theme_${v}`)]), (v) => (s.theme = v), t('settings.theme_note'));
     const refit = this.distance(line, commit);
     toggle(t('settings.marks'), 'marks', t('settings.marks_note'));
     toggle(t('settings.charms'), 'charms', t('settings.charms_note'));

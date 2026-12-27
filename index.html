@@ -7,7 +7,7 @@
     <title>{{title}}</title>
     <meta name="description" content="{{description}}" />
     <meta name="build" content="__BUILD__" />
-    <meta name="theme-color" content="#261a3f" />
+    <meta name="theme-color" content="#e2f1df" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -26,6 +26,11 @@
         color: #261a3f;
         background: #e2f1df;
       }
+      /* The same as --ink and --ground of the dark theme in tokens.css, which is not there yet. */
+      .dark #boot {
+        color: #efe4cd;
+        background: #17102a;
+      }
     </style>
     <noscript>
       <style>
@@ -35,14 +40,22 @@
       </style>
     </noscript>
     <script>
-      // The language is chosen before anything else is loaded, so that also the first words are in it.
+      // The language and the theme are chosen before anything else is loaded, so that also the first words are in it.
       var early = (function () {
         var texts = {{early}};
         var chosen = '';
+        var theme = '';
         try {
-          chosen = JSON.parse(localStorage.getItem('downtown-abyss')).settings.lang || '';
+          var settings = JSON.parse(localStorage.getItem('downtown-abyss')).settings;
+          chosen = settings.lang || '';
+          theme = settings.theme;
         } catch (e) {
           // Nothing saved yet, or nothing can be.
+        }
+        // The theme as well, or a dark room would get a flash of light.
+        if (theme === 'dark' || (theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) {
+          document.documentElement.classList.add('dark');
+          document.querySelector('meta[name=theme-color]').content = '#17102a';
         }
         var pick = {{pick}};
         var lang = pick(chosen, navigator.languages || [], Object.keys(texts));
