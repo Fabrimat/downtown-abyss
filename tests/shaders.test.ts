@@ -4,10 +4,11 @@
  * out, at its end, and whatever a pixel shader reads is written by the vertex shader that goes with it.
  */
 import { readFileSync, readdirSync } from 'node:fs';
-import { ShaderChunk, ShaderLib, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
+import { ShaderChunk, ShaderLib, ShaderMaterial, type Material, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { describe, expect, test } from 'vitest';
 import * as figures from '../src/render/figures';
 import * as materials from '../src/render/materials';
+import { dress, missing } from '../src/render/surfaces';
 
 const plain = (s: string): string => s.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 const unfold = (s: string): string => s.replace(/^[ \t]*#include +<([\w.]+)>/gm, (_, k: string) => unfold((ShaderChunk as Record<string, string>)[k] ?? ''));
@@ -74,15 +75,34 @@ describe('shaders', () => {
   });
 
   /** Vertex and pixel shader of a material the way they reach the compiler, before the switches are read. */
-  const built = (m: ReturnType<typeof materials.cityMaterial>): [string, string] => {
-    const s = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader } as unknown as WebGLProgramParametersWithUniforms;
+  const built = (m: Material): [string, string] => {
+    const from = m instanceof ShaderMaterial ? m : ShaderLib.lambert;
+    const s = { uniforms: {}, vertexShader: from.vertexShader, fragmentShader: from.fragmentShader } as unknown as WebGLProgramParametersWithUniforms;
     m.onBeforeCompile(s, null as unknown as WebGLRenderer);
     return [plain(unfold(s.vertexShader)), plain(unfold(s.fragmentShader))];
   };
 
+  /** In the rich light, see surfaces.ts. */
+  const rich = <T extends Material>(m: T): T => {
+    dress(m, 12, true);
+    return m;
+  };
+
+  test('the rich light finds every place in the plain shaders that it changes', () => {
+    missing.length = 0;
+    const all = [materials.cityMaterial(), figures.figureMaterial({} as never), materials.groundMaterial(), materials.waterMaterial(), materials.decalMaterial(), materials.shaftMaterial(), materials.shaftMaterial(true), materials.ringMaterial(), materials.markMaterial()];
+    for (const m of all) {
+      const before = built(m)[1];
+      expect(built(rich(m))[1], m.customProgramCacheKey()).not.toBe(before);
+    }
+    expect(missing).toEqual([]);
+  });
+
   test.each([
     ['city', () => materials.cityMaterial()],
     ['figure', () => figures.figureMaterial({} as never)],
+    ['rich city', () => rich(materials.cityMaterial())],
+    ['rich figure', () => rich(figures.figureMaterial({} as never))],
   ] as const)('the pixels of the %s read nothing that was not written', (_, make) => {
     const [vertex, pixel] = built(make());
     const own = [...pixel.matchAll(/\bvarying\s+(\w+)\s+(v\w+)\s*;/g)].map((m) => [m[1]!, m[2]!] as const);
