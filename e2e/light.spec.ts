@@ -54,6 +54,10 @@ for (const s of SCENES) {
     const size = s.size ?? WIDE;
     const context = await browser.newContext({ viewport: size, deviceScaleFactor: s.size ? 2 : 1 });
     const page = await context.newPage();
+    // Each picture begins a run of its own, and never goes on with the one before it.
+    await page.addInitScript(() => {
+      if (location.protocol.startsWith('http')) localStorage.clear();
+    });
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
