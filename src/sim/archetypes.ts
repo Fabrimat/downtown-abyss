@@ -220,6 +220,13 @@ const rows = {
   railcrane: ['rail', 2.6, 4.2, 12.0, { worth: 1.6 }],
   points: ['rail', 0.9, 1.4, 0.6],
   railsignal: ['rail', 0.7, 5.1, 0.7, { need: 0.75 }],
+  oldtram: ['rail', 2.5, 5.2, 9.7, { worth: 1.8 }],
+  tramcab: ['rail', 2.7, 3.3, 6.8, { worth: 1.3 }],
+  tramcar: ['rail', 2.7, 5.2, 6.4, { worth: 1.2 }],
+  worktram: ['rail', 2.5, 5.2, 8.4, { worth: 1.7 }],
+  trammast: ['rail', 4.1, 6.3, 0.5, { need: 0.8 }],
+  tramsign: ['rail', 0.7, 3.0, 0.3],
+  tramlight: ['rail', 0.5, 3.5, 0.5, { need: 0.6 }],
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],
   station: ['buildings', 30.0, 11.0, 9.0, { solid: true, need: 7 }],
   terminus: ['buildings', 46.0, 17.0, 13.0, { solid: true, need: 10.5 }],
@@ -264,7 +271,7 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
+const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'trammast', 'tramsign', 'tramlight']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */

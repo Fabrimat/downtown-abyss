@@ -9,6 +9,7 @@ import { CYCLES } from './models/cycles';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { SHORE } from './models/shore';
+import { TRAMS } from './models/trams';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
@@ -346,6 +347,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...SHORE,
   ...RAIL,
   ...CYCLES,
+  ...TRAMS,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {
