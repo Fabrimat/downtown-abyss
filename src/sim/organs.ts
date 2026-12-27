@@ -114,7 +114,7 @@ export class Organs {
 
   constructor(
     private readonly game: Game,
-    private readonly rng: Rng,
+    readonly rng: Rng,
   ) {
     const { air } = game.crews;
     air.shield = () => {
@@ -124,6 +124,15 @@ export class Organs {
       this.tell(this.level.licence ? 'licence' : 'rubber', hole.x, hole.z, hole.r * 1.4);
       return this.level.licence ? 'hook' : 'bounce';
     };
+  }
+
+  /** Seconds until the lip, the sights and the files work again, for a run that is put away. */
+  get waits(): [lip: number, sight: number, file: number] {
+    return [this.lipWait, this.sightWait, this.fileWait];
+  }
+
+  set waits(w: readonly [lip: number, sight: number, file: number]) {
+    [this.lipWait, this.sightWait, this.fileWait] = w;
   }
 
   private dose(id: MutationId): number {

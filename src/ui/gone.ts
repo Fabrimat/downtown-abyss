@@ -79,10 +79,10 @@ export class Lost {
   }
 
   /**
-   * It did not come back. `run` tells whether there is a run that counts, `before` whether this
-   * has happened before, and `next` what the player should know about the graphics.
+   * It did not come back. `run` tells whether there is a run and whether it is on the device,
+   * `before` whether this has happened before, and `next` what the player should know about the graphics.
    */
-  giveUp(run: boolean, before: boolean, next: 'simpler' | 'chosen' | null): void {
+  giveUp(run: 'none' | 'kept' | 'unkept', before: boolean, next: 'simpler' | 'chosen' | null): void {
     const tip = next === 'simpler' ? 'The game will begin with simpler graphics.' : next === 'chosen' ? 'If it happens again, choose a lower quality or Automatic in the settings.' : null;
     const again = button('gone-again', 'Load again', this.again);
     this.show(
@@ -91,9 +91,11 @@ export class Lost {
         el(
           'p',
           '',
-          run
-            ? 'The graphics card has stopped working for this page. Your run is saved up to here and counts.'
-            : 'The graphics card has stopped working for this page. Your records are safe.',
+          {
+            none: 'The graphics card has stopped working for this page. Your records are safe.',
+            kept: 'The graphics card has stopped working for this page. Your run is saved up to here. You can go on with it afterwards.',
+            unkept: 'The graphics card has stopped working for this page. This device had no room to save your run.',
+          }[run],
         ),
         // After the second time in a row it is the browser that has to begin anew.
         ...(before ? [...restart(this.phone), again] : [again, tip === null ? null : el('p', '', tip)]),

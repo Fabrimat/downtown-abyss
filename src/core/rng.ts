@@ -30,6 +30,15 @@ export class Rng {
     this.s = seed | 0;
   }
 
+  /** Where it stands in its sequence. Set again, it goes on from there. */
+  get state(): number {
+    return this.s;
+  }
+
+  set state(s: number) {
+    this.s = s | 0;
+  }
+
   next(): number {
     this.s = (this.s + 0x6d2b79f5) | 0;
     let t = Math.imul(this.s ^ (this.s >>> 15), 1 | this.s);

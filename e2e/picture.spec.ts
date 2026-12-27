@@ -92,13 +92,14 @@ test('nothing behind the message can be used with keys', async ({ page }) => {
 
   await page.goto('./?debug&nosw&seed=1&season=summer');
   await page.waitForFunction(() => 'abyss' in window);
-  await page.getByRole('button', { name: 'Open up' }).focus();
+  const first = page.getByRole('button', { name: /^(Open up|Continue)$/ });
+  await first.focus();
   await lose(page);
   await expect(page.getByRole('alert')).toBeVisible();
   await page.keyboard.press('Enter');
   expect(await abyss(page, (a) => a.mode)).toBe('title');
   await back();
-  await expect(page.getByRole('button', { name: 'Open up' })).toBeFocused();
+  await expect(first).toBeFocused();
 });
 
 test('says so when the browser gives no picture at all', async ({ page }) => {

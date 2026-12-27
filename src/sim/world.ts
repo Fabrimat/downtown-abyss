@@ -3,6 +3,7 @@ import { hash } from '../core/rng';
 import { BIRDS, type Archetype } from './archetypes';
 import { Act, HOLD, SEATED, cast, chill } from './folk';
 import { SEATS } from './plan/folk';
+import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
@@ -131,9 +132,6 @@ const STRIDE = 10;
  */
 const AHEAD = 1700;
 
-/** How many chunks remember what was taken from them. */
-const MEMORY = 600;
-
 export class World {
   /** What the player can see. Nothing comes or goes in there. */
   readonly lens: Lens;
@@ -196,6 +194,16 @@ export class World {
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
+  }
+
+  /** Everything that was taken from the city, the chunks visited longest ago first. */
+  *missing(): Generator<Taken> {
+    for (const [key, bits] of this.taken) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, bits];
+  }
+
+  /** Takes the same things out again. Only before the first chunk is loaded. */
+  miss(list: Iterable<Taken>): void {
+    for (const [cx, cz, bits] of list) this.taken.set(chunkKey(cx, cz), bits);
   }
 
   /** Does the traffic light for this arm still stand? Out of sight they all do. */

@@ -5,10 +5,13 @@ import { LOOKS } from './looks';
 import { catchUp, noFeats, parseFeats, parseIssued, type Feats, type Issued } from './permits';
 import { dayAt } from './sim/game';
 import { SEASONS, type Season } from './sim/seasons';
+import type { Shelf } from './shelf';
 
 export const SAVE_KEY = 'downtown-abyss';
 export const SAVE_VERSION = 1;
 export const MAX_RECORDS = 5;
+/** How many finished runs are remembered by their name. */
+export const FILED = 40;
 /** Goes up when the same city name starts to build a different city. */
 export const WORLD = 5;
 
@@ -77,6 +80,29 @@ export interface Save {
   taught: boolean;
   /** The last world the player has started a run in. */
   world: number;
+  /** A random name for this device. It says nothing about who or where, see docs/saving.md. */
+  device: string;
+  /** When the settings were last changed. */
+  settingsMark: Mark;
+  /** The last runs that have been counted. Each counts once. */
+  filed: string[];
+}
+
+/** Which device wrote something, when, and how often it had done so before. */
+export interface Mark {
+  device: string;
+  at: number;
+  n: number;
+}
+
+/** A name for a device or a run that nobody else has. */
+export function newId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** A name for a run. It begins with the time, so that names in order are runs in order. */
+export function runId(now = Date.now()): string {
+  return `${now.toString(36)}-${newId()}`;
 }
 
 export function defaultSave(): Save {
@@ -93,6 +119,9 @@ export function defaultSave(): Save {
     season: '',
     taught: false,
     world: WORLD,
+    device: '',
+    settingsMark: { device: '', at: 0, n: 0 },
+    filed: [],
   };
 }
 
@@ -119,7 +148,9 @@ function parseOpen(v: unknown): RunSummary | null {
   if (!record) return null;
   const c = obj(r['counts']);
   const counts = Object.fromEntries(CATEGORIES.map((k) => [k, num(c[k], 0)])) as Record<Category, number>;
-  return { ...record, day: num(r['day'], 1), meals: num(r['meals'], 0), counts, relaxed: bool(r['relaxed'], false), downs: num(r['downs'], 0), corks: num(r['corks'], 0) };
+  // Older versions gave no name. One made of what it is stays the same wherever it is read.
+  const id = text(r['id'], 40) || `0-${record.score}-${Math.round(record.time * 1000)}`.slice(0, 40);
+  return { ...record, id, day: num(r['day'], 1), meals: num(r['meals'], 0), counts, relaxed: bool(r['relaxed'], false), downs: num(r['downs'], 0), corks: num(r['corks'], 0) };
 }
 
 export function parseSave(raw: string | null): Save {
@@ -175,10 +206,17 @@ export function parseSave(raw: string | null): Save {
   d.taught = bool(data['taught'], false);
   // Somebody who never played has nothing to be told.
   d.world = d.taught || d.totals.runs > 0 ? num(data['world'], 1) : WORLD;
+  d.device = text(data['device'], 40);
+  const m = obj(data['settingsMark']);
+  d.settingsMark = { device: text(m['device'], 40), at: num(m['at'], 0), n: num(m['n'], 0) };
+  const { filed } = data;
+  d.filed = Array.isArray(filed) ? filed.filter((f): f is string => typeof f === 'string').slice(-FILED) : [];
   return d;
 }
 
 export interface RunSummary extends RunRecord {
+  /** Missing in runs that were kept by an older version. */
+  id?: string;
   day: number;
   meals: number;
   counts: Record<Category, number>;
@@ -189,8 +227,12 @@ export interface RunSummary extends RunRecord {
   corks?: number;
 }
 
-/** Adds a finished run. Returns its rank among the records (1 is best) or 0, and the looks it unlocked. */
+/** Adds a finished run, once. Returns its rank among the records (1 is best) or 0, and the looks it unlocked. */
 export function recordRun(save: Save, run: RunSummary): { rank: number; unlocked: string[] } {
+  if (run.id) {
+    if (save.filed.includes(run.id)) return { rank: 0, unlocked: [] };
+    save.filed = [...save.filed, run.id].slice(-FILED);
+  }
   const before = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
   const t = save.totals;
   t.runs++;
@@ -217,20 +259,37 @@ export function recordRun(save: Save, run: RunSummary): { rank: number; unlocked
   return { rank, unlocked: LOOKS.filter((l) => l.unlocked(save) && !before.has(l.id)).map((l) => l.id) };
 }
 
-/** Storage can be missing or full, for example in private windows. The game goes on. */
-export function loadSave(): Save {
-  try {
-    return parseSave(localStorage.getItem(SAVE_KEY));
-  } catch {
-    return defaultSave();
-  }
+/** The settings as they were last written, to notice a change. */
+const written = new WeakMap<Save, string>();
+const choices = (save: Save): string => JSON.stringify([save.settings, save.look]);
+
+/** What stood on the shelf when this window last read or wrote it. */
+const known = new WeakMap<Save, string | null>();
+
+/** Has another window written since? Then this one knows too little and must not write any more. */
+export function overtaken(shelf: Shelf, save: Save): boolean {
+  const now = shelf.read(SAVE_KEY);
+  return now !== null && now !== known.get(save);
 }
 
-export function storeSave(save: Save): boolean {
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(save));
-    return true;
-  } catch {
-    return false;
+export function loadSave(shelf: Shelf): Save {
+  const raw = shelf.read(SAVE_KEY);
+  const save = parseSave(raw);
+  known.set(save, raw);
+  save.device ||= newId();
+  written.set(save, choices(save));
+  return save;
+}
+
+export function storeSave(shelf: Shelf, save: Save, now = Date.now()): boolean {
+  const as = choices(save);
+  if (written.get(save) !== as) {
+    written.set(save, as);
+    save.settingsMark = { device: save.device, at: now, n: save.settingsMark.n + 1 };
   }
+  // The way it is read again. Otherwise a window that only opens writes the same in another order, and looks newer.
+  const raw = JSON.stringify(parseSave(JSON.stringify(save)));
+  if (!shelf.write(SAVE_KEY, raw)) return false;
+  known.set(save, raw);
+  return true;
 }

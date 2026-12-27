@@ -15,7 +15,8 @@ import { corner } from './plan/streets';
 import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
-import { MUTATIONS, baseTraits, offer, traitsOf, type Mutation, type MutationId, type Traits } from './mutations';
+import { RUN_FORMAT, packPairs, packTaken, unpackPairs, unpackTaken, type Frozen } from './frozen';
+import { MUTATIONS, TREATS, baseTraits,offer, traitsOf, type Mutation, type MutationId, type Traits } from './mutations';
 import { GULP, Organs, treat } from './organs';
 import { Animals } from './animals';
 import { People } from './people';
@@ -164,8 +165,12 @@ export interface GameOptions {
   relaxed?: boolean;
   /** Off: no mutation is ever offered. Can be changed during the run. */
   cards?: boolean;
+  /** Shuffles the cards. Without it they depend on the city alone, and every run in it gets the same ones. */
+  shuffle?: number;
   /** Season at the start. Long runs pass on to the next one. */
   season?: Season;
+  /** A run that was put away. It decides about everything above, apart from the density. */
+  from?: Frozen;
 }
 
 export const DAY_LENGTH = 180;
@@ -195,6 +200,11 @@ export class Trail {
 
   get size(): number {
     return this.seen.size;
+  }
+
+  /** All of them, the oldest first. */
+  *[Symbol.iterator](): Generator<[number, number]> {
+    for (const k of this.seen) yield [Math.floor(k / 0x2000000) - 0x1000000, (k % 0x2000000) - 0x1000000];
   }
 
   mark(cx: number, cz: number): void {
@@ -303,17 +313,22 @@ export class Game {
   private lastEvent = -1;
   private sweep = 0;
   /** Where the run began. */
-  readonly startX: number;
-  readonly startZ: number;
+  startX: number;
+  startZ: number;
   private readonly rng: Rng;
+  /** Deals the cards and nothing else, so that a run that is taken up again gets the same ones. */
+  private readonly dealer: Rng;
 
-  constructor(opts: GameOptions) {
+  constructor(given: GameOptions) {
+    const { from } = given;
+    const opts = from ? { ...given, seed: from.seed, relaxed: from.relaxed, cards: from.cards, x: from.x, z: from.z, mass: from.mass } : given;
     this.seed = opts.seed;
     this.relaxed = opts.relaxed ?? false;
     this.cards = opts.cards ?? true;
     this.hooks = opts.hooks ?? NO_HOOKS;
     this.density = opts.density ?? 1;
     this.rng = new Rng(hash(opts.seed, 99));
+    this.dealer = new Rng(hash(opts.seed, 95, opts.shuffle ?? 0));
     const rng = this.rng;
     this.world = new World(opts.seed, opts.stage ?? NULL_STAGE);
     this.plan = this.world.plan;
@@ -387,6 +402,102 @@ export class Game {
     while (this.mass >= massForLevel(this.level + 1)) this.level++;
     while (this.menuIndex < MENU.length && MENU[this.menuIndex]!.need <= this.hole.r) this.menuIndex++;
     this.district = this.world.cutter.areaAt(this.hole.x, this.hole.z) ?? 'suburbs';
+    if (from) this.thaw(from);
+  }
+
+  /** The run as it is now, to be put away. What moves is not part of it, see docs/saving.md. */
+  freeze(world: number): Frozen {
+    const { hole, organs } = this;
+    return {
+      v: RUN_FORMAT,
+      world,
+      seed: this.seed,
+      relaxed: this.relaxed,
+      cards: this.cards,
+      year: this.startYear,
+      dice: [this.dealer.state, organs.rng.state],
+      waits: [this.gulpWait, ...organs.waits],
+      time: this.time,
+      x: hole.x,
+      z: hole.z,
+      startX: this.startX,
+      startZ: this.startZ,
+      farthest: this.farthest,
+      mass: this.mass,
+      level: this.level,
+      hunger: this.hunger,
+      closing: this.closing,
+      score: this.score,
+      attention: this.attention,
+      ...this.crews.air.freeze(),
+      meals: this.meals,
+      downs: this.downs,
+      corks: this.corks,
+      plugs: this.plugs,
+      aboard: this.aboard,
+      counts: { ...this.counts },
+      biggest: this.biggest,
+      biggestNeed: this.biggestNeed,
+      menu: this.menuIndex,
+      owned: [...this.owned],
+      pure: this.pure,
+      without: this.without,
+      rerolls: this.rerolls,
+      gifts: this.gifts,
+      choice: this.choice?.map((m) => m.id) ?? null,
+      gifted: this.gifted,
+      pantry: organs.pantry,
+      spare: organs.spare,
+      trail: packPairs(this.trail),
+      taken: packTaken(this.world.missing()),
+    };
+  }
+
+  private thaw(f: Frozen): void {
+    this.time = f.time;
+    this.startYear = f.year;
+    weatherAt(f.year + f.time / SEASON_LENGTH, this.weather);
+    this.season = seasonAt(this.weather.year);
+    this.startX = f.startX;
+    this.startZ = f.startZ;
+    this.farthest = f.farthest;
+    this.level = f.level;
+    this.hunger = f.hunger;
+    this.closing = f.closing;
+    this.score = f.score;
+    this.attention = f.attention;
+    this.attentionStep = f.attention >= FULL_ATTENTION ? 5 : Math.floor(f.attention);
+    this.crews.air.thaw(f);
+    this.meals = f.meals;
+    this.downs = f.downs;
+    this.corks = f.corks;
+    this.plugs = f.plugs;
+    this.aboard = f.aboard;
+    Object.assign(this.counts, f.counts);
+    this.biggest = f.biggest;
+    this.biggestNeed = f.biggestNeed;
+    this.menuIndex = Math.min(MENU.length, f.menu);
+    this.wear(f.owned.flatMap(([id, n]) => {
+      const m = MUTATIONS.find((k) => k.id === id);
+      return m && n >= 1 ? [[id, Math.min(m.max, n)] as const] : [];
+    }));
+    this.pure = f.pure;
+    this.without = f.without;
+    this.rerolls = f.rerolls;
+    this.gifts = f.gifts;
+    this.giftWait = 2.4;
+    const cards = f.choice?.flatMap((id) => [...MUTATIONS, ...TREATS].find((m) => m.id === id) ?? []) ?? [];
+    this.choice = cards.length > 0 ? cards : null;
+    this.gifted = f.gifted;
+    this.organs.pantry = f.pantry;
+    this.organs.spare = Math.min(f.spare, this.organs.level.lungs);
+    this.lastDay = this.day;
+    for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
+    this.world.miss(unpackTaken(f.taken));
+    this.dealer.state = f.dice[0];
+    this.organs.rng.state = f.dice[1];
+    this.gulpWait = f.waits[0];
+    this.organs.waits = [f.waits[1], f.waits[2], f.waits[3]];
   }
 
   /** The pavement corner of a busy junction, as close to the middle of the map as there is one. */
@@ -456,7 +567,7 @@ export class Game {
   /** Builds the surroundings in one go. Call after the range is known. */
   prepare(): void {
     this.surround(Infinity);
-    if (this.mass === 0) this.breakfast();
+    if (this.mass === 0 && this.time === 0) this.breakfast();
     this.population();
     const env = this.env();
     this.traffic.prefill(env);
@@ -576,7 +687,7 @@ export class Game {
   }
 
   private deal(not: readonly Mutation[] = []): Mutation[] {
-    return offer(this.owned, this.rng, this.organs.situation(), not);
+    return offer(this.owned, this.dealer, this.organs.situation(), not);
   }
 
   /** Puts on exactly these mutations. */

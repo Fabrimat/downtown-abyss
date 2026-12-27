@@ -204,7 +204,7 @@ A new object that can be swallowed gets its material in `OF`, a new area its lin
 
 `update.ts` looks for one at the start, when the game comes back to the front or online, every 15 minutes, and from a button in the settings. The new worker downloads the complete set of files into a cache of its own, checks that page and files carry the same stamp, and waits. On the title screen the page switches at once and reloads one time. During a run it only shows a slip, and switches when the run is over or the player taps it. A failed download leaves the old version untouched, and a version that a reload did not bring is not tried again for ten minutes. Versions from before `update.ts` are recognised by the name of their cache and moved over by the worker itself.
 
-A run that is cut off, by an update or because the phone dropped the page, is filed with its score at the next start.
+A run that is cut off, by an update or because the phone dropped the page, can be continued from the title screen. `kept.ts` keeps it beside the save, and `sim/frozen.ts` says what of a run is kept. If it does not fit the version any more, its score goes to the records. The format, and the rules for joining the states of two devices, are in [saving.md](saving.md).
 
 ## Permits and progress
 

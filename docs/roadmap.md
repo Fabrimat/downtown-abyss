@@ -17,6 +17,7 @@ What is planned, in this order. Every stage ends with something that can be play
 | 11 | Seasons: every run begins in the next one, and long runs go through the year | In review |
 | 12 | Harbour and shores: ports with cranes and ferries, fishing villages, marinas, beaches | Prototype |
 | 13 | Trains and stations: working switches, branches, tunnels, several kinds of trains, from a halt to a terminal | Prototype |
+| | Leave a run and continue it later | In review |
 | 14 | Areas: many more kinds of districts and villages, food streets, camp sites with motorhomes, power stations, hospitals, building sites and other services, and people doing things there | Planned |
 | 15 | Unique places and large events, some in every city, with a page that collects them | Planned |
 | 16 | Life beyond the largest size | Planned |
