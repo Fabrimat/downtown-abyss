@@ -13,7 +13,7 @@ import type { Area, Face } from './face';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
 import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
-import { forecourt } from './forecourt';
+import { COURT, forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rails';
@@ -257,7 +257,7 @@ export class Cutter {
     const blocks: { block: Block; area: Area }[] = [];
     for (const f of faces) {
       for (const b of f.net.blocks) if (touches(b.id, b.pts, 0)) blocks.push({ block: b, area: f.area.get(b.id) ?? 'fields' });
-      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + 2 : REACH)) lines.set(l.id, l);
+      for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + COURT : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
     blocks.sort((a, b) => a.block.id - b.block.id);

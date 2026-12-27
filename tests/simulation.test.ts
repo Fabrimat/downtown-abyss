@@ -6,8 +6,8 @@ import { Autoplayer } from '../src/sim/autoplayer';
 import { Bodies, type HoleShape } from '../src/sim/bodies';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { ROADS, type Line, type Node } from '../src/sim/plan/net';
-import { crossing, radius, zone } from '../src/sim/plan/rails';
-import { away } from '../src/sim/plan/shape';
+import { crossing, onward, radius, zone } from '../src/sim/plan/rails';
+import { along, away } from '../src/sim/plan/shape';
 import { PHASE, signalPhase } from '../src/sim/signals';
 import { CH } from '../src/sim/terrain';
 import { Trains, type Train } from '../src/sim/trains';
@@ -87,6 +87,51 @@ const places = (world: World): { node: Node; arms: { line: Line; dir: number }[]
   }
   return [...out.values()].filter((p) => p.arms.length > 2);
 };
+
+test('long trains do not set out where only buffers are ahead', () => {
+  let towards = 0;
+  let sent = 0;
+  for (const seed of [2, 3, 5, 7]) {
+    const world = new World(seed);
+    const ends = world.plan.around(-2500, -2500, 2500, 2500).flatMap((f) => f.net.lines.filter((l) => l.layout?.end));
+    for (const l of ends.slice(0, 4)) {
+      const trains = new Trains(world, new Rng(seed));
+      const node = l.layout!.end > 0 ? l.a : l.b;
+      // Out on the line, far enough from the hall that the buffers are not on the known path yet.
+      const [, , dx, dz] = along(l.pts, l.length / 2);
+      const f = -l.layout!.end;
+      const env = { x: node.x + dx * f * 330, z: node.z + dz * f * 330, range: 30, tick: 0 };
+      (world as unknown as { hidden: () => boolean }).hidden = () => true;
+      for (let k = 0; k < 400; k++) {
+        const t = trains.spawn(env, k % 2 ? 'freight' : 'passenger');
+        if (!t) continue;
+        sent++;
+        const last = t.path.at(-1)!;
+        let { line } = last;
+        let at = last.dir > 0 ? line.b : line.a;
+        let turns = t.path.some((q) => q.from + q.line.length > t.at && crossing(q.dir > 0 ? q.line.b : q.line.a));
+        for (let n = 0; n < 60 && !turns; n++) {
+          turns = crossing(at);
+          const next = onward(line, at);
+          if (!next) break;
+          at = next.a === at ? next.b : next.a;
+          line = next;
+        }
+        if (!turns) {
+          towards++;
+          expect(t.cars.length, `city ${seed}`).toBeLessThanOrEqual(6);
+        }
+        for (const o of [...t.cars, ...t.loads]) world.destroy(o);
+        t.active = false;
+        t.cars.length = 0;
+        t.loads.length = 0;
+      }
+    }
+  }
+  expect(sent).toBeGreaterThan(50);
+  // Short ones still go there, or this would prove nothing.
+  expect(towards).toBeGreaterThan(10);
+});
 
 describe('railway crossings', () => {
   /** Smallest distance between two trains, measured at both ends and in the middle of all vehicles. */

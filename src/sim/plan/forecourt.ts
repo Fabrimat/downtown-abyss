@@ -14,6 +14,8 @@ import { YARD_HALF } from './yards';
 /** Metres between two things in a row, and from the edge of the tracks to each row. */
 const STEP = 6.5;
 const ROWS = [3.2, 9.4, 15.6] as const;
+/** How far all of it reaches beyond the edge of the tracks. */
+export const COURT = 18;
 /** Half of the hall across the end of the tracks, where nothing else stands. */
 const HALL = 25;
 

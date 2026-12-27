@@ -85,8 +85,8 @@ export const MAKES = {
   commuter: { kind: 'passenger', engine: 'railcar', cars: ['railcoach'], cruise: 15, pull: 4.5, n: [2, 4], tints: [0x4aa38a, 0x3a7ca5, 0xf0b23a], calls: 'all' },
   express: { kind: 'passenger', engine: 'express', cars: ['expresscar'], cruise: 26, pull: 3, n: [4, 5], tints: [0xe4574c, 0x2f8f9d], calls: 'large' },
   steam: { kind: 'passenger', engine: 'steamer', cars: ['oldcoach'], cruise: 11, pull: 1.6, n: [2, 4], tints: [0x3f6b4f, 0x7a3d34, 0x33456b], calls: 'all' },
-  containers: { kind: 'freight', engine: 'loco', cars: ['flatcar'], cruise: 10.5, pull: 2, n: [7, 10], tints: [0x4d5563], calls: 'none' },
-  goods: { kind: 'freight', engine: 'loco', cars: ['boxcar', 'tankcar', 'hopper', 'flatcar'], cruise: 10.5, pull: 2, n: [7, 10], tints: [0x4d5563, 0x7a3d34], calls: 'none' },
+  containers: { kind: 'freight', engine: 'loco', cars: ['flatcar'], cruise: 10.5, pull: 2, n: [7, 9], tints: [0x4d5563], calls: 'none' },
+  goods: { kind: 'freight', engine: 'loco', cars: ['boxcar', 'tankcar', 'hopper', 'flatcar'], cruise: 10.5, pull: 2, n: [7, 9], tints: [0x4d5563, 0x7a3d34], calls: 'none' },
   works: { kind: 'freight', engine: 'shunter', cars: ['railcrane', 'flatcar', 'hopper'], cruise: 8, pull: 1.6, n: [2, 4], tints: [0xf0b23a], calls: 'none' },
   gravy: { kind: 'gravy', engine: 'loco', cars: ['gravy'], cruise: 14, pull: 3.5, n: [5, 5], tints: [0x8a4a2c], calls: 'none' },
 } as const satisfies Record<string, Make>;
@@ -380,6 +380,25 @@ export class Trains {
     return this.put(t, make, line, dir, dir > 0 ? s : line.length - s, n) && this.fits(t, env, n) ? this.build(t, n) : null;
   }
 
+  /** Is there nothing but buffers ahead, without a junction where a long train could turn off? */
+  private closes(t: Train): boolean {
+    const last = t.path.at(-1)!;
+    // The nearest junction may already be on the path.
+    if (t.path.some((l) => l.from + l.line.length > t.at && crossing(this.end(l)))) return false;
+    let { line } = last;
+    let node = this.end(last);
+    // Two sites are less than this apart.
+    for (let d = 0; d < 1600; d += line.length) {
+      if (crossing(node)) return false;
+      this.world.plan.around(node.x - 1, node.z - 1, node.x + 1, node.z + 1);
+      const next = onward(line, node);
+      if (!next) return true;
+      node = next.a === node ? next.b : next.a;
+      line = next;
+    }
+    return false;
+  }
+
   /** Puts an empty train on a line. */
   private put(t: Train, make: Make, line: Line, dir: number, s: number, n: number): boolean {
     this.reset(t, make, make.cruise);
@@ -415,6 +434,7 @@ export class Trains {
       // Nobody starts in the middle of a junction.
       if (end > tail - 30 && end < t.at + 60 && crossing(l.dir > 0 ? l.line.b : l.line.a)) return false;
     }
+    if (n + 1 > SHORT && this.closes(t)) return false;
     if (t.ends) {
       const last = t.path.at(-1)!;
       // Long trains do not go where they would have to turn back.
@@ -1027,7 +1047,10 @@ export class Trains {
     }
     t.exit -= dt;
     if (t.off > 0 && t.exit <= 0) {
-      const door = h.doors > 0 ? this.rng.int(h.doors) : -1;
+      // Out of this train, not out of the one on the other side of the platform.
+      const own: number[] = [];
+      for (let k = 0; k < h.doors; k++) if (t.cars.includes(h.carriers[k]!)) own.push(k);
+      const door = own.length > 0 ? this.rng.pick(own) : -1;
       t.off = door >= 0 && this.people?.alight(h, door, h.carriers[door]!) ? t.off - 1 : 0;
       t.exit = 0.55;
     }

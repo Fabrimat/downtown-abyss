@@ -9,7 +9,8 @@ import type { Line } from './plan/net';
 import type { Chunk, Obj } from './world';
 
 export const DECK = 0.8;
-const MAX_DOORS = 10;
+/** Enough for two trains at the same platform. */
+const MAX_DOORS = 20;
 
 export class Halt {
   /** Its chunk has been unloaded. */
