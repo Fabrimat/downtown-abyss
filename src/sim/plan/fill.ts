@@ -382,6 +382,7 @@ function pier(l: Lot, port: Port): void {
     if (!l.fits(x, z, Math.cos(yaw), -Math.sin(yaw), (arch.w * s.scale) / 2, (arch.d * s.scale - over) / 2, small ? 0.05 : 0.25)) continue;
     l.put(s.key, s.x, s.z, yaw, s.tint, s.scale);
     if (s.folk) l.out[l.out.length - 1]!.folk = s.folk;
+    if (s.high) l.out[l.out.length - 1]!.sy = s.high;
   }
   l.hem(14);
 }
