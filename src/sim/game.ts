@@ -389,7 +389,7 @@ export class Game {
       doused: (f, by) => this.hooks.doused(f, by),
     });
     const luck = new Rng(hash(opts.seed, 96));
-    this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.relaxed);
+    this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic, this.relaxed);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
     this.animals = new Animals(this.world);
     this.people.rushing = this.traffic.rushing;
@@ -753,6 +753,7 @@ export class Game {
     this.envCache.tick++;
     const env = this.env();
     this.trains.update(dt, env);
+    this.meet();
     this.traffic.update(dt, env);
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
@@ -797,6 +798,15 @@ export class Game {
         if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.range * 1.3 + 30 && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
+  }
+
+  /** Tells the traffic what else is on the move: the crawler, and large things that slide about. */
+  private meet(): void {
+    const { guests } = this.traffic;
+    guests.length = 0;
+    if (this.field.rover.obj) guests.push(this.field.guest);
+    // What has begun to fall, or flies over the roofs, is out of everybody's way.
+    for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
   }
 
   /** How much larger than the hole something may be right now, without a gulp. */
