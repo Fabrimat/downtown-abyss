@@ -839,10 +839,10 @@ export class Ui {
         if (cls !== 'title') this.page = back;
         this.open(cls, back, ...kids);
       },
-      drawer: (which) => {
+      drawer: (which, from = back) => {
         if (which === 'permits') this.permits(back);
         else if (which === 'settings') this.settings(back);
-        else if (which === 'mutations') this.collection();
+        else if (which === 'mutations') this.collection(from);
         else if (which === 'looks') this.looks();
         else this.records();
       },
@@ -911,9 +911,9 @@ export class Ui {
     this.openFile('permits', back, permitPage(this.save, this.actions.live()));
   }
 
-  private collection(): void {
-    this.page = () => this.collection();
-    this.openFile('mutations', () => this.title(), mutationPage(this.save));
+  private collection(back: () => void): void {
+    this.page = () => this.collection(back);
+    this.openFile('mutations', back, mutationPage(this.save));
   }
 
   private records(): void {
