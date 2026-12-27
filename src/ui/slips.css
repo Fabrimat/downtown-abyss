@@ -1,4 +1,4 @@
-/* The slips over the city, see slips.ts. The paper itself, .go is in title.css. */
+/* The slips over the city, see slips.ts. The paper itself and its .go are in title.css. */
 .dialog {
   /* Never wider than the screen, however long a word is. */
   grid-template-columns: minmax(0, 1fr);

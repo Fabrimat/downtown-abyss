@@ -501,7 +501,9 @@ ul.cards li {
   margin: 0;
   font-variant-numeric: tabular-nums;
   font-weight: var(--strong);
+  /* The largest meal is a word, and can be a long one. */
   overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 /* The settings: a form in parts, one sheet for each. */
