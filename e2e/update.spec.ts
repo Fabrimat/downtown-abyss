@@ -166,6 +166,43 @@ test('the button in the settings finds it too', async ({ page }) => {
   expect(seen.loads).toBe(1);
 });
 
+test('an old page with the new copy already in place says so and starts it', async ({ page }) => {
+  const seen = await install(page, 'alpha');
+  // A reload has just been tried and brought the old page again.
+  await page.evaluate((b) => sessionStorage.setItem('downtown-abyss reload', `${b} ${Date.now()}`), buildOf('beta'));
+  serve('beta');
+  await version(page);
+  const says = page.getByText('A newer version is here already. This is still alpha');
+  await page.getByRole('button', { name: 'Check for updates' }).tap();
+  await expect(says).toBeVisible({ timeout: 40_000 });
+  // The same once the new worker has taken over, while the page is still the old one.
+  await page.evaluate(async () => {
+    const r = await navigator.serviceWorker.ready;
+    const over = new Promise((done) => navigator.serviceWorker.addEventListener('controllerchange', done, { once: true }));
+    r.waiting!.postMessage('switch');
+    await over;
+  });
+  await page.getByRole('button', { name: 'Back' }).tap();
+  await version(page);
+  await page.getByRole('button', { name: 'Check for updates' }).tap();
+  await expect(says).toBeVisible();
+  expect(await running(page)).toBe(buildOf('alpha'));
+  expect(seen.loads).toBe(0);
+  await page.getByRole('button', { name: 'Start it now' }).tap();
+  await becomes(page, 'beta');
+  await quiet(page);
+  expect(seen.loads).toBe(1);
+});
+
+test('a new version that does not arrive whole is not taken for a host that is gone', async ({ page }) => {
+  await install(page, 'alpha');
+  serve('beta');
+  trouble = (p) => (p.endsWith('.js') && p.includes('assets') ? 'fail' : undefined);
+  await version(page);
+  await page.getByRole('button', { name: 'Check for updates' }).tap();
+  await expect(page.getByText('A new version did not arrive whole. This is still alpha')).toBeVisible({ timeout: 40_000 });
+});
+
 test('a run is never interrupted: the switch comes after it', async ({ page }) => {
   const seen = await install(page, 'alpha');
   await page.reload();

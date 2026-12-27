@@ -11,7 +11,11 @@ declare const __BUILD_LABEL__: string;
 /** For people: commit and day. */
 export const BUILD_LABEL: string = __BUILD_LABEL__;
 
-export type Found = 'current' | 'ready' | 'failed';
+/**
+ * `held`: a newer version is here, but a reload has not brought it, so it only starts when the
+ * player says so. `broken`: there is one, and it did not arrive whole. `failed`: no answer at all.
+ */
+export type Found = 'current' | 'ready' | 'held' | 'broken' | 'failed';
 
 export interface UpdateHost {
   /** May the page reload right now without anybody losing anything? */
@@ -53,8 +57,8 @@ export class Updater {
   private leaving = false;
   private last = 0;
   private offered = false;
-  /** A reload did not bring the version that the host promised. */
-  private stuck = false;
+  /** Version that a reload did not bring, or empty. It is not tried again by itself for a while. */
+  private held = '';
   /** How far the copy for playing offline is. */
   readonly copy = new OfflineCopy(() => void this.check());
 
@@ -147,10 +151,11 @@ export class Updater {
       const r = this.registration;
       if (r) {
         const coming = r.installing ?? r.waiting;
-        if (coming && !(await this.arrived(coming))) return 'failed';
+        // Broken off: either the host is gone by now, or what it handed out was not whole.
+        if (coming && !(await this.arrived(coming))) return (await this.ask()) === null ? 'failed' : 'broken';
         this.copy.look(r);
       }
-      return (await this.look()) ? 'ready' : this.stuck ? 'failed' : r || (await this.ask()) !== null ? 'current' : 'failed';
+      return (await this.look()) ? 'ready' : this.held ? 'held' : r || (await this.ask()) !== null ? 'current' : 'failed';
     } catch {
       return 'failed';
     }
@@ -161,8 +166,9 @@ export class Updater {
     if (this.ready && this.host.safe()) this.apply();
   }
 
-  /** Switches now. */
+  /** Switches now, also to a version that did not come the last time. */
   apply(): void {
+    this.target ||= this.held;
     if (!this.ready || this.leaving) return;
     this.leaving = true;
     const waiting = this.registration?.waiting;
@@ -238,9 +244,8 @@ export class Updater {
   }
 
   private found(version: string): boolean {
-    if (!version || version === BUILD) return false;
-    this.stuck = tried(version);
-    if (this.stuck) return false;
+    this.held = version && version !== BUILD && tried(version) ? version : '';
+    if (!version || version === BUILD || this.held) return false;
     this.target = version;
     if (this.host.safe()) this.apply();
     else if (!this.offered) {
