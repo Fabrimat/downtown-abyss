@@ -1,4 +1,4 @@
-/* The slips over the city, see slips.ts. The paper itself, .go and .tick are in title.css. */
+/* The slips over the city, see slips.ts. The paper itself, .go is in title.css. */
 .dialog {
   /* Never wider than the screen, however long a word is. */
   grid-template-columns: minmax(0, 1fr);
@@ -32,10 +32,17 @@
   left: calc(50% + 1.65rem);
 }
 
-/* What goes by under the buttons does not show between them. */
 .slip .go {
-  background: var(--ledger);
-  box-shadow: 0 calc(var(--gap-2) * -1) 0 var(--ledger);
+  --fade: var(--gap-3);
+}
+
+/* With more height there is more room above the buttons. */
+@media (min-height: 701px) {
+  .slip .go {
+    --fade: var(--gap-5);
+
+    margin-top: var(--gap-3);
+  }
 }
 
 .slip h2 svg {
@@ -313,6 +320,10 @@
     padding-inline: var(--gap-3);
   }
 
+  .slip .go {
+    --fade: var(--gap-2);
+  }
+
   .mutate {
     gap: var(--gap-3);
   }
@@ -339,6 +350,10 @@
 @media (orientation: landscape) and (max-height: 560px) {
   .slip {
     gap: var(--gap-2);
+  }
+
+  .slip .go {
+    --fade: var(--gap-2);
   }
 
   .slip h2 svg {

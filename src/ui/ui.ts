@@ -232,6 +232,8 @@ export class Ui {
   private readonly untold: { spoilt: 'city' | 'copy' | null; backlog: number } = { spoilt: null, backlog: 0 };
   /** Focus is only moved for people who use a keyboard, so touch never sees a focus ring. */
   private keyboard = false;
+  /** They go from button to button with it. Steering the hole or a key for the pause is not that, and shows no ring. */
+  private walking = false;
   /** Called by Escape or the back button of the current screen. */
   private onBack: (() => void) | null = null;
   /** Writes the current screen anew. */
@@ -326,15 +328,16 @@ export class Ui {
     this.crowd.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
+    this.screen.addEventListener('focusin', () => this.screen.classList.remove('still'));
     this.hud.hidden = true;
     this.words();
     this.applySettings();
-    window.addEventListener('keydown', () => (this.keyboard = true), true);
+    window.addEventListener('keydown', (e) => this.typed(e), true);
     window.addEventListener('keydown', (e) => {
       // The key that pressed a button may still be down when the next one has the focus.
       if (e.repeat && e.key === 'Enter' && e.target instanceof Element && e.target.closest('button, summary')) e.preventDefault();
     }, true);
-    window.addEventListener('pointerdown', () => (this.keyboard = false), true);
+    window.addEventListener('pointerdown', () => (this.keyboard = this.walking = false), true);
     window.addEventListener('keydown', (e) => this.keys(e));
   }
 
@@ -803,6 +806,8 @@ export class Ui {
     const first = this.screen.querySelector<HTMLElement>('[data-focus]') ?? this.screen.querySelector<HTMLElement>('button');
     if (this.keyboard) first?.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
+    // Who only steers has the focus as well, for Enter and for screen readers. The ring shows once it moves.
+    this.screen.classList.toggle('still', !this.walking);
   }
 
   close(): void {
@@ -1282,6 +1287,14 @@ export class Ui {
 
   message(title: string, note: string, action?: [string, () => void]): void {
     this.open('dialog', null, messageSlip(title, note, action && [action[0], this.tap(action[1])]));
+  }
+
+  /** Tells the keys that go from button to button from those that only steer the hole. */
+  private typed(e: KeyboardEvent): void {
+    this.keyboard = true;
+    const press = e.key === 'Enter' || e.key === ' ';
+    if (e.key === 'Tab' || (press && e.target instanceof Element && e.target.closest('button, input, summary'))) this.walking = true;
+    else if (!this.busy) this.walking = false;
   }
 
   private keys(e: KeyboardEvent): void {
