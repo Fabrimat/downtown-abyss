@@ -20,6 +20,7 @@ import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import type { MutationId } from './sim/mutations';
+import { Plan } from './sim/plan/plan';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
@@ -42,6 +43,8 @@ const debug = params.has('debug');
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const save = loadSave(shelf);
+/** Metres around the start of the next run that are planned behind the title. */
+const PLANNED = 500;
 /** The run to go on with, and whether there was one of which only the score is left. */
 const foreign = foreignRun(shelf);
 let { left, lost: spoilt } = takeUp({ save, kept: readKept(shelf) });
@@ -444,11 +447,16 @@ async function boot(): Promise<void> {
   /** The season that the city began with. */
   let shown: Season = 'spring';
 
+  /** Plans of the cities where the next run may begin, by their seeds. */
+  const plans = new Map<number, Plan>();
+
   const newGame = (opts: Pick<GameOptions, 'seed' | 'relaxed' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
-    game = new Game({ ...opts, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
+    const plan = plans.get(opts.seed);
+    plans.delete(opts.seed);
+    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.lens.wish = distance();
     view.reset(game);
@@ -463,10 +471,37 @@ async function boot(): Promise<void> {
     return { ...(x === undefined || z === undefined ? {} : { x, z }), ...(params.has('mass') ? { mass: Number(params.get('mass')) } : {}) };
   };
 
-  const seedFor = (): number => {
+  const anySeed = (): number => (Math.random() * 0x7fffffff) | 0;
+  /** The city of the next run that asks for none by name. */
+  let surprise = anySeed();
+
+  const nextSeed = (): number => {
     if (debug && params.has('seed')) return Number(params.get('seed'));
-    city = save.settings.city;
-    return city ? seedOfCity(city) : (Math.random() * 0x7fffffff) | 0;
+    return save.settings.city ? seedOfCity(save.settings.city) : surprise;
+  };
+
+  const seedFor = (): number => {
+    const seed = nextSeed();
+    if (!debug || !params.has('seed')) city = save.settings.city;
+    surprise = anySeed();
+    return seed;
+  };
+
+  /** Works on the plan of the next run for a moment, so that its start need not wait for it. True when there is nothing left to do. */
+  const planAhead = (budget: number): boolean => {
+    // The numbers that shape a city can still be changed with these, up to its start.
+    if (tools) return true;
+    const end = clock() + budget;
+    const ready = (seed: number, x = 0, z = 0): boolean => {
+      let plan = plans.get(seed);
+      if (!plan) {
+        // Somebody is trying out names of cities.
+        if (plans.size > 3) plans.clear();
+        plans.set(seed, (plan = new Plan(seed)));
+      }
+      return plan.prepare(x, z, PLANNED, end - clock(), clock);
+    };
+    return (!left || ready(left.run.seed, left.run.x, left.run.z)) && ready(nextSeed());
   };
 
   const attract = (): void => {
@@ -869,6 +904,8 @@ async function boot(): Promise<void> {
     else if (e.code === 'KeyP' && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
   });
 
+  window.addEventListener('pointerdown', () => sound.wake(), { once: true, capture: true });
+
   const resize = (): void => view.resize(app.clientWidth, app.clientHeight);
   new ResizeObserver(resize).observe(app);
   resize();
@@ -986,7 +1023,8 @@ async function boot(): Promise<void> {
     let dt = clamp(real, 0.001, 0.05);
     if (tools) dt = tools.run(dt, step);
     else step(dt);
-    game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
+    // A slow machine draws few pictures, so it does more in each.
+    if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
     if (frames === 60) log.worked();
