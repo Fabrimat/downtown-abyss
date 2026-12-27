@@ -2313,7 +2313,8 @@ select {
 @media (orientation: landscape) and (max-height: 560px) {
   .title {
     grid-template-columns: 1fr auto;
-    align-content: center;
+    /* Safe: what is taller than the screen starts at its top, or nobody could scroll there. */
+    align-content: safe center;
     align-items: center;
     gap: 2rem;
   }
