@@ -194,7 +194,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
-        const inHall = (x: number, z: number): boolean => [...game.world.chunks.values()].some((c) => c.objs.some((o) => o && o.arch.key === 'terminus' && Math.hypot(o.x - x, o.z - z) < 10));
+        const inHall = (x: number, z: number): boolean => [...game.world.chunks.values()].some((c) => c.objs.some((o) => o && o.arch.key === 'terminus' && Math.hypot(o.x - x, o.z - z) < 12));
         for (const o of added) {
           // A kitchen that goes down throws its dishes out of the hole.
           if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;

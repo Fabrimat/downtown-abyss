@@ -261,7 +261,7 @@ export class Survey {
 /** What there is to eat in each district. */
 const DISHES = {
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
-  oldtown: ['person', 'table', 'stall', 'car', 'cornershop', 'rowhouse', 'church'],
+  oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],
   downtown: ['worker', 'planter', 'taxi', 'foodtruck', 'office', 'tower', 'spire'],
   harbour: ['barrel', 'pallet', 'boat', 'container', 'gantry', 'barge', 'warehouse'],

@@ -1020,7 +1020,7 @@ export const it: Words = {
     cornershop: 'negozi di quartiere',
     villageshop: 'botteghe di paese',
     table: 'tavolini',
-    stall: 'bancarelle',
+    marketstall: 'bancarelle',
     swing: 'altalene',
     fountain: 'fontane',
     gazebo: 'gazebo',

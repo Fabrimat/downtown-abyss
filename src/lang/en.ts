@@ -1040,7 +1040,7 @@ export const en = {
     cornershop: 'corner shops',
     villageshop: 'village shops',
     table: 'cafe tables',
-    stall: 'market stalls',
+    marketstall: 'market stalls',
     swing: 'swings',
     fountain: 'fountains',
     gazebo: 'bandstands',

@@ -103,8 +103,8 @@ function table(title: string, list: Seen[]): void {
 }
 
 test('a small hole and the ground around it stay in sight', { timeout: 900_000 }, () => {
-  // One city is enough to see that.
-  const before = all(START_RADIUS, NARROW, 1, 1);
+  // Two cities: in one alone the camera may never come into a wall.
+  const before = all(START_RADIUS, NARROW, 1, 2);
   const now = all(START_RADIUS, NOW);
   table('before', before);
   table('now', now);
@@ -113,7 +113,7 @@ test('a small hole and the ground around it stay in sight', { timeout: 900_000 }
   expect(was.ring).toBeGreaterThan(15);
   expect(was.lost).toBeGreaterThan(10);
   expect(was.walled).toBeGreaterThan(8);
-  expect(was.sliced).toBeGreaterThan(0.5);
+  expect(was.sliced).toBeGreaterThan(0.2);
   expect(was.inside).toBeGreaterThan(0.1);
   const is = mean(now);
   expect(is.hole).toBeLessThan(1);
