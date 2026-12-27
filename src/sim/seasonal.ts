@@ -17,6 +17,8 @@ import { CH } from './terrain';
 const SHARE: Readonly<Partial<Record<Area, number>>> = { park: 4, suburbs: 3, village: 2, downtown: 1, oldtown: 1, meadow: 1, shore: 1 };
 /** Radius that is kept free around a place, enough for the largest of them. */
 export const ROOM = 1.55;
+/** And from the edges of the chunk: nobody asks what stands on the other side. */
+const INSET = 4;
 
 const BLANKETS = [0xd9574a, 0x3a7ca5, 0xf0b63c, 0x8a5aa8] as const;
 const CARTS = [0xf2a7b8, 0x8fd0c4, 0xf6d27a] as const;
@@ -48,10 +50,10 @@ export function dress(data: Tile, cutter: Cutter, season: Season): Item[] {
   const trees = data.items.filter(crowned);
   if (trees.length === 0) return out;
   const rng = new Rng(hash(cutter.plan.seed, data.cx, data.cz, 61));
-  const x0 = data.cx * CH + ROOM;
-  const z0 = data.cz * CH + ROOM;
-  const x1 = x0 + CH - ROOM * 2;
-  const z1 = z0 + CH - ROOM * 2;
+  const x0 = data.cx * CH + INSET;
+  const z0 = data.cz * CH + INSET;
+  const x1 = x0 + CH - INSET * 2;
+  const z1 = z0 + CH - INSET * 2;
   for (let k = 0; k < share * 4 && out.length < share; k++) {
     // Close to a tree: in the shade, and where the leaves are.
     const tree = rng.pick(trees);

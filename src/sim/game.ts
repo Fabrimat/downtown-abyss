@@ -36,6 +36,7 @@ import {
   GROWTH_BASE,
   GROWTH_POWER,
 } from './rules';
+import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
 import { Traffic } from './traffic';
 import { Field, type FieldEvent } from './field';
@@ -407,6 +408,7 @@ export class Game {
     weatherAt(year, this.weather);
     this.season = seasonAt(year);
     this.world.redress();
+    for (const w of this.people.list) if (w.active) chill(w.obj, this.weather.cold);
   }
 
   private turnYear(): void {

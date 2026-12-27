@@ -143,5 +143,16 @@ export function snowAt(w: Weather, x: number, y: number, z: number): number {
   return s;
 }
 
+/**
+ * Ice on a lake, 0 to 1: from the season, or from a spot with a winter of its own. From `FROZEN` on
+ * it reaches from shore to shore, and everybody treats it as solid. `iceAt` in render/season.ts is the same for the shader.
+ */
+export function iceAt(w: Weather, x: number, z: number): number {
+  let s = w.ice;
+  for (const p of w.spots) s = Math.max(s, p.cover * (1 - smoothstep(p.r - SNOW_FADE, p.r, Math.hypot(x - p.x, z - p.z))));
+  return s;
+}
+export const FROZEN = 0.25;
+
 /** People outside, compared with a mild day. */
 export const crowdOf = (w: Weather): number => 1 + 0.2 * w.heat - 0.2 * w.cold;

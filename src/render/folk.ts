@@ -122,6 +122,16 @@ export class Folk {
     this.crowd.people.length = this.crowd.things.length = 0;
   }
 
+  /** Everybody goes and changes, there and then. Only for the title: in a run people keep their clothes. */
+  change(): void {
+    this.worn.clear();
+    for (const p of this.puppets) {
+      if (!p.person) continue;
+      this.crowd.remove(p.person);
+      p.person = null;
+    }
+  }
+
   /** What is drawn for an object. */
   figure(o: Obj): Person | Figure | null {
     const p = this.of.get(o);

@@ -401,9 +401,13 @@ function boot(): void {
     return asked ?? (season === 'next' ? nextSeason(save.season) : season);
   };
 
+  /** The season that the city began with. */
+  let shown: Season = 'spring';
+
   const newGame = (seed: number, relaxed: boolean, x?: number, z?: number, mass?: number): void => {
     view.stage.clear();
-    game = new Game({ seed, stage: view.stage, hooks, relaxed, season: planned(), density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+    shown = planned();
+    game = new Game({ seed, stage: view.stage, hooks, relaxed, season: shown, density: level().density, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
     game.crowd = level().crowd;
     game.lens.wish = distance();
     view.reset(game);
@@ -684,7 +688,12 @@ function boot(): void {
     view.shakeOn = s.shake;
     view.reducedMotion = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
-    else if (game.season !== planned()) game.setYear(yearOf(planned()));
+    else if (shown !== planned()) {
+      // Only when another one has been chosen: the title may have moved on by itself.
+      shown = planned();
+      game.setYear(yearOf(shown));
+      view.stage.jump(game.weather);
+    }
     if (view.quality !== level()) view.applyQuality(level());
     if (!game) return;
     game.density = level().density;

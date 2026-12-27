@@ -13,6 +13,9 @@ import { FALL } from './season';
 const MOST = 620;
 /** Share of the particles that stays when motion is reduced. */
 const CALM = 0.22;
+/** Shares of the particles that can be petals or leaves, and flakes. The rest are motes. */
+const LEAVES = 0.13;
+const FLAKES = 0.8;
 
 export class Drift {
   readonly mesh: Mesh;
@@ -54,13 +57,14 @@ varying float vFade;
 flat varying float vKind;
 flat varying float vHue;
 void main(){
-  // The first ones are petals, the next leaves, then flakes, then motes: as many as the season has.
+  // Every kind has a range of its own, and the season says how much of it is there. So nothing turns
+  // into something else on its way down. Petals and leaves are never out together and share one.
   float at = aSeed.w, size = 0.;
-  vec4 end = vec4(uAir.x, uAir.x + uAir.y, uAir.x + uAir.y + uAir.z, uAir.x + uAir.y + uAir.z + uAir.w);
-  vKind = at < end.x ? 0. : at < end.y ? 1. : at < end.z ? 2. : 3.;
-  float edge = vKind < .5 ? end.x : vKind < 1.5 ? end.y : vKind < 2.5 ? end.z : end.w;
+  vKind = at < ${LEAVES} ? step(uAir.x, uAir.y) : at < ${LEAVES} + ${FLAKES} ? 2. : 3.;
+  float from = vKind < 1.5 ? 0. : vKind < 2.5 ? ${LEAVES} : ${LEAVES} + ${FLAKES};
+  float much = vKind < 1.5 ? max(uAir.x, uAir.y) : vKind < 2.5 ? uAir.z : uAir.w;
   // Nobody comes or goes at full size.
-  size = smoothstep(0., .05, edge - at) * (vKind < .5 ? .72 : vKind < 1.5 ? 1.15 : vKind < 2.5 ? .85 : .7);
+  size = smoothstep(0., min(.05, .4 * much) + .0001, from + much - at) * (vKind < .5 ? .72 : vKind < 1.5 ? 1.15 : vKind < 2.5 ? .85 : .7);
   vHue = fract(aSeed.w * 91.7);
   float pace = vKind > 2.5 ? .25 : vKind > 1.5 ? .8 + .5 * vHue : vKind > .5 ? .62 + .3 * vHue : .4 + .3 * vHue;
   float t = uTime * (.6 + vHue);
@@ -127,7 +131,7 @@ void main(){
     // Snow and leaves come in waves.
     const gust = 0.75 + 0.25 * Math.sin(u.uTime.value * 0.13);
     const share = calm ? CALM : 1;
-    u.uAir.value.set(petals * 0.13 * share, leaves * 0.13 * gust * share, flakes * 0.8 * gust * share, motes * 0.07 * share);
+    u.uAir.value.set(petals * LEAVES * share, leaves * LEAVES * gust * share, flakes * FLAKES * gust * share, motes * (1 - LEAVES - FLAKES) * share);
     const { uBox, uShift } = u;
     uBox.value.set(wide * 2.3, dist * 0.7, (far - near) * 1.25);
     u.uCentre.value.set(x - ox, lens.lift, z - oz - (far + near) / 2);

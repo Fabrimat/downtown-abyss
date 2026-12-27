@@ -133,7 +133,13 @@ test('season title', async ({ browser }) => {
     const { page, errors, close } = await open(browser, size);
     await page.goto('./?debug&nosw&fixed&seed=7');
     await expect(page.getByText('Spring is next')).toBeVisible();
-    if (name === 'portrait') await page.getByRole('radio', { name: 'Winter' }).check({ force: true });
+    if (name === 'portrait') {
+      // Everybody in the picture has to change, not only the trees.
+      await page.getByRole('radio', { name: 'Summer' }).check({ force: true });
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: 'shots/season2-title-before.png' });
+      await page.getByRole('radio', { name: 'Winter' }).check({ force: true });
+    }
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `shots/season2-title-${name}.png` });
     await close();

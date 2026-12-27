@@ -451,6 +451,8 @@ export class People {
 
   /** Runs from now on, for at least some seconds. One in four lets go of what they hold: more would feed the hole. */
   private scare(w: Walker, time = 0): void {
+    // Nobody is afraid of this hole. Their bus is gone, so they walk.
+    if (this.r < 0) return this.walkOn(w);
     w.mode = 'flee';
     w.timer = time;
     w.friend = null;

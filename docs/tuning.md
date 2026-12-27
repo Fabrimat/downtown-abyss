@@ -248,7 +248,7 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | People outside | `crowdOf()`: 20% more in summer, 20% fewer in winter |
 | Height above which there is snow | `SNOW_LINE` in `sim/seasons.ts`: 74 m in summer, 4 m in winter |
 | Which water freezes | `still()` in `plan/land.ts`: lakes, the edges of rivers, never the sea |
-| Frozen lakes | `World.frozen`, and `move` in `game.ts`: 15% faster, four times slower to turn and stop |
+| Frozen lakes | `World.frozen` (`FROZEN` in `sim/seasons.ts`), and `move` in `game.ts`: 15% faster, four times slower to turn and stop. Mutations that need water do not count ice as water |
 | Picnics, carts, leaves and snowmen per chunk | `SHARE` in `sim/seasonal.ts` |
 | Clothes for the weather | `climateOf()` and `suit()` in `render/wardrobe.ts` |
 | Light and grass colours | `LIGHT` in `render/season.ts` |

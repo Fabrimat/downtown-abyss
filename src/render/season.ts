@@ -106,6 +106,14 @@ float snowAt(vec3 w){
   }
   return s;
 }
+// The ice of the season does not wait for the snow to melt, so only the spots are asked.
+float iceAt(vec2 at, float ice){
+  for (int k = 0; k < ${MAX_SPOTS}; k++) {
+    vec4 p = uSnowSpot[k];
+    if (p.w > 0.) ice = max(ice, p.w * (1. - smoothstep(p.z - uSnow.z, p.z, distance(at, p.xy))));
+  }
+  return ice;
+}
 `;
 
 /** From gold to deep red, for leaves on trees, on the ground and in the air. */
@@ -150,8 +158,8 @@ export const SHAPE_BODY = /* glsl */ `
     vLocal *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
     int part = int(aFx.x + .5);
     if (aSee.w > 150.) transformed.y *= uCrop.x * (1. + .3 * (ownNumber() - .5) * (1. - uCrop.x));
-    if (part == 3 || part > 5) {
-      float left = part == 6 ? uMood.x : part == 8 ? uCrop.w : uLeaf.x;
+    if (part == 3 || part > 6) {
+      float left = part == 8 ? uCrop.w : uLeaf.x;
       // Not all of them drop their leaves on the same day. Where it is always winter there are none.
       left = clamp(left + left * (1. - left) * (ownNumber() - .5) * 2.4, 0., 1.);
       left *= 1. - smoothstep(.3, .8, snowAt(vec3(instanceMatrix[3].x, aLand.x, instanceMatrix[3].z)) - uSnow.x);
@@ -178,6 +186,8 @@ vec3 seasonTint(int part, vec3 tint, float own){
   // The same for the three corners of a facet, so that no two facets of a crown are quite alike.
   float facet = fract(sin(dot(normal, vec3(12.99, 78.23, 37.72))) * 43.75);
   if (part == 8) return vec3(1.);
+  // Out of season flowers and lily pads are dry and brown, but still there to be eaten.
+  if (part == 6) return mix(vec3(.33, .23, .13) * (.8 + .4 * facet), tint, uMood.x);
   if (part != 3 && part != 5 && part != 7) return tint;
   float a = fract(own * 7.7);
   float b = fract(own * 5.3);

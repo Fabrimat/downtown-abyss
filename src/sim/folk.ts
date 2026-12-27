@@ -137,6 +137,11 @@ const TOOL: Readonly<Partial<Record<Role, Held>>> = { cleaner: 'broom', courier:
 
 const from = <T>(list: readonly T[], roll: number): T => list[Math.floor(roll * list.length)]!;
 
+/** Nobody eats ice cream in the snow. */
+export function chill(o: Obj, cold: number): void {
+  if (cold > 0.3 && o.held === HOLD.icecream) o.held = HOLD.none;
+}
+
 /** Gives somebody a job that fits the place and the time, and what goes with it. `look` has to be there already. */
 export function cast(o: Obj, area: Area, night: number, role?: Role, still = false, cold = 0): void {
   const seed = o.look;

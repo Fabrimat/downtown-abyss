@@ -654,6 +654,12 @@ export class CityStage implements Stage {
     this.folk.climate = climateOf(w.cold, w.heat);
   }
 
+  /** The season has changed from one moment to the next. */
+  jump(w: Weather): void {
+    this.season(w);
+    this.folk.change();
+  }
+
   /** Empties the stage before a new run. Buffers are kept for reuse. */
   clear(): void {
     for (const p of this.pools) p.clear();

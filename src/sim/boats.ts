@@ -495,6 +495,10 @@ export class Boats {
       // Stuck in the ice until spring.
       b.rest = LOOK * 2;
       b.want = b.yaw;
+      // Until it has stopped, every metre is checked.
+      b.room = 0;
+      b.open = false;
+      b.haste = 1;
       return;
     }
     const len = b.r * 2.2 + 12 + kind.pace * 4;

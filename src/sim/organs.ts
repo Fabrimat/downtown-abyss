@@ -347,10 +347,10 @@ export class Organs {
     return this.extra(cat) + rest + sea + (cat === 'rail' && this.level.fare ? this.dose('fare') - 1 : 0) + (o === this.gaze ? this.dose('eye') - 1 : 0);
   }
 
-  /** Is this open water? Bridges and quays are not. */
+  /** Is this open water? Bridges, quays and ice are not. */
   private wet(x: number, z: number): boolean {
-    const { land } = this.game.world;
-    return land.ground(x, z) < WATER && !land.deck(x, z);
+    const { world } = this.game;
+    return world.land.ground(x, z) < WATER && !world.land.deck(x, z) && !world.frozen(x, z);
   }
 
   /** The same for one person inside of something. */
@@ -417,12 +417,12 @@ export class Organs {
     return this.dose('memory');
   }
 
-  /** A chain is over, with this many kinds in it. */
-  /** A lid or a plug has ended it. */
+  /** A lid or a plug has ended a chain. */
   chainBroken(): void {
     this.crowd = 0;
   }
 
+  /** A chain is over, with this many kinds in it. */
   chainOver(kinds: number): void {
     this.crowd = 0;
     if (!this.level.finale || kinds < this.dose('finale')) return;

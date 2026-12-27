@@ -493,7 +493,7 @@ varying vec3 vTurn;
   }
   c = mix(c, vec3(.80, .92, .92) * (1. - .5 * vFall), foam * (1. - .35 * uNight));
   diffuseColor = vec4(c, max(alpha, foam));
-  float frost = vFall > 0. ? 0. : max(uMood.w, smoothstep(.3, .9, snowAt(vWPos)));
+  float frost = vFall > 0. ? 0. : iceAt(vWPos.xz, uMood.w);
   if (frost > .01) {
     // Ice grows from the shore: over a whole lake, along the banks of a river, never at sea.
     // It is broken around the hole.

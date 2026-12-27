@@ -1,7 +1,7 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
 import { BIRDS, type Archetype } from './archetypes';
-import { Act, HOLD, SEATED, cast } from './folk';
+import { Act, HOLD, SEATED, cast, chill } from './folk';
 import { SEATS } from './plan/folk';
 import { Halt } from './halts';
 import { Lens } from './lens';
@@ -13,7 +13,7 @@ import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
 import { dress } from './seasonal';
-import { newWeather, seasonAt, snowAt } from './seasons';
+import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
 
 export const enum State {
@@ -412,7 +412,7 @@ export class World {
 
   /** Is this place on the ice of a lake? */
   frozen(x: number, z: number): boolean {
-    return this.weather.ice > 0.4 && this.land.surface(x, z) === WATER && this.land.still(x, z) === 1;
+    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === WATER && this.land.still(x, z) === 1;
   }
 
   /** What the season adds to a chunk. */
@@ -435,6 +435,7 @@ export class World {
         this.destroy(o);
       }
       this.furnish(c, this.extras(c.data), this.taken.get(c.key));
+      for (const o of c.objs) if (o && o.arch.cat === 'people') chill(o, this.weather.cold);
     }
   }
 

@@ -214,6 +214,56 @@ describe('ice', () => {
   });
 });
 
+describe('ice and what is on it', () => {
+  const { plan, land } = city(7);
+  const lake = water(plan, land, true);
+  const winter = (): Game => {
+    const g = new Game({ seed: 7, relaxed: true, season: 'winter', x: lake[0], z: lake[1] });
+    g.prepare();
+    return g;
+  };
+
+  it('is there for the rules whenever it reaches across the lake in the picture', () => {
+    const g = winter();
+    let solid = 0;
+    for (let y = 2.8; y < 4; y += 0.01) {
+      g.setYear(y);
+      // The sheet of the shader, see `reach` in materials.ts, at the middle of its noise.
+      const shut = g.weather.ice * 33.6 - 0.5 - 0.7 - 0.15 > WATER - land.ground(...lake);
+      if (g.world.frozen(...lake)) solid++;
+      if (g.weather.ice === 0) expect(g.world.frozen(...lake)).toBe(false);
+      if (g.world.frozen(...lake)) expect(shut).toBe(true);
+    }
+    expect(solid).toBeGreaterThan(70);
+  });
+
+  it('stops boats before they run into anything, and lets them go in spring', () => {
+    const g = winter();
+    g.setYear(yearOf('summer'));
+    const o = (): number => g.boats.list.filter((b) => b.active && b.v > 0.2 && g.world.frozen(b.obj.x, b.obj.z)).length;
+    for (let k = 0; k < 30 * 25; k++) {
+      g.choice = null;
+      g.update(1 / 30, 0, 0);
+    }
+    const before = g.boats.list.filter((b) => b.active && land.still(b.obj.x, b.obj.z) === 1).length;
+    expect(before).toBeGreaterThan(0);
+    g.setYear(yearOf('winter'));
+    for (let k = 0; k < 30 * 8; k++) g.update(1 / 30, 0, 0);
+    expect(o()).toBe(0);
+  });
+
+  it('is no water for a mutation', () => {
+    const g = winter();
+    const wet = (): boolean => {
+      g.update(1 / 30, 0, 0);
+      return g.organs.afloat;
+    };
+    expect(wet()).toBe(false);
+    g.setYear(yearOf('summer'));
+    expect(wet()).toBe(true);
+  });
+});
+
 describe('the map', () => {
   it('has other colours in autumn and winter, but the same water', () => {
     const at = SEASONS.map((s) => tintOf(newWeather(yearOf(s))));
