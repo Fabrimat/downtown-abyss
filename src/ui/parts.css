@@ -331,7 +331,7 @@
 }
 
 /* The sign stays clear of the stripes. */
-.stamp-place.next .icon svg {
+.stamp-place.next:not([style*='--near: 0%']) .icon svg {
   filter: drop-shadow(0 0 1px var(--sheet)) drop-shadow(0 0 1px var(--sheet));
 }
 

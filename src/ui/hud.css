@@ -22,6 +22,11 @@
   font-weight: var(--strong);
 }
 
+/* Drawn once behind the title, so that a run does not begin with it, see `warm` in ui.ts. */
+.hud.warm {
+  opacity: 0.01;
+}
+
 /* Nothing but the cards matters while choosing. */
 .hud.away {
   visibility: hidden;
@@ -49,7 +54,7 @@
   gap: var(--gap-2);
 }
 
-/* The receipt, torn off below. The paper is a layer of its own, or the tear would cut the shadow too. */
+/* The receipt, torn off below. The tear and its shadow are drawn: a filter or a mask would cost a surface of its own with every point. */
 .tally {
   position: relative;
   isolation: isolate;
@@ -59,17 +64,30 @@
   min-width: min(11.8rem, 100% - var(--touch) - var(--gap-2));
   max-width: calc(100% - var(--touch) - var(--gap-2));
   padding: 0.6rem 0.75rem 0.85rem;
-  filter: drop-shadow(0 3px 0 var(--drop));
+}
+
+.tally::before,
+.tally::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
 }
 
 .tally::before {
-  --tooth: 0.55rem;
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: -1;
+  inset: 0 0 0.23rem;
   background: var(--ledger);
-  mask: radial-gradient(circle at 50% 100%, transparent 0.2rem, #000 0.22rem) calc(var(--tooth) * -0.5) 0 / var(--tooth) 100%;
+}
+
+/* The paper in the colour of the text, so that it can go over to the one of the night. */
+.tally::after {
+  --tooth: 0.55rem;
+  --tear: circle at 50% 100%, transparent 0.2rem;
+  inset: calc(100% - 0.25rem) 0 -3px;
+  color: var(--ledger);
+  background:
+    radial-gradient(var(--tear), currentColor 0.22rem) calc(var(--tooth) * -0.5) 0 / var(--tooth) 0.25rem repeat-x,
+    radial-gradient(var(--tear), var(--drop) 0.22rem) calc(var(--tooth) * -0.5) 0 / var(--tooth) 100% repeat-x;
+  transition: color 1.2s;
 }
 
 .tally .row {
@@ -649,7 +667,6 @@
   padding: 0;
   color: var(--ink);
   text-align: left;
-  filter: drop-shadow(0 3px 0 var(--drop));
 }
 
 /* The steering sorts out which touches are meant for it. */
@@ -676,6 +693,7 @@
   padding: 0.35rem 0.6rem 0.6rem;
   border-radius: 0 4px 4px;
   background: var(--manila);
+  box-shadow: 0 3px 0 var(--drop);
 }
 
 .case-office {
@@ -731,7 +749,7 @@
 
 .file[data-alarm='2'] .case-body,
 .file[data-alarm='3'] .case-body {
-  box-shadow: inset 0 0 0 2px var(--ink);
+  box-shadow: inset 0 0 0 2px var(--ink), 0 3px 0 var(--drop);
 }
 
 /* On its side there is little height: three columns below, and the operation beside the receipt. */
