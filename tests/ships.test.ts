@@ -1,11 +1,13 @@
-/** The large ships and the machines of the terminal: they fit their plots, their parts fit together, and nothing moves through anything. */
+/** The large ships and the machines of the terminal: they fit their plots, their parts fit together, and no trolley drives through its crane. */
 import type { BufferAttribute } from 'three';
 import { describe, expect, test } from 'vitest';
 import { buildModel } from '../src/render/geometry';
 import { MOVES } from '../src/render/models/parts';
 import { HATCH } from '../src/render/models/ships';
 import { REACH } from '../src/render/models/terminal';
+import { SHAPE_BODY } from '../src/render/season';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { SOFT_CAP } from '../src/sim/rules';
 import { clash, facesOf, seen } from './planes';
 
 const LARGE = ['shipbow', 'shipmid', 'shipstern', 'boxbay', 'quaycrane', 'yardcrane', 'straddle', 'carferry', 'ferryflap'] as const satisfies readonly ArchKey[];
@@ -45,7 +47,7 @@ describe.each(LARGE)('%s', (key) => {
   });
 
   test('can be swallowed by a hole that somebody reaches', () => {
-    expect(ARCH[key].need).toBeLessThanOrEqual(13);
+    expect(ARCH[key].need).toBeLessThan(SOFT_CAP);
   });
 
   test('is cheap enough to be drawn many times', () => {
@@ -95,4 +97,26 @@ test.each(['quaycrane', 'yardcrane'] as const)('the trolley of a %s stays on its
   expect(least(moving.map((c) => c.z)) - 9.9 * k).toBeGreaterThanOrEqual(least(arm));
   const low = least(all.filter((c) => c.move === MOVES.load).map((c) => c.y));
   expect(low - 8.8 * k).toBeGreaterThan(-0.01);
+  expect(SHAPE_BODY).toContain('aFx.w * .1');
+  expect(SHAPE_BODY).toContain('reach * mix(1.4, -9.9,');
+  expect(SHAPE_BODY).toContain('reach * 8.8 * (');
+});
+
+test.each(['quaycrane', 'yardcrane'] as const)('the trolley of a %s drives through nothing that stands still', (key) => {
+  const all = corners(key);
+  const k = REACH[key] / 10;
+  // The room around each triangle. What moves takes up its whole way.
+  const room = (move: number, back: number, front: number): number[][] => {
+    const out: number[][] = [];
+    for (let i = 0; i < all.length; i += 3) {
+      const t = all.slice(i, i + 3);
+      if (t.every((c) => c.move === move)) out.push([least(t.map((c) => c.x)), most(t.map((c) => c.x)), least(t.map((c) => c.y)), most(t.map((c) => c.y)), least(t.map((c) => c.z)) - back, most(t.map((c) => c.z)) + front]);
+    }
+    return out;
+  };
+  const still = room(0, 0, 0);
+  // It touches the girders that it runs on.
+  const touch = 0.06;
+  const hit = room(MOVES.trolley, 9.9 * k, 1.4 * k).filter((a) => still.some((b) => [0, 2, 4].every((i) => a[i]! + touch < b[i + 1]! && b[i]! + touch < a[i + 1]!)));
+  expect(hit.map((a) => a.map((v) => v.toFixed(2)).join(' '))).toEqual([]);
 });

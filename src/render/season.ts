@@ -205,7 +205,7 @@ export const SHAPE_BODY = /* glsl */ `
         float a = 1.1 * (smoothstep(.1, .35, at) - smoothstep(.55, .8, at)) - .5;
         transformed.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * transformed.xz;
       } else {
-        // Larger cranes have a longer way: aFx.w says how many tenths of this one.
+        // Cranes of another size have another way: aFx.w says how many tenths of this one.
         float reach = aFx.w > .5 ? aFx.w * .1 : 1.;
         transformed.z += reach * mix(1.4, -9.9, smoothstep(.2, .38, at) - smoothstep(.7, .88, at));
         float ship = fract(at + .1);

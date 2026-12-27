@@ -113,10 +113,10 @@ export const SHIPS: Record<Key, (g: Geo) => void> = {
     // A wall against the waves, the windlass with its two chains, and a mast with a light.
     g.box(0, 6.9, -1.6, 14.6, 3.1, 0.5, CREAM);
     g.roll(0, 8.7, 4.4, 0.75, 4.4, 8, DARK, 0, true).box(0, 7.4, 4.4, 1, 1.3, 1.2, STEEL);
-    for (const x of [-1.5, 1.5]) g.box(x, 8, 7, 0.26, 0.75, 4, DARK);
-    g.cyl(0, 7.6, 1.2, 0.32, 0.2, 8.4, 6, CREAM).box(0, 13.2, 1.2, 2.8, 0.2, 0.3, CREAM).box(0, 16, 1.2, 0.45, 0.45, 0.45, LIGHT, 0, ALWAYS);
-    // Anchors, and a name that nobody can read from up here.
-    for (const s of [-1, 1]) g.box(s * 6.6, 4.4, 5.2, 0.9, 1.3, 0.9, DARK);
+    for (const x of [-1.5, 1.5]) g.box(x, 7.8, 7, 0.26, 0.95, 4, DARK);
+    g.cyl(0, 7.4, 1.2, 0.32, 0.2, 8.6, 6, CREAM).box(0, 13.2, 1.2, 2.8, 0.2, 0.3, CREAM).box(0, 16, 1.2, 0.45, 0.45, 0.45, LIGHT, 0, ALWAYS);
+    // Anchors, half in the hull, which leans inwards there.
+    for (const s of [-1, 1]) g.box(s * 5.67, 4.4, 5.2, 1.46, 1.3, 0.9, DARK);
   },
   shipstern: (g) => {
     hull(g, [{ z: -12, y: DECK, deck: 7.6, band: 6.6, keel: 4.6, rake: -1.2 }, { z: -8, y: DECK, deck: 8.9, band: 8.2, keel: 6.8 }, { z: -2, ...MEET }, { z: 12, ...MEET }], WHITE, T, SLATE);
@@ -167,7 +167,7 @@ export const SHIPS: Record<Key, (g: Geo) => void> = {
     const aft = half.slice(1).reverse().map((r) => ({ ...r, z: -r.z, rake: -(r.rake ?? 0) }));
     hull(g, [...aft, ...half], WHITE, T, SLATE);
     // A white belt all along, and the fender below it.
-    for (const s of [-1, 1]) g.box(s * 6.98, 2.4, 0, 0.3, 0.7, 38, CREAM).box(s * 6.9, 1.1, 0, 0.44, 0.4, 37, DARK);
+    for (const s of [-1, 1]) g.box(s * 6.93, 2.4, 0, 0.4, 0.7, 38, CREAM).box(s * 6.83, 1.1, 0, 0.58, 0.4, 37, DARK);
     // The car deck behind its walls, closed above. Its ends are open: dark inside, with a yellow frame.
     g.box(0, 3.95, 0, 13.4, 4.2, 48, CREAM);
     for (const s of [-1, 1]) {
