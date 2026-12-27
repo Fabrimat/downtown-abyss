@@ -2,6 +2,7 @@
 import { InstancedMesh, Mesh } from 'three';
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import type { Lustre } from '../src/render/lustre';
+import { EXTRAS } from '../src/render/extras';
 import { LEVELS } from '../src/render/quality';
 import { View } from '../src/render/view';
 import { Game } from '../src/sim/game';
@@ -109,6 +110,36 @@ describe('the rich light', () => {
     expect(changed).toBe(true);
     expect(view.lit).toBe(true);
     expect([...paper.met].filter((k) => !known.has(k))).toEqual([]);
+  }, 60_000);
+
+  test('does without what is not wanted', async () => {
+    const { view, game, inside } = start();
+    view.enrich(true);
+    await vi.waitFor(() => expect(inside.lustre).not.toBeNull(), 20_000);
+    const come = (): void => {
+      for (let k = 0; k < 400 && !view.lit; k++) picture(view, game);
+      expect(view.glow).toBe('on');
+      picture(view, game);
+    };
+    come();
+    const calls = (): number => {
+      const spy = vi.spyOn(view.renderer, 'render');
+      picture(view, game);
+      const n = spy.mock.calls.length;
+      spy.mockRestore();
+      return n;
+    };
+    const all = calls();
+    view.choose({ ...EXTRAS, glow: false });
+    expect(view.lit).toBe(true);
+    // Five steps down and four up again.
+    expect(calls()).toBe(all - 9);
+    // The mirror needs other programs, so the plain light takes over for a moment.
+    view.choose({ ...EXTRAS, corners: false, glow: false, mirror: false, rain: false });
+    expect(view.lit).toBe(false);
+    come();
+    // Without the mirror nobody asks for the last picture and the distances either.
+    expect(calls()).toBe(all - 9 - 3);
   }, 60_000);
 
   test('says so when making it goes wrong', async () => {

@@ -44,6 +44,7 @@ import { Drift } from './drift';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { Lustre } from './lustre';
+import { EXTRAS, type Extras } from './extras';
 import type { LightState, QualityLevel } from './quality';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
@@ -440,6 +441,14 @@ export class View {
     this.rich = rich;
     // Switched on again by hand: another try.
     this.glow = 'off';
+    this.relight();
+  }
+
+  /** What of the rich light is wanted, see extras.ts. */
+  extras: Extras = { ...EXTRAS };
+
+  choose(extras: Readonly<Extras>): void {
+    this.extras = { ...extras };
     this.relight();
   }
 

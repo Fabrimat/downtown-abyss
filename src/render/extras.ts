@@ -1,0 +1,64 @@
+/**
+ * Everything about the rich light that costs time and can be done without, in one place: how much of
+ * it a level gets, and what the player may switch off. The settings only have to change `Extras`.
+ */
+
+/** How much of the rich light there is at a level. */
+export interface Splendour {
+  /** Most pixels of the city. Beyond that the picture is enlarged a little, which nobody sees at that size. */
+  pixels: number;
+  /** Looks into the shadow map for one soft edge. */
+  taps: number;
+  /** Looks around for one dark corner. */
+  corners: number;
+  /** Water and puddles show the town, not only the sky. */
+  mirror: boolean;
+  /** Share of all drops of rain. */
+  rain: number;
+}
+
+/** By `light` of a level, see LEVELS. */
+export const SPLENDOUR: Readonly<Record<1 | 2, Splendour>> = {
+  1: { pixels: 3.4e6, taps: 10, corners: 8, mirror: false, rain: 0.6 },
+  2: { pixels: 5.2e6, taps: 18, corners: 14, mirror: true, rain: 1 },
+};
+
+/** What can be switched off by itself. A level that does not have something does not get it here either. */
+export interface Extras {
+  /** Darker corners, where walls meet the ground. */
+  corners: boolean;
+  /** Lamps, windows and headlights glow. */
+  glow: boolean;
+  /** Boats and houses in the water. */
+  mirror: boolean;
+  /** Showers. */
+  rain: boolean;
+  /** Most pictures per second, against heat and an empty battery. 0 is as many as the screen shows. */
+  pictures: number;
+}
+
+export const EXTRAS: Readonly<Extras> = { corners: true, glow: true, mirror: true, rain: true, pictures: 0 };
+
+/** The limits that make sense: whole parts of what screens show. */
+export const LIMITS = [0, 60, 40, 30] as const;
+
+/** Leaves out pictures of the screen, so that no more than `most` are drawn in a second. */
+export class Pace {
+  private next = 0;
+
+  /** Is it time for a picture? `now` in milliseconds, asked once for every picture of the screen. */
+  due(now: number, most: number): boolean {
+    if (most <= 0) return true;
+    const beat = 1000 / most;
+    // Screens are not exact to the millisecond. A little early is better than one picture of the screen late.
+    if (now < this.next - 2.5 && this.next - now <= beat) return false;
+    // After a stop it does not hurry to catch up.
+    this.next = Math.abs(now - this.next) > beat ? now + beat : this.next + beat;
+    return true;
+  }
+}
+
+/** Seconds that a picture took longer than the limit asks for. Whoever judges the device must not take the limit for slowness. */
+export function beyond(dt: number, most: number): number {
+  return most <= 0 ? dt : Math.max(0, dt - Math.max(0, 1 / most - 1 / 60));
+}

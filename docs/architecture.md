@@ -174,6 +174,7 @@ High and Ultra can be drawn with a better light. It is a switch in the settings 
 - `lustre.ts` draws a picture in steps: the sky into a small cube, twice a second; the pools of all lamps from above; the city into a buffer that knows more than white; dark corners, found from the distances; the glow of what is bright; and the finish. `LEVELS` in `quality.ts` says how much of it a level gets (`light`).
 - On Ultra, water and puddles mirror the town as well as the sky. `inPast` in `surfaces.ts` follows the mirrored ray through the picture before this one, which `lustre.ts` keeps at half its size. What is not in that picture cannot be mirrored, so the ray fades out there and the sky takes its place. `light.uWet` says how wet the streets are, and nothing in the game depends on it.
 - `shower.ts` lets it rain now and then, only in the rich light. When it rains follows from the seed and the second of the run (`showerAt`), so a run that is taken up again finds the same weather. The simulation knows nothing of it. In the cold it stays dry, because then there is snow. All drops are one draw call. With reduced motion there are fewer of them, they fall slowly, and leave no rings.
+- `extras.ts` holds all of this that costs time: how much a level gets (`SPLENDOUR`), and what can be left out by itself (`Extras`), with a limit for pictures per second (`Pace`). The limit counts for the plain light as well. Whoever judges how fast a device is subtracts it first (`beyond`), or a device that waits on purpose would be taken for a slow one.
 
 It must never leave a broken picture behind:
 
@@ -236,4 +237,4 @@ The ids, the names in `FEATS` and the steps are on the devices of the players: a
 
 ## Testing hooks
 
-Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `season=winter`, `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `light=1` or `light=0` (with or without the rich light, whatever the settings say), `nosw` (no service worker).
+Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `season=winter`, `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `light=1` or `light=0` (with or without the rich light, whatever the settings say), `without=corners,glow,mirror,rain` (leaves these out of it), `pictures=30` (no more than that in a second), `nosw` (no service worker).

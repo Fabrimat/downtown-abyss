@@ -41,6 +41,7 @@ import {
 import { clamp, lerp } from '../core/math';
 import { ARCHETYPES } from '../sim/archetypes';
 import { Budget } from './budget';
+import { beyond, SPLENDOUR, type Extras } from './extras';
 import { DECAL, shared } from './materials';
 import { NOISE, climate } from './season';
 import { Shower } from './shower';
@@ -60,6 +61,7 @@ export interface Studio {
   reducedMotion: boolean;
   /** Which city, and the second of the run. */
   moment: { seed: number; time: number };
+  extras: Extras;
 }
 
 /** Side of a face of the sky, and of the picture of the lamps. */
@@ -74,10 +76,6 @@ const LONG = 250;
 /** From this many milliseconds between two pictures on, one of them takes several steps. */
 const SLOW = 100;
 const STEPS = 8;
-/** Most pixels of the city. Beyond that the picture is enlarged a little, which nobody sees at that size. */
-const MOST = [0, 3.4e6, 5.2e6] as const;
-const TAPS = [0, 10, 18] as const;
-const CORNERS = [0, 8, 14] as const;
 const GLOWS = 5;
 
 const FLAT = /* glsl */ `
@@ -328,6 +326,8 @@ export class Lustre {
   /** What is left to do until the light can go on. */
   private work: Work | null = null;
   private rest = REST;
+  /** Water and puddles show the town. Other programs do that, so it is settled when a level begins. */
+  private town = false;
   /** When it was last asked whether it is ready, and how long after the time before. */
   private last = 0;
   private gap = 0;
@@ -413,7 +413,9 @@ export class Lustre {
    * are made and tried out while the plain light is still on, see `load`.
    */
   set(level: 0 | 1 | 2): void {
-    if (level === this.level) return;
+    const town = level > 0 && SPLENDOUR[level as 1 | 2].mirror && this.s.extras.mirror;
+    if (level === this.level && town === this.town) return;
+    this.town = town;
     const { renderer } = this.s;
     if (this.level > 0) {
       this.each(undress);
@@ -435,7 +437,7 @@ export class Lustre {
     this.s.scene.traverse((o) => {
       if (o instanceof Mesh && (o.geometry as BufferGeometry).getAttribute('aFx')) furnish(o.geometry as BufferGeometry, 'civic');
     });
-    this.cornerMat.defines['COUNT'] = CORNERS[level];
+    this.cornerMat.defines['COUNT'] = SPLENDOUR[level].corners;
     this.cornerMat.needsUpdate = true;
     this.skyAge = Infinity;
     this.dark = false;
@@ -451,7 +453,7 @@ export class Lustre {
 
   private dressAll(): void {
     const { level } = this;
-    if (level > 0) this.each((m) => dress(m, TAPS[level], level > 1));
+    if (level > 0) this.each((m) => dress(m, SPLENDOUR[level as 1 | 2].taps, this.town));
   }
 
   /** A run begins, or the title. That is work enough for a while. */
@@ -498,7 +500,7 @@ export class Lustre {
    */
   private *load(level: 1 | 2): Work {
     const { renderer, scene, camera } = this.s;
-    const town = level > 1;
+    const { town } = this;
     this.fit();
     yield* this.made(() => this.compilePasses());
     this.paintSky(0, 0);
@@ -529,7 +531,7 @@ export class Lustre {
       const m = first.material as Material;
       // Only for a moment: they stay on the shelf of the material until they are wanted.
       const dressed = (what: () => void): void => {
-        dress(m, TAPS[level], town);
+        dress(m, SPLENDOUR[level].taps, town);
         try {
           what();
         } finally {
@@ -644,7 +646,7 @@ export class Lustre {
     // Another window is another amount of work.
     if (!this.size.equals(this.asked)) this.budget.reset();
     this.asked.copy(this.size);
-    const k = Math.min(1, Math.sqrt(MOST[this.level as 1 | 2] / (this.size.x * this.size.y))) * this.budget.share;
+    const k = Math.min(1, Math.sqrt(SPLENDOUR[this.level as 1 | 2].pixels /(this.size.x * this.size.y))) * this.budget.share;
     const w = Math.round(this.size.x * k);
     const h = Math.round(this.size.y * k);
     if (w === this.w && h === this.h) return;
@@ -654,7 +656,7 @@ export class Lustre {
     const hw = Math.ceil(w / 2);
     const hh = Math.ceil(h / 2);
     for (const c of this.corners) c.setSize(hw, hh);
-    if (this.level > 1) this.past.setSize(hw, hh);
+    if (this.town) this.past.setSize(hw, hh);
     this.from.x = NaN;
     this.glow.forEach((g, i) => g.setSize(Math.max(2, hw >> i), Math.max(2, hh >> i)));
     (this.cornerMat.uniforms['uTexel']!.value as Vector2).set(1 / hw, 1 / hh);
@@ -754,12 +756,13 @@ export class Lustre {
    * False if it did not work: then the plain one has to be drawn over it.
    */
   draw(dt: number, dist: number, reach: number): boolean {
-    const { renderer, scene, camera } = this.s;
+    const { renderer, scene, camera, extras } = this.s;
     const night = shared.uNight.value;
-    this.budget.sample(dt);
+    this.budget.sample(beyond(dt, extras.pictures));
     this.fit();
     const { seed, time } = this.s.moment;
-    const { rain, wet, cover } = this.shower.tell(seed, time, climate.uMood.value.y);
+    // In a cold of 1 it never rains.
+    const { rain, wet, cover } = this.shower.tell(seed, time, extras.rain ? climate.uMood.value.y : 1);
     this.balance(night, cover);
     if (this.s.sun.castShadow) this.settle();
     this.skyAge += dt;
@@ -776,7 +779,7 @@ export class Lustre {
     light.uRain.value = this.s.reducedMotion ? 0 : rain;
     const { r, g, b } = this.s.fog.color;
     const shine = lerp(1.35, 2.2, night);
-    this.shower.update(dt, camera, hole.x + origin.x, hole.y + origin.z, origin.x, origin.z, shared.uLift.value, dist, reach, this.level > 1 ? 1 : 0.6, this.s.reducedMotion, [r * shine, g * shine, b * shine]);
+    this.shower.update(dt, camera, hole.x + origin.x, hole.y + origin.z, origin.x, origin.z, shared.uLift.value, dist, reach, SPLENDOUR[this.level as 1 | 2].rain, this.s.reducedMotion, [r * shine, g * shine, b * shine]);
     // The last picture is of no use after a jump, or when the scene has moved under it.
     light.uStride.value = this.from.equals(shared.uOrigin.value) ? [dist * 0.006, 0] : [0, 0];
     renderer.setRenderTarget(this.city);
@@ -784,13 +787,16 @@ export class Lustre {
 
     const tan = Math.tan((camera.fov * Math.PI) / 360);
     this.uLens.value = [tan * camera.aspect, tan, camera.near, camera.far];
-    this.cornerMat.uniforms['uReach']!.value = clamp(dist * 0.07, 1.3, 11);
-    this.pass(this.cornerMat, this.corners[0]!);
-    this.smoothMat.uniforms['uFrom']!.value = this.corners[0]!.texture;
-    this.pass(this.smoothMat, this.corners[1]!);
+    // What water mirrors is found by the distances that come out here as well.
+    if (extras.corners || this.town) {
+      this.cornerMat.uniforms['uReach']!.value = clamp(dist * 0.07, 1.3, 11);
+      this.pass(this.cornerMat, this.corners[0]!);
+      this.smoothMat.uniforms['uFrom']!.value = this.corners[0]!.texture;
+      this.pass(this.smoothMat, this.corners[1]!);
+    }
 
     const down = this.downMat.uniforms;
-    if (this.level > 1) {
+    if (this.town) {
       down['uFrom']!.value = this.city.texture;
       (down['uTexel']!.value as Vector2).set(0.5 / this.w, 0.5 / this.h);
       down['uFloor']!.value = 0;
@@ -798,6 +804,28 @@ export class Lustre {
       this.from.copy(shared.uOrigin.value);
       light.uPastView.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     }
+    if (extras.glow) this.shine(night);
+
+    const f = this.finishMat.uniforms;
+    const snow = clamp(climate.uSnow.value.x, 0, 1);
+    f['uGrade']!.value = [lerp(1.04, 1.06, night) * (1 + 0.02 * snow * (1 - night)), extras.glow ? lerp(0.12 * (1 - 0.7 * snow), 0.42, night) : 0, extras.corners ? 0.95 : 0, lerp(0.24, 0.2, night) * (1 - 0.35 * cover)];
+    (f['uCool']!.value as Color).setRGB(0.93, 0.98, 1.1);
+    (f['uWarm']!.value as Color).setRGB(1.03, 1.0, 0.96);
+    this.pass(this.finishMat, null);
+    if (!this.proven && !this.failed) {
+      this.proven = true;
+      if (this.blank()) {
+        this.failed = true;
+        console.error('The rich light draws nothing on this device.');
+      }
+    }
+    return !this.failed;
+  }
+
+  /** What is brighter than white shines on what is around it: made smaller step by step, and put together again. */
+  private shine(night: number): void {
+    const { renderer } = this.s;
+    const down = this.downMat.uniforms;
     let from: WebGLRenderTarget = this.city;
     this.glow.forEach((g, i) => {
       down['uFrom']!.value = from.texture;
@@ -817,21 +845,6 @@ export class Lustre {
       this.pass(this.upMat, this.glow[i - 1]!);
     }
     renderer.autoClear = auto;
-
-    const f = this.finishMat.uniforms;
-    const snow = clamp(climate.uSnow.value.x, 0, 1);
-    f['uGrade']!.value = [lerp(1.04, 1.06, night) * (1 + 0.02 * snow * (1 - night)), lerp(0.12 * (1 - 0.7 * snow), 0.42, night), 0.95, lerp(0.24, 0.2, night) * (1 - 0.35 * cover)];
-    (f['uCool']!.value as Color).setRGB(0.93, 0.98, 1.1);
-    (f['uWarm']!.value as Color).setRGB(1.03, 1.0, 0.96);
-    this.pass(this.finishMat, null);
-    if (!this.proven && !this.failed) {
-      this.proven = true;
-      if (this.blank()) {
-        this.failed = true;
-        console.error('The rich light draws nothing on this device.');
-      }
-    }
-    return !this.failed;
   }
 
   /** Bytes of all pictures that are kept, for the statistics. */
@@ -841,7 +854,7 @@ export class Lustre {
     // Four samples of colour and depth, and both once more in the end.
     n += px * (4 * 8 + 8);
     for (const c of this.corners) n += c.width * c.height * 4;
-    if (this.level > 1) n += this.past.width * this.past.height * 4;
+    if (this.town) n += this.past.width * this.past.height * 4;
     for (const g of this.glow) n += g.width * g.height * 4;
     return Math.round(n);
   }

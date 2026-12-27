@@ -12,6 +12,7 @@ import { Installer, persist } from './offline';
 import type { Meter } from './meter';
 import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
+import { beyond, EXTRAS, Pace, type Extras } from './render/extras';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
@@ -115,6 +116,16 @@ async function boot(): Promise<void> {
   const asked = debug ? params.get('light') : null;
   /** Only for levels chosen by hand: nobody has measured yet what it costs, so Automatic leaves it alone. */
   const rich = (): boolean => (asked === null ? save.settings.rich && (save.settings.quality === 'high' || save.settings.quality === 'ultra') : asked === '1');
+  /** The settings have no controls for these yet. Tests leave some out with `without=glow,rain`, or set a limit with `pictures=30`. */
+  const less = debug ? (params.get('without')?.split(',') ?? []) : [];
+  const extras: Extras = {
+    corners: EXTRAS.corners && !less.includes('corners'),
+    glow: EXTRAS.glow && !less.includes('glow'),
+    mirror: EXTRAS.mirror && !less.includes('mirror'),
+    rain: EXTRAS.rain && !less.includes('rain'),
+    pictures: Math.max(0, (debug && Number(params.get('pictures'))) || EXTRAS.pictures),
+  };
+  const pace = new Pace();
   /** This device could not carry it. */
   let refused = false;
   const refuse = (): void => {
@@ -878,6 +889,7 @@ async function boot(): Promise<void> {
       log.trial = true;
       proven = 0;
     }
+    view.choose(extras);
     view.enrich(rich());
     sound.volumes(s);
     view.shakeOn = s.shake;
@@ -1034,7 +1046,7 @@ async function boot(): Promise<void> {
     requestAnimationFrame(frame);
     if (document.hidden) return;
     if (mode === 'map') chart.frame(now);
-    if (lost || mode === 'map') return;
+    if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
     const t0 = performance.now();
@@ -1065,7 +1077,7 @@ async function boot(): Promise<void> {
     cpu += (spent - cpu) * 0.05;
     worst = Math.max(worst * 0.995, spent);
     frames++;
-    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(real)) {
+    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(beyond(real, extras.pictures))) {
       view.applyQuality(level());
       game.density = level().density;
       game.crowd = level().crowd;
