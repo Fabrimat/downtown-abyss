@@ -226,6 +226,8 @@ export class Ui {
   /** The same condition as for the small phones in hud.css. */
   private readonly tight = matchMedia('(orientation: portrait) and (max-height: 700px)');
   private shown: Record<string, string> = {};
+  /** News for the title screen that nobody has put away yet. A new run ends it as well. */
+  private readonly untold: { spoilt: 'city' | 'copy' | null; backlog: number } = { spoilt: null, backlog: 0 };
   /** Focus is only moved for people who use a keyboard, so touch never sees a focus ring. */
   private keyboard = false;
   /** Called by Escape or the back button of the current screen. */
@@ -350,10 +352,13 @@ export class Ui {
     this.hush();
     this.grantAge = SLIP_TIME;
     if (!this.page) return;
-    const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea')];
+    const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea, summary')];
     const { scrollTop } = this.screen;
+    const open = this.screen.querySelector('details')?.open ?? false;
     const at = controls().indexOf(document.activeElement as HTMLElement);
     this.page();
+    const news = this.screen.querySelector('details');
+    if (news) news.open = open;
     this.screen.scrollTop = scrollTop;
     controls()[at]?.focus({ preventScroll: true });
   }
@@ -720,7 +725,8 @@ export class Ui {
 
   showHud(on: boolean): void {
     this.hud.hidden = !on;
-    if (!on) {
+    if (on) Object.assign(this.untold, { spoilt: null, backlog: 0 });
+    else {
       this.stick.classList.remove('on');
       document.documentElement.classList.remove('night');
       delete this.shown['night'];
@@ -802,7 +808,12 @@ export class Ui {
       },
       title: back,
       progress: () => this.progress(back),
-      backlog: () => this.actions.backlog().reduce((n, g) => n + g.stamps, 0),
+      spoilt: () => (this.untold.spoilt ??= this.actions.spoilt()),
+      backlog: () => (this.untold.backlog += this.actions.backlog().reduce((n, g) => n + g.stamps, 0)),
+      told: (which) => {
+        if (which === 'spoilt') this.untold.spoilt = null;
+        else this.untold.backlog = 0;
+      },
     });
   }
 

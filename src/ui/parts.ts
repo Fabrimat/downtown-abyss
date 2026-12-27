@@ -89,6 +89,8 @@ export function tile(sign: string, name: string, on: boolean, say: (on: boolean)
   const state = el('small', '', say(on));
   const b = el('button', 'tile', icon(sign), el('b', '', name), state);
   b.setAttribute('role', 'switch');
+  // Or the state would be part of the name, and be read out twice.
+  b.setAttribute('aria-label', name);
   b.setAttribute('aria-checked', String(on));
   return press(b, () => {
     on = !on;
