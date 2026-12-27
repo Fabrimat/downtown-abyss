@@ -1,4 +1,5 @@
 /** Local save data. Anything unreadable falls back to sensible defaults, field by field. */
+import { USUAL_KEYS, parseKeys, type Keys } from './keys';
 import { LANGS, type Lang } from './lang/early';
 import { CATEGORIES, type Category } from './sim/archetypes';
 import { ZOOM } from './sim/lens';
@@ -26,6 +27,18 @@ export interface Settings {
   shake: boolean;
   /** Follow the system preference, or force it. */
   motion: 'auto' | 'reduced' | 'full';
+  /** Which key does what, see keys.ts. */
+  keys: Keys;
+  /** A direction stays until it is changed, so that nothing has to be held. */
+  stays: boolean;
+  /** Way of the thumb for full speed. With less, a small movement is enough. */
+  reach: number;
+  /** The gulp button stands on the left. */
+  leftHand: boolean;
+  /** Of the whole run. 1 is the usual one. */
+  speed: number;
+  /** The same sound for both ears. */
+  mono: boolean;
   marks: boolean;
   /** Ornaments on the rim for the mutations that are worn. */
   charms: boolean;
@@ -121,7 +134,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     totals: noTotals(),
     open: null,
@@ -205,6 +218,12 @@ export function parseSave(raw: string | null): Save {
     haptics: bool(s['haptics'], d.settings.haptics),
     shake: bool(s['shake'], d.settings.shake),
     motion: oneOf(s['motion'], ['auto', 'reduced', 'full'], 'auto'),
+    keys: parseKeys(obj(s['keys'])),
+    stays: bool(s['stays'], d.settings.stays),
+    reach: num(s['reach'], d.settings.reach, 0.4, 1.6),
+    leftHand: bool(s['leftHand'], d.settings.leftHand),
+    speed: num(s['speed'], d.settings.speed, 0.5, 1),
+    mono: bool(s['mono'], d.settings.mono),
     marks: bool(s['marks'], d.settings.marks),
     charms: bool(s['charms'], d.settings.charms),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),

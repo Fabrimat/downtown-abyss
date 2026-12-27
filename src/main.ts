@@ -13,6 +13,8 @@ import { CHANGE } from './audio/changes';
 import { clamp } from './core/math';
 import { seedOfCity } from './core/rng';
 import { Input } from './input';
+import { actOf, isOwn, onMap, readKeyboard } from './keys';
+import { Pad } from './pad';
 import { EARLY, number, onLanguage, pretend, speak, spoken, t, wanted } from './lang';
 import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
@@ -129,6 +131,7 @@ async function boot(): Promise<void> {
   const autoplay = params.has('auto');
   const input = new Input(canvas);
   const want = { x: 0, z: 0 };
+  const pad = new Pad(() => save.settings.keys, () => input.onGulp());
   /** Next step of the first run lessons. */
   let lesson = 0;
   /** Destination picked on the map. */
@@ -818,7 +821,9 @@ async function boot(): Promise<void> {
       goal = g;
     },
     click: () => sound.play('click'),
+    key: (code) => onMap(code, save.settings.keys),
   });
+  void readKeyboard();
 
   // Nothing is lost by it: whatever is on screen is written again.
   onLanguage(() => {
@@ -840,6 +845,9 @@ async function boot(): Promise<void> {
   const applySettings = (): void => {
     const s = save.settings;
     sound.volumes(s);
+    input.keys = s.keys;
+    input.stays = s.stays;
+    input.reach = s.reach;
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
     view.reducedMotion = ui.reduced;
@@ -870,12 +878,18 @@ async function boot(): Promise<void> {
   };
 
   window.addEventListener('keydown', (e) => {
-    if ((e.code === 'Escape' || e.code === 'KeyP') && mode === 'play' && !game.choice) {
+    const act = actOf(e.code, save.settings.keys);
+    if (act === 'pause' && mode === 'play' && !game.choice) {
       e.preventDefault();
       pause();
-    } else if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) openMap();
-    else if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) openCase();
-    else if (e.code === 'KeyP' && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
+    } else if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    else if (act === 'map') openMap();
+    else if (act === 'case') openCase();
+    else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
+  });
+  // Nobody plays in a window that is not in front.
+  window.addEventListener('blur', () => {
+    if (!game.choice) pause();
   });
 
   const resize = (): void => view.resize(app.clientWidth, app.clientHeight);
@@ -951,7 +965,10 @@ async function boot(): Promise<void> {
         auto.update(dt);
         want.x = auto.ix;
         want.z = auto.iz;
-      } else input.read(want);
+      } else {
+        input.read(want);
+        if (pad.x !== 0 || pad.z !== 0) Object.assign(want, { x: pad.x, z: pad.z });
+      }
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);
@@ -987,12 +1004,14 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     if (document.hidden) return;
+    pad.poll(1 / 60, mode === 'map' ? 'map' : mode === 'play' && !game.choice ? 'play' : 'page', ui.layer);
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map') return;
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
     const t0 = performance.now();
-    const dt = clamp(real, 0.001, 0.05);
+    // A slower run is slower as a whole, with everything that moves in it.
+    const dt = clamp(real, 0.001, 0.05) * (mode === 'play' ? save.settings.speed : 1);
     step(dt);
     game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);

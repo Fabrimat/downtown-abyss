@@ -8,12 +8,14 @@ import { MODES, type ModeId } from '../modes';
 import type { Save, Settings } from '../save';
 import { ARCH, CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
+import { actOf, isOwn } from '../keys';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
 import { type Game } from '../sim/game';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
+import { accessLines, keyLines, type Switch } from './access';
 import { Folder, caseSheet } from './folder';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
@@ -366,6 +368,12 @@ export class Ui {
   applySettings(): void {
     document.documentElement.classList.toggle('big-text', this.save.settings.bigText);
     document.documentElement.classList.toggle('calm', this.reduced);
+    document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
+  }
+
+  /** What lies over the city. */
+  get layer(): Element {
+    return this.screen;
   }
 
   get reduced(): boolean {
@@ -824,7 +832,7 @@ export class Ui {
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', changed: () => void): HTMLInputElement {
+  private toggle(key: Switch, changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -996,7 +1004,7 @@ export class Ui {
       });
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
+    const toggle = (label: string, key: Switch, note = ''): void => line(label, this.toggle(key, commit), note);
     const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): HTMLSelectElement => {
       const i = el('select');
       for (const [v, text] of options) {
@@ -1016,15 +1024,16 @@ export class Ui {
     const part = (name: string, sign: string): void => form.append(el('h3', '', icon(sign), name));
     part(t('settings.part_text'), ICON.legend);
     this.languages(choice, commit);
-    toggle(t('settings.big'), 'bigText');
+    const door = (label: string, note: string, open: string, go: () => void): void => {
+      const b = this.button(open, 'link', go);
+      b.setAttribute('aria-label', label);
+      form.append(el('div', 'line', el('div', '', el('b', '', label), el('small', '', note)), b));
+    };
+    accessLines(s, { part, choice, toggle, door }, () => this.keyPage(() => this.settings(back)));
     part(t('settings.part_sound'), ICON.news);
     slider(t('settings.effects'), 'sound');
     slider(t('settings.music'), 'music');
     slider(t('settings.ambience'), 'ambience', t('settings.ambience_note'));
-    part(t('settings.part_motion'), ICON.drag);
-    choice(t('settings.motion'), s.motion, (['auto', 'reduced', 'full'] as const).map((v) => [v, t(`settings.motion_${v}`)]), (v) => (s.motion = v), t('settings.motion_note'));
-    toggle(t('settings.shake'), 'shake');
-    if ('vibrate' in navigator) toggle(t('settings.haptics'), 'haptics');
     part(t('settings.part_picture'), ICON.look);
     const refit = this.distance(line, commit);
     toggle(t('settings.marks'), 'marks', t('settings.marks_note'));
@@ -1062,6 +1071,16 @@ export class Ui {
     if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
+  }
+
+  /** Which key does what. */
+  private keyPage(back: () => void): void {
+    this.page = () => this.keyPage(back);
+    const commit = (): void => {
+      this.actions.settings(this.save.settings);
+      this.applySettings();
+    };
+    this.open('sheet', back, this.header(t('page.keys'), back), ...keyLines(this.save.settings, commit, () => this.actions.click()));
   }
 
   /** The choice of the language. The page is written anew as soon as the words are there, or says that they are not. */
@@ -1243,6 +1262,8 @@ export class Ui {
       if (e.code === 'Enter' || e.code === 'Space') e.preventDefault();
       return;
     }
+    // A key that steers may still be tapped when the cards come up.
+    if (isOwn(e.code) && actOf(e.code, this.save.settings.keys)) return;
     if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again')?.click();
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (n >= 0) cards[n]?.click();

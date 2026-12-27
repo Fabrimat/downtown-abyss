@@ -5,6 +5,7 @@
  */
 import { TAU, clamp, lerp } from '../core/math';
 import { distance, length, list, metres, t, type Plain } from '../lang';
+import type { Act } from '../keys';
 import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
@@ -26,7 +27,10 @@ export interface MapHost {
   /** The player picked a destination, or dropped it. */
   course(goal: Goal | null): void;
   click(): void;
+  /** What a key does by the settings, and the key of the map that means the same. */
+  key(code: string): { act: Act | null; code: string };
 }
+
 
 const INK = '#261a3f';
 const PAPER = '#e2f1df';
@@ -446,30 +450,27 @@ export class CityMap {
   private readonly key = (e: KeyboardEvent): void => {
     if (!this.on || e.metaKey || e.ctrlKey || e.altKey) return;
     // The legend is read, and scrolled, like any page.
-    if (!this.legend.hidden && !['Escape', 'KeyM'].includes(e.code)) return;
+    const { act, code } = this.host.key(e.code);
+    if (!this.legend.hidden && act !== 'map' && act !== 'pause') return;
     const onButton = e.target instanceof HTMLButtonElement;
     const step = 70;
-    switch (e.code) {
+    switch (code) {
       case 'Escape':
-      case 'KeyM':
         if (e.repeat) break;
-        if (!this.legend.hidden && e.code === 'Escape') this.toggleLegend(false);
+        // The key that opened the map closes all of it.
+        if (!this.legend.hidden && act !== 'map') this.toggleLegend(false);
         else this.host.close();
         break;
       case 'ArrowLeft':
-      case 'KeyA':
         this.nudge(step, 0);
         break;
       case 'ArrowRight':
-      case 'KeyD':
         this.nudge(-step, 0);
         break;
       case 'ArrowUp':
-      case 'KeyW':
         this.nudge(0, step);
         break;
       case 'ArrowDown':
-      case 'KeyS':
         this.nudge(0, -step);
         break;
       case 'Equal':

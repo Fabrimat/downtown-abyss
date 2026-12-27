@@ -734,6 +734,20 @@
   box-shadow: inset 0 0 0 2px var(--ink);
 }
 
+/* The thumb is on the left: what is under it changes places with the folder. */
+:root.left-hand .bottom {
+  direction: rtl;
+}
+
+:root.left-hand .bottom > * {
+  direction: ltr;
+}
+
+:root.left-hand .mid,
+:root.left-hand .desk {
+  justify-items: end;
+}
+
 /* On its side there is little height: three columns below, and the operation beside the receipt. */
 @media (orientation: landscape) {
   .bottom {
