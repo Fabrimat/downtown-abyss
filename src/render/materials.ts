@@ -541,11 +541,10 @@ uniform vec3 uFallen;
 vec4 scatter(vec2 p, float cell, float much){
   vec2 q = p / cell, id = floor(q);
   float h = hash12(id + 5.);
-  if (h > much) return vec4(0.);
   float a = h * 6.2832 * 40.;
   vec2 d = fract(q) - .5 - .3 * vec2(cos(a), sin(a * 1.7));
   d = vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a));
-  return vec4(step(length(d * vec2(1., 1.7)), .27), hash12(id + 17.), 0., 0.);
+  return step(h, much) * vec4(step(length(d * vec2(1., 1.7)), .27), hash12(id + 17.), 0., 0.);
 }
 `;
 
