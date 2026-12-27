@@ -246,7 +246,7 @@ const MIX: readonly (readonly [ArchKey, number, readonly number[]])[] = [
 /** Share of those on two wheels who take the car when it snows, and how many have somebody behind them. */
 const FROST = 0.8;
 const PAIRS = 0.28;
-/** Seconds in front of the hole until somebody lets their scooter fall and runs, and how close that is. */
+/** Seconds in front of the hole until somebody leaves their scooter and runs, and how close that is. */
 const NERVE = 1.2;
 const BRINK = 4;
 const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
@@ -950,7 +950,12 @@ export class Traffic {
     } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2) {
       // Whoever has looked into it for long enough tries another road, or else creeps across if it is small.
       if (c.v < 0.1) c.faced += dt;
-      if (c.faced > NERVE && ahead < env.r + c.len / 2 + BRINK && saddled(o.arch.key)) return this.topple(c);
+      if (c.faced > NERVE && ahead < env.r + c.len / 2 + BRINK && saddled(o.arch.key)) {
+        // They get off beside it and run. It falls to the other side, where the kerb is.
+        this.release(c, 0, 0);
+        this.shove(o, -Math.cos(c.yaw) * 2, Math.sin(c.yaw) * 2);
+        return;
+      }
       if (c.faced > FACED && this.turnRound(c)) c.faced = 0;
       if (c.faced > FACED * 2 && env.r < o.arch.w * o.sx * 0.8) cap = Math.min(cap, 2);
       else gap = Math.min(gap, ahead - env.r - c.len / 2 - 1);
@@ -1158,7 +1163,7 @@ export class Traffic {
       if (ahead < -front || ahead > front + 16) continue;
       const beside = dx * fz - dz * fx;
       if (Math.abs(beside) < side + 0.3 && ahead < front + 0.35) {
-        if (c.v > 2.5) {
+        if (c.v > 2.5 && w.alit <= 0) {
           people.knock(w, fx, fz, c.v);
           c.shock = 1.6;
           this.beep(c);
