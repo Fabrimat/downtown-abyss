@@ -22,10 +22,10 @@ interface Hooks {
 }
 declare const window: { abyss: Hooks };
 
-const SCENES: Record<string, { width: number; height: number; mass: number; clock: number; season: string }> = {
-  day: { width: 390, height: 844, mass: 260, clock: 20, season: 'summer' },
-  night: { width: 390, height: 844, mass: 900, clock: 135, season: 'autumn' },
-  winter: { width: 320, height: 568, mass: 60, clock: 40, season: 'winter' },
+const SCENES: Record<string, { seed: number; width: number; height: number; mass: number; clock: number; season: string }> = {
+  day: { seed: 11, width: 390, height: 844, mass: 260, clock: 20, season: 'summer' },
+  night: { seed: 7, width: 390, height: 844, mass: 900, clock: 135, season: 'autumn' },
+  winter: { seed: 7, width: 320, height: 568, mass: 60, clock: 40, season: 'winter' },
 };
 
 for (const name of process.env['SCENE']?.split(',') ?? Object.keys(SCENES)) {
@@ -37,7 +37,7 @@ for (const name of process.env['SCENE']?.split(',') ?? Object.keys(SCENES)) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.addInitScript((season) => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, taught: true, settings: { season } })), s.season);
-    await page.goto(`./?debug&nosw&fixed&seed=7&mass=${s.mass}`);
+    await page.goto(`./?debug&nosw&fixed&seed=${s.seed}&mass=${s.mass}`);
     await page.waitForFunction(() => 'abyss' in window);
     await page.getByRole('button', { name: t('title.start') }).click();
     await page.evaluate((clock) => (window.abyss.game.time = clock), s.clock);
