@@ -9,12 +9,12 @@ type Key = Extract<ArchKey, 'quaycrane' | 'yardcrane' | 'straddle'>;
  * Trolleys run from 1.4 m in front of their place to 9.9 m behind it, and loads go down by 8.8 m. This many tenths
  * of that on cranes of another size: it goes into `Geo.hinge`, which only wings use otherwise.
  */
-export const REACH = { quaycrane: 26, yardcrane: 9 } as const;
+export const REACH = { quaycrane: 26, yardcrane: 12 } as const;
 
 /** A container on its frame, hanging from ropes that end at `top`. The load moves down, the trolley does not. */
 function load(g: Geo, y: number, top: number, z: number, hex: number): void {
   g.moving = (h) => (h > top - 0.6 ? MOVES.trolley : MOVES.load);
-  for (const x of [-1.9, 1.9]) for (const s of [-0.8, 0.8]) g.box(x, y + 2.9, z + s, 0.16, top - y - 2.9, 0.16, DARK);
+  for (const x of [-1.8, 1.8]) for (const s of [-0.8, 0.8]) g.box(x, y + 2.9, z + s, 0.16, top - y - 2.9, 0.16, DARK);
   g.box(0, y + 2.52, z, 6, 0.4, 2.1, YELLOW).box(0, y, z, 6.2, 2.5, 2.4, hex);
   for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) g.box(x, y + 0.15, z, 0.35, 2.2, 2.52, 0x3a6f94);
 }
@@ -33,12 +33,12 @@ export const TERMINAL: Record<Key, (g: Geo) => void> = {
     // The arm: two girders from the back of the quay to far over the ship, held by the tower above the front legs.
     for (const x of [-2.2, 2.2]) {
       g.box(x, 29.5, 0, 1.1, 1.8, 51.4, WHITE, T).box(x, 31.5, front, 1, 11, 1.2, WHITE, T);
-      g.limb(x, 42, front, x, 31.2, 23.6, 0.3, DARK, 0.3).limb(x, 42, front, x, 31.2, 12.4, 0.3, DARK, 0.3).limb(x, 42, front, x, 31.2, -21, 0.3, DARK, 0.3);
+      g.limb(x, 42, front, x, 31.2, 23.6, 0.3, DARK, 0.3).limb(x, 42, front, x, 31.2, 12.4, 0.3, DARK, 0.3).limb(x, 42, front, x, 31.2, -12.2, 0.3, DARK, 0.3);
     }
     for (const z of [-25.3, -12, 12.6, 25.3]) g.box(0, 29.7, z, 5.6, 1.3, 1, CREAM);
     g.box(0, 42.4, front, 5.8, 1, 1.6, WHITE, T).box(0, 43.4, front, 0.8, 0.7, 0.8, 0xff6b57, 0, ALWAYS).box(0, 31, 25.3, 0.8, 0.7, 0.8, 0xff6b57, 0, ALWAYS);
     // The engine house, with a lit window, and the lift along one of the legs.
-    g.box(0, 31.3, -17.5, 7, 4, 9, CREAM).box(0, 35.3, -17.5, 7.5, 0.5, 9.5, WHITE, T).box(0, 32.8, -12.94, 4.4, 1.3, 0.12, LIGHT, 0, LAMP).box(1.8, 35.8, -19, 1.8, 0.9, 1.8, STEEL);
+    g.box(0, 31.2, -17.5, 7, 4.1, 9, CREAM).box(0, 35.3, -17.5, 7.5, 0.5, 9.5, WHITE, T).box(0, 32.8, -12.94, 4.4, 1.3, 0.12, LIGHT, 0, LAMP).box(1.8, 35.8, -19, 1.8, 0.9, 1.8, STEEL);
     g.box(6.775, 0.4, back, 1.85, 27, 1.6, STEEL).box(6.9, 6, back + 0.84, 0.9, 1.7, 0.1, GLASS);
     g.hinge = REACH.quaycrane;
     g.moving = () => MOVES.trolley;
@@ -80,6 +80,6 @@ export const TERMINAL: Record<Key, (g: Geo) => void> = {
     for (const z of [-1.8, 1.8]) g.box(0, 9.55, z, 3.5, 0.6, 0.7, CREAM);
     g.box(-0.9, 10.1, 0, 1.9, 1.2, 3.4, DARK).box(1.3, 10.2, 2.7, 1.7, 1.6, 1.7, GLASS, 0, LAMP).box(1.3, 11.8, 2.7, 1.9, 0.2, 1.9, CREAM).box(-0.9, 11.3, 0, 0.4, 0.35, 0.4, 0xffb347, 0, ALWAYS);
     for (const x of [-1, 1]) for (const z of [-1.8, 1.8]) g.box(x, 5.6, z, 0.14, 4, 0.14, DARK);
-    g.box(0, 5.3, 0, 2.2, 0.35, 5.6, YELLOW).box(0, 2.75, 0, 2.4, 2.5, 6.2, RED);
+    g.box(0, 5.22, 0, 2.2, 0.43, 5.6, YELLOW).box(0, 2.75, 0, 2.4, 2.5, 6.2, RED);
   },
 };

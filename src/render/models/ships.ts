@@ -1,7 +1,6 @@
 /**
- * The large ships. A container ship is far too long for any hole, so it comes in sections of SECTION metres,
- * and its cargo in bays that stand on the hatches: each of them is an object of its own. All sections share
- * the same outline where they meet. Bows look towards +z.
+ * The large ships. A container ship is far too long for any hole, so it comes in sections of 24 m, each with
+ * its cargo on the hatches. All sections share the same outline where they meet. Bows look towards +z.
  */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
@@ -84,6 +83,22 @@ function hatch(g: Geo, z: number, d: number): void {
   for (const x of [-5.4, 0, 5.4]) g.box(x, DECK - 0.05, z, 5.1, HATCH - DECK, d, 0xa9593f);
 }
 
+const BOXES = [RED, 0x3a7ca5, 0xf0b23a, 0x4aa38a, CREAM, 0x8c6bb1, 0xe07f3a, 0x54697c] as const;
+
+/** One row of containers across the ship, six wide, each stack as high as `high` says. `mix` gives other colours. */
+function bay(g: Geo, y: number, z: number, high: readonly number[], mix: number): void {
+  const paint = (c: number, k: number): number => BOXES[(c * 3 + k * 5 + ((c * k) % 3) + mix) % 8]!;
+  high.forEach((n, c) => {
+    const x = (c - 2.5) * 2.72;
+    for (let k = 0; k < n; k++) {
+      const own = (c + k + mix) % 4 === 1;
+      g.box(x, y + k * 2.6, z, 2.56, 2.52, 6.2, own ? WHITE : paint(c, k), own ? T : 0);
+    }
+    // Doors on both ends, from the lowest to the highest.
+    g.box(x, y + 0.3, z, 0.14, n * 2.6 - 0.7, 6.28, SLATE);
+  });
+}
+
 const COATS = [0xe4574c, 0xf4b942, 0x2f8f9d, 0x6a4c93, 0x5b8e55, 0xe98a6b] as const;
 
 export const SHIPS: Record<Key, (g: Geo) => void> = {
@@ -92,6 +107,9 @@ export const SHIPS: Record<Key, (g: Geo) => void> = {
     rail(g, -11.98, 11.98);
     for (const z of [-8, 0, 8]) hatch(g, z, 6.5);
     for (const z of [-4, 4]) lashing(g, z);
+    bay(g, HATCH, -8, [3, 4, 4, 4, 3, 3], 1);
+    bay(g, HATCH, 0, [4, 4, 3, 4, 4, 2], 4);
+    bay(g, HATCH, 8, [2, 3, 4, 4, 4, 3], 6);
   },
   shipbow: (g) => {
     hull(
@@ -110,6 +128,8 @@ export const SHIPS: Record<Key, (g: Geo) => void> = {
     rail(g, -11.98, -3);
     hatch(g, -8, 6.5);
     lashing(g, -4);
+    // Low enough to look over from the bridge.
+    bay(g, HATCH, -8, [2, 3, 3, 2, 3, 2], 3);
     // A wall against the waves, the windlass with its two chains, and a mast with a light.
     g.box(0, 6.9, -1.6, 14.6, 3.1, 0.5, CREAM);
     g.roll(0, 8.7, 4.4, 0.75, 4.4, 8, DARK, 0, true).box(0, 7.4, 4.4, 1, 1.3, 1.2, STEEL);
@@ -123,6 +143,7 @@ export const SHIPS: Record<Key, (g: Geo) => void> = {
     rail(g, -7, 11.98);
     hatch(g, 8, 6.5);
     lashing(g, 4);
+    bay(g, HATCH, 8, [3, 4, 3, 4, 4, 3], 2);
     // The house: six decks, the bridge from side to side, and the windows that look over the cargo.
     g.box(0, DECK - 0.05, -0.6, 15, 14.1, 6.6, CREAM, 0, WINDOWS);
     for (const y of [9.6, 12.4, 15.2]) g.box(0, y, -0.6, 15.6, 0.28, 7.2, WHITE, T);
@@ -134,25 +155,8 @@ export const SHIPS: Record<Key, (g: Geo) => void> = {
     for (const x of [-1.3, 1.3]) g.cyl(x, 21.7, -7, 0.45, 0.45, 1.2, 7, STEEL);
     g.box(5.6, DECK - 0.05, -7.2, 2.2, 2.6, 5.6, STEEL, 0, 0, 1, 0.8).box(5.6, 9.6, -7.6, 1.9, 1.6, 5, RESCUE, 0, 0, 0.7, 0.86).box(-5.6, DECK - 0.05, -7.2, 2.4, 1.8, 3.4, STEEL);
   },
-  /** One row of containers across the ship, or in a yard: six wide, up to four high, no two bays alike when they are turned. */
-  boxbay: (g) => {
-    const paint = [RED, 0x3a7ca5, 0xf0b23a, 0x4aa38a, CREAM, 0x8c6bb1, 0xe07f3a, 0x54697c] as const;
-    const high = [3, 4, 4, 3, 4, 2] as const;
-    high.forEach((n, c) => {
-      const x = (c - 2.5) * 2.72;
-      let from = 0;
-      for (let k = 0; k < n; k++) {
-        const hex = paint[(c * 3 + k * 5 + ((c * k) % 3)) % 8]!;
-        // Two of the same colour are one box. That is half of the triangles.
-        if (k + 1 < n && paint[(c * 3 + (k + 1) * 5 + ((c * (k + 1)) % 3)) % 8] === hex) continue;
-        const own = (c + k) % 4 === 1;
-        g.box(x, from * 2.6, 0, 2.56, (k + 1 - from) * 2.6 - 0.08, 6.2, own ? WHITE : hex, own ? T : 0);
-        from = k + 1;
-      }
-      // Doors and corner posts on both ends of the lowest and the highest.
-      g.box(x, 0.3, 0, 0.14, n * 2.6 - 0.7, 6.28, SLATE);
-    });
-  },
+  /** The same row in a yard. Turned round it looks like another one. */
+  boxbay: (g) => bay(g, 0, 0, [3, 4, 4, 3, 4, 2], 0),
   /**
    * One ship, the same at both ends, so that it never has to turn round: doors for cars in both, a bridge above
    * each, and between them a single long house under a sun deck.

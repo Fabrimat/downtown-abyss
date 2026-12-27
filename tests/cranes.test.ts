@@ -53,7 +53,8 @@ test('the cranes of a port do not all work at the same time', () => {
   for (let i = -3; i <= 3; i++) {
     for (let j = -3; j <= 3; j++) {
       const q = plan.macro.quay(...plan.macro.centre(i, j));
-      if (!q || seen.has(q.id)) continue;
+      // Those of a large terminal are looked at in wharf.test.ts.
+      if (!q || q.large || seen.has(q.id)) continue;
       seen.add(q.id);
       const sizes = ports.get(q).ashore.filter((s) => s.key === 'gantry').map((s) => s.high!);
       expect(sizes).toHaveLength(8);

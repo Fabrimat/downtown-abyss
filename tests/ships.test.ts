@@ -51,7 +51,7 @@ describe.each(LARGE)('%s', (key) => {
   });
 
   test('is cheap enough to be drawn many times', () => {
-    expect(buildModel(key).triangles).toBeLessThan(key === 'carferry' ? 1800 : 900);
+    expect(buildModel(key).triangles).toBeLessThan(key === 'carferry' ? 1800 : key === 'shipmid' ? 1300 : 900);
   });
 
   test('has no two faces in one plane', { timeout: 120_000 }, () => {
@@ -102,21 +102,21 @@ test.each(['quaycrane', 'yardcrane'] as const)('the trolley of a %s stays on its
   expect(SHAPE_BODY).toContain('reach * 8.8 * (');
 });
 
-test.each(['quaycrane', 'yardcrane'] as const)('the trolley of a %s drives through nothing that stands still', (key) => {
+test.each(['quaycrane', 'yardcrane'] as const)('the trolley of a %s and its lifted load go through nothing that stands still', (key) => {
   const all = corners(key);
   const k = REACH[key] / 10;
   // The room around each triangle. What moves takes up its whole way.
-  const room = (move: number, back: number, front: number): number[][] => {
+  const room = (moves: boolean, back: number, front: number): number[][] => {
     const out: number[][] = [];
     for (let i = 0; i < all.length; i += 3) {
       const t = all.slice(i, i + 3);
-      if (t.every((c) => c.move === move)) out.push([least(t.map((c) => c.x)), most(t.map((c) => c.x)), least(t.map((c) => c.y)), most(t.map((c) => c.y)), least(t.map((c) => c.z)) - back, most(t.map((c) => c.z)) + front]);
+      if (t.every((c) => c.move > 0 === moves)) out.push([least(t.map((c) => c.x)), most(t.map((c) => c.x)), least(t.map((c) => c.y)), most(t.map((c) => c.y)), least(t.map((c) => c.z)) - back, most(t.map((c) => c.z)) + front]);
     }
     return out;
   };
-  const still = room(0, 0, 0);
+  const still = room(false, 0, 0);
   // It touches the girders that it runs on.
   const touch = 0.06;
-  const hit = room(MOVES.trolley, 9.9 * k, 1.4 * k).filter((a) => still.some((b) => [0, 2, 4].every((i) => a[i]! + touch < b[i + 1]! && b[i]! + touch < a[i + 1]!)));
+  const hit = room(true,9.9 * k, 1.4 * k).filter((a) => still.some((b) => [0, 2, 4].every((i) => a[i]! + touch < b[i + 1]! && b[i]! + touch < a[i + 1]!)));
   expect(hit.map((a) => a.map((v) => v.toFixed(2)).join(' '))).toEqual([]);
 });

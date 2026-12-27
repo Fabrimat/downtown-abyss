@@ -222,7 +222,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
   /** Has this thing water below all of it, and is it out of the way of the ships? */
   function berth(s: Spot): boolean {
     const { w, d } = ARCH[s.key];
-    const need = s.key === 'ferry' || s.key === 'freighter' ? 3 : 0.9;
+    const need = s.key === 'shipbow' || s.key === 'shipmid' || s.key === 'shipstern' ? 5 : s.key === 'ferry' || s.key === 'freighter' ? 3 : 0.9;
     for (const [a, b] of [[0, 0], [-1, -1], [1, -1], [1, 1], [-1, 1], [0, 1], [0, -1]] as const) {
       const x = s.x + ((s.fz * a * w + s.fx * b * d) * s.scale) / 2;
       const z = s.z + ((-s.fx * a * w + s.fz * b * d) * s.scale) / 2;
