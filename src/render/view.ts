@@ -525,7 +525,7 @@ export class View {
     this.lustre?.pause();
     if (this.lustre?.on) this.lustre.compile();
     else this.renderer.compile(this.scene, this.camera);
-    this.rehearsal.again();
+    this.rehearsal.begin();
   }
 
   private rebaseTo(x: number, z: number): void {

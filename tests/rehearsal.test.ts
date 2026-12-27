@@ -177,7 +177,8 @@ describe('what waits hidden', () => {
   test('is all that a run needs, over a level crossing and with everything worn', () => {
     const { paper, view, game } = start(2);
     view.charmsOn = true;
-    for (let k = 0; k < 40; k++) view.render(game, 1 / 60);
+    // One picture has to be enough: some start at once.
+    view.render(game, 1 / 60);
     const known = new Set(paper.met);
     let barriers = 0;
     MUTATIONS.forEach((m) => void (game.choice = [m], game.choose(m)));
