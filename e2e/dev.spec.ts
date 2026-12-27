@@ -122,9 +122,11 @@ test('a thumb that scrolls over a slider leaves the number alone', async ({ page
 
 test('values with which the game does not start are left out the next time', async ({ page }) => {
   await page.addInitScript(() => {
-    if (localStorage.getItem('downtown-abyss dev values') === null) return;
-    window.requestAnimationFrame = () => {
-      throw new Error('no start');
+    const real = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (f) => {
+      // Asked every time: the tools put the values aside while the page is loading.
+      if (localStorage.getItem('downtown-abyss dev values') !== null) throw new Error('no start');
+      return real(f);
     };
   });
   await page.goto(`./?${OPTIONS}`);

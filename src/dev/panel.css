@@ -103,7 +103,8 @@ button[aria-pressed='true'] {
 .bubble {
   position: absolute;
   left: 8px;
-  top: 42%;
+  /* Between the gauges and the sheet of the title screen. */
+  top: min(42%, 236px);
   min-height: 44px;
   min-width: 44px;
   color: #f2efe6;
