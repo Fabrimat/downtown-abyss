@@ -9,7 +9,7 @@ import { WORLD } from '../src/save';
 
 interface Hook {
   mode: string;
-  game: { wear(worn: [string, number][]): void };
+  game: { score: number; wear(worn: [string, number][]): void };
 }
 
 const shots = process.env['SHOTS'] !== undefined;
@@ -86,6 +86,8 @@ for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768], 
     }
 
     // The next page was opened with the keys, so it shows where they are.
+    // Only a run with a score ends in a report.
+    await page.evaluate(() => ((window as never as { abyss: Hook }).abyss.game.score = 1234));
     await page.locator('.doors .tile').last().focus();
     await page.keyboard.press('Enter');
     await expect(page.locator('.report')).toBeVisible();
