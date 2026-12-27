@@ -473,7 +473,8 @@ async function boot(): Promise<void> {
     return city ? seedOfCity(city) : (Math.random() * 0x7fffffff) | 0;
   };
 
-  const attract = (): void => {
+  /** The city behind the title. When it has to begin again, whatever page is open stays open. */
+  const attract = (again = false): void => {
     mode = 'title';
     ledger = null;
     newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
@@ -483,7 +484,7 @@ async function boot(): Promise<void> {
     input.enable(false);
     ui.showHud(false);
     sound.run(false);
-    ui.title();
+    if (!again) ui.title();
     // Nothing to lose here: the moment for a new version.
     updater.settle();
   };
@@ -952,7 +953,7 @@ async function boot(): Promise<void> {
         ledger?.update(dt);
         if ((running.since += dt) > KEEPING) keep();
       }
-      if (mode === 'title' && game.over) attract();
+      if (mode === 'title' && game.over) attract(true);
     }
   };
 
