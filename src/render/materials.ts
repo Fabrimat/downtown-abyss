@@ -79,9 +79,9 @@ float land(vec2 p){
   vec2 i = floor(q), f = q - i;
   ivec2 n = ivec2(i) + ivec2(uNodes);
   float a = node(n), d = node(n + 1);
-  if (f.x > f.y) { float b = node(n + ivec2(1, 0)); return a + (b - a) * f.x + (d - b) * f.y; }
-  float c = node(n + ivec2(0, 1));
-  return a + (d - c) * f.x + (c - a) * f.y;
+  bool east = f.x > f.y;
+  float c = node(n + (east ? ivec2(1, 0) : ivec2(0, 1)));
+  return a + (east ? (c - a) * f.x + (d - c) * f.y : (d - c) * f.x + (c - a) * f.y);
 }
 `;
 
