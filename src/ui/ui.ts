@@ -327,6 +327,7 @@ export class Ui {
     this.season.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
+    this.screen.addEventListener('focusin', () => this.screen.classList.remove('still'));
     this.hud.hidden = true;
     this.words();
     this.applySettings();
@@ -731,13 +732,10 @@ export class Ui {
     this.onBack = back;
     this.screen.scrollTop = 0;
     const first = this.screen.querySelector<HTMLElement>('[data-focus]') ?? this.screen.querySelector<HTMLElement>('button');
-    if (this.walking) first?.focus({ preventScroll: true });
+    if (this.keyboard) first?.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
-    // The page itself has the focus of a player who only steers with keys: the arrows scroll it, and Tab goes to its first button.
-    if (this.keyboard && !this.walking) {
-      this.screen.tabIndex = -1;
-      this.screen.focus({ preventScroll: true });
-    } else this.screen.removeAttribute('tabindex');
+    // Who only steers has the focus as well, for Enter and for screen readers. The ring shows once it moves.
+    this.screen.classList.toggle('still', !this.walking);
   }
 
   close(): void {
@@ -1221,22 +1219,12 @@ export class Ui {
   /** Tells the keys that go from button to button from those that only steer the hole. */
   private typed(e: KeyboardEvent): void {
     this.keyboard = true;
-    const press = e.code === 'Enter' || e.code === 'Space';
-    const control = e.target instanceof Element && e.target.closest('button, input, summary');
-    if (e.code === 'Tab' || (control && (press || (this.busy && /^Arrow/.test(e.code))))) this.walking = true;
+    const press = e.key === 'Enter' || e.key === ' ';
+    if (e.key === 'Tab' || (press && e.target instanceof Element && e.target.closest('button, input, summary'))) this.walking = true;
     else if (!this.busy) this.walking = false;
   }
 
   private keys(e: KeyboardEvent): void {
-    // Enter takes the main button of a page that opened by itself.
-    if (e.code === 'Enter' && !e.repeat && e.target === this.screen) {
-      const main = this.screen.querySelector<HTMLButtonElement>('button[data-focus]');
-      if (main) {
-        e.preventDefault();
-        main.click();
-        return;
-      }
-    }
     if (e.code === 'Escape' && this.onBack) {
       e.stopImmediatePropagation();
       this.onBack();

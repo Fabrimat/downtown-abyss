@@ -834,9 +834,10 @@ button {
   display: grid;
 }
 
-/* It holds the focus of a page that opened by itself, and that is nothing to point at. */
-.screen:focus-visible {
-  outline: none;
+/* A page that opened by itself marks nothing, until the focus moves. It has to win over the ring of every part. */
+.screen.still :focus-visible {
+  outline: none !important;
+  box-shadow: none !important;
 }
 
 /* On a page that scrolls, a row would only be as high as the least height of a button, and not as two lines of its text. */
