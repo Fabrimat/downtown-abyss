@@ -305,6 +305,8 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 
 A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`. Vehicles have theirs in `render/models/cars.ts` and `lorries.ts`, and a line in `sim/fleet.ts`. What only some of them carry (a roof box, a ladder, a load of logs) is a kit inside the same model, see `Geo.kit()`: the last three bits of the colour say which one is shown, so it costs no draw call. `e2e/fleet.spec.ts` draws all of them side by side.
 
+Things tip over the edge, so no shape may be open from below. Boxes, cylinders and roofs get their underside by themselves, but only where it can be seen (`underside.ts`), and it is dark on everything that drives. A face made with `tri3` is seen from one side and needs a partner; `sheet` has two. `REPORT=1 npx vitest run tests/closed.test.ts` names what is open, and `PROPS=bus RADII=3 npx playwright test --project=shots e2e/props.spec.ts -g below` shows it on its back.
+
 Look at the result from above before judging it. `OVERVIEW=1 npx vitest run tests/overview.test.ts` draws large maps of many seeds into `shots/`. `SEEDS=1,2,3 npx vitest run tests/plan.test.ts tests/land.test.ts tests/tile.test.ts` checks more worlds than usual.
 
 `climb()` in `rules.ts` makes the hole slower uphill and faster downhill.
@@ -312,5 +314,6 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 ## Look (`src/render`)
 
 - `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`.
+- `START`, `END`, `AHEAD`, `HOLD`, `OPENS` and `CLOSES` in `curtain.ts` say when a building opens in front of the hole and how fast. There, NEED says how much the opening grows with the covered share. `PORT` in `sim/lens.ts` is the shape of the opening: `ground` and `fade` are metres around the hole, `clear` and `whole` the room around the camera as parts of the way to the hole, `past` and `beyond` what open things add to it, `screen` and `brink` belong to narrow things such as trees. The shader and the test both read it. `TABLE=1 npx vitest run tests/view.test.ts` prints how much is hidden, how much of the picture is cut open and how often that happens for nothing, next to the two rules of earlier versions, with `LONG=1` for more cities and every screen. `TAG=after npx playwright test --project=shots e2e/view.spec.ts` takes pictures of the worst places.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.
