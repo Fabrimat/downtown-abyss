@@ -39,7 +39,7 @@ const LOOK = 0.1;
 /** The sound of a passing car is loudest this long after it starts. */
 const PASSING = 1.4;
 /** Boats with an engine that is worth hearing. */
-const ENGINES: ReadonlySet<ArchKey> = new Set<ArchKey>(['tug', 'trawler', 'barge', 'ferry', 'freighter']);
+const ENGINES: ReadonlySet<ArchKey> = new Set<ArchKey>(['tender', 'tug', 'trawler', 'barge', 'ferry', 'freighter']);
 
 interface Seen {
   v: number;
@@ -149,7 +149,11 @@ export class Ears {
       n += clamp(1.4 - at.far, 0, 1);
       const { key } = o.arch;
       if (c.hunter) near.mixer = Math.max(near.mixer ?? 0, strength(at.far));
-      else if (key === 'bus' || key === 'truck') near.engine = Math.max(near.engine ?? 0, strength(at.far));
+      else if (c.rushing) {
+        // Heard from further away than an engine, but it does not drown everything else.
+        const loop = key === 'engine' ? 'siren-low' : 'siren-high';
+        near[loop] = Math.max(near[loop] ?? 0, strength(at.far * 0.9));
+      } else if (key === 'bus' || key === 'truck' || key === 'engine') near.engine = Math.max(near.engine ?? 0, strength(at.far));
       if (before) {
         // Drivers in this city brake hard all the time. Only the worst of it squeals.
         before.rest -= dt;
@@ -275,6 +279,9 @@ export class Ears {
         if (o) near.fire = Math.max(near.fire ?? 0, strength(Ears.where(game, o.x, o.z).far));
       }
     }
+    for (const f of game.services.fires) if (f.active && f.lit) near.fire = Math.max(near.fire ?? 0, strength(Ears.where(game, f.x, f.z).far) * (0.4 + 0.6 * f.heat));
+    const { rover } = game.field;
+    if (rover.obj) near.mixer = Math.max(near.mixer ?? 0, strength(Ears.where(game, rover.obj.x, rover.obj.z).far));
     if (this.beast > 0) return;
     this.beast = 3 + this.random() * 7;
     if (!pick) return;

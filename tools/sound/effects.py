@@ -446,6 +446,40 @@ def siren():
     return [x]
 
 
+@cue('stake')
+def stake():
+    """A post that goes into the ground at once."""
+    return [mix((cut(340493, a, 0.3, r, 120, 5000, 0.15), 0, 0), (cut(164472, 0.15, 0.2, 0.8, 200, 6000), 0, -4), (thump(1.5, t, 900), 0, -7)) for a, r, t in ((0.8, 1.3, 1), (2.49, 1.2, 3), (0.8, 1.15, 4))]
+
+
+@cue('links')
+def links():
+    """A heavy chain runs out."""
+    return [bend(mix((cut(386173, 0.03, 0.8, 1.0, 150, 7000, 0.3), 0, 0), (cut(386213, 0, 0.7, 1.05, 200, 6000, 0.3), 0.35, -4), (cut(386173, 0.03, 0.7, 0.85, 150, 6000, 0.4), 0.7, -5)), 3500, -5)]
+
+
+@cue('plop')
+def plop():
+    """The plug, in the wrong drain or out of it."""
+    return [mix((cut(434143, POPS[i] - 0.004, 0.3, 0.42, 90, 3500), 0, 2), (thump(0.9, i), 0.01, -3), (cut(164595, 0.1, 0.8, 0.8, 150, 6000, 0.5), 0.08, -6)) for i in (0, 3)]
+
+
+def wail(inst, low, high, each):
+    """Two notes in turn, played by the band, three times round."""
+    x = play(*[(inst, high if k % 2 else low, k * each, each * 0.98, 0) for k in range(9)], wet=0.25)
+    return lib.loop(x, each * 6, 0.05, start=each)
+
+
+@cue('siren-high', loop=True)
+def siren_high():
+    return [bend(wail('mute', 'A4', 'D5', 0.46), 2500, -3)]
+
+
+@cue('siren-low', loop=True)
+def siren_low():
+    return [bend(wail('horn', 'F3', 'A#3', 0.62), 2500, -5)]
+
+
 @cue('hooked')
 def hooked():
     twang = glide(np.pad(band.note('cello', band.midi('C3'), 0.6), (0, 4000)), 0.75, 1.35)

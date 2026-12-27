@@ -20,9 +20,9 @@ import { State, type Chunk, type Obj, type World } from './world';
 
 /**
  * steady keeps its course, tack goes from side to side against the wind, fish stops for the nets,
- * row drifts about and rests, leap and dive are animals.
+ * row drifts about and rests, leap and dive are animals. hunt goes where it is sent, see tender.ts.
  */
-type Habit = 'steady' | 'tack' | 'fish' | 'row' | 'leap' | 'dive';
+type Habit = 'steady' | 'tack' | 'fish' | 'row' | 'leap' | 'dive' | 'hunt';
 
 interface Kind {
   readonly key: ArchKey;
@@ -41,7 +41,7 @@ interface Kind {
 const PAINT = [0xf2efe6, 0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a] as const;
 const CLOTH = [0xffffff, 0xf4d35e, 0xe4574c, 0xf2efe6, 0x7fb6c9] as const;
 
-type Name = 'rowboat' | 'pedalo' | 'sailboat' | 'boat' | 'tug' | 'trawler' | 'barge' | 'ferry' | 'freighter' | 'dolphin' | 'whale';
+type Name = 'rowboat' | 'pedalo' | 'sailboat' | 'boat' | 'tug' | 'trawler' | 'barge' | 'ferry' | 'freighter' | 'dolphin' | 'whale' | 'tender';
 
 const KINDS: Readonly<Record<Name, Kind>> = {
   rowboat: { key: 'rowboat', habit: 'row', pace: 1.5, turn: 0.7, depth: 0.7, riders: [1, 1], tints: PAINT },
@@ -55,6 +55,7 @@ const KINDS: Readonly<Record<Name, Kind>> = {
   freighter: { key: 'freighter', habit: 'steady', pace: 3.4, turn: 0.18, depth: 5, riders: [5, 11], tints: [0xd9574a, 0x2f7fa8, 0x4aa38a, 0xe07f3a], lane: true },
   dolphin: { key: 'dolphin', habit: 'leap', pace: 5, turn: 0.7, depth: 6.5, riders: [0, 0], tints: [0xffffff] },
   whale: { key: 'whale', habit: 'dive', pace: 2, turn: 0.16, depth: 7.4, riders: [0, 0], tints: [0xffffff] },
+  tender: { key: 'tender', habit: 'hunt', pace: 6.5, turn: 0.9, depth: 1.3, riders: [3, 3], tints: [0xf2a03a] },
 };
 
 type Mix = readonly (readonly [Name, number])[];
@@ -116,6 +117,9 @@ export class Boat {
   axis = 0;
   lane = 0;
   dir = 1;
+  /** Sent after the hole, and how far from it this one stops. */
+  hunting = false;
+  stand = 12;
   /** Where in a jump or a breath an animal is, from 0 to 1, or -1 under water. */
   leap = -1;
 
@@ -184,7 +188,7 @@ export class Boats {
       if ((far > (leaving ? env.range * 0.95 + 8 : env.range * 1.2 + 16) || lost || sunk) && (sunk || this.world.hidden(o.x, o.z, b.r, o.arch.h))) {
         this.world.destroy(o);
         b.active = false;
-      } else alive++;
+      } else if (b.kind.habit !== 'hunt') alive++;
     }
     this.again -= dt;
     if (this.again > 0) return;
@@ -330,7 +334,12 @@ export class Boats {
     return best;
   }
 
-  private spawn(env: WaterEnv, from: number): Boat | null {
+  /** The Department sends a boat of its own, from somewhere out of sight. */
+  send(env: WaterEnv, scale: number): Boat | null {
+    return this.spawn(env, 0.7, 'tender', scale);
+  }
+
+  private spawn(env: WaterEnv, from: number, name?: Name, scale = 1): Boat | null {
     const { rng, world } = this;
     const { land, cutter, plan } = world;
     const b = this.list.find((k) => !k.active);
@@ -342,10 +351,10 @@ export class Boats {
     if (land.ground(x, z) > WATER - 0.7) return null;
     const wet = wetAt(plan, land, x, z);
     if (!wet) return null;
-    const kind = KINDS[this.choose(wet, x, z)];
+    const kind = KINDS[name ?? this.choose(wet, x, z)];
     b.kind = kind;
     const arch = ARCH[kind.key];
-    b.r = Math.hypot(arch.w, arch.d) / 2;
+    b.r = (Math.hypot(arch.w, arch.d) / 2) * scale;
     b.axis = b.lane = 0;
     if (kind.lane) {
       const ways = cutter.fairways;
@@ -357,7 +366,7 @@ export class Boats {
       [x, z] = ways.at(b.axis, lane, s);
       if (Math.hypot(x - env.x, z - env.z) > env.range * 1.2 + 14) return null;
     }
-    if (!world.chunkAt(x, z) || (from > 0.5 && !world.hidden(x, z, b.r + 1, arch.h)) || !this.afloat(x, z, b.r, kind.depth)) return null;
+    if (!world.chunkAt(x, z) || (from > 0.5 && !world.hidden(x, z, b.r + 1, arch.h * scale)) || !this.afloat(x, z, b.r, kind.depth)) return null;
     this.gather(null, kind, x, z, b.r, 60, env);
     for (let k = 0; k < this.count; k++) if (Math.hypot(this.near[k * 3]! - x, this.near[k * 3 + 1]! - z) < this.near[k * 3 + 2]! + CLOSE) return null;
     // Out there somewhere is the hole. Most set out so that they are seen, along the longest way there is.
@@ -373,12 +382,12 @@ export class Boats {
     } else if (this.cast(b, x, z, home, 45) < 30) b.yaw = this.widest(b, x, z, 55, 6);
     const run = this.cast(b, x, z, b.yaw, 50);
     if (run < 14 + b.r) return null;
-    this.launch(b, x, z, b.yaw);
+    this.launch(b, x, z, b.yaw, scale);
     return b;
   }
 
   /** Puts a boat on the water. The kind, the circle and the lane are set. */
-  private launch(b: Boat, x: number, z: number, yaw: number): void {
+  private launch(b: Boat, x: number, z: number, yaw: number, scale = 1): void {
     const { rng } = this;
     const { kind } = b;
     b.active = true;
@@ -391,8 +400,9 @@ export class Boats {
     b.side = rng.chance(0.5) ? 1 : -1;
     b.haste = 1;
     b.open = false;
+    b.hunting = kind.habit === 'hunt';
     b.leap = -1;
-    b.obj = this.world.spawn(ARCH[kind.key], x, z, yaw, 1, 1, 1, rng.pick(kind.tints), State.Driven);
+    b.obj = this.world.spawn(ARCH[kind.key], x, z, yaw, scale, scale, scale, rng.pick(kind.tints), State.Driven);
     b.obj.riders = kind.riders[0] + rng.int(kind.riders[1] - kind.riders[0] + 1);
     b.obj.y = UNDER[kind.key as Name] ?? 0;
     this.world.stage.moved(b.obj);
@@ -452,7 +462,7 @@ export class Boats {
     // Slower in a bend and in front of something. With nowhere to go it turns where it is.
     b.run = Math.max(0, b.run - b.v * dt);
     const pace = b.rest > 0 ? 0 : kind.pace * b.haste * clamp(1.25 - Math.abs(off) * 0.9, 0.08, 1) * clamp((b.run - 0.5) / (b.r * 0.8 + b.v * 1.6), 0, 1);
-    b.v += clamp(pace - b.v, -1.6 * dt, 0.9 * dt);
+    b.v += clamp(pace - b.v, (b.hunting ? -4 : -1.6) * dt, (b.hunting ? 2 : 0.9) * dt);
     b.v = Math.max(0, b.v);
     if (b.v > 0) {
       if (b.room > CLOSE) {
@@ -491,7 +501,7 @@ export class Boats {
     const dx = o.x - env.x;
     const dz = o.z - env.z;
     const gap = Math.hypot(dx, dz) - env.r - b.r;
-    const scared = gap < 5 + env.r * 1.3;
+    const scared = !b.hunting && gap < 5 + env.r * 1.3;
     b.haste = scared ? 1.7 : 1;
     if (scared) {
       b.rest = 0;
@@ -500,6 +510,7 @@ export class Boats {
       else if (Math.cos(this.along(b, o.x, o.z) - out) < -0.2 && b.timer <= 0) this.back(b);
     }
     if (kind.lane) b.course = this.along(b, o.x, o.z);
+    if (b.hunting) this.hunt(b, dx, dz);
     let best = b.course;
     let score = -Infinity;
     let run = 0;
@@ -526,6 +537,14 @@ export class Boats {
     b.run = this.cast(b, o.x, o.z, b.yaw, len);
   }
 
+  /** Towards the hole, and around it once it is close enough. */
+  private hunt(b: Boat, dx: number, dz: number): void {
+    const d = Math.hypot(dx, dz);
+    const to = Math.atan2(-dx, -dz);
+    b.course = d > b.stand * 1.15 ? to : d < b.stand * 0.75 ? to + Math.PI : to + (b.side * Math.PI) / 2;
+    b.haste = d > b.stand * 2 ? 1.5 : d > b.stand * 1.15 ? 1.1 : 0.45;
+  }
+
   /** The captain of a long ship has decided to go back. */
   private back(b: Boat): void {
     b.dir = -b.dir;
@@ -541,7 +560,7 @@ export class Boats {
       if (b.leap < 0 && b.timer <= 0) this.emerge(b, env, len);
       return;
     }
-    if (b.timer > 0 || b.kind.lane) return;
+    if (b.timer > 0 || b.kind.lane || b.hunting) return;
     switch (habit) {
       case 'tack':
         b.course += b.side * 1.25;

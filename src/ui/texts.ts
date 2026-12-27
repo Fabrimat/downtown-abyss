@@ -1,5 +1,7 @@
 /** Everything the Department of Subsidence has to say. */
 import type { CityEvent } from '../sim/game';
+import type { FieldEvent } from '../sim/field';
+import type { PlugEvent } from '../sim/tender';
 import type { Area } from '../sim/plan/face';
 
 export const DISTRICT_TEXT: Record<Area, [title: string, note: string]> = {
@@ -26,6 +28,28 @@ export const EVENT_TEXT: Record<CityEvent, [title: string, note: string]> = {
 
 export const arrivedText = (name: string): [title: string, note: string] => ['You have arrived', `${name}. The Department would rather you had not`];
 
+export const PATROL_TEXT: [title: string, note: string] = ['Police', 'Nothing to see here, they say, and look at you'];
+export const FIRE_TEXT: [title: string, note: string] = ['Fire reported', 'Give way to the engine, or roll over the flames yourself'];
+
+/** What the survey crawler does, for those steps that need words. */
+export const FIELD_TEXT: Partial<Record<FieldEvent, [title: string, note: string]>> = {
+  come: ['Survey crawler', 'No road, no problem. It has stakes with it'],
+  mark: ['Site survey', 'Leave the circle before the stakes arrive'],
+  taped: ['Taped off', 'Swallow a stake and the tape comes off'],
+  cut: ['Site reopened', 'One stake is missing'],
+  torn: ['The tape gave way', 'A stake would have been quicker'],
+  empty: ['Out of stakes', 'The crawler goes home for more'],
+};
+
+/** And the harbour tender. */
+export const PLUG_TEXT: Partial<Record<PlugEvent, [title: string, note: string]>> = {
+  come: ['Harbour tender', 'To them you are a drain. They have brought the plug'],
+  aim: ['Plug swinging', 'Leave the arc, slip in close to the boat, or gulp the plug'],
+  hit: ['Plugged', 'It did not fit for long'],
+  caught: ['Got the plug', 'And the chain is still on it'],
+  sunk: ['Pulled the plug', 'One boat less'],
+};
+
 export const ATTENTION_UP: readonly string[] = [
   '',
   'Case opened. A cement mixer is on its way',
@@ -38,7 +62,7 @@ export const ATTENTION_UP: readonly string[] = [
 /** What each stamp means, for the case file. */
 export const LEVEL_TEXT: readonly [title: string, note: string][] = [
   ['Case opened', 'A cement mixer follows you. Go around the wet patches, or gulp just before one lands to send it back'],
-  ['Issue', 'A second mixer, and both reload faster'],
+  ['Issue', 'A second mixer, and the police: while they look at you the file stays open. Away from the roads a survey crawler stakes you out, and on the water a tender swings a plug at you'],
   ['Air support', 'A helicopter drops lids. Swallow a lid while it is still on its cable, then pull away to drag the helicopter down'],
   ['Ministerial', 'Up to four mixers, and they hardly stop to reload'],
   ['Operation Cork', 'They try to plug you for good. Bite the cork to pieces, then drag its carrier down, or hold out until the budget is gone. Either way the case is closed for a while'],
@@ -66,6 +90,9 @@ const TIPS: readonly string[] = [
   'Freight comes off piece by piece, long before the wagon fits.',
   'The map shows which districts suit your size. Tap one to set a course.',
   'Passenger trains stop at every platform. Freight trains never do.',
+  'Behind survey tape? Go for a stake, not for the tape.',
+  'The plug of the harbour tender hangs on a chain. Gulp it as it comes by, and the boat follows.',
+  'A police car that can see you keeps your file open. It also fits.',
 ];
 
 /** These only make sense while there is something to starve of. */

@@ -18,9 +18,9 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'crops', 'lamps', 'night',
   // Added up
-  'boats', 'dodged', 'saved', 'returned',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'maxed', 'meatless', 'fast', 'convoy', 'buffers',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'maxed', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -95,6 +95,7 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['boats', 'Harbour dues', 'Swallow # boats', [5, 50, 300], 'Mooring fees remain payable.', 'boats'],
     ['ship', 'Lost cargo', 'Swallow a cargo ship', ONE, 'Declared value: yes.', 'ship'],
     ['ferry', 'Commuter service', 'Swallow a ferry with people on board', ONE, 'Replacement buses have been ordered.', 'ferry'],
+    ['trio', 'Emergency contact', 'Swallow an ambulance, a police car and a fire engine in one run', ONE, 'Please hold the line.', 'trio'],
     ['civic', 'Company property', 'Swallow # vehicles and tools of the Department', [1, 25, 250], 'Please return the keys.', eaten('civic')],
   ],
   places: [
@@ -113,6 +114,7 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['starving', 'Final reminder', 'Eat your way back from almost empty to a quarter full, # times', [1, 10], 'The third letter is always red.', 'saved'],
     ['hungry', 'On an empty stomach', 'Grow to 8 metres in a run with hunger', ONE, 'Lunch break waived.', 'hungry'],
     ['return', 'Return to sender', 'Send wet cement back to its mixer, # times', [1, 10, 50], 'Wrong address.', 'returned'],
+    ['fires', 'Volunteer fire brigade', 'Put out # fires by rolling over them', [1, 10, 50], 'The helmet is in the post.', 'fires'],
     ['dodge', 'Within tolerance', 'Let a lid land right next to you, # times', [1, 10, 50], 'Measured twice, dropped once.', 'dodged'],
   ],
   department: [
@@ -120,6 +122,8 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['lid', 'Lid off', 'Swallow a lid while it still hangs on its cable', ONE, 'Not dishwasher safe.', 'lid'],
     ['helicopter', 'Grounded', 'Drag down # helicopters', [1, 10, 50], 'The pilot is fine and has asked for a desk.', (t) => t.downs],
     ['cork', 'Uncorked', 'Beat Operation Cork # times', [1, 5, 20], 'The budget was approved again.', (t) => t.corks],
+    ['stakes', 'Site clearance', 'Swallow a stake to get out from behind the tape, # times', [1, 10, 50], 'The site was never here.', 'cut'],
+    ['plug', 'Pull the plug', 'Sink # harbour tenders on their own chain', [1, 10, 40], 'Not a drain after all.', 'plugs'],
     ['clean', 'No further questions', 'Bring your file from four stamps down to two', ONE, 'Misplaced during the move.', 'clean'],
   ],
   changes: [
@@ -134,6 +138,7 @@ const LIST: Record<Group, readonly Entry[]> = {
     ['lights', 'Power saving', 'Swallow 30 street lamps in one night', [30], 'The city thanks you for your contribution.', 'lamps'],
     ['peckish', 'Just a small one', 'Go 40 seconds from one bite to the next, with hunger', ONE, 'Self-control was noted.', 'fast'],
     ['convoy', 'Convoy', 'Swallow two cement mixers within ten seconds', ONE, 'Two forms, one stamp.', 'convoy'],
+    ['witness', 'No witnesses', 'Swallow a police car that is keeping an eye on you', ONE, 'Nobody saw a thing.', 'witness'],
     ['buffers', 'Terminus', 'Swallow the buffers at the end of a railway', ONE, 'There was a sign.', 'buffers'],
   ],
 };

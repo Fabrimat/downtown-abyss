@@ -539,6 +539,9 @@ export class CityMap {
     row(el('span', 'map-swatch event', sign(MAP_PATH.event)), 'Something is going on');
     row(el('span', 'map-swatch civic', sign(MAP_PATH.mixer)), 'Cement mixer');
     row(el('span', 'map-swatch civic', sign(MAP_PATH.heli)), 'Helicopter');
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.crawler)), 'Survey crawler');
+    row(el('span', 'map-swatch civic', sign(MAP_PATH.tender)), 'Harbour tender');
+    row(el('span', 'map-swatch event', sign(MAP_PATH.fire)), 'Fire');
     for (const g of ['easy', 'fair', 'hard'] as const) row(pips(g), GRADE_TEXT[g]);
     const shut = el('button', 'round', icon(ICON.close));
     shut.type = 'button';
@@ -938,6 +941,10 @@ export class CityMap {
       else this.block(p.x, p.y, r + 2, r + 2);
     };
     for (const c of g.traffic.cars) if (c.active && c.obj.arch.key === 'mixer') spot(c.obj.x, c.obj.z, MAP_PATH.mixer, HAZARD, 9);
+    const { rover } = g.field;
+    if (rover.active) spot(rover.obj!.x, rover.obj!.z, MAP_PATH.crawler, HAZARD, 9);
+    if (g.tender.boat) spot(g.tender.boat.obj.x, g.tender.boat.obj.z, MAP_PATH.tender, HAZARD, 9);
+    for (const f of g.services.fires) if (f.active && f.lit) spot(f.x, f.z, MAP_PATH.fire, YELLOW, 10);
     if (g.crews.heli.active) spot(g.crews.heli.x, g.crews.heli.z, MAP_PATH.heli, HAZARD, 11);
     if (g.beacon.active) spot(g.beacon.x, g.beacon.z, MAP_PATH.event, YELLOW, 13);
   }

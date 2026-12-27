@@ -38,8 +38,8 @@ collection. The pages listed here are the original pages of the clips; the links
 | Squelch_4.wav | Adam_N | https://freesound.org/s/148972/ | CC0 1.0 | pour, splat |
 | Horse_Whinny.wav | foxen10 | https://freesound.org/s/149024/ | CC0 1.0 | neigh |
 | CHAIR,_WOODEN_SQUEAKS2.wav | rightpurdy | https://freesound.org/s/159645/ | CC0 1.0 | tip-wood |
-| Crack of branch 3.wav | Adam_N | https://freesound.org/s/164472/ | CC0 1.0 | crunch, leaf-l, leaf-m, wood-s |
-| Water splash 6.wav | Adam_N | https://freesound.org/s/164595/ | CC0 1.0 | water-s |
+| Crack of branch 3.wav | Adam_N | https://freesound.org/s/164472/ | CC0 1.0 | crunch, leaf-l, leaf-m, stake, wood-s |
+| Water splash 6.wav | Adam_N | https://freesound.org/s/164595/ | CC0 1.0 | plop, water-s |
 | Car_horn_mid.wav | Adam_N | https://freesound.org/s/164626/ | CC0 1.0 | horn |
 | Water_drop_1.wav | Adam_N | https://freesound.org/s/166317/ | CC0 1.0 | eat-s |
 | Water_drop_6.wav | Adam_N | https://freesound.org/s/166320/ | CC0 1.0 | eat-m |
@@ -67,7 +67,7 @@ collection. The pages listed here are the original pages of the clips; the links
 | 2013 Dodge Charger Car Horn .wav | jmpeeples | https://freesound.org/s/331542/ | CC0 1.0 | horn |
 | GullsChatter.wav | LouisDirector | https://freesound.org/s/331685/ | CC0 1.0 | gull |
 | Gasp 1 with surprise.wav | jayfrosting | https://freesound.org/s/333412/ | CC0 1.0 | people-many |
-| Steel_On_Steel_Impacts_Many.wav | mickyman5000 | https://freesound.org/s/340493/ | CC0 1.0 | hooked, lid-hit, metal-m |
+| Steel_On_Steel_Impacts_Many.wav | mickyman5000 | https://freesound.org/s/340493/ | CC0 1.0 | hooked, lid-hit, metal-m, stake |
 | Steel_Sheet_Hitting.wav | mickyman5000 | https://freesound.org/s/340494/ | CC0 1.0 | crash, metal-m |
 | Metallic_Barrel_Hits_Various.wav | mickyman5000 | https://freesound.org/s/340496/ | CC0 1.0 | lid-miss, metal-l |
 | Steel_Disk_Scraping_Concrete_Fast_2.wav | mickyman5000 | https://freesound.org/s/340510/ | CC0 1.0 | scrape |
@@ -86,8 +86,8 @@ collection. The pages listed here are the original pages of the clips; the links
 | bus_door_opening.wav | 13FPanska_Sychra_Petr | https://freesound.org/s/379372/ | CC0 1.0 | doors |
 | bus_engine_running_outside.wav | 13FPanska_Sychra_Petr | https://freesound.org/s/379383/ | CC0 1.0 | engine |
 | Forge - Adding coal shortest | ldezem | https://freesound.org/s/386145/ | CC0 1.0 | rumble, stone-l |
-| Chain pulley 750kg - Pulled down 1 short | ldezem | https://freesound.org/s/386173/ | CC0 1.0 | hooked |
-| Steel - Chain drop | ldezem | https://freesound.org/s/386213/ | CC0 1.0 | crash, metal-l, snap |
+| Chain pulley 750kg - Pulled down 1 short | ldezem | https://freesound.org/s/386173/ | CC0 1.0 | hooked, links |
+| Steel - Chain drop | ldezem | https://freesound.org/s/386213/ | CC0 1.0 | crash, links, metal-l, snap |
 | Wood - Chopping 4 | ldezem | https://freesound.org/s/386222/ | CC0 1.0 | wood-l, wood-m |
 | Wood - Steel on Wood 1 | ldezem | https://freesound.org/s/386226/ | CC0 1.0 | closed, music, stamp |
 | Thump; close.wav | TylerAM | https://freesound.org/s/389665/ | CC0 1.0 | soft-s |
@@ -108,7 +108,7 @@ collection. The pages listed here are the original pages of the clips; the links
 | Whueee.wav | farbe1001 | https://freesound.org/s/400356/ | CC0 1.0 | people |
 | Wood panel small snap crack prise | LampEight | https://freesound.org/s/400653/ | CC0 1.0 | leaf-l, wood-l, wood-m |
 | metallic thumps.wav | eardeer | https://freesound.org/s/400866/ | CC0 1.0 | closed, lid-miss |
-| Deep Thumps.wav | eardeer | https://freesound.org/s/400997/ | CC0 1.0 | closed, crash, crunch, eat-l, eat-m, glass-l, grow, gulp, leaf-l, lid-hit, metal-l, rumble, splat, stone-l, water-l, wood-l |
+| Deep Thumps.wav | eardeer | https://freesound.org/s/400997/ | CC0 1.0 | closed, crash, crunch, eat-l, eat-m, glass-l, grow, gulp, leaf-l, lid-hit, metal-l, plop, rumble, splat, stake, stone-l, water-l, wood-l |
 | Bottle Smash | Roxis_Boy | https://freesound.org/s/401619/ | CC0 1.0 | glass-m, glass-s |
 | splatter.wav | MattLeschuck | https://freesound.org/s/402402/ | CC0 1.0 | splat |
 | Water splash | nilbul | https://freesound.org/s/404829/ | CC0 1.0 | water-l |
@@ -135,10 +135,10 @@ collection. The pages listed here are the original pages of the clips; the links
 | Car Horn | Audy_Leonard | https://freesound.org/s/431841/ | CC0 1.0 | horn |
 | Typewriter BELL.wav | mincedbeats | https://freesound.org/s/433596/ | CC0 1.0 | music |
 | Typewriter Button SLIDE 2A.wav | mincedbeats | https://freesound.org/s/433598/ | CC0 1.0 | closed, music, slide, stamp |
-| Cork pop.wav | mfearnley | https://freesound.org/s/434143/ | CC0 1.0 | eat-l, eat-m, eat-s |
+| Cork pop.wav | mfearnley | https://freesound.org/s/434143/ | CC0 1.0 | eat-l, eat-m, eat-s, plop |
 
 ## Not recorded
 
-Made by computer alone: fall. Played by the instruments above, with no other recording: chain, heart, level, meal, train-horn, win.
+Made by computer alone: fall. Played by the instruments above, with no other recording: chain, heart, level, meal, siren-high, siren-low, train-horn, win.
 
 The finished sounds in `src/audio/packs` are, like the rest of this repository, under the [MIT licence](../LICENSE). The recordings themselves stay in the public domain.

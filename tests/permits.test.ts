@@ -157,6 +157,14 @@ const EARN: Record<string, (d: Desk) => void> = {
     d.eat('mixer');
   },
   buffers: (d) => d.eat('buffers'),
+  trio: (d) => (['ambulance', 'police', 'engine'] as const).forEach((k) => d.eat(k)),
+  fires: (d) => times(50, () => d.ledger.doused('hole')),
+  stakes: (d) => times(50, () => d.ledger.field('cut')),
+  plug: (d) => times(40, () => d.ledger.plug('sunk')),
+  witness: (d) => {
+    d.game.services.witness = () => true;
+    d.eat('police');
+  },
 };
 
 function summit(w: World): { x: number; z: number } {
@@ -237,6 +245,15 @@ describe('permits', () => {
     not('peckish', (d) => void (d.game.time += 45));
     not('dodge', (d) => d.ledger.lidLanded(lid(d.game.hole.x, d.game.hole.z), 'hit'));
     not('dodge', (d) => d.ledger.lidLanded(lid(d.game.hole.x + 40, d.game.hole.z), 'miss'));
+    not('trio', (d) => {
+      d.eat('ambulance', 2);
+      d.eat('police');
+    });
+    // Somebody else was faster, or nobody came.
+    not('fires', (d) => (['engine', 'none'] as const).forEach((by) => d.ledger.doused(by)));
+    not('stakes', (d) => (['torn', 'taped', 'empty'] as const).forEach((e) => d.ledger.field(e)));
+    not('plug', (d) => (['caught', 'miss', 'hit'] as const).forEach((e) => d.ledger.plug(e)));
+    not('witness', (d) => d.eat('police'));
     not('clean', (d) => {
       d.ledger.attention(5);
       d.ledger.siege('won');
