@@ -366,7 +366,7 @@ function phases(): Studio {
   all.forEach((clip, j) => {
     for (let k = 0; k < 12; k++) {
       const p = s.add(dress(Number(params.get('who') ?? 3) + j, 'casual'), (k - 5.5) * 1.15, (j - (all.length - 1) / 2) * 2.7, TAU / 4, () => undefined);
-      Object.assign(p.motion as unknown as { now: { t: number } }, { now: { clip, gesture: 'none', t: k / (clip === 'fall' || clip === 'rise' || clip === 'trip' ? 11 : 12), g: 0 } });
+      Object.assign(p.motion as unknown as { now: { t: number } }, { now: { clip, gesture: 'none', t: k / (['fall', 'rise', 'trip', 'climb'].includes(clip) ? 11 : 12), g: 0 } });
       p.step(0, 0);
     }
   });

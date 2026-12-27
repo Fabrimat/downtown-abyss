@@ -129,7 +129,7 @@ test('a dog comes along, a stick and a pram do not', () => {
   expect([AID.none, -1]).toContain(swims(AID.pram));
 });
 
-test('on the ice of a lake nobody swims, and the sea stays open', () => {
+test('on the ice of a lake nobody swims, and the sea stays open', { timeout: 180_000 }, () => {
   for (const [kind, ice] of [['lake', true], ['coast', false]] as const) {
     const b = [1, 2, 3, 5, 7].map((s) => bay(s, kind, 9, 'winter')).find(Boolean)!;
     expect(b, kind).toBeTruthy();

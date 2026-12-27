@@ -46,7 +46,8 @@ for (const [name, query, width, height] of [
   ['people/square', 'scene=square&level=ultra', 720, 960],
   ['people/phases', 'scene=phases&level=ultra', 1500, 1500],
   ['people/falls', 'scene=phases&level=ultra&who=6&clips=fall,fall,fall,fall,fall,rise', 1500, 1200],
-  ['people/levels-near', 'scene=levels&force=near', 900, 700],
+  ['people/swims', 'scene=phases&level=ultra&who=6&clips=swim,tread,climb', 1500, 800],
+  ['people/levels-near','scene=levels&force=near', 900, 700],
   ['people/levels-far', 'scene=levels&force=far', 900, 700],
 ] as const) {
   test(name, async ({ page }) => {

@@ -24,7 +24,8 @@ interface Scene {
 const SCENES: Scene[] = [
   { name: 'berth', at: [12, 15], mass: 2500, after: 26 },
   { name: 'berth-wide', at: [14, 20], mass: 9000, after: 28, wide: true },
-  { name: 'boarding', at: [-12, 17], mass: 2500, after: 24 },
+  { name: 'boarding', at: [-4, 9], mass: 700, after: 25 },
+  { name: 'ashore', at: [-14, 17], mass: 2500, after: 10, wide: true },
   { name: 'coming', at: [30, 24], mass: 2500, after: -12 },
   { name: 'map', at: [30, 24], mass: 2500, after: 12, map: 1 },
   { name: 'map-far', at: [30, 24], mass: 2500, after: 12, map: 3 },
@@ -100,12 +101,12 @@ for (const s of SCENES) {
         do {
           while (lies(time)) time++;
           while (!lies(time)) time++;
-        } while (time % 180 > 80 || time % 180 < 15);
+        } while (time % 180 > 45 || time % 180 < 5);
         const { year } = game.weather;
         game.time = time + s.after;
         game.setYear(year);
-        // As before a run begins: then it may be in the picture at once.
-        game.ferries.update(0, { x: game.hole.x, z: game.hole.z, r: game.hole.r, time: game.time, range: game.range }, true);
+        // As before a run begins: then it may be in the picture at once, only not right beside the hole.
+        game.ferries.update(0, { x: game.hole.x - way.from.dx * 60, z: game.hole.z - way.from.dz * 60, r: game.hole.r, time: game.time, range: game.range }, true);
         if (s.shut) game.ferries.timetable.loseShip(way.id);
         a.advance(1, 1 / 30, false);
         a.advance(0.05);
@@ -123,7 +124,7 @@ for (const s of SCENES) {
       }
     } else {
       // Notices would cover the ship.
-      await page.addStyleTag({ content: 'body > :not(canvas):not(:has(canvas)) { visibility: hidden !important }' });
+      await page.addStyleTag({ content: 'body > :not(canvas):not(:has(canvas)), .hud, .hud * { visibility: hidden !important }' });
       await page.waitForTimeout(700);
     }
     await page.screenshot({ path: `shots/ferry-${s.name}.png` });
