@@ -6,7 +6,6 @@ import {
   Color,
   ConeGeometry,
   CylinderGeometry,
-  DirectionalLight,
   DynamicDrawUsage,
   Fog,
   Group,
@@ -25,7 +24,6 @@ import {
   Quaternion,
   RingGeometry,
   Scene,
-  SphereGeometry,
   Vector3,
   WebGLRenderer,
 } from 'three';
@@ -34,6 +32,7 @@ import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim
 import type { ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
+import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import type { Tile } from '../sim/plan/chunk';
@@ -42,13 +41,16 @@ import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { Drift } from './drift';
+import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
+import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { QualityLevel } from './quality';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
+import { Sunlight } from './steady';
 import { Water } from './water';
 
 const REBASE = 1024;
@@ -167,17 +169,16 @@ export class View {
   /** Extra camera distance for the title screen. */
   orbit = 0;
 
-  private readonly sun = new DirectionalLight(0xffffff, 2);
+  private readonly sun = new Sunlight();
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
   private readonly fill = new AmbientLight(0xffffff, 0);
   private readonly fog = new Fog(0xffffff, 10, 100);
   private readonly hole = new Group();
   private readonly shaft: Mesh;
   private readonly ring: Mesh;
-  private readonly eyes = new Group();
-  private readonly lids: Mesh[] = [];
-  private readonly pupils: Mesh[] = [];
-  private readonly eyeMat = new MeshBasicMaterial({ color: 0xfff3c4, fog: false });
+  private readonly eyes = new Eyes();
+  /** Filled anew in every frame. */
+  private readonly mood: Mood = { hungry: false, hurt: false, busy: false, gape: 0, x: 0, z: 0 };
   private readonly fx = new Decals(160, decalMaterial(), 6);
   /** Rings and targets that can be many times wider than the hole. */
   private readonly wide = new Decals(30, decalMaterial(), 24);
@@ -224,7 +225,6 @@ export class View {
   private armState = new Map<number, number>();
   private trauma = 0;
   private punch = 0;
-  private blink = 2;
   private gape = 0;
   private lookX = 0;
   private lookZ = 0;
@@ -234,7 +234,6 @@ export class View {
   private height = 1;
   private clock = 0;
   quality: QualityLevel;
-  private shadowSize = 0;
 
   constructor(canvas: HTMLCanvasElement, quality: QualityLevel) {
     this.quality = quality;
@@ -262,26 +261,6 @@ export class View {
     this.ring.frustumCulled = false;
     this.hole.add(this.ring);
 
-    for (const s of [-1, 1]) {
-      const white = new Mesh(new SphereGeometry(0.2, 18, 12), this.eyeMat);
-      white.position.x = s * 0.27;
-      white.scale.set(1, 1, 0.5);
-      const pupil = new Mesh(new SphereGeometry(0.095, 12, 8), new MeshBasicMaterial({ color: 0x140d22, fog: false }));
-      const spark = new Mesh(new SphereGeometry(0.03, 6, 5), new MeshBasicMaterial({ color: 0xffffff, fog: false }));
-      spark.position.set(0.03, 0.045, 0.085);
-      pupil.add(spark);
-      this.pupils.push(pupil);
-      const lid = new Mesh(new SphereGeometry(0.212, 18, 8, 0, TAU, 0, Math.PI / 2), new MeshBasicMaterial({ color: 0x241636, fog: false }));
-      lid.scale.set(1, 1, 0.55);
-      this.lids.push(lid);
-      const eye = new Group();
-      eye.position.x = 0;
-      eye.add(white);
-      pupil.position.set(s * 0.27, 0, 0.085);
-      lid.position.x = s * 0.27;
-      eye.add(pupil, lid);
-      this.eyes.add(eye);
-    }
     this.hole.add(this.eyes);
     this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.drift.mesh, this.openings.mesh, this.charms.group);
 
@@ -413,7 +392,7 @@ export class View {
 
   setLook(look: LookColours): void {
     applyLook(look);
-    this.eyeMat.color.set(look.eyes);
+    this.eyes.setLook(look);
   }
 
   applyQuality(q: QualityLevel): void {
@@ -430,12 +409,7 @@ export class View {
         if (o instanceof Mesh && !Array.isArray(o.material)) o.material.needsUpdate = true;
       });
     }
-    if (on && this.shadowSize !== q.shadow) {
-      this.shadowSize = q.shadow;
-      this.sun.shadow.mapSize.set(q.shadow, q.shadow);
-      this.sun.shadow.map?.dispose();
-      this.sun.shadow.map = null;
-    }
+    if (on) this.sun.resolve(q.shadow);
     this.resize(this.width, this.height);
   }
 
@@ -456,8 +430,7 @@ export class View {
 
   /** The graphics context came back: buffers are uploaded again on their own, shadows are not. */
   restored(): void {
-    this.sun.shadow.map?.dispose();
-    this.sun.shadow.map = null;
+    this.sun.forget();
     this.applyQuality(this.quality);
   }
 
@@ -470,6 +443,7 @@ export class View {
   /** Fresh run: forget every leftover effect. */
   reset(game: Game): void {
     game.lens.cut(game.hole);
+    this.curtain.clear();
     this.fitted = 0;
     this.trauma = this.punch = this.alarm = 0;
     this.armState.clear();
@@ -762,6 +736,8 @@ export class View {
     this.water.place(h.r, range, this.stage.relief.wet);
   }
 
+  private readonly port: Port = [0, 0, 0, 0, 0, 0];
+  readonly curtain = new Curtain((o) => this.stage.base(o));
   private span = 60;
   private dist = 20;
   private lived = 0;
@@ -777,6 +753,20 @@ export class View {
     const hz = h.z - origin.z;
     shared.uHole.value.set(hx, hz, h.r, h.r * DEPTH);
     shared.uLift.value = this.ground(h.x, h.z);
+    const eye = shared.uEye.value;
+    this.v.set(hx - eye.x, shared.uLift.value - eye.y, hz - eye.z);
+    const far = this.v.length();
+    this.v.divideScalar(far);
+    shared.uSight.value.set(this.v.x, this.v.y, this.v.z, far);
+    // Whatever covers the hole opens up.
+    this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
+    this.curtain.update(this.stage.pools, this.stage.land, this.v, h, dt);
+    porthole(h.r, far, this.curtain.need, this.port);
+    shared.uPort.value.fromArray(this.port);
+    shared.uRoom.value.fromArray(this.port, 4);
+    const { panes } = this.curtain;
+    shared.uPanes.value = panes.length;
+    panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open));
     this.openings.sync(game.organs.gaps, this.stage.land, shared.uLift.value, origin.x, origin.z);
     shared.uTime.value = this.clock % 1000;
     applyWeather(game.weather, origin.x, origin.z);
@@ -830,30 +820,9 @@ export class View {
     // The sun swings from east to west; the moon takes over from the same side.
     const swing = lerp(-0.85, 0.85, clamp(p / 0.62, 0, 1));
     const lift = (0.95 - Math.abs(swing) * 0.35) * season.height;
-    const reach = this.span * 0.95;
     this.v.set(-swing * 0.8 + 0.25, lift, 0.55).normalize();
     shared.uSun.value.copy(this.v);
-    const sc = this.sun.shadow.camera;
-    if (this.sun.castShadow) {
-      if (Math.abs(sc.right - reach) > reach * 0.04) {
-        sc.left = -reach;
-        sc.right = reach;
-        sc.top = reach;
-        sc.bottom = -reach;
-        sc.near = 1;
-        sc.far = reach * 4;
-        sc.updateProjectionMatrix();
-        this.sun.shadow.normalBias = (reach / this.shadowSize) * 2.2;
-        this.sun.shadow.bias = -0.0006;
-      }
-    }
-    // Snap to shadow texels so edges do not crawl while the hole moves.
-    const texel = (sc.right * 2) / Math.max(1, this.shadowSize);
-    const cx = Math.round(hx / texel) * texel;
-    const cz = Math.round((hz - this.span * 0.2) / texel) * texel;
-    const cy = Math.round(game.lens.lift / texel) * texel;
-    this.sun.target.position.set(cx, cy, cz);
-    this.sun.position.set(cx + this.v.x * reach * 2, cy + this.v.y * reach * 2, cz + this.v.z * reach * 2);
+    this.sun.shine(this.v, hx + origin.x, game.lens.lift, hz + origin.z - this.span * 0.2, this.span * 0.95, origin);
   }
 
   private abyss(game: Game, dt: number, hx: number, hz: number): void {
@@ -871,8 +840,6 @@ export class View {
 
     // Eyes follow the direction of travel, blink, and widen on a gulp.
     this.gape = Math.max(0, this.gape - dt * 1.4);
-    this.blink -= dt;
-    if (this.blink < -0.14) this.blink = 1.6 + Math.random() * 3.6;
     const speed = Math.hypot(h.vx, h.vz);
     const lx = speed > 0.5 ? h.vx / (speed + 2) : Math.sin(this.clock * 0.6) * 0.5;
     const lz = speed > 0.5 ? h.vz / (speed + 2) : Math.sin(this.clock * 0.43) * 0.4;
@@ -883,17 +850,17 @@ export class View {
     e.scale.set(size, size, size);
     e.position.set(this.lookX * h.r * 0.12, -h.r * 0.95, -h.r * 0.42 + this.lookZ * h.r * 0.1);
     e.rotation.x = -this.camera.rotation.x * -0.92;
-    const starving = game.hunger < 25 ? 0.35 : 0;
-    const shut = this.blink < 0 ? 1 : game.stun > 0 ? 0.8 : starving;
-    for (let k = 0; k < 2; k++) {
-      const s = k === 0 ? -1 : 1;
-      this.pupils[k]!.position.set(s * 0.27 + this.lookX * 0.085, -this.lookZ * 0.075, 0.085);
-      this.pupils[k]!.scale.setScalar(1 + this.gape * 0.35);
-      const lid = this.lids[k]!;
-      // The lid is a half dome that swings down over the eye.
-      lid.rotation.x = lerp(-1.25, 1.45, shut);
-      lid.rotation.z = s * (starving > 0 ? -0.35 : 0.12);
-    }
+    const { mood } = this;
+    const lid = game.crews.lid.phase;
+    const plug = game.tender.plug.phase;
+    mood.hungry = game.hunger < 25;
+    mood.hurt = game.stun > 0;
+    mood.busy = game.hunger <= 0 || lid === 'aim' || lid === 'fall' || plug === 'aim' || plug === 'swing';
+    mood.gape = this.gape;
+    mood.x = this.lookX;
+    mood.z = this.lookZ;
+    e.blink.calm = this.reducedMotion;
+    e.update(dt, mood);
   }
 
   private animate(game: Game, dt: number): void {

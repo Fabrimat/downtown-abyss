@@ -23,6 +23,7 @@ import { spoken, t } from '../lang';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
 import type { Chunk, Obj, Stage } from '../sim/world';
 import { buildModel, type Parts } from './geometry';
+import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
@@ -30,6 +31,7 @@ import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
 import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { Relief } from './relief';
+import type { Veil } from './veil';
 import { climateOf } from './wardrobe';
 
 /** Scene space is world space minus this. Always a multiple of the chunk size. Heights are the same in both. */
@@ -41,7 +43,7 @@ const RAISE = 0.7;
 /** Things with next to no ground under them. */
 const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'washline', 'netrack']);
 /** Shadow slots from here on belong to the decals that bend. */
-const BENT = 65536;
+export const BENT = 65536;
 /** Deepest foundation in metres. */
 const DEEPEST = 12;
 
@@ -154,6 +156,7 @@ class Pool {
     private readonly material: Material,
     private readonly shadow: Material,
     private readonly parent: Group,
+    readonly veil: Veil,
     private capacity = 32,
   ) {
     this.ghost = arch.cat === 'people' || LOST.has(arch.key);
@@ -161,6 +164,12 @@ class Pool {
     const see = geometry.getAttribute('aSee');
     this.see = [see.getX(0), see.getY(0), see.getZ(0)];
     this.mesh = this.make(capacity);
+  }
+
+  private solid: Bulk | null = null;
+  /** Most kinds never come between the camera and the hole, so it is only measured when asked for. */
+  get bulk(): Bulk {
+    return (this.solid ??= bulkOf(this.geometry.getAttribute('position').array));
   }
 
   wear(bare: boolean, leaves: boolean): void {
@@ -523,8 +532,8 @@ export class CityStage implements Stage {
     const mat = cityMaterial();
     const shadow = cityShadowMaterial();
     this.pools = ARCHETYPES.map((a) => {
-      const { geometry, triangles } = buildModel(a.key);
-      return new Pool(a, geometry, triangles, mat, shadow, this.group);
+      const { geometry, triangles, veil } = buildModel(a.key);
+      return new Pool(a, geometry, triangles, mat, shadow, this.group, veil);
     });
     const sights = this.pools.map(({ see }) => see);
     this.fronts = new Fronts(this.group, (o) => lay(o, this.land), (o) => sights[o.arch.id]!, origin);
@@ -532,6 +541,12 @@ export class CityStage implements Stage {
     this.decals = new Decals(6144, flat);
     this.bent = new Decals(1024, flat, 5, BENT);
     this.group.add(this.decals.mesh, this.bent.mesh, this.folk.group);
+  }
+
+  /** The height at which a thing is drawn, with its foundation on a slope. */
+  base(o: Obj): number {
+    settle(o, this.land);
+    return seat.y + o.y;
   }
 
   begin(land: Terrain): void {
@@ -590,6 +605,14 @@ export class CityStage implements Stage {
     o.shadowSlot = -1;
   }
 
+  /** Whether the land comes up through a flat patch that only touches it with its corners. */
+  private creased(x: number, z: number, hw: number, hd: number, sin: number, cos: number): boolean {
+    const at = (a: number, b: number): number => this.land.ground(x + a * hw * cos + b * hd * sin, z - a * hw * sin + b * hd * cos);
+    const [p, q, r, s] = [at(-1, -1), at(1, -1), at(-1, 1), at(1, 1)];
+    const over = Math.max(at(0, 0) - Math.min(p + s, q + r) / 2, at(0, -1) - (p + q) / 2, at(0, 1) - (r + s) / 2, at(-1, 0) - (p + r) / 2, at(1, 0) - (q + s) / 2);
+    return over > 0.05;
+  }
+
   /** Contact shadow, plus the light pool of lamps and headlights. */
   private shade(o: Obj): void {
     const a = o.arch;
@@ -644,7 +667,8 @@ export class CityStage implements Stage {
       margin = 0.2 * fade;
     }
     // Vehicles come and go between level land and hills. When one batch is full the other has to do.
-    const bend = Math.max(hw, hd) + margin > 3 && !this.land.level(Math.floor(x / CH), Math.floor(z / CH));
+    const wide = Math.max(hw, hd) + margin;
+    const bend = wide > 1 && !this.land.level(Math.floor(x / CH), Math.floor(z / CH)) && (wide > 3 || this.creased(x, z, hw + margin, hd + margin, sin / n, cos / n));
     if (bend !== o.shadowSlot >= BENT) {
       const slot = (bend ? this.bent : this.decals).add(o);
       if (slot >= 0) {

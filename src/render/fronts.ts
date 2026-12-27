@@ -100,7 +100,7 @@ const FOLD = /* glsl */ `
   if (((part == 4 || part == 5) && shade != 1) || ((part == 7 || part == 8) && shade != 2)) transformed = vec3(0., 1., 0.);
   #ifdef USE_INSTANCING
   // Round on a narrow front as well.
-  if (part == 6 || part == 9) transformed.x = (transformed.x + .92) / length(instanceMatrix[0].xyz) - ${(W / 2).toFixed(1)};
+  if (part == 6 || part == 9) transformed.x = (transformed.x + .92) * length(instanceMatrix[1].xyz) / length(instanceMatrix[0].xyz) - ${(W / 2).toFixed(1)};
   #endif
 }
 `;
@@ -182,7 +182,8 @@ vMain = vec3(1.);
 vShade = color.r;
 vWide = ${W.toFixed(1)};
 #ifdef USE_INSTANCING
-  vWide *= length(instanceMatrix[0].xyz);
+  // Compared with the height, so letters and stripes keep their shape on a low front.
+  vWide *= length(instanceMatrix[0].xyz) / length(instanceMatrix[1].xyz);
 #endif
 #ifdef USE_INSTANCING_COLOR
   vMain = instanceColor.rgb;
@@ -232,7 +233,8 @@ export class Fronts {
   private readonly material = frontMaterial();
   private readonly shadow = frontShadow();
   private capacity = 256;
-  private readonly owners: { o: Obj; f: Front }[] = [];
+  /** `dusk` is how dark it is when it closes. */
+  private readonly owners: { o: Obj; f: Front; dusk: number }[] = [];
   private readonly slots = new Map<Obj, number[]>();
   private readonly extra: Record<'aLand' | 'aSee' | 'aTrade' | 'aSecond', InstancedBufferAttribute>;
   private dirty = false;
@@ -282,6 +284,8 @@ export class Fronts {
 
   add(o: Obj): void {
     const mine: number[] = [];
+    // Fixed here: a building that slides away does not change its hours.
+    const early = 0.35 + (((o.x * 7.3 + o.z * 3.1) % 1) + 1) * 0.2;
     for (const f of o.fronts) {
       if (this.owners.length === this.capacity) {
         const old = this.mesh;
@@ -296,7 +300,7 @@ export class Fronts {
         old.dispose();
       }
       mine.push(this.owners.length);
-      this.owners.push({ o, f });
+      this.owners.push({ o, f, dusk: TRADES[f.trade]!.late ? 2 : early });
     }
     this.slots.set(o, mine);
     this.write(o);
@@ -324,15 +328,16 @@ export class Fronts {
 
   /** Writes one front, seen from the building it belongs to. */
   private put(i: number): void {
-    const { o, f } = this.owners[i]!;
-    const { a, b, shade, late } = TRADES[f.trade]!;
+    const { o, f, dusk } = this.owners[i]!;
+    const { a, b, shade } = TRADES[f.trade]!;
     const bed = this.lay(o);
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const sx = (f.w * o.sx) / W;
     turn.set(bed.qx, bed.qy, bed.qz, bed.qw);
     const k = i * 16;
     spot.set(sx, 0, 0).applyQuaternion(turn).toArray(m, k);
-    spot.set(0, 1, 0).applyQuaternion(turn).toArray(m, k + 4);
+    // A low building has low floors: the sign stays under the first balcony.
+    spot.set(0, Math.min(1, o.sy), 0).applyQuaternion(turn).toArray(m, k + 4);
     spot.set(0, 0, 1).applyQuaternion(turn).toArray(m, k + 8);
     m[k + 3] = m[k + 7] = m[k + 11] = 0;
     spot.set(f.x * o.sx, 0, SHOPFRONTS[o.arch.key]!.z * o.sz).applyQuaternion(turn);
@@ -347,7 +352,7 @@ export class Fronts {
     // Its own width counts in the shader, that of the building is meant.
     const s = Math.max(o.sx, o.sz) / Math.max(sx, 1);
     this.extra.aSee.setXYZW(i, behind * s, over * s, hole * s, 100);
-    this.extra.aTrade.setXYZW(i, f.trade, f.trade * 3 + f.name, SHADES[shade], late ? 2 : 0.35 + (((o.x * 7.3 + o.z * 3.1) % 1) + 1) * 0.2);
+    this.extra.aTrade.setXYZW(i, f.trade, f.trade * 3 + f.name, SHADES[shade], dusk);
     colour.setHex(b).toArray(this.extra.aSecond.array as Float32Array, i * 3);
     colour.setHex(a).toArray(this.mesh.instanceColor!.array as Float32Array, i * 3);
     this.dirty = true;
