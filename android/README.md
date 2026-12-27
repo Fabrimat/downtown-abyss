@@ -21,6 +21,16 @@ The game is the web build, byte for byte. Everything about Android is in this fo
 
 *Look for a new version* in the settings always says that there is none. New versions come as a package.
 
+## Look at first
+
+The emulator in the workflow has an old web view. A phone with web view 140 or later draws the game up to the upper edge, around the camera, and that has not been tried anywhere yet:
+
+- Points, title and buttons stay clear of the camera, upright and sideways.
+- Dragging near the left and right edge moves the hole, and does not count as the back gesture.
+- Sound, vibration, and what happens after a call or with the screen off.
+
+At the first start Android explains once how to leave full screen.
+
 ## Measure
 
 Needs the frame times of pull request 19 in this branch.

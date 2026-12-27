@@ -65,13 +65,10 @@ jobs:
           retention-days: 1
 
   # An emulator shows whether it works. It has no graphics card, so it says nothing about speed.
-  # The older one has a web view from before version 140, where the page stays below the camera hole.
+  # Its web view is older than version 140, where the page stays below the camera hole. The images of Android 17
+  # have a newer one, but their display service crashes in the emulator (hasReadColorBufferDma).
   check:
     needs: package
-    strategy:
-      fail-fast: false
-      matrix:
-        android: ['36', '37.0', '37.2']
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -85,21 +82,18 @@ jobs:
         with:
           name: both-for-the-check
           path: apk
-      - name: Start an Android
+      - name: Start an Android 16
         env:
           ANDROID_AVD_HOME: ${{ runner.temp }}/avd
         run: |
           mkdir -p "$ANDROID_AVD_HOME"
           sudo chmod 666 /dev/kvm
           tools="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image='system-images;android-${{ matrix.android }};google_apis;x86_64'
+          image='system-images;android-36;google_apis;x86_64'
           yes | "$tools/sdkmanager" --install emulator platform-tools "$image" > /dev/null
           echo no | "$tools/avdmanager" create avd --name phone --package "$image" --device pixel_7
-          # The newer Android fills what a phone has by default.
-          echo 'disk.dataPartition.size=10G' >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
-          df -h /
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 ${{ matrix.android == '37.0' && '-feature -GLDirectMem' || matrix.android == '37.2' && '-feature -HasSharedSlotsHostMemoryAllocator' || '' }} > emulator.log 2>&1 &
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -no-metrics -gpu swiftshader_indirect -memory 4096 -cores 4 > emulator.log 2>&1 &
           sleep 10
           kill -0 $!
           timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
@@ -112,7 +106,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: pictures-${{ matrix.android }}
+          name: pictures
           path: pictures
           retention-days: 7
           if-no-files-found: ignore
