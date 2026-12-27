@@ -1,6 +1,6 @@
 /**
  * A vehicle moves sideways only by steering. Follows every vehicle through several cities, calm, with a hole that
- * drives about, with all sirens out and with the Department behind it. SEEDS and SECONDS make the runs longer,
+ * drives about, with all sirens out, with the Department behind it and with road blocks in front of many. SEEDS and SECONDS make the runs longer,
  * TELL=1 prints the tables, RUNS=calm,sirens picks some of the runs.
  */
 import { describe, expect, test } from 'vitest';
@@ -9,8 +9,10 @@ import { Game } from '../src/sim/game';
 import { Cutter } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
+import { ride } from '../src/sim/plan/streets';
 import { chassis, roll, settle, tilt, trail, Turnabout, veer, type Pose } from '../src/sim/steering';
 import type { Car, TrafficEnv } from '../src/sim/traffic';
+import { State, type Obj } from '../src/sim/world';
 import { Watch, report, tally } from './overlaps';
 import { empty } from './places';
 import { play, slides, Slips, table, type Run } from './slides';
@@ -19,20 +21,27 @@ const DT = 1 / 30;
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [7, 11, 21];
 const SECONDS = Number(process.env['SECONDS'] ?? 60);
 const TELL = Number(process.env['TELL'] ?? 0);
-const RUNS = (process.env['RUNS']?.split(',') as Run[] | undefined) ?? (['calm', 'driving', 'sirens', 'chase'] as const);
+const RUNS = (process.env['RUNS']?.split(',') as Run[] | undefined) ?? (['calm', 'driving', 'sirens', 'chase', 'blocks'] as const);
 
 describe('vehicles move sideways only by steering', () => {
   test.each(RUNS)('%s', { timeout: 3_600_000 }, (run) => {
     const out = slides();
     const hits = tally();
-    for (const seed of SEEDS) play(run, seed, SECONDS, DT, (game) => [new Slips(game, out), ...(TELL ? [new Watch(game, hits)] : [])]);
+    // Turning round is rare elsewhere, so this run sees more cities.
+    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 14, 77]) : SEEDS;
+    for (const seed of seeds) play(run, seed, SECONDS, DT, (game) => [new Slips(game, out), ...(TELL ? [new Watch(game, hits)] : [])]);
     if (TELL) console.log(`${table(run, out)}\n${report(run, hits)}`);
     expect(out.kinds.size).toBeGreaterThan(4);
+    expect(out.jumps).toEqual([]);
+    // Nobody stands across the road for long.
+    expect(out.slowest, table(run, out)).toBeLessThan(45);
+    if (run === 'blocks') for (const key of ['car', 'sedan', 'taxi', 'van']) expect(out.turns.get(key) ?? 0, `${key}\n${table(run, out)}`).toBeGreaterThan(1);
     for (const [what, r] of [...out.kinds, ...out.causes]) {
       // Whoever is hit may slide.
       if (what === 'accident') continue;
       const tell = `${what}, ${r.note}\n${table(run, out)}`;
       expect(r.above / r.time, tell).toBeLessThan(0.001);
+      expect(r.worst, tell).toBeLessThan(0.05);
       expect(r.standing, tell).toBeLessThan(0.02);
       // One or two steps may be a hair off where a bend begins.
       expect(r.back, `against its nose: ${tell}`).toBeLessThan(0.1);
@@ -205,12 +214,22 @@ describe('turning round', () => {
 
   /** Somebody alone on an open stretch of road. */
   function alone(key: ArchKey, kind: string): { game: Game; c: Car; env: TrafficEnv } {
+    // These are seldom there, so one of them takes the place of a van.
+    const rare = key === 'truck' || key === 'foodtruck';
     for (let seed = 1; seed < 20; seed++) {
       const game = new Game({ seed, relaxed: true });
       game.prepare();
       const { traffic } = game;
-      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[key] && k.line.kind === kind && k.s > 20 && k.s < k.line.length - 32);
+      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'van' : key] && k.line.kind === kind && k.s > 20 && k.s < k.line.length - 32);
       if (!c) continue;
+      if (rare) {
+        const { x, z } = c.obj;
+        game.world.destroy(c.obj);
+        c.obj = game.world.spawn(ARCH[key], x, z, c.yaw, 1, 1, 1, 0xffffff, State.Driven);
+        c.len = ARCH[key].d;
+        c.wide = ARCH[key].w;
+        traffic.settleIn(c);
+      }
       for (const o of traffic.cars) {
         if (o === c || !o.active) continue;
         game.world.destroy(o.obj);
@@ -229,6 +248,8 @@ describe('turning round', () => {
     ['taxi', 'street'],
     ['car', 'link'],
     ['van', 'link'],
+    ['foodtruck', 'link'],
+    ['truck', 'link'],
   ] as const)('a %s on a %s in front of the hole ends up in the opposite lane, and never drives against its nose', (key, kind) => {
     const { game, c, env } = alone(key, kind);
     const { line, dir } = c;
@@ -251,6 +272,137 @@ describe('turning round', () => {
     const r = out.kinds.get(key)!;
     expect(r.back).toBe(0);
     expect(r.above).toBe(0);
+  });
+
+  /** Drives a car halfway round in front of the hole, and takes the hole away again. */
+  function halfway(key: ArchKey, kind: string): { game: Game; c: Car; env: TrafficEnv } {
+    const { game, c, env } = alone(key, kind);
+    const [ux, uz] = [c.box.fx, c.box.fz];
+    for (let t = 0; t < 60 && !(c.swing > 0 && c.box.fx * ux + c.box.fz * uz < 0.5); t += DT) game.traffic.update(DT, env);
+    expect(c.swing).toBeGreaterThan(0);
+    return { game, c, env: { ...env, x: env.x + 400, range: 900 } };
+  }
+
+  /** Something that lies in front of its bumper, or behind it, as close as that. */
+  function drop(game: Game, c: Car, what: ArchKey, end: 1 | -1, apart = 0.5): Obj {
+    const { box } = c;
+    const d = (box.hd + ARCH[what].w / 2 + apart) * end;
+    const o = game.world.spawn(ARCH[what], box.x + box.fx * d, box.z + box.fz * d, c.yaw + Math.PI / 2, 1, 1, 1, 0xffffff, State.Still);
+    game.world.abandon(o);
+    return o;
+  }
+
+  test.each([
+    ['car', 'street', 'log', 20],
+    ['taxi', 'street', 'haystack', 20],
+    ['van', 'link', 'van', 20],
+    ['car', 'street', 'truck', 40],
+    ['car', 'link', 'truck', 40],
+    ['van', 'link', 'truck', 40],
+  ] as const)('a %s halfway round on a %s gets out between two of %s within %i seconds', (key, kind, what, most) => {
+    const { game, c, env } = halfway(key, kind);
+    // From 0.9 on drivers see it at all, and below 2.4 they soon push it aside.
+    expect(ARCH[what].need).toBeGreaterThan(0.9);
+    expect(ARCH[what].need < 2.4).toBe(most === 20);
+    drop(game, c, what, 1);
+    drop(game, c, what, -1);
+    const out = slides();
+    const slips = new Slips(game, out);
+    const changes: number[] = [];
+    let { gear } = c;
+    let t = 0;
+    for (; t < 90 && c.active && c.swing > 0; t += DT) {
+      game.traffic.update(DT, env);
+      game.bodies.step(DT, { x: 1e6, z: 1e6, r: 0.1, vx: 0, vz: 0 }, 1);
+      slips.look(DT);
+      if (c.gear !== gear && c.swing > 0) changes.push(t);
+      ({ gear } = c);
+    }
+    expect(t, 'it stands across the road').toBeLessThan(most);
+    expect(c.active, 'nothing here is worth a wreck').toBe(true);
+    for (let k = 1; k < changes.length; k++) expect(changes[k]! - changes[k - 1]!, 'the white lights flicker').toBeGreaterThan(0.9);
+    // And on it goes.
+    const { x, z } = c.obj;
+    for (let k = 0; k < 8 / DT; k++) game.traffic.update(DT, env);
+    expect(Math.hypot(c.obj.x - x, c.obj.z - z)).toBeGreaterThan(5);
+    expect(out.kinds.get(key)?.back ?? 0).toBe(0);
+  });
+
+  test('somebody who cannot get out at all is given up and becomes a wreck', () => {
+    const { game, c, env } = halfway('car', 'street');
+    // Nothing here can be pushed aside.
+    game.traffic.shove = () => undefined;
+    const { obj } = c;
+    drop(game, c, 'truck', 1);
+    drop(game, c, 'truck', -1);
+    let t = 0;
+    for (; t < 90 && c.active; t += DT) game.traffic.update(DT, env);
+    expect(t).toBeLessThan(40);
+    expect(game.world.strays).toContain(obj);
+    expect(obj.state).toBe(State.Still);
+  });
+
+  test('a siren turns round in front of a road block, like everybody else', () => {
+    const { game, c, env } = alone('sedan', 'street');
+    const { dir } = c;
+    c.duty = { x: c.obj.x + c.box.fx * 300, z: c.obj.z + c.box.fz * 300, near: 5, there: false };
+    const [x, z, fx, fz] = ride(c.line, c.dir, c.s + 16, 0);
+    game.world.abandon(game.world.spawn(ARCH.containers, x, z, Math.atan2(fx, fz), 1.2, 1, 1, 0xffffff, State.Still));
+    const away = { ...env, x: env.x + 400, range: 900 };
+    let t = 0;
+    for (; t < 60 && c.swing === 0; t += DT) game.traffic.update(DT, away);
+    expect(t).toBeLessThan(20);
+    for (; t < 60 && c.swing > 0; t += DT) game.traffic.update(DT, away);
+    expect(c.active).toBe(true);
+    expect(c.dir).toBe(-dir);
+  });
+
+  test('nobody keeps the white lights on while standing after a crash', () => {
+    const { game, c, env } = alone('car', 'street');
+    const away = { ...env, x: env.x + 400, range: 900 };
+    c.retreat = 4;
+    for (let k = 0; k < 10; k++) game.traffic.update(DT, away);
+    expect(c.gear).toBe(-1);
+    c.crash = 8;
+    for (let k = 0; k < 100; k++) {
+      game.traffic.update(DT, away);
+      expect(c.gear).toBe(1);
+    }
+    // Once it moves again it goes on with what it was doing.
+    for (let t = 0; t < 6 && c.gear > 0; t += DT) game.traffic.update(DT, away);
+    expect(c.gear).toBe(-1);
+  });
+
+  test('a car that is used again keeps nothing of the one before', () => {
+    const { game, c } = alone('car', 'street');
+    c.out = -3;
+    c.lost = c.jammed = c.past = 9;
+    game.traffic.release(c);
+    game.world.destroy(c.obj);
+    for (const o of game.traffic.cars) if (o !== c) o.active = true;
+    game.range = 120;
+    const env = { x: game.hole.x, z: game.hole.z, r: 1, time: 0, range: 120, tick: 0, railClosed: () => false };
+    for (let k = 0; k < 400 && !c.active; k++) game.traffic.spawn(env, 0.1);
+    expect(c.active).toBe(true);
+    expect(c.out).toBe(c.pull);
+    expect([c.lost, c.jammed, c.past]).toEqual([0, 0, 0]);
+  });
+
+  test.each([0.2, 1, 2, 3, 4, 5, 6])('whoever is stopped after %f m of its way round changes gear once, not at every step', (metres) => {
+    const about = new Turnabout();
+    const c = chassis(4.2);
+    about.start(pose(-1.8, 0), pose(0, 0), 3.6, 1.8, 1.9, 4.2, c, 0);
+    for (let k = 0; k < metres * 50; k++) about.step(0.02);
+    about.shift();
+    let since = 0;
+    for (let k = 0; k < 2000 && !about.done; k++) {
+      const { gear } = about;
+      since += about.step(0.02);
+      if (about.gear === gear) continue;
+      expect(since).toBeGreaterThan(0.5);
+      since = 0;
+    }
+    expect(about.done).toBe(true);
   });
 
   test.each(['van', 'truck'] as const)('a %s waits where the street is too narrow for it to turn', (key) => {

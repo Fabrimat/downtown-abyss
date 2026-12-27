@@ -144,6 +144,8 @@ export function banked(v: number, turning: number): number {
 const VERGE = 0.6;
 /** More moves than this, and there is no room to turn round. */
 const MOVES = 3;
+/** Metres that each move has at least, however narrow it is: whoever is stopped somewhere on the way needs more of them. */
+const SHUNT = 0.6;
 
 /** Turning round in a road, to the left, into the lane on the other side. */
 export class Turnabout implements Pose {
@@ -160,6 +162,8 @@ export class Turnabout implements Pose {
   slope = 0;
   /** Metres that it still backs up in its lane, to have room in front of it. */
   private back = 0;
+  /** Metres since it last changed gear. */
+  private since = 0;
   // The middle of the road, its direction when it started, and half of the width it may use.
   private mx = 0;
   private mz = 0;
@@ -190,6 +194,7 @@ export class Turnabout implements Pose {
     this.back = back;
     this.gear = back > 0 ? -1 : 1;
     this.moves = 1;
+    this.since = SHUNT;
     this.done = false;
   }
 
@@ -207,6 +212,7 @@ export class Turnabout implements Pose {
     this.back = 0;
     this.gear = this.gear > 0 ? -1 : 1;
     this.moves++;
+    this.since = 0;
   }
 
   /** Drives some way. Stops where it changes gear, and returns the metres it has really driven. */
@@ -225,6 +231,8 @@ export class Turnabout implements Pose {
     }
     // Forward with the wheels to the left, back with the wheels to the right: the nose always goes round the same way.
     roll(this, body, ds * this.gear, -body.curve * this.gear);
+    this.since += ds;
+    const enough = this.since >= SHUNT;
     const along = this.fx * this.ux + this.fz * this.uz;
     const right = -this.fx * this.uz + this.fz * this.ux;
     const y = -(this.x - this.mx) * this.uz + (this.z - this.mz) * this.ux;
@@ -239,9 +247,9 @@ export class Turnabout implements Pose {
         this.slope = over / ahead;
       }
       // Not while it still points along the old direction: it is only on its way out of its lane.
-      else if (right < 0 && y + this.hd * right - side < -this.half) this.shift();
+      else if (enough && right < 0 && y + this.hd * right - side < -this.half) this.shift();
       // Back until the edge of the road, or until the rest of the curve leads into the lane.
-    } else if (y - this.hd * right + side > this.half || (along < 0 && right > along * SLANT) || y - body.rear * right - (1 + along) / body.curve > -this.lane) this.shift();
+    } else if (enough && (y - this.hd * right + side > this.half || (along < 0 && right > along * SLANT) || y - body.rear * right - (1 + along) / body.curve > -this.lane)) this.shift();
     return ds;
   }
 }

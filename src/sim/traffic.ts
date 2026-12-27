@@ -66,6 +66,19 @@ const MARGIN = 0.1;
 /** Metres per second while turning round, and metres that stay free in front of the bumper there. */
 const SWING = 2.2;
 const CLOSE = 0.3;
+/** Seconds to change gear, and seconds in front of something there before it tries the other direction. */
+const SHIFT = 0.4;
+const JAMMED = 2.5;
+/** Seconds in front of something in the way until a driver pushes it aside: small, with a need below LIGHT, large, and large while standing across the road. */
+const LIGHT = 2.4;
+const NUDGE = 3.5;
+const HEAVE = 12;
+const ACROSS = 6;
+/** And seconds until a siren turns round in front of something large. */
+const HASTE = 2.5;
+/** Seconds that somebody may stand while turning round, all in all, and moves. After that the car is given up. */
+const LOST = 20;
+const SHUNTS = 14;
 /** Metres that it may back up first, to have room in front of it. */
 const BACK = [0, 1, 2, 3.5, 5] as const;
 /** Metres between the rim of the hole and the wheels of somebody who turns round there. */
@@ -209,12 +222,14 @@ export class Car {
   aside = false;
   gave = 0;
   deaf = 0;
-  /** Turning round in the road: 1 while it does, else 0. The way round, and seconds that it could not go on. */
+  /** Turning round in the road: 1 while it does, else 0. The way round, seconds that it could not go on, below 0 while it changes gear, and all of them so far. */
   swing = 0;
   readonly about = new Turnabout();
   jammed = 0;
-  /** Seconds until the driver looks for room to turn round again. */
+  lost = 0;
+  /** Seconds until the driver looks for room to turn round again, and a siren for another way past somebody. */
   mull = 0;
+  peer = 0;
   /** Seconds spent behind people, and behind things that lie in the road. */
   held = 0;
   blocked = 0;
@@ -477,8 +492,8 @@ export class Traffic {
     c.leg = leg;
     c.blind = c.quick = false;
     c.doors = c.crash = c.spared = c.bank = 0;
-    c.swing = c.mull = c.held = c.blocked = c.faced = c.shock = c.honk = 0;
-    c.pull = c.traced = keep(c, line, lane);
+    c.swing = c.jammed = c.lost = c.mull = c.peer = c.past = c.held = c.blocked = c.faced = c.shock = c.honk = 0;
+    c.pull = c.traced = c.out = keep(c, line, lane);
     c.yaw = Math.atan2(dx, dz);
     c.gear = 1;
     c.body = chassis(len);
@@ -851,12 +866,15 @@ export class Traffic {
       c.crash -= dt;
       c.v = 0;
       c.aside = false;
+      // It stands, whatever it was doing.
+      c.gear = 1;
       if (c.crash > 0) return;
       c.crash = 0;
       c.spared = 9;
       c.stuck = 0;
     }
     c.mull -= dt;
+    c.peer -= dt;
     if (c.swing > 0) {
       this.revolve(c, dt, env);
       return;
@@ -958,7 +976,7 @@ export class Traffic {
     } else if (c.v > 1) c.faced = 0;
 
     let seen = this.sight(c);
-    if (rush && Math.min(seen, queue) < 1 && c.v < 0.3 && c.turn < 0 && !c.over && c.mull <= 0) seen = this.weave(c, seen);
+    if (rush && Math.min(seen, queue) < 1 && c.v < 0.3 && c.turn < 0 && !c.over && c.peer <= 0) seen = this.weave(c, seen);
     c.stuck = seen < 0.3 && c.v < 0.1 ? c.stuck + dt : 0;
     const foe = c.foe as Car | null;
     // Nose to nose, or left on the wrong side of the road when its work was done: back, and round into its lane.
@@ -1217,20 +1235,29 @@ export class Traffic {
 
   /** Room in front of the car before whatever it sees. Something that fell on the road does not move by itself, so the driver has to do something about it. */
   private avoid(c: Car, dt: number, env: TrafficEnv, fx: number, fz: number, gap: number): number {
+    if (!this.nudge(c, dt, fx, fz, gap)) return gap;
+    // A siren has looked for a way past it already. What is small it pushes aside sooner than it could turn.
+    const enough = !c.rushing ? 5 : this.what!.obj.need < LIGHT ? Infinity : HASTE;
+    return c.blocked > enough && this.turnRound(c, env) ? Infinity : gap;
+  }
+
+  /** Waits in front of something that lies in the way, and pushes it aside in the end. The car drives towards (fx, fz). Is there anything? */
+  private nudge(c: Car, dt: number, fx: number, fz: number, gap: number): boolean {
     const what = this.what?.obj;
     if (!what || what.state !== State.Still || gap > 1.5) {
-      c.blocked = Math.max(0, c.blocked - dt);
-      return gap;
+      // A siren backs up in front of it and comes again, and that is still the same thing.
+      c.blocked = Math.max(0, c.blocked - (c.rushing ? dt / 4 : dt));
+      return false;
     }
     if (c.v < 0.4) c.blocked += dt;
     if (c.blocked > 1.5 && c.blocked - dt <= 1.5) this.beep(c);
     // Small things soon, large ones only when there is no other way out.
-    if (c.blocked > (what.need < 2.4 ? 3.5 : 12)) {
-      const s = this.rightOf(c, what) ? 1 : -1;
-      this.shove(what, fx * 3 - fz * s * 5, fz * 3 + fx * s * 5);
-      c.blocked = 0;
-    } else if (c.blocked > 5 && this.turnRound(c, env)) return Infinity;
-    return gap;
+    if (c.blocked <= (what.need < LIGHT ? NUDGE : c.swing > 0 ? ACROSS : HEAVE)) return true;
+    // Whoever turns round to the left needs its left side, and in reverse the other one.
+    const s = c.swing > 0 || this.rightOf(c, what) ? 1 : -1;
+    this.shove(what, fx * 3 - fz * s * 5, fz * 3 + fx * s * 5);
+    c.blocked = 0;
+    return true;
   }
 
   /** Is the kerb the closer way out for something in the lane? */
@@ -1270,7 +1297,7 @@ export class Traffic {
       c.s = s;
       c.next = null;
       c.swing = 1;
-      c.v = c.jammed = 0;
+      c.v = c.jammed = c.lost = 0;
       c.gear = c.about.gear;
       c.pass = c.over = false;
       c.pull = c.side = keep(c, line, c.lane);
@@ -1316,6 +1343,7 @@ export class Traffic {
     let cap = around.gear === about.gear ? SWING : Math.min(SWING, 0.25 + Math.sqrt(2 * 2 * left));
     this.expect(c);
     let gap = this.sight(c);
+    this.nudge(c, dt, c.box.fx * gear, c.box.fz * gear, gap);
     b.hw = c.box.hw;
     b.hd = c.box.hd;
     this.reach(1, b);
@@ -1324,17 +1352,26 @@ export class Traffic {
     c.shock = Math.max(0, c.shock - dt);
     gap = Math.min(gap, this.yieldTo(c, dt, c.box.fx * gear, c.box.fz * gear));
     if (c.held > PATIENCE) gap = Math.max(gap, 0.3);
-    if (gap <= 0.05 || c.shock > 0) cap = 0;
+    if (gap <= 0.05 || c.shock > 0 || c.jammed < 0) cap = 0;
     else cap = Math.min(cap, Math.sqrt(2 * 4 * gap));
     c.v = cap < c.v ? Math.max(cap, c.v - BRAKE * dt) : Math.min(cap, c.v + 2.5 * dt);
-    c.jammed = c.v < 0.05 ? c.jammed + dt : 0;
-    if (c.jammed > 2.5) {
-      // Somebody has come too close since it looked. There is more room on the other side.
-      about.shift();
-      c.jammed = 0;
+    if (c.v < 0.05) {
+      c.jammed += dt;
+      c.lost += dt;
+    } else c.jammed = 0;
+    if (c.lost > LOST || about.moves > SHUNTS) {
+      // No way out in either direction. It stays there until somebody pushes it aside, or something eats it.
+      this.release(c);
+      this.world.abandon(c.obj);
+      return;
     }
+    // Somebody has come too close since it looked. There is more room on the other side.
+    if (c.jammed > JAMMED) about.shift();
     about.step(c.v * dt);
-    if (about.gear !== gear) c.v = 0;
+    if (about.gear !== gear) {
+      c.v = 0;
+      c.jammed = -SHIFT;
+    }
     this.pose(c, about.x, about.z, about.fx, about.fz, dt);
     this.moor(c);
     if (!about.done) return;
@@ -1453,7 +1490,7 @@ export class Traffic {
   private weave(c: Car, seen: number): number {
     const was = c.aim;
     let best = Number.isFinite(seen) ? Math.max(seen, 0.3) : 0.3;
-    c.mull = 0.5;
+    c.peer = 0.5;
     c.dodge = 0;
     for (const by of PAST) {
       // Rather where it wanted to go anyway.
