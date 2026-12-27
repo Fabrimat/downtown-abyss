@@ -40,11 +40,10 @@ const LOOK = 0.5;
 /** Seconds in front of an obstacle until they look for a way around it, and until they get off. */
 const AROUND = 2.5;
 const ENOUGH = 14;
-/** Metres in front of the hole where they want to stand, and where it is too late for some of them. */
+/** Metres in front of the hole where they want to stand. */
 const BRINK = 2.4;
-const LATE = 5;
-/** Seconds that somebody stares into it before they let go of everything. */
-const NERVE = 0.5;
+/** Seconds that somebody stares into it before they get off and run. */
+const NERVE = 0.8;
 /** Metres between two of a group, from middle to middle. */
 const WHEEL = 2.7;
 
@@ -158,10 +157,10 @@ export class Cycles {
   }
 
   /** It is no longer ridden. Whoever sat on it comes off with this speed. */
-  release(c: Cycle, vx = c.vx, vz = c.vz): void {
+  release(c: Cycle, vx = c.vx, vz = c.vz, calm = false): void {
     c.active = false;
     c.pass = c.over = false;
-    this.traffic.saddles.spill(c.obj, vx, vz);
+    this.traffic.saddles.spill(c.obj, vx, vz, calm);
   }
 
   /** Falls over, to the side of the kerb: one leans away from the traffic. */
@@ -336,17 +335,19 @@ export class Cycles {
       if (!o.active || !o.next || o.ahead !== c.ahead) continue;
       const inside = o.turn >= 0 || o.over;
       if (!inside) {
-        const { waited } = c;
+        const { ceded } = c;
         // Next to it, and about to go straight on. Or it has stood there for much longer.
-        const beside = o.line === c.line && o.dir === c.dir && o.pass && waited < PATIENCE && o.line.length - this.traffic.clear(o.line, o.dir, true) - o.s < BESIDE;
+        const beside = o.line === c.line && o.dir === c.dir && o.pass && ceded < PATIENCE && o.line.length - this.traffic.clear(o.line, o.dir, true) - o.s < BESIDE;
         // Only when nothing else keeps it there, and not for ever: whoever is in the junction may be waiting for this car.
         const first = o.ready && o.waited > PATIENCE && o.waited < PATIENCE * 4;
         if (!beside && !first) continue;
       }
       const done = inside && o.turn > 0 ? Math.min(POINTS - 1, Math.floor((o.turn / o.turnLen) * (POINTS - 1))) : 0;
       const b = this.probe;
-      b.hw = o.box.hw + APART;
-      b.hd = o.box.hd + APART;
+      // Side by side out of the same road they need no more than what they take.
+      const apart = o.line === c.line && o.dir === c.dir ? 0 : APART;
+      b.hw = o.box.hw + apart;
+      b.hd = o.box.hd + apart;
       for (let k = done; k < POINTS; k++) {
         trail(o.path, k / (POINTS - 1), b);
         if (this.traffic.leads(c, b)) return true;
@@ -424,7 +425,8 @@ export class Cycles {
       gap = Math.max(0, free);
       // Whoever is stuck there makes this one impatient as well, or a queue would leave one by one.
       jam = same && q.stuck > 0;
-      waits = !jam;
+      // In the middle of a junction nobody waits for ever, or everybody else would.
+      waits = !jam && c.turn < 0;
     }
     const block = this.look(c);
     if (block < gap) {
@@ -438,13 +440,14 @@ export class Cycles {
     const to = hx * box.fx + hz * box.fz;
     if (to > 0 && Math.abs(hx * box.fz - hz * box.fx) < env.r + 1.2) {
       const d = to - env.r - box.hd;
-      if (d < LATE && c.clumsy && c.v > 2.5) return this.topple(c);
+      // Too close to stop: some would rather fall than ride into it.
+      if (c.clumsy && c.v > 2.5 && d < (c.v * c.v) / (2 * HARD)) return this.topple(c);
       if (d < 16 && d - BRINK < gap) {
         gap = Math.max(0, d - BRINK);
         waits = true;
       }
       if (d < BRINK + 1.5 && c.v < 0.3) c.faced += dt;
-      if (c.faced > NERVE) return this.topple(c);
+      if (c.faced > NERVE) return this.alight(c, false);
     } else {
       c.faced = 0;
       // Away from it as fast as the legs can.
@@ -458,7 +461,7 @@ export class Cycles {
     c.stuck = c.v < 0.1 && !waits ? c.stuck + (queue ? dt / 2.5 : dt) : Math.max(0, c.stuck - dt * 2);
     if (c.stuck > AROUND && this.behind && traffic.clearAway(this.behind, c.yaw)) c.stuck = 0;
     if (c.stuck > AROUND && c.dodging <= 0 && c.turn < 0) this.evade(c);
-    if (c.stuck > ENOUGH) return this.dismount(c);
+    if (c.stuck > ENOUGH) return this.alight(c, true);
 
     const move = c.v * dt;
     if (c.turn >= 0) c.turn += move;
@@ -553,9 +556,9 @@ export class Cycles {
     }
   }
 
-  /** Enough of this. The bicycle is pushed onto the kerb and left there. */
-  private dismount(c: Cycle): void {
-    this.release(c, 0, 0);
+  /** Gets off on purpose, in a hurry or because it has been enough. The bicycle goes to the kerb, away from them and out of the way. */
+  private alight(c: Cycle, calm: boolean): void {
+    this.release(c, 0, 0, calm);
     this.traffic.shove(c.obj, -Math.cos(c.yaw) * 2.4, Math.sin(c.yaw) * 2.4);
   }
 

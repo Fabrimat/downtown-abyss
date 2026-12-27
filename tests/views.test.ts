@@ -162,13 +162,18 @@ describe('putting things into the city', () => {
 
   it('sends what was asked for, or nobody', () => {
     const search = new Search(() => 0);
-    const [x, z] = search.next(g.world, 'busstop', 0, 0)!;
-    const there = new Game({ seed: 7, x, z });
-    there.prepare();
+    // At one stop alone the bus of that line may be there already, and then no other one comes.
+    const stops = Array.from({ length: 4 }, () => {
+      const [x, z] = search.next(g.world, 'busstop', 0, 0)!;
+      const there = new Game({ seed: 7, x, z });
+      there.prepare();
+      return there;
+    });
     let buses = 0;
-    for (const at of [g, there])
-      for (const k of GOING.road)
-        for (let n = 0; n < 4; n++) {
+    for (const at of [g, ...stops])
+      // The bus first: of every line there is only one close by, and it needs a free place on its own way.
+      for (const k of [...GOING.road].sort((a, b) => Number(b === 'bus') - Number(a === 'bus')))
+        for (let n = 0; n < (k === 'bus' ? 12 : 4); n++) {
           const cars = at.traffic.cars.filter((c) => c.active).length;
           const o = send(at, 'road', k);
           if (o) expect(o.arch.key).toBe(k);
