@@ -8,7 +8,7 @@ import { hash } from '../src/core/rng';
 import { BONE } from '../src/render/gait';
 import { COLOURS, DYE, LEFT, PIECES, STEP, Shape, body, make, pieces, type Colour, type Slot, type Wear } from '../src/render/tailor';
 import { EXPRESSIONS, cap, dress, dressApart, suit, type Climate, type Look, type Mane } from '../src/render/wardrobe';
-import { AIDS, Act, CHAIRED, FREE, ROLES, ROUGH, WHEELS, type Role } from '../src/sim/folk';
+import { AIDS, Act, CHAIRED, ELDERS, FREE, ROLES, ROUGH, WHEELS, type Aid, type Role } from '../src/sim/folk';
 import { AREAS } from '../src/sim/plan/face';
 import { ROWS, born, census, covered, doing, groups, hairKind, hatted, maneKind, mixing, share, shade, tone, type Census, type Soul } from './census';
 
@@ -23,7 +23,7 @@ const SHARE: readonly (readonly [string, number, (s: Soul) => boolean, ((s: Soul
   ['light skin', 1 / 3, (s) => shade(s.look) === 'light'],
   ['medium skin', 1 / 3, (s) => shade(s.look) === 'medium'],
   ['deep skin', 1 / 3, (s) => shade(s.look) === 'deep'],
-  // The years take hair away, and there are more old people in some places than in others.
+  // The years take hair away, and there are more old people where people walk with a stick.
   ['curly, coiled or braided hair', 0.537, (s) => ['curly', 'coiled', 'braided'].includes(hairKind(s.look)), (s) => !covered(s.look) && s.look.age !== 'old'],
   ['covered head', 0.1, (s) => covered(s.look)],
   ['broad body', 0.2, (s) => s.look.girth > 1.15, grown],
@@ -107,15 +107,15 @@ describe('who is out there', () => {
     expect(old).toBeLessThan(0.27);
   }, 60_000);
 
-  test('age: grey hair at every job, children at none', () => {
+  test('age: as much grey hair at every job, children at none', () => {
     for (const role of ROLES) {
       const souls = team(role);
       const old = share(souls, (s) => s.look.age === 'old');
       const child = share(souls, (s) => s.look.age === 'child');
       if (role === 'pupil') expect(child).toBe(1);
       else {
-        expect(old, role).toBeGreaterThan(0.07);
-        expect(old, role).toBeLessThan(0.24);
+        const grey = ELDERS * (1 - child);
+        expect(Math.abs(old - grey), role).toBeLessThan(slack(grey, MANY));
         if (FREE.has(role)) expect(Math.abs(child - 0.15), role).toBeLessThan(slack(0.15, MANY));
         else expect(child, role).toBe(0);
       }
@@ -140,6 +140,18 @@ describe('who is out there', () => {
     expect(ROLES.filter((r) => !WHEELS.has(r))).toEqual(['builder', 'farmer', 'cleaner']);
     for (const place of ROUGH) expect(wheels('casual', Act.Rest, true, place)).toBe(0);
     expect(wheels('casual', Act.Free, false, 'suburbs', true)).toBe(0);
+  }, 60_000);
+
+  test('people in wheelchairs wear skirts, dresses and robes as often as others', () => {
+    for (const climate of CLIMATES) {
+      const skirts = (aid: Aid): number => {
+        const souls = Array.from({ length: MANY }, (_, k) => suit(dress(hash(k, 9), 'casual', aid), climate));
+        return souls.filter((l) => l.skirt && ['mini', 'knee', 'long', 'coat', 'tunic'].includes(l.skirt)).length / MANY;
+      };
+      const others = skirts('none');
+      expect(others).toBeGreaterThan(0.15);
+      expect(Math.abs(skirts('wheelchair') - others), climate).toBeLessThan(0.02);
+    }
   }, 60_000);
 
   test('couples and groups are any mix', () => {
@@ -344,7 +356,7 @@ describe('hair and hats', () => {
     expect(bad).toEqual([]);
   });
 
-  test('hair below a hat fits into the place of the left hand, and the whole figure costs no more than before', () => {
+  test('hair below a hat fits into the place of the left hand, and the whole figure stays within its budget', () => {
     for (const far of [false, true]) {
       const most = (slot: Slot): number => Math.max(...pieces(slot).map(([, p]) => make(p, far).triangles));
       const room = far ? most('item') : LEFT;

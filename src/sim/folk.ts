@@ -111,8 +111,8 @@ const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'p
 const CALM: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart']);
 /** Nobody is at work here: children too, and those who have all the time in the world. */
 export const FREE: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist']);
-/** How many of those with a job or in sport have grey hair. The fewest where bodies wear out first. */
-const GREY: Readonly<Partial<Record<Role, number>>> = { office: 0.14, farmer: 0.2, fisher: 0.2, nurse: 0.12, police: 0.09, sport: 0.14, cleaner: 0.16, courier: 0.1, builder: 0.08 };
+/** Old people among all grown-ups, the same at every job and without one. */
+export const ELDERS = 0.22;
 /**
  * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
  * fields. A broom takes both hands, and whoever sits on a bench has left the chair.
@@ -126,15 +126,16 @@ export const STEEP = 0.1;
 /** What can be held on a lap. Bags and cases would hang into the wheels. */
 const LAP: ReadonlySet<Held> = new Set<Held>(['phone', 'call', 'film', 'coffee', 'newspaper', 'flowers', 'balloon', 'icecream', 'camera', 'parcel', 'rod']);
 
-/** The same number is always as old. Jobs are for grown-ups, and some of them are close to their pension. */
+/** The same number is always as old. Jobs are for grown-ups of any age. */
 export function ageOf(seed: number, role: Role, aid: Aid): Age {
   if (role === 'pupil') return 'child';
   const roll = new Rng(hash(seed, 7)).next();
   // Not everybody who needs a stick is old, and some grandparents push the pram.
   if (aid === 'stick') return roll < 0.25 ? 'adult' : 'old';
   if (aid === 'pram') return roll > 0.9 ? 'old' : 'adult';
-  if (FREE.has(role) && roll < 0.15) return aid === 'dog' ? 'adult' : 'child';
-  return roll > 1 - (GREY[role] ?? 0.22) ? 'old' : 'adult';
+  const young = FREE.has(role) ? 0.15 : 0;
+  if (roll < young) return aid === 'dog' ? 'adult' : 'child';
+  return roll > 1 - ELDERS * (1 - young) ? 'old' : 'adult';
 }
 
 const CARRIES: Readonly<Partial<Record<Role, readonly Held[]>>> = {

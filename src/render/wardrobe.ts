@@ -377,10 +377,8 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     // The cloth lies where the hood would be.
     if (look.load === 'hood') look.load = null;
   }
-  // Both sit on the same lap.
-  if (aid === 'wheelchair' && look.skirt !== 'jacket' && look.skirt !== 'tunic') look.skirt = null;
+  // The back of the chair is where a bag would hang.
   if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes') look.load = null;
-  if (aid === 'wheelchair' && look.dyes[DYE.thigh] === skin) legs(cloth(TROUSERS));
   if (aid === 'dog') look.gait = 'walk';
   return look;
 
@@ -446,7 +444,6 @@ export function suit(look: Look, climate: Climate): Look {
   const skin = dyes[DYE.skin]!;
   const out: Look = { ...look, dyes };
   const job = UNIFORM.has(role);
-  const seated = look.aid === 'wheelchair';
   if (climate === 'hot') {
     if (job || look.cover === 'scarf') return out;
     // Coats stay at home, and sleeves and trousers get short.
@@ -476,7 +473,7 @@ export function suit(look: Look, climate: Climate): Look {
     const coat = shade(r, skin, COATS);
     if (out.skirt !== 'jacket') dyes[DYE.front] = dyes[DYE.top]!;
     dyes[DYE.top] = dyes[DYE.sleeve] = dyes[DYE.cuff] = coat;
-    out.skirt = seated || age === 'child' || r.chance(0.4) ? 'jacket' : 'coat';
+    out.skirt = age === 'child' || r.chance(0.4) ? 'jacket' : 'coat';
     if (out.load === 'hood') out.load = null;
   }
   if (!deep) return out;

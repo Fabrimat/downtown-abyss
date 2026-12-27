@@ -515,18 +515,22 @@ function wheels(): Studio {
     ['point', 'shopper', 'roll', 'point', null, 0, 0.4],
     ['coffee', 'office', 'roll', 'sip', 'coffee', 1.2, 0.5],
   ];
+  const wear = ['mini', 'knee', 'long', 'coat', 'tunic', 'jacket'] as const;
+  for (const skirt of wear) list.push([skirt, 'casual', 'wheel', 'none', null, 1.1, 0.7]);
   const s = new Studio();
   const spots: [string, number, number, number][] = [];
   const seen: Look[] = [];
   list.forEach(([name, role, clip, gesture, item, speed, yaw], i) => {
     const x = ((i % 6) - 2.5) * 1.75;
-    const z = (Math.floor(i / 6) - 0.5) * 3.4;
+    const z = (Math.floor(i / 6) - 1) * 3.1;
     const look = dressApart(hash(i, 19), seen, role, 'wheelchair');
+    const skirt = wear[i - 12];
+    if (skirt) look.skirt = skirt;
     seen.push(look);
     s.add(look, x, z, yaw, treadmill(speed, clip, gesture), item);
     spots.push([name, x, 0, z + 0.9]);
   });
-  s.look(0, 0.2, 0.6, 60, 0.42, 7.2);
+  s.look(0, 0.2, 0.6, 60, 0.42, 9.6);
   for (let k = 0; k < 45; k++) s.step(1 / 30);
   names(s, spots);
   return s;
