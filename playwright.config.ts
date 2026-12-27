@@ -5,7 +5,7 @@ const port = Number(process.env['PORT'] ?? 4173);
 const angle = process.env['ANGLE'] ?? 'swiftshader';
 
 /** What has to pass before anything is merged. */
-const SMOKE = ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts', 'picture.spec.ts', 'languages.spec.ts'];
+const SMOKE = ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts', 'picture.spec.ts', 'languages.spec.ts', 'dev.spec.ts'];
 
 export default defineConfig({
   testDir: 'e2e',
