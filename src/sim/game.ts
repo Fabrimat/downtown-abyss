@@ -356,6 +356,8 @@ export class Game {
     this.people = new People(this.world, rng);
     // The water has luck of its own, so that the streets do not notice it.
     this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
+    this.people.swimming.hulls = this.boats.list;
+    this.people.swimming.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.ferries = new CarFerries(this.world, this.boats, (o) => this.people.startle(o));
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);

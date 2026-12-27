@@ -222,6 +222,10 @@ const PLACES: readonly Slot[] = ['hair', 'face', 'skirt', 'load', 'item', 'item'
 /** Somebody with a look, and whatever goes along with them. */
 export class Person extends Figure {
   readonly gear: Figure | null = null;
+  /** What went along is lost. */
+  bare = false;
+  /** In the water: a dog keeps its head above it, however deep the owner is. */
+  afloat = false;
 
   constructor(readonly look: Look) {
     super(new Motion(look.gait, look.seed, look.size));
@@ -272,7 +276,7 @@ export class Person extends Figure {
     const { gear } = this;
     if (!gear) return;
     gear.x = this.x;
-    gear.y = this.y;
+    gear.y = this.afloat ? this.ground - PADDLE * this.look.size : this.y;
     gear.z = this.z;
     gear.qx = this.qx;
     gear.qy = this.qy;
@@ -289,6 +293,8 @@ export class Person extends Figure {
 
 /** From the owner to the dog. */
 const REACH = Math.hypot(HEEL[0], HEEL[2]);
+/** So much of a dog that swims is below the water. */
+const PADDLE = 0.4;
 
 /** Something that lies or flies around on its own. */
 export function loose(item: Wear['item'], colour: Colour, second: Colour = colour): Figure {
@@ -735,7 +741,7 @@ export class Crowd {
     this.oz = oz;
     for (const p of this.people) {
       this.draw(p, camera, this.near, this.far);
-      if (!p.gear) continue;
+      if (!p.gear || p.bare) continue;
       p.settle();
       this.draw(p.gear, camera, this.gearNear, this.gearFar);
     }
