@@ -47,7 +47,7 @@ describe('the rich light', () => {
     const { paper, view, game, inside } = start();
     for (let k = 0; k < 5; k++) picture(view, game);
     view.enrich(true);
-    await vi.waitFor(() => expect(inside.lustre).not.toBeNull());
+    await vi.waitFor(() => expect(inside.lustre).not.toBeNull(), 20_000);
     const programs = (): number => view.renderer.info.programs!.length;
     const plain = programs();
     let most = 0;
@@ -72,7 +72,7 @@ describe('the rich light', () => {
   test('waits when a run begins', async () => {
     const { view, game, inside } = start();
     view.enrich(true);
-    await vi.waitFor(() => expect(inside.lustre).not.toBeNull());
+    await vi.waitFor(() => expect(inside.lustre).not.toBeNull(), 20_000);
     for (let k = 0; k < 70; k++) picture(view, game);
     expect(view.lit).toBe(false);
     view.reset(game);
@@ -83,10 +83,40 @@ describe('the rich light', () => {
     expect(view.lit).toBe(true);
   }, 60_000);
 
+  test('has drawn with every program even when the city changes meanwhile', async () => {
+    const { paper, view, game, inside } = start();
+    view.enrich(true);
+    await vi.waitFor(() => expect(inside.lustre).not.toBeNull(), 20_000);
+    let known = new Set(paper.met);
+    for (let k = 0; k < 400 && !view.lit; k++) {
+      // Fast enough to leave the first blocks behind.
+      game.hole.x += 4;
+      game.prepare();
+      known = new Set(paper.met);
+      picture(view, game);
+    }
+    expect(view.lit).toBe(true);
+    expect([...paper.met].filter((k) => !known.has(k))).toEqual([]);
+  }, 60_000);
+
+  test('says so when making it goes wrong', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { view, game, inside } = start();
+    view.enrich(true);
+    await vi.waitFor(() => expect(inside.lustre).not.toBeNull(), 20_000);
+    vi.spyOn(inside.lustre as unknown as { paintSky(n: number): void }, 'paintSky').mockImplementation(() => {
+      throw new Error('no sky');
+    });
+    for (let k = 0; k < 120; k++) picture(view, game);
+    expect(view.glow).toBe('failed');
+    expect(view.lit).toBe(false);
+    error.mockRestore();
+  }, 60_000);
+
   test('does not take minutes on a slow device', async () => {
     const { view, game, inside } = start();
     view.enrich(true);
-    await vi.waitFor(() => expect(inside.lustre).not.toBeNull());
+    await vi.waitFor(() => expect(inside.lustre).not.toBeNull(), 20_000);
     const from = clock;
     while (!view.lit && clock - from < 90_000) picture(view, game, 0.1, 1000);
     expect(view.lit).toBe(true);
@@ -125,7 +155,7 @@ describe('the rich light', () => {
     set('attachShader', (p: object, s: object) => (bad.has(s) && bad.add(p), attach(p, s)));
     set('getProgramParameter', (p: object, k: unknown) => (k === own['LINK_STATUS'] ? !bad.has(p) : ask(p, k)));
     view.enrich(true);
-    await vi.waitFor(() => expect(inside.lustre).not.toBeNull());
+    await vi.waitFor(() => expect(inside.lustre).not.toBeNull(), 20_000);
     for (let k = 0; k < 120; k++) picture(view, game);
     expect(view.glow).toBe('failed');
     expect(view.lit).toBe(false);

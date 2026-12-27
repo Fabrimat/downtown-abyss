@@ -9,7 +9,7 @@
 export const SHARES = [1, 0.9, 0.8, 0.7] as const;
 /** A picture that took longer than this has missed its turn at 60 per second. */
 const LATE = 0.02;
-/** Longer gaps are another tab, or a stop that has nothing to do with the size. */
+/** A longer gap is another tab, or a stop that has nothing to do with the size. Several in a row are a slow card. */
 const GAP = 0.049;
 /** Seconds that are looked at together, and the share of late pictures in them that is too much. */
 const WINDOW = 1.5;
@@ -29,7 +29,9 @@ export class Budget {
   private count = 0;
   private calm = 0;
   private wait = CALM;
-  /** Share of late pictures at full size. */
+  /** The picture before this one was a long one as well. */
+  private long = false;
+  /** Share of late pictures at full size. Of no use any more (0) once a smaller size was good enough. */
   private first = 0;
   /** The last step was one up, to see whether there is room again. */
   private tried = false;
@@ -47,6 +49,11 @@ export class Budget {
     this.go(0);
   }
 
+  /** Another run: a smaller picture may help now, even if it did not before. */
+  again(): void {
+    this.useless = false;
+  }
+
   private go(at: number): true {
     this.at = at;
     this.time = this.late = this.count = this.calm = 0;
@@ -56,7 +63,10 @@ export class Budget {
 
   /** Feed the seconds between two pictures. True when the size has changed. */
   sample(dt: number): boolean {
-    if (this.useless || !(dt > 0) || dt > GAP) return false;
+    if (this.useless || !(dt > 0)) return false;
+    const alone = dt > GAP && !this.long;
+    this.long = dt > GAP;
+    if (alone) return false;
     if (this.settle > 0) {
       this.settle -= dt;
       return false;
@@ -75,9 +85,10 @@ export class Budget {
       this.calm = 0;
       if (this.at < SHARES.length - 1) return this.go(this.at + 1);
       // Only now it is certain: a screen that waits for whole pictures shows no progress on the way.
-      this.useless = much > this.first * HELP;
+      this.useless = this.first > 0 && much > this.first * HELP;
       return this.useless && this.go(0);
     }
+    this.first = 0;
     if (this.at === 0 || this.calm < this.wait) return false;
     this.tried = true;
     return this.go(this.at - 1);
