@@ -1,5 +1,6 @@
 /** Permits: earned while playing, found on their page, and taken along to another device. */
 import { expect, test, type Page } from '@playwright/test';
+import { WORLD } from '../src/save';
 
 interface Hook {
   mode: string;
@@ -10,14 +11,14 @@ interface Hook {
 
 const read = <T>(page: Page, f: (a: Hook) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.abyss)`);
 
-/** As an older version left it. */
+/** As an older version left it, but in the world of today: a new map would be the first thing to tell. */
 const OLD = {
   version: 1,
   settings: { city: 'Gravelton' },
   records: [],
-  relaxed: [{ score: 4_078_243, time: 7300, radius: 14.4, city: '', world: 3 }],
+  relaxed: [{ score: 4_078_243, time: 7300, radius: 14.4, city: '', world: WORLD }],
   totals: { runs: 9, time: 9000, meals: 30, bestRadius: 4, bestDay: 3, downs: 2, corks: 1, swallowed: { people: 2108, vehicles: 700 } },
-  world: 3,
+  world: WORLD,
   taught: true,
 };
 
