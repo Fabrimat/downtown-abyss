@@ -191,9 +191,10 @@ export class Survey {
     if (climb) out.lines.push({ kind: 'lane', pts: climb.path, half: 2.4 });
     yield;
     for (const l of f.net.lines) {
-      if (!this.cutter.station(l)) continue;
+      const at = this.cutter.stop(l);
+      if (at === null) continue;
       const waits = l.layout?.decks.filter((d) => d.waits) ?? [];
-      const [x, z] = along(l.pts, waits.length > 0 ? waits.reduce((s, d) => s + d.s, 0) / waits.length : l.length / 2);
+      const [x, z] = along(l.pts, waits.length > 0 ? waits.reduce((s, d) => s + d.s, 0) / waits.length : at);
       out.stations.push([x, z]);
     }
     const route = routeOf(this.plan, f);

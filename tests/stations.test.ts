@@ -1,8 +1,7 @@
 /** Nothing that belongs to a station stands on a track, or so close to one that a train would touch it. SEEDS=1,2 picks the cities. */
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
-import { Cutter, type Item } from '../src/sim/plan/chunk';
-import { Land } from '../src/sim/plan/land';
+import type { Item } from '../src/sim/plan/chunk';
 import type { Line } from '../src/sim/plan/net';
 import { TRACK } from '../src/sim/plan/rails';
 import { along } from '../src/sim/plan/shape';
@@ -46,8 +45,6 @@ function gap(it: Item, x: number, z: number): number {
 describe.each(SEEDS)('city %i', (seed) => {
   test('no part of a station is on or beside a track', { timeout: 120_000 }, () => {
     const world = new World(seed);
-    const cutter: Cutter = world.cutter;
-    expect(world.land).toBeInstanceOf(Land);
     const faces = world.plan.around(-FAR, -FAR, FAR, FAR);
     const rails = new Map<number, Line>();
     for (const f of faces) for (const l of f.net.lines) if (l.kind === 'rail') rails.set(l.id, l);
@@ -57,15 +54,16 @@ describe.each(SEEDS)('city %i', (seed) => {
     const grid = new Map<string, typeof spots>();
     for (const p of spots) {
       const k = `${Math.floor(p.x / CH)},${Math.floor(p.z / CH)}`;
-      grid.set(k, [...(grid.get(k)?.length ? [] : [])]);
+      const list = grid.get(k);
+      if (list) list.push(p);
+      else grid.set(k, [p]);
     }
-    for (const p of spots) grid.get(`${Math.floor(p.x / CH)},${Math.floor(p.z / CH)}`)!.push(p);
     const bad: string[] = [];
     let parts = 0;
     for (const k of near) {
       const [cx, cz] = k.split(',').map(Number) as [number, number];
       if (Math.max(Math.abs(cx), Math.abs(cz)) * CH > FAR - 200) continue;
-      for (const it of cutter.cut(cx, cz).items) {
+      for (const it of world.cutter.cut(cx, cz).items) {
         if (!PARTS.has(it.arch)) continue;
         parts++;
         let best = Infinity;

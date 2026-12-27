@@ -104,26 +104,65 @@ export function apart(line: Line, s: number, a: number, b: number): number {
   return d >= MERGED ? 1 : smoothstep(SINGLE, MERGED, d);
 }
 
-/** Lines of a face with a station in the middle. The best of each face, if the place is worth one. */
-export function stations(plan: Plan, f: Face): Line[] {
-  const large = f.net.lines.filter((l) => l.layout);
-  if (large.length > 0) return large;
-  let best: Line | null = null;
-  let score = 0;
-  for (const l of f.net.lines) {
-    if (l.kind !== 'rail' || l.length < 54) continue;
-    const mid = l.length / 2;
-    const [x, z, dx, dz] = along(l.pts, mid);
+/** Length of a line that has room for a stop, and metres from the middle of a stop to the end of its line. */
+const SHORTEST = 54;
+const NEAREST = PLATFORM + 12;
+/** Half the depth of a platform. */
+const DEEP = 1.5;
+
+/** Would platforms at this place on a line stand on the bed of another railway, its curves and switches included? */
+function crowded(plan: Plan, line: Line, s: number): boolean {
+  const [x, z, dx, dz] = along(line.pts, s);
+  const wide = PLATFORM_AT + DEEP;
+  // No bed is wider than that of a large station.
+  const far = Math.hypot(PLATFORM, wide) + 26;
+  for (const f of plan.around(x - far, z - far, x + far, z + far)) {
+    for (const o of f.net.lines) {
+      if (o === line || o.id === line.id || o.kind !== 'rail') continue;
+      for (let t = 0; ; t = Math.min(t + 3, o.length)) {
+        const [px, pz] = along(o.pts, t);
+        const u = Math.max(0, Math.abs((px - x) * dx + (pz - z) * dz) - PLATFORM);
+        const v = Math.max(0, Math.abs((pz - z) * dx - (px - x) * dz) - wide);
+        if (Math.hypot(u, v) < o.half + 0.5) return true;
+        if (t >= o.length) break;
+      }
+    }
+  }
+  return false;
+}
+
+/** The place for a stop that is nearest to the middle of a line: straight, and clear of all other tracks. Null if there is none. */
+function berth(plan: Plan, l: Line): number | null {
+  const mid = l.length / 2;
+  for (let k = 0; ; k++) {
+    const d = Math.ceil(k / 2) * 6;
+    if (mid - d < NEAREST) return null;
+    const s = mid + (k % 2 ? d : -d);
+    const [x, z, dx, dz] = along(l.pts, s);
     let straight = true;
-    for (const s of [-PLATFORM - 1, PLATFORM + 1]) {
-      const [px, pz] = along(l.pts, mid + s);
+    for (const e of [-PLATFORM - 1, PLATFORM + 1]) {
+      const [px, pz] = along(l.pts, s + e);
       if (Math.abs((px - x) * dz - (pz - z) * dx) > 0.35) straight = false;
     }
-    if (!straight || buffer(plan, l, l.a, 60) < 60 || buffer(plan, l, l.b, 60) < 60) continue;
+    if (straight && !crowded(plan, l, s)) return s;
+  }
+}
+
+/** Lines of a face with a station, and where on them it is. The best of each face, if the place is worth one. */
+export function stations(plan: Plan, f: Face): [line: Line, s: number][] {
+  const large = f.net.lines.filter((l) => l.layout);
+  if (large.length > 0) return large.map((l) => [l, l.length / 2]);
+  let best: [Line, number] | null = null;
+  let score = 0;
+  for (const l of f.net.lines) {
+    if (l.kind !== 'rail' || l.length < SHORTEST) continue;
+    const s = berth(plan, l);
+    if (s === null || buffer(plan, l, l.a, 60) < 60 || buffer(plan, l, l.b, 60) < 60) continue;
+    const [x, z] = along(l.pts, s);
     const v = plan.macro.density(x, z) + 0.2 * hash01(plan.seed, Math.floor(l.id / 16384) % 4294967296, l.id % 16384, 730);
     if (v > score) {
       score = v;
-      best = l;
+      best = [l, s];
     }
   }
   return best && score > 0.3 ? [best] : [];

@@ -114,7 +114,7 @@ export class Cutter {
   private readonly blocks = new Shelf<Filled>();
   private readonly dressed = new Shelf<LineItems>();
   private readonly boxes = new Shelf<Box>();
-  private readonly stationsOf = new Shelf<number[]>();
+  private readonly stationsOf = new Shelf<[id: number, s: number][]>();
   private readonly ways = new Shelf<Way>();
   private readonly busesOf = new Shelf<ReturnType<typeof routesOn>>();
   private readonly stopsOf = new Shelf<ReturnType<typeof stopsOn>>();
@@ -195,7 +195,12 @@ export class Cutter {
 
   /** Has this railway line a station? */
   station(l: Line): boolean {
-    if (l.kind !== 'rail') return false;
+    return this.stop(l) !== null;
+  }
+
+  /** Where along a railway line its station is, in metres. Null if it has none. */
+  stop(l: Line): number | null {
+    if (l.kind !== 'rail') return null;
     // The number of a line belongs to the face it was made for.
     const k = Math.floor(l.id / 16384);
     return this.stationsOf.get(k, () => {
@@ -207,8 +212,8 @@ export class Cutter {
         this.junction(q.a);
         this.junction(q.b);
       }
-      return stations(this.plan, f).map((q) => q.id);
-    }).includes(l.id);
+      return stations(this.plan, f).map(([q, s]): [number, number] => [q.id, s]);
+    }).find(([id]) => id === l.id)?.[1] ?? null;
   }
 
   /** Bus lines along a road. */
@@ -237,8 +242,9 @@ export class Cutter {
   private decksOf(lines: readonly Line[]): Pts[] {
     const out: Pts[] = [];
     for (const l of lines) {
-      if (l.layout || !this.station(l)) continue;
-      const [x, z, dx, dz] = along(l.pts, l.length / 2);
+      const s = l.layout ? null : this.stop(l);
+      if (s === null) continue;
+      const [x, z, dx, dz] = along(l.pts, s);
       for (const o of [-PLATFORM_AT, PLATFORM_AT]) out.push([x - dz * o - dx * PLATFORM, z + dx * o - dz * PLATFORM, x - dz * o + dx * PLATFORM, z + dx * o + dz * PLATFORM]);
     }
     return out;
@@ -323,8 +329,9 @@ export class Cutter {
       }
     }
     for (const l of near) {
-      if (!this.station(l)) continue;
-      for (const { s, off, waits, way } of l.layout?.decks ?? [1, -1].map((side) => ({ s: l.length / 2, off: side * PLATFORM_AT, waits: true, way: 0 }))) {
+      const at = this.stop(l);
+      if (at === null) continue;
+      for (const { s, off, waits, way } of l.layout?.decks ?? [1, -1].map((side) => ({ s: at, off: side * PLATFORM_AT, waits: true, way: 0 }))) {
         const [x, z, dx, dz] = along(l.pts, s);
         const side = off > 0 ? 1 : -1;
         const it: Item = { arch: ARCH.platform, x: x - dz * off, z: z + dx * off, yaw: Math.atan2(-dz * side, dx * side), sx: 1, sy: 1, sz: 1, tint: 0x3f8f86 };
