@@ -52,6 +52,7 @@ import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
+import { Rehearsal } from './rehearsal';
 import { Water } from './water';
 
 const REBASE = 1024;
@@ -156,6 +157,8 @@ export class View {
   charmsOn = false;
   /** Extra camera distance for the title screen. */
   orbit = 0;
+  /** Asked once the camera is in its place, to put it somewhere else. What is loaded still follows from its own place. */
+  eye: ((game: Game) => void) | null = null;
 
   private readonly sun = new DirectionalLight(0xffffff, 2);
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
@@ -173,6 +176,7 @@ export class View {
   private readonly water = new Water();
   private readonly charms = new Charms();
   private readonly openings = new Openings(shaftMaterial(true));
+  private readonly rehearsal = new Rehearsal();
   private wake = 0;
   /** Open doors of buses, and the hazard lights of those who had an accident. */
   private readonly doorMesh: InstancedMesh;
@@ -386,6 +390,8 @@ export class View {
   }
 
   applyQuality(q: QualityLevel): void {
+    // Other waves are another program.
+    if (this.quality.waves !== q.waves) this.rehearsal.forget();
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
@@ -394,6 +400,7 @@ export class View {
       this.renderer.shadowMap.enabled = on;
       this.sun.castShadow = on;
       // Shadow code is compiled into the materials.
+      this.rehearsal.forget();
       this.scene.traverse((o) => {
         if (o instanceof Mesh && !Array.isArray(o.material)) o.material.needsUpdate = true;
       });
@@ -426,6 +433,7 @@ export class View {
   restored(): void {
     this.sun.shadow.map?.dispose();
     this.sun.shadow.map = null;
+    this.rehearsal.forget();
     this.applyQuality(this.quality);
   }
 
@@ -450,6 +458,7 @@ export class View {
     this.aim(game, 0);
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
     this.renderer.compile(this.scene, this.camera);
+    this.rehearsal.begin();
   }
 
   private rebaseTo(x: number, z: number): void {
@@ -729,6 +738,7 @@ export class View {
     // The camera looks north, so there is more to see on that side.
     this.stage.relief.follow(h.x, h.z - range * 0.12);
     this.water.place(h.r, range, this.stage.relief.wet);
+    this.eye?.(game);
   }
 
   private readonly port: Port = [0, 0];
@@ -778,9 +788,12 @@ export class View {
     const lived = Math.max(0, game.time - this.lived);
     this.lived = game.time;
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+    this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   }
+
+  private readonly draw = (): void => this.renderer.render(this.scene, this.camera);
 
   private readonly a = new Color();
   private readonly b = new Color();

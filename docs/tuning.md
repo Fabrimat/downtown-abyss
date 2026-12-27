@@ -1,6 +1,6 @@
 # Tuning
 
-Most of the feel of the game sits in a few numbers. Change one at a time and run the balance test afterwards:
+Most of the feel of the game sits in a few numbers. To try them out while playing, open the game with `?dev`, see [tools.md](tools.md). Change one at a time and run the balance test afterwards:
 
 ```sh
 BALANCE=1 SEEDS=1,2,3 npx vitest run tests/balance.test.ts --silent=false --reporter=verbose
