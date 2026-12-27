@@ -1,0 +1,198 @@
+/** Keeps the books during a run: what happens is written down, and what is earned gets its stamp. */
+import { settle, type Feat, type Grant } from './permits';
+import type { Save } from './save';
+import type { Landing, Lid, SiegeEvent } from './sim/airlift';
+import type { ArchKey } from './sim/archetypes';
+import type { Game } from './sim/game';
+import { WATER } from './sim/terrain';
+import { MUTATIONS } from './sim/mutations';
+import type { Obj } from './sim/world';
+
+const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter']);
+const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'cabbage', 'pumpkin', 'sunflower', 'vine', 'bale', 'haystack']);
+const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar']);
+
+/** Seconds between two looks at the books. */
+const PAUSE = 0.5;
+/** The night of the books, as part of the day: from dusk to dawn. */
+const DUSK = 0.55;
+/** Metres from the shore that make the open sea, and from the start that make a journey. */
+const OFFSHORE = 170;
+const JOURNEY = 3000;
+/** Part of the radius of a mountain that is its top. */
+const TOP = 0.1;
+/** Fullness that counts as almost empty, and as saved. */
+const EMPTY = 5;
+const SAVED = 25;
+const FAST = 40;
+
+export class Ledger {
+  private wait = PAUSE;
+  private meal = -Infinity;
+  private loco = -Infinity;
+  private mixer = -Infinity;
+  private wagons: number[] = [];
+  private gulps = 0;
+  private crops = 0;
+  private night = -1;
+  private lamps = 0;
+  private bites = 0;
+  private low = false;
+  /** The file has had four stamps, and no operation has closed it since. */
+  private hot = false;
+  /** When the last bite was. Doing nothing at the very start is no achievement. */
+  private bite = Infinity;
+
+  constructor(
+    private readonly game: Game,
+    private readonly save: Save,
+    private readonly issued: (g: Grant[]) => void,
+  ) {}
+
+  private add(k: Feat, n = 1): void {
+    this.save.feats.n[k] += n;
+  }
+
+  private best(k: Feat, n: number): void {
+    const f = this.save.feats.n;
+    if (n > f[k]) f[k] = n;
+  }
+
+  private get dark(): boolean {
+    return this.game.dayPhase >= DUSK;
+  }
+
+  swallowed(o: Obj, people: number): void {
+    const { time, chain } = this.game;
+    const { key } = o.arch;
+    this.bite = time;
+    this.best('chain', chain.count);
+    if (this.dark) {
+      // A night ends with the day it belongs to.
+      if (this.night !== this.game.day) {
+        this.night = this.game.day;
+        this.lamps = this.bites = 0;
+      }
+      this.best('night', ++this.bites);
+      if (key === 'lamp') this.best('lamps', ++this.lamps);
+      if (key === 'tent') this.best('camp', 1);
+    }
+    if (CROPS.has(key)) this.best('crops', ++this.crops);
+    if (BOATS.has(key)) this.add('boats');
+    if (key === 'freighter') this.best('ship', 1);
+    if (key === 'ferry' && people > 0) this.best('ferry', 1);
+    if (key === 'bus' && people >= 12) this.best('bus', 1);
+    if (key === 'buffers') this.best('buffers', 1);
+    if (key === 'mixer') {
+      if (time - this.mixer <= 10) this.best('convoy', 1);
+      this.mixer = time;
+    }
+    if (key === 'loco' || WAGONS.has(key)) {
+      if (key === 'loco') this.loco = time;
+      else this.wagons.push(time);
+      this.wagons = this.wagons.filter((t) => time - t <= 30);
+      if (this.wagons.length >= 3 && time - this.loco <= 30) this.best('train', 1);
+    }
+  }
+
+  squareMeal(): void {
+    const { time } = this.game;
+    if (time - this.meal <= 30) this.best('twice', 1);
+    this.meal = time;
+  }
+
+  gulp(ok: boolean): void {
+    if (ok) this.gulps++;
+  }
+
+  returned(): void {
+    this.add('returned');
+  }
+
+  /** The cork of the big operation hangs on a cable as well, but is no lid. */
+  hooked(big: boolean): void {
+    if (!big) this.best('lid', 1);
+  }
+
+  lidLanded(l: Lid, how: Landing): void {
+    const { hole } = this.game;
+    if (how === 'miss' && Math.hypot(l.x - hole.x, l.z - hole.z) < l.r + hole.r * 1.6 + 2) this.add('dodged');
+  }
+
+  attention(level: number): void {
+    this.best('file', level);
+    if (level >= 4) this.hot = true;
+    else if (level <= 2 && this.hot) {
+      this.hot = false;
+      this.best('clean', 1);
+    }
+  }
+
+  siege(e: SiegeEvent): void {
+    // The Department closes the case itself: that is not lying low.
+    if (e === 'won' || e === 'held') this.hot = false;
+  }
+
+  update(dt: number): void {
+    this.wait -= dt;
+    if (this.wait > 0) return;
+    this.wait = PAUSE;
+    this.look();
+    this.close();
+  }
+
+  /** Stamps what has been earned up to now. */
+  close(): void {
+    const { counts, time, meals, downs, corks } = this.game;
+    const news = settle(this.save, { counts, time, meals, downs, corks });
+    if (news.length > 0) this.issued(news);
+  }
+
+  private look(): void {
+    const g = this.game;
+    const { hole, relaxed, counts, world } = g;
+    const { feats } = this.save;
+    this.best('radius', hole.r);
+    this.best('level', g.level);
+    this.best('day', g.day);
+    this.best('score', g.score);
+    if (hole.r >= 5 && this.gulps === 0) this.best('nogulp', 1);
+    if (hole.r >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
+    if (Math.hypot(hole.x - g.startX, hole.z - g.startZ) >= JOURNEY) this.best('far', 1);
+    if (!relaxed) {
+      if (hole.r >= 8) this.best('hungry', 1);
+      if (g.time - this.bite >= FAST) this.best('fast', 1);
+      if (g.hunger < EMPTY) this.low = true;
+      else if (this.low && g.hunger >= SAVED) {
+        this.low = false;
+        this.add('saved');
+      }
+    }
+    let owned = 0;
+    for (const m of MUTATIONS) {
+      const n = g.owned.get(m.id) ?? 0;
+      if (n === 0) continue;
+      owned += n;
+      if (n >= m.max && m.max >= 3) this.best('maxed', 1);
+      if (!feats.mutations.includes(m.id)) feats.mutations.push(m.id);
+    }
+    this.best('mutant', owned);
+    const area = world.cutter.areaAt(hole.x, hole.z);
+    if (area && !feats.areas.includes(area)) feats.areas.push(area);
+    if (feats.n.sea === 0 && world.land.ground(hole.x, hole.z) < WATER && world.land.offshore(hole.x, hole.z) >= OFFSHORE) this.best('sea', 1);
+    if (feats.n.summit === 0 && this.atTop()) this.best('summit', 1);
+  }
+
+  private atTop(): boolean {
+    const { macro } = this.game.plan;
+    const { x, z } = this.game.hole;
+    const [a, b] = macro.nearest(x, z);
+    for (let j = b - 1; j <= b; j++) {
+      for (let i = a - 1; i <= a; i++) {
+        const m = macro.massif(i, j);
+        if (m && Math.hypot(x - m.x, z - m.z) < m.r * TOP) return true;
+      }
+    }
+    return false;
+  }
+}
