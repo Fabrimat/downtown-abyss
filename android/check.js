@@ -1,4 +1,4 @@
-/* global process, console, setTimeout, window, document, navigator, localStorage, getComputedStyle, innerWidth, innerHeight, AudioContext */
+/* global process, console, setTimeout, window, document, navigator, localStorage, getComputedStyle, innerWidth, innerHeight, AudioContext, WebSocket, fetch */
 /**
  * Plays with the package on an Android that is already running, a phone or an emulator:
  * `node check.js first.apk second.apk pictures/`. The second package is the same game with a
@@ -51,6 +51,44 @@ const close = async () => {
   shell(`am force-stop ${PKG}`);
   await wait(2000);
 };
+/**
+ * Takes hold of the page without Playwright, which tells every page that it is in front, so that
+ * nothing would happen in the background.
+ */
+async function direct() {
+  shell(`am start -W -n ${ACTIVITY}`);
+  const pid = shell(`pidof ${PKG}`);
+  const port = adb('forward', 'tcp:0', `localabstract:webview_devtools_remote_${pid}`);
+  const target = await until('the page', async () => {
+    const all = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json(), () => []);
+    return all.find((p) => p.type === 'page' && p.url.startsWith('http'));
+  });
+  const socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((done, fail) => {
+    socket.onopen = done;
+    socket.onerror = fail;
+  });
+  const waiting = new Map();
+  let last = 0;
+  socket.onmessage = (m) => {
+    const { id, ...answer } = JSON.parse(m.data);
+    waiting.get(id)?.(answer);
+    waiting.delete(id);
+  };
+  const send = (method, params = {}) =>
+    new Promise((done) => {
+      waiting.set(++last, done);
+      socket.send(JSON.stringify({ id: last, method, params }));
+    });
+  /** With a touch, as far as the page knows. */
+  const run = async (expression) => {
+    const { result, error } = await send('Runtime.evaluate', { expression, returnByValue: true, userGesture: true });
+    if (error || result.exceptionDetails) throw new Error(JSON.stringify(error ?? result.exceptionDetails));
+    return result.result.value;
+  };
+  const press = (name) => run(`(() => { const b = [...document.querySelectorAll('button')].find((b) => b.innerText.trim().startsWith('${name}') && b.checkVisibility()); b?.click(); return Boolean(b); })()`);
+  return { send, run, press, close: () => socket.close() };
+}
 const button = (page, name) => page.getByRole('button', { name, exact: true });
 
 /** Middle of something on the screen of the system, by its text. */
@@ -62,6 +100,17 @@ async function tapText(pattern) {
     return node?.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)?.slice(1).map(Number);
   });
   shell(`input tap ${(at[0] + at[2]) >> 1} ${(at[1] + at[3]) >> 1}`);
+}
+
+/** Runs in the page, to be able to ask for the state of the sound. */
+function listen() {
+  window.sounds = [];
+  window.AudioContext = class extends AudioContext {
+    constructor(...a) {
+      super(...a);
+      window.sounds.push(this);
+    }
+  };
 }
 
 async function play() {
@@ -79,16 +128,7 @@ async function play() {
   check('asks only for vibration', wanted.filter((p) => !p.startsWith(PKG)).join() === 'android.permission.VIBRATE', wanted.join(', '));
 
   let page = await open();
-  // To be able to ask for the state of the sound.
-  await page.addInitScript(() => {
-    window.sounds = [];
-    window.AudioContext = class extends AudioContext {
-      constructor(...a) {
-        super(...a);
-        window.sounds.push(this);
-      }
-    };
-  });
+  await page.addInitScript(listen);
   await page.reload();
   await button(page, 'Open up').waitFor();
   check('starts without a network', shell('cmd connectivity airplane-mode').includes('enabled'));
@@ -135,16 +175,29 @@ async function play() {
   await button(page, 'Keep eating').waitFor({ state: 'detached' });
   check('back goes on with it', true);
 
+  await close();
+  const plain = await direct();
+  await plain.send('Page.enable');
+  await plain.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${listen})()` });
+  await plain.send('Page.reload');
+  await until('the button to go on', () => plain.press('Continue').catch(() => false), LONG);
+  await wait(5000);
+  await plain.press('Keep eating');
+  await wait(5000);
+  const STATE = `({ hidden: document.hidden, paused: document.body.innerText.includes('Keep eating'), sound: window.sounds.some((s) => s.state === 'running') })`;
+  const playing = await plain.run(STATE);
+  check('goes on with the kept run, with sound', !playing.hidden && !playing.paused && playing.sound, JSON.stringify(playing));
   shell('input keyevent KEYCODE_HOME');
-  await until('the page to be hidden', () => page.evaluate(() => document.hidden));
-  await wait(1000);
-  const away = await page.evaluate(() => ({ paused: document.body.innerText.includes('Keep eating'), quiet: window.sounds.every((s) => s.state !== 'running'), run: localStorage.getItem('downtown-abyss run') !== null }));
-  check('in the background it is paused, quiet and kept', away.paused && away.quiet && away.run, JSON.stringify(away));
+  await until('the page to be hidden', () => plain.run('document.hidden'));
+  await wait(2000);
+  const away = await plain.run(STATE);
+  check('in the background it is paused and quiet', away.paused && !away.sound, JSON.stringify(away));
+  const before = await plain.run(`localStorage.getItem('downtown-abyss run')`);
   shell(`am start -W -n ${ACTIVITY}`);
-  await until('the page to be back', () => page.evaluate(() => !document.hidden));
-  check('comes back paused', await button(page, 'Keep eating').isVisible());
+  await until('the page to be back', () => plain.run('!document.hidden'));
+  check('comes back paused', (await plain.run(STATE)).paused);
+  plain.close();
 
-  const before = await page.evaluate(() => localStorage.getItem('downtown-abyss run'));
   await close();
   adb('install', '-r', second);
   page = await open();
