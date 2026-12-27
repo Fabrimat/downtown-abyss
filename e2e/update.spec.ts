@@ -120,8 +120,9 @@ async function resume(page: Page): Promise<void> {
   await background(page, false);
 }
 
+/** Begins a run, or goes on with the one that was left. */
 async function play(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Open up' }).tap();
+  await page.getByRole('button', { name: /^(Open up|Continue)$/ }).tap();
   await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
 }
 
@@ -347,7 +348,7 @@ test('after one visit everything works without a connection', async ({ page, con
   await after.goto(home);
   const now = await saved(after);
   expect(now).toMatchObject(HISTORY);
-  // The runs that were cut off have been filed as well.
+  // Nothing of what was there before has gone.
   expect(now.records.map((r) => r.score)).toContain(4321);
   // Papers can be read offline too, and are not mistaken for the game.
   await context.setOffline(true);
