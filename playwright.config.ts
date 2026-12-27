@@ -31,7 +31,8 @@ export default defineConfig({
   projects: [
     { name: 'smoke', testMatch: SMOKE },
     // The full browser: the light one without a window knows no Direct3D.
-    { name: 'shaders', testMatch: 'shaders.spec.ts', use: angle === 'swiftshader' ? {} : { channel: 'chromium' } },
+    // One after the other: two of them share one slow processor on Windows, and neither gets done in time.
+    { name: 'shaders', testMatch: 'shaders.spec.ts', workers: 1, timeout: 420_000, use: angle === 'swiftshader' ? {} : { channel: 'chromium' } },
     { name: 'long', testMatch: 'long.spec.ts', timeout: 900_000 },
     // Every other file draws pictures to look at.
     { name: 'shots', testIgnore: [...SMOKE, 'shaders.spec.ts', 'long.spec.ts'], timeout: 300_000 },
