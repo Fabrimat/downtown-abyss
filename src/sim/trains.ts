@@ -8,6 +8,10 @@
  * over. It only enters if it can also leave, so that no train ever stands across the others. Before
  * a buffer stop both tracks become one, which is held in the same way.
  *
+ * Large stations have more tracks. The switches at each end are held like a junction, and a train
+ * takes them only together with a free track behind them. Whoever calls goes to a platform beside
+ * the main track if there is one free, so that the others can pass.
+ *
  * Passenger trains call at every station. Freight trains are longer, slower and never stop,
  * and everything they carry is an object of its own that can be knocked off.
  */
@@ -19,6 +23,7 @@ import { ROOM, type People } from './people';
 import { ROADS, type Line, type Node } from './plan/net';
 import { TRACK, apart, buffer, crossing, onward, radius, ways, zone } from './plan/rails';
 import { along } from './plan/shape';
+import { HEAD, PIECE, RAMP, aside, type Lane } from './plan/yards';
 import { ride } from './plan/streets';
 import type { Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
@@ -54,6 +59,8 @@ const ROAD = 34;
 /** How hard a train may lean into a curve, in m/s2, and how gently it brakes for one. */
 const SIDEWAYS = 1.3;
 const EASE = 3;
+/** The same in front of the switches of a large station. */
+const GATE = 4;
 /** The most vehicles that fit on the single track before a buffer stop. */
 const SHORT = 6;
 
@@ -68,6 +75,20 @@ interface Leg {
   /** Metres to a buffer stop behind the start and behind the end of the line. */
   a: number;
   b: number;
+  /** The track in a large station, null for the main one. */
+  lane: Lane | null;
+  /** What has to be held on the way through a large station, in the order of travel. */
+  gates: Gate[];
+}
+
+/** Part of a path that belongs to one train at a time. */
+interface Gate {
+  /** Never a whole number, so that it cannot be mistaken for the zone of a node. */
+  z: number;
+  lo: number;
+  hi: number;
+  /** The switches at the entry, those at the exit, or the track in between. */
+  part: 'in' | 'out' | 'lane';
 }
 
 export class Train {
@@ -94,6 +115,8 @@ export class Train {
   /** Seconds until departure once the doors have closed. */
   leaving = 0;
   halt: Halt | null = null;
+  /** Where on the path it is going to stop for the next one. */
+  calls = Infinity;
   /** Station already served, so it is not served twice. */
   served: Line | null = null;
   /** Lost its locomotive: rolls to a stop. */
@@ -167,7 +190,33 @@ export class Trains {
 
   private leg(line: Line, dir: number, from: number): Leg {
     const { plan } = this.world;
-    return { line, dir, from, a: buffer(plan, line, line.a), b: buffer(plan, line, line.b) };
+    const l: Leg = { line, dir, from, a: buffer(plan, line, line.a), b: buffer(plan, line, line.b), lane: null, gates: [] };
+    this.steer(l, null);
+    return l;
+  }
+
+  /** Puts a leg on a track of its station. */
+  private steer(l: Leg, lane: Lane | null): void {
+    const y = l.line.layout;
+    if (!y) return;
+    const { from, dir } = l;
+    const to = from + l.line.length;
+    const z = (k: number): number => l.line.id + k / 64;
+    l.lane = lane;
+    l.gates = [];
+    const track = (lo: number, hi: number): void => {
+      if (lane) l.gates.push({ z: z(1 + y.lanes.indexOf(lane)), lo, hi, part: 'lane' });
+    };
+    // Every direction has its own switches on the way through. At the end of a railway all share the same.
+    const f = dir > 0 ? 0 : 1;
+    if (y.end !== dir) {
+      if (y.end === 0) l.gates.push({ z: z(60 + f), lo: from, hi: from + RAMP, part: 'in' });
+      track(y.end === 0 ? from + RAMP : from, to - RAMP);
+      l.gates.push({ z: z(y.end === 0 ? 62 + f : 60), lo: to - RAMP, hi: to, part: 'out' });
+    } else {
+      l.gates.push({ z: z(60), lo: from, hi: from + RAMP, part: 'in' });
+      track(from + RAMP, to);
+    }
   }
 
   /** Makes the path long enough at both ends and forgets what lies far behind. */
@@ -227,7 +276,14 @@ export class Trains {
       l = k;
     }
     const s = clamp(d - l.from, 0, l.line.length);
-    const p = ride(l.line, l.dir, s, TRACK * apart(l.line, l.dir > 0 ? s : l.line.length - s, l.a, l.b));
+    const at = l.dir > 0 ? s : l.line.length - s;
+    let p: [number, number, number, number];
+    if (l.lane) {
+      p = ride(l.line, l.dir, s, aside(l.line, l.lane, at, l.dir) * l.dir);
+      const k = (aside(l.line, l.lane, at + 1, l.dir) - aside(l.line, l.lane, at - 1, l.dir)) / 2;
+      const n = Math.hypot(1, k);
+      p = [p[0], p[1], (p[2] - p[3] * k) / n, (p[3] + p[2] * k) / n];
+    } else p = ride(l.line, l.dir, s, TRACK * apart(l.line, at, l.a, l.b));
     // Beyond a buffer stop, in a straight line.
     const over = d - l.from - s;
     if (over !== 0) {
@@ -290,6 +346,7 @@ export class Trains {
     }
     for (const l of t.path) {
       const end = l.from + l.line.length;
+      if (l.line.layout && end > tail - 10 && l.from < t.at + 40) return false;
       // Not on or right in front of single track, and one train at a time on every stretch.
       if (end > tail - 60 && l.from < t.at + 110) {
         for (const o of this.list) if (o.active && o.path.some((k) => k.line === l.line && k.dir === l.dir && k.from < o.at + 60 && k.from + k.line.length > o.tail - 40)) return false;
@@ -348,6 +405,7 @@ export class Trains {
     t.dwell = -1;
     t.leaving = 0;
     t.halt = null;
+    t.calls = Infinity;
     t.served = null;
     t.runaway = false;
     t.shock = 0;
@@ -411,7 +469,7 @@ export class Trains {
         const { v, at, pushed } = t;
         this.reset(r, t.kind, Math.max(0, v));
         r.serial = t.serial;
-        r.path = t.path.slice();
+        r.path = t.path.map((l) => ({ ...l }));
         r.ends = t.ends;
         r.at = at - PITCH * (k + 1);
         r.pushed = pushed;
@@ -516,6 +574,10 @@ export class Trains {
     const tail = t.tail - PITCH / 2;
     const nose = t.at + PITCH / 2;
     for (const z of t.holds) {
+      if (!Number.isInteger(z)) {
+        if (!t.path.some((l) => l.gates.some((g) => g.z === z && (t.retreat ? g.lo < nose : g.hi > tail)))) t.holds.delete(z);
+        continue;
+      }
       // Single track is given back once the train has left all of it.
       const room = z < 0 ? STOP : 141;
       const near = (n: Node, d: number): boolean => zone(n) === z && (t.retreat ? d < nose + room : d > tail - room);
@@ -524,11 +586,40 @@ export class Trains {
   }
 
   /** If nobody else is there, takes a junction or a stretch of single track. */
-  private take(t: Train, n: Node): boolean {
-    const z = zone(n);
+  private take(t: Train, z: number): boolean {
+    if (!this.free(t, z)) return false;
+    t.holds.add(z);
+    return true;
+  }
+
+  private free(t: Train, z: number): boolean {
     if (t.holds.has(z)) return true;
     for (const o of this.list) if (o !== t && o.active && o.holds.has(z)) return false;
-    t.holds.add(z);
+    return true;
+  }
+
+  /** Takes the switches of a large station, on the way in together with a track. */
+  private admit(t: Train, l: Leg, g: Gate): boolean {
+    if (g.part !== 'in') return this.take(t, g.z);
+    if (!this.free(t, g.z)) return false;
+    const y = l.line.layout!;
+    let lane: Lane | null = null;
+    if (y.end !== 0) {
+      // Every train ends on a track of its own, not always on the same one.
+      if (t.cars.length > SHORT) return false;
+      const all = y.lanes.filter((k) => k.calls);
+      for (let k = 0; k < all.length && !lane; k++) {
+        const c = all[(k + t.serial) % all.length]!;
+        if (this.free(t, l.line.id + (1 + y.lanes.indexOf(c)) / 64)) lane = c;
+      }
+      if (!lane) return false;
+    } else if (t.kind === 'passenger' && t.cars.length <= SHORT) {
+      const c = y.lanes.find((k) => k.calls && Math.sign(k.off) === l.dir);
+      if (c && this.free(t, l.line.id + (1 + y.lanes.indexOf(c)) / 64)) lane = c;
+    }
+    this.steer(l, lane);
+    t.holds.add(g.z);
+    if (lane) t.holds.add(l.line.id + (1 + y.lanes.indexOf(lane)) / 64);
     return true;
   }
 
@@ -565,6 +656,11 @@ export class Trains {
       if (l.from + l.line.length < t.tail) continue;
       const d = l.from - nose;
       if (d > 60) break;
+      if (l.lane) {
+        // From one track to another it is two short curves.
+        const r = (RAMP * RAMP) / (6 * Math.abs(l.lane.off - TRACK * l.dir) + 0.01);
+        for (const g of l.gates) if (g.part !== 'lane' && g.hi > t.tail) v = Math.min(v, Math.sqrt(SIDEWAYS * r + 2 * EASE * Math.max(0, g.lo - nose)));
+      }
       const r = radius(l.line);
       if (r > 400) continue;
       v = Math.min(v, Math.sqrt(SIDEWAYS * r + 2 * EASE * Math.max(0, d)));
@@ -572,27 +668,45 @@ export class Trains {
     return v;
   }
 
+  /** The place to wait for something that begins at `d` on leg k: in front of it, but not on a road right before it. */
+  private wait(t: Train, k: number, d: number, room: number): number {
+    let stop = d - room;
+    for (let n = k - 1; n >= 0; n--) {
+      const at = t.path[n]!.from + t.path[n]!.line.length;
+      if (at < d - ROAD) break;
+      if (this.end(t.path[n]!).lines.some((r) => ROADS[r.kind])) stop = Math.min(stop, at - STOP);
+    }
+    return stop;
+  }
+
   /** Takes the crossings ahead. Returns the speed that allows to stop before one that is not free. */
   private entry(t: Train): number {
     const nose = t.at + PITCH / 2;
     const need = (t.v * t.v) / 10 + 24;
+    // Whoever is going to stop at a platform does not need yet what comes after it.
+    const until = Math.min(nose + need, t.calls + PITCH / 2);
     for (let k = 0; k < t.path.length; k++) {
       const l = t.path[k]!;
       const d = l.from + l.line.length;
       if (d < nose) continue;
+      for (const g of l.gates) {
+        if (g.part === 'lane' || g.hi < nose || t.holds.has(g.z)) continue;
+        // Already in it, which only happens to a train that was put there.
+        if (g.lo < nose) {
+          this.take(t, g.z);
+          continue;
+        }
+        const stop = this.wait(t, k, g.lo, GATE);
+        if (stop > until) return Infinity;
+        if (!this.admit(t, l, g)) return this.brake(stop - nose);
+      }
       const node = this.end(l);
       if (!crossing(node)) continue;
-      // The place to wait: in front of the switch, but not on the road right before it.
-      let stop = d - STOP;
-      for (let n = k - 1; n >= 0; n--) {
-        const at = t.path[n]!.from + t.path[n]!.line.length;
-        if (at < d - ROAD) break;
-        if (this.end(t.path[n]!).lines.some((r) => ROADS[r.kind])) stop = Math.min(stop, at - STOP);
-      }
-      if (stop - nose > need) return Infinity;
+      const stop = this.wait(t, k, d, STOP);
+      if (stop > until) return Infinity;
       if (t.holds.has(zone(node))) continue;
       // A runaway cannot choose. Everybody else waits until there is room on the other side.
-      if ((t.runaway || this.exit(t, k)) && this.take(t, node)) continue;
+      if ((t.runaway || this.exit(t, k)) && this.take(t, zone(node))) continue;
       return this.brake(stop - nose);
     }
     return Infinity;
@@ -604,11 +718,17 @@ export class Trains {
     const need = (t.v * t.v) / 6 + 24;
     for (let k = t.path.length - 1; k >= 0; k--) {
       const l = t.path[k]!;
+      for (let n = l.gates.length - 1; n >= 0; n--) {
+        const g = l.gates[n]!;
+        const d = end - g.hi - GATE;
+        if (g.lo > end || d > need || this.take(t, g.z) || d < -GATE) continue;
+        return d <= 0.1 ? 0 : Math.max(0.4, Math.sqrt(2 * 3 * d));
+      }
       const d = end - l.from;
       if (d < 0) continue;
       const node = l.dir > 0 ? l.line.a : l.line.b;
-      const room = crossing(node) ? STOP : k === 0 && !onward(l.line, node) ? 126 : -1;
-      if (room >= 0 && d < need + room && !this.take(t, node)) return d - room <= 0.1 ? 0 : Math.max(0.4, Math.sqrt(2 * 3 * (d - room)));
+      const room = crossing(node) ? STOP : k === 0 && !l.line.layout && !onward(l.line, node) ? 126 : -1;
+      if (room >= 0 && d < need + room && !this.take(t, zone(node))) return d - room <= 0.1 ? 0 : Math.max(0.4, Math.sqrt(2 * 3 * (d - room)));
     }
     return Infinity;
   }
@@ -616,14 +736,29 @@ export class Trains {
   /** Crossings and buffer stops ahead. Returns the speed they allow. */
   private signals(t: Train, dt: number): number {
     const free = this.entry(t);
-    if (free < Infinity || !t.ends) return free;
+    if (!t.ends) return free;
     const nose = t.at + PITCH / 2;
     const need = (t.v * t.v) / 10 + 24;
     const last = t.path.at(-1)!;
     const d = last.from + last.line.length;
+    if (last.line.layout) {
+      if (t.cars.length > SHORT && nose < last.from && nose > last.from - ROAD - 2 * STOP && t.v < 0.1) {
+        // Too long for any of the tracks.
+        t.resting += dt;
+        if (t.resting > 5) t.retreat = true;
+        return 0;
+      }
+      if (free < Infinity || nose < last.from) return free;
+      const left = t.served === last.line ? 0 : d - HEAD - nose - 3;
+      if (left > 0.4) return this.brake(left);
+      t.resting += dt;
+      if (t.resting > 3 && t.leaving <= 0 && t.dwell < 0) this.turnBack(t);
+      return 0;
+    }
+    if (free < Infinity) return free;
     const node = last.dir > 0 ? last.line.b : last.line.a;
     // Single track begins this far from the buffers.
-    if (d - nose < 126 + need && !this.take(t, node)) return this.brake(d - nose - 126);
+    if (d - nose < 126 + need && !this.take(t, zone(node))) return this.brake(d - nose - 126);
     const left = d - nose - 3;
     if (left > 0.4) return this.brake(left);
     t.resting += dt;
@@ -644,14 +779,19 @@ export class Trains {
     const total = end.from + end.line.length;
     const { tail } = t;
     t.path = t.path
-      .map((l) => ({ line: l.line, dir: -l.dir, from: total - l.from - l.line.length, a: l.a, b: l.b }))
+      .map((l) => {
+        const back: Leg = { ...l, dir: -l.dir, from: total - l.from - l.line.length };
+        // It stays on its track here. Which one it takes elsewhere is not known yet.
+        this.steer(back, l === end ? l.lane : null);
+        return back;
+      })
       .reverse();
     t.at = total - tail;
     t.cars.reverse();
     t.pushed = !t.pushed;
     t.ends = false;
     t.resting = 0;
-    t.served = null;
+    t.served = end.line.layout ? end.line : null;
   }
 
   /** The track from `d` on, into `points`. */
@@ -718,7 +858,7 @@ export class Trains {
     let gap = Infinity;
     const first = t.path[0]!;
     const { tail } = t;
-    if (!onward(first.line, first.dir > 0 ? first.line.a : first.line.b)) gap = tail - PITCH / 2 - first.from - 3;
+    if (!onward(first.line, first.dir > 0 ? first.line.a : first.line.b)) gap = tail - PITCH / 2 - first.from - 3 - (first.line.layout ? HEAD : 0);
     this.look(t, tail, -1);
     for (const o of this.world.strays) if (o.need > 0.8) gap = Math.min(gap, this.meet(o.x, o.z, 2.6) - PITCH / 2 - o.reach - 1);
     if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3);
@@ -745,10 +885,17 @@ export class Trains {
     this.shove(what, dx * 2 - dz * out, dz * 2 + dx * out);
   }
 
-  /** The platform on the right hand side of a line, if that part of the city is loaded. */
-  private platform(line: Line, dir: number): Halt | null {
-    for (const c of this.world.chunks.values()) for (const h of c.halts) if (h.kind === 'rail' && h.line === line && h.side === dir) return h;
+  /** The platform on one side of a line, if that part of the city is loaded. */
+  private platform(line: Line, side: number): Halt | null {
+    for (const c of this.world.chunks.values()) for (const h of c.halts) if (h.kind === 'rail' && h.line === line && h.side === side) return h;
     return null;
+  }
+
+  /** Where on the path the first vehicle stops for a platform. */
+  private berth(l: Leg, h: Halt): number {
+    const s = h.side === l.dir ? h.s : l.line.length - h.s;
+    // People wait on the first of two platforms in a row, and the train stops along both.
+    return l.from + s + BERTH + (l.line.layout?.end === 0 && s < l.line.length / 2 ? PIECE : 0);
   }
 
   /** Everything to do with stations. Returns the speed it allows. */
@@ -758,14 +905,18 @@ export class Trains {
       return 0;
     }
     if (t.dwell >= 0) return this.serve(t, dt, env);
+    t.calls = Infinity;
     if (t.kind !== 'passenger') return Infinity;
     for (const l of t.path) {
       if (l.line === t.served || l.from + l.line.length < t.at || l.from > t.at + 130) continue;
-      const halt = this.platform(l.line, l.dir);
+      // Which track it will be at the end of the railway is only known at the switches.
+      if (l.line.layout?.end && !l.lane) continue;
+      const halt = this.platform(l.line, l.lane ? Math.sign(l.lane.off) : l.dir);
       // No platform, no stop.
       if (!halt?.standing) continue;
-      const d = l.from + halt.s + BERTH - t.at;
+      const d = this.berth(l, halt) - t.at;
       if (d < -2) continue;
+      t.calls = t.at + d;
       if (d >= 0.3) return Math.max(0.6, Math.sqrt(2 * 5 * d));
       t.halt = halt;
       t.dwell = 0;
@@ -787,15 +938,18 @@ export class Trains {
     }
     h.open(env.tick);
     let room = false;
-    // To the right of the train, over the gap.
-    const rx = -h.uz * h.side * (EDGE - TRACK);
-    const rz = h.ux * h.side * (EDGE - TRACK);
     for (const o of t.cars) {
       if (o.arch !== ARCH.carriage) continue;
+      // Towards the platform, over the gap.
+      const f = Math.sign((deck.z - o.z) * h.ux - (deck.x - o.x) * h.uz) * (EDGE - TRACK);
+      const rx = -h.uz * f;
+      const rz = h.ux * f;
       for (const at of DOORS) {
         const x = o.x + h.ux * at;
         const z = o.z + h.uz * at;
+        // Along the platform, and not where its stairs are.
         if (Math.abs((x - deck.x) * h.ux + (z - deck.z) * h.uz) > 14.2) continue;
+        if (h.way !== 0 && Math.abs((x - h.x) * h.ux + (z - h.z) * h.uz - h.way) < 2.6) continue;
         h.door(x + rx, z + rz, o);
         if (o.riders < ROOM.rail) room = true;
       }
@@ -810,6 +964,7 @@ export class Trains {
     if ((done && t.dwell > 5) || t.dwell > LONGEST_STOP) {
       this.shutDoors(t);
       t.leaving = DEPART;
+      if (h.way !== 0) for (let k = this.rng.int(4); k >= 0; k--) this.people?.arrive(h);
     }
     return 0;
   }

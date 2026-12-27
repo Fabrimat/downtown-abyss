@@ -7,6 +7,7 @@ import { Plan } from '../src/sim/plan/plan';
 import { TRACK } from '../src/sim/plan/rails';
 import { along, away } from '../src/sim/plan/shape';
 import { TURN, turning } from '../src/sim/plan/streets';
+import { reach } from '../src/sim/plan/yards';
 import { CH } from '../src/sim/terrain';
 
 /** Near the start and far away, in many worlds. More with SURVEY=200. */
@@ -39,11 +40,20 @@ test('no road and no railway ends in nothing', () => {
       if (rails.length === 1) {
         buffers++;
         if (roads.length > 0) bad.push(`${at}: rails run into a road`);
-        const { items } = cutter.cut(Math.floor(n.x / CH), Math.floor(n.z / CH));
-        const near = items.some((it) => it.arch.key === 'buffers' && Math.hypot(it.x - n.x, it.z - n.z) < 2);
-        // Close to the border of a square they may stand in the next one.
-        const inner = [n.x, n.z].every((v) => Math.abs(v / CH - Math.round(v / CH)) * CH > 1);
-        if (inner && !near) bad.push(`${at}: rails without buffers`);
+        const [line] = rails as [Line];
+        const y = line.layout;
+        // In a large station every track has its own, some metres before the hall. The rest have them at the very end.
+        const ends = y ? y.lanes.map((l) => ({ s: reach(line, l)[y.end > 0 ? 1 : 0], off: l.off })) : [{ s: line.a === n ? 0 : line.length, off: 0 }];
+        if (y && y.end !== (line.b === n ? 1 : -1)) bad.push(`${at}: the station ends on the wrong side`);
+        for (const e of ends) {
+          const [px, pz, dx, dz] = along(line.pts, e.s);
+          const [x, z] = [px - dz * e.off, pz + dx * e.off];
+          const { items } = cutter.cut(Math.floor(x / CH), Math.floor(z / CH));
+          const near = items.some((it) => it.arch.key === 'buffers' && Math.hypot(it.x - x, it.z - z) < 2);
+          // Close to the border of a square they may stand in the next one.
+          const inner = [x, z].every((v) => Math.abs(v / CH - Math.round(v / CH)) * CH > 1);
+          if (inner && !near) bad.push(`${at}: rails without buffers`);
+        }
       }
       if (roads.length === 1) {
         circles++;

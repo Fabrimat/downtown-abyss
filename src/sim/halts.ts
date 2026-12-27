@@ -43,6 +43,8 @@ export class Halt {
     readonly s: number,
     /** The street or the railway it belongs to. */
     readonly line: Line,
+    /** Metres along (ux, uz) from the middle to the stairs or the hall. 0 where the street is the only way. */
+    readonly way = 0,
   ) {}
 
   /** The shelter or the platform is still there. */
@@ -71,8 +73,9 @@ export class Halt {
 
   /** Called by a vehicle in every step in which its doors are open. */
   open(tick: number): void {
+    // Two trains may stand at the same platform.
+    if (this.openAt !== tick) this.doors = 0;
     this.openAt = tick;
-    this.doors = 0;
   }
 
   door(x: number, z: number, carrier: Obj): void {

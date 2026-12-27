@@ -1266,18 +1266,19 @@ export class View {
         for (let k = 0; k < h.doors && n < 40; k++) {
           const o = h.carriers[k]!;
           const rail = h.kind === 'rail';
-          const flat = rail || h.side % 2 === 0;
           // Toward the kerb or the platform.
-          const out = (rail ? h.side : h.side === 0 || h.side === 3 ? 1 : -1) * ((o.arch.w * o.sx) / 2 + 0.02);
+          const [ex, ez] = [h.doorX[k]! - o.x, h.doorZ[k]! - o.z];
+          const beside = ez * h.ux - ex * h.uz;
+          const out = Math.sign(beside) * ((o.arch.w * o.sx) / 2 + 0.02) - beside;
           const i = n * 16;
           mat.fill(0, i, i + 16);
-          mat[i] = mat[i + 10] = flat ? 1 : 0;
-          mat[i + 2] = flat ? 0 : -1;
-          mat[i + 8] = flat ? 0 : 1;
+          mat[i] = mat[i + 10] = h.ux;
+          mat[i + 2] = h.uz;
+          mat[i + 8] = -h.uz;
           mat[i + 5] = 1;
-          mat[i + 12] = (flat ? h.doorX[k]! : o.x + out) - origin.x;
+          mat[i + 12] = h.doorX[k]! - h.uz * out - origin.x;
           mat[i + 13] = this.ground(h.doorX[k]!, o.z) + (rail ? 1.85 : 1.5);
-          mat[i + 14] = (flat ? o.z + out : h.doorZ[k]!) - origin.z;
+          mat[i + 14] = h.doorZ[k]! + h.ux * out - origin.z;
           mat[i + 15] = 1;
           n++;
         }

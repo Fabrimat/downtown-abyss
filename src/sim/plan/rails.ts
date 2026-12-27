@@ -85,10 +85,12 @@ export function buffer(plan: Plan, line: Line, node: Node, reach = MERGED): numb
   let d = 0;
   let l = line;
   let n = node;
+  if (line.layout?.end) return Infinity;
   while (d < reach) {
     plan.around(n.x - 1, n.z - 1, n.x + 1, n.z + 1);
     const next = onward(l, n);
-    if (!next) return d;
+    // Where the tracks fan out at the end there is a buffer stop for each of them.
+    if (!next || next.layout?.end) return next ? Infinity : d;
     d += next.length;
     n = next.a === n ? next.b : next.a;
     l = next;
@@ -104,6 +106,8 @@ export function apart(line: Line, s: number, a: number, b: number): number {
 
 /** Lines of a face with a station in the middle. The best of each face, if the place is worth one. */
 export function stations(plan: Plan, f: Face): Line[] {
+  const large = f.net.lines.filter((l) => l.layout);
+  if (large.length > 0) return large;
   let best: Line | null = null;
   let score = 0;
   for (const l of f.net.lines) {
