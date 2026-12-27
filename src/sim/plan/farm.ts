@@ -5,7 +5,7 @@
 import { ARCH, type ArchKey } from '../archetypes';
 import type { Lot } from './fill';
 import { TETHER } from '../animals';
-import { centroid, inside } from './shape';
+import { inside } from './shape';
 
 const GREENS = [0x5f9e4a, 0x79b052, 0x4b8a55, 0x8db552] as const;
 const WHEAT = [0xe6bf52, 0xdcae45, 0xeccb68] as const;
@@ -137,7 +137,7 @@ export function settle(l: Lot): void {
   }
 }
 
-/** House, barn and yard beside a road, or a lonely barn where there is none. */
+/** House, barn and yard beside a road, or only a barn. Fields without a road have neither: nobody could get there. */
 function farmyard(l: Lot): boolean {
   const { rng } = l;
   let done = false;
@@ -182,10 +182,13 @@ function farmyard(l: Lot): boolean {
       return left;
     });
   } else if (lonely) {
-    const [x, z] = centroid(l.block.pts);
-    const [ux, uz] = grain(l);
-    done = l.place('barn', x, z, -uz, ux, rng.pick(BARNS));
-    if (done) for (let k = 0; k < 6; k++) l.place('bale', x + ux * (8 + (k % 3) * 1.7) - uz * (k > 2 ? 1.6 : 0), z + uz * (8 + (k % 3) * 1.7) + ux * (k > 2 ? 1.6 : 0), ux, uz, rng.pick(STRAW), 1, 1, 1, 0.05);
+    l.front((place, left) => {
+      if (done || left < 30) return left;
+      const [x, z, fx, fz] = place(14 + rng.range(0, left - 28), 12);
+      done = l.place('barn', x, z, fx, fz, rng.pick(BARNS));
+      if (done) for (let k = 0; k < 6; k++) l.place('bale', x + fz * (8 + (k % 3) * 1.7) - fx * (k > 2 ? 1.6 : 0), z - fx * (8 + (k % 3) * 1.7) - fz * (k > 2 ? 1.6 : 0), fz, -fx, rng.pick(STRAW), 1, 1, 1, 0.05);
+      return left;
+    });
   }
   return done;
 }

@@ -250,7 +250,8 @@ describe('what they do', () => {
     const o = game.world.spawn(ARCH.hydrant, g.x + g.ax * 0.9, g.z + g.az * 0.9, 0, 1, 1, 1, 0xffffff, State.Still);
     game.world.strays.push(o);
     run(1.5, 0, 0);
-    if (o.state === State.Gone) taken++;
+    // Whoever comes along next may already have what was left of it.
+    if (o.state === State.Gone || o.arch !== ARCH.hydrant) taken++;
     expect(taken).toBe(1);
   });
 

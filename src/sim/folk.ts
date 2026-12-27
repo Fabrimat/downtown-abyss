@@ -7,7 +7,7 @@ import type { ArchKey } from './archetypes';
 import type { Area } from './plan/face';
 import type { Obj } from './world';
 
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart'] as const;
+export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'biker', 'racer'] as const;
 export type Role = (typeof ROLES)[number];
 export type Age = 'child' | 'adult' | 'old';
 export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
@@ -76,6 +76,14 @@ export const enum Act {
   /** Through the air after a crash, and flat on the ground. */
   Fly,
   Flat,
+  /** On two wheels: scooter, motorcycle, one with the feet far in front, and whoever sits behind the driver. */
+  Scoot,
+  Motor,
+  Cruise,
+  Pillion,
+  /** Upright on a bicycle, and bent low over it. */
+  Pedal,
+  Race,
 }
 
 /** Whoever sits is no further than this from the middle of the seat. */

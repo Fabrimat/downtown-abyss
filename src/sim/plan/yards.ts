@@ -14,7 +14,7 @@ import { ARCH, type Archetype } from '../archetypes';
 import type { Item } from './chunk';
 import type { Line } from './net';
 import { TRACK, crossing, zone } from './rails';
-import { along } from './shape';
+import { along, type Pts } from './shape';
 
 export interface Lane {
   readonly off: number;
@@ -41,6 +41,15 @@ export interface Layout {
   readonly decks: readonly Deck[];
   /** The side of the station building. */
   readonly house: -1 | 1;
+  /** The way from the door to the next road. The plan finds it when the streets are there. */
+  gate?: Gate;
+}
+
+/** A paved way: from the door to the middle of a road, `s` metres along it. */
+export interface Gate {
+  readonly pts: Pts;
+  readonly line: Line;
+  readonly s: number;
 }
 
 /** Metres in which a track gets to its place. */
@@ -80,6 +89,20 @@ export function layout(kind: 'loop' | 'terminal', end: -1 | 0 | 1, house: -1 | 1
   return { end, lanes, decks, house };
 }
 
+/** Metres that the hall of a terminal reaches beyond the end of its line. */
+const PORCH = 1.5;
+
+/** The door of a large station, and the way out of it. */
+export function entrance(line: Line): [x: number, z: number, dx: number, dz: number] {
+  const y = line.layout!;
+  if (y.end !== 0) {
+    const [x, z, dx, dz] = along(line.pts, y.end > 0 ? line.length : 0);
+    return [x + dx * y.end * PORCH, z + dz * y.end * PORCH, dx * y.end, dz * y.end];
+  }
+  const [x, z, dx, dz] = along(line.pts, line.length / 2);
+  return [x - dz * y.house * YARD_HALF, z + dx * y.house * YARD_HALF, -dz * y.house, dx * y.house];
+}
+
 /** Would a platform fit beside the rails around this place? */
 export function straight(line: Pick<Line, 'pts' | 'length'>, s: number): boolean {
   const [x, z, dx, dz] = along(line.pts, s);
@@ -95,9 +118,43 @@ export function aside(line: Line, lane: Lane | null, s: number, dir: number): nu
   const main = TRACK * dir;
   const y = line.layout;
   if (!lane || !y) return main;
-  if (lane.base !== 0) return lane.base + (lane.off - lane.base) * smoothstep(RAMP * 0.6, RAMP * 1.6, y.end < 0 ? line.length - s : s);
   const left = y.end > 0 ? s : y.end < 0 ? line.length - s : Math.min(s, line.length - s);
+  if (lane.base !== 0) {
+    // It leaves its neighbour, which may still be on the way to its own place there.
+    const from = TRACK * Math.sign(lane.base);
+    return from + (lane.base - from) * smoothstep(0, RAMP, left) + (lane.off - lane.base) * smoothstep(RAMP * 0.6, RAMP * 1.6, y.end < 0 ? line.length - s : s);
+  }
   return main + (lane.off - main) * smoothstep(0, RAMP, left);
+}
+
+/** A track that has to be laid: between two distances along its line, `aside` tells where. */
+export interface Course {
+  readonly lane: Lane | null;
+  readonly dir: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** All tracks of a stretch with a layout, those that others branch off first. Each of them ends on another track, at an end of the line or at buffers. */
+export function courses(line: Line): Course[] {
+  const y = line.layout!;
+  const out: Course[] = [];
+  const all = { from: 0, to: line.length };
+  if (y.end === 0) for (const dir of [1, -1]) out.push({ lane: null, dir, ...all });
+  // Into a terminal and out of it lead two different ways, which are one behind the switches.
+  const [lo, hi] = reach(line, null);
+  const throat = y.end > 0 ? { from: lo, to: RAMP } : { from: line.length - RAMP, to: hi };
+  for (const lane of y.lanes) {
+    if (lane.base !== 0) continue;
+    if (y.end === 0) out.push({ lane, dir: Math.sign(lane.off), ...all });
+    else out.push({ lane, dir: 1, from: lo, to: hi }, { lane, dir: -1, ...throat });
+  }
+  for (const lane of y.lanes) {
+    if (lane.base === 0) continue;
+    const [from, to] = reach(line, lane);
+    out.push({ lane, dir: Math.sign(lane.base), from, to });
+  }
+  return out;
 }
 
 /** Where a track of a layout begins and ends, in metres along its line. */

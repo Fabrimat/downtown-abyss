@@ -67,7 +67,8 @@ describe.each([7, 21, 11, 5])('city %i', (seed) => {
         arrived = t;
         // As far as a crew walks at most, when the road is blocked.
         expect(Math.hypot(c.obj.x - x, c.obj.z - z)).toBeLessThan(49);
-        expect(c.turn, 'it blocks the junction').toBeLessThan(0);
+        const tell = (k: Car | null): string => (k ? `${k.obj.arch.key} on ${k.line.id % 1000} dir ${k.dir} at ${k.s.toFixed(1)} of ${k.line.length.toFixed(0)}, turn ${k.turn.toFixed(1)} of ${k.turnLen.toFixed(1)}, pull ${k.pull.toFixed(1)}, crash ${k.crash.toFixed(1)}` : 'nobody');
+        expect(c.turn, `it blocks the junction: ${tell(c)}, behind ${tell(c.foe)}, for ${tell(wrecks[0]!)}`).toBeLessThan(0);
       }
     }
     expect(called).toEqual(['ambulance']);

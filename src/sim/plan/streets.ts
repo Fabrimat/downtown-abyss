@@ -3,6 +3,7 @@
  * the corners of the pavement are and how far from the middle a car has to stop.
  */
 import { ROADS, type Line, type Node } from './net';
+import { broad, motorLane } from './profile';
 import { along } from './shape';
 
 /** Width of a pavement. */
@@ -78,9 +79,9 @@ export function corner(j: Junction, k: number): [number, number] {
   return meetAt(j.node, j.arms, k, WALK / 2);
 }
 
-/** Metres between the middle of a road and the middle of a lane. */
+/** Metres between the middle of a road and the middle of a lane for motor traffic. */
 export function laneAt(line: Line, lane: number): number {
-  return line.lanes > 1 ? LANE * (lane + 0.5) + 0.1 : line.half / 2;
+  return motorLane(line, lane).at;
 }
 
 /** Metres between the middle of a road and where people walk beside it. */
@@ -94,6 +95,31 @@ export function ride(line: Line, dir: number, s: number, off: number): [number, 
   const dx = p[2] * dir;
   const dz = p[3] * dir;
   return [p[0] - dz * off, p[1] + dx * off, dx, dz];
+}
+
+/** The same for those who ask many times in a step: writes the place and the direction instead of making a list of them. */
+export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }): void {
+  const p = line.pts;
+  let left = dir > 0 ? s : line.length - s;
+  for (let k = 2; k < p.length; k += 2) {
+    const ax = p[k - 2]!;
+    const az = p[k - 1]!;
+    const ex = p[k]! - ax;
+    const ez = p[k + 1]! - az;
+    const d = Math.sqrt(ex * ex + ez * ez);
+    if (d === 0) continue;
+    if (left > d && k < p.length - 2) {
+      left -= d;
+      continue;
+    }
+    const ux = ex / d;
+    const uz = ez / d;
+    out.fx = ux * dir;
+    out.fz = uz * dir;
+    out.x = ax + ux * left - out.fz * off;
+    out.z = az + uz * left + out.fx * off;
+    return;
+  }
 }
 
 const cache = new WeakMap<Node, { lines: number; j: Junction }>();
@@ -146,7 +172,7 @@ export function junction(node: Node): Junction {
   if (turning(node)) arms[0]!.clear = Math.min(TURN + 1, arms[0]!.line.length * 0.42);
   if (rail) for (const a of arms) a.clear = Math.max(a.clear, Math.min(7.6, a.line.length * 0.42));
   let wide = 0;
-  for (const a of arms) if (a.line.lanes > 1) wide++;
+  for (const a of arms) if (broad(a.line)) wide++;
   const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || (n === 4 && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
   cache.set(node, { lines: node.lines.length, j });
   return j;
