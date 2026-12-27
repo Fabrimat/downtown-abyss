@@ -151,7 +151,7 @@ async function play() {
   const RUN = `localStorage.getItem('downtown-abyss run')?.length ?? 0`;
   let turn = 0;
   await until('the first bite', async () => {
-    const [x, y] = [[900, 1400], [540, 1900], [180, 1400], [540, 900]][turn++ >> 1 & 3];
+    const [x, y] = [[900, 1400], [540, 1900], [180, 1400], [540, 900]][turn++ >> 3 & 3];
     shell(`input swipe 540 1400 ${x} ${y} 4000`);
     shell('input keyevent KEYCODE_BACK');
     await button(page, 'Keep eating').waitFor();

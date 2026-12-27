@@ -64,14 +64,14 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
   await page.getByRole('button', { name: t('page.back') }).click();
   await page.getByRole('button', { name: t('title.start') }).click();
   await expect.poll(() => abyss(page, (a) => a.mode)).toBe('play');
-  // The first seconds are left out.
-  await page.waitForTimeout(12_000);
+  // The first seconds are left out, and so are pictures over a second, of which a slow machine has many at first.
+  await page.waitForTimeout(30_000);
   await page.keyboard.press('KeyP');
   await page.getByRole('button', { name: t('page.settings') }).click();
   const file = page.waitForEvent('download');
   await page.getByRole('button', { name: t('progress.file') }).click();
   const text = readFileSync(await (await file).path(), 'utf8');
-  expect(text).toContain('low, plain light');
+  expect(text).toContain('low (by hand), plain light');
   expect(text).toMatch(/Between pictures: [\d.]+ ms/);
 });
 
