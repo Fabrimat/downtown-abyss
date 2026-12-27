@@ -165,6 +165,12 @@ describe('putting things into the city', () => {
     const [x, z] = search.next(g.world, 'busstop', 0, 0)!;
     const there = new Game({ seed: 7, x, z });
     there.prepare();
+    // Those that are already on their way keep others of their line at a distance.
+    for (const c of there.traffic.cars) {
+      if (!c.active || c.obj.arch.key !== 'bus') continue;
+      there.world.destroy(c.obj);
+      there.traffic.release(c);
+    }
     let buses = 0;
     for (const at of [g, there])
       for (const k of GOING.road)
