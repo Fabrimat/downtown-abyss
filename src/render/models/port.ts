@@ -68,7 +68,8 @@ export const PORT: Record<Key, (g: Geo) => void> = {
       const at = (k: number, z: number, down = 0): P => [bay - 3.1 + (6.2 * k) / n, 4.6 + 2 * Math.sin((k / n) * Math.PI) - down, z];
       for (let k = 0; k < n; k++) {
         plate(g, at(k, front), at(k + 1, front), at(k + 1, back), at(k, back), TEAL);
-        for (const z of [front, back]) plate(g, at(k, z, 0.35), at(k + 1, z, 0.35), at(k + 1, z), at(k, z), CREAM);
+        // A little under the roof, or its upper edge would show through as a broken line.
+        for (const z of [front - 0.12, back + 0.12]) plate(g, at(k, z, 0.38), at(k + 1, z, 0.38), at(k + 1, z, 0.04), at(k, z, 0.04), CREAM);
         g.tri3([bay, 4.6, 3.75], at(k + 1, 3.75), at(k, 3.75), 0xbfe3e0, LAMP).tri3([bay, 4.6, -4.95], at(k, -4.95), at(k + 1, -4.95), 0xbfe3e0, LAMP);
       }
     }
