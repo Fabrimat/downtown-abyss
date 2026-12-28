@@ -23,7 +23,7 @@ import { spoken, t } from '../lang';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
-import { buildModel, type Parts } from './geometry';
+import { buildModel, KIT, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
@@ -31,6 +31,7 @@ import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
 import { DECAL, DECK, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { LAMP } from './models/parts';
 import { Relief } from './relief';
 import type { Veil } from './veil';
 import { climateOf } from './wardrobe';
@@ -152,6 +153,8 @@ class Pool {
   land = LEVEL;
   /** What its soft patch looks like. */
   readonly foot: Footprint;
+  /** Does it have lamps at all? A trailer has none, and so throws no light on the road. */
+  readonly lamps: boolean;
 
   /** How large a hole it hides: see veil.ts, in steps of 0.1 m. */
   readonly see: readonly [number, number, number];
@@ -171,6 +174,11 @@ class Pool {
   ) {
     this.ghost = arch.cat === 'people' || LOST.has(arch.key);
     this.foot = footprintOf(geometry);
+    const fx = geometry.getAttribute('aFx');
+    let lamps = false;
+    // Higher numbers carry something else as well, see materials.ts.
+    for (let i = 0; i < fx.count && !lamps; i++) lamps = fx.getY(i) % KIT === LAMP;
+    this.lamps = lamps;
     const see = geometry.getAttribute('aSee');
     this.see = [see.getX(0), see.getY(0), see.getZ(0)];
     this.mesh = this.make(capacity);
@@ -651,7 +659,7 @@ export class CityStage implements Stage {
     const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
     const n = Math.hypot(sin, cos) || 1;
     const upright = Math.max(0, 1 - Math.abs(o.y) * 0.5) * (o.y < -0.4 ? 0 : 1);
-    const { fade, foot } = this.pools[a.id]!;
+    const { fade, foot, lamps } = this.pools[a.id]!;
     // The width and the height of a bird tell what its wings do, only its length how large it is.
     const winged = a.key === 'hen' || BIRDS.has(a.key);
     let hw = (a.w * (winged ? o.sz : o.sx) * fade) / 2;
@@ -675,7 +683,7 @@ export class CityStage implements Stage {
       kind = DECAL.lamp;
       hw = hd = 4.2;
       margin = 0.4;
-    } else if (a.cat === 'vehicles' && a.key !== 'caravan' && !AFLOAT.has(a.key) && !vacant(o)) {
+    } else if (lamps && a.cat === 'vehicles' && a.key !== 'caravan' && !AFLOAT.has(a.key) && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {
