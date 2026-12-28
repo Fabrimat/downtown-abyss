@@ -35,9 +35,9 @@ export function wayOut(things: readonly Item[], x: number, z: number): boolean {
   return false;
 }
 
-/** `free` says where somebody may stand: not on a road. The things are shared with other chunks, so whoever moves is a copy. */
-export function letOut(items: Item[], free: (x: number, z: number) => boolean): void {
-  const solid = items.filter(inTheWay);
+/** `beside` is what stands over the edge of the chunk. `free` says where somebody may stand: not on a road and not in the water. The things are shared with other chunks, so whoever moves is a copy. */
+export function letOut(items: Item[], beside: readonly Item[], free: (x: number, z: number) => boolean): void {
+  const solid = [...items, ...beside].filter(inTheWay);
   items.forEach((p, n) => {
     if (p.arch.cat !== 'people' || p.y || p.on) return;
     const things = solid.filter((it) => Math.hypot(it.x - p.x, it.z - p.z) < 5 + Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2);

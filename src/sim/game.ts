@@ -999,9 +999,8 @@ export class Game {
    * while from any distance, `hop` throws it up first. Returns false when there is no room.
    */
   claim(o: Obj, vx: number, vz: number, home: Gap | null = null, tow = 0, hop = 0): boolean {
-    const b = this.bodies.add(o, vx, vz);
+    const b = this.bodies.add(o, vx, vz, home);
     if (!b) return false;
-    b.home = home;
     b.tow = tow;
     b.vy = hop;
     return true;

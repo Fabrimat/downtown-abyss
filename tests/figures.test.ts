@@ -4,6 +4,7 @@ import type { ArchKey } from '../src/sim/archetypes';
 import { ARCH } from '../src/sim/archetypes';
 import { FIGURE } from '../src/sim/eateries';
 import { Game } from '../src/sim/game';
+import type { Gap } from '../src/sim/gaps';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
@@ -121,13 +122,24 @@ describe('when the hole comes', () => {
     expect(sign.state).toBe(State.Aloft);
   });
 
+  test('an opening elsewhere that takes the house gets the sign too', () => {
+    const { game, house, sign } = at(9);
+    const gap = {} as Gap;
+    expect(game.bodies.add(house, 0, 0, gap)).not.toBeNull();
+    expect(game.bodies.list.find((b) => b.active && b.obj === sign)!.home).toBe(gap);
+  });
+
   test('without its house it does not come back', () => {
     const { game, house, sign } = at(9);
     const { key } = house.chunk!;
+    const { index } = sign;
+    expect(index).toBe(house.index + 1);
     game.world.destroy(house);
     expect(sign.state).toBe(State.Gone);
     const bits = [...game.world.missing()];
     expect(bits.length).toBeGreaterThan(0);
+    // Even if only the house was written down as gone.
+    for (const [, , taken] of bits) taken[index >> 3]! &= ~(1 << (index & 7));
     const again = new Game({ seed: 7 });
     again.world.miss(bits.map(([a, b, c]) => [a, b, c] as const));
     again.world.stream(house.x, house.z, 90, 1000);
