@@ -75,6 +75,8 @@ for (const s of SCENES) {
   test(`lorries ${s.name}`, async ({ browser }) => {
     test.setTimeout(420_000);
     const context = await browser.newContext({ viewport: s.size ?? { width: 390, height: 844 }, deviceScaleFactor: s.size ? 1 : 2, hasTouch: !s.size, isMobile: !s.size });
+    // Every yard is a run of its own, and nobody is asked whether to go on with the last one.
+    await context.addInitScript(() => localStorage.clear());
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
