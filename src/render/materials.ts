@@ -7,7 +7,7 @@
  */
 import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector3, Vector4, type Material, type Texture } from 'three';
 import { PORT } from '../sim/lens';
-import { LAYERS, SNOWED } from '../sim/plan/ground';
+import { LAYERS, SNOWED, THAW } from '../sim/plan/ground';
 import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
@@ -759,6 +759,13 @@ vec3 glowOut = vec3(0.);
   float fine = 1. - smoothstep(.12, .5, px);
   float broad = vnoise(p * .13);
   vec3 c = diffuseColor.rgb;
+  if (vKind > ${THAW}. - .5) {
+    // That snow runs out: grass in patches, more and more of them. In between one sees the snow below, which is never cut off.
+    k = 2;
+    c = ${glsl(0x98b866)};
+    snowed = clamp(1. - 1.1 * vTake, 0., 1.);
+    if (snowed > .2 + .95 * (vnoise(mat2(.8, .6, -.6, .8) * p * .45) * .62 + vnoise(mat2(.28, .96, -.96, .28) * p * 1.6 + 11.) * .38)) discard;
+  }
   // How well snow lies on this kind of ground: well on grass, badly where people and cars go.
   float lies = k == 2 ? 1.05 : k == 5 ? .62 : k == 3 ? .1 : k == 0 || k == 9 ? 0. : .75;
   float high = vWPos.y;
