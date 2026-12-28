@@ -329,11 +329,20 @@ export class Trains {
     const v = (z * h.ux - x * h.uz) * f;
     const wide = Math.abs(u) > Math.abs(v);
     if (h.yard === (wide ? (u > 0 ? 0 : 2) : v > 0 ? 1 : 3)) return 'yard';
-    const [a, b] = wide ? [i + Math.sign(u), j] : [i, j + Math.sign(v)];
-    const next = macro.hub(a, b);
-    // The yard may be all that comes after the next site.
-    if (next.count === 2 && next.yard >= 0) return 'yard';
-    return next.count < 2 ? 'end' : 'on';
+    let d = wide ? (u > 0 ? 0 : 2) : v > 0 ? 1 : 3;
+    let [a, b] = [i, j];
+    // The yard may be all that comes after the next site, or after some that leave no choice either.
+    for (let n = 0; n < 5; n++) {
+      a += [1, 0, -1, 0][d]!;
+      b += [0, 1, 0, -1][d]!;
+      const next = macro.hub(a, b);
+      if (next.count < 2) return n === 0 ? 'end' : 'on';
+      if (next.count > 2) return 'on';
+      if (next.yard >= 0) return 'yard';
+      const from = (d + 2) % 4;
+      d = next.arms.findIndex((arm, k) => arm && k !== from);
+    }
+    return 'on';
   }
 
   /** Where the path is at a distance: x, z and direction, on the right hand track. */
