@@ -917,6 +917,15 @@
   :root.big-text .besieged .today {
     display: none;
   }
+
+  /* Its name makes room for the eye, which may need a row of its own. The folder says it when it is opened. */
+  :root.big-text .file:not(.slim) .case-office {
+    display: none;
+  }
+
+  :root.big-text .file:not(.slim) .case-body {
+    padding-top: 0.6rem;
+  }
 }
 
 /*
