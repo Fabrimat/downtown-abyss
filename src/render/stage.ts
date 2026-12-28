@@ -670,6 +670,13 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
+    } else if (a.key === 'floodlight' && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
+      // It looks at the middle of a pitch or a yard, not at its own foot.
+      kind = DECAL.lamp;
+      hw = hd = 11;
+      margin = 0.4;
+      x += (sin / n) * 8;
+      z += (cos / n) * 8;
     } else if (a.key === 'campfire' || a.key === 'garland') {
       // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;

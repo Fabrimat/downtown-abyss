@@ -607,7 +607,8 @@ function prison(p: Plot, ways: readonly Way[]): void {
     p.rounds(c, mid, r, r > 5 ? 10 : 7, 0.9, STRIPES, { role: 'prisoner', act: Act.Free, held: 'none', day: true });
     guard(p, c, mid, 0, -1);
     // Whoever has had enough of that lifts something.
-    const [w0, w1] = [c + r + 3.4, half - 3];
+    const w0 = c + r + 3.4;
+    const w1 = Math.min(half - 3, w0 + 14.4);
     if (w1 - w0 > 6) {
       p.pad(w0, w1, mid - 4.4, mid + 4.4, SURFACE.concrete, CONCRETE);
       let k = 0;
@@ -616,6 +617,12 @@ function prison(p: Plot, ways: readonly Way[]): void {
         inmate(p, x + (k % 2 ? 0.3 : -0.2), mid + s * 0.8, 0, s, k++ % 2 ? Act.Rest : Act.Dance);
       }
       guard(p, w0 - 1.2, mid + 3.6, 1, -0.3);
+    }
+    // And whoever has had enough of that plays cards, always with the same four aces.
+    for (let x = w1 + 4, k = 0; x < half - 4; x += 5.6, k++) {
+      const y = mid + (k % 2 ? 2.6 : -2.2);
+      if (!p.put('table', x, y, 0, 1, rng.pick([0x7d8a6a, 0x8a7a66]))) continue;
+      for (const s of [-1, 1]) inmate(p, x + s * 1.3, y + 0.2, -s, 0, s < 0 ? Act.Talk : Act.Chat);
     }
     p.put('floodlight', c + r + 2.2, y1 - 0.8, 0, -1);
   }

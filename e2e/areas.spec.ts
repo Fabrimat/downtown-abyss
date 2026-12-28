@@ -20,6 +20,8 @@ interface Scene {
   map?: number;
   /** Metres between the camera and the hole, for a picture of the place as a whole. Otherwise as in the game. */
   far?: number;
+  /** Another city than the others, for what is not close to the start there. */
+  seed?: number;
 }
 
 const WIDE = { width: 1280, height: 800 };
@@ -36,7 +38,7 @@ const SCENES: Scene[] = [
   { name: 'fish', find: 'fishgrill', by: [0, 12], mass: 200, clock: 30 },
   { name: 'diner', find: 'diner', by: [0, 12], mass: 200, clock: 30 },
   { name: 'food-map', find: 'garland', nth: 4, mass: 300, map: 1 },
-  { name: 'power', find: 'reactor', mass: 6000, size: WIDE, clock: 30 },
+  { name: 'power', seed: 10, find: 'reactor', mass: 6000, size: WIDE, clock: 30 },
   { name: 'landfill', find: 'compactor', by: [8, 8], mass: 4000, size: WIDE, clock: 30 },
   { name: 'site', find: 'towercrane', mass: 2000, size: WIDE, clock: 30 },
   { name: 'hospital', find: 'hospital', by: [0, 8], mass: 2500, size: WIDE, clock: 30 },
@@ -55,12 +57,12 @@ const SCENES: Scene[] = [
   { name: 'whole-prison', find: 'prisongate', mass: 60, size: WIDE, clock: 30, far: 105 },
   { name: 'whole-prison-night', find: 'prisongate', mass: 60, size: WIDE, clock: 135, far: 105 },
   { name: 'whole-airfield', find: 'controltower', mass: 60, size: WIDE, clock: 30, far: 110 },
-  { name: 'whole-power', find: 'reactor', mass: 60, size: WIDE, clock: 30, far: 115 },
-  { name: 'whole-power-night', find: 'reactor', mass: 60, size: WIDE, clock: 135, far: 115 },
+  { name: 'whole-power', seed: 10, find: 'reactor', mass: 60, size: WIDE, clock: 30, far: 115 },
+  { name: 'whole-power-night', seed: 10, find: 'reactor', mass: 60, size: WIDE, clock: 135, far: 115 },
   { name: 'whole-wind', find: 'windturbine', mass: 60, size: WIDE, clock: 30, far: 130 },
   { name: 'whole-solar', find: 'solarrow', mass: 60, size: WIDE, clock: 30, far: 110 },
   { name: 'near-solar', find: 'solarrow', mass: 60, size: WIDE, clock: 30 },
-  { name: 'power-phone', find: 'reactor', by: [0, 16], mass: 150, clock: 30 },
+  { name: 'power-phone', seed: 10, find: 'reactor', by: [0, 16], mass: 150, clock: 30 },
   { name: 'whole-landfill', find: 'compactor', by: [8, 8], mass: 60, size: WIDE, clock: 30, far: 90 },
   { name: 'whole-site', find: 'towercrane', mass: 60, size: WIDE, clock: 30, far: 60 },
   { name: 'whole-hospital', find: 'hospital', mass: 60, size: WIDE, clock: 30, far: 60 },
@@ -87,8 +89,8 @@ interface Hook {
   stats(): Record<string, unknown>;
 }
 
-const load = async (page: Page, more = ''): Promise<void> => {
-  await page.goto(`./?debug&nosw&fixed&seed=${SEED}${more}`);
+const load = async (page: Page, seed = SEED, more = ''): Promise<void> => {
+  await page.goto(`./?debug&nosw&fixed&seed=${seed}${more}`);
   await page.waitForFunction(() => 'abyss' in window);
 };
 
@@ -121,11 +123,11 @@ for (const s of SCENES) {
     page.on('console', (m) => {
       if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
     });
-    await load(page);
+    await load(page, s.seed);
     const at = await find(page, s.find, s.nth ?? 0);
     expect(at, s.find).not.toBeNull();
     const [x, z] = [at![0] + (s.by?.[0] ?? 0), at![1] + (s.by?.[1] ?? 0)];
-    await load(page, `&at=${x.toFixed(0)},${z.toFixed(0)}&mass=${s.mass}&season=summer`);
+    await load(page, s.seed, `&at=${x.toFixed(0)},${z.toFixed(0)}&mass=${s.mass}&season=summer`);
     await page.getByRole('button', { name: 'Open up' }).click();
     await page.evaluate((clock) => {
       const a = (window as never as { abyss: Hook }).abyss;
