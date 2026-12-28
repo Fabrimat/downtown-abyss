@@ -5,13 +5,13 @@
  *
  * Places are given in the frame of the port, see port.ts: `a` along the quay and `v` out to sea.
  */
-import { drive, nearest, spot, walkOf } from './drives';
+import { drive, nearest, spot, walkOf, type Drive } from './drives';
 import type { Lot } from './fill';
 import { GOODS, GOODS_LANE } from './goods';
 import { SURFACE } from './ground';
 import { TERMINAL } from './macro';
 import { ROADS } from './net';
-import { PIERS, STACKS, STACK_LANE, type Port } from './port';
+import { PIERS, PIER_DOCKS, STACKS, STACK_LANE, type Port } from './port';
 import { along, away, dist, inside, lengthOf, slice, type Pts } from './shape';
 import { STANDS, type Stand } from './stands';
 import { turning } from './streets';
@@ -19,7 +19,7 @@ import { turning } from './streets';
 const ASPHALT = 0x6a6e79;
 const PAINT = 0xf3efe2;
 /** Metres between the edges of a gate, and half of the width of a lane inside. */
-const GATE = 7;
+const GATE = 8;
 const HALF = 2;
 /** Lanes across the terminal, before the first row of containers and behind the last one. */
 const WEST = 17;
@@ -37,6 +37,9 @@ const BEHIND = 22;
 /** So far to both sides of the middle of a pier its gate may be, and so far out its lane goes. */
 const ASIDE = 34;
 const TIP = 88;
+/** Half of the width that stays free in the bends on the way to a pier, and between the rows where its docks are. */
+const BENDS = 5.2;
+const PASSAGE = 12.5;
 /** A way into a block where containers are stored: its width, and how far in it goes at most and at least if there is no room for docks. */
 const DEPOT = 6;
 const DEEP = 52;
@@ -48,13 +51,13 @@ const BESIDE = 3.7;
  * reached and left while all others are occupied, by a lorry of 7.4 m. The width of the way in, the length and the
  * width of a dock, and the metres from one to the next.
  */
-const DOCKS = { gate: 8, long: 8, wide: 3.2, step: 3.6 } as const;
+const DOCKS = { gate: 8, long: 8, wide: 3.2, step: 3.8 } as const;
 /** From the middle of the lane to the docks, and what stays free on its other side: a lorry swings out there. */
 const FRONT = 4;
 const REAR = 5;
 /** From the edge of the yard to the middle of the first dock, and from the last one to the end of the lane. */
 const BEFORE = 10;
-const BEYOND = 9;
+const BEYOND = 10;
 /** Metres from the back of the pavement to where a yard begins. */
 const HEDGE = 0.6;
 const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99] as const;
@@ -97,7 +100,7 @@ function gate(l: Lot, q: Port['quay'], side: number, deep: number, { a, from, to
     const v = (px - q.x) * q.vx + (pz - q.z) * q.vz;
     // It has to be the street along the land side, not the one from the town.
     if (g < from || g > to || Math.abs(v + deep) > 5 || (best && Math.abs(best.g - a) <= Math.abs(g - a))) continue;
-    best = { g, make: () => void l.drives.push(drive(l.block.id, line, hand, s, GATE, [...spot({ line, side: hand, s }, 0, walkOf(line) + 1), ...inner(g)])) };
+    best = { g, make: () => void l.drives.push(drive(l.block.id, line, hand, s, GATE, [...spot({ line, side: hand, s }, 0, walkOf(line) + HEDGE), ...inner(g)], 'both', HEDGE)) };
   }
   best?.make();
   return best?.g ?? null;
@@ -115,9 +118,22 @@ function pier(l: Lot, { quay: q }: Port, m: number, way: readonly number[]): voi
   };
   const g = gate(l, q, q.hand, ROAD, { a: way[0]!, from: way[0]! - ASIDE, to: way[0]! + ASIDE }, inner);
   if (g === null) return;
-  const { aisle: lane } = l.drives[l.drives.length - 1]!;
+  const d = l.drives[l.drives.length - 1]!;
+  const { aisle: lane } = d;
   clear(l, lane, HALF);
   strip(l, lane);
+  if (m === PIERS.fish) return;
+  // A lorry needs more than its lane in the bends from the road to the pier, and between the docks.
+  clear(l, slice(lane, 0, lengthOf(lane) - TIP + 5), BENDS);
+  clear(l, [...at(m, PIER_DOCKS.from + PASSAGE), ...at(m, PIER_DOCKS.to - PASSAGE)], PASSAGE);
+  const [fx, fz] = [q.ux * q.hand, q.uz * q.hand];
+  const stands: Stand[] = [];
+  for (const e of [-1, 1]) for (const v of PIER_DOCKS.at) stands.push(dock(l, stands.length, ...at(m + e * PIER_DOCKS.off, v), fx * e, fz * e, e === PIER_DOCKS.full[0] && v === PIER_DOCKS.full[1]));
+  // Everything from the road to the docks. What stands there is not in this list, but whoever drives there sees it.
+  const from = (lane[0]! - q.x) * q.vx + (lane[1]! - q.z) * q.vz;
+  const [a0, a1] = [Math.min(g, m) - 14, Math.max(g, m) + 14];
+  const [x, z] = at((a0 + a1) / 2, (from + PIER_DOCKS.to) / 2);
+  l.yards.push({ block: l.block.id, stands, drives: [d], needs: [], posts: [], x, z, ux: q.ux, uz: q.uz, hw: (a1 - a0) / 2, hd: (PIER_DOCKS.to - from) / 2 });
 }
 
 /** Asphalt along a lane. */
@@ -167,9 +183,7 @@ export function depot(l: Lot): void {
 
 /** A yard with `n` docks beside one of the roads of a block, the longest road first. False if there is no room for it. */
 function docks(l: Lot, n: number): boolean {
-  const { rng } = l;
   const deep = BEFORE + DOCKS.step * (n - 1) + BEYOND;
-  const wide = REAR + FRONT + DOCKS.long;
   const sides = l.block.ring.filter(({ line }) => line.kind === 'street' || line.kind === 'link').sort((p, q) => q.line.length - p.line.length);
   for (const { line, ahead } of sides) {
     const side = ahead ? 1 : -1;
@@ -177,38 +191,58 @@ function docks(l: Lot, n: number): boolean {
     for (const part of [0.5, 0.3, 0.7, 0.15, 0.85]) {
       const s = nearest(line, side, line.length * part, DOCKS.gate, line.length * 0.1, l.berths(line), l.drives);
       if (s === null) continue;
-      const [ox, oz] = spot({ line, side, s }, 0, edge);
+      const [x, z] = spot({ line, side, s }, 0, edge);
       const [, , dx, dz] = along(line.pts, s);
-      const [nx, nz] = [-dz * side, dx * side];
-      for (const hand of rng.chance(0.5) ? [1, -1] : [-1, 1]) {
-        /** `u` metres from the lane towards the docks, and `v` from the edge of the yard. */
-        const at = (u: number, v: number): [number, number] => [ox + dx * u * hand + nx * v, oz + dz * u * hand + nz * v];
-        const [x, z] = at(wide / 2 - REAR, deep / 2);
-        if (!l.fits(x, z, dx, dz, wide / 2, deep / 2, 0)) continue;
-        const pad = (u0: number, u1: number, v0: number, v1: number, colour: number): void => void l.pads.push({ layer: 2, pts: [...at(u0, v0), ...at(u1, v0), ...at(u1, v1), ...at(u0, v1)], surface: SURFACE.asphalt, colour });
-        const d = drive(l.block.id, line, side, s, DOCKS.gate, [...at(0, 0), ...at(0, deep - 1.5)], 'both', HEDGE);
-        l.drives.push(d);
-        pad(-REAR, wide - REAR, 0, deep, ASPHALT);
-        for (let k = 0; k <= n; k++) {
-          const v = BEFORE + DOCKS.step * (k - 0.5);
-          pad(FRONT, FRONT + DOCKS.long, v - 0.08, v + 0.08, PAINT);
-        }
-        // One of them stays free, and one is always occupied.
-        const full = new Set([rng.int(n)]);
-        if (n > 2 && rng.chance(0.55)) full.add(rng.int(n));
-        const stands: Stand[] = [];
-        for (let k = 0; k < n; k++) {
-          const [px, pz] = at(FRONT + DOCKS.long / 2, BEFORE + DOCKS.step * k);
-          stands.push({ id: l.block.id * STANDS + k, kind: 'dock', x: px, z: pz, fx: dx * hand, fz: dz * hand, long: DOCKS.long, wide: DOCKS.wide, taken: full.has(k) });
-          if (full.has(k)) l.put('truck', px, pz, Math.atan2(-dx * hand, -dz * hand), rng.pick(CARS));
-        }
-        l.boxes.push({ x, z, ux: dx, uz: dz, hw: wide / 2, hd: deep / 2 });
-        l.yards.push({ block: l.block.id, stands, drives: [d], needs: [], posts: [], x, z, ux: dx, uz: dz, hw: wide / 2, hd: deep / 2 });
-        return true;
-      }
+      const d = drive(l.block.id, line, side, s, DOCKS.gate, [x, z, x - dz * side * (deep - 1.5), z + dx * side * (deep - 1.5)], 'both', HEDGE);
+      if (!beside(l, d, n)) continue;
+      l.drives.push(d);
+      return true;
     }
   }
   return false;
+}
+
+/** Puts `n` docks beside the first part of the lane behind a way in, on whichever side there is room. */
+function beside(l: Lot, d: Drive, n: number): boolean {
+  const { rng } = l;
+  const deep = BEFORE + DOCKS.step * (n - 1) + BEYOND;
+  const wide = REAR + FRONT + DOCKS.long;
+  const [ox, oz, ex, ez] = d.aisle as [number, number, number, number];
+  const long = dist(ox, oz, ex, ez);
+  if (long < deep - 2) return false;
+  const [nx, nz] = [(ex - ox) / long, (ez - oz) / long];
+  for (const hand of rng.chance(0.5) ? [1, -1] : [-1, 1]) {
+    const [ux, uz] = [nz * hand, -nx * hand];
+    /** `u` metres from the lane towards the docks, and `v` from the edge of the yard. */
+    const at = (u: number, v: number): [number, number] => [ox + ux * u + nx * v, oz + uz * u + nz * v];
+    const [x, z] = at(wide / 2 - REAR, deep / 2);
+    if (!l.fits(x, z, ux, uz, wide / 2, deep / 2, 0)) continue;
+    const pad = (u0: number, u1: number, v0: number, v1: number, colour: number): void => void l.pads.push({ layer: 2, pts: [...at(u0, v0), ...at(u1, v0), ...at(u1, v1), ...at(u0, v1)], surface: SURFACE.asphalt, colour });
+    pad(-REAR, wide - REAR, 0, deep, ASPHALT);
+    for (let k = 0; k <= n; k++) {
+      const v = BEFORE + DOCKS.step * (k - 0.5);
+      pad(FRONT, FRONT + DOCKS.long, v - 0.08, v + 0.08, PAINT);
+    }
+    // One of them stays free, and one is always occupied.
+    const full = new Set([rng.int(n)]);
+    if (n > 2 && rng.chance(0.55)) full.add(rng.int(n));
+    const stands: Stand[] = [];
+    for (let k = 0; k < n; k++) {
+      const [px, pz] = at(FRONT + DOCKS.long / 2, BEFORE + DOCKS.step * k);
+      stands.push(dock(l, stands.length, px, pz, ux, uz, full.has(k)));
+      if (full.has(k)) l.put('truck', px, pz, Math.atan2(-ux, -uz), rng.pick(CARS));
+    }
+    l.boxes.push({ x, z, ux, uz, hw: wide / 2, hd: deep / 2 });
+    l.yards.push({ block: l.block.id, stands, drives: [d], needs: [], posts: [], x, z, ux, uz, hw: wide / 2, hd: deep / 2 });
+    return true;
+  }
+  return false;
+}
+
+/** The dock number `k` of a yard that is not in the list yet. */
+function dock(l: Lot, k: number, x: number, z: number, fx: number, fz: number, taken: boolean): Stand {
+  const before = l.yards.reduce((n, y) => n + y.stands.length, 0);
+  return { id: l.block.id * STANDS + before + k, kind: 'dock', x, z, fx, fz, long: DOCKS.long, wide: DOCKS.wide, taken };
 }
 
 /** So many lorries beside a lane, one on each side and near its end, nose towards the road or away from it. */
@@ -236,6 +270,9 @@ function terminal(l: Lot, { quay: q }: Port): void {
     if (!inside(l.block.pts, ...at(where.a, 14 - TERMINAL.deep))) return null;
     const g = gate(l, q, q.large, TERMINAL.deep, where, inner);
     if (g === null) return null;
+    // Behind the road the lane goes on straight for a while, past the sheds.
+    const d = l.drives[l.drives.length - 1]!;
+    if (!beside(l, d, 3)) beside(l, d, 2);
     clear(l, [...at(g, -TERMINAL.deep), ...at(g, YARD)], GATE / 2);
     pad(g - GATE / 2, g + GATE / 2, 5 - TERMINAL.deep, YARD);
     return g;

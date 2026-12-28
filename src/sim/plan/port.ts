@@ -38,6 +38,8 @@ const PIER = 54;
 const LONG = 96;
 /** The middle of the piers that lorries come to, seen from the side of the containers. See gates.ts. */
 export const PIERS = { containers: [NEAR + PIER / 2, FAR + PIER / 2], fish: -FAR - PIER / 2 } as const;
+/** Docks on a pier for containers, in a gap between their rows: metres out, from the middle of the lane, where the gap begins and ends, and the one where somebody stands already. */
+export const PIER_DOCKS = { at: [43.6, 47.4], off: 8, from: 31.4, to: 59.6, full: [-1, 47.4] } as const;
 /** How far a container crane reaches out over the ships. */
 export const REACH_OUT = 8;
 /** The same for a large one. */
@@ -192,19 +194,19 @@ function build(q: Quay, seed: number): Port {
         if (rng.chance(0.78)) add('freighter', m + e * (PIER / 2 + 5.2), v, 0, rng.chance(0.5) ? 1 : -1, rng.pick(HULLS), 1, { riders: 2 + rng.int(4) });
       }
     }
-    // In the passage across, beside the lane.
-    add('stacker', m + 7.2, 41 + rng.range(-1, 1), 1, 0, 0xf0b63c);
-    add('stacker', m - 7.2, 49 + rng.range(-0.8, 0.8), -1, 0, 0xe07f3a);
+    // In the passage across, past the docks.
+    add('stacker', m + 7.9, 55.6 + rng.range(-0.8, 0.8), 1, 0, 0xf0b63c);
+    add('stacker', m - 7.9, 55.6 + rng.range(-0.8, 0.8), -1, 0, 0xe07f3a);
     for (const c of [-1, 1]) {
       for (let v = 7; v < LONG - 3; v += 7) {
-        if (Math.abs(v - 45) < 5) continue;
+        if (v > PIER_DOCKS.from && v < PIER_DOCKS.to) continue;
         const roll = rng.next();
         if (roll < 0.6) add('containers', m + c * 4.7, v, 1, 0, rng.pick(BOXES), 1, { high: unlike(m + c * 4.7, v) });
         else if (roll < 0.86) add('container', m + c * 3.4, v, 1, 0, rng.pick(BOXES));
         if (rng.chance(0.7)) add('container', m + c * 9, v, 1, 0, rng.pick(BOXES));
       }
     }
-    add('truck', m - 6.6, 42.6, 1, 0, rng.pick(CARS));
+    add('truck', m + PIER_DOCKS.full[0] * PIER_DOCKS.off, PIER_DOCKS.full[1], -PIER_DOCKS.full[0], 0, rng.pick(CARS));
     crew(5, m, 45, 11, 38, 'builder');
     bollards(m);
   };

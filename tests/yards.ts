@@ -17,22 +17,27 @@ export interface Ground {
   cutter: Cutter;
 }
 
-export const nameOf = (g: Ground): string => `${g.block.use} of city ${g.seed}, block ${g.block.id}`;
+/** Metres from its middle to everything that somebody in it may touch. */
+export const spanOf = (y: Yard): number => Math.hypot(y.hw, y.hd) + 10;
+
+export const nameOf = (g: Ground): string => `${g.block.use ?? 'harbour'} of city ${g.seed}, block ${g.block.id}`;
 
 export function yardsOf(seed: number, reach = 1000): Ground[] {
   const plan = new Plan(seed);
   const cutter = new Cutter(plan, new Land(plan));
   const out: Ground[] = [];
-  const seen = new Set<Block>();
+  const seen = new Set<number>();
   for (const f of plan.around(-reach, -reach, reach, reach)) {
     for (const l of plan.lines(f)) {
       for (const d of cutter.drives(l)) {
         const yard = cutter.yard(d);
         const block = [l.right, l.left].find((b) => b?.id === d.block);
-        if (!yard || !block || seen.has(block)) continue;
-        seen.add(block);
+        // A block of a harbour may have several of them.
+        if (!yard || !block || seen.has(yard.stands[0]!.id)) continue;
+        seen.add(yard.stands[0]!.id);
+        const by = Math.max(45, spanOf(yard));
         const items: Item[] = [];
-        for (let i = Math.floor((yard.x - 45) / CH); i <= (yard.x + 45) / CH; i++) for (let j = Math.floor((yard.z - 45) / CH); j <= (yard.z + 45) / CH; j++) items.push(...cutter.cut(i, j).items);
+        for (let i = Math.floor((yard.x - by) / CH); i <= (yard.x + by) / CH; i++) for (let j = Math.floor((yard.z - by) / CH); j <= (yard.z + by) / CH; j++) items.push(...cutter.cut(i, j).items);
         const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id);
         out.push({ seed, block, yard, drives, items, cutter });
       }

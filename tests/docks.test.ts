@@ -1,0 +1,195 @@
+/** Lorries turn in at the docks of a harbour, stand there with their back to the goods and come out again. SEEDS=1,2,3 looks at other cities, TELL=1 prints what it found. */
+import { describe, expect, test } from 'vitest';
+import { ARCH } from '../src/sim/archetypes';
+import { Box, depth } from '../src/sim/boxes';
+import type { Game } from '../src/sim/game';
+import { KINDS, places } from '../src/sim/plan/stands';
+import { laneAt, ride } from '../src/sim/plan/streets';
+import { chassis, type Pose } from '../src/sim/steering';
+import type { Car, Guest } from '../src/sim/traffic';
+import type { Visit } from '../src/sim/visits';
+import { Pilot, Traveller, type Vehicle, type Way } from '../src/sim/ways';
+import { DT, driver, empty } from './places';
+import { beside, watch } from './watch';
+import { meets, nameOf, spanOf, under, yardsOf, type Ground } from './yards';
+
+const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 8];
+const SECONDS = Number(process.env['SECONDS'] ?? 150);
+const TELL = process.env['TELL'] === '1';
+const lorry: Vehicle = { body: chassis(ARCH.truck.d), wide: ARCH.truck.w, long: ARCH.truck.d };
+const boxOf = (p: Pose): Box => Object.assign(new Box(), { x: p.x, z: p.z, fx: p.fx, fz: p.fz, hw: lorry.wide / 2, hd: lorry.long / 2 });
+const all = SEEDS.flatMap((s) => yardsOf(s)).filter((g) => g.yard.stands[0]?.kind === 'dock');
+
+/** Drives all of a way and says whether it touches anything. */
+function touches(way: Way, things: readonly Box[]): boolean {
+  const t = new Traveller();
+  t.start(way);
+  while (!t.done) {
+    t.step(0.05, lorry.body);
+    if (meets(things, boxOf(t), 0.02)) return true;
+  }
+  return false;
+}
+
+test('a lorry gets into every dock in reverse, and out again with its nose first', { timeout: 300_000 }, () => {
+  const wrong: string[] = [];
+  let free = 0;
+  let n = 0;
+  for (const g of all) {
+    const { yard } = g;
+    const [d] = yard.drives;
+    const still = g.items.filter((it) => it.arch.cat !== 'people' && Math.hypot(it.x - yard.x, it.z - yard.z) < spanOf(yard)).map(under);
+    for (const s of yard.stands) {
+      n++;
+      if (!s.taken) free++;
+      const what = `dock ${yard.stands.indexOf(s)} of ${yard.stands.length} at ${s.x.toFixed(0)},${s.z.toFixed(0)}, ${nameOf(g)}`;
+      expect(places(yard, lorry.long, lorry.wide)).toContain(s);
+      expect(places(yard, ARCH.sedan.d, ARCH.sedan.w)).toEqual([]);
+      const place = boxOf(s);
+      if (!s.taken && meets(still, place)) wrong.push(`something stands in it: ${what}`);
+      const things = still.filter((b) => !(s.taken && depth(place, b) > 1));
+      const pilot = new Pilot(yard, lorry, (b) => meets(things, b));
+      const { line, side } = d!;
+      const at = (side > 0 ? d!.s : line.length - d!.s) - Pilot.before(lorry.body);
+      const [x, z, fx, fz] = ride(line, side, at, laneAt(line, line.lanes - 1));
+      const into = pilot.enter({ x, z, fx, fz }, d!, s, 'tail');
+      const out = into && pilot.leave({ x: s.x, z: s.z, fx: -s.fx, fz: -s.fz }, d!, s);
+      if (!into || !out) wrong.push(`no way ${into ? 'out' : 'in'}: ${what}`);
+      else if (!into.tail || touches(into, things) || touches(out, things)) wrong.push(`touches something: ${what}`);
+    }
+  }
+  if (TELL) console.log(`${all.length} yards, ${n} docks, ${free} free\n${wrong.join('\n')}`);
+  expect(wrong).toEqual([]);
+  expect(all.length).toBeGreaterThan(SEEDS.length * 5);
+  expect(free / n).toBeGreaterThan(0.3);
+});
+
+interface Coming {
+  game: Game;
+  g: Ground;
+  car: Car;
+  v: Visit;
+  step: () => void;
+}
+
+/** A lorry that comes along the road and turns in at a dock, with nobody else around. */
+function coming(good: (g: Ground) => boolean = () => true): Coming {
+  for (const g of all) {
+    const { yard } = g;
+    const [way] = yard.drives;
+    const at = way!.side > 0 ? way!.s : way!.line.length - way!.s;
+    if (at < 42 || !good(g)) continue;
+    const game = empty({ seed: g.seed, x: yard.x + 60, z: yard.z });
+    game.world.stream(yard.x, yard.z, 120, Infinity);
+    const env = { x: 1e6, z: 1e6, r: 0.1, time: 0, range: 1e7, tick: 1, railClosed: () => false };
+    const own = game.world.cutter.lines(yard.x, yard.z).concat(way!.line).find((l) => l.id === way!.line.id)!;
+    const car = driver(game, 'truck', own, way!.side, at - 30, own.lanes - 1);
+    game.traffic.people = game.people;
+    const step = (): void => {
+      env.tick++;
+      env.time += DT;
+      game.traffic.target = 0;
+      game.people.target = 0;
+      game.traffic.update(DT, env);
+    };
+    (game as unknown as { near: typeof env }).near = env;
+    for (let k = 0; k < 60 && !car.visit; k++) game.traffic.visits.scout(car, env);
+    if (car.visit) return { game, g, car, v: car.visit, step };
+  }
+  throw new Error('no dock for this');
+}
+
+function until(step: () => void, done: () => boolean, seconds: number): boolean {
+  for (let t = 0; t < seconds && !done(); t += DT) step();
+  return done();
+}
+
+describe('one lorry', () => {
+  test('turns in, stands in its dock and comes back onto the road', { timeout: 120_000 }, () => {
+    const { car, v, step } = coming();
+    expect(until(step, () => v.phase === 'stay', 60)).toBe(true);
+    const s = v.stand!;
+    expect(s.kind).toBe('dock');
+    expect(Math.hypot(car.box.x - s.x, car.box.z - s.z)).toBeLessThan(0.05);
+    // Its tail points at the goods.
+    expect(car.box.fx * s.fx + car.box.fz * s.fz).toBeLessThan(-0.999);
+    expect(car.obj.idle).toBe(true);
+    const [lo, hi] = KINDS.dock.stay;
+    let stood = 0;
+    expect(until(() => (step(), (stood += DT)), () => v.phase === 'go', hi + 5)).toBe(true);
+    expect(stood).toBeGreaterThan(lo - 1);
+    expect(until(step, () => car.visit === null, 60)).toBe(true);
+    expect(car.active).toBe(true);
+    expect(car.line).toBe(v.out.line);
+  });
+
+  test('waits for somebody who comes the other way before it swings out into their lane', { timeout: 120_000 }, () => {
+    const { game, car, v, step } = coming((g) => g.yard.drives[0]!.line.lanes === 1 && g.yard.drives[0]!.line.length > 110);
+    expect(v.edge).toBeLessThan(0);
+    expect(until(step, () => v.phase === 'stay', 60)).toBe(true);
+    v.timer = 0;
+    expect(until(step, () => v.phase === 'go' && v.way!.brink - v.road.gone < 1.5, 60)).toBe(true);
+    const { line, side, s } = v.out;
+    const at = side > 0 ? line.length - s : s;
+    const o = driver(game, 'car', line, -side, Math.max(3, at - v.end - 10));
+    let met = Infinity;
+    let first = 0;
+    until(
+      () => {
+        step();
+        if (o.active && o.line === line) met = Math.min(met, Math.hypot(o.box.x - car.box.x, o.box.z - car.box.z));
+        if (!first && v.off) first = o.line === line ? o.s : Infinity;
+      },
+      () => car.visit === null,
+      90,
+    );
+    expect(car.visit).toBe(null);
+    // The other one was past it when it set out, and they never touched.
+    expect(first).toBeGreaterThan(at);
+    expect(met).toBeGreaterThan(2.3);
+  });
+
+  test('lets cyclists ride past the way in, but does not wait for a bicycle that lies there', () => {
+    const { game, car, v } = coming();
+    const { visits } = game.traffic;
+    const free = Reflect.get(visits, 'cyclists') as (v: Visit, g: Visit['gateIn']) => boolean;
+    const g = v.gateIn;
+    const rider = (u: number, pace: number, off: number): Guest => ({ obj: { x: g.x + g.ux * u + g.nx * off, z: g.z + g.uz * u + g.nz * off }, vx: g.ux * pace, vz: g.uz * pace }) as unknown as Guest;
+    const look = (...list: Guest[]): boolean => {
+      visits.guests = list;
+      return free.call(visits, v, g);
+    };
+    expect(car.active).toBe(true);
+    expect(look()).toBe(true);
+    expect(look(rider(-12, 4.5, -1))).toBe(false);
+    expect(look(rider(12, -4.5, -1))).toBe(false);
+    // Already past, too far away, on the other side of the road, and lying there.
+    expect(look(rider(4, 4.5, -1), rider(-60, 4.5, -1), rider(-12, 4.5, -9), rider(0, 0, -1))).toBe(true);
+  });
+});
+
+describe('by itself', () => {
+  // Behind a terminal, on a pier and in a block with stores.
+  const some = SEEDS.flatMap((seed) => {
+    const own = all.filter((g) => g.seed === seed);
+    const pier = own.find((g) => g.yard.stands.length === 4);
+    return [pier, ...own.filter((g) => g.yard.stands.length !== 4).slice(0, 2)].flatMap((g) => g ?? []);
+  });
+
+  test('lorries come to the docks and leave them again', { timeout: 600_000 }, () => {
+    let came = 0;
+    let back = 0;
+    for (const g of some) {
+      const seen = watch(beside(g), SECONDS);
+      const inside = seen.visits.filter((l) => l.phases.includes('in') && l.obj.arch.key === 'truck');
+      const done = inside.filter((l) => l.left > 0);
+      came += inside.length;
+      back += done.length;
+      if (TELL) console.log(`=${nameOf(g)}, ${g.yard.stands.length} docks: all ${seen.visits.length}, lorries in ${inside.length}, back ${done.length}, given up ${seen.given}, parked ${inside.map((l) => l.parked.toFixed(0)).join(' ')}, stood ${seen.stood.toFixed(1)}, at the kerb ${seen.kerb.toFixed(1)} ${[...seen.wrong].join('; ')}`);
+      expect.soft([...seen.wrong], nameOf(g)).toEqual([]);
+      expect.soft(seen.given, nameOf(g)).toBe(0);
+    }
+    expect(came).toBeGreaterThan(3);
+    expect(back).toBeGreaterThan(1);
+  });
+});
