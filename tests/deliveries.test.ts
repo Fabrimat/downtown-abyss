@@ -8,7 +8,7 @@ import { vacant } from '../src/render/stage';
 import { INSIDE, Round } from '../src/sim/deliveries';
 import { Game } from '../src/sim/game';
 import type { Walker } from '../src/sim/people';
-import { locate } from '../src/sim/traffic';
+import { locate, type TrafficEnv } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
 import { yardsOf } from './yards';
@@ -214,6 +214,42 @@ describe('when something happens', () => {
     }
     if (TELL) console.log('not tried', [...left], 'fell out', [...fallen]);
     expect(left.size).toBeLessThan(all / 4);
+  });
+
+  test.each(['ride', 'stop'] as const)('to one that is on the road (%s), its load falls out, also when another one takes its place in the list at once', (phase) => {
+    const kinds = new Set<ArchKey>();
+    for (const seed of [1, 8]) {
+      const game = start(seed);
+      const { traffic, cycles, deliveries, bodies } = game;
+      const { envCache: env } = game as unknown as { envCache: TrafficEnv };
+      for (let k = 0; k < 120 * 30 && kinds.size < 5; k++) {
+        game.update(DT, 0, 0);
+        const r = deliveries.rounds.find((q) => q.phase === phase && q.load > 0 && q.ride.active && !kinds.has(q.obj.arch.key) && !('visit' in q.ride && q.ride.visit));
+        if (!r) continue;
+        const { ride, obj, load, goods } = r;
+        // The way the hole takes it.
+        if (!bodies.add(obj)) continue;
+        if ('lane' in ride) traffic.release(ride);
+        else cycles.release(ride);
+        // No other place is free, so the next one that comes gets this one.
+        const others = [...traffic.cars, ...cycles.list].filter((c) => !c.active && !c.kept && c !== ride);
+        for (const c of others) c.kept = true;
+        for (let n = 0; n < 4000 && !ride.active; n++) {
+          if ('lane' in ride) traffic.spawn(env, 0.12);
+          else (cycles as unknown as { spawn(e: TrafficEnv, from: number): number }).spawn(env, 0.12);
+        }
+        for (const c of others) c.kept = false;
+        if (!ride.active) continue;
+        kinds.add(obj.arch.key);
+        const lie = (): number => bodies.list.filter((b) => b.active && b.obj.arch.key === INSIDE[goods]).length;
+        const had = lie();
+        game.update(DT, 0, 0);
+        expect(lie(), `${obj.arch.key} with ${load} ${goods}`).toBeGreaterThan(had);
+        expect(deliveries.eaten(obj)).toBe(load);
+        expect(deliveries.rounds).not.toContain(r);
+      }
+    }
+    expect(kinds.size).toBeGreaterThan(2);
   });
 
   test('a hole that hunts them leaves nobody behind who waits', () => {

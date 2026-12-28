@@ -327,9 +327,9 @@ export class Deliveries {
 
   private consider(c: Ride): void {
     c.fresh = false;
-    // Its place in the list belonged to somebody who has left.
+    // Its place in the list belonged to somebody who has left, or who has been swallowed only a moment ago.
     const last = this.rounds.findIndex((r) => r.ride === c);
-    if (last >= 0) this.rounds.splice(last, 1);
+    if (last >= 0) this.end(this.rounds.splice(last, 1)[0]!);
     const o = c.obj;
     const fleet = FLEET[o.arch.key];
     // The sign is on already: this one is certainly on its way.
@@ -570,17 +570,13 @@ export class Deliveries {
       return true;
     }
     const w = r.who;
-    const here = w !== null && w.active && w.n === r.n && w.sent;
+    const here = this.here(r);
     r.out += dt;
     if (r.yard ? !this.waits(r) : obj.state !== State.Still || obj.arch !== ride.obj.arch) {
-      // Somebody has lost their vehicle, and walks home.
-      ride.kept = false;
-      if (obj.arch === r.arch) obj.awaited = false;
-      this.lose(r);
-      if (here) this.people.dismiss(w);
+      this.end(r);
       return false;
     }
-    if (!here) {
+    if (!w || !here) {
       // It stays where it is until something happens to it. What they held has fallen, and it was no soft landing.
       ride.kept = false;
       if (r.carries && w?.active && w.n === r.n && w.obj.held === HOLD.none) this.scatter(r.goods, 1, w.obj.x, w.obj.z);
@@ -594,6 +590,19 @@ export class Deliveries {
     this.walk(r, w, dt);
     r.carries = w.obj.held !== HOLD.none;
     return true;
+  }
+
+  /** Is whoever got off still on the way to the door or back? */
+  private here({ who, n }: Round): boolean {
+    return who !== null && who.active && who.n === n && who.sent;
+  }
+
+  /** The vehicle is gone. If somebody has got off it, they walk home. */
+  private end(r: Round): void {
+    r.ride.kept = false;
+    if (r.obj.arch === r.arch) r.obj.awaited = false;
+    this.lose(r);
+    if (r.away && this.here(r)) this.people.dismiss(r.who!);
   }
 
   /** Does the car stand in its space, and does it stay until the driver is back? */
