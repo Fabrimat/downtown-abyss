@@ -259,15 +259,20 @@
   padding: 0;
 }
 
-/* What else can be set for the run. Words are whole: only the name of a city may be cut short. */
+/*
+  What else can be set for the run, three of the same width. Words are whole: with long ones the last
+  tile goes to a line of its own. Only the name of a city may be cut short.
+*/
 .options {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(min-content, 1fr)) minmax(0, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--gap-2);
 }
 
 .options .tile {
   position: relative;
+  flex: 1 1 0;
+  min-width: min-content;
   overflow-wrap: normal;
   hyphens: manual;
 }
@@ -275,6 +280,11 @@
 .options .tile small {
   padding-inline: var(--gap-1);
   white-space: nowrap;
+}
+
+/* A name that somebody typed may be cut short, the word for a new city may not. */
+.options .city.set {
+  min-width: 4.5rem;
 }
 
 .options .city small {
@@ -286,11 +296,13 @@
 /* Too narrow for three: the city gets a line of its own, with everything side by side. */
 @container (max-width: 14.5rem) {
   .options {
+    display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .options .city {
     display: flex;
+    min-width: 0;
     grid-column: 1 / -1;
     align-items: center;
     justify-content: center;
@@ -764,11 +776,13 @@
 
 /* Text up to twice as large: one thing per line, and what does not fit is further down and not on top of something else. */
 :root.huge-text .paper .options {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 
 :root.huge-text .paper .options .tile {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
