@@ -398,6 +398,7 @@ export class Game {
     this.people.rover = this.field.rover;
     this.people.rushing = this.traffic.rushing;
     this.people.cars = this.traffic.cars;
+    this.people.cycling = this.cycles.passing;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
     // Born on the pavement corner of a block, next to a crossing.
     const born = opts.x === undefined || opts.z === undefined ? this.birthplace() : [opts.x, opts.z];

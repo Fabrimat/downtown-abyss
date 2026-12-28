@@ -2,6 +2,7 @@
 import { hash } from '../core/rng';
 import { ARCH, BIRDS, type Archetype } from './archetypes';
 import { Act, HOLD, SEATED, cast, chill } from './folk';
+import { WAIT, edge } from './plan/bays';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
@@ -419,9 +420,10 @@ export class World {
       // Nobody waits for a tram as long as there are none.
       if (!chunk.objs[s.item] || s.tram) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
-      const o = s.side * (s.line.half + WALK * 0.36);
+      const b = this.cutter.bays(s.line).find((q) => q.side === s.side) ?? null;
+      const o = s.side * (b?.island ? edge(s.line) + WAIT : s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);
-      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line, 0, b));
     }
     for (const s of data.platforms) {
       if (!chunk.objs[s.item]) continue;

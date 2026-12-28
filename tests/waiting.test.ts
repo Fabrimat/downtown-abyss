@@ -1,0 +1,159 @@
+/** The boxes for cyclists at lights: who stops where at red, and how they ride off. TELL=1 prints what was seen. */
+import { describe, expect, test } from 'vitest';
+import { depth } from '../src/sim/boxes';
+import type { Cycle } from '../src/sim/cycles';
+import type { Game } from '../src/sim/game';
+import type { Line, Node } from '../src/sim/plan/net';
+import { laneFor } from '../src/sim/plan/profile';
+import { clearance, junction } from '../src/sim/plan/streets';
+import { BOX, boxAt, boxFrom } from '../src/sim/plan/waiting';
+import { signalPhase } from '../src/sim/signals';
+import { World } from '../src/sim/world';
+import { driver, empty, junctions, linesAround, massFor } from './places';
+
+const TELL = process.env['TELL'];
+const SEEDS = (process.env['SEEDS'] ?? '1,7,21').split(',').map(Number);
+const DT = 1 / 30;
+
+test.each(SEEDS)('city %i has boxes at its lights and nowhere else, clear of tracks and stops', (seed) => {
+  const { cutter } = new World(seed);
+  let n = 0;
+  for (const l of linesAround({ cutter }, 0, 0, 14)) {
+    for (const start of [true, false]) {
+      const node = start ? l.a : l.b;
+      cutter.junction(node);
+      cutter.junction(start ? l.b : l.a);
+      const deep = boxAt(l, start);
+      if (deep === 0) continue;
+      n++;
+      expect(junction(node).signal).toBe(true);
+      const track = laneFor(l, 'tram');
+      if (track) expect(boxFrom(l)).toBeGreaterThan(track.at + track.wide / 2);
+      // Room for two side by side.
+      expect((laneFor(l, 'cycle')?.at ?? l.half - 0.42) - boxFrom(l)).toBeGreaterThan(1.2);
+      for (const b of cutter.bays(l)) if (b.island) expect(start ? b.s - clearance(l, true) : l.length - b.s - clearance(l, false)).toBeGreaterThan(BOX + 14);
+    }
+  }
+  if (TELL) console.log(`BOXES city ${seed}: ${n}`);
+  expect(n).toBeGreaterThan(10);
+});
+
+interface Seen {
+  boxed: number;
+  abreast: number;
+  behind: number;
+  inBox: string[];
+  touched: string[];
+  first: number;
+  second: number;
+}
+
+/** A light with cyclists and cars on their way to it, for some rounds. */
+function watch(game: Game, line: Line, dir: number, node: Node, seconds: number): Seen {
+  const seen: Seen = { boxed: 0, abreast: 0, behind: 0, inBox: [], touched: [], first: 0, second: 0 };
+  const { cutter } = game.world;
+  const arms = cutter.junction(node).arms;
+  const arm = arms.find((a) => a.line === line && a.start === dir < 0)!;
+  const enter = (game.cycles as unknown as { enter(kind: object, line: Line, dir: number, s: number, off: number, top: number, from: number, env: object): Cycle | null }).enter.bind(game.cycles);
+  const end = line.length - arm.clear;
+  const off = laneFor(line, 'cycle')?.at ?? line.half - 0.42;
+  const waited = new Set<object>();
+  const still = new Map<object, number>();
+  let bike = 0;
+  let car = 0;
+  let wasGreen = true;
+  let rode: object[] = [];
+  let drove = false;
+  game.range = 90;
+  for (let t = 0; t < seconds; t += DT) {
+    const green = signalPhase(game.world.seed, node.id, game.time) === arm.group;
+    if (!green && t > bike) {
+      bike = t + 1.5;
+      enter({ key: 'cycle', tints: [0xffffff] }, line, dir, end - 16, off, 4.6, 0, { x: game.hole.x, z: game.hole.z, range: 200 });
+    }
+    if (!green && t > car) {
+      car = t + 5;
+      const s = end - 24;
+      if (game.traffic.cars.every((c) => !c.active || c.line !== line || c.dir !== dir || Math.abs(c.s - s) > 10)) driver(game, 'car', line, dir, s, line.lanes - 1);
+    }
+    game.mass = massFor(0.3);
+    game.hunger = 90;
+    game.attention = 0;
+    game.update(DT, 0, 0);
+    if (game.choice) game.decline();
+    const mine = game.cycles.list.filter((c) => c.active && c.line === line && c.dir === dir && c.turn < 0);
+    const cars = game.traffic.cars.filter((c) => c.active && c.line === line && c.dir === dir && c.turn < 0 && !c.duty);
+    if (green && !wasGreen) {
+      rode = mine.filter((c) => c.slot >= 0 && c.v < 0.2);
+      drove = cars.some((c) => c.v < 0.2 && c.s > end - 12);
+    }
+    wasGreen = green;
+    // Who is the first to leave after red?
+    if (green && rode.length > 0) {
+      const bikeOff = game.cycles.list.some((c) => rode.includes(c) && c.turn > 1);
+      const carOff = game.traffic.cars.some((c) => c.active && c.turn > 1 && c.line === line && c.dir === dir);
+      if (bikeOff || carOff) {
+        if (drove) seen[bikeOff ? 'first' : 'second']++;
+        rode = [];
+      }
+    }
+    const resting = mine.filter((c) => c.slot >= 0 && c.v < 0.05);
+    for (const c of resting) waited.add(c.obj);
+    if (resting.some((a) => resting.some((b) => a !== b && Math.abs(a.s - b.s) < 0.8 && Math.abs(a.off - b.off) > 0.7))) seen.abreast++;
+    for (const c of cars) {
+      const front = c.s + c.len / 2;
+      const time = !green && c.v < 0.05 ? (still.get(c) ?? 0) + DT : 0;
+      still.set(c, time);
+      if (time < 1) continue;
+      if (front > end - BOX - 0.3) seen.inBox.push(`${t.toFixed(0)} s ${c.obj.arch.key} ${(end - front).toFixed(1)} m`);
+      else if (front > end - BOX - 3) seen.behind++;
+    }
+    for (const a of game.cycles.list) {
+      if (!a.active || Math.hypot(a.obj.x - node.x, a.obj.z - node.z) > 30) continue;
+      for (const c of game.traffic.cars) if (c.active && depth(a.box, c.box) > 0.1) seen.touched.push(`${t.toFixed(1)} s ${c.obj.arch.key} v ${c.v.toFixed(1)} bike v ${a.v.toFixed(1)} turn ${a.turn.toFixed(1)}`);
+      for (const b of game.cycles.list) if (b !== a && b.active && b.born > a.born && depth(a.box, b.box) > 0.1) seen.touched.push(`${t.toFixed(1)} s two bikes v ${a.v.toFixed(1)} ${b.v.toFixed(1)} turn ${a.turn.toFixed(1)} ${b.turn.toFixed(1)} slots ${a.slot} ${b.slot}`);
+    }
+  }
+  seen.boxed = waited.size;
+  return seen;
+}
+
+/** A light on a street of this kind, some metres off so that the hole is in nobody's way. */
+function light(fits: (l: Line) => boolean): { game: Game; line: Line; dir: number; node: Node } {
+  for (const seed of [21, 1, 7, 31]) {
+    const world = new World(seed);
+    for (const n of junctions(world, 0, 0, 16)) {
+      const j = world.cutter.junction(n);
+      const arm = j.arms.find((a) => {
+        world.cutter.junction(a.start ? a.line.b : a.line.a);
+        return boxAt(a.line, a.start) > 0 && fits(a.line) && a.line.length - clearance(a.line, true) - clearance(a.line, false) > 45;
+      });
+      if (!arm) continue;
+      const far = 40;
+      const game = empty({ seed, x: n.x + arm.dx * far - arm.dz * 32, z: n.z + arm.dz * far + arm.dx * 32 });
+      game.world.stream(n.x, n.z, 90, Infinity);
+      const node = [...junctions(game.world, n.x, n.z, 2)].find((q) => q.id === n.id)!;
+      const line = node.lines.find((l) => l.id === arm.line.id)!;
+      return { game, line, dir: arm.start ? -1 : 1, node };
+    }
+  }
+  throw new Error('no such light');
+}
+
+describe.each([
+  ['with a cycle path', (l: Line) => laneFor(l, 'cycle') !== null],
+  ['without one', (l: Line) => l.profile === undefined],
+] as const)('a light on a street %s', (name, fits) => {
+  test('cyclists wait in front, the others behind the box, and nobody touches anybody when they ride off', { timeout: 120_000 }, () => {
+    const { game, line, dir, node } = light(fits);
+    const seen = watch(game, line, dir, node, 70);
+    if (TELL) console.log(`LIGHT ${name}: ${JSON.stringify({ ...seen, inBox: seen.inBox.length, touched: seen.touched.length })} ${[...new Set(seen.inBox)].slice(0, 5).join('; ')} ${seen.touched.slice(0, 8).join('; ')}`);
+    expect(seen.boxed).toBeGreaterThan(3);
+    expect(seen.abreast).toBeGreaterThan(0);
+    expect(seen.behind).toBeGreaterThan(0);
+    expect(seen.inBox).toEqual([]);
+    expect(seen.touched).toEqual([]);
+    expect(seen.first).toBeGreaterThan(0);
+    expect(seen.second).toBe(0);
+  });
+});
