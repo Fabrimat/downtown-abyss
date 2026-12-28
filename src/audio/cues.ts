@@ -297,6 +297,8 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   prisongate: 'stone',
   grandstand: 'metal',
   football: 'soft',
+  basketball: 'soft',
+  visitors: 'glass',
   crypt: 'stone',
   grave: 'stone',
   ghost: 'soft',

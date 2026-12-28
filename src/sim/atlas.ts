@@ -267,7 +267,7 @@ const DISHES = {
   hospital: ['person', 'bench', 'tree', 'ambulance', 'hospital'],
   precinct: ['person', 'bench', 'police', 'policestation'],
   firestation: ['barrel', 'grill', 'engine', 'firehouse'],
-  prison: ['person', 'bench', 'goal', 'watchpost', 'prisonwall', 'cellblock'],
+  prison: ['person', 'weights', 'hoop','watchpost', 'prisonwall', 'cellblock'],
   school: ['person', 'bench', 'swing', 'playtower', 'schoolbus', 'school'],
   sports: ['person', 'floodlight', 'goal', 'scoreboard', 'grandstand'],
   cemetery: ['bloom', 'grave', 'hedge', 'poplar', 'bigtree', 'crypt'],

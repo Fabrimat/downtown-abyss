@@ -67,6 +67,7 @@ export class Consequences {
     const cells = CELLS[key];
     if (!cells || this.wait > 0 || this.people.escape(x, z, r, cells) === 0) return null;
     this.wait = NOTICE;
+    this.people.chase(x, z);
     this.services.alert();
     return 'jailbreak';
   }

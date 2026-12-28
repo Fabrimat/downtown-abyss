@@ -6,9 +6,9 @@
 import { hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { paint } from '../fleet';
-import { Act } from '../folk';
+import { Act, type Held } from '../folk';
 import type { Area } from './face';
-import type { Lot } from './fill';
+import type { Item, Lot } from './fill';
 import { SURFACE, paved } from './ground';
 import type { Macro } from './macro';
 import { ROADS, type Block, type Line } from './net';
@@ -303,28 +303,139 @@ function firestation(p: Plot, ways: readonly Way[]): void {
   p.someone(2.6, 5, -1, 0, 0xf0c04a, { role: 'builder', act: Act.Rest, held: 'coffee' });
 }
 
-/** The wall, what is behind it, and a goal without a net, for reasons. */
+const STRIPES = 0xf08a2c;
+const GUARD = 0x2f4a78;
+const PLASTER = 0xd6cfbf;
+
+/** Somebody who is locked up, and what they do about it. At night they are in their cells. */
+const inmate = (p: Plot, a: number, b: number, fa: number, fb: number, act: Act, held: Held = 'none'): void => p.someone(a, b, fa, fb, STRIPES, { role: 'prisoner', act, held, day: true });
+const guard = (p: Plot, a: number, b: number, fa: number, fb: number, held: Held = 'none'): void => p.someone(a, b, fa, fb, GUARD, { role: 'police', act: Act.Rest, held });
+
+/** The wall, everything that goes on behind it to pass the time, and those who wait in front of it. */
 function prison(p: Plot, ways: readonly Way[]): void {
   const { rng } = p.lot;
   const { wide } = p;
   base(p, SURFACE.loose, 0xc6b58e);
-  drive(p, ways[0]!, 12);
-  const [half, near, far] = wall(p, 'prisonwall', 3.4, 8, 0xd6cfbf);
-  p.put('prisongate', 0, near, 0, -1, 0xd6cfbf, 1, -0.04);
-  for (const s of [-1, 1]) for (const b of [near + 3.4, far - 3.4]) p.put('watchpost', s * (half - 3.4), b, -s, 0, 0xd6cfbf);
+  drive(p, ways[0]!, 14);
+  const [half, near, far] = wall(p, 'prisonwall', 3.4, 8, PLASTER);
+  p.aloft(p.put('prisongate', 0, near, 0, -1, PLASTER, 1, -0.04), 6.1, 0, -1, GUARD, { role: 'police', act: Act.Rest, held: 'none' });
+  for (const s of [-1, 1]) for (const b of [near + 3.4, far - 3.4]) p.aloft(p.put('watchpost', s * (half - 3.4), b, -s, 0, PLASTER), 6.24, -s, b < far / 2 ? 0.6 : -0.6, GUARD, { role: 'police', act: Act.Rest, held: 'none' });
   // The blocks at the back look at the yard.
   const n = wide >= 78 ? 2 : 1;
   for (let k = 0; k < n; k++) p.put('cellblock', (k - (n - 1) / 2) * 24, far - 8.6, 0, -1, rng.pick(BRICK));
-  p.put('cellblock', -half + 9.4, (near + far) / 2 - 4, 1, 0, rng.pick(BRICK));
-  const [a, b] = [half * 0.4, near + 18];
-  p.pad(a - 13, a + 13, b - 8, b + 8, SURFACE.loose, 0xd9b98a);
-  for (const s of [-1, 1]) p.put('goal', a + s * 11.4, b, -s, 0);
-  p.put('football', a + 1, b + 0.6, 0, 1);
-  for (let k = 0; k < 7; k++) p.someone(a + rng.range(-8, 8), b + rng.range(-6, 6), rng.range(-1, 1), 1, 0xf08a2c, { role: 'prisoner', act: rng.pick([Act.Free, Act.Rest, Act.Talk]), held: 'none', day: true });
-  for (const c of [-8, -4]) p.put('bench', c, near + 13, 0, -1);
-  p.someone(4.8, near + 4.4, 0, 1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'none' });
-  p.someone(-5.4, near + 9, 0.6, 1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'coffee' });
-  p.put('van', 4.6, near + 8.4, 0, -1, 0x385880);
+  const side = (near + far) / 2 - 4;
+  p.put('cellblock', -half + 9.4, side, 1, 0, rng.pick(BRICK));
+
+  // In front of the gate: a bar across the lane, and a window for the visitors, with a queue along the wall.
+  p.put('campbar', 0, 1.5, 0, -1);
+  guard(p, -3.6, 1.6, 0, -1);
+  if (p.put('visitors', 8.4, 1.6, 0, -1, PLASTER)) {
+    const held = ['parcel', 'flowers', 'none', 'phone', 'bag'] as const;
+    for (const [k, h] of held.entries()) p.someone(11.7 + k * 1.05, 0.9 + rng.range(-0.15, 0.15), -1, 0, rng.pick(CLOTHES), { act: k % 2 ? Act.Rest : Act.Free, held: h, day: true });
+  }
+  seated(p, -7.4, 1.9, 0, -1, rng.pick(CLOTHES), { held: 'book', day: true });
+
+  // The van has come through the gate, and stands clear of the lane.
+  p.put('van', 5, near + 8.4, 0, -1, 0x385880);
+  guard(p, 4.6, near + 4, -1, 0);
+
+  // A court with lines, and hoops without nets. Two of them run around each other all day.
+  const long = Math.min(11, (half - 5) / 2);
+  const [a, b] = [Math.max(half * 0.42, long + 2), near + 17.4];
+  p.pad(a - long, a + long, b - 6, b + 6, SURFACE.concrete, 0xc4806a);
+  const line = (a0: number, a1: number, b0: number, b1: number): void => p.pad(a0, a1, b0, b1, SURFACE.concrete, LINE, 2);
+  const [out, up] = [long - 0.7, 5.3];
+  for (const s of [-1, 1]) {
+    line(a - out, a + out, b + s * up - 0.07, b + s * up + 0.07);
+    line(a + s * out - 0.07, a + s * out + 0.07, b - up + 0.07, b + up - 0.07);
+    line(a + s * (out - 4) - 0.07, a + s * (out - 4) + 0.07, b - 1.8, b + 1.8);
+    for (const u of [-1.8, 1.8]) line(Math.min(a + s * (out - 0.07), a + s * (out - 4.07)), Math.max(a + s * (out - 0.07), a + s * (out - 4.07)), b + u - 0.07, b + u + 0.07);
+    p.put('hoop', a + s * (long - 0.8), b, -s, 0);
+    p.rounds(a + s * (out - 6.2), b - 2.2 * s, 1.7, 1, 2.1, STRIPES, { role: 'prisoner', act: Act.Free, held: 'none', day: true });
+    inmate(p, a + s * (out - 2.6), b + 1.1 * s, s, -0.4, Act.Wave);
+  }
+  line(a - 0.07, a + 0.07, b - up + 0.07, b + up - 0.07);
+  p.put('basketball', a + 0.8, b + 0.7, 0, 1);
+  inmate(p, a + 1.7, b + 1, -1, -0.3, Act.Free);
+  seated(p, a - 2.4, b - 7.4, 0, 1, STRIPES, { role: 'prisoner', held: 'none', day: true });
+  p.put('floodlight', a + long - 2, b - 7.6, 0, 1);
+
+  // Cabbages, sunflowers and somebody in the same stripes who keeps the birds away.
+  const [bed0, bed1] = [near + 3, side - 12];
+  if (bed1 - bed0 > 3.4) {
+    const [g0, g1] = [-half + 6.4, -6.6];
+    p.pad(g0, g1, bed0 - 0.6, bed1 + 0.4, SURFACE.loose, 0x8f6b48);
+    for (let y = bed0; y < bed1; y += 1.7) {
+      const row = Math.round((y - bed0) / 1.7);
+      for (let x = g0 + 1.4; x < g1 - 1; x += 2.3) {
+        if (row === 2 && Math.abs(x - (g0 + g1) / 2) < 1.2) continue;
+        p.put(row === 0 ? 'sunflower' : 'cabbage', x, y + (row === 0 ? 0.1 : 0), 0, 1, row === 0 ? WHITE : rng.pick([0x9ccb6a, 0x7fb35a, 0xa98bb8]), row === 0 ? 0.8 : 1, 0.02);
+      }
+    }
+    if (bed1 - bed0 > 5) p.put('scarecrow', (g0 + g1) / 2, bed0 + 3.4, 0, 1, STRIPES, 1, 0.02);
+    inmate(p, g0 + 3.7, bed0 + 2.5, 0, 1, Act.Hoe, 'hoe');
+    inmate(p, g1 - 3.2, Math.min(bed0 + 6, bed1 - 0.8), 0, -1, Act.Hoe, 'hoe');
+    guard(p, -5.4, bed1 - 1, -1, 0.2, 'coffee');
+  }
+
+  // Between the court and the blocks at the back.
+  const [y0, y1] = [near + 24.6, far - 14.4];
+  const deep = y1 - y0;
+  const left = -half + 15.4;
+  const mid = (y0 + y1) / 2;
+  if (deep > 11) {
+    // Round and round, always the same way. The grass in the middle is doing well.
+    const r = Math.min(6, deep / 2 - 1.6);
+    const c = left + r + 6.6;
+    p.disc(c, mid, r + 1, SURFACE.loose, 0xa98a5e);
+    p.disc(c, mid, r - 1, SURFACE.grass, TURF, 2);
+    p.rounds(c, mid, r, r > 5 ? 10 : 7, 0.9, STRIPES, { role: 'prisoner', act: Act.Free, held: 'none', day: true });
+    guard(p, c, mid, 0, -1);
+    // Whoever has had enough of that lifts something.
+    const [w0, w1] = [c + r + 3.4, half - 3];
+    if (w1 - w0 > 6) {
+      p.pad(w0, w1, mid - 4.4, mid + 4.4, SURFACE.concrete, CONCRETE);
+      let k = 0;
+      for (let x = w0 + 1.8; x < w1 - 1; x += 3.4) for (const s of [-1, 1]) {
+        if (!p.put('weights', x, mid + s * 2.4, 0, -s, WHITE)) continue;
+        inmate(p, x + (k % 2 ? 0.3 : -0.2), mid + s * 0.8, 0, s, k++ % 2 ? Act.Rest : Act.Dance);
+      }
+      guard(p, w0 - 1.2, mid + 3.6, 1, -0.3);
+    }
+    p.put('floodlight', c + r + 2.2, y1 - 0.8, 0, -1);
+  }
+  // Sheets on the line, for as long as nobody ties them together.
+  for (const [k, y] of [y1 - 1.6, y1 - 4.4, y1 - 7.2].entries()) if (y > Math.max(y0, side + 1)) {
+    if (!p.put('washline', left + 2.4, y, 0, 1, rng.pick([WHITE, 0xbcd3e6, STRIPES]))) continue;
+    if (k === 1) inmate(p, left + 1.6, y - 1.1, 0, 1, Act.Use);
+  }
+  for (const k of [0, 1, 2]) if (rng.chance(0.8)) seated(p, a - 6 + k * 5, y0 + 0.4, 0, -1, STRIPES, { role: 'prisoner', held: k === 1 ? 'book' : 'none', day: true });
+
+  // Behind the side block is the kitchen, with its bins. It smells of cabbage.
+  const [k0, k1] = [-half + 5.6, (n === 2 ? -23.4 : -11.4) - 0.6];
+  const door = side + 11.6;
+  if (k1 - k0 > 3 && far - 6 - door > 5) {
+    p.pad(k0 - 0.6, k1, door, far - 6, SURFACE.concrete, CONCRETE);
+    for (let x = k0; x < k1 - 0.5; x += 0.95) p.put('bin', x, door + 0.8, 0, 1, rng.pick([0x4b8a55, 0x5b6f8a, 0x4b8a55]), 1, 0.02);
+    for (const [x, y] of [[0.6, 4], [2, 4.2], [0.8, 5.5]] as const) p.put('crate', k0 + x, door + y, 0, 1, WHITE, 0.8);
+    p.put('boxes', k0 + 2.2, door + 5.5, 1, 0.4);
+    p.someone(k0 + 3, door + 2.4, -0.4, -1, WHITE, { role: 'cook', act: Act.Rest, held: 'coffee', day: true });
+    inmate(p, k0 + 1.4, door + 2.6, 0, 1, Act.Sweep, 'broom');
+  }
+  // In the other corner they build sheds. One of them has a tunnel under it, but nobody has found out yet.
+  const s0 = (n === 2 ? 23.4 : 11.4) + 1;
+  if (half - 5.4 - s0 > 3.4) {
+    p.put('shed', s0 + 2, far - 8.6, 0, -1, 0x7d6a58);
+    p.put('pallet', s0 + 1, far - 12, 0, 1);
+    p.put('pallet', s0 + 4.6, far - 11.4, 0, 1);
+    inmate(p, s0 + 2.5, far - 12, 1, 0, Act.Use, 'hammer');
+    inmate(p, s0 + 3.4, far - 10.8, -1, -0.4, Act.Talk);
+  }
+}
+
+/** A bench and somebody on it. */
+function seated(p: Plot, a: number, b: number, fa: number, fb: number, tint: number, folk: NonNullable<Item['folk']>): void {
+  if (p.put('bench', a, b, fa, fb)) p.someone(a, b, fa, fb, tint, { ...folk, act: Act.Sit });
 }
 
 function school(p: Plot, ways: readonly Way[]): void {

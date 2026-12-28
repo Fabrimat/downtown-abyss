@@ -18,6 +18,8 @@ interface Scene {
   clock?: number;
   size?: { width: number; height: number };
   map?: number;
+  /** Metres between the camera and the hole, for a picture of the place as a whole. Otherwise as in the game. */
+  far?: number;
 }
 
 const WIDE = { width: 1280, height: 800 };
@@ -49,11 +51,30 @@ const SCENES: Scene[] = [
   { name: 'alpine', find: 'onionchurch', mass: 3000, size: WIDE, clock: 30 },
   { name: 'yule', find: 'yuletree', mass: 3000, size: WIDE, clock: 30 },
   { name: 'yule-night', find: 'yuletree', mass: 600, clock: 135 },
+  // The whole of a place, with a hole that has not eaten any of it yet.
+  { name: 'whole-prison', find: 'prisongate', mass: 60, size: WIDE, clock: 30, far: 105 },
+  { name: 'whole-prison-night', find: 'prisongate', mass: 60, size: WIDE, clock: 135, far: 105 },
+  { name: 'whole-airfield', find: 'controltower', mass: 60, size: WIDE, clock: 30, far: 110 },
+  { name: 'whole-power', find: 'turbinehall', by: [10, 8], mass: 60, size: WIDE, clock: 30, far: 100 },
+  { name: 'whole-landfill', find: 'compactor', by: [8, 8], mass: 60, size: WIDE, clock: 30, far: 90 },
+  { name: 'whole-site', find: 'towercrane', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'whole-hospital', find: 'hospital', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'whole-school', find: 'school', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'whole-precinct', find: 'policestation', mass: 60, size: WIDE, clock: 30, far: 50 },
+  { name: 'whole-firestation', find: 'firehouse', mass: 60, size: WIDE, clock: 30, far: 50 },
+  { name: 'whole-sports', find: 'scoreboard', by: [-26, 14], mass: 60, size: WIDE, clock: 30, far: 85 },
+  { name: 'whole-cemetery', find: 'crypt', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'whole-walled', find: 'belfry', mass: 60, size: WIDE, clock: 30, far: 75 },
+  { name: 'high-walled', find: 'belfry', mass: 60, size: WIDE, clock: 30, far: 190 },
+  { name: 'near-walled', find: 'belfry', by: [-6, 12], mass: 60, size: WIDE, clock: 30 },
+  // On a phone, as it is played.
+  { name: 'prison-phone', find: 'cellblock', by: [6, 14], mass: 150, clock: 30 },
 ];
 
 interface Hook {
   game: {
     time: number;
+    lens: { wish: number; dist: number; jump(): void };
     world: { cutter: { cut(cx: number, cz: number): { items: { arch: { key: string }; x: number; z: number }[] } } };
   };
   chart: { stats: { pending: boolean } };
@@ -107,6 +128,15 @@ for (const s of SCENES) {
       for (let t = 0; t < 4; t++) a.advance(1, 1 / 30, false);
       a.advance(0.05);
     }, s.clock);
+    if (s.far) {
+      await page.evaluate((far) => {
+        const a = (window as never as { abyss: Hook }).abyss;
+        a.game.lens.wish *= far / a.game.lens.dist;
+        a.game.lens.jump();
+        for (let t = 0; t < 2; t++) a.advance(1, 1 / 30, false);
+        a.advance(0.05);
+      }, s.far);
+    }
     if (s.map) {
       await page.getByRole('button', { name: 'Map' }).click();
       for (let k = 0; k < 9; k++) await page.keyboard.press('+');

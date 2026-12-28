@@ -24,6 +24,13 @@ import { QUEUE, State, type Obj, type World } from './world';
  */
 type Mode = 'walk' | 'wait' | 'flee' | 'idle' | 'queue' | 'board' | 'fly' | 'down' | 'stare' | 'busy' | 'gawk' | 'trip' | 'fallen' | 'help';
 
+/** How far guards come from after a breakout, in metres, how many of them, and for how many seconds they run. */
+const CHASE = 40;
+const GUARDS = 4;
+const HUNT = 14;
+/** Close enough to call it a day, in metres. People keep an elbow's distance even now. */
+const REACHED = 2.2;
+
 /** Most people that fit into a vehicle. */
 export const ROOM = { bus: 20, rail: 30 } as const;
 
@@ -106,7 +113,7 @@ export class Walker {
   /** How far from upright after lying flat, from 1 to 0, and seconds of sitting there afterwards. */
   tilt = 0;
   dazed = 0;
-  /** Who is being helped up, and who that was when it began. */
+  /** Who is being helped up, or run after, and who that was when it began. */
   friend: Walker | null = null;
   /** The car that they stand beside until they get in again. */
   car: Obj | null = null;
@@ -665,6 +672,55 @@ export class People {
       this.scare(w, 5);
     }
     return out;
+  }
+
+  /** The guards around there run after whoever is in stripes and in a hurry. Returns how many do. */
+  chase(x: number, z: number): number {
+    const gone = this.list.filter((w) => w.active && w.obj.job === JOB.prisoner && w.mode === 'flee' && Math.hypot(w.obj.x - x, w.obj.z - z) < CHASE);
+    if (gone.length === 0) return 0;
+    const guards = this.list.filter((w) => w.active && w.obj.job === JOB.police && w.base === 0 && (w.mode === 'flee' || w.mode === 'walk') && Math.hypot(w.obj.x - x, w.obj.z - z) < CHASE);
+    for (const c of this.world.chunks.values()) {
+      for (const o of c.objs) {
+        if (guards.length >= GUARDS) break;
+        // Up on a tower they can only watch.
+        if (!o || o.arch.cat !== 'people' || o.job !== JOB.police || o.base || Math.hypot(o.x - x, o.z - z) > CHASE) continue;
+        const w = this.startle(o);
+        if (w) guards.push(w);
+      }
+    }
+    if (guards.length > GUARDS) guards.length = GUARDS;
+    for (const w of guards) {
+      if (w.mode === 'fly') continue;
+      this.scare(w, HUNT);
+      const far = (q: Walker): number => Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z);
+      // The closest one that nobody else is after.
+      const free = gone.filter((q) => !guards.some((g) => g !== w && g.friend === q));
+      w.friend = (free.length > 0 ? free : gone).reduce((a, b) => (far(b) < far(a) ? b : a));
+      w.met = w.friend.n;
+    }
+    return guards.length;
+  }
+
+  /** After somebody, if they are still in a hurry. Once they are caught both of them stand there and get their breath back. */
+  private hunt(w: Walker): Walker | null {
+    const q = w.friend;
+    if (!q) return null;
+    if (!q.active || q.n !== w.met || (q.mode !== 'flee' && q.mode !== 'walk')) {
+      w.friend = null;
+      w.timer = 0;
+      return null;
+    }
+    if (Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z) > REACHED || w.exposed || q.exposed || q.base > 0) return q;
+    for (const [p, other, act] of [[w, q, Act.Point], [q, w, Act.Shock]] as const) {
+      this.goHome(p);
+      p.friend = null;
+      p.mode = 'stare';
+      p.v = 0;
+      p.timer = 5;
+      p.face = Math.atan2(other.obj.x - p.obj.x, other.obj.z - p.obj.z);
+      p.obj.act = act;
+    }
+    return null;
   }
 
   /** Runs from now on, for at least some seconds. One in four lets go of what they hold: more would feed the hole. */
@@ -1690,12 +1746,24 @@ export class People {
       const k = 1 / Math.max(d, 0.01);
       vx = (dx * k - dz * k * wobble) * pace;
       vz = (dz * k + dx * k * wobble) * pace;
+      if (w.friend && w.mode === 'flee' && d > fear) {
+        const q = this.hunt(w);
+        // Caught.
+        if ((w.mode as Mode) === 'stare') return;
+        if (q) {
+          const [ax, az] = [q.obj.x - o.x, q.obj.z - o.z];
+          const f = (pace * 1.25) / Math.max(Math.hypot(ax, az), 0.01);
+          vx = ax * f;
+          vz = az * f;
+        }
+      }
       if (w.mode === 'flee') w.timer -= dt;
       if (w.mode === 'flee' && d > fear * 1.7 && w.timer <= 0) {
         w.calm += dt;
         if (w.calm > 1.2) {
           w.calm = 0;
           w.mode = 'walk';
+          w.friend = null;
           o.act = Act.Free;
           w.shy = env.time + 6;
           this.goHome(w);

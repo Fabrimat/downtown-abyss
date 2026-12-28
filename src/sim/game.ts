@@ -919,6 +919,8 @@ export class Game {
         for (const o of chunk.objs) {
           if (!o) continue;
           if (o.arch.cat === 'people') {
+            // Up on a tower there is no way to run. They come down with it.
+            if (o.base) continue;
             // Everybody runs. When the streets are too full for that, they go down where they stand.
             if (Math.hypot(o.x - h.x, o.z - h.z) < fear + alert * hash01(o.look, 61) && !(scary && this.people.startle(o)) && this.under(o, rim)) this.take(o, 0, 0);
             continue;

@@ -30,7 +30,7 @@ import {
 } from 'three';
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
-import type { ArchKey } from '../sim/archetypes';
+import { ARCH, type ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
 import { porthole, type Port } from '../sim/lens';
@@ -658,6 +658,23 @@ export class View {
     else if (wet) this.puff(x, 0.1, z, h.r * 0.1 + 0.08, 0xf2fbff, -organs.dx * 2, 2 + h.r * 0.3, -organs.dz * 2, 0.5, 9);
     else if (quick) this.puff(x, 0.15, z, h.r * 0.14 + 0.1, 0xeadfc8, 0, 0.8, 0, 0.5, 0, 2);
     else this.puff(x, 0.12, z, h.r * 0.07 + 0.05, 0xdff6ff, (Math.random() - 0.5) * 2, 1.6, (Math.random() - 0.5) * 2, 0.4, 6);
+  }
+
+  /** At night the lamp of every watchtower wanders over the yard in front of it, as long as there is power. */
+  private sweep(game: Game): void {
+    const { dark } = game.world;
+    for (const o of this.stage.pools[ARCH.watchpost.id]!.objs) {
+      if (o.state !== State.Still || Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.range * 1.4 + 20) continue;
+      if (dark.t > 0 && Math.hypot(o.x - dark.x, o.z - dark.z) < dark.r) continue;
+      const i = this.fx.add(null);
+      if (i < 0) return;
+      // Each of them has a rhythm of its own, from where it stands.
+      const t = this.reducedMotion ? 0 : this.clock * 0.32;
+      const own = (o.x + o.z) * 0.7;
+      const a = 2 * Math.atan2(o.qy, o.qw) + Math.sin(t + own) * 0.75;
+      const far = 13 + Math.sin(t * 0.61 + own * 1.7) * 5;
+      this.fx.set(i, o.x + Math.sin(a) * far, o.z + Math.cos(a) * far, 3.6, 3.6, 0, 1, DECAL.beam, 0, 0, 0, 0, clamp((game.night - 0.2) * 1.6, 0, 1));
+    }
   }
 
   /** Painted decoys, trapdoors about to open, the way a long throat reaches, and what an eye wants. */
@@ -1400,6 +1417,7 @@ export class View {
         if (i < 0) break;
         fx.set(i, c.obj.x, c.obj.z, 6, 6, 0, 1, DECAL.pulse, 0, 0.3, 0.6, 1, this.reducedMotion ? 0.4 : (game.time % 0.45) / 0.45);
       }
+      this.sweep(game);
     }
     const lid = game.crews.lid;
     const load = this.corkMesh.visible ? this.corkMesh : this.lidMesh;

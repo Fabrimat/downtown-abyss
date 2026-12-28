@@ -42,6 +42,8 @@ export interface Item {
   tint: number;
   /** An animal strays this far from its place. A machine drives this far to and fro along its own direction. */
   roam?: number;
+  /** Somebody who walks round and round this point at so many metres per second, `roam` metres from it. */
+  round?: readonly [x: number, z: number, pace: number];
   /** Where it stands instead, if that is in the same chunk: the place above decides which chunk it belongs to. */
   to?: { x: number; z: number };
   /** Metres above the ground or the water, and people on board. */

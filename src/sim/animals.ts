@@ -59,8 +59,12 @@ export class Animals {
     this.rng = new Rng(world.seed ^ 0x51ab);
   }
 
+  /** Seconds since the city was opened. All who walk around the same point go by it, whichever chunk they belong to. */
+  private clock = 0;
+
   /** `shy` is off when the hole frightens nobody. */
   update(dt: number, hole: { x: number; z: number; r: number }, range: number, shy = true): void {
+    this.clock += dt;
     this.near.length = 0;
     this.backing.length = 0;
     this.scared = 0;
@@ -80,6 +84,11 @@ export class Animals {
         const o = chunk.objs[herd[k]!];
         if (!o || o.state !== State.Still) continue;
         const home = chunk.data.items[herd[k]!]!;
+        if (home.round) {
+          // People. Whoever is startled leaves the chunk, and with it the round.
+          this.walk(o, home.round, home.x, home.z, home.roam!);
+          continue;
+        }
         const m = minds[k]!;
         const d = Math.hypot(o.x - hole.x, o.z - hole.z);
         if (o.arch.cat === 'vehicles') this.drive(o, m, home.x, home.z, home.yaw, home.roam!, d < hole.r + 16, dt);
@@ -87,6 +96,15 @@ export class Animals {
         if (d - o.reach < reach) this.near.push(o);
       }
     }
+  }
+
+  /** Round and round, all at the same pace, so nobody catches up with anybody. */
+  private walk(o: Obj, [x, z, pace]: readonly [number, number, number], hx: number, hz: number, roam: number): void {
+    const a = Math.atan2(hz - z, hx - x) + (this.clock * pace) / roam;
+    o.x = x + Math.cos(a) * roam;
+    o.z = z + Math.sin(a) * roam;
+    o.setYaw(-a);
+    this.world.stage.moved(o);
   }
 
   private graze(o: Obj, m: Mind, hx: number, hz: number, roam: number, hole: { x: number; z: number; r: number }, d: number, dt: number, herd: readonly (Obj | null)[]): void {

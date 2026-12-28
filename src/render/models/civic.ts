@@ -8,7 +8,7 @@ type Key = Extract<
   | 'trashheap' | 'compactor'
   | 'towercrane' | 'scaffold' | 'shellhouse' | 'excavator' | 'sitehut' | 'sandpile' | 'bricks'
   | 'hospital' | 'policestation' | 'firehouse' | 'school'
-  | 'cellblock' | 'prisonwall' | 'watchpost' | 'prisongate'
+  | 'cellblock' | 'prisonwall' | 'watchpost' | 'prisongate' | 'visitors' | 'hoop' | 'basketball' | 'weights'
   | 'grandstand' | 'goal' | 'floodlight' | 'football' | 'scoreboard'
   | 'crypt' | 'grave' | 'ghost'
   | 'hangar' | 'lightplane' | 'controltower' | 'windsock'
@@ -233,7 +233,9 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
   },
   watchpost: (g) => {
     mast(g, 6, 1.3, 0.95, IRON, 3);
-    g.box(0, 6, 0, 3.3, 0.24, 3.3, CONCRETE).box(0, 6.24, 0, 2.5, 0.9, 2.5, WHITE, T).box(0, 7.14, 0, 2.4, 1.05, 2.4, GLASS, 0, LAMP).cyl(0, 8.2, 0, 2.3, 0, 1.2, 4, IRON);
+    // Open all around: whoever stands on it sees everything, and is seen.
+    g.box(0, 6, 0, 3.3, 0.24, 3.3, CONCRETE).box(0, 6.24, 0, 2.5, 0.8, 2.5, WHITE, T).cyl(0, 8.3, 0, 2.3, 0, 1.1, 4, IRON).box(0.8, 8.12, 0.8, 0.4, 0.18, 0.4, LIGHT, 0, LAMP);
+    for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(x * 1.14, 7.04, z * 1.14, 0.14, 1.3, 0.14, IRON);
     g.box(0, 6.5, 1.5, 0.5, 0.5, 0.4, DARK).box(0, 6.52, 1.72, 0.4, 0.44, 0.05, 0xfff0b8, 0, ALWAYS);
   },
   prisongate: (g) => {
@@ -241,6 +243,26 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     g.box(0, 4.4, 0, 4.6, 1.5, 2, CONCRETE).box(0, 5.9, 0, 4.6, 0.2, 2.2, 0x9d988c).box(0, 0, 0, 4.6, 4.4, 0.4, 0x4c6a86);
     for (let k = 0; k < 5; k++) g.box(-1.8 + k * 0.9, 0, 0.24, 0.12, 4.4, 0.06, DARK).box(-1.8 + k * 0.9, 0, -0.24, 0.12, 4.4, 0.06, DARK);
     g.box(0, 4.75, 1.03, 3.4, 0.8, 0.06, CREAM).box(0, 6.1, 0.6, 0.4, 0.3, 0.4, 0xffa32e, 0, ALWAYS);
+  },
+  // Two windows to talk through, and a roof for those who wait.
+  visitors: (g) => {
+    g.box(0, 0, -0.35, 5, 2.6, 1.5, WHITE, T).box(0, 0, -0.35, 5.1, 0.35, 1.6, CONCRETE).box(0, 2.6, 0, 5.2, 0.18, 2.2, 0x4c6a86);
+    for (const x of [-1.2, 0.2]) g.box(x, 1.05, 0.43, 1, 0.95, 0.06, LIGHT, 0, LAMP).box(x, 0.95, 0.5, 1.2, 0.08, 0.2, STEEL);
+    g.box(1.75, 0, 0.43, 0.9, 2.1, 0.06, 0x4c6a86).box(0, 2.78, 0.9, 2.6, 0.4, 0.08, CREAM).ball(-1.05, 2.98, 0.94, 0.12, 0.12, 0.05, RED).ball(-0.7, 2.98, 0.94, 0.12, 0.12, 0.05, BLUE).box(0.4, 2.92, 0.95, 1.4, 0.1, 0.03, DARK);
+    for (const s of [-1, 1]) g.box(s * 2.5, 0, 1, 0.1, 2.6, 0.1, STEEL);
+  },
+  // The net is on order.
+  hoop: (g) => {
+    g.cyl(0, 0, -0.55, 0.4, 0.34, 0.2, 7, CONCRETE).box(0, 0, -0.55, 0.16, 3.3, 0.16, IRON).box(0, 3, -0.3, 0.12, 0.12, 0.6, IRON);
+    g.box(0, 2.7, -0.02, 1.8, 1.15, 0.08, CREAM).box(0, 2.95, 0.03, 0.6, 0.06, 0.03, RED).box(0, 3.4, 0.03, 0.6, 0.06, 0.03, RED).box(-0.3, 2.95, 0.03, 0.06, 0.5, 0.03, RED).box(0.3, 2.95, 0.03, 0.06, 0.5, 0.03, RED);
+    for (const s of [-1, 1]) g.box(s * 0.24, 2.92, 0.32, 0.05, 0.05, 0.52, 0xf0702a).box(0, 2.92, 0.32 + s * 0.24, 0.52, 0.05, 0.05, 0xf0702a);
+  },
+  basketball: (g) => void g.ball(0, 0.2, 0, 0.2, 0.2, 0.2, 0xe07b35).box(0, 0.19, 0, 0.415, 0.025, 0.415, DARK, 0, 0, 0.7),
+  weights: (g) => {
+    // A bench, and a bar in its rest above one end of it.
+    g.box(0, 0.42, 0.15, 0.42, 0.1, 1.15, 0x8c3b35).box(0, 0, 0.55, 0.1, 0.42, 0.1, IRON).box(0, 0, -0.3, 0.1, 0.42, 0.1, IRON);
+    for (const s of [-1, 1]) g.box(s * 0.42, 0, -0.45, 0.08, 1, 0.08, IRON).roll(s * 0.72, 1, -0.45, 0.3, 0.1, 9, DARK, 0, true).roll(s * 0.6, 1, -0.45, 0.22, 0.08, 9, IRON, 0, true);
+    g.box(0, 0.97, -0.45, 1.66, 0.06, 0.06, STEEL);
   },
 
   grandstand: (g) => {

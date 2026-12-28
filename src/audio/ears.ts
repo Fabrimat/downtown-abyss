@@ -330,7 +330,7 @@ export class Ears {
       if (Math.hypot((c.cx + 0.5) * CH - game.hole.x, (c.cz + 0.5) * CH - game.hole.z) > reach) continue;
       for (const i of c.herd) {
         const o = c.objs[i];
-        if (!o) continue;
+        if (!o || o.arch.cat === 'people') continue;
         const { far } = Ears.where(game, o.x, o.z);
         if (far > 1.2) continue;
         if (o.arch.cat === 'vehicles') near.mixer = Math.max(near.mixer ?? 0, 0.6 * strength(far));

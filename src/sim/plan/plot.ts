@@ -19,6 +19,9 @@ export interface Pad {
 /** Parts of the road where the middle of a plot may be, the best first. */
 const FEW = [0.5, 0.38, 0.62, 0.26, 0.74] as const;
 const MANY = [...FEW, 0.44, 0.56, 0.32, 0.68, 0.2, 0.8] as const;
+/** Twelve directions, all around. */
+const [HALF, TALL] = [0.5, Math.sqrt(0.75)] as const;
+const RING = [[1, 0], [TALL, HALF], [HALF, TALL], [0, 1], [-HALF, TALL], [-TALL, HALF], [-1, 0], [-TALL, -HALF], [-HALF, -TALL], [0, -1], [HALF, -TALL], [TALL, -HALF]] as const;
 /** Metres between the places where the ground is looked at. */
 const PROBE = 5;
 
@@ -68,6 +71,28 @@ export class Plot {
   /** A person, who may sit at a table. */
   someone(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
     this.under('person', a, b, fa, fb, tint, folk);
+  }
+
+  /** Somebody up on a thing that was just put down. They fall when it goes. */
+  aloft(on: Item | null, y: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
+    if (!on) return;
+    this.lot.put('person', on.x, on.z, Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
+    Object.assign(this.lot.out[this.lot.out.length - 1]!, { folk, y, on: true });
+  }
+
+  /** People who walk round and round (a, b), one behind the other, `r` metres from it. Of twelve places in the ring the first `n` are taken. */
+  rounds(a: number, b: number, r: number, n: number, pace: number, tint: number, folk: Item['folk']): void {
+    const [x, z] = this.at(a, b);
+    for (let k = 0; k < n; k++) {
+      const [u, v] = RING[k % 12]!;
+      this.under('person', a + u * r, b + v * r, -v, u, tint, folk);
+      Object.assign(this.lot.out[this.lot.out.length - 1]!, { roam: r, round: [x, z, pace] });
+    }
+  }
+
+  /** A round piece of ground. */
+  disc(a: number, b: number, r: number, surface: Surface, colour: number, layer: Pad['layer'] = 1): void {
+    this.lot.pads.push({ layer, pts: RING.flatMap(([u, v]) => this.at(a + u * r, b + v * r)), surface, colour });
   }
 
   /** Lets vehicles in from the road, `a` metres from the middle. The aisle inside is given in pairs of (a, b). */
