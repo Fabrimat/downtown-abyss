@@ -6,7 +6,7 @@ interface Hook {
   mode: string;
   goal: { x: number; z: number; area: string } | null;
   chart: { on: boolean; stats: { tiles: number; x: number; z: number; scale: number; pending: boolean } };
-  game: { hole: { x: number; z: number; vx: number; vz: number }; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string; hits: number }; strain: number } } };
+  game: { hole: { x: number; z: number; vx: number; vz: number }; season: string; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string; hits: number }; strain: number } } };
   save: { totals: { downs: number; corks: number } };
   useAutoplayer(): void;
   advance(seconds: number, dt?: number, draw?: boolean): void;
@@ -541,7 +541,8 @@ test('a season can be chosen, and the run begins in it', async ({ page }) => {
   await page.getByRole('radio', { name: t('season.winter') }).check({ force: true });
   await expect(page.getByText(t('season.winter_always'))).toBeVisible();
   await page.getByRole('button', { name: t('title.start') }).tap();
-  await expect(page.getByRole('img', { name: t('season.winter') })).toBeVisible();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  expect(await read(page, (a) => a.game.season)).toBe('winter');
   await page.goto('./?debug&nosw&seed=7');
   await expect(page.getByText(t('season.winter_always'))).toBeVisible();
 });
@@ -877,7 +878,7 @@ test('the map works for one hand while the other keeps steering', async ({ page 
 test('the stamps of the Department explain themselves and stop the run', async ({ page }) => {
   await start(page);
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.attention = 2.5));
-  const stamps = page.getByRole('button', { name: t('hud.attention', { n: 2 }) });
+  const stamps = page.getByRole('button', { name: t('hud.attention', { state: t('casefile.watched'), n: 2 }) });
   await expect(stamps).toBeVisible();
   const box = (await stamps.boundingBox())!;
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);

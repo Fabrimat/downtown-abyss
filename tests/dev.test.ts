@@ -110,14 +110,17 @@ describe('reading files', () => {
 });
 
 describe('numbers that only count', () => {
-  it('are left out, and a total follows its table', async () => {
+  it('are left out, and what is worked out from others follows them', async () => {
     const { $tune } = await page();
     for (const id of ['sim/trains STEP', 'sim/field STAKES', 'sim/bodies MAX_BODIES']) expect($tune.dials.get(id), id).toBeUndefined();
-    const total = $tune.dials.get('sim/traffic MIX_TOTAL')!;
-    const before = total.read() as number;
-    const bus = [...$tune.dials.values()].find((d) => d.id.startsWith('sim/traffic MIX.bus'))!;
-    $tune.set({ [bus.id]: (bus.normal as number) + 2 });
-    expect(total.read()).toBeCloseTo(before + 2);
+    // Both groups of a junction have green once.
+    const cycle = $tune.dials.get('sim/signals CYCLE')!;
+    const before = cycle.read() as number;
+    $tune.set({ 'sim/signals GREEN': ($tune.dials.get('sim/signals GREEN')!.normal as number) + 2 });
+    expect(cycle.read()).toBeCloseTo(before + 4);
+    expect(tune('sim/rules', 'const T = [1, 2];\nconst ALL = T.reduce((a, b) => a + b, 0);\n', now)).toContain('let ALL = ');
+    // Who drives where.
+    expect($tune.dials.get('sim/fleet MIXES.downtown.bus')).toBeDefined();
   });
 });
 

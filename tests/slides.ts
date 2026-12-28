@@ -68,6 +68,7 @@ interface Last {
 /** What it is busy with. An accident is no driving: whoever is hit may slide. */
 function cause(c: Car): string {
   if (c.crash > 0) return 'accident';
+  if (c.inside) return 'yard';
   if (c.swing > 0) return 'turning round';
   if (c.spared > 0) return 'after a crash';
   if (c.duty) return c.rushing ? 'siren' : 'siren at work';
@@ -269,14 +270,14 @@ export function play(run: Run, seed: number, seconds: number, dt: number, watch:
   const [x, z] = run === 'calm' ? aside(seed) : [undefined, undefined];
   const r = run === 'calm' ? 0.85 : run === 'sirens' ? 2.4 : 3;
   const game = new Game({ seed, x, z, mass: massFor(r), mode: run === 'calm' || run === 'driving' || run === 'blocks' ? 'sated' : 'hungry' });
-  // The last operation must not end the run before the time is up.
-  game.crews.air.plugging = false;
   const look = (): void => {
     game.lens.follow(game.hole, dt, seed % 2 ? 390 / 844 : 844 / 390);
     game.range = game.lens.range;
   };
   look();
   game.prepare();
+  // The last operation must not end the run before the time is up.
+  game.crews.air.plugging = false;
   const auto = new Autoplayer(game);
   const list = watch(game);
   const blocks = new Blocks(game);

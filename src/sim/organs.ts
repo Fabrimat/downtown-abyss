@@ -922,7 +922,7 @@ export class Organs {
         const chunk = world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH);
         if (!chunk) continue;
         for (const o of chunk.objs) {
-          if (!o) continue;
+          if (!o || o.base) continue;
           const d = reach + o.reach;
           if ((o.x - x) ** 2 + (o.z - z) ** 2 < d * d) visit(o);
         }

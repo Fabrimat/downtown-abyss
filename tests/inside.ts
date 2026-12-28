@@ -31,6 +31,8 @@ export interface Solid {
   sx: number;
   sy: number;
   sz: number;
+  /** Stands on the thing right before it. */
+  on?: boolean;
 }
 
 /** The smallest convex outline around some points. */
@@ -191,9 +193,12 @@ export function meant(a: Being, b: Being): boolean {
   const both = (one: (key: ArchKey) => boolean, two: (key: ArchKey) => boolean): boolean => (one(k) && two(l)) || (one(l) && two(k));
   // Rocks and crags are heaps of stone.
   if (both((x) => x === 'crag', (x) => x === 'crag' || x === 'rock') || (k === 'rock' && l === 'rock')) return true;
+  // The large sign on the roof of a restaurant. The roof of a petrol station has open sides.
+  if ((a.on || b.on) && (p === 'building' || q === 'building')) return true;
+  if (both((x) => x === 'fuelroof', (x) => x === 'pump') || (k === 'fuelroof' && (q === 'vehicle' || q === 'person')) || (l === 'fuelroof' && (p === 'vehicle' || p === 'person'))) return true;
   // Somebody who sits on a seat, or stands in the shelter. Whoever walks through a bench does not belong there.
-  if (p === 'person' && ((SEATS.has(l) && (a.act ?? a.folk?.act) === Act.Sit) || l === 'busstop')) return true;
-  if (q === 'person' && ((SEATS.has(k) && (b.act ?? b.folk?.act) === Act.Sit) || k === 'busstop')) return true;
+  if (p === 'person' && (((SEATS.has(l) || l === 'beertable') && (a.act ?? a.folk?.act) === Act.Sit) || l === 'busstop')) return true;
+  if (q === 'person' && (((SEATS.has(k) || k === 'beertable') && (b.act ?? b.folk?.act) === Act.Sit) || k === 'busstop')) return true;
   // Stairs stand on their platform, a gantry reaches over the ship it unloads, and the parts of a railing meet.
   if (both((x) => x === 'platform', (x) => x === 'stairs') || both((x) => x === 'gantry', (x) => x === 'freighter') || (k === 'railing' && l === 'railing')) return true;
   // Wires hang from their masts, and run together where two lines meet.

@@ -605,6 +605,19 @@ function wheel(t: number): Pose {
   return p;
 }
 
+/** Dancing in a wheelchair: arms up, shoulders and head from side to side, and a foot that keeps time. */
+function jive(t: number): Pose {
+  const p = wheel(0.72);
+  const k = wave(t);
+  const b = Math.abs(k);
+  p.chest = [0.1 - 0.06 * b, -0.3 * k, -0.2 * k];
+  p.head = [0.12 * b, 0.2 * k, 0.16 * k];
+  p.footL = [0.1, 0.2 + 0.04 * Math.max(0, -k), 0.44, 0.1, 0.1];
+  p.armL = swing(1, 1.9 + 0.3 * k, 0.8, 1.3 + 0.4 * k);
+  p.armR = swing(-1, 1.9 - 0.3 * k, 0.8, 1.3 - 0.4 * k);
+  return p;
+}
+
 /** Length of a walking stick from the hand to the ground. */
 export const STICK = 0.86;
 
@@ -773,6 +786,7 @@ export const CLIPS = {
     p.armR = reach(-0.16, 0.0, 0.3, -0.9, -0.3, -0.5);
     return p;
   }),
+  jive: body(24, 0.95, jive),
 
   // On two wheels, and waiting at a light with one foot on the ground.
   scoot: body(16, 6, (t) => ride(t, PERCH.scoot, 'sits')),
