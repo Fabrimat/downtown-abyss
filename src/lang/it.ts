@@ -234,7 +234,7 @@ export const it: Words = {
     lost_ambulance_note: 'Soprattutto verso il basso. I cerotti sono finiti',
     lost_jailbreak: 'Evasione',
     lost_jailbreak_note: 'Alcuni signori a righe vanno di fretta',
-    shut: '{name}: chiuso',
+    shut: '{name}: serranda abbassata',
     endless: 'Oggi niente fame',
     endless_note:"Attenta all'Operazione Tappo: può chiudere la partita",
     dawn: 'Giorno {n}',

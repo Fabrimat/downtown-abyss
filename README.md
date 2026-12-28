@@ -80,7 +80,7 @@ Installing the game to the home screen and playing offline need HTTPS (or `local
 
 `npm run build` writes a static site to `dist/`. All paths are relative, so it can be uploaded to any static host and any folder. There is no server part and no caching header is required: open games find new versions by themselves. If you can set headers, let the host serve `index.html`, `sw.js` and `version.json` with `no-cache`; the files in `assets/` have hashed names and can be cached forever.
 
-Every push to `main` that passes all checks is published to GitHub Pages by [this workflow](.github/workflows/pages.yml).
+Every push to `main` that passes all checks is published to GitHub Pages by [this workflow](.github/workflows/pages.yml). A newer push replaces one that is still being checked. The browser tests are left out if exactly the same files have passed them in a pull request within the last seven days, which needs a pull request that was up to date with `main`.
 
 ## Development
 
