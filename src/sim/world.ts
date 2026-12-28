@@ -29,6 +29,8 @@ export const enum State {
   Driven,
   /** Back in the pool. */
   Gone,
+  /** On the roof of something else, see `base`. */
+  Aloft,
 }
 
 const NO_FRONTS: readonly Front[] = [];
@@ -64,6 +66,9 @@ export class Obj {
   act: Act = Act.Free;
   /** Businesses on its ground floor. */
   fronts: readonly Front[] = NO_FRONTS;
+  /** The house this stands on, and what stands on this one. */
+  base: Obj | null = null;
+  top: Obj | null = null;
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
@@ -214,7 +219,7 @@ export class World {
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
-    o.carrier = null;
+    o.carrier = o.base = o.top = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
@@ -239,6 +244,8 @@ export class World {
   /** Removes an object for good. */
   destroy(o: Obj): void {
     if (o.state === State.Gone) return;
+    // Nothing is left hanging in the air.
+    if (o.top) this.destroy(o.top);
     this.detach(o);
     o.state = State.Gone;
     this.stage.removed(o);
@@ -264,6 +271,7 @@ export class World {
 
   /** Takes an object out of its chunk. The chunk remembers that it is gone. */
   detach(o: Obj): void {
+    if (o.base) o.base = o.base.top = null;
     this.solids.remove(o);
     if (o.chunk) {
       this.forfeit(this.lend(o));
@@ -497,14 +505,18 @@ export class World {
     }
   }
 
-  /** Puts one thing in its place, or nobody when they are asleep at home. */
+  /** Puts one thing in its place. Nothing when they are asleep at home, or when the house went and its sign fell with it. */
   private stand(chunk: Chunk, it: Item, i: number): Obj | null {
     const folk = it.arch.cat === 'people';
     // From the place alone, so that the same person stands there next time.
     const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
     if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) return null;
+    const base = it.on ? (chunk.objs[i - 1] ?? null) : null;
+    if (it.on && !base) return null;
     const sag = it.hung ? this.wires.sag(it) : null;
-    const o = this.spawn(sag?.arch ?? it.arch, it.x, it.z, it.yaw + (sag?.turn ?? 0), it.sx, it.sy, it.sz, it.tint, State.Still, it.fronts);
+    const o = this.spawn(sag?.arch ?? it.arch, it.x, it.z, it.yaw + (sag?.turn ?? 0), it.sx, it.sy, it.sz, it.tint, base ? State.Aloft : State.Still, it.fronts);
+    o.base = base;
+    if (base) base.top = o;
     o.riders = it.riders ?? 0;
     // A bird comes right after its post. Without the post it is on the water.
     if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {

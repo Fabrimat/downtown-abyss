@@ -124,8 +124,10 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 const MAX_PUFFS = 220;
 /** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
 const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
-  pizzeria: [3, 8, -2.6, 0.42],
-  bakery: [3.2, 7.1, -2.6, 0.38],
+  pizzeria: [3, 6.9, -2.6, 0.42],
+  bakery: [3.2, 6.7, -2.6, 0.38],
+  noodlebar: [-2.2, 6.1, -2, 0.26],
+  kebabhouse: [-2, 6.5, -1.9, 0.22],
   trattoria: [-3.8, 8.2, -2.4, 0.36],
   fishgrill: [4, 6.6, -2.6, 0.38],
   brewery: [-5, 11.6, -3, 0.5],
@@ -1528,7 +1530,7 @@ export class View {
       for (let i = cx - 1; i <= cx + 1; i++) {
         for (let j = cz - 1; j <= cz + 1; j++) {
           const c = game.world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
-          if (c) for (const o of c.objs) if (o) consider(o);
+          if (c) for (const o of c.objs) if (o && !o.base) consider(o);
         }
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);

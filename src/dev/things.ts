@@ -39,7 +39,7 @@ export function* everything(g: Game): Generator<Obj> {
   for (const b of g.bodies.list) if (b.active) yield* once([b.obj]);
 }
 
-const STATES: Readonly<Record<State, string>> = { [State.Still]: 'stands', [State.Loose]: 'loose, moved by gravity', [State.Driven]: 'moves by itself', [State.Gone]: 'gone' };
+const STATES: Readonly<Record<State, string>> = { [State.Still]: 'stands', [State.Loose]: 'loose, moved by gravity', [State.Driven]: 'moves by itself', [State.Gone]: 'gone', [State.Aloft]: 'stands on a roof' };
 const m = (v: number): string => `${Number(v.toFixed(2))} m`;
 
 /** What moves it, and what that is up to. */

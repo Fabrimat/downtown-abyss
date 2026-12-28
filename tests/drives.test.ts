@@ -144,6 +144,23 @@ test('every parked car gets out into the lane, forwards or backwards', () => {
   expect(cars).toBeGreaterThan(60);
 });
 
+test('supermarkets and retail parks have their board beside the way in, clear of it', () => {
+  for (const y of all) {
+    if (y.block.use === 'petrol') continue;
+    const boards = y.items.filter((it) => it.arch.key === 'pylon' && inside(y.block.pts, it.x, it.z));
+    expect(boards.length, name(y)).toBe(1);
+    const [d] = y.drives as [Drive];
+    const [x, z] = spot(d, 0, 1);
+    const far = Math.hypot(boards[0]!.x - x, boards[0]!.z - z);
+    expect(far, name(y)).toBeGreaterThan(d.wide / 2);
+    expect(far, name(y)).toBeLessThan(9);
+  }
+});
+
+test('a way in is still there after its road was forgotten and laid out again', () => {
+  for (const y of all) for (const d of y.drives) expect(y.cutter.drives({ ...d.line }), name(y)).toContain(d);
+});
+
 test('the question for a free place', () => {
   const { line, side, s, wide } = all[0]!.drives[0]!;
   expect(room(line, side, s, wide)).toBe(true);
