@@ -137,7 +137,7 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
   },
   // It lies on the ground or flies level, and the stripes tell it from a rake.
   javelin: (g) => {
-    g.limb(0, 0.25, -1.58, 0, 0.25, 1.2, 0.09, YELLOW, 0.11).limb(0, 0.25, 1.2, 0, 0.25, 1.6, 0.1, STEEL, 0.01);
+    g.limb(0, 0.25, -1.58, 0, 0.25, 1.2, 0.09, YELLOW, 0.11).limb(0, 0.25, 1.2, 0, 0.25, 1.6, 0.11, STEEL).limb(0, 0.25, -1.58, 0, 0.25, -1.68, 0.09, YELLOW);
     g.box(0, 0.12, -0.1, 0.27, 0.26, 0.5, RED, 0, 4);
     for (const z of [-1.2, 0.7]) g.box(0, 0.14, z, 0.24, 0.22, 0.16, WHITE, 0, 4);
   },
