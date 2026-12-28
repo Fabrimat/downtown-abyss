@@ -123,6 +123,8 @@ export class Cycle implements Guest {
   barred = false;
   /** The car whose turn it is, for which it holds back. */
   host: Car | null = null;
+  /** Metres from the middle of the next road at which it comes out. */
+  land = 0;
   /** How often it has chosen another way because of that. */
   turns = 0;
   /** Seconds that it has held back for cars whose turn it was. */
@@ -434,7 +436,9 @@ export class Cycles {
   private trace(c: Cycle): void {
     const next = c.next!;
     const [ax, az, adx, adz] = ride(c.line, c.dir, c.line.length - this.traffic.clear(c.line, c.dir, true), c.off);
-    const [bx, bz, bdx, bdz] = ride(next, c.nextDir, this.traffic.clear(next, c.nextDir, false), Cycles.side(next));
+    // Where the road only goes on, whoever rides further out than usual stays there: there is no room to change sides.
+    c.land = Cycles.side(next) + (this.world.cutter.junction(c.ahead).through ? c.off - Cycles.side(c.line) : 0);
+    const [bx, bz, bdx, bdz] = ride(next, c.nextDir, this.traffic.clear(next, c.nextDir, false), c.land);
     const back = next === c.line && c.nextDir !== c.dir;
     const pull = back ? Math.max(3, Math.hypot(bx - ax, bz - az)) : Math.hypot(bx - ax, bz - az) * 0.4;
     const p = c.path;
@@ -460,7 +464,7 @@ export class Cycles {
       t = c.s + by - enter;
     }
     const next = c.next!;
-    if (t >= c.turnLen) return this.along(next, c.nextDir, this.traffic.clear(next, c.nextDir, false) + t - c.turnLen, Cycles.side(next), b);
+    if (t >= c.turnLen) return this.along(next, c.nextDir, this.traffic.clear(next, c.nextDir, false) + t - c.turnLen, c.land, b);
     trail(c.path, t / c.turnLen, b);
   }
 
@@ -628,11 +632,10 @@ export class Cycles {
     let jam = false;
     for (const q of this.list) {
       if (q === c || !q.active) continue;
-      // Out of the box they leave in the order in which they came, and fall in behind each other.
-      if (c.slot >= 0 && q.slot >= 0 && ORDER.indexOf(q.slot) < ORDER.indexOf(c.slot) && q.next === c.next && q.line === c.line && q.dir === c.dir) {
-        const ahead = (q.box.x - box.x) * box.fx + (q.box.z - box.z) * box.fz;
-        if (ahead < ROW + 0.3 && ahead > -1) cap = Math.min(cap, Math.max(0.5, q.v * 0.6));
-      }
+      // Out of the box they leave in the order in which they came, and fall in behind each other. Whoever comes from further back does the same.
+      const ahead = (q.box.x - box.x) * box.fx + (q.box.z - box.z) * box.fz;
+      const sooner = c.slot >= 0 ? q.slot >= 0 && ORDER.indexOf(q.slot) < ORDER.indexOf(c.slot) : q.slot >= 0 && ahead > 0;
+      if (sooner && ahead < ROW + 0.3 && ahead > -1 && q.next === c.next && q.line === c.line && q.dir === c.dir) cap = Math.min(cap, Math.max(0.5, q.v * 0.6));
       const dx = q.box.x - box.x;
       const dz = q.box.z - box.z;
       if (dx > 14 || dx < -14 || dz > 14 || dz < -14) continue;
@@ -716,7 +719,7 @@ export class Cycles {
       c.before = c.line;
       c.line = c.next!;
       c.dir = c.nextDir;
-      c.off = Cycles.side(c.line);
+      c.off = c.land;
       c.s = traffic.clear(c.line, c.dir, false) + rest;
       c.next = null;
       c.turn = -1;
