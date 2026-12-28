@@ -34,6 +34,8 @@ const MISSED = 0.3;
 const FAR = 0.17;
 /** Seconds until somebody simply has the ball again. */
 const LOST = 9;
+/** One throws, one catches, one is at a base. With fewer than that in a team, nobody can bat or nobody can throw. */
+const FEWEST = 3;
 
 interface Runner {
   p: Player;
@@ -109,6 +111,10 @@ export class Diamond extends Play {
       this.state = 'loose';
       this.clock = 0;
     }
+  }
+
+  override get enough(): boolean {
+    return this.teams.every((t) => t.length >= FEWEST);
   }
 
   /** Whoever has this place in the field. When they are gone, somebody else takes it. */

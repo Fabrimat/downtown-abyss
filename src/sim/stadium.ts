@@ -293,7 +293,7 @@ export class Match implements Field {
     }
     if (this.phase === 'play') {
       const teams = this.players.length - (this.players.some((p) => p.team < 0) ? 1 : 0);
-      if (short || teams < (this.rules?.least ?? 1) || this.filled > PATIENCE) {
+      if (short || teams < (this.rules?.least ?? 1) || !this.rules?.enough || this.filled > PATIENCE) {
         this.hooks.match('off', ...siteOf(q, 0, MID));
         this.end('order');
       } else if (dark > this.dark) this.hooks.match('dark', ...siteOf(q, ...at(ground.masts[masts.indexOf(null)]!)));

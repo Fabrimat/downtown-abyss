@@ -44,7 +44,9 @@ describe('the plan of the other stadiums', () => {
       const list = things(f).filter((it) => it.arch.cat !== 'people' && it.arch.key !== 'hallroof' && it.arch.key !== 'stadiumgate' && it.arch.key !== 'hallcorner');
       for (const [k, door] of ground.doors.entries()) {
         // The door itself is in the end of the stand.
-        const way = [...door.way, [GATES[k]!.a, GATES[k]!.b + 2] as const];
+        const way = [...door.off, ...door.way, [GATES[k]!.a, GATES[k]!.b + 2] as const];
+        // Always towards the road, and never back.
+        for (let i = 1; i < way.length; i++) expect(way[i]![1], `${name(f)}: door ${k}, part ${i}`).toBeLessThanOrEqual(way[i - 1]![1]);
         for (let i = 1; i < way.length; i++) {
           const [p, q] = [way[i - 1]!, way[i]!];
           for (let t = 0; t <= 1; t += 0.05) {
@@ -81,6 +83,12 @@ const partsOf = (g: Ground): [ArchKey, Spot][] => [
   ...GATES.map((s) => ['stadiumgate', s] as [ArchKey, Spot]),
 ];
 
+/** The hole has got this one. */
+function swallow(v: Visit, o: Obj): void {
+  v.game.match.eaten(o);
+  v.game.world.destroy(o);
+}
+
 const cases = played.map((s) => [s, all.find((f) => sportOf(f.seed) === s)!] as const);
 
 describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
@@ -96,6 +104,7 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     const went = match.players.map(() => 0);
     const last = match.players.map((p) => [p.a, p.b]);
     const held = [0, 0];
+    const points = [0, 0];
     let [still, longest, high] = [0, 0, 0];
     let [pa, pb] = [0, 0];
     v.wait(240, () => {
@@ -114,13 +123,16 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
       still = Math.hypot(a - pa, b - pb) < 0.01 ? still + DT : 0;
       longest = Math.max(longest, still);
       [pa, pb] = [a, b];
-      held[0] = match.score[0];
-      held[1] = match.score[1];
+      for (const t of [0, 1] as const) {
+        if (v.t > 1) points[t]! += Math.max(0, match.score[t] - held[t]!);
+        held[t] = match.score[t];
+      }
     });
     const goals = v.said.filter((s) => s.e === 'goal').length;
     console.info(`${sport}: ${goals} times somebody scored in four minutes, now ${held.join(':')}, the ball up to ${high.toFixed(1)} m high and never still for longer than ${longest.toFixed(1)} s, everybody ran ${Math.min(...went).toFixed(0)} to ${Math.max(...went).toFixed(0)} m`);
     expect(v.news).toEqual([]);
     expect(goals).toBeGreaterThan(1);
+    for (const t of [0, 1]) expect(points[t], `points of team ${t}`).toBeGreaterThan(0);
     expect(goals).toBeLessThan(30);
     expect(longest).toBeLessThan(20);
     expect(went.filter((d) => d > 30).length).toBeGreaterThan(match.players.length * 0.7);
@@ -140,6 +152,56 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     expect(match.phase).toBe('empty');
     expect(match.near.filter((o) => o.arch.cat === 'people')).toEqual([]);
     if (v.news.at(-1) === 'won') expect(match.score[2]).toBe(BALLS);
+  });
+
+  test('whoever loses all that flies has lost', () => {
+    const v = new Visit(f, 0.6, 43, 3);
+    v.wait(0.5);
+    const { match } = v.game;
+    for (let n = 1; n <= BALLS; n++) {
+      v.wait(12);
+      expect(match.ball, `ball ${n}`).not.toBeNull();
+      swallow(v, match.ball!);
+      expect(match.score[2]).toBe(n);
+    }
+    expect(v.news).toEqual([...Array.from({ length: BALLS - 1 }, () => 'ball'), 'won']);
+  });
+
+  test.each([[0, 0.5], [1, 0.5], [0, 30]] as const)('without the whole of team %i after %f s they play on or go home, but nobody waits for ever', (team, before) => {
+    const v = new Visit(f, 0.6, 43, 3);
+    v.wait(before);
+    const { match } = v.game;
+    for (const p of match.players.filter((x) => x.team === team)) swallow(v, p.obj);
+    let [still, longest, pa, pb] = [0, 0, 0, 0];
+    const watch = (seconds: number): void => {
+      for (const end = v.t + seconds; v.t < end && match.phase === 'play'; ) {
+        v.step();
+        const [a, b] = match.ball ? v.local(match.ball) : [pa, pb];
+        still = Math.hypot(a - pa, b - pb) < 0.01 ? still + DT : 0;
+        longest = Math.max(longest, still);
+        [pa, pb] = [a, b];
+      }
+      expect(longest).toBeLessThan(20);
+    };
+    watch(35);
+    if (match.ball && match.phase === 'play') swallow(v, match.ball);
+    watch(30);
+    if (match.phase === 'play') expect(match.ball).not.toBeNull();
+    else expect(v.news).toEqual(['off']);
+  });
+
+  test('taken one by one, those who are left play until there are too few', () => {
+    const v = new Visit(f, 0.6, 43, 3);
+    v.wait(0.5);
+    const { match } = v.game;
+    for (let n = 0; match.phase === 'play' && n < 40; n++) {
+      const p = match.players[(n * 7) % Math.max(1, match.players.length)];
+      if (p) swallow(v, p.obj);
+      v.wait(4, () => {
+        for (const o of match.players) expect(Number.isFinite(o.a + o.b)).toBe(true);
+      });
+    }
+    expect(v.news).toEqual(['off']);
   });
 
   test('those who leave go through the gates to the road, and nobody is left inside', () => {

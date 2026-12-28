@@ -97,7 +97,7 @@ const both = (of: (s: -1 | 1) => Ground['doors'][number]): Ground['doors'] => [o
 
 /** Between the end of the front stand and the first one at the side. */
 const CORNER = (from: readonly [number, number]): Ground['doors'] =>
-  both((s) => ({ off: [[s * 30.4, MID - 16.7], [s * 33.6, MID - 16.7]], from: from[s < 0 ? 0 : 1], at: [s * 31.5, MID - GRASS[1] - SECTOR[1] / 2], way: [[s * 33.6, MID - GRASS[1] - SECTOR[1] / 2], [s * 33.2, 33.9]] }));
+  both((s) => ({ off: [[s * 30.4, MID - 16.7], [s * 33.6, MID - 16.7]], from: from[s < 0 ? 0 : 1], at: [s * 31.5, MID - GRASS[1] - SECTOR[1] / 2], way: [[s * 33.6, MID - GRASS[1] - SECTOR[1] / 2]] }));
 
 const FOOTBALL: Ground = {
   stands: STANDS,

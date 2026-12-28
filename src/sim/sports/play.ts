@@ -90,6 +90,11 @@ export abstract class Play {
   /** Nobody has the ball any more. */
   abstract drop(): void;
 
+  /** Are there enough on each side? */
+  get enough(): boolean {
+    return true;
+  }
+
   /** Somebody is gone. */
   forget(p: Player): void {
     void p;

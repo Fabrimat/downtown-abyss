@@ -70,6 +70,8 @@ interface Jumper {
 }
 
 const START = TRACK.half - FINISH;
+/** Seconds after which whoever throws takes another javelin, for the hole keeps the judge away from this one. */
+const LOST = 15;
 
 export class Meeting extends Play {
   readonly least = 4;
@@ -217,7 +219,7 @@ export class Meeting extends Play {
     const back = Math.hypot(p.a - j.from[0], p.b - j.from[1]);
     if (p.mind === 0) {
       // On the way back to where the run begins.
-      if (j.wait <= 0) this.run(p, [...j.from, JOG], dt, RACE);
+      this.run(p, j.wait <= 0 ? [...j.from, JOG] : [p.a, p.b, 0], dt, RACE);
       if (back < 0.7 && j.wait < -1) {
         p.mind = 1;
         j.wait = this.m.rng.range(2, 6);
@@ -262,7 +264,7 @@ export class Meeting extends Play {
         this.holder = judge;
         this.state = 'wait';
         this.wait = PAUSE;
-      } else if (bring && Math.hypot(judge.a - own.a, judge.b - own.b) < 1.8) this.give(own);
+      } else if ((bring && Math.hypot(judge.a - own.a, judge.b - own.b) < 1.8) || ((fetch || bring) && own && this.wait < -LOST)) this.give(own);
     } else if (this.ball && own && this.state === 'lies' && this.wait < -4) this.give(own);
     // Whoever has it, begins to run once it is their turn, unless the hole is in the way.
     if (this.ball && own && this.holder === own && this.state === 'wait' && this.wait <= 0 && Math.hypot(own.a - THROWER[0] + RUN_UP, own.b - THROWER[1]) < 1.6) {
