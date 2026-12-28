@@ -125,8 +125,11 @@ test('every parked car gets out into the lane, forwards or backwards', () => {
   for (const y of all) {
     if (y.block.use === 'petrol') continue;
     const [{ aisle }] = y.drives as [Drive];
+    // The bays lie across the lane. A car in the drive of the house next door does not.
+    const [ax, az, bx, bz] = aisle.slice(-4) as [number, number, number, number];
+    const across = (yaw: number): boolean => Math.abs(Math.sin(yaw) * (bx - ax) + Math.cos(yaw) * (bz - az)) < 0.1 * Math.hypot(bx - ax, bz - az);
     for (const it of y.items) {
-      if ((it.arch.key !== 'car' && it.arch.key !== 'sedan') || !inside(y.block.pts, it.x, it.z) || away(aisle, it.x, it.z) > 7) continue;
+      if ((it.arch.key !== 'car' && it.arch.key !== 'sedan') || !inside(y.block.pts, it.x, it.z) || away(aisle, it.x, it.z) > 7 || !across(it.yaw)) continue;
       cars++;
       const others = y.items.filter((o) => o !== it && o.arch.cat !== 'people' && Math.hypot(o.x - it.x, o.z - it.z) < 30);
       const out = [1, -1].some((f) => {
