@@ -62,6 +62,9 @@ export class Walker {
   fz = 0;
   /** Seconds left in which others brake for them, whatever it takes: they have just got off a saddle. */
   alit = 0;
+  /** Seconds left in which somebody who runs round a wall keeps to one side, and which: 1 or -1. */
+  hug = 0;
+  lead = 1;
   /** Crosses without looking. */
   heedless = false;
   /** Seconds spent looking for a gap in the traffic. */
@@ -610,6 +613,7 @@ export class People {
     // Nobody is afraid of this hole. Their bus is gone, so they walk.
     if (this.r < 0) return this.walkOn(w);
     w.mode = 'flee';
+    w.hug = 0;
     w.under = null;
     w.timer = time;
     w.friend = null;
@@ -1094,12 +1098,12 @@ export class People {
     // Whoever is inside something already gets out of it first, and is not held by it.
     for (const t of walls) if (sunk(t, o.x, o.z, BODY - 0.03) > 0) this.shake(o, t, dt);
     let what: Box | null = null;
-    const clear = (b: number): boolean => {
+    const clear = (b: number, slack = 0): boolean => {
       const s = Math.sin(b);
       const c = Math.cos(b);
       for (const t of walls) {
         // Out of it is always fine, further into it never.
-        const now = Math.max(0, sunk(t, o.x, o.z, BODY));
+        const now = Math.max(0, sunk(t, o.x, o.z, BODY)) + slack;
         for (const d of AHEAD) if (sunk(t, o.x + s * d, o.z + c * d, BODY) > now) return ((what = t), false);
       }
       for (let k = 0; k < near.length; k += 2) {
@@ -1130,6 +1134,13 @@ export class People {
         const by = (t.x - o.x) * Math.cos(a) - (t.z - o.z) * Math.sin(a);
         if (Math.abs(by) > 0.1) w.bend = by > 0 ? -1 : 1;
       }
+      // In a fright it is the one that leads less towards the hole.
+      for (let k = 1; runs && k <= 7; k++) {
+        if (fine(a + w.bend * k * 0.3, false)) break;
+        if (!fine(a - w.bend * k * 0.3, false)) continue;
+        w.bend = -w.bend;
+        break;
+      }
     }
     w.bent = 0.5;
     if ((w.lost += dt) > PATIENCE) {
@@ -1146,8 +1157,19 @@ export class People {
         }
       }
     }
-    // Hemmed in between a bench and a bin bag: in a fright one climbs over what is small.
     if (runs) {
+      // Behind a bench at a house there is just room for one. Out of there it goes along the wall and in no other direction.
+      let best = Infinity;
+      let way = 0;
+      for (const t of walls) {
+        for (let k = 0; k < 4; k++) {
+          const b = Math.atan2(t.fx, t.fz) + (k * Math.PI) / 2;
+          const turn = Math.abs(turnTo(a, b));
+          if (turn < best && clear(b, 0.02) && dry(b)) [best, way] = [turn, b];
+        }
+      }
+      if (best < Infinity) return [Math.sin(way) * v, Math.cos(way) * v];
+      // Hemmed in between a bench and a bin bag: in a fright one climbs over what is small.
       const large = walls.filter((t) => t.hw > LOW || t.hd > LOW);
       for (let k = 0; large.length < walls.length && k <= 14; k++) {
         const b = a + (k % 2 === 0 ? k : -k - 1) * 0.15;
@@ -1526,7 +1548,8 @@ export class People {
         o.act = Act.Trip;
       }
       // Not everyone runs in a perfectly sensible direction.
-      const wobble = Math.sin(w.phase * 0.35) * 0.7;
+      const wobble = w.hug > 0 ? w.lead * 0.7 : Math.sin(w.phase * 0.35) * 0.7;
+      w.hug -= dt;
       const k = 1 / Math.max(d, 0.01);
       vx = (dx * k - dz * k * wobble) * pace;
       vz = (dz * k + dx * k * wobble) * pace;
@@ -1611,7 +1634,18 @@ export class People {
       } else if (o.act === Act.Wave) o.act = Act.Free;
     }
     const bound = vx !== 0 || vz !== 0;
+    const wish = Math.atan2(vx, vz);
     [vx, vz] = this.ashore(w, vx, vz, runs, dt);
+    if (runs && (vx !== 0 || vz !== 0)) {
+      // Round a wall or along the water: they keep to that side, and do not turn back again and again.
+      const turned = turnTo(wish, Math.atan2(vx, vz));
+      const lead = turned > 0 ? -1 : 1;
+      // Nor to and fro between the walls of a narrow passage.
+      if (Math.abs(turned) > 0.2 && (w.hug <= 0 || lead === w.lead)) {
+        w.lead = lead;
+        w.hug = 0.8;
+      }
+    }
     if (bound && vx === 0 && vz === 0) return this.cornered(w, dx, dz);
     if (w.mode === 'flee' && o.act === Act.Shock) o.act = Act.Flee;
     const nx = o.x + vx * dt;
