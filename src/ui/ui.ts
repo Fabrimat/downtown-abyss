@@ -5,7 +5,7 @@ import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
 import { MODES, modeOf, split, together, type ModeId, type Split } from '../modes';
-import { WORLD, type RunRecord, type Save, type Settings, type Totals } from '../save';
+import { elsewhere, type RunRecord, type Save, type Settings, type Totals } from '../save';
 import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
 import { heading } from '../sim/atlas';
@@ -993,7 +993,7 @@ export class Ui {
     const totals = together(this.save);
     const row = (r: RunRecord): HTMLElement => {
       const run = { time: clockText(r.time), size: metres(r.radius) };
-      return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
+      return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(elsewhere(r.world) ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
     };
     const table = (...rows: [string, string][]): HTMLElement => el('dl', 'sums', ...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
     const known = (n: number | null, as: (n: number) => string = number): string => (n === null ? '-' : as(n));
