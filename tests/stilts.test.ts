@@ -125,20 +125,28 @@ describe('in the cities', () => {
 });
 
 describe('a house on stilts and the hole', () => {
-  /** Eats the house in the middle of nothing else: does it go, how much is it worth, and how far had it moved before? */
-  const eat = (x: number, z: number, r: number, away: number, seconds: number, seed = 7): { gone: boolean; gain: number; moved: number } => {
-    const game = empty({ seed, x: x + away, z, r, mode: 'sated' });
+  /** Eats the house in the middle of nothing else: does it go, how long does that take, how much is it worth, how far does it move and how high does it rise? */
+  const eat = (x: number, z: number, r: number, away: number, seconds: number, seed = 7): { gone: boolean; took: number; gain: number; moved: number; rose: number } => {
+    // What it is worth by itself, whatever else fell in just before.
+    let gain = 0;
+    const game = empty({ seed, x: x + away, z, r, mode: 'sated', hooks: { swallowed: (q, points, many) => void (q === o && (gain = points / many)) } });
     for (const c of game.world.chunks.values()) for (const o of [...c.objs]) if (o && Math.hypot(o.x - x, o.z - z) < 40) game.world.destroy(o);
-    const o = game.world.spawn(ARCH.stilthouse, x, z, 0, 1, 1, 1, 0xffffff, State.Still);
-    game.world.abandon(o);
-    const before = game.mass;
+    const o: Obj = game.world.spawn(ARCH.stilthouse, x, z, 0, 1, 1, 1, 0xffffff, State.Still);
+    // Part of the city, like any other house, and not rubble.
+    const home = game.world.chunkAt(x, z)!;
+    [o.chunk, o.index] = [home, home.objs.push(o) - 1];
+    game.world.solids.add(o);
     let moved = 0;
+    let took = 0;
+    let rose = 0;
     for (let t = 0; t < seconds; t += DT) {
       game.update(DT, 0, 0);
       if (o.state === State.Gone) break;
+      took = t;
+      rose = Math.max(rose, o.y);
       moved = Math.max(moved, Math.hypot(o.x - x, o.y, o.z - z), Math.abs(o.qx), Math.abs(o.qz));
     }
-    return { gone: o.state === State.Gone, gain: game.mass - before, moved };
+    return { gone: o.state === State.Gone, took, gain, moved, rose };
   };
 
   test('it does not stir while the whirl of a hole that is too small turns below it', () => {
@@ -147,12 +155,15 @@ describe('a house on stilts and the hole', () => {
     expect(moved).toBe(0);
   });
 
-  test('it falls in like the same house on land, for the same size and the same points', () => {
+  test.each([['right below it', 0.2], ['at its side', 1.1]] as const)('it falls in like the same house on land, for the same size and the same points: the hole %s', (_, off) => {
     const r = ARCH.stilthouse.need * 1.1;
-    const wet = eat(SPOT.wet[0], SPOT.wet[1], r, 1, 12);
-    const dry = eat(20, 20, r, 1, 12);
+    const wet = eat(SPOT.wet[0], SPOT.wet[1], r, r * off, 12);
+    const dry = eat(20, 20, r, r * off, 12);
     expect([wet.gone, dry.gone]).toEqual([true, true]);
     expect(wet.gain).toBeGreaterThan(0);
-    expect(wet.gain).toBeCloseTo(dry.gain, 0);
+    expect(Math.abs(wet.gain / dry.gain - 1)).toBeLessThan(0.02);
+    // Nor does it bob about first.
+    expect(Math.abs(wet.took - dry.took)).toBeLessThan(0.3);
+    expect(Math.abs(wet.rose - dry.rose)).toBeLessThan(0.1);
   });
 });
