@@ -337,9 +337,13 @@ export class Trains {
       b += [0, 1, 0, -1][d]!;
       const next = macro.hub(a, b);
       if (next.count < 2) return n === 0 ? 'end' : 'on';
-      if (next.count > 2) return 'on';
-      if (next.yard >= 0) return 'yard';
       const from = (d + 2) % 4;
+      if (next.count > 2) {
+        // Where four railways meet only two of them are joined by a curve. From the others it goes straight on, and never into a yard of this site.
+        if (next.count === 3 || next.curves.some((c) => c.includes(from))) return 'on';
+        continue;
+      }
+      if (next.yard >= 0) return 'yard';
       d = next.arms.findIndex((arm, k) => arm && k !== from);
     }
     return 'on';

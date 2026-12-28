@@ -406,6 +406,28 @@ test('short goods trains turn off to the goods yard, and nobody else', () => {
   expect(closed, 'railways that lead to a yard only').toBe(0);
 });
 
+test('a railway that goes straight over a crossing of four and then only to a yard is known as one', () => {
+  const none = [false, false, false, false];
+  /** From the first site east to a crossing of four, and from there to a site with nothing else but a yard in its south. */
+  const known = (curve: [number, number]): string => {
+    const hubs = [
+      { ux: 1, uz: 0, arms: [true, true, true, false], count: 3, yard: -1, curves: [] },
+      { ux: 1, uz: 0, arms: [true, true, true, true], count: 4, yard: -1, curves: [curve] },
+      { ux: 1, uz: 0, arms: [false, true, true, false], count: 2, yard: 1, curves: [[1, 2]] },
+    ];
+    const world = { plan: { macro: { hub: (i: number, j: number) => (j === 0 && hubs[i]) || { ux: 1, uz: 0, arms: none, count: 0, yard: -1, curves: [] } } } };
+    const trains = Object.assign(Object.create(Trains.prototype) as Trains, { world });
+    const node = { id: (32768 * 65536 + 32768) * 16384 } as Node;
+    return inside(trains).leads(node, { a: node, pts: [0, 0, 50, 0], length: 50 } as unknown as Line);
+  };
+  // Who comes from the west has no switch here.
+  expect(known([0, 1])).toBe('yard');
+  expect(known([3, 0])).toBe('yard');
+  // And here he may turn.
+  expect(known([2, 3])).toBe('on');
+  expect(known([1, 2])).toBe('on');
+});
+
 test('long trains do not set out where others only join and buffers follow', () => {
   let looked = 0;
   for (const seed of SEEDS) {
