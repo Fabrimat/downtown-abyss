@@ -1159,7 +1159,9 @@ export class People {
     }
     if (runs) {
       // Behind a bench at a house there is just room for one. Out of there it goes along the wall and in no other direction.
-      let best = Infinity;
+      // Not back to where they come from: at a closed end they would run to and fro.
+      const none = 2;
+      let best = none;
       let way = 0;
       for (const t of walls) {
         for (let k = 0; k < 4; k++) {
@@ -1168,7 +1170,7 @@ export class People {
           if (turn < best && clear(b, 0.02) && dry(b)) [best, way] = [turn, b];
         }
       }
-      if (best < Infinity) return [Math.sin(way) * v, Math.cos(way) * v];
+      if (best < none) return [Math.sin(way) * v, Math.cos(way) * v];
       // Hemmed in between a bench and a bin bag: in a fright one climbs over what is small.
       const large = walls.filter((t) => t.hw > LOW || t.hd > LOW);
       for (let k = 0; large.length < walls.length && k <= 14; k++) {
