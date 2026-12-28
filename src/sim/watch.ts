@@ -34,12 +34,10 @@ export interface Watched {
 export function watchers({ hole, crews, services, field, tender }: Watched): Watcher[] {
   const out: Watcher[] = [];
   const add = (who: Who, at: { x: number; z: number }): void => void out.push({ who, x: at.x, z: at.z, holds: who === 'patrol', aims: who !== 'patrol' });
-  // Something that is taken for the hole draws the fire of these two.
-  if (!crews.bait) {
-    const { heli, lid } = crews;
-    if (heli.active && (lid.phase === 'aim' || lid.phase === 'fall')) add('helicopter', heli);
-    for (const c of crews.inReach(hole)) add('mixer', c.obj);
-  }
+  // Something else may be taken for the hole. A lid goes where it was aimed, a mixer decides when it pours.
+  const { heli, lid, air } = crews;
+  if (heli.active && !air.fooled && (lid.phase === 'aim' || lid.phase === 'fall')) add('helicopter', heli);
+  if (!crews.bait) for (const c of crews.inReach(hole)) add('mixer', c.obj);
   const { boat, plug } = tender;
   if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) add('tender', boat.obj);
   const { rover, ring } = field;

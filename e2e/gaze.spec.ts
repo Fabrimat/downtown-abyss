@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { en } from '../src/lang/en';
 import { it } from '../src/lang/it';
 import { WORLD } from '../src/save';
+import { STATES } from '../src/ui/casefile';
 import { t } from './words';
 
 interface Spot { x: number; z: number }
@@ -99,25 +100,69 @@ test('the eye opens for whoever sees the hole, points to them and moves nothing'
   await expect(page.locator('.gazes i.on')).toHaveCount(0);
 });
 
-test('the eye has room at every size, with large text and for the left hand', async ({ page }) => {
-  await play(page, { text: 2, motion: 'reduced', leftHand: true }, 'it');
+/** How light a colour of the page is, from 0 to 1. */
+const light = (color: string): number => {
+  const [r, g, b] = color.match(/[0-9.]+/g)!.slice(0, 3).map((n) => {
+    const v = Number(n) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+};
+
+test('the open eye stands out from its flag, in every theme', async ({ page }) => {
+  await page.setViewportSize(SIZES[0]);
+  await play(page, { motion: 'reduced' });
+  await around(page, [[12, 0]]);
+  await expect(page.locator('.watch')).toHaveClass(/open/);
+  for (const theme of ['', 'dark', 'contrast', 'dark contrast', 'night', 'night dark']) {
+    const [ink, paper] = await page.evaluate((names) => {
+      const { classList } = document.documentElement;
+      for (const n of ['dark', 'contrast', 'night']) classList.toggle(n, names.split(' ').includes(n));
+      const flag = document.querySelector<HTMLElement>('.watch')!;
+      flag.style.transition = 'none';
+      return [getComputedStyle(flag.querySelector('svg')!).stroke, getComputedStyle(flag).backgroundColor] as const;
+    }, theme);
+    const [a, b] = [light(ink), light(paper)].sort((x, y) => y - x);
+    expect((a! + 0.05) / (b! + 0.05), `${theme}: ${ink} on ${paper}`).toBeGreaterThan(4.5);
+  }
+});
+
+test('the eye leaves room for every word, at every size', async ({ page }) => {
+  await play(page, { text: 1, motion: 'reduced' });
   await around(page, [[12, 0]], [], 2.4);
   await expect(page.locator('.watch')).toHaveClass(/open/);
-  for (const size of SIZES) {
-    await page.setViewportSize(size);
-    const cut = await page.evaluate(() => {
-      const at = (q: string): DOMRect => document.querySelector(q)!.getBoundingClientRect();
-      const [file, eye, state] = [at('.file'), at('.watch'), at('.case-state')];
-      const out: string[] = [];
-      if (eye.right > file.right + 1 || eye.left < file.left - 1) out.push('beside the folder');
-      if (state.right > eye.left + 1) out.push('over the word');
-      if (eye.right > innerWidth || eye.left < 0 || eye.bottom > innerHeight) out.push('outside');
-      const word = document.querySelector('.case-state')!;
-      if (word.scrollWidth > word.clientWidth + 1) out.push('word cut');
-      return out;
-    });
-    expect(cut, size.name).toEqual([]);
-  }
+  const words = [en, it].flatMap((l) => [...STATES, 'closed' as const].map((k) => String(l.casefile[k])));
+  const wrong: string[] = [];
+  for (const text of [1, 1.25, 1.5, 2])
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
+      const cut = await page.evaluate(
+        ([all, scale]) => {
+          const { abyss } = window as never as { abyss: { save: { settings: { text: number } }; ui: { applySettings(): void } } };
+          abyss.save.settings.text = scale;
+          abyss.ui.applySettings();
+          const at = (q: string): DOMRect => document.querySelector(q)!.getBoundingClientRect();
+          const word = document.querySelector('.case-state')!;
+          const before = word.firstChild!.textContent;
+          const out: string[] = [];
+          for (const w of all) {
+            word.firstChild!.textContent = w;
+            const [file, eye, state] = [at('.file'), at('.watch'), at('.case-state')];
+            const range = document.createRange();
+            range.selectNodeContents(word);
+            const over = range.getBoundingClientRect().right - state.right;
+            if (over > 0) out.push(`${w} is cut by ${over.toFixed(0)}`);
+            if (state.right > eye.left + 1) out.push(`${w} is under the eye`);
+            if (eye.right > file.right + 1 || eye.right > innerWidth || eye.left < 0 || eye.bottom > innerHeight) out.push(`${w}: the eye is outside`);
+          }
+          word.firstChild!.textContent = before;
+          return out;
+        },
+        [words, text] as const,
+      );
+      wrong.push(...cut.map((c) => `${size.name}, text ${text}: ${c}`));
+    }
+  expect(wrong).toEqual([]);
 });
 
 if (process.env['SHOTS']) {

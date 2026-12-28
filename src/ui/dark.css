@@ -71,6 +71,7 @@
     .plate.full,
     .tug,
     .today,
+    .watch.open,
     .news,
     .modes .mode:has(:checked),
     .options .set small,

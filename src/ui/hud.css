@@ -768,6 +768,22 @@
   height: 1.25rem;
 }
 
+/* Large text on a narrow screen: the word needs the room. The marks at the rim still tell from where. */
+@media (orientation: portrait) and (max-width: 560px) {
+  :root.big-text .watch {
+    width: 1.55rem;
+    margin-left: 0.1rem;
+  }
+
+  :root.big-text .watch-who {
+    display: none;
+  }
+
+  :root.big-text .case-state {
+    padding-inline: 0.45rem 1rem;
+  }
+}
+
 /* No wider than what can be seen, or it would open under a finger that steers. */
 .file.slim {
   width: fit-content;
