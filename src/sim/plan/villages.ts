@@ -13,7 +13,7 @@ import { SURFACE } from './ground';
 import type { Macro } from './macro';
 import type { Block } from './net';
 import { ROUND, largest, type Plot } from './plot';
-import { centroid } from './shape';
+import { centroid, type Pts } from './shape';
 
 export const VILLAGES = ['walled', 'alpine', 'yule'] as const;
 export type Village = (typeof VILLAGES)[number];
@@ -225,46 +225,58 @@ interface Trail {
 /** The snow beside it lies this far from its edge and falls in over it. */
 const LIP = 0.5;
 
-/** A round place in the snow at (0, mid) and the ways to it. Nobody cuts snow with a ruler, so no edge of them is straight. */
+/** Where a direction lies on the way around, from 0 to 4. Not in degrees, but in the same order. */
+function turn(x: number, y: number): number {
+  const t = y / (Math.abs(x) + Math.abs(y) || 1);
+  if (x < 0) return 2 - t;
+  return t < 0 ? 4 + t : t;
+}
+
+/**
+ * A round place in the snow at (0, mid) and the ways to it, which must not run into each other. Nobody cuts snow with a
+ * ruler, so no edge of them is straight: from each way to the next one there is a single heap, along the one, around the
+ * place and along the other, and it falls in over their edges.
+ */
 function tread(p: Plot, mid: number, r: number, trails: readonly Trail[]): void {
   const out = r + LIP;
   p.round(0, mid, r, SURFACE.snowyTrail, TRODDEN);
+  /** Both edges of each way from its far end to the round place, seen from its middle, and where they arrive there. */
+  const ways: { first: Pts; last: Pts; from: number; to: number }[] = [];
   for (const { along, at, to, half } of trails) {
     const road = along === 'road';
-    const from = road ? 0 : mid;
-    const sign = to < from ? -1 : 1;
-    const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
-    if (road) p.pad(lo, hi, at - half, at + half, SURFACE.snowyTrail, TRODDEN);
-    else p.pad(-half, half, lo, hi, SURFACE.snowyTrail, TRODDEN);
-    for (const t of [-1, 1] as const) {
-      const e = (road ? at : 0) + t * (half + LIP);
-      const d = road ? e - mid : e;
-      const begin = from + sign * Math.sqrt(Math.max(0, out * out - d * d));
-      // Not out over the pavement.
-      const end = road ? to : Math.max(to, 0.7);
-      if ((end - begin) * sign < 1) continue;
-      if (road) p.heap([begin, e, end, e], t === sign ? 1 : -1);
-      else p.heap([e, begin, e, end], t === sign ? -1 : 1);
-    }
+    const long = Math.abs(road ? to : to - mid);
+    // So short that it ends in the round place.
+    if (long < out + 1.5) continue;
+    const sign = (road ? to : to - mid) < 0 ? -1 : 1;
+    const side = road ? at - mid : 0;
+    if (road) p.pad(Math.min(0, to), Math.max(0, to), at - half, at + half, SURFACE.snowyTrail, TRODDEN);
+    else p.pad(-half, half, Math.min(mid, to), Math.max(mid, to), SURFACE.snowyTrail, TRODDEN);
+    const place = (far: number, across: number): [number, number] => (road ? [sign * far, mid + across] : [across, mid + sign * far]);
+    // The one that leads to the street stays open, and nothing falls out over the pavement. The others end in the snow.
+    const open = !road && to < 0;
+    const edge = (t: number): { pts: Pts; turn: number } => {
+      const across = side + t * (half + LIP);
+      const begin = Math.sqrt(Math.max(0, out * out - across * across));
+      const end = open ? mid - 0.7 : long + LIP;
+      const [a, b] = place(begin, across);
+      return { pts: [...(open ? [] : place(end, side)), ...place(end, across), ...place(begin + 2, across), a, b], turn: turn(a, b - mid) };
+    };
+    // Which edge comes first on the way around depends on where it leads.
+    const [one, two] = road === (sign > 0) ? [edge(-1), edge(1)] : [edge(1), edge(-1)];
+    ways.push({ first: one.pts, last: two.pts, from: one.turn, to: two.turn });
   }
-  const busy = (a: number, b: number): boolean =>
-    trails.some(({ along, at, to, half }) => (along === 'road' ? a * to > 0 && Math.abs(b - at) < half + LIP : (b - mid) * (to - mid) > 0 && Math.abs(a) < half + LIP));
-  let row: number[] = [];
-  const close = (): void => {
-    if (row.length > 2) p.heap(row, -1);
-    row = [];
-  };
-  for (let k = 0; k < ROUND.length; k++) {
-    const [u, v] = ROUND[k]!;
-    const [c, s] = ROUND[(k + 1) % ROUND.length]!;
-    if (busy(((u + c) / 2) * out, mid + ((v + s) / 2) * out)) {
-      close();
-      continue;
-    }
-    if (row.length === 0) row.push(u * out, mid + v * out);
-    row.push(c * out, mid + s * out);
+  ways.sort((v, w) => v.from - w.from);
+  for (const [k, w] of ways.entries()) {
+    const next = ways[(k + 1) % ways.length]!;
+    const after = (t: number): number => (((t - w.to) % 4) + 4) % 4;
+    const arc = ROUND.map(([u, v]) => ({ a: u * out, b: mid + v * out, t: after(turn(u, v)) }))
+      // Not right beside the corners, where the heap would bend twice.
+      .filter(({ t }) => t > 0.12 && t < after(next.from) - 0.12)
+      .sort((g, h) => g.t - h.t);
+    const back: number[] = [];
+    for (let i = next.first.length - 2; i >= 0; i -= 2) back.push(next.first[i]!, next.first[i + 1]!);
+    p.heap([...w.last, ...arc.flatMap(({ a, b }) => [a, b]), ...back], -1);
   }
-  close();
 }
 
 /** The one great tree of the village, and everybody who lives from it. All the ground lies under snow, but for the ways that are trodden. */
