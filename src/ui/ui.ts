@@ -669,6 +669,9 @@ export class Ui {
 
   private readonly spot = { x: 0, y: 0 };
 
+  /** When the last large gain was written, and how far down. */
+  private burst = { at: -Infinity, row: 0 };
+
   /** Floating points over something that was just swallowed. */
   pop(x: number, y: number, text: string, big: boolean): void {
     const now = performance.now();
@@ -679,7 +682,10 @@ export class Ui {
     p.el.textContent = text;
     p.el.className = big ? 'pop big' : 'pop';
     p.el.style.left = `${x}px`;
-    p.el.style.top = `${y}px`;
+    // Whatever goes down right after something large is written below it: that one is already on its way up.
+    const row = big && now - this.burst.at < 500 ? (this.burst.row + 1) % 4 : 0;
+    if (big) this.burst = { at: now, row };
+    p.el.style.top = `${y + (row > 0 ? row * p.el.offsetHeight : 0)}px`;
     // Restart the animation.
     void p.el.offsetWidth;
     p.el.classList.add('go');

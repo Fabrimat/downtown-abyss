@@ -135,6 +135,42 @@ function foundry(p: Plot, l: Lot): void {
   for (const [a, b] of [[1.4, 27], [1.4, 28.4]] as const) p.put('crate', a, b, 0, 1);
 }
 
+/** On the rest of the block one takes a number: counters with a queue, bicycles in rows, and somebody who sells the forms. */
+export function waitingArea(l: Lot): void {
+  const { rng } = l;
+  /** Somewhere with so many metres around it, and the front along the houses or across. */
+  const free = (r: number, lay: (x: number, z: number, fx: number, fz: number) => void): void => {
+    for (let t = 0; t < 60; t++) {
+      const [x, z] = [rng.range(l.x0, l.x1), rng.range(l.z0, l.z1)];
+      if (l.room(x, z) < r) continue;
+      const [fx, fz] = rng.pick([[1, 0], [-1, 0], [0, 1], [0, -1]] as const);
+      lay(x, z, fx, fz);
+      return;
+    }
+  };
+  for (let n = 0; n < 2; n++) {
+    free(7, (x, z, fx, fz) => {
+      if (!l.place('ticketbooth', x - fx * 4, z - fz * 4, fx, fz, n ? NAVY : YELLOW)) return;
+      const long = 5 + rng.int(5);
+      for (let k = 0; k < long; k++) {
+        const d = -2.1 + k * 0.9;
+        const off = rng.range(-0.15, 0.15);
+        if (l.place('person', x + fx * d - fz * off, z + fz * d + fx * off, -fx, -fz, rng.pick(SUITS), 1, 1, 1, 0.02)) l.out[l.out.length - 1]!.folk = { act: Act.Free, day: k > 2, held: rng.pick(['none', 'parcel', 'phone'] as const) };
+      }
+      for (const s of [-1, 1]) l.place('bench', x - fz * s * 2.6, z + fx * s * 2.6, -fx, -fz, WHITE);
+    });
+  }
+  for (let n = 0; n < 3; n++) {
+    free(5, (x, z, fx, fz) => {
+      for (let k = -3; k <= 3; k++) if (rng.chance(0.8)) l.place('bike', x + fz * k * 0.8, z - fx * k * 0.8, fz, -fx, rng.pick([YELLOW, NAVY, WHITE, 0xd9483b]), 1, 1, 1, 0.02);
+    });
+  }
+  free(5, (x, z, fx, fz) => {
+    if (!l.place('kiosk', x, z, fx, fz, YELLOW)) return;
+    l.place('table', x + fx * 3.4 + fz * 2.4, z + fz * 3.4 - fx * 2.4, fx, fz, NAVY);
+  });
+}
+
 /**
  * The wings close around a square with the stamp that decides everything. Behind it the stairs go up to the archive, and
  * behind that stands the tower.

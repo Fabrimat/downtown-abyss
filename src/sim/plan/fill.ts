@@ -12,7 +12,7 @@ import { layDam } from './damyard';
 import { layFair } from './fairground';
 import { layPad } from './launchyard';
 import { layMall } from './mallyard';
-import { layOffice } from './officeyard';
+import { layOffice, waitingArea } from './officeyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import type { Guide } from './finds';
@@ -776,7 +776,8 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
       if (b.office) layOffice(l, b.office);
       if (area === 'branch') meadow(l);
       else {
-        // The square goes on around it: a good place to wait for a number.
+        // The square goes on around it.
+        waitingArea(l);
         l.scatter('bench', 10, WHITE);
         l.scatter('planter', 10, LEAVES);
         l.scatter('worker', 12, [0x3d4a66, 0x59616e, 0xf2efe6]);

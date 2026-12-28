@@ -115,7 +115,7 @@ for (const s of SCENES) {
     await page.getByRole('button', { name: t('title.start') }).click();
     note('started');
     // From here on nothing is drawn that was not asked for.
-    await page.evaluate(() => void (window.requestAnimationFrame = () => 0));
+    await page.evaluate(() => void (window.requestAnimationFrame = (then) => ((window as never as { then: FrameRequestCallback }).then = then, 0)));
     await page.evaluate((clock) => void ((window as never as { abyss: Hook }).abyss.game.time = clock), s.clock);
 
     /** Goes on for so many seconds, with the hole held in its place, and takes a picture. */
@@ -142,6 +142,8 @@ for (const s of SCENES) {
       );
       note(`${seconds} s: ${now}`);
       if (!shot) return;
+      // The papers around the picture are only written in a real frame.
+      await page.evaluate(() => (window as never as { then?: FrameRequestCallback }).then?.(performance.now()));
       await page.waitForTimeout(500);
       await page.screenshot({ path: `shots/offices-${s.name}-${LANG}-${shot}.png` });
     };
