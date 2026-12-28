@@ -393,7 +393,7 @@ export class Traffic {
       const o = c.obj;
       const far = Math.hypot(o.x - env.x, o.z - env.z);
       // On its way out and out of sight: somebody else can have the place.
-      const leaving = !c.hunter && !c.duty && c.turn < 0 && c.dwell < 0 && (o.x - env.x) * Math.sin(c.yaw) + (o.z - env.z) * Math.cos(c.yaw) > 0;
+      const leaving = !c.hunter && !c.duty && !c.visit && c.turn < 0 && c.dwell < 0 && (o.x - env.x) * Math.sin(c.yaw) + (o.z - env.z) * Math.cos(c.yaw) > 0;
       if (far > (leaving ? env.range * 0.9 + 6 : env.range * 1.18 + 12) && this.world.hidden(o.x, o.z, o.reach, o.arch.h)) {
         this.world.destroy(o);
         c.active = false;
@@ -589,6 +589,7 @@ export class Traffic {
         if (a.line.kind === 'lane') v -= c.len > 7 ? 6 : 0.3;
         if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
         else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
+        else v += this.visits.lure(c, a.line, a.start ? 1 : -1);
       }
       // Nobody drives into a dead end without a reason, nor where the vehicle hardly fits.
       if (roads(a.start ? a.line.b : a.line.a) < 2) v -= 4;

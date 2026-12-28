@@ -119,6 +119,56 @@ describe('ways to the places and back', () => {
   });
 });
 
+test('a search over several steps finds the same way, and no step looks at more than 600 places', () => {
+  const v = vehicle('sedan');
+  let boxes = 0;
+  const counted = Pilot.prototype as unknown as { outside(b: Box): boolean };
+  const { outside } = counted;
+  counted.outside = function (b) {
+    boxes++;
+    return outside.call(this, b);
+  };
+  let [most, whole, long] = [0, 0, 0];
+  try {
+    for (const g of cars.filter((_, k) => k % 5 === 0)) {
+      const { yard } = g;
+      const way = g.drives.find((d) => d.way !== 'out')!;
+      const off = g.drives.find((d) => d.way !== 'in')!;
+      const things = g.items.filter((it) => it.arch.key !== 'fuelroof' && Math.hypot(it.x - yard.x, it.z - yard.z) < 45).map(under);
+      const { line, side } = way;
+      const [x, z, fx, fz] = ride(line, side, (side > 0 ? way.s : line.length - way.s) - Pilot.before(v.body), laneAt(line, line.lanes - 1));
+      for (const s of yard.stands.slice(0, 5)) {
+        const place = boxOf(s, v);
+        const free = things.filter((b) => depth(place, b) === 0);
+        const pilot = new Pilot(yard, v, (b) => meets(free, b));
+        for (const [name, search] of [['in', () => pilot.enter({ x, z, fx, fz }, way, s, 'nose')], ['tail', () => pilot.enter({ x, z, fx, fz }, way, s, 'tail')], ['out', () => pilot.leave(s, off, s)]] as const) {
+          boxes = 0;
+          const once = search();
+          const { hindered } = pilot;
+          whole = Math.max(whole, boxes);
+          let steps = 0;
+          let bit: Way | null | undefined;
+          do {
+            boxes = 0;
+            bit = pilot.step(name, search);
+            most = Math.max(most, boxes);
+            steps++;
+          } while (bit === undefined && steps < 50);
+          long = Math.max(long, steps);
+          expect(bit, nameOf(g)).toEqual(once);
+          expect(pilot.hindered, nameOf(g)).toBe(hindered);
+        }
+      }
+    }
+  } finally {
+    counted.outside = outside;
+  }
+  if (TELL) console.log(`at once up to ${whole} places, in steps up to ${most}, ${long} steps`);
+  expect(whole).toBeGreaterThan(1000);
+  expect(most).toBeLessThanOrEqual(600);
+  expect(long).toBeLessThan(12);
+});
+
 test('the bay of a coach has room for its way in and its way out', () => {
   const v: Vehicle = { body: chassis(12), wide: 2.55, long: 12 };
   const radius = 1 / v.body.curve;

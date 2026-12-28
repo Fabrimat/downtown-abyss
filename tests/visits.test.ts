@@ -11,6 +11,7 @@ import type { Walker } from '../src/sim/people';
 import type { Gate, Way } from '../src/sim/ways';
 import { DT, driver, empty, massFor } from './places';
 import { Slips, slides } from './slides';
+import type { Pose } from '../src/sim/steering';
 import { nameOf, yardsOf, type Ground } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 5];
@@ -372,9 +373,9 @@ describe('one car', () => {
 
   test('two cars that look for a way at once do it one after the other', () => {
     const { game, v } = guest('supermarket');
-    const visits = game.traffic.visits as unknown as { env: { tick: number }; recall(v: Visit, kind: null, search: () => null): null | undefined };
+    const visits = game.traffic.visits as unknown as { env: { tick: number }; recall(v: Visit, kind: null, from: Pose, search: () => null): null | undefined };
     let searches = 0;
-    const ask = (): null | undefined => visits.recall(v, null, () => (searches++, null));
+    const ask = (): null | undefined => visits.recall(v, null, v.car.box, () => (searches++, null));
     visits.env.tick++;
     expect([ask(), ask(), searches]).toEqual([null, undefined, 1]);
     visits.env.tick++;

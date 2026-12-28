@@ -109,8 +109,9 @@ Cars turn in at the yards of the plan (`visits.ts`). On a road with a way in som
 - **A place belongs to a visit**, from the choice until the car is back on the road, eaten, pushed away or out of sight. In each yard one car moves at a time.
 - **Nobody is in a car that stands in a space.** `riders` is 0 from the moment it stops there until it leaves (`settle`, `board`), so it counts as empty when it is eaten. `Obj.idle` says that the engine is off.
 - **At a pump** the driver gets out (`People.attend`) and stands beside the car until it is full, and passengers stay in it. As long as they stand there they do not vanish without the car. If they run away the car stays there as a thing like any other.
-- **One search in each step**, for all cars together (`recall`). Ways are remembered for every place and size of car, and looked at again before somebody takes one.
+- **One search in each step**, for all cars together (`recall`), and a long one takes several steps (`Pilot.step`), so that no step looks at more than some 500 places. Ways are remembered for every place and size of car, and looked at again before somebody takes one.
 - **When the hole comes close** the cars in a yard leave if there is a way out, and stay if there is none. Nobody turns in near the hole, when the building or the pump is gone, or when something lies in the way.
+- **Where it can be seen it happens more often.** Everybody who passes a yard in the picture, or just beside it, turns in if there is a place, and at a junction the road to such a yard looks better than others (`lure`). Elsewhere only some do, and only so many cars at once. `tests/usual.test.ts` plays five minutes in several cities and counts who is seen turning in.
 
 Vehicles do not drive through each other. Everything on the ground is a `Box` (`boxes.ts`) with the length and width from `archetypes.ts` and its scale, and `depth()` tells for any two of them how far they are inside each other. Three rules in `traffic.ts` use it:
 
