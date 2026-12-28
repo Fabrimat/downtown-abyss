@@ -49,7 +49,7 @@
     .in-autumn .seal,
     .in-spring .seal,
     .seal:is(.plain, .bronze, .silver, .gold, .great),
-    .map-swatch:is(.event, .meal, .civic, .you)
+    .map-swatch:is(.event, .ferry, .meal, .civic, .you)
   ) {
   --ink: var(--day-ink);
   --ink-soft: var(--day-ink-soft);
@@ -79,7 +79,7 @@
     .card.look.on small,
     .file[data-alarm='2'] .case-state,
     .stamp-card:not([aria-checked='true']):is(.in-spring, .in-summer, .in-autumn) .seal,
-    .map-swatch:is(.event, .meal, .civic)
+    .map-swatch:is(.event, .ferry, .meal, .civic)
   ) {
   color: var(--ink);
 }

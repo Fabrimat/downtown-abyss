@@ -7,6 +7,8 @@ import { DISH } from './eateries';
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
+import { CarFerries } from './carferries';
+import { Flotsam } from './flotsam';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
 import { CH } from './terrain';
@@ -106,6 +108,8 @@ export interface GameHooks {
   plug(e: PlugEvent, x: number, z: number, points: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
   splash(x: number, z: number, r: number): void;
+  /** Air comes up from something that sinks. */
+  bubbles(x: number, z: number, r: number): void;
   /** Birds take off from the water. */
   flight(x: number, z: number): void;
   closing(on: boolean): void;
@@ -154,6 +158,7 @@ export const NO_HOOKS: GameHooks = {
   staked: noop,
   plug: noop,
   splash: noop,
+  bubbles: noop,
   flight: noop,
   closing: noop,
   dawn: noop,
@@ -249,6 +254,7 @@ export class Game {
   readonly plan: Plan;
   readonly world: World;
   readonly bodies: Bodies;
+  readonly flotsam: Flotsam;
   readonly traffic: Traffic;
   readonly cycles: Cycles;
   readonly trains: Trains;
@@ -256,6 +262,7 @@ export class Game {
   readonly people: People;
   readonly animals: Animals;
   readonly boats: Boats;
+  readonly ferries: CarFerries;
   readonly birds: Birds;
   readonly crews: Crews;
   readonly services: Services;
@@ -365,6 +372,9 @@ export class Game {
     this.startYear = yearOf(this.season);
     weatherAt(this.startYear, this.weather);
     this.bodies = new Bodies(this.world, (o) => this.swallow(o));
+    this.bodies.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
+    this.bodies.onBubbles = (x, z, r) => this.hooks.bubbles(x, z, r);
+    this.flotsam = new Flotsam(this.world, this.bodies);
     this.traffic = new Traffic(this.world, rng);
     this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)));
     this.trains = new Trains(this.world, rng);
@@ -373,6 +383,10 @@ export class Game {
     this.people = new People(this.world, rng);
     // The water has luck of its own, so that the streets do not notice it.
     this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
+    this.people.swimming.hulls = this.boats.list;
+    this.people.swimming.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
+    this.ferries = new CarFerries(this.world, this.boats, this.people, this.traffic);
+    this.people.swimming.ships = this.ferries.ships;
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
@@ -495,6 +509,7 @@ export class Game {
       spare: organs.spare,
       trail: packPairs(this.trail),
       taken: packTaken(this.world.missing()),
+      ferries: this.ferries.timetable.save(),
     };
   }
 
@@ -540,6 +555,7 @@ export class Game {
     this.lastDay = this.day;
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
+    if (f.ferries) this.ferries.timetable.load(f.ferries);
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
@@ -622,6 +638,7 @@ export class Game {
     this.traffic.prefill(env);
     this.cycles.prefill(env);
     this.people.prefill(env);
+    this.ferries.update(0, env, true);
     this.boats.prefill(env);
     this.trams.prefill(env);
   }
@@ -831,6 +848,7 @@ export class Game {
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
     this.animals.update(dt, this.hole, this.range, !this.organs.hushed);
+    this.ferries.update(dt, env);
     // To a boat that sees no hole it is as small as this, and there is nothing to steer around.
     this.boats.update(dt, this.organs.level.glide ? Object.assign(this.calmEnv, env, { r: -1.2 }) : env);
     this.birds.update(dt, env);
@@ -855,6 +873,7 @@ export class Game {
     this.gulpWait = Math.max(0, this.gulpWait - dt);
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
+    this.flotsam.update(dt, this.crews.air.tethered);
     this.world.ease(dt);
     this.world.wires.update(dt);
     const kinds = this.chain.variety;
@@ -882,6 +901,7 @@ export class Game {
     guests.length = 0;
     if (this.field.rover.obj) guests.push(this.field.guest);
     for (const c of this.cycles.list) if (c.active) guests.push(c);
+    for (const m of this.ferries.boarding.movers) if (m.exit?.side === 0 && !m.ship) guests.push(m);
     for (const t of this.trams.list) for (const c of t.coaches) guests.push(c);
     // What has begun to fall, or flies over the roofs, is out of everybody's way.
     for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
@@ -1025,6 +1045,12 @@ export class Game {
       if (!this.take(b.obj, Math.sin(b.yaw) * b.v, Math.cos(b.yaw) * b.v)) continue;
       this.boats.release(b);
       if (b === this.tender.boat) this.tender.release(true);
+    }
+    for (const s of this.ferries.ships) if (s.obj && canSwallow(s.obj.need, h.r, bite) && this.under(s.obj, rim) && this.take(s.obj, Math.sin(s.yaw) * s.v, Math.cos(s.yaw) * s.v)) this.ferries.lose(s);
+    const { boarding } = this.ferries;
+    for (let k = boarding.movers.length - 1; k >= 0; k--) {
+      const m = boarding.movers[k]!;
+      if (canSwallow(m.obj.need, h.r, bite) && this.under(m.obj, rim) && this.take(m.obj, 0, 0)) boarding.lose(m);
     }
     for (const w of this.people.list) {
       if (!w.active || !this.under(w.obj, rim)) continue;

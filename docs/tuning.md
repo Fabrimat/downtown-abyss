@@ -171,7 +171,9 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where |
 | --- | --- |
 | Speed, turning, depth and crew of each boat | `KINDS` in `boats.ts` |
-| The ferry of a port | `ASHORE`, `BETWEEN`, `ABOUT` in `boats.ts`: how long it lies at its berth, when the next one comes, where it turns |
+| The car ferries | `PACE`, `LEAVE`, `BOARD`, `CARS` in `ferries.ts`: how fast they sail, how long they lie at a berth, how many are aboard |
+| Who comes ashore from one | `CARS`, `FEW` in `boarding.ts` |
+| What floats, and how deep | `buoyancy.ts` |
 | Which boats are met where | `HARBOUR`, `COAST`, `OPEN`, `LAKE`, `RIVER` in `boats.ts` |
 | How many there are | `ROOM` in `boats.ts`, and `busy` in `survey()` |
 | What floats in open water | `COAST`, `OFFSHORE`, `LAKE` in `plan/afloat.ts` |

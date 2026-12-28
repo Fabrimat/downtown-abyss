@@ -227,8 +227,8 @@ export const PARKED = {
   drive: { car: 3, estate: 3, suv: 2.8, sedan: 2, mini: 0.8, electric: 1.6, cabrio: 0.6, pickup: 0.5, sports: 0.4, classic: 0.4, caravan: 0.7 },
   /** At the foot of a mountain, and along the road up. */
   trail: { suv: 3, estate: 2.6, car: 3, minibus: 0.6, cabrio: 0.5, pickup: 0.5 },
-  /** In front of the ferry. */
-  ferry: { car: 3, estate: 2.6, suv: 2, tourer: 1.6, van: 1.2, cabrio: 0.6, minibus: 0.8, coach: 0.7, truck: 0.7, classic: 0.3, sports: 0.3 },
+  /** In front of the ferry. Nothing longer than a truck: two of them would touch where they turn onto the ramp, see boarding.ts. */
+  ferry: { car: 3, estate: 2.6, suv: 2, van: 1.6, cabrio: 0.6, minibus: 1.2, truck: 0.7, classic: 0.3, sports: 0.3 },
   yard: { truck: 4, tipper: 2.4, van: 1.2, pickup: 1.2, tanker: 1, transporter: 0.8 },
   beach: { car: 3, estate: 2, cabrio: 1.2, suv: 1.4, mini: 1.2, electric: 0.6, caravan: 0.7 },
   town: { mini: 3, car: 2, classic: 1, van: 0.8, electric: 0.4 },
