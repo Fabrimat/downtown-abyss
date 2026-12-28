@@ -4,6 +4,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
+import { vacant } from '../src/render/stage';
 import { INSIDE, Round } from '../src/sim/deliveries';
 import { Game } from '../src/sim/game';
 import type { Walker } from '../src/sim/people';
@@ -168,7 +169,10 @@ describe('when something happens', () => {
           if (what.startsWith('vehicle')) expect(deliveries.eaten(r.obj)).toBe(load);
           if (what.startsWith('fright')) {
             expect(w.mode).toBe('flee');
-            expect(r.obj.state === State.Still && r.obj.idle).toBe(true);
+            // Nobody comes back for it: its lamps stay off, and the traffic may push it aside.
+            expect(r.obj.state).toBe(State.Still);
+            expect(r.obj.idle).toBe(false);
+            if (r.obj.riders === 0) expect(vacant(r.obj)).toBe(true);
             if (had && w.obj.held === 0) expect(world.strays.length + things).toBeGreaterThan(before);
           }
           break;
@@ -223,41 +227,67 @@ test('a run that is put away in the middle of a delivery goes on without it', ()
 
 describe('a car park', () => {
   test('whoever stands in a space close to a door walks there and back, and the car waits for them', () => {
-    const g = yardsOf(1).find((k) => k.block.use === 'retail')!;
-    const { yard } = g;
-    const [gate] = g.drives;
-    const f = Math.sign((yard.x - gate!.aisle[0]!) * -yard.uz + (yard.z - gate!.aisle[1]!) * yard.ux) || 1;
-    const game = new Game({ seed: 1, x: yard.x - yard.uz * f * 48, z: yard.z + yard.ux * f * 48, mass: massFor(0.85), relaxed: true, cards: false });
-    game.range = 110;
-    game.prepare();
+    const places = [1, 2].flatMap((seed) => yardsOf(seed).filter((k) => k.block.use === 'retail' && k.drives.length > 0).slice(0, 4).map((g) => ({ seed, g })));
     let one: Round | null = null;
     const phases: string[] = [];
-    for (let k = 0; k < 150 * 30 && !(one && one.done > 0 && !one.away); k++) {
-      game.update(DT, 0, 0);
-      const c = game.traffic.cars.find((q) => q.active && q.visit?.phase === 'stay' && q.visit.stand?.kind === 'space');
-      const { rounds } = game.deliveries;
-      // That one had no time for a door.
-      if (one?.phase === 'ride' && one.done === 0 && one.ride !== c) one = null;
-      if (c && !one && !rounds.some((r) => r.ride === c)) {
-        one = new Round(c, c.obj, 'pizza', 2, c.top, true);
-        one.line = c.line;
-        rounds.push(one);
-        phases.length = 0;
-      }
-      if (!one) continue;
-      if (phases[phases.length - 1] !== one.phase) phases.push(one.phase);
-      expect(wrong(game, one)).toBeNull();
-      if (one.away) {
-        expect(one.yard).toBe(true);
-        expect(one.ride.active && one.ride.v === 0).toBe(true);
+    let tried = 0;
+    // Not every space has a free way to a door, so it may take more than one car park.
+    for (const { seed, g } of places) {
+      if (one && one.done > 0 && !one.away) break;
+      tried++;
+      one = null;
+      const { yard } = g;
+      const [gate] = g.drives;
+      const f = Math.sign((yard.x - gate!.aisle[0]!) * -yard.uz + (yard.z - gate!.aisle[1]!) * yard.ux) || 1;
+      const game = new Game({ seed, x: yard.x - yard.uz * f * 48, z: yard.z + yard.ux * f * 48, mass: massFor(0.85), relaxed: true, cards: false });
+      game.range = 110;
+      game.prepare();
+      for (let k = 0; k < 150 * 30 && !(one && one.done > 0 && !one.away); k++) {
+        game.update(DT, 0, 0);
+        const c = game.traffic.cars.find((q) => q.active && q.visit?.phase === 'stay' && q.visit.stand?.kind === 'space');
+        const { rounds } = game.deliveries;
+        // That one had no time for a door.
+        if (one?.phase === 'ride' && one.done === 0 && one.ride !== c) one = null;
+        if (c && !one && !rounds.some((r) => r.ride === c)) {
+          one = new Round(c, c.obj, 'pizza', 2, c.top, true);
+          one.line = c.line;
+          rounds.push(one);
+          phases.length = 0;
+        }
+        if (!one) continue;
+        if (phases[phases.length - 1] !== one.phase) phases.push(one.phase);
+        expect(wrong(game, one)).toBeNull();
+        if (one.away) {
+          expect(one.yard).toBe(true);
+          expect(one.ride.active && one.ride.v === 0).toBe(true);
+        }
       }
     }
+    if (TELL) console.log('car parks tried', tried, 'of', places.length);
     expect(phases).toEqual(['ride', 'off', 'go', 'door', 'back', 'wait', 'on', 'ride']);
     expect(one!.load).toBe(1);
   });
 });
 
 describe('the time of day', () => {
+  test('there is most to do at noon and in the evening', () => {
+    const game = start(SEEDS[0]!);
+    const c = game.traffic.cars.find((q) => q.active && q.obj.arch.key === 'delivery') ?? game.traffic.cars.find((q) => q.active && q.obj.arch.key === 'car')!;
+    const { deliveries, world } = game;
+    const at = (hour: number): number => {
+      world.hour = hour;
+      const before = deliveries.begun;
+      for (let k = 0; k < 300; k++) {
+        c.fresh = true;
+        deliveries.update(0, { x: 0, z: 0, r: 1, time: 0, range: 90, tick: 0, railClosed: () => false });
+      }
+      return deliveries.begun - before;
+    };
+    const [morning, noon, afternoon, evening, night] = [0.1, 0.25, 0.45, 0.6, 0.85].map(at) as [number, number, number, number, number];
+    expect(Math.min(noon, evening)).toBeGreaterThan(Math.max(morning, afternoon, night) * 1.15);
+    expect(night).toBeGreaterThan(0);
+  });
+
   test('nobody brings a parcel in the dark', () => {
     const game = start(SEEDS[0]!);
     game.time = 0.6 * 180;

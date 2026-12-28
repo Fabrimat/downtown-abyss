@@ -444,7 +444,8 @@ export class Deliveries {
     r.fetches = r.load === 0;
     const { d: len, w: wide } = r.obj.arch;
     const lo = Math.max(ride.s + (ride.v * ride.v) / (2 * BRAKE) + SPARE, this.traffic.clear(line, dir, false) + len / 2 + 3);
-    const hi = line.length - this.traffic.clear(line, dir, true) - len / 2 - 5;
+    // Whoever drives past a car has to be back in its lane before the junction.
+    const hi = line.length - this.traffic.clear(line, dir, true) - len / 2 - (r.open ? 5 : 15);
     if (hi <= lo) return;
     const first = this.rng.int(list.length);
     for (let k = 0; k < list.length; k++) {
@@ -584,6 +585,8 @@ export class Deliveries {
       if (r.carries && w?.active && w.n === r.n && w.obj.held === HOLD.none) this.scatter(r.goods, 1, w.obj.x, w.obj.z);
       // Nobody comes back for it, so it is not driven any more.
       if (r.yard && 'visit' in ride && ride.visit) ride.visit.looks = Infinity;
+      // Whoever has waited behind it for a while may push it out of the way, like anything else that lies there.
+      if (!r.yard) obj.idle = false;
       this.lose(r);
       return false;
     }

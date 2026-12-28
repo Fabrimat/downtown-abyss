@@ -380,6 +380,8 @@ export class Traffic {
   readonly guests: Guest[] = [];
   /** Those who stand at the kerb while their driver is at a door: where, and metres from the middle of the road to their side. */
   readonly parked: { line: Line; dir: number; s: number; len: number; edge: number }[] = [];
+  /** Metres that the one who drives right now has left up to the place where it waits before it goes past one of them. */
+  private behind = Infinity;
   /** Everything on the asphalt that is no car: wrecks and crates first, then the guests. */
   private readonly things: Thing[] = [];
   private littered = 0;
@@ -1124,8 +1126,10 @@ export class Traffic {
     const front = c.s + c.len / 2;
     const { duty } = c;
     const rush = c.rushing;
+    this.behind = Infinity;
     if (duty) this.squeeze(c, next);
     else this.makeWay(c, dt);
+    gap = Math.min(gap, this.behind);
     if (rush && open && c.turn < 0) c.out = c.pull < 0 ? Math.max(-laneAt(next, c.nextLane), c.pull) : keep(c, next, c.nextLane);
     // It has moved sideways since it chose its way.
     if (c.turn < 0 && Math.abs(c.pull - c.traced) > 0.02) this.trace(c);
@@ -1981,7 +1985,7 @@ export class Traffic {
       }
     } else c.gave = 0;
     c.aside = near;
-    c.side = near ? berthing(c) : Math.min(keep(c, c.line, c.lane), this.beside(c));
+    c.side = near ? berthing(c) : Math.min(keep(c, c.line, c.lane), c.turn < 0 ? this.beside(c) : Infinity);
   }
 
   /** Metres that it keeps to the left, or to the right, to get past those who stand at the kerb for a moment. */
@@ -1989,9 +1993,29 @@ export class Traffic {
     let most = Infinity;
     for (const p of this.parked) {
       if (p.line !== c.line || p.dir !== c.dir || c.s > p.s + (p.len + c.len) / 2 + 1 || c.s < p.s - (p.len + c.len) / 2 - 13) continue;
-      most = Math.min(most, p.edge - BY - c.wide / 2 - laneAt(c.line, c.lane));
+      const off = p.edge - BY - c.wide / 2 - laneAt(c.line, c.lane);
+      const left = p.s - c.s - (p.len + c.len) / 2;
+      // Close behind it there is no way back: whoever has begun drives on.
+      if (left > 3 && c.lane === 0 && this.cramped(c, p, off)) this.behind = Math.min(this.behind, Math.max(0, left - 4.5));
+      else most = Math.min(most, off);
     }
     return most;
+  }
+
+  /** Would it meet somebody nose to nose on its way past, or find no room to get back into its lane? */
+  private cramped(c: Car, p: { s: number; len: number }, off: number): boolean {
+    for (const o of this.cars) {
+      if (o === c || !o.active || o.line !== c.line || o.turn >= 0 || o.lane > 0) continue;
+      if (o.dir === c.dir) {
+        const room = o.s - o.len / 2 - p.s - p.len / 2;
+        if (o.s > p.s && o.v < 2 && room < c.len + 3) return true;
+        continue;
+      }
+      if (laneAt(o.line, 0) + o.pull + laneAt(c.line, 0) + off > (o.wide + c.wide) / 2 + BY / 2) continue;
+      const d = c.line.length - o.s - p.s;
+      if (d > -(p.len + o.len) / 2 - c.len && d < 14 + o.v * 5) return true;
+    }
+    return false;
   }
 
   private hears(c: Car): boolean {
