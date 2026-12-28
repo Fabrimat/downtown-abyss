@@ -18,7 +18,7 @@ const SECONDS = Number(process.env['SECONDS'] ?? 100);
 const TELL = Number(process.env['TELL'] ?? 0);
 
 function start(seed: number, x?: number, z?: number, r = 0.85): Game {
-  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: true });
+  const game = new Game({ seed, x, z, mass: massFor(r), mode: 'sated' });
   game.range = 110;
   game.prepare();
   return game;

@@ -11,7 +11,7 @@ const DT = 1 / 30;
 const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
 
 function city(seed: number, r: number): { game: Game; told: Aftermath[]; run: (seconds: number, each?: () => void) => void } {
-  const game = new Game({ seed, mass: massFor(r), relaxed: true });
+  const game = new Game({ seed, mass: massFor(r), mode: 'sated' });
   const look = (dt: number): void => {
     game.lens.follow(game.hole, dt, 390 / 844);
     game.range = game.lens.range;
