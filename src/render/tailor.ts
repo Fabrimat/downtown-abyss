@@ -335,6 +335,9 @@ const ITEM = {
   hammer: (s) => void s.rod(HAND, 0, -0.06, 0, 0.02, 0.34, fixed('wood')).box(HAND, 0, 0.25, 0.01, 0.055, 0.07, 0.17, fixed('metal')),
   broom: (s) => void s.rod(HAND, 0, -0.82, 0, 0.016, 1.14, fixed('wood')).box(HAND, 0, -0.95, 0, 0.34, 0.15, 0.07, fixed('straw'), 0.75),
   hoe: (s) => void s.rod(HAND, 0, -0.86, 0, 0.018, 1.22, fixed('wood')).box(HAND, 0, -0.9, -0.05, 0.17, 0.045, 0.17, fixed('metal')),
+  // The blade is flat on the ice, in front of whoever holds it.
+  hockeystick: (s) => void s.placed(euler(-0.55), 0, 0, 0, () => s.rod(HAND, 0, -0.98, 0, 0.022, 1.3, fixed('sun'))).box(HAND, 0, -0.86, 0.68, 0.05, 0.1, 0.36, fixed('ink')),
+  bat: (s) => void s.tube(HAND, [[-0.12, 0.025, 0.025], [0.25, 0.028, 0.028], [0.6, 0.055, 0.055], [0.95, 0.06, 0.06]], s.far ? 4 : 6, fixed('bread'), { top: fixed('bread') }),
   stick: (s) => void s.rod(HAND, 0, -STICK, 0, 0.016, STICK, DYE.item).box(HAND, 0, -0.01, 0.03, 0.03, 0.035, 0.14, DYE.item),
   rod: (s) => {
     s.tube(HAND, [[-2.3, 0.005, 0.005], [-0.3, 0.015, 0.015], [0.28, 0.018, 0.018]], 3, (span) => (span ? fixed('ink') : fixed('wood')));

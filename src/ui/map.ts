@@ -14,7 +14,8 @@ import { CH } from '../sim/terrain';
 import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
 import { lettering } from './lettering';
-import { signText } from './texts';
+import { sportOf } from '../sim/plan/stadium';
+import { areaName, signText } from './texts';
 
 export interface Goal {
   x: number;
@@ -185,6 +186,7 @@ export class CityMap {
   /** The colours of the season, and where the legend shows them. */
   private tint: Record<Area, string> = TINT;
   private readonly swatches = new Map<Area, HTMLElement>();
+  private readonly titles = new Map<Area, HTMLElement>();
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -307,6 +309,7 @@ export class CityMap {
     this.goal = goal;
     this.tint = tintOf(game.weather);
     for (const [area, s] of this.swatches) s.style.background = this.tint[area];
+    for (const [area, s] of this.titles) s.textContent = areaName(area, game.seed);
     this.calm = calm;
     this.on = true;
     this.cross = false;
@@ -556,8 +559,8 @@ export class CityMap {
     const { hole } = g;
     const at = this.goal ?? hole;
     const d = this.survey!.at(at.x, at.z);
-    const a = appetite(d, hole.r);
-    const place = t(`area.${d}`);
+    const a = appetite(d, hole.r, sportOf(g.seed));
+    const place = areaName(d, g.seed);
     const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
     const go = el('button', 'map-go', t('map.go'));
     const clear = el('button', 'link', t('map.clear'));
@@ -588,12 +591,14 @@ export class CityMap {
 
   private fillLegend(): void {
     const rows = el('ul');
-    const row = (mark: Node, text: string): void => rows.append(el('li', '', mark, text));
+    const row = (mark: Node, text: string | Node): void => rows.append(el('li', '', mark, text));
     for (const d of AREAS) {
       const s = el('span', 'map-swatch', sign(DISTRICT_PATH[d]));
       s.style.background = this.tint[d];
       this.swatches.set(d, s);
-      row(s, t(`area.${d}`));
+      const text = el('span', '', t(`area.${d}`));
+      this.titles.set(d, text);
+      row(s, text);
     }
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
@@ -941,13 +946,14 @@ export class CityMap {
     ctx.textAlign = 'left';
     ctx.lineJoin = 'round';
     const names: Name[] = [];
+    const sport = sportOf(g.seed);
     for (const s of this.survey!.drawn(...this.view(260))) names.push(...s.names);
     // Large areas first, also those just out of view, so that names do not hop around while panning.
     names.sort((a, b) => b.size - a.size || a.x - b.x);
     const placed: [number, number, Area][] = [];
     for (const { x, z, area: d } of names) {
       const p = this.locate(x, z);
-      const name = t(`area.${d}`);
+      const name = areaName(d, g.seed);
       ctx.font = `800 ${px}px ${this.family}`;
       let tw = this.widths.get(name);
       if (tw === undefined) this.widths.set(name, (tw = ctx.measureText(name).width));
@@ -968,7 +974,7 @@ export class CityMap {
       ctx.strokeText(name, left + mark + 4, top);
       ctx.fillStyle = INK;
       ctx.fillText(name, left + mark + 4, top);
-      const full = GRADE_PIPS[appetite(d, g.hole.r).grade];
+      const full = GRADE_PIPS[appetite(d, g.hole.r, sport).grade];
       for (let k = 0; k < 3; k++) {
         const cx = left + mark + 8 + k * px * 0.72;
         ctx.beginPath();

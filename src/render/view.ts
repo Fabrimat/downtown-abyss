@@ -549,6 +549,7 @@ export class View {
     const [x, z] = siteOf(world.arena, 0, MID);
     const strong = match.lamps * shared.uNight.value;
     rideUniforms.uFlood.value.set(x - origin.x, z - origin.z, world.arena.dx * strong, world.arena.dz * strong);
+    rideUniforms.uSpread.value.set(...match.bright);
     // The time starts again now and then: large numbers make small steps coarse. Nobody jumps up and down for those who want it calm.
     rideUniforms.uCrowd.value.set(match.share, this.reducedMotion ? 0 : match.cheer, match.time % 628.3185, match.wave % 1);
     rideUniforms.uPitch.value.set(x - origin.x, z - origin.z, match.lit ? 1 : 0, this.reducedMotion ? 0 : match.swell);

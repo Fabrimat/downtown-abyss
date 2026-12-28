@@ -26,7 +26,7 @@ import { Plan } from './sim/plan/plan';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
-import { LESSONS, areaNews, epitaph, lessons, news, seasonNews, signText } from './ui/texts';
+import { LESSONS, areaName, areaNews, epitaph, lessons, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
@@ -212,7 +212,7 @@ async function boot(): Promise<void> {
     district(d) {
       if (mode !== 'play') return;
       sound.play('paper');
-      ui.notice(...areaNews(d));
+      ui.notice(...areaNews(d, game.seed));
     },
     attention(n, up) {
       if (mode !== 'play') return;
@@ -504,7 +504,9 @@ async function boot(): Promise<void> {
         sound.play('cheer', from(x, z));
         return;
       }
-      const [title, note] = news(`match_${e}`);
+      const { sport } = game.match;
+      // The stands move in the same way, whatever is played.
+      const [title, note] = news(e === 'panic' || sport === 'football' ? `match_${e}` : `${sport}_${e}`);
       if (n === 0) {
         sound.play(e === 'dark' ? 'fall' : 'closed', from(x, z));
         ui.notice(title, note, 'yellow', false);
@@ -704,7 +706,7 @@ async function boot(): Promise<void> {
     sound.run(true, true);
     lesson = 0;
     if (save.taught) ui.notice(...seasonNews(game.season));
-    if (save.taught) ui.notice(...(game.relaxed ? news('relaxed') : areaNews(game.district)));
+    if (save.taught) ui.notice(...(game.relaxed ? news('relaxed') : areaNews(game.district, game.seed)));
     // The cards that were on the table still are.
     if (game.choice && !auto) {
       input.release();
@@ -1154,11 +1156,11 @@ async function boot(): Promise<void> {
       log.played(dt);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
-        ui.notice(...news('arrived', { place: t(`area.${goal.area}`) }), 'yellow');
+        ui.notice(...news('arrived', { place: areaName(goal.area, game.seed) }), 'yellow');
         sound.play('notice');
         goal = null;
       }
-      ui.heading(goal, game.hole, ground);
+      ui.heading(goal, game.hole, ground, game.seed);
     }
     const spent = performance.now() - t0;
     cpu += (spent - cpu) * 0.05;

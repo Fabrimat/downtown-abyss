@@ -6,9 +6,9 @@
  * There is one set of angles for all of them, those of the park nearby. See `sim/funfair.ts`. The people in the stands,
  * the lamps and the digits of a stadium are parts as well, see `sim/stadium.ts`.
  */
-import { Vector4 } from 'three';
+import { Vector2, Vector4 } from 'three';
 import { CABINS, HANG, HUB, RIM } from '../sim/plan/funfair';
-import { GRASS, SECTOR } from '../sim/plan/stadium';
+import { SECTOR } from '../sim/plan/stadium';
 import { MOVES } from './underside';
 
 /**
@@ -36,6 +36,8 @@ export const rideUniforms = {
   uPitch: { value: new Vector4(0, 0, 1, 0) },
   /** The middle of the pitch again, and the direction of its long side, as long as its lamps are strong: 0 by day. */
   uFlood: { value: new Vector4() },
+  /** Half of what the lamps light up, along it and across. */
+  uSpread: { value: new Vector2(32, 17.4) },
   /** What the three digits of the board show, one bit for each of their strokes. */
   uBoard: { value: new Vector4() },
 };
@@ -56,11 +58,12 @@ const f = (n: number): string => (Number.isInteger(n) ? `${n}.` : String(n));
 export const FLOOD = /* glsl */ `
 #define FLOODED vec3(2.5, 2.15, 1.55)
 uniform vec4 uFlood;
+uniform vec2 uSpread;
 float floodAt(vec2 p){
   float strong = length(uFlood.zw), lit = 0.;
   if (strong > .01) {
     vec2 to = uFlood.zw / strong, q = p - uFlood.xy;
-    vec2 out2 = max(abs(vec2(dot(q, to), dot(q, vec2(-to.y, to.x)))) - vec2(${f(GRASS[0])}, ${f(GRASS[1])}), 0.);
+    vec2 out2 = max(abs(vec2(dot(q, to), dot(q, vec2(-to.y, to.x)))) - uSpread, 0.);
     lit = strong * smoothstep(${f(SECTOR[1] + 2)}, 1., length(out2));
   }
   return lit;

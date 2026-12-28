@@ -1,0 +1,201 @@
+/** The other sports in a stadium: everything is where it belongs, they really play, and every match comes to an end. */
+import { describe, expect, test } from 'vitest';
+import type { ArchKey } from '../src/sim/archetypes';
+import { localOf, siteOf } from '../src/sim/plan/site';
+import { FENCE, GATES, GROUNDS, HOME_BASE, MID, SPORTS, sportOf, type Ground, type Sport, type Spot } from '../src/sim/plan/stadium';
+import { BALLS, ORDER, PANIC, PATIENCE, type MatchEvent } from '../src/sim/stadium';
+import type { Obj } from '../src/sim/world';
+import { DT, Visit, name, stadiums, things, type Found } from './arena';
+
+const SEEDS = (process.env.SEEDS ?? '4,13,17,0,2,3,1,5,6').split(',').map(Number);
+const all = stadiums(SEEDS);
+const played = SPORTS.filter((s) => s !== 'football');
+
+describe('the plan of the other stadiums', () => {
+  test('every sport is played somewhere, and about as often as the others', () => {
+    const count = new Map<Sport, number>();
+    for (let seed = 0; seed < 4000; seed++) count.set(sportOf(seed), (count.get(sportOf(seed)) ?? 0) + 1);
+    for (const s of SPORTS) expect(count.get(s), s).toBeGreaterThan(850);
+    for (const s of played) expect(all.filter((f) => sportOf(f.seed) === s).length, s).toBeGreaterThan(0);
+  });
+
+  test('each is complete, once, with a free field and free gates', () => {
+    for (const f of all) {
+      const ground = GROUNDS[sportOf(f.seed)];
+      const list = things(f);
+      const at = (key: ArchKey, { a, b }: Pick<Spot, 'a' | 'b'>): number => list.filter((it) => it.arch.key === key && Math.hypot(it.a - a, it.b - b) < 0.1).length;
+      const parts: [ArchKey, Spot][] = [...ground.stands.map((s) => ['stand', s] as [ArchKey, Spot]), ...ground.shells.map((s) => [ground.shell, s] as [ArchKey, Spot]), ...ground.masts.map((s) => ['stadiummast', s] as [ArchKey, Spot]), ...ground.boards.map((s) => ['matchboard', s] as [ArchKey, Spot]), ...ground.gear.map((s) => [s.key, s] as [ArchKey, Spot]), ...GATES.map((s) => ['stadiumgate', s] as [ArchKey, Spot])];
+      for (const [key, s] of parts) expect(at(key, s), `${name(f)}: ${key} at ${s.a.toFixed(1)},${s.b.toFixed(1)}`).toBe(1);
+      for (const key of new Set(parts.map((p) => p[0]))) expect(list.filter((it) => it.arch.key === key).length, `${name(f)}: ${key}`).toBe(parts.filter((p) => p[0] === key).length);
+      expect(list.filter((it) => it.arch.cat === 'vehicles').length, `${name(f)}: parked cars`).toBeGreaterThan(20);
+      const own = new Set(ground.gear.map((s) => s.key));
+      for (const it of list) {
+        const gate = GATES.some((g) => Math.abs(it.a - g.a) < 3 && Math.abs(it.b - g.b) < 3) && it.arch.key !== 'stadiumgate';
+        const free = sportOf(f.seed) === 'baseball' ? Math.hypot(it.a, it.b - HOME_BASE) < FENCE - 1 && HOME_BASE - it.b > Math.abs(it.a) : Math.abs(it.a) < ground.field[0] - 2 && Math.abs(it.b - MID) < ground.field[1] - 1;
+        const field = free && !own.has(it.arch.key) && it.arch.key !== 'rinkboard' && it.arch.key !== 'hallroof';
+        expect(gate || field, `${name(f)}: ${it.arch.key} at ${it.a.toFixed(1)},${it.b.toFixed(1)}`).toBe(false);
+      }
+    }
+  });
+
+  test('those who leave have a free way from the door of their stand to the gate', () => {
+    for (const f of all) {
+      const ground = GROUNDS[sportOf(f.seed)];
+      const list = things(f).filter((it) => it.arch.cat !== 'people' && it.arch.key !== 'hallroof' && it.arch.key !== 'stadiumgate' && it.arch.key !== 'hallcorner');
+      for (const [k, door] of ground.doors.entries()) {
+        // The door itself is in the end of the stand.
+        const way = [...door.way, [GATES[k]!.a, GATES[k]!.b + 2] as const];
+        for (let i = 1; i < way.length; i++) {
+          const [p, q] = [way[i - 1]!, way[i]!];
+          for (let t = 0; t <= 1; t += 0.05) {
+            const [a, b] = [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+            const hit = list.find((it) => {
+              // The place in the frame of the thing itself.
+              const [x, z] = siteOf(f.q, a, b);
+              const [c, s] = [Math.cos(it.yaw), Math.sin(it.yaw)];
+              const [dx, dz] = [x - it.x, z - it.z];
+              return Math.abs(dx * c - dz * s) < (it.arch.w * it.sx) / 2 + 0.2 && Math.abs(dx * s + dz * c) < (it.arch.d * it.sz) / 2 + 0.2;
+            });
+            expect(hit?.arch.key, `${name(f)}: door ${k}, at ${a.toFixed(1)},${b.toFixed(1)}`).toBeUndefined();
+          }
+        }
+      }
+    }
+  });
+});
+
+/** How far those who play and their ball may be from the middle, along and across. */
+const REACH: Readonly<Record<Sport, (a: number, b: number) => boolean>> = {
+  football: () => true,
+  athletics: (a, b) => Math.abs(a) < 31 && Math.abs(b) < 17.5,
+  baseball: (a, b) => Math.hypot(a, b - (HOME_BASE - MID)) < FENCE + 6,
+  hockey: (a, b) => Math.abs(a) < 22.1 && Math.abs(b) < 10.7,
+};
+const many: Readonly<Record<Sport, number>> = { football: 13, athletics: 10, baseball: 17, hockey: 11 };
+
+const partsOf = (g: Ground): [ArchKey, Spot][] => [
+  ...g.masts.map((s) => ['stadiummast', s] as [ArchKey, Spot]),
+  ...g.gear.map((s) => [s.key, s] as [ArchKey, Spot]),
+  ...g.stands.map((s) => ['stand', s] as [ArchKey, Spot]),
+  ...g.shells.map((s) => [g.shell, s] as [ArchKey, Spot]),
+  ...GATES.map((s) => ['stadiumgate', s] as [ArchKey, Spot]),
+];
+
+const cases = played.map((s) => [s, all.find((f) => sportOf(f.seed) === s)!] as const);
+
+describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
+  const ground = GROUNDS[sport];
+
+  test('they play, both sides score, and nobody and nothing leaves the field or stands still for ever', () => {
+    const v = new Visit(f, 0.6, 0, 9);
+    v.wait(0.5);
+    const { match } = v.game;
+    expect(match.sport).toBe(sport);
+    expect(match.phase).toBe('play');
+    expect(match.players.length).toBe(many[sport]);
+    const went = match.players.map(() => 0);
+    const last = match.players.map((p) => [p.a, p.b]);
+    const held = [0, 0];
+    let [still, longest, high] = [0, 0, 0];
+    let [pa, pb] = [0, 0];
+    v.wait(240, () => {
+      const [a, b] = v.local(match.ball!);
+      expect(REACH[sport](a, b), `the ball at ${a.toFixed(1)},${b.toFixed(1)}`).toBe(true);
+      expect(match.ball!.y).toBeGreaterThanOrEqual(0);
+      high = Math.max(high, match.ball!.y);
+      for (const [k, p] of match.players.entries()) {
+        expect(REACH[sport](p.a, p.b), `player ${k} at ${p.a.toFixed(1)},${p.b.toFixed(1)}`).toBe(true);
+        const step = Math.hypot(p.a - last[k]![0]!, p.b - last[k]![1]!);
+        // Nobody appears anywhere else.
+        expect(step, `player ${k}`).toBeLessThan(0.6);
+        went[k]! += step;
+        last[k] = [p.a, p.b];
+      }
+      still = Math.hypot(a - pa, b - pb) < 0.01 ? still + DT : 0;
+      longest = Math.max(longest, still);
+      [pa, pb] = [a, b];
+      held[0] = match.score[0];
+      held[1] = match.score[1];
+    });
+    const goals = v.said.filter((s) => s.e === 'goal').length;
+    console.info(`${sport}: ${goals} times somebody scored in four minutes, now ${held.join(':')}, the ball up to ${high.toFixed(1)} m high and never still for longer than ${longest.toFixed(1)} s, everybody ran ${Math.min(...went).toFixed(0)} to ${Math.max(...went).toFixed(0)} m`);
+    expect(v.news).toEqual([]);
+    expect(goals).toBeGreaterThan(1);
+    expect(goals).toBeLessThan(30);
+    expect(longest).toBeLessThan(20);
+    expect(went.filter((d) => d > 30).length).toBeGreaterThan(match.players.length * 0.7);
+  });
+
+  test('what flies counts for the hole when it goes down, and the last one is the last', () => {
+    const v = new Visit(f, 1.1, 0, MID);
+    v.wait(0.2);
+    const { match } = v.game;
+    v.wait(200, () => {
+      if (match.phase !== 'play') return;
+      if (match.ball) [v.a, v.b] = [v.local(match.ball)[0], v.local(match.ball)[1] + MID];
+      expect(match.score[2]).toBe(v.said.filter((s) => s.e === 'ball').length);
+    });
+    console.info(`${sport}: ${v.said.map((s) => s.e).join(' ')}`);
+    expect(['won', 'off']).toContain(v.news.at(-1));
+    expect(match.phase).toBe('empty');
+    expect(match.near.filter((o) => o.arch.cat === 'people')).toEqual([]);
+    if (v.news.at(-1) === 'won') expect(match.score[2]).toBe(BALLS);
+  });
+
+  test('those who leave go through the gates to the road, and nobody is left inside', () => {
+    const v = new Visit(f, 0.6, 43, 3);
+    v.wait(2);
+    const { game } = v;
+    expect(game.match.alarm()).toBe(true);
+    const seen = new Set<Obj>();
+    let out = 0;
+    v.wait(PANIC + 25, () => {
+      for (const w of game.people.list) {
+        if (!w.active) continue;
+        const [a, b] = localOf(v.q, w.obj.x, w.obj.z);
+        if (GATES.some((g) => Math.abs(a - g.a) < 4 && Math.abs(b - g.b) < 0.8)) seen.add(w.obj);
+      }
+      out = Math.max(out, game.people.list.filter((w) => w.active && seen.has(w.obj) && localOf(v.q, w.obj.x, w.obj.z)[1] < 1).length);
+    });
+    console.info(`${sport}: ${seen.size} through the gates, up to ${out} on the road at once`);
+    expect(seen.size).toBeGreaterThan(15);
+    expect(out).toBeGreaterThan(3);
+    v.wait(30);
+    expect(game.match.phase).toBe('empty');
+    const left = game.people.list.map((w) => [w, ...localOf(v.q, w.obj.x, w.obj.z)] as const).filter(([w, a, b]) => w.active && Math.abs(a) < 43 && b > 27 && b < 78);
+    expect(left.map(([w, a, b]) => `${w.mode} at ${a.toFixed(0)},${b.toFixed(0)}`)).toEqual([]);
+  });
+
+  test('whatever is taken first, everything comes to an end, and is told once', () => {
+    const parts = partsOf(ground);
+    for (let n = 0; n < 4; n++) {
+      const v = new Visit(f, 0.6, 43, 3);
+      v.wait(0.5);
+      const order = parts.map((p, k) => [((k + 1) * (n * 7 + 5) * 37) % 101, p] as const).sort((a, b) => a[0] - b[0]);
+      for (const [, [key, s]] of order) {
+        // Something else may have fallen on it, or it lay on what is gone.
+        const o = v.find(key, s);
+        if (o) v.game.world.destroy(o);
+        v.wait(0.3);
+      }
+      v.wait(ORDER + 2);
+      expect(v.game.match.phase, `order ${n}`).toBe('empty');
+      for (const e of ['won', 'off', 'panic', 'dark'] as MatchEvent[]) expect(v.news.filter((x) => x === e).length, `order ${n}: ${e}`).toBeLessThan(2);
+      expect(v.news.length).toBeGreaterThan(0);
+    }
+  });
+
+  test.each([0.4, 3, 9, 24])('a hole of %f m in the middle does not stop anything for ever', (r) => {
+    const v = new Visit(f, r, 0, -60);
+    v.wait(1);
+    v.b = MID;
+    v.wait(PATIENCE + ORDER + 60);
+    const { match } = v.game;
+    for (const p of match.players) expect(Number.isFinite(p.a + p.b)).toBe(true);
+    if (r >= 9) {
+      expect(match.phase).toBe('empty');
+      expect(v.news.filter((x) => x === 'off' || x === 'won' || x === 'panic').length).toBe(1);
+    }
+    for (const e of ['won', 'off', 'panic'] as MatchEvent[]) expect(v.news.filter((x) => x === e).length, e).toBeLessThan(2);
+  });
+});

@@ -159,7 +159,7 @@ export class Lot {
   constructor(
     readonly block: Block,
     readonly area: Area,
-    private readonly seed: number,
+    readonly seed: number,
     obstacles: readonly Pts[],
     /** The stops along a line. */
     readonly berths: (l: Line) => readonly Berth[] = () => [],
