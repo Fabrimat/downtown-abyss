@@ -136,7 +136,7 @@ if (vLook.y > .5 && large > 0.) {
     size = vec2(1., 100.);
   } else if (look == ${LOOK.weeds} || look == ${LOOK.ballast}) {
     // Broken stones, pushed out of their rows.
-    at = p + vec2(grain, rough) * .3;
+    at = p + vec2(rough + grain, 1.2 * grain) * .22;
     size = vec2(.21, .17);
     shift = .5;
   }
@@ -300,6 +300,12 @@ if (vLook.y > .5 && large > 0.) {
   } else if (look == ${LOOK.duct}) {
     c *= (1. - .55 * stripe(gap, .012, soft) * small) * (.9 + .2 * die * small) * mix(.66, 1., smoothstep(.0, .05, w - abs(v)));
   } else if (look == ${LOOK.ballast} || look == ${LOOK.weeds}) {
+    #if STREET > 1
+    // A third set of joints runs across the others, so that no stone is square and no row can be followed.
+    float third = dot(at, vec2(.77, .64)) / .23;
+    gap = min(gap, joint(third, 1.) * .23);
+    die = fract(die + floor(third) * .383);
+    #endif
     c *= (.97 + .12 * rough + .08 * broad) * (1. + .34 * (die - .5) * small);
     #if STREET > 1
     // Every stone is lit from one side, and it is dark between them.
