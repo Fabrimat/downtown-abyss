@@ -252,6 +252,23 @@
   content: attr(data-text);
 }
 
+/* With large letters its name and the corks do not fit into one line. The banner has said what it is, and the corks and the time are enough. */
+:root.huge-text .plan {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+:root.huge-text .plan > strong:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+:root.huge-text .plan-bites + span {
+  grid-column: auto;
+}
+
 /* One more hit is the end: turned round, so that it does not need the colour. */
 .plan .last {
   margin: 0 -0.4rem;
