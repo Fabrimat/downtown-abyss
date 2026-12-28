@@ -562,6 +562,9 @@ export class Game {
    * ground, but only in some directions: the world adds what the camera sees out there itself.
    */
   private surround(budget: number): void {
+    // Who is asleep and what is sold depends on the time, also where a run goes on.
+    this.world.hour = this.dayPhase;
+    this.world.night = this.night;
     const radius = this.lens.open ? Math.min(this.range, this.lens.near) : this.range;
     this.world.stream(this.hole.x, this.hole.z - radius * 0.12, radius, budget);
   }
@@ -646,8 +649,7 @@ export class Game {
   private population(): void {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
-    const night = (this.world.night = this.night);
-    this.world.hour = this.dayPhase;
+    const { night } = this;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.people.target = Math.round(Math.min(clamp(38 * area, 22, 90) * this.density, this.crowd) * (1 - 0.6 * night) * crowdOf(this.weather));

@@ -7,7 +7,7 @@ import { HABITS } from '../src/render/wardrobe';
 import { ARCH } from '../src/sim/archetypes';
 import { AID, AIDS, HELD, HOLD, JOB, ROLES, chill, dropOf, type Held } from '../src/sim/folk';
 import { FOODS, MENUS, SNACKS, foodOf, sellerNear, serve, type Seller } from '../src/sim/food';
-import type { Game } from '../src/sim/game';
+import { DAY_LENGTH, Game } from '../src/sim/game';
 import { DROPPED } from '../src/sim/people';
 import { scoreFor } from '../src/sim/rules';
 import { CH } from '../src/sim/terrain';
@@ -120,7 +120,39 @@ describe('who has food', () => {
     expect(SNACKS.filter((f) => !counts.has(f))).toEqual([]);
   });
 
-  test('nobody with full hands, on the lead or at work has any', () => {
+  test.each([['morning', 'croissant'], ['evening', 'popcorn'], ['night', 'chips']] as const)('a run that begins or goes on in the %s hands out what is sold then', { timeout: 60_000 }, (name, typical) => {
+    const now = new Set((Object.keys(MENUS) as Seller[]).flatMap((s) => [...sold(s, DAY[name], 0, 0), ...sold(s, DAY[name], 0, 1), ...sold(s, DAY[name], 1, 0)]));
+    expect(now.has(typical)).toBe(true);
+    const wrong: string[] = [];
+    let plan = 0;
+    let walkers = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const game = new Game({ seed, mass: massFor(5), relaxed: true });
+      game.time = (((DAY[name] - game.dayPhase) % 1) + 1) % 1 * DAY_LENGTH;
+      expect(game.dayPhase).toBeCloseTo(DAY[name], 6);
+      game.prepare();
+      const look = (o: Obj, who: string): number => {
+        const food = HELD[o.held]!;
+        if (!(SNACKS as readonly Held[]).includes(food)) return 0;
+        if (!now.has(food)) wrong.push(`${who} with ${food}`);
+        return 1;
+      };
+      for (const c of game.world.chunks.values()) {
+        c.data.items.forEach((it, i) => {
+          const o = c.objs[i];
+          if (o && o.arch.cat === 'people' && it.folk?.held === undefined) plan += look(o, 'somebody of the plan');
+          // Whoever is only there by day is at home.
+          if (it.folk?.day && game.night > 0.5 && o && o.look % 8 !== 0) wrong.push('somebody who should be asleep');
+        });
+      }
+      for (const w of game.people.list) if (w.active) walkers += look(w.obj, 'a walker');
+    }
+    expect([...new Set(wrong)]).toEqual([]);
+    expect(plan).toBeGreaterThan(0);
+    expect(walkers).toBeGreaterThan(0);
+  });
+
+  test('nobody with full hands, on the lead or at work has any', { timeout: 60_000 }, () => {
     const work = new Set(['builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'sport']);
     for (const day of Object.values(DAY)) {
       for (const { o } of crowd(day, 0, 1, 3)) {
