@@ -135,6 +135,8 @@ const DUE = 4;
 /** Where the light that said who goes is gone: seconds after which the others let somebody go first, and how long they do so. */
 const OVERDUE = 14;
 const KIND = 10;
+/** Seconds after which those who have green as well let somebody turn left in front of them: two rounds of the light were not enough. */
+const STARVED = 45;
 
 /** Why a vehicle has its lights and its siren on. */
 export interface Duty {
@@ -329,7 +331,7 @@ const HINDERS = 0.6;
 /** And what is larger than this a car cannot push away. */
 const HEAVY = 2;
 /** From this length on a vehicle swings out far when it turns. How far others stop back for it at the most, and the size that they usually have. */
-const LENGTHY = 8;
+const LENGTHY = 6;
 const SWEEP = 8;
 const USUAL = 5.2;
 const WIDE = 2.1;
@@ -2019,7 +2021,8 @@ export class Traffic {
         continue;
       }
       // Where no light says who goes, streams that never end would keep somebody from another side waiting for ever.
-      if (!lit &&!rush && o.queued > OVERDUE && c.queued < KIND && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
+      const late = lit ? o.queued > STARVED && o.queued > c.queued && j.arms.some((a) => a.group === group && a.line === o.line && a.start === o.dir < 0) : o.queued > OVERDUE && c.queued < KIND;
+      if (late && !rush && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
       // On red, only when everybody who has green can still stop.
       if (bold && o.v > 3 && o.line !== c.line && o.line.length - this.clear(o.line, o.dir, true) - o.s - o.len / 2 < (o.v * o.v) / 10 && this.meets(c, o)) return false;
       // Turning left means waiting for those who come the other way.
