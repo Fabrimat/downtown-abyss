@@ -66,6 +66,39 @@ test.each([20, 26, 32, 38])('a lorry that has to cross the middle to get past a 
   expect(van.state).toBe(State.Still);
 });
 
+test.each([
+  ['police', null],
+  ['ambulance', null],
+  ['engine', null],
+  ['police', 'car'],
+  ['ambulance', 'car'],
+  ['engine', 'truck'],
+] as const)('a %s with its siren on gets past a van at the kerb, with somebody coming the other way: %s', (key, against) => {
+  const { game, line } = onStreet(3, 110);
+  const { traffic, world } = game;
+  const at = line.length / 2;
+  const [x, z, dx, dz] = ride(line, 1, at, line.half - 0.03 - VAN.w / 2);
+  const van = world.spawn(VAN, x, z, Math.atan2(dx, dz), 1, 1, 1, 0xffffff, State.Driven);
+  world.abandon(van);
+  van.idle = van.awaited = true;
+  traffic.parked.push({ line, dir: 1, s: at, len: VAN.d, edge: line.half - 0.03 - VAN.w });
+  const siren = wheel(game, key, line, 1, at - 26);
+  const [gx, gz] = [siren.obj.x + siren.box.fx * 400, siren.obj.z + siren.box.fz * 400];
+  siren.duty = { x: gx, z: gz, near: 5, there: false };
+  const other = against ? wheel(game, against, line, -1, line.length - at - 24) : null;
+  let past = 0;
+  live(game, 22, (t) => {
+    past = t;
+    return siren.line !== line || siren.s > at + 10;
+  }, ['traffic']);
+  // The driver of the van is back after 22 s at most, but nobody with a siren has that much time.
+  expect(past, 'it waits for the driver of the van').toBeLessThan(15);
+  expect(van.state).toBe(State.Still);
+  expect(Math.hypot(van.x - x, van.z - z), 'it has pushed the van').toBeLessThan(0.1);
+  expect(traffic.crashes).toBe(0);
+  if (other) expect(other.active).toBe(true);
+});
+
 test('a van whose driver has run away does not block the road, even with its lamps off', () => {
   const { game, line } = onStreet(3, 110);
   const { people, deliveries, world } = game;

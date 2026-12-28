@@ -1920,6 +1920,13 @@ export class Traffic {
         }
       }
     }
+    // Those who stand at the kerb without a driver do not move over at all.
+    for (const p of this.parked) {
+      if (c.turn >= 0 || p.line !== c.line || p.dir !== c.dir || c.s > p.s + (p.len + c.len) / 2 + 1 || c.s < p.s - 24) continue;
+      busy = true;
+      more = Math.max(more, c.wide / 2 + BY - p.edge);
+      slow = Math.min(slow, p.s - c.s);
+    }
     // Where they leave too little room between them, it goes round one after the other.
     if (more > free && slow < facing) free = OVER;
     // Never beyond the kerb, however far somebody is on the wrong side.
