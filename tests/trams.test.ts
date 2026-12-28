@@ -393,7 +393,7 @@ test.each([2, 8, 19, 23])('bicycles in city %i cross the rails at a safe angle',
       for (const b of arms) {
         if (a === b) continue;
         const path = new Float64Array(20);
-        trace.call(g.cycles, { line: a.line, dir: a.start ? -1 : 1, next: b.line, nextDir: b.start ? 1 : -1, off: side(a.line), path, turnLen: 0 });
+        trace.call(g.cycles, { line: a.line, dir: a.start ? -1 : 1, next: b.line, ahead: n, nextDir: b.start ? 1 : -1, off: side(a.line), path, turnLen: 0 });
         for (const r of rails) {
           for (let k = 2; k < path.length; k += 2) {
             for (let m = 2; m < r.length; m += 2) {

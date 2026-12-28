@@ -28,14 +28,19 @@ describe('vehicles move sideways only by steering', () => {
     const out = slides();
     const hits = tally();
     // Turning round is rare elsewhere, so this run sees more cities.
-    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 14, 77]) : SEEDS;
+    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 13, 14, 18, 20, 77]) : SEEDS;
     for (const seed of seeds) play(run, seed, SECONDS, DT, (game) => [new Slips(game, out), ...(TELL ? [new Watch(game, hits)] : [])]);
     if (TELL) console.log(`${table(run, out)}\n${report(run, hits)}`);
     expect(out.kinds.size).toBeGreaterThan(4);
     expect(out.jumps).toEqual([]);
     // Nobody stands across the road for long.
     expect(out.slowest, table(run, out)).toBeLessThan(45);
-    if (run === 'blocks') for (const key of ['car', 'sedan', 'taxi', 'van']) expect(out.turns.get(key) ?? 0, `${key}\n${table(run, out)}`).toBeGreaterThan(1);
+    if (run === 'blocks') {
+      for (const key of ['car', 'sedan', 'taxi']) expect(out.turns.get(key) ?? 0, `${key}\n${table(run, out)}`).toBeGreaterThan(1);
+      // There are only a few of these, so they count together.
+      const long = ['van', 'foodtruck', 'truck', 'bus'].reduce((n, key) => n + (out.turns.get(key) ?? 0), 0);
+      expect(long, `longer than a car\n${table(run, out)}`).toBeGreaterThan(1);
+    }
     for (const [what, r] of [...out.kinds, ...out.causes]) {
       // Whoever is hit may slide.
       if (what === 'accident') continue;
