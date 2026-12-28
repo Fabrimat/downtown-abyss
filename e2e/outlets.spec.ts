@@ -76,6 +76,11 @@ const SHOTS: Shot[] = [
   { name: 'kiosk', key: 'kiosk', back: 5, mass: 20 },
   { name: 'icekiosk', key: 'icekiosk', back: 5, mass: 20 },
   { name: 'flowerkiosk', key: 'flowerkiosk', back: 5, mass: 20 },
+  { name: 'sign-burger', key: 'burgersign', back: 8, time: 103 },
+  { name: 'sign-cone', key: 'conesign', back: 8 },
+  { name: 'sign-doughnut', key: 'doughnutsign', back: 8, time: 103 },
+  { name: 'sign-pizza', key: 'pizzasign', back: 9, time: 103 },
+  { name: 'pylon', key: 'pylon', back: 7, time: 103 },
 ];
 
 for (const s of SHOTS) {
