@@ -66,7 +66,8 @@ function yards(seed: number): Yard[] {
   return out;
 }
 
-const all = [1, 2, 3, 7, 11, 21].flatMap(yards);
+// There is one power station for a region, and three kinds of them, so it takes a few cities to see each more than once.
+const all = [1, 2, 3, 5, 7, 11, 21, 31].flatMap(yards);
 
 /** Metres between a place and the ground under a thing. */
 function gap(it: Item, x: number, z: number): number {

@@ -10,7 +10,7 @@ import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { along, centroid } from '../src/sim/plan/shape';
-import { away } from '../src/sim/plan/shape';
+import { away, inside } from '../src/sim/plan/shape';
 import { VILLAGES } from '../src/sim/plan/villages';
 import { lengthOf, onRound } from '../src/sim/rounds';
 import { CH, WATER } from '../src/sim/terrain';
@@ -59,6 +59,7 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
 };
 /** Small, and only here and there: every one of them is looked at. */
 const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'food', 'camping', ...CIVIC, ...VILLAGES]);
+const STATIONS: ReadonlySet<Area> = new Set<Area>(['power', 'wind', 'solar']);
 const SIZES = [
   ['the smallest hole', 0, 0.8],
   ['a hole of 1 to 2 m', 0.8, 1.6],
@@ -87,6 +88,11 @@ describe('no area is ever empty', () => {
           if (!area || !RARE.has(area)) continue;
           const [x, z] = centroid(b.pts);
           look(Math.floor(x / CH), Math.floor(z / CH));
+          // There are only a few stations of each kind, but they are large.
+          if (STATIONS.has(area)) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]] as const) {
+            const [u, v] = [Math.floor(x / CH) + i, Math.floor(z / CH) + j];
+            if (inside(b.pts, (u + 0.5) * CH, (v + 0.5) * CH)) look(u, v);
+          }
           for (const { line, ahead } of b.ring) {
             if (line.kind !== 'shore' || area !== 'beach') continue;
             for (let s = 30; s < line.length; s += 60) {

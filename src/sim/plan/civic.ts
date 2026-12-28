@@ -459,7 +459,8 @@ function hospital(p: Plot, ways: readonly Way[]): void {
     seated(p, s * side, 17.4, s, 0, rng.pick(CLOTHES), { held: s < 0 ? 'flowers' : 'newspaper', day: true });
   }
   for (let k = 0; k < 3; k++) p.put('bike', -side, 19 + k * 0.75, 1, 0, rng.pick(CLOTHES));
-  for (const a of [-12.4, 12.4]) p.put('planter', a, 1.4, 0, -1, rng.pick(LEAVES));
+  // Between the two ways, also where the plot is a little narrower.
+  for (const a of [-9.6, 9.6]) p.put('planter', a, 1.4, 0, -1, rng.pick(LEAVES));
   // Those who come with flowers, and those who may go home with a balloon.
   for (const [a, h] of [[7.4, 'flowers'], [8.4, 'parcel'], [-7, 'balloon']] as const) p.someone(a, 10.5, a < 0 ? 1 : -1, 0, rng.pick(CLOTHES), { act: h === 'balloon' ? Act.Dance : Act.Free, held: h, day: true });
   p.someone(-9.6, deep - 7.2, 1, 0.2, WHITE, { role: 'nurse', act: Act.Talk, day: true });
@@ -845,7 +846,7 @@ function airfield(p: Plot, ways: readonly Way[]): void {
     p.pad(t0, t1, 8.8, 15.4, SURFACE.paving, PAVING);
     for (let a = t0 + 1.6; a < t1 - 0.8; a += 3.4) for (const b of [10.6, 13.6]) {
       if (!p.put('table', a, b, 0, 1, rng.pick([0xe4574c, 0xf4b942, 0x2f8f9d]))) continue;
-      p.someone(a + 1.15, b + 0.3, -1, 0.4, rng.pick(CLOTHES), { act: Act.Rest, held: b < 12 ? 'coffee' : 'icecream', day: true });
+      p.someone(a + 1.32, b + 0.3, -1, 0.4, rng.pick(CLOTHES), { act: Act.Rest, held: b < 12 ? 'coffee' : 'icecream', day: true });
     }
     for (let a = t0 + 0.8; a < t1; a += 1.5) p.someone(a, 15.9, rng.range(-0.4, 0.4), 1, rng.pick(CLOTHES), { act: rng.chance(0.4) ? Act.Film : Act.Wave, held: 'none', day: true });
   }

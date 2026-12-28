@@ -199,6 +199,8 @@ export function meant(a: Being, b: Being): boolean {
   // Somebody who sits on a seat, or stands in the shelter. Whoever walks through a bench does not belong there.
   if (p === 'person' && (((SEATS.has(l) || l === 'beertable') && (a.act ?? a.folk?.act) === Act.Sit) || l === 'busstop')) return true;
   if (q === 'person' && (((SEATS.has(k) || k === 'beertable') && (b.act ?? b.folk?.act) === Act.Sit) || k === 'busstop')) return true;
+  // Somebody up on the scaffold, at work.
+  if ((p === 'person' && a.on && l === 'scaffold') || (q === 'person' && b.on && k === 'scaffold')) return true;
   // Stairs stand on their platform, a gantry reaches over the ship it unloads, and the parts of a railing meet.
   if (both((x) => x === 'platform', (x) => x === 'stairs') || both((x) => x === 'gantry', (x) => x === 'freighter') || (k === 'railing' && l === 'railing')) return true;
   // A wall is made of pieces that meet in its towers and gates, and a crane holds its load above the house that it builds.
