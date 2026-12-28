@@ -609,7 +609,7 @@ export class World {
 
   /** Is there open water at this place: no bridge over it, and no ice? */
   open(x: number, z: number): boolean {
-    return this.land.surface(x, z) === WATER && !this.frozen(x, z);
+    return this.land.surface(x, z) === this.land.tide(x, z) && !this.frozen(x, z);
   }
 
   /** Does the land slope too much here for somebody on wheels? */

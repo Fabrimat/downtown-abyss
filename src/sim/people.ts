@@ -16,7 +16,6 @@ import { away } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
 import { walkLeft } from './signals';
 import { Swimming } from './swimming';
-import { WATER } from './terrain';
 import { QUEUE, State, type Obj, type World } from './world';
 
 /**
@@ -1953,7 +1952,7 @@ export class People {
     const wet = this.wet(w.tx, w.tz);
     const arc = 4 * t * (1 - t) * (1 + w.speed * 0.12) + w.base * (1 - t);
     // Over the edge the ground is suddenly further below, and they are not.
-    if (wet) o.y = Math.max(0, arc + land.surface(w.fx, w.fz) * (1 - t) + WATER * t - land.surface(o.x, o.z));
+    if (wet) o.y = Math.max(0, arc + land.surface(w.fx, w.fz) * (1 - t) + land.tide(w.tx, w.tz) * t - land.surface(o.x, o.z));
     else o.y = arc + 0.2 * t;
     // One and a quarter somersaults, ending flat on the back, also on a slope.
     o.lean = t;
