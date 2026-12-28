@@ -45,6 +45,9 @@ const ELECTRIC: ReadonlySet<ArchKey> = new Set<ArchKey>(['powerpylon', 'transfor
 const FELLS = 2.5;
 /** Chances to find something tall. After that it is the open ground. */
 const TRIES = 24;
+/** So many holes away from the middle of the hole it strikes at least and at most, and some metres on top. */
+const NEAR = 1.6;
+const FAR = 5;
 
 export class Storm implements Occasion {
   phase: 'none' | 'gather' | 'rage' | 'clear' = 'none';
@@ -128,13 +131,18 @@ export class Storm implements Occasion {
     this.soon = 1e-6;
   }
 
-  /** Something tall in the picture, neither below the hole nor far from it. */
+  /** Something tall in the picture, or else the open ground there. Only if there is neither it strikes where nobody sees it. */
   private aim(h: Target): void {
-    const { rng } = this;
-    const near = h.r * 1.6 + 3;
-    const far = h.r * 5 + 22;
-    this.mark = null;
     this.r = Math.max(1.6, h.r * 0.45);
+    if (!this.tall(h, true) && !this.open(h, true) && !this.tall(h, false)) this.open(h, false);
+  }
+
+  /** Something tall, neither below the hole nor far from it. */
+  private tall(h: Target, seen: boolean): boolean {
+    const { rng } = this;
+    const near = h.r * NEAR + 3;
+    const far = h.r * FAR + 22;
+    this.mark = null;
     let best = 0;
     for (const c of this.world.chunks.values()) {
       for (const o of c.objs) {
@@ -143,24 +151,32 @@ export class Storm implements Occasion {
         if (d < near || d > far) continue;
         const wired = ELECTRIC.has(o.arch.key);
         if (!wired && (o.arch.cat === 'buildings' || o.need > h.r * HEAVY)) continue;
+        if (seen && !this.world.shown(o.x, o.z)) continue;
         const luck = rng.next() * (wired ? WIRED : 1);
         if (luck <= best) continue;
         best = luck;
         this.mark = o;
       }
     }
-    if (this.mark) {
-      this.x = this.mark.x;
-      this.z = this.mark.z;
-      return;
-    }
+    if (!this.mark) return false;
+    this.x = this.mark.x;
+    this.z = this.mark.z;
+    return true;
+  }
+
+  private open(h: Target, seen: boolean): boolean {
+    const { rng, world } = this;
+    const near = h.r * NEAR + 3;
+    const far = h.r * FAR + 22;
     for (let n = 0; n < TRIES; n++) {
       const a = rng.range(0, TAU);
-      const d = rng.range(near, near + (far - near) * 0.5);
+      const d = rng.range(near, near + (far - near) * (seen ? 0.3 : 0.5));
       this.x = h.x + Math.sin(a) * d;
       this.z = h.z + Math.cos(a) * d;
-      if (this.world.chunkAt(this.x, this.z) && !this.world.solids.hit(this.x, this.z, 0.5)) return;
+      if (seen && !world.shown(this.x, this.z)) continue;
+      if (world.chunkAt(this.x, this.z) && !world.solids.hit(this.x, this.z, 0.5)) return true;
     }
+    return false;
   }
 
   private strike(h: Target): void {

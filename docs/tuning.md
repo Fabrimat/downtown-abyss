@@ -221,7 +221,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Thunderstorm: how often it comes instead of the meteor | `THUNDER` in `sim/occasions.ts` | every other time, never in the cold season |
 | Thunderstorm: how long | `GATHER`, `PATIENT`, `RAGE`, `CLEAR` in `sim/storm.ts` | 14 s until the first bolt, 6 s more in a relaxed run, then 50 s of lightning |
 | Thunderstorm: how often lightning strikes, and how long the mark is there before | `EVERY`, `MARKED` in `sim/storm.ts` | every 4 to 6.5 s; 2 s, in a relaxed run 3.4 s |
-| Thunderstorm: what it looks for | `TALL`, `WIRED`, `HEAVY`, `ELECTRIC` in `sim/storm.ts` | things of 3 m and more, four times as often what carries current |
+| Thunderstorm: what it looks for | `TALL`, `WIRED`, `HEAVY`, `ELECTRIC` in `sim/storm.ts` | things of 3 m and more in the picture, four times as often what carries current, or else the open ground there |
 | Thunderstorm: for a hole below the mark | `thunder` in `game.ts` | full, and points for each level |
 
 `tests/meteor.test.ts` lets it fall beside and into holes of every size, `tests/goldrun.test.ts` sends the golden train, `tests/storm.test.ts` lets lightning strike. In the developer tools there are the events "Something falls from the sky", "The golden train" and "Thunderstorm".

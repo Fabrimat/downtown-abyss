@@ -37,6 +37,28 @@ function run(seed: number, r: number, mode: 'hungry' | 'sated' = 'hungry', seaso
   return { game, said, dark: () => dark, step };
 }
 
+test.each([[7, 0.6, 0.46], [7, 2.3, 1.6], [21, 5, 0.46], [3, 14, 1.6]] as const)('lightning strikes where one sees it, in city %i, for a hole of %f m, in a picture of %f', { timeout: 60_000 }, (seed, r, aspect) => {
+  const { game, step } = run(seed, r);
+  const look = (): void => game.lens.follow(game.hole, DT, aspect);
+  look();
+  step(1, undefined, look);
+  const { storm } = game.occasions;
+  expect(game.occasions.start('storm', game.hole)).toBe(true);
+  let marks = 0;
+  let seen = 0;
+  let was = 0;
+  step(GATHER + RAGE, undefined, () => {
+    look();
+    if (storm.soon > 0 && was === 0) {
+      marks++;
+      if (game.world.shown(storm.x, storm.z)) seen++;
+    }
+    was = storm.soon;
+  });
+  expect(marks).toBeGreaterThan(5);
+  expect(seen).toBe(marks);
+});
+
 describe.each([[7, 0.6], [11, 1.5], [21, 5], [3, 14]] as const)('city %i, a hole of %f m', { timeout: 120_000 }, (seed, r) => {
   test('it gathers, strikes beside the hole with a mark before, and clears', () => {
     const { game, said, step } = run(seed, r);

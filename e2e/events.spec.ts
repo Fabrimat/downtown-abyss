@@ -46,7 +46,7 @@ interface Hook {
 }
 
 const load = async (page: Page, s: Scene, light: string): Promise<void> => {
-  await page.goto(`./?debug&nosw&seed=${SEED}&lang=en&fixed=${s.size === WIDE ? 'ultra' : 'high'}&light=${light}&mass=${s.mass}&season=summer&without=rain`);
+  await page.goto(`./?debug&nosw&seed=${SEED}&lang=en&fixed=${s.size === WIDE ? 'ultra' : 'high'}&light=${light}&mass=${s.mass}&season=summer`);
   await page.waitForFunction(() => 'abyss' in window);
   if (light === '1') await page.waitForFunction(() => (window as never as { abyss: Hook }).abyss.view.lit, undefined, { timeout: 120_000 });
 };
@@ -92,12 +92,14 @@ for (const s of SCENES) {
             const { storm } = game.occasions;
             const come = (n: number): boolean => {
               if (wanted === 'mark') return storm.soon > 0.7;
-              if (wanted === 'flash') return storm.since < 0.05;
+              if (wanted === 'flash') return storm.since > 0.08 && storm.since < 0.2;
               if (wanted === 'wet') return storm.phase === 'none' && storm.gloom === 0;
               return n >= wanted * 30;
             };
             let n = 0;
             for (; n < 3000 && !come(n); n++) step();
+            // Rings on the ground only fade while they are drawn, and by now there are those of many bolts.
+            if (wanted === 'wet') abyss.advance(1.5, 0.1);
             abyss.advance(0.001, 0.001);
             return n < 3000;
           },
