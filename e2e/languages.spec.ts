@@ -4,6 +4,7 @@
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { EARLY } from '../src/lang/early';
+import { en as english } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
 import { PERMITS } from '../src/permits';
 import { WORLD } from '../src/save';
@@ -18,6 +19,7 @@ interface Hook {
     corks: number;
     hunger: number;
     score: number;
+    biggest: string;
     hooks: Record<string, (...given: unknown[]) => void>;
     choice: unknown;
     deal(): unknown;
@@ -44,6 +46,13 @@ const SAVE = {
   world: WORLD,
   taught: true,
 };
+
+/** The thing with the longest word in its name, for the largest meal in the report. */
+function longest(lang: string): string {
+  const things = Object.entries((lang === 'it' ? italian : english).thing as Record<string, string>);
+  const size = (name: string): number => Math.max(...name.split(/[\s-]/).map((w) => w.length));
+  return things.reduce((a, b) => (size(b[1]) > size(a[1]) ? b : a))[0];
+}
 
 /** Runs in the page. What is cut off, runs out of its box or lies on something else. */
 function trouble(width: number): string[] {
@@ -264,6 +273,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await page.locator('.slip .primary').tap();
       await page.locator('.title .primary').tap();
       await expect.poll(() => page.evaluate(() => window.abyss.mode)).toBe('play');
+      await page.evaluate((thing) => (window.abyss.game.biggest = thing), longest(lang));
       await page.locator('.round.pause').tap();
       await page.locator('.slip .links .link').last().tap();
       await expect(page.locator('.report')).toBeVisible();

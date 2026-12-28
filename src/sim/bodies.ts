@@ -12,6 +12,7 @@
 import { clamp, damp, smoothstep } from '../core/math';
 import { DRY, SUNK, air, draught, rights } from './buoyancy';
 import type { Gap, Gaps } from './gaps';
+import { saddled } from './saddles';
 import { NEAR, Wall, measure } from './solids';
 import { WATER } from './terrain';
 import { Obj, State, type World } from './world';
@@ -547,6 +548,8 @@ export class Bodies {
       for (const w of solids.at(box.x + box.fx * f + box.fz * s, box.z + box.fz * f - box.fx * s)) {
         // It flies over it. And only the hole pulls out a stake.
         if (o.y > w.o.arch.h * w.o.sy || w.o.arch.key === 'stake') continue;
+        // Out of a heap of bicycles every one can be pulled.
+        if (saddled(o.arch.key) && saddled(w.o.arch.key)) continue;
         const out = solids.out(box, w);
         if (out.d <= 0.03) continue;
         // The lighter one gives way.
