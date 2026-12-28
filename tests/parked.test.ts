@@ -48,9 +48,9 @@ test('nobody parks on a square, in a park, at a church or on a pavement', { time
           }
           parked++;
           if (key === 'coach' && area === 'oldtown') visited.set(home(it.x, it.z), true);
-          const pavement = cutter.lines(it.x, it.z).some((l) => (l.kind === 'link' || l.kind === 'street') && away(l.pts, it.x, it.z) < l.half + WALK);
-          // Coaches wait for the ferry, and nowhere else.
-          const where = pavement ? 'a pavement' : (area && ON_FOOT.has(area) && !REASON.has(key)) || (key === 'coach' && area !== 'harbour') ? area : null;
+          const pavement = cutter.lines(it.x, it.z).some((l) => (l.kind === 'link' || l.kind === 'street') && away(l.pts, it.x, it.z) < l.half + WALK + (it.arch.w * it.sx) / 2);
+          // Not even half on it. Coaches wait for the ferry, and nowhere else.
+          const where = pavement ? 'a pavement' : ((!area || ON_FOOT.has(area)) && !REASON.has(key)) || (key === 'coach' && area !== 'harbour') ? (area ?? 'the water or its edge') : null;
           if (!where) continue;
           wrong.set(`${key} in ${where}`, (wrong.get(`${key} in ${where}`) ?? 0) + 1);
           if (REPORT) appendFileSync(REPORT, `city ${seed}: ${key} in ${where} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}\n`);
