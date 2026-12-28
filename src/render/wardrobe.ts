@@ -417,7 +417,6 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       legs('ink', false);
       set({ shoe: r.pick(['white', 'red', 'lime'] as const), hat: r.pick(['white', c, 'red', 'sun'] as const) });
       hat('helmet');
-      look.girth = Math.min(look.girth, 1.02);
       look.gait = 'jog';
       break;
     }
@@ -444,7 +443,7 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     legs(look.dyes[DYE.skirt]!);
   }
   // The back of the chair is where a bag would hang.
-  if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes') look.load = null;
+  if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes' && look.load !== 'bars') look.load = null;
   if (aid === 'dog') look.gait = 'walk';
   return look;
 
