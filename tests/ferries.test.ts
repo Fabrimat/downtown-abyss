@@ -102,6 +102,36 @@ test('something in its way makes it stop gently, and it goes on from there', () 
   expect(far).toBeGreaterThan(20);
 });
 
+test('when it gives up a trip it goes back with everybody aboard, and sets out again', () => {
+  for (const part of [0.1, 0.35, 0.6, 0.9]) {
+    const f = new Ferries(3);
+    let t = 0;
+    // The first trip that begins while somebody looks.
+    while (f.call(bend, t, STEP)!.berth !== 1) t += STEP;
+    while (f.call(bend, t, STEP)!.berth === 1) t += STEP;
+    const goes = { ...f.call(bend, t, STEP)! };
+    t += part * (CYCLE / 2 - LAY);
+    expect(f.turn(bend), 'while it moves').toBe(false);
+    for (let k = 0; k < 90; k++) f.call(bend, (t += STEP), STEP, true);
+    const stood = { ...f.call(bend, t, 0)! };
+    expect(stood.v).toBeCloseTo(0, 6);
+    expect(f.turn(bend)).toBe(true);
+    let last = stood;
+    last = { ...f.call(bend, (t += STEP), STEP)! };
+    expect(moved(last, stood), 'it does not jump').toBeLessThan(0.05);
+    const called: number[] = [];
+    run(f, bend, t + STEP, CYCLE * 1.5, (c) => {
+      expect(moved(c, last)).toBeLessThan(0.75);
+      expect(Math.abs(c.v - last.v)).toBeLessThan(0.15);
+      if (c.berth !== null && c.berth !== last.berth) called.push(c.berth);
+      if (called.length === 0) expect([c.cars, c.walkers]).toEqual([goes.cars, goes.walkers]);
+      if (called.length === 0 && c.berth === null) expect(c.v).toBeLessThanOrEqual(0);
+      last = c;
+    });
+    expect(called.slice(0, 2), `after ${part} of the way`).toEqual([1, 2]);
+  }
+});
+
 test('when a berth is gone the ship goes to the other one and stays, from wherever it was', () => {
   for (let at = 0; at < CYCLE; at += CYCLE / 23) {
     for (const [gone, home] of [[1, 2], [2, 1]] as const) {

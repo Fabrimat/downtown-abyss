@@ -9,7 +9,7 @@ import { clamp } from '../core/math';
 import { ARCH, FLAT } from './archetypes';
 import { Boarding, SILL, tilt } from './boarding';
 import type { Boats } from './boats';
-import { Ferries, type Call, type Crossing } from './ferries';
+import { BRAKE, Ferries, type Call, type Crossing } from './ferries';
 import type { People } from './people';
 import type { Berth, Route } from './plan/ferries';
 import { WATER } from './terrain';
@@ -28,8 +28,10 @@ const DOWN = -0.3;
 /** Metres of water ahead that have to be free, and beside the ship. It needs 28 m to stop. */
 const AHEAD = 36;
 const BESIDE = 1.5;
-/** Seconds after which it no longer waits for a boat that does not move. */
-const PATIENCE = 40;
+/** Seconds it waits for somebody in its way before it goes back, and after which it sounds its horn, again and again. */
+const PATIENCE = 75;
+const HORN = 4;
+const BLAST = 26;
 /** Seconds between two looks for new routes and at the berths, and metres after which the routes are asked for again. */
 const LOOK = 0.5;
 const STRIDE = 150;
@@ -50,6 +52,10 @@ export interface Buoyed {
   x: number;
   z: number;
   r: number;
+  /** Whoever is inside already has to get out, whichever way, and nobody else comes in. */
+  soft: boolean;
+  /** The way of the ship. They leave it to the side. */
+  yaw: number;
 }
 
 export class Ship {
@@ -67,6 +73,10 @@ export class Ship {
   /** The end that sails ahead: 1 or -1. */
   way = 1;
   waited = 0;
+  /** Seconds until it sounds its horn, as long as somebody is in its way. */
+  horn = HORN;
+  /** Metres of free water in front of it, up to the first one in its way. */
+  gap = Infinity;
   /** Has it come over the water, with everybody still aboard? */
   full = false;
   /** The hole has it. */
@@ -86,6 +96,9 @@ export class CarFerries {
   /** How often one has cast off, and which was the last. */
   sailings = 0;
   sailed: Ship | null = null;
+  /** The same for its horn, when somebody does not get out of its way. */
+  blasts = 0;
+  blew: Ship | null = null;
   private readonly circles: Buoyed[] = [];
   private readonly berths = new Map<number, Berth>();
   private look = 0;
@@ -116,7 +129,13 @@ export class CarFerries {
     wide.length = 0;
     for (const s of this.ships) {
       const held = s.obj !== null && (this.blocked(s, env, dt) || this.boarding.waits(s));
-      const c = this.timetable.call(s.crossing, env.time, dt, held);
+      if (s.waited > PATIENCE && this.timetable.turn(s.crossing)) {
+        // Back again. Now the other end sails ahead, and the way there may be free.
+        s.way = -s.way;
+        s.waited = 0;
+        s.horn = HORN;
+      }
+      const c = this.timetable.call(s.crossing, env.time, dt, held, held && s.gap < (Math.abs(s.v) * BRAKE * Math.abs(s.v)) / 14 + 2);
       if (!c) continue;
       if (s.obj && s.berth !== null && c.berth === null) {
         this.sailings++;
@@ -187,29 +206,44 @@ export class CarFerries {
     return false;
   }
 
-  /** Is somebody in front of it? It does not wait for ever for what cannot move, but always for the hole. */
+  /** Is somebody in front of it? It never sails over them. When they do not get out of its way it sounds its horn, and in the end it gives up the trip. */
   private blocked(s: Ship, env: FerryEnv, dt: number): boolean {
-    if (this.ahead(s, env.x, env.z, env.r + 2)) return true;
+    s.gap = Infinity;
+    // The hole does not listen to a horn.
+    const hole = this.ahead(s, env.x, env.z, env.r + 2);
     let busy = false;
     for (const b of this.boats.list) {
       if (!b.active || (b.leap < 0 && (b.kind.habit === 'leap' || b.kind.habit === 'dive'))) continue;
-      if (this.ahead(s, b.obj.x, b.obj.z, b.r)) busy = true;
+      // Its hull counts, not the circle around it: a long ship may lie right beside the way.
+      const off = Math.atan2(2 * (b.obj.qx * b.obj.qz + b.obj.qw * b.obj.qy), 1 - 2 * (b.obj.qx * b.obj.qx + b.obj.qy * b.obj.qy)) - s.yaw;
+      const [w, d] = [(b.obj.arch.w * b.obj.sx) / 2, (b.obj.arch.d * b.obj.sz) / 2];
+      const [c, e] = [Math.abs(Math.cos(off)), Math.abs(Math.sin(off))];
+      if (this.ahead(s, b.obj.x, b.obj.z, d * c + w * e, d * e + w * c)) busy = true;
     }
     for (const w of this.people.list) if (w.active && w.mode === 'swim' && this.ahead(s, w.obj.x, w.obj.z, 1)) busy = true;
     // Where two ways cross the older route goes first.
     for (const o of this.ships) if (o !== s && o.obj && o.route.id < s.route.id && this.ahead(s, o.obj.x, o.obj.z, HALF)) busy = true;
-    s.waited = busy ? s.waited + dt : 0;
-    return busy && s.waited < PATIENCE;
+    s.waited = (busy || hole) && s.v === 0 && s.berth === null ? s.waited + dt : 0;
+    if (!busy) s.horn = HORN;
+    else if ((s.horn -= dt) <= 0) {
+      s.horn = BLAST;
+      this.blasts++;
+      this.blew = s;
+    }
+    return busy || hole;
   }
 
-  private ahead(s: Ship, x: number, z: number, r: number): boolean {
+  /** Is something in its way that reaches `r` metres along it, and `wide` metres across? */
+  private ahead(s: Ship, x: number, z: number, r: number, wide = r): boolean {
     const o = s.obj!;
     const sin = Math.sin(s.yaw) * s.way;
     const cos = Math.cos(s.yaw) * s.way;
     const dx = x - o.x;
     const dz = z - o.z;
     const on = dx * sin + dz * cos;
-    return on > 0 && on < HALF + AHEAD + r && Math.abs(dx * cos - dz * sin) < SHIP.w / 2 + BESIDE + r;
+    if (on <= 0 || on >= HALF + AHEAD + r || Math.abs(dx * cos - dz * sin) >= SHIP.w / 2 + BESIDE + wide) return false;
+    s.gap = Math.min(s.gap, on - HALF - r);
+    return true;
   }
 
   private launch(s: Ship, c: Readonly<Call>): void {
@@ -259,12 +293,30 @@ export class CarFerries {
     const cos = Math.cos(s.yaw) * s.way;
     const to = HALF + (s.v !== 0 || s.left < 8 ? AHEAD : 0);
     for (let a = -HALF + ROUND / 2; a < to; a += APART) {
-      const c = (this.circles[wide.length] ??= { x: 0, z: 0, r: ROUND });
+      const c = (this.circles[wide.length] ??= { x: 0, z: 0, r: ROUND, soft: false, yaw: 0 });
+      // While it waits for a boat that one has to find a way out of there.
+      c.soft = a > HALF + ROUND && s.waited > 2;
       c.x = o.x + sin * a;
       c.z = o.z + cos * a;
+      c.yaw = s.yaw;
       wide.push(c);
     }
     if (s.v === 0) return;
+    // Whoever swims right in front of it is carried aside by the wave at its bow.
+    for (const { active, mode, obj: q } of this.people.list) {
+      if (!active || mode !== 'swim') continue;
+      const dx = q.x - o.x;
+      const dz = q.z - o.z;
+      const on = dx * sin + dz * cos;
+      const beside = dx * cos - dz * sin;
+      const room = SHIP.w / 2 + 0.6 - Math.abs(beside);
+      if (room <= 0 || on < -HALF || on > HALF + 5) continue;
+      const by = Math.min(room, 0.12) * (beside < 0 ? -1 : 1);
+      if (!this.world.open(q.x + cos * by, q.z - sin * by)) continue;
+      q.x += cos * by;
+      q.z -= sin * by;
+      this.world.stage.moved(q);
+    }
     for (const q of this.world.strays) {
       if (q.y < -2 || q.state !== State.Still || q.arch.cat === 'people' || FLAT.has(q.arch.key)) continue;
       const dx = q.x - o.x;
