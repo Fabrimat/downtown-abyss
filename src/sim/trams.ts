@@ -72,8 +72,13 @@ const NEXT = 0.8;
 const ROLL = 1.4;
 const COAST = 2.5;
 /** Metres between two trams that come into the city, and the most of them. */
-const SPACING = 75;
-const MOST = 8;
+const SPACING = 110;
+const MOST = 6;
+/** Seconds in front of a junction after which a tram goes before one that has come later. */
+const TURN = 20;
+/** Seconds that a tram lets a car go first which has stood in front of the junction for so long. */
+const LEND = 6;
+const OWED = 30;
 
 /** A sort of tram: its vehicles from the front to the back. The last of several faces backwards. */
 interface Make {
@@ -164,8 +169,11 @@ export class Tram {
   blocked = 0;
   held = 0;
   stranded = 0;
-  /** Seconds in front of a junction with something on the track behind it. */
+  /** Seconds in front of a junction with something on the track behind it, and seconds in front of it all in all. */
   barred = 0;
+  waited = 0;
+  /** Seconds that it has let cars go first at this junction. */
+  lent = 0;
   /** Has lost a part of itself: rolls to a stop and stays there. */
   broken = false;
   /** Knows the wires as they were at this version. */
@@ -421,7 +429,7 @@ export class Trams {
     t.coaches = [];
     t.halt = null;
     t.dwell = t.zone = t.wired = -1;
-    t.off = t.exit = t.resting = t.blocked = t.held = t.stranded = t.barred = 0;
+    t.off = t.exit = t.resting = t.blocked = t.held = t.stranded = t.barred = t.waited = t.lent = 0;
     t.broken = false;
   }
 
@@ -612,11 +620,19 @@ export class Trams {
       // It cannot get there: people are at its doors, something is in front of it, or there is no power.
       if (t.v < 0.1 && !p.claimed && (t.dwell >= 0 || things < Math.min(d, 1) || this.cut(t) < d)) return this.brake(d);
       this.litter = null;
+      if (!p.claimed && t.lent < LEND && this.owes(p, env)) {
+        if (d < LINE) t.lent += dt;
+        return this.brake(d);
+      }
       p.claimed ||= this.wants(t, k, env);
+      if (t.v < 0.1) t.waited += dt;
       if (p.claimed) t.barred = 0;
       else if (this.litter && t.v < 0.1 && (t.barred += dt) > PATIENCE) this.sweep(t, this.litter);
       if (!p.claimed || this.occupied(p)) return this.brake(d);
-      if (d < (t.v * t.v) / (2 * SOFT * 1.4) + 0.3) p.bound = true;
+      if (d < (t.v * t.v) / (2 * SOFT * 1.4) + 0.3) {
+        p.bound = true;
+        t.waited = t.lent = 0;
+      }
     }
     return Infinity;
   }
@@ -637,7 +653,7 @@ export class Trams {
     const next = t.path[k + 1];
     if (!next || p.cuts.length > 0 || (next.cuts[0] ?? Infinity) < t.len + 1) return false;
     if (p.ways.some((b) => Math.hypot(env.x - b.x, env.z - b.z) < env.r + b.hw)) return false;
-    if (!this.apart(t, p) || !this.room(t, next, env)) return false;
+    if (!this.apart(t, p) || this.yields(t, p, env) || !this.room(t, next, env)) return false;
     if (next.ends && next.line.length - next.ends.far - APART - next.lead < t.len && !this.take(t, zoneOf(next.line, next.ends))) return false;
     const after = t.path[k + 2];
     if (after && !after.bound && tight(t, next)) {
@@ -658,6 +674,32 @@ export class Trams {
       }
     }
     return true;
+  }
+
+  /** Has a car with a green light stood there for very long, because its way crosses the one of the trams? */
+  private owes(p: Piece, env: TrafficEnv): boolean {
+    const { traffic, world } = this;
+    const j = world.cutter.junction(p.node!);
+    if (!traffic) return false;
+    return traffic.cars.some((c) => {
+      if (!c.active || c.ahead !== p.node || c.turn >= 0 || c.queued < OWED || !c.next) return false;
+      const n = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
+      if (j.signal && world.lit(j.node, n) && signalPhase(world.seed, j.node.id, env.time) !== j.arms[n]!.group) return false;
+      return p.ways.some((b) => traffic.leads(c, b));
+    });
+  }
+
+  /** Does another one stand in front of this junction for much longer, whose way crosses this one and who has somewhere to go? */
+  private yields(t: Tram, p: Piece, env: TrafficEnv): boolean {
+    for (const o of this.list) {
+      if (o === t || !o.active || o.waited < TURN || o.waited <= t.waited || o.dwell >= 0) continue;
+      const k = o.path.findIndex((q) => q.node !== null && !q.bound);
+      const q = o.path[k];
+      const next = o.path[k + 1];
+      if (q?.node !== p.node || !next || q.cuts.length > 0 || (next.cuts[0] ?? Infinity) < o.len + 1) continue;
+      if (q.ways.some((a) => p.ways.some((b) => depth(a, b) > 0)) && this.room(o, next, env)) return true;
+    }
+    return false;
   }
 
   /** Is there room for all of it at the beginning of this road? */
