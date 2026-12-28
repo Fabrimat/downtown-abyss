@@ -846,6 +846,11 @@
   :root.big-text .besieged .today {
     display: none;
   }
+
+  /* New stamps reach down to it when their words are long. It comes back after them. */
+  .hud:has(.grant:not([hidden], .waits)) .today {
+    visibility: hidden;
+  }
 }
 
 /*
