@@ -326,7 +326,8 @@ export interface Appetite {
 
 const SORTED = Object.fromEntries(Object.entries(FARE).map(([d, list]) => [d, [...list].sort((a, b) => ARCH[a[0]].need - ARCH[b[0]].need)])) as unknown as typeof FARE;
 
-const PLAYED = Object.fromEntries(Object.entries(GAMES).map(([sport, list]) => [sport, list.map((d): readonly [ArchKey, Dish] => [d, d]).sort((a, b) => ARCH[a[0]].need - ARCH[b[0]].need)])) as unknown as Record<Sport, (typeof FARE)[Area]>;
+/** The same for a stadium, by what is played there. */
+export const PLAYED = Object.fromEntries(Object.entries(GAMES).map(([sport, list]) => [sport, list.map((d): readonly [ArchKey, Dish] => [d, d]).sort((a, b) => ARCH[a[0]].need - ARCH[b[0]].need)])) as unknown as Record<Sport, (typeof FARE)[Area]>;
 
 /** How well a hole of this radius would eat in a district. In a stadium it depends on what is played there. */
 export function appetite(district: Area, radius: number, sport: Sport = 'football', bite = 1): Appetite {
