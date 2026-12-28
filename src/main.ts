@@ -1055,7 +1055,7 @@ async function boot(): Promise<void> {
     if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
-    ui.dim(mode === 'title' ? game.night : 0);
+    ui.dim(game.night);
     if (frames === 60) log.worked();
     if (mode === 'play') {
       log.played(dt);

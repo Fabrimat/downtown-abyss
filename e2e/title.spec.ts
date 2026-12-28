@@ -240,6 +240,22 @@ test('news about progress goes with the progress', async ({ page }) => {
   await expect(page.locator('.news')).toHaveCount(0);
 });
 
+test('the papers dim at night, on the title and in a run', async ({ page }) => {
+  const clock = (at: number): Promise<number> => page.evaluate((time) => ((window as never as { abyss: Hook }).abyss.game.time = time), at);
+  const root = page.locator('html');
+  await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), SAVE);
+  await page.goto('./?debug&nosw&fixed=low&seed=7&lang=en');
+  await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
+  await clock(135);
+  await expect(root).toHaveClass(/\bnight\b/);
+  await page.locator('.title .primary').click();
+  await expect(page.locator('.hud')).toBeVisible();
+  await clock(30);
+  await expect(root).not.toHaveClass(/\bnight\b/);
+  await clock(135);
+  await expect(root).toHaveClass(/\bnight\b/);
+});
+
 for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
   for (const scene of pick('SCENE', shots ? Object.keys(SCENES) : ['day', 'news'])) {
     for (const lang of pick('TONGUE', ['en', 'it'])) {
