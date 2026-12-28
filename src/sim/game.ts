@@ -1349,7 +1349,8 @@ export class Game {
       const eased = attentionDecay(this.attention, this.time, this.night, dt);
       this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
       this.attention = Math.max(this.attention, this.department.fury);
-      if (air.truce > 0 || this.gentle) this.attention = Math.min(this.attention, UNNOTICED);
+      // Whoever eats the headquarters is not new here any more.
+      if (air.truce > 0 || (this.gentle && this.department.fury === 0)) this.attention = Math.min(this.attention, UNNOTICED);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
     // Hysteresis, so the stamps do not flicker around a threshold.

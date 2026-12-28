@@ -108,10 +108,11 @@ function motorpool(p: Plot, put: Put, l: Lot): void {
 /** Two round places to land on, one of them taken. */
 function heliport(p: Plot, put: Put, l: Lot): void {
   for (const [a, b] of [[4.8, 29.4], [16, 24.6]] as const) {
-    p.round(a, b, 5, SURFACE.asphalt, ASPHALT);
-    p.pad(a - 1.9, a - 1.2, b - 2.4, b + 2.4, SURFACE.asphalt, LINE, 2);
-    p.pad(a + 1.2, a + 1.9, b - 2.4, b + 2.4, SURFACE.asphalt, LINE, 2);
-    p.pad(a - 1.2, a + 1.2, b - 0.35, b + 0.35, SURFACE.asphalt, LINE, 2);
+    // Painted on the concrete: there is no room for one more layer of ground.
+    p.ring(a, b, 4.4, 5, SURFACE.concrete, YELLOW);
+    p.pad(a - 1.9, a - 1.2, b - 2.4, b + 2.4, SURFACE.concrete, YELLOW, 2);
+    p.pad(a + 1.2, a + 1.9, b - 2.4, b + 2.4, SURFACE.concrete, YELLOW, 2);
+    p.pad(a - 1.2, a + 1.2, b - 0.35, b + 0.35, SURFACE.concrete, YELLOW, 2);
   }
   put('chopper', 16, 24.6, 0.3, -1);
   p.put('windsock', 11.4, 35.4, 1, 0);

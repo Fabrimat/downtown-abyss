@@ -5,9 +5,11 @@ import { Box, depth } from '../src/sim/boxes';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { room } from '../src/sim/plan/drives';
 import { Land } from '../src/sim/plan/land';
-import { ROADS } from '../src/sim/plan/net';
+import type { Area } from '../src/sim/plan/face';
+import { ROADS, type Block } from '../src/sim/plan/net';
 import { BRANCHES, KEYS, PARTS, sizeOf, type Office } from '../src/sim/plan/offices';
 import { Plan } from '../src/sim/plan/plan';
+import type { Pad } from '../src/sim/plan/plot';
 import { inside, type Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf } from '../src/sim/plan/site';
 import { CH } from '../src/sim/terrain';
@@ -21,6 +23,11 @@ interface Found {
   pts: Pts;
   land: Land;
   cutter: Cutter;
+  pads: readonly Pad[];
+}
+/** What the cutter knows about a block. */
+interface Inside {
+  fill(b: Block, area: Area): { pads: readonly Pad[] };
 }
 
 const all: Found[] = [];
@@ -28,7 +35,7 @@ for (const seed of SEEDS) {
   const plan = new Plan(seed);
   const land = new Land(plan);
   const cutter = new Cutter(plan, land);
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of plan.face(i, j).net.blocks) if (b.office) all.push({ seed, q: b.office, pts: b.pts, land, cutter });
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of plan.face(i, j).net.blocks) if (b.office) all.push({ seed, q: b.office, pts: b.pts, land, cutter, pads: (cutter as unknown as Inside).fill(b, cutter.areaAt(b.office.x, b.office.z)!).pads });
 }
 const name = ({ seed, q }: Found): string => `${q.branch ?? 'headquarters'} of city ${seed} at ${q.x.toFixed(0)},${q.z.toFixed(0)}`;
 
@@ -100,6 +107,19 @@ describe('the places of the Department', () => {
       // From the road to the lane, and along it to both ends.
       free(-way / 2 + 0.2, way / 2 - 0.2, -q.verge, 7.4);
       free(-half + 2.6, half - 2.6, 4.4, 10.4);
+    }
+  });
+
+  test('no two pieces of ground lie at the same height', () => {
+    for (const f of all) {
+      const { half, deep } = sizeOf(f.q);
+      for (let a = -half + 0.13; a < half; a += 0.47) {
+        for (let b = 0.17; b < deep; b += 0.47) {
+          const [x, z] = siteOf(f.q, a, b);
+          const here = f.pads.filter((p) => inside(p.pts, x, z));
+          for (const layer of [0, 1, 2]) expect(new Set(here.filter((p) => p.layer === layer).map((p) => p.colour)).size, name(f) + ': ' + a.toFixed(1) + ',' + b.toFixed(1)).toBeLessThan(2);
+        }
+      }
     }
   });
 

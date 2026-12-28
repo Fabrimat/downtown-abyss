@@ -180,6 +180,10 @@ describe('the headquarters', { timeout: 240_000 }, () => {
     relaxed.building(2);
     relaxed.wait(1);
     expect(relaxed.game.department.fury).toBe(FURY.relaxed);
+    // Also in a run with the first steps, where nobody comes otherwise.
+    relaxed.game.gentle = true;
+    relaxed.wait(0.5, false);
+    expect(relaxed.game.attention).toBeGreaterThanOrEqual(FURY.relaxed);
     const v = new Visit();
     v.office('foundry');
     v.go(null);

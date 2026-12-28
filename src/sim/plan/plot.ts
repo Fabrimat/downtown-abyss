@@ -114,6 +114,14 @@ export class Plot {
     this.lot.pads.push({ layer, pts: ROUND.flatMap(([c, s]) => this.at(a + c * r, b + s * r)), surface, colour });
   }
 
+  /** A round line on the ground, from r0 to r1. */
+  ring(a: number, b: number, r0: number, r1: number, surface: Surface, colour: number, layer: Pad['layer'] = 2): void {
+    ROUND.forEach(([c, s], k) => {
+      const [d, t] = ROUND[(k + 1) % ROUND.length]!;
+      this.lot.pads.push({ layer, pts: [...this.at(a + c * r0, b + s * r0), ...this.at(a + c * r1, b + s * r1), ...this.at(a + d * r1, b + t * r1), ...this.at(a + d * r0, b + t * r0)], surface, colour });
+    });
+  }
+
   /** A heap of snow along pairs of (a, b). It lies there in every season. */
   heap(pts: Pts, side: Heap['side']): void {
     this.lot.heaps.push({ pts: this.row(pts), side });
