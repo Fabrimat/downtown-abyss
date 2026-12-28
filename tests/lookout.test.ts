@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { Game, NO_HOOKS } from '../src/sim/game';
-import { Lookout, NOTICE, type LookoutEvent } from '../src/sim/lookout';
+import { HOME, Lookout, NOTICE, type LookoutEvent } from '../src/sim/lookout';
 import { speedFor } from '../src/sim/rules';
 import { State } from '../src/sim/world';
 import { herds, massFor } from './places';
@@ -123,6 +123,29 @@ describe('the balloon', () => {
     expect(t.phase).toBe('free');
     expect(t.game.lookout.sees).toBe(false);
     expect(t.until(() => t.phase === 'none', 40)).toBe(true);
+  });
+
+  test('is wound in when the file gets thinner, and takes its time to come back', { timeout: 90_000 }, () => {
+    const t = new Trip(7);
+    t.watched();
+    const { lookout, field } = t.game;
+    const o = lookout.balloon.obj!;
+    t.attention = 2.5;
+    t.step();
+    expect(t.phase).toBe('home');
+    expect(lookout.sees || field.told).toBe(false);
+    let last = { x: 0, z: 0, sy: 0 };
+    for (let k = 0; k < 30 * (HOME + 1) && t.phase === 'home'; k++) {
+      last = { x: o.x, z: o.z, sy: o.sy };
+      t.step();
+    }
+    expect(t.phase).toBe('none');
+    const rover = field.rover.obj!;
+    expect(Math.hypot(last.x - rover.x, last.z - rover.z), 'right above the crawler').toBeLessThan(1);
+    expect(last.sy, 'as small as it came out').toBeLessThan(0.2);
+    expect(t.said.some((s) => s.e === 'free')).toBe(false);
+    t.attention = 4.5;
+    expect(t.until(() => t.phase !== 'none', 20)).toBe(false);
   });
 
   test('the circle fits the hole and the basket hangs well above it', () => {

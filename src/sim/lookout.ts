@@ -24,6 +24,8 @@ export interface LookoutHooks {
 /** Seconds that the balloon takes to rise, and to come down after a gulp. */
 export const RISE = 3;
 export const FALL = 0.7;
+/** Seconds that the crawler takes to wind it in. */
+export const HOME = 5;
 /** Seconds in the circle until the hole is marked, and out of it until it is forgotten. */
 export const NOTICE = 1.8;
 const FORGET = 1.4;
@@ -41,7 +43,7 @@ const CALM = { from: 4.4, rest: 1.6, notice: 1.6 } as const;
 const PLAIN = { from: FROM, rest: 1, notice: 1 } as const;
 
 export class Lookout {
-  readonly balloon = { phase: 'none' as 'none' | 'rise' | 'watch' | 'fall' | 'free', obj: null as Obj | null, x: 0, z: 0, t: 0, eye: 0 };
+  readonly balloon = { phase: 'none' as 'none' | 'rise' | 'watch' | 'home' | 'fall' | 'free', obj: null as Obj | null, x: 0, z: 0, t: 0, eye: 0 };
   /** Does it have the hole marked right now? */
   sees = false;
   /** The crawler at the other end of the cable. */
@@ -109,11 +111,19 @@ export class Lookout {
       return;
     }
     const down = quiet || attention < UNTIL || rover.leaving;
+    if (down && balloon.phase === 'watch') {
+      balloon.phase = 'home';
+      balloon.t = HOME;
+      this.blind();
+    }
+    if (balloon.phase !== 'watch') balloon.t = Math.max(0, balloon.t - dt);
     this.fly(dt, h, down);
-    if (balloon.phase === 'rise') {
-      balloon.t -= dt;
-      if (balloon.t <= 0) balloon.phase = 'watch';
-    } else this.watch(dt, h, down);
+    if (balloon.phase === 'watch') this.watch(dt, h);
+    else if (balloon.t <= 0) {
+      // As small and as low as it came out of the crawler.
+      if (balloon.phase === 'home') this.end(true);
+      else balloon.phase = 'watch';
+    }
   }
 
   private launch(h: Target): void {
@@ -139,6 +149,7 @@ export class Lookout {
     const { balloon } = this;
     const o = balloon.obj!;
     const from = this.anchor!;
+    const home = balloon.phase === 'home';
     let tx = down ? from.x : h.x;
     let tz = down ? from.z : h.z;
     const long = 12 + h.r * 3;
@@ -150,8 +161,9 @@ export class Lookout {
     const dx = tx - balloon.x;
     const dz = tz - balloon.z;
     const d = Math.hypot(dx, dz);
-    const step = Math.min(d, dt * (2.6 + h.r * 0.35));
-    if (d > 0.01) {
+    // Wound in it is there when it is down, however fast the crawler drives.
+    const step = home ? d * clamp(dt / (balloon.t + dt), 0, 1) : Math.min(d, dt * (2.6 + h.r * 0.35));
+    if (d > 0) {
       balloon.x += (dx / d) * step;
       balloon.z += (dz / d) * step;
     }
@@ -161,7 +173,7 @@ export class Lookout {
       balloon.x = from.x + ((balloon.x - from.x) / out) * long;
       balloon.z = from.z + ((balloon.z - from.z) / out) * long;
     }
-    const up = balloon.phase === 'rise' ? 1 - balloon.t / RISE : 1;
+    const up = home ? balloon.t / HOME : balloon.phase === 'rise' ? 1 - balloon.t / RISE : 1;
     const k = this.size * (0.1 + 0.9 * clamp(up * 1.4, 0, 1));
     o.sx = o.sy = o.sz = k;
     o.x = balloon.x;
@@ -170,21 +182,21 @@ export class Lookout {
     this.world.stage.moved(o);
   }
 
-  private watch(dt: number, h: Target, down: boolean): void {
+  private watch(dt: number, h: Target): void {
     const { balloon } = this;
     this.look -= dt;
     if (this.look <= 0) {
       this.look = 0.2;
       this.shaded = this.hides(h);
     }
-    const inside = !down && !this.shaded && Math.hypot(balloon.x - h.x, balloon.z - h.z) < Lookout.wide(h.r);
+    const inside = !this.shaded && Math.hypot(balloon.x - h.x, balloon.z - h.z) < Lookout.wide(h.r);
     balloon.eye = clamp(balloon.eye + (inside ? dt / (NOTICE * this.way.notice) : -dt / FORGET), 0, 1);
     if (!this.sees && balloon.eye >= 1) {
       this.sees = this.field.told = true;
       this.hooks.lookout('seen', h.x, h.z);
     } else if (this.sees && balloon.eye <= 0) {
       this.blind();
-      if (!down) this.hooks.lookout('lost', h.x, h.z);
+      this.hooks.lookout('lost', h.x, h.z);
     }
   }
 

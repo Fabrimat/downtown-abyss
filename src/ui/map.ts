@@ -995,8 +995,8 @@ export class CityMap {
     if (g.tender.boat) spot(g.tender.boat.obj.x, g.tender.boat.obj.z, MAP_PATH.tender, HAZARD, 9);
     const { obj } = g.inspection.visit;
     if (obj) spot(obj.x, obj.z, MAP_PATH.inspector, HAZARD, 9);
-    const { balloon } = g.lookout;
-    if (balloon.phase !== 'none') spot(balloon.x, balloon.z, MAP_PATH.lookout, HAZARD, 9);
+    const up = g.lookout.balloon.obj;
+    if (up) spot(up.x, up.z, MAP_PATH.lookout, HAZARD, 9);
     const { zone } = g.quiet;
     if (zone.phase !== 'none') spot(zone.x, zone.z, MAP_PATH.quiet, HAZARD, 9);
     for (const f of g.services.fires) if (f.active && f.lit) spot(f.x, f.z, MAP_PATH.fire, YELLOW, 10);
