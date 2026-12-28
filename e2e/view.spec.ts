@@ -61,6 +61,8 @@ const SHOTS: Shot[] = [
 ];
 
 const only = process.env['SHOT']?.split(',');
+/** LIGHT=1 takes them in the rich light. */
+const rich = process.env['LIGHT'] === '1';
 
 for (const s of SHOTS) {
   if (only && !only.includes(s.name)) continue;
@@ -68,8 +70,9 @@ for (const s of SHOTS) {
     const context = await browser.newContext({ viewport: s.size, deviceScaleFactor: s.size === TALL ? 2 : 1 });
     const page = await context.newPage();
     await page.addInitScript((d) => localStorage.setItem('downtown-abyss', JSON.stringify({ version: 1, taught: true, settings: { distance: d } })), s.zoom);
-    await page.goto(`./?debug&nosw&fixed=${s.level ?? 'high'}&seed=${s.seed ?? 1}&season=${s.season ?? 'summer'}&mass=${s.mass ?? 5}&at=${s.at.join(',')}`);
+    await page.goto(`./?debug&nosw&fixed=${s.level ?? 'high'}&seed=${s.seed ?? 1}&season=${s.season ?? 'summer'}&mass=${s.mass ?? 5}&at=${s.at.join(',')}&light=${rich ? 1 : 0}`);
     await page.waitForFunction(() => 'abyss' in window);
+    if (rich) await page.waitForFunction(() => (window as never as { abyss: { view: { lit: boolean } } }).abyss.view.lit, undefined, { timeout: 120_000 });
     await page.getByRole('button', { name: 'Open up' }).click();
     const cost = await page.evaluate(({ by, clock }) => {
       const a = (window as never as { abyss: Hooks }).abyss;

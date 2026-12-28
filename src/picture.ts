@@ -11,16 +11,18 @@ interface History {
   faults: number;
   /** Seconds of play since the last one. */
   good: number;
+  /** The rich light was being started, and nobody has said yet that it went well. */
+  trial: boolean;
 }
 
 /** Works without storage as well, it only remembers nothing then. */
 export class PictureLog {
-  private history: History = { drawn: false, faults: 0, good: 0 };
+  private history: History = { drawn: false, faults: 0, good: 0, trial: false };
 
   constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'> | null) {
     try {
       const h = JSON.parse(storage?.getItem(KEY) ?? 'null') as Partial<History> | null;
-      if (h) this.history = { drawn: h.drawn === true, faults: Number.isInteger(h.faults) ? Math.min(3, Math.max(0, h.faults!)) : 0, good: Number.isFinite(h.good) ? Math.max(0, h.good!) : 0 };
+      if (h) this.history = { drawn: h.drawn === true, faults: Number.isInteger(h.faults) ? Math.min(3, Math.max(0, h.faults!)) : 0, good: Number.isFinite(h.good) ? Math.max(0, h.good!) : 0, trial: h.trial === true };
     } catch {
       // Unreadable: as if this was the first time.
     }
@@ -33,6 +35,17 @@ export class PictureLog {
   /** Levels to begin lower than usual. */
   get caution(): number {
     return this.history.faults;
+  }
+
+  /** Written down before the rich light is tried. If the page dies of it, the next one finds the note. */
+  get trial(): boolean {
+    return this.history.trial;
+  }
+
+  set trial(on: boolean) {
+    if (on === this.history.trial) return;
+    this.history.trial = on;
+    this.keep();
   }
 
   worked(): void {

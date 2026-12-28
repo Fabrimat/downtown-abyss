@@ -791,6 +791,7 @@ export const DECK = { none: 0, edge: 1, whole: 2 } as const;
 
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'decal',
     uniforms: { ...shared },
     transparent: true,
     depthWrite: false,
@@ -1004,6 +1005,7 @@ export const LID = 'mix(uStrata[3], uGlow, .42)';
 /** Inside of the shaft: soil layers, pipes and whatever lives further down. `GAP` is for the small openings. */
 export function shaftMaterial(gap = false): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'shaft',
     side: BackSide,
     uniforms: { ...shared, ...wallUniforms },
     defines: gap ? { GAP: 1 } : {},
@@ -1132,6 +1134,7 @@ void main(){
 /** Ring on the ground around the hole: how full the abyss is. */
 export function ringMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'ring',
     transparent: true,
     depthWrite: false,
     uniforms: { ...shared, ...wallUniforms },
@@ -1182,6 +1185,7 @@ void main(){
 /** Signs floating above things near the hole. The shape carries the meaning, not the colour. */
 export function markMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'mark',
     transparent: true,
     depthTest: false,
     depthWrite: false,
