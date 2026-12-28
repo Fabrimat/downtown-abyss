@@ -156,6 +156,19 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `npx vitest run tests/boats.test.ts` sails for minutes on every kind of water. `SEEDS=1,2,3 MINUTES=20` makes it more thorough, `REPORT=1` prints the numbers.
 
+## The dam
+
+| What | Constant | Now |
+| --- | --- | --- |
+| Which lakes have one | `SHARE` in `plan/dam.ts` | 9 of 10 that have room for it, never two next to each other |
+| Depth of the gorge, and how far the wall is from the road | `FLOOR`, `SHORT`, `LONG` in `plan/dam.ts` | 11 m, 106 to 200 m |
+| Parts that may be missing before the siren | `WEAK`, `BARE` in `sim/dam.ts` | 4 of any kind, 2 buttresses |
+| Siren until the wall gives way | `WARNING` | 6 s, 10 s in a relaxed run. Without a piece of the wall there is no warning |
+| Until the gorge is full | `FILLING` | 40 s |
+| Points and attention | `dammed()` in `game.ts` | 3000 and 600 more for each level, 0.8 |
+
+`tests/dam.test.ts` looks at the places in many cities, `tests/breach.test.ts` brings the dam down in several ways and with holes of four sizes. `npx playwright test --project=shots dam.spec.ts` takes pictures of every step. In the developer tools there is the place "Dam" and the event "Dam gives way".
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.
