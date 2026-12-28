@@ -42,7 +42,7 @@ export function forecourt(line: Line, seed: number, open: (x: number, z: number,
     const key = !town ? GREEN[pick % GREEN.length]! : front ? 'taxi' : SQUARE[pick % SQUARE.length]!;
     if (!open(x, z, ROOM[key] ?? 0.7)) return;
     const turn = roll >>> 16;
-    const tint = key === 'tree' || key === 'bush' || key === 'pine' ? LEAVES[turn % 3]! : key === 'stall' || key === 'kiosk' || key === 'icekiosk' || key === 'flowerkiosk' ?CANVAS[turn % 4]! : key === 'person' || key === 'worker' ? CLOTHES[turn % 6]! : key === 'taxi' ? 0xf0b23a : 0xffffff;
+    const tint = key === 'tree' || key === 'bush' || key === 'pine' ? LEAVES[turn % 3]! : key === 'stall' || key === 'kiosk' || key === 'icekiosk' || key === 'flowerkiosk' ? CANVAS[turn % 4]! : key === 'person' || key === 'worker' ? CLOTHES[turn % 6]! : key === 'taxi' ? 0xf6b820 : 0xffffff;
     const scale = key === 'tree' || key === 'pine' ? 0.8 + (turn % 40) / 100 : 1;
     // Taxis stand in a row along the tracks. Everything else looks away from them, and people look anywhere.
     const yaw = key === 'taxi' ? Math.atan2(dx, dz) : key === 'person' || key === 'worker' ? (turn % 628) / 100 : Math.atan2(-dz, dx);

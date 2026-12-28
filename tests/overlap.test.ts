@@ -27,7 +27,7 @@ const MUTANT: [string, number][] = [['cone', 2], ['pup', 2], ['trap', 2], ['trem
 
 /** A place well away from any road, not far from where a run would start. */
 function aside(seed: number): [number, number] {
-  const game = new Game({ seed, relaxed: true });
+  const game = new Game({ seed, mode: 'sated' });
   let best = 0;
   let at: [number, number] = [game.hole.x, game.hole.z];
   for (let i = -8; i <= 8; i++) {
@@ -49,7 +49,7 @@ function aside(seed: number): [number, number] {
 function play(run: Run, seed: number, seconds: number, out: Tally): void {
   const [x, z] = run === 'calm' ? aside(seed) : [undefined, undefined];
   const r = run === 'calm' ? 0.85 : run === 'sirens' ? 2.4 : 3;
-  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: run !== 'sirens' });
+  const game = new Game({ seed, x, z, mass: massFor(r), mode: run !== 'sirens' ? 'sated' : 'hungry' });
   // Two shapes of the picture: what comes and goes does so just outside of it.
   const aspect = seed % 2 ? 390 / 844 : 844 / 390;
   const look = (dt: number): void => {
@@ -58,6 +58,8 @@ function play(run: Run, seed: number, seconds: number, out: Tally): void {
   };
   look(0);
   game.prepare();
+  // The last operation must not end the run before the time is up.
+  game.crews.air.plugging = false;
   if (run === 'mutant') game.wear(MUTANT);
   const auto = new Autoplayer(game);
   const watch = new Watch(game, out);

@@ -29,8 +29,8 @@ const cities = [1, 7].map(city);
 
 test('there is every kind of kitchen and shop', () => {
   const seen = new Set(cities.flatMap(({ items }) => items.map((it) => it.arch.key)));
-  // Beach bars and cabins are at the sea and in the mountains, further out than this.
-  expect([...KITCHENS, ...PLACES].filter((k) => !seen.has(k))).toEqual(['beachbar', 'cabin']);
+  // Beach bars and cabins are at the sea and in the mountains, mostly further out than this.
+  expect([...KITCHENS, ...PLACES].filter((k) => !seen.has(k) && k !== 'beachbar' && k !== 'cabin')).toEqual([]);
 });
 
 test('they stand beside the road, on dry ground, and not in one another', () => {

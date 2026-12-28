@@ -21,6 +21,7 @@ import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
+import { aboard, cast, topOf } from './fleet';
 import type { Halt } from './halts';
 import { ROOM, type People } from './people';
 import type { Route } from './plan/buses';
@@ -312,17 +313,6 @@ export interface TrafficEnv {
   railClosed(node: Node): boolean;
 }
 
-const MIX: readonly (readonly [ArchKey, number, readonly number[]])[] = [
-  ['car', 5, [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a]],
-  ['sedan', 4, [0xe9e6de, 0x2f3c4f, 0x8c8f99, 0xd97f52, 0x3a7ca5]],
-  ['taxi', 2, [0xf6b820]],
-  ['van', 2, [0xf2efe6, 0x4aa38a, 0xd9574a]],
-  ['truck', 1.2, [0xd9574a, 0x3a7ca5, 0xf2efe6]],
-  ['bus', 3, [0xe4574c, 0x2f8f9d]],
-  ['foodtruck', 0.5, [0xf4b942, 0xe98a6b]],
-];
-const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
-
 /** Things smaller than this are driven over. A fallen lamp is not. */
 const HINDERS = 0.6;
 /** And what is larger than this a car cannot push away. */
@@ -462,24 +452,13 @@ export class Traffic {
     let key: ArchKey = 'mixer';
     let tint = 0xf08a2c;
     if (call) ({ key, tint } = call);
-    else if (!hunter) {
-      let roll = rng.next() * MIX_TOTAL;
-      for (const m of MIX) {
-        roll -= m[1];
-        if (roll <= 0) {
-          key = m[0];
-          tint = rng.pick(m[2]);
-          break;
-        }
-      }
-    }
+    else if (!hunter) ({ key, tint } = cast(rng, world, line));
     if (key === 'bus') {
       // Only where a bus line runs, and not two of the same line behind each other.
       const ways = roads.flatMap((l) => world.cutter.buses(l));
       const w = ways.length > 0 ? rng.pick(ways) : null;
       if (!w || this.cars.some((o) => o.active && o.route?.number === w.route.number && Math.hypot(o.obj.x - env.x - Math.cos(a) * d, o.obj.z - env.z - Math.sin(a) * d) < 130)) {
-        key = 'van';
-        tint = 0xf2efe6;
+        ({ key, tint } = cast(rng, world, line, false));
       } else {
         ({ route, leg } = w);
         ({ line, dir } = route.legs[leg]!);
@@ -515,7 +494,7 @@ export class Traffic {
     c.pass = c.over = false;
     c.stuck = 0;
     c.foe = null;
-    c.top = (key === 'bus' || key === 'truck' ? 7.6 : 9.4) * rng.range(0.9, 1.1);
+    c.top = topOf(key) * rng.range(0.9, 1.1);
     c.duty = call?.duty ?? null;
     c.visit = c.scouted = null;
     c.aside = false;
@@ -537,7 +516,7 @@ export class Traffic {
     c.gear = 1;
     c.body = chassis(len);
     c.obj = world.spawn(arch, px, pz, c.yaw, scale, scale, scale, tint, State.Driven);
-    c.obj.riders = call ? call.riders : key === 'bus' ? 3 + rng.int(12) : key === 'taxi' || (key !== 'mixer' && rng.chance(0.35)) ? 2 : 1;
+    c.obj.riders = call ? call.riders : aboard(rng, key);
     this.settleIn(c);
     return c;
   }
