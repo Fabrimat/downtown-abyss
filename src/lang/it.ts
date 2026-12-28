@@ -447,7 +447,7 @@ export const it: Words = {
     evolved: 'Evoluzioni',
     tier_1: 'Comune',
     tier_2: 'Non comune',
-    tier_3: 'Di pregio',
+    tier_3: 'Rarità',
     tier_4: 'Evoluzione',
   },
 
