@@ -221,6 +221,8 @@ export class CityMap {
   private readonly swatches = new Map<Area, HTMLElement>();
   /** The line about the next town. It is only shown to a hungry hole. */
   private meal = el('li');
+  /** The line about the Christmas village, which is only there on some days. */
+  private yule: HTMLElement = el('li');
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -346,6 +348,7 @@ export class CityMap {
     this.tint = dark ? dyed(tintOf(game.weather)) : tintOf(game.weather);
     for (const [area, s] of this.swatches) s.style.background = this.tint[area];
     this.meal.hidden = !game.rules.hunger;
+    this.yule.hidden = !game.plan.christmas;
     this.calm = calm;
     this.on = true;
     this.cross = false;
@@ -630,7 +633,9 @@ export class CityMap {
       s.style.background = this.tint[d];
       this.swatches.set(d, s);
       row(s, t(`area.${d}`));
+      if (d === 'yule') this.yule = rows.lastElementChild as HTMLElement;
     }
+    this.yule.hidden = !this.game?.plan.christmas;
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
     row(drawn('contours'), t('map.contours', { height: length(15) }));
