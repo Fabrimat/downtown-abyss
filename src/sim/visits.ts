@@ -32,6 +32,11 @@ const TURNING = 2.6;
 const INSIDE = 2.6;
 const REVERSE = 1.6;
 const HURRY = 4;
+/** The same for a lorry where it is a long way straight on to its dock, and how it slows down before the bend. A pier would take it most of a minute. */
+const BRISK = 5;
+const BRAKES = 1.5;
+/** Metres from the road before it drives like that: all of it has left the pavement by then. */
+const THROUGH = 12;
 /** Seconds that somebody stops on the road for people in front of the way in. After that it drives on. */
 const PATIENT = 6;
 /** Metres that stay free on both sides of a vehicle that crosses the pavement, and the seconds from now in which one as long as this crosses it. */
@@ -394,7 +399,12 @@ export class Visits {
     // To a halt where it changes gear and in its place, but not when it is back in its lane.
     const left = road.ahead;
     const halt = road.gone + left > v.way!.long - 0.01 && v.phase === 'go' ? Infinity : left;
-    let cap = Math.min(top, 0.25 + Math.sqrt(2 * 2 * halt));
+    let fast = top;
+    if (road.gear > 0 && v.stand!.kind === 'dock' && (v.phase === 'go' || road.gone > THROUGH)) {
+      const on = Math.min(road.straight, v.phase === 'go' ? v.way!.brink - road.gone : Infinity);
+      if (on > 0) fast = Math.max(top, Math.min(BRISK, Math.sqrt(top * top + 2 * BRAKES * on)));
+    }
+    let cap = Math.min(fast, 0.25 + Math.sqrt(2 * 2 * halt));
     // Somebody on foot has held it up before the lanes: what it saw when it set off is no longer true.
     const past = road.gone - v.way!.brink;
     if (v.phase === 'go' && v.off && c.v < 0.05 && past > STEPS[0] && past < STEPS[1]) v.off = false;

@@ -84,12 +84,16 @@ export function places(y: Yard, long: number, wide: number, kind?: Stand['kind']
   return y.stands.filter((s) => s.long >= long && s.wide >= wide && KINDS[s.kind].from <= long && KINDS[s.kind].to >= long && (!kind || s.kind === kind));
 }
 
+/** Metres before a dock that a lorry needs to back into it. */
+const SWING = 8;
+
 /** Is something this large at (x, z) clear of all stands, lanes and ways in of a yard? Trees and people keep off them. */
 export function clearOf(y: Yard, x: number, z: number, r: number): boolean {
   for (const s of y.stands) {
     const dx = x - s.x;
     const dz = z - s.z;
-    if (Math.abs(dx * s.fx + dz * s.fz) < s.long / 2 + r && Math.abs(dx * s.fz - dz * s.fx) < s.wide / 2 + r) return false;
+    const by = dx * s.fx + dz * s.fz;
+    if (by < s.long / 2 + r && by > -s.long / 2 - r - (KINDS[s.kind].tail ? SWING : 0) && Math.abs(dx * s.fz - dz * s.fx) < s.wide / 2 + r) return false;
   }
   // Across the pavement, and what a car needs on both sides of it to turn in.
   for (const d of y.drives) {

@@ -488,7 +488,7 @@ export class Cutter {
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
     if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
-    const grounds = blocks.flatMap(({ block, area }) => (block.use ? this.fill(block, area).yards : NO_YARDS));
+    const grounds = blocks.flatMap(({ block, area }) => (block.use || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
     letOut(items, beside, (x, z) => here({ x, z }) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
@@ -510,7 +510,7 @@ export class Cutter {
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (it.arch.solid || movable(it)) beside(it);
     for (const l of near) for (const it of this.dress(l).items) beside(settled(it, near));
     const decks = this.decksOf(near);
-    const grounds = blocks.flatMap(({ block, area }) => (block.use ? this.fill(block, area).yards : NO_YARDS));
+    const grounds = blocks.flatMap(({ block, area }) => (block.use || area === 'harbour' ? this.fill(block, area).yards : NO_YARDS));
     asunder(items, cx, cz, others, (it, x, z) => {
       if ((land.ground(x, z) < -0.3 && !land.deck(x, z)) || climbs.some((c) => away(c.path, x, z) < 3.4) || decks.some((p) => away(p, x, z) < 3.4)) return false;
       // Where vehicles drive and stand nothing grows.

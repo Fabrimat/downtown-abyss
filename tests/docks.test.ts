@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { Box, depth } from '../src/sim/boxes';
 import type { Game } from '../src/sim/game';
-import { KINDS, places } from '../src/sim/plan/stands';
+import { KINDS, clearOf, places } from '../src/sim/plan/stands';
 import { laneAt, ride } from '../src/sim/plan/streets';
 import { chassis, type Pose } from '../src/sim/steering';
 import type { Car, Guest } from '../src/sim/traffic';
@@ -65,6 +65,20 @@ test('a lorry gets into every dock in reverse, and out again with its nose first
   expect(free / n).toBeGreaterThan(0.3);
 });
 
+test('nobody on foot is put where lorries drive to the docks', () => {
+  const wrong: string[] = [];
+  let n = 0;
+  for (const g of all) {
+    for (const it of g.items) {
+      if (it.arch.cat !== 'people' || Math.hypot(it.x - g.yard.x, it.z - g.yard.z) > spanOf(g.yard)) continue;
+      n++;
+      if (!clearOf(g.yard, it.x, it.z, 0.3)) wrong.push(`${it.arch.key} at ${it.x.toFixed(0)},${it.z.toFixed(0)}, ${g.yard.stands.length} docks, ${nameOf(g)}`);
+    }
+  }
+  expect(n).toBeGreaterThan(20);
+  expect(wrong).toEqual([]);
+});
+
 interface Coming {
   game: Game;
   g: Ground;
@@ -122,6 +136,25 @@ describe('one lorry', () => {
     expect(until(step, () => car.visit === null, 60)).toBe(true);
     expect(car.active).toBe(true);
     expect(car.line).toBe(v.out.line);
+  });
+
+  test('drives faster on the long way over a pier, but not in a bend or in reverse', { timeout: 120_000 }, () => {
+    const { car, v, step } = coming((g) => g.yard.stands.length === 4);
+    let fastest = 0;
+    let bend = 0;
+    let reverse = 0;
+    const watched = (): void => {
+      step();
+      if (v.phase !== 'in') return;
+      if (v.road.gear < 0) reverse = Math.max(reverse, car.v);
+      else if (v.road.straight > 0) fastest = Math.max(fastest, car.v);
+      else bend = Math.max(bend, car.v);
+    };
+    expect(until(watched, () => v.phase === 'stay', 60)).toBe(true);
+    expect(fastest).toBeGreaterThan(4);
+    expect(fastest).toBeLessThan(5.1);
+    expect(bend).toBeLessThan(3);
+    expect(reverse).toBeLessThan(1.8);
   });
 
   test('waits for somebody who comes the other way before it swings out into their lane', { timeout: 120_000 }, () => {

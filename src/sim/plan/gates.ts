@@ -14,7 +14,7 @@ import { TERMINAL } from './macro';
 import { ROADS, type Line } from './net';
 import { PIERS, PIER_DOCKS, STACKS, STACK_LANE, type Port } from './port';
 import { along, away, dist, inside, lengthOf, slice, type Pts } from './shape';
-import { STANDS, type Stand } from './stands';
+import { STANDS, clearOf, type Stand } from './stands';
 import { clearance, turning } from './streets';
 
 const ASPHALT = 0x6a6e79;
@@ -71,6 +71,11 @@ export function gates(l: Lot, port: Port): void {
   // Round the hall, which stands across the pier.
   pier(l, port, PIERS.fish, [PIERS.fish - 12, 27, PIERS.fish, 27, PIERS.fish, TIP]);
   ferry(l, port);
+  // The crews were there first. Nobody works where the lorries back into their docks.
+  for (let k = l.out.length; k-- > 0; ) {
+    const { arch, x, z } = l.out[k]!;
+    if (arch.cat === 'people' && l.yards.some((y) => !clearOf(y, x, z, 0.4))) l.out.splice(k, 1);
+  }
 }
 
 /** Is a lorry that comes out here back in its lane before the next junction begins? */

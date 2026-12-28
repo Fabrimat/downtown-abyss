@@ -99,6 +99,14 @@ export class Traveller implements Pose {
     return this.done ? 0 : d;
   }
 
+  /** Metres straight on from here, until it turns, changes gear or is there. */
+  get straight(): number {
+    const { way } = this;
+    let d = 0;
+    if (way) for (let { k } = this; way.pieces[k]?.curve === 0 && way.pieces[k]!.gear === this.gear; k++) d += k === this.k ? this.left : way.pieces[k]!.long;
+    return d;
+  }
+
   /** Drives some way. Stops where the gear changes, and returns the metres it has really driven. */
   step(by: number, body: Chassis): number {
     const { way } = this;

@@ -95,7 +95,7 @@ for (const s of SCENES) {
         const a = (window as never as { abyss: Hook }).abyss;
         const { game } = a;
         if (clock !== undefined) game.time = clock;
-        for (let k = 0; k < 1500; k++) {
+        for (let k = 0; k < 2600; k++) {
           a.advance(0.1, 1 / 30, false);
           [game.hunger, game.attention] = [90, 0];
           if (game.choice) game.choose(game.choice[0]!);
