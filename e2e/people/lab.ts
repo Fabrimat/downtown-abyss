@@ -9,15 +9,16 @@ import { TAU } from '../../src/core/math';
 import { hash, hash01 } from '../../src/core/rng';
 import { Game } from '../../src/sim/game';
 import type { Obj } from '../../src/sim/world';
+import type { Season } from '../../src/sim/seasons';
 import { Crowd, type Person } from '../../src/render/figures';
 import type { ClipName } from '../../src/render/gait';
 import { buildModel } from '../../src/render/geometry';
 import { DECAL, cityMaterial, decalMaterial, groundMaterial, shared } from '../../src/render/materials';
 import { LEVELS } from '../../src/render/quality';
 import { Decals, origin } from '../../src/render/stage';
-import type { Wear } from '../../src/render/tailor';
+import { DYE, type Wear } from '../../src/render/tailor';
 import { View } from '../../src/render/view';
-import { dress, dressApart, type Look } from '../../src/render/wardrobe';
+import { cap, dress, dressApart, type Cover, type Look, type Mane } from '../../src/render/wardrobe';
 import { ROLES, type Aid, type Role } from '../../src/sim/folk';
 
 const params = new URLSearchParams(location.search);
@@ -30,8 +31,8 @@ view.resize(canvas.clientWidth, canvas.clientHeight);
 
 const newGame = (seed: number, x?: number, z?: number, mass?: number): Game => {
   view.stage.clear();
-  const g = new Game({ seed, stage: view.stage, mode: 'sated', density: 1, ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
-  g.time = 30;
+  const g = new Game({ seed, stage: view.stage, mode: 'sated', density: 1, season: (params.get('season') as Season | null) ?? 'summer', ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+  g.time = Number(params.get('clock') ?? 30);
   view.reset(g);
   g.prepare();
   return g;
@@ -394,6 +395,184 @@ function levels(): { step(dt: number): void; draw(): void } {
   return s;
 }
 
+/** A mixed crowd, close enough to see faces and hair. In winter they dress for the cold. */
+function crowd(): Studio {
+  const s = new Studio();
+  const seen: Look[] = [];
+  const climate = params.get('season') === 'winter' ? 'cold' : 'mild';
+  for (let j = 0; j < 4; j++) {
+    for (let i = 0; i < 9; i++) {
+      const k = j * 9 + i;
+      const role = ROLES[hash(k, 5) % ROLES.length]!;
+      const look = dressApart(hash(k, 301), seen, role, k === 29 ? 'wheelchair' : 'none', climate);
+      seen.push(look);
+      s.add(look, (i - 4 + (j % 2) * 0.5) * 0.82, (j - 1.5) * 1.5, (hash01(k, 3) - 0.5) * 0.7, look.aid === 'wheelchair' ? still('roll') : still('stand', (['none', 'talk', 'none', 'folded', 'akimbo'] as const)[k % 5]));
+    }
+  }
+  s.look(0, 0.1, 1.0, 40, 0.42, 11);
+  for (let k = 0; k < 40; k++) s.step(1 / 30);
+  return s;
+}
+
+/** Somebody in plain clothes with nothing on or in their hands, to show one thing at a time. */
+function bare(seed: number, more: Partial<Look>): Look {
+  const look = dress(seed, 'casual', 'none', 'adult');
+  const dyes = [...look.dyes];
+  return { ...look, dyes, size: 1, girth: 1, wide: 1, head: 1.04, hair: 'crop', under: null, mane: 'crop', cover: null, face: null, skirt: null, load: null, gait: 'walk', ...more };
+}
+
+/** Puts a row of names under the figures. */
+function names(s: Studio, spots: readonly [string, number, number, number][]): void {
+  s.draw();
+  for (const [name, x, y, z] of spots) {
+    const v = new Vector3(x, y, z).project(s.camera);
+    const b = document.createElement('b');
+    b.textContent = name;
+    b.style.left = `${((v.x + 1) / 2) * canvas.clientWidth}px`;
+    b.style.top = `${((1 - v.y) / 2) * canvas.clientHeight}px`;
+    document.body.append(b);
+  }
+}
+
+/**
+ * Figures in rows like on steps, all seen from the same side. With rows closer than a person is
+ * tall, those in front hide all but head and shoulders of those behind.
+ */
+function grid(looks: readonly [string, Look][], columns: number, dx: number, dy: number, fov: number, yaw = 0.35, label = 1.05): Studio {
+  const s = new Studio();
+  const spots: [string, number, number, number][] = [];
+  const rows = Math.ceil(looks.length / columns);
+  looks.forEach(([name, look], i) => {
+    const row = Math.floor(i / columns);
+    const x = ((i % columns) - (columns - 1) / 2) * dx;
+    const y = (rows - 1 - row) * dy;
+    const z = (row - (rows - 1) / 2) * 0.7;
+    const p = s.add(look, x, z, yaw, still('stand'));
+    p.y = p.ground = y;
+    spots.push([name, x, y + label, z + 0.3]);
+  });
+  s.look(0, 0, ((rows - 1) * dy + 2.1) / 2, 60, 0.08, fov);
+  for (let k = 0; k < 20; k++) s.step(1 / 30);
+  names(s, spots);
+  return s;
+}
+
+/** One kind of hair, with or without something over it. Tight hair is mostly dark, as in the city. */
+function topped(i: number, mane: Mane | null, cover: Cover | null, hat: Wear['hair'] | null): Look {
+  const look = bare(i, { mane, cover });
+  cap(look, hat);
+  look.dyes[DYE.skin] = `skin${[1, 3, 5, 7, 2, 4, 6, 8, 0][i % 9]!}` as 'skin0';
+  look.dyes[DYE.hair] = mane && TIGHT.includes(mane) ? (['black', 'coffee', 'black', 'brown'] as const)[i % 4]! : (['black', 'brown', 'ginger', 'coffee', 'blond'] as const)[i % 5]!;
+  look.dyes[DYE.hat] = (['red', 'sea', 'mustard', 'lilac', 'cream'] as const)[i % 5]!;
+  look.dyes[DYE.skirt] = (['lilac', 'cream', 'sage', 'rose'] as const)[i % 4]!;
+  return look;
+}
+const TIGHT: readonly Mane[] = ['coils', 'afro', 'puffs', 'locs', 'braids', 'cornrows', 'plaits'];
+
+/** Every hair style and every covering, in every tone of skin in turn. */
+function hairSheet(): Studio {
+  const manes: Mane[] = ['crop', 'buzz', 'quiff', 'bob', 'long', 'tail', 'bun', 'curls', 'curlsLong', 'coils', 'afro', 'puffs', 'locs', 'braids', 'cornrows', 'plaits', 'crown'];
+  const looks: [string, Look][] = manes.map((mane, i) => [mane, topped(i, mane, null, null)]);
+  for (const [k, cover] of (['scarf', 'wrap', 'turban', 'kippah'] as const).entries()) looks.push([cover, topped(17 + k, 'crop', cover, null)]);
+  // `only=afro,locs` shows just those, from closer and from three sides.
+  const only = params.get('only')?.split(',');
+  if (!only) return grid(looks, 7, 0.86, 0.95, 6.3);
+  const some = looks.filter(([name]) => only.includes(name));
+  const s = new Studio();
+  some.forEach(([, look], i) => {
+    [0.05, 0.9, 2.6].forEach((yaw, row) => {
+      const p = s.add(look, (i - (some.length - 1) / 2) * 0.62, row * 0.6 - 0.6, yaw, still('stand'));
+      p.y = p.ground = (2 - row) * 0.72;
+    });
+  });
+  s.look(0, 0, 2.3, 60, 0.12, 2.9);
+  for (let k = 0; k < 20; k++) s.step(1 / 30);
+  return s;
+}
+
+/** Every kind of hair below every kind of hat. `yaw=2.6` shows them from behind. */
+function hats(): Studio {
+  const manes: (Mane | null)[] = ['crop', 'bob', 'long', 'tail', 'bun', 'curls', 'curlsLong', 'coils', 'afro', 'puffs', 'locs', 'braids', 'cornrows', 'plaits', null];
+  const rows: [Wear['hair'] | null, Cover | null][] = [['cap', null], ['beanie', null], ['helmet', null], ['peaked', null], ['bucket', null], ['straw', null], ['beret', null], [null, 'wrap'], [null, 'kippah']];
+  const some = params.get('rows')?.split(',').map(Number) ?? rows.map((_, i) => i);
+  const looks: [string, Look][] = some.flatMap((j) => manes.map((mane, i): [string, Look] => [`${mane ?? 'none'}`, topped(i + j, mane, rows[j]![1], rows[j]![0])]));
+  return grid(looks, manes.length, 0.62, 0.62, Number(params.get('fov') ?? 6), Number(params.get('yaw') ?? 0.5), 0.98);
+}
+
+/** What people in wheelchairs do. */
+function wheels(): Studio {
+  const list: [string, Role, ClipName, ClipName, Wear['item'] | null, number, number][] = [
+    ['by hand', 'casual', 'wheel', 'none', null, 1.3, 0.6],
+    ['sport', 'sport', 'wheel', 'none', null, 2.6, 0.6],
+    ['deliver', 'courier', 'roll', 'parcel', 'parcel', 1.3, 0.6],
+    ['talk', 'police', 'roll', 'talk', null, 1.2, 0.5],
+    ['listen', 'office', 'roll', 'chat', null, 1.2, 0.5],
+    ['pupil', 'pupil', 'wheel', 'wave', null, 1.1, 0.4],
+    ['dance', 'smart', 'jive', 'none', null, 0, 0.3],
+    ['fish', 'fisher', 'roll', 'cast', 'rod', 0, 0.5],
+    ['help', 'nurse', 'roll', 'lend', null, 0, 0.6],
+    ['film', 'tourist', 'roll', 'film', 'phone', 0, 0.4],
+    ['point', 'shopper', 'roll', 'point', null, 0, 0.4],
+    ['coffee', 'office', 'roll', 'sip', 'coffee', 1.2, 0.5],
+  ];
+  const wear = ['mini', 'knee', 'coat', 'tunic', 'jacket'] as const;
+  for (const skirt of wear) list.push([skirt, 'casual', 'wheel', 'none', null, 1.1, 0.7]);
+  const s = new Studio();
+  const spots: [string, number, number, number][] = [];
+  const seen: Look[] = [];
+  list.forEach(([name, role, clip, gesture, item, speed, yaw], i) => {
+    const x = ((i % 6) - 2.5) * 1.75;
+    const z = (Math.floor(i / 6) - 1) * 3.1;
+    const look = dressApart(hash(i, 19), seen, role, 'wheelchair');
+    const skirt = wear[i - 12];
+    if (skirt) look.skirt = skirt;
+    seen.push(look);
+    s.add(look, x, z, yaw, treadmill(speed, clip, gesture), item);
+    spots.push([name, x, 0, z + 0.9]);
+  });
+  s.look(0, 0.2, 0.6, 60, 0.42, 9.6);
+  for (let k = 0; k < 45; k++) s.step(1 / 30);
+  names(s, spots);
+  return s;
+}
+
+/** Every tone with several faces. */
+function faces(): Studio {
+  const looks: [string, Look][] = Array.from({ length: 27 }, (_, i) => {
+    const look = bare(i * 7 + 3, { features: hash(i, 9) >>> 16, face: i % 9 === 4 ? 'glasses' : i % 9 === 6 ? 'beard' : null, hair: (['buzz', 'crop', 'bun'] as const)[Math.floor(i / 9)]! });
+    look.dyes[DYE.skin] = `skin${i % 9}` as 'skin0';
+    look.dyes[DYE.hair] = i % 9 > 4 ? 'black' : i % 9 > 2 ? 'brown' : 'chestnut';
+    return [`${i % 9}`, look];
+  });
+  return grid(looks, 9, 0.55, 0.62, 2.6, 0.15);
+}
+
+/** Builds, ages, aids and long clothes. */
+function shapes(): Studio {
+  const list: [string, Partial<Look>][] = [
+    ['slim', { girth: 0.9, wide: 0.9 }],
+    ['middling', {}],
+    ['broad', { girth: 1.3, wide: 1.05 }],
+    ['broad shoulders', { wide: 1.1 }],
+    ['tall', { size: 1.06 }],
+    ['short', { size: 0.9 }],
+    ['child', { size: 0.7, head: 1.3, wide: 0.94 }],
+    ['old', { size: 0.92, hair: 'crown' }],
+    ['robe', { skirt: 'long' }],
+    ['long shirt', { skirt: 'tunic' }],
+    ['dress', { skirt: 'knee' }],
+    ['coat', { skirt: 'coat' }],
+  ];
+  const looks: [string, Look][] = list.map(([name, more], i) => {
+    const look = bare(i + 40, more);
+    look.dyes[DYE.skin] = `skin${(i * 4) % 9}` as 'skin0';
+    look.dyes[DYE.skirt] = look.dyes[DYE.top]!;
+    return [name, look];
+  });
+  for (const [i, aid] of (['wheelchair', 'stick', 'pram', 'dog'] as const).entries()) looks.push([aid, dress(i + 70, 'casual', aid)]);
+  return grid(looks, 8, 1.35, 2.4, 9, 0.6, -0.15);
+}
+
 /** The city itself. `crowd` puts more people into the streets than usual. */
 class City {
   readonly game: Game;
@@ -494,6 +673,12 @@ const build: Record<string, () => Scene> = {
   square,
   phases,
   levels,
+  crowd,
+  hair: hairSheet,
+  hats,
+  wheels,
+  faces,
+  shapes,
   game: () => {
     const at = params.get('at')?.split(',').map(Number);
     const c = new City(Number(params.get('seed') ?? 7), at ? [at[0]!, at[1]!] : null, Number(params.get('crowd') ?? 60));

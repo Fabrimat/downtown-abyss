@@ -1,6 +1,7 @@
 /** Puts things into the city: something that only stands there, or somebody who goes on by themselves. */
 import { ARCH, AFLOAT, type ArchKey } from '../sim/archetypes';
 import type { Boat } from '../sim/boats';
+import { KINDS } from '../sim/fleet';
 import { cast } from '../sim/folk';
 import type { Game } from '../sim/game';
 import type { People, Walker } from '../sim/people';
@@ -13,7 +14,8 @@ import { mark } from './session';
 
 /** Who can be sent on their way, by what they need. */
 export const GOING = {
-  road: ['car', 'sedan', 'taxi', 'van', 'truck', 'bus', 'foodtruck'],
+  // A caravan has no engine.
+  road: KINDS.filter((k) => k !== 'caravan'),
   walk: ['person', 'worker', 'gazer', 'jogger'],
   rail: ['passenger', 'freight', 'gravy'],
   water: ['rowboat', 'pedalo', 'sailboat', 'boat', 'tug', 'trawler', 'barge', 'ferry', 'freighter', 'dolphin', 'whale'],
