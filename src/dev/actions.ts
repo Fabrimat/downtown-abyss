@@ -52,7 +52,7 @@ export const THREATS = {
 } as const;
 export type Threat = keyof typeof THREATS;
 
-export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', meteor: 'Something falls from the sky', gold: 'The golden train', storm: 'Thunderstorm' } as const;
+export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose', launch: 'Countdown', mall: 'Shopping centre gives way', meteor: 'Something falls from the sky', gold: 'The golden train', storm: 'Thunderstorm', office: 'The Department loses a building' } as const;
 export type Event = keyof typeof EVENTS;
 
 export class Actions {
@@ -155,6 +155,13 @@ export class Actions {
     if (e === 'wheel') return g.funfair.release();
     if (e === 'launch') return g.launch.press();
     if (e === 'mall') return g.shopping.collapse();
+    if (e === 'office') {
+      for (const o of g.department.targets()) {
+        g.world.destroy(o);
+        return true;
+      }
+      return false;
+    }
     if (e === 'meteor' || e === 'gold' || e === 'storm') return g.occasions.start(e, g.hole);
     return e === 'party' ? inside(g).game.party() : inside(g).game.gravy();
   }

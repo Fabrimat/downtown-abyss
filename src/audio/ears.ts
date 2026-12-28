@@ -57,6 +57,8 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   funfair: [0.4, 0, 0],
   launch: [0.1, 0.7, 0.5],
   mall: [0.2, 0, 0],
+  bureau: [0.2, 0, 0.05],
+  branch: [0.3, 0, 0.1],
 };
 
 /** Seconds between two looks at the city. */

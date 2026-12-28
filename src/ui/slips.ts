@@ -120,7 +120,7 @@ export function verdictSlip(g: Game, on: Run, end: Run): HTMLElement {
       fact(PERMIT_ICON['days']!, t('over.reached'), t('over.reached_day', { n: g.day })),
       fact(PERMIT_ICON['size']!, t('over.widest'), metres(g.hole.r)),
     ),
-    el('div', 'ways', button(t('verdict.on'), on, { kind: 'main', note: t(g.rules.hunger ? 'verdict.on_note' : 'verdict.on_sated') }), button(t('verdict.end'), end, { note: t('verdict.end_note') })),
+    el('div', 'go', button(t('verdict.on'), on, { kind: 'main', note: t(g.rules.hunger ? 'verdict.on_note' : 'verdict.on_sated') }), button(t('verdict.end'), end, { note: t('verdict.end_note') })),
   );
 }
 

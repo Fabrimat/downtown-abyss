@@ -34,6 +34,7 @@ import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummar
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
+import { BUILDINGS } from './sim/department';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';

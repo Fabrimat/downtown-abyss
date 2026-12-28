@@ -23,8 +23,9 @@ export const FILED = 40;
  * Goes up when the same city name starts to build a different city. 29: places that a city has only
  * one of, or a few far apart: a dam with a gorge between a road and a lake, an amusement park,
  * a launch site and a large shopping centre, and the brown signs on the roads that lead there.
+ * 40: the Department has three branch offices and its headquarters in every city.
  */
-export const WORLD = 29;
+export const WORLD = 40;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
