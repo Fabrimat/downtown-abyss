@@ -14,8 +14,13 @@ export const EATERY_NAMES = 3;
 
 const IS: ReadonlySet<ArchKey> = new Set<ArchKey>(KITCHENS);
 
+export interface Sign {
+  kitchen: Kitchen;
+  name: number;
+}
+
 /** The name over the door, always the same for the same place. Null for anything that is not a restaurant. */
-export function signOf(key: ArchKey, x: number, z: number): { kitchen: Kitchen; name: number } | null {
+export function signOf(key: ArchKey, x: number, z: number): Sign | null {
   return IS.has(key) ? { kitchen: key as Kitchen, name: hash(Math.round(x), Math.round(z), 90) % EATERY_NAMES } : null;
 }
 

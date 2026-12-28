@@ -4,7 +4,7 @@ import type { Words } from './index';
 export const it: Words = {
   title: {
     pitch: 'Sei una buca molto giovane sotto una città molto grande. Mangiala, una via alla volta.',
-    news: '*Nuove strade.* Binari del tram, piste ciclabili e corsie degli autobus. I nomi di città che hai già usato ora danno una città diversa. Una partita lasciata a metà è finita, con il suo punteggio nei record. I tuoi record restano agli atti.',
+    news: '*Nuovi posti.* Tram, piste ciclabili, ristoranti, campeggi, edifici pubblici e borghi. I nomi di città che hai già usato ora danno una città diversa. Una partita lasciata a metà è finita, con il suo punteggio nei record. I tuoi record restano agli atti.',
     news_close: 'Chiudi',
     stamps: { one: '*{n} timbro per le partite passate.* Vedi Permessi.', other: '*{n} timbri per le partite passate.* Vedi Permessi.' },
     start: 'Apri i lavori',
