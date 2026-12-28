@@ -101,7 +101,8 @@ for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['p
       if (where === 'mutations' || where === 'permits') await page.locator('.card').first().click();
       await see(where);
       if (where === 'settings') {
-        await page.getByRole('radiogroup', { name: lang === 'it' ? (italian.settings.theme as string) : t('settings.theme') }).scrollIntoViewIfNeeded({ timeout: 20_000 });
+        // Not scrollIntoViewIfNeeded: that waits for pictures, and large ones take long without a graphics card.
+        await page.getByRole('radiogroup', { name: lang === 'it' ? (italian.settings.theme as string) : t('settings.theme') }).evaluate((e) => e.scrollIntoView({ block: 'center' }));
         await see('settings-theme');
       }
       await page.keyboard.press('Escape');
