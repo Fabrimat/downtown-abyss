@@ -225,7 +225,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Lost paperwork | Department | Common | A square meal takes a stamp off your file, every 60 / 35 seconds | | A pile of forms | Mixed districts | |
 | Offshore account | Department | Unusual | On water your file loses a stamp every 18 / 10 seconds | You have to stay out there | A small island with a briefcase | Coast and lakes, from one stamp | |
 | Long lunch | Chain | Common | A chain that runs out loses one kind every 1.5 / 2.5 seconds | | An alarm clock | Thin suburbs, long ways | People person |
-| Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Third eye |
+| Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Sudden craving |
 | Grand finale | Chain | Unusual | When a chain of 4 / 3 kinds or more ends, what stands around falls in | | Three rockets | Dense districts | |
 | Hot metabolism | Risk | Unusual | You grow 25 / 45% more | Hungry a tenth faster, not without hunger | Flames | Early | |
 | Gluttony | Risk | Unusual | Gulp reaches 60 / 110% further | Costs 6 fullness instead of 3, not without hunger | A burger | Rich districts | |
@@ -237,7 +237,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Rumbling tummy | Oddity | Common | A tremor every 9 / 5 seconds shakes nearby food loose | | Two leaning houses | Dense streets | Undermining |
 | Painted hole | Oddity | Unusual | Gulp paints a hole for 5 / 8 seconds. The Department aims at it, and every load it wastes there gives 9 fullness | A lid on the painting is no helicopter to drag down | A tin of paint, and the painting | From one stamp | |
 | Hiccups | Oddity | Common | Every 8 / 5 seconds a free small gulp | And a jump to one side | Bubbles | Open places | |
-| Third eye | Oddity | Rare | It stares at one thing nearby, which counts 2.5 / 4 times | It picks, not you | An eye that looks at its choice, and a mark there | Everywhere | Dish of the day |
+| Sudden craving | Oddity | Rare | One thing nearby counts 2.5 / 4 times, another one every 16 seconds | It picks, not you | A tag with the factor over it, a ring on the ground, an arrow when it is out of sight, and an eye on the rim | Everywhere | Dish of the day |
 
 Evolved. These have one level and always need both halves.
 
@@ -252,7 +252,7 @@ Evolved. These have one level and always need both halves.
 | Fault line | Undermining, Rumbling tummy | Every tremor makes the buildings around you 25% easier to swallow | Ground that is split in two |
 | Own goal | Acid lining, Bad breath | Cement that fizzes away lands on a mixer and sends it home | A football |
 | Fishing licence | Rubber lip, Sticky tongue | A lid that bounces off leaves its helicopter on your hook | A fish |
-| Restaurant critic | Third eye, Dish of the day | The eye finds the dish of the day, and swallowing that takes a stamp off your file | A star with ribbons |
+| Restaurant critic | Sudden craving, Dish of the day | The mark always finds the dish of the day, and swallowing that takes a stamp off your file | A star with ribbons |
 | Kraken | Sea legs, Seafood platter | On water gulp reaches twice as far on every side | Eight arms around the rim |
 
 ### Keeping them in line

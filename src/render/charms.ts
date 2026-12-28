@@ -3,8 +3,7 @@
  * the rim: a charm standing around it, or a part that goes all the way round or points where
  * the hole is going. Whatever is worn is merged into two meshes, however much it is.
  *
- * All of this is off unless the settings say otherwise. Only the third eye is always there, because the
- * player has to see what it looks at.
+ * All of this is off unless the settings say otherwise.
  */
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, SphereGeometry, type Material } from 'three';
 import { TAU, clamp, damp } from '../core/math';
@@ -219,6 +218,9 @@ function upFront<T extends Material>(m: T, front = true): T {
 /** Charms are drawn larger while there are few of them. */
 const CHARM_SIZE = 1.75;
 const CHARM_AT = 1.62;
+/** The eye of the craving, behind the hole. */
+const EYE_AT = -1.2;
+const SHAFT = 0x6e3b4e;
 
 export class Charms {
   /** Moves and grows with the hole. */
@@ -269,8 +271,8 @@ export class Charms {
       parts.push({ g, x: 0, z: 0, s: 1 });
     }
     // The first one stands at the back, where it is seen best, and the others on both sides of it.
-    // A third eye takes that place for itself.
-    const eye = level.eye > 0;
+    // The eye of the craving takes that place for itself.
+    const eye = full && level.eye > 0;
     const n = parts.length - 1 + (eye ? 1 : 0);
     const apart = Math.min(0.48, TAU / Math.max(1, n));
     parts.slice(1).forEach((p, i) => {
@@ -282,7 +284,8 @@ export class Charms {
     });
     if (full && level.crowd) for (const s of [-1, 1]) round.ball(s * 0.24, 0.12, 1.08, 0.28, 0.13, 0.12, 0x4a3428).ball(s * 0.52, 0.2, 1.08, 0.13, 0.08, 0.08, 0x4a3428).ball(s * 0.62, 0.3, 1.08, 0.07, 0.07, 0.06, 0x4a3428);
     if (full && level.tongue) round.box(0.3, -0.02, 1.15, 0.36, 0.05, 0.62, PINK).ball(0.3, 0.005, 1.46, 0.18, 0.05, 0.16, PINK).box(0.3, 0.03, 1.12, 0.03, 0.012, 0.5, 0xd85f80);
-    if (eye) round.cyl(0, 0, -1.5, 0.07, 0.05, 0.2, 8, 0x6e3b4e).ball(0, 0.36, -1.5, 0.2, 0.19, 0.17, BONE);
+    // It grows out of the rim, with a lid in the colour of the shaft.
+    if (eye) round.cyl(0, -0.03, EYE_AT, 0.24, 0.13, 0.22, 10, SHAFT).ball(0, 0.36, EYE_AT, 0.24, 0.23, 0.22, BONE).ball(0, 0.44, EYE_AT - 0.05, 0.26, 0.19, 0.21, SHAFT);
     for (const [mesh, geo] of [
       [this.rim, merge(parts)],
       [this.ahead, merge([{ g: front, x: 0, z: 0, s: 1 }])],
@@ -315,7 +318,8 @@ export class Charms {
       const dx = g ? g.x - hole.x : organs.dx;
       const dz = g ? g.z - hole.z + hole.r * 1.5 : organs.dz;
       const d = Math.hypot(dx, dz) || 1;
-      this.pupil.position.set((dx / d) * 0.1, (0.4 - clamp(dz / d, -1, 1) * 0.07) * pop, -1.5 + 0.13);
+      // On the front of the ball, far enough to the side to be read as a direction.
+      this.pupil.position.set((dx / d) * 0.15, (0.33 - clamp(dz / d, -1, 1) * 0.08) * pop, EYE_AT + 0.17);
     }
   }
 }
