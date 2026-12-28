@@ -747,13 +747,13 @@ vec3 glowOut = vec3(0.);
   float broad = vnoise(p * .13);
   vec3 c = diffuseColor.rgb;
   // The grass of a stadium is like any other, but somebody clears it.
-  bool kept = k == 10;
+  bool kept = k == 9;
   if (kept) k = 2;
   // How well snow lies on this kind of ground: well on grass, badly where people and cars go.
-  float lies = k == 2 ? 1.05 : k == 5 ? .62 : k == 3 ? .1 : k == 0 || k == 9 ? 0. : .75;
+  float lies = k == 2 ? 1.05 : k == 5 ? .62 : k == 3 ? .1 : k == 0 || k == 10 ? 0. : .75;
   if (kept) lies = 0.;
   float high = vWPos.y;
-  if (k == 9) {
+  if (k == 10) {
     // Heaps of slush along the kerbs. Without snow there is nothing here.
     float n = vnoise(p * 1.1) * .6 + vnoise(p * 3.7) * .4;
     float heap = vTake * 1.15 * snowAt(vWPos) - n * .72;

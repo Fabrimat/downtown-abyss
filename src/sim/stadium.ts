@@ -454,7 +454,7 @@ export class Match {
     else if ((this.next -= dt) <= 0) {
       // Somebody in the stands had it, and throws it back in: away from the hole.
       const s = hb > 0 ? -1 : 1;
-      this.serve(q, clamp(-ha, -12, 12), s * (GRASS[1] + 3.6), 4.4);
+      this.serve(q, clamp(ha > 0 ? ha - 18 : ha + 18, -18, 18), s * (GRASS[1] + 3.6), 4.4);
       this.vb = -s * 9;
       this.vh = 5.5;
     }

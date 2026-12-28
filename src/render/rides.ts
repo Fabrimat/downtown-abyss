@@ -54,7 +54,7 @@ const f = (n: number): string => (Number.isInteger(n) ? `${n}.` : String(n));
  * alike, and nothing outside. For pixel shaders, which multiply their colour with 1 + FLOODED times this.
  */
 export const FLOOD = /* glsl */ `
-#define FLOODED 1.5
+#define FLOODED vec3(2.5, 2.15, 1.55)
 uniform vec4 uFlood;
 float floodAt(vec2 p){
   float strong = length(uFlood.zw), lit = 0.;

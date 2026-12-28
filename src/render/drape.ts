@@ -12,7 +12,7 @@ import { NODE, NODES, type Terrain } from '../sim/terrain';
 
 /** Slush lies over the ends of the zebra stripes. Its kind comes after those of `SURFACE`. */
 const SLUSH_LAYER = 5.5;
-export const SLUSH = 9;
+export const SLUSH = 10;
 /**
  * Metres between two layers. This is only what is seen from very near: further away it is far
  * less than the depth buffer can tell apart, and the order comes from `LAYERED` in materials.ts.
