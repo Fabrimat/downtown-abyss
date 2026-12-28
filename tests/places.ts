@@ -50,6 +50,12 @@ export function clear(game: Game): void {
     game.traffic.release(c);
     game.world.destroy(c.obj);
   }
+  for (const c of game.cycles.list) {
+    if (!c.active) continue;
+    game.traffic.saddles.vanish(c.obj);
+    c.active = false;
+    game.world.destroy(c.obj);
+  }
 }
 
 export type Moving = 'people' | 'traffic' | 'trains';
