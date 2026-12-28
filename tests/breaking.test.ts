@@ -5,7 +5,7 @@ import type { Breaking } from '../src/render/breaking';
 import { buildModel, type Parts } from '../src/render/geometry';
 import { JOINTS } from '../src/render/joints';
 import { LEVELS } from '../src/render/quality';
-import { saw } from '../src/render/saw';
+import { saw, sawing } from '../src/render/saw';
 import { CityStage } from '../src/render/stage';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Game, NO_HOOKS } from '../src/sim/game';
@@ -90,6 +90,8 @@ class Table {
   put(key: ArchKey, turn = 0.4, tint = 0xffffff): Obj {
     const { world, hole } = this.game;
     const o = world.spawn(ARCH[key], hole.x, hole.z, turn, 1, 1, 1, tint, State.Still);
+    // Somebody has been in its street for a while.
+    if (this.breaking.each >= 2 && ARCH[key].need >= hole.r * 0.2) for (let k = 0; k < 4000 && !this.breaking.ready(key); k++) this.breaking.update(0, [], { x: 0, z: 0, r: ARCH[key].need, vx: 0, vz: 0 });
     expect(this.game.claim(o, 0, 0)).toBe(true);
     return o;
   }
@@ -112,6 +114,13 @@ if (process.env['REPORT'])
     const model = buildModel(key).geometry;
     const began = performance.now();
     saw(model, JOINTS[key]!);
+    // The best of five, for the machine does other things as well.
+    const long = Array.from({ length: 5 }, () => {
+      let [longest, last] = [0, performance.now()];
+      for (const steps = sawing(model, JOINTS[key]!); !steps.next().done; last = performance.now()) longest = Math.max(longest, performance.now() - last);
+      return longest;
+    });
+    console.log(`${key} longest step ${Math.min(...long).toFixed(2)}`);
     console.log(`${key} cut in ${(performance.now() - began).toFixed(1)} ms`);
     const { geometry, triangles } = buildModel(key);
     console.log(key, triangles, '=', saw(geometry, JOINTS[key]!).map((p) => `${p.half.map((h) => (2 * h).toFixed(1)).join('x')}${p.kits.length > 0 ? ` kits ${p.kits.join()}` : ''} ${p.triangles}`).join(' | '));
@@ -261,6 +270,76 @@ describe('in the hole', () => {
     expect(breaking.ready('refuse')).toBe(true);
     // Nor is anything prepared that is not there.
     expect(breaking.ready('steamer')).toBe(false);
+  });
+
+  test('they come apart in sight, move away from each other, and can be seen for a while', () => {
+    const cracks: number[] = [];
+    shared.breaking.crack = (_x, y) => void cracks.push(y);
+    for (const key of ['busstop', 'tourer', 'truck'] as const) {
+      const r = (ARCH[key].need * 1.3) / 0.85;
+      const table = new Table(r, 1);
+      table.put(key);
+      cracks.length = 0;
+      let [first, seen, wide] = [NaN, 0, 0];
+      table.step(4, () => {
+        const parts = table.breaking.places();
+        if (parts.length === 0) return;
+        if (Number.isNaN(first)) first = Math.max(...parts.map(([, y]) => y));
+        // Down to here one can look into the hole from above.
+        if (parts.some(([, y]) => y > -r)) seen += DT;
+        const at = parts.map(([, y]) => y);
+        if (Math.max(...at) > -r) wide = Math.max(wide, Math.max(...at) - Math.min(...at));
+      });
+      console.info(`${key}: the crack is ${first.toFixed(1)} m high, parts in sight for ${seen.toFixed(2)} s, up to ${wide.toFixed(1)} m between them, in a hole of ${r.toFixed(1)} m`);
+      expect(first, key).toBeGreaterThan(0.3);
+      expect(seen, key).toBeGreaterThan(0.6);
+      expect(wide, key).toBeGreaterThan(r * 0.6);
+      expect(cracks.length, key).toBe(table.most - 1);
+      expect(Math.max(...cracks), key).toBeGreaterThan(0.3);
+    }
+    shared.breaking.crack = () => undefined;
+  });
+
+  test('what the hole loses again is whole again', () => {
+    const table = new Table(4, 2);
+    const { game, breaking } = table;
+    const o = table.put('truck');
+    for (let k = 0; k < 60 && breaking.count === 0; k++) table.step(DT);
+    expect(breaking.count).toBeGreaterThan(1);
+    expect(o.slot).toBe(-1);
+    // Thrown away from under it.
+    game.hole.x += 40;
+    table.step(DT * 2);
+    expect(breaking.count).toBe(0);
+    expect(o.slot).toBeGreaterThanOrEqual(0);
+    expect(o.shadowSlot).toBeGreaterThanOrEqual(0);
+    expect(table.bites).toEqual([]);
+    game.hole.x -= 40;
+    table.step(5);
+    expect(table.bites.map((b) => b.key)).toEqual(['truck']);
+    expect(o.state).toBe(State.Gone);
+  });
+
+  test('nobody waits for the saw: the first of its kind falls whole when it comes too early', () => {
+    const table = new Table(4, 2);
+    const { game, breaking } = table;
+    const fall = (): void => {
+      const o = game.world.spawn(ARCH.mixer, game.hole.x, game.hole.z, 0.4, 1, 1, 1, 0xffffff, State.Still);
+      expect(game.claim(o, 0, 0)).toBe(true);
+      table.most = 0;
+    };
+    expect(breaking.ready('mixer')).toBe(false);
+    fall();
+    // A slow picture, and it is half gone.
+    const body = game.bodies.list.find((b) => b.active)!;
+    while (body.py > 0) game.bodies.step(DT, game.hole, 1);
+    table.step(3);
+    expect(table.most).toBe(0);
+    expect(breaking.ready('mixer')).toBe(true);
+    fall();
+    table.step(3);
+    expect(table.most).toBeGreaterThan(1);
+    expect(table.bites.length).toBe(2);
   });
 
   test('a new run begins without them', () => {

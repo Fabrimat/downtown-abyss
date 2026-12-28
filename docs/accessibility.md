@@ -30,7 +30,7 @@ Everything is in *Settings*, under *Accessibility*. What the device already asks
 - *Game speed* from 100 down to 50 percent.
 - *Between Meals* is a mode without hunger.
 - The run pauses when its window goes to the background. News on the title stays until it is put away.
-- Less motion: no shaking and no bobbing, papers are there at once, and large things that fall in come apart into two parts at most, which hardly spin.
+- Less motion: no shaking and no bobbing, papers are there at once, and large things that fall in come apart into two parts at most, which hardly spin, without dust.
 - Nothing is meant to flash: the light of a siege turns about once in four seconds, and the hazard lights of a crashed car go on and off 1.25 times a second. Three times a second is the limit.
 
 ## What does not work

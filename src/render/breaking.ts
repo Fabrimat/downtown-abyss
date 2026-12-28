@@ -1,10 +1,11 @@
 /**
  * Large things come apart on their way down. All of it is only for the eye: for the rest of the game the thing is still
- * one body that falls, is counted once and is gone, see sim/bodies.ts. Here it is taken off the stage once it cannot get
- * out of the hole any more, and its parts are drawn in its place. They never touch anything outside.
+ * one body that falls, is counted once and is gone, see sim/bodies.ts. Here it is taken off the stage while it tips over
+ * the rim, and its parts are drawn in its place. They never touch anything outside. Should the hole lose it after all,
+ * which can only happen above the ground, it is whole again.
  */
 import type { Group, Material } from 'three';
-import { TAU, clamp, damp } from '../core/math';
+import { TAU, damp } from '../core/math';
 import { ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
 import { MAX_BODIES, type Body, type HoleShape } from '../sim/bodies';
 import { Obj, State } from '../sim/world';
@@ -12,6 +13,12 @@ import { JOINTS } from './joints';
 import { sawing, type Piece } from './saw';
 import { Pool, type CityStage } from './stage';
 
+/** Seconds from the edge of the hole to the crack: by then it has begun to tip, and the rim is about to give way. */
+const TIPS = 0.12;
+/** At first the parts hang in the air, or they would be gone before anybody has seen them: seconds, more for the upper ones, and what is left of their weight. */
+const HANG = { least: 0.16, more: 0.24, weight: 0.38 };
+/** Turns of a part, in radians per second: at least, and more by chance. */
+const SPIN = { least: 1.8, more: 1.8 };
 /** Smaller than this share of the hole nobody would see it. */
 const VISIBLE = 0.2;
 /** Most seconds that a part is there, whatever happens to it. */
@@ -45,8 +52,17 @@ class Shard {
   reach = 0;
   toX = 0;
   toZ = 0;
+  /** The speed of the hole, which it follows. Its own speed comes on top. */
+  hx = 0;
+  hz = 0;
+  /** Seconds in which it hangs in the air. */
+  hang = 0;
+  /** What it was a part of. */
+  of!: Obj;
   /** From the middle of the hole. */
   far = 0;
+  /** Where it goes, seen from the middle of the whole thing. */
+  angle = 0;
 }
 
 interface Part {
@@ -61,6 +77,8 @@ export class Breaking {
   most = 0;
   each = 0;
   calm = false;
+  /** Something cracks here, that many metres above the ground at this place. */
+  crack: (x: number, y: number, z: number, size: number) => void = () => undefined;
   private readonly shards: Shard[] = [];
   private readonly free: Shard[] = [];
   /** Models that have been taken apart: by their kind and the number of parts. */
@@ -68,8 +86,12 @@ export class Breaking {
   /** The one that is being taken apart in advance, and the kind that was looked at last. */
   private work: { key: string; arch: Archetype; steps: Generator<undefined, Piece[]> } | null = null;
   private look = 0;
+  /** This one has just gone down whole, because it was not ready. */
+  private missed: Archetype | null = null;
   /** For each body of the solver: how old it was when it was looked at. A younger one is another one. */
   private readonly asked = new Float32Array(MAX_BODIES).fill(-1);
+  /** What came apart, as long as it may still get out. */
+  private readonly whole: (Obj | null)[] = new Array<Obj | null>(MAX_BODIES).fill(null);
   private readonly offset: [number, number, number] = [0, 0, 0];
   /** What trees wear at the moment. */
   private readonly dress = { bare: true, leaves: true };
@@ -106,11 +128,18 @@ export class Breaking {
     for (let k = 0; k < n; k++) for (let i = this.shards.length - 1; i >= 0; i--) this.fall(this.shards[i]!, Math.min(STEP, dt / n), hole, i);
     for (let i = 0; i < bodies.length; i++) {
       const b = bodies[i]!;
+      const o = this.whole[i];
+      if (o) {
+        const lost = !b.active || b.obj !== o || b.caught < 0;
+        if (lost || b.eaten) this.whole[i] = null;
+        if (lost && o.state !== State.Gone && o.slot < 0) this.mend(o);
+      }
       if (!b.active || b.age < this.asked[i]!) this.asked[i] = -1;
-      // Above the ground the hole may still lose it.
-      if (!b.active || this.asked[i]! >= 0 || b.home || b.caught < 0 || b.py > 0) continue;
+      if (!b.active || this.asked[i]! >= 0 || b.home || b.caught < TIPS) continue;
+      if (this.open(b, hole)) this.whole[i] = b.obj;
+      // Once its middle is below the ground it is too late.
+      else if (b.py > 0) continue;
       this.asked[i] = b.age;
-      this.open(b, hole);
     }
     const lift = this.stage.land.surface(hole.x, hole.z);
     for (const s of this.shards) this.place(s, lift);
@@ -118,30 +147,38 @@ export class Breaking {
   }
 
   /** Takes a thing apart if it is one that breaks, large enough, and there is room for all of its parts. */
-  private open(b: Body, hole: HoleShape): void {
+  private open(b: Body, hole: HoleShape): boolean {
     const o = b.obj;
-    if (o.slot < 0 || o.need < hole.r * VISIBLE || !(o.arch.key in JOINTS)) return;
+    if (o.slot < 0 || o.need < hole.r * VISIBLE || !(o.arch.key in JOINTS)) return false;
     const each = this.pieces;
     // Nothing is taken apart that has no room: it falls as a whole.
-    if (each < 2 || this.most - this.shards.length < 2) return;
-    const parts = this.parts(o.arch, each);
+    if (each < 2 || this.most - this.shards.length < 2) return false;
+    // Nor is anybody kept waiting for the saw.
+    const parts = this.shelf.get(this.name(o.arch, each));
+    if (!parts) {
+      this.missed = o.arch;
+      return false;
+    }
     const carried = o.tint & 7;
     let n = 0;
     for (const { piece } of parts) if (piece.kits.length === 0 || piece.kits.includes(carried)) n++;
-    if (n < 2 || n > this.most - this.shards.length) return;
+    if (n < 2 || n > this.most - this.shards.length) return false;
 
     const { stage } = this;
     const lift = stage.land.surface(hole.x, hole.z);
     const bed = stage.pose(o);
     const { qx, qy, qz, qw } = bed;
     const up = stage.base(o) - lift;
-    const push = (this.calm ? CALM.push : 1) * (0.7 + hole.r * 0.28);
     const turn = this.calm ? CALM.push : 1;
+    const push = turn * (1.6 + hole.r * 0.5);
+    const first = this.shards.length;
     for (const { piece, pool } of parts) {
       if (piece.kits.length > 0 && !piece.kits.includes(carried)) continue;
       const s = this.free.pop() ?? new Shard();
       s.piece = piece;
       s.pool = pool;
+      s.of = o;
+      pool.land = stage.land;
       pool.wear(this.dress.bare, this.dress.leaves);
       s.age = 0;
       const c = s.obj;
@@ -156,23 +193,55 @@ export class Breaking {
       const [hx, hy, hz] = [piece.half[0] * o.sx, piece.half[1] * o.sy, piece.half[2] * o.sz];
       s.reach = Math.hypot(hx, hy, hz);
       s.size = (hx + hy + hz) / 3;
-      // Away from the middle of the whole thing, and with the speed that it had at this end.
+      // With the speed that the whole one had at this end.
       const [dx, dy, dz] = [s.px - b.px, s.py - b.py, s.pz - b.pz];
-      const d = Math.max(0.3, Math.hypot(dx, dy, dz));
-      s.vx = b.vx + b.wy * dz - b.wz * dy + (dx / d) * push;
-      s.vy = b.vy + b.wz * dx - b.wx * dz + (dy / d) * push + push * 0.5;
-      s.vz = b.vz + b.wx * dy - b.wy * dx + (dz / d) * push;
-      const spin = (): number => (Math.random() - 0.5) * 3.4 * turn;
-      [s.wx, s.wy, s.wz] = [b.wx * turn + spin(), b.wy * turn + spin() * 0.6, b.wz * turn + spin()];
-      const flat = Math.hypot(dx, dz);
-      const a = flat > 0.2 ? Math.atan2(dz, dx) : Math.random() * TAU;
-      const aside = Math.max(0, hole.r * 0.8 - s.size * 1.2) * clamp(flat / hole.r + 0.25, 0, 0.8);
-      [s.toX, s.toZ] = [Math.cos(a) * aside, Math.sin(a) * aside];
+      [s.hx, s.hz] = [hole.vx, hole.vz];
+      s.vx = b.vx + b.wy * dz - b.wz * dy - hole.vx;
+      s.vy = (b.vy + b.wz * dx - b.wx * dz) * 0.5;
+      s.vz = b.vz + b.wx * dy - b.wy * dx - hole.vz;
+      s.angle = Math.hypot(dx, dz) > 0.2 ? Math.atan2(dz, dx) : Math.random() * TAU;
       this.shards.push(s);
       pool.add(c);
     }
+    this.scatter(this.shards.slice(first), b, hole.r, push, turn, lift);
     // From here on nobody sees the whole one. It falls on, and is counted when its time has come.
     stage.removed(o);
+    return true;
+  }
+
+  /** Each part gets a way of its own: another side of the hole, another height, another turn. */
+  private scatter(parts: Shard[], b: Body, r: number, push: number, turn: number, lift: number): void {
+    const n = parts.length;
+    // The upper ones stay in the air for longer.
+    parts.sort((s, t) => s.py - t.py).forEach((s, k) => {
+      const high = k / (n - 1);
+      s.hang = HANG.least + HANG.more * high;
+      s.vy += push * (0.2 + high);
+      const spin = turn * (SPIN.least + Math.random() * SPIN.more) * (k % 2 ? 1 : -1);
+      const [a, up] = [Math.random() * TAU, Math.random() - 0.5];
+      const flat = Math.sqrt(1 - up * up);
+      [s.wx, s.wy, s.wz] = [b.wx * turn * 0.5 + Math.cos(a) * flat * spin, b.wy * turn * 0.5 + up * spin, b.wz * turn * 0.5 + Math.sin(a) * flat * spin];
+      // Where it was held.
+      if (k === 0 || this.calm) return;
+      const [x, z] = [(s.px + b.px) / 2, (s.pz + b.pz) / 2];
+      this.crack(x, (s.py + b.py) / 2 + lift - this.stage.land.surface(x, z), z, s.reach);
+    });
+    // In the order in which they lie around the middle, so that nothing has to pass through something else.
+    parts.sort((s, t) => s.angle - t.angle);
+    const from = parts[0]!.angle;
+    parts.forEach((s, k) => {
+      const a = from + (k / n) * TAU;
+      const aside = Math.max(r * 0.25, (r * 0.8 - s.size * 1.2) * 0.9);
+      [s.toX, s.toZ] = [Math.cos(a) * aside, Math.sin(a) * aside];
+      s.vx += Math.cos(a) * push;
+      s.vz += Math.sin(a) * push;
+    });
+  }
+
+  /** The hole has lost it: it lies on the street as before, in one piece. */
+  private mend(o: Obj): void {
+    for (let k = this.shards.length - 1; k >= 0; k--) if (this.shards[k]!.of === o) this.drop(k);
+    this.stage.added(o);
   }
 
   /** From the base of the model to the middle of the part, as it is turned now. */
@@ -191,22 +260,27 @@ export class Breaking {
   private fall(s: Shard, dt: number, hole: HoleShape, index: number): void {
     const R = hole.r;
     s.age += dt;
-    // As fast as everything else that falls in, see `Bodies.integrate`, and along with a hole that moves.
-    s.vy -= (15 + 1.7 * R) * 1.35 * dt;
-    const k = damp(7, dt);
-    s.vx += (hole.vx + (hole.x + s.toX - s.px) * 3 - s.vx) * k;
-    s.vz += (hole.vz + (hole.z + s.toZ - s.pz) * 3 - s.vz) * k;
-    s.px += s.vx * dt;
+    const hangs = s.age < s.hang;
+    // Then as fast as everything else that falls in, see `Bodies.integrate`, and along with a hole that moves.
+    s.vy -= (15 + 1.7 * R) * 1.35 * (hangs ? HANG.weight : 1) * dt;
+    const along = damp(11, dt);
+    s.hx += (hole.vx - s.hx) * along;
+    s.hz += (hole.vz - s.hz) * along;
+    const k = damp(hangs ? 3.5 : 7, dt);
+    s.vx += ((hole.x + s.toX - s.px) * 3 - s.vx) * k;
+    s.vz += ((hole.z + s.toZ - s.pz) * 3 - s.vz) * k;
+    s.px += (s.hx + s.vx) * dt;
     s.py += s.vy * dt;
-    s.pz += s.vz * dt;
+    s.pz += (s.hz + s.vz) * dt;
     const dx = s.px - hole.x;
     const dz = s.pz - hole.z;
     const d = Math.hypot(dx, dz);
     s.far = d;
     // The wall of the shaft holds what is below the ground, and the ground what is beside the opening.
-    const room = Math.max(R * 0.15, R - s.size * 0.8);
+    const room = Math.max(R * 0.3, R - s.size * 0.8);
     if (d > room) {
-      const back = Math.min(d - room, (12 + R * 4) * dt) / d;
+      // In the air it has a little time for it.
+      const back = Math.min(d - room, (s.py > s.size ? 3 + R : 12 + R * 4) * dt) / d;
       s.px -= dx * back;
       s.pz -= dz * back;
       if (d > R && s.py < 0 && s.py > -0.5) [s.py, s.vy] = [Math.max(s.py, -0.05), Math.max(s.vy, 0)];
@@ -258,8 +332,9 @@ export class Breaking {
   /** Taking something apart takes longer than one picture may, so it is done bit by bit before it is needed. */
   private prepare(r: number): void {
     if (!this.work) {
-      const arch = ARCH[KINDS[(this.look = (this.look + 1) % KINDS.length)]!];
-      if (arch.need < r * VISIBLE || arch.need > r * SOON || this.stage.pools[arch.id]!.objs.length === 0) return;
+      const arch = this.missed ?? ARCH[KINDS[(this.look = (this.look + 1) % KINDS.length)]!];
+      if (!this.missed && (arch.need < r * VISIBLE || arch.need > r * SOON || this.stage.pools[arch.id]!.objs.length === 0)) return;
+      this.missed = null;
       const key = this.name(arch, this.pieces);
       if (!this.shelf.has(key)) this.work = this.begin(arch, this.pieces, key);
       return;
@@ -275,28 +350,13 @@ export class Breaking {
   }
 
   /** The parts of a kind of thing. They are made once, and kept. */
-  private parts(arch: Archetype, each: number): Part[] {
-    const key = this.name(arch, each);
-    let parts = this.shelf.get(key);
-    if (!parts) {
-      const work = this.work?.key === key ? this.work : this.begin(arch, each, key);
-      if (work === this.work) this.work = null;
-      let step = work.steps.next();
-      while (!step.done) step = work.steps.next();
-      parts = this.store(work, step.value);
-    }
-    for (const { pool } of parts) pool.land = this.stage.land;
-    return parts;
-  }
-
-  private store({ key, arch }: { key: string; arch: Archetype }, pieces: readonly Piece[]): Part[] {
+  private store({ key, arch }: { key: string; arch: Archetype }, pieces: readonly Piece[]): void {
     const parts = pieces.map((piece) => {
       const pool = new Pool(ARCHETYPES[arch.id]!, piece.geometry, piece.triangles, this.material, this.shadow, this.parent, this.stage.pools[arch.id]!.veil, 4);
       pool.mesh.castShadow = false;
       return { piece, pool };
     });
     this.shelf.set(key, parts);
-    return parts;
   }
 
   wear(bare: boolean, leaves: boolean): void {
@@ -315,5 +375,6 @@ export class Breaking {
   clear(): void {
     while (this.shards.length > 0) this.drop(this.shards.length - 1);
     this.asked.fill(-1);
+    this.whole.fill(null);
   }
 }
