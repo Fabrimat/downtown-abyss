@@ -19,6 +19,7 @@ import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { accessLines, keyLines, type Switch } from './access';
+import { effectLines } from './effects';
 import { Folder, caseSheet } from './folder';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
@@ -1086,6 +1087,32 @@ export class Ui {
     this.open('dialog', no, questionSlip(title, lines, yes, this.tap(no), this.tap(run)));
   }
 
+  /** How a page of settings writes its lines. */
+  private lines(form: HTMLElement, commit: () => void) {
+    const line = (label: string, control: HTMLElement, note = ''): void => {
+      const id = `f${form.childElementCount}`;
+      control.id = id;
+      const l = el('label', '', label);
+      l.htmlFor = id;
+      form.append(el('div', 'line', el('div', '', l, note ? el('small', '', note) : null), control));
+    };
+    const toggle = (label: string, key: Switch, note = ''): void => line(label, this.toggle(key, commit), note);
+    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = '', langs = false): HTMLElement => {
+      const row = pickOne(label, options.map(([v, name]) => ({ value: v, name, ...(langs && v !== '' && { lang: v }) })), value, (v) => {
+        set(v);
+        commit();
+      });
+      const small = note ? el('small', '', note) : null;
+      if (small) {
+        small.id = `f${form.childElementCount}-note`;
+        row.setAttribute('aria-describedby', small.id);
+      }
+      form.append(el('div', 'line', el('div', '', el('b', '', label), small), row));
+      return row;
+    };
+    return { line, toggle, choice };
+  }
+
   private settings(back: () => void): void {
     this.page = () => this.settings(back);
     const s = this.save.settings;
@@ -1094,13 +1121,7 @@ export class Ui {
       this.applySettings();
     };
     const form = el('div', 'form');
-    const line = (label: string, control: HTMLElement, note = ''): void => {
-      const id = `f${form.childElementCount}`;
-      control.id = id;
-      const l = el('label', '', label);
-      l.htmlFor = id;
-      form.append(el('div', 'line', el('div', '', l, note ? el('small', '', note) : null), control));
-    };
+    const { line, toggle, choice } = this.lines(form, commit);
     const slider = (label: string, key: 'sound' | 'music' | 'ambience', note = ''): void => {
       const i = el('input');
       i.type = 'range';
@@ -1116,20 +1137,6 @@ export class Ui {
       });
       fill(i);
       line(label, i, note);
-    };
-    const toggle = (label: string, key: Switch, note = ''): void => line(label, this.toggle(key, commit), note);
-    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = '', langs = false): HTMLElement => {
-      const row = pickOne(label, options.map(([v, name]) => ({ value: v, name, ...(langs && v !== '' && { lang: v }) })), value, (v) => {
-        set(v);
-        commit();
-      });
-      const small = note ? el('small', '', note) : null;
-      if (small) {
-        small.id = `f${form.childElementCount}-note`;
-        row.setAttribute('aria-describedby', small.id);
-      }
-      form.append(el('div', 'line', el('div', '', el('b', '', label), small), row));
-      return row;
     };
     // What belongs to the next run is chosen on the title.
     const part = (name: string, sign: string): void => form.append(el('h3', '', icon(sign), name));
@@ -1167,6 +1174,7 @@ export class Ui {
       light.textContent = t(`settings.rich_${this.actions.light()}`);
     };
     this.lightChanged();
+    door(t('page.effects'), t('settings.effects_note'), t('settings.effects_open'), () => this.effectPage(() => this.settings(back)));
     toggle(t('settings.meter'), 'meter', t('settings.meter_note'));
     const told = el('small', '', t('settings.report_note'));
     told.setAttribute('role', 'status');
@@ -1209,6 +1217,17 @@ export class Ui {
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
+  }
+
+  /** What of the new graphics can be done without. */
+  private effectPage(back: () => void): void {
+    this.page = () => this.effectPage(back);
+    const form = el('div', 'form');
+    effectLines(this.save.settings, this.lines(form, () => {
+      this.actions.settings(this.save.settings);
+      this.applySettings();
+    }));
+    this.open('sheet', back, this.header(t('page.effects'), back), el('p', 'aside', t('settings.effects_aside')), form);
   }
 
   /** Which key does what. */
