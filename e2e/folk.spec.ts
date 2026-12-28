@@ -80,7 +80,7 @@ for (const s of SCENES) {
     });
     await page.goto(`./?debug&nosw&fixed&seed=7&mass=${s.mass ?? 0}`);
     const at = (await places(page, [s.at]))[s.at]!;
-    await page.getByText(t('title.hunger'), { exact: true }).click();
+    await page.getByText(t('mode.sated')).click();
     await page.getByRole('button', { name: t('title.start') }).click();
     await page.addStyleTag({ content: '.screen, .hud { display: none !important }' });
     await page.evaluate(
@@ -149,7 +149,7 @@ test('people: cost of ordinary play', async ({ browser }) => {
   for (const [size, mass] of [['small', 0], ['medium', 300], ['large', 20000]] as const) {
     for (const level of ['low', 'high']) {
       await page.goto(`./?debug&nosw&fixed=${level}&seed=7&mass=${mass}`);
-      await page.getByText(t('title.hunger'), { exact: true }).click();
+      await page.getByText(t('mode.sated')).click();
       await page.getByRole('button', { name: t('title.start') }).click();
       const out = await page.evaluate(() => {
         const a = (window as never as { abyss: Hook }).abyss;

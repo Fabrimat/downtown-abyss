@@ -6,18 +6,25 @@ import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
 import { AFLOAT, ARCH, type ArchKey, type Category } from '../sim/archetypes';
 import { CYCLES } from './models/cycles';
+import { FIGURES } from './models/figures';
+import { FOOD } from './models/food';
 import { BOXED, MOVES } from './models/parts';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
+import { RETAIL } from './models/retail';
 import { SHIPS } from './models/ships';
 import { SHORE } from './models/shore';
 import { TERMINAL } from './models/terminal';
 import { TRAMS } from './models/trams';
+import { CARS } from './models/cars';
+import { LORRIES } from './models/lorries';
 import { visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
 export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
+/** The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it. */
+export const KIT = 8;
 
 /** Tint amounts: 0 fixed colour, 1 multiplied by the instance colour, 2 skin tone, for the crews of boats. */
 const T = 1;
@@ -47,10 +54,11 @@ const LIGHT = 0xffe9b0;
 
 const tmp = new Color();
 
-/** Vertices in the order branches, all year round, leaves: see `CityStage.season`. */
+/** Vertices in the order branches, all year round, leaves: see `CityStage.season`. `kits`: has parts that not all of them carry. */
 export interface Parts {
   cold: number;
   leaves: number;
+  kits: boolean;
 }
 
 /** The dirt under everything that drives. */
@@ -90,9 +98,23 @@ export class Geo {
       this.pos.push(p[0]!, p[1]!, p[2]!);
       this.nor.push(nx, ny, nz);
       this.col.push(tmp.r * shade, tmp.g * shade, tmp.b * shade);
-      this.fx.push(tint, glow, this.moving(p[1]!), this.hinge);
+      this.fx.push(tint, glow + KIT * this.extra, this.moving(p[1]!), this.hinge);
     }
   }
+
+  private extra = 0;
+
+  /**
+   * What follows is only there on vehicles that carry this kit, 1 to 7, see `paint` in sim/fleet.ts. 0 goes back
+   * to what all of them have. So a roof box is a few corners more in a model that is drawn anyway, not a model of its own.
+   */
+  kit(n: number): this {
+    this.extra = n;
+    this.kits ||= n > 0;
+    return this;
+  }
+
+  private kits = false;
 
   private face(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint: number, glow: number, shade = 1): void {
     this.tri(a, b, c, hex, tint, glow, shade);
@@ -120,13 +142,13 @@ export class Geo {
     this.face(p[1], p[0], p[4], p[5], hex, tint, glow);
     this.face(p[2], p[1], p[5], p[6], hex, tint, glow);
     this.face(p[0], p[3], p[7], p[4], hex, tint, glow);
-    this.solids.push({ x, z, y0: y, y1: y + h, low: [a, c], high: [A, C], parts: [this.moving(y), this.moving(y + h)] });
+    this.solids.push({ kit: this.extra, x, z, y0: y, y1: y + h, low: [a, c], high: [A, C], parts: [this.moving(y), this.moving(y + h)] });
     return this.stands([p[0], p[1], p[2], p[3]], hex, tint);
   }
 
   /** Remembers the outline that a shape stands on, for `close`. */
   private stands(ring: Foot['ring'], hex: number, tint: number): this {
-    this.feet.push({ ring, hex, tint, after: this.pos.length / 3, part: this.moving(ring[0]![1]!), hinge: this.hinge });
+    this.feet.push({ kit: this.extra, ring, hex, tint, after: this.pos.length / 3, part: this.moving(ring[0]![1]!), hinge: this.hinge });
     return this;
   }
 
@@ -144,10 +166,11 @@ export class Geo {
       copy(this.nor, old.nor, 3, i, end);
       copy(this.col, old.col, 3, i, end);
       copy(this.fx, old.fx, 4, i, end);
-      for (const { ring, hex, tint, after, part: own, hinge } of feet) {
+      for (const { kit, ring, hex, tint, after, part: own, hinge } of feet) {
         if (after <= i || after > end) continue;
         this.moving = () => own;
         this.hinge = hinge;
+        this.extra = kit;
         for (let k = 1; k + 1 < ring.length; k++) this.tri(ring[0]!, ring[k]!, ring[k + 1]!, this.grimy ? GRIME : hex, this.grimy ? 0 : tint, 0, this.grimy ? 1 : 0.6);
       }
       return this.pos.length / 3;
@@ -157,6 +180,7 @@ export class Geo {
     const rest = part(cold, last);
     if (leaves < Infinity) this.leaves = rest;
     part(last, all);
+    this.extra = 0;
   }
 
   /** Upright cylinder or cone. */
@@ -175,7 +199,7 @@ export class Geo {
     if (r0 < 0.001) return this;
     // A square that fits into the circle.
     const inner = (r: number): [number, number] => [r * 0.7 * Math.cos(Math.PI / n), r * 0.7 * Math.cos(Math.PI / n)];
-    this.solids.push({ x, z, y0: y, y1: y + h, low: inner(r0), high: inner(r1), parts: [this.moving(y), this.moving(y + h)] });
+    this.solids.push({ kit: this.extra, x, z, y0: y, y1: y + h, low: inner(r0), high: inner(r1), parts: [this.moving(y), this.moving(y + h)] });
     return this.stands(Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * TAU) * r0, y, z + Math.sin((k / n) * TAU) * r0]), hex, tint);
   }
 
@@ -355,7 +379,7 @@ export class Geo {
   build(): BufferGeometry {
     this.close();
     const g = new BufferGeometry();
-    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3) } satisfies Parts;
+    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3), kits: this.kits } satisfies Parts;
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     const n = new Int8Array(this.nor.length);
     for (let i = 0; i < n.length; i++) n[i] = Math.round(this.nor[i]! * 127);
@@ -430,6 +454,11 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...RAIL,
   ...CYCLES,
   ...TRAMS,
+  ...FOOD,
+  ...FIGURES,
+  ...RETAIL,
+  ...CARS,
+  ...LORRIES,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {
@@ -521,6 +550,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.box(0, 0.9, -0.7, 2.4, 1.7, 4.4, WHITE, T, 0, 0.95).box(0, 2.6, -1.2, 2.0, 0.6, 2.6, 0xe0b23f, 0, 0, 1.12).box(0, 1.6, 1.75, 1.7, 1.5, 1.1, GLASS, 0, 0, 0.95).box(0, 3.1, 1.75, 1.9, 0.12, 1.3, WHITE, T).box(0, 1.7, 1.7, 0.45, 0.8, 0.3, 0x3d5a80);
     g.box(0, 0.5, 2.35, 1.2, 0.5, 0.9, DARK).box(0, 0.15, 2.85, 5.1, 0.55, 0.5, 0xd0a03a).roll(0, 0.75, 3.0, 0.42, 4.9, 6, 0xc8443c, 0, true);
     g.box(1.5, 2.6, -1.0, 0.8, 0.22, 0.3, STEEL).box(0, 1.2, -2.93, 0.9, 0.2, 0.05, 0xd9483b);
+    for (const s of [-1, 1]) g.box(s * 1, 1.3, 1.52, 0.3, 0.2, 0.1, LIGHT, 0, GLOW.lamp);
   },
   trailer: (g) => {
     wheels(g, 2.2, 1.0, 0.42, [-0.95, -0.05]);
@@ -584,7 +614,12 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   kiosk: (g) => {
     g.box(0, 0, 0, 2.3, 2.4, 1.9, WHITE, T).box(0, 1.0, 0.96, 1.8, 0.95, 0.05, LIGHT, 0, GLOW.lamp).box(0, 0.85, 1.12, 2.1, 0.1, 0.4, WOOD);
-    g.box(0, 2.4, 0, 2.7, 0.18, 2.3, STONE).box(0, 2.58, 0, 1.2, 0.4, 0.2, WHITE, T);
+    g.box(0, 2.4, 0, 2.7, 0.18, 2.3, WHITE, T);
+    // Newspapers and magazines in a rack below the counter.
+    for (let k = 0; k < 5; k++) g.box(-0.84 + k * 0.42, 0.2, 1.0, 0.34, 0.55, 0.08, [0xf4efe2, 0xe4574c, 0xf4efe2, 0x3d7fc0, 0xf4efe2][k]!);
+    // And one front page lying over the whole roof, to be read from above: masthead, picture, columns.
+    g.box(0, 2.58, 0, 2.3, 0.08, 1.9, 0xf4efe2).box(0, 2.66, -0.62, 2.0, 0.05, 0.36, 0xe4574c).box(-0.55, 2.66, 0.25, 0.9, 0.05, 1.0, 0x8d95a3);
+    for (let k = 0; k < 5; k++) g.box(0.5, 2.66, -0.19 + k * 0.22, 0.95, 0.05, 0.1, 0x2f3c4f);
   },
   busstop: (g) => {
     for (const x of [-1.9, 1.9]) g.box(x, 0, -0.5, 0.1, 2.4, 0.1, DARK).box(x, 0, 0.5, 0.1, 2.4, 0.1, DARK);
@@ -652,6 +687,19 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   shopping: stand('shopping'),
   parcel: stand('parcel'),
   suitcase: stand('suitcase'),
+  pizzaslice: stand('pizzaslice'),
+  pizzabox: stand('pizzabox'),
+  hamburger: stand('hamburger'),
+  hotdog: stand('hotdog'),
+  chips: stand('chips'),
+  kebab: stand('kebab'),
+  sandwich: stand('sandwich'),
+  ringdoughnut: stand('ringdoughnut'),
+  croissant: stand('croissant'),
+  apple: stand('apple'),
+  noodles: stand('noodles'),
+  popcorn: stand('popcorn'),
+  drink: stand('drink'),
 
   bush: (g) => void g.ball(-0.18, 0.4, 0, 0.55, 0.5, 0.55, WHITE, SHRUB).ball(0.32, 0.36, 0.14, 0.42, 0.4, 0.42, 0xe4e4e4, SHRUB),
   flowers: (g) => {
@@ -714,26 +762,11 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.limb(0.36, 1.2, 0, 1.0, 1.55, 0.1, 0.045, 0x6b4a34).limb(-0.36, 1.2, 0, -0.95, 1.42, 0.2, 0.045, 0x6b4a34);
   },
 
-  car: (g) => {
-    g.box(0, 0.32, 0, 1.85, 0.55, 4.0, WHITE, T, 0, 0.96).box(0, 0.86, -0.3, 1.62, 0.6, 2.4, GLASS, 0, 0, 0.82, 0.76).box(0, 1.42, -0.32, 1.32, 0.07, 1.78, WHITE, T);
-    wheels(g, 1.85, 1.25, 0.34);
-    g.box(-0.6, 0.55, 2.0, 0.34, 0.16, 0.04, LIGHT, 0, GLOW.lamp).box(0.6, 0.55, 2.0, 0.34, 0.16, 0.04, LIGHT, 0, GLOW.lamp).box(-0.6, 0.6, -2.0, 0.34, 0.14, 0.04, 0xe23b30, 0, GLOW.lamp).box(0.6, 0.6, -2.0, 0.34, 0.14, 0.04, 0xe23b30, 0, GLOW.lamp);
-  },
-  sedan: (g) => {
-    g.box(0, 0.32, 0, 1.9, 0.52, 4.6, WHITE, T, 0, 0.96).box(0, 0.83, -0.15, 1.64, 0.55, 2.5, GLASS, 0, 0, 0.82, 0.66).box(0, 1.35, -0.15, 1.34, 0.07, 1.6, WHITE, T);
-    wheels(g, 1.9, 1.45, 0.34);
-    g.box(-0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0, 0.6, -2.3, 1.5, 0.1, 0.04, 0xe23b30, 0, GLOW.lamp);
-  },
   taxi: (g) => {
     g.box(0, 0.32, 0, 1.9, 0.55, 4.6, WHITE, T, 0, 0.96).box(0, 0.86, -0.15, 1.64, 0.55, 2.6, GLASS, 0, 0, 0.84, 0.7).box(0, 1.38, -0.15, 1.38, 0.07, 1.75, WHITE, T).box(0, 1.45, -0.15, 0.7, 0.22, 0.26, LIGHT, 0, GLOW.always);
     g.box(0, 0.58, 0, 1.93, 0.14, 3.2, 0x2b2f3a);
     wheels(g, 1.9, 1.45, 0.34);
     g.box(-0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp);
-  },
-  van: (g) => {
-    g.box(0, 0.38, -0.5, 2.05, 1.95, 4.0, WHITE, T).box(0, 0.38, 2.0, 2.05, 0.85, 1.1, WHITE, T).box(0, 1.23, 1.85, 1.95, 1.0, 0.9, GLASS, 0, 0, 0.92, 0.35);
-    wheels(g, 2.1, 1.6, 0.4);
-    g.box(-0.7, 0.75, 2.56, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp).box(0.7, 0.75, 2.56, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp);
   },
   truck: (g) => {
     g.box(0, 0.5, -1.0, 2.4, 0.2, 5.3, DARK).box(0, 0.75, -1.05, 2.5, 2.4, 5.2, 0xf0ece0).box(0, 0.45, 2.7, 2.4, 2.0, 1.8, WHITE, T).box(0, 1.5, 3.5, 2.2, 0.75, 0.24, GLASS).box(0, 1.5, -1.05, 2.55, 0.5, 5.25, WHITE, T);
@@ -927,8 +960,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   cornershop: (g) => {
     g.box(0, 0, 0, 8.8, 3.2, 8.8, 0xf4efe2, 0, GLOW.shop).box(0, 3.2, 0, 8.8, 4.2, 8.8, WHITE, T, GLOW.windows).box(0, 7.4, 0, 9.0, 0.4, 9.0, STONE);
-    // Tables with parasols and bus shelters fit under the awning.
-    g.box(0, 3.02, 4.9, 8.4, 0.14, 1.3, WHITE, T).box(0, 2.78, 5.55, 8.4, 0.3, 0.06, WHITE, 0).box(0, 3.3, 4.46, 4.4, 0.75, 0.14, LIGHT, 0, GLOW.lamp).box(2, 7.8, -2, 1.8, 0.9, 1.6, STEEL);
+    // Its windows, its sign and its awning come with the business in it, see fronts.ts.
+    g.box(2, 7.8, -2, 1.8, 0.9, 1.6, STEEL);
   },
   church: (g) => {
     g.box(0, 0, -2, 8.4, 7.4, 13.4, WHITE, T, 0).box(0, 0, -2, 8.8, 0.8, 13.8, STONE);

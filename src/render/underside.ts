@@ -8,6 +8,8 @@ type Corner = readonly number[];
 
 /** What a shape stands on: flat, convex, with its corners in the order in which they are seen from below. */
 export interface Foot {
+  /** The kit it belongs to, 0 for what is always there. Kits do not hide what others have. */
+  kit: number;
   ring: readonly Corner[];
   hex: number;
   tint: number;
@@ -21,6 +23,7 @@ export interface Foot {
 
 /** Hides what ends inside or on top of it. Half its width and depth are given for its foot and for its top. */
 export interface Solid {
+  kit: number;
   x: number;
   z: number;
   y0: number;
@@ -45,6 +48,7 @@ function size({ ring }: Foot): number {
 function hides(s: Solid, f: Foot): boolean {
   const y = height(f);
   if (s.parts[0] !== f.part || s.parts[1] !== f.part) return false;
+  if (s.kit !== 0 && s.kit !== f.kit) return false;
   if (s.y0 > y - TINY || y > s.y1 + SLIT) return false;
   const t = Math.min(1, (y - s.y0) / Math.max(TINY, s.y1 - s.y0));
   const w = s.low[0] + (s.high[0] - s.low[0]) * t + TINY;
@@ -54,6 +58,7 @@ function hides(s: Solid, f: Foot): boolean {
 
 /** Do all corners of `b` lie inside of `a`, in the same plane? */
 function covers(a: Foot, b: Foot): boolean {
+  if (a.kit !== 0 && a.kit !== b.kit) return false;
   if (a.part !== b.part || Math.abs(height(a) - height(b)) > TINY) return false;
   return b.ring.every(([x, , z]) =>
     a.ring.every(([ax, , az], k) => {

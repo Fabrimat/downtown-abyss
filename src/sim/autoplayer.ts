@@ -122,7 +122,7 @@ export class Autoplayer {
     for (let i = cx - 1; i <= cx + 1; i++) {
       for (let j = cz - 1; j <= cz + 1; j++) {
         const c = g.world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
-        if (c) for (const o of c.objs) if (o) consider(o);
+        if (c) for (const o of c.objs) if (o && !o.base) consider(o);
       }
     }
     for (const c of g.traffic.cars) if (c.active) consider(c.obj);

@@ -14,6 +14,7 @@ import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import type { Ship } from './carferries';
 import { LAY, OPEN, SHUT } from './ferries';
+import { PARKED } from './fleet';
 import { Act, cast } from './folk';
 import type { People } from './people';
 import type { Berth } from './plan/ferries';
@@ -32,7 +33,7 @@ const HINGE = 5.5;
 /** Behind this there is a door, and nobody sees who comes in. */
 const INSIDE = 13;
 /** Who drives aboard, and the length of the longest: all of it has to be behind the door as well. */
-export const QUEUE: ReadonlySet<ArchKey> = new Set<ArchKey>(['car', 'van', 'truck']);
+export const QUEUE: ReadonlySet<ArchKey> = new Set<ArchKey>(Object.keys(PARKED.ferry) as ArchKey[]);
 const LONGEST = Math.max(...[...QUEUE].map((k) => ARCH[k].d));
 /** What is left of its way when one of them has come round onto the ramp and is straight. Until then nobody turns in beside it: their corners would touch. */
 const ROUND = INSIDE + LONGEST / 2 + 5.6;
@@ -65,6 +66,7 @@ const FEW = [3, 6] as const;
 /** Seconds that one of their cars waits for the traffic at the end of the road: longer than all the lights of a crossing take. */
 const PATIENCE = 25;
 const DRIVEN = ['car', 'car', 'sedan', 'van'] as const;
+/** The last three bits of a colour are its kit, see fleet.ts. These have none. */
 const PAINT = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99] as const;
 
 /** Where somebody who comes ashore goes on: a pavement of that road, or a lane when there is no side to it. */
@@ -257,7 +259,7 @@ export class Boarding {
         for (let k = 0; k < n; k++) {
           const arch = ARCH[DRIVEN[(luck >>> (5 + k * 2)) & 3]!];
           deep += arch.d / 2;
-          const o = world.spawn(arch, b.x, b.z, 0, 1, 1, 1, PAINT[(luck >>> (12 + k * 3)) % PAINT.length]!, State.Driven);
+          const o = world.spawn(arch, b.x, b.z, 0, 1, 1, 1, PAINT[(luck >>> (12 + k * 3)) % PAINT.length]! & ~7, State.Driven);
           o.lean = 0;
           o.riders = 1 + ((luck >>> (20 + k)) & 1);
           this.ashore(s, b, o, 3, [INSIDE + 5 + deep, side * LANE, ...way.slice(2)], arch.d + 1.8, { ...entry, side: 0 });
@@ -315,6 +317,7 @@ export class Boarding {
 
   private borrow(o: Obj): Loan {
     o.state = State.Driven;
+    o.idle = false;
     o.act = Act.Free;
     o.lean = 0;
     return this.world.lend(o);

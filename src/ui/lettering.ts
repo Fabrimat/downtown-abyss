@@ -31,6 +31,19 @@ export const GLYPHS: Record<string, [width: number, path: string]> = {
   Z: [3.8, 'M0 0H3.8L0 6H3.8'],
   "'": [0, 'M0 0V1.6'],
   '-': [2.2, 'M0 3H2.2'],
+  0: [3.8, 'M1.3 0H2.5L3.8 1.3V4.7L2.5 6H1.3L0 4.7V1.3Z'],
+  1: [1.7, 'M0 1.3L1.7 0V6'],
+  2: [3.8, 'M0 1.2L1.2 0H2.7L3.8 1.1V2.3L.2 6H3.8'],
+  3: [3.8, 'M0 0H3.6L1.7 2.5H2.6L3.8 3.7V4.9L2.7 6H1.1L0 5'],
+  4: [4, 'M2.9 6V0L0 4.3H4'],
+  5: [3.8, 'M3.5 0H.4V2.5H2.6L3.8 3.7V4.9L2.7 6H0'],
+  6: [3.8, 'M3.4 0H1.5L0 1.5V4.9L1.1 6H2.7L3.8 4.9V3.7L2.7 2.6H0'],
+  7: [3.7, 'M0 0H3.7L1.5 6'],
+  8: [3.8, 'M1.2 0H2.6L3.5 .9V2L2.6 2.9H1.2L.3 2V.9ZM1.2 2.9L0 4V4.9L1.1 6H2.7L3.8 4.9V4L2.6 2.9'],
+  9: [3.8, 'M.4 6H2.3L3.8 4.5V1.1L2.7 0H1.1L0 1.1V2.3L1.1 3.4H3.8'],
+  ',': [0.3, 'M.4 5.3L0 7'],
+  '.': [0, 'M0 4.8V6'],
+  '+': [2.8, 'M0 3.4H2.8M1.4 2V4.8'],
 };
 
 /** Accents, by the code of the mark they are in Unicode. Drawn around the middle of the letter. */
@@ -47,11 +60,15 @@ export const MARKS: Record<string, string> = {
   '\u0327': 'M.3 6.6V7.4L-.8 8',
 };
 
+/** Pairs that leave a hole between them, as if a new word began there. */
+const CLOSER: Record<string, number> = { LT: 1.5, LV: 1.2, LY: 1.2, ST: 0.5, CT: 0.5, CA: 0.6, FA: 1, PA: 0.6 };
+
 export function lettering(text: string, options: { gap?: number; weight?: number; label?: string; drop?: (i: number, n: number) => number } = {}): SVGSVGElement {
   const { gap = 1.9, weight = 1.35, label = text, drop } = options;
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   let x = 0;
+  let before = '';
   /** Middle of the last letter. */
   let middle = 0;
   const draw = (d: string, at: number, y: number): SVGPathElement => {
@@ -67,12 +84,15 @@ export function lettering(text: string, options: { gap?: number; weight?: number
     const y = drop ? drop(i, chars.length) : 0;
     if (c === ' ') {
       x += 2.6;
+      before = '';
       return;
     }
     // Accents stand above the line and take no room, so that all titles are of one size.
     if (MARKS[c]) return void (draw(MARKS[c], middle, y).style.strokeWidth = String(weight * 0.75));
     const g = GLYPHS[c];
     if (!g) return;
+    x -= CLOSER[before + c] ?? 0;
+    before = c;
     draw(g[1], x, y);
     middle = x + g[0] / 2;
     x += g[0] + gap;

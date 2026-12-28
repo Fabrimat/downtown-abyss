@@ -27,7 +27,7 @@ function route(seed: number): { r: Route; b: Berth } {
 /** A hole in the water beside a berth, `out` metres from its edge and `beside` metres to the side, so many seconds before the ferry lands there. */
 function open(seed: number, before = 45, out = 20, beside = 30, r = 4): { game: Game; ship: () => Ship; b: Berth } {
   const { r: way, b } = route(seed);
-  const game = new Game({ seed, x: b.x + b.dx * out + b.dz * beside, z: b.z + b.dz * out - b.dx * beside, mass: massFor(r), relaxed: true, hooks: NO_HOOKS });
+  const game = new Game({ seed, x: b.x + b.dx * out + b.dz * beside, z: b.z + b.dz * out - b.dx * beside, mass: massFor(r), mode: 'sated', hooks: NO_HOOKS });
   // Where a ship is follows from the clock alone, so nobody has to wait for it.
   const clock = new Ferries(seed);
   const lies = (t: number): boolean => clock.call({ id: way.id, from: way.from.id, to: way.to.id, pts: way.pts }, t, 0)!.berth === b.id;
@@ -267,7 +267,7 @@ function waiting(game: Game, b: Berth): string[] {
   return out;
 }
 
-test.each([1, 2, 5])('city %i: cars and people go aboard one after the other, and others wait there the next time', { timeout: 180_000 }, (seed) => {
+test.each([1, 2, 6])('city %i: cars and people go aboard one after the other, and others wait there the next time', { timeout: 180_000 }, (seed) => {
   // Far enough to the side that nobody is afraid of the hole.
   const { game, ship, b } = open(seed, 45, 30, 45, 1);
   const before = waiting(game, b);
@@ -411,7 +411,7 @@ test.each([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])('there is a way off the
         while (lies(t)) t++;
         while (!lies(t)) t++;
         // Beside the pier, a few seconds after it has landed.
-        const game = new Game({ seed, x: b.x + b.dx * 20 + b.dz * 45, z: b.z + b.dz * 20 - b.dx * 45, mass: massFor(1), relaxed: true, hooks: NO_HOOKS });
+        const game = new Game({ seed, x: b.x + b.dx * 20 + b.dz * 45, z: b.z + b.dz * 20 - b.dx * 45, mass: massFor(1), mode: 'sated', hooks: NO_HOOKS });
         game.time = t + 3;
         game.lens.follow(game.hole, 0, 390 / 844);
         game.range = game.lens.range;

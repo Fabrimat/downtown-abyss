@@ -3,6 +3,7 @@
  * clipped at the border of the chunk, so neighbours fit together without knowing each other.
  */
 import type { Area } from './face';
+import { FLARE, atEnd, spot, walkOf, type Drive } from './drives';
 import { NODE } from '../terrain';
 import { EDGE } from './goods';
 import { SLOPE, docks, type Deck } from './land';
@@ -61,6 +62,7 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   beach: [SURFACE.loose, [SAND, 0xe6d3a0]],
   fishing: [SURFACE.cobble, [0xc9bda3, 0xc2b79f]],
   mountain: [SURFACE.wild, [0x86a95f]],
+  food: [SURFACE.cobble, [0xdcc3a0, 0xd6b995, 0xe0c9a8]],
 };
 
 export class Painter {
@@ -272,12 +274,18 @@ export function paintBlock(g: Painter, b: Block, area: Area): void {
   }
 }
 
+/** Car parks, forecourts and squares of what is laid out as a whole. Call right after the block. */
+export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[]): void {
+  for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge][p.layer]!, p.surface, p.colour);
+}
+
 /** Is there a town around, with pavements, crossings and lights? */
 export function paved(l: Line): boolean {
   return l.kind === 'link' || l.kind === 'street';
 }
 
-export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, stops: readonly Place[] = []): void {
+/** `drives` are the ways into the yards along this line. */
+export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, stops: readonly Place[] = [], drives: readonly Drive[] = []): void {
   g.deck = ROADS[l.kind];
   switch (l.kind) {
     case 'river':
@@ -315,19 +323,48 @@ export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, stops
     case 'lane': {
       if (l.kind === 'lane') {
         g.ribbon(l.pts, -l.half, l.half, LAYER.lane, SURFACE.loose, TRACK);
+        for (const d of drives) paintDrive(g, d);
         return;
       }
       g.ribbon(l.pts, -l.half - WALK, l.half + WALK, LAYER.walk, SURFACE.paving, PAVING);
       g.ribbon(l.pts, -l.half, l.half, LAYER.road, SURFACE.asphalt, ASPHALT);
       marks(g, l, stops);
       for (const side of [1, -1]) {
-        const from = kerb(l, true, side);
+        let from = kerb(l, true, side);
         const to = l.length - kerb(l, false, side);
-        if (to - from > 1) g.slush(slice(l.pts, from, to), l.half, side);
+        const heap = (end: number): void => void (end - from > 1 && g.slush(slice(l.pts, from, end), l.half, side));
+        // The plough leaves the ways into the yards open.
+        for (const d of drives.filter((q) => q.side === side && !atEnd(q)).sort((p, q) => p.s - q.s)) {
+          heap(d.s - d.wide / 2 - FLARE);
+          from = d.s + d.wide / 2 + FLARE;
+        }
+        heap(to);
       }
+      for (const d of drives) paintDrive(g, d);
       return;
     }
     default:
+  }
+}
+
+/** Asphalt from the kerb across the pavement into a yard, and white blocks on both sides of where people walk. */
+function paintDrive(g: Painter, d: Drive): void {
+  const w = d.wide / 2;
+  const [ax, az, bx, bz] = d.to as [number, number, number, number];
+  const walk = walkOf(d.line);
+  const { surface, colour } = d.ground ?? { surface: SURFACE.asphalt, colour: ASPHALT };
+  // Over the pavement and under the road. No tracks run there.
+  const part = (...p: (readonly [number, number])[]): void => g.piece(p.flat(), LAYER.ballast, surface, colour);
+  part(spot(d, -w - FLARE, -0.2), spot(d, w + FLARE, -0.2), spot(d, w, FLARE), spot(d, -w, FLARE));
+  if (walk === 0) return part(spot(d, -w, FLARE), spot(d, w, FLARE), [bx, bz], [ax, az]);
+  part(spot(d, -w, FLARE), spot(d, w, FLARE), spot(d, w, walk), spot(d, -w, walk));
+  part(spot(d, -w, walk), spot(d, w, walk), [bx, bz], [ax, az]);
+  const n = Math.floor(d.wide / 1.1);
+  for (const v of [0.5, walk - 0.45]) {
+    for (let k = 0; k < n; k++) {
+      const u = ((k + 0.5) / n - 0.5) * d.wide;
+      g.piece([...spot(d, u - 0.28, v), ...spot(d, u + 0.28, v), ...spot(d, u + 0.28, v + 0.3), ...spot(d, u - 0.28, v + 0.3)], LAYER.mark, SURFACE.plain, MARKING);
+    }
   }
 }
 

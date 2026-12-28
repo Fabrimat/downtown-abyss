@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { craftScale } from '../src/sim/airlift';
 import { Box, cover, sunk } from '../src/sim/boxes';
+import { DISH } from '../src/sim/eateries';
 import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
@@ -133,7 +134,9 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy });
         },
       };
-      const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), relaxed: true });
+      const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), mode: 'sated' });
+      // Nobody plays here: the last operation must not end the run before the time is up.
+      game.crews.air.plugging = false;
       // Older builds have no lens of their own.
       const lens = (game as { lens?: Lens }).lens ?? new Lens();
       lens.wish = zoom || ZOOM.max;
@@ -211,9 +214,15 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
           return false;
         };
-        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
+        // Large stations have a way in, stairs or a hall, where people go and come from, see way() in people.ts.
+        const ways = [...game.world.chunks.values()].flatMap((c) => c.halts.filter((h) => h.way !== 0).map((h) => {
+          const along = h.way - Math.sign(h.way) * 1.2;
+          return [h.x + h.ux * along, h.z + h.uz * along] as const;
+        }));
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
         for (const o of added) {
-          if (['lid', 'chopper', 'carrier', 'stake'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
+          // A kitchen that goes down throws its dishes out of the hole.
+          if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }
         for (const k of removed) {

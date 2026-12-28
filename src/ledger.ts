@@ -4,6 +4,7 @@ import { settle, type Feat, type Grant } from './permits';
 import type { Save } from './save';
 import type { Landing, Lid, SiegeEvent } from './sim/airlift';
 import type { ArchKey } from './sim/archetypes';
+import { KITCHENS } from './sim/eateries';
 import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
 import type { Service } from './sim/services';
@@ -110,6 +111,8 @@ export class Ledger {
     if (key === 'lighthouse') this.best('lighthouse', 1);
     if (CATCH.has(key)) this.add('catch');
     if (TOWELS.has(key)) this.add('towels');
+    const kitchen = (KITCHENS as readonly ArchKey[]).indexOf(key);
+    if (kitchen >= 0) this.save.feats.n.kitchens |= 1 << kitchen;
     if (key === 'ferry' && people > 0) this.best('ferry', 1);
     if (key === 'bus' && people >= 12) this.best('bus', 1);
     if (key === 'buffers') this.best('buffers', 1);
@@ -197,7 +200,7 @@ export class Ledger {
 
   private look(): void {
     const g = this.game;
-    const { hole, relaxed, counts, world } = g;
+    const { hole, rules, counts, world } = g;
     const { feats } = this.save;
     this.best('radius', hole.r);
     this.best('level', g.level);
@@ -206,7 +209,7 @@ export class Ledger {
     if (hole.r >= 5 && this.gulps === 0) this.best('nogulp', 1);
     if (hole.r >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
     if (Math.hypot(hole.x - g.startX, hole.z - g.startZ) >= JOURNEY) this.best('far', 1);
-    if (!relaxed) {
+    if (rules.hunger) {
       if (hole.r >= 8) this.best('hungry', 1);
       if (g.time - this.bite >= FAST) this.best('fast', 1);
       if (g.hunger < EMPTY) this.low = true;
