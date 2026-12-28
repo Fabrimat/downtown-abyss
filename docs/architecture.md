@@ -76,6 +76,8 @@ A restaurant is known from above by its colours, its awnings and its terrace: ro
 
 Every place that cars use has a way in from the road. `Plot.drive` in `errands.ts` asks `drives.ts` for a free piece of the kerb, away from crossings and stops, and `ground.ts` paints it across the pavement: the kerb is lowered, a row of white blocks marks the edge, and the ground of the yard runs into the road. `fillLine` keeps lamps, trees and benches out of it. `tests/drives.test.ts` walks from the road to every parking space.
 
+Whoever lays out a yard also writes down where vehicles stand in it: `Plot.stand` for a space or a place at a pump, `Plot.need` for the building it belongs to, `Plot.post` for a thin post that nothing else knows about. The result is a `Yard` (`plan/stands.ts`), and `Cutter.yard(drive)` returns it. `places(yard, long, wide)` lists the stands that are large enough. Trees that are moved and people who are let out of a corner keep off the stands and the lanes (`clearOf`). `tests/parking.test.ts` drives a car into every stand of six cities and out again, so a new yard that is too narrow fails there.
+
 ## Places there are few of
 
 Some places are large, stand far apart, and change what is around them once they lose their parts. Each has a file in `plan/` that finds room for it and shapes the ground, one that lays it out, and one in `sim/` for what happens there.
@@ -126,6 +128,17 @@ Vehicles move sideways only by steering. `steering.ts` knows nothing about roads
 - **Freely.** `roll()` moves a vehicle along the curve of its front wheels, forward or in reverse. `Turnabout` turns round with it: one curve to the left where the road is wide, three moves with a reverse where it is not.
 
 `traffic.ts` gives every car a `side` where it should be and an `aim` that it steers for, looks along that curve before it drives it (`expect`, `reach`), and shows white lights while `gear` is -1. A car turns round only where the whole way is free, so vans and longer vehicles stay where they are in a narrow street. A siren that stands nose to nose with somebody backs up a little (`retreat`) and tries another way past (`weave`), and so does whoever is left on the wrong side of the road when the siren is off. Only what is hit or pulled may slide. The machines on the fields drive up their rows and back in reverse. `tests/steering.test.ts` follows all vehicles through several cities and fails when one of them slides, or moves against its nose without being in reverse.
+
+Cars turn in at the yards of the plan (`visits.ts`). On a road with a way in some drivers of cars, saloons and taxis choose a free place before they get there. `ways.ts` looks for a way to it: curves and straight pieces that `roll()` can follow, with a reverse where it is needed, and with room for the whole vehicle on every bit of it. It counts every other stand as occupied, and a place is only taken when there is a way out as well. So whoever gets in gets out again, whatever parks beside them. If a car cannot turn round in the lane it goes into its space in reverse.
+
+- **One phase after the other**: `come` along the road, `in`, `stay`, `go`. From `in` to `go` the car is on no road (`Car.inside`, `NOWHERE`), and everybody else sees it by its box.
+- **Only from its own side of the road**, and back into the same lane, so nobody crosses those who come the other way.
+- **Nobody waits long on the road.** With people in front of the way in it stops for a few seconds and then drives on. On the way out it waits behind the pavement for a gap, and after a while somebody on the road lets it in (`lets`).
+- **A place belongs to a visit**, from the choice until the car is back on the road, eaten, pushed away or out of sight. In each yard one car moves at a time.
+- **Nobody is in a car that stands in a space.** `riders` is 0 from the moment it stops there until it leaves (`settle`, `board`), so it counts as empty when it is eaten. `Obj.idle` says that the engine is off.
+- **At a pump** the driver gets out (`People.attend`) and stands beside the car until it is full, and passengers stay in it. As long as they stand there they do not vanish without the car. If they run away the car stays there as a thing like any other.
+- **One search in each step**, for all cars together (`recall`). Ways are remembered for every place and size of car, and looked at again before somebody takes one.
+- **When the hole comes close** the cars in a yard leave if there is a way out, and stay if there is none. Nobody turns in near the hole, when the building or the pump is gone, or when something lies in the way.
 
 Vehicles do not drive through each other. Everything on the ground is a `Box` (`boxes.ts`) with the length and width from `archetypes.ts` and its scale, and `depth()` tells for any two of them how far they are inside each other. Three rules in `traffic.ts` use it:
 

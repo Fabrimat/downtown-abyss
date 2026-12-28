@@ -375,6 +375,8 @@ export class Boats {
     const { land } = this.world;
     const deep = land.tide(x, z) - land.ground(x, z);
     if (deep < depth) return false;
+    // The corner of a quay fits between two of the places looked at below.
+    if (land.offshore(x, z) < r) return false;
     if (deep > DEEP && r < 5.5) return true;
     if (land.deck(x, z)) return false;
     const n = r > 6 ? 16 : 8;
