@@ -58,6 +58,8 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
+  /** Still part of the traffic, but parked with its engine and its lamps off. */
+  idle = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -218,6 +220,7 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
+    o.idle = false;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;

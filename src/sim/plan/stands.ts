@@ -73,7 +73,7 @@ export function clearOf(y: Yard, x: number, z: number, r: number): boolean {
   // Across the pavement, and what a car needs on both sides of it to turn in.
   for (const d of y.drives) {
     const [ax, az, bx, bz] = d.aisle as [number, number, number, number];
-    const l = Math.hypot(bx - ax, bz - az) || 1;
+    const l = Math.sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) || 1;
     const by = ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / l;
     const off = Math.abs((x - ax) * (bz - az) - (z - az) * (bx - ax)) / l;
     if (by > -5 && by < 2 + r && off < d.wide / 2 + (by < 0 ? FLARE : 0) + r) return false;
@@ -85,7 +85,9 @@ export function clearOf(y: Yard, x: number, z: number, r: number): boolean {
       const ez = p[k + 1]! - p[k - 1]!;
       const l = ex * ex + ez * ez;
       const u = l > 0 ? Math.max(0, Math.min(1, ((x - p[k - 2]!) * ex + (z - p[k - 1]!) * ez) / l)) : 0;
-      if (Math.hypot(x - p[k - 2]! - ex * u, z - p[k - 1]! - ez * u) < 1.5 + r) return false;
+      const dx = x - p[k - 2]! - ex * u;
+      const dz = z - p[k - 1]! - ez * u;
+      if (dx * dx + dz * dz < (1.5 + r) * (1.5 + r)) return false;
     }
   }
   return true;

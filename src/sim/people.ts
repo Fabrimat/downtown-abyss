@@ -113,6 +113,8 @@ export class Walker {
   dip = 0;
   /** Who is being helped up, and who that was when it began. */
   friend: Walker | null = null;
+  /** The car that they stand beside until they get in again. */
+  car: Obj | null = null;
   met = 0;
   /** What stands close by, where they were when they looked, and how long until they look again. */
   readonly walls: Box[] = [];
@@ -501,6 +503,7 @@ export class People {
     w.yaw = w.face = face;
     w.obj.setYaw(face);
     w.obj.act = Act.Use;
+    w.car = car;
     return w;
   }
 
@@ -793,6 +796,7 @@ export class People {
     w.calm = 0;
     w.via.length = 0;
     w.line = w.over = null;
+    w.car = null;
     w.halt = null;
     w.deck = null;
     w.under = null;
@@ -892,7 +896,7 @@ export class People {
       const dx = o.x - env.x;
       const dz = o.z - env.z;
       const d = Math.hypot(dx, dz);
-      if (d > env.range * 1.15 + 8 && this.world.hidden(o.x, o.z, 0.5, 2)) {
+      if (d > env.range * 1.15 + 8 && !(w.car && w.mode === 'busy') && this.world.hidden(o.x, o.z, 0.5, 2)) {
         this.release(w);
         this.world.destroy(o);
         continue;
