@@ -92,7 +92,11 @@ for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768], 
     for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
       if ((await cards.count()) > 0) break;
       await page.keyboard.down(key);
-      await page.evaluate(() => (window as never as { abyss: Hook }).abyss.advance(4, 1 / 30, false));
+      // The keys only bring the hole to its food here. From now on it is the mouse that was used last.
+      await page.evaluate(() => {
+        window.dispatchEvent(new PointerEvent('pointerdown'));
+        (window as never as { abyss: Hook }).abyss.advance(4, 1 / 30, false);
+      });
       await page.keyboard.up(key);
     }
     await expect(cards).toHaveCount(3);
