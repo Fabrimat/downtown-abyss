@@ -107,7 +107,14 @@ for (const [name, width, height] of [['pc', 1920, 1080], ['laptop', 1366, 768], 
     await page.keyboard.press('ArrowRight');
     await expect(cards.first()).toBeFocused();
     expect.soft(await marked(), 'the card that an arrow went to is marked').toBe(true);
+    const first = await cards.first().elementHandle();
     await page.keyboard.press('Enter');
+    await expect.poll(() => first!.evaluate((e) => e.isConnected), 'Enter took the card').toBe(false);
+    // So much food is more than one growth, and each of them deals its cards.
+    for (let k = 0; k < 12 && (await cards.count()) > 0; k++) {
+      await page.waitForTimeout(600);
+      await page.keyboard.press('Digit1');
+    }
     await expect(cards).toHaveCount(0);
 
     // With the mouse.
