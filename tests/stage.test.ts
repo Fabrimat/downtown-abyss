@@ -112,6 +112,34 @@ test('lamps are on where somebody is at the wheel, and off in whatever is parked
   expect([lit(obj), beam(obj)]).toEqual([true, true]);
 });
 
+test('nothing that is parked has its lamps on in any of several cities, also when it is drawn anew', { timeout: 120_000 }, () => {
+  const wrong = new Set<string>();
+  let parked = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const stage = new CityStage();
+    const game = new Game({ seed, stage, mass: 900, mode: 'sated' });
+    game.prepare();
+    for (const [x, z] of [[0, 0], [280, 280]] as const) {
+      game.hole.x = x;
+      game.hole.z = z;
+      for (let k = 0; k < 4; k++) game.update(1 / 30, 0, 0);
+      stage.rebase(x - (x % 56), z - (z % 56));
+      stage.flush(game.hole.r, true);
+      for (const c of game.world.chunks.values()) {
+        for (const o of c.objs) {
+          if (!o || o.arch.cat !== 'vehicles' || c.herd.includes(o.index) || AFLOAT.has(o.arch.key) || o.arch.key === 'foodtruck') continue;
+          parked++;
+          const batch = (o.shadowSlot >= BENT ? stage.bent : stage.decals).mesh.geometry.getAttribute('aShape');
+          const beam = o.shadowSlot >= 0 && batch.array[(o.shadowSlot % BENT) * 4 + 2] === DECAL.car;
+          if (beam || stage.pools[o.arch.id]!.mesh.instanceColor!.array[o.slot * 3 + 2]! < 1.5) wrong.add(`${o.arch.key} in city ${seed}`);
+        }
+      }
+    }
+  }
+  expect(parked).toBeGreaterThan(80);
+  expect([...wrong]).toEqual([]);
+});
+
 test('the ground is drawn after the city and roughly from its top layer down, so that little of it is painted twice', () => {
   const stage = new CityStage();
   const game = new Game({ seed: 12, stage });
