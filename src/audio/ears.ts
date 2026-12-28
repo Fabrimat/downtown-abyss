@@ -10,6 +10,7 @@ import type { Area } from '../sim/plan/face';
 import { CH } from '../sim/terrain';
 import type { Car } from '../sim/traffic';
 import type { Train } from '../sim/trains';
+import type { Tram } from '../sim/trams';
 import type { Obj } from '../sim/world';
 import { VOICE, matterOf, type CueName, type NearName, type Scene } from './cues';
 import type { Where } from './director';
@@ -68,7 +69,8 @@ export class Ears {
   private wait = 0;
   private cars = new WeakMap<Car, Seen>();
   private trains = new WeakMap<Train, { near: boolean; dwell: number }>();
-  private bodies = new WeakMap<Body, { age: number; done: boolean }>();
+  private trams = new WeakMap<Tram, number>();
+  private bodies = new WeakMap<Body,{ age: number; done: boolean }>();
   private ships = new WeakMap<Boat, Obj>();
   private folk = new WeakMap<Walker, { n: number; act: number; held: number }>();
   private beat = 0;
@@ -92,6 +94,7 @@ export class Ears {
   reset(): void {
     this.cars = new WeakMap();
     this.trains = new WeakMap();
+    this.trams = new WeakMap();
     this.bodies = new WeakMap();
     this.ships = new WeakMap();
     this.folk = new WeakMap();
@@ -271,6 +274,22 @@ export class Ears {
         if (seen.dwell < 0 !== t.dwell < 0) this.to.play('doors', best);
         seen.dwell = t.dwell;
       }
+    }
+    // Trams roll more quietly than trains, and open their doors.
+    for (const t of game.trams.list) {
+      if (!t.active || t.coaches.length === 0) {
+        this.trams.delete(t);
+        continue;
+      }
+      let best = { side: 0, far: Infinity };
+      for (const { obj } of t.coaches) {
+        const at = Ears.where(game, obj.x, obj.z);
+        if (at.far < best.far) best = at;
+      }
+      near.train = Math.max(near.train ?? 0, 0.45 * strength(best.far) * clamp(t.v / 7, 0, 1));
+      const before = this.trams.get(t) ?? t.dwell;
+      if (before < 0 !== t.dwell < 0) this.to.play('doors', best);
+      this.trams.set(t, t.dwell);
     }
     const reach = game.range * 0.8 + CH;
     for (const c of game.world.chunks.values()) {

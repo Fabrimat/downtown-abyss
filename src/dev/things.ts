@@ -35,6 +35,7 @@ export function* everything(g: Game): Generator<Obj> {
   for (const c of g.traffic.cars) if (c.active) yield* once([c.obj]);
   for (const w of g.people.list) if (w.active) yield* once([w.obj]);
   for (const t of g.trains.list) if (t.active) yield* once([...t.cars, ...t.loads]);
+  for (const t of g.trams.list) if (t.active) yield* once(t.coaches.map((c) => c.obj));
   for (const b of g.boats.list) if (b.active) yield* once([b.obj]);
   for (const b of g.bodies.list) if (b.active) yield* once([b.obj]);
 }
@@ -65,6 +66,11 @@ function mover(g: Game, o: Obj): string[] {
   if (train) {
     const doing = [train.kind, train.runaway && 'lost its engine', train.retreat && 'backs away', train.dwell >= 0 && 'at a station', train.blocked > 0 && `stands in front of something, ${train.blocked.toFixed(1)} s`, train.shock > 0 && 'brakes hard'].filter((t) => typeof t === 'string');
     return [`speed: ${train.v.toFixed(1)} m/s`, `doing: ${doing.join('; ')}`, `vehicles: ${train.cars.length}, sections held: ${train.holds.size}`];
+  }
+  const tram = g.trams.list.find((t) => t.active && t.coaches.some((c) => c.obj === o));
+  if (tram) {
+    const doing = [tram.broken && 'has lost a part of itself', tram.stranded > 0 && 'has no power', tram.dwell >= 0 && 'at a stop', tram.zone >= 0 && 'holds the end of a line', tram.blocked > 0 && `stands in front of something, ${tram.blocked.toFixed(1)} s`, tram.held > 0 && `behind somebody on foot, ${tram.held.toFixed(1)} s`].filter((t) => typeof t === 'string');
+    return [`speed: ${tram.v.toFixed(1)} of ${tram.make.cruise} m/s`, `doing: ${doing.join('; ') || 'on its way'}`, `vehicles: ${tram.coaches.length}, still to get off: ${tram.off}`];
   }
   const boat = g.boats.list.find((b) => b.active && b.obj === o);
   if (boat) return [`speed: ${boat.v.toFixed(1)} of ${boat.kind.pace} m/s`, `doing: ${boat.kind.habit}${boat.rest > 0 ? ', rests' : ''}${boat.idle > 1 ? `, stuck for ${boat.idle.toFixed(0)} s` : ''}`, `free water ahead: ${m(boat.run)}`];

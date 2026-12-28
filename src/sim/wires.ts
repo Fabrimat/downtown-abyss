@@ -14,6 +14,8 @@ export const HELD = 2.2;
 export const WIRE = 5.2;
 const FAR = 30;
 const GRAVITY = 9.8;
+/** Squares of the city whose masts are remembered. */
+const KNOWN = 200;
 
 /** `turn` is what has to be added to its direction, so that the end that is still up is at the back. */
 export interface Sag {
@@ -29,12 +31,20 @@ const FRONT: Sag = { arch: ARCH.wirehang, turn: Math.PI };
 export class Wires {
   /** Those on their way down, for how many seconds, and what becomes of them. */
   private readonly falling: { o: Obj; it: Item; t: number }[] = [];
+  private readonly known = new Map<string, readonly (readonly [number, Item])[]>();
+  /** Another number whenever a mast or a wire has gone. */
+  version = 0;
 
   constructor(
     private readonly world: World,
     /** What was taken from a square of the city, or nothing. */
     private readonly taken: (cx: number, cz: number) => Uint8Array | undefined,
   ) {}
+
+  /** Is there power in it? Not when an end of it is down, nor when somebody has taken it away. */
+  live(it: Item): boolean {
+    return this.sag(it) === UP && !this.gone(it.x, it.z, 0.01, true);
+  }
 
   /** How it hangs, now that some of the masts may be gone. */
   sag(it: Item): Sag {
@@ -53,23 +63,39 @@ export class Wires {
 
   /** Does the mast at this end of a wire still stand? */
   private held(x: number, z: number): boolean {
-    for (let cx = Math.floor((x - HELD) / CH); cx <= Math.floor((x + HELD) / CH); cx++) {
-      for (let cz = Math.floor((z - HELD) / CH); cz <= Math.floor((z + HELD) / CH); cz++) {
+    return !this.gone(x, z, HELD, false);
+  }
+
+  /** Has a mast, or a wire, been taken from this place? */
+  private gone(x: number, z: number, by: number, wire: boolean): boolean {
+    for (let cx = Math.floor((x - by) / CH); cx <= Math.floor((x + by) / CH); cx++) {
+      for (let cz = Math.floor((z - by) / CH); cz <= Math.floor((z + by) / CH); cz++) {
         // Where nothing was taken all of them stand, and there is no need to look.
         const bits = this.taken(cx, cz);
         if (!bits) continue;
-        const { items } = this.world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH)?.data ?? this.world.cutter.cut(cx, cz);
-        for (let i = 0; i < items.length; i++) {
-          const it = items[i]!;
-          if (it.arch === ARCH.trammast && bits[i >> 3]! & (1 << (i & 7)) && Math.hypot(it.x - x, it.z - z) < HELD) return false;
+        for (const [i, it] of this.parts(cx, cz)) {
+          if ((it.hung !== undefined) === wire && bits[i >> 3]! & (1 << (i & 7)) && Math.hypot(it.x - x, it.z - z) < by) return true;
         }
       }
     }
-    return true;
+    return false;
+  }
+
+  /** The masts and the wires of a square with their numbers. What the plan puts there never changes, and cutting a square is slow. */
+  private parts(cx: number, cz: number): readonly (readonly [number, Item])[] {
+    const key = `${cx} ${cz}`;
+    let out = this.known.get(key);
+    if (out) return out;
+    const { items } = this.world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH)?.data ?? this.world.cutter.cut(cx, cz);
+    out = [...items.entries()].filter(([, it]) => it.hung !== undefined || it.arch === ARCH.trammast);
+    if (this.known.size >= KNOWN) this.known.clear();
+    this.known.set(key, out);
+    return out;
   }
 
   /** A mast has gone. Whatever hung on it comes down. */
   lost(x: number, z: number): void {
+    this.version++;
     for (let cx = Math.floor((x - FAR) / CH); cx <= Math.floor((x + FAR) / CH); cx++) {
       for (let cz = Math.floor((z - FAR) / CH); cz <= Math.floor((z + FAR) / CH); cz++) {
         const chunk = this.world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH);
