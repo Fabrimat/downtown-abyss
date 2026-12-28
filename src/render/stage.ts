@@ -712,6 +712,15 @@ export class CityStage implements Stage {
       kind = DECAL.lamp;
       hw = hd = a.key === 'campfire' ? 5 : 4.2;
       margin = 0.4;
+    } else if ((a.key === 'floodlight' || a.key === 'fuelroof' || a.key === 'carousel') && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
+      // Light from high up, as long as it stands, and nothing dark in its middle.
+      kind = DECAL.lamp;
+      hw = hd = a.key === 'floodlight' ? 11 : 8;
+      alpha = 0;
+      if (a.key === 'floodlight') {
+        x += (sin / n) * 6;
+        z += (cos / n) * 6;
+      }
     } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;

@@ -1008,7 +1008,7 @@ void main(){
   else if (k == 1) {
     float d = length(vP) / (vHalf.x + vMargin);
     float g = pow(max(0., 1. - d), 1.6);
-    o.a = smoothstep(.62, .1, length(vP + vec2(0., 1.2))) * .34;
+    o.a = smoothstep(.62, .1, length(vP + vec2(0., 1.2))) * .34 * step(.01, vTint.a);
     o.rgb = warm * g * .62 * uNight * power(vW);
   } else if (k == 2) {
     vec2 q = vP; q.y += 0.;
