@@ -15,7 +15,8 @@ export type Tier = 1 | 2 | 3 | 4;
 /** What the city around the hole has to offer right now. No card is dealt that would do nothing here. */
 export interface Situation {
   r: number;
-  relaxed: boolean;
+  /** Whether the mode has any. */
+  hunger: boolean;
   /** Mixers are about, or will be soon. */
   hunted: boolean;
   /** The Department is flying, or about to. */
@@ -50,7 +51,7 @@ export interface Traits {
 export const baseTraits = (): Traits => ({ speed: 1, drain: 1, growth: 1, score: 1, notice: 1, tremor: 0 });
 
 interface Extra {
-  /** Pointless without hunger, so it is not dealt in a relaxed run. */
+  /** Pointless without hunger, so it is not dealt in a mode that has none. */
   hungry?: true;
   /** Evolves once both of these are worn. */
   from?: readonly [string, string];
@@ -179,7 +180,7 @@ export type Owned = ReadonlyMap<string, number>;
 /** Which cards could be dealt now? */
 export function open(owned: Owned, s: Situation): Mutation[] {
   return MUTATIONS.filter((m) => {
-    if ((owned.get(m.id) ?? 0) >= m.max || (s.relaxed && m.hungry)) return false;
+    if ((owned.get(m.id) ?? 0) >= m.max || (!s.hunger && m.hungry)) return false;
     if (m.from) return m.from.every((k) => owned.has(k)) && m.fits(s);
     // The litter takes the place of the pups.
     return m.fits(s) && !(m.id === 'pup' && owned.has('litter'));

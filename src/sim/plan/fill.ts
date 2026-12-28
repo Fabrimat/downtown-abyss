@@ -5,6 +5,7 @@
 import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
+import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
 import { atEnd, spot as opening, type Berth, type Drive } from './drives';
 import { depot, gates } from './gates';
@@ -13,6 +14,8 @@ import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
 import type { Pad } from './plot';
+import type { Round } from '../rounds';
+import type { Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
@@ -36,8 +39,10 @@ export interface Item {
   sy: number;
   sz: number;
   tint: number;
-  /** An animal strays this far from its place. A machine drives this far to and fro along its own direction. */
+  /** An animal strays this far from its place, and a machine gets no further than this. Without a `round` it drives this far to and fro. */
   roam?: number;
+  /** The way of a machine up one row and down another one. */
+  round?: Round;
   /** Where it stands instead, if that is in the same chunk: the place above decides which chunk it belongs to. */
   to?: { x: number; z: number };
   /** Metres above the ground or the water, and people on board. */
@@ -68,7 +73,6 @@ export interface Doorstep {
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
 const LEAVES_OLD = [0x6fa04c, 0xd9a441, 0xc9743c, 0x88ad55] as const;
 const PINES = [0x3e7a5a, 0x4a8a5e, 0x356b57] as const;
-const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99, 0xd97f52] as const;
 export const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
 /** Colours of what stands on the pavement in front of a business. The rest has that of its awning. */
 const GOODS: Partial<Record<ArchKey, number>> = { crate: 0xffffff, barrel: 0x9d6b45, planter: 0x5f9e4a, flowers: 0xf2b8c6, bench: 0xffffff, postbox: 0xe0a52e, bike: 0x2fa39a };
@@ -125,6 +129,8 @@ export class Lot {
   readonly pads: Pad[] = [];
   /** Ways in from the road. */
   readonly drives: Drive[] = [];
+  /** And where vehicles stand in there. */
+  readonly yards: Yard[] = [];
   /** So many large signs may still go up. */
   figures: number;
   readonly rng: Rng;
@@ -205,6 +211,11 @@ export class Lot {
     return true;
   }
 
+  /** Keeps a rectangle free of whatever is placed from now on. */
+  hold(x: number, z: number, ux: number, uz: number, hw: number, hd: number): void {
+    this.boxes.push({ x, z, ux, uz, hw, hd });
+  }
+
   /** Is there nothing within `r` metres of this place? It has to lie in the block: that is not looked at. */
   free(x: number, z: number, r: number): boolean {
     for (const l of this.limits) if (away(l.pts, x, z) < l.keep + r) return false;
@@ -222,7 +233,11 @@ export class Lot {
   room(x: number, z: number): number {
     let r = Infinity;
     for (const l of this.limits) r = Math.min(r, away(l.pts, x, z) - l.keep);
-    for (const b of this.boxes) if (b.hw + b.hd > 2.4) r = Math.min(r, Math.hypot(x - b.x, z - b.z) - Math.hypot(b.hw, b.hd));
+    for (const b of this.boxes) if (b.hw + b.hd > 2.4) {
+      const u = Math.max(0, Math.abs((x - b.x) * b.ux + (z - b.z) * b.uz) - b.hw);
+      const v = Math.max(0, Math.abs((x - b.x) * b.uz - (z - b.z) * b.ux) - b.hd);
+      r = Math.min(r, Math.sqrt(u * u + v * v));
+    }
     return r;
   }
 
@@ -344,8 +359,11 @@ function suburbs(l: Lot): void {
   );
   // Drives with cars, then what people keep in their gardens.
   l.front((place) => {
-    const [x, z, fx, fz] = place(1.5, 2.2);
-    if (rng.chance(0.5)) l.place(rng.pick(['car', 'sedan'] as const), x, z, fx, fz, rng.pick(CARS), 1, 1, 1, 0.3);
+    if (rng.chance(0.5)) {
+      const [key, tint] = parked(rng, 'drive');
+      const [x, z, fx, fz] = place(1.5, 0.2 + ARCH[key].d / 2);
+      if (l.place(key, x, z, fx, fz, tint, 1, 1, 1, 0.3) && key === 'electric') l.place('charger', x + fz * 1.45, z - fx * 1.45, -fz, fx, 0xf4f6f4, 1, 1, 1, 0.05);
+    }
     return rng.range(9, 17);
   });
   l.front((place) => {
@@ -534,11 +552,20 @@ function yards(l: Lot, port: Port | null): void {
       l.place(rng.chance(0.4) ? 'containers' : 'container', x, z, -uz, ux, rng.pick(WALLS.harbour!), 1, 1, 1, 0.1);
     }
   }
+  // Tankers wait beside the tanks they fill up at.
+  for (const { x, z, sx } of l.out.filter((o) => o.arch.key === 'tank' && rng.chance(0.6))) {
+    const a = rng.int(4) * 1.5708;
+    const d = (ARCH.tank.w * sx) / 2 + 2.6;
+    l.place('tanker', x + Math.cos(a) * d, z + Math.sin(a) * d, -Math.sin(a), Math.cos(a), paint(rng, 'tanker'), 1, 1, 1, 0.4);
+  }
   // In a harbour they stand beside the lanes.
-  if (l.area !== 'harbour') l.scatter('truck', Math.round(1.4 * n), CARS, 1, 1, 0.6);
+  for (let k = l.area === 'harbour' ? 0 : Math.round(1.7 * n); k > 0; k--) {
+    const [key, tint] = parked(rng, 'yard');
+    l.scatter(key, 1, [tint], 1, 1, 0.6);
+  }
   l.scatter('pallet', Math.round(4 * n), WHITE);
   l.scatter('barrel', Math.round(5 * n), [0x2f7fa8, 0xd9574a, 0xe0a52e]);
-  l.scatter('crate', Math.round(3 * n), WHITE, 0.7, 1.2);
+  l.scatter('crate', Math.round(4.5 * n), WHITE, 0.8, 1.3);
   l.scatter('worker', Math.round(2 * n), HIVIS);
 }
 
@@ -681,7 +708,7 @@ function beach(l: Lot): void {
 }
 
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[]; yards: readonly Yard[] } {
   const l = new Lot(b, area, seed, obstacles, berths);
   if (b.area > 500) {
     // Before anything is sown.
@@ -702,7 +729,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     settle(l);
     settleIn(l.out, area, seed);
   }
-  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, drives: l.drives };
+  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, drives: l.drives, yards: l.yards };
 }
 
 /** Trees and other wild things, for one cell of the ground. Null where nothing grows. */
@@ -772,7 +799,10 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
     for (let k = 0; k < 3; k++) put('person', s - 8 + k * 1.3, o - f * (3.5 + rng.range(0, 2)), coat());
   };
   // A car park at the foot, where the road begins.
-  for (let k = 0; k < 4; k++) if (rng.chance(0.7)) put('car', 34 + k * 3.4, 6.2, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a, 0xf2efe6]));
+  for (let k = 0; k < 4; k++) if (rng.chance(0.7)) {
+    const [key, tint] = parked(rng, 'trail');
+    put(key, 34 + k * 3.4, 6.2, tint);
+  }
   put('sign', 28, -4.4);
   put('bin', 31, -4.6);
   hut(length * 0.36, 9.5);
@@ -787,8 +817,10 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
       for (let k = 0; k < n; k++) put(rng.chance(0.2) ? 'jogger' : 'person', s + k * 1.1, side * (3 + rng.range(0, 0.7)), coat(), 1, true);
     } else if (roll < 0.62) put('sign', s, side * 4.2);
     else if (roll < 0.76) put('bench', s, side * 4.4, 0xb98a5e);
-    else if (roll < 0.86) put('car', s, side * 3.9, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a]), 1, true);
-    else put('boxes', s, side * 4.2);
+    else if (roll < 0.86) {
+      const [key, tint] = parked(rng, 'trail');
+      put(key, s, side * 3.9, tint, 1, true);
+    } else put('boxes', s, side * 4.2);
   }
   // The view from the top.
   for (let k = 0; k < 4; k++) put('bench', length - 4 * (k >> 1), (k % 2 ? 1 : -1) * 8.6, 0xb98a5e);

@@ -19,7 +19,7 @@ function near(kind: 'coast' | 'lake', key: ArchKey, hooks = {}): { game: Game; b
   for (const seed of [7, 2, 11]) {
     const at = waters(seed)[kind];
     if (!at) continue;
-    const game = new Game({ seed, x: at[0], z: at[1], mass: massFor(2), relaxed: true, hooks: { ...NO_HOOKS, ...hooks } });
+    const game = new Game({ seed, x: at[0], z: at[1], mass: massFor(2), mode: 'sated', hooks: { ...NO_HOOKS, ...hooks } });
     game.lens.follow(game.hole, 0, 390 / 844);
     game.range = game.lens.range;
     game.prepare();

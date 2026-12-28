@@ -42,9 +42,9 @@ Some faces keep a round place free (`Face.room`), for something unique that may 
 
 `world.ts` keeps the chunks around the hole loaded, closest first and at most one per step, so generation never causes a long frame. Chunks also load when the camera could see them soon, because a tower shows long before the ground it stands on. Objects are pooled. A chunk that is unloaded and comes back remembers what was eaten; the last 600 visited chunks are kept in memory as bit sets.
 
-`animals.ts` moves what lives and works on the fields. The plan gives an animal or a machine a distance it may go from its place (`Item.roam`), measured to the nearest road, water and building. It never goes further, so it needs to know nothing about them, and it is never more than 34 m from the chunk it belongs to.
+`animals.ts` moves what lives and works on the fields. The plan gives an animal or a machine a distance it may go from its place (`Item.roam`), measured to the nearest road, water and building. It never goes further, so it needs to know nothing about them, and it is never more than 34 m from the chunk it belongs to. A machine has a round (`Item.round`, `rounds.ts`): up one row, a half circle on the headland, and down another row, always forwards. `farm.ts` looks for the longest one there is room for and takes away the crops that the machine would drive over.
 
-Whoever changes what the plan builds has to raise `WORLD` in `save.ts`. The title screen then says once that known city names lead to new cities, and old records say that they are from the old map.
+Whoever changes what the plan builds has to raise `WORLD` in `save.ts`. The title screen then says once that known city names lead to new cities, and records from any other version of the city, older or newer, say that they are from another map.
 
 ## The land
 
@@ -74,6 +74,8 @@ A restaurant is known from above by its colours, its awnings and its terrace: ro
 
 Every place that cars use has a way in from the road. `Plot.drive` in `errands.ts` asks `drives.ts` for a free piece of the kerb, away from crossings and stops, and `ground.ts` paints it across the pavement: the kerb is lowered, a row of white blocks marks the edge, and the ground of the yard runs into the road. `fillLine` keeps lamps, trees and benches out of it. `tests/drives.test.ts` walks from the road to every parking space.
 
+Whoever lays out a yard also writes down where vehicles stand in it: `Plot.stand` for a space or a place at a pump, `Plot.need` for the building it belongs to, `Plot.post` for a thin post that nothing else knows about. The result is a `Yard` (`plan/stands.ts`), and `Cutter.yard(drive)` returns it. `places(yard, long, wide)` lists the stands that are large enough. Trees that are moved and people who are let out of a corner keep off the stands and the lanes (`clearOf`). `tests/parking.test.ts` drives a car into every stand of six cities and out again, so a new yard that is too narrow fails there.
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.
@@ -90,7 +92,7 @@ Fishing villages are small sites near a crossing of the coast, beaches are strip
 
 ## A step of the simulation
 
-`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), the emergency services (`services.ts`), the survey crawler (`field.ts`) and the harbour tender (`tender.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. In a relaxed run hunger stays at 100, and mutations that only save food are not offered.
+`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), the emergency services (`services.ts`), the survey crawler (`field.ts`) and the harbour tender (`tender.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. What differs between the [game modes](modes.md) is asked from `game.rules`: without hunger it stays at 100, and mutations that only save food are not offered.
 
 Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
 
@@ -102,6 +104,18 @@ Vehicles move sideways only by steering. `steering.ts` knows nothing about roads
 - **Freely.** `roll()` moves a vehicle along the curve of its front wheels, forward or in reverse. `Turnabout` turns round with it: one curve to the left where the road is wide, three moves with a reverse where it is not.
 
 `traffic.ts` gives every car a `side` where it should be and an `aim` that it steers for, looks along that curve before it drives it (`expect`, `reach`), and shows white lights while `gear` is -1. A car turns round only where the whole way is free, so vans and longer vehicles stay where they are in a narrow street. A siren that stands nose to nose with somebody backs up a little (`retreat`) and tries another way past (`weave`), and so does whoever is left on the wrong side of the road when the siren is off. Only what is hit or pulled may slide. The machines on the fields drive up their rows and back in reverse. `tests/steering.test.ts` follows all vehicles through several cities and fails when one of them slides, or moves against its nose without being in reverse.
+
+Cars turn in at the yards of the plan (`visits.ts`). On a road with a way in some drivers of cars, saloons and taxis choose a free place before they get there. `ways.ts` looks for a way to it: curves and straight pieces that `roll()` can follow, with a reverse where it is needed, and with room for the whole vehicle on every bit of it. It counts every other stand as occupied, and a place is only taken when there is a way out as well. So whoever gets in gets out again, whatever parks beside them. If a car cannot turn round in the lane it goes into its space in reverse.
+
+- **One phase after the other**: `come` along the road, `in`, `stay`, `go`. From `in` to `go` the car is on no road (`Car.inside`, `NOWHERE`), and everybody else sees it by its box.
+- **Only from its own side of the road**, and back into the same lane, so nobody crosses those who come the other way.
+- **Nobody waits long on the road.** With people in front of the way in it stops for a few seconds and then drives on. On the way out it waits behind the pavement for a gap, and after a while somebody on the road lets it in (`lets`).
+- **Cyclists beside the road go first**, on the way in and on the way out (`cyclists`). A driver who has lost patience with the pavement still waits for them.
+- **A place belongs to a visit**, from the choice until the car is back on the road, eaten, pushed away or out of sight. In each yard one car moves at a time.
+- **Nobody is in a car that stands in a space.** `riders` is 0 from the moment it stops there until it leaves (`settle`, `board`), so it counts as empty when it is eaten. `Obj.idle` says that the engine is off.
+- **At a pump** the driver gets out (`People.attend`) and stands beside the car until it is full, and passengers stay in it. As long as they stand there they do not vanish without the car. If they run away the car stays there as a thing like any other.
+- **One search in each step**, for all cars together (`recall`). Ways are remembered for every place and size of car, and looked at again before somebody takes one.
+- **When the hole comes close** the cars in a yard leave if there is a way out, and stay if there is none. Nobody turns in near the hole, when the building or the pump is gone, or when something lies in the way.
 
 Vehicles do not drive through each other. Everything on the ground is a `Box` (`boxes.ts`) with the length and width from `archetypes.ts` and its scale, and `depth()` tells for any two of them how far they are inside each other. Three rules in `traffic.ts` use it:
 
@@ -147,7 +161,9 @@ Who somebody is, is a few numbers on their object, written once and kept for as 
 
 What walkers do between two corners (stopping for a chat, a shop window or the phone, a look at the hole from a safe distance, a helping hand) takes its luck from a generator of its own, `whim`. The rest of the city must not change because somebody waved. All of that ends at once when the hole comes close, and running away is as fast as ever.
 
-Some let go of what they hold when they run, and everybody does who falls or is hit. The thing leaves the hand as a small object of its own that can be eaten. There are never more than `DROPPED` of them, and what is too small to be seen beside the hole stays in the hand.
+Some have food in their hands. `food.ts` has one table of what each kind of place sells and one of when it is eaten, and `serve()` hands it out after `cast()`: often beside a counter or a table, now and then elsewhere, and never to somebody with both hands full or at work. It has a number of its own, so it goes with nothing that somebody looks like. A new kind of place, such as a shop, only has to name its menu.
+
+Whoever is frightened lets their food fall. Of the others some let go of what they hold when they run, and everybody does who falls or is hit. The thing leaves the hand as a small object of its own that can be eaten. There are never more than `DROPPED` of them, and what is too small to be seen beside the hole stays in the hand.
 
 A train follows a path of lines, and every vehicle is a distance along it. At a junction it picks a way by its own number, so it always decides the same. All switches of a junction are one zone that belongs to one train at a time, and it only enters if there is room for all of it on the other side. Large stations work the same way: the switches at each end are zones, and a train takes the entry together with a free track. The signals show exactly this: green for the train that holds what comes next, red for everybody else. Without its lamp a switch cannot be set, and trains go straight on.
 
@@ -182,7 +198,7 @@ The simulation reports to a `Stage` (chunk added, object moved, object removed) 
 
 - One `InstancedMesh` per kind of object, all sharing one patched Lambert material. Window grids, night lights, skin tones and the darkening towards the ground are computed in the shader, so there are no textures.
 - One mesh per chunk for the ground. Pavements, lanes, crossings, water and grass are drawn by the shader. The opening is cut out of the ground by discarding pixels, and the shaft below is real geometry. Additional openings work the same way: `openings.ts` passes them to the shader as a fixed set of uniforms, with a count that skips the loop when there are none, and draws all their shafts in one instanced call. Each lies at the height of the land under it, and is cut out of the sheet of water as well.
-- `drape.ts` cuts the flat drawing of a chunk along the triangles of the land, so all layers stay a fixed distance apart on any slope. That distance is far too small for the depth buffer once the camera is high up, so the shader also moves each layer a fixed step towards the camera, in depth only (`LAYERED` in `materials.ts`). The order is the list `LAYER` in `sim/plan/ground.ts`. Two surfaces that look different must never share a layer where they can overlap: `tests/layers.test.ts` looks for that.
+- `drape.ts` cuts the flat drawing of a chunk along the triangles of the land, so all layers stay a fixed distance apart on any slope. That distance is far too small for the depth buffer once the camera is high up, so the shader also moves each layer a fixed step towards the camera, in depth only (`LAYERED` in `materials.ts`). The order is the list `LAYER` in `sim/plan/ground.ts`. Two surfaces that look different must never share a layer where they can overlap: `tests/layers.test.ts` looks for that. The ground is drawn after everything solid that stands on it, and in the reverse of the order it was laid in, so roughly from its top layer down, because every pixel that something else hides already is one the card does not have to paint.
 - Each instance carries the height and slope of the land below it. Buildings on a slope stand on a foundation: the shader pulls their lowest vertices down to the lowest corner of the plot.
 - `relief.ts` keeps the nodes around the camera in a small texture, for what is laid over the ground: decals, the ring, the lip of the shaft and the water. What can be seen is there at once, the rest follows tile by tile when its streets are known.
 - Cranes work in the vertex shader. Each corner of a model carries the number of the moving part it belongs to, see `MOVES` in `models/parts.ts` and `Geo.moving`, and `SHAPE_BODY` in `season.ts` moves those parts by the clock, for the picture and for its shadow. The simulation knows nothing of it: a crane has the same size and falls the same way whatever it does. Each starts at a time of its own, taken from its exact size.
@@ -196,6 +212,7 @@ The simulation reports to a `Stage` (chunk added, object moved, object removed) 
 People are drawn apart from everything else:
 
 - `gait.ts` works out all movements once at the start, as a table of turns for 17 bones that the vertex shader reads from a texture. No bones are moved by the processor. `tailor.ts` builds bodies, hair, clothes and things to hold from a few shapes, and `wardrobe.ts` turns a number, a job and an age into a choice of those with colours.
+- Who somebody is and what they wear are kept apart. Gender expression (woman, man, either), skin tone, hair, a covered head, beard, glasses, build and face each come from a number of their own (`hash01` with its own salt), never from the generator that picks clothes. So neither the job nor the place can lean any of them one way. Clothes come from a second generator that also knows the number of the outfit (`Look.outfit`), and somebody who looks too much like a neighbour changes only that one. `Look.mane` and `Look.cover` say what is on the head by nature, `cap` in `wardrobe.ts` is the only place that decides how it goes with a hat. Hats contain no hair: what is seen below the edge is a small piece of the same kind of hair in `Look.under`, drawn in the place of the left hand. Faces are a few flat patches on the near body, moved a little by two bytes per person in the vertex shader, so they cost no draw call.
 - `figures.ts` puts everybody into four instanced batches: people, and what goes along with them (dogs, prams, wheelchairs), each once near and once far. The far figure has less than half the triangles, and `detail` in `quality.ts` says at how many pixels per metre it takes over. There is no allocation per frame.
 - `folk.ts` picks the movement from what the simulation says and from how far somebody has really moved since the last picture. The step follows that distance, so feet do not slide, and a change of movement is always blended.
 - `stage.ts` still keeps an instance for each person, which is never drawn. It tells how large people are drawn beside the hole, as for all other kinds.
@@ -206,7 +223,7 @@ What is worn can be shown on the rim, with a switch in the settings that is off 
 
 Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, so precision is the same at any distance. The far edge of the loaded city is hidden by fog in the colour of the sky.
 
-`quality.ts` has four levels that change resolution, shadow size, crowd density, particles and water. In automatic mode the governor steps down after about a second and a half of slow frames, and does not return to a level that turned out too expensive. Each level also has a limit for the pixels of the whole picture, for very large screens.
+`quality.ts` has four levels that change resolution, shadow size, crowd density, particles and water. In automatic mode the governor steps down after about a second and a half of slow frames, and does not return to a level that turned out too expensive. Each level also has a limit for the pixels of the whole picture, for very large screens. Another level or another window gives the canvas another size, and that empties it. So `View.resize` only takes note, and the size changes right before the next picture. Otherwise the page behind it would be seen for a moment, like a flash.
 
 `picture.ts` asks for the graphics context before the renderer does. The name of the card and the faults that this browser had before decide with which level the automatic mode begins. A context that is lost while the page is visible counts as a fault: the run stops, `ui/gone.ts` covers everything, and if the context comes back the run goes on one level lower. Ten minutes of play take one fault back. That memory has a key of its own in local storage and is not part of a save.
 
@@ -223,6 +240,28 @@ Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, s
 `seasonal.ts` puts picnics, ice cream carts, piles of leaves or snowmen near trees when a chunk loads. They are no part of the plan. In the list of a chunk they come after everything that the plan put there, and their places are the same in every season, because eaten things are remembered by their number. Things only change with the season when their chunk loads again, out of sight. On the title nobody has seen them yet, so `World.redress` swaps them at once.
 
 `tintOf` in `ui/map.ts` gives the colours of the map a touch of the season when it opens.
+
+## The rich light
+
+High and Ultra can be drawn with a better light. It is a switch in the settings (`rich`), off from the start, and only counts when the level was chosen by hand: Automatic never uses it, because nobody has measured yet what it costs on real graphics cards. The code is loaded when it is asked for.
+
+- `surfaces.ts` says what things are made of. `furnish` gives every corner of a model four bytes: roughness, metal, varnish and a pattern such as tiles or leaves. They follow from the category and the colour, so a new model needs nothing. `dress` takes the shader of a material as `materials.ts` wrote it and replaces pieces of it. `undress` gives the old one back. If a piece cannot be found because `materials.ts` has changed, `tests/shaders.test.ts` names it.
+- `lustre.ts` draws a picture in steps: the sky into a small cube, twice a second; the pools of all lamps from above; the city into a buffer that knows more than white; dark corners, found from the distances; the glow of what is bright; and the finish. `LEVELS` in `quality.ts` says how much of it a level gets (`light`).
+- On Ultra, water and puddles mirror the town as well as the sky. `inPast` in `surfaces.ts` follows the mirrored ray through the picture before this one, which `lustre.ts` keeps at half its size. What is not in that picture cannot be mirrored, so the ray fades out there and the sky takes its place. `light.uWet` says how wet the streets are, and nothing in the game depends on it.
+- `shower.ts` lets it rain now and then, only in the rich light. When it rains follows from the seed and the second of the run (`showerAt`), so a run that is taken up again finds the same weather. The simulation knows nothing of it. In the cold it stays dry, because then there is snow. All drops are one draw call. With reduced motion there are fewer of them, they fall slowly, and leave no rings.
+- `hours.ts` says how golden the light is at a time of day. At dawn and dusk the sun gets warmer, shadows get bluer, and bright things glow a little more. These are only numbers for shaders that run anyway.
+- Behind the title, Ultra blurs what is much nearer or further away than the hole (`uBlur` in `lustre.ts`). In a run everything is sharp, because everything matters there.
+- `extras.ts` holds all of this that costs time: how much a level gets (`SPLENDOUR`), and what can be left out by itself (`Extras`), with a limit for pictures per second (`Pace`). The limit counts for the plain light as well. Whoever judges how fast a device is gets `Pace.strain` instead of the time between two pictures, or a device that waits on purpose would be taken for a slow one.
+
+It must never leave a broken picture behind:
+
+- All its programs are made and checked while the plain light goes on (`set` and `ready`). Only when every one is good, the materials change over, from one picture to the next.
+- A program that fails later, or a first picture of one flat colour, switches it off, and the plain picture is drawn in the same frame. `View.glow` says how it is doing, and the settings show it.
+- Before it is tried, a note is left in the memory of `picture.ts`, and taken back after three seconds of pictures. A page that finds such a note begins without it. So does one whose graphics card has stopped.
+
+`meter.ts` shows how long pictures take, and `timing.ts` turns that into the report that can be saved. Both are only loaded when somebody switches them on. The time between two pictures is never shorter than the screen allows, so the time on the graphics card says more, where the browser tells it.
+
+`npm run shots -- light` takes the same places in both lights, next to each other.
 
 ## The map
 
@@ -275,4 +314,4 @@ The ids, the names in `FEATS` and the steps are on the devices of the players: a
 
 ## Testing hooks
 
-Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `season=winter`, `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `nosw` (no service worker).
+Opening the page with `?debug` exposes `window.abyss` with the running game and a way to run the simulation ahead. Other parameters, all needing `debug`: `seed=7`, `at=2000,-500` (start position in metres), `mass=300` (start size), `season=winter`, `auto` (plays by itself), `fixed` (no automatic quality; `fixed=low` picks the level), `light=1` or `light=0` (with or without the rich light, whatever the settings say), `without=corners,glow,mirror,rain` (leaves these out of it), `pictures=30` (no more than that in a second), `nosw` (no service worker).

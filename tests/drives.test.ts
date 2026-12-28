@@ -125,8 +125,9 @@ test('every parked car gets out into the lane, forwards or backwards', () => {
   for (const y of all) {
     if (y.block.use === 'petrol') continue;
     const [{ aisle }] = y.drives as [Drive];
+    const { stands } = y.cutter.yard(y.drives[0]!)!;
     for (const it of y.items) {
-      if ((it.arch.key !== 'car' && it.arch.key !== 'sedan') || !inside(y.block.pts, it.x, it.z) || away(aisle, it.x, it.z) > 7) continue;
+      if ((it.arch.key !== 'car' && it.arch.key !== 'sedan') || !stands.some((s) => Math.hypot(s.x - it.x, s.z - it.z) < 0.5)) continue;
       cars++;
       const others = y.items.filter((o) => o !== it && o.arch.cat !== 'people' && Math.hypot(o.x - it.x, o.z - it.z) < 30);
       const out = [1, -1].some((f) => {
