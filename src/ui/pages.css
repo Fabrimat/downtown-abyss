@@ -1,0 +1,703 @@
+/*
+  The pages behind the title: files with tabs and cards, records, and the settings. Binder.ts,
+  pages.ts and settings() in ui.ts make them. Measures and colours are in tokens.css.
+*/
+.sheet {
+  grid-template-columns: minmax(0, 34rem);
+  align-content: start;
+  justify-content: center;
+  gap: var(--gap-4);
+  background: var(--ledger);
+}
+
+.sheet header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-3);
+}
+
+.sheet h2 {
+  min-width: 0;
+}
+
+.sheet h2 svg {
+  max-width: 100%;
+  height: 1.5rem;
+}
+
+.sheet .back {
+  width: var(--touch);
+  height: var(--touch);
+  border: 0;
+  border-radius: var(--corner);
+  background: var(--ink);
+  color: var(--chalk);
+}
+
+.sheet h3 {
+  font-size: var(--text-m);
+  font-weight: var(--strong);
+}
+
+.count {
+  display: grid;
+  justify-items: end;
+  gap: var(--gap-1);
+  font-size: var(--text-s);
+  line-height: 1.1;
+}
+
+.count .figures {
+  font-size: var(--text-l);
+}
+
+.leaf {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--gap-3);
+}
+
+.leaf small {
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The binder fills the screen, so that its slip lies at the lower edge also with few cards. A row that
+   is `auto` would be as high as the least height of the slip, and cut off what stands in it. */
+.binder {
+  grid-auto-rows: max-content;
+  /* What gets the focus stops above the slip. */
+  scroll-padding-bottom: 12rem;
+}
+
+.permits-page,
+.mutations-page,
+.looks-page {
+  grid-template-rows: max-content max-content minmax(max-content, 1fr) max-content;
+}
+
+.looks-page {
+  grid-template-rows: max-content minmax(max-content, 1fr) max-content;
+}
+
+/* A word for whoever has not found any yet, above the tabs. */
+.mutations-page:has(> .aside) {
+  grid-template-rows: max-content max-content max-content minmax(max-content, 1fr) max-content;
+}
+
+.tab-page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--gap-3);
+}
+
+/* Tabs of manila that stand on a line. With many of them there are two rows on a phone. */
+.binder-tabs {
+  display: grid;
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
+  gap: var(--gap-1);
+  border-bottom: 4px solid var(--manila);
+}
+
+.binder-tabs .tab {
+  align-self: end;
+  min-width: 0;
+  border-radius: 0.5rem 0.5rem 0 0;
+  background: var(--manila-deep);
+}
+
+.binder-tabs .tab b {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.binder-tabs .tab[aria-selected='true'] {
+  min-height: calc(var(--touch) * 1.15);
+  background: var(--manila);
+  box-shadow: inset 0 4px 0 var(--ink);
+}
+
+/* Or the line of the chosen tab would take the place of the yellow ring. */
+.binder-tabs .tab[aria-selected='true']:focus-visible {
+  box-shadow: inset 0 4px 0 var(--ink), 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+}
+
+@media (max-width: 520px) {
+  .mutations-page .binder-tabs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 359px) {
+  .permits-page .binder-tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+:root.big-text .binder-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(var(--touch), 1fr));
+}
+
+.mode-tabs .tab {
+  flex: 1 1 auto;
+  max-width: 100%;
+  grid-template-columns: auto minmax(0, auto);
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-2);
+  background: var(--manila-deep);
+}
+
+.mode-tabs .tab b {
+  overflow-wrap: anywhere;
+}
+
+.mode-tabs .tab[aria-selected='true'] {
+  background: var(--manila);
+}
+
+/* A list: the title has a tile with the same name. */
+ul.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--gap-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+ul.cards li {
+  display: grid;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: var(--gap-2);
+  min-height: calc(var(--touch) * 1.6);
+  padding: var(--gap-2);
+  border: var(--line) solid transparent;
+  border-radius: var(--corner);
+  background: var(--sheet);
+  color: var(--ink);
+  line-height: 1.2;
+  text-align: left;
+}
+
+.card b {
+  font-size: var(--text-s);
+  font-weight: var(--strong);
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+.card .bar,
+.card .dots,
+.card .rarity {
+  grid-column: 1 / -1;
+}
+
+.card .bar,
+.measure .bar {
+  height: 0.55rem;
+}
+
+.card small {
+  font-size: var(--text-s);
+}
+
+.card.shut,
+.card.unknown {
+  border: var(--line) dashed var(--ink);
+  background: none;
+}
+
+.card[aria-pressed='true'] {
+  border: var(--line) solid var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
+}
+
+.card:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 9px var(--yellow);
+}
+
+/* What the card that was tapped is about. It stays at the lower edge while the cards go by. */
+.more {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * var(--bottom));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--gap-3);
+  min-height: 7rem;
+  margin: 0 calc(-1 * var(--right)) calc(-1 * var(--bottom)) calc(-1 * var(--left));
+  padding: var(--gap-3) var(--right) calc(var(--bottom) + var(--gap-1)) var(--left);
+  border-top: 4px solid var(--ink);
+  background: var(--yellow);
+}
+
+.more > div {
+  display: grid;
+  gap: var(--gap-1);
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.more strong {
+  font-weight: var(--strong);
+}
+
+.more p,
+.more em {
+  font-size: var(--text-s);
+}
+
+.measure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-2);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Stamps: dashed as long as they are missing. */
+.seal {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--ink);
+  transform: rotate(-8deg);
+}
+
+.seal .icon svg {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+
+.seal.blank {
+  border-style: dashed;
+  background: none;
+}
+
+.dots {
+  display: flex;
+  gap: var(--gap-1);
+}
+
+.dots i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+}
+
+/* A stamp that was given has a point in its middle, so that it does not take its colour to see it. */
+.dots i[class]:not([class='']) {
+  box-shadow: inset 0 0 0 1.5px var(--sheet);
+}
+
+.seal.plain,
+.dots i.plain {
+  background: #f7a9bb;
+}
+
+.seal.bronze,
+.dots i.bronze {
+  background: #dfa06c;
+}
+
+.seal.silver,
+.dots i.silver {
+  background: #cfd6e2;
+}
+
+.seal.gold,
+.dots i.gold {
+  background: #ffd24a;
+}
+
+.seal.great {
+  background: #a51f38;
+  color: var(--chalk);
+}
+
+.dots i.great {
+  background: var(--great);
+}
+
+/* Looks: the swatch is the card. */
+.card.look {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+
+.swatch {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 5.5rem;
+  border-radius: var(--corner) var(--corner) 3rem 3rem;
+}
+
+.more .swatch {
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: var(--corner) var(--corner) 2.25rem 2.25rem;
+}
+
+.card.look.locked .swatch::before,
+.more .swatch:has(.padlock)::before {
+  position: absolute;
+  background: rgb(38 26 63 / 0.6);
+  content: '';
+  inset: 0;
+}
+
+.swatch:has(.padlock) .swatch-eyes {
+  display: none;
+}
+
+.card.look.on small {
+  justify-self: start;
+  padding: 0 var(--gap-2);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--yellow);
+}
+
+.swatch-eyes {
+  position: absolute;
+  bottom: 1rem;
+  left: 50%;
+  display: flex;
+  gap: var(--gap-2);
+  transform: translateX(-50%);
+}
+
+.swatch-eyes i {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 45%, var(--ink) 34%, currentColor 38%);
+}
+
+.padlock {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  color: var(--chalk);
+  inset: 0;
+}
+
+/* Results: ruled lines, the first one stamped. */
+.records {
+  display: grid;
+  gap: var(--gap-1);
+  margin: 0;
+  padding: 0;
+  counter-reset: rank;
+  list-style: none;
+}
+
+.records li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--gap-3);
+  min-height: var(--touch);
+  padding: var(--gap-2) var(--gap-3);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  counter-increment: rank;
+}
+
+.records li::before {
+  display: grid;
+  grid-row: 1 / span 2;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: var(--line) dashed var(--ink);
+  border-radius: 50%;
+  content: counter(rank);
+  font-weight: var(--strong);
+}
+
+.records li:first-child {
+  background: var(--yellow);
+}
+
+.records li:first-child::before {
+  border: 3px solid var(--rust);
+  background: var(--sheet);
+  color: var(--rust);
+  transform: rotate(-9deg);
+}
+
+.records b {
+  font-size: var(--text-l);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--strong);
+}
+
+.records span {
+  grid-column: 2;
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: var(--gap-1);
+  margin: 0;
+}
+
+.facts > div {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  padding: var(--gap-2);
+  padding-left: calc(var(--gap-2) * 2 + 1.5rem);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  line-height: 1.2;
+}
+
+/* It belongs to the term, as only terms and values may stand in such a list. */
+.facts .icon {
+  position: absolute;
+  left: var(--gap-2);
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.facts dt {
+  grid-row: 2;
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+
+.facts dd {
+  grid-row: 1;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--strong);
+  /* The largest meal is a word, and can be a long one. */
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+
+/* The settings: a form in parts, one sheet for each. */
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.form h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  margin: var(--gap-4) 0 var(--gap-2);
+}
+
+.form h3:first-child {
+  margin-top: 0;
+}
+
+.form .line {
+  min-height: calc(var(--touch) * 1.25);
+  padding: var(--gap-1) var(--gap-3);
+  border: 0;
+  background: var(--sheet);
+}
+
+.form .line + .line {
+  border-top: var(--line) solid var(--ledger);
+}
+
+.form .line label,
+.form .line b {
+  font-weight: var(--strong);
+}
+
+.form .line small {
+  display: block;
+  font-size: var(--text-s);
+}
+
+.form .line label + small {
+  padding-bottom: var(--gap-3);
+}
+
+/* Buttons of a page that are not the main one. */
+.sheet .link {
+  min-height: var(--touch);
+  padding: var(--gap-2) var(--gap-4);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  font-weight: var(--strong);
+  text-decoration: none;
+}
+
+.sheet .links {
+  gap: var(--gap-2);
+}
+
+.sheet .primary {
+  min-height: calc(var(--touch) * 1.3);
+  border-radius: var(--corner);
+}
+
+.sheet .link:active {
+  transform: translateY(2px);
+}
+
+/* The switch is square, like everything the Department uses. Off is empty, on is filled and ticked. */
+.sheet .switch {
+  border-radius: var(--corner);
+  background: var(--sheet);
+}
+
+.sheet .switch::after {
+  border-radius: 1px;
+}
+
+.sheet .switch:checked {
+  background: var(--ink);
+}
+
+.sheet input[type='text'] {
+  border-radius: var(--corner);
+  background: var(--sheet);
+}
+
+/* A small phone: the cards need the room more. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .more {
+    padding-top: var(--gap-2);
+    padding-bottom: var(--bottom);
+  }
+}
+
+/* A phone on its side, or a wide screen: the slip goes beside the cards. */
+@media (orientation: landscape) and (min-width: 640px) {
+  .permits-page,
+  .mutations-page,
+  .looks-page {
+    grid-template-columns: minmax(0, 40rem) minmax(11rem, 17rem);
+    grid-template-rows: max-content max-content minmax(max-content, 1fr);
+  }
+
+  .looks-page {
+    grid-template-rows: max-content minmax(max-content, 1fr);
+  }
+
+  .mutations-page:has(> .aside) {
+    grid-template-rows: max-content max-content max-content minmax(max-content, 1fr);
+  }
+
+  .binder {
+    scroll-padding-bottom: 0;
+  }
+
+  .permits-page > header,
+  .mutations-page > header,
+  .looks-page > header,
+  .binder-tabs,
+  .mutations-page > .aside {
+    grid-column: 1 / -1;
+  }
+
+  .more {
+    top: 0;
+    bottom: auto;
+    align-content: start;
+    align-self: start;
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0;
+    padding: var(--gap-3);
+    border: 0;
+    border-radius: var(--corner);
+    box-shadow: 0 4px 0 var(--drop);
+  }
+}
+
+/* Text up to twice as large on a phone on its side: the slip is only as long as the screen, with its sign beside the name. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root.huge-text .more {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--gap-2);
+    min-height: 0;
+    padding: var(--gap-2);
+  }
+
+  :root.huge-text .permits-page,
+  :root.huge-text .mutations-page,
+  :root.huge-text .looks-page {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+/* With doubled text the words need all of it, and the cards still half of the screen. */
+@media (orientation: portrait) {
+  :root.huge-text .more {
+    gap: var(--gap-2);
+    padding: var(--gap-2) var(--right) var(--bottom) var(--left);
+  }
+
+  :root.huge-text .more > div {
+    line-height: 1.15;
+  }
+
+  :root.huge-text .more .sticker {
+    width: 2.2rem;
+    height: 2.2rem;
+    margin: 0;
+  }
+
+  :root.huge-text .more .sticker svg {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+}
+
+@media (forced-colors: active) {
+  .card,
+  .more,
+  .records li,
+  .facts > div,
+  .form .line {
+    border: var(--line) solid CanvasText;
+  }
+
+  .card[aria-pressed='true'] {
+    border-width: 5px;
+  }
+
+  /* Backgrounds and shadows are gone here, and with them the difference. */
+  .dots i[class]:not([class='']) {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}

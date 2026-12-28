@@ -1240,7 +1240,7 @@ export class Traffic {
     c.honk = Math.max(0, c.honk - dt);
     if (c.hunter) {
       if (Math.hypot(hx, hz) < env.r + 9) gap = Math.min(gap, 0);
-    } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2 && !(rush && c.turn >= 0 && this.skirts(c, env))) {
+    } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2 && !(c.turn >= 0 && this.skirts(c, env))) {
       // Whoever has looked into it for long enough tries another road, or else creeps across if it is small.
       if (c.v < 0.1) c.faced += dt;
       if (c.faced > NERVE&& ahead < env.r + c.len / 2 + BRINK && saddled(o.arch.key)) {

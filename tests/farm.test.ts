@@ -12,6 +12,7 @@ import { Plan } from '../src/sim/plan/plan';
 import { along, centroid } from '../src/sim/plan/shape';
 import { away } from '../src/sim/plan/shape';
 import { VILLAGES } from '../src/sim/plan/villages';
+import { lengthOf, onRound } from '../src/sim/rounds';
 import { CH, WATER } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
 import { DT, empty, massFor } from './places';
@@ -218,14 +219,21 @@ describe('life on the fields', () => {
               beastsSeen++;
               if (it.roam < 1.5) cramped++;
             }
-            const s = Math.sin(it.yaw);
-            const c = Math.cos(it.yaw);
+            const way: [number, number, number, number][] = [];
+            if (machine) {
+              expect(it.round, `${it.arch.key} without a way in ${seed}`).toBeDefined();
+              for (let d = 0; d < lengthOf(it.round!); d += 1) {
+                const spot = onRound({ x: 0, z: 0, yaw: 0, bend: false }, it.arch.key, it.round!, it.x, it.z, it.yaw, d);
+                way.push([spot.x, spot.z, Math.sin(spot.yaw), Math.cos(spot.yaw)]);
+              }
+            }
             for (const q of around) {
               const dx = q.x - it.x;
               const dz = q.z - it.z;
               if (machine) {
-                // As wide as the wheels, over the whole way.
-                if (Math.abs(dx * c - dz * s) < 1 && Math.abs(dx * s + dz * c) < it.roam + it.arch.d / 2) faults.push(`${it.arch.key} drives over a ${q.arch.key} in ${seed} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`);
+                // As wide as the machine, over the whole way, and the middle of nothing may be there.
+                if (dx * dx + dz * dz > 2500 || !way.some(([x, z, sin, cos]) => Math.abs((q.x - x) * cos - (q.z - z) * sin) < it.arch.w / 2 && Math.abs((q.x - x) * sin + (q.z - z) * cos) < it.arch.d / 2)) continue;
+                faults.push(`${it.arch.key} drives over a ${q.arch.key} in ${seed} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}`);
               } else if (q.arch.cat === 'buildings' || q.arch.key === 'coop' || q.arch.key === 'haystack') {
                 const u = Math.abs(dx * Math.cos(q.yaw) - dz * Math.sin(q.yaw)) - (q.arch.w * q.sx) / 2;
                 const v = Math.abs(dx * Math.sin(q.yaw) + dz * Math.cos(q.yaw)) - (q.arch.d * q.sz) / 2;
