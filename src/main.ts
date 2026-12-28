@@ -465,6 +465,7 @@ async function boot(): Promise<void> {
     plans.delete(opts.seed);
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
+    game.birds.still = game.animals.still = view.reducedMotion;
     game.lens.wish = distance();
     view.reset(game);
     game.prepare();
@@ -876,7 +877,7 @@ async function boot(): Promise<void> {
     sound.volumes(s);
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
-    view.reducedMotion = ui.reduced;
+    view.reducedMotion = game.birds.still = game.animals.still = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     else if (shown !== planned()) {
       // Only when another one has been chosen: the title may have moved on by itself.

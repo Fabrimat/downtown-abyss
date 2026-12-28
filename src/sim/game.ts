@@ -353,6 +353,7 @@ export class Game {
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
+    this.birds.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.crews = new Crews(this.world, this.traffic, rng, {
       pour: (...a) => this.hooks.pour(...a),
       splat: (p) => {

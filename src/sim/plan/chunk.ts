@@ -11,7 +11,7 @@ import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
 import { asunder, movable } from './asunder';
 import type { Area, Face } from './face';
-import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
+import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
 import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { COURT, forecourt } from './forecourt';
@@ -194,8 +194,13 @@ export class Cutter {
       // What stands along a line depends on its ends, which have to be known first.
       this.junction(l.a);
       this.junction(l.b);
-      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined);
+      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined, paved(l) ? this.doorsteps(l) : undefined);
     });
+  }
+
+  /** Businesses that open onto a street, on both sides. */
+  private doorsteps(l: Line): readonly Doorstep[] {
+    return [l.right, l.left].flatMap((b) => (b ? this.fill(b, this.plan.areaOf(b)).doorsteps.filter((d) => d.line === l.id) : []));
   }
 
   /** The road up the mountain of a face, and what stands along it. */
