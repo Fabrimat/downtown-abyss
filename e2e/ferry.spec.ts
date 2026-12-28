@@ -15,6 +15,8 @@ interface Scene {
   mass: number;
   /** Seconds after it has landed. */
   after: number;
+  /** Then go on until a car that comes or goes is on the ramp. */
+  until?: 'aboard' | 'ashore';
   wide?: boolean;
   /** Open the map, so many steps further out. */
   map?: number;
@@ -24,8 +26,8 @@ interface Scene {
 const SCENES: Scene[] = [
   { name: 'berth', at: [12, 15], mass: 2500, after: 26 },
   { name: 'berth-wide', at: [14, 20], mass: 9000, after: 28, wide: true },
-  { name: 'boarding', at: [-4, 9], mass: 700, after: 25 },
-  { name: 'ashore', at: [-14, 17], mass: 2500, after: 10, wide: true },
+  { name: 'boarding', at: [-4, 9], mass: 700, after: 15, until: 'aboard' },
+  { name: 'ashore', at: [-14, 17], mass: 2500, after: 3, wide: true, until: 'ashore' },
   { name: 'coming', at: [30, 24], mass: 2500, after: -12 },
   { name: 'map', at: [30, 24], mass: 2500, after: 12, map: 1 },
   { name: 'map-far', at: [30, 24], mass: 2500, after: 12, map: 3 },
@@ -55,6 +57,7 @@ interface Hook {
     hole: { x: number; z: number; r: number };
     world: { plan: { macro: { routes(x: number, z: number): Route[] } } };
     ferries: {
+      boarding: { movers: { walks: boolean; exit: unknown; obj: { x: number; z: number } }[] };
       timetable: { call(r: { id: number; from: number; to: number; pts: number[] }, time: number, dt: number): { berth: number | null } | null; loseShip(id: number): void };
       update(dt: number, env: object, first: boolean): void;
     };
@@ -109,6 +112,12 @@ for (const s of SCENES) {
         game.ferries.update(0, { x: game.hole.x - way.from.dx * 60, z: game.hole.z - way.from.dz * 60, r: game.hole.r, time: game.time, range: game.range }, true);
         if (s.shut) game.ferries.timetable.loseShip(way.id);
         a.advance(1, 1 / 30, false);
+        const { from } = way;
+        const there = (): boolean => game.ferries.boarding.movers.some((m) => !m.walks && !!m.exit === (s.until === 'ashore') && Math.hypot(m.obj.x - from.x, m.obj.z - from.z) < 5);
+        for (let k = 0; s.until && !there(); k++) {
+          if (k > 240) throw new Error('nobody on the ramp');
+          a.advance(1 / 6, 1 / 30, false);
+        }
         a.advance(0.05);
       },
       { s, way },

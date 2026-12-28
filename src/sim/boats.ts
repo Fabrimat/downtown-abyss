@@ -121,6 +121,8 @@ export class Boat {
   /** Sent after the hole, and how far from it this one stops. */
   hunting = false;
   stand = 12;
+  /** The way of a ferry that waits for it, or NaN. */
+  leave = NaN;
   /** Where in a jump or a breath an animal is, from 0 to 1, or -1 under water. */
   leap = -1;
 
@@ -153,7 +155,7 @@ export class Boats {
   /** Things that came loose and lie on the water. */
   private readonly loose: Obj[] = [];
   /** Circles that the car ferries take up, and those in front of them: see carferries.ts. */
-  readonly wide: { x: number; z: number; r: number }[] = [];
+  readonly wide: { x: number; z: number; r: number; soft: boolean }[] = [];
 
   constructor(
     private readonly world: World,
@@ -271,7 +273,8 @@ export class Boats {
         if (c) this.moored(c, x, z, r, reach);
       }
     }
-    for (const o of this.wide) if (Math.hypot(o.x - x, o.z - z) < reach + o.r + r) this.add(o.x, o.z, o.r + r + APART);
+    const out = b !== null && !Number.isNaN(b.leave);
+    for (const o of this.wide) if (!(out && o.soft) && Math.hypot(o.x - x, o.z - z) < reach + o.r + r) this.add(o.x, o.z, o.r + r + APART);
     for (const o of this.loose) if (Math.hypot(o.x - x, o.z - z) < reach + o.reach + r) this.add(o.x, o.z, o.reach + r + 0.4);
   }
 
@@ -525,11 +528,19 @@ export class Boats {
     }
     if (kind.lane) b.course = this.along(b, o.x, o.z);
     if (b.hunting) this.hunt(b, dx, dz);
+    // A ferry waits for it and sounds its horn: out of its way.
+    const aside = b.hunting || Number.isNaN(b.leave) ? null : this.aside(b, len);
+    if (aside !== null) {
+      b.rest = 0;
+      b.haste = Math.max(b.haste, 1.4);
+      b.course = aside;
+    }
+    const lane = kind.lane && aside === null;
     let best = b.course;
     let score = -Infinity;
     let run = 0;
     for (const f of FAN) {
-      if (kind.lane && Math.abs(f) > 0.3) break;
+      if (lane && Math.abs(f) > 0.3) break;
       const a = b.course + f;
       const free = this.cast(b, o.x, o.z, a, len);
       // Better a little to the right, and not back and forth between two ways.
@@ -539,16 +550,32 @@ export class Boats {
       best = a;
       run = free;
     }
-    if (run < 2.5 && !kind.lane) {
+    if (run < 2.5 && !lane) {
       // No way on. Round it goes, with some luck in the choice so that nobody waits for the same gap.
       best = this.widest(b, o.x, o.z, len * 1.5, b.idle > PATIENCE ? len : len * 0.25);
       b.course = best;
       b.timer = rng.range(8, 20);
-    } else if (kind.lane && b.idle > PATIENCE / 2 && b.timer <= 0) this.back(b);
-    else if (!kind.lane && Math.abs(turn(best - b.course)) > 0.5) b.course = best;
+    } else if (lane && b.idle > PATIENCE / 2 && b.timer <= 0) this.back(b);
+    else if (!lane && Math.abs(turn(best - b.course)) > 0.5) b.course = best;
     b.want = turn(best);
     // What counts is the way it is really pointing to, unless it is still turning.
     b.run = this.cast(b, o.x, o.z, b.yaw, len);
+  }
+
+  /** The heading that leads out of the way of a ferry: to the nearer side, or to the other one when that is closed. */
+  private aside(b: Boat, len: number): number {
+    const { x, z } = b.obj;
+    let near = Infinity;
+    let beside = 0;
+    for (const w of this.wide) {
+      const d = Math.hypot(w.x - x, w.z - z);
+      if (d >= near) continue;
+      near = d;
+      beside = (x - w.x) * Math.cos(b.leave) - (z - w.z) * Math.sin(b.leave);
+    }
+    const a = b.leave + (beside < 0 ? -Math.PI / 2 : Math.PI / 2);
+    const free = this.cast(b, x, z, a, len);
+    return free < b.r + 2 && this.cast(b, x, z, a + Math.PI, len) > free + 4 ? a + Math.PI : a;
   }
 
   /** Towards the hole, and around it once it is close enough. */

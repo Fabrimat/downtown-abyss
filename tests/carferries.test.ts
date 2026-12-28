@@ -125,6 +125,107 @@ test('no boat ever touches it', { timeout: 120_000 }, () => {
   expect(worst).toBeGreaterThan(-0.5);
 });
 
+test('it never sails over somebody who stays in its way: it sounds its horn, and goes back in the end', { timeout: 240_000 }, () => {
+  const { game, ship } = open(2);
+  run(game, 200, () => ship().obj && ship().berth === null && Math.abs(ship().v) > 6);
+  const s = ship();
+  const o = s.obj!;
+  const way = s.way;
+  // So close that it has to brake hard, and somebody who does not move at all.
+  const [x, z] = [o.x + Math.sin(s.yaw) * way * 50, o.z + Math.cos(s.yaw) * way * 50];
+  const who = game.world.spawn(ARCH.person, x, z, 0, 1, 1, 1, 0xffffff, State.Driven);
+  expect(game.people.startle(who)!.mode).toBe('swim');
+  let near = Infinity;
+  let before = [o.x, o.z];
+  run(game, 150, () => {
+    who.x = x;
+    who.z = z;
+    expect(Math.hypot(o.x - before[0]!, o.z - before[1]!)).toBeLessThan(0.3);
+    before = [o.x, o.z];
+    const dx = x - o.x;
+    const dz = z - o.z;
+    near = Math.min(near, Math.abs(dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) - ARCH.carferry.d / 2);
+    return s.way === -way && Math.abs(s.v) > 3;
+  });
+  expect(near, 'metres between them').toBeGreaterThan(0.5);
+  expect(game.ferries.blasts).toBeGreaterThanOrEqual(3);
+  expect(s.way, 'it goes back').toBe(-way);
+});
+
+/** Metres between a boat and the hull of the ferry, and how far it lies in front of it. */
+function apart(s: Ship, o: Obj, way: number): { gap: number; on: number } {
+  const dx = o.x - s.obj!.x;
+  const dz = o.z - s.obj!.z;
+  const on = dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw);
+  const by = dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw);
+  return { gap: Math.max(Math.abs(on) - ARCH.carferry.d / 2, Math.abs(by) - ARCH.carferry.w / 2) - Math.min(o.arch.w, o.arch.d) / 2, on: on * way };
+}
+
+test.each(['rowboat', 'trawler', 'freighter'] as const)('a %s in its way is asked to leave, does so to the side, and the ferry goes on', { timeout: 240_000 }, (name) => {
+  const { game, ship } = open(2);
+  game.boats.density = 0;
+  run(game, 200, () => ship().obj && ship().berth === null && Math.abs(ship().v) > 6);
+  const s = ship();
+  const { way } = s;
+  for (const b of game.boats.list) if (b.active) { game.world.destroy(b.obj); game.boats.release(b); }
+  // Nobody goes away because he is out of the picture.
+  game.world.hidden = () => false;
+  // Far enough that the ship can stop, and it rests there until somebody asks.
+  const far = ARCH.carferry.d / 2 + 34 + ARCH[name].d / 2;
+  const b = game.boats.put(name, s.obj!.x + Math.sin(s.yaw) * way * far, s.obj!.z + Math.cos(s.yaw) * way * far, s.yaw + (way > 0 ? Math.PI : 0))!;
+  let asked = 0;
+  let near = Infinity;
+  let stood = false;
+  let past = false;
+  run(game, 120, () => {
+    expect(b.active).toBe(true);
+    if (Number.isNaN(b.leave)) {
+      if (asked === 0) b.rest = 1;
+    } else asked += STEP;
+    const { gap, on } = apart(s, b.obj, way);
+    near = Math.min(near, gap);
+    if (s.v === 0) stood = true;
+    expect(game.world.land.surface(b.obj.x, b.obj.z), 'in the water').toBeLessThanOrEqual(WATER);
+    // It may land before it comes by.
+    past = on < 0 || (stood && Math.abs(s.v) > 3);
+    return past;
+  });
+  expect(stood, 'it waits').toBe(true);
+  expect(asked, 'seconds that it was asked').toBeGreaterThan(0);
+  expect(near, 'metres between them').toBeGreaterThan(0.3);
+  expect(past, 'the ferry goes on').toBe(true);
+  expect(s.way, 'without going back').toBe(way);
+});
+
+test('at a berth it looks only when it wants to leave, and waits there until the way is free', { timeout: 240_000 }, () => {
+  const { game, ship, b } = open(2, 5);
+  game.boats.density = 0;
+  run(game, 60, () => ship().berth === b.id && ship().ramp === 1);
+  const s = ship();
+  const { x, z } = s.obj!;
+  const [wx, wz] = [x + Math.sin(s.yaw) * s.way * 45, z + Math.cos(s.yaw) * s.way * 45];
+  const who = game.world.spawn(ARCH.person, wx, wz, 0, 1, 1, 1, 0xffffff, State.Driven);
+  const w = game.people.startle(who)!;
+  expect(w.mode).toBe('swim');
+  const stay = (): void => {
+    who.x = wx;
+    who.z = wz;
+  };
+  // Boarding goes on as if nobody were there.
+  run(game, 120, () => {
+    stay();
+    if (s.left > 9) expect(game.ferries.blasts).toBe(0);
+    return s.left < 7;
+  });
+  expect(s.left).toBeLessThan(7);
+  run(game, 100, stay);
+  expect(s.berth, 'it does not sail').toBe(b.id);
+  expect(game.ferries.blasts, 'it sounds its horn').toBeGreaterThanOrEqual(3);
+  w.active = false;
+  run(game, 40, () => Math.abs(s.v) > 1);
+  expect(Math.abs(s.v), 'now it leaves').toBeGreaterThan(1);
+});
+
 /** Everything that waits at a berth, by its place in the plan. */
 function waiting(game: Game, b: Berth): string[] {
   const out: string[] = [];
@@ -243,8 +344,10 @@ test.each([1, 2, 5])('city %i: those who came with the ship go ashore and on int
   let worst = 0;
   // All of the pier is in the picture, so everybody has to go all the way.
   game.world.hidden = () => false;
-  // It may have to wait for a boat, both when it comes and when it goes.
-  for (let t = 0; t < 220 && (t < 110 || ship().berth === b.id); t += STEP) {
+  // It may have to wait for a boat, both when it comes and when it goes. The last ones are still on the pier when it sails.
+  let landed = Infinity;
+  for (let t = 0; t < 300 && (t < landed + 90 || ship().berth === b.id); t += STEP) {
+    if (ship().berth === b.id) landed = Math.min(landed, t);
     game.hole.x = b.x + b.dx * 30 + b.dz * 45;
     game.hole.z = b.z + b.dz * 30 - b.dx * 45;
     game.update(STEP, 0, 0);
@@ -261,6 +364,41 @@ test.each([1, 2, 5])('city %i: those who came with the ship go ashore and on int
   expect(boarding.movers.filter((m) => m.exit), 'still on their way').toEqual([]);
   expect(worst).toBeLessThan(0.05);
   expect(ship().berth, 'the ship sails all the same').not.toBe(b.id);
+});
+
+test.each([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]])('there is a way off the pier for cars and for people at every landing of the cities %i, %i, %i and %i', { timeout: 240_000 }, (...seeds) => {
+  const bad: string[] = [];
+  let berths = 0;
+  for (const seed of seeds) {
+    const { macro } = new World(seed).plan;
+    const ways = new Map<number, Route>();
+    for (let x = -1600; x <= 1600; x += 800) for (let z = -1600; z <= 1600; z += 800) for (const r of macro.routes(x, z)) ways.set(r.id, r);
+    for (const way of [...ways.values()].slice(0, 4)) {
+      for (const b of [way.from, way.to]) {
+        const clock = new Ferries(seed);
+        const lies = (t: number): boolean => clock.call({ id: way.id, from: way.from.id, to: way.to.id, pts: way.pts }, t, 0)!.berth === b.id;
+        let t = 100;
+        while (lies(t)) t++;
+        while (!lies(t)) t++;
+        // Beside the pier, a few seconds after it has landed.
+        const game = new Game({ seed, x: b.x + b.dx * 20 + b.dz * 45, z: b.z + b.dz * 20 - b.dx * 45, mass: massFor(1), relaxed: true, hooks: NO_HOOKS });
+        game.time = t + 3;
+        game.lens.follow(game.hole, 0, 390 / 844);
+        game.range = game.lens.range;
+        game.prepare();
+        const ship = game.ferries.ships.find((q) => q.route.id === way.id)!;
+        const { boarding } = game.ferries;
+        const inner = boarding as unknown as { unload(s: Ship, b: Berth, found: []): void };
+        boarding.movers.length = 0;
+        inner.unload(ship, b, []);
+        berths++;
+        const got = [boarding.movers.some((m) => m.exit && !m.walks), boarding.movers.some((m) => m.exit && m.walks)];
+        if (!got[0] || !got[1]) bad.push(`city ${seed}, ${b.x.toFixed(0)}, ${b.z.toFixed(0)}: cars ${got[0]}, people ${got[1]}`);
+      }
+    }
+  }
+  expect(berths).toBeGreaterThan(8);
+  expect(bad).toEqual([]);
 });
 
 test('the hole takes a car on its way to the ship, and its place stays empty', { timeout: 120_000 }, () => {

@@ -5,6 +5,9 @@
  * nobody has looked at for ten minutes is where it has to be, and nothing has to be counted for ships far away.
  * It has a door at each end and never turns round: on its way back it sails with the other end first.
  *
+ * When something stays in its way it gives up the trip: it goes back to where it came from with everybody aboard,
+ * and sets out again from there.
+ *
  * A route is closed for good once its ship or one of its berths is gone. A ship that has lost a berth goes to
  * the one that is left and stays there.
  */
@@ -26,6 +29,9 @@ const PACE = 7;
 const PUSH = 0.35;
 /** Seconds until a ship at full speed has stopped for something in its way. */
 const BRAKE = 8;
+/** The same at the very most, however close somebody is, and metres that it wants to keep. */
+const HARD = 0.4;
+const KEEP = 1.5;
 /** Metres from the edge of a berth to the ship. The ramp lies across it. */
 const GAP = 5;
 const HALF = ARCH.carferry.d / 2;
@@ -91,6 +97,16 @@ export function progress(way: number, t: number): number {
   return (PUSH * rise * rise) / 2 + PACE * (t - rise);
 }
 
+/** Seconds after which so many metres of such a way are made. */
+function reached(way: number, made: number): number {
+  const all = duration(way);
+  const rise = Math.min(PACE / PUSH, all / 2);
+  const first = (PUSH * rise * rise) / 2;
+  if (made <= first) return Math.sqrt((2 * Math.max(0, made)) / PUSH);
+  if (made >= way - first) return all - Math.sqrt((2 * Math.max(0, way - made)) / PUSH);
+  return rise + (made - first) / PACE;
+}
+
 /** Somewhere from the first number to the second, always the same for the same sailing. */
 function some(range: readonly [number, number], seed: number, route: number, sailing: number, what: number): number {
   return range[0] + (hash(seed ^ what, route, sailing) % (range[1] - range[0] + 1));
@@ -110,6 +126,11 @@ class Ferry {
   private s = 0;
   /** From 1, on its way, to 0, waiting. */
   private rate = 1;
+  /** The clock when it was last looked at. */
+  private seen = 0;
+  /** The last trip it gave up, and the one for which everybody came aboard who is still there on the way back. */
+  private again = NaN;
+  private carried = NaN;
   /** Has it been anywhere yet? */
   placed = false;
 
@@ -124,10 +145,13 @@ class Ferry {
     this.shift = hash(seed, route.id, 0xfe) % Math.ceil(2 * (LAY + this.sail));
   }
 
-  /** On time, or as late as it is. `held` when something is in its way: then it waits, and is late from there on. */
-  follow(time: number, dt: number, held: boolean): void {
-    this.rate = clamp(this.rate + (held ? -dt : dt) / BRAKE, 0, 1);
+  /** On time, or as late as it is. `held` when something is in its way, `gap` metres ahead: then it waits, and is late from there on. */
+  follow(time: number, dt: number, held: boolean, gap = Infinity): void {
+    // Gently, or so that it stands still before it gets there.
+    const by = held ? -clamp((Math.abs(this.call.v) * this.rate) / (2 * Math.max(0.01, gap - KEEP)), 1 / BRAKE, 1 / HARD) : 1 / BRAKE;
+    this.rate = clamp(this.rate + by * dt, 0, 1);
     this.late += dt * (1 - this.rate);
+    this.seen = time;
     const { call, route } = this;
     const leg = LAY + this.sail;
     const at = time - this.late + this.shift;
@@ -151,9 +175,26 @@ class Ferry {
     this.place();
   }
 
+  /**
+   * Gives up the trip and goes back to where it came from. Only when it has stopped at sea. The way back counts as the
+   * trip before, so that the next one is this one again.
+   */
+  turn(): boolean {
+    const leg = LAY + this.sail;
+    const at = this.seen - this.late + this.shift;
+    const sailing = Math.floor(at / leg);
+    const t = at - sailing * leg - LAY;
+    if (this.rate > 0 || t <= 0) return false;
+    if (sailing !== this.again - 1) this.carried = sailing;
+    this.again = sailing;
+    this.late = this.seen + this.shift - ((sailing - 1) * leg + LAY + reached(this.way, this.way - progress(this.way, t)));
+    return true;
+  }
+
   private count(range: readonly [number, number], sailing: number, off: number, on: number, what: number): number {
-    const before = some(range, this.seed, this.route.id, sailing - 1, what);
-    const now = some(range, this.seed, this.route.id, sailing, what);
+    const of = (k: number): number => some(range, this.seed, this.route.id, k === this.again - 1 ? this.carried : k, what);
+    const before = of(sailing - 1);
+    const now = of(sailing);
     return on > 0 ? Math.floor(now * on) : before - Math.floor(before * off);
   }
 
@@ -219,19 +260,24 @@ export class Ferries {
   constructor(private readonly seed: number) {}
 
   /** Where the ferry of a route is now, or null when it has been eaten. The answer is only good until the next call. */
-  call(route: Crossing, time: number, dt: number, held = false): Readonly<Call> | null {
+  call(route: Crossing, time: number, dt: number, held = false, gap = Infinity): Readonly<Call> | null {
     if (this.ships.has(route.id)) return null;
     let f = this.ferries.get(route.id);
     if (!f) this.ferries.set(route.id, (f = new Ferry(route, this.seed)));
     const from = !this.berths.has(route.from);
     const to = !this.berths.has(route.to);
-    if (from && to) f.follow(time, dt, held);
+    if (from && to) f.follow(time, dt, held, gap);
     else {
       // Seen for the first time since: it starts from where it would have been.
       if (!f.placed) f.follow(time, 0, false);
       f.retire(dt, from, to, held);
     }
     return f.call;
+  }
+
+  /** The ferry of this route goes back to where it came from. False while it is still moving, or lies at a berth. */
+  turn(route: Crossing): boolean {
+    return !this.berths.has(route.from) && !this.berths.has(route.to) && (this.ferries.get(route.id)?.turn() ?? false);
   }
 
   /** A berth is gone, and with it every route that calls there. */

@@ -298,7 +298,8 @@ export class Boarding {
       for (let d = 0; d < far; d += 0.8) {
         const u = p[k - 2]! + ((p[k]! - p[k - 2]!) * d) / far;
         const { x, z } = place(b, u, p[k - 1]! + ((p[k + 1]! - p[k - 1]!) * d) / far);
-        if (u < SPAN && (this.world.solids.hit(x, z, r) || this.world.land.ground(x, z) < WATER)) return false;
+        // The ground itself slopes off beside the wall of a quay, but its deck does not.
+        if (u < SPAN && (this.world.solids.hit(x, z, r) || this.world.land.surface(x, z) <= WATER)) return false;
       }
     }
     return true;
