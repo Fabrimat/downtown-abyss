@@ -318,6 +318,7 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | How often there is a hospital, a school, a prison and so on, how much room each needs and what it wants to be near | `PLACES` in `civic.ts` |
 | What stands in each of them, and where | one function per place in `civic.ts` |
 | Which villages have old walls, chalets or Christmas all year | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
+| How large the castle and the church square of a walled village are, and how much a hill counts for the castle | `CASTLE`, `CHURCH`, `STRONG`, `LOFTY` in `villages.ts` |
 | What grows wild | `wild()` in `fill.ts` |
 | Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |
 | What a port consists of | `build()` in `port.ts` |
