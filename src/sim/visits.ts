@@ -53,6 +53,8 @@ const ROUND = 60;
 const HOLDS = 7;
 /** Below this speed those on the road are a queue. */
 const CREEP = 5;
+/** Metres past the line where it waits, from and to, where a car that has to stand looks again. */
+const STEPS = [0.3, 1.4] as const;
 /** Seconds in a space and at a pump, from and to. */
 const PARKED = [25, 80] as const;
 const FILLING = [14, 26] as const;
@@ -371,6 +373,9 @@ export class Visits {
     const left = road.ahead;
     const halt = road.gone + left > v.way!.long - 0.01 && v.phase === 'go' ? Infinity : left;
     let cap = Math.min(top, 0.25 + Math.sqrt(2 * 2 * halt));
+    // Somebody on foot has held it up before the lanes: what it saw when it set off is no longer true.
+    const past = road.gone - v.way!.brink;
+    if (v.phase === 'go' && v.off && c.v < 0.05 && past > STEPS[0] && past < STEPS[1]) v.off = false;
     if (v.phase === 'go' && !v.off) {
       const by = v.way!.brink - road.gone;
       if (by < 0.6) {
