@@ -39,11 +39,16 @@ function walkers(p: Plot, n: number, a0: number, a1: number, b: number): void {
 }
 
 function petrol(l: Lot): boolean {
-  const p = plot(l, 28, 17, 'link') ?? plot(l, 28, 17);
+  // Traffic keeps right, so whoever comes along the road reaches the way in first.
+  const ways = [[-10.5, 5], [8, 5]] as const;
+  const p = plot(l, 28, 17, 'link', ways) ?? plot(l, 28, 17, undefined, ways);
   if (!p) return false;
   const { rng } = l;
   const brand = rng.pick(BRANDS);
   p.pad(-14, 14, 0, 17, SURFACE.asphalt, ASPHALT);
+  const aisle = [-10.5, 0, -10.5, 2.6, 8, 2.6, 8, 0];
+  p.drive(-10.5, 5, aisle, 'in');
+  p.drive(8, 5, aisle, 'out');
   p.put('fuelroof', -4.5, 7.2, 0, -1, brand);
   for (const a of [-7.8, -4.5, -1.2]) p.under('pump', a, 7.2, 0, -1, brand);
   p.pad(-10, 1, 6.5, 7.9, SURFACE.concrete, PAVE, 1);
@@ -61,27 +66,29 @@ function petrol(l: Lot): boolean {
 }
 
 function supermarket(l: Lot): boolean {
-  const p = plot(l, 32, 29);
+  const p = plot(l, 32, 32, undefined, [[0, 6]]);
   if (!p) return false;
   const { rng } = l;
-  p.pad(-16, 16, 0, 29, SURFACE.asphalt, ASPHALT);
-  p.put('supermarket', 0, 22, 0, -1, rng.pick(BRANDS));
-  p.pad(-11, 11, 13.2, 15.4, SURFACE.concrete, PAVE, 1);
-  bays(p, -14.9, -1.4, 3.6, 0.6);
-  bays(p, 1.4, 14.9, 3.6, 0.6);
-  bays(p, -14.9, -1.4, 10.4, 0.5);
-  bays(p, 1.4, 14.9, 10.4, 0.5);
-  trolleys(p, 5.5, 14.4, 5);
-  trolleys(p, -9.5, 14.4, 3);
-  walkers(p, 3, -4, 4, 14.2);
+  p.pad(-16, 16, 0, 32, SURFACE.asphalt, ASPHALT);
+  p.put('supermarket', 0, 25, 0, -1, rng.pick(BRANDS));
+  p.pad(-11, 11, 16.2, 18.4, SURFACE.concrete, PAVE, 1);
+  // In between the first row, then to both sides along all spaces.
+  p.drive(0, 6, [0, 0, 0, 8.6, -14, 8.6, 14, 8.6]);
+  bays(p, -14.9, -4, 3.4, 0.6);
+  bays(p, 4, 14.9, 3.4, 0.6);
+  bays(p, -14.9, -1.4, 13.8, 0.5);
+  bays(p, 1.4, 14.9, 13.8, 0.5);
+  trolleys(p, 5.5, 17.4, 5);
+  trolleys(p, -9.5, 17.4, 3);
+  walkers(p, 3, -4, 4, 17.2);
   for (const a of [-15.3, 15.3]) p.put('lamp', a, 7, a < 0 ? 1 : -1, 0, WHITE, 0.02);
-  p.put('bin', 12.5, 14.4, 0, -1);
+  p.put('bin', 12.5, 17.4, 0, -1);
   p.close();
   return true;
 }
 
 function retail(l: Lot): boolean {
-  const p = plot(l, 50, 38, 'link');
+  const p = plot(l, 50, 38, 'link', [[-7, 6]]);
   if (!p) return false;
   const { rng } = l;
   p.pad(-25, 25, 0, 38, SURFACE.asphalt, ASPHALT);
@@ -93,17 +100,19 @@ function retail(l: Lot): boolean {
     p.put('table', 9.4, b + 0.3, 0, -1, rng.pick(CLOTH), 0.05);
     p.under('person', 8.6, b + 0.3, 1, 0, rng.pick(CLOTHES), { act: Act.Sit });
   }
-  for (const b of [3.6, 10.6]) {
-    bays(p, -23.8, -10.3, b, 0.55);
-    bays(p, -7.6, 5.9, b, 0.55);
-  }
-  bays(p, 11.2, 24.7, 17, 0.4);
+  p.drive(-7, 6, [-7, 0, -7, 8.6, -22.5, 8.6, 5.5, 8.6]);
+  bays(p, -24, -10.4, 3.4, 0.55);
+  bays(p, -3.6, 7.3, 3.4, 0.55);
+  bays(p, -23.8, -10.3, 13.8, 0.55);
+  bays(p, -7.6, 5.9, 13.8, 0.55);
+  // Behind the restaurant, where no car gets to.
+  p.pad(12, 24, 13.4, 19, SURFACE.grass, 0x8fb56a, 1);
+  for (const a of [14, 18, 22]) p.put('tree', a, 16.2, 0, -1, 0x79b052, 0.02);
   trolleys(p, -16.5, 18.3, 6);
   trolleys(p, 1.5, 18.3, 4);
   walkers(p, 5, -15, 6, 18);
   p.put('billboard', 21, 33, 0, -1, rng.pick(BRANDS));
-  p.put('trolley', -9, 6.8, 1, 0, rng.pick(BRANDS), 0.02);
-  for (const [a, b] of [[-24.4, 7], [8.3, 14], [24.4, 21]] as const) p.put('lamp', a, b, a < 0 ? 1 : -1, 0, WHITE, 0.02);
+  for (const [a, b] of [[-24.4, 7], [8.6, 14], [24.4, 21]] as const) p.put('lamp', a, b, a < 0 ? 1 : -1, 0, WHITE, 0.02);
   p.close();
   return true;
 }

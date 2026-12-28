@@ -1,8 +1,9 @@
 /** A rectangle beside a road with a frame of its own, for places that are laid out as a whole. */
 import type { ArchKey } from '../archetypes';
+import { room, type Drive } from './drives';
 import type { Item, Lot } from './fill';
 import type { Surface } from './ground';
-import { ROADS, type LineKind } from './net';
+import { ROADS, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
 
 /** A convex piece of ground with a colour of its own. */
@@ -14,6 +15,9 @@ export interface Pad {
   layer: 0 | 1 | 2;
 }
 
+/** Parts of the road where the middle of a plot may be, the best first. */
+const FEW = [0.5, 0.38, 0.62, 0.26, 0.74] as const;
+const MANY = [...FEW, 0.44, 0.56, 0.32, 0.68, 0.2, 0.8] as const;
 /** Metres between the places where the ground is looked at. */
 const PROBE = 5;
 
@@ -28,6 +32,10 @@ export class Plot {
     private readonly uz: number,
     readonly wide: number,
     readonly deep: number,
+    /** The road, whether the plot goes along with it, and metres along the plot's way to its middle. */
+    private readonly line: Line,
+    private readonly ahead: boolean,
+    private readonly from: number,
   ) {}
 
   /** `a` metres along the road from the middle, `b` metres into the plot. */
@@ -53,6 +61,15 @@ export class Plot {
     if (folk) this.lot.out[this.lot.out.length - 1]!.folk = folk;
   }
 
+  /** Lets vehicles in from the road, `a` metres from the middle. The aisle inside is given in pairs of (a, b). */
+  drive(a: number, wide: number, aisle: Pts, way: Drive['way'] = 'both', ground?: Drive['ground']): void {
+    const { line, ahead } = this;
+    const [lo, hi] = ahead ? [a - wide / 2, a + wide / 2] : [a + wide / 2, a - wide / 2];
+    const inner: Pts = [];
+    for (let k = 0; k < aisle.length; k += 2) inner.push(...this.at(aisle[k]!, aisle[k + 1]!));
+    this.lot.drives.push({ line, side: ahead ? 1 : -1, s: ahead ? this.from + a : line.length - this.from - a, wide, to: [...this.at(lo, 0.2), ...this.at(hi, 0.2)], way, aisle: inner, block: this.lot.block.id, ...(ground && { ground }) });
+  }
+
   pad(a0: number, a1: number, b0: number, b1: number, surface: Surface, colour: number, layer: Pad['layer'] = 0): void {
     this.lot.pads.push({ layer, pts: [...this.at(a0, b0), ...this.at(a1, b0), ...this.at(a1, b1), ...this.at(a0, b1)], surface, colour });
   }
@@ -64,17 +81,24 @@ export class Plot {
   }
 }
 
-/** A plot of this size beside one of the roads of a block, the main roads first, or null if there is none. */
-export function plot(l: Lot, wide: number, deep: number, only?: LineKind): Plot | null {
+/** Where vehicles come in: metres from the middle of the plot, and how wide. */
+export type Way = readonly [a: number, wide: number];
+
+/** A plot of this size beside one of the roads of a block, the main roads first, or null if there is none. Each of `ways` has to have its place at the road. */
+export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: readonly Way[] = []): Plot | null {
   const sides = l.block.ring.filter((s) => ROADS[s.line.kind] && s.line.length >= wide * 0.8 && (!only || s.line.kind === only));
   sides.sort((a, b) => Number(b.line.kind === 'link') - Number(a.line.kind === 'link') || b.line.length - a.line.length);
   for (const { line, ahead } of sides) {
+    const berths = ways.length > 0 ? l.berths(line) : [];
+    const side = ahead ? 1 : -1;
     const pts = ahead ? line.pts : reversed(line.pts);
     const inset = l.inset(line) + 0.4;
-    for (const t of [0.5, 0.38, 0.62, 0.26, 0.74]) {
-      const [x, z, dx, dz] = along(pts, line.length * t);
+    for (const t of ways.length > 0 ? MANY : FEW) {
+      const from = line.length * t;
+      if (!ways.every(([a, w]) => room(line, side, ahead ? from + a : line.length - from - a, w, berths, l.drives))) continue;
+      const [x, z, dx, dz] = along(pts, from);
       const [px, pz] = [x - dz * inset, z + dx * inset];
-      if (open(l, px, pz, dx, dz, wide, deep)) return new Plot(l, px, pz, dx, dz, wide, deep);
+      if (open(l, px, pz, dx, dz, wide, deep)) return new Plot(l, px, pz, dx, dz, wide, deep, line, ahead, from);
     }
   }
   return null;

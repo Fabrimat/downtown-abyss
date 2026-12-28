@@ -11,6 +11,7 @@ import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
 import { signOf, type Kitchen } from '../eateries';
 import type { Area, Face } from './face';
+import { BERTH, type Drive } from './drives';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
 import { Painter, paintBlock, paintPads,paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
@@ -103,6 +104,7 @@ class Shelf<T> {
 type Filled = ReturnType<typeof fillBlock>;
 
 const NONE: ReturnType<typeof stopsOn> = [];
+const NO_DRIVES: readonly Drive[] = [];
 
 interface Box {
   x0: number;
@@ -172,7 +174,7 @@ export class Cutter {
       const c = this.box(b.id, b.pts);
       // Whether a street ends at a corner is only certain once all faces around it are there.
       for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null);
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.halts(l).map(({ side, s }) => ({ side, s, half: BERTH })));
     });
   }
 
@@ -190,8 +192,15 @@ export class Cutter {
       // What stands along a line depends on its ends, which have to be known first.
       this.junction(l.a);
       this.junction(l.b);
-      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined, paved(l) ? this.doorsteps(l) : undefined);
+      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
     });
+  }
+
+  /** Ways into the yards on both sides of a road. */
+  drives(l: Line): readonly Drive[] {
+    const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l)) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
+    const [p, q] = [of(l.right), of(l.left)];
+    return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line === l) : NO_DRIVES;
   }
 
   /** Businesses that open onto a street, on both sides. */
@@ -300,7 +309,7 @@ export class Cutter {
         const a = buffer(this.plan, l, l.a);
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
-      } else paintLine(g, l, plan.areaOf);
+      } else paintLine(g, l, plan.areaOf, this.drives(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
     }
     for (const n of knots) paintNode(g, n);
