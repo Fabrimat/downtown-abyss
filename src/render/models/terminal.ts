@@ -59,7 +59,7 @@ export const TERMINAL: Record<Key, (g: Geo) => void> = {
       g.box(0, 15.1, z, 8.4, 0.9, 1.2, WHITE, T);
     }
     for (const x of [-2.4, 2.4]) g.box(x, 16, 0, 0.9, 1.3, 23.6, WHITE, T);
-    g.box(0, 2.15, 11.2, 4.4, 1.9, 1.5, YELLOW).box(-3.4, 15.2, -11.72, 0.9, 0.5, 0.2, LIGHT, 0, LAMP).box(3.4, 17.3, 11, 0.5, 0.45, 0.5, 0xffb347, 0, ALWAYS);
+    g.box(0, 2.15, 11.2, 4.4, 1.9, 1.5, YELLOW).box(-3.4, 15.2, -11.72, 0.9, 0.5, 0.2, LIGHT, 0, LAMP).box(2.4, 17.3, 11, 0.5, 0.45, 0.5, 0xffb347, 0, ALWAYS);
     g.hinge = REACH.yardcrane;
     g.moving = () => MOVES.trolley;
     g.box(0, 17.27, 4, 5.8, 0.83, 3.4, DARK).box(2.2, 13.3, 2, 1.4, 1.8, 1.4, GLASS, 0, LAMP).box(1.73, 15.05, 2.4, 0.34, 2.4, 0.4, DARK);
