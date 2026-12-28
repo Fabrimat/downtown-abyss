@@ -104,7 +104,8 @@ jobs:
     needs: build
     if: needs.build.outputs.known != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # The tests have a limit of their own below, so a slow start does not take it from them.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -124,8 +125,22 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
-      - run: npx playwright install --with-deps chromium
+      # The machine has all libraries that the browser needs. The packages of the system would only add
+      # fonts that no test needs, and their server is so slow at times that they take a quarter of an
+      # hour. So they are fetched only if the browser does not start without them.
+      - name: Get the browser
+        timeout-minutes: 12
+        run: |
+          thrice() { for n in 1 2 3; do "$@" && return; echo "::warning::Getting the browser failed, try $n of 3"; done; return 1; }
+          starts() { timeout 60 node -e "require('@playwright/test').chromium.launch().then((b) => b.close())"; }
+          thrice timeout 100 npx playwright install chromium
+          if ! starts; then
+            # As root from the outside, or the limit could not stop it.
+            thrice sudo env "PATH=$PATH" timeout 100 npx playwright install-deps chromium
+            starts
+          fi
       - run: npm run e2e -- --shard=${{ matrix.shard }}/8
+        timeout-minutes: 25
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
