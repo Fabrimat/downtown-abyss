@@ -1089,15 +1089,6 @@ export class Ui {
       refit();
     });
     part(t('settings.part_game'), ICON.settings);
-    if (this.actions.relearn) {
-      const said = el('small');
-      said.setAttribute('role', 'status');
-      const again = this.button(t('settings.tutorial_do'), 'link', () => {
-        this.actions.relearn?.();
-        said.textContent = t('settings.tutorial_done');
-      });
-      form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
-    }
     const version = versionText();
     const state = el('small', '', t('settings.version_is', { version }));
     state.setAttribute('role', 'status');
@@ -1113,6 +1104,15 @@ export class Ui {
     });
     // Not in the middle of a run: that one would have to end first.
     if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
+    if (this.actions.relearn) {
+      const said = el('small');
+      said.setAttribute('role', 'status');
+      const again = this.button(t('settings.tutorial_do'), 'link', () => {
+        this.actions.relearn?.();
+        said.textContent = t('settings.tutorial_done');
+      });
+      form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
+    }
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
