@@ -59,6 +59,8 @@ export interface Frozen {
   /** Chunks the hole has been in, and what was taken from the city. Both packed. */
   trail: string;
   taken: string;
+  /** Chunks of the stadiums in which the match is over, packed as well. Older runs have none. */
+  matches?: string;
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -142,15 +144,17 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (f['v'] !== RUN_FORMAT || f['world'] !== world) return null;
   // Far beyond any run. A place further out would only keep the page busy.
   if (!NUMBERS.every((k) => finite(f[k]) && (Math.abs(f[k]) <= 1e6 || LARGE.has(k)) && (f[k] >= 0 || SIGNED.has(k))) || !FLAGS.every((k) => typeof f[k] === 'boolean')) return null;
-  const { dice, waits, counts, owned, choice, trail, taken, biggest } = f;
+  const { dice, waits, counts, owned, choice, trail, taken, matches, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
   if (typeof counts !== 'object' || counts === null || !CATEGORIES.every((c) => finite((counts as Record<string, unknown>)[c]))) return null;
   if (!Array.isArray(owned) || !owned.every((o) => Array.isArray(o) && typeof o[0] === 'string' && finite(o[1]))) return null;
   if (choice !== null && !(Array.isArray(choice) && choice.every((c) => typeof c === 'string'))) return null;
+  if (matches !== undefined && typeof matches !== 'string') return null;
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   try {
     unpackPairs(trail);
+    if (matches !== undefined) unpackPairs(matches as string);
     unpackTaken(taken);
   } catch {
     return null;

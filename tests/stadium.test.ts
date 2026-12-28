@@ -1,6 +1,8 @@
 /** The stadium: a place that fits, a way in from the road, a match, and everybody on their way home, whatever is eaten first. */
 import { describe, expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
+import { WORLD } from '../src/save';
+import { parseFrozen } from '../src/sim/frozen';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { room } from '../src/sim/plan/drives';
@@ -328,6 +330,31 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
     v.wait(PANIC + 1);
     expect(v.game.match.phase).toBe('empty');
     expect(v.game.match.alarm()).toBe(false);
+  });
+
+  test('a match that is over does not begin again, neither for those who come back nor in a run that goes on later', () => {
+    const v = new Visit(f, 1, 0, 9);
+    v.wait(1);
+    expect(v.game.match.alarm()).toBe(true);
+    v.b = -1500;
+    v.wait(4);
+    v.b = 9;
+    v.wait(4);
+    expect(v.game.match.phase).toBe('empty');
+    const kept = parseFrozen(JSON.parse(JSON.stringify(v.game.freeze(WORLD))), WORLD)!;
+    const later = new Game({ seed: f.seed, from: kept });
+    later.range = 150;
+    later.prepare();
+    for (let t = 0; t < 2; t += DT) {
+      later.update(DT, 0, 0);
+      if (later.choice) later.choose(later.choice[0]!);
+    }
+    expect(later.match.phase).toBe('empty');
+    expect(later.match.players).toEqual([]);
+    // Runs from before there were stadiums.
+    delete kept.matches;
+    expect(parseFrozen(kept, WORLD)).not.toBeNull();
+    expect(parseFrozen({ ...kept, matches: 7 }, WORLD)).toBeNull();
   });
 
   test('whoever comes back after a part was eaten finds no match', () => {

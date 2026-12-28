@@ -3,7 +3,7 @@
  * goes down the hole counts for the hole, on the same board as the goals. After the last one, or when there is too
  * little left to play with, everybody goes home through the gates. When a part of the stands goes down they run.
  *
- * Nothing about it has to be kept: the city knows what is missing, and everything follows from that. So the steps can be
+ * The city knows what is missing, and everything follows from that. Only that a match is over has to be kept. The steps can be
  * taken in any order, and nothing waits for something that is gone.
  */
 import { clamp, damp, turnTo } from '../core/math';
@@ -14,6 +14,7 @@ import type { People } from './people';
 import { AWAY, HOME, SEATS } from './plan/stadiumyard';
 import { localOf, siteOf, yawAt } from './plan/site';
 import { FIELD, GATES, GOAL, GOALS, GOAL_HALF, GRASS, MASTS, MID, SHELLS, STANDS, type Spot, type Stadium } from './plan/stadium';
+import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
 /**
@@ -97,6 +98,8 @@ export class Match {
   /** Are the lamps on? */
   lit = true;
   ball: Obj | null = null;
+  /** The chunks of the stadiums in which the match is over. The balls are not in the city, so it cannot know about them. */
+  readonly ended: [cx: number, cz: number][] = [];
   readonly players: Player[] = [];
   /** Everything here that the hole may take and that has no place of its own in the city. */
   readonly near: Obj[] = [];
@@ -289,8 +292,8 @@ export class Match {
     if (!news) {
       this.dark = dark;
       if (this.phase !== 'none') return;
-      // What was gone already when it came into the picture is no news. There is no match in a ruin.
-      if (this.missing.size > 0 || short) return this.over();
+      // What was gone already when it came into the picture is no news. There is no match in a ruin, and no second one.
+      if (this.missing.size > 0 || short || this.finished(q)) return this.over();
       return this.begin(q);
     }
     if (fell && (this.phase === 'play' || (this.phase === 'order' && this.share > 0.15))) {
@@ -365,18 +368,24 @@ export class Match {
     this.world.stage.moved(o);
   }
 
+  private finished(q: Stadium): boolean {
+    const [cx, cz] = chunkOf(q);
+    return this.ended.some((e) => e[0] === cx && e[1] === cz);
+  }
+
   /** The last whistle, in one way or the other. */
   private end(how: 'order' | 'panic'): void {
     const q = this.q!;
     this.phase = how;
     this.shown = SHOWN;
+    if (!this.finished(q)) this.ended.push(chunkOf(q));
     this.left = how === 'panic' ? PANIC : ORDER;
     this.busy = this.left + AFTER;
     this.cheer = how === 'panic' ? 1 : 0.6;
     this.drip = 0;
     for (const p of this.players) {
-      // Those who find no place on the streets any more stay where they are, until there is one.
-      const w = this.people.startle(p.obj, false, true);
+      // There is always room for one more on the streets, for they are in the picture already.
+      const w = this.people.startle(p.obj, true, true);
       if (!w) continue;
       this.near.splice(this.near.indexOf(p.obj), 1);
       w.speed = how === 'panic' ? 4.4 : 1.7;
@@ -637,8 +646,8 @@ export class Match {
       }
       if (d < (p.keeper ? 1.1 : 0.75) && this.h < 1.2 && (this.judged || !p.keeper)) return this.hold(p);
     }
-    // Behind the line, between the posts, and below the bar.
-    if (Math.abs(this.a) < FIELD[0] + 0.15 || Math.abs(this.b) > GOAL_HALF || this.h > 2) return;
+    // Behind the line, between the posts, and below the bar. On its way back it does not count again.
+    if (this.a * this.va <= 0 || Math.abs(this.a) < FIELD[0] + 0.15 || Math.abs(this.b) > GOAL_HALF || this.h > 2) return;
     const by = this.a > 0 ? 0 : 1;
     this.va = this.vb = this.vh = 0;
     // The board has room for one digit.
@@ -677,6 +686,7 @@ export class Match {
 }
 
 const at = (s: Spot): [number, number] => [s.a, s.b];
+const chunkOf = (q: Stadium): [cx: number, cz: number] => [Math.floor(q.x / CH), Math.floor(q.z / CH)];
 
 /** Turned by `yaw`, and over to the front by `by`. */
 function roll(o: Obj, yaw: number, by: number): void {

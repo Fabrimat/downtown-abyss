@@ -539,7 +539,13 @@ export class View {
   private stands(g: Game): void {
     const { match, world } = g;
     rideUniforms.uFlood.value.set(0, 0, 0, 0);
-    if (!world.arena || match.phase === 'none') return;
+    if (!world.arena || match.phase === 'none') {
+      // Seen from far away it is full, whatever became of the last one.
+      rideUniforms.uCrowd.value.set(1, 0, 0, 0);
+      rideUniforms.uPitch.value.set(0, 0, 1, 0);
+      rideUniforms.uBoard.value.set(DIGITS[0], DIGITS[0], DIGITS[0], 0);
+      return;
+    }
     const [x, z] = siteOf(world.arena, 0, MID);
     const strong = match.lamps * shared.uNight.value;
     rideUniforms.uFlood.value.set(x - origin.x, z - origin.z, world.arena.dx * strong, world.arena.dz * strong);
