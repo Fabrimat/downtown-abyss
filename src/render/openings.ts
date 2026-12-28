@@ -132,7 +132,7 @@ export class Openings {
     this.mesh = new Mesh(this.geo, material);
     this.mesh.frustumCulled = false;
     // After the ground, which hides most of it.
-    this.mesh.renderOrder = 1;
+    this.mesh.renderOrder = 2;
   }
 
   /** (ox, oz) is where scene space begins, `lift` the height of the land under the hole. */

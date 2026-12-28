@@ -247,6 +247,8 @@ export class View {
     const bottom = new Mesh(new CircleGeometry(0.92, 32).rotateX(Math.PI / 2).translate(0, -1, 0), mat);
     this.shaft.add(bottom);
     this.shaft.frustumCulled = bottom.frustumCulled = false;
+    // After the ground, which hides what lies outside of the opening.
+    this.shaft.renderOrder = bottom.renderOrder = 2;
     this.hole.add(this.shaft);
 
     this.ring = new Mesh(new RingGeometry(1.08, 1.33, 72).rotateX(-Math.PI / 2), ringMaterial());
