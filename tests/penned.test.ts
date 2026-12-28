@@ -15,7 +15,7 @@ test('somebody who is walled in stands outside, everybody else stays', () => {
   const guest = { ...item('person', 0.78, 0), folk: { act: Act.Sit, day: true } };
   const other = { ...item('person', 8, 0), folk: { act: Act.Sit } };
   const items = [...walls, guest, other];
-  expect(wayOut(walls, guest.x, guest.z)).toBe(false);
+  expect(wayOut(walls, guest.x, guest.z, true)).toBe(false);
   letOut(items, [], (x) => x > 0);
   const moved = items[5]!;
   expect(moved).not.toBe(guest);
@@ -25,6 +25,15 @@ test('somebody who is walled in stands outside, everybody else stays', () => {
   // The guest is shared with other chunks and stays as it was.
   expect([guest.x, guest.z, guest.folk.act]).toEqual([0.78, 0, Act.Sit]);
   expect(items[6]).toBe(other);
+});
+
+test('a gap to one side is not enough, and nobody sits in a planter', () => {
+  // As it was in three places of two cities: the table, and what stands behind the chair.
+  const at = (key: ArchKey, x: number, z: number, yaw = 0): Item => ({ ...item(key, x, z), yaw });
+  expect(wayOut([at('table', 0.78, 0), at('planter', -1.06, -0.2, Math.PI)], 0, 0, true)).toBe(false);
+  expect(wayOut([at('table', 0.06, -0.78, Math.PI / 2), at('planter', 0.1, 1.16), at('bin', 1.33, 1.55), at('bin', 1.31, 0.21)], 0, 0, true)).toBe(false);
+  expect(wayOut([at('table', -0.09, 0.78, Math.PI / 2), at('scooter', 0.66, -1.44), at('scooter', 0.55, -0.44)], 0, 0, true)).toBe(false);
+  expect(wayOut([at('table', 0.78, 0)], 0, 0, true)).toBe(true);
 });
 
 test('what stands over the edge of the chunk is in the way too', () => {
@@ -53,7 +62,7 @@ test('nobody in a city is walled in', () => {
         for (const p of items) {
           if (p.arch.cat !== 'people' || p.y) continue;
           all++;
-          if (!wayOut(solid.filter((it) => Math.hypot(it.x - p.x, it.z - p.z) < 6), p.x, p.z)) stuck.push(`city ${seed} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+          if (!wayOut(solid.filter((it) => Math.hypot(it.x - p.x, it.z - p.z) < 6), p.x, p.z, p.folk?.act === Act.Sit)) stuck.push(`city ${seed} at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
         }
       }
     }

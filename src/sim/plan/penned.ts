@@ -6,6 +6,7 @@ import { TAU } from '../../core/math';
 import { AFLOAT, type ArchKey } from '../archetypes';
 import { Act } from '../folk';
 import type { Item } from './fill';
+import { SEATS } from './folk';
 
 /** Half the width of somebody who walks. */
 const BODY = 0.27;
@@ -14,25 +15,32 @@ const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'fuelroof', 'blo
 /** Less is in the way down here than the whole thing is wide: half width and half length. */
 const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = { table: [0.88, 0.5], tree: [0.2, 0.2], bigtree: [0.5, 0.45], lamp: [0.17, 0.17], signal: [0.22, 0.22] };
 const WAYS = 16;
+const ENOUGH = 3;
 
-/** Does somebody at this place stand inside a thing? */
-function inside(it: Item, x: number, z: number): boolean {
+/** How far somebody at this place is inside a thing, in metres to its closest side. Nothing or less: beside it. */
+function within(it: Item, x: number, z: number, body = BODY): number {
   const [hw, hd] = FEET[it.arch.key] ?? [it.arch.w / 2, it.arch.d / 2];
   const [s, c] = [Math.sin(it.yaw), Math.cos(it.yaw)];
   const [dx, dz] = [x - it.x, z - it.z];
-  return Math.abs(dx * c - dz * s) < hw * it.sx + BODY && Math.abs(dx * s + dz * c) < hd * it.sz + BODY;
+  return Math.min(hw * it.sx + body - Math.abs(dx * c - dz * s), hd * it.sz + body - Math.abs(dx * s + dz * c));
 }
 
 const inTheWay = ({ arch, y, on }: Item): boolean => arch.cat !== 'people' && arch.cat !== 'animals' && !on && !y && !OPEN.has(arch.key) && !AFLOAT.has(arch.key) && !(arch.h < 0.45 && arch.w * arch.d < 0.4);
 
-/** Is there a direction to walk off to? Away from the own chair is always possible. */
-export function wayOut(things: readonly Item[], x: number, z: number): boolean {
-  const own = things.filter((it) => inside(it, x, z));
+/**
+ * Is there room to run? One narrow gap is not enough, since the hole may come from there. Whoever sits
+ * touches the own seat and gets out of it, but nothing else; others may start at a counter.
+ */
+export function wayOut(things: readonly Item[], x: number, z: number, sits = false): boolean {
+  const start = things.map((it) => within(it, x, z));
+  if (sits && things.some((it, k) => start[k]! > 0 && !SEATS.has(it.arch.key) && it.arch.key !== 'beertable')) return false;
+  let ways = 0;
   for (let k = 0; k < WAYS; k++) {
     const [s, c] = [Math.sin((k / WAYS) * TAU), Math.cos((k / WAYS) * TAU)];
-    if (things.every((it) => [0.3, 0.6, 0.9, 1.2, 1.5].every((d) => (d < 0.9 && own.includes(it)) || !inside(it, x + s * d, z + c * d)))) return true;
+    // Never deeper into what they are in already.
+    if (things.every((it, n) => [0.25, 0.5, 0.75, 1].every((d) => within(it, x + s * d, z + c * d) <= Math.max(0, d < 1 ? start[n]! + 0.01 : 0)))) ways++;
   }
-  return false;
+  return ways >= ENOUGH;
 }
 
 /** `beside` is what stands over the edge of the chunk. `free` says where somebody may stand: not on a road and not in the water. The things are shared with other chunks, so whoever moves is a copy. */
@@ -41,12 +49,12 @@ export function letOut(items: Item[], beside: readonly Item[], free: (x: number,
   items.forEach((p, n) => {
     if (p.arch.cat !== 'people' || p.y || p.on) return;
     const things = solid.filter((it) => Math.hypot(it.x - p.x, it.z - p.z) < 5 + Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2);
-    if (wayOut(things, p.x, p.z)) return;
+    if (wayOut(things, p.x, p.z, p.folk?.act === Act.Sit)) return;
     for (let r = 0.8; r < 3.4; r += 0.4) {
       for (let k = 0; k < WAYS; k++) {
         const x = p.x + Math.sin((k / WAYS) * TAU) * r;
         const z = p.z + Math.cos((k / WAYS) * TAU) * r;
-        if (!free(x, z) || things.some((it) => inside(it, x, z)) || !wayOut(things, x, z)) continue;
+        if (!free(x, z) || things.some((it) => within(it, x, z, BODY + 0.1) > 0) || !wayOut(things, x, z)) continue;
         // They look back at where they were.
         items[n] = { ...p, x, z, yaw: Math.atan2(p.x - x, p.z - z), folk: { ...p.folk, act: Act.Free } };
         return;
