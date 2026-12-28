@@ -244,11 +244,11 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
         for (let k = 0; k < 3; k++) {
           if (k === 1 && e < 0) continue;
           const t = ((k + 0.5) / 3) * (TAU / 4);
-          put('rinkboard', { a: s * (ra - BEND + Math.sin(t) * (BEND + 0.12)), b: MID + e * (rb - BEND + Math.cos(t) * (BEND + 0.12)), fa: -s * Math.sin(t), fb: -e * Math.cos(t) }, WHITE, { sx: 0.68 });
+          put('rinkboard', { a: s * (ra - BEND + Math.sin(t) * (BEND + 0.12)), b: MID + e * (rb - BEND + Math.cos(t) * (BEND + 0.12)), fa: -s * Math.sin(t), fb: -e * Math.cos(t) }, WHITE, { sx: 0.65 });
         }
       }
-      for (let k = 0; k < 8; k++) put('rinkboard', { a: (k - 3.5) * ((ra - BEND) / 4), b: MID + s * (rb + 0.12), fa: 0, fb: -s }, WHITE, { sx: (ra - BEND) / 16 });
-      for (let k = -1; k <= 1; k++) put('rinkboard', { a: s * (ra + 0.12), b: MID + (k * (rb - BEND) * 2) / 3, fa: -s, fb: 0 }, WHITE, { sx: (rb - BEND) / 6 });
+      for (let k = 0; k < 8; k++) put('rinkboard', { a: (k - 3.5) * ((ra - BEND) / 4), b: MID + s * (rb + 0.12), fa: 0, fb: -s }, WHITE, { sx: (ra - BEND) / 16 - 0.02 });
+      for (let k = -1; k <= 1; k++) put('rinkboard', { a: s * (ra + 0.12), b: MID + (k * (rb - BEND) * 2) / 3, fa: -s, fb: 0 }, WHITE, { sx: (rb - BEND) / 6 - 0.02 });
     }
     // Lines and circles.
     const [red, blue] = [0xd9483b, 0x3f6fb0];
@@ -312,7 +312,8 @@ export function layStadium(l: Lot, q: Stadium): void {
   FLOORS[sport](p, l, put);
   for (const [k, s] of ground.stands.entries()) put('stand', s, ground.guests.has(k) ? AWAY : HOME, { riders: SEATS });
   for (const [k, s] of ground.shells.entries()) {
-    put(ground.shell, s, ground.guests.has(k) ? AWAY : HOME);
+    // Walls that meet leave a crack that nobody sees.
+    put(ground.shell, s, ground.guests.has(k) ? AWAY : HOME, ground.shell === 'hallwall' ? { sx: 0.996 } : {});
     // The roof lies on the wall, and over those who sit in front of it.
     if (ground.shell === 'hallwall') put('hallroof', { ...s, a: s.a + s.fa * ROOF, b: s.b + s.fb * ROOF }, WHITE, { y: HALL.eaves, on: true });
   }
