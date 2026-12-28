@@ -16,7 +16,7 @@ const SECONDS = Number(process.env['SECONDS'] ?? 150);
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [11, 21, 7];
 const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
 
-/** Longest anybody may stand still. A red light can cost two or three rounds of 21.8 s. */
+/** Longest anybody may stand still. A red light can cost two or three rounds of 25.8 s. */
 const LIMIT = { car: 100, train: 30, queue: 85, board: 12, wait: 60 };
 
 describe.each(SEEDS)('city %i', (seed) => {

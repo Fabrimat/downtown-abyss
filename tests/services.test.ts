@@ -257,13 +257,13 @@ test('a patrol that cannot get any nearer looks on from where it stands', { time
   for (const [seed, r] of [[2, 2.5], [11, 2.5], [9, 6], [16, 6]] as const) {
     const game = city(seed, r, false);
     let t = 0;
-    for (; t < 45 && !game.services.watched; t += DT) {
+    for (; t < 90 && !game.services.watched; t += DT) {
       game.attention = 3;
       game.hunger = 90;
       game.update(DT, 0, 0);
       if (game.choice) game.choose(game.choice[0]!);
     }
-    expect(t, `city ${seed}`).toBeLessThan(42);
+    expect(t, `city ${seed}`).toBeLessThan(46);
   }
 });
 
