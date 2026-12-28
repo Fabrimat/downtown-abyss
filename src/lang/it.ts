@@ -1341,12 +1341,10 @@ export const it: Words = {
     chalet: 'baite',
     onionchurch: 'chiese di montagna',
     candycane: 'bastoncini di zucchero',
-    reindeer: 'renne',
+    snowman: 'pupazzi di neve',
+    nutcracker: 'schiaccianoci',
     giftpile: 'mucchi di regali',
-    sleigh: 'slitte',
-    cocoastand: 'chioschi della cioccolata',
     gingerhouse: 'case di pan di zenzero',
-    yuletree: 'alberi di Natale',
   },
 
   thing: {

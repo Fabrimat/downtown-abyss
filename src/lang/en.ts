@@ -1370,12 +1370,10 @@ export const en = {
     chalet: 'chalets',
     onionchurch: 'mountain churches',
     candycane: 'candy canes',
-    reindeer: 'reindeer',
+    snowman: 'snowmen',
+    nutcracker: 'nutcrackers',
     giftpile: 'piles of presents',
-    sleigh: 'sleighs',
-    cocoastand: 'cocoa stands',
     gingerhouse: 'gingerbread houses',
-    yuletree: 'Christmas trees',
   },
 
   /** One of a kind, for the largest meal of a run. Stands alone. */
