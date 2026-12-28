@@ -128,7 +128,7 @@ export const ZOO: Record<Key, (g: Geo) => void> = {
     // Two wings of boards, closed. Only keepers have the key.
     for (const s of [-1, 1]) {
       g.box(s * 0.825, 0.06, 0, 1.63, 2.2, 0.12, WHITE, T);
-      for (const y of [0.35, 1.8]) g.box(s * 0.825, y, 0, 1.6, 0.16, 0.2, BEAM);
+      for (const y of [0.35, 1.8]) g.box(s * 0.825, y, 0, 1.54, 0.16, 0.2, BEAM);
       g.box(s * 0.12, 1, 0, 0.08, 0.3, 0.26, DARK);
     }
     g.box(0.85, 1.05, 0.08, 0.8, 0.5, 0.05, CREAM).box(0.85, 1.2, 0.11, 0.5, 0.18, 0.04, DARK);
