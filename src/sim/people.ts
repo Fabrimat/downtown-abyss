@@ -455,6 +455,32 @@ export class People {
     return true;
   }
 
+  /** Somebody gets out of a car and is busy right beside it, until they get in again. Null when there is no room for them. */
+  attend(x: number, z: number, face: number, car: Obj): Walker | null {
+    const w = car.riders > 0 && this.vacant(x, z) ? this.slot() : null;
+    if (!w) return null;
+    car.riders--;
+    this.create(w, 'person', x, z);
+    // Where they go if the car is gone one day.
+    this.goHome(w);
+    if (slow(w.obj)) w.obj.aid = AID.none;
+    w.mode = 'busy';
+    w.timer = Infinity;
+    w.v = 0;
+    w.yaw = w.face = face;
+    w.obj.setYaw(face);
+    w.obj.act = Act.Use;
+    return w;
+  }
+
+  /** And back into the car. */
+  mount(w: Walker, car: Obj): void {
+    const o = w.obj;
+    car.riders++;
+    this.release(w);
+    this.world.destroy(o);
+  }
+
   /** Off the end of a platform and to the street that crosses the rails there, on the same side of them. */
   private leave(w: Walker, h: Halt): void {
     const { rng, world } = this;

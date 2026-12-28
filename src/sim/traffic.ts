@@ -994,7 +994,7 @@ export class Traffic {
       this.visits.scout(c, env);
     }
     if (c.visit) cap = Math.min(cap, this.visits.approach(c, c.visit, dt));
-    if (c.turn < 0 && !duty) gap = Math.min(gap, this.visits.lets(c, front));
+    if (c.turn < 0 && !duty && !c.hunter) gap = Math.min(gap, this.visits.lets(c, front));
     if (o.arch === ARCH.bus) cap = Math.min(cap, this.serve(c, dt, env));
     if (duty) {
       // Whoever has to stand at the kerb rolls there first.

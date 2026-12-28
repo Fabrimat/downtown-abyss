@@ -9,7 +9,7 @@
  */
 import { Rng, hash } from '../core/rng';
 import { Box, depth } from './boxes';
-import type { People } from './people';
+import type { People, Walker } from './people';
 import { atEnd, type Drive } from './plan/drives';
 import type { Line, Node } from './plan/net';
 import { places, type Need, type Stand, type Yard } from './plan/stands';
@@ -86,6 +86,11 @@ export class Visit {
   off = false;
   /** Something has pushed it off its way. */
   astray = false;
+  /** Who stands beside the car while it fills up, and who that was when they got out. */
+  driver: Walker | null = null;
+  who = 0;
+  /** The driver has looked for a way out and found none. */
+  refused = false;
   /** The hole is close. */
   afraid = false;
   readonly pilot: Pilot;
@@ -141,6 +146,8 @@ export class Visits {
       const v = list[k]!;
       // Eaten, pushed away, given up, or somebody else by now.
       if (v.car.active && v.car.visit === v) continue;
+      // Whoever filled it up walks home.
+      if (v.driver && this.waits(v)) v.driver.timer = 0;
       list[k] = list[list.length - 1]!;
       list.pop();
     }
@@ -271,8 +278,18 @@ export class Visits {
   pace(c: Car, v: Visit, dt: number): number {
     v.afraid = this.near(c.box.x, c.box.z, FRIGHT + this.env.r * 0.5, this.env);
     if (v.phase === 'stay') {
-      v.timer = v.afraid ? Math.min(v.timer - dt, 1) : v.timer - dt;
-      if (v.timer > 0 || this.busy(v)) return 0;
+      v.timer = v.afraid && !v.refused ? 0 : v.timer - dt;
+      if (v.driver && !this.waits(v)) {
+        // They ran away, or worse. Nobody comes back for the car.
+        v.looks = LOOKS + 1;
+        return 0;
+      }
+      if (v.timer > 0) return 0;
+      if (v.driver) {
+        this.people!.mount(v.driver, c.obj);
+        v.driver = null;
+      }
+      if (this.busy(v)) return 0;
       this.setOut(c, v);
       return 0;
     }
@@ -281,7 +298,7 @@ export class Visits {
       return 0;
     }
     const { road } = v;
-    const top = v.afraid ? HURRY : road.gear < 0 ? REVERSE : INSIDE;
+    const top = v.afraid && v.phase === 'go' ? HURRY : road.gear < 0 ? REVERSE : INSIDE;
     // To a halt where it changes gear and in its place, but not when it is back in its lane.
     const left = road.ahead;
     const halt = road.gone + left > v.way!.long - 0.01 && v.phase === 'go' ? Infinity : left;
@@ -307,7 +324,9 @@ export class Visits {
       v.phase = 'stay';
       v.astray = false;
       v.timer = AGAIN;
-      v.looks++;
+      v.refused = true;
+      // As long as the hole is there it is no wonder.
+      if (!v.afraid) v.looks++;
     }
   }
 
@@ -322,6 +341,17 @@ export class Visits {
     v.phase = 'stay';
     v.timer = this.rng.range(lo, hi);
     v.looks = 0;
+    v.refused = false;
+    const { need, beside } = v.stand!;
+    if (!need || !beside || !this.people) return;
+    v.driver = this.people.attend(beside[0], beside[1], Math.atan2(need.x - beside[0], need.z - beside[1]), v.car.obj);
+    if (v.driver) v.who = v.driver.n;
+  }
+
+  /** Is the driver still there and busy with the pump? */
+  private waits(v: Visit): boolean {
+    const w = v.driver!;
+    return w.active && w.n === v.who && w.mode === 'busy';
   }
 
   /** Back to what it was doing. */
