@@ -158,7 +158,7 @@ float ownNumber(){
   #ifdef USE_INSTANCING
     n = length(instanceMatrix[0].xyz) * 41.7 + length(instanceMatrix[1].xyz) * 23.3;
     #ifdef USE_INSTANCING_COLOR
-      n += dot(instanceColor.rgb, vec3(7.31, 3.17, 5.73));
+      n += dot(vec3(instanceColor.rg, mod(instanceColor.b, 2.)), vec3(7.31, 3.17, 5.73));
     #endif
     n = fract(n);
   #endif

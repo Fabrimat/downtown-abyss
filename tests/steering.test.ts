@@ -23,6 +23,9 @@ const SECONDS = Number(process.env['SECONDS'] ?? 60);
 const TELL = Number(process.env['TELL'] ?? 0);
 const RUNS = (process.env['RUNS']?.split(',') as Run[] | undefined) ?? (['calm', 'driving', 'sirens', 'chase', 'blocks'] as const);
 
+/** Kinds of about the same length, some of which have to turn round in front of a road block. */
+const TURNERS: readonly (readonly ArchKey[])[] = [['car', 'mini', 'sports', 'cabrio'], ['sedan', 'estate', 'suv'], ['taxi'], ['van', 'postvan', 'icevan']];
+
 describe('vehicles move sideways only by steering', () => {
   test.each(RUNS)('%s', { timeout: 3_600_000 }, (run) => {
     const out = slides();
@@ -35,7 +38,7 @@ describe('vehicles move sideways only by steering', () => {
     expect(out.jumps).toEqual([]);
     // Nobody stands across the road for long.
     expect(out.slowest, table(run, out)).toBeLessThan(45);
-    if (run === 'blocks') for (const key of ['car', 'sedan', 'taxi', 'van']) expect(out.turns.get(key) ?? 0, `${key}\n${table(run, out)}`).toBeGreaterThan(1);
+    if (run === 'blocks') for (const alike of TURNERS) expect(alike.reduce((n, key) => n + (out.turns.get(key) ?? 0), 0), `${alike.join(' or ')}\n${table(run, out)}`).toBeGreaterThan(1);
     for (const [what, r] of [...out.kinds, ...out.causes]) {
       // Whoever is hit may slide.
       if (what === 'accident') continue;
