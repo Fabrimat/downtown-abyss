@@ -1229,8 +1229,8 @@ async function boot(): Promise<void> {
     if (mode === 'play' && !game.choice) ears.update(dt, game);
   };
 
-  /** Screen position of a place on the ground. */
-  const ground = (x: number, z: number, out: { x: number; y: number }): boolean => view.project(x, 0, z, out);
+  /** Screen position of a place on the ground, or above it. */
+  const ground = (x: number, z: number, out: { x: number; y: number }, up = 0): boolean => view.project(x, up, z, out);
 
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
