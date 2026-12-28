@@ -1,5 +1,6 @@
 /**
- * Those who bring things to a door: on a scooter with a box, on a bicycle with one, or on a cargo bike. This module
+ * Those who bring things to a door: on a scooter or a bicycle with a box, on a cargo bike, in a small car with the sign
+ * of a kitchen on its roof, or in a van. This module
  * knows who is on such a round, what they bring, from which shop, and what they are doing right now. The driving is
  * done by the traffic and by the bicycles, the walking by the people: they are only told where to stop and where to go.
  *
@@ -10,7 +11,7 @@
 import { clamp } from '../core/math';
 import { Rng, hash } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
-import { Box } from './boxes';
+import { Box, sunk } from './boxes';
 import type { Cycle} from './cycles';
 import { type Cycles } from './cycles';
 import { AID, Act, HOLD, cast, type Held } from './folk';
@@ -19,7 +20,7 @@ import type { People, Walker } from './people';
 import { FLARE } from './plan/drives';
 import type { Line } from './plan/net';
 import { laneAt, ride as placeOn } from './plan/streets';
-import { saddled } from './saddles';
+import { saddled, yawOf } from './saddles';
 import { CH, WATER } from './terrain';
 import { SHOPFRONTS, TRADES, type TradeKey } from './trades';
 import { locate, type Car, type Traffic, type TrafficEnv } from './traffic';
@@ -65,8 +66,8 @@ interface Fleet {
   readonly share: number;
   /** Most that goes into the box. */
   readonly load: number;
-  /** Which kit of the model shows it, see render/models. */
-  readonly kit?: number;
+  /** Which kit of the model shows it, see render/models. Some have one for each kind of goods. */
+  readonly kit?: number | Readonly<Partial<Record<Goods, number>>>;
 }
 
 const DINNER = ['pizza', 'burgers', 'noodles', 'tacos', 'sushi'] as const;
@@ -74,6 +75,9 @@ const FLEET: Readonly<Partial<Record<ArchKey, Fleet>>> = {
   delivery: { goods: [...DINNER, 'medicine', 'flowers'], share: 1, load: 4 },
   cycle: { goods: [...DINNER, 'medicine', 'parcels'], share: 0.3, load: 3, kit: 1 },
   cargobike: { goods: ['groceries', 'flowers', 'bread', 'parcels'], share: 0.8, load: 5 },
+  car: { goods: DINNER, share: 0.12, load: 3, kit: 5 },
+  van: { goods: ['parcels', 'groceries', 'flowers', 'bread'], share: 0.6, load: 6, kit: { parcels: 0, groceries: 0, bread: 3, flowers: 4 } },
+  postvan: { goods: ['parcels'], share: 1, load: 8 },
 };
 
 /** Where the door of a house is along its front, in metres of its model. `steps` lead up to it. */
@@ -92,9 +96,9 @@ const DOORS: Readonly<Partial<Record<ArchKey, { x: number; steps?: true }>>> = {
 const SHOP_DOOR = 0.37;
 const KITCHEN_DOOR = 0.33;
 
-/** Metres in front of a wall where somebody waits, where who lives there comes to, and where they come from. */
+/** Metres in front of a wall where somebody waits, where who lives there goes to, and behind it where they come from. They stop a little sooner. */
 const WAITS = 0.85;
-const SILL = 0.15;
+const SILL = 0.5;
 const WITHIN = 1.1;
 /** Longest way from the kerb to a door, in metres. */
 const FAR = 14;
@@ -104,8 +108,16 @@ const STEP = 0.38;
 /** Braking for an address, in metres per second squared, and metres on top of that. */
 const BRAKE = 2.6;
 const SPARE = 5;
-/** Narrower roads have no room for somebody who stands. */
-const NARROW = 3;
+/** Narrower roads have no room for somebody who stands, on two wheels and on four. */
+const NARROW = [3, 3.35] as const;
+/** Longest way to a door from a car at the kerb, which is in the way of others, and from a space in a yard. */
+const NEAR = 9;
+const YARD = 20;
+/** Seconds that a car stands at the kerb: after so many nobody waits for a door to open, and after so many it leaves in any case. */
+const LATE = 11;
+const LONGEST = 22;
+/** Seconds that a car has to have left in a yard for somebody to get out of it. */
+const STAYS = 12;
 /** Seconds to get off and on, seconds with a box at the door, and longest that anybody waits for a gap to ride on. */
 const SWING = 0.45;
 const RINGS = 1.1;
@@ -156,6 +168,11 @@ export class Round {
   x = 0;
   z = 0;
   host: Host | null = null;
+  /** Seconds since they got off, and whether the car stands in a yard and not at the kerb. */
+  out = 0;
+  yard = false;
+  /** The visit to a yard in which somebody has got out already. */
+  been: object | null = null;
 
   constructor(
     readonly ride: Ride,
@@ -170,6 +187,11 @@ export class Round {
   /** Is the rider somewhere else? */
   get away(): boolean {
     return this.phase !== 'ride' && this.phase !== 'stop';
+  }
+
+  /** Does somebody sit on it in the open, so that the same person walks to the door? */
+  get open(): boolean {
+    return saddled(this.obj.arch.key);
   }
 }
 
@@ -234,8 +256,8 @@ export class Deliveries {
   private stand(): void {
     const { parked } = this.traffic;
     parked.length = 0;
-    for (const { away, ride, obj } of this.rounds) {
-      if (away) parked.push({ line: ride.line, dir: ride.dir, s: ride.s, len: obj.arch.d, edge: ride.line.half - GUTTER - obj.arch.w });
+    for (const { away, yard, ride, obj } of this.rounds) {
+      if (away && !yard) parked.push({ line: ride.line, dir: ride.dir, s: ride.s, len: obj.arch.d, edge: ride.line.half - GUTTER - obj.arch.w });
     }
   }
 
@@ -248,7 +270,9 @@ export class Deliveries {
     if (last >= 0) this.rounds.splice(last, 1);
     const o = c.obj;
     const fleet = FLEET[o.arch.key];
-    if (!c.active || this.off || !fleet || !this.rng.chance(fleet.share)) return;
+    // The sign is on already: this one is certainly on its way.
+    const sign = typeof fleet?.kit === 'number' && (o.tint & 7) === fleet.kit;
+    if (!c.active || this.off || !fleet || !(sign || this.rng.chance(fleet.share)) || ('hunter' in c && (c.hunter || c.duty))) return;
     this.learn();
     const hour = hourOf(this.world.hour);
     const all = fleet.goods.filter((g) => ware(g).depot || this.shops.has(g)).map((g) => [g, ware(g).when[hour]] as const);
@@ -257,7 +281,8 @@ export class Deliveries {
     let roll = this.rng.next() * all.reduce((n, [, w]) => n + w, 0);
     const goods = all.find(([, w]) => (roll -= w) < 0)?.[0];
     if (!goods) return;
-    if (fleet.kit !== undefined) this.fit(o, fleet.kit);
+    const kit = typeof fleet.kit === 'object' ? fleet.kit[goods] : fleet.kit;
+    if (kit !== undefined) this.fit(o, kit);
     const r = new Round(c, o, goods, this.rng.chance(0.25) ? 0 : 1 + this.rng.int(fleet.load), c.top, this.rng.chance(0.6));
     this.rounds.push(r);
     this.begun++;
@@ -309,45 +334,48 @@ export class Deliveries {
     const known = this.doors.get(line.id);
     if (known?.loaded === loaded && known.list.every((d) => d.house.state === State.Gone || d.house.chunk !== null)) return known.list;
     const list: Door[] = [];
-    for (const c of chunks) for (const o of c.objs) if (o?.arch.cat === 'buildings' && o.state === State.Still) this.fronts(o, line, list);
+    const add = (o: Obj, at: number, sells: Goods | null, steps: boolean): void => {
+      const d = this.open(o, at, sells, steps);
+      if (!d) return;
+      const [s, off] = locate(line, d.x, d.z);
+      const far = Math.abs(off) - line.half;
+      if (far < 0.8 || far > FAR || s < 4 || s > line.length - 4) return;
+      const side = off > 0 ? 1 : -1;
+      const [, , dx, dz] = placeOn(line, 1, s, 0);
+      // It has to look at this road, and not at the one around the corner.
+      if ((d.nx * -dz + d.nz * dx) * side <= -0.75) list.push({ ...d, side, s });
+    };
+    for (const c of chunks) for (const o of c.objs) if (o?.arch.cat === 'buildings' && o.state === State.Still) this.fronts(o, add);
     if (this.doors.size > 200) this.doors.clear();
     this.doors.set(line.id, { loaded, list });
     return list;
   }
 
-  private fronts(o: Obj, line: Line, out: Door[]): void {
+  /** Every door of a building: its place along the front, what is sold behind it, and whether steps lead up to it. */
+  private fronts(o: Obj, add: (o: Obj, at: number, sells: Goods | null, steps: boolean) => void): void {
     const { key } = o.arch;
     const dish = COOKED[key] ?? null;
-    if (dish) this.open(o, line, key === 'supermarket' ? -1 : o.arch.w * KITCHEN_DOOR, dish, false, out);
-    for (const f of o.fronts) this.open(o, line, f.x + f.w * SHOP_DOOR, SOLD[TRADES[f.trade]!.key] ?? null, false, out);
+    if (dish) add(o, key === 'supermarket' ? -1 : o.arch.w * KITCHEN_DOOR, dish, false);
+    for (const f of o.fronts) add(o, f.x + f.w * SHOP_DOOR, SOLD[TRADES[f.trade]!.key] ?? null, false);
     const home = DOORS[key];
     // Behind a shop front there is no other door, unless it is in the middle between two of them.
-    if (home && (o.fronts.length === 0 || (home.x === 0 && SHOPFRONTS[key]))) this.open(o, line, home.x, null, home.steps ?? false, out);
+    if (home && (o.fronts.length === 0 || (home.x === 0 && SHOPFRONTS[key]))) add(o, home.x, null, home.steps ?? false);
   }
 
-  private open(o: Obj, line: Line, at: number, sells: Goods | null, steps: boolean, out: Door[]): void {
+  private open(o: Obj, at: number, sells: Goods | null, steps: boolean): Door | null {
     const wall = this.world.solids.of(o);
-    if (!wall) return;
+    if (!wall) return null;
     const { fx: nx, fz: nz } = wall;
     const deep = wall.hd + WAITS;
     // To the left of who looks out of the door is +x.
-    const x = o.x + nz * at * o.sx + nx * deep;
-    const z = o.z - nx * at * o.sx + nz * deep;
-    const [s, off] = locate(line, x, z);
-    const far = Math.abs(off) - line.half;
-    if (far < 0.8 || far > FAR || s < 4 || s > line.length - 4) return;
-    const side = off > 0 ? 1 : -1;
-    const [, , dx, dz] = placeOn(line, 1, s, 0);
-    // It has to look at this road, and not at the one around the corner.
-    if ((nx * -dz + nz * dx) * side > -0.75) return;
-    out.push({ house: o, side, s, x, z, nx, nz, sells, steps });
+    return { house: o, side: 1, s: 0, x: o.x + nz * at * o.sx + nx * deep, z: o.z - nx * at * o.sx + nz * deep, nx, nz, sells, steps };
   }
 
   /** Looks for an address on the road that somebody has just come to. */
   private seek(r: Round, env: TrafficEnv): void {
     const { ride } = r;
     const { line, dir } = ride;
-    if (line.half < NARROW || ride.turn >= 0 || ride.stop < Infinity) return;
+    if (line.half < NARROW[r.open ? 0 : 1] || ride.turn >= 0 || ride.stop < Infinity) return;
     if ('lane' in ride && (ride.lane !== line.lanes - 1 || ride.visit || line.profile === 'bus' || line.profile === 'cycle' || line.profile === 'tram' || line.profile === 'road')) return;
     const list = this.doorsOf(line);
     if (list.length === 0) return;
@@ -366,7 +394,7 @@ export class Deliveries {
         const at = s + by;
         if (at < lo || at > hi || !this.vacant(line, dir, at, len, wide, env)) continue;
         const [x, z] = placeOn(line, dir, at, line.half + STEP);
-        if (!this.walkable(x, z, d)) continue;
+        if ((!r.open && Math.hypot(d.x - x, d.z - z) > NEAR) || !this.walkable(x, z, d)) continue;
         r.door = d;
         r.x = x;
         r.z = z;
@@ -400,7 +428,7 @@ export class Deliveries {
   }
 
   /** Is the way from the kerb to a door free, straight on? */
-  private walkable(x: number, z: number, d: Door): boolean {
+  private walkable(x: number, z: number, d: Door, cars = false): boolean {
     const { solids, cutter, land } = this.world;
     const l = Math.hypot(d.x - x, d.z - z);
     if (Math.abs(land.height(x, z) - land.height(d.x, d.z)) > 0.12 * l + 0.2) return false;
@@ -408,8 +436,43 @@ export class Deliveries {
     for (let k = 0; k <= n; k++) {
       const [px, pz] = [x + ((d.x - x) * k) / n, z + ((d.z - z) * k) / n];
       if (solids.hit(px, pz, 0.33) || cutter.onRoad(px, pz) || (land.ground(px, pz) < WATER && !land.deck(px, pz))) return false;
+      if (cars) for (const c of this.traffic.cars) if (c.active && sunk(c.box, px, pz, 0.3) > 0) return false;
     }
     return true;
+  }
+
+  /** From a space in a yard: a door close by, with a free way to it past the other cars. */
+  private around(r: Round): void {
+    const { obj } = r;
+    const doors: Door[] = [];
+    const add = (o: Obj, at: number, sells: Goods | null, steps: boolean): void => {
+      const d = this.open(o, at, sells, steps);
+      if (d && Math.hypot(d.x - obj.x, d.z - obj.z) < YARD && (r.load === 0 ? sells === r.goods : sells !== r.goods)) doors.push(d);
+    };
+    for (let cx = Math.floor((obj.x - YARD) / CH); cx <= Math.floor((obj.x + YARD) / CH); cx++) {
+      for (let cz = Math.floor((obj.z - YARD) / CH); cz <= Math.floor((obj.z + YARD) / CH); cz++) {
+        for (const o of this.world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH)?.objs ?? []) if (o?.arch.cat === 'buildings' && o.state === State.Still) this.fronts(o, add);
+      }
+    }
+    doors.sort((p, q) => Math.hypot(p.x - obj.x, p.z - obj.z) - Math.hypot(q.x - obj.x, q.z - obj.z));
+    const yaw = yawOf(obj);
+    for (const d of doors) {
+      // Out on the left, on the right or behind it.
+      for (const [on, by] of [[0.4, 1], [0.4, -1], [-1, 0]] as const) {
+        const f = on < 0 ? -obj.arch.d / 2 - STEP : on;
+        const side = by * (obj.arch.w / 2 + STEP);
+        const [x, z] = [obj.x + Math.sin(yaw) * f + Math.cos(yaw) * side, obj.z + Math.cos(yaw) * f - Math.sin(yaw) * side];
+        if (!this.walkable(x, z, d, true)) continue;
+        r.door = d;
+        r.x = x;
+        r.z = z;
+        r.fetches = r.load === 0;
+        r.yard = true;
+        this.lead(r, this.people.detail(this.driver(r)));
+        this.turn(r, 'off');
+        return;
+      }
+    }
   }
 
   // One step of a round
@@ -425,6 +488,11 @@ export class Deliveries {
     if (!r.away) {
       // Eaten, fallen over, or gone out of sight.
       if (!ride.active || ride.obj !== obj) return false;
+      if ('visit' in ride && ride.visit && ride.visit !== r.been && ride.visit.phase === 'stay' && ride.visit.stand?.kind === 'space') {
+        r.been = ride.visit;
+        if (ride.visit.timer > STAYS) this.around(r);
+        return true;
+      }
       if (ride.line !== r.line) {
         r.line = ride.line;
         this.onward(r);
@@ -437,7 +505,8 @@ export class Deliveries {
     }
     const w = r.who;
     const here = w !== null && w.active && w.n === r.n && w.sent;
-    if (obj.state !== State.Still || obj.arch !== ride.obj.arch) {
+    r.out += dt;
+    if (r.yard ? !this.waits(r) : obj.state !== State.Still || obj.arch !== ride.obj.arch) {
       // Somebody has lost their vehicle, and walks home.
       ride.kept = false;
       if (here) this.people.dismiss(w);
@@ -446,10 +515,22 @@ export class Deliveries {
     if (!here) {
       // It stays where it is until something happens to it.
       ride.kept = false;
-      if (this.world.hidden(obj.x, obj.z, 2, 2)) this.world.destroy(obj);
+      // Nobody comes back for it, so it is not driven any more.
+      if (r.yard && 'visit' in ride && ride.visit) ride.visit.looks = Infinity;
+      else if (this.world.hidden(obj.x, obj.z, 2, 2)) this.world.destroy(obj);
       return false;
     }
     this.walk(r, w, dt);
+    return true;
+  }
+
+  /** Does the car stand in its space, and does it stay until the driver is back? */
+  private waits({ ride, obj }: Round): boolean {
+    const v = 'visit' in ride ? ride.visit : null;
+    if (!ride.active || ride.obj !== obj || v?.phase !== 'stay') return false;
+    // Without a driver it cannot flee from the hole either.
+    v.refused = true;
+    v.timer = Math.max(v.timer, 1);
     return true;
   }
 
@@ -469,15 +550,32 @@ export class Deliveries {
     if (left > 0.4 || ride.v > 0.05) return;
     // It has not got to the kerb, because somebody was beside it.
     if (Math.abs(('lane' in ride ? ride.pull : ride.off) - ride.berth) > 0.2) return this.onward(r);
-    const p = this.traffic.saddles.riders.find((q) => q.carrier === obj);
+    const p = r.open ? this.traffic.saddles.riders.find((q) => q.carrier === obj) : this.driver(r);
     if (!p) return;
-    this.traffic.saddles.leave(p);
+    if (r.open) this.traffic.saddles.leave(p);
+    r.yard = false;
     this.park(r);
     this.lead(r, this.people.detail(p));
     this.turn(r, 'off');
   }
 
+  /** Somebody gets out of a car or a van, on the side of the pavement. */
+  private driver(r: Round): Obj {
+    const { world, rng } = this;
+    const { ride, obj } = r;
+    const v = 'visit' in ride ? ride.visit : null;
+    // In a space all of them have got out already.
+    if (v) v.aside = Math.max(0, v.aside - 1);
+    else obj.riders = Math.max(0, obj.riders - 1);
+    const o = world.spawn(ARCH.person, r.x, r.z, yawOf(obj), 1, rng.range(0.92, 1.08), 1, rng.pick(CLOTHES), State.Driven);
+    o.look = hash(world.seed, ++this.born, 93);
+    cast(o, 'suburbs', world.night, 'courier');
+    o.aid = AID.none;
+    return o;
+  }
+
   private lead(r: Round, w: Walker): void {
+    r.out = 0;
     r.who = w;
     r.n = w.n;
     w.speed = r.careful ? 1.75 : 2.3;
@@ -503,12 +601,21 @@ export class Deliveries {
     const { ride, obj } = r;
     const p = w.obj;
     this.people.release(w);
-    this.world.detach(obj);
-    obj.state = State.Driven;
-    obj.idle = false;
-    ride.kept = false;
-    ride.active = true;
-    this.traffic.saddles.seat(p, obj);
+    if (r.yard && 'visit' in ride && ride.visit) {
+      // From here on the car looks for its way out like any other.
+      ride.visit.aside++;
+      ride.visit.timer = 0;
+      ride.visit.refused = false;
+    } else {
+      this.world.detach(obj);
+      obj.state = State.Driven;
+      obj.idle = false;
+      ride.kept = false;
+      ride.active = true;
+      if (!r.open) obj.riders++;
+    }
+    if (r.open) this.traffic.saddles.seat(p, obj);
+    else this.world.destroy(p);
     this.world.stage.moved(obj);
     r.who = null;
     r.skip = this.rng.int(2);
@@ -536,7 +643,8 @@ export class Deliveries {
         if (!there) return;
         w.face = Math.atan2(-d.nx, -d.nz);
         // Nobody waits for ever, and where there are steps it stays in front of them.
-        r.host = r.fetches || (!d.steps && this.rng.chance(AT_HOME)) ? this.call(d, r.fetches ? r.goods : null) : null;
+        const late = !r.open && !r.yard && r.out > LATE;
+        r.host = late ? null : r.fetches || (!d.steps && this.rng.chance(AT_HOME)) ? this.call(d, r.fetches ? r.goods : null) : null;
         return this.turn(r, 'door');
       }
       case 'door': {
@@ -577,13 +685,14 @@ export class Deliveries {
       case 'wait': {
         if (r.t < 0.5) return;
         o.held = HOLD.none;
-        if (r.t < GAP && !this.clear(r)) return;
+        if (r.t < GAP && (r.open || r.yard || r.out < LONGEST) && !this.clear(r)) return;
         return this.turn(r, 'on');
       }
       case 'on': {
         w.glance = 1;
-        this.slide(w, obj.x, obj.z, dt / Math.max(dt, SWING - r.t + dt));
-        if (r.t >= SWING) this.leave(r, w);
+        // Through the door of a car nobody sees them go.
+        if (r.open) this.slide(w, obj.x, obj.z, dt / Math.max(dt, SWING - r.t + dt));
+        if (r.t >= SWING || !r.open) this.leave(r, w);
       }
     }
   }
@@ -614,6 +723,7 @@ export class Deliveries {
   /** Does nobody come from behind who would have to brake? */
   private clear(r: Round): boolean {
     const { ride } = r;
+    if (r.yard) return true;
     const near = (o: Ride): boolean => {
       if (!o.active || o.line !== ride.line || o.dir !== ride.dir || o.turn >= 0) return false;
       const by = ride.s - o.s;
@@ -680,6 +790,3 @@ const CLOTHES = [0xd9574a, 0x3a7ca5, 0xf0b23a, 0x4aa38a, 0xf2efe6, 0x5a4a78, 0x2
 function evens(p: readonly number[], from: number): number[] {
   return p.filter((_, k) => k % 2 === from);
 }
-
-/** Is it one that somebody sits on in the open? */
-export const open = (r: Round): boolean => saddled(r.obj.arch.key);

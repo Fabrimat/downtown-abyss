@@ -4,15 +4,16 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
-import type { Round } from '../src/sim/deliveries';
+import { Round } from '../src/sim/deliveries';
 import { Game } from '../src/sim/game';
 import { locate } from '../src/sim/traffic';
 import { State } from '../src/sim/world';
 import { massFor } from './places';
+import { yardsOf } from './yards';
 
 const DT = 1 / 30;
 const TELL = process.env['TELL'] === '1';
-const SEEDS = (process.env['SEEDS'] ?? '3,5').split(',').map(Number);
+const SEEDS = (process.env['SEEDS'] ?? '3,5,8').split(',').map(Number);
 
 function start(seed: number, r = 0.85): Game {
   const game = new Game({ seed, mass: massFor(r), relaxed: true, cards: false });
@@ -21,8 +22,9 @@ function start(seed: number, r = 0.85): Game {
   return game;
 }
 
-/** The first kind of vehicle on two wheels, and the others. */
+/** On two wheels, and all of them. */
 const WHEELS: readonly ArchKey[] = ['delivery', 'cycle', 'cargobike'];
+const ALL: readonly ArchKey[] = [...WHEELS, 'car', 'van', 'postvan'];
 
 /** Metres by which the ground under a vehicle reaches over the kerb. Below zero it is all on the road. */
 function over(r: Round): number {
@@ -37,7 +39,9 @@ function wrong(game: Game, r: Round): string | null {
   const { solids, cutter } = game.world;
   const on = game.traffic.saddles.riders.filter((p) => p.carrier === obj).length;
   if (!r.away) return ride.active && ride.obj === obj && WHEELS.includes(obj.arch.key) && on !== 1 ? `${on} people on it` : null;
+  if (r.yard) return ride.active && !obj.idle ? 'drives off without anybody in it' : null;
   if (obj.state !== State.Still || !who) return null;
+  if (!r.open && r.out > 25) return 'stands at the kerb for too long';
   if (on > 0) return 'somebody sits on it, and it stands there alone';
   if (ride.active || !ride.kept || !obj.idle) return 'its place is not kept, or its lamps are on';
   if (over(r) > 0.03) return `stands ${over(r).toFixed(2)} m on the pavement`;
@@ -79,7 +83,7 @@ describe('a round', () => {
 
   test('has been seen from the road to the door and back, with every kind of vehicle', () => {
     expect([...phases].sort()).toEqual(['back', 'door', 'go', 'off', 'on', 'ride', 'stop', 'wait']);
-    expect([...served.keys()].sort()).toEqual([...WHEELS].sort());
+    expect([...served.keys()].sort()).toEqual([...ALL].sort());
   });
 
   test('goes on after a door: the same person rides on, on the same vehicle', () => {
@@ -88,7 +92,7 @@ describe('a round', () => {
     let who = null;
     for (let k = 0; k < 240 * 30 && !(one && one.phase === 'ride'); k++) {
       game.update(DT, 0, 0);
-      one ??= game.deliveries.rounds.find((r) => r.phase === 'go') ?? null;
+      one ??= game.deliveries.rounds.find((r) => r.phase === 'go' && r.open) ?? null;
       if (one?.phase === 'go') who = one.who!.obj;
     }
     expect(one).not.toBeNull();
@@ -99,6 +103,42 @@ describe('a round', () => {
     const { x, z } = obj;
     for (let k = 0; k < 90; k++) game.update(DT, 0, 0);
     expect(Math.hypot(obj.x - x, obj.z - z)).toBeGreaterThan(3);
+  });
+});
+
+describe('a car park', () => {
+  test('whoever stands in a space close to a door walks there and back, and the car waits for them', () => {
+    const g = yardsOf(1).find((k) => k.block.use === 'retail')!;
+    const { yard } = g;
+    const [gate] = g.drives;
+    const f = Math.sign((yard.x - gate!.aisle[0]!) * -yard.uz + (yard.z - gate!.aisle[1]!) * yard.ux) || 1;
+    const game = new Game({ seed: 1, x: yard.x - yard.uz * f * 48, z: yard.z + yard.ux * f * 48, mass: massFor(0.85), relaxed: true, cards: false });
+    game.range = 110;
+    game.prepare();
+    let one: Round | null = null;
+    const phases: string[] = [];
+    for (let k = 0; k < 150 * 30 && !(one && one.done > 0 && !one.away); k++) {
+      game.update(DT, 0, 0);
+      const c = game.traffic.cars.find((q) => q.active && q.visit?.phase === 'stay' && q.visit.stand?.kind === 'space');
+      const { rounds } = game.deliveries;
+      // That one had no time for a door.
+      if (one?.phase === 'ride' && one.done === 0 && one.ride !== c) one = null;
+      if (c && !one && !rounds.some((r) => r.ride === c)) {
+        one = new Round(c, c.obj, 'pizza', 2, c.top, true);
+        one.line = c.line;
+        rounds.push(one);
+        phases.length = 0;
+      }
+      if (!one) continue;
+      if (phases[phases.length - 1] !== one.phase) phases.push(one.phase);
+      expect(wrong(game, one)).toBeNull();
+      if (one.away) {
+        expect(one.yard).toBe(true);
+        expect(one.ride.active && one.ride.v === 0).toBe(true);
+      }
+    }
+    expect(phases).toEqual(['ride', 'off', 'go', 'door', 'back', 'wait', 'on', 'ride']);
+    expect(one!.load).toBe(1);
   });
 });
 
