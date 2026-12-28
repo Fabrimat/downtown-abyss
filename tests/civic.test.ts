@@ -43,6 +43,7 @@ const found = new Map<Area, Found[]>();
 let faces = 0;
 for (const seed of SEEDS) {
   const plan = new Plan(seed);
+  const cutter = new Cutter(plan, new Land(plan));
   for (let i = -SPAN; i <= SPAN; i++) {
     for (let j = -SPAN; j <= SPAN; j++) {
       const f = plan.face(i, j);
@@ -54,7 +55,7 @@ for (const seed of SEEDS) {
         expect(block.ring.some((s) => s.line.kind === 'shore'), `${area} at the water`).toBe(false);
         const keys = new Map<ArchKey, number>();
         const [x, z] = centroid(block.pts);
-        const { items } = fillBlock(block, area, seed, plan.macro.density(x, z), []);
+        const { items } = fillBlock(block, area, seed, plan.macro.density(x, z), [], null, undefined, { heart: area === 'walled' ? cutter.heart(block) : null });
         for (const it of items) {
           // Whoever joins a group or a queue may put a foot over the line to the next field, but not onto a road.
           const step = it.arch.cat === 'people' && block.ring.some((s) => s.line.kind === 'edge' && away(s.line.pts, it.x, it.z) < 1);

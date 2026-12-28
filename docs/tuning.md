@@ -325,6 +325,7 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | Which power stations a region has | `PAIRS` and `stationOf` in `civic.ts` |
 | How far the lights go out when a part of a power station is gone, and for how long | `POWER` in `aftermath.ts` |
 | Which villages have old walls, chalets or Christmas all year | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
+| How large the castle and the church square of a walled village are, and how much a hill counts for the castle | `CASTLE`, `CHURCH`, `STRONG`, `LOFTY` in `villages.ts` |
 | What grows wild | `wild()` in `fill.ts` |
 | Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |
 | What a port consists of | `build()` in `port.ts` |

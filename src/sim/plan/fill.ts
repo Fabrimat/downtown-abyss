@@ -28,7 +28,7 @@ import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
 import { TURN, WALK, clearance, turning } from './streets';
-import { gardens, home, square } from './villages';
+import { gardens, home, square, type Heart } from './villages';
 
 export interface Item {
   arch: Archetype;
@@ -146,6 +146,8 @@ export class Lot {
   readonly yards: Yard[] = [];
   /** The way to the nearest town, for whatever is connected to it. */
   town: readonly [number, number] = [0, 0];
+  /** What a whole village has only here. */
+  heart: Heart | null = null;
   /** So many large signs may still go up. */
   figures: number;
   readonly rng: Rng;
@@ -708,9 +710,16 @@ function beach(l: Lot): void {
   l.scatter('jogger', Math.round(0.6 * n), CLOTHES);
 }
 
+/** What a block has to know about the land around it: whether it has the castle or the church of its village, and the way to the nearest town. */
+interface Around {
+  heart?: Heart | null;
+  town?: (x: number, z: number) => readonly [number, number];
+}
+
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[], town?: (x: number, z: number) => readonly [number, number]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[]; yards: readonly Yard[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[], { heart = null, town }: Around = {}): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[]; yards: readonly Yard[] } {
   const l = new Lot(b, area, seed, obstacles, berths);
+  l.heart = heart;
   if (town && isStation(area)) l.town = town(...centroid(b.pts));
   if (b.area > 500) {
     // Before anything is sown.

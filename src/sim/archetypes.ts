@@ -354,8 +354,13 @@ const rows = {
   timberhouse: ['buildings', 8.6, 9.8, 9.0, S],
   townwall: ['street', 8.0, 5.2, 1.6, { solid: true, need: 2.6 }],
   walltower: ['buildings', 5.4, 11.6, 5.4, S],
-  towngate: ['buildings', 15.0, 12.6, 4.4, { worth: 1.5 }],
+  towngate: ['buildings', 13.2, 14.6, 4.8, { worth: 1.5 }],
   belfry: ['buildings', 7.0, 22.0, 7.0, { solid: true, worth: 1.5 }],
+  keep: ['buildings', 12.6, 26.6, 15.4, { solid: true, worth: 2 }],
+  roundtower: ['buildings', 6.0, 20.6, 6.0, { solid: true, worth: 1.4 }],
+  chapel: ['buildings', 8.0, 12.6, 13.6, { solid: true, worth: 1.4 }],
+  stonehouse: ['buildings', 8.4, 9.6, 8.8, S],
+  banner: ['street', 1.2, 4.5, 0.6, { need: 0.6 }],
   well: ['street', 2.3, 2.8, 2.2, S],
   pretzelcart: ['street', 2.3, 2.8, 1.5, S],
   pretzel: ['street', 1.1, 0.3, 0.9, { need: 0.4, worth: 2 }],
@@ -428,7 +433,7 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon','transformer', 'windturbine', 'solarpanel', 'solarrow', 'inverter', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'visitors', 'hoop', 'goal','floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
+const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'banner', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon','transformer', 'windturbine', 'solarpanel', 'solarrow', 'inverter', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'visitors', 'hoop', 'goal','floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football', 'basketball']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */

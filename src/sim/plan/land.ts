@@ -247,6 +247,17 @@ export class Land extends Terrain {
     return v === 0 ? 0 : v * (1 - 0.7 * this.plan.macro.density(x, z));
   }
 
+  /** Height of the hills, `v` of them. */
+  private swell(x: number, z: number, v: number): number {
+    return v * (18 + 13 * this.wave(x / 820, z / 820, 2) + 5 * this.wave(x / 215, z / 215, 3));
+  }
+
+  /** How high the hills are here if there is no water around. Needs no face of the plan. */
+  crest(x: number, z: number): number {
+    const v = this.rolling(x, z);
+    return v > 0 ? this.swell(x, z, v) : 0;
+  }
+
   /** Height that a mountain adds here. */
   override rise(x: number, z: number): number {
     const { macro } = this.plan;
@@ -288,7 +299,7 @@ export class Land extends Terrain {
       const roll = this.rolling(x, z);
       const rise = this.rise(x, z);
       // The hills end where a mountain begins, or its flanks would be too steep.
-      if (roll > 0) y += roll * (1 - 0.85 * smoothstep(0, 30, rise)) * (18 + 13 * this.wave(x / 820, z / 820, 2) + 5 * this.wave(x / 215, z / 215, 3));
+      if (roll > 0) y += this.swell(x, z, roll * (1 - 0.85 * smoothstep(0, 30, rise)));
       y = (y + rise) * fade;
     }
     const soft = Math.min(river, shore);

@@ -1,6 +1,7 @@
 /**
  * Areas with a character of their own, seen by holes of several sizes. Output goes to
- * shots/areas-*.png. SCENE=food,camp picks some of them, SEED=3 another city.
+ * shots/areas-*.png. SCENE=food,camp picks some of them, SEED=3 another city,
+ * AT=657,988 a place of your own instead of the one that is looked for.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -49,7 +50,7 @@ const SCENES: Scene[] = [
   { name: 'sports', find: 'scoreboard', by: [-20, 0], mass: 5000, size: WIDE, clock: 30 },
   { name: 'cemetery', find: 'crypt', mass: 2500, size: WIDE, clock: 30 },
   { name: 'airfield', find: 'controltower', mass: 7000, size: WIDE, clock: 30 },
-  { name: 'walled', find: 'belfry', mass: 3000, size: WIDE, clock: 30 },
+  { name: 'walled', find: 'keep', mass: 3000, size: WIDE, clock: 30 },
   { name: 'alpine', find: 'onionchurch', mass: 3000, size: WIDE, clock: 30 },
   { name: 'yule', find: 'yuletree', mass: 3000, size: WIDE, clock: 30 },
   { name: 'yule-night', find: 'yuletree', mass: 600, clock: 135 },
@@ -71,9 +72,13 @@ const SCENES: Scene[] = [
   { name: 'whole-firestation', find: 'firehouse', mass: 60, size: WIDE, clock: 30, far: 50 },
   { name: 'whole-sports', find: 'scoreboard', by: [-26, 14], mass: 60, size: WIDE, clock: 30, far: 85 },
   { name: 'whole-cemetery', find: 'crypt', mass: 60, size: WIDE, clock: 30, far: 60 },
-  { name: 'whole-walled', find: 'belfry', mass: 60, size: WIDE, clock: 30, far: 75 },
-  { name: 'high-walled', find: 'belfry', mass: 60, size: WIDE, clock: 30, far: 190 },
-  { name: 'near-walled', find: 'belfry', by: [-6, 12], mass: 60, size: WIDE, clock: 30 },
+  { name: 'whole-walled', find: 'keep', mass: 60, size: WIDE, clock: 30, far: 75 },
+  { name: 'whole-walled-night', find: 'keep', mass: 60, size: WIDE, clock: 135, far: 75 },
+  { name: 'high-walled', find: 'keep', mass: 60, size: WIDE, clock: 30, far: 190 },
+  { name: 'gate-walled', find: 'towngate', mass: 60, size: WIDE, clock: 30, far: 42 },
+  { name: 'near-walled', find: 'well', mass: 60, size: WIDE, clock: 30 },
+  { name: 'square-walled', find: 'belfry', mass: 60, size: WIDE, clock: 30, far: 60 },
+  { name: 'walled-phone', find: 'towngate', mass: 150, clock: 30 },
   // On a phone, as it is played.
   { name: 'prison-phone', find: 'cellblock', by: [6, 14], mass: 150, clock: 30 },
 ];
@@ -124,7 +129,7 @@ for (const s of SCENES) {
       if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
     });
     await load(page, s.seed);
-    const at = await find(page, s.find, s.nth ?? 0);
+    const at = process.env['AT']?.split(',').map(Number) ?? (await find(page, s.find, s.nth ?? 0));
     expect(at, s.find).not.toBeNull();
     const [x, z] = [at![0] + (s.by?.[0] ?? 0), at![1] + (s.by?.[1] ?? 0)];
     await load(page, s.seed, `&at=${x.toFixed(0)},${z.toFixed(0)}&mass=${s.mass}&season=summer`);

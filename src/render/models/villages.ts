@@ -4,7 +4,7 @@ import type { Geo } from '../geometry';
 
 type Key = Extract<
   ArchKey,
-  | 'timberhouse' | 'townwall' | 'walltower' | 'towngate' | 'belfry' | 'well' | 'pretzelcart' | 'pretzel'
+  | 'timberhouse' | 'townwall' | 'walltower' | 'towngate' | 'belfry' | 'keep' | 'roundtower' | 'chapel' | 'stonehouse' | 'banner' | 'well' | 'pretzelcart' | 'pretzel'
   | 'chalet' | 'onionchurch' | 'woodpile' | 'maypole' | 'cheesestand' | 'cheesewheel'
   | 'gingerhouse' | 'yuletree' | 'sleigh' | 'giftpile' | 'gift' | 'candycane' | 'reindeer' | 'cocoastand' | 'nutcracker'
 >;
@@ -73,24 +73,87 @@ export const VILLAGES: Record<Key, (g: Geo) => void> = {
     for (const x of [-2, 2]) g.box(x, 2.2, 0.66, 0.18, 0.9, 0.04, DARK);
   },
   walltower: (g) => {
-    g.cyl(0, 0, 0, 2.6, 2.4, 6.6, 10, STONE, 0, 0, false).cyl(0, 0, 0, 2.7, 2.65, 0.8, 10, ROCK, 0, 0, false).cyl(0, 6.6, 0, 2.7, 2.7, 0.9, 10, ROCK).cyl(0, 7.5, 0, 2.95, 0, 3.4, 10, TILE);
+    g.cyl(0, 0, 0, 2.6, 2.4, 6.6, 10, STONE, 0, 0, false).cyl(0, 0, 0, 2.7, 2.65, 0.8, 10, ROCK, 0, 0, false).cyl(0, 6.6, 0, 2.7, 2.7, 0.9, 10, ROCK).cyl(0, 7.5, 0, 2.95, 0, 3.4, 10, SLATE);
     g.box(0, 10.7, 0, 0.08, 0.9, 0.08, DARK).box(0.42, 11.05, 0, 0.8, 0.45, 0.04, WHITE, T);
     for (let k = 0; k < 4; k++) g.box(Math.cos(k * 1.571 + 0.4) * 2.46, 4.2, Math.sin(k * 1.571 + 0.4) * 2.46, 0.3, 1, 0.3, 0x4a3a32);
   },
-  // Two legs beyond the pavements, and a house above the street.
+  // Two round towers, and between them an open arch with a platform on top. The portcullis is up.
   towngate: (g) => {
     for (const s of [-1, 1]) {
-      g.box(s * 6.3, 0, 0, 1.5, 5.7, 4.2, STONE).box(s * 6.3, 0, 0, 1.8, 0.8, 4.4, ROCK).cyl(s * 6.3, 5.7, 0, 1.5, 1.4, 4.2, 8, STONE, 0, 0, false).cyl(s * 6.3, 9.9, 0, 1.8, 0, 2.7, 8, TILE);
-      for (const z of [-1, 1]) g.box(s * 6.3, 7.4, z * 1.42, 0.5, 0.9, 0.12, LIGHT, 0, LAMP);
-      g.box(s * 5.35, 2.2, 1.6, 0.5, 0.5, 0.4, 0xffc75a, 0, LAMP);
+      const x = s * 4.2;
+      g.cyl(x, 0, 0, 2.15, 2, 9.2, 10, STONE, 0, 0, false).cyl(x, 0, 0, 2.3, 2.24, 0.9, 10, ROCK, 0, 0, false).cyl(x, 9.2, 0, 2.3, 2.3, 0.8, 10, ROCK).cyl(x, 10, 0, 2.4, 0, 3.6, 10, SLATE);
+      g.box(x, 13.4, 0, 0.08, 1.2, 0.08, DARK).box(x + 0.42, 14.05, 0, 0.8, 0.45, 0.04, WHITE, T);
+      for (const [y, z] of [[4.6, 2.08], [7, 2.03], [5.8, -2.05]] as const) g.box(x, y, z, 0.32, 1.1, 0.16, LIGHT, 0, LAMP);
+      g.box(s * 1.85, 3.3, 0, 0.9, 1.15, 3.1, ROCK).box(s * 2.3, 2.5, 2.1, 0.34, 0.5, 0.34, 0xffc75a, 0, LAMP);
+      merlons(g, 7.95, s * 1.7, 4.4, 4, STONE);
     }
-    g.box(0, 5.7, 0, 11.2, 3, 3.4, WHITE, T).box(0, 5.7, 0, 11.3, 0.3, 3.6, BEAM).box(0, 8.5, 0, 11.3, 0.3, 3.6, BEAM).roof(0, 8.8, 0, 10.6, 2.4, 4.6, TILE);
+    g.box(0, 4.4, 0, 4.7, 3.2, 3.4, STONE).box(0, 7.6, 0, 4.8, 0.35, 3.9, ROCK);
+    for (const x of [-0.7, 0, 0.7]) g.box(x, 3.6, 0.9, 0.14, 0.85, 0.14, DARK);
+    g.box(0, 3.95, 0.9, 2.8, 0.14, 0.16, DARK);
+    for (const s of [-1, 1]) g.box(0, 4.9, s * 1.75, 1.5, 2.3, 0.1, WHITE, T).box(0, 5.7, s * 1.82, 0.7, 0.7, 0.05, GOLD);
+  },
+  // Four turrets, one of them higher than everything else, and stairs up to a door that nobody can kick in.
+  keep: (g) => {
+    const z = -1.5;
+    g.box(0, 0, z, 10.4, 15.4, 10.4, STONE).box(0, 0, z, 11, 1.5, 11, ROCK).box(0, 8.3, z, 10.6, 0.35, 10.6, ROCK).box(0, 15.4, z, 11.2, 0.7, 11.2, ROCK);
+    g.box(0, 16.1, z, 8.4, 5.2, 8.4, SLATE, 0, 0, 0.14);
     for (const s of [-1, 1]) {
-      for (let k = -2; k <= 2; k++) g.box(k * 2.2, 5.9, s * 1.74, 0.24, 2.7, 0.08, BEAM);
-      for (const x of [-3.3, 3.3]) window(g, x, 6.7, s * 1.75, 0.9, 1.1, RED, s);
-      // The arms of the town, and the time.
-      g.box(0, 6.45, s * 1.78, 1.5, 1.7, 0.1, GOLD).box(-0.3, 6.6, s * 1.85, 0.55, 1.35, 0.05, RED).box(0.32, 6.6, s * 1.85, 0.55, 1.35, 0.05, GLASS);
+      merlons(g, 16.1, z + s * 5.3, 8.4, 5, STONE);
+      for (let k = 0; k < 5; k++) g.box(s * 5.3, 16.1, z - 3.36 + k * 1.68, 0.45, 0.8, 0.92, STONE);
+      for (const e of [-1, 1]) {
+        const [x, d, h] = [s * 4.9, z + e * 4.9, s < 0 && e < 0 ? 20.6 : 17.2];
+        g.cyl(x, 0, d, 1.32, 1.2, h, 8, STONE, 0, 0, false).cyl(x, h, d, 1.42, 1.42, 0.6, 8, ROCK).cyl(x, h + 0.6, d, 1.55, 0, h > 18 ? 4.2 : 2.9, 8, SLATE);
+      }
+      for (const y of [5, 10, 12.7]) {
+        for (const x of [-2.6, 2.6]) g.box(x, y, z + s * 5.21, 0.7, 1.6, 0.1, LIGHT, 0, LAMP);
+        g.box(s * 5.21, y, z - 2, 0.1, 1.6, 0.7, LIGHT, 0, LAMP).box(s * 5.21, y, z + 2, 0.1, 1.6, 0.7, LIGHT, 0, LAMP);
+      }
     }
+    g.box(-4.9, 25.2, z - 4.9, 0.1, 1.4, 0.1, DARK).box(-4.3, 25.95, z - 4.9, 1.15, 0.6, 0.05, WHITE, T);
+    // The colours of whoever lives here.
+    g.box(0, 9.2, 3.86, 2, 5.4, 0.12, WHITE, T).box(0, 11.6, 3.94, 1, 1, 0.06, GOLD).box(0, 14.6, 3.9, 2.4, 0.16, 0.2, BEAM);
+    g.box(0, 0, 4.7, 3, 3, 1.4, ROCK).box(0, 3, 3.76, 1.7, 2.8, 0.14, BEAM).box(0, 5.8, 3.78, 2.1, 0.3, 0.22, ROCK);
+    for (let k = 0; k < 5; k++) g.box(0, 0, 5.6 + k * 0.45, k % 2 ? 2.52 : 2.6, 2.5 - k * 0.5, 0.46, k % 2 ? STONE : ROCK);
+  },
+  roundtower: (g) => {
+    g.cyl(0, 0, 0, 2.6, 2.35, 12.6, 12, STONE, 0, 0, false).cyl(0, 0, 0, 2.75, 2.7, 1, 12, ROCK, 0, 0, false).cyl(0, 12.6, 0, 2.37, 2.9, 0.8, 12, ROCK, 0, 0, false).cyl(0, 13.4, 0, 2.9, 2.9, 0.5, 12, ROCK);
+    for (let k = 0; k < 8; k++) g.box(Math.cos(k * 0.785 + 0.39) * 2.5, 13.9, Math.sin(k * 0.785 + 0.39) * 2.5, 0.72, 0.8, 0.72, STONE);
+    g.cyl(0, 13.9, 0, 1.75, 1.75, 1.8, 10, STONE, 0, 0, false).cyl(0, 15.7, 0, 2.3, 0, 3.8, 10, SLATE);
+    g.box(0, 19.3, 0, 0.08, 1.3, 0.08, DARK).box(0.5, 20.05, 0, 0.95, 0.5, 0.04, WHITE, T);
+    for (const [a, y] of [[0.3, 4], [1.9, 7], [3.4, 5], [5, 9.4], [0.9, 10.4], [3.9, 10]] as const) g.box(Math.cos(a) * 2.42, y, Math.sin(a) * 2.42, 0.42, 1.2, 0.42, LIGHT, 0, LAMP);
+  },
+  // Stands in the castle, and beside the belfry in the village.
+  chapel: (g) => {
+    const PALE = 0xe2d8c3;
+    g.box(0, 0, 0.9, 6.2, 5.2, 10.8, PALE).box(0, 0, 0.9, 6.6, 0.7, 11.2, ROCK).cyl(0, 0, -4.4, 2.35, 2.35, 4.4, 8, PALE, 0, 0, false).cyl(0, 4.4, -4.4, 2.6, 0, 2.6, 8, WHITE, T);
+    // The gables look out from under the roof.
+    g.box(0, 5.2, 0.9, 7.2, 4.6, 11.2, WHITE, T, 0, 0.02, 1).box(0, 5.2, 0.9, 6.2, 3.95, 11.4, PALE, 0, 0, 0.02, 1);
+    for (const s of [-1, 1]) {
+      for (const z of [-2.8, 0.1, 3]) g.box(s * 3.12, 1.7, z, 0.08, 2.7, 0.9, 0x8fc0cf, 0, LAMP);
+      for (const z of [-4.2, -1.35, 1.55, 6]) g.box(s * 3.4, 0, z, 0.7, 4.3, 0.5, ROCK, 0, 0, 0.75, 1);
+    }
+    g.box(0, 0, 6.4, 1.9, 3.1, 0.24, ROCK).box(0, 0, 6.5, 1.3, 2.6, 0.12, 0x6b4a34);
+    g.roll(0, 5.7, 6.62, 1.05, 0.16, 10, ROCK).box(0, 5.15, 6.68, 1.1, 1.1, 0.1, 0xffd98a, 0, LAMP);
+    g.box(0, 9.3, 5.2, 0.9, 1.5, 0.9, PALE).cyl(0, 10.8, 5.2, 0.8, 0, 1.1, 4, WHITE, T).box(0, 11.6, 5.2, 0.09, 1, 0.09, GOLD).box(0, 12.1, 5.2, 0.5, 0.09, 0.09, GOLD);
+  },
+  stonehouse: (g) => {
+    const BLUE = 0x4f7390;
+    g.box(0, 0, 0, 7.4, 5.3, 7.2, WHITE, T).box(0, 0, 0, 7.6, 0.7, 7.4, ROCK).roof(0, 5.3, 0, 8.2, 3, 8.4, TILE, 0, WHITE, T);
+    for (const s of [-1, 1]) {
+      for (const z of [-3.45, 3.45]) for (const y of [0.7, 2.1, 3.5]) g.box(s * 3.55, y, z, 0.5, 0.8, 0.5, ROCK);
+      for (const x of [-2.1, 0, 2.1]) window(g, x, 3.3, s * 3.66, 0.8, 1.1, BLUE, s);
+      g.box(s * 3.72, 3.2, 0.4, 0.08, 1.1, 0.8, LIGHT, 0, LAMP);
+    }
+    g.box(-1.6, 0, 3.66, 1.9, 2.6, 0.16, ROCK).box(-1.6, 0, 3.74, 1.3, 2.25, 0.1, 0x6b4a34).box(-1.6, 0, 4, 1.7, 0.2, 0.6, ROCK);
+    window(g, 1.5, 1.1, 3.66, 1, 1.1, BLUE);
+    // Something climbs up the corner, and somebody has the best room in the house.
+    for (const [x, y, r] of [[3.2, 1.2, 0.7], [3.4, 2.3, 0.6], [3, 3.1, 0.5]] as const) g.ball(x, y, 3.65, r, r * 0.9, 0.3, 0x5f8f4a);
+    g.box(1.5, 5.9, 2.5, 1.4, 1.1, 1.7, WHITE, T).roof(1.5, 7, 2.5, 1.8, 0.7, 2, TILE).box(1.5, 6.1, 3.38, 0.8, 0.75, 0.08, LIGHT, 0, LAMP);
+    g.box(-2.3, 6.4, -1.4, 0.9, 3, 0.9, ROCK).box(-2.3, 9.4, -1.4, 1.1, 0.2, 1.1, STONE);
+  },
+  banner: (g) => {
+    g.cyl(0, 0, 0, 0.3, 0.24, 0.3, 6, ROCK).cyl(0, 0.3, 0, 0.07, 0.06, 4, 5, BEAM).ball(0, 4.35, 0, 0.13, 0.13, 0.13, GOLD);
+    g.box(0, 3.9, 0.1, 1.15, 0.08, 0.08, BEAM).box(0, 1.7, 0.12, 0.95, 2.2, 0.05, WHITE, T).box(0, 2.7, 0.12, 0.42, 0.42, 0.1, GOLD);
   },
   belfry: (g) => {
     g.box(0, 0, 0, 6, 12.5, 6, STONE).box(0, 0, 0, 6.5, 1.2, 6.5, ROCK).box(0, 12.5, 0, 6.9, 0.7, 6.9, ROCK);

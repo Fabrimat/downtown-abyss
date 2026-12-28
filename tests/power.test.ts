@@ -38,7 +38,7 @@ for (const seed of SEEDS) {
       if (!area || !isStation(area)) continue;
       const [x, z] = centroid(block.pts);
       const grand = plan.macro.density(x, z);
-      const { items } = fillBlock(block, area, seed, grand, [], null, undefined, (u, v) => plan.macro.towards(u, v));
+      const { items } = fillBlock(block, area, seed, grand, [], null, undefined, { town: (u, v) => plan.macro.towards(u, v) });
       all.push({ region, name: `${area} of city ${seed} in face ${i}, ${j}`, kind: area, block, items, grand, town: plan.macro.towards(x, z) });
     }
   }
