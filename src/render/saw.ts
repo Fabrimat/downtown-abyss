@@ -77,7 +77,17 @@ function outlines(ends: readonly (readonly Corner[])[], u: number, v: number): C
   return found.map((o) => o.points).filter((p) => p.length > 2);
 }
 
+/** In one go. */
 export function saw(source: BufferGeometry, joints: readonly Joint[]): Piece[] {
+  const steps = sawing(source, joints);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** In many small steps, so that it can be spread over several pictures. */
+export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Generator<undefined, Piece[]> {
   // Attributes of single things belong to whoever draws many of them.
   const names = Object.keys(source.attributes).filter((n) => !(source.getAttribute(n) instanceof InstancedBufferAttribute));
   names.sort((a, b) => Number(b === 'position') - Number(a === 'position'));
@@ -89,7 +99,10 @@ export function saw(source: BufferGeometry, joints: readonly Joint[]): Piece[] {
   const parts = source.userData as Parts;
   const corner = (i: number): Corner => attributes.flatMap((a) => Array.from({ length: a.itemSize }, (_, k) => a.getComponent(i, k)));
   let left: Face[] = [];
-  for (let i = 0; i < attributes[0]!.count; i += 3) left.push({ corners: [corner(i), corner(i + 1), corner(i + 2)], band: i < parts.cold ? 0 : i < parts.leaves ? 1 : 2 });
+  for (let i = 0; i < attributes[0]!.count; i += 3) {
+    left.push({ corners: [corner(i), corner(i + 1), corner(i + 2)], band: i < parts.cold ? 0 : i < parts.leaves ? 1 : 2 });
+    if (i % 180 === 0) yield;
+  }
 
   /** Closes an outline. `up` is the side of the axis from which the lid can be seen. */
   const lid = (points: readonly Corner[], axis: number, up: 1 | -1, shade: number, own: boolean): Face[] => {
@@ -180,13 +193,19 @@ export function saw(source: BufferGeometry, joints: readonly Joint[]): Piece[] {
             const c = f.corners.map((p) => p[k]!);
             return Math.max(...c) > bounds[k]![0] && Math.min(...c) < bounds[k]![1];
           });
-        for (const where of bounds[axis]!) if (Number.isFinite(where)) split(axis, where, touches);
+        for (const where of bounds[axis]!) {
+          if (!Number.isFinite(where)) continue;
+          split(axis, where, touches);
+          yield;
+        }
         done.push(axis);
       }
     }
-    const mine = left.filter((f) => inside(f, 0) && inside(f, 1) && inside(f, 2) && (!j.load || kitOf(f.corners[0]) > 0));
+    const mine: Face[] = [];
+    const others: Face[] = [];
+    for (const f of left) (inside(f, 0) && inside(f, 1) && inside(f, 2) && (!j.load || kitOf(f.corners[0]) > 0) ? mine : others).push(f);
     if (mine.length === 0) continue;
-    left = left.filter((f) => !mine.includes(f));
+    left = others;
     if (j.floor) {
       // One for what is always there, and one for each kit.
       for (const kit of new Set(mine.map((f) => kitOf(f.corners[0])))) {
@@ -196,7 +215,9 @@ export function saw(source: BufferGeometry, joints: readonly Joint[]): Piece[] {
         if (foot.length > 2) mine.push(...lid(foot, 1, -1, 0.6, true));
       }
     }
+    yield;
     finish(mine);
+    yield;
   }
   finish(left);
   return pieces;

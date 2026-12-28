@@ -109,6 +109,10 @@ class Table {
 
 if (process.env['REPORT'])
   for (const key of KINDS) {
+    const model = buildModel(key).geometry;
+    const began = performance.now();
+    saw(model, JOINTS[key]!);
+    console.log(`${key} cut in ${(performance.now() - began).toFixed(1)} ms`);
     const { geometry, triangles } = buildModel(key);
     console.log(key, triangles, '=', saw(geometry, JOINTS[key]!).map((p) => `${p.half.map((h) => (2 * h).toFixed(1)).join('x')}${p.kits.length > 0 ? ` kits ${p.kits.join()}` : ''} ${p.triangles}`).join(' | '));
   }
@@ -138,6 +142,23 @@ describe('in the hole', () => {
     }
   });
 
+  test('the whole thing is not drawn any more once its parts are', () => {
+    for (const key of ['truck', 'busstop', 'bigtree'] as const) {
+      const table = new Table(ARCH[key].need * 1.5, 3);
+      const o = table.put(key);
+      expect(o.slot, key).toBeGreaterThanOrEqual(0);
+      let both = 0;
+      table.step(3, () => {
+        if (table.breaking.count === 0) return;
+        if (table.game.bodies.count > 0) both++;
+        expect(o.slot, key).toBe(-1);
+        expect(o.shadowSlot, key).toBe(-1);
+      });
+      // Or it had been eaten already, and nothing would have been shown.
+      expect(both, key).toBeGreaterThan(0);
+    }
+  });
+
   test('a real run is the same with and without', { timeout: 60_000 }, () => {
     const run = (level: number | null): string => {
       const table = new Table(3.4, level, false, true);
@@ -151,7 +172,7 @@ describe('in the hole', () => {
         table.most = Math.max(table.most, table.breaking.count);
       }
       if (level !== null) expect(table.most).toBeGreaterThan(1);
-      return JSON.stringify([game.mass, game.score, game.counts, game.meals, table.bites]);
+      return JSON.stringify([game.freeze(1), game.score, table.bites]);
     };
     expect(run(2)).toBe(run(null));
   });
@@ -198,6 +219,29 @@ describe('in the hole', () => {
     console.info(`parts were beside the opening for up to ${seen.far.toFixed(2)} s, and up to ${seen.high.toFixed(1)} m high`);
   });
 
+  test.each([['moves fast', 14, 1], ['shrinks', 0, 0.45]] as const)('nor when the hole %s', { timeout: 60_000 }, (_, speed, left) => {
+    for (const key of ['bus', 'transporter', 'crane'] as const) {
+      const table = new Table(6, 3);
+      const { game, breaking } = table;
+      const { hole } = game;
+      table.put(key, 1);
+      let out = 0;
+      for (let t = 0; t < 5; t += DT) {
+        // To and fro, and never slower.
+        hole.vx = Math.floor(t / 0.5) % 2 ? -speed : speed;
+        hole.x += hole.vx * DT;
+        if (breaking.count > 0) game.mass = Math.max(massFor(6 * left), game.mass * 0.9);
+        game.bodies.step(DT, hole, 1);
+        breaking.update(DT, game.bodies.list, hole);
+        table.most = Math.max(table.most, breaking.count);
+        out = breaking.places().some(([d, y]) => d > hole.r && y > -0.5) ? out + DT : 0;
+        expect(out, `${key}: seconds beside the opening`).toBeLessThan(0.5);
+      }
+      expect(table.most, key).toBeGreaterThan(1);
+      expect(breaking.count, key).toBe(0);
+    }
+  });
+
   test('a load that is not there does not fall out', () => {
     const load = (kit: number): number => {
       const table = new Table(4, 2);
@@ -206,6 +250,17 @@ describe('in the hole', () => {
       return table.most;
     };
     expect(load(1)).toBe(load(0) + 1);
+  });
+
+  test('they are ready before the first one falls', () => {
+    const table = new Table(3.61, 1);
+    const { breaking, game } = table;
+    game.world.spawn(ARCH.refuse, game.hole.x + 30, game.hole.z, 0, 1, 1, 1, 0xffffff, State.Still);
+    expect(breaking.ready('refuse')).toBe(false);
+    for (let k = 0; k < 400 && !breaking.ready('refuse'); k++) breaking.update(DT, game.bodies.list, game.hole);
+    expect(breaking.ready('refuse')).toBe(true);
+    // Nor is anything prepared that is not there.
+    expect(breaking.ready('steamer')).toBe(false);
   });
 
   test('a new run begins without them', () => {
