@@ -10,6 +10,10 @@
  * This is a list of wishes. What stands on land is placed by the block it falls into, and what floats
  * by the water, and both leave out whatever does not fit there. So a river, a road or a bent quay only
  * costs the things that would be in the way.
+ *
+ * Some ports have a container terminal instead of the container piers and the bulk quay: 400 m of straight
+ * quay with nothing in front of it, a strip of 36 m for the cranes, stacks up to the siding, and sheds from
+ * there to the road.
  */
 import { hash, Rng } from '../../core/rng';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
@@ -17,8 +21,10 @@ import { paint, parked } from '../fleet';
 import { Act } from '../folk';
 import { CH } from '../terrain';
 import type { Item } from './fill';
-import type { Quay } from './macro';
+import { FERRY, LANDING, STRAIGHT } from './ferries';
+import { TERMINAL, type Quay } from './macro';
 import type { Plan } from './plan';
+import type { Pts } from './shape';
 
 /** Half of the length of the quay, and how far everything reaches from the middle. */
 export const FRONT = 300;
@@ -32,6 +38,8 @@ const PIER = 54;
 const LONG = 96;
 /** How far a container crane reaches out over the ships. */
 export const REACH_OUT = 8;
+/** Behind the quay of a terminal only cranes and lanes have a place, for this many metres. */
+export const STRIP = 36;
 
 const BOXES = [0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a, 0xe8e2d2, 0xe07f3a] as const;
 const HULLS = [0xd9574a, 0x2f7fa8, 0x4aa38a, 0xe07f3a] as const;
@@ -60,10 +68,12 @@ export interface Port {
   ashore: readonly Spot[];
   afloat: ReadonlyMap<number, readonly Spot[]>;
   /** Where the ferry lies that comes and goes, and which way is out to sea. */
-  berth: Berth;
+  berth: Mooring;
+  /** The middle of the place where cars wait for it, from the end of their road to the edge. */
+  apron: Pts;
 }
 
-export interface Berth {
+export interface Mooring {
   x: number;
   z: number;
   dx: number;
@@ -75,7 +85,7 @@ const PASSAGE = 9;
 export const CROSSING = 330;
 
 /** Is this place in the way of the ferry? */
-export function crossing(b: Berth, x: number, z: number, by = 0): boolean {
+export function crossing(b: Mooring, x: number, z: number, by = 0): boolean {
   const s = (x - b.x) * b.dx + (z - b.z) * b.dz;
   return s > -ARCH.ferry.d / 2 && s < CROSSING && Math.abs((x - b.x) * b.dz - (z - b.z) * b.dx) < PASSAGE + by;
 }
@@ -89,16 +99,20 @@ export class Ports {
 
   /** The port whose quays, basins or breakwater are around this place, if there is one. */
   at(x: number, z: number): Port | null {
-    const q = this.plan.macro.quay(x, z);
-    return q && within(q, x, z) ? this.get(q) : null;
+    return this.near(x, z, 0);
+  }
+
+  private near(x: number, z: number, by: number): Port | null {
+    const { macro } = this.plan;
+    const q = macro.quay(x, z);
+    if (q && within(q, x, z, by)) return this.get(q);
+    const l = macro.jetty(x, z);
+    return l && within(l, x, z, by) ? this.get(l) : null;
   }
 
   /** The port that a rectangle may touch, or come closer to than `by` metres. */
   around(x0: number, z0: number, x1: number, z1: number, by = 0): Port | null {
-    const x = (x0 + x1) / 2;
-    const z = (z0 + z1) / 2;
-    const q = this.plan.macro.quay(x, z);
-    return q && within(q, x, z, Math.hypot(x1 - x0, z1 - z0) / 2 + by) ? this.get(q) : null;
+    return this.near((x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2 + by);
   }
 
   get(q: Quay): Port {
@@ -112,13 +126,26 @@ export class Ports {
 export function within(q: Quay, x: number, z: number, by = 0): boolean {
   const a = (x - q.x) * q.ux + (z - q.z) * q.uz;
   const v = (x - q.x) * q.vx + (z - q.z) * q.vz;
-  return Math.abs(a) < WIDE + by && v > -BACK - by && v < OUT + by;
+  if (v >= OUT + by) return false;
+  if (q.jetty === LANDING) return a * -q.hand > -20 - by && a * -q.hand < STRAIGHT + by && v > -BACK - by;
+  // The side of a terminal reaches further along the coast, and inland up to its road.
+  if (a * q.large > 0) return a * q.large < TERMINAL.quay + 30 + by && v > -TERMINAL.deep - by;
+  return Math.abs(a) < WIDE + by && v > -BACK - by;
+}
+
+/** Is this the ground of a container terminal, `by` metres inside its borders? */
+export function wharf(q: Quay, x: number, z: number, by = 0): boolean {
+  if (!q.large) return false;
+  const a = ((x - q.x) * q.ux + (z - q.z) * q.uz) * q.large;
+  const v = (x - q.x) * q.vx + (z - q.z) * q.vz;
+  return a > by && a < TERMINAL.quay - by && v < -by && v > -TERMINAL.deep + by;
 }
 
 function build(q: Quay, seed: number): Port {
   const rng = new Rng(hash(seed, q.id % 4294967296, Math.floor(q.id / 4294967296), 960));
   // Containers on one side, passengers and fish on the other.
-  const hand = rng.chance(0.5) ? 1 : -1;
+  const { hand, jetty } = q;
+  rng.next();
   const ashore: Spot[] = [];
   const afloat = new Map<number, Spot[]>();
   const add = (key: ArchKey, a: number, v: number, fa: number, fv: number, tint = 0xffffff, scale = 1, more: Partial<Spot> = {}): void => {
@@ -169,30 +196,59 @@ function build(q: Quay, seed: number): Port {
     bollards(m);
   };
 
-  const ferries = (m: number): void => {
-    add('linkspan', m, LONG - ARCH.linkspan.d / 2 - 0.8, 0, 1);
-    if (rng.chance(0.6)) add('ferry', m + PIER / 2 + 4.8, 38, 0, -1, 0xd9574a, 1, { riders: 8 });
-    add('ferryhall', m - 9, 22, 1, 0, 0xf2efe6);
-    // Lanes of cars, all of them early.
-    for (const c of [-3.4, 0, 3.4]) {
+  /** Four lanes of cars from the end of the road to the ramp, all of them early. The last metres stay clear. */
+  const queue = (m: number, stop: number, tip: number): void => {
+    add('linkspan', m, tip - ARCH.linkspan.d / 2 - 0.8, 0, 1);
+    for (const c of [-5.4, -1.8, 1.8, 5.4]) {
       // `v` is the bumper of the next one, whatever its length.
-      for (let v = 81 - rng.int(2) * 6; v > 44; v -= 1.4) {
-        if (rng.chance(0.2)) {
-          v -= 4.6;
+      for (let v = tip - 15 - rng.int(2) * 7; v > stop + 13; v -= 2) {
+        if (rng.chance(0.3)) {
+          v -= 5;
           continue;
         }
         const [key, tint] = parked(rng, 'ferry');
         v -= ARCH[key].d;
-        if (v > 40) add(key, m + c, v + ARCH[key].d / 2, 0, 1, tint);
+        if (v > stop + 11) add(key, m + c, v + ARCH[key].d / 2, 0, 1, tint);
       }
-      for (let v = 40; v < 82; v += 7) if (c !== 0) add('cone', m + c * 1.9, v, 0, 1);
     }
-    for (let v = 12; v < 34; v += 5.5) add('bench', m + 4, v, 1, 0);
-    add('kiosk', m + 14, 20, -1, 0, 0xd9574a);
-    for (let k = 0; k < 9; k++) add('person', m + rng.range(5, 12), rng.range(8, 40), rng.range(-1, 1), 1, rng.pick(PAINT));
+    for (const c of [-9, 9]) for (let v = stop + 14; v < tip - 10; v += 7) add('cone', m + c, v, 0, 1);
+  };
+
+  const ferries = (m: number): void => {
+    queue(m, FERRY.stop, LONG);
+    if (rng.chance(0.6)) add('ferry', m + PIER / 2 + 4.8, 38, 0, -1, 0xd9574a, 1, { riders: 8 });
+    // Beside the road that comes from the town.
+    add('ferryhall', m - 18.5, 14, 1, 0, 0xf2efe6);
+    for (let v = 6; v < 24; v += 5.5) add('bench', m + 13, v, -1, 0);
+    add('kiosk', m + 18, 12, -1, 0, 0xd9574a);
+    for (let k = 0; k < 9; k++) add('person', m + rng.range(12, 22), rng.range(8, 40), rng.range(-1, 1), 1, rng.pick(PAINT));
     lamps(m, 19);
     bollards(m);
   };
+
+  /** Only a ferry comes here: its lanes, a place to buy a ticket, and people who wait. */
+  const landing = (): void => {
+    const { mid, wide, out, stop } = LANDING;
+    const m = -mid;
+    queue(m, stop, out);
+    add('kiosk', m + 12, stop + 14, -1, 0, 0xd9574a);
+    for (const v of [26, 34]) add('bench', m + 12.6, v, -1, 0);
+    for (let v = 24; v < out; v += 24) for (const e of [-1, 1]) add('lamp', m + e * (wide / 2 - 1.4), v, -e, 0);
+    for (let v = 6; v < out; v += 10) for (const e of [-1, 1]) add('bollard', m + e * (wide / 2 - 0.7), v + 3, e, 0, 0x3b4148);
+    for (const e of [-1, 1]) add('beacon', m + e * (wide / 2 - 1.6), out - 1.8, 0, 1, e > 0 ? 0x3f9a5f : 0xd9483b);
+    for (let k = 0; k < 5; k++) add('person', m + rng.range(10.6, 13), rng.range(18, 44), rng.range(-1, 1), 1, rng.pick(PAINT));
+  };
+
+  const u = -jetty.mid * hand;
+  const v = jetty.out + 1.6 + ARCH.ferry.d / 2;
+  const place = (a: number, o: number): [number, number] => [q.x + q.ux * a + q.vx * o, q.z + q.uz * a + q.vz * o];
+  const [bx, bz] = place(u, v);
+  const berth = { x: bx, z: bz, dx: q.vx, dz: q.vz };
+  const apron: Pts = [...place(u, jetty.stop + 8), ...place(u, jetty.out)];
+  if (jetty === LANDING) {
+    landing();
+    return { quay: q, ashore, afloat, berth, apron };
+  }
 
   const fishing = (m: number): void => {
     add('fishhall', m, 16, 0, -1, 0x7fb6c9);
@@ -230,15 +286,45 @@ function build(q: Quay, seed: number): Port {
     }
   };
 
+  /** A long row of cranes, ships at the quay, and blocks of containers with aisles between them. */
+  const terminal = (): void => {
+    const { quay, siding } = TERMINAL;
+    const coat = rng.pick(CRANES);
+    for (let a = 58; a < quay - 14; a += 44) {
+      const at = a + rng.range(-7, 7);
+      add('gantry', at, REACH_OUT - ARCH.gantry.d / 2, 0, 1, coat, 1, { high: 0.97 + 0.03 * ((at * 7.7) % 1) });
+      if (rng.chance(0.85)) add('freighter', a, 5.2, rng.chance(0.5) ? 1 : -1, 0, rng.pick(HULLS), 1, { riders: 2 + rng.int(4) });
+    }
+    for (let a = 46; a < quay; a += 12) add('bollard', a, -0.9, 0, 1, 0x3b4148);
+    // Two rows, and an aisle where the stackers drive. Every tenth place is a way through.
+    let aisle = 0;
+    for (let v = -STRIP - 5; v > -siding + 14; v -= 21, aisle++) {
+      for (const r of [0, 5.6]) {
+        for (let n = 0; n < 53; n++) {
+          if (n % 10 === 9) continue;
+          const roll = rng.next();
+          if (roll < 0.62) add('containers', 20 + n * 7, v - r, 0, 1, rng.pick(BOXES));
+          else if (roll < 0.86) add('container', 20 + n * 7, v - r, 0, 1, rng.pick(BOXES));
+        }
+      }
+      for (let a = 60 + rng.range(0, 50); a < quay - 20; a += rng.range(90, 150)) add('stacker', a, v - 13.3, rng.chance(0.5) ? 1 : -1, 0, rng.chance(0.5) ? 0xf0b63c : 0xe07f3a);
+      for (let a = 90 + rng.range(0, 60); a < quay - 20; a += rng.range(90, 150)) add('truck', a, v - 11, 1, 0, paint(rng, 'truck'));
+      for (let a = 34; a < quay; a += 70) add('lamp', a, v - 10, 0, -1);
+      crew(5, quay / 2, v - 13, quay / 2 - 20, 3, 'builder');
+    }
+    add('lighthouse', quay - 6, -6, 1, 0, 0xd9483b);
+  };
+
   // Lights at the ends of the piers first: nothing may take their place.
-  const tip = LONG - 4.6;
-  add('lighthouse', FAR + PIER - 4.6, tip, 1, 0, 0xd9483b);
-  add('beacon', NEAR + 2.2, LONG - 2.2, 0, 1, 0x3f9a5f);
   add('beacon', -NEAR - 2.2, LONG - 2.2, 0, 1, 0xd9483b);
   add('beacon', -FAR - PIER + 2.2, LONG - 2.2, 0, 1, 0xd9483b);
-
-  containers(NEAR + PIER / 2);
-  containers(FAR + PIER / 2);
+  if (q.large) terminal();
+  else {
+    add('lighthouse', FAR + PIER - 4.6, LONG - 4.6, 1, 0, 0xd9483b);
+    add('beacon', NEAR + 2.2, LONG - 2.2, 0, 1, 0x3f9a5f);
+    containers(NEAR + PIER / 2);
+    containers(FAR + PIER / 2);
+  }
   ferries(-NEAR - PIER / 2);
   fishing(-FAR - PIER / 2);
 
@@ -259,28 +345,28 @@ function build(q: Quay, seed: number): Port {
   add('beachbar', -240, -8, 0, 1, 0x3f8f86);
   for (const a of [-248, -253]) add('table', a, -4, 0, 1, 0xd9574a);
 
-  // The bulk quay: barges, tanks and an old crane.
-  for (const a of [246, 262, 278, 294]) if (rng.chance(0.7)) add('barge', a, 3.4, rng.chance(0.5) ? 1 : -1, 0, rng.pick(HULLS), 1, { riders: 1 });
-  for (const a of [250, 284]) add('crane', a, -5.6, 0, 1, rng.pick(CRANES));
-  for (const a of [240, 262, 271, 296]) add(rng.chance(0.5) ? 'tank' : 'silo', a, -14, 0, 1, rng.pick([0xe8e2d2, 0xb9d3d6, 0xf0c98a]));
-  // Lorries at the edge and behind the tanks, clear of the people in between.
-  add('tanker', 251, -18.4, 0, 1, paint(rng, 'tanker'));
-  add('tipper', 267, -3, 1, 0, paint(rng, 'tipper'));
-  crew(4, 262, -9, 30, 4, 'builder');
-  // A ship at the quay between the container piers, and work in front of it.
-  add('freighter', (NEAR + PIER + FAR) / 2, 5.2, 1, 0, rng.pick(HULLS), 1, { riders: 4 });
-  for (const a of [116, 158]) add('crane', a, -5.6, 0, 1, rng.pick(CRANES));
-  crew(4, (NEAR + PIER + FAR) / 2, -8, 26, 5, 'builder');
+  if (!q.large) {
+    // The bulk quay: barges, tanks and an old crane.
+    for (const a of [246, 262, 278, 294]) if (rng.chance(0.7)) add('barge', a, 3.4, rng.chance(0.5) ? 1 : -1, 0, rng.pick(HULLS), 1, { riders: 1 });
+    for (const a of [250, 284]) add('crane', a, -5.6, 0, 1, rng.pick(CRANES));
+    for (const a of [240, 262, 271, 296]) add(rng.chance(0.5) ? 'tank' : 'silo', a, -14, 0, 1, rng.pick([0xe8e2d2, 0xb9d3d6, 0xf0c98a]));
+    // Lorries at the edge and behind the tanks, clear of the people in between.
+    add('tanker', 251, -18.4, 0, 1, paint(rng, 'tanker'));
+    add('tipper', 267, -3, 1, 0, paint(rng, 'tipper'));
+    crew(4, 262, -9, 30, 4, 'builder');
+    // A ship at the quay between the container piers, and work in front of it.
+    add('freighter', (NEAR + PIER + FAR) / 2, 5.2, 1, 0, rng.pick(HULLS), 1, { riders: 4 });
+    for (const a of [116, 158]) add('crane', a, -5.6, 0, 1, rng.pick(CRANES));
+    crew(4, (NEAR + PIER + FAR) / 2, -8, 26, 5, 'builder');
+  }
 
-  // The breakwater, bent towards the shore at both ends. Ships come in through the gaps.
+  // The breakwater, bent towards the shore at both ends. Ships come in through the gaps, and large ones need all of their side.
   const deep = (a: number): number => LONG + 88 - Math.max(0, Math.abs(a) - 200) * 0.45;
-  for (const e of [-1, 1]) {
+  for (const e of q.large ? [-1] : [-1, 1]) {
     for (let a = 44; a < FRONT + 6; a += Math.abs(a) > 200 ? 11.6 : 12.7) {
       // The ferry goes straight out between two of them.
       if (Math.abs(a * e + NEAR + PIER / 2) > 18) add('mole', a * e, deep(a), 1, a > 200 ? -0.45 * e : 0, 0xa9a49a, 1);
     }
   }
-  const u = -(NEAR + PIER / 2) * hand;
-  const v = LONG + 1.6 + ARCH.ferry.d / 2;
-  return { quay: q, ashore, afloat, berth: { x: q.x + q.ux * u + q.vx * v, z: q.z + q.uz * u + q.vz * v, dx: q.vx, dz: q.vz } };
+  return { quay: q, ashore, afloat, berth, apron };
 }

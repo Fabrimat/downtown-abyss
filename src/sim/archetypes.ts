@@ -149,6 +149,14 @@ const rows = {
   truck: ['vehicles', 2.5, 3.2, 7.4],
   bus: ['vehicles', 2.6, 3.1, 9.6],
   foodtruck: ['vehicles', 2.4, 3.0, 5.4, { worth: 1.4 }],
+  // On two wheels, or three. Whoever rides them is a person of their own.
+  cycle: ['vehicles', 0.62, 1.05, 1.8],
+  familybike: ['vehicles', 0.62, 1.25, 1.9, { worth: 1.1 }],
+  cargobike: ['vehicles', 0.9, 1.05, 2.3, { worth: 1.3 }],
+  racer: ['vehicles', 0.46, 1.0, 1.7, { worth: 1.3 }],
+  scooter: ['vehicles', 0.74, 1.25, 1.9, { worth: 1.1 }],
+  motorbike: ['vehicles', 0.78, 1.15, 2.1, { worth: 1.3 }],
+  cruiser: ['vehicles', 0.88, 1.15, 2.4, { worth: 1.5 }],
   tractor: ['vehicles', 2.1, 2.9, 3.9],
   harvester: ['vehicles', 5.2, 3.7, 6.6, { need: 2.7, worth: 1.3 }],
   trailer: ['vehicles', 2.3, 1.9, 4.8],
@@ -251,6 +259,16 @@ const rows = {
   railcrane: ['rail', 2.6, 4.2, 12.0, { worth: 1.6 }],
   points: ['rail', 0.9, 1.4, 0.6],
   railsignal: ['rail', 0.7, 5.1, 0.7, { need: 0.75 }],
+  oldtram: ['rail', 2.5, 5.2, 9.7, { worth: 1.8 }],
+  tramcab: ['rail', 2.7, 3.3, 6.8, { worth: 1.3 }],
+  tramcar: ['rail', 2.7, 5.2, 6.4, { worth: 1.2 }],
+  worktram: ['rail', 2.5, 5.2, 8.4, { worth: 1.7 }],
+  trammast: ['rail', 4.1, 6.3, 0.5, { need: 0.8 }],
+  tramwire: ['rail', 0.05, 5.3, 10.0, { need: 0.8 }],
+  wirehang: ['rail', 0.3, 5.3, 10.0, { need: 0.8 }],
+  wireflat: ['rail', 0.3, 0.1, 10.0, { need: 0.8 }],
+  tramsign: ['rail', 0.7, 3.0, 0.3],
+  tramlight: ['rail', 0.5, 3.5, 0.5, { need: 0.6 }],
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],
   station: ['buildings', 30.0, 11.0, 9.0, { solid: true, need: 7 }],
   terminus: ['buildings', 46.0, 17.0, 13.0, { solid: true, need: 10.5 }],
@@ -308,7 +326,7 @@ const rows = {
   diner: ['buildings', 16.0, 5.7, 8.6, { solid: true, worth: 1.3 }],
   beertable: ['street', 2.4, 0.95, 1.8],
   menuboard: ['street', 0.7, 1.05, 0.5],
-  scooter: ['vehicles', 0.75, 1.4, 1.9],
+  delivery: ['vehicles', 0.75, 1.4, 1.9],
   garland: ['street', 8.0, 3.8, 0.2, { need: 0.95 }],
   pizza: ['street', 1.1, 0.14, 1.1, { need: 0.4, worth: 2 }],
   doughnut: ['street', 1.0, 0.35, 1.0, { need: 0.4, worth: 2 }],
@@ -342,11 +360,13 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'charger']);
+const UPRIGHT = new Set<ArchKey>(['burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'charger', 'trammast', 'tramsign', 'tramlight']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
 export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse']);
+/** Belongs on the water as well, but stands on the bottom: on posts, or on a heap of rocks. */
+export const FOOTED: ReadonlySet<ArchKey> = new Set<ArchKey>(['jetty', 'post', 'mole', 'stilthouse']);
 export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);
 /** Flat enough for a boat to pass over. */
 export const FLAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['lilies', 'shoal']);

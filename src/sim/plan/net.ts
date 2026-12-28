@@ -3,6 +3,7 @@
  * and splits each one it passes. So there are always clean blocks between the lines, and every
  * meeting of two lines is a node.
  */
+import type { Profile } from './profile';
 import type { Layout } from './yards';
 import { along, area2, cross, dist, inside, join, lengthOf, reversed, slice, type Pts } from './shape';
 
@@ -32,6 +33,8 @@ export interface Line {
   open: boolean;
   /** Tracks beside the main ones, on a railway. */
   layout?: Layout;
+  /** What its width is used for, see profile.ts. Without one it is a street with one lane each way. */
+  profile?: Profile;
   /** Part of the road up a mountain. */
   climb?: boolean;
   /** Block on the right hand side when looking from a to b, and on the left. */
@@ -113,6 +116,7 @@ export class Net {
     const [x, z] = along(l.pts, s);
     const n = this.node(x, z);
     const tail = this.line(n, l.b, slice(l.pts, s, l.length), l.kind, l.half, l.lanes, l.open);
+    if (l.profile) tail.profile = l.profile;
     l.b.lines.splice(l.b.lines.indexOf(l), 1);
     l.b = n;
     l.pts = slice(l.pts, 0, s);

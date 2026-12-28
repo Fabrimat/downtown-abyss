@@ -7,7 +7,7 @@ import type { ArchKey } from './archetypes';
 import type { Area } from './plan/face';
 import type { Obj } from './world';
 
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook'] as const;
+export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer'] as const;
 export type Role = (typeof ROLES)[number];
 export type Age = 'child' | 'adult' | 'old';
 export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
@@ -90,6 +90,14 @@ export const enum Act {
   /** Through the air after a crash, and flat on the ground. */
   Fly,
   Flat,
+  /** On two wheels: scooter, motorcycle, one with the feet far in front, and whoever sits behind the driver. */
+  Scoot,
+  Motor,
+  Cruise,
+  Pillion,
+  /** Upright on a bicycle, and bent low over it. */
+  Pedal,
+  Race,
 }
 
 /** Whoever sits is no further than this from the middle of the seat. */
@@ -130,7 +138,7 @@ export const FREE: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smar
 export const ELDERS = 0.22;
 /**
  * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
- * fields. A broom takes both hands, and whoever sits on a bench has left the chair.
+ * fields, nor on a motorcycle or a racing bicycle. A broom takes both hands, and whoever sits on a bench has left the chair.
  */
 export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook']);
 export const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use, Act.Dance, Act.Fish]);
