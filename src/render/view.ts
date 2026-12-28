@@ -1074,9 +1074,9 @@ export class View {
       this.hemi.groundColor.lerp(this.a.setHex(0x3c4254), k);
     }
     this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t) * season.power * (this.lit ? 1 : 1 - 0.55 * gloom);
-    // Lightning lights up the clouds: up and down over several pictures, and not at all with less motion. The rich light takes a part of it away again.
+    // Lightning lights up the clouds: up and down over several pictures, and not at all with less motion. The rich light takes a part of it away again, most of all at night.
     const glow = this.reducedMotion ? 0 : glowOf(storm.since);
-    this.hemi.intensity = lerp(k0.fill, k1.fill, t) + (this.lit ? 1.7 : 1.4) * (1 - 0.3 * game.night) * glow;
+    this.hemi.intensity = lerp(k0.fill, k1.fill, t) + (this.lit ? 1.7 * (1 + 0.3 * game.night) : 1.4 * (1 - 0.3 * game.night)) * glow;
     if (glow > 0) this.hemi.color.lerp(this.a.setHex(0xdde6ff), 0.6 * glow);
     // Lamps and windows go on when it gets dark.
     shared.uNight.value = Math.max(game.night, 0.4 * gloom);
