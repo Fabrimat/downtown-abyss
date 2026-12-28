@@ -13,6 +13,7 @@ interface Lab {
   shoot(steps: number, dt: number, ix?: number, iz?: number, type?: string): string;
   bench(kind: 'near' | 'far', n: number, frames: number): { frame: number; work: number; triangles: number; calls: number };
   numbers(): { triangles: number; corners: number; bytes: number }[];
+  eaters(): number;
 }
 type Hook = { lab: Lab };
 
@@ -59,6 +60,7 @@ for (const [name, query, width, height] of [
   ['people/hats-more', 'scene=hats&level=ultra&rows=5,6,7,8&fov=4.2', 2000, 900],
   ['people/wheels', 'scene=wheels&level=ultra', 1600, 1000],
   ['people/shapes', 'scene=shapes&level=ultra', 1600, 900],
+  ['people/food', 'scene=food&level=ultra', 1600, 1200],
 ] as const) {
   test(name, async ({ page }) => {
     const errors = await open(page, query, width, height);
@@ -74,6 +76,29 @@ test('people-game-view', async ({ browser }) => {
   await page.evaluate((n) => (window as never as Hook).lab.shoot(n, 1 / 30), Number(process.env['STEPS'] ?? 8));
   await page.screenshot({ path: 'shots/people-game-view.png' });
   expect(errors).toEqual([]);
+  await context.close();
+});
+
+/** Of a few cities the one whose counters have the most people with food around them. */
+test('people-market', async ({ browser }) => {
+  test.setTimeout(900_000);
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  let most = -1;
+  for (const seed of (process.env['SEEDS'] ?? '1,2,3,4,5,7,8,9,11,12').split(',')) {
+    const errors = await open(page, `scene=market&seed=${seed}&crowd=130`, 390, 844);
+    const n = await page.evaluate((steps) => {
+      const { lab } = window as never as Hook;
+      lab.shoot(steps, 1 / 30);
+      return lab.eaters();
+    }, Number(process.env['STEPS'] ?? 20));
+    expect(errors).toEqual([]);
+    console.log(`seed ${seed}: ${n} with food in the picture`);
+    if (n <= most) continue;
+    most = n;
+    await page.screenshot({ path: 'shots/people/market.png' });
+  }
+  expect(most).toBeGreaterThanOrEqual(3);
   await context.close();
 });
 

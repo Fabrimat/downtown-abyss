@@ -13,6 +13,7 @@ import type { Area } from './face';
 import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
+import type { Round } from '../rounds';
 import type { Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
@@ -40,10 +41,12 @@ export interface Item {
   sy: number;
   sz: number;
   tint: number;
-  /** An animal strays this far from its place. A machine drives this far to and fro along its own direction. */
+  /** An animal strays this far from its place, and a machine gets no further than this. Without a `round` it drives this far to and fro. */
   roam?: number;
   /** Somebody who walks round and round this point at so many metres per second, `roam` metres from it. */
-  round?: readonly [x: number, z: number, pace: number];
+  ring?: readonly [x: number, z: number, pace: number];
+  /** The way of a machine up one row and down another one. */
+  round?: Round;
   /** Where it stands instead, if that is in the same chunk: the place above decides which chunk it belongs to. */
   to?: { x: number; z: number };
   /** Metres above the ground or the water, and people on board. */
@@ -228,6 +231,11 @@ export class Lot {
     return true;
   }
 
+  /** Keeps a rectangle free of whatever is placed from now on. */
+  hold(x: number, z: number, ux: number, uz: number, hw: number, hd: number): void {
+    this.boxes.push({ x, z, ux, uz, hw, hd });
+  }
+
   /** Is there nothing within `r` metres of this place? It has to lie in the block: that is not looked at. */
   free(x: number, z: number, r: number): boolean {
     for (const l of this.limits) if (away(l.pts, x, z) < l.keep + r) return false;
@@ -245,7 +253,11 @@ export class Lot {
   room(x: number, z: number): number {
     let r = Infinity;
     for (const l of this.limits) r = Math.min(r, away(l.pts, x, z) - l.keep);
-    for (const b of this.boxes) if (b.hw + b.hd > 2.4) r = Math.min(r, Math.hypot(x - b.x, z - b.z) - Math.hypot(b.hw, b.hd));
+    for (const b of this.boxes) if (b.hw + b.hd > 2.4) {
+      const u = Math.max(0, Math.abs((x - b.x) * b.ux + (z - b.z) * b.uz) - b.hw);
+      const v = Math.max(0, Math.abs((x - b.x) * b.uz - (z - b.z) * b.ux) - b.hd);
+      r = Math.min(r, Math.sqrt(u * u + v * v));
+    }
     return r;
   }
 

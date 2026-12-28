@@ -7,6 +7,7 @@ import { Rng, hash, hash01 } from '../core/rng';
 import { Box, cover, sunk } from './boxes';
 import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
+import { isFood, serve } from './food';
 import { DECK, type Halt } from './halts';
 import { CLOTHES } from './plan/fill';
 import { ROADS, type Line, type Node } from './plan/net';
@@ -351,6 +352,7 @@ export class People {
     const o = this.world.spawn(ARCH[key], x, z, 0, 1, rng.range(0.88, 1.08), 1, rng.pick(CLOTHES), State.Driven);
     o.look = hash(this.world.seed, ++this.born, 42);
     cast(o, this.world.cutter.areaAt(x, z) ?? 'suburbs', this.world.night, undefined, false, this.world.weather.cold, Act.Free, steep);
+    this.feed(o);
     this.start(w, o);
     w.speed = key === 'jogger' ? 3 : rng.range(1.2, 1.8);
     const role = ROLES[o.job]!;
@@ -359,6 +361,12 @@ export class People {
     // At work and in sport the years make less of a difference.
     else if (ageOf(o.look, role, AIDS[o.aid]!) === 'old') w.speed *= FREE.has(role) ? 0.72 : 0.88;
     w.v = w.speed;
+  }
+
+  /** Some have something to eat, mostly beside a place that sells it. */
+  private feed(o: Obj): void {
+    const { cold, heat } = this.world.weather;
+    serve(o, this.world.sellerAt(o.x, o.z), this.world.hour, cold, heat);
   }
 
   /** Two who walk side by side and talk, as far as the next corner. */
@@ -408,6 +416,7 @@ export class People {
     w.place = place;
     w.obj.x = this.placeX(h, place);
     w.obj.z = this.placeZ(h, place);
+    this.feed(w.obj);
     if (h.kind === 'rail') {
       w.deck = h;
       w.base = DECK;
@@ -746,7 +755,7 @@ export class People {
     return null;
   }
 
-  /** Runs from now on, for at least some seconds. One in four lets go of what they hold: more would feed the hole. */
+  /** Runs from now on, for at least some seconds. Food falls, and one in four lets go of anything else: more would feed the hole. */
   private scare(w: Walker, time = 0): void {
     // Nobody is afraid of this hole. Their bus is gone, so they walk.
     if (this.r < 0) return this.walkOn(w);
@@ -756,7 +765,7 @@ export class People {
     w.friend = null;
     w.obj.act = Act.Flee;
     this.screams++;
-    if (hash01(w.obj.look, 31) < 0.25) this.fling(w, 1.5);
+    if (isFood(w.obj.held) || hash01(w.obj.look, 31) < 0.25) this.fling(w, 1.5);
   }
 
   /** What somebody holds falls to the ground, a little further on. It stays there and can be eaten. */

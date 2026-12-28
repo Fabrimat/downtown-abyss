@@ -4,6 +4,7 @@
  */
 import '../../src/ui/style.css';
 import '../../src/ui/tokens.css';
+import '../../src/ui/dark.css';
 import '../../src/ui/parts.css';
 import { pretend, speak, t } from '../../src/lang';
 import { SEASONS } from '../../src/sim/seasons';

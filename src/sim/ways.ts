@@ -278,6 +278,11 @@ export class Pilot {
     return 1 / body.curve + LEAD - body.rear;
   }
 
+  /** The same behind a way out: where its middle is when it is back in the lane. */
+  static behind(body: Chassis): number {
+    return 1 / body.curve + LEAD + body.rear;
+  }
+
   /** Into a place, from where it is now in its lane. Into a space nose first, or tail first, or whatever there is room for. */
   enter(from: Pose, d: Drive, to: Stand, how: 'nose' | 'tail' | 'any' = 'any'): Way | null {
     const { radius } = this;

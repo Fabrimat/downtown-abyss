@@ -70,6 +70,12 @@ export function effectText(m: Mutation, level: number, hunger = true): string {
 /** How far a permit is, as a number of whatever it counts. */
 export const amountText = (p: Permit, n: number): string => (p.unit === 'metres' ? length(n) : p.unit === 'time' ? duration(n) : number(Math.floor(n)));
 
+/** Minutes and seconds, like on a stop watch. */
+export function clockText(seconds: number): string {
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 /** What the given step asks for. Steps count from 1. */
 export function goalText(p: Permit, step: number): string {
   const n = p.steps[Math.min(step, p.steps.length) - 1]!;

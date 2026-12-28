@@ -1,6 +1,6 @@
 /**
  * What moves about on the fields: animals that graze, wander and run from the hole, and machines
- * that drive up their rows and back down again in reverse. Each of them belongs to its chunk and never strays
+ * that drive up one row and down another one. Each of them belongs to its chunk and never strays
  * further from its place than the plan has found room for, so it needs to know nothing about
  * roads, water and houses.
  */
@@ -8,6 +8,7 @@ import { Rng } from '../core/rng';
 import { wing } from '../core/wings';
 import type { ArchKey } from './archetypes';
 import { sunk } from './boxes';
+import { lengthOf, onRound, type Round, type Spot } from './rounds';
 import { State, World, type Obj } from './world';
 
 /** Walking and running speed in metres per second. */
@@ -21,8 +22,11 @@ const PACE: Partial<Record<ArchKey, readonly [walk: number, run: number]>> = {
   harvester: [1.6, 3.6],
 };
 
-/** How fast a machine is in reverse, as a share of its speed forward. */
+/** How fast a machine is in reverse and in a bend, as a share of its speed forward. */
 const REVERSE = 0.6;
+const BEND = 0.6;
+/** Metres per second that it gains or loses in a second. */
+const EASE = 1.6;
 /** Longest way from its place, in metres. A chunk out of the picture goes away with whatever belongs to it. */
 export const TETHER = 34;
 
@@ -36,8 +40,9 @@ interface Mind {
   /** Seconds it goes on running. */
   fear: number;
   phase: number;
-  /** For machines: where on the row, and which way. */
+  /** For machines: where on their way, how fast, and which way if there is only one row. */
   s: number;
+  v: number;
   way: 1 | -1;
 }
 
@@ -57,6 +62,7 @@ export class Animals {
   private readonly friends: (Obj | null)[] = [];
   private readonly rng: Rng;
   private readonly minds = new WeakMap<object, Mind[]>();
+  private readonly spot: Spot = { x: 0, z: 0, yaw: 0, bend: false };
 
   constructor(private readonly world: World) {
     this.rng = new Rng(world.seed ^ 0x51ab);
@@ -77,7 +83,7 @@ export class Animals {
       if (herd.length === 0 || World.distance(chunk.cx, chunk.cz, hole.x, hole.z) > range + TETHER) continue;
       let minds = this.minds.get(chunk);
       if (!minds) {
-        minds = herd.map((i) => ({ yaw: chunk.data.items[i]!.yaw, tx: 0, tz: 0, wait: this.rng.range(0, 9), going: false, fear: 0, phase: this.rng.range(0, 6), s: 0, way: this.rng.chance(0.5) ? 1 : -1 }));
+        minds = herd.map((i) => ({ yaw: chunk.data.items[i]!.yaw, tx: 0, tz: 0, wait: this.rng.range(0, 9), going: false, fear: 0, phase: this.rng.range(0, 6), s: 0, v: 0, way: this.rng.chance(0.5) ? 1 : -1 }));
         this.minds.set(chunk, minds);
       }
       const { friends } = this;
@@ -87,14 +93,15 @@ export class Animals {
         const o = chunk.objs[herd[k]!];
         if (!o || o.state !== State.Still) continue;
         const home = chunk.data.items[herd[k]!]!;
-        if (home.round) {
-          // People. Whoever is startled leaves the chunk, and with it the round.
-          this.walk(o, home.round, home.x, home.z, home.roam!);
+        if (home.ring) {
+          // People. Whoever is startled leaves the chunk, and with it the ring.
+          this.walk(o, home.ring,home.x, home.z, home.roam!);
           continue;
         }
         const m = minds[k]!;
         const d = Math.hypot(o.x - hole.x, o.z - hole.z);
-        if (o.arch.cat === 'vehicles') this.drive(o, m, home.x, home.z, home.yaw, home.roam!, d < hole.r + 16, dt);
+        if (home.round) this.round(o, m, home.x, home.z, home.yaw, home.round, d < hole.r + 16, dt);
+        else if (o.arch.cat === 'vehicles') this.drive(o, m, home.x, home.z, home.yaw, home.roam!, d < hole.r + 16, dt);
         else this.graze(o, m, home.x, home.z, home.roam!, hole, shy ? d : Infinity, dt, friends);
         if (d - o.reach < reach) this.near.push(o);
       }
@@ -212,9 +219,24 @@ export class Animals {
     return false;
   }
 
+  /** Up one row and down another one, slower in the bends. */
+  private round(o: Obj, m: Mind, hx: number, hz: number, yaw: number, r: Round, hurry: boolean, dt: number): void {
+    const { spot } = this;
+    const [slow, fast] = PACE[o.arch.key] ?? [2, 4];
+    // A moment ahead, so that it brakes before the bend.
+    const wish = (hurry ? fast : slow) * (onRound(spot, o.arch.key, r, hx, hz, yaw, m.s + m.v).bend ? BEND : 1);
+    m.v += Math.max(-EASE * 2 * dt, Math.min(EASE * dt, wish - m.v));
+    m.s = (m.s + m.v * dt) % lengthOf(r);
+    onRound(spot, o.arch.key, r, hx, hz, yaw, m.s);
+    o.setYaw(spot.yaw);
+    o.x = spot.x;
+    o.z = spot.z;
+    this.world.stage.moved(o);
+  }
+
+  /** To and fro on one short piece of ground, for what works in both directions. */
   private drive(o: Obj, m: Mind, hx: number, hz: number, yaw: number, roam: number, hurry: boolean, dt: number): void {
     const [slow, fast] = PACE[o.arch.key] ?? [2, 4];
-    // There is no room to turn at the end of a row without driving over the next one.
     const back = m.way < 0;
     if (back) this.backing.push(o);
     m.s += m.way * (hurry ? fast : slow) * (back ? REVERSE : 1) * dt;

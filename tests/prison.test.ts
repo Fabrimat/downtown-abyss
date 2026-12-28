@@ -59,7 +59,7 @@ describe('the plan of a prison', () => {
     }
     const share = (key: ArchKey): number => prisons.filter((p) => p.items.some((it) => it.arch.key === key)).length / prisons.length;
     console.info(['weights', 'cabbage', 'washline', 'bin', 'visitors', 'shed', 'floodlight', 'van', 'bench'].map((k) => `${k} ${share(k as ArchKey).toFixed(2)}`).join(', '));
-    const rings = prisons.filter((p) => p.items.some((it) => it.round && it.roam! > 2)).length / prisons.length;
+    const rings = prisons.filter((p) => p.items.some((it) => it.ring && it.roam! > 2)).length / prisons.length;
     expect(rings, 'prisons where they walk in a circle').toBe(1);
     console.info(`people ${Math.min(...prisons.map((p) => people(p).length))} to ${Math.max(...prisons.map((p) => people(p).length))}`);
     expect(share('visitors')).toBeGreaterThan(0.9);
@@ -74,13 +74,13 @@ describe('the plan of a prison', () => {
         for (const q of things) {
           const [s, c] = [Math.sin(q.yaw), Math.cos(q.yaw)];
           const [dx, dz] = [x - q.x, z - q.z];
-          if (Math.abs(dx * c - dz * s) < (q.arch.w * q.sx) / 2 + body && Math.abs(dx * s + dz * c) < (q.arch.d * q.sz) / 2 + body) wrong.push(`${it.folk?.role ?? 'somebody'} (${it.round ? 'round' : it.folk?.act}) in ${q.arch.key}, city ${p.seed}, ${p.walls} walls`);
+          if (Math.abs(dx * c - dz * s) < (q.arch.w * q.sx) / 2 + body && Math.abs(dx * s + dz * c) < (q.arch.d * q.sz) / 2 + body) wrong.push(`${it.folk?.role ?? 'somebody'} (${it.ring ? 'round' : it.folk?.act}) in ${q.arch.key}, city ${p.seed}, ${p.walls} walls`);
         }
       };
       for (const it of people(p)) {
         if (it.on) continue;
-        if (!it.round) check(it, it.x, it.z, 0.05);
-        else for (let k = 0; k < 24; k++) check(it, it.round[0] + Math.cos(k * 0.2618) * it.roam!, it.round[1] + Math.sin(k * 0.2618) * it.roam!, 0.25);
+        if (!it.ring) check(it, it.x, it.z, 0.05);
+        else for (let k = 0; k < 24; k++) check(it, it.ring[0] + Math.cos(k * 0.2618) * it.roam!, it.ring[1] + Math.sin(k * 0.2618) * it.roam!, 0.25);
       }
     }
     expect([...new Set(wrong)]).toEqual([]);
@@ -88,7 +88,7 @@ describe('the plan of a prison', () => {
 });
 
 describe('a day in prison', () => {
-  const p = prisons.find((q) => q.seed === 7 && q.items.some((it) => it.round && it.roam! > 3)) ?? prisons.find((q) => q.items.some((it) => it.round && it.roam! > 3))!;
+  const p = prisons.find((q) => q.seed === 7 && q.items.some((it) => it.ring && it.roam! > 3)) ?? prisons.find((q) => q.items.some((it) => it.ring && it.roam! > 3))!;
   const open = (x: number, z: number): { game: Game; run: (s: number, each?: () => void) => void } => {
     const game = empty({ seed: p.seed, r: 0.8, x, z });
     game.time = 30;
@@ -105,8 +105,8 @@ describe('a day in prison', () => {
   const all = (game: Game): Obj[] => [...game.world.chunks.values()].flatMap((c) => c.objs.filter((o): o is Obj => o !== null));
 
   test('they go round and round, and never meet', () => {
-    const ring = p.items.find((it) => it.round && it.roam! > 3)!;
-    const [x, z] = ring.round!;
+    const ring = p.items.find((it) => it.ring && it.roam! > 3)!;
+    const [x, z] = ring.ring!;
     const { game, run } = open(x + 24, z + 24);
     run(1);
     const those = all(game).filter((o) => o.job === JOB.prisoner && o.arch.cat === 'people' && Math.abs(Math.hypot(o.x - x, o.z - z) - ring.roam!) < 0.05);
@@ -148,7 +148,7 @@ describe('a day in prison', () => {
     const { game, run } = open(p.x + CH * 0.6, p.z);
     run(1);
     // In the yard, right behind the gate.
-    const ring = p.items.find((it) => it.round && it.roam! > 3)!.round!;
+    const ring = p.items.find((it) => it.ring && it.roam! > 3)!.ring!;
     const [x, z] = [(p.x + ring[0]) / 2, (p.z + ring[1]) / 2];
     expect(game.people.escape(x, z, 1, 4)).toBeGreaterThan(0);
     expect(game.people.chase(x, z)).toBeGreaterThan(0);
