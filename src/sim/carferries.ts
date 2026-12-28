@@ -128,7 +128,10 @@ export class CarFerries {
     }
     const { wide } = this.boats;
     wide.length = 0;
-    for (const b of this.boats.list) b.leave = NaN;
+    for (const b of this.boats.list) {
+      b.asked = b.leave;
+      b.leave = NaN;
+    }
     for (const s of this.ships) {
       const held = s.obj !== null && (this.blocked(s, env, dt) || this.boarding.waits(s));
       if (s.waited > PATIENCE && this.timetable.turn(s.crossing)) {
@@ -225,9 +228,12 @@ export class CarFerries {
     for (const b of this.boats.list) {
       if (!b.active || (b.leap < 0 && (b.kind.habit === 'leap' || b.kind.habit === 'dive'))) continue;
       // Its hull counts, not the circle around it: a long ship may lie right beside the way.
-      if (!this.athwart(s, b.obj)) continue;
-      busy = true;
-      if (s.waited > ASK) b.leave = s.yaw;
+      if (this.athwart(s, b.obj)) {
+        busy = true;
+        if (s.waited > ASK) b.leave = s.yaw;
+      }
+      // Whoever was asked goes on until all of its circle is out of the way, or it would turn back into it at once.
+      if (!Number.isNaN(b.asked) && this.near(s, b.obj, b.r + ROUND + 3)) b.leave = s.yaw;
     }
     for (const w of this.people.list) if (w.active && w.mode === 'swim' && this.ahead(s, w.obj.x, w.obj.z, 1)) busy = true;
     // Where two ways cross the older route goes first, unless the other ship already lies there.
@@ -242,16 +248,6 @@ export class CarFerries {
     return busy || hole;
   }
 
-  /** The same for a hull as it lies there: a long ship may be right beside the way. */
-  private athwart(s: Ship, o: Obj): boolean {
-    const off = Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy)) - s.yaw;
-    const w = (o.arch.w * o.sx) / 2;
-    const d = (o.arch.d * o.sz) / 2;
-    const c = Math.abs(Math.cos(off));
-    const e = Math.abs(Math.sin(off));
-    return this.ahead(s, o.x, o.z, d * c + w * e, d * e + w * c);
-  }
-
   /** Is something in its way that reaches `r` metres along it, and `wide` metres across? */
   private ahead(s: Ship, x: number, z: number, r: number, wide = r): boolean {
     const o = s.obj!;
@@ -263,6 +259,24 @@ export class CarFerries {
     if (on <= 0 || on >= HALF + AHEAD + r || Math.abs(dx * cos - dz * sin) >= SHIP.w / 2 + BESIDE + wide) return false;
     s.gap = Math.min(s.gap, on - HALF - r);
     return true;
+  }
+
+  /** The same for a hull as it lies there: a long ship may be right beside the way. */
+  private athwart(s: Ship, o: Obj): boolean {
+    const off = Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy)) - s.yaw;
+    const w = (o.arch.w * o.sx) / 2;
+    const d = (o.arch.d * o.sz) / 2;
+    const c = Math.abs(Math.cos(off));
+    const e = Math.abs(Math.sin(off));
+    return this.ahead(s, o.x, o.z, d * c + w * e, d * e + w * c);
+  }
+
+  /** Is something so close to the way in front of it, whether it reaches into it or not? */
+  private near(s: Ship, { x, z }: Obj, r: number): boolean {
+    const dx = x - s.obj!.x;
+    const dz = z - s.obj!.z;
+    const on = (dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw)) * s.way;
+    return on > 0 && on < HALF + AHEAD + r && Math.abs(dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw)) < r;
   }
 
   private launch(s: Ship, c: Readonly<Call>): void {

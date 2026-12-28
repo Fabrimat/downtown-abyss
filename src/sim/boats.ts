@@ -121,8 +121,11 @@ export class Boat {
   /** Sent after the hole, and how far from it this one stops. */
   hunting = false;
   stand = 12;
-  /** The way of a ferry that waits for it, or NaN. */
+  /** The way of a ferry that waits for it, or NaN, and the same a moment ago. */
   leave = NaN;
+  asked = NaN;
+  /** The side on which it leaves: 1 or -1, or 0 before it has chosen. */
+  out = 0;
   /** Where in a jump or a breath an animal is, from 0 to 1, or -1 under water. */
   leap = -1;
 
@@ -529,7 +532,9 @@ export class Boats {
     if (kind.lane) b.course = this.along(b, o.x, o.z);
     if (b.hunting) this.hunt(b, dx, dz);
     // A ferry waits for it and sounds its horn: out of its way.
-    const aside = b.hunting || Number.isNaN(b.leave) ? null : this.aside(b, len);
+    const asked = !b.hunting && !Number.isNaN(b.leave);
+    if (!asked) b.out = 0;
+    const aside = asked ? this.aside(b, len) : null;
     if (aside !== null) {
       b.rest = 0;
       b.haste = Math.max(b.haste, 1.4);
@@ -562,7 +567,7 @@ export class Boats {
     b.run = this.cast(b, o.x, o.z, b.yaw, len);
   }
 
-  /** The heading that leads out of the way of a ferry: to the nearer side, or to the other one when that is closed. */
+  /** The heading that leads out of the way of a ferry: to the nearer side, or to the other one where that is closed. */
   private aside(b: Boat, len: number): number {
     const { x, z } = b.obj;
     let near = Infinity;
@@ -573,9 +578,11 @@ export class Boats {
       near = d;
       beside = (x - w.x) * Math.cos(b.leave) - (z - w.z) * Math.sin(b.leave);
     }
-    const a = b.leave + (beside < 0 ? -Math.PI / 2 : Math.PI / 2);
-    const free = this.cast(b, x, z, a, len);
-    return free < b.r + 2 && this.cast(b, x, z, a + Math.PI, len) > free + 4 ? a + Math.PI : a;
+    // It keeps to its choice, or it would turn back as soon as there is a little room behind it.
+    b.out ||= beside < 0 ? -1 : 1;
+    const free = this.cast(b, x, z, b.leave + (b.out * Math.PI) / 2, len);
+    if (free < b.r + 2 && this.cast(b, x, z, b.leave - (b.out * Math.PI) / 2, len) > free + 4) b.out = -b.out;
+    return b.leave + (b.out * Math.PI) / 2;
   }
 
   /** Towards the hole, and around it once it is close enough. */

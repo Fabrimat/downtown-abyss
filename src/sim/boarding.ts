@@ -217,6 +217,8 @@ export class Boarding {
         if (length(path) / DRIVE + SPARE > s.left - SHUT) continue;
         this.movers.push(new Mover(o, this.borrow(o), b, side < 0 ? 0 : 1, path, length(path, 2) + o.arch.d / 2 + 1.5, o.arch.d + 1.8));
       } else if (o.arch.cat === 'people' && o.act !== Act.Sit && folk < FOLK && Math.abs(w) > LINE + 0.5 && Math.abs(w) < 20) {
+        // Whoever is only here by day has something to do on the pier.
+        if (o.chunk!.data.items[o.index]!.folk?.day) continue;
         const path = [u, w, u, side * LINE, SPAN - 0.6, side * LINE, SPAN - 0.6, side * EDGE, INSIDE + 0.5, side * EDGE];
         if (length(path) - length(path, 4) > WALK || this.barred(found, o, u, w, side)) continue;
         folk++;
