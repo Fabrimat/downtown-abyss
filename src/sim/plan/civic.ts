@@ -188,7 +188,7 @@ function power(p: Plot, ways: readonly Way[]): void {
   for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) p.put('solarpanel', 6 + k * 5, far - 2.4 - r * 3.6, 0, -1);
   for (const [a, b] of [[12, 8], [20, 14]] as const) p.put('windturbine', a, b, 0, -1);
   for (let k = 0; k < 4; k++) p.put('barrel', -4.5 - k * 0.9, 20.6, 0, 1, 0xf0c04a);
-  for (const [a, b] of [[4, 11], [-6, 24], [10, deep * 0.5 - 3], [3.5, 5.8]] as const) p.stand(a, b, 0, 1, rng.pick(HIVIS), { role: 'builder', act: Act.Point, day: true });
+  for (const [a, b] of [[4, 11], [-6, 24], [10, deep * 0.5 - 3], [3.5, 5.8]] as const) p.someone(a, b, 0, 1, rng.pick(HIVIS), { role: 'builder', act: Act.Point, day: true });
   p.put('van', -9, 4, 1, 0, paint(rng, 'van'));
 }
 
@@ -214,7 +214,7 @@ function landfill(p: Plot, ways: readonly Way[]): void {
     }
   }
   for (let k = 0; k < 26; k++) p.put(rng.pick(['bag', 'bag', 'boxes', 'can', 'pallet', 'barrel', 'crate'] as const), rng.range(-half + 2, half - 2), rng.range(18, far - 1), 1, 0, rng.pick([0x3b4252, 0x5b6f8a, WHITE, 0x4b8a55]), 1, 0);
-  for (const [a, b] of [[4, 9], [-5, 18]] as const) p.stand(a, b, 0, 1, rng.pick(HIVIS), { role: 'cleaner', act: Act.Sweep, held: 'broom', day: true });
+  for (const [a, b] of [[4, 9], [-5, 18]] as const) p.someone(a, b, 0, 1, rng.pick(HIVIS), { role: 'cleaner', act: Act.Sweep, held: 'broom', day: true });
 }
 
 /** Half a house, a crane above it, and more people who watch than who work. */
@@ -233,10 +233,10 @@ function site(p: Plot, ways: readonly Way[]): void {
   for (const [a, b] of [[-3.6, 9], [-1.9, 9], [-2.6, 11]] as const) p.put('bricks', a, b, 0, 1, 0xc77b5a);
   for (const [a, b] of [[-7, 8.4], [-9, 8.6], [half - 3, 8]] as const) p.put('pallet', a, b, 0, 1);
   for (let k = 0; k < 4; k++) p.put('cone', -6.8 + k * 1.1,3 + (k % 2) * 0.8, 0, 1);
-  p.stand(4.4, 12, 1, 0.3, HIVIS[0], { role: 'builder', act: Act.Point, day: true });
-  p.stand(-5.4, 13.4, 0, 1, HIVIS[1], { role: 'builder', act: Act.Use, held: 'hammer', day: true });
-  p.stand(1.6, 9.8, -1, 0, HIVIS[0], { role: 'builder', act: Act.Rest, held: 'coffee', day: true });
-  p.stand(0.6, 10.6, 1, -0.3, HIVIS[1], { role: 'builder', act: Act.Rest, held: 'none', day: true });
+  p.someone(4.4, 12, 1, 0.3, HIVIS[0], { role: 'builder', act: Act.Point, day: true });
+  p.someone(-5.4, 13.4, 0, 1, HIVIS[1], { role: 'builder', act: Act.Use, held: 'hammer', day: true });
+  p.someone(1.6, 9.8, -1, 0, HIVIS[0], { role: 'builder', act: Act.Rest, held: 'coffee', day: true });
+  p.someone(0.6, 10.6, 1, -0.3, HIVIS[1], { role: 'builder', act: Act.Rest, held: 'none', day: true });
 }
 
 function hospital(p: Plot, ways: readonly Way[]): void {
@@ -250,14 +250,14 @@ function hospital(p: Plot, ways: readonly Way[]): void {
   for (const a of [-8, 1]) p.put('ambulance', a, 8.6, 1, 0, 0xf4d35e);
   for (const a of [-7, 7]) p.put('planter', a, 1.4, 0, -1, rng.pick(LEAVES));
   for (const a of [-3.4, 3.4]) p.put('bench', a, 1.4, 0, -1);
-  p.stand(-3.7, 1.4, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, day: true });
-  p.stand(5.4, 10.3, 0, -1, WHITE, { role: 'nurse', act: Act.Rest, held: 'coffee' });
-  p.stand(-5.2, 10.3,1, 0, WHITE, { role: 'nurse', act: Act.Free });
+  p.someone(-3.7, 1.4, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, day: true });
+  p.someone(5.4, 10.3, 0, -1, WHITE, { role: 'nurse', act: Act.Rest, held: 'coffee' });
+  p.someone(-5.2, 10.3,1, 0, WHITE, { role: 'nurse', act: Act.Free });
   // A garden to get well in.
   p.pad(-wide / 2 + 1, wide / 2 - 1, 26, deep - 0.5, SURFACE.grass, TURF);
   for (const a of [-13, -4.5, 5, 13]) p.put('tree', a, deep - 4.4, 0, 1, rng.pick(LEAVES), 0.9);
   for (const a of [-9, 0.4, 9.4]) p.put('bench', a, deep - 6, 0, -1);
-  p.stand(9.2, deep - 6, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, day: true });
+  p.someone(9.2, deep - 6, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, day: true });
   for (const a of [-11, 2.6, 11]) p.put('flowers', a, deep - 2, 0, 1, rng.pick(PETALS));
 }
 
@@ -274,10 +274,10 @@ function precinct(p: Plot, ways: readonly Way[]): void {
   for (let k = 0; k < 5; k++) p.put('police', -wide / 2 + 2.8 + k * 3, deep - 3.2, 0, -1, 0x2f6fb5);
   p.put('bench', -9.5, 2.8, 0, -1);
   p.put('planter', 3, 2.8, 0, -1, rng.pick(LEAVES));
-  p.stand(-1.2, 3.4, 0, -1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'coffee' });
-  p.stand(-9.2, 2.8, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, day: true });
-  p.stand(wide / 2 - 9, deep - 2.6, 1, 0, 0x2f4a78, { role: 'police', act: Act.Talk });
-  p.stand(wide / 2 - 8, deep - 2.4, -1, -0.2,0x2f4a78, { role: 'police', act: Act.Chat });
+  p.someone(-1.2, 3.4, 0, -1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'coffee' });
+  p.someone(-9.2, 2.8, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, day: true });
+  p.someone(wide / 2 - 9, deep - 2.6, 1, 0, 0x2f4a78, { role: 'police', act: Act.Talk });
+  p.someone(wide / 2 - 8, deep - 2.4, -1, -0.2,0x2f4a78, { role: 'police', act: Act.Chat });
 }
 
 function firestation(p: Plot, ways: readonly Way[]): void {
@@ -297,10 +297,10 @@ function firestation(p: Plot, ways: readonly Way[]): void {
   p.pad(-wide / 2 + 1, wide / 2 - 1, 21, deep - 0.6, SURFACE.concrete, CONCRETE);
   p.put('table', -7, deep - 3.6, 0, 1, 0xd9574a);
   p.put('grill', -3.4, deep - 3.6, 0, -1);
-  p.stand(-3.4, deep - 2.7, 0, -1, 0xf0c04a, { role: 'builder', act: Act.Use, held: 'none' });
+  p.someone(-3.4, deep - 2.7, 0, -1, 0xf0c04a, { role: 'builder', act: Act.Use, held: 'none' });
   for (let k = 0; k < 3; k++) p.put('barrel', 4 + k * 0.9, deep - 2.4, 0, 1, 0xd9574a);
   p.put('bike', 8, deep - 3, 0, 1, rng.pick(CLOTHES));
-  p.stand(2.6, 5, -1, 0, 0xf0c04a, { role: 'builder', act: Act.Rest, held: 'coffee' });
+  p.someone(2.6, 5, -1, 0, 0xf0c04a, { role: 'builder', act: Act.Rest, held: 'coffee' });
 }
 
 /** The wall, what is behind it, and a goal without a net, for reasons. */
@@ -320,10 +320,10 @@ function prison(p: Plot, ways: readonly Way[]): void {
   p.pad(a - 13, a + 13, b - 8, b + 8, SURFACE.loose, 0xd9b98a);
   for (const s of [-1, 1]) p.put('goal', a + s * 11.4, b, -s, 0);
   p.put('football', a + 1, b + 0.6, 0, 1);
-  for (let k = 0; k < 7; k++) p.stand(a + rng.range(-8, 8), b + rng.range(-6, 6), rng.range(-1, 1), 1, 0xf08a2c, { role: 'prisoner', act: rng.pick([Act.Free, Act.Rest, Act.Talk]), held: 'none', day: true });
+  for (let k = 0; k < 7; k++) p.someone(a + rng.range(-8, 8), b + rng.range(-6, 6), rng.range(-1, 1), 1, 0xf08a2c, { role: 'prisoner', act: rng.pick([Act.Free, Act.Rest, Act.Talk]), held: 'none', day: true });
   for (const c of [-8, -4]) p.put('bench', c, near + 13, 0, -1);
-  p.stand(4.8, near + 4.4, 0, 1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'none' });
-  p.stand(-5.4, near + 9, 0.6, 1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'coffee' });
+  p.someone(4.8, near + 4.4, 0, 1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'none' });
+  p.someone(-5.4, near + 9, 0.6, 1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'coffee' });
   p.put('van', 4.6, near + 8.4, 0, -1, 0x385880);
 }
 
@@ -354,11 +354,11 @@ function school(p: Plot, ways: readonly Way[]): void {
       const [a, b] = [rng.range(-wide / 2 + 5, wide / 2 - 4), rng.range(24, deep - 7)];
       if (spots.some(([x, y, r]) => Math.hypot(a - x, b - y) < r)) continue;
       spots.push([a, b, 1.2]);
-      p.stand(a, b, rng.range(-1, 1), 1, rng.pick(CLOTHES), { role: 'pupil', act: k % 3 ? Act.Dance : Act.Free, held: 'none', day: true });
+      p.someone(a, b, rng.range(-1, 1), 1, rng.pick(CLOTHES), { role: 'pupil', act: k % 3 ? Act.Dance : Act.Free, held: 'none', day: true });
       break;
     }
   }
-  p.stand(-9.4, 23.4, 0, 1, rng.pick(CLOTHES), { role: 'office', act: Act.Rest, held: 'coffee', day: true });
+  p.someone(-9.4, 23.4, 0, 1, rng.pick(CLOTHES), { role: 'office', act: Act.Rest, held: 'coffee', day: true });
 }
 
 function sports(p: Plot, ways: readonly Way[]): void {
@@ -392,10 +392,10 @@ function sports(p: Plot, ways: readonly Way[]): void {
   p.put('kiosk', wide / 2 - 8, 5, 0, -1, 0xd9574a);
   for (const shirt of [0xd9574a, 0x2f7fa8]) {
     const s = shirt === 0xd9574a ? -1 : 1;
-    p.stand(s * (half - 1.4), mid, -s, 0, 0xf4d35e, { role: 'sport', act: Act.Rest, held: 'none', day: true });
-    for (let k = 0; k < 6; k++) p.stand(s * rng.range(1.5, half - 8), rng.range(b0 + 2, b1 - 2), -s, rng.range(-0.6, 0.6), shirt, { role: 'sport', act: Act.Free, held: 'none', day: true });
+    p.someone(s * (half - 1.4), mid, -s, 0, 0xf4d35e, { role: 'sport', act: Act.Rest, held: 'none', day: true });
+    for (let k = 0; k < 6; k++) p.someone(s * rng.range(1.5, half - 8), rng.range(b0 + 2, b1 - 2), -s, rng.range(-0.6, 0.6), shirt, { role: 'sport', act: Act.Free, held: 'none', day: true });
   }
-  p.stand(0.8, mid - 2, 1, 0.6, 0x2c2f3a, { role: 'sport', act: Act.Point, held: 'none', day: true });
+  p.someone(0.8, mid - 2, 1, 0.6, 0x2c2f3a, { role: 'sport', act: Act.Point, held: 'none', day: true });
 }
 
 /** Rows of stones under old trees. Whoever lies here does not lie still for ever. */
@@ -421,8 +421,8 @@ function cemetery(p: Plot, ways: readonly Way[]): void {
       }
     }
   }
-  p.stand(-4.4, deep / 2 + 1.6, 0, -1, 0x3b4252, { role: 'smart', act: Act.Rest, held: 'flowers', day: true });
-  p.stand(4.2, 9, 1, 0, 0x5b8e55, { role: 'cleaner', act: Act.Sweep, held: 'broom', day: true });
+  p.someone(-4.4, deep / 2 + 1.6, 0, -1, 0x3b4252, { role: 'smart', act: Act.Rest, held: 'flowers', day: true });
+  p.someone(4.2, 9, 1, 0, 0x5b8e55, { role: 'cleaner', act: Act.Sweep, held: 'broom', day: true });
 }
 
 /** A strip that small aeroplanes manage to leave, most of the time. */
@@ -452,7 +452,7 @@ function airfield(p: Plot, ways: readonly Way[]): void {
   for (const s of [-1, 1]) p.put('windsock', s * (wide / 2 - 5), strip - 10, 1, 0, 0xf08a2c);
   for (let a = -wide / 2 + 10; a < wide / 2 - 8; a += 12) for (const b of [strip - 8.2, strip + 8.2]) p.put('can', a, b, 0, 1, 0xf4d35e);
   for (let k = 0; k < 4; k++) p.put('gasbottle', 17 + k * 0.6, 7.6, 0, 1, 0xd9574a);
-  p.stand(-wide * 0.12 + 5.6, 24, -1, 0.4, 0x3d5a80, { role: 'smart', act: Act.Point, day: true });
-  p.stand(8, 15.4, 0.2, 1, 0xf08a2c, { role: 'builder', act: Act.Wave, held: 'none', day: true });
+  p.someone(-wide * 0.12 + 5.6, 24, -1, 0.4, 0x3d5a80, { role: 'smart', act: Act.Point, day: true });
+  p.someone(8, 15.4, 0.2, 1, 0xf08a2c, { role: 'builder', act: Act.Wave, held: 'none', day: true });
   p.put('car', 5, 5, 0, 1, paint(rng, 'car'));
 }

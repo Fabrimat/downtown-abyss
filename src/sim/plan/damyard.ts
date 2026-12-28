@@ -67,11 +67,11 @@ export function layDam(l: Lot, q: Dam): void {
   p.put('icekiosk', 8.4, 6.6, 0, 1, 0xf2a7b8);
   for (const [a, b] of [[15, 14], [19.4, 15.2], [23.6, 13.4]] as const) {
     p.put('table', a, b, 0, 1, rng.pick([0xd9574a, 0x2f7fa8, 0xf0b63c]));
-    if (rng.chance(0.7)) p.stand(a + 1.3, b, -1, 0, rng.pick(CLOTHES), { act: Act.Sit, day: true });
+    if (rng.chance(0.7)) p.someone(a + 1.3, b, -1, 0, rng.pick(CLOTHES), { act: Act.Sit, day: true });
   }
   for (const a of [-20, -11, 9, 16, 23]) {
     p.put('spyglass', a, head - 1.2, 0, 1, 0x3a7ca5);
-    if (rng.chance(0.75)) p.stand(a, head - 2.1, 0, 1, rng.pick(CLOTHES), { role: 'tourist', act: Act.Point, day: true });
+    if (rng.chance(0.75)) p.someone(a, head - 2.1, 0, 1, rng.pick(CLOTHES), { role: 'tourist', act: Act.Point, day: true });
   }
   for (const [a, b] of [[12.4, 9.6], [26.4, 9.6]] as const) p.put('planter', a, b, 0, -1, rng.pick(LEAVES));
   p.put('bench', 20, head - 3.6, 0, 1);

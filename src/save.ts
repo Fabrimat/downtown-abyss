@@ -14,11 +14,11 @@ export const MAX_RECORDS = 5;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /**
- * Goes up when the same city name starts to build a different city. 11: places that a city has only
+ * Goes up when the same city name starts to build a different city. 13: places that a city has only
  * one of, or a few far apart: a dam with a gorge between a road and a lake, an amusement park,
  * a launch site and a large shopping centre.
  */
-export const WORLD = 11;
+export const WORLD = 13;
 
 export interface Settings {
   sound: number;

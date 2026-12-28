@@ -5,6 +5,7 @@ import type { Item, Lot } from './fill';
 import type { Surface } from './ground';
 import { ROADS, type Block, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
+import { STANDS, type Need, type Stand } from './stands';
 
 /** A convex piece of ground with a colour of its own. */
 export interface Pad {
@@ -22,6 +23,11 @@ const MANY = [...FEW, 0.44, 0.56, 0.32, 0.68, 0.2, 0.8] as const;
 const PROBE = 5;
 
 export class Plot {
+  private readonly drives: Drive[] = [];
+  private readonly stands: Stand[] = [];
+  private readonly needs: Need[] = [];
+  private readonly posts: Pts = [];
+
   constructor(
     readonly lot: Lot,
     /** Middle of the side towards the road. */
@@ -60,14 +66,14 @@ export class Plot {
   }
 
   /** A person, who may sit at a table. */
-  stand(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
+  someone(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
     this.under('person', a, b, fa, fb, tint, folk);
   }
 
   /** One of a crowd, whose place came by chance. Nobody stands there if something or somebody already does. */
   linger(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
     const [x, z] = this.at(a, b);
-    if (this.lot.free(x, z, 0.45) && !this.lot.out.some((it) => it.arch.key === 'person' && Math.hypot(it.x - x, it.z - z) < 0.9)) this.stand(a, b, fa, fb, tint, folk);
+    if (this.lot.free(x, z, 0.45) && !this.lot.out.some((it) => it.arch.key === 'person' && Math.hypot(it.x - x, it.z - z) < 0.9)) this.someone(a, b, fa, fb, tint, folk);
   }
 
   /** Lets vehicles in from the road, `a` metres from the middle. The aisle inside is given in pairs of (a, b). */
@@ -76,7 +82,9 @@ export class Plot {
     const [lo, hi] = ahead ? [a - wide / 2, a + wide / 2] : [a + wide / 2, a - wide / 2];
     const inner: Pts = [];
     for (let k = 0; k < aisle.length; k += 2) inner.push(...this.at(aisle[k]!, aisle[k + 1]!));
-    this.lot.drives.push({ line, side: ahead ? 1 : -1, s: ahead ? this.from + a : line.length - this.from - a, wide, to: [...this.at(lo, 0.2), ...this.at(hi, 0.2)], way, aisle: inner, block: this.lot.block.id, ...(ground && { ground }) });
+    const d: Drive = { line, side: ahead ? 1 : -1, s: ahead ? this.from + a : line.length - this.from - a, wide, to: [...this.at(lo, 0.2), ...this.at(hi, 0.2)], way, aisle: inner, block: this.lot.block.id, ...(ground && { ground }) };
+    this.lot.drives.push(d);
+    this.drives.push(d);
     // Where the road bends there is a strip in front of the plot, and no garden may close the way with its hedge.
     const [x, z] = this.at(a, -2);
     this.lot.boxes.push({ x, z, ux: this.ux, uz: this.uz, hw: wide / 2 + 0.6, hd: 2.3 });
@@ -86,10 +94,42 @@ export class Plot {
     this.lot.pads.push({ layer, pts: [...this.at(a0, b0), ...this.at(a1, b0), ...this.at(a1, b1), ...this.at(a0, b1)], surface, colour });
   }
 
+  /** A place for one vehicle that drives in along (fa, fb). At a pump: which one, where somebody stands who fills up, and the lanes to it and away from it. */
+  stand(kind: Stand['kind'], a: number, b: number, fa: number, fb: number, long: number, wide: number, taken: boolean, pump?: { at: readonly [number, number]; beside: readonly [number, number]; into: Pts; out: Pts }): void {
+    const [x, z] = this.at(a, b);
+    const s: Stand = { id: this.lot.block.id * STANDS + this.stands.length, kind, x, z, fx: this.ux * fa - this.uz * fb, fz: this.uz * fa + this.ux * fb, long, wide, taken };
+    if (pump) {
+      const [px, pz] = this.at(...pump.at);
+      s.need = { key: 'pump', x: px, z: pz };
+      s.beside = this.at(...pump.beside);
+      s.into = this.row(pump.into);
+      s.out = this.row(pump.out);
+    }
+    this.stands.push(s);
+  }
+
+  /** What has to be there for the yard to be of any use, if it is. */
+  need(it: Item | null): void {
+    if (it) this.needs.push({ key: it.arch.key, x: it.x, z: it.z });
+  }
+
+  /** Something thin that stands there and that no list knows. */
+  post(a: number, b: number): void {
+    this.posts.push(...this.at(a, b));
+  }
+
+  private row(pts: Pts): Pts {
+    const out: Pts = [];
+    for (let k = 0; k < pts.length; k += 2) out.push(...this.at(pts[k]!, pts[k + 1]!));
+    return out;
+  }
+
   /** Nothing else is built or grows on the plot. Only once everything stands. */
   close(): void {
     const [x, z] = this.at(0, this.deep / 2);
-    this.lot.boxes.push({ x, z, ux: this.ux, uz: this.uz, hw: this.wide / 2, hd: this.deep / 2 });
+    const ground = { x, z, ux: this.ux, uz: this.uz, hw: this.wide / 2, hd: this.deep / 2 };
+    this.lot.boxes.push(ground);
+    if (this.stands.length > 0) this.lot.yards.push({ block: this.lot.block.id, stands: this.stands, drives: this.drives, needs: this.needs, posts: this.posts, ...ground });
   }
 }
 

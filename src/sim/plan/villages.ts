@@ -122,11 +122,11 @@ function castle(l: Lot): void {
   p.put('bigtree', -half + 5.4, far - 5.4, 0, 1, rng.pick(LEAVES), 0.8);
   for (const [a, b] of [[-5.4, far - 4], [0.8, far - 4], [half - 4, near + 8.6]] as const) {
     if (!p.put('beertable', a, b, 0, 1)) continue;
-    for (const [u, v] of [[-0.7, 0.72], [0.6, 0.72], [0.1, -0.72]] as const) p.stand(a + u, b + v, 0, -v, rng.pick(CLOTHES), { act: Act.Sit });
+    for (const [u, v] of [[-0.7, 0.72], [0.6, 0.72], [0.1, -0.72]] as const) p.someone(a + u, b + v, 0, -v, rng.pick(CLOTHES), { act: Act.Sit });
   }
   for (const a of [-half + 3.4, half - 3]) p.put('barrel', a, near + 5.6, 0, 1, 0x9d6b45);
-  p.stand(-half + 6.4, near + 8, -1, 0, rng.pick(CLOTHES), { role: 'tourist', act: Act.Use, held: 'camera', day: true });
-  p.stand(2.4, near + 6.4, 0.4, 1, rng.pick(CLOTHES), { role: 'tourist', act: Act.Film, held: 'film', day: true });
+  p.someone(-half + 6.4, near + 8, -1, 0, rng.pick(CLOTHES), { role: 'tourist', act: Act.Use, held: 'camera', day: true });
+  p.someone(2.4, near + 6.4, 0.4, 1, rng.pick(CLOTHES), { role: 'tourist', act: Act.Film, held: 'film', day: true });
   p.close();
 }
 
@@ -145,8 +145,8 @@ function green(l: Lot): void {
   p.put('trough', -wide / 2 + 3, 8, 0, 1);
   for (const a of [-6, 5]) p.put('bench', a, 4.6, 0, 1);
   for (const a of [-9, 9]) p.put('flowers', a, 2.4, 0, -1, rng.pick(PETALS));
-  for (let k = 0; k < 5; k++) p.stand(wide / 2 - 5 + 2.6 * Math.cos(k * 1.257), deep - 8 + 2.6 * Math.sin(k * 1.257), -Math.sin(k * 1.257), Math.cos(k * 1.257), rng.pick(CLOTHES), { act: Act.Dance, held: 'none', day: true });
-  p.stand(wide / 2 - 6, 8.6, 1, 0, rng.pick(CLOTHES), { act: Act.Use, day: true });
+  for (let k = 0; k < 5; k++) p.someone(wide / 2 - 5 + 2.6 * Math.cos(k * 1.257), deep - 8 + 2.6 * Math.sin(k * 1.257), -Math.sin(k * 1.257), Math.cos(k * 1.257), rng.pick(CLOTHES), { act: Act.Dance, held: 'none', day: true });
+  p.someone(wide / 2 - 6, 8.6, 1, 0, rng.pick(CLOTHES), { act: Act.Use, day: true });
   p.close();
 }
 
@@ -165,10 +165,10 @@ function market(l: Lot): void {
     p.put('giftpile', s * 6.4, deep / 2 + 6.4, 0, -1);
     p.put('candycane', s * 6.6, 3.4, 0, -1);
     p.put('candycane', s * (wide / 2 - 2), deep - 3, 0, -1);
-    p.stand(s * (wide / 2 - 5.4), deep / 2 - 3, s, 0, rng.pick(CLOTHES), { act: Act.Use, held: 'coffee' });
+    p.someone(s * (wide / 2 - 5.4), deep / 2 - 3, s, 0, rng.pick(CLOTHES), { act: Act.Use, held: 'coffee' });
   }
   p.put('sleigh', 1.6, deep - 3, 1, 0);
   for (const a of [5.2, 8]) p.put('reindeer', a, deep - 3, 1, 0, 0xa9713f);
-  for (let k = 0; k < 6; k++) p.stand(6 * Math.cos(k * 1.05 + 0.3), deep / 2 + 2 + 6 * Math.sin(k * 1.05 + 0.3), -Math.cos(k * 1.05 + 0.3), -Math.sin(k * 1.05 + 0.3), rng.pick(CLOTHES), { act: k % 2 ? Act.Film : Act.Point, held: k % 2 ? 'film' : 'none' });
+  for (let k = 0; k < 6; k++) p.someone(6 * Math.cos(k * 1.05 + 0.3), deep / 2 + 2 + 6 * Math.sin(k * 1.05 + 0.3), -Math.cos(k * 1.05 + 0.3), -Math.sin(k * 1.05 + 0.3), rng.pick(CLOTHES), { act: k % 2 ? Act.Film : Act.Point, held: k % 2 ? 'film' : 'none' });
   p.close();
 }

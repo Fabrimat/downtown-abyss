@@ -107,6 +107,8 @@ export class Walker {
   dazed = 0;
   /** Who is being helped up, and who that was when it began. */
   friend: Walker | null = null;
+  /** The car that they stand beside until they get in again. */
+  car: Obj | null = null;
   met = 0;
   /** What stands close by, where they were when they looked, and how long until they look again. */
   readonly walls: Box[] = [];
@@ -464,6 +466,33 @@ export class People {
     return true;
   }
 
+  /** Somebody gets out of a car and is busy right beside it, until they get in again. Null when there is no room for them. */
+  attend(x: number, z: number, face: number, car: Obj): Walker | null {
+    const w = car.riders > 0 && this.vacant(x, z) ? this.slot() : null;
+    if (!w) return null;
+    car.riders--;
+    this.create(w, 'person', x, z);
+    // Where they go if the car is gone one day.
+    this.goHome(w);
+    if (slow(w.obj)) w.obj.aid = AID.none;
+    w.mode = 'busy';
+    w.timer = Infinity;
+    w.v = 0;
+    w.yaw = w.face = face;
+    w.obj.setYaw(face);
+    w.obj.act = Act.Use;
+    w.car = car;
+    return w;
+  }
+
+  /** And back into the car. */
+  mount(w: Walker, car: Obj): void {
+    const o = w.obj;
+    car.riders++;
+    this.release(w);
+    this.world.destroy(o);
+  }
+
   /** Off the end of a platform and to the street that crosses the rails there, on the same side of them. */
   private leave(w: Walker, h: Halt): void {
     const { rng, world } = this;
@@ -767,6 +796,7 @@ export class People {
     w.calm = 0;
     w.via.length = 0;
     w.line = w.over = null;
+    w.car = null;
     w.halt = null;
     w.deck = null;
     w.under = null;
@@ -865,7 +895,7 @@ export class People {
       const dx = o.x - env.x;
       const dz = o.z - env.z;
       const d = Math.hypot(dx, dz);
-      if (d > env.range * 1.15 + 8 && this.world.hidden(o.x, o.z, 0.5, 2)) {
+      if (d > env.range * 1.15 + 8 && !(w.car && w.mode === 'busy') && this.world.hidden(o.x, o.z, 0.5, 2)) {
         this.release(w);
         this.world.destroy(o);
         continue;
