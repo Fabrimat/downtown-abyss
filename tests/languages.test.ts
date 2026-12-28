@@ -95,13 +95,13 @@ describe('every language', () => {
  */
 const NOUNS: Record<string, Record<string, string>> = {
   many: {
-    mp: 'bin tree van bus office spire hiker worker cornershop table gazebo taxi foodtruck truck barrel pallet container warehouse silo tank trawler ferry gull beachbar smokehouse fishhut bloom log rock pine poplar bush beertable',
-    fp: 'bench car mixer carriage house church tower person shed villa cottage farmhouse rowhouse villageshop marketstall swing fountain planter crate gantry factory boat barge rowboat sailboat freighter buoy volleynet beachhut lifeguard fishbox pots netrack cradle stilthouse crag bigtree hedge menuboard gelateria pizzeria trattoria',
+    mp: 'bin tree van bus office spire hiker worker cornershop table gazebo taxi foodtruck truck barrel pallet container warehouse silo tank trawler ferry gull beachbar smokehouse fishhut bloom log rock pine poplar bush beertable washhouse transformer solarpanel powerpylon bag compactor refuse bricks sandpile excavator shellhouse hospital policestation grill prisonwall cellblock schoolbus floodlight scoreboard lightplane fuelroof hangar pretzelcart candycane snowman nutcracker giftpile',
+    fp: 'bench car mixer carriage house church tower person shed villa cottage farmhouse rowhouse villageshop marketstall swing fountain planter crate gantry factory boat barge rowboat sailboat freighter buoy volleynet beachhut lifeguard fishbox pots netrack cradle stilthouse crag bigtree hedge menuboard gelateria pizzeria trattoria powerpost deckchair awning tent motorhome windturbine coolingtower turbinehall trashheap scaffold towercrane ambulance police engine firehouse goal watchpost playtower school grandstand grave crypt gasbottle windsock controltower townwall timberhouse belfry woodpile cow chalet onionchurch gingerhouse',
   },
   area: {
-    ms: 'oldtown park downtown harbour village forest fishing food',
-    mp: 'meadow',
-    fs: 'suburbs industrial mountain fields shore beach',
+    ms: 'oldtown park downtown harbour village forest fishing food camping site hospital precinct prison cemetery airfield walled alpine yule',
+    mp: 'meadow sports',
+    fs: 'suburbs industrial mountain fields shore beach power landfill firestation school',
     fp: 'water',
   },
   look: {
@@ -117,12 +117,14 @@ const NOUNS: Record<string, Record<string, string>> = {
   permit: {
     ms: 'level hours vehicles catch trio civic areas sea towels menu skate snowmen chain variety starving fires file lid helicopter cork stakes mutant nightonly vegetarian lights peckish convoy witness buffers',
     mp: 'bus ferry cranes',
-    fs: 'size days score first people buildings animals trees train boats ship summit farm far seasons meal clean maxed collector',
+    fs: 'size days score first people buildings animals trees train boats ship summit farm far seasons meal clean maxed collector campers',
     fp: 'camp',
     '-': 'lighthouse nogulp hungry return dodge plug pure',
   },
   keys: { '-': 'up left down right gulp map case pause' },
   offline: { mp: 'effects', ms: 'places', fs: 'music' },
+  // What is written over the door of a place to eat: any sort of name.
+  signs: { '-': 'sign' },
 };
 
 /** Which names go into which sentence. */
@@ -134,6 +136,7 @@ const PUT_IN: Record<string, keyof typeof NOUNS> = {
   'permits.several_note': 'permit', 'permits.run': 'permit', 'permits.run_more': 'permit',
   'keys.change': 'keys', 'keys.done': 'keys',
   'offline.silent': 'offline',
+  'news.shut': 'signs',
 };
 const NAME_SLOT = /\{(name|names|what|look|one|two|place)\}/g;
 
@@ -143,7 +146,7 @@ const AGREEING: Record<string, string> = { altro: 'ms', altra: 'fs', altri: 'mp'
 const PARTICIPLE = /^\p{L}+(at|it|ut)([oaie])$/u;
 const ENDING: Record<string, string> = { o: 'ms', a: 'fs', i: 'mp', e: 'fp' };
 /** Here the word is a noun, or agrees with a noun that is written in the sentence itself. */
-const CARRIED = ['un altro permesso', 'altri {n} permessi', 'Nuovo rivestimento', 'in questa partita', 'La prossima partita', 'Caricamento non riuscito', "qualcos'altro"];
+const CARRIED = ['un altro permesso', 'altri {n} permessi', 'Nuovo rivestimento', 'in questa partita', 'La prossima partita', 'Caricamento non riuscito', "qualcos'altro", 'serranda abbassata'];
 
 /** The player has no gender, and nothing says that a word on its own is about the hole. */
 const NOT_ABOUT_YOU = ['fascicolo resta aperto', 'strada resta aperta'];
@@ -153,6 +156,7 @@ describe('Italian genders', () => {
   const names = (section: keyof typeof NOUNS): string[] => {
     if (section === 'keys') return ['up', 'left', 'down', 'right', 'gulp', 'map', 'case', 'pause'];
     if (section === 'offline') return ['effects', 'places', 'music'];
+    if (section === 'signs') return ['sign'];
     return Object.keys(italian[section as keyof Words]).filter((k) => !/_(note|goal|remark|effect2?|sated)$/.test(k));
   };
 

@@ -190,6 +190,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.way !== 0) doors.push([h.x + h.ux * (h.way - Math.sign(h.way) * 1.2), h.z + h.uz * (h.way - Math.sign(h.way) * 1.2)]);
           for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
+          for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
         };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
         game.update(DT, ix, iz);
