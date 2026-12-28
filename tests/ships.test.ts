@@ -97,9 +97,10 @@ test.each(['quaycrane', 'yardcrane'] as const)('the trolley of a %s stays on its
   expect(least(moving.map((c) => c.z)) - 9.9 * k).toBeGreaterThanOrEqual(least(arm));
   const low = least(all.filter((c) => c.move === MOVES.load).map((c) => c.y));
   expect(low - 8.8 * k).toBeGreaterThan(-0.01);
-  expect(SHAPE_BODY).toContain('aFx.w * .1');
-  expect(SHAPE_BODY).toContain('reach * mix(1.4, -9.9,');
-  expect(SHAPE_BODY).toContain('reach * 8.8 * (');
+  const shape = SHAPE_BODY.replace(/\s/g, '');
+  expect(shape).toContain('aFx.w*.1');
+  expect(shape).toContain('reach*mix(1.4,-9.9,');
+  expect(shape).toContain('reach*8.8*(');
 });
 
 test.each(['quaycrane', 'yardcrane'] as const)('the trolley of a %s and its lifted load go through nothing that stands still', (key) => {
