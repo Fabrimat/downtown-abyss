@@ -356,6 +356,8 @@ export interface TrafficEnv {
 
 /** Share of those on two wheels who have somebody behind them. */
 const PAIRS = 0.28;
+/** Metres around a bicycle that lies there within which others belong to the same heap. */
+const HEAP = 1.8;
 /** Seconds in front of the hole until somebody leaves their scooter and runs, and how close that is. */
 const NERVE = 1.2;
 const BRINK = 4;
@@ -1006,15 +1008,18 @@ export class Traffic {
     for (let k = 0; k < this.filled; k++) if (!not(this.things[k]!.from)) add(this.things[k]!.box);
   }
 
-  /** Somebody who stands in front of a bicycle that lies there pulls it out of the way, to the right (1) or to the left (-1). Returns true when it was one. */
+  /**
+   * Somebody who stands in front of a bicycle that lies there pulls it out of the way, to the right (1) or to the left (-1),
+   * and those that lie around it with it: otherwise it only comes to rest against the next. Returns true when it was one.
+   */
   clearAway(b: Box, yaw: number, side: number): boolean {
+    if (!this.lies(b)) return false;
     for (let k = 0; k < this.littered; k++) {
-      const t = this.things[k]!;
-      if (t.box !== b || !saddled(t.obj.arch.key) || t.obj.state !== State.Still) continue;
-      this.shove(t.obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
-      return true;
+      const { obj, box } = this.things[k]!;
+      if (!saddled(obj.arch.key) || obj.state !== State.Still || Math.hypot(box.x - b.x, box.z - b.z) > HEAP) continue;
+      this.shove(obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
     }
-    return false;
+    return true;
   }
 
   /** Does a bicycle or something like it lie there, that somebody could pull out of the way? */
