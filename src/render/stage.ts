@@ -54,6 +54,12 @@ const DEEPEST = 12;
 const seat = { y: 0, ground: 0, gx: 0, gz: 0, drop: 0 };
 
 function settle(o: Obj, land: Terrain): void {
+  if (o.base) {
+    // As high as the house it stands on, without a foundation of its own.
+    settle(o.base, land);
+    seat.gx = seat.gz = seat.drop = 0;
+    return;
+  }
   const { x, z } = o;
   seat.gx = seat.gz = seat.drop = 0;
   const cx = Math.floor(x / CH);

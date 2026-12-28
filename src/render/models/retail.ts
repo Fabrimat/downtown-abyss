@@ -1,11 +1,11 @@
 /**
- * Shops with a building of their own, and what stands around them. Like the places to eat, the
- * large ones carry what they are about on the roof, so that they are known from far above.
+ * Shops with a building of their own, and what stands around them. They are known by their boards, their
+ * colours and the car park in front of them. The roofs are roofs.
  */
 import { TAU } from '../../core/math';
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
-import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, PANES, RED, STEEL, STONE, T, TYRE, WHITE, WOOD, YELLOW, awning, pitch } from './parts';
+import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, PANES, RED, STEEL, STONE, T, TYRE, WHITE, WOOD, YELLOW, awning, cooler, extractor, nameboard, pitch, rim, trolleyIcon, vents } from './parts';
 
 type Key = Extract<
   ArchKey,
@@ -21,13 +21,6 @@ const BROWN = 0x7a4f35;
 const PALE = 0xece7da;
 const INK = 0x2f3c4f;
 const SNOW = 0xf4f7fb;
-
-/** A low wall around a flat roof. The long sides run past the short ones, so that no two tops meet in one face. */
-function rim(g: Geo, y: number, w: number, d: number, hex: number, tint = 0): void {
-  const t = 0.35;
-  g.box(0, y, d / 2 - t / 2, w, 0.6, t, hex, tint).box(0, y, -d / 2 + t / 2, w, 0.6, t, hex, tint);
-  g.box(w / 2 - t / 2 - 0.03, y, 0, t, 0.55, d - t * 2, hex, tint).box(-w / 2 + t / 2 + 0.03, y, 0, t, 0.55, d - t * 2, hex, tint);
-}
 
 /** A drop of fuel, standing, seen from the front and the back. */
 function drop(g: Geo, x: number, y: number, z: number, r: number): void {
@@ -72,35 +65,29 @@ function plaque(g: Geo, x: number, y: number, z: number, what: number): void {
   }
 }
 
-/** A shopping bag with its handles. */
-function bag(g: Geo, x: number, y: number, z: number, s: number, hex: number): void {
-  g.box(x, y, z, 1.7 * s, 2 * s, 0.95 * s, hex, 0, 0, 1.12, 1.05);
-  for (const b of [-0.3, 0.3]) {
-    for (const a of [-0.4, 0.4]) g.box(x + a * s, y + 2 * s, z + b * s, 0.13 * s, 0.6 * s, 0.13 * s, DARK);
-    g.box(x, y + 2.58 * s, z + b * s, 0.93 * s, 0.13 * s, 0.15 * s, DARK);
-  }
-}
-
 export const RETAIL: Record<Key, (g: Geo) => void> = {
-  // Long and low, a glass front, and the largest trolley in the country.
+  // Long and low, a glass front, and a trolley on the board over the doors.
   supermarket: (g) => {
     g.box(0, 0, 0, 21.8, 4.6, 12.4, PALE).box(0, 3.5, 6.25, 21.9, 1.3, 0.18, WHITE, T).box(0, 4.6, 0, 21.4, 0.2, 12, 0xc7ccd1);
-    rim(g, 4.6, 22, 12.6, WHITE, T);
+    rim(g, 0, 4.6, 0, 22, 12.6, WHITE, T);
     for (const x of [-7.4, 5.4]) g.box(x, 0.35, 6.24, 6.4, 2.75, 0.1, GLASS, 0, SHOP);
     for (const x of [-10.2, -8.3, -6.4, -4.5, 2.6, 4.5, 6.4, 8.3]) g.box(x, 0.3, 6.32, 0.12, 2.85, 0.08, STEEL);
     // Doors in the middle, under a small roof.
     g.box(-1, 0, 6.24, 3.6, 2.9, 0.12, LIGHT, 0, LAMP).box(-1, 0, 6.33, 0.1, 2.9, 0.08, DARK).box(-1, 2.95, 7, 5, 0.22, 1.7, WHITE, T);
-    // Fruit and bread on the fascia, so that nobody asks what is sold.
-    for (let k = 0; k < 9; k++) g.ball(-9 + k * 2.25, 4.15, 6.42, 0.45, 0.45, 0.14, [RED, GREEN, ORANGE, YELLOW][k % 4]!);
-    cart(g, -3, 5.6, 0, 4.6, RED, 0);
-    g.box(-3, 4.7, -0.2, 3.6, 0.9, 4.4, DARK);
-    for (const [x, y, z, r, hex] of [[-3.5, 9, -0.6, 0.85, RED], [-2.4, 9.1, 0.5, 0.8, GREEN], [-2.7, 9.4, -0.9, 0.7, ORANGE], [-3.7, 9.2, 0.9, 0.7, YELLOW]] as const) g.ball(x, y, z, r, r, r, hex);
-    for (const x of [4.6, 7.8]) g.box(x, 4.8, -2.4, 2.2, 0.9, 2, STEEL);
+    // Fruit on the fascia, so that nobody asks what is sold.
+    [-9, -7.2, -5.4, 3.6, 5.4, 7.2, 9].forEach((x, k) => g.ball(x, 4.15, 6.42, 0.36, 0.36, 0.12, [RED, GREEN, ORANGE, YELLOW][k % 4]!));
+    g.box(-1, 3.3, 6.4, 3.4, 2.3, 0.2, WHITE, T).box(-1, 3.45, 6.46, 3.1, 2, 0.14, LIGHT, 0, LAMP);
+    trolleyIcon(g, -1, 3.7, 6.57, 1.6, 1, DARK);
+    // Light for the aisles, and what keeps the milk cold.
+    for (const x of [-7.6, -4, -0.4]) g.box(x, 4.8, -0.6, 1.8, 0.45, 6, 0x9fd8e8, 0, PANES, 0.6, 0.9);
+    for (const z of [-3.6, -0.6, 2.4]) cooler(g, 5, 4.8, z, 1.5);
+    for (const z of [-3, 0.6]) cooler(g, 8, 4.8, z, 1.3);
+    vents(g, 2, 4.8, -4.4, 3);
   },
   // Flat and very large, with a door to every side of the car park and a shop behind each board.
   mall: (g) => {
     g.box(0, 0, -0.6, 33.6, 6.4, 16.4, PALE).box(0, 4.9, 7.62, 33.7, 1.4, 0.14, WHITE, T).box(0, 6.4, -0.6, 33, 0.2, 15.8, 0xc7ccd1);
-    rim(g, 6.4, 33.8, 16.6, WHITE, T);
+    rim(g, 0, 6.4, -0.6, 33.8, 16.6, WHITE, T);
     for (const x of [-11, 0, 11]) {
       g.box(x, 0, 7.62, 4.4, 3.2, 0.12, LIGHT, 0, LAMP).box(x, 0, 7.72, 0.12, 3.2, 0.08, DARK).box(x, 3.3, 8.2, 5.8, 0.3, 1.5, x === 0 ? RED : BLUE);
       for (const s of [-1, 1]) g.box(x + s * 2.7, 0, 8.75, 0.18, 3.3, 0.18, STEEL);
@@ -108,13 +95,14 @@ export const RETAIL: Record<Key, (g: Geo) => void> = {
     for (const x of [-15, -6.6, -4.2, 4.2, 6.6, 15]) g.box(x, 0.5, 7.62, 2.2, 2.6, 0.1, GLASS, 0, SHOP);
     for (const [k, x] of [-14, -8, -3.2, 3.2, 8, 14].entries()) plaque(g, x, 3.9, 7.9, [0, 1, 2, 3, 4, 0][k]!);
     for (const s of [-1, 1]) g.box(s * 16.82, 0, 0, 0.12, 3, 3.6, LIGHT, 0, LAMP).box(s * 17.1, 3.1, 0, 0.8, 0.25, 4.6, RED);
-    // Glass over the halls, and two bags as high as a house.
+    // Glass over the halls, and the machines for the air.
     for (const x of [-9, 0, 9]) g.box(x, 6.6, -2.6, 5.4, 1.2, 4.4, 0x9fd8e8, 0, PANES, 0.35, 0.35);
-    bag(g, -13.2, 6.6, 3.2, 1.6, RED);
-    bag(g, 12.6, 6.6, 2.8, 1.35, BLUE);
-    bag(g, 15, 6.6, -4, 0.9, YELLOW);
+    for (const x of [-14.2, -4.5, 4.5, 14.2]) cooler(g, x, 6.6, -4.6, 1.5);
+    for (const x of [-14.2, 14.2]) cooler(g, x, 6.6, -0.8, 1.5);
+    extractor(g, 12.6, 6.6, 4, 1);
+    vents(g, -13, 6.6, 4.2, 4);
   },
-  // A dark box, a canopy full of bulbs, posters, and popcorn on the roof.
+  // A dark box, a canopy full of bulbs, posters, and a tall blade of light at the corner.
   cinema: (g) => {
     g.box(0, 0, -0.6, 15.6, 8, 11.4, WHITE, T).box(0, 8, -0.6, 15.9, 0.4, 11.7, 0xf0d9a8);
     const f = 5.1;
@@ -130,17 +118,15 @@ export const RETAIL: Record<Key, (g: Geo) => void> = {
     for (let k = 0; k < 13; k++) {
       for (const y of [3.43, 4.75]) g.ball(-5.3 + k * 0.883, y, f + 2.36, 0.17, 0.17, 0.12, k % 2 ? 0xffd76a : 0xffffff, 0, ALWAYS);
     }
-    // The popcorn: a striped box, and what rises out of it.
-    for (let k = 0; k < 7; k++) g.box(-4.2 + (k - 3) * 0.66, 8.4, 0.6, 0.66, 2.9, k % 2 ? 3.4 : 3.5, k % 2 ? SNOW : RED);
-    for (let k = 0; k < 18; k++) {
-      const a = k * 2.4;
-      const r = 0.45 + (k % 3) * 0.62;
-      g.ball(-4.2 + Math.cos(a) * r, 11.55 + (2 - (k % 3)) * 0.42, 0.6 + Math.sin(a) * r * 0.8, 0.62, 0.55, 0.62, k % 4 ? 0xfff1cf : 0xffd76a);
-    }
-    // A reel of film, leaning against nothing.
-    g.roll(3.6, 10.9, 0, 2.5, 0.5, 14, INK).box(3.6, 8.4, -0.4, 1.4, 0.5, 0.4, DARK);
-    for (let k = 0; k < 5; k++) g.roll(3.6 + Math.cos(k * 1.257 + 0.3) * 1.45, 10.9 + Math.sin(k * 1.257 + 0.3) * 1.45, 0.29, 0.56, 0.08, 8, CREAM);
-    g.roll(3.6, 10.9, 0.3, 0.38, 0.1, 8, STEEL);
+    // The blade: a star, and bulbs down both edges.
+    g.box(0, 5.2, f + 0.75, 1.1, 5, 1.5, RED);
+    for (let k = 0; k < 9; k++) for (const x of [-0.42, 0.42]) g.ball(x, 5.5 + k * 0.52, f + 1.52, 0.11, 0.11, 0.08, k % 2 ? 0xffd76a : WHITE, 0, ALWAYS);
+    for (let k = 0; k < 5; k++) g.box(0, 5.7 + k * 0.84, f + 1.52, 0.42, 0.5, 0.08, CREAM, 0, ALWAYS);
+    rim(g, 0, 8.4, -0.6, 15.9, 11.7, 0xf0d9a8);
+    for (const x of [-5, -2.4]) cooler(g, x, 8.4, -3.4, 1.4);
+    extractor(g, 4.6, 8.4, -3.4, 1.2);
+    vents(g, 2.2, 8.4, -4, 3);
+    g.box(4.4, 8.4, 1, 2, 1.5, 2, 0x9aa0a6);
   },
   // A roof on four posts, lit from below. The pumps stand by themselves.
   fuelroof: (g) => {
@@ -148,16 +134,18 @@ export const RETAIL: Record<Key, (g: Geo) => void> = {
     g.box(0, 4.4, 0, 13, 0.8, 5, WHITE, T).box(0, 5.2, 0, 12.4, 0.18, 4.4, SNOW);
     g.box(0, 4.62, 2.53, 13.05, 0.3, 0.08, SNOW).box(0, 4.62, -2.53, 13.05, 0.3, 0.08, SNOW);
     for (const x of [-3.6, 0, 3.6]) g.box(x, 4.32, 0, 1.8, 0.1, 0.7, LIGHT, 0, ALWAYS);
-    g.box(-4.2, 5.38, 0, 0.3, 0.4, 0.3, DARK);
-    drop(g, -4.2, 5.7, 0, 0.95);
+    // The mark of the brand on the edge, on both sides.
+    for (const s of [-1, 1]) g.box(-5.2, 4.3, s * 2.58, 1.1, 1.1, 0.1, SNOW);
+    drop(g, -5.2, 4.42, 2.7, 0.3);
+    drop(g, -5.2, 4.42, -2.7, 0.3);
   },
   fuelshop: (g) => {
     g.box(0, 0, 0, 7.8, 3.6, 5.2, PALE).box(0, 3.6, 0, 8.1, 0.7, 5.5, WHITE, T);
     g.box(-1.2, 0.6, 2.63, 4.4, 2.2, 0.1, GLASS, 0, SHOP).box(2.5, 0, 2.63, 1.4, 2.6, 0.1, LIGHT, 0, LAMP);
     for (const x of [-2.6, -1.2, 0.2]) g.box(x, 0.6, 2.71, 0.09, 2.2, 0.06, STEEL);
-    g.box(-1.2, 4.3, 0, 1.6, 0.14, 1.6, DARK);
-    drop(g, -1.2, 4.3, 0, 0.3);
-    g.box(1.8, 4.3, -1, 1.6, 0.6, 1.4, STEEL);
+    nameboard(g, -1.2, 3.62, 2.82, 3, DARK, 0xffd76a);
+    cooler(g, 1.8, 4.3, -1, 1.1);
+    vents(g, -2.4, 4.3, -1.4);
   },
   pump: (g) => {
     g.box(0, 0, 0, 0.9, 0.16, 0.6, STONE).box(0, 0.16, 0, 0.66, 1.5, 0.4, WHITE, T).box(0, 1.66, 0, 0.74, 0.24, 0.48, SNOW);
@@ -178,14 +166,14 @@ export const RETAIL: Record<Key, (g: Geo) => void> = {
     drop(g, 0, 5.02, 0, 0.42);
   },
   trolley: (g) => cart(g, 0, 0, 0, 1, WHITE, T),
-  // A booth with the flavour of the day on top.
+  // A booth with a small cone on top.
   icekiosk: (g) => {
     g.box(0, 0, -0.2, 2.4, 2.4, 1.8, WHITE, T).box(0, 1.0, 0.72, 1.8, 0.95, 0.08, LIGHT, 0, LAMP).box(0, 0.86, 0.9, 2.2, 0.1, 0.42, WOOD).box(0, 2.4, -0.2, 2.6, 0.16, 2, SNOW);
     awning(g, 0, 2.38, 0.74, 2.5, 0.5, 0.2, 5, PINK);
-    g.cyl(0, 2.56, -0.2, 0.08, 0.5, 0.95, 8, 0xd99a4e).ball(0, 3.62, -0.2, 0.52, 0.45, 0.52, PINK).ball(0.05, 4.05, -0.2, 0.42, 0.38, 0.42, 0xfff1cf).ball(0, 4.4, -0.2, 0.28, 0.27, 0.28, 0x9fdcc0).ball(0, 4.66, -0.2, 0.11, 0.11, 0.11, RED);
+    g.cyl(0, 2.56, -0.2, 0.2, 0.2, 0.08, 8, STEEL).cyl(0, 2.6, -0.2, 0.05, 0.3, 0.62, 8, 0xd99a4e).ball(0, 3.28, -0.2, 0.32, 0.28, 0.32, PINK).ball(0.03, 3.54, -0.2, 0.25, 0.23, 0.25, 0xfff1cf).ball(0, 3.76, -0.2, 0.07, 0.07, 0.07, RED);
     for (let k = 0; k < 3; k++) g.ball(-0.6 + k * 0.6, 0.52, 0.72, 0.2, 0.2, 0.08, [PINK, 0x9fdcc0, YELLOW][k]!);
   },
-  // Buckets in front, and one flower that would not fit in any of them.
+  // Buckets in front, and garlands along the roof.
   flowerkiosk: (g) => {
     g.box(0, 0, -0.5, 2.4, 2.2, 1.5, WHITE, T).box(0, 1.0, 0.27, 1.9, 0.9, 0.08, LIGHT, 0, LAMP).box(0, 2.2, -0.3, 2.9, 0.16, 2.3, 0x3f7f5a);
     for (const [x, z, y] of [[-1.15, 0.6, 0], [-0.4, 0.62, 0], [0.4, 0.62, 0], [1.15, 0.6, 0], [-0.78, 0.98, 0], [0, 1.0, 0], [0.78, 0.98, 0]] as const) {
@@ -193,9 +181,7 @@ export const RETAIL: Record<Key, (g: Geo) => void> = {
       const hex = [RED, PINK, YELLOW, 0xb79be0, ORANGE][Math.abs(Math.round(x * 3 + z * 7)) % 5]!;
       for (let k = 0; k < 3; k++) g.ball(x + Math.cos(k * 2.1) * 0.13, 0.68 + k * 0.025, z + Math.sin(k * 2.1) * 0.13, 0.1, 0.09, 0.1, hex);
     }
-    g.box(0, 2.36, -0.3, 0.12, 0.45, 0.12, GREEN);
-    for (let k = 0; k < 6; k++) g.ball(Math.cos((k / 6) * TAU) * 0.5, 2.92, -0.3 + Math.sin((k / 6) * TAU) * 0.5, 0.38, 0.14, 0.38, k % 2 ? PINK : 0xf06a8a);
-    g.ball(0, 3.0, -0.3, 0.3, 0.2, 0.3, YELLOW);
+    for (let k = 0; k < 9; k++) g.ball(-1.36 + k * 0.34, 2.24, 0.87, 0.2, 0.15, 0.12, k % 2 ? GREEN : [PINK, RED, YELLOW][(k / 2) % 3]!);
   },
   // Crates of everything under striped cloth.
   marketstall: (g) => {

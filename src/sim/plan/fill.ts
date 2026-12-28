@@ -8,7 +8,7 @@ import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { Act, type Held, type Role } from '../folk';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
-import { eatery, food } from './eats';
+import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
 import type { Pad } from './plot';
@@ -37,6 +37,8 @@ export interface Item {
   roam?: number;
   /** Metres above the ground or the water, and people on board. */
   y?: number;
+  /** Stands on the thing right before it, and falls when that one goes. */
+  on?: boolean;
   riders?: number;
   /** People who do something particular. `day`: at night hardly any of them are there. */
   folk?: { act?: Act; role?: Role; held?: Held; day?: boolean };
@@ -116,6 +118,8 @@ export class Lot {
   readonly pads: Pad[] = [];
   /** Ways in from the road. */
   readonly drives: Drive[] = [];
+  /** So many large signs may still go up. */
+  figures: number;
   readonly rng: Rng;
   readonly walls: readonly number[];
   readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
@@ -134,6 +138,7 @@ export class Lot {
   ) {
     this.rng = new Rng(hash(seed, block.id % 4294967296, Math.floor(block.id / 4294967296), 700));
     this.walls = WALLS[area] ?? WHITE;
+    this.figures = block.figure ? 1 : 0;
     this.limits = block.ring.map((s) => ({ pts: s.line.pts, keep: keep(s.line), shore: s.line.kind === 'shore' }));
     // A river may also begin or end at a corner. Only lines of the same face: others may not be there yet.
     const own = Math.floor(block.id / 16384);
@@ -308,6 +313,7 @@ function row(l: Lot, pick: (line: Line) => [ArchKey, number, number, number, num
     const [x, z, fx, fz] = place(w / 2, o + (a.d * sz) / 2);
     if (!l.place(key, x, z, fx, fz, tint, sx, sy, sz, 0)) return 2.5;
     l.open(line, ahead, from + w / 2);
+    figure(l);
     return w + gap();
   });
 }

@@ -3,6 +3,7 @@
  * supermarket, retail park, cinema and market square. Which block gets which, see places.ts.
  */
 import { Act } from '../folk';
+import { figure } from './eats';
 import { CLOTHES, type Lot } from './fill';
 import { SURFACE } from './ground';
 import type { Use } from './net';
@@ -70,7 +71,9 @@ function supermarket(l: Lot): boolean {
   if (!p) return false;
   const { rng } = l;
   p.pad(-16, 16, 0, 32, SURFACE.asphalt, ASPHALT);
-  p.put('supermarket', 0, 25, 0, -1, rng.pick(BRANDS));
+  const brand = rng.pick(BRANDS);
+  p.put('supermarket', 0, 25, 0, -1, brand);
+  p.put('pylon', 5, 0.55, -1, 0, brand, 0.02);
   p.pad(-11, 11, 16.2, 18.4, SURFACE.concrete, PAVE, 1);
   // In between the first row, then to both sides along all spaces.
   p.drive(0, 6, [0, 0, 0, 8.6, -14, 8.6, 14, 8.6]);
@@ -92,10 +95,13 @@ function retail(l: Lot): boolean {
   if (!p) return false;
   const { rng } = l;
   p.pad(-25, 25, 0, 38, SURFACE.asphalt, ASPHALT);
-  p.put('mall', -6.5, 28.6, 0, -1, rng.pick(BRANDS));
+  const brand = rng.pick(BRANDS);
+  p.put('mall', -6.5, 28.6, 0, -1, brand);
   p.pad(-23.5, 10.5, 17.2, 19.4, SURFACE.concrete, PAVE, 1);
   // A restaurant of its own at the corner of the car park.
   p.put('burgerbar', 16.6, 7, -1, 0, rng.pick(BRANDS));
+  figure(l);
+  p.put('pylon', -1.7, 0.7, -1, 0, brand, 0.02);
   for (const b of [3, 7.5]) {
     p.put('table', 9.4, b + 0.3, 0, -1, rng.pick(CLOTH), 0.05);
     p.under('person', 8.6, b + 0.3, 1, 0, rng.pick(CLOTHES), { act: Act.Sit });

@@ -27,6 +27,8 @@ export const enum State {
   Driven,
   /** Back in the pool. */
   Gone,
+  /** On the roof of something else, see `base`. */
+  Aloft,
 }
 
 const NO_FRONTS: readonly Front[] = [];
@@ -62,6 +64,9 @@ export class Obj {
   act: Act = Act.Free;
   /** Businesses on its ground floor. */
   fronts: readonly Front[] = NO_FRONTS;
+  /** The house this stands on, and what stands on this one. */
+  base: Obj | null = null;
+  top: Obj | null = null;
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
@@ -197,7 +202,7 @@ export class World {
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
-    o.carrier = null;
+    o.carrier = o.base = o.top = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
@@ -222,6 +227,8 @@ export class World {
   /** Removes an object for good. */
   destroy(o: Obj): void {
     if (o.state === State.Gone) return;
+    // Nothing is left hanging in the air.
+    if (o.top) this.destroy(o.top);
     this.detach(o);
     o.state = State.Gone;
     this.stage.removed(o);
@@ -230,6 +237,7 @@ export class World {
 
   /** Takes an object out of its chunk. The chunk remembers that it is gone. */
   detach(o: Obj): void {
+    if (o.base) o.base = o.base.top = null;
     const c = o.chunk;
     if (c) {
       c.objs[o.index] = null;
@@ -405,7 +413,15 @@ export class World {
         chunk.objs.push(null);
         continue;
       }
-      const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still, it.fronts);
+      const base = it.on ? (chunk.objs[i - 1] ?? null) : null;
+      if (it.on && !base) {
+        // The house is gone, and its sign fell with it.
+        chunk.objs.push(null);
+        continue;
+      }
+      const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, base ? State.Aloft : State.Still, it.fronts);
+      o.base = base;
+      if (base) base.top = o;
       o.riders = it.riders ?? 0;
       // A bird comes right after its post. Without the post it is on the water.
       if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {

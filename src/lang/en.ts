@@ -1332,6 +1332,11 @@ export const en = {
     marketstall: 'Market stall',
     chestnuts: 'Chestnut stand',
     xmasstall: 'Christmas stall',
+    burgersign: 'Burger sign',
+    conesign: 'Ice cream sign',
+    doughnutsign: 'Doughnut sign',
+    pizzasign: 'Pizza sign',
+    pylon: 'Shop sign',
   },
 
   /** Names on the signs of businesses, three for each kind. Puns are welcome. Long ones are squeezed. */

@@ -5,6 +5,7 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
 import { ARCH, type ArchKey } from '../sim/archetypes';
+import { FIGURES } from './models/figures';
 import { FOOD } from './models/food';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
@@ -347,6 +348,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...SHORE,
   ...RAIL,
   ...FOOD,
+  ...FIGURES,
   ...RETAIL,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland

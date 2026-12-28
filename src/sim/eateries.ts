@@ -19,6 +19,14 @@ export function signOf(key: ArchKey, x: number, z: number): { kitchen: Kitchen; 
   return IS.has(key) ? { kitchen: key as Kitchen, name: hash(Math.round(x), Math.round(z), 90) % EATERY_NAMES } : null;
 }
 
+/** The large sign that some of them put on the roof above the door: which, and where from the middle of the house. */
+export const FIGURE: Readonly<Partial<Record<ArchKey, { key: ArchKey; x: number; y: number; z: number }>>> = {
+  burgerbar: { key: 'burgersign', x: 2.6, y: 4.19, z: 2.5 },
+  gelateria: { key: 'conesign', x: 2.4, y: 4.29, z: 2.5 },
+  diner: { key: 'doughnutsign', x: 0, y: 4, z: 2.75 },
+  pizzeria: { key: 'pizzasign', x: 2.6, y: 4.39, z: 3.4 },
+};
+
 /** What each kitchen sells. */
 export const DISH: Readonly<Partial<Record<ArchKey, ArchKey>>> = {
   pizzeria: 'pizza',

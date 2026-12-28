@@ -58,6 +58,8 @@ const SHOVE = 45;
 const ROLL = 0.08;
 /** Seconds of rolling before the ground starts to hold a stone back. */
 const ROLL_TIME = 5;
+/** Metres per second towards the street for what falls off a roof. */
+const TIP = 1.8;
 
 export class Bodies {
   readonly list: Body[] = [];
@@ -110,7 +112,25 @@ export class Bodies {
     b.eaten = false;
     b.home = null;
     b.tow = 0;
+    if (o.top) this.topple(o.top, o, vx, vz);
     return b;
+  }
+
+  /** The house goes, and what stood on its roof tips over the edge above the door. */
+  private topple(o: Obj, base: Obj, vx: number, vz: number): void {
+    const fx = 2 * (base.qx * base.qz + base.qw * base.qy);
+    const fz = 1 - 2 * (base.qx * base.qx + base.qy * base.qy);
+    const b = this.add(o, vx + fx * TIP, vz + fz * TIP);
+    if (b) {
+      b.wx = fz * TIP * 0.5;
+      b.wz = -fx * TIP * 0.5;
+      return;
+    }
+    // No room in the solver: it stands where the house was, for the next bite.
+    o.base = base.top = null;
+    o.state = State.Still;
+    o.y = 0;
+    this.world.stage.moved(o);
   }
 
   /** Is anything on its way down through this opening? */

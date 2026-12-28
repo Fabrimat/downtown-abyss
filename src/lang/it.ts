@@ -1311,6 +1311,11 @@ export const it: Words = {
     marketstall: 'Banco del mercato',
     chestnuts: 'Banco delle caldarroste',
     xmasstall: 'Casetta di Natale',
+    burgersign: 'Insegna con hamburger',
+    conesign: 'Insegna con gelato',
+    doughnutsign: 'Insegna con ciambella',
+    pizzasign: 'Insegna con pizza',
+    pylon: 'Totem del negozio',
   },
 
   signs: {

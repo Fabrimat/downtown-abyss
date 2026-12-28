@@ -320,7 +320,14 @@ export class Cutter {
     const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
-    for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
+    for (const { block, area } of blocks) {
+      let last = false;
+      for (const it of this.fill(block, area).items) {
+        // What stands on a roof belongs to the same square as the house, even if it is already over the next one.
+        if (!it.on) last = here(it);
+        if (last) items.push(it);
+      }
+    }
     for (const l of near) {
       const made = this.dress(l);
       const first = new Map<number, number>();
