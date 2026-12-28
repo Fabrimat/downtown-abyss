@@ -931,6 +931,8 @@ test('the map works for one hand while the other keeps steering', async ({ page 
 });
 
 test('the stamps of the Department explain themselves and stop the run', async ({ page }) => {
+  // In a first run the Department looks away for as long as the tutorial explains how to move and to eat.
+  await page.addInitScript(() => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, totals: { runs: 3 } })));
   await start(page);
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.attention = 2.5));
   const stamps = page.getByRole('button', { name: t('hud.attention', { state: t('casefile.watched'), n: 2 }) });
@@ -968,7 +970,7 @@ test('without hunger Operation Cork says how far it is and what to do, and plugs
       for (let k = 0; k < 600 && siege.hits < hits; k++) abyss.advance(0.2, 1 / 30, false);
     }, n);
   await hit(1);
-  const panel = page.locator('.plan');
+  const panel = page.locator('.plan:not(.leaving)');
   await expect(panel).toBeVisible();
   await expect(panel).toContainText(t('hud.corked', { n: 1, all: 5 }).replaceAll('*', ''));
   await expect(panel.locator('.plan-do')).toHaveText(either('hud.do_move', 'hud.do_dodge'));
@@ -995,7 +997,7 @@ test('Operation Cork can be beaten, pays with a card and goes on file', async ({
     const { abyss } = window as never as { abyss: Hook };
     abyss.advance(7);
   });
-  await expect(page.locator('.plan')).toBeVisible();
+  await expect(page.locator('.plan:not(.leaving)')).toBeVisible();
   const won = await page.evaluate(() => {
     const { abyss } = window as never as { abyss: Hook };
     for (let k = 0; k < 90 && abyss.game.corks === 0; k++) {
@@ -1005,7 +1007,7 @@ test('Operation Cork can be beaten, pays with a card and goes on file', async ({
     return abyss.game.corks;
   });
   expect(won).toBe(1);
-  await expect(page.locator('.plan')).toBeHidden();
+  await expect(page.locator('.plan:not(.leaving)')).toBeHidden();
   expect(await read(page, (a) => a.game.attentionLevel)).toBe(0);
   await page.getByRole('button', { name: t('hud.pause') }).tap();
   await page.getByRole('button', { name: t('pause.end') }).tap();

@@ -83,6 +83,36 @@ test('the focus shows in both of its colours on every button of a run', async ({
   expect(plain).toEqual([]);
 });
 
+test('a tap on the way out of the tutorial counts, also when news takes its place meanwhile', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  await page.addInitScript(() => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, taught: true, settings: { motion: 'reduced' } })));
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=60');
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
+  for (const when of ['never', 'pointerdown', 'pointerup']) {
+    const at = await page.evaluate((type) => {
+      const w = window as never as Win & { abyss: { ui: { update(): void } } };
+      // Only the test decides when the slip goes: right after the button has heard of the finger.
+      w.abyss.ui.update = () => undefined;
+      w.skipped = 0;
+      w.abyss.ui.guide(null);
+      w.abyss.ui.guide({ at: 'hole', how: 'drag', text: 'Drag to move' }, () => w.skipped++);
+      const slip = document.querySelector<HTMLElement>('.guide')!;
+      slip.hidden = false;
+      if (type !== 'never') document.addEventListener(type, () => (slip.hidden = true), { once: true });
+      const b = slip.querySelector('.guide-skip')!.getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    }, when);
+    await page.touchscreen.tap(at.x, at.y);
+    await expect.poll(() => page.evaluate(() => (window as never as Win).skipped), `the slip goes at ${when}`).toBe(1);
+    // The click that comes after the finger does not count again.
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => (window as never as Win).skipped)).toBe(1);
+  }
+  await context.close();
+});
+
 for (const [name, size, big] of [
   ['a phone', { width: 390, height: 844 }, false],
   ['a phone on its side', { width: 844, height: 390 }, false],
@@ -104,13 +134,13 @@ for (const [name, size, big] of [
       // The run goes on, and its own news would take turns with the steps.
       (window as never as Win).abyss.ui.notice = () => undefined;
     });
-    const slip = page.locator('.guide');
+    const slip = page.locator('.guide:not(.leaving)');
     const ring = page.locator('.guide-ring');
     for (const [at, part] of PARTS) {
       await show(page, { at, how: 'tap', ...LONG });
       await expect(slip).toBeVisible();
       await expect(ring).toBeVisible();
-      const [s, r, p] = await page.evaluate((sel) => ['.guide', '.guide-ring', sel].map((q) => {
+      const [s, r, p] = await page.evaluate((sel) => ['.guide:not(.leaving)', '.guide-ring', sel].map((q) => {
         const b = document.querySelector(q)!.getBoundingClientRect();
         return { x: b.x, y: b.y, right: b.right, bottom: b.bottom };
       }), part);
@@ -134,7 +164,7 @@ for (const [name, size, big] of [
       delete ui.notice;
       ui.notice!('News', 'Something happened');
     });
-    await expect(page.locator('.notice')).toBeVisible();
+    await expect(page.locator('.notice:not(.leaving)')).toBeVisible();
     await expect(slip).toBeHidden();
     // News ages by a quarter of a second at most with every picture, and a machine without a graphics card draws few.
     await expect(slip).toBeVisible({ timeout: 90_000 });
@@ -157,7 +187,7 @@ for (const [name, size, big] of [
     if (process.env['SHOTS']) await page.screenshot({ path: `shots/guide-${size.width}-cards.png` });
     await page.waitForTimeout(600);
     await page.locator('.copy').first().tap();
-    await expect(page.locator('.notices .guide')).toHaveCount(1);
+    await expect(page.locator('.notices .guide:not(.leaving)')).toHaveCount(1);
     await context.close();
   });
 }
