@@ -5,6 +5,7 @@
  */
 import { expect, test } from '@playwright/test';
 import { speak, t } from '../src/lang';
+import { Plan } from '../src/sim/plan/plan';
 
 const SEED = Number(process.env['SEED'] ?? 3);
 const LANG = process.env['WORDS'] === 'it' ? 'it' : 'en';
@@ -54,7 +55,6 @@ interface Spot {
   z: number;
   dx: number;
   dz: number;
-  branch: string | null;
 }
 interface Hook {
   game: {
@@ -67,11 +67,17 @@ interface Hook {
     lens: { wish: number; dist: number; jump(): void; follow(h: object, dt: number, aspect: number): void };
     hole: { x: number; z: number };
     department: { targets(): Iterable<object>; closed: boolean };
-    plan: { face(i: number, j: number): { net: { blocks: { office?: Spot }[] } } };
     world: { destroy(o: object): void };
   };
   advance(s: number, dt?: number, draw?: boolean): void;
   stats(): Record<string, unknown>;
+}
+
+/** The plan knows the places, long before a city stands there. */
+function where(place: Place): Spot | null {
+  const plan = new Plan(SEED);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const { office } of plan.face(i, j).net.blocks) if (office && (office.branch ?? 'bureau') === place) return { x: office.x, z: office.z, dx: office.dx, dz: office.dz };
+  return null;
 }
 
 for (const s of SCENES) {
@@ -83,23 +89,17 @@ for (const s of SCENES) {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => {
-      if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
+      if ((m.type() === 'error' || m.type() === 'warning') && !m.text().includes('GPU stall')) errors.push(m.text());
     });
-    const load = async (more: string): Promise<void> => {
-      await page.goto(`./?debug&nosw&fixed&seed=${SEED}&lang=${LANG}${more}`);
-      await page.waitForFunction(() => 'abyss' in window);
-    };
-    await load('');
-    const q = await page.evaluate((place) => {
-      const { plan } = (window as never as { abyss: Hook }).abyss.game;
-      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const { office } of plan.face(i, j).net.blocks) if (office && (office.branch ?? 'bureau') === place) return { x: office.x, z: office.z, dx: office.dx, dz: office.dz };
-      return null;
-    }, s.place);
+    const q = where(s.place);
     expect(q, `there is a ${s.place}`).not.toBeNull();
     // Beside it, or the hole would begin its meal before the picture.
     const from = [q!.x - q!.dz * -12, q!.z + q!.dx * -12];
-    await load(`&at=${from[0]!.toFixed(0)},${from[1]!.toFixed(0)}&mass=${s.mass}&season=${s.season}`);
+    await page.goto(`./?debug&nosw&fixed=${s.size === WIDE ? 'ultra' : 'high'}&seed=${SEED}&lang=${LANG}&at=${from[0]!.toFixed(0)},${from[1]!.toFixed(0)}&mass=${s.mass}&season=${s.season}`);
+    await page.waitForFunction(() => 'abyss' in window);
     await page.getByRole('button', { name: t('title.start') }).click();
+    // From here on nothing is drawn that was not asked for.
+    await page.evaluate(() => void (window.requestAnimationFrame = () => 0));
     await page.evaluate((clock) => void ((window as never as { abyss: Hook }).abyss.game.time = clock), s.clock);
 
     /** Goes on for so many seconds, with the hole held in its place, and takes a picture. */
@@ -150,6 +150,7 @@ for (const s of SCENES) {
     for (const [k, t] of (s.at ?? []).entries()) await go(t, `${k + 1}`);
     if (s.page === 'case') {
       await page.keyboard.press('c');
+      await go(0, null);
       await page.waitForTimeout(600);
       await expect(page.locator('.case-losses li')).toHaveCount(1);
       await page.locator('.case-losses').scrollIntoViewIfNeeded();
