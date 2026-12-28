@@ -156,6 +156,13 @@ test('nearly every factory and every farm has its way in, and nothing stands in 
       const [ax, az, bx, bz] = d.to as [number, number, number, number];
       expect(inside(y.block.pts, ax, az) && inside(y.block.pts, bx, bz), at).toBe(true);
       const length = Math.hypot(d.aisle[2]! - d.aisle[0]!, d.aisle[3]! - d.aisle[1]!);
+      // It goes on behind the edge of the yard, on ground that is seen from above.
+      const [px, pz] = along(d.aisle, length - 1);
+      const pad = y.cutter.fill(y.block, y.cutter.plan.areaOf(y.block)).pads.find((q) => inside(q.pts, px, pz));
+      expect(pad, at).toBeDefined();
+      let twice = 0;
+      for (let k = 0, p = pad!.pts; k < p.length; k += 2) twice += p[k]! * p[(k + 3) % p.length]! - p[(k + 2) % p.length]! * p[k + 1]!;
+      expect(twice, at).toBeGreaterThan(0);
       for (let s = 0; s <= length; s += 0.5) {
         const [x, z] = along(d.aisle, s);
         for (const it of still) if (gap(it, x, z) < 1.2) wrong.push(`${at}: ${it.arch.key}`);

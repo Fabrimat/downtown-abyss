@@ -169,7 +169,7 @@ function farmyard(l: Lot): boolean {
       const [ax, az, bx, bz] = [...at(side * TRACK - WIDE / 2, -7), ...at(side * TRACK + WIDE / 2, 9.6)] as const;
       const [cx, cz] = at(side * TRACK + WIDE / 2, -7);
       const [ex, ez] = at(side * TRACK - WIDE / 2, 9.6);
-      l.pads.push({ layer: 0, pts: [ax, az, cx, cz, bx, bz, ex, ez], ...GRAVEL });
+      l.pads.push({ layer: 0, pts: [ax, az, ex, ez, bx, bz, cx, cz], ...GRAVEL });
       l.hold(...at(side * TRACK, 1.3), fz, -fx, WIDE / 2 + 0.5, 8.6);
     }
     put('barn', side * 17, 5, rng.pick(BARNS), rng.range(0.9, 1.1));
