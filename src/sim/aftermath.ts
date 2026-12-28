@@ -17,7 +17,7 @@ export const SPILL: Readonly<Partial<Record<ArchKey, ArchKey>>> = {
   cheesestand: 'cheesewheel',
   pretzelcart: 'pretzel',
   trashheap: 'bag',
-  bintruck: 'bag',
+  refuse: 'bag',
   crypt: 'ghost',
   grandstand: 'football',
 };
@@ -26,7 +26,7 @@ export const SPILL: Readonly<Partial<Record<ArchKey, ArchKey>>> = {
 const POWER: Readonly<Partial<Record<ArchKey, readonly [reach: number, time: number]>>> = {
   turbinehall: [330, 70],
   coolingtower: [220, 45],
-  pylon: [170, 35],
+  powerpylon: [170, 35],
   transformer: [110, 30],
   windturbine: [90, 25],
   fusebox: [75, 60],

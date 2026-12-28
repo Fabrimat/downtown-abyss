@@ -31,6 +31,8 @@ export const enum State {
   Driven,
   /** Back in the pool. */
   Gone,
+  /** On the roof of something else, see `base`. */
+  Aloft,
 }
 
 const NO_FRONTS: readonly Front[] = [];
@@ -66,6 +68,9 @@ export class Obj {
   act: Act = Act.Free;
   /** Businesses on its ground floor. */
   fronts: readonly Front[] = NO_FRONTS;
+  /** The house this stands on, and what stands on this one. */
+  base: Obj | null = null;
+  top: Obj | null = null;
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
@@ -135,6 +140,8 @@ export const QUEUE = 5;
 const LITTER = 80;
 /** Metres per second by which something slides out of a wall. */
 const EASE = 5;
+/** Seconds after which it stays where it is. Between two walls there may be no way out. */
+const EASED = 4;
 /** Metres the hole may move before the surroundings are looked over again. */
 const STRIDE = 10;
 /**
@@ -156,8 +163,8 @@ export class World {
   readonly solids = new Solids();
   /** Objects without a home chunk: wrecks, lids, uncoupled carriages. */
   readonly strays: Obj[] = [];
-  /** Those that lie inside something, and are on their way out. */
-  private readonly easing: Obj[] = [];
+  /** Those that lie inside something and are on their way out, and for how many more seconds they try. */
+  private readonly easing = new Map<Obj, number>();
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
   readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
@@ -213,7 +220,7 @@ export class World {
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
-    o.carrier = null;
+    o.carrier = o.base = o.top = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
@@ -248,6 +255,8 @@ export class World {
   /** Removes an object for good. */
   destroy(o: Obj): void {
     if (o.state === State.Gone) return;
+    // Nothing is left hanging in the air.
+    if (o.top) this.destroy(o.top);
     this.detach(o);
     o.state = State.Gone;
     this.stage.removed(o);
@@ -273,7 +282,9 @@ export class World {
 
   /** Takes an object out of its chunk. The chunk remembers that it is gone. */
   detach(o: Obj): void {
+    if (o.base) o.base = o.base.top = null;
     this.solids.remove(o);
+    this.easing.delete(o);
     const c = o.chunk;
     if (c) {
       c.objs[o.index] = null;
@@ -320,7 +331,7 @@ export class World {
     o.state = State.Still;
     if (!this.strays.includes(o)) this.strays.push(o);
     this.solids.add(o);
-    if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o) && !this.easing.includes(o)) this.easing.push(o);
+    if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o)) this.easing.set(o, EASED);
     if (this.strays.length <= LITTER) return;
     const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
@@ -329,19 +340,19 @@ export class World {
   /** What has come to rest inside something else slides out of it, by the shortest way. */
   ease(dt: number): void {
     const { easing, solids } = this;
-    for (let k = easing.length - 1; k >= 0; k--) {
-      const o = easing[k]!;
-      const out = o.state === State.Still && solids.of(o) ? solids.sunk(o) : null;
-      if (out) {
-        const by = Math.min(out.d, EASE * dt);
-        o.x += out.x * by;
-        o.z += out.z * by;
-        solids.add(o);
-        this.stage.moved(o);
+    if (easing.size === 0) return;
+    for (const [o, left] of easing) {
+      const out = left > 0 && o.state === State.Still && solids.of(o) ? solids.sunk(o) : null;
+      if (!out) {
+        easing.delete(o);
         continue;
       }
-      easing[k] = easing[easing.length - 1]!;
-      easing.pop();
+      easing.set(o, left - dt);
+      const by = Math.min(out.d, EASE * dt);
+      o.x += out.x * by;
+      o.z += out.z * by;
+      solids.add(o);
+      this.stage.moved(o);
     }
   }
 
@@ -499,8 +510,16 @@ export class World {
         chunk.objs.push(null);
         continue;
       }
+      const base = it.on ? (chunk.objs[i - 1] ?? null) : null;
+      if (it.on && !base) {
+        // The house is gone, and its sign fell with it.
+        chunk.objs.push(null);
+        continue;
+      }
       const sag = it.hung ? this.wires.sag(it) : null;
-      const o = this.spawn(sag?.arch ?? it.arch, it.x, it.z, it.yaw + (sag?.turn ?? 0), it.sx, it.sy, it.sz, it.tint, State.Still, it.fronts);
+      const o = this.spawn(sag?.arch ?? it.arch, it.x, it.z, it.yaw + (sag?.turn ?? 0), it.sx, it.sy, it.sz, it.tint, base ? State.Aloft : State.Still, it.fronts);
+      o.base = base;
+      if (base) base.top = o;
       o.riders = it.riders ?? 0;
       // A bird comes right after its post. Without the post it is on the water.
       if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {

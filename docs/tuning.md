@@ -126,19 +126,28 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | Benches, tables, queues and groups of the plan | `plan/folk.ts` |
 | Steps, falls and gestures | `render/gait.ts` |
 | Clothes, colours and hair | `render/wardrobe.ts`, with the shapes in `render/tailor.ts` |
+| Who drives where and in which season, colours, top speeds, what lies on the roof or in the back | `MIXES`, `weight()` and `MAKES` in `sim/fleet.ts` |
+| What is parked in drives, yards, at the beach and in front of the ferry | `PARKED` in `sim/fleet.ts` |
 | Braking of cars, and how long drivers wait before they creep | `BRAKE`, `PATIENCE` in `traffic.ts` |
 | How far things of the plan may be moved to a free place | `MOVES`, and the parts of trees and porches in `CROWNS` and `FRONTS`, in `plan/asunder.ts` |
 | How much room people need, how far ahead they see walls, and how quickly they step apart | `BODY`, `AHEAD`, `ELBOW`, `NUDGE` in `people.ts` |
+| When people who cannot get on squeeze through, go somewhere else and give up | `SQUEEZE`, `VAIN`, `TRIES` in `people.ts` |
 | What people walk through, and what is narrower at the ground than its box | `OPEN`, `FEET` in `solids.ts` |
-| How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` in `world.ts` |
+| How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` and `EASED` in `world.ts` |
 | What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
+| How gently vehicles change lanes, how slanted they get, and how much they lean | `COMFORT`, `SLANT`, `LEAN`, `MOST` in `steering.ts` |
+| How far the front wheels turn, and how many moves somebody needs at most to turn round | `LOCK`, `MOVES` in `steering.ts` |
+| Speed while turning round, distance to the hole there, and how far somebody backs up first | `SWING`, `RIM`, `BACK` in `traffic.ts` |
+| How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
+| How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
+| Speed of the machines on the fields, and in reverse | `PACE`, `REVERSE` in `animals.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 | Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |
 | How hard trains lean into curves | `SIDEWAYS`, `EASE` in `trains.ts` |
 | Large stations: lengths, distances between tracks | `RAMP`, `LOOP`, `TERMINAL` in `plan/yards.ts` |
 | What stands in front of a station | `SQUARE`, `ROWS` in `plan/forecourt.ts` |
 
-`npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough.
+`npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough. `TELL=1 npx vitest run tests/steering.test.ts --silent=false` prints how much each kind of vehicle slides, and in which situation.
 
 A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
 
@@ -351,7 +360,9 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | Width of beaches and quays | `BEACH`, `QUAY`, `SLOPE` in `land.ts` |
 | Steps of a mountain | `TERRACE` in `land.ts` |
 
-A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`.
+A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`. Vehicles have theirs in `render/models/cars.ts` and `lorries.ts`, and a line in `sim/fleet.ts`. What only some of them carry (a roof box, a ladder, a load of logs) is a kit inside the same model, see `Geo.kit()`: the last three bits of the colour say which one is shown, so it costs no draw call. `e2e/fleet.spec.ts` draws all of them side by side.
+
+Things tip over the edge, so no shape may be open from below. Boxes, cylinders and roofs get their underside by themselves, but only where it can be seen (`underside.ts`), and it is dark on everything that drives. A face made with `tri3` is seen from one side and needs a partner; `sheet` has two. `REPORT=1 npx vitest run tests/closed.test.ts` names what is open, and `PROPS=bus RADII=3 npx playwright test --project=shots e2e/props.spec.ts -g below` shows it on its back.
 
 Look at the result from above before judging it. `OVERVIEW=1 npx vitest run tests/overview.test.ts` draws large maps of many seeds into `shots/`. `SEEDS=1,2,3 npx vitest run tests/plan.test.ts tests/land.test.ts tests/tile.test.ts` checks more worlds than usual.
 

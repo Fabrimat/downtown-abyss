@@ -101,7 +101,7 @@ export function ride(line: Line, dir: number, s: number, off: number): [number, 
  * The same for those who ask many times in a step: writes the place and the direction instead of making a list of them.
  * With `round` one turns steadily over so many metres on both sides of a corner, and does not hop around the outside of it.
  */
-export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }, round = 0): void {
+export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }, round = 2): void {
   const p = line.pts;
   let left = dir > 0 ? s : line.length - s;
   for (let k = 2; k < p.length; k += 2) {
@@ -119,13 +119,15 @@ export function glide(line: Line, dir: number, s: number, off: number, out: { x:
     const uz = ez / d;
     let fx = ux;
     let fz = uz;
-    const reach = Math.min(round, d / 2);
+    let reach = Math.min(round, d / 2);
     const n = left < reach ? k - 4 : d - left < reach ? k : -1;
     if (n >= 0 && n + 3 < p.length) {
       const wx = p[n + 2]! - p[n]!;
       const wz = p[n + 3]! - p[n + 1]!;
       const w = Math.sqrt(wx * wx + wz * wz);
-      if (w > 0) {
+      // Less on a piece that is too short for all of it.
+      reach = Math.min(reach, w / 2);
+      if (w > 0 && Math.min(left, d - left) < reach) {
         // Half of each right at the corner.
         const t = (1 - Math.max(0, Math.min(left, d - left)) / reach) / 2;
         fx += (wx / w - ux) * t;

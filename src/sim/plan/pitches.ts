@@ -1,4 +1,5 @@
 /** A camp site: a barrier and a hut at the road, lanes with numbered pitches, and whatever a week outdoors needs. */
+import { paint } from '../fleet';
 import { Act } from '../folk';
 import type { Lot } from './fill';
 import { SURFACE } from './ground';
@@ -7,7 +8,6 @@ import { largest, type Plot } from './plot';
 const PAINT = [0x4aa38a, 0xe98a3c, 0x2f7fa8, 0xd9574a, 0xf0b23a, 0x8c6bb1] as const;
 const CLOTH = [0xe98a3c, 0x2f8f9d, 0xd9574a, 0x6f9f4a, 0xf0c04a] as const;
 const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x5b8e55] as const;
-const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0x6fae9a] as const;
 const GRAVEL = 0xcdbb94;
 const LAWN = 0x8fbe62;
 /** Metres between two lanes, half of the width of one, and along a lane from one pitch to the next. */
@@ -65,7 +65,7 @@ function pitch(p: Plot, a: number, b: number, side: number, n: number): void {
   const door = side;
   const home = 6.9;
   const park = (key: 'motorhome' | 'campervan' | 'caravan', half: number): void => {
-    const v = p.put(key, at(home), b - door * 1.4, -side, 0, rng.pick(PAINT));
+    const v = p.put(key, at(home), b - door * 1.4, -side, 0, key === 'caravan' ? paint(rng, key) : rng.pick(PAINT));
     if (!v) return;
     v.riders = rng.int(3);
     p.put('awning', at(home + 0.4), b - door * 1.4 + door * (half + 1.22), 0, door, cloth, 1, 0);
@@ -87,8 +87,8 @@ function pitch(p: Plot, a: number, b: number, side: number, n: number): void {
   if (roll < 0.42) park('motorhome', 1.2);
   else if (roll < 0.6) park('campervan', 1.05);
   else if (roll < 0.76) {
-    park('caravan', 1.15);
-    p.put('car', at(home - 1.5), b + door * 5.1, -side, 0, rng.pick(CARS), 1, 0);
+    park('caravan', 1.1);
+    p.put('car', at(home - 1.5), b + door * 5.1, -side, 0, paint(rng, 'car'), 1, 0);
   } else if (roll < 0.88) {
     const t = p.put('bigtent', at(home + 0.4), b - door * 1.4, -side, 0, cloth);
     if (t) t.riders = rng.int(3);

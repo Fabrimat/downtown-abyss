@@ -12,7 +12,7 @@ import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
-import { PARTS, RIDE_HEAD, rideUniforms } from './rides';
+import { RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
 
 /** The numbers of the porthole the way a shader writes them. */
@@ -336,7 +336,7 @@ flat varying float vUpright;
   vec3 lp = transformed * scl;
   // Horizontal metres along the wall, height in metres, and whether this is a wall at all.
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
-  vGlow = mod(aFx.y, ${PARTS}.);
+  vGlow = mod(aFx.y + .5, 8.) - .5;
   // Snow lies on whatever faced the sky when the model was made, also while it tips over.
   int part = int(aFx.x + .5);
   vSnow = min(1., aSee.w * .01) * (part == 4 ? smoothstep(0., .35, normal.y) * .8 : smoothstep(.3, .62, normal.y));
@@ -350,7 +350,8 @@ vSeed = 0.;
   vec3 base = color;
   vec3 tint = vec3(1.);
   #ifdef USE_INSTANCING_COLOR
-    tint = instanceColor.rgb;
+    // Above 2 the red also carries the number of a kit.
+    tint = vec3(mod(instanceColor.r, 2.), instanceColor.gb);
     vSeed = fract(dot(tint, vec3(7.31, 3.17, 5.73)) + length(instanceMatrix[0].xyz) * 13.7);
   #endif
   int part = int(aFx.x + .5);
@@ -400,7 +401,6 @@ ${CUT}
 vec3 glowOut = vec3(0.);
 if (leafGone()) discard;
 {
-  bool ink = false;
   bool gap = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < .5;
   float away = length(vWPos.xz - uHole.xy);
   if (cutShare() > sieve(gl_FragCoord.xy)) discard;
@@ -451,10 +451,6 @@ if (leafGone()) discard;
     float s = max(smoothstep(n * .8, n * .8 + .22, vSnow), smoothstep(.4, .75, vSnow) * .88);
     diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (.94 + .08 * n), s);
     glowOut *= 1. - s;
-  }
-  if (ink) {
-    diffuseColor.rgb = vec3(.022, .012, .05);
-    glowOut = vec3(0.);
   }
   // Baked-looking occlusion where things meet the ground.
   float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));

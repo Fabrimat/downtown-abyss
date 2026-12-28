@@ -17,7 +17,7 @@ const SPAN = 4;
 
 /** What nobody would recognise a place without. */
 const HEART: Readonly<Record<Civic, readonly ArchKey[]>> = {
-  power: ['turbinehall', 'coolingtower', 'pylon'],
+  power: ['turbinehall', 'coolingtower', 'powerpylon'],
   landfill: ['trashheap', 'compactor'],
   site: ['towercrane', 'shellhouse'],
   hospital: ['hospital', 'ambulance'],

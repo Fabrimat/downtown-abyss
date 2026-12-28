@@ -171,6 +171,12 @@ export const SHAPE_BODY = /* glsl */ `
 {
   vLeaf = 1.;
   vLocal = position;
+  #ifdef USE_INSTANCING_COLOR
+    // Roof boxes, ladders and loads: only on those that carry them. Their number comes on top of the red, see Pool.
+    // Higher numbers are parts of rides.
+    float kit = floor((aFx.y + .5) / 8.);
+    if (kit > 0. && kit < 8. && abs(kit - floor(instanceColor.r * .5)) > .5) transformed = vec3(0.);
+  #endif
   #ifdef USE_INSTANCING
     vLocal *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
     int part = int(aFx.x + .5);

@@ -4,10 +4,10 @@ import type { Geo } from '../geometry';
 
 type Key = Extract<
   ArchKey,
-  | 'turbinehall' | 'coolingtower' | 'pylon' | 'transformer' | 'windturbine' | 'solarpanel'
-  | 'trashheap' | 'compactor' | 'bintruck'
+  | 'turbinehall' | 'coolingtower' | 'powerpylon' |'transformer' | 'windturbine' | 'solarpanel'
+  | 'trashheap' | 'compactor'
   | 'towercrane' | 'scaffold' | 'shellhouse' | 'excavator' | 'sitehut' | 'sandpile' | 'bricks'
-  | 'hospital' | 'policestation' | 'firehouse' | 'school' | 'schoolbus'
+  | 'hospital' | 'policestation' | 'firehouse' | 'school'
   | 'cellblock' | 'prisonwall' | 'watchpost' | 'prisongate'
   | 'grandstand' | 'goal' | 'floodlight' | 'football' | 'scoreboard'
   | 'crypt' | 'grave' | 'ghost'
@@ -36,10 +36,6 @@ const PANES = 2;
 const LAMP = 3;
 const ALWAYS = 4;
 const T = 1;
-
-function wheels(g: Geo, w: number, axles: readonly number[], r = 0.45): void {
-  for (const z of axles) for (const s of [-1, 1]) g.roll(s * (w / 2 - 0.14), r, z, r, 0.3, 8, TYRE, 0, true);
-}
 
 /** A flat roof with a rim. */
 function top(g: Geo, x: number, y: number, z: number, w: number, d: number, hex = STONE): void {
@@ -73,7 +69,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     g.cyl(0, 17.5, 0, 4.7, 4.7, 0.4, 16, CONCRETE, 0, 0, false).cyl(0, 17.1, 0, 4.45, 4.45, 0.3, 16, 0x5b636e);
     for (let k = 0; k < 12; k++) g.box(Math.cos(k * 0.5236) * 6.35, 0, Math.sin(k * 0.5236) * 6.35, 0.6, 1.4, 0.6, DARK);
   },
-  pylon: (g) => {
+  powerpylon: (g) => {
     mast(g, 17, 1.9, 0.35, STEEL, 5);
     for (const [y, w] of [[10.4, 5.4], [13, 6.6], [15.6, 4.6]] as const) {
       g.box(0, y, 0, w, 0.22, 0.34, STEEL);
@@ -126,13 +122,6 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     }
     g.box(0, 0.8, -0.8, 1.5, 1.2, 2.6, WHITE, T).box(0, 0.8, 1.3, 1.3, 0.7, 1.6, WHITE, T).box(0, 2, 0, 1.4, 1.2, 1.4, GLASS, 0, LAMP).box(0, 3.1, 0, 1.6, 0.12, 1.6, WHITE, T);
     g.box(0, 0.35, 3, 2.9, 1.2, 0.18, WHITE, T).box(0, 1.55, 3, 2.9, 0.3, 0.08, IRON).box(0.5, 2, -1.7, 0.16, 0.9, 0.16, DARK).box(0, 3.22, 0, 0.24, 0.16, 0.24, 0xffa32e, 0, ALWAYS);
-  },
-  bintruck: (g) => {
-    g.box(0, 0.5, 2.5, 2.2, 2, 1.5, WHITE, T).box(0, 1.45, 3.22, 2, 0.8, 0.1, GLASS).box(0, 0.5, -0.7, 2.3, 2.5, 4.7, CREAM).box(0, 1.2, -0.7, 2.34, 0.5, 4.74, WHITE, T).box(0, 3, -0.7, 2.1, 0.12, 4.4, STEEL);
-    g.box(0, 0.6, -3.2, 2.2, 2.1, 0.6, IRON).box(0, 0.7, -3.52, 1.6, 0.9, 0.1, DARK);
-    for (const s of [-1, 1]) g.box(s * 0.75, 0.75, 3.27, 0.36, 0.22, 0.05, LIGHT, 0, LAMP).box(s * 1.17, 1.5, 2.6, 0.04, 0.7, 0.7, GLASS);
-    g.box(0, 2.5, 2.5, 0.8, 0.16, 0.3, 0xffa32e, 0, ALWAYS);
-    wheels(g, 2.36, [-2.2, -1.1, 2.3], 0.48);
   },
 
   towercrane: (g) => {
@@ -228,14 +217,6 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     // A pencil on the roof that nobody took down.
     g.roll(6.4, 8.3, 0.4, 0.32, 4.2, 6, YELLOW, 0, true).roll(4.1, 8.3, 0.4, 0.26, 0.5, 6, 0xf0c9a4, 0, true).roll(8.7, 8.3, 0.4, 0.34, 0.4, 6, 0xf2a7b8, 0, true);
     for (const [x, c] of [[-8, RED], [-6.4, YELLOW], [6.4, GREEN], [8, 0x3a7ca5]] as const) g.box(x, 0.9, 3.24, 0.9, 0.9, 0.06, c);
-  },
-  schoolbus: (g) => {
-    g.box(0, 0.5, -0.4, 2.3, 2.2, 7, WHITE, T).box(0, 0.5, 3.55, 2, 1.1, 1.2, WHITE, T).box(0, 2.7, -0.4, 2.1, 0.16, 6.8, CREAM).box(0, 1.65, 3.13, 1.9, 0.8, 0.08, GLASS).box(0, 1.3, -0.4, 2.34, 0.1, 7.04, DARK);
-    for (const s of [-1, 1]) {
-      for (let k = 0; k < 5; k++) g.box(s * 1.16, 1.6, -3.1 + k * 1.3, 0.04, 0.7, 1, GLASS, 0, LAMP);
-      g.box(s * 0.7, 0.8, 4.17, 0.34, 0.24, 0.05, LIGHT, 0, LAMP);
-    }
-    wheels(g, 2.35, [-2.5, 2.9], 0.46);
   },
 
   cellblock: (g) => {

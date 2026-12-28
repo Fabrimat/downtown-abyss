@@ -64,6 +64,8 @@ export interface Block {
   fair?: Site;
   /** The launch site in it, see launch.ts. */
   pad?: Site;
+  /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
+  figure?: boolean;
 }
 
 export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';

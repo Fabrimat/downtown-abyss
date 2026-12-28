@@ -2,6 +2,7 @@ import { clamp, damp } from '../core/math';
 import type { ArchKey } from '../sim/archetypes';
 import type { Boat } from '../sim/boats';
 import type { Body } from '../sim/bodies';
+import { GROWLS } from '../sim/fleet';
 import type { Game } from '../sim/game';
 import { AID, Act, HOLD } from '../sim/folk';
 import type { Walker } from '../sim/people';
@@ -127,7 +128,8 @@ export class Ears {
   /** A driver leans on the horn. */
   honk(game: Game, x: number, z: number): void {
     const who = game.traffic.cars.find((c) => c.active && c.obj.x === x && c.obj.z === z);
-    this.to.play(who?.obj.arch.key === 'foodtruck' ? 'toot' : 'horn', Ears.where(game, x, z));
+    const key = who?.obj.arch.key;
+    this.to.play(key === 'foodtruck' || key === 'icevan' || key === 'classic' ? 'toot' : 'horn', Ears.where(game, x, z));
   }
 
   update(dt: number, game: Game): void {
@@ -187,7 +189,7 @@ export class Ears {
         // Heard from further away than an engine, but it does not drown everything else.
         const loop = key === 'engine' ? 'siren-low' : 'siren-high';
         near[loop] = Math.max(near[loop] ?? 0, strength(at.far * 0.9));
-      } else if (key === 'bus' || key === 'truck' || key === 'engine') near.engine = Math.max(near.engine ?? 0, strength(at.far));
+      } else if (GROWLS.has(key)) near.engine = Math.max(near.engine ?? 0, strength(at.far));
       if (before) {
         // Drivers in this city brake hard all the time. Only the worst of it squeals.
         before.rest -= dt;

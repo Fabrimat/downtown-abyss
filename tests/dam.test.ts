@@ -1,5 +1,6 @@
 /** The dam: a gorge that fits, a wall that closes it, a way in from the road, and everything in its place. */
 import { describe, expect, test } from 'vitest';
+import { PARKED } from '../src/sim/fleet';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { BED, FLOOR, FOOT, HEAD, REALM, RIM, frameOf, spotOf, type Dam } from '../src/sim/plan/dam';
 import { room } from '../src/sim/plan/drives';
@@ -124,7 +125,7 @@ describe('the dam', () => {
       expect(count('powerhouse'), name(f)).toBe(1);
       expect(count('sirenmast'), name(f)).toBe(4);
       expect(count('spyglass'), name(f)).toBeGreaterThan(2);
-      expect(count('car') + count('sedan'), name(f)).toBeGreaterThan(3);
+      expect(Object.keys(PARKED.visit).reduce((n, key) => n + count(key), 0), name(f)).toBeGreaterThan(3);
       expect(count('steeple'), name(f)).toBe(f.q.steeple ? 1 : 0);
     }
     expect(all.filter((f) => f.q.steeple).length).toBeGreaterThan(all.length / 2);

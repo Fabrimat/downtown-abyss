@@ -7,10 +7,13 @@
  */
 import { Vector4 } from 'three';
 import { CABINS, HANG, HUB, RIM } from '../sim/plan/funfair';
+import { MOVES } from './underside';
 
-/** Which part a vertex belongs to. It shares its byte with the kind of glow, which needs the lower three bits. */
+/**
+ * Which part a vertex belongs to. It shares its byte with the kind of glow, which needs the lower three bits, and
+ * with the kits of vehicles: seven of them come first, see `KIT` in geometry.ts. So there is room for 23 parts.
+ */
 export const PART = { wheel: 1, cabins: 2, loose: 3, dangling: 4, table: 5, ship: 6, lift: 7 } as const;
-export const PARTS = 8;
 
 /** How high the axle of the ship is. */
 export const PIVOT = 7.8;
@@ -24,11 +27,11 @@ export const rideUniforms = {
 
 const f = (n: number): string => (Number.isInteger(n) ? `${n}.` : String(n));
 
-/** Vertex shader, before main. Needs `aFx`. `p` is a place in the model, `n` a direction there. */
+/** Vertex shader, before main. Needs `aFx`. `p` is a place in the model, `n` a direction there. What does not move has a part below 1. */
 export const RIDE_HEAD = /* glsl */ `
 uniform vec4 uRide;
 uniform float uRoll;
-int ridePart(){ return int(floor(aFx.y / ${f(PARTS)} + .001)); }
+int ridePart(){ return int(floor((aFx.y + .5) / 8.)) - ${MOVES}; }
 vec2 rideTurn(vec2 v, float a){ return vec2(cos(a) * v.x - sin(a) * v.y, sin(a) * v.x + cos(a) * v.y); }
 vec3 rideNormal(vec3 n){
   int part = ridePart();

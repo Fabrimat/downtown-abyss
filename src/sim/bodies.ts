@@ -9,6 +9,7 @@
  */
 import { clamp, damp, smoothstep } from '../core/math';
 import type { Gap, Gaps } from './gaps';
+import { saddled } from './saddles';
 import { NEAR, Wall, measure } from './solids';
 import { Obj, State, type World } from './world';
 
@@ -63,6 +64,8 @@ const PUSH = 7;
 const ROLL = 0.08;
 /** Seconds of rolling before the ground starts to hold a stone back. */
 const ROLL_TIME = 5;
+/** Metres per second towards the street for what falls off a roof. */
+const TIP = 1.8;
 
 export class Bodies {
   readonly list: Body[] = [];
@@ -82,8 +85,8 @@ export class Bodies {
     return n;
   }
 
-  /** Hands an object over to the solver. Returns null when all bodies are busy. */
-  add(o: Obj, vx = 0, vz = 0): Body | null {
+  /** Hands an object over to the solver, for the hole or for another opening. Returns null when all bodies are busy. */
+  add(o: Obj, vx = 0, vz = 0, home: Gap | null = null): Body | null {
     let b: Body | null = null;
     for (const c of this.list) {
       if (!c.active) {
@@ -113,9 +116,28 @@ export class Bodies {
     b.age = 0;
     b.caught = -1;
     b.eaten = false;
-    b.home = null;
+    b.home = home;
     b.tow = b.deep = 0;
+    if (o.top) this.topple(o.top, o, vx, vz, home);
     return b;
+  }
+
+  /** The house goes, and what stood on its roof tips over the edge above the door. */
+  private topple(o: Obj, base: Obj, vx: number, vz: number, home: Gap | null): void {
+    const fx = 2 * (base.qx * base.qz + base.qw * base.qy);
+    const fz = 1 - 2 * (base.qx * base.qx + base.qy * base.qy);
+    const b = this.add(o, vx + fx * TIP, vz + fz * TIP, home);
+    if (b) {
+      b.wx = fz * TIP * 0.5;
+      b.wz = -fx * TIP * 0.5;
+      return;
+    }
+    // No room in the solver: it stands where the house was, for the next bite.
+    o.base = base.top = null;
+    o.state = State.Still;
+    o.y = 0;
+    this.world.solids.add(o);
+    this.world.stage.moved(o);
   }
 
   /** Is anything on its way down through this opening? */
@@ -162,7 +184,7 @@ export class Bodies {
       // Whatever stood upright settles onto the slope, or into the shaft, as it falls over.
       b.obj.lean = Math.min(1, b.obj.lean + dt * 1.8);
       for (let k = 0; k < sub; k++) this.integrate(b, dt / sub, hole, b.home ? 1 : bite);
-      this.finish(b, hole);
+      this.finish(b, hole, b.home ? 1 : bite);
       if (b.active && b.caught < 0 && !b.eaten) this.collide(b, dt, hole, b.home ? 1 : bite);
     }
   }
@@ -391,10 +413,13 @@ export class Bodies {
     let left = PUSH * dt;
     const big = box.hw + box.hd > NEAR;
     for (let k = 0; k < (big ? 5 : 1); k++) {
-      const [f, s] = k === 0 ? [0, 0] : [k & 1 ? box.hd : -box.hd, k & 2 ? box.hw : -box.hw];
+      const f = k === 0 ? 0 : k & 1 ? box.hd : -box.hd;
+      const s = k === 0 ? 0 : k & 2 ? box.hw : -box.hw;
       for (const w of solids.at(box.x + box.fx * f + box.fz * s, box.z + box.fz * f - box.fx * s)) {
         // It flies over it. And only the hole pulls out a stake.
         if (o.y > w.o.arch.h * w.o.sy || w.o.arch.key === 'stake') continue;
+        // Out of a heap of bicycles every one can be pulled.
+        if (saddled(o.arch.key) && saddled(w.o.arch.key)) continue;
         const out = solids.out(box, w);
         if (out.d <= 0.03) continue;
         // The lighter one gives way.
@@ -422,7 +447,7 @@ export class Bodies {
     if (b.deep > 0) this.world.stage.moved(o);
   }
 
-  private finish(b: Body, hole: HoleShape): void {
+  private finish(b: Body, hole: HoleShape, bite: number): void {
     const o = b.obj;
     // Back from centre of mass to base centre.
     o.x = b.px - 2 * (o.qx * o.qy - o.qw * o.qz) * b.hy;
@@ -440,7 +465,8 @@ export class Bodies {
     if (!b.eaten && b.age > 0.6) {
       const dist = Math.hypot(b.px - hole.x, b.pz - hole.z);
       const still = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.25 && b.wx * b.wx + b.wy * b.wy + b.wz * b.wz < 0.1;
-      const far = dist > hole.r + o.reach + 1.5;
+      // What the hole cannot have comes to rest right beside it. Or it would creep on there for ever, with a queue behind it.
+      const far = dist > hole.r + o.reach + (o.need > hole.r * bite && b.tow <= 0 ? 0 : 1.5);
       if (far && (still || b.age > 8) && (b.deep < 0.06 || b.age > 14)) {
         b.active = false;
         o.y = Math.max(o.y, -0.05);

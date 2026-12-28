@@ -106,6 +106,8 @@ export const LAUNCH: Record<Key, (g: Geo) => void> = {
     for (let k = 0; k < way.length - 1; k++) g.limb(0, way[k]![0], way[k]![1], 0, way[k + 1]![0], way[k + 1]![1], 0.26, WHITE, 0.26, T);
     for (const z of [-3.6, 1.6]) for (const s of [-1, 1]) g.limb(s * 0.5, 0, z, 0, 0.9, z, 0.09, STEEL, 0.09);
     for (const z of [-5.4, 5.5]) g.box(0, z < 0 ? 0 : 1, z, 0.7, 0.7, 0.5, YELLOW);
+    // A joint at every bend, where two pieces of the hose would show their open ends.
+    for (const [y, z] of way.slice(1, -1)) g.box(0, y - 0.3, z, 0.62, 0.6, 0.42, STEEL);
   },
   // Large, red, and with a cover that is always open.
   launchbutton: (g) => {

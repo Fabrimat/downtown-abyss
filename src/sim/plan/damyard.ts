@@ -3,6 +3,7 @@
  * foot of the wall, and the wall with everything that holds it up. The place itself is in dam.ts.
  */
 import { ARCH, type ArchKey } from '../archetypes';
+import { parked } from '../fleet';
 import { Act } from '../folk';
 import { FLOOR, FOOT, HEAD, HOUSE, REALM, RIM, THICK, WAY, gorge, ledge, partsOf, spotOf, type Dam } from './dam';
 import type { Item, Lot } from './fill';
@@ -15,7 +16,6 @@ const LINE = 0xf3efe2;
 const PAVING = 0xd2cabb;
 const GRAVEL = 0xcdbb94;
 const CONCRETE = [0xc9c5ba, 0xbfbab0] as const;
-const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a] as const;
 const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
 const HIVIS = [0xf08a2c, 0xf4d35e] as const;
 const STONES = [0xa9a49a, 0x98938a, 0xb9b4aa] as const;
@@ -57,7 +57,10 @@ export function layDam(l: Lot, q: Dam): void {
     p.pad(-RIM + 1, -WAY / 2 - 1, b - BAY / 2, b + BAY / 2, SURFACE.asphalt, ASPHALT);
     for (let a = -RIM + 1.4; a < -WAY / 2 - 0.9; a += 3) {
       p.pad(a - 0.06, a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
-      if (a + 3 < -WAY / 2 - 0.9 && rng.chance(0.62)) p.put(rng.pick(['car', 'sedan'] as const), a + 1.5, b, 0, rng.chance(0.7) ? look : -look, rng.pick(CARS));
+      if (a + 3 < -WAY / 2 - 0.9 && rng.chance(0.62)) {
+        const [key, tint] = parked(rng, 'visit');
+        p.put(key, a + 1.5, b, 0, rng.chance(0.7) ? look : -look, tint);
+      }
     }
   }
   p.put('cabin', 18, 6, 0, 1, 0xb98a5e);
@@ -114,7 +117,7 @@ export function layDam(l: Lot, q: Dam): void {
     it.folk = { role: 'builder', act: t ? Act.Talk : Act.Point, day: true };
     l.boxes.pop();
   }
-  if (house - 15 > FOOT) put('van', 5.4, house - 13, 1, 0, 0xf0b23a);
+  if (house - 15 > FOOT) put('van', 5.4, house - 13, 1, 0, 0xf0b038);
   // What has rolled down over the years, and what grows where it is damp.
   for (let d = HEAD + 14; d < q.deep - 7; d += 4.6) {
     for (const s of [-1, 1]) {

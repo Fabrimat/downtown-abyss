@@ -3,6 +3,7 @@
  * the rides around it. The place itself is in funfair.ts.
  */
 import { ARCH, type ArchKey } from '../archetypes';
+import { parked } from '../fleet';
 import { Act } from '../folk';
 import type { Item, Lot } from './fill';
 import { ABOARD, COASTER, DEEP, FUSE, HALF, STOP, WAY, WHEEL, WHEELS, home, posts, siteOf, type Fair } from './funfair';
@@ -17,7 +18,6 @@ const TURF = 0x86bd5c;
 const RED = 0xd9483b;
 const TEAL = 0x3f8f9d;
 const YELLOW = 0xf0b63c;
-const PAINT = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a] as const;
 const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
 const STALLS = [RED, TEAL, YELLOW, 0x6a4c93] as const;
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
@@ -57,7 +57,10 @@ export function layFair(l: Lot, q: Fair): void {
       p.pad(Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), b - BAY / 2, b + BAY / 2, SURFACE.asphalt, ASPHALT);
       for (let a = a0 + 0.3; a < a1; a += 3) {
         p.pad(s * a - 0.06, s * a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
-        if (a + 3 < a1 && rng.chance(0.5)) p.put(rng.pick(['car', 'sedan', 'car', 'van'] as const), s * (a + 1.5), b, 0, rng.chance(0.7) ? look : -look, rng.pick(PAINT));
+        if (a + 3 < a1 && rng.chance(0.5)) {
+          const [key, tint] = parked(rng, 'visit');
+          p.put(key, s * (a + 1.5), b, 0, rng.chance(0.7) ? look : -look, tint);
+        }
       }
     }
   }

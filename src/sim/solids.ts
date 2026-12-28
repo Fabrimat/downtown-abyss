@@ -32,7 +32,7 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
 };
 const LOW = [0.6, 0.45] as const;
 /** People walk through these, over them or up onto them. */
-const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan']);
+const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan']);
 
 /** So low and small that people step over it and cars drive over it. */
 export const trifle = (a: Archetype): boolean => a.h < 0.45 && a.w * a.d < 0.4;
@@ -58,23 +58,32 @@ export class Wall implements Box {
 function lay(o: Obj, w: Wall): void {
   const { qx, qy, qz, qw } = o;
   // Where its left, its top and its front point to.
-  const a = [1 - 2 * (qy * qy + qz * qz), 2 * (qx * qz - qw * qy)] as const;
-  const b = [2 * (qx * qy - qw * qz), 2 * (qy * qz + qw * qx)] as const;
-  const c = [2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy)] as const;
-  const [sw, sh, sd] = [o.arch.w * o.sx, o.arch.h * o.sy, o.arch.d * o.sz];
+  const ax = 1 - 2 * (qy * qy + qz * qz);
+  const az = 2 * (qx * qz - qw * qy);
+  const bx = 2 * (qx * qy - qw * qz);
+  const bz = 2 * (qy * qz + qw * qx);
+  const cx = 2 * (qx * qz + qw * qy);
+  const cz = 1 - 2 * (qx * qx + qy * qy);
+  const sw = o.arch.w * o.sx;
+  const sh = o.arch.h * o.sy;
+  const sd = o.arch.d * o.sz;
   // Along the longest of them.
-  const [la, lb, lc] = [Math.hypot(a[0], a[1]) * sw, Math.hypot(b[0], b[1]) * sh, Math.hypot(c[0], c[1]) * sd];
-  const long = lb >= la && lb >= lc ? b : la >= lc ? a : c;
-  const l = Math.hypot(long[0], long[1]) || 1;
-  w.fx = long[0] / l;
-  w.fz = long[1] / l;
-  const on = (v: readonly [number, number], s: number): number => Math.abs(v[0] * w.fx + v[1] * w.fz) * s;
-  const by = (v: readonly [number, number], s: number): number => Math.abs(v[0] * w.fz - v[1] * w.fx) * s;
-  w.hd = (on(a, sw) + on(b, sh) + on(c, sd)) / 2;
-  w.hw = (by(a, sw) + by(b, sh) + by(c, sd)) / 2;
+  const la = Math.hypot(ax, az) * sw;
+  const lb = Math.hypot(bx, bz) * sh;
+  const lc = Math.hypot(cx, cz) * sd;
+  const top = lb >= la && lb >= lc;
+  const x = top ? bx : la >= lc ? ax : cx;
+  const z = top ? bz : la >= lc ? az : cz;
+  const l = Math.hypot(x, z) || 1;
+  const fx = x / l;
+  const fz = z / l;
+  w.fx = fx;
+  w.fz = fz;
+  w.hd = (Math.abs(ax * fx + az * fz) * sw + Math.abs(bx * fx + bz * fz) * sh + Math.abs(cx * fx + cz * fz) * sd) / 2;
+  w.hw = (Math.abs(ax * fz - az * fx) * sw + Math.abs(bx * fz - bz * fx) * sh + Math.abs(cx * fz - cz * fx) * sd) / 2;
   // Its place is the middle of its foot.
-  w.x = o.x + (b[0] * sh) / 2;
-  w.z = o.z + (b[1] * sh) / 2;
+  w.x = o.x + (bx * sh) / 2;
+  w.z = o.z + (bz * sh) / 2;
 }
 
 const standing = (o: Obj): boolean => 1 - 2 * (o.qx * o.qx + o.qz * o.qz) > 0.8;
@@ -101,27 +110,40 @@ export function measure(o: Obj, w: Wall): Wall {
 
 const NONE: readonly Wall[] = [];
 
+/** The way out of a wall: the direction, and how many metres. */
+export interface Exit {
+  x: number;
+  z: number;
+  d: number;
+}
+
 export class Solids {
   private readonly cells = new Map<number, Wall[]>();
   private readonly walls = new Map<Obj, Wall>();
 
-  /** Something has come to stand or lie here. */
+  /** Something has come to stand or lie here, or has moved a little. */
   add(o: Obj): void {
-    if (this.walls.has(o)) this.remove(o);
     const { arch } = o;
-    if (OPEN.has(arch.key) || AFLOAT.has(arch.key) || trifle(arch)) return;
     // Birds on their posts, and cargo in the air. What lies on its side has its foot in the air as well.
-    if (o.y > 1 && standing(o)) return;
-    const w = measure(o, new Wall(o));
+    if (OPEN.has(arch.key) || AFLOAT.has(arch.key) || trifle(arch) || (o.y > 1 && standing(o))) return this.remove(o);
+    const old = this.walls.get(o);
+    const w = measure(o, old ?? new Wall(o));
     const rx = Math.abs(w.fx) * w.hd + Math.abs(w.fz) * w.hw + NEAR;
     const rz = Math.abs(w.fz) * w.hd + Math.abs(w.fx) * w.hw + NEAR;
-    w.i0 = Math.floor((w.x - rx) / CELL);
-    w.i1 = Math.floor((w.x + rx) / CELL);
-    w.j0 = Math.floor((w.z - rz) / CELL);
-    w.j1 = Math.floor((w.z + rz) / CELL);
-    this.walls.set(o, w);
-    for (let i = w.i0; i <= w.i1; i++) {
-      for (let j = w.j0; j <= w.j1; j++) {
+    const i0 = Math.floor((w.x - rx) / CELL);
+    const i1 = Math.floor((w.x + rx) / CELL);
+    const j0 = Math.floor((w.z - rz) / CELL);
+    const j1 = Math.floor((w.z + rz) / CELL);
+    if (old) {
+      if (i0 === w.i0 && i1 === w.i1 && j0 === w.j0 && j1 === w.j1) return;
+      this.strike(w);
+    } else this.walls.set(o, w);
+    w.i0 = i0;
+    w.i1 = i1;
+    w.j0 = j0;
+    w.j1 = j1;
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
         const key = cellOf(i, j);
         const cell = this.cells.get(key);
         if (cell) cell.push(w);
@@ -135,6 +157,11 @@ export class Solids {
     const w = this.walls.get(o);
     if (!w) return;
     this.walls.delete(o);
+    this.strike(w);
+  }
+
+  /** Crosses it out in every cell. */
+  private strike(w: Wall): void {
     for (let i = w.i0; i <= w.i1; i++) {
       for (let j = w.j0; j <= w.j1; j++) {
         const key = cellOf(i, j);
@@ -179,27 +206,37 @@ export class Solids {
   }
 
   private readonly own = new Wall(null as unknown as Obj);
+  private readonly worst: Exit = { x: 0, z: 0, d: 0 };
+  private readonly exit: Exit = { x: 0, z: 0, d: 0 };
 
-  /** The deepest wall that something is in, and the way out of it. Only what is not much lighter counts. Null when it is free. */
-  sunk(o: Obj): { x: number; z: number; d: number } | null {
+  /**
+   * The deepest wall that something is in, and the way out of it. Only what is not much lighter counts. Null when
+   * it is free. The answer is only good until the next question.
+   */
+  sunk(o: Obj): Readonly<Exit> | null {
     const box = measure(o, this.own);
-    const big = box.hw + box.hd > NEAR;
-    let worst: { x: number; z: number; d: number } | null = null;
-    for (let k = 0; k < (big ? 5 : 1); k++) {
-      const [f, s] = k === 0 ? [0, 0] : [k & 1 ? box.hd : -box.hd, k & 2 ? box.hw : -box.hw];
+    const { worst } = this;
+    worst.d = 0;
+    for (let k = 0; k < (box.hw + box.hd > NEAR ? 5 : 1); k++) {
+      const f = k === 0 ? 0 : k & 1 ? box.hd : -box.hd;
+      const s = k === 0 ? 0 : k & 2 ? box.hw : -box.hw;
       for (const w of this.at(box.x + box.fx * f + box.fz * s, box.z + box.fz * f - box.fx * s)) {
         if (w.o === o || w.o.need < o.need * 0.6) continue;
         const out = this.out(box, w);
-        if (out.d > 0.03 && (!worst || out.d > worst.d)) worst = out;
+        if (out.d <= 0.03 || out.d <= worst.d) continue;
+        worst.x = out.x;
+        worst.z = out.z;
+        worst.d = out.d;
       }
     }
-    return worst;
+    return worst.d > 0 ? worst : null;
   }
 
-  /** The way out for something that is inside a wall: the direction, and how far. Zero when it is not. */
-  out(box: Box, w: Wall): { x: number; z: number; d: number } {
-    const d = depth(box, w);
-    if (d <= 0) return { x: 0, z: 0, d: 0 };
+  /** The way out for something that is inside a wall. Zero metres when it is not. Good until the next question. */
+  out(box: Box, w: Wall): Readonly<Exit> {
+    const { exit } = this;
+    exit.x = exit.z = exit.d = 0;
+    if (depth(box, w) <= 0) return exit;
     // Of the four sides of the wall the closest one.
     const dx = box.x - w.x;
     const dz = box.z - w.z;
@@ -211,9 +248,15 @@ export class Solids {
     const side = w.hw + box.hd * n + box.hw * c - Math.abs(s);
     if (front < side) {
       const by = f < 0 ? -1 : 1;
-      return { x: w.fx * by, z: w.fz * by, d: front };
+      exit.x = w.fx * by;
+      exit.z = w.fz * by;
+      exit.d = front;
+    } else {
+      const by = s < 0 ? -1 : 1;
+      exit.x = w.fz * by;
+      exit.z = -w.fx * by;
+      exit.d = side;
     }
-    const by = s < 0 ? -1 : 1;
-    return { x: w.fz * by, z: -w.fx * by, d: side };
+    return exit;
   }
 }

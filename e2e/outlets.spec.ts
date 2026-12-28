@@ -20,12 +20,14 @@ const PORTRAIT = { width: 412, height: 915 };
 const LANDSCAPE = { width: 1280, height: 720 };
 const KITCHEN: ReadonlySet<string> = new Set(KITCHENS);
 
-let all: Item[] | null = null;
-function items(): Item[] {
-  if (all) return all;
-  const plan = new Plan(SEED);
+const cities = new Map<number, Item[]>();
+function items(seed: number): Item[] {
+  const known = cities.get(seed);
+  if (known) return known;
+  const plan = new Plan(seed);
   const cutter = new Cutter(plan, new Land(plan));
-  all = [];
+  const all: Item[] = [];
+  cities.set(seed, all);
   for (let i = -20; i < 20; i++) {
     for (let j = -20; j < 20; j++) {
       const tile = cutter.cut(i, j);
@@ -37,8 +39,8 @@ function items(): Item[] {
 }
 
 /** In front of the one of its kind that looks at the camera and has the most company. */
-function before(key: string, company: (k: string) => boolean, back: number): [number, number] {
-  const list = items();
+function before(seed: number, key: string, company: (k: string) => boolean, back: number): [number, number] {
+  const list = items(seed);
   const mine = list.filter((it) => (key === 'kitchen' ? KITCHEN.has(it.arch.key) : it.arch.key === key));
   let best = mine[0]!;
   let score = -Infinity;
@@ -59,6 +61,8 @@ interface Shot {
   size?: typeof PORTRAIT;
   time?: number;
   season?: string;
+  /** Another city, if this one has none. */
+  seed?: number;
 }
 
 const SHOTS: Shot[] = [
@@ -76,16 +80,22 @@ const SHOTS: Shot[] = [
   { name: 'kiosk', key: 'kiosk', back: 5, mass: 20 },
   { name: 'icekiosk', key: 'icekiosk', back: 5, mass: 20 },
   { name: 'flowerkiosk', key: 'flowerkiosk', back: 5, mass: 20 },
+  { name: 'sign-burger', key: 'burgersign', back: 8, time: 103 },
+  { name: 'sign-cone', key: 'conesign', back: 8 },
+  { name: 'sign-doughnut', key: 'doughnutsign', seed: 3, back: 8, time: 103 },
+  { name: 'sign-pizza', key: 'pizzasign', seed: 3, back: 9, time: 103 },
+  { name: 'pylon', key: 'pylon', back: 7, time: 103 },
 ];
 
 for (const s of SHOTS) {
   test(s.name, async ({ page }) => {
+    const seed = s.seed ?? SEED;
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     await page.setViewportSize(s.size ?? PORTRAIT);
-    const [x, z] = before(s.key, s.company ?? (() => false), s.back ?? 8);
-    await page.goto(`./?debug&nosw&fixed=high&seed=${SEED}&season=${s.season ?? 'summer'}&mass=${s.mass ?? 60}&at=${x.toFixed(1)},${z.toFixed(1)}&lang=en`);
+    const [x, z] = before(seed, s.key, s.company ?? (() => false), s.back ?? 8);
+    await page.goto(`./?debug&nosw&fixed=high&seed=${seed}&season=${s.season ?? 'summer'}&mass=${s.mass ?? 60}&at=${x.toFixed(1)},${z.toFixed(1)}&lang=en`);
     await page.waitForFunction(() => 'abyss' in window);
     await page.locator('.title .primary').click();
     await expect.poll(() => page.evaluate(() => (window as unknown as { abyss: Hook }).abyss.mode)).toBe('play');

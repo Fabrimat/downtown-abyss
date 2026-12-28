@@ -149,7 +149,7 @@ export interface Walk {
 
 export interface Seen {
   walk: string;
-  /** Share of the walk with more than half of the hole hidden. */
+  /** Share of the walk with more than half of the hole hidden, except right below a house. */
   hole: number;
   /** Share of the ground around the hole that is hidden, over the whole walk. */
   ring: number;
@@ -309,7 +309,9 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
       q.copy(eye).lerp(target.set(x, lift, z), k);
       if (world.land.surface(q.x, q.z) > q.y) land = true;
     }
-    if (hs < ha / 2 || land) out.hole++;
+    // Some of these walks lead right through a house. Below it the foot of its walls stays, and the hole is only covered by that.
+    const under = things.some((t) => t.o.arch.solid && covers(t, x, z));
+    if (!under && (hs < ha / 2 || land)) out.hole++;
     const [as, aa] = ground(r + RING[0], 8);
     const [bs, ba] = ground(r + RING[1], 12, 0.5);
     const hidden = aa + ba ? 1 - (as + bs) / (aa + ba) : 0;

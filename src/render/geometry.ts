@@ -4,25 +4,33 @@
  */
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
-import { ARCH, type ArchKey } from '../sim/archetypes';
+import { AFLOAT, ARCH, type ArchKey, type Category } from '../sim/archetypes';
 import { CAMPING } from './models/camping';
+import { CARS } from './models/cars';
 import { CIVIC } from './models/civic';
 import { CYCLES } from './models/cycles';
 import { DAM } from './models/dam';
+import { FIGURES } from './models/figures';
 import { FOOD } from './models/food';
 import { FUNFAIR } from './models/funfair';
 import { LAUNCH } from './models/launch';
+import { LORRIES } from './models/lorries';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
 import { SHORE } from './models/shore';
 import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
-import { PARTS } from './rides';
+import { MOVES, visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
 export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
+/**
+ * The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it.
+ * There are seven kits. From `MOVES` on they are the parts of rides, which `RIDE_HEAD` in rides.ts reads.
+ */
+export const KIT = 8;
 
 /** Tint amounts: 0 fixed colour, 1 multiplied by the instance colour, 2 skin tone, for the crews of boats. */
 const T = 1;
@@ -52,13 +60,21 @@ const LIGHT = 0xffe9b0;
 
 const tmp = new Color();
 
-/** Vertices in the order branches, all year round, leaves: see `CityStage.season`. */
+/** Vertices in the order branches, all year round, leaves: see `CityStage.season`. `kits`: has parts that not all of them carry. */
 export interface Parts {
   cold: number;
   leaves: number;
+  kits: boolean;
 }
 
+/** The dirt under everything that drives. */
+const GRIME = 0x24272f;
+
 export class Geo {
+  /** Dark below, whatever its colour. For vehicles. */
+  grimy = false;
+  private readonly feet: Foot[] = [];
+  private readonly solids: Solid[] = [];
   private readonly pos: number[] = [];
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
@@ -84,9 +100,23 @@ export class Geo {
       this.pos.push(p[0]!, p[1]!, p[2]!);
       this.nor.push(nx, ny, nz);
       this.col.push(tmp.r * shade, tmp.g * shade, tmp.b * shade);
-      this.fx.push(tint, glow);
+      this.fx.push(tint, glow + KIT * this.extra);
     }
   }
+
+  private extra = 0;
+
+  /**
+   * What follows is only there on vehicles that carry this kit, 1 to 7, see `paint` in sim/fleet.ts. 0 goes back
+   * to what all of them have. So a roof box is a few corners more in a model that is drawn anyway, not a model of its own.
+   */
+  kit(n: number): this {
+    this.extra = n;
+    this.kits ||= n > 0;
+    return this;
+  }
+
+  private kits = false;
 
   private face(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint: number, glow: number, shade = 1): void {
     this.tri(a, b, c, hex, tint, glow, shade);
@@ -114,9 +144,43 @@ export class Geo {
     this.face(p[1], p[0], p[4], p[5], hex, tint, glow);
     this.face(p[2], p[1], p[5], p[6], hex, tint, glow);
     this.face(p[0], p[3], p[7], p[4], hex, tint, glow);
-    // Undersides show when things tip over.
-    if (y < 0.4) this.face(p[0], p[1], p[2], p[3], hex, tint, 0, 0.6);
+    this.solids.push({ kit: this.extra, x, z, y0: y, y1: y + h, low: [a, c], high: [A, C] });
+    return this.stands([p[0], p[1], p[2], p[3]], hex, tint);
+  }
+
+  /** Remembers the outline that a shape stands on, for `close`. */
+  private stands(ring: Foot['ring'], hex: number, tint: number): this {
+    this.feet.push({ kit: this.extra, ring, hex, tint, after: this.pos.length / 3 });
     return this;
+  }
+
+  /** Gives everything an underside that can be seen from below. Branches, the rest and leaves stay together. */
+  private close(): void {
+    const feet = visible(this.feet.splice(0), this.solids.splice(0));
+    const old = { pos: this.pos.splice(0), nor: this.nor.splice(0), col: this.col.splice(0), fx: this.fx.splice(0) };
+    const all = old.pos.length / 3;
+    const { cold, leaves } = this;
+    const copy = (to: number[], from: readonly number[], size: number, i: number, end: number): void => {
+      for (let k = i * size; k < end * size; k++) to.push(from[k]!);
+    };
+    const part = (i: number, end: number): number => {
+      copy(this.pos, old.pos, 3, i, end);
+      copy(this.nor, old.nor, 3, i, end);
+      copy(this.col, old.col, 3, i, end);
+      copy(this.fx, old.fx, 2, i, end);
+      for (const { kit, ring, hex, tint, after } of feet) {
+        if (after <= i || after > end) continue;
+        this.extra = kit;
+        for (let k = 1; k + 1 < ring.length; k++) this.tri(ring[0]!, ring[k]!, ring[k + 1]!, this.grimy ? GRIME : hex, this.grimy ? 0 : tint, 0, this.grimy ? 1 : 0.6);
+      }
+      return this.pos.length / 3;
+    };
+    const last = Math.min(leaves, all);
+    this.cold = part(0, cold);
+    const rest = part(cold, last);
+    if (leaves < Infinity) this.leaves = rest;
+    part(last, all);
+    this.extra = 0;
   }
 
   /** Upright cylinder or cone. */
@@ -132,7 +196,11 @@ export class Geo {
       else this.tri(p1, p0, q0, hex, tint, glow);
       if (cap && r1 > 0.001) this.tri([x, y + h, z], q1, q0, hex, tint, 0);
     }
-    return this;
+    if (r0 < 0.001) return this;
+    // A square that fits into the circle.
+    const inner = (r: number): [number, number] => [r * 0.7 * Math.cos(Math.PI / n), r * 0.7 * Math.cos(Math.PI / n)];
+    this.solids.push({ kit: this.extra, x, z, y0: y, y1: y + h, low: inner(r0), high: inner(r1) });
+    return this.stands(Array.from({ length: n }, (_, k) => [x + Math.cos((k / n) * TAU) * r0, y, z + Math.sin((k / n) * TAU) * r0]), hex, tint);
   }
 
   /** Bare branch with three sides from one point to another. One of them faces up and catches the snow. */
@@ -216,7 +284,7 @@ export class Geo {
     this.face([x + a, y, z - c], [x - a, y, z - c], [x - r, y + h, z], [x + r, y + h, z], hex, tint, 0, 0.92);
     this.tri([x + a, y, z + c], [x + a, y, z - c], [x + r, y + h, z], gable, gableTint, 0);
     this.tri([x - a, y, z - c], [x - a, y, z + c], [x - r, y + h, z], gable, gableTint, 0);
-    return this;
+    return this.stands([[x - a, y, z - c], [x + a, y, z - c], [x + a, y, z + c], [x - a, y, z + c]], gable, gableTint);
   }
 
   /** Pitched roof with the ridge along z. */
@@ -227,13 +295,15 @@ export class Geo {
     this.face([x - a, y, z - c], [x - a, y, z + c], [x, y + h, z + c], [x, y + h, z - c], hex, 0, 0, 0.92);
     this.tri([x - a, y, z + c], [x + a, y, z + c], [x, y + h, z + c], hex, 0, 0);
     this.tri([x + a, y, z - c], [x - a, y, z - c], [x, y + h, z - c], hex, 0, 0);
-    return this;
+    return this.stands([[x - a, y, z - c], [x + a, y, z - c], [x + a, y, z + c], [x - a, y, z + c]], hex, 0);
   }
 
   /** The steep lower part of a barn roof on one side, from (y0, z0) up to (y1, z1). */
   roofside(side: number, w: number, y0: number, z0: number, y1: number, z1: number, hex: number): this {
     const a = (w / 2) * side;
     this.face([-a, y0, z0 * side], [a, y0, z0 * side], [a, y1, z1 * side], [-a, y1, z1 * side], hex, 0, 0, side > 0 ? 1 : 0.92);
+    // Its eaves stand out.
+    this.face([a, y0, z0 * side], [-a, y0, z0 * side], [-a, y1, z1 * side], [a, y1, z1 * side], hex, 0, 0, 0.6);
     return this;
   }
 
@@ -283,14 +353,17 @@ export class Geo {
 
   /** Whatever `draw` adds moves on its own, see rides.ts. */
   moving(part: number, draw: () => void): this {
-    const from = this.fx.length;
+    const before = this.extra;
+    this.extra = MOVES + part;
     draw();
-    for (let i = from + 1; i < this.fx.length; i += 2) this.fx[i]! += part * PARTS;
+    this.extra = before;
     return this;
   }
 
   /** Lays everything on its front: what was `middle` metres up is in the middle then, and what was in the middle is `up` metres up. */
   laid(middle: number, up: number): this {
+    // What was its underside faces to one side from now on.
+    this.close();
     for (let i = 0; i < this.pos.length; i += 3) {
       const [y, z] = [this.pos[i + 1]!, this.pos[i + 2]!];
       this.pos[i + 1] = up - z;
@@ -322,8 +395,9 @@ export class Geo {
   }
 
   build(): BufferGeometry {
+    this.close();
     const g = new BufferGeometry();
-    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3) } satisfies Parts;
+    g.userData = { cold: this.cold, leaves: Math.min(this.leaves, this.pos.length / 3), kits: this.kits } satisfies Parts;
     g.setAttribute('position', new BufferAttribute(new Float32Array(this.pos), 3));
     const n = new Int8Array(this.nor.length);
     for (let i = 0; i < n.length; i++) n[i] = Math.round(this.nor[i]! * 127);
@@ -376,9 +450,12 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...PORT,
   ...SHORE,
   ...RAIL,
+  ...CARS,
+  ...LORRIES,
   ...CYCLES,
   ...TRAMS,
   ...FOOD,
+  ...FIGURES,
   ...RETAIL,
   ...CAMPING,
   ...VILLAGES,
@@ -401,7 +478,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   churn: (g) => void g.cyl(0, 0, 0, 0.21, 0.21, 0.46, 7, WHITE, T, 0, false).cyl(0, 0.46, 0, 0.21, 0.12, 0.12, 7, WHITE, T, 0, false).cyl(0, 0.58, 0, 0.15, 0.15, 0.1, 7, STEEL),
   beehive: (g) => {
     for (const x of [-0.28, 0.28]) g.box(x, 0, 0, 0.1, 0.3, 0.6, WOOD);
-    g.box(0, 0.28, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.64, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.98, 0, 0.8, 0.12, 0.78, 0x9aa3ad).box(0, 0.32, 0.36, 0.4, 0.07, 0.04, DARK);
+    g.box(0, 0.28, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.62, 0, 0.74, 0.34, 0.7, WHITE, T).box(0, 0.96, 0, 0.8, 0.12, 0.78, 0x9aa3ad).box(0, 0.32, 0.36, 0.4, 0.07, 0.04, DARK);
   },
   tent: (g) => {
     g.roof(0, 0, 0, 3.0, 1.55, 2.6, WHITE, T, WHITE, T).box(0, 1.5, 0, 3.0, 0.08, 0.08, WOOD);
@@ -669,26 +746,11 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.limb(0.36, 1.2, 0, 1.0, 1.55, 0.1, 0.045, 0x6b4a34).limb(-0.36, 1.2, 0, -0.95, 1.42, 0.2, 0.045, 0x6b4a34);
   },
 
-  car: (g) => {
-    g.box(0, 0.32, 0, 1.85, 0.55, 4.0, WHITE, T, 0, 0.96).box(0, 0.86, -0.3, 1.62, 0.6, 2.4, GLASS, 0, 0, 0.82, 0.76).box(0, 1.42, -0.32, 1.32, 0.07, 1.78, WHITE, T);
-    wheels(g, 1.85, 1.25, 0.34);
-    g.box(-0.6, 0.55, 2.0, 0.34, 0.16, 0.04, LIGHT, 0, GLOW.lamp).box(0.6, 0.55, 2.0, 0.34, 0.16, 0.04, LIGHT, 0, GLOW.lamp).box(-0.6, 0.6, -2.0, 0.34, 0.14, 0.04, 0xe23b30, 0, GLOW.lamp).box(0.6, 0.6, -2.0, 0.34, 0.14, 0.04, 0xe23b30, 0, GLOW.lamp);
-  },
-  sedan: (g) => {
-    g.box(0, 0.32, 0, 1.9, 0.52, 4.6, WHITE, T, 0, 0.96).box(0, 0.83, -0.15, 1.64, 0.55, 2.5, GLASS, 0, 0, 0.82, 0.66).box(0, 1.35, -0.15, 1.34, 0.07, 1.6, WHITE, T);
-    wheels(g, 1.9, 1.45, 0.34);
-    g.box(-0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0, 0.6, -2.3, 1.5, 0.1, 0.04, 0xe23b30, 0, GLOW.lamp);
-  },
   taxi: (g) => {
     g.box(0, 0.32, 0, 1.9, 0.55, 4.6, WHITE, T, 0, 0.96).box(0, 0.86, -0.15, 1.64, 0.55, 2.6, GLASS, 0, 0, 0.84, 0.7).box(0, 1.38, -0.15, 1.38, 0.07, 1.75, WHITE, T).box(0, 1.45, -0.15, 0.7, 0.22, 0.26, LIGHT, 0, GLOW.always);
     g.box(0, 0.58, 0, 1.93, 0.14, 3.2, 0x2b2f3a);
     wheels(g, 1.9, 1.45, 0.34);
     g.box(-0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp).box(0.62, 0.52, 2.3, 0.36, 0.15, 0.04, LIGHT, 0, GLOW.lamp);
-  },
-  van: (g) => {
-    g.box(0, 0.38, -0.5, 2.05, 1.95, 4.0, WHITE, T).box(0, 0.38, 2.0, 2.05, 0.85, 1.1, WHITE, T).box(0, 1.23, 1.85, 1.95, 1.0, 0.9, GLASS, 0, 0, 0.92, 0.35);
-    wheels(g, 2.1, 1.6, 0.4);
-    g.box(-0.7, 0.75, 2.56, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp).box(0.7, 0.75, 2.56, 0.34, 0.18, 0.04, LIGHT, 0, GLOW.lamp);
   },
   truck: (g) => {
     g.box(0, 0.5, -1.0, 2.4, 0.2, 5.3, DARK).box(0, 0.75, -1.05, 2.5, 2.4, 5.2, 0xf0ece0).box(0, 0.45, 2.7, 2.4, 2.0, 1.8, WHITE, T).box(0, 1.5, 3.5, 2.2, 0.75, 0.24, GLASS).box(0, 1.5, -1.05, 2.55, 0.5, 5.25, WHITE, T);
@@ -1034,8 +1096,11 @@ export function carrier(g: Geo, y: number): Geo {
   return g.box(0, y - 1.0, 5.3, 0.5, 0.3, 0.2, 0xffd23f, 0, GLOW.always);
 }
 
+const GRIMY: ReadonlySet<Category> = new Set<Category>(['vehicles', 'rail', 'civic']);
+
 export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles: number; veil: Veil } {
   const g = new Geo();
+  g.grimy = GRIMY.has(ARCH[key].cat) && !AFLOAT.has(key);
   MODELS[key](g);
   const geometry = g.build();
   const position = geometry.getAttribute('position') as BufferAttribute;

@@ -131,8 +131,10 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 const MAX_PUFFS = 220;
 /** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
 const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
-  pizzeria: [3, 8, -2.6, 0.42],
-  bakery: [3.2, 7.1, -2.6, 0.38],
+  pizzeria: [3, 6.9, -2.6, 0.42],
+  bakery: [3.2, 6.7, -2.6, 0.38],
+  noodlebar: [-2.2, 6.1, -2, 0.26],
+  kebabhouse: [-2, 6.5, -1.9, 0.22],
   trattoria: [-3.8, 8.2, -2.4, 0.36],
   fishgrill: [4, 6.6, -2.6, 0.38],
   brewery: [-5, 11.6, -3, 0.5],
@@ -1048,7 +1050,7 @@ export class View {
 
   private steam = 0;
 
-  /** Doors, and what blinks and steams after a crash. */
+  /** Doors, white lights in reverse, and what blinks and steams after a crash. */
   private vehicles(g: Game, dt: number): void {
     const mat = this.vehicleMesh.instanceMatrix.array as Float32Array;
     const col = this.vehicleMesh.instanceColor!.array as Float32Array;
@@ -1057,15 +1059,13 @@ export class View {
     const puff = this.steam > 0.22;
     if (puff) this.steam = 0;
     const blink = g.time % 0.8 < 0.4;
-    for (const c of g.traffic.cars) {
-      if (!c.active || (c.doors <= 0 && c.crash <= 0 && !c.duty)) continue;
-      const o = c.obj;
+    const beside = (o: Obj): ((u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number) => void) => {
       const yaw = 2 * Math.atan2(o.qy, o.qw);
       const sin = Math.sin(yaw);
       const cos = Math.cos(yaw);
       const y = this.ground(o.x, o.z);
-      /** A box beside the vehicle: `u` to its left, `f` to the front. */
-      const box = (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
+      /** Boxes beside a vehicle: `u` to its left, `f` to the front. */
+      return (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
         if (n >= DOORS) return;
         const i = n * 16;
         mat.fill(0, i, i + 16);
@@ -1083,6 +1083,17 @@ export class View {
         col[n * 3 + 2] = blue;
         n++;
       };
+    };
+    const reversing = (o: Obj): void => {
+      const box = beside(o);
+      const side = (o.arch.w / 2) * o.sx - 0.3;
+      for (const u of [-side, side]) box(u, (-o.arch.d / 2) * o.sz, 0.8, 0.3, 0.2, 0.12, 1, 1, 1);
+    };
+    for (const c of g.traffic.cars) {
+      if (!c.active || (c.doors <= 0 && c.crash <= 0 && !c.duty && c.gear > 0)) continue;
+      const o = c.obj;
+      const box = beside(o);
+      if (c.gear < 0) reversing(o);
       const half = o.arch.w / 2;
       if (c.doors > 0) {
         for (const at of BUS_DOORS) {
@@ -1102,9 +1113,10 @@ export class View {
       }
       if (c.crash > 0) {
         if (blink) for (const u of [-half + 0.2, half - 0.2]) for (const f of [-c.len / 2, c.len / 2]) box(u, f, 0.75, 0.34, 0.22, 0.12, 1, 0.55, 0.05);
-        if (puff && !this.reducedMotion) this.puff(o.x + sin * c.len * 0.4, 1.2, o.z + cos * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
+        if (puff && !this.reducedMotion) this.puff(o.x + Math.sin(c.yaw) * c.len * 0.4, 1.2, o.z + Math.cos(c.yaw) * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
       }
     }
+    for (const o of g.animals.backing) reversing(o);
     this.vehicleMesh.count = n;
     this.vehicleMesh.visible = n > 0;
     if (n === 0) return;
@@ -1600,7 +1612,7 @@ export class View {
       for (let i = cx - 1; i <= cx + 1; i++) {
         for (let j = cz - 1; j <= cz + 1; j++) {
           const c = game.world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
-          if (c) for (const o of c.objs) if (o) consider(o);
+          if (c) for (const o of c.objs) if (o && !o.base) consider(o);
         }
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);

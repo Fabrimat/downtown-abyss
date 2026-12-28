@@ -9,8 +9,8 @@ import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { SPILL } from '../src/sim/aftermath';
 import { craftScale } from '../src/sim/airlift';
-import { DISH } from '../src/sim/eateries';
 import { Box, cover, sunk } from '../src/sim/boxes';
+import { DISH } from '../src/sim/eateries';
 import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
@@ -203,6 +203,8 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
         };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        // On their way down the stairs of a station, or into its hall.
+        const down = new Set(game.people.list.filter((w) => w.active && w.under).map((w) => w.obj));
         game.update(DT, ix, iz);
         if (game.choice) game.choose(game.choice[0]!);
         if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
@@ -237,6 +239,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
           return false;
         };
+        const inHall =(x: number, z: number): boolean => [...game.world.chunks.values()].some((c) => c.objs.some((o) => o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && Math.hypot(o.x - x, o.z - z) < 12));
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
         for (const o of added) {
           // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
@@ -247,7 +250,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         for (const k of removed) {
           // Down the hole, or too small to be drawn at all.
           if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
-          if (k.cat === 'people' && (hatched(k.x, k.z) || indoors(k.x, k.z))) continue;
+          if (k.cat === 'people' && ((down.has(k.o) && inHall(k.x, k.z)) || hatched(k.x, k.z) || indoors(k.x, k.z))) continue;
           if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
         }
         for (const c of ground) if (lens.seesBox(c.cx * CH, c.cz * CH, (c.cx + 1) * CH, (c.cz + 1) * CH, game.world.land.low(c.cx, c.cz), game.world.land.high(c.cx, c.cz))) fail('ground changed', 'chunk', (c.cx + 0.5) * CH, (c.cz + 0.5) * CH);
