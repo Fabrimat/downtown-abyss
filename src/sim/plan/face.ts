@@ -124,6 +124,8 @@ export class FaceBuilder {
   private wharf = -1;
   private readonly docks = new Set<number>();
   private end: Line | null = null;
+  /** Where the siding of the terminal ends, and on which side of it the containers stand. */
+  private goods: { buffers: Node; side: -1 | 1 } | null = null;
   /** Roads that end where a ferry lands. */
   private readonly quays = new Set<Line>();
   /** Lines made here. */
@@ -183,6 +185,7 @@ export class FaceBuilder {
       yield;
       this.gates();
       yield* this.reserve();
+      this.yard();
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
   }
@@ -388,8 +391,7 @@ export class FaceBuilder {
     if (!last || deep < siding || !this.end || !(last.b.lines.includes(this.end) || last.b === this.end.a || last.b === this.end.b)) return void this.failed.push(`siding: ${this.net.why}`);
     if (!this.shorten(last, last.b, BUFFERS)) this.failed.push('siding buffers');
     for (const l of made) l.open = false;
-    // Its last part is a goods yard, with the containers on the side of the quay.
-    if (!this.lay(last, last.length - GOODS, GOODS, 'goods', 1, oz * ix - ox * iz > 0 ? 1 : -1)) this.failed.push('goods yard');
+    this.goods = { buffers: last.b, side: oz * ix - ox * iz > 0 ? 1 : -1 };
     // All of it belongs to the terminal, and no street divides it.
     for (const v of [siding - 60, siding + 40]) {
       const [x, z] = at(quay * 0.6, v);
@@ -398,6 +400,14 @@ export class FaceBuilder {
       this.area.set(b.id, 'harbour');
       this.docks.add(b.id);
     }
+  }
+
+  /** The last part of the siding is a goods yard. It is laid after everything else, so that nothing else gets another number because of it. */
+  private yard(): void {
+    if (!this.goods) return;
+    const { buffers, side } = this.goods;
+    const l = buffers.lines.find((q) => q.kind === 'rail')!;
+    if (!this.lay(l, l.length - GOODS, GOODS, 'goods', 1, side)) this.failed.push('goods yard');
   }
 
   /** Divides the land behind the shore, `s` metres along the quay that begins at `e`, up to the road behind it. */

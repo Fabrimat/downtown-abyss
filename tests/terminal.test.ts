@@ -75,6 +75,8 @@ test('a terminal has its quay, its road and a goods yard on its siding', { timeo
             continue;
           }
           if (f.net.lines.filter((k) => k.layout?.goods).length !== 1) say('more than one goods yard');
+          // What is built on a block, and which stations there are, follows from these numbers.
+          if ([...f.net.lines, ...f.net.blocks].some((k) => k.id > siding.id)) say('the goods yard moves the numbers of others');
           if (y.end !== (siding.b.lines.some((k) => k !== siding && k.kind === 'rail') ? -1 : 1)) say('the buffers stand at the wrong end');
           if (stations(plan, f).some(([k]) => k === siding)) say('people wait in the goods yard');
           for (let s = 0; s <= siding.length; s += 20) {

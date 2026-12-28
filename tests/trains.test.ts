@@ -346,10 +346,11 @@ test('short goods trains turn off to the goods yard, and nobody else', () => {
   const bad: string[] = [];
   let chosen = 0;
   let closed = 0;
-  for (const seed of SEEDS) {
+  // In the last cities some yards hang on a railway that leads nowhere else already from the site before.
+  for (const seed of [...SEEDS, 84, 163]) {
     const world = city(seed);
     const { plan } = world;
-    for (const yard of goodsYards(world).slice(0, 3)) {
+    for (const yard of goodsYards(world).slice(0, SEEDS.includes(seed) ? 3 : Infinity)) {
       const trains = quiet(world, seed);
       // Back along the siding to where it leaves the other railways.
       let line = yard;

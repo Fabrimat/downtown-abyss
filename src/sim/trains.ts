@@ -301,11 +301,12 @@ export class Trains {
     const all = ways(line, node);
     if (all.length < 2 || this.stuck(node)) return all[0] ?? null;
     let best: Line | null = null;
-    let score = -1;
+    let score = -Infinity;
     for (const l of all) {
       // Long trains cannot turn back at buffers, and nobody gets on or off in a goods yard.
       const to = this.leads(node, l);
-      const likes = to === 'on' ? 1 : t.cars.length > SHORT ? 0 : to === 'end' ? 1 : t.kind === 'freight' ? 2 : 0;
+      const short = t.cars.length <= SHORT;
+      const likes = to === 'yard' ? (short && t.kind === 'freight' ? 2 : -1) : to === 'on' || short ? 1 : 0;
       const v = hash01(t.serial, node.id % 16384, l.id % 16384, 731) + likes;
       if (v > score) {
         score = v;
@@ -329,7 +330,10 @@ export class Trains {
     const wide = Math.abs(u) > Math.abs(v);
     if (h.yard === (wide ? (u > 0 ? 0 : 2) : v > 0 ? 1 : 3)) return 'yard';
     const [a, b] = wide ? [i + Math.sign(u), j] : [i, j + Math.sign(v)];
-    return macro.hub(a, b).count < 2 ? 'end' : 'on';
+    const next = macro.hub(a, b);
+    // The yard may be all that comes after the next site.
+    if (next.count === 2 && next.yard >= 0) return 'yard';
+    return next.count < 2 ? 'end' : 'on';
   }
 
   /** Where the path is at a distance: x, z and direction, on the right hand track. */
@@ -410,8 +414,8 @@ export class Trains {
   private bound(t: Train): boolean {
     let { line } = t.path.at(-1)!;
     let node = this.end(t.path.at(-1)!);
-    // From the junction to the yard it is less than this.
-    for (let d = 0; d < 600; d += line.length) {
+    // Two sites are less than this apart, and the yard may lie behind the next one.
+    for (let d = 0; d < 2200; d += line.length) {
       if (line.layout?.end) return line.layout.goods;
       this.world.plan.around(node.x - 1, node.z - 1, node.x + 1, node.z + 1);
       if (ways(line, node).length !== 1) return false;
