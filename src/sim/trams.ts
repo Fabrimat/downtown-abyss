@@ -164,6 +164,8 @@ export class Tram {
   blocked = 0;
   held = 0;
   stranded = 0;
+  /** Seconds in front of a junction with something on the track behind it. */
+  barred = 0;
   /** Has lost a part of itself: rolls to a stop and stays there. */
   broken = false;
   /** Knows the wires as they were at this version. */
@@ -197,6 +199,9 @@ export class Trams {
   private readonly a = new Box();
   private readonly b = new Box();
   private readonly claims: Box[] = [];
+  /** What `room` has found on the track, and the direction from there to the kerb. */
+  private litter: Obj | null = null;
+  private kerb: readonly [number, number] = [0, 0];
 
   constructor(
     private readonly world: World,
@@ -416,7 +421,7 @@ export class Trams {
     t.coaches = [];
     t.halt = null;
     t.dwell = t.zone = t.wired = -1;
-    t.off = t.exit = t.resting = t.blocked = t.held = t.stranded = 0;
+    t.off = t.exit = t.resting = t.blocked = t.held = t.stranded = t.barred = 0;
     t.broken = false;
   }
 
@@ -545,7 +550,7 @@ export class Trams {
       t.v = Math.max(0, Math.min(t.v - HARD * 0.6 * dt, Math.sqrt(2 * HARD * things)));
       if (t.v <= 0) return this.wreck(t);
     } else {
-      const want = Math.min(t.make.cruise, this.curves(t), this.stops(t, dt, env), this.junctions(t, env), this.end(t, dt), this.power(t, dt));
+      const want = Math.min(t.make.cruise, this.curves(t), this.stops(t, dt, env), this.junctions(t, dt, env, things),this.end(t, dt), this.power(t, dt));
       // For what nobody could know before, as hard as it goes.
       const people = Math.sqrt(2 * HARD * 0.75 * this.pedestrians(t, dt));
       const sudden = Math.min(t.held > CROWD ? Math.max(people, 1) : people, Math.sqrt(2 * HARD * 0.75 * things));
@@ -589,7 +594,11 @@ export class Trams {
   // Junctions
 
   /** Lights, and everything else that has to be right before it drives in. Returns the speed that allows to stop in time. */
-  private junctions(t: Tram, env: TrafficEnv): number {
+  private junctions(t: Tram, dt: number, env: TrafficEnv, things: number): number {
+    // Every claim is made anew in each step. Only one that comes right after another one was promised to it together with that.
+    t.path.forEach((p, k) => {
+      p.claimed &&= k > 1 && t.path[k - 2]!.bound && tight(t, t.path[k - 1]!);
+    });
     for (let k = 0; k < t.path.length; k++) {
       const p = t.path[k]!;
       const d = p.from + LINE - t.at;
@@ -600,11 +609,12 @@ export class Trams {
         p.bound = true;
         continue;
       }
-      // One that comes right after another one was promised to it together with that. Everywhere else the light counts.
-      const promised = p.claimed && k > 1 && t.path[k - 2]!.bound && tight(t, t.path[k - 1]!);
-      p.claimed = promised || this.wants(t, k, env);
-      const after = t.path[k + 2];
-      if (!p.claimed && after && !after.bound) after.claimed = false;
+      // It cannot get there: people are at its doors, something is in front of it, or there is no power.
+      if (t.v < 0.1 && !p.claimed && (t.dwell >= 0 || things < Math.min(d, 1) || this.cut(t) < d)) return this.brake(d);
+      this.litter = null;
+      p.claimed ||= this.wants(t, k, env);
+      if (p.claimed) t.barred = 0;
+      else if (this.litter && t.v < 0.1 && (t.barred += dt) > PATIENCE) this.sweep(t, this.litter);
       if (!p.claimed || this.occupied(p)) return this.brake(d);
       if (d < (t.v * t.v) / (2 * SOFT * 1.4) + 0.3) p.bound = true;
     }
@@ -626,7 +636,8 @@ export class Trams {
     // All of it has to fit behind the junction, and there has to be power.
     const next = t.path[k + 1];
     if (!next || p.cuts.length > 0 || (next.cuts[0] ?? Infinity) < t.len + 1) return false;
-    if (!this.apart(t, p) || !this.room(t, next)) return false;
+    if (p.ways.some((b) => Math.hypot(env.x - b.x, env.z - b.z) < env.r + b.hw)) return false;
+    if (!this.apart(t, p) || !this.room(t, next, env)) return false;
     if (next.ends && next.line.length - next.ends.far - APART - next.lead < t.len && !this.take(t, zoneOf(next.line, next.ends))) return false;
     const after = t.path[k + 2];
     if (after && !after.bound && tight(t, next)) {
@@ -650,7 +661,7 @@ export class Trams {
   }
 
   /** Is there room for all of it at the beginning of this road? */
-  private room(t: Tram, next: Piece): boolean {
+  private room(t: Tram, next: Piece, env: TrafficEnv): boolean {
     const { line, dir, lead } = next;
     for (const o of this.list) {
       if (o === t || !o.active) continue;
@@ -660,6 +671,12 @@ export class Trams {
     const { a, b } = this;
     glide(line, dir, lead + t.len / 2, trackAt(line), b);
     const [x, z] = [b.x, b.z];
+    if (Math.hypot(env.x - x, env.z - z) < t.len + env.r) {
+      for (let s = 0; s < t.len + APART; s += 2) {
+        glide(line, dir, lead + s, trackAt(line), b);
+        if (Math.hypot(env.x - b.x, env.z - b.z) < env.r + 1.4) return false;
+      }
+    }
     for (const o of this.world.strays) {
       if (o.need < 1 || o.arch.cat === 'people' || Math.abs(o.x - x) > t.len + 8 || Math.abs(o.z - z) > t.len + 8) continue;
       cover(o, a);
@@ -667,10 +684,21 @@ export class Trams {
       b.hd = 1.2;
       for (let s = 0; s < t.len; s += 2) {
         glide(line, dir, lead + s, trackAt(line), b);
-        if (depth(a, b) > 0) return false;
+        if (depth(a, b) <= 0) continue;
+        this.litter = o;
+        this.kerb = [-b.fz, b.fx];
+        return false;
       }
     }
     return true;
+  }
+
+  /** What lies on the track behind the junction does not go away by itself. Out of sight it is taken away, else pushed to the kerb. */
+  private sweep(t: Tram, o: Obj): void {
+    t.barred = 0;
+    if (this.world.hidden(o.x, o.z, o.reach, 6)) return this.world.destroy(o);
+    const by = Math.min(12, 2 + Math.sqrt(18 * (3 + o.reach * 0.3)));
+    this.shove(o, this.kerb[0] * by, this.kerb[1] * by);
   }
 
   /** Is anybody still in there who cannot get out of the way? */
@@ -682,19 +710,21 @@ export class Trams {
 
   private take(t: Tram, zone: number): boolean {
     if (t.zone === zone) return true;
-    if (this.list.some((o) => o !== t && o.active && o.zone === zone)) return false;
+    if (this.list.some((o) => o !== t && o.active && (o.zone === zone || this.leaves(o, zone)))) return false;
     t.zone = zone;
     return true;
   }
 
-  /** Gives back the end of a line that it has left. */
+  /** Is a part of it still on the switch at this end of a line? */
+  private leaves(t: Tram, zone: number): boolean {
+    return t.path.some((p) => p.back !== null && zoneOf(p.line, p.back) === zone && p.lead + t.tail - p.from < p.back.far);
+  }
+
+  /** Gives back the end of a line that it has left, or that it cannot drive to yet: another one may already be on that road. */
   private release(t: Tram): void {
-    if (t.zone < 0) return;
-    for (const p of t.path) {
-      if (p.ends && zoneOf(p.line, p.ends) === t.zone) return;
-      if (p.back && zoneOf(p.line, p.back) === t.zone && p.lead + t.tail - p.from < p.back.far) return;
-    }
-    t.zone = -1;
+    if (t.zone < 0 || this.leaves(t, t.zone)) return;
+    const k = t.path.findIndex((p) => p.ends && zoneOf(p.line, p.ends) === t.zone);
+    if (k < 0 || t.path.some((p, n) => n < k && p.node && !p.bound)) t.zone = -1;
   }
 
   private end(t: Tram, dt: number): number {
@@ -752,7 +782,11 @@ export class Trams {
     if (stop === Infinity) return stop;
     for (let k = t.path.length - 1; k >= 0; k--) {
       const p = t.path[k]!;
-      if (p.node && !p.bound && p.from + LINE < stop && p.from + p.length + t.len > stop) stop = p.from + LINE;
+      const out = p.from + p.length + t.len;
+      if (!p.node || out <= stop) continue;
+      // Too late to stay out of it: then it rolls right through, without power.
+      if (p.bound && t.at < out) stop = out + 0.5;
+      else if (!p.bound && p.from + LINE < stop) stop = p.from + LINE;
     }
     return stop;
   }

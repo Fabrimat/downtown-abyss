@@ -965,6 +965,7 @@ export class Trains {
     for (const o of this.world.strays) if (o.need > 0.8) gap = Math.min(gap, this.meet(o.x, o.z, 2.6) - PITCH / 2 - o.reach - 1);
     if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3);
     for (const o of this.list) if (o !== t && o.active) for (const c of o.cars) gap = Math.min(gap, this.meet(c.x, c.z, 1.6) - PITCH - 2);
+    for (const o of this.trams?.list ?? []) for (const c of o.coaches) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.box.hd + 1.7) - PITCH / 2 - 3);
     return gap;
   }
 

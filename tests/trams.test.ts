@@ -328,7 +328,24 @@ describe('without a wire', () => {
     expect(inside(t)).toBe(false);
   });
 
-  test('where there is another way they take it', { timeout: 120_000 }, () => {
+  test.each([1, 4])('one that is %i m in when the next road goes dead does not stay in the junction', { timeout: 120_000 }, (into) => {
+    const { g, line } = quiet(place);
+    const t = g.trams.launch(line, 1, easing(line, true) + 21)!;
+    drive(g, 60, () => {
+      const p = t.path.find((q) => q.node)!;
+      return p.bound && t.at > p.from + 2 + into;
+    });
+    const k = t.path.findIndex((p) => p.node);
+    const { node } = t.path[k]!;
+    const next = t.path[k + 1]!.line;
+    for (let m = mast(g, next, 0.5); m; m = mast(g, next, 0.5)) g.world.destroy(m);
+    drive(g, 45);
+    expect(t.v).toBe(0);
+    expect(inside(t)).toBe(false);
+    expect(g.trams.ways(node!).length).toBe(0);
+  });
+
+  test('where there is another way they take it',{ timeout: 120_000 }, () => {
     const fork = closest(23, (l, g) => l.length > 60 && g.world.cutter.junction(l.b).arms.filter((a) => railed(a.line)).length > 2)!;
     const { g, line } = quiet(fork);
     const t = g.trams.launch(line, 1, easing(line, true) + 21)!;
@@ -420,7 +437,41 @@ test('a tram waits in front of closed barriers,and goes over the railway when th
   expect(t.path[0]!.line).not.toBe(line);
 });
 
-test('a tram stops in front of the hole',{ timeout: 120_000 }, () => {
+test('a tram that has to stop on its way to a junction does not keep others out of it', { timeout: 120_000 }, () => {
+  const { g, line } = quiet([12, 2, 23, 8].map((seed) => closest(seed, (l) => l.length > 85)).find((p) => p !== null)!);
+  const t = g.trams.launch(line, 1, easing(line, true) + 21)!;
+  const p = t.path.find((q) => q.node)!;
+  drive(g, 60, () => p.claimed && !p.bound);
+  expect(g.trams.ways(p.node!).length).toBeGreaterThan(0);
+  const [x, z, dx, dz] = along(line.pts, line.length - easing(line, false) - 4);
+  g.hole.x = x - dz * trackAt(line);
+  g.hole.z = z + dx * trackAt(line);
+  drive(g, 15);
+  expect(t.v).toBe(0);
+  expect(g.trams.ways(p.node!).length).toBe(0);
+});
+
+test('what is left of a tram behind a junction does not stop the line for good', { timeout: 120_000 }, () => {
+  const { g, line } = quiet(closest(12, (l, h) => l.length > 60 && h.world.cutter.junction(l.b).arms.filter((a) => railed(a.line)).length === 2)!);
+  const t = g.trams.launch(line, 1, easing(line, true) + 21)!;
+  const next = t.path[2]!;
+  const s = next.dir > 0 ? next.lead + 8 : next.line.length - next.lead - 8;
+  const [x, z, dx, dz] = along(next.line.pts, s);
+  const side = trackAt(next.line) * next.dir;
+  const wreck = g.world.spawn(ARCH.tramcab, x - dz * side, z + dx * side, Math.atan2(dx, dz), 1, 1, 1, 0xffffff, State.Still);
+  g.world.abandon(wreck);
+  // Nobody else is there to push it away.
+  Object.assign(g.traffic, { update: () => undefined });
+  let past = false;
+  for (let k = 0; k < 110 / DT && !past; k++) {
+    g.hunger = 90;
+    g.update(DT, 0, 0);
+    past = t.path[0]!.line !== line && !t.path[0]!.node;
+  }
+  expect(past).toBe(true);
+});
+
+test('a tram stops in front of the hole', { timeout: 120_000 }, () => {
   const { g, line } = quiet(closest(17, (l) => l.length > 60)!);
   const t = g.trams.launch(line, 1, easing(line, true) + 21)!;
   const [x, z, dx, dz] = along(line.pts, line.length - easing(line, false) - 3);
