@@ -89,6 +89,8 @@ export class Visit {
   /** Who stands beside the car while it fills up, and who that was when they got out. */
   driver: Walker | null = null;
   who = 0;
+  /** How many get in again before it leaves, besides the one at the pump. */
+  aside = 0;
   /** The driver has looked for a way out and found none. */
   refused = false;
   /** The hole is close. */
@@ -288,6 +290,7 @@ export class Visits {
       if (v.driver) {
         this.people!.mount(v.driver, c.obj);
         v.driver = null;
+        this.board(v);
       }
       if (this.busy(v)) return 0;
       this.setOut(c, v);
@@ -319,8 +322,10 @@ export class Visits {
     const { box } = c;
     v.way = v.pilot.leave({ x: box.x, z: box.z, fx: box.fx, fz: box.fz }, v.out, v.stand!);
     c.jammed = c.lost = 0;
-    if (v.way) this.set(v, 'go', box);
-    else {
+    if (v.way) {
+      this.board(v);
+      this.set(v, 'go', box);
+    } else {
       v.phase = 'stay';
       v.astray = false;
       v.timer = AGAIN;
@@ -343,9 +348,23 @@ export class Visits {
     v.looks = 0;
     v.refused = false;
     const { need, beside } = v.stand!;
-    if (!need || !beside || !this.people) return;
-    v.driver = this.people.attend(beside[0], beside[1], Math.atan2(need.x - beside[0], need.z - beside[1]), v.car.obj);
-    if (v.driver) v.who = v.driver.n;
+    const { obj } = v.car;
+    if (need && beside && this.people) {
+      v.driver = this.people.attend(beside[0], beside[1], Math.atan2(need.x - beside[0], need.z - beside[1]), obj);
+      if (v.driver) v.who = v.driver.n;
+    }
+    // The engine is off, and nobody is in it until it leaves.
+    v.aside = obj.riders;
+    obj.riders = 0;
+    this.world.stage.moved(obj);
+  }
+
+  /** Everybody is back in the car. */
+  private board(v: Visit): void {
+    const { obj } = v.car;
+    if (v.aside > 0) obj.riders += v.aside;
+    v.aside = 0;
+    this.world.stage.moved(obj);
   }
 
   /** Is the driver still there and busy with the pump? */

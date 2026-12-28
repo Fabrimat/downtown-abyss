@@ -1447,8 +1447,9 @@ export class Traffic {
     if (brink) gap = 0;
     c.honk = Math.max(0, c.honk - dt);
     c.shock = Math.max(0, c.shock - dt);
-    gap = Math.min(gap, this.yieldTo(c, dt, c.box.fx * gear, c.box.fz * gear));
-    if (c.held > PATIENCE) gap = Math.max(gap, 0.3);
+    const clear = this.yieldTo(c, dt, c.box.fx * gear, c.box.fz * gear);
+    // Its patience ends with people, never with a car or a hole in front of it.
+    gap = Math.min(gap, c.held > PATIENCE ? Math.max(clear, 0.3) : clear);
     if (gap <= 0.05 || c.shock > 0 || c.jammed < 0) cap = 0;
     else cap = Math.min(cap, Math.sqrt(2 * 4 * gap));
     c.v = cap < c.v ? Math.max(cap, c.v - BRAKE * dt) : Math.min(cap, c.v + 2.5 * dt);
@@ -1497,8 +1498,9 @@ export class Traffic {
     if (cap > 0) {
       this.expect(c);
       let gap = this.sight(c);
-      gap = Math.min(gap, this.yieldTo(c, dt, c.box.fx * gear, c.box.fz * gear));
-      if (c.held > PATIENCE) gap = Math.max(gap, 0.3);
+      const clear = this.yieldTo(c, dt, c.box.fx * gear, c.box.fz * gear);
+      // Its patience ends with people, never with a car that stands in front of it.
+      gap = Math.min(gap, c.held > PATIENCE ? Math.max(clear, 0.3) : clear);
       b.hw = c.box.hw;
       b.hd = c.box.hd;
       this.reach(1, b);
@@ -1511,6 +1513,9 @@ export class Traffic {
         // The hole moves on, and then there is a way again.
         if (!brink) c.lost += dt;
       } else c.jammed = 0;
+      // Behind a queue on the road it only waits, however long that takes.
+      const foe = c.foe as Car | null;
+      if (v.off && foe && !foe.inside && foe.foe !== c) c.lost = Math.min(c.lost, LOST / 2);
       if (c.lost > LOST) return this.leaveIt(c);
       // Another way, if there is one.
       if (c.jammed > JAMMED * 2) {

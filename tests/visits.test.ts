@@ -159,7 +159,7 @@ describe('one car', () => {
     step();
     const [w] = game.people.list.filter((q) => q.active);
     expect(w?.mode).toBe('busy');
-    expect(car.obj.riders).toBe(riders - 1);
+    expect(car.obj.riders).toBe(0);
     const s = v.stand!;
     expect(s.kind).toBe('pump');
     // Between the car and the pump, and in neither of them.
@@ -171,6 +171,63 @@ describe('one car', () => {
     expect(until(step, () => car.visit === null, 60)).toBe(true);
     expect(car.active).toBe(true);
     expect(car.line).toBe(v.out.line);
+  });
+
+  test.each(['petrol', 'supermarket'])('nobody is in a car while it stands in its place, %s', (use) => {
+    const { game, car, v, step } = guest(use);
+    const { obj } = car;
+    obj.riders = 2;
+    // What is drawn last has to be what is true, or the lamps would stay as they were.
+    let drawn = -1;
+    const { stage } = game.world;
+    const { moved } = stage;
+    stage.moved = (o) => {
+      if (o === obj) drawn = o.riders;
+      moved.call(stage, o);
+    };
+    const phases = new Set<string>();
+    const wrong = new Set<string>();
+    until(
+      () => {
+        step();
+        phases.add(v.phase);
+        // Whoever has filled it up may sit in it and wait until the way out is free.
+        const out = v.phase === 'stay' && (use === 'supermarket' || v.driver !== null);
+        if (out ? obj.riders !== 0 : obj.riders < 1) wrong.add(`${v.phase}: ${obj.riders} in it`);
+        if (drawn !== obj.riders) wrong.add(`${v.phase}: ${obj.riders} in it, ${drawn} drawn`);
+      },
+      () => car.visit === null,
+      200,
+    );
+    expect([...phases]).toEqual(['come', 'in', 'stay', 'go']);
+    expect([...wrong]).toEqual([]);
+    expect(car.active).toBe(true);
+    expect(obj.riders).toBe(2);
+    stage.moved = moved;
+  });
+
+  test('behind a queue on the road a car waits at the edge, however long that takes', () => {
+    const { game, car, v, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go' && v.off, 150)).toBe(true);
+    // It has begun to drive out, and now a bus comes to stand right in front of it.
+    const bus = driver(game, 'bus', v.out.line, v.out.side, (v.out.side > 0 ? v.out.s : v.out.line.length - v.out.s) + 2);
+    // Somebody on the pavement keeps it waiting as well, for longer than its patience lasts.
+    const traffic = game.traffic as unknown as { yieldTo(c: Car, ...how: number[]): number };
+    const { yieldTo } = traffic;
+    traffic.yieldTo = (c, ...how) => (c === car ? ((c.held += DT), 0) : yieldTo.call(traffic, c, ...how));
+    let waited = 0;
+    for (let t = 0; t < 40; t += DT) {
+      bus.crash = 1;
+      step();
+      if (car.foe === bus && car.v < 0.05) waited += DT;
+      expect(depth(car.box, bus.box)).toBeLessThan(0.02);
+    }
+    expect(waited).toBeGreaterThan(30);
+    expect(car.active).toBe(true);
+    traffic.yieldTo = yieldTo;
+    bus.crash = 0;
+    expect(until(step, () => car.visit === null, 60)).toBe(true);
+    expect(car.active).toBe(true);
   });
 
   test('without its driver a car stays where it is, and nobody else gets the place', () => {
