@@ -207,7 +207,7 @@ export class People {
   onKnock: (x: number, z: number) => void = () => undefined;
   alive = 0;
   /** Vehicles that people have to go round when they stand still. */
-  cars: readonly { readonly active: boolean; readonly v: number; readonly box: Box }[] = [];
+  cars: readonly { readonly active: boolean; readonly v: number; readonly box: Box; readonly tow?: { readonly box: Box } | null }[] = [];
   /** The crawler of the Department: it drives over pavements too, so everybody goes round it. */
   rover: { readonly active: boolean; readonly obj: Obj | null } | null = null;
   private readonly crawler = new Box();

@@ -126,6 +126,7 @@ test('in reverse it bends more and more, but never folds into the car', () => {
   // Not quite straight, as after a bend.
   const { box } = c.tow!;
   [box.fx, box.fz] = [box.fx - box.fz * 0.12, box.fz + box.fx * 0.12];
+  const from = c.s;
   let least = Infinity;
   live(game, 6, () => {
     c.retreat = 4;
@@ -133,7 +134,8 @@ test('in reverse it bends more and more, but never folds into the car', () => {
     expect(loose(c)).toBeLessThan(1e-3);
     return c.s < 20;
   }, ['traffic']);
-  expect(c.s).toBeLessThan(32);
+  // Far enough to fold, if nothing held it.
+  expect(from - c.s).toBeGreaterThan(8);
   expect(least).toBeGreaterThanOrEqual(-1e-6);
 });
 
