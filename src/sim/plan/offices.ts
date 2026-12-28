@@ -1,6 +1,6 @@
 /**
  * The Department of Subsidence itself: its headquarters in the middle of the city where everybody starts, and three
- * branch offices in the districts around it. Every city has all four. What happens there is in `sim/closing.ts`, what
+ * branch offices in the districts around it. Every city has all four. What happens there is in `sim/department.ts`, what
  * stands there in officeyard.ts, and the frame is that of site.ts.
  */
 import { hash01 } from '../../core/rng';

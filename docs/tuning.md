@@ -136,6 +136,8 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 | When people who cannot get on squeeze through, go somewhere else and give up | `SQUEEZE`, `VAIN`, `TRIES` in `people.ts` |
 | What people walk through, and what is narrower at the ground than its box | `OPEN`, `FEET` in `solids.ts` |
 | How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` and `EASED` in `world.ts` |
+| What comes apart in the hole, and where | `JOINTS` in `render/joints.ts` |
+| How many parts there are at once and of one thing, how large a thing has to be, and how calm it is with reduced motion | `parts` in `render/quality.ts`, `VISIBLE` and `CALM` in `render/breaking.ts` |
 | What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
 | How gently vehicles change lanes, how slanted they get, and how much they lean | `COMFORT`, `SLANT`, `LEAN`, `MOST` in `steering.ts` |
 | How far the front wheels turn, and how many moves somebody needs at most to turn round | `LOCK`, `MOVES` in `steering.ts` |
@@ -253,6 +255,19 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Points | `shopped` in `game.ts` | more for each level of the hole |
 
 `tests/mall.test.ts` looks at the centres of several cities and takes them apart in several orders. `npx playwright test --project=shots mall.spec.ts` takes pictures. In the developer tools there is the place "Large shopping centre" and the event "Shopping centre gives way".
+
+## Closing the Department
+
+| What | Where | Now |
+| --- | --- | --- |
+| How large the hole has to be | `need` of `motorhall`, `helihangar`, `corkworks`, `hqarchive`, `hqwing`, `hqtower` in `sim/archetypes.ts` | about 6 m for a branch office, 8.5 to 13 m for the headquarters |
+| How far from the start | `CRADLE` in `plan/offices.ts` | nothing within 110 m |
+| Without the motor pool | `few` in `sim/crews.ts` and `sim/services.ts` | half as many mixers, twice as long between two of them, one police car at a time |
+| Without the heliport | `LATE_REPLACEMENT` in `sim/airlift.ts` | 110 s until another helicopter, and it only comes one stamp later |
+| Without the foundry | `SCARCE_BUDGET`, `SCARCE_NEED` in `sim/airlift.ts` | an Operation Cork lasts 40 s, and its cork is through after 2 bites. For one that is under way this counts at once, with one more bite to go at least |
+| The last stand | `STAND`, `MILD`, `FURY` in `sim/department.ts` | 60 s after every building of the headquarters, 35 s in a relaxed run. Attention does not fall below 5, below 4 without the foundry, below 3 in a relaxed run |
+
+`tests/offices.test.ts` looks at the places in several cities, `tests/department.test.ts` takes them down in several orders. `npx playwright test --project=shots offices.spec.ts` takes pictures. In the developer tools there are the places "Headquarters of the Department" and "Branch office of the Department" and the event "The Department loses a building".
 
 ## Finding the rare places (`src/sim/plan/finds.ts`)
 

@@ -130,7 +130,7 @@ export class Airlift {
   wait = false;
   /** The heliport is gone: they come later, and another one takes longer. */
   late = false;
-  /** The foundry is gone: only the corks that are on the way already are left. */
+  /** The foundry is gone: what is left are a few corks that do not take much, and a small budget. */
   scarce = false;
   /** There is no Department any more. What hangs on the cable is still pulled, but nothing new begins. */
   dissolved = false;

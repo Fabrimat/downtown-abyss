@@ -406,7 +406,7 @@ export const en = {
     department_heliport: 'Heliport closed',
     department_heliport_note: 'The next helicopter has a long way to come',
     department_foundry: 'Cork foundry closed',
-    department_foundry_note: 'No more corks, and hardly any lids',
+    department_foundry_note: 'Only a few small corks are left',
     department_stand: 'The last stand',
     department_stand_note: 'They send everything they have left. Keep eating',
     department_stand_mild: 'The last stand',
@@ -526,11 +526,11 @@ export const en = {
     /** What the Department has lost in this run, and what that means. */
     losses: 'Closed offices',
     lost_motorpool: 'Motor pool.',
-    lost_motorpool_note: 'Fewer mixers, and they come one at a time.',
+    lost_motorpool_note: 'Half as many mixers, and it takes longer until the next one.',
     lost_heliport: 'Heliport.',
     lost_heliport_note: 'After a helicopter it takes long until the next one.',
     lost_foundry: 'Cork foundry.',
-    lost_foundry_note: 'No more Operation Cork, and few lids.',
+    lost_foundry_note: 'Operation Cork is short now, and two bites are enough for the cork.',
     lost_part: '{n} of {all} buildings are gone.',
     /** The state of the case, one word each, from calm to alarm. They speak about the hole. */
     calm: 'Calm',

@@ -1,0 +1,260 @@
+/** Closing the Department: what each of its places is worth to it, in any order, and the question at the end. */
+import { describe, expect, test } from 'vitest';
+import { WORLD } from '../src/save';
+import type { ArchKey } from '../src/sim/archetypes';
+import { SCARCE_BUDGET } from '../src/sim/airlift';
+import { BUILDINGS, FURY, STAND, parseClosed, type DepartmentEvent } from '../src/sim/department';
+import type { Frozen } from '../src/sim/frozen';
+import { Game, NO_HOOKS } from '../src/sim/game';
+import type { ModeId } from '../src/sim/modes';
+import { BRANCHES, KEYS, PARTS, type Branch, type Office } from '../src/sim/plan/offices';
+import { Plan } from '../src/sim/plan/plan';
+import { siteOf } from '../src/sim/plan/site';
+import { massFor } from './places';
+
+const SEED = 3;
+const DT = 1 / 30;
+
+const places = new Map<Branch | null, Office>();
+{
+  const plan = new Plan(SEED);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of plan.face(i, j).net.blocks) if (b.office) places.set(b.office.branch, b.office);
+}
+
+class Visit {
+  readonly game: Game;
+  readonly said: { e: DepartmentEvent; points: number; branch: Branch | null }[] = [];
+  asked = 0;
+  over = 0;
+  /** Where the hole is kept. */
+  x = 0;
+  z = 0;
+
+  constructor(
+    readonly mode: ModeId = 'hungry',
+    at: Branch | null = null,
+    from?: Frozen,
+  ) {
+    this.go(at);
+    this.game = new Game({
+      seed: SEED,
+      x: this.x,
+      z: this.z,
+      mass: massFor(2),
+      mode,
+      from,
+      hooks: { ...NO_HOOKS, department: (e, _x, _z, points, branch) => void this.said.push({ e, points, branch }), verdict: () => void this.asked++, over: () => void this.over++ },
+    });
+    this.game.range = 120;
+    this.game.prepare();
+  }
+
+  /** Beside a place, in front of its gate. */
+  go(at: Branch | null): void {
+    [this.x, this.z] = siteOf(places.get(at)!, 0, -6);
+  }
+
+  wait(seconds: number, calm = true): void {
+    const { game } = this;
+    for (let t = 0; t < seconds; t += DT) {
+      game.mass = massFor(2);
+      game.hunger = 90;
+      if (calm) game.attention = Math.min(game.attention, 1);
+      Object.assign(game.hole, { x: this.x, z: this.z, vx: 0, vz: 0 });
+      game.update(DT, 0, 0);
+      if (game.choice) game.choose(game.choice[0]!);
+    }
+  }
+
+  /** Takes a building away, as a hole would that is large enough. */
+  take(q: Office, key: ArchKey, a: number, b: number): void {
+    const [x, z] = siteOf(q, a, b);
+    const o = this.game.world.chunkAt(x, z)?.objs.find((o) => o?.arch.key === key && Math.hypot(o.x - x, o.z - z) < 0.1);
+    expect(o, `${key} at ${a},${b}`).toBeTruthy();
+    this.game.world.destroy(o!);
+  }
+
+  office(b: Branch): void {
+    this.go(b);
+    this.wait(1);
+    this.take(places.get(b)!, KEYS[b], ...PARTS.branch);
+    this.wait(0.5);
+  }
+
+  building(k: number): void {
+    this.take(places.get(null)!, ...PARTS.bureau[k]!);
+  }
+
+  heard(e: DepartmentEvent): number {
+    return this.said.filter((s) => s.e === e).length;
+  }
+
+  again(): Visit {
+    const v = new Visit(this.mode, null, JSON.parse(JSON.stringify(this.game.freeze(WORLD))) as Frozen);
+    [v.x, v.z] = [this.x, this.z];
+    return v;
+  }
+}
+
+/** Parts of the game that are nobody else's business. */
+interface Inside {
+  crews: { few: boolean; air: { late: boolean; scarce: boolean; dissolved: boolean; siege: { phase: string; t: number; bites: number; need: number }; ration(): void } };
+  services: { few: boolean };
+}
+const inside = (g: Game): Inside => g as unknown as Inside;
+
+describe('the branch offices', { timeout: 240_000 }, () => {
+  test('stand as long as nobody touches anything', () => {
+    const v = new Visit();
+    v.wait(5);
+    expect(v.said).toEqual([]);
+    expect(v.game.department.offices).toBe(0);
+    expect(v.game.department.fury).toBe(0);
+  });
+
+  test('each of them takes something away from the Department, and is told once', () => {
+    const v = new Visit();
+    const state = (): boolean[] => {
+      const { crews, services } = inside(v.game);
+      return [crews.few && services.few, crews.air.late, crews.air.scarce, crews.air.dissolved];
+    };
+    expect(state()).toEqual([false, false, false, false]);
+    v.office('heliport');
+    expect(state()).toEqual([false, true, false, false]);
+    v.office('foundry');
+    expect(state()).toEqual([false, true, true, false]);
+    v.office('motorpool');
+    expect(state()).toEqual([true, true, true, false]);
+    expect(v.said.map((s) => [s.e, s.branch])).toEqual([['branch', 'heliport'], ['branch', 'foundry'], ['branch', 'motorpool']]);
+    for (const s of v.said) expect(s.points).toBeGreaterThan(0);
+
+    // They stay gone in a run that is put away and taken up far from all of them.
+    const w = v.again();
+    w.go(null);
+    w.wait(2);
+    expect(w.said).toEqual([]);
+    expect(w.game.department.offices).toBe(BRANCHES.length);
+    expect(inside(w.game).crews.air).toMatchObject({ late: true, scarce: true });
+    expect(inside(w.game).crews.few).toBe(true);
+  });
+
+  test('without the foundry an operation that is under way gets short, and there is always a bite left to take', () => {
+    for (const [bites, need, after] of [[0, 5, 2], [1, 5, 2], [3, 5, 4], [4, 5, 5]] as const) {
+      const v = new Visit();
+      const { air } = inside(v.game).crews;
+      Object.assign(air.siege, { phase: 'on', t: 70, bites, need });
+      air.ration();
+      expect(air.siege.need, `${bites} of ${need}`).toBe(after);
+      expect(air.siege.need).toBeGreaterThan(bites);
+      expect(air.siege.t).toBe(SCARCE_BUDGET);
+    }
+  });
+});
+
+describe('the headquarters', { timeout: 240_000 }, () => {
+  const fall = (v: Visit): void => {
+    v.wait(1);
+    for (let k = 0; k < BUILDINGS; k++) {
+      v.building(k);
+      v.wait(0.5);
+    }
+  };
+
+  test('the first building brings the last stand, which ends if nothing else happens', () => {
+    const v = new Visit();
+    v.wait(1);
+    v.building(0);
+    v.wait(1, false);
+    expect(v.said.map((s) => s.e)).toEqual(['part', 'stand']);
+    expect(v.game.department.fury).toBe(FURY.cork);
+    expect(v.game.attention).toBeGreaterThanOrEqual(FURY.cork);
+    v.wait(STAND + 1);
+    expect(v.game.department.fury).toBe(0);
+    expect(v.heard('stand')).toBe(1);
+  });
+
+  test('is milder for those who have no hunger to fear, and without the foundry', () => {
+    const relaxed = new Visit('sated');
+    relaxed.wait(1);
+    relaxed.building(2);
+    relaxed.wait(1);
+    expect(relaxed.game.department.fury).toBe(FURY.relaxed);
+    const v = new Visit();
+    v.office('foundry');
+    v.go(null);
+    v.wait(1);
+    v.building(1);
+    v.wait(1);
+    expect(v.game.department.fury).toBe(FURY.none);
+  });
+
+  test('once all four are gone nobody hunts the hole any more, and the question comes once', () => {
+    const v = new Visit();
+    fall(v);
+    expect(v.heard('part')).toBe(BUILDINGS - 1);
+    expect(v.heard('closed')).toBe(1);
+    expect(v.game.department.closed).toBe(true);
+    v.wait(12);
+    expect(v.asked).toBe(1);
+    expect(v.game.verdict).toBe(true);
+    // The city holds its breath meanwhile.
+    const { time } = v.game;
+    v.wait(1);
+    expect(v.game.time).toBe(time);
+
+    v.game.settle(false);
+    expect(v.game.verdict).toBe(false);
+    v.game.attention = 5;
+    v.wait(40, false);
+    expect(v.game.time).toBeGreaterThan(time + 30);
+    expect(v.game.attention).toBe(0);
+    expect(v.game.crews.mixers).toBe(0);
+    expect(v.game.crews.heli.active).toBe(false);
+    expect([v.asked, v.over, v.game.completed]).toEqual([1, 0, false]);
+
+    const w = v.again();
+    w.wait(12);
+    expect([w.asked, w.said.length]).toEqual([0, 0]);
+    expect(w.game.department.closed).toBe(true);
+  });
+
+  test('whoever says that this was all has completed the run', () => {
+    const v = new Visit();
+    fall(v);
+    v.wait(12);
+    v.game.settle(true);
+    expect([v.over, v.game.over, v.game.completed]).toEqual([1, true, true]);
+    // A second answer changes nothing.
+    v.game.settle(true);
+    expect(v.over).toBe(1);
+  });
+
+  test('a run that was put away before the answer asks again', () => {
+    const v = new Visit();
+    fall(v);
+    v.wait(12);
+    expect(v.asked).toBe(1);
+    const w = v.again();
+    w.wait(12);
+    expect(w.asked).toBe(1);
+  });
+
+  test('falls during Operation Cork as well: the cork comes down first, then the question', () => {
+    const v = new Visit();
+    v.wait(1);
+    v.game.attention = 5;
+    for (let t = 0; t < 40 && v.game.crews.air.siege.phase !== 'on'; t++) v.wait(1, false);
+    expect(v.game.crews.air.siege.phase).toBe('on');
+    fall(v);
+    expect(v.game.department.closed).toBe(true);
+    for (let t = 0; t < 120 && !v.game.verdict; t++) v.wait(1, false);
+    expect(v.asked).toBe(1);
+    expect(v.game.crews.air.siege.phase).toBe('none');
+  });
+});
+
+test('runs from before have all four, and nonsense is not read', () => {
+  expect(parseClosed(undefined)).toEqual({ gone: [], parts: 0, asked: false });
+  expect(parseClosed({ gone: ['foundry', 'foundry'], parts: 5, asked: true })).toEqual({ gone: ['foundry'], parts: 5, asked: true });
+  for (const bad of [null, 3, {}, { gone: ['bakery'], parts: 0, asked: false }, { gone: [], parts: 16, asked: false }, { gone: [], parts: 0, asked: 1 }]) expect(parseClosed(bad), JSON.stringify(bad)).toBeNull();
+});

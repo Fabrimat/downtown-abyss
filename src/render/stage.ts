@@ -33,6 +33,7 @@ import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
 import { DECAL, DECK, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
+import { Breaking } from './breaking';
 import { Relief } from './relief';
 import type { Veil } from './veil';
 import { climateOf } from './wardrobe';
@@ -143,8 +144,8 @@ const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 't
 /** Is it a vehicle or an engine that is switched off, or stands there with nobody in it? Then its lamps are off. Who drives a scooter sits on it, not in it. */
 export const vacant = (o: Obj): boolean => (o.idle || (o.riders === 0 && o.state !== State.Driven)) && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));
 
-/** All instances of one archetype: one draw call. */
-class Pool {
+/** All instances of one archetype, or of a part of one: one draw call. */
+export class Pool {
   mesh: InstancedMesh;
   readonly objs: Obj[] = [];
   private lo = Infinity;
@@ -560,6 +561,8 @@ export class CityStage implements Stage {
   readonly folk = new Folk((o) => lay(o, this.land));
   /** Businesses on ground floors. Their signs are painted again when the language changes. */
   readonly fronts: Fronts;
+  /** What comes apart in the hole. */
+  readonly breaking: Breaking;
   private written = '';
   private readonly grounds = new Map<number, GroundMesh>();
   private readonly spare: GroundMesh[] = [];
@@ -579,6 +582,7 @@ export class CityStage implements Stage {
       return new Pool(a, geometry, triangles, mat, shadow, this.group, veil);
     });
     const sights = this.pools.map(({ see }) => see);
+    this.breaking = new Breaking(this, this.group, mat, shadow);
     this.fronts = new Fronts(this.group, (o) => lay(o, this.land), (o) => sights[o.arch.id]!, origin);
     const flat = decalMaterial();
     this.decals = new Decals(6144, flat);
@@ -590,6 +594,11 @@ export class CityStage implements Stage {
   base(o: Obj): number {
     settle(o, this.land);
     return seat.y + o.y;
+  }
+
+  /** Its turn as it is drawn, along the slope of the land. Used again for the next one. */
+  pose(o: Obj): Bed {
+    return lay(o, this.land);
   }
 
   begin(land: Terrain): void {
@@ -793,6 +802,7 @@ export class CityStage implements Stage {
     // Trees in the snow are bare at any time of the year.
     const bare = w.leaf < 1 || w.spots.length > 0 || this.peak > w.snowLine;
     for (const p of this.pools) p.wear(bare, w.leaf > 0);
+    this.breaking.wear(bare, w.leaf > 0);
     this.folk.climate = climateOf(w.cold, w.heat);
   }
 
@@ -805,6 +815,7 @@ export class CityStage implements Stage {
   /** Empties the stage before a new run. Buffers are kept for reuse. */
   clear(): void {
     for (const p of this.pools) p.clear();
+    this.breaking.clear();
     this.fronts.clear();
     this.folk.clear();
     this.decals.reset();
@@ -826,6 +837,7 @@ export class CityStage implements Stage {
     origin.x = x;
     origin.z = z;
     for (const p of this.pools) p.rewrite();
+    this.breaking.rewrite();
     this.fronts.rewrite();
     this.decals.shift(dx, dz);
     this.bent.shift(dx, dz);
@@ -851,6 +863,7 @@ export class CityStage implements Stage {
       this.written = spoken();
       this.fronts.paint(signTexture(paintSigns((key) => t(`signs.${key}`).split(' | '), this.fine ? 1 : 0.5)));
     }
+    this.breaking.flush();
     this.fronts.flush(shadows && climb < 0.5);
     this.decals.flush();
     this.bent.flush();

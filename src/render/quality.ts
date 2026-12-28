@@ -18,6 +18,8 @@ export interface QualityLevel {
   detail: number;
   /** Fraction of particles. */
   effects: number;
+  /** Large things come apart in the hole: most parts at once, and most of one thing. */
+  parts: readonly [all: number, each: number];
   /** Waves in several layers on open water. */
   waves: boolean;
   /** 0 the plain light, 1 the rich one of lustre.ts, 2 with everything it has. */
@@ -27,10 +29,10 @@ export interface QualityLevel {
 }
 
 export const LEVELS: readonly QualityLevel[] = [
-  { name: 'low', pixelRatio: 1, pixels: 2.1, shadow: 0, density: 0.6, crowd: 50, detail: 34, effects: 0.5, waves: false, light: 0, zoom: 1.25 },
-  { name: 'medium', pixelRatio: 1.35, pixels: 3.7, shadow: 1024, density: 0.8, crowd: 70, detail: 30, effects: 0.8, waves: false, light: 0, zoom: 1.45 },
-  { name: 'high', pixelRatio: 1.75, pixels: 6, shadow: 1536, density: 1, crowd: 90, detail: 27, effects: 1, waves: true, light: 1, zoom: ZOOM.max },
-  { name: 'ultra', pixelRatio: 2, pixels: 8.3, shadow: 2048, density: 1, crowd: 90, detail: 24, effects: 1, waves: true, light: 2, zoom: ZOOM.max },
+  { name: 'low', pixelRatio: 1, pixels: 2.1, shadow: 0, density: 0.6, crowd: 50, detail: 34, effects: 0.5, parts: [9, 3], waves: false, light: 0, zoom: 1.25 },
+  { name: 'medium', pixelRatio: 1.35, pixels: 3.7, shadow: 1024, density: 0.8, crowd: 70, detail: 30, effects: 0.8, parts: [16, 4], waves: false, light: 0, zoom: 1.45 },
+  { name: 'high', pixelRatio: 1.75, pixels: 6, shadow: 1536, density: 1, crowd: 90, detail: 27, effects: 1, parts: [28, 6], waves: true, light: 1, zoom: ZOOM.max },
+  { name: 'ultra', pixelRatio: 2, pixels: 8.3, shadow: 2048, density: 1, crowd: 90, detail: 24, effects: 1, parts: [36, 7], waves: true, light: 2, zoom: ZOOM.max },
 ];
 
 /** How the rich light is doing. While it is `coming`, or after it has `failed`, the plain one is drawn. */
