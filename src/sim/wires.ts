@@ -79,8 +79,9 @@ export class Wires {
           const it = items[i]!;
           const o = chunk.objs[i];
           if (!it.hung || !o || (Math.hypot(it.hung[0] - x, it.hung[1] - z) >= HELD && Math.hypot(it.hung[2] - x, it.hung[3] - z) >= HELD)) continue;
-          if (o.arch !== ARCH.tramwire) this.settle(chunk, i, it);
-          else if (!this.falling.some((f) => f.o === o)) this.falling.push({ o, it, t: 0 });
+          // Up on one side only, or on neither: is there anything left that can fall?
+          if (o.arch === this.sag(it).arch) continue;
+          if (!this.falling.some((f) => f.o === o)) this.falling.push({ o, it, t: 0 });
         }
       }
     }
