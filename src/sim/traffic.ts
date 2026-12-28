@@ -1299,7 +1299,7 @@ export class Traffic {
       c.s = s;
       c.next = null;
       c.swing = 1;
-      c.v = c.jammed = c.lost = 0;
+      c.v = c.jammed = c.lost = c.retreat = c.dodge = 0;
       c.gear = c.about.gear;
       c.pass = c.over = false;
       c.pull = c.side = keep(c, line, c.lane);
@@ -1349,7 +1349,8 @@ export class Traffic {
     b.hw = c.box.hw;
     b.hd = c.box.hd;
     this.reach(1, b);
-    if (sinks(b, env) && !sinks(c.box, env)) gap = 0;
+    const brink = sinks(b, env) && !sinks(c.box, env);
+    if (brink) gap = 0;
     c.honk = Math.max(0, c.honk - dt);
     c.shock = Math.max(0, c.shock - dt);
     gap = Math.min(gap, this.yieldTo(c, dt, c.box.fx * gear, c.box.fz * gear));
@@ -1359,7 +1360,8 @@ export class Traffic {
     c.v = cap < c.v ? Math.max(cap, c.v - BRAKE * dt) : Math.min(cap, c.v + 2.5 * dt);
     if (c.v < 0.05) {
       c.jammed += dt;
-      c.lost += dt;
+      // The hole moves on, and then there is a way out again.
+      if (!brink) c.lost += dt;
     } else c.jammed = 0;
     if (c.lost > LOST || about.moves > SHUNTS) {
       // No way out in either direction. It stays there until somebody pushes it aside, or something eats it.
