@@ -25,7 +25,7 @@ const TELL = Number(process.env['TELL'] ?? 0);
 const PATCHES = Number(process.env['PATCHES'] ?? 6);
 const SIDE = 3;
 /** Pairs per chunk that the plan may leave. It was 0.36 when nobody looked, and is 0.017 now. */
-const PLACED = 0.018;
+const PLACED = 0.015;
 /** Pairs per hour of play that anybody could notice, 5400 to 10000 before. A default run is so short that it varies a lot. */
 const MET = 1200;
 const HOUSED = 200;

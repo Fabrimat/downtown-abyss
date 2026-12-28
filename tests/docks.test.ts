@@ -175,12 +175,12 @@ describe('one lorry', () => {
     expect(met).toBeGreaterThan(-0.1);
   });
 
-  test('lets cyclists ride past the way in, but does not wait for a bicycle that lies there', () => {
+  test('lets cyclists ride past the way in', () => {
     const { game, car, v } = coming();
     const { visits } = game.traffic;
     const free = Reflect.get(visits, 'cyclists') as (v: Visit, g: Visit['gateIn']) => boolean;
     const g = v.gateIn;
-    const rider = (u: number, pace: number, off: number): Guest => ({ obj: { x: g.x + g.ux * u + g.nx * off, z: g.z + g.uz * u + g.nz * off }, vx: g.ux * pace, vz: g.uz * pace }) as unknown as Guest;
+    const rider = (u: number, pace: number, off: number): Guest => ({ obj: { arch: ARCH.cycle, x: g.x + g.ux * u + g.nx * off, z: g.z + g.uz * u + g.nz * off }, vx: g.ux * pace, vz: g.uz * pace }) as unknown as Guest;
     const look = (...list: Guest[]): boolean => {
       visits.guests = list;
       return free.call(visits, v, g);
@@ -189,8 +189,10 @@ describe('one lorry', () => {
     expect(look()).toBe(true);
     expect(look(rider(-12, 4.5, -1))).toBe(false);
     expect(look(rider(12, -4.5, -1))).toBe(false);
-    // Already past, too far away, on the other side of the road, and lying there.
-    expect(look(rider(4, 4.5, -1), rider(-60, 4.5, -1), rider(-12, 4.5, -9), rider(0, 0, -1))).toBe(true);
+    // Somebody stands right in front of it.
+    expect(look(rider(0, 0, -1))).toBe(false);
+    // Already past, too far away, and on the other side of the road.
+    expect(look(rider(4, 4.5, -1), rider(-60, 4.5, -1), rider(-12, 4.5, -9))).toBe(true);
   });
 });
 
@@ -207,7 +209,7 @@ describe('by itself', () => {
     let back = 0;
     for (const g of some) {
       const seen = watch(beside(g), SECONDS);
-      const inside = seen.visits.filter((l) => l.phases.includes('in') && l.obj.arch.key === 'truck');
+      const inside = seen.visits.filter((l) => l.phases.includes('in') && l.obj.arch.d >= KINDS.dock.from);
       const done = inside.filter((l) => l.left > 0);
       came += inside.length;
       back += done.length;

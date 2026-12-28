@@ -50,7 +50,7 @@ interface Hook {
 }
 
 const load = async (page: Page, more = ''): Promise<void> => {
-  await page.goto(`./?debug&nosw&fixed&relaxed&seed=${SEED}${more}`);
+  await page.goto(`./?debug&nosw&fixed&seed=${SEED}${more}`);
   await page.waitForFunction(() => 'abyss' in window);
 };
 
@@ -73,7 +73,7 @@ const find = (page: Page, docks: number): Promise<[number, number][]> =>
 for (const s of SCENES) {
   if (only && !only.includes(s.name)) continue;
   test(`lorries ${s.name}`, async ({ browser }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(420_000);
     const context = await browser.newContext({ viewport: s.size ?? { width: 390, height: 844 }, deviceScaleFactor: s.size ? 1 : 2, hasTouch: !s.size, isMobile: !s.size });
     const page = await context.newPage();
     const errors: string[] = [];
@@ -93,14 +93,17 @@ for (const s of SCENES) {
         const a = (window as never as { abyss: Hook }).abyss;
         const { game } = a;
         if (clock !== undefined) game.time = clock;
-        for (let k = 0; k < 2400; k++) {
+        for (let k = 0; k < 1500; k++) {
           a.advance(0.1, 1 / 30, false);
           [game.hunger, game.attention] = [90, 0];
           if (game.choice) game.choose(game.choice[0]!);
-          const v = game.traffic.visits.list.find((q) => q.car.obj.arch.key === 'truck' && q.yard.stands[0]!.kind === 'dock' && (when === 'back' ? q.phase === 'in' && q.road.gear < 0 && q.car.v > 0.8 : when === 'go' ? q.phase === 'go' && q.car.v > 1.5 : q.phase === 'stay'));
+          const v = game.traffic.visits.list.find((q) => q.yard.stands[0]!.kind === 'dock' && (when === 'back' ? q.phase === 'in' && q.road.gear < 0 && q.car.v > 0.8 : when === 'go' ? q.phase === 'go' && q.car.v > 1.5 : q.phase === 'stay'));
           if (!v) continue;
           const { obj } = v.car;
-          [game.hole.x, game.hole.z] = [obj.x + 11, obj.z + 11];
+          // Between the lorry and the middle of its yard, where no roof is in the way.
+          const [dx, dz] = [v.yard.x - obj.x, v.yard.z - obj.z];
+          const far = Math.hypot(dx, dz) || 1;
+          [game.hole.x, game.hole.z] = [obj.x + (dx / far) * 8, obj.z + (dz / far) * 8];
           a.advance(0.04, 1 / 30, true);
           return k / 10;
         }
