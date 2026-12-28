@@ -237,6 +237,43 @@ describe('the inspection', () => {
     expect(v.count('mark')).toBe(n);
   });
 
+  test('no barrier comes up under a parked car', { timeout: 120_000 }, () => {
+    const v = new Visit(7);
+    expect(v.until(() => v.blocks.some((b) => b.phase === 'mark'), 110)).toBe(true);
+    const b = v.blocks.find((k) => k.phase === 'mark')!;
+    const { world } = v.game;
+    const chunk = world.chunkAt(b.x, b.z)!;
+    const car = world.spawn(ARCH.sedan, b.x + b.uz * (b.half - 0.8), b.z - b.ux * (b.half - 0.8), Math.atan2(b.ux, b.uz), 1, 1, 1, 0x2f3c4f, State.Still);
+    chunk.objs.push(car);
+    const place = { x: b.x, z: b.z };
+    v.until(() => b.phase !== 'mark', 8);
+    expect(b.phase).toBe('none');
+    expect(v.said.some((s) => s.e === 'shut' && s.x === place.x && s.z === place.z)).toBe(false);
+  });
+
+  test('a barrier waits for a car that cannot stop any more', { timeout: 120_000 }, () => {
+    const v = new Visit(7);
+    expect(v.until(() => v.blocks.some((b) => b.phase === 'mark'), 110)).toBe(true);
+    const b = v.blocks.find((k) => k.phase === 'mark')!;
+    const { inspection, traffic } = v.game;
+    for (const c of traffic.cars) c.active = false;
+    const c = traffic.cars[0]!;
+    c.active = true;
+    const put = (away: number, speed: number): void => {
+      Object.assign(c.box, { x: b.x - b.ux * away, z: b.z - b.uz * away, fx: b.ux, fz: b.uz, hw: 0.9, hd: 2.1 });
+      c.v = speed;
+    };
+    const rolling = (): boolean => (inspection as unknown as { rolling(b: Block): boolean }).rolling(b);
+    put(9, 10);
+    expect(rolling(), 'too fast and too near').toBe(true);
+    put(30, 10);
+    expect(rolling(), 'far enough to stop').toBe(false);
+    put(6, 0);
+    expect(rolling(), 'it stands already').toBe(false);
+    put(-6, 10);
+    expect(rolling(), 'it is past the line').toBe(false);
+  });
+
   test('a visit ends by itself, and at once when the file gets thinner', { timeout: 180_000 }, () => {
     const v = new Visit(7);
     v.shut();

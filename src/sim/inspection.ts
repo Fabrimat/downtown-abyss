@@ -16,9 +16,9 @@ import { ARCH } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import { ROADS, type Line } from './plan/net';
 import { ride } from './plan/streets';
-import { WATER } from './terrain';
+import { CH, WATER } from './terrain';
 import type { CallUp, Car, Duty, Traffic, TrafficEnv } from './traffic';
-import { State, type Obj, type World } from './world';
+import { State, chunkKey, type Obj, type World } from './world';
 
 export type InspectionEvent = 'come' | 'mark' | 'shut' | 'open' | 'forced' | 'leave' | 'caught';
 
@@ -92,6 +92,10 @@ const CORNER = 5;
 const STOP = 9;
 /** Metres between the last barrier and the kerb. */
 const KERB = 0.3;
+/** What is lower than this lies on the street and is in nobody's way. */
+const FLAT = 0.3;
+/** How hard a car brakes in front of a line, with something to spare. */
+const BRAKES = 7;
 /** Part of a barrier that shows while it is still in the ground. */
 const FLOOR = 0.03;
 /** In a relaxed run the inspector comes later and less often, warns for longer and closes for less. */
@@ -322,7 +326,7 @@ export class Inspection {
       // The hole has passed, or somebody stands on the line. Then not here.
       const near = Math.abs((h.x - b.x) * b.ux + (h.z - b.z) * b.uz) < h.r + 0.6 && Math.abs((h.x - b.x) * b.uz - (h.z - b.z) * b.ux) < b.half + h.r;
       if (near) b.phase = 'none';
-      else if (!this.taken(b)) this.raise(b, h);
+      else if (!this.taken(b) && !this.rolling(b)) this.raise(b, h);
       else if (b.t < -PATIENCE) {
         // Then somewhere else, and soon.
         b.phase = 'none';
@@ -384,6 +388,28 @@ export class Inspection {
     if (this.traffic.touching(spot) > 0) return true;
     for (const w of this.traffic.people?.exposed ?? []) if (w.active && Math.abs((w.obj.x - b.x) * b.ux + (w.obj.z - b.z) * b.uz) < 1.2 && Math.abs((w.obj.x - b.x) * b.uz - (w.obj.z - b.z) * b.ux) < b.half) return true;
     for (const o of this.world.strays) if (Math.abs(o.x - b.x) < 12 && Math.abs(o.z - b.z) < 12 && depth(spot, cover(o, other)) > 0) return true;
+    // What belongs to the street: a parked car, or anything else that was pushed there.
+    for (let cx = Math.floor((b.x - 12) / CH); cx <= Math.floor((b.x + 12) / CH); cx++) {
+      for (let cz = Math.floor((b.z - 12) / CH); cz <= Math.floor((b.z + 12) / CH); cz++) {
+        const c = this.world.chunks.get(chunkKey(cx, cz));
+        if (!c) continue;
+        for (const o of c.objs) if (o && Math.abs(o.x - b.x) < 12 && Math.abs(o.z - b.z) < 12 && o.arch.h * o.sy > FLAT && depth(spot, cover(o, other)) > 0) return true;
+      }
+    }
+    return false;
+  }
+
+  /** Is a car coming that cannot stop in front of the line any more? */
+  private rolling(b: Block): boolean {
+    for (const c of this.traffic.cars) {
+      if (!c.active || c.v < 0.5) continue;
+      const { box } = c;
+      const dx = b.x - box.x;
+      const dz = b.z - box.z;
+      const ahead = dx * box.fx + dz * box.fz;
+      if (ahead < 0 || Math.abs(dx * box.fz - dz * box.fx) > b.half + box.hw) continue;
+      if (ahead - box.hd - 1.2 < c.v * 0.5 + (c.v * c.v) / (2 * BRAKES)) return true;
+    }
     return false;
   }
 
