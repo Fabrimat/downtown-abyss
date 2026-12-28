@@ -72,7 +72,9 @@ for (const [name, size] of [
     // All in one moment, once the slips have come to rest: they do not stay for long.
     const boxes = await page.evaluate(async (others) => {
       const e = document.querySelector('.grant:not(.leaving)')!;
-      await Promise.all(document.querySelector('.notices')!.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)));
+      // The news above may change while this waits, and then everything moves once more.
+      const moving = (): Animation[] => document.querySelector('.notices')!.getAnimations({ subtree: true }).filter((a) => a.playState !== 'finished');
+      while (moving().length > 0) await Promise.all(moving().map((a) => a.finished.catch(() => undefined)));
       const box = (n: Element): { x: number; y: number; right: number; bottom: number } => {
         const { x, y, right, bottom } = n.getBoundingClientRect();
         return { x, y, right, bottom };
