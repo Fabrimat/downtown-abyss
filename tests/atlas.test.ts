@@ -239,7 +239,7 @@ describe('what an area has to offer', () => {
   });
 
   it('is found in the stadium of every sport', () => {
-    const all = stadiums([11, 4, 0, 1]);
+    const all = stadiums([13, 8, 9, 7, 1, 2, 0]);
     expect(new Set(all.map((f) => sportOf(f.seed)))).toEqual(new Set(SPORTS));
     for (const f of all) {
       const there = new Set(things(f).map((it) => it.arch.key));
