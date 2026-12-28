@@ -29,6 +29,8 @@ const STEPS = 30;
 /** Kinds up to this size, as a share of the hole, are taken apart in advance, for so many milliseconds in a picture. */
 const SOON = 1.3;
 const SPARE = 1;
+/** When all are ready, so many pictures go by before it looks again. */
+const REST = 20;
 /** With reduced motion: parts of one thing, and how much of the push and the spin is left. */
 const CALM = { parts: 2, push: 0.25 };
 
@@ -86,6 +88,7 @@ export class Breaking {
   /** The one that is being taken apart in advance, and the kind that was looked at last. */
   private work: { key: string; arch: Archetype; steps: Generator<undefined, Piece[]>; pieces: Piece[] | null; parts: Part[] } | null = null;
   private look = 0;
+  private rest = 0;
   /** This one has just gone down whole, because it was not ready. */
   private missed: Archetype | null = null;
   /** For each body of the solver: how old it was when it was looked at. A younger one is another one. */
@@ -330,12 +333,26 @@ export class Breaking {
     return { key, arch, steps: sawing(this.stage.pools[arch.id]!.mesh.geometry, JOINTS[arch.key]!.slice(0, each - 1)), pieces: null, parts: [] };
   }
 
+  /** The next kind that is there, of a size that comes apart in this hole, and not ready yet. */
+  private wanted(r: number): Archetype | null {
+    for (let n = 0; n < KINDS.length; n++) {
+      const arch = ARCH[KINDS[(this.look = (this.look + 1) % KINDS.length)]!];
+      if (arch.need < r * VISIBLE || arch.need > r * SOON || this.stage.pools[arch.id]!.objs.length === 0) continue;
+      if (!this.shelf.has(this.name(arch, this.pieces))) return arch;
+    }
+    return null;
+  }
+
   /** Taking something apart takes longer than one picture may, so it is done bit by bit before it is needed. */
   private prepare(r: number): void {
     if (!this.work) {
-      const arch = this.missed ?? ARCH[KINDS[(this.look = (this.look + 1) % KINDS.length)]!];
-      if (!this.missed && (arch.need < r * VISIBLE || arch.need > r * SOON || this.stage.pools[arch.id]!.objs.length === 0)) return;
+      if (!this.missed && this.rest-- > 0) return;
+      const arch = this.missed ?? this.wanted(r);
       this.missed = null;
+      if (!arch) {
+        this.rest = REST;
+        return;
+      }
       const key = this.name(arch, this.pieces);
       if (!this.shelf.has(key)) this.work = this.begin(arch, this.pieces, key);
       return;
