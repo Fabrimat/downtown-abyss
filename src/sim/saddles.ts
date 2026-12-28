@@ -18,6 +18,7 @@ interface Seat {
 /** The first one drives. */
 const SEATS: Readonly<Partial<Record<ArchKey, readonly Seat[]>>> = {
   scooter: [{ at: -0.28, act: Act.Scoot }, { at: -0.64, act: Act.Pillion }],
+  delivery: [{ at: -0.28, act: Act.Scoot }],
   motorbike: [{ at: -0.28, act: Act.Motor }, { at: -0.68, act: Act.Pillion }],
   cruiser: [{ at: -0.3, act: Act.Cruise }, { at: -0.68, act: Act.Pillion }],
   cycle: [{ at: -0.23, act: Act.Pedal }],

@@ -326,7 +326,7 @@ const rows = {
   diner: ['buildings', 16.0, 5.7, 8.6, { solid: true, worth: 1.3 }],
   beertable: ['street', 2.4, 0.95, 1.8],
   menuboard: ['street', 0.7, 1.05, 0.5],
-  delivery: ['vehicles', 0.8, 1.85, 1.9, { worth: 1.4 }],
+  delivery: ['vehicles', 0.74, 1.35, 2.15, { worth: 1.4 }],
   garland: ['street', 8.0, 3.8, 0.2, { need: 0.95 }],
   pizza: ['street', 1.1, 0.14, 1.1, { need: 0.4, worth: 2 }],
   doughnut: ['street', 1.0, 0.35, 1.0, { need: 0.4, worth: 2 }],
