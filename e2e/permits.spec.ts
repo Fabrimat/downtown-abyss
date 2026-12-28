@@ -65,14 +65,16 @@ for (const [name, size] of [
       // Does not depend on how fast this machine draws.
       a.advance(0.7, 1 / 30, false);
     });
-    const slip = page.locator('.grant');
+    const slip = page.locator('.grant:not(.leaving)');
     await expect(slip).toContainText(like('permits.several'));
     // Where only one slip fits above the hole, it waits until the news of the start has gone.
     await expect(slip).toBeVisible({ timeout: 60_000 });
     // All in one moment, once the slips have come to rest: they do not stay for long.
     const boxes = await page.evaluate(async (others) => {
-      const e = document.querySelector('.grant')!;
-      await Promise.all(document.querySelector('.notices')!.getAnimations({ subtree: true }).map((a) => a.finished.catch(() => undefined)));
+      const e = document.querySelector('.grant:not(.leaving)')!;
+      // The news above may change while this waits, and then everything moves once more.
+      const moving = (): Animation[] => document.querySelector('.notices')!.getAnimations({ subtree: true }).filter((a) => a.playState !== 'finished');
+      while (moving().length > 0) await Promise.all(moving().map((a) => a.finished.catch(() => undefined)));
       const box = (n: Element): { x: number; y: number; right: number; bottom: number } => {
         const { x, y, right, bottom } = n.getBoundingClientRect();
         return { x, y, right, bottom };

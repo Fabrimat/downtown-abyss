@@ -225,6 +225,62 @@ describe('the rich light', () => {
     expect(a.view.lit).toBe(true);
   }, 60_000);
 
+  test('gives a driver that works in the background a few things at once, and never waits for one that is not done', async () => {
+    const COMPLETION_STATUS = 0x91b1;
+    const TAKES = 300;
+    /** Seconds until the light is on, and the most programs under way at once, on a device with so many cores. */
+    const come = async (cores: number, again = false): Promise<{ took: number; most: number }> => {
+      Object.defineProperty(navigator, 'hardwareConcurrency', { value: cores, configurable: true });
+      const born = new Map<object, number>();
+      const { paper, view, game, inside } = start({ getExtension: (name: string) => (name === 'EXT_color_buffer_float' || name === 'KHR_parallel_shader_compile' ? {} : null), linkProgram: (p: object) => void born.set(p, clock) });
+      for (let k = 0; k < 60; k++) picture(view, game);
+      const plain = new Set(born.keys());
+      const busy = (p: object): boolean => !plain.has(p) && clock - (born.get(p) ?? -TAKES) < TAKES;
+      const own = paper.gl as unknown as Record<string, unknown>;
+      const ask = own['getProgramParameter'] as (p: object, k: unknown) => unknown;
+      const use = own['useProgram'] as (p: object | null) => void;
+      let early = 0;
+      // Shadows have programs of their own, which are only made when they are drawn.
+      const rich = (p: object): boolean => aside.has(p) || view.renderer.info.programs!.some((q) => (q as unknown as { program: object }).program === p && q.cacheKey.includes(' rich '));
+      // Those of the passes, which come first.
+      const aside = new Set<object>();
+      Object.defineProperty(paper.own, 'getProgramParameter', { value: (p: object, k: unknown) => {
+        if (k === COMPLETION_STATUS) return !busy(p);
+        if (busy(p) && rich(p)) early++;
+        return ask(p, k);
+      } });
+      Object.defineProperty(paper.own, 'useProgram', { value: (p: object | null) => {
+        if (p && busy(p) && rich(p)) early++;
+        use(p);
+      } });
+      view.enrich(true);
+      await vi.waitFor(() => expect(inside.lustre).not.toBeNull(), 20_000);
+      let most = 0;
+      for (let k = 0; k < 3000 && !view.lit; k++) {
+        const before = born.size;
+        picture(view, game);
+        if (again && aside.size === 0 && born.size > before + 3) {
+          for (const p of [...born.keys()].slice(before)) aside.add(p);
+          // Off and on again, while the driver is still busy with the first ones.
+          view.enrich(false);
+          view.enrich(true);
+        }
+        most = Math.max(most, [...born.keys()].filter(busy).length);
+      }
+      expect(view.lit).toBe(true);
+      expect(view.waited).toBe(inside.lustre!.took);
+      expect(early).toBe(0);
+      return { took: view.waited, most };
+    };
+    const own = Object.getOwnPropertyDescriptor(navigator, 'hardwareConcurrency');
+    onTestFinished(() => void (own ? Object.defineProperty(navigator, 'hardwareConcurrency', own) : delete (navigator as { hardwareConcurrency?: number }).hardwareConcurrency));
+    const [few, some, many] = [await come(4), await come(8), await come(16)];
+    await come(8, true);
+    console.info(`4 cores: ${few.took.toFixed(1)} s, 8 cores: ${some.took.toFixed(1)} s, 16 cores: ${many.took.toFixed(1)} s, at most ${few.most}, ${some.most} and ${many.most} programs at once`);
+    expect(some.took).toBeLessThan(few.took * 0.75);
+    expect(many.took).toBeLessThan(some.took);
+  }, 120_000);
+
   test('stays away for good when a program is bad', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const bad = new WeakSet<object>();

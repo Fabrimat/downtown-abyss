@@ -999,7 +999,7 @@ async function boot(): Promise<void> {
     if (!on || meter) return;
     try {
       const { Meter } = await import('./meter');
-      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', ratio: view.renderer.getPixelRatio(), ...view.drawn }));
+      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', waited: view.waited, ratio: view.renderer.getPixelRatio(), ...view.drawn }));
       meter.show(metered);
     } catch {
       metered = false;

@@ -11,7 +11,7 @@ import { blade, cooler, extractor, nameboard, pot, rim, vents } from './parts';
 type Key = Extract<
   ArchKey,
   | 'pizzeria' | 'bakery' | 'cafe' | 'gelateria' | 'burgerbar' | 'kebabhouse' | 'sushibar' | 'noodlebar' | 'taqueria' | 'trattoria' | 'fishgrill' | 'brewery' | 'inn' | 'farmshop' | 'diner'
-  | 'beertable' | 'menuboard' | 'scooter' | 'garland'
+  | 'beertable' | 'menuboard' | 'delivery' | 'garland'
   | 'pizza' | 'doughnut' | 'burger' | 'gelato' | 'taco' | 'maki' | 'loaf'
 >;
 
@@ -308,7 +308,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
     for (const [x, z] of [[-0.6, 0.12], [0.2, -0.14], [0.8, 0.1]] as const) g.cyl(x, 0.74, z, 0.08, 0.08, 0.2, 6, 0xf2b233).cyl(x, 0.94, z, 0.09, 0.07, 0.06, 6, WHITE);
   },
   menuboard: (g) => void g.box(0, 0, 0.16, 0.66, 1.05, 0.06, BROWN).box(0, 0.12, 0.2, 0.54, 0.84, 0.04, 0x2f3c3a).box(0, 0, -0.16, 0.66, 1.05, 0.06, BROWN).box(-0.05, 0.7, 0.23, 0.34, 0.07, 0.02, CREAM).box(0.02, 0.5, 0.23, 0.4, 0.05, 0.02, CHEESE).box(-0.04, 0.34, 0.23, 0.3, 0.05, 0.02, CREAM),
-  scooter: moped,
+  delivery: moped,
   // Two posts and bulbs on a slack wire.
   garland: (g) => {
     for (const s of [-1, 1]) g.box(s * 3.9, 0, 0, 0.1, 3.8, 0.1, BROWN);

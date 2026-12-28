@@ -9,6 +9,7 @@
  */
 import { clamp, damp, smoothstep } from '../core/math';
 import type { Gap, Gaps } from './gaps';
+import { saddled } from './saddles';
 import { NEAR, Wall, measure } from './solids';
 import { Obj, State, type World } from './world';
 
@@ -183,7 +184,7 @@ export class Bodies {
       // Whatever stood upright settles onto the slope, or into the shaft, as it falls over.
       b.obj.lean = Math.min(1, b.obj.lean + dt * 1.8);
       for (let k = 0; k < sub; k++) this.integrate(b, dt / sub, hole, b.home ? 1 : bite);
-      this.finish(b, hole);
+      this.finish(b, hole, b.home ? 1 : bite);
       if (b.active && b.caught < 0 && !b.eaten) this.collide(b, dt, hole, b.home ? 1 : bite);
     }
   }
@@ -417,6 +418,8 @@ export class Bodies {
       for (const w of solids.at(box.x + box.fx * f + box.fz * s, box.z + box.fz * f - box.fx * s)) {
         // It flies over it. And only the hole pulls out a stake.
         if (o.y > w.o.arch.h * w.o.sy || w.o.arch.key === 'stake') continue;
+        // Out of a heap of bicycles every one can be pulled.
+        if (saddled(o.arch.key) && saddled(w.o.arch.key)) continue;
         const out = solids.out(box, w);
         if (out.d <= 0.03) continue;
         // The lighter one gives way.
@@ -444,7 +447,7 @@ export class Bodies {
     if (b.deep > 0) this.world.stage.moved(o);
   }
 
-  private finish(b: Body, hole: HoleShape): void {
+  private finish(b: Body, hole: HoleShape, bite: number): void {
     const o = b.obj;
     // Back from centre of mass to base centre.
     o.x = b.px - 2 * (o.qx * o.qy - o.qw * o.qz) * b.hy;
@@ -462,7 +465,8 @@ export class Bodies {
     if (!b.eaten && b.age > 0.6) {
       const dist = Math.hypot(b.px - hole.x, b.pz - hole.z);
       const still = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.25 && b.wx * b.wx + b.wy * b.wy + b.wz * b.wz < 0.1;
-      const far = dist > hole.r + o.reach + 1.5;
+      // What the hole cannot have comes to rest right beside it. Or it would creep on there for ever, with a queue behind it.
+      const far = dist > hole.r + o.reach + (o.need > hole.r * bite && b.tow <= 0 ? 0 : 1.5);
       if (far && (still || b.age > 8) && (b.deep < 0.06 || b.age > 14)) {
         b.active = false;
         o.y = Math.max(o.y, -0.05);

@@ -125,6 +125,7 @@ export function unpackTaken(text: string): Taken[] {
     out.push([signed(b[i]!, b[i + 1]!), signed(b[i + 2]!, b[i + 3]!), bits]);
     i += 8 + n;
   }
+  if (i < b.length) throw new Error('cut off');
   return out;
 }
 

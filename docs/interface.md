@@ -57,6 +57,8 @@ It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag 
 - **Targets.** At least 44 by 44 pixels, whatever the text size is.
 - **Words.** One idea to a line. Details come with a tap. All words are in `src/lang`, see [languages.md](languages.md).
 - **Movement** answers a finger or shows what has changed. It takes its times from the tokens, which are nearly nothing with reduced motion.
+- **Slips leave.** No slip in the left column vanishes at once or jumps. Whoever takes a slip away does it inside `passing.change()` and calls `passing.leave()` right before (`passing.ts`): a copy that nobody can touch or hear fades out to the side, and the others move up. With reduced motion it only fades.
+- **What counts stands still.** A box whose text changes while it is shown has its size from the start: digits of equal width, and `reserve()` in `parts.ts` holds the room for the longest text it can get, in the language that is on. `e2e/steady.spec.ts` measures the operation from its first to its last word.
 - **Keyboard.** The focus is always visible, in two colours, so that one of them stands out on any ground. Arrow keys move inside a choice and between tabs.
 - **Screen readers.** A part brings its own name, role and state. What only decorates is hidden from them.
 - **The hole keeps the middle.** Nothing that stays may cover it or the food around it, on any shape of screen.

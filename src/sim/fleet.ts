@@ -44,6 +44,9 @@ const MAKES = {
   classic: { paint: [0x7a2f38, 0x2f5a4c, 0xd9c48c, 0x3b5f8a, 0xb5654a, 0x9fb7a6], top: 7.4 },
   pickup: { paint: [0xc8443c, 0xe9e6de, 0x3a7ca5, 0x5f7f6a, 0xd97f52, 0x4a4f5c], kits: [2, 3, 2, 1, 0, 2] },
   electric: { paint: [0xf4f6f4, 0xbfe3dc, 0xa9c9e8, 0xd9d3ee, 0x59627a, 0xe98a6b], kits: [12, 0, 0, 1] },
+  scooter: { paint: [0x6fae9a, 0xe9e6de, 0xd9574a, 0xf0b23a, 0x3a7ca5], top: HEAVY },
+  motorbike: { paint: [0xc8443c, 0x2f3c4f, 0x3a7ca5, 0xd97f52] },
+  cruiser: { paint: [0x2f3c4f, 0x7a2f34, 0x8c8f99] },
   taxi: { paint: [0xf6b820] },
   van: { paint: FIRMS, kits: [4, 1.3, 1.2, 1, 1] },
   postvan: { paint: [0xe0982e] },
@@ -80,22 +83,22 @@ export type Mix = Readonly<Partial<Record<Kind, number>>>;
  * longer than a country lane allows is left out there, see `cast`.
  */
 export const MIXES: Readonly<Record<Area, Mix>> = {
-  suburbs: { car: 4, estate: 4, suv: 3.6, sedan: 2.4, mini: 1, electric: 1.6, cabrio: 0.7, sports: 0.4, pickup: 0.8, van: 1.8, postvan: 0.7, minibus: 0.5, schoolbus: 0.7, refuse: 0.5, mover: 0.5, taxi: 0.6, tourer: 0.4, towtruck: 0.2, sweeper: 0.2, truck: 0.2, bus: 3 },
-  oldtown: { mini: 4.6, car: 3.6, classic: 1.7, cabrio: 0.8, sedan: 1.4, estate: 0.7, taxi: 2, van: 2, postvan: 0.8, electric: 0.8, coach: 0.9, minibus: 0.6, sweeper: 0.6, foodtruck: 0.4, refuse: 0.35, mover: 0.3, bus: 3 },
-  downtown: { taxi: 4.4, sedan: 3.4, car: 2.4, electric: 2.2, suv: 1.4, mini: 1.3, sports: 1.2, cabrio: 0.5, van: 2, postvan: 0.6, coach: 0.8, minibus: 0.6, foodtruck: 0.7, truck: 0.6, refuse: 0.4, mover: 0.4, sweeper: 0.4, towtruck: 0.3, bus: 3 },
-  park: { car: 3, estate: 2, suv: 1.4, mini: 1.4, sedan: 1.4, cabrio: 1, electric: 1, classic: 0.5, taxi: 0.6, van: 0.8, postvan: 0.4, foodtruck: 0.7, minibus: 0.4, coach: 0.4, sweeper: 0.4, bus: 3 },
-  harbour: { truck: 4, transporter: 1.7, tanker: 1.5, tipper: 1.4, van: 2, pickup: 1.5, car: 2, sedan: 0.9, estate: 0.6, tourer: 0.8, coach: 0.5, taxi: 0.6, towtruck: 0.4, minibus: 0.3, bus: 2 },
-  industrial: { truck: 4, tipper: 2.4, tanker: 2, van: 2.4, pickup: 1.6, transporter: 1, car: 2, sedan: 1, estate: 0.4, refuse: 0.8, towtruck: 0.6, mover: 0.4, bus: 2 },
-  village: { car: 3, estate: 2, tractor: 1.4, pickup: 1.5, suv: 1.2, mini: 1, classic: 0.8, van: 1.2, postvan: 0.8, schoolbus: 0.7, minibus: 0.5, coach: 0.4, tourer: 0.3, tipper: 0.3, refuse: 0.3, bus: 2 },
-  fields: { tractor: 2.6, pickup: 2.2, car: 2, estate: 1.5, suv: 1.5, van: 1, truck: 0.7, postvan: 0.5, tourer: 0.5, tipper: 0.4, schoolbus: 0.4, classic: 0.4, coach: 0.3, bus: 2 },
-  meadow: { tractor: 1.8, pickup: 2, car: 2, estate: 1.8, suv: 1.6, van: 0.9, tourer: 0.8, truck: 0.4, postvan: 0.4, classic: 0.5, cabrio: 0.5, coach: 0.4, bus: 2 },
-  forest: { suv: 2.2, pickup: 2.2, estate: 2, car: 2, tipper: 1, tractor: 0.7, van: 0.7, sedan: 0.8, tourer: 0.6, truck: 0.4, bus: 1 },
-  mountain: { suv: 2.6, estate: 2, car: 2, coach: 0.9, pickup: 0.8, cabrio: 0.7, tourer: 0.6, sports: 0.5, classic: 0.5, minibus: 0.5, van: 0.5, bus: 1 },
-  fishing: { van: 2.4, pickup: 2, car: 2.8, mini: 1.6, estate: 1.4, truck: 0.7, postvan: 0.5, classic: 0.5, tourer: 0.4, coach: 0.4, bus: 2 },
-  beach: { car: 3, estate: 2, cabrio: 1.8, suv: 1.5, mini: 1.4, tourer: 1.3, electric: 0.8, minibus: 0.8, coach: 0.9, taxi: 0.6, van: 0.6, classic: 0.4, bus: 2 },
-  shore: { car: 3, estate: 2, suv: 1.6, tourer: 1.2, cabrio: 1.2, pickup: 1, van: 0.8, mini: 0.8, coach: 0.6, bus: 2 },
-  water: { car: 3, sedan: 2, estate: 2, van: 1.5, truck: 1, bus: 1 },
-  food: { taxi: 3.2, car: 3, sedan: 2, van: 2.4, mini: 1.4, electric: 1.4, suv: 1.4, estate: 1, foodtruck: 1.4, truck: 0.7, refuse: 0.6, postvan: 0.4, minibus: 0.5, coach: 0.4, bus: 3 },
+  suburbs: { scooter: 1.6, motorbike: 0.9, cruiser: 0.5, car: 4, estate: 4, suv: 3.6, sedan: 2.4, mini: 1, electric: 1.6, cabrio: 0.7, sports: 0.4, pickup: 0.8, van: 1.8, postvan: 0.7, minibus: 0.5, schoolbus: 0.7, refuse: 0.5, mover: 0.5, taxi: 0.6, tourer: 0.4, towtruck: 0.2, sweeper: 0.2, truck: 0.2, bus: 3 },
+  oldtown: { scooter: 2.6, motorbike: 0.9, cruiser: 0.4, mini: 4.6, car: 3.6, classic: 1.7, cabrio: 0.8, sedan: 1.4, estate: 0.7, taxi: 2, van: 2, postvan: 0.8, electric: 0.8, coach: 0.9, minibus: 0.6, sweeper: 0.6, foodtruck: 0.4, refuse: 0.35, mover: 0.3, bus: 3 },
+  downtown: { scooter: 2.2, motorbike: 1.1, cruiser: 0.4, taxi: 4.4, sedan: 3.4, car: 2.4, electric: 2.2, suv: 1.4, mini: 1.3, sports: 1.2, cabrio: 0.5, van: 2, postvan: 0.6, coach: 0.8, minibus: 0.6, foodtruck: 0.7, truck: 0.6, refuse: 0.4, mover: 0.4, sweeper: 0.4, towtruck: 0.3, bus: 3 },
+  park: { scooter: 1.2, motorbike: 0.7, cruiser: 0.4, car: 3, estate: 2, suv: 1.4, mini: 1.4, sedan: 1.4, cabrio: 1, electric: 1, classic: 0.5, taxi: 0.6, van: 0.8, postvan: 0.4, foodtruck: 0.7, minibus: 0.4, coach: 0.4, sweeper: 0.4, bus: 3 },
+  harbour: { scooter: 0.9, motorbike: 0.9, cruiser: 0.4, truck: 4, transporter: 1.7, tanker: 1.5, tipper: 1.4, van: 2, pickup: 1.5, car: 2, sedan: 0.9, estate: 0.6, tourer: 0.8, coach: 0.5, taxi: 0.6, towtruck: 0.4, minibus: 0.3, bus: 2 },
+  industrial: { scooter: 0.8, motorbike: 0.8, cruiser: 0.3, truck: 4, tipper: 2.4, tanker: 2, van: 2.4, pickup: 1.6, transporter: 1, car: 2, sedan: 1, estate: 0.4, refuse: 0.8, towtruck: 0.6, mover: 0.4, bus: 2 },
+  village: { scooter: 1.1, motorbike: 0.9, cruiser: 0.5, car: 3, estate: 2, tractor: 1.4, pickup: 1.5, suv: 1.2, mini: 1, classic: 0.8, van: 1.2, postvan: 0.8, schoolbus: 0.7, minibus: 0.5, coach: 0.4, tourer: 0.3, tipper: 0.3, refuse: 0.3, bus: 2 },
+  fields: { scooter: 0.4, motorbike: 0.8, cruiser: 0.5, tractor: 2.6, pickup: 2.2, car: 2, estate: 1.5, suv: 1.5, van: 1, truck: 0.7, postvan: 0.5, tourer: 0.5, tipper: 0.4, schoolbus: 0.4, classic: 0.4, coach: 0.3, bus: 2 },
+  meadow: { scooter: 0.4, motorbike: 0.9, cruiser: 0.7, tractor: 1.8, pickup: 2, car: 2, estate: 1.8, suv: 1.6, van: 0.9, tourer: 0.8, truck: 0.4, postvan: 0.4, classic: 0.5, cabrio: 0.5, coach: 0.4, bus: 2 },
+  forest: { scooter: 0.3, motorbike: 0.9, cruiser: 0.7, suv: 2.2, pickup: 2.2, estate: 2, car: 2, tipper: 1, tractor: 0.7, van: 0.7, sedan: 0.8, tourer: 0.6, truck: 0.4, bus: 1 },
+  mountain: { scooter: 0.3, motorbike: 1.5, cruiser: 1, suv: 2.6, estate: 2, car: 2, coach: 0.9, pickup: 0.8, cabrio: 0.7, tourer: 0.6, sports: 0.5, classic: 0.5, minibus: 0.5, van: 0.5, bus: 1 },
+  fishing: { scooter: 1.6, motorbike: 0.8, cruiser: 0.4, van: 2.4, pickup: 2, car: 2.8, mini: 1.6, estate: 1.4, truck: 0.7, postvan: 0.5, classic: 0.5, tourer: 0.4, coach: 0.4, bus: 2 },
+  beach: { scooter: 1.8, motorbike: 1, cruiser: 0.8, car: 3, estate: 2, cabrio: 1.8, suv: 1.5, mini: 1.4, tourer: 1.3, electric: 0.8, minibus: 0.8, coach: 0.9, taxi: 0.6, van: 0.6, classic: 0.4, bus: 2 },
+  shore: { scooter: 1, motorbike: 1, cruiser: 0.9, car: 3, estate: 2, suv: 1.6, tourer: 1.2, cabrio: 1.2, pickup: 1, van: 0.8, mini: 0.8, coach: 0.6, bus: 2 },
+  water: { scooter: 0.6, motorbike: 0.6, cruiser: 0.4, car: 3, sedan: 2, estate: 2, van: 1.5, truck: 1, bus: 1 },
+  food: { scooter: 2.6, motorbike: 1, cruiser: 0.3, taxi: 3.2, car: 3, sedan: 2, van: 2.4, mini: 1.4, electric: 1.4, suv: 1.4, estate: 1, foodtruck: 1.4, truck: 0.7, refuse: 0.6, postvan: 0.4, minibus: 0.5, coach: 0.4, bus: 3 },
 };
 
 /** What the time of the year does to them. `snow` is how much of it lies on this road, 0 to 1. */
@@ -130,6 +133,11 @@ export function weight(key: Kind, area: Area, c: Climate): number {
       return c.snow > 0.2 ? 0 : w * (1 + 2 * c.litter);
     case 'tractor':
       return w * (1 - 0.6 * c.cold);
+    // Hardly anybody rides when it freezes, and nobody through deep snow.
+    case 'scooter':
+    case 'motorbike':
+    case 'cruiser':
+      return c.snow > 0.5 ? 0 : w * (1 + 0.3 * c.heat - 0.9 * c.cold);
     default:
       return w;
   }
@@ -189,7 +197,7 @@ export function cast(rng: Rng, world: World, line: Line, bus = true): Looks {
 export const topOf = (key: ArchKey): number => make(key)?.top ?? LIGHT_FOOT;
 
 /** Heavy engines, which can be heard. */
-export const GROWLS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KINDS.filter((k) => topOf(k) <= HEAVY && !['classic', 'tourer', 'icevan'].includes(k)), 'engine']);
+export const GROWLS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KINDS.filter((k) => topOf(k) <= HEAVY && !['classic', 'tourer', 'icevan', 'scooter'].includes(k)), 'engine']);
 
 /** How many people sit in it. */
 export function aboard(rng: Rng, key: ArchKey): number {

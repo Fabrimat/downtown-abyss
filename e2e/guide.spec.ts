@@ -134,13 +134,13 @@ for (const [name, size, big] of [
       // The run goes on, and its own news would take turns with the steps.
       (window as never as Win).abyss.ui.notice = () => undefined;
     });
-    const slip = page.locator('.guide');
+    const slip = page.locator('.guide:not(.leaving)');
     const ring = page.locator('.guide-ring');
     for (const [at, part] of PARTS) {
       await show(page, { at, how: 'tap', ...LONG });
       await expect(slip).toBeVisible();
       await expect(ring).toBeVisible();
-      const [s, r, p] = await page.evaluate((sel) => ['.guide', '.guide-ring', sel].map((q) => {
+      const [s, r, p] = await page.evaluate((sel) => ['.guide:not(.leaving)', '.guide-ring', sel].map((q) => {
         const b = document.querySelector(q)!.getBoundingClientRect();
         return { x: b.x, y: b.y, right: b.right, bottom: b.bottom };
       }), part);
@@ -164,7 +164,7 @@ for (const [name, size, big] of [
       delete ui.notice;
       ui.notice!('News', 'Something happened');
     });
-    await expect(page.locator('.notice')).toBeVisible();
+    await expect(page.locator('.notice:not(.leaving)')).toBeVisible();
     await expect(slip).toBeHidden();
     // News ages by a quarter of a second at most with every picture, and a machine without a graphics card draws few.
     await expect(slip).toBeVisible({ timeout: 90_000 });
@@ -187,7 +187,7 @@ for (const [name, size, big] of [
     if (process.env['SHOTS']) await page.screenshot({ path: `shots/guide-${size.width}-cards.png` });
     await page.waitForTimeout(600);
     await page.locator('.copy').first().tap();
-    await expect(page.locator('.notices .guide')).toHaveCount(1);
+    await expect(page.locator('.notices .guide:not(.leaving)')).toHaveCount(1);
     await context.close();
   });
 }
