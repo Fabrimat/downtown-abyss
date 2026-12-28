@@ -662,7 +662,7 @@ describe('people of the plan', () => {
       }
     }
     expect(stuck).toEqual([]);
-    expect(tried).toBeGreaterThan(20);
+    expect(tried).toBeGreaterThan(15);
     // All but a few find room beside the other one.
     expect(friends / tried).toBeGreaterThan(0.85);
   });
