@@ -309,7 +309,7 @@ export class Overlay {
 
   private ways(g: Game): void {
     for (const c of g.traffic.cars) {
-      if (!c.active) continue;
+      if (!c.active || c.inside) continue;
       const colour = c.hunter ? '#ff5a4a' : c.duty ? '#6ab8ff' : '#ffd84a';
       const points: [number, number][] = [[c.obj.x, c.obj.z]];
       const off = laneAt(c.line, c.lane);

@@ -14,11 +14,11 @@ export const MAX_RECORDS = 5;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /**
- * Goes up when the same city name starts to build a different city. 10: restaurants, camp sites,
+ * Goes up when the same city name starts to build a different city. 12: restaurants, camp sites,
  * public buildings and villages of their own kind take blocks that held something else before, and
  * their yards have ways in from the road.
  */
-export const WORLD = 10;
+export const WORLD = 12;
 
 export interface Settings {
   sound: number;

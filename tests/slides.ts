@@ -68,6 +68,7 @@ interface Last {
 /** What it is busy with. An accident is no driving: whoever is hit may slide. */
 function cause(c: Car): string {
   if (c.crash > 0) return 'accident';
+  if (c.inside) return 'yard';
   if (c.swing > 0) return 'turning round';
   if (c.spared > 0) return 'after a crash';
   if (c.duty) return c.rushing ? 'siren' : 'siren at work';
