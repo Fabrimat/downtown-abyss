@@ -55,6 +55,7 @@ import { Launch, type LaunchEvent } from './launch';
 import { Shopping, type MallEvent } from './mall';
 import { Meteor, type MeteorEvent } from './meteor';
 import { Occasions } from './occasions';
+import { Storm, type StormEvent } from './storm';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
@@ -125,6 +126,8 @@ export interface GameHooks {
   meteor(e: MeteorEvent, x: number, z: number, points: number): void;
   /** The golden train, and how many of its wagons are in the hole. */
   gold(e: GoldEvent, x: number, z: number, n: number, points: number): void;
+  /** A thunderstorm, and each of its bolts. */
+  storm(e: StormEvent, x: number, z: number, points: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -182,6 +185,7 @@ export const NO_HOOKS: GameHooks = {
   mall: noop,
   meteor: noop,
   gold: noop,
+  storm: noop,
   wrecked: noop,
   splash: noop,
   flight: noop,
@@ -464,7 +468,7 @@ export class Game {
     this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
     // Numbers of their own, so that everything else stays as it is.
     const chance = new Rng(hash(opts.seed, 93, opts.shuffle ?? 0));
-    this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm), new GoldRun({ gold: (e, x, z, n) => this.golden(e, x, z, n), send: () => this.special('golden'), point: (o, time) => this.setBeacon(o.x, o.z, o, time) }, calm));
+    this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm), new GoldRun({ gold: (e, x, z, n) => this.golden(e, x, z, n), send: () => this.special('golden'), point: (o, time) => this.setBeacon(o.x, o.z, o, time) }, calm), new Storm(this.world, this.people, chance, { storm: (e, x, z) => this.thunder(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), shorted: (o) => this.shorted(o) }, calm));
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = this.traffic.rushing;
@@ -1483,6 +1487,18 @@ export class Game {
 
   private golden(e: GoldEvent, x: number, z: number, n: number): void {
     this.hooks.gold(e, x, z, n, e === 'all' ? this.reward(5000 + 1000 * this.level) : 0);
+  }
+
+  /** Lightning in the hole is better than any meal. */
+  private thunder(e: StormEvent, x: number, z: number): void {
+    if (e === 'charged') this.feed(100);
+    this.hooks.storm(e, x, z, e === 'charged' ? this.reward(800 + 200 * this.level) : 0);
+  }
+
+  /** Lightning has struck something that carried current. The city misses it as if it had gone down the hole. */
+  private shorted(o: Obj): void {
+    this.miss(o);
+    this.crushed(o);
   }
 
   /** What came from the sky. The stone itself is worth something once it is swallowed. */

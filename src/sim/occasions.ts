@@ -9,6 +9,7 @@
 import type { Rng } from '../core/rng';
 import type { GoldRun } from './goldrun';
 import type { Meteor } from './meteor';
+import type { Storm } from './storm';
 
 /** Seconds until the first one, and between two of them, at least and at most. */
 export const FIRST = [240, 330] as const;
@@ -17,6 +18,8 @@ export const CALM = [300, 420] as const;
 const AGAIN = 12;
 /** How often the golden train is the next one, as long as it has not been there. */
 const GOLDEN = 0.4;
+/** How often it is a thunderstorm that comes from the sky, and not something else. */
+const THUNDER = 0.5;
 
 export interface Target {
   x: number;
@@ -33,7 +36,7 @@ export interface Occasion {
   show(h: Target): number;
 }
 
-export type OccasionKey = 'meteor' | 'gold';
+export type OccasionKey = 'meteor' | 'gold' | 'storm';
 
 export class Occasions {
   /** What goes on right now. */
@@ -45,12 +48,14 @@ export class Occasions {
     private readonly rng: Rng,
     readonly meteor: Meteor,
     readonly gold: GoldRun,
+    readonly storm: Storm,
   ) {
     this.calm = rng.range(...FIRST);
   }
 
   /** `busy`: something else is going on. What has begun goes on nevertheless, but nothing new does. */
   update(dt: number, h: Target, busy: boolean): void {
+    this.storm.sky(dt);
     if (this.now) {
       const it = this[this.now];
       it.update(dt, h);
@@ -61,8 +66,13 @@ export class Occasions {
     }
     this.calm -= dt;
     if (this.calm > 0) return;
-    const golden = !busy && !this.gold.been && this.rng.chance(GOLDEN) && this.start('gold', h);
-    if (!golden && (busy || !this.start('meteor', h))) this.calm = AGAIN;
+    if (busy || !this.any(h)) this.calm = AGAIN;
+  }
+
+  private any(h: Target): boolean {
+    if (!this.gold.been && this.rng.chance(GOLDEN) && this.start('gold', h)) return true;
+    const [first, second] = this.rng.chance(THUNDER) ? (['storm', 'meteor'] as const) : (['meteor', 'storm'] as const);
+    return this.start(first, h) || this.start(second, h);
   }
 
   /** Begins one now. The developer tools do this as well. */

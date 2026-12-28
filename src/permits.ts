@@ -18,7 +18,7 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors', 'bolts',
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
@@ -119,6 +119,7 @@ const LIST = {
     meteors: [[1, 10], 'meteors'],
     bullseye: [ONE, 'bullseye'],
     goldtrain: [ONE, 'goldtrain'],
+    bolts: [[1, 10], 'bolts'],
     lighthouse: [ONE, 'lighthouse'],
     towels: [[5, 50, 300], 'towels'],
     farm: [[100], 'crops'],

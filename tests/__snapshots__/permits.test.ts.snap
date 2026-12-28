@@ -6,6 +6,7 @@ exports[`permits > the ids and steps that were released stay as they are 1`] = `
   "areas": "5 8 11",
   "bargain": "1",
   "boats": "5 50 300",
+  "bolts": "1 10",
   "buffers": "1",
   "buildings": "5 250 2500 12000",
   "bullseye": "1",

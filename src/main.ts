@@ -597,6 +597,25 @@ async function boot(): Promise<void> {
       ui.shout(title, t('hud.earned', { note, points }));
       buzz([60, 30, 120]);
     },
+    storm(e, x, z, points) {
+      if (e === 'bolt' || e === 'charged') {
+        view.shake(0.35);
+        view.pulse(x, z, game.occasions.storm.r * 3 + 4, 0xf4f1ff, 0.6);
+      }
+      if (mode !== 'play') return;
+      ledger?.storm(e);
+      sound.play(e === 'over' ? 'notice' : 'rumble', from(x, z));
+      if (e === 'bolt') return void sound.play('crash', from(x, z));
+      const [title, note] = news(`storm_${e}`);
+      if (e !== 'charged') {
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      sound.play('win');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([40, 20, 40, 20, 120]);
+    },
     mall(e, x, z, points) {
       if (e === 'glass') {
         view.crumble(x, z, 9, 0xcfe6ee, 9);

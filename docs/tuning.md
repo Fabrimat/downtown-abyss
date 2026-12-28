@@ -218,8 +218,13 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Golden train: how long it counts, and for which hole | `TIME`, `PATIENT`, `SMALLEST` in `sim/goldrun.ts` | 60 s, and 25 s more in a relaxed run; from a radius of 2.6 m |
 | Golden train: its speed | `golden` in `MAKES` in `sim/trains.ts` | 12 m a second |
 | Points for all five wagons | `golden` in `game.ts` | more for each level of the hole |
+| Thunderstorm: how often it comes instead of the meteor | `THUNDER` in `sim/occasions.ts` | every other time, never in the cold season |
+| Thunderstorm: how long | `GATHER`, `PATIENT`, `RAGE`, `CLEAR` in `sim/storm.ts` | 14 s until the first bolt, 6 s more in a relaxed run, then 50 s of lightning |
+| Thunderstorm: how often lightning strikes, and how long the mark is there before | `EVERY`, `MARKED` in `sim/storm.ts` | every 4 to 6.5 s; 2 s, in a relaxed run 3.4 s |
+| Thunderstorm: what it looks for | `TALL`, `WIRED`, `HEAVY`, `ELECTRIC` in `sim/storm.ts` | things of 3 m and more, four times as often what carries current |
+| Thunderstorm: for a hole below the mark | `thunder` in `game.ts` | full, and points for each level |
 
-`tests/meteor.test.ts` lets it fall beside and into holes of every size, `tests/goldrun.test.ts` sends the golden train. In the developer tools there are the events "Something falls from the sky" and "The golden train".
+`tests/meteor.test.ts` lets it fall beside and into holes of every size, `tests/goldrun.test.ts` sends the golden train, `tests/storm.test.ts` lets lightning strike. In the developer tools there are the events "Something falls from the sky", "The golden train" and "Thunderstorm".
 
 ## The launch site
 

@@ -43,6 +43,8 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   bullseye: path('M8.500 8a3.500 3.500 0 1 1 7 0a3.500 3.500 0 0 1-7 0M12 1v1.500M8 2l.700 1.200M16 2l-.700 1.200M3 18c3 5 15 5 18 0c-3-4-15-4-18 0M12 14v3M10.500 15.500L12 17l1.500-1.500'),
   // Bars on a wagon
   goldtrain: path('M2 14h20v3H2zM5 14l1-4h5l1 4M12 14l1-4h5l1 4M8.500 10l1-4h5l1 4M5 19a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0M16 19a1.500 1.500 0 1 0 3 0a1.500 1.500 0 1 0-3 0'),
+  // Lightning that ends in the hole
+  bolts: path('M14 1L7 11h4l-2 7 8-10h-4l3-7zM3 18c3 5 15 5 18 0'),
   // A bag with a crack in it, and a price tag
   malls: path('M4 8h16l-1.500 13h-13zM8 11V7a4 4 0 0 1 8 0v4M13 8l-2 4 3 2-2 3 1 4'),
   bargain: path('M3 4h8l10 10-7 7L4 11zM7.500 7.500a1 1 0 0 1 0 2a1 1 0 0 1 0-2M11 16l5-3M11.500 12.500v.1M15.500 16.500v.1'),

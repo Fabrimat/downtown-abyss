@@ -46,6 +46,7 @@ import { localOf, siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
+import { Bolt, glowOf } from './bolt';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
@@ -207,6 +208,7 @@ export class View {
   private readonly wide = new Decals(30, decalMaterial(), 24);
   private readonly water = new Water();
   private readonly torrent = new Torrent();
+  private readonly bolt = new Bolt();
   private readonly charms = new Charms();
   private readonly openings = new Openings(shaftMaterial(true));
   private readonly rehearsal = new Rehearsal();
@@ -300,7 +302,7 @@ export class View {
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.torrent.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.bolt.mesh);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -965,8 +967,8 @@ export class View {
   private span = 60;
   private dist = 20;
   private lived = 0;
-  /** Which city, the second of the run, and the part of the day that is over: the weather and the colours of the rich light follow from it. */
-  readonly moment = { seed: 0, time: 0, phase: 0 };
+  /** Which city, the second of the run, the part of the day that is over, and a thunderstorm and its wet streets: the weather and the colours of the rich light follow from it. */
+  readonly moment = { seed: 0, time: 0, phase: 0, storm: 0, damp: 0 };
 
   render(game: Game, dt: number): void {
     this.fit();
@@ -1013,6 +1015,11 @@ export class View {
     this.moment.seed = game.seed;
     this.moment.time = game.time;
     this.moment.phase = game.dayPhase;
+    const { storm } = game.occasions;
+    this.moment.storm = storm.gloom * (1 - this.alarm);
+    this.moment.damp = storm.damp;
+    const [bx, bz] = [storm.hitX - origin.x, storm.hitZ - origin.z];
+    this.bolt.show(storm.since, bx, storm.since < 1 ? this.ground(storm.hitX, storm.hitZ) : 0, bz, storm.r);
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();
@@ -1050,9 +1057,21 @@ export class View {
       this.hemi.color.lerp(this.a.setHex(0xe98a94), k * 0.8);
       this.hemi.groundColor.lerp(this.a.setHex(0x5a2a5e), k);
     }
-    this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t) * season.power;
-    this.hemi.intensity = lerp(k0.fill, k1.fill, t);
-    shared.uNight.value = game.night;
+    // A thunderstorm: blue grey, unless the Department has turned the sky red. The rich light does half of it by itself, with its clouds.
+    const { storm } = game.occasions;
+    const gloom = storm.gloom * (1 - this.alarm);
+    if (gloom > 0.001) {
+      const k = gloom * (this.lit ? 0.3 : 0.6) * (1 - 0.6 * game.night);
+      this.fog.color.lerp(this.a.setHex(0x4d5a72), k);
+      this.sun.color.lerp(this.a.setHex(0xa9b8d2), k);
+      this.hemi.color.lerp(this.a.setHex(0x8fa0bd), k);
+      this.hemi.groundColor.lerp(this.a.setHex(0x3c4254), k);
+    }
+    this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t) * season.power * (this.lit ? 1 : 1 - 0.55 * gloom);
+    // Lightning lights up the clouds: up and down over several pictures, and not at all with less motion.
+    this.hemi.intensity = lerp(k0.fill, k1.fill, t) + (this.reducedMotion ? 0 : 0.5 * glowOf(storm.since));
+    // Lamps and windows go on when it gets dark.
+    shared.uNight.value = Math.max(game.night, 0.4 * gloom);
     // The lights go down and come back in a moment, but never flicker.
     const { dark } = game.world;
     const out = shared.uDark.value;
@@ -1674,6 +1693,12 @@ export class View {
       const i = this.wide.add(null);
       if (i >= 0) this.wide.set(i, meteor.x, meteor.z, meteor.r * 1.7, meteor.r * 1.7, 0, 1, DECAL.target, 0, 1, 0.86, 0.3, 1 - meteor.near);
       this.under(meteor.x, meteor.z, meteor.r * (0.25 + 0.75 * meteor.near), 0);
+    }
+    const { storm } = game.occasions;
+    if (storm.soon > 0) {
+      // The same yellow mark, much sooner there.
+      const i = this.wide.add(null);
+      if (i >= 0) this.wide.set(i, storm.x, storm.z, storm.r * 1.7, storm.r * 1.7, 0, 1, DECAL.target, 0, 1, 0.92, 0.45, 1 - storm.soon);
     }
     if (this.alarm > 0.02) {
       // Searchlights.

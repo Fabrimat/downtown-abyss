@@ -14,6 +14,7 @@ import type { LaunchEvent } from './sim/launch';
 import type { MallEvent } from './sim/mall';
 import type { GoldEvent } from './sim/goldrun';
 import type { MeteorEvent } from './sim/meteor';
+import type { StormEvent } from './sim/storm';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
@@ -189,6 +190,10 @@ export class Ledger {
 
   gold(e: GoldEvent): void {
     if (e === 'all') this.best('goldtrain', 1);
+  }
+
+  storm(e: StormEvent): void {
+    if (e === 'charged') this.add('bolts');
   }
 
   doused(by: Service | 'hole' | 'none'): void {

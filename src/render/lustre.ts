@@ -61,8 +61,8 @@ export interface Studio {
   reducedMotion: boolean;
   /** Extra distance of the camera behind the title. 0 in a run. */
   orbit: number;
-  /** Which city, the second of the run, and the part of the day that is over. */
-  moment: { seed: number; time: number; phase: number };
+  /** Which city, the second of the run, the part of the day that is over, and a thunderstorm and its wet streets. */
+  moment: { seed: number; time: number; phase: number; storm: number; damp: number };
   extras: Extras;
   /** Seconds that say how fast the device is, see Pace in extras.ts. */
   strain: number;
@@ -790,9 +790,9 @@ export class Lustre {
     const night = shared.uNight.value;
     this.budget.sample(this.s.strain);
     this.fit();
-    const { seed, time } = this.s.moment;
+    const { seed, time, storm, damp } = this.s.moment;
     // In a cold of 1 it never rains.
-    const { rain, wet, cover } = this.shower.tell(seed, time, extras.rain ? climate.uMood.value.y : 1);
+    const { rain, wet, cover } = this.shower.tell(seed, time, extras.rain ? climate.uMood.value.y : 1, storm, damp);
     // Behind clouds there is little of it.
     const gold = golden(this.s.moment.phase) * (1 - 0.8 * cover);
     this.balance(night, cover, gold);
