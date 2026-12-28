@@ -11,6 +11,13 @@
   grid-template-columns: repeat(auto-fit, minmax(var(--touch), 1fr));
 }
 
+/* In the hand: three rows of five. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .museum-page .binder-tabs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
 .binder-tabs .tab {
   position: relative;
 }
@@ -42,10 +49,12 @@
   width: 4.5rem;
 }
 
+/* Not over everything and deaf to scrolling, as the canvas of the city is, see style.css. */
 .exhibit canvas {
-  display: block;
+  position: static;
   width: 100%;
   height: auto;
+  touch-action: auto;
 }
 
 .exhibit.large {
