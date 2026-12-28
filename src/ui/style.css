@@ -1389,6 +1389,8 @@ button {
 }
 
 .sums dd {
+  /* A long word breaks before it pushes all the numbers off a narrow screen. */
+  overflow-wrap: anywhere;
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
