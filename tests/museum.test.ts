@@ -10,6 +10,7 @@ import { sitter } from '../src/render/sitters';
 import { defaultSave, storeSave } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { ARCHETYPES } from '../src/sim/archetypes';
+import { KINDS } from '../src/sim/fleet';
 import { pack, unpack } from '../src/transfer';
 
 const DAY = '2026-12-28';
@@ -18,12 +19,14 @@ function box(all: Record<string, string> = {}): Shelf & { all: Record<string, st
   return { all, read: (k) => all[k] ?? null, write: (k, v) => ((all[k] = v), true), remove: (k) => void Reflect.deleteProperty(all, k) };
 }
 
-/** The whole simulation as text, without the list of the archetypes itself. */
+/** The whole simulation as text, without the list of the archetypes itself, and without sets: they say what a kind is like, not that there is one. */
 const sim = readdirSync('src/sim', { recursive: true, encoding: 'utf8' })
   .filter((f) => f.endsWith('.ts') && f !== 'archetypes.ts')
   .map((f) => readFileSync(`src/sim/${f}`, 'utf8'))
-  .join('\n');
-const made = (key: string): boolean => new RegExp(`['"]${key}['"]|ARCH\\.${key}\\b`).test(sim);
+  .join('\n')
+  .replace(/new Set<ArchKey>\([^)]*\)/g, '');
+/** Vehicles are the keys of a table in fleet.ts. */
+const made = (key: string): boolean => KINDS.some((k) => k === key) || new RegExp(`['"]${key}['"]|ARCH\\.${key}\\b`).test(sim);
 
 describe('every kind of thing', () => {
   test('has a place, unless no city has it any more', () => {

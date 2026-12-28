@@ -21,6 +21,7 @@ export const DISTRICT_PATH: Record<Area, string> = {
   beach: 'M12 4v16M3 12c1-5 5-8 9-8s8 3 9 8zM8 12c0-4 2-7 4-8M16 12c0-4-2-7-4-8M4 20h16',
   fishing: 'M3 12c3-5 9-6 14-1l4-3v8l-4-3c-5 5-11 4-14-1M7.500 11h.010M11 9c1 2 1 4 0 6',
   shore: 'M3 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0M12 14V6M12 6c-4 0-6 2-7 5h14c-1-3-3-5-7-5',
+  food: 'M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21v-7M17 14c-3 0-3-11 0-11z',
   water: 'M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
 };
 
@@ -79,6 +80,8 @@ export const ICON = {
   looks: svg('<ellipse cx="12" cy="12" rx="9.500" ry="6.500"/><path d="M9 11.300v1.500M15 11.300v1.500"/>'),
   /** Columns below a gable. */
   museum: svg('<path d="M3 9.500L12 4l9 5.500zM5.500 9.500V17M10 9.500V17M14 9.500V17M18.500 9.500V17M3.500 17h17M2.500 20.500h19"/>'),
+  bag: svg('<path d="M4.500 8.500h15L18 20.500H6zM8.500 8.500V7a3.500 3.500 0 0 1 7 0v1.500"/>'),
+  lorry: svg('<path d="M2.500 16V6H14v10zM14 9.500h4l3.500 3.500v3H14"/><circle cx="7" cy="17.500" r="2"/><circle cx="17.500" cy="17.500" r="2"/>'),
   records: svg('<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500c0 3 1 5 4 5M17 6h3.500c0 3-1 5-4 5M12 15v4M8 20h8"/>'),
   police: svg('<path d="M3 17v-4l3-1 2-3.500h8L18 12l3 1v4zM10 5.500h4M12 2.500v1M7.500 4l.700.800M16.500 4l-.700.800"/><circle cx="7.500" cy="17.500" r="2"/><circle cx="16.500" cy="17.500" r="2"/>'),
   /** Knife and fork: how full the hole is. */
