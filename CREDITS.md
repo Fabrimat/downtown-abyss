@@ -16,4 +16,4 @@ The build contains the MIT licences and the list of recordings in `licences.txt`
 
 ## Used to build it
 
-[Vite](https://vite.dev) (MIT), [TypeScript](https://www.typescriptlang.org) (Apache 2.0), [Vitest](https://vitest.dev) (MIT), [Playwright](https://playwright.dev) (Apache 2.0), [ESLint](https://eslint.org) and [typescript-eslint](https://typescript-eslint.io) (MIT). None of them is part of the game that players download.
+[Vite](https://vite.dev) (MIT), [TypeScript](https://www.typescriptlang.org) (Apache 2.0), [Vitest](https://vitest.dev) (MIT), [Playwright](https://playwright.dev) (Apache 2.0), [ESLint](https://eslint.org) and [typescript-eslint](https://typescript-eslint.io) (MIT), [axe](https://github.com/dequelabs/axe-core-npm) (MPL 2.0). None of them is part of the game that players download.

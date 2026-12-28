@@ -20,15 +20,44 @@
   --rust: #a5341b;
   --shade: rgb(24 15 43 / 0.62);
   --drop: rgb(38 26 63 / 0.55);
+  /* The mark on something that is filled with ink: a switch that is on, a chosen button. */
+  --spark: var(--yellow);
+  /* The dark one of the two colours of the focus, and the edge of a bright handle. */
+  --ring: var(--ink);
+  /* A thin wash or hatching over a paper, and the point of the highest stamp. */
+  --wash: #261a3f;
+  --great: #a51f38;
+  /* Behind everything, before there is a city. */
+  --ground: #cfe6e4;
+  /* Drawings of the map that are not an area, see map.ts. */
+  --map-hill: #b9b59a;
+  --map-street: #b4cfd8;
+  --map-lawn: #cfe39a;
+  --map-road: #fffdf3;
+  --map-bus: #c8402f;
+  --map-bed: #b4cfd8;
+  --map-stop: var(--chalk);
+
+  /* What keeps the ink of the day in the dark theme, see dark.css. */
+  --day-ink: #261a3f;
+  --day-ink-soft: #51417a;
+  --day-chalk: #fffdf3;
+  --day-sheet: #fffdf3;
+  --day-ledger: #e2f1df;
+  --day-pink: #f9c6d2;
+  --day-rust: #8f2a13;
 
   /* Type: six sizes, and no others. They grow with the text size of the player. */
   --font: ui-rounded, 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Nunito, 'Varela Round', 'Segoe UI', Roboto, system-ui, sans-serif;
-  --text-s: 0.8125rem;
-  --text-m: 1rem;
-  --text-l: 1.1875rem;
-  --text-xl: 1.5rem;
-  --text-2xl: 2rem;
-  --text-3xl: 2.875rem;
+  /* What is large already grows by half of it. */
+  --grow: 1;
+  --grow-large: calc(0.5 + var(--grow) / 2);
+  --text-s: calc(0.8125rem * var(--grow));
+  --text-m: calc(1rem * var(--grow));
+  --text-l: calc(1.1875rem * var(--grow));
+  --text-xl: calc(1.5rem * var(--grow-large));
+  --text-2xl: calc(2rem * var(--grow-large));
+  --text-3xl: calc(2.875rem * var(--grow-large));
   --regular: 500;
   --strong: 800;
 
@@ -84,6 +113,92 @@
   --yellow: #dcb850;
   --hazard: #e2662f;
   --rust: #7d2210;
+}
+
+/* The dark theme: the papers are dyed in the ink, and the writing on them is pale. Only yellow and orange keep their light. */
+:root.dark {
+  color-scheme: dark;
+  --ink: #efe4cd;
+  --ink-soft: #b9abd0;
+  --chalk: #1b1330;
+  --sheet: #30264a;
+  --manila: #5b4424;
+  --manila-deep: #76562a;
+  --ledger: #20323a;
+  --ledger-deep: #3a5358;
+  --pink: #5e2c42;
+  --yellow: #f0cc60;
+  --hazard: #f2703a;
+  --rust: #ff9d7c;
+  --shade: rgb(8 5 18 / 0.72);
+  --drop: rgb(8 5 18 / 0.6);
+  --spark: #1b1330;
+  --ground: #17102a;
+  --map-hill: #534e56;
+  --map-street: #51576c;
+  --map-lawn: #5b5f56;
+  --map-road: #b8b0c9;
+  --map-bus: #692730;
+  --map-bed: #b8b0c9;
+  --map-stop: #efe4cd;
+  --ring: var(--day-ink);
+  --wash: #efe4cd;
+  --great: #ff6b81;
+}
+
+/* The dark theme at night: what is bright dims with the city. */
+:root.dark.night {
+  --yellow: #dcb850;
+  --hazard: #ea7238;
+  --day-sheet: #d6d0c4;
+  --day-ledger: #b4c6b4;
+  --day-pink: #d39aab;
+  --day-rust: #7d2210;
+}
+
+/* More contrast, by day and by night: black on white, solid shades, and lines that are twice as strong. */
+:root.contrast {
+  --ink: #000000;
+  --ink-soft: #2e2e2e;
+  --chalk: #ffffff;
+  --sheet: #ffffff;
+  --manila: #ffe9b8;
+  --manila-deep: #ffcf66;
+  --ledger: #ffffff;
+  --ledger-deep: #d5e8d7;
+  --pink: #ffd9e2;
+  --yellow: #ffe45c;
+  --hazard: #ff8a4f;
+  --rust: #8a1f08;
+  --shade: rgb(0 0 0 / 0.85);
+  --drop: #000000;
+  --line: 3px;
+}
+
+/* Both at once: white on black. */
+:root.dark.contrast {
+  --ink: #ffffff;
+  --ink-soft: #d9d2e8;
+  --chalk: #000000;
+  --sheet: #000000;
+  --manila: #33240a;
+  --manila-deep: #4a3510;
+  --ledger: #000000;
+  --ledger-deep: #1f3336;
+  --pink: #4a1c30;
+  --yellow: #ffe45c;
+  --hazard: #ff8a4f;
+  --rust: #ffb59c;
+  --shade: rgb(0 0 0 / 0.88);
+  --drop: #000000;
+  --spark: #000000;
+  --day-ink: #000000;
+  --day-ink-soft: #2e2e2e;
+  --day-chalk: #ffffff;
+  --day-sheet: #ffffff;
+  --day-ledger: #ffffff;
+  --day-pink: #ffd9e2;
+  --day-rust: #7a1a06;
 }
 
 /* The player or the device asks for less movement. */

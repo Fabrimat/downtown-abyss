@@ -198,23 +198,42 @@ function landfill(p: Plot, ways: readonly Way[]): void {
   const { wide } = p;
   base(p, SURFACE.loose, DIRT);
   drive(p, ways[0]!, 14, GRAVEL, [0, 14, 7, 14]);
-  p.pad(-wide / 2 + 3, wide / 2 - 3, 11, 17, SURFACE.loose, GRAVEL);
+  p.pad(-4.2, wide / 2 - 3, 11, 17, SURFACE.loose, GRAVEL);
   const [half, , far] = wall(p, 'fence', 0.8, 8);
   p.put('sitehut', 7, 4, 0, -1, 0xe8e2d2);
   p.put('refuse', -8, 5, 1, 0, paint(rng, 'refuse'));
   p.put('refuse', 13, 14, -1, 0, paint(rng, 'refuse'));
-  // It stops before it gets to where the lorries come in.
-  const c = p.put('compactor', -13, 14, 1, 0, 0xf0b23a);
-  if (c) c.roam = 7;
+  compact(p, -half + 0.6, -4.2);
   for (let b = 22; b < far - 3.6; b += 8.4) {
     for (let a = -half + 5; a < half - 4; a += 8.8) {
       if (rng.chance(0.14)) continue;
       const turn = rng.range(0, 6.28);
-      p.put('trashheap', a + rng.range(-0.6, 0.6), b + rng.range(-0.6, 0.6), Math.sin(turn), Math.cos(turn), rng.pick([WHITE, 0xe6dcc8, 0xd8d2c4]), rng.range(0.8, 1.05), 0);
+      // The hills begin further back where the machine goes round.
+      const back = b + (a < 1 ? 3.6 : 0);
+      if (back >= far - 3.6) continue;
+      p.put('trashheap', a + rng.range(-0.6, 0.6), back + rng.range(-0.6, 0.6),Math.sin(turn), Math.cos(turn), rng.pick([WHITE, 0xe6dcc8, 0xd8d2c4]), rng.range(0.8, 1.05), 0);
     }
   }
   for (let k = 0; k < 26; k++) p.put(rng.pick(['bag', 'bag', 'boxes', 'can', 'pallet', 'barrel', 'crate'] as const), rng.range(-half + 2, half - 2), rng.range(18, far - 1), 1, 0, rng.pick([0x3b4252, 0x5b6f8a, WHITE, 0x4b8a55]), 1, 0);
-  for (const [a, b] of [[4, 9], [-5, 18]] as const) p.someone(a, b, 0, 1, rng.pick(HIVIS), { role: 'cleaner', act: Act.Sweep, held: 'broom', day: true });
+  for (const [a, b] of [[4, 9], [-1.5, 18.4]] as const) p.someone(a, b, 0, 1, rng.pick(HIVIS), { role: 'cleaner', act: Act.Sweep, held: 'broom', day: true });
+}
+
+/** Metres between the two rows of the compactor. */
+const BOW = 7;
+/** Metres that it needs beyond a row at the end where it starts to turn to the far row, at the other end, and to both sides of the middle: its nose swings out. */
+const [NOSE, TAIL, SIDE] = [5.2, 8.8, 7];
+
+/** The machine on the landfill goes round between `a0` and `a1`, always forwards. The lorries come in beside it. Without room to turn it stands still. */
+function compact(p: Plot, a0: number, a1: number): void {
+  const long = (a1 - a0 - NOSE - TAIL) / 2;
+  const b = 6.7 + SIDE;
+  const a = a1 - NOSE - long;
+  const it = p.put('compactor', a, b - BOW / 2, 1, 0, 0xf0b23a);
+  if (!it || long < 3) return;
+  it.round = { half: long, over: -BOW };
+  it.roam = long + TAIL;
+  p.pad(a0, a1, b - SIDE, b + SIDE, SURFACE.loose, GRAVEL);
+  p.keep((a0 + a1) / 2, b, (a1 - a0) / 2, SIDE);
 }
 
 /** Half a house, a crane above it, and more people who watch than who work. */

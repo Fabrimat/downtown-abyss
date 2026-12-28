@@ -24,8 +24,10 @@ interface Scene {
   clock?: number;
 }
 
-const SCREENS: Record<string, { width: number; height: number; scale: number; big?: boolean }> = {
+const SCREENS: Record<string, { width: number; height: number; scale: number; big?: boolean; huge?: boolean }> = {
   phone: { width: 390, height: 844, scale: 2 },
+  huge: { width: 390, height: 844, scale: 2, huge: true },
+  sidehuge: { width: 844, height: 390, scale: 2, huge: true },
   small: { width: 320, height: 568, scale: 2, big: true },
   side: { width: 844, height: 390, scale: 2 },
   sidebig: { width: 667, height: 375, scale: 2, big: true },
@@ -54,7 +56,7 @@ for (const [screen, s] of Object.entries(SCREENS)) {
         const page = await context.newPage();
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((big) => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, taught: true, settings: { bigText: big } })), s.big ?? false);
+        await page.addInitScript((text) => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, taught: true, settings: { text } })), s.huge ? 2 : s.big ? 1.25 : 1);
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}&${place.query}`);
         await page.locator('.title .primary').click({ timeout: 60_000 });
         await expect.poll(() => act(page, (a) => a.mode)).toBe('play');
