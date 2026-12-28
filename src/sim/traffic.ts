@@ -40,6 +40,8 @@ const PATIENCE = 5;
 const FACED = 12;
 /** Metres between a fire and a road that nobody takes who has another one. */
 const SMOKE = 4;
+/** Metres from the edge of the hole at which help would rather come from another side. */
+const DETOUR = 12;
 /** Doors of a bus, in metres from its middle. */
 export const BUS_DOORS = [3.4, -0.6] as const;
 /** Points on the path through a junction, and the room that has to be left between two vehicles on their paths. */
@@ -156,6 +158,8 @@ export interface CallUp {
   readonly tint: number;
   readonly riders: number;
   readonly duty: Duty;
+  /** Only from where the hole does not lie in between. */
+  readonly choosy?: boolean;
 }
 
 export class Car {
@@ -564,6 +568,7 @@ export class Traffic {
     if (Math.hypot(px - env.x, pz - env.z) > env.range * 1.15 + 8) return null;
     // Whoever is called sets out in the right direction.
     if (call && (call.duty.x - px) * dx + (call.duty.z - pz) * dz < 0) return null;
+    if (call?.choosy && away([px, pz, call.duty.x, call.duty.z], env.x, env.z) < Math.min(env.r + DETOUR, Math.hypot(call.duty.x - env.x, call.duty.z - env.z) - 1)) return null;
     // Whoever starts out of sight should come into sight: most drive towards the hole.
     if (from > 0.5 && !call && (env.x - px) * dx + (env.z - pz) * dz < 0 && !rng.chance(0.12)) return null;
     if (from > 0.5 && !world.hidden(px, pz, len / 2 + 1, arch.h * scale)) return null;
@@ -2206,7 +2211,8 @@ export class Traffic {
       c.out = off;
       if (!this.fits(c, next, out)) return false;
       this.trace(c);
-      return true;
+      // Not so that it would cut off somebody at a line there, who may be waiting for the siren to go.
+      return !this.cars.some((o) => o !== c && o.active && o.turn < 0 && !o.over && o.v <= 0.1 && o.ahead === c.ahead && o.line !== c.line && this.crosses(c, o.box, -GRAZE));
     };
     return (c.pull >= 0 && free && tries(lane)) || WEAVE.some((by) => tries(middle + by)) || (c.pull < 0 && free && tries(lane));
   }
