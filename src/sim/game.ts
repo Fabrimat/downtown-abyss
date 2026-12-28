@@ -184,6 +184,11 @@ export const DAY_LENGTH = 180;
 export const CRUMB = 0.0155;
 /** Slope on which a passing hole sets stones rolling. */
 const ROLLING = 0.14;
+/** While a run is gentle, waiting makes nobody hungrier than this in its first seconds. */
+const SPARED = 35;
+const SHELTER = 120;
+/** Attention just below the first stamp. */
+const UNNOTICED = 0.9;
 /** Most chunks remembered as visited. */
 export const TRAIL = 4000;
 /** Number of the day after so many seconds. */
@@ -283,6 +288,8 @@ export class Game {
   over = false;
   /** Operation Cork has plugged it. */
   corked = false;
+  /** Somebody is still learning how to move and to eat: the Department looks away, and hunger waits. Set from outside. */
+  gentle = false;
   /** Waiting for the player to pick one of these. */
   choice: Mutation[] | null = null;
   /** The cards on offer are a gift, not a new level. */
@@ -1155,7 +1162,10 @@ export class Game {
     const wasClosing = this.hunger <= 0;
     this.larder.update(dt, this.hole.x, this.hole.z, this.hole.r, this.hunger);
     if (!this.rules.hunger) this.hunger = 100;
-    else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
+    else {
+      const least = this.gentle && this.time < SHELTER ? Math.min(this.hunger, SPARED) : 0;
+      this.hunger = Math.max(least, this.hunger - dt * (drainRate(this.time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
+    }
     if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {
       if (!wasClosing) this.hooks.closing(true);
@@ -1175,7 +1185,7 @@ export class Game {
       // While a patrol is looking, the file stays open on the desk.
       const eased = attentionDecay(this.attention, this.time, this.night, dt);
       this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
-      if (air.truce > 0) this.attention = Math.min(this.attention, 0.9);
+      if (air.truce > 0 || this.gentle) this.attention = Math.min(this.attention, UNNOTICED);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
     // Hysteresis, so the stamps do not flicker around a threshold.

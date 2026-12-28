@@ -17,6 +17,10 @@ A run ends when Operation Cork plugs the hole, or when the player ends it in the
 
 Everything else counts for permits as in any run. Size and days do not unlock looks, because without hunger they are only a matter of patience.
 
+## The first run
+
+The tutorial is part of both modes and leaves out what a mode does not have. Until somebody has learned to move and to eat, and for the first minute as long as there is more to explain, a run is gentle (`game.gentle`): the first stamp does not come, and in the first two minutes waiting does not take the hunger below 35. After that the rules of the mode hold as they are.
+
 ## Where it is
 
 - `src/sim/modes.ts`: the ids and the rules of each mode. The simulation asks `game.rules`, never which mode it is.
