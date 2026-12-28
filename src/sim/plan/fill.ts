@@ -7,6 +7,7 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { Act, type Held, type Role } from '../folk';
 import { civic, isCivic } from './civic';
+import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, food } from './eats';
 import { errand } from './errands';
@@ -134,6 +135,8 @@ export class Lot {
   private next = -1;
   /** Ground that is not the same as the rest of the block. */
   readonly pads: Pad[] = [];
+  /** Ways in from the road. */
+  readonly drives: Drive[] = [];
   readonly rng: Rng;
   readonly walls: readonly number[];
   readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
@@ -147,6 +150,8 @@ export class Lot {
     readonly area: Area,
     private readonly seed: number,
     obstacles: readonly Pts[],
+    /** The stops along a line. */
+    readonly berths: (l: Line) => readonly Berth[] = () => [],
   ) {
     this.rng = new Rng(hash(seed, block.id % 4294967296, Math.floor(block.id / 4294967296), 700));
     this.walls = WALLS[area] ?? WHITE;
@@ -678,8 +683,8 @@ function beach(l: Lot): void {
 }
 
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[] } {
-  const l = new Lot(b, area, seed, obstacles);
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[] } {
+  const l = new Lot(b, area, seed, obstacles, berths);
   if (b.area > 500) {
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
@@ -712,7 +717,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     settle(l);
     settleIn(l.out, area, seed);
   }
-  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads };
+  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, drives: l.drives };
 }
 
 /** Trees and other wild things, for one cell of the ground. Null where nothing grows. */
@@ -834,7 +839,7 @@ export interface Shelter {
 const CONES = 0.3;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = []): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = []): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -858,6 +863,11 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     items.push({ arch, x, z, yaw: Math.atan2(fx, fz), sx: scale, sy: scale, sz: scale, tint });
     return items.length - 1;
   };
+  // Nothing stands where vehicles turn into a yard.
+  for (const d of drives) {
+    const [x, z, ux, uz] = spot(d.s, d.side * (l.half + WALK / 2));
+    taken.push({ x, z, ux, uz, hw: d.wide / 2 + 1, hd: WALK / 2 + 1 });
+  }
   if (l.kind === 'edge') {
     const a = areaOf(l.right);
     const b = areaOf(l.left);
