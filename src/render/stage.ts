@@ -66,7 +66,7 @@ export function floats(o: Obj): number {
   const { key, cat, upright } = o.arch;
   if (BIRDS.has(key)) return Math.max(0, 1 - Math.max(0, o.y) / PERCH);
   if (cat === 'people' || cat === 'animals' || (AFLOAT.has(key) && !FOOTED.has(key))) return 1;
-  return upright ? o.lean : o.state === State.Still && o.chunk ? 0 : 1;
+  return upright ? o.lean : key === 'hedge' ? 0 : 1;
 }
 
 function settle(o: Obj, land: Terrain): void {
@@ -82,9 +82,14 @@ function settle(o: Obj, land: Terrain): void {
   const cz = Math.floor(z / CH);
   const { arch } = o;
   const wide = arch.upright && arch.cat !== 'people' && o.lean < 1;
-  if (land.level(cx, cz) && (!wide || o.reach < 2) && land.low(cx, cz) > WATER) {
-    seat.y = seat.ground = land.low(cx, cz);
-    return;
+  if (land.level(cx, cz) && (!wide || o.reach < 2)) {
+    const low = land.low(cx, cz);
+    seat.y = seat.ground = Math.max(low, WATER);
+    if (low > WATER) return;
+    if (!wide) {
+      seat.ground += FOOTING * (1 - floats(o));
+      return;
+    }
   }
   seat.y = seat.ground = land.surface(x, z);
   const wet = seat.ground <= WATER;

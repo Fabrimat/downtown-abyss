@@ -41,15 +41,15 @@ describe('over open water', () => {
       // People are drawn as figures, and swim or walk by rules of their own.
       if (stage.pools[arch.id]!.ghost) continue;
       const o = put(arch);
-      const stands = arch.cat !== 'animals' && arch.upright && (!AFLOAT.has(arch.key) || FOOTED.has(arch.key));
+      const stands = arch.key === 'hedge' || (arch.cat !== 'animals' && arch.upright && (!AFLOAT.has(arch.key) || FOOTED.has(arch.key)));
       const share = along(o);
       if (Math.abs(share - (stands ? 0 : 1)) > 0.01) wrong.push(`${arch.key} goes ${share.toFixed(2)} of the way with the water`);
       // And what stands there reaches down to the bottom.
-      if (stands && arch.key !== 'crag' && arch.key !== 'portal' && read(o).drop < Math.min(11.9, WATER - world.land.ground(o.x, o.z))) wrong.push(`${arch.key} hangs over the bottom`);
+      if (stands && arch.upright && arch.key !== 'crag' && arch.key !== 'portal' && read(o).drop < Math.min(11.9, WATER - world.land.ground(o.x, o.z))) wrong.push(`${arch.key} hangs over the bottom`);
       // Once it has fallen over nothing holds it any more.
       o.lean = 1;
       stage.moved(o);
-      if (along(o) < 0.99) wrong.push(`${arch.key} still stands when it lies in the water`);
+      if (arch.key !== 'hedge' && along(o) < 0.99) wrong.push(`${arch.key} still stands when it lies in the water`);
       world.destroy(o);
     }
     expect(wrong).toEqual([]);
