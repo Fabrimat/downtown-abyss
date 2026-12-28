@@ -25,9 +25,9 @@ const EAST = 387;
 /** The lane for lorries in the goods yard, and the end of its buffers. */
 const YARD = -TERMINAL.siding + GOODS_LANE;
 const BUFFERS = 361;
-/** Where the gates should be, and as far as each may move. Between the first and the siding lies no track, and the second is beyond the buffers. */
-const FIRST = { a: 44, from: 18, to: 64 } as const;
-const SECOND = { a: 383, from: BUFFERS + 5, to: EAST + 3 } as const;
+/** Where the gates should be, in the middle of as far as each may move. Between the first and the siding lies no track, and the second is beyond the buffers. */
+const FIRST = { a: 41, from: 18, to: 64 } as const;
+const SECOND = { a: 378, from: BUFFERS + 5, to: EAST + 3 } as const;
 
 /** Leaves the ways in on this block and keeps them free. Call when what has its place in the port stands, and before anything else is built. */
 export function gates(l: Lot, port: Port): void {
@@ -61,7 +61,7 @@ function terminal(l: Lot, { quay: q }: Port): void {
         if (e < d) [d, s0] = [e, s];
       }
       const side = ahead ? 1 : -1;
-      const s = nearest(line, side, s0, GATE, to - from, l.berths(line), l.drives);
+      const s = nearest(line, side, s0, GATE, (to - from) / 2, l.berths(line), l.drives);
       if (s === null) continue;
       const [px, pz] = along(line.pts, s);
       const g = ((px - q.x) * q.ux + (pz - q.z) * q.uz) * q.large;
