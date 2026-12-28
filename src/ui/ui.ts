@@ -231,7 +231,7 @@ export class Ui {
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
   private readonly signs = new Signs();
-  private readonly craving = new Craving();
+  private readonly craving = new Craving(() => [...this.hud.querySelectorAll('.tally, .plan, .notices > *, .file, .today, .diet.on, .hands > *, .round.pause')]);
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
@@ -561,7 +561,7 @@ export class Ui {
       }
     }
     this.signs.update(g, this.save.settings.signs, this.stark, this.root.clientWidth, this.root.clientHeight, project);
-    this.craving.update(g, this.root.clientWidth, this.root.clientHeight, project);
+    this.craving.update(g, now, this.root.clientWidth, this.root.clientHeight, project);
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
     const lost = String(town !== null);

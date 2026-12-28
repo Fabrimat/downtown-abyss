@@ -25,6 +25,7 @@ interface Win {
 const SIZES = [
   { name: 'phone', width: 390, height: 844 },
   { name: 'side', width: 844, height: 390 },
+  { name: 'low', width: 568, height: 320 },
   { name: 'desk', width: 1280, height: 800 },
 ] as const;
 
@@ -97,6 +98,28 @@ test('a tag with the factor stands over it, waits at the edge when it is out of 
   }
 });
 
+test('something in plain sight has its tag over it on a phone on its side as well, and the factor follows what is worn', async ({ page }) => {
+  await play(page, { motion: 'reduced' });
+  await fancy(page, 3, 9, 0.4, 3);
+  const tag = page.locator('.craving.on');
+  for (const size of SIZES) {
+    await page.setViewportSize(size);
+    await expect(tag, size.name).not.toHaveClass(/far/);
+  }
+  // Another level while it is marked.
+  await page.evaluate(() => (window as never as Win).abyss.game.wear([['eye', 2]]));
+  await expect(tag).toHaveText('x4');
+});
+
+test('it stands still with less movement, and grows an eye only with the looks of mutations', async ({ page }) => {
+  await page.setViewportSize(SIZES[0]);
+  await play(page, { motion: 'reduced', charms: true });
+  await fancy(page, 4, 14, 0.5, 4);
+  await expect(page.locator('.craving.on')).toHaveCount(1);
+  expect(await page.locator('.craving.on .craving-tag').evaluate((e) => getComputedStyle(e).animationName)).toBe('none');
+  await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.view.charms.pupil.visible)).toBe(true);
+});
+
 if (process.env['SHOTS']) {
   for (const [name, settings, query] of [
     ['day', {}, ''],
@@ -108,7 +131,7 @@ if (process.env['SHOTS']) {
       ['large', 8, 40, 7, 60],
       ['far', 60, 110, 0.5, 30],
     ] as const)
-      for (const size of [SIZES[0], SIZES[2]])
+      for (const size of [SIZES[0], SIZES[1], SIZES[3]])
         test(`picture, ${name}, ${what}, ${size.name}`, async ({ page }) => {
           await page.setViewportSize(size);
           await play(page, { motion: 'reduced', ...settings }, query);

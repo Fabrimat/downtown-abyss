@@ -237,7 +237,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Rumbling tummy | Oddity | Common | A tremor every 9 / 5 seconds shakes nearby food loose | | Two leaning houses | Dense streets | Undermining |
 | Painted hole | Oddity | Unusual | Gulp paints a hole for 5 / 8 seconds. The Department aims at it, and every load it wastes there gives 9 fullness | A lid on the painting is no helicopter to drag down | A tin of paint, and the painting | From one stamp | |
 | Hiccups | Oddity | Common | Every 8 / 5 seconds a free small gulp | And a jump to one side | Bubbles | Open places | |
-| Sudden craving | Oddity | Rare | One thing nearby counts 2.5 / 4 times, another one every 16 seconds | It picks, not you | A tag with the factor over it, a ring on the ground, an arrow when it is out of sight, and an eye on the rim | Everywhere | Dish of the day |
+| Sudden craving | Oddity | Rare | One thing nearby counts 2.5 / 4 times, another one every 16 seconds | It picks, not you | A tag with the factor over it, a ring on the ground, an arrow when it is out of sight. With the looks of mutations on, an eye on the rim | Everywhere | Dish of the day |
 
 Evolved. These have one level and always need both halves.
 

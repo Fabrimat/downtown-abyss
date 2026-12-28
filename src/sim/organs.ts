@@ -135,11 +135,6 @@ export class Organs {
     [this.lipWait, this.sightWait, this.fileWait] = w;
   }
 
-  /** How many times what the hole fancies counts. */
-  get craving(): number {
-    return this.dose('eye');
-  }
-
   private dose(id: MutationId): number {
     return DOSE[id][this.level[id] - 1] ?? 0;
   }

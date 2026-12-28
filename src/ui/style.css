@@ -470,6 +470,10 @@ button {
   filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink));
 }
 
+:root.calm .craving.on .craving-tag {
+  animation: none;
+}
+
 @keyframes craving {
   to {
     transform: translate(-50%, -0.25rem);
