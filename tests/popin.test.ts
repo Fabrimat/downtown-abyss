@@ -96,6 +96,9 @@ const PLACES: readonly (readonly [seed: number, place: string, x: number | undef
   ).map(([place, p]) => [7, place, p.x, p.z] as const),
 ];
 
+/** What hangs between the masts of the trams, in its three shapes. */
+const WIRES: ReadonlySet<string> = new Set(['tramwire', 'wirehang', 'wireflat']);
+
 describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
   // Slow phones take longer steps.
   const DT = seed % 2 ? 1 / 30 : 1 / 60;
@@ -195,6 +198,14 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
           for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
+        // A wire that has come down lies there from now on: another shape of the same thing, but only once it is down.
+        for (const o of added) {
+          if (!WIRES.has(o.arch.key)) continue;
+          const k = removed.findIndex((q) => WIRES.has(q.kind) && Math.hypot(q.x - o.x, q.z - o.z) < o.reach && (o.arch.key === 'wirehang' || q.y < -4));
+          if (k < 0) continue;
+          added.delete(o);
+          removed.splice(k, 1);
+        }
         // Behind the door of a station, or on its stairs.
         const indoors = (x: number, z: number): boolean => {
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
@@ -221,9 +232,11 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         // A jump is as bad as a disappearance. Only what tips over the rim may move that fast: the foot of a lamp swings.
         const track = (o: Obj): void => {
           const p = last.get(o);
+          // Half of what swings around the edge: a wire on the ground is long and not high.
+          const half = Math.max(o.arch.h * o.sy, WIRES.has(o.arch.key) ? o.arch.d * o.sz : 0) / 2;
           // On its way down, and more than half of it out of sight already.
           const falling = dress && (o.y < -0.5 * o.arch.h * o.sy || game.organs.gaps.list.some((g) => g.active && Math.hypot(o.x - game.organs.gaps.at(g, o.x, o.z).x, o.z - game.organs.gaps.at(g, o.x, o.z).z) < g.r + (o.arch.h * o.sy) / 2));
-          if (p && !falling && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + (o.arch.h * o.sy) / 2 && Math.hypot(o.x - p.x, o.z - p.z) > (96 + (dress ? Math.hypot(game.hole.vx, game.hole.vz) : 0)) * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
+          if (p && !falling && !added.has(o) && Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.hole.r + half && Math.hypot(o.x - p.x, o.z - p.z) > (96 + (dress ? Math.hypot(game.hole.vx, game.hole.vz) : 0)) * DT && lens.sees(o.x, o.z, o.reach, 2)) fail(`${o.arch.cat} jumped`, o.arch.key, o.x, o.z);
           if (p) {
             p.x = o.x;
             p.z = o.z;

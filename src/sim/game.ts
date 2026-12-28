@@ -812,6 +812,7 @@ export class Game {
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
     this.flotsam.update(dt, this.crews.air.tethered);
     this.world.ease(dt);
+    this.world.wires.update(dt);
     const kinds = this.chain.variety;
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
