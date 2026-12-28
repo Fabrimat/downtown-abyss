@@ -6,7 +6,7 @@
  * All of this is off unless the settings say otherwise.
  */
 import { BufferAttribute, BufferGeometry, Group, Mesh, MeshBasicMaterial, MeshDepthMaterial, MeshLambertMaterial, RGBADepthPacking, SphereGeometry, type Material } from 'three';
-import { TAU, clamp, damp } from '../core/math';
+import { TAU, damp } from '../core/math';
 import type { Game } from '../sim/game';
 import { MUTATIONS, type MutationId } from '../sim/mutations';
 import type { Organs } from '../sim/organs';
@@ -218,8 +218,9 @@ function upFront<T extends Material>(m: T, front = true): T {
 /** Charms are drawn larger while there are few of them. */
 const CHARM_SIZE = 1.75;
 const CHARM_AT = 1.62;
-/** The eye of the craving, behind the hole. */
+/** The eye of the craving, behind the hole: where it stands, and how high its middle is. */
 const EYE_AT = -1.2;
+const EYE_UP = 0.4;
 const SHAFT = 0x6e3b4e;
 
 export class Charms {
@@ -228,7 +229,7 @@ export class Charms {
   private readonly material = upFront(new MeshLambertMaterial({ vertexColors: true }));
   private readonly rim = new Mesh(new BufferGeometry(), this.material);
   private readonly ahead = new Mesh(new BufferGeometry(), this.material);
-  private readonly pupil = new Mesh(new SphereGeometry(0.07, 10, 8), upFront(new MeshBasicMaterial({ color: INK })));
+  private readonly pupil = new Mesh(new SphereGeometry(0.13, 12, 10), upFront(new MeshBasicMaterial({ color: INK })));
   private readonly shadow = upFront(new MeshDepthMaterial({ depthPacking: RGBADepthPacking }), false);
   /** What it is dressed for. */
   private organs: Organs | null = null;
@@ -284,8 +285,8 @@ export class Charms {
     });
     if (full && level.crowd) for (const s of [-1, 1]) round.ball(s * 0.24, 0.12, 1.08, 0.28, 0.13, 0.12, 0x4a3428).ball(s * 0.52, 0.2, 1.08, 0.13, 0.08, 0.08, 0x4a3428).ball(s * 0.62, 0.3, 1.08, 0.07, 0.07, 0.06, 0x4a3428);
     if (full && level.tongue) round.box(0.3, -0.02, 1.15, 0.36, 0.05, 0.62, PINK).ball(0.3, 0.005, 1.46, 0.18, 0.05, 0.16, PINK).box(0.3, 0.03, 1.12, 0.03, 0.012, 0.5, 0xd85f80);
-    // It grows out of the rim, with a lid in the colour of the shaft.
-    if (eye) round.cyl(0, -0.03, EYE_AT, 0.24, 0.13, 0.22, 10, SHAFT).ball(0, 0.36, EYE_AT, 0.24, 0.23, 0.22, BONE).ball(0, 0.44, EYE_AT - 0.05, 0.26, 0.19, 0.21, SHAFT);
+    // It grows out of the rim, and its lid is behind it, or it would hide the eye from above.
+    if (eye) round.cyl(0, -0.03, EYE_AT, 0.24, 0.13, 0.22, 10, SHAFT).ball(0, EYE_UP, EYE_AT, 0.32, 0.31, 0.31, BONE).ball(0, EYE_UP, EYE_AT - 0.2, 0.35, 0.33, 0.24, SHAFT);
     for (const [mesh, geo] of [
       [this.rim, merge(parts)],
       [this.ahead, merge([{ g: front, x: 0, z: 0, s: 1 }])],
@@ -318,8 +319,11 @@ export class Charms {
       const dx = g ? g.x - hole.x : organs.dx;
       const dz = g ? g.z - hole.z + hole.r * 1.5 : organs.dz;
       const d = Math.hypot(dx, dz) || 1;
-      // On the front of the ball, far enough to the side to be read as a direction.
-      this.pupil.position.set((dx / d) * 0.15, (0.33 - clamp(dz / d, -1, 1) * 0.08) * pop, EYE_AT + 0.17);
+      // On the side of the ball that the player sees, from above and in front, and from there towards the choice.
+      const x = (dx / d) * 0.75;
+      const z = 0.73 + (dz / d) * 0.75;
+      const k = 0.24 / Math.hypot(x, 0.68, z);
+      this.pupil.position.set(x * k, (EYE_UP + 0.68 * k) * pop, EYE_AT + z * k);
     }
   }
 }
