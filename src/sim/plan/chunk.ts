@@ -233,7 +233,9 @@ export class Cutter {
         for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
         return false;
       };
-      return fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
+      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
+      // At a dam the shore is the wall itself: no boats and nobody with a rod there.
+      return l.kind === 'shore' ? { ...all, items: all.items.filter((it) => !this.land.dam(it.x, it.z)) } : all;
     });
   }
 

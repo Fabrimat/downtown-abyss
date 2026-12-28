@@ -81,7 +81,11 @@ export function layDam(l: Lot, q: Dam): void {
   // A fence keeps everybody out of the gorge, but for the way down.
   const { w } = ARCH.railing;
   for (let a = WAY / 2 + 0.6 + w / 2; a < RIM; a += w) for (const s of [-1, 1]) put('railing', s * a, HEAD - 1.4, 0, -1, 0xe9e2d2);
-  for (let d = HEAD + 1; d < q.deep - 6; d += w) for (const s of [-1, 1]) put('railing', s * (RIM + 1.1), d, s, 0, 0xe9e2d2);
+  // On either side it ends right at the winch house, so its pieces are a little longer or shorter.
+  const [d0, d1] = [HEAD - 0.8, q.deep - 7.3];
+  const pieces = Math.round((d1 - d0) / w);
+  const long = (d1 - d0) / pieces;
+  for (let k = 0; k < pieces; k++) for (const s of [-1, 1]) put('railing', s * (RIM + 1.1), d0 + (k + 0.5) * long, s, 0, 0xe9e2d2).sx = long / w;
   for (const s of [-1, 1]) {
     put('sirenmast', s * (RIM + 3.4), HEAD + 2, 0, -1);
     put('sirenmast', s * (RIM + 3.4), q.deep - 12, 0, -1);

@@ -56,6 +56,8 @@ export function layFair(l: Lot, q: Fair): void {
       const [a0, a1] = [WAY / 2 + 1, end];
       p.pad(Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), b - BAY / 2, b + BAY / 2, SURFACE.asphalt, ASPHALT);
       for (let a = a0 + 0.3; a < a1; a += 3) {
+        // In front of the ticket booths people queue.
+        if (look > 0 && Math.abs(a + 1.5 - 8) < 2.8) continue;
         p.pad(s * a - 0.06, s * a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
         if (a + 3 < a1 && rng.chance(0.5)) {
           const [key, tint] = parked(rng, 'visit');
@@ -100,7 +102,7 @@ export function layFair(l: Lot, q: Fair): void {
   const [lo, mid, hi] = [AVENUE[0] + 1.6, WHEEL[1], AVENUE[1] - 1.8];
   for (let k = 0; k < 24; k++) {
     const b = k % 2 ? rng.range(lo, mid - FREE) : rng.range(mid + FREE, hi);
-    p.stand(rng.range(-27, 50), b, rng.range(-1, 1), rng.range(-1, 1), rng.pick(CLOTHES), { act: rng.pick([Act.Free, Act.Free, Act.Talk, Act.Point, Act.Film]), held: rng.pick(['none', 'balloon', 'icecream', 'none', 'film'] as const), day: k > 9 });
+    p.linger(rng.range(-27, 50), b, rng.range(-1, 1), rng.range(-1, 1), rng.pick(CLOTHES), { act: rng.pick([Act.Free, Act.Free, Act.Talk, Act.Point, Act.Film]), held: rng.pick(['none', 'balloon', 'icecream', 'none', 'film'] as const), day: k > 9 });
   }
 
   // Behind it the rides.
@@ -129,8 +131,8 @@ export function layFair(l: Lot, q: Fair): void {
   // A lawn at the end of the avenue, where people have their lunch. Nothing large stands on it.
   for (const [a, b] of [[26.4, 43.4], [33.4, 47.8], [40.6, 42.8], [44.6, 50.6], [28.4, 52.4]] as const) {
     p.put('picnic', a, b, rng.range(-1, 1), 1, rng.pick([RED, TEAL, YELLOW]));
-    if (rng.chance(0.75)) p.stand(a + 1.5, b, -1, 0.2, rng.pick(CLOTHES), { act: Act.Talk, day: true });
-    if (rng.chance(0.75)) p.stand(a - 1.5, b + 0.3, 1, 0, rng.pick(CLOTHES), { act: Act.Chat, day: true });
+    if (rng.chance(0.75)) p.stand(a + 1.95, b, -1, 0.2, rng.pick(CLOTHES), { act: Act.Talk, day: true });
+    if (rng.chance(0.75)) p.stand(a - 1.95, b + 0.3, 1, 0, rng.pick(CLOTHES), { act: Act.Chat, day: true });
   }
   for (const [a, b] of [[24, 61], [31, 62], [38, 61], [45, 62], [51, 58], [51.4, 48]] as const) p.put('tree', a, b, 0, 1, rng.pick(LEAVES), rng.range(0.85, 1.1));
   p.put('balloonstand', STOP + 14.6, 41.4, 0, -1, RED);

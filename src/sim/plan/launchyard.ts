@@ -64,7 +64,7 @@ export function layPad(l: Lot, q: Launchpad): void {
       }
     }
   }
-  put('sitehut', -7.4, 4.6, 1, 0, TEAL);
+  put('sitehut', -7.4, 5.2, 1, 0, TEAL);
   p.stand(-5.2, 3.4, 1, -0.4, 0x2f3c4f, { act: Act.Rest });
   p.put('sign', 5.4, 1.2, 0, -1);
   const { w } = ARCH.fence;
@@ -116,8 +116,8 @@ export function layPad(l: Lot, q: Launchpad): void {
   for (const [a, b] of [[-10, 61.4], [-13, 61], [-7.4, 62.4]] as const) p.put('spyglass', a, b, 1, -0.4, TEAL);
   p.put('icekiosk', -29, 63, 1, 0, 0xf2a7b8);
   p.put('balloonstand', -24, 61.6, 0, -1, RED);
-  for (let k = 0; k < 16; k++) p.stand(rng.range(-26, -7), rng.range(61.6, 66.4), 1, rng.range(-0.6, -0.1), rng.pick(CLOTHES), { act: rng.pick([Act.Film, Act.Point, Act.Free, Act.Talk]), held: rng.pick(['none', 'film', 'icecream', 'balloon', 'camera'] as const), day: k > 7 });
-  for (let k = 0; k < 7; k++) p.stand(ra + rng.range(-10, 6), rb + (k % 2 ? 1 : -1) * rng.range(6.4, 11), rng.range(-1, 1), rng.range(-1, 1), rng.pick(OVERALLS), { act: rng.pick([Act.Use, Act.Talk, Act.Rest]), day: k > 3 });
+  for (let k = 0; k < 16; k++) p.linger(rng.range(-26, -7), rng.range(61.6, 66.4), 1, rng.range(-0.6, -0.1), rng.pick(CLOTHES), { act: rng.pick([Act.Film, Act.Point, Act.Free, Act.Talk]), held: rng.pick(['none', 'film', 'icecream', 'balloon', 'camera'] as const), day: k > 7 });
+  for (let k = 0; k < 7; k++) p.linger(ra + rng.range(-10, 6), rb + (k % 2 ? 1 : -1) * rng.range(6.4, 11), rng.range(-1, 1), rng.range(-1, 1), rng.pick(OVERALLS), { act: rng.pick([Act.Use, Act.Talk, Act.Rest]), day: k > 3 });
   for (const [a, b] of [[8, 60], [14, 74], [30, 74], [47, 72], [54, 58], [-36, 24.6], [54, 12], [40, 8], [30, 10]] as const) p.put('tree', a, b, 0, 1, rng.pick([0x5f9e4a, 0x79b052, 0x4b8a55]), rng.range(0.85, 1.1));
   for (const [a, b] of [[-5.6, 22], [5.6, 34], [-5.6, 40], [-30, 55.6], [-10, 55.6], [10, 55.6]] as const) p.put('lamp', a, b, 0, b > TRACKWAY ? -1 : 1);
 
