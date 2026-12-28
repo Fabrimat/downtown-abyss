@@ -57,6 +57,9 @@ export class Walker {
   /** Where a fall started. */
   fx = 0;
   fz = 0;
+  /** Seconds left in which somebody who runs round a wall keeps to one side, and which: 1 or -1. */
+  hug = 0;
+  lead = 1;
   /** Crosses without looking. */
   heedless = false;
   /** Seconds spent looking for a gap in the traffic. */
@@ -520,6 +523,7 @@ export class People {
     // Nobody is afraid of this hole. Their bus is gone, so they walk.
     if (this.r < 0) return this.walkOn(w);
     w.mode = 'flee';
+    w.hug = 0;
     w.under = false;
     w.timer = time;
     w.friend = null;
@@ -1151,7 +1155,8 @@ export class People {
         o.act = Act.Trip;
       }
       // Not everyone runs in a perfectly sensible direction.
-      const wobble = Math.sin(w.phase * 0.35) * 0.7;
+      const wobble = w.hug > 0 ? w.lead * 0.7 : Math.sin(w.phase * 0.35) * 0.7;
+      w.hug -= dt;
       const k = 1 / Math.max(d, 0.01);
       vx = (dx * k - dz * k * wobble) * pace;
       vz = (dz * k + dx * k * wobble) * pace;
@@ -1235,7 +1240,16 @@ export class People {
       } else if (o.act === Act.Wave) o.act = Act.Free;
     }
     const bound = vx !== 0 || vz !== 0;
+    const wish = Math.atan2(vx, vz);
     [vx, vz] = this.ashore(o, vx, vz, runs);
+    if (runs && (vx !== 0 || vz !== 0)) {
+      // Round a wall or along the water: they keep to that side, and do not turn back again and again.
+      const turned = turnTo(wish, Math.atan2(vx, vz));
+      if (Math.abs(turned) > 0.2) {
+        w.lead = turned > 0 ? -1 : 1;
+        w.hug = 0.8;
+      }
+    }
     if (bound && vx === 0 && vz === 0) return this.cornered(w, dx, dz);
     if (w.mode === 'flee' && o.act === Act.Shock) o.act = Act.Flee;
     const nx = o.x + vx * dt;
