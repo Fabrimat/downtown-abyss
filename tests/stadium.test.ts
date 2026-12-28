@@ -319,16 +319,18 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
     const v = new Visit(f, 9, 0, -60);
     v.wait(1);
     v.b = MID;
-    v.wait(PATIENCE - 2);
-    expect(v.news).toEqual([]);
+    // A ball may well go down meanwhile. There is always another one here: this is only about their patience.
+    const stay = (s: number): void => v.wait(s, () => (v.game.match.score[2] = 0));
+    stay(PATIENCE - 2);
+    expect(v.news).not.toContain('off');
     v.b = -60;
     v.wait(PATIENCE + 2);
     expect(v.game.match.phase).toBe('play');
     v.b = MID;
-    v.wait(PATIENCE - 2);
-    expect(v.news).toEqual([]);
-    v.wait(4);
-    expect(v.news).toEqual(['off']);
+    stay(PATIENCE - 2);
+    expect(v.news).not.toContain('off');
+    stay(4);
+    expect(v.news.filter((x) => x !== 'ball')).toEqual(['off']);
   });
 
   test('a hole of 6 m may stay as long as it likes', () => {
