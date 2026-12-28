@@ -30,7 +30,8 @@ export const seasonNews = (s: Season): Slip => [t(`season.${s}`), t(`season.${s}
 export const signText = (s: { kitchen: Kitchen; name: number }): string => t(`eateries.${s.kitchen}`).split(' | ')[s.name] ?? '';
 
 /** One line of obituary, picked by how the run went. */
-export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number }, hunger: boolean, corked: boolean): Key & `over.end_${string}` {
+export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number }, hunger: boolean, corked: boolean, completed = false): Key & `over.end_${string}` {
+  if (completed) return 'over.end_completed';
   if (corked) return 'over.end_corked';
   if (run.time < 45) return 'over.end_short';
   if (run.radius > 13) return 'over.end_huge';

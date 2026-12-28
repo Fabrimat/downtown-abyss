@@ -14,6 +14,7 @@ import type { Area } from './plan/face';
 import type { Site } from './plan/site';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
+import type { Office } from './plan/offices';
 import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
@@ -136,7 +137,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, mall: 14, bureau: 43, branch: 19 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -188,6 +189,8 @@ export class World {
   fair: Site | null = null;
   pad: Site | null = null;
   mall: Site | null = null;
+  /** The places of the Department that the city has been built around so far, by their number. There are never more than four. */
+  readonly offices = new Map<number, Office>();
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
@@ -456,6 +459,7 @@ export class World {
     for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
     for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
     for (const q of this.land.mallsAt(cx, cz)) if (this.mall?.id !== q.id && !(this.mall && this.nearer(this.mall, q))) this.mall = q;
+    for (const q of this.land.officesAt(cx, cz)) this.offices.set(q.id, q);
     const data = this.cutter.cut(cx, cz);
     const key = chunkKey(cx, cz);
     const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };

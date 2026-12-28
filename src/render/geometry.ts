@@ -16,6 +16,7 @@ import { FUNFAIR } from './models/funfair';
 import { LAUNCH } from './models/launch';
 import { LORRIES } from './models/lorries';
 import { MALL } from './models/mall';
+import { OFFICES } from './models/offices';
 import { MOVES } from './models/parts';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
@@ -490,6 +491,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...FUNFAIR,
   ...LAUNCH,
   ...MALL,
+  ...OFFICES,
   ...FALLEN,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland

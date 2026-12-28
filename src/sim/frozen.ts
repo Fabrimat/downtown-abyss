@@ -3,6 +3,7 @@
  * People, vehicles and everything in the air are set again. The format is described in docs/saving.md.
  */
 import { CATEGORIES, type Category } from './archetypes';
+import { parseClosed, type Closed } from './department';
 import { formerMode, isMode, type ModeId } from './modes';
 
 /** Goes up when a kept run of the last version cannot be read any more. */
@@ -61,6 +62,8 @@ export interface Frozen {
   gifted: boolean;
   /** Has the golden train been there? It comes once in a run. */
   golden: boolean;
+  /** What is gone of the Department. */
+  department: Closed;
   pantry: number;
   spare: number;
   /** Chunks the hole has been in, and what was taken from the city. Both packed. */
@@ -161,6 +164,9 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Nor this one, from before there was such a train.
   const golden = f['golden'] ?? false;
   if (typeof golden !== 'boolean') return null;
+  // Nor this one, from when the Department could not be closed.
+  const department = parseClosed(f['department']);
+  if (!department) return null;
   const { dice, waits, counts, owned, choice, trail, taken, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
@@ -174,5 +180,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, christmas, golden, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, christmas, golden, department, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

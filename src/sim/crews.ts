@@ -42,6 +42,8 @@ export class Crews {
   private spawnTimer = 4;
   /** Something that everybody takes for the hole. */
   bait: Target | null = null;
+  /** The motor pool is gone: half as many mixers, and the next one takes twice as long. */
+  few = false;
 
   constructor(
     world: World,
@@ -80,11 +82,12 @@ export class Crews {
   }
 
   update(dt: number, h: Target, attention: number, gulping: boolean, env: TrafficEnv): void {
-    const wanted = attention < 1 || this.air.truce > 0 ? 0 : Math.min(this.air.siege.phase === 'none' ? 5 : ESCORT, Math.floor(attention + 0.2));
+    const all = attention < 1 || this.air.truce > 0 ? 0 : Math.min(this.air.siege.phase === 'none' ? 5 : ESCORT, Math.floor(attention + 0.2));
+    const wanted = this.few ? Math.ceil(all / 2) : all;
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.mixers < wanted) {
       const scale = clamp(1 + (h.r - 4) * 0.03, 1, 1.35);
-      if (this.traffic.spawn(env, 0.8, true, scale)) this.spawnTimer = 9 - attention;
+      if (this.traffic.spawn(env, 0.8, true, scale)) this.spawnTimer = (9 - attention) * (this.few ? 2 : 1);
       else this.spawnTimer = 0.1;
     }
     for (const c of this.traffic.cars) {

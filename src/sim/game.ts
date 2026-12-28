@@ -48,6 +48,8 @@ import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type 
 import { Cycles } from './cycles';
 import { Traffic } from './traffic';
 import { Reservoir, type DamEvent } from './dam';
+import { Department, type DepartmentEvent } from './department';
+import type { Branch } from './plan/offices';
 import { Field, type FieldEvent } from './field';
 import { Funfair, type FairEvent } from './funfair';
 import { GoldRun, type GoldEvent } from './goldrun';
@@ -63,6 +65,8 @@ import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
 /** Seconds that something slides on a wet floor before it lies still again. */
 const SLIDING = 1.6;
+/** Seconds that one may look at the ruins of the headquarters before the question comes. */
+const RUINS = 4;
 
 export type CityEvent = 'rush' | 'party' | 'gravy';
 
@@ -122,6 +126,10 @@ export interface GameHooks {
   launch(e: LaunchEvent, x: number, z: number, n: number): void;
   /** The large shopping centre, its alarm and its sale. */
   mall(e: MallEvent, x: number, z: number, points: number): void;
+  /** A place of the Department is gone. `branch` is which office it was, or null at the headquarters. */
+  department(e: DepartmentEvent, x: number, z: number, points: number, branch: Branch | null): void;
+  /** The Department is closed, and the run waits for `settle`. */
+  verdict(): void;
   /** Something falls from the sky. */
   meteor(e: MeteorEvent, x: number, z: number, points: number): void;
   /** The golden train, and how many of its wagons are in the hole. */
@@ -183,6 +191,8 @@ export const NO_HOOKS: GameHooks = {
   fair: noop,
   launch: noop,
   mall: noop,
+  department: noop,
+  verdict: noop,
   meteor: noop,
   gold: noop,
   storm: noop,
@@ -303,6 +313,8 @@ export class Game {
   readonly launch: Launch;
   /** The large shopping centre nearby. */
   readonly shopping: Shopping;
+  /** The offices of the Department, and what is left of them. */
+  readonly department: Department;
   readonly occasions: Occasions;
   /** What the mutations do. */
   readonly organs: Organs;
@@ -340,6 +352,11 @@ export class Game {
   over = false;
   /** Operation Cork has plugged it. */
   corked = false;
+  /** The Department is closed, and the player has to say whether that was all. */
+  verdict = false;
+  /** It was. */
+  completed = false;
+  private ruins = RUINS;
   /** Somebody is still learning how to move and to eat: the Department looks away, and hunger waits. Set from outside. */
   gentle = false;
   /** Waiting for the player to pick one of these. */
@@ -473,6 +490,7 @@ export class Game {
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
     this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
+    this.department = new Department(this.world, { department: (e, x, z, b) => this.reduced(e, x, z, b) }, calm);
     // Numbers of their own, so that everything else stays as it is.
     const chance = new Rng(hash(opts.seed, 93, opts.shuffle ?? 0));
     this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm), new GoldRun({ gold: (e, x, z, n) => this.golden(e, x, z, n), send: () => this.special('golden'), point: (o, time) => this.setBeacon(o.x, o.z, o, time) }, calm), new Storm(this.world, this.people, chance, { storm: (e, x, z) => this.thunder(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), shorted: (o) => this.shorted(o) }, calm));
@@ -536,6 +554,7 @@ export class Game {
       choice: this.choice?.map((m) => m.id) ?? null,
       gifted: this.gifted,
       golden: this.occasions.gold.been,
+      department: this.department.freeze(),
       pantry: organs.pantry,
       spare: organs.spare,
       trail: packPairs(this.trail),
@@ -558,6 +577,8 @@ export class Game {
     this.attention = f.attention;
     this.attentionStep = f.attention >= FULL_ATTENTION ? 5 : Math.floor(f.attention);
     this.crews.air.thaw(f);
+    this.department.thaw(f.department);
+    this.weaken();
     this.meals = f.meals;
     this.downs = f.downs;
     this.corks = f.corks;
@@ -762,7 +783,7 @@ export class Game {
   }
 
   gulp(): void {
-    if (this.over || this.choice || this.stun > 0) return;
+    if (this.over || this.choice || this.verdict || this.stun > 0) return;
     const { organs } = this;
     if (this.gulpWait <= 0) this.gulpWait = this.gulpCooldown;
     else if (organs.spare > 0 && this.gulpTime <= 0) organs.spare--;
@@ -852,7 +873,7 @@ export class Game {
 
   /** Advances the run. (ix, iz) is the wanted direction, with a length of at most 1. */
   update(dt: number, ix: number, iz: number): void {
-    if (this.over || this.choice) return;
+    if (this.over || this.choice || this.verdict) return;
     this.time += dt;
     this.turnYear();
     this.move(dt, ix, iz);
@@ -880,7 +901,7 @@ export class Game {
     this.crews.air.wait = this.occasions.now !== null;
     this.crews.update(dt, this.hole, this.attention, snap, env);
     const busy = lid.phase !== 'idle';
-    const quiet = this.crews.air.final || this.crews.air.truce > 0;
+    const quiet = this.crews.air.final || this.crews.air.truce > 0 || this.department.closed;
     this.aftermath.update(dt);
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
@@ -890,6 +911,7 @@ export class Game {
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
     this.traffic.visits.alarmed =this.shopping.shut;
+    this.department.update(dt);
     // Nothing large begins while the Department is at work or something else is coming down, and not for somebody who is about to close.
     this.occasions.update(dt, this.hole, quiet || busy || this.underway || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     this.capture();
@@ -1298,11 +1320,16 @@ export class Game {
       this.closing = Math.min(CLOSING_TIME, this.closing + dt * 1.5);
     }
     const { air } = this.crews;
-    if (air.final) this.attention = 5;
+    if (this.department.closed) {
+      // Nobody is left who could open a file.
+      this.attention = 0;
+      this.ponder(dt);
+    } else if (air.final) this.attention = 5;
     else {
       // While a patrol is looking, the file stays open on the desk.
       const eased = attentionDecay(this.attention, this.time, this.night, dt);
       this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
+      this.attention = Math.max(this.attention, this.department.fury);
       if (air.truce > 0 || this.gentle) this.attention = Math.min(this.attention, UNNOTICED);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
@@ -1503,6 +1530,50 @@ export class Game {
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
     if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
     this.hooks.mall(e, x, z, points);
+  }
+
+  /** A place of the Department is gone. */
+  private reduced(e: DepartmentEvent, x: number, z: number, branch: Branch | null): void {
+    let points = 0;
+    if (e === 'branch') {
+      points = this.reward(3000 + 600 * this.level);
+      this.attention = Math.min(5, this.attention + 0.5);
+      if (branch === 'foundry') this.crews.air.ration();
+    } else if (e === 'part') points = this.reward(4000 + 800 * this.level);
+    else if (e === 'closed') {
+      points = this.reward(20_000 + 4000 * this.level);
+      this.feed(100);
+    } else if (this.crews.air.siege.phase === 'none') this.crews.air.truce = 0;
+    this.weaken();
+    this.hooks.department(e, x, z, points, branch);
+  }
+
+  /** What the Department can still send after what it has lost. */
+  private weaken(): void {
+    const { department, crews } = this;
+    crews.few = this.services.few = department.without('motorpool');
+    crews.air.late = department.without('heliport');
+    crews.air.scarce = department.without('foundry');
+    crews.air.dissolved = department.closed;
+  }
+
+  /** After a look at the ruins comes the question, once in a run. Not while cards are on the table or something still hangs on the cable. */
+  private ponder(dt: number): void {
+    if (this.department.asked || this.crews.air.final || this.crews.lid.phase === 'tug' || this.crews.lid.phase === 'crash') return;
+    this.ruins -= dt;
+    if (this.ruins > 0 || this.choice) return;
+    this.verdict = true;
+    this.hooks.verdict();
+  }
+
+  /** The answer: the run is complete, or it goes on without anybody who hunts the hole. */
+  settle(done: boolean): void {
+    if (!this.verdict) return;
+    this.verdict = false;
+    this.department.asked = true;
+    if (!done) return;
+    this.over = this.completed = true;
+    this.hooks.over();
   }
 
   private golden(e: GoldEvent, x: number, z: number, n: number): void {

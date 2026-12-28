@@ -655,6 +655,42 @@ async function boot(): Promise<void> {
         ui.shout(title, note);
       } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
     },
+    department(e, x, z, points, branch) {
+      // The archive was full. Now all of it is in the air.
+      if (e !== 'stand') {
+        view.shake(e === 'closed' ? 1 : 0.7);
+        view.crumble(x, z, e === 'branch' ? 14 : 20, 0xf4efe2, e === 'branch' ? 8 : 12);
+        view.debris(x, z, e === 'branch' ? 6 : 12, 0xffffff, e === 'closed' ? 60 : 30);
+      }
+      if (e === 'closed') view.confetti(x, z, game.hole.r * 1.6);
+      if (mode !== 'play') return;
+      ledger?.department(e);
+      if (e === 'stand') {
+        sound.play('siren');
+        ui.notice(...news(game.rules.hunger ? 'department_stand' : 'department_stand_mild'), 'pink', true);
+        buzz([100, 60, 100]);
+        return;
+      }
+      sound.play('crash', from(x, z));
+      if (e === 'part') {
+        const n = game.department.buildings;
+        ui.shout(t('news.department_part'), t('hud.earned', { note: t('news.department_part_note', { n: BUILDINGS - n }), points }));
+        return;
+      }
+      sound.play('win');
+      ui.hush();
+      const [title, note] = news(branch ? `department_${branch}` : 'department_closed');
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz(e === 'closed' ? [80, 40, 80, 40, 240] : [60, 30, 120]);
+      keep();
+    },
+    verdict() {
+      if (mode !== 'play' || auto) return;
+      sound.play('cards');
+      input.release();
+      ui.verdict(game);
+      keep();
+    },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);
       const { land } = game.world;
@@ -871,10 +907,17 @@ async function boot(): Promise<void> {
     if (save.taught) ui.notice(...seasonNews(game.season));
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district) : news('endless')));
     // The cards that were on the table still are.
-    if (game.choice && !auto) {
+    if (asking() && !auto) {
       input.release();
-      ui.choose(game);
+      ask();
     }
+  };
+
+  /** Does the run wait for an answer: for one of the cards, or for what comes after the Department? */
+  const asking = (): boolean => game.choice !== null || game.verdict;
+  const ask = (): void => {
+    if (game.choice) ui.choose(game);
+    else ui.verdict(game);
   };
 
   const pause = (): void => {
@@ -882,7 +925,7 @@ async function boot(): Promise<void> {
     mode = 'paused';
     input.enable(false);
     sound.run(false);
-    if (!game.choice) ui.paused(game);
+    if (!asking()) ui.paused(game);
     keep();
   };
 
@@ -891,7 +934,7 @@ async function boot(): Promise<void> {
     mode = 'play';
     sound.unlock();
     sound.run(true);
-    if (game.choice && !auto) ui.choose(game);
+    if (asking() && !auto) ask();
     else ui.close();
     input.enable(true);
     canvas.focus();
@@ -900,7 +943,7 @@ async function boot(): Promise<void> {
 
   /** What the Department knows. Reading it stops the run. */
   const openCase = (): void => {
-    if (mode !== 'play' || game.choice || game.over) return;
+    if (mode !== 'play' || asking() || game.over) return;
     coach?.did('files');
     pause();
     sound.play('paper');
@@ -909,7 +952,7 @@ async function boot(): Promise<void> {
 
   /** The run stands still while the map is open. */
   const openMap = (): void => {
-    if (mode !== 'play' || game.choice || game.over) return;
+    if (mode !== 'play' || asking() || game.over) return;
     coach?.did('maps');
     mode = 'map';
     input.enable(false);
@@ -982,7 +1025,8 @@ async function boot(): Promise<void> {
       rank,
       biggest: game.biggest,
       corked: game.corked,
-      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger, game.corked),
+      completed: game.completed,
+      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger, game.corked, game.completed),
       unlocked,
       stamped,
     });
@@ -998,7 +1042,7 @@ async function boot(): Promise<void> {
   // Leaving it takes a gesture or a key that somebody may have pressed by accident: nothing goes on behind it.
   full.onLeft = () => {
     if (mode === 'map') closeMap();
-    if (!game.choice) pause();
+    if (!asking()) pause();
   };
   updater.copy.changed = installer.changed = () => ui.offlineChanged();
 
@@ -1008,7 +1052,7 @@ async function boot(): Promise<void> {
     if (input.stays) input.release();
     // The run may have been paused behind the cards, for example by a phone call.
     if (mode === 'paused') resume();
-    else if (game.choice) ui.choose(game);
+    else if (asking()) ask();
     else {
       ui.close();
       canvas.focus();
@@ -1071,6 +1115,15 @@ async function boot(): Promise<void> {
         keep();
         sound.play('cards');
         ui.choose(game);
+      },
+      settle: (done) => {
+        sound.play('stamp');
+        // The end of a run is only heard while it is played.
+        if (done && mode === 'paused') mode = 'play';
+        game.settle(done);
+        if (done) return;
+        keep();
+        answered();
       },
       settings: () => {
         if (!upToDate()) return;
@@ -1246,18 +1299,18 @@ async function boot(): Promise<void> {
 
   window.addEventListener('keydown', (e) => {
     const act = actOf(e.code, save.settings.keys);
-    if (act === 'pause' && mode === 'play' && !game.choice) {
+    if (act === 'pause' && mode === 'play' && !asking()) {
       e.preventDefault();
       pause();
     } else if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     else if (act === 'map') openMap();
     else if (act === 'case') openCase();
     else if (e.code === 'KeyF' && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && !(e.target instanceof HTMLTextAreaElement)) full.set(!full.on);
-    else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
+    else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !asking() && !(e.target instanceof HTMLInputElement)) resume();
   });
   // Nobody plays in a window that is not in front.
   window.addEventListener('blur', () => {
-    if (!game.choice) pause();
+    if (!asking()) pause();
   });
 
   window.addEventListener('pointerdown', () => sound.wake(), { once: true, capture: true });
@@ -1404,7 +1457,7 @@ async function boot(): Promise<void> {
   };
 
   const ambience = (dt: number): void => {
-    if (mode === 'play' && !game.choice) ears.update(dt, game);
+    if (mode === 'play' && !asking()) ears.update(dt, game);
   };
 
   /** Screen position of a place on the ground. */
@@ -1413,7 +1466,7 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     if (document.hidden) return;
-    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !game.choice ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
+    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !asking() ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
     polled = now;
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;

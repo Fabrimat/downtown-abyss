@@ -9,6 +9,7 @@ import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
 import type { Service } from './sim/services';
 import type { DamEvent } from './sim/dam';
+import type { DepartmentEvent } from './sim/department';
 import type { FairEvent } from './sim/funfair';
 import type { LaunchEvent } from './sim/launch';
 import type { MallEvent } from './sim/mall';
@@ -182,6 +183,15 @@ export class Ledger {
   mall(e: MallEvent): void {
     if (e === 'down') this.add('malls');
     else if (e === 'sale') this.best('bargain', 1);
+  }
+
+  department(e: DepartmentEvent): void {
+    if (e === 'branch') this.add('offices');
+    else if (e === 'closed') {
+      this.add('closings');
+      // Nobody lies low from somebody who is not there.
+      this.hot = false;
+    }
   }
 
   meteor(e: MeteorEvent): void {

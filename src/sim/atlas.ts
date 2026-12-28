@@ -280,6 +280,8 @@ const DISHES = {
   funfair: ['person', 'balloonstand', 'fairstall', 'droptower', 'swingship', 'carousel', 'ferriswheel', 'coaster'],
   launch: ['launchbutton', 'person', 'launchboard', 'radardish', 'fueltank', 'launchtower', 'rocket', 'assemblyhall'],
   mall: ['trolley', 'person', 'clothesrack', 'saleboard', 'car', 'glassroof', 'toyshop', 'mallgate'],
+  bureau: ['person', 'planter', 'flagpole', 'guardhut', 'bigstamp', 'hqarchive', 'hqwing', 'hqtower'],
+  branch: ['person', 'fence', 'guardhut', 'car', 'motorhall', 'helihangar', 'corkworks'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
   oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],

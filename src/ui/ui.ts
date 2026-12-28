@@ -30,7 +30,7 @@ import { Figures, bar, choice as pickOne, fill, signButton } from './parts';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { findPage, lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
-import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
+import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, verdictSlip } from './slips';
 import { clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
@@ -55,6 +55,8 @@ export interface Actions {
   cards(on: boolean): void;
   /** Deals other cards. */
   reroll(): void;
+  /** The Department is closed: is the run complete, or does it go on? */
+  settle(done: boolean): void;
   settings(s: Settings): void;
   look(id: string): void;
   /** Where the title leaves room for the hole. */
@@ -121,6 +123,8 @@ export interface OverInfo {
   corks: number;
   /** Operation Cork ended it. */
   corked: boolean;
+  /** The Department is closed, and the player said that this was all. */
+  completed: boolean;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -1403,17 +1407,29 @@ export class Ui {
       enough: this.tap(() => actions.cards(false)),
       known: this.save.feats.mutations,
     });
-    // A thumb that was steering, or a key that was being tapped, must not pick a card by accident.
-    table.inert = true;
     this.open('mutate', null, head, table);
+    this.fresh(table);
     this.seatGuide();
+  }
+
+  /** A thumb that was steering, or a key that was being tapped, must not pick anything by accident. */
+  private fresh(page: HTMLElement): void {
+    page.inert = true;
     window.setTimeout(() => {
-      table.inert = false;
-      if (!this.keyboard || !table.isConnected) return;
-      // Enter takes this card, so it is marked for everybody with a keyboard.
+      page.inert = false;
+      if (!this.keyboard || !page.isConnected) return;
+      // Enter takes this one, so it is marked for everybody with a keyboard.
       this.screen.classList.remove('still');
-      table.querySelector('button')?.focus({ preventScroll: true });
+      page.querySelector('button')?.focus({ preventScroll: true });
     }, FRESH);
+  }
+
+  /** The Department is closed. Nothing else leads away from this page than one of the two answers. */
+  verdict(g: Game): void {
+    this.page = () => this.verdict(g);
+    const slip = verdictSlip(g, this.tap(() => this.actions.settle(false)), this.tap(() => this.actions.settle(true)));
+    this.open('dialog', null, slip);
+    this.fresh(slip);
   }
 
   over(i: OverInfo): void {

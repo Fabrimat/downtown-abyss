@@ -147,6 +147,8 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   funfair: ['pupil', 'pupil', 'tourist', 'casual', 'casual', 'pupil'],
   launch: ['tourist', 'tourist', 'builder', 'office', 'pupil', 'casual'],
   mall: ['shopper', 'shopper', 'shopper', 'pupil', 'casual', 'smart'],
+  bureau: ['office', 'office', 'smart', 'smart', 'courier', 'cleaner'],
+  branch: ['builder', 'builder', 'office', 'casual', 'courier'],
 };
 const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'police', 'courier', 'cleaner'];
 

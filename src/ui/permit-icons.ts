@@ -12,6 +12,13 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   days: svg('<path d="M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7"/><path d="M9 15.500l2 2 4-4"/>'),
   hours: svg('<circle cx="12" cy="12" r="8.500"/><path d="M12 7v5l3.500 2.500"/>'),
   score: path('M4 20h16M6 17v-4M10 17V9M14 17v-6M18 17V4'),
+  // A hole wider than the page, a hundred days, and a heap of coins
+  giant: svg('<ellipse cx="12" cy="12" rx="10" ry="6"/><ellipse cx="12" cy="12" rx="5.500" ry="3"/><path d="M12 6V2.500M12 21.500V18"/>'),
+  century: path('M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7M7.500 13.500v4M10.500 13.500h2.500v4h-2.500zM15.500 13.500H18v4h-2.500z'),
+  fortune: svg('<ellipse cx="8" cy="7" rx="5" ry="2.200"/><path d="M3 7v11c0 3 10 3 10 0V7M3 12.500c0 3 10 3 10 0"/><ellipse cx="17" cy="14" rx="4" ry="1.800"/><path d="M13 14v5c0 2.400 8 2.400 8 0v-5"/>'),
+  // A house with its door nailed shut, and a tower with a line through it
+  offices: path('M4 20V9l8-5 8 5v11zM9 20v-7h6v7M8 12.500l8 6M16 12.500l-8 6'),
+  closed: path('M8 21V4h8v17M8 11H4v10h16V11h-4M11 7.500h2M11 11h2M11 14.500h2M3 22L21 3'),
   // A knife and a fork
   first: path('M8 3v18M5 3v5a3 3 0 0 0 6 0V3M16.500 21V3c-2.500 2-3 6-2.500 10h2.500'),
   people: svg('<circle cx="8" cy="7" r="2.400"/><circle cx="16.500" cy="8" r="2"/><path d="M3.500 20c0-5 1.500-8 4.500-8s4.500 3 4.500 8M14 13c3-1.500 6.500.500 6.500 7"/>'),

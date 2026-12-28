@@ -18,7 +18,7 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors', 'bolts',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'meteors', 'bolts', 'offices', 'closings',
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
@@ -85,6 +85,10 @@ const LIST = {
     days: [[2, 6, 20, 50], 'day'],
     hours: [[HOUR / 2, 3 * HOUR, 12 * HOUR, 50 * HOUR], (t) => t.time, 'time'],
     score: [[10_000, 250_000, 3_000_000, 20_000_000], 'score'],
+    // For those who go on when there is nobody left to stop them.
+    giant: [[18], 'radius', 'metres'],
+    century: [[100], 'day'],
+    fortune: [[60_000_000], 'score'],
   },
   food: {
     first: [ONE, (t) => CATEGORIES.reduce((n, c) => n + t.swallowed[c], 0)],
@@ -149,6 +153,8 @@ const LIST = {
     stakes: [[1, 10, 50], 'cut'],
     plug: [[1, 10, 40], 'plugs'],
     clean: [ONE, 'clean'],
+    offices: [[1, 10], 'offices'],
+    closed: [[1, 5], 'closings'],
   },
   changes: {
     mutant: [[4, 10, 18], 'mutant'],

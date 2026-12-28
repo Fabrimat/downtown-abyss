@@ -122,6 +122,8 @@ export class Services {
   /** Seconds without them. */
   private readonly away: Record<Service, number> = { ambulance: 0, police: 0, engine: 0 };
   private sparks = 0;
+  /** The motor pool of the Department is gone: never more than one patrol. */
+  few = false;
 
   constructor(
     private readonly world: World,
@@ -207,7 +209,7 @@ export class Services {
     const out = this.jobs.filter((j) => j.what === 'police').length + this.calls.filter((c) => c.what === 'police').length;
     // Not every step.
     this.shift = 1;
-    if (out >= (attention < ALARMED ? 1 : 2)) return;
+    if (out >= (attention < ALARMED || this.few ? 1 : 2)) return;
     this.shift = SHIFT;
     this.calls.push({ what: 'police', x: env.x, z: env.z, near: env.r + WATCH, fire: null, t: 0 });
   }

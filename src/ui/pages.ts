@@ -141,7 +141,7 @@ export function mutationPage(save: Save): { count: HTMLElement; body: HTMLElemen
 }
 
 /** What counts how often it came to the worst at each of the rare places. */
-const FATE = { dam: 'dams', funfair: 'wheels', launch: 'launches', mall: 'malls' } as const satisfies Record<Find, Feat>;
+const FATE = { dam: 'dams', funfair: 'wheels', launch: 'launches', mall: 'malls', branch: 'offices', bureau: 'closings' } as const satisfies Record<Find, Feat>;
 
 /** The places there are few of: a silhouette and a hint until one has been found, in any run. */
 export function findPage(save: Save): { count: HTMLElement; body: HTMLElement[] } {

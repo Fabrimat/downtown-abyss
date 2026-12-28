@@ -1,7 +1,9 @@
 /** The Department during a run: the folder in the corner, and the case file it opens into. */
 import { number, t } from '../lang';
 import { CATEGORIES } from '../sim/archetypes';
+import { BUILDINGS } from '../sim/department';
 import type { Game } from '../sim/game';
+import { BRANCHES } from '../sim/plan/offices';
 import { caseStatus, type CaseStatus } from './casefile';
 import { el, icon } from './dom';
 import { CATEGORY_ICON, ICON, MAP_PATH, svg } from './icons';
@@ -15,7 +17,7 @@ type Step = (typeof STEPS)[number];
 /** Who comes with each stamp. */
 const SIGNS: Readonly<Record<Step, string>> = { 1: path(MAP_PATH.mixer), 2: ICON.police, 3: path(MAP_PATH.heli), 4: ICON.minister, 5: PERMIT_ICON['cork']! };
 
-const statusOf = (g: Game): CaseStatus => caseStatus(g.attention, g.attentionLevel, g.crews.air.truce);
+const statusOf = (g: Game): CaseStatus => caseStatus(g.attention, g.attentionLevel, g.department.closed ? Infinity : g.crews.air.truce);
 
 /** One exclamation mark for each step of alarm: louder is also longer, not only another colour. */
 const alarmMarks = (alarm: number): HTMLElement => {
@@ -83,6 +85,15 @@ function card(n: Step, when: When, plug: boolean): HTMLElement {
   return e;
 }
 
+/** What the Department has lost, and what that means. Nothing is said about places that are still there: they are for finding. */
+function losses(g: Game): HTMLElement[] {
+  const { department } = g;
+  const lines = BRANCHES.filter((b) => department.without(b)).map((b) => el('li', '', el('b', '', t(`casefile.lost_${b}`)), ' ', t(`casefile.lost_${b}_note`)));
+  const n = department.buildings;
+  if (n > 0) lines.push(el('li', '', el('b', '', t('area.bureau')), ' ', t('casefile.lost_part', { n, all: BUILDINGS })));
+  return lines.length > 0 ? [el('h4', '', t('casefile.losses')), el('ul', 'case-losses', ...lines)] : [];
+}
+
 /** The open file. `run` is the number on it. */
 export function caseSheet(g: Game, run: number, shut: HTMLElement, resume: HTMLElement): HTMLElement {
   const s = statusOf(g);
@@ -118,9 +129,10 @@ export function caseSheet(g: Game, run: number, shut: HTMLElement, resume: HTMLE
       el('div', 'case-top', el('p', '', t('casefile.number', { n: String(run).padStart(4, '0') })), shut),
       state,
       stamps.el,
-      el('p', '', truce > 0 ? t('casefile.truce', { n: Math.ceil(truce) }) : t(s.stamps === 0 ? 'casefile.none' : 'casefile.open')),
+      el('p', '', g.department.closed ? t('casefile.dissolved') : truce > 0 ? t('casefile.truce', { n: Math.ceil(truce) }) : t(s.stamps === 0 ? 'casefile.none' : 'casefile.open')),
       eaten.length > 0 ? el('h4', '', t('casefile.proof')) : null,
       eaten.length > 0 ? proof : null,
+      ...losses(g),
     ),
     el('div', 'case-cards', ...cards),
     resume,

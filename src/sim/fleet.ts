@@ -119,6 +119,8 @@ export const MIXES: Readonly<Record<Area, Mix>> = {
   funfair: { scooter: 1.6, motorbike: 0.8, estate: 3, car: 3.2, suv: 2, minibus: 1.4, coach: 1.6, mini: 1.4, taxi: 1.2, van: 1, truck: 0.6, bus: 3 },
   launch: { motorbike: 0.6, car: 3, sedan: 2, estate: 2, suv: 1.4, coach: 1, minibus: 0.8, van: 1.8, truck: 1.4, tanker: 1.4, electric: 0.8, bus: 1 },
   mall: { scooter: 1.4, motorbike: 0.6, car: 3.4, estate: 2.8, sedan: 2, suv: 2, mini: 1.6, electric: 1.2, taxi: 1.4, van: 1.4, truck: 1, bus: 3 },
+  bureau: { scooter: 0.8, sedan: 3.4, taxi: 2.6, car: 3, estate: 1.4, electric: 1.4, van: 1, postvan: 1.2, mini: 1, bus: 4 },
+  branch: { motorbike: 0.6, car: 3, sedan: 1.8, van: 2.2, truck: 1.8, pickup: 1.2, estate: 1.4, tanker: 0.6, bus: 2 },
 };
 
 /** What the time of the year does to them. `snow` is how much of it lies on this road, 0 to 1. */

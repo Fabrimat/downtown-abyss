@@ -12,6 +12,7 @@ import { layDam } from './damyard';
 import { layFair } from './fairground';
 import { layPad } from './launchyard';
 import { layMall } from './mallyard';
+import { layOffice } from './officeyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import type { Guide } from './finds';
@@ -771,6 +772,9 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     } else if (area === 'mall') {
       if (b.mall) layMall(l, b.mall);
       meadow(l);
+    } else if (area === 'bureau' || area === 'branch') {
+      if (b.office) layOffice(l, b.office);
+      meadow(l);
     } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
       square(l);
       row(l, () => home(l), () => l.rng.range(0.5, 2.4), () => l.rng.range(1.4, 5.5));
@@ -812,6 +816,8 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'funfair':
     case 'launch':
     case 'mall':
+    case 'bureau':
+    case 'branch':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];

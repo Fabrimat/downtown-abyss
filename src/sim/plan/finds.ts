@@ -4,7 +4,7 @@ import type { Area } from './face';
 import type { Block, Line } from './net';
 import { along } from './shape';
 
-export const FINDS = ['dam', 'funfair', 'launch', 'mall'] as const satisfies readonly Area[];
+export const FINDS = ['dam', 'funfair', 'launch', 'mall', 'branch', 'bureau'] as const satisfies readonly Area[];
 export type Find = (typeof FINDS)[number];
 
 export const isFind = (a: Area): a is Find => (FINDS as readonly Area[]).includes(a);
@@ -18,7 +18,7 @@ const SHARE = { link: 0.6, other: 0.14 } as const;
 
 /** The middle of the front of such a place, if the block has one. */
 export function sightOf(b: Block): { x: number; z: number } | undefined {
-  return b.dam ?? b.fair ?? b.pad ?? b.mall;
+  return b.dam ?? b.fair ?? b.pad ?? b.mall ?? b.office;
 }
 
 /** A brown sign beside a road: which way along it leads there, 1 or -1, and where it stands. */

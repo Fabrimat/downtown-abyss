@@ -39,6 +39,8 @@ export class Autoplayer {
       this.pick();
       return;
     }
+    // It never has enough.
+    if (g.verdict) g.settle(false);
     this.wait -= dt;
     if (this.wait <= 0) {
       this.wait = 0.3;

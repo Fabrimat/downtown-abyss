@@ -98,12 +98,29 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
   ];
   return slip(
     'report',
-    t(i.corked ? 'over.title_corked' : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'),
+    t(i.completed ? 'over.title_completed' : i.corked ? 'over.title_corked' : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'),
     el('div', 'result', total.el, el('p', i.rank === 1 ? 'rank stamped' : 'rank', rank), el('p', 'epitaph', t(i.epitaph))),
     el('dl', 'facts', ...facts),
     stamps,
     ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', t('over.look', { look: t(`look.${l.id}`) })))),
     el('div', 'go', signature(t('over.again'), again), button(t('over.quit'), quit)),
+  );
+}
+
+/** The Department is closed: was that all? Going on has the focus, since the other answer ends the run. */
+export function verdictSlip(g: Game, on: Run, end: Run): HTMLElement {
+  return slip(
+    'verdict',
+    t('verdict.title'),
+    el('p', '', t('verdict.note')),
+    el(
+      'dl',
+      'facts',
+      fact(PERMIT_ICON['score']!, t('verdict.score'), number(g.score)),
+      fact(PERMIT_ICON['days']!, t('over.reached'), t('over.reached_day', { n: g.day })),
+      fact(PERMIT_ICON['size']!, t('over.widest'), metres(g.hole.r)),
+    ),
+    el('div', 'ways', button(t('verdict.on'), on, { kind: 'main', note: t(g.rules.hunger ? 'verdict.on_note' : 'verdict.on_sated') }), button(t('verdict.end'), end, { note: t('verdict.end_note') })),
   );
 }
 

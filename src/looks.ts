@@ -122,6 +122,14 @@ const SPECS: Spec[] = [
     effect: 1,
     progress: ({ permits }) => golds(permits),
   },
+  {
+    id: 'vacancy',
+    strata: [0xf4efe2, 0x3b4a6b, 0xf0b63c, 0x2c3854, 0x141a2c],
+    glow: 0xf0b63c,
+    eyes: 0xfff3c4,
+    effect: 1,
+    progress: ({ permits }) => [permits['closed'] ?? 0, 1],
+  },
 ];
 
 export const LOOKS: readonly Look[] = SPECS.map((s) => ({
