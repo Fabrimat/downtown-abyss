@@ -1,0 +1,82 @@
+/**
+ * What the width of a street is used for. Everybody who shares a street reads it here: the paint on the
+ * asphalt, the stops and those who drive. A whole link between two places has one profile, which `macro.ts`
+ * chooses, so the fields on both sides of it agree, and the width only changes at the junction in a place.
+ *
+ * `half` of a line stays what it was: the distance from the middle to the kerb.
+ */
+import type { Line } from './net';
+
+/** avenue, bus, cycle and tram are wide roads between large places, road is a narrow one with room for cycles, path is a way through a park. */
+export type Profile = 'avenue' | 'bus' | 'cycle' | 'tram' | 'road' | 'path';
+export type Use = 'car' | 'bus' | 'cycle' | 'tram';
+
+export interface Lane {
+  readonly use: Use;
+  /** Metres from the middle of the road to the middle of the lane. The same on both sides. */
+  readonly at: number;
+  readonly wide: number;
+}
+
+/** Width of a lane for cars, of a cycle path, and of the strip for one track. */
+export const LANE = 3.4;
+export const CYCLE = 1.8;
+export const TRACK = 3.3;
+
+const INNER: Lane = { use: 'car', at: 1.8, wide: LANE };
+const OUTER: Lane = { use: 'car', at: 5.2, wide: LANE };
+
+const LANES: Readonly<Record<Profile, readonly Lane[]>> = {
+  avenue: [INNER, OUTER],
+  bus: [INNER, { use: 'bus', at: 5.2, wide: LANE }],
+  cycle: [INNER, OUTER, { use: 'cycle', at: 7.95, wide: CYCLE }],
+  tram: [{ use: 'tram', at: 1.8, wide: TRACK }, OUTER, { use: 'cycle', at: 7.95, wide: CYCLE }],
+  road: [INNER, { use: 'cycle', at: 4.55, wide: CYCLE }],
+  path: [{ use: 'cycle', at: 1.2, wide: 2.2 }],
+};
+
+/** Metres from the middle to the kerb. A path keeps the width of the lane it is made of. */
+export const HALF: Readonly<Record<Exclude<Profile, 'path'>, number>> = { avenue: 7, bus: 7, cycle: 8.9, tram: 8.9, road: 5.5 };
+
+/** Streets without a profile have one lane each way, by their width. */
+const PLAIN = new Map<number, readonly Lane[]>();
+
+/** All lanes on one side of a road, from the middle to the kerb. */
+export function lanesOf(line: Line): readonly Lane[] {
+  if (line.profile) return LANES[line.profile];
+  let l = PLAIN.get(line.half);
+  if (!l) PLAIN.set(line.half, (l = [{ use: 'car', at: line.half / 2, wide: line.half }]));
+  return l;
+}
+
+/** The lane for one use, or null. Of several the one closest to the kerb. */
+export function laneFor(line: Line, use: Use): Lane | null {
+  let found: Lane | null = null;
+  for (const l of lanesOf(line)) if (l.use === use) found = l;
+  return found;
+}
+
+const motor = (l: Lane): boolean => l.use === 'car' || l.use === 'bus';
+
+/** The lanes that motor traffic counts: `line.lanes` of them, with a bus lane last. */
+export function motorLane(line: Line, lane: number): Lane {
+  const all = lanesOf(line);
+  let n = 0;
+  let last = all[0]!;
+  for (const l of all) {
+    if (!motor(l)) continue;
+    last = l;
+    if (n++ === lane) break;
+  }
+  return last;
+}
+
+/** Lanes for motor traffic in each direction. */
+export function motorLanes(profile: Profile): number {
+  return Math.max(1, LANES[profile].filter(motor).length);
+}
+
+/** One of the wide roads between large places. */
+export function broad(line: Line): boolean {
+  return line.profile !== undefined && line.profile !== 'road' && line.profile !== 'path';
+}

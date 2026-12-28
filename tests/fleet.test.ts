@@ -9,7 +9,7 @@ import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
 import { KIT, buildModel } from '../src/render/geometry';
 import { AFLOAT, ARCH, type ArchKey, type Archetype } from '../src/sim/archetypes';
-import { KINDS, MIXES, PARKED, paint, parked, shareOf, topOf, weight, type Climate, type Kind } from '../src/sim/fleet';
+import { GROWLS, KINDS, MIXES, PARKED, paint, parked, shareOf, topOf, weight, type Climate, type Kind } from '../src/sim/fleet';
 import { Game } from '../src/sim/game';
 import type { Area } from '../src/sim/plan/face';
 import { CH } from '../src/sim/terrain';
@@ -81,6 +81,8 @@ describe('the mix', () => {
       expect(seen || still.has(k), k).toBe(true);
     }
     for (const k of ['coach', 'mover', 'tipper', 'tanker', 'transporter', 'refuse', 'plough', 'sweeper', 'truck'] as const) expect(topOf(k), k).toBeLessThan(topOf('car'));
+    // A scooter is slow as well, but it does not sound like a lorry.
+    expect(GROWLS.has('truck') && !GROWLS.has('scooter')).toBe(true);
   });
 
   test('the same numbers park the same cars', () => {
@@ -96,8 +98,8 @@ describe('the mix', () => {
 /** Everything on wheels that fleet.ts knows, and what charges it. */
 const MODELS: readonly ArchKey[] = [...KINDS, 'charger'];
 const LARGE: ReadonlySet<ArchKey> = new Set<ArchKey>(['coach', 'minibus', 'schoolbus', 'mover', 'tipper', 'tanker', 'transporter', 'refuse', 'sweeper', 'plough', 'towtruck', 'tourer', 'icevan']);
-/** Models that are older than this file, and were made to other measures. */
-const BEFORE: ReadonlySet<ArchKey> = new Set<ArchKey>(['taxi', 'van', 'foodtruck', 'bus', 'truck', 'tractor']);
+/** Models that are older than this file or from cycles.ts, and were made to other measures. */
+const BEFORE: ReadonlySet<ArchKey> = new Set<ArchKey>(['taxi', 'van', 'foodtruck', 'bus', 'truck', 'tractor', 'scooter', 'motorbike', 'cruiser']);
 
 interface Shape {
   /** Corners of the plain model, without any kit. */

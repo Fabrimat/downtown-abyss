@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
-import { HINTS, MUSEUM_KEY, PIECES, ROOMS, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
+import { HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
 import { sitter } from '../src/render/sitters';
@@ -33,7 +33,7 @@ describe('every kind of thing', () => {
   test('has a place, unless no city has it any more', () => {
     const shown = new Set<string>(PIECES.map((p) => p.key));
     // Something that nobody can meet must not be missing, and something new must not be forgotten.
-    expect(ARCHETYPES.filter((a) => shown.has(a.key) !== made(a.key)).map((a) => a.key)).toEqual([]);
+    expect(ARCHETYPES.filter((a) => shown.has(SAME[a.key] ?? a.key) !== made(a.key)).map((a) => a.key)).toEqual([]);
     expect(new Set(PIECES.map((p) => p.key)).size).toBe(PIECES.length);
   });
 
@@ -66,6 +66,12 @@ describe('the count', () => {
     swallow(m, 'car', 'Elsewhere', '2027-01-02');
     expect(m.kinds['car']).toEqual({ n: 2, day: DAY, city: 'Gravelton', fresh: true });
     expect(found(m)).toBe(1);
+  });
+
+  test('takes a wire for a wire, however it hangs', () => {
+    const m = openMuseum(defaultSave(), DAY);
+    for (const key of ['tramwire', 'wirehang', 'wireflat'] as const) swallow(m, key, 'Gravelton', DAY);
+    expect(m.kinds).toEqual({ tramwire: { n: 3, day: DAY, city: 'Gravelton', fresh: true } });
   });
 
   test('is the same after it was written and read, and small', () => {

@@ -14,7 +14,7 @@ export const HINTS = [
   'streets', 'gardens', 'oldtown', 'downtown', 'park', 'industry', 'village', 'farm', 'forest', 'meadow', 'mountain',
   'camp', 'shore', 'port', 'fishing', 'marina', 'beach', 'beach_summer', 'beach_cold', 'sea', 'deep', 'lake', 'river',
   'rails', 'crossing', 'station', 'passenger', 'goods', 'works', 'gravy', 'steam', 'hands', 'snack', 'phones', 'party', 'summer', 'mild', 'autumn', 'winter',
-  'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
+  'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram', 'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
 
@@ -22,7 +22,8 @@ type Place = readonly [room: Room, hint: Hint, rare?: 'rare'];
 
 /**
  * Every archetype there is. The compiler asks for a line as soon as there is a new one. Null is for
- * what no city has any more: nobody can find it, so nobody misses it.
+ * what no city has, not yet or not any more: nobody can find it, so nobody misses it. It is also for
+ * what is only another state of something else, see SAME.
  */
 const PLACES = {
   // Street clutter
@@ -209,6 +210,16 @@ const PLACES = {
   railcrane: ['rail', 'works', 'rare'],
   points: ['rail', 'rails'],
   railsignal: ['rail', 'rails'],
+  oldtram: null,
+  tramcab: null,
+  tramcar: null,
+  worktram: null,
+  trammast: ['rail', 'tram'],
+  tramwire: ['rail', 'tram'],
+  wirehang: null,
+  wireflat: null,
+  tramsign: ['rail', 'tram'],
+  tramlight: null,
   stairs: ['rail', 'station'],
   station: ['rail', 'station'],
   terminus: ['rail', 'station', 'rare'],
@@ -250,7 +261,14 @@ const PLACES = {
   minibus: ['vehicles', 'beach_road'],
   coach: ['vehicles', 'oldtown'],
   schoolbus: ['vehicles', 'gardens'],
-  scooter: ['vehicles', 'food'],
+  cycle: ['vehicles', 'streets'],
+  familybike: ['vehicles', 'streets'],
+  cargobike: ['vehicles', 'streets'],
+  racer: ['vehicles', 'country'],
+  scooter: ['vehicles', 'oldtown'],
+  motorbike: ['vehicles', 'streets'],
+  cruiser: ['vehicles', 'country'],
+  delivery: ['vehicles', 'food'],
   postvan: ['lorries', 'village'],
   icevan: ['lorries', 'summer', 'rare'],
   mover: ['lorries', 'gardens'],
@@ -320,6 +338,9 @@ const PLACES = {
   engine: ['lorries', 'emergency'],
 } as const satisfies Record<ArchKey, Place | null>;
 
+/** What is only another state of something else, and counts as that. A tram wire hangs, or lies there. */
+export const SAME: Partial<Record<ArchKey, PieceKey>> = { wirehang: 'tramwire', wireflat: 'tramwire' };
+
 /** Whatever can still be found somewhere. */
 export type PieceKey = { [K in ArchKey]: (typeof PLACES)[K] extends null ? never : K }[ArchKey];
 
@@ -368,7 +389,8 @@ export function today(now = new Date()): string {
   return `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
 }
 
-export function swallow(m: Museum, key: ArchKey, city: string, day = today()): void {
+export function swallow(m: Museum, what: ArchKey, city: string, day = today()): void {
+  const key = SAME[what] ?? what;
   const known = m.kinds[key];
   if (known) known.n++;
   else m.kinds[key] = { n: 1, day, city, fresh: true };
