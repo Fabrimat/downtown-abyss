@@ -320,6 +320,13 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | Size, width, angle and bend of the blocks of each district | `PATTERN` in `face.ts` |
 | How often a place is kept free, and how large | `ROOMS`, `ROOMY` in `face.ts` |
 | Colours and buildings of a district | `WALLS` and one function per district in `fill.ts` |
+| How often there is a quarter of restaurants or a camp site | `FOOD`, `CAMP` in `places.ts` |
+| How often there is a petrol station, a supermarket, a retail park, a cinema or a market square, and how much room each needs | `ERRANDS` in `places.ts` |
+| How often there is a hospital, a school, a prison and so on, how much room each needs and what it wants to be near | `PLACES` in `civic.ts` |
+| What stands in each of them, and where | one function per place in `civic.ts` |
+| Which villages have old walls, chalets or keep Christmas | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
+| How large the one market of a Christmas village is, and how many blocks are asked for it | `FAIR`, `TRIES` in `villages.ts` |
+| From when to when it is Christmas, by the date of the device | `CHRISTMAS` in `calendar.ts` |
 | What grows wild | `wild()` in `fill.ts` |
 | Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |
 | What a port consists of | `build()` in `port.ts` |

@@ -71,6 +71,8 @@ const LOOKS: Readonly<Record<Service, { readonly key: ArchKey; readonly tint: nu
   engine: { key: 'engine', tint: 0xd63a2f, riders: 4 },
 };
 
+const ALL: readonly Service[] = ['ambulance', 'police', 'engine'];
+
 /** Seconds that somebody looks for a free vehicle, and that a vehicle tries to get through. */
 const RINGING = 8;
 /** Seconds that they look for one on the right side of the hole. After that any will do. */
@@ -97,7 +99,7 @@ const BURNING = 60;
 /** Sirens at the same time. */
 const MOST = 4;
 /** What always catches fire, and how likely other buildings of some size do. */
-const TINDER: ReadonlySet<ArchKey> = new Set<ArchKey>(['tank', 'factory', 'chimney', 'warehouse', 'barn', 'windmill']);
+const TINDER: ReadonlySet<ArchKey> = new Set<ArchKey>(['tank', 'factory', 'chimney', 'warehouse', 'barn', 'windmill', 'turbinehall', 'fuelroof']);
 const LUCK = 0.4;
 /** Smaller buildings only leave dust. */
 const LARGE = 3;
@@ -117,6 +119,8 @@ export class Services {
   private fallen: Obj | null = null;
   private readonly rng: Rng;
   private shift = 6;
+  /** Seconds without them. */
+  private readonly away: Record<Service, number> = { ambulance: 0, police: 0, engine: 0 };
   private sparks = 0;
 
   constructor(
@@ -143,6 +147,16 @@ export class Services {
     return this.fallen === o || this.jobs.some((j) => j.what === 'police' && j.duty.there && j.obj === o);
   }
 
+  /** Their building is gone. Those who are out already finish what they are doing. */
+  dismiss(what: Service, seconds: number): void {
+    this.away[what] = seconds;
+  }
+
+  /** Something happened that cannot wait for the next shift. */
+  alert(): void {
+    this.shift = 0;
+  }
+
   /** A building went down. Some of them do not take it well. */
   collapse(o: Obj): void {
     if (o.need < LARGE || this.sparks > 0 || !(TINDER.has(o.arch.key) || this.rng.chance(LUCK))) return;
@@ -161,6 +175,7 @@ export class Services {
 
   update(dt: number, env: TrafficEnv, attention: number, quiet: boolean): void {
     this.sparks = Math.max(0, this.sparks - dt);
+    for (const k of ALL) this.away[k] = Math.max(0, this.away[k] - dt);
     this.accidents();
     this.police(dt, env, attention, quiet);
     for (const f of this.fires) if (f.active) this.burn(f, dt, env);
@@ -193,7 +208,7 @@ export class Services {
 
   private police(dt: number, env: TrafficEnv, attention: number, quiet: boolean): void {
     this.shift -= dt;
-    if (this.shift > 0 || quiet || env.r < 1.4 || attention < WORRIED) return;
+    if (this.shift > 0 || this.away.police > 0 || quiet || env.r < 1.4 || attention < WORRIED) return;
     const out = this.jobs.filter((j) => j.what === 'police').length + this.calls.filter((c) => c.what === 'police').length;
     // Not every step.
     this.shift = 1;
@@ -234,7 +249,7 @@ export class Services {
     for (let k = this.calls.length - 1; k >= 0; k--) {
       const c = this.calls[k]!;
       c.t += dt;
-      if (c.t > RINGING || (c.fire && !c.fire.active)) {
+      if (c.t > RINGING || this.away[c.what] > 0 || (c.fire && !c.fire.active)) {
         this.calls.splice(k, 1);
         continue;
       }

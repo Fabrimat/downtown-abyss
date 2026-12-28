@@ -7,7 +7,7 @@
  */
 import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector3, Vector4, type Material, type Texture } from 'three';
 import { PORT } from '../sim/lens';
-import { LAYERS } from '../sim/plan/ground';
+import { LAYERS, SNOWED, THAW } from '../sim/plan/ground';
 import { NODE, WATER } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
@@ -32,6 +32,8 @@ export const shared = {
   /** Direction towards the sun or the moon. */
   uSun: { value: new Vector3(0, 1, 0) },
   uNight: { value: 0 },
+  /** Where the power is out: x, z, radius in scene space, and how far down the lights are. */
+  uDark: { value: new Vector4(0, 0, 1, 0) },
   uTime: { value: 0 },
   /** Offset that keeps ground patterns continuous when the origin moves. */
   uOrigin: { value: new Vector3() },
@@ -64,6 +66,12 @@ export const shared = {
 const LAYERED = /* glsl */ `
 uniform float uStep;
 void layered(float layer){ gl_Position.z -= uStep * layer * gl_Position.w; }
+`;
+
+/** How much of the light at night is left here. */
+export const POWER = /* glsl */ `
+uniform vec4 uDark;
+float power(vec2 p){ return 1. - uDark.w * (1. - smoothstep(uDark.z - 4., uDark.z + 4., distance(p, uDark.xy))); }
 `;
 
 /** The step for a depth buffer with this many bits. */
@@ -346,6 +354,7 @@ vSeed = 0.;
 ${NOISE}
 ${GAPS}
 ${LEAF_HEAD}
+${POWER}
 flat varying float vSnow;
 uniform vec4 uHole;
 uniform float uNight;
@@ -385,8 +394,9 @@ if (leafGone()) discard;
     diffuseColor.rgb = mix(vec3(.4, .36, .31), diffuseColor.rgb, .25) * (.93 + .1 * step(.5, fract(vFacade.y * 1.1)));
   }
   int g = int(vGlow + .5);
+  float light = uNight * power(vWPos.xz);
   if (g == 3) {
-    glowOut = diffuseColor.rgb * uNight * 1.25;
+    glowOut = diffuseColor.rgb * light * 1.25;
     diffuseColor.rgb *= 1. - .3 * uNight;
   } else if (g == 4) {
     glowOut = diffuseColor.rgb * .9;
@@ -413,7 +423,7 @@ if (leafGone()) discard;
     diffuseColor.rgb = mix(far, near, keepDetail);
     float lit = step(g == 5 ? .15 : .52, hash12(id * 1.7 + floor(vSeed * 57.) + 3.1));
     vec3 lamp = mix(vec3(1., .62, .25), vec3(1., .84, .5), r);
-    glowOut = lamp * lit * uNight * mix(cover * .55, win, keepDetail) * .85;
+    glowOut = lamp * lit * light * mix(cover * .55, win, keepDetail) * .85;
   }
   if (vSnow > .01) {
     // Patches that grow together, with soft edges.
@@ -668,19 +678,28 @@ vec3 glowOut = vec3(0.);
     rr = rimRadius(dh);
     if (dist < rr) discard;
   }
-  int k = int(vKind + .5);
+  // Where Christmas is, there is snow in every season.
+  float snowed = step(${SNOWED}. - .5, vKind);
+  int k = int(vKind - snowed * ${SNOWED}. + .5);
   vec2 p = vPat;
   float px = max(fwidth(p.x), fwidth(p.y));
   float fine = 1. - smoothstep(.12, .5, px);
   float broad = vnoise(p * .13);
   vec3 c = diffuseColor.rgb;
+  if (vKind > ${THAW}. - .5) {
+    // That snow runs out: grass in patches, more and more of them. In between one sees the snow below, which is never cut off.
+    k = 2;
+    c = ${glsl(0x98b866)};
+    snowed = clamp(1. - 1.1 * vTake, 0., 1.);
+    if (snowed > .2 + .95 * (vnoise(mat2(.8, .6, -.6, .8) * p * .45) * .62 + vnoise(mat2(.28, .96, -.96, .28) * p * 1.6 + 11.) * .38)) discard;
+  }
   // How well snow lies on this kind of ground: well on grass, badly where people and cars go.
   float lies = k == 2 ? 1.05 : k == 5 ? .62 : k == 3 ? .1 : k == 0 || k == 9 ? 0. : .75;
   float high = vWPos.y;
   if (k == 9) {
     // Heaps of slush along the kerbs. Without snow there is nothing here.
     float n = vnoise(p * 1.1) * .6 + vnoise(p * 3.7) * .4;
-    float heap = vTake * 1.15 * snowAt(vWPos) - n * .72;
+    float heap = vTake * 1.15 * max(snowed, snowAt(vWPos)) - n * .72;
     if (heap < .1) discard;
     c = mix(${glsl(0x9aa2b0)}, ${SNOW}, smoothstep(.1, .5, heap)) * (.93 + .1 * vnoise(p * 6.));
   } else if (k == 1) {
@@ -758,7 +777,7 @@ vec3 glowOut = vec3(0.);
     c = mix(c, k == 2 && f.y > .6 ? vec3(.92, .9, .84) : petalColour(f.y), f.x * fine);
   }
   // Nothing is white under water.
-  float snow = lies > 0. ? snowAt(vec3(vWPos.x, high, vWPos.z)) * smoothstep(${WATER.toFixed(2)}, ${(WATER + 0.25).toFixed(2)}, vWPos.y) : 0.;
+  float snow = lies > 0. ? max(snowed, snowAt(vec3(vWPos.x, high, vWPos.z))) * smoothstep(${WATER.toFixed(2)}, ${(WATER + 0.25).toFixed(2)}, vWPos.y) : 0.;
   float white = 0.;
   if (lies * snow > .01) {
     // Turned against each other, or the patches would show the grid of the noise.
@@ -858,6 +877,7 @@ ${RIM}
 ${GAPS}
 ${FALL}
 ${SCATTER}
+${POWER}
 uniform vec3 uSnow;
 uniform vec4 uLeaf;
 uniform vec3 uOrigin;
@@ -904,7 +924,7 @@ void main(){
     float d = length(vP) / (vHalf.x + vMargin);
     float g = pow(max(0., 1. - d), 1.6);
     o.a = smoothstep(.62, .1, length(vP + vec2(0., 1.2))) * .34;
-    o.rgb = warm * g * .62 * uNight;
+    o.rgb = warm * g * .62 * uNight * power(vW);
   } else if (k == 2) {
     vec2 q = vP; q.y += 0.;
     vec2 e2 = max(abs(vP - vec2(0., 0.)) - vHalf, 0.);

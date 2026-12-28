@@ -86,6 +86,7 @@ export const MIXES: Readonly<Record<Area, Mix>> = {
   suburbs: { scooter: 1.6, motorbike: 0.9, cruiser: 0.5, car: 4, estate: 4, suv: 3.6, sedan: 2.4, mini: 1, electric: 1.6, cabrio: 0.7, sports: 0.4, pickup: 0.8, van: 1.8, postvan: 0.7, minibus: 0.5, schoolbus: 0.7, refuse: 0.5, mover: 0.5, taxi: 0.6, tourer: 0.4, towtruck: 0.2, sweeper: 0.2, truck: 0.2, bus: 3 },
   oldtown: { scooter: 2.6, motorbike: 0.9, cruiser: 0.4, mini: 4.6, car: 3.6, classic: 1.7, cabrio: 0.8, sedan: 1.4, estate: 0.7, taxi: 2, van: 2, postvan: 0.8, electric: 0.8, coach: 0.9, minibus: 0.6, sweeper: 0.6, foodtruck: 0.4, refuse: 0.35, mover: 0.3, bus: 3 },
   downtown: { scooter: 2.2, motorbike: 1.1, cruiser: 0.4, taxi: 4.4, sedan: 3.4, car: 2.4, electric: 2.2, suv: 1.4, mini: 1.3, sports: 1.2, cabrio: 0.5, van: 2, postvan: 0.6, coach: 0.8, minibus: 0.6, foodtruck: 0.7, truck: 0.6, refuse: 0.4, mover: 0.4, sweeper: 0.4, towtruck: 0.3, bus: 3 },
+  food: { scooter: 2.6, motorbike: 1, cruiser: 0.3, taxi: 3.2, car: 3, sedan: 2, van: 2.4, mini: 1.4, electric: 1.4, suv: 1.4, estate: 1, foodtruck: 1.4, truck: 0.7, refuse: 0.6, postvan: 0.4, minibus: 0.5, coach: 0.4, bus: 3 },
   park: { scooter: 1.2, motorbike: 0.7, cruiser: 0.4, car: 3, estate: 2, suv: 1.4, mini: 1.4, sedan: 1.4, cabrio: 1, electric: 1, classic: 0.5, taxi: 0.6, van: 0.8, postvan: 0.4, foodtruck: 0.7, minibus: 0.4, coach: 0.4, sweeper: 0.4, bus: 3 },
   harbour: { scooter: 0.9, motorbike: 0.9, cruiser: 0.4, truck: 4, transporter: 1.7, tanker: 1.5, tipper: 1.4, van: 2, pickup: 1.5, car: 2, sedan: 0.9, estate: 0.6, tourer: 0.8, coach: 0.5, taxi: 0.6, towtruck: 0.4, minibus: 0.3, bus: 2 },
   industrial: { scooter: 0.8, motorbike: 0.8, cruiser: 0.3, truck: 4, tipper: 2.4, tanker: 2, van: 2.4, pickup: 1.6, transporter: 1, car: 2, sedan: 1, estate: 0.4, refuse: 0.8, towtruck: 0.6, mover: 0.4, bus: 2 },
@@ -98,7 +99,22 @@ export const MIXES: Readonly<Record<Area, Mix>> = {
   beach: { scooter: 1.8, motorbike: 1, cruiser: 0.8, car: 3, estate: 2, cabrio: 1.8, suv: 1.5, mini: 1.4, tourer: 1.3, electric: 0.8, minibus: 0.8, coach: 0.9, taxi: 0.6, van: 0.6, classic: 0.4, bus: 2 },
   shore: { scooter: 1, motorbike: 1, cruiser: 0.9, car: 3, estate: 2, suv: 1.6, tourer: 1.2, cabrio: 1.2, pickup: 1, van: 0.8, mini: 0.8, coach: 0.6, bus: 2 },
   water: { scooter: 0.6, motorbike: 0.6, cruiser: 0.4, car: 3, sedan: 2, estate: 2, van: 1.5, truck: 1, bus: 1 },
-  food: { scooter: 2.6, motorbike: 1, cruiser: 0.3, taxi: 3.2, car: 3, sedan: 2, van: 2.4, mini: 1.4, electric: 1.4, suv: 1.4, estate: 1, foodtruck: 1.4, truck: 0.7, refuse: 0.6, postvan: 0.4, minibus: 0.5, coach: 0.4, bus: 3 },
+  // Whoever is on the road here goes to the place itself, or only drives past it.
+  camping: { scooter: 0.4, motorbike: 1, cruiser: 1, tourer: 2.6, estate: 2.4, suv: 2, car: 2, minibus: 0.7, cabrio: 0.5, pickup: 0.6, van: 0.6, bus: 1 },
+  power: { motorbike: 0.6, truck: 3, van: 2.6, tanker: 1.4, pickup: 1.6, car: 2.4, sedan: 1, suv: 0.8, bus: 2 },
+  landfill: { motorbike: 0.4, refuse: 3.6, tipper: 2.6, truck: 2.4, pickup: 1.4, van: 1.4, car: 1.6, towtruck: 0.4, bus: 1 },
+  site: { scooter: 0.6, motorbike: 0.6, tipper: 3, truck: 2.8, van: 2.2, pickup: 1.8, car: 2.4, sedan: 1, taxi: 0.6, bus: 2 },
+  hospital: { scooter: 1.2, motorbike: 0.6, taxi: 2, car: 3.6, estate: 2.2, sedan: 2.2, mini: 1.4, suv: 1.4, electric: 1.4, van: 1.6, minibus: 0.8, bus: 3 },
+  precinct: { scooter: 1.4, motorbike: 1, taxi: 1.6, car: 3.4, sedan: 2.6, estate: 1.4, mini: 1.2, suv: 1.2, van: 1.6, towtruck: 0.7, electric: 1, bus: 3 },
+  firestation: { scooter: 1.4, motorbike: 0.9, car: 3.4, sedan: 2, estate: 2, suv: 1.6, taxi: 1, mini: 1, van: 1.8, electric: 1, truck: 0.6, bus: 3 },
+  prison: { motorbike: 0.6, car: 3, sedan: 2, estate: 1.6, van: 2, minibus: 1, truck: 1, pickup: 0.8, bus: 2 },
+  school: { scooter: 1.8, schoolbus: 2.4, estate: 3, car: 3.2, suv: 2.6, mini: 1.4, sedan: 1.4, minibus: 0.9, electric: 1.2, van: 1.2, bus: 3 },
+  sports: { scooter: 1.4, motorbike: 0.7, estate: 2.6, car: 3.2, suv: 2, minibus: 1.4, coach: 1.2, mini: 1, sedan: 1.2, cabrio: 0.6, van: 0.8, bus: 3 },
+  cemetery: { sedan: 2.8, car: 3, estate: 2.2, classic: 0.8, taxi: 1, mini: 1, van: 0.8, suv: 1, bus: 2 },
+  airfield: { motorbike: 0.8, cruiser: 0.6, taxi: 1.2, car: 3, estate: 2, suv: 1.8, sports: 0.7, van: 1.6, tanker: 0.8, pickup: 1, minibus: 0.6, bus: 1 },
+  walled: { scooter: 1.8, mini: 2.6, car: 3, classic: 1.6, coach: 1.4, estate: 1.4, van: 1.4, taxi: 0.8, cabrio: 0.7, postvan: 0.6, minibus: 0.6, bus: 2 },
+  alpine: { motorbike: 1.1, cruiser: 0.7, suv: 2.8, estate: 2.4, car: 2.4, coach: 1, pickup: 1, tractor: 0.8, tourer: 0.5, classic: 0.5, minibus: 0.6, van: 0.9, bus: 1 },
+  yule: { suv: 2.2, estate: 2.4, car: 2.8, coach: 1.6, minibus: 1, postvan: 1.6, classic: 0.7, van: 1.4, mini: 1, bus: 2 },
 };
 
 /** What the time of the year does to them. `snow` is how much of it lies on this road, 0 to 1. */

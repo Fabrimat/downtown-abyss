@@ -699,12 +699,12 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
-    } else if (a.key === 'garland') {
-      // Strings of little lights: a warm patch on the ground under them after dark.
+    } else if (a.key === 'campfire' || a.key === 'garland') {
+      // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;
-      hw = hd = 4.2;
+      hw = hd = a.key === 'campfire' ? 5 : 4.2;
       margin = 0.4;
-    } else if (lamps && a.cat === 'vehicles' && a.key !== 'caravan' && !AFLOAT.has(a.key) && !vacant(o)) {
+    } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {

@@ -101,7 +101,7 @@ export class Ledger {
       }
       this.best('night', ++this.bites);
       if (key === 'lamp') this.best('lamps', ++this.lamps);
-      if (key === 'tent') this.best('camp', 1);
+      if (key === 'tent' || key === 'bigtent') this.best('camp', 1);
     }
     if (CROPS.has(key)) this.best('crops', ++this.crops);
     if (BOATS.has(key)) this.add('boats');
@@ -110,6 +110,7 @@ export class Ledger {
     if (key === 'gantry') this.add('cranes');
     if (key === 'lighthouse') this.best('lighthouse', 1);
     if (CATCH.has(key)) this.add('catch');
+    if (key === 'motorhome' || key === 'campervan' || key === 'caravan') this.add('campers');
     if (TOWELS.has(key)) this.add('towels');
     const kitchen = (KITCHENS as readonly ArchKey[]).indexOf(key);
     if (kitchen >= 0) this.save.feats.n.kitchens |= 1 << kitchen;

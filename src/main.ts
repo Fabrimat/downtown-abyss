@@ -37,12 +37,13 @@ import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
+import { christmasOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { stepNote, type Hand } from './ui/steps';
-import { areaNews, epitaph, news, seasonNews } from './ui/texts';
+import { areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
@@ -232,6 +233,8 @@ async function boot(): Promise<void> {
       if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
         ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${number(points / mult)} x${mult}` : `+${number(points)}`, big);
       }
+      const { sign } = o;
+      if (sign &&view.project(h.x, h.r * 0.4, h.z + h.r, spot)) ui.pop(spot.x, spot.y + 10, t('news.shut', { name: signText(sign) }), true);
       if (big) buzz(18);
       else if (ratio > 0.25) buzz(7);
     },
@@ -427,6 +430,11 @@ async function boot(): Promise<void> {
       ledger?.doused(by);
       sound.play('steam', from(f.x, f.z));
     },
+    aftermath(what, x, z) {
+      if (mode !== 'play') return;
+      ui.notice(...news(`lost_${what}`), what === 'jailbreak' ? 'pink' : 'yellow');
+      sound.play('notice', from(x, z));
+    },
     field(e, x, z, points) {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
       if (mode !== 'play') return;
@@ -520,19 +528,27 @@ async function boot(): Promise<void> {
     return asked ?? (season === 'next' ? nextSeason(save.season) : season);
   };
 
+  /** Is it Christmas for a run that begins now? By the date of the device, or by the one asked for with `date`. */
+  const christmas = (): boolean => {
+    const now = new Date();
+    return christmasOn(...((debug && monthAndDay(params.get('date') ?? '')) || ([now.getMonth() + 1, now.getDate()] as const)));
+  };
+
   /** The season that the city began with. */
   let shown: Season = 'spring';
 
-  /** Plans of the cities where the next run may begin, by their seeds. */
-  const plans = new Map<number, Plan>();
+  /** Plans of the cities where the next run may begin. A run that was left may be of another day than the next one in the same city. */
+  const plans = new Map<string, Plan>();
+  const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
   const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
-    const plan = plans.get(opts.seed);
-    plans.delete(opts.seed);
-    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
+    const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
+    const plan = plans.get(key);
+    plans.delete(key);
+    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.birds.still = game.animals.still = view.reducedMotion;
     game.lens.wish = distance();
@@ -569,16 +585,16 @@ async function boot(): Promise<void> {
     // The numbers that shape a city can still be changed with these, up to its start.
     if (tools) return true;
     const end = clock() + budget;
-    const ready = (seed: number, x = 0, z = 0): boolean => {
-      let plan = plans.get(seed);
+    const ready = (seed: number, festive: boolean, x = 0, z = 0): boolean => {
+      let plan = plans.get(planOf(seed, festive));
       if (!plan) {
         // Somebody is trying out names of cities.
         if (plans.size > 3) plans.clear();
-        plans.set(seed, (plan = new Plan(seed)));
+        plans.set(planOf(seed, festive), (plan = new Plan(seed, festive)));
       }
       return plan.prepare(x, z, PLANNED, end - clock(), clock);
     };
-    return (!left || ready(left.run.seed, left.run.x, left.run.z)) && ready(nextSeed());
+    return (!left || ready(left.run.seed, left.run.christmas, left.run.x, left.run.z)) && ready(nextSeed(), christmas());
   };
 
   /** The play view has been drawn once. */

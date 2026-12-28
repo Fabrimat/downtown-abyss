@@ -18,7 +18,7 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires', 'snowmen', 'cranes', 'towels', 'catch',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch',
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
@@ -112,6 +112,7 @@ const LIST = {
     towels: [[5, 50, 300], 'towels'],
     farm: [[100], 'crops'],
     camp: [ONE, 'camp'],
+    campers: [[3, 40, 250], 'campers'],
     far: [ONE, 'far'],
     seasons: [[2, 4], (t) => [0, 1, 2, 3].filter((k) => t.feats.n.seasons & (1 << k)).length],
     skate: [[100, 500], 'skated', 'metres'],

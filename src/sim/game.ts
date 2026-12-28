@@ -2,6 +2,7 @@
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
 import { ARCH, MENU, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
+import { Consequences, SPILL, type Aftermath } from './aftermath';
 import { DISH } from './eateries';
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
@@ -11,7 +12,7 @@ import { Crews, type Patch } from './crews';
 import { CH } from './terrain';
 import type { Area } from './plan/face';
 import type { Node } from './plan/net';
-import type { Plan } from './plan/plan';
+import { Plan } from './plan/plan';
 import { corner } from './plan/streets';
 import { Larder } from './larder';
 import type { Lens } from './lens';
@@ -94,6 +95,8 @@ export interface GameHooks {
   called(what: Service, x: number, z: number): void;
   burning(f: Fire): void;
   doused(f: Fire, by: Service | 'hole' | 'none'): void;
+  /** The city misses something that went down here. */
+  aftermath(what: Aftermath, x: number, z: number): void;
   /** The survey crawler and its site. */
   field(e: FieldEvent, x: number, z: number, points: number): void;
   shot(x: number, z: number, tx: number, tz: number, time: number): void;
@@ -144,6 +147,7 @@ export const NO_HOOKS: GameHooks = {
   called: noop,
   burning: noop,
   doused: noop,
+  aftermath: noop,
   field: noop,
   shot: noop,
   staked: noop,
@@ -176,6 +180,8 @@ export interface GameOptions {
   shuffle?: number;
   /** Season at the start. Long runs pass on to the next one. */
   season?: Season;
+  /** Is it Christmas, see calendar.ts? It stays like that for the whole run. */
+  christmas?: boolean;
   /** A run that was put away. It decides about everything above, apart from the density. */
   from?: Frozen;
 }
@@ -252,6 +258,7 @@ export class Game {
   readonly birds: Birds;
   readonly crews: Crews;
   readonly services: Services;
+  readonly aftermath: Consequences;
   readonly field: Field;
   readonly tender: Tender;
   /** What the mutations do. */
@@ -338,7 +345,7 @@ export class Game {
 
   constructor(given: GameOptions) {
     const { from } = given;
-    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, x: from.x, z: from.z, mass: from.mass } : given;
+    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, christmas: from.christmas, x: from.x, z: from.z, mass: from.mass } : given;
     this.seed = opts.seed;
     this.mode = opts.mode ?? 'hungry';
     this.rules = RULES[this.mode];
@@ -348,7 +355,9 @@ export class Game {
     this.rng = new Rng(hash(opts.seed, 99));
     this.dealer = new Rng(hash(opts.seed, 95, opts.shuffle ?? 0));
     const rng = this.rng;
-    this.world = new World(opts.seed, opts.stage, opts.plan);
+    // A plan that somebody began with on another day is of no use.
+    const christmas = opts.christmas ?? opts.plan?.christmas ?? false;
+    this.world = new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
     this.plan = this.world.plan;
     this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
     this.season = opts.season ?? 'summer';
@@ -412,6 +421,7 @@ export class Game {
       doused: (f, by) => this.hooks.doused(f, by),
     });
     this.traffic.fires = this.services.fires;
+    this.aftermath = new Consequences(this.world, this.services, this.people);
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
@@ -442,6 +452,7 @@ export class Game {
       mode: this.mode,
       cards: this.cards,
       year: this.startYear,
+      christmas: this.plan.christmas,
       dice: [this.dealer.state, organs.rng.state],
       waits: [this.gulpWait, ...organs.waits],
       time: this.time,
@@ -807,6 +818,7 @@ export class Game {
     this.crews.update(dt, this.hole, this.attention, snap, env);
     const busy = lid.phase !== 'idle';
     const quiet = this.crews.air.final || this.crews.air.truce > 0;
+    this.aftermath.update(dt);
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
@@ -1107,9 +1119,11 @@ export class Game {
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a.cat === 'buildings') this.services.collapse(o);
-    const dish = DISH[a.key];
+    this.miss(o);
+    const dish = DISH[a.key] ?? SPILL[a.key];
     if (dish) this.serve(ARCH[dish], h.x, h.z, h.r);
-    meal =organs.swallowed(o, ratio, people) || meal;
+    if (a === ARCH.gasbottle) this.pop(o.x, o.z);
+    meal = organs.swallowed(o, ratio, people) || meal;
     this.hooks.swallowed(o, points, mult, ratio, people);
     if (meal) {
       this.meals++;
@@ -1134,6 +1148,17 @@ export class Game {
     if (news) this.hooks.menu(news);
   }
 
+  /** Tells the city what it has just lost. */
+  private miss(o: Obj): void {
+    const { x, z, r } = this.hole;
+    const what = this.aftermath.after(o, x, z, r);
+    if (!what) return;
+    // Nobody is left to open the file, or everybody is out looking for somebody else as well.
+    if (what === 'police') this.attention = Math.max(0, this.attention - 1.2);
+    else if (what === 'jailbreak') this.attention = Math.max(this.attention, 2.2);
+    this.hooks.aftermath(what, o.x, o.z);
+  }
+
   /** The kitchen has sent something up: what it sold flies out and lands around the hole. */
   private serve(dish: Archetype, x: number, z: number, r: number): void {
     const from = this.rng.range(0, TAU);
@@ -1142,6 +1167,18 @@ export class Game {
       const [dx, dz] = [Math.cos(a), Math.sin(a)];
       const o = this.world.spawn(dish, x + dx * (r + 0.6), z + dz * (r + 0.6), a, 1, 1, 1, 0xffffff, State.Still);
       if (!this.claim(o, dx * this.rng.range(2, 5), dz * this.rng.range(2, 5), null, 0, this.rng.range(7, 11))) this.world.destroy(o);
+    }
+  }
+
+  /** One gas bottle goes, and those beside it jump. */
+  private pop(x: number, z: number): void {
+    for (let i = -1; i <= 1; i++) {
+      for (let j = -1; j <= 1; j++) {
+        for (const q of this.world.chunkAt(x + i * 7, z + j * 7)?.objs ?? []) {
+          if (!q || q.arch !== ARCH.gasbottle || q.state !== State.Still || Math.hypot(q.x - x, q.z - z) > 7) continue;
+          this.claim(q, (x - q.x) * 0.6, (z - q.z) * 0.6, null, 0, this.rng.range(5, 10));
+        }
+      }
     }
   }
 

@@ -2,6 +2,7 @@
 import { duration, length, list, number, t, type Given, type Key, type Name } from '../lang';
 import type { OfflineState } from '../offline';
 import type { Permit } from '../permits';
+import type { Kitchen } from '../sim/eateries';
 import type { Mutation } from '../sim/mutations';
 import type { Area } from '../sim/plan/face';
 import type { Season } from '../sim/seasons';
@@ -24,6 +25,9 @@ export function tip(hunger: boolean): string {
 
 export const areaNews = (a: Area): Slip => [t(`area.${a}`), t(`area.${a}_note`)];
 export const seasonNews = (s: Season): Slip => [t(`season.${s}`), t(`season.${s}_note`)];
+
+/** The name over the door of a restaurant. */
+export const signText = (s: { kitchen: Kitchen; name: number }): string => t(`eateries.${s.kitchen}`).split(' | ')[s.name] ?? '';
 
 /** One line of obituary, picked by how the run went. */
 export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number }, hunger: boolean, corked: boolean): Key & `over.end_${string}` {

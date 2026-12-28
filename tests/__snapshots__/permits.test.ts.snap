@@ -9,6 +9,7 @@ exports[`permits > the ids and steps that were released stay as they are 1`] = `
   "buildings": "5 250 2500 12000",
   "bus": "1",
   "camp": "1",
+  "campers": "3 40 250",
   "catch": "10 100 500",
   "chain": "15 40 100",
   "civic": "1 25 250",

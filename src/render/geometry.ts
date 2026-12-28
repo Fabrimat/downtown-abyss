@@ -5,17 +5,20 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
 import { AFLOAT, ARCH, type ArchKey, type Category } from '../sim/archetypes';
+import { CAMPING } from './models/camping';
+import { CARS } from './models/cars';
+import { CIVIC } from './models/civic';
 import { CYCLES } from './models/cycles';
 import { FIGURES } from './models/figures';
 import { FOOD } from './models/food';
+import { LORRIES } from './models/lorries';
 import { MOVES } from './models/parts';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
 import { SHORE } from './models/shore';
 import { TRAMS } from './models/trams';
-import { CARS } from './models/cars';
-import { LORRIES } from './models/lorries';
+import { VILLAGES } from './models/villages';
 import { visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
@@ -441,13 +444,16 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...PORT,
   ...SHORE,
   ...RAIL,
+  ...CARS,
+  ...LORRIES,
   ...CYCLES,
   ...TRAMS,
   ...FOOD,
   ...FIGURES,
   ...RETAIL,
-  ...CARS,
-  ...LORRIES,
+  ...CAMPING,
+  ...VILLAGES,
+  ...CIVIC,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {

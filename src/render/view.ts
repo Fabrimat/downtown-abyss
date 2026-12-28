@@ -138,6 +138,7 @@ const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, 
   chimney: [0, 20.2, 0, 0.8],
   chestnuts: [-0.32, 1.7, 0, 0.14],
   campfire: [0, 0.9, 0, 0.2],
+  grill: [0, 1, 0, 0.14],
 };
 /** Boxes for open doors, hazard lights and blue lights. */
 const DOORS = 60;
@@ -930,7 +931,7 @@ export class View {
     this.drift.update(game.weather, dt, game.lens, this.camera.aspect, origin.x, origin.z, this.quality.effects, this.reducedMotion);
     // Clouds move with the wind, not with the origin of the scene.
     shared.uAir.value.set((origin.x + this.clock * 3.1) % 90000, (origin.z + this.clock * 1.3) % 90000, game.lens.lift, game.lens.climb);
-    this.light(game, hx, hz);
+    this.light(game, dt, hx, hz);
     this.abyss(game, dt, hx, hz);
     this.animate(game, dt);
     this.effects(game, dt);
@@ -956,7 +957,7 @@ export class View {
   private readonly a = new Color();
   private readonly b = new Color();
 
-  private light(game: Game, hx: number, hz: number): void {
+  private light(game: Game, dt: number, hx: number, hz: number): void {
     const p = game.dayPhase;
     let i = 0;
     while (i < SKY.length - 2 && SKY[i + 1]!.t < p) i++;
@@ -982,6 +983,10 @@ export class View {
     this.sun.intensity = lerp(k0.sunPower, k1.sunPower, t) * season.power;
     this.hemi.intensity = lerp(k0.fill, k1.fill, t);
     shared.uNight.value = game.night;
+    // The lights go down and come back in a moment, but never flicker.
+    const { dark } = game.world;
+    const out = shared.uDark.value;
+    out.set(dark.x - origin.x, dark.z - origin.z, dark.r, out.w + ((dark.t > 0 ? 1 : 0) - out.w) * damp(5, dt));
     // The sun swings from east to west; the moon takes over from the same side.
     const swing = lerp(-0.85, 0.85, clamp(p / 0.62, 0, 1));
     const lift = (0.95 - Math.abs(swing) * 0.35) * season.height;
@@ -1041,7 +1046,7 @@ export class View {
     const col = sm.instanceColor!.array as Float32Array;
     const am = this.armMesh.instanceMatrix.array as Float32Array;
     const showSignals = g.hole.r < 13;
-    const lamps = (o: Obj | null | undefined, go: boolean, high: number): void => {
+    const lamps = (o: Obj | null | undefined, go: boolean, high: number, power = true): void => {
       if (!o || n + 2 >= 360) return;
       const sin = 2 * o.qw * o.qy;
       const cos = 1 - 2 * o.qy * o.qy;
@@ -1058,7 +1063,7 @@ export class View {
         mat[i + 13] = y + high - k * 0.65;
         mat[i + 14] = o.z - origin.z + cos * 0.2;
         mat[i + 15] = 1;
-        const on = k === 0 ? !go : go;
+        const on = power && (k === 0 ? !go : go);
         // Red on top, green below: position tells them apart as well.
         col[n * 3] = on ? (k === 0 ? 1 : 0.1) : 0.05;
         col[n * 3 + 1] = on ? (k === 0 ? 0.12 : 0.85) : 0.05;
@@ -1068,7 +1073,7 @@ export class View {
     };
     for (const c of this.stage.chunks) {
       if (showSignals) {
-        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), 3.9);
+        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), 3.9, !g.world.dimmed(s.node.x, s.node.z));
         for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), 4.6);
       }
       for (const s of c.data.gates) {
@@ -1361,7 +1366,6 @@ export class View {
 
   private smoke = 0;
   private hearth = 0;
-  /** Which things of a chunk smoke, found once for each. */
   private readonly flues = new WeakMap<Tile, number[]>();
 
   /** The helicopter or the carrier, its load, and the cable between them. */
@@ -1430,7 +1434,7 @@ export class View {
     }
   }
 
-  /** Smoke from ovens, kettles, works and chestnut drums near the hole. */
+  /** Smoke from ovens, kettles, works and camp fires near the hole. */
   private hearths(g: Game, dt: number): void {
     this.hearth -= dt;
     if (this.reducedMotion || this.hearth > 0) return;

@@ -9,6 +9,7 @@ import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
 import { isFood, serve } from './food';
 import { DECK, type Halt } from './halts';
+import type { Area } from './plan/face';
 import { CLOTHES } from './plan/fill';
 import { ROADS, type Line, type Node } from './plan/net';
 import { away } from './plan/shape';
@@ -24,6 +25,9 @@ import { QUEUE, State, type Obj, type World } from './world';
  * trip (while running), fallen (sitting there, then getting up), help (on the way to somebody who has fallen).
  */
 type Mode = 'walk' | 'wait' | 'flee' | 'idle' | 'queue' | 'board' | 'fly' | 'down' | 'stare' | 'busy' | 'gawk' | 'trip' | 'fallen' | 'help';
+
+/** Where people stop in front of a house and look at it. */
+const LINGER: ReadonlySet<Area> = new Set<Area>(['oldtown', 'downtown', 'village', 'fishing', 'walled', 'alpine', 'yule']);
 
 /** Most people that fit into a vehicle. */
 export const ROOM = { bus: 20, tram: 26, rail: 30 } as const;
@@ -172,6 +176,8 @@ const REACH = AHEAD[1] + BODY + 0.05;
 /** They look at the walls around them again after so many metres or seconds. */
 const STRIDE = 0.5;
 const GLANCE = 0.3;
+/** Half a side of what somebody in a fright can climb over. A shopping trolley just about. */
+const LOW = 0.56;
 /** Seconds in which whoever strolls along trusts that the way is still free. */
 const SURE = 0.07;
 /** People closer than this step apart, and how quickly. */
@@ -682,6 +688,27 @@ export class People {
     }
   }
 
+  /** Prisoners climb out around a hole of this radius and make the most of it. Returns how many. */
+  escape(x: number, z: number, r: number, most: number): number {
+    const from = this.rng.range(0, TAU);
+    let out = 0;
+    for (let k = 0; k < most; k++) {
+      const w = this.slot();
+      if (!w) return out;
+      const a = from + (k * TAU) / most;
+      const [px, pz] = [x + Math.cos(a) * (r + 1), z + Math.sin(a) * (r + 1)];
+      // Not into the next wall, and not into a river beside the prison.
+      const at = this.wet(px, pz) ? null : this.place(px, pz, 3);
+      if (!at) continue;
+      out++;
+      this.create(w, 'person', at[0], at[1]);
+      cast(w.obj, 'suburbs', 0, 'prisoner');
+      w.speed = this.rng.range(1.6, 2);
+      this.scare(w, 5);
+    }
+    return out;
+  }
+
   /** Runs from now on, for at least some seconds. Food falls, and one in four lets go of anything else: more would feed the hole. */
   private scare(w: Walker, time = 0): void {
     // Nobody is afraid of this hole. Their bus is gone, so they walk.
@@ -819,6 +846,7 @@ export class People {
     w.seat = null;
     w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.alit = 0;
     w.goalX = w.goalZ = NaN;
+    w.seat = null;
     w.base = 0;
     w.dash = false;
     w.timer = 0;
@@ -998,7 +1026,7 @@ export class People {
     }
     if (o.held > 0 && whim.chance(0.55)) return stop(Act.Use, whim.range(4, 10), w.yaw + whim.range(-0.5, 0.5));
     const area = this.world.cutter.areaAt(o.x + Math.sin(wall) * 4, o.z + Math.cos(wall) * 4);
-    if ((area === 'oldtown' || area === 'downtown' || area === 'village' || area === 'fishing') && whim.chance(0.6)) stop(Act.Use, whim.range(3, 8), wall);
+    if (area && LINGER.has(area) && whim.chance(0.6)) stop(Act.Use, whim.range(3, 8), wall);
   }
 
   /** Something is wrong over there. What people do about it depends on who they are. */
@@ -1237,17 +1265,32 @@ export class People {
       w.lost = 0;
       w.bend = -w.bend;
     }
+    // In a fright one climbs over what is small: a bin bag, or a trolley.
+    const climb = (most: number): [number, number] | null => {
+      const large = walls.filter((t) => t.hw > LOW || t.hd > LOW);
+      for (let k = 0; large.length < walls.length && k <= most; k++) {
+        const b = a + (k % 2 === 0 ? k : -k - 1) * 0.15;
+        const [x, z] = [o.x + Math.sin(b) * AHEAD[1], o.z + Math.cos(b) * AHEAD[1]];
+        if (dry(b) && large.every((t) => sunk(t, x, z, BODY) <= Math.max(0, sunk(t, o.x, o.z, BODY)))) return [Math.sin(b) * v, Math.cos(b) * v];
+      }
+      return null;
+    };
     for (const kerb of pavement ? [true, false] : [false]) {
       for (const side of [w.bend, -w.bend]) {
         for (let k = 1; k <= 7; k++) {
           const b = a + side * k * 0.3;
           if (!fine(b, kerb)) continue;
+          // Rather over something small than back to the hole, and then here again.
+          const over = runs && k >= 5 ? climb(8) : null;
+          if (over) return over;
           w.bend = side;
           return [Math.sin(b) * v, Math.cos(b) * v];
         }
       }
     }
     if (runs) {
+      const over = climb(14);
+      if (over) return over;
       const fits = (b: number): boolean => {
         const [x, z] = [o.x + Math.sin(b) * AHEAD[0], o.z + Math.cos(b) * AHEAD[0]];
         for (const t of walls) if (t !== w.seat && sunk(t, x, z, SLIM) > Math.max(0, sunk(t, o.x, o.z, SLIM))) return false;

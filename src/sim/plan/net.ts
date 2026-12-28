@@ -58,6 +58,8 @@ export interface Block {
   use?: Use;
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
   figure?: boolean;
+  /** Belongs to a village that keeps Christmas, whatever the date. See villages.ts. */
+  festive?: boolean;
 }
 
 export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';
@@ -251,4 +253,11 @@ export class Net {
     }
     return null;
   }
+}
+
+/** Metres around a block. */
+export function ringLength(b: Block): number {
+  let n = 0;
+  for (const s of b.ring) n += s.line.length;
+  return n;
 }

@@ -15,6 +15,7 @@ import { CH } from '../sim/terrain';
 import { el, icon, marked, onPress } from './dom';
 import { DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
 import { lettering } from './lettering';
+import { signText } from './texts';
 
 export interface Goal {
   x: number;
@@ -75,10 +76,25 @@ export const TINT: Record<Area, string> = {
   fishing: '#e9c9a6',
   mountain: '#b9b59a',
   food: '#f59a86',
+  camping: '#9fd6a4',
+  power: '#e3c65a',
+  landfill: '#c2a878',
+  site: '#eeb06a',
+  hospital: '#f3b9b4',
+  precinct: '#a9c0ee',
+  firestation: '#f08a78',
+  prison: '#b8b4ac',
+  school: '#f7cf7a',
+  sports: '#8fdc8a',
+  cemetery: '#a8bfa0',
+  airfield: '#c4dde6',
+  walled: '#e2b48c',
+  alpine: '#c4e0a0',
+  yule: '#e8b8b8',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
-const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3 };
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6 };
 
 const mix = (a: string, b: string, t: number): string => {
   const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);
@@ -201,6 +217,8 @@ export class CityMap {
   private readonly swatches = new Map<Area, HTMLElement>();
   /** The line about the next town. It is only shown to a hungry hole. */
   private meal = el('li');
+  /** The line about the Christmas village, which is only there on some days. */
+  private yule: HTMLElement = el('li');
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -318,7 +336,7 @@ export class CityMap {
 
   open(game: Game, goal: Goal | null, calm: boolean, keyboard: boolean): void {
     this.game = game;
-    this.survey = new Survey(game.seed);
+    this.survey = new Survey(game.seed, game.plan.christmas);
     this.surveyed = false;
     this.goal = goal;
     const dark = document.documentElement.classList.contains('dark');
@@ -326,6 +344,7 @@ export class CityMap {
     this.tint = dark ? dyed(tintOf(game.weather)) : tintOf(game.weather);
     for (const [area, s] of this.swatches) s.style.background = this.tint[area];
     this.meal.hidden = !game.rules.hunger;
+    this.yule.hidden = !game.plan.christmas;
     this.calm = calm;
     this.on = true;
     this.cross = false;
@@ -610,7 +629,9 @@ export class CityMap {
       s.style.background = this.tint[d];
       this.swatches.set(d, s);
       row(s, t(`area.${d}`));
+      if (d === 'yule') this.yule = rows.lastElementChild as HTMLElement;
     }
+    this.yule.hidden = !this.game?.plan.christmas;
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
     row(drawn('contours'), t('map.contours', { height: length(15) }));
@@ -1013,7 +1034,7 @@ export class CityMap {
     this.stroke(path, x, y, r * 1.35, ink, 2.6);
   }
 
-  /** Names of the restaurants of a food quarter, once there is room for them. */
+  /** Names of restaurants, once there is room for them. */
   private signs(): void {
     const { ctx } = this;
     const px = this.letter * 0.82;
@@ -1022,9 +1043,9 @@ export class CityMap {
     ctx.textAlign = 'center';
     ctx.lineJoin = 'round';
     for (const s of this.survey!.drawn(...this.view(60))) {
-      for (const { x, z, kitchen, name: n } of s.signs) {
-        const p = this.locate(x, z);
-        const name = t(`eateries.${kitchen}`).split(' | ')[n]!;
+      for (const sign of s.signs) {
+        const name = signText(sign);
+        const p = this.locate(sign.x, sign.z);
         const hw = ctx.measureText(name).width / 2 + 3;
         if (this.taken(p.x, p.y, hw, px * 0.7)) continue;
         this.block(p.x, p.y, hw, px * 0.7);
