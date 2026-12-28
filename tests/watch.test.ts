@@ -168,8 +168,8 @@ describe('who would report a bite', () => {
     for (const c of game.world.chunks.values()) for (const o of [...c.objs]) if (o && Math.hypot(o.x - x, o.z - z) < 40) game.world.destroy(o);
     return game;
   };
-  const glance = (game: Game, night = 0, times = 2): boolean => {
-    for (let k = 0; k < times; k++) game.witnesses.update(GLANCE, { hole: game.hole, night, people: game.people, traffic: game.traffic, world: game.world });
+  const glance = (game: Game, night = 0, times = 2, hushed = false): boolean => {
+    for (let k = 0; k < times; k++) game.witnesses.update(GLANCE, { hole: game.hole, night, people: game.people, traffic: game.traffic, world: game.world, organs: { hushed } });
     return watchers(game).some((w) => w.sees);
   };
   const bite = (game: Game, key: ArchKey, need?: number): { gain: number; unseen: boolean } => {
@@ -212,6 +212,7 @@ describe('who would report a bite', () => {
     expect(glance(game, 1)).toBe(false);
     game.world.solids.add(game.world.spawn(ARCH.lamp, game.hole.x - 4, game.hole.z, 0, 1, 1, 1, 0, State.Still));
     expect(glance(game, 1)).toBe(true);
+    expect(glance(game, 1, 2, true), 'with the mutation that nobody notices in the dark').toBe(false);
   });
 
   test('a bite that nobody sees counts for less, but whatever is loud always counts in full', () => {

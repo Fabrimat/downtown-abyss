@@ -106,6 +106,8 @@ export interface Scene {
   readonly people: People;
   readonly traffic: Traffic;
   readonly world: World;
+  /** A mutation can see to it that nobody in the street notices the hole. */
+  readonly organs: { readonly hushed: boolean };
 }
 
 /** People in the street and behind a wheel, who would report a bite. Looks around a few times per second. */
@@ -122,6 +124,10 @@ export class Witnesses {
     if (this.wait > 0) return;
     this.wait = GLANCE;
     const { hole, night, people, traffic, world } = scene;
+    if (scene.organs.hushed) {
+      this.list = [];
+      return;
+    }
     this.range = Math.min(SIGHT.most, SIGHT.least + SIGHT.more * hole.r) * lerp(1, this.lamp(scene) ? LAMPLIT : DARK, night);
     const near: { o: Obj; who: Who; d: number }[] = [];
     const add = (o: Obj, who: Who): void => {

@@ -78,6 +78,7 @@ A bite adds only half (`UNSEEN` in `src/sim/watch.ts`) when nobody would report 
 
 - People see the hole from 7 m away plus 2 m for each metre of its radius, and never from more than 45 m (`SIGHT`). In the middle of the night half of that is left, and 80% beside a street lamp (`DARK`, `LAMPLIT`).
 - Houses, walls, parked cars and trees are in the way, when they are higher than the line from the eyes down to the rim. Posts, parasols and stalls hide nobody.
+- With "Night shift" nobody in the street notices the hole after dark, so nobody there reports it either.
 - A car that everybody has got out of sees nothing, and a helicopter on its way home does not look any more.
 - Buildings, trains and everything of size 3 or more are heard going down and always count in full, also while the eye is closed (`LOUD`).
 - The eye on the folder shows the same list, only 0.3 to 0.9 seconds later, so that it does not blink.
