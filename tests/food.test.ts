@@ -127,7 +127,7 @@ describe('who has food', () => {
     let plan = 0;
     let walkers = 0;
     for (const seed of [1, 2, 3, 4]) {
-      const game = new Game({ seed, mass: massFor(5), relaxed: true });
+      const game = new Game({ seed, mass: massFor(5), mode: 'sated' });
       game.time = (((DAY[name] - game.dayPhase) % 1) + 1) % 1 * DAY_LENGTH;
       expect(game.dayPhase).toBeCloseTo(DAY[name], 6);
       game.prepare();

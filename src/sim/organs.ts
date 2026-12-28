@@ -185,7 +185,7 @@ export class Organs {
 
   /** Below the line at which everything counts double. */
   get mean(): boolean {
-    return this.level.lean > 0 && !this.game.relaxed && this.game.hunger < this.dose('lean');
+    return this.level.lean > 0 && this.game.rules.hunger && this.game.hunger < this.dose('lean');
   }
 
   /** How strongly cement holds on. */
@@ -920,7 +920,7 @@ export class Organs {
         const chunk = world.chunkAt((cx + 0.5) * CH, (cz + 0.5) * CH);
         if (!chunk) continue;
         for (const o of chunk.objs) {
-          if (!o) continue;
+          if (!o || o.base) continue;
           const d = reach + o.reach;
           if ((o.x - x) ** 2 + (o.z - z) ** 2 < d * d) visit(o);
         }
@@ -968,7 +968,7 @@ export class Organs {
     const p = game.dayPhase;
     return {
       r: h.r,
-      relaxed: game.relaxed,
+      hunger: game.rules.hunger,
       hunted: game.attention > 0.7 || game.time > 110,
       airborne: game.attention > 2.4 || game.crews.heli.active || game.downs + game.corks > 0 || game.time > 330,
       dusk: p > 0.3 && p < 0.85,

@@ -12,7 +12,7 @@ import { DROPPED, type Walker } from '../src/sim/people';
 import { SEATS } from '../src/sim/plan/folk';
 import { State, World, type Obj } from '../src/sim/world';
 import { CH, WATER } from '../src/sim/terrain';
-import { DT, herds, live, massFor, onStreet, shore, walker } from './places';
+import { DT, clear, herds, live, massFor, onStreet, shore, walker } from './places';
 
 const moves = bake();
 
@@ -347,8 +347,8 @@ describe('what people do', () => {
         game.people.prefill(env);
         for (const w of game.people.list) {
           if (!w.active || w.obj.act !== Act.Chat) continue;
-          // Two pairs may have come into being at the same place.
-          const near = game.people.list.filter((q) => q.active && q.obj.act === Act.Talk && Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z) < 0.9);
+          // Whoever comes into being makes room for others, so the two may begin a few steps apart. Two pairs may be at the same place.
+          const near = game.people.list.filter((q) => q.active && q.obj.act === Act.Talk && Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z) < 3);
           const other = near.find((q) => q.speed === w.speed)!;
           expect(other).toBeDefined();
           for (const q of [w, other]) company.set(q.obj.aid, (company.get(q.obj.aid) ?? 0) + 1);
@@ -361,7 +361,7 @@ describe('what people do', () => {
   test.each([AID.none, AID.wheelchair])('somebody helps, and both go away: %i', (aid) => {
     let helped = 0;
     for (let k = 0; k < 12; k++) {
-      const { game } = onStreet(3);
+      const { game } = onStreet(7);
       for (let i = 0; i < k; i++) (game.people as unknown as { whim: { next(): number } }).whim.next();
       const w = passer(game, game.hole.x, game.hole.z);
       const q = passer(game, game.hole.x + 4, game.hole.z);
@@ -620,6 +620,79 @@ describe('people of the plan', () => {
     }
     expect(all).toBeGreaterThan(60);
     expect(stuck).toBe(0);
+  });
+
+  test('friends go for a walk together, and nobody walks to and fro in one place for ever', () => {
+    let tried = 0;
+    let friends = 0;
+    const stuck: string[] = [];
+    // In the first three somebody once stood before a row of cones or bins on a narrow pavement.
+    for (const seed of [2, 6, 11, 1, 3, 4, 5]) {
+      const game = new Game({ seed, mass: 60, mode: 'sated' });
+      const look = (dt: number): void => {
+        game.lens.follow(game.hole, dt, 844 / 390);
+        game.range = game.lens.range;
+      };
+      const people = game.people as unknown as { pal(...a: unknown[]): void };
+      const { pal } = people;
+      people.pal = (...a) => {
+        const before = game.people.count;
+        pal.apply(people, a);
+        tried++;
+        if (game.people.count > before) friends++;
+      };
+      look(0);
+      game.prepare();
+      const since = new Map<Walker, { n: number; x: number; z: number; t: number }>();
+      for (let t = 0; t < 75; t += 1 / 30) {
+        game.hunger = 90;
+        game.attention = 0;
+        game.update(1 / 30, 0, 0);
+        look(1 / 30);
+        for (const w of game.people.list) {
+          const p = since.get(w);
+          const { x, z } = w.obj ?? { x: 0, z: 0 };
+          if (!w.active || w.mode !== 'walk' || w.waiting || w.base > 0) since.delete(w);
+          else if (!p || p.n !== w.n || Math.hypot(x - p.x, z - p.z) > 4) since.set(w, { n: w.n, x, z, t });
+          else if (t - p.t > 40) {
+            stuck.push(`city ${seed} at ${x.toFixed(1)}, ${z.toFixed(1)}`);
+            p.t = Infinity;
+          }
+        }
+      }
+    }
+    expect(stuck).toEqual([]);
+    expect(tried).toBeGreaterThan(20);
+    // All but a few find room beside the other one.
+    expect(friends / tried).toBeGreaterThan(0.85);
+  });
+
+  test.each([['in the picture', true], ['out of the picture', false]] as const)('whoever is walled in %s gives up', (_, seen) => {
+    const { game } = onStreet(3);
+    const { world, hole } = game;
+    game.lens.follow(hole, 0, 844 / 390);
+    const x = hole.x + (seen ? 9 : 150);
+    const z = hole.z;
+    world.stream(x, z, 60, Infinity);
+    clear(game);
+    for (const c of world.chunks.values()) for (const o of c.objs) if (o && Math.hypot(o.x - x, o.z - z) < 14) world.destroy(o);
+    // Four hedges around a yard of three metres.
+    for (const [dx, dz, yaw] of [[0, 1.9, 0], [0, -1.9, 0], [1.9, 0, Math.PI / 2], [-1.9, 0, Math.PI / 2]] as const) world.solids.add(world.spawn(ARCH.hedge, x + dx, z + dz, yaw, 1.2, 1, 1, 0, State.Still));
+    expect(world.hidden(x, z, 0.5, 2)).toBe(!seen);
+    const w = walker(game, x, z);
+    w.tx = x + 40;
+    w.tz = z;
+    let [walked, all] = [0, 0];
+    live(game, 120, () => {
+      if (!w.active) return true;
+      expect(Math.hypot(w.obj.x - x, w.obj.z - z)).toBeLessThan(2.4);
+      all++;
+      if (w.mode === 'walk') walked++;
+      return false;
+    }, ['people']);
+    expect(w.active).toBe(seen);
+    // They have a look around instead of trying all the time.
+    if (seen) expect(walked / all).toBeLessThan(0.7);
   });
 
   test('somebody who gets up and runs is still the same person', () => {

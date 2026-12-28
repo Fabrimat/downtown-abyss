@@ -35,7 +35,7 @@ view.resize(canvas.clientWidth, canvas.clientHeight);
 
 const newGame = (seed: number, x?: number, z?: number, mass?: number): Game => {
   view.stage.clear();
-  const g = new Game({ seed, stage: view.stage, relaxed: true, density: 1, season: (params.get('season') as Season | null) ?? 'summer', ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
+  const g = new Game({ seed, stage: view.stage, mode: 'sated', density: 1, season: (params.get('season') as Season | null) ?? 'summer', ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
   g.time = Number(params.get('clock') ?? 30);
   g.world.hour = g.dayPhase;
   view.reset(g);

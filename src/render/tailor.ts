@@ -314,6 +314,7 @@ const HAIR = {
   straw: (s) => void brim(s, 0.33, fixed('straw'), DYE.hat),
   bucket: (s) => void lathe(s, [[0.235, 0.232, 0.236, 0, 0, 0], [0.33, 0.168, 0.172], [0.395, 0.146, 0.15]], DYE.hat, { top: DYE.hat, bottom: DYE.hat }),
   beret: (s) => void lathe(s, [[0.275, 0.176, 0.18, 0, -0.01, 0.01], [0.35, 0.225, 0.22, 0.04, -0.02, -0.02], [0.41, 0.12, 0.12, 0.04, -0.02]], DYE.hat, { top: DYE.hat }),
+  chef: (s) => void lathe(s, [[0.25, 0.186, 0.198, 0, 0], [0.37, 0.18, 0.19, 0, -0.004], [0.4, 0.23, 0.24, 0, -0.01], [0.56, 0.24, 0.25, 0, -0.02], [0.64, 0.12, 0.13, 0, -0.02]], DYE.hat, { top: DYE.hat }),
   helmet: (s) => void peak(lathe(s,[[0.255, 0.192, 0.205, 0, 0], [0.35, 0.182, 0.192, 0, -0.004], [0.44, 0.09, 0.095, 0, -0.006]], DYE.hat, { top: DYE.hat }), 0.255, DYE.hat).fine(() => s.box(HEAD, 0, 0.4, -0.006, 0.05, 0.055, 0.24, DYE.hat, 0.8)),
   peaked: (s) => void peak(lathe(s,[[0.265, 0.18, 0.184], [0.325, 0.182, 0.186], [0.355, 0.226, 0.23, 0, 0, 0.02], [0.4, 0.19, 0.194, 0, 0, 0.02]], (span) => (span === 0 ? fixed('ink') : DYE.hat), { top: DYE.hat }), 0.268, fixed('ink')).fine(() => s.box(HEAD, 0, 0.29, 0.18, 0.05, 0.06, 0.03, fixed('sun'))),
   bonnet: (s) => void lathe(s, [[0.275, 0.18, 0.184, 0, -0.01, 0.02], [0.34, 0.186, 0.19, 0, -0.015, 0.02], [0.41, 0.12, 0.12, 0, -0.02]], DYE.hat, { top: DYE.hat }),
@@ -483,6 +484,7 @@ const ITEM = {
   camera: (s) => void s.box(HAND, 0.1, -0.02, 0, 0.19, 0.12, 0.07, fixed('ink')).fine(() => s.box(HAND, 0.1, 0.1, 0, 0.06, 0.03, 0.05, fixed('slate')).placed(euler(Math.PI / 2), 0.1, 0.04, 0.03, () => s.tube(HAND, [[0, 0.045, 0.045], [0.08, 0.04, 0.04]], 6, fixed('slate'), { top: fixed('glass') }))),
   parcel: (s) => void s.box(HAND, 0.2, -0.13, 0.1, 0.36, 0.28, 0.3, fixed('card')).fine(() => s.box(HAND, 0.2, 0.151, 0.1, 0.06, 0.006, 0.302, fixed('cream'))),
   book: (s) => void s.box(HAND, 0, -0.16, 0, 0.05, 0.22, 0.16, DYE.item),
+  plate: (s) => void s.tube(HAND, [[0.02, 0.1, 0.1, 0.2, 0.1], [0.05, 0.19, 0.19, 0.2, 0.1]], s.far ? 5 : 8, fixed('white'), { top: fixed('white') }).box(HAND, 0.2, 0.05, 0.1, 0.17, 0.07, 0.17, DYE.item),
   // Food, far larger than in reality and in clear colours, to be told apart from high up. Whoever eats it has the mouth
   // towards -z. The numbers are: how large, and how far down and away from the body.
   pizza: sized(1.35, 0, 0.02, (s) => {

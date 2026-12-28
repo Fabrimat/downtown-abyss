@@ -6,6 +6,7 @@ import { stopsOn } from '../src/sim/plan/buses';
 import { ARCH } from '../src/sim/archetypes';
 import { Game, NO_HOOKS, type GameHooks } from '../src/sim/game';
 import type { Halt } from '../src/sim/halts';
+import type { ModeId } from '../src/sim/modes';
 import type { Walker } from '../src/sim/people';
 import type { Line, Node } from '../src/sim/plan/net';
 import { along, away } from '../src/sim/plan/shape';
@@ -24,12 +25,12 @@ export interface Opts {
   x?: number;
   z?: number;
   hooks?: Partial<GameHooks>;
-  relaxed?: boolean;
+  mode?: ModeId;
 }
 
 /** A game without anybody in it. Without a place it starts where a run would. */
 export function empty(opts: Opts = {}): Game {
-  const game = new Game({ seed: opts.seed ?? 3, x: opts.x, z: opts.z, mass: massFor(opts.r ?? 0.85), relaxed: opts.relaxed ?? false, hooks: { ...NO_HOOKS, ...opts.hooks } });
+  const game = new Game({ seed: opts.seed ?? 3, x: opts.x, z: opts.z, mass: massFor(opts.r ?? 0.85), mode: opts.mode ?? 'hungry', hooks: { ...NO_HOOKS, ...opts.hooks } });
   game.range = 120;
   game.prepare();
   clear(game);
@@ -79,10 +80,11 @@ export function walker(game: Game, x: number, z: number): Walker {
 
 export function driver(game: Game, key: 'car' | 'bus', line: Line, dir: number, s: number, lane = 0): Car {
   const c = game.traffic.cars.find((k) => !k.active)!;
-  Object.assign(c, { active: true, line, dir, lane, s, v: 7, len: ARCH[key].d, top: 9, next: null, turn: -1, waited: 0, hunter: false, halt: null, looked: false, dwell: -1, pull: 0, swing: 0, held: 0, blocked: 0, shock: 0, honk: 0, route: null, leg: -1, doors: 0, blind: false, quick: false, crash: 0, jolt: 0, spared: 0 });
+  Object.assign(c, { active: true, line, dir, lane, s, v: 7, len: ARCH[key].d, wide: ARCH[key].w, top: 9, next: null, turn: -1, pass: false, over: false, stuck: 0, foe: null, waited: 0, queued: 0, hunter: false, halt: null, looked: false, dwell: -1, pull: 0, side: 0, swing: 0, mull: 0, gear: 1, bank: 0, held: 0, blocked: 0, shock: 0, honk: 0, route: null, leg: -1, doors: 0, blind: false, quick: false, crash: 0, spared: 0, visit: null, scouted: null });
   c.obj = game.world.spawn(ARCH[key], 0, 0, 0, 1, 1, 1, 0, State.Driven);
   c.obj.riders = key === 'bus' ? 9 : 1;
-  // A step of no time puts it in its lane.
+  game.traffic.settleIn(c);
+  // A step of no time tells it where it is.
   game.traffic.target = 0;
   game.traffic.update(0, { x: game.hole.x, z: game.hole.z, r: 0.1, time: game.time, range: 200, tick: 1, railClosed: () => false });
   return c;

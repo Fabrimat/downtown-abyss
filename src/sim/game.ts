@@ -1,7 +1,8 @@
 /** One run of the game. Knows nothing about drawing, sound or input devices. */
 import { TAU, clamp, damp, smoothstep } from '../core/math';
 import { Rng, hash, hash01 } from '../core/rng';
-import { ARCH, MENU, type ArchKey, type Category, type Milestone } from './archetypes';
+import { ARCH, MENU, type ArchKey, type Archetype, type Category, type Milestone } from './archetypes';
+import { DISH } from './eateries';
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
@@ -16,6 +17,7 @@ import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
 import { RUN_FORMAT, packPairs, packTaken, unpackPairs, unpackTaken, type Frozen } from './frozen';
+import { RULES, type ModeId, type Rules } from './modes';
 import { MUTATIONS, TREATS, baseTraits,offer, traitsOf, type Mutation, type MutationId, type Traits } from './mutations';
 import { GULP, Organs, treat } from './organs';
 import { Animals } from './animals';
@@ -164,8 +166,8 @@ export interface GameOptions {
   mass?: number;
   /** Fraction of the usual crowd and traffic. */
   density?: number;
-  /** No hunger: the run goes on until the player ends it. */
-  relaxed?: boolean;
+  /** For the whole run. The normal one if there is none. */
+  mode?: ModeId;
   /** Off: no mutation is ever offered. Can be changed during the run. */
   cards?: boolean;
   /** Shuffles the cards. Without it they depend on the city alone, and every run in it gets the same ones. */
@@ -228,7 +230,8 @@ export interface Beacon {
 
 export class Game {
   readonly seed: number;
-  readonly relaxed: boolean;
+  readonly mode: ModeId;
+  readonly rules: Rules;
   readonly plan: Plan;
   readonly world: World;
   readonly bodies: Bodies;
@@ -276,6 +279,8 @@ export class Game {
   biggest: ArchKey | '' = '';
   private biggestNeed = 0;
   over = false;
+  /** Operation Cork has plugged it. */
+  corked = false;
   /** Waiting for the player to pick one of these. */
   choice: Mutation[] | null = null;
   /** The cards on offer are a gift, not a new level. */
@@ -322,9 +327,10 @@ export class Game {
 
   constructor(given: GameOptions) {
     const { from } = given;
-    const opts = from ? { ...given, seed: from.seed, relaxed: from.relaxed, cards: from.cards, x: from.x, z: from.z, mass: from.mass } : given;
+    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, x: from.x, z: from.z, mass: from.mass } : given;
     this.seed = opts.seed;
-    this.relaxed = opts.relaxed ?? false;
+    this.mode = opts.mode ?? 'hungry';
+    this.rules = RULES[this.mode];
     this.cards = opts.cards ?? true;
     this.hooks = opts.hooks ?? NO_HOOKS;
     this.density = opts.density ?? 1;
@@ -346,6 +352,7 @@ export class Game {
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
+    this.birds.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.crews = new Crews(this.world, this.traffic, rng, {
       pour: (...a) => this.hooks.pour(...a),
       splat: (p) => {
@@ -365,6 +372,7 @@ export class Game {
       corkBite: (left) => this.hooks.corkBite(left),
       siege: (e) => this.siege(e),
     });
+    this.crews.air.plugging = this.rules.plug;
     this.organs = new Organs(this, new Rng(hash(opts.seed, 97)));
     const shove = (o: Obj, vx: number, vz: number): void => {
       if (this.bodies.add(o, vx, vz)) return;
@@ -389,10 +397,12 @@ export class Game {
       doused: (f, by) => this.hooks.doused(f, by),
     });
     const luck = new Rng(hash(opts.seed, 96));
-    this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.relaxed);
-    this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
+    this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
+    this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
     this.animals = new Animals(this.world);
+    this.people.rover = this.field.rover;
     this.people.rushing = this.traffic.rushing;
+    this.people.cars = this.traffic.cars;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
     // Born on the pavement corner of a block, next to a crossing.
     const born = opts.x === undefined || opts.z === undefined ? this.birthplace() : [opts.x, opts.z];
@@ -413,7 +423,7 @@ export class Game {
       v: RUN_FORMAT,
       world,
       seed: this.seed,
-      relaxed: this.relaxed,
+      mode: this.mode,
       cards: this.cards,
       year: this.startYear,
       dice: [this.dealer.state, organs.rng.state],
@@ -584,7 +594,9 @@ export class Game {
   private breakfast(): void {
     const first = [ARCH.can, ARCH.boxes, ARCH.can, ARCH.bag, ARCH.cone, ARCH.can] as const;
     first.forEach((arch, k) => {
-      this.world.abandon(this.world.spawn(arch, this.hole.x + 2.6 + k * 1.9, this.hole.z - 1.6 + (k % 2) * 0.7, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
+      const [x, z] = [this.hole.x + 2.6 + k * 1.9, this.hole.z - 1.6 + (k % 2) * 0.7];
+      const [px, pz] = this.world.solids.free(x, z, 0.45, 2) ?? [x, z];
+      this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
     });
   }
 
@@ -666,7 +678,7 @@ export class Game {
     }
     this.gulpTime = organs.gulpLength;
     this.gulpAge = 0;
-    if (!this.relaxed) this.hunger = Math.max(1, this.hunger - organs.gulpCost);
+    if (this.rules.hunger) this.hunger = Math.max(1,this.hunger - organs.gulpCost);
     organs.gulped();
     this.hooks.gulp(true);
   }
@@ -756,6 +768,7 @@ export class Game {
     this.envCache.tick++;
     const env = this.env();
     this.trains.update(dt, env);
+    this.meet();
     this.traffic.update(dt, env);
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
@@ -783,6 +796,7 @@ export class Game {
     this.gulpWait = Math.max(0, this.gulpWait - dt);
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
+    this.world.ease(dt);
     const kinds = this.chain.variety;
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
@@ -800,6 +814,15 @@ export class Game {
         if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.range * 1.3 + 30 && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
+  }
+
+  /** Tells the traffic what else is on the move: the crawler, and large things that slide about. */
+  private meet(): void {
+    const { guests } = this.traffic;
+    guests.length = 0;
+    if (this.field.rover.obj) guests.push(this.field.guest);
+    // What has begun to fall, or flies over the roofs, is out of everybody's way.
+    for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
   }
 
   /** How much larger than the hole something may be right now, without a gulp. */
@@ -999,9 +1022,8 @@ export class Game {
    * while from any distance, `hop` throws it up first. Returns false when there is no room.
    */
   claim(o: Obj, vx: number, vz: number, home: Gap | null = null, tow = 0, hop = 0): boolean {
-    const b = this.bodies.add(o, vx, vz);
+    const b = this.bodies.add(o, vx, vz, home);
     if (!b) return false;
-    b.home = home;
     b.tow = tow;
     b.vy = hop;
     return true;
@@ -1039,7 +1061,9 @@ export class Game {
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
     if (a.cat === 'buildings') this.services.collapse(o);
-    meal = organs.swallowed(o, ratio, people) || meal;
+    const dish = DISH[a.key];
+    if (dish) this.serve(ARCH[dish], h.x, h.z, h.r);
+    meal =organs.swallowed(o, ratio, people) || meal;
     this.hooks.swallowed(o, points, mult, ratio, people);
     if (meal) {
       this.meals++;
@@ -1062,6 +1086,17 @@ export class Game {
       news = next.key;
     }
     if (news) this.hooks.menu(news);
+  }
+
+  /** The kitchen has sent something up: what it sold flies out and lands around the hole. */
+  private serve(dish: Archetype, x: number, z: number, r: number): void {
+    const from = this.rng.range(0, TAU);
+    for (let k = 0; k < 5; k++) {
+      const a = from + k * (TAU / 5);
+      const [dx, dz] = [Math.cos(a), Math.sin(a)];
+      const o = this.world.spawn(dish, x + dx * (r + 0.6), z + dz * (r + 0.6), a, 1, 1, 1, 0xffffff, State.Still);
+      if (!this.claim(o, dx * this.rng.range(2, 5), dz * this.rng.range(2, 5), null, 0, this.rng.range(7, 11))) this.world.destroy(o);
+    }
   }
 
   feed(points: number): void {
@@ -1090,9 +1125,14 @@ export class Game {
   }
 
   private live(dt: number): void {
+    if (this.corked) {
+      this.over = true;
+      this.hooks.over();
+      return;
+    }
     const wasClosing = this.hunger <= 0;
     this.larder.update(dt, this.hole.x, this.hole.z, this.hole.r, this.hunger);
-    if (this.relaxed) this.hunger = 100;
+    if (!this.rules.hunger) this.hunger = 100;
     else this.hunger = Math.max(0, this.hunger - dt * (drainRate(this.time, this.traits.drain * steady(this.without), this.night, this.larder.plenty) + this.stuck * 2.2 + (this.field.taped ? 1.2 : 0)));
     if (this.hunger <= 0) this.hunger = this.organs.reserve();
     if (this.hunger <= 0) {
@@ -1112,7 +1152,7 @@ export class Game {
     else {
       // While a patrol is looking, the file stays open on the desk.
       const eased = attentionDecay(this.attention, this.time, this.night, dt);
-      this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? (this.relaxed ? 0.6 : 0.35) : 1);
+      this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
       if (air.truce > 0) this.attention = Math.min(this.attention, 0.9);
     }
     const step = this.attention >= FULL_ATTENTION ? 5 : Math.floor(this.attention);
@@ -1223,8 +1263,8 @@ export class Game {
   private lidLanded(l: Lid, how: Landing): void {
     if (how === 'hit') {
       // Without hunger a lid costs time instead.
-      this.stun = (this.relaxed ? 1.8 : 1.1) + (l.big ? 0.5 : 0);
-      if (!this.relaxed) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
+      this.stun = (this.rules.hunger ? 1.1 : 1.8) + (l.big ? 0.5 : 0);
+      if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - (l.big ? 26 : 18));
       this.chain.reset();
       this.organs.chainBroken();
     } else if (how === 'miss') this.organs.wasted(l.x, l.z);
@@ -1245,8 +1285,8 @@ export class Game {
   private plugged(e: PlugEvent, x: number, z: number): void {
     let points = 0;
     if (e === 'hit') {
-      this.stun = this.relaxed ? 1.4 : 1;
-      if (!this.relaxed) this.hunger = Math.max(4, this.hunger - 12);
+      this.stun = this.rules.hunger ? 1 : 1.4;
+      if (this.rules.hunger) this.hunger = Math.max(4, this.hunger - 12);
       this.chain.reset();
       this.organs.chainBroken();
     }
@@ -1291,6 +1331,7 @@ export class Game {
 
   private siege(e: SiegeEvent): void {
     let points = 0;
+    if (e === 'lost') this.corked = true;
     if (e === 'held') {
       points = this.reward(1500 + 400 * this.level);
       this.feed(40);

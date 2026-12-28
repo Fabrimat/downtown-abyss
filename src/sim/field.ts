@@ -11,8 +11,10 @@ import { TAU, clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH } from './archetypes';
 import type { Target } from './airlift';
+import { Box, cover, depth } from './boxes';
 import type { Area } from './plan/face';
 import { CH, WATER } from './terrain';
+import type { Guest, Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
 
 export interface Stake {
@@ -52,16 +54,14 @@ const REST = 38;
 const WILD: ReadonlySet<Area> = new Set<Area>(['fields', 'meadow', 'forest', 'mountain', 'park']);
 const FAN = [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.8, -1.8, 2.6] as const;
 const PACE = 7.5;
+/** What is smaller than this it knocks over instead of going round it. */
+const THIN = 1.1;
 /** Seconds that it looks for a place in the picture. */
 const SHY = 9;
-/** In a relaxed run it comes later and less often, warns for longer and holds for less. */
-const CALM = { from: 3, rest: 2, mark: 1.5, tape: 0.45 } as const;
-const PLAIN = { from: FROM, rest: 1, mark: 1, tape: 1 } as const;
 
 export class Field {
   readonly rover = { active: false, obj: null as Obj | null, yaw: 0, v: 0, stock: 0, leaving: false };
   readonly ring = { phase: 'none' as 'none' | 'mark' | 'shoot' | 'taped', x: 0, z: 0, r: 1, t: 0, stakes: [] as Stake[], tear: 0 };
-  private readonly way: typeof CALM | typeof PLAIN;
   private outside = 0;
   private rest = 8;
   private reload = 0;
@@ -73,6 +73,9 @@ export class Field {
   private unseen = 0;
   /** Trees, walls and the like nearby: x, z and radius. */
   private readonly near: number[] = [];
+  private readonly seen: Guest = { obj: null as unknown as Obj, vx: 0, vz: 0 };
+  /** The ground it is about to roll over. */
+  private readonly tracks = new Box();
 
   constructor(
     private readonly world: World,
@@ -80,9 +83,16 @@ export class Field {
     private readonly hooks: FieldHooks,
     /** Pushes something out of the way. */
     private readonly shove: (o: Obj, vx: number, vz: number) => void,
-    calm = false,
-  ) {
-    this.way = calm ? CALM : PLAIN;
+    private readonly traffic: Traffic,
+  ) {}
+
+  /** The crawler as drivers see it, while there is one. */
+  get guest(): Guest {
+    const { rover, seen } = this;
+    seen.obj = rover.obj!;
+    seen.vx = Math.sin(rover.yaw) * rover.v;
+    seen.vz = Math.cos(rover.yaw) * rover.v;
+    return seen;
   }
 
   /** Is the hole behind the tape? */
@@ -98,7 +108,7 @@ export class Field {
     this.rest = Math.max(0, this.rest - dt);
     const { rover } = this;
     if (!rover.active) {
-      if (!quiet && attention >= this.way.from && this.outside > NOTICE && this.rest <= 0 && h.r >= 1.3) this.arrive(h, range);
+      if (!quiet && attention >= FROM && this.outside > NOTICE && this.rest <= 0 && h.r >= 1.3) this.arrive(h, range);
     } else {
       if (quiet || attention < UNTIL || this.outside <= 0) rover.leaving = true;
       this.drive(dt, h, busy, range);
@@ -110,7 +120,7 @@ export class Field {
   release(eaten: boolean): void {
     this.rover.active = false;
     this.rover.obj = null;
-    this.rest = (eaten ? REST * 1.6 : REST) * this.way.rest;
+    this.rest = eaten ? REST * 1.6 : REST;
     if (this.ring.phase === 'mark') this.ring.phase = 'none';
   }
 
@@ -193,7 +203,7 @@ export class Field {
       const whole = ring.stakes.every((s) => s.obj !== null && s.obj.state === State.Still);
       const inside = Math.hypot(h.x - ring.x, h.z - ring.z) < ring.r * 0.8;
       ring.phase = whole && inside ? 'taped' : 'none';
-      ring.t = TAPE * this.way.tape;
+      ring.t = TAPE;
       ring.tear = 0;
       if (ring.phase === 'taped') this.hooks.field('taped', ring.x, ring.z);
       else if (rover.active && rover.stock <= 0 && !rover.leaving) this.pack();
@@ -258,12 +268,14 @@ export class Field {
         const c = world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
         if (!c) continue;
         for (const o of c.objs) {
-          // It drives through anything low or thin.
-          if (!o || o.state !== State.Still || o.need < 1.1 || o.arch.h * o.sy < 0.9 || o.arch.cat === 'people') continue;
+          // It drives over anything low, and knocks over what is thin.
+          if (!o || o.state !== State.Still || o.need < THIN || o.arch.h * o.sy < 0.9 || o.arch.cat === 'people') continue;
           if (Math.abs(o.x - x) < 22 + o.reach && Math.abs(o.z - z) < 22 + o.reach) near.push(o.x, o.z, (o.arch.cat === 'nature' ? 0.8 : o.reach) + 1.5);
         }
       }
     }
+    // And what drives there right now.
+    for (const c of this.traffic.cars) if (c.active && Math.abs(c.obj.x - x) < 22 && Math.abs(c.obj.z - z) < 22) near.push(c.obj.x, c.obj.z, c.obj.reach + 1.5);
   }
 
   /** Dry, not on a cliff, and nothing in the way. */
@@ -326,10 +338,20 @@ export class Field {
     rover.v += clamp(pace - rover.v, -9 * dt, 5 * dt);
     const x = o.x + Math.sin(rover.yaw) * rover.v * dt;
     const z = o.z + Math.cos(rover.yaw) * rover.v * dt;
-    if (this.free(x, z) || !this.free(o.x, o.z)) {
+    // Cars have the right of way, and it stops for them, with some room to spare. If one is that close already, it may only get away from it.
+    const sees = cover(o, this.tracks);
+    sees.fx = Math.sin(rover.yaw);
+    sees.fz = Math.cos(rover.yaw);
+    const ahead = 0.5 + (rover.v * rover.v) / 14;
+    const now = this.traffic.touching(sees);
+    sees.x += sees.fx * ahead;
+    sees.z += sees.fz * ahead;
+    if (this.traffic.touching(sees) > now + 0.01) rover.v = Math.max(0, rover.v - 14 * dt);
+    else if (this.free(x, z) || !this.free(o.x, o.z)) {
       o.x = x;
       o.z = z;
     } else rover.v = 0;
+    if (rover.v > 0.2) this.plough(o, Math.sin(rover.yaw), Math.cos(rover.yaw));
     this.stuck = !still && rover.v < 0.4 ? this.stuck + dt : 0;
     o.setYaw(rover.yaw);
     this.world.stage.moved(o);
@@ -337,13 +359,29 @@ export class Field {
     this.reload -= dt;
     if (wait || !shown || this.reload > 0 || d > far + 4 || d < h.r + 4 || rover.stock <= 0 || this.outside < 2) return;
     ring.phase = 'mark';
-    ring.t = MARK_TIME * this.way.mark;
+    ring.t = MARK_TIME;
     // Where the hole is going to be, if nobody warns it.
     ring.x = h.x + h.vx * 0.7;
     ring.z = h.z + h.vz * 0.7;
     ring.r = h.r * 2 + 4;
     this.reload = 9;
     this.hooks.field('mark', ring.x, ring.z);
+  }
+
+  /** Knocks lamps, bins and the like out of its way, to the side on which they stand. */
+  private plough(o: Obj, fx: number, fz: number): void {
+    const box = cover(o, this.tracks);
+    for (const s of [0, 1, -1]) {
+      const [x, z] = [box.x + fx * box.hd - fz * box.hw * s, box.z + fz * box.hd + fx * box.hw * s];
+      for (const w of this.world.solids.at(x, z)) {
+        const t = w.o;
+        if (t.need >= THIN || t.state !== State.Still || t.arch.cat === 'people' || t.arch.key === 'stake' || depth(box, w) < 0.05) continue;
+        const by = (t.x - o.x) * fz - (t.z - o.z) * fx > 0 ? 1 : -1;
+        this.shove(t, fx * 2 + fz * by * 4, fz * 2 - fx * by * 4);
+        // The list of what stands here is another one now. The next step looks again.
+        return;
+      }
+    }
   }
 
   /** The way around the hole to the closest place in the picture. */

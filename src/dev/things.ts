@@ -39,7 +39,7 @@ export function* everything(g: Game): Generator<Obj> {
   for (const b of g.bodies.list) if (b.active) yield* once([b.obj]);
 }
 
-const STATES: Readonly<Record<State, string>> = { [State.Still]: 'stands', [State.Loose]: 'loose, moved by gravity', [State.Driven]: 'moves by itself', [State.Gone]: 'gone' };
+const STATES: Readonly<Record<State, string>> = { [State.Still]: 'stands', [State.Loose]: 'loose, moved by gravity', [State.Driven]: 'moves by itself', [State.Gone]: 'gone', [State.Aloft]: 'stands on a roof' };
 const m = (v: number): string => `${Number(v.toFixed(2))} m`;
 
 /** What moves it, and what that is up to. */
@@ -48,6 +48,7 @@ function mover(g: Game, o: Obj): string[] {
   if (car) {
     const doing = [
       car.hunter ? 'follows the hole' : car.duty ? (car.duty.there ? 'busy at its call' : 'on its way to a call') : car.route ? `bus line ${car.route.number}` : 'ordinary traffic',
+      car.visit && { come: 'about to turn in', in: 'turns in at a yard', stay: 'parked', go: 'on its way out of a yard' }[car.visit.phase],
       car.crash > 0 && `crashed, goes on in ${car.crash.toFixed(1)} s`,
       car.dwell >= 0 && 'at a stop',
       car.turn >= 0 && 'in a junction',

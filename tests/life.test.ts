@@ -355,9 +355,17 @@ describe('bus stops', () => {
         expect(bus.dwell).toBe(-1);
         expect(halt.mask).toBe(0);
       } else {
-        // Without another bus the queue loses patience. Later somebody may stroll by and wait again.
-        live(game, 85, () => halt.mask === 0);
-        expect(halt.mask).toBe(0);
+        // Without another bus everybody loses patience. Later somebody may stroll by and wait again, even one of them.
+        const left = new Set<Walker>();
+        live(game, 85, () => {
+          for (const w of waiting) if (w.halt !== halt) left.add(w);
+          return left.size === waiting.length;
+        });
+        expect(left.size).toBe(waiting.length);
+        // Every place that is taken belongs to somebody who is still there.
+        let taken = 0;
+        for (const w of game.people.list) if (w.active && w.halt === halt) taken |= 1 << w.place;
+        expect(halt.mask).toBe(taken);
       }
     }
   });
@@ -617,10 +625,10 @@ describe('stations and freight', () => {
   });
 });
 
-describe('a relaxed run', () => {
+describe('a run without hunger', () => {
   test('never starves, offers nothing about hunger and still has the rest of the game', () => {
     const calls: string[] = [];
-    const game = new Game({ seed: 1, relaxed: true, hooks: { ...NO_HOOKS, closing: () => void calls.push('closing'), over: () => void calls.push('over') } });
+    const game = new Game({ seed: 1, mode: 'sated', hooks: { ...NO_HOOKS, closing: () => void calls.push('closing'), over: () => void calls.push('over') } });
     game.prepare();
     game.gulp();
     expect(game.gulpWait).toBeGreaterThan(0);

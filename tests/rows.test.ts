@@ -44,8 +44,11 @@ test('no model lies across its own footprint', () => {
   expect(across).toEqual([]);
 });
 
+/** Everything that parks somewhere, except for lorries in their yards. */
+const KINDS_PARKED: readonly ArchKey[] = ['car', 'mini', 'sedan', 'estate', 'suv', 'sports', 'cabrio', 'classic', 'pickup', 'electric', 'caravan', 'van', 'minibus', 'coach'];
+
 /** What stands on pavements and squares. */
-const CLUTTER: readonly ArchKey[] = ['bike', 'bench', 'bin', 'postbox', 'hydrant', 'planter', 'sign', 'stopsign', 'table', 'busstop', 'kiosk', 'stall', 'lamp', 'car', 'sedan', 'taxi', 'van'];
+const CLUTTER: readonly ArchKey[] = ['bike', 'bench', 'bin', 'postbox', 'hydrant', 'planter', 'sign', 'stopsign', 'table', 'busstop', 'kiosk', 'stall', 'lamp', 'taxi', 'charger', ...KINDS_PARKED];
 
 /** How deep two boxes stand in each other, in metres. */
 function depth(a: Item, b: Item, sizes: ReadonlyMap<ArchKey, Size>): number {
@@ -79,7 +82,7 @@ test('nothing on a pavement stands in something else', () => {
           if (p.arch.key === 'bike') bikes++;
           for (let b = a + 1; b < items.length; b++) {
             const q = items[b]!;
-            if (Math.abs(p.x - q.x) > 7 || Math.abs(p.z - q.z) > 7) continue;
+            if (Math.abs(p.x - q.x) > 10 || Math.abs(p.z - q.z) > 10) continue;
             const deep = depth(p, q, sizes);
             if (deep < 0.05) continue;
             const key = [p.arch.key, q.arch.key].sort().join(' in ');

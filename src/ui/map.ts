@@ -51,6 +51,7 @@ export const TINT: Record<Area, string> = {
   beach: '#fbe3a2',
   fishing: '#e9c9a6',
   mountain: '#b9b59a',
+  food: '#f59a86',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
@@ -79,6 +80,8 @@ const GRADE_PIPS: Record<Grade, number> = { easy: 3, fair: 2, hard: 1 };
 const NEAR = 84;
 const FAR = 7;
 const HOME = 17;
+/** From this scale on restaurants show their names. */
+const SIGNS = 48;
 /** Tiles are this many CSS pixels wide at their own scale. */
 const TILE = 256;
 const TAP_SLOP = 10;
@@ -162,6 +165,8 @@ export class CityMap {
   /** The colours of the season, and where the legend shows them. */
   private tint: Record<Area, string> = TINT;
   private readonly swatches = new Map<Area, HTMLElement>();
+  /** The line about the next town. It is only shown to a hungry hole. */
+  private meal = el('li');
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -284,6 +289,7 @@ export class CityMap {
     this.goal = goal;
     this.tint = tintOf(game.weather);
     for (const [area, s] of this.swatches) s.style.background = this.tint[area];
+    this.meal.hidden = !game.rules.hunger;
     this.calm = calm;
     this.on = true;
     this.cross = false;
@@ -581,7 +587,9 @@ export class CityMap {
     row(drawn('been'), t('map.been'));
     row(el('span', 'map-swatch you'), t('map.you'));
     row(el('span', 'map-swatch event', sign(MAP_PATH.event)), t('map.event'));
-    row(el('span', 'map-swatch meal', sign(MAP_PATH.meal)), t('map.meal'));
+    this.meal = el('li', '', el('span', 'map-swatch meal', sign(MAP_PATH.meal)), t('map.meal'));
+    this.meal.hidden = this.game?.rules.hunger === false;
+    rows.append(this.meal);
     row(el('span', 'map-swatch civic', sign(MAP_PATH.mixer)), t('map.mixer'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.heli)), t('map.heli'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.crawler)), t('map.crawler'));
@@ -677,6 +685,7 @@ export class CityMap {
     this.crews(g, false);
     this.labels(g);
     this.stations();
+    if (this.scale >= SIGNS) this.signs();
     this.crews(g, true);
     this.you(g, me.x, me.y);
     if (this.goal) this.pin(this.goal);
@@ -968,6 +977,30 @@ export class CityMap {
     ctx.strokeStyle = fill === INK ? CHALK : INK;
     ctx.stroke();
     this.stroke(path, x, y, r * 1.35, ink, 2.6);
+  }
+
+  /** Names of the restaurants of a food quarter, once there is room for them. */
+  private signs(): void {
+    const { ctx } = this;
+    const px = this.letter * 0.82;
+    ctx.font = `700 ${px}px ${this.family}`;
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.lineJoin = 'round';
+    for (const s of this.survey!.drawn(...this.view(60))) {
+      for (const { x, z, kitchen, name: n } of s.signs) {
+        const p = this.locate(x, z);
+        const name = t(`eateries.${kitchen}`).split(' | ')[n]!;
+        const hw = ctx.measureText(name).width / 2 + 3;
+        if (this.taken(p.x, p.y, hw, px * 0.7)) continue;
+        this.block(p.x, p.y, hw, px * 0.7);
+        ctx.strokeStyle = CHALK;
+        ctx.lineWidth = 3.5;
+        ctx.strokeText(name, p.x, p.y);
+        ctx.fillStyle = INK;
+        ctx.fillText(name, p.x, p.y);
+      }
+    }
   }
 
   private stations(): void {

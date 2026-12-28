@@ -78,6 +78,7 @@ export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   broom: { item: 'broom', hold: 'shoulder' },
   hoe: { item: 'hoe', hold: 'shoulder' },
   rod: { item: 'rod', hold: 'cast' },
+  plate: { item: 'plate', hold: 'parcel' },
   pizza: { item: 'pizza', hold: 'bite' },
   pizzabox: { item: 'pizzabox', hold: 'parcel' },
   hamburger: { item: 'hamburger', hold: 'bite' },
@@ -363,6 +364,22 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.gait = 'jog';
       break;
     }
+    case 'waiter':
+      top('white', r.pick(['ink', 'wine', 'forest'] as const));
+      legs('ink');
+      look.skirt = 'apron';
+      look.load = 'tie';
+      set({ skirt: look.dyes[DYE.front]!, shoe: 'ink', hat: look.dyes[DYE.front]! });
+      look.gait = 'brisk';
+      break;
+    case 'cook':
+      // A tall white hat.
+      top('white');
+      legs(r.pick(['slate', 'navy', 'grey'] as const));
+      look.skirt = 'apron';
+      set({ skirt: 'cream', hat: 'white', shoe: 'ink' });
+      hat('chef');
+      break;
     case 'cleaner':
       top(cloth(['orange', 'forest', 'sea'] as const));
       legs(look.dyes[DYE.top]!);
@@ -453,9 +470,9 @@ export type Climate = 'mild' | 'hot' | 'cool' | 'cold';
 export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ? 'cold' : cold > 0.3 ? 'cool' : heat > 0.5 ? 'hot' : 'mild');
 
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier']);
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook']);
 /** Heads that need no wool on top. */
-const WARM: ReadonlySet<Wear['hair'] | null> = new Set<Wear['hair'] | null>(['helmet', 'peaked', 'hood', 'beanie']);
+const WARM: ReadonlySet<Wear['hair'] | null> = new Set<Wear['hair'] | null>(['helmet', 'chef', 'peaked', 'hood', 'beanie']);
 
 /** Dresses somebody for the weather: the same person, with less on or with more. */
 export function suit(look: Look, climate: Climate): Look {
