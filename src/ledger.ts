@@ -4,6 +4,7 @@ import { settle, type Feat, type Grant } from './permits';
 import type { Save } from './save';
 import type { Landing, Lid, SiegeEvent } from './sim/airlift';
 import type { ArchKey } from './sim/archetypes';
+import { KITCHENS } from './sim/eateries';
 import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
 import type { Service } from './sim/services';
@@ -110,6 +111,8 @@ export class Ledger {
     if (key === 'lighthouse') this.best('lighthouse', 1);
     if (CATCH.has(key)) this.add('catch');
     if (TOWELS.has(key)) this.add('towels');
+    const kitchen = (KITCHENS as readonly ArchKey[]).indexOf(key);
+    if (kitchen >= 0) this.save.feats.n.kitchens |= 1 << kitchen;
     if (key === 'ferry' && people > 0) this.best('ferry', 1);
     if (key === 'bus' && people >= 12) this.best('bus', 1);
     if (key === 'buffers') this.best('buffers', 1);

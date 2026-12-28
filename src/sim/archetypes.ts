@@ -251,13 +251,60 @@ const rows = {
   ambulance: ['vehicles', 2.1, 2.7, 5.6, { worth: 1.5 }],
   police: ['vehicles', 1.9, 1.7, 4.6, { worth: 1.5 }],
   engine: ['vehicles', 2.5, 3.3, 7.0, { worth: 1.6 }],
+  // Places to eat
+  pizzeria: ['buildings', 10.0, 6.8, 9.0, { solid: true, worth: 1.3 }],
+  bakery: ['buildings', 9.0, 6.6, 8.4, { solid: true, worth: 1.3 }],
+  cafe: ['buildings', 9.0, 5.8, 8.2, { solid: true, worth: 1.3 }],
+  gelateria: ['buildings', 8.0, 5.5, 7.6, { solid: true, worth: 1.3 }],
+  burgerbar: ['buildings', 10.0, 5.8, 9.0, { solid: true, worth: 1.3 }],
+  kebabhouse: ['buildings', 8.0, 6.4, 8.0, { solid: true, worth: 1.3 }],
+  sushibar: ['buildings', 10.0, 5.1, 8.2, { solid: true, worth: 1.3 }],
+  noodlebar: ['buildings', 9.0, 6.0, 8.0, { solid: true, worth: 1.3 }],
+  taqueria: ['buildings', 9.6, 5.7, 8.0, { solid: true, worth: 1.3 }],
+  trattoria: ['buildings', 12.0, 8.3, 8.8, { solid: true, worth: 1.3 }],
+  fishgrill: ['buildings', 11.0, 6.7, 8.8, { solid: true, worth: 1.3 }],
+  brewery: ['buildings', 14.0, 11.6, 10.6, { solid: true, worth: 1.3 }],
+  inn: ['buildings', 13.0, 10.6, 10.4, { solid: true, worth: 1.3 }],
+  farmshop: ['buildings', 8.0, 4.4, 6.0, { solid: true, worth: 1.3 }],
+  diner: ['buildings', 16.0, 5.7, 8.6, { solid: true, worth: 1.3 }],
+  beertable: ['street', 2.4, 0.95, 1.8],
+  menuboard: ['street', 0.7, 1.05, 0.5],
+  scooter: ['vehicles', 0.75, 1.4, 1.9],
+  garland: ['street', 8.0, 3.8, 0.2, { need: 0.95 }],
+  pizza: ['street', 1.1, 0.14, 1.1, { need: 0.4, worth: 2 }],
+  doughnut: ['street', 1.0, 0.35, 1.0, { need: 0.4, worth: 2 }],
+  burger: ['street', 0.9, 0.62, 0.9, { need: 0.4, worth: 2 }],
+  gelato: ['street', 0.5, 1.15, 0.5, { need: 0.4, worth: 2 }],
+  taco: ['street', 0.9, 0.55, 0.4, { need: 0.4, worth: 2 }],
+  maki: ['street', 0.7, 0.42, 0.7, { need: 0.4, worth: 2 }],
+  loaf: ['street', 1.35, 0.5, 0.6, { need: 0.4, worth: 2 }],
+  // Shops with a building of their own
+  supermarket: ['buildings', 22.0, 6.3, 13.0, S],
+  mall: ['buildings', 34.0, 8.3, 18.0, { solid: true, need: 11 }],
+  cinema: ['buildings', 16.0, 10.3, 13.0, S],
+  fuelroof: ['buildings', 13.0, 5.4, 5.0, { need: 4 }],
+  fuelshop: ['buildings', 8.0, 5.5, 5.6, S],
+  pump: ['street', 0.9, 1.9, 0.6],
+  priceboard: ['street', 1.9, 6.2, 0.5, { need: 0.9 }],
+  trolley: ['street', 0.7, 1.05, 1.1],
+  icekiosk: ['street', 2.8, 3.8, 2.4, S],
+  flowerkiosk: ['street', 3.0, 2.4, 2.6, S],
+  marketstall: ['street', 3.2, 2.8, 2.4, S],
+  chestnuts: ['street', 1.8, 2.5, 1.3, { worth: 1.6 }],
+  xmasstall: ['street', 2.8, 4.6, 2.2,{ solid: true, worth: 1.6 }],
+  // Signs. The first four stand on a roof.
+  burgersign: ['street', 2.6, 2.8, 2.6, { need: 0.9, worth: 2 }],
+  conesign: ['street', 1.3, 3.2, 1.3, { need: 0.7, worth: 2 }],
+  doughnutsign: ['street', 2.8, 3.25, 1.0, { need: 0.9, worth: 2 }],
+  pizzasign: ['street', 2.9, 3.2, 0.6, { need: 0.8, worth: 2 }],
+  pylon: ['street', 2.7, 6.4, 0.6, { need: 1.0 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
-const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball']);
+const UPRIGHT = new Set<ArchKey>(['burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'hydrant','postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
+const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
 export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse']);

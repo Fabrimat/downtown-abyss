@@ -6,6 +6,7 @@ import { ALL_STAMPS, PERMITS, VISITS, countStamps, settle,type Grant } from '../
 import { defaultSave, parseSave, recordRun, type Save } from '../src/save';
 import type { Lid } from '../src/sim/airlift';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { KITCHENS } from '../src/sim/eateries';
 import { Game } from '../src/sim/game';
 import { MUTATIONS } from '../src/sim/mutations';
 import { SEASONS } from '../src/sim/seasons';
@@ -180,7 +181,8 @@ const EARN: Record<string, (d: Desk) => void> = {
   cranes: (d) => d.eat('gantry', 50),
   lighthouse: (d) => d.eat('lighthouse'),
   towels: (d) => (['towel', 'parasol', 'deckchair'] as const).forEach((k) => d.eat(k, 100)),
-  catch: (d) => (['nets', 'netrack', 'pots', 'fishbox'] as const).forEach((k) => d.eat(k, 125)),
+  menu: (d) => KITCHENS.slice(0, 15).forEach((k) => d.eat(k)),
+  catch: (d) => (['nets','netrack', 'pots', 'fishbox'] as const).forEach((k) => d.eat(k, 125)),
   trio: (d) => (['ambulance', 'police', 'engine'] as const).forEach((k) => d.eat(k)),
   fires: (d) => times(50, () => d.ledger.doused('hole')),
   stakes: (d) => times(50, () => d.ledger.field('cut')),

@@ -19,12 +19,15 @@ import { clamp } from '../core/math';
 import { AFLOAT, ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
 import type { Weather } from '../sim/seasons';
+import { spoken, t } from '../lang';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
 import type { Chunk, Obj, Stage } from '../sim/world';
 import { buildModel, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
+import { Fronts } from './fronts';
+import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
 import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { Relief } from './relief';
@@ -51,6 +54,12 @@ const DEEPEST = 12;
 const seat = { y: 0, ground: 0, gx: 0, gz: 0, drop: 0 };
 
 function settle(o: Obj, land: Terrain): void {
+  if (o.base) {
+    // As high as the house it stands on, without a foundation of its own.
+    settle(o.base, land);
+    seat.gx = seat.gz = seat.drop = 0;
+    return;
+  }
   const { x, z } = o;
   seat.gx = seat.gz = seat.drop = 0;
   const cx = Math.floor(x / CH);
@@ -140,6 +149,9 @@ class Pool {
   /** What its soft patch looks like. */
   readonly foot: Footprint;
 
+  /** How large a hole it hides: see veil.ts, in steps of 0.1 m. */
+  readonly see: readonly [number, number, number];
+
   /** Only keeps count: people and their things are drawn as figures, see folk.ts. */
   readonly ghost: boolean;
 
@@ -155,6 +167,8 @@ class Pool {
   ) {
     this.ghost = arch.cat === 'people' || LOST.has(arch.key);
     this.foot = footprintOf(geometry);
+    const see = geometry.getAttribute('aSee');
+    this.see = [see.getX(0), see.getY(0), see.getZ(0)];
     this.mesh = this.make(capacity);
   }
 
@@ -507,6 +521,9 @@ export class CityStage implements Stage {
   readonly relief = new Relief();
   land = LEVEL;
   readonly folk = new Folk((o) => lay(o, this.land));
+  /** Businesses on ground floors. Their signs are painted again when the language changes. */
+  readonly fronts: Fronts;
+  private written = '';
   private readonly grounds = new Map<number, GroundMesh>();
   private readonly spare: GroundMesh[] = [];
   private readonly groundMat = groundMaterial();
@@ -524,6 +541,8 @@ export class CityStage implements Stage {
       const { geometry, triangles, veil } = buildModel(a.key);
       return new Pool(a, geometry, triangles, mat, shadow, this.group, veil);
     });
+    const sights = this.pools.map(({ see }) => see);
+    this.fronts = new Fronts(this.group, (o) => lay(o, this.land), (o) => sights[o.arch.id]!, origin);
     const flat = decalMaterial();
     this.decals = new Decals(6144, flat);
     this.bent = new Decals(1024, flat, 5, BENT);
@@ -565,6 +584,7 @@ export class CityStage implements Stage {
     const pool = this.pools[o.arch.id]!;
     pool.add(o);
     if (pool.ghost) this.folk.add(o);
+    if (o.fronts.length > 0) this.fronts.add(o);
     o.shadowSlot = o.arch.need > 0.42 || o.arch.cat === 'people' ? this.decals.add(o) : -1;
     if (o.shadowSlot >= 0) this.shade(o);
   }
@@ -572,6 +592,7 @@ export class CityStage implements Stage {
   moved(o: Obj): void {
     if (o.slot < 0) return;
     this.pools[o.arch.id]!.write(o);
+    if (o.fronts.length > 0) this.fronts.write(o);
     if (o.shadowSlot >= 0) this.shade(o);
   }
 
@@ -580,6 +601,7 @@ export class CityStage implements Stage {
     const pool = this.pools[o.arch.id]!;
     pool.remove(o);
     if (pool.ghost) this.folk.remove(o);
+    if (o.fronts.length > 0) this.fronts.remove(o);
     if (o.shadowSlot >= 0) this.unshade(o);
   }
 
@@ -622,6 +644,11 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
+    } else if (a.key === 'garland') {
+      // Strings of little lights: a warm patch on the ground under them after dark.
+      kind = DECAL.lamp;
+      hw = hd = 4.2;
+      margin = 0.4;
     } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key)) {
       kind = DECAL.car;
       margin = 7;
@@ -700,6 +727,7 @@ export class CityStage implements Stage {
   /** Empties the stage before a new run. Buffers are kept for reuse. */
   clear(): void {
     for (const p of this.pools) p.clear();
+    this.fronts.clear();
     this.folk.clear();
     this.decals.reset();
     this.bent.reset();
@@ -720,6 +748,7 @@ export class CityStage implements Stage {
     origin.x = x;
     origin.z = z;
     for (const p of this.pools) p.rewrite();
+    this.fronts.rewrite();
     this.decals.shift(dx, dz);
     this.bent.shift(dx, dz);
     Relief.moveOrigin(x, z);
@@ -740,9 +769,17 @@ export class CityStage implements Stage {
       p.mesh.castShadow = shadows && p.arch.h > radius * 0.16 + climb * 1.6;
     }
     this.folk.crowd.shadows = this.pools[ARCH.person.id]!.mesh.castShadow;
+    if (this.fine !== null && this.fronts.count > 0 && this.written !== spoken()) {
+      this.written = spoken();
+      this.fronts.paint(signTexture(paintSigns((key) => t(`signs.${key}`).split(' | '), this.fine ? 1 : 0.5)));
+    }
+    this.fronts.flush(shadows && climb < 0.5);
     this.decals.flush();
     this.bent.flush();
   }
+
+  /** Whether signs are painted in full detail, from the next time they are painted. Null while nobody looks. */
+  fine: boolean | null = null;
 
   private readonly fadeOf = (o: Obj): number => this.pools[o.arch.id]!.fade;
 

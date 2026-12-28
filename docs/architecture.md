@@ -58,6 +58,20 @@ Open water is wherever the ground is lower than `WATER`. There is no outline to 
 
 High up the camera pulls back and looks further towards the horizon (`climb` in `lens.ts`), so that height can be seen. The lens walks along its lines of sight to find out which chunks are in the picture, because on a mountain that is no longer a simple rectangle.
 
+## Businesses
+
+A business is not an object of its own but a part of its building (`Obj.fronts`), so it comes down with it. `trades.ts` lists the kinds with their colours, what hangs over the window, what stands on the pavement and whether they are open at night. `SHOPFRONTS` says where in a building there is room for one, `chance` how many ground floors of a district have one, and `choose` picks the kind: by the district, by the theme of the street if it has one, and never the same as next door. All luck comes from the place, so a new kind changes nothing else in the city.
+
+`Lot.open` in `fill.ts` opens them while the buildings are placed, and hands their doorsteps on to `fillLine`, which puts tables, crates and guests in front and keeps the door free.
+
+`render/fronts.ts` draws all of them in one draw call. There is one model with everything a front can have, and the shader folds away what a kind does without. Symbols, window pictures and names are painted once into one picture by `signs.ts`, again when the language changes. A new kind needs a row in `trades.ts`, a place in `MIXES`, a symbol in `signs.ts` and three names in every language file.
+
+Places with a building of their own are another matter. `places.ts` gives a town a quarter full of restaurants (the area `food`) and picks single blocks for a petrol station, a supermarket, a retail park, a cinema or a market square (`Block.use`). `errands.ts` lays those out with `Plot`, which only places a thing inside its block and clear of everything, and paints the ground under it. Restaurants of a district come from `eats.ts`, their names from `eateries.ts` and `src/lang`. What stands on a square or before an ice cream kiosk only in one season is in `seasonal.ts`.
+
+A restaurant is known from above by its colours, its awnings and its terrace: roofs are normal roofs. Only a few places have a large sign, a figure on posts above the door or a board beside a car park (`FIGURE` in `eateries.ts`, shapes in `render/models/figures.ts`). `places.ts` marks the blocks that may have one: a retail park, one block of a quarter and a few others far from these. Such a sign is a thing of its own that always follows its building in the list of a chunk (`Item.on`). In the world it is `State.Aloft` and tied to its building by `base` and `top`: nothing takes it while the building stands, and when that goes, `Bodies.topple` lets it fall over the front.
+
+Every place that cars use has a way in from the road. `Plot.drive` in `errands.ts` asks `drives.ts` for a free piece of the kerb, away from crossings and stops, and `ground.ts` paints it across the pavement: the kerb is lowered, a row of white blocks marks the edge, and the ground of the yard runs into the road. `fillLine` keeps lamps, trees and benches out of it. `tests/drives.test.ts` walks from the road to every parking space.
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.

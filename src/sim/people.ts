@@ -1261,6 +1261,18 @@ export class People {
       // Jumped up from a bench at a wall: the way they looked is free.
       o.x += Math.sin(w.face) * pace * dt;
       o.z += Math.cos(w.face) * pace * dt;
+    } else {
+      // A wall at an angle: along it, to the side that leads away more.
+      for (const turn of ALONG) {
+        const c = Math.cos(turn);
+        const s = Math.sin(turn);
+        const x = sx + (vx * c - vz * s) * dt;
+        const z = sz + (vx * s + vz * c) * dt;
+        if (blocked(chunk, x, z)) continue;
+        o.x = x;
+        o.z = z;
+        break;
+      }
     }
     if (this.wet(o.x, o.z) && !this.wet(sx, sz)) {
       // Along a wall and into the water? Rather not.
@@ -1467,6 +1479,9 @@ function pitched(o: Obj, yaw: number, pitch: number): void {
   o.qz = -sy * s;
   o.qw = cy * c;
 }
+
+/** How far somebody who runs into a wall turns to get along it, the smallest turn first. */
+const ALONG = [0.5, -0.5, 1, -1, 1.5, -1.5];
 
 /** Is a point inside a solid object of this chunk? */
 function blocked(chunk: Chunk, x: number, z: number): boolean {

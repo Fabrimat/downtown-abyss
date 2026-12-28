@@ -36,6 +36,7 @@ import type { Game } from '../sim/game';
 import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
+import type { Tile } from '../sim/plan/chunk';
 import { signalPhase } from '../sim/signals';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
@@ -121,6 +122,21 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 };
 
 const MAX_PUFFS = 220;
+/** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
+const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
+  pizzeria: [3, 6.9, -2.6, 0.42],
+  bakery: [3.2, 6.7, -2.6, 0.38],
+  noodlebar: [-2.2, 6.1, -2, 0.26],
+  kebabhouse: [-2, 6.5, -1.9, 0.22],
+  trattoria: [-3.8, 8.2, -2.4, 0.36],
+  fishgrill: [4, 6.6, -2.6, 0.38],
+  brewery: [-5, 11.6, -3, 0.5],
+  inn: [3.6, 10.8, -1.6, 0.42],
+  smokehouse: [0, 6.6, 0, 0.4],
+  chimney: [0, 20.2, 0, 0.8],
+  chestnuts: [-0.32, 1.7, 0, 0.14],
+  campfire: [0, 0.9, 0, 0.2],
+};
 /** Boxes for open doors, hazard lights and blue lights. */
 const DOORS = 60;
 /** Where the blue lights are: height, and metres from the middle to the front. */
@@ -394,6 +410,7 @@ export class View {
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
+    this.stage.fine = q.pixelRatio > 1;
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {
       this.renderer.shadowMap.enabled = on;
@@ -941,6 +958,7 @@ export class View {
     if (this.armState.size > 200) this.armState.clear();
     this.doors(g);
     this.chimneys(g, dt);
+    this.hearths(g, dt);
     sm.count = n;
     sm.visible = n > 0;
     sm.instanceMatrix.needsUpdate = true;
@@ -1192,6 +1210,9 @@ export class View {
   }
 
   private smoke = 0;
+  private hearth = 0;
+  /** Which things of a chunk smoke, found once for each. */
+  private readonly flues = new WeakMap<Tile, number[]>();
 
   /** The helicopter or the carrier, its load, and the cable between them. */
   private aircraft(g: Game, dt: number): void {
@@ -1256,6 +1277,26 @@ export class View {
       const a = Math.random() * TAU;
       const v = r * (0.8 + Math.random() * 1.6);
       this.puff(x + Math.cos(a) * r * 0.5, r * 0.4, z + Math.sin(a) * r * 0.5, r * (0.08 + Math.random() * 0.16), k % 4 ? colour : 0xffd23f, Math.cos(a) * v, 4 + r * (0.6 + Math.random()), Math.sin(a) * v, 0.8 + Math.random() * 0.5, 13);
+    }
+  }
+
+  /** Smoke from ovens, kettles, works and chestnut drums near the hole. */
+  private hearths(g: Game, dt: number): void {
+    this.hearth -= dt;
+    if (this.reducedMotion || this.hearth > 0) return;
+    this.hearth = 0.35 / Math.max(0.3, this.quality.effects);
+    const { hole } = g;
+    for (const c of g.world.chunks.values()) {
+      let list = this.flues.get(c.data);
+      if (!list) this.flues.set(c.data, (list = c.data.items.flatMap((it, i) => (FLUES[it.arch.key] ? [i] : []))));
+      for (const i of list) {
+        const o = c.objs[i];
+        if (!o || o.y < -0.1 || Math.random() > 0.55 || Math.hypot(o.x - hole.x, o.z - hole.z) > 40 + hole.r * 6) continue;
+        const [fx, fy, fz, size] = FLUES[o.arch.key]!;
+        const sin = 2 * o.qw * o.qy;
+        const cos = 1 - 2 * o.qy * o.qy;
+        this.puff(o.x + (fx * cos + fz * sin) * o.sx, o.y + fy * o.sy, o.z + (-fx * sin + fz * cos) * o.sz, size, 0xe9e4da, 0.5 + Math.random() * 0.4, 1.5, (Math.random() - 0.5) * 0.4, 2.4, -0.25, 2.6);
+      }
     }
   }
 
@@ -1479,7 +1520,7 @@ export class View {
       for (let i = cx - 1; i <= cx + 1; i++) {
         for (let j = cz - 1; j <= cz + 1; j++) {
           const c = game.world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
-          if (c) for (const o of c.objs) if (o) consider(o);
+          if (c) for (const o of c.objs) if (o && !o.base) consider(o);
         }
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);

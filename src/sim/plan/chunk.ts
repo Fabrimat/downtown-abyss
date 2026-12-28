@@ -9,12 +9,15 @@ import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
+import { signOf, type Kitchen } from '../eateries';
 import type { Area, Face } from './face';
-import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
-import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
+import { BERTH, type Drive } from './drives';
+import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
+import { Painter, paintBlock, paintPads,paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { COURT, forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
+import { letOut } from './penned';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
@@ -102,6 +105,7 @@ class Shelf<T> {
 type Filled = ReturnType<typeof fillBlock>;
 
 const NONE: ReturnType<typeof stopsOn> = [];
+const NO_DRIVES: readonly Drive[] = [];
 
 interface Box {
   x0: number;
@@ -171,8 +175,16 @@ export class Cutter {
       const c = this.box(b.id, b.pts);
       // Whether a street ends at a corner is only certain once all faces around it are there.
       for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null);
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.halts(l).map(({ side, s }) => ({ side, s, half: BERTH })));
     });
+  }
+
+  /** Whatever in a block has a name over its door. */
+  *signs(b: Block, area: Area): Generator<{ x: number; z: number; kitchen: Kitchen; name: number }> {
+    for (const it of this.fill(b, area).items) {
+      const sign = signOf(it.arch.key, it.x, it.z);
+      if (sign) yield { x: it.x, z: it.z, ...sign };
+    }
   }
 
   /** What stands along a line. */
@@ -181,8 +193,20 @@ export class Cutter {
       // What stands along a line depends on its ends, which have to be known first.
       this.junction(l.a);
       this.junction(l.b);
-      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined);
+      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
     });
+  }
+
+  /** Ways into the yards on both sides of a road. */
+  drives(l: Line): readonly Drive[] {
+    const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l)) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
+    const [p, q] = [of(l.right), of(l.left)];
+    return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line.id === l.id) : NO_DRIVES;
+  }
+
+  /** Businesses that open onto a street, on both sides. */
+  private doorsteps(l: Line): readonly Doorstep[] {
+    return [l.right, l.left].flatMap((b) => (b ? this.fill(b, this.plan.areaOf(b)).doorsteps.filter((d) => d.line === l.id) : []));
   }
 
   /** The road up the mountain of a face, and what stands along it. */
@@ -274,6 +298,7 @@ export class Cutter {
 
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
+    for (const { block, area } of blocks) if (block.use) paintPads(g, this.fill(block, area).pads);
     for (const l of near) {
       if (ROADS[l.kind]) {
         this.junction(l.a);
@@ -285,7 +310,7 @@ export class Cutter {
         const a = buffer(this.plan, l, l.a);
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
-      } else paintLine(g, l, plan.areaOf);
+      } else paintLine(g, l, plan.areaOf, this.drives(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
     }
     for (const n of knots) paintNode(g, n);
@@ -296,12 +321,29 @@ export class Cutter {
     const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
-    for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
+    // What stands just over the edge is in the way as well.
+    const beside: Item[] = [];
+    const close = (it: Item): boolean => {
+      const r = 5 + Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
+      return it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r;
+    };
+    for (const { block, area } of blocks) {
+      let last = false;
+      for (const it of this.fill(block, area).items) {
+        // What stands on a roof belongs to the same square as the house, even if it is already over the next one.
+        if (!it.on) last = here(it);
+        if (last) items.push(it);
+        else if (close(it)) beside.push(it);
+      }
+    }
     for (const l of near) {
       const made = this.dress(l);
       const first = new Map<number, number>();
       made.items.forEach((it, k) => {
-        if (!here(it)) return;
+        if (!here(it)) {
+          if (close(it)) beside.push(it);
+          return;
+        }
         first.set(k, items.length);
         items.push(it);
       });
@@ -369,6 +411,7 @@ export class Cutter {
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
+    letOut(items, beside, (x, z) => here({ x, z }) && this.areaAt(x, z) !== null && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
