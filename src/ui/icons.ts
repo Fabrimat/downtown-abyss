@@ -77,6 +77,8 @@ export const ICON = {
   cards: svg('<path d="M4 6l9-2.500 4 14.500-9 2.500zM16.500 7.500H21V21H12"/>'),
   city: svg('<path d="M12 21c-5-6-7-8.500-7-12a7 7 0 0 1 14 0c0 3.500-2 6-7 12z"/><circle cx="12" cy="9" r="2.500"/>'),
   looks: svg('<ellipse cx="12" cy="12" rx="9.500" ry="6.500"/><path d="M9 11.300v1.500M15 11.300v1.500"/>'),
+  /** Columns below a gable. */
+  museum: svg('<path d="M3 9.500L12 4l9 5.500zM5.500 9.500V17M10 9.500V17M14 9.500V17M18.500 9.500V17M3.500 17h17M2.500 20.500h19"/>'),
   records: svg('<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H3.500c0 3 1 5 4 5M17 6h3.500c0 3-1 5-4 5M12 15v4M8 20h8"/>'),
   police: svg('<path d="M3 17v-4l3-1 2-3.500h8L18 12l3 1v4zM10 5.500h4M12 2.500v1M7.500 4l.700.800M16.500 4l-.700.800"/><circle cx="7.500" cy="17.500" r="2"/><circle cx="16.500" cy="17.500" r="2"/>'),
   /** Knife and fork: how full the hole is. */

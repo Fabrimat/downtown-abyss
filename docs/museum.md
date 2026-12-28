@@ -1,0 +1,43 @@
+# The museum
+
+Every kind of thing that the hole can swallow has a place in the museum: a picture of its model on a pedestal, a name, one dry sentence, and how many went down. It opens from the title, from the pause and from the report of a run. What is missing is there as a dark shape, with a hint where to look for it.
+
+```
+src/museum.ts           which kinds there are, in which room, with which hint; the count and how it is kept
+src/ui/museum.ts        the page (museum.css)
+src/render/exhibit.ts   draws one thing on its pedestal into an ordinary canvas
+src/render/sitters.ts   in which colour a thing stands there, and how people do
+src/lang                museum: rooms and hints; thing: names; piece: descriptions
+tests/museum.test.ts    every kind has a place, a name, a description and a hint in every language
+e2e/museum.spec.ts      the page in a browser, and pictures of it
+```
+
+## Adding a kind
+
+A new archetype does not compile until it has a line in `PLACES` in `src/museum.ts`:
+
+```ts
+giraffe: ['animals', 'zoo', 'rare'],
+```
+
+That is the room, the hint, and `rare` for what not every city has near its centre. Then:
+
+1. A name in `thing` and a sentence in `piece`, in every language. 80 characters at most, which is two lines on a small phone.
+2. If the hint is new, its name in `HINTS` and its words as `hint_<name>` in `museum`. A new room goes into `ROOMS`, with `room_<name>` and an icon.
+3. If the city gives it a colour, one of them in `PAINT` in `src/render/sitters.ts`. Without one it is white, apart from what its model colours itself.
+
+`null` instead of a line is for what no city has any more. It is not shown and not counted, because nobody could ever find it. `tests/museum.test.ts` compares that with the simulation: something that is still used must not be `null`, and something that is not used must be.
+
+## What counts
+
+Kinds, not colours: a red car and a blue one are the same piece. Whoever sits in a vehicle goes down with it and is not a piece of their own. Everything counts in every mode, from the first bite, also if the run is never finished. [saving.md](saving.md) says how it is kept.
+
+The sentences are written by the Department: factual, brief, and as if nothing unusual had happened. Nobody is hurt or mourned in them, and there are no brands and no real people.
+
+## Pictures
+
+There is one connection to the graphics card, that of the city. `Exhibits` borrows its renderer between two frames of the city, draws one thing into a small target with the materials of the city, reads the picture back and puts it into a canvas of the page. While it does, the shaders are told about a place without a hole, at noon in summer (`CALM`), and everything is put back afterwards. The pictures of a room are made one after the other, a few milliseconds in each frame, and kept while the page is open. Only the thing on the slip is drawn again, when it is turned.
+
+In a run the museum costs one count for each thing that goes down, and nothing else.
+
+`SHOTS=1 SCREEN=phone ROOM=vehicles npx playwright test --project=smoke museum.spec.ts` takes pictures, see the top of that file.

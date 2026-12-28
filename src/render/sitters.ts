@@ -1,0 +1,231 @@
+/**
+ * How each kind of thing appears in the museum: in one of the colours that it has in the city, and
+ * for people, who moves how with what in their hands.
+ */
+import type { ArchKey } from '../sim/archetypes';
+import type { Role } from '../sim/folk';
+import { Person, loose, type Figure } from './figures';
+import type { ClipName } from './gait';
+import { PIECES, STEP, make, type Colour, type Wear } from './tailor';
+import { dress } from './wardrobe';
+
+const GREEN = 0x5f9e4a;
+const YELLOW = 0xf0b63c;
+const RED = 0xd9574a;
+const TEAL = 0x3f8f86;
+const BLUE = 0x2f7fa8;
+const CREAM = 0xf2efe6;
+const SOIL = 0x9c4f4a;
+
+/** Everything else is white in the city as well, and has only the colours of its own model. */
+export const PAINT: Partial<Record<ArchKey, number>> = {
+  // Street
+  hydrant: 0xd9483b,
+  bin: 0x3f7d6e,
+  postbox: 0xe0a52e,
+  sign: BLUE,
+  bike: 0x2f8f9d,
+  planter: GREEN,
+  busstop: 0xe4574c,
+  stopsign: 0xe4574c,
+  barrel: 0x9d6b45,
+  statue: 0xcfc9bb,
+  billboard: YELLOW,
+  // Shops
+  table: RED,
+  stall: RED,
+  kiosk: TEAL,
+  picnic: RED,
+  icecart: 0xf2a7b8,
+  cornershop: 0xf0cf8e,
+  // Homes
+  trampoline: BLUE,
+  swing: 0xe4574c,
+  hedge: GREEN,
+  shed: 0x4f6d7a,
+  cabin: 0xb98a5e,
+  house: 0xf4e3c1,
+  villa: 0xf2b8a0,
+  rowhouse: 0xe8a35c,
+  slab: 0xe4d5bd,
+  stilthouse: 0x2f6f8f,
+  // Fields
+  haystack: 0xe3c169,
+  bale: 0xe3c169,
+  scarecrow: 0x3d5a80,
+  trough: 0x8d95a3,
+  churn: 0xcfd6da,
+  beehive: 0xf4d35e,
+  wheat: 0xe6bf52,
+  corn: 0x6f9f3f,
+  cabbage: 0x9cc46a,
+  pumpkin: 0xe88a34,
+  sunflower: 0xf4c430,
+  vine: GREEN,
+  appletree: GREEN,
+  coop: SOIL,
+  barn: 0xb24a3a,
+  windmill: 0xf4efe2,
+  silo: 0xd9dde0,
+  // Animals
+  cow: 0xb9774a,
+  sheep: 0xf7f3e8,
+  pig: 0xf0b1a6,
+  hen: 0xc9743c,
+  horse: 0x8a5a3a,
+  // Nature
+  bush: 0x79b052,
+  flowers: 0xf2b8c6,
+  bloom: 0xf4d35e,
+  tree: GREEN,
+  pine: 0x3e7a5a,
+  poplar: GREEN,
+  bigtree: 0x4b8a55,
+  rock: 0xa9a49a,
+  crag: 0xa9a49a,
+  log: 0xa9744a,
+  tent: RED,
+  snowman: 0xd9483b,
+  lilies: GREEN,
+  // Vehicles
+  car: 0xc8443c,
+  sedan: 0x3a7ca5,
+  taxi: 0xf6b820,
+  van: 0x4aa38a,
+  truck: RED,
+  bus: 0xe4574c,
+  foodtruck: 0xf4b942,
+  tractor: 0xd9483b,
+  harvester: 0x3f8f4f,
+  trailer: 0x4aa38a,
+  stacker: YELLOW,
+  // The port and what floats
+  container: RED,
+  containers: BLUE,
+  boat: BLUE,
+  barge: 0x4aa38a,
+  buoy: 0xe07f3a,
+  rowboat: YELLOW,
+  pedalo: 0xf4d35e,
+  sailboat: 0xe4574c,
+  tug: RED,
+  trawler: BLUE,
+  ferry: BLUE,
+  freighter: RED,
+  gantry: 0xe07f3a,
+  crane: YELLOW,
+  mole: 0xa9a49a,
+  lighthouse: 0xd9483b,
+  beacon: 0x3f9a5f,
+  ferryhall: CREAM,
+  harbourmaster: CREAM,
+  bollard: 0x3b4148,
+  fishhall: 0x7fb6c9,
+  icehouse: CREAM,
+  smokehouse: SOIL,
+  fishhut: 0xb5473c,
+  netrack: TEAL,
+  nets: 0xe07f3a,
+  cradle: YELLOW,
+  yacht: CREAM,
+  boatlift: BLUE,
+  // The beach
+  parasol: 0xd9483b,
+  towel: 0x2f8f9d,
+  deckchair: YELLOW,
+  beachhut: 0x2f8f9d,
+  lifeguard: 0xd9483b,
+  beachbar: TEAL,
+  surfboards: 0xf4b942,
+  beachball: 0xd9483b,
+  // Rail
+  loco: 0x2f8f9d,
+  carriage: 0x2f8f9d,
+  gravy: 0x8a4a2c,
+  flatcar: RED,
+  express: 0xe4574c,
+  expresscar: 0xe4574c,
+  railcar: 0x4aa38a,
+  railcoach: 0x4aa38a,
+  steamer: 0x3f6b4f,
+  oldcoach: 0x7a3d34,
+  boxcar: 0xb0553f,
+  tankcar: 0x6b7f99,
+  hopper: 0x8a6f52,
+  shunter: 0xf0b23a,
+  railcrane: 0xf0b23a,
+  // Large buildings
+  church: 0xf3e6cf,
+  warehouse: 0xcdb58c,
+  factory: 0xb5654a,
+  chimney: 0xc77b5a,
+  tank: 0xe8e2d2,
+  office: 0x5fa3b8,
+  tower: 0x3f6f95,
+  spire: 0x7fc0b4,
+  tender: 0xf2a03a,
+};
+
+interface Part {
+  role: Role;
+  /** Decides the clothes, see wardrobe.ts. */
+  seed: number;
+  walk: ClipName;
+  hands?: ClipName;
+  item?: Wear['item'];
+}
+
+const PEOPLE: Partial<Record<ArchKey, Part>> = {
+  person: { role: 'casual', seed: 12, walk: 'stroll' },
+  jogger: { role: 'sport', seed: 5, walk: 'jog' },
+  gazer: { role: 'casual', seed: 31, walk: 'stroll', hands: 'text', item: 'phone' },
+  worker: { role: 'office', seed: 8, walk: 'brisk', hands: 'carry', item: 'briefcase' },
+  reveller: { role: 'smart', seed: 17, walk: 'dance', hands: 'wave' },
+  farmer: { role: 'farmer', seed: 4, walk: 'stand', hands: 'shoulder', item: 'hoe' },
+};
+
+/** What people drop, in two colours. */
+const THINGS: Partial<Record<ArchKey, readonly [Wear['item'], Colour, Colour]>> = {
+  phone: ['phone', 'coral', 'coral'],
+  cup: ['coffee', 'sea', 'sea'],
+  paper: ['newspaper', 'white', 'white'],
+  tool: ['hammer', 'red', 'red'],
+  shopping: ['groceries', 'sage', 'coral'],
+  parcel: ['parcel', 'camel', 'camel'],
+  suitcase: ['suitcase', 'sea', 'mustard'],
+};
+
+/** A person or a thing from somebody's hand, and the room it takes, with its foot at height 0. */
+export interface Sitter {
+  figure: Figure;
+  lo: readonly [number, number, number];
+  hi: readonly [number, number, number];
+}
+
+/** Null for everything that has a model. */
+export function sitter(key: ArchKey): Sitter | null {
+  const who = PEOPLE[key];
+  if (who) {
+    const look = dress(who.seed, who.role);
+    const p = new Person(look);
+    p.motion.play(who.walk, who.hands);
+    // Far enough for the change to be over.
+    p.motion.step(1, 0);
+    if (who.item) p.hold(who.item);
+    const high = 1.95 * look.size;
+    return { figure: p, lo: [-0.42, 0, -0.42], hi: [0.42, high, 0.42] };
+  }
+  const thing = THINGS[key];
+  if (!thing) return null;
+  const { data } = make(PIECES.item[thing[0]], false);
+  const lo: [number, number, number] = [Infinity, Infinity, Infinity];
+  const hi: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < data.length; i += STEP)
+    for (let k = 0; k < 3; k++) {
+      lo[k] = Math.min(lo[k]!, data[i + k]!);
+      hi[k] = Math.max(hi[k]!, data[i + k]!);
+    }
+  const figure = loose(...thing);
+  figure.upright = false;
+  return { figure, lo, hi };
+}

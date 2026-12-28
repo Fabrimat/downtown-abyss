@@ -6,6 +6,7 @@ import { list, metres, number, t } from '../lang';
 import type { Kept } from '../kept';
 import { LOOKS } from '../looks';
 import { MODES, type ModeId } from '../modes';
+import { PIECES, found, type Museum } from '../museum';
 import { ALL_STAMPS, countStamps } from '../permits';
 import { CITIES, WORLD, elsewhere, type Save, type Settings } from '../save';
 import { dayAt } from '../sim/game';
@@ -25,10 +26,11 @@ export interface Seat {
   y: number;
 }
 
-export type Drawer = 'permits' | 'mutations' | 'looks' | 'records' | 'settings';
+export type Drawer = 'permits' | 'mutations' | 'looks' | 'records' | 'museum' | 'settings';
 
 export interface Host {
   readonly save: Save;
+  readonly museum: Museum;
   open(cls: string, back: (() => void) | null, ...kids: Child[]): void;
   /** Opens one of the pages. The way back leads to the title, or to where it was opened. */
   drawer(which: Drawer, back?: () => void): void;
@@ -247,14 +249,15 @@ function dossier(h: Host, which: Drawer, sign: string, note = '', share?: number
 function files(h: Host): HTMLElement {
   const { save } = h;
   const part = (have: number, all: number): [string, number] => [t('permits.of', { n: number(have), all: number(all) }), have / all];
-  const found = new Set(save.feats.mutations);
+  const worn = new Set(save.feats.mutations);
   const e = el(
     'nav',
     'files',
     dossier(h, 'permits', PERMIT_ICON['file']!, ...part(countStamps(save.permits), ALL_STAMPS)),
-    dossier(h, 'mutations', ICON.cards, ...part(MUTATIONS.filter((m) => found.has(m.id)).length, MUTATIONS.length)),
+    dossier(h, 'mutations', ICON.cards, ...part(MUTATIONS.filter((m) => worn.has(m.id)).length, MUTATIONS.length)),
     dossier(h, 'looks', ICON.looks, ...part(LOOKS.filter((l) => l.unlocked(save)).length, LOOKS.length)),
     dossier(h, 'records', ICON.records, save.totals.runs > 0 ? t('title.runs', { n: save.totals.runs }) : ''),
+    dossier(h, 'museum', ICON.museum, ...part(found(h.museum), PIECES.length)),
     dossier(h, 'settings', ICON.settings),
   );
   e.setAttribute('aria-label', t('title.files'));

@@ -10,6 +10,8 @@ export interface Card {
   id: string;
   /** The stamp, sticker or swatch. Made twice: on the card and, larger, on the slip. */
   sign: () => HTMLElement;
+  /** On the slip instead of the sign. */
+  large?: () => HTMLElement;
   name: string;
   /** From 0 to 1, if there is a way to go. */
   share?: number;
@@ -20,6 +22,8 @@ export interface Card {
   more: () => Child[];
   /** A tap does this as well. */
   tap?: () => void;
+  /** Its slip is out, with or without a tap. */
+  told?: () => void;
 }
 
 export interface Leaf {
@@ -31,6 +35,8 @@ export interface Leaf {
   cards: readonly Card[];
   /** The card whose slip is out when the leaf is opened. */
   first: string;
+  /** What stands there if there are no cards. */
+  none?: string;
 }
 
 /** Where each binder was left, so that it opens there again. */
@@ -52,7 +58,10 @@ export function binder(id: string, name: string, leaves: readonly Leaf[], foot: 
   const slip = el('div', 'more');
   slip.setAttribute('role', 'status');
 
-  const tell = (c: Card): void => slip.replaceChildren(c.sign(), el('div', '', el('strong', '', c.name), ...c.more().filter((k) => k !== null)));
+  const tell = (c: Card): void => {
+    slip.replaceChildren(c.large?.() ?? c.sign(), el('div', '', el('strong', '', c.name), ...c.more().filter((k) => k !== null)));
+    c.told?.();
+  };
 
   const page = (leaf: Leaf): Child[] => {
     const grid = el('ul', 'cards');
@@ -71,8 +80,10 @@ export function binder(id: string, name: string, leaves: readonly Leaf[], foot: 
       all.forEach((b, k) => b.setAttribute('aria-pressed', String(leaf.cards[k] === c)));
       tell(c);
     };
-    const known = leaf.cards.find((c) => c.id === was.card[leaf.id]) ?? leaf.cards.find((c) => c.id === leaf.first) ?? leaf.cards[0]!;
-    pick(known);
+    const known = leaf.cards.find((c) => c.id === was.card[leaf.id]) ?? leaf.cards.find((c) => c.id === leaf.first) ?? leaf.cards[0];
+    slip.hidden = !known;
+    if (known) pick(known);
+    else grid.append(el('li', 'empty', leaf.none ?? ''));
     if (leaves.length === 1) return [grid, foot];
     return [el('h3', 'leaf', leaf.name, el('small', '', t('permits.of', { n: leaf.sum[0], all: leaf.sum[1] }))), grid, foot];
   };

@@ -5,6 +5,7 @@ import './ui/parts.css';
 import './ui/hud.css';
 import './ui/folder.css';
 import './ui/pages.css';
+import './ui/museum.css';
 import './ui/title.css';
 import './ui/slips.css';
 import './ui/map.css';
@@ -40,6 +41,8 @@ import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { LESSONS, areaNews, epitaph, lessons, news, seasonNews } from './ui/texts';
 import { Ui } from './ui/ui';
+import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
+import { Exhibits } from './render/exhibit';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -65,6 +68,8 @@ if (!left) shelf.remove(RUN_KEY);
 /** Stamps for what older versions had counted already, and for a run that was cut off. */
 let backlog: Grant[] = settle(save);
 storeSave(shelf, save);
+/** Every kind of thing that was ever eaten. Written whenever the save is. */
+const museum = loadMuseum(shelf, save);
 const sound = new Sound();
 const ears = new Ears(sound);
 
@@ -128,6 +133,8 @@ async function boot(): Promise<void> {
   let auto: Autoplayer | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
+  /** Makes the pictures of the museum. Most visits never need it. */
+  let exhibits: Exhibits | null = null;
   /** Its name, how often it has been kept, and the seconds since then. */
   let running = { id: '', n: 0, since: 0 };
   /** Looks that could be worn when the run began. */
@@ -155,7 +162,10 @@ async function boot(): Promise<void> {
   };
   const hooks: GameHooks = {
     swallowed(o, points, mult, ratio, people) {
-      if (mode === 'play') ledger?.swallowed(o, people);
+      if (mode === 'play' && ledger) {
+        ledger.swallowed(o, people);
+        swallow(museum, o.arch.key, city);
+      }
       const { hole } = game;
       const big = ratio > 0.55;
       // It may have gone down one of the small openings.
@@ -694,6 +704,7 @@ async function boot(): Promise<void> {
       stored = writeKept(shelf, left);
     } else if (!left) save.open = null;
     storeSave(shelf, save);
+    storeMuseum(shelf, museum);
     if (log.caution > 0) log.keep();
   };
 
@@ -708,6 +719,7 @@ async function boot(): Promise<void> {
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
+    storeMuseum(shelf, museum);
     shelf.remove(RUN_KEY);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
@@ -782,6 +794,7 @@ async function boot(): Promise<void> {
           // Without a point there is no report, but what was tried stays in the collection.
           ledger?.close();
           storeSave(shelf, save);
+          storeMuseum(shelf, museum);
           attract();
         }
       },
@@ -853,10 +866,18 @@ async function boot(): Promise<void> {
         return news;
       },
       live: () => (ledger ? game : null),
-      copyOut: () => pack(save, left),
+      museum,
+      exhibit: (key, on, turn) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn),
+      looked: (key) => {
+        const known = museum.kinds[key];
+        if (!known?.fresh || !upToDate()) return;
+        known.fresh = false;
+        storeMuseum(shelf, museum);
+      },
+      copyOut: () => pack(save, left, museum),
       fileOut: () => {
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([pack(save, left)], { type: 'text/plain' }));
+        a.href = URL.createObjectURL(new Blob([pack(save, left, museum)], { type: 'text/plain' }));
         a.download = FILE_NAME;
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
@@ -865,6 +886,7 @@ async function boot(): Promise<void> {
       bringIn: (by) => {
         if (!upToDate()) return;
         replace(save, by.save);
+        Object.assign(museum, by.museum);
         ({ left } = takeUp({ save, kept: by.kept }));
         if (left) stored = writeKept(shelf, left);
         else shelf.remove(RUN_KEY);
@@ -873,6 +895,7 @@ async function boot(): Promise<void> {
       wipe: () => {
         if (!upToDate()) return;
         wipe(save);
+        Object.assign(museum, openMuseum(save));
         left = null;
         shelf.remove(RUN_KEY);
         changed();
@@ -906,6 +929,7 @@ async function boot(): Promise<void> {
     ui.forgetNews();
     settle(save);
     storeSave(shelf, save);
+    storeMuseum(shelf, museum);
     void speak(wanted(save.settings.lang));
     view.setLook(lookById(save.look));
     ui.applySettings();
@@ -1164,6 +1188,7 @@ async function boot(): Promise<void> {
           return goal;
         },
         save,
+        museum,
         looks: LOOKS.map((l) => l.id),
         setLook: (id: string) => view.setLook(lookById(id)),
         useAutoplayer: () => {

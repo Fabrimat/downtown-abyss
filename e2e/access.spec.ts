@@ -126,7 +126,7 @@ for (const bigText of [false, true]) {
       found.push(...(await rules(page, where)), ...(await walk(page, where)));
     };
     await look('title');
-    for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'settings'].entries()) {
+    for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'museum', 'settings'].entries()) {
       await page.locator('.title .files .dossier').nth(k).click();
       await expect(page.locator('header .back')).toBeVisible();
       await look(where);

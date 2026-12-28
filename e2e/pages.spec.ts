@@ -72,7 +72,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
         if (process.env['LETTERS']) await page.addStyleTag({ content: BROAD });
         const files = page.locator('.title .dossier');
-        await expect(files).toHaveCount(5, { timeout: 60_000 });
+        await expect(files).toHaveCount(6, { timeout: 60_000 });
         if (scene === 'night') await page.evaluate(() => ((window as never as { abyss: { game: { time: number } } }).abyss.game.time = 135));
         await page.waitForTimeout(800);
         const found: string[] = [];
@@ -80,7 +80,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
           for (const line of await page.evaluate(trouble)) found.push(`${where}: ${line}`);
           if (shots && picture) await page.screenshot({ path: `shots/page-${screen}-${scene}-${lang}-${where}.png` });
         };
-        for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'settings'].entries()) {
+        for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'museum', 'settings'].entries()) {
           await files.nth(k).click();
           await expect(page.locator('.sheet')).toBeVisible();
           await look(where);

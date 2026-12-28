@@ -160,14 +160,14 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
     test(`no text is cut off on the pages at ${width}x${height}, ${lang}`, ({ browser }) => inspect(browser, async (page, look) => {
       const back = page.locator('header .back');
       const links = page.locator('.title .files .dossier');
-      await expect(links).toHaveCount(5);
+      await expect(links).toHaveCount(6);
       await look('title');
       for (const [k, where] of ['permits', 'mutations', 'looks', 'records'].entries()) {
         await links.nth(k).tap();
         await look(where);
         await back.tap();
       }
-      await links.nth(4).tap();
+      await links.nth(5).tap();
       await look('settings');
       await page.locator('.form .line:not(.whole) > button.link[aria-label]').first().tap();
       await look('keys');
