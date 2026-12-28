@@ -117,6 +117,8 @@ export class Cycle implements Guest {
   stuck = 0;
   /** Something stands on its way through the junction. */
   barred = false;
+  /** The car whose turn it is, for which it holds back. */
+  host: Car | null = null;
   /** How often it has chosen another way because of that. */
   turns = 0;
   /** Seconds that it has held back for cars whose turn it was. */
@@ -441,7 +443,8 @@ export class Cycles {
     }
     c.ready = true;
     // For a siren always, but not for one car after the other.
-    if (this.owes(c, c.lent >= PATIENCE)) {
+    c.host = this.owes(c, c.lent >= PATIENCE);
+    if (c.host) {
       c.lent += dt;
       return false;
     }
@@ -449,20 +452,32 @@ export class Cycles {
   }
 
   /** Does a siren come, or is it (unless `siren`) the turn of a car at the line that has let them go first? It would stand there as long as they keep coming. */
-  private owes(c: Cycle, siren: boolean): boolean {
+  private owes(c: Cycle, siren: boolean): Car | null {
     const b = this.probe;
-    b.hw = c.box.hw + APART;
-    b.hd = c.box.hd + APART;
     for (const o of this.traffic.cars) {
-      if (!o.active || o.ahead !== c.ahead || o.turn >= 0 || o.over || (siren || o.due <= 0) && !(o.rushing && o.line.length - o.s < NEARBY && !(o.line === c.line && o.dir === c.dir))) continue;
-      // It cannot get past those in the box in front of it.
-      if (c.slot >= 0 && o.line === c.line && o.dir === c.dir) continue;
+      if (!o.active || o.ahead !== c.ahead || o.turn >= 0 || o.over || (siren || o.due <= 0 || !o.wants) && !(o.rushing && o.line.length - o.s < NEARBY && !(o.line === c.line && o.dir === c.dir))) continue;
+      // It cannot get past those in the box in front of it, nor past somebody beside it where it wants to turn off.
+      if (o.line === c.line && o.dir === c.dir && (c.slot >= 0 || this.traffic.leads(o, c.box))) continue;
+      b.hw = c.box.hw + APART;
+      b.hd = c.box.hd + APART;
       for (let k = 0; k < POINTS; k++) {
         trail(c.path, k / (POINTS - 1), b);
-        if (this.traffic.leads(o, b)) return true;
+        if (this.traffic.leads(o, b)) return o;
       }
     }
-    return false;
+    return null;
+  }
+
+  /** Metres to the place in front of a junction where it waits, `left` metres on, or further back where a car from the same road turns off across it. */
+  private short(c: Cycle, left: number): number {
+    const { host } = c;
+    if (!host || host.line !== c.line || host.dir !== c.dir) return Math.max(0, left);
+    const b = this.probe;
+    for (let k = left; k > 0; k -= LOOK) {
+      this.pose(c, k, b);
+      if (!this.traffic.leads(host, b)) return k;
+    }
+    return 0;
   }
 
   /** For a car in front of a junction: is one of them on a way that crosses its own? */
@@ -478,6 +493,8 @@ export class Cycles {
         const beside = o.line === c.line && o.dir === c.dir && o.pass && c.due <= 0 && left < BESIDE;
         // Only at the line, when nothing else keeps it there, and not all the time: whoever is in the junction may be waiting for this car.
         const first = !c.rushing && c.due <= 0 && o.ready && left < AT_LINE && o.waited % (PATIENCE * 5) > PATIENCE;
+        // It stands where this car would have to drive.
+        if (!c.rushing && o.line === c.line && o.dir === c.dir && left < AT_LINE && this.traffic.leads(c, o.box)) return true;
         if (!beside && !first) continue;
       }
       const done = inside && o.turn > 0 ? Math.min(POINTS - 1, Math.floor((o.turn / o.turnLen) * (POINTS - 1))) : 0;
@@ -537,11 +554,13 @@ export class Cycles {
       const bound = !c.pass || left > (c.v * c.v) / (2 * HARD) || (c.v < 0.4 && left > -0.5);
       if (left < 14 && bound) {
         c.ready = c.barred = false;
+        c.host = null;
         c.pass = this.mayEnter(c, j, env, dt);
         if (!c.pass) {
-          if (c.slot < 0 && left < BOX + 1) this.lineUp(c);
-          // Behind each other in the box, and those on the left a little further ahead.
-          gap = Math.max(0, left - (c.slot > 1 ? ROW : 0) - (c.slot >= 0 && c.slot % 2 === 0 ? BACK : 0));
+          // Into the box, unless it is the turn of a car from the same road.
+          if (c.slot < 0 && left < BOX + 1 && !c.host) this.lineUp(c);
+          // Behind each other there, and those on the left a little further ahead.
+          gap = c.slot < 0 ? this.short(c, left) : Math.max(0, left - (c.slot > 1 ? ROW : 0) - (c.slot % 2 === 0 ? BACK : 0));
           waits = true;
           if (c.v < 0.4) c.waited += dt;
           if (c.barred && c.waited > PATIENCE) {
@@ -648,6 +667,7 @@ export class Cycles {
       c.next = null;
       c.turn = -1;
       c.pass = c.over = false;
+      c.host = null;
       c.waited = c.turns = c.lent = c.dodge = c.dodging = 0;
       c.slot = -1;
     }
