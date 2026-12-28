@@ -524,9 +524,9 @@ const ITEM = {
     s.tube(HAND, rings, s.far ? 4 : 7, (span) => fixed(span >= (s.far ? 1 : 2) ? 'pink' : 'bread'));
   }),
   croissant: sized(1.6, 0, 0.02, (s) => {
-    // Lying across, with both ends bent towards whoever eats it.
-    const rings: readonly Ring[] = s.far ? [[-0.16, 0.012, 0.012, 0, -0.07], [0, 0.065, 0.07, 0, 0.025], [0.16, 0.012, 0.012, 0, -0.07]] : [[-0.165, 0.008, 0.008, 0, -0.085], [-0.1, 0.042, 0.045, 0, -0.015], [-0.035, 0.058, 0.066, 0, 0.022], [0.035, 0.058, 0.066, 0, 0.022], [0.1, 0.042, 0.045, 0, -0.015], [0.165, 0.008, 0.008, 0, -0.085]];
-    s.placed(euler(0, 0, Math.PI / 2), 0, 0, 0, () => s.tube(HAND, rings, s.far ? 3 : 5, (span) => fixed(span % 2 ? 'sun' : 'straw')));
+    // Lying across, with both ends bent towards whoever eats it. Thick, brown and in layers, or it is taken for a banana.
+    const rings: readonly Ring[] = s.far ? [[-0.14, 0.025, 0.025, 0, -0.06], [0, 0.085, 0.09, 0, 0.02], [0.14, 0.025, 0.025, 0, -0.06]] : [[-0.14, 0.022, 0.022, 0, -0.075], [-0.1, 0.055, 0.058, 0, -0.022], [-0.045, 0.08, 0.086, 0, 0.018], [0.045, 0.08, 0.086, 0, 0.018], [0.1, 0.055, 0.058, 0, -0.022], [0.14, 0.022, 0.022, 0, -0.075]];
+    s.placed(euler(0, 0, Math.PI / 2), 0, 0, 0, () => s.tube(HAND, rings, s.far ? 3 : 5, (span) => fixed(span % 2 ? 'bread' : 'wood')));
   }),
   apple: sized(1.6, 0, 0.01, (s) => void s.ball(HAND, 0, 0.01, 0, 0.082, fixed('red'), 0.92).box(HAND, 0, 0.075, 0, 0.014, 0.045, 0.014, fixed('earth')).fine(() => s.box(HAND, 0.028, 0.095, 0, 0.05, 0.012, 0.028, fixed('leaf')))),
   noodles: sized(1.6, -0.06, 0.02, (s) => {

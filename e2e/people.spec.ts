@@ -98,7 +98,7 @@ test('people-market', async ({ browser }) => {
     most = n;
     await page.screenshot({ path: 'shots/people/market.png' });
   }
-  expect(most).toBeGreaterThanOrEqual(5);
+  expect(most).toBeGreaterThanOrEqual(3);
   await context.close();
 });
 

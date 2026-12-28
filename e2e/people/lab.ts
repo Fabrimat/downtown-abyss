@@ -558,7 +558,7 @@ function counters(seed: number): [number, number] {
         if (n > most) {
           most = n;
           // The hole stays that far away, or everybody would run and drop what they eat.
-          best = [it.x, it.z + 10];
+          best = [it.x, it.z + 8];
         }
       }
     }
@@ -768,7 +768,7 @@ const lab = {
   view,
   bench,
   busiest: () => (scene instanceof City ? busiest(scene.game) : null),
-  /** How many people with food are in the picture of the city. */
+  /** How many people with food are around the middle of the picture of the city. */
   eaters(): number {
     let n = 0;
     for (const pool of view.stage.pools) {
@@ -776,7 +776,7 @@ const lab = {
       for (const o of pool.objs) {
         if (!isFood(o.held)) continue;
         const v = new Vector3(o.x - origin.x, view.stage.base(o) + 1, o.z - origin.z).project(view.camera);
-        if (Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.9) n++;
+        if (Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.6) n++;
       }
     }
     return n;
