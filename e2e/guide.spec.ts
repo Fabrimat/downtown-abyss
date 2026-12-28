@@ -93,14 +93,14 @@ test('a tap on the way out of the tutorial counts, also when news takes its plac
   for (const when of ['never', 'pointerdown', 'pointerup']) {
     const at = await page.evaluate((type) => {
       const w = window as never as Win & { abyss: { ui: { update(): void } } };
-      // Only the test decides when the slip goes.
+      // Only the test decides when the slip goes: right after the button has heard of the finger.
       w.abyss.ui.update = () => undefined;
       w.skipped = 0;
       w.abyss.ui.guide(null);
       w.abyss.ui.guide({ at: 'hole', how: 'drag', text: 'Drag to move' }, () => w.skipped++);
       const slip = document.querySelector<HTMLElement>('.guide')!;
       slip.hidden = false;
-      if (type !== 'never') document.addEventListener(type, () => (slip.hidden = true), { capture: true, once: true });
+      if (type !== 'never') document.addEventListener(type, () => (slip.hidden = true), { once: true });
       const b = slip.querySelector('.guide-skip')!.getBoundingClientRect();
       return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
     }, when);
@@ -114,7 +114,7 @@ test('a tap on the way out of the tutorial counts, also when news takes its plac
 });
 
 for (const [name, size, big] of [
-  ['a phone',{ width: 390, height: 844 }, false],
+  ['a phone', { width: 390, height: 844 }, false],
   ['a phone on its side', { width: 844, height: 390 }, false],
   ['a small phone with larger text', { width: 320, height: 568 }, true],
   ['a small phone on its side with larger text', { width: 667, height: 375 }, true],
