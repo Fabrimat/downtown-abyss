@@ -216,7 +216,7 @@ describe('turning round', () => {
   function alone(key: ArchKey, kind: string): { game: Game; c: Car; env: TrafficEnv } {
     // These are seldom there, so one of them takes the place of a van.
     const rare = key === 'truck' || key === 'foodtruck';
-    for (let seed = 1; seed < 20; seed++) {
+    for (let seed = 1; seed <= 80; seed++) {
       const game = new Game({ seed, relaxed: true });
       game.prepare();
       const { traffic } = game;

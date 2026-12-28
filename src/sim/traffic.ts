@@ -898,7 +898,7 @@ export class Traffic {
     const front = c.s + c.len / 2;
     const { duty } = c;
     const rush = c.rushing;
-    if (duty) this.squeeze(c, next, enter);
+    if (duty) this.squeeze(c, next);
     else this.makeWay(c, dt);
     if (rush && open && c.turn < 0) c.out = c.pull < 0 ? Math.max(-laneAt(next, c.nextLane), c.pull) : keep(c, next, c.nextLane);
     // It has moved sideways since it chose its way.
@@ -1438,8 +1438,11 @@ export class Traffic {
     c.retreat = Math.max(c.retreat, 0.0001);
   }
 
-  /** A siren takes the middle of the road as long as somebody is in front of it. */
-  private squeeze(c: Car, next: Line, enter: number): void {
+  /**
+   * A siren takes the middle of the road as long as somebody is in front of it there. Not because of those behind
+   * the junction ahead: at the line it stands in its lane, else nobody gets out of the road that it wants to enter.
+   */
+  private squeeze(c: Car, next: Line): void {
     if (!c.rushing) {
       c.side = berthing(c);
       return;
@@ -1480,7 +1483,6 @@ export class Traffic {
           facing = Math.min(facing, d);
         }
       }
-      if (o.line === next && o.dir === c.nextDir && o.turn < 0 && c.s > enter - 12) busy ||= o.s < this.clear(next, c.nextDir, false) + 20;
     }
     // Where they leave too little room between them, it goes round one after the other.
     if (more > free && slow < facing) free = OVER;
@@ -1560,7 +1562,7 @@ export class Traffic {
         // Out of patience, but nobody drives off while one of them is coming past.
         if (c.deaf > 0 && (d > half + 5 || s.v < 0.3)) continue;
         if (d > -half && d < HEARD) return true;
-      } else if (s.next === c.line && c.deaf <= 0) {
+      } else if (s.next === c.line && c.deaf <= 0 && !(baulked(s) && s.nextDir !== c.dir)) {
         const left = s.turn >= 0 ? 0 : s.line.length - s.s;
         const d = s.nextDir === c.dir ? c.s : c.line.length - c.s;
         if (left < NEARBY && d < HEARD - left) return true;
@@ -1569,10 +1571,11 @@ export class Traffic {
     return false;
   }
 
-  /** Is there a siren behind it, on this road or on its way into it? */
+  /** Is there a siren behind it, on this road or on its way into it, or one that cannot get into this road because of it? */
   private pressed(c: Car): boolean {
     for (const s of this.sirens) {
       if (s.line === c.line && s.dir === c.dir && s.turn < 0 && s.s < c.s && c.s - s.s < HEARD) return true;
+      if (s.next === c.line && s.ahead === c.ahead && baulked(s)) return true;
       if (s.next === c.line && s.nextDir === c.dir && c.s + (s.turn >= 0 ? 0 : s.line.length - s.s) < HEARD) return true;
     }
     return false;
@@ -1654,7 +1657,7 @@ export class Traffic {
       for (const s of this.sirens) {
         // Nobody overlooks a siren.
         if (s.ahead === node) c.blind = false;
-        if (s.ahead !== node || s.turn >= 0 || c.waited > POLITE || (s.line === c.line && s.dir === c.dir)) continue;
+        if (s.ahead !== node || s.turn >= 0 || c.waited > POLITE || (s.line === c.line && s.dir === c.dir) || baulked(s)) continue;
         if (s.line.length - s.s < NEARBY) return false;
       }
     }
@@ -1828,6 +1831,14 @@ export class Traffic {
     cover(o, box);
     this.world.stage.moved(o);
   }
+}
+
+/**
+ * Does a siren stand in front of a junction without getting in? Whoever is in its way there has to drive on. They
+ * cannot move over while they stand, and if they waited for it as well, nobody would ever move.
+ */
+function baulked(s: Car): boolean {
+  return s.turn < 0 && s.v < 0.3 && s.queued > CARE;
 }
 
 /** Is any of it over the hole, or right at the rim? */

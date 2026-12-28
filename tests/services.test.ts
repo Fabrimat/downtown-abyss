@@ -201,9 +201,28 @@ function overlap(a: Car, b: Car): number {
   return Math.max(0, least);
 }
 
+test.each([4, 10, 18])('city %i: the engine never waits for somebody who waits for it, and gets its fire out', { timeout: 60_000 }, (seed) => {
+  const game = city(seed, 6);
+  let end = '';
+  game.hooks = { ...game.hooks, doused: (_f, who) => void (end = who) };
+  const o = game.world.spawn(ARCH.factory, game.hole.x + 30, game.hole.z + 6, 0, 1, 1, 1, 0xffffff, State.Still);
+  game.services.collapse(o);
+  game.world.destroy(o);
+  let still = 0;
+  let longest = 0;
+  for (let t = 0; t < 70 && !end; t += DT) {
+    game.attention = 0;
+    game.update(DT, 0, 0);
+    const job = game.services.jobs.find((j) => j.what === 'engine');
+    still = job && !job.duty.there && job.car.v < 0.3 ? still + DT : 0;
+    longest = Math.max(longest, still);
+  }
+  expect(end).toBe('engine');
+  expect(longest).toBeLessThan(10);
+});
+
 test('a fire is put out although the hole blocks the road', { timeout: 120_000 }, () => {
   // In all of these the engine once stood in front of the hole until the fire was out by itself.
-  // Over many cities about one in eighteen still comes too late, because of a queue at a junction.
   const cases: [seed: number, r: number][] = [[3, 3.8], [6, 3.8], [10, 3.8], [12, 3.8], [13, 3.8], [16, 3.8], [17, 3.8], [2, 7], [7, 7], [14, 7], [15, 7]];
   const by: string[] = [];
   for (const [seed, r] of cases) {
@@ -226,7 +245,7 @@ test('a fire is put out although the hole blocks the road', { timeout: 120_000 }
     for (let t = 0; t < 70 && !done; t += DT) game.update(DT, 0, 0);
     by.push(done);
   }
-  expect(by.filter((who) => who === 'engine').length, by.join(' ')).toBeGreaterThanOrEqual(by.length - 2);
+  expect(by.filter((who) => who === 'engine').length, by.join(' ')).toBeGreaterThanOrEqual(by.length - 1);
   expect(by.length).toBeGreaterThanOrEqual(8);
 });
 
