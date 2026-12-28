@@ -54,14 +54,10 @@ const FAN = [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.8, -1.8, 2.6] as const;
 const PACE = 7.5;
 /** Seconds that it looks for a place in the picture. */
 const SHY = 9;
-/** In a calm mode it comes later and less often, warns for longer and holds for less. */
-const CALM = { from: 3, rest: 2, mark: 1.5, tape: 0.45 } as const;
-const PLAIN = { from: FROM, rest: 1, mark: 1, tape: 1 } as const;
 
 export class Field {
   readonly rover = { active: false, obj: null as Obj | null, yaw: 0, v: 0, stock: 0, leaving: false };
   readonly ring = { phase: 'none' as 'none' | 'mark' | 'shoot' | 'taped', x: 0, z: 0, r: 1, t: 0, stakes: [] as Stake[], tear: 0 };
-  private readonly way: typeof CALM | typeof PLAIN;
   private outside = 0;
   private rest = 8;
   private reload = 0;
@@ -80,10 +76,7 @@ export class Field {
     private readonly hooks: FieldHooks,
     /** Pushes something out of the way. */
     private readonly shove: (o: Obj, vx: number, vz: number) => void,
-    calm = false,
-  ) {
-    this.way = calm ? CALM : PLAIN;
-  }
+  ) {}
 
   /** Is the hole behind the tape? */
   get taped(): boolean {
@@ -98,7 +91,7 @@ export class Field {
     this.rest = Math.max(0, this.rest - dt);
     const { rover } = this;
     if (!rover.active) {
-      if (!quiet && attention >= this.way.from && this.outside > NOTICE && this.rest <= 0 && h.r >= 1.3) this.arrive(h, range);
+      if (!quiet && attention >= FROM && this.outside > NOTICE && this.rest <= 0 && h.r >= 1.3) this.arrive(h, range);
     } else {
       if (quiet || attention < UNTIL || this.outside <= 0) rover.leaving = true;
       this.drive(dt, h, busy, range);
@@ -110,7 +103,7 @@ export class Field {
   release(eaten: boolean): void {
     this.rover.active = false;
     this.rover.obj = null;
-    this.rest = (eaten ? REST * 1.6 : REST) * this.way.rest;
+    this.rest = eaten ? REST * 1.6 : REST;
     if (this.ring.phase === 'mark') this.ring.phase = 'none';
   }
 
@@ -193,7 +186,7 @@ export class Field {
       const whole = ring.stakes.every((s) => s.obj !== null && s.obj.state === State.Still);
       const inside = Math.hypot(h.x - ring.x, h.z - ring.z) < ring.r * 0.8;
       ring.phase = whole && inside ? 'taped' : 'none';
-      ring.t = TAPE * this.way.tape;
+      ring.t = TAPE;
       ring.tear = 0;
       if (ring.phase === 'taped') this.hooks.field('taped', ring.x, ring.z);
       else if (rover.active && rover.stock <= 0 && !rover.leaving) this.pack();
@@ -337,7 +330,7 @@ export class Field {
     this.reload -= dt;
     if (wait || !shown || this.reload > 0 || d > far + 4 || d < h.r + 4 || rover.stock <= 0 || this.outside < 2) return;
     ring.phase = 'mark';
-    ring.t = MARK_TIME * this.way.mark;
+    ring.t = MARK_TIME;
     // Where the hole is going to be, if nobody warns it.
     ring.x = h.x + h.vx * 0.7;
     ring.z = h.z + h.vz * 0.7;
