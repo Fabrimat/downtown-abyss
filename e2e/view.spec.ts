@@ -56,6 +56,7 @@ const SHOTS: Shot[] = [
   { name: 'large-street', at: [85, 73], size: WIDE, zoom: 1.15, mass: 5000 },
   { name: 'beside', at: [25, 42], size: WIDE, zoom: 1.15, mass: 5000 },
   { name: 'quay', seed: 7, at: [-1127, -469], size: WIDE, zoom: 1.15, mass: 2500 },
+  { name: 'bridge', seed: 7, at: [3311, -445], size: WIDE, zoom: 1.15, mass: 300, clock: 110 },
   { name: 'snow', seed: 7, at: [-196, -588], size: WIDE, zoom: 1.15, mass: 500, season: 'winter', level: 'ultra', clock: 30 },
 ];
 

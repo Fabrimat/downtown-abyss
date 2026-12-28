@@ -7,10 +7,10 @@
 type Corner = readonly number[];
 
 /** Kits from this number on are parts that move, see rides.ts. */
-export const MOVES = 8;
+export const RIDES = 8;
 
 /** May one part hide what another one stands on? Not what others have to do without, and not what moves away. */
-const together = (a: number, b: number): boolean => a === b || (a === 0 && b < MOVES);
+const together = (a: number, b: number): boolean => a === b || (a === 0 && b < RIDES);
 
 /** What a shape stands on: flat, convex, with its corners in the order in which they are seen from below. */
 export interface Foot {
@@ -21,6 +21,8 @@ export interface Foot {
   tint: number;
   /** How much of the model was there when the shape was complete. */
   after: number;
+  /** The moving part it belongs to, see MOVES in models/parts.ts: a part that drives away hides nothing of the others. */
+  part: number;
 }
 
 /** Hides what ends inside or on top of it. Half its width and depth are given for its foot and for its top. */
@@ -32,6 +34,8 @@ export interface Solid {
   y1: number;
   low: readonly [number, number];
   high: readonly [number, number];
+  /** The moving part of its foot and of its top. A shape between two parts stretches, and hides nothing. */
+  parts: readonly [number, number];
 }
 
 /** Nobody looks through a gap as narrow as this. */
@@ -47,6 +51,7 @@ function size({ ring }: Foot): number {
 
 function hides(s: Solid, f: Foot): boolean {
   const y = height(f);
+  if (s.parts[0] !== f.part || s.parts[1] !== f.part) return false;
   if (!together(s.kit, f.kit)) return false;
   if (s.y0 > y - TINY || y > s.y1 + SLIT) return false;
   const t = Math.min(1, (y - s.y0) / Math.max(TINY, s.y1 - s.y0));
@@ -58,7 +63,7 @@ function hides(s: Solid, f: Foot): boolean {
 /** Do all corners of `b` lie inside of `a`, in the same plane? */
 function covers(a: Foot, b: Foot): boolean {
   if (!together(a.kit, b.kit)) return false;
-  if (Math.abs(height(a) - height(b)) > TINY) return false;
+  if (a.part !== b.part || Math.abs(height(a) - height(b)) > TINY) return false;
   return b.ring.every(([x, , z]) =>
     a.ring.every(([ax, , az], k) => {
       const [bx, , bz] = a.ring[(k + 1) % a.ring.length]!;

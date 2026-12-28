@@ -12,6 +12,7 @@ import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
+import { MOVES } from './models/parts';
 import { RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
 
@@ -79,7 +80,7 @@ void layered(float layer){ gl_Position.z -= uStep * layer * gl_Position.w; }
 `;
 
 /** How much of the light at night is left here. */
-const POWER = /* glsl */ `
+export const POWER = /* glsl */ `
 uniform vec4 uDark;
 float power(vec2 p){ return 1. - uDark.w * smoothstep(uDark.z + 4., uDark.z - 4., distance(p, uDark.xy)); }
 `;
@@ -200,8 +201,8 @@ float floated = 0.;
 export function cityShadowMaterial(): MeshDepthMaterial {
   const m = new MeshDepthMaterial();
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, climate, rideUniforms, { uHole: shared.uHole, uPool: shared.uPool, uReach: shared.uReach, uLevels: shared.uLevels });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${TIDE}\n${SNOW_AT}\n${SHAPE_HEAD}\n${RIDE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
+    Object.assign(s.uniforms, climate, rideUniforms, { uHole: shared.uHole, uTime: shared.uTime, uPool: shared.uPool, uReach: shared.uReach, uLevels: shared.uLevels });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${TIDE}\n${SNOW_AT}\n${SHAPE_HEAD}\n${RIDE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\n${LEAF_HEAD}`).replace('#include <map_fragment>', 'if (leafGone()) discard;');
   };
   m.customProgramCacheKey = () => 'city-shadow';
@@ -284,7 +285,7 @@ export function cityMaterial(): MeshLambertMaterial {
     m,
     'city',
     /* glsl */ `
-attribute vec2 aFx;
+attribute vec4 aFx; // tint, glow, moving part and shoulder
 attribute vec4 aSee; // see veil.ts, in steps of 0.1 m; the last one is how much snow it takes
 ${INSTANCE_LAND}
 uniform float uLift;
@@ -337,6 +338,10 @@ flat varying float vUpright;
   // Horizontal metres along the wall, height in metres, and whether this is a wall at all.
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
   vGlow = mod(aFx.y + .5, 8.) - .5;
+  #ifdef USE_INSTANCING
+    // The outside of a folded wing is the upper side of an open one.
+    if (int(aFx.z + .5) == ${MOVES.wing}) vNormal = normalize(mix(vNormal, sign(normal.x * position.x) * (viewMatrix * vec4(0., 1., 0., 0.)).xyz, wingsNow().x));
+  #endif
   #ifdef USE_INSTANCING_COLOR
     // Nobody is in it, so its lamps are off.
     if (instanceColor.b > 1.5 && vGlow > 2.5 && vGlow < 4.5) vGlow = 0.;
@@ -356,7 +361,7 @@ vSeed = 0.;
   #ifdef USE_INSTANCING_COLOR
     // Above 2 the red also carries the number of a kit, and the blue says that the lamps are off.
     tint = vec3(mod(instanceColor.r, 2.), instanceColor.g, mod(instanceColor.b, 2.));
-    vSeed = fract(dot(tint, vec3(7.31, 3.17, 5.73)) + length(instanceMatrix[0].xyz) * 13.7);
+    vSeed = fract(dot(tint, vec3(7.31, 3.17, 5.73)) + madeSize().x * 13.7);
   #endif
   int part = int(aFx.x + .5);
   if (part > 1) {
@@ -873,6 +878,9 @@ vec3 glowOut = vec3(0.);
  */
 export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12 } as const;
 
+/** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
+export const DECK = { none: 0, edge: 1, whole: 2 } as const;
+
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     uniforms: { ...shared },
@@ -894,6 +902,7 @@ varying float vMargin;
 varying vec4 vTint;
 varying vec2 vW;
 varying float vClear;
+varying float vShelf;
 flat varying float vKind;
 uniform vec4 uHole;
 uniform vec4 uAir;
@@ -907,6 +916,14 @@ void main(){
   vP = position.xz * (vHalf + vMargin);
   vW = aPlace.xy + vec2(vP.x * aShape.y + vP.y * aShape.x, -vP.x * aShape.x + vP.y * aShape.y);
   float y = surface(vW);
+  vShelf = 0.;
+  // Under a quay or a bridge is only the bed of the water. The third colour of these kinds says whether there is one, see DECK.
+  if (aTint.z > .5 && (vKind < 2.5 || vKind == 7. || vKind == 12.)) {
+    float bed = land(vW);
+    y = max(bed, 0.);
+    // How deep the bed is tells where the quay ends.
+    if (aTint.z < 1.5) vShelf = bed;
+  }
   gl_Position = projectionMatrix * viewMatrix * vec4(vW.x, y + .085, vW.y, 1.);
   layered(${LAYERS.toFixed(1)});
   // Nobody sees a shadow through the haze below a mountain.
@@ -930,6 +947,7 @@ varying float vMargin;
 varying vec4 vTint;
 varying vec2 vW;
 varying float vClear;
+varying float vShelf;
 flat varying float vKind;
 void main(){
   int k = int(vKind + .5);
@@ -1040,7 +1058,7 @@ void main(){
     float m = wedge * smoothstep(.55, .7, fract(d * 7. + uTime * 2.6)) * vTint.a * (.35 + .5 * d);
     o = vec4(vec3(1., .97, .86) * m, m);
   }
-  if (k != 4 && k != 5) o *= vClear;
+  if (k != 4 && k != 5) o *= vClear * smoothstep(-3.4, -1.9, vShelf);
   if (o.a + o.r + o.g + o.b < .004) discard;
   gl_FragColor = o;
 }`,
