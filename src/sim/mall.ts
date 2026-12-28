@@ -7,7 +7,7 @@
  * As at the other places nothing has to be kept: everything follows from what is missing in the city. The sale and the
  * sprinklers end with the run.
  */
-import { ARCH, type ArchKey } from './archetypes';
+import type { ArchKey } from './archetypes';
 import type { People } from './people';
 import { BOARD, BROAD, EAVES, FIELD, FIELDS, HALL, POST, POSTS, SHELL, SHOPS, type Mall } from './plan/mall';
 import { localOf, siteOf } from './plan/site';
@@ -256,5 +256,3 @@ export class Shopping {
 
 /** So many shops there are. */
 export const COUNT = SHOPS.length;
-/** Everything that the building itself is made of. */
-export const BUILT = [...SHOPS.map(([key]) => ARCH[key]), ...SHELL.map(([key]) => ARCH[key])];

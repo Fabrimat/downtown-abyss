@@ -7,7 +7,7 @@ import { paint, parked } from '../fleet';
 import { Act } from '../folk';
 import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
-import { BACK, BOARD, BROAD, DEEP, EAVES, FIELD, FIELDS, FOUNTAIN, GATE, HALF, HALL, LANES, POST, POSTS, REACH, SHELL, SHOP, SHOPS, WAY, YARD, type Mall } from './mall';
+import { BACK, BOARD, BROAD, DEEP, EAVES, FIELD, FIELDS, FOUNTAIN, HALF, HALL, LANES, POST, POSTS, REACH, SHELL, SHOP, SHOPS, WAY, YARD, type Mall } from './mall';
 import { Plot } from './plot';
 import { siteOf, yawAt } from './site';
 

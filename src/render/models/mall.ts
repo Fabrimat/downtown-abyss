@@ -132,8 +132,7 @@ export const MALL: Record<Key, (g: Geo) => void> = {
   },
   glasspost: (g) => {
     g.box(0, 0, 0, 0.6, 0.4, 0.6, DARK).box(0, 0.4, 0, 0.34, 5.6, 0.34, WHITE);
-    for (const s of [-1, 1]) g.limb(0, 5, 0, s * 1.2, 7.1, 0, 0.1, WHITE, 0.1);
-    g.box(0, 6, 0, 0.26, 1.1, 0.26, WHITE);
+    g.box(0, 6, 0, 0.26, 0.9, 0.26, STEEL).box(0, 6.9, 0, 0.58, 0.26, 0.58, WHITE);
   },
   // Three bowls, and water that always runs.
   mallfountain: (g) => {
