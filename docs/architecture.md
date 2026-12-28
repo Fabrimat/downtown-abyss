@@ -105,7 +105,7 @@ Buses drive closed lines that the plan lays along larger roads (`plan/buses.ts`)
 
 There is no physics check of everything against everything. Each way in which two things can end up in one place has its own answer:
 
-- **Placing.** `plan/asunder.ts` goes over a finished chunk and moves trees, tables and street furniture out of walls and out of each other, to the closest free place, or turns them. It never leaves anything out and never changes the order, because the number of a thing in its chunk is how a saved city remembers that it was eaten. For the same reason a thing stays in the chunk that it was planned in.
+- **Placing.** `plan/asunder.ts` goes over a finished chunk and moves trees, tables and street furniture out of walls and out of each other, to the closest free place. It never leaves anything out and never changes the order, because the number of a thing in its chunk is how a saved city remembers that it was eaten. For the same reason a thing stays in the chunk that it was planned in.
 - **Walls.** `solids.ts` is a grid of everything that stands still. The world writes things down as they come and crosses them out as they go. Every cell knows all that is within 1.5 m of it, so one lookup answers what is in the way at a place. People keep the few walls next to them for some steps, go round them on one side and try the other one after a while.
 - **Appearing.** Whoever appears, gets off or lands after a fall takes the closest free place (`Solids.free`), or waits for the next try.
 - **Letting go.** What the hole pulls may pass through anything. As soon as the hole cannot have it any more, walls hold it and push it out. What has come to rest in a wall slides out of it (`World.ease`).
