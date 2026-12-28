@@ -821,6 +821,7 @@ export class People {
     w.halt = null;
     w.deck = null;
     w.under = null;
+    w.seat = null;
     w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.alit = 0;
     w.goalX = w.goalZ = NaN;
     w.base = 0;
