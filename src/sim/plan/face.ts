@@ -8,6 +8,7 @@ import { dams } from './dam';
 import { M, RAIL_OFF, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { fairs } from './funfair';
+import { pads } from './launch';
 import { Net, ROADS, ringLength, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { assign } from './places';
 import { CURVE, onward } from './rails';
@@ -16,7 +17,7 @@ import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -97,9 +98,10 @@ const PATTERN: Record<Area, Pattern | null> = {
   walled: null,
   alpine: null,
   yule: null,
-  // And of these, see dam.ts and funfair.ts.
+  // And of these, see dam.ts, funfair.ts and launch.ts.
   dam: null,
   funfair: null,
+  launch: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
@@ -213,6 +215,8 @@ export class FaceBuilder {
       const taken = new Set(this.net.blocks.filter((b) => b === this.room?.block || b === dam || this.docks.has(b.id)));
       const fair = yield* fairs(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (fair) taken.add(fair);
+      const pad = yield* pads(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (pad) taken.add(pad);
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken);

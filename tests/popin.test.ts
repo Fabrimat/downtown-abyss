@@ -101,6 +101,14 @@ const PLACES: readonly (readonly [seed: number, place: string, x: number | undef
 /** What hangs between the masts of the trams, in its three shapes. */
 const WIRES: ReadonlySet<string> = new Set(['tramwire', 'wirehang', 'wireflat']);
 
+/** What turns into another shape of itself where it is, and how far its middle moves by that. */
+const TURNS: Readonly<Record<string, readonly [into: string, by: number]>> = {
+  ferriswheel: ['loosewheel', 1],
+  loosewheel: ['wheelwreck', 12],
+  rocket: ['fallenrocket', 14],
+  stagedrop: ['rocketstage', 0.5],
+};
+
 describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
   // Slow phones take longer steps.
   const DT = seed % 2 ? 1 / 30 : 1 / 60;
@@ -205,6 +213,15 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         for (const o of added) {
           if (!WIRES.has(o.arch.key)) continue;
           const k = removed.findIndex((q) => WIRES.has(q.kind) && Math.hypot(q.x - o.x, q.z - o.z) < o.reach && (o.arch.key === 'wirehang' || q.y < -4));
+          if (k < 0) continue;
+          added.delete(o);
+          removed.splice(k, 1);
+        }
+        for (const o of added) {
+          const k = removed.findIndex((q) => {
+            const into = q.kind === o.arch.key ? [q.kind, 0.5] as const : TURNS[q.kind];
+            return TURNS[q.kind] && into && into[0] === o.arch.key && Math.hypot(q.x - o.x, q.z - o.z) <= into[1];
+          });
           if (k < 0) continue;
           added.delete(o);
           removed.splice(k, 1);

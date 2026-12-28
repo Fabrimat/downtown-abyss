@@ -86,7 +86,9 @@ The second is the amusement park. `plan/funfair.ts` looks for a block at the edg
 
 The rides turn in the vertex shader (`render/rides.ts`). A model marks which of its parts move with `moving(part, draw)`, the number travels in the upper bits of the byte that says how much a corner glows, and one uniform tells how far each part has turned. So a ride costs nothing more than any other thing, and it falls into the hole like one. Only the cars of the coaster are moved by the simulation.
 
-The plan chooses both places while a region is being made, when a crossing at its edge may still grow because the region behind it is not there yet. `always` in `drives.ts` keeps their ways in so far from such crossings that the choice does not depend on which region came first (`tests/order.test.ts`).
+The third is the launch site, `plan/launch.ts` and `launchyard.ts`, out in the open country (`Block.pad`). `Launch` in `sim/launch.ts` runs the countdown once the button or both arms of the tower are gone. Where the hole is when it ends decides what happens: right below the rocket the engines blow the hole away, close by the rocket falls over and slides along the broad way that the plan keeps free, and from further away it flies and drops three stages near the hole. The rocket leaves the city when it starts, so a run that is put away does not get a second one. The camera takes a step back as long as there is something to see (`Launch.show`), but never further than the picture quality allows. `plan/site.ts` has what the park and the launch site share: the search for a block, the frame, and what the way in keeps free.
+
+The plan chooses these places while a region is being made, when a crossing at its edge may still grow because the region behind it is not there yet. `always` in `drives.ts` keeps their ways in so far from such crossings that the choice does not depend on which region came first (`tests/order.test.ts`).
 
 ## Harbours and shores
 

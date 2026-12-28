@@ -20,6 +20,7 @@ import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
 import { signOf } from './sim/eateries';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
+import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
@@ -461,6 +462,39 @@ async function boot(): Promise<void> {
       ui.shout(title, t('hud.earned', { note, points }));
       buzz([40, 30, 80]);
     },
+    launch(e, x, z, n) {
+      if (e === 'up' || e === 'thrust') {
+        view.shake(e === 'up' ? 0.6 : 1);
+        view.pulse(x, z, 34, 0xffe2b0, 0.9);
+      }
+      if (e === 'slam') {
+        view.shake(0.8);
+        view.crumble(x, z, 14, 0xcdbb96, 12);
+      }
+      if (mode !== 'play') return;
+      ledger?.launch(e);
+      if (e === 'slam') {
+        sound.play('crash', from(x, z));
+        sound.play('metal-l', from(x, z));
+        return;
+      }
+      if (e === 'tick') {
+        sound.play('click');
+        if (n > 0 && n <= 5) ui.shout(String(n));
+        return;
+      }
+      const [title, note] = news(`launch_${e}`);
+      if (n === 0) {
+        sound.play(e === 'count' ? 'siren' : e === 'stage' ? 'notice' : e === 'scrub' ? 'closed' : 'steam', from(x, z));
+        ui.notice(title, note, e === 'count' ? 'pink' : 'yellow', e === 'count');
+        return;
+      }
+      sound.play(e === 'topple' ? 'strain' : 'rumble', from(x, z));
+      sound.play(e === 'topple' ? 'scream' : 'steam', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz(e === 'thrust' ? [120, 30, 200] : [60, 30, 120]);
+    },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);
       view.splash(x, z, size * 1.4);
@@ -500,7 +534,8 @@ async function boot(): Promise<void> {
   };
 
   /** What the player wants, as far as this device can draw it smoothly. */
-  const distance = (): number => Math.min(save.settings.distance, level().zoom);
+  /** How far out the camera stands: as asked for, and a step further back while a rocket starts. */
+  const distance = (): number => Math.min(game.launch.show && mode === 'play' && !ui.reduced ? ZOOM.max : save.settings.distance, level().zoom);
 
   /** Season of the next run, as chosen on the title screen. */
   const planned = (): Season => {
@@ -1048,6 +1083,7 @@ async function boot(): Promise<void> {
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);
+        game.lens.wish = distance();
         if ((running.since += dt) > KEEPING) keep();
       }
       if (mode === 'title' && game.over) attract();

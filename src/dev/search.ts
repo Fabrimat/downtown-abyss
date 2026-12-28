@@ -83,6 +83,7 @@ const LARGE = {
   mountain: ['Mountain', area('mountain')],
   dam: ['Dam', area('dam')],
   funfair: ['Amusement park', area('funfair')],
+  launch: ['Launch site', area('launch')],
   water: ['Open water', area('water')],
 } satisfies Record<string, [string, Finder]>;
 

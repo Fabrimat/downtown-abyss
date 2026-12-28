@@ -4,7 +4,7 @@
  * meeting of two lines is a node.
  */
 import type { Dam } from './dam';
-import type { Fair } from './funfair';
+import type { Site } from './site';
 import type { Profile } from './profile';
 import type { Layout } from './yards';
 import { along, area2, cross, dist, inside, join, lengthOf, reversed, slice, type Pts } from './shape';
@@ -61,7 +61,9 @@ export interface Block {
   /** The gorge and the wall in it, see dam.ts. */
   dam?: Dam;
   /** The amusement park in it, see funfair.ts. */
-  fair?: Fair;
+  fair?: Site;
+  /** The launch site in it, see launch.ts. */
+  pad?: Site;
 }
 
 export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';

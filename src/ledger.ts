@@ -10,6 +10,7 @@ import type { Game } from './sim/game';
 import type { Service } from './sim/services';
 import type { DamEvent } from './sim/dam';
 import type { FairEvent } from './sim/funfair';
+import type { LaunchEvent } from './sim/launch';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
@@ -164,6 +165,13 @@ export class Ledger {
   fair(e: FairEvent): void {
     if (e === 'loose') this.add('wheels');
     else if (e === 'caught') this.best('caught', 1);
+  }
+
+  launch(e: LaunchEvent): void {
+    // Whichever way it goes up.
+    if (e === 'up' || e === 'thrust') this.add('launches');
+    if (e === 'thrust') this.best('thrust', 1);
+    else if (e === 'topple') this.best('toppled', 1);
   }
 
   doused(by: Service | 'hole' | 'none'): void {

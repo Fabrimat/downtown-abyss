@@ -100,6 +100,9 @@ const EARN: Record<string, (d: Desk) => void> = {
   dam: (d) => times(5, () => d.ledger.dam('break')),
   wheels: (d) => times(5, () => d.ledger.fair('loose')),
   caught: (d) => d.ledger.fair('caught'),
+  launches: (d) => times(5, () => d.ledger.launch('up')),
+  toppled: (d) => d.ledger.launch('topple'),
+  thrust: (d) => d.ledger.launch('thrust'),
   farm: (d) => d.eat('wheat', 100),
   camp: (d) => {
     d.game.time = NIGHT;

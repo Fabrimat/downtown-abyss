@@ -39,6 +39,7 @@ export const DISTRICT_PATH: Record<Area, string> = {
   yule: 'M12 5l4 5h-2l4 5h-2.500l3 4h-13l3-4H6l4-5H8zM12 19v3M12 5V2M10.500 3.500h3',
   dam: 'M3 5h18M6 5v14h12V5M10 5v8M14 5v8M3 9h3M2 22c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
   funfair: 'M12 3a7 7 0 0 1 0 14a7 7 0 0 1 0-14M12 3v14M5 10h14M7 5l10 10M17 5L7 15M12 10l-5 11M12 10l5 11M5 21h14',
+  launch: 'M12 2c3 3 4 6 4 10v4H8v-4c0-4 1-7 4-10M8 12l-3 4v3l3-2M16 12l3 4v3l-3-2M10 19v3M14 19v3M12 7v2',
   water: 'M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
 };
 

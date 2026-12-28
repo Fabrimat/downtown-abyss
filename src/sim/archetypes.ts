@@ -413,12 +413,27 @@ const rows = {
   fusebox: ['street', 1.0, 1.6, 0.7, { need: 0.6, worth: 2 }],
   fairstall: ['street', 4.6, 3.0, 2.4, S],
   balloonstand: ['street', 1.4, 3.7, 1.1, { need: 0.7, worth: 1.5 }],
+  // The launch site. The rocket is another thing once it lies there, and what it drops is one more, with and without a parachute.
+  rocket: ['buildings', 3.9, 24.7, 3.9, { need: 7, solid: true, worth: 2.2 }],
+  fallenrocket: ['street', 3.9, 4.0, 24.7, { need: 5, solid: true, worth: 2 }],
+  stagedrop: ['street', 5.8, 8.9, 5.8, { need: 1.2 }],
+  rocketstage: ['street', 2.7, 3.3, 2.7, { need: 1.2, worth: 3 }],
+  launchtower: ['buildings', 5.0, 26.2, 5.0, { need: 5, solid: true, worth: 1.6 }],
+  launcharm: ['street', 1.9, 1.4, 5.8, { need: 2.6, worth: 1.5 }],
+  fueltank: ['buildings', 6.0, 6.9, 6.0, { need: 3.6, solid: true, worth: 1.4 }],
+  fuelhose: ['street', 1.1, 1.8, 12.0, { need: 0.8, worth: 1.5 }],
+  launchbutton: ['street', 1.3, 1.9, 1.5, { need: 0.7, worth: 3 }],
+  assemblyhall: ['buildings', 18.2, 22.2, 15.9, { solid: true, worth: 1.4 }],
+  rocketcarrier: ['vehicles', 6.6, 3.8, 9.2, { worth: 1.4 }],
+  bunker: ['buildings', 9.0, 5.8, 6.4, { solid: true, worth: 1.3 }],
+  launchboard: ['street', 5.2, 4.6, 0.7, { need: 1.6 }],
+  radardish: ['street', 4.9, 6.7, 4.4, { need: 2.0, worth: 1.3 }],
 } satisfies Record<string, Row>;
 
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'pylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand']);
+const UPRIGHT = new Set<ArchKey>(['trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'pylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */

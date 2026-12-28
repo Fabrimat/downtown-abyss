@@ -182,6 +182,20 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/funfair.test.ts` looks at the parks of many cities and takes them apart in several orders. `npx playwright test --project=shots funfair.spec.ts` takes pictures. In the developer tools there is the place "Amusement park" and the event "Big wheel comes loose".
 
+## The launch site
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE` in `plan/launch.ts` | 0.45 of those that have room for it in the open country, 0.95 on a coast, never two next to each other |
+| Countdown | `COUNT`, `PATIENT` in `sim/launch.ts` | 15 s, and 6 s more in a relaxed run |
+| So close the rocket falls over | `CLOSE` in `sim/launch.ts` | 16 m from the edge of the hole |
+| How far the engines blow the hole | `KICK`, `FLIGHT`, `DRAG` in `sim/launch.ts` | 40 m/s for 1.7 s, slower and slower |
+| How far the fallen rocket slides | `SLIDE` in `plan/launch.ts` | 21 m |
+| What comes back, and when | `PIECES`, `RETURN` in `sim/launch.ts` | 3 pieces, sized so that the hole can take them |
+| Points | `launched` in `game.ts` | more for each level of the hole |
+
+`tests/launch.test.ts` looks at the sites of several cities and ends the countdown in every way. `npx playwright test --project=shots launch.spec.ts` takes pictures. In the developer tools there is the place "Launch site" and the event "Countdown".
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.

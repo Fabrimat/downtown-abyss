@@ -11,6 +11,7 @@ import { CYCLES } from './models/cycles';
 import { DAM } from './models/dam';
 import { FOOD } from './models/food';
 import { FUNFAIR } from './models/funfair';
+import { LAUNCH } from './models/launch';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
@@ -384,6 +385,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...CIVIC,
   ...DAM,
   ...FUNFAIR,
+  ...LAUNCH,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {

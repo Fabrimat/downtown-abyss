@@ -40,6 +40,8 @@ import type { Tile } from '../sim/plan/chunk';
 import { signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
+import { HOSES, ROCKET, TANKS } from '../sim/plan/launch';
+import { siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
@@ -529,6 +531,36 @@ export class View {
     this.puffMesh.instanceColor!.needsUpdate = true;
   }
 
+  /** What comes out of a rocket: cold steam as long as it waits, fire once it does not. */
+  private rocket(g: Game, dt: number): void {
+    const { launch } = g;
+    const q = g.world.pad;
+    const { phase, ship } = launch;
+    if (!q || phase === 'none' || phase === 'done') return;
+    const [px, pz] = siteOf(q, ...ROCKET);
+    if ((this.plume -= dt) > 0 || Math.hypot(px - g.hole.x, pz - g.hole.z) > 170 + g.hole.r * 8) return;
+    const calm = phase === 'ready' || phase === 'count';
+    this.plume = (calm ? (phase === 'count' ? 0.09 : 0.3) : this.reducedMotion ? 0.08 : 0.025) / Math.max(0.3, this.quality.effects);
+    const a = Math.random() * TAU;
+    const [c, s] = [Math.cos(a), Math.sin(a)];
+    if (calm) {
+      // Without fuel there is nothing that could get cold.
+      if (launch.fuel > 0) this.puff(px + c * 1.6, 1 + Math.random() * 7, pz + s * 1.6, 0.5 + Math.random() * 0.4, 0xf6fbff, c * 1.4, -0.5, s * 1.4, 1.1);
+      const [tx, tz] = siteOf(q, ...TANKS[0]);
+      if (launch.fuel < HOSES.length && Math.random() < 0.7) this.puff(tx, 1.2, tz, 0.4 + Math.random() * 0.4, 0xdff4fa, c * 2.4, 1.2, s * 2.4, 1);
+      return;
+    }
+    if (!ship) return;
+    if (phase === 'topple' || phase === 'slide') {
+      if (phase === 'slide' && launch.v < 1) return;
+      return this.puff(ship.x + c * 3, 0.5, ship.z + s * 3, 0.8 + Math.random(), Math.random() < 0.3 ? 0xffb347 : 0xd9ccb0, c * 3, 1.5 + Math.random() * 2, s * 3, 0.9);
+    }
+    const y = Math.max(0.2, ship.y);
+    // The flame below the engines, and the cloud that it blows across the ground.
+    this.puff(ship.x + c * 0.6, y - 0.4, ship.z + s * 0.6, 0.9 + Math.random() * 0.8, Math.random() < 0.5 ? 0xffd25e : 0xf0803c, c * 1.2, -9 - Math.random() * 5, s * 1.2, 0.45);
+    if (y < 34) this.puff(px + c * 2.5, 0.7, pz + s * 2.5, 1.5 + Math.random() * 1.6, Math.random() < 0.75 ? 0xf4efe4 : 0xffcf8a, c * (9 + Math.random() * 7), 1 + Math.random() * 2, s * (9 + Math.random() * 7), 1.6);
+  }
+
   /** Everybody lets go of the balloons at once. */
   balloons(x: number, z: number): void {
     const n = Math.round(46 * this.quality.effects);
@@ -996,6 +1028,7 @@ export class View {
     const { funfair } = g;
     rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
     rideUniforms.uRoll.value = funfair.roll;
+    this.rocket(g, dt);
     this.fires(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
@@ -1140,6 +1173,8 @@ export class View {
 
   /** Seconds until the next drop of spray. */
   private spray = 0;
+  /** The same for a rocket. */
+  private plume = 0;
 
   /** What leaks from a weak dam, and what runs out of a broken one. */
   private dam(g: Game, dt: number): void {
