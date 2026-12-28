@@ -502,7 +502,8 @@ export class Zoo {
       return;
     }
     // Nothing of it, for somebody has pushed them into another enclosure or onto another path. From there it is another way.
-    const fresh = w.keeper ? [] : this.again(o);
+    // Now and then they try something else, in case that one does not work either.
+    const fresh = w.keeper || rng.chance(0.3) ? [] : this.again(o);
     if (fresh.length > 0 && this.sees(o, fresh[0]!)) {
       way.splice(0, way.length, ...fresh);
       return;
@@ -524,7 +525,7 @@ export class Zoo {
     if (Math.abs(a) > EDGE || b < FRONT || b > REAR) return [];
     const holes = WALL.filter((w) => this.piece(q, w.key, w) === null);
     const k = PENS.findIndex((p) => a > p.a0 && a < p.a1 && b > p.b0 && b < p.b1);
-    if (k < 0) return wayOut({ a, b, fa: 0, fb: 0 }, holes).slice(1).map(([u, v]) => siteOf(q, u, v));
+    if (k < 0) return wayOut({ a, b, fa: 0, fb: 0 }, holes).map(([u, v]) => siteOf(q, u, v));
     const gaps = this.fences[k]!.filter((s) => this.piece(q, 'zoofence', s) === null);
     if (gaps.length === 0) return [];
     const gap = gaps.reduce((s, t) => (Math.hypot(t.a - a, t.b - b) < Math.hypot(s.a - a, s.b - b) ? t : s));

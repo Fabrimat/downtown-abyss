@@ -155,7 +155,8 @@ function past({ a, b, fa, fb }: Spot): [Place, Place[]] {
  * wall if that is closer to them. An enclosure has a path on every side, so whichever piece is missing there is a way.
  */
 export function wayOut(gap: Spot, holes: readonly Spot[] = []): Place[] {
-  const first: Place = [gap.a + gap.fa * 2, gap.b + gap.fb * 2];
+  // Between the outermost paths and the wall there is no other one: from there it begins on the path.
+  const first: Place = [clamp(gap.a + gap.fa * 2, -AROUND, AROUND), clamp(gap.b + gap.fb * 2, INSIDE, BEHIND)];
   const from: Place = gap.fa !== 0 ? [nearest(UPS, first[0]), first[1]] : [first[0], nearest(ACROSSES, first[1])];
   let best: Place[] = [];
   let least = Infinity;

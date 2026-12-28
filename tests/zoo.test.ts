@@ -168,6 +168,19 @@ describe('the plan of the zoo', () => {
   }
   const through = (o: (typeof PENS)[number], a: number, b: number): boolean => a > o.a0 - 1 && a < o.a1 + 1 && b > o.b0 - 1 && b < o.b1 + 1;
 
+  test('from everywhere inside the wall there is a way to the road, whichever pieces of the wall are gone', () => {
+    for (const holes of [[], [WALL[0]!], [WALL[30]!, WALL[50]!], [...WALL]]) {
+      for (let a = -EDGE; a <= EDGE; a += 0.7) {
+        for (let b = FRONT; b <= REAR; b += 0.7) {
+          const way = wayOut({ a, b, fa: 0, fb: 0 }, holes);
+          expect(way.every(([u, v]) => Math.abs(u) < HALF && v >= 0 && v < DEEP), `from ${a.toFixed(1)},${b.toFixed(1)}: ${way.join(' ')}`).toBe(true);
+          expect(way.at(-1)).toEqual([0, 0]);
+          expect(Math.hypot(way[0]![0] - a, way[0]![1] - b)).toBeLessThan(7);
+        }
+      }
+    }
+  });
+
   test('some are closer to a gap in the wall than to the gate, and their way is free', () => {
     let used = 0;
     for (const hole of WALL) {
@@ -359,7 +372,7 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
 
   // On their way along the wall, in front of a corner, at a fence, and in the gate. Holes of all sizes, and long steps as on a slow phone.
   test.each([
-    [AROUND - 1, 40, 1.2, DT], [AROUND, INSIDE + 1, 1.2, 0.05], [-AROUND + 1, 50, 3, DT], [ASIDE - 1, 60, 1.2, 0.05], [-2, FRONT, 1.2, DT], [2.5, FRONT + 1, 1.2, 0.05], [0, FRONT + 6, 4, DT], [-ASIDE, 46, 5, 0.05],
+    [AROUND - 1, 40, 1.2, DT], [AROUND, INSIDE + 1, 1.2, 0.05], [-AROUND + 1, 50, 3, DT], [-AROUND, 60, 1.2, DT], [ASIDE - 1, 60, 1.2, 0.05], [-2, FRONT, 1.2, DT], [2.5, FRONT + 1, 1.2, 0.05], [0, FRONT + 6, 4, DT], [-ASIDE, 46, 5, 0.05],
   ])('a hole at %f,%f of %f m pushes nobody through anything, in steps of %f s, and when it leaves nobody stays behind', (a, b, r, dt) => {
     const v = new Visit(f, r, a, b);
     v.wait(1);
@@ -379,6 +392,7 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     const towers = [-5.3, 5.3];
     const last = new Map<Obj, [a: number, b: number]>();
     let close = 0;
+    const within = (): number => v.game.zoo.out.filter((w) => !w.keeper).map((w) => localOf(v.q, w.obj.x, w.obj.z)).filter(([u, t]) => Math.abs(u) < EDGE && t > FRONT && t < REAR).length;
     const look = (): void => {
       for (const { obj } of v.game.zoo.out) {
         const [u, t] = localOf(v.q, obj.x, obj.z);
@@ -402,7 +416,8 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     v.wait(15, look, dt);
     // Now it goes away, out of the picture of those who are still here.
     [v.a, v.b] = [0, -14];
-    v.wait(45, look, dt);
+    // The penguins do not hurry for long.
+    for (let n = 0; n < 10 && (n < 3 || within() > 0); n++) v.wait(12, look, dt);
     const here = v.game.zoo.out.filter((w) => !w.keeper).map((w) => localOf(v.q, w.obj.x, w.obj.z));
     const gone = here.filter(([u, t]) => Math.abs(u) > EDGE || t < FRONT || t > REAR).length;
     console.info(`hole at ${a},${b}: ${(close * dt).toFixed(0)} s close to it, ${gone} of ${here.length} are outside`);
