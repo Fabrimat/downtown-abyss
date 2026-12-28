@@ -225,11 +225,16 @@ function beside(l: Lot, d: Drive, n: number): boolean {
     const [x, z] = at(wide / 2 - REAR, deep / 2);
     if (!l.fits(x, z, ux, uz, wide / 2, deep / 2, 0)) continue;
     const pad = (u0: number, u1: number, v0: number, v1: number, colour: number): void => void l.pads.push({ layer: 2, pts: [...at(u0, v0), ...at(u1, v0), ...at(u1, v1), ...at(u0, v1)], surface: SURFACE.asphalt, colour });
-    pad(-REAR, wide - REAR, 0, deep, ASPHALT);
+    // The lines lie between the asphalt, not on it: two surfaces on one layer would flicker.
+    pad(-REAR, FRONT, 0, deep, ASPHALT);
+    let from = 0;
     for (let k = 0; k <= n; k++) {
       const v = BEFORE + DOCKS.step * (k - 0.5);
+      pad(FRONT, FRONT + DOCKS.long, from, v - 0.08, ASPHALT);
       pad(FRONT, FRONT + DOCKS.long, v - 0.08, v + 0.08, PAINT);
+      from = v + 0.08;
     }
+    pad(FRONT, FRONT + DOCKS.long, from, deep, ASPHALT);
     // One of them stays free, and one is always occupied.
     const full = new Set([rng.int(n)]);
     if (n > 2 && rng.chance(0.55)) full.add(rng.int(n));

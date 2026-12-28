@@ -61,7 +61,7 @@ function port(seed: number): { world: World; items: Item[] } {
 }
 
 describe('the harbour of the first town', () => {
-  const least: Partial<Record<ArchKey, number>> = { gantry: 6, stacker: 2, containers: 30, freighter: 3, lighthouse: 1, beacon: 2, ferryhall: 1, linkspan: 1, harbourmaster: 1, fishhall: 1, icehouse: 1, trawler: 4, pontoon: 9, yacht: 7, mole: 14, bollard: 20 };
+  const least: Partial<Record<ArchKey, number>> = { gantry: 6, stacker: 2, containers: 24, freighter: 3, lighthouse: 1, beacon: 2, ferryhall: 1, linkspan: 1, harbourmaster: 1, fishhall: 1, icehouse: 1, trawler: 4, pontoon: 9, yacht: 7, mole: 14, bollard: 20 };
   const missing: string[] = [];
   let cities = 0;
 

@@ -356,7 +356,7 @@ const PAIRS = 0.28;
 const NERVE = 1.2;
 const BRINK = 4;
 const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
-/** Share of the others who are lorries on the roads next to a yard with docks, and how much more lorries like a road that has one. */
+/** Share of the others who are lorries on the roads of a harbour, and how much more lorries like a road that has one. */
 const FREIGHT = 0.25;
 const DELIVERY = 1.5;
 
@@ -600,23 +600,16 @@ export class Traffic {
     return c;
   }
 
+  /** Is one of the blocks beside this road a part of a harbour? Asks nothing that would have to be planned first. */
+  private delivers(line: Line): boolean {
+    const { plan } = this.world.cutter;
+    return [line.right, line.left].some((b) => b !== null && plan.areaOf(b) === 'harbour');
+  }
+
   /** Is there a yard with docks on this road, on the right of whoever drives in this direction? */
   private docks(line: Line, dir: number): boolean {
     const { cutter } = this.world;
-    return cutter.drives(line).some((d) => d.side === dir && cutter.yard(d)?.stands[0]?.kind === 'dock');
-  }
-
-  /** What `delivers` found, by the number of the road. The plan never changes. */
-  private readonly freight = new Map<number, boolean>();
-
-  /** The same for this road and all that meet it, in any direction. */
-  private delivers(line: Line): boolean {
-    let known = this.freight.get(line.id);
-    if (known === undefined) {
-      const near = [line, ...[line.a, line.b].flatMap((n) => this.world.cutter.junction(n).arms.map((a) => a.line))];
-      this.freight.set(line.id, (known = near.some((l) => this.docks(l, 1) || this.docks(l, -1))));
-    }
-    return known;
+    return this.delivers(line) && cutter.drives(line).some((d) => d.side === dir && cutter.yard(d)?.stands[0]?.kind === 'dock');
   }
 
   /** A place in the traffic for somebody new, who drives and has nothing special to do. */
