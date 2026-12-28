@@ -1535,7 +1535,13 @@ export class People {
     }
     if (w.mode === 'down') {
       w.timer -= dt;
-      if (w.timer > 0) return;
+      // On a lake the ice may melt below them.
+      const wet = this.wet(o.x, o.z);
+      if (w.timer > 0 && !wet) return;
+      if (wet) {
+        o.lean = 0;
+        return this.swimming.enter(w);
+      }
       // Up again, and more careful from now on.
       w.heedless = false;
       w.mode = 'fallen';

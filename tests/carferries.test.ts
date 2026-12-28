@@ -587,6 +587,8 @@ test('without its link span the berth is closed, and a run that comes back remem
   // Old runs do not know about ferries, broken ones are not read at all.
   expect(parseFrozen({ ...kept, ferries: undefined }, 7)).not.toBeNull();
   expect(parseFrozen({ ...kept, ferries: { berths: ['x'], ships: [] } }, 7)).toBeNull();
+  expect(parseFrozen({ ...kept, ferries: { berths: [], ships: [], late: [[3, 41.5]] } }, 7)?.ferries?.late).toEqual([[3, 41.5]]);
+  for (const late of [[3], [[3]], [[3, 'x']], [[0.5, 4]], 'x']) expect(parseFrozen({ ...kept, ferries: { berths: [], ships: [], late } }, 7)).toBeNull();
 });
 
 test('a hole that is large enough takes the ship, and the route is closed', { timeout: 120_000 }, () => {

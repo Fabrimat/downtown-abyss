@@ -137,10 +137,11 @@ const LARGE: ReadonlySet<string> = new Set(['seed', 'score', 'time', 'mass']);
 const SIGNED: ReadonlySet<string> = new Set(['seed', 'year', 'x', 'z', 'startX', 'startZ']);
 const FLAGS = ['relaxed', 'cards', 'siege', 'pure', 'gifted'] as const;
 
-/** Two short lists of numbers: nobody eats a thousand ferries. */
+/** Two short lists of numbers, nobody eats a thousand ferries, and maybe one of those that are late. */
 function sunk(v: unknown): boolean {
   if (typeof v !== 'object' || v === null) return false;
-  const { berths, ships } = v as Record<string, unknown>;
+  const { berths, ships, late } = v as Record<string, unknown>;
+  if (late !== undefined && !(Array.isArray(late) && late.length <= 1000 && late.every((l) => Array.isArray(l) && l.length === 2 && Number.isSafeInteger(l[0]) && finite(l[1])))) return false;
   return [berths, ships].every((l) => Array.isArray(l) && l.length <= 1000 && l.every(Number.isSafeInteger));
 }
 
