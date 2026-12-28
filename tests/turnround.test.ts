@@ -12,15 +12,18 @@ test('it may turn round right behind a junction that is much smaller than the ne
   for (const seed of [3, 7, 21, 5, 11, 2]) {
     const game = empty({ seed });
     const { cutter } = game.world;
+    // Those further out are too far from the hole to stay on the road.
+    let here = 0;
     const reach = (node: ReturnType<typeof cutter.junction>['node'], line: unknown): number => cutter.junction(node).arms.find((a) => a.line === line)?.clear ?? 0;
     for (const line of linesAround(game.world, 0, 0, 12)) {
-      if (!ROADS[line.kind] || line.a === line.b || tried > 40) continue;
+      if (!ROADS[line.kind] || line.a === line.b || here >= 12) continue;
       for (const dir of [1, -1]) {
         const behind = reach(dir > 0 ? line.a : line.b, line);
         const ahead = reach(dir > 0 ? line.b : line.a, line);
         // Where it stands afterwards would have been inside the junction it was driving to.
         const from = behind + ARCH.car.d / 2 + 2.05;
         if (ahead < from + 0.3 || line.length < behind + ahead + 14) continue;
+        here++;
         tried++;
         const c = driver(game, 'car', line, dir, from + 0.1);
         c.v = 0;
@@ -38,5 +41,6 @@ test('it may turn round right behind a junction that is much smaller than the ne
       }
     }
   }
+  if (process.env['TELL']) console.log(`${turned} of ${tried} turned round`);
   expect(turned).toBeGreaterThan(3);
 });

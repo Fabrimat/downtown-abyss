@@ -604,9 +604,9 @@ export class Organs {
     if (this.gaze) this.stare = STARE;
   }
 
-  /** Trains slow down to look. */
+  /** Trains and trams slow down to look. */
   private brake(dt: number): void {
-    const { hole, trains } = this.game;
+    const { hole, trains, trams } = this.game;
     const reach = hole.r * 2 + 28;
     for (const t of trains.list) {
       if (!t.active || t.retreat || t.v < 3) continue;
@@ -615,6 +615,10 @@ export class Organs {
         t.v = Math.max(3, t.v - 26 * dt);
         break;
       }
+    }
+    for (const t of trams.list) {
+      if (!t.active || t.v < 3) continue;
+      if (t.coaches.some(({ obj: o }) => Math.abs(o.x - hole.x) < reach && Math.abs(o.z - hole.z) < reach)) t.v = Math.max(3, t.v - 26 * dt);
     }
   }
 
@@ -719,6 +723,7 @@ export class Organs {
     const k = all ? 0 : reach / 2;
     this.around(h.x + this.dx * k, h.z + this.dz * k, all ? reach : reach * 0.6, pull);
     for (const c of game.traffic.cars) if (c.active && pull(c.obj)) game.traffic.release(c);
+    for (const c of game.cycles.list) if (c.active && pull(c.obj)) game.cycles.release(c);
     for (const b of game.boats.list) game.sip(b, pull);
     for (const w of game.people.list) if (w.active && pull(w.obj)) game.people.release(w);
   }
@@ -882,6 +887,7 @@ export class Organs {
     this.mouth = g;
     this.around(g.x, g.z, g.r + Math.hypot(g.ax, g.az), this.taste);
     for (const c of game.traffic.cars) if (c.active && this.taste(c.obj)) game.traffic.release(c);
+    for (const c of game.cycles.list) if (c.active && this.taste(c.obj)) game.cycles.release(c);
     for (const b of game.boats.list) game.sip(b, this.taste);
     for (const w of game.people.list) if (w.active && this.taste(w.obj)) game.people.release(w);
     // Whatever was already sliding toward the hole can end here as well.
@@ -965,6 +971,7 @@ export class Organs {
     }
     for (const w of game.people.list) if (w.active && Math.hypot(w.obj.x - h.x, w.obj.z - h.z) < reach) near.people++;
     for (const t of game.trains.list) if (t.active) near.rail += t.cars.length;
+    for (const t of game.trams.list) if (t.active) near.rail += t.coaches.length;
     const p = game.dayPhase;
     return {
       r: h.r,
