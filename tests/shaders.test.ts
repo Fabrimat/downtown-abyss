@@ -115,6 +115,17 @@ describe('shaders', () => {
     expect(missing).toEqual([]);
   });
 
+  test('only what is drawn in steps of samples fades in steps of samples, everything else keeps the dots', () => {
+    for (const m of [materials.cityMaterial(), figures.figureMaterial({} as never)]) {
+      const key = m.customProgramCacheKey();
+      const pixel = built(rich(m))[1];
+      expect(pixel.includes('gl_FragColor.a = 1. - sheer;'), key).toBe(m.alphaToCoverage);
+      expect(pixel.includes('if (cutShare() > sieve(gl_FragCoord.xy)) discard;'), key).toBe(!m.alphaToCoverage);
+      undress(m);
+      expect(m.alphaToCoverage, key).toBe(false);
+    }
+  });
+
   test('a plain program made after a rich one keeps the light for when the rich one comes back', () => {
     for (const m of [materials.cityMaterial(), figures.figureMaterial({} as never), materials.groundMaterial(), materials.waterMaterial()]) {
       const key = m.customProgramCacheKey();
