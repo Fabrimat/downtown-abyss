@@ -16,6 +16,10 @@ export interface Watcher {
   who: Who;
   x: number;
   z: number;
+  /** Keeps the file open. */
+  holds: boolean;
+  /** Is about to strike, or can from where it is. */
+  aims: boolean;
 }
 
 export interface Watched {
@@ -29,7 +33,7 @@ export interface Watched {
 /** The most dangerous first, and of the same kind the closest. */
 export function watchers({ hole, crews, services, field, tender }: Watched): Watcher[] {
   const out: Watcher[] = [];
-  const add = (who: Who, at: { x: number; z: number }): void => void out.push({ who, x: at.x, z: at.z });
+  const add = (who: Who, at: { x: number; z: number }): void => void out.push({ who, x: at.x, z: at.z, holds: who === 'patrol', aims: who !== 'patrol' });
   // Something that is taken for the hole draws the fire of these two.
   if (!crews.bait) {
     const { heli, lid } = crews;

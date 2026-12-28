@@ -828,6 +828,7 @@ async function boot(): Promise<void> {
       gulp: () => {
         if (mode === 'play') game.gulp();
       },
+      seen: () => sound.play('notice', { rate: 1.35, gain: -6 }),
       map: openMap,
       department: openCase,
       choose: (m) => {

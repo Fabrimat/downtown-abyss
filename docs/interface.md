@@ -9,6 +9,7 @@ src/ui/parts.css    how the parts look, in all their states
 src/ui/parts.ts     the parts: buttons, tiles, choices, bars, tabs, drawn numbers
 src/ui/hud.css      the play view: receipt, slips, chain, folder, buttons
 src/ui/folder.ts    the Department: the folder in the corner and the case file (folder.css)
+src/ui/eye.ts       whether somebody sees the hole: the eye on the folder, the marks at the rim
 src/ui/casefile.ts  what the case file says about a run, without any page
 src/ui/title.ts     the title: the form for the next run, and the files (title.css)
 src/ui/pages.ts     permits, mutations, looks and records: tabs and cards of binder.ts (pages.css)
@@ -28,6 +29,12 @@ The look is the paperwork of the Department of Subsidence: a receipt for the gau
 `ui.guide(note, skip)` shows a step and `ui.guide(null)` takes it away. It is one slip in the column of the news, with a picture of the hand or a key, and always with "Skip tutorial". News goes first; the step comes back after it. A ring stands around the part that `note.at` names. The hole, a threat and a place are in the city, so `ui.guideAt(x, y, r)` says where they are, in every frame. The arrows on what fits are their own marker, and a step about the cards stands on their page.
 
 The text has 32 characters at most and the note 45, in every language, or the slip gets too high for a small phone.
+
+## The eye
+
+The eye on the folder is open while somebody keeps the file open or is about to strike, and closed otherwise. Who that is comes from `watchers` in `src/sim/watch.ts`, which reads the same conditions as the rules: a patrol that looks on, a mixer that can pour from where it is, a helicopter, a crawler or a tender that takes aim. People in the street do not count. `tests/watch.test.ts` compares it with the rules while the game is played. Whoever gets a rule of this kind goes into that list, and the eye follows.
+
+It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag has one size, open or closed. Up to three marks at the rim point to those who look, the most dangerous first. It makes a sound when it opens, and not again within 8 seconds. A screen reader finds it in the name of the folder; it is not called out.
 
 ## Rules
 

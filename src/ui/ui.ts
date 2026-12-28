@@ -44,6 +44,8 @@ export interface Actions {
   resume(): void;
   quit(): void;
   gulp(): void;
+  /** Somebody has the hole in sight, after a while without. */
+  seen(): void;
   map(): void;
   /** Opens the case file and stops the run. */
   department(): void;
@@ -319,6 +321,7 @@ export class Ui {
       el('div', 'tape'),
       this.heave,
       this.arrow,
+      this.folder.eye.ring,
       this.signs.el,
       this.flag,
       el(
@@ -485,6 +488,7 @@ export class Ui {
       this.chain.set(chain.timer / chain.span);
     }
     CATEGORIES.forEach((c, i) => this.plates[i]!.classList.toggle('full', chain.has(c)));
+    if (this.folder.eye.update(g, now / 1000, project)) this.actions.seen();
     this.folder.update(g);
     const ready = g.gulpWait <= 0;
     this.gulpButton.classList.toggle('ready', ready);

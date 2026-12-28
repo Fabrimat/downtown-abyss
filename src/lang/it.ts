@@ -59,6 +59,15 @@ export const it: Words = {
     of: 'su {all}',
   },
 
+  eye: {
+    nobody: 'Non ti vede nessuno',
+    patrol: 'Una pattuglia ti vede',
+    mixer: 'Una betoniera ti ha a tiro',
+    crawler: 'Il cingolato del catasto ti prende di mira',
+    tender: 'La pilotina del porto ti prende di mira',
+    helicopter: 'Un elicottero ti prende di mira',
+  },
+
   hud: {
     pause: 'Pausa',
     map: 'Mappa della città',
@@ -329,6 +338,7 @@ export const it: Words = {
   casefile: {
     none: 'Non ti cerca ancora nessuno.',
     open: "Ogni boccone è una prova. Quelli grossi pesano di più. Se non dai nell'occhio dimenticano prima, e la notte aiuta.",
+    eye: 'Occhio aperto: qualcuno ti vede o ti prende di mira. I segni sul tuo bordo dicono da dove.',
     truce: { one: 'La pratica resta chiusa ancora per un secondo.', other: 'La pratica resta chiusa ancora per {n} secondi.' },
     calm: 'Tranquilla',
     noticed: 'Segnalata',

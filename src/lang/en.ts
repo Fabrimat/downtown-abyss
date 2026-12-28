@@ -66,6 +66,16 @@ export const en = {
     of: 'of {all}',
   },
 
+  /** Who has the hole in sight. Read out with the folder of the Department. */
+  eye: {
+    nobody: 'Nobody sees you',
+    patrol: 'A patrol sees you',
+    mixer: 'A cement mixer has you in reach',
+    crawler: 'A survey crawler takes aim at you',
+    tender: 'A harbour tender takes aim at you',
+    helicopter: 'A helicopter takes aim at you',
+  },
+
   hud: {
     pause: 'Pause',
     map: 'City map',
@@ -345,6 +355,8 @@ export const en = {
   casefile: {
     none: 'Nobody is looking for you yet.',
     open: 'Every bite is evidence. Big ones count most. Lying low, and the night, help them forget.',
+    /** Beside a picture of the open eye. */
+    eye: 'Open eye: somebody sees you or takes aim. The marks at your rim show from where.',
     truce: { one: 'The case is closed for another second.', other: 'The case is closed for another {n} seconds.' },
     /** The state of the case, one word each, from calm to alarm. They speak about the hole. */
     calm: 'Calm',
