@@ -246,7 +246,7 @@ High and Ultra can be drawn with a better light. It is a switch in the settings 
 - `shower.ts` lets it rain now and then, only in the rich light. When it rains follows from the seed and the second of the run (`showerAt`), so a run that is taken up again finds the same weather. The simulation knows nothing of it. In the cold it stays dry, because then there is snow. All drops are one draw call. With reduced motion there are fewer of them, they fall slowly, and leave no rings.
 - `hours.ts` says how golden the light is at a time of day. At dawn and dusk the sun gets warmer, shadows get bluer, and bright things glow a little more. These are only numbers for shaders that run anyway.
 - Behind the title, Ultra blurs what is much nearer or further away than the hole (`uBlur` in `lustre.ts`). In a run everything is sharp, because everything matters there.
-- `extras.ts` holds all of this that costs time: how much a level gets (`SPLENDOUR`), and what can be left out by itself (`Extras`), with a limit for pictures per second (`Pace`). The limit counts for the plain light as well. Whoever judges how fast a device is gets `Pace.strain` instead of the time between two pictures, or a device that waits on purpose would be taken for a slow one.
+- `extras.ts` holds all of this that costs time: how much a level gets (`SPLENDOUR`), and what can be left out by itself (`Extras`), with a limit for pictures per second (`Pace`). The settings have a page for them, `ui/effects.ts`. The limit counts for the plain light as well. Whoever judges how fast a device is gets `Pace.strain` instead of the time between two pictures, or a device that waits on purpose would be taken for a slow one.
 
 It must never leave a broken picture behind:
 
