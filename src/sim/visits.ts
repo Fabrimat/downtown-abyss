@@ -39,6 +39,8 @@ const PATIENT = 6;
 /** Half the width of the pavement that a car needs in a way in, and the seconds from now in which it crosses it. */
 const ACROSS = 2.1;
 const SOON = [0.6, 3.4] as const;
+/** How soon a cyclist may come past so that a driver who has lost patience still waits, in seconds. */
+const CLOSE = 1.8;
 /** Seconds at the edge of the pavement after which a driver no longer waits for all of it to be free, only for those in front of the car. */
 const PUSHY = 10;
 /** Seconds that somebody waits for a gap until others let them in, for how long they do that, and the same again after so many. */
@@ -137,6 +139,8 @@ export class Visit {
 export class Visits {
   readonly list: Visit[] = [];
   people: People | null = null;
+  /** Does a cyclist come past this way in within so many seconds? */
+  riding: (d: Drive, seconds: number) => boolean = () => false;
   private readonly rng: Rng;
   private readonly spot = new Box();
   private env!: TrafficEnv;
@@ -288,7 +292,7 @@ export class Visits {
     if (c.line !== v.into.line || c.dir !== v.into.side || c.aside || c.crash > 0 || left < -0.01 || (!v.ready && left < (c.v * c.v) / 6 + 2)) return this.drop(v);
     if (left > 5) return Math.sqrt(TURNING * TURNING + 2 * 2.2 * (left - 0.5));
     if (this.near(v.yard.x, v.yard.z, WARY, this.env) || !this.stands(v.yard.needs) || (v.stand?.need && !this.stand(v.stand.need))) return this.drop(v);
-    if (!this.busy(v) && this.pavement(v.gateIn)) return TURNING;
+    if (!this.busy(v) && !this.riding(v.into, SOON[1]) && this.pavement(v.gateIn)) return TURNING;
     v.waits += dt;
     return v.waits > PATIENT ? this.drop(v) : Math.sqrt(2 * 4 * Math.max(0, left - 0.1));
   }
@@ -296,7 +300,7 @@ export class Visits {
   /** Right at the way in. Returns true when the car leaves the road here. */
   turnIn(c: Car, v: Visit): boolean {
     const { box } = c;
-    if (this.busy(v) || !this.pavement(v.gateIn)) return false;
+    if (this.busy(v) || this.riding(v.into, SOON[1]) || !this.pavement(v.gateIn)) return false;
     const from = v.way!.from;
     const off = Math.hypot(box.x - from.x, box.z - from.z) > EXACT || Math.abs(box.fx * from.fz - box.fz * from.fx) > STRAIGHT;
     if (off) {
@@ -363,7 +367,8 @@ export class Visits {
       const by = v.way!.brink - road.gone;
       if (by < 0.6) {
         v.waits += dt;
-        v.off = this.gap(v) && (v.waits > PUSHY || v.afraid || this.pavement(v.gateOut));
+        const pushy = v.waits > PUSHY || v.afraid;
+        v.off = this.gap(v) && !this.riding(v.out, pushy ? CLOSE : SOON[1]) && (pushy || this.pavement(v.gateOut));
       }
       if (!v.off) cap = by < 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * 2 * by));
     }

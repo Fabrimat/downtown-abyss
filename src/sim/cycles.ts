@@ -10,6 +10,7 @@ import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
+import type { Drive } from './plan/drives';
 import { ROADS, type Line, type Node } from './plan/net';
 import { laneFor } from './plan/profile';
 import { glide, ride, turning, type Arm, type Junction } from './plan/streets';
@@ -151,6 +152,7 @@ export class Cycles {
   ) {
     for (let k = 0; k < max; k++) this.list.push(new Cycle());
     traffic.crossing = (c) => this.crossing(c);
+    traffic.visits.riding = (d, seconds) => this.riding(d, seconds);
   }
 
   get count(): number {
@@ -483,6 +485,22 @@ export class Cycles {
         trail(o.path, k / (POINTS - 1), b);
         if (this.traffic.leads(c, b)) return true;
       }
+    }
+    return false;
+  }
+
+  /** Does somebody ride past this way into a yard now, or within so many seconds? Whoever stands further back in a queue does not count. */
+  private riding(d: Drive, seconds: number): boolean {
+    const at = d.side > 0 ? d.s : d.line.length - d.s;
+    const half = d.wide / 2 + APART;
+    for (const c of this.list) {
+      if (!c.active) continue;
+      let s: number;
+      if (c.line.id === d.line.id && c.dir === d.side && c.turn < 0) ({ s } = c);
+      else if (c.next?.id === d.line.id && c.nextDir === d.side && c.turn >= 0) s = this.traffic.clear(c.next, c.nextDir, false) + c.turn - c.turnLen;
+      else continue;
+      const left = at - s;
+      if (left > -half - c.box.hd && left < half + c.box.hd + c.v * seconds) return true;
     }
     return false;
   }
