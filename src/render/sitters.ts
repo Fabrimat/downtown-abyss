@@ -130,6 +130,10 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   motorbike: 0xd97f52,
   cruiser: 0x7a2f34,
   delivery: 0xe4574c,
+  oldtram: 0x3f6b4f,
+  tramcab: 0x2f8f9d,
+  tramcar: 0x2f8f9d,
+  worktram: 0xf0b23a,
   charger: 0xf4f6f4,
   // Food and shops
   pizzeria: 0xe8a35c,
