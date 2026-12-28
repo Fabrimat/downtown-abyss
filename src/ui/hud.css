@@ -97,7 +97,8 @@
 }
 
 .tally .head {
-  flex-wrap: wrap;
+  /* A very long score gets smaller: a second row would push down everything below. */
+  flex-wrap: nowrap;
   justify-content: space-between;
   gap: 0.2rem 0.8rem;
 }
@@ -131,6 +132,7 @@
 }
 
 .crowd {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 0.15rem;
@@ -206,6 +208,9 @@
   grid-template-columns: auto auto;
   align-items: center;
   gap: 0.15rem 0.8rem;
+  /* As wide as its longest text needs in either language: not every font has digits of one width. */
+  width: 14rem;
+  max-width: 100%;
   padding: 0.45rem 0.8rem;
   border: var(--line) solid var(--ink);
   border-radius: var(--corner);
@@ -227,6 +232,41 @@
 /* Only where the operation can end the run. */
 .hud:not(.decisive) .plan > :nth-child(n + 4) {
   display: none;
+}
+
+/* See reserve() in parts.ts. */
+.steady {
+  display: grid;
+}
+
+.steady > * {
+  grid-area: 1 / 1;
+}
+
+.room {
+  visibility: hidden;
+  font-style: normal;
+}
+
+.room::before {
+  content: attr(data-text);
+}
+
+/* With large letters its name and the corks do not fit into one line. The banner has said what it is, and the corks and the time are enough. */
+:root.huge-text .plan {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+:root.huge-text .plan > strong:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+:root.huge-text .plan-bites + span {
+  grid-column: auto;
 }
 
 /* One more hit is the end: turned round, so that it does not need the colour. */
@@ -255,7 +295,7 @@
   background: var(--sheet);
 }
 
-.plan-bites i.gone {
+.plan-bites i.bitten {
   border-style: dotted;
   background: none;
 }
@@ -277,6 +317,33 @@
   opacity: 0;
 }
 
+.slot,
+.notices > .guide {
+  transition: opacity 0.2s;
+}
+
+.notices > .grant {
+  transition: opacity 0.2s, background-color 1.2s;
+}
+
+/* What is seen of a slip that has gone, see passing.ts. Below those that come in or move up. */
+.hud .leaving.leaving {
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  top: 0;
+  right: auto;
+  grid-area: auto;
+  max-width: none;
+  margin: 0;
+  animation: none;
+  pointer-events: none;
+}
+
+.hud .leaving.leaving * {
+  pointer-events: none;
+}
+
 .notice,
 .grant {
   display: flex;
@@ -294,7 +361,26 @@
 .notice {
   transform: rotate(-1deg);
   transform-origin: left;
-  animation: slip var(--calm-in) var(--ease);
+  animation: slip var(--calm-in) var(--ease) backwards;
+}
+
+.notices > .guide {
+  animation: slip var(--calm-in) var(--ease) backwards;
+}
+
+/* With less movement a slip only appears, and nothing slides. */
+:root.calm .notices :is(.notice, .guide, .grant) {
+  animation: slip-calm 0.12s linear !important;
+}
+
+:root.calm .notices > :is(.slot, .guide, .grant) {
+  transition-duration: 0.12s !important;
+}
+
+@keyframes slip-calm {
+  from {
+    opacity: 0;
+  }
 }
 
 .notice > div,
@@ -417,7 +503,7 @@
   max-width: 11.25rem;
   padding: 0.3rem 0.65rem 0.35rem 0.35rem;
   font-size: var(--text-s);
-  animation: slip var(--calm-in) var(--ease);
+  animation: slip var(--calm-in) var(--ease) backwards;
 }
 
 .grant .seal {
@@ -821,13 +907,16 @@
     hole. The news and the alarm go beside the receipt, new stamps below it.
   */
   .side {
-    grid-template: auto 1fr auto / auto minmax(0, 1fr);
+    /* The receipt does not push what stands beside it when the score gets longer. */
+    grid-template: auto 1fr auto / min(15rem, 45%) minmax(0, 1fr);
     align-items: start;
     max-width: calc(100% - var(--touch) - var(--gap-2));
   }
 
   .tally {
     grid-area: 1 / 1 / span 2;
+    width: 100%;
+    min-width: 0;
     max-width: none;
   }
 
@@ -850,7 +939,7 @@
   }
 
   .grant {
-    grid-area: 3 / 1;
+    grid-area: 3 / 1 / auto / span 2;
   }
 
   :root.big-text .bottom {
