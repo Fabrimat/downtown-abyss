@@ -31,6 +31,9 @@ export interface MatchHooks {
 export const BALLS = 3;
 /** Fewer players than this do not go on. */
 const LEAST = 5;
+/** Nobody plays around a hole of this radius for longer than so many seconds. */
+const WIDE = 7;
+export const PATIENCE = 20;
 /** Seconds until everybody has left, in order and in panic, and how much longer the streets are full after that. */
 export const ORDER = 55;
 export const PANIC = 20;
@@ -115,6 +118,8 @@ export class Match {
   private shown = 0;
   private quiet = 0;
   private drip = 0;
+  /** Seconds that a hole too large to play around has been on the pitch. */
+  private filled = 0;
   private gate = 0;
   private missing = new Set<number>();
   /** The ball: its place from the middle of the pitch, its height, its speed, and who has it. */
@@ -247,7 +252,7 @@ export class Match {
     this.score.fill(0);
     this.missing.clear();
     this.share = 1;
-    this.cheer = this.swell = this.wave = this.look = this.dark = this.shown = 0;
+    this.cheer = this.swell = this.wave = this.look = this.dark = this.shown = this.filled = 0;
     this.lit = true;
     this.seen = false;
     this.rng = new Rng(hash(this.world.seed, q.id, 663));
@@ -303,7 +308,7 @@ export class Match {
     }
     if (this.phase === 'play') {
       const teams = this.players.length - (this.players.some((p) => p.team < 0) ? 1 : 0);
-      if (short || teams < LEAST) {
+      if (short || teams < LEAST || this.filled > PATIENCE) {
         this.hooks.match('off', ...siteOf(q, 0, MID));
         this.end('order');
       } else if (dark > this.dark) this.hooks.match('dark', ...siteOf(q, ...at(MASTS[masts.indexOf(null)]!)));
@@ -450,6 +455,8 @@ export class Match {
     const [ha, hb0] = localOf(q, h.x, h.z);
     const hb = hb0 - MID;
     [this.ha, this.hb, this.hr] = [ha, hb, h.r];
+    const large = h.r >= WIDE && Math.abs(ha) < FIELD[0] && Math.abs(hb) < FIELD[1];
+    this.filled = Math.max(0, this.filled + (large ? dt : -dt));
     if (this.ball) this.fly(q, dt);
     else if ((this.next -= dt) <= 0) {
       // Somebody in the stands had it, and throws it back in: away from the hole.

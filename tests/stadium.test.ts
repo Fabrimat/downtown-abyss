@@ -307,7 +307,11 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
     v.wait(ORDER + 90);
     const { match } = v.game;
     for (const p of match.players) expect(Number.isFinite(p.a + p.b)).toBe(true);
-    if (r >= 9) expect(match.phase).toBe('empty');
+    // A small hole only gets the ball now and then. Nobody goes on around a large one.
+    if (r >= 9) {
+      expect(match.phase).toBe('empty');
+      expect(v.news.filter((x) => x === 'off' || x === 'won' || x === 'panic').length).toBe(1);
+    }
     for (const e of ['won', 'off', 'panic'] as const) expect(v.news.filter((x) => x === e).length, e).toBeLessThan(2);
   });
 
