@@ -22,7 +22,7 @@ interface Left {
   by: string;
   t: number;
   rider: Obj;
-  /** What happened to them after: knocked over within six seconds, or fallen within four.*/
+  /** What happened to them after: knocked over within five seconds, or fallen within four.*/
   fell: string;
 }
 
@@ -47,7 +47,7 @@ function watch(seed: number): Watched {
   };
   const knock = game.people.knock.bind(game.people);
   game.people.knock = (w, ...rest) => {
-    const e = left.find((k) => k.rider === w.obj && game.time - k.t < 6 && k.fell === '');
+    const e = left.find((k) => k.rider === w.obj && game.time - k.t < 5 && k.fell === '');
     if (e) e.fell = `knocked after ${(game.time - e.t).toFixed(2)} s at ${rest[2].toFixed(1)} m/s by ${stack(2, 2)}`;
     knock(w, ...rest);
   };

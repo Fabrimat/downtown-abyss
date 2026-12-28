@@ -51,6 +51,8 @@ const LETS = 40;
 const ROUND = 60;
 /** Metres before a way out at which they stop for that. */
 const HOLDS = 7;
+/** Below this speed those on the road are a queue. */
+const CREEP = 5;
 /** Seconds in a space and at a pump, from and to. */
 const PARKED = [25, 80] as const;
 const FILLING = [14, 26] as const;
@@ -97,6 +99,9 @@ export class Visit {
   looks = 0;
   /** Seconds at the edge of the road or of the pavement. */
   waits = 0;
+  /** A queue stands right across the way out, and the seconds in which there was room and somebody could have let it in. */
+  shut = false;
+  lent = 0;
   /** It has got the gap it was waiting for. */
   off = false;
   /** Something has pushed it off its way. */
@@ -280,7 +285,8 @@ export class Visits {
     for (const v of this.list) {
       if (v.phase !== 'go' || c.line !== v.out.line || c.dir !== v.out.side) continue;
       // Somebody came along while the car was already on its way out, or it has waited for long enough.
-      if (v.off ? v.car.lost < 1 : v.waits < ASKS || (v.waits - ASKS) % ROUND > LETS) continue;
+      // In front of a queue that stands there anyway nobody loses anything by keeping the way out clear.
+      if (v.off ? v.car.lost < 1 : !v.shut && (v.waits < ASKS || v.lent % ROUND > LETS)) continue;
       const left = (c.dir > 0 ? v.out.s : c.line.length - v.out.s) - HOLDS - front;
       // Whoever is past that place, or cannot stop any more, drives on.
       if (left > (c.v * c.v) / 14 - 0.5) return Math.max(0, left);
@@ -294,7 +300,7 @@ export class Visits {
     if (c.line !== v.into.line || c.dir !== v.into.side || c.aside || c.crash > 0 || left < -0.01 || (!v.ready && left < (c.v * c.v) / 6 + 2)) return this.drop(v);
     if (left > 5) return Math.sqrt(TURNING * TURNING + 2 * 2.2 * (left - 0.5));
     if (this.near(v.yard.x, v.yard.z, WARY, this.env) || !this.stands(v.yard.needs) || (v.stand?.need && !this.stand(v.stand.need))) return this.drop(v);
-    if (!this.busy(v) && this.cyclists(v.gateIn) && this.pavement(v.gateIn)) return TURNING;
+    if (!this.busy(v) && this.cyclists(v.gateIn, c) && this.pavement(v.gateIn)) return TURNING;
     v.waits += dt;
     return v.waits > PATIENT ? this.drop(v) : Math.sqrt(2 * 4 * Math.max(0, left - 0.1));
   }
@@ -302,7 +308,7 @@ export class Visits {
   /** Right at the way in. Returns true when the car leaves the road here. */
   turnIn(c: Car, v: Visit): boolean {
     const { box } = c;
-    if (this.busy(v) || !this.cyclists(v.gateIn) || !this.pavement(v.gateIn)) return false;
+    if (this.busy(v) || !this.cyclists(v.gateIn, c) || !this.pavement(v.gateIn)) return false;
     const from = v.way!.from;
     const off = Math.hypot(box.x - from.x, box.z - from.z) > EXACT || Math.abs(box.fx * from.fz - box.fz * from.fx) > STRAIGHT;
     if (off) {
@@ -331,8 +337,8 @@ export class Visits {
     v.phase = phase;
     v.road.start(v.way!);
     ({ x: v.road.x, z: v.road.z, fx: v.road.fx, fz: v.road.fz } = at);
-    v.waits = 0;
-    v.off = v.astray = false;
+    v.waits = v.lent = 0;
+    v.off = v.astray = v.shut = false;
   }
 
   /** In the yard: how fast it may go now. 0 while it stands or waits. */
@@ -369,7 +375,9 @@ export class Visits {
       const by = v.way!.brink - road.gone;
       if (by < 0.6) {
         v.waits += dt;
-        v.off = this.gap(v) && this.cyclists(v.gateOut) && (v.waits > PUSHY || v.afraid || this.pavement(v.gateOut));
+        v.shut = this.shut(v);
+        if (!v.shut && v.waits > ASKS) v.lent += dt;
+        v.off = this.gap(v) && this.cyclists(v.gateOut, c) && (v.waits > PUSHY || v.afraid || this.pavement(v.gateOut));
       }
       if (!v.off) cap = by < 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * 2 * by));
     }
@@ -490,8 +498,11 @@ export class Visits {
     return true;
   }
 
-  /** Does nobody on a bicycle come past a way in, between the lane of the cars and the kerb? They go first, however long that takes. */
-  private cyclists(g: Gate): boolean {
+  /**
+   * Does nobody on a bicycle come past a way in, between the lane of the cars and the kerb? They go first, however long that takes.
+   * Whoever stands there, in a queue at a red light, is only in the way when the car would touch them.
+   */
+  private cyclists(g: Gate, c: Car): boolean {
     for (const o of this.guests) {
       if (!saddled(o.obj.arch.key)) continue;
       const dx = o.obj.x - g.x;
@@ -500,10 +511,31 @@ export class Visits {
       if (v < -g.lane || v > g.walk) continue;
       const u = dx * g.ux + dz * g.uz;
       const pace = o.vx * g.ux + o.vz * g.uz;
+      if (Math.abs(pace) < 0.2) {
+        if (Math.abs(u) < c.wide / 2 + BICYCLE) return false;
+        continue;
+      }
       const [p, q] = [u + pace * CYCLING[0], u + pace * CYCLING[1]];
       if (Math.min(u, p, q) < ACROSS + BICYCLE && Math.max(p, q) > -ACROSS - BICYCLE && (Math.abs(u) < ACROSS + BICYCLE || u * pace < 0)) return false;
     }
     return true;
+  }
+
+  /** Metres behind a way out that a car needs until it is back in the lane. Two wheels need less than four. */
+  private static room(c: Car): number {
+    return Math.min(6, Pilot.behind(c.body)) + c.len / 2;
+  }
+
+  /** Is there a queue on the road where this one wants to come out, whether it stands or creeps, past the place where others stop for it? */
+  private shut(v: Visit): boolean {
+    const { line, side, s: by } = v.out;
+    const at = side > 0 ? by : line.length - by;
+    const to = at + Visits.room(v.car) + 1;
+    for (const o of this.cars) {
+      if (!o.active || o === v.car || o.line !== line || o.dir !== side || o.turn >= 0 || o.lane !== line.lanes - 1 || o.v > CREEP) continue;
+      if (o.s - o.len / 2 < to && o.s + o.len / 2 > at - HOLDS + 0.5) return true;
+    }
+    return false;
   }
 
   /** Is there room on the road for somebody who comes out here? */
@@ -512,8 +544,7 @@ export class Visits {
     const { line, side } = d;
     const lane = line.lanes - 1;
     const at = side > 0 ? d.s : line.length - d.s;
-    // Where it is going to be when it is back in the lane.
-    const to = at + 6 + c.len / 2;
+    const to = at + Visits.room(c);
     for (const o of this.cars) {
       if (!o.active || o === c) continue;
       if (o.rushing && Math.hypot(o.box.x - c.box.x, o.box.z - c.box.z) < 60) return false;
