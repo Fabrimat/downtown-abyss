@@ -5,6 +5,7 @@
 import { t } from '../lang';
 import { el, icon, onPress } from './dom';
 import { ICON } from './icons';
+import type { Passing } from './passing';
 
 /** What a step is about. The first three are in the city, and whoever draws it has to say where. */
 export type Pointer = 'hole' | 'threat' | 'place' | 'fits' | 'level' | 'fullness' | 'gulp' | 'map' | 'cards' | 'chain' | 'stamps' | 'permit';
@@ -35,6 +36,8 @@ export class GuideSlip {
   /** Belongs over everything else of the play view. */
   readonly ring = el('div', 'guide-ring', el('i'));
   note: GuideNote | null = null;
+  /** Lets it leave the column of the slips. */
+  passing: Passing | null = null;
   private looked = 0;
 
   constructor(
@@ -49,11 +52,12 @@ export class GuideSlip {
   /** Shows a step. False if it is there already. */
   show(note: GuideNote | null, skip: () => void): boolean {
     if (same(note, this.note)) return false;
+    // The next step is a slip of its own, and shows with the next picture.
+    this.away(true);
     this.note = note;
     this.looked = 0;
     this.ring.hidden = true;
     if (!note) {
-      this.el.hidden = true;
       this.el.replaceChildren();
       return true;
     }
@@ -67,10 +71,22 @@ export class GuideSlip {
     return true;
   }
 
+  /** Hides it or shows it. On the page with the cards it is not in the column, and nothing has to move. */
+  private away(on: boolean): void {
+    if (this.el.hidden === on) return;
+    const { passing } = this;
+    if (!passing || !this.el.parentElement?.classList.contains('notices')) return void (this.el.hidden = on);
+    passing.change(() => {
+      if (on) passing.leave(this.el);
+      else passing.enter(this.el);
+      this.el.hidden = on;
+    });
+  }
+
   /** Every frame. `busy` while something more urgent is in its place. */
   update(now: number, busy: boolean): void {
     if (!this.note) return;
-    hide(this.el, busy && this.note.at !== 'cards');
+    this.away(busy && this.note.at !== 'cards');
     // A ring without its slip would only be a riddle.
     if (this.el.hidden) {
       hide(this.ring, true);
