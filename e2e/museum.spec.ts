@@ -6,6 +6,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MUSEUM_KEY, PIECES, ROOMS, type Room } from '../src/museum';
 import { WORLD } from '../src/save';
+import type { ArchKey } from '../src/sim/archetypes';
 import { t } from './words';
 
 const shots = process.env['SHOTS'] !== undefined;
@@ -102,7 +103,10 @@ test('what was eaten can be turned, and what is missing keeps its name to itself
   const missing = here.find((p) => !(p.key in kinds))!;
   await expect(page.locator('.more')).toContainText(t('museum.unknown'));
   await expect(page.locator('.more')).toContainText(t(`museum.hint_${missing.hint}`));
-  await expect(page.locator('.museum-page')).not.toContainText(t(`thing.${missing.key}`));
+  // As a whole: a bicycle is missing while one with a child seat stands beside it.
+  const named = (key: ArchKey) => page.locator('.museum-page').getByText(t(`thing.${key}`), { exact: true });
+  await expect(named(eaten.key)).not.toHaveCount(0);
+  await expect(named(missing.key)).toHaveCount(0);
   await expect(stand).toHaveCount(0);
 
   // The city has the only one.
