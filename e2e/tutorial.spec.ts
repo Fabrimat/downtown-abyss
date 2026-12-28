@@ -11,7 +11,7 @@ interface Hook {
 type Win = { abyss: Hook };
 
 const KEY = 'downtown-abyss';
-const slip = (page: Page) => page.locator('.guide');
+const slip = (page: Page) => page.locator('.guide:not(.leaving)');
 const stored = (page: Page): Promise<{ taught: boolean; learned: Record<string, number> }> => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!) as never, KEY);
 
 async function begin(page: Page): Promise<void> {

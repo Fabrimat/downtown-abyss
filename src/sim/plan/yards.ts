@@ -14,7 +14,7 @@ import { ARCH, type Archetype } from '../archetypes';
 import type { Item } from './chunk';
 import type { Line } from './net';
 import { TRACK, crossing, zone } from './rails';
-import { along } from './shape';
+import { along, type Pts } from './shape';
 
 export interface Lane {
   readonly off: number;
@@ -41,6 +41,15 @@ export interface Layout {
   readonly decks: readonly Deck[];
   /** The side of the station building. */
   readonly house: -1 | 1;
+  /** The way from the door to the next road. The plan finds it when the streets are there. */
+  gate?: Gate;
+}
+
+/** A paved way: from the door to the middle of a road, `s` metres along it. */
+export interface Gate {
+  readonly pts: Pts;
+  readonly line: Line;
+  readonly s: number;
 }
 
 /** Metres in which a track gets to its place. */
@@ -78,6 +87,20 @@ export function layout(kind: 'loop' | 'terminal', end: -1 | 0 | 1, house: -1 | 1
   if (kind === 'terminal') for (const f of [-1, 1]) lanes.push({ off: TRACK * f, base: 0, calls: true });
   lanes.push({ off: -SIDING * house, base: -OUTER * house, calls: false });
   return { end, lanes, decks, house };
+}
+
+/** Metres that the hall of a terminal reaches beyond the end of its line. */
+const PORCH = 1.5;
+
+/** The door of a large station, and the way out of it. */
+export function entrance(line: Line): [x: number, z: number, dx: number, dz: number] {
+  const y = line.layout!;
+  if (y.end !== 0) {
+    const [x, z, dx, dz] = along(line.pts, y.end > 0 ? line.length : 0);
+    return [x + dx * y.end * PORCH, z + dz * y.end * PORCH, dx * y.end, dz * y.end];
+  }
+  const [x, z, dx, dz] = along(line.pts, line.length / 2);
+  return [x - dz * y.house * YARD_HALF, z + dx * y.house * YARD_HALF, -dz * y.house, dx * y.house];
 }
 
 /** Would a platform fit beside the rails around this place? */

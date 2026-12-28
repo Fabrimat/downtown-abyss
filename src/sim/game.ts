@@ -48,6 +48,7 @@ import {
 } from './rules';
 import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
+import { Cycles } from './cycles';
 import { Traffic } from './traffic';
 import { Field, type FieldEvent } from './field';
 import { Services, type Fire, type Service } from './services';
@@ -246,6 +247,7 @@ export class Game {
   readonly world: World;
   readonly bodies: Bodies;
   readonly traffic: Traffic;
+  readonly cycles: Cycles;
   readonly trains: Trains;
   readonly people: People;
   readonly animals: Animals;
@@ -372,6 +374,7 @@ export class Game {
     weatherAt(this.startYear, this.weather);
     this.bodies = new Bodies(this.world, (o) => this.swallow(o));
     this.traffic = new Traffic(this.world, rng);
+    this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)));
     this.trains = new Trains(this.world, rng);
     this.people = new People(this.world, rng);
     // The water has luck of its own, so that the streets do not notice it.
@@ -412,7 +415,7 @@ export class Game {
       if (!o.chunk) this.world.abandon(o);
       this.world.stage.moved(o);
     };
-    this.traffic.people = this.trains.people = this.people;
+    this.traffic.people = this.trains.people = this.traffic.saddles.people = this.people;
     this.trains.traffic = this.traffic;
     this.traffic.shove = this.trains.shove = shove;
     this.traffic.onHonk = (x, z) => this.hooks.honk(x, z);
@@ -423,6 +426,7 @@ export class Game {
       burning: (f) => this.hooks.burning(f),
       doused: (f, by) => this.hooks.doused(f, by),
     });
+    this.traffic.fires = this.services.fires;
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
@@ -618,6 +622,7 @@ export class Game {
     this.population();
     const env = this.env();
     this.traffic.prefill(env);
+    this.cycles.prefill(env);
     this.people.prefill(env);
     this.boats.prefill(env);
   }
@@ -696,6 +701,7 @@ export class Game {
     const { night } = this;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
+    this.cycles.target = Math.round(clamp(9 * area, 7, 26) * this.density * (1 - 0.6 * night) * (1 - 0.75 * this.weather.cold));
     this.people.target = Math.round(Math.min(clamp(38 * area, 22, 90) * this.density, this.crowd) * (1 - 0.6 * night) * crowdOf(this.weather));
   }
 
@@ -801,6 +807,7 @@ export class Game {
     this.envCache.tick++;
     const env = this.env();
     this.trains.update(dt, env);
+    this.cycles.update(dt, env);
     this.meet();
     this.traffic.update(dt, env);
     this.people.screams = 0;
@@ -830,6 +837,7 @@ export class Game {
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
     this.world.ease(dt);
+    this.world.wires.update(dt);
     const kinds = this.chain.variety;
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
@@ -854,6 +862,7 @@ export class Game {
     const { guests } = this.traffic;
     guests.length = 0;
     if (this.field.rover.obj) guests.push(this.field.guest);
+    for (const c of this.cycles.list) if (c.active) guests.push(c);
     // What has begun to fall, or flies over the roofs, is out of everybody's way.
     for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
   }
@@ -966,6 +975,19 @@ export class Game {
       // Whoever escaped from the rim gets up and runs.
       else if (o.arch.cat === 'people') this.people.startle(o);
     }
+    // Whoever sits on two wheels can go down without them. The other way round they are thrown off.
+    const { saddles } = this.traffic;
+    for (let k = saddles.riders.length - 1; k >= 0; k--) {
+      const o = saddles.riders[k];
+      if (!o || !this.under(o, rim)) continue;
+      const on = o.carrier!;
+      if (!this.take(o, 0, 0)) continue;
+      saddles.leave(o);
+      if (saddles.driven(on)) continue;
+      this.traffic.unmanned(on);
+      this.cycles.unmanned(on);
+    }
+    for (const c of this.cycles.list) if (c.active && canSwallow(c.obj.need, h.r, bite) && this.under(c.obj, rim) && this.take(c.obj, c.vx, c.vz)) this.cycles.release(c);
     for (const c of this.traffic.cars) {
       if (!c.active || !canSwallow(c.obj.need, h.r, bite) || !this.under(c.obj, rim)) continue;
       if (this.take(c.obj, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v)) this.traffic.release(c);
