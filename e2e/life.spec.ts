@@ -65,7 +65,7 @@ for (const s of SCENES) {
     const rail = s.name === 'station' || s.name === 'freight' || s.name === 'spill';
     const place = rail ? 'station' : s.name === 'bus' ? 'stop' : s.name === 'dark' ? 'lights' : null;
     const start = place ? (await places(page, [place]))[place]! : null;
-    await page.getByText(t('title.hunger'), { exact: true }).click();
+    await page.getByRole('combobox', { name: t('mode.label') }).selectOption('sated');
     await page.getByRole('button', { name: t('title.start') }).click();
     const found = await page.evaluate(([scene, at]) => {
       const a = (window as never as { abyss: Hook }).abyss;

@@ -6,7 +6,7 @@ interface Hook {
   mode: string;
   goal: { x: number; z: number; area: string } | null;
   chart: { on: boolean; stats: { tiles: number; x: number; z: number; scale: number; pending: boolean } };
-  game: { hole: { x: number; z: number; vx: number; vz: number }; season: string; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string }; strain: number } } };
+  game: { hole: { x: number; z: number; vx: number; vz: number }; season: string; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string; hits: number }; strain: number } } };
   save: { totals: { downs: number; corks: number } };
   useAutoplayer(): void;
   advance(seconds: number, dt?: number, draw?: boolean): void;
@@ -204,7 +204,7 @@ test('a run goes on after the page was closed, and counts once', async ({ page }
   interface Run {
     mode: string;
     game: { score: number; mass: number; time: number; hole: { x: number; z: number }; world: { missing(): Iterable<unknown> } };
-    save: { totals: { runs: number }; records: { score: number }[]; open: unknown };
+    save: { totals: { runs: number }; modes: { hungry: { records: { score: number }[] } }; open: unknown };
   }
   const look = (): Promise<{ score: number; mass: number; time: number; x: number; z: number; eaten: number }> =>
     page.evaluate(() => {
@@ -214,7 +214,7 @@ test('a run goes on after the page was closed, and counts once', async ({ page }
   const totals = (): Promise<[number, number]> =>
     page.evaluate(() => {
       const { save } = (window as never as { abyss: Run }).abyss;
-      return [save.totals.runs, save.records.length] as [number, number];
+      return [save.totals.runs, save.modes.hungry.records.length] as [number, number];
     });
   await start(page);
   await read(page, (a) => {
@@ -283,6 +283,8 @@ test('a new run asks first when another one was left, and one from an older city
 });
 
 test('two windows do not undo what the other one saved', async ({ page, context }) => {
+  // Two games are drawn at once here, by one processor.
+  test.setTimeout(300_000);
   const totals = (p: Page): Promise<[number, string | undefined]> =>
     p.evaluate(() => {
       const { totals, open } = JSON.parse(localStorage.getItem('downtown-abyss')!) as { totals: { runs: number }; open: { id: string } | null };
@@ -321,16 +323,14 @@ test('two windows do not undo what the other one saved', async ({ page, context 
   expect(await totals(page)).toEqual([runs, open]);
 });
 
-test('hunger can be turned off before a run, and relaxed runs are kept apart', async ({ page }) => {
+test('the mode without hunger is chosen before a run, has no trace of hunger, and results of its own', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  await expect(page.getByRole('switch', { name: t('title.hunger') })).toBeChecked();
-  await page.getByText(t('title.hunger'), { exact: true }).tap();
-  await expect(page.getByText(t('title.relaxed'))).toBeVisible();
+  const mode = page.getByRole('combobox', { name: t('mode.label') });
+  await expect(mode).toHaveValue('hungry');
+  await mode.selectOption('sated');
+  await expect(page.getByText(t('mode.sated_line'))).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('switch', { name: t('title.hunger') })).not.toBeChecked();
-  await page.getByRole('button', { name: t('page.settings') }).tap();
-  await expect(page.getByRole('switch', { name: t('title.hunger') })).not.toBeChecked();
-  await page.getByRole('button', { name: t('page.back') }).tap();
+  await expect(mode).toHaveValue('sated');
   await page.getByRole('button', { name: t('title.start') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   await expect(page.getByRole('meter', { name: t('hud.fullness') })).toBeHidden();
@@ -345,15 +345,30 @@ test('hunger can be turned off before a run, and relaxed runs are kept apart', a
   await expect(page.locator('.folk.go')).toHaveText(like('hud.people'), { timeout: 30_000 });
   await expect(page.getByRole('img', { name: like('hud.swallowed', { n: '[1-9]' }) })).toBeVisible();
   expect(await read(page, (a) => a.game.hunger)).toBe(100);
+  // The ring on the ground is a gauge too.
+  expect(await page.evaluate(() => (window as never as { abyss: { view: { ring: { visible: boolean } } } }).abyss.view.ring.visible)).toBe(false);
   await page.getByRole('button', { name: t('hud.pause') }).tap();
-  await expect(page.getByText(t('pause.relaxed'))).toBeVisible();
-  await page.getByRole('button', { name: t('pause.end') }).tap();
-  await expect(page.getByText(t('over.first_relaxed'))).toBeVisible();
-  await page.getByRole('button', { name: t('over.quit') }).tap();
-  await expect(page.getByText(like('title.best_relaxed'))).toBeVisible();
-  // The other list has not heard of it.
-  await page.getByText(t('title.hunger'), { exact: true }).tap();
+  await expect(page.getByText(t('pause.endless'))).toBeVisible();
+  // The run keeps its mode, whatever is chosen for the next one.
+  await page.reload();
+  await mode.selectOption('hungry');
   await expect(page.getByText(like('title.best'))).toBeHidden();
+  await expect(page.locator('.left')).toContainText(t('mode.sated'));
+  await page.getByRole('button', { name: t('title.go_on') }).tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  await expect(page.getByRole('meter', { name: t('hud.fullness') })).toBeHidden();
+  await page.getByRole('button', { name: t('hud.pause') }).tap();
+  await page.getByRole('button', { name: t('pause.end') }).tap();
+  await expect(page.getByText(t('over.first'))).toBeVisible();
+  await page.getByRole('button', { name: t('over.quit') }).tap();
+  // The normal mode has not heard of it.
+  await expect(mode).toHaveValue('hungry');
+  await expect(page.getByText(like('title.best'))).toBeHidden();
+  await mode.selectOption('sated');
+  await expect(page.getByText(like('title.best'))).toBeVisible();
+  await page.getByRole('button', { name: t('page.records') }).tap();
+  await expect(page.getByRole('heading', { name: t('mode.sated') })).toBeVisible();
+  await expect(page.locator('.records li')).toHaveCount(1);
 });
 
 test('levelling up offers three cards', async ({ page }) => {
@@ -881,6 +896,34 @@ test('the stamps of the Department explain themselves and stop the run', async (
   await expect(page.getByRole('heading', { name: t('page.casefile') })).toBeVisible();
   await page.keyboard.press('Escape');
   expect(await read(page, (a) => a.mode)).toBe('play');
+});
+
+test('without hunger Operation Cork says how far it is and what to do, and plugs whoever stays', async ({ page }) => {
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900');
+  await page.getByRole('combobox', { name: t('mode.label') }).selectOption('sated');
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  /** Runs ahead of the picture until this many corks have hit. */
+  const hit = (n: number): Promise<void> =>
+    page.evaluate((hits) => {
+      const { abyss } = window as never as { abyss: Hook };
+      const { siege } = abyss.game.crews.air;
+      abyss.game.score ||= 100;
+      if (siege.phase === 'none') abyss.game.attention = 5;
+      for (let k = 0; k < 600 && siege.hits < hits; k++) abyss.advance(0.2, 1 / 30, false);
+    }, n);
+  await hit(1);
+  const panel = page.locator('.plan');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText(t('hud.corked', { n: 1, all: 5 }).replaceAll('*', ''));
+  await expect(panel.locator('.plan-do')).toHaveText(either('hud.do_move', 'hud.do_dodge'));
+  await hit(5);
+  await expect(page.getByRole('heading', { name: t('over.title_corked') })).toBeVisible();
+  await expect(page.getByText(t('over.end_corked'))).toBeVisible();
+  // It is over: there is nothing to go on with.
+  await page.getByRole('button', { name: t('over.quit') }).tap();
+  await expect(page.locator('.left')).toBeHidden();
+  await expect(page.getByText(like('title.best'))).toBeVisible();
 });
 
 test('Operation Cork can be beaten, pays with a card and goes on file', async ({ page }) => {

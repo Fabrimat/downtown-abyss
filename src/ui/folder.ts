@@ -72,12 +72,12 @@ export class Folder {
 type When = 'now' | 'next' | 'before';
 
 /** What a stamp brings, and what helps against it in a few words. The rest comes with a tap. */
-function card(n: Step, when: When): HTMLElement {
+function card(n: Step, when: When, plug: boolean): HTMLElement {
   const e = el(
     'details',
     `case-card ${when}`,
     el('summary', '', icon(SIGNS[n], 'icon case-sign'), el('div', '', el('span', 'case-when', t(`casefile.${when}`)), el('strong', '', t(`casefile.step_${n}`)), el('span', '', t(`casefile.step_${n}_do`))), icon(ICON.plus, 'icon case-more')),
-    el('p', '', t(`casefile.step_${n}_note`)),
+    el('p', '', t(n === 5 && plug ? 'casefile.step_5_plug' : `casefile.step_${n}_note`)),
   );
   if (when === 'now') e.setAttribute('aria-current', 'true');
   return e;
@@ -97,13 +97,15 @@ export function caseSheet(g: Game, run: number, shut: HTMLElement, resume: HTMLE
       return el('li', '', icon(CATEGORY_ICON[c]), name, el('b', '', number(g.counts[c])));
     }),
   );
+  // Without hunger the operation can end the run.
+  const plug = g.crews.air.plugging;
   const cards = STEPS.filter((n) => n < s.stamps)
     .reverse()
-    .map((n) => card(n, 'before'));
+    .map((n) => card(n, 'before', plug));
   const now = STEPS.find((n) => n === s.stamps);
   const next = STEPS.find((n) => n === s.stamps + 1);
-  if (next && s.state !== 'closed') cards.unshift(card(next, 'next'));
-  if (now) cards.unshift(card(now, 'now'));
+  if (next && s.state !== 'closed') cards.unshift(card(next, 'next', plug));
+  if (now) cards.unshift(card(now, 'now', plug));
   const state = el('h3', 'case-word', lettering(t(`casefile.${s.state}`)));
   const { truce } = g.crews.air;
   return el(

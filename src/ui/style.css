@@ -221,6 +221,10 @@ button {
   top: max(24%, calc(var(--top) + 12.5rem));
 }
 
+.decisive .banner {
+  top: max(24%, calc(var(--top) + 15rem));
+}
+
 /* Three chevrons on the street that say which way to go. */
 .heave {
   position: absolute;
@@ -869,6 +873,15 @@ button {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.3rem 1rem;
+}
+
+.since {
+  font-size: 0.85rem;
+}
+
+/* On the smallest phones a long word gives way to the value beside it. */
+.sums dt {
+  overflow-wrap: anywhere;
 }
 
 .sums dd {
@@ -1790,7 +1803,8 @@ select {
   }
 
   .banner,
-  .besieged .banner {
+  .besieged .banner,
+  .decisive .banner {
     top: 24%;
   }
 

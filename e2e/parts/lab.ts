@@ -38,7 +38,7 @@ const book = tabs(
 const tiles = el(
   'div',
   'lab-tiles',
-  tile(CATEGORY_ICON.street, t('title.hunger'), true, (on) => String(on), (on) => log.push(`hunger ${on}`)),
+  tile(CATEGORY_ICON.street, t('hud.fullness'), true, (on) => String(on), (on) => log.push(`hunger ${on}`)),
   tile(ICON.next, t('title.cards'), false, (on) => String(on), (on) => log.push(`cards ${on}`)),
 );
 tiles.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:var(--gap-2)';
