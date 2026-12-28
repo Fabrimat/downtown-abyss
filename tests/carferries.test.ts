@@ -256,11 +256,12 @@ test('at a berth it looks only when it wants to leave, and waits there until the
   expect(Math.abs(s.v), 'now it leaves').toBeGreaterThan(1);
 });
 
-/** Everything that waits at a berth, by its place in the plan. */
+/** Everything that waits at a berth, by its place in the plan. Whoever is only there by day does not wait for the ship. */
 function waiting(game: Game, b: Berth): string[] {
   const out: string[] = [];
   for (const c of game.world.chunks.values()) {
     c.objs.forEach((o, k) => {
+      if (c.data.items[k]?.folk?.day) return;
       if (o && (o.arch.key === 'person' || QUEUE.has(o.arch.key)) && Math.hypot(o.x - b.x, o.z - b.z) < 95) out.push(`${c.key}:${k}`);
     });
   }
