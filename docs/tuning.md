@@ -322,6 +322,8 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | How often there is a petrol station, a supermarket, a retail park, a cinema or a market square, and how much room each needs | `ERRANDS` in `places.ts` |
 | How often there is a hospital, a school, a prison and so on, how much room each needs and what it wants to be near | `PLACES` in `civic.ts` |
 | What stands in each of them, and where | one function per place in `civic.ts` |
+| Which power stations a region has | `PAIRS` and `stationOf` in `civic.ts` |
+| How far the lights go out when a part of a power station is gone, and for how long | `POWER` in `aftermath.ts` |
 | Which villages have old walls, chalets or Christmas all year | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
 | What grows wild | `wild()` in `fill.ts` |
 | Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |
