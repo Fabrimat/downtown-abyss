@@ -154,6 +154,8 @@ export class Car {
   /** Seconds that are left of its turn: they hold back for it. */
   due = 0;
   gives = false;
+  /** Would it drive now if nobody on a bicycle were in the way? Only then is there any use in holding back for it. */
+  wants = false;
   yaw = 0;
   /** Sent by the Department: follows the hole. */
   hunter = false;
@@ -966,6 +968,7 @@ export class Traffic {
       c.gives = false;
       c.due = Math.max(0, c.due - dt);
       c.pass = this.mayEnter(c, j, env);
+      c.wants = c.pass || c.gives;
       if (!c.pass) {
         gap = Math.min(gap, stopAt - front);
         if (c.v < 0.5) {
@@ -1305,6 +1308,7 @@ export class Traffic {
   /** To which side something can be pushed out of the lane: 1 to the right, -1 to the left, 0 when somebody on a bicycle is in the way on both. `s` is tried first. */
   private way(c: Car, s: number, box: Box): number {
     const b = this.probe;
+    let any = 0;
     for (const side of [s, -s]) {
       b.fx = box.fx;
       b.fz = box.fz;
@@ -1319,9 +1323,28 @@ export class Traffic {
           free = !(t.obj.state === State.Driven && saddled(t.obj.arch.key) && depth(b, t.box) > 0);
         }
       }
-      if (free) return side;
+      if (!free) continue;
+      b.x = box.x + (c.box.fx * 0.6 - c.box.fz * side) * 1.6;
+      b.z = box.z + (c.box.fz * 0.6 + c.box.fx * side) * 1.6;
+      if (!this.bars(c, b)) return side;
+      any ||= side;
     }
-    return 0;
+    return any;
+  }
+
+  /** Would something lie right in front of another car there? That one would only push it back. */
+  private bars(c: Car, b: Box): boolean {
+    for (const o of this.cars) {
+      if (o === c || !o.active) continue;
+      const { fx, fz } = o.box;
+      const dx = b.x - o.box.x;
+      const dz = b.z - o.box.z;
+      const on = dx * fx + dz * fz;
+      if (on < 0 || on > o.box.hd + 6) continue;
+      const wide = Math.abs(b.fx * fz - b.fz * fx) * b.hd + Math.abs(b.fx * fx + b.fz * fz) * b.hw;
+      if (Math.abs(dx * fz - dz * fx) < o.box.hw + wide) return true;
+    }
+    return false;
   }
 
   /** Is the kerb the closer way out for something in the lane? */
