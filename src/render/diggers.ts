@@ -25,6 +25,8 @@ interface Digger {
   a: number;
   /** Seconds until the next load of earth goes in. */
   next: number;
+  /** 0 to 1: whether there is ground to stand on. */
+  there: number;
 }
 
 export class Diggers {
@@ -50,7 +52,12 @@ export class Diggers {
       this.shown += ((stay ? 1 : 0) - this.shown) * damp(stay ? 5 : 12, dt);
       if (!stay && this.shown < 0.03) this.clear();
     } else if (work && game.filled > COME && !game.over && Math.hypot(h.vx, h.vz) < 0.2) this.enter(game);
-    for (const d of this.list) this.dig(d, h.r, dt);
+    for (const d of this.list) this.dig(d, game, dt);
+  }
+
+  /** The rim comes closer while they work, so a place that was free need not stay so. */
+  private free(game: Game, x: number, z: number): boolean {
+    return !game.organs.wet(x, z) && !game.world.solids.hit(x, z, 0.4);
   }
 
   clear(): void {
@@ -60,7 +67,7 @@ export class Diggers {
   }
 
   private enter(game: Game): void {
-    const { hole: h, world } = game;
+    const { hole: h } = game;
     this.x = h.x;
     this.z = h.z;
     const most = h.r < 2 ? 2 : h.r < 8 ? 3 : 4;
@@ -68,16 +75,17 @@ export class Diggers {
       if (this.list.length === most) break;
       const x = h.x + Math.sin(a) * (h.r + BACK);
       const z = h.z - Math.cos(a) * (h.r + BACK);
-      if (game.organs.wet(x, z) || world.solids.hit(x, z, 0.4)) continue;
+      if (!this.free(game, x, z)) continue;
       const near = this.list.map((d) => d.person.look);
       const person = this.folk.crowd.add(dressApart(hash(game.seed, 91 + near.length), near, 'builder', 'none', this.folk.climate));
       person.hold('hoe');
-      this.list.push({ person, a, next: 0.8 + near.length * 0.7 });
+      this.list.push({ person, a, next: 0.8 + near.length * 0.7, there: 1 });
     }
   }
 
-  private dig(d: Digger, r: number, dt: number): void {
+  private dig(d: Digger, game: Game, dt: number): void {
     const { person: p } = d;
+    const { r } = game.hole;
     const sin = Math.sin(d.a);
     const cos = -Math.cos(d.a);
     p.x = this.x + sin * (r + BACK);
@@ -87,12 +95,13 @@ export class Diggers {
     p.gx = this.land.gx;
     p.gz = this.land.gz;
     p.upright = true;
-    p.fade = this.shown;
+    d.there += ((this.free(game, p.x, p.z) ? 1 : 0) - d.there) * damp(6, dt);
+    p.fade = d.there < 0.03 ? 0 : this.shown * d.there;
     p.setYaw(Math.atan2(-sin, -cos));
     p.motion.play('dig');
     p.step(dt, 0);
     d.next -= dt;
-    if (d.next > 0 || this.shown < 0.8) return;
+    if (d.next > 0 || p.fade < 0.8) return;
     d.next = 1.9;
     this.earth(p.x - sin * BACK, p.z - cos * BACK, -sin, -cos);
   }

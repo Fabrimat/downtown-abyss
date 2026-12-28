@@ -70,6 +70,19 @@ test('a bite digs out again, more when the hole went for it', () => {
   if (Object.values(game.counts).reduce((a, b) => a + b, 0) === eaten) expect(game.filled).toBeGreaterThan(0.5);
 });
 
+test('what a mutation does by itself is not the player going for a bite', () => {
+  const game = start('sated');
+  game.puff(1);
+  game.update(DT, 0, 0);
+  game.filled = 0.5;
+  game.feed(1);
+  expect(game.filled).toBeCloseTo(0.5 - DIG);
+  // The gulp of the player is.
+  game.gulp();
+  game.feed(1);
+  expect(game.filled).toBeCloseTo(0.5 - DIG - DIG_LEAST);
+});
+
 test('everybody stands back during Operation Cork', () => {
   const game = start('sated');
   game.filled = 0.3;

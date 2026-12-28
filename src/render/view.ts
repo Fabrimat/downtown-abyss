@@ -169,8 +169,7 @@ export class View {
   readonly camera = new PerspectiveCamera(40, 1, 1, 600);
   readonly stage = new CityStage();
   private readonly diggers = new Diggers(this.stage.folk, this.stage.land, (x, z, dx, dz) => {
-    const y = this.stage.land.surface(x, z) + 0.45;
-    for (let k = 0; k < (this.reducedMotion ? 1 : 3); k++) this.puff(x, y, z, 0.12 + 0.05 * k, k === 1 ? 0xb08a5c : 0x8a6843, dx * (1.6 + 0.5 * k), 1.9 - 0.3 * k, dz * (1.6 + 0.5 * k), 0.7, 9);
+    for (let k = 0; k < (this.reducedMotion ? 1 : 3); k++) this.puff(x, 0.45, z, 0.12 + 0.05 * k, k === 1 ? 0xb08a5c : 0x8a6843, dx * (1.6 + 0.5 * k), 1.9 - 0.3 * k, dz * (1.6 + 0.5 * k), 0.7, 9);
   });
   /** Settings the player can change. */
   shakeOn = true;

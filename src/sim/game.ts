@@ -288,7 +288,7 @@ export class Game {
   corked = false;
   /** 0 to 1: how much of the hole has been shovelled full. What it had grown to is not lost, eating digs it out again. */
   filled = 0;
-  /** Seconds in which a bite still counts as gone for, not as something that fell in by itself. */
+  /** Seconds in which a bite still counts as gone for by the player, not as something that fell in by itself. */
   private sought = 0;
 
   /** For records and permits: earth that was shovelled in does not take away how wide it has been. */
@@ -703,6 +703,7 @@ export class Game {
     }
     this.gulpTime = organs.gulpLength;
     this.gulpAge = 0;
+    this.sought = DIG_TIME;
     if (this.rules.hunger) this.hunger = Math.max(1,this.hunger - organs.gulpCost);
     organs.gulped();
     this.hooks.gulp(true);
@@ -869,7 +870,7 @@ export class Game {
     if (this.crews.lid.phase === 'tug') top *= 0.8;
     if (this.stun > 0) top = 0;
     const len = Math.hypot(ix, iz);
-    this.sought = len > 0.01 || this.gulpTime > 0 ? DIG_TIME : Math.max(0, this.sought - dt);
+    this.sought = len > 0.01 ? DIG_TIME : Math.max(0, this.sought - dt);
     const k = len > 1 ? 1 / len : 1;
     if (len > 0.01) {
       const { land } = this.world;

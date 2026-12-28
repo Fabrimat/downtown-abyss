@@ -54,6 +54,17 @@ The exponent of the food value decides how quickly small things stop being food;
 
 In the mode without hunger there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Its runs do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger. See [modes.md](modes.md).
 
+There the Department shovels the hole shut all the time (`rules.ts`):
+
+| What | Constant | Now |
+| --- | --- | --- |
+| From nothing to level with the street, at any size, without a bite | `FILL_TIME` | 540 s |
+| What a bite undoes of it, for each point of fullness it would restore | `DIG` | 2% |
+| The least that a bite undoes when the player went for it, with a move or a gulp in the last seconds | `DIG_LEAST`, `DIG_TIME` | 30%, 4 s |
+| Radius at the end | `SHUT` | 0.35 m |
+
+The radius that is left is `r - (r - SHUT) * filled ^ 2`: hardly less at first, so that a hole that is moved now and then can still eat. Things that fall in by themselves only count with their food value, or a large hole in a busy street would never close. So does what a mutation catches on its own.
+
 A hole that takes no mutation has nothing to answer the rising drain with, so every one it could have had and went without slows its hunger a little: the drain is divided by `1 + 0.05 * without` (`STEADY` in `rules.ts`). A new level fills it up by 12 with or without a mutation. In whole runs with the automatic player this is enough for some cities to get past Operation Cork after 13 to 18 minutes, and for others not. The permit "As built" asks for exactly that; a run without hunger counts for it too.
 
 The goals of the permits are in `src/permits.ts`. Steps that have been released stay as they are.
