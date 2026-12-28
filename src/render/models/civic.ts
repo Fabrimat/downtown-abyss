@@ -120,7 +120,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     for (let k = 1; k < dome.length; k++) g.cyl(0, 10.2 + dome[k - 1]![0], 0, dome[k - 1]![1], dome[k]![1], dome[k]![0] - dome[k - 1]![0], 20, k === 1 ? 0x9ccfd6 : WHITE, k === 1 ? 0 : T, 0, k === dome.length - 1);
     g.cyl(0, 9.6, 0, 6.55, 6.55, 0.6, 20, CREAM, 0, 0, true).cyl(0, 16.4, 0, 0.5, 0.5, 0.5, 8, STEEL).box(0, 16.9, 0, 0.3, 0.3, 0.3, 0xff5a4a, 0, ALWAYS);
     // The house of those who look at the dials.
-    g.box(0, 0, 5.2, 8.4, 4, 4, CREAM).box(0, 4, 5.2, 8.7, 0.3, 4, 0x9ccfd6).box(-2.4, 1.6, 7.18, 2.8, 1.4, 0.06, LIGHT, 0, LAMP).box(2.4, 1.6, 7.18, 2.8, 1.4, 0.06, LIGHT, 0, LAMP).box(0, 0, 7.18, 1.3, 2.5, 0.06, GLASS);
+    g.box(0, 0, 5.2, 8.4, 4, 4, CREAM).box(0, 4, 5.2, 8.7, 0.3, 4, 0x9ccfd6).box(-2.4, 1.6, 7.2, 2.8, 1.4, 0.06, LIGHT, 0, LAMP).box(2.4, 1.6, 7.2, 2.8, 1.4, 0.06, LIGHT, 0, LAMP).box(0, 0, 7.2, 1.3, 2.5, 0.06, GLASS);
     for (let k = 0; k < 8; k++) g.ball(Math.cos(k * 0.785) * 1.25, 7 + Math.sin(k * 0.785) * 1.25, 6.36, 0.62, 0.62, 0.16, YELLOW);
     g.ball(0, 7, 6.42, 0.8, 0.8, 0.24, 0xc9744a);
     for (const s of [-1, 1]) g.cyl(s * 6.1, 0.8, -2.4, 0.5, 0.5, 8, 8, STEEL);
@@ -274,7 +274,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
   visitors: (g) => {
     g.box(0, 0, -0.35, 5, 2.6, 1.5, WHITE, T).box(0, 0, -0.35, 5.1, 0.35, 1.6, CONCRETE).box(0, 2.6, 0, 5.2, 0.18, 2.2, 0x4c6a86);
     for (const x of [-1.2, 0.2]) g.box(x, 1.05, 0.43, 1, 0.95, 0.06, LIGHT, 0, LAMP).box(x, 0.95, 0.5, 1.2, 0.08, 0.2, STEEL);
-    g.box(1.75, 0, 0.43, 0.9, 2.1, 0.06, 0x4c6a86).box(0, 2.78, 0.9, 2.6, 0.4, 0.08, CREAM).ball(-1.05, 2.98, 0.94, 0.12, 0.12, 0.05, RED).ball(-0.7, 2.98, 0.94, 0.12, 0.12, 0.05, BLUE).box(0.4, 2.92, 0.95, 1.4, 0.1, 0.03, DARK);
+    g.box(1.75, 0, 0.45, 0.9, 2.1, 0.08, 0x4c6a86).box(0, 2.78, 0.9, 2.6, 0.4, 0.08, CREAM).ball(-1.05, 2.98, 0.94, 0.12, 0.12, 0.05, RED).ball(-0.7, 2.98, 0.94, 0.12, 0.12, 0.05, BLUE).box(0.4, 2.92, 0.95, 1.4, 0.1, 0.03, DARK);
     for (const s of [-1, 1]) g.box(s * 2.5, 0, 1, 0.1, 2.6, 0.1, STEEL);
   },
   // The net is on order.
