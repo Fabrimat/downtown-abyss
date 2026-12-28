@@ -27,7 +27,8 @@ const MUSEUM = { v: 1, opened: '2026-12-01', late: true, kinds };
 async function open(page: Page, query = '', settings: object = {}, museum: object | null = MUSEUM): Promise<string[]> {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  // A run that plays by itself shakes the phone before anybody has touched it, which the browser does not allow.
+  page.on('console', (m) => m.type() === 'error' && !m.text().includes('navigator.vibrate') && errors.push(m.text()));
   await page.addInitScript(
     ([key, save, own]) => {
       localStorage['downtown-abyss'] ??= JSON.stringify(save);
