@@ -4,6 +4,7 @@
  * among themselves have a watch of their own, see overlaps.ts.
  */
 import type { Archetype } from '../src/sim/archetypes';
+import type { Act } from '../src/sim/folk';
 import type { Game } from '../src/sim/game';
 import type { Walker } from '../src/sim/people';
 import { CH } from '../src/sim/terrain';
@@ -51,8 +52,8 @@ const NEW = 0.45;
 /** Metres along the side of a cell of the grid. */
 const CELL = 14;
 
-function solid(o: Obj): Solid {
-  return { arch: o.arch, x: o.x, z: o.z, y: o.y, yaw: Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy)), sx: o.sx, sy: o.sy, sz: o.sz };
+function solid(o: Obj): Solid & { act: Act } {
+  return { act: o.act, arch: o.arch, x: o.x, z: o.z, y: o.y, yaw: Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy)), sx: o.sx, sy: o.sy, sz: o.sz };
 }
 
 const upright = (o: Obj): boolean => 1 - 2 * (o.qx * o.qx + o.qz * o.qz) > 0.9;

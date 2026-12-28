@@ -5,6 +5,7 @@
  */
 import { buildModel } from '../src/render/geometry';
 import { ARCHETYPES, type Archetype, type ArchKey } from '../src/sim/archetypes';
+import { Act } from '../src/sim/folk';
 import { SEATS } from '../src/sim/plan/folk';
 
 /** Metres that two things may be inside each other. */
@@ -178,8 +179,11 @@ export function kindOf(a: Archetype): Kind {
 /** So low and small that people step over it and cars drive over it. */
 export const trifle = (a: Archetype): boolean => a.h < 0.45 && a.w * a.d < 0.4;
 
+/** What somebody does is written in the plan or, in play, on the object. */
+type Being = Solid & { act?: Act; folk?: { act?: Act } };
+
 /** Pairs that belong together, or that nobody would call a mistake. */
-export function meant(a: Solid & { folk?: unknown }, b: Solid & { folk?: unknown }): boolean {
+export function meant(a: Being, b: Being): boolean {
   const [p, q] = [kindOf(a.arch), kindOf(b.arch)];
   // Whatever grows may grow into its neighbours, and soft things are walked through.
   if (p === 'plant' || q === 'plant' || (p === 'tree' && q === 'tree')) return true;
@@ -187,9 +191,9 @@ export function meant(a: Solid & { folk?: unknown }, b: Solid & { folk?: unknown
   const both = (one: (key: ArchKey) => boolean, two: (key: ArchKey) => boolean): boolean => (one(k) && two(l)) || (one(l) && two(k));
   // Rocks and crags are heaps of stone.
   if (both((x) => x === 'crag', (x) => x === 'crag' || x === 'rock') || (k === 'rock' && l === 'rock')) return true;
-  // Somebody on a seat, or in the shelter.
-  if (p === 'person' && (SEATS.has(l) || l === 'busstop')) return true;
-  if (q === 'person' && (SEATS.has(k) || k === 'busstop')) return true;
+  // Somebody who sits on a seat, or stands in the shelter. Whoever walks through a bench does not belong there.
+  if (p === 'person' && ((SEATS.has(l) && (a.act ?? a.folk?.act) === Act.Sit) || l === 'busstop')) return true;
+  if (q === 'person' && ((SEATS.has(k) && (b.act ?? b.folk?.act) === Act.Sit) || k === 'busstop')) return true;
   // Stairs stand on their platform, a gantry reaches over the ship it unloads, and the parts of a railing meet.
   if (both((x) => x === 'platform', (x) => x === 'stairs') || both((x) => x === 'gantry', (x) => x === 'freighter') || (k === 'railing' && l === 'railing')) return true;
   // What the water carries: berths, posts and birds.

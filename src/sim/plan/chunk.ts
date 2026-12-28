@@ -113,6 +113,16 @@ interface Box {
   z1: number;
 }
 
+/**
+ * Where something of a street really stands. Its better place counts only in the same chunk, and not where it would
+ * be on the asphalt of a street that crosses.
+ */
+function settled(it: Item, near: readonly Line[]): Item {
+  const { to } = it;
+  if (!to || Math.floor(to.x / CH) !== Math.floor(it.x / CH) || Math.floor(to.z / CH) !== Math.floor(it.z / CH)) return it;
+  return near.some((l) => (ROADS[l.kind] || l.kind === 'rail') && away(l.pts, to.x, to.z) < l.half + 0.1) ? it : { ...it, x: to.x, z: to.z };
+}
+
 export class Cutter {
   private readonly blocks = new Shelf<Filled>();
   private readonly dressed = new Shelf<LineItems>();
@@ -311,7 +321,7 @@ export class Cutter {
       made.items.forEach((it, k) => {
         if (!here(it)) return;
         first.set(k, items.length);
-        items.push(it.to && here(it.to) ? { ...it, ...it.to } : it);
+        items.push(settled(it, near));
       });
       for (const s of made.stops) {
         const item = first.get(s.item);
@@ -395,8 +405,8 @@ export class Cutter {
       const inside = it.x >= x0 && it.x < x0 + CH && it.z >= z0 && it.z < z0 + CH;
       if (!inside && it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r) others.push(it);
     };
-    for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (it.arch.solid) beside(it);
-    for (const l of near) for (const it of this.dress(l).items) beside(it);
+    for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (it.arch.solid || movable(it)) beside(it);
+    for (const l of near) for (const it of this.dress(l).items) beside(settled(it, near));
     const decks = this.decksOf(near);
     asunder(items, cx, cz, others, (it, x, z) => {
       if ((land.ground(x, z) < -0.3 && !land.deck(x, z)) || climbs.some((c) => away(c.path, x, z) < 3.4) || decks.some((p) => away(p, x, z) < 3.4)) return false;
@@ -407,7 +417,8 @@ export class Cutter {
         if (now > WALK + 0.35) return true;
         // Trees of the pavement stay in their row or leave it for the garden. Nothing gets closer to the asphalt than it was.
         const was = away(l.pts, it.x, it.z) - l.half;
-        if (small) return now > Math.min(was, 0.5) - 0.01 && (l.kind !== 'rail' || now > 1.2);
+        // A bridge is over its river, and whatever stands on it may move there.
+        if (small) return now > Math.max(l.kind === 'river' ? -Infinity : 0.1, Math.min(was, 0.5) - 0.01) && (l.kind !== 'rail' || now > 1.2);
         return paved(l) ? Math.abs(now - was) < 0.3 : now > 1.1 && l.kind !== 'river';
       });
     });

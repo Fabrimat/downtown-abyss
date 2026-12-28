@@ -118,7 +118,9 @@ interface Thing {
 
 /**
  * Finds another place for everything in `items` that stands inside something else, as close as there is one.
- * `others` stand across the edge of the chunk, `may` says whether a thing may stand at a place instead of its own.
+ * `others` stand across the edge of the chunk. Those of them that move as well count where they were planned, so
+ * that the result does not depend on which chunk is made first. `may` says whether a thing may stand at a place
+ * instead of its own.
  */
 export function asunder(items: Item[], cx: number, cz: number, others: readonly Item[], may: (it: Item, x: number, z: number) => boolean): void {
   // Trees may well grow into each other, and stones make heaps. So nobody has to compare a whole wood with itself.
@@ -130,7 +132,6 @@ export function asunder(items: Item[], cx: number, cz: number, others: readonly 
     if (!matters(it)) return;
     const { key } = it.arch;
     const t: Thing = { it, k, r: size(it), moves: key in MOVES, body: null };
-    if (k < 0 && t.moves) return;
     (key in CROWNS ? trees : STONES.has(key) ? stones : rest).push(t);
     if (k >= 0 && t.moves) movers.push(t);
   };
