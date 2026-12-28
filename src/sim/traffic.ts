@@ -1486,7 +1486,8 @@ export class Traffic {
     }
     // Where they leave too little room between them, it goes round one after the other.
     if (more > free && slow < facing) free = OVER;
-    c.side = busy ? -laneAt(c.turn >= 0 ? next : c.line, c.turn >= 0 ? c.nextLane : c.lane) - Math.min(more, free) : keep(c, c.line, c.lane);
+    // Never beyond the kerb, however far somebody is on the wrong side.
+    c.side = busy ? Math.min(berthing(c), -laneAt(c.turn >= 0 ? next : c.line, c.turn >= 0 ? c.nextLane : c.lane) - Math.min(more, free)) : keep(c, c.line, c.lane);
     // Where it is going to stand it wants to be out of the way.
     if (!busy && c.turn < 0 && c.duty && Math.hypot(c.duty.x - c.obj.x, c.duty.z - c.obj.z) < c.duty.near + 16) c.side = berthing(c);
     if (c.dodge > 0) c.side = c.past;

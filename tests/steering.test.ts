@@ -357,6 +357,28 @@ describe('turning round', () => {
     expect(c.dir).toBe(-dir);
   });
 
+  test('a siren goes to the kerb for somebody on the wrong side, not over the pavement', () => {
+    const { game, c, env } = alone('sedan', 'street');
+    const { traffic } = game;
+    c.duty = { x: c.obj.x + c.box.fx * 300, z: c.obj.z + c.box.fz * 300, near: 5, there: false };
+    const facing = traffic.cars.find((o) => !o.active)!;
+    Object.assign(facing, { active: true, line: c.line, dir: -c.dir, lane: 0, s: c.line.length - c.s - 14, len: ARCH.car.d, wide: ARCH.car.w, pull: -3.8, turn: -1, swing: 0, duty: null });
+    facing.obj = game.world.spawn(ARCH.car, 0, 0, 0, 1, 1, 1, 0xffffff, State.Driven);
+    traffic.settleIn(facing);
+    facing.crash = 60;
+    // And somebody in front, or it would stay in its lane anyway.
+    const ahead = traffic.cars.find((o) => !o.active)!;
+    Object.assign(ahead, { active: true, line: c.line, dir: c.dir, lane: 0, s: c.s + 22, len: ARCH.car.d, wide: ARCH.car.w, pull: 0, turn: -1, duty: null, crash: 60 });
+    ahead.obj = game.world.spawn(ARCH.car, 0, 0, 0, 1, 1, 1, 0xffffff, State.Driven);
+    traffic.settleIn(ahead);
+    let most = 0;
+    for (let t = 0; t < 8; t += DT) {
+      traffic.update(DT, { ...env, x: env.x + 400, range: 900 });
+      most = Math.max(most, c.side, c.pull);
+    }
+    expect(most).toBeLessThan(1.4);
+  });
+
   test('nobody keeps the white lights on while standing after a crash', () => {
     const { game, c, env } = alone('car', 'street');
     const away = { ...env, x: env.x + 400, range: 900 };
