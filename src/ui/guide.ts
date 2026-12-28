@@ -3,7 +3,7 @@
  * about. What is explained and when is decided elsewhere.
  */
 import { t } from '../lang';
-import { el, icon, onPress } from './dom';
+import { el, icon, onPress, onTouch } from './dom';
 import { ICON } from './icons';
 
 /** What a step is about. The first three are in the city, and whoever draws it has to say where. */
@@ -37,8 +37,8 @@ export class GuideSlip {
   readonly ring = el('div', 'guide-ring', el('i'));
   note: GuideNote | null = null;
   private looked = 0;
-  /** Stays there from step to step: a new one under the finger would miss the end of the tap. */
-  private readonly stop = el('button', 'guide-skip');
+  /** The way out. It stays there from step to step: a new one under the finger would miss the end of the tap. */
+  private stop: HTMLElement | null = null;
   private skip: () => void = () => undefined;
 
   constructor(
@@ -48,32 +48,39 @@ export class GuideSlip {
   ) {
     this.el.hidden = this.ring.hidden = true;
     this.ring.setAttribute('aria-hidden', 'true');
-    this.stop.type = 'button';
-    onPress(this.stop, () => this.skip());
+  }
+
+  private wayOut(cards: boolean): HTMLElement {
+    const stop = el('button', 'guide-skip', t('hud.skip'));
+    stop.type = 'button';
+    // Above the cards it stays where it is, and a click that came late would take one of them.
+    (cards ? onPress : onTouch)(stop, () => this.skip());
+    return stop;
   }
 
   /** Shows a step. False if it is there already. */
   show(note: GuideNote | null, skip: () => void): boolean {
     if (same(note, this.note)) return false;
+    const cards = note?.at === 'cards';
+    const stay = this.stop !== null && (this.note?.at === 'cards') === cards;
     this.note = note;
     this.looked = 0;
     this.ring.hidden = true;
     if (!note) {
       this.el.hidden = true;
       this.el.replaceChildren();
+      this.stop = null;
       return true;
     }
     const sign = typeof note.how === 'object' ? el('kbd', 'guide-key', note.how.key) : icon({ drag: ICON.drag, tap: ICON.tap, mouse: ICON.mouse, look: ICON.look }[note.how]);
     sign.setAttribute('aria-hidden', 'true');
     const said = el('div', '', el('strong', '', note.text), note.note ? el('span', '', note.note) : null);
-    const { stop } = this;
     this.skip = skip;
-    stop.textContent = t('hud.skip');
-    if (stop.parentElement !== this.el) this.el.replaceChildren(sign, said, stop);
-    else {
+    if (stay) {
       this.el.children[0]!.replaceWith(sign);
       this.el.children[1]!.replaceWith(said);
-    }
+      this.stop!.textContent = t('hud.skip');
+    } else this.el.replaceChildren(sign, said, (this.stop = this.wayOut(cards)));
     this.live.textContent = note.note ? t('hud.said', { title: note.text, note: note.note }) : note.text;
     return true;
   }

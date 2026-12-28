@@ -83,8 +83,38 @@ test('the focus shows in both of its colours on every button of a run', async ({
   expect(plain).toEqual([]);
 });
 
+test('a tap on the way out of the tutorial counts, also when news takes its place meanwhile', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  await page.addInitScript(() => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, taught: true, settings: { motion: 'reduced' } })));
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=60');
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect.poll(() => page.evaluate(() => (window as never as Win).abyss.mode)).toBe('play');
+  for (const when of ['never', 'pointerdown', 'pointerup']) {
+    const at = await page.evaluate((type) => {
+      const w = window as never as Win & { abyss: { ui: { update(): void } } };
+      // Only the test decides when the slip goes.
+      w.abyss.ui.update = () => undefined;
+      w.skipped = 0;
+      w.abyss.ui.guide(null);
+      w.abyss.ui.guide({ at: 'hole', how: 'drag', text: 'Drag to move' }, () => w.skipped++);
+      const slip = document.querySelector<HTMLElement>('.guide')!;
+      slip.hidden = false;
+      if (type !== 'never') document.addEventListener(type, () => (slip.hidden = true), { capture: true, once: true });
+      const b = slip.querySelector('.guide-skip')!.getBoundingClientRect();
+      return { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    }, when);
+    await page.touchscreen.tap(at.x, at.y);
+    await expect.poll(() => page.evaluate(() => (window as never as Win).skipped), `the slip goes at ${when}`).toBe(1);
+    // The click that comes after the finger does not count again.
+    await page.waitForTimeout(1000);
+    expect(await page.evaluate(() => (window as never as Win).skipped)).toBe(1);
+  }
+  await context.close();
+});
+
 for (const [name, size, big] of [
-  ['a phone', { width: 390, height: 844 }, false],
+  ['a phone',{ width: 390, height: 844 }, false],
   ['a phone on its side', { width: 844, height: 390 }, false],
   ['a small phone with larger text', { width: 320, height: 568 }, true],
   ['a small phone on its side with larger text', { width: 667, height: 375 }, true],
