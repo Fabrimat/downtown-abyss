@@ -16,11 +16,14 @@ import { SEATS } from './plan/stadiumyard';
 import { localOf, siteOf } from './plan/site';
 import { GATES, GRASS, GROUNDS, MID, sportOf, type Ground, type Sport, type Spot, type Stadium } from './plan/stadium';
 import { Diamond } from './sports/baseball';
+import { Basketball } from './sports/basketball';
 import { FOOTBALL } from './sports/football';
 import { Goals } from './sports/goals';
+import { Gridiron } from './sports/gridiron';
 import { HOCKEY } from './sports/hockey';
 import type { Field, Play, Player } from './sports/play';
 import { Meeting } from './sports/athletics';
+import { Tennis } from './sports/tennis';
 import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
@@ -62,6 +65,9 @@ const GAMES: Readonly<Record<Sport, (m: Field, q: Stadium) => Play>> = {
   athletics: (m, q) => new Meeting(m, q),
   baseball: (m, q) => new Diamond(m, q),
   hockey: (m, q) => new Goals(m, q, HOCKEY),
+  gridiron: (m, q) => new Gridiron(m, q),
+  basketball: (m, q) => new Basketball(m, q),
+  tennis: (m, q) => new Tennis(m, q),
 };
 
 type Target = { x: number; z: number; r: number };

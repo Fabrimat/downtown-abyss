@@ -11,7 +11,7 @@ import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
 import { Plot, type Pad } from './plot';
 import { siteOf, yawAt } from './site';
-import { AWAY, BASE, BASES, BEND, CLAY_OUT, DEEP, FENCE, FIELD, FINISH, GATES, GRASS, GROUNDS, HALF, HALL, HOME, HOME_BASE, MID, OUTSIDE, PIECE, PIT, R2, RINK, SECTOR, THROWER, TRACK, WALL, WAY, beside, sportOf, type Sport, type Spot, type Stadium } from './stadium';
+import { AWAY, BASE, BASES, BEND, CLAY_OUT, COURT, DEEP, FENCE, FIELD, FINISH, GATES, GRASS, GROUNDS, HALF, HALL, HOME, HOME_BASE, HOOP, LAWN, MID, OUTSIDE, PIECE, PIT, R2, RINK, SECTOR, THROWER, TRACK, WALL, WAY, beside, sportOf, type Sport, type Spot, type Stadium } from './stadium';
 
 const WHITE = 0xffffff;
 const ASPHALT = 0x6a6e78;
@@ -46,6 +46,8 @@ const TARTAN = 0xc9553d;
 const SAND = 0xe8d3a0;
 const CLAY = 0xc98a5a;
 const ICE = 0xe9f5fa;
+const PARQUET = [0xd9a566, 0xcf9a5b] as const;
+const BRICK = 0xb9603f;
 
 /** A flat piece between corners in turn, from the middle of the pitch or in the frame of the site. */
 function flat(p: Plot, l: Lot, pts: readonly (readonly [number, number])[], surface: Pad['surface'], colour: number, layer: Pad['layer'] = 1): void {
@@ -85,16 +87,51 @@ function snack(p: Plot, put: Put, stall: Spot, tables: readonly (readonly [a: nu
   p.someone(stall.a + stall.fa * 3.4, stall.b + 1.2, stall.fa, 0.6, CLOTHES[2], { act: Act.Free, held: 'icecream', day: true });
 }
 
+/** The ground under the stands and in the corners of a football ground, and the grass in the middle, mown in stripes. */
+function lawn(p: Plot): void {
+  const [ga, gb] = GRASS;
+  const [wide, rear] = [ga + SECTOR[1] + WALL, MID + gb + SECTOR[1] + WALL];
+  p.pad(-wide, wide, FRONT, MID - gb, SURFACE.concrete, CONCRETE);
+  p.pad(-wide, wide, MID + gb, rear, SURFACE.concrete, CONCRETE);
+  for (const s of [-1, 1]) p.pad(Math.min(s * ga, s * wide), Math.max(s * ga, s * wide), MID - gb, MID + gb, SURFACE.concrete, CONCRETE);
+  for (let k = 0; k < 8; k++) p.pad(-ga + k * 8, -ga + (k + 1) * 8, MID - gb, MID + gb, SURFACE.turf, MOWN[k % 2]!);
+}
+
+/** The four lines around something, `a` and `b` metres from the middle to each side. */
+function frame(p: Plot, a: number, b: number, surface: Pad['surface'], colour: number, thin = THIN): void {
+  for (const s of [-1, 1]) {
+    p.pad(-a - thin, a + thin, MID + s * b - thin, MID + s * b + thin, surface, colour, 2);
+    p.pad(s * a - thin, s * a + thin, MID - b + thin, MID + b - thin, surface, colour, 2);
+  }
+}
+
+/** The lines of a tennis court around this place, so much smaller, along the pitch or (`turn`) away from the road. */
+function court(p: Plot, a: number, b: number, size: number, turn: 0 | 1): void {
+  const [ca, cb] = [LAWN[0] * (turn ? 0.94 : 1), LAWN[1] * size];
+  const mark = (a0: number, a1: number, b0: number, b1: number): void => (turn ? p.pad(a + b0, a + b1, b + a0, b + a1, SURFACE.concrete, LINE, 2) : p.pad(a + a0, a + a1, b + b0, b + b1, SURFACE.concrete, LINE, 2));
+  const thin = 0.06;
+  const inner = cb * 0.75;
+  for (const s of [-1, 1]) {
+    mark(-ca - thin, ca + thin, s * cb - thin, s * cb + thin);
+    mark(-ca, ca, s * inner - thin, s * inner + thin);
+    mark(s * ca - thin, s * ca + thin, -cb, cb);
+    mark(s * ca * 0.54 - thin, s * ca * 0.54 + thin, -inner, inner);
+  }
+  mark(-ca * 0.54, ca * 0.54, -thin, thin);
+}
+
+/** In front of a hall and behind it: the way in from the square, and trees around. */
+function surround(p: Plot, l: Lot, put: Put, back: number): void {
+  p.pad(-OUTSIDE[0] - 1.6, OUTSIDE[0] + 1.6, FRONT, back, SURFACE.paving, PAVING);
+  for (const s of [-1, 1]) for (const a of [6, 12, 18]) put('tree', { a: s * a, b: FRONT + 3.2, fa: 0, fb: 1 }, l.rng.pick(LEAVES), { sx: 0.7, sy: 0.7, sz: 0.7 });
+  enclose(put, steps(25.2, 77.2), true, steps(2.2, 38.2));
+}
+
 /** The ground of each sport, with its lines, and what only that one has. */
 const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
   football: (p, l, put) => {
-    // The ground under the stands and in the corners, and the grass in the middle, mown in stripes.
-    const [ga, gb] = GRASS;
-    const [wide, rear] = [ga + SECTOR[1] + WALL, MID + gb + SECTOR[1] + WALL];
-    p.pad(-wide, wide, FRONT, MID - gb, SURFACE.concrete, CONCRETE);
-    p.pad(-wide, wide, MID + gb, rear, SURFACE.concrete, CONCRETE);
-    for (const s of [-1, 1]) p.pad(Math.min(s * ga, s * wide), Math.max(s * ga, s * wide), MID - gb, MID + gb, SURFACE.concrete, CONCRETE);
-    for (let k = 0; k < 8; k++) p.pad(-ga + k * 8, -ga + (k + 1) * 8, MID - gb, MID + gb, SURFACE.turf, MOWN[k % 2]!);
+    const gb = GRASS[1];
+    lawn(p);
     const mark = (a0: number, a1: number, b0: number, b1: number): void => p.pad(a0, a1, MID + b0, MID + b1, SURFACE.turf, LINE, 2);
     const [fa, fb] = FIELD;
     for (const b of [-fb, fb]) mark(-fa - THIN, fa + THIN, b - THIN, b + THIN);
@@ -263,6 +300,75 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
     put('icemachine', { a: 38, b: MID + 3, fa: 0.2, fb: -1 }, HOME);
     for (const [a, b] of [[-38, 44], [-38.4, 52], [-37.6, 60], [38.4, 64], [38.2, 72], [-38, 70]] as const) put('tree', { a, b, fa: 0, fb: 1 }, l.rng.pick(LEAVES), { sx: 0.85, sy: 0.85, sz: 0.85 });
     enclose(put, steps(25.2, 77.2), true, steps(2.2, 38.2));
+  },
+
+  gridiron: (p, _l, put) => {
+    const [fa, fb] = FIELD;
+    const gb = GRASS[1];
+    lawn(p);
+    // The ends are in the colours of the two teams. Across the rest there is a line every five metres, and short ones in between.
+    for (const s of [-1, 1]) p.pad(s < 0 ? -fa : fa - 5, s < 0 ? -fa + 5 : fa, MID - fb, MID + fb, SURFACE.turf, s < 0 ? HOME : AWAY, 2);
+    frame(p, fa, fb, SURFACE.turf, LINE);
+    for (let a = -fa + 5; a <= fa - 5; a += 4) {
+      p.pad(a - THIN, a + THIN, MID - fb + THIN, MID + fb - THIN, SURFACE.turf, LINE, 2);
+      if (a < fa - 5) for (let k = 1; k < 4; k++) for (const b of [-2.6, 2.6]) p.pad(a + k - 0.05, a + k + 0.05, MID + b - 0.35, MID + b + 0.35, SURFACE.turf, LINE, 2);
+    }
+    enclose(put, [25.2, 29.2, 33.2, 69.2, 73.2, 77.2], false, [34.2, 38.2]);
+    for (const s of [-1, 1]) {
+      for (const a of [5, 8]) {
+        put('bench', { a: s * a, b: MID - gb + 1.3, fa: 0, fb: 1 });
+        for (const e of [-0.45, 0.45]) p.someone(s * a + e, MID - gb + 1.3, 0, 1, s < 0 ? HOME : AWAY, { role: s < 0 ? 'skater' : 'skaterguest', act: Act.Sit, held: 'none' });
+      }
+    }
+  },
+
+  basketball: (p, l, put) => {
+    const [ca, cb] = COURT;
+    const [oa, ob] = [OUTSIDE[0] + 1.6, OUTSIDE[1] + 1.6];
+    const [ra, rb] = [RINK[0], RINK[1]];
+    // Wood in the middle, in long strips, and a coloured border around it.
+    for (let k = 0; k < 10; k++) p.pad(-ca, ca, MID - cb + (k * cb) / 5, MID - cb + ((k + 1) * cb) / 5, SURFACE.plain, PARQUET[k % 2]!);
+    for (const s of [-1, 1]) {
+      p.pad(s < 0 ? -ra : ca, s < 0 ? -ca : ra, MID - rb, MID + rb, SURFACE.plain, 0x2f6f86);
+      p.pad(-ca, ca, s < 0 ? MID - rb : MID + cb, s < 0 ? MID - cb : MID + rb, SURFACE.plain, 0x2f6f86);
+      p.pad(s < 0 ? -oa : ra, s < 0 ? -ra : oa, MID - rb, MID + rb, SURFACE.concrete, CONCRETE);
+      p.pad(-oa, oa, s < 0 ? MID - ob : MID + rb, s < 0 ? MID - rb : MID + ob, SURFACE.concrete, CONCRETE);
+      // Below the ring, and the line from beyond which it counts more.
+      p.pad(s < 0 ? -ca : ca - 5.8, s < 0 ? -ca + 5.8 : ca, MID - 2.4, MID + 2.4, SURFACE.plain, 0xc8553d, 2);
+      ring(p, l, [s * (ca - 5.8), MID], 1.72, 1.86, s < 0 ? -TAU / 4 : TAU / 4, s < 0 ? TAU / 4 : (TAU * 3) / 4, 8, SURFACE.plain, LINE, 2);
+      ring(p, l, [s * HOOP, MID], 6.55, 6.69, s < 0 ? -1.4 : Math.PI - 1.4, s < 0 ? 1.4 : Math.PI + 1.4, 16, SURFACE.plain, LINE, 2);
+      // Those who may play later, beside the court.
+      put('bench', { a: s * 7, b: MID - cb - 2.1, fa: 0, fb: 1 });
+      for (const e of [-0.45, 0.45]) p.someone(s * 7 + e, MID - cb - 2.1, 0, 1, s < 0 ? HOME : AWAY, { role: s < 0 ? 'home' : 'guest', act: Act.Sit, held: 'none' });
+    }
+    frame(p, ca, cb, SURFACE.plain, LINE, 0.07);
+    p.pad(-0.07, 0.07, MID - cb, MID + cb, SURFACE.plain, LINE, 2);
+    ring(p, l, [0, MID], 1.72, 1.86, 0, TAU, 14, SURFACE.plain, LINE, 2);
+    surround(p, l, put, MID - ob);
+    for (const [a, b] of [[-38, 44], [-38.4, 52], [-37.6, 60], [38.4, 64], [38.2, 72], [-38, 70], [38, 46], [37.8, 55]] as const) put('tree', { a, b, fa: 0, fb: 1 }, l.rng.pick(LEAVES), { sx: 0.85, sy: 0.85, sz: 0.85 });
+  },
+
+  tennis: (p, l, put) => {
+    const [ca, cb] = LAWN;
+    const [ra, rb] = [RINK[0] + 0.7, RINK[1] + 0.7];
+    const [oa, ob] = [ra + SECTOR[1] + WALL, rb + SECTOR[1] + WALL];
+    p.pad(-ra, ra, MID - rb, MID + rb, SURFACE.concrete, BRICK);
+    p.pad(-ca, ca, MID - cb, MID + cb, SURFACE.concrete, 0xc96c45, 2);
+    for (const s of [-1, 1]) {
+      p.pad(s < 0 ? -oa : ra, s < 0 ? -ra : oa, MID - rb, MID + rb, SURFACE.concrete, CONCRETE);
+      p.pad(-oa, oa, s < 0 ? MID - ob : MID + rb, s < 0 ? MID - rb : MID + ob, SURFACE.concrete, CONCRETE);
+    }
+    court(p, 0, MID, 1, 0);
+    surround(p, l, put, MID - ob);
+    // Two smaller courts beside the stands, where everybody else plays.
+    for (const s of [-1, 1]) {
+      const a = s * 38;
+      p.pad(a - 4.2, a + 4.2, MID - 15, MID + 13, SURFACE.concrete, BRICK);
+      court(p, a, MID - 1, 0.62, 1);
+      put('tennisnet', { a, b: MID - 1, fa: 0, fb: 1 }, WHITE, { sx: 0.62 });
+      for (const e of [-1, 1]) p.someone(a + e * 1.2, MID - 1 + e * 9.4, 0, -e, s < 0 ? HOME : AWAY, { role: e < 0 ? 'fielder' : 'fielderguest', act: Act.Rest, held: 'racket', day: true });
+      put('tree', { a: s * 38, b: 69.4, fa: 0, fb: 1 }, l.rng.pick(LEAVES), { sx: 0.85, sy: 0.85, sz: 0.85 });
+    }
   },
 };
 

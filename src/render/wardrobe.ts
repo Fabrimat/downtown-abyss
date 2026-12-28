@@ -59,6 +59,7 @@ export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   plate: { item: 'plate', hold: 'parcel' },
   hockeystick: { item: 'hockeystick', hold: 'carry' },
   bat: { item: 'bat', hold: 'shoulder' },
+  racket: { item: 'racket', hold: 'carry' },
 };
 
 const SKIN = ['skin0', 'skin1', 'skin1', 'skin2', 'skin2', 'skin3', 'skin4', 'skin5', 'skin6', 'skin7', 'skin8'] as const;

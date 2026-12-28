@@ -185,6 +185,43 @@ export abstract class Play {
     this.m.world.stage.moved(o);
   }
 
+  /** The place that somebody has thrown it to. */
+  protected readonly goal: [a: number, b: number] = [0, 0];
+
+  /** Off to that place, where it will be `h` metres high after `t` seconds. */
+  protected lob(a: number, b: number, h: number, t: number): void {
+    this.goal[0] = a;
+    this.goal[1] = b;
+    this.va = (a - this.a) / t;
+    this.vb = (b - this.b) / t;
+    this.vh = (h - this.h) / t + 0.5 * FALL * t;
+  }
+
+  /** In the hands of somebody, `ahead` metres in front of them. */
+  protected carried(p: Player, h: number, ahead: number, dt: number): void {
+    const s = Math.hypot(p.va, p.vb);
+    const [fa, fb] = s > 0.3 ? [p.va / s, p.vb / s] : [0, 0];
+    const soft = damp(14, dt);
+    this.a += (p.a + fa * ahead - this.a) * soft;
+    this.b += (p.b + fb * ahead - this.b) * soft;
+    this.h += (h - this.h) * damp(18, dt);
+    this.va = p.va;
+    this.vb = p.vb;
+    this.vh = 0;
+  }
+
+  /** Somebody at the side throws it back to this place, at this speed. */
+  protected fetch(a: number, b: number, h: number, pace: number, dt: number): void {
+    const [da, db] = [a - this.a, b - this.b];
+    const d = Math.hypot(da, db);
+    const k = d > 0 ? Math.min(1, (pace * dt) / d) : 1;
+    this.a += da * k;
+    this.b += db * k;
+    this.va = this.vb = this.vh = 0;
+    this.h += (h + Math.min(1.4, d * 0.2) - this.h) * damp(8, dt);
+    if (d < 0.05 && Math.abs(this.h - h) < 0.03) this.h = h;
+  }
+
   /** Falls, bounces, and rolls out. `roll` is how well the ground slows it down. */
   protected glide(dt: number, roll: number): void {
     this.vh -= FALL * dt;
