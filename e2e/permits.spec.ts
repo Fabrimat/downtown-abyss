@@ -72,6 +72,8 @@ for (const [name, size] of [
     });
     const slip = page.locator('.grant');
     await expect(slip).toContainText(like('permits.several'));
+    // Where only one slip fits above the hole, it waits until the news of the start has gone.
+    await expect(slip).toBeVisible({ timeout: 60_000 });
     // All in one moment, once the slips have come to rest: they do not stay for long.
     const boxes = await page.evaluate(async (others) => {
       const e = document.querySelector('.grant')!;

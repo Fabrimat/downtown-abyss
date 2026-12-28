@@ -248,6 +248,11 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await expect(page.locator('.plan')).toBeVisible();
       await page.waitForTimeout(2200);
       await look('cork');
+      // The same where the operation can end the run: one hit before the end, with the longest advice.
+      await act(page, (a) => Object.assign(a.game.crews.air.siege, { limit: 5, hits: 4 }));
+      await expect(page.locator('.plan-do')).toBeVisible();
+      await look('cork-decisive');
+      await act(page, (a) => Object.assign(a.game.crews.air.siege, { limit: 0, hits: 0 }));
       await page.keyboard.press('c');
       await expect(page.locator('.casefile')).toBeVisible();
       await look('casefile');

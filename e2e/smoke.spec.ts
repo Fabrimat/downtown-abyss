@@ -6,7 +6,7 @@ interface Hook {
   mode: string;
   goal: { x: number; z: number; area: string } | null;
   chart: { on: boolean; stats: { tiles: number; x: number; z: number; scale: number; pending: boolean } };
-  game: { hole: { x: number; z: number; vx: number; vz: number }; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string }; strain: number } } };
+  game: { hole: { x: number; z: number; vx: number; vz: number }; season: string; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string; hits: number }; strain: number } } };
   save: { totals: { downs: number; corks: number } };
   useAutoplayer(): void;
   advance(seconds: number, dt?: number, draw?: boolean): void;
@@ -559,7 +559,8 @@ test('a season can be chosen, and the run begins in it', async ({ page }) => {
   await expect(tile).not.toHaveClass(/set/);
   await card(page, 'season', t('season.winter'));
   await page.getByRole('button', { name: t('title.start') }).tap();
-  await expect(page.getByRole('img', { name: t('season.winter') })).toBeVisible();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  expect(await read(page, (a) => a.game.season)).toBe('winter');
   await page.goto('./?debug&nosw&seed=7');
   await page.getByRole('button', { name: either('title.start', 'title.go_on') }).waitFor();
   if (await page.locator('.title .anew').isVisible()) await page.locator('.title .anew').tap();
@@ -895,7 +896,7 @@ test('the map works for one hand while the other keeps steering', async ({ page 
 test('the stamps of the Department explain themselves and stop the run', async ({ page }) => {
   await start(page);
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.attention = 2.5));
-  const stamps = page.getByRole('button', { name: t('hud.attention', { n: 2 }) });
+  const stamps = page.getByRole('button', { name: t('hud.attention', { state: t('casefile.watched'), n: 2 }) });
   await expect(stamps).toBeVisible();
   const box = (await stamps.boundingBox())!;
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -913,6 +914,34 @@ test('the stamps of the Department explain themselves and stop the run', async (
   await expect(page.getByRole('heading', { name: t('page.casefile') })).toBeVisible();
   await page.keyboard.press('Escape');
   expect(await read(page, (a) => a.mode)).toBe('play');
+});
+
+test('without hunger Operation Cork says how far it is and what to do, and plugs whoever stays', async ({ page }) => {
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900');
+  await page.getByRole('combobox', { name: t('mode.label') }).selectOption('sated');
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  /** Runs ahead of the picture until this many corks have hit. */
+  const hit = (n: number): Promise<void> =>
+    page.evaluate((hits) => {
+      const { abyss } = window as never as { abyss: Hook };
+      const { siege } = abyss.game.crews.air;
+      abyss.game.score ||= 100;
+      if (siege.phase === 'none') abyss.game.attention = 5;
+      for (let k = 0; k < 600 && siege.hits < hits; k++) abyss.advance(0.2, 1 / 30, false);
+    }, n);
+  await hit(1);
+  const panel = page.locator('.plan');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText(t('hud.corked', { n: 1, all: 5 }).replaceAll('*', ''));
+  await expect(panel.locator('.plan-do')).toHaveText(either('hud.do_move', 'hud.do_dodge'));
+  await hit(5);
+  await expect(page.getByRole('heading', { name: t('over.title_corked') })).toBeVisible();
+  await expect(page.getByText(t('over.end_corked'))).toBeVisible();
+  // It is over: there is nothing to go on with.
+  await page.getByRole('button', { name: t('over.quit') }).tap();
+  await expect(page.locator('.left')).toBeHidden();
+  await expect(page.getByText(like('title.best'))).toBeVisible();
 });
 
 test('Operation Cork can be beaten, pays with a card and goes on file', async ({ page }) => {
