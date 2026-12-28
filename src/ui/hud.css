@@ -738,7 +738,7 @@
 
 /* The button is round and does not grow without end, so a long word gets smaller letters. */
 .gulp-label {
-  font-size: min(var(--text-s), var(--thumb) * 1.5 / var(--letters, 9));
+  font-size: min(var(--text-s), var(--thumb) * 1.4 / var(--letters, 9));
   font-weight: var(--strong);
   line-height: 1;
 }
