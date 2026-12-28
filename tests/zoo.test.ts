@@ -321,14 +321,14 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     }
   });
 
-  test('an enclosure without animals is no news, and those who are out can be eaten', () => {
+  test('an enclosure without animals counts without a word, and those who are out can be eaten', () => {
     const v = new Visit(f, 4, -13, 34);
     v.wait(1);
     const penguins = (): number => [...v.game.world.chunks.values()].reduce((n, c) => n + c.herd.filter((i) => c.objs[i]?.arch.key === 'penguin').length, 0);
     for (const c of v.game.world.chunks.values()) for (const i of c.herd) if (c.objs[i]?.arch.key === 'kangaroo') v.game.world.destroy(c.objs[i]!);
     v.take('zoofence', fenceOf(PENS[5]!)[0]!);
     v.wait(1);
-    expect(v.said.map((s) => s.e)).not.toContain('out');
+    expect(v.said.map((s) => s.e)).toEqual(['empty']);
     expect(penguins()).toBeLessThan(8);
     // Right at the gate, where all lions have to pass.
     [v.a, v.b] = [0, 10];

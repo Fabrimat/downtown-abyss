@@ -182,7 +182,7 @@ export class Ledger {
   }
 
   zoo(e: ZooEvent): void {
-    if (e === 'out') this.add('pens');
+    if (e === 'out' || e === 'empty') this.add('pens');
     else if (e === 'birds') this.best('aviary', 1);
   }
 

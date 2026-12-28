@@ -1454,6 +1454,8 @@ export class Game {
 
   /** The zoo reports. */
   private loose(e: ZooEvent, x: number, z: number, beast: Beast): void {
+    // It counts, but nobody notices.
+    if (e === 'empty') return this.hooks.zoo(e, x, z, 0, beast);
     const n = this.reward((e === 'out' ? 500 : e === 'birds' ? 900 : 2500) + (e === 'all' ? 500 : 150) * this.level);
     this.attention = Math.min(5, this.attention + (e === 'out' ? 0.25 : 0.4));
     this.hooks.zoo(e, x, z, n, beast);

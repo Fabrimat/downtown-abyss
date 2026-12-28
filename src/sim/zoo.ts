@@ -18,8 +18,8 @@ import { ACROSS, AVENUE, DEEP, FRONT, HOUSE, PENS, fenceOf, wayOut, type Beast, 
 import type { Guest, Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
 
-/** `out`: an enclosure is open. `birds`: so is the glass house. `all`: nobody is left behind any fence. */
-export type ZooEvent = 'out' | 'birds' | 'all';
+/** `out`: an enclosure is open, and somebody comes out. `empty`: it is open, but the hole has had them all before. `birds`: so is the glass house. `all`: nobody is left behind any fence. */
+export type ZooEvent = 'out' | 'empty' | 'birds' | 'all';
 
 export interface ZooHooks {
   zoo(e: ZooEvent, x: number, z: number, beast: Beast): void;
@@ -220,12 +220,11 @@ export class Zoo {
         if (this.seen.has(k)) {
           news = true;
           const [x, z] = siteOf(q, gap.a, gap.b);
-          // Nor is it when the hole has had them all before.
           if (this.free(q, pen, gap)) {
             this.shown = SHOWN;
             this.hooks.zoo('out', x, z, pen.beast);
             this.fright(x, z);
-          }
+          } else this.hooks.zoo('empty', x, z, pen.beast);
         }
       }
       if (gap) this.free(q, pen, gap);

@@ -95,7 +95,7 @@ describe('no area is ever empty', () => {
           if (b.dam) for (let d = 20; d < b.dam.deep; d += CH) for (const a of [-16, 16]) look(...(spotOf(b.dam, a, d).map((v) => Math.floor(v / CH)) as [number, number]));
           if (b.pad) for (const u of [-34, 26]) for (const v of [20, 60]) look(...(siteOf(b.pad, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
           if (b.arena) for (const u of [-20, 20]) for (const v of [30, 60]) look(...(siteOf(b.arena, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
-          if (b.zoo) for (const u of [-20, 20]) for (const v of [30, 60]) look(...(siteOf(b.zoo, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
+          if (b.zoo) for (const u of [-36, -12, 12, 36]) for (const v of [20, 40, 60]) look(...(siteOf(b.zoo, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
           for (const { line, ahead } of b.ring) {
             if (line.kind !== 'shore' || area !== 'beach') continue;
             for (let s = 30; s < line.length; s += 60) {

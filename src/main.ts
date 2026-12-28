@@ -498,6 +498,7 @@ async function boot(): Promise<void> {
     zoo(e, x, z, n, beast) {
       if (mode !== 'play') return;
       ledger?.zoo(e);
+      if (e === 'empty') return;
       const [title, note] = news(e === 'out' ? `zoo_${beast}` : `zoo_${e}`);
       sound.play('people-many', from(x, z));
       if (e === 'all') sound.play('win', from(x, z));
