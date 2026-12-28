@@ -24,7 +24,7 @@ import { Installer, persist } from './offline';
 import type { Meter } from './meter';
 import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
-import { EXTRAS, Pace, type Extras } from './render/extras';
+import { Pace, SPLENDOUR, type Extras } from './render/extras';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
@@ -133,15 +133,19 @@ async function boot(): Promise<void> {
   const asked = debug ? params.get('light') : null;
   /** Only for levels chosen by hand: nobody has measured yet what it costs, so Automatic leaves it alone. */
   const rich = (): boolean => (asked === null ? save.settings.rich && (save.settings.quality === 'high' || save.settings.quality === 'ultra') : asked === '1');
-  /** The settings have no controls for these yet. Tests leave some out with `without=glow,rain`, or set a limit with `pictures=30`. */
+  /** From the settings. Tests leave some out with `without=glow,rain`, or set a limit with `pictures=30`. */
   const less = debug ? (params.get('without')?.split(',') ?? []) : [];
-  const extras: Extras = {
-    corners: EXTRAS.corners && !less.includes('corners'),
-    glow: EXTRAS.glow && !less.includes('glow'),
-    mirror: EXTRAS.mirror && !less.includes('mirror'),
-    rain: EXTRAS.rain && !less.includes('rain'),
-    pictures: Math.max(0, (debug && Number(params.get('pictures'))) || EXTRAS.pictures),
+  const single = (): Extras => {
+    const s = save.settings;
+    return {
+      corners: s.corners && !less.includes('corners'),
+      glow: s.glow && !less.includes('glow'),
+      mirror: s.mirror && !less.includes('mirror'),
+      rain: s.rain && !less.includes('rain'),
+      pictures: Math.max(0, (debug && Number(params.get('pictures'))) || s.pictures),
+    };
   };
+  let extras = single();
   const pace = new Pace();
   /** This device could not carry it. */
   let refused = false;
@@ -972,8 +976,11 @@ async function boot(): Promise<void> {
   const applySettings = (): void => {
     const s = save.settings;
     void measure(s.meter);
-    // Another level brings other programs, so it is on trial again.
-    if (rich() && (view.glow !== 'on' || view.quality !== level())) {
+    const mirrors = (): boolean => extras.mirror && level().light > 0 && SPLENDOUR[level().light as 1 | 2].mirror;
+    const mirror = mirrors();
+    extras = single();
+    // Another level brings other programs, and so does the mirror, so it is on trial again.
+    if (rich() && (view.glow !== 'on' || view.quality !== level() || mirrors() !== mirror)) {
       log.trial = true;
       proven = 0;
     }
