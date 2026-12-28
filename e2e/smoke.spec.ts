@@ -1,5 +1,6 @@
 /** The things that must work on a phone before anything ships. */
 import { expect, test as base, type Page } from '@playwright/test';
+import { en } from '../src/lang/en';
 import { card, choose, chosen, either, like, t } from './words';
 
 interface Hook {
@@ -779,6 +780,42 @@ for (const [name, size] of [
     await expect(course).toBeHidden();
   });
 }
+
+test('the map names the restaurants of a food quarter, in the ink of its theme', async ({ page }) => {
+  // Every name that is written on the paper, with its colour.
+  await page.addInitScript(() => {
+    const written: [string, string][] = [];
+    Object.assign(window, { written });
+    const { fillText } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, most?: number) {
+      written.push([text, String(this.fillStyle)]);
+      if (most === undefined) fillText.call(this, text, x, y);
+      else fillText.call(this, text, x, y, most);
+    };
+  });
+  await start(page);
+  const at = await page.evaluate(() => {
+    interface Block { id: number }
+    interface Face { area: Map<number, string>; net: { blocks: Block[] } }
+    const { cutter } = (window as never as { abyss: { game: { world: { cutter: { plan: { around(...box: number[]): Face[] }; signs(b: Block, area: string): Iterable<{ x: number; z: number }> } } } } }).abyss.game.world;
+    for (const r of [600, 1500, 3000]) for (const f of cutter.plan.around(-r, -r, r, r)) for (const b of f.net.blocks) {
+      if (f.area.get(b.id) === 'food') for (const sign of cutter.signs(b, 'food')) return `${sign.x.toFixed(0)},${sign.z.toFixed(0)}`;
+    }
+    throw new Error('no food quarter');
+  });
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await start(page, `&at=${at}`);
+    await page.getByRole('button', { name: t('hud.map') }).tap();
+    await expect.poll(() => read(page, (a) => a.mode)).toBe('map');
+    for (let k = 0; k < 6; k++) await page.getByRole('button', { name: t('map.in') }).tap();
+    await expect.poll(() => read(page, (a) => a.chart.stats.scale)).toBeGreaterThan(48);
+    const names = Object.values(en.eateries).flatMap((s) => s.split(' | '));
+    const inks = (): Promise<string[]> => page.evaluate((all) => [...new Set((window as never as { written: [string, string][] }).written.filter(([n]) => all.includes(n)).map(([, c]) => c))], names);
+    await expect.poll(inks).toEqual([theme === 'dark' ? '#efe4cd' : '#261a3f']);
+    if (process.env['SHOTS']) await page.screenshot({ path: `shots/map-names-${theme}.png` });
+  }
+});
 
 test('the map with a keyboard, and keys that stay down', async ({ page }) => {
   await start(page);
