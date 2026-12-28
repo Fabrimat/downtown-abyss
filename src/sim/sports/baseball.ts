@@ -424,6 +424,12 @@ export class Diamond extends Play {
   /** The fence holds what comes along the ground. What goes over it is gone, and somebody has another one. */
   private edge(): void {
     const [a, b] = [this.a - PLATE[0], this.b - PLATE[1]];
+    // Behind home it stays in front of the seats.
+    if (b > 3.8) {
+      this.b = PLATE[1] + 3.8;
+      if (this.vb > 0) this.vb *= -0.3;
+      return;
+    }
     const d = Math.hypot(a, b);
     if (d < FENCE - 0.8) return;
     if (this.state === 'hit' && this.free) {

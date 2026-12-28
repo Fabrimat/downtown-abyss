@@ -195,6 +195,34 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     if (v.news.at(-1) === 'won') expect(match.score[2]).toBe(BALLS);
   });
 
+  test('a ball that lies at the edge or in a corner comes back', () => {
+    interface Inside {
+      a: number;
+      b: number;
+      h: number;
+      va: number;
+      vb: number;
+      vh: number;
+      drop(): void;
+    }
+    const v = new Visit(f, 0.6, 43, 3);
+    v.wait(0.5);
+    const { match } = v.game;
+    if (sport !== 'hockey') return;
+    for (const [a, b] of [[21.2, 4], [-21.2, 0], [21, 9.8], [-20.5, -9.8], [0, 9.9]] as const) {
+      const r = (match as unknown as { rules: Inside }).rules;
+      r.drop();
+      Object.assign(r, { a, b, h: 0, va: 0, vb: 0, vh: 0 });
+      let away = 0;
+      v.wait(8, () => {
+        away = Math.max(away, Math.hypot(r.a - a, r.b - b));
+        const [ca, cb] = [Math.abs(r.a) - 17, Math.abs(r.b) - 5.6];
+        if (ca > 0 && cb > 0) expect(Math.hypot(ca, cb), 'inside of the round corner').toBeLessThan(4.9);
+      });
+      expect(away, `from ${a},${b}`).toBeGreaterThan(3);
+    }
+  });
+
   test('whoever loses all that flies has lost', () => {
     const v = new Visit(f, 0.6, 43, 3);
     v.wait(0.5);

@@ -28,10 +28,15 @@ export interface Rules {
   lineup: readonly (readonly [a: number, b: number])[];
   /** Does the game go on behind the goals? And what do they play with, if not with their feet? */
   behind?: boolean;
+  /** The radius of the corners, where the edge has round ones. */
+  bend?: number;
   /** What they wear: at home, the guests, and in the goal. */
   dress: readonly [home: Role, guest: Role, keeper: Role];
   held?: Held;
 }
+
+/** Seconds that a ball may lie where nobody gets to, before somebody sends it back. */
+const LYING = 3;
 
 export class Goals extends Play {
   readonly least = 5;
@@ -39,6 +44,8 @@ export class Goals extends Play {
   private last: Player | null = null;
   /** Has the keeper made up their mind about this shot? */
   private judged = true;
+  /** Seconds that nobody has had it and it has hardly moved. */
+  private lying = 0;
 
   constructor(
     m: Field,
@@ -207,6 +214,8 @@ export class Goals extends Play {
       this.glide(dt, this.r.roll);
       if (m.playing) this.catches();
       this.edges();
+      this.lying = this.owner || Math.hypot(this.va, this.vb) > 0.3 ? 0 : this.lying + dt;
+      if (this.lying > LYING && m.playing) this.free();
     }
     this.show();
   }
@@ -248,10 +257,36 @@ export class Goals extends Play {
     }
   }
 
+  /** Between the boards and those who play there is a strip that no stick reaches: back to the middle with it. */
+  private free(): void {
+    const d = Math.max(1, Math.hypot(this.a, this.b));
+    this.va = (-this.a / d) * 6;
+    this.vb = (-this.b / d) * 6;
+    this.lying = 0;
+  }
+
   /** It does not leave the field, once it is on it. */
   private edges(): void {
     const { m } = this;
     const [la, lb] = this.r.edge;
+    const { bend } = this.r;
+    if (bend) {
+      const [sa, sb] = [Math.sign(this.a), Math.sign(this.b)];
+      const [ca, cb] = [Math.abs(this.a) - la + bend, Math.abs(this.b) - lb + bend];
+      const d = Math.hypot(ca, cb);
+      if (ca > 0 && cb > 0 && d > bend) {
+        // Along the boards and off them, as from a wall that stands across.
+        const [na, nb] = [(sa * ca) / d, (sb * cb) / d];
+        this.a = sa * (la - bend) + na * bend;
+        this.b = sb * (lb - bend) + nb * bend;
+        const into = this.va * na + this.vb * nb;
+        if (into > 0) {
+          this.va -= 1.6 * into * na;
+          this.vb -= 1.6 * into * nb;
+        }
+        return;
+      }
+    }
     if (Math.abs(this.a) > la) {
       this.a = Math.sign(this.a) * la;
       this.va *= this.r.behind ? -0.6 : -0.4;
