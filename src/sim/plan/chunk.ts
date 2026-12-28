@@ -16,7 +16,7 @@ import { GATE, type Area, type Face } from './face';
 import { signOf, type Kitchen } from '../eateries';
 import { BERTH, spot, type Berth, type Drive } from './drives';
 import { clearOf, type Yard } from './stands';
-import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
+import { Lot, fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
@@ -30,11 +30,11 @@ import { letOut } from './penned';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
-import { along, away, inside, offset, slice, type Pts } from './shape';
+import { along, away, centroid, inside, offset, slice, type Pts } from './shape';
 import { TURN, turning, WALK, forget, junction, type Junction } from './streets';
 import { railed, tramArms, tramStops, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
-import { VILLAGES } from './villages';
+import { VILLAGES, hearts, type Heart } from './villages';
 
 export type { Item } from './fill';
 
@@ -148,6 +148,7 @@ function settled(it: Item, near: readonly Line[]): Item {
 
 export class Cutter {
   private readonly blocks = new Shelf<Filled>();
+  private readonly villages = new Shelf<ReturnType<typeof hearts>>();
   private readonly dressed = new Shelf<LineItems>();
   private readonly boxes = new Shelf<Box>();
   private readonly stationsOf = new Shelf<[id: number, s: number][]>();
@@ -207,14 +208,40 @@ export class Cutter {
   private fill(b: Block, area: Area): Filled {
     return this.blocks.get(b.id, () => {
       const c = this.box(b.id, b.pts);
-      // Whether a street ends at a corner is only certain once all faces around it are there.
-      for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
-      // The way to a station may lead over a border into the next plot, but never into another face.
-      const [x, z] = [b.pts[0]!, b.pts[1]!];
-      const home = this.plan.around(x - 1, z - 1, x + 1, z + 1).find((f) => f.net.blocks.includes(b));
-      const gates = (home?.net.lines ?? []).flatMap((l) => l.layout?.gate?.pts ? [l.layout.gate.pts] : []);
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), [...this.decksOf(b.ring.map((s) => s.line)), ...gates], area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l));
+      const heart = b.festive ? this.heart(b) : null;
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.bars(b), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l), { heart });
     });
+  }
+
+  /** What nothing may be built on in a block: platforms, and the ways to stations. */
+  private bars(b: Block): Pts[] {
+    // Whether a street ends at a corner is only certain once all faces around it are there.
+    for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
+    // The way to a station may lead over a border into the next plot, but never into another face.
+    const [x, z] = [b.pts[0]!, b.pts[1]!];
+    const home = this.plan.around(x - 1, z - 1, x + 1, z + 1).find((f) => f.net.blocks.includes(b));
+    const gates = (home?.net.lines ?? []).flatMap((l) => l.layout?.gate?.pts ? [l.layout.gate.pts] : []);
+    return [...this.decksOf(b.ring.map((s) => s.line)), ...gates];
+  }
+
+  /**
+   * Whether this block has the one square of its village. A village lies across all faces that meet at its site,
+   * so all four are looked at, once, whichever block asks first.
+   */
+  heart(b: Block): Heart | null {
+    const { plan } = this;
+    const [i, j] = plan.macro.nearest(...centroid(b.pts));
+    return this.villages.get((i + 32768) * 65536 + (j + 32768), () => {
+      const blocks = [[i, j], [i - 1, j], [i, j - 1], [i - 1, j - 1]].flatMap(([u, v]) =>
+        plan.face(u!, v!).net.blocks.filter((q) => {
+          if (!q.festive) return false;
+          const [a, c] = plan.macro.nearest(...centroid(q.pts));
+          return a === i && c === j;
+        }),
+      );
+      const site = plan.macro.site(i, j);
+      return hearts(site.x, site.z, blocks, (q) => new Lot(q, 'village', plan.seed, this.bars(q), (l) => this.berths(l)));
+    }).get(b.id) ?? null;
   }
 
   /** Whatever in a block has a name over its door. */
