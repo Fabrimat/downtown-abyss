@@ -119,14 +119,14 @@ export const ELDERS = 0.22;
  * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
  * fields. A broom takes both hands, and whoever sits on a bench has left the chair.
  */
-export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher']);
+export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook']);
 export const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use, Act.Dance, Act.Fish]);
 /** Furrows, scree, roots and sand. Only those of the plan are out there, away from the streets. */
 export const ROUGH: ReadonlySet<Area> = new Set<Area>(['fields', 'mountain', 'forest', 'beach']);
 /** Metres up per metre: no wheelchair is left standing on a steeper bank. */
 export const STEEP = 0.1;
 /** What can be held on a lap. Bags and cases would hang into the wheels. */
-const LAP: ReadonlySet<Held> = new Set<Held>(['phone', 'call', 'film', 'coffee', 'newspaper', 'flowers', 'balloon', 'icecream', 'camera', 'parcel', 'rod']);
+const LAP: ReadonlySet<Held> = new Set<Held>(['phone', 'call', 'film', 'coffee', 'newspaper', 'flowers', 'balloon', 'icecream', 'camera', 'parcel', 'plate', 'rod']);
 
 /** The same number is always as old. Jobs are for grown-ups of any age. */
 export function ageOf(seed: number, role: Role, aid: Aid): Age {
