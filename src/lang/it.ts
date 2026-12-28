@@ -296,7 +296,7 @@ export const it: Words = {
     fair_derail_note: 'La prossima fermata non era prevista',
     fair_creak: 'La ruota panoramica geme',
     fair_creak_note: 'Una gamba non basta. Sgombrate il viale',
-    fair_loose: 'E va',
+    fair_loose: 'Via che va',
     fair_loose_note: 'La ruota ha sempre voluto vedere il mondo',
     fair_caught: 'Ruota al volo',
     fair_caught_note: 'Ancora in corsa. Nessuno ha chiesto il bis',

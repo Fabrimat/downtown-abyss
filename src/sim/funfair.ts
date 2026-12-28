@@ -9,7 +9,7 @@
 import { TAU, clamp, damp } from '../core/math';
 import { ARCH, type ArchKey } from './archetypes';
 import type { People } from './people';
-import { ABOARD, CABINS, CARS, FRAME, FUSE, GAP, HUB, RIM, ROUND, START, STOP, WHEEL, WHEELS, carAt, hill, home, localOf, posts, siteOf, type Fair } from './plan/funfair';
+import { ABOARD, CABINS, CARS, COASTER, FRAME, FUSE, GAP, HUB, RIM, ROUND, START, STOP, WHEEL, WHEELS, carAt, hill, home, localOf, posts, siteOf, type Car, type Fair } from './plan/funfair';
 import { State, type Obj, type World } from './world';
 
 /**
@@ -78,6 +78,7 @@ export class Funfair {
   /** The loose wheel, or what is left of it, and its speed. */
   rim: Obj | null = null;
   v = 0;
+  private q: Fair | null = null;
   private id = NaN;
   private look = 0;
   private on = true;
@@ -95,6 +96,8 @@ export class Funfair {
   private pace = 0;
   private wait = WAIT;
   private derailed = false;
+  /** Is the coaster itself still there? */
+  private rails = true;
 
   constructor(
     private readonly world: World,
@@ -106,7 +109,10 @@ export class Funfair {
   update(dt: number, h: Target): void {
     const q = this.world.fair;
     if (!q) return;
-    if (this.id !== q.id) this.reset(q);
+    if (this.id !== q.id) {
+      this.settle();
+      this.reset(q);
+    }
     const [mx, mz] = siteOf(q, 0, WHEEL[1]);
     if (Math.hypot(mx - h.x, mz - h.z) > NEAR) {
       // Nobody sees how it ends.
@@ -127,12 +133,26 @@ export class Funfair {
   /** Takes the wheel off its axle, whatever still holds it. For the developer tools. False when there is none nearby. */
   release(): boolean {
     const q = this.world.fair;
-    if (!q || this.phase !== 'turning' || !this.piece('ferriswheel', ...WHEEL)) return false;
+    if (!q || q.id !== this.id || this.phase !== 'turning' || !this.piece('ferriswheel', ...WHEEL)) return false;
     this.warn(q);
     return true;
   }
 
+  /** Leaves the last park in order: nothing stays in the air there, and nothing goes on rolling. */
+  private settle(): void {
+    if (!this.q) return;
+    if (this.phase === 'roll' || this.phase === 'tip') this.forget();
+    for (const c of home) {
+      const o = this.piece('coastercar', c.a, c.b);
+      if (!o || o.state !== State.Driven) continue;
+      this.place(this.q, o, c);
+      o.state = State.Still;
+      this.world.solids.add(o);
+    }
+  }
+
   private reset(q: Fair): void {
+    this.q = q;
     this.id = q.id;
     this.phase = 'turning';
     this.seen = this.derailed = false;
@@ -145,14 +165,14 @@ export class Funfair {
   }
 
   private forget(): void {
-    if (this.rim && this.rim.state === State.Still) this.world.destroy(this.rim);
+    if (this.rim && this.rim.state === State.Still && this.rim.arch === ARCH.loosewheel) this.world.destroy(this.rim);
     this.rim = null;
     this.phase = 'done';
   }
 
   /** What the plan has put at this place: null if it is gone, and undefined if that part of the city is not there. */
   private piece(key: ArchKey, a: number, b: number): Obj | null | undefined {
-    const [x, z] = siteOf(this.world.fair!, a, b);
+    const [x, z] = siteOf(this.q!, a, b);
     const c = this.world.chunkAt(x, z);
     if (!c) return undefined;
     const { items } = c.data;
@@ -177,7 +197,10 @@ export class Funfair {
     if (all) {
       if (gone > this.gone && news && !this.derailed) this.hooks.fair('wobble', ...siteOf(q, posts[0]!.a, posts[0]!.b));
       this.gone = gone;
+      // If some of the cars have left the rails already, that has been told.
+      if (!news && home.some((c) => this.piece('coastercar', c.a, c.b) === null)) this.derailed = true;
     }
+    this.rails = this.piece('coaster', ...COASTER) !== null;
     this.seen = all;
     if (this.phase === 'turning' || this.phase === 'warn') {
       if (wheel === null) this.phase = 'done';
@@ -219,18 +242,25 @@ export class Funfair {
     }
     const moving = this.wait <= 0;
     // It stands there until the next round, and nobody has to be told about it again.
-    if (!moving && before === this.train) return;
+    if (!moving && before === this.train && this.rails) return;
     for (let k = 0; k < CARS; k++) {
       const o = this.piece('coastercar', home[k]!.a, home[k]!.b);
       if (!o || (o.state !== State.Still && o.state !== State.Driven)) continue;
       const u = this.train - (k * GAP) / ROUND;
       carAt(u, car);
-      [o.x, o.z] = siteOf(q, car.a, car.b);
-      o.y = car.y;
-      turn(o, Math.atan2(q.dx * car.fa - q.dz * car.fb, q.dz * car.fa + q.dx * car.fb), -Math.atan(car.up));
-      // Up there nobody gets hold of it. In the station it is a snack like any other.
-      o.state = moving ? State.Driven : State.Still;
-      this.world.stage.moved(o);
+      this.place(q, o, car);
+      // Without the rails it just falls down, wherever it is.
+      if (!this.rails) {
+        this.hooks.thrown(o, 0, 0, 0);
+        continue;
+      }
+      // Up there nobody gets hold of it, and nobody runs into it. In the station it is a snack like any other.
+      const state = moving ? State.Driven : State.Still;
+      if (o.state !== state) {
+        o.state = state;
+        if (moving) this.world.solids.remove(o);
+        else this.world.solids.add(o);
+      }
       if (!moving) continue;
       const was = before - (k * GAP) / ROUND;
       if (!posts.some((p) => was < p.u && u >= p.u && this.piece('coasterpost', p.a, p.b) === null)) continue;
@@ -240,6 +270,13 @@ export class Funfair {
       this.derailed = true;
       this.hooks.thrown(o, fx * v, 3.5 + v * Math.max(0, car.up), fz * v);
     }
+  }
+
+  private place(q: Fair, o: Obj, c: Readonly<Car>): void {
+    [o.x, o.z] = siteOf(q, c.a, c.b);
+    o.y = c.y;
+    turn(o, Math.atan2(q.dx * c.fa - q.dz * c.fb, q.dz * c.fa + q.dx * c.fb), -Math.atan(c.up));
+    this.world.stage.moved(o);
   }
 
   private warn(q: Fair): void {
@@ -301,7 +338,8 @@ export class Funfair {
     if (o && o.state === State.Still && o.arch === ARCH.loosewheel) return false;
     this.rim = null;
     this.phase = 'done';
-    this.hooks.fair('caught', ...siteOf(q, this.a, WHEEL[1]));
+    // Out of sight it is tidied away like anything that lies about. That is not a catch.
+    if (o?.state === State.Loose && o.arch === ARCH.loosewheel) this.hooks.fair('caught', ...siteOf(q, this.a, WHEEL[1]));
     return true;
   }
 
@@ -317,6 +355,7 @@ export class Funfair {
     this.a += by;
     this.roll -= (by / RIM) * this.slip;
     [o.x, o.z] = siteOf(q, this.a, WHEEL[1]);
+    this.world.solids.add(o);
     this.world.stage.moved(o);
     // Whoever has not looked round jumps aside at the last moment. Nobody gets under it.
     for (const w of this.people.list) {

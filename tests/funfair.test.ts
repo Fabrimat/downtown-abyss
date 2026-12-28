@@ -7,7 +7,7 @@ import { WARNING, type FairEvent } from '../src/sim/funfair';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { room } from '../src/sim/plan/drives';
-import { CARS, DEEP, FRAME, FUSE, HALF, RIM, ROUND, START, STOP, WAY, WHEEL, carAt, hill, localOf, posts, siteOf, track, type Fair } from '../src/sim/plan/funfair';
+import { CARS, COASTER, DEEP, FRAME, FUSE, HALF, RIM, ROUND, START, STOP, WAY, WHEEL, carAt, hill, localOf, posts, siteOf, track, type Fair } from '../src/sim/plan/funfair';
 import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
@@ -301,6 +301,42 @@ describe.each(first.map((f) => [name(f), f] as const))('the amusement park of %s
     v.wait(25);
     for (const e of ['power', 'derail', 'loose', 'caught', 'flat'] as const) expect(v.said.filter((s) => s.e === e).length, e).toBeLessThan(2);
     expect(v.find('ferriswheel', ...WHEEL)).toBeUndefined();
+  });
+
+  test('a wheel that nobody sees any more is not caught', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    v.frame();
+    expect(v.until('loose', 10)).toBe(true);
+    // Far enough for it to be tidied away, and close enough for the park to go on.
+    v.b = -330;
+    v.wait(5);
+    v.b = -12;
+    v.wait(4);
+    expect(v.said.map((s) => s.e)).toEqual(['creak', 'loose']);
+    expect(v.strays('loosewheel')).toEqual([]);
+  });
+
+  test('without its rails the train comes down, on its way and in the station', () => {
+    for (const wait of [1, 14]) {
+      const v = new Visit(f);
+      v.wait(wait);
+      v.take('coaster', ...COASTER);
+      v.wait(8);
+      for (const c of v.game.world.chunks.values()) for (const o of c.objs) expect(o?.arch.key).not.toBe('coastercar');
+      for (const o of v.strays('coastercar')) expect(o.y).toBeLessThan(1.5);
+      expect(v.heard('derail')).toBe(false);
+    }
+  });
+
+  test('a run that was put away while the train left the rails is not paid again', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    v.take('coasterpost', posts[0]!.a, posts[0]!.b);
+    expect(v.until('derail', 50)).toBe(true);
+    const next = new Visit(f, 1, false, v.a, v.b, JSON.parse(JSON.stringify(v.game.freeze(WORLD))) as Frozen);
+    next.wait(40);
+    expect(next.said).toEqual([]);
   });
 
   test('a run that is put away goes on where the park was', () => {
