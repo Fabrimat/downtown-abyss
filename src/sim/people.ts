@@ -289,16 +289,16 @@ export class People {
     this.create(w, key, at[0], at[1]);
     const dir = rng.chance(0.5) ? 1 : -1;
     this.stroll(w, line, side, dir, s);
-    // On a lane and its narrow bridges there is no room for two.
-    if (key === 'person' && line.kind !== 'lane' && !slow(w.obj) && this.whim.chance(0.24)) this.pal(w, line, side, dir, s, from > 0.5);
+    // On a lane and its narrow bridges there is no room for two, and beside somebody who had to move over they would not walk side by side.
+    if (key === 'person' && at[0] === x && at[1] === z && line.kind !== 'lane' && !slow(w.obj) && this.whim.chance(0.24)) this.pal(w, line, side, dir, s, from > 0.5);
     return true;
   }
 
   /** Is there room for somebody to stand here? */
-  private vacant(x: number, z: number): boolean {
+  private vacant(x: number, z: number, but: Walker | null = null): boolean {
     if (this.world.solids.hit(x, z, BODY)) return false;
     for (const c of this.cars) if (c.active && sunk(c.box, x, z, BODY) > 0) return false;
-    for (const q of this.list) if (q.active && Math.abs(q.obj.x - x) < ELBOW && Math.abs(q.obj.z - z) < ELBOW) return false;
+    for (const q of this.list) if (q.active && q !== but && Math.abs(q.obj.x - x) < ELBOW && Math.abs(q.obj.z - z) < ELBOW) return false;
     return true;
   }
 
@@ -328,7 +328,7 @@ export class People {
     const w = this.slot();
     if (!w) return;
     const [x, z] = ride(line, dir, dir > 0 ? s : line.length - s, side * dir * walkAt(line) + 0.42);
-    if ((unseen && !this.world.hidden(x, z, 0.5, 2)) || !this.vacant(x, z)) return;
+    if ((unseen && !this.world.hidden(x, z, 0.5, 2)) || !this.vacant(x, z, first)) return;
     this.create(w, 'person', x, z);
     w.speed = first.speed;
     this.stroll(first, line, side, dir, s, -0.36);

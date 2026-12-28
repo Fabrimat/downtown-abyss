@@ -278,8 +278,8 @@ export class Services {
       const walk = !patrol && j.held > 1.5 && d < duty.near + 15;
       // With the hole on the only road there, a fire engine aims high from where it stands, even in a junction, and a
       // stretcher is carried the rest of the way.
-      // A patrol that gets no nearer looks on from there.
-      const far = j.held > 4 && d < (patrol ? env.r + WATCH + 8 : FAR);
+      // A patrol that gets no nearer looks on from there. The longer it has stood in a queue, the further away.
+      const far = j.held > 4 && d < (patrol ? env.r + WATCH + 4 + Math.min(j.held, 24) : FAR);
       if (far || (car.turn < 0 && (d < duty.near + 1.5 || passed || walk))) {
         duty.there = true;
         j.at = 0;

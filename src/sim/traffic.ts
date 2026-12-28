@@ -76,7 +76,7 @@ const QUICK = 0.55;
 const CRASHES = 2;
 /** Metres at which a siren is heard, on the road and before a junction. */
 const HEARD = 42;
-const NEARBY = 30;
+export const NEARBY = 30;
 /** Half the width that is kept free in the middle of the road for a siren. */
 const MIDDLE = 1.45;
 /** Seconds that anybody stands aside, and seconds until the next time after that. */
@@ -86,6 +86,9 @@ const DEAF = 12;
 const ROOMY = 7;
 /** Seconds that a siren waits in front of a junction before it tries another way. */
 const STUBBORN = 5;
+/** Seconds that a car lets cyclists go first, and seconds after that in which it is its turn. The lights are green for hardly longer. */
+const TURN = 3;
+const DUE = 4;
 /** Where the light that said who goes is gone: seconds after which the others let somebody go first, and how long they do so. */
 const OVERDUE = 14;
 const KIND = 10;
@@ -148,7 +151,11 @@ export class Car {
   queued = 0;
   /** Seconds of that in which it let cyclists go first, and whether it does so now. */
   ceded = 0;
+  /** Seconds that are left of its turn: they hold back for it. */
+  due = 0;
   gives = false;
+  /** Would it drive now if nobody on a bicycle were in the way? Only then is there any use in holding back for it. */
+  wants = false;
   yaw = 0;
   /** Sent by the Department: follows the hole. */
   hunter = false;
@@ -176,6 +183,8 @@ export class Car {
   /** Seconds spent behind people, and behind things that lie in the road. */
   held = 0;
   blocked = 0;
+  /** Where something lay that it pushed aside last, and to which side: 1 to the right, -1 to the left. */
+  readonly pushed = { x: 0, z: 0, side: 0 };
   /** Seconds spent in front of the hole. */
   faced = 0;
   /** The driver has just hit somebody and needs a moment. */
@@ -467,7 +476,7 @@ export class Traffic {
     c.side = c.gave = c.deaf = 0;
     c.next = null;
     c.turn = -1;
-    c.waited = c.queued = c.ceded = 0;
+    c.waited = c.queued = c.ceded = c.due = 0;
     c.hunter = hunter;
     c.halt = null;
     c.looked = false;
@@ -754,6 +763,13 @@ export class Traffic {
     return most;
   }
 
+  /** Does something stand or lie on this ground: a wreck, a bicycle, or a car that waits in front of or behind a junction? */
+  stands(b: Box): boolean {
+    for (let k = 0; k < this.littered; k++) if (depth(b, this.things[k]!.box) > 0) return true;
+    for (const o of this.cars) if (o.active && o.v < 0.2 && o.turn < 0 && !o.over && depth(b, o.box) > 0) return true;
+    return false;
+  }
+
   /** The ground that others cover close to a place. `not` leaves some of them out. */
   around(x: number, z: number, r: number, not: (g: Guest | null) => boolean, out: Box[]): void {
     const add = (b: Box): void => {
@@ -764,12 +780,12 @@ export class Traffic {
     for (let k = 0; k < this.filled; k++) if (!not(this.things[k]!.from)) add(this.things[k]!.box);
   }
 
-  /** Somebody who stands in front of a bicycle that lies there pulls it to the right, out of the way. Returns true when it was one. */
-  clearAway(b: Box, yaw: number): boolean {
+  /** Somebody who stands in front of a bicycle that lies there pulls it out of the way, to the right (1) or to the left (-1). Returns true when it was one. */
+  clearAway(b: Box, yaw: number, side: number): boolean {
     for (let k = 0; k < this.littered; k++) {
       const t = this.things[k]!;
       if (t.box !== b || !saddled(t.obj.arch.key) || t.obj.state !== State.Still) continue;
-      this.shove(t.obj, -Math.cos(yaw) * 3.4, Math.sin(yaw) * 3.4);
+      this.shove(t.obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
       return true;
     }
     return false;
@@ -892,12 +908,18 @@ export class Traffic {
     const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && (j.signal || front <= stopAt + 0.6)) || (j.signal && c.v < CRAWL && front + (c.v * c.v) / (2 * SOFT) <= enter);
     if (c.turn < 0 && !open && bound && front > stopAt - 34) {
       c.gives = false;
+      c.due = Math.max(0, c.due - dt);
       c.pass = this.mayEnter(c, j, env);
+      c.wants = c.pass || c.gives;
       if (!c.pass) {
         gap = Math.min(gap, stopAt - front);
         if (c.v < 0.5) {
           c.waited += dt;
           if (c.gives) c.ceded += dt;
+          if (c.ceded > TURN && c.queued > 0) {
+            c.due = DUE;
+            c.ceded = 0;
+          }
           if (front > stopAt - 2) c.queued += dt;
         }
         if (c.waited > (rush ? STUBBORN : 14)) {
@@ -1019,7 +1041,7 @@ export class Traffic {
       c.next = null;
       c.turn = -1;
       c.pass = c.over = false;
-      c.waited = c.queued = c.ceded = 0;
+      c.waited = c.queued = c.ceded = c.due = 0;
       c.looked = false;
       c.halt = null;
     }
@@ -1063,7 +1085,7 @@ export class Traffic {
       for (let k = 0; k < this.littered; k++) {
         const { obj, box } = this.things[k]!;
         if (obj.state !== State.Still || obj.need > HEAVY || obj.arch.key === 'stake' || depth(c.box, box) < DENT) continue;
-        const s = this.way(c, obj, box);
+        const s = this.way(c, this.rightOf(c, obj) ? 1 : -1, box);
         if (s === 0) continue;
         this.shove(obj, c.box.fx - c.box.fz * s * 5, c.box.fz + c.box.fx * s * 5);
       }
@@ -1209,20 +1231,26 @@ export class Traffic {
     }
     if (c.v < 0.4) c.blocked += dt;
     if (c.blocked > 1.5 && c.blocked - dt <= 1.5) this.beep(c);
-    // Small things soon, large ones only when there is no other way out.
-    if (c.blocked > (what.need < 2.4 ? 3.5 : 12)) {
-      const s = this.way(c, what, this.what!.box);
-      if (s !== 0) this.shove(what, fx * 3 - fz * s * 5, fz * 3 + fx * s * 5);
+    // Small things soon, sooner in the middle of a junction, at once when it is urgent, large ones only when there is no other way out.
+    if (c.blocked > (what.need < 2.4 ? (c.rushing ? 1 : c.turn >= 0 ? 1.5 : 3.5) : 12)) {
+      const was = c.pushed;
+      // It has hardly moved: there is a wall or a post on that side.
+      const stays = was.side !== 0 && Math.abs(what.x - was.x) + Math.abs(what.z - was.z) < 0.6;
+      const s = this.way(c, stays ? -was.side : this.rightOf(c, what) ? 1 : -1, this.what!.box);
+      if (s !== 0) {
+        Object.assign(was, { x: what.x, z: what.z, side: s });
+        this.shove(what, fx * 3 - fz * s * 5, fz * 3 + fx * s * 5);
+      }
       // Somebody stands on both sides of it: a little later, then.
       c.blocked = s !== 0 ? 0 : c.blocked - 1;
     } else if (c.blocked > 5 && this.turnRound(c)) return Infinity;
     return gap;
   }
 
-  /** To which side something can be pushed out of the lane: 1 to the right, -1 to the left, 0 when somebody on a bicycle is in the way on both. */
-  private way(c: Car, o: Obj, box: Box): number {
-    const s = this.rightOf(c, o) ? 1 : -1;
+  /** To which side something can be pushed out of the lane: 1 to the right, -1 to the left, 0 when somebody on a bicycle is in the way on both. `s` is tried first. */
+  private way(c: Car, s: number, box: Box): number {
     const b = this.probe;
+    let any = 0;
     for (const side of [s, -s]) {
       b.fx = box.fx;
       b.fz = box.fz;
@@ -1237,9 +1265,28 @@ export class Traffic {
           free = !(t.obj.state === State.Driven && saddled(t.obj.arch.key) && depth(b, t.box) > 0);
         }
       }
-      if (free) return side;
+      if (!free) continue;
+      b.x = box.x + (c.box.fx * 0.6 - c.box.fz * side) * 1.6;
+      b.z = box.z + (c.box.fz * 0.6 + c.box.fx * side) * 1.6;
+      if (!this.bars(c, b)) return side;
+      any ||= side;
     }
-    return 0;
+    return any;
+  }
+
+  /** Would something lie right in front of another car there? That one would only push it back. */
+  private bars(c: Car, b: Box): boolean {
+    for (const o of this.cars) {
+      if (o === c || !o.active) continue;
+      const { fx, fz } = o.box;
+      const dx = b.x - o.box.x;
+      const dz = b.z - o.box.z;
+      const on = dx * fx + dz * fz;
+      if (on < 0 || on > o.box.hd + 6) continue;
+      const wide = Math.abs(b.fx * fz - b.fz * fx) * b.hd + Math.abs(b.fx * fx + b.fz * fz) * b.hw;
+      if (Math.abs(dx * fz - dz * fx) < o.box.hw + wide) return true;
+    }
+    return false;
   }
 
   /** Is the kerb the closer way out for something in the lane? */
@@ -1272,7 +1319,7 @@ export class Traffic {
       c.pull = pull;
       return false;
     }
-    c.blocked = c.held = c.waited = c.queued = c.ceded = 0;
+    c.blocked = c.held = c.waited = c.queued = c.ceded = c.due = 0;
     c.halt = null;
     c.looked = true;
     return true;
@@ -1488,6 +1535,8 @@ export class Traffic {
         if (behind === node && o.s - o.len / 2 < this.clear(o.line, o.dir, false) + 1 && this.crosses(c, o.box)) return false;
       }
       if (o.ahead !== node || !o.next) continue;
+      // It has hardly begun and its tail would swing into the very one who asks, who can still drive out from beside it.
+      if (o.foe === c && o.turn >= 0 && o.turn < 1.5 && o.stuck > 2) continue;
       if (o.line === c.line && o.dir === c.dir && o.lane === c.lane) {
         // Not after somebody who has got stuck in there.
         if (o.turn >= 0 && o.v < 1) return false;

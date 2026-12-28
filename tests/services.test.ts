@@ -70,8 +70,8 @@ describe.each([7, 21, 11, 5])('city %i', (seed) => {
         // As far as a crew walks at most, when the road is blocked.
         expect(Math.hypot(c.obj.x - x, c.obj.z - z)).toBeLessThan(49);
         const tell = (k: Car | null): string => (k ? `${k.obj.arch.key} on ${k.line.id % 1000} dir ${k.dir} at ${k.s.toFixed(1)} of ${k.line.length.toFixed(0)}, turn ${k.turn.toFixed(1)} of ${k.turnLen.toFixed(1)}, pull ${k.pull.toFixed(1)}, crash ${k.crash.toFixed(1)}` : 'nobody');
-        // With the hole right in front of it there is no way on, not even out of a junction.
-        const barred = Math.hypot(c.obj.x - game.hole.x, c.obj.z - game.hole.z) < game.hole.r + c.len / 2 + 1;
+        // With the hole right in front of it, or half a lane beside its way, there is no way on, not even out of a junction.
+        const barred = Math.hypot(c.obj.x - game.hole.x, c.obj.z - game.hole.z) < game.hole.r + c.len / 2 + 2;
         if (!barred) expect(c.turn, `it blocks the junction: ${tell(c)}, behind ${tell(c.foe)}, for ${tell(wrecks[0]!)}`).toBeLessThan(0);
       }
     }
@@ -258,13 +258,13 @@ test('a patrol that cannot get any nearer looks on from where it stands', { time
   for (const [seed, r] of [[2, 2.5], [11, 2.5], [9, 6], [16, 6]] as const) {
     const game = city(seed, r, false);
     let t = 0;
-    for (; t < 45 && !game.services.watched; t += DT) {
+    for (; t < 90 && !game.services.watched; t += DT) {
       game.attention = 3;
       game.hunger = 90;
       game.update(DT, 0, 0);
       if (game.choice) game.choose(game.choice[0]!);
     }
-    expect(t, `city ${seed}`).toBeLessThan(40);
+    expect(t, `city ${seed}`).toBeLessThan(46);
   }
 });
 

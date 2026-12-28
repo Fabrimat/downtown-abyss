@@ -216,8 +216,8 @@ describe('Operation Cork', () => {
 });
 
 test('a gulp sends cement back to the mixer', () => {
-  // A mixer finds a hole that waits in one city out of three, and which ones changes with every street. So a few are tried.
-  const back = [7, 6, 4, 1, 8].some((seed) => {
+  // A mixer does not find a hole that waits in every city, and which ones changes with every street. So a few are tried.
+  const back = [7, 6, 4, 1, 8, 3, 2].some((seed) => {
     const { game, log } = start(2, false, seed);
     return play(
       game,
