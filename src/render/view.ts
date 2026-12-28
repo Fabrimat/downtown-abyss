@@ -40,7 +40,7 @@ import type { Tile } from '../sim/plan/chunk';
 import { signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
-import { HOSES, ROCKET, TANKS } from '../sim/plan/launch';
+import { ROCKET, TANKS } from '../sim/plan/launch';
 import { siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
@@ -546,8 +546,9 @@ export class View {
     if (calm) {
       // Without fuel there is nothing that could get cold.
       if (launch.fuel > 0) this.puff(px + c * 1.6, 1 + Math.random() * 7, pz + s * 1.6, 0.5 + Math.random() * 0.4, 0xf6fbff, c * 1.4, -0.5, s * 1.4, 1.1);
-      const [tx, tz] = siteOf(q, ...TANKS[0]);
-      if (launch.fuel < HOSES.length && Math.random() < 0.7) this.puff(tx, 1.2, tz, 0.4 + Math.random() * 0.4, 0xdff4fa, c * 2.4, 1.2, s * 2.4, 1);
+      const k = Math.random() < 0.5 ? 0 : 1;
+      const [tx, tz] = siteOf(q, TANKS[k][0], TANKS[k][1]);
+      if (launch.leaks[k]) this.puff(tx, 1.2, tz, 0.4 + Math.random() * 0.4, 0xdff4fa, c * 2.4, 1.2, s * 2.4, 1);
       return;
     }
     if (!ship) return;

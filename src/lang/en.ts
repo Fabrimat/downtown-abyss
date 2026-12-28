@@ -329,7 +329,7 @@ export const en = {
     launch_stage: 'Returned to sender',
     launch_stage_note: 'Pieces of the rocket are coming down near you',
     launch_topple: 'It lies down instead',
-    launch_topple_note: 'The ground gave way. Somebody will ask why',
+    launch_topple_note: 'It had the whole sky to choose from. Somebody will ask why',
     launch_thrust: 'You have lift-off',
     launch_thrust_note: 'The rocket too',
   },

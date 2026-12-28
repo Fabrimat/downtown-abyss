@@ -235,18 +235,46 @@ describe.each(first.map((f) => [name(f), f] as const))('the launch site of %s', 
     expect(w.news).toEqual(['count']);
     // They do not hang in the air.
     for (const [a, b, y] of ARMS) expect(w.find('launcharm', a, b, y)).toBeUndefined();
+    // Nor when the rocket was gone before.
+    const u = new Visit(f);
+    u.wait(1);
+    u.take('rocket', ...ROCKET);
+    u.wait(1);
+    expect(u.find('launcharm', ...ARMS[0])).toBeDefined();
+    u.take('launchtower', ...TOWER);
+    u.wait(1);
+    for (const [a, b, y] of ARMS) expect(u.find('launcharm', a, b, y)).toBeUndefined();
+    expect(u.news).toEqual([]);
   });
 
-  test.each(['close by', 'without fuel'])('it falls over %s, slides and lies there', (why) => {
+  test('what comes back lands on the ground on a slope as well', () => {
+    const v = new Visit(f, 1.4);
+    v.wait(1);
+    v.game.launch.press();
+    expect(v.until('up', COUNT + 2)).toBe(true);
+    // The land here is level, so it is raised by hand once the city stands.
+    const { land } = v.game.world;
+    const flat = land.ground.bind(land);
+    land.ground = (x, z) => flat(x, z) + 12;
+    expect(v.until('stage', 40)).toBe(true);
+    v.wait(25);
+    expect(v.strays('rocketstage').length).toBeGreaterThan(0);
+    for (const o of v.strays('rocketstage')) expect(o.y).toBe(0);
+  });
+
+  test.each(['close by', 'without fuel', 'without fuel, right above the hole'])('it falls over %s, slides and lies there', (why) => {
     const v = why === 'close by' ? new Visit(f, 1.4, false, ROCKET[0] - 3, ROCKET[1] - 12) : new Visit(f);
     v.wait(1);
-    if (why === 'without fuel') for (const [k, [a, b]] of HOSES.entries()) {
+    if (why !== 'close by') for (const [k, [a, b]] of HOSES.entries()) {
       v.take('fuelhose', a, b);
       v.wait(0.5);
       expect(v.heard(k ? 'empty' : 'hose')).toBe(true);
     }
     v.take('launchbutton', ...BUTTON);
+    v.wait(1);
+    if (why.endsWith('hole')) [v.a, v.b] = ROCKET;
     expect(v.until('topple', COUNT + 2)).toBe(true);
+    expect(v.said.find((s) => s.e === 'topple')!.n).toBeGreaterThan(0);
     expect(v.until('slam', 20)).toBe(true);
     v.wait(8);
     expect(v.game.launch.phase).toBe('done');
@@ -260,9 +288,10 @@ describe.each(first.map((f) => [name(f), f] as const))('the launch site of %s', 
   });
 
   test.each([1, 4, 6.5])('a hole of %f m right below it is blown away, and the rocket flies all the same', (r) => {
-    const v = new Visit(f, r, false, ROCKET[0], ROCKET[1] + 0.4);
-    v.wait(0.5);
+    const v = new Visit(f, r);
+    v.wait(1);
     if (v.game.launch.phase === 'ready') v.game.launch.press();
+    [v.a, v.b] = [ROCKET[0], ROCKET[1] + 0.4];
     expect(v.until('thrust', COUNT + 3)).toBe(true);
     const { hole } = v.game;
     const [x, z] = [hole.x, hole.z];
@@ -275,7 +304,7 @@ describe.each(first.map((f) => [name(f), f] as const))('the launch site of %s', 
     }
     expect(Math.hypot(hole.x - x, hole.z - z)).toBeGreaterThan(25);
     expect(most / DT).toBeLessThan(65);
-    expect(v.said.filter((s) => s.e === 'thrust').length).toBe(1);
+    expect(v.said.filter((s) => s.e === 'thrust').map((s) => s.n > 0)).toEqual([true]);
   });
 
   test('a giant hole takes everything at once, and nothing is told twice', () => {
@@ -295,7 +324,7 @@ describe.each(first.map((f) => [name(f), f] as const))('the launch site of %s', 
     expect(v.t - from).toBeGreaterThan(COUNT + 4);
   });
 
-  test('a run that is put away goes on where the countdown was, and is not paid again', () => {
+  test('a run that is put away starts the countdown anew, and is not paid again', () => {
     const v = new Visit(f);
     v.wait(1);
     v.take('fuelhose', ...HOSES[0]);
@@ -303,6 +332,8 @@ describe.each(first.map((f) => [name(f), f] as const))('the launch site of %s', 
     v.wait(4);
     const one = v.again();
     expect(one.until('up', COUNT + 3)).toBe(true);
+    expect(one.t).toBeGreaterThan(COUNT - 1);
+    expect(one.said.find((s) => s.e === 'up')!.n).toBeGreaterThan(0);
     expect(one.heard('hose')).toBe(false);
     one.wait(2);
     const two = one.again();

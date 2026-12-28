@@ -318,7 +318,7 @@ export const it: Words = {
     launch_stage: 'Restituito al mittente',
     launch_stage_note: 'Pezzi di razzo in arrivo dalle tue parti',
     launch_topple: 'Ha preferito sdraiarsi',
-    launch_topple_note: 'Ha ceduto il terreno. Qualcuno chiederà perché',
+    launch_topple_note: 'Aveva tutto il cielo a disposizione. Qualcuno chiederà perché',
     launch_thrust: 'Decolli tu',
     launch_thrust_note: 'Anche il razzo, a dire il vero',
   },

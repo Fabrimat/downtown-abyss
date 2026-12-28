@@ -82,6 +82,8 @@ export class Launch {
   t = 0;
   /** How much is in the tanks: 2 with both hoses, 0 without any. */
   fuel = 2;
+  /** Which of the two is gone, so that its tank leaks. */
+  readonly leaks = [false, false];
   /** The rocket once it has left its place, or what is left of it, and its speed. */
   ship: Obj | null = null;
   v = 0;
@@ -195,11 +197,13 @@ export class Launch {
 
   /** Looks what is left. */
   private inspect(q: Launchpad): void {
+    const tower = this.piece(...PARTS.tower);
+    const arms = ARMS.map(([a, b, y]) => this.piece('launcharm', a, b, y));
+    // Nothing holds the arms without the tower, whatever has become of the rocket.
+    if (tower === null) for (const o of arms) if (o) this.hooks.crushed(o);
     if (this.phase !== 'ready' && this.phase !== 'count') return;
     const rocket = this.piece(...PARTS.rocket);
-    const tower = this.piece(...PARTS.tower);
     const button = this.piece(...PARTS.button);
-    const arms = ARMS.map(([a, b, y]) => this.piece('launcharm', a, b, y));
     const hoses = HOSES.map(([a, b]) => this.piece('fuelhose', a, b));
     if (rocket === undefined || tower === undefined || button === undefined || arms.includes(undefined) || hoses.includes(undefined)) {
       this.seen = false;
@@ -214,10 +218,12 @@ export class Launch {
       return;
     }
     const full = hoses.filter((o) => o !== null).length;
-    if (full < this.hoses && news) this.hooks.launch(full > 0 ? 'hose' : 'empty', ...siteOf(q, ...HOSES[0]));
-    this.hoses = this.fuel = full;
-    // Nothing holds the arms without the tower.
-    if (tower === null) for (const o of arms) if (o) this.hooks.crushed(o);
+    // Once the countdown runs the rocket is full. Whoever waits below it has swallowed the hoses by then.
+    if (this.phase === 'ready') {
+      if (full < this.hoses && news) this.hooks.launch(full > 0 ? 'hose' : 'empty', ...siteOf(q, ...HOSES[0]));
+      this.hoses = this.fuel = full;
+    }
+    for (let k = 0; k < hoses.length; k++) this.leaks[k] = hoses[k] === null;
     const held = tower === null ? 0 : arms.filter((o) => o !== null).length;
     if (held === 1 && this.arms > 1 && news && button !== null) this.hooks.launch('arm', ...siteOf(q, ...ROCKET));
     this.arms = held;
@@ -270,7 +276,8 @@ export class Launch {
     this.ship = ship;
     this.v = this.lean = this.spin = this.slid = 0;
     const d = Math.hypot(h.x - x, h.z - z);
-    if (d < h.r + BELOW) {
+    // Without fuel there is nothing that could blow anybody away.
+    if (this.fuel > 0 && d < h.r + BELOW) {
       this.phase = 'sink';
       this.t = SINK;
       // Away from the tower, unless the hole is on its way already.
@@ -394,20 +401,19 @@ export class Launch {
       const p = this.pieces[k]!;
       const { o } = p;
       p.t += dt;
-      const ground = this.world.land.ground(p.x, p.z);
       // The higher it is, the faster: nobody wants to wait for it.
-      const up = o.y - ground;
+      // Heights are told above the land, however high that is.
+      const up = o.y;
       o.y -= Math.min(FALL * (1 + up / 40), Math.max(3, up * 1.4)) * dt;
       const sway = Math.min(1.6, up * 0.1);
       o.x = p.x + Math.sin(p.t * 1.1) * sway;
       o.z = p.z + Math.cos(p.t * 0.9) * sway;
-      if (o.y > ground + 0.05) {
+      if (o.y > 0.05) {
         this.world.stage.moved(o);
         if (up < 7) for (const w of this.people.list) if (w.active && w.mode !== 'fly' && Math.hypot(w.obj.x - p.x, w.obj.z - p.z) < o.reach + 0.6) this.people.knock(w, Math.sign(w.obj.x - p.x) || 1, 0, 8);
         continue;
       }
       const landed = this.world.spawn(ARCH.rocketstage, p.x, p.z, o.look + hash01(this.id, k, 4) * 6.28, o.sx, o.sy, o.sz, 0xffffff, State.Still);
-      landed.y = ground;
       this.world.destroy(o);
       this.world.abandon(landed);
       this.pieces.splice(k, 1);
