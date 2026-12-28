@@ -125,7 +125,7 @@ export const FREE: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smar
 export const ELDERS = 0.22;
 /**
  * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
- * fields. A broom takes both hands, and whoever sits on a bench has left the chair.
+ * fields, nor on a motorcycle or a racing bicycle. A broom takes both hands, and whoever sits on a bench has left the chair.
  */
 export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook']);
 export const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use, Act.Dance, Act.Fish]);
