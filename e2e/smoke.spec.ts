@@ -918,7 +918,7 @@ test('the stamps of the Department explain themselves and stop the run', async (
 
 test('without hunger Operation Cork says how far it is and what to do, and plugs whoever stays', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900');
-  await page.getByRole('combobox', { name: t('mode.label') }).selectOption('sated');
+  await page.getByText(t('mode.sated')).tap();
   await page.getByRole('button', { name: t('title.start') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   /** Runs ahead of the picture until this many corks have hit. */

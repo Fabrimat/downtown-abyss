@@ -280,7 +280,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
     for (const lang of pick('TONGUE', ['en', 'it'])) {
       test(`the title leaves the hole in sight, ${screen} ${scene} ${lang}`, async ({ browser }) => {
         // A large screen can take seconds for one picture when the processor draws it.
-        test.setTimeout(400_000);
+        test.setTimeout(600_000);
         const { width, height, scale = 1, big = false, huge = false } = SCREENS[screen]!;
         const { season, clock, world = SAVE.world } = SCENES[scene]!;
         const touch = width < 1000;
