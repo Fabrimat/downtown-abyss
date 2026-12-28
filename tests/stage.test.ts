@@ -45,7 +45,7 @@ test('buffers mirror the simulation and upload ranges stay in bounds', { timeout
 
 test('lamps are on where somebody is at the wheel, and off in whatever is parked', { timeout: 60_000 }, () => {
   const stage = new CityStage();
-  const game = new Game({ seed: 3, stage, mass: 900, relaxed: true });
+  const game = new Game({ seed: 3, stage, mass: 900, mode: 'sated' });
   game.prepare();
   const lit = (o: Obj): boolean => (stage.pools[o.arch.id]!.mesh.instanceColor!.array[o.slot * 3 + 2] ?? 0) < 1.5;
   /** The light of its lamps on the road. */
@@ -98,6 +98,32 @@ test('lamps are on where somebody is at the wheel, and off in whatever is parked
   obj.idle = false;
   stage.moved(obj);
   expect([lit(obj), beam(obj)]).toEqual([true, true]);
+});
+
+test('the ground is drawn after the city and roughly from its top layer down, so that little of it is painted twice', () => {
+  const stage = new CityStage();
+  const game = new Game({ seed: 12, stage });
+  game.prepare();
+  let grounds = 0;
+  let first = 0;
+  let last = 0;
+  stage.group.traverse((o) => {
+    if (!(o instanceof Mesh)) return;
+    const g = (o as Mesh).geometry;
+    if (!g.getAttribute('aKind')) return expect(o.renderOrder === 0 || o.renderOrder > 1).toBe(true);
+    grounds++;
+    expect(o.renderOrder).toBe(1);
+    // The layer is kept in the fourth part of the colour.
+    const layer = g.getAttribute('color');
+    const { count } = g.drawRange;
+    expect(count % 3).toBe(0);
+    for (let k = 0; k < count; k++) {
+      if (k < count / 2) first += layer.getW(g.index!.getX(k)) / count;
+      else last += layer.getW(g.index!.getX(k)) / count;
+    }
+  });
+  expect(grounds).toBeGreaterThan(5);
+  expect(first).toBeGreaterThan(last * 1.1);
 });
 
 test('something added and removed in the same frame does not upload anything odd', () => {

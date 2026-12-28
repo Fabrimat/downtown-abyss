@@ -58,7 +58,7 @@ function longest(lang: string): string {
 function trouble(width: number): string[] {
   const out = new Set<string>();
   const app = document.getElementById('app')!;
-  const seen = (e: Element): boolean => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('.sr-only, .pop, .folk');
+  const seen = (e: Element): boolean => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('.sr-only, .pop, .folk') && getComputedStyle(e).clipPath !== 'inset(50%)';
   const name = (e: Element): string => `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''}`;
   const texts = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
@@ -246,6 +246,11 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       await expect(page.locator('.plan')).toBeVisible();
       await page.waitForTimeout(2200);
       await look('cork');
+      // The same where the operation can end the run: one hit before the end, with the longest advice.
+      await act(page, (a) => Object.assign(a.game.crews.air.siege, { limit: 5, hits: 4 }));
+      await expect(page.locator('.plan-do')).toBeVisible();
+      await look('cork-decisive');
+      await act(page, (a) => Object.assign(a.game.crews.air.siege, { limit: 0, hits: 0 }));
       await page.keyboard.press('c');
       await expect(page.locator('.casefile')).toBeVisible();
       await look('casefile');

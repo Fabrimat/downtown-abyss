@@ -4,21 +4,25 @@ import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type L
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
-import { WORLD, type RunRecord, type Save, type Settings } from '../save';
-import { CATEGORIES, type ArchKey } from '../sim/archetypes';
+import { MODES, modeOf, split, together, type ModeId, type Split } from '../modes';
+import { WORLD, type RunRecord, type Save, type Settings, type Totals } from '../save';
+import { ARCH, CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
 import { heading } from '../sim/atlas';
-import { CABLE, CABLE_BIG, type Airlift } from '../sim/airlift';
+import { CABLE, CABLE_BIG } from '../sim/airlift';
 import { dayAt, type Game } from '../sim/game';
 import { radiusForMass } from '../sim/rules';
 import { ZOOM } from '../sim/lens';
 import { KINDS, MUTATIONS, type Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { SEASONS, nextSeason, type Season } from '../sim/seasons';
+import { Folder, caseSheet } from './folder';
+import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
 import { lettering } from './lettering';
 import type { Goal } from './map';
 import { rarity, sticker } from './mutations';
+import { Figures, bar, signButton } from './parts';
 import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
@@ -74,6 +78,8 @@ export interface Actions {
   read(text: string): State | null;
   bringIn(by: State): void;
   wipe(): void;
+  /** Explains everything once more from the next run on. */
+  relearn?(): void;
 }
 
 export interface OfflineInfo {
@@ -99,7 +105,9 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
-  relaxed: boolean;
+  /** Operation Cork ended it. */
+  corked: boolean;
+  mode: ModeId;
   city: string;
   epitaph: Key & Plain;
   unlocked: Look[];
@@ -158,6 +166,11 @@ interface Slip {
   kind: 'plain' | 'pink' | 'yellow';
 }
 
+/** Who it is from: the Department, the city, or nobody in particular. */
+const SLIP_ICON: Readonly<Record<Slip['kind'], string>> = { plain: ICON.legend, pink: ICON.letter, yellow: ICON.news };
+
+/** Milliseconds for which the next bite is also there in words. */
+const BITE_NEWS = 5000;
 /** Seconds a slip stays, alone and when others are waiting. */
 const SLIP_TIME = 3.3;
 const SLIP_BUSY = 1.9;
@@ -172,42 +185,45 @@ export class Ui {
   private readonly screen: HTMLElement;
   private readonly notices: HTMLElement;
   /** One slip at a time goes in here. */
-  private readonly slot = el('div');
-  private readonly score = el('output', 'score');
+  private readonly slot = el('div', 'slot');
+  private readonly score = new Figures('score');
   private readonly size = el('span', 'size');
   private readonly crowdCount = el('b', '', '0');
   private readonly crowd = el('span', 'crowd', icon(CATEGORY_ICON.people), this.crowdCount);
-  private readonly season = el('span', 'season');
   private readonly folk = el('span', 'folk');
   private folkSum = 0;
   private folkUntil = 0;
-  private relaxed = false;
-  private readonly bite = el('div', 'gauge slim bite');
+  /** Whether the mode of the run has hunger. */
+  private hungry = true;
+  /** What is the right size next. In words only while it is news. */
+  private readonly biteSign = el('span');
+  private readonly bite = bar('', 'bite');
   private readonly biteLabel = el('span', 'bite-label');
-  private readonly biteFill = el('i');
-  private readonly hungerFill = el('i');
-  private readonly hungerBar: HTMLElement;
+  private biteUntil = 0;
+  private readonly hunger = bar('', 'hunger');
   private readonly diet = el('div', 'diet');
   private readonly plates: HTMLElement[] = [];
-  private readonly multiplier = el('b', 'multiplier');
-  private readonly chainFill = el('i');
-  private readonly caseFile = el('span', 'case');
-  private readonly file = el('button', 'file', this.say(el('span', 'caption'), 'hud.department'), this.caseFile);
+  private readonly multiplier = new Figures('multiplier');
+  private readonly chain = bar('', 'chain');
+  private readonly folder = new Folder();
   /** Operation Cork: bites taken, and how long the budget lasts. */
   private readonly plan = el('div', 'plan');
   private readonly planBites = el('span', 'plan-bites');
   private readonly planTime = el('span');
+  /** Only where the operation can end the run: hits so far, and what to do now. */
+  private readonly planHits = el('span');
+  private readonly planDo = el('strong', 'plan-do');
   private readonly tug = el('div', 'tug');
-  private readonly tugFill = el('i');
-  private readonly tugTime = el('i');
+  private readonly strain = bar('', 'strain');
+  private readonly cable = bar('', 'cable');
   private readonly heave = el('div', 'heave', el('i'), el('i'), el('i'));
-  private readonly stamps: HTMLElement[] = [];
   /** Gulps in reserve, and the dish of the day. */
   private readonly spare = el('b', 'spare');
   private readonly today = el('div', 'today');
   private readonly gulpButton: HTMLButtonElement;
   private readonly stick = el('div', 'stick', el('i'));
   private readonly arrow = el('div', 'arrow', el('i'));
+  private readonly chart = el('button', 'round chart', icon(ICON.map));
   private readonly course: HTMLButtonElement;
   private readonly courseArrow = icon(ICON.course);
   private readonly courseText = el('span');
@@ -219,6 +235,7 @@ export class Ui {
   private readonly alarmCount = el('b');
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
+  private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
   private bannerTimer = 0;
@@ -231,6 +248,8 @@ export class Ui {
   private readonly grants: Grant[] = [];
   private readonly grantSlip = el('div', 'grant');
   private grantAge = 0;
+  /** The same condition as for the small phones in hud.css. */
+  private readonly tight = matchMedia('(orientation: portrait) and (max-height: 700px)');
   private shown: Record<string, string> = {};
   /** Focus is only moved for people who use a keyboard, so touch never sees a focus ring. */
   private keyboard = false;
@@ -264,7 +283,7 @@ export class Ui {
       if (e.detail === 0) this.actions.gulp();
     });
 
-    const map = el('button', 'round chart', icon(ICON.map));
+    const map = this.chart;
     map.type = 'button';
     this.name(map, 'hud.map');
     this.course = el('button', 'course', this.courseArrow, this.courseText);
@@ -272,12 +291,9 @@ export class Ui {
     this.course.hidden = true;
     for (const b of [map, this.course]) onPress(b, () => this.actions.map());
 
-    this.hungerBar = el('div', 'gauge hunger', this.hungerFill);
-    this.hungerBar.setAttribute('role', 'meter');
-    this.name(this.hungerBar, 'hud.fullness');
-    this.hungerBar.setAttribute('aria-valuemin', '0');
-    this.hungerBar.setAttribute('aria-valuemax', '100');
-    this.bite.append(this.biteFill);
+    this.name(this.hunger.el, 'hud.fullness');
+    // How long something still lasts is for the eye only: read out, it would never stop.
+    for (const b of [this.chain, this.strain, this.cable]) b.el.setAttribute('aria-hidden', 'true');
 
     const row = el('div', 'plates');
     for (const c of CATEGORIES) {
@@ -286,38 +302,35 @@ export class Ui {
       this.plates.push(p);
       row.append(p);
     }
-    this.diet.append(this.multiplier, row, el('div', 'gauge slim chain', this.chainFill));
+    this.diet.append(this.multiplier.el, row, this.chain.el);
 
-    for (let k = 1; k <= 5; k++) {
-      const s = el('span', 'stamp', String(k));
-      this.stamps.push(s);
-      this.caseFile.append(s);
-    }
-    this.file.type = 'button';
     // Touches go through to the steering, which sorts out the calm taps. This is for everything else.
-    this.file.addEventListener('click', () => this.actions.department());
-    this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime);
-    this.tug.append(this.say(el('strong'), 'hud.pull'),el('div', 'gauge', this.tugFill), el('div', 'gauge slim', this.tugTime));
+    this.folder.el.addEventListener('click', () => this.actions.department());
+    this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime, this.planHits, this.planDo);
+    this.tug.append(this.say(el('strong'), 'hud.pull'), this.strain.el, this.cable.el);
     this.alarm.append(this.alarmText, this.alarmCount);
     this.grantSlip.hidden = true;
-    this.notices = el('div', 'notices', this.slot, this.grantSlip);
+    this.notices = el('div', 'notices', this.slot, this.guideSlip.el, this.grantSlip);
     this.live.setAttribute('aria-live', 'polite');
 
     this.hud = el(
       'div',
       'hud',
-      el('div', 'top', el('div', 'tally', el('div', 'row head', this.score, this.crowd, this.season), el('div', 'row fullness', this.say(el('span', 'caption'), 'hud.fullness'), this.hungerBar), el('div', 'row', this.size, this.biteLabel), this.bite), pause),
-      this.diet,
       el('div', 'tape'),
-      this.plan,
-      this.notices,
-      this.banner,
-      this.alarm,
-      this.tug,
       this.heave,
       this.arrow,
-      el('div', 'bottom', el('div', 'desk', this.today, this.file), el('div', 'hands', this.course, map, this.gulpButton)),
       this.flag,
+      el(
+        'div',
+        'side',
+        el('div', 'tally', el('div', 'row head', this.score.el, this.crowd), el('div', 'row fullness', icon(ICON.eat), this.hunger.el), el('div', 'row', this.biteSign, this.bite.el, this.size), this.biteLabel),
+        this.plan,
+        this.alarm,
+        this.notices,
+      ),
+      pause,
+      this.banner,
+      el('div', 'bottom', el('div', 'mid', this.diet, this.tug), el('div', 'desk', this.today, this.folder.el), el('div', 'hands', this.course, map, this.gulpButton)),
     );
     for (let k = 0; k < POPS; k++) {
       const p = el('span', 'pop');
@@ -330,9 +343,8 @@ export class Ui {
     this.fresh.tabIndex = -1;
     this.fresh.hidden = true;
     this.fresh.addEventListener('click', () => this.actions.update());
-    this.hud.append(this.fresh);
+    this.hud.append(this.fresh, this.guideSlip.ring);
     this.crowd.setAttribute('role', 'img');
-    this.season.setAttribute('role', 'img');
     this.screen = el('div', 'screen');
     this.root.append(this.stick, this.hud, this.screen, this.live);
     this.hud.hidden = true;
@@ -359,6 +371,7 @@ export class Ui {
     for (const write of this.labels) write();
     // What is only written when it changes has to be written too.
     this.shown = {};
+    this.folder.words();
     this.hush();
     this.grantAge = SLIP_TIME;
     if (!this.page) return;
@@ -395,7 +408,8 @@ export class Ui {
   }
 
   update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
-    this.set(this.score, 'score', number(g.score));
+    const now = performance.now();
+    this.score.set(number(g.score));
     this.set(this.size, 'size', metres(g.hole.r));
     const people = g.counts.people;
     if (this.shown['crowd'] !== number(people)) {
@@ -407,47 +421,42 @@ export class Ui {
         this.crowd.classList.add('go');
       }
     }
-    if (this.shown['season'] !== g.season) {
-      this.shown['season'] = g.season;
-      this.season.replaceChildren(icon(SEASON_ICON[g.season]));
-      this.season.setAttribute('aria-label', t(`season.${g.season}`));
+    // Not exactly at a half, or it would flicker there.
+    const dark = g.night > (this.shown['night'] === 'true' ? 0.45 : 0.55);
+    if (this.shown['night'] !== String(dark)) {
+      this.shown['night'] = String(dark);
+      document.documentElement.classList.toggle('night', dark);
     }
-    const snowy = String(g.weather.snow > 0.4);
-    if (this.shown['snowy'] !== snowy) {
-      this.shown['snowy'] = snowy;
-      this.hud.classList.toggle('snowy', snowy === 'true');
+    this.hunger.set(g.hunger / 100);
+    this.hunger.el.classList.toggle('low', g.hunger < 25);
+    if (this.hungry !== g.rules.hunger) {
+      this.hungry = g.rules.hunger;
+      this.hud.classList.toggle('no-hunger', !this.hungry);
     }
-    const hunger = Math.round(g.hunger);
-    this.style(this.hungerFill, 'hunger', 'transform', `scaleX(${hunger / 100})`);
-    if (this.shown['aria'] !== String(hunger)) {
-      this.shown['aria'] = String(hunger);
-      this.hungerBar.setAttribute('aria-valuenow', String(hunger));
-    }
-    if (this.relaxed !== g.relaxed) {
-      this.relaxed = g.relaxed;
-      this.hud.classList.toggle('relaxed', g.relaxed);
-    }
-    this.hungerBar.classList.toggle('low', g.hunger < 25);
     const next = g.nextBite;
-    this.bite.hidden = this.biteLabel.hidden = !next;
+    this.bite.el.hidden = this.biteSign.hidden = !next;
     if (next) {
-      this.set(this.biteLabel, 'bite', t('hud.bite', { what: t(`many.${next.key}`) }));
-      this.style(this.biteFill, 'biteFill', 'transform', `scaleX(${next.progress.toFixed(2)})`);
+      const text = t('hud.bite', { what: t(`many.${next.key}`) });
+      if (this.shown['bite'] !== text) {
+        this.set(this.biteLabel, 'bite', text);
+        this.biteSign.replaceChildren(icon(CATEGORY_ICON[ARCH[next.key].cat]));
+        this.bite.el.setAttribute('aria-label', text);
+        this.biteUntil = now + BITE_NEWS;
+      }
+      this.bite.set(next.progress);
     }
+    // A step of the tutorial needs the room on a small screen.
+    const old = !next || now > this.biteUntil || this.guideSlip.note !== null;
+    if (this.biteLabel.hidden !== old) this.biteLabel.hidden = old;
     const chain = g.chain;
     const on = chain.count > 1;
     this.diet.classList.toggle('on', on);
     if (on) {
-      this.set(this.multiplier, 'mult', `x${chain.multiplier}`);
-      this.style(this.chainFill, 'chain', 'transform', `scaleX(${Math.max(0, chain.timer / chain.span).toFixed(2)})`);
+      this.multiplier.set(`x${chain.multiplier}`);
+      this.chain.set(chain.timer / chain.span);
     }
     CATEGORIES.forEach((c, i) => this.plates[i]!.classList.toggle('full', chain.has(c)));
-    const level = g.attentionLevel;
-    if (this.shown['case'] !== String(level)) {
-      this.shown['case'] = String(level);
-      this.stamps.forEach((s, i) => s.classList.toggle('on', i < level));
-      this.file.setAttribute('aria-label', t('hud.attention', { n: level }));
-    }
+    this.folder.update(g);
     const ready = g.gulpWait <= 0;
     this.gulpButton.classList.toggle('ready', ready);
     this.style(this.gulpButton, 'gulp', '--wait', (g.gulpWait / g.gulpCooldown).toFixed(2));
@@ -465,22 +474,28 @@ export class Ui {
     }
 
     const closing = g.hunger <= 0 && !g.over;
-    // The same panel counts down a sale, in a calmer colour and out of the way of the slips.
+    // The same panel counts down a sale, smaller and in a calmer colour.
     const sale = !closing && !g.over && g.shopping.sale > 0;
     this.alarm.classList.toggle('on', closing || sale);
     this.alarm.classList.toggle('sale', sale);
-    const now = performance.now();
     const quiet = closing || now < this.bannerUntil;
     this.notices.classList.toggle('quiet', quiet);
     // A slip only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
     if (this.slip && !quiet) this.slip.age += passed;
-    // Stamps can wait until an operation is over: there is no room for them below its panel.
+    // Where there is only room for one slip above the hole, new stamps wait for the news, and a step
+    // of the tutorial for the stamps, unless it is about them.
+    const single = this.tight.matches && this.save.settings.bigText;
+    // They also wait until an operation is over: there is no room for them below its panel.
     const held = g.crews.air.siege.phase === 'on';
-    if (!quiet && !held) this.grantAge += passed;
+    const wait = held || (single && this.slip !== null);
+    this.grantSlip.classList.toggle('waits', wait);
+    if (!quiet && !wait) this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
     if (!held) this.turnGrant();
+    const stamped = single && !held && !this.grantSlip.hidden && this.guideSlip.note?.at !== 'permit';
+    this.guideSlip.update(now, quiet || this.slip !== null || stamped);
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
       this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
@@ -535,9 +550,11 @@ export class Ui {
     const { air, lid } = g.crews;
     const { siege } = air;
     const on = siege.phase === 'on';
-    if (this.shown['plan'] !== String(on)) {
-      this.shown['plan'] = String(on);
+    const plan = on ? (siege.limit > 0 ? 'decisive' : 'on') : '';
+    if (this.shown['plan'] !== plan) {
+      this.shown['plan'] = plan;
       this.hud.classList.toggle('besieged', on);
+      this.hud.classList.toggle('decisive', plan === 'decisive');
     }
     if (on) {
       const key = `${siege.bites}/${siege.need}`;
@@ -550,14 +567,23 @@ export class Ui {
         this.shown['budget'] = time;
         this.planTime.replaceChildren(...marked(t('hud.budget', { time })).filter((c) => c !== null));
       }
+      const { hits, limit } = siege;
+      const hit = limit > 0 ? t('hud.corked', { n: hits, all: limit }) : '';
+      if (this.shown['corked'] !== hit) {
+        this.shown['corked'] = hit;
+        this.planHits.replaceChildren(...marked(hit).filter((c) => c !== null));
+        this.planHits.classList.toggle('last', limit > 0 && hits >= limit - 1);
+      }
+      const todo = limit > 0 ? t(`hud.do_${air.todo}`) : '';
+      if (this.shown['todo'] !== todo) this.planDo.textContent = this.shown['todo'] = todo;
     }
     const tug = lid.phase === 'tug';
     this.tug.classList.toggle('on', tug);
     this.heave.classList.toggle('on', tug);
     this.diet.classList.toggle('aside', tug);
     if (!tug) return;
-    this.style(this.tugFill, 'strain', 'transform', `scaleX(${air.strain.toFixed(2)})`);
-    this.style(this.tugTime, 'cable', 'transform', `scaleX(${Math.max(0, lid.t / (lid.big ? CABLE_BIG : CABLE)).toFixed(2)})`);
+    this.strain.set(air.strain);
+    this.cable.set(lid.t / (lid.big ? CABLE_BIG : CABLE));
     // Arrows on the street, on the side away from the helicopter.
     const h = g.hole;
     const a = Number.isNaN(air.pullFrom) ? 0 : air.pullFrom + Math.PI;
@@ -568,9 +594,9 @@ export class Ui {
     this.heave.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) rotate(${Math.atan2(p.y - y, p.x - x).toFixed(3)}rad)`;
   }
 
-  /** Is this point on the stamps of the Department? */
+  /** Is this point on the folder of the Department? */
   onStamps(x: number, y: number): boolean {
-    const b = this.file.getBoundingClientRect();
+    const b = this.folder.el.getBoundingClientRect();
     return x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
   }
 
@@ -633,10 +659,42 @@ export class Ui {
     }
     const q = this.queue.shift();
     if (!q) return;
-    const e = el('div', `notice ${q.kind}`, el('strong', '', q.title), el('span', '', q.note));
+    const e = el('div', `notice ${q.kind}`, icon(SLIP_ICON[q.kind]), el('div', '', el('strong', '', q.title), el('span', '', q.note)));
     this.slot.replaceChildren(e);
     this.slip = { title: q.title, note: q.note, el: e, age: 0 };
     this.live.textContent = t('hud.said', { title: q.title, note: q.note });
+  }
+
+  /** A step of the tutorial, until it is called with null. In another language it has to be called again. */
+  guide(note: GuideNote | null, skip: () => void = () => undefined): void {
+    if (this.guideSlip.show(note, skip)) this.seatGuide();
+  }
+
+  /** Where the hole, the threat or the place of the step is on the screen, or null. */
+  guideAt(x: number | null, y = 0, r = 0): void {
+    this.guideSlip.at(x, y, r);
+  }
+
+  /** The play view is hidden behind the cards, so a step about them goes on their page. */
+  private seatGuide(): void {
+    const { el: slip, note } = this.guideSlip;
+    const head = note?.at === 'cards' ? this.screen.querySelector('.mutate-head') : null;
+    if (head) {
+      head.after(slip);
+      slip.hidden = false;
+    } else this.slot.after(slip);
+  }
+
+  /** The part of the play view that a step of the tutorial is about. */
+  private part(at: Pointer): HTMLElement | null {
+    if (at === 'fullness') return this.hungry ? this.hunger.el : null;
+    if (at === 'level') return this.bite.el.hidden ? null : this.bite.el;
+    if (at === 'gulp') return this.gulpButton;
+    if (at === 'map') return this.chart;
+    if (at === 'chain') return this.diet.classList.contains('on') && !this.diet.classList.contains('aside') ? this.diet : null;
+    if (at === 'stamps') return this.folder.el;
+    if (at === 'permit') return this.grantSlip.hidden ? null : this.grantSlip;
+    return null;
   }
 
   /** New stamps. Those that come close together share one slip. */
@@ -711,14 +769,51 @@ export class Ui {
     setTimeout(() => (this.fresh.hidden = true), 9000);
   }
 
+  /**
+   * Draws the play view for a moment behind the title, almost without colour. The browser makes what
+   * it needs for it then, and not in the first pictures of a run.
+   */
+  warm(): void {
+    if (!this.hud.hidden) return;
+    const { hud } = this;
+    hud.classList.add('warm');
+    // Nobody is to reach or hear it yet, also where a browser does not know `inert`.
+    hud.inert = true;
+    hud.setAttribute('aria-hidden', 'true');
+    hud.hidden = false;
+    let left = 3;
+    const next = (): void => {
+      // A run may have begun meanwhile.
+      if (!hud.classList.contains('warm')) return;
+      if (left-- > 0) return void requestAnimationFrame(next);
+      this.cool();
+      hud.hidden = true;
+    };
+    requestAnimationFrame(next);
+  }
+
+  private cool(): void {
+    this.hud.classList.remove('warm');
+    this.hud.inert = false;
+    this.hud.removeAttribute('aria-hidden');
+  }
+
   showHud(on: boolean): void {
+    this.cool();
     this.hud.hidden = !on;
-    if (!on) this.stick.classList.remove('on');
+    if (!on) {
+      this.stick.classList.remove('on');
+      document.documentElement.classList.remove('night');
+      delete this.shown['night'];
+    }
+    // Every run says its first bite in words, also when it is the one the last run ended with.
+    delete this.shown['bite'];
     this.slot.replaceChildren();
     this.queue.length = 0;
     this.slip = null;
     this.grants.length = 0;
     this.grantSlip.hidden = true;
+    this.guide(null);
     this.banner.classList.remove('go');
     this.folk.classList.remove('go');
   }
@@ -740,6 +835,8 @@ export class Ui {
     this.hud.classList.remove('away');
     this.screen.className = 'screen';
     this.screen.replaceChildren();
+    // It may have been on the page with the cards.
+    this.slot.after(this.guideSlip.el);
     this.onBack = this.page = null;
   }
 
@@ -764,20 +861,23 @@ export class Ui {
     const best = el('p', 'best');
     const note = el('small', '', '');
     const refresh = (): void => {
-      const top = (s.hunger ? this.save.records : this.save.relaxed)[0];
-      best.textContent = top ? t(s.hunger ? 'title.best' : 'title.best_relaxed', { n: top.score }) : '';
+      const top = modeOf(s.mode).records(this.save)[0];
+      best.textContent = top ? t('title.best', { n: top.score }) : '';
       best.hidden = !top;
-      note.textContent = t(s.hunger ? 'title.hungry' : 'title.relaxed');
+      note.textContent = t(`mode.${s.mode}_line`);
     };
-    const hunger = this.toggle('hunger', () => {
+    const mode = el('select');
+    for (const { id } of MODES) mode.append(new Option(t(`mode.${id}`), id, false, id === s.mode));
+    mode.addEventListener('change', () => {
+      s.mode = modeOf(mode.value).id;
       this.actions.settings(s);
       refresh();
     });
-    hunger.id = 'title-hunger';
-    note.id = 'title-hunger-note';
-    hunger.setAttribute('aria-describedby', note.id);
-    const label = el('label', '', t('title.hunger'));
-    label.htmlFor = hunger.id;
+    mode.id = 'title-mode';
+    note.id = 'title-mode-note';
+    mode.setAttribute('aria-describedby', note.id);
+    const label = el('label', '', t('mode.label'));
+    label.htmlFor = mode.id;
     refresh();
     const cardNote = el('small', '', '');
     cardNote.id = 'title-cards-note';
@@ -815,7 +915,7 @@ export class Ui {
         old.length > 0 ? el('p', 'news', ...marked(t('title.stamps', { n: old.reduce((n, g) => n + g.stamps, 0) }), 'strong')) : null,
         spoilt ? el('p', 'news', ...marked(t(`title.spoilt_${spoilt}`), 'strong')) : null,
         ...(left ? this.goOn(left) : [this.button(t('title.start'), 'primary', () => this.actions.start(), true)]),
-        el('div', 'line mode', el('div', '', label, note), hunger),
+        el('div', 'line mode', el('div', '', label, note), mode),
         el('div', 'line mode', el('div', '', cardLabel, cardNote), cards),
         this.seasons(),
         el(
@@ -836,7 +936,7 @@ export class Ui {
   private goOn({ run, city }: Kept): HTMLElement[] {
     const facts = [t('title.left_points', { n: run.score }), metres(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
     if (city) facts.push(city);
-    if (run.relaxed) facts.push(t('title.left_relaxed'));
+    facts.push(t(`mode.${run.mode}`));
     const about = el('p', 'left', list(facts));
     about.id = 'title-left';
     const go = this.button(t('title.go_on'), 'primary', () => this.actions.goOn(), true);
@@ -881,7 +981,7 @@ export class Ui {
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', changed: () => void): HTMLInputElement {
+  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -1009,7 +1109,7 @@ export class Ui {
       }
       const sums = (s: Save): { runs: string; best: number; stamps: string } => ({
         runs: t('progress.runs', { n: s.totals.runs }),
-        best: Math.max(0, ...[...s.records, ...s.relaxed].map((r) => r.score)),
+        best: Math.max(0, ...MODES.flatMap((m) => m.records(s)).map((r) => r.score)),
         stamps: t('progress.stamps', { n: countStamps(s.permits) }),
       });
       const left = this.actions.left();
@@ -1064,32 +1164,37 @@ export class Ui {
   private records(): void {
     this.page = () => this.records();
     const back = (): void => this.title();
-    const { totals } = this.save;
+    const totals = together(this.save);
     const row = (r: RunRecord): HTMLElement => {
       const run = { time: clockText(r.time), size: metres(r.radius) };
       return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
     };
-    const { records, relaxed } = this.save;
-    const sums = el('dl', 'sums');
-    const add = (k: string, v: string): void => sums.append(el('dt', '', k), el('dd', '', v));
-    add(t('records.runs'), number(totals.runs));
-    add(t('records.time'), clockText(totals.time));
-    add(t('over.widest'), metres(totals.bestRadius));
-    add(t('over.meals'), number(totals.meals));
-    add(t('over.downs'), number(totals.downs));
-    add(t('over.corks'), number(totals.corks));
-    for (const c of CATEGORIES) add(t(`food.${c}`), number(totals.swallowed[c]));
+    const table = (...rows: [string, string][]): HTMLElement => el('dl', 'sums', ...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
+    const known = (n: number | null, as: (n: number) => string = number): string => (n === null ? '-' : as(n));
+    const sums = (of: Totals | Split): [string, string][] => [
+      [t('records.runs'), known(of.runs)],
+      [t('records.time'), known(of.time, clockText)],
+      [t('over.widest'), metres(of.bestRadius)],
+      [t('over.meals'), known(of.meals)],
+      [t('over.downs'), known(of.downs)],
+      [t('over.corks'), known(of.corks)],
+    ];
+    const played = MODES.filter((m) => m.records(this.save).length > 0 || m.totals(this.save).runs > 0);
+    // Somebody who only knows one mode has no use for its name, or for the same sums twice.
+    const several = played.length > 1 || played.some((m) => m !== MODES[0]);
+    const results = played.flatMap((m) => {
+      const list = m.records(this.save);
+      const own = split(this.save, m.id);
+      return [several ? el('h3', '', t(`mode.${m.id}`)) : null, list.length ? el('ol', 'records', ...list.map(row)) : null, several && own.runs !== 0 ? table(...sums(own)) : null, several && own.since ? el('p', 'since', t('records.since')) : null];
+    });
     this.open(
       'sheet',
       back,
       this.header(t('page.records'), back),
-      relaxed.length && records.length ? el('h3', '', t('records.hungry')) : null,
-      records.length ? el('ol', 'records', ...records.map(row)) : null,
-      relaxed.length ? el('h3', '', t('records.relaxed')) : null,
-      relaxed.length ? el('ol', 'records', ...relaxed.map(row)) : null,
-      records.length || relaxed.length ? null : el('p', 'empty', t('records.none')),
+      ...results,
+      MODES.some((m) => m.records(this.save).length > 0) ? null : el('p', 'empty', t('records.none')),
       el('h3', '', t('records.sums')),
-      sums,
+      table(...sums(totals), ...CATEGORIES.map((c): [string, string] => [t(`food.${c}`), number(totals.swallowed[c])])),
     );
   }
 
@@ -1122,7 +1227,7 @@ export class Ui {
       });
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'hunger' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
+    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
     const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): HTMLSelectElement => {
       const i = el('select');
       for (const [v, text] of options) {
@@ -1139,7 +1244,6 @@ export class Ui {
       return i;
     };
     this.languages(choice, commit);
-    toggle(t('title.hunger'), 'hunger', t('settings.hunger_note'));
     toggle(t('title.cards'), 'cards', t('settings.cards_note'));
     slider(t('settings.effects'), 'sound');
     slider(t('settings.music'), 'music');
@@ -1168,6 +1272,15 @@ export class Ui {
       commit();
     });
     line(t('settings.city'), city, t('settings.city_note'));
+    if (this.actions.relearn) {
+      const said = el('small');
+      said.setAttribute('role', 'status');
+      const again = this.button(t('settings.tutorial_do'), 'link', () => {
+        this.actions.relearn?.();
+        said.textContent = t('settings.tutorial_done');
+      });
+      form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
+    }
     const version = versionText();
     const state = el('small', '', t('settings.version_is', { version }));
     state.setAttribute('role', 'status');
@@ -1309,7 +1422,7 @@ export class Ui {
       .sort((a, b) => b.tier - a.tier)
       .map((m) => {
         const n = worn.get(m.id)!;
-        return el('li', '', sticker(m), el('div', '', el('strong', '', t(`mutation.${m.id}`)), m.max > 1 ? el('small', '', n === m.max ? t('pause.level_top') : t('pause.level', { n, all: m.max })) : null, el('p', '', effectText(m, n))));
+        return el('li', '', sticker(m), el('div', '', el('strong', '', t(`mutation.${m.id}`)), m.max > 1 ? el('small', '', n === m.max ? t('pause.level_top') : t('pause.level', { n, all: m.max })) : null, el('p', '', effectText(m, n, g.rules.hunger))));
       });
     this.open(
       'dialog',
@@ -1318,8 +1431,8 @@ export class Ui {
         'div',
         'slip',
         el('h2', '', lettering(t('pause.title'))),
-        el('p', '', tip(this.relaxed)),
-        this.relaxed ? el('p', 'aside', t('pause.relaxed')) : null,
+        el('p', '', tip(g.rules.hunger)),
+        g.rules.hunger ? null : el('p', 'aside', t('pause.endless')),
         this.button(t('pause.resume'), 'primary', again, true),
         this.actions.updateReady() ? el('p', 'aside', t('pause.update')) : null,
         this.actions.updateReady() ? this.button(t('pause.update_do'), 'link', () => this.actions.update()) : null,
@@ -1331,19 +1444,18 @@ export class Ui {
     );
   }
 
-  /** What each level of attention means, with the current one marked. */
-  department(level: number, air: Airlift): void {
-    this.page = () => this.department(level, air);
+  /** The case file: how far the Department is, and what helps against it. */
+  department(g: Game): void {
+    this.page = () => this.department(g);
     const again = (): void => this.actions.resume();
-    const steps = el('ol', 'levels');
-    for (const n of [1, 2, 3, 4, 5] as const) {
-      const now = n === level;
-      const row = el('li', now ? 'now' : n <= level ? 'past' : '', el('span', `stamp${n <= level ? ' on' : ''}`, String(n)), el('div', '', el('strong', '', t(`casefile.step_${n}`)), now ? el('em', '', t('casefile.here')) : null, el('p', '', t(`casefile.step_${n}_note`))));
-      if (now) row.setAttribute('aria-current', 'true');
-      steps.append(row);
-    }
-    const state = air.truce > 0 ? t('casefile.truce', { n: Math.ceil(air.truce) }) : t(level === 0 ? 'casefile.none' : 'casefile.open');
-    this.open('sheet casefile', again, this.header(t('page.casefile'), again), el('p', 'aside', state), steps, this.button(t('pause.resume'), 'primary', again, true));
+    const shut = signButton(ICON.close, t('page.back'), () => {
+      this.actions.click();
+      again();
+    });
+    const resume = this.button('', 'btn main primary case-resume', again, true);
+    resume.append(lettering(t('pause.resume')));
+    // The run that is being played has not been counted yet.
+    this.open('casefile', again, caseSheet(g, this.save.totals.runs + 1, shut, resume));
   }
 
   /** The three carbon copies: pick a mutation. */
@@ -1360,7 +1472,7 @@ export class Ui {
         sticker(m),
         el('strong', '', t(`mutation.${m.id}`)),
         el('span', 'about', el('span', '', t(`album.${m.kind}`)), rarity(m)),
-        el('span', 'effect', effectText(m, have + 1)),
+        el('span', 'effect', effectText(m, have + 1, g.rules.hunger)),
         el('em', '', m.from ? t('cards.grown', { one: t(`mutation.${m.from[0]}`), two: t(`mutation.${m.from[1]}`) }) : t(`mutation.${m.id}_remark`)),
         step ? el('span', `step${have > 0 ? ' up' : ''}`, have > 0 ? icon(ICON.up) : null, step) : null,
       );
@@ -1379,6 +1491,7 @@ export class Ui {
     const table = el('div', 'table', row, el('div', 'others', g.rerolls > 0 ? again : null, stay), none);
     table.inert = true;
     this.open('mutate', null, el('div', 'mutate-head', el('h2', '', lettering(t('cards.title'), { weight: 1.2 })), el('p', '', g.gifted ? t('cards.gift') : t('cards.level', { n: g.level }))), table);
+    this.seatGuide();
     window.setTimeout(() => {
       table.inert = false;
       if (this.keyboard && table.isConnected) table.querySelector('button')?.focus({ preventScroll: true });
@@ -1424,15 +1537,15 @@ export class Ui {
     if (i.downs > 0) add('over.downs', number(i.downs));
     if (i.corks > 0) add('over.corks', number(i.corks));
     if (i.city) add('over.city', i.city);
-    const first = t(i.relaxed ? 'over.first_relaxed' : 'over.first');
-    const rank = i.rank === 1 ? first : i.rank > 1 ? t(i.relaxed ? 'over.rank_relaxed' : 'over.rank', { n: i.rank }) : t('over.best', { n: i.best });
+    add('mode.label', t(`mode.${i.mode}`));
+    const rank = i.rank === 1 ? t('over.first') : i.rank > 1 ? t('over.rank', { n: i.rank }) : t('over.best', { n: i.best });
     this.open(
       'dialog',
       () => this.actions.quit(),
       el(
         'div',
         'slip report',
-        el('h2', '', lettering(t(i.relaxed ? 'over.title_relaxed' : 'over.title'))),
+        el('h2', '', lettering(t(i.corked ? 'over.title_corked' : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'))),
         el('p', 'total', number(i.score)),
         el('p', 'rank', rank),
         el('p', 'epitaph', t(i.epitaph)),

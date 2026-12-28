@@ -24,10 +24,10 @@ describe.each(SEEDS)('city %i', (seed) => {
   test.each([
     ['watching', 0.85, false],
     ['hungry', 0.85, true],
-    ['relaxed', 3, true],
-    ['relaxed', 7, true],
+    ['sated', 3, true],
+    ['sated', 7, true],
   ] as const)('%s from %d m has no permanent jam', { timeout: 240_000 }, (mode, r, plays) => {
-    const game = new Game({ seed, mass: massFor(r), relaxed: mode !== 'hungry' });
+    const game = new Game({ seed, mass: massFor(r), mode: mode === 'hungry' ? 'hungry' : 'sated' });
     game.range = 80 + 8 * r;
     game.prepare();
     const auto = new Autoplayer(game);
@@ -53,7 +53,7 @@ describe.each(SEEDS)('city %i', (seed) => {
     for (let t = 0; t < SECONDS && !game.over; t += DT) {
       if (plays) auto.update(DT);
       // Keep it around the size this run is about.
-      if (mode === 'relaxed') game.mass = Math.min(game.mass, massFor(r * 1.4));
+      if (mode === 'sated') game.mass = Math.min(game.mass, massFor(r * 1.4));
       if (mode === 'watching') game.attention = 0;
       game.update(DT, plays ? auto.ix : 0, plays ? auto.iz : 0);
       if (game.choice) game.choose(game.choice[0]!);
