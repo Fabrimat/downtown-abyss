@@ -27,8 +27,9 @@ export default defineConfig({
   projects: [
     { name: 'smoke', testMatch: ['smoke.spec.ts', 'update.spec.ts', 'permits.spec.ts', 'picture.spec.ts', 'parts.spec.ts', 'title.spec.ts', 'pages.spec.ts', 'slips.spec.ts', 'ring.spec.ts', 'guide.spec.ts', 'tutorial.spec.ts', 'languages.spec.ts', 'dev.spec.ts'] },
     // The full browser: the light one without a window knows no Direct3D.
-    { name: 'shaders', testMatch: 'shaders.spec.ts', use: angle === 'swiftshader' ? {} : { channel: 'chromium' } },
+    // One after the other: two of them share one slow processor on Windows, and neither gets done in time.
+    { name: 'shaders', testMatch: 'shaders.spec.ts', workers: 1, timeout: 420_000, use: angle === 'swiftshader' ? {} : { channel: 'chromium' } },
     { name: 'long', testMatch: 'long.spec.ts', timeout: 900_000 },
-    { name: 'shots', testMatch: ['shots.spec.ts', 'screens.spec.ts', 'props.spec.ts', 'life.spec.ts', 'map.spec.ts', 'department.spec.ts', 'mutations.spec.ts', 'hills.spec.ts', 'camera.spec.ts', 'drawings.spec.ts', 'sirens.spec.ts', 'people.spec.ts', 'folk.spec.ts', 'seasons.spec.ts', 'harbour.spec.ts', 'trains.spec.ts', 'flicker.spec.ts', 'patches.spec.ts', 'interface.spec.ts'], timeout: 300_000 },
+    { name: 'shots', testMatch: ['shots.spec.ts', 'screens.spec.ts', 'props.spec.ts', 'life.spec.ts', 'map.spec.ts', 'department.spec.ts', 'mutations.spec.ts', 'hills.spec.ts', 'camera.spec.ts', 'drawings.spec.ts', 'sirens.spec.ts', 'people.spec.ts', 'folk.spec.ts', 'seasons.spec.ts', 'harbour.spec.ts', 'trains.spec.ts', 'flicker.spec.ts', 'patches.spec.ts', 'interface.spec.ts', 'eyes.spec.ts'], timeout: 300_000 },
   ],
 });
