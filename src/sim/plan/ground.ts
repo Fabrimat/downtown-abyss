@@ -10,7 +10,8 @@ import { NODE } from '../terrain';
 import { SLOPE, docks, type Deck } from './land';
 import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { along, away, offset, reversed, slice, triangles, type Pts } from './shape';
-import { broad, laneFor, type Lane as Strip } from './profile';
+import { laneFor, type Lane as Strip } from './profile';
+import { first, reach } from './routes';
 import { aside, courses, type Gate } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
@@ -922,13 +923,6 @@ export function paintNode(g: Painter, n: Node): void {
   }
 }
 
-/** Metres from a node to the edge of the pavement of the road there, for a way for cycles that comes to it. */
-export function reach(n: Node): number {
-  let by = 0;
-  for (const l of n.lines) if (ROADS[l.kind]) by = Math.max(by, l.half + (paved(l) ? WALK : 0));
-  return by;
-}
-
 /**
  * Where a way for cycles comes to a road: red over the pavement as far as the kerb. If it goes on at the other side the
  * road is red as well, between two rows of blocks, and the triangles tell who waits: the cars on a small road, the cycles
@@ -939,7 +933,7 @@ function paintRoute(g: Painter, n: Node, j: Junction): void {
   if (ways.length === 0) return;
   const kerb = Math.max(...j.arms.map((a) => a.half));
   const over = ways.length > 1;
-  const first = over && !j.arms.some((a) => broad(a.line));
+  const lead = first(n);
   for (const l of ways) {
     const [, , ax, az] = along(l.pts, l.a === n ? 0 : l.length);
     const [dx, dz] = l.a === n ? [ax, az] : [-ax, -az];
@@ -953,9 +947,9 @@ function paintRoute(g: Painter, n: Node, j: Junction): void {
       for (let s = 0.2; s + 0.5 < kerb; s += 0.95) for (const o of [-half - 0.28, half + 0.28]) bar(g, n.x, n.z, dx, dz, s, s + 0.5, o - 0.25, o + 0.25);
     }
     // Their points look at whoever has to wait. Those who arrive on the way for cycles are on the left, seen from the road.
-    if (!first) for (let o = -half + 0.35; o < -0.2; o += 0.6) g.piece([...c(kerb + 0.5, o - 0.2), ...c(kerb + 0.5, o + 0.2), ...c(kerb + 1.1, o)], LAYER.mark, SURFACE.plain, MARKING);
+    if (!lead) for (let o = -half + 0.35; o < -0.2; o += 0.6) g.piece([...c(kerb + 0.5, o - 0.2), ...c(kerb + 0.5, o + 0.2), ...c(kerb + 1.1, o)], LAYER.mark, SURFACE.plain, MARKING);
   }
-  if (!first) return;
+  if (!lead) return;
   for (const a of j.arms) {
     const at = ways[0]!.half + 0.9;
     const c = (s: number, o: number): [number, number] => [n.x + a.dx * s - a.dz * o, n.z + a.dz * s + a.dx * o];

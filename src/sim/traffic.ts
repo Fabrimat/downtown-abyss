@@ -402,6 +402,8 @@ export class Traffic {
   crossing: (c: Car) => boolean = () => false;
   /** Is there a bicycle where people cross the path at this stop, or too close to stop in front of it? */
   cycling: (line: Line, b: Bay) => boolean = () => false;
+  /** Metres to the place where a car waits for those who ride over the road on a way of their own. */
+  across: (c: Car) => number = () => Infinity;
   /** What burns: nobody turns into a road beside it who can take another one. */
   fires: readonly Blaze[] = [];
   /** Accidents so far. */
@@ -1303,6 +1305,7 @@ export class Traffic {
       this.visits.scout(c, env);
     }
     if (c.visit) cap = Math.min(cap, this.visits.approach(c, c.visit, dt));
+    gap = Math.min(gap, this.across(c));
     if (c.turn < 0 && !duty && !c.hunter) gap = Math.min(gap, this.visits.lets(c, front));
     if (o.arch === ARCH.bus) cap = Math.min(cap, this.serve(c, dt, env));
     if (duty) {

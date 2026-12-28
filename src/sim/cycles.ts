@@ -11,10 +11,11 @@ import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import { ISLE, RAISED, SLIM, SWING, ZEBRA, crossAt, pathAt, type Bay } from './plan/bays';
-import { ROADS, type Line, type Node } from './plan/net';
+import { wheeled, type Line, type Node } from './plan/net';
 import { laneFor } from './plan/profile';
+import { first, knot, routed } from './plan/routes';
 import { locate } from './plan/shape';
-import { glide, ride, turning, type Arm, type Junction } from './plan/streets';
+import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
 import { BOX, boxAt, boxFrom } from './plan/waiting';
 import { signalPhase } from './signals';
 import { ELBOWS, NEARBY, sunken, type Car, type Guest, type Traffic, type TrafficEnv } from './traffic';
@@ -64,6 +65,14 @@ const LATE = 0.3;
 const ABREAST = 0.95;
 const ROW = 2.1;
 const BACK = 0.5;
+/**
+ * Where a way for cycles crosses a road: seconds that have to be left in front of a car that need not wait, metres
+ * that cars keep from the way, how hard they brake for it, and how far from it a cyclist is seen.
+ */
+const SPARE = 1.5;
+const OFF = 1.9;
+const FIRM = 5;
+const SEEN = 14;
 /** In which order the places are taken. */
 const ORDER: readonly number[] = [1, 0, 3, 2];
 
@@ -168,6 +177,118 @@ export class Cycles {
     for (let k = 0; k < max; k++) this.list.push(new Cycle());
     traffic.crossing = (c) => this.crossing(c);
     traffic.cycling = this.passing;
+    traffic.across = (c) => this.across(c);
+  }
+
+  /** The junction at a node, with the ways for cycles that end there. */
+  private knot(node: Node): Junction {
+    // Asked for by way of the city, which knows when it has forgotten one.
+    this.world.cutter.junction(node);
+    return knot(node);
+  }
+
+  /** Metres from the node at one end of a line to the open road. */
+  private clear(line: Line, dir: number, ahead: boolean): number {
+    const start = dir > 0 !== ahead;
+    for (const a of this.knot(start ? line.a : line.b).arms) if (a.line === line && a.start === start) return a.clear;
+    return 0;
+  }
+
+  /** Does the road just go on for this one? It may be that only a way for cycles comes to it there. */
+  private free(c: Cycle, j: Junction): boolean {
+    if (j.rail) return false;
+    return j.through || (c.line.kind !== 'route' && c.next?.kind !== 'route' && this.world.cutter.junction(j.node).through);
+  }
+
+  /**
+   * Metres from the front of a car to where its lane meets the rest of the way of a cyclist through the junction that
+   * is ahead of both. Null if it does not, or if the car is past that already.
+   */
+  private meets(o: Car, c: Cycle): number | null {
+    const node = c.ahead;
+    let left = o.line.length - o.s - Math.max(0, o.turn);
+    let { line, dir } = o;
+    if (o.ahead !== node) {
+      // It may still be on the road before this one.
+      if (!o.next || (o.nextDir > 0 ? o.next.b : o.next.a) !== node) return null;
+      left += o.next.length;
+      line = o.next;
+      dir = o.nextDir;
+    }
+    const arm = this.knot(node).arms.find((a) => a.line === line && a.start === dir < 0);
+    if (!arm) return null;
+    // It comes from there, and keeps to the right of the middle.
+    const [hx, hz] = [-arm.dx, -arm.dz];
+    const off = laneAt(line, Math.min(o.lane, line.lanes - 1)) + (o.line === line ? o.pull : 0);
+    const from = c.turn > 0 ? Math.min(POINTS - 1, Math.floor((c.turn / c.turnLen) * (POINTS - 1))) : 0;
+    const b = this.probe;
+    let best = Infinity;
+    // The box as well: its tail may still be in the way.
+    for (let k = from; k < POINTS; k++) {
+      trail(c.path, k / (POINTS - 1), b);
+      const x = b.x - node.x;
+      const z = b.z - node.z;
+      if (Math.abs(x * -hz + z * hx - off) < o.wide / 2 + c.box.hd * Math.abs(b.fx * hz - b.fz * hx) + c.box.hw + 0.4) best = Math.min(best, x * hx + z * hz);
+    }
+    if (best === Infinity) return null;
+    const gap = left + best - c.box.hd - o.len / 2;
+    return gap < -o.len - c.box.hd * 2 - 0.5 ? null : gap;
+  }
+
+  /** Is it the turn of this one to ride over the road, before the cars? */
+  private leading(c: Cycle): boolean {
+    return (c.line.kind === 'route' && c.next!.kind === 'route' && first(c.ahead)) || c.queued > LONG;
+  }
+
+  /** May it ride over the road now, or onto it? Cars wait if it is its turn, unless they are too close to stop. */
+  private gap(c: Cycle): boolean {
+    const lead = this.leading(c);
+    const need = c.turnLen / 2.5 + SPARE;
+    for (const o of this.traffic.cars) {
+      if (!o.active) continue;
+      const on = this.meets(o, c);
+      // Those that have left the node behind them may still have their tail there.
+      if (on === null) {
+        if ((o.line.a === c.ahead || o.line.b === c.ahead) && this.sweeps(c, o.box)) return false;
+        continue;
+      }
+      if (on <= 0) return false;
+      if (o.v < 0.3) continue;
+      if (lead && !o.rushing ? on - OFF < (o.v * o.v) / (2 * FIRM) + 0.5 : on / o.v < need) return false;
+    }
+    return true;
+  }
+
+  /** Does its way through the junction lead through this box? */
+  private sweeps(c: Cycle, q: Box): boolean {
+    const b = this.probe;
+    b.hw = c.box.hw + APART;
+    b.hd = c.box.hd;
+    for (let k = 0; k < POINTS; k++) {
+      trail(c.path, k / (POINTS - 1), b);
+      if (depth(b, q) > 0) return true;
+    }
+    return false;
+  }
+
+  /** For a car on a road that a way for cycles crosses: metres to the place where it waits for them. */
+  private across(o: Car): number {
+    if (o.turn > 0 || !routed(o.ahead) || o.line.length - o.s > 45 || !this.world.cutter.junction(o.ahead).through) return Infinity;
+    let gap = Infinity;
+    for (const c of this.list) {
+      if (!c.active || !c.next || c.ahead !== o.ahead || (c.line.kind !== 'route' && c.next.kind !== 'route')) continue;
+      const inside = c.turn >= 0 || c.over;
+      if (!inside) {
+        if (o.rushing || c.barred || !this.leading(c)) continue;
+        if (c.line.length - this.clear(c.line, c.dir, true) - c.s > SEEN) continue;
+      }
+      const on = this.meets(o, c);
+      if (on === null || on < 0) continue;
+      // Too late for somebody who only comes closer: they see that it does not stop, and wait.
+      if (!inside && on - OFF < (o.v * o.v) / (2 * FIRM)) continue;
+      gap = Math.min(gap, Math.max(0, on - OFF));
+    }
+    return gap;
   }
 
   /** Is one of them where people cross the path at this stop, or too close to stop in front of it? */
@@ -304,14 +425,14 @@ export class Cycles {
     const { rng, world } = this;
     const a = rng.range(0, 6.283);
     const d = env.range * rng.range(from, 1.02);
-    const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter((l) => ROADS[l.kind]);
+    const roads = world.cutter.lines(env.x + Math.cos(a) * d, env.z + Math.sin(a) * d).filter(wheeled);
     if (roads.length === 0) return 0;
     // Most of them are where there is a path for them.
     const own = roads.filter((l) => laneFor(l, 'cycle'));
     const line = rng.pick(own.length > 0 && rng.chance(0.7) ? own : roads);
     const dir = rng.chance(0.5) ? 1 : -1;
-    const lo = this.traffic.clear(line, dir, false) + 1.5;
-    const hi = line.length - this.traffic.clear(line, dir, true) - 2.5;
+    const lo = this.clear(line, dir, false) + 1.5;
+    const hi = line.length - this.clear(line, dir, true) - 2.5;
     if (hi <= lo) return 0;
     const s = rng.range(lo, hi);
     const off = Cycles.side(line);
@@ -426,7 +547,7 @@ export class Cycles {
   /** Does something stand right behind the junction? Whoever has found no other road twice goes to what lies there, and pulls it away. */
   private stopped(c: Cycle): boolean {
     const b = this.probe;
-    this.pose(c, c.line.length - this.traffic.clear(c.line, c.dir, true) - c.s + c.turnLen + 1, b);
+    this.pose(c, c.line.length - this.clear(c.line, c.dir, true) - c.s + c.turnLen + 1, b);
     // Large junctions are wider than what is near.
     return this.near.some((o) => depth(b, o) > 0 && !(c.turns >= 2 && this.traffic.lies(o))) || this.traffic.stands(b, c.turns >= 2);
   }
@@ -450,10 +571,10 @@ export class Cycles {
 
   private trace(c: Cycle): void {
     const next = c.next!;
-    const [ax, az, adx, adz] = ride(c.line, c.dir, c.line.length - this.traffic.clear(c.line, c.dir, true), c.off);
+    const [ax, az, adx, adz] = ride(c.line, c.dir, c.line.length - this.clear(c.line, c.dir, true), c.off);
     // Where the road only goes on, whoever rides further out than usual stays there: there is no room to change sides.
-    c.land = Cycles.side(next) + (this.world.cutter.junction(c.ahead).through ? c.off - Cycles.side(c.line) : 0);
-    const [bx, bz, bdx, bdz] = ride(next, c.nextDir, this.traffic.clear(next, c.nextDir, false), c.land);
+    c.land = Cycles.side(next) + (this.free(c, this.knot(c.ahead)) ? c.off - Cycles.side(c.line) : 0);
+    const [bx, bz, bdx, bdz] = ride(next, c.nextDir, this.clear(next, c.nextDir, false), c.land);
     const back = next === c.line && c.nextDir !== c.dir;
     const pull = back ? Math.max(3, Math.hypot(bx - ax, bz - az)) : Math.hypot(bx - ax, bz - az) * 0.4;
     const p = c.path;
@@ -474,12 +595,12 @@ export class Cycles {
     b.hd = c.box.hd;
     let t = c.turn + by;
     if (c.turn < 0) {
-      const enter = c.line.length - this.traffic.clear(c.line, c.dir, true);
+      const enter = c.line.length - this.clear(c.line, c.dir, true);
       if (c.s + by < enter || !c.next) return this.along(c.line, c.dir, c.s + by, c.off, b);
       t = c.s + by - enter;
     }
     const next = c.next!;
-    if (t >= c.turnLen) return this.along(next, c.nextDir, this.traffic.clear(next, c.nextDir, false) + t - c.turnLen, c.land, b);
+    if (t >= c.turnLen) return this.along(next, c.nextDir, this.clear(next, c.nextDir, false) + t - c.turnLen, c.land, b);
     trail(c.path, t / c.turnLen, b);
   }
 
@@ -509,6 +630,8 @@ export class Cycles {
       return false;
     }
     c.ready = true;
+    // Where the road goes on nobody else looks out for them but the cars that see them coming.
+    if (this.world.cutter.junction(node).through && !this.gap(c)) return false;
     // For a siren always, but not for one car after the other.
     c.host = this.owes(c, c.lent >= PATIENCE);
     if (c.host) {
@@ -560,7 +683,7 @@ export class Cycles {
       if (!inside) {
         // Whoever waits in the box in front of it rides off first, wherever they go. Otherwise the cars would keep the junction to themselves.
         if (o.slot >= 0 && o.ready && o.line === c.line && o.dir === c.dir && !Cycles.yields(o, c, false)) return true;
-        const left = o.line.length - this.traffic.clear(o.line, o.dir, true) - o.s;
+        const left = o.line.length - this.clear(o.line, o.dir, true) - o.s;
         // Next to it, and about to go straight on. Or it has stood there for much longer.
         const beside = o.line === c.line && o.dir === c.dir && o.pass && c.due <= 0 && left < BESIDE;
         // Only at the line, when nothing else keeps it there, and not all the time: whoever is in the junction may be waiting for this car.
@@ -594,10 +717,10 @@ export class Cycles {
     traffic.nearby(box.x, box.z, 9 + c.v * 1.5, mine, this.near);
     if (this.bumped(c)) return;
     const node = c.ahead;
-    const j = this.world.cutter.junction(node);
+    const j = this.knot(node);
     if (!c.next) this.choose(c, j, env);
-    const enter = c.line.length - traffic.clear(c.line, c.dir, true);
-    const open = j.through && !j.rail;
+    const enter = c.line.length - this.clear(c.line, c.dir, true);
+    const open = this.free(c, j);
     let cap = c.top;
     let gap = Infinity;
     // Uphill it is hard work, and nobody pedals downhill.
@@ -744,7 +867,7 @@ export class Cycles {
       c.line = c.next!;
       c.dir = c.nextDir;
       c.off = c.land;
-      c.s = traffic.clear(c.line, c.dir, false) + rest;
+      c.s = this.clear(c.line, c.dir, false) + rest;
       c.next = null;
       c.turn = -1;
       c.pass = c.over = false;
