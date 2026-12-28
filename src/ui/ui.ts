@@ -787,11 +787,7 @@ export class Ui {
     this.cool();
     this.hud.hidden = !on;
     if (on) this.forgetNews();
-    else {
-      this.stick.classList.remove('on');
-      document.documentElement.classList.remove('night');
-      delete this.shown['night'];
-    }
+    else this.stick.classList.remove('on');
     // Every run says its first bite in words, also when it is the one the last run ended with.
     delete this.shown['bite'];
     this.slot.replaceChildren();
