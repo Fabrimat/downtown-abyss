@@ -26,16 +26,6 @@ export function tip(hunger: boolean): string {
 export const areaNews = (a: Area): Slip => [t(`area.${a}`), t(`area.${a}_note`)];
 export const seasonNews = (s: Season): Slip => [t(`season.${s}`), t(`season.${s}_note`)];
 
-/** Shown one by one during the first run. */
-export const LESSONS = 5;
-export const lessons = (touch: boolean, hunger: boolean): readonly Slip[] => [
-  [t(touch ? 'lesson.move_touch' : 'lesson.move'), t('lesson.move_note')],
-  [t('lesson.signs'), t('lesson.signs_note')],
-  hunger ? [t('lesson.hunger'), t('lesson.hunger_note')] : news('endless'),
-  [t(touch ? 'lesson.gulp_touch' : 'lesson.gulp'), t('lesson.gulp_note')],
-  [t('lesson.mix'), t('lesson.mix_note')],
-];
-
 /** The name over the door of a restaurant. */
 export const signText = (s: { kitchen: Kitchen; name: number }): string => t(`eateries.${s.kitchen}`).split(' | ')[s.name] ?? '';
 
