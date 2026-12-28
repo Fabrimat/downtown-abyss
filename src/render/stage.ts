@@ -20,7 +20,7 @@ import { AFLOAT, ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/a
 import { CRUMB } from '../sim/game';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
-import { CH, Level, WATER, type Terrain } from '../sim/terrain';
+import { CH, Level, type Terrain } from '../sim/terrain';
 import type { Chunk, Obj, Stage } from '../sim/world';
 import { buildModel, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
@@ -61,7 +61,7 @@ function settle(o: Obj, land: Terrain): void {
   const { arch } = o;
   const wide = arch.upright && arch.cat !== 'people' && o.lean < 1;
   if (land.level(cx, cz) && (!wide || o.reach < 2)) {
-    seat.y = seat.ground = Math.max(land.low(cx, cz), WATER);
+    seat.y = seat.ground = Math.max(land.low(cx, cz), land.tide(x, z));
     return;
   }
   seat.y = seat.ground = land.surface(x, z);

@@ -196,7 +196,7 @@ export class Boats {
     let alive = 0;
     if (this.target > 0 || this.active > 0) {
       this.loose.length = 0;
-      for (const o of this.world.strays) if (o.need > 0.5 && !FLAT.has(o.arch.key) && this.world.land.ground(o.x, o.z) < WATER) this.loose.push(o);
+      for (const o of this.world.strays) if (o.need > 0.5 && !FLAT.has(o.arch.key) && this.world.land.ground(o.x, o.z) < this.world.land.tide(o.x, o.z)) this.loose.push(o);
     }
     for (const b of this.list) {
       if (!b.active) continue;
@@ -373,7 +373,7 @@ export class Boats {
   /** Is this circle on water that is deep enough, away from land and bridges? */
   private afloat(x: number, z: number, r: number, depth: number): boolean {
     const { land } = this.world;
-    const deep = WATER - land.ground(x, z);
+    const deep = land.tide(x, z) - land.ground(x, z);
     if (deep < depth) return false;
     if (deep > DEEP && r < 5.5) return true;
     if (land.deck(x, z)) return false;
@@ -382,7 +382,7 @@ export class Boats {
       const c = (k * 16) / n;
       const px = x + COS[c]! * (r + 0.4);
       const pz = z + SIN[c]! * (r + 0.4);
-      if (land.ground(px, pz) > WATER - 0.25 || land.deck(px, pz)) return false;
+      if (land.ground(px, pz) > land.tide(px, pz) - 0.25 ||land.deck(px, pz)) return false;
     }
     return true;
   }
@@ -469,7 +469,7 @@ export class Boats {
       const d = (ax - x) * (ax - x) + (az - z) * (az - z);
       if (d < r * r && d < (ax - o.x) * (ax - o.x) + (az - o.z) * (az - o.z)) return false;
     }
-    return this.world.chunkAt(x, z) !== undefined && (b.open ? WATER - this.world.land.ground(x, z) >= b.kind.depth : this.afloat(x, z, b.r, b.kind.depth));
+    return this.world.chunkAt(x, z) !== undefined && (b.open ? this.world.land.tide(x, z) - this.world.land.ground(x, z) >= b.kind.depth : this.afloat(x, z, b.r, b.kind.depth));
   }
 
   /** The heading with the longest way ahead, out of all of them. */
@@ -501,7 +501,7 @@ export class Boats {
     const d = env.range * rng.range(from, 1.12);
     let x = env.x + Math.cos(a) * d;
     let z = env.z + Math.sin(a) * d;
-    if (land.ground(x, z) > WATER - 0.7 || world.frozen(x, z)) return null;
+    if (land.ground(x, z) > land.tide(x, z) - 0.7 ||world.frozen(x, z)) return null;
     const wet = wetAt(plan, land, x, z);
     if (!wet) return null;
     const kind = KINDS[name ?? this.choose(wet, x, z)];

@@ -300,7 +300,7 @@ export class Land extends Terrain {
   override surface(x: number, z: number): number {
     const y = this.ground(x, z);
     if (y >= 0) return y;
-    return this.deck(x, z) ? 0 : Math.max(y, WATER);
+    return this.deck(x, z) ? 0 : Math.max(y, this.tide(x, z));
   }
 
   override slope(x: number, z: number): void {

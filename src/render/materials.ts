@@ -8,7 +8,7 @@
 import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector3, Vector4, type Material, type Texture } from 'three';
 import { PORT } from '../sim/lens';
 import { LAYERS } from '../sim/plan/ground';
-import { NODE, WATER } from '../sim/terrain';
+import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
@@ -28,6 +28,13 @@ export const shared = {
   /** Heights of the nodes around the camera, see relief.ts, and the node at the origin of the scene. */
   uRelief: { value: null as Texture | null },
   uNodes: { value: new Vector2() },
+  /**
+   * The dam nearby, see `Pool` in terrain.ts: where it stands in scene space and the direction upstream, half of
+   * its width with how far it reaches up and down, and the two levels. Without a dam it is less than nothing wide.
+   */
+  uPool: { value: new Vector4(0, 0, 0, 1) },
+  uReach: { value: new Vector3(-1, 0, 0) },
+  uLevels: { value: new Vector2(WATER, WATER) },
   /** Direction towards the sun or the moon. */
   uSun: { value: new Vector3(0, 1, 0) },
   uNight: { value: 0 },
@@ -110,15 +117,42 @@ const FUNNEL = /* glsl */ `
 float funnel(float d){ return .5 * uHole.z * exp(-1.6 * max(0., d / uHole.z - 1.)); }
 `;
 
+/** Level of the water at a place, whether there is any or not: `Terrain.tide`. The place is in scene space, as for `land`. */
+export const TIDE = /* glsl */ `
+uniform vec4 uPool;
+uniform vec3 uReach;
+uniform vec2 uLevels;
+// 1 above the dam, -1 below it, 0 where it does not matter.
+float poolSide(vec2 p){
+  vec2 d = p - uPool.xy;
+  float a = dot(d, uPool.zw), b = abs(d.x * uPool.w - d.y * uPool.z);
+  return b > uReach.x || a > uReach.y || a < -uReach.z ? 0. : a > 0. ? 1. : -1.;
+}
+float levelOf(float side){ return side > .5 ? uLevels.x : side < -.5 ? uLevels.y : ${WATER.toFixed(2)}; }
+float waterAt(vec2 p){ return levelOf(poolSide(p)); }
+`;
+
+/** Tells the shaders about the dam nearby, if there is one. `x` and `z` are the origin of the scene. */
+export function placePool(p: Pool | null, x: number, z: number): void {
+  if (!p) {
+    shared.uReach.value.set(-1, 0, 0);
+    return;
+  }
+  shared.uPool.value.set(p.x - x, p.z - z, p.ux, p.uz);
+  shared.uReach.value.set(p.half, p.up, p.down);
+  shared.uLevels.value.set(p.high, p.low);
+}
+
 /** Height of the land, or of the water where it is covered. Needs `uHole`. */
 export const SURFACE = /* glsl */ `
 ${LAND}
 ${FUNNEL}
+${TIDE}
 /** The same where the water is so deep. It never falls dry, or the shore would change its shape. */
 float sink(float d, float deep){ return min(funnel(d), .7 * max(0., deep)); }
 float surface(vec2 p){
-  float y = land(p), deep = ${WATER.toFixed(2)} - y;
-  return deep <= 0. ? y : ${WATER.toFixed(2)} - sink(length(p - uHole.xy), deep);
+  float y = land(p), level = waterAt(p), deep = level - y;
+  return deep <= 0. ? y : level - sink(length(p - uHole.xy), deep);
 }
 `;
 
@@ -138,11 +172,11 @@ const PLINTH = /* glsl */ `
 #endif
 `;
 
-/** Whatever floats goes down with the water around the hole, and leans towards it. */
+/** Whatever floats goes down with the water around the hole, and leans towards it. Needs `TIDE`. */
 const FLOAT = /* glsl */ `
 float floated = 0.;
 #ifdef USE_INSTANCING
-  if (aLand.x < ${(WATER + 0.001).toFixed(3)}) {
+  if (aLand.x < waterAt(instanceMatrix[3].xz) + .001) {
     vec2 out_ = instanceMatrix[3].xz - uHole.xy;
     float far_ = length(out_), sunk = funnel(far_);
     // The slope of the water under its middle, seen from its own axes.
@@ -161,8 +195,8 @@ float floated = 0.;
 export function cityShadowMaterial(): MeshDepthMaterial {
   const m = new MeshDepthMaterial();
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, climate, { uHole: shared.uHole });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
+    Object.assign(s.uniforms, climate, { uHole: shared.uHole, uPool: shared.uPool, uReach: shared.uReach, uLevels: shared.uLevels });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${TIDE}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\n${LEAF_HEAD}`).replace('#include <map_fragment>', 'if (leafGone()) discard;');
   };
   m.customProgramCacheKey = () => 'city-shadow';
@@ -250,6 +284,7 @@ ${INSTANCE_LAND}
 uniform float uLift;
 uniform vec4 uHole;
 ${FUNNEL}
+${TIDE}
 ${SNOW_AT}
 ${SHAPE_HEAD}
 ${TINT}
@@ -433,14 +468,18 @@ if (leafGone()) discard;
 /**
  * Open water. Its mesh is centred on the hole, see water.ts, and knows nothing of shores: every
  * pixel compares the level with the height of the land, so the outline is whatever the land says.
+ *
+ * One sheet has one level, or it would lie at a slant from one of its rings to the next. So a dam needs two
+ * more: `side` is 1 for the water above it, -1 for the water below it, and each leaves out what is not its own.
  */
-export function waterMaterial(): MeshLambertMaterial {
+export function waterMaterial(side: -1 | 0 | 1 = 0): MeshLambertMaterial {
   const m = new MeshLambertMaterial({ transparent: true, depthWrite: false, side: DoubleSide, forceSinglePass: true });
   patch(
     m,
     'water',
     /* glsl */ `
 uniform vec3 uOrigin;
+uniform float uSide;
 ${RIM}
 ${SURFACE}
 varying vec3 vWPos;
@@ -470,6 +509,7 @@ float still(vec2 p){
   }
   return s.x / s.y;
 }
+uniform float uSide;
 uniform float uTime;
 uniform float uNight;
 uniform vec3 uSun;
@@ -486,9 +526,10 @@ varying vec3 vTurn;
   vec2 dh = vWPos.xz - uHole.xy;
   float dist = length(dh);
   if (vFall <= 0. && dist < uHole.z * 1.1 && dist < rimRadius(dh)) discard;
+  if (abs(poolSide(vWPos.xz) - uSide) > .5) discard;
   float brim = 9.;
   ${GAP_WATER}
-  float deep = ${WATER.toFixed(2)} - land(vWPos.xz);
+  float deep = levelOf(uSide) - land(vWPos.xz);
   vec2 p = vPat;
   float px = max(fwidth(p.x), fwidth(p.y));
   float fine = 1. - smoothstep(.15, .8, px);
@@ -581,7 +622,7 @@ varying vec3 vTurn;
   else q = position.xz * position.y;
   vec2 at = q + uHole.xy;
   float y = land(at);
-  float level = ${WATER.toFixed(2)} - sink(length(q), ${WATER.toFixed(2)} - y);
+  float level = levelOf(uSide) - sink(length(q), levelOf(uSide) - y);
   vWPos = vec3(at.x, level - .9 * uHole.z * vFall * vFall, at.y);
   transformed = vWPos;
   #ifndef RICH
@@ -590,6 +631,11 @@ varying vec3 vTurn;
   #endif
 }`,
   );
+  const shader = m.onBeforeCompile;
+  m.onBeforeCompile = (s, renderer) => {
+    shader.call(m, s, renderer);
+    s.uniforms['uSide'] = { value: side };
+  };
   return m;
 }
 
@@ -638,6 +684,7 @@ ${GAPS}
 ${SNOW_AT}
 ${FALL}
 ${SCATTER}
+${TIDE}
 uniform float uTime;
 uniform float uNight;
 uniform vec4 uMood;
@@ -703,7 +750,7 @@ vec3 glowOut = vec3(0.);
   } else if (k == 7) {
     vec2 g = abs(fract(p / 5.6) - .5);
     c *= .93 + .1 * broad - .1 * smoothstep(.485, .495, max(g.x, g.y)) + (hash12(floor(p * 5.)) - .5) * .04 * fine;
-  } else if (k == 8 && vWPos.y < ${(WATER - 3.2).toFixed(2)}) {
+  } else if (k == 8 && vWPos.y < waterAt(vWPos.xz) - 3.2) {
     // The bed of deep water hardly shows.
     c = vec3(.30, .26, .18);
   } else if (k == 8) {
@@ -732,7 +779,7 @@ vec3 glowOut = vec3(0.);
     high += (mid - .5) * 22. + (small - .5) * 9. - max(0., steep - .22) * 70.;
     lies = 1.05 - .5 * bare;
     // Sand along the water, wet at its edge, and mud below it.
-    float over = vWPos.y - ${WATER.toFixed(2)};
+    float over = vWPos.y - waterAt(vWPos.xz);
     float sand = smoothstep(1.02, .8, over + (small - .5) * .4 + (mid - .5) * .3);
     vec3 grit = vec3(.72, .60, .40) * (.94 + .1 * broad + (hash12(floor(p * 7.)) - .5) * .07 * fine);
     grit *= mix(.68, 1., smoothstep(.04, .2, over + (tiny - .5) * .06)) * mix(.45, 1., smoothstep(-6., -.5, over));
@@ -749,7 +796,7 @@ vec3 glowOut = vec3(0.);
     c = mix(c, k == 2 && f.y > .6 ? vec3(.92, .9, .84) : petalColour(f.y), f.x * fine);
   }
   // Nothing is white under water.
-  float snow = lies > 0. ? snowAt(vec3(vWPos.x, high, vWPos.z)) * smoothstep(${WATER.toFixed(2)}, ${(WATER + 0.25).toFixed(2)}, vWPos.y) : 0.;
+  float snow = lies > 0. ? snowAt(vec3(vWPos.x, high, vWPos.z)) * smoothstep(0., .25, vWPos.y - waterAt(vWPos.xz)) : 0.;
   float white = 0.;
   if (lies * snow > .01) {
     // Turned against each other, or the patches would show the grid of the noise.

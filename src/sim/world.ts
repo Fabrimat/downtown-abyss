@@ -16,7 +16,7 @@ import { WALK } from './plan/streets';
 import { dress } from './seasonal';
 import { Solids } from './solids';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
-import { CH, WATER } from './terrain';
+import { CH } from './terrain';
 import type { Front } from './trades';
 import { Wires } from './wires';
 
@@ -493,7 +493,7 @@ export class World {
 
   /** Is this place on the ice of a lake? */
   frozen(x: number, z: number): boolean {
-    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === WATER && this.land.still(x, z) === 1;
+    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === this.land.tide(x, z) &&this.land.still(x, z) === 1;
   }
 
   /** What the season adds to a chunk. */

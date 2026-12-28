@@ -45,7 +45,7 @@ import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
-import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
+import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import { moor } from './mooring';
 import type { QualityLevel } from './quality';
 import { SeasonLight, applyWeather } from './season';
@@ -746,7 +746,7 @@ export class View {
     this.dist = dist;
     // The camera looks north, so there is more to see on that side.
     this.stage.relief.follow(h.x, h.z - range * 0.12, range * 1.45 + CH);
-    this.water.place(h.r, range, this.stage.relief.wet);
+    this.water.place(h.r, range, this.stage.relief.wet, this.stage.land.pool !== null);
     this.eye?.(game);
   }
 
@@ -767,6 +767,7 @@ export class View {
     const hz = h.z - origin.z;
     shared.uHole.value.set(hx, hz, h.r, h.r * DEPTH);
     shared.uLift.value = this.ground(h.x, h.z);
+    placePool(this.stage.land.pool, origin.x, origin.z);
     const eye = shared.uEye.value;
     this.v.set(hx - eye.x, shared.uLift.value - eye.y, hz - eye.z);
     const far = this.v.length();

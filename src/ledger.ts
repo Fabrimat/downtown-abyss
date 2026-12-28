@@ -9,7 +9,6 @@ import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
 import type { Service } from './sim/services';
 import type { PlugEvent } from './sim/tender';
-import { WATER } from './sim/terrain';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
 import { ENGINES } from './sim/trains';
@@ -240,7 +239,7 @@ export class Ledger {
     } else this.ice = null;
     const area = world.cutter.areaAt(hole.x, hole.z);
     if (area && !feats.areas.includes(area)) feats.areas.push(area);
-    if (feats.n.sea === 0 && world.land.ground(hole.x, hole.z) < WATER && world.land.offshore(hole.x, hole.z) >= OFFSHORE) this.best('sea', 1);
+    if (feats.n.sea === 0 && world.land.ground(hole.x, hole.z) < world.land.tide(hole.x, hole.z) &&world.land.offshore(hole.x, hole.z) >= OFFSHORE) this.best('sea', 1);
     if (feats.n.summit === 0 && this.atTop()) this.best('summit', 1);
   }
 
