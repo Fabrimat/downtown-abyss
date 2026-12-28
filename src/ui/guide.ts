@@ -3,7 +3,7 @@
  * about. What is explained and when is decided elsewhere.
  */
 import { t } from '../lang';
-import { el, icon, onPress } from './dom';
+import { el, icon, onPress, onTouch } from './dom';
 import { ICON } from './icons';
 import type { Passing } from './passing';
 
@@ -65,7 +65,9 @@ export class GuideSlip {
     sign.setAttribute('aria-hidden', 'true');
     const stop = el('button', 'guide-skip', t('hud.skip'));
     stop.type = 'button';
-    onPress(stop, skip);
+    // Above the cards it stays where it is, and a click that came late would take one of them.
+    if (note.at === 'cards') onPress(stop, skip);
+    else onTouch(stop, skip);
     this.el.replaceChildren(sign, el('div', '', el('strong', '', note.text), note.note ? el('span', '', note.note) : null), stop);
     this.live.textContent = note.note ? t('hud.said', { title: note.text, note: note.note }) : note.text;
     return true;
