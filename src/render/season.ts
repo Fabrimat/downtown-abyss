@@ -5,7 +5,9 @@
  */
 import { Color, Vector3, Vector4 } from 'three';
 import { mod, smoothstep } from '../core/math';
+import { WINGS } from '../core/wings';
 import { MAX_SPOTS, SNOW_FADE, type Weather } from '../sim/seasons';
+import { MOVES } from './models/parts';
 
 export const climate = {
   /** Cover at street level, height of the snow line, metres it fades over. */
@@ -147,22 +149,42 @@ vec3 petalColour(float t){ return mix(${glsl(0xf39cb8)}, ${glsl(0xfdf0f2)}, t); 
 
 /** Vertex shader, before main: which parts of a model are there at all. Needs aFx, aSee, aLand and SNOW_AT. */
 export const SHAPE_HEAD = /* glsl */ `
+uniform float uTime;
 uniform vec4 uLeaf;
 uniform vec4 uMood;
 uniform vec4 uCrop;
 flat varying float vLeaf;
 varying vec3 vLocal;
+// How large a thing was made. The scale of a bird tells what its wings do, and only its length how large it is.
+vec3 madeSize(){
+  vec3 s = vec3(1.);
+  #ifdef USE_INSTANCING
+    s = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    if (aFx.z > ${(MOVES.bird - 0.5).toFixed(1)}) s = s.zzz;
+  #endif
+  return s;
+}
 // The same number for a tree for as long as it lives, however it turns or falls.
 float ownNumber(){
   float n = .5;
   #ifdef USE_INSTANCING
-    n = length(instanceMatrix[0].xyz) * 41.7 + length(instanceMatrix[1].xyz) * 23.3;
+    n = dot(madeSize().xy, vec2(41.7, 23.3));
     #ifdef USE_INSTANCING_COLOR
       n += dot(vec3(instanceColor.rg, mod(instanceColor.b, 2.)), vec3(7.31, 3.17, 5.73));
     #endif
     n = fract(n);
   #endif
   return n;
+}
+// How far the wings of a bird are open, and how high they are in their beat, -1 to 1: see core/wings.ts.
+vec2 wingsNow(){
+  vec2 w = vec2(0.);
+  #ifdef USE_INSTANCING
+    float one = max(length(instanceMatrix[2].xyz), .001);
+    w = vec2(length(instanceMatrix[1].xyz), length(instanceMatrix[0].xyz)) / one - 1.;
+    w = clamp(w * ${(1 / WINGS).toFixed(1)}, vec2(0., -1.), vec2(1.));
+  #endif
+  return w;
 }
 `;
 
@@ -177,9 +199,40 @@ export const SHAPE_BODY = /* glsl */ `
     if (kit > 0. && abs(kit - floor(instanceColor.r * .5)) > .5) transformed = vec3(0.);
   #endif
   #ifdef USE_INSTANCING
-    vLocal *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+    vLocal *= madeSize();
     int part = int(aFx.x + .5);
     if (aSee.w > 150.) transformed.y *= uCrop.x * (1. + .3 * (ownNumber() - .5) * (1. - uCrop.x));
+    int move = int(aFx.z + .5);
+    if (move >= ${MOVES.bird}) {
+      vec2 wing = wingsNow();
+      if (move == ${MOVES.wing}) {
+        // Folded it lies along the body. Open, its length goes to the side, and what was its lower edge to the front.
+        float shoulder = aFx.w * .01, along = max(0., shoulder * .45 - position.z) * 1.1;
+        float lift = wing.y * along * (.25 + .45 * along);
+        vec3 spread = vec3(position.x + sign(position.x) * along, shoulder + lift, shoulder * (.45 + 1.6) - position.y * 1.6 - along * .12);
+        transformed = mix(position, spread, wing.x);
+      } else if (move != ${MOVES.bird}) {
+        // The neck goes down to the front, and the head keeps looking ahead.
+        float a = 1.3 * wing.x;
+        vec2 joint = vec2(.5, .42), arm = (move == ${MOVES.neck} ? position.yz : vec2(1.1, .5)) - joint;
+        vec2 bent = vec2(arm.x * cos(a) - arm.y * sin(a), arm.x * sin(a) + arm.y * cos(a));
+        transformed.yz += bent - arm;
+      }
+      // The scale only carries the message.
+      transformed.xy *= length(instanceMatrix[2].xyz) / max(vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz)), vec2(.001));
+    } else if (move > 0) {
+      // Forty seconds from the ship to the pier and back: whole rounds fit into the clock, which starts again after 1000.
+      float at = fract(uTime * .025 + ownNumber());
+      if (move == ${MOVES.jib}) {
+        float a = 1.1 * (smoothstep(.1, .35, at) - smoothstep(.55, .8, at)) - .5;
+        transformed.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * transformed.xz;
+      } else {
+        transformed.z += mix(1.4, -9.9, smoothstep(.2, .38, at) - smoothstep(.7, .88, at));
+        float ship = fract(at + .1);
+        // On the ship it stops on the highest stack, on the pier it goes down to the ground.
+        if (move == ${MOVES.load}) transformed.y -= .7 * (smoothstep(0., .1, ship) - smoothstep(.15, .25, ship)) + 8.8 * (smoothstep(.39, .49, at) - smoothstep(.58, .68, at));
+      }
+    }
     if (part == 3 || part > 6) {
       float left = part == 8 ? uCrop.w : uLeaf.x;
       // Not all of them drop their leaves on the same day. Where it is always winter there are none.

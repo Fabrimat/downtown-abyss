@@ -58,6 +58,14 @@ Open water is wherever the ground is lower than `WATER`. There is no outline to 
 
 High up the camera pulls back and looks further towards the horizon (`climb` in `lens.ts`), so that height can be seen. The lens walks along its lines of sight to find out which chunks are in the picture, because on a mountain that is no longer a simple rectangle.
 
+## Businesses
+
+A business is not an object of its own but a part of its building (`Obj.fronts`), so it comes down with it. `trades.ts` lists the kinds with their colours, what hangs over the window, what stands on the pavement and whether they are open at night. `SHOPFRONTS` says where in a building there is room for one, `chance` how many ground floors of a district have one, and `choose` picks the kind: by the district, by the theme of the street if it has one, and never the same as next door. All luck comes from the place, so a new kind changes nothing else in the city.
+
+`Lot.open` in `fill.ts` opens them while the buildings are placed, and hands their doorsteps on to `fillLine`, which puts tables, crates and guests in front and keeps the door free.
+
+`render/fronts.ts` draws all of them in one draw call. There is one model with everything a front can have, and the shader folds away what a kind does without. Symbols, window pictures and names are painted once into one picture by `signs.ts`, again when the language changes. A new kind needs a row in `trades.ts`, a place in `MIXES`, a symbol in `signs.ts` and three names in every language file.
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.
@@ -70,7 +78,7 @@ Fishing villages are small sites near a crossing of the coast, beaches are strip
 
 ## A step of the simulation
 
-`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), the emergency services (`services.ts`), the survey crawler (`field.ts`) and the harbour tender (`tender.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. In a relaxed run hunger stays at 100, and mutations that only save food are not offered.
+`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), the emergency services (`services.ts`), the survey crawler (`field.ts`) and the harbour tender (`tender.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. What differs between the [game modes](modes.md) is asked from `game.rules`: without hunger it stays at 100, and mutations that only save food are not offered.
 
 Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
 
@@ -114,7 +122,7 @@ What stays in its place on the water belongs to the plan (`plan/afloat.ts`): jet
 
 What moves is in `boats.ts`. A boat has a course, looks along it a few times per second, and takes the free heading closest to it. Around each boat lies a circle as wide as the boat is long, and it may not touch land, a bridge, anything moored or another circle. So a boat can always turn on the spot and never needs a way back planned in advance. Bridges are too low for everybody and end a stretch of river. Ferries and cargo ships keep to the fairways, a lattice of lanes over the sea that the plan keeps free, one ship to a lane.
 
-`birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time.
+`birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time. A bird says with its scale what its wings do (`core/wings.ts`): the height how far they are open, the width where they are in their beat. `SHAPE_BODY` takes that message out again, unfolds the wings and stretches the neck of a swan, for the picture and for its shadow. So a bird that sits costs nothing, and hens that run away flutter in the same way. With little motion wings are spread but do not beat.
 
 ### Mutations
 
@@ -131,9 +139,10 @@ The simulation reports to a `Stage` (chunk added, object moved, object removed) 
 
 - One `InstancedMesh` per kind of object, all sharing one patched Lambert material. Window grids, night lights, skin tones and the darkening towards the ground are computed in the shader, so there are no textures.
 - One mesh per chunk for the ground. Pavements, lanes, crossings, water and grass are drawn by the shader. The opening is cut out of the ground by discarding pixels, and the shaft below is real geometry. Additional openings work the same way: `openings.ts` passes them to the shader as a fixed set of uniforms, with a count that skips the loop when there are none, and draws all their shafts in one instanced call. Each lies at the height of the land under it, and is cut out of the sheet of water as well.
-- `drape.ts` cuts the flat drawing of a chunk along the triangles of the land, so all layers stay a fixed distance apart on any slope. That distance is far too small for the depth buffer once the camera is high up, so the shader also moves each layer a fixed step towards the camera, in depth only (`LAYERED` in `materials.ts`). The order is the list `LAYER` in `sim/plan/ground.ts`. Two surfaces that look different must never share a layer where they can overlap: `tests/layers.test.ts` looks for that.
+- `drape.ts` cuts the flat drawing of a chunk along the triangles of the land, so all layers stay a fixed distance apart on any slope. That distance is far too small for the depth buffer once the camera is high up, so the shader also moves each layer a fixed step towards the camera, in depth only (`LAYERED` in `materials.ts`). The order is the list `LAYER` in `sim/plan/ground.ts`. Two surfaces that look different must never share a layer where they can overlap: `tests/layers.test.ts` looks for that. The ground is drawn after everything solid that stands on it, and in the reverse of the order it was laid in, so roughly from its top layer down, because every pixel that something else hides already is one the card does not have to paint.
 - Each instance carries the height and slope of the land below it. Buildings on a slope stand on a foundation: the shader pulls their lowest vertices down to the lowest corner of the plot.
 - `relief.ts` keeps the nodes around the camera in a small texture, for what is laid over the ground: decals, the ring, the lip of the shaft and the water. What can be seen is there at once, the rest follows tile by tile when its streets are known.
+- Cranes work in the vertex shader. Each corner of a model carries the number of the moving part it belongs to, see `MOVES` in `models/parts.ts` and `Geo.moving`, and `SHAPE_BODY` in `season.ts` moves those parts by the clock, for the picture and for its shadow. The simulation knows nothing of it: a crane has the same size and falls the same way whatever it does. Each starts at a time of its own, taken from its exact size.
 - `steady.ts` keeps the real shadows still. The light moves in whole texels along the axes of the shadow map, and the filter does not use the noise of three.js, which is fixed to the screen. Without both, walls and plinths that are half in the shadow flicker with every step of the camera.
 - Nothing may flicker because two faces share a plane. `tests/flush.test.ts` looks at every model, `tests/touch.test.ts` at things next to each other in the built city, `tests/lie.test.ts` at the layers of the ground and the soft patches. Leave at least 2 cm between two faces of different colours, and nothing flat in the lowest centimetres above the ground, where the soft patches lie. `e2e/flicker.spec.ts` shows it in pictures.
 - Behind the title, and after a run, `main.ts` works a little in every picture on the plan of the city where the next run will begin. Its start then only has to build what can be seen.

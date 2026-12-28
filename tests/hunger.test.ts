@@ -384,7 +384,7 @@ test('whoever stands still starves, in the city sooner than in the country', () 
 test('a town is worth more than any forest', { timeout: 60_000 }, () => {
   const { cutter } = new World(1);
   const sum = new Map<string, { n: number; mass: number[]; points: number[] }>();
-  for (let k = 0; k < 500; k++) {
+  for (let k = 0; k < 2000; k++) {
     const [cx, cz] = [((k * 37) % 121) - 60, ((k * 71 + (k >> 5)) % 121) - 60];
     const area = cutter.areaAt((cx + 0.5) * CH, (cz + 0.5) * CH) ?? 'water';
     if (area !== 'forest' && area !== 'suburbs' && area !== 'oldtown') continue;
