@@ -286,7 +286,7 @@
   min-width: 4.5rem;
 }
 
-.options .city small {
+.options .city.set small {
   overflow: hidden;
   max-width: 100%;
   text-overflow: ellipsis;
