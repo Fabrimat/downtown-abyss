@@ -12,7 +12,7 @@ import type { Lot } from './fill';
 import { SURFACE } from './ground';
 import type { Macro } from './macro';
 import type { Block } from './net';
-import { largest, type Plot } from './plot';
+import { ROUND, largest, type Plot } from './plot';
 import { centroid } from './shape';
 
 export const VILLAGES = ['walled', 'alpine', 'yule'] as const;
@@ -41,7 +41,7 @@ function kindOf(macro: Macro, a: number, b: number): Village | null {
   return roll < YULE + WALLED ? 'walled' : null;
 }
 
-/** Gives the blocks of the villages in a face their kind. Outside of Christmas its village is one like all the others, with a square in the same places. */
+/** Gives the blocks of the villages in a face their kind. Outside of Christmas its village is one like all the others, with its square in the same place. */
 export function dressUp(macro: Macro, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>, christmas: boolean): void {
   for (const b of blocks) {
     // At the water they stay as they are: the shore has its own plans there. So does a market square.
@@ -68,8 +68,9 @@ export function home(l: Lot): Home {
 export function square(l: Lot): void {
   if (l.area === 'walled') castle(l);
   else if (l.area === 'alpine') green(l);
+  else if (l.heart !== 'fair') corner(l);
   else if (l.area === 'yule') market(l);
-  else if (l.block.festive) plaza(l);
+  else plaza(l);
 }
 
 /** Whatever stands between the houses. */
@@ -153,10 +154,38 @@ function green(l: Lot): void {
   p.close();
 }
 
-/** The square of the village that keeps Christmas. It is in the same place all year. */
-const fairground = (l: Lot): Plot | null => middle(l, 0.6, 34, 32, 0.8);
+/** Metres along the road and away from it, and the smallest share of both that still works. */
+const FAIR = { wide: 48, deep: 46, least: 0.6 } as const;
+/** From this width on there is room for a second row of stands. */
+const ROOMY = 38;
+const fairground = (l: Lot): Plot | null => largest(l, FAIR.wide, FAIR.deep, FAIR.least);
 
-/** A fountain, two stalls and somewhere to sit: the square in the rest of the year. */
+/** What one block of a village has and no other. */
+export type Heart = 'fair';
+/** So many of the blocks closest to the middle are asked for the largest square. */
+const TRIES = 8;
+
+/** Picks the block for the one square of the village that keeps Christmas: close to its middle, and as large as there is one. It is in the same place all year. `lot` gives a block as it is before anything stands on it. */
+export function hearts(x: number, z: number, blocks: readonly Block[], lot: (b: Block) => Lot): Map<number, Heart> {
+  const near = blocks
+    .map((b) => {
+      const [bx, bz] = centroid(b.pts);
+      return { b, d: (bx - x) * (bx - x) + (bz - z) * (bz - z) };
+    })
+    .sort((p, q) => p.d - q.d || p.b.id - q.b.id);
+  let best: Block | null = null;
+  let size = 0;
+  for (const [k, { b }] of near.entries()) {
+    if (size >= FAIR.wide * 0.95 || (best && k >= TRIES)) break;
+    if (b.area < FAIR.wide * FAIR.deep * FAIR.least * FAIR.least) continue;
+    const wide = fairground(lot(b))?.wide ?? 0;
+    // A little more room is not worth a longer way.
+    if (wide > size * 1.15) [best, size] = [b, wide];
+  }
+  return new Map(best ? [[best.id, 'fair' as const]] : []);
+}
+
+/** A fountain, stalls and somewhere to sit: the square in the rest of the year. */
 function plaza(l: Lot): void {
   const p = fairground(l);
   if (!p) return;
@@ -167,49 +196,150 @@ function plaza(l: Lot): void {
   p.pad(-2, 2, -p.verge, 1, SURFACE.cobble, COBBLE);
   p.put('fountain', 0, mid, 0, -1);
   for (const s of [-1, 1]) {
-    p.put('marketstall', s * (wide / 2 - 3), deep / 2 - 3, -s, 0, s < 0 ? 0xd9574a : 0x3f8f86);
+    const stalls = wide > ROOMY ? [deep / 2 - 3, mid + 6] : [deep / 2 - 3];
+    for (const [k, b] of stalls.entries()) {
+      p.put('marketstall', s * (wide / 2 - 3), b, -s, 0, (s < 0) === (k === 0) ? 0xd9574a : 0x3f8f86);
+      p.someone(s * (wide / 2 - 5.4), b, s, 0, rng.pick(CLOTHES), { act: Act.Use, day: true });
+    }
     p.put('bench', s * 5.4, mid, -s, 0);
     p.put('flowers', s * 5, 2, 0, -1, rng.pick(PETALS));
     p.put('tree', s * (wide / 2 - 2.4), 3, 0, -1, rng.pick(LEAVES), 0.95);
     p.put('bigtree', s * (wide / 2 - 3.6), deep - 4, 0, -1, rng.pick(LEAVES), 0.8);
     p.put('table', s * 4, deep - 3.4, 0, -1, s < 0 ? 0xd9574a : 0xf0b63c);
-    p.someone(s * (wide / 2 - 5.4), deep / 2 - 3, s, 0, rng.pick(CLOTHES), { act: Act.Use, day: true });
+    if (wide > ROOMY) {
+      p.put('table', s * 9.6, mid - 1, 0, -1, s < 0 ? 0xf0b63c : 0xd9574a);
+      p.put('tree', s * 9.6, 5, 0, -1, rng.pick(LEAVES), 0.9);
+    }
     p.someone(s * 4, mid - 3, -s, 0.7, rng.pick(CLOTHES), { act: Act.Point, day: true });
   }
   p.close();
 }
 
-/** The tree, and everybody who lives from it. All the ground lies under snow, but for the ways that are trodden. */
+/** A trodden way from the middle of a round place: along the road at `at` metres into the plot, or into the plot at the middle of the road. It ends at `to`. */
+interface Trail {
+  along: 'road' | 'plot';
+  at: number;
+  to: number;
+  half: number;
+}
+/** The snow beside it lies this far from its edge and falls in over it. */
+const LIP = 0.5;
+
+/** A round place in the snow at (0, mid) and the ways to it. Nobody cuts snow with a ruler, so no edge of them is straight. */
+function tread(p: Plot, mid: number, r: number, trails: readonly Trail[]): void {
+  const out = r + LIP;
+  p.round(0, mid, r, SURFACE.snowyTrail, TRODDEN);
+  for (const { along, at, to, half } of trails) {
+    const road = along === 'road';
+    const from = road ? 0 : mid;
+    const sign = to < from ? -1 : 1;
+    const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
+    if (road) p.pad(lo, hi, at - half, at + half, SURFACE.snowyTrail, TRODDEN);
+    else p.pad(-half, half, lo, hi, SURFACE.snowyTrail, TRODDEN);
+    for (const t of [-1, 1] as const) {
+      const e = (road ? at : 0) + t * (half + LIP);
+      const d = road ? e - mid : e;
+      const begin = from + sign * Math.sqrt(Math.max(0, out * out - d * d));
+      // Not out over the pavement.
+      const end = road ? to : Math.max(to, 0.7);
+      if ((end - begin) * sign < 1) continue;
+      if (road) p.heap([begin, e, end, e], t === sign ? 1 : -1);
+      else p.heap([e, begin, e, end], t === sign ? -1 : 1);
+    }
+  }
+  const busy = (a: number, b: number): boolean =>
+    trails.some(({ along, at, to, half }) => (along === 'road' ? a * to > 0 && Math.abs(b - at) < half + LIP : (b - mid) * (to - mid) > 0 && Math.abs(a) < half + LIP));
+  let row: number[] = [];
+  const close = (): void => {
+    if (row.length > 2) p.heap(row, -1);
+    row = [];
+  };
+  for (let k = 0; k < ROUND.length; k++) {
+    const [u, v] = ROUND[k]!;
+    const [c, s] = ROUND[(k + 1) % ROUND.length]!;
+    if (busy(((u + c) / 2) * out, mid + ((v + s) / 2) * out)) {
+      close();
+      continue;
+    }
+    if (row.length === 0) row.push(u * out, mid + v * out);
+    row.push(c * out, mid + s * out);
+  }
+  close();
+}
+
+/** The one great tree of the village, and everybody who lives from it. All the ground lies under snow, but for the ways that are trodden. */
 function market(l: Lot): void {
   const p = fairground(l);
   if (!p) return;
   const { rng } = l;
   const { wide, deep } = p;
   const mid = deep / 2 + 2;
+  const roomy = wide > ROOMY;
+  const grown = roomy ? 1.25 : 1;
+  // Around the tree, for those who look up at it.
+  const ring = 4.5 * grown + 1.5;
+  const round = ring + 1;
   p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.snowyCobble, COBBLE, 0);
+  const stands = roomy ? [deep / 2 - 3, mid + 6] : [deep / 2 - 3];
   // In from the street, once around the tree, and from there to the stands and the sleigh.
-  const way = (a0: number, a1: number, b0: number, b1: number): void => p.pad(a0, a1, b0, b1, SURFACE.snowyTrail, TRODDEN);
-  way(-1.6, 1.6, -p.verge, mid - 5);
-  p.round(0, mid, 7, SURFACE.snowyTrail, TRODDEN);
-  for (const s of [-1, 1]) way(Math.min(s * 4, s * (wide / 2 - 4.8)), Math.max(s * 4, s * (wide / 2 - 4.8)), deep / 2 - 4.2, deep / 2 - 1.9);
-  way(-1, 1, mid + 5, deep - 4.4);
-  // Somebody has cleared them, and what they cleared lies at the edge.
+  tread(p, mid, round, [
+    { along: 'plot', at: 0, to: -p.verge, half: 1.7 },
+    { along: 'plot', at: 0, to: deep - 4.4, half: 1.4 },
+    ...stands.flatMap((at) => [-1, 1].map((s) => ({ along: 'road' as const, at, to: s * (wide / 2 - 4.8), half: 1.4 }))),
+  ]);
+  // Somebody has cleared the square, and what they cleared lies at the edge.
   for (const s of [-1, 1] as const) {
-    p.heap([s * 1.6, 0.4, s * 1.6, deep / 2 - 5.4], s);
     p.heap([s * 1.8, 0.7, s * (wide / 2 - 0.7), 0.7, s * (wide / 2 - 0.7), deep - 0.7, 0, deep - 0.7], 1);
     p.heap([s * 1.8, 0.7, s * (wide / 2 - 0.7), 0.7, s * (wide / 2 - 0.7), deep - 0.7, 0, deep - 0.7], -1);
   }
-  p.put('yuletree', 0, deep / 2 + 2, 0, -1);
+  p.put('yuletree', 0, mid, 0, -1, WHITE, grown);
   for (const s of [-1, 1]) {
     p.put('nutcracker', s * 3, 1.8, 0, -1);
-    p.put('cocoastand', s * (wide / 2 - 3), deep / 2 - 3, -s, 0, s < 0 ? 0xb8402f : 0x3f7d4f);
-    p.put('giftpile', s * 6.4, deep / 2 + 6.4, 0, -1);
+    p.put('cocoastand', s * (wide / 2 - 3), stands[0]!, -s, 0, s < 0 ? 0xb8402f : 0x3f7d4f);
+    if (roomy) {
+      p.put('xmasstall', s * (wide / 2 - 3), stands[1]!, -s, 0);
+      p.put('giftpile', s * (round + 1.8), mid + 1, 0, -1);
+      p.put('snowman', s * (wide / 2 - 4), 5, 0, -1);
+      p.put('bench', s * 9.6, 4, 0, 1);
+    } else p.put('giftpile', s * 6.4, mid + 4.4, 0, -1);
     p.put('candycane', s * 6.6, 3.4, 0, -1);
     p.put('candycane', s * (wide / 2 - 2), deep - 3, 0, -1);
-    p.someone(s * (wide / 2 - 5.4), deep / 2 - 3, s, 0, rng.pick(CLOTHES), { act: Act.Use, held: 'coffee' });
+    for (const b of stands) p.someone(s * (wide / 2 - 5.4), b, s, 0, rng.pick(CLOTHES), { act: Act.Use, held: 'coffee' });
   }
   p.put('sleigh', 1.6, deep - 3, 1, 0);
   for (const a of [5.2, 8]) p.put('reindeer', a, deep - 3, 1, 0, 0xa9713f);
-  for (let k = 0; k < 6; k++) p.someone(6 * Math.cos(k * 1.05 + 0.3), deep / 2 + 2 + 6 * Math.sin(k * 1.05 + 0.3), -Math.cos(k * 1.05 + 0.3), -Math.sin(k * 1.05 + 0.3), rng.pick(CLOTHES), { act: k % 2 ? Act.Film : Act.Point, held: k % 2 ? 'film' : 'none' });
+  // Beside the ways, not on them.
+  for (let k = 0; k < 8; k++) {
+    const [c, s] = ROUND[k * 2 + 1]!;
+    p.someone(ring * c, mid + ring * s, -c, -s, rng.pick(CLOTHES), { act: k % 2 ? Act.Film : Act.Point, held: k % 2 ? 'film' : 'none' });
+  }
+  p.close();
+}
+
+/** A small square in some of the other blocks: a well, two benches and a few people. At Christmas it lies under snow. */
+function corner(l: Lot): void {
+  const p = middle(l, 0.4, 20, 18, 0.8);
+  if (!p) return;
+  const { rng } = l;
+  const { wide, deep } = p;
+  const mid = deep / 2 + 1;
+  const snow = l.area === 'yule';
+  p.pad(-wide / 2, wide / 2, 0, deep, snow ? SURFACE.snowyCobble : SURFACE.cobble, COBBLE, 0);
+  if (snow) tread(p, mid, 3.6, [{ along: 'plot', at: 0, to: -p.verge, half: 1.4 }]);
+  else p.pad(-1.3, 1.3, -p.verge, 1, SURFACE.cobble, COBBLE);
+  p.put('well', 0, mid, 0, -1);
+  for (const s of [-1, 1] as const) {
+    p.put('bench', s * 4.6, mid, -s, 0);
+    if (snow) {
+      p.heap([s * 1.5, 0.7, s * (wide / 2 - 0.7), 0.7, s * (wide / 2 - 0.7), deep - 0.7, 0, deep - 0.7], 1);
+      p.heap([s * 1.5, 0.7, s * (wide / 2 - 0.7), 0.7, s * (wide / 2 - 0.7), deep - 0.7, 0, deep - 0.7], -1);
+      p.put(s < 0 ? 'snowman' : 'giftpile', s * 4.8, deep - 3, 0, -1);
+      p.put('candycane', s * 3, 1.8, 0, -1);
+    } else {
+      p.put('flowers', s * 4, 2, 0, -1, rng.pick(PETALS));
+      p.put('tree', s * (wide / 2 - 2.6), deep - 2.8, 0, -1, rng.pick(LEAVES), 0.95);
+    }
+    p.someone(s * 2.4, mid - 1.6, -s, 0.5, rng.pick(CLOTHES), { act: Act.Point, day: true });
+  }
   p.close();
 }
