@@ -646,7 +646,7 @@ export class Pilot {
       const v = (x - g.x) * g.nx + (z - g.z) * g.nz;
       // On the asphalt of the road, but not far into the lane of those who come the other way.
       if (v <= 0.12) {
-        if (v < -g.lane - LANE * 0.75) return true;
+        if (v < -Math.max(g.lane + LANE * 0.75, LANE + 0.9)) return true;
         continue;
       }
       const dx = x - yard.x;

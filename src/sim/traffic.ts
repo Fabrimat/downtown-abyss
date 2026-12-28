@@ -968,7 +968,9 @@ export class Traffic {
       if (dx > r || dx < -r || dz > r || dz < -r) continue;
       // Not everybody looks where a light is missing.
       if (c.blind && c.turn >= 0 && o.line !== c.line) continue;
-      const g = facing ? this.until(c, o.box, looks * 2) / 2 : this.until(c, past ? this.passing(o) : o.box, looks);
+      // Two who drive may brush past each other in a tight junction, or neither would ever get out of it. Not where one comes out of a yard.
+      const exact = c.inside || o.inside || c.swing > 0 || o.swing > 0;
+      const g = facing ? this.until(c, o.box, looks * 2, exact) / 2 : this.until(c, past ? this.passing(o) : o.box, looks, exact);
       if (g >= gap) continue;
       gap = g;
       c.foe = o;
@@ -989,7 +991,7 @@ export class Traffic {
   }
 
   /** Metres along the way of a car until it gets into this box, or deeper into it. */
-  private until(c: Car, o: Box, looks: number): number {
+  private until(c: Car, o: Box, looks: number, exact = true): number {
     const b = this.probe;
     const now = depth(c.box, o);
     const limit = Math.max(GRAZE, now + 0.02);
@@ -1000,7 +1002,7 @@ export class Traffic {
     for (let k = 1; k <= looks; k++) {
       this.reach(k, b);
       const d = depth(b, o);
-      if (d > limit) return Math.max(0, this.contact(c, o, k, limit) - (c.swing > 0 || c.inside ? CLOSE : BUMPER));
+      if (d > limit) return Math.max(0, (exact ? this.contact(c, o, k, limit) : k * this.pace - Math.min(this.pace, d)) - (c.swing > 0 || c.inside ? CLOSE : BUMPER));
       if (stop && k === 1 && d > now - 0.01) return 0;
     }
     return Infinity;
@@ -1352,12 +1354,14 @@ export class Traffic {
     const foe = c.foe as Car | null;
     // Nose to nose, or left on the wrong side of the road when its work was done: back, and round into its lane.
     const wrong = !duty && c.pull < -0.3;
-    // Whoever waits at the line in front of somebody in the junction has more room to do it, and is not stuck itself.
-    const face = foe !== null && foe.foe === c && Math.max(c.stuck, foe.turn >= 0 && foe.v < 0.1 ? foe.stuck : 0) > PATIENCE;
-    if (c.turn < 0 && !c.over && c.v < 0.1 && (((rush || wrong) && c.stuck > LOCKED) || face || (wrong && c.waited > PATIENCE))) {
+    // Whoever waits at the line in front of somebody in the junction has more room to do it, and is not stuck itself. Not over and over:
+    // with a queue behind it there is no way back, and in between it has to be able to drive on.
+    const face = foe !== null && foe.foe === c && (c.stuck > PATIENCE || (c.waited > PATIENCE && foe.turn >= 0 && foe.v < 0.1 && foe.stuck > PATIENCE));
+    // Also with its nose past the line: it is still on its own road, and the other one cannot go back.
+    if (c.turn < 0 && c.v < 0.1 && (!c.over || (face && foe.turn >= 0)) && (((rush || wrong) && c.stuck > LOCKED) || face || (wrong && c.waited > PATIENCE))) {
       c.retreat = RETREAT;
       c.stuck = c.waited = 0;
-      c.pass = false;
+      c.pass = c.over = false;
     }
     if (c.stuck > WRITTEN_OFF && (c.spared > 0 || (foe !== null && foe.foe === c && foe.stuck > WRITTEN_OFF && depth(c.box, foe.box) > GRAZE))) {
       // Nothing doing. It stays there until somebody pushes it aside, or something eats it.

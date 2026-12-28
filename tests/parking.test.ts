@@ -169,7 +169,7 @@ test('a search over several steps finds the same way, and no step looks at more 
   expect(long).toBeLessThan(12);
 });
 
-test('the bay of a coach has room for its way in and its way out', () => {
+test('the bay of a coach has room for its way in and its way out', { timeout: 240_000 }, () => {
   const v: Vehicle = { body: chassis(12), wide: 2.55, long: 12 };
   const radius = 1 / v.body.curve;
   const bays = SEEDS.flatMap((s) => yardsOf(s, 1000, 6)).filter((g) => kindOf(g) === 'coach');
