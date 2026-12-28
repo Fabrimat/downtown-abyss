@@ -106,7 +106,7 @@ Cars turn in at the yards of the plan (`visits.ts`). On a road with a way in som
 - **One phase after the other**: `come` along the road, `in`, `stay`, `go`. From `in` to `go` the car is on no road (`Car.inside`, `NOWHERE`), and everybody else sees it by its box.
 - **Only from its own side of the road**, and back into the same lane, so nobody crosses those who come the other way.
 - **Nobody waits long on the road.** With people in front of the way in it stops for a few seconds and then drives on. On the way out it waits behind the pavement for a gap, and after a while somebody on the road lets it in (`lets`).
-- **Cyclists beside the road go first**, on the way in and on the way out (`riding`). A driver who has lost patience with the pavement still waits for a cyclist who is about to come past.
+- **Cyclists beside the road go first**, on the way in and on the way out (`cyclists`). A driver who has lost patience with the pavement still waits for them.
 - **A place belongs to a visit**, from the choice until the car is back on the road, eaten, pushed away or out of sight. In each yard one car moves at a time.
 - **Nobody is in a car that stands in a space.** `riders` is 0 from the moment it stops there until it leaves (`settle`, `board`), so it counts as empty when it is eaten. `Obj.idle` says that the engine is off.
 - **At a pump** the driver gets out (`People.attend`) and stands beside the car until it is full, and passengers stay in it. As long as they stand there they do not vanish without the car. If they run away the car stays there as a thing like any other.
