@@ -222,7 +222,9 @@ export class Cutter {
   drives(l: Line): readonly Drive[] {
     const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l)) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
     const [p, q] = [of(l.right), of(l.left)];
-    return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line === l) : NO_DRIVES;
+    if (p.length + q.length === 0) return NO_DRIVES;
+    // The block may remember a line that was forgotten since. The one that came back is the same, but not the same object.
+    return [...p, ...q].filter((d) => d.line.id === l.id).map((d) => (d.line === l ? d : { ...d, line: l }));
   }
 
   /** Businesses that open onto a street, on both sides. */

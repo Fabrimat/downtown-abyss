@@ -92,18 +92,20 @@ function pier(l: Lot, { quay: q }: Port, m: number, way: readonly number[]): voi
   const at = (a: number, v: number): [number, number] => [q.x + q.ux * a * q.hand + q.vx * v, q.z + q.uz * a * q.hand + q.vz * v];
   if (!inside(l.block.pts, ...at(m, 5 - BEHIND))) return;
   /** From the gate at `g` straight in, along behind the warehouses if the pier lies aside, and out on it. */
-  const lane = (g: number): number[] => [...(Math.abs(g - way[0]!) > 0.5 ? [g, -BEHIND] : []), way[0]!, -BEHIND, ...(way.length === 2 ? [way[0]!, way[1]!] : way)];
   const inner = (g: number): Pts => {
     const out: number[] = [];
-    const p = lane(g);
+    const p = [...(Math.abs(g - way[0]!) > 0.5 ? [g, -BEHIND] : []), way[0]!, -BEHIND, ...way];
     for (let k = 0; k < p.length; k += 2) out.push(...at(p[k]!, p[k + 1]!));
     return out;
   };
   const g = gate(l, q, q.hand, ROAD, { a: way[0]!, from: way[0]! - ASIDE, to: way[0]! + ASIDE }, inner);
   if (g === null) return;
-  const all: Pts = [...at(g, -ROAD), ...inner(g)];
-  clear(l, slice(all, 6, lengthOf(all)), HALF);
-  strip(l, slice(all, 5, lengthOf(all)));
+  const { line, aisle } = l.drives[l.drives.length - 1]!;
+  // From the edge of the yard on, wherever exactly the road runs.
+  const edge = line.half + walkOf(line) + 0.7;
+  const lane = slice(aisle, edge, lengthOf(aisle));
+  clear(l, lane, HALF);
+  strip(l, lane);
 }
 
 /** Asphalt along a lane. */
@@ -120,41 +122,51 @@ function strip(l: Lot, way: Pts): void {
 }
 
 /**
- * A way into a block where goods are stored: from the middle of its longest road straight in, as deep as there is
- * room, with lorries beside it. Call before anything is built that has no place of its own.
+ * A way into a block where goods are stored: from the middle of its longest road straight in, or from as near to it as
+ * it goes, as deep as there is room, with a lorry or two beside it. Call before anything is built that has no place of its own.
  */
 export function depot(l: Lot): void {
   const { rng } = l;
   const sides = l.block.ring.filter(({ line }) => line.kind === 'street' || line.kind === 'link').sort((p, q) => q.line.length - p.line.length);
   for (const { line, ahead } of sides) {
     const side = ahead ? 1 : -1;
-    const s = nearest(line, side, line.length / 2, DEPOT, line.length / 2, l.berths(line), l.drives);
-    if (s === null) continue;
-    const door = { line, side, s } as const;
     const edge = walkOf(line) + 1;
-    const free = (v: number): boolean => {
-      const [x, z] = spot(door, 0, v);
-      return inside(l.block.pts, x, z) && l.free(x, z, HALF + 0.3);
-    };
-    let deep = edge + 1.5;
-    while (deep < DEEP && free(deep + 1)) deep++;
-    if (deep < SHORT) continue;
-    const [px, pz] = along(line.pts, s);
-    const way: Pts = [px, pz, ...spot(door, 0, deep)];
-    l.drives.push(drive(l.block.id, line, side, s, DEPOT, way));
-    const lane: Pts = [...spot(door, 0, edge - 0.3), ...spot(door, 0, deep)];
-    clear(l, lane, HALF);
-    strip(l, lane);
-    // Behind the first row of buildings, nose towards the road or away from it.
-    const [ax, az, bx, bz] = lane as [number, number, number, number];
-    const [ux, uz] = [(bx - ax) / (deep - edge + 0.3), (bz - az) / (deep - edge + 0.3)];
-    for (const e of [-1, 1]) {
-      if (!rng.chance(0.75)) continue;
-      const [x, z] = spot(door, 0, deep - 4 - rng.range(0, Math.max(0, deep - 34)));
-      const f = rng.chance(0.5) ? 1 : -1;
-      l.place('truck', x - uz * e * BESIDE, z + ux * e * BESIDE, ux * f, uz * f, rng.pick(CARS));
+    for (const part of [0.5, 0.3, 0.7, 0.15, 0.85]) {
+      const s = nearest(line, side, line.length * part, DEPOT, line.length * 0.1, l.berths(line), l.drives);
+      if (s === null) continue;
+      const door = { line, side, s } as const;
+      const free = (v: number): boolean => {
+        const [x, z] = spot(door, 0, v);
+        return inside(l.block.pts, x, z) && l.free(x, z, HALF + 0.3);
+      };
+      let deep = edge + 1.5;
+      while (deep < DEEP && free(deep + 1)) deep++;
+      if (deep < SHORT) continue;
+      const [px, pz] = along(line.pts, s);
+      l.drives.push(drive(l.block.id, line, side, s, DEPOT, [px, pz, ...spot(door, 0, deep)]));
+      const lane: Pts = [...spot(door, 0, edge - 0.3), ...spot(door, 0, deep)];
+      clear(l, lane, HALF);
+      strip(l, lane);
+      lorries(l, lane, rng.chance(0.55) ? 2 : 1);
+      return;
     }
-    return;
+  }
+}
+
+/** So many lorries beside a lane, one on each side and near its end, nose towards the road or away from it. */
+function lorries(l: Lot, lane: Pts, n: number): void {
+  const { rng } = l;
+  const [ax, az, bx, bz] = lane as [number, number, number, number];
+  const long = dist(ax, az, bx, bz);
+  const [ux, uz] = [(bx - ax) / long, (bz - az) / long];
+  const first = rng.chance(0.5) ? 1 : -1;
+  for (const e of [first, -first]) {
+    const f = rng.chance(0.5) ? 1 : -1;
+    for (let v = long - 4 - rng.range(0, 6); n > 0 && v > 4; v -= 3) {
+      if (!l.place('truck', ax + ux * v - uz * e * BESIDE, az + uz * v + ux * e * BESIDE, ux * f, uz * f, rng.pick(CARS))) continue;
+      n--;
+      break;
+    }
   }
 }
 

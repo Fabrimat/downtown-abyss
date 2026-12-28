@@ -13,6 +13,8 @@ import { along, away, centroid, inside } from '../src/sim/plan/shape';
 import { WALK, turning } from '../src/sim/plan/streets';
 import { CH } from '../src/sim/terrain';
 
+/** Metres from a quay to the road along it. */
+const ROAD = 40;
 const SEEDS = Number(process.env['SEEDS'] ?? 12);
 const FIRST = Number(process.env['FIRST'] ?? 1);
 
@@ -51,7 +53,7 @@ for (let seed = FIRST; seed < FIRST + SEEDS; seed++) {
           const quay = macro.quay(cx, cz)!;
           terminals.push({ name, quay, plan, cutter, drives: drives(...ground(quay, 200, -TERMINAL.deep), 260) });
         }
-        if (l.port && macro.density(cx, cz) > 0.4 && towns-- > 0) harbours.push({ name: `${name}, harbour`, quay: macro.quay(cx, cz)!, plan, cutter, drives: drives(cx, cz, 330) });
+        if (l.port && macro.density(cx, cz) > 0.2 && towns-- > 0) harbours.push({ name: `${name}, harbour`, quay: macro.quay(cx, cz)!, plan, cutter, drives: drives(cx, cz, 330) });
         const pier = macro.pier(l);
         if (pier && small-- > 0) {
           const quay = macro.quay(cx, cz) ?? macro.jetty(cx, cz)!;
@@ -142,8 +144,8 @@ function seen(p: Place, x: number, z: number): { surface: number; mark: boolean 
   return { surface, mark };
 }
 
-/** What is wrong with the painted ground of a way in: asphalt over the pavement with the marks of a crossing, and asphalt or concrete all along the lane. */
-function unpainted(p: Place, d: Drive): string[] {
+/** What is wrong with the painted ground of a way in: asphalt over the pavement with the marks of a crossing, and asphalt or concrete all along the lane. With `lane` nothing but asphalt, so many metres to both sides of its middle. */
+function unpainted(p: Place, d: Drive, lane = 0): string[] {
   const wrong = new Set<string>();
   const w = d.wide / 2 - 0.2;
   for (let v = 0.1; v < WALK; v += 0.4) for (const u of [-w, -w / 2, 0, w / 2, w]) if (seen(p, ...spot(d, u, v)).surface !== SURFACE.asphalt) wrong.add(`${p.name}: no asphalt over the pavement at ${u.toFixed(1)},${v.toFixed(1)}`);
@@ -152,12 +154,14 @@ function unpainted(p: Place, d: Drive): string[] {
     for (let u = -w; u <= w; u += 0.1) if (seen(p, ...spot(d, u, v)).mark) marks++;
     if (marks < w * 5) wrong.add(`${p.name}: no marks where people walk across, at ${v.toFixed(1)}`);
   }
-  const hard: number[] = [SURFACE.asphalt, SURFACE.concrete];
+  const hard: number[] = lane > 0 ? [SURFACE.asphalt] : [SURFACE.asphalt, SURFACE.concrete];
   const long = lengthOf(d.aisle);
   for (let s = d.line.half + 0.2; s <= long; s += 1) {
-    const [x, z] = along(d.aisle, s);
-    const { surface } = seen(p, x, z);
-    if (!hard.includes(surface)) wrong.add(`${p.name}: surface ${surface} in the lane ${s.toFixed(0)} m from the street`);
+    const [x, z, dx, dz] = along(d.aisle, s);
+    for (const o of lane > 0 ? [-lane, 0, lane] : [0]) {
+      const { surface } = seen(p, x - dz * o, z + dx * o);
+      if (!hard.includes(surface)) wrong.add(`${p.name}: surface ${surface} in the lane ${s.toFixed(0)} m from the street, ${o} aside`);
+    }
   }
   return [...wrong];
 }
@@ -278,7 +282,7 @@ test('lorries get to every pier that has containers or fish', { timeout: 240_000
       });
       if (all.length !== 1) wrong.push(`${p.name}: ${all.length} ways to the pier at ${m}`);
       for (const d of all) {
-        wrong.push(...blocked(p, d), ...holes(p, d), ...unpainted(p, d));
+        wrong.push(...blocked(p, d), ...holes(p, d), ...unpainted(p, d, 1.8));
         if (!ROADS[d.line.kind] || ![d.line.a, d.line.b].some((n) => n.lines.filter((l) => ROADS[l.kind]).length > 1)) wrong.push(`${p.name}: the road leads nowhere`);
       }
     }
@@ -286,36 +290,50 @@ test('lorries get to every pier that has containers or fish', { timeout: 240_000
   expect([...new Set(wrong)]).toEqual([]);
 });
 
-test('every block where goods are stored has a way in, and its lorries stand beside a lane', { timeout: 240_000 }, () => {
+test('every block where goods are stored has a way in, with lorries beside it and nowhere else', { timeout: 240_000 }, () => {
   const wrong: string[] = [];
   let [found, looked] = [0, 0];
+  /** Everything in the chunks that a block touches. */
+  const within = (p: Place, b: Block): Item[] => {
+    const [xs, zs] = [0, 1].map((o) => b.pts.filter((_, k) => k % 2 === o).map((c) => Math.floor(c / CH))) as [number[], number[]];
+    const out: Item[] = [];
+    for (let i = Math.min(...xs); i <= Math.max(...xs); i++) for (let j = Math.min(...zs); j <= Math.max(...zs); j++) out.push(...tile(p, i, j).items.filter((it) => inside(b.pts, it.x, it.z)));
+    return out;
+  };
   for (const p of harbours) {
     const { x, z } = p.quay;
     const blocks = new Set<Block>(p.plan.around(x - 300, z - 300, x + 300, z + 300).flatMap((f) => f.net.blocks));
     for (const b of blocks) {
       const [mx, mz] = centroid(b.pts);
       const [a, v] = frame(p.quay, mx, mz);
-      // Those with a shop have ways of their own, and so have terminals.
-      if (b.use || b.area < 2500 || p.plan.areaOf(b) !== 'harbour' || (p.quay.large && a > 0 && v > -TERMINAL.deep)) continue;
+      // Further away there may be another harbour. Those with a shop have ways of their own, and so have terminals.
+      if (Math.hypot(mx - x, mz - z) > 420 || b.use || b.area < 2500 || p.plan.areaOf(b) !== 'harbour' || (p.quay.large && a > 0 && v > -TERMINAL.deep)) continue;
       const own = b.ring.flatMap(({ line }) => p.cutter.drives(line)).filter((d) => d.block === b.id);
-      looked++;
-      if (own.length > 0) found++;
-      for (const d of own) if (!atEnd(d)) wrong.push(...blocked(p, d), ...holes(p, d), ...unpainted(p, d));
-      for (const it of tile(p, Math.floor(mx / CH), Math.floor(mz / CH)).items) {
-        if (it.arch.key !== 'truck' || !inside(b.pts, it.x, it.z) || b.ring.some(({ line }) => away(line.pts, it.x, it.z) < line.half + WALK)) continue;
+      const [bx, bz] = berth(p.quay, mx, mz);
+      if (own.length === 0) wrong.push(`${p.name}: no way into the block at ${bx.toFixed(0)},${bz.toFixed(0)}, ${b.area.toFixed(0)} square metres`);
+      // The piers have a test of their own.
+      const store = bz < -ROAD;
+      let lorries = 0;
+      if (store) for (const d of own) wrong.push(...blocked(p, d), ...holes(p, d), ...unpainted(p, d, 1.8));
+      for (const it of within(p, b)) {
+        if (it.arch.key !== 'truck' || b.ring.some(({ line }) => away(line.pts, it.x, it.z) < line.half + WALK)) continue;
         const [o, w] = berth(p.quay, it.x, it.z);
         // Those in the lanes at the ferry wait for the ship.
         if (Math.abs(o + 73) < 8 && w > 0) continue;
+        lorries++;
         if (!own.some((d) => away(d.aisle, it.x, it.z) < 9)) wrong.push(`${p.name}: a lorry far from every lane at ${o.toFixed(0)},${w.toFixed(0)}`);
       }
+      if (!store) continue;
+      looked++;
+      if (lorries > 0) found++;
     }
   }
   expect([...new Set(wrong)]).toEqual([]);
   expect(looked).toBeGreaterThan(SEEDS * 5);
-  expect(found / looked).toBeGreaterThan(0.9);
+  expect(found / looked, 'stores with a lorry').toBeGreaterThan(0.95);
 });
 
-test('the ground of every way in is made:over the pavement, with a crossing, and all along the lane', { timeout: 240_000 }, () => {
+test('the ground of every way in is made: over the pavement, with a crossing, and all along the lane', { timeout: 240_000 }, () => {
   const wrong: string[] = [];
   for (const p of terminals) for (const d of gates(p)) wrong.push(...unpainted(p, d));
   for (const p of landings) for (const d of mouths(p)) wrong.push(...unpainted(p, d));
