@@ -43,6 +43,8 @@ const PATIENCE = 5;
 const FACED = 12;
 /** Metres between a fire and a road that nobody takes who has another one. */
 const SMOKE = 4;
+/** Metres from the edge of the hole at which help would rather come from another side. */
+const DETOUR = 12;
 /** Doors of a bus, in metres from its middle. */
 export const BUS_DOORS = [3.4, -0.6] as const;
 /** Points on the path through a junction, and the room that has to be left between two vehicles on their paths. */
@@ -159,6 +161,8 @@ export interface CallUp {
   readonly tint: number;
   readonly riders: number;
   readonly duty: Duty;
+  /** Only from where the hole does not lie in between. */
+  readonly choosy?: boolean;
 }
 
 export class Car {
@@ -242,6 +246,8 @@ export class Car {
   /** Metres that a siren still keeps to another way past somebody, and which one. */
   dodge = 0;
   past = 0;
+  /** So long, and the road that it wants to turn into so short, that nobody may come towards it there. */
+  tight = false;
   /** Metres that it still backs up. */
   retreat = 0;
   /** Makes room for a siren. How long it has stood there, and how long it has had enough of it. */
@@ -346,6 +352,8 @@ export interface TrafficEnv {
 
 /** Share of those on two wheels who have somebody behind them. */
 const PAIRS = 0.28;
+/** Metres around a bicycle that lies there within which others belong to the same heap. */
+const HEAP = 1.8;
 /** Seconds in front of the hole until somebody leaves their scooter and runs, and how close that is. */
 const NERVE = 1.2;
 const BRINK = 4;
@@ -551,6 +559,7 @@ export class Traffic {
     if (Math.hypot(px - env.x, pz - env.z) > env.range * 1.15 + 8) return null;
     // Whoever is called sets out in the right direction.
     if (call && (call.duty.x - px) * dx + (call.duty.z - pz) * dz < 0) return null;
+    if (call?.choosy && away([px, pz, call.duty.x, call.duty.z], env.x, env.z) < Math.min(env.r + DETOUR, Math.hypot(call.duty.x - env.x, call.duty.z - env.z) - 1)) return null;
     // Whoever starts out of sight should come into sight: most drive towards the hole.
     if (from > 0.5 && !call && (env.x - px) * dx + (env.z - pz) * dz < 0 && !rng.chance(0.12)) return null;
     if (from > 0.5 && !world.hidden(px, pz, len / 2 + 1, arch.h * scale)) return null;
@@ -639,8 +648,12 @@ export class Traffic {
       b.hd = USUAL / 2;
       if (!this.crosses(c, b, NARROW)) break;
     }
+    if (by <= this.back(next, dir)) return;
     // Not where the road is too short for it.
-    if (by <= this.back(next, dir) || end - by < next.length / 2) return;
+    if (end - by < next.length / 2) {
+      c.tight = true;
+      return;
+    }
     const both = this.swept.get(next) ?? [0, 0];
     both[dir > 0 ? 1 : 0] = by;
     this.swept.set(next, both);
@@ -719,6 +732,7 @@ export class Traffic {
     else if (j.arms.length < 3) c.nextLane = Math.min(c.lane, lanes - 1);
     else c.nextLane = way > 0 ? lanes - 1 : way < 0 ? 0 : Math.min(c.lane, lanes - 1);
     this.trace(c);
+    c.tight = false;
     if (c.len > LENGTHY) this.learn(c);
   }
 
@@ -994,15 +1008,18 @@ export class Traffic {
     for (let k = 0; k < this.filled; k++) if (!not(this.things[k]!.from)) add(this.things[k]!.box);
   }
 
-  /** Somebody who stands in front of a bicycle that lies there pulls it out of the way, to the right (1) or to the left (-1). Returns true when it was one. */
+  /**
+   * Somebody who stands in front of a bicycle that lies there pulls it out of the way, to the right (1) or to the left (-1),
+   * and those that lie around it with it: otherwise it only comes to rest against the next. Returns true when it was one.
+   */
   clearAway(b: Box, yaw: number, side: number): boolean {
+    if (!this.lies(b)) return false;
     for (let k = 0; k < this.littered; k++) {
-      const t = this.things[k]!;
-      if (t.box !== b || !saddled(t.obj.arch.key) || t.obj.state !== State.Still) continue;
-      this.shove(t.obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
-      return true;
+      const { obj, box } = this.things[k]!;
+      if (!saddled(obj.arch.key) || obj.state !== State.Still || Math.hypot(box.x - b.x, box.z - b.z) > HEAP) continue;
+      this.shove(obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
     }
-    return false;
+    return true;
   }
 
   /** Does a bicycle or something like it lie there, that somebody could pull out of the way? */
@@ -1266,7 +1283,7 @@ export class Traffic {
     const foe = c.foe as Car | null;
     // Nose to nose, or left on the wrong side of the road when its work was done: back, and round into its lane.
     const wrong = !duty && c.pull < -0.3;
-    const face = foe !== null && foe.foe === c && c.stuck > PATIENCE;
+    const face = foe !== null && foe.foe === c && Math.max(c.stuck, foe.turn >= 0 ? foe.stuck : 0) > PATIENCE;
     if (c.turn < 0 && !c.over && c.v < 0.1 && (((rush || wrong) && c.stuck > LOCKED) || face || (wrong && c.waited > PATIENCE))) {
       c.retreat = RETREAT;
       c.stuck = c.waited = 0;
@@ -2236,6 +2253,8 @@ export class Traffic {
         const behind = o.dir > 0 ? o.line.a : o.line.b;
         if (behind === node && o.s - o.len / 2 < this.clear(o.line, o.dir, false) + 1 && this.crosses(c, o.box)) return false;
       }
+      // The two would stand nose to nose in there, and neither has room to back up.
+      if (!rush && (c.tight || o.tight) && this.against(c, o, next)) return false;
       if (o.ahead !== node || !o.next) continue;
       // It has hardly begun and its tail would swing into the very one who asks, who can still drive out from beside it.
       if (o.foe === c && o.turn >= 0 && o.turn < 1.5 && o.stuck > 2) continue;
@@ -2273,6 +2292,12 @@ export class Traffic {
     return true;
   }
 
+  /** Is one of them on this short road, or on the way into it, while the other wants to come in from its other end? */
+  private against(c: Car, o: Car, next: Line): boolean {
+    if (o.turn >= 0 || o.over) return o.next === next && o.nextDir !== c.nextDir;
+    return c.tight && !o.inside && o.line === next && o.dir !== c.nextDir;
+  }
+
   /** Is there no room for this car on the road behind the junction, also when everybody who is on the way there gets their place? */
   private full(c: Car, next: Line, out: number): boolean {
     const last = this.lastIn(next, c.nextDir, c.nextLane, c);
@@ -2294,7 +2319,8 @@ export class Traffic {
       c.out = off;
       if (!this.fits(c, next, out)) return false;
       this.trace(c);
-      return true;
+      // Not so that it would cut off somebody at a line there, who may be waiting for the siren to go.
+      return !this.cars.some((o) => o !== c && o.active && o.turn < 0 && !o.over && o.v <= 0.1 && o.ahead === c.ahead && o.line !== c.line && this.crosses(c, o.box, -GRAZE));
     };
     return (c.pull >= 0 && free && tries(lane)) || WEAVE.some((by) => tries(middle + by)) || (c.pull < 0 && free && tries(lane));
   }
