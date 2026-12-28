@@ -200,7 +200,12 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
           return false;
         };
-        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
+        // Large stations have a way in, stairs or a hall, where people go and come from, see way() in people.ts.
+        const ways = [...game.world.chunks.values()].flatMap((c) => c.halts.filter((h) => h.way !== 0).map((h) => {
+          const along = h.way - Math.sign(h.way) * 1.2;
+          return [h.x + h.ux * along, h.z + h.uz * along] as const;
+        }));
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
         for (const o of added) {
           if (['lid', 'chopper', 'carrier', 'stake'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
