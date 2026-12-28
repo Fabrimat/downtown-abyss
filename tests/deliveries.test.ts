@@ -257,6 +257,29 @@ describe('when something happens', () => {
     expect(kinds.size).toBeGreaterThan(2);
   });
 
+  test('something else that gets the object of a vehicle that is gone does not belong to the round', () => {
+    const game = start(1);
+    const { world, deliveries } = game;
+    let r: Round | undefined;
+    for (let k = 0; k < 120 * 30 && !r; k++) {
+      game.update(DT, 0, 0);
+      r = deliveries.rounds.find((q) => q.phase === 'go' && !q.yard && q.load > 0);
+    }
+    const { obj, who, ride } = r!;
+    const { arch, x, z } = obj;
+    world.destroy(obj);
+    // The next thing of the same kind, somewhere else.
+    const next = world.spawn(arch, x + 6, z + 6, 0, 1, 1, 1, 0xffffff, State.Still);
+    expect(next).toBe(obj);
+    world.abandon(next);
+    expect(deliveries.eaten(next)).toBe(0);
+    game.update(DT, 0, 0);
+    expect(deliveries.rounds).not.toContain(r);
+    expect(ride.kept).toBe(false);
+    expect(who!.sent).toBe(false);
+    expect(deliveries.eaten(next)).toBe(0);
+  });
+
   test('a hole that hunts them leaves nobody behind who waits', () => {
     const game = start(1, 1.7);
     let caught = 0;

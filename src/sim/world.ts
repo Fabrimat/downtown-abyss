@@ -63,6 +63,8 @@ export class Obj {
   idle = false;
   /** Stands there only for a moment: somebody comes back for it, so nobody may push it out of the way. */
   awaited = false;
+  /** Another number each time that this object becomes something new, for whoever remembers it for longer than a step. */
+  serial = 0;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -185,6 +187,8 @@ export class World {
   hour = DAWN_OFFSET;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
+  /** Things made since the beginning: each has its own number, see Obj.serial. */
+  private spawned = 0;
 
   constructor(
     readonly seed: number,
@@ -220,6 +224,7 @@ export class World {
     o.chunk = null;
     o.riders = 0;
     o.idle = o.awaited = false;
+    o.serial = ++this.spawned;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;

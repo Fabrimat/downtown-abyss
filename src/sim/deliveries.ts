@@ -10,7 +10,7 @@
  */
 import { clamp } from '../core/math';
 import { Rng, hash } from '../core/rng';
-import { ARCH, type ArchKey, type Archetype } from './archetypes';
+import { ARCH, type ArchKey } from './archetypes';
 import { Box, sunk } from './boxes';
 import type { Cycle} from './cycles';
 import { type Cycles } from './cycles';
@@ -180,7 +180,7 @@ export class Round {
   /** Seconds since they got off, and whether the car stands in a yard and not at the kerb. */
   out = 0;
   yard = false;
-  readonly arch: Archetype;
+  readonly serial: number;
   /** The visit to a yard in which somebody has got out already. */
   been: object | null = null;
 
@@ -193,7 +193,12 @@ export class Round {
     /** Slows down for the numbers on the houses, or does not. */
     readonly careful: boolean,
   ) {
-    this.arch = obj.arch;
+    this.serial = obj.serial;
+  }
+
+  /** Is the vehicle gone, and its object something else by now? */
+  get gone(): boolean {
+    return this.obj.state === State.Gone || this.obj.serial !== this.serial;
   }
 
   /** Is the rider somewhere else? */
@@ -235,7 +240,7 @@ export class Deliveries {
   private learned = 0;
   private readonly probe = new Box();
   /** Vehicles that nobody comes back for, and how much is in their box. It opens when they fall. */
-  private readonly full = new Map<Obj, { arch: Archetype; goods: Goods; load: number; open: boolean }>();
+  private readonly full = new Map<Obj, { serial: number; goods: Goods; load: number; open: boolean }>();
   /** Radius of the hole in this step. */
   private r = 1;
 
@@ -272,20 +277,21 @@ export class Deliveries {
 
   /** The hole has got one of the vehicles. Returns how much was in its box. */
   eaten(o: Obj): number {
-    const load = this.full.get(o)?.load ?? this.rounds.find((r) => r.obj === o && r.arch === o.arch)?.load ?? 0;
+    const f = this.full.get(o);
     this.full.delete(o);
-    return load;
+    if (f?.serial === o.serial) return f.load;
+    return this.rounds.find((r) => r.obj === o && r.serial === o.serial)?.load ?? 0;
   }
 
   /** Nobody drives it any more, but its box is still full. */
-  private lose({ obj, arch, goods, load }: Round): void {
-    if ((obj.state === State.Loose || obj.state === State.Still) && obj.arch === arch && load > 0) this.full.set(obj, { arch, goods, load, open: false });
+  private lose({ obj, serial, gone, goods, load }: Round): void {
+    if ((obj.state === State.Loose || obj.state === State.Still) && !gone && load > 0) this.full.set(obj, { serial, goods, load, open: false });
   }
 
   /** Those that have fallen over, or are about to go down: the box opens. */
   private spill(): void {
     for (const [o, f] of this.full) {
-      if ((o.state !== State.Loose && o.state !== State.Still) || o.arch !== f.arch) this.full.delete(o);
+      if ((o.state !== State.Loose && o.state !== State.Still) || o.serial !== f.serial) this.full.delete(o);
       else if (o.state === State.Loose && !f.open) {
         f.open = true;
         this.scatter(f.goods, Math.min(FALLS, f.load), o.x, o.z);
@@ -550,7 +556,7 @@ export class Deliveries {
     const { ride, obj } = r;
     if (!r.away) {
       // Eaten, fallen over, or gone out of sight.
-      if (!ride.active || ride.obj !== obj) {
+      if (!ride.active || ride.obj !== obj || r.gone) {
         this.lose(r);
         return false;
       }
@@ -572,7 +578,7 @@ export class Deliveries {
     const w = r.who;
     const here = this.here(r);
     r.out += dt;
-    if (r.yard ? !this.waits(r) : obj.state !== State.Still || obj.arch !== ride.obj.arch) {
+    if (r.gone || (r.yard ? !this.waits(r) : obj.state !== State.Still)) {
       this.end(r);
       return false;
     }
@@ -600,7 +606,7 @@ export class Deliveries {
   /** The vehicle is gone. If somebody has got off it, they walk home. */
   private end(r: Round): void {
     r.ride.kept = false;
-    if (r.obj.arch === r.arch) r.obj.awaited = false;
+    if (!r.gone) r.obj.awaited = false;
     this.lose(r);
     if (r.away && this.here(r)) this.people.dismiss(r.who!);
   }
