@@ -62,6 +62,7 @@ const SCENES: Scene[] = [
   { name: 'whole-power', seed: 10, find: 'reactor', mass: 60, size: WIDE, clock: 30, far: 115 },
   { name: 'whole-power-night', seed: 10, find: 'reactor', mass: 60, size: WIDE, clock: 135, far: 115 },
   { name: 'whole-wind', find: 'windturbine', mass: 60, size: WIDE, clock: 30, far: 130 },
+  { name: 'wind-phone', find: 'windturbine', by: [-4, 14], mass: 900, clock: 30 },
   { name: 'whole-solar', find: 'solarrow', mass: 60, size: WIDE, clock: 30, far: 110 },
   { name: 'near-solar', find: 'solarrow', mass: 60, size: WIDE, clock: 30 },
   { name: 'power-phone', seed: 10, find: 'reactor', by: [0, 16], mass: 150, clock: 30 },
