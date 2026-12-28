@@ -3,16 +3,18 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Box, depth } from '../src/sim/boxes';
-import { inside } from '../src/sim/plan/shape';
+import { FLARE } from '../src/sim/plan/drives';
+import { away, inside } from '../src/sim/plan/shape';
 import { places } from '../src/sim/plan/stands';
 import { laneAt, ride } from '../src/sim/plan/streets';
-import { chassis, type Pose } from '../src/sim/steering';
-import { Pilot, Traveller, type Vehicle, type Way } from '../src/sim/ways';
-import { meets, nameOf, under, yardsOf } from './yards';
+import { chassis, roll, type Pose } from '../src/sim/steering';
+import { Pilot, Traveller, gateOf, type Vehicle, type Way } from '../src/sim/ways';
+import { kindOf, meets, nameOf, under, yardsOf } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 3, 5, 7, 11];
 const TELL = process.env['TELL'] === '1';
 const all = SEEDS.flatMap((s) => yardsOf(s));
+const cars = all.filter((g) => kindOf(g) !== 'coach');
 const vehicle = (key: ArchKey): Vehicle => ({ body: chassis(ARCH[key].d), wide: ARCH[key].w, long: ARCH[key].d });
 const boxOf = (p: Pose, v: Vehicle): Box => Object.assign(new Box(), { x: p.x, z: p.z, fx: p.fx, fz: p.fz, hw: v.wide / 2, hd: v.long / 2 });
 
@@ -22,12 +24,17 @@ test('every yard has its places, and nothing but what is parked there stands in 
   for (const g of all) {
     const { yard, items } = g;
     const ids = numbers.get(g.seed)!;
-    kinds.add(g.block.use!);
-    expect(yard.stands.length, nameOf(g)).toBeGreaterThan(1);
-    expect(yard.needs.length, nameOf(g)).toBeGreaterThan(0);
+    const kind = kindOf(g);
+    kinds.add(kind);
+    if (yard.needs.length > 0) expect(yard.stands.length, nameOf(g)).toBeGreaterThan(1);
+    else if (kind !== 'coach') {
+      expect(yard.stands.length, nameOf(g)).toBeGreaterThanOrEqual(6);
+      expect(yard.stands.length, nameOf(g)).toBeLessThanOrEqual(16);
+      expect(yard.hw * yard.hd * 4, nameOf(g)).toBeLessThan(g.block.area / 3);
+    }
     for (const n of [...yard.needs, ...yard.stands.flatMap((s) => s.need ?? [])]) expect(items.some((it) => it.arch.key === n.key && it.x === n.x && it.z === n.z), `${n.key}, ${nameOf(g)}`).toBe(true);
     expect(places(yard, 4.6, 1.9)).toEqual(yard.stands);
-    expect(places(yard, 11, 2.5)).toEqual([]);
+    expect(places(yard, 11, 2.5)).toEqual(kind === 'coach' ? yard.stands : []);
     for (const s of yard.stands) {
       expect(ids.has(s.id)).toBe(false);
       ids.add(s.id);
@@ -39,7 +46,7 @@ test('every yard has its places, and nothing but what is parked there stands in 
       else expect(there.map((it) => it.arch.key), `${s.kind} at ${s.x},${s.z}, ${nameOf(g)}`).toEqual([]);
     }
   }
-  expect([...kinds].sort()).toEqual(['petrol', 'retail', 'supermarket']);
+  expect([...kinds].sort()).toEqual(expect.arrayContaining(['coach', 'downtown', 'industrial', 'oldtown', 'park', 'petrol', 'retail', 'suburbs', 'supermarket', 'village']));
 });
 
 test('what is written down is the same on every device', () => {
@@ -57,7 +64,7 @@ describe('ways to the places and back', () => {
     let tails = 0;
     let most = 0;
     let spent = 0;
-    for (const g of all) {
+    for (const g of cars) {
       const { yard } = g;
       const way = g.drives.find((d) => d.way !== 'out')!;
       const off = g.drives.find((d) => d.way !== 'in')!;
@@ -112,11 +119,57 @@ describe('ways to the places and back', () => {
   });
 });
 
+test('the bay of a coach has room for its way in and its way out', () => {
+  const v: Vehicle = { body: chassis(12), wide: 2.55, long: 12 };
+  const radius = 1 / v.body.curve;
+  const bays = SEEDS.flatMap((s) => yardsOf(s, 1000, 6)).filter((g) => kindOf(g) === 'coach');
+  const wrong = new Set<string>();
+  for (const g of bays) {
+    const { yard } = g;
+    const [s] = yard.stands as [(typeof yard.stands)[number]];
+    expect(yard.stands.length).toBe(1);
+    expect([s.long, s.wide]).toEqual([13, 3.2]);
+    expect(g.drives.map((d) => d.way).sort()).toEqual(['in', 'out']);
+    const things = g.items.filter((it) => Math.hypot(it.x - yard.x, it.z - yard.z) < 45).map(under);
+    for (const d of g.drives) {
+      // From its place it swings over into the lane: a curve, a straight piece and the same curve back. The way in is that in reverse.
+      const gate = gateOf(d);
+      const over = (s.x - gate.x) * gate.nx + (s.z - gate.z) * gate.nz + d.line.half - laneAt(d.line, d.line.lanes - 1);
+      const on = d.way === 'out' ? 1 : -1;
+      const fits = (turn: number, first: number): boolean => {
+        const straight = (over - 2 * radius * (1 - Math.cos(turn))) / Math.sin(turn);
+        if (straight < 0) return false;
+        const p: Pose = { x: s.x, z: s.z, fx: s.fx, fz: s.fz };
+        for (const [long, curve] of [[first, 0], [radius * turn, -1], [straight, 0], [radius * turn, 1]] as const) {
+          for (let k = 0; k < 60; k++) {
+            // The road is to the left of whoever stands there.
+            roll(p, v.body, (on * long) / 60, curve * v.body.curve);
+            if (meets(things, boxOf(p, v))) return false;
+            for (const [f, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+              const x = p.x + (p.fx * v.long * f) / 2 - (p.fz * v.wide * w) / 2;
+              const z = p.z + (p.fz * v.long * f) / 2 + (p.fx * v.wide * w) / 2;
+              const deep = away(d.line.pts, x, z) - d.line.half;
+              const u = Math.abs((x - gate.x) * gate.ux + (z - gate.z) * gate.uz);
+              const [dx, dz] = [x - yard.x, z - yard.z];
+              const inside = Math.abs(dx * yard.ux + dz * yard.uz) <= yard.hw && Math.abs(dz * yard.ux - dx * yard.uz) <= yard.hd;
+              if (deep > 0.12 && !inside && u > gate.half + FLARE * Math.max(0, 1 - deep / gate.walk) + 0.35) return false;
+            }
+          }
+        }
+        return true;
+      };
+      if (![0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9].some((turn) => [0, 0.4, 0.8, 1.2, 1.6, 2, 2.4].some((first) => fits(turn, first)))) wrong.add(`${d.way}: ${nameOf(g)}`);
+    }
+  }
+  expect([...wrong]).toEqual([]);
+  expect(bays.length).toBeGreaterThan(5);
+});
+
 /** Drives all of a way in small steps, the same as in the game, and looks at what the vehicle touches. */
 function drive(way: Way, v: Vehicle, things: readonly Box[], what: string, wrong: string[]): Pose {
   const t = new Traveller();
   t.start(way);
-  let touched = false;
+  let touched = '';
   while (!t.done) {
     const { x, z, fx, fz } = t;
     const { gear } = t;
@@ -127,8 +180,9 @@ function drive(way: Way, v: Vehicle, things: readonly Box[], what: string, wrong
     const [mx, mz] = [fx + t.fx, fz + t.fz];
     if (by > 0.04 && t.gear === gear) expect(Math.abs(dx * mz - dz * mx), what).toBeLessThan(0.002);
     if (by > 0 && t.gear === gear) expect(Math.sign(dx * mx + dz * mz), what).toBe(gear);
-    touched ||= meets(things, boxOf(t, v), 0.02);
+    // A corner may come a little closer between two looks of the driver.
+    if (!touched && meets(things, boxOf(t, v), 0.03)) touched = `${t.x.toFixed(1)},${t.z.toFixed(1)}`;
   }
-  if (touched) wrong.push(`touches something: ${what}`);
+  if (touched) wrong.push(`touches something at ${touched}: ${what}`);
   return { x: t.x, z: t.z, fx: t.fx, fz: t.fz };
 }

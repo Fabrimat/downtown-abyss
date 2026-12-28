@@ -315,6 +315,8 @@ describe('traffic', () => {
       game.update(DT, 0, 0);
       const cars = game.traffic.cars.filter((c) => c.active);
       for (const c of cars) {
+        // Whoever stands in a car park is on no road.
+        if (c.inside) continue;
         expect(ROADS[c.line.kind]).toBe(true);
         const inside = c.turn >= 0;
         if (!inside && c.swing === 0 && away(c.line.pts, c.obj.x, c.obj.z) > c.line.half + 0.6) off++;
@@ -376,7 +378,7 @@ describe('traffic', () => {
       game.update(DT, 0, 0);
       if (k < 60 * 45) continue;
       for (const c of game.traffic.cars) {
-        if (!c.active) continue;
+        if (!c.active || c.inside) continue;
         n++;
         if (c.v > 1) moved++;
       }

@@ -74,6 +74,8 @@ Every place that cars use has a way in from the road. `Plot.drive` in `errands.t
 
 Whoever lays out a yard also writes down where vehicles stand in it: `Plot.stand` for a space or a place at a pump, `Plot.need` for the building it belongs to, `Plot.post` for a thin post that nothing else knows about. The result is a `Yard` (`plan/stands.ts`), and `Cutter.yard(drive)` returns it. `places(yard, long, wide)` lists the stands that are large enough. Trees that are moved and people who are let out of a corner keep off the stands and the lanes (`clearOf`). `tests/parking.test.ts` drives a car into every stand of six cities and out again, so a new yard that is too narrow fails there.
 
+`carparks.ts` adds small car parks to ordinary blocks (`LOOKS` says where, how many, and what the ground is made of): 6 to 16 spaces, one way in, a sign with a P. They come after the fountain or the church in the middle of a square and before the rows of houses, which then keep off them, and their luck comes from the number of the block. `Block.use` stays empty for them, so whoever looks for yards asks `laid()` in `chunk.ts`. Beside a few squares and beaches there is a bay for a coach (`kind` `coach`) with a drive at each end. Cars never use it.
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.

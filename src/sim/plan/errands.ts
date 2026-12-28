@@ -69,7 +69,7 @@ function petrol(l: Lot): boolean {
   if (rng.chance(0.6)) p.under('car', -0.9, 11, 1, 0, rng.pick(CARS));
   p.under('person', -4.9, 9.5, -1, 1, rng.pick(CLOTHES), { act: Act.Use, held: 'none' });
   for (const [a, b, at] of [[-5.6, 5.1, -4.5], [2.2, 4.5, -1.2]] as const) {
-    p.stand('pump', a, b, 1, 0, 4.8, 2, false, { at: [at, 8.1], beside: [at + 0.8, 6.8], into: [-10.5, 0, -10.5, 2, a, 2], out: [a, 2, 8, 2, 8, 0] });
+    p.stand('pump', a, b, 1, 0, 4.8, 2, false, { pump: { at: [at, 8.1], beside: [at + 0.8, 6.8] }, into: [-10.5, 0, -10.5, 2, a, 2], out: [a, 2, 8, 2, 8, 0] });
   }
   p.need(p.put('fuelshop', 8.6, 12.6, 0, -1, brand));
   p.put('priceboard', 12.8, 1.2, 0, -1, brand);

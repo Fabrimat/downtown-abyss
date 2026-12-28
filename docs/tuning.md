@@ -139,6 +139,7 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
 | How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
 | How many cars turn in at a yard, and what share of the traffic may stand there | `SHARE`, `PART` in `visits.ts` |
+| Where small car parks and bays for coaches are, and how many | `LOOKS`, `COACHES` in `plan/carparks.ts` |
 | Seconds in a parking space and at a pump | `PARKED`, `FILLING` in `visits.ts` |
 | How long drivers wait before a way in, and for a gap on the way out until others let them in | `PATIENT`, `ASKS`, `LETS` in `visits.ts` |
 | How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |

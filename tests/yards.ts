@@ -2,6 +2,7 @@
 import { Box, depth } from '../src/sim/boxes';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import type { Drive } from '../src/sim/plan/drives';
+import type { Area } from '../src/sim/plan/face';
 import { Land } from '../src/sim/plan/land';
 import type { Block, Line } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
@@ -10,6 +11,7 @@ import { CH } from '../src/sim/terrain';
 
 export interface Ground {
   seed: number;
+  area: Area;
   block: Block;
   yard: Yard;
   drives: Drive[];
@@ -17,24 +19,35 @@ export interface Ground {
   cutter: Cutter;
 }
 
-export const nameOf = (g: Ground): string => `${g.block.use} of city ${g.seed}, block ${g.block.id}`;
+/** What kind of yard it is: the errand of its block, or the kind of quarter around a small car park. */
+export const kindOf = (g: Pick<Ground, 'yard' | 'block' | 'area'>): string => (g.yard.needs.length > 0 ? g.block.use! : g.yard.stands[0]!.kind === 'coach' ? 'coach' : g.area);
+export const nameOf = (g: Ground): string => `${kindOf(g)} of city ${g.seed}, block ${g.block.id}`;
 
-export function yardsOf(seed: number, reach = 1000): Ground[] {
+/** Of the small car parks there are hundreds: at most `few` in each kind of quarter. */
+export function yardsOf(seed: number, reach = 1000, few = 2): Ground[] {
   const plan = new Plan(seed);
   const cutter = new Cutter(plan, new Land(plan));
   const out: Ground[] = [];
-  const seen = new Set<Block>();
+  const seen = new Set<Yard>();
+  const count = new Map<string, number>();
   for (const f of plan.around(-reach, -reach, reach, reach)) {
     for (const l of plan.lines(f)) {
       for (const d of cutter.drives(l)) {
         const yard = cutter.yard(d);
         const block = [l.right, l.left].find((b) => b?.id === d.block);
-        if (!yard || !block || seen.has(block)) continue;
-        seen.add(block);
+        if (!yard || !block || seen.has(yard)) continue;
+        seen.add(yard);
+        const area = plan.areaOf(block);
+        if (yard.needs.length === 0) {
+          const kind = kindOf({ yard, block, area });
+          const n = count.get(kind) ?? 0;
+          if (n >= few) continue;
+          count.set(kind, n + 1);
+        }
         const items: Item[] = [];
         for (let i = Math.floor((yard.x - 45) / CH); i <= (yard.x + 45) / CH; i++) for (let j = Math.floor((yard.z - 45) / CH); j <= (yard.z + 45) / CH; j++) items.push(...cutter.cut(i, j).items);
-        const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id);
-        out.push({ seed, block, yard, drives, items, cutter });
+        const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id && cutter.yard(q) === yard);
+        out.push({ seed, area, block, yard, drives, items, cutter });
       }
     }
   }

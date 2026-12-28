@@ -189,7 +189,7 @@ export class Visits {
       if (at - c.s < LEAST || !this.rng.chance(SHARE)) continue;
       const yard = this.world.cutter.yard(d);
       const out = yard && drives.find((o) => o.block === d.block && o.way !== 'in' && o.side === c.dir && !atEnd(o) && yard.drives.some((q) => q.s === o.s && q.line.id === o.line.id));
-      if (!yard || !out || this.near(yard.x, yard.z, WARY, env) || !this.stands(yard.needs) || !yard.stands.some((s) => !this.claimed(s))) continue;
+      if (!yard || !out || this.near(yard.x, yard.z, WARY, env) || !this.stands(yard.needs) || !yard.stands.some((s) => s.kind !== 'coach' && !this.claimed(s))) continue;
       const v: Visit = new Visit(c, yard, d, out, at, (b) => this.blocked(b, c));
       c.visit = v;
       this.list.push(v);
@@ -257,7 +257,8 @@ export class Visits {
   private choose(v: Visit): Stand | null {
     const { car: c, yard } = v;
     const free = places(yard, c.len, c.wide).filter((s) => {
-      if (this.claimed(s) || (s.need && !this.stand(s.need))) return false;
+      // The bay of a coach stays free for one.
+      if (s.kind === 'coach' || this.claimed(s) || (s.need && !this.stand(s.need))) return false;
       Object.assign(this.spot, { x: s.x, z: s.z, fx: s.fx, fz: s.fz, hw: c.wide / 2 + 0.05, hd: c.len / 2 + 0.05 });
       return !this.blocked(this.spot, c);
     });

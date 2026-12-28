@@ -13,6 +13,7 @@ import { asunder, movable } from './asunder';
 import { signOf, type Kitchen } from '../eateries';
 import type { Area, Face } from './face';
 import { BERTH, type Drive } from './drives';
+import { parks } from './carparks';
 import { clearOf, type Yard } from './stands';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
 import { Painter, paintBlock, paintPads,paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
@@ -111,6 +112,8 @@ type Filled = ReturnType<typeof fillBlock>;
 const NONE: ReturnType<typeof stopsOn> = [];
 const NO_DRIVES: readonly Drive[] = [];
 const NO_YARDS: readonly Yard[] = [];
+/** Can there be a yard in this block? */
+const laid = (b: Block, area: Area): boolean => b.use !== undefined || parks(area);
 
 interface Box {
   x0: number;
@@ -214,7 +217,7 @@ export class Cutter {
 
   /** Ways into the yards on both sides of a road. */
   drives(l: Line): readonly Drive[] {
-    const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l)) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
+    const of = (b: Block | null): readonly Drive[] => (b && laid(b, this.plan.areaOf(b)) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
     const [p, q] = [of(l.right), of(l.left)];
     return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line.id === l.id).map((d) => (d.line === l ? d : { ...d, line: l })) : NO_DRIVES;
   }
@@ -324,7 +327,7 @@ export class Cutter {
 
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
-    for (const { block, area } of blocks) if (block.use) paintPads(g, this.fill(block, area).pads);
+    for (const { block, area } of blocks) if (laid(block, area)) paintPads(g, this.fill(block, area).pads);
     for (const l of near) {
       if (ROADS[l.kind]) {
         this.junction(l.a);
@@ -438,7 +441,7 @@ export class Cutter {
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
     if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
-    const grounds = blocks.flatMap(({ block, area }) => (block.use ? this.fill(block, area).yards : NO_YARDS));
+    const grounds = blocks.flatMap(({ block, area }) => (laid(block, area) ? this.fill(block, area).yards : NO_YARDS));
     letOut(items, beside, (x, z) => here({ x, z }) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
@@ -460,7 +463,7 @@ export class Cutter {
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (it.arch.solid || movable(it)) beside(it);
     for (const l of near) for (const it of this.dress(l).items) beside(settled(it, near));
     const decks = this.decksOf(near);
-    const grounds = blocks.flatMap(({ block, area }) => (block.use ? this.fill(block, area).yards : NO_YARDS));
+    const grounds = blocks.flatMap(({ block, area }) => (laid(block, area) ? this.fill(block, area).yards : NO_YARDS));
     asunder(items, cx, cz, others, (it, x, z) => {
       if ((land.ground(x, z) < -0.3 && !land.deck(x, z)) || climbs.some((c) => away(c.path, x, z) < 3.4) || decks.some((p) => away(p, x, z) < 3.4)) return false;
       // Where vehicles drive and stand nothing grows.

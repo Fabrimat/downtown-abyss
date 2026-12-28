@@ -1316,6 +1316,7 @@ export const it: Words = {
     doughnutsign: 'Insegna con ciambella',
     pizzasign: 'Insegna con pizza',
     pylon: 'Totem del negozio',
+    parksign: 'Cartello di parcheggio',
   },
 
   signs: {
