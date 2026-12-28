@@ -149,7 +149,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         found[what] = (found[what] ?? 0) + 1;
         if (examples.length < 12) examples.push(`${game.time.toFixed(2)} s: ${kind} ${what} ${Math.hypot(x - game.hole.x, z - game.hole.z).toFixed(0)} m from the hole`);
       };
-      const doors: [number, number][] = [];
+      const doors: [x: number, z: number, r?: number][] = [];
       let heli = false;
       let cars = 0;
       let people = 0;
@@ -181,7 +181,13 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
         };
+        // Down the stairs of a station, or into its hall. And whoever sits in the car of the ministry gets out before it is gone.
+        const exits = (): void => {
+          for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'stairs' || o.arch.key === 'terminus')) doors.push([o.x, o.z, o.arch.key === 'terminus' ? o.reach : 9]);
+          for (const c of game.traffic.cars) if (c.active && c.obj.arch.key === 'official') doors.push([c.obj.x, c.obj.z]);
+        };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
+        exits();
         game.update(DT, ix, iz);
         if (game.choice) game.choose(game.choice[0]!);
         if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
@@ -192,7 +198,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
           for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
-        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < (d[2] ?? 9));
         for (const o of added) {
           if (['lid', 'chopper', 'carrier', 'stake', 'riser', 'trestle', 'zonepost', 'balloon'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
