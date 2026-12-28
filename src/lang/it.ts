@@ -1260,6 +1260,8 @@ export const it: Words = {
     worktram: 'Tram di servizio',
     trammast: 'Palo della linea del tram',
     tramwire: 'Filo del tram',
+    wirehang: 'Filo del tram',
+    wireflat: 'Filo del tram',
     tramsign: 'Fermata del tram',
     tramlight: 'Semaforo del tram',
     stairs: 'Scala per la strada',
