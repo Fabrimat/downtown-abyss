@@ -148,7 +148,8 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 | How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |
 | Room around a car on its way into a space, and how long it looks for a way | `ROOM`, `MOST` in `ways.ts` |
 | Width of a parking space, and where the rows are | `BAY`, `ROWS` in `plan/errands.ts` |
-| Speed of the machines on the fields, and in reverse | `PACE`, `REVERSE` in `animals.ts` |
+| Speed of the machines on the fields, and in a bend | `PACE`, `BEND` in `animals.ts` |
+| Rows of a machine: least distance between them, and least length | `BOW`, `WORTH` in `plan/farm.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 | Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |
 | How hard trains lean into curves | `SIDEWAYS`, `EASE` in `trains.ts` |
