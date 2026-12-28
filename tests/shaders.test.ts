@@ -8,6 +8,7 @@ import { ShaderChunk, ShaderLib, type WebGLProgramParametersWithUniforms, type W
 import { describe, expect, test } from 'vitest';
 import * as figures from '../src/render/figures';
 import * as materials from '../src/render/materials';
+import { Torrent } from '../src/render/torrent';
 
 const plain = (s: string): string => s.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 const unfold = (s: string): string => s.replace(/^[ \t]*#include +<([\w.]+)>/gm, (_, k: string) => unfold((ShaderChunk as Record<string, string>)[k] ?? ''));
@@ -99,6 +100,7 @@ describe('shaders', () => {
   test.each([
     ['city', () => materials.cityMaterial()],
     ['figure', () => figures.figureMaterial({} as never)],
+    ['fall', () => new Torrent().mesh.material],
   ] as const)('the pixels of the %s read nothing that was not written', (_, make) => {
     const [vertex, pixel] = built(make());
     const own = [...pixel.matchAll(/\bvarying\s+(\w+)\s+(v\w+)\s*;/g)].map((m) => [m[1]!, m[2]!] as const);

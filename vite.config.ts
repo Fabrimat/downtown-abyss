@@ -94,7 +94,7 @@ function shortShaders(): Plugin {
     apply: 'build',
     enforce: 'pre',
     transform(code, id) {
-      if (!/\/src\/render\/(materials|season|drift)\.ts$/.test(id)) return null;
+      if (!/\/src\/render\/(materials|season|drift|torrent)\.ts$/.test(id)) return null;
       // Not the spaces in a - -b, which would become something else. Behind ${ there may be a negative number.
       return { code: code.replace(/(^|[ \t])\/\/ .*$/gm, '').replace(/^\s+/gm, '').replace(/ ([*/=<>?:]|[-+*/=<>!]=|&&|\|\|) /g, '$1').replace(/ ([+-]) (?![+-]|\$\{)/g, '$1').replace(/ ?([,;{}]) /g, '$1'), map: null };
     },

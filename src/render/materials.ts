@@ -36,6 +36,8 @@ export const shared = {
   uPool: { value: new Vector4(0, 0, 0, 1) },
   uReach: { value: new Vector3(-1, 0, 0) },
   uLevels: { value: new Vector2(WATER, WATER) },
+  /** What runs out of that dam, see torrent.ts: metres that it has come, how much it is from 0 to 1, and the seconds it has run. */
+  uRun: { value: new Vector4() },
   /** Direction towards the sun or the moon. */
   uSun: { value: new Vector3(0, 1, 0) },
   uNight: { value: 0 },
@@ -221,7 +223,7 @@ if (uAir.w > .01) {
 }
 `;
 
-function patch(m: Material, key: string, vertexHead: string, vertexBody: string, colour: string, fragmentHead: string, fragmentBody: string, emissive = '', begin = '#include <begin_vertex>', normal = '#include <beginnormal_vertex>'): void {
+export function patch(m: Material, key: string, vertexHead: string, vertexBody: string, colour: string, fragmentHead: string, fragmentBody: string, emissive = '', begin = '#include <begin_vertex>', normal = '#include <beginnormal_vertex>'): void {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
@@ -515,6 +517,32 @@ float still(vec2 p){
   }
   return s.x / s.y;
 }
+// Foam where the water runs, see torrent.ts: down the gorge in long strands that get calmer with every metre and as
+// the gorge fills up, white where the fall hits it, and along the wall and the sides. In the lake it runs together
+// towards the gap. o: from the dam, d: how deep the water is.
+uniform vec4 uRun;
+float rapids(vec2 o, float d){
+  float b = o.x * uPool.w - o.y * uPool.z, run = -dot(o, uPool.zw), foam;
+  if (run > 0.) {
+    float white = vnoise(vec2(b * .7, run * .14 - uRun.z * 1.3));
+    #ifdef RICH
+      white = white * .6 + .4 * vnoise(vec2(b * 1.6 + 5., run * .33 - uRun.z * 3.));
+    #endif
+    // The strands spread out from the gap until they reach the sides.
+    float core = 1. - smoothstep(.55, 1.3, abs(b) / (11. + .2 * run));
+    float far = smoothstep(95., 12., run);
+    foam = smoothstep(.52, .74, white + .08 * core * far) * mix(.3, .8, core) * far;
+    // Where the fall hits it, and what laps against the wall beside it.
+    float foot = smoothstep(9., 1., length(vec2(max(0., abs(b) - 8.), run - 14.)) - 3. * white);
+    foam = max(foam, foot * smoothstep(.2, .5, white));
+    foam = max(foam, .8 * smoothstep(3.4, 1.4, run - 4. + 2. * (white - .5)));
+    foam = max(foam, .75 * smoothstep(1.3, .3, d + white) * far);
+  } else {
+    float near_ = length(vec2(max(0., abs(b) - 6.), run));
+    foam = .55 * smoothstep(.62, .85, vnoise(vec2(atan(b, 4. - run) * 9., run * .3 - uRun.z * 1.5))) * smoothstep(15., 2., near_);
+  }
+  return foam * smoothstep(0., .9, uRun.y) * smoothstep(6., -2., run - uRun.x - 360. * (1. - uRun.y));
+}
 uniform float uSide;
 uniform float uTime;
 uniform float uNight;
@@ -562,6 +590,7 @@ varying vec3 vTurn;
   float beat = .12 * sin(uTime * .9 + n * 9.);
   foam = max(foam, .9 * smoothstep(.13 + .5 * px, .05, d));
   foam = max(foam, .5 * smoothstep(.09, .02, abs(d - .42 - beat)) * smoothstep(.25, .55, w1));
+  if (uRun.y > 0. && abs(uSide) > .5) foam = max(foam, rapids(vWPos.xz - uPool.xy, d) * smoothstep(1.2, 3.2, dist / uHole.z));
   float alpha = mix(.5, .96, smoothstep(0., 3.5, d));
   // Around the hole the water turns, faster and whiter towards the rim.
   float far = dist / uHole.z;
