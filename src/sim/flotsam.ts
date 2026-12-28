@@ -19,6 +19,10 @@ const DRIFT = 0.34;
 /** Seconds between two looks ahead, and metres that are looked. */
 const LOOK = 0.6;
 const AHEAD = 0.8;
+/** Radians per second at which they turn, at most. */
+const TURN = 0.03;
+/** Metres between two places along something at which there has to be water. Less than AHEAD, so that every look away from the shore counts. */
+const EVERY = 0.75;
 /** The solver keeps this many places for what the hole takes. */
 const SPARE = MAX_BODIES / 2;
 
@@ -29,6 +33,8 @@ interface Rest {
   /** Way that it takes for now, in metres per second. */
   vx: number;
   vz: number;
+  /** Radians per second that it turns for now. */
+  turn: number;
   look: number;
   seen: number;
 }
@@ -55,7 +61,7 @@ export class Flotsam {
 
   private settle(o: Obj): void {
     const phase = hash01(Math.round(o.x * 16), Math.round(o.z * 16));
-    this.rest.set(o, { y: draught(o.arch) < 1 ? o.y : NaN, phase: phase * TAU, vx: 0, vz: 0, look: phase * LOOK, seen: this.pass });
+    this.rest.set(o, { y: draught(o.arch) < 1 ? o.y : NaN, phase: phase * TAU, vx: 0, vz: 0, turn: 0, look: phase * LOOK, seen: this.pass });
   }
 
   /** `held` hangs on a cable and is nobody's flotsam. */
@@ -93,22 +99,27 @@ export class Flotsam {
     if (r.look <= 0) {
       r.look += LOOK;
       r.vx = r.vz = 0;
+      // It turns a little on its way, where there is room for that.
+      r.turn = TURN * Math.sin(r.phase * 3 + this.time * 0.1);
+      if (!this.free(o, o.x, o.z, r.turn * LOOK * 2)) r.turn = 0;
       // Along something that is in the way rather than not at all.
       for (const off of WAYS) {
-        const dx = Math.sin(wind + off);
-        const dz = Math.cos(wind + off);
-        if (!this.free(o, o.x + dx * AHEAD, o.z + dz * AHEAD)) continue;
-        const v = DRIFT * (off === 0 ? 1 : 0.5);
-        r.vx = dx * v;
-        r.vz = dz * v;
+        const x = o.x + Math.sin(wind + off) * AHEAD;
+        const z = o.z + Math.cos(wind + off) * AHEAD;
+        if (!this.free(o, x, z, r.turn * LOOK * 2)) {
+          if (r.turn === 0 || !this.free(o, x, z, 0)) continue;
+          r.turn = 0;
+        }
+        const v = (DRIFT * (off === 0 ? 1 : 0.5)) / AHEAD;
+        r.vx = (x - o.x) * v;
+        r.vz = (z - o.z) * v;
         break;
       }
     }
     o.x += r.vx * dt;
     o.z += r.vz * dt;
     o.y = r.y + 0.05 * Math.sin(this.time * 1.4 + r.phase) + 0.03 * Math.sin(this.time * 2.3 + r.phase * 2);
-    // It turns a little on its way.
-    const s = 0.015 * dt * Math.sin(r.phase * 3 + this.time * 0.1);
+    const s = (r.turn * dt) / 2;
     const { qx, qy, qz, qw } = o;
     o.qx = qx + s * qz;
     o.qy = qy + s * qw;
@@ -122,33 +133,52 @@ export class Flotsam {
     world.stage.moved(o);
   }
 
-  /** Is there water for all of it, and nothing that it would run into? Whoever is too close already may move away. */
-  private free(o: Obj, x: number, z: number): boolean {
+  /**
+   * Is there water for all of it at (x, z), turned by an angle, and nothing that it would run into?
+   * Whoever is too close already, or lies on the shore with a part of it, may move away.
+   */
+  private free(o: Obj, x: number, z: number, turn: number): boolean {
     const { world } = this;
-    const { reach } = o;
-    // What lies on its side is as long as it was high: water at its foot, in the middle and at its top.
-    const lx = leanX(o) / 2;
-    const lz = leanZ(o) / 2;
-    const parts = Math.hypot(lx, lz) > 0.3 ? 3 : 1;
-    for (let k = 0; k < 4 * parts; k++) {
-      const side = k % 4;
-      const part = (k - side) / 4;
-      const px = x + lx * part + (side === 0 ? reach : side === 1 ? -reach : 0);
-      const pz = z + lz * part + (side === 2 ? reach : side === 3 ? -reach : 0);
-      if (!world.chunkAt(px, pz) || world.land.ground(px, pz) > WATER - 0.3 || !world.open(px, pz)) return false;
-    }
+    const lx = leanX(o);
+    const lz = leanZ(o);
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    const tx = lx * c + lz * s;
+    const tz = lz * c - lx * s;
+    const dry = this.dry(o, x, z, tx, tz);
+    if (dry > 0 && dry >= this.dry(o, o.x, o.z, lx, lz)) return false;
     for (let i = -1; i <= 1; i++) {
       for (let j = -1; j <= 1; j++) {
-        const c = world.chunkAt(x + i * CH, z + j * CH);
-        if (!c) continue;
-        for (const n of c.data.floats) {
-          const q = c.objs[n];
-          if (q && q.state === State.Still && !FLAT.has(q.arch.key) && blocks(q, o, x, z)) return false;
+        const near = world.chunkAt(x + i * CH, z + j * CH);
+        if (!near) continue;
+        for (const n of near.data.floats) {
+          const q = near.objs[n];
+          if (q && q.state === State.Still && !FLAT.has(q.arch.key) && blocks(q, o, x, z, tx, tz)) return false;
         }
       }
     }
-    for (const q of world.strays) if (q !== o && q.y > -1.5 && blocks(q, o, x, z)) return false;
+    for (const q of world.strays) if (q !== o && q.y > -1.5 && blocks(q, o, x, z, tx, tz)) return false;
     return true;
+  }
+
+  /** How much of it lies on land, with its foot at (x, z) and its top (tx, tz) from there. 0 is water for all of it. */
+  private dry(o: Obj, x: number, z: number, tx: number, tz: number): number {
+    const { world } = this;
+    const { reach } = o;
+    // What lies on its side is as long as it was high.
+    const long = Math.hypot(tx, tz);
+    const parts = long > 0.6 ? Math.ceil(long / EVERY) : 0;
+    let sum = 0;
+    for (let k = 0; k <= parts; k++) {
+      const part = parts && k / parts;
+      for (let side = 0; side < 4; side++) {
+        const px = x + tx * part + (side === 0 ? reach : side === 1 ? -reach : 0);
+        const pz = z + tz * part + (side === 2 ? reach : side === 3 ? -reach : 0);
+        if (!world.chunkAt(px, pz)) return Infinity;
+        sum += Math.max(0, world.land.ground(px, pz) - (WATER - 0.3));
+        if (!world.open(px, pz)) sum++;
+      }
+    }
+    return sum;
   }
 }
 
@@ -159,21 +189,30 @@ const WAYS = [0, 0.9, -0.9] as const;
 const leanX = (o: Obj): number => 2 * (o.qx * o.qy - o.qw * o.qz) * o.arch.h * o.sy;
 const leanZ = (o: Obj): number => 2 * (o.qy * o.qz + o.qw * o.qx) * o.arch.h * o.sy;
 
-/** The least distance between two things from foot to top, the second one with its foot at (x, z). */
-function between(q: Obj, o: Obj, x: number, z: number): number {
-  const ax = leanX(q) / 2;
-  const az = leanZ(q) / 2;
-  const bx = leanX(o) / 2;
-  const bz = leanZ(o) / 2;
-  let least = Infinity;
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) least = Math.min(least, Math.hypot(q.x + ax * i - x - bx * j, q.z + az * i - z - bz * j));
-  return least;
+/** How far a point is from the line between (ax, az) and (ax + dx, az + dz). */
+function off(px: number, pz: number, ax: number, az: number, dx: number, dz: number): number {
+  const long = dx * dx + dz * dz;
+  const t = long > 0 ? Math.min(1, Math.max(0, ((px - ax) * dx + (pz - az) * dz) / long)) : 0;
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
 }
 
-function blocks(q: Obj, o: Obj, x: number, z: number): boolean {
+/** The least distance between two things from foot to top, the second one with its foot at (x, z) and its top (tx, tz) from there. */
+function between(q: Obj, x: number, z: number, tx: number, tz: number): number {
+  const ax = leanX(q);
+  const az = leanZ(q);
+  const cross = ax * tz - az * tx;
+  if (cross !== 0) {
+    const t = ((x - q.x) * tz - (z - q.z) * tx) / cross;
+    const u = ((x - q.x) * az - (z - q.z) * ax) / cross;
+    if (t >= 0 && t <= 1 && u >= 0 && u <= 1) return 0;
+  }
+  return Math.min(off(q.x, q.z, x, z, tx, tz), off(q.x + ax, q.z + az, x, z, tx, tz), off(x, z, q.x, q.z, ax, az), off(x + tx, z + tz, q.x, q.z, ax, az));
+}
+
+function blocks(q: Obj, o: Obj, x: number, z: number, tx: number, tz: number): boolean {
   const by = q.reach + o.reach;
   // Most are nowhere near.
   if (Math.hypot(q.x - x, q.z - z) > by + q.arch.h * q.sy + o.arch.h * o.sy) return false;
-  const near = between(q, o, x, z);
-  return near < by && near < between(q, o, o.x, o.z);
+  const near = between(q, x, z, tx, tz);
+  return near < by && near < between(q, o.x, o.z, leanX(o), leanZ(o));
 }

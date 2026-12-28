@@ -210,6 +210,55 @@ describe('the edge of a quay', () => {
     }
   });
 
+  /** A tree that lies in the water with its foot at (x, z) and its top towards (dx, dz), and how it drifts. */
+  function lay(x: number, z: number, dx: number, dz: number): { s: Sea; o: Obj; top(): [number, number]; drift(wind: number, phase: number): void } {
+    const w = wall();
+    const s = sea(w.x, w.z);
+    const o = put(s, 'poplar', w.x + w.dx * (w.far - 13), w.z + w.dz * (w.far - 13), 0);
+    run(s, 26);
+    const a = Math.SQRT1_2;
+    Object.assign(o, { x, z, qx: a * dz, qy: 0, qz: -a * dx, qw: a });
+    const flotsam = s.flotsam as unknown as { drift(o: Obj, r: { phase: number }, dt: number, wind: number): void; rest: Map<Obj, { phase: number }> };
+    const long = ARCH.poplar.h;
+    return {
+      s,
+      o,
+      top: () => [o.x + 2 * (o.qx * o.qy - o.qw * o.qz) * long, o.z + 2 * (o.qy * o.qz + o.qw * o.qx) * long],
+      drift(wind, phase) {
+        const r = flotsam.rest.get(o)!;
+        r.phase = phase;
+        flotsam.drift(o, r, DT, wind);
+      },
+    };
+  }
+
+  test.each([1, -1])('keeps a tree beside it from turning into it (%i)', (sense) => {
+    const w = wall();
+    // Along the wall, as close as the wind can press it.
+    const back = w.far - 2.5;
+    const t = lay(w.x + w.dx * back - w.dz * 4, w.z + w.dz * back + w.dx * 4, w.dz, -w.dx);
+    let dry = 0;
+    let turned = 0;
+    const [x0, z0] = [t.top()[0] - t.o.x, t.top()[1] - t.o.z];
+    for (let k = 0; k * DT < 90; k++) {
+      t.drift(Math.atan2(w.dx, w.dz), (sense * Math.PI) / 6);
+      const [x, z] = t.top();
+      if (t.s.world.land.surface(x, z) > WATER || t.s.world.land.surface(t.o.x, t.o.z) > WATER) dry++;
+      turned = Math.max(turned, Math.abs(Math.atan2((x - t.o.x) * z0 - (z - t.o.z) * x0, (x - t.o.x) * x0 + (z - t.o.z) * z0)));
+    }
+    expect(dry, 'steps with an end in the wall').toBe(0);
+    expect(turned, 'it did turn as far as there was room').toBeGreaterThan(0.02);
+  });
+
+  test('lets go of a tree whose top came to lie on it', () => {
+    const w = wall();
+    const back = w.far - ARCH.poplar.h + 1.5;
+    const t = lay(w.x + w.dx * back, w.z + w.dz * back, w.dx, w.dz);
+    expect(t.s.world.land.surface(...t.top())).toBeGreaterThan(WATER);
+    for (let k = 0; k * DT < 30; k++) t.drift(Math.atan2(-w.dx, -w.dz), 0);
+    expect(t.s.world.land.surface(...t.top())).toBe(WATER);
+  });
+
   test('is a step down for what is pushed over it', () => {
     const w = wall();
     const s = sea(w.x, w.z);

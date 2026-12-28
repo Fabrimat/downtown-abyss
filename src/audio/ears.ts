@@ -75,6 +75,7 @@ export class Ears {
   private insect = 2;
   private ship = 12;
   private sailings = 0;
+  private blasts = 0;
   private beast = 2;
   private fires = new WeakMap<object, number[]>();
   private green = 0;
@@ -94,7 +95,7 @@ export class Ears {
     this.ships = new WeakMap();
     this.folk = new WeakMap();
     this.wait = this.beat = this.growl = 0;
-    this.sailings = 0;
+    this.sailings = this.blasts = 0;
     this.green = this.water = this.height = 0;
   }
 
@@ -222,13 +223,19 @@ export class Ears {
 
   /** Engines of the larger boats. A ship sounds its horn once when it comes into the picture. */
   private harbour(game: Game, near: Partial<Record<NearName, number>>): void {
-    const { ships, sailed, sailings } = game.ferries;
+    const { ships, sailed, sailings, blew, blasts } = game.ferries;
     // It says goodbye when it leaves its berth.
     if (sailings !== this.sailings && sailed?.obj) {
       const at = Ears.where(game, sailed.obj.x, sailed.obj.z);
       if (at.far < 1.2) this.to.play('ship', at);
     }
     this.sailings = sailings;
+    // Somebody is in its way.
+    if (blasts !== this.blasts && blew?.obj) {
+      const at = Ears.where(game, blew.obj.x, blew.obj.z);
+      if (at.far < 1.2) this.to.play('ship', at);
+    }
+    this.blasts = blasts;
     for (const s of ships) if (s.obj) near.engine = Math.max(near.engine ?? 0, strength(Ears.where(game, s.obj.x, s.obj.z).far) * (s.v === 0 ? 0.4 : 0.8));
     for (const b of game.boats.list) {
       if (!b.active || !ENGINES.has(b.kind.key)) continue;
