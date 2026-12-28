@@ -91,6 +91,14 @@ export class Traveller implements Pose {
     return !this.way || this.k >= this.way.pieces.length;
   }
 
+  /** Metres until it changes gear, or until its way ends. */
+  get ahead(): number {
+    const { way } = this;
+    let d = this.left;
+    if (way) for (let k = this.k + 1; k < way.pieces.length && way.pieces[k]!.gear === this.gear; k++) d += way.pieces[k]!.long;
+    return this.done ? 0 : d;
+  }
+
   /** Drives some way. Stops where the gear changes, and returns the metres it has really driven. */
   step(by: number, body: Chassis): number {
     const { way } = this;
@@ -219,7 +227,7 @@ export interface Vehicle {
 export type Blocked = (b: Box) => boolean;
 
 /** The kerb at a way in: its middle, along the road and into the yard. */
-interface Gate {
+export interface Gate {
   x: number;
   z: number;
   ux: number;
@@ -230,7 +238,7 @@ interface Gate {
   half: number;
 }
 
-function gateOf(d: Drive): Gate {
+export function gateOf(d: Drive): Gate {
   const [x, z] = spot(d, 0, 0);
   const [, , ux, uz] = along(d.line.pts, d.s);
   return { x, z, ux, uz, nx: -uz * d.side, nz: ux * d.side, walk: walkOf(d.line), half: d.wide / 2 };
@@ -262,8 +270,8 @@ export class Pilot {
   }
 
   /** Where the middle of a vehicle is that leaves the lane for this way in, in metres along the road before it. */
-  static before(car: Vehicle): number {
-    return 1 / car.body.curve + LEAD - car.body.rear;
+  static before(body: Chassis): number {
+    return 1 / body.curve + LEAD - body.rear;
   }
 
   /** Into a place, from where it is now in its lane. Into a space nose first if there is room for that and it may. */

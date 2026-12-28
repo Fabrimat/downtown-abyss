@@ -62,7 +62,7 @@ describe('ways to the places and back', () => {
         const things = still.map(under).filter((b) => depth(place, b) === 0);
         const pilot = new Pilot(yard, v, (b) => meets(things, b));
         const { line, side } = way;
-        const at = (side > 0 ? way.s : line.length - way.s) - Pilot.before(v);
+        const at = (side > 0 ? way.s : line.length - way.s) - Pilot.before(v.body);
         const [x, z, fx, fz] = ride(line, side, at, laneAt(line, line.lanes - 1));
         const t0 = performance.now();
         // Nobody goes in where they do not get out again. Whoever cannot turn round in the lane goes in in reverse.
