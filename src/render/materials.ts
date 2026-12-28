@@ -273,8 +273,9 @@ flat varying float vUpright;
   #ifdef USE_INSTANCING
     w = instanceMatrix * w;
     scl = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-    // 0 fallen or falling, 1 standing, 2 standing on a foundation.
+    // 0 fallen or falling, 1 standing, 2 standing on a foundation, 3 on the bottom of the water.
     vUpright = aLand.w < 0. ? 0. : aLand.w > 0. ? 2. : 1.;
+    if (aLand.w > 0. && abs(aLand.x - ${(WATER + FOOTING).toFixed(4)}) < ${(FOOTING / 2).toFixed(4)}) vUpright = 3.;
     vHigh = w.y - floated - aLand.x - dot(aLand.yz, w.xz - instanceMatrix[3].xz);
     for (int i = 0; i < uPanes; i++) {
       vec2 off = instanceMatrix[3].xz - uPane[i].xy;
@@ -375,8 +376,10 @@ if (leafGone()) discard;
   // Depth of the shaft that this point may hang into.
   float hollow = away < uHole.z * 1.2 ? uHole.w : 0.;
   ${GAP_CITY}
+  // Posts in the water can be seen as far down as it has sunk.
+  if (vUpright > 2.5 && away < uHole.z * 1.05 && vHigh < -.5 * uHole.z) discard;
   // The foundation on a slope is bare stone, and never hangs into the shaft.
-  if (vFacade.y < -.01 && vUpright > 1.5) {
+  if (vFacade.y < -.01 && vUpright > 1.5 && vUpright < 2.5) {
     if (away < uHole.z * 1.05) discard;
     diffuseColor.rgb = mix(vec3(.4, .36, .31), diffuseColor.rgb, .25) * (.93 + .1 * step(.5, fract(vFacade.y * 1.1)));
   }
