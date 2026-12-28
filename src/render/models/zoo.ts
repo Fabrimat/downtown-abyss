@@ -22,7 +22,9 @@ const ALWAYS = 4;
 
 /** Four legs: half of the distance between them, front and back, how thick and how long. */
 function legs(g: Geo, x: number, front: number, back: number, w: number, h: number, hex: number, tint: number, hoof = DARK): void {
-  for (const s of [-1, 1]) for (const z of [front, back]) g.box(s * x, 0, z, w, h, w, hex, tint).box(s * x, 0, z, w * 1.12, h * 0.12, w * 1.12, hoof);
+  // Two faces closer to each other than 2 cm would flicker.
+  const foot = Math.max(w * 1.12, w + 0.044);
+  for (const s of [-1, 1]) for (const z of [front, back]) g.box(s * x, 0, z, w, h, w, hex, tint).box(s * x, 0, z, foot, h * 0.12, foot, hoof);
 }
 
 /** Half a pillar at either end of a piece of the wall, so that two pieces make a whole one. */
@@ -70,14 +72,14 @@ export const ZOO: Record<Key, (g: Geo) => void> = {
   zebra: (g) => {
     legs(g, 0.2, 0.6, -0.65, 0.15, 0.9, CREAM, 0);
     g.box(0, 0.84, -0.05, 0.6, 0.62, 1.55, CREAM, 0, 0, 0.9).box(0, 1.2, 0.72, 0.27, 0.66, 0.38, CREAM, 0, 0, 0.85).box(0, 1.62, 0.92, 0.25, 0.28, 0.56, CREAM, 0, 0, 0.9).box(0, 1.62, 1.18, 0.2, 0.2, 0.1, DARK);
-    for (let k = 0; k < 5; k++) g.box(0, 0.86, -0.68 + k * 0.29, 0.625 - k * 0.002, 0.56, 0.11, DARK, 0, 0, 0.9, 1);
+    for (let k = 0; k < 5; k++) g.box(0, 0.86, -0.68 + k * 0.29, 0.65, 0.56, 0.11, DARK, 0, 0, 0.9, 1);
     for (let k = 0; k < 2; k++) g.box(0, 1.34 + k * 0.24, 0.73, 0.28, 0.09, 0.4, DARK);
-    for (const s of [-1, 1]) for (const z of [0.6, -0.65]) for (const y of [0.3, 0.58]) g.box(s * 0.2, y, z, 0.165, 0.09, 0.165, DARK);
+    for (const s of [-1, 1]) for (const z of [0.6, -0.65]) for (const y of [0.3, 0.58]) g.box(s * 0.2, y, z, 0.194, 0.09, 0.194, DARK);
     g.box(0, 1.3, 0.5, 0.08, 0.72, 0.16, DARK).box(0, 0.6, -0.9, 0.08, 0.72, 0.08, DARK);
     for (const s of [-1, 1]) g.box(s * 0.09, 1.88, 0.76, 0.07, 0.16, 0.06, CREAM);
   },
   kangaroo: (g) => {
-    for (const s of [-1, 1]) g.box(s * 0.2, 0, 0.16, 0.13, 0.1, 0.62, WHITE, T).box(s * 0.21, 0.08, -0.06, 0.17, 0.5, 0.36, WHITE, T).limb(s * 0.19, 1.02, 0.2, s * 0.15, 0.72, 0.5, 0.06, WHITE, 0.05, T).box(s * 0.09, 1.5, 0.2, 0.08, 0.3, 0.06, WHITE, T).box(s * 0.09, 1.38, 0.4, 0.03, 0.06, 0.06, DARK);
+    for (const s of [-1, 1]) g.box(s * 0.2, 0, 0.16, 0.13, 0.14, 0.62, WHITE, T).box(s * 0.21, 0.08, -0.06, 0.17, 0.5, 0.36, WHITE, T).limb(s * 0.19, 1.02, 0.2, s * 0.15, 0.72, 0.5, 0.06, WHITE, 0.05, T).box(s * 0.09, 1.5, 0.2, 0.08, 0.3, 0.06, WHITE, T).box(s * 0.09, 1.38, 0.4, 0.03, 0.06, 0.06, DARK);
     g.ball(0, 0.62, -0.06, 0.33, 0.42, 0.38, WHITE, T).box(0, 0.7, 0.08, 0.36, 0.55, 0.34, WHITE, T, 0, 0.75).box(0, 0.5, 0.22, 0.32, 0.4, 0.12, CREAM).box(0, 1.24, 0.24, 0.23, 0.26, 0.3, WHITE, T, 0, 0.9).box(0, 1.24, 0.43, 0.15, 0.15, 0.16, WHITE, T);
     g.limb(0, 0.5, -0.3, 0, 0.1, -0.85, 0.15, WHITE, 0.07, T);
   },
@@ -98,7 +100,7 @@ export const ZOO: Record<Key, (g: Geo) => void> = {
   },
   zoofence: (g) => {
     g.box(0, 0, 0, 4, 0.28, 0.22, STONE);
-    for (const x of [-1.9, 0]) g.box(x, 0.2, 0, 0.2, 1.3, 0.2, BEAM);
+    for (const x of [-1.88, 0]) g.box(x, 0.2, 0, 0.18, 1.3, 0.16, BEAM);
     for (const y of [0.55, 0.92, 1.28]) g.box(0, y, 0, 4, 0.13, 0.09, WHITE, T);
   },
   zoowall: wall,
@@ -133,10 +135,10 @@ export const ZOO: Record<Key, (g: Geo) => void> = {
   },
   zoosign: (g) => {
     for (const s of [-1, 1]) g.box(s * 0.38, 0, 0, 0.09, 1.1, 0.09, BEAM);
-    g.box(0, 0.95, 0, 1, 0.68, 0.1, WHITE, T).box(0, 1.03, 0.055, 0.86, 0.52, 0.02, CREAM);
+    g.box(0, 0.95, 0, 1, 0.68, 0.14, WHITE, T).box(0, 1.03, 0.08, 0.86, 0.52, 0.03, CREAM);
     // The print of a paw.
-    g.box(0, 1.1, 0.07, 0.22, 0.17, 0.01, DARK);
-    for (const [x, y] of [[-0.17, 1.27], [-0.06, 1.35], [0.06, 1.35], [0.17, 1.27]] as const) g.box(x, y, 0.07, 0.08, 0.09, 0.01, DARK);
+    g.box(0, 1.1, 0.105, 0.22, 0.17, 0.03, DARK);
+    for (const [x, y] of [[-0.17, 1.27], [-0.06, 1.35], [0.06, 1.35], [0.17, 1.27]] as const) g.box(x, y, 0.105, 0.08, 0.09, 0.03, DARK);
   },
   zoogate: (g) => {
     // Two towers of stone with green on top, and between them a board on which three of those who live here walk.
