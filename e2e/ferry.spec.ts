@@ -27,7 +27,7 @@ const SCENES: Scene[] = [
   { name: 'berth', at: [12, 15], mass: 2500, after: 26 },
   { name: 'berth-wide', at: [14, 20], mass: 9000, after: 28, wide: true },
   { name: 'boarding', at: [-4, 9], mass: 700, after: 15, until: 'aboard' },
-  { name: 'ashore', at: [-14, 17], mass: 2500, after: 3, wide: true, until: 'ashore' },
+  { name: 'ashore', at: [-14, 17], mass: 2500, after: -8, wide: true, until: 'ashore' },
   { name: 'coming', at: [30, 24], mass: 2500, after: -12 },
   { name: 'map', at: [30, 24], mass: 2500, after: 12, map: 1 },
   { name: 'map-far', at: [30, 24], mass: 2500, after: 12, map: 3 },

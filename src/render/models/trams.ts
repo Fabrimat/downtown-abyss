@@ -4,13 +4,12 @@
  * look at +z. Built from the same primitives as everything else, see geometry.ts.
  */
 import type { ArchKey } from '../../sim/archetypes';
+import { WIRE } from '../../sim/wires';
 import type { Geo } from '../geometry';
 import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, T, TYRE, WHITE, WOOD, YELLOW } from './parts';
 
-type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'tramwire' | 'tramsign' | 'tramlight'>;
+type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'tramwire' | 'wirehang' | 'wireflat' | 'tramsign' | 'tramlight'>;
 
-/** Height of the wire above the rails. */
-export const WIRE = 5.2;
 const AMBER = 0xffb347;
 const BRASS = 0xe0b45c;
 const RUBBER = 0x2b2f3a;
@@ -108,6 +107,17 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
   tramwire: (g) => {
     g.box(0, WIRE - 0.03, 0, 0.05, 0.05, 10, DARK);
     for (const s of [-1, 1]) g.box(0, WIRE + 0.02, s * 4.8, 0.09, 0.1, 0.22, DARK);
+  },
+  // One end came down with its mast. The other one, at the back, still hangs on its arm.
+  wirehang: (g) => {
+    const line = [[-5, WIRE], [-4.75, 3], [-4.3, 1.2], [-3.6, 0.3], [-2.6, 0.05], [-0.8, 0.04], [0.9, 0.04]] as const;
+    for (let k = 1; k < line.length; k++) g.limb(k % 2 === 0 ? 0.08 : 0, line[k - 1]![1], line[k - 1]![0], k % 2 === 0 ? 0 : 0.08, line[k]![1], line[k]![0], 0.035, DARK, 0.035);
+    g.box(0, WIRE + 0.02, -4.8, 0.09, 0.1, 0.22, DARK);
+  },
+  // Without any mast.
+  wireflat: (g) => {
+    const at = [0, 0.14, -0.1, 0.12, -0.14, 0.05, 0];
+    for (let k = 1; k < at.length; k++) g.limb(at[k - 1]!, 0.04, -5 + ((k - 1) * 10) / 6, at[k]!, 0.04, -5 + (k * 10) / 6, 0.035, DARK, 0.035);
   },
   // A round sign on a post, with the timetable below it.
   tramsign: (g) => {
