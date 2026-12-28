@@ -5,16 +5,18 @@
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { depth } from '../src/sim/boxes';
+import { parseFrozen } from '../src/sim/frozen';
 import { Game } from '../src/sim/game';
-import type { Line } from '../src/sim/plan/net';
+import type { Line, Node } from '../src/sim/plan/net';
 import { along, away } from '../src/sim/plan/shape';
-import { easing, railed, terminus, trackAt, tramStops } from '../src/sim/plan/tracks';
+import { bends, easing, railed, terminus, trackAt, tramStops } from '../src/sim/plan/tracks';
+import { WORLD } from '../src/save';
 import { signalPhase } from '../src/sim/signals';
 import type { Tram } from '../src/sim/trams';
 import { State, type Obj } from '../src/sim/world';
 import { clear, massFor } from './places';
 
-const SEEDS = (process.env['SEEDS'] ?? '2,12,17').split(',').map(Number);
+const SEEDS = (process.env['SEEDS'] ?? '2,3,12').split(',').map(Number);
 const SECONDS = Number(process.env['SECONDS'] ?? 70);
 const DT = 1 / 30;
 
@@ -291,7 +293,27 @@ describe('without a wire', () => {
     expect(t.coaches.map((c) => c.obj.riders)).toEqual([1, 1, 1]);
   });
 
-  test('one that was right below it rolls out of a junction first', { timeout: 120_000 }, () => {
+  test('it is still down in a run that is taken up again', { timeout: 120_000 }, () => {
+    const { g, line } = quiet(place);
+    g.world.destroy(mast(g, line, 0.5));
+    g.trams.launch(line, 1, easing(line, true) + 21);
+    // Trams are not in the save, but the masts that are gone are.
+    const from = parseFrozen(JSON.parse(JSON.stringify(g.freeze(WORLD))), WORLD)!;
+    const back = new Game({ seed: 1, from });
+    back.range = 110;
+    back.prepare();
+    clear(back);
+    send(back);
+    const [x, z] = along(line.pts, line.length / 2);
+    const same = [...back.world.cutter.lines(x, z)].find((l) => l.id === line.id)!;
+    const t = back.trams.launch(same, 1, easing(same, true) + 21)!;
+    expect(t.path[0]!.cuts.length).toBeGreaterThan(0);
+    drive(back, 25);
+    expect(t.v).toBe(0);
+    expect(t.coaches.map((c) => c.obj.riders)).toEqual([1, 1, 1]);
+  });
+
+  test('one that was right below it rolls out of a junction first',{ timeout: 120_000 }, () => {
     const { g, line } = quiet(place);
     const t = g.trams.launch(line, 1, easing(line, true) + 21)!;
     drive(g, 60, () => {
@@ -340,7 +362,65 @@ test('a tram is eaten in parts, and what is left stays on the tracks', { timeout
   expect(a.need).toBeLessThan(ARCH.oldtram.need);
 });
 
-test('a tram stops in front of the hole', { timeout: 120_000 }, () => {
+test.each([2, 8, 19, 23])('bicycles in city %i cross the rails at a safe angle', (seed) => {
+  const g = new Game({ seed });
+  const nodes = new Set<Node>();
+  for (let x = -900; x <= 900; x += 90) for (let z = -900; z <= 900; z += 90) for (const l of g.world.cutter.lines(x, z)) if (railed(l)) nodes.add(l.a).add(l.b);
+  const { trace, side } = { trace: Reflect.get(g.cycles, 'trace') as (c: object) => void, side: Reflect.get(g.cycles.constructor, 'side') as (l: Line) => number };
+  let crossed = 0;
+  let flat = 90;
+  for (const n of nodes) {
+    const { arms } = g.world.cutter.junction(n);
+    const rails = bends(n);
+    for (const a of arms) {
+      for (const b of arms) {
+        if (a === b) continue;
+        const path = new Float64Array(20);
+        trace.call(g.cycles, { line: a.line, dir: a.start ? -1 : 1, next: b.line, nextDir: b.start ? 1 : -1, off: side(a.line), path, turnLen: 0 });
+        for (const r of rails) {
+          for (let k = 2; k < path.length; k += 2) {
+            for (let m = 2; m < r.length; m += 2) {
+              const [px, pz, rx, rz] = [path[k]! - path[k - 2]!, path[k + 1]! - path[k - 1]!, r[m]! - r[m - 2]!, r[m + 1]! - r[m - 1]!];
+              const den = px * rz - pz * rx;
+              if (Math.abs(den) < 1e-9) continue;
+              const [ox, oz] = [r[m - 2]! - path[k - 2]!, r[m - 1]! - path[k - 1]!];
+              const u = (ox * rz - oz * rx) / den;
+              const v = (ox * pz - oz * px) / den;
+              if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+              crossed++;
+              flat = Math.min(flat, (Math.asin(Math.min(1, Math.abs(den) / Math.hypot(px, pz) / Math.hypot(rx, rz))) * 180) / Math.PI);
+            }
+          }
+        }
+      }
+    }
+  }
+  expect(crossed).toBeGreaterThan(50);
+  // Flatter than this a wheel gets caught beside the rail.
+  expect(flat).toBeGreaterThan(35);
+});
+
+test('a tram waits in front of closed barriers,and goes over the railway when they are open', { timeout: 120_000 }, () => {
+  // Long enough to stand on, and with tracks behind the railway.
+  const crossed = (l: Line, g: Game): boolean => {
+    const j = g.world.cutter.junction(l.b);
+    return l.length > 50 && j.rail && j.arms.filter((a) => railed(a.line)).length === 2;
+  };
+  const place = [12, 2, 17, 23, 5, 8, 19].map((seed) => closest(seed, crossed)).find((p) => p !== null)!;
+  const { g, line } = quiet(place);
+  let shut = true;
+  Object.assign(g.trains, { closed: () => shut });
+  const t = g.trams.launch(line, 1, easing(line, true) + 21)!;
+  drive(g, 30);
+  expect(t.v).toBe(0);
+  expect(inside(t)).toBe(false);
+  expect(t.path.find((p) => p.node)!.from + 2 - t.at).toBeLessThan(1);
+  shut = false;
+  drive(g, 40, () => t.path[0]!.line !== line);
+  expect(t.path[0]!.line).not.toBe(line);
+});
+
+test('a tram stops in front of the hole',{ timeout: 120_000 }, () => {
   const { g, line } = quiet(closest(17, (l) => l.length > 60)!);
   const t = g.trams.launch(line, 1, easing(line, true) + 21)!;
   const [x, z, dx, dz] = along(line.pts, line.length - easing(line, false) - 3);

@@ -320,8 +320,10 @@ describe('what they do', () => {
     const ahead = put(game, 'crate', far);
     const behind = put(game, 'crate', -far);
     game.gulp();
-    run(2.5);
-    expect(ahead.state).toBe(State.Gone);
+    // Whatever is gone can be something else a moment later, so this has to be noticed at once.
+    let gone = false;
+    run(2.5, 0, 0, () => (gone ||= ahead.state === State.Gone));
+    expect(gone).toBe(true);
     expect(behind.state).toBe(State.Still);
   });
 
