@@ -41,7 +41,7 @@ import {
 import { clamp, lerp } from '../core/math';
 import { ARCHETYPES } from '../sim/archetypes';
 import { Budget } from './budget';
-import { beyond, SPLENDOUR, type Extras } from './extras';
+import { SPLENDOUR, type Extras } from './extras';
 import { golden } from './hours';
 import { DECAL, shared } from './materials';
 import { NOISE, climate } from './season';
@@ -65,6 +65,8 @@ export interface Studio {
   /** Which city, the second of the run, and the part of the day that is over. */
   moment: { seed: number; time: number; phase: number };
   extras: Extras;
+  /** Seconds that say how fast the device is, see Pace in extras.ts. */
+  strain: number;
 }
 
 /** Side of a face of the sky, and of the picture of the lamps. */
@@ -799,7 +801,7 @@ export class Lustre {
   draw(dt: number, dist: number, reach: number): boolean {
     const { renderer, scene, camera, extras } = this.s;
     const night = shared.uNight.value;
-    this.budget.sample(beyond(dt, extras.pictures));
+    this.budget.sample(this.s.strain);
     this.fit();
     const { seed, time } = this.s.moment;
     // In a cold of 1 it never rains.

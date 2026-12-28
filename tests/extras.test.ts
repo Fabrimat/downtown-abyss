@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { Budget } from '../src/render/budget';
-import { beyond, Pace } from '../src/render/extras';
+import { LIMITS, Pace } from '../src/render/extras';
 import { Governor } from '../src/render/quality';
 
 /** Times at which a screen shows pictures, a little uneven, and which of them are drawn. */
@@ -52,27 +52,47 @@ describe('a limit for pictures', () => {
     expect(n).toBeLessThanOrEqual(31);
   });
 
-  test('is not taken for a slow device', () => {
-    const governor = new Governor(2);
+  /** A device that needs `work` milliseconds for a picture, on a screen with so many in a second. What do its judges say after a minute? */
+  function judged(hertz: number, most: number, work: number): { level: number; least: number } {
+    const pace = new Pace();
+    const governor = new Governor(2, 2);
     const budget = new Budget();
-    for (let k = 0; k < 3000; k++) {
-      expect(governor.level).toBeGreaterThanOrEqual(2);
-      governor.sample(beyond(1 / 30, 30));
-      budget.sample(beyond(1 / 30, 30));
+    const step = 1000 / hertz;
+    let least = 1;
+    let last = 0;
+    for (let k = 0; k * step < 60000; ) {
+      const now = 5000 + k * step + ((k * 7) % 5) * 0.3;
+      let busy = 0;
+      if (pace.due(now, most)) {
+        const strain = pace.strain(last === 0 ? 1 / 60 : (now - last) / 1000, most);
+        last = now;
+        governor.sample(strain);
+        budget.sample(Math.min(strain, 0.05));
+        least = Math.min(least, budget.share);
+        busy = work;
+      }
+      // The screen asks again when the picture is done, but only at its own beat.
+      k += Math.max(1, Math.ceil(busy / step));
     }
-    expect(budget.share).toBe(1);
+    return { level: governor.level, least };
+  }
+
+  test('is not taken for a slow device, on any screen', () => {
+    for (const hertz of [60, 75, 90, 120, 144]) for (const most of LIMITS) expect(judged(hertz, most, 5), `${most} on ${hertz}`).toEqual({ level: 2, least: 1 });
+  });
+
+  test('a device that has time enough for the limit keeps its level', () => {
+    for (const hertz of [60, 75, 90, 120, 144]) expect(judged(hertz, 30, 24), String(hertz)).toEqual({ level: 2, least: 1 });
+    expect(judged(60, 0, 24).level).toBeLessThan(2);
   });
 
   test('a device that does not even reach the limit is still helped', () => {
-    const governor = new Governor(2);
-    const budget = new Budget();
-    let least = 1;
-    for (let k = 0; k < 200; k++) {
-      governor.sample(beyond(1 / 15, 30));
-      budget.sample(beyond(1 / 15, 30));
-      least = Math.min(least, budget.share);
+    for (const hertz of [60, 75, 90, 120, 144]) {
+      for (const most of [40, 30]) {
+        const { level, least } = judged(hertz, most, 62);
+        expect(level, `${most} on ${hertz}`).toBeLessThan(2);
+        expect(least, `${most} on ${hertz}`).toBeLessThan(1);
+      }
     }
-    expect(governor.level).toBeLessThan(2);
-    expect(least).toBeLessThan(1);
   });
 });

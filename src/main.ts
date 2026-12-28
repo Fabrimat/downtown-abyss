@@ -12,7 +12,7 @@ import { Installer, persist } from './offline';
 import type { Meter } from './meter';
 import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
-import { beyond, EXTRAS, Pace, type Extras } from './render/extras';
+import { EXTRAS, Pace, type Extras } from './render/extras';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
@@ -1089,6 +1089,7 @@ async function boot(): Promise<void> {
     if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
+    const strain = pace.strain(real, extras.pictures);
     const t0 = performance.now();
     let dt = clamp(real, 0.001, 0.05);
     if (tools) dt = tools.run(dt, step);
@@ -1097,6 +1098,7 @@ async function boot(): Promise<void> {
     if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     if (metered) meter?.begin();
+    view.strain = mode === 'paused' ? 0 : Math.min(strain, 0.05);
     view.render(game, mode === 'paused' ? 0 : dt);
     if (metered) meter?.end();
     if (frames === 60) log.worked();
@@ -1119,7 +1121,7 @@ async function boot(): Promise<void> {
     cpu += (spent - cpu) * 0.05;
     worst = Math.max(worst * 0.995, spent);
     frames++;
-    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(beyond(real, extras.pictures))) {
+    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(strain)) {
       view.applyQuality(level());
       game.density = level().density;
       game.crowd = level().crowd;
@@ -1182,6 +1184,7 @@ async function boot(): Promise<void> {
         /** Runs the simulation ahead without drawing every step. */
         advance: (seconds: number, dt = 1 / 30, draw = true) => {
           for (let t = 0; t < seconds && mode === 'play'; t += dt) step(dt);
+          view.strain = 0;
           if (draw) view.render(game, dt);
         },
         stats: () => ({

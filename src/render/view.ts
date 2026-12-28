@@ -159,6 +159,8 @@ export class View {
   charmsOn = false;
   /** Extra camera distance for the title screen. */
   orbit = 0;
+  /** Seconds that the last picture took as far as the device is to blame, see Pace in extras.ts. 0 says nothing about it. */
+  strain = 0;
   /** Asked once the camera is in its place, to put it somewhere else. What is loaded still follows from its own place. */
   eye: ((game: Game) => void) | null = null;
 

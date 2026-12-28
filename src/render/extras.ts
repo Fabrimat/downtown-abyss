@@ -44,23 +44,39 @@ export const EXTRAS: Readonly<Extras> = { corners: true, glow: true, mirror: tru
 /** The limits that make sense: whole parts of what screens show. */
 export const LIMITS = [0, 60, 40, 30] as const;
 
+/** Milliseconds by which a screen may be off. */
+const EARLY = 2.5;
+
 /** Leaves out pictures of the screen, so that no more than `most` are drawn in a second. */
 export class Pace {
   private next = 0;
+  /** When it was asked before, and the longest wait between two times since the last picture. */
+  private seen = 0;
+  private long = 0;
+  /** The same for the picture that is due now. */
+  private took = 0;
 
   /** Is it time for a picture? `now` in milliseconds, asked once for every picture of the screen. */
   due(now: number, most: number): boolean {
-    if (most <= 0) return true;
+    this.long = Math.max(this.long, now - this.seen);
+    this.seen = now;
     const beat = 1000 / most;
     // Screens are not exact to the millisecond. A little early is better than one picture of the screen late.
-    if (now < this.next - 2.5 && this.next - now <= beat) return false;
+    if (most > 0 && now < this.next - EARLY && this.next - now <= beat) return false;
     // After a stop it does not hurry to catch up.
-    this.next = Math.abs(now - this.next) > beat ? now + beat : this.next + beat;
+    if (most > 0) this.next = Math.abs(now - this.next) > beat ? now + beat : this.next + beat;
+    this.took = this.long;
+    this.long = 0;
     return true;
   }
-}
 
-/** Seconds that a picture took longer than the limit asks for. Whoever judges the device must not take the limit for slowness. */
-export function beyond(dt: number, most: number): number {
-  return most <= 0 ? dt : Math.max(0, dt - Math.max(0, 1 / most - 1 / 60));
+  /**
+   * Seconds for whoever judges how fast the device is, instead of the `dt` between two pictures. The pictures that
+   * were left out say nothing about it, but the screen waits while one is made: only if it waited for longer than
+   * the limit asks for, the device is slow.
+   */
+  strain(dt: number, most: number): number {
+    if (most <= 0) return dt;
+    return this.took <= 1000 / most + EARLY ? Math.min(dt, 1 / 60) : this.took / 1000;
+  }
 }
