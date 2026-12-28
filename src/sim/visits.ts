@@ -16,7 +16,7 @@ import { KINDS, places, type Need, type Stand, type Yard } from './plan/stands';
 import { laneAt, ride } from './plan/streets';
 import { saddled } from './saddles';
 import type { Car, Guest, TrafficEnv } from './traffic';
-import { LEAD, Pilot, Traveller, gateOf, reach, type Gate, type Way } from './ways';
+import { Pilot, Traveller, gateOf, reach, type Gate, type Way } from './ways';
 import type { Pose } from './steering';
 import type { World } from './world';
 
@@ -55,6 +55,8 @@ const SEEN = 3.2;
 const SPARE = 4;
 /** The same for somebody who stands and waits. */
 const HELD = 0.5;
+/** Below this speed those on the road are a queue. */
+const CREEP = 5;
 /** Seconds between two looks for a way out, and how many there are before the car simply stays. */
 const AGAIN = 4;
 const LOOKS = 20;
@@ -98,6 +100,9 @@ export class Visit {
   looks = 0;
   /** Seconds at the edge of the road or of the pavement. */
   waits = 0;
+  /** A queue stands right across the way out, and the seconds in which there was room and somebody could have let it in. */
+  shut = false;
+  lent = 0;
   /** It has got the gap it was waiting for. */
   off = false;
   /** Something has pushed it off its way. */
@@ -132,8 +137,8 @@ export class Visit {
     this.pilot = new Pilot(yard, { body, wide, long }, blocked);
     this.gateIn = gateOf(into);
     this.gateOut = gateOf(out);
-    // Where it is back in its lane, with its whole length.
-    this.end = Math.max(6, 1 / body.curve + LEAD + body.rear + 0.25) + long / 2;
+    // Where it is back in its lane, with its whole length. Two wheels need less than four, and a lorry all of it.
+    this.end = (long > USUAL + 0.2 ? Pilot.behind(body) + 0.25 : Math.min(6, Pilot.behind(body))) + long / 2;
     this.edge = out.line.half - reach(out, { body, wide, long });
   }
 
@@ -295,7 +300,12 @@ export class Visits {
       if (against && !this.sweeps(v, c)) continue;
       // It needs the lane of those who come the other way until it is back in its own. The others only stop when somebody came along
       // while it was already on its way out, or when it has waited for long enough.
-      if (v.off ? !against && v.car.lost < 1 :v.waits < ASKS || (v.waits - ASKS) % ROUND > LETS) continue;
+      if (v.off) {
+        if (!against && v.car.lost < 1) continue;
+      } else if (v.shut) {
+        // In front of a queue that stands there anyway nobody loses anything by keeping the way out clear. The other side need not wait for that.
+        if (against) continue;
+      } else if (v.waits < ASKS || v.lent % ROUND > LETS) continue;
       const left = (c.dir > 0 ? v.out.s : c.line.length - v.out.s) - (against ? v.end + 1 : HOLDS) - front;
       // Whoever is past that place, or cannot stop any more, drives on.
       if (left > (c.v * c.v) / 14 - 0.5) gap = Math.min(gap, Math.max(0, left));
@@ -346,8 +356,8 @@ export class Visits {
     v.phase = phase;
     v.road.start(v.way!);
     ({ x: v.road.x, z: v.road.z, fx: v.road.fx, fz: v.road.fz } = at);
-    v.waits = 0;
-    v.off = v.astray = false;
+    v.waits = v.lent = 0;
+    v.off = v.astray = v.shut = false;
   }
 
   /** In the yard: how fast it may go now. 0 while it stands or waits. */
@@ -384,6 +394,8 @@ export class Visits {
       const by = v.way!.brink - road.gone;
       if (by < 0.6) {
         v.waits += dt;
+        v.shut = this.shut(v);
+        if (!v.shut && v.waits > ASKS) v.lent += dt;
         v.off = this.gap(v) && this.cyclists(v, v.gateOut) && (v.waits > PUSHY || v.afraid || this.pavement(v, v.gateOut));
       }
       if (!v.off) cap = by < 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * 2 * by));
@@ -507,7 +519,10 @@ export class Visits {
     return true;
   }
 
-  /** Does nobody on a bicycle come past a way in, between the lane of the cars and the kerb? They go first, however long that takes. */
+  /**
+   * Does nobody on a bicycle come past a way in, between the lane of the cars and the kerb? They go first, however long that takes.
+   * Whoever stands there, in a queue at a red light, is only in the way when the car would touch them.
+   */
   private cyclists({ car: c }: Visit, g: Gate): boolean {
     const by = c.wide / 2 + BESIDE + BICYCLE;
     const until = CYCLING[1] + Math.max(0, c.len - USUAL) / TURNING;
@@ -519,6 +534,10 @@ export class Visits {
       if (v < -g.lane || v > g.walk) continue;
       const u = dx * g.ux + dz * g.uz;
       const pace = o.vx * g.ux + o.vz * g.uz;
+      if (Math.abs(pace) < 0.2) {
+        if (Math.abs(u) < c.wide / 2 + BICYCLE) return false;
+        continue;
+      }
       const [p, q] = [u + pace * CYCLING[0], u + pace * until];
       if (Math.min(u, p, q) < by && Math.max(p, q) > -by && (Math.abs(u) < by || u * pace < 0)) return false;
     }
@@ -529,6 +548,18 @@ export class Visits {
   private sweeps(v: Visit, o: Car): boolean {
     const at = laneAt(o.line, o.lane) * (o.dir === v.out.side ? 1 : -1);
     return at + HALF > v.edge;
+  }
+
+  /** Is there a queue on the road where this one wants to come out, whether it stands or creeps, past the place where others stop for it? */
+  private shut(v: Visit): boolean {
+    const { line, side, s: by } = v.out;
+    const at = side > 0 ? by : line.length - by;
+    const to = at + v.end + 1;
+    for (const o of this.cars) {
+      if (!o.active || o === v.car || o.line !== line || o.dir !== side || o.turn >= 0 || o.lane !== line.lanes - 1 || o.v > CREEP) continue;
+      if (o.s - o.len / 2 < to && o.s + o.len / 2 > at - HOLDS + 0.5) return true;
+    }
+    return false;
   }
 
   /** Is there room on the road for somebody who comes out here? */
