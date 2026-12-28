@@ -107,6 +107,8 @@ export class Cycle implements Guest {
   barred = false;
   /** The car whose turn it is, for which it holds back. */
   host: Car | null = null;
+  /** Metres from the middle of the next road at which it comes out. */
+  land = 0;
   /** How often it has chosen another way because of that. */
   turns = 0;
   /** Seconds that it has held back for cars whose turn it was. */
@@ -310,7 +312,7 @@ export class Cycles {
       c.next = a.line;
       c.nextDir = a.start ? 1 : -1;
       this.trace(c);
-      if (!this.blocked(c)) {
+      if (!this.blocked(c) && !this.stopped(c)) {
         c.barred = false;
         return;
       }
@@ -318,6 +320,13 @@ export class Cycles {
     c.next = next;
     c.nextDir = nextDir;
     this.trace(c);
+  }
+
+  /** Does something stand right behind the junction? Whoever has found no other road twice goes to what lies there, and pulls it away. */
+  private stopped(c: Cycle): boolean {
+    const b = this.probe;
+    this.pose(c, c.line.length - this.traffic.clear(c.line, c.dir, true) - c.s + c.turnLen + 1, b);
+    return this.near.some((o) => depth(b, o) > 0 && !(c.turns >= 2 && this.traffic.lies(o)));
   }
 
   /** Does a wreck, a fallen bicycle or a car that waits stand on its way through the junction? */
@@ -340,7 +349,9 @@ export class Cycles {
   private trace(c: Cycle): void {
     const next = c.next!;
     const [ax, az, adx, adz] = ride(c.line, c.dir, c.line.length - this.traffic.clear(c.line, c.dir, true), c.off);
-    const [bx, bz, bdx, bdz] = ride(next, c.nextDir, this.traffic.clear(next, c.nextDir, false), Cycles.side(next));
+    // Where the road only goes on, whoever rides further out than usual stays there: there is no room to change sides.
+    c.land = Cycles.side(next) + (this.world.cutter.junction(c.ahead).through ? c.off - Cycles.side(c.line) : 0);
+    const [bx, bz, bdx, bdz] = ride(next, c.nextDir, this.traffic.clear(next, c.nextDir, false), c.land);
     const back = next === c.line && c.nextDir !== c.dir;
     const pull = back ? Math.max(3, Math.hypot(bx - ax, bz - az)) : Math.hypot(bx - ax, bz - az) * 0.4;
     const p = c.path;
@@ -366,7 +377,7 @@ export class Cycles {
       t = c.s + by - enter;
     }
     const next = c.next!;
-    if (t >= c.turnLen) return void glide(next, c.nextDir, this.traffic.clear(next, c.nextDir, false) + t - c.turnLen, Cycles.side(next), b, ROUND);
+    if (t >= c.turnLen) return void glide(next, c.nextDir, this.traffic.clear(next, c.nextDir, false) + t - c.turnLen, c.land, b, ROUND);
     trail(c.path, t / c.turnLen, b);
   }
 
@@ -387,9 +398,10 @@ export class Cycles {
       return false;
     }
     // Not when it would have to stop in the middle, because something stands behind the junction.
-    const b = this.probe;
-    this.pose(c, c.line.length - this.traffic.clear(c.line, c.dir, true) - c.s + c.turnLen + 1, b);
-    if (this.near.some((o) => depth(b, o) > 0)) return false;
+    if (this.stopped(c)) {
+      c.barred = true;
+      return false;
+    }
     // Nor when a wreck, a fallen bicycle or the tail of a queue is in the way. Whoever finds no other road goes and pulls at it.
     if (c.turns < 2 && this.blocked(c)) {
       c.barred = true;
@@ -397,7 +409,7 @@ export class Cycles {
     }
     c.ready = true;
     // For a siren always, but not for one car after the other.
-    c.host = this.owes(c, c.lent >= PATIENCE || c.waited > LONG);
+    c.host = this.owes(c, c.lent >= PATIENCE);
     if (c.host) {
       c.lent += dt;
       return false;
@@ -433,11 +445,16 @@ export class Cycles {
     return false;
   }
 
+  /** Is it the turn of a car at the line, and not of this cyclist? Of those who have waited very long the one who has waited longest goes first, whoever has made room `enough` before. */
+  private static yields(c: Cycle, o: Car, enough: boolean): boolean {
+    return Math.max(c.waited, o.queued) > LONG ? o.queued > c.waited : o.due > 0 && !enough;
+  }
+
   /** Does a siren come, or is it (unless `siren`) the turn of a car at the line that has let them go first? It would stand there as long as they keep coming. */
   private owes(c: Cycle, siren: boolean): Car | null {
     const b = this.probe;
     for (const o of this.traffic.cars) {
-      if (!o.active || o.ahead !== c.ahead || o.turn >= 0 || o.over || (siren || o.due <= 0 || !o.wants) && !(o.rushing && o.line.length - o.s < NEARBY && !(o.line === c.line && o.dir === c.dir))) continue;
+      if (!o.active || o.ahead !== c.ahead || o.turn >= 0 || o.over || !(o.wants && Cycles.yields(c, o, siren)) && !(o.rushing && o.line.length - o.s < NEARBY && !(o.line === c.line && o.dir === c.dir))) continue;
       // Beside it, where it wants to turn off: it cannot go before this one is gone.
       if (o.line === c.line && o.dir === c.dir && this.traffic.leads(o, c.box)) continue;
       b.hw = c.box.hw + APART;
@@ -472,7 +489,7 @@ export class Cycles {
         // Next to it, and about to go straight on. Or it has stood there for much longer.
         const beside = o.line === c.line && o.dir === c.dir && o.pass && c.due <= 0 && left < BESIDE;
         // Only at the line, when nothing else keeps it there, and not all the time: whoever is in the junction may be waiting for this car.
-        const first = !c.rushing && (c.due <= 0 || o.waited > LONG) && o.ready && left < AT_LINE && o.waited % (PATIENCE * 5) > PATIENCE;
+        const first = !c.rushing && !Cycles.yields(o, c, false) && o.ready && left < AT_LINE && o.waited % (PATIENCE * 5) > PATIENCE;
         // It stands where this car would have to drive.
         if (!c.rushing && o.line === c.line && o.dir === c.dir && left < AT_LINE && this.traffic.leads(c, o.box)) return true;
         if (!beside && !first) continue;
@@ -636,7 +653,7 @@ export class Cycles {
       c.before = c.line;
       c.line = c.next!;
       c.dir = c.nextDir;
-      c.off = Cycles.side(c.line);
+      c.off = c.land;
       c.s = traffic.clear(c.line, c.dir, false) + rest;
       c.next = null;
       c.turn = -1;
