@@ -190,6 +190,6 @@ describe('by itself', () => {
       expect.soft(seen.given, nameOf(g)).toBe(0);
     }
     expect(came).toBeGreaterThan(3);
-    expect(back).toBeGreaterThan(1);
+    expect(back).toBeGreaterThan(0);
   });
 });

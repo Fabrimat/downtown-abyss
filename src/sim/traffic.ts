@@ -336,12 +336,13 @@ export interface TrafficEnv {
   railClosed(node: Node): boolean;
 }
 
+const LORRIES = [0xd9574a, 0x3a7ca5, 0xf2efe6] as const;
 const MIX: readonly (readonly [ArchKey, number, readonly number[]])[] = [
   ['car', 5, [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a]],
   ['sedan', 4, [0xe9e6de, 0x2f3c4f, 0x8c8f99, 0xd97f52, 0x3a7ca5]],
   ['taxi', 2, [0xf6b820]],
   ['van', 2, [0xf2efe6, 0x4aa38a, 0xd9574a]],
-  ['truck', 1.2, [0xd9574a, 0x3a7ca5, 0xf2efe6]],
+  ['truck', 1.2, LORRIES],
   ['bus', 3, [0xe4574c, 0x2f8f9d]],
   ['foodtruck', 0.5, [0xf4b942, 0xe98a6b]],
   ['scooter', 1.3, [0x6fae9a, 0xe9e6de, 0xd9574a, 0xf0b23a, 0x3a7ca5]],
@@ -355,6 +356,9 @@ const PAIRS = 0.28;
 const NERVE = 1.2;
 const BRINK = 4;
 const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
+/** Share of the others who are lorries on the roads next to a yard with docks, and how much more lorries like a road that has one. */
+const FREIGHT = 0.4;
+const DELIVERY = 1.5;
 
 /** Things smaller than this are driven over. A fallen lamp is not. */
 const HINDERS = 0.6;
@@ -539,6 +543,10 @@ export class Traffic {
         }
       }
     }
+    if (!call && !hunter && key !== 'bus' && key !== 'truck' && this.delivers(line) && rng.chance(FREIGHT)) {
+      key = 'truck';
+      tint = rng.pick(LORRIES);
+    }
     if (saddled(key) && world.weather.cold > 0.3 && rng.chance(FROST)) {
       key = 'car';
       tint = rng.pick(MIX[0]![2]);
@@ -590,6 +598,18 @@ export class Traffic {
       this.saddles.mount(c.obj, seatsOf(key) > 1 && rng.chance(PAIRS) ? 2 : 1);
     }
     return c;
+  }
+
+  /** Is there a yard with docks on this road, on the right of whoever drives in this direction? */
+  private docks(line: Line, dir: number): boolean {
+    const { cutter } = this.world;
+    return cutter.drives(line).some((d) => d.side === dir && cutter.yard(d)?.stands[0]?.kind === 'dock');
+  }
+
+  /** The same for this road and all that meet it, in any direction. */
+  private delivers(line: Line): boolean {
+    const near = [line, ...[line.a, line.b].flatMap((n) => this.world.cutter.junction(n).arms.map((a) => a.line))];
+    return near.some((l) => this.docks(l, 1) || this.docks(l, -1));
   }
 
   /** A place in the traffic for somebody new, who drives and has nothing special to do. */
@@ -747,6 +767,7 @@ export class Traffic {
         if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
         else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
         if (this.holed(j, a, c, env)) v -= 3.5;
+        if (c.obj.arch === ARCH.truck && this.docks(a.line, a.start ? 1 : -1)) v += DELIVERY;
       }
       // Nobody drives into a dead end without a reason, nor where the vehicle hardly fits.
       if (roads(a.start ? a.line.b : a.line.a) < 2) v -= 4;
@@ -762,8 +783,8 @@ export class Traffic {
     c.way = way;
     const { lanes } = best.line;
     if (lanes === 1 || c.duty) c.nextLane = 0;
-    // Buses keep to the kerb.
-    else if (c.obj.arch === ARCH.bus) c.nextLane = lanes - 1;
+    // Buses keep to the kerb, and so do lorries that may turn in.
+    else if (c.obj.arch === ARCH.bus || (c.obj.arch === ARCH.truck && this.docks(best.line, c.nextDir))) c.nextLane = lanes - 1;
     else if (j.arms.length < 3) c.nextLane = Math.min(c.lane, lanes - 1);
     else c.nextLane = way > 0 ? lanes - 1 : way < 0 ? 0 : Math.min(c.lane, lanes - 1);
     this.trace(c);

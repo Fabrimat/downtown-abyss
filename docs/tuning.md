@@ -140,6 +140,7 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
 | How many of those who come past turn in at a parking space, a pump or a dock, how long they stay, and how long a vehicle may be | `KINDS` in `plan/stands.ts` |
 | What share of the traffic may stand in yards | `PART` in `visits.ts` |
+| How many lorries drive near a harbour, and how much they like a road with docks | `FREIGHT`, `DELIVERY` in `traffic.ts` |
 | Room for lorries at a dock | `DOCKS`, `FRONT`, `REAR`, `BEFORE`, `BEYOND` in `plan/gates.ts` |
 | How long drivers wait before a way in, and for a gap on the way out until others let them in | `PATIENT`, `ASKS`, `LETS` in `visits.ts` |
 | How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |
