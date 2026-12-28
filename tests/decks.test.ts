@@ -1,51 +1,66 @@
 /** Shadows lie on quays and bridges, not on the bed of the water below them. */
-import type { Mesh } from 'three';
 import { expect, test } from 'vitest';
 import { DECK } from '../src/render/materials';
 import { CityStage } from '../src/render/stage';
-import { AFLOAT } from '../src/sim/archetypes';
+import { AFLOAT, ARCH } from '../src/sim/archetypes';
 import { Game } from '../src/sim/game';
 import type { Obj } from '../src/sim/world';
 
 /** Shadow slots of large things on uneven land begin here, see stage.ts. */
 const BENT = 65536;
 
-test('whatever stands on a quay is known to stand there, and nothing else is', () => {
+function city(x: number, z: number) {
   const stage = new CityStage();
-  const game = new Game({ seed: 7, stage, x: -1127, z: -469, mass: 2500 });
+  const game = new Game({ seed: 7, stage, x, z, mass: 2500 });
   game.prepare();
   const { land } = game.world;
   const deckOf = (o: Obj): number => {
     const { mesh } = o.shadowSlot >= BENT ? stage.bent : stage.decals;
-    return (mesh as Mesh).geometry.getAttribute('aTint').getZ(o.shadowSlot % BENT);
+    return mesh.geometry.getAttribute('aTint').getZ(o.shadowSlot % BENT);
   };
-  let on = 0;
-  let edges = 0;
-  let ships = 0;
-  for (const p of stage.pools) {
-    for (const o of p.objs) {
-      if (o.shadowSlot < 0) continue;
-      const deck = deckOf(o);
-      if (AFLOAT.has(p.arch.key)) {
-        ships++;
-        expect(deck, p.arch.key).toBe(DECK.none);
-      } else if (p.arch.key !== 'lamp' && land.ground(o.x, o.z) < 0 && land.surface(o.x, o.z) === 0) {
-        // The light of a lamp lies beside it.
-        on++;
-        expect(deck, `${p.arch.key} ${o.x} ${o.z}`).not.toBe(DECK.none);
-      }
-      // Nothing that looks for an edge is far away from one.
-      if (deck === DECK.edge) {
-        edges++;
-        expect(land.offshore(o.x, o.z), p.arch.key).toBeLessThan(11 + Math.hypot(p.arch.w * o.sx, p.arch.d * o.sz) / 2);
-      }
+  const onDeck = (px: number, pz: number): boolean => land.ground(px, pz) < 0 && land.surface(px, pz) === 0;
+  const things = stage.pools.flatMap((p) => p.objs).filter((o) => o.shadowSlot >= 0);
+  return { game, land, deckOf, onDeck, things };
+}
+
+test('at the harbour, only cranes and other buildings look for the edge of the quay', () => {
+  const { land, deckOf, onDeck, things } = city(-1127, -469);
+  const seen = { on: 0, edge: 0, ships: 0 };
+  for (const o of things) {
+    const { key, cat } = o.arch;
+    const deck = deckOf(o);
+    if (AFLOAT.has(key)) {
+      seen.ships++;
+      expect(deck, key).toBe(DECK.none);
+    } else if (cat === 'buildings') {
+      if (deck === DECK.none) continue;
+      seen.edge++;
+      expect(deck, key).toBe(DECK.edge);
+      expect(land.offshore(o.x, o.z), key).toBeLessThan(11 + Math.hypot(o.arch.w * o.sx, o.arch.d * o.sz) / 2);
+    } else if (onDeck(o.x, o.z)) {
+      seen.on++;
+      expect(deck, key).toBe(DECK.whole);
     }
   }
+  for (const n of Object.values(seen)) expect(n).toBeGreaterThan(0);
   // This one stands on the land and reaches over the quay.
-  const crane = stage.pools.find((p) => p.arch.key === 'gantry')!.objs.find((o) => Math.hypot(o.x + 1136, o.z + 475) < 3)!;
+  const crane = things.find((o) => o.arch.key === 'gantry' && Math.hypot(o.x + 1136, o.z + 475) < 3)!;
   expect(land.ground(crane.x, crane.z)).toBeGreaterThanOrEqual(0);
   expect(deckOf(crane)).toBe(DECK.edge);
-  expect(on).toBeGreaterThan(5);
-  expect(edges).toBeGreaterThan(0);
-  expect(ships).toBeGreaterThan(0);
+});
+
+test('in the middle of a bridge, light and shadows are whole, however deep the water is', () => {
+  const { game, land, deckOf, onDeck, things } = city(3311, -445);
+  const deep = things.filter((o) => land.ground(o.x, o.z) < -3 && onDeck(o.x, o.z) && !AFLOAT.has(o.arch.key));
+  expect(deep.filter((o) => o.arch.key === 'lamp').length).toBeGreaterThan(0);
+  for (const o of deep) expect(deckOf(o), o.arch.key).toBe(DECK.whole);
+  // Long and heavy, but no building.
+  const { x, z } = deep[0]!;
+  for (const arch of [ARCH.carriage, ARCH.bus]) {
+    const o = game.world.spawn(arch, x, z, 0.4, 1, 1, 1, 0, deep[0]!.state);
+    expect(o.shadowSlot, arch.key).toBeGreaterThanOrEqual(BENT);
+    expect(deckOf(o), arch.key).toBe(DECK.whole);
+  }
+  // Whatever is on dry land knows nothing of a deck.
+  for (const o of things) if (Math.max(o.arch.w * o.sx, o.arch.d * o.sz) < 2 && land.ground(o.x, o.z) > 0) expect(deckOf(o), o.arch.key).toBe(DECK.none);
 });

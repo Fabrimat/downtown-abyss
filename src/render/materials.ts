@@ -777,8 +777,8 @@ vec3 glowOut = vec3(0.);
  */
 export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12 } as const;
 
-/** Third colour of the shadow of a thing: what it stands on. Something wide on a quay may reach over its edge. */
-export const DECK = { none: 0, edge: 1, wide: 2 } as const;
+/** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
+export const DECK = { none: 0, edge: 1, whole: 2 } as const;
 
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({

@@ -666,9 +666,18 @@ export class CityStage implements Stage {
     if (AFLOAT.has(o.arch.key)) return DECK.none;
     const { land } = this;
     const on = (px: number, pz: number): boolean => land.ground(px, pz) < 0 && land.surface(px, pz) === 0;
-    // Vehicles cross bridges, where no edge has to be found.
-    if (o.arch.cat === 'vehicles' || Math.max(hw, hd) < 2) return on(x, z) ? DECK.wide : DECK.none;
-    // A crane stands on the land and reaches out over the water, with the quay in between.
+    if (o.arch.cat !== 'buildings') {
+      // Also on a bridge, where no edge has to be found. A lamp stands beside its light.
+      if (on(o.x, o.z)) return DECK.whole;
+      if (o.arch.key === 'lamp' || Math.max(hw, hd) < 2) return DECK.none;
+      for (let k = 0; k < 4; k++) {
+        const a = k & 1 ? hw : -hw;
+        const b = k & 2 ? hd : -hd;
+        if (on(x + a * cos + b * sin, z - a * sin + b * cos)) return DECK.whole;
+      }
+      return DECK.none;
+    }
+    // A crane stands on the land and reaches out over the water, with the quay in between. There are none on bridges.
     const [across, along] = [Math.ceil(hw / 2.5), Math.ceil(hd / 2.5)];
     for (let i = -across; i <= across; i++) {
       for (let j = -along; j <= along; j++) {
