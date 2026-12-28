@@ -5,7 +5,7 @@
 import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
-import { paint, parked, type Kind, type PARKED } from '../fleet';
+import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
 import { civic, isCivic } from './civic';
 import { layDam } from './damyard';
@@ -330,41 +330,6 @@ function touch(a: Box, x: number, z: number, ux: number, uz: number, hw: number,
   return Math.abs(-dx * uz + dz * ux) <= hd + a.hw * s + a.hd * c;
 }
 
-/** Leaves vehicles along the kerbs of a block, up to `n` of them. Where there is no room for one, there is none. */
-function kerbside(l: Lot, n: number, pick: () => [Kind, number]): void {
-  const { rng } = l;
-  let left = n;
-  l.front((place) => {
-    if (left > 0 && rng.chance(0.3)) {
-      const [key, tint] = pick();
-      const a = ARCH[key];
-      const [x, z, fx, fz] = place(a.d / 2, 0.2 + a.w / 2);
-      if (l.place(key, x, z, fz, -fx, tint)) left--;
-    }
-    return 11;
-  });
-}
-
-const stands = (l: Lot, where: keyof typeof PARKED): [Kind, number] => parked(l.rng, where);
-
-/** Three places for electric cars side by side, each with a charging point. */
-function charging(l: Lot): void {
-  const { rng } = l;
-  let at = rng.range(4, 60);
-  l.front((place, left) => {
-    at -= 4;
-    if (at > 0 || left < 14) return 4;
-    at = Infinity;
-    for (let k = 0; k < 3; k++) {
-      const [x, z, fx, fz] = place(2 + k * 3, 2.6);
-      if (rng.chance(0.7)) l.place('electric', x, z, fx, fz, paint(rng, 'electric'), 1, 1, 1, 0.1);
-      const [a, b] = place(3.5 + k * 3, 4.4);
-      l.place('charger', a, b, fx, fz, 0xf4f6f4, 1, 1, 1, 0.05);
-    }
-    return 14;
-  });
-}
-
 /** A row of buildings along all streets. */
 function row(l: Lot, pick: (line: Line) => [ArchKey, number, number, number, number], set: () => number, gap: () => number): void {
   l.front((place, left, line, ahead, from) => {
@@ -450,16 +415,11 @@ function oldtown(l: Lot): void {
     l.scatter('table', 8, [0xd9574a, 0xf4d9a0]);
     l.scatter('bench', 4, WHITE);
     l.scatter('crate', 6, WHITE, 0.7, 1);
-    // Those who came to see it, and those who sell there.
-    if (rng.chance(0.6)) kerbside(l, 1, () => ['coach', paint(rng, 'coach')]);
-    kerbside(l, 4, () => stands(l, 'town'));
     l.scatter('tree', 6, LEAVES_OLD, 0.9, 1.1);
     l.scatter('person', 12, CLOTHES);
     return;
   }
   if (roll < 0.17 && l.place('church', cx, cz, 0, 1, rng.pick([0xf3e6cf, 0xe6b8a2, 0xc9b28f]), rng.range(0.9, 1.15))) {
-    if (rng.chance(0.4)) kerbside(l, 1, () => ['coach', paint(rng, 'coach')]);
-    kerbside(l, 3, () => stands(l, 'town'));
     l.scatter('bigtree', 9, LEAVES_OLD, 0.7, 1);
     l.scatter('bench', 5, WHITE);
     l.scatter('flowers', 5, [0xf2b8c6, 0xf4d35e]);
@@ -488,7 +448,6 @@ function downtown(l: Lot, grand: number): void {
   if (rng.chance(0.12)) {
     const [cx, cz] = centroid(l.block.pts);
     l.place(rng.chance(0.5) ? 'statue' : 'fountain', cx, cz, 0, 1, 0xffffff);
-    charging(l);
     l.scatter('foodtruck', 3, [0xe4574c, 0xf4b942, 0x3f8f86], 1, 1, 0.6);
     l.scatter('kiosk', 1, [0x3f8f86, 0xd9574a]);
     l.scatter('flowerkiosk', 1, [0x3f8f86, 0x8a5aa8]);
@@ -498,7 +457,6 @@ function downtown(l: Lot, grand: number): void {
     l.scatter('worker', 14, [0x3d4a66, 0x59616e, 0xf2efe6, 0x7a4b52]);
     return;
   }
-  if (rng.chance(0.08)) charging(l);
   row(
     l,
     () => {
@@ -616,7 +574,6 @@ function park(l: Lot): void {
   if (l.block.area > 20000) l.scatter(piece === 'fountain' ? 'gazebo' : 'fountain', 1, WHITE);
   l.scatter('icekiosk', rng.chance(0.5) ? 1 : 0, [0xf2a7b8, 0x8fd0c4, 0xf6d27a]);
   l.scatter('flowerkiosk', rng.chance(0.2) ? 1 : 0, [0x3f8f86, 0x8a5aa8]);
-  if (rng.chance(0.5)) kerbside(l, 2, () => stands(l, 'beach'));
   const n = Math.min(4, l.block.area / 4000);
   l.scatter('swing', Math.round(n), [0xe4574c, 0xf4b942, 0x2f7fa8]);
   l.scatter('trampoline', 1, [0xe4574c, 0x2f7fa8]);
@@ -724,7 +681,6 @@ function beach(l: Lot): void {
     next += rng.range(40, 75);
     return 19;
   });
-  kerbside(l, 7, () => stands(l, 'beach'));
   let k = 0;
   waterside(l, (place) => {
     const [x, z, fx, fz] = place(6, 13);

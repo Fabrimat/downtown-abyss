@@ -201,6 +201,9 @@ export function meant(a: Being, b: Being): boolean {
   if (q === 'person' && (((SEATS.has(k) || k === 'beertable') && (b.act ?? b.folk?.act) === Act.Sit) || k === 'busstop')) return true;
   // Stairs stand on their platform, a gantry reaches over the ship it unloads, and the parts of a railing meet.
   if (both((x) => x === 'platform', (x) => x === 'stairs') || both((x) => x === 'gantry', (x) => x === 'freighter') || (k === 'railing' && l === 'railing')) return true;
+  // A wall is made of pieces that meet in its towers and gates, and a crane holds its load above the house that it builds.
+  const walls = (x: ArchKey): boolean => x === 'townwall' || x === 'walltower' || x === 'towngate';
+  if ((walls(k) && walls(l)) || (k === 'prisonwall' && l === 'prisonwall') || both((x) => x === 'towercrane', (x) => x === 'shellhouse')) return true;
   // Wires hang from their masts, and run together where two lines meet.
   if (both((x) => x === 'tramwire', (x) => x === 'tramwire' || x === 'trammast')) return true;
   // What the water carries: berths, posts and birds.

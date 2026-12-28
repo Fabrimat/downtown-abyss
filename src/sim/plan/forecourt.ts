@@ -27,7 +27,6 @@ const ROOM: Partial<Record<ArchKey, number>> = { tree: 1.6, pine: 1.6, kiosk: 2,
 const LEAVES = [0x8fae4e, 0x7ba05b, 0xa3b45a] as const;
 const CANVAS = [0xd9574a, 0x3a7ca5, 0xf0b23a, 0x4aa38a] as const;
 const CLOTHES = [0xd9574a, 0x3a7ca5, 0xf0b23a, 0x4aa38a, 0xf2efe6, 0x5a4a78] as const;
-const COACHES = [0x2f5f98, 0x9a3048, 0x2f8f78, 0xc8c8d0] as const;
 
 /** `open` tells what a place belongs to if nothing stands within some metres of it. */
 export function forecourt(line: Line, seed: number, open: (x: number, z: number, r: number) => Area | null): Item[] {
@@ -40,17 +39,13 @@ export function forecourt(line: Line, seed: number, open: (x: number, z: number,
     if (!area || area === 'fields') return;
     const town = TOWN.has(area);
     const pick = roll >>> 8;
-    // A coach needs the places on both sides of its own, so these stay empty.
-    const coach = (k: number): boolean => hash(seed, line.id % 4294967296, k, 734) % 5 === 0 && k % 2 === 0;
-    if (town && front && (coach(n - 1) || coach(n + 1))) return;
-    const long = town && front && coach(n) && open(x, z, 5.2) !== null;
-    const key = !town ? GREEN[pick % GREEN.length]! : front ? (long ? 'coach' : 'taxi') : SQUARE[pick % SQUARE.length]!;
+    const key = !town ? GREEN[pick % GREEN.length]! : front ? 'taxi' : SQUARE[pick % SQUARE.length]!;
     if (!open(x, z, ROOM[key] ?? 0.7)) return;
     const turn = roll >>> 16;
-    const tint = key === 'tree' || key === 'bush' || key === 'pine' ? LEAVES[turn % 3]! : key === 'stall' || key === 'kiosk' || key === 'icekiosk' || key === 'flowerkiosk' ? CANVAS[turn % 4]! : key === 'person' || key === 'worker' ? CLOTHES[turn % 6]! : key === 'taxi' ? 0xf6b820 : key === 'coach' ? COACHES[turn % 4]! : 0xffffff;
+    const tint = key === 'tree' || key === 'bush' || key === 'pine' ? LEAVES[turn % 3]! : key === 'stall' || key === 'kiosk' || key === 'icekiosk' || key === 'flowerkiosk' ? CANVAS[turn % 4]! : key === 'person' || key === 'worker' ? CLOTHES[turn % 6]! : key === 'taxi' ? 0xf6b820 : 0xffffff;
     const scale = key === 'tree' || key === 'pine' ? 0.8 + (turn % 40) / 100 : 1;
     // Taxis stand in a row along the tracks. Everything else looks away from them, and people look anywhere.
-    const yaw = key === 'taxi' || key === 'coach' ? Math.atan2(dx, dz) : key === 'person' || key === 'worker' ? (turn % 628) / 100 : Math.atan2(-dz, dx);
+    const yaw = key === 'taxi' ? Math.atan2(dx, dz) : key === 'person' || key === 'worker' ? (turn % 628) / 100 : Math.atan2(-dz, dx);
     out.push({ arch: ARCH[key], x, z, yaw, sx: scale, sy: scale, sz: scale, tint });
   };
   let n = 0;

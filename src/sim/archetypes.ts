@@ -351,7 +351,7 @@ const rows = {
   bigtent: ['street', 3.7, 2.0, 4.7, { need: 1.5 }],
   grill: ['street', 0.7, 0.95, 0.7],
   // Villages: old walls, mountain, and the one where it is always Christmas
-  timberhouse: ['buildings', 8.0, 9.8, 9.0, S],
+  timberhouse: ['buildings', 8.6, 9.8, 9.0, S],
   townwall: ['street', 8.0, 5.2, 1.6, { solid: true, need: 2.6 }],
   walltower: ['buildings', 5.4, 11.6, 5.4, S],
   towngate: ['buildings', 15.0, 12.6, 4.4, { worth: 1.5 }],
