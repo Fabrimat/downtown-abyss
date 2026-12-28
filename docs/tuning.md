@@ -69,15 +69,15 @@ Measured with automatic players over 900 seconds of a run, city 1 (and 2 where t
 
 | Player | Radius at the start | Ends | Most of the hole that was full |
 | --- | --- | --- | --- |
-| does nothing at all | 0.85 m | filled after 602 and 540 s | all |
-| does nothing at all | 16 m | filled after 542 and 565 s | all |
+| does nothing at all | 0.85 m | filled after 722 and 540 s; in the first city 2 things fell in | all |
+| does nothing at all | 16 m | filled after 542 s in both | all |
 | a push of 1.5 s every 25 s, towards food | 0.85, 4, 16, 30 m | goes on | 19, 9, 5, 4% |
-| the same push in any direction, without looking | 0.85 m | filled after 659 and 818 s, having eaten 2 and 7 things | all |
-| the same push in any direction, without looking | 16 m | goes on | 9 and 37% |
+| the same push in any direction, without looking | 0.85 m | still open, having eaten 6 and 8 things | 70 and 67%, at the end |
+| the same push in any direction, without looking | 16 m | goes on | 9 and 14% |
 | always straight on, never steering | 0.85, 4, 16, 30 m | goes on, or Operation Cork | 3% or less |
-| a quarter of the usual speed | 0.85, 4, 16 m | goes on | 3% or less |
+| a quarter of the usual speed | 0.85, 4, 16, 30 m | goes on | 3% or less |
 
-The blind pushes and the idle players were measured with an earlier curve that made the hole smaller sooner, so they are the hard case.
+The one that pushes without looking at the smallest size is the hard case: it hardly meets anything to eat, and may be filled in when it goes on like that for longer.
 
 A hole that takes no mutation has nothing to answer the rising drain with, so every one it could have had and went without slows its hunger a little: the drain is divided by `1 + 0.05 * without` (`STEADY` in `rules.ts`). A new level fills it up by 12 with or without a mutation. In whole runs with the automatic player this is enough for some cities to get past Operation Cork after 13 to 18 minutes, and for others not. The permit "As built" asks for exactly that; a run without hunger counts for it too.
 
