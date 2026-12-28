@@ -45,7 +45,7 @@ describe.each(SEEDS)('city %i', (seed) => {
     // Not every city has all of them close to the start. The second one has.
     if (!line) return void expect(seed).not.toBe(2);
     const [lx, lz, dx, dz] = along(line.pts, line.length / 2);
-    const game = new Game({ seed, x: lx - dz * (line.half + 9), z: lz + dx * (line.half + 9), mass: massFor(0.85), relaxed: true });
+    const game = new Game({ seed, x: lx - dz * (line.half + 9), z: lz + dx * (line.half + 9), mass: massFor(0.85), mode: 'sated' });
     game.range = 90;
     game.prepare();
     const lanes = lanesOf(line).filter((l) => l.use === 'car' || l.use === 'bus');

@@ -184,7 +184,7 @@ export type Run = 'calm' | 'driving' | 'sirens' | 'chase' | 'blocks';
 
 /** A place well away from any road, not far from where a run would start. */
 function aside(seed: number): [number, number] {
-  const game = new Game({ seed, relaxed: true });
+  const game = new Game({ seed, mode: 'sated' });
   let best = 0;
   let at: [number, number] = [game.hole.x, game.hole.z];
   for (let i = -8; i <= 8; i++) {
@@ -268,7 +268,9 @@ class Blocks {
 export function play(run: Run, seed: number, seconds: number, dt: number, watch: (game: Game) => { look(dt: number): void }[]): void {
   const [x, z] = run === 'calm' ? aside(seed) : [undefined, undefined];
   const r = run === 'calm' ? 0.85 : run === 'sirens' ? 2.4 : 3;
-  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: run === 'calm' || run === 'driving' || run === 'blocks' });
+  const game = new Game({ seed, x, z, mass: massFor(r), mode: run === 'calm' || run === 'driving' || run === 'blocks' ? 'sated' : 'hungry' });
+  // The last operation must not end the run before the time is up.
+  game.crews.air.plugging = false;
   const look = (): void => {
     game.lens.follow(game.hole, dt, seed % 2 ? 390 / 844 : 844 / 390);
     game.range = game.lens.range;

@@ -61,7 +61,7 @@ test.each(SEEDS)('city %i: nobody stays where they are', { timeout: 240_000 }, (
     for (const r of EACH > 1 ? SIZES : [SIZES[k % SIZES.length]!]) {
       const gap = r + 3.2;
       const a = Math.abs(c.x * 7 + c.z * 13) % 6.28;
-      const game = new Game({ seed, x: c.x + Math.cos(a) * gap, z: c.z + Math.sin(a) * gap, mass: massFor(r), relaxed: true });
+      const game = new Game({ seed, x: c.x + Math.cos(a) * gap, z: c.z + Math.sin(a) * gap, mass: massFor(r), mode: 'sated' });
       game.range = 60;
       game.prepare();
       const o = game.world.chunkAt(c.x, c.z)?.objs.find((q) => q && (q.arch.cat === 'people' || q.arch.cat === 'animals') && Math.hypot(q.x - c.x, q.z - c.z) < 0.6);

@@ -122,7 +122,7 @@ describe('what is drawn', () => {
     ['hill town', HILLS],
   ] as const)('stands on the ground, and shaders read the same heights: %s', (name, { x, z }) => {
     const stage = new CityStage();
-    const game = new Game({ seed: 7, stage, x, z, mass: 3000, relaxed: true });
+    const game = new Game({ seed: 7, stage, x, z, mass: 3000, mode: 'sated' });
     game.range = 150;
     game.prepare();
     stage.rebase(Math.round(x / CH) * CH, Math.round(z / CH) * CH);
@@ -231,7 +231,7 @@ describe('gravity', () => {
       [-50, 90],
       [30, -60],
     ] as const) {
-      const game = new Game({ seed: 7, x: MOUNTAIN.x + dx, z: MOUNTAIN.z + dz, mass: 900, relaxed: true });
+      const game = new Game({ seed: 7, x: MOUNTAIN.x + dx, z: MOUNTAIN.z + dz, mass: 900, mode: 'sated' });
       game.range = 90;
       game.prepare();
       const { hole } = game;
@@ -251,7 +251,7 @@ describe('gravity', () => {
 
   test('makes the hole slower uphill and faster downhill', () => {
     const run = (sign: number): number => {
-      const game = new Game({ seed: 7, x: MOUNTAIN.x, z: MOUNTAIN.z, mass: 300, relaxed: true });
+      const game = new Game({ seed: 7, x: MOUNTAIN.x, z: MOUNTAIN.z, mass: 300, mode: 'sated' });
       game.prepare();
       const { land } = game.world;
       land.slope(MOUNTAIN.x, MOUNTAIN.z);

@@ -36,7 +36,7 @@ function trams(seed: number): { street: [number, number]; knot: [number, number]
 }
 
 function start(seed: number, x: number, z: number, r = 0.4): Game {
-  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: true });
+  const game = new Game({ seed, x, z, mass: massFor(r), mode: 'sated' });
   game.range = 110;
   game.prepare();
   return game;
