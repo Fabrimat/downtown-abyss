@@ -265,8 +265,9 @@ export class Services {
       j.best = Math.min(j.best, d);
       // Close enough, or as close as the roads go. Never in the middle of a junction.
       const passed = !patrol && j.best < 38 && d > j.best + 3;
-      // Backing up in front of somebody and coming again is no way forward either.
-      if (Math.hypot(obj.x - j.x, obj.z - j.z) > STRIDE) {
+      // For a fire engine, backing up in front of somebody and coming again is no way forward either. The others
+      // would only stay in everybody's way sooner.
+      if (j.fire ? Math.hypot(obj.x - j.x, obj.z - j.z) > STRIDE : car.v >= 0.3) {
         j.x = obj.x;
         j.z = obj.z;
         j.held = 0;
