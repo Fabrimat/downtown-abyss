@@ -62,7 +62,7 @@ export function bar(name: string, cls = ''): Bar {
  * A row of stamps: those that have fallen, one that is filling up, and empty places. It is one
  * picture with one name, which whoever shows it has to give it.
  */
-export function stampRow(signs: readonly string[]): { el: HTMLElement; set(stamps: number, near: number, name: string): void } {
+export function stampRow(signs: readonly string[]): { el: HTMLElement; set(stamps: number, near: number, name: string): void; fresh(): void } {
   const all = signs.map((sign) => el('span', 'stamp-place', icon(sign)));
   const row = el('span', 'stamp-row', ...all);
   row.setAttribute('role', 'img');
@@ -74,11 +74,16 @@ export function stampRow(signs: readonly string[]): { el: HTMLElement; set(stamp
         p.classList.toggle('on', k < stamps);
         p.classList.toggle('next', k === stamps);
         // Not when the row is new: those have been there for a while.
-        p.classList.toggle('falls', last >= 0 && k >= last && k < stamps);
+        // Only when the number changes, or filling up the next one would cut the fall short.
+        if (stamps !== last) p.classList.toggle('falls', last >= 0 && k >= last && k < stamps);
       });
       all[stamps]?.style.setProperty('--near', `${Math.round(near * 20) * 5}%`);
       row.setAttribute('aria-label', name);
       last = stamps;
+    },
+    /** Another run: its stamps are not news. */
+    fresh() {
+      last = -1;
     },
   };
 }
