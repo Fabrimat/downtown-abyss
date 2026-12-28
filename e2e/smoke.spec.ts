@@ -931,6 +931,8 @@ test('the map works for one hand while the other keeps steering', async ({ page 
 });
 
 test('the stamps of the Department explain themselves and stop the run', async ({ page }) => {
+  // In a first run the Department looks away for as long as the tutorial explains how to move and to eat.
+  await page.addInitScript(() => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, totals: { runs: 3 } })));
   await start(page);
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.attention = 2.5));
   const stamps = page.getByRole('button', { name: t('hud.attention', { state: t('casefile.watched'), n: 2 }) });
