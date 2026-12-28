@@ -420,3 +420,9 @@ export function storeSave(shelf: Shelf, save: Save, now = Date.now()): boolean {
   known.set(save, raw);
   return true;
 }
+
+/**
+ * Does this number stand for another city than the one that a name builds now? Not only smaller ones do: parts of the
+ * game can come out in another order than their numbers.
+ */
+export const elsewhere = (world: number): boolean => world !== WORLD;

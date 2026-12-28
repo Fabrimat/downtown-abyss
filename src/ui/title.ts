@@ -7,7 +7,7 @@ import type { Kept } from '../kept';
 import { LOOKS } from '../looks';
 import { MODES, type ModeId } from '../modes';
 import { ALL_STAMPS, countStamps } from '../permits';
-import { CITIES, WORLD, type Save, type Settings } from '../save';
+import { CITIES, WORLD, elsewhere, type Save, type Settings } from '../save';
 import { dayAt } from '../sim/game';
 import { MUTATIONS } from '../sim/mutations';
 import { radiusForMass } from '../sim/rules';
@@ -279,7 +279,7 @@ function news(h: Host): HTMLElement | null {
   // Some news is only told once, so nothing is asked for before it is its turn.
   const spoilt = h.spoilt();
   if (spoilt) return say(t(`title.spoilt_${spoilt}`), () => h.told('spoilt'));
-  if (save.world < WORLD) {
+  if (elsewhere(save.world)) {
     return say(t('title.news'), () => {
       save.world = WORLD;
       h.settings(save.settings);
