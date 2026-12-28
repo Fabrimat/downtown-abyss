@@ -64,6 +64,8 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   food: [SURFACE.cobble, [0xdcc3a0, 0xd6b995, 0xe0c9a8]],
   camping: [SURFACE.grass, [0x86b45e, 0x7fae5a]],
   power: [SURFACE.grass, [0xa3b46a, 0x9aad66]],
+  wind: [SURFACE.grass, [0xa9bf6e, 0xa2b968]],
+  solar: [SURFACE.grass, [0xa3b86a, 0x9cb266]],
   landfill: [SURFACE.grass, [0xaeae6c, 0xa5a768]],
   site: [SURFACE.paving, [0xb4bcc6, 0xadb8c2]],
   hospital: [SURFACE.grass, [0x8fb56a, 0x98ba6c]],

@@ -1,5 +1,5 @@
 /**
- * What a city needs one of: a power station and a landfill, a building site, a hospital, police
+ * What a city needs one of: something that makes the light and a landfill, a building site, a hospital, police
  * and firemen, a prison, a school, playing fields, a cemetery, an airfield. Picks a block for each
  * once all streets are there, and lays it out. Pure: always the same for the same face.
  */
@@ -16,7 +16,7 @@ import { largest, seat, type Plot, type Way, type Ways } from './plot';
 import { centroid, type Pts } from './shape';
 import { WALK } from './streets';
 
-export const CIVIC = ['power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield'] as const;
+export const CIVIC = ['power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'wind', 'solar'] as const;
 export type Civic = (typeof CIVIC)[number];
 
 const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
@@ -46,8 +46,8 @@ interface Place {
   wide: number;
   deep: number;
   least: number;
-  /** Share of the faces that have one, if there is a place for it. */
-  share: number;
+  /** Share of the faces that have one, if there is a place for it. For the stations see `stationOf`. */
+  share?: number;
   on: ReadonlySet<Area>;
   /** How well a block suits, 0 if not at all. `d` is how built up it is there. */
   suits: (b: Block, d: number) => number;
@@ -71,7 +71,7 @@ const lonely = (d: number): number => (d < 0.06 ? 1 : 0);
 const PLACES: Readonly<Record<Civic, Place>> = {
   airfield: { wide: 120, deep: 66, least: 0.8, share: 0.3, on: OPEN, suits: (_, d) => lonely(d), ways: middle(5.6), lay: airfield },
   prison: { wide: 82, deep: 72, least: 0.8, share: 0.3, on: OPEN, suits: (b, d) => lonely(d) * (beside(b, 'river') ? 0.6 : 1), ways: middle(6), lay: prison },
-  power: { wide: 84, deep: 62, least: 0.75, share: 0.35, on: EDGE, suits: (_, d) => edge(d), ways: middle(6), lay: power },
+  power: { wide: 100, deep: 70, least: 0.8, on: OPEN, suits: (b, d) => lonely(d) * (beside(b, 'river') ? 1.6 : 1), ways: middle(6), lay: power },
   landfill: { wide: 84, deep: 64, least: 0.7, share: 0.35, on: EDGE, suits: (_, d) => edge(d), ways: middle(6), lay: landfill },
   sports: { wide: 76, deep: 56, least: 0.8, share: 0.5, on: HOMES, suits: () => 1, ways: (w) => [[5 - w / 2, 5]], lay: sports },
   hospital: { wide: 40, deep: 36, least: 0.9, share: 0.5, on: TOWN, suits: (b, d) => (main(b) ? 1 + d : beside(b, 'rail') ? 0 : 0.3), ways: ends(5), lay: hospital },
@@ -81,7 +81,34 @@ const PLACES: Readonly<Record<Civic, Place>> = {
   // The doors are side by side, and so is the way out of them.
   firestation: { wide: 28, deep: 28, least: 0.9, share: 0.4, on: TOWN, suits: (b, d) => (main(b) ? 1.4 - d * 0.4 : 0.3), ways: middle(17), lay: firestation },
   site: { wide: 34, deep: 36, least: 0.85, share: 0.5, on: WORKS, suits: (_, d) => 0.5 + d, ways: middle(5.2), lay: site },
+  wind: { wide: 110, deep: 80, least: 0.75, on: OPEN, suits: (_, d) => lonely(d), ways: middle(4.4), lay: wind },
+  solar: { wide: 92, deep: 62, least: 0.75, on: OPEN, suits: (_, d) => (d > 0.4 ? 0 : 1 - d), ways: middle(4.4), lay: solar },
 };
+/** Stations come first. The other numbers stay what they were. */
+const ORDER = (Object.entries(PLACES) as [Civic, Place][]).map(([name, q], n) => ({ name, q, n })).sort((a, b) => Number(isStation(b.name)) - Number(isStation(a.name)));
+
+/** What makes the light: never more than two kinds in a region, and never side by side with those of the next one. */
+type Station = 'power' | 'wind' | 'solar';
+export function isStation(area: Area): area is Station {
+  return area === 'power' || area === 'wind' || area === 'solar';
+}
+/** Faces along each side of a region. The last ones of each row and column stay without. */
+const REGION = 3;
+/** What there may be in a region. The large one is the rarest. */
+const PAIRS: readonly (readonly [Station, Station])[] = [['wind', 'solar'], ['solar', 'wind'], ['wind', 'solar'], ['power', 'wind'], ['solar', 'power']];
+
+/** The station that this face may have. Of two faces beside each other the one with more land and fewer houses gets it. */
+export function stationOf(macro: Macro, i: number, j: number): Station | null {
+  const { seed } = macro;
+  const [ri, rj] = [Math.floor(i / REGION), Math.floor(j / REGION)];
+  const row = j - rj * REGION;
+  const column = i - ri * REGION;
+  if (row > 1 || column > 1) return null;
+  const full = (u: number): number => macro.wet(u, j) + macro.density(...macro.centre(u, j)) + 0.1 * hash01(seed, u, j, 761);
+  const west = ri * REGION;
+  if (column !== (full(west) <= full(west + 1) ? 0 : 1)) return null;
+  return PAIRS[Math.floor(hash01(seed, ri, rj, 760) * PAIRS.length)]![row]!;
+}
 
 /** Blocks that are tried for each before it is given up. */
 const TRIES = 6;
@@ -96,8 +123,9 @@ const margin = (l: Line): number => (paved(l) ? l.half + WALK : l.kind === 'rive
 export function* found(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): Generator<undefined> {
   const { seed } = macro;
   const free = blocks.filter((b) => !taken.has(b) && !beside(b, 'shore'));
-  for (const [n, [name, q]] of (Object.entries(PLACES) as [Civic, Place][]).entries()) {
-    if (hash01(seed, i, j, 680 + n) >= q.share) continue;
+  const own = stationOf(macro, i, j);
+  for (const { name, q, n } of ORDER) {
+    if (isStation(name) ? name !== own : hash01(seed, i, j, 680 + n) >= (q.share ?? 0)) continue;
     const room = q.wide * q.deep * q.least * q.least;
     const list: [score: number, b: Block][] = [];
     for (const b of free) {
@@ -129,6 +157,7 @@ export function civic(l: Lot): boolean {
   if (!p) return false;
   q.lay(p, q.ways(p.wide));
   p.close();
+  if (isStation(l.area)) cable(p);
   return true;
 }
 
@@ -173,23 +202,151 @@ function loop(p: Plot, ways: readonly Way[], to: number, lane: number): void {
 
 const base = (p: Plot, surface: (typeof SURFACE)[keyof typeof SURFACE], colour: number): void => p.pad(-p.wide / 2, p.wide / 2, 0, p.deep, surface, colour, 0);
 
-/** Turbines, towers that steam, and wires in every direction. */
-function power(p: Plot, ways: readonly Way[]): void {
+const FLEECE = [0xf2efe6, 0xe6dfcf, 0x6b5f55] as const;
+/** Metres from one pylon to the next, and how many there may be. */
+const SPANS = 26;
+const PYLONS = 9;
+
+const worker = (p: Plot, a: number, b: number, fa: number, fb: number, act: Act, held: Held = 'none'): void => p.someone(a, b, fa, fb, p.lot.rng.pick(HIVIS), { role: 'builder', act, held, day: true });
+
+/** Pylons from the middle of a station towards the town that it feeds, as far as its block goes. */
+function cable(p: Plot): void {
+  const { lot } = p;
+  const [x, z] = p.at(0, p.deep / 2);
+  const [ex, ez] = p.at(1, p.deep / 2);
+  const known = lot.town[0] !== 0 || lot.town[1] !== 0;
+  const [tx, tz] = known ? lot.town : [ex - x, ez - z];
+  const slant = Math.sqrt(0.5);
+  // Straight there, or a little to one side of it if the block ends right behind the fence.
+  for (const [dx, dz] of [[tx, tz], [slant * (tx - tz), slant * (tx + tz)], [slant * (tx + tz), slant * (tz - tx)]] as const) {
+    let n = 0;
+    for (let k = 1; k <= PYLONS; k++) if (lot.place('powerpylon', x + dx * k * SPANS, z + dz * k * SPANS, dx, dz, WHITE, 1, 1, 1, 1)) n++;
+    if (n > 0) return;
+  }
+}
+
+/** Open ground, a track, and a few very tall things that turn weather into light. */
+function wind(p: Plot, ways: readonly Way[]): void {
   const { rng } = p.lot;
   const { wide, deep } = p;
-  base(p, SURFACE.concrete, CONCRETE);
-  drive(p, ways[0]!, deep * 0.5);
+  base(p, SURFACE.grass, 0xa9bf6e);
+  const mid = deep * 0.5;
+  const spots: [a: number, b: number][] = [[-0.36, 0.27], [0.36, 0.27], [-0.17, 0.76], [0.2, 0.8]];
+  if (wide > 86) spots.push([-0.42, 0.82], [0.44, 0.75]);
+  for (const s of spots) [s[0], s[1]] = [s[0] * wide, s[1] * deep];
+  const half = Math.max(...spots.map(([a]) => Math.abs(a))) + 1.3;
+  // Along the middle, and from there to the foot of each of them.
+  const [, broad] = ways[0]!;
+  drive(p, ways[0]!, mid + 1.6, GRAVEL, [0, mid, half - 3, mid]);
+  for (const s of [-1, 1]) p.pad(Math.min(s * half, (s * broad) / 2), Math.max(s * half, (s * broad) / 2), mid - 1.6, mid + 1.6, SURFACE.loose, GRAVEL);
+  for (const [a, b] of spots) {
+    p.pad(a - 1.3, a + 1.3, b < mid ? b : mid + 1.6, b < mid ? mid - 1.6 : b, SURFACE.loose, GRAVEL);
+    p.disc(a, b, 3.4, SURFACE.loose, GRAVEL);
+    // All of them look into the same wind.
+    p.put('windturbine', a, b, 0, -1);
+  }
+  // The only house here belongs to a transformer.
+  p.pad(broad / 2, 9.4, 3.4, 8, SURFACE.loose, GRAVEL);
+  p.put('inverter', 6.6, 5.8, 0, -1, WHITE);
+  p.put('powerpylon', 14, 5.8, 1, 0);
+  p.pad(-9.6, -broad / 2, 3.4, 8, SURFACE.loose, GRAVEL);
+  p.put('van', -6.2, 5.8, 1, 0, paint(rng, 'van'));
+  worker(p, -5.2, 9.2, -0.4, 1, Act.Point);
+  worker(p, -4, 9, -0.8, 1, Act.Rest, 'coffee');
+  // Whoever comes up here comes for the view.
+  seated(p, 7, mid - 3.4, 0, -1, rng.pick(CLOTHES), { held: 'none', day: true });
+  p.put('bike', 9.2, mid - 3.2, 1, 0.3, rng.pick(CLOTHES));
+  const clear = (a: number, b: number): boolean => Math.abs(a) > 3 && Math.abs(b - mid) > 2.6 && b > 9 && spots.every(([x, y]) => (Math.abs(a - x) > 2 || (b - y) * (b - mid) > 0) && Math.hypot(a - x, b - y) > 4);
+  for (let k = 0; k < 7; k++) {
+    const [a, b] = [rng.range(-0.1, 0.36) * wide, rng.range(0.56, 0.95) * deep];
+    if (clear(a, b)) p.put('sheep', a, b, rng.range(-1, 1), rng.range(-1, 1), rng.pick(FLEECE), rng.range(0.85, 1.05), 0.6);
+  }
+  for (let k = 0; k < 46; k++) {
+    const [a, b] = [rng.range(-0.47, 0.47) * wide, rng.range(0.05, 0.97) * deep];
+    if (clear(a, b)) p.put(k % 9 === 0 ? 'rock' : 'bloom', a, b, 0, 1, k % 9 === 0 ? rng.pick(STONES) : rng.pick(PETALS), rng.range(0.7, 1));
+  }
+}
+
+/** Row behind row, all of them looking at the sun, and sheep instead of a lawn mower. */
+function solar(p: Plot, ways: readonly Way[]): void {
+  const { rng } = p.lot;
+  base(p, SURFACE.grass, 0xa3b86a);
   const [half, , far] = wall(p, 'fence', 0.8, 8);
-  p.put('sitehut', 6.5, 3.6, 0, -1, 0xe8e2d2);
-  p.put('turbinehall', -wide * 0.24, 13, 0, -1, rng.pick(BRICK));
-  for (const a of [-wide * 0.33, -wide * 0.33 + 15]) p.put('coolingtower', a, far - 7.4, 0, -1, WHITE);
-  for (let k = 0; k < 4; k++) p.put('transformer', 6 + k * 4.4, deep * 0.5, 0, -1, WHITE);
-  for (const [a, b] of [[half - 6, 8], [half - 6, deep * 0.5], [half - 6, far - 4.4]] as const) p.put('powerpylon', a, b, 1, 0);
-  for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) p.put('solarpanel', 6 + k * 5, far - 2.4 - r * 3.6, 0, -1);
-  for (const [a, b] of [[12, 8], [20, 14]] as const) p.put('windturbine', a, b, 0, -1);
-  for (let k = 0; k < 4; k++) p.put('barrel', -4.5 - k * 0.9, 20.6, 0, 1, 0xf0c04a);
-  for (const [a, b] of [[4, 11], [-6, 24], [10, deep * 0.5 - 3], [3.5, 5.8]] as const) p.someone(a, b, 0, 1, rng.pick(HIVIS), { role: 'builder', act: Act.Point, day: true });
-  p.put('van', -9, 4, 1, 0, paint(rng, 'van'));
+  const [, broad] = ways[0]!;
+  drive(p, ways[0]!, far - 2, GRAVEL);
+  for (const s of [-1, 1]) p.pad(Math.min(s * 15, (s * broad) / 2), Math.max(s * 15, (s * broad) / 2), 2.4, 8.6, SURFACE.loose, GRAVEL);
+  for (const a of [6.6, 11]) p.put('inverter', a, 5.4, 0, -1, WHITE);
+  p.put('transformer', 14.6, 5.4, 0, -1, WHITE);
+  p.put('powerpylon', 21, 5.4, 1, 0);
+  p.put('van', -7, 5.4, 1, 0, paint(rng, 'van'));
+  const { w } = ARCH.solarrow;
+  let n = 0;
+  for (let b = 12.4; b < far - 1.4; b += 5.4) {
+    for (const s of [-1, 1]) {
+      let a = 3.4;
+      for (; a + w < half - 1.2; a += w + 0.3) p.put('solarrow', s * (a + w / 2), b, 0, -1);
+      for (; a + 4 < half - 1.2; a += 4.3) p.put('solarpanel', s * (a + 2), b, 0, -1);
+    }
+    if (++n !== 2) continue;
+    // One lane is twice as wide. The grass in it is somebody's lunch.
+    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) p.put('sheep', s * rng.range(5, half - 4), b + rng.range(3.6, 6.6), rng.range(-1, 1), rng.range(-1, 1), rng.pick(FLEECE), rng.range(0.85, 1.05), 0.5);
+    b += 4.4;
+  }
+  worker(p, -5.6, 10.2, 0, 1, Act.Sweep, 'broom');
+  worker(p, 5, 8, 0, -1, Act.Use, 'hammer');
+  worker(p, 3.2, 9.4, 1, 0.2, Act.Rest, 'coffee');
+  for (let k = 0; k < 30; k++) p.put('bloom', (k % 2 ? 1 : -1) * rng.range(3.6, half - 1), rng.range(8.9, far - 1), 0, 1, rng.pick(PETALS), rng.range(0.6, 0.9));
+}
+
+/** The largest kettle for a long way around, with everything that belongs to it, and a very tidy lawn. */
+function power(p: Plot, ways: readonly Way[]): void {
+  const { rng } = p.lot;
+  base(p, SURFACE.concrete, CONCRETE);
+  const [half, , far] = wall(p, 'fence', 0.8, 8);
+  const [, broad] = ways[0]!;
+  const [row0, row1, aisle] = [5.6, 16.8, 11.2];
+  drive(p, ways[0]!, 24, ASPHALT, [0, aisle, 5 - half, aisle]);
+  // A bar across the lane, somebody who looks at badges, and a window for visitors.
+  p.put('campbar', 0, 2.8, 0, -1);
+  guard(p, 3.7, 3, 0, -1);
+  p.put('visitors', 8, 5, 0, -1, WHITE);
+  // Those who come by car stand in two rows with the lane between them.
+  p.pad(1.6 - half, -broad / 2, 2.8, 19.6, SURFACE.asphalt, ASPHALT);
+  for (let a = 3.4 - half; a < -5.4; a += 2.9) {
+    for (const b of [row0, row1]) {
+      p.pad(a - 1.5, a - 1.4, b - 2.5, b + 2.5, SURFACE.asphalt, LINE, 2);
+      if (!rng.chance(0.66)) continue;
+      const key = rng.pick(['car', 'sedan', 'estate', 'mini', 'electric'] as const);
+      p.put(key, a, b, 0, rng.chance(0.5) ? 1 : -1, paint(rng, key), 1, 0.05);
+    }
+  }
+  // Behind them, from left to right: two towers that make clouds, the round one, and the hall that hums.
+  const towers = [8 - half, 22.6 - half] as const;
+  for (const a of towers) p.put('coolingtower', a, far - 7.6, 0, -1, WHITE);
+  p.put('reactor', (towers[1] + 6.5 + half - 21.8) / 2, far - 8.2, 0, -1, WHITE);
+  p.put('turbinehall', half - 11.4, far - 7.6, 0, -1, rng.pick(BRICK));
+  // What the hall makes leaves from here.
+  const [y0, y1] = [8.4, Math.min(30, far - 15.4)];
+  p.pad(12, half - 1.4, y0, y1, SURFACE.loose, GRAVEL);
+  for (let b = y0 + 3; b < y1 - 1.6; b += 5) for (let a = 14.4; a < half - 11; a += 4.6) p.put('transformer', a, b, 0, -1, WHITE);
+  for (const b of [y0 + 3.4, y1 - 3.4]) p.put('powerpylon', half - 5.6, b, 1, 0);
+  worker(p, 13, y0 + 5.4, 1, 0, Act.Point);
+  // A class that came to see it, and a guide who says that it is only hot water.
+  p.someone(6.4, 10.6, 0, 1, 0x2f8f9d, { role: 'office', act: Act.Point, day: true });
+  for (let k = 0; k < 6; k++) p.someone(5 + (k % 3) * 1.3, 12.4 + (k > 2 ? 1.2 : 0), 0, -1, rng.pick(CLOTHES), { role: 'pupil', act: k % 4 ? Act.Free : Act.Wave, held: 'none', day: true });
+  // The lawn where they have lunch.
+  const [g0, g1] = [21, far - 15.2];
+  if (g1 - g0 > 3) {
+    p.pad(1.6 - half, -broad / 2 - 0.4, g0, g1, SURFACE.grass, TURF);
+    const m = (g0 + g1) / 2;
+    for (let a = 4.6 - half; a < -6; a += 7.4) p.put('tree', a, m + 0.8, 0, 1, rng.pick(LEAVES), 0.8);
+    for (let a = 8 - half; a < -6; a += 7.4) seated(p, a, m - 0.4, 0, -1, rng.pick(HIVIS), { role: 'builder', held: rng.chance(0.5) ? 'coffee' : 'book', day: true });
+    for (let a = 3 - half; a < -5; a += 2.6) p.put('flowers', a, g0 + 0.7, 0, 1, rng.pick(PETALS), 0.8);
+  }
+  for (let k = 0; k < 4; k++) p.put('barrel', 4.4 + k * 0.9, 22.6, 0, 1, 0xf0c04a);
+  worker(p, 5.4, 21.4, 0, 1, Act.Rest, 'coffee');
+  worker(p, 2, 25.6, -1, 0.3, Act.Free);
+  for (const [a, b] of [[4.6, 17.6], [2.2 - half, 20.4]] as const) p.put('floodlight', a, b, 0, 1);
 }
 
 /** Hills of what nobody wants any more, and a machine that never gets to the end of it. */
@@ -224,7 +381,7 @@ function site(p: Plot, ways: readonly Way[]): void {
   // Everything keeps to the fence, which only comes in whole pieces.
   const [half, , far] = wall(p, 'fence', 0.6, 8);
   p.put('shellhouse', -half + 6.4, far - 5.4, 0, -1);
-  p.put('scaffold', -half + 6.4, far - 11.1, 0, -1);
+  p.aloft(p.put('scaffold', -half + 6.4, far - 11.1, 0, -1), 3.92, 0, 1, HIVIS[1], { role: 'builder', act: Act.Use, held: 'hammer' });
   p.put('towercrane', 2.4, far - 5, -1, 0, 0xf0b23a);
   p.put('excavator', 8, 13, -1, 0.4, 0xf0a63a);
   p.put('sandpile', half - 4, far - 3, 0, 1, 0xe6cf96);
@@ -237,6 +394,17 @@ function site(p: Plot, ways: readonly Way[]): void {
   p.someone(-5.4, 13.4, 0, 1, HIVIS[1], { role: 'builder', act: Act.Use, held: 'hammer', day: true });
   p.someone(1.6, 9.8, -1, 0, HIVIS[0], { role: 'builder', act: Act.Rest, held: 'coffee', day: true });
   p.someone(0.6, 10.6, 1, -0.3, HIVIS[1], { role: 'builder', act: Act.Rest, held: 'none', day: true });
+  // Sand comes in, earth goes out, and lunch lies on a pile of planks.
+  p.put('tipper', -10.6, 5, 1, 0, 0xf0b23a);
+  p.put('woodpile', half - 3, 11, 1, 0);
+  p.put('woodpile', half - 5.4, 14.2, 1, 0.1);
+  for (const [a, b] of [[9.4, 20], [11, 20.2]] as const) p.put('bricks', a, b, 0.2, 1, 0xc77b5a);
+  for (let k = 0; k < 3; k++) p.put('barrel', half - 1, 16.4 + k * 0.95, 0, 1, 0x5b6f8a);
+  p.put('crate', 6.6, 18, 0, 1);
+  p.put('boxes', -half + 1.4, 8.4, 1, 0);
+  p.put('boxes', -half + 1.6, 9.4, 0.4, 1);
+  if (p.put('table', half - 4.4, 7, 0, 1, 0xf0b23a)) for (const s of [-1, 1]) p.someone(half - 4.4 + s * 1.3, 7.2, -s, 0, HIVIS[0], { role: 'builder', act: s < 0 ? Act.Talk : Act.Chat, held: 'coffee', day: true });
+  p.someone(-half + 3, 11.4, 1, 0.4, WHITE, { role: 'office', act: Act.Rest, held: 'book', day: true });
 }
 
 function hospital(p: Plot, ways: readonly Way[]): void {
@@ -259,6 +427,20 @@ function hospital(p: Plot, ways: readonly Way[]): void {
   for (const a of [-9, 0.4, 9.4]) p.put('bench', a, deep - 6, 0, -1);
   p.someone(9.2, deep - 6, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, day: true });
   for (const a of [-11, 2.6, 11]) p.put('flowers', a, deep - 2, 0, 1, rng.pick(PETALS));
+  // Beside the two wings: shade, a bench for whoever needs a moment, and the bicycles of the night shift.
+  const side = (wide / 2 + 12) / 2;
+  for (const s of [-1, 1]) {
+    for (const b of [12.6, 21.4]) p.put('tree', s * side, b, 0, 1, rng.pick(LEAVES), 0.85);
+    p.put('flowers', s * side, 14.6, s, 0, rng.pick(PETALS));
+    seated(p, s * side, 17.4, s, 0, rng.pick(CLOTHES), { held: s < 0 ? 'flowers' : 'newspaper', day: true });
+  }
+  for (let k = 0; k < 3; k++) p.put('bike', -side, 19 + k * 0.75, 1, 0, rng.pick(CLOTHES));
+  for (const a of [-12.4, 12.4]) p.put('planter', a, 1.4, 0, -1, rng.pick(LEAVES));
+  // Those who come with flowers, and those who may go home with a balloon.
+  for (const [a, h] of [[7.4, 'flowers'], [8.4, 'parcel'], [-7, 'balloon']] as const) p.someone(a, 10.5, a < 0 ? 1 : -1, 0, rng.pick(CLOTHES), { act: h === 'balloon' ? Act.Dance : Act.Free, held: h, day: true });
+  p.someone(-9.6, deep - 7.2, 1, 0.2, WHITE, { role: 'nurse', act: Act.Talk, day: true });
+  p.someone(-8.4, deep - 7.2, -1, 0.2, rng.pick(CLOTHES), { act: Act.Chat, held: 'none', day: true });
+  p.someone(2.4, deep - 7.6, 0.5, 1, rng.pick(CLOTHES), { act: Act.Dance, held: 'none', day: true });
 }
 
 function precinct(p: Plot, ways: readonly Way[]): void {
@@ -278,6 +460,20 @@ function precinct(p: Plot, ways: readonly Way[]): void {
   p.someone(-9.2, 2.8, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, day: true });
   p.someone(wide / 2 - 9, deep - 2.6, 1, 0, 0x2f4a78, { role: 'police', act: Act.Talk });
   p.someone(wide / 2 - 8, deep - 2.4, -1, -0.2,0x2f4a78, { role: 'police', act: Act.Chat });
+  // In front of the door: flowers that nobody dares to pick, and people who have lost something.
+  p.put('planter', -5.6, 2.8, 0, -1, rng.pick(LEAVES));
+  for (const a of [-11.4, -8.4, 3.6]) p.put('flowers', a, 4.7, 0, 1, rng.pick(PETALS), 0.8);
+  seated(p, 6.4, 2.8, 0, -1, rng.pick(CLOTHES), { held: 'newspaper', day: true });
+  const queue = ['none', 'phone', 'bag', 'none'] as const;
+  for (const [k, h] of queue.entries()) p.someone(-3.4 - k * 1.05, 4.5 + rng.range(-0.15, 0.1), 1, 0, rng.pick(CLOTHES), { act: k % 2 ? Act.Rest : Act.Free, held: h, day: true });
+  p.someone(1.4, 1.8, -1, 0, 0x2f4a78, { role: 'police', act: Act.Point, held: 'none', day: true });
+  p.someone(0.2, 1.8, 1, 0, rng.pick(CLOTHES), { role: 'tourist', act: Act.Free, day: true });
+  for (const b of [7, 14.6]) p.put('tree', -wide / 2 + 1.5, b, 0, 1, rng.pick(LEAVES), 0.75);
+  for (let k = 0; k < 3; k++) p.put('bike', 7.4, 7.4 + k * 0.8, 1, 0, rng.pick(CLOTHES));
+  p.put('hydrant', 7.6, 5, 0, -1, 0xd9382e);
+  // Evidence.
+  for (const [a, b] of [[7, 13.4], [7.9, 13.7], [7.2, 14.5]] as const) p.put('boxes', a, b, 1, 0.3);
+  p.put('trolley', 7.6, 15.6, 1, 0);
 }
 
 function firestation(p: Plot, ways: readonly Way[]): void {
@@ -301,6 +497,25 @@ function firestation(p: Plot, ways: readonly Way[]): void {
   for (let k = 0; k < 3; k++) p.put('barrel', 4 + k * 0.9, deep - 2.4, 0, 1, 0xd9574a);
   p.put('bike', 8, deep - 3, 0, 1, rng.pick(CLOTHES));
   p.someone(2.6, 5, -1, 0, 0xf0c04a, { role: 'builder', act: Act.Rest, held: 'coffee' });
+  // Nobody can cook all day. The rest of it goes into staying in shape, and into dry socks.
+  const fireman = (a: number, b: number, fa: number, fb: number, act: Act, held: Held = 'none'): void => p.someone(a, b, fa, fb, 0xf0c04a, { role: 'builder', act, held, day: true });
+  if (p.put('weights', 10.6, deep - 5.4, -1, 0, WHITE)) fireman(9, deep - 5.4, 1, 0, Act.Dance);
+  p.put('washline', 4.6, 22, 0, 1, 0xf0c04a);
+  p.put('hoop', -wide / 2 + 2, 22.6, 1, 0);
+  p.put('basketball', -wide / 2 + 5.4, 23.4, 0, 1);
+  fireman(-wide / 2 + 4.8, 22.4, -1, 0, Act.Wave);
+  for (let k = 0; k < 5; k++) p.put('cone', -3 + k * 1.5, 24.6 - (k % 2) * 0.5, 0, 1);
+  fireman(-4.4, 24, 1, 0, Act.Free);
+  p.put('bench', -1, deep - 1.6, 0, -1);
+  // The corners in front belong to those who come to look at the engines.
+  for (const s of [-1, 1]) {
+    const a = s * (wide / 2 - 2.4);
+    p.put('planter', a, 4.4, 0, -1, rng.pick(LEAVES));
+    p.put('tree', a, 14, 0, 1, rng.pick(LEAVES), 0.85);
+    p.put('flowers', a, 17, 1, 0, rng.pick(PETALS));
+    seated(p, a, 7, 0, -1, rng.pick(CLOTHES), { held: s < 0 ? 'icecream' : 'none', day: true });
+    for (let k = 0; k < 2; k++) p.someone(s * (wide / 2 - 4.2), 5.6 + k * 1.2, -s, 0.2, rng.pick(CLOTHES), { role: 'pupil', act: k ? Act.Wave : Act.Free, held: 'none', day: true });
+  }
 }
 
 const STRIPES = 0xf08a2c;
@@ -458,8 +673,23 @@ function school(p: Plot, ways: readonly Way[]): void {
   p.put('swing', 12.4, deep - 4, 0, -1, 0x2f7fa8);
   p.put('trampoline', 8, deep - 11.6, 0, 1, 0xf4b942);
   for (const a of [-13, -6]) p.put('bench', a, 22, 0, 1);
+  p.put('hoop', -3, deep - 2.2, 0, -1);
+  p.put('basketball', -3.4, deep - 5, 0, 1);
+  p.put('picnic', wide / 2 - 4, 23.4, 0, 1, 0xd9574a);
+  for (const a of [4, 7]) p.put('planter', a, 21.6, 0, 1, rng.pick(LEAVES));
+  // In front the last ones are counted before the bus leaves without them.
+  const side = (wide / 2 + 11) / 2;
+  for (const s of [-1, 1]) {
+    p.put('flowers', s * side, 11.4, 0, 1, rng.pick(PETALS));
+    p.put('hedge', s * (wide / 2 - 1), 14, 1, 0, 0x4b8a55);
+    p.put('hedge', s * (wide / 2 - 1), 18.2, 1, 0, 0x4b8a55);
+  }
+  for (const a of [-13.2, -15.2]) p.put('bike', a, 13, 0, 1, rng.pick(CLOTHES));
+  for (let k = 0; k < 5; k++) p.someone(-9 + k * 1.05, 7.75, 1, 0, rng.pick(CLOTHES), { role: 'pupil', act: k % 2 ? Act.Free : Act.Rest, held: k % 2 ? 'bag' : 'none', day: true });
+  p.someone(-3, 7.8, -1, 0, rng.pick(CLOTHES), { role: 'office', act: Act.Point, day: true });
+  seated(p, side, 16.4, -1, 0, rng.pick(CLOTHES), { held: 'phone', day: true });
   // Everybody has a spot of their own: clear of the ball, the trampoline, the teacher and each other.
-  const spots: [a: number, b: number, r: number][] = [[8, deep - 11.6, 2.6], [-8, deep - 9, 1.2], [-9.4, 23.4, 1.2]];
+  const spots: [a: number, b: number, r: number][] = [[8, deep - 11.6, 2.6], [-8, deep - 9, 1.2], [-9.4, 23.4, 1.2], [-3.2, deep - 4, 2.2]];
   for (let k = 0; k < 9; k++) {
     for (let t = 0; t < 6; t++) {
       const [a, b] = [rng.range(-wide / 2 + 5, wide / 2 - 4), rng.range(24, deep - 7)];
@@ -552,7 +782,9 @@ function airfield(p: Plot, ways: readonly Way[]): void {
   p.pad(-wide / 2 + 12, wide / 2 - 12, 21, apron, SURFACE.concrete, CONCRETE);
   for (const s of [-1, 1]) p.pad(s * (wide / 2 - 17) - 3, s * (wide / 2 - 17) + 3, apron, strip - 7, SURFACE.asphalt, ASPHALT);
   // On a short one there is only room for the first, beside the way in.
-  for (const a of [-wide * 0.3, Math.min(-wide * 0.3 + 21, -14)]) p.put('hangar', a, 12, 0, 1, rng.pick([0x8fb0c4, 0xd9b36c, 0xa9b8a0]));
+  const paints = [0x8fb0c4, 0xd9b36c, 0xa9b8a0] as const;
+  p.put('hangar', -wide * 0.3, 12, 0, 1, rng.pick(paints));
+  const second = p.put('hangar', Math.min(-wide * 0.3 + 21, -14), 12, 0, 1, rng.pick(paints)) !== null;
   p.put('controltower', 10, 11, 0, 1, WHITE);
   p.pad(wide * 0.3 - 8, wide * 0.3 + 8, 2.5, 21, SURFACE.asphalt, ASPHALT);
   p.put('fuelroof', wide * 0.3, 13.6, 0, 1, 0x3f8f86);
@@ -566,4 +798,43 @@ function airfield(p: Plot, ways: readonly Way[]): void {
   p.someone(-wide * 0.12 + 5.6, 24, -1, 0.4, 0x3d5a80, { role: 'smart', act: Act.Point, day: true });
   p.someone(8, 15.4, 0.2, 1, 0xf08a2c, { role: 'builder', act: Act.Wave, held: 'none', day: true });
   p.put('car', 5, 5, 0, 1, paint(rng, 'car'));
+  // Where there is no second hangar, whoever flies has parked. The lane goes in between the road and the row.
+  if (!second) {
+    p.pad(-14.6, -2.8, 2.6, 12.8, SURFACE.asphalt, ASPHALT);
+    for (let a = -13; a < -4; a += 2.9) {
+      p.pad(a - 1.5, a - 1.4, 8, 12.6, SURFACE.asphalt, LINE, 2);
+      const key = rng.pick(['car', 'estate', 'cabrio', 'classic'] as const);
+      if (rng.chance(0.8)) p.put(key, a, 10.2, 0, rng.chance(0.5) ? 1 : -1, paint(rng, key), 1, 0.05);
+    }
+    for (const a of [-12, -8, -5]) p.put('planter', a, 14.2, 0, 1, rng.pick(LEAVES));
+  }
+  // A terrace with cake and a view. Most of those who sit there have never flown.
+  const [t0, t1] = [14.4, wide * 0.3 - 9.4];
+  if (t1 - t0 > 3) {
+    p.pad(t0, t1, 8.8, 15.4, SURFACE.paving, PAVING);
+    for (let a = t0 + 1.6; a < t1 - 0.8; a += 3.4) for (const b of [10.6, 13.6]) {
+      if (!p.put('table', a, b, 0, 1, rng.pick([0xe4574c, 0xf4b942, 0x2f8f9d]))) continue;
+      p.someone(a + 1.15, b + 0.3, -1, 0.4, rng.pick(CLOTHES), { act: Act.Rest, held: b < 12 ? 'coffee' : 'icecream', day: true });
+    }
+    for (let a = t0 + 0.8; a < t1; a += 1.5) p.someone(a, 15.9, rng.range(-0.4, 0.4), 1, rng.pick(CLOTHES), { act: rng.chance(0.4) ? Act.Film : Act.Wave, held: 'none', day: true });
+  }
+  // On the grass beside the pumps stands one that has been nearly finished for years.
+  const corner = (wide * 0.3 + 8 + wide / 2) / 2;
+  if (p.put('lightplane', corner, 14, 0.2, 1, 0xb9c4c8)) {
+    p.someone(corner + 2.4, 11.6, -0.8, 1, 0xf08a2c, { role: 'builder', act: Act.Use, held: 'hammer', day: true });
+    for (let k = 0; k < 3; k++) p.put('crate', corner - 3.4 + k * 1.4, 8.6, 0, 1, WHITE, 0.8);
+    p.put('barrel', corner + 2, 8.6, 0, 1, 0x3f8f86);
+  }
+  // Around the doors of the hangar lies what did not fit in.
+  const door = 9.6 - wide * 0.3 + 1.2;
+  p.put('pallet', door, 17.4, 0, 1);
+  p.put('barrel', door + 0.2, 15.8, 0, 1, 0xd9574a);
+  p.put('boxes', door + 0.1, 14.8, 0.3, 1);
+  p.someone(-wide * 0.3 + 3, 21, 0.2, 1, 0xf08a2c, { role: 'builder', act: Act.Rest, held: 'coffee', day: true });
+  for (const s of [-1, 1]) p.someone(-wide * 0.3 - 3.4 + s * 0.6, 21.4, -s, 0, 0x3d5a80, { role: 'smart', act: s < 0 ? Act.Talk : Act.Chat, held: 'none', day: true });
+  // Everything between the runway and the rest is a meadow, cut twice a year.
+  for (let k = 0; k < 40; k++) {
+    const [a, b] = [rng.range(6 - wide / 2, wide / 2 - 6), k % 3 ? rng.range(apron + 1, strip - 9.4) : rng.range(1.6, 14)];
+    if (k % 3 ? Math.abs(Math.abs(a) - wide / 2 + 17) > 4 && strip - 9.4 > apron + 1 : a > 9 || a < -15) p.put('bloom', a, b, 0, 1, rng.pick(PETALS), rng.range(0.7, 1));
+  }
 }

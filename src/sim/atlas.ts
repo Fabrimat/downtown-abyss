@@ -261,7 +261,9 @@ export class Survey {
 /** What there is to eat in each district. */
 const DISHES = {
   camping: ['powerpost', 'deckchair', 'awning', 'tent', 'motorhome', 'washhouse'],
-  power: ['barrel', 'transformer', 'solarpanel', 'powerpylon','windturbine', 'coolingtower', 'turbinehall'],
+  power: ['barrel', 'car', 'transformer', 'powerpylon', 'coolingtower', 'turbinehall', 'reactor'],
+  wind: ['bloom', 'sheep', 'inverter', 'powerpylon', 'windturbine'],
+  solar: ['bloom', 'sheep', 'solarpanel', 'inverter', 'solarrow'],
   landfill: ['bag', 'barrel', 'pallet', 'compactor', 'refuse', 'trashheap'],
   site: ['bricks', 'pallet', 'sandpile', 'excavator', 'scaffold', 'towercrane', 'shellhouse'],
   hospital: ['person', 'bench', 'tree', 'ambulance', 'hospital'],

@@ -40,6 +40,8 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   food: [90, 0.02, 0.4],
   camping: [30, 0.03, 2],
   power: [25, 0.03, 0.8],
+  wind: [20, 0.04, 0.8],
+  solar: [20, 0.04, 0.8],
   landfill: [30, 0.03, 1],
   site: [30, 0.02, 0.5],
   hospital: [35, 0.02, 1],

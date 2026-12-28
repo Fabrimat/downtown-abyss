@@ -12,7 +12,9 @@ import { CH } from '../src/sim/terrain';
 
 /** What each of them is known by, and its ways in and out. */
 const PLACES: Readonly<Record<string, readonly [heart: ArchKey, ways: readonly Drive['way'][]]>> = {
-  power: ['turbinehall', ['both']],
+  power: ['reactor', ['both']],
+  wind: ['windturbine', ['both']],
+  solar: ['solarrow', ['both']],
   landfill: ['compactor', ['both']],
   site: ['towercrane', ['both']],
   hospital: ['hospital', ['in', 'out']],

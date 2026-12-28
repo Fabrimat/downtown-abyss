@@ -674,6 +674,21 @@ export class People {
     return out;
   }
 
+  /** Everybody within `r` metres leaves for at least `time` seconds, whoever works there too. Returns how many were asked to. */
+  clear(x: number, z: number, r: number, time: number): number {
+    const near = (o: Obj): boolean => Math.hypot(o.x - x, o.z - z) < r;
+    for (const c of this.world.chunks.values()) {
+      for (const o of c.objs) if (o && o.arch.cat === 'people' && !o.base && near(o)) this.startle(o);
+    }
+    let n = 0;
+    for (const w of this.list) {
+      if (!w.active || (w.mode !== 'walk' && w.mode !== 'flee' && w.mode !== 'stare' && w.mode !== 'gawk') || w.base > 0 || !near(w.obj)) continue;
+      n++;
+      this.scare(w, time * this.rng.range(0.7, 1.2));
+    }
+    return n;
+  }
+
   /** The guards around there run after whoever is in stripes and in a hurry. Returns how many do. */
   chase(x: number, z: number): number {
     const gone = this.list.filter((w) => w.active && w.obj.job === JOB.prisoner && w.mode === 'flee' && Math.hypot(w.obj.x - x, w.obj.z - z) < CHASE);

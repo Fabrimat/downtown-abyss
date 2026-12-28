@@ -117,6 +117,8 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   food: ['tourist', 'casual', 'smart', 'smart', 'shopper', 'casual', 'tourist', 'waiter'],
   camping: ['tourist', 'tourist', 'casual', 'pupil', 'tourist'],
   power: ['builder', 'builder', 'office', 'cleaner'],
+  wind: ['tourist', 'casual', 'builder', 'farmer'],
+  solar: ['builder', 'farmer', 'casual'],
   landfill: ['cleaner', 'builder', 'cleaner', 'casual'],
   site: ['builder', 'builder', 'builder', 'casual', 'office'],
   hospital: ['nurse', 'nurse', 'casual', 'casual', 'smart', 'cleaner'],

@@ -7,7 +7,7 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
-import { civic, isCivic } from './civic';
+import { civic, isCivic, isStation } from './civic';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, figure, food } from './eats';
@@ -144,6 +144,8 @@ export class Lot {
   readonly drives: Drive[] = [];
   /** And where vehicles stand in there. */
   readonly yards: Yard[] = [];
+  /** The way to the nearest town, for whatever is connected to it. */
+  town: readonly [number, number] = [0, 0];
   /** So many large signs may still go up. */
   figures: number;
   readonly rng: Rng;
@@ -706,8 +708,9 @@ function beach(l: Lot): void {
 }
 
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[]; yards: readonly Yard[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[], town?: (x: number, z: number) => readonly [number, number]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[]; yards: readonly Yard[] } {
   const l = new Lot(b, area, seed, obstacles, berths);
+  if (town && isStation(area)) l.town = town(...centroid(b.pts));
   if (b.area > 500) {
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
@@ -728,8 +731,8 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     else if (isCivic(area)) {
       civic(l);
       // What is left of the block looks like the ones around it.
-      if (area === 'prison' || area === 'airfield' || (grand < 0.14 && (area === 'power' || area === 'landfill'))) meadow(l);
-      else if (area === 'power' || area === 'landfill' || (area === 'site' && grand < 0.6)) yards(l, null);
+      if (area === 'prison' || area === 'airfield' || isStation(area) || (grand < 0.14 && area === 'landfill')) meadow(l);
+      else if (area === 'landfill' || (area === 'site' && grand < 0.6)) yards(l, null);
       else if (area === 'site') downtown(l, grand);
       else suburbs(l);
     } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
@@ -768,6 +771,8 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'prison':
     case 'airfield':
     case 'power':
+    case 'wind':
+    case 'solar':
     case 'landfill':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];

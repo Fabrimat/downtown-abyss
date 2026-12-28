@@ -1121,6 +1121,8 @@ export class Game {
     // Nobody is left to open the file, or everybody is out looking for somebody else as well.
     if (what === 'police') this.attention = Math.max(0, this.attention - 1.2);
     else if (what === 'jailbreak') this.attention = Math.max(this.attention, 2.2);
+    // Somebody at the Department has a telephone only for this.
+    else if (what === 'reactor') this.attention = Math.max(this.attention, 3);
     this.hooks.aftermath(what, o.x, o.z);
   }
 

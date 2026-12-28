@@ -205,7 +205,7 @@ export class Cutter {
       const [x, z] = [b.pts[0]!, b.pts[1]!];
       const home = this.plan.around(x - 1, z - 1, x + 1, z + 1).find((f) => f.net.blocks.includes(b));
       const gates = (home?.net.lines ?? []).flatMap((l) => l.layout?.gate?.pts ? [l.layout.gate.pts] : []);
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), [...this.decksOf(b.ring.map((s) => s.line)), ...gates], area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l));
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), [...this.decksOf(b.ring.map((s) => s.line)), ...gates], area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l), (x, z) => this.plan.macro.towards(x, z));
     });
   }
 

@@ -4,7 +4,7 @@ import type { Geo } from '../geometry';
 
 type Key = Extract<
   ArchKey,
-  | 'turbinehall' | 'coolingtower' | 'powerpylon' |'transformer' | 'windturbine' | 'solarpanel'
+  | 'turbinehall' | 'coolingtower' | 'powerpylon' |'transformer' | 'windturbine' | 'solarpanel' | 'solarrow' | 'inverter' | 'reactor'
   | 'trashheap' | 'compactor'
   | 'towercrane' | 'scaffold' | 'shellhouse' | 'excavator' | 'sitehut' | 'sandpile' | 'bricks'
   | 'hospital' | 'policestation' | 'firehouse' | 'school'
@@ -98,6 +98,32 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     g.sheet(a, b, c, 0x274a7c).sheet(a, c, d, 0x274a7c);
     for (const t of [0.05, 0.35, 0.65, 0.95]) g.box(0, 0.52 + t * 1.25, 1 - t * 1.95, 4, 0.05, 0.07, 0xaac3dd);
     for (const x of [-1.96, -0.65, 0.65, 1.96]) for (let k = 0; k < 4; k++) g.box(x, 0.68 + k * 0.31, 0.76 - k * 0.49, 0.06, 0.05, 0.5, 0xaac3dd);
+  },
+  // Three of the small ones and a bit, on one frame.
+  solarrow: (g) => {
+    for (const x of [-4.8, -1.6, 1.6, 4.8]) g.box(x, 0, -0.5, 0.14, 1.45, 0.14, STEEL).box(x, 0, 0.7, 0.14, 0.55, 0.14, STEEL);
+    const [a, b, c, d] = [[-5.9, 0.5, 1], [5.9, 0.5, 1], [5.9, 1.75, -0.95], [-5.9, 1.75, -0.95]] as const;
+    g.sheet(a, b, c, 0x274a7c).sheet(a, c, d, 0x274a7c);
+    for (const t of [0.04, 0.5, 0.96]) g.box(0, 0.52 + t * 1.25, 1 - t * 1.95, 11.8, 0.05, 0.08, 0xaac3dd);
+    for (let k = 0; k < 7; k++) for (const [y, z] of [[0.83, 0.52], [1.45, -0.45]] as const) g.box(-5.86 + k * 1.953, y, z, 0.07, 0.05, 0.94, 0xaac3dd);
+  },
+  // Where it gets out of the field and into the wires. It hums.
+  inverter: (g) => {
+    g.box(0, 0, 0, 3.2, 0.2, 2.4, CONCRETE).box(0, 0.2, 0, 2.9, 2.2, 2, 0x8fa889).box(0, 2.4, 0, 3.1, 0.16, 2.2, WHITE, T).box(-0.7, 0.3, 1.02, 1, 1.9, 0.06, 0x7a9475);
+    for (let k = 0; k < 4; k++) g.box(0.75, 0.6 + k * 0.32, 1.03, 1, 0.12, 0.06, DARK);
+    g.box(-0.7, 1.3, 1.07, 0.5, 0.45, 0.04, YELLOW).box(0.75, 2, 1.05, 0.5, 0.16, 0.06, LIGHT, 0, LAMP).box(0.6, 2.56, -0.3, 1, 0.19, 0.8, STEEL);
+  },
+  // A dome as thick as it looks. Somebody was allowed to choose the colours, and somebody else painted a flower on it.
+  reactor: (g) => {
+    const dome = [[0, 6.4], [2, 6.2], [3.8, 5.4], [5.2, 4], [6, 2.2], [6.3, 0.5]] as const;
+    g.cyl(0, 0, 0, 7, 7, 0.8, 20, CONCRETE).cyl(0, 0.8, 0, 6.4, 6.4, 9.4, 20, WHITE, T, 0, false);
+    for (let k = 1; k < dome.length; k++) g.cyl(0, 10.2 + dome[k - 1]![0], 0, dome[k - 1]![1], dome[k]![1], dome[k]![0] - dome[k - 1]![0], 20, k === 1 ? 0x9ccfd6 : WHITE, k === 1 ? 0 : T, 0, k === dome.length - 1);
+    g.cyl(0, 9.6, 0, 6.55, 6.55, 0.6, 20, CREAM, 0, 0, true).cyl(0, 16.4, 0, 0.5, 0.5, 0.5, 8, STEEL).box(0, 16.9, 0, 0.3, 0.3, 0.3, 0xff5a4a, 0, ALWAYS);
+    // The house of those who look at the dials.
+    g.box(0, 0, 5.2, 8.4, 4, 4, CREAM).box(0, 4, 5.2, 8.7, 0.3, 4, 0x9ccfd6).box(-2.4, 1.6, 7.18, 2.8, 1.4, 0.06, LIGHT, 0, LAMP).box(2.4, 1.6, 7.18, 2.8, 1.4, 0.06, LIGHT, 0, LAMP).box(0, 0, 7.18, 1.3, 2.5, 0.06, GLASS);
+    for (let k = 0; k < 8; k++) g.ball(Math.cos(k * 0.785) * 1.25, 7 + Math.sin(k * 0.785) * 1.25, 6.36, 0.62, 0.62, 0.16, YELLOW);
+    g.ball(0, 7, 6.42, 0.8, 0.8, 0.24, 0xc9744a);
+    for (const s of [-1, 1]) g.cyl(s * 6.1, 0.8, -2.4, 0.5, 0.5, 8, 8, STEEL);
   },
 
   trashheap: (g) => {
