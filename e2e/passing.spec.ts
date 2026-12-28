@@ -255,3 +255,29 @@ test('nothing is read out twice, and a slip that leaves by itself is gone in the
   await expect(page.locator('.notice')).toHaveCount(0);
   await close();
 });
+
+test('from step to step of the tutorial a copy leaves, and the way out is the same button all the time', async ({ browser }) => {
+  const { page, close } = await open(browser, SIZES[0], {});
+  const seen = await page.evaluate(() => {
+    const { ui } = (window as never as Win).abyss;
+    const slip = document.querySelector<HTMLElement>('.notices > .guide')!;
+    const copies = (): string[] => [...document.querySelectorAll('.guide.leaving')].map((e) => e.textContent!);
+    ui.guide({ at: 'hole', text: 'First step', how: 'look' });
+    slip.hidden = false;
+    const button = slip.querySelector('.guide-skip');
+    ui.guide({ at: 'hole', text: 'Second step', how: 'look' });
+    const next = { same: slip.querySelector('.guide-skip') === button, there: !slip.hidden, text: slip.textContent, copies: copies() };
+    ui.guide(null);
+    return { next, end: { hidden: slip.hidden, copies: copies() } };
+  });
+  expect(seen.next.same).toBe(true);
+  expect(seen.next.there).toBe(true);
+  expect(seen.next.text).toContain('Second step');
+  expect(seen.next.copies).toHaveLength(1);
+  expect(seen.next.copies[0]).toContain('First step');
+  expect(seen.end.hidden).toBe(true);
+  expect(seen.end.copies).toHaveLength(2);
+  expect(seen.end.copies[1]).toContain('Second step');
+  await expect(page.locator('.leaving')).toHaveCount(0);
+  await close();
+});
