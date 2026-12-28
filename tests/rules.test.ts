@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { LOOKS } from '../src/looks';
 import { Governor, LEVELS } from '../src/render/quality';
 import { ZOOM } from '../src/sim/lens';
-import { MAX_RECORDS, WORLD, defaultSave, parseSave, recordRun, type RunSummary } from '../src/save';
+import { MAX_RECORDS, WORLD, defaultSave, elsewhere, parseSave, recordRun, type RunSummary } from '../src/save';
 import { ARCH, ARCHETYPES, MENU, footprintNeed } from '../src/sim/archetypes';
 import { Chain, SOFT_CAP, START_RADIUS, attentionDecay, attentionGain, canSwallow, drainRate, feedOf, massForLevel, massOf, radiusForMass, scoreFor, speedFor } from '../src/sim/rules';
 
@@ -138,6 +138,15 @@ const run = (score: number, extra: Partial<RunSummary> = {}): RunSummary => ({
 });
 
 describe('save data', () => {
+  test('a city is another one with every other number, also with a larger one', () => {
+    expect(elsewhere(WORLD)).toBe(false);
+    for (const n of [1, WORLD - 1, WORLD + 1, WORLD + 20]) expect(elsewhere(n), `${n}`).toBe(true);
+    // Whoever comes back from a newer game keeps its number until the news has been shown.
+    const back = parseSave(JSON.stringify({ taught: true, world: WORLD + 1, records: [{ score: 5, city: 'Gravelton', world: WORLD + 1 }] }));
+    expect(elsewhere(back.world)).toBe(true);
+    expect(elsewhere(back.records[0]!.world)).toBe(true);
+  });
+
   test('a run cut off by the browser survives, damaged ones do not', () => {
     const counts = { street: 3, people: 2, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
     const s = defaultSave();

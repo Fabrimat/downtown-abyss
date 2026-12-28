@@ -394,7 +394,7 @@ export const en = {
   records: {
     row: '{time}, {size}',
     row_city: '{time}, {size}, {city}',
-    row_old: '{time}, {size}, {city} (old map)',
+    row_old: '{time}, {size}, {city} (another map)',
     hungry: 'With hunger',
     relaxed: 'Relaxed',
     none: 'No holes on file yet. Finish a run and it will be listed here.',

@@ -4,7 +4,7 @@ import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type L
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
-import { WORLD, type RunRecord, type Save, type Settings } from '../save';
+import { elsewhere, type RunRecord, type Save, type Settings } from '../save';
 import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
 import { heading } from '../sim/atlas';
@@ -792,7 +792,7 @@ export class Ui {
     );
     name.querySelector('.sink svg')!.setAttribute('aria-hidden', 'true');
     // One piece of news at a time.
-    const old = this.save.world < WORLD ? [] : this.actions.backlog();
+    const old = elsewhere(this.save.world) ? [] : this.actions.backlog();
     const left = this.actions.left();
     const spoilt = this.actions.spoilt();
     this.open(
@@ -803,7 +803,7 @@ export class Ui {
         'div',
         'slip',
         el('p', 'pitch', t('title.pitch')),
-        this.save.world < WORLD ? el('p', 'news', ...marked(t('title.news'), 'strong')) : null,
+        elsewhere(this.save.world) ? el('p', 'news', ...marked(t('title.news'), 'strong')) : null,
         old.length > 0 ? el('p', 'news', ...marked(t('title.stamps', { n: old.reduce((n, g) => n + g.stamps, 0) }), 'strong')) : null,
         spoilt ? el('p', 'news', ...marked(t(`title.spoilt_${spoilt}`), 'strong')) : null,
         ...(left ? this.goOn(left) : [this.button(t('title.start'), 'primary', () => this.actions.start(), true)]),
@@ -1059,7 +1059,7 @@ export class Ui {
     const { totals } = this.save;
     const row = (r: RunRecord): HTMLElement => {
       const run = { time: clockText(r.time), size: metres(r.radius) };
-      return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
+      return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(elsewhere(r.world) ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
     };
     const { records, relaxed } = this.save;
     const sums = el('dl', 'sums');

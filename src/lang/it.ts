@@ -379,7 +379,7 @@ export const it: Words = {
   records: {
     row: '{time}, {size}',
     row_city: '{time}, {size}, {city}',
-    row_old: '{time}, {size}, {city} (vecchia mappa)',
+    row_old: '{time}, {size}, {city} (altra mappa)',
     hungry: 'Con fame',
     relaxed: 'Tranquille',
     none: 'Nessuna buca agli atti. Finisci una partita e la troverai qui.',
