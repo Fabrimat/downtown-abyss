@@ -1394,6 +1394,8 @@ button {
   font-weight: 700;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .form {
