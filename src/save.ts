@@ -18,7 +18,7 @@ export const CITIES = 4;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /** Goes up when the same city name starts to build a different city. */
-export const WORLD = 10;
+export const WORLD = 14;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
@@ -55,6 +55,10 @@ export interface Settings {
   charms: boolean;
   /** Fill the screen by itself when a run starts, where the browser can do that. */
   fullscreen: boolean;
+  /** The better light and materials, see lustre.ts. Only for High and Ultra chosen by hand. */
+  rich: boolean;
+  /** Shows how long pictures take. */
+  meter: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
   /** Size of all texts, 1 is the usual one. */
   text: TextSize;
@@ -152,7 +156,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     divided: true,
     totals: noTotals(),
@@ -302,6 +306,8 @@ export function parseSave(raw: string | null): Save {
     marks: bool(s['marks'], d.settings.marks),
     charms: bool(s['charms'], d.settings.charms),
     fullscreen: bool(s['fullscreen'], d.settings.fullscreen),
+    rich: bool(s['rich'], d.settings.rich),
+    meter: bool(s['meter'], d.settings.meter),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
     // Larger text used to be a switch.
     text: TEXT_SIZES.find((n) => n === s['text']) ?? (s['bigText'] === true ? 1.25 : d.settings.text),

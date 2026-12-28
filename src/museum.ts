@@ -13,7 +13,7 @@ export type Room = (typeof ROOMS)[number];
 export const HINTS = [
   'streets', 'gardens', 'oldtown', 'downtown', 'park', 'industry', 'village', 'farm', 'forest', 'meadow', 'mountain',
   'camp', 'shore', 'port', 'fishing', 'marina', 'beach', 'beach_summer', 'beach_cold', 'sea', 'deep', 'lake', 'river',
-  'rails', 'crossing', 'station', 'passenger', 'goods', 'works', 'gravy', 'steam', 'hands', 'phones', 'party', 'summer', 'mild', 'autumn', 'winter',
+  'rails', 'crossing', 'station', 'passenger', 'goods', 'works', 'gravy', 'steam', 'hands', 'snack', 'phones', 'party', 'summer', 'mild', 'autumn', 'winter',
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
@@ -73,6 +73,19 @@ const PLACES = {
   shopping: ['shops', 'hands'],
   parcel: ['shops', 'hands'],
   suitcase: ['street', 'hands'],
+  pizzaslice: ['food', 'snack'],
+  pizzabox: ['food', 'snack'],
+  hamburger: ['food', 'snack'],
+  hotdog: ['food', 'snack'],
+  chips: ['food', 'snack'],
+  kebab: ['food', 'snack'],
+  sandwich: ['food', 'snack'],
+  ringdoughnut: ['food', 'snack'],
+  croissant: ['food', 'snack'],
+  apple: ['food', 'snack'],
+  noodles: ['food', 'snack'],
+  popcorn: ['food', 'snack'],
+  drink: ['food', 'snack'],
   gate: ['rail', 'crossing'],
   buffers: ['rail', 'station'],
   // People

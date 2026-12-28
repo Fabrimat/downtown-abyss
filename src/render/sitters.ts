@@ -247,6 +247,20 @@ const THINGS: Partial<Record<ArchKey, readonly [Wear['item'], Colour, Colour]>> 
   shopping: ['groceries', 'sage', 'coral'],
   parcel: ['parcel', 'camel', 'camel'],
   suitcase: ['suitcase', 'sea', 'mustard'],
+  // Food has colours of its own.
+  pizzaslice: ['pizza', 'white', 'white'],
+  pizzabox: ['pizzabox', 'white', 'white'],
+  hamburger: ['hamburger', 'white', 'white'],
+  hotdog: ['hotdog', 'white', 'white'],
+  chips: ['chips', 'white', 'white'],
+  kebab: ['kebab', 'white', 'white'],
+  sandwich: ['sandwich', 'white', 'white'],
+  ringdoughnut: ['doughnut', 'white', 'white'],
+  croissant: ['croissant', 'white', 'white'],
+  apple: ['apple', 'white', 'white'],
+  noodles: ['noodles', 'white', 'white'],
+  popcorn: ['popcorn', 'white', 'white'],
+  drink: ['drink', 'white', 'white'],
 };
 
 /** A person or a thing from somebody's hand, and the room it takes, with its foot at height 0. */

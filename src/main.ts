@@ -22,8 +22,10 @@ import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
 import { Fullscreen } from './fullscreen';
 import { Installer, persist } from './offline';
+import type { Meter } from './meter';
 import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
+import { EXTRAS, Pace, type Extras } from './render/extras';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
@@ -52,6 +54,18 @@ import { Updater } from './update';
 const PATIENCE = 4000;
 /** Seconds of play after which the run is kept again. */
 const KEEPING = 20;
+
+/** So many pictures in the rich light are enough to trust it. */
+const PROOF = 180;
+
+/** Gives the player a text as a file. */
+function hand(name: string, text: string): void {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}
 
 type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
 
@@ -121,6 +135,31 @@ async function boot(): Promise<void> {
     const q = save.settings.quality;
     return q === 'auto' ? LEVELS[governor.level]! : LEVELS.find((l) => l.name === q)!;
   };
+  /** Tests ask for the rich light with `light=1`, or hold it back with `light=0`. */
+  const asked = debug ? params.get('light') : null;
+  /** Only for levels chosen by hand: nobody has measured yet what it costs, so Automatic leaves it alone. */
+  const rich = (): boolean => (asked === null ? save.settings.rich && (save.settings.quality === 'high' || save.settings.quality === 'ultra') : asked === '1');
+  /** The settings have no controls for these yet. Tests leave some out with `without=glow,rain`, or set a limit with `pictures=30`. */
+  const less = debug ? (params.get('without')?.split(',') ?? []) : [];
+  const extras: Extras = {
+    corners: EXTRAS.corners && !less.includes('corners'),
+    glow: EXTRAS.glow && !less.includes('glow'),
+    mirror: EXTRAS.mirror && !less.includes('mirror'),
+    rain: EXTRAS.rain && !less.includes('rain'),
+    pictures: Math.max(0, (debug && Number(params.get('pictures'))) || EXTRAS.pictures),
+  };
+  const pace = new Pace();
+  /** This device could not carry it. */
+  let refused = false;
+  const refuse = (): void => {
+    refused = true;
+    save.settings.rich = log.trial = false;
+    storeSave(shelf, save);
+  };
+  // The last page tried, and did not live to say that it went well.
+  if (log.trial) refuse();
+  /** Pictures in the rich light since it was tried. */
+  let proven = 0;
   try {
     view = new View(canvas, level());
   } catch (e) {
@@ -858,6 +897,12 @@ async function boot(): Promise<void> {
       full,
       install: () => void installer.ask(),
       farthest: () => level().zoom,
+      light: () => (refused && !rich() ? 'failed' : view.glow),
+      report: () => {
+        const text = meter?.report();
+        if (text) hand('downtown-abyss-frame-times.txt', text);
+        return !!text;
+      },
       click: () => {
         sound.unlock();
         sound.play('click');
@@ -882,13 +927,7 @@ async function boot(): Promise<void> {
         storeMuseum(shelf, museum);
       },
       copyOut: () => pack(save, left, museum),
-      fileOut: () => {
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([pack(save, left, museum)], { type: 'text/plain' }));
-        a.download = FILE_NAME;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-      },
+      fileOut: () => hand(FILE_NAME, pack(save, left, museum)),
       read: unpack,
       bringIn: (by) => {
         if (!upToDate()) return;
@@ -943,8 +982,33 @@ async function boot(): Promise<void> {
     applySettings();
   };
 
+  /** Frame times, when somebody wants to see them. What was measured stays when the display goes. */
+  let meter: Meter | null = null;
+  let metered = false;
+  const measure = async (on: boolean): Promise<void> => {
+    if (on === metered) return;
+    metered = on;
+    meter?.show(on);
+    if (!on || meter) return;
+    try {
+      const { Meter } = await import('./meter');
+      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', ratio: view.renderer.getPixelRatio(), ...view.drawn }));
+      meter.show(metered);
+    } catch {
+      metered = false;
+    }
+  };
+
   const applySettings = (): void => {
     const s = save.settings;
+    void measure(s.meter);
+    // Another level brings other programs, so it is on trial again.
+    if (rich() && (view.glow !== 'on' || view.quality !== level())) {
+      log.trial = true;
+      proven = 0;
+    }
+    view.choose(extras);
+    view.enrich(rich());
     sound.volumes(s);
     input.keys = s.keys;
     input.stays = s.stays;
@@ -1015,6 +1079,8 @@ async function boot(): Promise<void> {
   window.addEventListener('pagehide', (e) => {
     leaving = true;
     keep();
+    // It did not die, somebody left.
+    log.trial = false;
     if (!e.persisted) view.release();
   });
   // The browser had put the page aside as it was, and brings it back.
@@ -1032,7 +1098,10 @@ async function boot(): Promise<void> {
     e.preventDefault();
     lost = true;
     const before = log.caution > 0;
-    const next = save.settings.quality !== 'auto' ? 'chosen' : governor.level > 0 && !document.hidden ? 'simpler' : null;
+    const dear = rich() && !document.hidden;
+    const next = dear ? 'simpler' : save.settings.quality !== 'auto' ? 'chosen' : governor.level > 0 && !document.hidden ? 'simpler' : null;
+    // The rich light asks the most of the card. It has to be switched on again by hand.
+    if (dear) refuse();
     // Phones take the picture away from hidden pages. That is no fault.
     if (!document.hidden) {
       log.broke();
@@ -1054,6 +1123,7 @@ async function boot(): Promise<void> {
     lost = false;
     last = 0;
     view.restored();
+    meter?.restored();
     applySettings();
   });
 
@@ -1112,9 +1182,10 @@ async function boot(): Promise<void> {
     pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !game.choice ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
     polled = now;
     if (mode === 'map') chart.frame(now);
-    if (lost || mode === 'map') return;
+    if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
+    const strain = pace.strain(real, extras.pictures);
     const t0 = performance.now();
     // A slower run is slower as a whole, with everything that moves in it.
     let dt = clamp(real, 0.001, 0.05) * (mode === 'play' ? save.settings.speed : 1);
@@ -1124,9 +1195,19 @@ async function boot(): Promise<void> {
     if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     // The pictures of the museum come from the same graphics card, and would each wait for a city that nobody sees.
-    if (!ui.hides) view.render(game, mode === 'paused' ? 0 : dt);
+    const seen = !ui.hides;
+    if (seen) {
+      if (metered) meter?.begin();
+      view.strain = mode === 'paused' ? 0 : Math.min(strain, 0.05);
+      view.render(game, mode === 'paused' ? 0 : dt);
+      if (metered) meter?.end();
+    }
     ui.dim(game.night);
     if (frames === 60) log.worked();
+    if (seen && log.trial) {
+      proven = view.lit ? proven + 1 : 0;
+      if (proven > PROOF || view.glow === 'failed' || view.glow === 'off') log.trial = false;
+    }
     if (mode === 'play') {
       log.played(dt);
       ui.update(game, input.stick, ground);
@@ -1138,10 +1219,11 @@ async function boot(): Promise<void> {
       ui.heading(goal, game.hole, ground);
     }
     const spent = performance.now() - t0;
+    if (metered) meter?.tick(real, spent, mode === 'play');
     cpu += (spent - cpu) * 0.05;
     worst = Math.max(worst * 0.995, spent);
     frames++;
-    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(real)) {
+    if (mode === 'play' && save.settings.quality === 'auto' && !params.has('fixed') && governor.sample(strain)) {
       view.applyQuality(level());
       game.density = level().density;
       game.crowd = level().crowd;
@@ -1149,6 +1231,7 @@ async function boot(): Promise<void> {
     }
   };
 
+  view.onLight = () => ui.lightChanged();
   tools?.attach({
     app,
     view,
@@ -1205,6 +1288,7 @@ async function boot(): Promise<void> {
         /** Runs the simulation ahead without drawing every step. */
         advance: (seconds: number, dt = 1 / 30, draw = true) => {
           for (let t = 0; t < seconds && mode === 'play'; t += dt) step(dt);
+          view.strain = 0;
           if (draw) view.render(game, dt);
         },
         stats: () => ({

@@ -10,6 +10,7 @@ import { sitter } from '../src/render/sitters';
 import { defaultSave, storeSave } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { ARCHETYPES } from '../src/sim/archetypes';
+import { HELD, dropOf } from '../src/sim/folk';
 import { KINDS } from '../src/sim/fleet';
 import { pack, unpack } from '../src/transfer';
 
@@ -145,8 +146,8 @@ describe('a copy for another device', () => {
 });
 
 test('people and what they carry stand there as in the city, not as the boxes that stand for them', () => {
-  // The same list as in stage.ts: these have no model of their own.
-  const lost = ['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase'];
+  // What somebody can drop has no model of its own.
+  const lost = HELD.map((_, k) => dropOf(k));
   for (const a of ARCHETYPES) {
     const s = sitter(a.key);
     expect(s !== null, a.key).toBe(a.cat === 'people' || lost.includes(a.key));

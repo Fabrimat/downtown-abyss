@@ -8,6 +8,7 @@ import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
 import { MODES, type ModeId } from '../modes';
 import type { Save, Settings } from '../save';
+import type { LightState } from '../render/quality';
 import { ARCH, CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
 import { actOf, isOwn } from '../keys';
@@ -77,6 +78,10 @@ export interface Actions extends Curator {
   install(): void;
   /** How far out the camera may stand on this device, see ZOOM. */
   farthest(): number;
+  /** How the new graphics are doing. */
+  light(): LightState;
+  /** Saves the frame times as a file. False if there are none. */
+  report(): boolean;
   /** Stamps that were given for older runs, once. */
   backlog(): Grant[];
   /** What the run in progress adds, if there is one. */
@@ -1153,7 +1158,28 @@ export class Ui {
       commit();
       // How far the camera may go depends on it.
       refit();
+      this.lightChanged();
     });
+    toggle(t('settings.rich'), 'rich', ' ');
+    const light = form.lastElementChild!.querySelector('small')!;
+    light.setAttribute('role', 'status');
+    this.lightChanged = () => {
+      light.textContent = t(`settings.rich_${this.actions.light()}`);
+    };
+    this.lightChanged();
+    toggle(t('settings.meter'), 'meter', t('settings.meter_note'));
+    const told = el('small', '', t('settings.report_note'));
+    told.setAttribute('role', 'status');
+    form.append(
+      el(
+        'div',
+        'line',
+        el('div', '', el('b', '', t('settings.report')), told),
+        this.button(t('progress.file'), 'link', () => {
+          told.textContent = this.actions.report() ? t('progress.filed') : t('settings.report_empty');
+        }),
+      ),
+    );
     part(t('settings.part_game'), ICON.settings);
     if (this.actions.relearn) {
       const said = el('small');
@@ -1273,6 +1299,9 @@ export class Ui {
     refit();
     return refit;
   }
+
+  /** Says in the settings what became of the new graphics. */
+  lightChanged: () => void = () => undefined;
 
   /** Brings the lines about playing offline up to date while the settings are open. */
   offlineChanged: () => void = () => undefined;
