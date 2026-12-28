@@ -197,7 +197,7 @@ export class Bodies {
       const { px, pz } = b;
       for (let k = 0; k < sub; k++) this.integrate(b, dt / sub, hole, b.home ? 1 : bite);
       this.bank(b, px, pz);
-      this.finish(b, hole);
+      this.finish(b, hole, b.home ? 1 : bite);
       // In the water the edge of the land is the only wall, see `bank`.
       if (b.active && b.caught < 0 && !b.eaten && b.water <= 0) this.collide(b, dt, hole, b.home ? 1 : bite);
     }
@@ -577,7 +577,7 @@ export class Bodies {
     if (b.deep > 0) this.world.stage.moved(o);
   }
 
-  private finish(b: Body, hole: HoleShape): void {
+  private finish(b: Body, hole: HoleShape, bite: number): void {
     const o = b.obj;
     // Back from centre of mass to base centre.
     o.x = b.px - 2 * (o.qx * o.qy - o.qw * o.qz) * b.hy;
@@ -608,7 +608,8 @@ export class Bodies {
     if (!b.eaten && b.age > 0.6) {
       const dist = Math.hypot(b.px - hole.x, b.pz - hole.z);
       const still = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.25 && b.wx * b.wx + b.wy * b.wy + b.wz * b.wz < 0.1;
-      const far = dist > hole.r + o.reach + 1.5;
+      // What the hole cannot have comes to rest right beside it. Or it would creep on there for ever, with a queue behind it.
+      const far = dist > hole.r + o.reach + (o.need > hole.r * bite && b.tow <= 0 ? 0 : 1.5);
       if (far && (still || b.age > 8) && (b.deep < 0.06 || b.age > 14)) {
         b.active = false;
         o.y = Math.max(o.y, -0.05);
