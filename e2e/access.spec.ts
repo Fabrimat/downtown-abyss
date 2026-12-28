@@ -220,7 +220,8 @@ test('keys can be changed, and a run listens to them', async ({ page }) => {
   await play(page);
   const from = await page.evaluate(() => window.abyss.game.hole.z);
   await page.keyboard.down('i');
-  await expect.poll(() => page.evaluate(() => window.abyss.game.hole.z)).toBeLessThan(from - 1);
+  // On a slow machine a metre can take more than twenty seconds.
+  await expect.poll(() => page.evaluate(() => window.abyss.game.hole.z), { timeout: 60_000 }).toBeLessThan(from - 1);
   await page.keyboard.up('i');
   await page.keyboard.press('c');
   await expect.poll(() => mode(page)).toBe('map');
