@@ -212,6 +212,20 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.girth = Math.min(look.girth, 1.1);
       break;
     }
+    // One colour for each team, one for whoever stands in the goal, and black for whoever knows better.
+    case 'home':
+    case 'guest':
+    case 'keeper':
+    case 'referee': {
+      const c = ({ home: 'red', guest: 'sea', keeper: 'sun', referee: 'ink' } as const)[role];
+      top(c, undefined, false, true);
+      legs(role === 'home' ? 'white' : role === 'guest' ? 'navy' : 'ink', true);
+      set({ shoe: role === 'referee' ? 'ink' : 'white' });
+      look.hair = she ? r.pick(['tail', 'bun'] as const) : r.pick(['buzz', 'crop'] as const);
+      look.gait = 'jog';
+      look.girth = Math.min(look.girth, 1.05);
+      break;
+    }
     case 'waiter':
       top('white', r.pick(['ink', 'wine', 'forest'] as const));
       legs('ink');
@@ -330,7 +344,7 @@ export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ?
 const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'cook', 'prisoner', 'biker', 'racer']);
 
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer']);
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee']);
 const COVERED: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['helmet', 'chef', 'peaked', 'scarf', 'turban', 'hood', 'beanie', 'beanieLong']);
 const LONG: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['long', 'tail', 'bob', 'capTail', 'plaits', 'curls']);
 

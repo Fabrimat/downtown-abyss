@@ -221,7 +221,7 @@ describe('what an area has to offer', () => {
 
   it('is really found there', () => {
     // Moving things are placed by the traffic, the crowd and the water instead.
-    const roaming = new Set(['person', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
+    const roaming = new Set(['person', 'matchball', 'worker', 'jogger', 'car', 'taxi', 'truck', 'boat', 'barge', 'trawler', 'ferry', 'freighter']);
     const rare: string[] = [];
     for (const area of AREAS) {
       const n = chunks.get(area) ?? 0;

@@ -7,7 +7,7 @@ import type { ArchKey } from './archetypes';
 import type { Area } from './plan/face';
 import type { Obj } from './world';
 
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'biker', 'racer', 'waiter', 'cook', 'prisoner'] as const;
+export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'biker', 'racer', 'waiter', 'cook', 'prisoner', 'home', 'guest', 'keeper', 'referee'] as const;
 export type Role = (typeof ROLES)[number];
 export type Age = 'child' | 'adult' | 'old';
 export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
@@ -133,6 +133,7 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   dam: ['tourist', 'tourist', 'builder', 'pupil', 'casual'],
   funfair: ['pupil', 'pupil', 'tourist', 'casual', 'casual', 'pupil'],
   launch: ['tourist', 'tourist', 'builder', 'office', 'pupil', 'casual'],
+  stadium: ['casual', 'casual', 'pupil', 'sport', 'tourist', 'casual', 'shopper'],
 };
 const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'police', 'courier', 'cleaner'];
 

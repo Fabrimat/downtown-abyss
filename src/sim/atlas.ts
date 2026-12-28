@@ -278,6 +278,7 @@ const DISHES = {
   dam: ['spyglass', 'person', 'transformer', 'buttress', 'winchhouse', 'powerhouse', 'damwall'],
   funfair: ['person', 'balloonstand', 'fairstall', 'droptower', 'swingship', 'carousel', 'ferriswheel', 'coaster'],
   launch: ['launchbutton', 'person', 'launchboard', 'radardish', 'fueltank', 'launchtower', 'rocket', 'assemblyhall'],
+  stadium: ['matchball', 'person', 'goal', 'stadiummast', 'stadiumgate', 'matchboard', 'stand', 'stadiumwall'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
   oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],

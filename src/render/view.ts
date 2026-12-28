@@ -41,6 +41,7 @@ import { signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
 import { ROCKET, TANKS } from '../sim/plan/launch';
+import { MID } from '../sim/plan/stadium';
 import { siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
@@ -52,7 +53,7 @@ import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import { moor } from './mooring';
 import type { QualityLevel } from './quality';
-import { rideUniforms } from './rides';
+import { DIGITS, rideUniforms } from './rides';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
@@ -532,6 +533,21 @@ export class View {
     p.spin = Math.random() * 6;
     this.tint.setHex(colour).toArray(this.puffMesh.instanceColor!.array as Float32Array, i * 3);
     this.puffMesh.instanceColor!.needsUpdate = true;
+  }
+
+  /** What the shader has to know about the people in a stadium, its lamps and its board. */
+  private stands(g: Game): void {
+    const { match, world } = g;
+    rideUniforms.uFlood.value.set(0, 0, 0, 0);
+    if (!world.arena || match.phase === 'none') return;
+    const [x, z] = siteOf(world.arena, 0, MID);
+    const strong = match.lamps * shared.uNight.value;
+    rideUniforms.uFlood.value.set(x - origin.x, z - origin.z, world.arena.dx * strong, world.arena.dz * strong);
+    // The time starts again now and then: large numbers make small steps coarse. Nobody jumps up and down for those who want it calm.
+    rideUniforms.uCrowd.value.set(match.share, this.reducedMotion ? 0 : match.cheer, match.time % 628.3185, match.wave % 1);
+    rideUniforms.uPitch.value.set(x - origin.x, z - origin.z, match.lit ? 1 : 0, this.reducedMotion ? 0 : match.swell);
+    const [a, b, c] = match.score;
+    rideUniforms.uBoard.value.set(DIGITS[a]!, DIGITS[b]!, DIGITS[c]!, 0);
   }
 
   /** What comes out of a rocket: cold steam as long as it waits, fire once it does not. */
@@ -1032,6 +1048,7 @@ export class View {
     const { funfair } = g;
     rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
     rideUniforms.uRoll.value = funfair.roll;
+    this.stands(g);
     this.rocket(g, dt);
     this.fires(g, dt);
     for (const b of this.blobs) {

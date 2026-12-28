@@ -13,7 +13,8 @@ import { aside, courses, type Gate } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
-export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8 } as const;
+// 9 is the slush, see drape.ts. Turf is grass that somebody keeps clear of snow.
+export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8, turf: 10 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 
 /**
@@ -80,6 +81,7 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   dam: [SURFACE.grass, [0x9bb56a, 0x93ae63]],
   funfair: [SURFACE.grass, [0x93bd66, 0x9bc46d]],
   launch: [SURFACE.grass, [0x9ab865, 0xa2be6b]],
+  stadium: [SURFACE.grass, [0x86bd5c, 0x8fc264]],
 };
 
 export class Painter {

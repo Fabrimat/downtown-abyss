@@ -38,6 +38,9 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   launches: path('M12 2c3 3 4 5 4 9v3H8v-3c0-4 1-6 4-9M8 11l-3 3v3l3-2M16 11l3 3v3l-3-2M12 17v5M9 18v2M15 18v2'),
   toppled: path('M3 15c3-3 5-4 9-4h3v8h-3c-4 0-6-1-9-4M12 11l3-3h3l-2 3M12 19l3 3h3l-2-3M18 13l3-1M18 17l3 1M2 5l4 3M9 3l1 4'),
   thrust: path('M12 1c2 2 3 4 3 7v2H9V8c0-3 1-5 3-7M12 12v3M9 12l-1 2M15 12l1 2M3 18c3 5 15 5 18 0c-3-3-15-3-18 0M1 14l3 1M23 14l-3 1'),
+  // A ball above a hole, and a row of seats
+  matches: path('M12 2a5 5 0 0 1 0 10a5 5 0 0 1 0-10M12 5l2 1.500-1 2.500h-2l-1-2.500zM3 18c3 5 15 5 18 0c-3-3-15-3-18 0M4 13l2 2M20 13l-2 2'),
+  sector: path('M2 21h20V6h-5v5h-5v5H7v5M4.500 12v5M9.500 8v5M14.500 3v5M4.500 9a1 1 0 0 1 0 2a1 1 0 0 1 0-2M9.500 5a1 1 0 0 1 0 2a1 1 0 0 1 0-2'),
   lighthouse: path('M9 21l1-12h4l1 12zM9.500 9V5h5v4M9.500 5L12 2.500 14.500 5M8.500 9h7M9.500 14.500h5M6.500 6L2.500 4.500M6.500 8l-4 1.500M17.500 6l4-1.500M17.500 8l4 1.500'),
   menu: path('M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21v-7M17 14c-3 0-3-11 0-11z'),
   towels: path('M12 4v13M4 11c.500-4.500 4-7 8-7s7.500 2.500 8 7zM12 4c-2 2-3 4-3 7M12 4c2 2 3 4 3 7M3 20h18M5 17h6'),

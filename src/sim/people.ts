@@ -637,6 +637,37 @@ export class People {
     return out;
   }
 
+  /** Sends somebody along these places first, and then to the closest road and on. */
+  lead(w: Walker, way: readonly (readonly [number, number])[]): void {
+    const o = w.obj;
+    const [x, z] = way[way.length - 1]!;
+    const line = this.road(x, z);
+    if (!line) return this.goHome(w);
+    const [, s, side] = this.closest(line, x, z);
+    this.stroll(w, line, side, this.rng.chance(0.5) ? 1 : -1, s);
+    for (let k = way.length - 1; k >= 0; k--) w.via.push(...way[k]!);
+    w.mode = 'walk';
+    o.act = Act.Free;
+  }
+
+  /** Somebody comes out of a door in a wall and goes along `way`, in a hurry or not. False when the streets are full. */
+  emerge(x: number, z: number, way: readonly (readonly [number, number])[], hurry: boolean): boolean {
+    if (this.alive > this.target * 1.5 + 30) return false;
+    const w = this.slot();
+    if (!w) return false;
+    this.alive++;
+    this.create(w, 'person', x, z);
+    // The wall they come out of does not hold them.
+    w.seat = this.world.solids.hit(x, z, BODY);
+    if (hurry) {
+      if (slow(w.obj)) w.obj.aid = AID.none;
+      w.speed = this.rng.range(3.4, 4.6);
+      this.screams++;
+    }
+    this.lead(w, way);
+    return true;
+  }
+
   /** Runs from now on, for at least some seconds. One in four lets go of what they hold: more would feed the hole. */
   private scare(w: Walker, time = 0): void {
     // Nobody is afraid of this hole. Their bus is gone, so they walk.

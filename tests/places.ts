@@ -8,7 +8,9 @@ import { Game, NO_HOOKS, type GameHooks } from '../src/sim/game';
 import type { Halt } from '../src/sim/halts';
 import type { Walker } from '../src/sim/people';
 import type { Line, Node } from '../src/sim/plan/net';
+import { Plan } from '../src/sim/plan/plan';
 import { along, away } from '../src/sim/plan/shape';
+import { siteOf } from '../src/sim/plan/site';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
 import { CH, WATER } from '../src/sim/terrain';
 import type { Car } from '../src/sim/traffic';
@@ -254,6 +256,17 @@ export function hillTown(seed: number): { x: number; z: number } {
     if (cutter.cut(cx, cz).items.filter((it) => it.arch.cat === 'buildings').length >= 3) return { x: Math.round(x), z: Math.round(z) };
   }
   throw new Error(`no town on a hill in city ${seed}`);
+}
+
+/** In front of the nearest stadium. */
+export function kickOff(seed: number): { x: number; z: number } {
+  const plan = new Plan(seed);
+  const all = [];
+  for (let i = -4; i <= 3; i++) for (let j = -4; j <= 3; j++) for (const b of plan.face(i, j).net.blocks) if (b.arena) all.push(b.arena);
+  const q = all.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0];
+  if (!q) throw new Error(`no stadium in city ${seed}`);
+  const [x, z] = siteOf(q, 0, 8);
+  return { x: Math.round(x), z: Math.round(z) };
 }
 
 /** Farmland with animals and a machine at work. */

@@ -103,6 +103,8 @@ const EARN: Record<string, (d: Desk) => void> = {
   launches: (d) => times(5, () => d.ledger.launch('up')),
   toppled: (d) => d.ledger.launch('topple'),
   thrust: (d) => d.ledger.launch('thrust'),
+  matches: (d) => times(5, () => d.ledger.match('won')),
+  sector: (d) => d.eat('stand', 1, 40),
   farm: (d) => d.eat('wheat', 100),
   camp: (d) => {
     d.game.time = NIGHT;

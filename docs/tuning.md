@@ -205,6 +205,21 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/launch.test.ts` looks at the sites of several cities and ends the countdown in every way. `npx playwright test --project=shots launch.spec.ts` takes pictures. In the developer tools there is the place "Launch site" and the event "Countdown".
 
+## The stadium
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE` in `plan/stadium.ts` | 0.4 of those that have room for it, never two next to each other. Some cities have none |
+| Balls until the match is over | `BALLS` in `sim/stadium.ts` | 3 |
+| Players that are needed to go on | `LEAST` in `sim/stadium.ts` | 5 of 12 |
+| How long everybody needs to leave | `ORDER`, `PANIC` in `sim/stadium.ts` | 55 s, and 20 s when a part of the stands went down |
+| How long the streets around are full after that | `AFTER` in `sim/stadium.ts` | 40 s, with half as many cars again |
+| People in a sector, for the hole | `SEATS` in `plan/stadiumyard.ts` | 40, fewer once they have started to leave |
+| People in a sector, to look at | `CROWD` in `render/rides.ts` | 7 rows of 16, a part of the model |
+| Points and attention | `played` in `game.ts` | more for each level of the hole, 0.6 for the last ball or a part of the stands |
+
+`tests/stadium.test.ts` looks at the stadiums of several cities and takes them apart in different orders, with holes of several sizes. `npx playwright test --project=shots stadium.spec.ts` takes pictures. In the developer tools there is the place "Stadium" and the event "Stands in panic".
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.

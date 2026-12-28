@@ -495,6 +495,27 @@ async function boot(): Promise<void> {
       ui.shout(title, t('hud.earned', { note, points: n }));
       buzz(e === 'thrust' ? [120, 30, 200] : [60, 30, 120]);
     },
+    match(e, x, z, n) {
+      if (e === 'panic') view.shake(0.6);
+      if (mode !== 'play') return;
+      ledger?.match(e);
+      if (e === 'goal') {
+        // Not the only one who heard it.
+        sound.play('cheer', from(x, z));
+        return;
+      }
+      const [title, note] = news(`match_${e}`);
+      if (n === 0) {
+        sound.play(e === 'dark' ? 'fall' : 'closed', from(x, z));
+        ui.notice(title, note, 'yellow', false);
+        return;
+      }
+      sound.play(e === 'panic' ? 'people-many' : 'cheer', from(x, z));
+      if (e !== 'ball') sound.play(e === 'panic' ? 'rumble' : 'win', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz(e === 'ball' ? [30] : [60, 30, 120]);
+    },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);
       view.splash(x, z, size * 1.4);
