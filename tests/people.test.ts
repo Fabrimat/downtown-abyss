@@ -567,12 +567,12 @@ describe('people of the plan', () => {
     expect(stuck).toBe(0);
   });
 
-  test('friends go for a walk together, and nobody walks to and fro in one place for ever', () => {
+  test('friends go for a walk together, and nobody walks to and fro in one place for ever', { timeout: 240_000 }, () => {
     let tried = 0;
     let friends = 0;
     const stuck: string[] = [];
     // In the first three somebody once stood before a row of cones or bins on a narrow pavement.
-    for (const seed of [2, 6, 11, 1, 3, 4, 5]) {
+    for (const seed of [2, 6, 11, 1, 3, 4, 5, 7, 8, 9, 10, 12, 13, 14]) {
       const game = new Game({ seed, mass: 60, relaxed: true });
       const look = (dt: number): void => {
         game.lens.follow(game.hole, dt, 844 / 390);
@@ -607,7 +607,8 @@ describe('people of the plan', () => {
       }
     }
     expect(stuck).toEqual([]);
-    expect(tried).toBeGreaterThan(20);
+    // About 48 are to be expected. It is left to chance who brings somebody.
+    expect(tried).toBeGreaterThanOrEqual(30);
     // All but a few find room beside the other one.
     expect(friends / tried).toBeGreaterThan(0.85);
   });
