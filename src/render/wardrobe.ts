@@ -228,6 +228,24 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.girth = Math.min(look.girth, 1.05);
       break;
     }
+    // On the ice in helmets, padded, and with dark skates. In the field with caps, and with a helmet where the ball comes.
+    case 'skater':
+    case 'skaterguest':
+    case 'goalie':
+    case 'fielder':
+    case 'fielderguest':
+    case 'batter':
+    case 'batterguest': {
+      const c = role === 'goalie' ? 'sun' : role.endsWith('guest') ? 'sea' : 'red';
+      const ice = role === 'goalie' || role.startsWith('skater');
+      top(c, undefined, ice, true);
+      legs(!ice ? (c === 'red' ? 'white' : 'grey') : c === 'red' ? 'white' : c === 'sea' ? 'navy' : 'ink', true);
+      set({ hat: c, shoe: 'ink' });
+      look.hair = role.startsWith('fielder') ? (she ? 'capTail' : 'cap') : 'helmet';
+      look.gait = 'jog';
+      look.girth = ice ? Math.max(look.girth, 1.08) : Math.min(look.girth, 1.05);
+      break;
+    }
     case 'waiter':
       top('white', r.pick(['ink', 'wine', 'forest'] as const));
       legs('ink');
@@ -343,10 +361,10 @@ export type Climate = 'mild' | 'hot' | 'cool' | 'cold';
 export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ? 'cold' : cold > 0.3 ? 'cool' : heat > 0.5 ? 'hot' : 'mild');
 
 /** Those whose head belongs to their job: a helmet, a tall white hat, a cap with stripes. */
-const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'cook', 'prisoner', 'biker', 'racer']);
+const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'cook', 'prisoner', 'biker', 'racer', 'skater', 'skaterguest', 'goalie', 'batter', 'batterguest']);
 
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee']);
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest']);
 const COVERED: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['helmet', 'chef', 'peaked', 'scarf', 'turban', 'hood', 'beanie', 'beanieLong']);
 const LONG: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['long', 'tail', 'bob', 'capTail', 'plaits', 'curls']);
 

@@ -4,6 +4,7 @@ import type { Rules } from './goals';
 
 export const FOOTBALL: Rules = {
   thing: 'matchball',
+  dress: ['home', 'guest', 'keeper'],
   field: FIELD,
   edge: [FIELD[0] + 0.6, FIELD[1] + 2],
   goal: GOAL,

@@ -1,7 +1,7 @@
 /** Two teams, two goals and one ball: football on the grass, and ice hockey, which is the same but smaller and faster. */
 import { clamp, damp } from '../../core/math';
 import type { ArchKey } from '../archetypes';
-import { HOLD, type Held } from '../folk';
+import { HOLD, type Held, type Role } from '../folk';
 import { yawAt } from '../plan/site';
 import { AWAY, HOME, type Stadium } from '../plan/stadium';
 import { Play, type Field, type Player } from './play';
@@ -28,6 +28,8 @@ export interface Rules {
   lineup: readonly (readonly [a: number, b: number])[];
   /** Does the game go on behind the goals? And what do they play with, if not with their feet? */
   behind?: boolean;
+  /** What they wear: at home, the guests, and in the goal. */
+  dress: readonly [home: Role, guest: Role, keeper: Role];
   held?: Held;
 }
 
@@ -54,7 +56,7 @@ export class Goals extends Play {
     for (const team of [0, 1] as const) {
       for (const [k, [u, v]] of this.r.lineup.entries()) {
         const s = team === 0 ? 1 : -1;
-        this.join(k === 0 ? 'keeper' : team === 0 ? 'home' : 'guest', team, u * s, v * s, team === 0 ? HOME : AWAY, { keeper: k === 0, yaw: yawAt(this.q, s, 0), mind: rng.range(0.4, 1.5) });
+        this.join(this.r.dress[k === 0 ? 2 : team], team, u * s, v * s, team === 0 ? HOME : AWAY, { keeper: k === 0, yaw: yawAt(this.q, s, 0), mind: rng.range(0.4, 1.5) });
       }
     }
     this.join('referee', -1, 1.5, 4, 0x2c2f3a, { a0: 0 });

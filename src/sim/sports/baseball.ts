@@ -6,7 +6,7 @@
  * there again after a while. So nothing waits for somebody who is gone.
  */
 import { clamp } from '../../core/math';
-import { HOLD } from '../folk';
+import { HOLD, JOB } from '../folk';
 import { AWAY, BASES, CLAY_OUT, FENCE, HOME, HOME_BASE, MID, beside, type Stadium } from '../plan/stadium';
 import { FALL, Play, type Field, type Player } from './play';
 
@@ -75,7 +75,7 @@ export class Diamond extends Play {
     for (const team of [0, 1] as const) {
       for (let k = 0; k < FIELD.length; k++) {
         const [a, b] = team === this.bats ? this.seat(team, k) : FIELD[k]!;
-        this.teams[team].push(this.join(team ? 'guest' : 'home', team, a, b, team ? AWAY : HOME, { mind: k }));
+        this.teams[team].push(this.join(team ? 'fielderguest' : 'fielder', team, a, b, team ? AWAY : HOME, { mind: k }));
       }
     }
     this.join('referee', -1, PLATE[0] + 1.3, PLATE[1] + 3.1, 0x2c2f3a);
@@ -393,7 +393,14 @@ export class Diamond extends Play {
       const [a, b] = p === this.batter ? BATTER : this.seat(this.bats, k);
       this.run(p, [a, b, p === this.batter ? WALK * 1.7 : WALK * 1.3], dt, RUN);
     }
+    // A helmet for whoever bats or runs, and for the one who catches. Caps for the others.
+    for (const p of batting) this.cover(p, p === this.batter || runners.some((r) => r.p === p));
+    for (const p of field) this.cover(p, p.mind === 1);
     for (const p of m.players) if (p.team < 0) this.run(p, [p.a0, p.b0, WALK], dt, RUN);
+  }
+
+  private cover({ obj, team }: Player, helmet: boolean): void {
+    obj.job = JOB[helmet ? (team ? 'batterguest' : 'batter') : team ? 'fielderguest' : 'fielder'];
   }
 
   fly(dt: number): void {

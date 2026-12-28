@@ -142,14 +142,14 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
     for (const z of [-1.2, 0.7]) g.box(0, 0.14, z, 0.24, 0.22, 0.16, WHITE, 0, 4);
   },
   baseball: (g) => {
-    g.ball(0, 0.45, 0, 0.45, 0.45, 0.45, WHITE, 0, 4);
+    g.ball(0, 0.18, 0, 0.18, 0.18, 0.18, WHITE, 0, 4);
     // The seam, as short stitches on both sides.
     for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
       const a = -1 + k * 0.4;
-      g.box(s * (0.4 - Math.abs(a) * 0.14), 0.42 + Math.sin(a) * 0.3, Math.cos(a) * 0.14 * s, 0.1, 0.07, 0.1, RED);
+      g.box(s * (0.16 - Math.abs(a) * 0.056), 0.168 + Math.sin(a) * 0.12, Math.cos(a) * 0.056 * s, 0.04, 0.028, 0.04, RED);
     }
   },
-  puck: (g) => void g.cyl(0, 0, 0, 0.55, 0.55, 0.36, 14, 0x20242e).cyl(0, 0.36, 0, 0.4, 0.4, 0.05, 14, YELLOW, 0, 4),
+  puck: (g) => void g.cyl(0, 0, 0, 0.21, 0.21, 0.16, 12, 0x20242e),
   finisharch: (g) => {
     for (const s of [-1, 1]) g.box(s * 3.1, 0, 0, 0.5, 3.4, 0.7, WHITE, T).box(s * 3.1, 0, 0, 0.6, 0.35, 0.86, DARK);
     g.box(0, 3.4, 0, 6.7, 1.1, 0.7, RED).box(0, 4.5, 0, 6.76, 0.1, 0.8, CREAM);

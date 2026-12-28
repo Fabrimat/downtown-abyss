@@ -457,10 +457,10 @@ const rows = {
   matchboard: ['street', 9.0, 8.3, 1.2, { need: 2.8, worth: 1.6 }],
   stadiumgate: ['street', 8.3, 6.2, 1.6, { need: 3.2, worth: 1.3 }],
   matchball: ['street', 1.1, 1.1, 1.1, { worth: 8 }],
-  // What other sports need. A javelin, a ball with seams and a puck are larger than life as well.
+  // What other sports need. A javelin is larger than life as well. A ball with seams and a puck are small, and are found by the ring around them.
   javelin: ['street', 0.4, 0.5, 3.2, { need: 0.5, worth: 8 }],
-  baseball: ['street', 0.9, 0.9, 0.9, { worth: 8 }],
-  puck: ['street', 1.1, 0.45, 1.1, { worth: 8 }],
+  baseball: ['street', 0.36, 0.36, 0.36, { worth: 8 }],
+  puck: ['street', 0.42, 0.16, 0.42, { worth: 8 }],
   finisharch: ['street', 6.8, 4.6, 0.9, { need: 1.5, worth: 1.3 }],
   cauldron: ['street', 4.6, 10.4, 4.6, { need: 2.4, worth: 1.8 }],
   highbar: ['street', 4.6, 2.3, 3.6, { need: 1.4, worth: 1.3 }],

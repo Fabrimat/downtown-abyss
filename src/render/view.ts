@@ -130,6 +130,8 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 };
 
 const MAX_PUFFS = 220;
+/** What has a ring around it to be found, and its colour. */
+const TRACKED: Readonly<Partial<Record<ArchKey, number>>> = { puck: 0xf0681e, baseball: 0xffffff };
 /** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
 const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
   pizzeria: [3, 6.9, -2.6, 0.42],
@@ -1540,6 +1542,7 @@ export class View {
       const bz = game.hole.z;
       if (j >= 0) wide.set(j, bx, bz, q, q, 0, 1, DECAL.beam, 0, 0, 0, 0, 0.6);
     }
+    this.follow(game, dt);
     for (const p of this.pulses) {
       if (p.t >= p.time) continue;
       p.t += dt;
@@ -1585,6 +1588,27 @@ export class View {
     this.puffMesh.visible = live > 0;
     if (live > 0) this.puffMesh.instanceMatrix.needsUpdate = true;
     this.marks(game, dt);
+  }
+
+  /** Seconds until the next puff behind the ball, and where the last one was. */
+  private readonly tail = { wait: 0, x: 0, z: 0 };
+
+  /** A puck or a baseball is too small to be seen from up here: a ring goes along with it, and something light stays behind. */
+  private follow(game: Game, dt: number): void {
+    const { ball } = game.match;
+    const c = ball ? TRACKED[ball.arch.key] : undefined;
+    if (!ball || c === undefined) return;
+    const i = this.fx.add(null);
+    const r = clamp(this.dist * 0.017, 0.55, 1.3);
+    this.tint.setHex(c);
+    if (i >= 0) this.fx.set(i, ball.x, ball.z, r, r, 0, 1, DECAL.pulse, 0, this.tint.r, this.tint.g, this.tint.b, 0);
+    const { tail } = this;
+    const way = Math.hypot(ball.x - tail.x, ball.z - tail.z);
+    if ((tail.wait -= dt) > 0 || way < 0.25) return;
+    [tail.wait, tail.x, tail.z] = [0.035, ball.x, ball.z];
+    // Not after a jump, nor when somebody only carries it.
+    if (this.reducedMotion || way > 3 || way < 0.35) return;
+    this.puff(ball.x, ball.y + 0.12, ball.z, r * 0.2, ball.arch.key === 'puck' ? 0xa9d4ea : 0xfdf6e3, 0, 0.1, 0, 0.38, 0, 0.4);
   }
 
   /** The soft patch under something round in the air: wide and faint up there, small and sharp just above the ground. */

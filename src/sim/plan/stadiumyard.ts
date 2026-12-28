@@ -71,6 +71,20 @@ function enclose(put: Put, sides: readonly number[], front: boolean, rear: reado
 }
 const steps = (from: number, to: number): number[] => Array.from({ length: Math.floor((to - from) / 4) + 1 }, (_, k) => from + k * 4);
 
+/** Trees that are smaller than those in a park, on both sides of the site. */
+function trees(l: Lot, put: Put, at: readonly (readonly [a: number, b: number])[], size = 0.8): void {
+  for (const s of [-1, 1]) for (const [a, b] of at) put('tree', { a: s * a, b, fa: 0, fb: 1 }, l.rng.pick(LEAVES), { sx: size, sy: size, sz: size });
+}
+
+/** Something to eat before the match and between two events, with tables in the shade and a place for the paper. */
+function snack(p: Plot, put: Put, stall: Spot, tables: readonly (readonly [a: number, b: number])[], bin: readonly [a: number, b: number], tint: number): void {
+  put('stall', stall, tint);
+  for (const [a, b] of tables) put('table', { a, b, fa: 0, fb: 1 }, tint);
+  put('bin', { a: bin[0], b: bin[1], fa: stall.fa, fb: stall.fb });
+  // One who has just been served walks away with it.
+  p.someone(stall.a + stall.fa * 3.4, stall.b + 1.2, stall.fa, 0.6, CLOTHES[2], { act: Act.Free, held: 'icecream', day: true });
+}
+
 /** The ground of each sport, with its lines, and what only that one has. */
 const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
   football: (p, l, put) => {
@@ -129,6 +143,27 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
     p.pad(PIT.a0 - PIT.run, PIT.a0 - 0.5, MID + PIT.b - 0.6, MID + PIT.b + 0.6, SURFACE.concrete, TARTAN, 2);
     p.pad(PIT.a0, PIT.a1, MID + PIT.b - PIT.half, MID + PIT.b + PIT.half, SURFACE.loose, SAND, 2);
     for (const d of [10, 14, 18, 22]) ring(p, l, [THROWER[0], MID + THROWER[1]], d - 0.07, d + 0.07, -0.3, 0.3, 6, SURFACE.turf, LINE, 2);
+    for (const s of [-1, 1]) {
+      const tint = s < 0 ? HOME : AWAY;
+      // Behind each bend there is something to eat, beside the way in.
+      p.pad(Math.min(s * 33.4, s * 42.4), Math.max(s * 33.4, s * 42.4), 36.2, 46.6, SURFACE.paving, PAVING);
+      snack(p, put, { a: s * 40.2, b: 41.4, fa: -s, fb: 0 }, [[s * 35, 38.2], [s * 35, 44.6]], [s * 37.2, 37.2], tint);
+      put('bench', { a: s * 32.2, b: 48.6, fa: -s, fb: 0 });
+      put('bench', { a: s * 32.2, b: 54, fa: -s, fb: 0 });
+      put('planter', { a: s * 32.2, b: 51.3, fa: -s, fb: 0 });
+      // Two lanes to warm up on, with cones to run around, for those whose turn is still to come.
+      const [w0, w1, from, to] = [32.2, 36.2, 57, 76];
+      p.pad(Math.min(s * w0, s * w1), Math.max(s * w0, s * w1), from, to, SURFACE.concrete, TARTAN);
+      for (const a of [w0 + 0.1, (w0 + w1) / 2, w1 - 0.1]) p.pad(s * a - 0.05, s * a + 0.05, from, to, SURFACE.concrete, LINE, 2);
+      for (const b of [61, 64.5, 68, 71.5]) put('cone', { a: s * 33.2, b, fa: 0, fb: 1 }, YELLOW);
+      put('bench', { a: s * 37.4, b: 68, fa: -s, fb: 0 });
+      put('bag', { a: s * 37.4, b: 69.6, fa: -s, fb: 0 }, tint);
+      p.someone(s * 35.2, 59, 0, 1, tint, { role: 'sport', act: Act.Rest, held: 'none' });
+      p.someone(s * 35.2, 66, 0, -1, tint, { role: 'sport', act: Act.Wave, held: 'none' });
+      p.someone(s * 33.2, 74, 0, -1, tint, { role: 'sport', act: Act.Rest, held: 'none' });
+      p.someone(s * 37.4, 68, -s, 0, tint, { role: 'sport', act: Act.Sit, held: 'none' });
+    }
+    trees(l, put, [[33.4, 27.2], [41, 34.4], [39.8, 70.4]], 0.75);
     enclose(put, steps(25.2, 77.2), false, [34.2, 38.2]);
   },
 
@@ -162,6 +197,28 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
     p.pad(-8, 8, HOME_BASE + 4.4, HOME_BASE + 13.4, SURFACE.concrete, CONCRETE);
     for (const s of [-1, 1]) flat(p, l, [beside(s, 4.4, 3.4), beside(s, 36.8, 3.4), beside(s, 36.8, 14.2), beside(s, 4.4, 14.2)], SURFACE.concrete, CONCRETE);
     for (const s of [-1, 1]) for (const [a, b] of [[38.6, 47], [39.4, 56], [38, 64], [27, 74.6], [20, 76.6]] as const) put('tree', { a: s * a, b, fa: 0, fb: 1 }, l.rng.pick(LEAVES), { sx: 0.85, sy: 0.85, sz: 0.85 });
+    for (const s of [-1, 1]) {
+      const tint = s < 0 ? HOME : AWAY;
+      // Between the gate and the end of the stands there is something to eat.
+      flat(p, l, [[s * 29, FRONT], [s * 42.4, FRONT], [s * 42.4, 45], [s * 33.2, 44.8], [s * 29.4, 38.5]], SURFACE.paving, PAVING);
+      snack(p, put, { a: s * 31.2, b: 34.6, fa: s, fb: 0 }, [[s * 40.6, 32.6], [s * 40.6, 36]], [s * 40.8, 34.3], tint);
+      put('bench', { a: s * 40.8, b: 38.6, fa: -s, fb: 0 });
+      put('planter', { a: s * 40.8, b: 40.8, fa: -s, fb: 0 });
+      put('planter', { a: s * 30.2, b: 30.6, fa: s, fb: 0 });
+      // Behind the stands the next throwers get ready: two strips of clay, each with a plate and somebody who catches.
+      const [from, to] = [61.6, 74.4];
+      for (const [k, a] of [30, 33.4].entries()) {
+        p.pad(s * a - 1.2, s * a + 1.2, from, to, SURFACE.concrete, CLAY);
+        p.pad(s * a - 0.35, s * a + 0.35, from + 1.4, from + 1.7, SURFACE.concrete, LINE, 2);
+        p.pad(s * a - 0.3, s * a + 0.3, to - 2, to - 1.4, SURFACE.concrete, LINE, 2);
+        p.someone(s * a, from + 1.2, 0, 1, tint, { role: s < 0 ? 'fielder' : 'fielderguest', act: k ? Act.Rest : Act.Wave, held: 'none' });
+        p.someone(s * a, to - 0.8, 0, -1, tint, { role: s < 0 ? 'fielder' : 'fielderguest', act: k ? Act.Point : Act.Rest, held: 'none' });
+      }
+      put('bench', { a: s * 36, b: 69, fa: -s, fb: 0 });
+      put('bag', { a: s * 36, b: 70.6, fa: -s, fb: 0 }, tint);
+      p.someone(s * 36, 69, -s, 0, tint, { role: s < 0 ? 'fielder' : 'fielderguest', act: Act.Sit, held: 'none' });
+    }
+    trees(l, put, [[20, 27], [25.4, 29.8], [40.6, 43.2], [34.6, 57.4], [39.6, 68.6], [33.6, 77]], 0.75);
     enclose(put, steps(25.2, 77.2), true, steps(2.2, 38.2));
   },
 

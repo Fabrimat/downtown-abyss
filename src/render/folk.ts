@@ -42,6 +42,8 @@ class Puppet {
   yaw = 0;
   pace = 0;
   held = -1;
+  /** What it is dressed for. */
+  job = -1;
   habit: Habit | null = null;
   /** Seconds until the hands do something else. */
   mind = 0;
@@ -128,12 +130,7 @@ export class Folk {
   change(): void {
     this.worn.clear();
     for (const p of this.puppets) {
-      if (!p.person) continue;
-      this.crowd.remove(p.person);
-      p.person = null;
-      // The new one has empty hands and has not found the ground yet.
-      p.held = -1;
-      p.pace = 0;
+      if (p.person) this.strip(p);
     }
   }
 
@@ -148,6 +145,7 @@ export class Folk {
     for (const p of this.puppets) {
       const { obj: o } = p;
       if (o.arch.cat === 'people') {
+        if (p.person && p.job !== o.job) this.strip(p);
         const person = p.person ?? this.enter(p);
         person.fade = fade(o);
         if (person.fade > 0) this.act(p, person, dt, hx, hz, r, land);
@@ -159,6 +157,15 @@ export class Folk {
     }
   }
 
+  /** Off with the old clothes. The new ones are put on with the next picture. */
+  private strip(p: Puppet): void {
+    this.crowd.remove(p.person!);
+    p.person = null;
+    // The new one has empty hands and has not found the ground yet.
+    p.held = -1;
+    p.pace = 0;
+  }
+
   draw(camera: Camera, pixels: number, ox: number, oz: number): void {
     this.crowd.flush(camera, pixels, ox, oz);
   }
@@ -167,6 +174,7 @@ export class Folk {
     const o = p.obj;
     const person = this.crowd.add(this.wear(o));
     p.person = person;
+    p.job = o.job;
     p.nerve = hash01(o.look, 6);
     p.mind = 2 + 6 * hash01(o.look, 5);
     p.yaw = 2 * Math.atan2(o.qy, o.qw);

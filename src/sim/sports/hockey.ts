@@ -19,5 +19,6 @@ export const HOCKEY: Rules = {
   // Behind the goals there is ice as well.
   behind: true,
   held: 'hockeystick',
+  dress: ['skater', 'skaterguest', 'goalie'],
   lineup: [[-18, 0], [-10, -4], [-10, 4], [3, -4.5], [4, 3.5]],
 };

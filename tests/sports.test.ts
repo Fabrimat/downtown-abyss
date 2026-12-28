@@ -1,11 +1,12 @@
 /** The other sports in a stadium: everything is where it belongs, they really play, and every match comes to an end. */
 import { describe, expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
+import { ROLES } from '../src/sim/folk';
 import { localOf, siteOf } from '../src/sim/plan/site';
 import { FENCE, GATES, GROUNDS, HOME_BASE, MID, SPORTS, sportOf, type Ground, type Sport, type Spot } from '../src/sim/plan/stadium';
 import { BALLS, ORDER, PANIC, PATIENCE, type MatchEvent } from '../src/sim/stadium';
 import type { Obj } from '../src/sim/world';
-import { DT, Visit, name, stadiums, things, type Found } from './arena';
+import { DT, Visit, name, stadiums, things, type Found, type Placed } from './arena';
 
 const SEEDS = (process.env.SEEDS ?? '4,13,17,0,2,3,1,5,6').split(',').map(Number);
 const all = stadiums(SEEDS);
@@ -34,6 +35,27 @@ describe('the plan of the other stadiums', () => {
         const free = sportOf(f.seed) === 'baseball' ? Math.hypot(it.a, it.b - HOME_BASE) < FENCE - 1 && HOME_BASE - it.b > Math.abs(it.a) : Math.abs(it.a) < ground.field[0] - 2 && Math.abs(it.b - MID) < ground.field[1] - 1;
         const field = free && !own.has(it.arch.key) && it.arch.key !== 'rinkboard' && it.arch.key !== 'hallroof';
         expect(gate || field, `${name(f)}: ${it.arch.key} at ${it.a.toFixed(1)},${it.b.toFixed(1)}`).toBe(false);
+      }
+    }
+  });
+
+  test('nothing in the grounds stands inside something else', () => {
+    /** Corners seen along the sides of either: two boxes are apart if there is a side along which they are. */
+    const apart = (p: Placed, q: Placed): boolean =>
+      [p, q].some((o) =>
+        [0, Math.PI / 2].some((turn) => {
+          const [ux, uz] = [Math.cos(o.yaw + turn), -Math.sin(o.yaw + turn)];
+          const half = (it: Placed): number => (Math.abs(Math.cos(it.yaw) * ux - Math.sin(it.yaw) * uz) * it.arch.w * it.sx + Math.abs(Math.sin(it.yaw) * ux + Math.cos(it.yaw) * uz) * it.arch.d * it.sz) / 2;
+          return Math.abs((p.x - q.x) * ux + (p.z - q.z) * uz) > half(p) + half(q) - 0.05;
+        }),
+      );
+    const loose = new Set<ArchKey>(['stall', 'table', 'bin', 'bench', 'planter', 'cone', 'bag', 'tree']);
+    for (const f of all) {
+      const list = things(f).filter((it) => it.arch.cat !== 'people' && it.arch.key !== 'hallroof' && it.b > MID - 28);
+      for (const it of list) {
+        if (!loose.has(it.arch.key)) continue;
+        const hit = list.find((o) => o !== it && !apart(it, o));
+        expect(hit?.arch.key, `${name(f)}: ${it.arch.key} at ${it.a.toFixed(1)},${it.b.toFixed(1)}`).toBeUndefined();
       }
     }
   });
@@ -136,6 +158,25 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     expect(goals).toBeLessThan(30);
     expect(longest).toBeLessThan(20);
     expect(went.filter((d) => d > 30).length).toBeGreaterThan(match.players.length * 0.7);
+  });
+
+  test('whoever needs a helmet has one, and the others have a cap', () => {
+    const v = new Visit(f, 0.6, 0, 9);
+    v.wait(0.5);
+    const { match } = v.game;
+    const most = [0, 0];
+    v.wait(60, () => {
+      const worn = [0, 1].map((t) => match.players.filter((p) => p.team === t).map((p) => ROLES[p.obj.job]!));
+      if (sport === 'hockey') for (const w of worn) expect(w.every((r) => r === 'goalie' || r.startsWith('skater'))).toBe(true);
+      if (sport !== 'baseball') return;
+      const helmets = worn.map((w) => w.filter((r) => r.startsWith('batter')).length);
+      for (const w of worn) expect(w.every((r) => r.startsWith('batter') || r.startsWith('fielder'))).toBe(true);
+      // The one who catches on one side, and whoever bats or runs on the other.
+      expect(Math.min(...helmets)).toBeLessThanOrEqual(1);
+      expect(Math.max(...helmets)).toBeLessThanOrEqual(5);
+      for (const t of [0, 1] as const) most[t] = Math.max(most[t]!, helmets[t]!);
+    });
+    if (sport === 'baseball') expect(Math.min(...most)).toBeGreaterThan(0);
   });
 
   test('what flies counts for the hole when it goes down, and the last one is the last', () => {
