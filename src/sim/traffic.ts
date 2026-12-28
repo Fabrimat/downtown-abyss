@@ -810,10 +810,27 @@ export class Traffic {
     for (let k = 1; k <= looks; k++) {
       this.reach(k, b);
       const d = depth(b, o);
-      if (d > limit) return Math.max(0, k * this.pace - Math.min(this.pace, d) - (c.swing > 0 || c.inside ? CLOSE : BUMPER));
+      if (d > limit) return Math.max(0, this.contact(c, o, k, limit) - (c.swing > 0 || c.inside ? CLOSE : BUMPER));
       if (stop && k === 1 && d > now - 0.01) return 0;
     }
     return Infinity;
+  }
+
+  /** Between two looks: the metres at which it touches. A corner that it meets at a slant is hardly inside after a whole step. */
+  private contact(c: Car, o: Box, k: number, limit: number): number {
+    const { way, probe: b } = this;
+    const i = (k - 1) * 4;
+    const [x, z, fx, fz] = k > 1 ? [way[i - 4]!, way[i - 3]!, way[i - 2]!, way[i - 1]!] : [c.box.x, c.box.z, c.box.fx, c.box.fz];
+    let lo = 0;
+    for (let by = 0.5; by > 0.05; by /= 2) {
+      const t = lo + by;
+      b.x = x + (way[i]! - x) * t;
+      b.z = z + (way[i + 1]! - z) * t;
+      b.fx = fx + (way[i + 2]! - fx) * t;
+      b.fz = fz + (way[i + 3]! - fz) * t;
+      if (depth(b, o) <= limit) lo = t;
+    }
+    return (k - 1 + lo) * this.pace;
   }
 
   /** The ground that a car covers now and in the next moment. */
@@ -1014,7 +1031,8 @@ export class Traffic {
     const foe = c.foe as Car | null;
     // Nose to nose, or left on the wrong side of the road when its work was done: back, and round into its lane.
     const wrong = !duty && c.pull < -0.3;
-    const face = foe !== null && foe.foe === c && c.stuck > PATIENCE;
+    // Whoever waits at the line in front of somebody in the junction has more room to do it, and is not stuck itself.
+    const face = foe !== null && foe.foe === c && Math.max(c.stuck, foe.turn >= 0 && foe.v < 0.1 ? foe.stuck : 0) > PATIENCE;
     if (c.turn < 0 && !c.over && c.v < 0.1 && (((rush || wrong) && c.stuck > LOCKED) || face || (wrong && c.waited > PATIENCE))) {
       c.retreat = RETREAT;
       c.stuck = c.waited = 0;
