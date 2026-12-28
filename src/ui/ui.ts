@@ -278,6 +278,7 @@ export class Ui {
     onPress(pause, () => this.actions.pause());
 
     this.gulpButton = el('button', 'round gulp', icon(ICON.gulp), this.say(el('span', 'gulp-label'), 'hud.gulp'), this.spare);
+    this.labels.push(() => this.gulpButton.style.setProperty('--letters', String(t('hud.gulp').length)));
     this.spare.hidden = this.today.hidden = true;
     this.gulpButton.type = 'button';
     this.gulpButton.tabIndex = -1;

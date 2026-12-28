@@ -171,6 +171,38 @@ test('the eye leaves room for every word, at every size', async ({ page }) => {
   expect(wrong).toEqual([]);
 });
 
+for (const lang of ['en', 'it'] as const) {
+  test(`the word on the round button stays inside it, at every size, ${lang}`, async ({ page }) => {
+    await play(page, { text: 1, motion: 'reduced' }, lang);
+    const wrong: string[] = [];
+    for (const letters of ['', ', wide letters']) {
+      if (letters) {
+        await page.addStyleTag({ content: BROAD });
+        await page.evaluate(() => document.fonts.load('800 16px Broad'));
+      }
+      for (const text of [1, 1.25, 1.5, 2])
+        for (const size of SIZES) {
+          await page.setViewportSize(size);
+          const room = await page.evaluate((scale) => {
+            const { abyss } = window as never as { abyss: { save: { settings: { text: number } }; ui: { applySettings(): void } } };
+            abyss.save.settings.text = scale;
+            abyss.ui.applySettings();
+            const button = document.querySelector('.gulp')!.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector('.gulp-label')!);
+            const word = range.getBoundingClientRect();
+            const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
+            // The lower corners of the word are the closest to the edge. Its box is a little taller than the letters.
+            const low = word.bottom - word.height * 0.2 - y;
+            return button.width / 2 - Math.max(Math.hypot(word.left - x, low), Math.hypot(word.right - x, low));
+          }, text);
+          if (room < 2) wrong.push(`${size.name}, text ${text}${letters}: ${room.toFixed(1)} left`);
+        }
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
 if (process.env['SHOTS']) {
   for (const [name, settings, lang] of [
     ['day', {}, 'it'],
