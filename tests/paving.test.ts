@@ -106,10 +106,10 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
 
   test('no two pieces with a look of the same layer lie on each other', () => {
     const bad: string[] = [];
-    // Yards, and railways that end: there tracks part and become one.
-    const rails = plan.around(-3000, -3000, 3000, 3000).flatMap((f) => plan.lines(f)).filter((l) => l.kind === 'rail');
-    const ends = (l: Line): boolean => [l.a, l.b].some((n) => n.lines.filter((o) => o.kind === 'rail').length === 1);
-    const some = [...rails.filter((l) => l.layout).slice(0, 5), ...rails.filter((l) => !l.layout && ends(l)).slice(0, 5)];
+    // Yards, railways that end, and switches with one curve and with two: there tracks part and become one.
+    const rails = plan.around(-6500, -6500, 6500, 6500).flatMap((f) => plan.lines(f)).filter((l) => l.kind === 'rail');
+    const arms = (l: Line): number[] => [l.a, l.b].map((n) => n.lines.filter((o) => o.kind === 'rail').length);
+    const some = [...rails.filter((l) => l.layout).slice(0, 5), ...rails.filter((l) => !l.layout && arms(l).includes(1)).slice(0, 5), ...rails.filter((l) => Math.max(...arms(l)) === 3).slice(0, 5), ...rails.filter((l) => Math.max(...arms(l)) > 3).slice(0, 5)];
     const more = new Map<string, Tile>();
     for (const l of some) {
       for (let s = 0; s <= l.length; s += 30) {
@@ -121,6 +121,8 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
       }
     }
     expect(more.size).toBeGreaterThan(20);
+    expect(some.some((l) => arms(l).includes(4))).toBe(true);
+    expect([...more.values()].some((t) => dressed(t).some((p) => p.layer === LAYER.turnout))).toBe(true);
     for (const t of [...tiles, ...more.values()]) {
       const all = dressed(t);
       // Ballast looks the same wherever its frame begins, so its layers are not asked.

@@ -832,9 +832,9 @@ export function paintStop(g: Painter, l: Line, side: number, s: number): void {
 /** An opening in the pavement around every tree that stands on it, with an edge of stone. */
 export function paintPits(g: Painter, roads: readonly Line[], items: readonly Item[]): void {
   g.deck = true;
+  const done: [number, number][] = [];
   for (const { arch, x, z } of items) {
-    // The next chunk does not know whether this tree was moved, so no pit may reach over the border.
-    if (arch.key !== 'tree' || !g.near(x, z, -PIT * 1.42)) continue;
+    if (arch.key !== 'tree') continue;
     // Square to the kerb of the nearest piece of a road, if the tree stands on its pavement.
     let best = 0;
     let [ux, uz] = [0, 0];
@@ -847,7 +847,9 @@ export function paintPits(g: Painter, roads: readonly Line[], items: readonly It
         [, , ux, uz] = along(l.pts.slice(k - 2, k + 2), 0);
       }
     }
-    if (best === 0) continue;
+    // The next chunk does not know whether this tree was moved, so no pit may reach over the border. Nor may two lie on each other.
+    if (best === 0 || !g.near(x, z, -PIT * (Math.abs(ux) + Math.abs(uz))) || done.some(([px, pz]) => Math.abs(px - x) + Math.abs(pz - z) < PIT * 3)) continue;
+    done.push([x, z]);
     const c = (u: number, v: number): [number, number] => [x + ux * u - uz * v, z + uz * u + ux * v];
     g.piece([...c(-PIT, -PIT), ...c(PIT, -PIT), ...c(PIT, PIT), ...c(-PIT, PIT)], LAYER.pit, SURFACE.loose, 0x7a6248, { x, z, ux, uz, u: 0, side: 1, wide: PIT, look: LOOK.pit });
   }
