@@ -413,12 +413,6 @@ export class Ui {
         this.crowd.classList.add('go');
       }
     }
-    // Not exactly at a half, or it would flicker there.
-    const dark = g.night > (this.shown['night'] === 'true' ? 0.45 : 0.55);
-    if (this.shown['night'] !== String(dark)) {
-      this.shown['night'] = String(dark);
-      document.documentElement.classList.toggle('night', dark);
-    }
     this.hunger.set(g.hunger / 100);
     this.hunger.el.classList.toggle('low', g.hunger < 25);
     if (this.hungry !== g.rules.hunger) {
@@ -793,11 +787,7 @@ export class Ui {
     this.cool();
     this.hud.hidden = !on;
     if (on) this.forgetNews();
-    else {
-      this.stick.classList.remove('on');
-      document.documentElement.classList.remove('night');
-      delete this.shown['night'];
-    }
+    else this.stick.classList.remove('on');
     // Every run says its first bite in words, also when it is the one the last run ended with.
     delete this.shown['bite'];
     this.slot.replaceChildren();
