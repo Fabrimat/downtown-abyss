@@ -48,6 +48,7 @@ function mover(g: Game, o: Obj): string[] {
   if (car) {
     const doing = [
       car.hunter ? 'follows the hole' : car.duty ? (car.duty.there ? 'busy at its call' : 'on its way to a call') : car.route ? `bus line ${car.route.number}` : 'ordinary traffic',
+      car.visit && { come: 'about to turn in', in: 'turns in at a yard', stay: 'parked', go: 'on its way out of a yard' }[car.visit.phase],
       car.crash > 0 && `crashed, goes on in ${car.crash.toFixed(1)} s`,
       car.dwell >= 0 && 'at a stop',
       car.turn >= 0 && 'in a junction',

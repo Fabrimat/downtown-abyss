@@ -140,6 +140,12 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | Speed while turning round, distance to the hole there, and how far somebody backs up first | `SWING`, `RIM`, `BACK` in `traffic.ts` |
 | How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
 | How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
+| How many cars turn in at a yard, and what share of the traffic may stand there | `SHARE`, `PART` in `visits.ts` |
+| Seconds in a parking space and at a pump | `PARKED`, `FILLING` in `visits.ts` |
+| How long drivers wait before a way in, and for a gap on the way out until others let them in | `PATIENT`, `ASKS`, `LETS` in `visits.ts` |
+| How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |
+| Room around a car on its way into a space, and how long it looks for a way | `ROOM`, `MOST` in `ways.ts` |
+| Width of a parking space, and where the rows are | `BAY`, `ROWS` in `plan/errands.ts` |
 | Speed of the machines on the fields, and in reverse | `PACE`, `REVERSE` in `animals.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 | Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |

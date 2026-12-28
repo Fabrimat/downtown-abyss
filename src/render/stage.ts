@@ -139,8 +139,8 @@ const LEVEL: Terrain = new Level(0);
 /** What people drop. */
 const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase']);
 
-/** Is it a vehicle or an engine that stands there with nobody in it? Then its lamps are off. Who drives a scooter sits on it, not in it. */
-export const vacant = (o: Obj): boolean => o.riders === 0 && (o.idle || o.state !== State.Driven) && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));
+/** Is it a vehicle or an engine that is switched off, or stands there with nobody in it? Then its lamps are off. Who drives a scooter sits on it, not in it. */
+export const vacant = (o: Obj): boolean => (o.idle || (o.riders === 0 && o.state !== State.Driven)) && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));
 
 /** All instances of one archetype: one draw call. */
 class Pool {

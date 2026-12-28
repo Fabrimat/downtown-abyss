@@ -37,7 +37,7 @@ export function pitches(l: Lot): boolean {
   p.put('sign', -3.6, 1.4, 0, -1);
   for (const a of [-7, 15.5]) p.put('garland', a, 8, 0, -1, 0xffffff, 1, 0);
   p.put('icecart', 3.4, 8.8, -1, 0, 0xf2a7b8);
-  p.stand(6.4, 1.6, -1, 0, rng.pick(CLOTHES), { act: Act.Point, day: true });
+  p.someone(6.4, 1.6, -1, 0, rng.pick(CLOTHES), { act: Act.Point, day: true });
   p.put('washhouse', lanes.length === 2 ? 0 : wide / 4 + 3, deep - 4, 0, -1, 0xf4e3c1);
   playground(p, -wide / 2 + 8, 5.5);
   circle(p, lanes.length === 2 ? -wide / 4 - 5 : -wide / 4, deep - 5.4);
@@ -75,11 +75,11 @@ function pitch(p: Plot, a: number, b: number, side: number, n: number): void {
     p.put('table', at(home - 1.8), row, 0, 1, cloth, 0.9, 0);
     for (const o of [0.6, 1.9]) if (rng.chance(0.75)) {
       const chair = p.put('deckchair', at(home + o), row, 0, door, rng.pick(CLOTH), 1, 0);
-      if (chair && rng.chance(0.6)) p.stand(at(home + o), row, 0, door, rng.pick(CLOTHES), { role: 'tourist', act: Act.Sit, day: true });
+      if (chair && rng.chance(0.6)) p.someone(at(home + o), row, 0, door, rng.pick(CLOTHES), { role: 'tourist', act: Act.Sit, day: true });
     }
     if (rng.chance(0.4)) {
       const g = p.put('grill', at(home - 3.4), row, 0, 1);
-      if (g) p.stand(at(home - 3.4), row - door * 0.75, 0, door, rng.pick(CLOTHES), { act: Act.Use, held: 'none' });
+      if (g) p.someone(at(home - 3.4), row - door * 0.75, 0, door, rng.pick(CLOTHES), { act: Act.Use, held: 'none' });
     }
     if (rng.chance(0.5)) p.put('gasbottle', at(home + 3.2), b - door * 2.9, 0, 1, rng.pick([0x2f7fa8, 0xd9574a]), 1, 0);
     if (rng.chance(0.4)) p.put('coolbox', at(home + 3), row - door * 0.6, 0, 1, rng.pick(PAINT), 1, 0);
@@ -106,7 +106,7 @@ function playground(p: Plot, a: number, b: number): void {
   p.put('playtower', a - 3, b, 0, -1, 0xe4574c);
   p.put('swing', a + 2, b + 2, 0, -1, 0x2f7fa8);
   p.put('trampoline', a + 3, b - 2.2, 0, 1, 0xf4b942);
-  for (const [u, v] of [[0, -1.6], [0.9, 0.4], [-0.6, 3.4]] as const) p.stand(a + u, b + v, u, 1, 0xf4b942, { role: 'pupil', act: Act.Dance, held: 'none', day: true });
+  for (const [u, v] of [[0, -1.6], [0.9, 0.4], [-0.6, 3.4]] as const) p.someone(a + u, b + v, u, 1, 0xf4b942, { role: 'pupil', act: Act.Dance, held: 'none', day: true });
   p.put('bench', a, b - 4, 0, 1);
 }
 
@@ -118,6 +118,6 @@ function circle(p: Plot, a: number, b: number): void {
     const t = (k * Math.PI) / 2 + 0.4;
     const [u, v] = [Math.cos(t), Math.sin(t)];
     if (!p.put('log', a + u * 2.4, b + v * 2.4, -u, -v, 0xa9744a, 0.7, 0)) continue;
-    for (const s of [-0.55, 0.55]) if (rng.chance(0.75)) p.stand(a + u * 2.4 - v * s, b + v * 2.4 + u * s, -u, -v, rng.pick(CLOTHES), { role: 'tourist', act: Act.Sit, held: rng.chance(0.4) ? 'coffee' : 'none' });
+    for (const s of [-0.55, 0.55]) if (rng.chance(0.75)) p.someone(a + u * 2.4 - v * s, b + v * 2.4 + u * s, -u, -v, rng.pick(CLOTHES), { role: 'tourist', act: Act.Sit, held: rng.chance(0.4) ? 'coffee' : 'none' });
   }
 }
