@@ -919,7 +919,7 @@ async function boot(): Promise<void> {
       },
       live: () => (ledger ? game : null),
       museum,
-      exhibit: (key, on, turn) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn),
+      exhibit: (key, on, turn, bare) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare),
       looked: (key) => {
         const known = museum.kinds[key];
         if (!known?.fresh || !upToDate()) return;

@@ -1567,6 +1567,7 @@ export const en = {
     rare: 'Rare',
     new: 'New',
     size: '{long} long, {high} high',
+    tall: '{high} tall',
     times: { one: 'Eaten once', other: 'Eaten {n} times' },
     first: 'First one: {day}, {city}',
     first_day: 'First one: {day}',

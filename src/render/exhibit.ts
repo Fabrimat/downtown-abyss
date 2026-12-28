@@ -94,6 +94,8 @@ interface Stand {
   middle: Vector3;
   /** For people and what they carry, and where it stands on the pedestal. */
   figure: { of: Figure; at: Vector3 } | null;
+  /** The pedestal. */
+  steps: readonly Mesh[];
   dispose(): void;
 }
 
@@ -120,14 +122,15 @@ export class Exhibits {
   /**
    * Draws a thing into a canvas, as many pixels wide and high as the canvas is. `turn` is by how much
    * it was turned; without it the thing fills the picture, with it there is room for every side.
-   * False if there is no picture, because the graphics card has gone.
+   * `bare` leaves the pedestal away. False if there is no picture, because the graphics card has gone.
    */
-  draw(key: ArchKey, canvas: HTMLCanvasElement, turn?: number): boolean {
+  draw(key: ArchKey, canvas: HTMLCanvasElement, turn?: number, bare = false): boolean {
     const { renderer, scene, camera } = this;
     const to = canvas.getContext('2d');
     if (!to || renderer.getContext().isContextLost()) return false;
     const n = canvas.width;
     const stand = this.place(key);
+    for (const s of stand.steps) s.visible = !bare;
     stand.group.rotation.y = YAW + (turn ?? 0);
     stand.group.updateMatrixWorld(true);
     this.aim(stand, turn !== undefined);
@@ -205,7 +208,7 @@ export class Exhibits {
     corners.set(own);
     corners.set(foot, own.length);
     middle.y = (min.y - high * 2 + max.y) / 2;
-    this.stand = { key, group, corners, middle, figure, dispose: done };
+    this.stand = { key, group, corners, middle, figure, steps, dispose: done };
     return this.stand;
   }
 

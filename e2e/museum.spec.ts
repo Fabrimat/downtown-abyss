@@ -43,7 +43,9 @@ async function open(page: Page, query = '', settings: object = {}, museum: objec
     [MUSEUM_KEY, { ...SAVE, settings }, museum] as const,
   );
   await page.goto(`./?debug&nosw&fixed=low&seed=7${query}`);
-  await expect(page.locator('.title .dossier')).toHaveCount(6, { timeout: 60_000 });
+  // A run that plays by itself also begins by itself.
+  if (query.includes('&auto')) await expect(page.locator('.hud')).toBeVisible({ timeout: 60_000 });
+  else await expect(page.locator('.title .dossier')).toHaveCount(6, { timeout: 60_000 });
   return errors;
 }
 
@@ -140,7 +142,6 @@ test('the filter keeps the focus, and a new piece is new until somebody has look
 
 test('a run fills it, and the pause leads there and back', async ({ page }) => {
   const errors = await open(page, '&auto&mass=60', {}, null);
-  await page.locator('.title .primary').click();
   const known = (): Promise<string[]> => page.evaluate(() => Object.keys((window as never as { abyss: { museum: { kinds: object } } }).abyss.museum.kinds));
   await expect.poll(async () => (await known()).length, { timeout: 120_000 }).toBeGreaterThan(2);
   await page.getByRole('button', { name: t('hud.pause'), exact: true }).click();

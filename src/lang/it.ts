@@ -1535,6 +1535,7 @@ export const it: Words = {
     rare: 'Rarità',
     new: 'Novità',
     size: '{long} di lunghezza, {high} di altezza',
+    tall: '{high} di altezza',
     times: { one: 'Finora: {n} volta', other: 'Finora: {n} volte' },
     first: 'La prima volta: {day}, {city}',
     first_day: 'La prima volta: {day}',

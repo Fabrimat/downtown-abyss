@@ -13,7 +13,7 @@ import { choice } from './parts';
 
 export interface Curator {
   readonly museum: Museum;
-  exhibit(key: ArchKey, on: HTMLCanvasElement, turn?: number): boolean;
+  exhibit(key: ArchKey, on: HTMLCanvasElement, turn?: number, bare?: boolean): boolean;
   looked(key: ArchKey): void;
 }
 
@@ -82,7 +82,8 @@ function picture(size: number): HTMLCanvasElement {
   return c;
 }
 
-function small(h: Curator, key: ArchKey): HTMLElement {
+/** `bare` for a shape: with a pedestal below it nobody could tell where it ends. */
+function small(h: Curator, key: ArchKey, bare = false): HTMLElement {
   const canvas = picture(SMALL);
   canvas.setAttribute('aria-hidden', 'true');
   const show = (): void => canvas.getContext('2d')?.drawImage(kept.get(key)!, 0, 0);
@@ -90,7 +91,7 @@ function small(h: Curator, key: ArchKey): HTMLElement {
   else
     later(canvas, () => {
       const made = picture(SMALL);
-      if (!h.exhibit(key, made)) return false;
+      if (!h.exhibit(key, made, undefined, bare)) return false;
       kept.set(key, made);
       show();
       return true;
@@ -145,7 +146,7 @@ function turntable(h: Curator, key: ArchKey): HTMLElement {
 function shape(h: Curator, key: ArchKey): HTMLElement {
   const canvas = picture(LARGE);
   canvas.setAttribute('aria-hidden', 'true');
-  later(canvas, () => h.exhibit(key, canvas), true);
+  later(canvas, () => h.exhibit(key, canvas, undefined, true), true);
   return el('div', 'exhibit large', canvas);
 }
 
@@ -174,7 +175,7 @@ export function museumPage(h: Curator): { count: HTMLElement; body: HTMLElement[
         id: p.key,
         cls: 'piece unknown',
         name: t('museum.unknown'),
-        sign: () => small(h, p.key),
+        sign: () => small(h, p.key, true),
         large: () => shape(h, p.key),
         state: rare,
         more: () => [el('p', '', t(`museum.hint_${p.hint}`)), rare()],
@@ -189,7 +190,8 @@ export function museumPage(h: Curator): { count: HTMLElement; body: HTMLElement[
       state: () => (mark = known.fresh ? el('small', 'tag new', t('museum.new')) : null) ?? rare(),
       more: (): Child[] => [
         el('p', '', t(`piece.${p.key}`)),
-        el('p', 'data', t('museum.size', { long: metres(Math.max(w, d)), high: metres(high) })),
+        // Nobody is as long as their feet.
+        el('p', 'data', p.room === 'people' ? t('museum.tall', { high: metres(high) }) : t('museum.size', { long: metres(Math.max(w, d)), high: metres(high) })),
         el('p', 'data', t('museum.times', { n: known.n })),
         el('p', 'data', first(known.day, known.city)),
         rare(),
