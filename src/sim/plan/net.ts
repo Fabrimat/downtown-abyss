@@ -59,7 +59,7 @@ export interface Block {
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
   figure?: boolean;
   /** Belongs to a village that keeps Christmas, whatever the date. See villages.ts. */
-  fair?: boolean;
+  festive?: boolean;
 }
 
 export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';

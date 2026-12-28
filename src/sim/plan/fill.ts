@@ -727,7 +727,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     if (b.use) errand(l, b.use);
     if (area === 'suburbs') suburbs(l);
     else if (area === 'village') {
-      if (b.fair) square(l);
+      if (b.festive) square(l);
       village(l);
     } else if (area === 'fishing') fishing(l);
     else if (area === 'beach') beach(l);

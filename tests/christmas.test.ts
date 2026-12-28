@@ -28,7 +28,7 @@ const off = city(false);
 
 /** The blocks of the villages that keep Christmas around one of them. */
 const fair: Block[] = [];
-for (let i = -1; i <= 3; i++) for (let j = 3; j <= 7; j++) for (const b of off.plan.face(i, j).net.blocks) if (b.fair) fair.push(b);
+for (let i = -1; i <= 3; i++) for (let j = 3; j <= 7; j++) for (const b of off.plan.face(i, j).net.blocks) if (b.festive) fair.push(b);
 /** Chunks in and around it. */
 const chunks: [number, number][] = [];
 {

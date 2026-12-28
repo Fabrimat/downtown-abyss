@@ -365,7 +365,7 @@ export class Cutter {
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
     for (const { block, area } of blocks) {
-      if (!block.use && !block.fair && !LAID.has(area)) continue;
+      if (!block.use && !block.festive && !LAID.has(area)) continue;
       const { pads, heaps } = this.fill(block, area);
       paintPads(g, pads, heaps);
     }

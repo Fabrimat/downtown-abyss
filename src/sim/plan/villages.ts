@@ -48,7 +48,7 @@ export function dressUp(macro: Macro, blocks: readonly Block[], area: Map<number
     if (area.get(b.id) !== 'village' || taken.has(b) || b.use || b.ring.some((s) => s.line.kind === 'shore')) continue;
     const [x, z] = centroid(b.pts);
     const kind = kindOf(macro, ...macro.nearest(x, z));
-    if (kind === 'yule') b.fair = true;
+    if (kind === 'yule') b.festive = true;
     if (kind && (kind !== 'yule' || christmas)) area.set(b.id, kind);
   }
 }
@@ -69,7 +69,7 @@ export function square(l: Lot): void {
   if (l.area === 'walled') castle(l);
   else if (l.area === 'alpine') green(l);
   else if (l.area === 'yule') market(l);
-  else if (l.block.fair) plaza(l);
+  else if (l.block.festive) plaza(l);
 }
 
 /** Whatever stands between the houses. */
