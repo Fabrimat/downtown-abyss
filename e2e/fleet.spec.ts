@@ -1,12 +1,13 @@
 /**
  * All vehicles side by side, as the camera of the game sees them: every kind once, and what they carry.
- * By day, by night and with snow. Output goes to shots/fleet-*.png. FLEET=kinds,cars,kits picks some of the sheets.
+ * By day, by night and with snow. In every other one somebody is at the wheel, and only those have their lamps on. Output goes to shots/fleet-*.png. FLEET=kinds,cars,kits picks some of the sheets.
  */
 import { expect, test } from '@playwright/test';
 import { t } from './words';
 
 interface Obj {
   arch: { key: string };
+  riders: number;
 }
 interface Mover {
   active: boolean;
@@ -23,7 +24,7 @@ interface Hook {
     people: { list: Mover[] };
     world: { chunks: Map<number, { objs: (Obj | null)[] }>; strays: Obj[]; spawn(...a: unknown[]): Obj; abandon(o: Obj): void; destroy(o: Obj): void };
   };
-  view: {stage: { pools: { arch: { key: string; w: number; d: number } }[] }; render(g: unknown, dt: number): void };
+  view: { stage: { pools: { arch: { key: string; w: number; d: number } }[]; moved(o: Obj): void }; render(g: unknown, dt: number): void };
 }
 
 /** One row after the other from the back to the front, from left to right: kind, colour, kit. */
@@ -97,7 +98,10 @@ for (const [sheet, { far, rows }] of Object.entries(SHEETS)) {
             let x = g.hole.x - wide.reduce((a, b) => a + b, 0) / 2;
             row.forEach(([, tint, kit = 0], k) => {
               x += wide[k]! / 2;
-              g.world.abandon(g.world.spawn(archs[i]![k], x, z, 0.5, 1, 1, 1, tint | kit, 0));
+              const o = g.world.spawn(archs[i]![k], x, z, 0.5, 1, 1, 1, tint | kit, 0);
+              g.world.abandon(o);
+              o.riders = 1 - (k % 2);
+              view.stage.moved(o);
               x += wide[k]! / 2;
               n++;
             });

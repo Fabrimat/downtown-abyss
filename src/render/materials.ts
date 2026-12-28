@@ -287,6 +287,10 @@ flat varying float vUpright;
   // Horizontal metres along the wall, height in metres, and whether this is a wall at all.
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
   vGlow = mod(aFx.y + .5, 8.) - .5;
+  #ifdef USE_INSTANCING_COLOR
+    // Nobody is in it, so its lamps are off.
+    if (instanceColor.b > 1.5 && vGlow > 2.5 && vGlow < 4.5) vGlow = 0.;
+  #endif
   // Snow lies on whatever faced the sky when the model was made, also while it tips over.
   int part = int(aFx.x + .5);
   vSnow = min(1., aSee.w * .01) * (part == 4 ? smoothstep(0., .35, normal.y) * .8 : smoothstep(.3, .62, normal.y));
@@ -300,8 +304,8 @@ vSeed = 0.;
   vec3 base = color;
   vec3 tint = vec3(1.);
   #ifdef USE_INSTANCING_COLOR
-    // Above 2 the red also carries the number of a kit.
-    tint = vec3(mod(instanceColor.r, 2.), instanceColor.gb);
+    // Above 2 the red also carries the number of a kit, and the blue says that the lamps are off.
+    tint = vec3(mod(instanceColor.r, 2.), instanceColor.g, mod(instanceColor.b, 2.));
     vSeed = fract(dot(tint, vec3(7.31, 3.17, 5.73)) + length(instanceMatrix[0].xyz) * 13.7);
   #endif
   int part = int(aFx.x + .5);

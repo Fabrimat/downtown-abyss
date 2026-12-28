@@ -417,7 +417,10 @@ export class World {
       }
       if (it.roam === undefined) continue;
       chunk.herd.push(i);
-      if (it.arch.cat === 'vehicles') o.riders = 1;
+      if (it.arch.cat !== 'vehicles') continue;
+      // Somebody is at the wheel, so the lamps are on.
+      o.riders = 1;
+      this.stage.moved(o);
     }
   }
 

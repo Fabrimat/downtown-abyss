@@ -124,6 +124,9 @@ const LEVEL: Terrain = new Level(0);
 /** What people drop. */
 const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase']);
 
+/** Has it wheels and nobody in it? Then its lamps are off. */
+export const vacant = (o: Obj): boolean => o.arch.cat === 'vehicles' && o.riders === 0 && !AFLOAT.has(o.arch.key);
+
 /** All instances of one archetype: one draw call. */
 class Pool {
   mesh: InstancedMesh;
@@ -232,6 +235,7 @@ class Pool {
 
   write(o: Obj): void {
     if (this.ghost) return;
+    this.light(o);
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const i = o.slot * 16;
     const { qx, qy, qz, qw } = lay(o, this.land);
@@ -270,6 +274,16 @@ class Pool {
     m[i + 15] = 1;
     if (o.slot < this.lo) this.lo = o.slot;
     if (o.slot > this.hi) this.hi = o.slot;
+  }
+
+  /** Lamps on or off. A food truck only has the light over its counter, and somebody is always serving. */
+  private light(o: Obj): void {
+    const c = this.mesh.instanceColor!.array as Float32Array;
+    const k = o.slot * 3 + 2;
+    const off = vacant(o) && o.arch.key !== 'foodtruck';
+    if (off === c[k]! > 1.5) return;
+    c[k]! += off ? 2 : -2;
+    this.tintDirty = true;
   }
 
   /** On level land this hardly ever changes, and then it is not uploaded either. */
@@ -624,7 +638,7 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
-    } else if (a.cat === 'vehicles' && a.key !== 'caravan' && !AFLOAT.has(a.key)) {
+    } else if (a.cat === 'vehicles' && a.key !== 'caravan' && !AFLOAT.has(a.key) && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {

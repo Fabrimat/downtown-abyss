@@ -1,9 +1,12 @@
 /** The renderer's copy of the city, checked without a graphics context. */
 import { Mesh, type BufferAttribute } from 'three';
 import { expect, test } from 'vitest';
-import { CityStage } from '../src/render/stage';
+import { DECAL } from '../src/render/materials';
+import { BENT, CityStage } from '../src/render/stage';
+import { AFLOAT } from '../src/sim/archetypes';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Game } from '../src/sim/game';
+import type { Obj } from '../src/sim/world';
 
 test('buffers mirror the simulation and upload ranges stay in bounds', { timeout: 60_000 }, () => {
   const stage = new CityStage();
@@ -37,6 +40,49 @@ test('buffers mirror the simulation and upload ranges stay in bounds', { timeout
     expect(stage.chunks.size).toBe(game.world.chunks.size);
   }
   expect(ranges).toBeGreaterThan(1000);
+});
+
+test('lamps are on where somebody is at the wheel, and off in whatever is parked', { timeout: 60_000 }, () => {
+  const stage = new CityStage();
+  const game = new Game({ seed: 3, stage, mass: 900, relaxed: true });
+  game.prepare();
+  const lit = (o: Obj): boolean => (stage.pools[o.arch.id]!.mesh.instanceColor!.array[o.slot * 3 + 2] ?? 0) < 1.5;
+  /** The light of its lamps on the road. */
+  const beam = (o: Obj): boolean => {
+    const batch = (o.shadowSlot >= BENT ? stage.bent : stage.decals).mesh.geometry.getAttribute('aShape');
+    return batch.array[(o.shadowSlot % BENT) * 4 + 2] === DECAL.car;
+  };
+  const wrong = new Set<string>();
+  let parked = 0;
+  let driven = 0;
+  for (let k = 0; k < 30 * 20; k++) {
+    game.update(1 / 30, k % 300 < 150 ? 1 : -1, 0);
+    stage.flush(game.hole.r, true);
+    if (k % 60 !== 59) continue;
+    for (const c of game.world.chunks.values()) {
+      for (const o of c.objs) {
+        if (!o || o.arch.cat !== 'vehicles' || o.riders > 0 || AFLOAT.has(o.arch.key) || o.arch.key === 'foodtruck') continue;
+        parked++;
+        if (lit(o) || beam(o)) wrong.add(`${o.arch.key} parked with its lamps on`);
+      }
+    }
+    for (const c of game.traffic.cars) {
+      if (!c.active) continue;
+      driven++;
+      if (!lit(c.obj) || !beam(c.obj)) wrong.add(`${c.obj.arch.key} drives without lamps`);
+    }
+  }
+  expect(parked).toBeGreaterThan(100);
+  expect(driven).toBeGreaterThan(100);
+  expect([...wrong]).toEqual([]);
+  // Whoever gets out turns them off.
+  const { obj } = game.traffic.cars.find((c) => c.active && c.obj.arch.key !== 'foodtruck')!;
+  obj.riders = 0;
+  stage.moved(obj);
+  expect([lit(obj), beam(obj)]).toEqual([false, false]);
+  obj.riders = 1;
+  stage.moved(obj);
+  expect([lit(obj), beam(obj)]).toEqual([true, true]);
 });
 
 test('something added and removed in the same frame does not upload anything odd', () => {
