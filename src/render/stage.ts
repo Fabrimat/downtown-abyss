@@ -22,7 +22,8 @@ import { ROOTED } from '../sim/plan/dam';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
 import { CH, Level, type Terrain } from '../sim/terrain';
-import type { Chunk, Obj, Stage } from '../sim/world';
+import { ENGINES } from '../sim/trains';
+import { State, type Chunk, type Obj, type Stage } from '../sim/world';
 import { buildModel, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
@@ -138,6 +139,9 @@ const LEVEL: Terrain = new Level(0);
 /** What people drop. */
 const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase']);
 
+/** Is it a vehicle or an engine that stands there with nobody in it? Then its lamps are off. Who drives a scooter sits on it, not in it. */
+export const vacant = (o: Obj): boolean => o.riders === 0 && (o.idle || o.state !== State.Driven) && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));
+
 /** All instances of one archetype: one draw call. */
 class Pool {
   mesh: InstancedMesh;
@@ -251,6 +255,7 @@ class Pool {
 
   write(o: Obj): void {
     if (this.ghost) return;
+    this.light(o);
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const i = o.slot * 16;
     const { qx, qy, qz, qw } = lay(o, this.land);
@@ -289,6 +294,16 @@ class Pool {
     m[i + 15] = 1;
     if (o.slot < this.lo) this.lo = o.slot;
     if (o.slot > this.hi) this.hi = o.slot;
+  }
+
+  /** Lamps on or off. A food truck only has the light over its counter, and somebody is always serving. */
+  private light(o: Obj): void {
+    const c = this.mesh.instanceColor!.array as Float32Array;
+    const k = o.slot * 3 + 2;
+    const off = vacant(o) && o.arch.key !== 'foodtruck';
+    if (off === c[k]! > 1.5) return;
+    c[k]! += off ? 2 : -2;
+    this.tintDirty = true;
   }
 
   /** On level land this hardly ever changes, and then it is not uploaded either. */
@@ -655,7 +670,7 @@ export class CityStage implements Stage {
       kind = DECAL.lamp;
       hw = hd = a.key === 'campfire' ? 5 : 4.2;
       margin = 0.4;
-    } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe') {
+    } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {
