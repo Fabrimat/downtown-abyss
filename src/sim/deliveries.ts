@@ -10,7 +10,7 @@
  */
 import { clamp } from '../core/math';
 import { Rng, hash } from '../core/rng';
-import { ARCH, type ArchKey } from './archetypes';
+import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { Box, sunk } from './boxes';
 import type { Cycle} from './cycles';
 import { type Cycles } from './cycles';
@@ -36,25 +36,29 @@ const OPEN: When = { morning: 0.6, noon: 0.6, afternoon: 0.8, evening: 0.6, nigh
 interface Ware {
   /** What it looks like in somebody's hands. */
   readonly held: Held;
+  /** What comes out when it falls. */
+  readonly inside: ArchKey;
   readonly when: When;
   /** Comes from a depot out of town, so no shop has to be close. */
   readonly depot?: true;
 }
 
 const WARES = {
-  pizza: { held: 'pizzabox', when: MEALS },
-  burgers: { held: 'bag', when: MEALS },
-  noodles: { held: 'bag', when: MEALS },
-  tacos: { held: 'bag', when: MEALS },
-  sushi: { held: 'bag', when: MEALS },
-  bread: { held: 'bag', when: EARLY },
-  groceries: { held: 'groceries', when: OPEN },
-  flowers: { held: 'flowers', when: OPEN },
-  medicine: { held: 'bag', when: OPEN },
-  parcels: { held: 'parcel', when: DAY, depot: true },
+  pizza: { held: 'pizzabox', inside: 'pizza', when: MEALS },
+  burgers: { held: 'bag', inside: 'burger', when: MEALS },
+  noodles: { held: 'bag', inside: 'noodles', when: MEALS },
+  tacos: { held: 'bag', inside: 'taco', when: MEALS },
+  sushi: { held: 'bag', inside: 'maki', when: MEALS },
+  bread: { held: 'bag', inside: 'loaf', when: EARLY },
+  groceries: { held: 'groceries', inside: 'apple', when: OPEN },
+  flowers: { held: 'flowers', inside: 'bloom', when: OPEN },
+  medicine: { held: 'bag', inside: 'drink', when: OPEN },
+  parcels: { held: 'parcel', inside: 'parcel', when: DAY, depot: true },
 } as const satisfies Record<string, Ware>;
 export type Goods = keyof typeof WARES;
 const ware = (g: Goods): Ware => WARES[g];
+/** What comes out when each of them falls. */
+export const INSIDE = Object.fromEntries(Object.entries(WARES).map(([g, w]) => [g, w.inside])) as Record<Goods, ArchKey>;
 
 /** Which shops and kitchens send what. */
 const SOLD: Readonly<Partial<Record<TradeKey, Goods>>> = { pizzeria: 'pizza', trattoria: 'pizza', burgers: 'burgers', kebab: 'tacos', tacos: 'tacos', noodles: 'noodles', sushi: 'sushi', bakery: 'bread', grocer: 'groceries', minimarket: 'groceries', florist: 'flowers', pharmacy: 'medicine', post: 'parcels' };
@@ -128,6 +132,9 @@ const ENOUGH = 25;
 const DANGER = 11;
 /** Seconds for which the shops around are remembered. */
 const LEARNS = 5;
+/** Most things that fall out at once, and the smallest part of the hole that anybody can still see. */
+const FALLS = 4;
+const SPECK = 0.0205;
 /** Share of the doors with a flat step where somebody opens. At the others it stays in front. */
 const AT_HOME = 0.65;
 
@@ -168,9 +175,12 @@ export class Round {
   x = 0;
   z = 0;
   host: Host | null = null;
+  /** Has something for the door in their hands, or from it. */
+  carries = false;
   /** Seconds since they got off, and whether the car stands in a yard and not at the kerb. */
   out = 0;
   yard = false;
+  readonly arch: Archetype;
   /** The visit to a yard in which somebody has got out already. */
   been: object | null = null;
 
@@ -182,7 +192,9 @@ export class Round {
     readonly top: number,
     /** Slows down for the numbers on the houses, or does not. */
     readonly careful: boolean,
-  ) {}
+  ) {
+    this.arch = obj.arch;
+  }
 
   /** Is the rider somewhere else? */
   get away(): boolean {
@@ -222,6 +234,10 @@ export class Deliveries {
   private readonly shops = new Set<Goods>();
   private learned = 0;
   private readonly probe = new Box();
+  /** Vehicles that nobody comes back for, and how much is in their box. It opens when they fall. */
+  private readonly full = new Map<Obj, { arch: Archetype; goods: Goods; load: number; open: boolean }>();
+  /** Radius of the hole in this step. */
+  private r = 1;
 
   constructor(
     private readonly world: World,
@@ -234,6 +250,7 @@ export class Deliveries {
 
   update(dt: number, env: TrafficEnv): void {
     this.learned -= dt;
+    this.r = env.r;
     for (const c of this.traffic.cars) if (c.fresh) this.consider(c);
     for (const c of this.cycles.list) if (c.fresh) this.consider(c);
     let looked = false;
@@ -249,7 +266,52 @@ export class Deliveries {
       if (!this.step(r, dt, env)) this.rounds.splice(k, 1);
     }
     for (let k = this.hosts.length - 1; k >= 0; k--) if (!this.attend(this.hosts[k]!, dt)) this.hosts.splice(k, 1);
+    this.spill();
     this.stand();
+  }
+
+  /** The hole has got one of the vehicles. Returns how much was in its box. */
+  eaten(o: Obj): number {
+    const load = this.full.get(o)?.load ?? this.rounds.find((r) => r.obj === o && r.arch === o.arch)?.load ?? 0;
+    this.full.delete(o);
+    return load;
+  }
+
+  /** Nobody drives it any more, but its box is still full. */
+  private lose({ obj, arch, goods, load }: Round): void {
+    if ((obj.state === State.Loose || obj.state === State.Still) && obj.arch === arch && load > 0) this.full.set(obj, { arch, goods, load, open: false });
+  }
+
+  /** Those that have fallen over, or are about to go down: the box opens. */
+  private spill(): void {
+    for (const [o, f] of this.full) {
+      if ((o.state !== State.Loose && o.state !== State.Still) || o.arch !== f.arch) this.full.delete(o);
+      else if (o.state === State.Loose && !f.open) {
+        f.open = true;
+        this.scatter(f.goods, Math.min(FALLS, f.load), o.x, o.z);
+      } else if (o.state === State.Still && f.open) this.full.delete(o);
+    }
+  }
+
+  /** Things fly out in all directions and lie around, for whoever wants them. */
+  private scatter(goods: Goods, n: number, x: number, z: number): void {
+    const { rng, world } = this;
+    const arch = ARCH[ware(goods).inside];
+    if (arch.need < this.r * SPECK) return;
+    const from = rng.range(0, 6.283);
+    for (let k = 0; k < n; k++) {
+      const a = from + (k * 6.283) / n;
+      const [dx, dz] = [Math.sin(a), Math.cos(a)];
+      const o = world.spawn(arch, x + dx * 0.7, z + dz * 0.7, a, 1, 1, 1, 0xffffff, State.Still);
+      o.y = 0.6;
+      if (goods === 'pizza') {
+        // On its edge, so that it rolls.
+        o.qx = o.qy = Math.sin(a / 2) * Math.SQRT1_2;
+        o.qz = o.qw = Math.cos(a / 2) * Math.SQRT1_2;
+      }
+      const v = rng.range(1.6, 3.4);
+      this.traffic.shove(o, dx * v, dz * v);
+    }
   }
 
   /** Tells the traffic who stands at the kerb. */
@@ -487,7 +549,10 @@ export class Deliveries {
     const { ride, obj } = r;
     if (!r.away) {
       // Eaten, fallen over, or gone out of sight.
-      if (!ride.active || ride.obj !== obj) return false;
+      if (!ride.active || ride.obj !== obj) {
+        this.lose(r);
+        return false;
+      }
       if ('visit' in ride && ride.visit && ride.visit !== r.been && ride.visit.phase === 'stay' && ride.visit.stand?.kind === 'space') {
         r.been = ride.visit;
         if (ride.visit.timer > STAYS) this.around(r);
@@ -509,18 +574,21 @@ export class Deliveries {
     if (r.yard ? !this.waits(r) : obj.state !== State.Still || obj.arch !== ride.obj.arch) {
       // Somebody has lost their vehicle, and walks home.
       ride.kept = false;
+      this.lose(r);
       if (here) this.people.dismiss(w);
       return false;
     }
     if (!here) {
-      // It stays where it is until something happens to it.
+      // It stays where it is until something happens to it. What they held has fallen, and it was no soft landing.
       ride.kept = false;
+      if (r.carries && w?.active && w.n === r.n && w.obj.held === HOLD.none) this.scatter(r.goods, 1, w.obj.x, w.obj.z);
       // Nobody comes back for it, so it is not driven any more.
       if (r.yard && 'visit' in ride && ride.visit) ride.visit.looks = Infinity;
-      else if (this.world.hidden(obj.x, obj.z, 2, 2)) this.world.destroy(obj);
+      this.lose(r);
       return false;
     }
     this.walk(r, w, dt);
+    r.carries = w.obj.held !== HOLD.none;
     return true;
   }
 

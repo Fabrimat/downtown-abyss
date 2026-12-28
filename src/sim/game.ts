@@ -186,6 +186,8 @@ export interface GameOptions {
 export const DAY_LENGTH = 180;
 /** Objects smaller than this fraction of the hole are neither drawn nor counted. They shrink before that, see the stage. */
 export const CRUMB = 0.0155;
+/** Points on each level for everything in the box of somebody who was bringing it to a door. */
+const LOADED = 15;
 /** Slope on which a passing hole sets stones rolling. */
 const ROLLING = 0.14;
 /** Most chunks remembered as visited. */
@@ -1068,7 +1070,8 @@ export class Game {
     const each = organs.riderWorth;
     if (people > 0) meal = this.chain.bite('people', ARCH.person.need, h.r, window) || meal;
     const mult = this.chain.multiplier;
-    const points = this.reward(scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult));
+    // A box that is still full is worth something of its own.
+    const points = this.reward(scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult) + this.deliveries.eaten(o) * LOADED * this.level);
     this.mass += (massOf(o.need, worth) + people * massOf(ARCH.person.need, each)) * this.traits.growth;
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;

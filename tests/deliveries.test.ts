@@ -4,10 +4,11 @@
  */
 import { describe, expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
-import { Round } from '../src/sim/deliveries';
+import { INSIDE, Round } from '../src/sim/deliveries';
 import { Game } from '../src/sim/game';
+import type { Walker } from '../src/sim/people';
 import { locate } from '../src/sim/traffic';
-import { State } from '../src/sim/world';
+import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
 import { yardsOf } from './yards';
 
@@ -104,6 +105,120 @@ describe('a round', () => {
     for (let k = 0; k < 90; k++) game.update(DT, 0, 0);
     expect(Math.hypot(obj.x - x, obj.z - z)).toBeGreaterThan(3);
   });
+});
+
+/** Whoever is on an errand, and every place that is kept, belongs to somebody. */
+function loose(game: Game): string | null {
+  const { rounds, hosts } = game.deliveries;
+  const { cars, saddles } = game.traffic;
+  for (const w of game.people.list) if (w.active && w.sent && !rounds.some((r) => r.who === w && r.n === w.n) && !hosts.some((h) => h.who === w)) return 'somebody waits for ever';
+  for (const c of [...cars, ...game.cycles.list]) {
+    if (c.kept && !rounds.some((r) => r.ride === c && r.away)) return 'a place is kept for nobody';
+    if (c.kept && c.active) return 'it drives and stands there';
+    if (c.active && c.obj.idle && !('visit' in c && c.visit)) return 'drives without lamps';
+    if (c.active && WHEELS.includes(c.obj.arch.key) && !saddles.riders.some((p) => p.carrier === c.obj)) return 'drives without a rider';
+  }
+  return null;
+}
+
+type Blow = 'vehicle' | 'rider' | 'fright' | 'pushed';
+
+describe('when something happens', () => {
+  const PHASES = ['off', 'go', 'door', 'back', 'wait', 'on'] as const;
+
+  test('to the vehicle or to the rider, on any part of the way, the other one does not wait', () => {
+    const left = new Set((['vehicle', 'rider', 'fright', 'pushed'] as Blow[]).flatMap((b) => PHASES.map((p) => `${b} ${p}`)));
+    const all = left.size;
+    const fallen = new Set<string>();
+    for (const seed of [1, 8]) {
+      const game = start(seed);
+      const { world, people, bodies, deliveries } = game;
+      const after: { r: Round; k: number; what: string }[] = [];
+      for (let k = 0; k < 300 * 30 && left.size > 0; k++) {
+        game.update(DT, 0, 0);
+        expect(loose(game)).toBeNull();
+        for (const a of after) {
+          if (k !== a.k + 2) continue;
+          expect(deliveries.rounds.includes(a.r), a.what).toBe(false);
+          expect(a.r.ride.kept, a.what).toBe(false);
+        }
+        for (const r of deliveries.rounds) {
+          const what = [...left].find((q) => q.endsWith(` ${r.phase}`));
+          if (!what || r.yard || after.some((a) => a.r === r)) continue;
+          const w = r.who!;
+          left.delete(what);
+          after.push({ r, k, what });
+          const before = world.strays.length;
+          const load = r.load;
+          const had = r.carries;
+          if (what.startsWith('vehicle')) {
+            // The way the hole takes it.
+            expect(bodies.add(r.obj)).not.toBeNull();
+          } else if (what.startsWith('pushed')) game.traffic.shove(r.obj, 4, 1);
+          else if (what.startsWith('rider')) {
+            people.release(w);
+            world.destroy(w.obj);
+          } else (people as unknown as { scare(w: Walker): void }).scare(w);
+          game.update(DT, 0, 0);
+          const things = bodies.list.filter((b) => b.active && b.obj.arch.key === INSIDE[r.goods]).length;
+          if ((what.startsWith('vehicle') || what.startsWith('pushed')) && load > 0) {
+            expect(things, what).toBeGreaterThan(0);
+            fallen.add(r.goods);
+          }
+          if (what.startsWith('vehicle')) expect(deliveries.eaten(r.obj)).toBe(load);
+          if (what.startsWith('fright')) {
+            expect(w.mode).toBe('flee');
+            expect(r.obj.state === State.Still && r.obj.idle).toBe(true);
+            if (had && w.obj.held === 0) expect(world.strays.length + things).toBeGreaterThan(before);
+          }
+          break;
+        }
+      }
+    }
+    if (TELL) console.log('not tried', [...left], 'fell out', [...fallen]);
+    expect(left.size).toBeLessThan(all / 4);
+  });
+
+  test('a hole that hunts them leaves nobody behind who waits', () => {
+    const game = start(1, 1.7);
+    let caught = 0;
+    let prey: Obj | null = null;
+    let since = 0;
+    const { hole, deliveries } = game;
+    const eaten = deliveries.eaten.bind(deliveries);
+    deliveries.eaten = (o) => {
+      const n = eaten(o);
+      if (n > 0) caught++;
+      return n;
+    };
+    for (let k = 0; k < 150 * 30; k++) {
+      // One of them until it is gone, also when its rider has run away.
+      if (!prey || prey.state === State.Gone || (since += DT) > 12) {
+        const far = (r: Round): number => Math.hypot(r.obj.x - hole.x, r.obj.z - hole.z);
+        prey = [...deliveries.rounds].filter((r) => r.away && r.open).sort((p, q) => far(p) - far(q))[0]?.obj ?? null;
+        since = 0;
+      }
+      const d = prey ? Math.max(1, Math.hypot(prey.x - hole.x, prey.z - hole.z)) : 1;
+      game.update(DT, prey ? (prey.x - hole.x) / d : 0, prey ? (prey.z - hole.z) / d : 0);
+      expect(loose(game)).toBeNull();
+    }
+    if (TELL) console.log('caught with something in the box', caught);
+    expect(caught).toBeGreaterThan(0);
+  });
+});
+
+test('a run that is put away in the middle of a delivery goes on without it', () => {
+  const game = start(1);
+  for (let k = 0; k < 120 * 30 && !game.deliveries.rounds.some((r) => r.phase === 'go'); k++) game.update(DT, 0, 0);
+  expect(game.deliveries.rounds.some((r) => r.phase === 'go')).toBe(true);
+  const again = new Game({ seed: 1, from: game.freeze(12) });
+  again.range = 90;
+  again.prepare();
+  for (let k = 0; k < 40 * 30; k++) {
+    again.update(DT, 0, 0);
+    expect(loose(again)).toBeNull();
+  }
+  expect(again.deliveries.begun).toBeGreaterThan(0);
 });
 
 describe('a car park', () => {
