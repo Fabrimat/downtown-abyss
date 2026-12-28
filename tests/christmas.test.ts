@@ -62,6 +62,64 @@ describe('the village', () => {
     }
   });
 
+  test('has one square with one great tree, in the same block all year', { timeout: 240_000 }, () => {
+    let villages = 0;
+    let large = 0;
+    const bare: string[] = [];
+    for (const seed of [1, 3, 5]) {
+      const plans = [new Plan(seed, true), new Plan(seed)] as const;
+      const [winter, rest] = plans.map((plan) => new Cutter(plan, new Land(plan))) as [Cutter, Cutter];
+      const { macro } = plans[0];
+      // Whole villages: all four faces that meet at their site are looked at.
+      const sites = new Map<string, { b: Block; quiet: Block }[]>();
+      for (let i = -3; i <= 3; i++) {
+        for (let j = -3; j <= 3; j++) {
+          const quiet = new Map(plans[1].face(i, j).net.blocks.map((b) => [b.id, b]));
+          for (const b of plans[0].face(i, j).net.blocks) {
+            if (!b.festive) continue;
+            const [u, v] = macro.nearest(...centroid(b.pts));
+            if (u < -2 || u > 3 || v < -2 || v > 3) continue;
+            const key = `${u},${v}`;
+            sites.set(key, [...(sites.get(key) ?? []), { b, quiet: quiet.get(b.id)! }]);
+          }
+        }
+      }
+      for (const [key, blocks] of sites) {
+        const fairs = blocks.filter(({ b }) => winter.heart(b));
+        const label = `city ${seed}, village ${key} with ${blocks.length} blocks`;
+        expect(fairs.map(({ b }) => b.id), label).toEqual(blocks.filter(({ quiet }) => rest.heart(quiet)).map(({ b }) => b.id));
+        villages++;
+        if (fairs.length === 0) {
+          bare.push(label);
+          continue;
+        }
+        expect(fairs.length, label).toBe(1);
+        const seen = new Set<string>();
+        const count = { yuletree: 0, fountain: 0 };
+        for (const { b } of blocks) {
+          for (let k = 0; k < b.pts.length; k += 2) for (const [dx, dz] of [[0, 0], [CH / 2, 0], [-CH / 2, 0], [0, CH / 2], [0, -CH / 2]] as const) seen.add(`${Math.floor((b.pts[k]! + dx) / CH)},${Math.floor((b.pts[k + 1]! + dz) / CH)}`);
+          const [x, z] = centroid(b.pts);
+          seen.add(`${Math.floor(x / CH)},${Math.floor(z / CH)}`);
+        }
+        const own = (it: Item): boolean => blocks.some(({ b }) => inside(b.pts, it.x, it.z));
+        for (const c of seen) {
+          const [cx, cz] = c.split(',').map(Number) as [number, number];
+          for (const it of winter.cut(cx, cz).items) {
+            if (it.arch.key !== 'yuletree' || !own(it)) continue;
+            count.yuletree++;
+            if (it.sx > 1.1) large++;
+          }
+          for (const it of rest.cut(cx, cz).items) if (it.arch.key === 'fountain' && own(it)) count.fountain++;
+        }
+        expect(count, label).toEqual({ yuletree: 1, fountain: 1 });
+      }
+    }
+    console.info(`${villages} villages keep Christmas, ${large} with a large square, no room in ${bare.join('; ') || 'none'}`);
+    expect(villages).toBeGreaterThan(5);
+    expect(large).toBeGreaterThan(villages / 2);
+    expect(bare.length).toBeLessThan(villages / 4);
+  });
+
   test('has a square in the same places, and nothing of Christmas is left', () => {
     let trees = 0;
     let fountains = 0;

@@ -723,7 +723,7 @@ function beach(l: Lot): void {
   l.scatter('jogger', Math.round(0.6 * n), CLOTHES);
 }
 
-/** What a block has to know about the land around it: whether it has the castle or the church of its village, and the way to the nearest town. */
+/** What a block has to know about the land around it: whether it has what its village has only once, and the way to the nearest town. */
 interface Around {
   heart?: Heart | null;
   town?: (x: number, z: number) => readonly [number, number];

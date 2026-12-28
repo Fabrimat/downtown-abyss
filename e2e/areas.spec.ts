@@ -91,7 +91,9 @@ const SCENES: Scene[] = [
   { name: 'yule-over-autumn', find: 'yuletree', by: [2, 13], mass: 700, size: WIDE, clock: 30, season: 'autumn', date: '12-09' },
   { name: 'yule-over-phone', find: 'yuletree', by: [2, 13], mass: 300, clock: 30, season: 'winter', date: '01-07' },
   { name: 'yule-over-autumn-phone', find: 'yuletree', by: [2, 13], mass: 300, clock: 30, season: 'autumn', date: '12-09' },
-  { name: 'yule-high', find: 'yuletree', mass: 9000, by: [2, 22], size: WIDE, clock: 30, season: 'autumn' },
+  { name: 'yule-high', find: 'yuletree', mass: 9000, by: [2, 30], size: WIDE, clock: 30, season: 'autumn' },
+  { name: 'yule-corner', find: 'well', mass: 700, by: [1, 7], size: WIDE, clock: 30, season: 'winter' },
+  { name: 'yule-corner-over', find: 'well', mass: 700, by: [1, 7], size: WIDE, clock: 30, season: 'autumn', date: '12-09' },
 ];
 
 interface Hook {

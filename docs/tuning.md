@@ -328,6 +328,7 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | How far the lights go out when a part of a power station is gone, and for how long | `POWER` in `aftermath.ts` |
 | How large the castle and the church square of a walled village are, and how much a hill counts for the castle | `CASTLE`, `CHURCH`, `STRONG`, `LOFTY` in `villages.ts` |
 | Which villages have old walls, chalets or keep Christmas | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
+| How large the one market of a Christmas village is, and how many blocks are asked for it | `FAIR`, `ASKED` in `villages.ts` |
 | From when to when it is Christmas, by the date of the device | `CHRISTMAS` in `calendar.ts` |
 | What grows wild | `wild()` in `fill.ts` |
 | Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |

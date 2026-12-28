@@ -1,5 +1,6 @@
 /** Local save data. Anything unreadable falls back to sensible defaults, field by field. */
 import { USUAL_KEYS, parseKeys, type Keys } from './keys';
+import { parseLearned, veteran, type Learned } from './guide';
 import { LANGS, type Lang } from './lang/early';
 import { EXTRAS, LIMITS } from './render/extras';
 import { CATEGORIES, type Category } from './sim/archetypes';
@@ -134,6 +135,8 @@ export interface Save {
   season: Season | '';
   /** Has the player seen the controls hint? */
   taught: boolean;
+  /** What the tutorial has explained so far, see guide.ts. */
+  learned: Learned;
   /** The last world the player has started a run in. */
   world: number;
   /** A random name for this device. It says nothing about who or where, see docs/saving.md. */
@@ -178,6 +181,7 @@ export function defaultSave(): Save {
     feats: noFeats(),
     season: '',
     taught: false,
+    learned: {},
     world: WORLD,
     device: '',
     settingsMark: { device: '', at: 0, n: 0 },
@@ -350,6 +354,8 @@ export function parseSave(raw: string | null): Save {
   );
   d.season = oneOf(data['season'], ['', ...SEASONS], '');
   d.taught = bool(data['taught'], false);
+  // Whoever has played before there was a tutorial does not need one.
+  d.learned = data['learned'] === undefined && (d.taught || d.totals.runs > 0) ? veteran() : parseLearned(data['learned']);
   // Somebody who never played has nothing to be told.
   d.world = d.taught || d.totals.runs > 0 ? num(data['world'], 1) : WORLD;
   d.device = text(data['device'], 40);

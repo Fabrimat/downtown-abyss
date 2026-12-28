@@ -1,5 +1,6 @@
 /** One thumb anywhere on the screen, or keys, or a mouse. */
 import { USUAL_KEYS, actOf, type Act, type Keys } from './keys';
+import type { Hand } from './ui/steps';
 
 const REACH = 58;
 const TAP_TIME = 230;
@@ -17,6 +18,8 @@ export class Input {
   keys: Keys = { ...USUAL_KEYS };
   stays = false;
   reach = 1;
+  /** What was used last. Before that, what the device most likely has. */
+  by: Hand = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   onGulp: () => void = () => undefined;
   /** A calm tap, not in the middle of steering. Returns true when something other than a gulp was meant. */
   onTap: (x: number, y: number) => boolean = () => false;
@@ -77,6 +80,7 @@ export class Input {
 
   private readonly down = (e: PointerEvent): void => {
     if (!this.enabled) return;
+    this.by = e.pointerType === 'mouse' ? 'mouse' : 'touch';
     if (this.pointer >= 0) {
       // A second finger is a gulp, so nobody has to let go of the stick.
       this.onGulp();
@@ -149,11 +153,14 @@ export class Input {
       if (!e.repeat) this.stale.delete(e.code);
       else if (performance.now() < this.afresh && !this.held.has(e.code)) this.stale.add(e.code);
       if (this.stale.has(e.code)) return;
+      this.by = 'keys';
       this.held.add(e.code);
       if (this.stays && !e.repeat) this.turn(act);
     } else if (act === 'gulp') {
       e.preventDefault();
-      if (!e.repeat) this.onGulp();
+      if (e.repeat) return;
+      this.by = 'keys';
+      this.onGulp();
     }
   };
 

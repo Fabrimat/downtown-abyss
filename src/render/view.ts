@@ -832,6 +832,12 @@ export class View {
     return this.v.z < 1;
   }
 
+  /** Height of the edge of the hole above the surface: water sinks towards it, as `sink` in materials.ts has it. */
+  edge({ x, z, r }: { x: number; z: number; r: number }): number {
+    const deep = this.ground(x, z) - this.stage.land.ground(x, z);
+    return deep > 0 ? -Math.min(0.5 * r, 0.7 * deep) : 0;
+  }
+
   private readonly v = new Vector3();
   private readonly w = new Vector3();
 
