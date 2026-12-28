@@ -548,6 +548,8 @@ export class Lustre {
     const { town } = this;
     this.fit();
     const passes = this.begin(() => this.compilePasses());
+    // Also those that are still under way from a level that was given up a moment ago.
+    for (const p of (renderer.info.programs ?? []) as unknown as Made[]) if (!p.isReady() && !passes.includes(p)) passes.push(p);
     yield false;
     while (!passes.every((p) => p.isReady())) yield true;
     this.check(passes);
