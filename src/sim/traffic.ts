@@ -1742,8 +1742,8 @@ export class Traffic {
         if ((!c.blind || o.crash > 0) && this.meets(c, o)) return false;
         continue;
       }
-      // Where the light is gone, streams that never end would keep somebody from another side waiting for ever.
-      if (j.signal && !lit && !rush && o.queued > OVERDUE && c.queued < KIND && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
+      // Without a light, streams that never end would keep somebody from another side waiting for ever.
+      if (!lit && !rush && o.queued > OVERDUE && c.queued < KIND && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
       // On red, only when everybody who has green can still stop.
       if (bold && o.v > 3 && o.line !== c.line && o.line.length - this.clear(o.line, o.dir, true) - o.s - o.len / 2 < (o.v * o.v) / 10 && this.meets(c, o)) return false;
       // Turning left means waiting for those who come the other way.
