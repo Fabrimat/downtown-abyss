@@ -28,7 +28,7 @@ const PLACES: Readonly<Partial<Record<ArchKey, readonly (readonly [number, numbe
 /** What people sit on. */
 export const SEATS: ReadonlySet<ArchKey> = new Set(Object.keys(PLACES) as ArchKey[]);
 /** Where people queue: how far in front of the middle, and to which side it is open. */
-const COUNTERS: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = { stall: [1.75, 0], kiosk: [1.85, 0], foodtruck: [1.95, Math.PI / 2] };
+const COUNTERS: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = { stall: [1.75, 0], kiosk: [1.85, 0], marketstall: [1.85, 0], icekiosk: [1.8, 0], flowerkiosk: [1.9, 0],foodtruck: [1.95, Math.PI / 2] };
 
 const luck = (seed: number, it: Item, salt: number): number => hash01(seed, Math.round(it.x * 4), Math.round(it.z * 4), 750 + salt);
 
@@ -39,6 +39,15 @@ function move(p: Item, to: Item, left: number, front: number, turn: number): voi
   p.x = to.x + (left * c + front * s) * to.sx;
   p.z = to.z + (-left * s + front * c) * to.sz;
   p.yaw = to.yaw + turn;
+}
+
+/** Has somebody sat down on this seat before? Restaurants bring their own guests. */
+function occupied(items: readonly Item[], to: Item, [left, front]: readonly [number, number, number]): boolean {
+  const s = Math.sin(to.yaw);
+  const c = Math.cos(to.yaw);
+  const x = to.x + left * c + front * s;
+  const z = to.z - left * s + front * c;
+  return items.some((q) => q.arch.cat === 'people' && q.folk?.act === Act.Sit && Math.abs(q.x - x) < 0.5 && Math.abs(q.z - z) < 0.5);
 }
 
 /** Is there room for somebody to stand here? */
@@ -89,7 +98,7 @@ export function settleIn(items: Item[], area: Area, seed: number): void {
     const places = PLACES[it.arch.key];
     if (!places || it.arch === ARCH.log || seats <= 0) continue;
     places.forEach((seat, k) => {
-      if (seats <= 0 || luck(seed, it, 2 + k) > 0.6) return;
+      if (seats <= 0 || luck(seed, it, 2 + k) > 0.6 || occupied(items, it, seat)) return;
       const p = idle.pop();
       if (!p) return;
       seats--;
@@ -153,13 +162,13 @@ export function settleIn(items: Item[], area: Area, seed: number): void {
 }
 
 /** A few of the benches and tables along a street are taken. There are very many seats, and everybody more is a meal more. */
-export function takeSeats(items: Item[], seed: number): void {
+export function takeSeats(items: Item[], seed: number, guests: readonly Item[] = []): void {
   for (let i = items.length - 1; i >= 0; i--) {
     const it = items[i]!;
     const places = PLACES[it.arch.key];
     if (!places || it.arch === ARCH.log) continue;
     places.forEach((seat, k) => {
-      if (luck(seed, it, 2 + k) > (it.arch === ARCH.table ? 0.035 : 0.015)) return;
+      if (luck(seed, it, 2 + k) > (it.arch === ARCH.table ? 0.035 : 0.015) || occupied(guests, it, seat)) return;
       const p: Item = { arch: ARCH.person, x: 0, z: 0, yaw: 0, sx: 1, sy: 1, sz: 1, tint: 0xf4b942, folk: { act: Act.Sit, day: true } };
       move(p, it, ...seat);
       items.push(p);

@@ -3,6 +3,7 @@
  * People, vehicles and everything in the air are set again. The format is described in docs/saving.md.
  */
 import { CATEGORIES, type Category } from './archetypes';
+import { formerMode, isMode, type ModeId } from './modes';
 
 /** Goes up when a kept run of the last version cannot be read any more. */
 export const RUN_FORMAT = 1;
@@ -12,7 +13,7 @@ export interface Frozen {
   /** The world the city stands in, see WORLD in save.ts. */
   world: number;
   seed: number;
-  relaxed: boolean;
+  mode: ModeId;
   cards: boolean;
   /** Position in the year at the start, see seasons.ts. */
   year: number;
@@ -37,6 +38,8 @@ export interface Frozen {
   /** Operations so far, and whether one was on. */
   wave: number;
   siege: boolean;
+  /** Corks it had got in. */
+  hits: number;
   meals: number;
   downs: number;
   corks: number;
@@ -132,15 +135,21 @@ const HEAVIEST = 1e15;
 /** These may be large. Mass too: the radius flattens out, so 18 m are 2 million already. */
 const LARGE: ReadonlySet<string> = new Set(['seed', 'score', 'time', 'mass']);
 const SIGNED: ReadonlySet<string> = new Set(['seed', 'year', 'x', 'z', 'startX', 'startZ']);
-const FLAGS = ['relaxed', 'cards', 'siege', 'pure', 'gifted'] as const;
+const FLAGS = ['cards', 'siege', 'pure', 'gifted'] as const;
 
 /** Reads a kept run. Null when anything about it is not as it should be: a half right run is worse than none. */
 export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (typeof v !== 'object' || v === null) return null;
-  const f = v as Record<string, unknown>;
+  const { relaxed, ...f } = v as Record<string, unknown>;
   if (f['v'] !== RUN_FORMAT || f['world'] !== world) return null;
+  // Kept before there were modes.
+  const mode = f['mode'] === undefined && typeof relaxed === 'boolean' ? formerMode(relaxed) : f['mode'];
+  if (!isMode(mode)) return null;
   // Far beyond any run. A place further out would only keep the page busy.
   if (!NUMBERS.every((k) => finite(f[k]) && (Math.abs(f[k]) <= 1e6 || LARGE.has(k)) && (f[k] >= 0 || SIGNED.has(k))) || !FLAGS.every((k) => typeof f[k] === 'boolean')) return null;
+  // Not there in runs from before the operation could end one.
+  const hits = f['hits'] ?? 0;
+  if (!finite(hits) || hits < 0 || hits > 99) return null;
   const { dice, waits, counts, owned, choice, trail, taken, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
@@ -154,5 +163,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

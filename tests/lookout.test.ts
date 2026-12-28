@@ -18,10 +18,10 @@ class Trip {
   /** Held at this level, or free to change. */
   attention: number | null;
 
-  constructor(seed: number, readonly r = 3, relaxed = false, attention = 4.5) {
+  constructor(seed: number, readonly r = 3, attention = 4.5) {
     const { x, z } = herds(seed);
     this.attention = attention;
-    this.game = new Game({ seed, x, z, mass: massFor(r), relaxed, hooks: { ...NO_HOOKS, lookout: (e, _x, _z, points) => void this.said.push({ e, t: this.t, points }), swallowed: (o) => void this.eaten.push(o.arch.key) } });
+    this.game = new Game({ seed, x, z, mass: massFor(r), hooks: { ...NO_HOOKS, lookout: (e, _x, _z, points) => void this.said.push({ e, t: this.t, points }), swallowed: (o) => void this.eaten.push(o.arch.key) } });
     this.game.lens.follow(this.game.hole, 0, 390 / 844);
     this.game.range = this.game.lens.range;
     this.game.prepare();
@@ -63,15 +63,10 @@ class Trip {
 }
 
 describe('the balloon', () => {
-  test('only at level 4, later in a relaxed run', { timeout: 60_000 }, () => {
-    for (const [attention, relaxed] of [
-      [3.8, false],
-      [4.2, true],
-    ] as const) {
-      const t = new Trip(7, 3, relaxed, attention);
-      expect(t.until(() => t.phase !== 'none', 45)).toBe(false);
-      expect(t.game.field.rover.active || t.said.length === 0).toBe(true);
-    }
+  test('only at level 4', { timeout: 60_000 }, () => {
+    const t = new Trip(7, 3, 3.8);
+    expect(t.until(() => t.phase !== 'none', 45)).toBe(false);
+    expect(t.game.field.rover.active || t.said.length === 0).toBe(true);
   });
 
   test.each([7, 21, 11])('rises, looks for a while before it sees, and the file stays thick, city %i', { timeout: 90_000 }, (seed) => {

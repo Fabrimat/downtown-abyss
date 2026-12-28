@@ -8,7 +8,7 @@ import { buildModel } from '../src/render/geometry';
 import { bulkOf, Curtain, type Bulk, type Crowd } from '../src/render/curtain';
 import type { Veil } from '../src/render/veil';
 import { ARCHETYPES } from '../src/sim/archetypes';
-import { Lens } from '../src/sim/lens';
+import { Lens, PORT } from '../src/sim/lens';
 import { along } from '../src/sim/plan/shape';
 import { World, type Obj } from '../src/sim/world';
 import { hillTown, linesAround, mountain } from './places';
@@ -149,7 +149,7 @@ export interface Walk {
 
 export interface Seen {
   walk: string;
-  /** Share of the walk with more than half of the hole hidden. */
+  /** Share of the walk with more than half of the hole hidden. The foot of the house right above it does not count. */
   hole: number;
   /** Share of the ground around the hole that is hidden, over the whole walk. */
   ring: number;
@@ -185,6 +185,7 @@ export interface Seen {
 export const RING = [1.2, 2.8] as const;
 const STEP = 2;
 const DT = 1 / 60;
+const NONE: ReadonlySet<Thing> = new Set();
 
 /** Walks a hole of radius `r` along a line and looks at it all the time. */
 export function measure(world: World, walk: Walk, r: number, aspect: number, zoom: number, rule: Cut): Seen {
@@ -244,7 +245,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
      * How much can be seen of a place behind everything on the way from the camera, how far away
      * the first solid thing is, and how much was cut out of whatever is most open.
      */
-    const look = (to: Vector3, near = 0): [light: number, first: number, cut: number] => {
+    const look = (to: Vector3, near = 0, house: ReadonlySet<Thing> = NONE): [light: number, first: number, cut: number] => {
       let light = 1;
       let cut = 0;
       let first = Infinity;
@@ -252,6 +253,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
         cast(t, eye, to, false, (m) => {
           if (m < near || m > 0.9999) return;
           q.copy(eye).lerp(to, m);
+          if (house.has(t) && q.y - world.land.surface(q.x, q.z) < PORT.above) return;
           const kept = 1 - rule({ x: q.x, y: q.y, z: q.z, high: q.y - world.land.surface(q.x, q.z), veil: t.veil, open: curtain.at(t.o), gone: curtain.gone(t.o) }, at);
           // The screen has the same pattern everywhere, so what is behind another screen does not make it denser.
           light = Math.min(light, 1 - kept);
@@ -286,7 +288,7 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
       const up = ey * Math.cos(lens.pitch) - ez * Math.sin(lens.pitch);
       return Math.abs(up) < d * half && Math.abs(p.x - eye.x) < d * half * aspect ? d : 0;
     };
-    const ground = (rad: number, n: number, off = 0): [seen: number, all: number] => {
+    const ground = (rad: number, n: number, off = 0, house: ReadonlySet<Thing> = NONE): [seen: number, all: number] => {
       let seen = 0;
       let all = 0;
       for (let k = 0; k < n; k++) {
@@ -298,11 +300,13 @@ export function measure(world: World, walk: Walk, r: number, aspect: number, zoo
         // Nobody can stand where a building does.
         if (!d || (rad > r && things.some((t) => t.o.arch.solid && covers(t, tx, tz)))) continue;
         all++;
-        if (look(target, depth / d)[0] > 0.45) seen++;
+        if (look(target, depth / d, house)[0] > 0.45) seen++;
       }
       return [seen, all];
     };
-    const [hs, ha] = ground(r * 0.75, 7);
+    // Some of these walks lead right through a house. The foot of its walls is never cut, so it stays in front of the hole below.
+    const house = new Set(things.filter((t) => t.o.arch.solid && covers(t, x, z)));
+    const [hs, ha] = ground(r * 0.75, 7, 0, house);
     // Land is never cut open: it has to stay below the camera and below its line of sight.
     let land = false;
     for (let k = 0; k < 0.95; k += 0.05) {

@@ -1,12 +1,13 @@
 /** The things that must work on a phone before anything ships. */
 import { expect, test as base, type Page } from '@playwright/test';
-import { either, like, t } from './words';
+import { en } from '../src/lang/en';
+import { card, choose, chosen, either, like, t } from './words';
 
 interface Hook {
   mode: string;
   goal: { x: number; z: number; area: string } | null;
   chart: { on: boolean; stats: { tiles: number; x: number; z: number; scale: number; pending: boolean } };
-  game: { hole: { x: number; z: number; vx: number; vz: number }; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string }; strain: number } } };
+  game: { hole: { x: number; z: number; vx: number; vz: number }; season: string; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string; hits: number }; strain: number } } };
   save: { totals: { downs: number; corks: number } };
   useAutoplayer(): void;
   advance(seconds: number, dt?: number, draw?: boolean): void;
@@ -170,10 +171,13 @@ test('a run ends, is recorded and can be played again', async ({ page }) => {
 test('a save from the old map says so once and keeps its records', async ({ page }) => {
   const old = {
     version: 1,
+    // From a game that was ahead of this one, like the last record.
+    world: 99,
     taught: true,
     records: [
       { score: 4321, time: 90, radius: 3, city: 'Gravelton' },
       { score: 1234, time: 60, radius: 2, city: '' },
+      { score: 321, time: 60, radius: 2, city: 'Upper Hollow', world: 99 },
     ],
   };
   // Once only: what the game stores afterwards has to survive the reloads.
@@ -188,8 +192,9 @@ test('a save from the old map says so once and keeps its records', async ({ page
   await expect(page.getByText(t('title.best', { n: 4321 }))).toBeVisible();
   await page.getByRole('button', { name: t('page.records') }).tap();
   const records = page.locator('.records li');
-  await expect(records).toHaveCount(2);
+  await expect(records).toHaveCount(3);
   await expect(records.first()).toContainText(like('records.row_old', { city: 'Gravelton' }));
+  await expect(records.nth(2)).toContainText(like('records.row_old', { city: 'Upper Hollow' }));
   await expect(records.nth(1)).not.toContainText(like('records.row_old'));
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.getByRole('button', { name: t('title.start') }).tap();
@@ -204,7 +209,7 @@ test('a run goes on after the page was closed, and counts once', async ({ page }
   interface Run {
     mode: string;
     game: { score: number; mass: number; time: number; hole: { x: number; z: number }; world: { missing(): Iterable<unknown> } };
-    save: { totals: { runs: number }; records: { score: number }[]; open: unknown };
+    save: { totals: { runs: number }; modes: { hungry: { records: { score: number }[] } }; open: unknown };
   }
   const look = (): Promise<{ score: number; mass: number; time: number; x: number; z: number; eaten: number }> =>
     page.evaluate(() => {
@@ -214,7 +219,7 @@ test('a run goes on after the page was closed, and counts once', async ({ page }
   const totals = (): Promise<[number, number]> =>
     page.evaluate(() => {
       const { save } = (window as never as { abyss: Run }).abyss;
-      return [save.totals.runs, save.records.length] as [number, number];
+      return [save.totals.runs, save.modes.hungry.records.length] as [number, number];
     });
   await start(page);
   await read(page, (a) => {
@@ -256,7 +261,7 @@ test('a new run asks first when another one was left, and one from an older city
   });
   await page.reload();
   await page.getByRole('button', { name: t('title.anew') }).tap();
-  await expect(page.locator('.slip')).toContainText(like('title.anew_what'));
+  await expect(page.locator('.ask')).toContainText(like('title.anew_what'));
   await page.getByRole('button', { name: t('progress.keep') }).tap();
   await expect(page.getByRole('button', { name: t('title.go_on') })).toBeVisible();
   await page.getByRole('button', { name: t('title.anew') }).tap();
@@ -275,16 +280,22 @@ test('a new run asks first when another one was left, and one from an older city
     const kept = JSON.parse(localStorage.getItem('downtown-abyss run')!) as { run: { world: number } };
     kept.run.world--;
     localStorage.setItem('downtown-abyss run', JSON.stringify(kept));
+    const save = JSON.parse(localStorage.getItem('downtown-abyss')!) as { world: number };
+    save.world--;
+    localStorage.setItem('downtown-abyss', JSON.stringify(save));
   });
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await expect(page.locator('.news')).toContainText(like('title.spoilt_city'));
+  // One after the other, and none is lost.
+  await page.locator('.news-close').tap();
+  await expect(page.locator('.news')).toContainText(like('title.news'));
   await expect(page.getByRole('button', { name: t('title.start') })).toBeVisible();
   expect(await runs()).toBe(2);
 });
 
 test('two windows do not undo what the other one saved', async ({ page, context }) => {
-  // Two games are drawn at once here, by one processor.
-  test.setTimeout(300_000);
+  // Loads the game four times, which takes most of the usual time on a slow machine.
+  test.setTimeout(360_000);
   const totals = (p: Page): Promise<[number, string | undefined]> =>
     p.evaluate(() => {
       const { totals, open } = JSON.parse(localStorage.getItem('downtown-abyss')!) as { totals: { runs: number }; open: { id: string } | null };
@@ -323,16 +334,15 @@ test('two windows do not undo what the other one saved', async ({ page, context 
   expect(await totals(page)).toEqual([runs, open]);
 });
 
-test('hunger can be turned off before a run, and relaxed runs are kept apart', async ({ page }) => {
+test('the mode is chosen before a run and remembered, has no trace of hunger without it, and results of its own',async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
-  await expect(page.getByRole('switch', { name: t('title.hunger') })).toBeChecked();
-  await page.getByText(t('title.hunger'), { exact: true }).tap();
-  await expect(page.getByText(t('title.relaxed'))).toBeVisible();
+  const mode = (id: 'hungry' | 'sated') => page.getByRole('radio', { name: t(`mode.${id}`) });
+  await expect(mode('hungry')).toBeChecked();
+  await page.getByText(t('mode.sated')).tap();
+  await expect(mode('sated')).toBeChecked();
   await page.reload();
-  await expect(page.getByRole('switch', { name: t('title.hunger') })).not.toBeChecked();
-  await page.getByRole('button', { name: t('page.settings') }).tap();
-  await expect(page.getByRole('switch', { name: t('title.hunger') })).not.toBeChecked();
-  await page.getByRole('button', { name: t('page.back') }).tap();
+  await expect(mode('sated')).toBeChecked();
+  await expect(mode('hungry')).not.toBeChecked();
   await page.getByRole('button', { name: t('title.start') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   await expect(page.getByRole('meter', { name: t('hud.fullness') })).toBeHidden();
@@ -347,15 +357,32 @@ test('hunger can be turned off before a run, and relaxed runs are kept apart', a
   await expect(page.locator('.folk.go')).toHaveText(like('hud.people'), { timeout: 30_000 });
   await expect(page.getByRole('img', { name: like('hud.swallowed', { n: '[1-9]' }) })).toBeVisible();
   expect(await read(page, (a) => a.game.hunger)).toBe(100);
+  // The ring on the ground is a gauge too.
+  expect(await page.evaluate(() => (window as never as { abyss: { view: { ring: { visible: boolean } } } }).abyss.view.ring.visible)).toBe(false);
   await page.getByRole('button', { name: t('hud.pause') }).tap();
-  await expect(page.getByText(t('pause.relaxed'))).toBeVisible();
+  await expect(page.getByText(t('pause.endless'))).toBeVisible();
+  // The run keeps its mode, whatever is chosen for the next one.
+  await page.reload();
+  await expect(page.locator('.left')).toContainText(t('mode.sated'));
+  await page.getByRole('button', { name: t('title.anew') }).tap();
+  await page.getByText(t('mode.hungry')).tap();
+  await page.getByRole('button', { name: t('progress.keep') }).tap();
+  await expect(page.locator('.left')).toContainText(t('mode.sated'));
+  await page.getByRole('button', { name: t('title.go_on') }).tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  await expect(page.getByRole('meter', { name: t('hud.fullness') })).toBeHidden();
+  await page.getByRole('button', { name: t('hud.pause') }).tap();
   await page.getByRole('button', { name: t('pause.end') }).tap();
-  await expect(page.getByText(t('over.first_relaxed'))).toBeVisible();
+  await expect(page.getByText(t('over.first'))).toBeVisible();
   await page.getByRole('button', { name: t('over.quit') }).tap();
-  await expect(page.getByText(like('title.best_relaxed'))).toBeVisible();
+  await expect(mode('hungry')).toBeChecked();
+  const line = (id: 'hungry' | 'sated') => page.locator('.mode').filter({ hasText: t(`mode.${id}`) });
+  await expect(line('sated')).toContainText(like('title.best'));
   // The other list has not heard of it.
-  await page.getByText(t('title.hunger'), { exact: true }).tap();
-  await expect(page.getByText(like('title.best'))).toBeHidden();
+  await expect(line('hungry')).not.toContainText(like('title.best'));
+  await page.getByRole('button', { name: t('page.records') }).tap();
+  await expect(page.getByRole('tab', { name: t('mode.sated'), selected: true })).toBeVisible();
+  await expect(page.locator('.records li')).toHaveCount(1);
 });
 
 test('levelling up offers three cards', async ({ page }) => {
@@ -426,10 +453,15 @@ for (const [name, size] of [
     await expect(worn).toContainText(picked);
     await page.getByRole('button', { name: t('pause.end') }).tap();
     await page.reload();
-    await page.getByRole('button', { name: t('page.mutations'), exact: true }).tap();
-    await expect(page.locator('.album').first()).toBeVisible();
-    await expect(page.locator('.screen').getByText(picked, { exact: true })).toHaveCount(1);
-    await expect(page.locator('.screen')).toContainText(like('album.some', { n: '[123]' }));
+    await page.locator('.files .dossier', { hasText: t('page.mutations') }).tap();
+    await expect(page.locator('.count')).toHaveText(/^[123] /);
+    // It lies under one of the tabs.
+    let found = 0;
+    for (const tab of await page.getByRole('tab').all()) {
+      await tab.tap();
+      found += await page.locator('.card.known', { hasText: picked }).count();
+    }
+    expect(found).toBe(1);
     await page.getByRole('button', { name: t('page.back') }).tap();
     await expect(page.getByRole('button', { name: t('title.start') })).toBeVisible();
   });
@@ -512,9 +544,9 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
   expect(await worn()).toBe(0);
   // Only for that run: the title still deals them, until they are switched off there.
   await page.goto('./?debug&nosw&fixed=low&seed=7&mass=14');
-  const cards = page.getByRole('switch', { name: t('title.cards') });
-  await expect(cards).toBeChecked();
-  await cards.tap();
+  await expect(page.locator('.tile.cards small')).toHaveText(t('title.cards_on'));
+  await card(page, 'cards', t('title.cards_off'));
+  await expect(page.locator('.tile.cards small')).toHaveText(t('title.cards_off'));
   await page.getByRole('button', { name: t('title.start') }).tap();
   await levelUp();
   await page.waitForTimeout(300);
@@ -524,13 +556,17 @@ test('nobody has to mutate: leave the cards, or switch them off for this run or 
 
 test('a season can be chosen, and the run begins in it', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
-  await expect(page.getByText(t('season.spring_next'))).toBeVisible();
-  await page.getByRole('radio', { name: t('season.winter') }).check({ force: true });
-  await expect(page.getByText(t('season.winter_always'))).toBeVisible();
+  const tile = page.locator('.tile.season');
+  await expect(tile).not.toHaveClass(/set/);
+  await card(page, 'season', t('season.winter'));
   await page.getByRole('button', { name: t('title.start') }).tap();
-  await expect(page.getByRole('img', { name: t('season.winter') })).toBeVisible();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  expect(await read(page, (a) => a.game.season)).toBe('winter');
   await page.goto('./?debug&nosw&seed=7');
-  await expect(page.getByText(t('season.winter_always'))).toBeVisible();
+  await page.getByRole('button', { name: either('title.start', 'title.go_on') }).waitFor();
+  if (await page.locator('.title .anew').isVisible()) await page.locator('.title .anew').tap();
+  await expect(tile).toHaveClass(/set/);
+  await expect(tile.locator('small')).toHaveText(t('season.winter'));
 });
 
 test('nothing stands on the rim until somebody asks for it, whatever was saved before', async ({ page }) => {
@@ -552,15 +588,13 @@ test('nothing stands on the rim until somebody asks for it, whatever was saved b
 test('settings are kept', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
-  await page.getByText(t('settings.big')).tap();
-  await page.getByLabel(t('settings.city')).fill('Gravelton');
-  await page.getByLabel(t('settings.quality')).selectOption('low');
+  await choose(page, t('settings.big'), '1.25');
+  await choose(page, t('settings.quality'), 'low');
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
-  await expect(page.getByLabel(t('settings.city'))).toHaveValue('Gravelton');
-  await expect(page.getByLabel(t('settings.quality'))).toHaveValue('low');
-  await expect(page.getByLabel(t('settings.big'))).toBeChecked();
+  await expect(chosen(page, t('settings.quality'))).toHaveValue('low');
+  await expect(chosen(page, t('settings.big'))).toHaveValue('1.25');
 });
 
 test('the camera moves at once while its distance is chosen, and stays there', async ({ page }) => {
@@ -581,7 +615,7 @@ test('the camera moves at once while its distance is chosen, and stays there', a
   await slider.fill('90');
   await expect.poll(dist).toBeLessThan(usual * 0.8);
   // The rest of the page comes back once the slider is left alone.
-  await expect(page.getByLabel(t('settings.quality'))).toBeVisible();
+  await expect(page.getByRole('radiogroup', { name: t('settings.quality') })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(slider).toHaveValue('90');
@@ -591,21 +625,20 @@ test('the slider for the camera follows the graphics', async ({ page }) => {
   await page.goto('./?debug&nosw&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
   const slider = page.getByLabel(t('settings.distance'));
-  const graphics = page.getByLabel(t('settings.quality'));
   const line = page.locator('.line', { hasText: t('settings.distance') });
-  await graphics.selectOption('low');
+  await choose(page, t('settings.quality'), 'low');
   await expect(slider).toHaveAttribute('max', '125');
   await expect(line).toContainText(t('settings.distance_low'));
-  await graphics.selectOption('high');
+  await choose(page, t('settings.quality'), 'high');
   await expect(slider).toHaveAttribute('max', '160');
   await expect(line).toContainText(t('settings.distance_note'));
   await slider.fill('160');
   await expect(page.locator('.sheet')).not.toHaveClass(/peek/);
-  await graphics.selectOption('low');
+  await choose(page, t('settings.quality'), 'low');
   await expect(slider).toHaveValue('125');
   await expect(slider).toHaveAttribute('aria-valuetext', t('settings.distance_said', { n: 125 }));
   // The wish itself is kept for better times.
-  await graphics.selectOption('high');
+  await choose(page, t('settings.quality'), 'high');
   await expect(slider).toHaveValue('160');
 });
 
@@ -748,6 +781,42 @@ for (const [name, size] of [
   });
 }
 
+test('the map names the restaurants of a food quarter, in the ink of its theme', async ({ page }) => {
+  // Every name that is written on the paper, with its colour.
+  await page.addInitScript(() => {
+    const written: [string, string][] = [];
+    Object.assign(window, { written });
+    const { fillText } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, most?: number) {
+      written.push([text, String(this.fillStyle)]);
+      if (most === undefined) fillText.call(this, text, x, y);
+      else fillText.call(this, text, x, y, most);
+    };
+  });
+  await start(page);
+  const at = await page.evaluate(() => {
+    interface Block { id: number }
+    interface Face { area: Map<number, string>; net: { blocks: Block[] } }
+    const { cutter } = (window as never as { abyss: { game: { world: { cutter: { plan: { around(...box: number[]): Face[] }; signs(b: Block, area: string): Iterable<{ x: number; z: number }> } } } } }).abyss.game.world;
+    for (const r of [600, 1500, 3000]) for (const f of cutter.plan.around(-r, -r, r, r)) for (const b of f.net.blocks) {
+      if (f.area.get(b.id) === 'food') for (const sign of cutter.signs(b, 'food')) return `${sign.x.toFixed(0)},${sign.z.toFixed(0)}`;
+    }
+    throw new Error('no food quarter');
+  });
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await start(page, `&at=${at}`);
+    await page.getByRole('button', { name: t('hud.map') }).tap();
+    await expect.poll(() => read(page, (a) => a.mode)).toBe('map');
+    for (let k = 0; k < 6; k++) await page.getByRole('button', { name: t('map.in') }).tap();
+    await expect.poll(() => read(page, (a) => a.chart.stats.scale)).toBeGreaterThan(48);
+    const names = Object.values(en.eateries).flatMap((s) => s.split(' | '));
+    const inks = (): Promise<string[]> => page.evaluate((all) => [...new Set((window as never as { written: [string, string][] }).written.filter(([n]) => all.includes(n)).map(([, c]) => c))], names);
+    await expect.poll(inks).toEqual([theme === 'dark' ? '#efe4cd' : '#261a3f']);
+    if (process.env['SHOTS']) await page.screenshot({ path: `shots/map-names-${theme}.png` });
+  }
+});
+
 test('the map with a keyboard, and keys that stay down', async ({ page }) => {
   await start(page);
   await page.keyboard.press('KeyM');
@@ -864,7 +933,7 @@ test('the map works for one hand while the other keeps steering', async ({ page 
 test('the stamps of the Department explain themselves and stop the run', async ({ page }) => {
   await start(page);
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.attention = 2.5));
-  const stamps = page.getByRole('button', { name: t('hud.attention', { n: 2 }) });
+  const stamps = page.getByRole('button', { name: t('hud.attention', { state: t('casefile.watched'), n: 2 }) });
   await expect(stamps).toBeVisible();
   const box = (await stamps.boundingBox())!;
   expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
@@ -882,6 +951,34 @@ test('the stamps of the Department explain themselves and stop the run', async (
   await expect(page.getByRole('heading', { name: t('page.casefile') })).toBeVisible();
   await page.keyboard.press('Escape');
   expect(await read(page, (a) => a.mode)).toBe('play');
+});
+
+test('without hunger Operation Cork says how far it is and what to do, and plugs whoever stays', async ({ page }) => {
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900');
+  await page.getByText(t('mode.sated')).tap();
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  /** Runs ahead of the picture until this many corks have hit. */
+  const hit = (n: number): Promise<void> =>
+    page.evaluate((hits) => {
+      const { abyss } = window as never as { abyss: Hook };
+      const { siege } = abyss.game.crews.air;
+      abyss.game.score ||= 100;
+      if (siege.phase === 'none') abyss.game.attention = 5;
+      for (let k = 0; k < 600 && siege.hits < hits; k++) abyss.advance(0.2, 1 / 30, false);
+    }, n);
+  await hit(1);
+  const panel = page.locator('.plan');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText(t('hud.corked', { n: 1, all: 5 }).replaceAll('*', ''));
+  await expect(panel.locator('.plan-do')).toHaveText(either('hud.do_move', 'hud.do_dodge'));
+  await hit(5);
+  await expect(page.getByRole('heading', { name: t('over.title_corked') })).toBeVisible();
+  await expect(page.getByText(t('over.end_corked'))).toBeVisible();
+  // It is over: there is nothing to go on with.
+  await page.getByRole('button', { name: t('over.quit') }).tap();
+  await expect(page.locator('.left')).toBeHidden();
+  await expect(page.getByText(like('title.best'))).toBeVisible();
 });
 
 test('Operation Cork can be beaten, pays with a card and goes on file', async ({ page }) => {

@@ -62,16 +62,12 @@ const BESIDE = 16;
 const FLOOR = 0.03;
 /** What the Department notices of a meal in there. */
 export const HUSH = 0.5;
-/** In a relaxed run they come later and less often. */
-const CALM = { from: 4.4, rest: 1.6 } as const;
-const PLAIN = { from: FROM, rest: 1 } as const;
 
 export class Quiet {
   readonly zone = { phase: 'none' as 'none' | 'rise' | 'shut' | 'sink', x: 0, z: 0, t: 0 };
   readonly gates: Gate[] = [];
   private readonly lines: Line[] = [];
   private readonly ids = new Set<number>();
-  private readonly way: typeof CALM | typeof PLAIN;
   private rest = 20;
   private call = 0;
   private readonly spot = new Box();
@@ -83,9 +79,7 @@ export class Quiet {
     private readonly hooks: QuietHooks,
     private readonly traffic: Traffic,
     private readonly people: People,
-    calm = false,
   ) {
-    this.way = calm ? CALM : PLAIN;
     traffic.closed = people.closed = (l) => this.ids.has(l.id);
   }
 
@@ -100,7 +94,7 @@ export class Quiet {
     const { zone } = this;
     this.rest = Math.max(0, this.rest - dt);
     if (zone.phase === 'none') {
-      if (off || this.rest > 0 || attention < this.way.from) return;
+      if (off || this.rest > 0 || attention < FROM) return;
       this.rest = AGAIN;
       this.begin(h, range);
       return;
@@ -138,7 +132,7 @@ export class Quiet {
     for (const g of this.gates) for (const o of g.masts) if (o && this.stands(o)) this.world.destroy(o);
     this.gates.length = 0;
     zone.phase = 'none';
-    this.rest = REST * this.way.rest;
+    this.rest = REST;
   }
 
   /** Is this mast still where it was put, and upright? One that was tipped over lies around like everything else. */

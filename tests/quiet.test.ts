@@ -18,11 +18,10 @@ class Zone {
 
   constructor(
     seed: number,
-    relaxed = false,
     public attention = 4.5,
     readonly r = 3,
   ) {
-    this.game = new Game({ seed, mass: massFor(r), relaxed, hooks: { ...NO_HOOKS, quiet: (e) => void this.said.push({ e, t: this.t }) } });
+    this.game = new Game({ seed, mass: massFor(r), hooks: { ...NO_HOOKS, quiet: (e) => void this.said.push({ e, t: this.t }) } });
     this.game.lens.follow(this.game.hole, 0, 390 / 844);
     this.game.range = this.game.lens.range;
     this.game.prepare();
@@ -64,11 +63,8 @@ class Zone {
 }
 
 describe('closed for inspection', () => {
-  test.each([
-    [3.9, false],
-    [4.3, true],
-  ] as const)('not without a reason: file %f, relaxed %s', { timeout: 60_000 }, (attention, relaxed) => {
-    const z = new Zone(7, relaxed, attention);
+  test('not without a reason', { timeout: 60_000 }, () => {
+    const z = new Zone(7, 3.9);
     expect(z.until(() => z.phase !== 'none', 45)).toBe(false);
   });
 

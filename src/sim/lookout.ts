@@ -40,9 +40,6 @@ const REST = 60;
 const TREES = 2;
 const TALL = 4;
 const SHADE = 2.5;
-/** In a relaxed run it comes later and less often, and takes longer to notice. */
-const CALM = { from: 4.4, rest: 1.6, notice: 1.6 } as const;
-const PLAIN = { from: FROM, rest: 1, notice: 1 } as const;
 
 export class Lookout {
   readonly balloon = { phase: 'none' as 'none' | 'rise' | 'watch' | 'home' | 'fall' | 'free', obj: null as Obj | null, x: 0, z: 0, t: 0, eye: 0 };
@@ -50,7 +47,6 @@ export class Lookout {
   sees = false;
   /** The crawler at the other end of the cable. */
   anchor: Obj | null = null;
-  private readonly way: typeof CALM | typeof PLAIN;
   private rest = 0;
   private look = 0;
   private shaded = false;
@@ -59,10 +55,7 @@ export class Lookout {
     private readonly world: World,
     private readonly field: Field,
     private readonly hooks: LookoutHooks,
-    calm = false,
-  ) {
-    this.way = calm ? CALM : PLAIN;
-  }
+  ) {}
 
   /** Height of the basket over the ground, and radius of the circle that is seen from there. */
   static high(r: number): number {
@@ -78,7 +71,7 @@ export class Lookout {
     this.rest = Math.max(0, this.rest - dt);
     const { rover } = field;
     if (balloon.phase === 'none') {
-      if (!quiet && attention >= this.way.from && this.rest <= 0 && rover.active && !rover.leaving) this.launch(h);
+      if (!quiet && attention >= FROM && this.rest <= 0 && rover.active && !rover.leaving) this.launch(h);
       return;
     }
     const o = balloon.obj!;
@@ -193,7 +186,7 @@ export class Lookout {
       this.shaded = this.hides(h);
     }
     const inside = !this.shaded && Math.hypot(balloon.x - h.x, balloon.z - h.z) < Lookout.wide(h.r);
-    balloon.eye = clamp(balloon.eye + (inside ? dt / (NOTICE * this.way.notice) : -dt / FORGET), 0, 1);
+    balloon.eye = clamp(balloon.eye + (inside ? dt / NOTICE : -dt / FORGET), 0, 1);
     if (!this.sees && balloon.eye >= 1) {
       this.sees = this.field.told = true;
       this.hooks.lookout('seen', h.x, h.z);
@@ -237,6 +230,6 @@ export class Lookout {
     balloon.phase = 'none';
     this.anchor = null;
     this.blind();
-    this.rest = REST * this.way.rest;
+    this.rest = REST;
   }
 }

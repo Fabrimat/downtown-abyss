@@ -17,7 +17,7 @@ const REPORT = process.env['LIE'];
 const RANGE = 45;
 /** Places along each side of a chunk that are looked at. */
 const GRID = 67;
-/** A patch bends in five steps. In a sharp crease of a mountain the land may come through by this much: in one line, so the two do not fight. */
+/** A patch bends in six steps. In a sharp crease of a mountain the land may come through by this much: in one line, so the two do not fight. */
 const DIP = 0.03;
 
 function places(seed: number): [name: string, x: number, z: number][] {

@@ -19,10 +19,9 @@ class Visit {
   constructor(
     seed: number,
     readonly r = 3,
-    relaxed = false,
     public attention = 4.5,
   ) {
-    this.game = new Game({ seed, mass: massFor(r), relaxed, hooks: { ...NO_HOOKS, inspection: (e, x, z, points) => void this.said.push({ e, t: this.t, x, z, points }) } });
+    this.game = new Game({ seed, mass: massFor(r), hooks: { ...NO_HOOKS, inspection: (e, x, z, points) => void this.said.push({ e, t: this.t, x, z, points }) } });
     this.game.lens.follow(this.game.hole, 0, 390 / 844);
     this.game.range = this.game.lens.range;
     this.game.prepare();
@@ -87,11 +86,10 @@ const sideOf = (v: Visit, b: Block): number => Math.sign((v.game.hole.x - b.x) *
 
 describe('the inspection', () => {
   test.each([
-    [3.9, 3, false],
-    [4.5, 1.1, false],
-    [4.3, 3, true],
-  ] as const)('stays away without a reason: file %f, %f m, relaxed %s', { timeout: 60_000 }, (attention, r, relaxed) => {
-    const v = new Visit(7, r, relaxed, attention);
+    [3.9, 3],
+    [4.5, 1.1],
+  ] as const)('stays away without a reason: file %f, %f m', { timeout: 60_000 }, (attention, r) => {
+    const v = new Visit(7, r, attention);
     expect(v.until(() => v.game.inspection.visit.car !== null, 25)).toBe(false);
   });
 

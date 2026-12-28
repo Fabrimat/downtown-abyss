@@ -35,6 +35,7 @@ exports[`permits > the ids and steps that were released stay as they are 1`] = `
   "lights": "30",
   "maxed": "3",
   "meal": "1 25 250",
+  "menu": "3 8 15",
   "mutant": "4 10 18",
   "nightonly": "250",
   "nogulp": "1",

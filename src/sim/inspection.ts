@@ -98,16 +98,12 @@ const FLAT = 0.3;
 const BRAKES = 7;
 /** Part of a barrier that shows while it is still in the ground. */
 const FLOOR = 0.03;
-/** In a relaxed run the inspector comes later and less often, warns for longer and closes for less. */
-const CALM = { from: 4.4, rest: 2, mark: 1.5, shut: 0.6, orders: 2 } as const;
-const PLAIN = { from: FROM, rest: 1, mark: 1, shut: 1, orders: ORDERS } as const;
 
 export class Inspection {
   readonly blocks: Block[] = Array.from({ length: BLOCKS }, () => ({ phase: 'none' as const, line: null, x: 0, z: 0, ux: 0, uz: 1, half: 1, t: 0, notice: NOTICE_TIME, tear: 0, pieces: [] }));
   readonly visit = { car: null as Car | null, obj: null as Obj | null, orders: 0, t: 0, fall: 0, there: false };
   private readonly duty: Duty = { x: 0, z: 0, near: 0, there: false };
   private readonly order: CallUp = { key: 'official', tint: 0x23262e, riders: 0, duty: this.duty };
-  private readonly way: typeof CALM | typeof PLAIN;
   private rest = THIN;
   private pause = 0;
   /** From the first car until the end of the visit, also while the car has been left behind. */
@@ -120,10 +116,7 @@ export class Inspection {
     private readonly rng: Rng,
     private readonly hooks: InspectionHooks,
     private readonly traffic: Traffic,
-    calm = false,
-  ) {
-    this.way = calm ? CALM : PLAIN;
-  }
+  ) {}
 
   /** Is a block being announced? One warning at a time is enough. */
   get warning(): boolean {
@@ -145,7 +138,7 @@ export class Inspection {
     if (this.visit.car) this.watch(dt, h, attention, quiet, busy);
     else if (this.visiting && (quiet || attention < UNTIL)) this.gone(THIN);
     else if (this.visiting && (this.visit.t += dt) > STAY) this.gone(REST);
-    else if (this.rest <= 0 && (this.visiting || (!quiet && attention >= this.way.from && h.r >= SMALL))) this.arrive(env);
+    else if (this.rest <= 0 && (this.visiting || (!quiet && attention >= FROM && h.r >= SMALL))) this.arrive(env);
     for (const b of this.blocks) if (b.phase !== 'none') this.stand(b, dt, h);
   }
 
@@ -201,7 +194,7 @@ export class Inspection {
     if (this.visiting) return;
     this.visiting = true;
     visit.there = false;
-    visit.orders = this.way.orders;
+    visit.orders = ORDERS;
     visit.t = 0;
     this.hooks.inspection('come', car.obj.x, car.obj.z);
   }
@@ -263,7 +256,7 @@ export class Inspection {
     if (car?.duty === this.duty) car.duty = null;
     this.visit.car = this.visit.obj = null;
     this.visiting = false;
-    this.rest = rest * this.way.rest;
+    this.rest = rest;
     // What stands may stay for its time, but nothing new closes once the inspection is over.
     for (const b of this.blocks) if (b.phase !== 'shut') this.lower(b);
   }
@@ -312,7 +305,7 @@ export class Inspection {
     if (this.taken(b)) return false;
     b.phase = 'mark';
     b.line = line;
-    b.t = b.notice = NOTICE_TIME * this.way.mark;
+    b.t = b.notice = NOTICE_TIME;
     b.tear = 0;
     b.pieces.length = 0;
     this.hooks.inspection('mark', x, z);
@@ -358,7 +351,7 @@ export class Inspection {
     if (b.t > 0) return;
     if (up) {
       b.phase = 'shut';
-      b.t = SHUT * this.way.shut;
+      b.t = SHUT;
       this.hooks.inspection('shut', b.x, b.z);
       return;
     }

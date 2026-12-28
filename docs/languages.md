@@ -67,6 +67,8 @@ These words stay the same everywhere. *Downtown Abyss* is never translated.
 | square meal | pasto completo | |
 | chain | catena | |
 | run | partita | |
+| mode | modalità | |
+| Bottomless, Between Meals | Senza fondo, Fuori pasto | the modes: at most 14 characters |
 | look | rivestimento | how the hole is dressed, and nothing else |
 | Next bite | Tra poco | |
 | lid | coperchio | |

@@ -10,6 +10,8 @@ export interface Volumes {
   sound: number;
   music: number;
   ambience: number;
+  /** Both ears hear everything. */
+  mono?: boolean;
 }
 
 /** The levels in cues.ts are meant for these. */
@@ -61,8 +63,11 @@ export class Sound {
   private readonly loops = new Map<string, Loop>();
   private readonly asked = new Map<Pack, Promise<void>>();
   private readonly missing = new Set<Pack>();
+  /** The last one before the speakers. */
+  private out: GainNode | null = null;
   private level: Volumes = { ...USUAL };
   private playing = false;
+  private unlocked = false;
   private scene: Scene = { size: 0, danger: 0, night: 0, people: 0, green: 0, water: 0, traffic: 0, height: 0, gusts: 0, snow: 0 };
   private near: Partial<Record<NearName, number>> = {};
   /** For the tests: how many voices were started. */
@@ -83,14 +88,22 @@ export class Sound {
     return [...this.missing];
   }
 
+  /** Opens the loudspeakers. That can take a tenth of a second, so it is done when a finger or a button goes down, before anything begins. */
+  wake(): void {
+    if (this.ctx) return;
+    try {
+      this.build(new AudioContext({ latencyHint: 'interactive' }));
+    } catch {
+      // No loudspeakers, no sound.
+    }
+  }
+
   /** Must be called from a user gesture. Safe to call often. */
   unlock(): void {
-    if (!this.ctx) {
-      try {
-        this.build(new AudioContext({ latencyHint: 'interactive' }));
-      } catch {
-        return;
-      }
+    this.wake();
+    if (!this.ctx) return;
+    if (!this.unlocked) {
+      this.unlocked = true;
       void this.fetch('effects')
         .then(settled)
         .then(() => this.fetch('music'))
@@ -112,6 +125,7 @@ export class Sound {
     const out = ctx.createGain();
     out.gain.value = amp(MAKE_UP);
     into.connect(press).connect(out).connect(ctx.destination);
+    this.out = out;
     for (const k of ['effects', 'music', 'ambience', 'back'] as const) this.bus[k] = ctx.createGain();
     // Music and ambience step back together when something important is heard.
     this.bus.effects.connect(into);
@@ -155,6 +169,11 @@ export class Sound {
   volumes(v: Volumes): void {
     this.level = { ...v };
     if (!this.ctx) return;
+    if (this.out) {
+      // One channel is played on both sides.
+      this.out.channelCount = v.mono ? 1 : 2;
+      this.out.channelCountMode = v.mono ? 'explicit' : 'max';
+    }
     const t = this.ctx.currentTime;
     this.bus.effects.gain.setTargetAtTime(fader(v.sound, USUAL.sound) * amp(TRIM.sound), t, 0.05);
     this.bus.music.gain.setTargetAtTime(fader(v.music, USUAL.music) * amp(TRIM.music), t, 0.05);
