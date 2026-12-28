@@ -933,6 +933,7 @@ export class Traffic {
         const s = this.rightOf(c, obj) ? 1 : -1;
         this.shove(obj, c.box.fx - c.box.fz * s * 5, c.box.fz + c.box.fx * s * 5);
       }
+      if (c.v > 0.5) this.plough(c);
       if (!c.active || c.spared > 0) continue;
       for (let b = a + 1; b < cars.length; b++) {
         const o = cars[b]!;
@@ -948,6 +949,21 @@ export class Traffic {
         this.dent(c, wait);
         this.dent(o, wait + 3);
         break;
+      }
+    }
+  }
+
+  /** With a wheel on the kerb it knocks over cones and bags. */
+  private plough(c: Car): void {
+    const { box } = c;
+    for (const s of [box.hw, -box.hw]) {
+      for (const w of this.world.solids.at(box.x + box.fx * box.hd + box.fz * s, box.z + box.fz * box.hd - box.fx * s)) {
+        const t = w.o;
+        if (t.need >= HINDERS || t.state !== State.Still || t.arch.cat === 'people' || t.arch.key === 'stake' || depth(box, w) < DENT) continue;
+        const by = this.rightOf(c, t) ? 1 : -1;
+        this.shove(t, box.fx * c.v * 0.6 - box.fz * by * 3, box.fz * c.v * 0.6 + box.fx * by * 3);
+        // The list of what stands here is another one now. The next step looks again.
+        return;
       }
     }
   }
