@@ -222,6 +222,20 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     expect(v.said.length).toBe(1);
   });
 
+  test('whoever waits at the road sees them come, however little there is in the picture', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    v.take('zoofence', fenceOf(PENS[6]!).at(-1)!);
+    v.wait(0.5);
+    v.game.range = 25;
+    [v.a, v.b] = [30, 3];
+    let near = Infinity;
+    v.wait(25, () => {
+      for (const o of v.beasts) near = Math.min(near, Math.hypot(...localOf(v.q, o.x, o.z)));
+    });
+    expect(near).toBeLessThan(6);
+  });
+
   test('cars brake for whoever stands in the road', () => {
     const v = new Visit(f);
     v.wait(1);

@@ -143,9 +143,9 @@ function enclosure(p: Plot, pen: Pen, put: (key: ArchKey, s: Spot, tint?: number
     const [ha, hb, a, b] = pool;
     const n = 12;
     const ring = (k: number, r: number): [number, number] => p.at(ma + a + Math.cos((k / n) * TAU) * ha * r, mb + b + Math.sin((k / n) * TAU) * hb * r);
-    for (const [r, colour] of [[1.12, ROCK], [1, POOL]] as const) {
-      l.pads.push({ layer: 2, pts: Array.from({ length: n }, (_, k) => ring(k, r)).flat(), surface: SURFACE.concrete, colour });
-    }
+    l.pads.push({ layer: 2, pts: Array.from({ length: n }, (_, k) => ring(k, 1)).flat(), surface: SURFACE.concrete, colour: POOL });
+    // The rim lies around the water and not below it: two things in one layer must not share a place.
+    for (let k = 0; k < n; k++) l.pads.push({ layer: 2, pts: [...ring(k, 1), ...ring(k, 1.12), ...ring(k + 1, 1.12), ...ring(k + 1, 1)], surface: SURFACE.concrete, colour: ROCK });
   }
   for (const s of fenceOf(pen)) put('zoofence', s, WOOD);
   put('zoosign', { a: a0 + 1.2 < 0 ? a1 - 1.2 : a0 + 1.2, b: b0 - 0.5, fa: 0, fb: -1 }, GREEN);

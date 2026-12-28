@@ -138,8 +138,8 @@ export class Zoo {
     for (let k = this.out.length - 1; k >= 0; k--) {
       const w = this.out[k]!;
       const o = w.obj;
-      // Out of the picture and far away: they have found a better place.
-      if (Math.hypot(o.x - h.x, o.z - h.z) > range * 1.15 + 12 && this.world.hidden(o.x, o.z, o.reach, o.arch.h)) {
+      // Out of the picture and far away: they have found a better place. Those on their way out of the zoo still come.
+      if (Math.hypot(o.x - h.x, o.z - h.z) > Math.max(range * 1.15 + 12, w.way.length > 0 ? NEAR / 2 : 0) && this.world.hidden(o.x, o.z, o.reach, o.arch.h)) {
         this.out.splice(k, 1);
         this.world.destroy(o);
         continue;
