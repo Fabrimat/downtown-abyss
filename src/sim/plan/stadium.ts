@@ -177,7 +177,8 @@ const BASEBALL: Ground = {
   shell: 'stadiumwall',
   guests: new Set([3, 4]),
   masts: MASTS,
-  boards: [-1, 1].map((s) => ({ a: s * 13, b: 24.4, fa: -s * 0.3, fb: 1 })),
+  // Between the fence of the site and the one of the field.
+  boards: [-1, 1].map((s) => ({ a: s * 13, b: 25.1, fa: 0, fb: 1 })),
   gear: [
     ...Array.from({ length: PIECES }, (_, k): Gear => {
       const t = -Math.PI / 4 + ((k + 0.5) / PIECES) * (Math.PI / 2);
