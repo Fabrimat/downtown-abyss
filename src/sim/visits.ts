@@ -409,8 +409,10 @@ export class Visits {
     const left = road.ahead;
     const halt = road.gone + left > v.way!.long - 0.01 && v.phase === 'go' ? Infinity : left;
     let cap = Math.min(top, 0.25 + Math.sqrt(2 * 2 * halt));
+    const by = v.way!.brink - road.gone;
+    // Something held it up at the edge or on the pavement after it had looked: by now somebody else may be coming.
+    if (v.off && c.v < 0.05 && by > 1 - v.gateOut.walk) v.off = false;
     if (v.phase === 'go' && !v.off) {
-      const by = v.way!.brink - road.gone;
       if (by < 0.6) {
         v.waits += dt;
         v.shut = this.shut(v);

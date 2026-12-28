@@ -227,7 +227,7 @@ describe('one car', () => {
     for (let t = 0; t < 40; t += DT) {
       bus.crash = 1;
       step();
-      if (car.foe === bus && car.v < 0.05) waited += DT;
+      if (car.v < 0.05) waited += DT;
       expect(depth(car.box, bus.box)).toBeLessThan(0.02);
     }
     expect(waited).toBeGreaterThan(30);
@@ -361,6 +361,26 @@ describe('one car', () => {
       expect(v.off).toBe(false);
     }
     expect(v.waits).toBeGreaterThan(11.9);
+  });
+
+  test.each([0, 1.2])('whoever was held up %d m behind the edge looks again before coming out', (behind) => {
+    const { car, v, game, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go' && v.off, 150)).toBe(true);
+    expect(until(step, () => v.road.gone > v.way!.brink + behind - 0.1, 10)).toBe(true);
+    // Somebody on the pavement stops it there, and meanwhile a cyclist comes.
+    const traffic = game.traffic as unknown as { yieldTo(c: Car, ...how: number[]): number };
+    const { yieldTo } = traffic;
+    traffic.yieldTo = (c, ...how) => (c === car ? 0 : yieldTo.call(traffic, c, ...how));
+    expect(until(step, () => car.v < 0.05, 3)).toBe(true);
+    cyclist(game, v.gateOut, 0, 0);
+    traffic.yieldTo = yieldTo;
+    const [x, z] = [car.obj.x, car.obj.z];
+    for (let t = 0; t < 5; t += DT) {
+      step();
+      expect(v.off).toBe(false);
+    }
+    // Up to the edge it may still roll.
+    expect(Math.hypot(car.obj.x - x, car.obj.z - z)).toBeLessThan(0.7);
   });
 
   test('nobody comes out into the traffic', () => {

@@ -28,15 +28,16 @@ export function yardsOf(seed: number, reach = 1000, few = 2): Ground[] {
   const plan = new Plan(seed);
   const cutter = new Cutter(plan, new Land(plan));
   const out: Ground[] = [];
-  const seen = new Set<Yard>();
+  // By its place: the city forgets a yard now and then, and makes the same one again.
+  const seen = new Set<string>();
   const count = new Map<string, number>();
   for (const f of plan.around(-reach, -reach, reach, reach)) {
     for (const l of plan.lines(f)) {
       for (const d of cutter.drives(l)) {
         const yard = cutter.yard(d);
         const block = [l.right, l.left].find((b) => b?.id === d.block);
-        if (!yard || !block || seen.has(yard)) continue;
-        seen.add(yard);
+        if (!yard || !block || seen.has(`${yard.x} ${yard.z}`)) continue;
+        seen.add(`${yard.x} ${yard.z}`);
         const area = plan.areaOf(block);
         if (yard.needs.length === 0) {
           const kind = kindOf({ yard, block, area });
@@ -46,7 +47,7 @@ export function yardsOf(seed: number, reach = 1000, few = 2): Ground[] {
         }
         const items: Item[] = [];
         for (let i = Math.floor((yard.x - 45) / CH); i <= (yard.x + 45) / CH; i++) for (let j = Math.floor((yard.z - 45) / CH); j <= (yard.z + 45) / CH; j++) items.push(...cutter.cut(i, j).items);
-        const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id && cutter.yard(q) === yard);
+        const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id && cutter.yard(q)?.x === yard.x);
         out.push({ seed, area, block, yard, drives, items, cutter });
       }
     }
