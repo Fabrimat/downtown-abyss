@@ -197,6 +197,36 @@ test.each(['rowboat', 'trawler', 'freighter'] as const)('a %s in its way is aske
   expect(s.way, 'without going back').toBe(way);
 });
 
+test('a boat with land close to its nearer side leaves to the other one', { timeout: 240_000 }, () => {
+  const { game, ship } = open(2);
+  game.boats.density = 0;
+  run(game, 200, () => ship().obj && ship().berth === null && Math.abs(ship().v) > 6);
+  const s = ship();
+  const { way } = s;
+  for (const b of game.boats.list) {
+    if (!b.active) continue;
+    game.world.destroy(b.obj);
+    game.boats.release(b);
+  }
+  game.world.hidden = () => false;
+  const { x, z } = s.obj!;
+  const beside = (px: number, pz: number): number => (px - x) * Math.cos(s.yaw) - (pz - z) * Math.sin(s.yaw);
+  const far = ARCH.carferry.d / 2 + 36;
+  const b = game.boats.put('trawler', x + Math.sin(s.yaw) * way * far + Math.cos(s.yaw) * 8, z + Math.cos(s.yaw) * way * far - Math.sin(s.yaw) * 8, s.yaw)!;
+  // A shore along the way of the ship, on the side where the boat lies.
+  const water = game.boats as unknown as { afloat(x: number, z: number, r: number, depth: number): boolean };
+  const afloat = water.afloat.bind(game.boats);
+  water.afloat = (px, pz, r, depth) => beside(px, pz) + r < 8 + b.r + 1 && afloat(px, pz, r, depth);
+  let went = false;
+  run(game, 70, () => {
+    if (Number.isNaN(b.leave) && !went) b.rest = 1;
+    if (beside(b.obj.x, b.obj.z) < -8) went = true;
+    return went && Math.abs(s.v) > 1;
+  });
+  expect(went, 'it crosses to the open side').toBe(true);
+  expect(s.way, 'the ferry does not have to go back').toBe(way);
+});
+
 test('at a berth it looks only when it wants to leave, and waits there until the way is free', { timeout: 240_000 }, () => {
   const { game, ship, b } = open(2, 5);
   game.boats.density = 0;
