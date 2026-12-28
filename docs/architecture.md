@@ -163,7 +163,7 @@ What is worn can be shown on the rim, with a switch in the settings that is off 
 
 Coordinates sent to the GPU are relative to an origin that jumps every 1024 m, so precision is the same at any distance. The far edge of the loaded city is hidden by fog in the colour of the sky.
 
-`quality.ts` has four levels that change resolution, shadow size, crowd density, particles and water. In automatic mode the governor steps down after about a second and a half of slow frames, and does not return to a level that turned out too expensive. Each level also has a limit for the pixels of the whole picture, for very large screens.
+`quality.ts` has four levels that change resolution, shadow size, crowd density, particles and water. In automatic mode the governor steps down after about a second and a half of slow frames, and does not return to a level that turned out too expensive. Each level also has a limit for the pixels of the whole picture, for very large screens. Another level or another window gives the canvas another size, and that empties it. So `View.resize` only takes note, and the size changes right before the next picture. Otherwise the page behind it would be seen for a moment, like a flash.
 
 `picture.ts` asks for the graphics context before the renderer does. The name of the card and the faults that this browser had before decide with which level the automatic mode begins. A context that is lost while the page is visible counts as a fault: the run stops, `ui/gone.ts` covers everything, and if the context comes back the run goes on one level lower. Ten minutes of play take one fault back. That memory has a key of its own in local storage and is not part of a save.
 
