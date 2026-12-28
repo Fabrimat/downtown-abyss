@@ -666,6 +666,8 @@ export class Deliveries {
     ride.top = r.top;
     obj.idle = obj.awaited = true;
     this.world.abandon(obj);
+    // It does not move any more, so nobody would notice that its lamps are off.
+    this.world.stage.moved(obj);
   }
 
   /** And drives on. */

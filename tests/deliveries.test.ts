@@ -89,6 +89,36 @@ describe('a round', () => {
     expect([...served.keys()].sort()).toEqual([...ALL].sort());
   });
 
+  test('at the kerb the lamps go dark, and they are on again for the ride', () => {
+    const game = start(SEEDS[0]!);
+    const { world, deliveries } = game;
+    // The renderer only looks at something when it hears that it has moved.
+    const dark = new Map<Obj, boolean>();
+    const moved = world.stage.moved.bind(world.stage);
+    world.stage.moved = (o) => {
+      dark.set(o, vacant(o));
+      moved(o);
+    };
+    const seen = new Set<ArchKey>();
+    let back = 0;
+    const out = new Set<Round>();
+    for (let k = 0; k < 150 * 30; k++) {
+      game.update(DT, 0, 0);
+      for (const r of deliveries.rounds) {
+        if (r.away && !r.yard && r.obj.state === State.Still && r.obj.riders === 0) {
+          expect(dark.get(r.obj), `${r.obj.arch.key} ${r.phase}: its lamps are on`).toBe(true);
+          seen.add(r.obj.arch.key);
+          out.add(r);
+        } else if (!r.away && out.delete(r) && r.ride.active) {
+          expect(dark.get(r.obj), 'it drives in the dark').toBe(false);
+          back++;
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThan(1);
+    expect(back).toBeGreaterThan(1);
+  });
+
   test('goes on after a door: the same person rides on, on the same vehicle', () => {
     const game = start(SEEDS[0]!);
     let one: Round | null = null;
