@@ -27,7 +27,8 @@ export function pitches(l: Lot): boolean {
   p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.grass, LAWN, 0);
   // From the road up to the first lanes, and along the front of them.
   p.pad(-HALF, HALF, 0, FIRST - 3, SURFACE.loose, GRAVEL);
-  p.drive(0, HALF * 2, [0, 0, 0, FIRST - 4, lanes[0]!, FIRST - 4, lanes[0]!, end - 1], 'both', { surface: SURFACE.loose, colour: GRAVEL });
+  // Up every lane and back again, and over to the next one.
+  p.drive(0, HALF * 2, [0, 0, 0, FIRST - 4, ...lanes.flatMap((a) => [a, FIRST - 4, a, end - 1, a, FIRST - 4])], 'both', { surface: SURFACE.loose, colour: GRAVEL });
   p.pad(lanes[0]! - HALF, lanes[lanes.length - 1]! + HALF, FIRST - 6, FIRST - 2, SURFACE.loose, GRAVEL);
   for (const a of lanes) p.pad(a - HALF, a + HALF, FIRST - 3, end, SURFACE.loose, GRAVEL);
 

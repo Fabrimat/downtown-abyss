@@ -13,7 +13,7 @@ import { CIVIC } from './civic';
 import { asunder, movable } from './asunder';
 import { GATE, type Area, type Face } from './face';
 import { signOf, type Kitchen } from '../eateries';
-import { BERTH, type Berth, type Drive } from './drives';
+import { BERTH, spot, type Berth, type Drive } from './drives';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import type { Land } from './land';
@@ -470,7 +470,10 @@ export class Cutter {
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (it.arch.solid) beside(it);
     for (const l of near) for (const it of this.dress(l).items) beside(it);
     const decks = this.decksOf(near);
+    const drives = near.flatMap((l) => (ROADS[l.kind] ? this.drives(l) : []));
+    const ways = drives.map((d) => ({ path: [...spot(d, 0, 0), ...d.aisle], keep: d.wide / 2 + 0.6 }));
     asunder(items, cx, cz, others, (it, x, z) => {
+      if (ways.some((w) => away(w.path, x, z) < w.keep)) return false;
       if ((land.ground(x, z) < -0.3 && !land.deck(x, z)) || climbs.some((c) => away(c.path, x, z) < 3.4) || decks.some((p) => away(p, x, z) < 3.4)) return false;
       const small = it.arch.cat === 'street';
       return near.every((l) => {
