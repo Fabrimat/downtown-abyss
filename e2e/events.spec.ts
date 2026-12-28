@@ -99,7 +99,7 @@ for (const s of SCENES) {
             let n = 0;
             for (; n < 3000 && !come(n); n++) step();
             // Rings on the ground only fade while they are drawn, and by now there are those of many bolts.
-            if (wanted === 'wet') abyss.advance(1.5, 0.1);
+            if (wanted === 'wet') for (let k = 0; k < 12; k++) abyss.advance(0.1, 0.1);
             abyss.advance(0.001, 0.001);
             return n < 3000;
           },
