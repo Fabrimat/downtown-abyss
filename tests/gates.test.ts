@@ -1,8 +1,9 @@
 /** Container terminals, their goods yards and the ferries are connected to the road. SEEDS=30 looks at more cities. */
 import { expect, test } from 'vitest';
-import { Cutter, type Item } from '../src/sim/plan/chunk';
+import { Cutter, type Item, type Tile } from '../src/sim/plan/chunk';
 import { atEnd, spot, type Drive } from '../src/sim/plan/drives';
 import { GOODS_LANE } from '../src/sim/plan/goods';
+import { SURFACE } from '../src/sim/plan/ground';
 import { Land } from '../src/sim/plan/land';
 import { TERMINAL, type Quay } from '../src/sim/plan/macro';
 import { ROADS, type Line } from '../src/sim/plan/net';
@@ -96,15 +97,65 @@ function gap(it: Item, x: number, z: number): number {
   return Math.hypot(u, Math.max(0, w - (it.arch.d * it.sz) / 2));
 }
 
-const tiles = new WeakMap<Cutter, Map<string, Item[]>>();
+const tiles = new WeakMap<Cutter, Map<string, Pick<Tile, 'items' | 'polys'>>>();
 
-/** What stands in a chunk, without the people. */
-function tile(p: Place, i: number, j: number): Item[] {
+/** What stands in a chunk, without the people, and its painted ground. */
+function tile(p: Place, i: number, j: number): Pick<Tile, 'items' | 'polys'> {
   let all = tiles.get(p.cutter);
   if (!all) tiles.set(p.cutter, (all = new Map()));
   let out = all.get(`${i} ${j}`);
-  if (!out) all.set(`${i} ${j}`, (out = p.cutter.cut(i, j).items.filter((it) => it.arch.cat !== 'people')));
+  if (!out) {
+    const { items, polys } = p.cutter.cut(i, j);
+    all.set(`${i} ${j}`, (out = { items: items.filter((it) => it.arch.cat !== 'people'), polys }));
+  }
   return out;
+}
+
+/** The surface that is seen at a place, and whether a white mark lies there. */
+function seen(p: Place, x: number, z: number): { surface: number; mark: boolean } {
+  const [i, j] = [Math.floor(x / CH), Math.floor(z / CH)];
+  const { polys } = tile(p, i, j);
+  const [px, pz] = [x - i * CH, z - j * CH];
+  let [top, surface, mark] = [-1, -1, false];
+  for (let k = 0; k < polys.length; ) {
+    const n = polys[k]!;
+    const layer = polys[k + 1]!;
+    let [left, right] = [false, false];
+    for (let c = 0; c < n; c++) {
+      const a = k + 5 + c * 2;
+      const b = k + 5 + ((c + 1) % n) * 2;
+      const side = (polys[b]! - polys[a]!) * (pz - polys[a + 1]!) - (polys[b + 1]! - polys[a + 1]!) * (px - polys[a]!);
+      if (side > 1e-6) left = true;
+      if (side < -1e-6) right = true;
+    }
+    if (!(left && right)) {
+      // Marks are plain, and lie on what counts.
+      if (polys[k + 2] === SURFACE.plain) mark = true;
+      else if (layer >= top) [top, surface] = [layer, polys[k + 2]!];
+    }
+    k += 5 + n * 2;
+  }
+  return { surface, mark };
+}
+
+/** What is wrong with the painted ground of a way in: asphalt over the pavement with the marks of a crossing, and asphalt or concrete all along the lane. */
+function unpainted(p: Place, d: Drive): string[] {
+  const wrong = new Set<string>();
+  const w = d.wide / 2 - 0.2;
+  for (let v = 0.1; v < WALK; v += 0.4) for (const u of [-w, -w / 2, 0, w / 2, w]) if (seen(p, ...spot(d, u, v)).surface !== SURFACE.asphalt) wrong.add(`${p.name}: no asphalt over the pavement at ${u.toFixed(1)},${v.toFixed(1)}`);
+  for (const v of [0.65, WALK - 0.3]) {
+    let marks = 0;
+    for (let u = -w; u <= w; u += 0.1) if (seen(p, ...spot(d, u, v)).mark) marks++;
+    if (marks < w * 5) wrong.add(`${p.name}: no marks where people walk across, at ${v.toFixed(1)}`);
+  }
+  const hard: number[] = [SURFACE.asphalt, SURFACE.concrete];
+  const long = lengthOf(d.aisle);
+  for (let s = d.line.half + 0.2; s <= long; s += 1) {
+    const [x, z] = along(d.aisle, s);
+    const { surface } = seen(p, x, z);
+    if (!hard.includes(surface)) wrong.add(`${p.name}: surface ${surface} in the lane ${s.toFixed(0)} m from the street`);
+  }
+  return [...wrong];
 }
 
 /** What stands in a way in, or in the lane behind it. */
@@ -117,7 +168,7 @@ function blocked(p: Place, d: Drive): string[] {
     let out = known.get(`${i} ${j}`);
     if (out) return out;
     out = [];
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) out.push(...tile(p, i + a, j + b));
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) out.push(...tile(p, i + a, j + b).items);
     known.set(`${i} ${j}`, out);
     return out;
   };
@@ -204,5 +255,12 @@ test('the street to a ferry goes on to the place where cars wait, with a free la
     const block = p.plan.around(ax, az, ax, az).flatMap((f) => f.net.blocks).find((b) => b.id === d.block)!;
     if (!inside(block.pts, ax, az) || !inside(block.pts, cx, cz) || Math.abs(Math.hypot(ax - cx, az - cz) - d.wide) > 0.1) wrong.push(`${p.name}: its edge does not lie on the pier`);
   }
+  expect([...new Set(wrong)]).toEqual([]);
+});
+
+test('the ground of every way in is made: over the pavement, with a crossing, and all along the lane', { timeout: 240_000 }, () => {
+  const wrong: string[] = [];
+  for (const p of terminals) for (const d of gates(p)) wrong.push(...unpainted(p, d));
+  for (const p of landings) for (const d of mouths(p)) wrong.push(...unpainted(p, d));
   expect([...new Set(wrong)]).toEqual([]);
 });

@@ -114,7 +114,8 @@ function ferry(l: Lot, { apron, quay }: Port): void {
   if (!inside(l.block.pts, ...at(0, 11))) return;
   const long = out - stop;
   const way: Pts = [...at(0, 0), ...at(0, 11), ...at(-11, 14.5), ...at(-11, long - 12.3), ...at(0, long - 12.3)];
-  l.drives.push(drive(l.block.id, line, 1, end ? line.length : 0, 8, way));
+  // Its edge is straight and the circle is round: far enough that no pavement is left between them in the middle.
+  l.drives.push(drive(l.block.id, line, 1, end ? line.length : 0, 8, way, 'both', 1.5));
   const paint = (w0: number, w1: number, v0: number, v1: number): void => void l.pads.push({ layer: 2, pts: [...at(w0, v0), ...at(w1, v0), ...at(w1, v1), ...at(w0, v1)], surface: SURFACE.asphalt, colour: PAINT });
   for (const w of [-7.2, -3.6, 0, 3.6, 7.2]) paint(w - 0.08, w + 0.08, 16, long - 14);
   paint(-7.2, 7.2, long - 14, long - 13.6);

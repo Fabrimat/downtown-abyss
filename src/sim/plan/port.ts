@@ -206,6 +206,9 @@ function build(q: Quay, seed: number): Port {
     bollards(m);
   };
 
+  /** Somebody who waits for the ship, and does nothing else there. The others find something to do: see folk.ts. */
+  const passenger = (k: number): Partial<Spot> => ({ folk: { act: k % 2 ? Act.Use : Act.Rest, held: k % 2 ? 'none' : 'bag' } });
+
   /** Four lanes of cars from the end of the road to the ramp, all of them early. The last metres stay clear. */
   const queue = (m: number, stop: number, tip: number): void => {
     add('linkspan', m, tip - ARCH.linkspan.d / 2 - 0.8, 0, 1);
@@ -228,7 +231,8 @@ function build(q: Quay, seed: number): Port {
     add('ferryhall', m - 18.5, 14, 1, 0, 0xf2efe6);
     for (let v = 6; v < 24; v += 5.5) add('bench', m + 13, v, -1, 0);
     add('kiosk', m + 18, 12, -1, 0, 0xd9574a);
-    for (let k = 0; k < 9; k++) add('person', m + rng.range(12, 22), rng.range(8, 40), rng.range(-1, 1), 1, rng.pick(PAINT));
+    // Past the benches, or these would stand between them and the line for the ship, and near enough to see it land.
+    for (let k = 0; k < 9; k++) add('person', m + rng.range(11.5, 18), rng.range(27, 50), rng.range(-1, 1), 1, rng.pick(PAINT), 1, k < 5 ? passenger(k) : {});
     lamps(m, 19);
     bollards(m);
   };
@@ -243,7 +247,7 @@ function build(q: Quay, seed: number): Port {
     for (let v = 24; v < out; v += 24) for (const e of [-1, 1]) add('lamp', m + e * (wide / 2 - 1.4), v, -e, 0);
     for (let v = 6; v < out; v += 10) for (const e of [-1, 1]) add('bollard', m + e * (wide / 2 - 0.7), v + 3, e, 0, 0x3b4148);
     for (const e of [-1, 1]) add('beacon', m + e * (wide / 2 - 1.6), out - 1.8, 0, 1, e > 0 ? 0x3f9a5f : 0xd9483b);
-    for (let k = 0; k < 5; k++) add('person', m + rng.range(10.6, 13), rng.range(18, 44), rng.range(-1, 1), 1, rng.pick(PAINT));
+    for (let k = 0; k < 5; k++) add('person', m + rng.range(10.6, 13), rng.range(36, 54), rng.range(-1, 1), 1, rng.pick(PAINT), 1, k < 3 ? passenger(k) : {});
   };
 
   const u = -jetty.mid * hand;
