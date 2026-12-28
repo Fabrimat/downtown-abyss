@@ -13,6 +13,7 @@ import type { Area } from './plan/face';
 import type { Node } from './plan/net';
 import type { Plan } from './plan/plan';
 import { corner } from './plan/streets';
+import { cradle } from './cradle';
 import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
@@ -404,10 +405,16 @@ export class Game {
     this.people.rushing = this.traffic.rushing;
     this.people.cars = this.traffic.cars;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
-    // Born on the pavement corner of a block, next to a crossing.
-    const born = opts.x === undefined || opts.z === undefined ? this.birthplace() : [opts.x, opts.z];
-    this.startX = this.hole.x = born[0]!;
-    this.startZ = this.hole.z = born[1]!;
+    // Born beside the pavement corner of a block, next to a crossing.
+    if (opts.x !== undefined && opts.z !== undefined) [this.hole.x, this.hole.z] = [opts.x, opts.z];
+    else if (!from) {
+      const { x, z, without, cut } = cradle(this.world.cutter, ...this.birthplace());
+      [this.hole.x, this.hole.z] = [x, z];
+      this.world.miss(without);
+      this.world.keep(cut);
+    }
+    this.startX = this.hole.x;
+    this.startZ = this.hole.z;
     this.mass = opts.mass ?? 0;
     this.hole.r = radiusForMass(this.mass);
     while (this.mass >= massForLevel(this.level + 1)) this.level++;
@@ -593,9 +600,23 @@ export class Game {
   /** A trail of rubbish along the pavement, so that the first bites are easy to find. */
   private breakfast(): void {
     const first = [ARCH.can, ARCH.boxes, ARCH.can, ARCH.bag, ARCH.cone, ARCH.can] as const;
+    const { hole, world } = this;
+    // Straight on from the opening, where most of it lies beside the road and not in a wall.
+    const spots = (a: number): [number, number][] =>
+      first.map((_, k) => {
+        const [u, v] = [3.2 + k * 1.9, (k % 2) * 0.7 - 0.35];
+        return [hole.x + Math.cos(a) * u - Math.sin(a) * v, hole.z + Math.sin(a) * u + Math.cos(a) * v];
+      });
+    let trail = spots(0);
+    let most = -1;
+    for (let k = 0; k < 16 && most < first.length; k++) {
+      const s = spots((k / 16) * TAU);
+      const good = s.filter(([x, z]) => !world.solids.hit(x, z, 0.45) && !world.cutter.onRoad(x, z, 0.3) && world.cutter.areaAt(x, z) !== null).length;
+      if (good > most) [trail, most] = [s, good];
+    }
     first.forEach((arch, k) => {
-      const [x, z] = [this.hole.x + 2.6 + k * 1.9, this.hole.z - 1.6 + (k % 2) * 0.7];
-      const [px, pz] = this.world.solids.free(x, z, 0.45, 2) ?? [x, z];
+      const [x, z] = trail[k]!;
+      const [px, pz] = world.solids.free(x, z, 0.45, 2, (qx, qz) => Math.hypot(qx - hole.x, qz - hole.z) > hole.r + 1.2) ?? [x, z];
       this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
     });
   }

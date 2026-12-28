@@ -84,6 +84,10 @@ The ferry is the only boat that comes close to a quay. All others keep a circle 
 
 Fishing villages are small sites near a crossing of the coast, beaches are strips of land between a shore and the road along it. What stands on a beach all year is part of the plan. Parasols and towels come with the season (`bathe()` in `seasonal.ts`): two things for every place, whatever the season, so that eaten ones keep their numbers.
 
+## Where a run begins
+
+`birthplace()` in `game.ts` finds a pavement corner at a busy junction near the middle of the map. `cradle.ts` then looks around it for the closest place with nothing over the opening or at its rim: off the road, on level ground, clear of all that the plan and any season put there. It never asks what the weather or the hour is, so a city has one such place. Only if there is none within 24 m are a few small things left out there, written down like things that were eaten. Nobody walks within 8 m of the hole when the streets are filled for the first time, and `breakfast()` leaves a trail of rubbish a few steps away, on whichever side has room for it. A run that goes on begins where it was.
+
 ## A step of the simulation
 
 `Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), the emergency services (`services.ts`), the survey crawler (`field.ts`) and the harbour tender (`tender.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. What differs between the [game modes](modes.md) is asked from `game.rules`: without hunger it stays at 100, and mutations that only save food are not offered.
