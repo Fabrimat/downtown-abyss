@@ -11,7 +11,7 @@ const SEEDS = (process.env['SEEDS'] ?? '3,5,6,7,8,11').split(',').map(Number);
 const LONGEST = 78;
 
 test.each(SEEDS)('queues in city %i move on', { timeout: 120_000 }, (seed) => {
-  const game = new Game({ seed, mass: massFor(0.85), relaxed: true });
+  const game = new Game({ seed, mass: massFor(0.85), mode: 'sated' });
   const look = (dt: number): void => {
     game.lens.follow(game.hole, dt, 390 / 844);
     game.range = game.lens.range;

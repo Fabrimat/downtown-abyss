@@ -5,6 +5,7 @@
  *
  * Places are given in the frame of the port, see port.ts: `a` along the quay and `v` out to sea.
  */
+import { paint } from '../fleet';
 import { drive, nearest, spot, walkOf, type Drive } from './drives';
 import type { Lot } from './fill';
 import { GOODS, GOODS_LANE } from './goods';
@@ -62,7 +63,6 @@ const BEYOND = 10;
 const STRETCH = 13.5;
 /** Metres from the back of the pavement to where a yard begins. */
 const HEDGE = 0.6;
-const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99] as const;
 
 /** Leaves the ways in on this block and keeps them free. Call when what has its place in the port stands, and before anything else is built. */
 export function gates(l: Lot, port: Port): void {
@@ -242,7 +242,7 @@ function beside(l: Lot, d: Drive, n: number): boolean {
     for (let k = 0; k < n; k++) {
       const [px, pz] = at(FRONT + DOCKS.long / 2, BEFORE + DOCKS.step * k);
       stands.push(dock(l, stands.length, px, pz, ux, uz, full.has(k)));
-      if (full.has(k)) l.put('truck', px, pz, Math.atan2(-ux, -uz), rng.pick(CARS));
+      if (full.has(k)) l.put('truck', px, pz, Math.atan2(-ux, -uz), paint(rng, 'truck'));
     }
     l.boxes.push({ x, z, ux, uz, hw: wide / 2, hd: deep / 2 });
     l.yards.push({ block: l.block.id, stands, drives: [d], needs: [], posts: [], x, z, ux, uz, hw: wide / 2, hd: deep / 2 });
@@ -267,7 +267,7 @@ function lorries(l: Lot, lane: Pts, n: number): void {
   for (const e of [first, -first]) {
     const f = rng.chance(0.5) ? 1 : -1;
     for (let v = long - 4 - rng.range(0, 6); n > 0 && v > 4; v -= 3) {
-      if (!l.place('truck', ax + ux * v - uz * e * BESIDE, az + uz * v + ux * e * BESIDE, ux * f, uz * f, rng.pick(CARS))) continue;
+      if (!l.place('truck', ax + ux * v - uz * e * BESIDE, az + uz * v + ux * e * BESIDE, ux * f, uz * f, paint(rng, 'truck'))) continue;
       n--;
       break;
     }

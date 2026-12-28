@@ -13,7 +13,8 @@ import type { People, Walker } from './people';
 import { atEnd, type Drive } from './plan/drives';
 import type { Line, Node } from './plan/net';
 import { KINDS, places, type Need, type Stand, type Yard } from './plan/stands';
-import { LANE, laneAt, ride } from './plan/streets';
+import { laneAt, ride } from './plan/streets';
+import { saddled } from './saddles';
 import type { Car, Guest, TrafficEnv } from './traffic';
 import { LEAD, Pilot, Traveller, gateOf, reach, type Gate, type Way } from './ways';
 import type { Pose } from './steering';
@@ -37,6 +38,9 @@ const PATIENT = 6;
 const BESIDE = 1.2;
 const SOON = [0.6, 3.4] as const;
 const USUAL = 4.5;
+/** The same for the path of those on bicycles, who are faster than anybody on foot, and the metres that a bicycle needs beside the car. */
+const CYCLING = [0.2, 3.8] as const;
+const BICYCLE = 1.1;
 /** Seconds at the edge of the pavement after which a driver no longer waits for all of it to be free, only for those in front of the car. */
 const PUSHY = 10;
 /** Seconds that somebody waits for a gap until others let them in, for how long they do that, and the same again after so many. */
@@ -146,7 +150,7 @@ export class Visit {
 export class Visits {
   readonly list: Visit[] = [];
   people: People | null = null;
-  /** Those on the road who are no cars: most of them ride bicycles. */
+  /** Everybody on the road who is no car. */
   guests: readonly Guest[] = [];
   private readonly rng: Rng;
   private readonly spot = new Box();
@@ -503,20 +507,20 @@ export class Visits {
     return true;
   }
 
-  /** Does nobody ride past on this side of the road who would be in front of it, or beside it, when it crosses their path? */
+  /** Does nobody on a bicycle come past a way in, between the lane of the cars and the kerb? They go first, however long that takes. */
   private cyclists({ car: c }: Visit, g: Gate): boolean {
-    const by = c.wide / 2 + BESIDE;
-    const until = SOON[1] + Math.max(0, c.len - USUAL) / TURNING;
+    const by = c.wide / 2 + BESIDE + BICYCLE;
+    const until = CYCLING[1] + Math.max(0, c.len - USUAL) / TURNING;
     for (const o of this.guests) {
-      const pace = o.vx * g.ux + o.vz * g.uz;
-      // What only lies there is no reason to wait for ever.
-      if (Math.abs(pace) < 0.3) continue;
+      if (!saddled(o.obj.arch.key)) continue;
       const dx = o.obj.x - g.x;
       const dz = o.obj.z - g.z;
       const v = dx * g.nx + dz * g.nz;
-      if (v > 0.5 || v < -LANE - 0.9) continue;
+      if (v < -g.lane || v > g.walk) continue;
       const u = dx * g.ux + dz * g.uz;
-      if (Math.min(u, u + pace * until) < by && Math.max(u, u + pace * until) > -by) return false;
+      const pace = o.vx * g.ux + o.vz * g.uz;
+      const [p, q] = [u + pace * CYCLING[0], u + pace * until];
+      if (Math.min(u, p, q) < by && Math.max(p, q) > -by && (Math.abs(u) < by || u * pace < 0)) return false;
     }
     return true;
   }

@@ -74,6 +74,8 @@ const PUSH = 7;
 const ROLL = 0.08;
 /** Seconds of rolling before the ground starts to hold a stone back. */
 const ROLL_TIME = 5;
+/** Metres per second towards the street for what falls off a roof. */
+const TIP = 1.8;
 /** Gravity in and over water, the same for every hole. */
 const WET_G = 14;
 /** A step in the ground at the water that is as high as this is a wall. */
@@ -83,8 +85,6 @@ const FIZZ = 4.5;
 const BUBBLE = 0.16;
 /** Seconds after which something in the water leaves the solver, still or not. */
 const SOAK = 24;
-/** Metres per second towards the street for what falls off a roof. */
-const TIP = 1.8;
 
 export class Bodies {
   readonly list: Body[] = [];
@@ -143,6 +143,7 @@ export class Bodies {
     b.eaten = false;
     b.home = home;
     b.tow = b.deep = 0;
+    if (o.top) this.topple(o.top, o, vx, vz, home);
     b.soaked = -1;
     b.fizz = 0;
     const { land } = this.world;
@@ -150,7 +151,6 @@ export class Bodies {
     this.sound(b);
     // At the edge of a quay its middle may be over the water while it still stands on land.
     if (b.water > 0) b.py += land.surface(o.x, o.z) - b.level;
-    if (o.top) this.topple(o.top, o, vx, vz, home);
     return b;
   }
 

@@ -170,7 +170,7 @@ float ownNumber(){
   #ifdef USE_INSTANCING
     n = dot(madeSize().xy, vec2(41.7, 23.3));
     #ifdef USE_INSTANCING_COLOR
-      n += dot(instanceColor.rgb, vec3(7.31, 3.17, 5.73));
+      n += dot(vec3(instanceColor.rg, mod(instanceColor.b, 2.)), vec3(7.31, 3.17, 5.73));
     #endif
     n = fract(n);
   #endif
@@ -193,6 +193,11 @@ export const SHAPE_BODY = /* glsl */ `
 {
   vLeaf = 1.;
   vLocal = position;
+  #ifdef USE_INSTANCING_COLOR
+    // Roof boxes, ladders and loads: only on those that carry them. Their number comes on top of the red, see Pool.
+    float kit = floor((aFx.y + .5) / 8.);
+    if (kit > 0. && abs(kit - floor(instanceColor.r * .5)) > .5) transformed = vec3(0.);
+  #endif
   #ifdef USE_INSTANCING
     vLocal *= madeSize();
     int part = int(aFx.x + .5);

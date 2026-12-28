@@ -33,7 +33,7 @@ export function faultReport(h: Handle): string {
     `City: ${h.city && seedOfCity(h.city) === g.seed ? h.city : 'no name'}, number ${g.seed}`,
     `Place: ${at}, ${g.district}`,
     `Hole: radius ${round(hole.r, 2)} m, mass ${round(g.mass)}, level ${g.level}, score ${g.score}`,
-    `State: ${h.mode}, fullness ${round(g.hunger, 0)}, stamps ${round(g.attention)}${g.relaxed ? ', relaxed' : ''}`,
+    `State: ${h.mode}, fullness ${round(g.hunger, 0)}, stamps ${round(g.attention)}, mode ${g.mode}`,
     `Mutations: ${[...g.owned].map(([id, n]) => (n > 1 ? `${id} ${n}` : id)).join(', ') || 'none'}`,
     `Time: ${round(g.time, 0)} s, day ${g.day}, ${round(g.dayPhase * 100, 0)}% of it, ${g.season}`,
     `Picture: ${view.quality.name}, ${s.calls} calls, ${s.triangles} triangles, ${g.people.count} people, ${g.traffic.count} vehicles, ${g.bodies.count} falling`,

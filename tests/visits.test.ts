@@ -28,7 +28,7 @@ describe('one car', () => {
       const way = g.drives.find((d) => d.way !== 'out')!;
       const { line } = way;
       const at = way.side > 0 ? way.s : line.length - way.s;
-      if (at < 31) continue;
+      if (at < 24.5) continue;
       const game = empty({ seed: g.seed, x: yard.x + 60, z: yard.z });
       game.world.stream(yard.x, yard.z, 120, Infinity);
       const env = { x: 1e6, z: 1e6, r: 0.1, time: 0, range: 1e7, tick: 1, railClosed: () => false };
@@ -186,6 +186,55 @@ describe('one car', () => {
     expect(v.waits).toBeGreaterThan(7.9);
     leaves(game, w);
     expect(until(step, () => v.car.visit === null, 30)).toBe(true);
+  });
+
+  /** On the path beside the lane, or at the kerb where there is none, so many metres before the middle of a way in. */
+  function cyclist(game: Game, g: Gate, u: number, pace: number): (dt: number) => number {
+    const o = game.world.spawn(ARCH.cycle, 0, 0, 0, 1, 1, 1, 0, State.Driven);
+    const rider = { obj: o, vx: g.ux * pace, vz: g.uz * pace };
+    game.traffic.guests.push(rider);
+    const off = -Math.min(0.9, g.lane / 2);
+    let at = -u;
+    const move = (dt: number): number => {
+      at += pace * dt;
+      [o.x, o.z] = [g.x + g.ux * at + g.nx * off, g.z + g.uz * at + g.nz * off];
+      return at;
+    };
+    move(0);
+    return move;
+  }
+
+  test('nobody turns in across the way of a cyclist', () => {
+    const { v, game, step } = guest('supermarket');
+    const g = v.gateIn;
+    const along = v.into.side;
+    expect(until(step, () => v.at - v.car.s < 2 || v.car.visit !== v, 60)).toBe(true);
+    expect(v.car.visit).toBe(v);
+    const move = cyclist(game, g, along * 14, along * 4.5);
+    let at = -along * 14;
+    for (let t = 0; t < 8 && at * along < 2; t += DT) {
+      at = move(DT);
+      step();
+      expect(v.inside).toBe(false);
+    }
+    expect(at * along).toBeGreaterThan(1.9);
+    expect(v.car.visit).toBe(v);
+    for (let t = 0; t < 6 && !v.inside; t += DT) {
+      move(DT);
+      step();
+    }
+    expect(v.inside).toBe(true);
+  });
+
+  test('nobody comes out in front of a cyclist, however long they have waited', () => {
+    const { v, game, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go', 150)).toBe(true);
+    cyclist(game, v.gateOut, 0, 0);
+    for (let t = 0; t < 60 && v.waits < 12; t += DT) {
+      step();
+      expect(v.off).toBe(false);
+    }
+    expect(v.waits).toBeGreaterThan(11.9);
   });
 
   test('nobody comes out into the traffic', () => {

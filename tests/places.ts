@@ -6,6 +6,7 @@ import { stopsOn } from '../src/sim/plan/buses';
 import { ARCH } from '../src/sim/archetypes';
 import { Game, NO_HOOKS, type GameHooks } from '../src/sim/game';
 import type { Halt } from '../src/sim/halts';
+import type { ModeId } from '../src/sim/modes';
 import type { Walker } from '../src/sim/people';
 import type { Line, Node } from '../src/sim/plan/net';
 import { along, away } from '../src/sim/plan/shape';
@@ -24,12 +25,12 @@ export interface Opts {
   x?: number;
   z?: number;
   hooks?: Partial<GameHooks>;
-  relaxed?: boolean;
+  mode?: ModeId;
 }
 
 /** A game without anybody in it. Without a place it starts where a run would. */
 export function empty(opts: Opts = {}): Game {
-  const game = new Game({ seed: opts.seed ?? 3, x: opts.x, z: opts.z, mass: massFor(opts.r ?? 0.85), relaxed: opts.relaxed ?? false, hooks: { ...NO_HOOKS, ...opts.hooks } });
+  const game = new Game({ seed: opts.seed ?? 3, x: opts.x, z: opts.z, mass: massFor(opts.r ?? 0.85), mode: opts.mode ?? 'hungry', hooks: { ...NO_HOOKS, ...opts.hooks } });
   game.range = 120;
   game.prepare();
   clear(game);
@@ -47,6 +48,12 @@ export function clear(game: Game): void {
     // Nobody is thrown off: they are gone with it.
     game.traffic.saddles.vanish(c.obj);
     game.traffic.release(c);
+    game.world.destroy(c.obj);
+  }
+  for (const c of game.cycles.list) {
+    if (!c.active) continue;
+    game.traffic.saddles.vanish(c.obj);
+    c.active = false;
     game.world.destroy(c.obj);
   }
 }

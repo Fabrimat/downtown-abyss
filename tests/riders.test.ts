@@ -33,7 +33,7 @@ interface Watched {
 }
 
 function watch(seed: number): Watched {
-  const game = new Game({ seed, mass: massFor(HOLE), relaxed: true });
+  const game = new Game({ seed, mass: massFor(HOLE), mode: 'sated' });
   game.range = 90;
   game.prepare();
   const left: Left[] = [];
