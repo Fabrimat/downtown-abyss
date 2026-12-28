@@ -35,6 +35,7 @@ const SCENES: Scene[] = [
   { name: 'fall', mass: 900, clock: 30, season: 'summer', size: WIDE, by: [0, 28], far: 90, then: 'fall', at: [2, 4.4, 5, 7] },
   { name: 'night', mass: 600, clock: 135, season: 'winter', size: WIDE, by: [0, 30], far: 100 },
   { name: 'phone', mass: 120, clock: 30, season: 'summer', size: { width: 320, height: 568 }, by: [-12, 50], then: 'post', at: [5] },
+  { name: 'bargain', mass: 120, clock: 30, season: 'summer', size: { width: 320, height: 568 }, by: [4, 50], then: 'board', at: [3] },
 ];
 
 interface Hook {
@@ -98,7 +99,8 @@ for (const s of SCENES) {
             // The camera goes along as if every step were drawn.
             game.lens.follow(game.hole, 1 / 15, innerWidth / innerHeight);
           }
-          abyss.advance(0.05);
+          // The water needs a few pictures in a row before there is as much of it as in the game.
+          for (let k = 0; k < (game.shopping.spray > 0 ? 24 : 1); k++) abyss.advance(0.04);
           const { phase, spray, sale } = game.shopping;
           return `${phase} water ${spray.toFixed(1)} sale ${sale.toFixed(1)} calls ${abyss.stats()['calls']}`;
         },

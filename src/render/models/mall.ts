@@ -122,13 +122,20 @@ export const MALL: Record<Key, (g: Geo) => void> = {
     g.box(0, 3.3, 0, 12.5, 0.2, 0.3, STEEL);
     for (const s of [-1, 1]) nameboard(g, s * 3, 7.2, 0.3, 3.4, DARK, YELLOW);
   },
-  // One field: two slopes of panes in a white frame.
+  // One field: two slopes in a white frame. The panes are only what shines on them, or nobody would see the hall below.
   glassroof: (g) => {
-    g.box(0, 0, 0, 11.9, 0.36, 13.8, CREAM);
-    g.box(0, 0.36, 0, 11.5, 2.3, 13.3, ICE, 0, PANES, 1, 0.08);
-    g.box(0, 2.62, 0, 11.8, 0.2, 1.3, WHITE);
-    for (const x of [-5.8, -2.9, 0, 2.9, 5.8]) for (const s of [-1, 1]) g.limb(x, 0.4, s * 6.66, x, 2.72, s * 0.56, 0.12, WHITE, 0.12);
-    for (const s of [-1, 1]) g.box(0, 1.46, s * 3.62, 11.7, 0.14, 0.16, WHITE);
+    for (const s of [-1, 1]) g.box(0, 0, s * 6.7, 11.9, 0.36, 0.4, CREAM).box(s * 5.8, 0, 0, 0.3, 0.32, 13, CREAM);
+    g.box(0, 2.62, 0, 11.8, 0.2, 0.5, WHITE);
+    for (const x of [-5.8, -2.9, 0, 2.9, 5.8]) for (const s of [-1, 1]) g.limb(x, 0.3, s * 6.6, x, 2.7, s * 0.2, 0.1, WHITE, 0.1);
+    for (const s of [-1, 1]) {
+      g.box(0, 1.4, s * 3.62, 11.7, 0.14, 0.16, WHITE);
+      /** A place on the slope: 0 at the eaves, 1 at the ridge. */
+      const at = (x: number, t: number): number[] => [x, 0.3 + 2.4 * t, s * (6.6 - 6.4 * t)];
+      for (const [x, wide, from, to] of [[-5.3, 0.55, 0.08, 0.44], [-4.5, 0.2, 0.08, 0.44], [-1.9, 0.6, 0.52, 0.94], [0.6, 0.55, 0.08, 0.44], [1.4, 0.2, 0.08, 0.44], [3.7, 0.6, 0.52, 0.94]] as const) {
+        const [a, b, c, d] = [at(x, from), at(x + wide, from), at(x + wide + 0.8, to), at(x + 0.8, to)];
+        g.sheet(a, b, c, ICE).sheet(a, c, d, ICE);
+      }
+    }
   },
   glasspost: (g) => {
     g.box(0, 0, 0, 0.6, 0.4, 0.6, DARK).box(0, 0.4, 0, 0.34, 5.6, 0.34, WHITE);
@@ -190,7 +197,7 @@ export const MALL: Record<Key, (g: Geo) => void> = {
     }
   },
   clothesrack: (g) => {
-    for (const s of [-1, 1]) g.box(s * 0.8, 0, 0, 0.07, 1.5, 0.07, STEEL).box(s * 0.8, 0, 0, 0.09, 0.08, 0.6, STEEL);
+    for (const s of [-1, 1]) g.box(s * 0.8, 0, 0, 0.07, 1.5, 0.07, STEEL).box(s * 0.8, 0, 0, 0.09, 0.13, 0.6, STEEL);
     g.box(0, 1.5, 0, 1.7, 0.07, 0.07, STEEL);
     for (let k = 0; k < 6; k++) g.box(-0.62 + k * 0.25, 0.55 + (k % 2) * 0.12, 0, 0.17, 0.92 - (k % 2) * 0.12, 0.5, k % 3 ? [CREAM, RED, TEAL, YELLOW][k % 4]! : WHITE, k % 3 ? 0 : T, 0, 0.8);
   },

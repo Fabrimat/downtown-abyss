@@ -80,8 +80,8 @@ export function layMall(l: Lot, q: Mall): void {
 
   // The building: shops, the way in, both ends, and the glass on its posts.
   const inner = [HALL - BROAD, HALL + BROAD] as const;
-  p.pad(FIELDS[0] - FIELD / 2 - 0.5, FIELDS[5] + FIELD / 2 + 0.5, inner[0] - 0.2, inner[1] + 0.2, SURFACE.paving, TILES);
-  p.pad(-FIELD / 2, FIELD / 2, FRONT_EDGE, inner[0], SURFACE.paving, TILES);
+  // One floor for all of it, which is still there when a shop is not.
+  p.pad(FIELDS[0] - FIELD / 2 - 0.5, FIELDS[5] + FIELD / 2 + 0.5, FRONT_EDGE, BACK + SHOP / 2 + 0.1, SURFACE.paving, TILES);
   for (const a of FIELDS) p.pad(a - 3, a + 3, HALL - 3, HALL + 3, SURFACE.paving, DARKER, 2);
   const brand = rng.int(BRANDS.length);
   SHOPS.forEach(([key, a, b, look], k) => put(key, a, b, 0, look, BRANDS[(brand + k * 2) % BRANDS.length]!));

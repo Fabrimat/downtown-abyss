@@ -718,6 +718,20 @@ button {
   display: flex;
 }
 
+/* A sale lasts half a minute: below the hole, and small. */
+.alarm.sale {
+  top: 63%;
+  gap: 0.5rem;
+  padding: 0.2rem 0.6rem;
+  background: var(--yellow);
+  font-size: 0.85rem;
+}
+
+.alarm.sale b {
+  font-size: 1.1rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .pop {
   position: absolute;
   left: 0;

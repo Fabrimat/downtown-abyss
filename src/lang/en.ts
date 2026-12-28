@@ -57,6 +57,7 @@ export const en = {
     budget: 'Budget left *{time}*',
     pull: 'Pull away!',
     closing: 'Closing up! Eat something',
+    sale: 'Sale: everything counts double',
     course: '{place}, {way}. Open the map',
     town: 'Little to eat here. The next town: {way}',
     fresh: 'New version',

@@ -465,7 +465,10 @@ export class Ui {
     }
 
     const closing = g.hunger <= 0 && !g.over;
-    this.alarm.classList.toggle('on', closing);
+    // The same panel counts down a sale, in a calmer colour and out of the way of the slips.
+    const sale = !closing && !g.over && g.shopping.sale > 0;
+    this.alarm.classList.toggle('on', closing || sale);
+    this.alarm.classList.toggle('sale', sale);
     const now = performance.now();
     const quiet = closing || now < this.bannerUntil;
     this.notices.classList.toggle('quiet', quiet);
@@ -479,6 +482,9 @@ export class Ui {
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
       this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));
+    } else if (sale) {
+      this.set(this.alarmText, 'alarm', t('hud.sale'));
+      this.set(this.alarmCount, 'alarmN', String(Math.ceil(g.shopping.sale)));
     }
 
     this.siege(g, project);

@@ -268,9 +268,13 @@ describe.each(first.map((f) => [name(f), f] as const))('the shopping centre of %
     expect(w.said).toEqual([]);
   });
 
-  test('a giant hole takes everything at once, and nothing is told twice', () => {
+  test('a giant hole takes it in two bites, and nothing is told twice', () => {
     const v = new Visit(f, 26, false, -4, HALL);
-    v.wait(25);
+    v.wait(6);
+    // Both ends still stand on their own posts, between their own shops.
+    for (const a of [FIELDS[0], FIELDS[5]]) expect(v.find('glassroof', a, HALL, EAVES)).toBeDefined();
+    v.a = 24;
+    v.wait(WARNING + 6);
     for (const e of ['alarm', 'wet', 'sale', 'creak', 'down'] as const) expect(v.heard(e), e).toBeLessThan(2);
     expect(v.heard('glass')).toBeLessThanOrEqual(FIELDS.length);
     for (const a of FIELDS) expect(v.find('glassroof', a, HALL, EAVES)).toBeUndefined();

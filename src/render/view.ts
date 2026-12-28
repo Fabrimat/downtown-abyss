@@ -573,10 +573,12 @@ export class View {
     this.drops = (this.reducedMotion ? 0.12 : 0.03) / Math.max(0.3, this.quality.effects);
     const [a] = localOf(q, g.hole.x, g.hole.z);
     const [lo, hi] = [FIELDS[0] - FIELD / 2, FIELDS[5] + FIELD / 2];
-    const u = a + (Math.random() - 0.5) * (30 + g.hole.r * 4);
-    if (u < lo || u > hi) return;
-    const [x, z] = siteOf(q, u, HALL + (Math.random() - 0.5) * 2 * (BROAD - 0.6));
-    if (Math.hypot(x - g.hole.x, z - g.hole.z) < 120) this.puff(x, 6.4, z, 0.16 + Math.random() * 0.12, 0xcfeaf4, 0, -7, 0, 0.85, 6);
+    for (let k = 0; k < 3; k++) {
+      const u = a + (Math.random() - 0.5) * (22 + g.hole.r * 4);
+      if (u < lo || u > hi) continue;
+      const [x, z] = siteOf(q, u, HALL + (Math.random() - 0.5) * 2 * (BROAD - 0.6));
+      if (Math.hypot(x - g.hole.x, z - g.hole.z) < 120) this.puff(x, 6.4, z, 0.26 + Math.random() * 0.16, Math.random() < 0.6 ? 0x7cc4e4 : 0xcfeaf4, 0, -7, 0, 0.85, 6);
+    }
   }
 
   /** Everybody lets go of the balloons at once. */

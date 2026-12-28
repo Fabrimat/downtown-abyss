@@ -52,6 +52,7 @@ export const it: Words = {
     budget: 'Fondi ancora per *{time}*',
     pull: 'Tira!',
     closing: 'Ti stai chiudendo! Mangia!',
+    sale: 'Saldi: tutto vale doppio',
     course: '{place}, {way}. Apri la mappa',
     town: "Qui c'è poco da mangiare. Il prossimo centro abitato: {way}",
     fresh: 'Nuova versione',
