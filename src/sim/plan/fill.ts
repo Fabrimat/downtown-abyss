@@ -33,7 +33,7 @@ import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
 import { TURN, WALK, clearance, turning } from './streets';
-import { gardens, home, square } from './villages';
+import { gardens, home, square, type Heart } from './villages';
 
 export interface Item {
   arch: Archetype;
@@ -150,6 +150,8 @@ export class Lot {
   readonly drives: Drive[] = [];
   /** And where vehicles stand in there. */
   readonly yards: Yard[] = [];
+  /** What a whole village has only here. */
+  heart: Heart | null = null;
   /** So many large signs may still go up. */
   figures: number;
   readonly rng: Rng;
@@ -721,9 +723,15 @@ function beach(l: Lot): void {
   l.scatter('jogger', Math.round(0.6 * n), CLOTHES);
 }
 
+/** What a block has to know about the land around it: whether it has the square of its village. */
+interface Around {
+  heart?: Heart | null;
+}
+
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; heaps: readonly Heap[]; drives: readonly Drive[]; yards: readonly Yard[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[], { heart = null }: Around = {}): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; heaps: readonly Heap[]; drives: readonly Drive[]; yards: readonly Yard[] } {
   const l = new Lot(b, area, seed, obstacles, berths);
+  l.heart = heart;
   if (b.area > 500) {
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
