@@ -84,8 +84,8 @@ export class Survey {
   private readonly done = new Map<Face, Sheet>();
   private job: { face: Face; run: Generator<undefined, Sheet> } | null = null;
 
-  constructor(readonly seed: number) {
-    this.plan = new Plan(seed);
+  constructor(readonly seed: number, christmas = false) {
+    this.plan = new Plan(seed, christmas);
     this.land = new Land(this.plan);
     this.cutter = new Cutter(this.plan, this.land);
   }
@@ -260,6 +260,24 @@ export class Survey {
 
 /** What there is to eat in each district. */
 const DISHES = {
+  camping: ['powerpost', 'deckchair', 'awning', 'tent', 'motorhome', 'washhouse'],
+  power: ['barrel', 'transformer', 'solarpanel', 'powerpylon','windturbine', 'coolingtower', 'turbinehall'],
+  landfill: ['bag', 'barrel', 'pallet', 'compactor', 'refuse', 'trashheap'],
+  site: ['bricks', 'pallet', 'sandpile', 'excavator', 'scaffold', 'towercrane', 'shellhouse'],
+  hospital: ['person', 'bench', 'tree', 'ambulance', 'hospital'],
+  precinct: ['person', 'bench', 'police', 'policestation'],
+  firestation: ['barrel', 'grill', 'engine', 'firehouse'],
+  prison: ['person', 'bench', 'goal', 'watchpost', 'prisonwall', 'cellblock'],
+  school: ['person', 'bench', 'swing', 'playtower', 'schoolbus', 'school'],
+  sports: ['person', 'floodlight', 'goal', 'scoreboard', 'grandstand'],
+  cemetery: ['bloom', 'grave', 'hedge', 'poplar', 'bigtree', 'crypt'],
+  airfield: ['gasbottle', 'windsock', 'lightplane', 'controltower', 'fuelroof', 'hangar'],
+  walled: ['barrel', 'person', 'pretzelcart', 'bigtree', 'townwall', 'timberhouse', 'belfry'],
+  alpine: ['person', 'woodpile', 'cow', 'pine', 'chalet', 'onionchurch'],
+  yule: ['person', 'candycane', 'snowman', 'nutcracker', 'giftpile', 'pine', 'gingerhouse'],
+  dam: ['spyglass', 'person', 'transformer', 'buttress', 'winchhouse', 'powerhouse', 'damwall'],
+  funfair: ['person', 'balloonstand', 'fairstall', 'droptower', 'swingship', 'carousel', 'ferriswheel', 'coaster'],
+  launch: ['launchbutton', 'person', 'launchboard', 'radardish', 'fueltank', 'launchtower', 'rocket', 'assemblyhall'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
   oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],

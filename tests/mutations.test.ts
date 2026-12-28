@@ -244,7 +244,7 @@ describe('what they do', () => {
   });
 
   test.each([['grin'], ['pup'], ['seam'], ['trap']] as const)('%s: an opening of its own that swallows', (id) => {
-    const { game, run } = wearing([[id, byId(id).max]], 5);
+    const { game, run } = wearing([[id, byId(id).max]], 5, { seed: 1 });
     // What is gone comes back as something else at once, so its state says nothing afterwards.
     const eaten = new Set<Obj>();
     game.hooks = { ...game.hooks, swallowed: (e) => void eaten.add(e) };

@@ -15,7 +15,7 @@ import type { Car, TrafficEnv } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import { Watch, report, tally } from './overlaps';
 import { empty } from './places';
-import { play, slides, Slips, table, type Run } from './slides';
+import { play, slides, Slips, table, TURNERS, type Run } from './slides';
 
 const DT = 1 / 30;
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [7, 11, 21];
@@ -35,13 +35,7 @@ describe('vehicles move sideways only by steering', () => {
     expect(out.jumps).toEqual([]);
     // Nobody stands across the road for long.
     expect(out.slowest, table(run, out)).toBeLessThan(45);
-    // There are only a few of the long ones, so they count together.
-    if (run === 'blocks') {
-      for (const kinds of [['car'], ['sedan'], ['taxi'], ['van', 'postvan', 'icevan', 'foodtruck', 'truck', 'bus']]) {
-        const turned = kinds.reduce((n, key) => n + (out.turns.get(key) ?? 0), 0);
-        expect(turned, `${kinds.join(', ')}\n${table(run, out)}`).toBeGreaterThan(1);
-      }
-    }
+    if (run === 'blocks') for (const alike of TURNERS) expect(alike.reduce((n, key) => n + (out.turns.get(key) ?? 0), 0), `${alike.join(' or ')}\n${table(run, out)}`).toBeGreaterThan(1);
     for (const [what, r] of [...out.kinds, ...out.causes]) {
       // Whoever is hit may slide.
       if (what === 'accident') continue;

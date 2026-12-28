@@ -1,7 +1,7 @@
 /** Watches a run for the tutorial: what is around the hole, what the player has done, and where the thing is that a step is about. */
 import { Guide, type Learned, type Scene } from './guide';
 import type { Game } from './sim/game';
-import { CH, WATER } from './sim/terrain';
+import { CH } from './sim/terrain';
 import { State, type Obj } from './sim/world';
 
 /** Seconds between two looks around. */
@@ -83,7 +83,7 @@ export class Coach {
       }
     }
     for (const o of world.strays) this.weigh(o);
-    scene.afloat = world.land.ground(x, z) < WATER && !world.land.deck(x, z);
+    scene.afloat = world.land.ground(x, z) < world.land.tide(x, z) && !world.land.deck(x, z);
     scene.threat = this.threat();
     scene.fire = this.fire() !== null;
   }

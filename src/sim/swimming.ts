@@ -9,7 +9,7 @@ import { BIRDS, FLAT } from './archetypes';
 import { Box, cover, sunk } from './boxes';
 import { AID, Act, CLIMB, DEEP } from './folk';
 import type { Walker } from './people';
-import { CH, WATER } from './terrain';
+import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
 /** Water deeper than this has no ground for the feet. */
@@ -99,7 +99,7 @@ export class Swimming {
     o.y = Math.max(0, o.y);
     o.act = Act.Swim;
     o.setYaw(w.yaw);
-    if (WATER - this.world.land.ground(o.x, o.z) > 0.3) this.onSplash(o.x, o.z, PLUNGE);
+    if (this.world.land.tide(o.x, o.z) - this.world.land.ground(o.x, o.z) > 0.3) this.onSplash(o.x, o.z, PLUNGE);
     this.world.stage.moved(o);
   }
 
@@ -119,7 +119,7 @@ export class Swimming {
     o.x = w.fx + (w.tx - w.fx) * t;
     o.z = w.fz + (w.tz - w.fz) * t;
     // The ground ends on the way. What counts is the height above the sea.
-    o.y = Math.max(0, from + (WATER - from) * t * t + ARC * 4 * t * (1 - t) - land.surface(o.x, o.z));
+    o.y = Math.max(0, from + (land.tide(w.tx, w.tz) - from) * t * t + ARC * 4 * t * (1 - t) - land.surface(o.x, o.z));
     this.world.stage.moved(o);
     if (t === 1) this.enter(w, 2.5);
   }
@@ -131,7 +131,7 @@ export class Swimming {
       this.choose(w, hole, danger);
       w.timer = LOOK[danger ? 0 : 1];
     }
-    const depth = WATER - world.land.ground(o.x, o.z);
+    const depth = world.land.tide(o.x, o.z) - world.land.ground(o.x, o.z);
     const swims = depth > AFLOAT;
     const pace = !swims ? WADE[danger ? 1 : 0] : danger ? Math.min(PACE[3], PACE[1] + hole.r * PACE[2]) : PACE[0];
     w.v += (pace - w.v) * damp(3, dt);
@@ -225,7 +225,7 @@ export class Swimming {
         w.yaw += off;
         // The height it starts from.
         w.dip = o.y;
-        const high = land.surface(x, z) - WATER > LEDGE;
+        const high = land.surface(x, z) - land.tide(o.x, o.z) > LEDGE;
         w.v = high ? 0 : 1;
         o.act = high ? Act.Climb : Act.Free;
         return true;
@@ -244,7 +244,7 @@ export class Swimming {
     const up = high ? smoothstep(0.05, 0.7, t) : t;
     o.x = w.fx + (w.tx - w.fx) * on;
     o.z = w.fz + (w.tz - w.fz) * on;
-    const from = WATER + w.dip;
+    const from = land.tide(w.fx, w.fz) + w.dip;
     o.y = from + (land.surface(w.tx, w.tz) - from) * up - land.surface(o.x, o.z);
     if (t === 1) o.y = 0;
     o.setYaw(w.yaw);
