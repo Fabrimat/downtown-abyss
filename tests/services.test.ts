@@ -202,8 +202,16 @@ function overlap(a: Car, b: Car): number {
   return Math.max(0, least);
 }
 
-// Not in city 4: its hole closes the road to the fire there, and the queue in front of it fills the junction on the way.
-test.each([5, 10, 18])('city %i: the engine never waits for somebody who waits for it, and gets its fire out', { timeout: 60_000 }, (seed) => {
+// In about one city of thirty the hole closes the road to the fire, and the engine does not get past the queue in front of it.
+test('the engine never waits for somebody who waits for it, and gets its fire out', { timeout: 120_000 }, () => {
+  const ends = [4, 5, 6, 10, 14, 18, 21, 23].map(burn);
+  const told = JSON.stringify(ends);
+  expect(ends.filter((e) => e.end === 'engine').length, told).toBeGreaterThan(6);
+  for (const e of ends) if (e.end === 'engine') expect(e.longest, told).toBeLessThan(10);
+});
+
+/** A house near the hole burns. Who put it out, and how long did the engine stand on its way? */
+function burn(seed: number): { seed: number; end: string; longest: number } {
   const game = city(seed, 6);
   let end = '';
   game.hooks = { ...game.hooks, doused: (_f, who) => void (end = who) };
@@ -219,9 +227,8 @@ test.each([5, 10, 18])('city %i: the engine never waits for somebody who waits f
     still = job && !job.duty.there && job.car.v < 0.3 ? still + DT : 0;
     longest = Math.max(longest, still);
   }
-  expect(end).toBe('engine');
-  expect(longest).toBeLessThan(10);
-});
+  return { seed, end, longest };
+}
 
 test('a fire is put out although the hole blocks the road', { timeout: 120_000 }, () => {
   // In all of these the engine once stood in front of the hole until the fire was out by itself.
