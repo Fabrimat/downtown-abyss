@@ -228,7 +228,8 @@ float cutShare(){
   // What an open house stands on is too low to be cut with the rest, and would lie around the hole like a lid.
   if (uCutaway > .5 && vUpright > .5 && vSee.z >= ${P.narrow} && vHigh > .02 && vHigh <= ${P.above})
     share = max(vOpen, vGone) * (1. - smoothstep(uPort.x, uPort.y, length(vWPos.xz - uHole.xy)));
-  if (vUpright > .5 && r < vSee.y && vHigh > .02 && vHigh < r * 1.1 + 1.)
+  // Posts in the water go with the rest of the foot, or their lower ends would hang over the hole alone.
+  if (vUpright > .5 && r < vSee.y && (vHigh > .02 || vUpright > 2.5) && vHigh < r * 1.1 + 1.)
     share = max(share, (1. - smoothstep(.97, 1.03, length(vWPos.xz - uHole.xy) / r)) * (r > vSee.z ? .5 : 1.));
   return share;
 }
