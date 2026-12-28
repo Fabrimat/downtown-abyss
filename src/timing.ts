@@ -11,6 +11,8 @@ export interface Scene {
   /** Pixels of the city. */
   width: number;
   height: number;
+  /** Seconds from the wish for the rich light until it was there. */
+  waited?: number;
 }
 
 export interface Device {
@@ -153,6 +155,7 @@ export class Timing {
       if (s.frame.n === 0) continue;
       const { level, light, width, height } = s.scene;
       out.push('', `${level}, ${light} light, ${width} x ${height}, ${clock(s.time)} played`);
+      if (s.scene.waited) out.push(`  The rich light took ${ms(s.scene.waited)} s to come`);
       out.push(`  Between pictures: ${ms(s.frame.value)} ms on average (${Math.round(1000 / s.frame.value)} per second), 95 of 100 within ${ms(s.share(95))} ms, 99 of 100 within ${ms(s.share(99))} ms`);
       out.push(`  Processor: ${ms(s.cpu.value)} ms`);
       out.push(`  Graphics card: ${s.card.n ? `${ms(s.card.value)} ms` : 'this browser does not tell'}`);

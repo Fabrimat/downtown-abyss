@@ -491,6 +491,11 @@ export class View {
     return this.lustre?.on ?? false;
   }
 
+  /** Seconds that the rich light took to come, or 0 without it. */
+  get waited(): number {
+    return this.lustre?.on ? this.lustre.took : 0;
+  }
+
   /** Pixels of the city as it is really drawn. The rich light may make them fewer than the screen has. */
   get drawn(): { width: number; height: number } {
     const { width, height } = this.renderer.domElement;
