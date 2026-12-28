@@ -83,7 +83,9 @@ function where(place: Place): Spot | null {
 for (const s of SCENES) {
   if (only && !only.includes(s.name)) continue;
   test(`offices ${s.name}`, async ({ browser }) => {
-    test.setTimeout(400_000);
+    test.setTimeout(170_000);
+    const began = Date.now();
+    const note = (what: string): void => console.log(s.name, ((Date.now() - began) / 1000).toFixed(1), what);
     const context = await browser.newContext({ viewport: s.size, deviceScaleFactor: s.size === WIDE ? 1 : 2 });
     const page = await context.newPage();
     const errors: string[] = [];
@@ -96,8 +98,11 @@ for (const s of SCENES) {
     // Beside it, or the hole would begin its meal before the picture.
     const from = [q!.x - q!.dz * -12, q!.z + q!.dx * -12];
     await page.goto(`./?debug&nosw&fixed=${s.size === WIDE ? 'ultra' : 'high'}&seed=${SEED}&lang=${LANG}&at=${from[0]!.toFixed(0)},${from[1]!.toFixed(0)}&mass=${s.mass}&season=${s.season}`);
+    note('page');
     await page.waitForFunction(() => 'abyss' in window);
+    note('game');
     await page.getByRole('button', { name: t('title.start') }).click();
+    note('started');
     // From here on nothing is drawn that was not asked for.
     await page.evaluate(() => void (window.requestAnimationFrame = () => 0));
     await page.evaluate((clock) => void ((window as never as { abyss: Hook }).abyss.game.time = clock), s.clock);
@@ -105,7 +110,8 @@ for (const s of SCENES) {
     /** Goes on for so many seconds, with the hole held in its place, and takes a picture. */
     const go = async (seconds: number, shot: string | null): Promise<void> => {
       const now = await page.evaluate(
-        ([time, clock, [a, b], q]) => {
+        ([time, clock, [a, b], q, draw]) => {
+          const first = performance.now();
           const { abyss } = window as never as { abyss: Hook };
           const { game } = abyss;
           for (let t = 0; t <= time; t += 1 / 15) {
@@ -116,15 +122,16 @@ for (const s of SCENES) {
             abyss.advance(1 / 15, 1 / 30, false);
             game.lens.follow(game.hole, 1 / 15, innerWidth / innerHeight);
           }
-          abyss.advance(0.04);
-          return `closed ${game.department.closed} asked ${game.verdict} attention ${game.attention.toFixed(1)} calls ${abyss.stats()['calls']}`;
+          const then = performance.now();
+          abyss.advance(0.04, 1 / 30, draw);
+          return `steps ${(then - first).toFixed(0)} ms, picture ${(performance.now() - then).toFixed(0)} ms, closed ${game.department.closed} asked ${game.verdict} attention ${game.attention.toFixed(1)} calls ${abyss.stats()['calls']}`;
         },
-        [seconds, s.clock, s.by, q!] as const,
+        [seconds, s.clock, s.by, q!, shot !== null] as const,
       );
+      note(`${seconds} s: ${now}`);
       if (!shot) return;
       await page.waitForTimeout(500);
       await page.screenshot({ path: `shots/offices-${s.name}-${LANG}-${shot}.png` });
-      console.log(s.name, shot, now);
     };
     if (s.far) {
       await go(0.5, null);
