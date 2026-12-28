@@ -6,7 +6,7 @@
 import { smoothstep } from '../../core/math';
 import { hash01 } from '../../core/rng';
 import type { Face } from './face';
-import type { Line, Node } from './net';
+import { ROADS, type Line, type Node } from './net';
 import type { Plan } from './plan';
 import { along } from './shape';
 
@@ -131,13 +131,29 @@ function crowded(plan: Plan, line: Line, s: number): boolean {
   return false;
 }
 
-/** The place for a stop that is nearest to the middle of a line: straight, and clear of all other tracks. Null if there is none. */
+/** Does a street cross the railway here, with pavements on which people come? */
+function street(n: Node): boolean {
+  return n.lines.filter((l) => ROADS[l.kind] && l.kind !== 'lane').length > 1;
+}
+
+/** So many metres of paved way may lead along the tracks from a street to the platforms. */
+const WAY = 36;
+
+/** The paved way to the platforms of a small stop at `s`, from the nearest street that crosses the tracks: from there, and to there. */
+export function footway(l: Line, s: number): [number, number] | null {
+  const a = street(l.a) ? s - PLATFORM : Infinity;
+  const b = street(l.b) ? l.length - s - PLATFORM : Infinity;
+  if (Math.min(a, b) > WAY) return null;
+  return a <= b ? [0, s - PLATFORM + 1] : [s + PLATFORM - 1, l.length];
+}
+
+/** The place for a stop that is nearest to a street: straight, and clear of all other tracks. Null if there is none. */
 function berth(plan: Plan, l: Line): number | null {
-  const mid = l.length / 2;
   for (let k = 0; ; k++) {
-    const d = Math.ceil(k / 2) * 6;
-    if (mid - d < NEAREST) return null;
-    const s = mid + (k % 2 ? d : -d);
+    const d = NEAREST + Math.floor(k / 2) * 3;
+    if (d > l.length - NEAREST || d - PLATFORM > WAY) return null;
+    const s = k % 2 ? l.length - d : d;
+    if (!footway(l, s)) continue;
     const [x, z, dx, dz] = along(l.pts, s);
     let straight = true;
     for (const e of [-PLATFORM - 1, PLATFORM + 1]) {

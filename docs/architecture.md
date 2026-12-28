@@ -26,6 +26,8 @@ Everything about the world is a pure function of the seed and a place. It is mad
 5. `land.ts` shapes the ground after the plan: beds for water, level ground for roads and rails near it, hills and terraced mountains.
 6. `ground.ts` draws streets, banks and squares as flat convex pieces, `fill.ts` decides what stands in a block and along a line, `farm.ts` does the same for open land (crops in rows, orchards, pastures, farmyards and a camp now and then), and `chunk.ts` cuts all that into squares of 56 m.
 
+What a wide road is used for is its *profile* (`profile.ts`): lanes for cars, a bus lane, a cycle path, tracks for trams. `macro.ts` chooses one for a whole link, so both fields beside it agree and the width only changes at a place. `half` is always the distance from the middle to the kerb. Whoever paints, builds or drives asks the profile where a lane is. `tracks.ts` works out where trams go: a curve between any two roads with tracks at a junction, and a switch and buffers where only one road has them. `tramway.ts` hangs the wire over exactly those tracks.
+
 `plan.ts` keeps the faces in memory. It builds them ahead in small steps, a few milliseconds per frame, and forgets those far away. They come back the same. Only `+ - * /` and square roots are used for the plan, because those give the same result on every device.
 
 A finished face is looked over by `check.ts`: slivers, stumps of roads, corners too sharp to drive, lines that cross, water that touches anything but a shore. About one face in a thousand fails and is drawn again, each time with calmer lines. The check only looks at the face itself, so the result never depends on where somebody came from.
@@ -103,7 +105,7 @@ Cars turn in at the yards of the plan (`visits.ts`). On a road with a way in som
 
 - **One phase after the other**: `come` along the road, `in`, `stay`, `go`. From `in` to `go` the car is on no road (`Car.inside`, `NOWHERE`), and everybody else sees it by its box.
 - **Only from its own side of the road**, and back into the same lane, so nobody crosses those who come the other way.
-- **Nobody waits long on the road.** With people in front of the way in it stops for a few seconds and then drives on. On the way out it waits behind the pavement for a gap, and after a while somebody on the road lets it in (`lets`).
+- **Nobody waits long on the road.** With people in front of the way in it stops for a few seconds and then drives on. On the way out it waits behind the pavement for a gap, and after a while somebody on the road lets it in (`lets`). Behind a queue that stands or creeps nobody stops across a way out where somebody waits, because there is nothing to win by it. Cyclists who come past go first. One who stands beside the way out, at a red light, is only in the way when the car would touch them.
 - **A place belongs to a visit**, from the choice until the car is back on the road, eaten, pushed away or out of sight. In each yard one car moves at a time.
 - **Nobody is in a car that stands in a space.** `riders` is 0 from the moment it stops there until it leaves (`settle`, `board`), so it counts as empty when it is eaten. `Obj.idle` says that the engine is off.
 - **At a pump** the driver gets out (`People.attend`) and stands beside the car until it is full, and passengers stay in it. As long as they stand there they do not vanish without the car. If they run away the car stays there as a thing like any other.

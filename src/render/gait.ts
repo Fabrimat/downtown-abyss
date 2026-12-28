@@ -404,6 +404,59 @@ function sit(t: number, seat = 0.5): Pose {
   });
 }
 
+/** Where somebody sits on two wheels, seen from the ground under the saddle, and how far they lean over. */
+export interface Perch {
+  seat: number;
+  lean: number;
+  /** Half the distance between the hands, their height, and how far in front they are. */
+  grip: Vec;
+  /** The same for the feet, and how far the toes point up. */
+  foot: Vec;
+  toe: number;
+  knees: number;
+}
+
+export const PERCH = {
+  scoot: { seat: 0.81, lean: 0.38, grip: [0.28, 1.03, 0.58], foot: [0.11, 0.46, 0.38], toe: 0, knees: 0.12 },
+  motor: { seat: 0.78, lean: 0.72, grip: [0.27, 0.97, 0.68], foot: [0.23, 0.42, 0.04], toe: -0.15, knees: 0.42 },
+  cruise: { seat: 0.7, lean: 0.12, grip: [0.38, 1.13, 0.48], foot: [0.25, 0.42, 0.58], toe: 0.35, knees: 0.3 },
+  pillion: { seat: 0.81, lean: 0.2, grip: [0.16, 1.1, 0.28], foot: [0.22, 0.42, 0.14], toe: 0, knees: 0.42 },
+  pedal: { seat: 0.93, lean: 0.36, grip: [0.27, 1.02, 0.48], foot: [0.11, 0.3, 0.15], toe: 0, knees: 0.1 },
+  race: { seat: 0.93, lean: 0.85, grip: [0.2, 0.96, 0.62], foot: [0.1, 0.3, 0.16], toe: 0, knees: 0.05 },
+} as const satisfies Record<string, Perch>;
+
+/** Half the way that a pedal goes up and down, and metres for one turn of it. */
+const CRANK = 0.13;
+const TURN = 4.6;
+
+/**
+ * On a saddle, with both hands on the handlebar. The feet go round with the pedals, if there are any. Whoever
+ * waits has one of them on the ground.
+ */
+function ride(t: number, s: Perch, how: 'sits' | 'turns' | 'waits'): Pose {
+  const waits = how === 'waits';
+  const k = wave(t);
+  const p = pose({
+    hips: [0, waits ? Math.min(s.seat + 0.09, 0.87) : s.seat + 0.09, waits ? Math.max(0, s.seat - 0.81) * 1.4 : 0, s.lean * 0.35, 0, 0],
+    chest: [s.lean * 0.65 + 0.012 * k, 0, 0],
+    head: [-s.lean * 0.88, (waits ? 0.35 : 0.1) * k, 0],
+    knees: [s.knees, s.knees],
+  });
+  /** Above the pedal, or on what the vehicle has for it. A pedal goes over the top towards the front. */
+  const foot = (side: number, a: number): number[] => {
+    const [x, y, z] = s.foot;
+    if (how === 'sits' || s.seat < 0.9) return [side * x, y, z, s.toe, side * 0.12];
+    return [side * x, y + 0.09 + CRANK * Math.cos(a), z - 0.05 + CRANK * Math.sin(a), -0.18 + 0.16 * Math.sin(a), side * 0.05];
+  };
+  const a = how === 'turns' ? TAU * t : Math.PI;
+  p.footL = waits ? [0.27, ...ankle(-0.45, 0.14), -0.45, 0.25] : foot(1, a);
+  p.footR = foot(-1, a - Math.PI);
+  const [x, y, z] = s.grip;
+  p.armL = [...inside(p, [x, y, z]), 1, -0.6, -0.4];
+  p.armR = [...inside(p, [-x, y, z]), -1, -0.6, -0.4];
+  return p;
+}
+
 /** On the pavement, legs out, a little dazed. */
 function floor(t: number): Pose {
   const k = wave(t);
@@ -734,6 +787,19 @@ export const CLIPS = {
     return p;
   }),
   jive: body(24, 0.95, jive),
+
+  // On two wheels, and waiting at a light with one foot on the ground.
+  scoot: body(16, 6, (t) => ride(t, PERCH.scoot, 'sits')),
+  scootWait: body(16, 7, (t) => ride(t, PERCH.scoot, 'waits')),
+  motor: body(16, 6, (t) => ride(t, PERCH.motor, 'sits')),
+  motorWait: body(16, 7, (t) => ride(t, PERCH.motor, 'waits')),
+  cruise: body(16, 6, (t) => ride(t, PERCH.cruise, 'sits')),
+  cruiseWait: body(16, 7, (t) => ride(t, PERCH.cruise, 'waits')),
+  pillion: body(16, 8, (t) => ride(t, PERCH.pillion, 'sits')),
+  pedal: body(28, 0, (t) => ride(t, PERCH.pedal, 'turns'), TURN),
+  pedalWait: body(16, 7, (t) => ride(t, PERCH.pedal, 'waits')),
+  race: body(28, 0, (t) => ride(t, PERCH.race, 'turns'), TURN),
+  raceWait: body(16, 7, (t) => ride(t, PERCH.race, 'waits')),
 
   // Head and arms only.
   none: body(1, 1, () => gesture(NOTHING, {})),
