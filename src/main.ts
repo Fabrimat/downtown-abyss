@@ -583,7 +583,8 @@ async function boot(): Promise<void> {
     },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);
-      view.splash(x, z, size * 1.4);
+      const { land } = game.world;
+      if (land.tide(x, z) > land.ground(x, z)) view.splash(x, z, size * 1.4);
     },
     splash(x, z, r) {
       view.splash(x, z, r);
