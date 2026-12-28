@@ -26,7 +26,7 @@ import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
 import { Folk, type Bed } from './folk';
 import { footprintOf, type Footprint } from './footprint';
-import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { DECAL, DECK, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { Relief } from './relief';
 import type { Veil } from './veil';
 import { climateOf } from './wardrobe';
@@ -638,7 +638,8 @@ export class CityStage implements Stage {
       margin = 0.2 * fade;
     }
     // Vehicles come and go between level land and hills. When one batch is full the other has to do.
-    const bend = Math.max(hw, hd) + margin > 3 && !this.land.level(Math.floor(x / CH), Math.floor(z / CH));
+    const even = this.even(x, z, Math.hypot(hw, hd));
+    const bend = Math.max(hw, hd) + margin > 3 && !even;
     if (bend !== o.shadowSlot >= BENT) {
       const slot = (bend ? this.bent : this.decals).add(o);
       if (slot >= 0) {
@@ -647,7 +648,36 @@ export class CityStage implements Stage {
       }
     }
     const into = o.shadowSlot >= BENT ? this.bent : this.decals;
-    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, 0, alpha);
+    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, even ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
+  }
+
+  /** Is the land level as far as `far` around a place? */
+  private even(x: number, z: number, far: number): boolean {
+    const { land } = this;
+    for (let cx = Math.floor((x - far) / CH); cx <= Math.floor((x + far) / CH); cx++) {
+      for (let cz = Math.floor((z - far) / CH); cz <= Math.floor((z + far) / CH); cz++) if (!land.level(cx, cz)) return false;
+    }
+    return true;
+  }
+
+  /** Does a shadow lie on a quay or on a bridge? The shaders only know the land below. */
+  private deck(o: Obj, x: number, z: number, hw: number, hd: number, sin: number, cos: number): number {
+    // Ships pass below a bridge.
+    if (AFLOAT.has(o.arch.key)) return DECK.none;
+    const { land } = this;
+    const on = (px: number, pz: number): boolean => land.ground(px, pz) < 0 && land.surface(px, pz) === 0;
+    // Vehicles cross bridges, where no edge has to be found.
+    if (o.arch.cat === 'vehicles' || Math.max(hw, hd) < 2) return on(x, z) ? DECK.wide : DECK.none;
+    // A crane stands on the land and reaches out over the water, with the quay in between.
+    const [across, along] = [Math.ceil(hw / 2.5), Math.ceil(hd / 2.5)];
+    for (let i = -across; i <= across; i++) {
+      for (let j = -along; j <= along; j++) {
+        const a = (i / across) * hw;
+        const b = (j / along) * hd;
+        if (on(x + a * cos + b * sin, z - a * sin + b * cos)) return DECK.edge;
+      }
+    }
+    return DECK.none;
   }
 
   /** Remembers the plot of something large that has just been swallowed. */
