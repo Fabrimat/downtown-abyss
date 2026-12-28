@@ -49,7 +49,7 @@ const SAVE = {
 function trouble(width: number): string[] {
   const out = new Set<string>();
   const app = document.getElementById('app')!;
-  const seen = (e: Element): boolean => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('.sr-only, .pop, .folk');
+  const seen = (e: Element): boolean => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !e.closest('.sr-only, .pop, .folk') && getComputedStyle(e).clipPath !== 'inset(50%)';
   const name = (e: Element): string => `${e.tagName.toLowerCase()}.${e.getAttribute('class') ?? ''}`;
   const texts = document.createTreeWalker(app, NodeFilter.SHOW_TEXT);
   const range = document.createRange();
