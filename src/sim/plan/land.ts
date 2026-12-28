@@ -233,6 +233,11 @@ export class Land extends Terrain {
     return dams.length > 0 ? owner(dams, x, z) : null;
   }
 
+  /** All dams that shape the land of a chunk, or of one close to it. */
+  damsAt(cx: number, cz: number): readonly Dam[] {
+    return this.around(cx, cz).dams;
+  }
+
   /** Metres to the closest shore or quay, at most VALLEY. */
   offshore(x: number, z: number): number {
     const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
@@ -242,6 +247,11 @@ export class Land extends Terrain {
   /** How still the water is here or right beside: 1 on a lake, half of that on a river, 0 at sea. Still water freezes. */
   override still(x: number, z: number): number {
     const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
+    // What has run through a dam does not come to rest so soon.
+    for (const q of a.dams) {
+      const [u, v] = frameOf(q, x, z);
+      if (Math.abs(u) < REALM && v > 0 && v < q.deep) return 0;
+    }
     if (a.lakes.some((w) => inside(w, x, z))) return 1;
     if (a.wet.length > 0 && a.wet.some((w) => inside(w, x, z))) return 0;
     if (a.rivers.length > 0 && closest(a.rivers, x, z) < Math.min(closest(a.shores, x, z), closest(a.quays, x, z))) return 0.5;

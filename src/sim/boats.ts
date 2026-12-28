@@ -364,7 +364,7 @@ export class Boats {
     this.recount = 0.7;
     const { land, chunks, plan } = this.world;
     let wet = 0;
-    for (const c of chunks.values()) if (land.low(c.cx, c.cz) < WATER - 1.6) wet += land.high(c.cx, c.cz) < WATER ? 1 : 0.5;
+    for (const c of chunks.values()) if (land.low(c.cx, c.cz) < land.tide((c.cx + 0.5) * CH, (c.cz + 0.5) * CH) - 1.6) wet += land.high(c.cx, c.cz) < WATER ? 1 : 0.5;
     // Busy near a harbour, lonely far out.
     const busy = wet < 0.3 ? 0 : plan.macro.harbour(env.x, env.z) < PORT ? 1.4 : land.offshore(env.x, env.z) > OFFING ? 0.6 : 1;
     this.target = Math.min(this.list.length, Math.ceil(((wet * CH * CH) / ROOM) * busy * this.density));

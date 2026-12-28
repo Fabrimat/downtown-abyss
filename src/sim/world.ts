@@ -1,12 +1,13 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
-import { ARCH, BIRDS, type Archetype } from './archetypes';
+import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
 import { Act, HOLD, SEATED, cast, chill } from './folk';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
+import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
@@ -16,7 +17,7 @@ import { WALK } from './plan/streets';
 import { dress } from './seasonal';
 import { Solids } from './solids';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
-import { CH } from './terrain';
+import { CH, WATER } from './terrain';
 import type { Front } from './trades';
 import { Wires } from './wires';
 
@@ -165,6 +166,8 @@ export class World {
   private lastX = NaN;
   private lastZ = NaN;
   private lastRadius = 0;
+  /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
+  dam: Dam | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Objects ever allocated, to verify pooling. */
@@ -417,6 +420,7 @@ export class World {
   }
 
   private load(cx: number, cz: number): void {
+    for (const q of this.land.damsAt(cx, cz)) this.regulate(q);
     const data = this.cutter.cut(cx, cz);
     const key = chunkKey(cx, cz);
     const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
@@ -447,6 +451,24 @@ export class World {
       const o = s.side * 6.1;
       chunk.halts.push(new Halt(chunk, 'rail', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 12, s.side > 0 ? s.s : s.line.length - s.s, s.line, s.way && s.way + s.side * QUEUE));
     }
+  }
+
+  /** Looks after the water of a dam, before anything is put down there. */
+  private regulate(q: Dam): void {
+    const { dam, land, lastX, lastZ } = this;
+    if (dam?.id === q.id || (dam && Math.hypot(dam.x - lastX, dam.z - lastZ) < Math.hypot(q.x - lastX, q.z - lastZ))) return;
+    this.dam = q;
+    land.pool = poolOf(q, partsOf(q).some(([key, a, d]) => key === 'damwall' && this.gone(key, ...spotOf(q, a, d))) ? WATER : DRY);
+  }
+
+  /** Has the thing of this kind that the plan has put here been taken from the city? */
+  gone(key: ArchKey, x: number, z: number): boolean {
+    const [cx, cz] = [Math.floor(x / CH), Math.floor(z / CH)];
+    const bits = this.taken.get(chunkKey(cx, cz));
+    if (!bits) return false;
+    const items = this.chunks.get(chunkKey(cx, cz))?.data.items ?? this.cutter.cut(cx, cz).items;
+    const i = items.findIndex((it) => it.arch.key === key && Math.abs(it.x - x) < 0.1 && Math.abs(it.z - z) < 0.1);
+    return i >= 0 && (bits[i >> 3]! & (1 << (i & 7))) !== 0;
   }
 
   /** Puts things into a chunk, except those that were taken from it. Their numbers go on from those before. */

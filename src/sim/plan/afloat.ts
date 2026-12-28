@@ -8,6 +8,7 @@
 import { hash, hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { CH, WATER } from '../terrain';
+import { frameOf } from './dam';
 import type { Area, Face } from './face';
 import type { Item } from './fill';
 import type { Land } from './land';
@@ -103,6 +104,9 @@ export class Fairways {
 /** Is there open water at this place, and of which kind? The faces have to be there. */
 export function wetAt(plan: Plan, land: Land, x: number, z: number): Wet | null {
   if (land.ground(x, z) >= WATER) return null;
+  // Below a dam it is dry, or rubble drifts about. Behind the wall it is the lake.
+  const q = land.dam(x, z);
+  if (q) return frameOf(q, x, z)[1] > q.deep ? 'lake' : null;
   return kindAt(basins(plan, plan.around(x, z, x, z)), x, z);
 }
 

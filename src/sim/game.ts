@@ -10,6 +10,7 @@ import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
 import { CH } from './terrain';
+import { spotOf } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Node } from './plan/net';
 import type { Plan } from './plan/plan';
@@ -45,6 +46,7 @@ import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
 import { Cycles } from './cycles';
 import { Traffic } from './traffic';
+import { Reservoir, type DamEvent } from './dam';
 import { Field, type FieldEvent } from './field';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
@@ -101,6 +103,10 @@ export interface GameHooks {
   staked(x: number, z: number): void;
   /** The harbour tender and its plug. */
   plug(e: PlugEvent, x: number, z: number, points: number): void;
+  /** A dam gives way, step by step. */
+  dam(e: DamEvent, x: number, z: number, points: number): void;
+  /** Something large has broken to pieces here: `size` is about how wide. */
+  wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
   splash(x: number, z: number, r: number): void;
   /** Birds take off from the water. */
@@ -150,6 +156,8 @@ export const NO_HOOKS: GameHooks = {
   shot: noop,
   staked: noop,
   plug: noop,
+  dam: noop,
+  wrecked: noop,
   splash: noop,
   flight: noop,
   closing: noop,
@@ -252,6 +260,8 @@ export class Game {
   readonly aftermath: Consequences;
   readonly field: Field;
   readonly tender: Tender;
+  /** The dam nearby, and the water around it. */
+  readonly reservoir: Reservoir;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -403,6 +413,7 @@ export class Game {
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic, this.relaxed);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
+    this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, this.relaxed);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = this.traffic.rushing;
@@ -793,6 +804,7 @@ export class Game {
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
+    this.reservoir.update(dt, this.hole);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -867,6 +879,7 @@ export class Game {
     if (this.field.taped) [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
+    this.reservoir.hold(h);
     this.farthest = Math.max(this.farthest, Math.hypot(h.x - this.startX, h.z - this.startZ));
     const cx = Math.floor(h.x / CH);
     const cz = Math.floor(h.z / CH);
@@ -1337,6 +1350,33 @@ export class Game {
       this.attention = Math.max(0, this.attention - 0.8);
     }
     this.hooks.plug(e, x, z, points);
+  }
+
+  /** The dam reports. */
+  private dammed(e: DamEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'break') {
+      points = this.reward(3000 + 600 * this.level);
+      this.attention = Math.min(5, this.attention + 0.8);
+      // What is left of the wall tumbles down the gorge ahead of the water.
+      const q = this.reservoir.dam!;
+      for (let k = 0; k < 6 && this.bodies.count < MAX_BODIES / 2; k++) {
+        const size = this.rng.range(0.8, 1.4);
+        const [bx, bz] = spotOf(q, (k - 2.5) * 3.1, q.deep - 6 - (k % 2) * 3);
+        const o = this.world.spawn(ARCH.damblock, bx, bz, this.rng.range(0, TAU), size, size, size, 0xffffff, State.Still);
+        o.y = 3 + (k % 3) * 1.5;
+        const v = this.rng.range(8, 13);
+        if (!this.bodies.add(o, q.dz * v, -q.dx * v)) this.world.destroy(o);
+      }
+    }
+    this.hooks.dam(e, x, z, points);
+  }
+
+  /** Water takes something along: what is small tumbles on, what is large breaks. */
+  private swept(o: Obj, vx: number, vz: number): void {
+    if (o.arch.cat !== 'buildings' && this.bodies.count < MAX_BODIES / 2 && this.bodies.add(o, vx * 0.7, vz * 0.7)) return;
+    this.hooks.wrecked(o.x, o.z, o.reach);
+    this.world.destroy(o);
   }
 
   /** A boat on its own chain goes down, whatever its size. */

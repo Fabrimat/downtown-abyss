@@ -18,7 +18,7 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams',
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
@@ -108,6 +108,7 @@ const LIST = {
     areas: [[5, 8, 11], (t) => t.feats.areas.length],
     summit: [ONE, 'summit'],
     sea: [ONE, 'sea'],
+    dam: [[1, 5], 'dams'],
     lighthouse: [ONE, 'lighthouse'],
     towels: [[5, 50, 300], 'towels'],
     farm: [[100], 'crops'],

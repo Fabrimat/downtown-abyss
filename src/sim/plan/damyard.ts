@@ -4,7 +4,7 @@
  */
 import { ARCH, type ArchKey } from '../archetypes';
 import { Act } from '../folk';
-import { FLOOR, FOOT, HEAD, REALM, RIM, WAY, gorge, spotOf, type Dam } from './dam';
+import { FLOOR, FOOT, HEAD, HOUSE, REALM, RIM, THICK, WAY, gorge, partsOf, spotOf, type Dam } from './dam';
 import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
 import { Plot } from './plot';
@@ -21,11 +21,6 @@ const HIVIS = [0xf08a2c, 0xf4d35e] as const;
 const STONES = [0xa9a49a, 0x98938a, 0xb9b4aa] as const;
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
 
-/** Half of the thickness of the wall, and the middles of its three pieces along it. */
-export const THICK = 2.5;
-export const PIECES = [-19, 0, 19] as const;
-/** Where the buttresses stand along the wall. */
-export const PROPS = [-8, -4, 0, 4, 8] as const;
 /** The middle of the lane between the two rows of cars, and how wide it is. */
 const LANE = 14;
 const AISLE = 6.4;
@@ -84,15 +79,13 @@ export function layDam(l: Lot, q: Dam): void {
   for (const s of [-1, 1]) {
     put('sirenmast', s * (RIM + 3.4), HEAD + 2, 0, -1);
     put('sirenmast', s * (RIM + 3.4), q.deep - 12, 0, -1);
-    put('winchhouse', s * (RIM + 3), q.deep - 5, -s, 0, 0xf2efe6);
   }
 
   // Down in the gorge.
   const pave = (a0: number, a1: number, d0: number, d1: number, surface: (typeof SURFACE)[keyof typeof SURFACE], colour: number, layer: 0 | 1 | 2 = 1): void => p.pad(a0, a1, d0 - inset, d1 - inset, surface, colour, layer);
   pave(-WAY / 2, WAY / 2, HEAD - 2, FOOT, SURFACE.asphalt, ASPHALT);
   pave(-9, 9, FOOT, q.deep - THICK, SURFACE.loose, GRAVEL);
-  const house = q.deep - 15;
-  put('powerhouse', 0, house, 0, -1, 0xe6c79c);
+  const house = q.deep - HOUSE;
   for (const s of [-1, 1]) put('transformer', s * 8.4, house - 7.6, 0, -1);
   for (const [a, d, t] of [[-3.4, house - 7, 0], [3.4, house - 6.6, 1]] as const) {
     const it = put('person', a, d, 0, -1, HIVIS[t]);
@@ -113,8 +106,12 @@ export function layDam(l: Lot, q: Dam): void {
   }
 
   // The wall, in three pieces: the outer two stand as deep as the one in the middle.
-  for (const a of PIECES) put('damwall', a, q.deep, 0, -1, WHITE, FLOOR - gorge(q, a, q.deep));
-  for (const a of PROPS) put('buttress', a, q.deep - THICK - ARCH.buttress.d / 2 - 0.05, 0, -1, rng.pick(CONCRETE));
+  for (const [key, a, d] of partsOf(q)) {
+    if (key === 'damwall') put(key, a, d, 0, -1, WHITE, FLOOR - gorge(q, a, d));
+    else if (key === 'buttress') put(key, a, d, 0, -1, rng.pick(CONCRETE));
+    else if (key === 'winchhouse') put(key, a, d, -Math.sign(a), 0, 0xf2efe6);
+    else put(key, a, d, 0, -1, 0xe6c79c);
+  }
   if (q.steeple) put('steeple', ...q.steeple, 0.3, 1);
 
   p.close();

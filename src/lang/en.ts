@@ -287,6 +287,15 @@ export const en = {
     plug_caught_note: 'And the chain is still on it',
     plug_sunk: 'Pulled the plug',
     plug_sunk_note: 'One boat less',
+
+    dam_crack: 'The dam creaks',
+    dam_crack_note: 'It misses what you took',
+    dam_siren: 'Dam alarm',
+    dam_siren_note: 'It will not hold. Whoever is in the gorge gets out of it',
+    dam_break: 'Dam opened',
+    dam_break_note: 'Without a permit, and all at once',
+    dam_full: 'New lake',
+    dam_full_note: 'The gorge has a view of the water now',
   },
 
   /** Shown one by one during the first run. */
@@ -755,6 +764,9 @@ export const en = {
     sea: 'Below sea level',
     sea_goal: 'Go out on open water, far from any shore',
     sea_remark: 'The water has filed a complaint.',
+    dam: 'Open sluices',
+    dam_goal: { one: 'Bring down a dam', other: 'Bring down {n} dams' },
+    dam_remark: 'The lake has been moved. It was not asked.',
     lighthouse: 'Lights out',
     lighthouse_goal: 'Swallow a lighthouse',
     lighthouse_remark: 'Ships are asked to use their imagination.',

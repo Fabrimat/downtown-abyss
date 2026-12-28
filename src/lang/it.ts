@@ -276,6 +276,15 @@ export const it: Words = {
     plug_caught_note: 'E la catena è ancora attaccata',
     plug_sunk: 'Colpita e affondata',
     plug_sunk_note: 'Una barca in meno',
+
+    dam_crack: 'La diga scricchiola',
+    dam_crack_note: 'Sente la mancanza di quello che hai preso',
+    dam_siren: 'Allarme diga',
+    dam_siren_note: 'Non reggerà. Chi è nella gola farebbe bene a uscirne',
+    dam_break: 'Diga aperta',
+    dam_break_note: 'Senza permesso, e tutta in una volta',
+    dam_full: 'Nuovo lago',
+    dam_full_note: "Adesso la gola è vista lago. Anzi, è il lago",
   },
 
   lesson: {
@@ -737,6 +746,9 @@ export const it: Words = {
     sea: 'Sotto il livello del mare',
     sea_goal: 'Va\' in acque aperte, lontano da ogni riva',
     sea_remark: "L'acqua ha sporto reclamo.",
+    dam: 'A paratoie aperte',
+    dam_goal: { one: 'Fai cedere una diga', other: 'Fai cedere {n} dighe' },
+    dam_remark: 'Il lago è stato trasferito. Nessuno gli ha chiesto un parere.',
     lighthouse: 'A luci spente',
     lighthouse_goal: 'Ingoia un faro',
     lighthouse_remark: "Le navi sono pregate di usare l'immaginazione.",

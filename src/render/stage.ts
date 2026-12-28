@@ -18,6 +18,7 @@ import {
 import { clamp } from '../core/math';
 import { AFLOAT, ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
+import { ROOTED } from '../sim/plan/dam';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
 import { CH, Level, type Terrain } from '../sim/terrain';
@@ -59,6 +60,10 @@ function settle(o: Obj, land: Terrain): void {
   const cx = Math.floor(x / CH);
   const cz = Math.floor(z / CH);
   const { arch } = o;
+  if (ROOTED.has(arch.key)) {
+    seat.y = seat.ground = land.ground(x, z);
+    return;
+  }
   const wide = arch.upright && arch.cat !== 'people' && o.lean < 1;
   if (land.level(cx, cz) && (!wide || o.reach < 2)) {
     seat.y = seat.ground = Math.max(land.low(cx, cz), land.tide(x, z));

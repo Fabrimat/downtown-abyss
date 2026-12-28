@@ -407,6 +407,36 @@ async function boot(): Promise<void> {
       ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note);
       buzz(e === 'hit' ? [60, 30, 90] : [30, 30, 60]);
     },
+    dam(e, x, z, points) {
+      if (e === 'break') {
+        view.shake(0.9);
+        view.pulse(x, z, 30, 0xbfe6f0, 0.9);
+      }
+      if (mode !== 'play') return;
+      ledger?.dam(e);
+      if (e === 'wail') return sound.play('siren', from(x, z));
+      const [title, note] = news(`dam_${e}`);
+      if (e === 'crack' || e === 'full') {
+        sound.play(e === 'crack' ? 'strain' : 'water-l', from(x, z));
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      if (e === 'siren') {
+        sound.play('siren', from(x, z));
+        ui.notice(title, note, 'pink', true);
+        return;
+      }
+      sound.play('crash', from(x, z));
+      sound.play('rumble');
+      sound.play('water-l');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 60, 30, 120]);
+    },
+    wrecked(x, z, size) {
+      view.crumble(x, z, size, 0xc9c5ba, size);
+      view.splash(x, z, size * 1.4);
+    },
     splash(x, z, r) {
       view.splash(x, z, r);
       if (mode === 'play') sound.play('water-s', from(x, z));

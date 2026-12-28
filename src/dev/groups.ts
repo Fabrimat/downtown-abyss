@@ -8,6 +8,7 @@ const GROUPS: readonly (readonly [title: string, files: RegExp])[] = [
   ['Mutations', /^sim\/(mutations|organs)$/],
   ['Department', /^sim\/(crews|airlift|field|tender)$/],
   ['Sirens and fires', /^sim\/services$/],
+  ['The dam', /^(sim\/dam|sim\/plan\/dam|render\/torrent)$/],
   ['People', /^sim\/(people|folk)$/],
   ['Traffic and lights', /^sim\/(traffic|signals|halts)$/],
   ['Trains', /^sim\/trains$/],

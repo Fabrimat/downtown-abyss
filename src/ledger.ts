@@ -8,6 +8,7 @@ import { KITCHENS } from './sim/eateries';
 import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
 import type { Service } from './sim/services';
+import type { DamEvent } from './sim/dam';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
@@ -153,6 +154,10 @@ export class Ledger {
 
   plug(e: PlugEvent): void {
     if (e === 'sunk') this.add('plugs');
+  }
+
+  dam(e: DamEvent): void {
+    if (e === 'break') this.add('dams');
   }
 
   doused(by: Service | 'hole' | 'none'): void {

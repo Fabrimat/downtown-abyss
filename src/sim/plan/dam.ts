@@ -6,6 +6,8 @@
  * road into the block, up to the wall at `deep` and beyond it into the lake.
  */
 import { hash01 } from '../../core/rng';
+import { ARCH, type ArchKey } from '../archetypes';
+import { WATER, type Pool } from '../terrain';
 import type { Area } from './face';
 import { room } from './drives';
 import type { Macro } from './macro';
@@ -66,6 +68,32 @@ export function gorge(q: Dam, a: number, d: number): number {
   const side = SIDE * (Math.abs(a) - BED);
   const end = d < q.deep ? RAMP * (FOOT - d) : SIDE * (d - q.deep - BASIN);
   return FLOOR + Math.max(0, side, end);
+}
+
+/** The middles of the three pieces of the wall along it, half of its thickness, and where the buttresses stand. */
+export const PIECES = [-19, 0, 19] as const;
+export const THICK = 2.5;
+export const PROPS = [-8, -4, 0, 4, 8] as const;
+/** The turbine house stands so far below the wall, and the winch houses so far beside the gorge and below the wall. */
+export const HOUSE = 15;
+const WINCH = [RIM + 3, 5] as const;
+export type Part = readonly [key: 'damwall' | 'buttress' | 'winchhouse' | 'powerhouse', a: number, d: number];
+/** Everything that keeps the lake where it is, in the frame of the dam. */
+export const partsOf = (q: Dam): Part[] => [
+  ...PIECES.map((a): Part => ['damwall', a, q.deep]),
+  ...PROPS.map((a): Part => ['buttress', a, q.deep - THICK - ARCH.buttress.d / 2 - 0.05]),
+  ...[-1, 1].map((s): Part => ['winchhouse', s * WINCH[0], q.deep - WINCH[1]]),
+  ['powerhouse', 0, q.deep - HOUSE],
+];
+/** What stands on the bottom, however high the water is around it. */
+export const ROOTED: ReadonlySet<ArchKey> = new Set<ArchKey>(['damwall', 'buttress', 'powerhouse', 'steeple']);
+/** A level far below every floor: no water at all. */
+export const DRY = -30;
+
+/** The water around a dam. It changes at the side of the wall that the lake is on. */
+export function poolOf(q: Dam, low: number): Pool {
+  const [x, z] = spotOf(q, 0, q.deep + 1.6);
+  return { x, z, ux: -q.dz, uz: q.dx, half: RIM + 3, up: BASIN + 14, down: q.deep + 1.6 - HEAD + 4, high: WATER, low };
 }
 
 /** Metres from what belongs to the dam and has to be level: 0 inside. */
@@ -157,7 +185,7 @@ function measure(pts: Pts, shores: readonly Pts[], q: Dam): { deep: number; skew
 }
 
 /** Is a stop here in the way of the entrance? */
-export const blocks = (q: Dam | undefined, line: Line, side: number, s: number, half: number): boolean => q !== undefined && q.line === line && q.side === side && Math.abs(q.s - s) < half + WAY / 2 + 2;
+export const blocks = (q: Dam | undefined, line: Line, side: number, s: number, half: number): boolean => q !== undefined && q.line.id === line.id && q.side === side && Math.abs(q.s - s) < half + WAY / 2 + 2;
 
 /** The dam that the ground here belongs to: in the gorge, on the wall or in the basin behind it. */
 export function owner(list: readonly Dam[], x: number, z: number): Dam | null {
