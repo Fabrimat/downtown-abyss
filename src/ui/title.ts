@@ -171,12 +171,9 @@ function citySlip(h: Host, back: () => void): void {
 function form(h: Host, again: () => void): HTMLElement[] {
   const s = h.save.settings;
   const tile = (cls: string, sign: string, name: string, state: string, set: boolean, open: (h: Host, back: () => void) => void): HTMLElement => {
-    const small = el('small', '', state);
-    small.id = `tile-${cls}`;
-    const b = el('button', `tile ${cls}${set ? ' set' : ''}`, icon(sign), el('b', '', name), small);
+    // The space is for whoever hears it: the name and what is chosen are two things.
+    const b = el('button', `tile ${cls}${set ? ' set' : ''}`, icon(sign), el('b', '', name), ' ', el('small', '', state));
     b.type = 'button';
-    b.setAttribute('aria-label', name);
-    b.setAttribute('aria-describedby', small.id);
     b.setAttribute('aria-haspopup', 'dialog');
     b.addEventListener('click', () => open(h, () => {
       again();
@@ -243,12 +240,6 @@ function dossier(h: Host, which: Drawer, sign: string, note = '', share?: number
   const small = note ? el('small', '', note) : null;
   const b = el('button', which === 'settings' ? 'dossier settings' : 'dossier', icon(sign), el('b', '', t(`page.${which}`)), small, gauge?.el ?? null);
   b.type = 'button';
-  if (small) {
-    // The name of the button is the name of the page. How full it is comes after it.
-    small.id = `file-${which}`;
-    b.setAttribute('aria-label', t(`page.${which}`));
-    b.setAttribute('aria-describedby', small.id);
-  }
   b.addEventListener('click', () => h.drawer(which));
   return press(h, b);
 }

@@ -14,8 +14,10 @@ interface Hook {
   view: { project(x: number, y: number, z: number, out: { x: number; y: number }): boolean };
 }
 
-const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean }> = {
+const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean; huge?: boolean }> = {
   phone: { width: 390, height: 844, scale: 2 },
+  huge: { width: 390, height: 844, scale: 2, huge: true },
+  sidehuge: { width: 844, height: 390, scale: 2, huge: true },
   small: { width: 320, height: 568, scale: 2, big: true },
   side: { width: 844, height: 390, scale: 2 },
   sidebig: { width: 667, height: 375, scale: 2, big: true },
@@ -86,9 +88,10 @@ function trouble(small: boolean): string[] {
   if (go.bottom > innerHeight || go.top < 0) out.push('the way in is out of sight');
   for (const e of document.querySelectorAll('.title .mode, .title .left')) {
     const b = e.getBoundingClientRect();
-    if (b.bottom > go.top + 1) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
+    // Doubled text scrolls by under the button that stays.
+    if (b.bottom > go.top + 1 && !document.documentElement.classList.contains('huge-text')) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
   }
-  // On the smallest phone one has to scroll to the files.
+  // On the smallest phone and with doubled text one has to scroll to the files.
   if (!small) {
     for (const e of document.querySelectorAll('.title .dossier')) {
       const b = e.getBoundingClientRect();
@@ -277,15 +280,15 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
     for (const lang of pick('TONGUE', ['en', 'it'])) {
       test(`the title leaves the hole in sight, ${screen} ${scene} ${lang}`, async ({ browser }) => {
         // A large screen can take seconds for one picture when the processor draws it.
-        test.setTimeout(400_000);
-        const { width, height, scale = 1, big = false } = SCREENS[screen]!;
+        test.setTimeout(600_000);
+        const { width, height, scale = 1, big = false, huge = false } = SCREENS[screen]!;
         const { season, clock, world = SAVE.world } = SCENES[scene]!;
         const touch = width < 1000;
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
         const page = await context.newPage();
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, world, settings: { bigText: big, season } });
+        await page.addInitScript((save) => (localStorage['downtown-abyss'] ??= JSON.stringify(save)), { ...SAVE, world, settings: { bigText: big, ...(huge && { text: 2 }), season } });
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
         await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
         if (clock) await page.evaluate((at) => ((window as never as { abyss: Hook }).abyss.game.time = at), clock);
@@ -294,7 +297,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         await page.evaluate(async () => {
           for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
         });
-        const found = await page.evaluate(trouble, screen === 'small');
+        const found = await page.evaluate(trouble, screen === 'small' || huge);
         if (shots) await page.screenshot({ path: `shots/title-${screen}-${scene}-${lang}.png` });
         expect(found).toEqual([]);
         const slip = page.locator('.news');

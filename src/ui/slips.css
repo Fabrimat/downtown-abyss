@@ -60,6 +60,18 @@
   gap: var(--gap-2);
 }
 
+/* The last of an odd number takes the row to itself. */
+.doors > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.steps {
+  display: grid;
+  gap: var(--gap-2);
+  margin: 0;
+  padding-left: 1.4rem;
+}
+
 /* A new version is waiting: yellow, like all news. */
 .offer {
   display: grid;
@@ -87,6 +99,8 @@
   border-radius: var(--corner);
   background: var(--sheet);
   line-height: 1.25;
+  overflow-wrap: anywhere;
+  hyphens: auto;
 }
 
 .worn .sticker {
@@ -282,11 +296,11 @@
 
 .copy.evolved strong,
 .copy.evolved .rarity {
-  color: var(--yellow);
+  color: var(--spark);
 }
 
 .copy:focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
@@ -365,7 +379,11 @@
   }
 
   .doors {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  }
+
+  .doors > :last-child:nth-child(odd) {
+    grid-column: auto;
   }
 
   .report {

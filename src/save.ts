@@ -1,4 +1,6 @@
 /** Local save data. Anything unreadable falls back to sensible defaults, field by field. */
+import { USUAL_KEYS, parseKeys, type Keys } from './keys';
+import { parseLearned, veteran, type Learned } from './guide';
 import { LANGS, type Lang } from './lang/early';
 import { CATEGORIES, type Category } from './sim/archetypes';
 import { ZOOM } from './sim/lens';
@@ -17,7 +19,10 @@ export const CITIES = 4;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /** Goes up when the same city name starts to build a different city. */
-export const WORLD = 5;
+export const WORLD = 14;
+
+export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
 
 export interface Settings {
   sound: number;
@@ -28,11 +33,36 @@ export interface Settings {
   shake: boolean;
   /** Follow the system preference, or force it. */
   motion: 'auto' | 'reduced' | 'full';
+  /** The colours of the interface. The city has its own light. */
+  theme: 'auto' | 'light' | 'dark';
+  /** Stronger colours and outlines. */
+  contrast: 'auto' | 'usual' | 'more';
+  /** Which key does what, see keys.ts. */
+  keys: Keys;
+  /** A direction stays until it is changed, so that nothing has to be held. */
+  stays: boolean;
+  /** Way of the thumb for full speed. With less, a small movement is enough. */
+  reach: number;
+  /** The gulp button stands on the left. */
+  leftHand: boolean;
+  /** Of the whole run. 1 is the usual one. */
+  speed: number;
+  /** The same sound for both ears. */
+  mono: boolean;
+  /** What is heard is also shown, see ui/heard.ts. */
+  signs: boolean;
   marks: boolean;
   /** Ornaments on the rim for the mutations that are worn. */
   charms: boolean;
+  /** Fill the screen by itself when a run starts, where the browser can do that. */
+  fullscreen: boolean;
+  /** The better light and materials, see lustre.ts. Only for High and Ultra chosen by hand. */
+  rich: boolean;
+  /** Shows how long pictures take. */
+  meter: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
-  bigText: boolean;
+  /** Size of all texts, 1 is the usual one. */
+  text: TextSize;
   /** Distance of the camera, see ZOOM. */
   distance: number;
   /** Of the next run. The one in progress keeps its own. */
@@ -93,6 +123,8 @@ export interface Save {
   season: Season | '';
   /** Has the player seen the controls hint? */
   taught: boolean;
+  /** What the tutorial has explained so far, see guide.ts. */
+  learned: Learned;
   /** The last world the player has started a run in. */
   world: number;
   /** A random name for this device. It says nothing about who or where, see docs/saving.md. */
@@ -127,7 +159,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     divided: true,
     totals: noTotals(),
@@ -137,6 +169,7 @@ export function defaultSave(): Save {
     feats: noFeats(),
     season: '',
     taught: false,
+    learned: {},
     world: WORLD,
     device: '',
     settingsMark: { device: '', at: 0, n: 0 },
@@ -265,10 +298,23 @@ export function parseSave(raw: string | null): Save {
     haptics: bool(s['haptics'], d.settings.haptics),
     shake: bool(s['shake'], d.settings.shake),
     motion: oneOf(s['motion'], ['auto', 'reduced', 'full'], 'auto'),
+    theme: oneOf(s['theme'], ['auto', 'light', 'dark'], 'auto'),
+    contrast: oneOf(s['contrast'], ['auto', 'usual', 'more'], 'auto'),
+    keys: parseKeys(obj(s['keys'])),
+    stays: bool(s['stays'], d.settings.stays),
+    reach: num(s['reach'], d.settings.reach, 0.4, 1.6),
+    leftHand: bool(s['leftHand'], d.settings.leftHand),
+    speed: num(s['speed'], d.settings.speed, 0.5, 1),
+    mono: bool(s['mono'], d.settings.mono),
+    signs: bool(s['signs'], d.settings.signs),
     marks: bool(s['marks'], d.settings.marks),
     charms: bool(s['charms'], d.settings.charms),
+    fullscreen: bool(s['fullscreen'], d.settings.fullscreen),
+    rich: bool(s['rich'], d.settings.rich),
+    meter: bool(s['meter'], d.settings.meter),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
-    bigText: bool(s['bigText'], d.settings.bigText),
+    // Larger text used to be a switch.
+    text: TEXT_SIZES.find((n) => n === s['text']) ?? (s['bigText'] === true ? 1.25 : d.settings.text),
     distance: num(s['distance'], d.settings.distance, ZOOM.min, ZOOM.max),
     // Hunger used to be a switch.
     mode: isMode(s['mode']) ? s['mode'] : formerMode(s['hunger'] === false),
@@ -291,6 +337,8 @@ export function parseSave(raw: string | null): Save {
   );
   d.season = oneOf(data['season'], ['', ...SEASONS], '');
   d.taught = bool(data['taught'], false);
+  // Whoever has played before there was a tutorial does not need one.
+  d.learned = data['learned'] === undefined && (d.taught || d.totals.runs > 0) ? veteran() : parseLearned(data['learned']);
   // Somebody who never played has nothing to be told.
   d.world = d.taught || d.totals.runs > 0 ? num(data['world'], 1) : WORLD;
   d.device = text(data['device'], 40);

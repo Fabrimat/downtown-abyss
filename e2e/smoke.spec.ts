@@ -1,5 +1,6 @@
 /** The things that must work on a phone before anything ships. */
 import { expect, test as base, type Page } from '@playwright/test';
+import { en } from '../src/lang/en';
 import { card, choose, chosen, either, like, t } from './words';
 
 interface Hook {
@@ -587,13 +588,13 @@ test('nothing stands on the rim until somebody asks for it, whatever was saved b
 test('settings are kept', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
-  await page.getByText(t('settings.big')).tap();
+  await choose(page, t('settings.big'), '1.25');
   await choose(page, t('settings.quality'), 'low');
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(chosen(page, t('settings.quality'))).toHaveValue('low');
-  await expect(page.getByLabel(t('settings.big'))).toBeChecked();
+  await expect(chosen(page, t('settings.big'))).toHaveValue('1.25');
 });
 
 test('the camera moves at once while its distance is chosen, and stays there', async ({ page }) => {
@@ -780,6 +781,42 @@ for (const [name, size] of [
   });
 }
 
+test('the map names the restaurants of a food quarter, in the ink of its theme', async ({ page }) => {
+  // Every name that is written on the paper, with its colour.
+  await page.addInitScript(() => {
+    const written: [string, string][] = [];
+    Object.assign(window, { written });
+    const { fillText } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, most?: number) {
+      written.push([text, String(this.fillStyle)]);
+      if (most === undefined) fillText.call(this, text, x, y);
+      else fillText.call(this, text, x, y, most);
+    };
+  });
+  await start(page);
+  const at = await page.evaluate(() => {
+    interface Block { id: number }
+    interface Face { area: Map<number, string>; net: { blocks: Block[] } }
+    const { cutter } = (window as never as { abyss: { game: { world: { cutter: { plan: { around(...box: number[]): Face[] }; signs(b: Block, area: string): Iterable<{ x: number; z: number }> } } } } }).abyss.game.world;
+    for (const r of [600, 1500, 3000]) for (const f of cutter.plan.around(-r, -r, r, r)) for (const b of f.net.blocks) {
+      if (f.area.get(b.id) === 'food') for (const sign of cutter.signs(b, 'food')) return `${sign.x.toFixed(0)},${sign.z.toFixed(0)}`;
+    }
+    throw new Error('no food quarter');
+  });
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await start(page, `&at=${at}`);
+    await page.getByRole('button', { name: t('hud.map') }).tap();
+    await expect.poll(() => read(page, (a) => a.mode)).toBe('map');
+    for (let k = 0; k < 6; k++) await page.getByRole('button', { name: t('map.in') }).tap();
+    await expect.poll(() => read(page, (a) => a.chart.stats.scale)).toBeGreaterThan(48);
+    const names = Object.values(en.eateries).flatMap((s) => s.split(' | '));
+    const inks = (): Promise<string[]> => page.evaluate((all) => [...new Set((window as never as { written: [string, string][] }).written.filter(([n]) => all.includes(n)).map(([, c]) => c))], names);
+    await expect.poll(inks).toEqual([theme === 'dark' ? '#efe4cd' : '#261a3f']);
+    if (process.env['SHOTS']) await page.screenshot({ path: `shots/map-names-${theme}.png` });
+  }
+});
+
 test('the map with a keyboard, and keys that stay down', async ({ page }) => {
   await start(page);
   await page.keyboard.press('KeyM');
@@ -894,6 +931,8 @@ test('the map works for one hand while the other keeps steering', async ({ page 
 });
 
 test('the stamps of the Department explain themselves and stop the run', async ({ page }) => {
+  // In a first run the Department looks away for as long as the tutorial explains how to move and to eat.
+  await page.addInitScript(() => (localStorage['downtown-abyss'] ??= JSON.stringify({ version: 1, totals: { runs: 3 } })));
   await start(page);
   await page.evaluate(() => void ((window as never as { abyss: Hook }).abyss.game.attention = 2.5));
   const stamps = page.getByRole('button', { name: t('hud.attention', { state: t('casefile.watched'), n: 2 }) });
@@ -918,7 +957,7 @@ test('the stamps of the Department explain themselves and stop the run', async (
 
 test('without hunger Operation Cork says how far it is and what to do, and plugs whoever stays', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900');
-  await page.getByRole('combobox', { name: t('mode.label') }).selectOption('sated');
+  await page.getByText(t('mode.sated')).tap();
   await page.getByRole('button', { name: t('title.start') }).tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   /** Runs ahead of the picture until this many corks have hit. */

@@ -57,7 +57,7 @@ describe.each(SEEDS)('city %i', (seed) => {
       if (mode === 'watching') game.attention = 0;
       game.update(DT, plays ? auto.ix : 0, plays ? auto.iz : 0);
       if (game.choice) game.choose(game.choice[0]!);
-      for (const c of game.traffic.cars) stay(c, 'car', c.active && c.v < 0.05 && !c.hunter);
+      for (const c of game.traffic.cars) stay(c, 'car', c.active && c.v < 0.05 && !c.hunter && c.visit?.phase !== 'stay');
       for (const q of game.trains.list) {
         stay(q, 'train', q.active && Math.abs(q.v) < 0.05);
         for (const o of q.active ? q.cars : []) expect(o.state).toBe(State.Driven);

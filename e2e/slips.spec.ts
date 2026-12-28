@@ -1,10 +1,11 @@
 /**
  * The slips over a run: the choice of a mutation, the map, the pause and the report. What one does next is in
  * sight without scrolling, and nothing runs off the side. SHOTS=1 also takes pictures to
- * shots/slip-*.png, and SCREEN, TONGUE and SCENE=day,night pick some of them, as in title.spec.ts.
+ * shots/slip-*.png, and SCREEN, TONGUE and SCENE=day,night pick some of them, as in title.spec.ts. LETTERS=broad has wider letters.
  */
 import { expect, test } from '@playwright/test';
 import { WORLD } from '../src/save';
+import { BROAD } from './words';
 
 interface Hook {
   mode: string;
@@ -18,8 +19,10 @@ interface Hook {
   };
 }
 
-const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean }> = {
+const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean; huge?: boolean }> = {
   phone: { width: 390, height: 844, scale: 2 },
+  huge: { width: 390, height: 844, scale: 2, huge: true },
+  sidehuge: { width: 844, height: 390, scale: 2, huge: true },
   small: { width: 320, height: 568, scale: 2, big: true },
   side: { width: 844, height: 390, scale: 2 },
   sidebig: { width: 667, height: 375, scale: 2, big: true },
@@ -48,7 +51,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
   for (const lang of pick('TONGUE', ['en', 'it'])) {
     for (const scene of pick('SCENE', ['day'])) {
       test(`the slips fit, ${screen} ${scene} ${lang}`, async ({ browser }) => {
-        const { width, height, scale = 1, big = false } = SCREENS[screen]!;
+        const { width, height, scale = 1, big = false, huge = false } = SCREENS[screen]!;
         const touch = width < 1000;
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
         const page = await context.newPage();
@@ -59,9 +62,10 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
           world: WORLD,
           taught: true,
           records: [{ score: 482_310, time: 900, radius: 21, city: '', world: WORLD }],
-          settings: { bigText: big, city: 'Lower Subsidence-on-Sea' },
+          settings: { bigText: big, ...(huge && { text: 2 }), city: 'Lower Subsidence-on-Sea' },
         });
         await page.goto(`./?debug&nosw&fixed=low&seed=7&mass=900&lang=${lang}`);
+        if (process.env['LETTERS']) await page.addStyleTag({ content: BROAD });
         await page.locator('.title .primary').click({ timeout: 60_000 });
         await expect.poll(() => page.evaluate(() => (window as never as { abyss: Hook }).abyss.mode)).toBe('play');
         const found: string[] = [];

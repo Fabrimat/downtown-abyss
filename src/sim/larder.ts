@@ -113,7 +113,7 @@ export class Larder {
         if (!c) continue;
         area += CH * CH;
         for (const o of c.objs) {
-          if (o && o.need <= r && o.need > r * 0.05) food += feedOf(o.need, r, o.arch.worth) * (o.arch.cat === 'nature' ? green : 1);
+          if (o && !o.base && o.need <= r && o.need > r * 0.05) food += feedOf(o.need, r, o.arch.worth) * (o.arch.cat === 'nature' ? green : 1);
         }
       }
     }

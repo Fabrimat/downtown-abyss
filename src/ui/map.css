@@ -160,6 +160,7 @@
   inset: var(--top) var(--right) var(--bottom) var(--left);
   width: fit-content;
   height: fit-content;
+  max-width: calc(100% - var(--left) - var(--right));
   max-height: calc(100% - var(--top) - var(--bottom));
   margin: auto;
   padding: var(--gap-3) var(--gap-4);
@@ -180,6 +181,14 @@
 .map.keyed .map-title,
 .map.keyed .map-close {
   visibility: hidden;
+}
+
+.map-legend header > :first-child {
+  min-width: 0;
+}
+
+.map-legend header svg {
+  max-width: 100%;
 }
 
 .map-legend ul {
@@ -216,13 +225,13 @@
   height: 1.3rem;
 }
 
-/* These are the colours of the drawing, in map.ts. They stay as they are at night, like the map. */
+/* These are the colours of the drawing, in map.ts. They stay as they are at night, like the map, and have others in the dark theme. */
 .map-swatch.contours {
-  background: repeating-radial-gradient(circle at 50% 130%, transparent 0 0.3rem, rgb(110 72 40 / 0.75) 0.3rem 0.38rem) #b9b59a;
+  background: repeating-radial-gradient(circle at 50% 130%, transparent 0 0.3rem, rgb(110 72 40 / 0.75) 0.3rem 0.38rem) var(--map-hill);
 }
 
 .map-swatch.roads {
-  background: linear-gradient(transparent 20%, var(--chalk) 20% 50%, transparent 50% 70%, var(--chalk) 70% 84%, transparent 84%) #b4cfd8;
+  background: linear-gradient(transparent 20%, var(--map-road) 20% 50%, transparent 50% 70%, var(--map-road) 70% 84%, transparent 84%) var(--map-street);
 }
 
 .map-swatch.rails {
@@ -233,14 +242,14 @@
 
 .map-swatch.buses {
   background:
-    radial-gradient(circle at 25% 50%, var(--chalk) 0 0.13rem, #c8402f 0.14rem 0.24rem, transparent 0.25rem),
-    radial-gradient(circle at 75% 50%, var(--chalk) 0 0.13rem, #c8402f 0.14rem 0.24rem, transparent 0.25rem),
-    linear-gradient(transparent 42%, #c8402f 42% 58%, transparent 58%),
-    #b4cfd8;
+    radial-gradient(circle at 25% 50%, var(--map-stop) 0 0.13rem, var(--map-bus) 0.14rem 0.24rem, transparent 0.25rem),
+    radial-gradient(circle at 75% 50%, var(--map-stop) 0 0.13rem, var(--map-bus) 0.14rem 0.24rem, transparent 0.25rem),
+    linear-gradient(transparent 42%, var(--map-bus) 42% 58%, transparent 58%),
+    var(--map-bed);
 }
 
 .map-swatch.been {
-  background: repeating-linear-gradient(135deg, rgb(38 26 63 / 0.6) 0 1.5px, transparent 1.5px 7px) #cfe39a;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--wash) 60%, transparent) 0 1.5px, transparent 1.5px 7px) var(--map-lawn);
 }
 
 .map-swatch.station,
@@ -304,6 +313,13 @@
   }
 }
 
+/* The card is high with text up to twice as large, and must not push the buttons over the one that closes the map. */
+@media (orientation: portrait) {
+  :root.huge-text .map-tools {
+    grid-auto-flow: column;
+  }
+}
+
 @media (orientation: landscape) and (max-height: 560px) {
   .map-foot {
     flex-direction: row;
@@ -320,6 +336,11 @@
 
   :root.big-text .map-tools {
     grid-template-columns: auto auto;
+  }
+
+  /* Three long names beside each other would be wider than the screen, and the button that closes it would be off its edge. */
+  :root.big-text .map-legend ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

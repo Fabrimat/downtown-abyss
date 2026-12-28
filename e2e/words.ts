@@ -34,3 +34,8 @@ export async function card(page: Page, tile: 'cards' | 'season' | 'city', name: 
   await page.locator(`.paper .tile.${tile}`).click();
   await page.locator('.picker .stamp-card').filter({ has: page.locator('b').getByText(name, { exact: true }) }).click();
 }
+
+/** Every system has its own letters. These are wider and taller than most. */
+export const BROAD = `
+  @font-face { font-family: Broad; src: local('Liberation Sans'), local('DejaVu Sans'); size-adjust: 112%; ascent-override: 105%; descent-override: 32%; }
+  :root { --font: Broad, sans-serif; }`;

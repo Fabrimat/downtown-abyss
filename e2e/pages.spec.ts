@@ -3,13 +3,15 @@
  * at the edge of the screen. SHOTS=1 also takes pictures to shots/page-*.png, and SCREEN, TONGUE
  * and SCENE=day,night pick some of them, as in title.spec.ts.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { PERMITS } from '../src/permits';
+import { BROAD, t } from './words';
 import { WORLD } from '../src/save';
-import { t } from './words';
 
-const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean }> = {
+const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean; huge?: boolean }> = {
   phone: { width: 390, height: 844, scale: 2 },
+  huge: { width: 390, height: 844, scale: 2, huge: true },
+  sidehuge: { width: 844, height: 390, scale: 2, huge: true },
   small: { width: 320, height: 568, scale: 2, big: true },
   narrow: { width: 320, height: 568, scale: 2 },
   side: { width: 844, height: 390, scale: 2 },
@@ -37,10 +39,12 @@ const SAVE = {
 function trouble(): string[] {
   const out: string[] = [];
   const more = document.querySelector('.more')?.getBoundingClientRect();
-  if (more && (more.bottom > innerHeight + 1 || more.top < 0 || more.right > innerWidth + 1)) out.push('the slip is not in sight');
-  if (more && innerHeight > innerWidth && more.height > innerHeight * 0.45) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
+  // With doubled text on a phone on its side it begins below the tabs, and all of it is there once the cards go by.
+  const low = document.documentElement.classList.contains('huge-text') && innerWidth > innerHeight;
+  if (more && ((low ? more.height > innerHeight : more.bottom > innerHeight + 1) || more.top < 0 || more.right > innerWidth + 1)) out.push(`the slip is not in sight: ${Math.round(more.top)} to ${Math.round(more.bottom)}`);
+  if (more && innerHeight > innerWidth && more.height > innerHeight * (document.documentElement.classList.contains('huge-text') ? 0.5 : 0.45)) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
   const words = document.querySelector('.more > div')?.getBoundingClientRect();
-  if (more && words && (words.bottom > Math.min(more.bottom, innerHeight) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
+  if (more && words && (words.bottom > (low ? more.bottom : Math.min(more.bottom, innerHeight)) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
   for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice label, .records li, .facts > div, .more *, .count')) {
     const b = e.getBoundingClientRect();
     if (b.width === 0) continue;
@@ -52,20 +56,27 @@ function trouble(): string[] {
   return out;
 }
 
+const PAGES = ['permits', 'mutations', 'looks', 'records', 'settings'];
+/** Every picture at the size of a computer takes long without a graphics card, so its pages are shared out. */
+const partsOf = (screen: string): string[][] => (screen === 'pc' ? [PAGES.slice(0, 3), PAGES.slice(3)] : [PAGES]);
+/** Not scrollIntoViewIfNeeded: that waits for pictures every time. */
+const scrollTo = (row: Locator): Promise<void> => row.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+
 for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
   for (const lang of pick('TONGUE', screen === 'pc' ? ['it'] : ['en', 'it'])) {
-    for (const scene of pick('SCENE', ['day'])) {
-      test(`the pages fit, ${screen} ${scene} ${lang}`, async ({ browser }) => {
+    for (const [scene, part] of pick('SCENE', ['day']).flatMap((s) => partsOf(screen).map((p) => [s, p] as const))) {
+      test(`the pages fit, ${screen} ${scene} ${lang}${part === PAGES ? '' : `, ${part.join(' and ')}`}`, async ({ browser }) => {
         // Large pictures take long without a graphics card.
         test.setTimeout(400_000);
-        const { width, height, scale = 1, big = false } = SCREENS[screen]!;
+        const { width, height, scale = 1, big = false, huge = false } = SCREENS[screen]!;
         const touch = width < 1000;
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
         const page = await context.newPage();
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { bigText: big } });
+        await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { bigText: big, ...(huge && { text: 2 }) } });
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
+        if (process.env['LETTERS']) await page.addStyleTag({ content: BROAD });
         const files = page.locator('.title .dossier');
         await expect(files).toHaveCount(5, { timeout: 60_000 });
         if (scene === 'night') await page.evaluate(() => ((window as never as { abyss: { game: { time: number } } }).abyss.game.time = 135));
@@ -75,8 +86,8 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
           for (const line of await page.evaluate(trouble)) found.push(`${where}: ${line}`);
           if (shots && picture) await page.screenshot({ path: `shots/page-${screen}-${scene}-${lang}-${where}.png` });
         };
-        for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'settings'].entries()) {
-          await files.nth(k).click();
+        for (const where of part) {
+          await files.nth(PAGES.indexOf(where)).click();
           await expect(page.locator('.sheet')).toBeVisible();
           await look(where);
           for (const [n, tab] of (await page.getByRole('tab').all()).entries()) {
@@ -95,10 +106,10 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
             // Every choice is a row of buttons, and every one of them can be tapped.
             await expect(page.locator('.screen select')).toHaveCount(0);
             for (const [n, row] of (await page.locator('.form .choice').all()).entries()) {
-              await row.scrollIntoViewIfNeeded();
+              await scrollTo(row);
               await look(`${where}-choice-${n}`);
             }
-            await page.locator('.form .line').last().scrollIntoViewIfNeeded();
+            await scrollTo(page.locator('.form .line').last());
             await look(`${where}-end`);
           }
           await page.locator('header .back').click();

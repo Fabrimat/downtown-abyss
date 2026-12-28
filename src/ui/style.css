@@ -8,7 +8,7 @@
 }
 
 :root.big-text {
-  font-size: 19.5px;
+  font-size: 20px;
 }
 
 * {
@@ -26,9 +26,10 @@ body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #cfe6e4;
+  background: var(--ground);
   color: var(--ink);
   font-family: var(--font);
+  font-size: var(--text-m);
   line-height: 1.35;
   user-select: none;
   -webkit-user-select: none;
@@ -39,6 +40,8 @@ body {
 #app {
   position: fixed;
   inset: 0;
+  /* About as bright as the city. If a picture is ever missing, that is no flash. */
+  background: #7d7062;
 }
 
 canvas {
@@ -76,7 +79,7 @@ button {
 
 /* In two colours: one of them stands out on any ground. */
 :focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
@@ -153,7 +156,7 @@ button {
   gap: 0.3rem;
   justify-self: start;
   margin-top: 0.3rem;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--grow));
   font-weight: 700;
 }
 
@@ -310,7 +313,7 @@ button {
   /* Also has to be readable on snow and sand. */
   text-shadow: 1.5px 0 var(--ink), -1.5px 0 var(--ink), 0 1.5px var(--ink), 0 -1.5px var(--ink), 1px 1px var(--ink), -1px 1px var(--ink), 1px -1px var(--ink), -1px -1px var(--ink);
   font-weight: 800;
-  font-size: 0.95rem;
+  font-size: calc(0.95rem * var(--grow));
   opacity: 0;
   white-space: nowrap;
 }
@@ -353,7 +356,7 @@ button {
 }
 
 .pop.big {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   color: var(--yellow);
 }
 
@@ -389,6 +392,72 @@ button {
   border: solid var(--ink);
   border-width: 0.28rem 0.28rem 0 0;
   transform: rotate(45deg);
+}
+
+/* What is heard and not seen: a sign on the side it comes from, with a point that shows the way. */
+.heard > div:not(.hole-ring) {
+  position: absolute;
+  left: -1.2rem;
+  top: -1.2rem;
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 3px solid var(--ink);
+  border-radius: 50%;
+  background: var(--chalk);
+  color: var(--ink);
+  transition: none;
+}
+
+.heard > div[hidden] {
+  display: none;
+}
+
+.heard .icon svg {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.heard i {
+  position: absolute;
+  inset: 0;
+  transform: rotate(var(--turn));
+}
+
+.heard i::after {
+  content: '';
+  position: absolute;
+  top: calc(50% - 0.5rem);
+  left: calc(100% + 1px);
+  border: 0.5rem solid transparent;
+  border-left-color: var(--ink);
+  border-right-width: 0;
+}
+
+/* In the picture it stands over the thing itself, and its point shows down. */
+.heard > div.here:not(.hole-ring) {
+  --turn: 90deg !important;
+  background: var(--hazard);
+}
+
+.hole-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 4px solid var(--chalk);
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px var(--ink), inset 0 0 0 2px var(--ink);
+  transition: none;
+}
+
+.hole-ring[hidden] {
+  display: none;
+}
+
+.heard .close {
+  background: var(--yellow);
+  box-shadow: 0 0 0 3px var(--yellow), 0 0 0 5px var(--ink);
 }
 
 .stick {
@@ -450,7 +519,7 @@ button {
   padding: 0.6rem 1.2rem;
   background: var(--ink);
   color: var(--ledger);
-  font-size: 1.25rem;
+  font-size: calc(1.25rem * var(--grow));
   font-weight: 800;
   border-radius: 0.35rem;
 }
@@ -477,7 +546,7 @@ button {
 }
 
 .aside {
-  font-size: 0.9rem;
+  font-size: calc(0.9rem * var(--grow));
   font-weight: 600;
 }
 
@@ -493,7 +562,7 @@ button {
   background: var(--chalk);
   color: inherit;
   font: inherit;
-  font-size: 1rem;
+  font-size: var(--text-m);
   user-select: text;
   -webkit-user-select: text;
   word-break: break-all;
@@ -526,7 +595,7 @@ button {
 }
 
 .line small {
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--grow));
 }
 
 /* A line that fills up, with a stamp for a handle. */
@@ -560,7 +629,7 @@ input[type='range']::-webkit-slider-thumb {
   height: 2rem;
   /* The middle of the line, inside its frame. */
   margin-top: calc(-0.625rem - 2px);
-  border: 3px solid var(--ink);
+  border: 3px solid var(--ring);
   border-radius: 3px;
   background: var(--yellow);
 }
@@ -569,7 +638,7 @@ input[type='range']::-moz-range-thumb {
   box-sizing: border-box;
   width: 1.4rem;
   height: 2rem;
-  border: 3px solid var(--ink);
+  border: 3px solid var(--ring);
   border-radius: 3px;
   background: var(--yellow);
 }
@@ -604,7 +673,7 @@ input[type='text'] {
   width: 11rem;
   padding: 0 0.7rem;
   /* At least 16px, or iOS zooms in on focus. */
-  font-size: max(16px, 1rem);
+  font-size: max(16px, var(--text-m));
   background: var(--chalk);
   border: 2px solid var(--ink);
   border-radius: 0.3rem;
@@ -665,7 +734,7 @@ textarea::placeholder {
 }
 
 .switch:checked::after {
-  background: var(--yellow);
+  background: var(--spark);
   transform: translateX(1.45rem);
 }
 
@@ -673,15 +742,16 @@ textarea::placeholder {
   display: flex;
   flex-wrap: wrap;
   gap: 0 0.7rem;
-  font-size: 0.85rem;
+  font-size: calc(0.85rem * var(--grow));
   font-weight: 700;
 }
 
 .rarity {
   display: inline-flex;
   align-items: center;
-  gap: 0.3rem;
-  font-size: 0.85rem;
+  flex-wrap: wrap;
+  gap: 0 0.3rem;
+  font-size: calc(0.85rem * var(--grow));
   font-weight: 700;
 }
 
@@ -745,7 +815,7 @@ textarea::placeholder {
 }
 
 .sticker.unknown {
-  background: rgb(38 26 63 / 0.22);
+  background: color-mix(in srgb, var(--wash) 22%, transparent);
   color: var(--ink);
 }
 
@@ -871,7 +941,7 @@ textarea::placeholder {
   display: grid;
   overflow-y: auto;
   padding: var(--top) var(--right) var(--bottom) var(--left);
-  background: #cfe6e4;
+  background: var(--ground);
 }
 
 .gone-sheet {
@@ -887,7 +957,7 @@ textarea::placeholder {
 }
 
 .gone-sheet h1 {
-  font-size: 1.5rem;
+  font-size: var(--text-xl);
   line-height: 1.15;
 }
 
@@ -911,7 +981,7 @@ textarea::placeholder {
 .gone code {
   user-select: text;
   -webkit-user-select: text;
-  font-size: 1.05rem;
+  font-size: calc(1.05rem * var(--grow));
 }
 
 .gone summary {

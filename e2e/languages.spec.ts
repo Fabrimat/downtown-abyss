@@ -71,7 +71,7 @@ function trouble(width: number): string[] {
       if (s.display === 'inline') continue;
       const b = a.getBoundingClientRect();
       const paper = s.backgroundColor !== 'rgba(0, 0, 0, 0)' || a.tagName === 'BUTTON';
-      if ((paper || s.overflowX !== 'visible') && (r.left < b.left - 1 || r.right > b.right + 1)) out.add(`too wide for ${name(a)}: ${text}`);
+      if ((paper || s.overflowX !== 'visible') && (r.left < b.left - 1 || r.right > b.right + 1)) out.add(`too wide for ${name(a)}, ${Math.round(r.width)} in ${Math.round(b.width)}: ${text}`);
       // Whatever is further down a page that scrolls is not lost. Above its top nobody gets to.
       if (s.overflowY === 'auto' || s.overflowY === 'scroll') {
         if (r.top - b.top + a.scrollTop < -5) out.add(`out of reach in ${name(a)}: ${text}`);
@@ -169,8 +169,11 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       }
       await links.nth(4).tap();
       await look('settings');
-      // All progress: the only small button of a line that stands before the ones about playing offline.
-      await page.locator('.form .line > button.link').first().tap();
+      await page.locator('.form .line:not(.whole) > button.link[aria-label]').first().tap();
+      await look('keys');
+      await back.tap();
+      await page.locator('.form .to-progress > button').tap();
+      await expect(page.locator('.links.start')).not.toHaveCount(0);
       await look('progress');
       await page.locator('.links.start .link').last().tap();
       await look('question');

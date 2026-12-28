@@ -31,6 +31,7 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 - **The world never ends** and never repeats. Every city lies differently between rivers, lakes, the sea, hills and mountains, with twelve kinds of districts and countryside, rush hours, street parties and one gravy train. Everybody goes home at night, and you get hungrier.
 - **Open the map** to see where the parks, the harbour and the towers are, and which of them suit your size. Tap a place to set a course, and an arrow shows the way until you get there. The run waits while you look.
 - **The city has a life of its own.** Cars stop for people on the crossings, most of the time. Buses follow their lines from stop to stop, and trains pull in at their stations, from a halt with two platforms to a terminus with a hall; both open their doors and leave with whoever was waiting. Commuter trains, expresses, goods trains and the odd steam engine share the lines, keep to their signals and take the switches. Swallow a traffic light and that road has to manage without it, which does not always end well. Freight trains rumble through with crates and containers you can knock off and eat one by one, long before a wagon fits.
+- **There is something on every corner.** Forty-two kinds of shops, restaurants and services with their own signs, windows and awnings, tables and crates on the pavement, streets that are known for one thing, and lights that go out one after the other when it gets dark.
 - **So has the water.** Fishing boats, ferries and cargo ships at sea, barges on the rivers, pedal boats on the lakes. They would rather not meet you.
 
 | | Touch | Keyboard and mouse |
@@ -42,8 +43,11 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 | Deal again | Button | R |
 | Case file | The stamps | C |
 | Pause | Button | Esc or P |
+| Full screen | Button in the pause menu, where the browser has it | F |
 
 Give a city a name in the settings to play the same streets again, or to share them with a friend.
+
+Text size, contrast, keys, game speed and more are in the settings under *Accessibility*. All menus work with a keyboard and have names for a screen reader, but a run cannot be played without seeing: [what there is and what is missing](docs/accessibility.md).
 
 ## Install it and play offline
 
@@ -76,7 +80,7 @@ Installing the game to the home screen and playing offline need HTTPS (or `local
 
 `npm run build` writes a static site to `dist/`. All paths are relative, so it can be uploaded to any static host and any folder. There is no server part and no caching header is required: open games find new versions by themselves. If you can set headers, let the host serve `index.html`, `sw.js` and `version.json` with `no-cache`; the files in `assets/` have hashed names and can be cached forever.
 
-Every push to `main` that passes all checks is published to GitHub Pages by [this workflow](.github/workflows/pages.yml).
+Every push to `main` that passes all checks is published to GitHub Pages by [this workflow](.github/workflows/pages.yml). A newer push replaces one that is still being checked. The browser tests are left out if exactly the same files have passed them in a pull request within the last seven days, which needs a pull request that was up to date with `main`.
 
 ## Development
 
@@ -94,6 +98,7 @@ The browser tests need a build first, and `npx playwright install chromium` once
 - [docs/tuning.md](docs/tuning.md): the numbers behind the game
 - [docs/modes.md](docs/modes.md): the game modes, and how to add one
 - [docs/tools.md](docs/tools.md): changing them while playing, with `?dev`
+- [docs/accessibility.md](docs/accessibility.md): aids for seeing, hearing and moving, and what does not work yet
 - [docs/languages.md](docs/languages.md): texts, and how to add a language
 - [docs/roadmap.md](docs/roadmap.md): what comes next
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to help
