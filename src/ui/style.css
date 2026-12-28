@@ -39,6 +39,8 @@ body {
 #app {
   position: fixed;
   inset: 0;
+  /* About as bright as the city. If a picture is ever missing, that is no flash. */
+  background: #7d7062;
 }
 
 canvas {
