@@ -169,7 +169,7 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
       }
       await links.nth(4).tap();
       await look('settings');
-      await page.locator('.form .line > button.link[aria-label]').first().tap();
+      await page.locator('.form .line:not(.whole) > button.link[aria-label]').first().tap();
       await look('keys');
       await back.tap();
       await page.locator('.form .to-progress > button').tap();

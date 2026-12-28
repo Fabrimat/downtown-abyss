@@ -42,6 +42,7 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 | Deal again | Button | R |
 | Case file | The stamps | C |
 | Pause | Button | Esc or P |
+| Full screen | Button in the pause menu, where the browser has it | F |
 
 Give a city a name in the settings to play the same streets again, or to share them with a friend.
 

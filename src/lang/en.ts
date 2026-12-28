@@ -322,6 +322,24 @@ export const en = {
     level_top: 'highest level',
   },
 
+  full: {
+    name: 'Full screen',
+    on: 'On',
+    off: 'Off',
+    enter: 'Fill the screen',
+    leave: 'Leave',
+    note: 'Without the bars of the browser',
+    runs: 'Full screen for every run',
+    runs_note: 'As soon as a run starts',
+    how: 'Show how',
+    home_title: 'No bars',
+    home_1: 'Tap Share in the browser.',
+    home_2: 'Choose Add to Home Screen.',
+    home_3: 'Open the game from there: it fills the screen.',
+    home_note: 'It starts empty there. Take your progress along with Settings, Progress, Copy as text.',
+    home_done: 'Back',
+  },
+
   casefile: {
     none: 'Nobody is looking for you yet.',
     open: 'Every bite is evidence. Big ones count most. Lying low, and the night, help them forget.',

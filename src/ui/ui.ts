@@ -3,6 +3,7 @@ import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
+import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
 import { MODES, type ModeId } from '../modes';
 import type { Save, Settings } from '../save';
@@ -21,6 +22,7 @@ import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
 import { Signs } from './heard';
 import { lettering } from './lettering';
+import { fullDoor, fullLine, homeSlip } from './full';
 import type { Goal } from './map';
 import { Figures, bar, choice as pickOne, fill, signButton } from './parts';
 import { DOOR, known, tools, turn } from '../tools';
@@ -67,6 +69,8 @@ export interface Actions {
   /** Another language was chosen. False if it could not be loaded. */
   language(): Promise<boolean>;
   offline(): OfflineInfo;
+  /** The whole screen, where the browser can do that. */
+  readonly full: Fullscreen;
   /** Asks the browser to install the game. */
   install(): void;
   /** How far out the camera may stand on this device, see ZOOM. */
@@ -1126,6 +1130,9 @@ export class Ui {
     part(t('settings.part_picture'), ICON.look);
     choice(t('settings.theme'), s.theme, (['auto', 'light', 'dark'] as const).map((v) => [v, t(`settings.theme_${v}`)]), (v) => (s.theme = v), t('settings.theme_note'));
     const refit = this.distance(line, commit);
+    const { full } = this.actions;
+    if (full.way !== 'none') form.append(fullLine(full, () => this.actions.click(), () => this.howToHome(() => this.settings(back))));
+    if (full.way === 'button') toggle(t('full.runs'), 'fullscreen', t('full.runs_note'));
     toggle(t('settings.marks'), 'marks', t('settings.marks_note'));
     toggle(t('settings.charms'), 'charms', t('settings.charms_note'));
     choice(t('settings.quality'), s.quality, (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((v) => [v, t(`settings.quality_${v}`)]), (v) => {
@@ -1294,9 +1301,16 @@ export class Ui {
           actions.click();
           actions.cards(on);
         },
+        full: fullDoor(actions.full, () => actions.click(), () => this.howToHome(again)),
         update: actions.updateReady() ? this.tap(() => actions.update()) : null,
       }),
     );
+  }
+
+  /** How to get rid of the bars where a page cannot. */
+  private howToHome(back: () => void): void {
+    this.page = () => this.howToHome(back);
+    this.open('dialog', back, homeSlip(this.tap(back)));
   }
 
   /** The case file: how far the Department is, and what helps against it. */

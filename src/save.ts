@@ -53,6 +53,8 @@ export interface Settings {
   marks: boolean;
   /** Ornaments on the rim for the mutations that are worn. */
   charms: boolean;
+  /** Fill the screen by itself when a run starts, where the browser can do that. */
+  fullscreen: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
   /** Size of all texts, 1 is the usual one. */
   text: TextSize;
@@ -150,7 +152,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     divided: true,
     totals: noTotals(),
@@ -299,6 +301,7 @@ export function parseSave(raw: string | null): Save {
     signs: bool(s['signs'], d.settings.signs),
     marks: bool(s['marks'], d.settings.marks),
     charms: bool(s['charms'], d.settings.charms),
+    fullscreen: bool(s['fullscreen'], d.settings.fullscreen),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
     // Larger text used to be a switch.
     text: TEXT_SIZES.find((n) => n === s['text']) ?? (s['bigText'] === true ? 1.25 : d.settings.text),

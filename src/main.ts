@@ -19,6 +19,7 @@ import { Pad } from './pad';
 import { EARLY, number, onLanguage, pretend, speak, spoken, t, wanted } from './lang';
 import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
+import { Fullscreen } from './fullscreen';
 import { Installer, persist } from './offline';
 import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
@@ -135,6 +136,7 @@ async function boot(): Promise<void> {
   let stamped: Grant[] = [];
   const autoplay = params.has('auto');
   const input = new Input(canvas);
+  const full = new Fullscreen();
   const want = { x: 0, z: 0 };
   const pad = new Pad(() => save.settings.keys, () => input.onGulp(), () => save.settings.stays);
   /** Next step of the first run lessons. */
@@ -567,6 +569,8 @@ async function boot(): Promise<void> {
   const start = (from: Kept | null = null): void => {
     if (lost || !upToDate()) return;
     if (updater.ready) return void updater.apply();
+    // First of all, while the browser still remembers the tap.
+    if (save.settings.fullscreen) full.set(true);
     save.world = WORLD;
     sound.unlock();
     if (from) {
@@ -736,6 +740,11 @@ async function boot(): Promise<void> {
   });
   document.addEventListener('focusout', () => setTimeout(() => updater.settle()));
   const installer = new Installer();
+  // Leaving it takes a gesture or a key that somebody may have pressed by accident: nothing goes on behind it.
+  full.onLeft = () => {
+    if (mode === 'map') closeMap();
+    if (!game.choice) pause();
+  };
   updater.copy.changed = installer.changed = () => ui.offlineChanged();
 
   /** The cards have been answered: the next ones, or on with the run. */
@@ -826,6 +835,7 @@ async function boot(): Promise<void> {
       updateReady: () => updater.ready,
       language: () => speak(wanted(save.settings.lang)),
       offline: () => ({ now: updater.copy.now, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
+      full,
       install: () => void installer.ask(),
       farthest: () => level().zoom,
       click: () => {
@@ -945,6 +955,7 @@ async function boot(): Promise<void> {
     } else if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     else if (act === 'map') openMap();
     else if (act === 'case') openCase();
+    else if (e.code === 'KeyF' && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && !(e.target instanceof HTMLTextAreaElement)) full.set(!full.on);
     else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
   });
   // Nobody plays in a window that is not in front.
