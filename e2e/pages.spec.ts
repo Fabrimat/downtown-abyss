@@ -3,7 +3,7 @@
  * at the edge of the screen. SHOTS=1 also takes pictures to shots/page-*.png, and SCREEN, TONGUE
  * and SCENE=day,night pick some of them, as in title.spec.ts.
  */
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { PERMITS } from '../src/permits';
 import { BROAD, t } from './words';
 import { WORLD } from '../src/save';
@@ -56,10 +56,16 @@ function trouble(): string[] {
   return out;
 }
 
+const PAGES = ['permits', 'mutations', 'looks', 'records', 'finds', 'settings'];
+/** Every picture at the size of a computer takes long without a graphics card, so its pages are shared out. */
+const partsOf = (screen: string): string[][] => (screen === 'pc' ? [PAGES.slice(0, 3), PAGES.slice(3)] : [PAGES]);
+/** Not scrollIntoViewIfNeeded: that waits for pictures every time. */
+const scrollTo = (row: Locator): Promise<void> => row.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+
 for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
   for (const lang of pick('TONGUE', screen === 'pc' ? ['it'] : ['en', 'it'])) {
-    for (const scene of pick('SCENE', ['day'])) {
-      test(`the pages fit, ${screen} ${scene} ${lang}`, async ({ browser }) => {
+    for (const [scene, part] of pick('SCENE', ['day']).flatMap((s) => partsOf(screen).map((p) => [s, p] as const))) {
+      test(`the pages fit, ${screen} ${scene} ${lang}${part === PAGES ? '' : `, ${part.join(' and ')}`}`, async ({ browser }) => {
         // Large pictures take long without a graphics card.
         test.setTimeout(400_000);
         const { width, height, scale = 1, big = false, huge = false } = SCREENS[screen]!;
@@ -80,8 +86,8 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
           for (const line of await page.evaluate(trouble)) found.push(`${where}: ${line}`);
           if (shots && picture) await page.screenshot({ path: `shots/page-${screen}-${scene}-${lang}-${where}.png` });
         };
-        for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'finds', 'settings'].entries()) {
-          await files.nth(k).click();
+        for (const where of part) {
+          await files.nth(PAGES.indexOf(where)).click();
           await expect(page.locator('.sheet')).toBeVisible();
           await look(where);
           for (const [n, tab] of (await page.getByRole('tab').all()).entries()) {
@@ -100,10 +106,10 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
             // Every choice is a row of buttons, and every one of them can be tapped.
             await expect(page.locator('.screen select')).toHaveCount(0);
             for (const [n, row] of (await page.locator('.form .choice').all()).entries()) {
-              await row.scrollIntoViewIfNeeded();
+              await scrollTo(row);
               await look(`${where}-choice-${n}`);
             }
-            await page.locator('.form .line').last().scrollIntoViewIfNeeded();
+            await scrollTo(page.locator('.form .line').last());
             await look(`${where}-end`);
           }
           await page.locator('header .back').click();

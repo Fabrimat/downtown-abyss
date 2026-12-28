@@ -342,7 +342,7 @@ export class CityMap {
 
   open(game: Game, goal: Goal | null, calm: boolean, keyboard: boolean): void {
     this.game = game;
-    this.survey = new Survey(game.seed);
+    this.survey = new Survey(game.seed, game.plan.christmas);
     this.surveyed = false;
     this.goal = goal;
     const dark = document.documentElement.classList.contains('dark');
@@ -656,7 +656,7 @@ export class CityMap {
     const rows = el('ul');
     const row = (mark: Node, text: string): void => rows.append(el('li', '', mark, text));
     for (const d of AREAS) {
-      if (this.secret(d)) continue;
+      if (this.secret(d) || (d === 'yule' && !this.game?.plan.christmas)) continue;
       const s = el('span', 'map-swatch', sign(DISTRICT_PATH[d]));
       s.style.background = this.tint[d];
       row(s, t(`area.${d}`));

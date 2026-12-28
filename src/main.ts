@@ -24,7 +24,7 @@ import { Installer, persist } from './offline';
 import type { Meter } from './meter';
 import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
-import { EXTRAS, Pace, type Extras } from './render/extras';
+import { Pace, SPLENDOUR, type Extras } from './render/extras';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
@@ -37,6 +37,7 @@ import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
+import { christmasOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
@@ -133,15 +134,19 @@ async function boot(): Promise<void> {
   const asked = debug ? params.get('light') : null;
   /** Only for levels chosen by hand: nobody has measured yet what it costs, so Automatic leaves it alone. */
   const rich = (): boolean => (asked === null ? save.settings.rich && (save.settings.quality === 'high' || save.settings.quality === 'ultra') : asked === '1');
-  /** The settings have no controls for these yet. Tests leave some out with `without=glow,rain`, or set a limit with `pictures=30`. */
+  /** From the settings. Tests leave some out with `without=glow,rain`, or set a limit with `pictures=30`. */
   const less = debug ? (params.get('without')?.split(',') ?? []) : [];
-  const extras: Extras = {
-    corners: EXTRAS.corners && !less.includes('corners'),
-    glow: EXTRAS.glow && !less.includes('glow'),
-    mirror: EXTRAS.mirror && !less.includes('mirror'),
-    rain: EXTRAS.rain && !less.includes('rain'),
-    pictures: Math.max(0, (debug && Number(params.get('pictures'))) || EXTRAS.pictures),
+  const single = (): Extras => {
+    const s = save.settings;
+    return {
+      corners: s.corners && !less.includes('corners'),
+      glow: s.glow && !less.includes('glow'),
+      mirror: s.mirror && !less.includes('mirror'),
+      rain: s.rain && !less.includes('rain'),
+      pictures: Math.max(0, (debug && Number(params.get('pictures'))) || s.pictures),
+    };
   };
+  let extras = single();
   const pace = new Pace();
   /** This device could not carry it. */
   let refused = false;
@@ -630,19 +635,27 @@ async function boot(): Promise<void> {
     return asked ?? (season === 'next' ? nextSeason(save.season) : season);
   };
 
+  /** Is it Christmas for a run that begins now? By the date of the device, or by the one asked for with `date`. */
+  const christmas = (): boolean => {
+    const now = new Date();
+    return christmasOn(...((debug && monthAndDay(params.get('date') ?? '')) || ([now.getMonth() + 1, now.getDate()] as const)));
+  };
+
   /** The season that the city began with. */
   let shown: Season = 'spring';
 
-  /** Plans of the cities where the next run may begin, by their seeds. */
-  const plans = new Map<number, Plan>();
+  /** Plans of the cities where the next run may begin. A run that was left may be of another day than the next one in the same city. */
+  const plans = new Map<string, Plan>();
+  const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
   const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
-    const plan = plans.get(opts.seed);
-    plans.delete(opts.seed);
-    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
+    const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
+    const plan = plans.get(key);
+    plans.delete(key);
+    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.birds.still = game.animals.still = view.reducedMotion;
     game.lens.wish = distance();
@@ -679,16 +692,16 @@ async function boot(): Promise<void> {
     // The numbers that shape a city can still be changed with these, up to its start.
     if (tools) return true;
     const end = clock() + budget;
-    const ready = (seed: number, x = 0, z = 0): boolean => {
-      let plan = plans.get(seed);
+    const ready = (seed: number, festive: boolean, x = 0, z = 0): boolean => {
+      let plan = plans.get(planOf(seed, festive));
       if (!plan) {
         // Somebody is trying out names of cities.
         if (plans.size > 3) plans.clear();
-        plans.set(seed, (plan = new Plan(seed)));
+        plans.set(planOf(seed, festive), (plan = new Plan(seed, festive)));
       }
       return plan.prepare(x, z, PLANNED, end - clock(), clock);
     };
-    return (!left || ready(left.run.seed, left.run.x, left.run.z)) && ready(nextSeed());
+    return (!left || ready(left.run.seed, left.run.christmas, left.run.x, left.run.z)) && ready(nextSeed(), christmas());
   };
 
   /** The play view has been drawn once. */
@@ -1099,8 +1112,11 @@ async function boot(): Promise<void> {
   const applySettings = (): void => {
     const s = save.settings;
     void measure(s.meter);
-    // Another level brings other programs, so it is on trial again.
-    if (rich() && (view.glow !== 'on' || view.quality !== level())) {
+    const mirrors = (): boolean => extras.mirror && level().light > 0 && SPLENDOUR[level().light as 1 | 2].mirror;
+    const mirror = mirrors();
+    extras = single();
+    // Another level brings other programs, and so does the mirror, so it is on trial again.
+    if (rich() && (view.glow !== 'on' || view.quality !== level() || mirrors() !== mirror)) {
       log.trial = true;
       proven = 0;
     }

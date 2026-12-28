@@ -1,7 +1,7 @@
 /**
  * Villages with a character of their own: one behind old walls, one below the mountains, and one
- * where it is always Christmas. A whole village is of one kind, also where four faces meet in it.
- * Pure: always the same for the same plan.
+ * that keeps Christmas, as long as it lasts. A whole village is of one kind, also where four faces
+ * meet in it. Pure: always the same for the same plan.
  */
 import { hash01 } from '../../core/rng';
 import type { ArchKey } from '../archetypes';
@@ -23,7 +23,8 @@ const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
 const PINES = [0x3e7a5a, 0x4a8a5e, 0x356b57] as const;
 const PETALS = [0xf2b8c6, 0xf4d35e, 0xffffff] as const;
 const COBBLE = 0xcbb692;
-const SNOW = 0xeef3f6;
+/** Where everybody walks, the snow is gone and the stone is wet. */
+const TRODDEN = 0xa39884;
 const WHITE = 0xffffff;
 
 /** Shares of the villages that are walled, and that keep Christmas. Near a mountain most are alpine. */
@@ -40,14 +41,15 @@ function kindOf(macro: Macro, a: number, b: number): Village | null {
   return roll < YULE + WALLED ? 'walled' : null;
 }
 
-/** Gives the blocks of the villages in a face their kind. */
-export function dressUp(macro: Macro, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): void {
+/** Gives the blocks of the villages in a face their kind. Outside of Christmas its village is one like all the others, with a square in the same places. */
+export function dressUp(macro: Macro, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>, christmas: boolean): void {
   for (const b of blocks) {
     // At the water they stay as they are: the shore has its own plans there. So does a market square.
     if (area.get(b.id) !== 'village' || taken.has(b) || b.use || b.ring.some((s) => s.line.kind === 'shore')) continue;
     const [x, z] = centroid(b.pts);
     const kind = kindOf(macro, ...macro.nearest(x, z));
-    if (kind) area.set(b.id, kind);
+    if (kind === 'yule') b.festive = true;
+    if (kind && (kind !== 'yule' || christmas)) area.set(b.id, kind);
   }
 }
 
@@ -67,6 +69,7 @@ export function square(l: Lot): void {
   if (l.area === 'walled') castle(l);
   else if (l.area === 'alpine') green(l);
   else if (l.area === 'yule') market(l);
+  else if (l.block.festive) plaza(l);
 }
 
 /** Whatever stands between the houses. */
@@ -150,14 +153,52 @@ function green(l: Lot): void {
   p.close();
 }
 
-/** The tree, lit all year, and everybody who lives from it. */
-function market(l: Lot): void {
-  const p = middle(l, 0.6, 34, 32, 0.8);
+/** The square of the village that keeps Christmas. It is in the same place all year. */
+const fairground = (l: Lot): Plot | null => middle(l, 0.6, 34, 32, 0.8);
+
+/** A fountain, two stalls and somewhere to sit: the square in the rest of the year. */
+function plaza(l: Lot): void {
+  const p = fairground(l);
   if (!p) return;
   const { rng } = l;
   const { wide, deep } = p;
-  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.paving, SNOW, 0);
-  p.pad(-2, 2, -p.verge, 6, SURFACE.paving, 0xd98f8a);
+  const mid = deep / 2 + 2;
+  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.cobble, COBBLE, 0);
+  p.pad(-2, 2, -p.verge, 1, SURFACE.cobble, COBBLE);
+  p.put('fountain', 0, mid, 0, -1);
+  for (const s of [-1, 1]) {
+    p.put('marketstall', s * (wide / 2 - 3), deep / 2 - 3, -s, 0, s < 0 ? 0xd9574a : 0x3f8f86);
+    p.put('bench', s * 5.4, mid, -s, 0);
+    p.put('flowers', s * 5, 2, 0, -1, rng.pick(PETALS));
+    p.put('tree', s * (wide / 2 - 2.4), 3, 0, -1, rng.pick(LEAVES), 0.95);
+    p.put('bigtree', s * (wide / 2 - 3.6), deep - 4, 0, -1, rng.pick(LEAVES), 0.8);
+    p.put('table', s * 4, deep - 3.4, 0, -1, s < 0 ? 0xd9574a : 0xf0b63c);
+    p.someone(s * (wide / 2 - 5.4), deep / 2 - 3, s, 0, rng.pick(CLOTHES), { act: Act.Use, day: true });
+    p.someone(s * 4, mid - 3, -s, 0.7, rng.pick(CLOTHES), { act: Act.Point, day: true });
+  }
+  p.close();
+}
+
+/** The tree, and everybody who lives from it. All the ground lies under snow, but for the ways that are trodden. */
+function market(l: Lot): void {
+  const p = fairground(l);
+  if (!p) return;
+  const { rng } = l;
+  const { wide, deep } = p;
+  const mid = deep / 2 + 2;
+  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.snowyCobble, COBBLE, 0);
+  // In from the street, once around the tree, and from there to the stands and the sleigh.
+  const way = (a0: number, a1: number, b0: number, b1: number): void => p.pad(a0, a1, b0, b1, SURFACE.snowyTrail, TRODDEN);
+  way(-1.6, 1.6, -p.verge, mid - 5);
+  p.round(0, mid, 7, SURFACE.snowyTrail, TRODDEN);
+  for (const s of [-1, 1]) way(Math.min(s * 4, s * (wide / 2 - 4.8)), Math.max(s * 4, s * (wide / 2 - 4.8)), deep / 2 - 4.2, deep / 2 - 1.9);
+  way(-1, 1, mid + 5, deep - 4.4);
+  // Somebody has cleared them, and what they cleared lies at the edge.
+  for (const s of [-1, 1] as const) {
+    p.heap([s * 1.6, 0.4, s * 1.6, deep / 2 - 5.4], s);
+    p.heap([s * 1.8, 0.7, s * (wide / 2 - 0.7), 0.7, s * (wide / 2 - 0.7), deep - 0.7, 0, deep - 0.7], 1);
+    p.heap([s * 1.8, 0.7, s * (wide / 2 - 0.7), 0.7, s * (wide / 2 - 0.7), deep - 0.7, 0, deep - 0.7], -1);
+  }
   p.put('yuletree', 0, deep / 2 + 2, 0, -1);
   for (const s of [-1, 1]) {
     p.put('nutcracker', s * 3, 1.8, 0, -1);
