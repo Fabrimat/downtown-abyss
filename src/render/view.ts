@@ -834,8 +834,8 @@ export class View {
   private span = 60;
   private dist = 20;
   private lived = 0;
-  /** Which city, and the second of the run: the weather of the rich light follows from it. */
-  readonly moment = { seed: 0, time: 0 };
+  /** Which city, the second of the run, and the part of the day that is over: the weather and the colours of the rich light follow from it. */
+  readonly moment = { seed: 0, time: 0, phase: 0 };
 
   render(game: Game, dt: number): void {
     this.clock += dt;
@@ -879,6 +879,7 @@ export class View {
     this.lived = game.time;
     this.moment.seed = game.seed;
     this.moment.time = game.time;
+    this.moment.phase = game.dayPhase;
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();

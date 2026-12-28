@@ -35,7 +35,9 @@ const SCENES: Scene[] = [
   { name: 'rain-port', at: 'port', mass: 1200, clock: 60, rain: true },
   { name: 'street', at: [28, 28], mass: 150, clock: 36 },
   { name: 'street-night', at: [28, 28], mass: 150, clock: 135 },
+  { name: 'street-dusk', at: [28, 28], mass: 150, clock: 72 },
   { name: 'port', at: 'port', mass: 2500, clock: 40 },
+  { name: 'port-dusk', at: 'port', mass: 2500, clock: 72 },
   { name: 'port-night', at: 'port', mass: 2500, clock: 135 },
   { name: 'beach', at: 'beach', mass: 300, clock: 40, zoom: 0.8 },
   { name: 'winter', at: [-196, -588], mass: 500, clock: 30, season: 'winter' },
@@ -85,7 +87,7 @@ for (const s of SCENES) {
     for (const light of lights) {
       // Everything is made ready in a tiny picture: a large one takes seconds without a graphics card.
       await page.setViewportSize({ width: Math.round(size.width / 5), height: Math.round(size.height / 5) });
-      await load(page, `&fixed=${process.env['LEVEL'] ?? (s.size ? 'high' : 'ultra')}&light=${light}&at=${x},${z}&mass=${s.mass}&season=${s.season ?? 'summer'}`);
+      await load(page, `&fixed=${process.env['LEVEL'] ?? (s.size ? 'high' : 'ultra')}&light=${light}&at=${x},${z}&mass=${s.mass}&season=${s.season ?? 'summer'}${s.rain ? '' : '&without=rain'}`);
       if (light === '1') await page.waitForFunction(() => (window as never as { abyss: Hook }).abyss.view.lit, undefined, { timeout: 120_000 });
       // From here on nothing is drawn that was not asked for.
       await page.evaluate(() => void (window.requestAnimationFrame = () => 0));

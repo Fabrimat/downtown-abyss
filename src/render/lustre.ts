@@ -42,6 +42,7 @@ import { clamp, lerp } from '../core/math';
 import { ARCHETYPES } from '../sim/archetypes';
 import { Budget } from './budget';
 import { beyond, SPLENDOUR, type Extras } from './extras';
+import { golden } from './hours';
 import { DECAL, shared } from './materials';
 import { NOISE, climate } from './season';
 import { Shower } from './shower';
@@ -61,8 +62,8 @@ export interface Studio {
   reducedMotion: boolean;
   /** Extra distance of the camera behind the title. 0 in a run. */
   orbit: number;
-  /** Which city, and the second of the run. */
-  moment: { seed: number; time: number };
+  /** Which city, the second of the run, and the part of the day that is over. */
+  moment: { seed: number; time: number; phase: number };
   extras: Extras;
 }
 
@@ -721,7 +722,7 @@ export class Lustre {
   private readonly warm = new Color();
 
   /** More sun, less of the light that comes from everywhere, and shadows that are blue. */
-  private balance(night: number, cover: number): void {
+  private balance(night: number, cover: number, gold: number): void {
     const { sun, hemi, fog } = this.s;
     const snow = clamp(climate.uSnow.value.x, 0, 1);
     sun.intensity *= lerp(1.36, 1.1, night) * (1 - 0.1 * snow);
@@ -729,6 +730,10 @@ export class Lustre {
     hemi.color.lerp(this.warm.setRGB(0.42, 0.66, 1), lerp(0.42, 0.3, night) * (1 - 0.35 * snow));
     sun.color.lerp(this.warm.setRGB(1, 0.8, 0.52), 0.17 * (1 - night) * (1 - snow));
     sun.color.lerp(this.warm.setRGB(1, 1, 1), 0.45 * snow * (1 - night));
+    // A low sun: gold where it falls, and blue where it does not.
+    sun.color.lerp(this.warm.setRGB(1, 0.6, 0.24), 0.34 * gold);
+    sun.intensity *= 1 + 0.2 * gold;
+    hemi.color.lerp(this.warm.setRGB(0.4, 0.5, 1), 0.3 * gold);
     // Behind clouds: light from everywhere, hardly a shadow, and grey air.
     sun.intensity *= 1 - 0.68 * cover;
     hemi.intensity *= 1 + lerp(0.32, 0.1, night) * cover;
@@ -799,7 +804,9 @@ export class Lustre {
     const { seed, time } = this.s.moment;
     // In a cold of 1 it never rains.
     const { rain, wet, cover } = this.shower.tell(seed, time, extras.rain ? climate.uMood.value.y : 1);
-    this.balance(night, cover);
+    // Behind clouds there is little of it.
+    const gold = golden(this.s.moment.phase) * (1 - 0.8 * cover);
+    this.balance(night, cover, gold);
     if (this.s.sun.castShadow) this.settle();
     this.skyAge += dt;
     if (this.skyAge > REFRESH) {
@@ -844,10 +851,10 @@ export class Lustre {
 
     const f = this.finishMat.uniforms;
     const snow = clamp(climate.uSnow.value.x, 0, 1);
-    f['uGrade']!.value = [lerp(1.04, 1.06, night) * (1 + 0.02 * snow * (1 - night)), extras.glow ? lerp(0.12 * (1 - 0.7 * snow), 0.42, night) : 0, extras.corners ? 0.95 : 0, lerp(0.24, 0.2, night) * (1 - 0.35 * cover)];
+    f['uGrade']!.value = [lerp(1.04, 1.06, night) * (1 + 0.02 * snow * (1 - night)), extras.glow ? lerp((0.12 + 0.1 * gold) * (1 - 0.7 * snow), 0.42, night) : 0, extras.corners ? 0.95 : 0, lerp(0.24, 0.2, night) * (1 - 0.35 * cover)];
     f['uBlur']!.value = [this.s.orbit > 0 ? SPLENDOUR[this.level as 1 | 2].blur : 0, dist];
-    (f['uCool']!.value as Color).setRGB(0.93, 0.98, 1.1);
-    (f['uWarm']!.value as Color).setRGB(1.03, 1.0, 0.96);
+    (f['uCool']!.value as Color).setRGB(lerp(0.93, 0.95, gold), lerp(0.98, 0.95, gold), lerp(1.1, 1.16, gold));
+    (f['uWarm']!.value as Color).setRGB(lerp(1.03, 1.07, gold), 1, lerp(0.96, 0.89, gold));
     this.pass(this.finishMat, null);
     if (!this.proven && !this.failed) {
       this.proven = true;
