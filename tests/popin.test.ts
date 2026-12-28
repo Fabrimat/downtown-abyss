@@ -198,7 +198,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
           return false;
         };
-        const hatched =(x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
         for (const o of added) {
           if (['lid', 'chopper', 'carrier', 'stake'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);

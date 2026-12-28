@@ -145,6 +145,8 @@ const SHORE = [0.35, 0.9, 1.6] as const;
 /** How far ahead they look for walls and benches, and how much room they need around their middle. */
 const AHEAD = [0.3, 0.75] as const;
 const BODY = 0.27;
+/** Whoever runs for their life squeezes through between two chairs. */
+const SLIM = 0.18;
 const REACH = AHEAD[1] + BODY + 0.05;
 /** They look at the walls around them again after so many metres or seconds. */
 const STRIDE = 0.5;
@@ -1129,6 +1131,17 @@ export class People {
           w.bend = side;
           return [Math.sin(b) * v, Math.cos(b) * v];
         }
+      }
+    }
+    if (runs) {
+      const fits = (b: number): boolean => {
+        const [x, z] = [o.x + Math.sin(b) * AHEAD[0], o.z + Math.cos(b) * AHEAD[0]];
+        for (const t of walls) if (sunk(t, x, z, SLIM) > Math.max(0, sunk(t, o.x, o.z, SLIM))) return false;
+        return dry(b);
+      };
+      for (let k = 0; k < 15; k++) {
+        const b = a + w.bend * (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.3;
+        if (fits(b)) return [Math.sin(b) * v, Math.cos(b) * v];
       }
     }
     return [0, 0];
