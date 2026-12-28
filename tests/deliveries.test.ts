@@ -101,11 +101,15 @@ describe('a round', () => {
     };
     const seen = new Set<ArchKey>();
     let back = 0;
+    let company = 0;
     const out = new Set<Round>();
     for (let k = 0; k < 150 * 30; k++) {
       game.update(DT, 0, 0);
       for (const r of deliveries.rounds) {
-        if (r.away && !r.yard && r.obj.state === State.Still && r.obj.riders === 0) {
+        // Somebody stays in the car now and then, and that makes no difference.
+        if (r.phase === 'stop' && !r.open) r.obj.riders = 2;
+        if (r.away && !r.yard && r.obj.state === State.Still) {
+          if (r.obj.riders > 0) company++;
           expect(dark.get(r.obj), `${r.obj.arch.key} ${r.phase}: its lamps are on`).toBe(true);
           seen.add(r.obj.arch.key);
           out.add(r);
@@ -117,6 +121,7 @@ describe('a round', () => {
     }
     expect(seen.size).toBeGreaterThan(1);
     expect(back).toBeGreaterThan(1);
+    expect(company, 'nobody stayed in the car').toBeGreaterThan(0);
   });
 
   test('goes on after a door: the same person rides on, on the same vehicle', () => {
