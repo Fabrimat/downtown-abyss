@@ -8,8 +8,8 @@ import { Act } from '../folk';
 import type { Item } from './fill';
 import { SEATS } from './folk';
 
-/** Half the width of somebody who walks. */
-const BODY = 0.27;
+/** Half the width of somebody who walks, and a little more: nobody runs exactly down the middle of a gap. */
+const BODY = 0.31;
 /** People walk below these, through them or over them. */
 const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan']);
 /** Less is in the way down here than the whole thing is wide: half width and half length. */
@@ -46,6 +46,8 @@ export function wayOut(things: readonly Item[], x: number, z: number, sits = fal
 /** `beside` is what stands over the edge of the chunk. `free` says where somebody may stand: not on a road and not in the water. The things are shared with other chunks, so whoever moves is a copy. */
 export function letOut(items: Item[], beside: readonly Item[], free: (x: number, z: number) => boolean): void {
   const solid = [...items, ...beside].filter(inTheWay);
+  /** Nobody gets up into somebody else. */
+  const taken = (x: number, z: number, p: Item): boolean => items.some((q) => q !== p && q.arch.cat === 'people' && Math.abs(q.x - x) < 0.7 && Math.abs(q.z - z) < 0.7);
   items.forEach((p, n) => {
     if (p.arch.cat !== 'people' || p.y || p.on) return;
     const things = solid.filter((it) => Math.hypot(it.x - p.x, it.z - p.z) < 5 + Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2);
@@ -54,7 +56,7 @@ export function letOut(items: Item[], beside: readonly Item[], free: (x: number,
       for (let k = 0; k < WAYS; k++) {
         const x = p.x + Math.sin((k / WAYS) * TAU) * r;
         const z = p.z + Math.cos((k / WAYS) * TAU) * r;
-        if (!free(x, z) || things.some((it) => within(it, x, z, BODY + 0.1) > 0) || !wayOut(things, x, z)) continue;
+        if (!free(x, z) || things.some((it) => within(it, x, z, BODY + 0.1) > 0) || taken(x, z, p) || !wayOut(things, x, z)) continue;
         // They look back at where they were.
         items[n] = { ...p, x, z, yaw: Math.atan2(p.x - x, p.z - z), folk: { ...p.folk, act: Act.Free } };
         return;
