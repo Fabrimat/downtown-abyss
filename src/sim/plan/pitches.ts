@@ -12,13 +12,13 @@ const GRAVEL = 0xcdbb94;
 const LAWN = 0x8fbe62;
 /** Metres between two lanes, half of the width of one, and along a lane from one pitch to the next. */
 const LANE = 23;
-const HALF = 2.2;
+const HALF = 2.5;
 const PITCH = 8.6;
 /** Where the first pitch begins, behind the hut. */
 const FIRST = 17;
 
 export function pitches(l: Lot): boolean {
-  const p = largest(l, 74, 72, 0.6);
+  const p = largest(l, 74, 72, 0.6, () => [[0, HALF * 2]]);
   if (!p) return false;
   const { rng } = l;
   const { wide, deep } = p;
@@ -26,7 +26,8 @@ export function pitches(l: Lot): boolean {
   const end = deep - 11;
   p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.grass, LAWN, 0);
   // From the road up to the first lanes, and along the front of them.
-  p.pad(-HALF, HALF, -p.verge, FIRST - 3, SURFACE.loose, GRAVEL);
+  p.pad(-HALF, HALF, 0, FIRST - 3, SURFACE.loose, GRAVEL);
+  p.drive(0, HALF * 2, [0, 0, 0, FIRST - 4, lanes[0]!, FIRST - 4, lanes[0]!, end - 1], 'both', { surface: SURFACE.loose, colour: GRAVEL });
   p.pad(lanes[0]! - HALF, lanes[lanes.length - 1]! + HALF, FIRST - 6, FIRST - 2, SURFACE.loose, GRAVEL);
   for (const a of lanes) p.pad(a - HALF, a + HALF, FIRST - 3, end, SURFACE.loose, GRAVEL);
 

@@ -71,6 +71,9 @@ export class Plot {
     const inner: Pts = [];
     for (let k = 0; k < aisle.length; k += 2) inner.push(...this.at(aisle[k]!, aisle[k + 1]!));
     this.lot.drives.push({ line, side: ahead ? 1 : -1, s: ahead ? this.from + a : line.length - this.from - a, wide, to: [...this.at(lo, 0.2), ...this.at(hi, 0.2)], way, aisle: inner, block: this.lot.block.id, ...(ground && { ground }) });
+    // Where the road bends there is a strip in front of the plot, and no garden may close the way with its hedge.
+    const [x, z] = this.at(a, -2);
+    this.lot.boxes.push({ x, z, ux: this.ux, uz: this.uz, hw: wide / 2 + 0.6, hd: 2.3 });
   }
 
   pad(a0: number, a1: number, b0: number, b1: number, surface: Surface, colour: number, layer: Pad['layer'] = 1): void {
