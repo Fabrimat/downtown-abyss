@@ -78,6 +78,7 @@ test('the picture is lit by that light, and nobody else moves it', () => {
   const view = readFileSync('src/render/view.ts', 'utf8');
   expect(view).toContain('new Sunlight()');
   expect(view).toContain('this.sun.shine(');
+  expect(view).toContain('this.sun.resolve(');
   for (const other of ['DirectionalLight', 'SpotLight', 'PointLight', 'sun.position', 'sun.target.position', 'normalBias']) expect(view).not.toContain(other);
 });
 
