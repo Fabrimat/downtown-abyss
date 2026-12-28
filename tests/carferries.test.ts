@@ -1,7 +1,7 @@
 /** The car ferries in the city: they come, land and leave, keep clear of others, and stop for good when something is eaten. */
 import { expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
-import { SILL, type Mover } from '../src/sim/boarding';
+import { QUEUE, SILL, type Mover } from '../src/sim/boarding';
 import { Box, cover, depth } from '../src/sim/boxes';
 import type { Ship } from '../src/sim/carferries';
 import { Ferries } from '../src/sim/ferries';
@@ -261,7 +261,7 @@ function waiting(game: Game, b: Berth): string[] {
   const out: string[] = [];
   for (const c of game.world.chunks.values()) {
     c.objs.forEach((o, k) => {
-      if (o && ['car', 'van', 'truck', 'person'].includes(o.arch.key) && Math.hypot(o.x - b.x, o.z - b.z) < 95) out.push(`${c.key}:${k}`);
+      if (o && (o.arch.key === 'person' || QUEUE.has(o.arch.key)) && Math.hypot(o.x - b.x, o.z - b.z) < 95) out.push(`${c.key}:${k}`);
     });
   }
   return out;

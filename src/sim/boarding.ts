@@ -10,7 +10,7 @@
  */
 import { clamp } from '../core/math';
 import { hash } from '../core/rng';
-import { ARCH } from './archetypes';
+import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import type { Ship } from './carferries';
 import { LAY, OPEN, SHUT } from './ferries';
@@ -31,6 +31,11 @@ const LIP = -1;
 const HINGE = 5.5;
 /** Behind this there is a door, and nobody sees who comes in. */
 const INSIDE = 13;
+/** Who drives aboard, and the length of the longest: all of it has to be behind the door as well. */
+export const QUEUE: ReadonlySet<ArchKey> = new Set<ArchKey>(['car', 'van', 'truck']);
+const LONGEST = Math.max(...[...QUEUE].map((k) => ARCH[k].d));
+/** What is left of its way when one of them has come round onto the ramp and is straight. Until then nobody turns in beside it: their corners would touch. */
+const ROUND = INSIDE + LONGEST / 2 + 5.6;
 /** From this place on nobody stops any more. */
 const GATE = -14;
 /** The two lanes on the ramp, and the edge where people walk. */
@@ -210,9 +215,10 @@ export class Boarding {
     found.sort((p, q) => q[1] - p[1]);
     for (const [o, u, w] of found) {
       const side = w < 0 ? -1 : 1;
-      if (o.arch === ARCH.car || o.arch === ARCH.van || o.arch === ARCH.truck) {
+      if (QUEUE.has(o.arch.key)) {
         if (!cars || Math.abs(w) > 6.5) continue;
-        const path = [u, w, GATE - 3, w, SPAN - 1.4, side * LANE, INSIDE + ARCH.truck.d / 2, side * LANE];
+        // The same end for all, or those behind would not know how far they may go.
+        const path = [u, w, GATE - 3, w, SPAN - 1.4, side * LANE, INSIDE + LONGEST / 2, side * LANE];
         // Too late for this one.
         if (length(path) / DRIVE + SPARE > s.left - SHUT) continue;
         this.movers.push(new Mover(o, this.borrow(o), b, side < 0 ? 0 : 1, path, length(path, 2) + o.arch.d / 2 + 1.5, o.arch.d + 1.8));
@@ -356,7 +362,9 @@ export class Boarding {
     let to = m.on ? 0 : m.gate;
     for (let i = k - 1; i >= 0; i--) {
       const q = this.movers[i]!;
-      if (q.file !== m.file || q.berth !== m.berth) continue;
+      if (q.berth !== m.berth) continue;
+      const beside = q.file + m.file === 1 && q.on && q.rest > ROUND;
+      if (q.file !== m.file && !beside) continue;
       to = Math.max(to, q.rest + (q.long + m.long) / 2);
     }
     const room = m.rest - to;
