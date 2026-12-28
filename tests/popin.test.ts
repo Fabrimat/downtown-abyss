@@ -8,6 +8,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { craftScale } from '../src/sim/airlift';
+import { Box, cover, sunk } from '../src/sim/boxes';
 import { DISH } from '../src/sim/eateries';
 import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
@@ -193,8 +194,12 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
           for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
+        // Behind the door of a station, or on its stairs.
+        const indoors = (x: number, z: number): boolean => {
+          for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
+          return false;
+        };
         const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
-        const inHall = (x: number, z: number): boolean => [...game.world.chunks.values()].some((c) => c.objs.some((o) => o && o.arch.key === 'terminus' && Math.hypot(o.x - x, o.z - z) < 12));
         for (const o of added) {
           // A kitchen that goes down throws its dishes out of the hole.
           if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
@@ -203,8 +208,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         for (const k of removed) {
           // Down the hole, or too small to be drawn at all.
           if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
-          // Somebody who was on the way into a station hall is gone once under its roof.
-          if (k.cat === 'people' && (hatched(k.x, k.z) || inHall(k.x, k.z))) continue;
+          if (k.cat === 'people' && (hatched(k.x, k.z) || indoors(k.x, k.z))) continue;
           if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
         }
         for (const c of ground) if (lens.seesBox(c.cx * CH, c.cz * CH, (c.cx + 1) * CH, (c.cz + 1) * CH, game.world.land.low(c.cx, c.cz), game.world.land.high(c.cx, c.cz))) fail('ground changed', 'chunk', (c.cx + 0.5) * CH, (c.cz + 0.5) * CH);

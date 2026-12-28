@@ -395,7 +395,9 @@ export class Game {
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic, this.relaxed);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
     this.animals = new Animals(this.world);
+    this.people.rover = this.field.rover;
     this.people.rushing = this.traffic.rushing;
+    this.people.cars = this.traffic.cars;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
     // Born on the pavement corner of a block, next to a crossing.
     const born = opts.x === undefined || opts.z === undefined ? this.birthplace() : [opts.x, opts.z];
@@ -584,7 +586,9 @@ export class Game {
   private breakfast(): void {
     const first = [ARCH.can, ARCH.boxes, ARCH.can, ARCH.bag, ARCH.cone, ARCH.can] as const;
     first.forEach((arch, k) => {
-      this.world.abandon(this.world.spawn(arch, this.hole.x + 2.6 + k * 1.9, this.hole.z - 1.6 + (k % 2) * 0.7, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
+      const [x, z] = [this.hole.x + 2.6 + k * 1.9, this.hole.z - 1.6 + (k % 2) * 0.7];
+      const [px, pz] = this.world.solids.free(x, z, 0.45, 2) ?? [x, z];
+      this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
     });
   }
 
@@ -784,6 +788,7 @@ export class Game {
     this.gulpWait = Math.max(0, this.gulpWait - dt);
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
+    this.world.ease(dt);
     const kinds = this.chain.variety;
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);

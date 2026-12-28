@@ -98,6 +98,8 @@ const CRASHES = 2;
 /** Metres at which a siren is heard, on the road and before a junction. */
 const HEARD = 42;
 const NEARBY = 30;
+/** Metres of a road behind a junction that a siren needs to come out of it. */
+const MOUTH = 24;
 /** Half the width that is kept free in the middle of the road for a siren. */
 const MIDDLE = 1.45;
 /** Metres between a siren and those it passes, and how far it goes to the wrong side of the road for that. */
@@ -311,6 +313,13 @@ const MIX: readonly (readonly [ArchKey, number, readonly number[]])[] = [
 ];
 const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
 
+/** Things smaller than this are driven over. A fallen lamp is not. */
+const HINDERS = 0.6;
+/** And what is larger than this a car cannot push away. */
+const HEAVY = 2;
+/** Vehicles whose middles are further apart than this cannot touch. */
+const LONGEST = 24;
+
 export class Traffic {
   readonly cars: Car[] = [];
   /** Wanted number of ordinary cars. */
@@ -354,7 +363,12 @@ export class Traffic {
   update(dt: number, env: TrafficEnv): void {
     let alive = 0;
     this.filled = 0;
-    for (const o of this.world.strays) if (o.need >= 0.9 && o.arch.cat !== 'people' && this.world.cutter.onRoad(o.x, o.z, o.reach)) this.note(o);
+    for (const o of this.world.strays) {
+      if (o.need < HINDERS || o.arch.cat === 'people') continue;
+      // A fallen lamp has its foot on the pavement and its head on the road.
+      const lies = this.world.solids.of(o);
+      if (lies ? this.world.cutter.onRoad(lies.x, lies.z, Math.max(lies.hw, lies.hd)) : this.world.cutter.onRoad(o.x, o.z, o.reach)) this.note(o);
+    }
     this.littered = this.filled;
     for (const g of this.guests) this.note(g.obj, g);
     this.sirens.length = 0;
@@ -381,7 +395,9 @@ export class Traffic {
     t.from = from;
     t.vx = from?.vx ?? 0;
     t.vz = from?.vz ?? 0;
-    cover(o, t.box);
+    const lies = this.world.solids.of(o);
+    if (lies) Object.assign(t.box, { x: lies.x, z: lies.z, fx: lies.fx, fz: lies.fz, hw: lies.hw, hd: lies.hd });
+    else cover(o, t.box);
   }
 
   /** Fills the streets at the start of a run. */
@@ -1071,23 +1087,42 @@ export class Traffic {
     return Infinity;
   }
 
+  /** How far east each car is, in the order of `cars`. */
+  private easting = new Float64Array(0);
+
   /**
    * Vehicles that run into each other. Nobody who looks does: one of them was thrown at the other, was pulled
    * along, or did not look.
    */
   private collide(): void {
     const { cars } = this;
+    if (this.easting.length < cars.length) this.easting = new Float64Array(cars.length);
+    const { easting } = this;
+    // Whoever is not there is nowhere near anybody.
+    for (let a = 0; a < cars.length; a++) easting[a] = cars[a]!.active ? cars[a]!.box.x : NaN;
     for (let a = 0; a < cars.length; a++) {
       const c = cars[a]!;
       if (!c.active) continue;
       for (let k = this.littered; k < this.filled; k++) {
         const t = this.things[k]!;
+        if (t.vx * t.vx + t.vz * t.vz < BUMP * BUMP || depth(c.box, t.box) < DENT) continue;
         const v = Math.hypot(t.vx, t.vz);
-        if (v < BUMP || depth(c.box, t.box) < DENT) continue;
         if (this.hit(c, t, v)) break;
       }
+      // What has fallen onto it, or right in front of it, is pushed off to the side.
+      for (let k = 0; k < this.littered; k++) {
+        const { obj, box } = this.things[k]!;
+        if (obj.state !== State.Still || obj.need > HEAVY || obj.arch.cat === 'vehicles' || obj.arch.key === 'stake' || depth(c.box, box) < DENT) continue;
+        const s = this.rightOf(c, obj) ? 1 : -1;
+        this.shove(obj, c.box.fx - c.box.fz * s * 5, c.box.fz + c.box.fx * s * 5);
+      }
+      if (c.v > 0.5) this.plough(c);
       if (!c.active || c.spared > 0) continue;
+      const { x } = c.box;
       for (let b = a + 1; b < cars.length; b++) {
+        // Nearly all of them are far apart.
+        const dx = easting[b]! - x;
+        if (!(dx < LONGEST && dx > -LONGEST)) continue;
         const o = cars[b]!;
         if (!o.active || o.spared > 0 || (c.crash > 0 && o.crash > 0)) continue;
         if (depth(c.box, o.box) < DENT) continue;
@@ -1099,6 +1134,21 @@ export class Traffic {
         this.dent(c, wait);
         this.dent(o, wait + 3);
         break;
+      }
+    }
+  }
+
+  /** With a wheel on the kerb it knocks over cones and bags. */
+  private plough(c: Car): void {
+    const { box } = c;
+    for (const s of [box.hw, -box.hw]) {
+      for (const w of this.world.solids.at(box.x + box.fx * box.hd + box.fz * s, box.z + box.fz * box.hd - box.fx * s)) {
+        const t = w.o;
+        if (t.need >= HINDERS || t.state !== State.Still || t.arch.cat === 'people' || t.arch.cat === 'vehicles' || t.arch.key === 'stake' || depth(box, w) < DENT) continue;
+        const by = this.rightOf(c, t) ? 1 : -1;
+        this.shove(t, box.fx * c.v * 0.6 - box.fz * by * 3, box.fz * c.v * 0.6 + box.fx * by * 3);
+        // The list of what stands here is another one now. The next step looks again.
+        return;
       }
     }
   }
@@ -1563,9 +1613,11 @@ export class Traffic {
         // Out of patience, but nobody drives off while one of them is coming past.
         if (c.deaf > 0 && (d > half + 5 || s.v < 0.3)) continue;
         if (d > -half && d < HEARD) return true;
-      } else if (s.next === c.line && c.deaf <= 0 && !(baulked(s) && s.nextDir !== c.dir)) {
+      } else if (s.next === c.line && c.deaf <= 0) {
         const left = s.turn >= 0 ? 0 : s.line.length - s.s;
         const d = s.nextDir === c.dir ? c.s : c.line.length - c.s;
+        // Right where it wants to come out, somebody at the kerb is still in its way.
+        if (baulked(s) && (s.nextDir !== c.dir || d < MOUTH)) continue;
         if (left < NEARBY && d < HEARD - left) return true;
       }
     }
