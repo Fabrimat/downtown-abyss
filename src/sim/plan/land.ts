@@ -6,6 +6,7 @@
 import { clamp, smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { CH, STEEPEST, Terrain, WATER } from '../terrain';
+import { REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
 import { TERMINAL, type Quay } from './macro';
 import { ROADS, type Line } from './net';
 import type { Plan } from './plan';
@@ -55,6 +56,7 @@ interface Around {
   wet: Pts[];
   lakes: Pts[];
   decks: Deck[];
+  dams: Dam[];
 }
 
 /** Is this a place where ships land? */
@@ -143,7 +145,7 @@ export class Land extends Terrain {
 
   private gather(x: number, z: number): Around {
     const { plan } = this;
-    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [] };
+    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [] };
     const x0 = x - VALLEY;
     const z0 = z - VALLEY;
     const x1 = x + CH + VALLEY;
@@ -178,6 +180,7 @@ export class Land extends Terrain {
       }
       const { lake } = plan.macro.flow(f.i, f.j);
       for (const b of f.net.blocks) {
+        if (b.dam) out.dams.push(b.dam);
         if (f.area.get(b.id) !== 'water') continue;
         out.wet.push(b.pts);
         if (lake) out.lakes.push(b.pts);
@@ -222,6 +225,12 @@ export class Land extends Terrain {
       for (let k = 2; k < p.length; k += 2) if (gap(p[k - 2]!, p[k - 1]!, p[k]!, p[k + 1]!, x, z) <= d.half) return true;
     }
     return a.quays.length > 0 && closest(a.quays, x, z) < Math.min(QUAY, closest(a.rivers, x, z)) && !a.wet.some((w) => inside(w, x, z));
+  }
+
+  /** The dam whose gorge or basin this place lies in, or null. There the ground may be low without any water. */
+  dam(x: number, z: number): Dam | null {
+    const { dams } = this.around(Math.floor(x / CH), Math.floor(z / CH));
+    return dams.length > 0 ? owner(dams, x, z) : null;
   }
 
   /** Metres to the closest shore or quay, at most VALLEY. */
@@ -273,6 +282,16 @@ export class Land extends Terrain {
 
   override height(x: number, z: number): number {
     const a = this.around(Math.floor(x / CH), Math.floor(z / CH));
+    let y = this.natural(a, x, z);
+    for (const q of a.dams) {
+      const [u, v] = frameOf(q, x, z);
+      if (Math.abs(u) < REALM && v > 0) y = Math.min(y, gorge(q, u, v));
+    }
+    return y;
+  }
+
+  /** The land without any gorge, but level where a dam needs it. */
+  private natural(a: Around, x: number, z: number): number {
     const river = closest(a.rivers, x, z);
     const shore = closest(a.shores, x, z);
     const quay = closest(a.quays, x, z);
@@ -282,9 +301,13 @@ export class Land extends Terrain {
       const steep = a.wharves.length > 0 && closest(a.wharves, x, z) <= quay ? 6 : 1.2;
       return Math.max(DEEPEST, WATER - 0.3 * shore, WATER - 0.6 - steep * quay);
     }
+    // Hills keep away from a dam just as they do from water.
+    let level = VALLEY;
+    for (const q of a.dams) level = Math.min(level, beyond(q, ...frameOf(q, x, z)));
+    const off = Math.min(d, level + BANK);
     let y = 0;
-    if (d > BANK) {
-      const fade = smoothstep(BANK, VALLEY, d);
+    if (off > BANK) {
+      const fade = smoothstep(BANK, VALLEY, off);
       const roll = this.rolling(x, z);
       const rise = this.rise(x, z);
       // The hills end where a mountain begins, or its flanks would be too steep.
@@ -293,7 +316,7 @@ export class Land extends Terrain {
     }
     const soft = Math.min(river, shore);
     if (soft < 0) y = Math.max(DEEPEST, WATER + 0.4 * soft);
-    else if (soft < BEACH) y = WATER * (1 - soft / BEACH);
+    else if (soft < BEACH) y = WATER * (1 - soft / BEACH) * smoothstep(0, 9, level);
     return y;
   }
 

@@ -8,6 +8,7 @@ import { ARCH, type ArchKey } from '../sim/archetypes';
 import { CAMPING } from './models/camping';
 import { CIVIC } from './models/civic';
 import { CYCLES } from './models/cycles';
+import { DAM } from './models/dam';
 import { FOOD } from './models/food';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
@@ -358,6 +359,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...CAMPING,
   ...VILLAGES,
   ...CIVIC,
+  ...DAM,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {

@@ -174,6 +174,8 @@ export const it: Words = {
     alpine_note: 'Aria fresca, formaggio vecchio, buca nuova',
     yule: 'Paese di Natale',
     yule_note: 'È sempre la vigilia. Nessuno sa di cosa',
+    dam: 'Diga',
+    dam_note: 'Basta un buco solo',
     water: 'Acque aperte',
     water_note: 'Più profonde di te, per ora',
   },
@@ -1177,6 +1179,11 @@ export const it: Words = {
     cocoastand: 'chioschi della cioccolata',
     gingerhouse: 'case di pan di zenzero',
     yuletree: 'alberi di Natale',
+    spyglass: 'cannocchiali',
+    buttress: 'contrafforti',
+    winchhouse: 'cabine degli argani',
+    powerhouse: 'case delle turbine',
+    damwall: 'muri della diga',
   },
 
   thing: {
@@ -1509,6 +1516,14 @@ export const it: Words = {
     lightplane: 'Aereo da turismo',
     controltower: 'Torre di controllo',
     windsock: 'Manica a vento',
+    damwall: 'Muro della diga',
+    buttress: 'Contrafforte',
+    winchhouse: 'Cabina degli argani',
+    powerhouse: 'Casa delle turbine',
+    sirenmast: 'Sirena',
+    spyglass: 'Cannocchiale',
+    steeple: 'Campanile sommerso',
+    damblock: 'Pezzo di diga',
   },
 
   signs: {

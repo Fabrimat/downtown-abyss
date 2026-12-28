@@ -10,6 +10,7 @@ import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
 import { CIVIC } from './civic';
+import { blocks } from './dam';
 import { asunder, movable } from './asunder';
 import { GATE, type Area, type Face } from './face';
 import { signOf, type Kitchen } from '../eateries';
@@ -112,7 +113,7 @@ class Shelf<T> {
 
 type Filled = ReturnType<typeof fillBlock>;
 /** Areas with lanes and yards of their own. */
-const LAID: ReadonlySet<Area> = new Set<Area>(['camping', ...CIVIC, ...VILLAGES]);
+const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', ...CIVIC, ...VILLAGES]);
 
 const NONE: ReturnType<typeof stopsOn> = [];
 const NOWHERE: readonly TramStop[] = [];
@@ -283,7 +284,8 @@ export class Cutter {
     return this.stopsOf.get(l.id, () => {
       this.junction(l.a);
       this.junction(l.b);
-      return stopsOn(this.plan, l);
+      // The way in to a dam has its place already. Whoever wanted a stop there walks to the next one.
+      return stopsOn(this.plan, l).filter((q) => ![l.right, l.left].some((b) => blocks(b?.dam, l, q.side, q.s, BERTH)));
     });
   }
 

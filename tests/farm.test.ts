@@ -53,9 +53,10 @@ const LEAST: Readonly<Record<Exclude<Area, 'water' | 'shore'>, readonly [mean: n
   walled: [35, 0.02, 0.8],
   alpine: [35, 0.02, 0.8],
   yule: [35, 0.02, 0.8],
+  dam: [20, 0.04, 0.8],
 };
 /** Small, and only here and there: every one of them is looked at. */
-const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'food', 'camping', ...CIVIC, ...VILLAGES]);
+const RARE: ReadonlySet<Area> = new Set<Area>(['beach', 'fishing', 'food', 'camping', 'dam', ...CIVIC, ...VILLAGES]);
 const SIZES = [
   ['the smallest hole', 0, 0.8],
   ['a hole of 1 to 2 m', 0.8, 1.6],

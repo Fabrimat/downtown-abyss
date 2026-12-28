@@ -3,6 +3,7 @@
  * and splits each one it passes. So there are always clean blocks between the lines, and every
  * meeting of two lines is a node.
  */
+import type { Dam } from './dam';
 import type { Profile } from './profile';
 import type { Layout } from './yards';
 import { along, area2, cross, dist, inside, join, lengthOf, reversed, slice, type Pts } from './shape';
@@ -56,6 +57,8 @@ export interface Block {
   area: number;
   /** Something that is laid out as a whole and stands beside one of its roads, see places.ts. */
   use?: Use;
+  /** The gorge and the wall in it, see dam.ts. */
+  dam?: Dam;
 }
 
 export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';

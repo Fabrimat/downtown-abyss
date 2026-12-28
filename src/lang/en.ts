@@ -184,6 +184,8 @@ export const en = {
     alpine_note: 'Fresh air, old cheese, new hole',
     yule: 'Christmas village',
     yule_note: 'Always the night before. Nobody knows of what',
+    dam: 'Dam',
+    dam_note: 'One hole is all it takes',
     water: 'Open water',
     water_note: 'Deeper than you, so far',
   },
@@ -1197,6 +1199,11 @@ export const en = {
     cocoastand: 'cocoa stands',
     gingerhouse: 'gingerbread houses',
     yuletree: 'Christmas trees',
+    spyglass: 'telescopes',
+    buttress: 'buttresses',
+    winchhouse: 'winch houses',
+    powerhouse: 'turbine houses',
+    damwall: 'dam walls',
   },
 
   /** One of a kind, for the largest meal of a run. Stands alone. */
@@ -1530,6 +1537,14 @@ export const en = {
     lightplane: 'Light aircraft',
     controltower: 'Control tower',
     windsock: 'Windsock',
+    damwall: 'Dam wall',
+    buttress: 'Buttress',
+    winchhouse: 'Winch house',
+    powerhouse: 'Turbine house',
+    sirenmast: 'Siren',
+    spyglass: 'Telescope',
+    steeple: 'Drowned steeple',
+    damblock: 'Piece of dam',
   },
 
   /** Names on the signs of businesses, three for each kind. Puns are welcome. Long ones are squeezed. */
