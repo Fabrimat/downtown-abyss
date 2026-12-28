@@ -572,7 +572,7 @@ describe('people of the plan', () => {
     const stuck: string[] = [];
     // In the first three somebody once stood before a row of cones or bins on a narrow pavement.
     for (const seed of [2, 6, 11, 1, 3, 4, 5, 7, 8, 9, 10, 12, 13, 14]) {
-      const game = new Game({ seed, mass: 60, relaxed: true });
+      const game = new Game({ seed, mass: 60, mode: 'sated' });
       const look = (dt: number): void => {
         game.lens.follow(game.hole, dt, 844 / 390);
         game.range = game.lens.range;

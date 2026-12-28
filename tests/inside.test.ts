@@ -144,7 +144,9 @@ function play(run: Run, seed: number, area: Area | 'home', log: Log): void {
   if (!at && area !== 'home') return;
   const dt = 1 / 30;
   const r = run === 'driving' ? 3.5 : run === 'sirens' ? 2.4 : 1.1;
-  const game = new Game({ seed, x: at?.[0], z: at?.[1], mass: massFor(r), relaxed: run !== 'sirens' });
+  const game = new Game({ seed, x: at?.[0], z: at?.[1], mass: massFor(r), mode: run !== 'sirens' ? 'sated' : 'hungry' });
+  // The last operation must not end the run before the time is up.
+  game.crews.air.plugging = false;
   const look = (): void => {
     game.lens.follow(game.hole, dt, seed % 2 ? 390 / 844 : 844 / 390);
     game.range = game.lens.range;
