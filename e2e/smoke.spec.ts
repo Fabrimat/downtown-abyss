@@ -170,11 +170,12 @@ test('a run ends, is recorded and can be played again', async ({ page }) => {
 test('a save from the old map says so once and keeps its records', async ({ page }) => {
   const old = {
     version: 1,
+    // From a game that was ahead of this one, like the last record.
+    world: 99,
     taught: true,
     records: [
       { score: 4321, time: 90, radius: 3, city: 'Gravelton' },
       { score: 1234, time: 60, radius: 2, city: '' },
-      // From a game that was ahead of this one.
       { score: 321, time: 60, radius: 2, city: 'Upper Hollow', world: 99 },
     ],
   };
