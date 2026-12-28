@@ -1217,7 +1217,9 @@ export class Traffic {
     this.enter = enter;
     // In front of a light there may be a box for cyclists, which stays free.
     // Somebody who came to a halt in it behind something waits at the line itself, and the others need not count on them.
-    const stopAt = enter - 1 - Math.max(this.back(c.line, c.dir), c.rushing || c.stuck > 2 ? 0 : boxAt(c.line, c.dir < 0));
+    const last = enter - 1 - this.back(c.line, c.dir);
+    const box = boxAt(c.line, c.dir < 0);
+    let stopAt = c.rushing || c.stuck > 2 ? last : Math.min(last, enter - 1 - box);
     // Nothing to look out for where a road simply goes on.
     const open = j.through && !j.rail;
     let gap = Infinity;
@@ -1230,9 +1232,12 @@ export class Traffic {
     // It has moved sideways since it chose its way.
     if (c.turn < 0 && Math.abs(c.pull - c.traced) > 0.02) this.trace(c);
 
+    // The light has changed while somebody was rolling through the box: the line itself still counts.
+    const caught = c.turn < 0 && front > stopAt + 0.6 && box > 0 && !rush && (c.v < 0.5 || front + (c.v * c.v) / (2 * SOFT) <= last + 0.3) && this.red(c, j, env);
+    if (caught) stopAt = last;
     // Whoever cannot stop any more drives on, unless they stopped there for somebody on foot: the light may have changed.
     // Nobody stays in the box, where the next cyclists want to stand.
-    const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && ((j.signal && boxAt(c.line, c.dir < 0) === 0) || front <= stopAt + 0.6));
+    const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && ((j.signal && (box === 0 || caught)) || front <= stopAt + 0.6));
     if (c.turn < 0 && !open && bound && front > stopAt - 34) {
       c.gives = false;
       c.due = Math.max(0, c.due - dt);
@@ -1263,7 +1268,7 @@ export class Traffic {
     }
     // Before the lanes become fewer they become one queue.
     let queue = Infinity;
-    let tight = false;
+    let brushes = false;
     const merging = c.line.lanes > next.lanes && c.s > c.line.length - 30;
     for (const o of this.cars) {
       if (o === c || !o.active || o.line !== c.line || o.dir !== c.dir || (o.lane !== c.lane && !merging)) continue;
@@ -1273,7 +1278,7 @@ export class Traffic {
       // Past those who have made room.
       if (rush && (c.dodge > 0 || passes(c, o, c.pull) || passes(c, o, c.side))) {
         // It would like to be further away from them, and is not yet.
-        if (c.turn < 0 && c.side < c.pull - 0.1 && Math.abs(os - cs) < (o.len + c.len) / 2 + 1 && !passes(c, o, c.pull + HAND)) tight = true;
+        if (c.turn < 0 && c.side < c.pull - 0.1 && Math.abs(os - cs) < (o.len + c.len) / 2 + 1 && !passes(c, o, c.pull + HAND)) brushes = true;
         continue;
       }
       if (os > cs || (os === cs && this.cars.indexOf(o) < this.cars.indexOf(c))) queue = Math.min(queue, os - cs - (o.len + c.len) / 2 - (rush && c.turn < 0 && o.lane === 0 && !o.rushing ? ROUND : 1.3));
@@ -1305,7 +1310,7 @@ export class Traffic {
       // Not right behind a junction: others are still on their way out of it.
     } else if (c.aside) cap = c.tucked && c.s > this.clear(c.line, c.dir, false) + c.len / 2 + ROOMY ? 0 : Math.min(cap, 3.5);
     // Where hardly a hand fits between them it creeps past, and a touch is no accident.
-    if (tight) cap = Math.min(cap, BUMP * 0.9);
+    if (brushes) cap = Math.min(cap, BUMP * 0.9);
     // Not in a junction, nor right in front of it: there everybody else counts on the way that was chosen.
     // Nor to where somebody else is. Then it straightens up and stays beside its lane.
     c.aim = c.turn < 0 && !c.over ? c.side : settle(c.drift, c.v, c.body);
@@ -2280,6 +2285,13 @@ export class Traffic {
     let last: Car | null = null;
     for (const o of this.cars) if (o !== not && Traffic.on(o, line, dir, lane) && (!last || o.s < last.s)) last = o;
     return last;
+  }
+
+  /** Does the light in front of somebody work, and is it not green? */
+  private red(c: Car, j: Junction, env: TrafficEnv): boolean {
+    if (!j.signal) return false;
+    const k = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
+    return this.world.lit(j.node, k) && signalPhase(this.world.seed, j.node.id, env.time) !== j.arms[k]!.group;
   }
 
   private mayEnter(c: Car, j: Junction, env: TrafficEnv): boolean {
