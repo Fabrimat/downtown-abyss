@@ -22,6 +22,8 @@ const MANY = [...FEW, 0.44, 0.56, 0.32, 0.68, 0.2, 0.8] as const;
 /** Twelve directions, all around. */
 const [HALF, TALL] = [0.5, Math.sqrt(0.75)] as const;
 const RING = [[1, 0], [TALL, HALF], [HALF, TALL], [0, 1], [-HALF, TALL], [-TALL, HALF], [-1, 0], [-TALL, -HALF], [-HALF, -TALL], [0, -1], [HALF, -TALL], [TALL, -HALF]] as const;
+/** The outline of a round piece of ground. */
+export const circle = (x: number, z: number, r: number): Pts => RING.flatMap(([u, v]) => [x + u * r, z + v * r]);
 /** Metres between the places where the ground is looked at. */
 const PROBE = 5;
 
@@ -58,6 +60,13 @@ export class Plot {
   put(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, scale = 1, gap = 0.1): Item | null {
     const [x, z] = this.at(a, b);
     if (!this.lot.place(key, x, z, this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb, tint, scale, scale, scale, gap)) return null;
+    return this.lot.out[this.lot.out.length - 1]!;
+  }
+
+  /** A part of a wall: it stands in the one beside it, so nobody asks for room. */
+  join(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, scale = 1): Item {
+    const [x, z] = this.at(a, b);
+    this.lot.put(key, x, z, Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, scale);
     return this.lot.out[this.lot.out.length - 1]!;
   }
 
