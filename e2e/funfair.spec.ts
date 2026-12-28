@@ -39,7 +39,7 @@ interface Hook {
     time: number;
     attention: number;
     hunger: number;
-    lens: { wish: number; dist: number; jump(): void };
+    lens: { wish: number; dist: number; jump(): void; follow(h: object, dt: number, aspect: number): void };
     hole: { x: number; z: number; vx: number; vz: number };
     funfair: { phase: string; train: number };
     world: {
@@ -91,6 +91,8 @@ for (const s of SCENES) {
             game.attention = Math.min(game.attention, 1);
             game.hunger = 90;
             abyss.advance(1 / 15, 1 / 30, false);
+            // The camera goes along as if every step were drawn.
+            game.lens.follow(game.hole, 1 / 15, innerWidth / innerHeight);
           }
           abyss.advance(0.05);
           return `${game.funfair.phase} train ${game.funfair.train.toFixed(2)} calls ${abyss.stats()['calls']}`;

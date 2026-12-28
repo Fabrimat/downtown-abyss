@@ -38,7 +38,7 @@ interface Hook {
     time: number;
     attention: number;
     hunger: number;
-    lens: { wish: number; dist: number; jump(): void };
+    lens: { wish: number; dist: number; jump(): void; follow(h: object, dt: number, aspect: number): void };
     hole: { x: number; z: number; vx: number; vz: number };
     reservoir: { phase: string; weak: number; breach(): boolean };
     world: { dam: { x: number; z: number; dx: number; dz: number; deep: number } | null; land: { pool: { low: number } | null }; cutter: { cut(cx: number, cz: number): { items: { arch: { key: string }; x: number; z: number }[] } } };
@@ -86,6 +86,8 @@ for (const s of SCENES) {
             game.attention = Math.min(game.attention, 1);
             game.hunger = 90;
             abyss.advance(1 / 15, 1 / 30, false);
+            // The camera goes along as if every step were drawn.
+            game.lens.follow(game.hole, 1 / 15, innerWidth / innerHeight);
           }
           abyss.advance(0.05);
           return `${game.reservoir.phase} ${game.world.land.pool?.low.toFixed(1)} calls ${abyss.stats()['calls']}`;
