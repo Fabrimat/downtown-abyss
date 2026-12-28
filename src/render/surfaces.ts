@@ -242,16 +242,14 @@ vec3 stuff = vec3(.85, 0., 0.), tilt = vec3(0.);
 float glassy = 0., relief = 0., through = 0., high = 0., sheer = 0.;
 `;
 
-/** Buildings, vehicles, people, trees. */
-function city(s: Shader, figure: boolean): void {
+/** Buildings, vehicles, people, trees. `more`: what else its owner has to say about the material. */
+function city(s: Shader, figure: boolean, more = ''): void {
   let f = s.fragmentShader;
   f = swap(f, 'vec3 glowOut = vec3(0.);', LOCALS);
   f = swap(
     f,
-    'if (leafGone()) discard;\n{',
-    /* glsl */ `if (leafGone()) discard;
-{
-  stuff = vStuff.xyz;
+    'bool gap = mod(floor(',
+    /* glsl */ `stuff = vStuff.xyz;
   high = vHigh;
   int kind = int(vStuff.w * 255. + .5);
   float px = max(fwidth(vLocal.x) + fwidth(vLocal.z), fwidth(vLocal.y));
@@ -286,7 +284,8 @@ function city(s: Shader, figure: boolean): void {
     diffuseColor.rgb *= 1. + (vnoise(vFacade.xy * vec2(.9, .35)) - .5) * .11;
     relief = g * .012 * fine;
   }
-`,
+  ${more}
+  bool gap = mod(floor(`,
   );
   f = swap(
     f,
@@ -338,6 +337,38 @@ function city(s: Shader, figure: boolean): void {
     vBulge = mat3(instanceMatrix) * vBulge;
   #endif
   vBulge *= .34 / (.55 + .32 * length(vBulge));`,
+  );
+}
+
+/** The ground floor of a shop: panes with the goods behind them, and signs that light up the pavement. */
+function front(s: Shader): void {
+  city(
+    s,
+    false,
+    /* glsl */ `
+  int shop = int(vPart.z + .5);
+  float busy = 1. - smoothstep(vTrade.w, vTrade.w + .04, uNight);
+  if (shop == 1) {
+    // Closed shutters are metal, an open window is a pane that one looks through.
+    stuff = mix(vec3(.45, .4, .2), vec3(.05, 0., 1.), busy);
+    glassy = .55 * busy;
+    tilt = vec3(vTrade.x * .013 - .2, 0., .05) * .3 * busy;
+    glowOut *= 2.5;
+  } else if (shop == 2) {
+    vec2 q = abs(vPart.xy - vec2(.5, .44)) - vec2(.32, .36);
+    glassy = .6 * (1. - step(0., max(q.x, q.y)));
+    stuff = mix(vec3(.5, 0., .3), vec3(.05, 0., 1.), glassy);
+    glowOut *= 2.5;
+  } else if (shop == 8) {
+    glowOut *= 4.;
+  } else if (shop == 4 || shop == 5) {
+    // Cloth.
+    stuff = vec3(.9, 0., 0.);
+    glowOut *= 2.;
+  } else {
+    stuff = vec3(.4, 0., .45);
+    glowOut *= 2.;
+  }`,
   );
 }
 
@@ -515,7 +546,7 @@ function shaft(s: Shader): void {
   s.fragmentShader = f;
 }
 
-const DRESS: Record<string, (s: Shader) => void> = { city: (s) => city(s, false), figure: (s) => city(s, true), ground, water, decal, shaft, ring: flat, mark: flat };
+const DRESS: Record<string, (s: Shader) => void> = { city: (s) => city(s, false), figure: (s) => city(s, true), front, ground, water, decal, shaft, ring: flat, mark: flat };
 
 /** Name of a material of the game: the key of its program, or what it is called. */
 const nameOf = (m: Material): string => (m.name in DRESS ? m.name : m.customProgramCacheKey().split(' ')[0]!);
@@ -539,7 +570,7 @@ export function dress(m: Material, taps: number, town: boolean): void {
     };
     m.customProgramCacheKey = () => `${name} rich ${taps} ${town}`;
     // See `sheer`.
-    m.alphaToCoverage = name === 'city';
+    m.alphaToCoverage = name === 'city' || name === 'front';
   }
   m.needsUpdate = true;
 }

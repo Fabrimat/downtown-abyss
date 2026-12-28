@@ -1,7 +1,7 @@
 /** The port and the marina. Built from the same primitives as everything else, see geometry.ts. */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
-import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, PANES, PLANK, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WINDOWS, WOOD, YELLOW, plate, type P } from './parts';
+import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, MOVES, PANES, PLANK, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WINDOWS, WOOD, YELLOW, plate, type P } from './parts';
 
 type Key = Extract<ArchKey, 'gantry' | 'stacker' | 'mole' | 'lighthouse' | 'beacon' | 'ferryhall' | 'linkspan' | 'harbourmaster' | 'bollard' | 'pontoon' | 'yacht' | 'boatlift'>;
 
@@ -23,8 +23,12 @@ export const PORT: Record<Key, (g: Geo) => void> = {
     // The engine house.
     g.box(0, 17.3, -7.2, 4.2, 2.3, 4.8, CREAM).box(0, 19.6, -7.2, 4.6, 0.35, 5.2, WHITE, T).box(0, 18.2, -4.78, 2.6, 0.8, 0.08, LIGHT, 0, LAMP).box(1, 19.95, -8, 1, 0.5, 1, STEEL);
     // The trolley, its driver, and what hangs from it.
-    g.box(0, 15.6, 5.7, 3.4, 0.62, 4, DARK).box(1.1, 14, 4.3, 1.3, 1.6, 1.3, GLASS).box(1.1, 13.85, 4.3, 1.4, 0.2, 1.4, CREAM);
-    for (const x of [-1.6, 1.6]) for (const z of [5.7, 7.1]) g.box(x, 12.1, z, 0.12, 3.5, 0.12, DARK);
+    g.moving = () => MOVES.trolley;
+    g.box(0, 14.7, 5.7, 3.4, 0.62, 4, DARK).box(1.1, 13.1, 4.3, 1.3, 1.6, 1.3, GLASS).box(1.1, 12.95, 4.3, 1.4, 0.2, 1.4, CREAM);
+    for (const x of [-1.4, 1.4]) g.box(x, 15.32, 5.7, 0.3, 1, 3.4, DARK);
+    // The ropes grow longer when it goes down.
+    g.moving = (y) => (y > 13 ? MOVES.trolley : MOVES.load);
+    for (const x of [-1.6, 1.6]) for (const z of [5.7, 7.1]) g.box(x, 12.1, z, 0.12, 2.6, 0.12, DARK);
     g.box(0, 11.7, 6.4, 5.2, 0.4, 1.8, YELLOW).box(0, 9.2, 6.4, 6, 2.5, 2.4, 0x4aa38a);
     for (const x of [-2.4, -1.2, 0, 1.2, 2.4]) g.box(x, 9.35, 6.4, 0.35, 2.2, 2.52, 0x3f8f79);
   },
@@ -87,12 +91,16 @@ export const PORT: Record<Key, (g: Geo) => void> = {
       g.tri3(a, b, c, hex, 0).tri3(a, c, d, hex, 0);
     };
     deck(-2.7, 2.7, -4.4, 4.4, 0, 0x6b7380);
+    // From below.
+    deck(2.7, -2.7, -4.4, 4.4, -0.03, DARK);
+    for (const z of [-4.4, 4.4]) plate(g, [-2.7, 0, z], [2.7, 0, z], [2.7, y(z), z], [-2.7, y(z), z], DARK);
     for (const z of [-3.4, -1.4, 0.6, 2.6]) deck(-0.12, 0.12, z, z + 1.1, 0.04, CREAM);
     deck(-2.7, 2.7, 3.95, 4.4, 0.04, YELLOW);
     g.box(0, 0, 4.15, 5.3, 0.9, 0.46, DARK);
     for (const s of [-1, 1]) {
       plate(g, [s * 2.7, 0, -4.4], [s * 2.7, 0, 4.4], [s * 2.7, y(4.4), 4.4], [s * 2.7, y(-4.4), -4.4], DARK);
       g.limb(s * 2.65, y(-4.4) + 0.35, -4.4, s * 2.65, y(4.4) + 0.5, 4.4, 0.22, YELLOW, 0.22);
+      g.box(s * 2.65, 0, -4.4, 0.5, 0.75, 0.3, YELLOW).box(s * 2.65, 0.95, 4.4, 0.5, 0.85, 0.3, YELLOW);
       // The towers that lift it.
       g.box(s * 3.05, 0, 2.6, 0.82, 4, 1, 0x2f7fa8).box(s * 3.05, 0, 2.6, 0.9, 0.5, 1.1, STONE).box(s * 3.05, 1.7, 2.6, 0.88, 0.6, 1.06, CREAM);
     }

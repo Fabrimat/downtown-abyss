@@ -16,6 +16,7 @@ import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './s
 import { paved } from './ground';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
+import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
 import { TURN, WALK, clearance, turning } from './streets';
 
 export interface Item {
@@ -35,6 +36,20 @@ export interface Item {
   riders?: number;
   /** People who do something particular. `day`: at night hardly any of them are there. */
   folk?: { act?: Act; role?: Role; held?: Held; day?: boolean };
+  /** Businesses on the ground floor. */
+  fronts?: readonly Front[];
+}
+
+/** Where a business opens onto a street. */
+export interface Doorstep {
+  /** Number of the line, the side of it (1 right, -1 left) and metres along it. */
+  line: number;
+  side: number;
+  s: number;
+  /** Width of the front, and which way along the line its door is. */
+  w: number;
+  door: number;
+  trade: number;
 }
 
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
@@ -42,6 +57,8 @@ const LEAVES_OLD = [0x6fa04c, 0xd9a441, 0xc9743c, 0x88ad55] as const;
 const PINES = [0x3e7a5a, 0x4a8a5e, 0x356b57] as const;
 const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99, 0xd97f52] as const;
 export const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
+/** Colours of what stands on the pavement in front of a business. The rest has that of its awning. */
+const GOODS: Partial<Record<ArchKey, number>> = { crate: 0xffffff, barrel: 0x9d6b45, planter: 0x5f9e4a, flowers: 0xf2b8c6, bench: 0xffffff, postbox: 0xe0a52e, bike: 0x2fa39a };
 const BOATS = [0xf2efe6, 0xd9574a, 0x2f7fa8, 0xf0b63c] as const;
 const WHITE = [0xffffff] as const;
 const STONES = [0xa9a49a, 0x98938a, 0xb9b4aa] as const;
@@ -88,6 +105,8 @@ function keep(l: Line): number {
 export class Lot {
   readonly out: Item[] = [];
   readonly boxes: Box[] = [];
+  readonly doorsteps: Doorstep[] = [];
+  private next = -1;
   readonly rng: Rng;
   readonly walls: readonly number[];
   private readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
@@ -99,7 +118,7 @@ export class Lot {
   constructor(
     readonly block: Block,
     readonly area: Area,
-    seed: number,
+    private readonly seed: number,
     obstacles: readonly Pts[],
   ) {
     this.rng = new Rng(hash(seed, block.id % 4294967296, Math.floor(block.id / 4294967296), 700));
@@ -201,8 +220,34 @@ export class Lot {
     }
   }
 
+  /**
+   * Opens businesses on the ground floor of what was just built along a street, `d` metres along
+   * it. Its luck comes from the place, so that nothing else in the block changes.
+   */
+  open(line: Line, ahead: boolean, d: number): void {
+    const it = this.out[this.out.length - 1]!;
+    const spec = SHOPFRONTS[it.arch.key];
+    if (!spec) return;
+    const { area, seed } = this;
+    const p = it.arch === ARCH.cornershop ? 1 : chance(area, line.kind === 'link');
+    const fronts: Front[] = [];
+    const [ux, uz] = [Math.cos(it.yaw), -Math.sin(it.yaw)];
+    for (const [x, w] of spec.at) {
+      const px = it.x + ux * x * it.sx;
+      const pz = it.z + uz * x * it.sx;
+      if (hash01(seed, Math.round(px * 4), Math.round(pz * 4), 775) >= p) continue;
+      const f = { ...choose(seed, area, line.id, px, pz, this.next), x, w };
+      this.next = f.trade;
+      fronts.push(f);
+      // Seen from the street its left is where the walk along the block came from.
+      const at = d - x * it.sx;
+      this.doorsteps.push({ line: line.id, side: ahead ? 1 : -1, s: ahead ? at : line.length - at, w: w * it.sx, door: ahead ? -1 : 1, trade: f.trade });
+    }
+    if (fronts.length > 0) it.fronts = fronts;
+  }
+
   /** Walks along every street of the block. `at` returns how far to go on. */
-  front(visit: (place: (d: number, o: number) => [number, number, number, number], left: number, line: Line) => number): void {
+  front(visit: (place: (d: number, o: number) => [number, number, number, number], left: number, line: Line, ahead: boolean, from: number) => number): void {
     for (const s of this.block.ring) {
       const { line } = s;
       if (!ROADS[line.kind]) continue;
@@ -215,7 +260,7 @@ export class Lot {
           const [x, z, dx, dz] = along(pts, Math.min(from + t, line.length));
           return [x - dz * (inset + o), z + dx * (inset + o), dz, -dx];
         };
-        d += Math.max(1.5, visit(place, line.length - d, line));
+        d += Math.max(1.5, visit(place, line.length - d, line, s.ahead, from));
       }
     }
   }
@@ -236,15 +281,17 @@ function touch(a: Box, x: number, z: number, ux: number, uz: number, hw: number,
 }
 
 /** A row of buildings along all streets. */
-function row(l: Lot, pick: () => [ArchKey, number, number, number, number], set: () => number, gap: () => number): void {
-  l.front((place, left) => {
-    const [key, sx, sy, sz, tint] = pick();
+function row(l: Lot, pick: (line: Line) => [ArchKey, number, number, number, number], set: () => number, gap: () => number): void {
+  l.front((place, left, line, ahead, from) => {
+    const [key, sx, sy, sz, tint] = pick(line);
     const a = ARCH[key];
     const w = a.w * sx;
     if (w > left + 4) return left;
     const o = set();
     const [x, z, fx, fz] = place(w / 2, o + (a.d * sz) / 2);
-    return l.place(key, x, z, fx, fz, tint, sx, sy, sz, 0) ? w + gap() : 2.5;
+    if (!l.place(key, x, z, fx, fz, tint, sx, sy, sz, 0)) return 2.5;
+    l.open(line, ahead, from + w / 2);
+    return w + gap();
   });
 }
 
@@ -252,7 +299,11 @@ function suburbs(l: Lot): void {
   const { rng } = l;
   row(
     l,
-    () => (rng.chance(0.3) ? ['villa', rng.range(0.9, 1.1), rng.range(0.9, 1.1), 1, rng.pick(l.walls)] : ['house', rng.range(0.9, 1.15), rng.range(0.9, 1.15), 1, rng.pick(l.walls)]),
+    // What people need every day is around the corner, most of it on the main road.
+    (line) =>
+      rng.chance(line.kind === 'link' ? 0.34 : 0.09)
+        ? ['cornershop', rng.range(0.9, 1), rng.range(0.75, 0.95), 0.9, rng.pick(l.walls)]
+        : rng.chance(0.3) ? ['villa', rng.range(0.9, 1.1), rng.range(0.9, 1.1), 1, rng.pick(l.walls)] : ['house', rng.range(0.9, 1.15), rng.range(0.9, 1.15), 1, rng.pick(l.walls)],
     () => rng.range(3.4, 6),
     () => rng.range(4.2, 7.5),
   );
@@ -283,7 +334,7 @@ function village(l: Lot): void {
   if (rng.chance(0.1)) l.place('church', cx, cz, 0, 1, rng.pick(l.walls), 0.85);
   row(
     l,
-    () => (rng.chance(0.15) ? ['cornershop', 0.95, rng.range(0.8, 0.95), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.15), rng.range(0.85, 1.05), rng.range(0.9, 1.1), rng.pick(l.walls)]),
+    (line) => (rng.chance(line.kind === 'link' ? 0.8 : 0.24) ? ['cornershop', 0.95, rng.range(0.8, 0.95), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.15), rng.range(0.85, 1.05), rng.range(0.9, 1.1), rng.pick(l.walls)]),
     () => rng.range(0.6, 4),
     () => rng.range(1.5, 9),
   );
@@ -382,6 +433,7 @@ function pier(l: Lot, port: Port): void {
     if (!l.fits(x, z, Math.cos(yaw), -Math.sin(yaw), (arch.w * s.scale) / 2, (arch.d * s.scale - over) / 2, small ? 0.05 : 0.25)) continue;
     l.put(s.key, s.x, s.z, yaw, s.tint, s.scale);
     if (s.folk) l.out[l.out.length - 1]!.folk = s.folk;
+    if (s.high) l.out[l.out.length - 1]!.sy = s.high;
   }
   l.hem(14);
 }
@@ -485,9 +537,10 @@ function fishing(l: Lot): void {
   });
   row(
     l,
-    () => {
-      const r = rng.next();
-      if (r < 0.62) return ['fishhut', rng.range(0.9, 1.1), rng.range(0.9, 1.15), rng.range(0.9, 1.1), rng.pick(l.walls)];
+    (line) => {
+      const r = rng.next() * (line.kind === 'link' ? 1.4 : 1);
+      if (r > 1) return ['cornershop', 0.95, rng.range(0.8, 0.95), 0.9, rng.pick(l.walls)];
+      if (r < 0.52) return ['fishhut', rng.range(0.9, 1.1), rng.range(0.9, 1.15), rng.range(0.9, 1.1), rng.pick(l.walls)];
       return r < 0.72 ? ['cornershop', 0.95, rng.range(0.8, 0.95), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.05), rng.range(0.85, 1), 0.95, rng.pick(l.walls)];
     },
     () => rng.range(0.4, 2.5),
@@ -565,7 +618,7 @@ function beach(l: Lot): void {
 }
 
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null): { items: Item[]; boxes: readonly Box[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[] } {
   const l = new Lot(b, area, seed, obstacles);
   if (b.area > 500) {
     // Before anything is sown.
@@ -583,7 +636,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     settle(l);
     settleIn(l.out, area, seed);
   }
-  return { items: l.out, boxes: l.boxes };
+  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps };
 }
 
 /** Trees and other wild things, for one cell of the ground. Null where nothing grows. */
@@ -686,10 +739,12 @@ export interface LineItems {
 }
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly { side: number; s: number; tint: number }[] = [], planned: (x: number, z: number) => boolean = () => false): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly { side: number; s: number; tint: number }[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = []): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
+  /** Whoever sits in front of a business. */
+  const guests: Item[] = [];
   const spot = (s: number, o: number): [number, number, number, number] => {
     const [x, z, dx, dz] = along(l.pts, s);
     return [x - dz * o, z + dx * o, dx, dz];
@@ -790,6 +845,26 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const [fx, fz] = face(s, true);
       drop('lamp', s, kerb, fx, fz);
     }
+    // What belongs to the businesses stands in front of their windows. The door stays free.
+    for (const d of doorsteps) {
+      if (d.side !== side || d.s < a + 1 || d.s > b - 1) continue;
+      const { out: things = [] } = TRADES[d.trade]!;
+      const luck = (salt: number): number => hash01(seed, Math.round(d.s * 8), l.id % 4294967296, 776 + salt);
+      const [, , dx, dz] = spot(d.s, 0);
+      const [qx, qz] = spot(d.s + d.door * d.w * 0.37, wall);
+      taken.push({ x: qx, z: qz, ux: dx, uz: dz, hw: 0.75, hd: 0.7 });
+      things.forEach((key, k) => {
+        const s = d.s - d.door * d.w * (0.36 - k * 0.24);
+        const n = drop(key, s, wall, ...(key === 'bike' ? [dx, dz] as const : face(s, true)), GOODS[key] ?? TRADES[d.trade]!.a);
+        // Somebody has nearly always sat down in front of a cafe.
+        if (key !== 'table' || n < 0) return;
+        for (const left of [0.78, -0.78]) {
+          if (luck(k * 2 + (left > 0 ? 1 : 0)) > 0.3) continue;
+          const [x, z] = spot(s + left, wall);
+          guests.push({ arch: ARCH.person, x, z, yaw: Math.atan2(-dx * Math.sign(left), -dz * Math.sign(left)), sx: 1, sy: 1, sz: 1, tint: 0xf4b942, folk: { act: Act.Sit, day: !TRADES[d.trade]!.late } });
+        }
+      });
+    }
     if (rng.chance(0.75)) drop('hydrant', any(), kerb, 0, 1, 0xd9483b);
     for (let n = lively ? 2 : 1; n > 0; n--) drop('bin', any(), wall, 0, 1, rng.pick([0x3f7d6e, 0x46597a, 0x8a5a44]));
     if (rng.chance(0.4)) {
@@ -824,6 +899,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   }
   // Last, so that the numbers of the bus stops stay right.
   takeSeats(items, seed);
+  items.push(...guests);
   return out;
 }
 

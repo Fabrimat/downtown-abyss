@@ -106,7 +106,7 @@ function literals(file: string): { text: string; pattern: RegExp | null; line: n
   return out;
 }
 
-const UI = [...readdirSync('src/ui').filter((f) => f.endsWith('.ts')).map((f) => `src/ui/${f}`), 'src/main.ts', 'src/meter.ts'];
+const UI = [...readdirSync('src/ui').filter((f) => f.endsWith('.ts')).map((f) => `src/ui/${f}`), 'src/main.ts', 'src/render/stage.ts', 'src/meter.ts'];
 
 describe('the code', () => {
   test('uses every text', () => {
