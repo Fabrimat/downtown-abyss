@@ -26,6 +26,7 @@ import { along } from './plan/shape';
 import { PIECE, RAMP, aside, gate, type Lane, type Semaphore } from './plan/yards';
 import { ride } from './plan/streets';
 import type { Traffic } from './traffic';
+import type { Trams } from './trams';
 import { AHEAD, State, type Obj, type World } from './world';
 
 const PITCH = 12.7;
@@ -196,6 +197,7 @@ export class Trains {
   readonly list: Train[] = [];
   people: People | null = null;
   traffic: Traffic | null = null;
+  trams: Trams | null = null;
   /** Hands an object over to gravity. */
   shove: (o: Obj, vx: number, vz: number) => void = (o) => this.world.abandon(o);
   private timer = 1;
@@ -213,14 +215,14 @@ export class Trains {
     for (let k = 0; k < 14; k++) this.list.push(new Train());
   }
 
-  /** Are the barriers down at this level crossing? */
-  closed(node: Node): boolean {
+  /** Are the barriers down at this level crossing, or are they going to be in less than `by` seconds? */
+  closed(node: Node, by = 3): boolean {
     for (const t of this.list) {
       if (!t.active || (t.runaway && t.v < 0.1)) continue;
       const back = t.retreat;
       const standing = t.dwell >= 0 || t.blocked > 1 || t.resting > 0;
-      const nose = t.at + PITCH / 2 + (standing || back ? 2 : 14 + t.v * 3);
-      const end = t.tail - PITCH / 2 - (back ? 14 - t.v * 3 : 2);
+      const nose = t.at + PITCH / 2 + (standing || back ? 2 : 14 + t.v * by);
+      const end = t.tail - PITCH / 2 - (back ? 14 - t.v * by : 2);
       for (const l of t.path) {
         if (l.from > nose) break;
         if (l.from >= end && (l.dir > 0 ? l.line.a : l.line.b) === node) return true;
@@ -977,6 +979,14 @@ export class Trains {
         }
       }
     }
+    for (const o of this.trams?.list ?? []) {
+      for (const c of o.coaches) {
+        const d = this.meet(c.obj.x, c.obj.z, c.box.hd + 1.7) - PITCH / 2 - 3;
+        if (d >= gap) continue;
+        gap = d;
+        what = null;
+      }
+    }
     for (const o of this.list) {
       if (o === t || !o.active) continue;
       for (const c of o.cars) {
@@ -1000,6 +1010,7 @@ export class Trains {
     for (const o of this.world.strays) if (o.need > 0.8) gap = Math.min(gap, this.meet(o.x, o.z, 2.6) - PITCH / 2 - o.reach - 1);
     if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3);
     for (const o of this.list) if (o !== t && o.active) for (const c of o.cars) gap = Math.min(gap, this.meet(c.x, c.z, 1.6) - PITCH - 2);
+    for (const o of this.trams?.list ?? []) for (const c of o.coaches) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.box.hd + 1.7) - PITCH / 2 - 3);
     return gap;
   }
 
@@ -1137,7 +1148,7 @@ export class Trains {
       const [x, z, dx, dz] = this.point(t, t.at - PITCH * k);
       if (o.x === x && o.z === z) continue;
       const f = t.pushed ? -1 : 1;
-      this.seat(o, x, z, dx * f, dz * f, 0, false);
+      seat(this.world, o, x, z, dx * f, dz * f);
     }
     for (const o of t.loads) {
       const c = o.carrier!;
@@ -1147,34 +1158,34 @@ export class Trains {
       const x = c.x + (dx / n) * o.offset;
       const z = c.z + (dz / n) * o.offset;
       if (o.x === x && o.z === z) continue;
-      this.seat(o, x, z, dx / n, dz / n, BED, true);
+      seat(this.world, o, x, z, dx / n, dz / n, BED, true);
     }
   }
+}
 
-  /** Puts a vehicle, or something that lies across one, on the rails. (dx, dz) is where its front points. */
-  private seat(o: Obj, x: number, z: number, dx: number, dz: number, above: number, across: boolean): void {
-    const { land } = this.world;
-    const mx = o.carrier ? o.carrier.x : x;
-    const mz = o.carrier ? o.carrier.z : z;
-    const back = land.surface(mx - dx * 4, mz - dz * 4);
-    const grade = (land.surface(mx + dx * 4, mz + dz * 4) - back) / 8;
-    o.x = x;
-    o.z = z;
-    o.y = back + grade * ((x - mx) * dx + (z - mz) * dz + 4) - land.surface(x, z) + above;
-    // Follows the rails, not the land beside them: turned about the axis across the track.
-    o.lean = 0;
-    o.setYaw(Math.atan2(dx, dz) - (across ? Math.PI / 2 : 0));
-    if (grade !== 0) {
-      const half = Math.atan(grade) / 2;
-      const c = Math.cos(half);
-      const ax = -dz * Math.sin(half);
-      const az = dx * Math.sin(half);
-      const { qy, qw } = o;
-      o.qx = ax * qw - az * qy;
-      o.qy = c * qy;
-      o.qz = az * qw + ax * qy;
-      o.qw = c * qw;
-    }
-    this.world.stage.moved(o);
+/** Puts a vehicle, or something that lies across one, on the rails. (dx, dz) is where its front points. */
+export function seat(world: World, o: Obj, x: number, z: number, dx: number, dz: number, above = 0, across = false): void {
+  const { land } = world;
+  const mx = o.carrier ? o.carrier.x : x;
+  const mz = o.carrier ? o.carrier.z : z;
+  const back = land.surface(mx - dx * 4, mz - dz * 4);
+  const grade = (land.surface(mx + dx * 4, mz + dz * 4) - back) / 8;
+  o.x = x;
+  o.z = z;
+  o.y = back + grade * ((x - mx) * dx + (z - mz) * dz + 4) - land.surface(x, z) + above;
+  // Follows the rails, not the land beside them: turned about the axis across the track.
+  o.lean = 0;
+  o.setYaw(Math.atan2(dx, dz) - (across ? Math.PI / 2 : 0));
+  if (grade !== 0) {
+    const half = Math.atan(grade) / 2;
+    const c = Math.cos(half);
+    const ax = -dz * Math.sin(half);
+    const az = dx * Math.sin(half);
+    const { qy, qw } = o;
+    o.qx = ax * qw - az * qy;
+    o.qy = c * qy;
+    o.qz = az * qw + ax * qy;
+    o.qw = c * qw;
   }
+  world.stage.moved(o);
 }
