@@ -140,7 +140,7 @@ describe('changing them', () => {
     const { $tune } = await page();
     const read = (id: string): number => $tune.dials.get(id)!.read() as number;
     const before = read('sim/signals CYCLE');
-    $tune.set({ 'sim/signals GREEN': 16 });
+    $tune.set({ 'sim/signals GREEN': read('sim/signals GREEN') + 10 });
     expect(read('sim/signals CYCLE')).toBeCloseTo(before + 20);
     $tune.reset([$tune.dials.get('sim/signals GREEN')!]);
     expect(read('sim/signals CYCLE')).toBeCloseTo(before);
@@ -260,7 +260,7 @@ describe('actions', () => {
     const { inside } = (await import('../src/dev/actions?tune')) as typeof ActionsModule;
     const i = inside(new Game({ seed: 3 }));
     expect([i.game.menuIndex, i.crews.spawnTimer, i.services.shift, i.field.outside, i.field.rest, i.tender.afloat, i.tender.rest].every(Number.isFinite)).toBe(true);
-    expect([i.game.party, i.game.gravy, i.traffic.place].every((f) => typeof f === 'function')).toBe(true);
+    expect([i.game.party, i.game.gravy, i.traffic.knock].every((f) => typeof f === 'function')).toBe(true);
   });
 
   it('do what they say', async () => {

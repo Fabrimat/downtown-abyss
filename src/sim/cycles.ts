@@ -31,6 +31,8 @@ const ROUND = 4;
 const APART = 0.3;
 /** Metres that two boxes may share before it is a bump, and the difference in speed that throws somebody off. */
 const BUMP = 0.12;
+/** Metres that they make themselves narrower beside something that points the same way. */
+const ELBOWS = 0.1;
 const JOLT = 1.6;
 /** Metres in front of a junction from which a car that turns off lets them go first, and seconds that it has the patience for. */
 const BESIDE = 7;
@@ -421,7 +423,7 @@ export class Cycles {
     const { box, obj: o } = c;
     const { traffic } = this;
     this.near.length = 0;
-    traffic.around(box.x, box.z, 9 + c.v * 1.5, mine, this.near);
+    traffic.nearby(box.x, box.z, 9 + c.v * 1.5, mine, this.near);
     if (this.bumped(c)) return;
     const node = c.ahead;
     const j = this.world.cutter.junction(node);
@@ -577,8 +579,8 @@ export class Cycles {
       this.pose(c, k, b);
       for (const o of near) {
         const d = depth(b, o);
-        // Whoever touches something may ride out of it.
-        if (d <= 0.05 || d <= depth(c.box, o) + 0.02) continue;
+        // Whoever touches something may ride out of it. Next to a car in a narrow street they pull in their elbows.
+        if (d <= (o.fx * b.fx + o.fz * b.fz > 0.94 ? ELBOWS : 0.05) || d <= depth(c.box, o) + 0.02) continue;
         this.behind = o;
         return Math.max(0, k - LOOK - 0.4);
       }
