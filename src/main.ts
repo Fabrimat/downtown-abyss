@@ -33,7 +33,7 @@ import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
-import { Autoplayer } from './sim/autoplayer';
+import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
@@ -606,6 +606,7 @@ async function boot(): Promise<void> {
     coach = null;
     newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
     auto = new Autoplayer(game, Math.random() * 6);
+    auto.rest = CALM_TITLE;
     view.orbit = 0.12;
     view.marksOn = false;
     input.enable(false);

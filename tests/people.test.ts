@@ -265,6 +265,8 @@ describe('what people do', () => {
     const seen = new Set<Act>();
     for (let k = 0; k < 24; k++) {
       const { game } = onStreet(3);
+      // The rubbish for the first bites lies where they are going to stand.
+      for (const o of [...game.world.strays]) game.world.destroy(o);
       for (let i = 0; i < k; i++) (game.people as unknown as { whim: { next(): number } }).whim.next();
       const w = passer(game, game.hole.x + 11, game.hole.z, k % 2 ? HOLD.phone : 0);
       w.speed = w.v = 0;

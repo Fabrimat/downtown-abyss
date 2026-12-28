@@ -167,6 +167,8 @@ export interface PeopleEnv {
 const CROSS = 3.1;
 /** How far ahead people look for water, in metres. */
 const SHORE = [0.35, 0.9, 1.6] as const;
+/** The same for whoever goes straight to somebody on the ground: a corner of a quay or a bridge may be between two looks. */
+const BRINK = [0.06, 0.16, 0.3] as const;
 /** How far ahead they look for walls and benches, and how much room they need around their middle. */
 const AHEAD = [0.3, 0.75] as const;
 const BODY = 0.27;
@@ -180,6 +182,8 @@ const GLANCE = 0.3;
 const LOW = 0.56;
 /** Seconds in which whoever strolls along trusts that the way is still free. */
 const SURE = 0.07;
+/** Metres around the hole where nobody is when a run starts: a jogger comes that far in two seconds. */
+const CALM = 8;
 /** People closer than this step apart, and how quickly. */
 const ELBOW = 0.56;
 /** Where a friend begins, in metres to the left or the right of the other one. */
@@ -315,7 +319,7 @@ export class People {
     const side = rng.chance(0.5) ? 1 : -1;
     const s = rng.range(0.15, 0.85) * line.length;
     const [x, z] = ride(line, 1, s, side * walkAt(line));
-    if (Math.hypot(x - env.x, z - env.z) > env.range * 1.1 || (from > 0.5 && !this.world.hidden(x, z, 0.5, 2))) return false;
+    if (Math.hypot(x - env.x, z - env.z) > env.range * 1.1 || this.early(env, x, z, from) || (from > 0.5 && !this.world.hidden(x, z, 0.5, 2))) return false;
     const at = this.place(x, z);
     if (!at) return false;
     const key: ArchKey = rng.chance(0.13) ? 'jogger' : rng.chance(0.16) ? 'gazer' : rng.chance(0.3) ? 'worker' : 'person';
@@ -325,6 +329,11 @@ export class People {
     // On a lane and its narrow bridges there is no room for two, and beside somebody who had to move over they would not walk side by side.
     if (key === 'person' && at[0] === x && at[1] === z && line.kind !== 'lane' && !slow(w.obj) && this.whim.chance(0.24)) this.pal(w, line, side, dir, s, from > 0.5);
     return true;
+  }
+
+  /** At the start of a run: so close to the hole that they would be in it before anybody has moved? */
+  private early(env: PeopleEnv, x: number, z: number, from: number): boolean {
+    return from < 0.5 && Math.hypot(x - env.x, z - env.z) < env.r + CALM;
   }
 
   /** Is there room for somebody to stand here? Friends stand closer to each other than strangers. */
@@ -395,7 +404,7 @@ export class People {
     if (!halts || halts.length === 0) return false;
     const h = this.rng.pick(halts);
     const d = Math.hypot(h.x - env.x, h.z - env.z);
-    if (!h.standing || d > env.range * 1.1 || (from > 0.5 && !this.world.hidden(h.x, h.z, h.places, 3))) return false;
+    if (!h.standing || d > env.range * 1.1 || this.early(env, h.x, h.z, from) || (from > 0.5 && !this.world.hidden(h.x, h.z, h.places, 3))) return false;
     let w: Walker | null = first;
     for (let n = h.kind === 'rail' ? 2 + this.rng.int(4) : 1 + this.rng.int(3); n > 0 && w; n--, w = this.slot()) if (!this.stand(w, h)) return w !== first;
     return true;
@@ -1483,7 +1492,11 @@ export class People {
     const o = w.obj;
     const q = w.friend;
     w.timer -= dt;
-    if (!q || !q.active || q.n !== w.met || (q.mode !== 'fallen' && q.mode !== 'down') || w.timer < 0 || w.exposed) {
+    const dx = q ? q.obj.x - o.x : 0;
+    const dz = q ? q.obj.z - o.z : 0;
+    const d = Math.hypot(dx, dz) || 1;
+    // The way looked dry, but they may cut a corner of it, or the other one has slid on since.
+    if (!q || !q.active || q.n !== w.met || (q.mode !== 'fallen' && q.mode !== 'down') || w.timer < 0 || w.exposed || BRINK.some((by) => this.wet(o.x + (dx / d) * by, o.z + (dz / d) * by))) {
       w.friend = null;
       w.mode = 'walk';
       o.act = Act.Free;
@@ -1491,9 +1504,6 @@ export class People {
       this.goHome(w);
       return;
     }
-    const dx = q.obj.x - o.x;
-    const dz = q.obj.z - o.z;
-    const d = Math.hypot(dx, dz);
     w.face = Math.atan2(dx, dz);
     // The feet of whoever comes on wheels are ahead of them.
     if (d > (o.aid === AID.wheelchair ? 1.25 : 0.95)) {
