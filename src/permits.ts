@@ -20,7 +20,7 @@ export const FEATS = [
   // Added up
   'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'fires', 'snowmen', 'cranes', 'towels', 'catch',
   // Which ones, one bit for each
-  'seasons',
+  'seasons', 'kitchens',
   // Done once is done
   'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure',
 ] as const;
@@ -71,6 +71,11 @@ type Entry = [steps: readonly number[], have: Feat | ((t: Tally) => number), uni
 
 const ONE = [1] as const;
 const HOUR = 3600;
+const bitsOf = (n: number): number => {
+  let k = 0;
+  for (let m = n; m > 0; m = Math.floor(m / 2)) k += m % 2;
+  return k;
+};
 const eaten = (c: Category) => (t: Tally): number => t.swallowed[c];
 
 const LIST = {
@@ -95,6 +100,7 @@ const LIST = {
     ferry: [ONE, 'ferry'],
     cranes: [[1, 10, 50], 'cranes'],
     catch: [[10, 100, 500], 'catch'],
+    menu: [[3, 8, 15], (t) => bitsOf(t.feats.n.kitchens)],
     trio: [ONE, 'trio'],
     civic: [[1, 25, 250], eaten('civic')],
   },
@@ -212,12 +218,12 @@ export function settle(save: Save, live: Live | null = null): Grant[] {
   return out;
 }
 
-/** Counts what older versions have left behind: best runs, with and without hunger. */
+/** Counts what older versions have left behind: best runs, in every mode. */
 export function catchUp(save: Save, dayOf: (time: number) => number): void {
   const { n } = save.feats;
   n.radius = Math.max(n.radius, save.totals.bestRadius);
   n.day = Math.max(n.day, save.totals.bestDay);
-  for (const r of [...save.records, ...save.relaxed]) {
+  for (const r of Object.values(save.modes).flatMap((m) => m.records)) {
     n.radius = Math.max(n.radius, r.radius);
     n.score = Math.max(n.score, r.score);
     n.day = Math.max(n.day, dayOf(r.time));

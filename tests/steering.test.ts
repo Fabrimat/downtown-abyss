@@ -28,18 +28,19 @@ describe('vehicles move sideways only by steering', () => {
     const out = slides();
     const hits = tally();
     // Turning round is rare elsewhere, so this run sees more cities.
-    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 13, 14, 18, 20, 77]) : SEEDS;
+    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 13, 14, 18, 20, 77, 22, 23, 24, 25, 26, 27, 28]) : SEEDS;
     for (const seed of seeds) play(run, seed, SECONDS, DT, (game) => [new Slips(game, out), ...(TELL ? [new Watch(game, hits)] : [])]);
     if (TELL) console.log(`${table(run, out)}\n${report(run, hits)}`);
     expect(out.kinds.size).toBeGreaterThan(4);
     expect(out.jumps).toEqual([]);
     // Nobody stands across the road for long.
     expect(out.slowest, table(run, out)).toBeLessThan(45);
+    // There are only a few of the long ones, so they count together.
     if (run === 'blocks') {
-      for (const key of ['car', 'sedan', 'taxi']) expect(out.turns.get(key) ?? 0, `${key}\n${table(run, out)}`).toBeGreaterThan(1);
-      // There are only a few of these, so they count together.
-      const long = ['van', 'foodtruck', 'truck', 'bus'].reduce((n, key) => n + (out.turns.get(key) ?? 0), 0);
-      expect(long, `longer than a car\n${table(run, out)}`).toBeGreaterThan(1);
+      for (const kinds of [['car'], ['sedan'], ['taxi'], ['van', 'postvan', 'icevan', 'foodtruck', 'truck', 'bus']]) {
+        const turned = kinds.reduce((n, key) => n + (out.turns.get(key) ?? 0), 0);
+        expect(turned, `${kinds.join(', ')}\n${table(run, out)}`).toBeGreaterThan(1);
+      }
     }
     for (const [what, r] of [...out.kinds, ...out.causes]) {
       // Whoever is hit may slide.
@@ -56,20 +57,26 @@ describe('vehicles move sideways only by steering', () => {
   test.each([
     [7, 'tractor'],
     [1, 'harvester'],
-  ] as const)('city %i: a %s drives up its row, and back in reverse', (seed, key) => {
+  ] as const)('city %i: a %s drives up one row and down another one, and never backwards', { timeout: 60_000 }, (seed, key) => {
     const { game, x, z } = field(seed, key);
     const out = slides();
     const slips = new Slips(game, out);
-    let back = 0;
-    for (let t = 0; t < 60; t += DT) {
+    const looks = new Set<number>();
+    for (let t = 0; t < 120; t += DT) {
       game.animals.update(DT, { x: x + 60, z, r: 1 }, 2000);
-      if (game.animals.backing.length > 0) back += DT;
+      expect(game.animals.backing).toEqual([]);
+      for (const c of game.world.chunks.values()) for (const i of c.herd) {
+        const o = c.objs[i];
+        if (o?.arch.key === key) looks.add(Math.round(Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy))));
+      }
       slips.look(DT);
     }
     const r = out.kinds.get(key)!;
     expect(r.time).toBeGreaterThan(50);
-    expect(back).toBeGreaterThan(5);
+    // It has looked to all sides.
+    expect(looks.size).toBeGreaterThan(5);
     expect(r.above).toBe(0);
+    expect(r.wrung).toBe(0);
     expect(r.back).toBe(0);
   });
 });
@@ -222,7 +229,7 @@ describe('turning round', () => {
     // These are seldom there, so one of them takes the place of a van.
     const rare = key === 'truck' || key === 'foodtruck';
     for (let seed = 1; seed <= 80; seed++) {
-      const game = new Game({ seed, relaxed: true });
+      const game = new Game({ seed, mode: 'sated' });
       game.prepare();
       const { traffic } = game;
       const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'van' : key] && k.line.kind === kind && k.s > 20 && k.s < k.line.length - 32);

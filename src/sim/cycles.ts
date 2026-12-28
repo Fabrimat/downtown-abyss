@@ -100,6 +100,8 @@ export class Cycle implements Guest {
   /** Only those who are on their way through the junction keep it from going. */
   ready = false;
   waited = 0;
+  /** The same, whichever roads they have thought of in the meantime. */
+  queued = 0;
   /** Rises with everybody who gets on one, because places in the list are used again. */
   born = 0;
   stuck = 0;
@@ -251,10 +253,14 @@ export class Cycles {
     if (Math.hypot(x - env.x, z - env.z) > env.range * 1.12 + 6 || (from > 0.5 && !world.hidden(x, z, 2, 2))) return null;
     const arch = ARCH[kind.key];
     const b = this.probe;
-    Object.assign(b, { x, z, fx: dx, fz: dz, hw: arch.w / 2 + 0.2, hd: arch.d / 2 + 0.5 });
+    const v = top * 0.8;
+    // Not right behind a queue: they are already riding, and have to be able to stop.
+    const ahead = (v * v) / (4 * SOFT);
+    Object.assign(b, { x: x + dx * ahead, z: z + dz * ahead, fx: dx, fz: dz, hw: arch.w / 2 + 0.2, hd: arch.d / 2 + 0.5 + ahead });
     if (this.traffic.covered(b) > 0) return null;
+    Object.assign(b, { x, z, hd: arch.d / 2 + 0.5 });
     for (const o of this.list) if (o.active && depth(b, o.box) > 0) return null;
-    Object.assign(c, { active: true, line, dir, s, off, top, v: top * 0.8, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, clumsy: rng.chance(0.4), leader: null, before: null });
+    Object.assign(c, { active: true, line, dir, s, off, top, v, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, queued: 0, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, clumsy: rng.chance(0.4), leader: null, before: null });
     c.yaw = Math.atan2(dx, dz);
     c.obj = world.spawn(arch, x, z, c.yaw, 1, 1, 1, rng.pick(kind.tints), State.Driven);
     this.place(c);
@@ -447,7 +453,7 @@ export class Cycles {
 
   /** Is it the turn of a car at the line, and not of this cyclist? Of those who have waited very long the one who has waited longest goes first, whoever has made room `enough` before. */
   private static yields(c: Cycle, o: Car, enough: boolean): boolean {
-    return Math.max(c.waited, o.queued) > LONG ? o.queued > c.waited : o.due > 0 && !enough;
+    return Math.max(c.queued, o.queued) > LONG ? o.queued > c.queued : o.due > 0 && !enough;
   }
 
   /** Does a siren come, or is it (unless `siren`) the turn of a car at the line that has let them go first? It would stand there as long as they keep coming. */
@@ -559,7 +565,10 @@ export class Cycles {
         if (!c.pass) {
           gap = this.short(c, left);
           waits = true;
-          if (c.v < 0.4) c.waited += dt;
+          if (c.v < 0.4) {
+            c.waited += dt;
+            c.queued += dt;
+          }
           // Nobody waits long beside a car that stands across the way to the left: once a second it looks for a road that is free.
           if (c.barred && c.v < 0.4 && Math.floor(c.waited) > Math.floor(c.waited - dt)) this.detour(c, j, env);
           if (c.barred && c.waited > PATIENCE) {
@@ -659,7 +668,7 @@ export class Cycles {
       c.turn = -1;
       c.pass = c.over = false;
       c.host = null;
-      c.waited = c.turns = c.lent = c.dodge = c.dodging = 0;
+      c.waited = c.queued = c.turns = c.lent = c.dodge = c.dodging = 0;
     }
     this.place(c);
   }

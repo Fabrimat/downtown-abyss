@@ -2,14 +2,14 @@
 import { describe, expect, test } from 'vitest';
 import { RUN_KEY, fileOpen, foreignRun, join, parseKept, readKept, takeUp, writeKept, type Kept, type State } from '../src/kept';
 import { Ledger } from '../src/ledger';
-import { FILED, SAVE_KEY, WORLD, defaultSave, loadSave, overtaken, parseSave, recordRun, runId, storeSave, type RunSummary } from '../src/save';
+import { FILED, SAVE_KEY, WORLD, defaultSave, loadSave, overtaken, parseSave, recordRun, runId, storeSave, type RunSummary, type Save } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { RUN_FORMAT, packPairs, packTaken, parseFrozen, unpackPairs, unpackTaken, type Frozen } from '../src/sim/frozen';
 import { Game, TRAIL } from '../src/sim/game';
 import { radiusForMass } from '../src/sim/rules';
 import { yearOf } from '../src/sim/seasons';
-import { pack, unpack } from '../src/transfer';
+import { pack, replace, unpack } from '../src/transfer';
 import { massFor } from './places';
 
 const copy = (f: Frozen): Frozen => parseFrozen(JSON.parse(JSON.stringify(f)), WORLD)!;
@@ -103,6 +103,16 @@ describe('a run that is put away', () => {
     expect(next(90)).toEqual(next(140));
   });
 
+  test('keeps its mode, also one from before there were modes', () => {
+    const { mode, ...before } = new Game({ seed: 4, mode: 'sated' }).freeze(WORLD);
+    expect(mode).toBe('sated');
+    expect(new Game({ seed: 1, mode: 'hungry', from: copy({ ...before, mode }) }).mode).toBe('sated');
+    expect(parseFrozen({ ...before, relaxed: true }, WORLD)).toEqual({ ...before, mode: 'sated' });
+    expect(parseFrozen({ ...before, relaxed: false }, WORLD)).toEqual({ ...before, mode: 'hungry' });
+    // One that this version does not know has other rules, so nobody can go on with it.
+    for (const other of [{ mode: 'upside down' }, { mode: 'upside down', relaxed: true }, { mode: 3 }, {}]) expect(parseFrozen({ ...before, ...other }, WORLD)).toBeNull();
+  });
+
   test('has to wait as long as before for what takes its time', () => {
     const g = played(1);
     g.gulpWait = 4;
@@ -165,7 +175,7 @@ describe('a run that is put away', () => {
   test('is refused when it does not fit', () => {
     expect(parseFrozen(frozen, WORLD)).not.toBeNull();
     expect(parseFrozen(frozen, WORLD + 1)).toBeNull();
-    for (const wrong of [null, 3, {}, { ...frozen, v: RUN_FORMAT + 1 }, { ...frozen, mass: NaN }, { ...frozen, mass: -1 }, { ...frozen, x: 1e9 }, { ...frozen, counts: {} }, { ...frozen, taken: '!' }, { ...frozen, taken: frozen.taken.slice(0, 18) }, { ...frozen, owned: [3] }, { ...frozen, choice: [4] }, { ...frozen, waits: [1, 2, 3] }, { ...frozen, waits: [1, 2, 3, 1e9] }]) {
+    for (const wrong of [null, 3, {}, { ...frozen, v: RUN_FORMAT + 1 }, { ...frozen, mass: NaN }, { ...frozen, mass: -1 }, { ...frozen, x: 1e9 }, { ...frozen, counts: {} }, { ...frozen, taken: '!' }, { ...frozen, taken: frozen.taken.slice(0, 8) }, { ...frozen, taken: frozen.taken.slice(0, -4) }, { ...frozen, owned: [3] }, { ...frozen, choice: [4] }, { ...frozen, waits: [1, 2, 3] }, { ...frozen, waits: [1, 2, 3, 1e9] }]) {
       expect(parseFrozen(wrong, WORLD)).toBeNull();
     }
   });
@@ -222,7 +232,7 @@ class Memory implements Shelf {
   remove = (key: string): void => void this.all.delete(key);
 }
 
-const summary = (id: string, score = 500): RunSummary => ({ id, score, time: 60, radius: 2, city: 'Gravelton', world: WORLD, day: 1, meals: 1, counts: { street: 3, people: 2, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 }, relaxed: false, downs: 0, corks: 0 });
+const summary = (id: string, score = 500): RunSummary => ({ id, score, time: 60, radius: 2, city: 'Gravelton', world: WORLD, day: 1, meals: 1, counts: { street: 3, people: 2, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 }, mode: 'hungry', downs: 0, corks: 0 });
 const small = new Game({ seed: 4 }).freeze(WORLD);
 const keptRun = (id: string, n = 1, device = 'one', at = 100): Kept => ({ id, device, at, n, city: 'Gravelton', run: small, books: { gulps: 0, crops: 2, night: -1, lamps: 0, bites: 0, skated: 0, low: true, hot: false, bite: null, services: ['police'] }, stamped: [['size', 1, 1]] });
 const state = (id: string | null, kept = true, device = 'one', at = 100): State => {
@@ -241,14 +251,14 @@ describe('on the device', () => {
     const back = loadSave(shelf);
     expect(readKept(shelf)).toEqual(kept);
     expect(takeUp({ save: back, kept: readKept(shelf) })).toEqual({ left: kept, lost: false });
-    expect(back.records).toHaveLength(0);
+    expect(back.modes.hungry.records).toHaveLength(0);
   });
 
   test('a run counts once, and an ended one cannot be continued', () => {
     const { save, kept } = state('a');
     recordRun(save, save.open!);
     expect(takeUp({ save, kept })).toMatchObject({ left: null });
-    expect([save.totals.runs, save.records.length, save.open]).toEqual([1, 1, null]);
+    expect([save.totals.runs, save.modes.hungry.records.length, save.open]).toEqual([1, 1, null]);
     expect(takeUp({ save, kept })).toEqual({ left: null, lost: false });
     expect(save.totals.runs).toBe(1);
   });
@@ -258,7 +268,7 @@ describe('on the device', () => {
     const { save, kept } = state('a');
     shelf.write(RUN_KEY, JSON.stringify({ ...kept, run: { ...kept!.run, world: WORLD - 1 } }));
     expect(takeUp({ save, kept: readKept(shelf) })).toEqual({ left: null, lost: true });
-    expect(save.records[0]).toMatchObject({ score: 500, city: 'Gravelton' });
+    expect(save.modes.hungry.records[0]).toMatchObject({ score: 500, city: 'Gravelton' });
     // So does a run from before runs were kept.
     const old = defaultSave();
     old.open = summary('');
@@ -353,8 +363,10 @@ describe('two states become one', () => {
   test('nothing that can be shown is lost', () => {
     const a = state(null);
     const b = state(null, false, 'two');
-    a.save.records = [{ score: 900, time: 60, radius: 2, city: 'A', world: WORLD }, { score: 100, time: 9, radius: 1, city: 'Both', world: WORLD }];
-    b.save.records = [{ score: 700, time: 60, radius: 2, city: 'B', world: WORLD }, { score: 100, time: 9, radius: 1, city: 'Both', world: WORLD }];
+    a.save.modes.hungry.records = [{ score: 900, time: 60, radius: 2, city: 'A', world: WORLD }, { score: 100, time: 9, radius: 1, city: 'Both', world: WORLD }];
+    a.save.modes.sated.totals.runs = 2;
+    b.save.modes.sated = { records: [{ score: 5000, time: 60, radius: 2, city: 'C', world: WORLD }], totals: { ...b.save.modes.sated.totals, runs: 1, meals: 8 } };
+    b.save.modes.hungry.records = [{ score: 700, time: 60, radius: 2, city: 'B', world: WORLD }, { score: 100, time: 9, radius: 1, city: 'Both', world: WORLD }];
     a.save.totals.runs = 9;
     b.save.totals.swallowed.people = 40;
     a.save.feats.n.boats = 3;
@@ -366,7 +378,9 @@ describe('two states become one', () => {
     b.save.settings.music = 0.1;
     b.save.settingsMark = { device: 'two', at: 5, n: 1 };
     for (const { save } of [join(a, b), join(b, a)]) {
-      expect(save.records.map((r) => r.score)).toEqual([900, 700, 100]);
+      expect(save.modes.hungry.records.map((r) => r.score)).toEqual([900, 700, 100]);
+      expect(save.modes.sated.records.map((r) => r.score)).toEqual([5000]);
+      expect(save.modes.sated.totals).toMatchObject({ runs: 2, meals: 8 });
       expect([save.totals.runs, save.totals.swallowed.people, save.feats.n.boats, save.feats.n.seasons]).toEqual([9, 40, 3, 0b0111]);
       expect([...save.feats.areas].sort()).toEqual(['beach', 'park']);
       expect(save.permits).toEqual({ size: 2, level: 3 });
@@ -375,6 +389,31 @@ describe('two states become one', () => {
     // Twice is the same as once.
     const once = join(a, b).save;
     expect(join({ save: once, kept: null }, b).save).toEqual(once);
+  });
+
+  test('a copy from another city is no news to whoever has already played in this one', () => {
+    for (const other of [WORLD - 1, WORLD + 1]) {
+      const [here, there] = [state(null), state(null, false, 'two')];
+      here.save.taught = there.save.taught = true;
+      here.save.world = WORLD;
+      there.save.world = other;
+      expect([join(here, there).save.world, join(there, here).save.world]).toEqual([WORLD, WORLD]);
+      expect(join(there, there).save.world).toBe(other);
+    }
+  });
+
+  test('a device that was never played has seen no city, and a copy that is brought in follows the same rule', () => {
+    for (const other of [WORLD - 1, WORLD + 1]) {
+      const [here, there, fresh] = [state(null).save, state(null, false, 'two').save, defaultSave()];
+      for (const s of [here, there]) s.taught = true;
+      there.world = other;
+      expect([join({ save: fresh, kept: null }, { save: there, kept: null }).save.world, join({ save: there, kept: null }, { save: fresh, kept: null }).save.world]).toEqual([other, other]);
+      const brought = (into: Save): number => {
+        replace(into, unpack(pack(there))!.save);
+        return into.world;
+      };
+      expect([brought(defaultSave()), brought(here)]).toEqual([other, WORLD]);
+    }
   });
 
   test('on one device the counter decides, not the clock', () => {
@@ -401,7 +440,7 @@ describe('two states become one', () => {
     fileOpen(b.save);
     const { save, runs } = join(state('a'), b);
     expect(runs).toEqual([]);
-    expect([save.open, save.totals.runs, save.records.length]).toEqual([null, 1, 1]);
+    expect([save.open, save.totals.runs, save.modes.hungry.records.length]).toEqual([null, 1, 1]);
   });
 
   test('no run counts twice when both sides know as many names as they can', () => {

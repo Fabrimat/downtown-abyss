@@ -88,7 +88,7 @@ interface InstallEvent extends Event {
 }
 
 /** Does the game run in a window of its own already? */
-function installed(): boolean {
+export function installed(): boolean {
   if ((navigator as { standalone?: boolean }).standalone) return true;
   if (['standalone', 'minimal-ui', 'window-controls-overlay'].some((m) => matchMedia(`(display-mode: ${m})`).matches)) return true;
   // Phones. On computers it only means that somebody has made the browser fill the screen.
@@ -96,7 +96,7 @@ function installed(): boolean {
 }
 
 /** iPads pretend to be computers, but no computer of that make has a touch screen. */
-const apple = (): boolean => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+export const apple = (): boolean => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
 
 export class Installer {
   private offer: InstallEvent | null = null;

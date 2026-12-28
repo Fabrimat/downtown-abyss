@@ -49,7 +49,7 @@ function closest(seed: number, like: (l: Line, g: Game) => boolean = () => true)
 /** A small hole beside the middle of a line, behind the houses. */
 function visit({ seed, line }: Place, out = 20): { g: Game; line: Line } {
   const [x, z, dx, dz] = along(line.pts, line.length / 2);
-  const g = new Game({ seed, x: x - dz * (line.half + out), z: z + dx * (line.half + out), mass: massFor(0.85), relaxed: true });
+  const g = new Game({ seed, x: x - dz * (line.half + out), z: z + dx * (line.half + out), mass: massFor(0.85), mode: 'sated' });
   g.range = 110;
   g.prepare();
   let same: Line | null = null;

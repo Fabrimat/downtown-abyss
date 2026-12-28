@@ -1,6 +1,6 @@
 /** Permits: earned while playing, found on their page, and taken along to another device. */
-import { expect, test, type Page } from '@playwright/test';
-import { like, number, t } from './words';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { BROAD, like, number, t } from './words';
 import { WORLD } from '../src/save';
 
 interface Hook {
@@ -33,12 +33,14 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
 
 const OTHERS = ['.gulp', '.round.pause', '.round.chart', '.file', '.tally', '.notices > div:first-child', '.diet', '.course'];
 
-const total = (page: Page) => page.locator('.permit-total b');
+const total = (page: Page) => page.locator('.count');
 
-/** Every system has its own letters. These are wider and taller than most. */
-const BROAD = `
-  @font-face { font-family: Broad; src: local('Liberation Sans'), local('DejaVu Sans'); size-adjust: 112%; ascent-override: 105%; descent-override: 32%; }
-  :root { --font: Broad, sans-serif; }`;
+/** Opens the tab and the card of a permit. Gives back the slip that says more about it. */
+const permit = async (page: Page, group: 'growth' | 'food' | 'sealed', name: string): Promise<Locator> => {
+  await page.getByRole('tab', { name: t(`permits.${group}`) }).tap();
+  await page.locator('.permit', { hasText: name }).first().tap();
+  return page.locator('.more');
+};
 
 for (const [name, size] of [
   ['portrait', { width: 390, height: 844 }],
@@ -65,6 +67,8 @@ for (const [name, size] of [
     });
     const slip = page.locator('.grant');
     await expect(slip).toContainText(like('permits.several'));
+    // Where only one slip fits above the hole, it waits until the news of the start has gone.
+    await expect(slip).toBeVisible({ timeout: 60_000 });
     // All in one moment, once the slips have come to rest: they do not stay for long.
     const boxes = await page.evaluate(async (others) => {
       const e = document.querySelector('.grant')!;
@@ -87,7 +91,7 @@ for (const [name, size] of [
     // They are on the page behind the pause button too, and survive a reload in the middle of the run.
     await page.getByRole('button', { name: t('hud.pause') }).tap();
     await page.getByRole('button', { name: t('page.permits') }).tap();
-    await expect(page.locator('.permit', { hasText: t('permit.vehicles') })).toContainText(t('permits.of', { n: 25, all: 500 }));
+    await expect(await permit(page, 'food', t('permit.vehicles'))).toContainText(t('permits.of', { n: 25, all: 500 }));
     const before = await total(page).textContent();
     await page.getByRole('button', { name: t('page.back') }).tap();
     await expect(page.getByRole('button', { name: t('pause.resume') })).toBeVisible();
@@ -102,8 +106,9 @@ test('earlier runs count, and sealed files keep their secret', async ({ page }) 
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await expect(page.locator('.news')).toContainText(like('title.stamps'));
   await page.getByRole('button', { name: t('page.permits') }).tap();
-  await expect(page.locator('.permit', { hasText: t('permit.score') })).toContainText(t('permits.of', { n: 4_078_243, all: 20_000_000 }));
+  await expect(await permit(page, 'growth', t('permit.score'))).toContainText(t('permits.of', { n: 4_078_243, all: 20_000_000 }));
   await expect(page.locator('.permit', { hasText: t('permit.score') }).getByLabel(t('permits.dots', { n: 3, all: 4 }))).toBeVisible();
+  await expect(await permit(page, 'sealed', t('permits.shut'))).toContainText(t('permits.shut_note'));
   await expect(page.locator('.permit.shut')).toHaveCount(7);
   await expect(page.locator('.screen')).not.toContainText(t('permit.vegetarian'));
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -144,7 +149,7 @@ test('all progress moves to another device as a text, and can be thrown away', a
   expect(await read(there, (a) => a.save.totals.runs)).toBe(0);
   await there.locator('input[type=file]').setInputFiles(path);
   await there.getByRole('button', { name: t('progress.replace_do') }).tap();
-  await expect(there.locator('.permit', { hasText: t('permit.score') })).toContainText(number(4_078_243));
+  await expect(await permit(there, 'growth', t('permit.score'))).toContainText(number(4_078_243));
   await there.reload();
   expect(await read(there, (a) => [a.save.totals.runs, a.save.permits['score'], a.save.settings.city])).toEqual([9, 3, 'Gravelton']);
 
