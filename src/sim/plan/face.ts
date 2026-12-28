@@ -10,6 +10,7 @@ import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { fairs } from './funfair';
 import { pads } from './launch';
 import { grounds } from './stadium';
+import { zoos } from './zoo';
 import { Net, ROADS, ringLength, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { assign } from './places';
 import { CURVE, onward } from './rails';
@@ -18,7 +19,7 @@ import { TURN, turning, WALK } from './streets';
 import { dressUp } from './villages';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'stadium'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food', 'camping', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'airfield', 'walled', 'alpine', 'yule', 'dam', 'funfair', 'launch', 'stadium', 'zoo'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -99,11 +100,12 @@ const PATTERN: Record<Area, Pattern | null> = {
   walled: null,
   alpine: null,
   yule: null,
-  // And of these, see dam.ts, funfair.ts, launch.ts and stadium.ts.
+  // And of these, see dam.ts, funfair.ts, launch.ts, stadium.ts and zoo.ts.
   dam: null,
   funfair: null,
   launch: null,
   stadium: null,
+  zoo: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
@@ -221,6 +223,8 @@ export class FaceBuilder {
       if (pad) taken.add(pad);
       const arena = yield* grounds(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (arena) taken.add(arena);
+      const zoo = yield* zoos(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
+      if (zoo) taken.add(zoo);
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken);

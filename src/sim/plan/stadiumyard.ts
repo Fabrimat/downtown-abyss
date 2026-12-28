@@ -5,8 +5,8 @@
  */
 import { TAU } from '../../core/math';
 import type { ArchKey } from '../archetypes';
-import { parked } from '../fleet';
 import { Act } from '../folk';
+import { CARS_END, LANE_END, layCars } from './carpark';
 import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
 import { Plot } from './plot';
@@ -14,7 +14,6 @@ import { siteOf, yawAt } from './site';
 import { BOARDS, DEEP, FIELD, GATES, GOALS, GRASS, GUESTS, HALF, MASTS, MID, SECTOR, SHELLS, STANDS, WALL, WAY, type Spot, type Stadium } from './stadium';
 
 const WHITE = 0xffffff;
-const ASPHALT = 0x6a6e78;
 const LINE = 0xf3efe2;
 const PAVING = 0xdccfb6;
 const CONCRETE = 0xc4c1b8;
@@ -29,10 +28,6 @@ const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
 /** How many people sit in a sector, for the count. */
 export const SEATS = 40;
 
-/** The middle of the lane between the two rows of cars, how wide it is, and how long the cars stand. */
-const LANE = 9;
-const AISLE = 6.4;
-const BAY = 5;
 /** Half as wide as a painted line. */
 const THIN = 0.1;
 
@@ -48,31 +43,14 @@ export function layStadium(l: Lot, q: Stadium): void {
   };
   p.pad(-HALF, HALF, 0, DEEP, SURFACE.grass, 0x86bd5c, 0);
 
-  // Beside the road everybody parks, in two rows with a lane between them.
-  const [near, far] = [LANE - AISLE / 2, LANE + AISLE / 2];
+  // Beside the road everybody parks. On the day of a match hardly a space is left.
   const end = HALF - 1;
-  p.pad(-WAY / 2, WAY / 2, 0, near, SURFACE.asphalt, ASPHALT);
-  p.pad(-end, end, near, far, SURFACE.asphalt, ASPHALT);
-  p.drive(0, WAY, [0, 0, 0, LANE, -end + 1, LANE, end - 1, LANE, 0, LANE], 'both', { surface: SURFACE.asphalt, colour: ASPHALT });
-  for (const [b, look] of [[near - BAY / 2, -1], [far + BAY / 2, 1]] as const) {
-    for (const s of [-1, 1]) {
-      const [a0, a1] = [WAY / 2 + 1, end];
-      p.pad(Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), b - BAY / 2, b + BAY / 2, SURFACE.asphalt, ASPHALT);
-      for (let a = a0 + 0.3; a < a1; a += 3) {
-        p.pad(s * a - 0.06, s * a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
-        // On the day of a match hardly a space is left.
-        if (a + 3 < a1 && rng.chance(0.82)) {
-          const [key, tint] = parked(rng, 'visit');
-          p.put(key, s * (a + 1.5), b, 0, rng.chance(0.7) ? look : -look, tint);
-        }
-      }
-    }
-  }
+  layCars(p, rng, end, WAY, 0.82);
 
   // The square in front of the gates.
-  const back = far + BAY;
+  const back = CARS_END;
   const front = MID - GRASS[1] - SECTOR[1] - WALL;
-  p.pad(-3.6, 3.6, far, back, SURFACE.paving, PAVING);
+  p.pad(-3.6, 3.6, LANE_END, back, SURFACE.paving, PAVING);
   p.pad(-end, end, back, front, SURFACE.paving, PAVING);
 
   // The ground under the stands and in the corners, and the grass in the middle, mown in stripes.

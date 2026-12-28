@@ -40,6 +40,7 @@ const FILL: Record<Area, string> = {
   funfair: '#ff00c8',
   launch: '#101010',
   stadium: '#101010',
+  zoo: '#202020',
 };
 
 const SEEDS = (process.env.SEEDS ?? '1,2,3,4').split(',').map(Number);

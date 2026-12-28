@@ -1,0 +1,285 @@
+/** The zoo: a place that fits, a way in from the road, and animals that find the way out, whichever fence goes first. */
+import { describe, expect, test } from 'vitest';
+import type { ArchKey } from '../src/sim/archetypes';
+import { WORLD } from '../src/save';
+import { JOB } from '../src/sim/folk';
+import { parseFrozen, type Frozen } from '../src/sim/frozen';
+import { Game, NO_HOOKS } from '../src/sim/game';
+import { Cutter, type Item } from '../src/sim/plan/chunk';
+import { room } from '../src/sim/plan/drives';
+import { Land } from '../src/sim/plan/land';
+import { ROADS } from '../src/sim/plan/net';
+import { Plan } from '../src/sim/plan/plan';
+import { away, inside, type Pts } from '../src/sim/plan/shape';
+import { localOf, siteOf, type Site } from '../src/sim/plan/site';
+import { AROUND, DEEP, FRONT, GATE_HALF, HALF, HOUSE, PENS, WAY, fenceOf, wayOut, type Spot } from '../src/sim/plan/zoo';
+import { CH } from '../src/sim/terrain';
+import type { Obj } from '../src/sim/world';
+import type { ZooEvent } from '../src/sim/zoo';
+import { massFor } from './places';
+
+const SEEDS = (process.env.SEEDS ?? '1,2,3,5,7,11').split(',').map(Number);
+const N = 3;
+
+interface Found {
+  seed: number;
+  q: Site;
+  pts: Pts;
+  land: Land;
+  cutter: Cutter;
+}
+
+const all: Found[] = [];
+for (const seed of SEEDS) {
+  const plan = new Plan(seed);
+  const land = new Land(plan);
+  const cutter = new Cutter(plan, land);
+  for (let i = -N - 1; i <= N; i++) for (let j = -N - 1; j <= N; j++) for (const b of plan.face(i, j).net.blocks) if (b.zoo) all.push({ seed, q: b.zoo, pts: b.pts, land, cutter });
+}
+const name = ({ seed, q }: Found): string => `city ${seed} at ${q.x.toFixed(0)},${q.z.toFixed(0)}`;
+
+type Placed = Item & { a: number; b: number };
+
+/** Everything in the chunks that the site reaches, with its place in the frame of the site. */
+function things({ q, cutter }: Found): Placed[] {
+  const out: Placed[] = [];
+  const done = new Set<string>();
+  // In small steps: the site may touch a chunk with no more than a corner.
+  for (let a = -HALF - 1; a <= HALF + 1; a += 2) {
+    for (let b = -10; b <= DEEP + 2; b += 2) {
+      const [x, z] = siteOf(q, a, b);
+      const [cx, cz] = [Math.floor(x / CH), Math.floor(z / CH)];
+      if (done.has(`${cx},${cz}`)) continue;
+      done.add(`${cx},${cz}`);
+      for (const it of cutter.cut(cx, cz).items) {
+        const [u, v] = localOf(q, it.x, it.z);
+        if (Math.abs(u) < HALF && v > -8 && v < DEEP) out.push({ ...it, a: u, b: v });
+      }
+    }
+  }
+  return out;
+}
+
+const PIECES = PENS.reduce((n, p) => n + fenceOf(p).length, 0);
+
+describe('the plan of the zoo', () => {
+  test('there are some, and never two close to each other', () => {
+    console.info(`${all.length} zoos in ${SEEDS.length} cities: ${SEEDS.map((s) => all.filter((f) => f.seed === s).length).join(', ')}, the nearest at ${SEEDS.map((s) => Math.min(...all.filter((f) => f.seed === s).map((f) => Math.hypot(f.q.x, f.q.z))).toFixed(0)).join(', ')} m`);
+    expect(all.length).toBeGreaterThanOrEqual(SEEDS.length / 2);
+    for (const f of all) for (const g of all) if (f !== g && f.seed === g.seed) expect(Math.hypot(f.q.x - g.q.x, f.q.z - g.q.z), name(f)).toBeGreaterThan(1000);
+  });
+
+  test('lies inside its block, on level ground', () => {
+    for (const f of all) {
+      for (let a = -HALF; a <= HALF; a += 4) {
+        for (let b = 0; b <= DEEP; b += 4) {
+          const [x, z] = siteOf(f.q, a, b);
+          expect(inside(f.pts, x, z), `${name(f)}: ${a},${b}`).toBe(true);
+          expect(Math.abs(f.land.ground(x, z)), `${name(f)}: ${a},${b}`).toBeLessThan(0.05);
+        }
+      }
+    }
+  });
+
+  test('has a way in from a road that is there, clear of crossings and stops', () => {
+    for (const f of all) {
+      const { line, side, s } = f.q;
+      expect(ROADS[line.kind], name(f)).toBeTruthy();
+      expect(room(line, side, s, WAY), name(f)).toBe(true);
+    }
+  });
+
+  test('everything is there, and nothing stands in a fence or in the gate', () => {
+    for (const f of all) {
+      const list = things(f);
+      const count = (k: ArchKey): number => list.filter((it) => it.arch.key === k).length;
+      expect(count('zoofence'), name(f)).toBe(PIECES);
+      expect(count('zoogate'), name(f)).toBe(1);
+      expect(count('birdhouse'), name(f)).toBe(1);
+      for (const p of PENS) expect(count(p.beast), `${name(f)}: ${p.beast}`).toBe(p.n);
+      expect(list.filter((it) => it.folk?.role === 'zookeeper').length, name(f)).toBe(4);
+      expect(list.filter((it) => it.arch.cat === 'vehicles' && it.b < FRONT - 4).length, name(f)).toBeGreaterThan(12);
+      for (const it of list) if (it.arch.key !== 'zoogate' && it.arch.cat !== 'people') expect(Math.abs(it.a) < GATE_HALF - 1 && Math.abs(it.b - FRONT) < 2, `${name(f)}: ${it.arch.key} in the gate`).toBe(false);
+    }
+  });
+
+  test('every animal has room to walk, and stays behind its fence', () => {
+    for (const f of all) {
+      for (const it of things(f)) {
+        const pen = PENS.find((p) => p.beast === it.arch.key);
+        if (!pen) continue;
+        const half = (it.arch.d * it.sz) / 2;
+        const free = Math.min(it.a - pen.a0, pen.a1 - it.a, it.b - pen.b0, pen.b1 - it.b);
+        expect(it.roam, `${name(f)}: ${it.arch.key} at ${it.a.toFixed(1)},${it.b.toFixed(1)}`).toBeGreaterThan(0.3);
+        expect(it.roam! + half, `${name(f)}: ${it.arch.key}`).toBeLessThan(free + 0.05);
+      }
+    }
+  });
+
+  test('from every piece of a fence there is a way out that crosses no other one', () => {
+    for (const p of PENS) {
+      for (const s of fenceOf(p)) {
+        const way: [number, number][] = [[s.a - s.fa * 2, s.b - s.fb * 2], ...wayOut(s)];
+        expect(way.at(-1)).toEqual([0, 0]);
+        for (let k = 1; k < way.length; k++) {
+          const [[a0, b0], [a1, b1]] = [way[k - 1]!, way[k]!];
+          const n = Math.ceil(Math.hypot(a1 - a0, b1 - b0) / 0.5);
+          for (let t = 0; t <= n; t++) {
+            const [a, b] = [a0 + ((a1 - a0) * t) / n, b0 + ((b1 - b0) * t) / n];
+            // The first piece leads through the gap itself.
+            if (k > 1) for (const o of PENS) expect(a > o.a0 - 1 && a < o.a1 + 1 && b > o.b0 - 1 && b < o.b1 + 1, `${p.beast} from ${s.a},${s.b}: through ${o.beast} at ${a.toFixed(1)},${b.toFixed(1)}`).toBe(false);
+            expect(Math.abs(a - HOUSE[0]) < 7 && Math.abs(b - HOUSE[1]) < 8, `${p.beast}: through the glass house`).toBe(false);
+            expect(Math.abs(a), p.beast).toBeLessThanOrEqual(AROUND + 0.01);
+            if (Math.abs(b - FRONT) < 0.6) expect(Math.abs(a), p.beast).toBeLessThan(GATE_HALF - 1);
+          }
+        }
+      }
+    }
+  });
+});
+
+const DT = 1 / 30;
+
+/** A hole at a zoo, which stays where it is put. */
+class Visit {
+  readonly game: Game;
+  readonly said: { e: ZooEvent; n: number }[] = [];
+  readonly q: Site;
+  t = 0;
+
+  constructor(readonly f: Found, readonly r = 1, public a = 0, public b = 10, relaxed = false, from?: Frozen) {
+    this.q = f.q;
+    const [x, z] = siteOf(f.q, a, b);
+    this.game = new Game({ seed: f.seed, x, z, mass: massFor(r), relaxed, from, hooks: { ...NO_HOOKS, zoo: (e, _x, _z, n) => void this.said.push({ e, n }) } });
+    this.game.range = 150;
+    this.game.prepare();
+  }
+
+  step(): void {
+    const { game } = this;
+    game.mass = massFor(this.r);
+    game.hunger = 90;
+    game.attention = Math.min(game.attention, 1);
+    [game.hole.x, game.hole.z] = siteOf(this.q, this.a, this.b);
+    game.hole.vx = game.hole.vz = 0;
+    game.update(DT, 0, 0);
+    if (game.choice) game.choose(game.choice[0]!);
+    this.t += DT;
+  }
+
+  wait(seconds: number, each: () => void = () => undefined): void {
+    for (const end = this.t + seconds; this.t < end; ) {
+      this.step();
+      each();
+    }
+  }
+
+  get beasts(): Obj[] {
+    return this.game.zoo.out.filter((w) => !w.keeper).map((w) => w.obj);
+  }
+
+  take(key: ArchKey, s: Pick<Spot, 'a' | 'b'>): void {
+    const [x, z] = siteOf(this.q, s.a, s.b);
+    const o = this.game.world.chunkAt(x, z)?.objs.find((o) => o?.arch.key === key && Math.hypot(o.x - x, o.z - z) < 0.1);
+    expect(o, `${key} at ${s.a},${s.b}`).toBeTruthy();
+    this.game.world.destroy(o!);
+  }
+}
+
+const first = SEEDS.map((s) => all.find((f) => f.seed === s)).filter((f): f is Found => f !== undefined).slice(0, 2);
+
+describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeout: 400_000 }, (_, f) => {
+  test('nobody gets out as long as all fences stand', () => {
+    const v = new Visit(f);
+    v.wait(12);
+    expect(v.game.zoo.out.length).toBe(0);
+    expect(v.said).toEqual([]);
+  });
+
+  test.each(PENS.map((p, k) => [p.beast, k] as const))('a gap in the fence of the %s lets all of them out to the road, with keepers behind them', (beast, k) => {
+    const v = new Visit(f);
+    v.wait(1);
+    const pen = PENS[k]!;
+    const fence = fenceOf(pen);
+    v.take('zoofence', fence[(k * 7 + 3) % fence.length]!);
+    v.wait(1);
+    expect(v.said.map((s) => s.e)).toEqual(['out']);
+    expect(v.said[0]!.n).toBeGreaterThan(0);
+    expect(v.beasts.length).toBe(pen.n);
+    expect(v.beasts.every((o) => o.arch.key === beast)).toBe(true);
+    const keepers = v.game.zoo.out.filter((w) => w.keeper);
+    expect(keepers.length).toBe(2);
+    expect(keepers.every((w) => w.obj.job === JOB.zookeeper)).toBe(true);
+    // How far everybody is from the next road, once they have had the time.
+    const late = beast === 'penguin' ? 95 : beast === 'flamingo' ? 60 : 45;
+    v.wait(late, () => {
+      for (const w of v.game.zoo.out) expect(Number.isFinite(w.obj.x + w.obj.z + w.obj.y)).toBe(true);
+    });
+    for (const w of v.game.zoo.out) if (!w.keeper) {
+      expect(w.way.length, `${beast} still on the paths`).toBe(0);
+      expect(away(w.line!.pts, w.obj.x, w.obj.z), `${beast} away from the road`).toBeLessThan(w.line!.half + 4);
+    }
+    expect(v.said.length).toBe(1);
+  });
+
+  test('cars brake for whoever stands in the road', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    v.take('zoofence', fenceOf(PENS[0]!)[2]!);
+    v.wait(1);
+    expect(v.beasts.length).toBe(3);
+    let guests = 0;
+    v.wait(30, () => (guests = Math.max(guests, v.game.traffic.guests.filter((g) => g.obj.arch.key === 'elephant').length)));
+    expect(guests).toBe(3);
+  });
+
+  test('all fences and the glass house at once: birds in the air, one message each, and nobody is left', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    for (const p of PENS) v.take('zoofence', fenceOf(p)[0]!);
+    v.take('birdhouse', { a: HOUSE[0], b: HOUSE[1] });
+    v.wait(1);
+    expect(v.said.filter((s) => s.e === 'out').length).toBe(PENS.length);
+    expect(v.said.filter((s) => s.e === 'birds').length).toBe(1);
+    expect(v.said.filter((s) => s.e === 'all').length).toBe(1);
+    expect(v.game.zoo.birds.length).toBeGreaterThan(8);
+    v.wait(50);
+    expect(v.game.zoo.birds.length).toBe(0);
+    expect(v.said.length).toBe(PENS.length + 2);
+  });
+
+  test.each([1, 4, 9, 22])('a hole of %f m that crosses the whole place eats and never stops anything', (r) => {
+    const v = new Visit(f, r, 0, 4);
+    v.wait(1);
+    for (const [a, b] of [[0, 46], [-37, 34], [-37, 60], [13, 60], [37, 60], [37, 34], [0, 30]] as const) {
+      const [a0, b0] = [v.a, v.b];
+      for (let k = 1; k <= 60; k++) {
+        [v.a, v.b] = [a0 + ((a - a0) * k) / 60, b0 + ((b - b0) * k) / 60];
+        v.step();
+      }
+      v.wait(1);
+    }
+    for (const w of v.game.zoo.out) expect(Number.isFinite(w.obj.x + w.obj.z)).toBe(true);
+    if (r >= 4) expect(v.game.counts.animals).toBeGreaterThan(5);
+    if (r >= 9) expect(v.said.some((s) => s.e === 'birds')).toBe(true);
+    v.wait(20);
+  });
+
+  test('a relaxed run has the same zoo', () => {
+    const v = new Visit(f, 1, 0, 10, true);
+    v.wait(1);
+    expect(v.game.zoo.release(v.game.hole)).toBe(true);
+    v.wait(1);
+    expect(v.beasts.length).toBeGreaterThan(2);
+  });
+
+  test('whoever comes back to an open enclosure is not told again, and sees the rest leave', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    v.take('zoofence', fenceOf(PENS[4]!)[1]!);
+    v.wait(2);
+    const again = new Visit(f, 1, v.a, v.b, false, parseFrozen(JSON.parse(JSON.stringify(v.game.freeze(WORLD))), WORLD)!);
+    again.wait(4);
+    expect(again.said).toEqual([]);
+  });
+});

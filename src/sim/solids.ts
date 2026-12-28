@@ -32,7 +32,7 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
 };
 const LOW = [0.6, 0.45] as const;
 /** People walk through these, over them or up onto them. */
-const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan']);
+const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'zoogate', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan']);
 
 /** So low and small that people step over it and cars drive over it. */
 export const trifle = (a: Archetype): boolean => a.h < 0.45 && a.w * a.d < 0.4;

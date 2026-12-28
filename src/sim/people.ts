@@ -858,6 +858,11 @@ export class People {
     }
   }
 
+  /** Something with teeth, or as large as a bus, is on the loose there. Those who are close run. */
+  alarm(x: number, z: number, r: number): void {
+    for (const w of this.list) if (w.active && w.mode === 'walk' && w.base === 0 && !w.exposed && Math.hypot(w.obj.x - x, w.obj.z - z) < r) this.scare(w, 3);
+  }
+
   /** Drops a dancing crowd around a point. */
   party(x: number, z: number, n: number): void {
     for (let k = 0; k < n; k++) {

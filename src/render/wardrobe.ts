@@ -226,6 +226,13 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.girth = Math.min(look.girth, 1.05);
       break;
     }
+    case 'zookeeper':
+      // Green from head to foot, with a broad hat against the sun.
+      top('forest', 'sun');
+      legs('sand');
+      set({ shoe: 'wood', hat: 'sand' });
+      look.gait = 'brisk';
+      break;
     case 'waiter':
       top('white', r.pick(['ink', 'wine', 'forest'] as const));
       legs('ink');
@@ -344,7 +351,7 @@ export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ?
 const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'cook', 'prisoner', 'biker', 'racer']);
 
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee']);
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee', 'zookeeper']);
 const COVERED: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['helmet', 'chef', 'peaked', 'scarf', 'turban', 'hood', 'beanie', 'beanieLong']);
 const LONG: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['long', 'tail', 'bob', 'capTail', 'plaits', 'curls']);
 

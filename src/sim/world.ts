@@ -132,7 +132,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, stadium: 25 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28, stadium: 25, zoo: 14 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -178,10 +178,11 @@ export class World {
   private lastRadius = 0;
   /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
   dam: Dam | null = null;
-  /** The amusement park, the launch site and the stadium closest by, of those the city has been built around. */
+  /** The amusement park, the launch site, the stadium and the zoo closest by, of those the city has been built around. */
   fair: Site | null = null;
   pad: Site | null = null;
   arena: Site | null = null;
+  zoo: Site | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Objects ever allocated, to verify pooling. */
@@ -443,6 +444,7 @@ export class World {
     for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
     for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
     for (const q of this.land.arenasAt(cx, cz)) if (this.arena?.id !== q.id && !(this.arena && this.nearer(this.arena, q))) this.arena = q;
+    for (const q of this.land.zoosAt(cx, cz)) if (this.zoo?.id !== q.id && !(this.zoo && this.nearer(this.zoo, q))) this.zoo = q;
     const data = this.cutter.cut(cx, cz);
     const key = chunkKey(cx, cz);
     const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };

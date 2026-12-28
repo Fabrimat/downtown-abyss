@@ -66,6 +66,8 @@ export interface Block {
   pad?: Site;
   /** The stadium in it, see stadium.ts. */
   arena?: Site;
+  /** The zoo in it, see zoo.ts. */
+  zoo?: Site;
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
   figure?: boolean;
 }

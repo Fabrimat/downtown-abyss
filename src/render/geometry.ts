@@ -20,6 +20,7 @@ import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
 import { SHORE } from './models/shore';
 import { STADIUM } from './models/stadium';
+import { ZOO } from './models/zoo';
 import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
 import { MOVES, visible, type Foot, type Solid } from './underside';
@@ -476,6 +477,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...FUNFAIR,
   ...LAUNCH,
   ...STADIUM,
+  ...ZOO,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {

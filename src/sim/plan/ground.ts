@@ -82,6 +82,7 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   funfair: [SURFACE.grass, [0x93bd66, 0x9bc46d]],
   launch: [SURFACE.grass, [0x9ab865, 0xa2be6b]],
   stadium: [SURFACE.grass, [0x86bd5c, 0x8fc264]],
+  zoo: [SURFACE.grass, [0x86bd5c, 0x8fc264]],
 };
 
 export class Painter {
