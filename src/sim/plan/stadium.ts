@@ -70,7 +70,7 @@ const WISH: Wish = {
 
 /** Finds the best place for one in a region, and leaves it at its block. */
 export function* grounds(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): Generator<undefined, Block | null> {
-  if (!chosen(macro, i, j, 663, SHARE)) return null;
+  if (!chosen(macro, i, j, 663, SHARE, true)) return null;
   const found = yield* seek(macro, blocks, area, taken, WISH);
   if (!found) return null;
   const [q, home] = found;

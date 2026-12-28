@@ -130,8 +130,9 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
   stadiumgate: gate,
   // Larger than life, or nobody would see where it is.
   matchball: (g) => {
-    g.ball(0, 0.4, 0, 0.4, 0.4, 0.4, WHITE).box(0, 0.02, 0, 0.2, 0.1, 0.2, DARK);
+    // Larger than a real one, and it always shines a little: it is the one thing here that has to be seen from up there.
+    g.ball(0, 0.55, 0, 0.55, 0.55, 0.55, WHITE, 0, 4).box(0, 0.02, 0, 0.26, 0.12, 0.26, DARK);
     // Its patches are small and low, or from above it would be a dark ball.
-    for (const s of [-1, 1]) g.box(s * 0.35, 0.32, 0, 0.08, 0.18, 0.18, DARK).box(0, 0.32, s * 0.35, 0.18, 0.18, 0.08, DARK);
+    for (const s of [-1, 1]) g.box(s * 0.49, 0.42, 0, 0.1, 0.22, 0.22, DARK).box(0, 0.42, s * 0.49, 0.22, 0.22, 0.1, DARK);
   },
 };

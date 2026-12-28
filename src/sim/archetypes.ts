@@ -456,7 +456,7 @@ const rows = {
   stadiummast: ['street', 5.0, 23.9, 2.0, { need: 1.7, worth: 1.6 }],
   matchboard: ['street', 9.0, 8.3, 1.2, { need: 2.8, worth: 1.6 }],
   stadiumgate: ['street', 8.3, 6.2, 1.6, { need: 3.2, worth: 1.3 }],
-  matchball: ['street', 0.8, 0.8, 0.8, { worth: 8 }],
+  matchball: ['street', 1.1, 1.1, 1.1, { worth: 8 }],
   // Signs. The first four stand on a roof.
   burgersign: ['street', 2.6, 2.8, 2.6, { need: 0.9, worth: 2 }],
   conesign: ['street', 1.3, 3.2, 1.3, { need: 0.7, worth: 2 }],

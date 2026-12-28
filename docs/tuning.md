@@ -209,7 +209,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 | What | Where | Now |
 | --- | --- | --- |
-| Which regions have one | `SHARE` in `plan/stadium.ts` | 0.4 of those that have room for it, never two next to each other. Some cities have none |
+| Which regions have one | `SHARE` in `plan/stadium.ts` | 0.4 of those that have room for it, never two next to each other, not even at a corner. Some cities have none |
 | Balls until the match is over | `BALLS` in `sim/stadium.ts` | 3 |
 | Players that are needed to go on | `LEAST` in `sim/stadium.ts` | 5 of 12 |
 | When a hole is too large to play around | `WIDE`, `PATIENCE` in `sim/stadium.ts` | 7 m, and 20 s on the pitch. The match is abandoned then |

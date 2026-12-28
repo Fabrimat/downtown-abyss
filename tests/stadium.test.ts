@@ -12,7 +12,7 @@ import { Plan } from '../src/sim/plan/plan';
 import { inside, type Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf, type Site } from '../src/sim/plan/site';
 import { DEEP, FIELD, GATES, GOALS, GRASS, HALF, MASTS, MID, SHELLS, STANDS, WAY, type Spot } from '../src/sim/plan/stadium';
-import { BALLS, ORDER, PANIC, type MatchEvent } from '../src/sim/stadium';
+import { BALLS, ORDER, PANIC, PATIENCE, type MatchEvent } from '../src/sim/stadium';
 import { CH } from '../src/sim/terrain';
 import type { Obj } from '../src/sim/world';
 import { massFor } from './places';
@@ -62,7 +62,7 @@ describe('the plan of the stadium', () => {
   test('there are some, and never two next to each other', () => {
     console.info(`${all.length} stadiums in ${SEEDS.length} cities, the nearest at ${SEEDS.map((s) => Math.min(...all.filter((f) => f.seed === s).map((f) => Math.hypot(f.q.x, f.q.z))).toFixed(0)).join(', ')} m`);
     expect(all.length).toBeGreaterThanOrEqual(SEEDS.length);
-    for (const f of all) for (const g of all) if (f !== g && f.seed === g.seed) expect(Math.hypot(f.q.x - g.q.x, f.q.z - g.q.z), name(f)).toBeGreaterThan(300);
+    for (const f of all) for (const g of all) if (f !== g && f.seed === g.seed) expect(Math.hypot(f.q.x - g.q.x, f.q.z - g.q.z), name(f)).toBeGreaterThan(1000);
   });
 
   test('lies inside its block, on level ground', () => {
@@ -313,6 +313,30 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
       expect(v.news.filter((x) => x === 'off' || x === 'won' || x === 'panic').length).toBe(1);
     }
     for (const e of ['won', 'off', 'panic'] as const) expect(v.news.filter((x) => x === e).length, e).toBeLessThan(2);
+  });
+
+  test('nobody plays around a hole of 9 m for longer than their patience lasts, but one that goes away again does no harm', () => {
+    const v = new Visit(f, 9, 0, -60);
+    v.wait(1);
+    v.b = MID;
+    v.wait(PATIENCE - 2);
+    expect(v.news).toEqual([]);
+    v.b = -60;
+    v.wait(PATIENCE + 2);
+    expect(v.game.match.phase).toBe('play');
+    v.b = MID;
+    v.wait(PATIENCE - 2);
+    expect(v.news).toEqual([]);
+    v.wait(4);
+    expect(v.news).toEqual(['off']);
+  });
+
+  test('a hole of 6 m may stay as long as it likes', () => {
+    const v = new Visit(f, 6, 0, -60);
+    v.wait(1);
+    v.b = MID;
+    v.wait(PATIENCE + 10);
+    expect(v.news).not.toContain('off');
   });
 
   test.each([9, 24])('a hole of %f m under the stands takes those who sit there, and everybody else runs', (r) => {

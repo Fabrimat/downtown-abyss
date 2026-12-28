@@ -2,6 +2,7 @@
  * What happens in a stadium. Twelve players and a referee are after one ball, and the stands follow it. Every ball that
  * goes down the hole counts for the hole, on the same board as the goals. After the last one, or when there is too
  * little left to play with, everybody goes home through the gates. When a part of the stands goes down they run.
+ * A hole that is too large to play around and does not go away ends the match as well.
  *
  * The city knows what is missing, and everything follows from that. Only that a match is over has to be kept. The steps can be
  * taken in any order, and nothing waits for something that is gone.
@@ -19,7 +20,7 @@ import { State, type Obj, type World } from './world';
 
 /**
  * `goal`: one of the teams has scored. `ball`: the hole has. `won`: it was the last ball. `dark`: the first mast is gone.
- * `off`: there is too little left to play with. `panic`: a part of the stands went down.
+ * `off`: there is too little left to play with, or too much hole. `panic`: a part of the stands went down.
  */
 export type MatchEvent = 'goal' | 'ball' | 'won' | 'dark' | 'off' | 'panic';
 
@@ -337,6 +338,7 @@ export class Match {
 
   private begin(q: Stadium): void {
     this.phase = 'play';
+    this.filled = 0;
     this.lit = true;
     this.share = 1;
     this.score.fill(0);
