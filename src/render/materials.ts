@@ -349,7 +349,6 @@ ${CUT}
 vec3 glowOut = vec3(0.);
 if (leafGone()) discard;
 {
-  bool ink = false;
   bool gap = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < .5;
   float away = length(vWPos.xz - uHole.xy);
   if (cutShare() > sieve(gl_FragCoord.xy)) discard;
@@ -399,10 +398,6 @@ if (leafGone()) discard;
     float s = max(smoothstep(n * .8, n * .8 + .22, vSnow), smoothstep(.4, .75, vSnow) * .88);
     diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (.94 + .08 * n), s);
     glowOut *= 1. - s;
-  }
-  if (ink) {
-    diffuseColor.rgb = vec3(.022, .012, .05);
-    glowOut = vec3(0.);
   }
   // Baked-looking occlusion where things meet the ground.
   float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));
