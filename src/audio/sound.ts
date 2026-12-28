@@ -67,6 +67,7 @@ export class Sound {
   private out: GainNode | null = null;
   private level: Volumes = { ...USUAL };
   private playing = false;
+  private unlocked = false;
   private scene: Scene = { size: 0, danger: 0, night: 0, people: 0, green: 0, water: 0, traffic: 0, height: 0, gusts: 0, snow: 0 };
   private near: Partial<Record<NearName, number>> = {};
   /** For the tests: how many voices were started. */
@@ -87,14 +88,22 @@ export class Sound {
     return [...this.missing];
   }
 
+  /** Opens the loudspeakers. That can take a tenth of a second, so it is done when a finger or a button goes down, before anything begins. */
+  wake(): void {
+    if (this.ctx) return;
+    try {
+      this.build(new AudioContext({ latencyHint: 'interactive' }));
+    } catch {
+      // No loudspeakers, no sound.
+    }
+  }
+
   /** Must be called from a user gesture. Safe to call often. */
   unlock(): void {
-    if (!this.ctx) {
-      try {
-        this.build(new AudioContext({ latencyHint: 'interactive' }));
-      } catch {
-        return;
-      }
+    this.wake();
+    if (!this.ctx) return;
+    if (!this.unlocked) {
+      this.unlocked = true;
       void this.fetch('effects')
         .then(settled)
         .then(() => this.fetch('music'))
