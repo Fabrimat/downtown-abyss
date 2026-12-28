@@ -149,6 +149,32 @@ describe('one lorry', () => {
     expect(met).toBeGreaterThan(2.3);
   });
 
+  test('gets out into steady traffic from the other side', { timeout: 120_000 }, () => {
+    const { game, car, v, step } = coming((g) => g.yard.drives[0]!.line.lanes === 1 && g.yard.drives[0]!.line.length > 110);
+    expect(until(step, () => v.phase === 'stay', 60)).toBe(true);
+    const { line, side } = v.out;
+    const row: Car[] = [];
+    let since = 0;
+    let met = Infinity;
+    v.timer = 0;
+    const out = until(
+      () => {
+        step();
+        since += DT;
+        if (since > 2.2 && !row.some((o) => o.active && o.line === line && o.s < 16)) {
+          row.push(driver(game, 'car', line, -side, 6));
+          since = 0;
+        }
+        for (const o of row) if (o.active) met = Math.min(met, -depth(o.box, car.box));
+      },
+      () => car.visit === null,
+      55,
+    );
+    expect(row.length).toBeGreaterThan(5);
+    expect(out).toBe(true);
+    expect(met).toBeGreaterThan(-0.1);
+  });
+
   test('lets cyclists ride past the way in, but does not wait for a bicycle that lies there', () => {
     const { game, car, v } = coming();
     const { visits } = game.traffic;
@@ -188,6 +214,8 @@ describe('by itself', () => {
       if (TELL) console.log(`=${nameOf(g)}, ${g.yard.stands.length} docks: all ${seen.visits.length}, lorries in ${inside.length}, back ${done.length}, given up ${seen.given}, parked ${inside.map((l) => l.parked.toFixed(0)).join(' ')}, stood ${seen.stood.toFixed(1)}, at the kerb ${seen.kerb.toFixed(1)} ${[...seen.wrong].join('; ')}`);
       expect.soft([...seen.wrong], nameOf(g)).toEqual([]);
       expect.soft(seen.given, nameOf(g)).toBe(0);
+      expect.soft(seen.kerb, nameOf(g)).toBeLessThan(6.5);
+      expect.soft(seen.stood, nameOf(g)).toBeLessThan(75);
     }
     expect(came).toBeGreaterThan(3);
     expect(back).toBeGreaterThan(0);

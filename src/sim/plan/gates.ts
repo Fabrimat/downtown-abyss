@@ -10,11 +10,11 @@ import type { Lot } from './fill';
 import { GOODS, GOODS_LANE } from './goods';
 import { SURFACE } from './ground';
 import { TERMINAL } from './macro';
-import { ROADS } from './net';
+import { ROADS, type Line } from './net';
 import { PIERS, PIER_DOCKS, STACKS, STACK_LANE, type Port } from './port';
 import { along, away, dist, inside, lengthOf, slice, type Pts } from './shape';
 import { STANDS, type Stand } from './stands';
-import { turning } from './streets';
+import { clearance, turning } from './streets';
 
 const ASPHALT = 0x6a6e79;
 const PAINT = 0xf3efe2;
@@ -58,6 +58,8 @@ const REAR = 5;
 /** From the edge of the yard to the middle of the first dock, and from the last one to the end of the lane. */
 const BEFORE = 10;
 const BEYOND = 10;
+/** Metres of road that a lorry needs behind the middle of its way out until all of it is back in its lane. */
+const STRETCH = 13.5;
 /** Metres from the back of the pavement to where a yard begins. */
 const HEDGE = 0.6;
 const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99] as const;
@@ -69,6 +71,11 @@ export function gates(l: Lot, port: Port): void {
   // Round the hall, which stands across the pier.
   pier(l, port, PIERS.fish, [PIERS.fish - 12, 27, PIERS.fish, 27, PIERS.fish, TIP]);
   ferry(l, port);
+}
+
+/** Is a lorry that comes out here back in its lane before the next junction begins? */
+function reaches(line: Line, side: number, s: number): boolean {
+  return (side > 0 ? line.length - s : s) - clearance(line, side < 0) > STRETCH;
 }
 
 /** Nothing is built on a way, `half` metres to both sides. */
@@ -122,7 +129,7 @@ function pier(l: Lot, { quay: q }: Port, m: number, way: readonly number[]): voi
   const { aisle: lane } = d;
   clear(l, lane, HALF);
   strip(l, lane);
-  if (m === PIERS.fish) return;
+  if (m === PIERS.fish || !reaches(d.line, d.side, d.s)) return;
   // A lorry needs more than its lane in the bends from the road to the pier, and between the docks.
   clear(l, slice(lane, 0, lengthOf(lane) - TIP + 5), BENDS);
   clear(l, [...at(m, PIER_DOCKS.from + PASSAGE), ...at(m, PIER_DOCKS.to - PASSAGE)], PASSAGE);
@@ -190,7 +197,7 @@ function docks(l: Lot, n: number): boolean {
     const edge = walkOf(line) + HEDGE;
     for (const part of [0.5, 0.3, 0.7, 0.15, 0.85]) {
       const s = nearest(line, side, line.length * part, DOCKS.gate, line.length * 0.1, l.berths(line), l.drives);
-      if (s === null) continue;
+      if (s === null || !reaches(line, side, s)) continue;
       const [x, z] = spot({ line, side, s }, 0, edge);
       const [, , dx, dz] = along(line.pts, s);
       const d = drive(l.block.id, line, side, s, DOCKS.gate, [x, z, x - dz * side * (deep - 1.5), z + dx * side * (deep - 1.5)], 'both', HEDGE);
@@ -272,7 +279,7 @@ function terminal(l: Lot, { quay: q }: Port): void {
     if (g === null) return null;
     // Behind the road the lane goes on straight for a while, past the sheds.
     const d = l.drives[l.drives.length - 1]!;
-    if (!beside(l, d, 3)) beside(l, d, 2);
+    if (reaches(d.line, d.side, d.s) && !beside(l, d, 3)) beside(l, d, 2);
     clear(l, [...at(g, -TERMINAL.deep), ...at(g, YARD)], GATE / 2);
     pad(g - GATE / 2, g + GATE / 2, 5 - TERMINAL.deep, YARD);
     return g;

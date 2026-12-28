@@ -543,7 +543,7 @@ export class Traffic {
         }
       }
     }
-    if (!call && !hunter && key !== 'bus' && key !== 'truck' && this.delivers(line) && rng.chance(FREIGHT)) {
+    if (!call && !hunter && key !== 'bus' && key !== 'truck' && line.kind !== 'lane' && this.delivers(line) && rng.chance(FREIGHT)) {
       key = 'truck';
       tint = rng.pick(LORRIES);
     }
@@ -606,10 +606,17 @@ export class Traffic {
     return cutter.drives(line).some((d) => d.side === dir && cutter.yard(d)?.stands[0]?.kind === 'dock');
   }
 
+  /** What `delivers` found, by the number of the road. The plan never changes. */
+  private readonly freight = new Map<number, boolean>();
+
   /** The same for this road and all that meet it, in any direction. */
   private delivers(line: Line): boolean {
-    const near = [line, ...[line.a, line.b].flatMap((n) => this.world.cutter.junction(n).arms.map((a) => a.line))];
-    return near.some((l) => this.docks(l, 1) || this.docks(l, -1));
+    let known = this.freight.get(line.id);
+    if (known === undefined) {
+      const near = [line, ...[line.a, line.b].flatMap((n) => this.world.cutter.junction(n).arms.map((a) => a.line))];
+      this.freight.set(line.id, (known = near.some((l) => this.docks(l, 1) || this.docks(l, -1))));
+    }
+    return known;
   }
 
   /** A place in the traffic for somebody new, who drives and has nothing special to do. */

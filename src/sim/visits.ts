@@ -49,6 +49,8 @@ const HOLDS = 7;
 const HALF = 1;
 const SEEN = 3.2;
 const SPARE = 4;
+/** The same for somebody who stands and waits. */
+const HELD = 0.5;
 /** Seconds between two looks for a way out, and how many there are before the car simply stays. */
 const AGAIN = 4;
 const LOOKS = 20;
@@ -473,7 +475,7 @@ export class Visits {
 
   /** Does somebody else move about in this yard? */
   private busy(v: Visit): boolean {
-    for (const o of this.list) if (o !== v && o.moving && o.yard.block === v.yard.block && o.car.active && o.car.visit === o) return true;
+    for (const o of this.list) if (o !== v && o.moving && o.yard.stands[0]!.id === v.yard.stands[0]!.id && o.car.active && o.car.visit === o) return true;
     return false;
   }
 
@@ -534,15 +536,17 @@ export class Visits {
     for (const o of this.cars) {
       if (!o.active || o === c) continue;
       if (o.rushing && Math.hypot(o.box.x - c.box.x, o.box.z - c.box.z) < 60) return false;
-      if (o.line === line && o.dir !== side && o.turn < 0 && this.sweeps(v, o)) {
-        // Metres from where it is back in its lane to the nose of the one who comes the other way.
-        const left = line.length - o.s - o.len / 2 - to;
-        if (left + o.len > -v.end && left < SPARE + o.v * SEEN) return false;
-      }
       let s: number;
-      if (o.line === line && o.dir === side && o.turn < 0) ({ s } = o);
-      else if (o.next === line && o.nextDir === side && (o.turn >= 0 || o.over)) s = o.turn >= 0 ? o.turn - o.turnLen : -o.turnLen;
+      let dir: number;
+      if (o.line === line && o.turn < 0) ({ s, dir } = o);
+      else if (o.next === line && (o.turn >= 0 || o.over)) [s, dir] = [o.turn >= 0 ? o.turn - o.turnLen : -o.turnLen, o.nextDir];
       else continue;
+      if (dir !== side) {
+        // Metres from where it is back in its lane to the nose of the one who comes the other way. Whoever has stopped there lets it out.
+        const left = line.length - s - o.len / 2 - to;
+        if (left + o.len > -v.end && left < (o.v < 0.3 ? HELD : SPARE + o.v * SEEN) && (o.line !== line || this.sweeps(v, o))) return false;
+        continue;
+      }
       if (o.line === line && o.lane !== lane && Math.abs(o.pull) < 0.1 && !this.sweeps(v, o)) continue;
       if (s - o.len / 2 > to + 1) continue;
       // Behind it, with enough room to see it and to brake.
