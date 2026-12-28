@@ -451,10 +451,10 @@ export const it: Words = {
   },
 
   finds: {
-    none: 'Ancora niente agli atti. Ogni città ne ha pochi. Cartelli marroni lungo le strade e un punto interrogativo sulla mappa indicano la via.',
-    some: { one: '{n} trovato su {all}. Agli altri portano i cartelli marroni e un punto interrogativo sulla mappa.', other: '{n} trovati su {all}. Agli altri portano i cartelli marroni e un punto interrogativo sulla mappa.' },
-    all: "Tutti quanti. L'Ufficio ha smesso di stampare opuscoli.",
-    unseen: 'Non ancora trovato',
+    none: 'Ancora niente agli atti. Ogni città ne ha poche. Cartelli marroni lungo le strade e un punto interrogativo sulla mappa indicano la via.',
+    some: { one: '{n} trovata su {all}. Alle altre portano i cartelli marroni e un punto interrogativo sulla mappa.', other: '{n} trovate su {all}. Alle altre portano i cartelli marroni e un punto interrogativo sulla mappa.' },
+    all: "Tutte quante. L'Ufficio ha smesso di stampare opuscoli.",
+    unseen: 'Non ancora trovata',
     dam_hint: "Moltissima acqua, e un muro solo a cui si chiede di non pensarci",
     dam_fate: { one: 'Crollata una volta', other: 'Crollata {n} volte' },
     funfair_hint: 'Musica, zucchero filato e qualcosa di enorme che gira in tondo',

@@ -225,6 +225,16 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/mall.test.ts` looks at the centres of several cities and takes them apart in several orders. `npx playwright test --project=shots mall.spec.ts` takes pictures. In the developer tools there is the place "Large shopping centre" and the event "Shopping centre gives way".
 
+## Finding the rare places (`src/sim/plan/finds.ts`)
+
+| What | Where | Now |
+| --- | --- | --- |
+| From how far the map has a question mark | `RUMOUR` | 400 m |
+| Between which distances a road has a brown sign | `SIGNED` | 70 to 480 m from the middle of the road to the place |
+| How many of the smaller roads have one | `SHARE` | 0.18, main roads always. That makes 6 to 24 signs around a place |
+
+`tests/finds.test.ts` follows the arrows. `npx playwright test --project=shots finds.spec.ts` takes pictures of the page, a sign and the map.
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.

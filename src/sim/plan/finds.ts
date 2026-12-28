@@ -39,7 +39,7 @@ export function guide(l: Line, seed: number, sights: readonly { x: number; z: nu
     if (d >= least || d < SIGNED[0]) continue;
     const ahead = ((q.x - x) * dx + (q.z - z) * dz) / d;
     // A road across the direction leads nowhere.
-    if (Math.abs(ahead) < 0.45) continue;
+    if (Math.abs(ahead) < 0.6) continue;
     least = d;
     best = { to: ahead > 0 ? 1 : -1, s: l.length * (ahead > 0 ? 0.35 : 0.65) };
   }

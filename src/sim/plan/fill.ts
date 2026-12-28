@@ -919,7 +919,8 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const s = sight.s + by;
       if (s < lo || s > hi) continue;
       const [, , dx, dz] = spot(s, 0);
-      if (drop('sightsign', s, side * (l.half + out), -dz * side, dx * side) >= 0) return;
+      // Turned a little to those who come along: the board would only show its edge on a road away from the camera.
+      if (drop('sightsign', s, side * (l.half + out), (-dz * 0.87 + dx * 0.5) * side, (dx * 0.87 + dz * 0.5) * side) >= 0) return;
     }
   };
   // Nothing stands where vehicles turn into a yard.
@@ -1077,7 +1078,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const litter = Math.round(((lively ? 7 : 5) * (b - a)) / 34);
     for (let k = 0; k < litter; k++) drop(rng.pick(['can', 'can', 'boxes', 'bag'] as const), any(), side * rng.range(l.half + 0.55, l.half + WALK - 0.45), rng.range(-1, 1), rng.range(-1, 1), rng.pick([0xd9574a, 0x3a9aa8, 0xf0b63c, 0xffffff]));
   }
-  signpost(0.55, a + 2, b - 2);
+  signpost(0.8, a + 2, b - 2);
   // Last, so that the numbers of the bus stops stay right.
   takeSeats(items, seed, guests);
   items.push(...guests);

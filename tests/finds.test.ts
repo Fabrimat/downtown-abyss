@@ -62,7 +62,7 @@ describe('brown signs', () => {
   test('each points towards a place that is near enough', () => {
     for (const p of places) {
       for (const it of p.signs) {
-        const ok = sights.get(p.plan)!.some((q) => Math.hypot(q.x - it.x, q.z - it.z) < SIGNED[1] + 60 && towards(it, q) > 0.2);
+        const ok = sights.get(p.plan)!.some((q) => Math.hypot(q.x - it.x, q.z - it.z) < SIGNED[1] + 60 && towards(it, q) > 0);
         expect(ok, `${p.name}: the sign at ${it.x.toFixed(1)},${it.z.toFixed(1)} points nowhere`).toBe(true);
       }
     }
