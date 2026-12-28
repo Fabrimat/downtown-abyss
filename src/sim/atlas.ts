@@ -276,7 +276,7 @@ const DISHES = {
   airfield: ['gasbottle', 'windsock', 'lightplane', 'controltower', 'fuelroof', 'hangar'],
   walled: ['barrel', 'person', 'pretzelcart', 'bigtree', 'townwall', 'timberhouse', 'chapel'],
   alpine: ['person', 'woodpile', 'cow', 'pine', 'chalet', 'onionchurch'],
-  yule: ['person', 'candycane', 'reindeer', 'giftpile', 'sleigh', 'cocoastand', 'gingerhouse', 'yuletree'],
+  yule: ['person', 'candycane', 'snowman', 'nutcracker', 'giftpile', 'pine', 'gingerhouse'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
   oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],
