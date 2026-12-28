@@ -291,7 +291,8 @@ function build(q: Quay, seed: number): Port {
     const { quay, siding } = TERMINAL;
     const coat = rng.pick(CRANES);
     for (let a = 58; a < quay - 14; a += 44) {
-      add('gantry', a + rng.range(-7, 7), REACH_OUT - ARCH.gantry.d / 2, 0, 1, coat);
+      const at = a + rng.range(-7, 7);
+      add('gantry', at, REACH_OUT - ARCH.gantry.d / 2, 0, 1, coat, 1, { high: 0.97 + 0.03 * ((at * 7.7) % 1) });
       if (rng.chance(0.85)) add('freighter', a, 5.2, rng.chance(0.5) ? 1 : -1, 0, rng.pick(HULLS), 1, { riders: 2 + rng.int(4) });
     }
     for (let a = 46; a < quay; a += 12) add('bollard', a, -0.9, 0, 1, 0x3b4148);

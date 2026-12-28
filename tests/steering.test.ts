@@ -220,13 +220,15 @@ describe('turning round', () => {
 
   /** Somebody alone on an open stretch of road. */
   function alone(key: ArchKey, kind: string): { game: Game; c: Car; env: TrafficEnv } {
-    // These are seldom there, so one of them takes the place of a van.
-    const rare = key === 'truck' || key === 'foodtruck';
+    // These are seldom there, so one of them takes the place of a car.
+    const rare = key === 'truck' || key === 'foodtruck' || key === 'van';
+    // Whatever is longer than a car cannot turn round between two kerbs that are 7.2 m apart.
+    const least = ARCH[key].d > 5 ? 4.4 : 0;
     for (let seed = 1; seed <= 80; seed++) {
       const game = new Game({ seed, mode: 'sated' });
       game.prepare();
       const { traffic } = game;
-      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'van' : key] && k.line.kind === kind && k.s > 20 && k.s < k.line.length - 32);
+      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'car' : key] && k.line.kind === kind && k.line.half > least && k.s > 20 && k.s < k.line.length - 32);
       if (!c) continue;
       if (rare) {
         const { x, z } = c.obj;
