@@ -156,7 +156,7 @@ function unpainted(p: Place, d: Drive, lane = 0): string[] {
   }
   const hard: number[] = lane > 0 ? [SURFACE.asphalt] : [SURFACE.asphalt, SURFACE.concrete];
   const long = lengthOf(d.aisle);
-  for (let s = d.line.half + 0.2; s <= long; s += 1) {
+  for (let s = atEnd(d) ? d.line.half + 0.2 : 0; s <= long; s += 1) {
     const [x, z, dx, dz] = along(d.aisle, s);
     for (const o of lane > 0 ? [-lane, 0, lane] : [0]) {
       const { surface } = seen(p, x - dz * o, z + dx * o);
@@ -199,7 +199,7 @@ function blocked(p: Place, d: Drive): string[] {
 function holes(p: Place, d: Drive): string[] {
   const wrong = new Set<string>();
   const long = lengthOf(d.aisle);
-  for (let s = d.line.half + WALK + 5; s <= long; s += 2) {
+  for (let s = atEnd(d) ? d.line.half + WALK + 5 : 3; s <= long; s += 2) {
     const [x, z] = along(d.aisle, s);
     const area = p.cutter.areaAt(x, z);
     if (area !== 'harbour') wrong.add(`${p.name}: ${area} under the lane`);

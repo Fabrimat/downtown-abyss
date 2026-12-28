@@ -17,7 +17,7 @@ export interface Need {
 export interface Stand {
   /** The same number in every run of a city. */
   id: number;
-  kind: 'space' | 'pump';
+  kind: 'space' | 'pump' | 'dock';
   /** The middle of what stands there, and where its nose points when it has driven in forwards. */
   x: number;
   z: number;

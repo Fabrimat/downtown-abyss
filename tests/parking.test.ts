@@ -11,7 +11,8 @@ import { meets, nameOf, under, yardsOf } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 3, 5, 7, 11];
 const TELL = process.env['TELL'] === '1';
-const all = SEEDS.flatMap((s) => yardsOf(s));
+// Docks are for lorries and have a test of their own.
+const all = SEEDS.flatMap((s) => yardsOf(s)).filter((g) => g.yard.stands[0]?.kind !== 'dock');
 const vehicle = (key: ArchKey): Vehicle => ({ body: chassis(ARCH[key].d), wide: ARCH[key].w, long: ARCH[key].d });
 const boxOf = (p: Pose, v: Vehicle): Box => Object.assign(new Box(), { x: p.x, z: p.z, fx: p.fx, fz: p.fz, hw: v.wide / 2, hd: v.long / 2 });
 
