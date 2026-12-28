@@ -7,7 +7,7 @@ export { number, t } from '../src/lang';
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** One of several buttons, whichever is there. */
-export const either = (...keys: ('title.start' | 'title.go_on')[]): RegExp => new RegExp(`^(${keys.map((key) => escape(t(key))).join('|')})$`);
+export const either = (...keys: ('title.start' | 'title.go_on' | 'hud.do_move' | 'hud.do_dodge')[]): RegExp => new RegExp(`^(${keys.map((key) => escape(t(key))).join('|')})$`);
 
 /** A text as a pattern. What the game fills in can be anything, unless it is given here. */
 export function like(key: Key, given: Record<string, string> = {}): RegExp {
