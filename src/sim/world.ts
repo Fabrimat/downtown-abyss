@@ -424,6 +424,10 @@ export class World {
     const n = Math.ceil(Math.max(radius, this.lens.open ? this.lens.range : 0) / CH) + 2;
     const cx = Math.floor(x / CH);
     const cz = Math.floor(z / CH);
+    // Back at a place whose streets never went away, while another of its kind was closer.
+    this.fair = this.land.fairsAt(cx, cz)[0] ?? this.fair;
+    this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
+    this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
     const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {

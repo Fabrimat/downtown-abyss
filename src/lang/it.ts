@@ -326,7 +326,7 @@ export const it: Words = {
     launch_thrust_note: 'Anche il razzo, a dire il vero',
 
     mall_alarm: 'Allarme al centro commerciale',
-    mall_alarm_note: "I clienti sono pregati di usare l'uscita più vicina, non te",
+    mall_alarm_note: "I clienti sono pregati di usare l'uscita più vicina. No, non il buco",
     mall_wet: 'Attenzione, pavimento bagnato',
     mall_wet_note: 'Gli irrigatori sono accesi e tutto scivola verso di te',
     mall_sale: 'Tutto vale doppio',
