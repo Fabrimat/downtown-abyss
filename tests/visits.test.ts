@@ -1,7 +1,7 @@
 /** Cars turn in at the yards beside the road, stand there for a while and come out again. */
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
-import { depth } from '../src/sim/boxes';
+import { Box, cover, depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
 import { away } from '../src/sim/plan/shape';
 import { NOWHERE, type Visit } from '../src/sim/visits';
@@ -322,6 +322,33 @@ describe('one car', () => {
       step();
     }
     expect(v.inside).toBe(true);
+  });
+
+  test('a cyclist who waits beside the way out keeps nobody in the yard', () => {
+    const { v, car, game, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go', 150)).toBe(true);
+    // The last one of a queue at a red light: close, but not in the way.
+    cyclist(game, v.gateOut, v.out.side * 2.8, 0);
+    const bike = cover(game.traffic.guests[game.traffic.guests.length - 1]!.obj, new Box());
+    let most = 0;
+    expect(until(() => (step(), (most = Math.max(most, depth(car.box, bike)))), () => car.visit === null, 40)).toBe(true);
+    expect(most).toBe(0);
+  });
+
+  test('whoever comes to a queue at a way out stops in front of it and leaves it clear', () => {
+    const { game, v, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go', 150)).toBe(true);
+    const { line, side, s } = v.out;
+    const at = side > 0 ? s : line.length - s;
+    // Somebody stands right behind it, and another one comes along long before anybody would let the car in.
+    driver(game, 'car', line, side, at + 5).crash = 1e3;
+    expect(until(step, () => v.waits > 0, 30)).toBe(true);
+    const next = driver(game, 'car', line, side, at - 18);
+    expect(until(step, () => next.v < 0.05, 8)).toBe(true);
+    for (let t = 0; t < 60; t += DT) step();
+    expect(next.s + next.len / 2).toBeLessThan(at - 6);
+    expect(next.s + next.len / 2).toBeGreaterThan(at - 9);
+    expect(v.off).toBe(false);
   });
 
   test('nobody comes out in front of a cyclist, however long they have waited', () => {
