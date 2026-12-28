@@ -307,7 +307,7 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
     const gb = GRASS[1];
     lawn(p);
     // The ends are in the colours of the two teams. Across the rest there is a line every five metres, and short ones in between.
-    for (const s of [-1, 1]) p.pad(s < 0 ? -fa : fa - 5, s < 0 ? -fa + 5 : fa, MID - fb, MID + fb, SURFACE.turf, s < 0 ? HOME : AWAY, 2);
+    for (const s of [-1, 1]) p.pad((s < 0 ? -fa : fa - 5) + THIN, (s < 0 ? -fa + 5 : fa) - THIN, MID - fb + THIN, MID + fb - THIN, SURFACE.turf, s < 0 ? HOME : AWAY, 2);
     frame(p, fa, fb, SURFACE.turf, LINE);
     for (let a = -fa + 5; a <= fa - 5; a += 4) {
       p.pad(a - THIN, a + THIN, MID - fb + THIN, MID + fb - THIN, SURFACE.turf, LINE, 2);
@@ -334,9 +334,12 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
       p.pad(s < 0 ? -oa : ra, s < 0 ? -ra : oa, MID - rb, MID + rb, SURFACE.concrete, CONCRETE);
       p.pad(-oa, oa, s < 0 ? MID - ob : MID + rb, s < 0 ? MID - rb : MID + ob, SURFACE.concrete, CONCRETE);
       // Below the ring, and the line from beyond which it counts more.
-      p.pad(s < 0 ? -ca : ca - 5.8, s < 0 ? -ca + 5.8 : ca, MID - 2.4, MID + 2.4, SURFACE.plain, 0xc8553d, 2);
+      p.pad(s < 0 ? -ca + 0.07 : ca - 5.8, s < 0 ? -ca + 5.8 : ca - 0.07, MID - 2.4, MID + 2.4, SURFACE.plain, 0xc8553d, 2);
       ring(p, l, [s * (ca - 5.8), MID], 1.72, 1.86, s < 0 ? -TAU / 4 : TAU / 4, s < 0 ? TAU / 4 : (TAU * 3) / 4, 8, SURFACE.plain, LINE, 2);
       ring(p, l, [s * HOOP, MID], 6.55, 6.69, s < 0 ? -1.4 : Math.PI - 1.4, s < 0 ? 1.4 : Math.PI + 1.4, 16, SURFACE.plain, LINE, 2);
+      // Beside the ring it goes on straight to the end of the court.
+      const [from, to] = [ca - 0.07, HOOP - Math.cos(1.4) * 6.62];
+      for (const e of [-1, 1]) p.pad(s < 0 ? -from : to, s < 0 ? -to : from, MID + e * Math.sin(1.4) * 6.62 - 0.07, MID + e * Math.sin(1.4) * 6.62 + 0.07, SURFACE.plain, LINE, 2);
       // Those who may play later, beside the court.
       put('bench', { a: s * 7, b: MID - cb - 2.1, fa: 0, fb: 1 });
       for (const e of [-0.45, 0.45]) p.someone(s * 7 + e, MID - cb - 2.1, 0, 1, s < 0 ? HOME : AWAY, { role: s < 0 ? 'home' : 'guest', act: Act.Sit, held: 'none' });
@@ -352,9 +355,10 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
     const [ca, cb] = LAWN;
     const [ra, rb] = [RINK[0] + 0.7, RINK[1] + 0.7];
     const [oa, ob] = [ra + SECTOR[1] + WALL, rb + SECTOR[1] + WALL];
-    p.pad(-ra, ra, MID - rb, MID + rb, SURFACE.concrete, BRICK);
-    p.pad(-ca, ca, MID - cb, MID + cb, SURFACE.concrete, 0xc96c45, 2);
+    p.pad(-ca, ca, MID - cb, MID + cb, SURFACE.concrete, 0xc96c45);
     for (const s of [-1, 1]) {
+      p.pad(s < 0 ? -ra : ca, s < 0 ? -ca : ra, MID - rb, MID + rb, SURFACE.concrete, BRICK);
+      p.pad(-ca, ca, s < 0 ? MID - rb : MID + cb, s < 0 ? MID - cb : MID + rb, SURFACE.concrete, BRICK);
       p.pad(s < 0 ? -oa : ra, s < 0 ? -ra : oa, MID - rb, MID + rb, SURFACE.concrete, CONCRETE);
       p.pad(-oa, oa, s < 0 ? MID - ob : MID + rb, s < 0 ? MID - rb : MID + ob, SURFACE.concrete, CONCRETE);
     }
