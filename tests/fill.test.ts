@@ -100,6 +100,16 @@ test('everybody stands back during Operation Cork', () => {
   expect(on).toBe(30);
 });
 
+test('whoever is still learning is spared for two minutes, and not for ever', () => {
+  const game = start('sated');
+  game.gentle = true;
+  game.update(DT, 0, 0);
+  expect(game.filled).toBe(0);
+  game.time = 121;
+  game.update(DT, 0, 0);
+  expect(game.filled).toBeGreaterThan(0);
+});
+
 test('leaving the run is no way out, and older runs have nothing of it', () => {
   const game = start('sated');
   game.filled = 0.6;
