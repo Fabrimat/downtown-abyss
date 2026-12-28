@@ -311,10 +311,10 @@ test('every block where goods are stored has a way in, with lorries beside it an
       const own = b.ring.flatMap(({ line }) => p.cutter.drives(line)).filter((d) => d.block === b.id);
       const [bx, bz] = berth(p.quay, mx, mz);
       if (own.length === 0) wrong.push(`${p.name}: no way into the block at ${bx.toFixed(0)},${bz.toFixed(0)}, ${b.area.toFixed(0)} square metres`);
-      // The piers have a test of their own.
+      // Along the quay nobody has to park. The way to a ferry has a test of its own.
       const store = bz < -ROAD;
       let lorries = 0;
-      if (store) for (const d of own) wrong.push(...blocked(p, d), ...holes(p, d), ...unpainted(p, d, 1.8));
+      for (const d of own) if (!atEnd(d)) wrong.push(...blocked(p, d), ...holes(p, d), ...unpainted(p, d, 1.8));
       for (const it of within(p, b)) {
         if (it.arch.key !== 'truck' || b.ring.some(({ line }) => away(line.pts, it.x, it.z) < line.half + WALK)) continue;
         const [o, w] = berth(p.quay, it.x, it.z);
