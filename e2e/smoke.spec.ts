@@ -174,6 +174,8 @@ test('a save from the old map says so once and keeps its records', async ({ page
     records: [
       { score: 4321, time: 90, radius: 3, city: 'Gravelton' },
       { score: 1234, time: 60, radius: 2, city: '' },
+      // From a game that was ahead of this one.
+      { score: 321, time: 60, radius: 2, city: 'Upper Hollow', world: 99 },
     ],
   };
   // Once only: what the game stores afterwards has to survive the reloads.
@@ -188,8 +190,9 @@ test('a save from the old map says so once and keeps its records', async ({ page
   await expect(page.getByText(t('title.best', { n: 4321 }))).toBeVisible();
   await page.getByRole('button', { name: t('page.records') }).tap();
   const records = page.locator('.records li');
-  await expect(records).toHaveCount(2);
+  await expect(records).toHaveCount(3);
   await expect(records.first()).toContainText(like('records.row_old', { city: 'Gravelton' }));
+  await expect(records.nth(2)).toContainText(like('records.row_old', { city: 'Upper Hollow' }));
   await expect(records.nth(1)).not.toContainText(like('records.row_old'));
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.getByRole('button', { name: t('title.start') }).tap();

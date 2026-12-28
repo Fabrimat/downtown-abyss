@@ -3,7 +3,7 @@ import { metres, number, t } from '../lang';
 import { LOOKS, type Look } from '../looks';
 import { MODES, split, together, type Mode, type Split } from '../modes';
 import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Group, type Live, type Permit } from '../permits';
-import { WORLD, type RunRecord, type Save, type Totals } from '../save';
+import { elsewhere, type RunRecord, type Save, type Totals } from '../save';
 import { CATEGORIES } from '../sim/archetypes';
 import { KINDS, MUTATIONS, type Kind, type Mutation } from '../sim/mutations';
 import { binder, headCount, type Card, type Leaf } from './binder';
@@ -188,7 +188,7 @@ const sums = (of: Totals | Split): HTMLElement[] => [
 export function recordPage(save: Save): HTMLElement[] {
   const row = (r: RunRecord): HTMLElement => {
     const run = { time: clockText(r.time), size: metres(r.radius) };
-    return el('li', '', el('b', '', number(r.score)), ' ', el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
+    return el('li', '', el('b', '', number(r.score)), ' ', el('span', '', r.city ? t(elsewhere(r.world) ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
   };
   const played = MODES.filter((m) => m.records(save).length > 0 || (split(save, m.id).runs ?? 0) > 0);
   // Somebody who only knows one mode has no use for its name, or for the same sums twice.
