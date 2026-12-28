@@ -26,7 +26,7 @@ import { along } from './plan/shape';
 import { PIECE, RAMP, aside, gate, type Lane, type Semaphore } from './plan/yards';
 import { ride } from './plan/streets';
 import type { Traffic } from './traffic';
-import { State, type Obj, type World } from './world';
+import { AHEAD, State, type Obj, type World } from './world';
 
 const PITCH = 12.7;
 const LIVERY = [0x2f8f9d, 0xe4574c, 0x4a5f8f, 0x4aa38a] as const;
@@ -402,8 +402,13 @@ export class Trains {
     return this.put(t, make, line, dir, dir > 0 ? s : line.length - s, n) && this.fits(t, env, n) ? this.build(t, n) : null;
   }
 
+  /** Has the city around this node been laid out already? Further away than that no train is ever followed. */
+  private known(node: Node, env: RailEnv): boolean {
+    return Math.max(Math.abs(node.x - env.x), Math.abs(node.z - env.z)) < AHEAD - 20;
+  }
+
   /** Is there nothing but buffers ahead, without a junction where a long train could turn off? */
-  private closes(t: Train): boolean {
+  private closes(t: Train, env: RailEnv): boolean {
     const last = t.path.at(-1)!;
     // Where others only cross or join nobody can turn off, nor at a switch without its lamp.
     const turns = (l: Line, n: Node): boolean => ways(l, n).length > 1 && !this.stuck(n);
@@ -412,7 +417,7 @@ export class Trains {
     let { line } = last;
     let node = this.end(last);
     // Two sites are less than this apart.
-    for (let d = 0; d < 1600; d += line.length) {
+    for (let d = 0; d < 1600 && this.known(node, env); d += line.length) {
       this.world.plan.around(node.x - 1, node.z - 1, node.x + 1, node.z + 1);
       if (turns(line, node)) return false;
       const next = onward(line, node);
@@ -424,12 +429,13 @@ export class Trains {
   }
 
   /** Does the railway ahead lead to a goods yard, and nowhere else? */
-  private bound(t: Train): boolean {
+  private bound(t: Train, env: RailEnv): boolean {
     let { line } = t.path.at(-1)!;
     let node = this.end(t.path.at(-1)!);
     // Two sites are less than this apart, and the yard may lie behind the next one.
     for (let d = 0; d < 2200; d += line.length) {
       if (line.layout?.end) return line.layout.goods;
+      if (!this.known(node, env)) return false;
       this.world.plan.around(node.x - 1, node.z - 1, node.x + 1, node.z + 1);
       if (ways(line, node).length !== 1) return false;
       const next = onward(line, node)!;
@@ -474,8 +480,8 @@ export class Trains {
       // Nobody starts in the middle of a junction.
       if (end > tail - 30 && end < t.at + 60 && crossing(l.dir > 0 ? l.line.b : l.line.a)) return false;
     }
-    if (n + 1 > SHORT && this.closes(t)) return false;
-    if (t.kind === 'passenger' && this.bound(t)) return false;
+    if (n + 1 > SHORT && this.closes(t, env)) return false;
+    if (t.kind === 'passenger' && this.bound(t, env)) return false;
     if (t.ends) {
       const last = t.path.at(-1)!;
       // Long trains do not go where they would have to turn back.

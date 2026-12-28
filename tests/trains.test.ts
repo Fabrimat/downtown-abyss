@@ -11,7 +11,7 @@ import type { Line, Node } from '../src/sim/plan/net';
 import { CURVE, crossing, onward, ways, zone } from '../src/sim/plan/rails';
 import { along } from '../src/sim/plan/shape';
 import { RAMP, aside, furnish, reach, semaphores } from '../src/sim/plan/yards';
-import { MAKES, Train, Trains, type Make } from '../src/sim/trains';
+import { MAKES, Train, Trains, type Make, type RailEnv } from '../src/sim/trains';
 import { World, type Obj } from '../src/sim/world';
 import { empty, live } from './places';
 
@@ -28,12 +28,14 @@ interface Inside {
   timer: number;
   sent: number;
   put(t: Train, make: Make, line: Line, dir: number, s: number, n: number): boolean;
-  closes(t: Train): boolean;
+  closes(t: Train, env: RailEnv): boolean;
   leads(node: Node, l: Line): 'on' | 'end' | 'yard';
   route(t: Train, line: Line, node: Node): Line | null;
-  bound(t: Train): boolean;
+  bound(t: Train, env: RailEnv): boolean;
 }
 const inside = (trains: Trains): Inside => trains as unknown as Inside;
+/** The hole is at this node. */
+const beside = ({ x, z }: Node): RailEnv => ({ x, z, range: 200, tick: 0 });
 
 const rails = (world: World): Line[] => world.plan.around(-2500, -2500, 2500, 2500).flatMap((f) => f.net.lines.filter((l) => l.kind === 'rail'));
 const yards = (world: World): Line[] => rails(world).filter((l) => l.layout && !l.layout.goods);
@@ -365,7 +367,7 @@ test('short goods trains turn off to the goods yard, and nobody else', () => {
       const start = (make: Make, n: number): Train => trains.launch(make.kind, line, line.b === node ? -1 : 1, 0, n, make)!;
       const trainsOf = { passenger: start(MAKES.regional, 3), short: start(MAKES.shuttle, 4), long: start(MAKES.containers, 8) };
       // On the siding, everything leads to the yard and nowhere else.
-      if (!inside(trains).bound(trainsOf.passenger)) bad.push(`${at}: nobody knows where the siding ends`);
+      if (!inside(trains).bound(trainsOf.passenger, beside(node))) bad.push(`${at}: nobody knows where the siding ends`);
       // All of the junction: whoever comes in on another railway goes on from switch to switch until he is out of it.
       // The middle belongs to it even where nothing crosses there.
       const inner = (o: Node): boolean => o.lines.every((l) => l.kind !== 'rail' || (l.length < CURVE + 1 && crossing(l.a === o ? l.b : l.a)));
@@ -455,7 +457,7 @@ test('long trains do not set out where others only join and buffers follow', () 
         looked++;
         const t = new Train();
         inside(trains).put(t, MAKES.containers, line, line.b === node ? 1 : -1, Math.max(5, line.length - 60), 8);
-        expect(inside(trains).closes(t), `city ${seed}, ${node.x.toFixed(0)},${node.z.toFixed(0)}`).toBe(true);
+        expect(inside(trains).closes(t, beside(node)), `city ${seed}, ${node.x.toFixed(0)},${node.z.toFixed(0)}`).toBe(true);
       }
     }
   }
@@ -524,7 +526,7 @@ describe('a switch without its lamp', () => {
         const closes = (): boolean => {
           const t = new Train();
           inside(trains).put(t, MAKES.containers, line, line.b === node ? 1 : -1, Math.max(5, line.length - 60), 8);
-          return inside(trains).closes(t);
+          return inside(trains).closes(t, beside(node));
         };
         expect(closes()).toBe(false);
         world.destroy(lamp);

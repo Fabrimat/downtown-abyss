@@ -152,7 +152,7 @@ const STRIDE = 10;
  * The plan is ready this many metres ahead. That is far more than can be seen: the stations of a face
  * depend on the tracks beyond all of its corners.
  */
-const AHEAD = 1700;
+export const AHEAD = 1700;
 
 export class World {
   /** What the player can see. Nothing comes or goes in there. */
