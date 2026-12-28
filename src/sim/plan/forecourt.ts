@@ -21,9 +21,9 @@ const HALL = 25;
 
 const TOWN: ReadonlySet<Area> = new Set<Area>(['downtown', 'oldtown', 'suburbs', 'village', 'industrial', 'fishing']);
 /** What stands there, some of it more often. */
-const SQUARE: readonly ArchKey[] = ['planter', 'bench', 'tree', 'person', 'bin', 'worker', 'planter', 'person', 'tree', 'bench', 'kiosk', 'worker', 'stall', 'tree'];
+const SQUARE: readonly ArchKey[] = ['planter', 'bench', 'tree', 'person', 'bin', 'worker', 'planter', 'person', 'tree', 'bench', 'kiosk', 'worker', 'stall', 'tree', 'icekiosk', 'bench', 'flowerkiosk'];
 const GREEN: readonly ArchKey[] = ['tree', 'bush', 'tree', 'bush', 'pine'];
-const ROOM: Partial<Record<ArchKey, number>> = { tree: 1.6, pine: 1.6, kiosk: 2, stall: 2, taxi: 2.6, bush: 1, bench: 1.1, planter: 1 };
+const ROOM: Partial<Record<ArchKey, number>> = { tree: 1.6, pine: 1.6, kiosk: 2, icekiosk: 2, flowerkiosk: 2, stall: 2,taxi: 2.6, bush: 1, bench: 1.1, planter: 1 };
 const LEAVES = [0x8fae4e, 0x7ba05b, 0xa3b45a] as const;
 const CANVAS = [0xd9574a, 0x3a7ca5, 0xf0b23a, 0x4aa38a] as const;
 const CLOTHES = [0xd9574a, 0x3a7ca5, 0xf0b23a, 0x4aa38a, 0xf2efe6, 0x5a4a78] as const;
@@ -43,7 +43,7 @@ export function forecourt(line: Line, seed: number, open: (x: number, z: number,
     const key = !town ? GREEN[pick % GREEN.length]! : front ? 'taxi' : SQUARE[pick % SQUARE.length]!;
     if (!open(x, z, ROOM[key] ?? 0.7)) return;
     const turn = roll >>> 16;
-    const tint = key === 'tree' || key === 'bush' || key === 'pine' ? LEAVES[turn % 3]! : key === 'stall' || key === 'kiosk' ? CANVAS[turn % 4]! : key === 'person' || key === 'worker' ? CLOTHES[turn % 6]! : key === 'taxi' ? 0xf0b23a : 0xffffff;
+    const tint = key === 'tree' || key === 'bush' || key === 'pine' ? LEAVES[turn % 3]! : key === 'stall' || key === 'kiosk' || key === 'icekiosk' || key === 'flowerkiosk' ?CANVAS[turn % 4]! : key === 'person' || key === 'worker' ? CLOTHES[turn % 6]! : key === 'taxi' ? 0xf0b23a : 0xffffff;
     const scale = key === 'tree' || key === 'pine' ? 0.8 + (turn % 40) / 100 : 1;
     // Taxis stand in a row along the tracks. Everything else looks away from them, and people look anywhere.
     const yaw = key === 'taxi' ? Math.atan2(dx, dz) : key === 'person' || key === 'worker' ? (turn % 628) / 100 : Math.atan2(-dz, dx);

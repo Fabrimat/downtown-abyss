@@ -7,9 +7,11 @@ import { TAU } from '../core/math';
 import { AFLOAT, ARCH, type ArchKey, type Category } from '../sim/archetypes';
 import { CYCLES } from './models/cycles';
 import { BOXED, MOVES } from './models/parts';
+import { FOOD } from './models/food';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { SHIPS } from './models/ships';
+import { RETAIL } from './models/retail';
 import { SHORE } from './models/shore';
 import { TERMINAL } from './models/terminal';
 import { TRAMS } from './models/trams';
@@ -430,6 +432,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...RAIL,
   ...CYCLES,
   ...TRAMS,
+  ...FOOD,
+  ...RETAIL,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {
@@ -584,7 +588,12 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   kiosk: (g) => {
     g.box(0, 0, 0, 2.3, 2.4, 1.9, WHITE, T).box(0, 1.0, 0.96, 1.8, 0.95, 0.05, LIGHT, 0, GLOW.lamp).box(0, 0.85, 1.12, 2.1, 0.1, 0.4, WOOD);
-    g.box(0, 2.4, 0, 2.7, 0.18, 2.3, STONE).box(0, 2.58, 0, 1.2, 0.4, 0.2, WHITE, T);
+    g.box(0, 2.4, 0, 2.7, 0.18, 2.3, WHITE, T);
+    // Newspapers and magazines in a rack below the counter.
+    for (let k = 0; k < 5; k++) g.box(-0.84 + k * 0.42, 0.2, 1.0, 0.34, 0.55, 0.08, [0xf4efe2, 0xe4574c, 0xf4efe2, 0x3d7fc0, 0xf4efe2][k]!);
+    // And one front page lying over the whole roof, to be read from above: masthead, picture, columns.
+    g.box(0, 2.58, 0, 2.3, 0.08, 1.9, 0xf4efe2).box(0, 2.66, -0.62, 2.0, 0.05, 0.36, 0xe4574c).box(-0.55, 2.66, 0.25, 0.9, 0.05, 1.0, 0x8d95a3);
+    for (let k = 0; k < 5; k++) g.box(0.5, 2.66, -0.19 + k * 0.22, 0.95, 0.05, 0.1, 0x2f3c4f);
   },
   busstop: (g) => {
     for (const x of [-1.9, 1.9]) g.box(x, 0, -0.5, 0.1, 2.4, 0.1, DARK).box(x, 0, 0.5, 0.1, 2.4, 0.1, DARK);
@@ -927,8 +936,8 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   },
   cornershop: (g) => {
     g.box(0, 0, 0, 8.8, 3.2, 8.8, 0xf4efe2, 0, GLOW.shop).box(0, 3.2, 0, 8.8, 4.2, 8.8, WHITE, T, GLOW.windows).box(0, 7.4, 0, 9.0, 0.4, 9.0, STONE);
-    // Tables with parasols and bus shelters fit under the awning.
-    g.box(0, 3.02, 4.9, 8.4, 0.14, 1.3, WHITE, T).box(0, 2.78, 5.55, 8.4, 0.3, 0.06, WHITE, 0).box(0, 3.3, 4.46, 4.4, 0.75, 0.14, LIGHT, 0, GLOW.lamp).box(2, 7.8, -2, 1.8, 0.9, 1.6, STEEL);
+    // Its windows, its sign and its awning come with the business in it, see fronts.ts.
+    g.box(2, 7.8, -2, 1.8, 0.9, 1.6, STEEL);
   },
   church: (g) => {
     g.box(0, 0, -2, 8.4, 7.4, 13.4, WHITE, T, 0).box(0, 0, -2, 8.8, 0.8, 13.8, STONE);

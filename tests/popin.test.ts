@@ -9,6 +9,7 @@ import { describe, expect, test } from 'vitest';
 import { Rng } from '../src/core/rng';
 import { craftScale } from '../src/sim/airlift';
 import { Box, cover, sunk } from '../src/sim/boxes';
+import { DISH } from '../src/sim/eateries';
 import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
@@ -202,7 +203,8 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         };
         const hatched =(x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
         for (const o of added) {
-          if (['lid', 'chopper', 'carrier', 'stake'].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
+          // A kitchen that goes down throws its dishes out of the hole.
+          if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && hatched(o.x, o.z))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }
         for (const k of removed) {

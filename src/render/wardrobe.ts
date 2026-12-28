@@ -56,6 +56,7 @@ export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   broom: { item: 'broom', hold: 'shoulder' },
   hoe: { item: 'hoe', hold: 'shoulder' },
   rod: { item: 'rod', hold: 'cast' },
+  plate: { item: 'plate', hold: 'parcel' },
 };
 
 const SKIN = ['skin0', 'skin1', 'skin1', 'skin2', 'skin2', 'skin3', 'skin4', 'skin5', 'skin6', 'skin7', 'skin8'] as const;
@@ -211,6 +212,22 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.girth = Math.min(look.girth, 1.1);
       break;
     }
+    case 'waiter':
+      top('white', r.pick(['ink', 'wine', 'forest'] as const));
+      legs('ink');
+      look.skirt = 'apron';
+      look.load = 'tie';
+      set({ skirt: look.dyes[DYE.front]!, shoe: 'ink', hat: look.dyes[DYE.front]! });
+      look.gait = 'brisk';
+      break;
+    case 'cook':
+      // A tall white hat.
+      top('white');
+      legs(r.pick(['slate', 'navy', 'grey'] as const));
+      look.skirt = 'apron';
+      look.hair = 'chef';
+      set({ skirt: 'cream', hat: 'white', shoe: 'ink' });
+      break;
     case 'cleaner':
       top(r.pick(['orange', 'forest', 'sea'] as const));
       legs(look.dyes[DYE.top]!);
@@ -305,8 +322,8 @@ export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ?
 const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'biker', 'racer']);
 
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'biker', 'racer']);
-const COVERED: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['helmet', 'peaked', 'scarf', 'turban', 'hood', 'beanie', 'beanieLong']);
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'biker', 'racer', 'waiter', 'cook']);
+const COVERED: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['helmet', 'chef', 'peaked', 'scarf', 'turban', 'hood', 'beanie', 'beanieLong']);
 const LONG: ReadonlySet<Wear['hair']> = new Set<Wear['hair']>(['long', 'tail', 'bob', 'capTail', 'plaits', 'curls']);
 
 /** Dresses somebody for the weather: the same person, with less on or with more. */

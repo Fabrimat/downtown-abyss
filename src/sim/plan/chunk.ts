@@ -9,10 +9,12 @@ import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
+import { signOf, type Kitchen } from '../eateries';
 import { asunder, movable } from './asunder';
+import { BERTH, type Berth, type Drive } from './drives';
 import { GATE, type Area, type Face } from './face';
-import { fillBlock, fillClimb, fillLine, fillNode, wild, type Item, type LineItems } from './fill';
-import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
+import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
+import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
@@ -21,7 +23,7 @@ import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } fro
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
 import { along, away, inside, offset, slice, type Pts } from './shape';
 import { TURN, turning, WALK, junction, type Junction } from './streets';
-import { railed, tramArms, tramStops, type TramStop } from './tracks';
+import { railed, tramArms, tramStops, TRAM, type TramStop } from './tracks';
 import { hang, hangOver } from './tramway';
 
 export type { Item } from './fill';
@@ -112,6 +114,7 @@ const NONE: ReturnType<typeof stopsOn> = [];
 const NOWHERE: readonly TramStop[] = [];
 /** Shelters of the trams. */
 const TRAMS = 0x3f6b62;
+const NO_DRIVES: readonly Drive[] = [];
 
 interface Box {
   x0: number;
@@ -185,8 +188,16 @@ export class Cutter {
       const [x, z] = [b.pts[0]!, b.pts[1]!];
       const home = this.plan.around(x - 1, z - 1, x + 1, z + 1).find((f) => f.net.blocks.includes(b));
       const gates = (home?.net.lines ?? []).flatMap((l) => l.layout?.gate?.pts ? [l.layout.gate.pts] : []);
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), [...this.decksOf(b.ring.map((s) => s.line)), ...gates], area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null);
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), [...this.decksOf(b.ring.map((s) => s.line)), ...gates], area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.berths(l));
     });
+  }
+
+  /** Whatever in a block has a name over its door. */
+  *signs(b: Block, area: Area): Generator<{ x: number; z: number; kitchen: Kitchen; name: number }> {
+    for (const it of this.fill(b, area).items) {
+      const sign = signOf(it.arch.key, it.x, it.z);
+      if (sign) yield { x: it.x, z: it.z, ...sign };
+    }
   }
 
   /** What stands along a line. */
@@ -203,8 +214,20 @@ export class Cutter {
         for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
         return false;
       };
-      return fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined);
+      return fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
     });
+  }
+
+  /** Ways into the yards on both sides of a road. */
+  drives(l: Line): readonly Drive[] {
+    const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l)) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
+    const [p, q] = [of(l.right), of(l.left)];
+    return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line === l) : NO_DRIVES;
+  }
+
+  /** Businesses that open onto a street, on both sides. */
+  private doorsteps(l: Line): readonly Doorstep[] {
+    return [l.right, l.left].flatMap((b) => (b ? this.fill(b, this.plan.areaOf(b)).doorsteps.filter((d) => d.line === l.id) : []));
   }
 
   /** The road up the mountain of a face, and what stands along it. */
@@ -253,6 +276,15 @@ export class Cutter {
       this.junction(l.b);
       return stopsOn(this.plan, l);
     });
+  }
+
+  /** Where no drive may open along a road: at the stops, and where the way to a station arrives. */
+  private berths(l: Line): Berth[] {
+    const out = this.halts(l).map(({ side, s }): Berth => ({ side, s, half: BERTH }));
+    for (const { side, s } of this.tramStops(l)) out.push({ side, s, half: TRAM / 2 + 1 });
+    const [x, z] = along(l.pts, l.length / 2);
+    for (const f of this.plan.around(x - 2, z - 2, x + 2, z + 2)) for (const { layout } of f.net.lines) if (layout?.gate?.line === l) for (const side of [1, -1]) out.push({ side, s: layout.gate.s, half: GATE_WIDE });
+    return out;
   }
 
   /** Tram stops along a road. */
@@ -312,6 +344,7 @@ export class Cutter {
 
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
+    for (const { block, area } of blocks) if (block.use) paintPads(g, this.fill(block, area).pads);
     for (const l of near) {
       if (ROADS[l.kind]) {
         this.junction(l.a);
@@ -323,7 +356,7 @@ export class Cutter {
         const a = buffer(this.plan, l, l.a);
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
-      } else paintLine(g, l, plan.areaOf, this.halts(l));
+      } else paintLine(g, l, plan.areaOf, this.halts(l), this.drives(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
       const { gate } = l.layout ?? {};
       if (gate) paintGate(g, gate, [...this.halts(gate.line), ...this.tramStops(gate.line)]);

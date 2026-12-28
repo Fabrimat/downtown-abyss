@@ -17,6 +17,7 @@ import { dress } from './seasonal';
 import { Solids } from './solids';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
+import type { Front } from './trades';
 
 export const enum State {
   /** Standing in the city. */
@@ -28,6 +29,8 @@ export const enum State {
   /** Back in the pool. */
   Gone,
 }
+
+const NO_FRONTS: readonly Front[] = [];
 
 export class Obj {
   arch!: Archetype;
@@ -58,6 +61,8 @@ export class Obj {
   aid = 0;
   held = 0;
   act: Act = Act.Free;
+  /** Businesses on its ground floor. */
+  fronts: readonly Front[] = NO_FRONTS;
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
@@ -125,7 +130,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -174,15 +179,16 @@ export class World {
   constructor(
     readonly seed: number,
     public stage: Stage = NULL_STAGE,
+    plan = new Plan(seed),
   ) {
-    this.plan = new Plan(seed);
+    this.plan = plan;
     this.land = new Land(this.plan);
     this.cutter = new Cutter(this.plan, this.land);
     this.lens = new Lens(this.land);
     stage.begin(this.land);
   }
 
-  spawn(arch: Archetype, x: number, z: number, yaw: number, sx: number, sy: number, sz: number, tint: number, state: State): Obj {
+  spawn(arch: Archetype, x: number, z: number, yaw: number, sx: number, sy: number, sz: number, tint: number, state: State, fronts = NO_FRONTS): Obj {
     let o = this.pool.pop();
     if (!o) {
       o = new Obj();
@@ -205,6 +211,7 @@ export class World {
     o.riders = 0;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
+    o.fronts = fronts;
     o.carrier = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
@@ -476,7 +483,7 @@ export class World {
     // From the place alone, so that the same person stands there next time.
     const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
     if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) return null;
-    const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+    const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still, it.fronts);
     o.riders = it.riders ?? 0;
     // A bird comes right after its post. Without the post it is on the water.
     if (it.y && !(BIRDS.has(it.arch.key) && !chunk.objs[i - 1])) {
@@ -510,7 +517,7 @@ export class World {
     const z = (data.cz + 0.5) * CH;
     // Snowmen need snow. Once it has melted, winter is over for them.
     const season = seasonAt(this.weather.year);
-    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season);
+    return dress(data, this.cutter, snowAt(this.weather, x, this.land.ground(x, z), z) > 0.5 ? 'winter' : season === 'winter' ? 'spring' : season, season);
   }
 
   /** Swaps the things of the season in all loaded chunks at once. Only while nobody is playing: it happens in view. */
