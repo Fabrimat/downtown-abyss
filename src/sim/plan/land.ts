@@ -7,7 +7,7 @@ import { clamp, smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { CH, STEEPEST, Terrain, WATER } from '../terrain';
 import { TERMINAL, type Quay } from './macro';
-import { ROADS, type Line } from './net';
+import { wheeled, type Line } from './net';
 import type { Plan } from './plan';
 import { along, inside, slice, type Pts } from './shape';
 import { WALK } from './streets';
@@ -183,7 +183,7 @@ export class Land extends Terrain {
         if (lake) out.lakes.push(b.pts);
       }
     }
-    if (out.rivers.length + out.shores.length > 0) for (const l of seen) if (ROADS[l.kind] || l.kind === 'rail') this.raise(l, out, x, z);
+    if (out.rivers.length + out.shores.length > 0) for (const l of seen) if (wheeled(l) || l.kind === 'rail') this.raise(l, out, x, z);
     return out;
   }
 

@@ -19,7 +19,7 @@ import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Ite
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { forecourt } from './forecourt';
-import { ROADS, type Block, type Line, type Node } from './net';
+import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { letOut } from './penned';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
@@ -483,11 +483,11 @@ export class Cutter {
       items.push(it);
     }
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
-    if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
+    if (land.decks(cx, cz).length > 0) for (const l of near) if (wheeled(l) || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
     if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
     const grounds = blocks.flatMap(({ block, area }) => (block.use ? this.fill(block, area).yards : NO_YARDS));
-    letOut(items, beside, (x, z) => here({ x, z }) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
+    letOut(items, beside, (x, z) => here({ x, z }) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(wheeled(l) || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
@@ -515,7 +515,7 @@ export class Cutter {
       if (grounds.some((y) => !clearOf(y, x, z, Math.min(1.2, (Math.max(it.arch.w, it.arch.d) * it.sx) / 2)))) return false;
       const small = it.arch.cat === 'street';
       return near.every((l) => {
-        if (!ROADS[l.kind] && l.kind !== 'rail' && l.kind !== 'river') return true;
+        if (!wheeled(l) && l.kind !== 'rail' && l.kind !== 'river') return true;
         const now = away(l.pts, x, z) - l.half;
         // A cycle path behind a stop stays free.
         if (now < WALK && within(l, x, z, this.bays(l)) > -0.4) return false;
@@ -579,7 +579,7 @@ export class Cutter {
       const out = new Map<number, Line>();
       for (const f of this.plan.around(x0, z0, x0 + size, z0 + size)) {
         for (const l of this.plan.lines(f)) {
-          if (!ROADS[l.kind] && l.kind !== 'rail') continue;
+          if (!wheeled(l) && l.kind !== 'rail') continue;
           const b = this.box(l.id, l.pts);
           if (b.x1 > x0 && b.x0 < x0 + size && b.z1 > z0 && b.z0 < z0 + size) out.set(l.id, l);
         }
@@ -726,6 +726,7 @@ function room(l: Line): number {
     case 'street':
       return l.half + WALK + 0.4;
     case 'lane':
+    case 'route':
     case 'river':
       return l.half + 1.2;
     case 'rail':

@@ -42,7 +42,7 @@ export const LEGEND: Readonly<Record<Layer, string>> = {
   patches: 'The outline of every soft patch, with its margin dashed.',
 };
 
-const COLOURS: Readonly<Record<LineKind, string>> = { link: '#fff', street: '#fff', lane: '#e0c9a0', edge: '#8888', rail: '#c98a5a', river: '#5ab4ff', shore: '#5ab4ff', open: '#5ab4ff' };
+const COLOURS: Readonly<Record<LineKind, string>> = { link: '#fff', street: '#fff', lane: '#e0c9a0', route: '#e0705a', edge: '#8888', rail: '#c98a5a', river: '#5ab4ff', shore: '#5ab4ff', open: '#5ab4ff' };
 /** Metres between two points of a line, so that it follows the land. */
 const STEP = 9;
 /** So far from the hole things are drawn, whatever can be seen. */

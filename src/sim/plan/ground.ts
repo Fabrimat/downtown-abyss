@@ -8,9 +8,9 @@ import type { Area } from './face';
 import { FLARE, atEnd, spot, walkOf, type Drive } from './drives';
 import { NODE } from '../terrain';
 import { SLOPE, docks, type Deck } from './land';
-import { ROADS, type Block, type Line, type Node } from './net';
+import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { along, away, offset, reversed, slice, triangles, type Pts } from './shape';
-import { laneFor, type Lane as Strip } from './profile';
+import { broad, laneFor, type Lane as Strip } from './profile';
 import { aside, courses, type Gate } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
@@ -292,8 +292,19 @@ export function paved(l: Line): boolean {
 
 /** `drives` are the ways into the yards along this line. */
 export function paintLine(g: Painter, l: Line, areaOf: (b: Block) => Area, bays: readonly Bay[] = [], drives: readonly Drive[] = []): void {
-  g.deck = ROADS[l.kind];
+  g.deck = wheeled(l);
   switch (l.kind) {
+    case 'route': {
+      g.ribbon(l.pts, -l.half, l.half, LAYER.lane, SURFACE.asphalt, CYCLING);
+      // Short dashes in the middle, and a thin line along both edges.
+      for (const side of [-1, 1]) g.ribbon(l.pts, side * (l.half - 0.22), side * (l.half - 0.12), LAYER.mark, SURFACE.plain, MARKING);
+      const [from, to] = [l.a, l.b].map(reach) as [number, number];
+      for (let s = from + 1.5; s + 1 < l.length - to - 0.5; s += 3) {
+        const [x, z, dx, dz] = along(l.pts, s);
+        bar(g, x, z, dx, dz, 0, 1, -0.06, 0.06);
+      }
+      return;
+    }
     case 'river':
       g.ribbon(l.pts, -l.half, l.half, LAYER.river, SURFACE.loose, BED);
       for (const [b, side] of [
@@ -897,6 +908,7 @@ export function paintNode(g: Painter, n: Node): void {
     g.disc(n.x, n.z, half, LAYER.road, SURFACE.asphalt, ASPHALT);
     const j = junction(n);
     for (const a of j.arms) if (a.line.kind === 'lane') mouth(g, n, a, half);
+    paintRoute(g, n, j);
     paths(g, j);
     for (const p of bends(n)) rails(g, p);
   } else g.disc(n.x, n.z, half, LAYER.lane, SURFACE.loose, TRACK);
@@ -907,6 +919,47 @@ export function paintNode(g: Painter, n: Node): void {
       const f = l.a === n ? 1 : -1;
       bar2(g, n.x, n.z, dx * f, dz * f, 0, 5.4, l.half);
     }
+  }
+}
+
+/** Metres from a node to the edge of the pavement of the road there, for a way for cycles that comes to it. */
+export function reach(n: Node): number {
+  let by = 0;
+  for (const l of n.lines) if (ROADS[l.kind]) by = Math.max(by, l.half + (paved(l) ? WALK : 0));
+  return by;
+}
+
+/**
+ * Where a way for cycles comes to a road: red over the pavement as far as the kerb. If it goes on at the other side the
+ * road is red as well, between two rows of blocks, and the triangles tell who waits: the cars on a small road, the cycles
+ * on a wide one, or where they turn onto the road because their own way ends.
+ */
+function paintRoute(g: Painter, n: Node, j: Junction): void {
+  const ways = n.lines.filter((l) => l.kind === 'route');
+  if (ways.length === 0) return;
+  const kerb = Math.max(...j.arms.map((a) => a.half));
+  const over = ways.length > 1;
+  const first = over && !j.arms.some((a) => broad(a.line));
+  for (const l of ways) {
+    const [, , ax, az] = along(l.pts, l.a === n ? 0 : l.length);
+    const [dx, dz] = l.a === n ? [ax, az] : [-ax, -az];
+    const { half } = l;
+    // The edges come out over the pavement like those of a dirt road, so that one can turn.
+    const wide = half + (over ? 0 : 0.9);
+    const c = (s: number, o: number): [number, number] => [n.x + dx * s - dz * o, n.z + dz * s + dx * o];
+    g.piece([...c(kerb, -wide), ...c(kerb + WALK + 0.1, -half), ...c(kerb + WALK + 0.1, half), ...c(kerb, wide)], LAYER.strip, SURFACE.asphalt, CYCLING);
+    if (over) {
+      g.piece([...c(0, -half), ...c(kerb, -half), ...c(kerb, half), ...c(0, half)], LAYER.strip, SURFACE.asphalt, CYCLING);
+      for (let s = 0.2; s + 0.5 < kerb; s += 0.95) for (const o of [-half - 0.28, half + 0.28]) bar(g, n.x, n.z, dx, dz, s, s + 0.5, o - 0.25, o + 0.25);
+    }
+    // Their points look at whoever has to wait. Those who arrive on the way for cycles are on the left, seen from the road.
+    if (!first) for (let o = -half + 0.35; o < -0.2; o += 0.6) g.piece([...c(kerb + 0.5, o - 0.2), ...c(kerb + 0.5, o + 0.2), ...c(kerb + 1.1, o)], LAYER.mark, SURFACE.plain, MARKING);
+  }
+  if (!first) return;
+  for (const a of j.arms) {
+    const at = ways[0]!.half + 0.9;
+    const c = (s: number, o: number): [number, number] => [n.x + a.dx * s - a.dz * o, n.z + a.dz * s + a.dx * o];
+    for (let o = -a.half + 0.5; o < -0.3; o += 0.75) g.piece([...c(at, o - 0.25), ...c(at, o + 0.25), ...c(at + 0.75, o)], LAYER.mark, SURFACE.plain, MARKING);
   }
 }
 

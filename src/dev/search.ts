@@ -50,7 +50,7 @@ const mid = (test: (w: World, l: Line) => boolean) => (w: World, x: number, z: n
 const node = (test: (kinds: Record<Line['kind'], number>, n: Line['a'], w: World) => boolean) => (w: World, x: number, z: number, reach: number): At[] =>
   [...new Set(lines(w, x, z, reach).flatMap((l) => [l.a, l.b]))]
     .filter((n) => {
-      const kinds = { link: 0, street: 0, lane: 0, edge: 0, rail: 0, river: 0, shore: 0, open: 0 };
+      const kinds = { link: 0, street: 0, lane: 0, route: 0, edge: 0, rail: 0, river: 0, shore: 0, open: 0 };
       for (const l of n.lines) kinds[l.kind]++;
       return test(kinds, n, w);
     })

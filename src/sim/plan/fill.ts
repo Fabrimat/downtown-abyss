@@ -23,7 +23,7 @@ import { REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
-import { paved } from './ground';
+import { paved, reach } from './ground';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
 import { SHOPFRONTS, TRADES, chance, choose, type Front } from '../trades';
@@ -71,6 +71,8 @@ export interface Doorstep {
 }
 
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
+/** Where lamps stand along a way for cycles. */
+const LIT: ReadonlySet<Area> = new Set<Area>(['suburbs', 'oldtown', 'downtown', 'village', 'fishing', 'industrial', 'harbour', 'park']);
 const LEAVES_OLD = [0x6fa04c, 0xd9a441, 0xc9743c, 0x88ad55] as const;
 const PINES = [0x3e7a5a, 0x4a8a5e, 0x356b57] as const;
 export const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
@@ -108,6 +110,7 @@ function keep(l: Line): number {
   if (paved(l)) return l.half + WALK + 0.2;
   switch (l.kind) {
     case 'lane':
+    case 'route':
       return l.half + 1;
     case 'rail':
       return l.half + 1.6;
@@ -914,6 +917,27 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       // Somebody with a rod, looking out over the water. A natural bank is under water at its edge.
       const [x, z] = spot(s + 4, sea * (docks(land) ? -0.9 : -4.5));
       if (hash01(seed, Math.round(x * 4), Math.round(z * 4), 742) < (busy ? 0.3 : 0.14) && firm(s + 4)) items.push({ arch: ARCH.person, x, z, yaw: Math.atan2(-dz * sea, dx * sea), sx: 1, sy: 1, sz: 1, tint: 0xf0b63c, folk: { act: Act.Fish, role: 'fisher', held: 'rod', day: true } });
+    }
+    return out;
+  }
+  if (l.kind === 'route') {
+    // Trees and benches, lamps where people live close by, and a post at both ends that tells the way.
+    const [a, b] = [reach(l.a) + 2.5, l.length - reach(l.b) - 2.5];
+    if (b - a < 12) return out;
+    const water = [l.right, l.left].findIndex((q) => q?.ring.some((r) => r.line.kind === 'river')) === 0 ? 1 : -1;
+    const homes = [l.right, l.left].some((q) => LIT.has(areaOf(q)));
+    for (const [s, way] of [[a, -1], [b, 1]] as const) {
+      const [, , dx, dz] = spot(s, 0);
+      if (reach(way < 0 ? l.a : l.b) > 0) drop('sign', s, -way * (l.half + 0.8), dx * -way, dz * -way, 0x3a7ca5);
+    }
+    for (let s = a + 6, k = 0; s < b - 6; s += rng.range(11, 17), k++) {
+      const [, , dx, dz] = spot(s, 0);
+      if (homes && k % 2 === 0) drop('lamp', s, -water * (l.half + 0.7), dz * -water, dx * water);
+      // With the back to those who pass, looking at the water.
+      if (k % 6 === 3) {
+        drop('bench', s + 3, water * (l.half + 1.5), -dz * water, dx * water, 0xb98a5e);
+        drop('bin', s + 5, water * (l.half + 1.3), 0, 1, 0x46597a);
+      } else if (rng.chance(0.55)) drop(rng.chance(0.3) ? 'poplar' : 'tree', s + 2, -water * (l.half + rng.range(2.3, 3.2)), 0, 1, rng.pick(LEAVES), rng.range(0.85, 1.25));
     }
     return out;
   }
