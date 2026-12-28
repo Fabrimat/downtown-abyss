@@ -281,11 +281,12 @@ async function boot(): Promise<void> {
       ui.notice(...areaNews(d));
     },
     attention(n, up) {
-      if (mode !== 'play') return;
+      // There is no file any more, and that has an announcement of its own.
+      if (mode !== 'play' || game.department.closed) return;
       ledger?.attention(n);
       sound.play('stamp');
       // The last step has an announcement of its own.
-      if (up && n > 0 && n < 5) ui.notice(t('news.office'), t(`news.file_${n as 1 | 2 | 3 | 4}`), 'pink');
+      if (up && n > 0 && n < 5) ui.notice(t('news.office'), t(n === 3 && game.department.without('heliport') ? 'news.file_3_late' : `news.file_${n as 1 | 2 | 3 | 4}`), 'pink');
       else if (!up && n < 1) ui.notice(t('news.office'), t('news.file_lost'), 'pink');
     },
     cityEvent(e) {
@@ -680,7 +681,9 @@ async function boot(): Promise<void> {
       }
       sound.play('win');
       ui.hush();
-      const [title, note] = news(branch ? `department_${branch}` : 'department_closed');
+      const [title, usual] = news(branch ? `department_${branch}` : 'department_closed');
+      // An office that outlived its headquarters.
+      const note = branch && game.department.closed ? t('news.department_late') : usual;
       ui.shout(title, t('hud.earned', { note, points }));
       buzz(e === 'closed' ? [80, 40, 80, 40, 240] : [60, 30, 120]);
       keep();

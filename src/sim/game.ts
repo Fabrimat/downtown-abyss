@@ -909,7 +909,8 @@ export class Game {
     this.crews.air.wait = this.occasions.now !== null;
     this.crews.update(dt, this.hole, this.attention, snap, env);
     const busy = lid.phase !== 'idle';
-    const quiet = this.crews.air.final || this.crews.air.truce > 0 || this.department.closed;
+    const pause = this.crews.air.final || this.crews.air.truce > 0;
+    const quiet = pause || this.department.closed;
     this.aftermath.update(dt);
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
@@ -920,8 +921,9 @@ export class Game {
     this.shopping.update(dt, this.hole);
     this.traffic.visits.alarmed =this.shopping.shut;
     this.department.update(dt);
-    // Nothing large begins while the Department is at work or something else is coming down, and not for somebody who is about to close.
-    this.occasions.update(dt, this.hole, quiet || busy || this.underway || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
+    // Nothing large begins while the Department is at work, falls, or something else is coming down, and not for somebody who is about to close.
+    const falling = this.department.stand > 0 || (this.department.closed && !this.department.asked);
+    this.occasions.update(dt, this.hole, pause || falling || busy || this.underway || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);

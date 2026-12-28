@@ -22,6 +22,8 @@ export interface Closed {
   gone: Branch[];
   /** The buildings of the headquarters that are gone, as bits in the order of PARTS. */
   parts: number;
+  /** Seconds left of the last stand. */
+  stand: number;
   /** Has the player been asked what comes next? */
   asked: boolean;
 }
@@ -77,23 +79,23 @@ export class Department {
   }
 
   freeze(): Closed {
-    return { gone: [...this.lost], parts: this.parts, asked: this.asked };
+    return { gone: [...this.lost], parts: this.parts, stand: this.stand, asked: this.asked };
   }
 
   thaw(c: Closed): void {
     for (const b of c.gone) this.lost.add(b);
     this.parts = c.parts;
+    this.stand = c.stand;
     this.asked = c.asked;
   }
 
   update(dt: number): void {
-    if (this.closed) return;
     this.stand = Math.max(0, this.stand - dt);
     if ((this.look -= dt) > 0) return;
     this.look = LOOK;
     for (const q of this.world.offices.values()) {
       if (q.branch) this.visit(q, q.branch);
-      else this.inspect(q);
+      else if (!this.closed) this.inspect(q);
     }
   }
 
@@ -145,10 +147,11 @@ const whole = (v: unknown, most: number): v is number => typeof v === 'number' &
 
 /** Reads what was kept. Runs from before one could close the Department have nothing, and all of it stands. */
 export function parseClosed(v: unknown): Closed | null {
-  if (v === undefined) return { gone: [], parts: 0, asked: false };
+  if (v === undefined) return { gone: [], parts: 0, stand: 0, asked: false };
   if (typeof v !== 'object' || v === null) return null;
-  const { gone, parts, asked } = v as Record<string, unknown>;
+  const { gone, parts, stand, asked } = v as Record<string, unknown>;
   if (!Array.isArray(gone) || !gone.every((b) => (BRANCHES as readonly unknown[]).includes(b))) return null;
   if (!whole(parts, ALL) || typeof asked !== 'boolean') return null;
-  return { gone: [...new Set(gone as Branch[])], parts, asked };
+  if (typeof stand !== 'number' || !(stand >= 0 && stand <= STAND)) return null;
+  return { gone: [...new Set(gone as Branch[])], parts, stand, asked };
 }

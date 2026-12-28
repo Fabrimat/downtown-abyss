@@ -218,6 +218,38 @@ describe('the headquarters', { timeout: 240_000 }, () => {
     expect(w.game.department.closed).toBe(true);
   });
 
+  test('the last stand goes on in a run that is put away, and is announced once', () => {
+    const v = new Visit();
+    v.wait(1);
+    v.building(0);
+    v.wait(10);
+    const w = v.again();
+    w.wait(1, false);
+    expect(w.game.department.fury).toBe(FURY.cork);
+    expect(w.game.department.stand).toBeGreaterThan(STAND - 15);
+    w.building(1);
+    w.wait(1);
+    expect(w.heard('part')).toBe(1);
+    expect(w.heard('stand')).toBe(0);
+  });
+
+  test('offices that outlive the headquarters still count, and large events come again', () => {
+    const v = new Visit();
+    fall(v);
+    v.wait(12);
+    v.game.settle(false);
+    v.office('heliport');
+    expect(v.said.at(-1)).toMatchObject({ e: 'branch', branch: 'heliport' });
+    expect(v.game.department.offices).toBe(1);
+    // Whether one begins is asked with whatever keeps it from beginning.
+    const { occasions } = v.game;
+    const heard: boolean[] = [];
+    const update = occasions.update.bind(occasions);
+    occasions.update = (dt, h, busy) => (heard.push(busy), update(dt, h, busy));
+    v.wait(3);
+    expect(heard.some((busy) => !busy)).toBe(true);
+  });
+
   test('whoever says that this was all has completed the run', () => {
     const v = new Visit();
     fall(v);
@@ -254,7 +286,8 @@ describe('the headquarters', { timeout: 240_000 }, () => {
 });
 
 test('runs from before have all four, and nonsense is not read', () => {
-  expect(parseClosed(undefined)).toEqual({ gone: [], parts: 0, asked: false });
-  expect(parseClosed({ gone: ['foundry', 'foundry'], parts: 5, asked: true })).toEqual({ gone: ['foundry'], parts: 5, asked: true });
-  for (const bad of [null, 3, {}, { gone: ['bakery'], parts: 0, asked: false }, { gone: [], parts: 16, asked: false }, { gone: [], parts: 0, asked: 1 }]) expect(parseClosed(bad), JSON.stringify(bad)).toBeNull();
+  const none = { gone: [], parts: 0, stand: 0, asked: false };
+  expect(parseClosed(undefined)).toEqual(none);
+  expect(parseClosed({ gone: ['foundry', 'foundry'], parts: 5, stand: 12.5, asked: true })).toEqual({ gone: ['foundry'], parts: 5, stand: 12.5, asked: true });
+  for (const bad of [null, 3, {}, { ...none, gone: ['bakery'] }, { ...none, parts: 16 }, { ...none, stand: 1e9 }, { ...none, stand: undefined }, { ...none, asked: 1 }]) expect(parseClosed(bad), JSON.stringify(bad)).toBeNull();
 });
