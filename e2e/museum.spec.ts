@@ -129,6 +129,10 @@ test('the filter keeps the focus, and a new piece is new until somebody has look
   const mark = page.locator('.card .new');
   while ((await mark.count()) > 0) await page.locator('.card:has(.new)').first().click();
   await expect(tab.locator('.fresh-mark')).toHaveCount(0);
+  // Also after a look into another room.
+  await enter(page, 'farm');
+  await tab.click();
+  await expect(mark).toHaveCount(0);
   const left = await page.evaluate((key) => (JSON.parse(localStorage[key] as string) as typeof MUSEUM).kinds, MUSEUM_KEY);
   for (const p of PIECES.filter((q) => q.room === 'street' && q.key in kinds)) expect(left[p.key]![3], p.key).toBe(0);
   expect(errors).toEqual([]);

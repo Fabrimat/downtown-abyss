@@ -144,6 +144,8 @@ export class Exhibits {
       renderer.setRenderTarget(was.target);
       renderer.setClearColor(was.colour, was.alpha);
     }
+    // It may also have gone while it was drawing.
+    if (renderer.getContext().isContextLost()) return false;
     to.putImageData(upright(this.bytes, n), 0, 0);
     return true;
   }

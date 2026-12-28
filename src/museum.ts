@@ -14,7 +14,7 @@ export const HINTS = [
   'streets', 'gardens', 'oldtown', 'downtown', 'park', 'industry', 'village', 'farm', 'forest', 'meadow', 'mountain',
   'camp', 'shore', 'port', 'fishing', 'marina', 'beach', 'beach_summer', 'beach_cold', 'sea', 'deep', 'lake', 'river',
   'rails', 'crossing', 'station', 'passenger', 'goods', 'works', 'gravy', 'steam', 'hands', 'phones', 'party', 'summer', 'mild', 'autumn', 'winter',
-  'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency',
+  'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
 
@@ -40,7 +40,7 @@ const PLACES = {
   bike: ['vehicles', 'oldtown'],
   planter: ['street', 'oldtown'],
   table: ['food', 'oldtown'],
-  stall: ['shops', 'oldtown'],
+  stall: ['shops', 'station'],
   kiosk: ['shops', 'downtown'],
   busstop: ['street', 'streets'],
   stopsign: ['street', 'streets'],
@@ -65,7 +65,7 @@ const PLACES = {
   tent: ['wild', 'camp'],
   campfire: ['wild', 'camp'],
   backpack: ['wild', 'camp'],
-  washline: ['homes', 'village'],
+  washline: ['wild', 'camp'],
   phone: ['street', 'phones'],
   cup: ['street', 'hands'],
   paper: ['street', 'hands'],
@@ -303,7 +303,7 @@ const PLACES = {
   stake: ['office', 'crawler'],
   tender: ['office', 'tender', 'rare'],
   ambulance: ['vehicles', 'emergency'],
-  police: ['vehicles', 'emergency'],
+  police: ['vehicles', 'worried'],
   engine: ['lorries', 'emergency'],
 } as const satisfies Record<ArchKey, Place | null>;
 

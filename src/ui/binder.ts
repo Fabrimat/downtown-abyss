@@ -15,8 +15,8 @@ export interface Card {
   name: string;
   /** From 0 to 1, if there is a way to go. */
   share?: number;
-  /** What stands below the name. */
-  state?: Child;
+  /** What stands below the name. A function is asked again whenever the leaf is opened. */
+  state?: Child | (() => Child);
   cls?: string;
   /** What the slip says below the name. */
   more: () => Child[];
@@ -66,7 +66,7 @@ export function binder(id: string, name: string, leaves: readonly Leaf[], foot: 
   const page = (leaf: Leaf): Child[] => {
     const grid = el('ul', 'cards');
     const all = leaf.cards.map((c) => {
-      const b = el('button', `card ${c.cls ?? ''}`.trim(), c.sign(), el('b', '', c.name), share(c), c.state ?? null);
+      const b = el('button', `card ${c.cls ?? ''}`.trim(), c.sign(), el('b', '', c.name), share(c), (typeof c.state === 'function' ? c.state() : c.state) ?? null);
       b.type = 'button';
       b.addEventListener('click', () => {
         pick(c);

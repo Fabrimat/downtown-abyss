@@ -47,18 +47,30 @@ const DRAG = 0.012;
 
 /** Every picture of a card is made once. */
 const kept = new Map<ArchKey, HTMLCanvasElement>();
-let queue: { canvas: HTMLCanvasElement; draw: () => void }[] = [];
+/** Gives their memory back. A run needs it more, and they are quickly made again. */
+export const forget = (): void => kept.clear();
+
+/** `draw` says whether there is a picture now. */
+let queue: { canvas: HTMLCanvasElement; draw: () => boolean }[] = [];
+/** Milliseconds until it is tried again, if the graphics card has gone for a while. */
+const AGAIN = 500;
 
 function work(): void {
   const end = performance.now() + BUDGET;
   // Whatever is not on the page any more is not needed.
   queue = queue.filter((q) => q.canvas.isConnected);
-  while (queue.length > 0 && performance.now() < end) queue.shift()!.draw();
+  while (queue.length > 0 && performance.now() < end) {
+    if (!queue[0]!.draw()) {
+      setTimeout(work, AGAIN);
+      return;
+    }
+    queue.shift();
+  }
   if (queue.length > 0) requestAnimationFrame(work);
 }
 
 /** Pictures come one by one, so that the page is there at once also on a slow phone. */
-function later(canvas: HTMLCanvasElement, draw: () => void, first = false): void {
+function later(canvas: HTMLCanvasElement, draw: () => boolean, first = false): void {
   if (queue.length === 0) requestAnimationFrame(work);
   if (first) queue.unshift({ canvas, draw });
   else queue.push({ canvas, draw });
@@ -78,9 +90,10 @@ function small(h: Curator, key: ArchKey): HTMLElement {
   else
     later(canvas, () => {
       const made = picture(SMALL);
-      if (!h.exhibit(key, made)) return;
+      if (!h.exhibit(key, made)) return false;
       kept.set(key, made);
       show();
+      return true;
     });
   return el('span', 'exhibit', canvas);
 }
@@ -132,7 +145,7 @@ function turntable(h: Curator, key: ArchKey): HTMLElement {
 function shape(h: Curator, key: ArchKey): HTMLElement {
   const canvas = picture(LARGE);
   canvas.setAttribute('aria-hidden', 'true');
-  later(canvas, () => void h.exhibit(key, canvas), true);
+  later(canvas, () => h.exhibit(key, canvas), true);
   return el('div', 'exhibit large', canvas);
 }
 
@@ -155,7 +168,7 @@ export function museumPage(h: Curator): { count: HTMLElement; body: HTMLElement[
   const card = (p: Piece): Card => {
     const { w, h: high, d } = ARCH[p.key];
     const known = has(museum, p) ? museum.kinds[p.key]! : null;
-    const rare = p.rare ? el('small', 'tag', t('museum.rare')) : null;
+    const rare = (): HTMLElement | null => (p.rare ? el('small', 'tag', t('museum.rare')) : null);
     if (!known)
       return {
         id: p.key,
@@ -164,27 +177,28 @@ export function museumPage(h: Curator): { count: HTMLElement; body: HTMLElement[
         sign: () => small(h, p.key),
         large: () => shape(h, p.key),
         state: rare,
-        more: () => [el('p', '', t(`museum.hint_${p.hint}`)), p.rare ? el('small', 'tag', t('museum.rare')) : null],
+        more: () => [el('p', '', t(`museum.hint_${p.hint}`)), rare()],
       };
-    const mark = known.fresh ? el('small', 'tag new', t('museum.new')) : null;
+    let mark: HTMLElement | null = null;
     return {
       id: p.key,
       cls: 'piece',
       name: t(`thing.${p.key}`),
       sign: () => small(h, p.key),
       large: () => turntable(h, p.key),
-      state: mark ?? rare,
+      state: () => (mark = known.fresh ? el('small', 'tag new', t('museum.new')) : null) ?? rare(),
       more: (): Child[] => [
         el('p', '', t(`piece.${p.key}`)),
         el('p', 'data', t('museum.size', { long: metres(Math.max(w, d)), high: metres(high) })),
         el('p', 'data', t('museum.times', { n: known.n })),
         el('p', 'data', first(known.day, known.city)),
-        p.rare ? el('small', 'tag', t('museum.rare')) : null,
+        rare(),
       ],
       told: () => {
         if (!known.fresh) return;
         h.looked(p.key);
-        mark?.remove();
+        // That it is rare had to wait.
+        mark?.replaceWith(rare() ?? '');
         if (!PIECES.some((q) => q.room === p.room && fresh(q))) marks.get(p.room)?.remove();
       },
     };

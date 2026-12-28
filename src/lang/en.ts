@@ -1546,7 +1546,7 @@ export const en = {
     first_day: 'First one: {day}',
     first_lost: 'The first one was before the museum opened',
     turn: 'Turn it round',
-    turned: '{n} degrees',
+    turned: { one: '{n} degree', other: '{n} degrees' },
     nothing_eaten: 'Nothing from this room yet. It is ready and dusted.',
     nothing_missing: 'Complete. The Department has turned off the light.',
     late: 'Open since {day}. Of what was eaten before, only a little is on record.',
@@ -1576,7 +1576,7 @@ export const en = {
     hint_forest: 'In the forest',
     hint_meadow: 'In meadows outside of town',
     hint_mountain: 'Up on a mountain',
-    hint_camp: 'At a camp in the woods',
+    hint_camp: 'At a campsite, out of town',
     hint_shore: 'Over the water, along the shore',
     hint_port: 'In a large port',
     hint_fishing: 'In a fishing village',
@@ -1617,6 +1617,7 @@ export const en = {
     hint_stamp_5: 'It comes with the last stamp of the Department',
     hint_tender: 'It comes when the Department looks for you on the water',
     hint_emergency: 'It comes when something has fallen down or burns',
+    hint_worried: 'It comes when the Department starts to worry about you',
   },
 
   /** What the museum says about each thing. The Department writes as if nothing unusual has happened. */

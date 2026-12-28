@@ -39,6 +39,7 @@ import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
+import { forget } from './ui/museum';
 import { LESSONS, areaNews, epitaph, lessons, news, seasonNews } from './ui/texts';
 import { Ui } from './ui/ui';
 import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
@@ -163,8 +164,9 @@ async function boot(): Promise<void> {
   const hooks: GameHooks = {
     swallowed(o, points, mult, ratio, people) {
       if (mode === 'play' && ledger) {
-        ledger.swallowed(o, people);
+        // First, because a stamp writes down everything there and then.
         swallow(museum, o.arch.key, city);
+        ledger.swallowed(o, people);
       }
       const { hole } = game;
       const big = ratio > 0.55;
@@ -598,6 +600,10 @@ async function boot(): Promise<void> {
     }
     save.season = game.season;
     storeSave(shelf, save);
+    // The city needs the memory of the pictures.
+    forget();
+    exhibits?.dispose();
+    exhibits = null;
     mode = 'play';
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
