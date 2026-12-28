@@ -29,7 +29,7 @@ export const LAYERS = Object.keys(LAYER).length;
 /** Slush lies over the ends of the zebra stripes. */
 export const SLUSH_LAYER = LAYER.mark + 0.5;
 /** Metres after which the patterns along a line begin again. */
-const REPEAT = 256;
+export const REPEAT = 256;
 
 /** Width of the slush on the road, and how far it lies over the kerb, so that no line shows between them. */
 const PLOUGHED = 1.25;

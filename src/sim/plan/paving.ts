@@ -9,7 +9,7 @@
  */
 import { hash01 } from '../../core/rng';
 import type { Area } from './face';
-import { LAYER, SURFACE, type Painter } from './ground';
+import { LAYER, REPEAT, SURFACE, type Painter } from './ground';
 import type { Block, Line } from './net';
 import { broad, laneFor, motorLane } from './profile';
 import { along, offset, slice, type Pts } from './shape';
@@ -174,10 +174,12 @@ export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, 
   if (from > 0) plain(0, from + 0.05);
   if (to < l.length) plain(to - 0.05, l.length);
   const mid = slice(l.pts, from, to);
-  const road = { wide: l.half, look: make.look };
-  g.ribbon(mid, -l.half, l.half, LAYER.top, SURFACE.asphalt, make.colour, { ...road, u: from });
+  /** The same cracks at the same distances on every road would be seen. So the metres of each road, and of each of its pavements, begin somewhere else, but not so late that they would jump back to 0 before its end. */
+  const begin = (salt: number): number => Math.floor(hash01(730 + salt, l.id % 4294967296, Math.floor(l.id / 4294967296)) * Math.max(0, REPEAT - 12 - l.length));
+  const road = begin(0);
+  g.ribbon(mid, -l.half, l.half, LAYER.top, SURFACE.asphalt, make.colour, { wide: l.half, look: make.look, u: road + from });
   /** From a slanted edge to a square one, between two distances from the middle. */
-  const wedge = (s0: number, o0: number, s1: number, o1: number, full: number, layer: number, surface: typeof SURFACE.asphalt | typeof SURFACE.paving, colour: number, o: number, side: 1 | -1, w: number, kind: number): void => {
+  const wedge = (s0: number, o0: number, s1: number, o1: number, full: number, layer: number, surface: typeof SURFACE.asphalt | typeof SURFACE.paving, colour: number, o: number, side: 1 | -1, w: number, kind: number, u: number): void => {
     // The same corners as those of the ribbon that goes on from here.
     const k = full === from ? 0 : mid.length - 2;
     const cut = (by: number): [number, number] => {
@@ -186,20 +188,21 @@ export function pave(g: Painter, l: Line, areaOf: AreaOf, plain: (from: number, 
     };
     const [x, z] = cut(o);
     const [, , dx, dz] = along(l.pts, full);
-    g.piece([...straight(l, s0, o0), ...straight(l, s1, o1), ...cut(o1), ...cut(o0)], layer, surface, colour, { x, z, ux: dx, uz: dz, u: full, side, wide: w, look: kind });
+    g.piece([...straight(l, s0, o0), ...straight(l, s1, o1), ...cut(o1), ...cut(o0)], layer, surface, colour, { x, z, ux: dx, uz: dz, u: u + full, side, wide: w, look: kind });
   };
-  wedge(a.left[0], -l.half, a.right[0], l.half, from, LAYER.top, SURFACE.asphalt, make.colour, 0, 1, l.half, make.look);
-  wedge(l.length - b.right[0], -l.half, l.length - b.left[0], l.half, to, LAYER.top, SURFACE.asphalt, make.colour, 0, 1, l.half, make.look);
+  wedge(a.left[0], -l.half, a.right[0], l.half, from, LAYER.top, SURFACE.asphalt, make.colour, 0, 1, l.half, make.look, road);
+  wedge(l.length - b.right[0], -l.half, l.length - b.left[0], l.half, to, LAYER.top, SURFACE.asphalt, make.colour, 0, 1, l.half, make.look, road);
   for (const side of [1, -1] as const) {
     const [colour, own] = WALKS[at(areaOf, side > 0 ? l.right : l.left)] ?? CITY_WALK;
     const kind = look(LOOK.walk, own);
     const near = side * l.half;
     const far = side * (l.half + WALK);
-    g.ribbon(mid, near, far, LAYER.slab, SURFACE.paving, colour, { wide: WALK, look: kind, u: from, from: near, side });
+    const walk = begin(side);
+    g.ribbon(mid, near, far, LAYER.slab, SURFACE.paving, colour, { wide: WALK, look: kind, u: walk + from, from: near, side });
     const e = side > 0 ? a.right : a.left;
     const f = side > 0 ? b.left : b.right;
-    wedge(e[0], near, e[1], far, from, LAYER.slab, SURFACE.paving, colour, near, side, WALK, kind);
-    wedge(l.length - f[0], near, l.length - f[1], far, to, LAYER.slab, SURFACE.paving, colour, near, side, WALK, kind);
+    wedge(e[0], near, e[1], far, from, LAYER.slab, SURFACE.paving, colour, near, side, WALK, kind, walk);
+    wedge(l.length - f[0], near, l.length - f[1], far, to, LAYER.slab, SURFACE.paving, colour, near, side, WALK, kind, walk);
   }
   return true;
 }

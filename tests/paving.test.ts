@@ -5,9 +5,9 @@
 import { describe, expect, test } from 'vitest';
 import { GRAIN, drape } from '../src/render/drape';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
-import { LAYER } from '../src/sim/plan/ground';
+import { LAYER, REPEAT } from '../src/sim/plan/ground';
 import { Land } from '../src/sim/plan/land';
-import { LOOK, LOOKS, makeOf } from '../src/sim/plan/paving';
+import { LOOK, LOOKS, makeOf, pave, type Frame } from '../src/sim/plan/paving';
 import { Plan } from '../src/sim/plan/plan';
 import { away } from '../src/sim/plan/shape';
 import { CH } from '../src/sim/terrain';
@@ -138,6 +138,27 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
     }
     expect(n).toBeGreaterThan(40);
   });
+});
+
+test('cracks and slabs begin elsewhere on every road and never jump on their way', () => {
+  const plan = new Plan(1);
+  const seen = new Set<number>();
+  let n = 0;
+  for (const f of plan.around(-600, -600, 600, 600)) {
+    for (const l of plan.lines(f)) {
+      if ((l.kind !== 'street' && l.kind !== 'link') || l.length > 240) continue;
+      const starts: number[] = [];
+      const note = (frame: unknown): void => void starts.push((frame as Frame).u);
+      const painter = { ribbon: (...a: unknown[]) => note(a[6]), piece: (...a: unknown[]) => note(a[4]) };
+      if (!pave(painter as never, l, plan.areaOf, () => undefined)) continue;
+      n++;
+      seen.add(Math.floor(starts[0]!));
+      expect(Math.min(...starts)).toBeGreaterThanOrEqual(0);
+      expect(Math.max(...starts)).toBeLessThan(REPEAT - 11);
+    }
+  }
+  expect(n).toBeGreaterThan(40);
+  expect(seen.size).toBeGreaterThan(100);
 });
 
 test('there is more than one kind of street', () => {
