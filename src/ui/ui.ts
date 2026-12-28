@@ -472,10 +472,12 @@ export class Ui {
     // A slip only ages while it can be read. Time spent paused shows up as one long gap.
     const passed = this.hud.classList.contains('away') ? 0 : Math.min(0.25, (now - this.slipClock) / 1000);
     if (this.slip && !quiet) this.slip.age += passed;
-    if (!quiet) this.grantAge += passed;
+    // Stamps can wait until an operation is over: there is no room for them below its panel.
+    const held = g.crews.air.siege.phase === 'on';
+    if (!quiet && !held) this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
-    this.turnGrant();
+    if (!held) this.turnGrant();
     if (closing) {
       this.set(this.alarmText, 'alarm', t('hud.closing'));
       this.set(this.alarmCount, 'alarmN', String(Math.max(0, Math.ceil(g.closing))));

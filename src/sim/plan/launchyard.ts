@@ -65,7 +65,7 @@ export function layPad(l: Lot, q: Launchpad): void {
     }
   }
   put('sitehut', -7.4, 5.2, 1, 0, TEAL);
-  p.stand(-5.2, 3.4, 1, -0.4, 0x2f3c4f, { act: Act.Rest });
+  p.someone(-5.2, 3.4, 1, -0.4, 0x2f3c4f, { act: Act.Rest });
   p.put('sign', 5.4, 1.2, 0, -1);
   const { w } = ARCH.fence;
   for (let a = WAY / 2 + 1.4 + w / 2; a < HALF - 1; a += w) for (const s of [-1, 1]) put('fence', s * a, FENCE, 0, -1);
@@ -105,8 +105,8 @@ export function layPad(l: Lot, q: Launchpad): void {
   p.pad(11, 28, far - 0.2, 31.6, SURFACE.concrete, CONCRETE);
   put('bunker', 23, 25, 0, 1, TEAL);
   put('launchbutton', ...BUTTON, -1, 0);
-  p.stand(BUTTON[0] - 1.6, BUTTON[1] + 0.9, 1, -0.3, OVERALLS[1], { act: Act.Point });
-  p.stand(BUTTON[0] - 1.7, BUTTON[1] - 1, 1, 0.4, OVERALLS[0], { act: Act.Rest });
+  p.someone(BUTTON[0] - 1.6, BUTTON[1] + 0.9, 1, -0.3, OVERALLS[1], { act: Act.Point });
+  p.someone(BUTTON[0] - 1.7, BUTTON[1] - 1, 1, 0.4, OVERALLS[0], { act: Act.Rest });
   put('bench', 13, 29.6, 0, 1);
 
   // From here one sees it best. A rope keeps everybody behind the line.

@@ -111,7 +111,7 @@ export function layStadium(l: Lot, q: Stadium): void {
     for (const a of [34.2, 38.2]) put('fence', { a: s * a, b: rear - 0.1, fa: 0, fb: 1 });
     // Those who may play later sit beside the pitch.
     put('bench', { a: s * 5, b: MID - gb + 1.3, fa: 0, fb: 1 });
-    for (const e of [-0.45, 0.45]) p.stand(s * 5 + e, MID - gb + 1.3, 0, 1, s < 0 ? HOME : AWAY, { role: s < 0 ? 'home' : 'guest', act: Act.Sit, held: 'none' });
+    for (const e of [-0.45, 0.45]) p.someone(s * 5 + e, MID - gb + 1.3, 0, 1, s < 0 ? HOME : AWAY, { role: s < 0 ? 'home' : 'guest', act: Act.Sit, held: 'none' });
   }
 
   // Before they go in, people buy something that they will wave or spill.
@@ -125,7 +125,7 @@ export function layStadium(l: Lot, q: Stadium): void {
     p.put('bin', s * 7.7, front - 0.6, 0, -1);
     for (const a of [3, 16, 31]) p.put('lamp', s * a, back + 0.5, 0, 1);
     for (const a of [9.5, 23.5]) p.put('tree', s * a, back + 0.9, 0, 1, rng.pick(LEAVES), rng.range(0.7, 0.8));
-    for (const e of [-0.6, 0.5]) p.stand(s * 29.6 + e, front - 3 - Math.abs(e), 0, 1, rng.pick(CLOTHES), { act: e < 0 ? Act.Talk : Act.Chat, day: true });
+    for (const e of [-0.6, 0.5]) p.someone(s * 29.6 + e, front - 3 - Math.abs(e), 0, 1, rng.pick(CLOTHES), { act: e < 0 ? Act.Talk : Act.Chat, day: true });
     for (let k = 0; k < 9; k++) p.linger(s * rng.range(8, 40), rng.range(row, front - 2.8), rng.range(-1, 1), rng.range(-0.4, 1), rng.pick(CLOTHES), { act: rng.pick([Act.Free, Act.Talk, Act.Point, Act.Film]), held: rng.pick(['none', 'balloon', 'none', 'icecream', 'film'] as const), day: k > 3 });
   }
   p.close();

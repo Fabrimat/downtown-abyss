@@ -71,8 +71,8 @@ export function layFair(l: Lot, q: Fair): void {
   put('fairgate', 0, FENCE, 0, -1, RED);
   for (const s of [-1, 1]) {
     put('ticketbooth', s * 8, FENCE + 0.6, 0, -1, YELLOW);
-    p.stand(s * 8 - 0.4, FENCE - 1.4, 0, 1, rng.pick(CLOTHES), { act: Act.Talk, day: true });
-    p.stand(s * 8 + 0.5, FENCE - 1.9, 0, 1, rng.pick(CLOTHES), { act: Act.Free, held: 'phone', day: true });
+    p.someone(s * 8 - 0.4, FENCE - 1.4, 0, 1, rng.pick(CLOTHES), { act: Act.Talk, day: true });
+    p.someone(s * 8 + 0.5, FENCE - 1.9, 0, 1, rng.pick(CLOTHES), { act: Act.Free, held: 'phone', day: true });
   }
   const { w } = ARCH.fence;
   for (let a = 9.4 + w / 2; a < HALF - 1; a += w) for (const s of [-1, 1]) put('fence', s * a, FENCE, 0, -1);
@@ -87,7 +87,7 @@ export function layFair(l: Lot, q: Fair): void {
   for (const [k, a] of [-24, -17.6, -11.2, 11.2, 17.6, 24, 30.4, 36.8, 43.2].entries()) {
     if (rng.chance(0.12)) continue;
     put('fairstall', a, AVENUE[0] - 1.6, 0, 1, STALLS[k % 4]);
-    for (const s of [-1, 1]) if (rng.chance(0.55)) p.stand(a + s * 0.9, AVENUE[0] + 0.7, 0, -1, rng.pick(CLOTHES), { act: s > 0 ? Act.Point : Act.Rest, day: true });
+    for (const s of [-1, 1]) if (rng.chance(0.55)) p.someone(a + s * 0.9, AVENUE[0] + 0.7, 0, -1, rng.pick(CLOTHES), { act: s > 0 ? Act.Point : Act.Rest, day: true });
   }
   put('balloonstand', -7.4, AVENUE[0] + 2, 0, 1, YELLOW);
   put('balloonstand', 21, AVENUE[1] - 1.4, 0, -1, TEAL);
@@ -95,7 +95,7 @@ export function layFair(l: Lot, q: Fair): void {
   put('foodtruck', 16, AVENUE[1] + 1.6, 1, 0, YELLOW);
   for (const a of [-25, -3.4, 2.8, 27, 47]) {
     put('bench', a, AVENUE[1] - 0.6, 0, -1);
-    if (rng.chance(0.6)) p.stand(a - 0.35, AVENUE[1] - 0.6, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, held: 'icecream', day: true });
+    if (rng.chance(0.6)) p.someone(a - 0.35, AVENUE[1] - 0.6, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, held: 'icecream', day: true });
     put('bin', a + 1.7, AVENUE[1] - 0.6, 0, -1);
   }
   for (const a of [-28, -14, 7, 33, 49]) for (const b of [AVENUE[0] + 0.5, AVENUE[1] - 0.5]) p.put('lamp', a, b, 0, b > WHEEL[1] ? -1 : 1);
@@ -119,7 +119,7 @@ export function layFair(l: Lot, q: Fair): void {
   // Now nobody else gets a place under it.
   const [x, z] = siteOf(q, ...COASTER);
   l.boxes.push({ x, z, ux: q.dx, uz: q.dz, hw: ARCH.coaster.w / 2, hd: ARCH.coaster.d / 2 });
-  for (let k = 0; k < 6; k++) p.stand(COASTER[0] - 5 + k * 1.3, AVENUE[1] + 2.2 + (k % 2) * 0.5, 0.4, 1, rng.pick(CLOTHES), { act: k % 3 ? Act.Free : Act.Talk, day: k > 2 });
+  for (let k = 0; k < 6; k++) p.someone(COASTER[0] - 5 + k * 1.3, AVENUE[1] + 2.2 + (k % 2) * 0.5, 0.4, 1, rng.pick(CLOTHES), { act: k % 3 ? Act.Free : Act.Talk, day: k > 2 });
   put('carousel', -4, 48, 0, -1, WHITE, { riders: 5 });
   put('swingship', 9.4, 51, 0, -1, WHITE, { riders: 8 });
   put('droptower', 16.4, 61, 0, -1, WHITE, { riders: 8 });
@@ -131,8 +131,8 @@ export function layFair(l: Lot, q: Fair): void {
   // A lawn at the end of the avenue, where people have their lunch. Nothing large stands on it.
   for (const [a, b] of [[26.4, 43.4], [33.4, 47.8], [40.6, 42.8], [44.6, 50.6], [28.4, 52.4]] as const) {
     p.put('picnic', a, b, rng.range(-1, 1), 1, rng.pick([RED, TEAL, YELLOW]));
-    if (rng.chance(0.75)) p.stand(a + 1.95, b, -1, 0.2, rng.pick(CLOTHES), { act: Act.Talk, day: true });
-    if (rng.chance(0.75)) p.stand(a - 1.95, b + 0.3, 1, 0, rng.pick(CLOTHES), { act: Act.Chat, day: true });
+    if (rng.chance(0.75)) p.someone(a + 1.95, b, -1, 0.2, rng.pick(CLOTHES), { act: Act.Talk, day: true });
+    if (rng.chance(0.75)) p.someone(a - 1.95, b + 0.3, 1, 0, rng.pick(CLOTHES), { act: Act.Chat, day: true });
   }
   for (const [a, b] of [[24, 61], [31, 62], [38, 61], [45, 62], [51, 58], [51.4, 48]] as const) p.put('tree', a, b, 0, 1, rng.pick(LEAVES), rng.range(0.85, 1.1));
   p.put('balloonstand', STOP + 14.6, 41.4, 0, -1, RED);
