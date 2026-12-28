@@ -610,7 +610,7 @@ export class Ui {
       const key = `${siege.bites}/${siege.need}`;
       if (this.shown['bites'] !== key) {
         this.shown['bites'] = key;
-        this.planBites.replaceChildren(...Array.from({ length: siege.need }, (_, k) => el('i', k < siege.bites ? 'gone' : '')));
+        this.planBites.replaceChildren(...Array.from({ length: siege.need }, (_, k) => el('i', k < siege.bites ? 'bitten' : '')));
       }
       const time = clockText(Math.max(0, Math.ceil(siege.t)));
       if (this.shown['budget'] !== time) {

@@ -278,7 +278,7 @@
   background: var(--sheet);
 }
 
-.plan-bites i.gone {
+.plan-bites i.bitten {
   border-style: dotted;
   background: none;
 }

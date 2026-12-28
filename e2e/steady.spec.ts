@@ -76,6 +76,13 @@ for (const lang of ['en', 'it'] as const) {
                 slip.add(at('.notice:not(.leaving)'));
                 const box = document.querySelector('.plan:not(.leaving)')!;
                 if (box.scrollWidth > box.clientWidth + 1) cut.push(`${todo} ${hits}`);
+                // Also those that are bitten off already.
+                const room = box.getBoundingClientRect();
+                const out = [...box.querySelectorAll('.plan-bites i')].filter((i) => {
+                  const b = i.getBoundingClientRect();
+                  return b.width === 0 || b.left < room.left || b.right > room.right || b.top < room.top || b.bottom > room.bottom;
+                });
+                if (out.length > 0) cut.push(`${out.length} corks outside, ${todo} ${hits}`);
               }
             }
           }
