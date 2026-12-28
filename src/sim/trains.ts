@@ -932,6 +932,12 @@ export class Trains {
           gap = d;
           what = c.obj;
         }
+        if (!c.tow) continue;
+        const e = this.meet(c.tow.obj.x, c.tow.obj.z, c.tow.len / 2 + 1.7) - PITCH / 2 - 3;
+        if (e < gap) {
+          gap = e;
+          what = c.tow.obj;
+        }
       }
     }
     for (const o of this.trams?.list ?? []) {
@@ -963,7 +969,7 @@ export class Trains {
     if (!onward(first.line, first.dir > 0 ? first.line.a : first.line.b)) gap = tail - PITCH / 2 - first.from - 3 - (first.line.layout ? HEAD : 0);
     this.look(t, tail, -1);
     for (const o of this.world.strays) if (o.need > 0.8) gap = Math.min(gap, this.meet(o.x, o.z, 2.6) - PITCH / 2 - o.reach - 1);
-    if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3);
+    if (this.traffic) for (const c of this.traffic.cars) if (c.active) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.len / 2 + 1.7) - PITCH / 2 - 3, c.tow ? this.meet(c.tow.obj.x, c.tow.obj.z, c.tow.len / 2 + 1.7) - PITCH / 2 - 3 : Infinity);
     for (const o of this.list) if (o !== t && o.active) for (const c of o.cars) gap = Math.min(gap, this.meet(c.x, c.z, 1.6) - PITCH - 2);
     for (const o of this.trams?.list ?? []) for (const c of o.coaches) gap = Math.min(gap, this.meet(c.obj.x, c.obj.z, c.box.hd + 1.7) - PITCH / 2 - 3);
     return gap;

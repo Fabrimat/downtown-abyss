@@ -324,7 +324,7 @@ export class People {
   /** Is there room for somebody to stand here? Friends stand closer to each other than strangers. */
   private vacant(x: number, z: number, but: Walker | null = null): boolean {
     if (this.world.solids.hit(x, z, BODY)) return false;
-    for (const c of this.cars) if (c.active && sunk(c.box, x, z, BODY) > 0) return false;
+    for (const c of this.cars) if (c.active && (sunk(c.box, x, z, BODY) > 0 || (c.tow && sunk(c.tow.box, x, z, BODY) > 0))) return false;
     for (const q of this.list) if (q.active && q !== but && Math.abs(q.obj.x - x) < ELBOW && Math.abs(q.obj.z - z) < ELBOW) return false;
     return true;
   }
@@ -1092,7 +1092,10 @@ export class People {
     for (const t of walls) close.push(t);
     if (rover) close.push(crawler);
     // On the road there are cars as well. The moving ones look out for people themselves.
-    if (runs || w.exposed) for (const c of this.cars) if (c.active && c.v < 1.5 && sunk(c.box, x, z, REACH) > 0) close.push(c.box);
+    if (runs || w.exposed) for (const c of this.cars) if (c.active && c.v < 1.5) {
+      if (sunk(c.box, x, z, REACH) > 0) close.push(c.box);
+      if (c.tow && sunk(c.tow.box, x, z, REACH) > 0) close.push(c.tow.box);
+    }
     return close;
   }
 
