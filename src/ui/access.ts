@@ -7,7 +7,7 @@ import { CATEGORY_ICON } from './icons';
 import { button } from './parts';
 
 /** The settings that are a yes or a no. */
-export type Switch = 'haptics' | 'shake' | 'marks' | 'charms' | 'cards' | 'rich' | 'meter' | 'stays' | 'leftHand' | 'mono' | 'signs' | 'fullscreen';
+export type Switch = 'haptics' | 'shake' | 'marks' | 'charms' | 'cards' | 'rich' | 'corners' | 'glow' | 'mirror' | 'rain' | 'meter' | 'stays' | 'leftHand' | 'mono' | 'signs' | 'fullscreen';
 
 /** How the page of the settings writes its lines. */
 export interface Lines {

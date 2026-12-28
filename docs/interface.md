@@ -30,6 +30,16 @@ The look is the paperwork of the Department of Subsidence: a receipt for the gau
 
 The text has 32 characters at most and the note 45, in every language, or the slip gets too high for a small phone.
 
+What is explained, and when, is in three files:
+
+- `src/guide.ts` has the steps in `STEPS`: the reason to show each one, and how it is done. It knows nothing about the page or the city.
+- `src/coach.ts` watches a run for it, and knows where the thing is that a step is about.
+- `src/ui/steps.ts` has the words and the picture, for a finger, a mouse or the keyboard.
+
+A step goes away when the player has done it, and somebody who does it already never sees it. Steps with `core` belong to the first run, the others wait until there is a reason, also in later runs. An `urgent` one takes the place of what can wait, and then the news about the same thing stays silent. No time passes for a step while something else is in its place.
+
+A new feature that needs explaining gets a row in `STEPS`, two texts in every language (`lesson.<id>` and `lesson.<id>_note`), and a line in `where()` of the coach if it is in the city.
+
 ## The eye
 
 The eye on the folder is open while somebody keeps the file open or is about to strike, and closed otherwise. Who that is comes from `watchers` in `src/sim/watch.ts`, which reads the same conditions as the rules: a patrol that looks on, a mixer that can pour from where it is, a helicopter, a crawler or a tender that takes aim. People in the street do not count. `tests/watch.test.ts` compares it with the rules while the game is played. Whoever gets a rule of this kind goes into that list, and the eye follows.
