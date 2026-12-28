@@ -3,6 +3,7 @@
  * shots/detail-*.png, or to another folder of shots/ with INTO=before. The places are found by a
  * rule in the plan of the city, so the same city always gives the same views and two versions of
  * the game can be compared. SCENE=oldtown,crossing picks some of them, SEED=3 another city.
+ * PHONE=1 takes them in the size of a phone.
  * LIGHT=1 takes them in the rich light, where there is one, TIME=1 also measures how long a picture takes.
  */
 import { expect, test, type Page } from '@playwright/test';
@@ -176,7 +177,7 @@ const cost = (page: Page): Promise<number> =>
 for (const s of SCENES) {
   if (only && !only.includes(s.name)) continue;
   test(`detail ${s.name}`, async ({ browser }) => {
-    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const context = await browser.newContext(process.env['PHONE'] ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true } : { viewport: { width: 1280, height: 800 } });
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));

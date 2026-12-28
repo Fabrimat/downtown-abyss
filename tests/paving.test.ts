@@ -126,8 +126,9 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
     for (const t of [...tiles, ...more.values()]) {
       const all = dressed(t);
       // Ballast looks the same wherever its frame begins, so its layers are not asked.
-      for (const [layer, most] of [[LAYER.top, 0.25], [LAYER.slab, 0.25], [LAYER.rut, 0.25], [LAYER.drop, 0.02], [LAYER.pit, 0.02], [LAYER.weeds, 0.02], [LAYER.sleeper, 0.02], [LAYER.turnout, 0.02], [LAYER.patch, 0.02], [LAYER.strip, 0.02], [LAYER.stamp, 0.02]] as const) {
-        const mine = all.filter((p) => p.layer === layer);
+      for (const [layer, most] of [[LAYER.top, 0.25], [LAYER.slab, 0.25], [LAYER.rut, 0.25], [LAYER.drop, 0.02], [LAYER.pit, 0.02], [LAYER.mark, 0.02], [LAYER.weeds, 0.02], [LAYER.sleeper, 0.02], [LAYER.turnout, 0.02], [LAYER.patch, 0.02], [LAYER.strip, 0.02], [LAYER.stamp, 0.02]] as const) {
+        // The short pieces of a line touch each other in a bend, and are of one colour.
+        const mine = all.filter((p) => p.layer === layer && p.look !== LOOK.mark);
         for (let a = 0; a < mine.length; a++) {
           for (let b = a + 1; b < mine.length; b++) {
             const s = shared(mine[a]!, mine[b]!);

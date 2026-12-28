@@ -848,7 +848,7 @@ export function paintPits(g: Painter, roads: readonly Line[], items: readonly It
       }
     }
     // The next chunk does not know whether this tree was moved, so no pit may reach over the border. Nor may two lie on each other.
-    if (best === 0 || !g.near(x, z, -PIT * (Math.abs(ux) + Math.abs(uz))) || done.some(([px, pz]) => Math.abs(px - x) + Math.abs(pz - z) < PIT * 3)) continue;
+    if (best === 0 || !g.near(x, z, -PIT * (Math.abs(ux) + Math.abs(uz))) || done.some(([px, pz]) => (px - x) ** 2 + (pz - z) ** 2 < 8 * PIT * PIT)) continue;
     done.push([x, z]);
     const c = (u: number, v: number): [number, number] => [x + ux * u - uz * v, z + uz * u + ux * v];
     g.piece([...c(-PIT, -PIT), ...c(PIT, -PIT), ...c(PIT, PIT), ...c(-PIT, PIT)], LAYER.pit, SURFACE.loose, 0x7a6248, { x, z, ux, uz, u: 0, side: 1, wide: PIT, look: LOOK.pit });
@@ -879,11 +879,16 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
   } else g.disc(n.x, n.z, half, LAYER.lane, SURFACE.loose, TRACK);
   if (n.lines.some((l) => l.kind === 'rail')) {
     // Boards between the rails.
-    for (const l of roads) {
+    const out = roads.map((l) => {
       const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
-      const f = l.a === n ? 1 : -1;
-      bar2(g, n.x, n.z, dx * f, dz * f, 0, BOARDS, l.half);
-    }
+      return l.a === n ? [dx, dz] as const : [-dx, -dz] as const;
+    });
+    roads.forEach((l, k) => {
+      const [dx, dz] = out[k]!;
+      // Where the road bends on the tracks, both halves end at the line in the middle of the bend.
+      const [ox, oz] = roads.length === 2 ? out[1 - k]! : [-dx, -dz];
+      boards(g, n.x, n.z, dx, dz, (dx * oz - dz * ox) / (1 - dx * ox - dz * oz), l.half);
+    });
   }
 }
 
@@ -903,8 +908,10 @@ function mouth(g: Painter, n: Node, a: Arm, half: number): void {
   part(kerb, wide, end, a.half);
 }
 
-function bar2(g: Painter, x: number, z: number, dx: number, dz: number, s0: number, s1: number, o: number): void {
-  g.piece([x + dx * s0 - dz * o, z + dz * s0 + dx * o, x + dx * s1 - dz * o, z + dz * s1 + dx * o, x + dx * s1 + dz * o, z + dz * s1 - dx * o, x + dx * s0 + dz * o, z + dz * s0 - dx * o], LAYER.mark, SURFACE.plain, 0x7b6f66, { x, z, ux: dx, uz: dz, u: 0, side: 1, wide: o, look: LOOK.boards });
+/** Boards from the middle of the tracks outwards. `lean`: metres that their inner end moves on for each metre to the right. */
+function boards(g: Painter, x: number, z: number, dx: number, dz: number, lean: number, half: number): void {
+  const c = (s: number, o: number): [number, number] => [x + dx * s - dz * o, z + dz * s + dx * o];
+  g.piece([...c(lean * half, half), ...c(BOARDS, half), ...c(BOARDS, -half), ...c(-lean * half, -half)], LAYER.mark, SURFACE.plain, 0x7b6f66, { x, z, ux: dx, uz: dz, u: 0, side: 1, wide: half, look: LOOK.boards });
 }
 
 /** What is seen of quays and bridges from the side. */
