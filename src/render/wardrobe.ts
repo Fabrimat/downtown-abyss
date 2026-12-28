@@ -413,7 +413,8 @@ export function suit(look: Look, climate: Climate): Look {
     if (out.load === 'hood') out.load = null;
   }
   if (!deep) return out;
-  if (!COVERED.has(look.hair ?? 'crop') && r.chance(job ? 0.5 : 0.75)) {
+  // A cap is a part of what fielders wear, and tells them from the batter.
+  if (!COVERED.has(look.hair ?? 'crop') && role !== 'fielder' && role !== 'fielderguest' && r.chance(job ? 0.5 : 0.75)) {
     out.hair = LONG.has(look.hair ?? 'crop') ? 'beanieLong' : 'beanie';
     dyes[DYE.hat] = r.pick(BRIGHT);
   }

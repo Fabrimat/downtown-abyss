@@ -2,6 +2,9 @@
 import { describe, expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
 import { ROLES } from '../src/sim/folk';
+import { fillBlock } from '../src/sim/plan/fill';
+import { Plan } from '../src/sim/plan/plan';
+import type { Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf } from '../src/sim/plan/site';
 import { FENCE, GATES, GROUNDS, HOME_BASE, MID, SPORTS, sportOf, type Ground, type Sport, type Spot } from '../src/sim/plan/stadium';
 import { BALLS, ORDER, PANIC, PATIENCE, type MatchEvent } from '../src/sim/stadium';
@@ -58,6 +61,44 @@ describe('the plan of the other stadiums', () => {
         expect(hit?.arch.key, `${name(f)}: ${it.arch.key} at ${it.a.toFixed(1)},${it.b.toFixed(1)}`).toBeUndefined();
       }
     }
+  });
+
+  test('no two colours lie on top of each other in the same layer, for they would flicker', () => {
+    const seen = new Set<Sport>();
+    for (const { seed } of all) {
+      const sport = sportOf(seed);
+      if (seen.has(sport)) continue;
+      const plan = new Plan(seed);
+      const block = Array.from({ length: 64 }, (_, k) => plan.face((k % 8) - 4, Math.floor(k / 8) - 4).net.blocks.find((b) => b.arena)).find(Boolean);
+      if (!block) continue;
+      seen.add(sport);
+      const { pads } = fillBlock(block, 'stadium', seed, 0, []);
+      /** Along the sides of either: by how much they overlap at least. */
+      const deep = (p: Pts, q: Pts): number => {
+        let least = Infinity;
+        for (const o of [p, q]) {
+          for (let k = 0; k < o.length; k += 2) {
+            const n = (k + 2) % o.length;
+            const long = Math.hypot(o[n]! - o[k]!, o[n + 1]! - o[k + 1]!);
+            if (long < 1e-6) continue;
+            const [ux, uz] = [(o[n + 1]! - o[k + 1]!) / long, (o[k]! - o[n]!) / long];
+            const range = (s: Pts): [number, number] => {
+              const d = Array.from({ length: s.length / 2 }, (_, m) => s[m * 2]! * ux + s[m * 2 + 1]! * uz);
+              return [Math.min(...d), Math.max(...d)];
+            };
+            const [[p0, p1], [q0, q1]] = [range(p), range(q)];
+            least = Math.min(least, Math.min(p1, q1) - Math.max(p0, q0));
+          }
+        }
+        return least;
+      };
+      const wrong = new Set<string>();
+      pads.forEach((p, k) => {
+        for (const q of pads.slice(k + 1)) if (p.layer === q.layer && p.colour !== q.colour && deep(p.pts, q.pts) > 0.02) wrong.add(`${p.colour.toString(16)} and ${q.colour.toString(16)} in layer ${p.layer}`);
+      });
+      expect([...wrong], `${sport} in city ${seed}`).toEqual([]);
+    }
+    expect(seen.size).toBeGreaterThan(SEEDS.length > 6 ? 3 : 0);
   });
 
   test('those who leave have a free way from the door of their stand to the gate', () => {
@@ -195,7 +236,7 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     if (v.news.at(-1) === 'won') expect(match.score[2]).toBe(BALLS);
   });
 
-  test('a ball that lies at the edge or in a corner comes back', () => {
+  test.skipIf(sport !== 'hockey')('a puck that lies at the edge or in a corner comes back', () => {
     interface Inside {
       a: number;
       b: number;
@@ -208,7 +249,6 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     const v = new Visit(f, 0.6, 43, 3);
     v.wait(0.5);
     const { match } = v.game;
-    if (sport !== 'hockey') return;
     for (const [a, b] of [[21.2, 4], [-21.2, 0], [21, 9.8], [-20.5, -9.8], [0, 9.9]] as const) {
       const r = (match as unknown as { rules: Inside }).rules;
       r.drop();

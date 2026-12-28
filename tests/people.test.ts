@@ -545,6 +545,36 @@ describe('people of the plan', () => {
     expect(full).toBeGreaterThan(20);
   });
 
+  test('whoever puts on a helmet is still the same person, and fielders keep their caps in the cold', () => {
+    const { game } = onStreet(1);
+    const folk = new Folk((o) => o as never);
+    folk.climate = 'cold';
+    // A whole bench in one uniform, so close together that they are dressed to differ.
+    const team = Array.from({ length: 9 }, (_, k) => {
+      const o = game.world.spawn(ARCH.person, k * 1.15, 0, 0, 1, 1, 1, 0xffffff, State.Still);
+      o.look = 1000 + k;
+      o.job = JOB.fielder;
+      folk.add(o);
+      return o;
+    });
+    const looks = (): Look[] => {
+      folk.update(DT, 0, 0, 1, game.world.land, () => 1);
+      return team.map((o) => (folk.figure(o) as Person).look);
+    };
+    const who = (l: Look): unknown => [l.seed, l.age, l.size, l.girth, l.wide, l.head, l.dyes[DYE.skin], l.dyes[DYE.hair]];
+    const before = looks();
+    // Otherwise this would prove nothing.
+    expect(before.some((l, k) => l.seed !== team[k]!.look)).toBe(true);
+    // Some wear a headscarf instead, all year round.
+    for (const l of before) expect(['cap', 'capTail', 'scarf']).toContain(l.hair);
+    for (const o of team) o.job = JOB.batter;
+    const bat = looks();
+    expect(bat.map((l) => l.hair)).toEqual(team.map(() => 'helmet'));
+    expect(bat.map(who)).toEqual(before.map(who));
+    for (const o of team) o.job = JOB.fielder;
+    expect(looks()).toEqual(before);
+  });
+
   test('whoever sits or stands somewhere can get away from there', () => {
     let all = 0;
     let stuck = 0;
