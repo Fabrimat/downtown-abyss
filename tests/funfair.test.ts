@@ -142,7 +142,7 @@ class Visit {
   constructor(readonly f: Found, readonly r = 1, relaxed = false, public a = 8, public b = -12, from?: Frozen) {
     this.q = f.q;
     const [x, z] = siteOf(f.q, a, b);
-    this.game = new Game({ seed: f.seed, x, z, mass: massFor(r), relaxed, from, hooks: { ...NO_HOOKS, fair: (e, _x, _z, points) => void this.said.push({ e, t: this.t, points }) } });
+    this.game = new Game({ seed: f.seed, x, z, mass: massFor(r), mode: relaxed ? 'sated' : 'hungry', from, hooks: { ...NO_HOOKS, fair: (e, _x, _z, points) => void this.said.push({ e, t: this.t, points }) } });
     this.game.range = 150;
     this.game.prepare();
   }
@@ -337,6 +337,18 @@ describe.each(first.map((f) => [name(f), f] as const))('the amusement park of %s
     const next = new Visit(f, 1, false, v.a, v.b, JSON.parse(JSON.stringify(v.game.freeze(WORLD))) as Frozen);
     next.wait(40);
     expect(next.said).toEqual([]);
+  });
+
+  test('a car that was eaten in the station does not count as one that left the rails', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    const car = [...v.game.world.chunks.values()].flatMap((c) => c.objs).find((o) => o?.arch.key === 'coastercar');
+    v.game.world.destroy(car!);
+    const next = new Visit(f, 1, false, v.a, v.b, JSON.parse(JSON.stringify(v.game.freeze(WORLD))) as Frozen);
+    next.wait(1);
+    next.take('coasterpost', posts[0]!.a, posts[0]!.b);
+    expect(next.until('derail', 50)).toBe(true);
+    expect(next.said.find((s) => s.e === 'derail')!.points).toBeGreaterThan(0);
   });
 
   test('a run that is put away goes on where the park was', () => {

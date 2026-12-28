@@ -15,7 +15,7 @@ import type { Car, TrafficEnv } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import { Watch, report, tally } from './overlaps';
 import { empty } from './places';
-import { play, slides, Slips, table, type Run } from './slides';
+import { play, slides, Slips, table, TURNERS, type Run } from './slides';
 
 const DT = 1 / 30;
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [7, 11, 21];
@@ -23,15 +23,12 @@ const SECONDS = Number(process.env['SECONDS'] ?? 60);
 const TELL = Number(process.env['TELL'] ?? 0);
 const RUNS = (process.env['RUNS']?.split(',') as Run[] | undefined) ?? (['calm', 'driving', 'sirens', 'chase', 'blocks'] as const);
 
-/** Kinds of about the same length, some of which have to turn round in front of a road block. */
-const TURNERS: readonly (readonly ArchKey[])[] = [['car', 'mini', 'sports', 'cabrio'], ['sedan', 'estate', 'suv'], ['taxi'], ['van', 'postvan', 'icevan']];
-
 describe('vehicles move sideways only by steering', () => {
   test.each(RUNS)('%s', { timeout: 3_600_000 }, (run) => {
     const out = slides();
     const hits = tally();
     // Turning round is rare elsewhere, so this run sees more cities.
-    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 14, 77]) : SEEDS;
+    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 13, 14, 18, 20, 77, 22, 23, 24, 25, 26, 27, 28]) : SEEDS;
     for (const seed of seeds) play(run, seed, SECONDS, DT, (game) => [new Slips(game, out), ...(TELL ? [new Watch(game, hits)] : [])]);
     if (TELL) console.log(`${table(run, out)}\n${report(run, hits)}`);
     expect(out.kinds.size).toBeGreaterThan(4);
@@ -54,20 +51,26 @@ describe('vehicles move sideways only by steering', () => {
   test.each([
     [7, 'tractor'],
     [1, 'harvester'],
-  ] as const)('city %i: a %s drives up its row, and back in reverse', (seed, key) => {
+  ] as const)('city %i: a %s drives up one row and down another one, and never backwards', { timeout: 60_000 }, (seed, key) => {
     const { game, x, z } = field(seed, key);
     const out = slides();
     const slips = new Slips(game, out);
-    let back = 0;
-    for (let t = 0; t < 60; t += DT) {
+    const looks = new Set<number>();
+    for (let t = 0; t < 120; t += DT) {
       game.animals.update(DT, { x: x + 60, z, r: 1 }, 2000);
-      if (game.animals.backing.length > 0) back += DT;
+      expect(game.animals.backing).toEqual([]);
+      for (const c of game.world.chunks.values()) for (const i of c.herd) {
+        const o = c.objs[i];
+        if (o?.arch.key === key) looks.add(Math.round(Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy))));
+      }
       slips.look(DT);
     }
     const r = out.kinds.get(key)!;
     expect(r.time).toBeGreaterThan(50);
-    expect(back).toBeGreaterThan(5);
+    // It has looked to all sides.
+    expect(looks.size).toBeGreaterThan(5);
     expect(r.above).toBe(0);
+    expect(r.wrung).toBe(0);
     expect(r.back).toBe(0);
   });
 });
@@ -217,13 +220,16 @@ describe('turning round', () => {
 
   /** Somebody alone on an open stretch of road. */
   function alone(key: ArchKey, kind: string): { game: Game; c: Car; env: TrafficEnv } {
-    // These are seldom there, so one of them takes the place of a van.
-    const rare = key === 'truck' || key === 'foodtruck';
+    // These are seldom there, so one of them takes the place of a car.
+    const rare = key === 'truck' || key === 'foodtruck' || key === 'van';
+    // Whatever is longer than a car cannot turn round between two kerbs that are 7.2 m apart. Every street is that
+    // narrow, but some of the roads between the areas are wider.
+    const least = kind === 'link' && ARCH[key].d > 5 ? 4.4 : 0;
     for (let seed = 1; seed <= 80; seed++) {
-      const game = new Game({ seed, relaxed: true });
+      const game = new Game({ seed, mode: 'sated' });
       game.prepare();
       const { traffic } = game;
-      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'van' : key] && k.line.kind === kind && k.s > 20 && k.s < k.line.length - 32);
+      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'car' : key] && k.line.kind === kind && k.line.half > least && k.s > 20 && k.s < k.line.length - 32);
       if (!c) continue;
       if (rare) {
         const { x, z } = c.obj;

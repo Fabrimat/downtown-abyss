@@ -86,6 +86,20 @@ const rows = {
   shopping: ['street', 0.42, 0.24, 0.44],
   parcel: ['street', 0.38, 0.3, 0.34],
   suitcase: ['street', 0.42, 0.26, 0.7],
+  // Food that fell out of a hand, a little larger than in reality so that it can be told apart.
+  pizzaslice: ['street', 0.3, 0.05, 0.3],
+  pizzabox: ['street', 0.48, 0.08, 0.32],
+  hamburger: ['street', 0.2, 0.14, 0.2],
+  hotdog: ['street', 0.34, 0.09, 0.13],
+  chips: ['street', 0.14, 0.26, 0.14],
+  kebab: ['street', 0.14, 0.25, 0.14],
+  sandwich: ['street', 0.2, 0.11, 0.18],
+  ringdoughnut: ['street', 0.2, 0.08, 0.2],
+  croissant: ['street', 0.3, 0.09, 0.14],
+  apple: ['street', 0.15, 0.17, 0.15],
+  noodles: ['street', 0.17, 0.28, 0.17],
+  popcorn: ['street', 0.19, 0.28, 0.19],
+  drink: ['street', 0.14, 0.34, 0.14],
   gate: ['rail', 0.7, 2.6, 0.7],
   buffers: ['rail', 2.9, 1.7, 1.6, S],
   // People
@@ -176,8 +190,8 @@ const rows = {
   buoy: ['street', 1.1, 2.0, 1.1],
   post: ['street', 0.5, 1.5, 0.5],
   jetty: ['street', 2.4, 0.9, 12.0, S],
-  gull: ['nature', 2.0, 0.6, 0.95, { need: 0.42 }],
-  swan: ['nature', 1.1, 1.3, 1.5, { need: 0.6 }],
+  gull: ['nature', 0.7, 0.6, 0.95, { need: 0.42 }],
+  swan: ['nature', 0.85, 1.3, 1.5, { need: 0.6 }],
   lilies: ['nature', 2.4, 0.3, 2.2],
   shoal: ['nature', 2.4, 0.4, 2.4, { need: 0.9 }],
   dolphin: ['nature', 0.9, 1.0, 2.6],
@@ -312,7 +326,7 @@ const rows = {
   diner: ['buildings', 16.0, 5.7, 8.6, { solid: true, worth: 1.3 }],
   beertable: ['street', 2.4, 0.95, 1.8],
   menuboard: ['street', 0.7, 1.05, 0.5],
-  delivery: ['vehicles', 0.8, 1.85, 1.9, { worth: 1.4 }],
+  delivery: ['vehicles', 0.75, 1.4, 1.9],
   garland: ['street', 8.0, 3.8, 0.2, { need: 0.95 }],
   pizza: ['street', 1.1, 0.14, 1.1, { need: 0.4, worth: 2 }],
   doughnut: ['street', 1.0, 0.35, 1.0, { need: 0.4, worth: 2 }],
@@ -350,7 +364,7 @@ const rows = {
   playtower: ['street', 3.6, 3.4, 2.0],
   bigtent: ['street', 3.7, 2.0, 4.7, { need: 1.5 }],
   grill: ['street', 0.7, 0.95, 0.7],
-  // Villages: old walls, mountain, and the one where it is always Christmas
+  // Villages: old walls, mountain, and the one that keeps Christmas, see calendar.ts
   timberhouse: ['buildings', 8.6, 9.8, 9.0, S],
   townwall: ['street', 8.0, 5.2, 1.6, { solid: true, need: 2.6 }],
   walltower: ['buildings', 5.4, 11.6, 5.4, S],
@@ -473,6 +487,8 @@ const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
 export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse']);
+/** Belongs on the water as well, but stands on the bottom: on posts, or on a heap of rocks. */
+export const FOOTED: ReadonlySet<ArchKey> = new Set<ArchKey>(['jetty', 'post', 'mole', 'stilthouse']);
 export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);
 /** Flat enough for a boat to pass over. */
 export const FLAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['lilies', 'shoal']);

@@ -32,7 +32,7 @@ test('a gap to one side is not enough, and nobody sits in a planter', () => {
   const at = (key: ArchKey, x: number, z: number, yaw = 0): Item => ({ ...item(key, x, z), yaw });
   expect(wayOut([at('table', 0.78, 0), at('planter', -1.06, -0.2, Math.PI)], 0, 0, true)).toBe(false);
   expect(wayOut([at('table', 0.06, -0.78, Math.PI / 2), at('planter', 0.1, 1.16), at('bin', 1.33, 1.55), at('bin', 1.31, 0.21)], 0, 0, true)).toBe(false);
-  expect(wayOut([at('table', -0.09, 0.78, Math.PI / 2), at('scooter', 0.66, -1.44), at('scooter', 0.55, -0.44)], 0, 0, true)).toBe(false);
+  expect(wayOut([at('table', -0.09, 0.78, Math.PI / 2), at('delivery', 0.66, -1.44), at('delivery', 0.55, -0.44)], 0, 0, true)).toBe(false);
   expect(wayOut([at('table', 0.78, 0)], 0, 0, true)).toBe(true);
 });
 

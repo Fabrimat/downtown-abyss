@@ -148,7 +148,7 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
     out.push({ arch: ARCH[key], x, z, yaw, sx: scale, sy: scale, sz: scale, tint, ...more });
     n++;
   };
-  const bird = (key: 'gull' | 'swan', x: number, z: number, h: number, y = 0): void => put(key, x, z, (h % 628) / 100, 0xffffff, 1, { sx: key === 'gull' ? FOLDED : 0.75, y });
+  const bird = (key: 'gull' | 'swan', x: number, z: number, h: number, y = 0): void => put(key, x, z, (h % 628) / 100, 0xffffff, 1, { y });
 
   // The ships, pontoons and breakwaters of a port come before everything else.
   const berths: { x: number; z: number; r: number }[] = [];
@@ -376,9 +376,6 @@ export function fillWater(out: Item[], cx: number, cz: number, plan: Plan, land:
     }
   }
 }
-
-/** Wings of a gull that sits, as a share of their full width. */
-export const FOLDED = 0.5;
 
 const RING = [[1, 0.2], [-0.3, 1], [-0.9, -0.5], [0.5, -0.9]] as const;
 

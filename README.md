@@ -17,7 +17,7 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 
 - **Everything that fits goes in.** Start with soda cans, bins and benches, work up to buses, houses and towers. Long things tip in lengthwise, so a bus needs less room than it looks. Arrows mark what fits, crosses what is still too big.
 - **Hunger never stops.** The ring around the hole shows how full you are. When it is empty you have six seconds to eat something. Small things stop filling you up as you grow, so keep moving to bigger neighbourhoods. Away from the streets hunger calms down, so a full hole can make it to the next town, and an arrow shows the way when there is nothing left to eat.
-- **Or switch hunger off.** The Hunger switch on the title screen starts a relaxed run: no starving, no end, and a list of best scores of its own.
+- **Or play without it.** The title screen offers two modes. *Bottomless* is the game as described here. In *Between Meals* there is no hunger at all, but Operation Cork can plug you for good: dodge the corks, or bite them to pieces. Each mode has best runs and totals of its own.
 - **People always count.** Every person you swallow is counted, feeds you and scores, whatever your size, and so does everybody on board a bus, a car or a train.
 - **Eat a varied diet.** The score multiplier is the number of *different* kinds of things in your current chain: street clutter, people, animals, greenery, vehicles, rail, buildings and Department property. Five kinds in one chain make a square meal.
 - **Gulp** pulls in things from further away, and things slightly too big. It costs a little hunger.
@@ -43,8 +43,11 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 | Deal again | Button | R |
 | Case file | The stamps | C |
 | Pause | Button | Esc or P |
+| Full screen | Button in the pause menu, where the browser has it | F |
 
 Give a city a name in the settings to play the same streets again, or to share them with a friend.
+
+Text size, contrast, keys, game speed and more are in the settings under *Accessibility*. All menus work with a keyboard and have names for a screen reader, but a run cannot be played without seeing: [what there is and what is missing](docs/accessibility.md).
 
 ## Install it and play offline
 
@@ -77,7 +80,7 @@ Installing the game to the home screen and playing offline need HTTPS (or `local
 
 `npm run build` writes a static site to `dist/`. All paths are relative, so it can be uploaded to any static host and any folder. There is no server part and no caching header is required: open games find new versions by themselves. If you can set headers, let the host serve `index.html`, `sw.js` and `version.json` with `no-cache`; the files in `assets/` have hashed names and can be cached forever.
 
-Every push to `main` that passes all checks is published to GitHub Pages by [this workflow](.github/workflows/pages.yml).
+Every push to `main` that passes all checks is published to GitHub Pages by [this workflow](.github/workflows/pages.yml). A newer push replaces one that is still being checked. The browser tests are left out if exactly the same files have passed them in a pull request within the last seven days, which needs a pull request that was up to date with `main`.
 
 ## Development
 
@@ -93,7 +96,9 @@ The browser tests need a build first, and `npx playwright install chromium` once
 
 - [docs/architecture.md](docs/architecture.md): how it works
 - [docs/tuning.md](docs/tuning.md): the numbers behind the game
+- [docs/modes.md](docs/modes.md): the game modes, and how to add one
 - [docs/tools.md](docs/tools.md): changing them while playing, with `?dev`
+- [docs/accessibility.md](docs/accessibility.md): aids for seeing, hearing and moving, and what does not work yet
 - [docs/languages.md](docs/languages.md): texts, and how to add a language
 - [docs/roadmap.md](docs/roadmap.md): what comes next
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to help

@@ -36,7 +36,6 @@ const LAMP = 3;
 const ALWAYS = 4;
 const SHOP = 5;
 const T = 1;
-const SKIN = 2;
 
 /** A shop: walls, a large window on the street with a door beside it, and a flat roof with a coloured edge and its name on it. */
 function shop(g: Geo, w: number, h: number, d: number, trim: number, ink = CREAM): void {
@@ -309,11 +308,7 @@ export const FOOD: Record<Key, (g: Geo) => void> = {
     for (const [x, z] of [[-0.6, 0.12], [0.2, -0.14], [0.8, 0.1]] as const) g.cyl(x, 0.74, z, 0.08, 0.08, 0.2, 6, 0xf2b233).cyl(x, 0.94, z, 0.09, 0.07, 0.06, 6, WHITE);
   },
   menuboard: (g) => void g.box(0, 0, 0.16, 0.66, 1.05, 0.06, BROWN).box(0, 0.12, 0.2, 0.54, 0.84, 0.04, 0x2f3c3a).box(0, 0, -0.16, 0.66, 1.05, 0.06, BROWN).box(-0.05, 0.7, 0.23, 0.34, 0.07, 0.02, CREAM).box(0.02, 0.5, 0.23, 0.4, 0.05, 0.02, CHEESE).box(-0.04, 0.34, 0.23, 0.3, 0.05, 0.02, CREAM),
-  delivery: (g) => {
-    moped(g);
-    g.box(0, 0.86, -0.3, 0.42, 0.56, 0.3, WHITE, T, 0, 0.9).ball(0, 1.56, -0.26, 0.19, 0.2, 0.2, 0xb98a6b, SKIN).ball(0, 1.64, -0.32, 0.22, 0.2, 0.23, WHITE, T);
-    for (const s of [-1, 1]) g.limb(s * 0.22, 1.34, -0.28, s * 0.3, 1, 0.46, 0.07, 0x3a4256, 0.06).limb(s * 0.14, 0.84, -0.2, s * 0.18, 0.42, 0.24, 0.09, 0x3a4256, 0.07);
-  },
+  delivery: moped,
   // Two posts and bulbs on a slack wire.
   garland: (g) => {
     for (const s of [-1, 1]) g.box(s * 3.9, 0, 0, 0.1, 3.8, 0.1, BROWN);

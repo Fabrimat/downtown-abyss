@@ -1,24 +1,33 @@
 /** Local save data. Anything unreadable falls back to sensible defaults, field by field. */
+import { USUAL_KEYS, parseKeys, type Keys } from './keys';
+import { parseLearned, veteran, type Learned } from './guide';
 import { LANGS, type Lang } from './lang/early';
+import { EXTRAS, LIMITS } from './render/extras';
 import { CATEGORIES, type Category } from './sim/archetypes';
 import { ZOOM } from './sim/lens';
 import { LOOKS } from './looks';
 import { catchUp, noFeats, parseFeats, parseIssued, type Feats, type Issued } from './permits';
 import { dayAt } from './sim/game';
+import { MODE_IDS, RULES, formerMode, isMode, type ModeId } from './sim/modes';
 import { SEASONS, type Season } from './sim/seasons';
 import type { Shelf } from './shelf';
 
 export const SAVE_KEY = 'downtown-abyss';
 export const SAVE_VERSION = 1;
 export const MAX_RECORDS = 5;
+/** How many names of cities are remembered. */
+export const CITIES = 4;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /**
- * Goes up when the same city name starts to build a different city. 13: places that a city has only
- * one of, or a few far apart: a dam with a gorge between a road and a lake, an amusement park,
- * a launch site, and a stadium.
+ * Goes up when the same city name starts to build a different city. 18: places that a city has only
+ * one of, or a few far apart: a dam with a gorge between a road and a lake, an amusement park
+ * and a launch site. 19: a stadium.
  */
-export const WORLD = 13;
+export const WORLD = 19;
+
+export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
 
 export interface Settings {
   sound: number;
@@ -29,20 +38,53 @@ export interface Settings {
   shake: boolean;
   /** Follow the system preference, or force it. */
   motion: 'auto' | 'reduced' | 'full';
+  /** The colours of the interface. The city has its own light. */
+  theme: 'auto' | 'light' | 'dark';
+  /** Stronger colours and outlines. */
+  contrast: 'auto' | 'usual' | 'more';
+  /** Which key does what, see keys.ts. */
+  keys: Keys;
+  /** A direction stays until it is changed, so that nothing has to be held. */
+  stays: boolean;
+  /** Way of the thumb for full speed. With less, a small movement is enough. */
+  reach: number;
+  /** The gulp button stands on the left. */
+  leftHand: boolean;
+  /** Of the whole run. 1 is the usual one. */
+  speed: number;
+  /** The same sound for both ears. */
+  mono: boolean;
+  /** What is heard is also shown, see ui/heard.ts. */
+  signs: boolean;
   marks: boolean;
   /** Ornaments on the rim for the mutations that are worn. */
   charms: boolean;
+  /** Fill the screen by itself when a run starts, where the browser can do that. */
+  fullscreen: boolean;
+  /** The better light and materials, see lustre.ts. Only for High and Ultra chosen by hand. */
+  rich: boolean;
+  /** Single effects of it, and the most pictures per second in any light, see extras.ts. */
+  corners: boolean;
+  glow: boolean;
+  mirror: boolean;
+  rain: boolean;
+  pictures: (typeof LIMITS)[number];
+  /** Shows how long pictures take. */
+  meter: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
-  bigText: boolean;
+  /** Size of all texts, 1 is the usual one. */
+  text: TextSize;
   /** Distance of the camera, see ZOOM. */
   distance: number;
-  /** Off means a relaxed run: no hunger and no end. */
-  hunger: boolean;
+  /** Of the next run. The one in progress keeps its own. */
+  mode: ModeId;
   /** Off means a run without mutations: no cards at a new level. */
   cards: boolean;
   /** Season of the next run: the one after the last, or always the same. */
   season: 'next' | Season;
   city: string;
+  /** Names used last, the latest first. */
+  cities: string[];
   /** Empty for the language of the device. Nothing else in here depends on it. */
   lang: Lang | '';
 }
@@ -68,12 +110,19 @@ export interface Totals {
   swallowed: Record<Category, number>;
 }
 
+/** What belongs to one mode. */
+export interface Results {
+  records: RunRecord[];
+  totals: Totals;
+}
+
 export interface Save {
   version: number;
   settings: Settings;
-  records: RunRecord[];
-  /** Runs without hunger have a list of their own. */
-  relaxed: RunRecord[];
+  modes: Record<ModeId, Results>;
+  /** The totals from before there were modes have been divided among them, see `divide`. */
+  divided: true;
+  /** Of all modes together, for permits and looks. Size and days only count with hunger: `together` in modes.ts is what can be shown. */
   totals: Totals;
   /** The run in progress when the page was last hidden. It counts if nobody comes back to it. */
   open: RunSummary | null;
@@ -85,6 +134,8 @@ export interface Save {
   season: Season | '';
   /** Has the player seen the controls hint? */
   taught: boolean;
+  /** What the tutorial has explained so far, see guide.ts. */
+  learned: Learned;
   /** The last world the player has started a run in. */
   world: number;
   /** A random name for this device. It says nothing about who or where, see docs/saving.md. */
@@ -112,19 +163,24 @@ export function runId(now = Date.now()): string {
   return `${now.toString(36)}-${newId()}`;
 }
 
+const noTotals = (): Totals => ({ runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } });
+
+const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => Object.fromEntries(MODE_IDS.map((id) => [id, results(id)])) as Record<ModeId, Results>;
+
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', marks: true, charms: false, quality: 'auto', bigText: false, distance: ZOOM.usual, hunger: true, cards: true, season: 'next', city: '', lang: '' },
-    records: [],
-    relaxed: [],
-    totals: { runs: 0, time: 0, meals: 0, bestRadius: 0, bestDay: 0, downs: 0, corks: 0, swallowed: { street: 0, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 } },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
+    modes: perMode(() => ({ records: [], totals: noTotals() })),
+    divided: true,
+    totals: noTotals(),
     open: null,
     look: LOOKS[0]!.id,
     permits: {},
     feats: noFeats(),
     season: '',
     taught: false,
+    learned: {},
     world: WORLD,
     device: '',
     settingsMark: { device: '', at: 0, n: 0 },
@@ -149,15 +205,90 @@ function parseRecords(v: unknown): RunRecord[] {
     .slice(0, MAX_RECORDS);
 }
 
+function parseTotals(v: unknown): Totals {
+  const t = obj(v);
+  const w = obj(t['swallowed']);
+  const out = noTotals();
+  for (const k of ['runs', 'time', 'meals', 'bestRadius', 'bestDay', 'downs', 'corks'] as const) out[k] = num(t[k], 0);
+  for (const c of CATEGORIES) out.swallowed[c] = num(w[c], 0);
+  return out;
+}
+
+/** Raises the sums of a mode to what its own list proves. */
+export function atLeast({ records, totals }: Results): Results {
+  totals.runs = Math.max(totals.runs, records.length);
+  totals.time = Math.max(totals.time, timeOf(records));
+  totals.bestRadius = Math.max(totals.bestRadius, ...records.map((r) => r.radius));
+  return { records, totals };
+}
+
+/** Seconds that a run with hunger lasts at most when it has eaten nothing, also where there is no food. Such runs are in no list. */
+export const BITELESS = 100;
+
+const timeOf = (records: readonly RunRecord[]): number => records.reduce((sum, r) => sum + r.time, 0);
+
+/**
+ * Before there were modes, runs without hunger only had their own list of records, and the totals
+ * were one sum. The first version with modes gave all of that sum to the normal mode, and can have
+ * been played since. This puts it right, once: `divided` says that it has been done.
+ *
+ * - If only one mode has runs, everything is its own.
+ * - A list that is not full has never been cut: it holds every run with points. So all other runs
+ *   and their time belong to the other mode.
+ * - What was eaten in which mode nobody knows then. It is only in the sum, see `split` in modes.ts.
+ *
+ * The sum itself stays as it is: permits and looks are counted from it.
+ */
+function divide({ hungry, sated }: Record<ModeId, Results>, sum: Totals): void {
+  if (sated.records.length === 0) return;
+  const [was, own] = [hungry.totals, sated.totals];
+  const whole = (of: Results): boolean => of.records.length < MAX_RECORDS;
+  // Without hunger the list proves more than was counted. Sums of the same numbers in another order can differ a little.
+  const short = own.runs < sated.records.length || own.time < timeOf(sated.records) - 1 || own.bestRadius < Math.max(...sated.records.map((r) => r.radius)) - 0.001;
+  // With hunger more was counted than its runs can have been.
+  const others = was.runs - hungry.records.length;
+  const over = whole(hungry) && was.time - timeOf(hungry.records) > Math.max(0, others) * BITELESS + 1;
+  if (hungry.records.length === 0) {
+    if (!short && !over && was.meals === 0 && CATEGORIES.every((c) => was.swallowed[c] === 0)) return;
+    for (const k of ['runs', 'time', 'meals', 'downs', 'corks'] as const) own[k] += was[k];
+    for (const c of CATEGORIES) own.swallowed[c] += was.swallowed[c];
+    hungry.totals = noTotals();
+    return;
+  }
+  if (!short && !over) return;
+  // Its size and days were always counted with hunger only.
+  hungry.totals = { ...noTotals(), bestRadius: was.bestRadius, bestDay: was.bestDay };
+  atLeast(hungry);
+  atLeast(sated);
+  const rest = (to: Totals, from: Totals): void => {
+    to.runs = Math.max(to.runs, sum.runs - from.runs);
+    to.time = Math.max(to.time, sum.time - from.time);
+  };
+  if (whole(hungry)) rest(sated.totals, hungry.totals);
+  else if (whole(sated)) rest(hungry.totals, sated.totals);
+}
+
+function parseModes(data: Loose, sum: Totals): Record<ModeId, Results> {
+  const from = data['modes'] === undefined ? { hungry: { records: data['records'], totals: data['totals'] }, sated: { records: data['relaxed'] } } : obj(data['modes']);
+  const modes = perMode((id) => {
+    const m = obj((from as Loose)[id]);
+    return { records: parseRecords(m['records']), totals: parseTotals(m['totals']) };
+  });
+  if (data['divided'] !== true) divide(modes, sum);
+  for (const id of MODE_IDS) atLeast(modes[id]);
+  return modes;
+}
+
 function parseOpen(v: unknown): RunSummary | null {
   const r = obj(v);
   const [record] = parseRecords([r]);
-  if (!record) return null;
+  // A run in a mode of a later version belongs into no list of this one.
+  if (!record || (r['mode'] !== undefined && !isMode(r['mode']))) return null;
   const c = obj(r['counts']);
   const counts = Object.fromEntries(CATEGORIES.map((k) => [k, num(c[k], 0)])) as Record<Category, number>;
   // Older versions gave no name. One made of what it is stays the same wherever it is read.
   const id = text(r['id'], 40) || `0-${record.score}-${Math.round(record.time * 1000)}`.slice(0, 40);
-  return { ...record, id, day: num(r['day'], 1), meals: num(r['meals'], 0), counts, relaxed: bool(r['relaxed'], false), downs: num(r['downs'], 0), corks: num(r['corks'], 0) };
+  return { ...record, id, day: num(r['day'], 1), meals: num(r['meals'], 0), counts, mode: isMode(r['mode']) ? r['mode'] : formerMode(r['relaxed']), downs: num(r['downs'], 0), corks: num(r['corks'], 0) };
 }
 
 export function parseSave(raw: string | null): Save {
@@ -170,8 +301,6 @@ export function parseSave(raw: string | null): Save {
     return d;
   }
   const s = obj(data['settings']);
-  const t = obj(data['totals']);
-  const w = obj(t['swallowed']);
   d.settings = {
     sound: num(s['sound'], d.settings.sound, 0, 1),
     music: num(s['music'], d.settings.music, 0, 1),
@@ -180,27 +309,39 @@ export function parseSave(raw: string | null): Save {
     haptics: bool(s['haptics'], d.settings.haptics),
     shake: bool(s['shake'], d.settings.shake),
     motion: oneOf(s['motion'], ['auto', 'reduced', 'full'], 'auto'),
+    theme: oneOf(s['theme'], ['auto', 'light', 'dark'], 'auto'),
+    contrast: oneOf(s['contrast'], ['auto', 'usual', 'more'], 'auto'),
+    keys: parseKeys(obj(s['keys'])),
+    stays: bool(s['stays'], d.settings.stays),
+    reach: num(s['reach'], d.settings.reach, 0.4, 1.6),
+    leftHand: bool(s['leftHand'], d.settings.leftHand),
+    speed: num(s['speed'], d.settings.speed, 0.5, 1),
+    mono: bool(s['mono'], d.settings.mono),
+    signs: bool(s['signs'], d.settings.signs),
     marks: bool(s['marks'], d.settings.marks),
     charms: bool(s['charms'], d.settings.charms),
+    fullscreen: bool(s['fullscreen'], d.settings.fullscreen),
+    rich: bool(s['rich'], d.settings.rich),
+    corners: bool(s['corners'], d.settings.corners),
+    glow: bool(s['glow'], d.settings.glow),
+    mirror: bool(s['mirror'], d.settings.mirror),
+    rain: bool(s['rain'], d.settings.rain),
+    pictures: LIMITS.find((n) => n === s['pictures']) ?? d.settings.pictures,
+    meter: bool(s['meter'], d.settings.meter),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
-    bigText: bool(s['bigText'], d.settings.bigText),
+    // Larger text used to be a switch.
+    text: TEXT_SIZES.find((n) => n === s['text']) ?? (s['bigText'] === true ? 1.25 : d.settings.text),
     distance: num(s['distance'], d.settings.distance, ZOOM.min, ZOOM.max),
-    hunger: bool(s['hunger'], d.settings.hunger),
+    // Hunger used to be a switch.
+    mode: isMode(s['mode']) ? s['mode'] : formerMode(s['hunger'] === false),
     cards: bool(s['cards'], d.settings.cards),
     season: oneOf(s['season'], ['next', ...SEASONS], 'next'),
     city: text(s['city'], 24),
+    cities: Array.isArray(s['cities']) ? [...new Set(s['cities'].map((c) => text(c, 24)))].filter((c) => c !== '').slice(0, CITIES) : [],
     lang: oneOf(s['lang'], ['', ...LANGS], ''),
   };
-  d.records = parseRecords(data['records']);
-  d.relaxed = parseRecords(data['relaxed']);
-  d.totals.runs = num(t['runs'], 0);
-  d.totals.time = num(t['time'], 0);
-  d.totals.meals = num(t['meals'], 0);
-  d.totals.bestRadius = num(t['bestRadius'], 0);
-  d.totals.bestDay = num(t['bestDay'], 0);
-  d.totals.downs = num(t['downs'], 0);
-  d.totals.corks = num(t['corks'], 0);
-  for (const c of CATEGORIES) d.totals.swallowed[c] = num(w[c], 0);
+  d.totals = parseTotals(data['totals']);
+  d.modes = parseModes(data, d.totals);
   d.open = parseOpen(data['open']);
   d.permits = parseIssued(data['permits']);
   d.feats = parseFeats(data['feats']);
@@ -212,6 +353,8 @@ export function parseSave(raw: string | null): Save {
   );
   d.season = oneOf(data['season'], ['', ...SEASONS], '');
   d.taught = bool(data['taught'], false);
+  // Whoever has played before there was a tutorial does not need one.
+  d.learned = data['learned'] === undefined && (d.taught || d.totals.runs > 0) ? veteran() : parseLearned(data['learned']);
   // Somebody who never played has nothing to be told.
   d.world = d.taught || d.totals.runs > 0 ? num(data['world'], 1) : WORLD;
   d.device = text(data['device'], 40);
@@ -228,36 +371,43 @@ export interface RunSummary extends RunRecord {
   day: number;
   meals: number;
   counts: Record<Category, number>;
-  /** Played without hunger. */
-  relaxed?: boolean;
+  mode: ModeId;
   /** Missing in runs that were kept by an older version. */
   downs?: number;
   corks?: number;
 }
 
-/** Adds a finished run, once. Returns its rank among the records (1 is best) or 0, and the looks it unlocked. */
+function addRun(t: Totals, run: RunSummary): void {
+  t.runs++;
+  t.time += run.time;
+  t.meals += run.meals;
+  t.downs += run.downs ?? 0;
+  t.corks += run.corks ?? 0;
+  for (const c of CATEGORIES) t.swallowed[c] += run.counts[c];
+}
+
+function widen(t: Totals, run: RunSummary): void {
+  t.bestRadius = Math.max(t.bestRadius, run.radius);
+  t.bestDay = Math.max(t.bestDay, run.day);
+}
+
+/** Adds a finished run, once. Returns its rank among the records of its mode (1 is best) or 0, and the looks it unlocked. */
 export function recordRun(save: Save, run: RunSummary): { rank: number; unlocked: string[] } {
   if (run.id) {
     if (save.filed.includes(run.id)) return { rank: 0, unlocked: [] };
     save.filed = [...save.filed, run.id].slice(-FILED);
   }
   const before = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
-  const t = save.totals;
-  t.runs++;
-  t.time += run.time;
-  t.meals += run.meals;
-  t.downs += run.downs ?? 0;
-  t.corks += run.corks ?? 0;
+  const own = save.modes[run.mode];
+  addRun(own.totals, run);
+  widen(own.totals, run);
+  addRun(save.totals, run);
   // Without hunger, size and days are only a matter of patience.
-  if (!run.relaxed) {
-    t.bestRadius = Math.max(t.bestRadius, run.radius);
-    t.bestDay = Math.max(t.bestDay, run.day);
-  }
-  for (const c of CATEGORIES) t.swallowed[c] += run.counts[c];
+  if (RULES[run.mode].hunger) widen(save.totals, run);
   let rank = 0;
   if (run.score > 0) {
     const entry: RunRecord = { score: run.score, time: run.time, radius: run.radius, city: run.city, world: run.world };
-    const list = run.relaxed ? save.relaxed : save.records;
+    const list = own.records;
     list.push(entry);
     list.sort((a, b) => b.score - a.score);
     list.length = Math.min(list.length, MAX_RECORDS);
@@ -300,4 +450,16 @@ export function storeSave(shelf: Shelf, save: Save, now = Date.now()): boolean {
   if (!shelf.write(SAVE_KEY, raw)) return false;
   known.set(save, raw);
   return true;
+}
+
+/**
+ * Does this number stand for another city than the one that a name builds now? Not only smaller ones do: parts of the
+ * game can come out in another order than their numbers.
+ */
+export const elsewhere = (world: number): boolean => world !== WORLD;
+
+/** The number of the city when two saves become one. Whoever has already played in this city is told nothing about another one, and a save that was never played has seen none. */
+export function cityOf(x: Save, y: Save): number {
+  const seen = [x, y].filter((s) => s.taught || s.totals.runs > 0).map((s) => s.world);
+  return seen.length > 0 && seen.every(elsewhere) ? Math.max(...seen) : WORLD;
 }
