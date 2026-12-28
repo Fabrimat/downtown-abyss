@@ -15,7 +15,7 @@ import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
 import type { Pad } from './plot';
 import type { Round } from '../rounds';
-import type { Yard } from './stands';
+import { clearOf, type Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
@@ -732,7 +732,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     else if (area === 'meadow') meadow(l);
     else if (area === 'food') food(l);
     settle(l);
-    settleIn(l.out, area, seed);
+    settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
   }
   return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, drives: l.drives, yards: l.yards };
 }

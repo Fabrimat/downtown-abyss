@@ -1,4 +1,4 @@
-/** All yards of a city that vehicles use, with everything that the plan has put near them. */
+/** All yards of a city that vehicles use, with everything that the plan has put on the ground near them. */
 import { Box, depth } from '../src/sim/boxes';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import type { Drive } from '../src/sim/plan/drives';
@@ -46,7 +46,7 @@ export function yardsOf(seed: number, reach = 1000, few = 2): Ground[] {
           count.set(kind, n + 1);
         }
         const items: Item[] = [];
-        for (let i = Math.floor((yard.x - 45) / CH); i <= (yard.x + 45) / CH; i++) for (let j = Math.floor((yard.z - 45) / CH); j <= (yard.z + 45) / CH; j++) items.push(...cutter.cut(i, j).items);
+        for (let i = Math.floor((yard.x - 45) / CH); i <= (yard.x + 45) / CH; i++) for (let j = Math.floor((yard.z - 45) / CH); j <= (yard.z + 45) / CH; j++) items.push(...cutter.cut(i, j).items.filter((it) => !it.hung));
         const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id && cutter.yard(q)?.x === yard.x);
         out.push({ seed, area, block, yard, drives, items, cutter });
       }

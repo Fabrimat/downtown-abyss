@@ -9,6 +9,7 @@ import type { Area } from './face';
 import type { Lot } from './fill';
 import { SURFACE, type Surface } from './ground';
 import { plot, type Plot } from './plot';
+import { railed } from './tracks';
 
 const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99] as const;
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
@@ -123,7 +124,8 @@ function finish(p: Plot, rng: Rng): void {
 function bay(l: Lot, look: Look): void {
   // It needs more room to swing in than to leave, so its place is not in the middle.
   const [at, wide, a] = [8.25, 10.8, 2.25];
-  const p = plot(l, 30, 8.8, undefined, [[-at, wide], [at, wide]], 0.4);
+  // Not where trams run: the lane is further away there, and at the end of the tracks a coach would swing out into the buffers.
+  const p = plot(l, 30, 8.8, undefined, [[-at, wide], [at, wide]], 0.4, (line) => !railed(line));
   if (!p) return;
   begin(p, look);
   // Traffic keeps right, so whoever comes along the road reaches the way in first.

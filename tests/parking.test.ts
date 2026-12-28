@@ -11,7 +11,7 @@ import { chassis, roll, type Pose } from '../src/sim/steering';
 import { Pilot, Traveller, gateOf, type Vehicle, type Way } from '../src/sim/ways';
 import { kindOf, meets, nameOf, under, yardsOf } from './yards';
 
-const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 3, 5, 7, 11];
+const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 3, 5, 7, 11, 13];
 const TELL = process.env['TELL'] === '1';
 const all = SEEDS.flatMap((s) => yardsOf(s));
 const cars = all.filter((g) => kindOf(g) !== 'coach');

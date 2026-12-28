@@ -37,7 +37,11 @@ const PAST = [3, 4.5, 6, 7.5] as const;
 const GATES = [
   [0, 0.4, 0], [0, -1.2, 0], [0.7, 0.4, 0], [-0.7, 0.4, 0], [0.7, -1.2, 0], [-0.7, -1.2, 0],
   [0, -1.2, 0.45], [0, -1.2, -0.45], [0.8, -1.8, 0.8], [-0.8, -1.8, -0.8], [-0.8, -1.8, 0.8], [0.8, -1.8, -0.8],
+  // Without a pavement a curve out of the lane ends further inside.
+  [0, 1.4, 0], [0, 2.2, 0],
 ] as const;
+/** Metres from the asphalt of a lane without a pavement to where a yard begins, and a little more. */
+const VERGE = 1.5;
 /** Metres along a lane from the middle of a way in to where somebody leaves the lane, or is back in it. */
 export const LEAD = 1.2;
 
@@ -654,7 +658,7 @@ export class Pilot {
       if (Math.abs(dx * yard.ux + dz * yard.uz) <= yard.hw && Math.abs(-dx * yard.uz + dz * yard.ux) <= yard.hd) continue;
       // Across the pavement, between the lowered kerbs.
       const u = Math.abs((x - g.x) * g.ux + (z - g.z) * g.uz);
-      if (v > g.walk + 0.9 || u > g.half + FLARE * Math.max(0, 1 - v / Math.max(0.1, g.walk)) + 0.35) return true;
+      if (v > Math.max(g.walk + 0.9, VERGE) || u > g.half + FLARE * Math.max(0, 1 - v / Math.max(0.1, g.walk)) + 0.35) return true;
     }
     return false;
   }

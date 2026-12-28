@@ -128,9 +128,9 @@ export class Plot {
 /** Where vehicles come in: metres from the middle of the plot, and how wide. */
 export type Way = readonly [a: number, wide: number];
 
-/** A plot of this size beside one of the roads of a block, the main roads first, or null if there is none. Each of `ways` has to have its place at the road, which bends by no more than `bend` metres there. */
-export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: readonly Way[] = [], bend = Infinity): Plot | null {
-  const sides = l.block.ring.filter((s) => ROADS[s.line.kind] && s.line.length >= wide * 0.8 && (!only || s.line.kind === only));
+/** A plot of this size beside one of the roads of a block, the main roads first, or null if there is none. Each of `ways` has to have its place at the road, which bends by no more than `bend` metres there. `fit` says which roads will do. */
+export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: readonly Way[] = [], bend = Infinity, fit: (line: Line) => boolean = () => true): Plot | null {
+  const sides = l.block.ring.filter((s) => ROADS[s.line.kind] && fit(s.line) && s.line.length >= wide * 0.8 && (!only || s.line.kind === only));
   sides.sort((a, b) => Number(b.line.kind === 'link') - Number(a.line.kind === 'link') || b.line.length - a.line.length);
   for (const { line, ahead } of sides) {
     const berths = ways.length > 0 ? l.berths(line) : [];

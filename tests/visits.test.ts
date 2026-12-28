@@ -33,6 +33,8 @@ export interface Seen {
   wrong: Set<string>;
   /** Longest time that anybody stood in a yard outside of a place, and at the way in on the road. */
   stood: number;
+  /** The same for whoever could not come out because a queue on the road stood across the way out. */
+  queued: number;
   kerb: number;
   given: number;
 }
@@ -52,8 +54,9 @@ function beside(g: Ground, by = 48): Game {
 export function watch(game: Game, seconds: number, each: (t: number) => void = () => undefined): Seen {
   const logs = new Map<Visit, Log>();
   const wrong = new Set<string>();
-  const seen: Seen = { visits: [], wrong, stood: 0, kerb: 0, given: 0 };
+  const seen: Seen = { visits: [], wrong, stood: 0, queued: 0, kerb: 0, given: 0 };
   const still = new Map<Car, number>();
+  const queued = new Map<Car, number>();
   const slid = slides();
   const slips = new Slips(game, slid);
   for (let t = 0; t < seconds; t += DT) {
@@ -75,13 +78,19 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
       if (last !== v.phase) {
         log.phases.push(v.phase);
         still.delete(c);
+        queued.delete(c);
       }
       if (v.stand) {
         if (taken.has(v.stand.id)) wrong.add('two for one place');
         taken.add(v.stand.id);
       }
-      if (c.v < 0.05) still.set(c, (still.get(c) ?? 0) + DT);
-      else still.delete(c);
+      // A queue at the next light that stands right across the way out is nobody's fault. It is counted apart.
+      const counts = v.phase === 'go' && v.shut ? queued : still;
+      if (c.v < 0.05) counts.set(c, (counts.get(c) ?? 0) + DT);
+      else {
+        still.delete(c);
+        queued.delete(c);
+      }
       if (v.phase === 'come') {
         // A queue on the road is no waiting for the way in.
         if (c.foe) still.delete(c);
@@ -93,7 +102,10 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         log.parked += DT;
         const s = v.stand!;
         if (v.looks === 0 && (Math.hypot(c.obj.x - s.x, c.obj.z - s.z) > 0.05 || Math.abs(c.box.fx * s.fx + c.box.fz * s.fz) < 0.9995)) wrong.add('beside its place');
-      } else seen.stood = Math.max(seen.stood, still.get(c) ?? 0);
+      } else {
+        seen.stood = Math.max(seen.stood, still.get(c) ?? 0);
+        seen.queued = Math.max(seen.queued, queued.get(c) ?? 0);
+      }
       for (const w of game.world.solids.at(c.box.x, c.box.z)) if (w.o.arch.cat !== 'people' && depth(c.box, w) > 0.05) wrong.add(`inside a ${w.o.arch.key}, ${v.phase}`);
       for (const o of game.traffic.cars) if (o !== c && o.active && depth(c.box, o.box) > 0.1) wrong.add(`inside a car, ${v.phase}`);
     }
@@ -575,11 +587,13 @@ describe('by itself', () => {
       const done = inside.filter((l) => l.left > 0);
       came += inside.length;
       back += done.length;
-      if (TELL) console.log(`=${nameOf(g)}: planned ${seen.visits.length}, in ${inside.length}, back ${done.length}, given up ${seen.given}, whole ${done.map((l) => (l.left - l.from).toFixed(0)).join(' ')}, parked ${inside.map((l) => l.parked.toFixed(0)).join(' ')}, stood ${seen.stood.toFixed(1)}, at the kerb ${seen.kerb.toFixed(1)} ${[...seen.wrong].join('; ')}`);
+      if (TELL) console.log(`=${nameOf(g)}: planned ${seen.visits.length}, in ${inside.length}, back ${done.length}, given up ${seen.given}, whole ${done.map((l) => (l.left - l.from).toFixed(0)).join(' ')}, parked ${inside.map((l) => l.parked.toFixed(0)).join(' ')}, stood ${seen.stood.toFixed(1)}, behind a queue ${seen.queued.toFixed(1)}, at the kerb ${seen.kerb.toFixed(1)} ${[...seen.wrong].join('; ')}`);
       expect([...seen.wrong], nameOf(g)).toEqual([]);
       expect(seen.given, nameOf(g)).toBe(0);
       expect(seen.kerb, nameOf(g)).toBeLessThan(6.5);
       expect(seen.stood, nameOf(g)).toBeLessThan(75);
+      // Four rounds of a light.
+      expect(seen.queued, nameOf(g)).toBeLessThan(110);
       for (const l of inside) expect(l.parked, nameOf(g)).toBeLessThan(170);
     }
     expect(came).toBeGreaterThan(9);
