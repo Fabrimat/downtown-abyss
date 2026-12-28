@@ -132,7 +132,7 @@ function lay(o: Obj, land: Terrain): Bed {
 const LEVEL: Terrain = new Level(0);
 
 /** What people drop. */
-const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase']);
+const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase', 'pizzaslice', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'ringdoughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink']);
 
 /** Is it a vehicle or an engine that is switched off, or stands there with nobody in it? Then its lamps are off. Who drives a scooter sits on it, not in it. */
 export const vacant = (o: Obj): boolean => (o.idle || (o.riders === 0 && o.state !== State.Driven)) && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));

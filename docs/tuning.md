@@ -124,6 +124,7 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 | How often people stop for something, and what they do when they see the hole | `idea()` and `gawk()` in `people.ts` |
 | How often somebody trips, and how long a fall takes | `chance(dt * 0.09)` in `step()` of `people.ts`; `TRIP`, `FALL`, `RISE` in `sim/folk.ts` |
 | Things that lie around at once, and which ones they are | `DROPPED` in `people.ts`, `DROPS` in `sim/folk.ts` |
+| Which place sells which food, when and in which weather, and how many have some | `MENUS`, `WHEN`, `BESIDE`, `ELSEWHERE`, `NEAR` in `sim/food.ts` |
 | Benches, tables, queues and groups of the plan | `plan/folk.ts` |
 | Steps, falls and gestures | `render/gait.ts` |
 | Clothes, colours and hair | `render/wardrobe.ts`, with the shapes in `render/tailor.ts` |
@@ -156,7 +157,7 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 
 `npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough. `TELL=1 npx vitest run tests/steering.test.ts --silent=false` prints how much each kind of vehicle slides, and in which situation.
 
-A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
+A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new food also needs its name in `SNACKS`, a line in `WHEN` and in at least one menu of `sim/food.ts`, a row in `archetypes.ts` for what lies on the ground, and a name in every language; its shape may not have more triangles than the largest other thing in a hand. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
 
 How often each gender expression, skin tone, hair style and covering is seen is set at the top of `wardrobe.ts` (`MANES`, `COVERS`) and in `dress()`. Everybody's traits have numbers of their own: a new trait gets a new one, and nothing about who somebody is may depend on the job or the place. `tests/variety.test.ts` counts the people of a few cities and fails if a job, an activity or a place leans one way; `tests/census.ts` does the counting. A new hair piece may not have more triangles than the largest one there is, because everybody pays for that. It also needs a line in `MANE` that says what is left of it below a hat (`PIECES.under`, at most `LEFT` triangles) and which kippah lies on it. Children wear caps, sun hats and woolly hats only (`YOUNG`); every other hat and all coverings are for adults.
 
