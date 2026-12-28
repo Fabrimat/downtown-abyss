@@ -409,6 +409,7 @@ export class Game {
       burning: (f) => this.hooks.burning(f),
       doused: (f, by) => this.hooks.doused(f, by),
     });
+    this.traffic.fires = this.services.fires;
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic, this.relaxed);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
