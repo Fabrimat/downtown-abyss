@@ -173,6 +173,7 @@ export class World {
   private readonly easing = new Map<Obj, number>();
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
+  private readonly kept = new Map<number, Tile>();
   readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
@@ -234,6 +235,11 @@ export class World {
   /** Everything that was taken from the city, the chunks visited longest ago first. */
   *missing(): Generator<Taken> {
     for (const [key, bits] of this.taken) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, bits];
+  }
+
+  /** Chunks that somebody has cut already and that are going to be loaded. */
+  keep(tiles: readonly Tile[]): void {
+    for (const t of tiles) this.kept.set(chunkKey(t.cx, t.cz), t);
   }
 
   /** Takes the same things out again. Only before the first chunk is loaded. */
@@ -441,8 +447,9 @@ export class World {
   }
 
   private load(cx: number, cz: number): void {
-    const data = this.cutter.cut(cx, cz);
     const key = chunkKey(cx, cz);
+    const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
+    this.kept.delete(key);
     const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
     this.chunks.set(key, chunk);
     this.stage.chunkAdded(chunk);
