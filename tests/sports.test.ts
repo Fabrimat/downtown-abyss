@@ -170,7 +170,8 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     const points = [0, 0];
     let [still, longest, high] = [0, 0, 0];
     let [pa, pb] = [0, 0];
-    v.wait(240, () => {
+    // In baseball only one side can score at a time, and it takes a while until they change places.
+    v.wait(sport === 'baseball' ? 480 : 240, () => {
       const [a, b] = v.local(match.ball!);
       expect(REACH[sport](a, b), `the ball at ${a.toFixed(1)},${b.toFixed(1)}`).toBe(true);
       expect(match.ball!.y).toBeGreaterThanOrEqual(0);
@@ -192,7 +193,7 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
       }
     });
     const goals = v.said.filter((s) => s.e === 'goal').length;
-    console.info(`${sport}: ${goals} times somebody scored in four minutes, now ${held.join(':')}, the ball up to ${high.toFixed(1)} m high and never still for longer than ${longest.toFixed(1)} s, everybody ran ${Math.min(...went).toFixed(0)} to ${Math.max(...went).toFixed(0)} m`);
+    console.info(`${sport}: ${goals} times somebody scored, now ${held.join(':')}, the ball up to ${high.toFixed(1)} m high and never still for longer than ${longest.toFixed(1)} s, everybody ran ${Math.min(...went).toFixed(0)} to ${Math.max(...went).toFixed(0)} m`);
     expect(v.news).toEqual([]);
     expect(goals).toBeGreaterThan(1);
     for (const t of [0, 1]) expect(points[t], `points of team ${t}`).toBeGreaterThan(0);
