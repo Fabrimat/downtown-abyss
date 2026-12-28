@@ -139,6 +139,7 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 | What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
 | How gently vehicles change lanes, how slanted they get, and how much they lean | `COMFORT`, `SLANT`, `LEAN`, `MOST` in `steering.ts` |
 | How far the front wheels turn, and how many moves somebody needs at most to turn round | `LOCK`, `MOVES` in `steering.ts` |
+| What pulls what, where the hook is, and how far a caravan folds towards its car at most | `PULLED` in `towing.ts`, `FOLD` in `steering.ts` |
 | Speed while turning round, distance to the hole there, and how far somebody backs up first | `SWING`, `RIM`, `BACK` in `traffic.ts` |
 | How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
 | How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
