@@ -91,7 +91,7 @@ describe('no area is ever empty', () => {
           look(Math.floor(x / CH), Math.floor(z / CH));
           // Hardly any city has more than two of these.
           if (b.dam) for (let d = 20; d < b.dam.deep; d += CH) for (const a of [-16, 16]) look(...(spotOf(b.dam, a, d).map((v) => Math.floor(v / CH)) as [number, number]));
-          if (b.pad) for (const at of [[-34, 20], [26, 20], [-34, 60], [26, 60]] as const) look(...(siteOf(b.pad, ...at).map((v) => Math.floor(v / CH)) as [number, number]));
+          if (b.pad) for (const u of [-34, 26]) for (const v of [20, 60]) look(...(siteOf(b.pad, u, v).map((v) => Math.floor(v / CH)) as [number, number]));
           for (const { line, ahead } of b.ring) {
             if (line.kind !== 'shore' || area !== 'beach') continue;
             for (let s = 30; s < line.length; s += 60) {
