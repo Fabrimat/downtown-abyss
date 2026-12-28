@@ -102,7 +102,7 @@ export function wayOut(gap: Spot): [a: number, b: number][] {
 }
 
 /** This share of the regions with room for one have one, and it is always in the same place. */
-const SHARE = 0.45;
+const SHARE = 0.04;
 
 const WISH: Wish = {
   half: HALF,
