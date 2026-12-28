@@ -12,7 +12,7 @@ const ALONE = 5;
 export function signature(m: Mesh): string {
   const { attributes } = m.geometry;
   const layout = Object.keys(attributes).sort().map((k) => `${k}${attributes[k]!.itemSize}${attributes[k]!.array.constructor.name}`);
-  return [m instanceof InstancedMesh ? (m.instanceColor ? 'tinted' : 'many') : 'one', m.receiveShadow, ...layout].join(' ');
+  return [m instanceof InstancedMesh ? (m.instanceColor ? 'tinted' : 'many') : 'one', m.receiveShadow, m.castShadow, ...layout].join(' ');
 }
 
 /** Draws only this mesh, at least one of it, even if it is out of sight. Afterwards everything is as it was. */
@@ -29,9 +29,7 @@ export function drawAlone(renderer: WebGLRenderer, scene: Scene, camera: Camera,
   if (m instanceof InstancedMesh) set(m, 'count', Math.max(1, m.count));
   if (geometry instanceof InstancedBufferGeometry) set(geometry, 'instanceCount', Math.max(1, geometry.instanceCount));
   if (geometry.drawRange.count === 0) set(geometry.drawRange, 'count', 3);
-  // The shadows are drawn with programs of their own, which are not new.
-  set(renderer.shadowMap, 'autoUpdate', false);
-  set(renderer.shadowMap, 'needsUpdate', false);
+  // Shadows are drawn as well: whatever is see-through in steps of samples gets shadow programs of its own.
   // The lights are a part of the programs.
   scene.traverse((o) => {
     if (o !== m && !(o instanceof Light)) return;
