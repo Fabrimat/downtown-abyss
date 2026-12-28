@@ -61,6 +61,8 @@ export class Obj {
   riders = 0;
   /** Still part of the traffic, but parked with its engine and its lamps off. */
   idle = false;
+  /** Stands there only for a moment: somebody comes back for it, so nobody may push it out of the way. */
+  awaited = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -217,7 +219,7 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
-    o.idle = false;
+    o.idle = o.awaited = false;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;

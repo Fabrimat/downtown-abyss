@@ -46,6 +46,7 @@ function wrong(game: Game, r: Round): string | null {
   if (!r.open && r.out > 25) return 'stands at the kerb for too long';
   if (on > 0) return 'somebody sits on it, and it stands there alone';
   if (ride.active || !ride.kept || !obj.idle) return 'its place is not kept, or its lamps are on';
+  if (!obj.awaited) return 'others may push it away, and somebody comes back for it';
   if (over(r) > 0.03) return `stands ${over(r).toFixed(2)} m on the pavement`;
   if (!who.active || who.n !== r.n || !who.sent) return null;
   const { x, z } = who.obj;
@@ -113,7 +114,9 @@ function loose(game: Game): string | null {
   const { rounds, hosts } = game.deliveries;
   const { cars, saddles } = game.traffic;
   for (const w of game.people.list) if (w.active && w.sent && !rounds.some((r) => r.who === w && r.n === w.n) && !hosts.some((h) => h.who === w)) return 'somebody waits for ever';
+  for (const o of game.world.strays) if (o.awaited && !rounds.some((r) => r.obj === o && r.away)) return 'it waits for nobody';
   for (const c of [...cars, ...game.cycles.list]) {
+    if (c.active && c.obj.awaited) return 'it drives, and is still waited for';
     if (c.kept && !rounds.some((r) => r.ride === c && r.away)) return 'a place is kept for nobody';
     if (c.kept && c.active) return 'it drives and stands there';
     if (c.active && c.obj.idle && !('visit' in c && c.visit)) return 'drives without lamps';
@@ -171,7 +174,7 @@ describe('when something happens', () => {
             expect(w.mode).toBe('flee');
             // Nobody comes back for it: its lamps stay off, and the traffic may push it aside.
             expect(r.obj.state).toBe(State.Still);
-            expect(r.obj.idle).toBe(false);
+            expect(r.obj.awaited).toBe(false);
             if (r.obj.riders === 0) expect(vacant(r.obj)).toBe(true);
             if (had && w.obj.held === 0) expect(world.strays.length + things).toBeGreaterThan(before);
           }

@@ -975,7 +975,7 @@ export class Traffic {
   clearAway(b: Box, yaw: number, side: number): boolean {
     for (let k = 0; k < this.littered; k++) {
       const t = this.things[k]!;
-      if (t.box !== b || !saddled(t.obj.arch.key) || t.obj.state !== State.Still || t.obj.idle) continue;
+      if (t.box !== b || !saddled(t.obj.arch.key) || t.obj.state !== State.Still || t.obj.awaited) continue;
       this.shove(t.obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
       return true;
     }
@@ -986,7 +986,7 @@ export class Traffic {
   lies(b: Box): boolean {
     for (let k = 0; k < this.littered; k++) {
       const t = this.things[k]!;
-      if (t.box === b) return saddled(t.obj.arch.key) && t.obj.state === State.Still && !t.obj.idle;
+      if (t.box === b) return saddled(t.obj.arch.key) && t.obj.state === State.Still && !t.obj.awaited;
     }
     return false;
   }
@@ -1552,7 +1552,7 @@ export class Traffic {
   private nudge(c: Car, dt: number, fx: number, fz: number, gap: number): boolean {
     const what = this.what?.obj;
     // Somebody comes back for what is only parked there.
-    if (!what || what.state !== State.Still || what.idle || gap > 1.5) {
+    if (!what || what.state !== State.Still || what.awaited || gap > 1.5) {
       // A siren backs up in front of it and comes again, and that is still the same thing.
       c.blocked = Math.max(0, c.blocked - (c.rushing ? dt / 4 : dt));
       return false;

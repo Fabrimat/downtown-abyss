@@ -575,6 +575,7 @@ export class Deliveries {
     if (r.yard ? !this.waits(r) : obj.state !== State.Still || obj.arch !== ride.obj.arch) {
       // Somebody has lost their vehicle, and walks home.
       ride.kept = false;
+      if (obj.arch === r.arch) obj.awaited = false;
       this.lose(r);
       if (here) this.people.dismiss(w);
       return false;
@@ -586,7 +587,7 @@ export class Deliveries {
       // Nobody comes back for it, so it is not driven any more.
       if (r.yard && 'visit' in ride && ride.visit) ride.visit.looks = Infinity;
       // Whoever has waited behind it for a while may push it out of the way, like anything else that lies there.
-      if (!r.yard) obj.idle = false;
+      obj.awaited = false;
       this.lose(r);
       return false;
     }
@@ -663,7 +664,7 @@ export class Deliveries {
     ride.v = 0;
     ride.stop = Infinity;
     ride.top = r.top;
-    obj.idle = true;
+    obj.idle = obj.awaited = true;
     this.world.abandon(obj);
   }
 
@@ -680,7 +681,7 @@ export class Deliveries {
     } else {
       this.world.detach(obj);
       obj.state = State.Driven;
-      obj.idle = false;
+      obj.idle = obj.awaited = false;
       ride.kept = false;
       ride.active = true;
       if (!r.open) obj.riders++;
