@@ -1,6 +1,7 @@
 /** Growth, hunger, chains, save data and quality. */
 import { describe, expect, test } from 'vitest';
 import { LOOKS } from '../src/looks';
+import { MODES } from '../src/modes';
 import { Governor, LEVELS } from '../src/render/quality';
 import { ZOOM } from '../src/sim/lens';
 import { MAX_RECORDS, WORLD, defaultSave, elsewhere, parseSave, recordRun, type RunSummary } from '../src/save';
@@ -134,6 +135,7 @@ const run = (score: number, extra: Partial<RunSummary> = {}): RunSummary => ({
   day: 1,
   meals: 0,
   counts: { street: 1, people: 0, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 },
+  mode: 'hungry',
   ...extra,
 });
 
@@ -144,18 +146,20 @@ describe('save data', () => {
     // Whoever comes back from a newer game keeps its number until the news has been shown.
     const back = parseSave(JSON.stringify({ taught: true, world: WORLD + 1, records: [{ score: 5, city: 'Gravelton', world: WORLD + 1 }] }));
     expect(elsewhere(back.world)).toBe(true);
-    expect(elsewhere(back.records[0]!.world)).toBe(true);
+    expect(elsewhere(back.modes.hungry.records[0]!.world)).toBe(true);
   });
 
   test('a run cut off by the browser survives, damaged ones do not', () => {
     const counts = { street: 3, people: 2, animals: 0, nature: 0, vehicles: 0, rail: 0, buildings: 0, civic: 0 };
     const s = defaultSave();
-    s.open = { id: 'k3x-1', score: 900, time: 60, radius: 2, city: 'Gravelton', world: WORLD, day: 1, meals: 1, downs: 2, corks: 1, counts, relaxed: true };
+    s.open = { id: 'k3x-1', score: 900, time: 60, radius: 2, city: 'Gravelton', world: WORLD, day: 1, meals: 1, downs: 2, corks: 1, counts, mode: 'sated' };
     const back = parseSave(JSON.stringify(s));
     expect(back.open).toEqual(s.open);
     recordRun(back, back.open!);
-    expect(back.relaxed).toHaveLength(1);
-    expect(back.records).toHaveLength(0);
+    expect(back.modes.sated.records).toHaveLength(1);
+    expect(back.modes.hungry.records).toHaveLength(0);
+    // One from before there were modes.
+    for (const [relaxed, mode] of [[true, 'sated'], [false, 'hungry'], [undefined, 'hungry']] as const) expect(parseSave(JSON.stringify({ open: { ...s.open, mode: undefined, relaxed } })).open!.mode).toBe(mode);
     for (const open of [null, 7, {}, { score: 'x' }, []]) expect(parseSave(JSON.stringify({ open })).open).toBeNull();
     expect(parseSave('{"open":{"score":5}}').open).toMatchObject({ score: 5, counts: { people: 0 } });
   });
@@ -171,7 +175,7 @@ describe('save data', () => {
   test('a save from before the collection keeps everything and starts with an empty one', () => {
     const s = defaultSave();
     recordRun(s, run(700, { radius: 9, downs: 2, corks: 1 }));
-    recordRun(s, run(300, { relaxed: true }));
+    recordRun(s, run(300, { mode: 'sated' }));
     s.look = 'cake';
     s.taught = true;
     s.totals.runs = 40;
@@ -209,8 +213,8 @@ describe('save data', () => {
     expect(s.settings.shake).toBe(false);
     expect(s.settings.quality).toBe('auto');
     expect(s.settings.city).toHaveLength(24);
-    expect(s.records.map((r) => r.score)).toEqual([90, 5]);
-    expect(s.records[0]!.time).toBe(0);
+    expect(s.modes.hungry.records.map((r) => r.score)).toEqual([90, 5]);
+    expect(s.modes.hungry.records[0]!.time).toBe(0);
     expect(s.totals.runs).toBe(3);
     expect(s.totals.swallowed.rail).toBe(4);
     expect(s.look, 'a locked look cannot be worn').toBe(LOOKS[0]!.id);
@@ -219,26 +223,51 @@ describe('save data', () => {
   test('keeps the best runs in order and reports the rank', () => {
     const s = defaultSave();
     for (const n of [10, 50, 30, 20, 40]) recordRun(s, run(n));
-    expect(s.records.map((r) => r.score)).toEqual([50, 40, 30, 20, 10]);
+    expect(s.modes.hungry.records.map((r) => r.score)).toEqual([50, 40, 30, 20, 10]);
     expect(recordRun(s, run(45)).rank).toBe(2);
     expect(recordRun(s, run(1)).rank).toBe(0);
     expect(recordRun(s, run(0)).rank).toBe(0);
-    expect(s.records).toHaveLength(MAX_RECORDS);
+    expect(s.modes.hungry.records).toHaveLength(MAX_RECORDS);
     expect(s.totals.runs).toBe(8);
     expect(s.totals.swallowed.street).toBe(8);
   });
 
-  test('relaxed runs have their own list and do not unlock size or days', () => {
+  test('every mode has results of its own, and size or days unlock nothing without hunger', () => {
     const s = defaultSave();
     recordRun(s, run(100));
-    expect(recordRun(s, run(900, { relaxed: true, radius: 20, day: 9, meals: 12 }))).toEqual({ rank: 1, unlocked: ['cake'] });
-    expect(s.records.map((r) => r.score)).toEqual([100]);
-    expect(s.relaxed.map((r) => r.score)).toEqual([900]);
-    expect(s.totals.bestRadius).toBe(3);
-    expect(s.totals.bestDay).toBe(1);
-    s.settings.hunger = false;
+    expect(recordRun(s, run(900, { mode: 'sated', radius: 20, day: 9, meals: 12 }))).toEqual({ rank: 1, unlocked: ['cake'] });
+    const [hungry, sated] = MODES;
+    expect(hungry!.records(s).map((r) => r.score)).toEqual([100]);
+    expect(sated!.records(s).map((r) => r.score)).toEqual([900]);
+    expect(hungry!.totals(s)).toMatchObject({ runs: 1, meals: 0, bestRadius: 3, bestDay: 1 });
+    expect(sated!.totals(s)).toMatchObject({ runs: 1, meals: 12, bestRadius: 20, bestDay: 9 });
+    expect(s.totals).toMatchObject({ runs: 2, meals: 12, bestRadius: 3, bestDay: 1 });
+    s.settings.mode = 'sated';
     expect(parseSave(JSON.stringify(s))).toEqual(s);
-    // Saves from before there was a choice.
+  });
+
+  test('a save from before there were modes loses nothing', () => {
+    const totals = { runs: 7, time: 900, meals: 5, bestRadius: 6.5, bestDay: 2, downs: 1, corks: 0, swallowed: { people: 40 } };
+    const old = parseSave(JSON.stringify({ settings: { hunger: false }, records: [{ score: 5 }, { score: 9 }], relaxed: [{ score: 800, radius: 12 }], totals }));
+    expect(old.settings.mode).toBe('sated');
+    expect(old.modes.hungry.records.map((r) => r.score)).toEqual([9, 5]);
+    expect(old.modes.sated.records.map((r) => r.score)).toEqual([800]);
+    // The sums were never kept apart: each mode has what the lists prove, see sums.test.ts.
+    expect(old.modes.hungry.totals).toMatchObject({ runs: 2, meals: 0, bestRadius: 6.5, bestDay: 2 });
+    expect(old.totals).toMatchObject({ ...totals, swallowed: { people: 40, rail: 0 } });
+    expect(old.modes.sated.totals).toMatchObject({ runs: 5, meals: 0, bestRadius: 12 });
+    expect(old.feats.n).toMatchObject({ score: 800, radius: 12 });
+    // Once is enough.
+    expect(parseSave(JSON.stringify(old))).toEqual(old);
+    for (const settings of [{}, { hunger: true }, { hunger: 'no' }, { mode: 'upside down' }]) expect(parseSave(JSON.stringify({ settings })).settings.mode).toBe('hungry');
+    expect(parseSave('{"settings":{"mode":"hungry","hunger":false}}').settings.mode).toBe('hungry');
+    expect(parseSave('{"modes":{"sated":7,"upside down":{"records":[{"score":5}]}}}')).toEqual(defaultSave());
+    // A run left in a mode of a later version is not counted for another one.
+    expect(parseSave('{"open":{"score":5,"mode":"sated"}}').open?.mode).toBe('sated');
+    expect(parseSave('{"open":{"score":5,"mode":"upside down"}}').open).toBeNull();
+  });
+
+  test('settings from before there was a choice', () => {
     // The volume of the city used to be part of the other sounds.
     expect(parseSave('{"settings":{"sound":0.3,"music":0.1}}').settings).toMatchObject({ sound: 0.3, music: 0.1, ambience: 0.6 });
     expect(parseSave('{"settings":{"sound":0.3}}').settings.distance).toBe(ZOOM.usual);
@@ -247,15 +276,15 @@ describe('save data', () => {
     expect(parseSave('{"settings":{"distance":0.1}}').settings.distance).toBe(ZOOM.min);
     expect(parseSave('{"settings":{"sound":0,"music":0.4}}').settings).toMatchObject({ sound: 0, music: 0.4, ambience: 0 });
     expect(parseSave('{"settings":{"sound":0,"ambience":0.9}}').settings).toMatchObject({ sound: 0, ambience: 0.9 });
-    expect(parseSave('{"settings":{"sound":0.5},"records":[{"score":5}]}')).toMatchObject({ settings: { hunger: true }, relaxed: [], records: [{ score: 5 }] });
+    expect(parseSave('{"settings":{"sound":0.5},"records":[{"score":5}]}')).toMatchObject({ settings: { mode: 'hungry' }, modes: { hungry: { records: [{ score: 5 }] }, sated: { records: [] } } });
   });
 
   test('records from before the new map are kept, and the player is told once', () => {
     const old = parseSave('{"taught":true,"totals":{"runs":3},"records":[{"score":5,"city":"Gravelton"}]}');
     expect(old.world).toBeLessThan(WORLD);
-    expect(old.records).toEqual([{ score: 5, time: 0, radius: 0, city: 'Gravelton', world: 1 }]);
+    expect(old.modes.hungry.records).toEqual([{ score: 5, time: 0, radius: 0, city: 'Gravelton', world: 1 }]);
     recordRun(old, run(9, { city: 'Gravelton' }));
-    expect(old.records.map((r) => r.world)).toEqual([WORLD, 1]);
+    expect(old.modes.hungry.records.map((r) => r.world)).toEqual([WORLD, 1]);
     old.world = WORLD;
     expect(parseSave(JSON.stringify(old)).world).toBe(WORLD);
     // Nothing has changed for somebody who is new here.

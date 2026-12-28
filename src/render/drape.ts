@@ -55,6 +55,7 @@ class Drape {
   private work = new Float64Array(96);
   private spare = new Float64Array(96);
   private readonly half = new Float64Array(96);
+  private readonly whole = new Float64Array(96);
 
   build(data: Tile, land: Terrain, cx: number, cz: number): void {
     this.verts = this.count = 0;
@@ -172,13 +173,34 @@ class Drape {
         // Both sides of the diagonal from the north west to the south east.
         this.half.set(this.work);
         const east = this.cut(m, 1, -1, north - west);
-        if (east > 2) this.emit(this.work, east, i, j, true);
+        if (east > 2) this.fold(east, i, j, true);
         this.work.set(this.half);
         const south = this.cut(m, -1, 1, west - north);
-        if (south > 2) this.emit(this.work, south, i, j, false);
+        if (south > 2) this.fold(south, i, j, false);
       }
     }
     this.work.set(whole);
+  }
+
+  /**
+   * Adds the polygon in `work`. What stays dry has a crease where the land goes down below level 0. A single
+   * flat piece across it would lie askew, lower than layers that it should cover.
+   */
+  private fold(n: number, i: number, j: number, east: boolean): void {
+    const at = j * ROW + i;
+    const a = this.y[at]!;
+    const d = this.y[at + ROW + 1]!;
+    const beside = this.y[east ? at + 1 : at + ROW]!;
+    if (!this.dry || Math.min(a, beside, d) >= 0 || Math.max(a, beside, d) <= 0) return this.emit(this.work, n, i, j, east);
+    const sx = (east ? beside - a : d - beside) / NODE;
+    const sz = (east ? d - beside : beside - a) / NODE;
+    const c = a - (sx * i + sz * j) * NODE;
+    this.whole.set(this.work);
+    const dry = this.cut(n, sx, sz, c);
+    if (dry > 2) this.emit(this.work, dry, i, j, east);
+    this.work.set(this.whole);
+    const wet = this.cut(n, -sx, -sz, -c);
+    if (wet > 2) this.emit(this.work, wet, i, j, east);
   }
 
   /** Keeps the part of the polygon in `work` where a * x + b * z + c >= 0. */

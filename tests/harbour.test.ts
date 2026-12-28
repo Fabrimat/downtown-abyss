@@ -150,7 +150,7 @@ describe('the ferry', () => {
   const open = (seed: number, out: number, r = 4): Game => {
     const world = new World(seed);
     const { berth } = world.cutter.ports.get(quayOf(world));
-    const game = new Game({ seed, x: berth.x + berth.dx * out + berth.dz * 25, z: berth.z + berth.dz * out - berth.dx * 25, mass: massFor(r), relaxed: true, hooks: NO_HOOKS });
+    const game = new Game({ seed, x: berth.x + berth.dx * out + berth.dz * 25, z: berth.z + berth.dz * out - berth.dx * 25, mass: massFor(r), mode: 'sated', hooks: NO_HOOKS });
     game.lens.follow(game.hole, 0, 390 / 844);
     game.range = game.lens.range;
     game.prepare();
