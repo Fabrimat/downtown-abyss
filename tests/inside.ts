@@ -201,6 +201,8 @@ export function meant(a: Being, b: Being): boolean {
   if (q === 'person' && (((SEATS.has(k) || k === 'beertable') && (b.act ?? b.folk?.act) === Act.Sit) || k === 'busstop')) return true;
   // Stairs stand on their platform, a gantry reaches over the ship it unloads, and the parts of a railing meet.
   if (both((x) => x === 'platform', (x) => x === 'stairs') || both((x) => x === 'gantry', (x) => x === 'freighter') || (k === 'railing' && l === 'railing')) return true;
+  // Wires hang from their masts, and run together where two lines meet.
+  if (both((x) => x === 'tramwire', (x) => x === 'tramwire' || x === 'trammast')) return true;
   // What the water carries: berths, posts and birds.
   if (p === 'boat' && q === 'boat') return true;
   return false;

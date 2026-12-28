@@ -26,6 +26,8 @@ Everything about the world is a pure function of the seed and a place. It is mad
 5. `land.ts` shapes the ground after the plan: beds for water, level ground for roads and rails near it, hills and terraced mountains.
 6. `ground.ts` draws streets, banks and squares as flat convex pieces, `fill.ts` decides what stands in a block and along a line, `farm.ts` does the same for open land (crops in rows, orchards, pastures, farmyards and a camp now and then), and `chunk.ts` cuts all that into squares of 56 m.
 
+What a wide road is used for is its *profile* (`profile.ts`): lanes for cars, a bus lane, a cycle path, tracks for trams. `macro.ts` chooses one for a whole link, so both fields beside it agree and the width only changes at a place. `half` is always the distance from the middle to the kerb. Whoever paints, builds or drives asks the profile where a lane is. `tracks.ts` works out where trams go: a curve between any two roads with tracks at a junction, and a switch and buffers where only one road has them. `tramway.ts` hangs the wire over exactly those tracks.
+
 `plan.ts` keeps the faces in memory. It builds them ahead in small steps, a few milliseconds per frame, and forgets those far away. They come back the same. Only `+ - * /` and square roots are used for the plan, because those give the same result on every device.
 
 A finished face is looked over by `check.ts`: slivers, stumps of roads, corners too sharp to drive, lines that cross, water that touches anything but a shore. About one face in a thousand fails and is drawn again, each time with calmer lines. The check only looks at the face itself, so the result never depends on where somebody came from.
@@ -103,7 +105,7 @@ Cars turn in at the yards of the plan (`visits.ts`). On a road with a way in som
 
 - **One phase after the other**: `come` along the road, `in`, `stay`, `go`. From `in` to `go` the car is on no road (`Car.inside`, `NOWHERE`), and everybody else sees it by its box.
 - **Only from its own side of the road**, and back into the same lane, so nobody crosses those who come the other way.
-- **Nobody waits long on the road.** With people in front of the way in it stops for a few seconds and then drives on. On the way out it waits behind the pavement for a gap, and after a while somebody on the road lets it in (`lets`).
+- **Nobody waits long on the road.** With people in front of the way in it stops for a few seconds and then drives on. On the way out it waits behind the pavement for a gap, and after a while somebody on the road lets it in (`lets`). Behind a queue that stands or creeps nobody stops across a way out where somebody waits, because there is nothing to win by it. Cyclists who come past go first. One who stands beside the way out, at a red light, is only in the way when the car would touch them.
 - **A place belongs to a visit**, from the choice until the car is back on the road, eaten, pushed away or out of sight. In each yard one car moves at a time.
 - **Nobody is in a car that stands in a space.** `riders` is 0 from the moment it stops there until it leaves (`settle`, `board`), so it counts as empty when it is eaten. `Obj.idle` says that the engine is off.
 - **At a pump** the driver gets out (`People.attend`) and stands beside the car until it is full, and passengers stay in it. As long as they stand there they do not vanish without the car. If they run away the car stays there as a thing like any other.
@@ -169,6 +171,10 @@ A train follows a path of lines, and every vehicle is a distance along it. At a 
 `MAKES` in `trains.ts` lists the kinds of trains with their vehicles, speed and stops. Passengers of a large station come and go by the stairs on the platform, or through the hall at the end of the tracks.
 
 Freight trains are longer, slower and never call at stations. Each crate or container is an object of its own that rides on a wagon until something knocks it off. A train that loses a wagon in the middle is cut in two, and the line stays closed while wreckage lies on it.
+
+Trams (`trams.ts`) follow a path of pieces, along a street and through a junction in turn. They wait for the same lights as everybody else. With a green one, and with room for the whole tram behind the junction, a tram lays claim to the ground it will cover there (`Trams.ways`). `mayEnter` in `traffic.ts` lets nobody else drive onto it, and the tram gives every part back as soon as its last vehicle has passed. It never claims anything while it waits, so nobody waits for a tram that waits itself. Where the tracks end, one tram at a time has the switch and the buffers, and drives back from its other end. At a stop, cars and bicycles on that side wait behind it, because people cross their lane to the doors.
+
+`wires.ts` says which parts of the overhead wire hang, and `plan/tramway.ts` where each part begins and ends along the track. A wire falls with its pole and stays down. Trams choose another way if there is one; if not, they stop before the dead part, clear of the junction, and let everybody out. One that was below it rolls on until it is out of the junction.
 
 ### Life on the water
 
@@ -246,11 +252,11 @@ High and Ultra can be drawn with a better light. It is a switch in the settings 
 - `shower.ts` lets it rain now and then, only in the rich light. When it rains follows from the seed and the second of the run (`showerAt`), so a run that is taken up again finds the same weather. The simulation knows nothing of it. In the cold it stays dry, because then there is snow. All drops are one draw call. With reduced motion there are fewer of them, they fall slowly, and leave no rings.
 - `hours.ts` says how golden the light is at a time of day. At dawn and dusk the sun gets warmer, shadows get bluer, and bright things glow a little more. These are only numbers for shaders that run anyway.
 - Behind the title, Ultra blurs what is much nearer or further away than the hole (`uBlur` in `lustre.ts`). In a run everything is sharp, because everything matters there.
-- `extras.ts` holds all of this that costs time: how much a level gets (`SPLENDOUR`), and what can be left out by itself (`Extras`), with a limit for pictures per second (`Pace`). The limit counts for the plain light as well. Whoever judges how fast a device is gets `Pace.strain` instead of the time between two pictures, or a device that waits on purpose would be taken for a slow one.
+- `extras.ts` holds all of this that costs time: how much a level gets (`SPLENDOUR`), and what can be left out by itself (`Extras`), with a limit for pictures per second (`Pace`). The settings have a page for them, `ui/effects.ts`. The limit counts for the plain light as well. Whoever judges how fast a device is gets `Pace.strain` instead of the time between two pictures, or a device that waits on purpose would be taken for a slow one.
 
 It must never leave a broken picture behind:
 
-- All its programs are made and checked while the plain light goes on (`set` and `ready`). Only when every one is good, the materials change over, from one picture to the next.
+- All its programs are made and checked while the plain light goes on (`set` and `ready`), those of up to three materials at a time where the browser can do that in the background (`abreast`). The report about frame times says how many seconds it took. Only when every one is good, the materials change over, from one picture to the next.
 - A program that fails later, or a first picture of one flat colour, switches it off, and the plain picture is drawn in the same frame. `View.glow` says how it is doing, and the settings show it.
 - Before it is tried, a note is left in the memory of `picture.ts`, and taken back after three seconds of pictures. A page that finds such a note begins without it. So does one whose graphics card has stopped.
 

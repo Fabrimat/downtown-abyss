@@ -29,6 +29,16 @@ The look is the paperwork of the Department of Subsidence: a receipt for the gau
 
 The text has 32 characters at most and the note 45, in every language, or the slip gets too high for a small phone.
 
+What is explained, and when, is in three files:
+
+- `src/guide.ts` has the steps in `STEPS`: the reason to show each one, and how it is done. It knows nothing about the page or the city.
+- `src/coach.ts` watches a run for it, and knows where the thing is that a step is about.
+- `src/ui/steps.ts` has the words and the picture, for a finger, a mouse or the keyboard.
+
+A step goes away when the player has done it, and somebody who does it already never sees it. Steps with `core` belong to the first run, the others wait until there is a reason, also in later runs. An `urgent` one takes the place of what can wait, and then the news about the same thing stays silent. No time passes for a step while something else is in its place.
+
+A new feature that needs explaining gets a row in `STEPS`, two texts in every language (`lesson.<id>` and `lesson.<id>_note`), and a line in `where()` of the coach if it is in the city.
+
 ## Rules
 
 - **Colour.** Text is ink on paper, or chalk on ink. Text has a contrast of at least 4.5 to 1, edges and signs of 3 to 1. `tests/interface.test.ts` measures it. Orange belongs to the Department and means danger.
@@ -40,6 +50,8 @@ The text has 32 characters at most and the note 45, in every language, or the sl
 - **Targets.** At least 44 by 44 pixels, whatever the text size is.
 - **Words.** One idea to a line. Details come with a tap. All words are in `src/lang`, see [languages.md](languages.md).
 - **Movement** answers a finger or shows what has changed. It takes its times from the tokens, which are nearly nothing with reduced motion.
+- **Slips leave.** No slip in the left column vanishes at once or jumps. Whoever takes a slip away does it inside `passing.change()` and calls `passing.leave()` right before (`passing.ts`): a copy that nobody can touch or hear fades out to the side, and the others move up. With reduced motion it only fades.
+- **What counts stands still.** A box whose text changes while it is shown has its size from the start: digits of equal width, and `reserve()` in `parts.ts` holds the room for the longest text it can get, in the language that is on. `e2e/steady.spec.ts` measures the operation from its first to its last word.
 - **Keyboard.** The focus is always visible, in two colours, so that one of them stands out on any ground. Arrow keys move inside a choice and between tabs.
 - **Screen readers.** A part brings its own name, role and state. What only decorates is hidden from them.
 - **The hole keeps the middle.** Nothing that stays may cover it or the food around it, on any shape of screen.

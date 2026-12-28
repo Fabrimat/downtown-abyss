@@ -1,6 +1,6 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
-import { BIRDS, type Archetype } from './archetypes';
+import { ARCH, BIRDS, type Archetype } from './archetypes';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
 import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
@@ -19,6 +19,7 @@ import { Solids } from './solids';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
 import type { Front } from './trades';
+import { Wires } from './wires';
 
 export const enum State {
   /** Standing in the city. */
@@ -169,6 +170,7 @@ export class World {
   private readonly easing = new Map<Obj, number>();
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
+  readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
   private readonly lamps = new Map<number, { chunk: Chunk; item: number }>();
@@ -252,6 +254,23 @@ export class World {
     this.pool.push(o);
   }
 
+  /** Puts something else in the place of what stands there, as the same thing to the chunk. */
+  swap(chunk: Chunk, i: number, it: Item): void {
+    const o = chunk.objs[i];
+    if (!o) return;
+    this.solids.remove(o);
+    o.chunk = null;
+    o.index = -1;
+    o.state = State.Gone;
+    this.stage.removed(o);
+    this.pool.push(o);
+    const q = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, State.Still);
+    q.chunk = chunk;
+    q.index = i;
+    chunk.objs[i] = q;
+    this.solids.add(q);
+  }
+
   /** Takes an object out of its chunk. The chunk remembers that it is gone. */
   detach(o: Obj): void {
     if (o.base) o.base = o.base.top = null;
@@ -277,6 +296,8 @@ export class World {
       o.chunk = null;
       o.index = -1;
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
+      if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
+      else if (o.arch === ARCH.tramwire) this.wires.version++;
       return;
     }
     const s = this.strays.indexOf(o);
@@ -432,7 +453,7 @@ export class World {
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
       const o = s.side * (s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);
-      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+      chunk.halts.push(new Halt(chunk, s.tram ? 'tram' : 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
     }
     for (const s of data.platforms) {
       if (!chunk.objs[s.item]) continue;
@@ -465,7 +486,8 @@ export class World {
         chunk.objs.push(null);
         continue;
       }
-      const o = this.spawn(it.arch, it.x, it.z, it.yaw, it.sx, it.sy, it.sz, it.tint, base ? State.Aloft : State.Still, it.fronts);
+      const sag = it.hung ? this.wires.sag(it) : null;
+      const o = this.spawn(sag?.arch ?? it.arch, it.x, it.z, it.yaw + (sag?.turn ?? 0), it.sx, it.sy, it.sz, it.tint, base ? State.Aloft : State.Still, it.fronts);
       o.base = base;
       if (base) base.top = o;
       o.riders = it.riders ?? 0;

@@ -16,6 +16,7 @@ import type { People } from './people';
 import { ROADS, type Line } from './plan/net';
 import { away } from './plan/shape';
 import { ride, type Junction } from './plan/streets';
+import { railed } from './plan/tracks';
 import { WATER } from './terrain';
 import type { Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
@@ -184,13 +185,13 @@ export class Quiet {
     this.hooks.quiet('shut', node.x, node.z);
   }
 
-  /** A crossing of ordinary streets, without stops or bus lines, and with open streets left around the hole. */
+  /** A crossing of ordinary streets, without trams, stops or bus lines, and with open streets left around the hole. */
   private fits(j: Junction, h: Target): boolean {
     const { world } = this;
     const n = j.arms.length;
     if (j.rail || n < 3 || n > GATES) return false;
     for (const { line } of j.arms) {
-      if (!ROADS[line.kind] || line.kind === 'lane' || line.climb || line.a === line.b || line.length < SHORT || line.length > LONG) return false;
+      if (!ROADS[line.kind] || line.kind === 'lane' || line.climb || railed(line) || line.a === line.b || line.length < SHORT || line.length > LONG) return false;
       if (away(line.pts, h.x, h.z) < line.half + h.r + 2 || world.cutter.buses(line).length > 0) return false;
       const end = world.cutter.junction(line.a === j.node ? line.b : line.a);
       // Somewhere to go for those who leave: at least two other streets begin where this one ends.

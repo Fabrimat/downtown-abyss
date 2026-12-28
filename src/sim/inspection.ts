@@ -16,6 +16,7 @@ import { ARCH } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import { ROADS, type Line } from './plan/net';
 import { ride } from './plan/streets';
+import { railed } from './plan/tracks';
 import { CH, WATER } from './terrain';
 import type { CallUp, Car, Duty, Traffic, TrafficEnv } from './traffic';
 import { State, chunkKey, type Obj, type World } from './world';
@@ -278,7 +279,8 @@ export class Inspection {
     let at = 0;
     let best = Infinity;
     for (const l of world.cutter.lines(px, pz)) {
-      if (!ROADS[l.kind] || l.climb || this.blocks.some((k) => k.phase !== 'none' && k.line === l)) continue;
+      // Trams have no other way.
+      if (!ROADS[l.kind] || l.climb || railed(l) || this.blocks.some((k) => k.phase !== 'none' && k.line === l)) continue;
       const lo = this.traffic.clear(l, 1, false) + CORNER;
       const hi = l.length - this.traffic.clear(l, 1, true) - CORNER;
       for (let s = lo; s < hi; s += 3) {

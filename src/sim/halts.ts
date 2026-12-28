@@ -1,5 +1,5 @@
 /**
- * Places where people wait for a ride: bus stops and station platforms.
+ * Places where people wait for a ride: bus and tram stops, and station platforms.
  *
  * A halt never holds references to walkers. Each walker owns one bit of `mask`, and a
  * vehicle has to renew `openAt` in every step to keep its doors open. So whatever the hole
@@ -28,7 +28,7 @@ export class Halt {
 
   constructor(
     readonly chunk: Chunk,
-    readonly kind: 'bus' | 'rail',
+    readonly kind: 'bus' | 'tram' | 'rail',
     /** Shelter or platform, as an index into the objects of the chunk. */
     readonly item: number,
     /** 1 on the right hand side of its line, -1 on the left. So this is also the direction of travel. */

@@ -498,6 +498,11 @@ export class View {
     return this.lustre?.on ?? false;
   }
 
+  /** Seconds that the rich light took to come, or 0 without it. */
+  get waited(): number {
+    return this.lustre?.on ? this.lustre.took : 0;
+  }
+
   /** Pixels of the city as it is really drawn. The rich light may make them fewer than the screen has. */
   get drawn(): { width: number; height: number } {
     const { width, height } = this.renderer.domElement;
@@ -809,6 +814,12 @@ export class View {
     out.x = (this.v.x * 0.5 + 0.5) * this.width;
     out.y = (-this.v.y * 0.5 + 0.5) * this.height;
     return this.v.z < 1;
+  }
+
+  /** Height of the edge of the hole above the surface: water sinks towards it, as `sink` in materials.ts has it. */
+  edge({ x, z, r }: { x: number; z: number; r: number }): number {
+    const deep = this.ground(x, z) - this.stage.land.ground(x, z);
+    return deep > 0 ? -Math.min(0.5 * r, 0.7 * deep) : 0;
   }
 
   private readonly v = new Vector3();

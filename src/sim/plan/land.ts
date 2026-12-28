@@ -6,6 +6,7 @@
 import { clamp, smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { CH, STEEPEST, Terrain, WATER } from '../terrain';
+import { TERMINAL, type Quay } from './macro';
 import { ROADS, type Line } from './net';
 import type { Plan } from './plan';
 import { along, inside, slice, type Pts } from './shape';
@@ -48,6 +49,8 @@ interface Around {
   rivers: number[];
   shores: number[];
   quays: number[];
+  /** Those of the quays where the largest ships lie. */
+  wharves: number[];
   /** Outlines of lakes and seas, and those of the lakes alone. */
   wet: Pts[];
   lakes: Pts[];
@@ -57,6 +60,12 @@ interface Around {
 /** Is this a place where ships land? */
 export function docks(area: string): boolean {
   return area === 'harbour' || area === 'industrial' || area === 'downtown';
+}
+
+/** Does this place lie on the edge of the quay of a container terminal? */
+function berthed(q: Quay, x: number, z: number): boolean {
+  const a = ((x - q.x) * q.ux + (z - q.z) * q.uz) * q.large;
+  return a > 0 && a < TERMINAL.quay && Math.abs((x - q.x) * q.vx + (z - q.z) * q.vz) < 1;
 }
 
 function gap(ax: number, az: number, bx: number, bz: number, x: number, z: number): number {
@@ -134,7 +143,7 @@ export class Land extends Terrain {
 
   private gather(x: number, z: number): Around {
     const { plan } = this;
-    const out: Around = { rivers: [], shores: [], quays: [], wet: [], lakes: [], decks: [] };
+    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [] };
     const x0 = x - VALLEY;
     const z0 = z - VALLEY;
     const x1 = x + CH + VALLEY;
@@ -159,7 +168,12 @@ export class Land extends Terrain {
           cut(l, out.rivers);
         } else if (l.kind === 'shore') {
           const land = plan.areaOf(l.right) === 'water' ? l.left : l.right;
-          cut(l, docks(plan.areaOf(land)) ? out.quays : out.shores);
+          const quay = docks(plan.areaOf(land));
+          cut(l, quay ? out.quays : out.shores);
+          if (!quay) continue;
+          const [mx, mz] = along(l.pts, l.length / 2);
+          const q = plan.macro.quay(mx, mz);
+          if (q && berthed(q, mx, mz)) cut(l, out.wharves);
         }
       }
       const { lake } = plan.macro.flow(f.i, f.j);
@@ -264,7 +278,9 @@ export class Land extends Terrain {
     const quay = closest(a.quays, x, z);
     const d = Math.min(river, shore, quay);
     if (a.wet.length > 0 && a.wet.some((w) => inside(w, x, z))) {
-      return Math.max(DEEPEST, WATER - 0.3 * shore, WATER - 0.6 - 1.2 * quay);
+      // Large ships need deep water right beside the quay of a terminal.
+      const steep = a.wharves.length > 0 && closest(a.wharves, x, z) <= quay ? 6 : 1.2;
+      return Math.max(DEEPEST, WATER - 0.3 * shore, WATER - 0.6 - steep * quay);
     }
     let y = 0;
     if (d > BANK) {
