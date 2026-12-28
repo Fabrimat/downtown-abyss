@@ -30,16 +30,16 @@ describe('vehicles move sideways only by steering', () => {
     const out = slides();
     const hits = tally();
     // Turning round is rare elsewhere, so this run sees more cities.
-    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 14, 77, 22, 23, 24, 25, 26, 27, 28]) : SEEDS;
+    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 13, 14, 18, 20, 77, 22, 23, 24, 25, 26, 27, 28]) : SEEDS;
     for (const seed of seeds) play(run, seed, SECONDS, DT, (game) => [new Slips(game, out), ...(TELL ? [new Watch(game, hits)] : [])]);
     if (TELL) console.log(`${table(run, out)}\n${report(run, hits)}`);
     expect(out.kinds.size).toBeGreaterThan(4);
     expect(out.jumps).toEqual([]);
     // Nobody stands across the road for long.
     expect(out.slowest, table(run, out)).toBeLessThan(45);
-    // Vans come as three kinds, and each of them alone is rare.
+    // There are only a few of the long ones, so they count together.
     if (run === 'blocks') {
-      for (const kinds of [['car'], ['sedan'], ['taxi'], ['van', 'postvan', 'icevan']]) {
+      for (const kinds of [['car'], ['sedan'], ['taxi'], ['van', 'postvan', 'icevan', 'foodtruck', 'truck', 'bus']]) {
         const turned = kinds.reduce((n, key) => n + (out.turns.get(key) ?? 0), 0);
         expect(turned, `${kinds.join(', ')}\n${table(run, out)}`).toBeGreaterThan(1);
       }

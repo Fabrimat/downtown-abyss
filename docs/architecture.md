@@ -169,6 +169,10 @@ A train follows a path of lines, and every vehicle is a distance along it. At a 
 
 Freight trains are longer, slower and never call at stations. Each crate or container is an object of its own that rides on a wagon until something knocks it off. A train that loses a wagon in the middle is cut in two, and the line stays closed while wreckage lies on it.
 
+Trams (`trams.ts`) follow a path of pieces, along a street and through a junction in turn. They wait for the same lights as everybody else. With a green one, and with room for the whole tram behind the junction, a tram lays claim to the ground it will cover there (`Trams.ways`). `mayEnter` in `traffic.ts` lets nobody else drive onto it, and the tram gives every part back as soon as its last vehicle has passed. It never claims anything while it waits, so nobody waits for a tram that waits itself. Where the tracks end, one tram at a time has the switch and the buffers, and drives back from its other end. At a stop, cars and bicycles on that side wait behind it, because people cross their lane to the doors.
+
+`wires.ts` says which parts of the overhead wire hang, and `plan/tramway.ts` where each part begins and ends along the track. A wire falls with its pole and stays down. Trams choose another way if there is one; if not, they stop before the dead part, clear of the junction, and let everybody out. One that was below it rolls on until it is out of the junction.
+
 ### Life on the water
 
 What stays in its place on the water belongs to the plan (`plan/afloat.ts`): jetties, buoys, anglers, water plants and birds, in small cells so that there is something to see everywhere.
