@@ -229,21 +229,18 @@ class Lanes {
   drive(...keys: ('tractor' | 'harvester')[]): void {
     this.runs.sort((a, b) => b.n - a.n || a.row - b.row);
     const { l } = this;
-    const left = [...keys];
-    while (left.length > 0) {
-      const key = left[0]!;
-      const r = this.runs.shift();
-      if (!r) return;
+    const over = Math.ceil(BOW / this.gap) * this.gap;
+    for (const key of keys) for (let n = 0; n < this.runs.length; n++) {
+      const r = this.runs[n]!;
       const x = (r.x + r.ex) / 2;
       const z = (r.z + r.ez) / 2;
       const yaw = Math.atan2(r.ex - r.x, r.ez - r.z);
       const most = Math.hypot(r.ex - r.x, r.ez - r.z) / 2;
-      const over = Math.ceil(BOW / this.gap) * this.gap;
       const [one, other] = [this.longest(key, x, z, yaw, most, over), this.longest(key, x, z, yaw, most, -over)];
       const way = one.half >= other.half ? one : other;
-      // No room to turn here: perhaps on the next row.
+      // No room to turn here: perhaps on the next row. The next machine may be shorter, so it looks at this one again.
       if (way.half < WORTH) continue;
-      left.shift();
+      this.runs.splice(n, 1);
       this.clear(key, x, z, yaw, way);
       const { rng } = l;
       l.put(key, x, z, yaw, rng.pick(MACHINES), 1, 1, 1, false);
@@ -255,6 +252,7 @@ class Lanes {
       const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
       const wide = Math.abs(way.over) / 2 + ARCH[key].w / 2 + SPARE;
       l.hold(x + (fz * way.over) / 2, z - (fx * way.over) / 2, fz, -fx, wide, way.half + Math.abs(way.over) / 2 + ARCH[key].d / 2 + SPARE);
+      break;
     }
   }
 

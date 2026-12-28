@@ -169,7 +169,7 @@ export class Slips {
       }
       if (ahead / dt < -SLIP && !reverse) r.back += dt;
       r.standing = Math.max(r.standing, now.still);
-      if (axle > 0 && speed > 0.3 && Math.abs(front) > Math.abs(ahead) * 1.19) r.wrung += dt;
+      if (axle !== 0 && speed > 0.3 && Math.abs(front) > Math.abs(ahead) * 1.19) r.wrung += dt;
     }
   }
 }

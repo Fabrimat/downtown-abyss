@@ -223,7 +223,11 @@ export class Lot {
   room(x: number, z: number): number {
     let r = Infinity;
     for (const l of this.limits) r = Math.min(r, away(l.pts, x, z) - l.keep);
-    for (const b of this.boxes) if (b.hw + b.hd > 2.4) r = Math.min(r, Math.hypot(x - b.x, z - b.z) - Math.hypot(b.hw, b.hd));
+    for (const b of this.boxes) if (b.hw + b.hd > 2.4) {
+      const u = Math.max(0, Math.abs((x - b.x) * b.ux + (z - b.z) * b.uz) - b.hw);
+      const v = Math.max(0, Math.abs((x - b.x) * b.uz - (z - b.z) * b.ux) - b.hd);
+      r = Math.min(r, Math.sqrt(u * u + v * v));
+    }
     return r;
   }
 
