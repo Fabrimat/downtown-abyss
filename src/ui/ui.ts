@@ -403,6 +403,11 @@ export class Ui {
     document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
   }
 
+  /** Whether a page that makes pictures of its own lies over all of the city. */
+  get hides(): boolean {
+    return this.screen.classList.contains('museum-page');
+  }
+
   /** What lies over the city. */
   get layer(): Element {
     return this.screen;

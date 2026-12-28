@@ -659,6 +659,12 @@
     display: none;
   }
 
+  /* Five files with larger text stand below the name only without air between their lines and their edge. */
+  :root.big-text .title .dossier {
+    min-height: 44px;
+    padding-block: 0;
+  }
+
   /* What sticks is a frame of its own, and the settings belong in the corner of the screen. */
   .title .dossier.settings {
     position: fixed;

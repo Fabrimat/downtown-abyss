@@ -1123,7 +1123,8 @@ async function boot(): Promise<void> {
     // A slow machine draws few pictures, so it does more in each.
     if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
-    view.render(game, mode === 'paused' ? 0 : dt);
+    // The pictures of the museum come from the same graphics card, and would each wait for a city that nobody sees.
+    if (!ui.hides) view.render(game, mode === 'paused' ? 0 : dt);
     ui.dim(game.night);
     if (frames === 60) log.worked();
     if (mode === 'play') {
