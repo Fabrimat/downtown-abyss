@@ -1,12 +1,13 @@
 /** The things that must work on a phone before anything ships. */
 import { expect, test as base, type Page } from '@playwright/test';
+import { en } from '../src/lang/en';
 import { card, choose, chosen, either, like, t } from './words';
 
 interface Hook {
   mode: string;
   goal: { x: number; z: number; area: string } | null;
   chart: { on: boolean; stats: { tiles: number; x: number; z: number; scale: number; pending: boolean } };
-  game: { hole: { x: number; z: number; vx: number; vz: number }; season: string; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string }; strain: number } } };
+  game: { hole: { x: number; z: number; vx: number; vz: number }; season: string; hunger: number; closing: number; mass: number; score: number; gulpWait: number; time: number; attention: number; attentionLevel: number; downs: number; corks: number; crews: { lid: { phase: string }; air: { siege: { phase: string; hits: number }; strain: number } } };
   save: { totals: { downs: number; corks: number } };
   useAutoplayer(): void;
   advance(seconds: number, dt?: number, draw?: boolean): void;
@@ -587,13 +588,13 @@ test('nothing stands on the rim until somebody asks for it, whatever was saved b
 test('settings are kept', async ({ page }) => {
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   await page.getByRole('button', { name: t('page.settings') }).tap();
-  await page.getByText(t('settings.big')).tap();
+  await choose(page, t('settings.big'), '1.25');
   await choose(page, t('settings.quality'), 'low');
   await page.getByRole('button', { name: t('page.back') }).tap();
   await page.reload();
   await page.getByRole('button', { name: t('page.settings') }).tap();
   await expect(chosen(page, t('settings.quality'))).toHaveValue('low');
-  await expect(page.getByLabel(t('settings.big'))).toBeChecked();
+  await expect(chosen(page, t('settings.big'))).toHaveValue('1.25');
 });
 
 test('the camera moves at once while its distance is chosen, and stays there', async ({ page }) => {
@@ -780,6 +781,42 @@ for (const [name, size] of [
   });
 }
 
+test('the map names the restaurants of a food quarter, in the ink of its theme', async ({ page }) => {
+  // Every name that is written on the paper, with its colour.
+  await page.addInitScript(() => {
+    const written: [string, string][] = [];
+    Object.assign(window, { written });
+    const { fillText } = CanvasRenderingContext2D.prototype;
+    CanvasRenderingContext2D.prototype.fillText = function (this: CanvasRenderingContext2D, text: string, x: number, y: number, most?: number) {
+      written.push([text, String(this.fillStyle)]);
+      if (most === undefined) fillText.call(this, text, x, y);
+      else fillText.call(this, text, x, y, most);
+    };
+  });
+  await start(page);
+  const at = await page.evaluate(() => {
+    interface Block { id: number }
+    interface Face { area: Map<number, string>; net: { blocks: Block[] } }
+    const { cutter } = (window as never as { abyss: { game: { world: { cutter: { plan: { around(...box: number[]): Face[] }; signs(b: Block, area: string): Iterable<{ x: number; z: number }> } } } } }).abyss.game.world;
+    for (const r of [600, 1500, 3000]) for (const f of cutter.plan.around(-r, -r, r, r)) for (const b of f.net.blocks) {
+      if (f.area.get(b.id) === 'food') for (const sign of cutter.signs(b, 'food')) return `${sign.x.toFixed(0)},${sign.z.toFixed(0)}`;
+    }
+    throw new Error('no food quarter');
+  });
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await start(page, `&at=${at}`);
+    await page.getByRole('button', { name: t('hud.map') }).tap();
+    await expect.poll(() => read(page, (a) => a.mode)).toBe('map');
+    for (let k = 0; k < 6; k++) await page.getByRole('button', { name: t('map.in') }).tap();
+    await expect.poll(() => read(page, (a) => a.chart.stats.scale)).toBeGreaterThan(48);
+    const names = Object.values(en.eateries).flatMap((s) => s.split(' | '));
+    const inks = (): Promise<string[]> => page.evaluate((all) => [...new Set((window as never as { written: [string, string][] }).written.filter(([n]) => all.includes(n)).map(([, c]) => c))], names);
+    await expect.poll(inks).toEqual([theme === 'dark' ? '#efe4cd' : '#261a3f']);
+    if (process.env['SHOTS']) await page.screenshot({ path: `shots/map-names-${theme}.png` });
+  }
+});
+
 test('the map with a keyboard, and keys that stay down', async ({ page }) => {
   await start(page);
   await page.keyboard.press('KeyM');
@@ -916,6 +953,34 @@ test('the stamps of the Department explain themselves and stop the run', async (
   await expect(page.getByRole('heading', { name: t('page.casefile') })).toBeVisible();
   await page.keyboard.press('Escape');
   expect(await read(page, (a) => a.mode)).toBe('play');
+});
+
+test('without hunger Operation Cork says how far it is and what to do, and plugs whoever stays', async ({ page }) => {
+  await page.goto('./?debug&nosw&fixed=low&seed=7&mass=900');
+  await page.getByText(t('mode.sated')).tap();
+  await page.getByRole('button', { name: t('title.start') }).tap();
+  await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
+  /** Runs ahead of the picture until this many corks have hit. */
+  const hit = (n: number): Promise<void> =>
+    page.evaluate((hits) => {
+      const { abyss } = window as never as { abyss: Hook };
+      const { siege } = abyss.game.crews.air;
+      abyss.game.score ||= 100;
+      if (siege.phase === 'none') abyss.game.attention = 5;
+      for (let k = 0; k < 600 && siege.hits < hits; k++) abyss.advance(0.2, 1 / 30, false);
+    }, n);
+  await hit(1);
+  const panel = page.locator('.plan');
+  await expect(panel).toBeVisible();
+  await expect(panel).toContainText(t('hud.corked', { n: 1, all: 5 }).replaceAll('*', ''));
+  await expect(panel.locator('.plan-do')).toHaveText(either('hud.do_move', 'hud.do_dodge'));
+  await hit(5);
+  await expect(page.getByRole('heading', { name: t('over.title_corked') })).toBeVisible();
+  await expect(page.getByText(t('over.end_corked'))).toBeVisible();
+  // It is over: there is nothing to go on with.
+  await page.getByRole('button', { name: t('over.quit') }).tap();
+  await expect(page.locator('.left')).toBeHidden();
+  await expect(page.getByText(like('title.best'))).toBeVisible();
 });
 
 test('Operation Cork can be beaten, pays with a card and goes on file', async ({ page }) => {

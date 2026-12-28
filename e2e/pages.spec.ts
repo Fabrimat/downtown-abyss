@@ -5,11 +5,13 @@
  */
 import { expect, test } from '@playwright/test';
 import { PERMITS } from '../src/permits';
+import { BROAD, t } from './words';
 import { WORLD } from '../src/save';
-import { t } from './words';
 
-const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean }> = {
+const SCREENS: Record<string, { width: number; height: number; scale?: number; big?: boolean; huge?: boolean }> = {
   phone: { width: 390, height: 844, scale: 2 },
+  huge: { width: 390, height: 844, scale: 2, huge: true },
+  sidehuge: { width: 844, height: 390, scale: 2, huge: true },
   small: { width: 320, height: 568, scale: 2, big: true },
   narrow: { width: 320, height: 568, scale: 2 },
   side: { width: 844, height: 390, scale: 2 },
@@ -37,10 +39,12 @@ const SAVE = {
 function trouble(): string[] {
   const out: string[] = [];
   const more = document.querySelector('.more')?.getBoundingClientRect();
-  if (more && (more.bottom > innerHeight + 1 || more.top < 0 || more.right > innerWidth + 1)) out.push('the slip is not in sight');
-  if (more && innerHeight > innerWidth && more.height > innerHeight * 0.45) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
+  // With doubled text on a phone on its side it begins below the tabs, and all of it is there once the cards go by.
+  const low = document.documentElement.classList.contains('huge-text') && innerWidth > innerHeight;
+  if (more && ((low ? more.height > innerHeight : more.bottom > innerHeight + 1) || more.top < 0 || more.right > innerWidth + 1)) out.push(`the slip is not in sight: ${Math.round(more.top)} to ${Math.round(more.bottom)}`);
+  if (more && innerHeight > innerWidth && more.height > innerHeight * (document.documentElement.classList.contains('huge-text') ? 0.5 : 0.45)) out.push(`the slip takes ${Math.round(more.height)} of ${innerHeight}`);
   const words = document.querySelector('.more > div')?.getBoundingClientRect();
-  if (more && words && (words.bottom > Math.min(more.bottom, innerHeight) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
+  if (more && words && (words.bottom > (low ? more.bottom : Math.min(more.bottom, innerHeight)) + 1 || words.top < more.top - 1)) out.push('the slip is cut off');
   for (const e of document.querySelectorAll<HTMLElement>('.screen button, .screen .choice label, .records li, .facts > div, .more *, .count')) {
     const b = e.getBoundingClientRect();
     if (b.width === 0) continue;
@@ -58,14 +62,15 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
       test(`the pages fit, ${screen} ${scene} ${lang}`, async ({ browser }) => {
         // Large pictures take long without a graphics card.
         test.setTimeout(400_000);
-        const { width, height, scale = 1, big = false } = SCREENS[screen]!;
+        const { width, height, scale = 1, big = false, huge = false } = SCREENS[screen]!;
         const touch = width < 1000;
         const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: shots ? scale : 1, hasTouch: touch, isMobile: touch });
         const page = await context.newPage();
         const errors: string[] = [];
         page.on('pageerror', (e) => errors.push(e.message));
-        await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { bigText: big } });
+        await page.addInitScript((s) => (localStorage['downtown-abyss'] ??= JSON.stringify(s)), { ...SAVE, settings: { bigText: big, ...(huge && { text: 2 }) } });
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
+        if (process.env['LETTERS']) await page.addStyleTag({ content: BROAD });
         const files = page.locator('.title .dossier');
         await expect(files).toHaveCount(5, { timeout: 60_000 });
         if (scene === 'night') await page.evaluate(() => ((window as never as { abyss: { game: { time: number } } }).abyss.game.time = 135));

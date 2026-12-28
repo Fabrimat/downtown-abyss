@@ -39,6 +39,7 @@ export function bar(name: string, cls = ''): Bar {
   e.setAttribute('aria-label', name);
   e.setAttribute('aria-valuemin', '0');
   e.setAttribute('aria-valuemax', '100');
+  e.setAttribute('aria-valuenow', '0');
   let last = -1;
   let said = '';
   return {

@@ -6,11 +6,17 @@
  * laid over the ground (decals, ring, lip of the shaft) read its height from a texture.
  */
 import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector3, Vector4, type Material, type Texture } from 'three';
+import { PORT } from '../sim/lens';
 import { LAYERS } from '../sim/plan/ground';
 import { NODE, WATER } from '../sim/terrain';
+import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
+import { MOVES } from './models/parts';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
+
+/** The numbers of the porthole the way a shader writes them. */
+const P = Object.fromEntries(Object.entries(PORT).map(([k, v]) => [k, v.toFixed(3)])) as Record<keyof typeof PORT, string>;
 
 /** Nodes along each side of the height texture. A power of two. */
 export const RELIEF = 128;
@@ -30,6 +36,13 @@ export const shared = {
   /** Offset that keeps ground patterns continuous when the origin moves. */
   uOrigin: { value: new Vector3() },
   uEye: { value: new Vector3() },
+  /** Direction from the camera to the hole, and how far that is. */
+  uSight: { value: new Vector4(0, -1, 0, 1) },
+  /** See `Port` in lens.ts. */
+  uPort: { value: new Vector2() },
+  /** Things that open up in front of the hole, see curtain.ts: where they stand (x, z), how far they are open and how far they are left out altogether. */
+  uPane: { value: Array.from({ length: MOST }, () => new Vector4()) },
+  uPanes: { value: 0 },
   /** Drift of the clouds (x, z), height of the hole, and how far up a mountain it is (0 to 1). */
   uAir: { value: new Vector4() },
   uAbyss: { value: new Color(0x1a1030) },
@@ -134,12 +147,15 @@ float floated = 0.;
 #endif
 `;
 
-/** Shadows of the instanced objects, with the same feet, leaves and hats as the objects themselves. */
+/**
+ * Shadows of the instanced objects, with the same feet, leaves and hats as the objects themselves. What floats
+ * goes down with the water here as well, or it would lie in the shadow of the place where it was.
+ */
 export function cityShadowMaterial(): MeshDepthMaterial {
   const m = new MeshDepthMaterial();
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, climate);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY);
+    Object.assign(s.uniforms, climate, { uHole: shared.uHole, uTime: shared.uTime });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\n${LEAF_HEAD}`).replace('#include <map_fragment>', 'if (leafGone()) discard;');
   };
   m.customProgramCacheKey = () => 'city-shadow';
@@ -178,14 +194,50 @@ function patch(m: Material, key: string, vertexHead: string, vertexBody: string,
   m.customProgramCacheKey = () => key;
 }
 
+/**
+ * What is left out of a thing so that the hole can be seen. `cutShare` says how much of a place is
+ * gone, 0 to 1 with soft edges: by the porthole in whatever covers the hole, see curtain.ts and PORT
+ * in lens.ts, right in front of the camera, and at the foot of what stands over the hole and is too
+ * big to fall. Things that are falling in stay whole. `sieve` turns the share into dots.
+ */
+const CUT = /* glsl */ `
+// Ordered dots in blocks of eight by eight pixels: 1/128 to 127/128, all of them the same number of times.
+float sieve2(vec2 p){ return fract(dot(mod(floor(p), 2.), vec2(.5, .75))); }
+float sieve(vec2 p){ return sieve2(p * .25) * .0625 + sieve2(p * .5) * .25 + sieve2(p) + .0078125; }
+float cutShare(){
+  float r = uHole.z, share = 0.;
+  if (uCutaway > .5 && vHigh > ${P.above}) {
+    vec3 rel = vWPos - uEye;
+    float t = dot(rel, uSight.xyz), clearance = uSight.w - r * ${P.low} - ${P.floor} - t;
+    if (vUpright > .5 && vOpen > 0. && t > 0. && clearance > 0.) {
+      // Narrow things such as trees are often the next bite, and only become a screen.
+      float wide = vSee.z < ${P.narrow} ? smoothstep(${P.longFrom}, ${P.longTo}, vSee.y / r) : 1.;
+      float core = r * ${P.core} + ${P.rim}, d = length(rel - uSight.xyz * t);
+      // As large in the picture at any height as it is around the hole.
+      vec2 w = mix(vec2(core, core + ${P.brink}), uPort, wide) * t / uSight.w;
+      share = vOpen * (1. - smoothstep(w.x, w.y, d)) * smoothstep(0., ${P.soft}, clearance) * mix(${P.screen}, 1., wide);
+    }
+    vec2 room = mix(vec2(${P.clear}, ${P.whole}), vec2(${P.past}, ${P.beyond}), vUpright > .5 ? vOpen * step(${P.narrow}, vSee.z) : 0.);
+    share = max(share, max(vGone, 1. - smoothstep(room.x, room.y, length(rel) / uSight.w)));
+  }
+  // What an open house stands on is too low to be cut with the rest, and would lie around the hole like a lid.
+  if (uCutaway > .5 && vUpright > .5 && vSee.z >= ${P.narrow} && vHigh > .02 && vHigh <= ${P.above})
+    share = max(vOpen, vGone) * (1. - smoothstep(uPort.x, uPort.y, length(vWPos.xz - uHole.xy)));
+  if (vUpright > .5 && r < vSee.y && vHigh > .02 && vHigh < r * 1.1 + 1.)
+    share = max(share, (1. - smoothstep(.97, 1.03, length(vWPos.xz - uHole.xy) / r)) * (r > vSee.z ? .5 : 1.));
+  return share;
+}
+`;
+
 /** Buildings, vehicles, people, trees: every instanced object. */
 export function cityMaterial(): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ vertexColors: true });
+  // Boxes have no underside. With their backs alone, light would fall through every ledge and draw thin lines into the shadows.
+  const m = new MeshLambertMaterial({ vertexColors: true, shadowSide: DoubleSide });
   patch(
     m,
     'city',
     /* glsl */ `
-attribute vec2 aFx;
+attribute vec4 aFx; // tint, glow, moving part and shoulder
 attribute vec4 aSee; // see veil.ts, in steps of 0.1 m; the last one is how much snow it takes
 ${INSTANCE_LAND}
 uniform float uLift;
@@ -194,8 +246,12 @@ ${FUNNEL}
 ${SNOW_AT}
 ${SHAPE_HEAD}
 ${TINT}
+uniform vec4 uPane[${MOST}];
+uniform int uPanes;
 flat varying float vSnow;
 flat varying vec3 vSee;
+flat varying float vOpen;
+flat varying float vGone;
 varying vec3 vWPos;
 varying float vHigh;
 varying vec3 vFacade;
@@ -206,6 +262,7 @@ flat varying float vUpright;
     /* glsl */ `
 {
   vUpright = 0.;
+  vOpen = vGone = 0.;
   vec4 w = vec4(transformed, 1.);
   vec3 scl = vec3(1.);
   #ifdef USE_INSTANCING
@@ -214,6 +271,13 @@ flat varying float vUpright;
     // 0 fallen or falling, 1 standing, 2 standing on a foundation.
     vUpright = aLand.w < 0. ? 0. : aLand.w > 0. ? 2. : 1.;
     vHigh = w.y - floated - aLand.x - dot(aLand.yz, w.xz - instanceMatrix[3].xz);
+    for (int i = 0; i < uPanes; i++) {
+      vec2 off = instanceMatrix[3].xz - uPane[i].xy;
+      if (dot(off, off) < .0004) {
+        vOpen = uPane[i].z;
+        vGone = uPane[i].w;
+      }
+    }
   #endif
   vWPos = (modelMatrix * w).xyz;
   #ifndef USE_INSTANCING
@@ -223,7 +287,15 @@ flat varying float vUpright;
   vec3 lp = transformed * scl;
   // Horizontal metres along the wall, height in metres, and whether this is a wall at all.
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
-  vGlow = aFx.y;
+  vGlow = mod(aFx.y + .5, 8.) - .5;
+  #ifdef USE_INSTANCING
+    // The outside of a folded wing is the upper side of an open one.
+    if (int(aFx.z + .5) == ${MOVES.wing}) vNormal = normalize(mix(vNormal, sign(normal.x * position.x) * (viewMatrix * vec4(0., 1., 0., 0.)).xyz, wingsNow().x));
+  #endif
+  #ifdef USE_INSTANCING_COLOR
+    // Nobody is in it, so its lamps are off.
+    if (instanceColor.b > 1.5 && vGlow > 2.5 && vGlow < 4.5) vGlow = 0.;
+  #endif
   // Snow lies on whatever faced the sky when the model was made, also while it tips over.
   int part = int(aFx.x + .5);
   vSnow = min(1., aSee.w * .01) * (part == 4 ? smoothstep(0., .35, normal.y) * .8 : smoothstep(.3, .62, normal.y));
@@ -237,8 +309,9 @@ vSeed = 0.;
   vec3 base = color;
   vec3 tint = vec3(1.);
   #ifdef USE_INSTANCING_COLOR
-    tint = instanceColor.rgb;
-    vSeed = fract(dot(tint, vec3(7.31, 3.17, 5.73)) + length(instanceMatrix[0].xyz) * 13.7);
+    // Above 2 the red also carries the number of a kit, and the blue says that the lamps are off.
+    tint = vec3(mod(instanceColor.r, 2.), instanceColor.g, mod(instanceColor.b, 2.));
+    vSeed = fract(dot(tint, vec3(7.31, 3.17, 5.73)) + madeSize().x * 13.7);
   #endif
   int part = int(aFx.x + .5);
   if (part > 1) {
@@ -250,6 +323,11 @@ vSeed = 0.;
     tint = vec3(1.);
   }
   vColor.rgb = base * mix(vec3(1.), tint, min(aFx.x, 1.));
+  #ifdef USE_INSTANCING_COLOR
+    // The glass of a lamp that is off is grey, so that nobody takes it for a lit one by day.
+    float kind = mod(aFx.y + .5, 8.) - .5;
+    if (instanceColor.b > 1.5 && kind > 2.5 && kind < 3.5) vColor.rgb = mix(vColor.rgb, vec3(dot(vColor.rgb, vec3(.35, .5, .15))), .65) * vec3(.42, .47, .54);
+  #endif
   if (aSee.w > 150.) {
     // Green shoots, ripe ears, and pale stubble.
     float light = dot(vColor.rgb, vec3(.35, .5, .15));
@@ -267,44 +345,28 @@ uniform float uNight;
 uniform float uTime;
 uniform float uCutaway;
 uniform vec3 uEye;
+uniform vec4 uSight;
+uniform vec2 uPort;
 uniform vec3 uAbyss;
 uniform float uLift;
 flat varying vec3 vSee;
+flat varying float vOpen;
+flat varying float vGone;
 varying vec3 vWPos;
 varying float vHigh; // metres above the land right there
 varying vec3 vFacade;
 flat varying float vGlow;
 flat varying float vSeed;
 flat varying float vUpright;
+${CUT}
 `,
     /* glsl */ `
 vec3 glowOut = vec3(0.);
 if (leafGone()) discard;
 {
-  bool ink = false;
-  // A porthole through whatever hides the hole from the camera. It has the same outline on
-  // screen at any height, with an inked edge like a section drawing. Things that a porthole
-  // would swallow whole become a fine screen instead, and things too thin or too small to
-  // hide the hole stay as they are. Things that are falling in are left whole too.
-  bool screened = uHole.z > vSee.z;
   bool gap = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < .5;
   float away = length(vWPos.xz - uHole.xy);
-  if (uCutaway > .5 && vHigh > .6) {
-    vec3 dir = vec3(uHole.x, uLift, uHole.y) - uEye;
-    float len = length(dir);
-    dir /= len;
-    vec3 rel = vWPos - uEye;
-    float t = dot(rel, dir);
-    if (vUpright > .5 && uHole.z < vSee.x && t < len - uHole.z * 1.1 - .6) {
-      float w = (uHole.z * 1.22 + .5) * t / len;
-      float d = length(rel - dir * t);
-      if (d < w && (gap || !screened)) discard;
-      ink = !screened && d < w + t * .0045;
-    }
-    if (length(rel) < 5.) discard;
-  }
-  // Whatever still stands over the opening is too big to fall: look through it.
-  if (vUpright > .5 && uHole.z < vSee.y && (gap || !screened) && vHigh > .02 && vHigh < uHole.z * 1.1 + 1. && away < uHole.z * 1.02) discard;
+  if (cutShare() > sieve(gl_FragCoord.xy)) discard;
   // Depth of the shaft that this point may hang into.
   float hollow = away < uHole.z * 1.2 ? uHole.w : 0.;
   ${GAP_CITY}
@@ -351,10 +413,6 @@ if (leafGone()) discard;
     float s = max(smoothstep(n * .8, n * .8 + .22, vSnow), smoothstep(.4, .75, vSnow) * .88);
     diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (.94 + .08 * n), s);
     glowOut *= 1. - s;
-  }
-  if (ink) {
-    diffuseColor.rgb = vec3(.022, .012, .05);
-    glowOut = vec3(0.);
   }
   // Baked-looking occlusion where things meet the ground.
   float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));
@@ -733,8 +791,12 @@ vec3 glowOut = vec3(0.);
  */
 export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12 } as const;
 
+/** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
+export const DECK = { none: 0, edge: 1, whole: 2 } as const;
+
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'decal',
     uniforms: { ...shared },
     transparent: true,
     depthWrite: false,
@@ -754,6 +816,7 @@ varying float vMargin;
 varying vec4 vTint;
 varying vec2 vW;
 varying float vClear;
+varying float vShelf;
 flat varying float vKind;
 uniform vec4 uHole;
 uniform vec4 uAir;
@@ -767,6 +830,14 @@ void main(){
   vP = position.xz * (vHalf + vMargin);
   vW = aPlace.xy + vec2(vP.x * aShape.y + vP.y * aShape.x, -vP.x * aShape.x + vP.y * aShape.y);
   float y = surface(vW);
+  vShelf = 0.;
+  // Under a quay or a bridge is only the bed of the water. The third colour of these kinds says whether there is one, see DECK.
+  if (aTint.z > .5 && (vKind < 2.5 || vKind == 7. || vKind == 12.)) {
+    float bed = land(vW);
+    y = max(bed, 0.);
+    // How deep the bed is tells where the quay ends.
+    if (aTint.z < 1.5) vShelf = bed;
+  }
   gl_Position = projectionMatrix * viewMatrix * vec4(vW.x, y + .085, vW.y, 1.);
   layered(${LAYERS.toFixed(1)});
   // Nobody sees a shadow through the haze below a mountain.
@@ -789,6 +860,7 @@ varying float vMargin;
 varying vec4 vTint;
 varying vec2 vW;
 varying float vClear;
+varying float vShelf;
 flat varying float vKind;
 void main(){
   int k = int(vKind + .5);
@@ -899,7 +971,7 @@ void main(){
     float m = wedge * smoothstep(.55, .7, fract(d * 7. + uTime * 2.6)) * vTint.a * (.35 + .5 * d);
     o = vec4(vec3(1., .97, .86) * m, m);
   }
-  if (k != 4 && k != 5) o *= vClear;
+  if (k != 4 && k != 5) o *= vClear * smoothstep(-3.4, -1.9, vShelf);
   if (o.a + o.r + o.g + o.b < .004) discard;
   gl_FragColor = o;
 }`,
@@ -938,6 +1010,7 @@ export const LID = 'mix(uStrata[3], uGlow, .42)';
 /** Inside of the shaft: soil layers, pipes and whatever lives further down. `GAP` is for the small openings. */
 export function shaftMaterial(gap = false): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'shaft',
     side: BackSide,
     uniforms: { ...shared, ...wallUniforms },
     defines: gap ? { GAP: 1 } : {},
@@ -1066,6 +1139,7 @@ void main(){
 /** Ring on the ground around the hole: how full the abyss is. */
 export function ringMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'ring',
     transparent: true,
     depthWrite: false,
     uniforms: { ...shared, ...wallUniforms },
@@ -1074,13 +1148,14 @@ varying vec2 vP;
 varying vec2 vW;
 uniform float uLift;
 uniform vec4 uHole;
+attribute float aDeck; // 1 on a quay or a bridge: the land below it is under water
 ${LAYERED}
 ${SURFACE}
 void main(){
   vP = position.xz;
   vec4 w = modelMatrix * vec4(position, 1.);
   vW = w.xz;
-  w.y += surface(w.xz) - uLift;
+  w.y += (aDeck > .5 ? 0. : surface(w.xz)) - uLift;
   gl_Position = projectionMatrix * viewMatrix * w;
   layered(${(LAYERS + 1).toFixed(1)});
 }`,
@@ -1115,6 +1190,7 @@ void main(){
 /** Signs floating above things near the hole. The shape carries the meaning, not the colour. */
 export function markMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'mark',
     transparent: true,
     depthTest: false,
     depthWrite: false,

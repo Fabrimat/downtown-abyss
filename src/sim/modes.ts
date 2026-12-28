@@ -9,13 +9,13 @@ export interface Rules {
   id: ModeId;
   /** Off: nothing drains, and nothing speaks of hunger. */
   hunger: boolean;
-  /** The Department comes later and less often, and warns for longer. */
-  calm: boolean;
+  /** Operation Cork ends the run when it gets enough corks into the hole. */
+  plug: boolean;
 }
 
 export const RULES: Readonly<Record<ModeId, Rules>> = {
-  hungry: { id: 'hungry', hunger: true, calm: false },
-  sated: { id: 'sated', hunger: false, calm: true },
+  hungry: { id: 'hungry', hunger: true, plug: false },
+  sated: { id: 'sated', hunger: false, plug: true },
 };
 
 export const isMode = (v: unknown): v is ModeId => MODE_IDS.includes(v as ModeId);

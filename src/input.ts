@@ -1,4 +1,5 @@
 /** One thumb anywhere on the screen, or keys, or a mouse. */
+import { USUAL_KEYS, actOf, type Act, type Keys } from './keys';
 import type { Hand } from './ui/steps';
 
 const REACH = 58;
@@ -7,20 +8,16 @@ const TAP_SLOP = 12;
 /** Milliseconds after steering in which every tap is a gulp. */
 const CALM = 700;
 
-const KEYS: Record<string, readonly [number, number]> = {
-  ArrowUp: [0, -1],
-  KeyW: [0, -1],
-  ArrowDown: [0, 1],
-  KeyS: [0, 1],
-  ArrowLeft: [-1, 0],
-  KeyA: [-1, 0],
-  ArrowRight: [1, 0],
-  KeyD: [1, 0],
-};
+const WAYS: Partial<Record<Act, readonly [number, number]>> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const AGAINST: Partial<Record<Act, Act>> = { up: 'down', down: 'up', left: 'right', right: 'left' };
 
 export class Input {
   x = 0;
   z = 0;
+  /** From the settings: the keys, whether a direction stays when it is let go, and how far the thumb has to go. */
+  keys: Keys = { ...USUAL_KEYS };
+  stays = false;
+  reach = 1;
   /** What was used last. Before that, what the device most likely has. */
   by: Hand = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   onGulp: () => void = () => undefined;
@@ -33,6 +30,8 @@ export class Input {
   private moved = 0;
   private steeredAt = -Infinity;
   private readonly held = new Set<string>();
+  /** Directions from the keys that stay. */
+  private readonly going = new Set<Act>();
   private enabled = false;
   /** Keys that still repeat from something else, and until when to look for them. */
   private readonly stale = new Set<string>();
@@ -71,7 +70,12 @@ export class Input {
     this.held.clear();
     this.pointer = -1;
     this.stick.active = false;
+    this.halt();
+  }
+
+  private halt(): void {
     this.x = this.z = 0;
+    this.going.clear();
   }
 
   private readonly down = (e: PointerEvent): void => {
@@ -101,14 +105,18 @@ export class Input {
     let dy = s.y - s.oy;
     const d = Math.hypot(dx, dy);
     this.moved = Math.max(this.moved, d);
-    if (d > REACH) {
+    // A direction that stays goes on until the thumb says something new.
+    if (this.stays && this.moved < TAP_SLOP) return;
+    this.going.clear();
+    const reach = REACH * this.reach;
+    if (d > reach) {
       // The base follows the thumb, so reversing direction is always quick.
-      s.ox = s.x - (dx / d) * REACH;
-      s.oy = s.y - (dy / d) * REACH;
-      dx = (dx / d) * REACH;
-      dy = (dy / d) * REACH;
+      s.ox = s.x - (dx / d) * reach;
+      s.oy = s.y - (dy / d) * reach;
+      dx = (dx / d) * reach;
+      dy = (dy / d) * reach;
     }
-    const len = Math.min(d, REACH) / REACH;
+    const len = Math.min(d, reach) / reach;
     const push = len < 0.12 ? 0 : Math.min(1, (len - 0.12) / 0.6);
     const n = Math.hypot(dx, dy) || 1;
     this.x = (dx / n) * push;
@@ -118,42 +126,60 @@ export class Input {
   private readonly up = (e: PointerEvent): void => {
     if (e.pointerId !== this.pointer) return;
     const now = performance.now();
-    if (this.moved >= TAP_SLOP) this.steeredAt = now;
-    else if (now - this.downAt < TAP_TIME && !(now - this.steeredAt > CALM && this.onTap(e.clientX, e.clientY))) this.onGulp();
-    this.cancel(e);
+    const steered = this.moved >= TAP_SLOP;
+    const quick = now - this.downAt < TAP_TIME;
+    if (steered) this.steeredAt = now;
+    else if (quick && !(now - this.steeredAt > CALM && this.onTap(e.clientX, e.clientY))) this.onGulp();
+    this.pointer = -1;
+    this.stick.active = false;
+    // Where directions stay, a finger that only rests for a moment is what stops.
+    if (!this.stays || (!steered && !quick)) this.halt();
   };
 
   private readonly cancel = (e: PointerEvent): void => {
     if (e.pointerId !== this.pointer) return;
     this.pointer = -1;
     this.stick.active = false;
-    this.x = this.z = 0;
+    this.halt();
   };
 
   private readonly key = (e: KeyboardEvent): void => {
     if (!this.enabled || e.metaKey || e.ctrlKey || e.altKey) return;
     // Space presses the button that has the focus.
     if (e.code === 'Space' && e.target instanceof HTMLButtonElement) return;
-    if (e.code in KEYS) {
+    const act = actOf(e.code, this.keys);
+    if (act && WAYS[act]) {
       e.preventDefault();
       if (!e.repeat) this.stale.delete(e.code);
       else if (performance.now() < this.afresh && !this.held.has(e.code)) this.stale.add(e.code);
       if (this.stale.has(e.code)) return;
       this.by = 'keys';
       this.held.add(e.code);
-    } else if (e.code === 'Space' && !e.repeat) {
+      if (this.stays && !e.repeat) this.turn(act);
+    } else if (act === 'gulp') {
+      e.preventDefault();
+      if (e.repeat) return;
       this.by = 'keys';
       this.onGulp();
-      e.preventDefault();
     }
   };
+
+  /** Pressed once it goes there, and pressed again it stops. The way back takes its place. */
+  private turn(act: Act): void {
+    this.x = this.z = 0;
+    if (this.going.delete(act)) return;
+    this.going.delete(AGAINST[act]!);
+    this.going.add(act);
+  }
 
   /** Wanted direction, length at most 1. */
   read(out: { x: number; z: number }): void {
     let x = this.x;
     let z = this.z;
-    for (const k of this.held) {
-      const d = KEYS[k]!;
+    const acts = this.stays ? this.going : [...this.held].map((k) => actOf(k, this.keys));
+    for (const a of acts) {
+      const d = a && WAYS[a];
+      if (!d) continue;
       x += d[0];
       z += d[1];
     }

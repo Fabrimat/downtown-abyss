@@ -1,6 +1,7 @@
 /** The helicopter, Operation Cork and cement that goes back where it came from. */
 import { describe, expect, test } from 'vitest';
-import { BUDGET, TRUCE_HELD, TRUCE_WON, craftScale, type Landing, type SiegeEvent } from '../src/sim/airlift';
+import { BUDGET, LIMITS, TRUCE_HELD, TRUCE_WON, craftScale, type Landing, type SiegeEvent } from '../src/sim/airlift';
+import { parseFrozen } from '../src/sim/frozen';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { GROWTH_BASE, GROWTH_POWER, START_RADIUS } from '../src/sim/rules';
 import type { ModeId } from '../src/sim/modes';
@@ -217,11 +218,11 @@ describe('Operation Cork', () => {
 });
 
 test('a gulp sends cement back to the mixer', () => {
-  // In every third city no mixer ever comes by. In this one it does soon.
-  const { game, log } = start(2, 'hungry', 6);
+  // In more than half of the cities no mixer gets this close to a hole that waits. In this one it does.
+  const { game, log } = start(1, 'hungry', 6);
   const back = play(
     game,
-    2,
+    1,
     120,
     (g) => {
       const p = g.crews.patches.find((q) => q.active && q.t > 0 && q.t < 0.5);
@@ -233,4 +234,135 @@ test('a gulp sends cement back to the mixer', () => {
     2.5,
   );
   expect(back).toBe(true);
+});
+
+describe('Operation Cork without hunger', () => {
+  /** The operation is on, and nobody moves until this many corks have hit. */
+  const plugged = (hits: number, r = 4): ReturnType<typeof start> => {
+    const run = start(r, 'sated');
+    run.game.attention = 5;
+    const { siege } = run.game.crews.air;
+    expect(play(run.game, r, 120, still, () => run.game.over || siege.hits >= hits, null)).toBe(true);
+    return run;
+  };
+
+  for (const r of [1.5, 4, 14])
+    test(`plugs whoever stays for good at ${r} m, and the cork stays where it is`, () => {
+      const { game, log } = start(r, 'sated');
+      let overs = 0;
+      game.hooks = { ...game.hooks, over: () => void overs++ };
+      game.attention = 5;
+      play(game, r, 120, still, () => game.over, null);
+      expect(log.siege).toEqual(['warn', 'start', 'lost']);
+      expect([game.over, game.corked, overs]).toEqual([true, true, 1]);
+      expect(log.landings.filter((l) => l === 'hit')).toHaveLength(LIMITS[0]);
+      const { lid } = game.crews;
+      expect([lid.phase, lid.big, lid.hx, lid.hy, lid.hz]).toEqual(['rest', true, game.hole.x, 0, game.hole.z]);
+      const at = game.time;
+      play(game, r, 2, skilled, () => false, null);
+      expect([game.time, overs]).toEqual([at, 1]);
+    });
+
+  test('never ends a run with hunger', () => {
+    const { game, log } = start(4);
+    game.attention = 5;
+    play(game, 4, BUDGET + 40, still, () => log.siege.includes('held'), null);
+    expect(log.siege).toEqual(['warn', 'start', 'held']);
+    expect(log.landings.length).toBeGreaterThan(LIMITS[0]);
+    expect([game.over, game.crews.air.siege.limit]).toEqual([false, 0]);
+  });
+
+  test('can still be beaten one hit before the end, and dodged until it is over', () => {
+    const { game, log } = plugged(LIMITS[0] - 1);
+    expect(play(game, 4, 150, skilled, () => log.siege.includes('won') || game.over, null)).toBe(true);
+    expect(log.siege.at(-1)).toBe('won');
+    // The cork comes down where the hole is heading: running on is no way out, turning away is.
+    const straight: Steer = () => [1, 0.3];
+    const turning: Steer = (g) => {
+      const { lid } = g.crews;
+      return lid.phase === 'aim' || lid.phase === 'fall' ? [g.hole.x - lid.x + 0.01, g.hole.z - lid.z] : [1, 0.3];
+    };
+    for (const [steer, end] of [[straight, 'lost'], [turning, 'held']] as const) {
+      const b = start(4, 'sated');
+      b.game.attention = 5;
+      expect(play(b.game, 4, BUDGET + 40, steer, () => b.log.siege.includes('held') || b.game.over, null)).toBe(true);
+      expect(b.log.siege.at(-1)).toBe(end);
+    }
+  });
+
+  test('allows fewer hits each time, and counts them anew', () => {
+    const { game, log } = start(4, 'sated');
+    const { air } = game.crews;
+    for (const [k, limit] of [...LIMITS, LIMITS.at(-1)!].entries()) {
+      air.truce = 0;
+      game.attention = 5;
+      expect(play(game, 4, 60, still, () => air.siege.phase === 'on' && air.siege.hits === 1, null)).toBe(true);
+      expect(air.siege.limit).toBe(limit);
+      expect(play(game, 4, 200, skilled, () => log.siege.filter((e) => e === 'won' || e === 'held').length > k || game.over, null)).toBe(true);
+      expect(game.over).toBe(false);
+    }
+  });
+
+  test('leaving the run is no way out: the hits stay, and one is always left', () => {
+    const { game } = plugged(3);
+    const kept = game.freeze(1);
+    expect([kept.siege, kept.wave, kept.hits]).toEqual([true, 0, 3]);
+    // Before it begins again they are not forgotten either.
+    expect(new Game({ seed: 5, mode: 'sated', from: kept }).freeze(1).hits).toBe(3);
+    const back = new Game({ seed: 5, mode: 'sated', from: { ...kept, hits: 9 } });
+    back.range = 100;
+    back.prepare();
+    expect(play(back, 4, 30, still, () => back.crews.air.siege.phase !== 'none', null)).toBe(true);
+    expect(back.crews.air.siege).toMatchObject({ hits: LIMITS[0] - 1, limit: LIMITS[0] });
+    // A run from before had none.
+    expect(parseFrozen({ ...kept, hits: undefined }, 1)?.hits).toBe(0);
+    expect(parseFrozen({ ...kept, hits: -1 }, 1)).toBeNull();
+  });
+
+  test('does not count what is caught, what bounces off, or what lands when the budget is gone', () => {
+    const next = (change: (g: Game) => void, steer: Steer = still): ReturnType<typeof start> => {
+      const run = plugged(LIMITS[0] - 1);
+      change(run.game);
+      const n = run.log.landings.length;
+      play(run.game, 4, 30, steer, () => run.log.landings.length > n || run.game.over, null);
+      return run;
+    };
+    const caught = next(() => {}, (g) => {
+      if (g.crews.lid.phase === 'fall') g.gulp();
+      return [0, 0];
+    });
+    expect([caught.log.landings.at(-1), caught.game.over]).toEqual(['caught', false]);
+    const bounced = next((g) => void (g.crews.air.shield = () => 'bounce'));
+    expect([bounced.log.landings.at(-1), bounced.game.over]).toEqual(['miss', false]);
+    const late = next(() => {}, (g) => {
+      if (g.crews.lid.phase === 'fall') g.crews.air.siege.t = 0;
+      return [0, 0];
+    });
+    expect([late.log.landings.at(-1), late.game.over]).toEqual(['hit', false]);
+    expect(play(late.game, 4, 5, still, () => late.log.siege.includes('held'), null)).toBe(true);
+    expect(next(() => {}).game.over).toBe(true);
+  });
+
+  test('leaves the ordinary lids as they are', () => {
+    const lead = (limit: number): number => {
+      const { game } = start(4, 'sated');
+      const { air, lid } = game.crews;
+      Object.assign(air.siege, { limit, wave: 1 });
+      let at = NaN;
+      game.hooks = { ...game.hooks, lidAim: () => void (at = Math.hypot(lid.x - game.hole.x, lid.z - game.hole.z)) };
+      expect(play(game, 4, 60, () => [1, 0.3], () => !Number.isNaN(at))).toBe(true);
+      expect([lid.big, air.todo]).toEqual([false, 'move']);
+      return at;
+    };
+    expect(lead(LIMITS[0])).toBeCloseTo(lead(0), 5);
+  });
+
+  test('says what to do in every moment', () => {
+    const { game, log } = start(4, 'sated');
+    const { air, lid } = game.crews;
+    const seen = new Map<string, string>();
+    game.attention = 5;
+    play(game, 4, 150, (g) => (seen.set(lid.phase, air.todo), skilled(g)), () => log.siege.includes('won'), null);
+    expect(Object.fromEntries(seen)).toEqual({ idle: 'move', aim: 'dodge', fall: 'dodge', rest: 'bite', tug: 'pull', crash: 'move' });
+  });
 });

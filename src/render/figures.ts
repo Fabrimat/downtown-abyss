@@ -34,7 +34,7 @@ import { clamp, damp, mod, smoothstep, turnTo } from '../core/math';
 import { hash01 } from '../core/rng';
 import { BODY, BONE, CLIPS, HEEL, UPPER, bake, type Clip, type ClipName } from './gait';
 import { cityMaterial } from './materials';
-import { COLOURS, COLOUR_NAMES, DYE, DYES, LEFT, SCREEN, STEP, Shape, body, colourIndex, make, pieces, type Colour, type Slot, type Wear } from './tailor';
+import { COLOURS, COLOUR_NAMES, DYE, DYES, FEATURE, LEFT, SCREEN, STEP, Shape, body, colourIndex, make, pieces, type Colour, type Slot, type Wear } from './tailor';
 import type { Look } from './wardrobe';
 
 const moves = bake();
@@ -176,7 +176,8 @@ export class Figure {
   near = true;
   /** Changes whenever clothes or things in hand do. */
   version = 0;
-  readonly bytes = new Uint8Array(4 + DYES + 6);
+  /** Body, dyes, what fills the six places, and two numbers for the face. */
+  readonly bytes = new Uint8Array(4 + DYES + 8);
 
   constructor(readonly motion: Motion) {}
 
@@ -200,7 +201,14 @@ export class Figure {
     this.version++;
   }
 
-  /** Fills one of the six places: hair, face, skirt, load, right hand, left hand. */
+  /** The shape of nose, eyes, mouth and brows, as one number of 16 bits. */
+  features(n: number): void {
+    this.bytes[4 + DYES + 6] = n & 255;
+    this.bytes[4 + DYES + 7] = n >> 8;
+    this.version++;
+  }
+
+  /** Fills one of the six places: hair, face, skirt, load, right hand, and below a hat or left hand. */
   wear(place: number, piece: number): void {
     if (this.bytes[4 + DYES + place] === piece) return;
     this.bytes[4 + DYES + place] = piece;
@@ -211,13 +219,16 @@ export class Figure {
 /** Row of a piece in the table, or 0 for nothing. The same for both levels of detail. */
 const rowOf = {} as Record<Slot, Record<string, number>>;
 /** Which table a slot belongs to. */
-const TABLES: Record<'people' | 'gear', Slot[]> = { people: ['hair', 'face', 'skirt', 'load', 'item'], gear: ['gear'] };
+const TABLES: Record<'people' | 'gear', Slot[]> = { people: ['hair', 'face', 'skirt', 'load', 'item', 'under'], gear: ['gear'] };
 for (const slots of Object.values(TABLES)) {
   let row = 0;
   for (const slot of slots) rowOf[slot] = Object.fromEntries(pieces(slot).map(([name]) => [name, ++row]));
 }
-/** Places on a person, and what they are filled from. */
-const PLACES: readonly Slot[] = ['hair', 'face', 'skirt', 'load', 'item', 'item'];
+/**
+ * Places on a person, and what they are filled from. The last one has room for a small thing in the
+ * left hand, or for the hair that shows below a hat: nobody in the city has both hands full.
+ */
+const PLACES: readonly Slot[] = ['hair', 'face', 'skirt', 'load', 'item', 'under'];
 
 /** Somebody with a look, and whatever goes along with them. */
 export class Person extends Figure {
@@ -227,7 +238,8 @@ export class Person extends Figure {
     super(new Motion(look.gait, look.seed, look.size));
     this.shape(look.size, look.girth, look.wide, look.head);
     look.dyes.forEach((c, i) => this.dye(i, c));
-    for (const [i, slot] of (['hair', 'face', 'skirt', 'load'] as const).entries()) this.wear(i, look[slot] ? rowOf[slot][look[slot]]! : 0);
+    this.features(look.features);
+    for (const [i, slot] of (['hair', 'face', 'skirt', 'load', null, 'under'] as const).entries()) if (slot) this.wear(i, look[slot] ? rowOf[slot][look[slot]]! : 0);
     const { aid } = look;
     if (aid === 'wheelchair' || aid === 'pram' || aid === 'dog') {
       const dog = aid === 'dog';
@@ -244,7 +256,7 @@ export class Person extends Figure {
     }
   }
 
-  /** Takes something into the right or the left hand, or nothing. */
+  /** Takes something into the right or the left hand, or nothing. A left hand takes the place of the hair below a hat. */
   hold(item: Wear['item'] | null, left = false): void {
     this.wear(left ? 5 : 4, item ? rowOf.item[item]! : 0);
   }
@@ -313,7 +325,7 @@ attribute vec4 aRows; // movement and gesture, now and a moment ago
 attribute vec4 aMood; // how much of now, head left, head down, size
 attribute vec4 aBody; // size, girth, shoulders, head
 attribute vec4 aWear;
-attribute vec2 aHold;
+attribute vec4 aHold; // right hand, left hand, and two numbers for the face
 attribute vec4 aLand; // height under it, slope east and south, -1 when not upright
 uniform highp sampler2D uMoves;
 uniform highp sampler2D uTable;
@@ -359,6 +371,17 @@ vec3 hang(float b, vec3 v){
   if (b > 9.5) { bone(1., q, p); v = spin(q, v) + p.xyz; }
   return v;
 }
+/** Everybody's own nose, eyes, mouth and brows: the same corners, moved a little. */
+vec3 feature(vec3 v, float paint, vec2 by){
+  float nose = mod(by.x, 4.), tall = mod(floor(by.x / 4.), 4.), apart = mod(floor(by.x / 16.), 4.), mouth = floor(by.x / 64.);
+  float open = mod(by.y, 4.), brow = mod(floor(by.y / 4.), 4.), deep = mod(floor(by.y / 16.), 4.), full = floor(by.y / 64.);
+  if (paint < ${FEATURE.nose}.5) v = vec3(v.x * (.75 + .25 * nose), .151 + (v.y - .151) * (.8 + .14 * tall), .158 + (v.z - .158) * (.7 + .2 * deep));
+  else if (paint < ${FEATURE.mouth - 0.5}) {
+    v.x += sign(v.x) * (.005 * apart - .006);
+    v.y = paint > ${FEATURE.brow - 0.5} ? .254 + (v.y - .254) * (.6 + .4 * brow) : .212 + (v.y - .212) * (.72 + .14 * open);
+  } else v = vec3(v.x * (.72 + .2 * mouth), .096 + (v.y - .096) * (.65 + .3 * full), v.z);
+  return v;
+}
 /** False for corners that nobody needs. One way out only: Direct3D loses track of the others. */
 bool figure(out vec3 at, out float paint){
   vec3 v = position;
@@ -375,6 +398,7 @@ bool figure(out vec3 at, out float paint){
     if (slot == 5 && tag.x == ${BONE.holdR}.) tag.x = ${BONE.holdL}.;
   }
   paint = tag.w;
+  if (paint > ${FEATURE.nose - 0.5}) v = feature(v, paint, aHold.zw);
   at = hang(tag.x, v);
   if (tag.z > 0.) at = mix(at, hang(tag.y, v), tag.z / 255.);
   float size = (${f1(SIZE[0])} + ${f1(SIZE[1])} * aBody.x) * aMood.w;
@@ -404,6 +428,8 @@ attribute vec4 aDye1;
 attribute vec4 aDye2;
 uniform highp sampler2D uDyes;
 flat varying vec3 vSee;
+flat varying float vOpen;
+flat varying float vGone;
 varying vec3 vWPos;
 varying float vHigh;
 varying vec3 vFacade;
@@ -418,11 +444,16 @@ void main(){
   float paint;
   bool needed = figure(at, paint);
   int d = int(paint + .5);
-  int c = d < 4 ? int(aDye0[d]) : d < 8 ? int(aDye1[d - 4]) : d < ${DYES} ? int(aDye2[d - 8]) : d - ${DYES};
+  // Parts of the face borrow a colour: skin, hair, or one of the fixed ones.
+  int e = d < ${FEATURE.nose} ? d : d == ${FEATURE.white} ? ${DYES + colourIndex.foam} : d == ${FEATURE.pupil} ? ${DYES + colourIndex.ink} : d == ${FEATURE.brow} ? ${DYE.hair} : ${DYE.skin};
+  int c = e < 4 ? int(aDye0[e]) : e < 8 ? int(aDye1[e - 4]) : e < ${DYES} ? int(aDye2[e - 8]) : e - ${DYES};
   vColor = vec4(texelFetch(uDyes, ivec2(c, 0), 0).rgb, 1.);
+  if (d == ${FEATURE.brow}) vColor.rgb *= .6;
+  if (d == ${FEATURE.mouth}) vColor.rgb = mix(vColor.rgb, vec3(.2, .02, .03), .65);
   vGlow = d == ${SCREEN} ? 4. : 0.;
   // Nobody is large enough to hide the hole.
   vSee = vec3(0.);
+  vOpen = vGone = 0.;
   vSeed = 0.;
   // No leaves, and people shake the snow off.
   vLeaf = 1.;
@@ -551,7 +582,7 @@ class Batch {
       }
     });
     (table === 'people' ? PLACES : TABLES.gear).forEach((slot, place) => {
-      const room = place === 5 ? Math.min(LEFT * 3, most(slot)) : most(slot);
+      const room = place === 5 ? Math.min(LEFT * 3, Math.max(most(slot), most('item'))) : most(slot);
       for (let c = 0; c < room; c++) {
         index.push(tag.length / 4);
         pos.push(place, c, 0);

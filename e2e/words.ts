@@ -8,7 +8,7 @@ export { number, t } from '../src/lang';
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** One of several buttons, whichever is there. */
-export const either = (...keys: ('title.start' | 'title.go_on')[]): RegExp => new RegExp(`^(${keys.map((key) => escape(t(key))).join('|')})$`);
+export const either = (...keys: ('title.start' | 'title.go_on' | 'hud.do_move' | 'hud.do_dodge')[]): RegExp => new RegExp(`^(${keys.map((key) => escape(t(key))).join('|')})$`);
 
 /** A text as a pattern. What the game fills in can be anything, unless it is given here. */
 export function like(key: Key, given: Record<string, string> = {}): RegExp {
@@ -34,3 +34,8 @@ export async function card(page: Page, tile: 'cards' | 'season' | 'city', name: 
   await page.locator(`.paper .tile.${tile}`).click();
   await page.locator('.picker .stamp-card').filter({ has: page.locator('b').getByText(name, { exact: true }) }).click();
 }
+
+/** Every system has its own letters. These are wider and taller than most. */
+export const BROAD = `
+  @font-face { font-family: Broad; src: local('Liberation Sans'), local('DejaVu Sans'); size-adjust: 112%; ascent-override: 105%; descent-override: 32%; }
+  :root { --font: Broad, sans-serif; }`;

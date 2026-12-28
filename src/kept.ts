@@ -162,8 +162,9 @@ export function join(a: State, b: State): Joined {
   }
   save.totals = bestTotals(x.totals, y.totals);
   save.feats = { n: best(x.feats.n, y.feats.n), areas: both(x.feats.areas, y.feats.areas), mutations: both(x.feats.mutations, y.feats.mutations) };
-  // One bit for each season.
+  // One bit for each season, and for each kind of kitchen.
   save.feats.n.seasons = x.feats.n.seasons | y.feats.n.seasons;
+  save.feats.n.kitchens = x.feats.n.kitchens | y.feats.n.kitchens;
   save.permits = { ...x.permits };
   for (const [id, step] of Object.entries(y.permits)) save.permits[id] = Math.max(step, save.permits[id] ?? 0);
   save.taught = x.taught || y.taught;

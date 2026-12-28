@@ -3,27 +3,32 @@ import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
+import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
 import { MODES, type ModeId } from '../modes';
 import type { Save, Settings } from '../save';
+import type { LightState } from '../render/quality';
 import { ARCH, CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
+import { actOf, isOwn } from '../keys';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
 import { type Game } from '../sim/game';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
+import { accessLines, keyLines, type Switch } from './access';
 import { Folder, caseSheet } from './folder';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
+import { Signs } from './heard';
 import { lettering } from './lettering';
-import { choice as pickOne, fill } from './parts';
+import { fullDoor, fullLine, homeSlip } from './full';
 import type { Goal } from './map';
+import { Figures, bar, choice as pickOne, fill, signButton } from './parts';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
-import { Figures, bar, signButton } from './parts';
 import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
 import { clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
@@ -65,10 +70,16 @@ export interface Actions {
   /** Another language was chosen. False if it could not be loaded. */
   language(): Promise<boolean>;
   offline(): OfflineInfo;
+  /** The whole screen, where the browser can do that. */
+  readonly full: Fullscreen;
   /** Asks the browser to install the game. */
   install(): void;
   /** How far out the camera may stand on this device, see ZOOM. */
   farthest(): number;
+  /** How the new graphics are doing. */
+  light(): LightState;
+  /** Saves the frame times as a file. False if there are none. */
+  report(): boolean;
   /** Stamps that were given for older runs, once. */
   backlog(): Grant[];
   /** What the run in progress adds, if there is one. */
@@ -107,6 +118,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
+  /** Operation Cork ended it. */
+  corked: boolean;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -173,7 +186,7 @@ export class Ui {
   private readonly folk = el('span', 'folk');
   private folkSum = 0;
   private folkUntil = 0;
-  /** Whether the mode of the run has any hunger. */
+  /** Whether the mode of the run has hunger. */
   private hungry = true;
   /** What is the right size next. In words only while it is news. */
   private readonly biteSign = el('span');
@@ -190,6 +203,9 @@ export class Ui {
   private readonly plan = el('div', 'plan');
   private readonly planBites = el('span', 'plan-bites');
   private readonly planTime = el('span');
+  /** Only where the operation can end the run: hits so far, and what to do now. */
+  private readonly planHits = el('span');
+  private readonly planDo = el('strong', 'plan-do');
   private readonly tug = el('div', 'tug');
   private readonly strain = bar('', 'strain');
   private readonly cable = bar('', 'cable');
@@ -212,6 +228,7 @@ export class Ui {
   private readonly alarmCount = el('b');
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
+  private readonly signs = new Signs();
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
@@ -225,6 +242,8 @@ export class Ui {
   private readonly grants: Grant[] = [];
   private readonly grantSlip = el('div', 'grant');
   private grantAge = 0;
+  /** What the device asks for, when the theme follows it. */
+  private readonly dusk = matchMedia('(prefers-color-scheme: dark)');
   /** The same condition as for the small phones in hud.css. */
   private readonly tight = matchMedia('(orientation: portrait) and (max-height: 700px)');
   private shown: Record<string, string> = {};
@@ -287,7 +306,7 @@ export class Ui {
 
     // Touches go through to the steering, which sorts out the calm taps. This is for everything else.
     this.folder.el.addEventListener('click', () => this.actions.department());
-    this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime);
+    this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime, this.planHits, this.planDo);
     this.tug.append(this.say(el('strong'), 'hud.pull'), this.strain.el, this.cable.el);
     this.alarm.append(this.alarmText, this.alarmCount);
     this.grantSlip.hidden = true;
@@ -300,6 +319,7 @@ export class Ui {
       el('div', 'tape'),
       this.heave,
       this.arrow,
+      this.signs.el,
       this.flag,
       el(
         'div',
@@ -331,6 +351,7 @@ export class Ui {
     this.hud.hidden = true;
     this.words();
     this.applySettings();
+    this.dusk.addEventListener('change', () => this.applySettings());
     window.addEventListener('keydown', (e) => this.typed(e), true);
     window.addEventListener('keydown', (e) => {
       // The key that pressed a button may still be down when the next one has the focus.
@@ -372,8 +393,34 @@ export class Ui {
   }
 
   applySettings(): void {
-    document.documentElement.classList.toggle('big-text', this.save.settings.bigText);
+    // Up to a quarter everything grows. Beyond that only the texts do, or nothing would fit beside them.
+    const { text } = this.save.settings;
+    document.documentElement.classList.toggle('big-text', text > 1);
+    document.documentElement.classList.toggle('huge-text', text > 1.25);
+    document.documentElement.style.setProperty('--grow', String(Math.max(1, text / 1.25)));
     document.documentElement.classList.toggle('calm', this.reduced);
+    document.documentElement.classList.toggle('contrast', this.stark);
+    document.documentElement.classList.toggle('dark', this.dark);
+    // The bar of the browser has the colour of the page that index.html begins with.
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue(this.dark ? '--ground' : '--day-ledger').trim());
+    document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
+  }
+
+  /** What lies over the city. */
+  get layer(): Element {
+    return this.screen;
+  }
+
+  /** Dark papers, by the setting or the device. */
+  get dark(): boolean {
+    const c = this.save.settings.theme;
+    return c === 'dark' || (c === 'auto' && this.dusk.matches);
+  }
+
+  /** More contrast, by the setting or the device. */
+  get stark(): boolean {
+    const c = this.save.settings.contrast;
+    return c === 'more' || (c === 'auto' && matchMedia('(prefers-contrast: more)').matches);
   }
 
   get reduced(): boolean {
@@ -464,7 +511,7 @@ export class Ui {
     if (this.slip && !quiet) this.slip.age += passed;
     // Where there is only room for one slip above the hole, new stamps wait for the news, and a step
     // of the tutorial for the stamps, unless it is about them.
-    const single = this.tight.matches && this.save.settings.bigText;
+    const single = this.tight.matches && this.save.settings.text > 1;
     // They also wait until an operation is over: there is no room for them below its panel.
     const held = g.crews.air.siege.phase === 'on';
     const wait = held || (single && this.slip !== null);
@@ -509,6 +556,7 @@ export class Ui {
         this.arrow.style.transform = `translate(${w / 2 + Math.cos(a) * k}px, ${h / 2 + Math.sin(a) * k}px) rotate(${a}rad)`;
       }
     }
+    this.signs.update(g, this.save.settings.signs, this.stark, this.root.clientWidth, this.root.clientHeight, project);
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
     const lost = String(town !== null);
@@ -526,9 +574,11 @@ export class Ui {
     const { air, lid } = g.crews;
     const { siege } = air;
     const on = siege.phase === 'on';
-    if (this.shown['plan'] !== String(on)) {
-      this.shown['plan'] = String(on);
+    const plan = on ? (siege.limit > 0 ? 'decisive' : 'on') : '';
+    if (this.shown['plan'] !== plan) {
+      this.shown['plan'] = plan;
       this.hud.classList.toggle('besieged', on);
+      this.hud.classList.toggle('decisive', plan === 'decisive');
     }
     if (on) {
       const key = `${siege.bites}/${siege.need}`;
@@ -541,6 +591,15 @@ export class Ui {
         this.shown['budget'] = time;
         this.planTime.replaceChildren(...marked(t('hud.budget', { time })).filter((c) => c !== null));
       }
+      const { hits, limit } = siege;
+      const hit = limit > 0 ? t('hud.corked', { n: hits, all: limit }) : '';
+      if (this.shown['corked'] !== hit) {
+        this.shown['corked'] = hit;
+        this.planHits.replaceChildren(...marked(hit).filter((c) => c !== null));
+        this.planHits.classList.toggle('last', limit > 0 && hits >= limit - 1);
+      }
+      const todo = limit > 0 ? t(`hud.do_${air.todo}`) : '';
+      if (this.shown['todo'] !== todo) this.planDo.textContent = this.shown['todo'] = todo;
     }
     const tug = lid.phase === 'tug';
     this.tug.classList.toggle('on', tug);
@@ -777,11 +836,7 @@ export class Ui {
     this.cool();
     this.hud.hidden = !on;
     if (on) this.forgetNews();
-    else {
-      this.stick.classList.remove('on');
-      document.documentElement.classList.remove('night');
-      delete this.shown['night'];
-    }
+    else this.stick.classList.remove('on');
     // Every run says its first bite in words, also when it is the one the last run ended with.
     delete this.shown['bite'];
     this.slot.replaceChildren();
@@ -798,6 +853,8 @@ export class Ui {
 
   private open(cls: string, back: (() => void) | null, ...kids: Child[]): void {
     this.screen.className = `screen on ${cls}`;
+    // What lies behind a page is not to be reached with keys or read out.
+    this.hud.inert = true;
     this.hud.classList.toggle('away', cls === 'mutate' || cls.includes('casefile'));
     this.screen.replaceChildren(...kids.filter((k): k is Node | string => k !== null));
     this.onBack = back;
@@ -811,6 +868,7 @@ export class Ui {
 
   close(): void {
     this.hud.classList.remove('away');
+    this.hud.inert = false;
     this.screen.className = 'screen';
     this.screen.replaceChildren();
     // It may have been on the page with the cards.
@@ -877,7 +935,7 @@ export class Ui {
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', changed: () => void): HTMLInputElement {
+  private toggle(key: Switch, changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -1051,7 +1109,7 @@ export class Ui {
       fill(i);
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
+    const toggle = (label: string, key: Switch, note = ''): void => line(label, this.toggle(key, commit), note);
     const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = '', langs = false): HTMLElement => {
       const row = pickOne(label, options.map(([v, name]) => ({ value: v, name, ...(langs && v !== '' && { lang: v }) })), value, (v) => {
         set(v);
@@ -1069,17 +1127,22 @@ export class Ui {
     const part = (name: string, sign: string): void => form.append(el('h3', '', icon(sign), name));
     part(t('settings.part_text'), ICON.legend);
     this.languages(choice, commit);
-    toggle(t('settings.big'), 'bigText');
+    const door = (label: string, note: string, open: string, go: () => void): void => {
+      const b = this.button(open, 'link', go);
+      b.setAttribute('aria-label', label);
+      form.append(el('div', 'line', el('div', '', el('b', '', label), el('small', '', note)), b));
+    };
+    accessLines(s, { part, choice, toggle, door }, () => this.keyPage(() => this.settings(back)));
     part(t('settings.part_sound'), ICON.news);
     slider(t('settings.effects'), 'sound');
     slider(t('settings.music'), 'music');
     slider(t('settings.ambience'), 'ambience', t('settings.ambience_note'));
-    part(t('settings.part_motion'), ICON.drag);
-    choice(t('settings.motion'), s.motion, (['auto', 'reduced', 'full'] as const).map((v) => [v, t(`settings.motion_${v}`)]), (v) => (s.motion = v), t('settings.motion_note'));
-    toggle(t('settings.shake'), 'shake');
-    if ('vibrate' in navigator) toggle(t('settings.haptics'), 'haptics');
     part(t('settings.part_picture'), ICON.look);
+    choice(t('settings.theme'), s.theme, (['auto', 'light', 'dark'] as const).map((v) => [v, t(`settings.theme_${v}`)]), (v) => (s.theme = v), t('settings.theme_note'));
     const refit = this.distance(line, commit);
+    const { full } = this.actions;
+    if (full.way !== 'none') form.append(fullLine(full, () => this.actions.click(), () => this.howToHome(() => this.settings(back))));
+    if (full.way === 'button') toggle(t('full.runs'), 'fullscreen', t('full.runs_note'));
     toggle(t('settings.marks'), 'marks', t('settings.marks_note'));
     toggle(t('settings.charms'), 'charms', t('settings.charms_note'));
     choice(t('settings.quality'), s.quality, (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((v) => [v, t(`settings.quality_${v}`)]), (v) => {
@@ -1087,7 +1150,28 @@ export class Ui {
       commit();
       // How far the camera may go depends on it.
       refit();
+      this.lightChanged();
     });
+    toggle(t('settings.rich'), 'rich', ' ');
+    const light = form.lastElementChild!.querySelector('small')!;
+    light.setAttribute('role', 'status');
+    this.lightChanged = () => {
+      light.textContent = t(`settings.rich_${this.actions.light()}`);
+    };
+    this.lightChanged();
+    toggle(t('settings.meter'), 'meter', t('settings.meter_note'));
+    const told = el('small', '', t('settings.report_note'));
+    told.setAttribute('role', 'status');
+    form.append(
+      el(
+        'div',
+        'line',
+        el('div', '', el('b', '', t('settings.report')), told),
+        this.button(t('progress.file'), 'link', () => {
+          told.textContent = this.actions.report() ? t('progress.filed') : t('settings.report_empty');
+        }),
+      ),
+    );
     part(t('settings.part_game'), ICON.settings);
     const version = versionText();
     const state = el('small', '', t('settings.version_is', { version }));
@@ -1103,7 +1187,7 @@ export class Ui {
       });
     });
     // Not in the middle of a run: that one would have to end first.
-    if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
+    if (!this.actions.live()) form.append(el('div', 'line to-progress', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
     if (this.actions.relearn) {
       const said = el('small');
       said.setAttribute('role', 'status');
@@ -1117,6 +1201,16 @@ export class Ui {
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
+  }
+
+  /** Which key does what. */
+  private keyPage(back: () => void): void {
+    this.page = () => this.keyPage(back);
+    const commit = (): void => {
+      this.actions.settings(this.save.settings);
+      this.applySettings();
+    };
+    this.open('sheet', back, this.header(t('page.keys'), back), ...keyLines(this.save.settings, commit, () => this.actions.click()));
   }
 
   /** The choice of the language. The page is written anew as soon as the words are there, or says that they are not. */
@@ -1198,6 +1292,9 @@ export class Ui {
     return refit;
   }
 
+  /** Says in the settings what became of the new graphics. */
+  lightChanged: () => void = () => undefined;
+
   /** Brings the lines about playing offline up to date while the settings are open. */
   offlineChanged: () => void = () => undefined;
 
@@ -1238,9 +1335,16 @@ export class Ui {
           actions.click();
           actions.cards(on);
         },
+        full: fullDoor(actions.full, () => actions.click(), () => this.howToHome(again)),
         update: actions.updateReady() ? this.tap(() => actions.update()) : null,
       }),
     );
+  }
+
+  /** How to get rid of the bars where a page cannot. */
+  private howToHome(back: () => void): void {
+    this.page = () => this.howToHome(back);
+    this.open('dialog', back, homeSlip(this.tap(back)));
   }
 
   /** The case file: how far the Department is, and what helps against it. */
@@ -1316,6 +1420,8 @@ export class Ui {
       if (e.code === 'Enter' || e.code === 'Space') e.preventDefault();
       return;
     }
+    // A key that steers may still be tapped when the cards come up.
+    if (isOwn(e.code) && actOf(e.code, this.save.settings.keys)) return;
     if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again')?.click();
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (n >= 0) cards[n]?.click();

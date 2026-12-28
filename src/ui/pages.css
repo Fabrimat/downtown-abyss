@@ -226,7 +226,7 @@ ul.cards li {
 }
 
 .card:focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--ring);
   outline-offset: 3px;
   box-shadow: 0 0 0 3px var(--yellow), 0 0 0 9px var(--yellow);
 }
@@ -333,10 +333,13 @@ ul.cards li {
   background: #ffd24a;
 }
 
-.seal.great,
-.dots i.great {
+.seal.great {
   background: #a51f38;
   color: var(--chalk);
+}
+
+.dots i.great {
+  background: var(--great);
 }
 
 /* Looks: the swatch is the card. */
@@ -468,30 +471,33 @@ ul.cards li {
 }
 
 .facts > div {
+  position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 0 var(--gap-2);
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
   padding: var(--gap-2);
+  padding-left: calc(var(--gap-2) * 2 + 1.5rem);
   border-radius: var(--corner);
   background: var(--sheet);
   line-height: 1.2;
 }
 
+/* It belongs to the term, as only terms and values may stand in such a list. */
 .facts .icon {
-  grid-row: 1 / span 2;
+  position: absolute;
+  left: var(--gap-2);
+  top: 50%;
+  translate: 0 -50%;
 }
 
 .facts dt {
   grid-row: 2;
-  grid-column: 2;
   font-size: var(--text-s);
   overflow-wrap: anywhere;
 }
 
 .facts dd {
   grid-row: 1;
-  grid-column: 2;
   margin: 0;
   font-variant-numeric: tabular-nums;
   font-weight: var(--strong);
@@ -585,6 +591,14 @@ ul.cards li {
   background: var(--sheet);
 }
 
+/* A small phone: the cards need the room more. */
+@media (orientation: portrait) and (max-height: 700px) {
+  .more {
+    padding-top: var(--gap-2);
+    padding-bottom: var(--bottom);
+  }
+}
+
 /* A phone on its side, or a wide screen: the slip goes beside the cards. */
 @media (orientation: landscape) and (min-width: 640px) {
   .permits-page,
@@ -625,6 +639,46 @@ ul.cards li {
     border: 0;
     border-radius: var(--corner);
     box-shadow: 0 4px 0 var(--drop);
+  }
+}
+
+/* Text up to twice as large on a phone on its side: the slip is only as long as the screen, with its sign beside the name. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :root.huge-text .more {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--gap-2);
+    min-height: 0;
+    padding: var(--gap-2);
+  }
+
+  :root.huge-text .permits-page,
+  :root.huge-text .mutations-page,
+  :root.huge-text .looks-page {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
+
+/* With doubled text the words need all of it, and the cards still half of the screen. */
+@media (orientation: portrait) {
+  :root.huge-text .more {
+    gap: var(--gap-2);
+    padding: var(--gap-2) var(--right) var(--bottom) var(--left);
+  }
+
+  :root.huge-text .more > div {
+    line-height: 1.15;
+  }
+
+  :root.huge-text .more .sticker {
+    width: 2.2rem;
+    height: 2.2rem;
+    margin: 0;
+  }
+
+  :root.huge-text .more .sticker svg {
+    width: 1.35rem;
+    height: 1.35rem;
   }
 }
 

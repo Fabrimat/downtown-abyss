@@ -1,10 +1,11 @@
 /** What is written on the steps of the tutorial: short in every language, and right for the hand that plays. */
 import { afterEach, describe, expect, test } from 'vitest';
 import { STEPS } from '../src/guide';
+import { USUAL_KEYS } from '../src/keys';
 import { LANGS, speak } from '../src/lang';
 import { stepNote, type Hand } from '../src/ui/steps';
 
-const HANDS: readonly Hand[] = ['touch', 'mouse', 'keys'];
+const HANDS: readonly Hand[] = ['touch', 'mouse', 'keys', 'pad'];
 const note = (id: string, by: Hand) => stepNote(STEPS.find((s) => s.id === id)!, by);
 
 afterEach(() => speak('en'));
@@ -24,15 +25,22 @@ describe.each(LANGS)('%s', (lang) => {
 
   test('says something else to each hand where something has to be pressed', async () => {
     await speak(lang);
-    for (const id of ['gulp', 'map', 'move']) expect(new Set(HANDS.map((by) => note(id, by).text)).size).toBe(3);
+    for (const id of ['gulp', 'map', 'move']) expect(new Set(HANDS.map((by) => note(id, by).text)).size).toBe(HANDS.length);
   });
 });
 
 test('shows the key to those who play with keys, and to nobody else', () => {
-  for (const s of STEPS) for (const by of ['touch', 'mouse'] as const) expect(typeof stepNote(s, by).how).toBe('string');
+  for (const s of STEPS) for (const by of ['touch', 'mouse', 'pad'] as const) expect(typeof stepNote(s, by).how).toBe('string');
   expect(note('map', 'keys').how).toEqual({ key: 'M' });
   expect(note('stamp', 'keys').how).toEqual({ key: 'C' });
   expect(note('move', 'touch').how).toBe('drag');
   expect(note('move', 'mouse').how).toBe('mouse');
   expect(note('lid', 'keys').how).toBe('look');
+});
+
+test('names the keys that the player has chosen', () => {
+  const own = { ...USUAL_KEYS, map: 'KeyT', case: 'KeyG' };
+  const step = (id: string) => stepNote(STEPS.find((s) => s.id === id)!, 'keys', own);
+  expect(step('map')).toMatchObject({ text: 'Press T for the city map', how: { key: 'T' } });
+  expect(step('stamp').how).toEqual({ key: 'G' });
 });

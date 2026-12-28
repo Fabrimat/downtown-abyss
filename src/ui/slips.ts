@@ -30,7 +30,7 @@ export function signature(text: string, run: Run): HTMLButtonElement {
 const slip = (cls: string, title: string, ...kids: Child[]): HTMLElement => el('div', `paper slip ${cls}`.trim(), el('h2', '', lettering(title)), ...kids);
 
 /** A tile that leads somewhere. */
-function door(sign: string, name: string, run: Run): HTMLButtonElement {
+export function door(sign: string, name: string, run: Run): HTMLButtonElement {
   const b = el('button', 'tile', icon(sign), el('b', '', name));
   b.type = 'button';
   b.addEventListener('click', run);
@@ -43,6 +43,8 @@ export interface PauseDoors {
   settings: Run;
   quit: Run;
   cards: (on: boolean) => void;
+  /** The whole screen, or the way to it, where there is one. */
+  full: HTMLElement | null;
   /** Only if a new version is waiting. */
   update: Run | null;
 }
@@ -67,6 +69,7 @@ export function pauseSlip(g: Game, to: PauseDoors): HTMLElement {
       door(PERMIT_ICON['file']!, t('page.permits'), to.permits),
       door(ICON.settings, t('page.settings'), to.settings),
       tile(ICON.cards, t('pause.cards'), g.cards, (on) => t(on ? 'title.cards_on' : 'title.cards_off'), to.cards),
+      to.full,
       door(ICON.close, t('pause.end'), to.quit),
     ),
     g.pure ? el('p', 'aside', t('pause.cards_pure')) : null,
@@ -95,7 +98,7 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
   ];
   return slip(
     'report',
-    t(modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'),
+    t(i.corked ? 'over.title_corked' : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'),
     el('div', 'result', total.el, el('p', i.rank === 1 ? 'rank stamped' : 'rank', rank), el('p', 'epitaph', t(i.epitaph))),
     el('dl', 'facts', ...facts),
     stamps,

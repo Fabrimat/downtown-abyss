@@ -1,6 +1,6 @@
 /** Permits: earned while playing, found on their page, and taken along to another device. */
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { like, number, t } from './words';
+import { BROAD, like, number, t } from './words';
 import { WORLD } from '../src/save';
 
 interface Hook {
@@ -41,11 +41,6 @@ const permit = async (page: Page, group: 'growth' | 'food' | 'sealed', name: str
   await page.locator('.permit', { hasText: name }).first().tap();
   return page.locator('.more');
 };
-
-/** Every system has its own letters. These are wider and taller than most. */
-const BROAD = `
-  @font-face { font-family: Broad; src: local('Liberation Sans'), local('DejaVu Sans'); size-adjust: 112%; ascent-override: 105%; descent-override: 32%; }
-  :root { --font: Broad, sans-serif; }`;
 
 for (const [name, size] of [
   ['portrait', { width: 390, height: 844 }],

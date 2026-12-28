@@ -68,8 +68,8 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
-- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed, at 60% in a calm mode (`calm` in `src/sim/modes.ts`). One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
-- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender. Both from 3 in a calm mode.
+- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
+- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender.
 - At 5: Operation Cork.
 
 ### On the cable
@@ -94,7 +94,6 @@ A gulp just before the lid lands catches it, and one in the last 0.6 seconds bef
 | Warning before the plug, and its swing | `AIM_TIME`, `SWING` in `tender.ts` | 1.9 s, 1.7 s |
 | Half of the arc | `SWEEP` | 1.15 rad |
 | Until the next one | `REST` | about 40 s, longer when it was eaten |
-| What changes in a calm mode | `CALM` in both | longer warnings, longer breaks, tape for less than half the time |
 
 Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts` checks at four sizes that whoever leaves at the warning gets away.
 
@@ -112,6 +111,8 @@ Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts
 
 Six seconds of warning, then the carrier comes with a cork that is a quarter wider than the hole. A cork that misses can be bitten; three bites, one more each time it comes back (at most five), and it goes down like the helicopter. Otherwise the budget runs out after 75 seconds. Winning gives a mutation, 9% growth, points and 80 quiet seconds, holding out gives some points and 35. Afterwards the attention starts again near zero. The automatic player meets the first operation after 4 to 9 minutes and the next ones every 2 to 3 minutes.
 
+Without hunger it can end the run (see [modes.md](modes.md)). There the circle follows the hole, ahead of it by as far as it gets until the cork lands, and stops 1.75 seconds before that, 1.5 in the second operation and 1.3 later (`SETTLED` in `airlift.ts`). Whoever goes straight on is hit, whoever turns away is not. `PLUG=idle,beginner,busy,good npx vitest run tests/plug.test.ts --silent=false` plays single operations with players of different skill, and `PLUG_RUNS=beginner` whole runs.
+
 ## Life in the streets
 
 | What | Where |
@@ -123,19 +124,45 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | How often people stop for something, and what they do when they see the hole | `idea()` and `gawk()` in `people.ts` |
 | How often somebody trips, and how long a fall takes | `chance(dt * 0.09)` in `step()` of `people.ts`; `TRIP`, `FALL`, `RISE` in `sim/folk.ts` |
 | Things that lie around at once, and which ones they are | `DROPPED` in `people.ts`, `DROPS` in `sim/folk.ts` |
+| Which place sells which food, when and in which weather, and how many have some | `MENUS`, `WHEN`, `BESIDE`, `ELSEWHERE`, `NEAR` in `sim/food.ts` |
 | Benches, tables, queues and groups of the plan | `plan/folk.ts` |
 | Steps, falls and gestures | `render/gait.ts` |
 | Clothes, colours and hair | `render/wardrobe.ts`, with the shapes in `render/tailor.ts` |
+| Who drives where and in which season, colours, top speeds, what lies on the roof or in the back | `MIXES`, `weight()` and `MAKES` in `sim/fleet.ts` |
+| What is parked in drives, yards, at the beach and in front of the ferry | `PARKED` in `sim/fleet.ts` |
 | Braking of cars, and how long drivers wait before they creep | `BRAKE`, `PATIENCE` in `traffic.ts` |
+| How far things of the plan may be moved to a free place | `MOVES`, and the parts of trees and porches in `CROWNS` and `FRONTS`, in `plan/asunder.ts` |
+| How much room people need, how far ahead they see walls, and how quickly they step apart | `BODY`, `AHEAD`, `ELBOW`, `NUDGE` in `people.ts` |
+| When people who cannot get on squeeze through, go somewhere else and give up | `SQUEEZE`, `VAIN`, `TRIES` in `people.ts` |
+| What people walk through, and what is narrower at the ground than its box | `OPEN`, `FEET` in `solids.ts` |
+| How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` and `EASED` in `world.ts` |
+| What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
+| How gently vehicles change lanes, how slanted they get, and how much they lean | `COMFORT`, `SLANT`, `LEAN`, `MOST` in `steering.ts` |
+| How far the front wheels turn, and how many moves somebody needs at most to turn round | `LOCK`, `MOVES` in `steering.ts` |
+| Speed while turning round, distance to the hole there, and how far somebody backs up first | `SWING`, `RIM`, `BACK` in `traffic.ts` |
+| How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
+| How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
+| How many cars turn in at a yard, and what share of the traffic may stand there | `SHARE`, `PART` in `visits.ts` |
+| Seconds in a parking space and at a pump | `PARKED`, `FILLING` in `visits.ts` |
+| How long drivers wait before a way in, and for a gap on the way out until others let them in | `PATIENT`, `ASKS`, `LETS` in `visits.ts` |
+| How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |
+| Room around a car on its way into a space, and how long it looks for a way | `ROOM`, `MOST` in `ways.ts` |
+| Width of a parking space, and where the rows are | `BAY`, `ROWS` in `plan/errands.ts` |
+| Speed of the machines on the fields, and in a bend | `PACE`, `BEND` in `animals.ts` |
+| Rows of a machine: least distance between them, and least length | `BOW`, `WORTH` in `plan/farm.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 | Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |
 | How hard trains lean into curves | `SIDEWAYS`, `EASE` in `trains.ts` |
 | Large stations: lengths, distances between tracks | `RAMP`, `LOOP`, `TERMINAL` in `plan/yards.ts` |
 | What stands in front of a station | `SQUARE`, `ROWS` in `plan/forecourt.ts` |
 
-`npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough.
+`npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough. `TELL=1 npx vitest run tests/steering.test.ts --silent=false` prints how much each kind of vehicle slides, and in which situation.
 
-A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
+A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new food also needs its name in `SNACKS`, a line in `WHEN` and in at least one menu of `sim/food.ts`, a row in `archetypes.ts` for what lies on the ground, and a name in every language; its shape may not have more triangles than the largest other thing in a hand. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
+
+How often each gender expression, skin tone, hair style and covering is seen is set at the top of `wardrobe.ts` (`MANES`, `COVERS`) and in `dress()`. Everybody's traits have numbers of their own: a new trait gets a new one, and nothing about who somebody is may depend on the job or the place. `tests/variety.test.ts` counts the people of a few cities and fails if a job, an activity or a place leans one way; `tests/census.ts` does the counting. A new hair piece may not have more triangles than the largest one there is, because everybody pays for that. It also needs a line in `MANE` that says what is left of it below a hat (`PIECES.under`, at most `LEFT` triangles) and which kippah lies on it. Children wear caps, sun hats and woolly hats only (`YOUNG`); every other hat and all coverings are for adults.
+
+Old people are as frequent at every job (`ELDERS` in `sim/folk.ts`), and wheelchairs wherever they can go: `WHEELS`, `CHAIRED`, `ROUGH` and `STEEP` in the same file list the jobs, activities, places and slopes.
 
 Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spec.ts` draws a sheet of figures and scenes from the game into `shots/`. `FOLK=street,camp` picks some of the scenes, `COST=<file>` measures frames of ordinary play.
 
@@ -301,7 +328,9 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | Width of beaches and quays | `BEACH`, `QUAY`, `SLOPE` in `land.ts` |
 | Steps of a mountain | `TERRACE` in `land.ts` |
 
-A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`.
+A new kind of object needs a row in `archetypes.ts` and a shape with the same key in `render/geometry.ts`. Vehicles have theirs in `render/models/cars.ts` and `lorries.ts`, and a line in `sim/fleet.ts`. What only some of them carry (a roof box, a ladder, a load of logs) is a kit inside the same model, see `Geo.kit()`: the last three bits of the colour say which one is shown, so it costs no draw call. `e2e/fleet.spec.ts` draws all of them side by side.
+
+Things tip over the edge, so no shape may be open from below. Boxes, cylinders and roofs get their underside by themselves, but only where it can be seen (`underside.ts`), and it is dark on everything that drives. A face made with `tri3` is seen from one side and needs a partner; `sheet` has two. `REPORT=1 npx vitest run tests/closed.test.ts` names what is open, and `PROPS=bus RADII=3 npx playwright test --project=shots e2e/props.spec.ts -g below` shows it on its back.
 
 Look at the result from above before judging it. `OVERVIEW=1 npx vitest run tests/overview.test.ts` draws large maps of many seeds into `shots/`. `SEEDS=1,2,3 npx vitest run tests/plan.test.ts tests/land.test.ts tests/tile.test.ts` checks more worlds than usual.
 
@@ -310,5 +339,6 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 ## Look (`src/render`)
 
 - `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`.
+- `START`, `END`, `AHEAD`, `HOLD`, `OPENS` and `CLOSES` in `curtain.ts` say when a building opens in front of the hole and how fast. There, `NEED` says how much the opening grows with the covered share, and `LOOM` how close a tower comes to the camera before it is left out as a whole. `PORT` in `sim/lens.ts` is the shape of the opening: `ground` and `fade` are metres around the hole, `clear` and `whole` the room around the camera as parts of the way to the hole, `past` and `beyond` the same in things that are open, `screen` and `brink` belong to narrow things such as trees. The shader and the test both read it. `TABLE=1 npx vitest run tests/view.test.ts` prints how much is hidden, how much of the picture is cut open and how often that happens for nothing, next to the two rules of earlier versions, with `LONG=1` for more cities and every screen. `TAG=after npx playwright test --project=shots e2e/view.spec.ts` takes pictures of the worst places.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.

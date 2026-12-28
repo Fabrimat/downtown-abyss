@@ -181,7 +181,7 @@
 
 .modes .mode:has(:focus-visible) {
   z-index: 1;
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
@@ -274,6 +274,7 @@
   flex: 1 1 0;
   min-width: min-content;
   overflow-wrap: normal;
+  hyphens: manual;
 }
 
 .options .tile small {
@@ -360,12 +361,13 @@
 
 /* The ring lies inside these buttons: outside there is only the edge of the paper and the list that goes by. */
 .paper .go .btn:focus-visible {
+  outline-color: var(--ink);
   outline-offset: -8px;
   box-shadow: none;
 }
 
 .paper .go .main:focus-visible {
-  outline-color: var(--yellow);
+  outline-color: var(--spark);
 }
 
 /* The files: manila, with a tab. */
@@ -418,7 +420,7 @@
 }
 
 .dossier:focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
@@ -565,7 +567,7 @@
 }
 
 .ask input[type='text']:focus-visible {
-  outline: 3px solid var(--ink);
+  outline: 3px solid var(--ring);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
 }
@@ -769,6 +771,68 @@
     grid-row: 1;
     grid-column: 3;
     margin: 0;
+  }
+}
+
+/* Text up to twice as large: one thing per line, and what does not fit is further down and not on top of something else. */
+:root.huge-text .paper .options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root.huge-text .paper .options .tile {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-1) var(--gap-2);
+  min-height: var(--touch);
+  padding: var(--gap-1) var(--gap-2);
+}
+
+:root.huge-text .paper .options .icon {
+  display: none;
+}
+
+:root.huge-text .title .files {
+  position: static;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root.huge-text .title .dossier b {
+  hyphens: auto;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  :root.big-text .title .dossier:not(.settings) {
+    min-height: 44px;
+    padding-block: 0;
+  }
+
+  :root.huge-text .title {
+    grid-template-rows: max-content max-content;
+    align-content: start;
+  }
+
+  :root.huge-text .title .run {
+    align-self: start;
+  }
+
+  :root.huge-text .title .files {
+    align-self: start;
+  }
+
+  :root.huge-text .title .dossier:not(.settings) .icon {
+    display: none;
+  }
+
+  :root.huge-text .title .dossier:not(.settings) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root.huge-text .title .dossier:not(.settings) small {
+    grid-column: 1;
   }
 }
 
