@@ -49,7 +49,7 @@ import { Field, type FieldEvent } from './field';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
-import { NULL_STAGE, State, World, type Obj, type Stage } from './world';
+import { State, World, type Obj, type Stage } from './world';
 
 export type CityEvent = 'rush' | 'party' | 'gravy';
 
@@ -161,6 +161,8 @@ export const NO_HOOKS: GameHooks = {
 export interface GameOptions {
   seed: number;
   stage?: Stage;
+  /** The plan of the city, when somebody has begun with it already. */
+  plan?: Plan | undefined;
   hooks?: GameHooks;
   /** Start position in metres. */
   x?: number;
@@ -340,7 +342,7 @@ export class Game {
     this.rng = new Rng(hash(opts.seed, 99));
     this.dealer = new Rng(hash(opts.seed, 95, opts.shuffle ?? 0));
     const rng = this.rng;
-    this.world = new World(opts.seed, opts.stage ?? NULL_STAGE);
+    this.world = new World(opts.seed, opts.stage, opts.plan);
     this.plan = this.world.plan;
     this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
     this.season = opts.season ?? 'summer';
