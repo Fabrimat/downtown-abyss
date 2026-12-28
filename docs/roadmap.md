@@ -19,6 +19,7 @@ What is planned, in this order. Every stage ends with something that can be play
 | 13 | Trains and stations: working switches, branches, tunnels, several kinds of trains, from a halt to a terminal | Prototype |
 | | Leave a run and continue it later | In review |
 | | Game modes, the first two with hunger and without | In review |
+| | Businesses: shops, restaurants and services on the ground floors, a high street in every village, and streets with a theme | In review |
 | 14 | Areas: many more kinds of districts and villages, food streets, camp sites with motorhomes, power stations, hospitals, building sites and other services, and people doing things there | Planned |
 | 15 | Unique places and large events, some in every city, with a page that collects them | Planned |
 | 16 | Life beyond the largest size | Planned |

@@ -7,6 +7,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { ShaderChunk, ShaderLib, ShaderMaterial, type Material, type WebGLProgramParametersWithUniforms, type WebGLRenderer } from 'three';
 import { describe, expect, test } from 'vitest';
 import * as figures from '../src/render/figures';
+import { frontMaterial } from '../src/render/fronts';
 import * as materials from '../src/render/materials';
 import { mirrored } from '../src/render/lustre';
 import { dress, light, missing, undress } from '../src/render/surfaces';
@@ -107,7 +108,7 @@ describe('shaders', () => {
 
   test('the rich light finds every place in the plain shaders that it changes', () => {
     missing.length = 0;
-    const all = [materials.cityMaterial(), figures.figureMaterial({} as never), materials.groundMaterial(), materials.waterMaterial(), materials.decalMaterial(), materials.shaftMaterial(), materials.shaftMaterial(true), materials.ringMaterial(), materials.markMaterial()];
+    const all = [materials.cityMaterial(), frontMaterial(), figures.figureMaterial({} as never), materials.groundMaterial(), materials.waterMaterial(), materials.decalMaterial(), materials.shaftMaterial(), materials.shaftMaterial(true), materials.ringMaterial(), materials.markMaterial()];
     for (const m of all) {
       const before = built(m)[1];
       expect(built(rich(m))[1], m.customProgramCacheKey()).not.toBe(before);
@@ -116,7 +117,7 @@ describe('shaders', () => {
   });
 
   test('only what is drawn in steps of samples fades in steps of samples, everything else keeps the dots', () => {
-    for (const m of [materials.cityMaterial(), figures.figureMaterial({} as never)]) {
+    for (const m of [materials.cityMaterial(), frontMaterial(), figures.figureMaterial({} as never)]) {
       const key = m.customProgramCacheKey();
       // The build takes out spaces.
       const pixel = built(rich(m))[1].replaceAll(' ', '');
@@ -128,7 +129,7 @@ describe('shaders', () => {
   });
 
   test('a plain program made after a rich one keeps the light for when the rich one comes back', () => {
-    for (const m of [materials.cityMaterial(), figures.figureMaterial({} as never), materials.groundMaterial(), materials.waterMaterial()]) {
+    for (const m of [materials.cityMaterial(), frontMaterial(), figures.figureMaterial({} as never), materials.groundMaterial(), materials.waterMaterial()]) {
       const key = m.customProgramCacheKey();
       for (let i = 0; i < 2; i++) undress(rich(m));
       const s = { uniforms: {}, vertexShader: ShaderLib.lambert.vertexShader, fragmentShader: ShaderLib.lambert.fragmentShader } as unknown as WebGLProgramParametersWithUniforms;
@@ -150,7 +151,9 @@ describe('shaders', () => {
   test.each([
     ['city', () => materials.cityMaterial()],
     ['figure', () => figures.figureMaterial({} as never)],
+    ['front', () => frontMaterial()],
     ['rich city', () => rich(materials.cityMaterial())],
+    ['rich front', () => rich(frontMaterial())],
     ['rich figure', () => rich(figures.figureMaterial({} as never))],
   ] as const)('the pixels of the %s read nothing that was not written', (_, make) => {
     const [vertex, pixel] = built(make());

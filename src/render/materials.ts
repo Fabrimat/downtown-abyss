@@ -153,8 +153,8 @@ float floated = 0.;
 export function cityShadowMaterial(): MeshDepthMaterial {
   const m = new MeshDepthMaterial();
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, climate, { uHole: shared.uHole });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
+    Object.assign(s.uniforms, climate, { uHole: shared.uHole, uTime: shared.uTime });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\n${LEAF_HEAD}`).replace('#include <map_fragment>', 'if (leafGone()) discard;');
   };
   m.customProgramCacheKey = () => 'city-shadow';
@@ -236,7 +236,7 @@ export function cityMaterial(): MeshLambertMaterial {
     m,
     'city',
     /* glsl */ `
-attribute vec2 aFx;
+attribute vec3 aFx; // tint, glow and moving part
 attribute vec4 aSee; // see veil.ts, in steps of 0.1 m; the last one is how much snow it takes
 ${INSTANCE_LAND}
 uniform float uLift;
@@ -349,7 +349,6 @@ ${CUT}
 vec3 glowOut = vec3(0.);
 if (leafGone()) discard;
 {
-  bool ink = false;
   bool gap = mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.) < .5;
   float away = length(vWPos.xz - uHole.xy);
   if (cutShare() > sieve(gl_FragCoord.xy)) discard;
@@ -399,10 +398,6 @@ if (leafGone()) discard;
     float s = max(smoothstep(n * .8, n * .8 + .22, vSnow), smoothstep(.4, .75, vSnow) * .88);
     diffuseColor.rgb = mix(diffuseColor.rgb, ${SNOW} * (.94 + .08 * n), s);
     glowOut *= 1. - s;
-  }
-  if (ink) {
-    diffuseColor.rgb = vec3(.022, .012, .05);
-    glowOut = vec3(0.);
   }
   // Baked-looking occlusion where things meet the ground.
   float ao = mix(.66, 1., smoothstep(-.1, 2.4, vHigh));
@@ -781,6 +776,9 @@ vec3 glowOut = vec3(0.);
  */
 export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 5, scar: 6, round: 7, beam: 8, wake: 9, paint: 10, reach: 11, tree: 12 } as const;
 
+/** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
+export const DECK = { none: 0, edge: 1, whole: 2 } as const;
+
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     name: 'decal',
@@ -803,6 +801,7 @@ varying float vMargin;
 varying vec4 vTint;
 varying vec2 vW;
 varying float vClear;
+varying float vShelf;
 flat varying float vKind;
 uniform vec4 uHole;
 uniform vec4 uAir;
@@ -816,6 +815,14 @@ void main(){
   vP = position.xz * (vHalf + vMargin);
   vW = aPlace.xy + vec2(vP.x * aShape.y + vP.y * aShape.x, -vP.x * aShape.x + vP.y * aShape.y);
   float y = surface(vW);
+  vShelf = 0.;
+  // Under a quay or a bridge is only the bed of the water. The third colour of these kinds says whether there is one, see DECK.
+  if (aTint.z > .5 && (vKind < 2.5 || vKind == 7. || vKind == 12.)) {
+    float bed = land(vW);
+    y = max(bed, 0.);
+    // How deep the bed is tells where the quay ends.
+    if (aTint.z < 1.5) vShelf = bed;
+  }
   gl_Position = projectionMatrix * viewMatrix * vec4(vW.x, y + .085, vW.y, 1.);
   layered(${LAYERS.toFixed(1)});
   // Nobody sees a shadow through the haze below a mountain.
@@ -838,6 +845,7 @@ varying float vMargin;
 varying vec4 vTint;
 varying vec2 vW;
 varying float vClear;
+varying float vShelf;
 flat varying float vKind;
 void main(){
   int k = int(vKind + .5);
@@ -948,7 +956,7 @@ void main(){
     float m = wedge * smoothstep(.55, .7, fract(d * 7. + uTime * 2.6)) * vTint.a * (.35 + .5 * d);
     o = vec4(vec3(1., .97, .86) * m, m);
   }
-  if (k != 4 && k != 5) o *= vClear;
+  if (k != 4 && k != 5) o *= vClear * smoothstep(-3.4, -1.9, vShelf);
   if (o.a + o.r + o.g + o.b < .004) discard;
   gl_FragColor = o;
 }`,

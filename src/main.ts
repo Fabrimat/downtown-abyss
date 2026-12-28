@@ -1,4 +1,8 @@
+import './ui/tokens.css';
 import './ui/style.css';
+import './ui/parts.css';
+import './ui/hud.css';
+import './ui/folder.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
@@ -550,6 +554,8 @@ async function boot(): Promise<void> {
     return (!left || ready(left.run.seed, left.run.x, left.run.z)) && ready(nextSeed());
   };
 
+  /** The play view has been drawn once. */
+  let warmed = false;
   const attract = (): void => {
     mode = 'title';
     ledger = null;
@@ -561,6 +567,12 @@ async function boot(): Promise<void> {
     ui.showHud(false);
     sound.run(false);
     ui.title();
+    // Once the title itself is there and somebody is reading it.
+    if (!warmed) setTimeout(() => {
+      if (mode !== 'title' || document.hidden) return;
+      warmed = true;
+      ui.warm();
+    }, 1500);
     // Nothing to lose here: the moment for a new version.
     updater.settle();
     tools?.home();
@@ -664,7 +676,7 @@ async function boot(): Promise<void> {
     if (mode !== 'play' || game.choice || game.over) return;
     pause();
     sound.play('paper');
-    ui.department(game.attentionLevel, game.crews.air);
+    ui.department(game);
   };
 
   /** The run stands still while the map is open. */
@@ -1178,6 +1190,7 @@ async function boot(): Promise<void> {
           return mode;
         },
         view,
+        ui,
         sound,
         chart,
         get goal() {

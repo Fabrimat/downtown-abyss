@@ -6,6 +6,7 @@
 import { Color, Vector3, Vector4 } from 'three';
 import { mod, smoothstep } from '../core/math';
 import { MAX_SPOTS, SNOW_FADE, type Weather } from '../sim/seasons';
+import { MOVES } from './models/parts';
 
 export const climate = {
   /** Cover at street level, height of the snow line, metres it fades over. */
@@ -147,6 +148,7 @@ vec3 petalColour(float t){ return mix(${glsl(0xf39cb8)}, ${glsl(0xfdf0f2)}, t); 
 
 /** Vertex shader, before main: which parts of a model are there at all. Needs aFx, aSee, aLand and SNOW_AT. */
 export const SHAPE_HEAD = /* glsl */ `
+uniform float uTime;
 uniform vec4 uLeaf;
 uniform vec4 uMood;
 uniform vec4 uCrop;
@@ -175,6 +177,20 @@ export const SHAPE_BODY = /* glsl */ `
     vLocal *= vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
     int part = int(aFx.x + .5);
     if (aSee.w > 150.) transformed.y *= uCrop.x * (1. + .3 * (ownNumber() - .5) * (1. - uCrop.x));
+    int move = int(aFx.z + .5);
+    if (move > 0) {
+      // Forty seconds from the ship to the pier and back: whole rounds fit into the clock, which starts again after 1000.
+      float at = fract(uTime * .025 + ownNumber());
+      if (move == ${MOVES.jib}) {
+        float a = 1.1 * (smoothstep(.1, .35, at) - smoothstep(.55, .8, at)) - .5;
+        transformed.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * transformed.xz;
+      } else {
+        transformed.z += mix(1.4, -9.9, smoothstep(.2, .38, at) - smoothstep(.7, .88, at));
+        float ship = fract(at + .1);
+        // On the ship it stops on the highest stack, on the pier it goes down to the ground.
+        if (move == ${MOVES.load}) transformed.y -= .7 * (smoothstep(0., .1, ship) - smoothstep(.15, .25, ship)) + 8.8 * (smoothstep(.39, .49, at) - smoothstep(.58, .68, at));
+      }
+    }
     if (part == 3 || part > 6) {
       float left = part == 8 ? uCrop.w : uLeaf.x;
       // Not all of them drop their leaves on the same day. Where it is always winter there are none.

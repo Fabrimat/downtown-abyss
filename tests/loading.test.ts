@@ -43,6 +43,9 @@ const start = (more: Record<string, unknown> = {}): { paper: Paper; view: View; 
 describe('the rich light', () => {
   beforeAll(() => {
     vi.stubGlobal('window', { devicePixelRatio: 1 });
+    // The signs of the shops are painted on a canvas.
+    const pen = new Proxy({}, { get: () => () => ({ addColorStop: () => undefined }), set: () => true });
+    vi.stubGlobal('document', { createElement: () => ({ style: {}, getContext: () => pen, width: 0, height: 0 }) });
     vi.spyOn(performance, 'now').mockImplementation(() => clock);
   });
   afterAll(() => void vi.restoreAllMocks());
