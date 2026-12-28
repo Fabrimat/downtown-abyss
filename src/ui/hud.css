@@ -800,7 +800,7 @@
 
 @media (orientation: landscape) {
   :root.huge-text .case-state {
-    padding-inline: 0.5rem 1.1rem;
+    padding-inline: 0.35rem 1rem;
   }
 }
 
