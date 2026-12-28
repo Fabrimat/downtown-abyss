@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { Budget } from '../src/render/budget';
-import { LIMITS, Pace } from '../src/render/extras';
+import { EXTRAS, LIMITS, Pace } from '../src/render/extras';
 import { Governor } from '../src/render/quality';
+import { defaultSave, parseSave } from '../src/save';
 
 /** Times at which a screen shows pictures, a little uneven, and which of them are drawn. */
 function drawn(hertz: number, most: number, seconds = 10): number[] {
@@ -15,6 +16,16 @@ function drawn(hertz: number, most: number, seconds = 10): number[] {
 }
 
 const gaps = (times: number[]): number[] => times.slice(1).map((t, k) => t - times[k]!);
+
+test('a save from before the switches has all effects, and a limit that nobody offers is none', () => {
+  const old = JSON.parse(JSON.stringify(defaultSave())) as { settings: Record<string, unknown> };
+  for (const k of Object.keys(EXTRAS)) old.settings[k] = undefined;
+  expect(parseSave(JSON.stringify(old)).settings).toMatchObject(EXTRAS);
+  Object.assign(old.settings, { glow: false, pictures: 40 });
+  expect(parseSave(JSON.stringify(old)).settings).toMatchObject({ ...EXTRAS, glow: false, pictures: 40 });
+  Object.assign(old.settings, { glow: 'no', pictures: 7 });
+  expect(parseSave(JSON.stringify(old)).settings).toMatchObject(EXTRAS);
+});
 
 describe('a limit for pictures', () => {
   test('none leaves every one', () => {
