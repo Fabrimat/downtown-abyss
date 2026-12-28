@@ -16,7 +16,7 @@ const STEP = 1 / 30;
 const KINDS: readonly Waters[] = ['port', 'coast', 'offing', 'lake', 'river'];
 
 function afloat(seed: number, x: number, z: number, r = 6, hooks = {}): Game {
-  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: true, hooks: { ...NO_HOOKS, ...hooks } });
+  const game = new Game({ seed, x, z, mass: massFor(r), mode: 'sated', hooks: { ...NO_HOOKS, ...hooks } });
   look(game, 0);
   game.range = game.lens.range;
   game.prepare();
