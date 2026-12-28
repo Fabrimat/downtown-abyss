@@ -36,8 +36,8 @@ The sentences are written by the Department: factual, brief, and as if nothing u
 
 ## Pictures
 
-There is one connection to the graphics card, that of the city. `Exhibits` borrows its renderer between two frames of the city, draws one thing into a small target with the materials of the city, reads the picture back and puts it into a canvas of the page. While it does, the shaders are told about a place without a hole, at noon in summer (`CALM`), and everything is put back afterwards. The pictures of a room are made one after the other, a few milliseconds in each frame, and kept while the page is open. Only the thing on the slip is drawn again, when it is turned.
+There is one connection to the graphics card, that of the city. `Exhibits` borrows its renderer between two frames of the city, draws one thing into a small target with the materials of the city, reads the picture back and puts it into a canvas of the page. While it does, the shaders are told about a place without a hole, at noon in summer (`CALM`), and everything is put back afterwards. The pictures of a room are made one after the other, a few milliseconds in each frame, and kept until a run begins or goes on. Only the thing on the slip is drawn again, when it is turned.
 
-In a run the museum costs one count for each thing that goes down, and nothing else.
+In a run the museum costs one count for each thing that goes down. It is written together with the run, whenever that is kept.
 
 `SHOTS=1 SCREEN=phone ROOM=vehicles npx playwright test --project=smoke museum.spec.ts` takes pictures, see the top of that file.

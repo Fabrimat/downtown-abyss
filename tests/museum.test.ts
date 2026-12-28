@@ -137,12 +137,7 @@ describe('a copy for another device', () => {
 
   test('brings the museum along', () => expect(unpack(pack(defaultSave(), null, filled()))!.museum).toEqual(filled()));
 
-  test('from before there was one opens an empty one', () => {
-    const save = defaultSave();
-    save.totals.runs = 3;
-    const { museum } = unpack(pack(save))!;
-    expect(museum).toEqual({ opened: today(), late: true, kinds: {} });
-  });
+  test('from before there was one says nothing about it', () => expect(unpack(pack(defaultSave()))!.museum).toBeNull());
 });
 
 test('people and what they carry stand there as in the city, not as the boxes that stand for them', () => {

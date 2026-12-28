@@ -549,6 +549,7 @@ class Batch {
   readonly corners: number;
   readonly bytes: number;
   count = 0;
+  private readonly textures: readonly Texture[];
   private geometry!: InstancedBufferGeometry;
   private capacity = 64;
   private readonly fixed: { pos: BufferAttribute; tag: BufferAttribute; index: BufferAttribute };
@@ -593,6 +594,7 @@ class Batch {
     this.corners = tag.length / 4;
     this.fixed = { pos: new BufferAttribute(new Float32Array(pos), 3), tag: new BufferAttribute(new Uint8Array(tag), 4), index: new BufferAttribute(new Uint16Array(index), 1) };
     const tables: Tables = { uMoves: { value: uMoves }, uTable: { value: texture(data, width, rows.length, true) }, uDyes: { value: uDyes } };
+    this.textures = [uMoves, tables.uTable.value, uDyes];
     this.bytes = this.allocate();
     this.mesh = new Mesh(this.geometry, figureMaterial(tables));
     this.mesh.customDepthMaterial = figureShadow(tables);
@@ -600,6 +602,14 @@ class Batch {
     // Until there is somebody to draw.
     this.mesh.visible = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
+  }
+
+  /** Gives back everything on the graphics card. Two of the textures are shared, and giving them back twice does no harm. */
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as Material).dispose();
+    this.mesh.customDepthMaterial?.dispose();
+    for (const t of this.textures) t.dispose();
   }
 
   private allocate(): number {
@@ -796,9 +806,6 @@ export class Crowd {
   }
 
   dispose(): void {
-    for (const b of this.batches) {
-      b.mesh.geometry.dispose();
-      (b.mesh.material as Material).dispose();
-    }
+    for (const b of this.batches) b.dispose();
   }
 }

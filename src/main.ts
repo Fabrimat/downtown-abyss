@@ -179,6 +179,12 @@ async function boot(): Promise<void> {
   let ledger: Ledger | null = null;
   /** Makes the pictures of the museum. Most visits never need it. */
   let exhibits: Exhibits | null = null;
+  /** A run needs the memory of the pictures. */
+  const lockUp = (): void => {
+    forget();
+    exhibits?.dispose();
+    exhibits = null;
+  };
   /** Its name, how often it has been kept, and the seconds since then. */
   let running = { id: '', n: 0, since: 0 };
   /** Looks that could be worn when the run began. */
@@ -643,10 +649,7 @@ async function boot(): Promise<void> {
     }
     save.season = game.season;
     storeSave(shelf, save);
-    // The city needs the memory of the pictures.
-    forget();
-    exhibits?.dispose();
-    exhibits = null;
+    lockUp();
     mode = 'play';
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
@@ -696,6 +699,7 @@ async function boot(): Promise<void> {
 
   const resume = (): void => {
     if (mode !== 'paused' || lost || !upToDate()) return;
+    lockUp();
     mode = 'play';
     sound.unlock();
     sound.run(true);
@@ -936,7 +940,7 @@ async function boot(): Promise<void> {
       bringIn: (by) => {
         if (!upToDate()) return;
         replace(save, by.save);
-        Object.assign(museum, by.museum);
+        if (by.museum) Object.assign(museum, by.museum);
         ({ left } = takeUp({ save, kept: by.kept }));
         if (left) stored = writeKept(shelf, left);
         else shelf.remove(RUN_KEY);

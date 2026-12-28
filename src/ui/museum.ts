@@ -177,7 +177,8 @@ export function museumPage(h: Curator): { count: HTMLElement; body: HTMLElement[
         name: t('museum.unknown'),
         sign: () => small(h, p.key, true),
         large: () => shape(h, p.key),
-        state: rare,
+        // They all have the same name, so whoever cannot see the shapes hears the hint at once.
+        state: () => el('span', 'below', rare(), el('span', 'sr-only', t(`museum.hint_${p.hint}`))),
         more: () => [el('p', '', t(`museum.hint_${p.hint}`)), rare()],
       };
     let mark: HTMLElement | null = null;

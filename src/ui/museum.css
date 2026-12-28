@@ -94,6 +94,10 @@
   font-size: var(--text-s);
 }
 
+.card .below {
+  display: contents;
+}
+
 .more .tag {
   justify-self: start;
 }

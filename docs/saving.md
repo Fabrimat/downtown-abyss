@@ -100,7 +100,7 @@ Totals are not added up, because nobody can tell how much of them both sides hav
 
 ## Taking it along
 
-"Progress" in the settings turns the save, the run and the museum into one text (`src/transfer.ts`). What comes in is read by the same functions as the storage, field by field, so a damaged or foreign text cannot do harm. Bringing in a copy replaces everything, it does not use `join()`. Only the notice about another city stays away when somebody has already played in this one, as in `join()`.
+"Progress" in the settings turns the save, the run and the museum into one text (`src/transfer.ts`). What comes in is read by the same functions as the storage, field by field, so a damaged or foreign text cannot do harm. Bringing in a copy replaces everything, it does not use `join()`. A copy from before there was a museum has none, so the one that is here stays. Only the notice about another city stays away when somebody has already played in this one, as in `join()`.
 
 ## Browsers that delete
 

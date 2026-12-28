@@ -1,6 +1,6 @@
 /** Takes all progress from one device or address to another, as a text or as a file. */
 import { parseKept, type Kept, type State } from './kept';
-import { dump, openMuseum, parseMuseum, type Museum } from './museum';
+import { dump, parseMuseum, type Museum } from './museum';
 import { cityOf, defaultSave, parseSave, type Save } from './save';
 
 /** In front of every copy, so that no other text is taken for one. */
@@ -12,7 +12,8 @@ export const FILE_NAME = 'downtown-abyss-progress.txt';
 
 /** Everything that a copy brings. */
 export interface Copy extends State {
-  museum: Museum;
+  /** Null in a copy from before there was one. It says nothing about the one that is here. */
+  museum: Museum | null;
 }
 
 /** The run that was left goes along, and the museum. Versions that do not know them leave them out. */
@@ -34,7 +35,7 @@ export function unpack(text: string): Copy | null {
     const data: unknown = JSON.parse(raw);
     if (typeof data !== 'object' || data === null || !('version' in data) || !('totals' in data)) return null;
     const save = parseSave(raw);
-    return { save, kept: 'run' in data ? parseKept(data.run) : null, museum: ('museum' in data ? parseMuseum(data.museum, save) : null) ?? openMuseum(save) };
+    return { save, kept: 'run' in data ? parseKept(data.run) : null, museum: 'museum' in data ? parseMuseum(data.museum, save) : null };
   } catch {
     return null;
   }
