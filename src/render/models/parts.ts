@@ -24,6 +24,9 @@ export const PANES = 2;
 export const LAMP = 3;
 export const ALWAYS = 4;
 
+/** Moving parts of machines, see SHAPE_BODY in season.ts: what runs along the arm of a container crane, what hangs from it, and all that turns on a dock crane. */
+export const MOVES = { trolley: 1, load: 2, jib: 3 } as const;
+
 export type P = readonly [number, number, number];
 
 /** Four corners in one plane, seen from both sides. */
