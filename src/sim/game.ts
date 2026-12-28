@@ -528,6 +528,7 @@ export class Game {
       gifts: this.gifts,
       choice: this.choice?.map((m) => m.id) ?? null,
       gifted: this.gifted,
+      golden: this.occasions.gold.been,
       pantry: organs.pantry,
       spare: organs.spare,
       trail: packPairs(this.trail),
@@ -572,6 +573,7 @@ export class Game {
     const cards = f.choice?.flatMap((id) => [...MUTATIONS, ...TREATS].find((m) => m.id === id) ?? []) ?? [];
     this.choice = cards.length > 0 ? cards : null;
     this.gifted = f.gifted;
+    this.occasions.gold.been = f.golden;
     this.organs.pantry = f.pantry;
     this.organs.spare = Math.min(f.spare, this.organs.level.lungs);
     this.lastDay = this.day;
@@ -635,6 +637,13 @@ export class Game {
   /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
   get spectacle(): number {
     return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.occasions.show(this.hole));
+  }
+
+  /** Does something large go on that the hole has begun itself? Also while there is nothing to see of it yet, or no longer. */
+  private get underway(): boolean {
+    const { reservoir, launch, shopping } = this;
+    if (this.spectacle > 0 || shopping.phase === 'warn' || reservoir.phase === 'warn' || reservoir.phase === 'flow') return true;
+    return launch.phase !== 'none' && launch.phase !== 'ready' && launch.phase !== 'done';
   }
 
   /** The picture has changed at once, for example because the phone was turned. */
@@ -861,6 +870,7 @@ export class Game {
     // However long it lasts, only the beginning of a gulp catches a lid or a plug.
     this.gulpAge += dt;
     const snap = this.gulpTime > 0 && this.gulpAge < GULP;
+    this.crews.air.wait = this.occasions.now !== null;
     this.crews.update(dt, this.hole, this.attention, snap, env);
     const busy = lid.phase !== 'idle';
     const quiet = this.crews.air.final || this.crews.air.truce > 0;
@@ -874,7 +884,7 @@ export class Game {
     this.shopping.update(dt, this.hole);
     this.traffic.visits.alarmed =this.shopping.shut;
     // Nothing large begins while the Department is at work or something else is coming down, and not for somebody who is about to close.
-    this.occasions.update(dt, this.hole, quiet || busy || this.spectacle > 0 || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
+    this.occasions.update(dt, this.hole, quiet || busy || this.underway || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);

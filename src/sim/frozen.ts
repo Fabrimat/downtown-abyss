@@ -59,6 +59,8 @@ export interface Frozen {
   /** Cards on the table. */
   choice: string[] | null;
   gifted: boolean;
+  /** Has the golden train been there? It comes once in a run. */
+  golden: boolean;
   pantry: number;
   spare: number;
   /** Chunks the hole has been in, and what was taken from the city. Both packed. */
@@ -156,6 +158,9 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Nor this one, from when every day was Christmas.
   const christmas = f['christmas'] ?? true;
   if (typeof christmas !== 'boolean') return null;
+  // Nor this one, from before there was such a train.
+  const golden = f['golden'] ?? false;
+  if (typeof golden !== 'boolean') return null;
   const { dice, waits, counts, owned, choice, trail, taken, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
@@ -169,5 +174,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, christmas, golden, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

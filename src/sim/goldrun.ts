@@ -24,8 +24,8 @@ export const WAGONS = 5;
 /** Seconds that one has for it, and how many more in a relaxed run. */
 export const TIME = 60;
 const PATIENT = 25;
-/** A hole that is smaller has no use for a train. */
-export const SMALLEST = 2.6;
+/** A hole that is smaller could not take a single wagon. */
+export const SMALLEST = ARCH.goldwagon.need;
 /** Whoever is about to take one more when the time is up may still do so, for this many seconds. */
 const GRACE = 6;
 

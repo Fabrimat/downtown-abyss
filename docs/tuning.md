@@ -209,13 +209,13 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where | Now |
 | --- | --- | --- |
 | When the first one comes, and how long it is calm between two | `FIRST`, `CALM` in `sim/occasions.ts` | after 4 to 5.5 minutes, then 5 to 7 minutes |
-| What has to be over before one begins | the call of `occasions.update` in `game.ts` | lids, plugs, surveys, Operation Cork, a dam, a wheel or a rocket on the move, cards on the table, an empty hole |
+| What has to be over before one begins | the call of `occasions.update` in `game.ts` | lids, plugs, surveys, Operation Cork, a dam, a wheel or a rocket on the move, a countdown, a shopping centre that gives way, cards on the table, an empty hole. Operation Cork waits until an event is over |
 | Meteor: warning | `WARNING`, `PATIENT` in `sim/meteor.ts` | 12 s, and 6 s more in a relaxed run |
 | Meteor: how large | `SHARE`, `LARGEST` in `sim/meteor.ts` | 0.66 of the hole, less where there is no room, at most 26 m across |
 | Meteor: what it breaks and throws | `BREAKS`, `THROWS`, `MOST` in `sim/meteor.ts` | within 1.5 and 5 times its radius, at most 14 things |
 | Points for being right below it | `fallen` in `game.ts` | more for each level of the hole |
 | Golden train: how often it is the next one | `GOLDEN` in `sim/occasions.ts` | 4 times out of 10, as long as it has not been there in this run |
-| Golden train: how long it counts, and for which hole | `TIME`, `PATIENT`, `SMALLEST` in `sim/goldrun.ts` | 60 s, and 25 s more in a relaxed run; from a radius of 2.6 m |
+| Golden train: how long it counts, and for which hole | `TIME`, `PATIENT`, `SMALLEST` in `sim/goldrun.ts` | 60 s, and 25 s more in a relaxed run; from the radius that swallows a wagon, 4.8 m |
 | Golden train: its speed | `golden` in `MAKES` in `sim/trains.ts` | 12 m a second |
 | Points for all five wagons | `golden` in `game.ts` | more for each level of the hole |
 | Thunderstorm: how often it comes instead of the meteor | `THUNDER` in `sim/occasions.ts` | every other time, never in the cold season |

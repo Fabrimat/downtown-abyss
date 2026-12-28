@@ -121,6 +121,8 @@ export class Airlift {
   private readonly from = { x: 0, y: 0, z: 0 };
   /** Something the pilot takes for the hole. */
   bait: Target | null = null;
+  /** One of the large events is on. The big operation begins after it, whatever the attention does until then. */
+  wait = false;
   /** Asked when a lid is about to hit: does it, does it bounce off, or does it stay on the hook? */
   shield: () => 'none' | 'bounce' | 'hook' = () => 'none';
 
@@ -185,7 +187,7 @@ export class Airlift {
     if (siege.phase === 'none') {
       if (this.truce > 0) return;
       this.pending ||= attention >= FULL_ATTENTION;
-      if (!this.pending || lid.phase !== 'idle') return;
+      if (!this.pending || this.wait || lid.phase !== 'idle') return;
       this.pending = false;
       siege.phase = 'warn';
       siege.t = WARNING;

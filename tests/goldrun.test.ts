@@ -52,7 +52,7 @@ const wagons = (game: Game): Obj[] => game.trains.list.filter((t) => t.active &&
 
 describe('the golden train', { timeout: 120_000 }, () => {
   test('it has five wagons, shows the way and comes once', () => {
-    const { game, said, step } = run(4);
+    const { game, said, step } = run(5);
     expect(send(game, step)).toBe(true);
     expect(wagons(game)).toHaveLength(WAGONS);
     expect(said).toEqual([{ e: 'sign', n: 0, points: 0 }]);
@@ -70,6 +70,14 @@ describe('the golden train', { timeout: 120_000 }, () => {
     expect(game.occasions.now).toBeNull();
   });
 
+  test('the smallest hole that gets it can take the wagons', () => {
+    const { game, said, step } = run(SMALLEST + 0.05);
+    expect(send(game, step)).toBe(true);
+    const all = wagons(game);
+    step(TIME - 5, () => all.find((o) => o.arch === ARCH.goldwagon && o.state !== State.Gone) ?? null);
+    expect(said.filter((s) => s.e === 'wagon').length).toBeGreaterThan(0);
+  });
+
   test('each wagon counts once, and all five bring points', () => {
     const { game, said, step } = run(6);
     expect(send(game, step)).toBe(true);
@@ -83,7 +91,7 @@ describe('the golden train', { timeout: 120_000 }, () => {
   });
 
   test.each(['hungry', 'sated'] as const)('whoever lets it pass hears that it is gone, %s', (mode) => {
-    const { game, said, step } = run(4, mode);
+    const { game, said, step } = run(5, mode);
     expect(send(game, step)).toBe(true);
     const patience = game.occasions.gold.t;
     expect(patience > TIME).toBe(mode === 'sated');

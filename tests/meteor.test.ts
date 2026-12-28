@@ -85,7 +85,40 @@ test('there is one at a time, after a long calm, and not while something else go
   expect(occasions.calm).toBeGreaterThan(CALM[0] - 5);
 });
 
-test('a relaxed run is warned for longer', { timeout: 60_000 }, () => {
+test('the big operation waits until it is over', { timeout: 60_000 }, () => {
+  const { game, step } = run(7, 2);
+  step(1);
+  expect(game.occasions.start('meteor', game.hole)).toBe(true);
+  game.attention = 5;
+  game.update(DT, 0, 0);
+  step(WARNING - 1);
+  expect(game.crews.air.siege.phase).toBe('none');
+  step(8);
+  expect(game.occasions.now).toBeNull();
+  expect(game.crews.air.siege.phase).not.toBe('none');
+});
+
+test('none begins while a countdown runs or a shopping centre gives way, even if there is nothing to see of it', { timeout: 60_000 }, () => {
+  const { game, step } = run(7, 2);
+  step(1);
+  const { occasions, launch, shopping } = game;
+  launch.update = shopping.update = () => {};
+  const tries = (): string | null => {
+    occasions.calm = 0.01;
+    step(DT);
+    return occasions.now;
+  };
+  launch.phase = 'count';
+  launch.t = 14;
+  expect(tries()).toBeNull();
+  launch.phase = 'none';
+  shopping.phase = 'warn';
+  expect(tries()).toBeNull();
+  shopping.phase = 'done';
+  expect(tries()).not.toBeNull();
+});
+
+test('a relaxed run is warned for longer',{ timeout: 60_000 }, () => {
   const { game, said, step } = run(7, 2, 'sated');
   step(1);
   expect(game.occasions.start('meteor', game.hole)).toBe(true);
