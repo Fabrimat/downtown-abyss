@@ -155,7 +155,7 @@ export class Actions {
     if (e === 'wheel') return g.funfair.release();
     if (e === 'launch') return g.launch.press();
     if (e === 'mall') return g.shopping.collapse();
-    if (e === 'meteor' || e === 'gold') return g.occasions.start(e, g.hole);
+    if (e === 'meteor' || e === 'gold' || e === 'storm') return g.occasions.start(e, g.hole);
     return e === 'party' ? inside(g).game.party() : inside(g).game.gravy();
   }
 
