@@ -347,7 +347,17 @@ function school(p: Plot, ways: readonly Way[]): void {
   p.put('swing', 12.4, deep - 4, 0, -1, 0x2f7fa8);
   p.put('trampoline', 8, deep - 11.6, 0, 1, 0xf4b942);
   for (const a of [-13, -6]) p.put('bench', a, 22, 0, 1);
-  for (let k = 0; k < 9; k++) p.stand(rng.range(-wide / 2 + 5, wide / 2 - 4), rng.range(24, deep - 7), rng.range(-1, 1), 1, rng.pick(CLOTHES), { role: 'pupil', act: k % 3 ? Act.Dance : Act.Free, held: 'none', day: true });
+  // Everybody has a spot of their own: clear of the ball, the trampoline, the teacher and each other.
+  const spots: [a: number, b: number, r: number][] = [[8, deep - 11.6, 2.6], [-8, deep - 9, 1.2], [-9.4, 23.4, 1.2]];
+  for (let k = 0; k < 9; k++) {
+    for (let t = 0; t < 6; t++) {
+      const [a, b] = [rng.range(-wide / 2 + 5, wide / 2 - 4), rng.range(24, deep - 7)];
+      if (spots.some(([x, y, r]) => Math.hypot(a - x, b - y) < r)) continue;
+      spots.push([a, b, 1.2]);
+      p.stand(a, b, rng.range(-1, 1), 1, rng.pick(CLOTHES), { role: 'pupil', act: k % 3 ? Act.Dance : Act.Free, held: 'none', day: true });
+      break;
+    }
+  }
   p.stand(-9.4, 23.4, 0, 1, rng.pick(CLOTHES), { role: 'office', act: Act.Rest, held: 'coffee', day: true });
 }
 

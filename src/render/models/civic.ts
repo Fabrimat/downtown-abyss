@@ -135,7 +135,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     // The arm, its counterweight, and something on the hook.
     g.box(0, 18.8, 2, 0.8, 0.7, 13, WHITE, T).cyl(0, 19.5, 0, 0.5, 0.05, 2.6, 4, WHITE, T).box(0, 17.7, -3.9, 1.5, 1.2, 1.1, CONCRETE);
     g.limb(0, 22, 0, 0, 19.5, 7.6, 0.05, DARK, 0.05).limb(0, 22, 0, 0, 19.5, -4, 0.05, DARK, 0.05);
-    g.box(0, 11.2, 6.4, 0.07, 7.6, 0.07, DARK).box(0, 10.4, 6.4, 2.2, 0.24, 0.5, 0xc9744a).box(0, 10.64, 6.4, 2.2, 0.24, 0.5, 0xb5653f).box(0, 21.9, 0, 0.24, 0.3, 0.24, 0xff5a4a, 0, ALWAYS);
+    g.box(0, 13.2, 6.4, 0.07, 5.6, 0.07, DARK).box(0, 12.4, 6.4, 2.2, 0.24, 0.5, 0xc9744a).box(0, 12.64, 6.4, 2.2, 0.24, 0.5, 0xb5653f).box(0, 21.9, 0, 0.24, 0.3, 0.24, 0xff5a4a, 0, ALWAYS);
   },
   scaffold: (g) => {
     for (const x of [-3.3, -1.1, 1.1, 3.3]) for (const z of [-0.6, 0.6]) g.box(x, 0, z, 0.1, 7.6, 0.1, STEEL);
