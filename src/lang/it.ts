@@ -1147,7 +1147,7 @@ export const it: Words = {
     licence: 'Licenza di pesca',
     licence_effect: 'Un coperchio che rimbalza via da te lascia il suo elicottero attaccato al tuo amo',
     licence_remark: 'Si prega di rilasciare il pescato.',
-    critic: 'Critico gastronomico',
+    critic: 'Critica gastronomica',
     critic_effect: 'Il segno trova sempre il piatto del giorno, e ingoiarlo toglie un timbro dal fascicolo',
     critic_remark: 'Una stella. Ci tornerebbe.',
     kraken: 'Kraken',
