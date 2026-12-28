@@ -1606,7 +1606,7 @@ export class View {
     const way = Math.hypot(ball.x - tail.x, ball.z - tail.z);
     if ((tail.wait -= dt) > 0 || way < 0.25) return;
     [tail.wait, tail.x, tail.z] = [0.035, ball.x, ball.z];
-    // Not after a jump, nor when somebody only carries it.
+    // Not after a jump, nor when it hardly moves.
     if (this.reducedMotion || way > 3 || way < 0.35) return;
     this.puff(ball.x, ball.y + 0.12, ball.z, r * 0.2, ball.arch.key === 'puck' ? 0xa9d4ea : 0xfdf6e3, 0, 0.1, 0, 0.38, 0, 0.4);
   }

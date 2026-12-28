@@ -1,5 +1,5 @@
 /** Ice hockey: five on each side, smaller goals, and everything faster. The puck stays low and comes back from the boards. */
-import { RINK } from '../plan/stadium';
+import { BEND, RINK } from '../plan/stadium';
 import type { Rules } from './goals';
 
 export const HOCKEY: Rules = {
@@ -18,6 +18,7 @@ export const HOCKEY: Rules = {
   saved: 0.58,
   // Behind the goals there is ice as well.
   behind: true,
+  bend: BEND - 0.7,
   held: 'hockeystick',
   dress: ['skater', 'skaterguest', 'goalie'],
   lineup: [[-18, 0], [-10, -4], [-10, 4], [3, -4.5], [4, 3.5]],
