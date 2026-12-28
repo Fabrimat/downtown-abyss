@@ -1,6 +1,6 @@
 /** The rich light comes in small steps behind the plain picture, and finds everything ready when it goes on. */
 import { InstancedMesh, Mesh } from 'three';
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, onTestFinished, vi } from 'vitest';
 import type { Lustre } from '../src/render/lustre';
 import { EXTRAS } from '../src/render/extras';
 import { LEVELS } from '../src/render/quality';
@@ -203,6 +203,7 @@ describe('the rich light', () => {
   test('leaves the plain picture alone while it comes', async () => {
     // Smoke comes by chance: the same chance for both.
     const chance = vi.spyOn(Math, 'random').mockReturnValue(0.4);
+    onTestFinished(() => chance.mockRestore());
     const a = start();
     const b = start();
     a.view.enrich(true);
@@ -217,7 +218,6 @@ describe('the rich light', () => {
       expect(a.paper.picture).toEqual(b.paper.picture);
       compared++;
     }
-    chance.mockRestore();
     expect(compared).toBeGreaterThan(60);
     expect(a.view.lit).toBe(true);
   }, 60_000);
