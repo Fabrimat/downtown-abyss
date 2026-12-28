@@ -35,6 +35,8 @@ export const RUN = 24;
 const RUSH = 14;
 /** Half of the width of the gap: the piece in the middle. */
 export const GAP = 9.5;
+/** So many radii the hole keeps from the wall: close enough to eat it. */
+const CLOSE = 0.55;
 /** How often the parts are counted, and what the water has reached. */
 const LOOK = 0.25;
 /** So close to the dam things are looked at. */
@@ -92,8 +94,10 @@ export class Reservoir {
     if (this.phase === 'warn') {
       const before = this.t;
       this.t -= dt;
-      if (this.t <= 0) this.burst(q);
-      else if (Math.floor(this.t / WAIL) < Math.floor(before / WAIL)) this.hooks.dam('wail', ...spotOf(q, 0, q.deep));
+      if (this.t <= 0) {
+        // Out of sight it waits: the city would not remember a wall that broke while nobody was there.
+        if (this.world.chunkAt(...spotOf(q, 0, q.deep))) this.burst(q);
+      } else if (Math.floor(this.t / WAIL) < Math.floor(before / WAIL)) this.hooks.dam('wail', ...spotOf(q, 0, q.deep));
     }
     if (this.phase !== 'flow') return;
     this.front = Math.min(RUN, this.front + RUSH * dt);
@@ -193,7 +197,9 @@ export class Reservoir {
     const over = land.pool!.low - land.ground(o.x, o.z);
     if (o.arch.cat === 'people') {
       // Out they go, to where it ends. There is always room for one who has to.
-      if (over > 0) this.people.startle(o, true);
+      // Whoever the plan puts down there later, when it is a lake already, was never seen.
+      if (over > DEEP && this.phase === 'full' && this.world.hidden(o.x, o.z, 1, 2)) this.world.destroy(o);
+      else if (over > 0) this.people.startle(o, true);
       return;
     }
     if (Math.abs(a) < BED && this.phase === 'flow' && this.front < RUN && d > q.deep - this.front - o.reach) this.sweep(q, o);
@@ -212,16 +218,19 @@ export class Reservoir {
   hold(h: Target & { vx: number; vz: number }): void {
     const q = this.world.dam;
     if (!q || !this.closed) return;
-    const [a, d] = frameOf(q, h.x, h.z);
-    const room = h.r * 0.55;
-    this.push(q, h, a, d, RIM + 0.5, q.deep - THICK, q.deep + THICK, room);
+    const room = h.r * CLOSE;
+    this.push(q, h, RIM + 0.5, q.deep - THICK, q.deep + THICK, room);
     if (this.phase !== 'flow') return;
-    const [b, e] = frameOf(q, h.x, h.z);
-    this.push(q, h, b, e, GAP + 1.5, q.deep - THICK - this.front, q.deep + THICK + 4, h.r);
+    // It takes a moment until the current is there, so that the hole is carried and not thrown.
+    const grown = this.front / RUN;
+    this.push(q, h, GAP + 1.5, q.deep - THICK - this.front, q.deep + THICK + 4 * grown, room + (h.r - room) * grown);
   }
 
   /** Out of a box with round corners, by the shortest way, but never over the wall. */
-  private push(q: Dam, h: Target & { vx: number; vz: number }, a: number, d: number, half: number, d0: number, d1: number, r: number): void {
+  private push(q: Dam, h: Target & { vx: number; vz: number }, half: number, d0: number, d1: number, r: number): void {
+    // Metres along the wall and away from the road. This runs in every step, so no pair is made for it.
+    const a = (h.x - q.x) * q.dx + (h.z - q.z) * q.dz;
+    const d = (h.z - q.z) * q.dx - (h.x - q.x) * q.dz;
     const mid = (d0 + d1) / 2;
     const long = (d1 - d0) / 2;
     const u = Math.abs(a) - half;

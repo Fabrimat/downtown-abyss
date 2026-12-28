@@ -10,7 +10,7 @@ import { spotOf, type Dam } from '../sim/plan/dam';
 import { WATER } from '../sim/terrain';
 
 const WIDE = 14;
-const LONG = 12;
+const LONG = 13;
 /** Part of its way after which it lies on the water below. */
 const FALL = 0.5;
 /** The sheet begins so far behind the middle of the wall. */
@@ -18,6 +18,8 @@ const BEHIND = 2.2;
 /** Blue in the valleys, white on the crests. */
 const DEEP = [0.36, 0.66, 0.76] as const;
 const FOAM = [0.94, 0.98, 1] as const;
+/** What the lake looks like where it is deep. */
+const DARK = [0.03, 0.16, 0.2] as const;
 
 export class Torrent {
   readonly mesh: Mesh<BufferGeometry, MeshLambertMaterial>;
@@ -63,8 +65,13 @@ export class Torrent {
     this.mesh.matrix.set(-q.dx, 0, q.dz, px - x, 0, 1, 0, 0, -q.dz, 0, -q.dx, pz - z, 0, 0, 0, 1);
     const far = Math.max(BEHIND + 1, front);
     const { pos, col } = this;
-    for (let j = 0; j <= LONG; j++) {
-      const t = j / LONG;
+    // The first row hangs straight down below the second. One looks through the lake at it, and not at the fall behind.
+    for (let i = 0; i <= WIDE; i++) {
+      pos.setXYZ(i, ((i / WIDE) * 2 - 1) * (GAP + 0.6), low - 1, 0);
+      col.setXYZ(i, ...DARK);
+    }
+    for (let j = 1; j <= LONG; j++) {
+      const t = (j - 1) / (LONG - 1);
       const s = t * (far + BEHIND);
       // As far down as it would be by now if it had fallen freely.
       const down = clamp((s - BEHIND) / (RUN * FALL), 0, 1);

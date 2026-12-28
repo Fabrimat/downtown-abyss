@@ -5,6 +5,7 @@ import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import type { Game } from '../src/sim/game';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import { CIVIC } from '../src/sim/plan/civic';
+import { spotOf } from '../src/sim/plan/dam';
 import type { Area } from '../src/sim/plan/face';
 import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
@@ -85,6 +86,8 @@ describe('no area is ever empty', () => {
           if (!area || !RARE.has(area)) continue;
           const [x, z] = centroid(b.pts);
           look(Math.floor(x / CH), Math.floor(z / CH));
+          // Hardly any city has more than two of these.
+          if (b.dam) for (let d = 20; d < b.dam.deep; d += CH) for (const a of [-16, 16]) look(...(spotOf(b.dam, a, d).map((v) => Math.floor(v / CH)) as [number, number]));
           for (const { line, ahead } of b.ring) {
             if (line.kind !== 'shore' || area !== 'beach') continue;
             for (let s = 30; s < line.length; s += 60) {

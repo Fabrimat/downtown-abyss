@@ -6,7 +6,7 @@
 import { clamp, smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { CH, STEEPEST, Terrain, WATER } from '../terrain';
-import { REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
+import { BASIN, REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
 import { TERMINAL, type Quay } from './macro';
 import { ROADS, type Line } from './net';
 import type { Plan } from './plan';
@@ -251,6 +251,8 @@ export class Land extends Terrain {
     for (const q of a.dams) {
       const [u, v] = frameOf(q, x, z);
       if (Math.abs(u) < REALM && v > 0 && v < q.deep) return 0;
+      // Between the wall and the old shore it is the lake as well.
+      if (v >= q.deep && v < q.deep + BASIN + 20 && gorge(q, u, v) < 0) return 1;
     }
     if (a.lakes.some((w) => inside(w, x, z))) return 1;
     if (a.wet.length > 0 && a.wet.some((w) => inside(w, x, z))) return 0;

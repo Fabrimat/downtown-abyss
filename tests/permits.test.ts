@@ -97,6 +97,7 @@ const EARN: Record<string, (d: Desk) => void> = {
     const [x, z] = waters(7).offing!;
     Object.assign(d.game.hole, { x, z });
   },
+  dam: (d) => times(5, () => d.ledger.dam('break')),
   farm: (d) => d.eat('wheat', 100),
   camp: (d) => {
     d.game.time = NIGHT;

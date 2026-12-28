@@ -44,7 +44,7 @@ const RAMP = 0.3;
 /** Metres from the middle of the road to the end of the way down. */
 export const FOOT = HEAD - FLOOR / RAMP;
 /** The lake is as deep as the gorge for so many metres behind the wall. */
-const BASIN = 9;
+export const BASIN = 9;
 /** Half of the width of what belongs to the dam. */
 export const REALM = RIM + 6;
 /** Width of the way in. */
@@ -69,6 +69,9 @@ export function gorge(q: Dam, a: number, d: number): number {
   const end = d < q.deep ? RAMP * (FOOT - d) : SIDE * (d - q.deep - BASIN);
   return FLOOR + Math.max(0, side, end);
 }
+
+/** Where the gorge is this deep: half of its width there, and metres from the middle of the road where it begins. */
+export const ledge = (y: number): [a: number, d: number] => [BED + (y - FLOOR) / SIDE, FOOT - (y - FLOOR) / RAMP];
 
 /** The middles of the three pieces of the wall along it, half of its thickness, and where the buttresses stand. */
 export const PIECES = [-19, 0, 19] as const;

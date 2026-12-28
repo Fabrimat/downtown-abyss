@@ -18,6 +18,7 @@ exports[`permits > the ids and steps that were released stay as they are 1`] = `
   "convoy": "1",
   "cork": "1 5 20",
   "cranes": "1 10 50",
+  "dam": "1 5",
   "days": "2 6 20 50",
   "dodge": "1 10 50",
   "far": "1",

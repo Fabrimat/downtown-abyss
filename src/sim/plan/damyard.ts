@@ -4,7 +4,7 @@
  */
 import { ARCH, type ArchKey } from '../archetypes';
 import { Act } from '../folk';
-import { FLOOR, FOOT, HEAD, HOUSE, REALM, RIM, THICK, WAY, gorge, partsOf, spotOf, type Dam } from './dam';
+import { BED, FLOOR, FOOT, HEAD, HOUSE, REALM, RIM, THICK, WAY, gorge, ledge, partsOf, spotOf, type Dam } from './dam';
 import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
 import { Plot } from './plot';
@@ -20,6 +20,9 @@ const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe
 const HIVIS = [0xf08a2c, 0xf4d35e] as const;
 const STONES = [0xa9a49a, 0x98938a, 0xb9b4aa] as const;
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
+/** The sides of the gorge, from the top down, and the heights between which each colour lies. */
+const ROCK = [0xb3a488, 0x978974, 0x7a6f62] as const;
+const ROCK_AT = [-1.2, -4.2, -7.6, FLOOR] as const;
 
 /** The middle of the lane between the two rows of cars, and how wide it is. */
 const LANE = 14;
@@ -83,8 +86,15 @@ export function layDam(l: Lot, q: Dam): void {
 
   // Down in the gorge.
   const pave = (a0: number, a1: number, d0: number, d1: number, surface: (typeof SURFACE)[keyof typeof SURFACE], colour: number, layer: 0 | 1 | 2 = 1): void => p.pad(a0, a1, d0 - inset, d1 - inset, surface, colour, layer);
+  // Bare rock on its sides, darker the deeper, so that one sees from above how far down it goes.
+  for (const [k, colour] of ROCK.entries()) {
+    const [a0, d0] = ledge(ROCK_AT[k]!);
+    const [a1, d1] = ledge(ROCK_AT[k + 1]!);
+    pave(-a0, a0, d0, d1, SURFACE.loose, colour, 0);
+    for (const s of [-1, 1]) pave(Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), d1, q.deep - THICK, SURFACE.loose, colour, 0);
+  }
   pave(-WAY / 2, WAY / 2, HEAD - 2, FOOT, SURFACE.asphalt, ASPHALT);
-  pave(-9, 9, FOOT, q.deep - THICK, SURFACE.loose, GRAVEL);
+  pave(-BED, BED, FOOT, q.deep - THICK, SURFACE.loose, GRAVEL);
   const house = q.deep - HOUSE;
   for (const s of [-1, 1]) put('transformer', s * 8.4, house - 7.6, 0, -1);
   for (const [a, d, t] of [[-3.4, house - 7, 0], [3.4, house - 6.6, 1]] as const) {
@@ -92,7 +102,7 @@ export function layDam(l: Lot, q: Dam): void {
     it.folk = { role: 'builder', act: t ? Act.Talk : Act.Point, day: true };
     l.boxes.pop();
   }
-  if (house - 12 > FOOT) put('van', 5.4, house - 9.5, 1, 0, 0xf0b23a);
+  if (house - 15 > FOOT) put('van', 5.4, house - 13, 1, 0, 0xf0b23a);
   // What has rolled down over the years, and what grows where it is damp.
   for (let d = HEAD + 14; d < q.deep - 7; d += 4.6) {
     for (const s of [-1, 1]) {

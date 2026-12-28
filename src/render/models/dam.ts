@@ -17,8 +17,8 @@ export const DAM: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, 0, 19, 11.8, 4.2, CONCRETE);
     // Where one day's concrete ends and the next begins, and what runs down between them.
     for (const y of [2.6, 5.2, 7.8]) g.box(0, y, 2.12, 19, 0.16, 0.08, JOINT);
-    for (const [x, h] of [[-7.6, 6.4], [-3.4, 4.2], [2.9, 7.2], [8.2, 5]] as const) g.box(x, 0, 2.14, 0.9, h, 0.06, DAMP);
-    for (const x of [-9.3, 9.3]) g.box(x, 0, 2.2, 0.4, 11.8, 0.24, JOINT);
+    for (const [x, h] of [[-7.6, 6.4], [-3.4, 4.2], [2.9, 7.2], [8.2, 5]] as const) g.box(x, 0, 2.15, 0.9, h, 0.08, DAMP);
+    for (const x of [-9.2, 9.2]) g.box(x, 0, 2.2, 0.4, 11.8, 0.24, JOINT);
     // Two outlets with a shutter each.
     for (const x of [-5.4, 5.4]) g.box(x, 8.6, 2.2, 2.4, 1.7, 0.2, DARK).box(x, 9.4, 2.32, 2, 0.8, 0.12, RUST).box(x, 8.25, 2.35, 2.9, 0.32, 0.5, JOINT);
     // The road on top, with railings and lamps.
@@ -32,14 +32,14 @@ export const DAM: Record<Key, (g: Geo) => void> = {
   // Steps up to the wall, which is behind it.
   buttress: (g) => {
     g.box(0, 0, 0, 2.4, 3, 5, WHITE, T).box(0, 3, -0.8, 2.2, 3, 3.4, WHITE, T).box(0, 6, -1.65, 2, 2.7, 1.7, WHITE, T).box(0, 8.7, -1.65, 2.3, 0.3, 1.7, JOINT);
-    g.box(0, 2.95, 1.8, 2.3, 0.12, 1.3, JOINT).box(0, 0.7, 2.47, 1.1, 1.1, 0.06, YELLOW).box(0, 1.05, 2.5, 0.7, 0.2, 0.05, DARK);
+    g.box(0, 2.95, 1.8, 2.3, 0.12, 1.3, JOINT).box(0, 0.7, 2.49, 1.1, 1.1, 0.08, YELLOW).box(0, 1.05, 2.52, 0.7, 0.2, 0.08, DARK);
   },
   winchhouse: (g) => {
     g.box(0, 0, 0, 4.2, 0.4, 4.2, JOINT).box(0, 0.4, 0, 3.6, 2.7, 3.6, WHITE, T).box(0, 3.1, 0, 4.4, 0.3, 4.4, ROOF).box(0, 3.4, 0, 3.4, 0.7, 3.4, ROOF, 0, 0, 0.45);
     g.box(-0.8, 0.4, 1.83, 1, 1.9, 0.08, WOOD).box(0.8, 1.3, 1.83, 1, 1, 0.08, GLASS, 0, LAMP);
     for (const s of [-1, 1]) g.box(s * 1.83, 1.3, 0, 0.08, 1, 1.4, GLASS, 0, LAMP);
     // The wheel that opens the gate: large, and yellow, so that nobody misses it.
-    g.box(0, 4.1, 0, 0.5, 0.5, 0.5, STEEL).roll(0, 4.6, 0.1, 1, 0.22, 10, YELLOW).roll(0, 4.6, 0.12, 0.66, 0.24, 10, DARK).box(0, 3.95, 0.14, 0.18, 1.3, 0.26, YELLOW).box(0, 4.51, 0.14, 1.3, 0.18, 0.26, YELLOW);
+    g.box(0, 4.1, 0, 0.5, 0.5, 0.3, STEEL).roll(0, 4.6, 0.1, 1, 0.22, 10, YELLOW).roll(0, 4.6, 0.1, 0.66, 0.3, 10, DARK).box(0, 3.95, 0.1, 0.18, 1.3, 0.38, YELLOW).box(0, 4.51, 0.1, 1.3, 0.18, 0.38, YELLOW);
   },
   powerhouse: (g) => {
     g.box(0, 0, 0.4, 13.6, 5.2, 6.8, WHITE, T).box(0, 0, 0.4, 14, 0.8, 7.1, JOINT).box(0, 5.2, 0.4, 14, 0.4, 7.2, CREAM).box(0, 5.6, 0.4, 12, 0.9, 5, STEEL, 0, 0, 0.9, 0.5);
@@ -55,7 +55,7 @@ export const DAM: Record<Key, (g: Geo) => void> = {
     g.box(0, 6.3, 0, 0.36, 0.1, 0.36, DARK).box(0, 6.4, 0, 0.28, 0.4, 0.28, 0xffa32e, 0, ALWAYS).box(0, 1.6, 0.14, 0.7, 0.5, 0.06, YELLOW);
   },
   spyglass: (g) => {
-    g.cyl(0, 0, 0, 0.32, 0.26, 0.1, 8, DARK).cyl(0, 0.1, 0, 0.1, 0.08, 1, 6, STEEL, 0, 0, false).box(0, 1.08, 0, 0.2, 0.16, 0.24, DARK);
+    g.cyl(0, 0, 0, 0.32, 0.26, 0.16, 8, DARK).cyl(0, 0.1, 0, 0.1, 0.08, 1, 6, STEEL, 0, 0, false).box(0, 1.08, 0, 0.2, 0.16, 0.24, DARK);
     g.box(0, 1.2, 0, 0.44, 0.38, 0.6, WHITE, T);
     for (const s of [-1, 1]) g.box(s * 0.12, 1.29, 0.38, 0.16, 0.16, 0.16, DARK).box(s * 0.12, 1.29, -0.36, 0.12, 0.12, 0.12, DARK);
     g.box(0.24, 1.3, 0, 0.04, 0.12, 0.12, YELLOW);

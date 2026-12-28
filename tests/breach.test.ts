@@ -186,6 +186,55 @@ describe.each(SEEDS)('the dam of city %i', (seed) => {
     }
   });
 
+  test.each([1, 9, 20])('the water carries a hole of %f m that lies at the wall, and does not throw it', { timeout: 120_000 }, (r) => {
+    for (const sign of [-1, 1]) {
+      const v = new Visit(seed, q, r, false, 0, q.deep + sign * (THICK + r * 0.6));
+      const { hole, reservoir } = v.game;
+      v.step();
+      if (reservoir.phase === 'whole') reservoir.breach();
+      const [tx, tz] = spotOf(q, 0, q.deep);
+      let most = 0;
+      for (let t = 0; t < WARNING + 5; t += DT) {
+        const [x, z] = [hole.x, hole.z];
+        const far = Math.hypot(tx - x, tz - z) || 1;
+        v.step(true, (tx - x) / far, (tz - z) / far);
+        most = Math.max(most, Math.hypot(hole.x - x, hole.z - z));
+      }
+      expect(v.heard('break')).toBe(true);
+      // 14 m/s is as fast as the water.
+      expect(most).toBeLessThan(1.2);
+    }
+  });
+
+  test('a wall that would break while nobody is there waits until somebody is, and pays once', { timeout: 120_000 }, () => {
+    const v = new Visit(seed, q);
+    v.wait(1);
+    for (const p of props(q).slice(0, 3)) v.take(p);
+    v.wait(1);
+    expect(v.heard('siren')).toBe(true);
+    const [x, z] = spotOf(q, 0, q.deep);
+    const { game } = v;
+    const go = (seconds: number, px: number, pz: number): void => {
+      for (let t = 0; t < seconds; t += DT) {
+        [game.hole.x, game.hole.z] = [px, pz];
+        game.hole.vx = game.hole.vz = 0;
+        game.hunger = 90;
+        game.update(DT, 0, 0);
+      }
+    };
+    go(15, x + 700, z);
+    expect(game.world.chunkAt(x, z)).toBeUndefined();
+    expect(v.heard('break')).toBe(false);
+    go(3, ...spotOf(q, 0, q.deep - 40));
+    expect(v.said.filter((s) => s.e === 'break').length).toBe(1);
+    expect(game.world.gone('damwall', x, z)).toBe(true);
+  });
+
+  test('the water right behind the wall is as still as the lake', () => {
+    const { land } = new Visit(seed, q).game.world;
+    for (const a of [-6, 0, 6]) for (let d = q.deep + 4; d < q.deep + 9; d++) expect(land.still(...spotOf(q, a, d))).toBe(1);
+  });
+
   test('a run that is put away goes on where the dam was', { timeout: 240_000 }, () => {
     const again = (v: Visit): Visit => new Visit(seed, q, 1, false, 0, v.d, JSON.parse(JSON.stringify(v.game.freeze(WORLD))) as Frozen);
     const v = new Visit(seed, q);
