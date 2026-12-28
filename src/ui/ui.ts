@@ -1467,12 +1467,12 @@ export class Ui {
       known: this.save.feats.mutations,
     });
     this.open('mutate', null, head, table);
-    this.fresh(table);
+    this.settled(table);
     this.seatGuide();
   }
 
   /** A thumb that was steering, or a key that was being tapped, must not pick anything by accident. */
-  private fresh(page: HTMLElement): void {
+  private settled(page: HTMLElement): void {
     page.inert = true;
     window.setTimeout(() => {
       page.inert = false;
@@ -1488,7 +1488,7 @@ export class Ui {
     this.page = () => this.verdict(g);
     const slip = verdictSlip(g, this.tap(() => this.actions.settle(false)), this.tap(() => this.actions.settle(true)));
     this.open('dialog', null, slip);
-    this.fresh(slip);
+    this.settled(slip);
   }
 
   over(i: OverInfo): void {

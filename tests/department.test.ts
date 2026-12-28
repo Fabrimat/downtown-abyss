@@ -82,7 +82,8 @@ class Visit {
   }
 
   building(k: number): void {
-    this.take(places.get(null)!, ...PARTS.bureau[k]!);
+    const [key, a, b] = PARTS.bureau[k]!;
+    this.take(places.get(null)!, key, a, b);
   }
 
   heard(e: DepartmentEvent): number {

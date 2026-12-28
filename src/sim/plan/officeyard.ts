@@ -65,7 +65,7 @@ export function layOffice(l: Lot, q: Office): void {
     // In the last one a car could not turn.
     for (let k = 0; k < many - 1; k++) {
       const a = s * (way / 2 + 1 + (k + 0.5) * SPACE);
-      const [drawn, colour] = parked(rng, 'work');
+      const [drawn, colour] = parked(rng, 'visit');
       const [key, tint] = ARCH[drawn].w > 1.9 || ARCH[drawn].d > 4.6 ? (['sedan', paint(rng, 'sedan')] as const) : ([drawn, colour] as const);
       const there = rng.chance(0.5) && p.put(key, a, b, 0, rng.chance(0.7) ? 1 : -1, tint, 1, 0.02);
       p.stand('space', a, b, 0, 1, BAY, 2, !!there);
@@ -86,7 +86,7 @@ export function layOffice(l: Lot, q: Office): void {
     p.need(put(KEYS[q.branch], ...PARTS.branch, 0, -1));
     if (q.branch === 'motorpool') motorpool(p, put, l);
     else if (q.branch === 'heliport') heliport(p, put, l);
-    else foundry(p, put, l);
+    else foundry(p, l);
     for (let k = 0; k < 7; k++) p.linger(rng.range(-half + 3, half - 3), rng.range(EDGE + 1.4, EDGE + 5), rng.range(-1, 1), rng.range(-1, 1), rng.pick(OVERALLS), { act: rng.pick([Act.Use, Act.Talk, Act.Rest, Act.Free]), held: rng.pick(['none', 'none', 'parcel', 'coffee'] as const), day: k > 2 });
   }
   p.close();
@@ -122,7 +122,7 @@ function heliport(p: Plot, put: Put, l: Lot): void {
 }
 
 /** Corks of every size, waiting for a hole that fits. */
-function foundry(p: Plot, put: Put, l: Lot): void {
+function foundry(p: Plot, l: Lot): void {
   for (const [a, b, s] of [[4.4, 34, 1.25], [9.4, 33.8, 1.05], [13.8, 34, 0.9], [17.4, 34.2, 0.75], [20.2, 34.4, 0.55]] as const) p.put('bigcork', a, b, 0, -1, WHITE, s);
   p.put('truck', 18.4, 25.4, 0, -1, paint(l.rng, 'truck'));
   for (let k = 0; k < 4; k++) p.put('woodpile', 5 + (k % 2) * 4.4, 24 + Math.floor(k / 2) * 3, 0, 1);

@@ -135,7 +135,8 @@ describe('in the hole', () => {
           expect(t.breaking.count, `${key}: parts that are left`).toBe(0);
           expect(t.game.bodies.count, key).toBe(0);
         }
-        expect(t.bites.map((b) => b.key)).toEqual(keys);
+        // The bags of the rubbish come after it as meals of their own.
+        expect(t.bites.map((b) => b.key).filter((k) => keys.includes(k))).toEqual(keys);
         return [t.bites, t.game.mass, t.game.score, t.game.meals];
       };
       expect(fall(3)).toEqual(fall(null));
