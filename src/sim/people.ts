@@ -154,8 +154,8 @@ const REACH = AHEAD[1] + BODY + 0.05;
 /** They look at the walls around them again after so many metres or seconds. */
 const STRIDE = 0.5;
 const GLANCE = 0.3;
-/** Half a side of what somebody in a fright can climb over. */
-const LOW = 0.4;
+/** Half a side of what somebody in a fright can climb over. A shopping trolley just about. */
+const LOW = 0.56;
 /** People closer than this step apart, and how quickly. */
 const ELBOW = 0.56;
 const NUDGE = 1.6;
@@ -1148,26 +1148,30 @@ export class People {
       w.lost = 0;
       w.bend = -w.bend;
     }
+    // In a fright one climbs over what is small: a bin bag, or a trolley.
+    const climb = (most: number): [number, number] | null => {
+      const large = walls.filter((t) => t.hw > LOW || t.hd > LOW);
+      for (let k = 0; large.length < walls.length && k <= most; k++) {
+        const b = a + (k % 2 === 0 ? k : -k - 1) * 0.15;
+        const [x, z] = [o.x + Math.sin(b) * AHEAD[1], o.z + Math.cos(b) * AHEAD[1]];
+        if (dry(b) && large.every((t) => sunk(t, x, z, BODY) <= Math.max(0, sunk(t, o.x, o.z, BODY)))) return [Math.sin(b) * v, Math.cos(b) * v];
+      }
+      return null;
+    };
     for (const kerb of pavement ? [true, false] : [false]) {
       for (const side of [w.bend, -w.bend]) {
         for (let k = 1; k <= 7; k++) {
           const b = a + side * k * 0.3;
           if (!fine(b, kerb)) continue;
+          // Rather over something small than back to the hole, and then here again.
+          const over = runs && k >= 5 ? climb(8) : null;
+          if (over) return over;
           w.bend = side;
           return [Math.sin(b) * v, Math.cos(b) * v];
         }
       }
     }
-    // Hemmed in between a bench and a bin bag: in a fright one climbs over what is small.
-    if (runs) {
-      const large = walls.filter((t) => t.hw > LOW || t.hd > LOW);
-      for (let k = 0; large.length < walls.length && k <= 14; k++) {
-        const b = a + (k % 2 === 0 ? k : -k - 1) * 0.15;
-        const [x, z] = [o.x + Math.sin(b) * AHEAD[1], o.z + Math.cos(b) * AHEAD[1]];
-        if (dry(b) && large.every((t) => sunk(t, x, z, BODY) <= Math.max(0, sunk(t, o.x, o.z, BODY)))) return [Math.sin(b) * v, Math.cos(b) * v];
-      }
-    }
-    return [0, 0];
+    return (runs && climb(14)) || [0, 0];
   }
 
   /** Is it dry all the way? A step past the corner of a bridge is enough to say no. */
