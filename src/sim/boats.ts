@@ -121,6 +121,8 @@ export class Boat {
   /** Sent after the hole, and how far from it this one stops. */
   hunting = false;
   stand = 12;
+  /** The way of a ferry that waits for it, or NaN. */
+  leave = NaN;
   /** Where in a jump or a breath an animal is, from 0 to 1, or -1 under water. */
   leap = -1;
 
@@ -153,7 +155,7 @@ export class Boats {
   /** Things that came loose and lie on the water. */
   private readonly loose: Obj[] = [];
   /** Circles that the car ferries take up, and those in front of them: see carferries.ts. */
-  readonly wide: { x: number; z: number; r: number; soft: boolean; yaw: number }[] = [];
+  readonly wide: { x: number; z: number; r: number; soft: boolean }[] = [];
 
   constructor(
     private readonly world: World,
@@ -271,10 +273,8 @@ export class Boats {
         if (c) this.moored(c, x, z, r, reach);
       }
     }
-    for (const o of this.wide) {
-      const d = Math.hypot(o.x - x, o.z - z);
-      if (d < reach + o.r + r && !(o.soft && d < o.r + r + APART)) this.add(o.x, o.z, o.r + r + APART);
-    }
+    const out = b !== null && !Number.isNaN(b.leave);
+    for (const o of this.wide) if (!(out && o.soft) && Math.hypot(o.x - x, o.z - z) < reach + o.r + r) this.add(o.x, o.z, o.r + r + APART);
     for (const o of this.loose) if (Math.hypot(o.x - x, o.z - z) < reach + o.reach + r) this.add(o.x, o.z, o.reach + r + 0.4);
   }
 
@@ -528,8 +528,8 @@ export class Boats {
     }
     if (kind.lane) b.course = this.along(b, o.x, o.z);
     if (b.hunting) this.hunt(b, dx, dz);
-    // A ferry waits for it and sounds its horn: out of its way, to the nearer side.
-    const aside = b.hunting ? null : this.aside(b);
+    // A ferry waits for it and sounds its horn: out of its way.
+    const aside = b.hunting || Number.isNaN(b.leave) ? null : this.aside(b, len);
     if (aside !== null) {
       b.rest = 0;
       b.haste = Math.max(b.haste, 1.4);
@@ -562,15 +562,20 @@ export class Boats {
     b.run = this.cast(b, o.x, o.z, b.yaw, len);
   }
 
-  /** The heading that leads out of the way of a ferry that waits for this boat, or null if there is none. */
-  private aside(b: Boat): number | null {
-    const o = b.obj;
+  /** The heading that leads out of the way of a ferry: to the nearer side, or to the other one when that is closed. */
+  private aside(b: Boat, len: number): number {
+    const { x, z } = b.obj;
+    let near = Infinity;
+    let beside = 0;
     for (const w of this.wide) {
-      if (!w.soft || Math.hypot(w.x - o.x, w.z - o.z) >= w.r + b.r + APART) continue;
-      const beside = (o.x - w.x) * Math.cos(w.yaw) - (o.z - w.z) * Math.sin(w.yaw);
-      return w.yaw + (beside < 0 ? -Math.PI / 2 : Math.PI / 2);
+      const d = Math.hypot(w.x - x, w.z - z);
+      if (d >= near) continue;
+      near = d;
+      beside = (x - w.x) * Math.cos(b.leave) - (z - w.z) * Math.sin(b.leave);
     }
-    return null;
+    const a = b.leave + (beside < 0 ? -Math.PI / 2 : Math.PI / 2);
+    const free = this.cast(b, x, z, a, len);
+    return free < b.r + 2 && this.cast(b, x, z, a + Math.PI, len) > free + 4 ? a + Math.PI : a;
   }
 
   /** Towards the hole, and around it once it is close enough. */

@@ -132,6 +132,43 @@ test('when it gives up a trip it goes back with everybody aboard, and sets out a
   }
 });
 
+test('when the way back is blocked as well it turns again, with the same people aboard', () => {
+  const f = new Ferries(3);
+  let t = 0;
+  while (f.call(bend, t, STEP)!.berth !== 1) t += STEP;
+  while (f.call(bend, t, STEP)!.berth === 1) t += STEP;
+  const aboard = (): number[] => {
+    const c = f.call(bend, t, 0)!;
+    return [c.cars, c.walkers];
+  };
+  const goes = aboard();
+  t += 0.5 * (CYCLE / 2 - LAY);
+  for (let n = 0; n < 5; n++) {
+    for (let k = 0; k < 90; k++) f.call(bend, (t += STEP), STEP, true);
+    const { x, z } = f.call(bend, t, 0)!;
+    expect(f.turn(bend)).toBe(true);
+    const c = f.call(bend, (t += STEP), STEP)!;
+    expect(Math.hypot(c.x - x, c.z - z), 'it does not jump').toBeLessThan(0.05);
+    for (let k = 0; k < 40; k++) f.call(bend, (t += STEP), STEP);
+    expect(aboard(), `after ${n + 1} turns`).toEqual(goes);
+    expect(Math.sign(f.call(bend, t, 0)!.v)).toBe(n % 2 ? 1 : -1);
+  }
+});
+
+test.each([30, 12, 6])('it stands still before it gets to something %i m ahead', (gap) => {
+  const f = new Ferries(3);
+  let t = 0;
+  while (f.call(bend, t, STEP)!.v < 6.9) t += STEP;
+  const { x, z } = f.call(bend, t, 0)!;
+  let far = 0;
+  for (let k = 0; k < 90; k++) {
+    const c = f.call(bend, (t += STEP), STEP, true, gap - far)!;
+    far = Math.hypot(c.x - x, c.z - z);
+  }
+  expect(f.call(bend, t, 0)!.v).toBeCloseTo(0, 6);
+  expect(far).toBeLessThan(gap - 1);
+});
+
 test('when a berth is gone the ship goes to the other one and stays, from wherever it was', () => {
   for (let at = 0; at < CYCLE; at += CYCLE / 23) {
     for (const [gone, home] of [[1, 2], [2, 1]] as const) {

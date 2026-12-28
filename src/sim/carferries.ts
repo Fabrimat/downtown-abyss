@@ -9,7 +9,7 @@ import { clamp } from '../core/math';
 import { ARCH, FLAT } from './archetypes';
 import { Boarding, SILL, tilt } from './boarding';
 import type { Boats } from './boats';
-import { BRAKE, Ferries, type Call, type Crossing } from './ferries';
+import { Ferries, type Call, type Crossing } from './ferries';
 import type { People } from './people';
 import type { Berth, Route } from './plan/ferries';
 import { WATER } from './terrain';
@@ -25,13 +25,16 @@ const HINGE = 31.5;
 /** How steep a ramp is when it is up, and when it lies on the edge of the berth. */
 const UP = 1.52;
 const DOWN = -0.3;
-/** Metres of water ahead that have to be free, and beside the ship. It needs 28 m to stop. */
+/** Metres of water ahead that have to be free, and beside the ship. It needs 28 m to stop, or less when it has to. */
 const AHEAD = 36;
 const BESIDE = 1.5;
 /** Seconds it waits for somebody in its way before it goes back, and after which it sounds its horn, again and again. */
 const PATIENCE = 75;
 const HORN = 4;
 const BLAST = 26;
+/** Seconds after which it asks boats to get out of its way, and seconds before it leaves a berth from which on it looks. */
+const ASK = 2;
+const SOON = 8;
 /** Seconds between two looks for new routes and at the berths, and metres after which the routes are asked for again. */
 const LOOK = 0.5;
 const STRIDE = 150;
@@ -52,10 +55,8 @@ export interface Buoyed {
   x: number;
   z: number;
   r: number;
-  /** Whoever is inside already has to get out, whichever way, and nobody else comes in. */
+  /** Boats that were asked to leave may cross it on their way out. */
   soft: boolean;
-  /** The way of the ship. They leave it to the side. */
-  yaw: number;
 }
 
 export class Ship {
@@ -127,6 +128,7 @@ export class CarFerries {
     }
     const { wide } = this.boats;
     wide.length = 0;
+    for (const b of this.boats.list) b.leave = NaN;
     for (const s of this.ships) {
       const held = s.obj !== null && (this.blocked(s, env, dt) || this.boarding.waits(s));
       if (s.waited > PATIENCE && this.timetable.turn(s.crossing)) {
@@ -135,7 +137,7 @@ export class CarFerries {
         s.waited = 0;
         s.horn = HORN;
       }
-      const c = this.timetable.call(s.crossing, env.time, dt, held, held && s.gap < (Math.abs(s.v) * BRAKE * Math.abs(s.v)) / 14 + 2);
+      const c = this.timetable.call(s.crossing, env.time, dt, held, s.gap);
       if (!c) continue;
       if (s.obj && s.berth !== null && c.berth === null) {
         this.sailings++;
@@ -206,24 +208,31 @@ export class CarFerries {
     return false;
   }
 
-  /** Is somebody in front of it? It never sails over them. When they do not get out of its way it sounds its horn, and in the end it gives up the trip. */
+  /**
+   * Is somebody in front of it? It does not sail over them, but sounds its horn and asks boats to leave. At sea it gives
+   * up the trip in the end, at a berth it stays until the way is free.
+   */
   private blocked(s: Ship, env: FerryEnv, dt: number): boolean {
     s.gap = Infinity;
+    if (s.berth !== null && s.left >= SOON) {
+      s.waited = 0;
+      s.horn = HORN;
+      return false;
+    }
     // The hole does not listen to a horn.
     const hole = this.ahead(s, env.x, env.z, env.r + 2);
     let busy = false;
     for (const b of this.boats.list) {
       if (!b.active || (b.leap < 0 && (b.kind.habit === 'leap' || b.kind.habit === 'dive'))) continue;
       // Its hull counts, not the circle around it: a long ship may lie right beside the way.
-      const off = Math.atan2(2 * (b.obj.qx * b.obj.qz + b.obj.qw * b.obj.qy), 1 - 2 * (b.obj.qx * b.obj.qx + b.obj.qy * b.obj.qy)) - s.yaw;
-      const [w, d] = [(b.obj.arch.w * b.obj.sx) / 2, (b.obj.arch.d * b.obj.sz) / 2];
-      const [c, e] = [Math.abs(Math.cos(off)), Math.abs(Math.sin(off))];
-      if (this.ahead(s, b.obj.x, b.obj.z, d * c + w * e, d * e + w * c)) busy = true;
+      if (!this.athwart(s, b.obj)) continue;
+      busy = true;
+      if (s.waited > ASK) b.leave = s.yaw;
     }
     for (const w of this.people.list) if (w.active && w.mode === 'swim' && this.ahead(s, w.obj.x, w.obj.z, 1)) busy = true;
-    // Where two ways cross the older route goes first.
-    for (const o of this.ships) if (o !== s && o.obj && o.route.id < s.route.id && this.ahead(s, o.obj.x, o.obj.z, HALF)) busy = true;
-    s.waited = (busy || hole) && s.v === 0 && s.berth === null ? s.waited + dt : 0;
+    // Where two ways cross the older route goes first, unless the other ship already lies there.
+    for (const o of this.ships) if (o !== s && o.obj && (o.route.id < s.route.id ? this.ahead(s, o.obj.x, o.obj.z, HALF) : this.athwart(s, o.obj))) busy = true;
+    s.waited = (busy || hole) && s.v === 0 ? s.waited + dt : 0;
     if (!busy) s.horn = HORN;
     else if ((s.horn -= dt) <= 0) {
       s.horn = BLAST;
@@ -231,6 +240,16 @@ export class CarFerries {
       this.blew = s;
     }
     return busy || hole;
+  }
+
+  /** The same for a hull as it lies there: a long ship may be right beside the way. */
+  private athwart(s: Ship, o: Obj): boolean {
+    const off = Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy)) - s.yaw;
+    const w = (o.arch.w * o.sx) / 2;
+    const d = (o.arch.d * o.sz) / 2;
+    const c = Math.abs(Math.cos(off));
+    const e = Math.abs(Math.sin(off));
+    return this.ahead(s, o.x, o.z, d * c + w * e, d * e + w * c);
   }
 
   /** Is something in its way that reaches `r` metres along it, and `wide` metres across? */
@@ -291,14 +310,12 @@ export class CarFerries {
     const o = s.obj!;
     const sin = Math.sin(s.yaw) * s.way;
     const cos = Math.cos(s.yaw) * s.way;
-    const to = HALF + (s.v !== 0 || s.left < 8 ? AHEAD : 0);
+    const to = HALF + (s.v !== 0 || s.left < SOON ? AHEAD : 0);
     for (let a = -HALF + ROUND / 2; a < to; a += APART) {
-      const c = (this.circles[wide.length] ??= { x: 0, z: 0, r: ROUND, soft: false, yaw: 0 });
-      // While it waits for a boat that one has to find a way out of there.
-      c.soft = a > HALF + ROUND && s.waited > 2;
+      const c = (this.circles[wide.length] ??= { x: 0, z: 0, r: ROUND, soft: false });
+      c.soft = a > HALF + ROUND;
       c.x = o.x + sin * a;
       c.z = o.z + cos * a;
-      c.yaw = s.yaw;
       wide.push(c);
     }
     if (s.v === 0) return;
