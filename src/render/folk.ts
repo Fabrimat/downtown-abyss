@@ -12,7 +12,7 @@ import { State, type Obj } from '../sim/world';
 import { Crowd, loose, type Figure, type Person } from './figures';
 import { PERCH, euler, rotate, type ClipName, type Turn, type Vec } from './gait';
 import { DYE, PIECES, STEP, make } from './tailor';
-import { HABITS, dressApart, type Climate, type Habit, type Look } from './wardrobe';
+import { dress, dressApart, HABITS, suit, type Climate, type Habit, type Look } from './wardrobe';
 
 /** How somebody lies on the land: filled by whoever knows the slopes, see `lay` in stage.ts. */
 export interface Bed {
@@ -93,6 +93,8 @@ export class Folk {
   private readonly puppets: Puppet[] = [];
   private readonly of = new Map<Obj, Puppet>();
   private readonly worn = new Map<number, Look>();
+  /** Who somebody turned out to be. Whoever changes for another job stays the same person. */
+  private readonly bodies = new Map<number, number>();
   /** Fewer arms in the air, and nobody dances. */
   calm = false;
 
@@ -122,6 +124,7 @@ export class Folk {
     this.of.clear();
     // The next run may be in another season.
     this.worn.clear();
+    this.bodies.clear();
     this.puppets.length = 0;
     this.crowd.people.length = this.crowd.things.length = 0;
   }
@@ -192,9 +195,14 @@ export class Folk {
     const key = o.look * 512 + o.job * 8 + o.aid;
     let look = this.worn.get(key);
     if (look) return look;
-    const near: Look[] = [];
-    for (const q of this.puppets) if (q.person && Math.abs(q.obj.x - o.x) < NEXT && Math.abs(q.obj.z - o.z) < NEXT) near.push(q.person.look);
-    look = dressApart(o.look, near, ROLES[o.job], AIDS[o.aid], this.climate);
+    const body = this.bodies.get(o.look);
+    if (body === undefined) {
+      const near: Look[] = [];
+      for (const q of this.puppets) if (q.person && Math.abs(q.obj.x - o.x) < NEXT && Math.abs(q.obj.z - o.z) < NEXT) near.push(q.person.look);
+      look = dressApart(o.look, near, ROLES[o.job], AIDS[o.aid], this.climate);
+      this.bodies.set(o.look, look.seed);
+      if (this.bodies.size > WARDROBE) this.bodies.delete(this.bodies.keys().next().value!);
+    } else look = suit(dress(body, ROLES[o.job], AIDS[o.aid]), this.climate);
     this.worn.set(key, look);
     // The one from longest ago has long been out of the picture.
     if (this.worn.size > WARDROBE) this.worn.delete(this.worn.keys().next().value!);

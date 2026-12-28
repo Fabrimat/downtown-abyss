@@ -169,7 +169,9 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
       for (let k = 0; k <= lanes; k++) {
         const r = r0 + k * lane;
         ring(p, l, [s * half, MID], r - 0.05, r + 0.05, from, to, 14, SURFACE.concrete, LINE, 2);
-        p.pad(-half, half, MID + s * r - 0.05, MID + s * r + 0.05, SURFACE.concrete, LINE, 2);
+        // The finish has squares of its own.
+        const pieces = s < 0 ? [[-half, FINISH - 0.4], [FINISH + 0.4, half]] as const : [[-half, half]] as const;
+        for (const [a0, a1] of pieces) p.pad(a0, a1, MID + s * r - 0.05, MID + s * r + 0.05, SURFACE.concrete, LINE, 2);
       }
       // Behind the bends there is grass, and those without a ticket would look over the fence.
       for (const b of [-13, -6.5, 6.5, 13]) put('tree', { a: s * 39.6, b: MID + b, fa: 0, fb: 1 }, l.rng.pick(LEAVES), { sx: 0.8, sy: 0.8, sz: 0.8 });
@@ -208,7 +210,7 @@ const FLOORS: Readonly<Record<Sport, (p: Plot, l: Lot, put: Put) => void>> = {
     const home: [number, number] = [0, HOME_BASE];
     const [left, right] = [-TAU * 0.375, -TAU * 0.125];
     // The clay of the diamond, the grass behind it in two shades, and clay again in front of the fence, so that one feels it coming.
-    ring(p, l, home, 0, CLAY_OUT, left, right, 12, SURFACE.concrete, CLAY);
+    ring(p, l, home, 0, CLAY_OUT, left, right, 14, SURFACE.concrete, CLAY);
     for (let k = 0; k < 3; k++) {
       const wide = (FENCE - 2.4 - CLAY_OUT) / 3;
       ring(p, l, home, CLAY_OUT + k * wide, CLAY_OUT + (k + 1) * wide, left, right, 14, SURFACE.turf, MOWN[k % 2]!);

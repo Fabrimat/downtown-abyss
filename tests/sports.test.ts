@@ -240,7 +240,7 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     if (v.news.at(-1) === 'won') expect(match.score[2]).toBe(BALLS);
   });
 
-  test('a ball that lies at the edge or in a corner comes back', () => {
+  test.skipIf(sport !== 'hockey')('a puck that lies at the edge or in a corner comes back', () => {
     interface Inside {
       a: number;
       b: number;
@@ -253,7 +253,6 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     const v = new Visit(f, 0.6, 43, 3);
     v.wait(0.5);
     const { match } = v.game;
-    if (sport !== 'hockey') return;
     for (const [a, b] of [[21.2, 4], [-21.2, 0], [21, 9.8], [-20.5, -9.8], [0, 9.9]] as const) {
       const r = (match as unknown as { rules: Inside }).rules;
       r.drop();
