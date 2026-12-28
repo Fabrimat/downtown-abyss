@@ -775,11 +775,13 @@
 
 /* Text up to twice as large: one thing per line, and what does not fit is further down and not on top of something else. */
 :root.huge-text .paper .options {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
 
 :root.huge-text .paper .options .tile {
   display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
