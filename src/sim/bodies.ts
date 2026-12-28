@@ -135,6 +135,7 @@ export class Bodies {
     o.base = base.top = null;
     o.state = State.Still;
     o.y = 0;
+    this.world.solids.add(o);
     this.world.stage.moved(o);
   }
 
