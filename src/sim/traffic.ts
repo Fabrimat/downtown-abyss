@@ -396,8 +396,16 @@ export class Traffic {
     t.vx = from?.vx ?? 0;
     t.vz = from?.vz ?? 0;
     const lies = this.world.solids.of(o);
-    if (lies) Object.assign(t.box, { x: lies.x, z: lies.z, fx: lies.fx, fz: lies.fz, hw: lies.hw, hd: lies.hd });
-    else cover(o, t.box);
+    const { box } = t;
+    if (!lies) cover(o, box);
+    else {
+      box.x = lies.x;
+      box.z = lies.z;
+      box.fx = lies.fx;
+      box.fz = lies.fz;
+      box.hw = lies.hw;
+      box.hd = lies.hd;
+    }
   }
 
   /** Fills the streets at the start of a run. */
@@ -1141,7 +1149,8 @@ export class Traffic {
   /** With a wheel on the kerb it knocks over cones and bags. */
   private plough(c: Car): void {
     const { box } = c;
-    for (const s of [box.hw, -box.hw]) {
+    for (let k = -1; k <= 1; k += 2) {
+      const s = box.hw * k;
       for (const w of this.world.solids.at(box.x + box.fx * box.hd + box.fz * s, box.z + box.fz * box.hd - box.fx * s)) {
         const t = w.o;
         if (t.need >= HINDERS || t.state !== State.Still || t.arch.cat === 'people' || t.arch.cat === 'vehicles' || t.arch.key === 'stake' || depth(box, w) < DENT) continue;

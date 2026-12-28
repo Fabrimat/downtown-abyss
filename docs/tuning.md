@@ -129,8 +129,9 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | Braking of cars, and how long drivers wait before they creep | `BRAKE`, `PATIENCE` in `traffic.ts` |
 | How far things of the plan may be moved to a free place | `MOVES`, and the parts of trees and porches in `CROWNS` and `FRONTS`, in `plan/asunder.ts` |
 | How much room people need, how far ahead they see walls, and how quickly they step apart | `BODY`, `AHEAD`, `ELBOW`, `NUDGE` in `people.ts` |
+| When people who cannot get on squeeze through, go somewhere else and give up | `SQUEEZE`, `VAIN`, `TRIES` in `people.ts` |
 | What people walk through, and what is narrower at the ground than its box | `OPEN`, `FEET` in `solids.ts` |
-| How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` in `world.ts` |
+| How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` and `EASED` in `world.ts` |
 | What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
 | How gently vehicles change lanes, how slanted they get, and how much they lean | `COMFORT`, `SLANT`, `LEAN`, `MOST` in `steering.ts` |
 | How far the front wheels turn, and how many moves somebody needs at most to turn round | `LOCK`, `MOVES` in `steering.ts` |

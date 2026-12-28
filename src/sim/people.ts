@@ -76,6 +76,16 @@ export class Walker {
   bend = 0;
   bent = 0;
   lost = 0;
+  /** The place it walks to now, how close it has come, seconds since it came any closer, and seconds of squeezing through. */
+  goalX = 0;
+  goalZ = 0;
+  best = 0;
+  vain = 0;
+  thin = 0;
+  /** How often it has given up around here, and where that began. */
+  tries = 0;
+  hereX = 0;
+  hereZ = 0;
   base = 0;
   /** Is somebody on asphalt or rails? Refreshed in every step. */
   exposed = false;
@@ -145,7 +155,7 @@ const SHORE = [0.35, 0.9, 1.6] as const;
 /** How far ahead they look for walls and benches, and how much room they need around their middle. */
 const AHEAD = [0.3, 0.75] as const;
 const BODY = 0.27;
-/** Whoever runs for their life squeezes through between two chairs. */
+/** Whoever runs for their life, or finds no other way, squeezes through between two chairs. */
 const SLIM = 0.18;
 const REACH = AHEAD[1] + BODY + 0.05;
 /** They look at the walls around them again after so many metres or seconds. */
@@ -155,12 +165,21 @@ const GLANCE = 0.3;
 const SURE = 0.07;
 /** People closer than this step apart, and how quickly. */
 const ELBOW = 0.56;
+/** Where a friend begins, in metres to the left or the right of the other one. */
+const BESIDE = [0.6, -0.6] as const;
 const NUDGE = 1.6;
 const ASIDE = [0, 1.1, -1.1] as const;
 /** Metres that somebody may have moved since the row of all people was made. */
 const SINCE = 0.4;
-/** Seconds of going round something before somebody tries the other way, or another aim. */
+/** Seconds of going round something before somebody tries the other way. */
 const PATIENCE = 7;
+/** Seconds without coming closer after which somebody squeezes through a gap, for how long, and after which they want to go somewhere else. */
+const SQUEEZE = 4;
+const THIN = 3;
+const VAIN = 12;
+/** Whoever has given up so many times within so many metres is walled in. */
+const TRIES = 3;
+const AROUND = 9;
 
 const FREE: readonly Box[] = [];
 /** Those who do this are on their way. Others go round everybody else. */
@@ -291,11 +310,11 @@ export class People {
     return true;
   }
 
-  /** Is there room for somebody to stand here? */
-  private vacant(x: number, z: number): boolean {
+  /** Is there room for somebody to stand here? Friends stand closer to each other than strangers. */
+  private vacant(x: number, z: number, but: Walker | null = null): boolean {
     if (this.world.solids.hit(x, z, BODY)) return false;
     for (const c of this.cars) if (c.active && sunk(c.box, x, z, BODY) > 0) return false;
-    for (const q of this.list) if (q.active && Math.abs(q.obj.x - x) < ELBOW && Math.abs(q.obj.z - z) < ELBOW) return false;
+    for (const q of this.list) if (q.active && q !== but && Math.abs(q.obj.x - x) < ELBOW && Math.abs(q.obj.z - z) < ELBOW) return false;
     return true;
   }
 
@@ -324,8 +343,11 @@ export class People {
   private pal(first: Walker, line: Line, side: number, dir: number, s: number, unseen: boolean): void {
     const w = this.slot();
     if (!w) return;
-    const [x, z] = ride(line, dir, dir > 0 ? s : line.length - s, side * dir * walkAt(line) + 0.42);
-    if ((unseen && !this.world.hidden(x, z, 0.5, 2)) || !this.vacant(x, z)) return;
+    // Beside the first one, on whichever side there is room.
+    const place = BESIDE.map((by) => ride(line, dir, dir > 0 ? s : line.length - s, side * dir * walkAt(line) + by)).find(([px, pz]) => this.vacant(px, pz, first) && !this.world.cutter.onRoad(px, pz));
+    if (!place) return;
+    const [x, z] = place;
+    if (unseen && !this.world.hidden(x, z, 0.5, 2)) return;
     this.create(w, 'person', x, z);
     w.speed = first.speed;
     this.stroll(first, line, side, dir, s, -0.36);
@@ -716,7 +738,8 @@ export class People {
     w.halt = null;
     w.deck = null;
     w.under = null;
-    w.bend = w.bent = w.lost = 0;
+    w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = 0;
+    w.goalX = w.goalZ = NaN;
     w.base = 0;
     w.dash = false;
     w.timer = 0;
@@ -1075,15 +1098,16 @@ export class People {
     const walls = this.around(w, runs, dt);
     const near = this.bystanders(w);
     // Whoever is inside something already gets out of it first, and is not held by it.
-    for (const t of walls) if (sunk(t, o.x, o.z, BODY - 0.03) > 0) this.shake(o, t, dt);
+    const room = w.thin > 0 ? SLIM : BODY;
+    for (const t of walls) if (sunk(t, o.x, o.z, room - 0.03) > 0) this.shake(o, t, dt);
     let what: Box | null = null;
     const clear = (b: number): boolean => {
       const s = Math.sin(b);
       const c = Math.cos(b);
       for (const t of walls) {
         // Out of it is always fine, further into it never.
-        const now = Math.max(0, sunk(t, o.x, o.z, BODY));
-        for (const d of AHEAD) if (sunk(t, o.x + s * d, o.z + c * d, BODY) > now) return ((what = t), false);
+        const now = Math.max(0, sunk(t, o.x, o.z, room));
+        for (const d of AHEAD) if (sunk(t, o.x + s * d, o.z + c * d, room) > now) return ((what = t), false);
       }
       for (let k = 0; k < near.length; k += 2) {
         const [dx, dz] = [near[k]! - o.x, near[k + 1]! - o.z];
@@ -1145,6 +1169,67 @@ export class People {
       }
     }
     return [0, 0];
+  }
+
+  /**
+   * Whoever does not get any closer to where they want to go squeezes through first, and then goes somewhere else.
+   * Returns true when they stop.
+   */
+  private resigned(w: Walker, gx: number, gz: number, g: number, dt: number): boolean {
+    if (w.mode !== 'walk' || w.base > 0) return false;
+    const o = w.obj;
+    const x = o.x + gx;
+    const z = o.z + gz;
+    if (Math.abs(x - w.goalX) + Math.abs(z - w.goalZ) < 0.1 && g > w.best - 0.4) {
+      w.vain += dt;
+      w.thin -= dt;
+      if (w.vain > SQUEEZE && w.bend !== 0) w.thin = THIN;
+      // Whoever has found out that there is no way does not try for long any more.
+      return w.vain > (w.tries < TRIES ? VAIN : SQUEEZE) && this.resign(w);
+    }
+    // Another aim, or closer to this one. A new aim does not count as long as they are still around here.
+    w.goalX = x;
+    w.goalZ = z;
+    w.best = g;
+    w.vain = 0;
+    return false;
+  }
+
+  /** Another aim. Whoever is walled in stands and looks around, and is taken away once nobody sees it. */
+  private resign(w: Walker): boolean {
+    const o = w.obj;
+    w.vain = 0;
+    w.goalX = NaN;
+    if (Math.hypot(o.x - w.hereX, o.z - w.hereZ) > AROUND) w.tries = 0;
+    if (w.tries++ === 0) {
+      w.hereX = o.x;
+      w.hereZ = o.z;
+    }
+    if (w.halt) {
+      this.walkOn(w);
+      return false;
+    }
+    const { line } = w;
+    if (w.tries < TRIES) {
+      // Back where they came from. Whoever has left the pavement looks for it again.
+      const beside = line && !w.over && !w.dash && !w.exposed && !w.under;
+      if (beside && w.tries === 1) this.stroll(w, line, w.side, -w.dir, this.closest(line, o.x, o.z)[1]);
+      else this.goHome(w);
+      return false;
+    }
+    if (this.world.hidden(o.x, o.z, 0.5, 2)) {
+      this.release(w);
+      this.world.destroy(o);
+      return true;
+    }
+    this.goHome(w);
+    // Nobody looks around in the middle of the road.
+    if (w.exposed) return false;
+    w.mode = 'stare';
+    w.v = 0;
+    w.face = w.yaw + this.whim.range(-1.5, 1.5);
+    w.timer = this.whim.range(6, 14);
+    return true;
   }
 
   /** For those who do not go anywhere: what has been thrown at them makes them run, or slides off them. */
@@ -1565,6 +1650,7 @@ export class People {
       }
       if (w.mode === 'wait') w.mode = 'walk';
       w.waiting = false;
+      if (this.resigned(w, gx, gz, g, dt)) return;
       if (w.mode === 'board') pace = 2.8;
       else if (slow(o)) pace = w.over || w.exposed ? 2.2 : pace;
       else if (w.over && !w.heedless) pace = Math.max(pace, CROSS);
