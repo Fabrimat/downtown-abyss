@@ -173,8 +173,8 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     const points = [0, 0];
     let [still, longest, high] = [0, 0, 0];
     let [pa, pb] = [0, 0];
-    // A game of tennis takes about a minute.
-    v.wait(sport === 'tennis' ? 480 : 240, () => {
+    // A game of tennis takes about a minute. In baseball only one side can score at a time, and it takes a while until they change places.
+    v.wait(sport === 'tennis' || sport === 'baseball' ? 480 : 240, () => {
       const [a, b] = v.local(match.ball!);
       expect(REACH[sport](a, b), `the ball at ${a.toFixed(1)},${b.toFixed(1)}`).toBe(true);
       expect(match.ball!.y).toBeGreaterThanOrEqual(0);
