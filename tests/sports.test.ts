@@ -205,7 +205,7 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     expect(went.filter((d) => d > 30).length).toBeGreaterThan(match.players.length * 0.7);
   });
 
-  test('whoever needs a helmet has one, and the others have a cap', () => {
+  test.skipIf(!['hockey', 'gridiron', 'baseball'].includes(sport))('whoever needs a helmet has one, and the others have a cap', () => {
     const v = new Visit(f, 0.6, 0, 9);
     v.wait(0.5);
     const { match } = v.game;
@@ -213,6 +213,7 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     v.wait(60, () => {
       const worn = [0, 1].map((t) => match.players.filter((p) => p.team === t).map((p) => ROLES[p.obj.job]!));
       if (sport === 'hockey') for (const w of worn) expect(w.every((r) => r === 'goalie' || r.startsWith('skater'))).toBe(true);
+      if (sport === 'gridiron') for (const w of worn) expect(w.every((r) => r.startsWith('skater'))).toBe(true);
       if (sport !== 'baseball') return;
       const helmets = worn.map((w) => w.filter((r) => r.startsWith('batter')).length);
       for (const w of worn) expect(w.every((r) => r.startsWith('batter') || r.startsWith('fielder'))).toBe(true);
@@ -265,6 +266,33 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
       });
       expect(away, `from ${a},${b}`).toBeGreaterThan(3);
     }
+  });
+
+  test.skipIf(sport !== 'gridiron')('a kick comes from the foot of somebody, and nobody waits long for the next try', () => {
+    interface Inside {
+      state: string;
+      a: number;
+      b: number;
+      own: number;
+    }
+    const v = new Visit(f, 0.4, 43, 3);
+    v.wait(0.5);
+    const { match } = v.game;
+    const r = (match as unknown as { rules: Inside }).rules;
+    let [kicks, before, waits, line, long] = [0, '', 0, 0, 0];
+    v.wait(400, () => {
+      if (r.state === 'kick' && before !== 'kick') {
+        kicks++;
+        expect(Math.min(...match.players.filter((p) => p.team === r.own).map((p) => Math.hypot(p.a - r.a, p.b - r.b))), 'from the ball to the one who kicks').toBeLessThan(2);
+      }
+      line = r.state === 'line' ? line + DT : 0;
+      if (r.state === 'still' && before === 'line') waits++;
+      if (line > 4.9 && line < 4.9 + DT) long++;
+      before = r.state;
+    });
+    console.info(`${kicks} kicks, ${waits} tries, ${long} of them after a long wait`);
+    expect(kicks).toBeGreaterThan(0);
+    expect(long).toBeLessThan(waits * 0.25);
   });
 
   test('whoever loses all that flies has lost', () => {

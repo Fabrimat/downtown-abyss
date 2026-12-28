@@ -90,7 +90,8 @@ export class Gridiron extends Play {
   private place(team: number, k: number): Place {
     const [u, v] = (team === this.own ? OWN : OTHER)[k]!;
     const b = this.from[1] * 0.6 + v;
-    return [this.from[0] + this.way * u, clamp(b, -FIELD[1] + 0.8, FIELD[1] - 0.8)];
+    // Close to the end there is no room for the one far back.
+    return [clamp(this.from[0] + this.way * u, -FIELD[0], FIELD[0]), clamp(b, -FIELD[1] + 0.8, FIELD[1] - 0.8)];
   }
 
   drop(): void {
@@ -220,10 +221,9 @@ export class Gridiron extends Play {
         if (this.clock < STILL || !passer) return;
         this.clock = 0;
         this.holder = passer;
-        if (this.tries === TRIES) return this.boot(passer);
         this.state = 'back';
-        this.rush = rng.chance(RUSH);
-        this.wait = this.rush ? 0.7 : rng.range(1.3, LATEST);
+        this.rush = this.tries < TRIES && rng.chance(RUSH);
+        this.wait = this.rush || this.tries === TRIES ? 0.7 : rng.range(1.3, LATEST);
         return;
       case 'back': {
         if (!this.holder) return this.stop(this.a, this.b);
@@ -236,7 +236,7 @@ export class Gridiron extends Play {
           [this.state, this.clock] = ['carry', 0];
           return;
         }
-        return this.pass(this.holder);
+        return this.tries === TRIES ? this.boot(this.holder) : this.pass(this.holder);
       }
       case 'carry': {
         const p = this.holder;
