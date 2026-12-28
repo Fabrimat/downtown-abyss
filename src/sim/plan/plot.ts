@@ -65,6 +65,12 @@ export class Plot {
     if (folk) this.lot.out[this.lot.out.length - 1]!.folk = folk;
   }
 
+  /** Nothing else is put here from now on. `hw` and `hd` are half of its size along the road and away from it. */
+  keep(a: number, b: number, hw: number, hd: number): void {
+    const [x, z] = this.at(a, b);
+    this.lot.hold(x, z, this.ux, this.uz, hw, hd);
+  }
+
   /** A person, who may sit at a table. */
   someone(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
     this.under('person', a, b, fa, fb, tint, folk);
