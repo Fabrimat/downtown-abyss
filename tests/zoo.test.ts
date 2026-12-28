@@ -12,7 +12,7 @@ import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { away, inside, type Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf, type Site } from '../src/sim/plan/site';
-import { DEEP, EDGE, FRONT, GATE_HALF, HALF, HOUSE, INSIDE, PENS, REAR, SERVICE_AT, WALL, WAY, fenceOf, wayOut, type Piece, type Spot } from '../src/sim/plan/zoo';
+import { AROUND, ASIDE, DEEP, EDGE, FRONT, GATE_HALF, HALF, HOUSE, INSIDE, PENS, REAR, SERVICE_AT, WALL, WAY, fenceOf, wayOut, type Piece, type Spot } from '../src/sim/plan/zoo';
 import { CH } from '../src/sim/terrain';
 import type { Obj } from '../src/sim/world';
 import type { ZooEvent } from '../src/sim/zoo';
@@ -349,7 +349,35 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
       }
     });
     expect(near.length).toBeGreaterThan(8);
+    expect(walked).toBeGreaterThan(0);
     console.info(`${near.length} visitors and keepers, ${walked} of all went through the gate`);
+  });
+
+  // On their way along the wall, in front of a corner, at a fence, and in the gate.
+  test.each([[AROUND - 1, 40], [AROUND, INSIDE + 1], [-AROUND + 1, 50], [ASIDE - 1, 60], [-2, FRONT], [2.5, FRONT + 1]])('a hole in their way at %f,%f pushes nobody into a wall', (a, b) => {
+    const v = new Visit(f, 1.2, a, b);
+    v.wait(1);
+    for (const p of PENS) {
+      // The closest one that the hole has not had by itself.
+      const fence = fenceOf(p).filter((s) => Math.hypot(s.a - a, s.b - b) > 4);
+      v.take('zoofence', fence.reduce((s, t) => (Math.hypot(t.a - a, t.b - b) < Math.hypot(s.a - a, s.b - b) ? t : s)));
+    }
+    let came = 0;
+    let out = 0;
+    v.wait(40, () => {
+      for (const w of v.game.zoo.out) {
+        const [u, t] = localOf(v.q, w.obj.x, w.obj.z);
+        if (Math.hypot(u - a, t - b) < 5) came++;
+        if (t < FRONT - 2) out++;
+        const at = `${w.obj.arch.key} at ${u.toFixed(2)},${t.toFixed(2)}`;
+        if (t > FRONT && t < REAR) expect(Math.abs(Math.abs(u) - EDGE), at).toBeGreaterThan(0.2);
+        if (Math.abs(u) < EDGE) expect(Math.abs(t - REAR), at).toBeGreaterThan(0.2);
+        if (Math.abs(u) < EDGE && Math.abs(t - FRONT) < 0.2) expect(Math.abs(u), at).toBeLessThan(4.2);
+      }
+    });
+    console.info(`hole at ${a},${b}: ${(came * DT).toFixed(0)} s close to it, ${(out * DT).toFixed(0)} s outside`);
+    expect(came).toBeGreaterThan(0);
+    expect(out).toBeGreaterThan(0);
   });
 
   test('whoever waits at the road sees them come', () => {

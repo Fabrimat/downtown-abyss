@@ -17,6 +17,7 @@ import { ride } from './plan/streets';
 import { ACROSS, AVENUE, DEEP, FRONT, HOUSE, PENS, WALL, fenceOf, wayOut, type Beast, type Pen, type Spot } from './plan/zoo';
 import type { Guest, Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
+import type { Wall } from './solids';
 
 /** `out`: an enclosure is open, and somebody comes out. `empty`: it is open, but the hole has had them all before. `birds`: so is the glass house. `all`: nobody is left behind any fence. */
 export type ZooEvent = 'out' | 'empty' | 'birds' | 'all';
@@ -40,6 +41,8 @@ const FEARED: ReadonlySet<ArchKey> = new Set<ArchKey>(['lion', 'elephant']);
 /** Seconds that they are in a hurry. After that they walk, at this share of their speed. */
 const HURRY = 28;
 const STROLL = 0.42;
+/** After so many seconds in front of a car that waits for them, they turn round. */
+const PATIENCE = 2;
 /** Seconds between two of them at the gap in the fence. */
 const FILE = 0.55;
 /**
@@ -50,6 +53,10 @@ const KEEPER = 4.7;
 const RESPECT = 3;
 const LOST = 60;
 const KEEPERS = 2;
+/** What stands in the way of everybody who is out, how broad they are, and where the towers of the gate begin and end. */
+const FIRM: ReadonlySet<ArchKey> = new Set<ArchKey>([...WALL.map((w) => w.key), 'zoofence', 'birdhouse']);
+const BODY = 0.45;
+const TOWERS = [4.2, 6.4, 0.85] as const;
 /** How often the pieces are counted, and so close to the zoo. */
 const LOOK = 0.25;
 const NEAR = 420;
@@ -70,10 +77,11 @@ export interface Runner extends Guest {
   off: number;
   yaw: number;
   phase: number;
-  /** Seconds until it starts, since then, and until it may turn back again. */
+  /** Seconds until it starts, since then, until it may turn back again, and since it has last got anywhere. */
   wait: number;
   age: number;
   turned: number;
+  still: number;
   /** Whom a keeper is after. */
   prey: Runner | null;
 }
@@ -104,6 +112,7 @@ export class Zoo {
   private readonly open = new Set<number>();
   private readonly seen = new Set<number>();
   private readonly fences: readonly Spot[][] = PENS.map(fenceOf);
+  private readonly body = { x: 0, z: 0, fx: 0, fz: 1, hw: BODY, hd: BODY };
 
   constructor(
     private readonly world: World,
@@ -288,7 +297,7 @@ export class Zoo {
     obj.state = State.Driven;
     obj.y = 0;
     const { rng } = this;
-    const w: Runner = { obj, gentle: true, vx: 0, vz: 0, keeper, way, line: null, dir: rng.chance(0.5) ? 1 : -1, s: q.s, off: rng.range(-0.6, 0.6), yaw: 2 * Math.atan2(obj.qy, obj.qw), phase: rng.range(0, 6), wait, age: 0, turned: 0, prey: null };
+    const w: Runner = { obj, gentle: true, vx: 0, vz: 0, keeper, way, line: null, dir: rng.chance(0.5) ? 1 : -1, s: q.s, off: rng.range(-0.6, 0.6), yaw: 2 * Math.atan2(obj.qy, obj.qw), phase: rng.range(0, 6), wait, age: 0, turned: 0, still: 0, prey: null };
     this.out.push(w);
     return w;
   }
@@ -316,11 +325,13 @@ export class Zoo {
     const [, , fx, fz] = ride(w.line, w.dir, clamp(w.s, 0, w.line.length), 0);
     const [dx, dz] = [h.x - o.x, h.z - o.z];
     // Not into the hole, if they can help it.
-    if (w.turned <= 0 && Math.hypot(dx, dz) < h.r * 1.4 + 9 && dx * fx + dz * fz > 0) {
+    const scared = Math.hypot(dx, dz) < h.r * 1.4 + 9 && dx * fx + dz * fz > 0;
+    if (w.turned <= 0 && (scared || w.still > PATIENCE)) {
       w.dir = w.dir > 0 ? -1 : 1;
       w.s = w.line.length - w.s;
       w.turned = 4;
-      w.age = Math.min(w.age, HURRY / 2);
+      w.still = 0;
+      if (scared) w.age = Math.min(w.age, HURRY / 2);
     }
     // Its place on the road is where it is itself, however much it had to step aside.
     const [x, z, ux, uz] = ride(w.line, w.dir, clamp(w.s, 0, w.line.length), w.off);
@@ -372,7 +383,9 @@ export class Zoo {
     } else if (w.line) [tx, tz] = ride(w.line, w.dir, clamp(w.s + 3.5, 0, w.line.length), w.off);
     const [dx, dz] = [tx - o.x, tz - o.z];
     const d = Math.hypot(dx, dz);
-    if (w.way.length > 0 && d < 1.1) w.way.shift();
+    // The hole may be right where they want to go. Then the place after that one will do, as soon as they can see it.
+    const next = w.way[1];
+    if (w.way.length > 0 && (d < 1.1 || (next && d < h.r + 5 && Math.hypot(tx - h.x, tz - h.z) < h.r + 1.5 && this.sees(o, next)))) w.way.shift();
     const k = d > 0.05 ? pace / d : 0;
     let [vx, vz] = [dx * k, dz * k];
     // Around the hole, and not through each other or through a car.
@@ -406,8 +419,10 @@ export class Zoo {
     w.vx += (vx - w.vx) * soft;
     w.vz += (vz - w.vz) * soft;
     const v = Math.hypot(w.vx, w.vz);
+    w.still = v < 0.4 ? w.still + dt : 0;
     o.x += w.vx * dt;
     o.z += w.vz * dt;
+    this.stay(o);
     if (v > 0.4) w.yaw += turnTo(w.yaw, Math.atan2(w.vx, w.vz)) * damp(6, dt);
     o.setYaw(w.yaw);
     if (!w.keeper) {
@@ -416,6 +431,46 @@ export class Zoo {
       o.y = Math.abs(Math.sin(w.phase)) * o.arch.h * o.sy * hop * Math.min(1, v / 1.5);
     }
     this.world.stage.moved(o);
+  }
+
+  /** Whether something of the zoo that still stands is in the way at this place. */
+  private firm(w: Wall): boolean {
+    return w.o.state === State.Still && FIRM.has(w.o.arch.key);
+  }
+
+  /** Nobody gets through a wall, a fence or a tower of the gate, whatever pushes them. */
+  private stay(o: Obj): void {
+    const { body, q } = this;
+    const { solids } = this.world;
+    [body.x, body.z] = [o.x, o.z];
+    // Twice, because of the corners.
+    for (let n = 0; n < 2; n++) {
+      for (const w of solids.at(body.x, body.z)) {
+        if (!this.firm(w)) continue;
+        const out = solids.out(body, w);
+        body.x += out.x * out.d;
+        body.z += out.z * out.d;
+      }
+    }
+    [o.x, o.z] = [body.x, body.z];
+    if (!q) return;
+    const [a, b] = localOf(q, o.x, o.z);
+    const [from, to, deep] = TOWERS;
+    // People walk through a gate, so its towers are not among what stands in the way.
+    if (Math.abs(b - FRONT) > deep || Math.abs(a) < from - BODY || Math.abs(a) > to || !this.piece(q, 'zoogate', { a: 0, b: FRONT })) return;
+    [o.x, o.z] = siteOf(q, Math.sign(a) * (from - BODY), b);
+  }
+
+  /** Whether the straight way to a place is free. */
+  private sees(o: Obj, [x, z]: readonly [number, number]): boolean {
+    const { body } = this;
+    const { solids } = this.world;
+    const n = Math.ceil(Math.hypot(x - o.x, z - o.z) / 0.4);
+    for (let k = 1; k <= n; k++) {
+      [body.x, body.z] = [o.x + ((x - o.x) * k) / n, o.z + ((z - o.z) * k) / n];
+      for (const w of solids.at(body.x, body.z)) if (this.firm(w) && solids.out(body, w).d > 0) return false;
+    }
+    return true;
   }
 
   private apart(o: Obj, p: Obj, r: number, push: (x: number, z: number) => void): void {
