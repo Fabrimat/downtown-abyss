@@ -282,6 +282,7 @@ export class View {
     this.scene.fog = this.fog;
     this.scene.background = this.fog.color;
     this.scene.add(this.hemi, this.fill, this.sun, this.sun.target, this.stage.group);
+    this.stage.breaking.crack = (x, y, z, size) => this.crack(x, y, z, size);
 
     // The shaft: an open cylinder closed at the bottom, seen from the inside. Its lip lies
     // outside the widest wobble of the opening (1.048), so the edge never shows a gap.
@@ -717,6 +718,17 @@ export class View {
       const a = Math.random() * TAU;
       const d = 6 + Math.random() * 26;
       this.puff(x + Math.cos(a) * d, 2 + Math.random() * 2, z + Math.sin(a) * d, 0.7 + Math.random() * 0.25, BALLOONS[k % BALLOONS.length]!, 0.7 + Math.random() * 0.8, 2.6 + Math.random() * 1.8, (Math.random() - 0.5) * 0.8, 5 + Math.random() * 2.5);
+    }
+  }
+
+  /** A joint gives way: a little cloud, and splinters. */
+  private crack(x: number, y: number, z: number, size: number): void {
+    const n = Math.round(4 * this.quality.effects);
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * TAU;
+      const v = 1 + Math.random() * (1 + size);
+      const cloud = k % 2 === 0;
+      this.puff(x, y, z, clamp(size * (cloud ? 0.2 : 0.08), 0.08, 0.9), cloud ? 0xe6e0d3 : 0x6f6a72, Math.cos(a) * v, 1.5 + Math.random() * 2, Math.sin(a) * v, cloud ? 0.45 : 0.6, cloud ? 0 : 14, cloud ? 2.2 : 1);
     }
   }
 

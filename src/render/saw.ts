@@ -26,6 +26,8 @@ export interface Piece {
 
 const AXES = ['x', 'y', 'z'] as const;
 const EPS = 1e-4;
+/** So many triangles are looked at in one step. */
+const FEW = 60;
 /** What it looks like inside. */
 const INSIDE = 0.35;
 
@@ -101,7 +103,7 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
   let left: Face[] = [];
   for (let i = 0; i < attributes[0]!.count; i += 3) {
     left.push({ corners: [corner(i), corner(i + 1), corner(i + 2)], band: i < parts.cold ? 0 : i < parts.leaves ? 1 : 2 });
-    if (i % 180 === 0) yield;
+    if (i % (FEW * 3) === 0) yield;
   }
 
   /** Closes an outline. `up` is the side of the axis from which the lid can be seen. */
@@ -121,10 +123,12 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
   };
 
   /** Saws through whatever `touches`, and closes the ends on both sides. */
-  const split = (axis: number, where: number, touches: (f: Face) => boolean): void => {
+  const split = function* (axis: number, where: number, touches: (f: Face) => boolean): Generator<undefined, void> {
     const ends: Corner[][] = [];
     const out: Face[] = [];
+    let n = 0;
     for (const f of left) {
+      if (++n % (FEW * 4) === 0) yield;
       const d = f.corners.map((c) => c[axis]! - where);
       if (f.nudge?.[0] === axis || Math.min(...d) > -EPS || Math.max(...d) < EPS || !touches(f)) {
         out.push(f);
@@ -150,25 +154,28 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
       for (const s of sides) for (let k = 2; k < s.length; k++) out.push({ ...f, corners: [s[0]!, s[k - 1]!, s[k]!] });
     }
     left = out;
+    yield;
     for (const o of outlines(ends, (axis + 1) % 3, (axis + 2) % 3)) left.push(...lid(o, axis, 1, INSIDE, false), ...lid(o, axis, -1, INSIDE, false));
   };
 
   const pieces: Piece[] = [];
-  const finish = (faces: Face[]): void => {
+  const finish = function* (faces: Face[]): Generator<undefined, void> {
     if (faces.length === 0) return;
     faces.sort((a, b) => a.band - b.band);
     const all = faces.flatMap((f) => f.corners);
     const geometry = new BufferGeometry();
     let offset = 0;
-    attributes.forEach((a, k) => {
+    for (const [k, a] of attributes.entries()) {
       const array = new (a.array.constructor as new (n: number) => TypedArray)(all.length * a.itemSize);
       const copy = new BufferAttribute(array, a.itemSize, a.normalized);
-      all.forEach((c, i) => {
-        for (let n = 0; n < a.itemSize; n++) copy.setComponent(i, n, c[offset + n]!);
-      });
+      for (let i = 0; i < all.length; i++) {
+        for (let n = 0; n < a.itemSize; n++) copy.setComponent(i, n, all[i]![offset + n]!);
+        if (i % (FEW * 15) === FEW * 15 - 1) yield;
+      }
       offset += a.itemSize;
       geometry.setAttribute(names[k]!, copy);
-    });
+      yield;
+    }
     const until = (band: number): number => faces.filter((f) => f.band <= band).length * 3;
     const kits = [...new Set(all.map(kitOf))].sort((a, b) => a - b);
     geometry.userData = { cold: until(0), leaves: until(1), kits: kits.some((k) => k > 0) } satisfies Parts;
@@ -195,7 +202,7 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
           });
         for (const where of bounds[axis]!) {
           if (!Number.isFinite(where)) continue;
-          split(axis, where, touches);
+          yield* split(axis, where, touches);
           yield;
         }
         done.push(axis);
@@ -216,9 +223,9 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
       }
     }
     yield;
-    finish(mine);
+    yield* finish(mine);
     yield;
   }
-  finish(left);
+  yield* finish(left);
   return pieces;
 }
