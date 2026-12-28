@@ -222,8 +222,9 @@ describe('turning round', () => {
   function alone(key: ArchKey, kind: string): { game: Game; c: Car; env: TrafficEnv } {
     // These are seldom there, so one of them takes the place of a car.
     const rare = key === 'truck' || key === 'foodtruck' || key === 'van';
-    // Whatever is longer than a car cannot turn round between two kerbs that are 7.2 m apart.
-    const least = ARCH[key].d > 5 ? 4.4 : 0;
+    // Whatever is longer than a car cannot turn round between two kerbs that are 7.2 m apart. Every street is that
+    // narrow, but some of the roads between the areas are wider.
+    const least = kind === 'link' && ARCH[key].d > 5 ? 4.4 : 0;
     for (let seed = 1; seed <= 80; seed++) {
       const game = new Game({ seed, mode: 'sated' });
       game.prepare();

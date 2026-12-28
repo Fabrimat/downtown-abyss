@@ -18,6 +18,9 @@ interface Scene {
   clock?: number;
   size?: { width: number; height: number };
   map?: number;
+  season?: string;
+  /** What day it is. The place is always looked for at Christmas, so that both pictures show the same one. */
+  date?: string;
 }
 
 const WIDE = { width: 1280, height: 800 };
@@ -47,8 +50,16 @@ const SCENES: Scene[] = [
   { name: 'airfield', find: 'controltower', mass: 7000, size: WIDE, clock: 30 },
   { name: 'walled', find: 'belfry', mass: 3000, size: WIDE, clock: 30 },
   { name: 'alpine', find: 'onionchurch', mass: 3000, size: WIDE, clock: 30 },
-  { name: 'yule', find: 'yuletree', mass: 3000, size: WIDE, clock: 30 },
-  { name: 'yule-night', find: 'yuletree', mass: 600, clock: 135 },
+  { name: 'yule', find: 'yuletree', by: [2, 13], mass: 700, size: WIDE, clock: 30, season: 'winter' },
+  { name: 'yule-autumn', find: 'yuletree', by: [2, 13], mass: 700, size: WIDE, clock: 30, season: 'autumn' },
+  { name: 'yule-phone', find: 'yuletree', by: [2, 13], mass: 300, clock: 30, season: 'winter' },
+  { name: 'yule-autumn-phone', find: 'yuletree', by: [2, 13], mass: 300, clock: 30, season: 'autumn' },
+  { name: 'yule-night', find: 'yuletree', by: [2, 13], mass: 300, clock: 135, season: 'winter' },
+  { name: 'yule-over', find: 'yuletree', by: [2, 13], mass: 700, size: WIDE, clock: 30, season: 'winter', date: '01-07' },
+  { name: 'yule-over-autumn', find: 'yuletree', by: [2, 13], mass: 700, size: WIDE, clock: 30, season: 'autumn', date: '12-09' },
+  { name: 'yule-over-phone', find: 'yuletree', by: [2, 13], mass: 300, clock: 30, season: 'winter', date: '01-07' },
+  { name: 'yule-over-autumn-phone', find: 'yuletree', by: [2, 13], mass: 300, clock: 30, season: 'autumn', date: '12-09' },
+  { name: 'yule-high', find: 'yuletree', mass: 9000, by: [2, 22], size: WIDE, clock: 30, season: 'autumn' },
 ];
 
 interface Hook {
@@ -95,11 +106,11 @@ for (const s of SCENES) {
     page.on('console', (m) => {
       if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
     });
-    await load(page);
+    await load(page, '&date=12-24');
     const at = await find(page, s.find, s.nth ?? 0);
     expect(at, s.find).not.toBeNull();
     const [x, z] = [at![0] + (s.by?.[0] ?? 0), at![1] + (s.by?.[1] ?? 0)];
-    await load(page, `&at=${x.toFixed(0)},${z.toFixed(0)}&mass=${s.mass}&season=summer`);
+    await load(page, `&at=${x.toFixed(0)},${z.toFixed(0)}&mass=${s.mass}&season=${s.season ?? 'summer'}&date=${s.date ?? '12-24'}`);
     await page.getByRole('button', { name: 'Open up' }).click();
     await page.evaluate((clock) => {
       const a = (window as never as { abyss: Hook }).abyss;

@@ -8,6 +8,7 @@
 import { Color } from 'three';
 import { clamp } from '../core/math';
 import type { Tile } from '../sim/plan/chunk';
+import { SNOWED } from '../sim/plan/ground';
 import { NODE, NODES, type Terrain } from '../sim/terrain';
 
 /** Slush lies over the ends of the zebra stripes. Its kind comes after those of `SURFACE`. */
@@ -80,10 +81,11 @@ class Drape {
       this.piece(polys, q + 5, n);
       q += 5 + n * 2;
     }
-    this.paint(SLUSH_LAYER, SLUSH, 0xffffff);
     this.dry = true;
     for (let q = 0; q < drifts.length; ) {
-      const n = drifts[q]!;
+      const snowed = drifts[q]! > SNOWED ? SNOWED : 0;
+      const n = drifts[q]! - snowed;
+      this.paint(SLUSH_LAYER, SLUSH + snowed, 0xffffff);
       this.ta = drifts[q + 1]!;
       this.tb = drifts[q + 2]!;
       this.tc = drifts[q + 3]!;

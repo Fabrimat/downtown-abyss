@@ -71,7 +71,7 @@ const SIZES = [
 describe('no area is ever empty', () => {
   const seen = new Map<string, Tile[]>();
   for (const seed of SEEDS) {
-    const plan = new Plan(seed);
+    const plan = new Plan(seed, true);
     const cutter = new Cutter(plan, new Land(plan));
     const look = (cx: number, cz: number): void => {
       const a = cutter.areaAt((cx + 0.5) * CH, (cz + 0.5) * CH);
