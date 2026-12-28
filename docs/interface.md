@@ -30,6 +30,16 @@ The look is the paperwork of the Department of Subsidence: a receipt for the gau
 
 The text has 32 characters at most and the note 45, in every language, or the slip gets too high for a small phone.
 
+What is explained, and when, is in three files:
+
+- `src/guide.ts` has the steps in `STEPS`: the reason to show each one, and how it is done. It knows nothing about the page or the city.
+- `src/coach.ts` watches a run for it, and knows where the thing is that a step is about.
+- `src/ui/steps.ts` has the words and the picture, for a finger, a mouse or the keyboard.
+
+A step goes away when the player has done it, and somebody who does it already never sees it. Steps with `core` belong to the first run, the others wait until there is a reason, also in later runs. An `urgent` one takes the place of what can wait, and then the news about the same thing stays silent. No time passes for a step while something else is in its place.
+
+A new feature that needs explaining gets a row in `STEPS`, two texts in every language (`lesson.<id>` and `lesson.<id>_note`), and a line in `where()` of the coach if it is in the city.
+
 ## Rules
 
 - **Colour.** Text is ink on paper, or chalk on ink. Text has a contrast of at least 4.5 to 1, edges and signs of 3 to 1. `tests/interface.test.ts` measures it. Orange belongs to the Department and means danger.

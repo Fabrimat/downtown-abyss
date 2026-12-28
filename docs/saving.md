@@ -62,6 +62,10 @@ It can miss that once runs without hunger that were played with that first versi
 
 An older version of the game does not know `modes`. If it is opened on the same address after a newer one, it finds no best runs, and writes the save without them.
 
+## What has been explained
+
+`learned` in the save has a number for each step of the tutorial (`src/guide.ts`): how often it was shown, or 9 when it is learned. A save from before there was one, with a run in it, knows everything. "Delete all progress" leaves it alone, because the controls are not progress; showing the tutorial again empties it. A kept run does not remember that it was gentle: the guide decides that anew.
+
 ## Every run counts once
 
 A run gets a name when it begins: the time and a random part. Runs from versions without names get one from their score and length. While it is in progress, the save has its summary in `open`, with the same name. A run is counted by `recordRun`, which remembers the last 40 names in `filed` and does nothing for a name it knows.
@@ -88,6 +92,7 @@ Each window remembers the save as it last read or wrote it (`overtaken()` in `sa
 | Records | put together, the best five of each mode; the same run once |
 | Totals of each mode and of all, counts for permits | the larger value of each |
 | Areas, mutations and seasons seen | put together |
+| What has been explained | whatever one of them has learned |
 | Permits | the higher step of each |
 | Settings, look, season | from the side with the newer settings |
 | Finished runs (`filed`) | put together, the latest 40 names; a run that is over on one side is over |

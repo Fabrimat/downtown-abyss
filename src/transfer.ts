@@ -48,6 +48,6 @@ export function replace(save: Save, by: Save): void {
 
 /** Forgets everything that was achieved. Settings are not progress, and nobody has to learn the controls again. */
 export function wipe(save: Save): void {
-  const { settings, settingsMark, taught, world, device } = save;
-  Object.assign(save, defaultSave(), { settings, settingsMark, taught, world, device });
+  const { settings, settingsMark, taught, learned, world, device } = save;
+  Object.assign(save, defaultSave(), { settings, settingsMark, taught, learned, world, device });
 }
