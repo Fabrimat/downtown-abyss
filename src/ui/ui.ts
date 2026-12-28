@@ -21,12 +21,11 @@ import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
 import { Signs } from './heard';
 import { lettering } from './lettering';
-import { choice as pickOne, fill } from './parts';
 import type { Goal } from './map';
+import { Figures, bar, choice as pickOne, fill, signButton } from './parts';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
-import { Figures, bar, signButton } from './parts';
 import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
 import { clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
@@ -110,6 +109,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
+  /** Operation Cork ended it. */
+  corked: boolean;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -176,7 +177,7 @@ export class Ui {
   private readonly folk = el('span', 'folk');
   private folkSum = 0;
   private folkUntil = 0;
-  /** Whether the mode of the run has any hunger. */
+  /** Whether the mode of the run has hunger. */
   private hungry = true;
   /** What is the right size next. In words only while it is news. */
   private readonly biteSign = el('span');
@@ -193,6 +194,9 @@ export class Ui {
   private readonly plan = el('div', 'plan');
   private readonly planBites = el('span', 'plan-bites');
   private readonly planTime = el('span');
+  /** Only where the operation can end the run: hits so far, and what to do now. */
+  private readonly planHits = el('span');
+  private readonly planDo = el('strong', 'plan-do');
   private readonly tug = el('div', 'tug');
   private readonly strain = bar('', 'strain');
   private readonly cable = bar('', 'cable');
@@ -293,7 +297,7 @@ export class Ui {
 
     // Touches go through to the steering, which sorts out the calm taps. This is for everything else.
     this.folder.el.addEventListener('click', () => this.actions.department());
-    this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime);
+    this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime, this.planHits, this.planDo);
     this.tug.append(this.say(el('strong'), 'hud.pull'), this.strain.el, this.cable.el);
     this.alarm.append(this.alarmText, this.alarmCount);
     this.grantSlip.hidden = true;
@@ -561,9 +565,11 @@ export class Ui {
     const { air, lid } = g.crews;
     const { siege } = air;
     const on = siege.phase === 'on';
-    if (this.shown['plan'] !== String(on)) {
-      this.shown['plan'] = String(on);
+    const plan = on ? (siege.limit > 0 ? 'decisive' : 'on') : '';
+    if (this.shown['plan'] !== plan) {
+      this.shown['plan'] = plan;
       this.hud.classList.toggle('besieged', on);
+      this.hud.classList.toggle('decisive', plan === 'decisive');
     }
     if (on) {
       const key = `${siege.bites}/${siege.need}`;
@@ -576,6 +582,15 @@ export class Ui {
         this.shown['budget'] = time;
         this.planTime.replaceChildren(...marked(t('hud.budget', { time })).filter((c) => c !== null));
       }
+      const { hits, limit } = siege;
+      const hit = limit > 0 ? t('hud.corked', { n: hits, all: limit }) : '';
+      if (this.shown['corked'] !== hit) {
+        this.shown['corked'] = hit;
+        this.planHits.replaceChildren(...marked(hit).filter((c) => c !== null));
+        this.planHits.classList.toggle('last', limit > 0 && hits >= limit - 1);
+      }
+      const todo = limit > 0 ? t(`hud.do_${air.todo}`) : '';
+      if (this.shown['todo'] !== todo) this.planDo.textContent = this.shown['todo'] = todo;
     }
     const tug = lid.phase === 'tug';
     this.tug.classList.toggle('on', tug);
@@ -807,11 +822,7 @@ export class Ui {
     this.cool();
     this.hud.hidden = !on;
     if (on) this.forgetNews();
-    else {
-      this.stick.classList.remove('on');
-      document.documentElement.classList.remove('night');
-      delete this.shown['night'];
-    }
+    else this.stick.classList.remove('on');
     // Every run says its first bite in words, also when it is the one the last run ended with.
     delete this.shown['bite'];
     this.slot.replaceChildren();

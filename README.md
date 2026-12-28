@@ -17,7 +17,7 @@ A 3D browser game made for phones. It runs in any modern browser with WebGL 2, w
 
 - **Everything that fits goes in.** Start with soda cans, bins and benches, work up to buses, houses and towers. Long things tip in lengthwise, so a bus needs less room than it looks. Arrows mark what fits, crosses what is still too big.
 - **Hunger never stops.** The ring around the hole shows how full you are. When it is empty you have six seconds to eat something. Small things stop filling you up as you grow, so keep moving to bigger neighbourhoods. Away from the streets hunger calms down, so a full hole can make it to the next town, and an arrow shows the way when there is nothing left to eat.
-- **Or play without it.** The title screen offers two modes. *Bottomless* is the game as described here. In *Between Meals* there is no hunger at all, and the run lasts until you end it; the Department still comes by, a little less often. Each mode has best runs and totals of its own.
+- **Or play without it.** The title screen offers two modes. *Bottomless* is the game as described here. In *Between Meals* there is no hunger at all, but Operation Cork can plug you for good: dodge the corks, or bite them to pieces. Each mode has best runs and totals of its own.
 - **People always count.** Every person you swallow is counted, feeds you and scores, whatever your size, and so does everybody on board a bus, a car or a train.
 - **Eat a varied diet.** The score multiplier is the number of *different* kinds of things in your current chain: street clutter, people, animals, greenery, vehicles, rail, buildings and Department property. Five kinds in one chain make a square meal.
 - **Gulp** pulls in things from further away, and things slightly too big. It costs a little hunger.
