@@ -1719,8 +1719,9 @@ export class Traffic {
       for (const s of this.sirens) {
         // Nobody overlooks a siren.
         if (s.ahead === node) c.blind = false;
-        if (s.ahead !== node || s.turn >= 0 || c.waited > POLITE || (s.line === c.line && s.dir === c.dir) || baulked(s)) continue;
-        if (s.line.length - s.s < NEARBY) return false;
+        if (s.ahead !== node || s.turn >= 0 || c.waited > POLITE || (s.line === c.line && s.dir === c.dir)) continue;
+        // One that cannot get in waits for the road behind the junction to clear. Nobody else fills it up meanwhile.
+        if (baulked(s) ? s.next === c.next && s.nextDir === c.nextDir : s.line.length - s.s < NEARBY) return false;
       }
     }
     let group = 0;
