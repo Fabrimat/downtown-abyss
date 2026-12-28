@@ -140,7 +140,7 @@ describe('changing them', () => {
     const { $tune } = await page();
     const read = (id: string): number => $tune.dials.get(id)!.read() as number;
     const before = read('sim/signals CYCLE');
-    $tune.set({ 'sim/signals GREEN': 16 });
+    $tune.set({ 'sim/signals GREEN': read('sim/signals GREEN') + 10 });
     expect(read('sim/signals CYCLE')).toBeCloseTo(before + 20);
     $tune.reset([$tune.dials.get('sim/signals GREEN')!]);
     expect(read('sim/signals CYCLE')).toBeCloseTo(before);
