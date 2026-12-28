@@ -146,6 +146,19 @@ function settled(it: Item, near: readonly Line[]): Item {
   return near.some((l) => (ROADS[l.kind] || l.kind === 'rail') && away(l.pts, to.x, to.z) < l.half + 0.1) ? it : { ...it, x: to.x, z: to.z };
 }
 
+/** Do the ground plans of two things overlap? */
+function across(a: Item, b: Item): boolean {
+  if (b.y || Math.hypot(a.x - b.x, a.z - b.z) > 12) return false;
+  const reach = (it: Item, x: number, z: number): number => {
+    const [c, s] = [Math.cos(it.yaw), Math.sin(it.yaw)];
+    return (Math.abs(c * x - s * z) * it.arch.w * it.sx + Math.abs(s * x + c * z) * it.arch.d * it.sz) / 2;
+  };
+  return [a.yaw, a.yaw + Math.PI / 2, b.yaw, b.yaw + Math.PI / 2].every((t) => {
+    const [x, z] = [Math.cos(t), -Math.sin(t)];
+    return Math.abs((a.x - b.x) * x + (a.z - b.z) * z) < reach(a, x, z) + reach(b, x, z);
+  });
+}
+
 export class Cutter {
   private readonly blocks = new Shelf<Filled>();
   private readonly villages = new Shelf<ReturnType<typeof hearts>>();
@@ -458,6 +471,8 @@ export class Cutter {
           if (close(it)) beside.push(it);
           return;
         }
+        // A lane knows neither its bridge nor what stands behind the hedge: there it goes without its brown sign.
+        if (it.arch === ARCH.sightsign && ((land.ground(it.x, it.z) < -0.3 && !land.deck(it.x, it.z)) || [...items, ...beside].some((q) => across(it, q)))) return;
         first.set(k, items.length);
         items.push(settled(it, near));
       });

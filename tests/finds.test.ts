@@ -59,6 +59,14 @@ function meant(it: Item, plan: Plan): { x: number; z: number } | undefined {
     .sort((a, b) => far(a) - far(b))[0];
 }
 
+/** Do the ground plans of two things reach more than 5 cm into each other? */
+function across(a: Item, b: Item): boolean {
+  const axes = [a, b].flatMap((it) => [[Math.cos(it.yaw), -Math.sin(it.yaw)], [Math.sin(it.yaw), Math.cos(it.yaw)]] as const);
+  const reach = (it: Item, [x, z]: readonly [number, number]): number =>
+    (Math.abs(Math.cos(it.yaw) * x - Math.sin(it.yaw) * z) * it.arch.w * it.sx + Math.abs(Math.sin(it.yaw) * x + Math.cos(it.yaw) * z) * it.arch.d * it.sz) / 2;
+  return axes.every((q) => Math.abs((a.x - b.x) * q[0] + (a.z - b.z) * q[1]) < reach(a, q) + reach(b, q) - 0.05);
+}
+
 describe('brown signs', () => {
   test('nearly every rare place has signs around it, and not a forest of them', () => {
     expect(places.length).toBeGreaterThanOrEqual(SEEDS.length * 2);
@@ -76,6 +84,24 @@ describe('brown signs', () => {
         expect(meant(it, p.plan), `${p.name}: the sign at ${it.x.toFixed(1)},${it.z.toFixed(1)} points nowhere`).toBeDefined();
       }
     }
+  });
+
+  test('each has firm ground under it, and nothing else in its place', () => {
+    const wrong: string[] = [];
+    for (const p of places) {
+      const land = new Land(p.plan);
+      const cutter = new Cutter(p.plan, land);
+      for (const it of p.signs) {
+        const where = `${p.name}: the sign at ${it.x.toFixed(1)},${it.z.toFixed(1)}`;
+        if (land.ground(it.x, it.z) < -0.3 && !land.deck(it.x, it.z)) wrong.push(`${where} stands over water`);
+        const { items } = cutter.cut(Math.floor(it.x / CH), Math.floor(it.z / CH));
+        for (const q of items) {
+          if (q.arch === it.arch || Math.hypot(q.x - it.x, q.z - it.z) > 12) continue;
+          if (across(it, q)) wrong.push(`${where} stands in ${q.arch.key}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 
   test('each stands beside a road, not on it', () => {

@@ -558,7 +558,7 @@ export const it: Words = {
 
   finds: {
     none: 'Ancora niente agli atti. Ogni città ha poche attrazioni. Cartelli marroni lungo le strade e un punto interrogativo sulla mappa indicano la via.',
-    some: { one: '{n} attrazione su {all}.I cartelli marroni e un punto interrogativo sulla mappa portano a quel che manca.', other: '{n} attrazioni su {all}.I cartelli marroni e un punto interrogativo sulla mappa portano a quel che manca.' },
+    some: { one: '{n} attrazione su {all}. I cartelli marroni e un punto interrogativo sulla mappa portano a quel che manca.', other: '{n} attrazioni su {all}. I cartelli marroni e un punto interrogativo sulla mappa portano a quel che manca.' },
     all: "Attrazioni al completo. L'Ufficio ha smesso di stampare opuscoli.",
     unseen: 'Da trovare',
     dam_hint: "Moltissima acqua, e un muro solo a cui si chiede di non pensarci",
