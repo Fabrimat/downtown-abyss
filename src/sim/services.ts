@@ -50,9 +50,10 @@ interface Job {
   /** Seconds on the road, and at the scene. */
   t: number;
   at: number;
-  /** Shortest distance so far, seconds without getting any further, and from where. */
+  /** Shortest distance so far, seconds that it stands, and seconds that it does not get away from a place. */
   best: number;
   held: number;
+  around: number;
   x: number;
   z: number;
 }
@@ -83,7 +84,7 @@ const PASS = 8;
 const FAR = 48;
 /** Metres that somebody has to get away from a place to be on the way again. */
 const STRIDE = 6;
-/** Seconds in a street that is full until a fire crew works from there with a longer hose, and how much longer it is. */
+/** Seconds around the same place until anybody sees that there is no way on, and how much longer a hose gets then. */
 const STUCK = 8;
 const HOSE = 12;
 /** Seconds until the next patrol, and between two fires. */
@@ -235,7 +236,7 @@ export class Services {
       const car = this.traffic.spawn(env, 0.7, false, 1, { ...LOOKS[c.what], duty });
       if (!car) continue;
       car.top = 13;
-      this.jobs.push({ car, obj: car.obj, duty, what: c.what, fire: c.fire, t: 0, at: 0, best: Infinity, held: 0, x: car.obj.x, z: car.obj.z });
+      this.jobs.push({ car, obj: car.obj, duty, what: c.what, fire: c.fire, t: 0, at: 0, best: Infinity, held: 0, around: 0, x: car.obj.x, z: car.obj.z });
       this.calls.splice(k, 1);
       if (c.what === 'ambulance') {
         // Nobody drives away from an accident while help is on its way.
@@ -265,19 +266,19 @@ export class Services {
       j.best = Math.min(j.best, d);
       // Close enough, or as close as the roads go. Never in the middle of a junction.
       const passed = !patrol && j.best < 38 && d > j.best + 3;
-      // For a fire engine, backing up in front of somebody and coming again is no way forward either. The others
-      // would only stay in everybody's way sooner.
-      if (j.fire ? Math.hypot(obj.x - j.x, obj.z - j.z) > STRIDE : car.v >= 0.3) {
+      j.held = car.v < 0.3 ? j.held + dt : 0;
+      // Backing up in front of somebody and coming again is no way forward either.
+      if (Math.hypot(obj.x - j.x, obj.z - j.z) > STRIDE) {
         j.x = obj.x;
         j.z = obj.z;
-        j.held = 0;
-      } else j.held += dt;
+        j.around = 0;
+      } else j.around += dt;
       // From the other side of a junction that is blocked by what they came for, they walk.
       const walk = !patrol && j.held > 1.5 && d < duty.near + 15;
       // With the hole on the only road there, a fire engine aims high from where it stands, even in a junction, and a
       // stretcher is carried the rest of the way.
       // A patrol that gets no nearer looks on from there.
-      const far = j.held > 4 && d < (patrol ? env.r + WATCH + 8 : j.fire && j.held > STUCK ? FAR + HOSE : FAR);
+      const far = (j.held > 4 || j.around > (j.fire ? 4 : STUCK)) && d < (patrol ? env.r + WATCH + 8 : j.fire && j.around > STUCK ? FAR + HOSE : FAR);
       if (far || (car.turn < 0 && (d < duty.near + 1.5 || passed || walk))) {
         duty.there = true;
         j.at = 0;
