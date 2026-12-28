@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { RUN_KEY, fileOpen, foreignRun, join, parseKept, readKept, takeUp, writeKept, type Kept, type State } from '../src/kept';
 import { Ledger } from '../src/ledger';
+import { openMuseum } from '../src/museum';
 import { FILED, SAVE_KEY, WORLD, defaultSave, loadSave, overtaken, parseSave, recordRun, runId, storeSave, type RunSummary, type Save } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { Autoplayer } from '../src/sim/autoplayer';
@@ -354,7 +355,8 @@ describe('on the device', () => {
 
   test('a copy takes the run along, and without one the score is not sent', () => {
     const { save, kept } = state('a');
-    expect(unpack(pack(save, kept))).toEqual({ save, kept });
+    // A copy from before there was a museum opens one.
+    expect(unpack(pack(save, kept))).toEqual({ save, kept, museum: openMuseum(save) });
     expect(unpack(pack(save))!.save.open).toBeNull();
   });
 });
