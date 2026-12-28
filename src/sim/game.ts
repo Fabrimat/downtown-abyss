@@ -590,6 +590,11 @@ export class Game {
     return this.world.lens;
   }
 
+  /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
+  get spectacle(): number {
+    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole));
+  }
+
   /** The picture has changed at once, for example because the phone was turned. */
   refit(): void {
     this.range = this.lens.range;

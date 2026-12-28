@@ -21,12 +21,15 @@ interface Scene {
   at?: number[];
   /** What the site has come to in the end. */
   end?: string;
+  /** Metres between the camera and the hole, for a picture of the place as a whole. Otherwise as in the game. */
+  far?: number;
 }
 
 const WIDE = { width: 1280, height: 800 };
 const SCENES: Scene[] = [
   { name: 'place', mass: 4000, clock: 30, season: 'summer', size: WIDE, off: [-8, 24] },
-  { name: 'gate', mass: 1200, clock: 30, season: 'spring', size: WIDE, by: [0, 9] },
+  { name: 'whole', mass: 2000, clock: 30, season: 'summer', size: WIDE, off: [-16, -26], far: 150, at: [6, 15.4, 16.2, 16.8, 17.4, 18] },
+  { name: 'gate',mass: 1200, clock: 30, season: 'spring', size: WIDE, by: [0, 9] },
   { name: 'hall', mass: 1500, clock: 30, season: 'summer', size: WIDE, by: [-34, 40] },
   { name: 'button', mass: 200, clock: 30, season: 'summer', size: WIDE, by: [14, 22] },
   { name: 'winter', mass: 4000, clock: 30, season: 'winter', size: WIDE, off: [-8, 24] },
@@ -42,6 +45,7 @@ interface Hook {
     time: number;
     attention: number;
     hunger: number;
+    lens: { wish: number; dist: number; jump(): void };
     hole: { x: number; z: number; vx: number; vz: number };
     launch: { phase: string; t: number; press(): void };
     world: {
@@ -104,6 +108,14 @@ for (const s of SCENES) {
       console.log(s.name, shot, now);
     };
     await page.evaluate((clock) => void ((window as never as { abyss: Hook }).abyss.game.time = clock), s.clock);
+    if (s.far) {
+      await go(1, 'near');
+      await page.evaluate((far) => {
+        const { lens } = (window as never as { abyss: Hook }).abyss.game;
+        lens.wish *= far / lens.dist;
+        lens.jump();
+      }, s.far);
+    }
     await go(4, '0');
     if (s.at) {
       await page.evaluate(() => (window as never as { abyss: Hook }).abyss.game.launch.press());

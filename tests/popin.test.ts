@@ -109,7 +109,10 @@ const TURNS: Readonly<Record<string, readonly [into: string, by: number]>> = {
   stagedrop: ['rocketstage', 0.5],
 };
 
-describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
+/** Stands for the usual distance, with events. */
+const EVENT = -1;
+
+describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
   // Slow phones take longer steps.
   const DT = seed % 2 ? 1 / 30 : 1 / 60;
   const views = sizes.flatMap(([size, r]) => screens.map(([screen, aspect]) => [size, r, screen, aspect, ZOOM.usual as number] as const));
@@ -117,7 +120,9 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
   const far = [views[1]!, views[2]!, views[5]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, far out`, aspect, ZOOM.max] as const);
   // And with a device that changes its mind about how far that is.
   const torn = [views[3]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, in and out`, aspect, 0] as const);
-  const cases = [...views, ...far, ...torn].map((v) => [...v, false] as const);
+  // And when something large goes on now and then, for which the camera steps back.
+  const event = [views[1]!, views[2]!].map(([size, r, screen, aspect]) => [size, r, `${screen}, with events`, aspect, EVENT] as const);
+  const cases = [...views, ...far, ...torn, ...event].map((v) => [...v, false] as const);
   // Wearing everything that moves things, where there is something to see.
   const dressed = views.filter(([size, , screen]) => size !== 'small' && screen === 'portrait').map(([size, r, screen, aspect, zoom]) => [size, r, `${screen}, mutated`, aspect, zoom, true] as const);
   for (const [size, r, screen, aspect, zoom, dress] of [...cases, ...dressed]) {
@@ -146,7 +151,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
       const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), relaxed: true });
       // Older builds have no lens of their own.
       const lens = (game as { lens?: Lens }).lens ?? new Lens();
-      lens.wish = zoom || ZOOM.max;
+      lens.wish = zoom === EVENT ? ZOOM.usual : zoom || ZOOM.max;
       lens.cut(game.hole);
       lens.follow(game.hole, 0, aspect);
       game.range = lens.range;
@@ -201,6 +206,7 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
         game.update(DT, ix, iz);
         if (game.choice) game.choose(game.choice[0]!);
         if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
+        if (zoom === EVENT) lens.event = game.time % 14 < 8 ? 145 : 0;
         lens.follow(game.hole, DT, aspect);
         game.range += (lens.range - game.range) * 0.05;
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();

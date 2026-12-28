@@ -66,7 +66,12 @@ describe('the dam', () => {
   test('the gorge is dry land all the way, as deep as it should be, and nowhere too steep', () => {
     for (const f of all) {
       const { q, land } = f;
-      for (let d = FOOT + 6; d < q.deep - 4; d += 4) expect(land.ground(...spotOf(q, 0, d)), name(f)).toBeCloseTo(FLOOR, 1);
+      for (let d = FOOT + 6; d < q.deep - 4; d += 4) {
+        const y = land.ground(...spotOf(q, 0, d));
+        expect(y, name(f)).toBeGreaterThan(FLOOR - 0.05);
+        // The sides are round at the foot of the way down, and the land is only known every 7 m.
+        expect(y, name(f)).toBeLessThan(FLOOR + (d < FOOT + 12 ? 0.3 : 0.05));
+      }
       for (const a of [-RIM - 4, RIM + 4]) for (let d = 14; d < q.deep - 4; d += 4) expect(Math.abs(land.ground(...spotOf(q, a, d))), `${name(f)}, beside the gorge at ${a},${d}`).toBeLessThan(0.75);
       let worst = 0;
       for (let a = -90; a < 90; a += 3) {

@@ -16,12 +16,15 @@ interface Scene {
   size: { width: number; height: number };
   /** Metres along the wall and towards it, seen from the middle of it. */
   by: [number, number];
+  /** Metres between the camera and the hole, for a picture of the place as a whole. Otherwise as in the game. */
+  far?: number;
 }
 
 const WIDE = { width: 1280, height: 800 };
 const SCENES: Scene[] = [
   { name: 'day', mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [6, -34] },
-  { name: 'night', mass: 3000, clock: 135, season: 'autumn', size: WIDE, by: [6, -34] },
+  { name: 'whole', mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [0, -40], far: 165 },
+  { name: 'night',mass: 3000, clock: 135, season: 'autumn', size: WIDE, by: [6, -34] },
   { name: 'winter', mass: 3000, clock: 30, season: 'winter', size: WIDE, by: [6, -34] },
   { name: 'phone', mass: 700, clock: 30, season: 'spring', size: { width: 320, height: 568 }, by: [4, -28] },
   { name: 'huge', mass: 60000, clock: 30, season: 'summer', size: WIDE, by: [0, -46] },
@@ -35,6 +38,7 @@ interface Hook {
     time: number;
     attention: number;
     hunger: number;
+    lens: { wish: number; dist: number; jump(): void };
     hole: { x: number; z: number; vx: number; vz: number };
     reservoir: { phase: string; weak: number; breach(): boolean };
     world: { dam: { x: number; z: number; dx: number; dz: number; deep: number } | null; land: { pool: { low: number } | null }; cutter: { cut(cx: number, cz: number): { items: { arch: { key: string }; x: number; z: number }[] } } };
@@ -93,6 +97,14 @@ for (const s of SCENES) {
       console.log(s.name, shot, now);
     };
     await page.evaluate((clock) => void ((window as never as { abyss: Hook }).abyss.game.time = clock), s.clock);
+    if (s.far) {
+      await go(1, '0-near');
+      await page.evaluate((far) => {
+        const { lens } = (window as never as { abyss: Hook }).abyss.game;
+        lens.wish *= far / lens.dist;
+        lens.jump();
+      }, s.far);
+    }
     await go(4, '1-whole');
     // A very large hole may have eaten too much of it already.
     await page.evaluate(() => (window as never as { abyss: Hook }).abyss.game.reservoir.breach());

@@ -1,7 +1,8 @@
 /** What happens when a dam loses its parts: warnings first, then the water, whatever the order and however large the hole. */
 import { beforeAll, describe, expect, test } from 'vitest';
 import { WORLD } from '../src/save';
-import { FILLING, WARNING, WEAK, type DamEvent } from '../src/sim/dam';
+import { BIRDS } from '../src/sim/archetypes';
+import { FILLING,WARNING, WEAK, type DamEvent } from '../src/sim/dam';
 import type { Frozen } from '../src/sim/frozen';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { DRY, HEAD, RIM, THICK, frameOf, partsOf, spotOf, type Dam, type Part } from '../src/sim/plan/dam';
@@ -86,7 +87,8 @@ class Visit {
     const out: string[] = [];
     const { world } = this.game;
     const look = (o: Obj | null): void => {
-      if (!o) return;
+      // Swans swim on it.
+      if (!o || BIRDS.has(o.arch.key)) return;
       const [a, d] = frameOf(this.q, o.x, o.z);
       if (Math.abs(a) > RIM || d < HEAD || d > this.q.deep - THICK) return;
       const over = WATER - world.land.ground(o.x, o.z);

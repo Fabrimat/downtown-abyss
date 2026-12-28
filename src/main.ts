@@ -534,8 +534,7 @@ async function boot(): Promise<void> {
   };
 
   /** What the player wants, as far as this device can draw it smoothly. */
-  /** How far out the camera stands: as asked for, and a step further back while a rocket starts. */
-  const distance = (): number => Math.min(game.launch.show && mode === 'play' && !ui.reduced ? ZOOM.max : save.settings.distance, level().zoom);
+  const distance = (): number => Math.min(save.settings.distance, level().zoom);
 
   /** Season of the next run, as chosen on the title screen. */
   const planned = (): Season => {
@@ -1083,7 +1082,8 @@ async function boot(): Promise<void> {
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);
-        game.lens.wish = distance();
+        // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
+        game.lens.event = ui.reduced ? 0 : (game.spectacle * level().zoom) / ZOOM.max;
         if ((running.since += dt) > KEEPING) keep();
       }
       if (mode === 'title' && game.over) attract();

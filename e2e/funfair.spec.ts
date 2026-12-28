@@ -17,12 +17,15 @@ interface Scene {
   by: [number, number];
   /** Takes a post of the coaster instead of a frame of the wheel. */
   rails?: boolean;
+  /** Metres between the camera and the hole, for a picture of the place as a whole. Otherwise as in the game. */
+  far?: number;
 }
 
 const WIDE = { width: 1280, height: 800 };
 const SCENES: Scene[] = [
   { name: 'day', mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [-6, 24] },
-  { name: 'end', mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [18, 44] },
+  { name: 'whole', mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [0, 24], far: 165 },
+  { name: 'end',mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [18, 44] },
   { name: 'start', mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [-34, 24] },
   { name: 'gate', mass: 1200, clock: 30, season: 'spring', size: WIDE, by: [0, 9] },
   { name: 'night', mass: 3000, clock: 135, season: 'autumn', size: WIDE, by: [-6, 24] },
@@ -36,6 +39,7 @@ interface Hook {
     time: number;
     attention: number;
     hunger: number;
+    lens: { wish: number; dist: number; jump(): void };
     hole: { x: number; z: number; vx: number; vz: number };
     funfair: { phase: string; train: number };
     world: {
@@ -103,6 +107,14 @@ for (const s of SCENES) {
         for (const c of world.chunks.values()) for (const o of c.objs) if (o?.arch.key === key) return world.destroy(o);
       }, key);
     await page.evaluate((clock) => void ((window as never as { abyss: Hook }).abyss.game.time = clock), s.clock);
+    if (s.far) {
+      await go(1, '0-near');
+      await page.evaluate((far) => {
+        const { lens } = (window as never as { abyss: Hook }).abyss.game;
+        lens.wish *= far / lens.dist;
+        lens.jump();
+      }, s.far);
+    }
     await go(4, '1-whole');
     if (s.name !== 'gate') {
       if (s.rails) {

@@ -4,7 +4,7 @@
  */
 import { ARCH, type ArchKey } from '../archetypes';
 import { Act } from '../folk';
-import { BED, FLOOR, FOOT, HEAD, HOUSE, REALM, RIM, THICK, WAY, gorge, ledge, partsOf, spotOf, type Dam } from './dam';
+import { FLOOR, FOOT, HEAD, HOUSE, REALM, RIM, THICK, WAY, gorge, ledge, partsOf, spotOf, type Dam } from './dam';
 import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
 import { Plot } from './plot';
@@ -22,7 +22,7 @@ const STONES = [0xa9a49a, 0x98938a, 0xb9b4aa] as const;
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
 /** The sides of the gorge, from the top down, and the heights between which each colour lies. */
 const ROCK = [0xb3a488, 0x978974, 0x7a6f62] as const;
-const ROCK_AT = [-1.2, -4.2, -7.6, FLOOR] as const;
+const ROCK_AT = [-1.2, -4.2, -7.6, FLOOR + 0.1] as const;
 
 /** The middle of the lane between the two rows of cars, and how wide it is. */
 const LANE = 14;
@@ -87,14 +87,26 @@ export function layDam(l: Lot, q: Dam): void {
   // Down in the gorge.
   const pave = (a0: number, a1: number, d0: number, d1: number, surface: (typeof SURFACE)[keyof typeof SURFACE], colour: number, layer: 0 | 1 | 2 = 1): void => p.pad(a0, a1, d0 - inset, d1 - inset, surface, colour, layer);
   // Bare rock on its sides, darker the deeper, so that one sees from above how far down it goes.
-  for (const [k, colour] of ROCK.entries()) {
-    const [a0, d0] = ledge(ROCK_AT[k]!);
-    const [a1, d1] = ledge(ROCK_AT[k + 1]!);
-    pave(-a0, a0, d0, d1, SURFACE.loose, colour, 0);
-    for (const s of [-1, 1]) pave(Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), d1, q.deep - THICK, SURFACE.loose, colour, 0);
+  // The bands follow the ground, in short pieces where it winds the most.
+  const last = q.deep - THICK;
+  for (const s of [-1, 1] as const) {
+    let d0 = HEAD;
+    let from = ROCK_AT.map((y) => ledge(q, y, d0, s));
+    while (d0 < last) {
+      const d1 = Math.min(last, d0 + (d0 < FOOT + 6 ? 2.5 : 5));
+      const to = ROCK_AT.map((y) => ledge(q, y, d1, s));
+      for (let k = 0; k < ROCK_AT.length; k++) {
+        // The deepest one is the floor itself.
+        const [o0, o1, i0, i1] = [from[k]!, to[k]!, from[k + 1] ?? 0, to[k + 1] ?? 0];
+        if (o0 - i0 + o1 - i1 < 0.1) continue;
+        const pts = ([[i0, d0], [o0, d0], [o1, d1], [i1, d1]] as const).flatMap(([a, d]) => spotOf(q, s * a, d));
+        l.pads.push({ layer: 0, pts: s > 0 ? pts : [6, 7, 4, 5, 2, 3, 0, 1].map((i) => pts[i]!), surface: SURFACE.loose, colour: ROCK[k] ?? GRAVEL });
+      }
+      d0 = d1;
+      from = to;
+    }
   }
   pave(-WAY / 2, WAY / 2, HEAD - 2, FOOT, SURFACE.asphalt, ASPHALT);
-  pave(-BED, BED, FOOT, q.deep - THICK, SURFACE.loose, GRAVEL);
   const house = q.deep - HOUSE;
   for (const s of [-1, 1]) put('transformer', s * 8.4, house - 7.6, 0, -1);
   for (const [a, d, t] of [[-3.4, house - 7, 0], [3.4, house - 6.6, 1]] as const) {

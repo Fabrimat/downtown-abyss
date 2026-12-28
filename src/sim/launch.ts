@@ -62,7 +62,9 @@ const FRICTION = 7;
 const LIGHT = 3;
 const LOOK = 0.25;
 /** So close one can see how the rocket starts. */
-const STANDS = 60;
+const STANDS = 80;
+/** From so many metres away the rocket is in the picture as a whole, and for the first moments of its flight. */
+const WHOLE = 145;
 /** So close to the site things are looked at. */
 const NEAR = 420;
 
@@ -87,8 +89,6 @@ export class Launch {
   /** The rocket once it has left its place, or what is left of it, and its speed. */
   ship: Obj | null = null;
   v = 0;
-  /** There is something to see, and the hole is close enough for it: the camera takes a step back. */
-  show = false;
   /** What comes down on parachutes. */
   readonly pieces: Piece[] = [];
   private id = NaN;
@@ -114,15 +114,22 @@ export class Launch {
     private readonly relaxed: boolean,
   ) {}
 
+  /** How far away the camera has to be for a hole here to see the rocket as a whole. 0 when it only stands there or is gone. */
+  show(h: Target): number {
+    const q = this.world.pad;
+    const { phase } = this;
+    if (!q || phase === 'none' || phase === 'ready' || phase === 'done' || (phase === 'count' && this.t > LOUD)) return 0;
+    const [x, z] = siteOf(q, ...ROCKET);
+    return Math.hypot(x - h.x, z - h.z) < STANDS + h.r * 4 ? WHOLE : 0;
+  }
+
   update(dt: number, h: Target): void {
     this.descend(dt, h);
     const q = this.world.pad;
-    this.show = false;
     if (!q) return;
     if (this.id !== q.id) this.reset(q);
     const [x, z] = siteOf(q, ...ROCKET);
     const d = Math.hypot(x - h.x, z - h.z);
-    this.show = d < STANDS + h.r * 4 && ((this.phase === 'count' && this.t < LOUD) || this.phase === 'sink' || this.phase === 'rise' || this.phase === 'topple' || this.phase === 'slide');
     if (d > NEAR) {
       // Nobody sees how it ends.
       if (this.ship && this.phase !== 'done') this.leave();

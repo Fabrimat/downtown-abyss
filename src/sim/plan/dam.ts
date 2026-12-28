@@ -5,6 +5,7 @@
  * Everything is told in a frame of its own. `a` goes along the road and along the wall, `d` from the middle of the
  * road into the block, up to the wall at `deep` and beyond it into the lake.
  */
+import { TAU, smoothstep } from '../../core/math';
 import { hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { WATER, type Pool } from '../terrain';
@@ -63,15 +64,37 @@ export const spotOf = (q: Pick<Dam, 'x' | 'z' | 'dx' | 'dz'>, a: number, d: numb
 /** And back: metres along the road, and away from it. */
 export const frameOf = (q: Pick<Dam, 'x' | 'z' | 'dx' | 'dz'>, x: number, z: number): [a: number, d: number] => [(x - q.x) * q.dx + (z - q.z) * q.dz, (z - q.z) * q.dx - (x - q.x) * q.dz];
 
+/** So many metres the sides of the gorge come closer here and there, and its head. */
+const BEND = 3.8;
+const NOSE = 9;
+/** Height over which the side and the way down run into each other, so that the gorge has no corners. */
+const ROUND = 6;
+/** From 0 to 1, never the same for long, and never changing by more than 0.13 in a metre. */
+const wave = (t: number, phase: number): number => 0.5 + 0.3 * Math.sin(t * 0.21 + phase) + 0.2 * Math.sin(t * 0.34 + phase * 2.7);
+
 /** Height of the gorge, and of the basin behind the wall, at a place in the frame of a dam. Above 0 there is none. */
 export function gorge(q: Dam, a: number, d: number): number {
-  const side = SIDE * (Math.abs(a) - BED);
-  const end = d < q.deep ? RAMP * (FOOT - d) : SIDE * (d - q.deep - BASIN);
-  return FLOOR + Math.max(0, side, end);
+  const u = Math.abs(a);
+  if (d >= q.deep) return FLOOR + Math.max(0, SIDE * (u - BED), SIDE * (d - q.deep - BASIN));
+  const phase = hash01(q.id, a < 0 ? 1 : 2) * TAU;
+  // Straight where the wall and the turbine house stand, and where the road goes down.
+  const side = SIDE * (u - BED + BEND * wave(d, phase) * smoothstep(q.deep - 26, q.deep - 48, d));
+  const end = RAMP * (FOOT - d + NOSE * wave(u, phase) * smoothstep(7, 17, u));
+  const corner = Math.max(0, ROUND - Math.abs(side - end));
+  return FLOOR + Math.max(0, Math.max(side, end) + (corner * corner) / (4 * ROUND));
 }
 
-/** Where the gorge is this deep: half of its width there, and metres from the middle of the road where it begins. */
-export const ledge = (y: number): [a: number, d: number] => [BED + (y - FLOOR) / SIDE, FOOT - (y - FLOOR) / RAMP];
+/** How far from its middle the gorge is this deep, on one side of it. 0 where it is not. */
+export function ledge(q: Dam, y: number, d: number, side: 1 | -1): number {
+  if (gorge(q, 0, d) >= y) return 0;
+  let [lo, hi] = [0, RIM];
+  for (let k = 0; k < 12; k++) {
+    const mid = (lo + hi) / 2;
+    if (gorge(q, side * mid, d) < y) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
 
 /** The middles of the three pieces of the wall along it, half of its thickness, and where the buttresses stand. */
 export const PIECES = [-19, 0, 19] as const;

@@ -44,6 +44,10 @@ const NEAR = 420;
 /** Things are gone when so much water is over them, or when it is this deep around them. */
 const OVER = 0.3;
 const DEEP = 2.6;
+/** So close to the wall one can see it break, from so many metres away as a whole, until the water has risen by so much. */
+const STANDS = 80;
+const WHOLE = 125;
+const FIRST = 2.5;
 
 type Target = { x: number; z: number; r: number };
 
@@ -69,6 +73,14 @@ export class Reservoir {
 
   get dam(): Dam | null {
     return this.world.dam;
+  }
+
+  /** How far away the camera has to be for a hole here to see how the wall gives way. 0 when there is nothing to see. */
+  show(h: Target): number {
+    const q = this.world.dam;
+    if (!q || (this.phase !== 'warn' && !(this.phase === 'flow' && this.world.land.pool!.low < FLOOR + FIRST))) return 0;
+    const [x, z] = spotOf(q, 0, q.deep);
+    return Math.hypot(x - h.x, z - h.z) < STANDS + h.r * 4 ? WHOLE : 0;
   }
 
   update(dt: number, h: Target): void {

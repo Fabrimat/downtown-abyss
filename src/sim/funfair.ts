@@ -58,6 +58,9 @@ const SWING = 1.05;
 /** The seats on the tower: metres they climb, and seconds of a round, on the way up and waiting at the top. */
 const CLIMB = 16.5;
 const LIFT = { round: 19, up: 9, top: 11.5, down: 12.9 } as const;
+/** So close to the wheel one can see it roll, and from so many metres away as a whole. */
+const STANDS = 80;
+const WHOLE = 125;
 
 type Target = { x: number; z: number; r: number };
 const car = { a: 0, b: 0, y: 0, fa: 0, fb: 0, up: 0 };
@@ -105,6 +108,13 @@ export class Funfair {
     private readonly hooks: FairHooks,
     private readonly relaxed: boolean,
   ) {}
+
+  /** How far away the camera has to be for a hole here to see the wheel as a whole. 0 when it stands still or is gone. */
+  show(h: Target): number {
+    if (!this.q || (this.phase !== 'warn' && this.phase !== 'roll' && this.phase !== 'tip')) return 0;
+    const [x, z] = siteOf(this.q, this.phase === 'warn' ? WHEEL[0] : this.a, WHEEL[1]);
+    return Math.hypot(x - h.x, z - h.z) < STANDS + h.r * 4 ? WHOLE : 0;
+  }
 
   update(dt: number, h: Target): void {
     const q = this.world.fair;
