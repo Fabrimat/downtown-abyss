@@ -178,7 +178,7 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
   },
   highbar: (g) => {
     g.box(0, 0, -0.35, 4.4, 0.75, 2.8, 0x3f6fb0).box(0, 0.75, -0.35, 4.2, 0.08, 2.6, 0x6c9bd8);
-    for (const s of [-1, 1]) g.box(s * 2.1, 0, 1.4, 0.4, 0.1, 0.7, DARK).box(s * 2.1, 0.1, 1.4, 0.09, 2.15, 0.09, STEEL);
+    for (const s of [-1, 1]) g.box(s * 2.1, 0, 1.4, 0.4, 0.18, 0.7, DARK).box(s * 2.1, 0.18, 1.4, 0.09, 2.07, 0.09, STEEL);
     for (let k = 0; k < 7; k++) g.box(-1.8 + k * 0.6, 1.9, 1.4, 0.6, 0.08, 0.08, k % 2 ? RED : WHITE);
   },
   padwall: (g) => void g.box(0, 0, 0, 4.02, 1.5, 0.24, WHITE, T).box(0, 1.5, 0, 4.02, 0.16, 0.3, YELLOW),
@@ -188,32 +188,32 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, -1.05, 8.8, 2.1, 0.3, CONCRETE).box(0, 2.1, 0, 9, 0.22, 2.4, WHITE, T).box(0, 2.32, 0, 8.6, 0.16, 2.1, 0x2f6f5a);
     for (const s of [-1, 1]) g.box(s * 4.3, 0, -0.1, 0.25, 2.1, 2, CONCRETE);
     for (const x of [-2.9, 0, 2.9]) g.box(x, 0, 1, 0.12, 2.1, 0.12, STEEL);
-    g.box(0, 0.42, -0.5, 8, 0.1, 0.6, 0xb98a5a).box(0, 0, -0.5, 7.6, 0.42, 0.3, DARK).box(0, 0.75, 1.02, 8.2, 0.08, 0.08, YELLOW);
+    g.box(0, 0.42, -0.5, 8, 0.1, 0.6, 0xb98a5a).box(0, 0, -0.5, 7.6, 0.42, 0.3, DARK).box(0, 0.75, 1.06, 8.2, 0.08, 0.1, YELLOW);
     for (let k = 0; k < 5; k++) g.box(-3.4 + k * 1.7, 0.52, -0.5, 0.36, 0.55, 0.3, WHITE, T).ball(-3.4 + k * 1.7, 1.22, -0.5, 0.16, 0.18, 0.16, pick(SKIN, spread(k, 3, 0.2)));
   },
   rinkboard: (g) => {
-    g.box(0, 0, 0, 4.02, 1.05, 0.14, WHITE).box(0, 0, 0.01, 4.02, 0.22, 0.17, YELLOW).box(0, 1.05, 0, 4.02, 0.09, 0.2, 0x3f6fb0);
+    g.box(0, 0, 0, 4.02, 1.05, 0.14, WHITE).box(0, 0, 0, 3.96, 0.22, 0.21, YELLOW).box(0, 1.05, 0, 4.08, 0.09, 0.24, 0x3f6fb0);
     for (const s of [-1, 1]) g.box(s * 1.98, 1.14, 0, 0.05, 0.74, 0.05, STEEL);
     g.box(0, 1.8, 0, 4.02, 0.06, 0.05, STEEL).box(-0.8, 0.42, 0.08, 1.4, 0.42, 0.04, RED).box(1, 0.42, 0.08, 0.9, 0.42, 0.04, TEAL);
   },
   hockeygoal: (g) => {
     for (const s of [-1, 1]) g.box(s * 1.5, 0, 0.55, 0.11, 1.5, 0.11, RED).limb(s * 1.5, 1.5, 0.55, s * 1.3, 0.1, -0.5, 0.045, RED);
-    g.box(0, 1.45, 0.55, 3.1, 0.11, 0.11, RED).box(0, 0, -0.52, 2.7, 0.1, 0.1, RED);
+    g.box(0, 1.45, 0.55, 3.1, 0.11, 0.11, RED).box(0, 0, -0.52, 2.7, 0.18, 0.1, RED);
     for (let k = 0; k < 9; k++) g.limb(-1.28 + k * 0.32, 1.45, 0.5, -1.12 + k * 0.28, 0.08, -0.5, 0.018, CREAM);
     for (let k = 1; k < 5; k++) g.box(0, 1.45 - k * 0.27, 0.5 - k * 0.2, 2.9 - k * 0.06, 0.035, 0.035, CREAM);
   },
   // Outside a wall of ribs and tall windows, inside plain. It looks at the ice, like the seats in front of it.
   hallwall: (g) => {
-    g.box(0, 0, 0.1, 15.98, 10.2, 0.8, 0xdfe6ea).box(0, 0, -0.05, 16, 1.2, 1.1, CONCRETE);
+    g.box(0, 0, 0.1, 15.98, 10.2, 0.8, 0xdfe6ea).box(0, 0, -0.1, 16.06, 1.2, 1.1, CONCRETE);
     g.box(0, 2, -0.34, 15.2, 5.4, 0.12, GLASS, 0, WINDOWS);
-    for (let k = 0; k <= 8; k++) g.box(-7.72 + k * 1.93, 1.2, -0.45, 0.22, 8.6, 0.4, WHITE, T);
+    for (let k = 0; k <= 8; k++) g.box(-7.72 + k * 1.93, 1.2, -0.45, 0.22, 7, 0.4, WHITE, T);
     g.box(0, 4.6, -0.42, 15.4, 0.14, 0.1, STEEL).box(0, 8.2, -0.4, 15.6, 1.2, 0.2, WHITE, T);
     for (let k = 0; k < 7; k++) g.box(-4.8 + k * 1.6, 8.45, -0.52, k % 3 === 1 ? 0.5 : 0.9, 0.62, 0.06, LIGHT, 0, ALWAYS);
   },
   // From the wall it climbs towards the ice, with lamps below its inner edge.
   hallroof: (g) => {
     const [out, rim] = [-5, 5];
-    for (let k = 0; k < 8; k++) g.box(-7.18 + k * 2.05, 0.35, 0, 2.06, 0.3, 10.1, k % 2 ? 0xe9f2f6 : 0xd3e2ea, 0, 0, 1);
+    for (let k = 0; k < 8; k++) g.box(-7.18 + k * 2.05, 0.35, 0, 2.06, k % 2 ? 0.3 : 0.26, 10.1, k % 2 ? 0xe9f2f6 : 0xd3e2ea, 0, 0, 1);
     g.box(0, 0, out + 0.1, 16.3, 0.7, 0.4, WHITE, T).box(0, 0.05, rim - 0.1, 16.3, 0.85, 0.36, WHITE, T);
     for (const x of [-6.15, -2.05, 2.05, 6.15]) g.box(x, 0, 0, 0.22, 0.36, 9.6, STEEL).box(x, 0.65, 0.4, 0.5, 0.75, 8.4, CREAM, 0, 0, 0.6);
     for (let k = 0; k < 6; k++) g.box(-6.5 + k * 2.6, 0.02, rim - 0.6, 1.5, 0.1, 0.34, 0xfff8dc, 0, ALWAYS);
@@ -221,16 +221,16 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
   // A tower of glass at each corner. One goes in below it, and out again in a hurry.
   hallcorner: (g) => {
     for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(x * 4.2, 0, z * 6.1, 0.8, 11, 0.8, WHITE, T);
-    g.box(0, 3.4, 0, 9, 7.2, 13, GLASS, 0, WINDOWS).box(0, 3.2, 0, 9.3, 0.3, 13.3, CREAM).box(0, 6.9, 0, 9.2, 0.2, 13.2, STEEL);
+    g.box(0, 3.4, 0, 9, 7.2, 12.8, GLASS, 0, WINDOWS).box(0, 3.2, 0, 9.3, 0.3, 13.3, CREAM).box(0, 6.9, 0, 9.1, 0.2, 13.1, STEEL);
     g.box(0, 10.6, 0, 9.4, 0.6, 13.4, 0xd3e2ea).box(0, 11.2, 0, 6.6, 0.55, 10.4, CREAM);
     g.cyl(0, 0, 0, 1.1, 1.1, 3.2, 10, CONCRETE);
-    for (const x of [-3, 0, 3]) for (const z of [-6.62, 6.62]) g.box(x, 3.5, z, 0.16, 7, 0.1, STEEL);
+    for (const x of [-3, 0, 3]) for (const z of [-6.64, 6.64]) g.box(x, 3.5, z, 0.16, 7, 0.1, STEEL);
   },
   icemachine: (g) => {
     for (const x of [-0.86, 0.86]) for (const z of [-1.05, 1.05]) g.box(x, 0, z, 0.32, 0.9, 0.9, DARK);
     g.box(0, 0.45, 0, 1.7, 0.6, 3.1, WHITE, T).box(0, 1.05, 0.55, 1.8, 0.95, 1.9, CREAM).box(0, 2, 0.55, 1.6, 0.12, 1.7, WHITE, T);
     // The driver sits high up at the back, and below there is what makes the ice smooth.
     g.box(0, 1.05, -0.95, 0.7, 0.4, 0.6, DARK).box(0, 1.45, -1.2, 0.7, 0.7, 0.14, DARK).box(0, 1.5, -0.45, 0.4, 0.4, 0.08, DARK);
-    g.box(0, 0.08, -1.6, 2.05, 0.5, 0.36, STEEL).box(0, 1.2, 1.52, 1, 0.3, 0.05, LIGHT, 0, ALWAYS);
+    g.box(0, 0.08, -1.6, 2.14, 0.5, 0.36, STEEL).box(0, 1.2, 1.52, 1, 0.3, 0.05, LIGHT, 0, ALWAYS);
   },
 };
