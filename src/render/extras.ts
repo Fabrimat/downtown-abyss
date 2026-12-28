@@ -39,7 +39,7 @@ export interface Extras {
   pictures: number;
 }
 
-export const EXTRAS: Readonly<Extras> = { corners: true, glow: true, mirror: true, rain: true, pictures: 0 };
+export const EXTRAS = { corners: true, glow: true, mirror: true, rain: true, pictures: 0 } as const satisfies Extras;
 
 /** The limits that make sense: whole parts of what screens show. */
 export const LIMITS = [0, 60, 40, 30] as const;
