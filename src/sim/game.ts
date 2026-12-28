@@ -50,6 +50,7 @@ import { Traffic } from './traffic';
 import { Reservoir, type DamEvent } from './dam';
 import { Field, type FieldEvent } from './field';
 import { Funfair, type FairEvent } from './funfair';
+import { GoldRun, type GoldEvent } from './goldrun';
 import { Launch, type LaunchEvent } from './launch';
 import { Shopping, type MallEvent } from './mall';
 import { Meteor, type MeteorEvent } from './meteor';
@@ -122,6 +123,8 @@ export interface GameHooks {
   mall(e: MallEvent, x: number, z: number, points: number): void;
   /** Something falls from the sky. */
   meteor(e: MeteorEvent, x: number, z: number, points: number): void;
+  /** The golden train, and how many of its wagons are in the hole. */
+  gold(e: GoldEvent, x: number, z: number, n: number, points: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -178,6 +181,7 @@ export const NO_HOOKS: GameHooks = {
   launch: noop,
   mall: noop,
   meteor: noop,
+  gold: noop,
   wrecked: noop,
   splash: noop,
   flight: noop,
@@ -456,7 +460,7 @@ export class Game {
     this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
     // Numbers of their own, so that everything else stays as it is.
     const chance = new Rng(hash(opts.seed, 93, opts.shuffle ?? 0));
-    this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm));
+    this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm), new GoldRun({ gold: (e, x, z, n) => this.golden(e, x, z, n), send: () => this.special('golden'), point: (o, time) => this.setBeacon(o.x, o.z, o, time) }, calm));
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = this.traffic.rushing;
@@ -1151,6 +1155,7 @@ export class Game {
     this.attention = Math.min(5, this.attention + attentionGain(a.cat, o.need, h.r) * this.traits.notice);
     if (a === ARCH.lid) this.crews.air.eaten(o);
     if (a === ARCH.stake) this.field.eaten(o);
+    if (a === ARCH.goldwagon) this.occasions.gold.wagon(o);
     if (a.cat === 'buildings') this.services.collapse(o);
     this.miss(o);
     const dish = DISH[a.key] ?? SPILL[a.key];
@@ -1358,10 +1363,16 @@ export class Game {
     return true;
   }
 
+  /** A train that is worth a detour, on rails nearby. */
+  private special(kind: 'gravy' | 'golden'): Train | null {
+    let t: Train | null = null;
+    for (let tries = 0; tries < 40 && !t; tries++) t = this.trains.spawn(this.env(), kind);
+    return t;
+  }
+
   private gravy(): boolean {
     if (this.hole.r < 2.6) return false;
-    let t: Train | null = null;
-    for (let tries = 0; tries < 40 && !t; tries++) t = this.trains.spawn(this.env(), 'gravy');
+    const t = this.special('gravy');
     if (!t) return false;
     const wagon = t.cars[1] ?? t.cars[0]!;
     this.setBeacon(wagon.x, wagon.z, wagon, 24);
@@ -1463,6 +1474,10 @@ export class Game {
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
     if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
     this.hooks.mall(e, x, z, points);
+  }
+
+  private golden(e: GoldEvent, x: number, z: number, n: number): void {
+    this.hooks.gold(e, x, z, n, e === 'all' ? this.reward(5000 + 1000 * this.level) : 0);
   }
 
   /** What came from the sky. The stone itself is worth something once it is swallowed. */

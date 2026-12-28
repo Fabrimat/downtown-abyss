@@ -430,7 +430,7 @@ describe('where people end up', () => {
 });
 
 describe('stations and freight', () => {
-  const COACHES: Record<TrainKind, number> = { passenger: 4, freight: 8, gravy: 5 };
+  const COACHES: Record<TrainKind, number> = { passenger: 4, freight: 8, gravy: 5, golden: 5 };
   /** A train some way before a station, on its way there. `middle` is where the station is on its path. */
   const rails = (kind: TrainKind): { game: Game; halt: Halt; t: Train; middle: number } => {
     const { game, halt } = findHalt('rail', (h) => h.line.length < 80);

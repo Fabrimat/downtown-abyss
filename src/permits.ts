@@ -22,7 +22,7 @@ export const FEATS = [
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'bargain', 'bullseye',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'bargain', 'bullseye', 'goldtrain',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -118,6 +118,7 @@ const LIST = {
     bargain: [ONE, 'bargain'],
     meteors: [[1, 10], 'meteors'],
     bullseye: [ONE, 'bullseye'],
+    goldtrain: [ONE, 'goldtrain'],
     lighthouse: [ONE, 'lighthouse'],
     towels: [[5, 50, 300], 'towels'],
     farm: [[100], 'crops'],

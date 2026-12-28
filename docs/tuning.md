@@ -214,8 +214,12 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Meteor: how large | `SHARE`, `LARGEST` in `sim/meteor.ts` | 0.66 of the hole, less where there is no room, at most 26 m across |
 | Meteor: what it breaks and throws | `BREAKS`, `THROWS`, `MOST` in `sim/meteor.ts` | within 1.5 and 5 times its radius, at most 14 things |
 | Points for being right below it | `fallen` in `game.ts` | more for each level of the hole |
+| Golden train: how often it is the next one | `GOLDEN` in `sim/occasions.ts` | 4 times out of 10, as long as it has not been there in this run |
+| Golden train: how long it counts, and for which hole | `TIME`, `PATIENT`, `SMALLEST` in `sim/goldrun.ts` | 60 s, and 25 s more in a relaxed run; from a radius of 2.6 m |
+| Golden train: its speed | `golden` in `MAKES` in `sim/trains.ts` | 12 m a second |
+| Points for all five wagons | `golden` in `game.ts` | more for each level of the hole |
 
-`tests/meteor.test.ts` lets it fall beside and into holes of every size. In the developer tools there is the event "Something falls from the sky".
+`tests/meteor.test.ts` lets it fall beside and into holes of every size, `tests/goldrun.test.ts` sends the golden train. In the developer tools there are the events "Something falls from the sky" and "The golden train".
 
 ## The launch site
 

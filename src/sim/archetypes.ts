@@ -483,6 +483,7 @@ const rows = {
   clothesrack: ['street', 1.7, 1.6, 0.6],
   // What falls from the sky, on its way and once it has dug itself in.
   meteor: ['nature', 2.0, 1.9, 2.0, { need: 1, solid: true, worth: 6 }],
+  goldwagon: ['rail', 2.9, 3.7, 12.0, { worth: 6 }],
   meteorite: ['nature', 3.4, 1.8, 3.4, { need: 1, solid: true, worth: 6 }],
   // Signs. The first four stand on a roof.
   burgersign: ['street', 2.6, 2.8, 2.6, { need: 0.9, worth: 2 }],

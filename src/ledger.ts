@@ -12,6 +12,7 @@ import type { DamEvent } from './sim/dam';
 import type { FairEvent } from './sim/funfair';
 import type { LaunchEvent } from './sim/launch';
 import type { MallEvent } from './sim/mall';
+import type { GoldEvent } from './sim/goldrun';
 import type { MeteorEvent } from './sim/meteor';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
@@ -23,7 +24,7 @@ const BOATS: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'rowboat'
 const CATCH: ReadonlySet<ArchKey> = new Set<ArchKey>(['nets', 'netrack', 'pots', 'fishbox']);
 const TOWELS: ReadonlySet<ArchKey> = new Set<ArchKey>(['towel', 'parasol', 'deckchair']);
 const CROPS: ReadonlySet<ArchKey> = new Set<ArchKey>(['wheat', 'corn', 'cabbage', 'pumpkin', 'sunflower', 'vine', 'bale', 'haystack']);
-const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane']);
+const WAGONS: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'gravy', 'flatcar', 'expresscar', 'railcoach', 'oldcoach', 'boxcar', 'tankcar', 'hopper', 'railcrane', 'goldwagon']);
 
 /** Seconds between two looks at the books. */
 const PAUSE = 0.5;
@@ -184,6 +185,10 @@ export class Ledger {
 
   meteor(e: MeteorEvent): void {
     if (e === 'caught') this.best('bullseye', 1);
+  }
+
+  gold(e: GoldEvent): void {
+    if (e === 'all') this.best('goldtrain', 1);
   }
 
   doused(by: Service | 'hole' | 'none'): void {

@@ -953,6 +953,15 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.box(0, 0.5, 0, 2.5, 0.35, 11.8, DARK).roll(0, 2.1, 0, 1.35, 11.0, 10, 0xe0a52e).roll(0, 2.1, -2.6, 1.42, 0.5, 10, 0x8a4a2c).roll(0, 2.1, 2.6, 1.42, 0.5, 10, 0x8a4a2c).cyl(0, 3.3, 0, 0.5, 0.5, 0.4, 8, 0x8a4a2c);
     for (const z of [-4.2, -3, 3, 4.2]) for (const s of [-1, 1]) g.roll(s * 1.05, 0.45, z, 0.45, 0.2, 7, TYRE, 0, true);
   },
+  goldwagon: (g) => {
+    const [gold, deep] = [0xf2c230, 0xc98f1e];
+    g.box(0, 0.5, 0, 2.5, 0.35, 11.8, DARK).box(0, 0.85, 0, 2.7, 1.5, 11.6, gold).box(0, 2.35, 0, 2.84, 0.18, 11.8, deep);
+    // Bars on top, in two layers, for everybody to see.
+    for (let k = 0; k < 7; k++) g.box(0, 2.53, -4.8 + k * 1.6, 2.2, 0.55, 1.2, 0xffdc62, 0, 0, 0.86, 0.8);
+    for (let k = 0; k < 6; k++) g.box(0, 3.08, -4 + k * 1.6, 1.5, 0.5, 1.2, 0xffe88f, 0, 0, 0.86, 0.8);
+    for (const x of [-1.37, 1.37]) for (const z of [-4.4, -1.5, 1.5, 4.4]) g.box(x, 0.95, z, 0.1, 1.3, 0.4, deep);
+    for (const z of [-4.2, -3, 3, 4.2]) for (const s of [-1, 1]) g.roll(s * 1.05, 0.45, z, 0.45, 0.2, 7, TYRE, 0, true);
+  },
   flatcar: (g) => {
     g.box(0, 0.62, 0, 2.7, 0.3, 11.9, 0x59616e).box(0, 0.92, 0, 2.5, 0.14, 11.7, WOOD).box(0, 0.4, 0, 0.5, 0.24, 11.0, DARK);
     for (const z of [-5.8, 5.8]) g.box(0, 0.92, z, 2.6, 0.34, 0.14, 0xe07f3a);

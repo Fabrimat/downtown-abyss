@@ -576,6 +576,22 @@ async function boot(): Promise<void> {
       ui.shout(title, t('hud.earned', { note, points }));
       buzz([60, 30, 120]);
     },
+    gold(e, x, z, n, points) {
+      if (e === 'all') view.pulse(x, z, game.hole.r * 3 + 10, 0xffdc62, 0.9);
+      if (mode !== 'play') return;
+      ledger?.gold(e);
+      if (e === 'sign') sound.play('steam', from(x, z));
+      sound.play(e === 'all' ? 'win' : 'notice');
+      if (e !== 'all') {
+        const [title, note] = e === 'sign' ? news('gold_sign') : e === 'wagon' ? news('gold_wagon', { n }) : news('gold_missed', { n });
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      const [title, note] = news('gold_all');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 120]);
+    },
     mall(e, x, z, points) {
       if (e === 'glass') {
         view.crumble(x, z, 9, 0xcfe6ee, 9);

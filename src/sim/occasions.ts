@@ -7,15 +7,16 @@
  * begins anew.
  */
 import type { Rng } from '../core/rng';
+import type { GoldRun } from './goldrun';
 import type { Meteor } from './meteor';
-
-export type OccasionKey = 'meteor';
 
 /** Seconds until the first one, and between two of them, at least and at most. */
 export const FIRST = [240, 330] as const;
 export const CALM = [300, 420] as const;
 /** So soon it is tried again when there was no room for it. */
 const AGAIN = 12;
+/** How often the golden train is the next one, as long as it has not been there. */
+const GOLDEN = 0.4;
 
 export interface Target {
   x: number;
@@ -32,6 +33,8 @@ export interface Occasion {
   show(h: Target): number;
 }
 
+export type OccasionKey = 'meteor' | 'gold';
+
 export class Occasions {
   /** What goes on right now. */
   now: OccasionKey | null = null;
@@ -41,37 +44,35 @@ export class Occasions {
   constructor(
     private readonly rng: Rng,
     readonly meteor: Meteor,
+    readonly gold: GoldRun,
   ) {
     this.calm = rng.range(...FIRST);
   }
 
-  private of(key: OccasionKey): Occasion {
-    return { meteor: this.meteor }[key];
-  }
-
   /** `busy`: something else is going on. What has begun goes on nevertheless, but nothing new does. */
   update(dt: number, h: Target, busy: boolean): void {
-    // What it has left behind may still be on its way.
-    this.meteor.update(dt, h);
     if (this.now) {
-      if (this.of(this.now).on) return;
+      const it = this[this.now];
+      it.update(dt, h);
+      if (it.on) return;
       this.now = null;
       this.calm = this.rng.range(...CALM);
       return;
     }
     this.calm -= dt;
     if (this.calm > 0) return;
-    if (busy || !this.start('meteor', h)) this.calm = AGAIN;
+    const golden = !busy && !this.gold.been && this.rng.chance(GOLDEN) && this.start('gold', h);
+    if (!golden && (busy || !this.start('meteor', h))) this.calm = AGAIN;
   }
 
   /** Begins one now. The developer tools do this as well. */
   start(key: OccasionKey, h: Target): boolean {
-    if (this.now || !this.of(key).begin(h)) return false;
+    if (this.now || !this[key].begin(h)) return false;
     this.now = key;
     return true;
   }
 
   show(h: Target): number {
-    return this.now ? this.of(this.now).show(h) : 0;
+    return this.now ? this[this.now].show(h) : 0;
   }
 }
