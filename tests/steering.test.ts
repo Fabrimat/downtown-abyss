@@ -15,16 +15,13 @@ import type { Car, TrafficEnv } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import { Watch, report, tally } from './overlaps';
 import { empty } from './places';
-import { play, slides, Slips, table, type Run } from './slides';
+import { play, slides, Slips, table, TURNERS, type Run } from './slides';
 
 const DT = 1 / 30;
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [7, 11, 21];
 const SECONDS = Number(process.env['SECONDS'] ?? 60);
 const TELL = Number(process.env['TELL'] ?? 0);
 const RUNS = (process.env['RUNS']?.split(',') as Run[] | undefined) ?? (['calm', 'driving', 'sirens', 'chase', 'blocks'] as const);
-
-/** Kinds of about the same length, some of which have to turn round in front of a road block. */
-const TURNERS: readonly (readonly ArchKey[])[] = [['car', 'mini', 'sports', 'cabrio'], ['sedan', 'estate', 'suv'], ['taxi'], ['van', 'postvan', 'icevan']];
 
 describe('vehicles move sideways only by steering', () => {
   test.each(RUNS)('%s', { timeout: 3_600_000 }, (run) => {
