@@ -539,8 +539,11 @@ test('a host that keeps handing out an old page causes one reload, not a loop',a
   expect(await running(page)).toBe(buildOf('alpha'));
   serve('beta');
   // Some time later.
-  await page.evaluate(() => sessionStorage.clear());
-  await page.goto(home);
+  // Without its mark the page may also reload by itself, so nothing here waits for one certain navigation.
+  await page.evaluate(() => {
+    sessionStorage.clear();
+    location.reload();
+  });
   await becomes(page, 'beta');
   await context.close();
 });
