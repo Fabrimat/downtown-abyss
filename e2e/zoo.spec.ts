@@ -32,7 +32,7 @@ const SCENES: Scene[] = [
   { name: 'water', mass: 60, clock: 30, season: 'summer', size: WIDE, at: [0, 34] },
   { name: 'back', mass: 60, clock: 30, season: 'summer', size: WIDE, at: [2, 60] },
   { name: 'elephant', mass: 60, clock: 30, season: 'summer', size: WIDE, at: [-30, 45], open: true, then: [-23, 24], more: [2, 6, 12] },
-  { name: 'road', mass: 60, clock: 30, season: 'summer', size: WIDE, at: [30, 47], open: true, then: [6, 3], more: [9, 13, 18] },
+  { name: 'road', mass: 60, clock: 30, season: 'summer', size: WIDE, at: [30, 47], open: true, then: [9, -7], more: [15, 19, 24] },
   { name: 'birds', mass: 3000, clock: 30, season: 'summer', size: WIDE, at: [13, 60], more: [2, 4] },
   { name: 'phone', mass: 300, clock: 30, season: 'summer', size: { width: 320, height: 568 }, at: [-18, 45], open: true, more: [2] },
 ];
