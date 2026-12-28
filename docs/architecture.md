@@ -70,7 +70,7 @@ Fishing villages are small sites near a crossing of the coast, beaches are strip
 
 ## A step of the simulation
 
-`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), the emergency services (`services.ts`), the survey crawler (`field.ts`) and the harbour tender (`tender.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. In a relaxed run hunger stays at 100, and mutations that only save food are not offered.
+`Game.update(dt, x, z)` in `game.ts` runs, in order: moving the hole, streaming, trains, traffic, pedestrians, boats and birds, the Department's crews (mixers in `crews.ts`, everything on a cable in `airlift.ts`), the emergency services (`services.ts`), the survey crawler (`field.ts`) and the harbour tender (`tender.ts`), capturing what stands over the opening, falling bodies, the chain timer, hunger and attention, events. What differs between the [game modes](modes.md) is asked from `game.rules`: without hunger it stays at 100, and mutations that only save food are not offered.
 
 Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
 

@@ -52,9 +52,9 @@ The ways that still end badly are longer than 2.5 km, except for a hole of 4 m t
 
 The exponent of the food value decides how quickly small things stop being food; at 1.7 something a tenth of your size is worth almost nothing. People are the exception: they count at every size (`PERSON_RATIO`).
 
-In a relaxed run there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Relaxed runs have their own list of records and do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger.
+In the mode without hunger there is no drain, a gulp is free, and a lid holds you for longer instead of costing food. Its runs do not unlock looks that ask for size or days. They do count for permits, except for the few that are about hunger. See [modes.md](modes.md).
 
-A hole that takes no mutation has nothing to answer the rising drain with, so every one it could have had and went without slows its hunger a little: the drain is divided by `1 + 0.05 * without` (`STEADY` in `rules.ts`). A new level fills it up by 12 with or without a mutation. In whole runs with the automatic player this is enough for some cities to get past Operation Cork after 13 to 18 minutes, and for others not. The permit "As built" asks for exactly that; a relaxed run counts for it too.
+A hole that takes no mutation has nothing to answer the rising drain with, so every one it could have had and went without slows its hunger a little: the drain is divided by `1 + 0.05 * without` (`STEADY` in `rules.ts`). A new level fills it up by 12 with or without a mutation. In whole runs with the automatic player this is enough for some cities to get past Operation Cork after 13 to 18 minutes, and for others not. The permit "As built" asks for exactly that; a run without hunger counts for it too.
 
 The goals of the permits are in `src/permits.ts`. Steps that have been released stay as they are.
 
@@ -68,8 +68,8 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
-- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed, at 60% in a relaxed run. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
-- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender. Both from 3 in a relaxed run.
+- From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed, at 60% in a calm mode (`calm` in `src/sim/modes.ts`). One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
+- From 2, in the country: the survey crawler. From 2, on the water: the harbour tender. Both from 3 in a calm mode.
 - At 5: Operation Cork.
 
 ### On the cable
@@ -94,7 +94,7 @@ A gulp just before the lid lands catches it, and one in the last 0.6 seconds bef
 | Warning before the plug, and its swing | `AIM_TIME`, `SWING` in `tender.ts` | 1.9 s, 1.7 s |
 | Half of the arc | `SWEEP` | 1.15 rad |
 | Until the next one | `REST` | about 40 s, longer when it was eaten |
-| What changes in a relaxed run | `CALM` in both | longer warnings, longer breaks, tape for less than half the time |
+| What changes in a calm mode | `CALM` in both | longer warnings, longer breaks, tape for less than half the time |
 
 Neither of them comes for a hole smaller than 1.3 metres. `tests/threats.test.ts` checks at four sizes that whoever leaves at the warning gets away.
 
@@ -158,7 +158,7 @@ The table in that file is the source of every number below. Each level of a muta
 ### How cards are dealt
 
 - Three cards of three different kinds. Common ones come up three times as often as rare ones, upgrades 1.6 times as often as something new, and the missing half of a pair 1.8 times as often.
-- Nothing is dealt that would do nothing here and now. `fits` gets a `Situation`: size, time of day, whether the Department is about, how many things of each kind stand around or float, and how much of the land around is water or steep. Relaxed runs never see a card about hunger.
+- Nothing is dealt that would do nothing here and now. `fits` gets a `Situation`: size, time of day, whether the Department is about, how many things of each kind stand around or float, and how much of the land around is water or steep. A mode without hunger never sees a card about it.
 - When both halves of a pair are worn, what they evolve into is always one of the three cards, as long as it would do something here. The halves keep working.
 - When there is nothing left to grow, the gaps are filled with a treat that works at once: Second dessert, Expense claim or Second opinion.
 - One new deal per run. The cards that were refused do not come back in it.
@@ -178,7 +178,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Pothole pup | Shape | Rare | One / two small holes follow you and eat | | The small holes themselves | Everywhere | Slippery rim |
 | Loose seam | Shape | Unusual | The street stays open behind you for 3 / 5 seconds | | The open trail behind you | Circling, being followed | Trapdoor |
 | Slippery rim | Shape | Common | Up to 3 / 6 small things a second slide in | | Drops of water | Early, parks and terraces | Pothole pup |
-| Second stomach | Shape | Common | Food eaten while full is kept, up to 20 / 35 / 50 | Not in relaxed runs | A bag with a handle | Late, long ways between meals | |
+| Second stomach | Shape | Common | Food eaten while full is kept, up to 20 / 35 / 50 | Not without hunger | A bag with a handle | Late, long ways between meals | |
 | Deep breath | Gulp | Common | One / two gulps in reserve | | A pair of lungs, dots on the button | Dodging, chasing | |
 | Long throat | Gulp | Unusual | Gulp reaches 1.8 / 2.3 times as far ahead | Half as far to the sides | A funnel that points ahead and swells | Avenues, trains, crowds that run | Echo |
 | Echo | Gulp | Unusual | Every gulp comes back once / twice for free | | A gong, rings that repeat | Dense streets | Long throat |
@@ -200,10 +200,10 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Long lunch | Chain | Common | A chain that runs out loses one kind every 1.5 / 2.5 seconds | | An alarm clock | Thin suburbs, long ways | People person |
 | Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Third eye |
 | Grand finale | Chain | Unusual | When a chain of 4 / 3 kinds or more ends, what stands around falls in | | Three rockets | Dense districts | |
-| Hot metabolism | Risk | Unusual | You grow 25 / 45% more | Hungry a tenth faster, not in relaxed runs | Flames | Early | |
-| Gluttony | Risk | Unusual | Gulp reaches 60 / 110% further | Costs 6 fullness instead of 3, not in relaxed runs | A burger | Rich districts | |
+| Hot metabolism | Risk | Unusual | You grow 25 / 45% more | Hungry a tenth faster, not without hunger | Flames | Early | |
+| Gluttony | Risk | Unusual | Gulp reaches 60 / 110% further | Costs 6 fullness instead of 3, not without hunger | A burger | Rich districts | |
 | Wanted | Risk | Common | 60 / 120% more points | The Department notices you twice as fast | A poster | With something from the Department kind | |
-| Lean and mean | Risk | Unusual | Below 30 / 45 fullness a quarter faster, everything counts double | You live on the edge, not in relaxed runs | A bone | Late, when hunger bites | |
+| Lean and mean | Risk | Unusual | Below 30 / 45 fullness a quarter faster, everything counts double | You live on the edge, not without hunger | A bone | Late, when hunger bites | |
 | Night shift | Time and place | Common | After dark no person or animal runs and everything counts 30 / 60% more | Nothing by day | An owl | Dealt from the late afternoon on | |
 | Sightseer | Time and place | Common | Arriving in another district makes you 2 / 3% bigger, every 40 seconds | You have to travel | A camera | Where districts meet | |
 | Landslide | Time and place | Common | On a slope, gulp also brings down up to 6 / 12 things from above you | Nothing on flat ground | A mountain with loose rocks | Hills, mountains, towns on a slope | |

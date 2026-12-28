@@ -191,7 +191,7 @@ button {
   }
 }
 
-.hud.relaxed .fullness {
+.hud.no-hunger .fullness {
   display: none;
 }
 
@@ -1136,6 +1136,10 @@ button {
   }
 }
 
+.besieged .grant {
+  display: none;
+}
+
 .grant strong,
 .grant div > span {
   display: block;
@@ -1386,6 +1390,15 @@ button {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.3rem 1rem;
+}
+
+.since {
+  font-size: 0.85rem;
+}
+
+/* On the smallest phones a long word gives way to the value beside it. */
+.sums dt {
+  overflow-wrap: anywhere;
 }
 
 .sums dd {

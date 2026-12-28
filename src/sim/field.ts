@@ -54,7 +54,7 @@ const FAN = [0, 0.35, -0.35, 0.75, -0.75, 1.2, -1.2, 1.8, -1.8, 2.6] as const;
 const PACE = 7.5;
 /** Seconds that it looks for a place in the picture. */
 const SHY = 9;
-/** In a relaxed run it comes later and less often, warns for longer and holds for less. */
+/** In a calm mode it comes later and less often, warns for longer and holds for less. */
 const CALM = { from: 3, rest: 2, mark: 1.5, tape: 0.45 } as const;
 const PLAIN = { from: FROM, rest: 1, mark: 1, tape: 1 } as const;
 
