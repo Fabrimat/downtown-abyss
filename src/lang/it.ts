@@ -358,7 +358,7 @@ export const it: Words = {
     mall_over_note: 'Si torna ai prezzi di sempre',
     mall_creak: 'Il centro commerciale scricchiola',
     mall_creak_note: 'Ormai ci sono più buchi che negozi',
-    mall_down: 'Chiuso per sempre',
+    mall_down: 'Chiusura definitiva',
     mall_down_note: 'Il resto del centro commerciale è venuto giù da solo',
   },
 
