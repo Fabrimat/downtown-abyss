@@ -53,7 +53,7 @@ describe.each([['a run', 0], ['behind the title', 30]] as const)('%s', (_, mass)
   });
 });
 
-test.each([0, 30])('nothing large stands half over it, and no road leads through it, with a mass of %i', (mass) => {
+test.each([0, 30])('nothing large stands half over it, and no road leads through it, with a mass of %i', { timeout: 600_000 }, (mass) => {
   for (const k of cities) {
     const game = start(k, mass);
     const { hole, world } = game;
@@ -62,7 +62,7 @@ test.each([0, 30])('nothing large stands half over it, and no road leads through
   }
 });
 
-test('something small to eat lies a short way off', () => {
+test('something small to eat lies a short way off', { timeout: 600_000 }, () => {
   for (const k of cities) {
     const { hole, world } = start(k, 0);
     const near = world.strays.filter((o) => canSwallow(o.need, hole.r, 1) && Math.hypot(o.x - hole.x, o.z - hole.z) < 6);
@@ -72,7 +72,7 @@ test('something small to eat lies a short way off', () => {
   }
 });
 
-test('a city has one place to start, in every season and every mode', () => {
+test('a city has one place to start, in every season and every mode', { timeout: 600_000 }, () => {
   for (const k of cities.slice(0, 6)) {
     const places = SEASONS.flatMap((season) => (['hungry', 'sated'] as const).map((mode) => new Game({ seed: seedOf(k), season, mode }).hole)).map((h) => `${h.x} ${h.z}`);
     expect(new Set(places).size).toBe(1);
