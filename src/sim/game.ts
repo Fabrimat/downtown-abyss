@@ -26,6 +26,7 @@ import {
   CLOSING_TIME,
   PERSON_RATIO,
   Chain,
+  CLOCK,
   attentionDecay,
   attentionGain,
   canSwallow,
@@ -248,6 +249,10 @@ export class Game {
   readonly tender: Tender;
   /** People who would report the next bite. */
   readonly witnesses = new Witnesses();
+  /** Did anybody have the hole in sight at the last look around? */
+  private noticed = false;
+  /** Seconds that the Department has known about the hole. They pass more slowly while nobody sees it. */
+  known = 0;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -432,6 +437,7 @@ export class Game {
       dice: [this.dealer.state, organs.rng.state],
       waits: [this.gulpWait, ...organs.waits],
       time: this.time,
+      known: this.known,
       x: hole.x,
       z: hole.z,
       startX: this.startX,
@@ -469,6 +475,7 @@ export class Game {
 
   private thaw(f: Frozen): void {
     this.time = f.time;
+    this.known = f.known;
     this.startYear = f.year;
     weatherAt(f.year + f.time / SEASON_LENGTH, this.weather);
     this.season = seasonAt(this.weather.year);
@@ -791,7 +798,8 @@ export class Game {
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
-    this.witnesses.update(dt, this);
+    if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
+    this.known += dt * (this.noticed ? CLOCK.seen : CLOCK.unseen);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -1161,7 +1169,7 @@ export class Game {
     if (air.final) this.attention = 5;
     else {
       // While a patrol is looking, the file stays open on the desk.
-      const eased = attentionDecay(this.attention, this.time, this.night, dt);
+      const eased = attentionDecay(this.attention, this.known, this.night, dt);
       this.attention += (eased - this.attention) * (eased < this.attention && this.services.watched ? 0.35 : 1);
       if (air.truce > 0) this.attention = Math.min(this.attention, 0.9);
     }

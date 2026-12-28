@@ -119,14 +119,15 @@ export class Witnesses {
   /** Whoever stands there when a run begins or goes on has seen it already. */
   private first = true;
 
-  update(dt: number, scene: Scene): void {
+  /** Tells whether it has looked around in this step. */
+  update(dt: number, scene: Scene): boolean {
     this.wait -= dt;
-    if (this.wait > 0) return;
+    if (this.wait > 0) return false;
     this.wait = GLANCE;
     const { hole, night, people, traffic, world } = scene;
     if (scene.organs.hushed) {
       this.list = [];
-      return;
+      return true;
     }
     this.range = Math.min(SIGHT.most, SIGHT.least + SIGHT.more * hole.r) * lerp(1, this.lamp(scene) ? LAMPLIT : DARK, night);
     const near: { o: Obj; who: Who; d: number }[] = [];
@@ -150,6 +151,7 @@ export class Witnesses {
       if (clear(world.solids, o, hole, d)) this.list.push({ o, who, sure: this.first || before.some((w) => w.o === o) });
     }
     this.first = false;
+    return true;
   }
 
   /** Is there anybody who would report it if this went down now? */
