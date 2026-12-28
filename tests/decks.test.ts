@@ -20,8 +20,22 @@ function city(x: number, z: number) {
   };
   const onDeck = (px: number, pz: number): boolean => land.ground(px, pz) < 0 && land.surface(px, pz) === 0;
   const things = stage.pools.flatMap((p) => p.objs).filter((o) => o.shadowSlot >= 0);
-  return { game, land, deckOf, onDeck, things };
+  return { stage, game, land, deckOf, onDeck, things };
 }
+
+test('things that are too small to be seen ask for no place', () => {
+  const { stage, land, things } = city(-1127, -469);
+  const ground = land.ground.bind(land);
+  let bad = 0;
+  land.ground = (x, z) => {
+    if (Number.isNaN(x) || Number.isNaN(z)) bad++;
+    return ground(x, z);
+  };
+  // So large a hole that even houses are fading, and then gone.
+  for (const r of [200, 600, 2000]) stage.flush(r, true);
+  expect(things.some((o) => o.arch.cat === 'buildings' && stage.pools[o.arch.id]!.fade === 0)).toBe(true);
+  expect(bad).toBe(0);
+});
 
 test('at the harbour, only cranes and other buildings look for the edge of the quay', () => {
   const { land, deckOf, onDeck, things } = city(-1127, -469);

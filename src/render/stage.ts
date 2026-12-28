@@ -648,7 +648,7 @@ export class CityStage implements Stage {
       }
     }
     const into = o.shadowSlot >= BENT ? this.bent : this.decals;
-    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, even ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
+    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, even || fade === 0 ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
   }
 
   /** Is the land level as far as `far` around a place? */
