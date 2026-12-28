@@ -44,10 +44,10 @@ const MAKES = {
   classic: { paint: [0x7a2f38, 0x2f5a4c, 0xd9c48c, 0x3b5f8a, 0xb5654a, 0x9fb7a6], top: 7.4 },
   pickup: { paint: [0xc8443c, 0xe9e6de, 0x3a7ca5, 0x5f7f6a, 0xd97f52, 0x4a4f5c], kits: [2, 3, 2, 1, 0, 2] },
   electric: { paint: [0xf4f6f4, 0xbfe3dc, 0xa9c9e8, 0xd9d3ee, 0x59627a, 0xe98a6b], kits: [12, 0, 0, 1] },
-  taxi: { paint: [0xf6b820] },
   scooter: { paint: [0x6fae9a, 0xe9e6de, 0xd9574a, 0xf0b23a, 0x3a7ca5], top: HEAVY },
   motorbike: { paint: [0xc8443c, 0x2f3c4f, 0x3a7ca5, 0xd97f52] },
   cruiser: { paint: [0x2f3c4f, 0x7a2f34, 0x8c8f99] },
+  taxi: { paint: [0xf6b820] },
   van: { paint: FIRMS, kits: [4, 1.3, 1.2, 1, 1] },
   postvan: { paint: [0xe0982e] },
   icevan: { paint: [0xf2a7b8, 0x8fd0c4, 0xa9c9f0], top: HEAVY },
@@ -215,7 +215,7 @@ export function cast(rng: Rng, world: World, line: Line, bus = true): Looks {
 export const topOf = (key: ArchKey): number => make(key)?.top ?? LIGHT_FOOT;
 
 /** Heavy engines, which can be heard. */
-export const GROWLS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KINDS.filter((k) => topOf(k) <= HEAVY && !['classic', 'tourer', 'icevan'].includes(k)), 'engine']);
+export const GROWLS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KINDS.filter((k) => topOf(k) <= HEAVY && !['classic', 'tourer', 'icevan', 'scooter'].includes(k)), 'engine']);
 
 /** How many people sit in it. */
 export function aboard(rng: Rng, key: ArchKey): number {
