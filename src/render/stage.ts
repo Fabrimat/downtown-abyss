@@ -40,7 +40,7 @@ const RAISE = 0.7;
 /** Things with next to no ground under them. */
 const THIN: ReadonlySet<ArchKey> = new Set<ArchKey>(['bike', 'fence', 'railing', 'sign', 'stopsign', 'washline', 'netrack']);
 /** Shadow slots from here on belong to the decals that bend. */
-const BENT = 65536;
+export const BENT = 65536;
 /** Deepest foundation in metres. */
 const DEEPEST = 12;
 
@@ -441,6 +441,8 @@ class GroundMesh {
   constructor(material: Material) {
     this.mesh = new Mesh(new BufferGeometry(), material);
     this.mesh.receiveShadow = true;
+    // After everything that stands on it and hides it.
+    this.mesh.renderOrder = 1;
     this.allocate();
   }
 
@@ -481,7 +483,12 @@ class GroundMesh {
     load(g.getAttribute('normal') as BufferAttribute, drape.nor, verts * 4);
     load(g.getAttribute('color') as BufferAttribute, drape.col, verts * 4);
     load(g.getAttribute('aKind') as BufferAttribute, drape.kind, verts);
-    load(g.index!, drape.index, count);
+    // Backwards, so roughly from the top layer down: what lies below a road is then hidden before it is painted.
+    const index = g.index!;
+    for (let k = 0; k < count; k++) index.array[k] = drape.index[count - 3 - k + 2 * (k % 3)]!;
+    index.clearUpdateRanges();
+    index.addUpdateRange(0, count);
+    index.needsUpdate = true;
     g.setDrawRange(0, count);
     this.triangles = count / 3;
     const lo = land.low(cx, cz);
@@ -589,6 +596,14 @@ export class CityStage implements Stage {
     o.shadowSlot = -1;
   }
 
+  /** Whether the land comes up through a flat patch that only touches it with its corners. */
+  private creased(x: number, z: number, hw: number, hd: number, sin: number, cos: number): boolean {
+    const at = (a: number, b: number): number => this.land.ground(x + a * hw * cos + b * hd * sin, z - a * hw * sin + b * hd * cos);
+    const [p, q, r, s] = [at(-1, -1), at(1, -1), at(-1, 1), at(1, 1)];
+    const over = Math.max(at(0, 0) - Math.min(p + s, q + r) / 2, at(0, -1) - (p + q) / 2, at(0, 1) - (r + s) / 2, at(-1, 0) - (p + r) / 2, at(1, 0) - (q + s) / 2);
+    return over > 0.05;
+  }
+
   /** Contact shadow, plus the light pool of lamps and headlights. */
   private shade(o: Obj): void {
     const a = o.arch;
@@ -638,8 +653,9 @@ export class CityStage implements Stage {
       margin = 0.2 * fade;
     }
     // Vehicles come and go between level land and hills. When one batch is full the other has to do.
+    const wide = Math.max(hw, hd) + margin;
     const even = this.even(x, z, Math.hypot(hw, hd));
-    const bend = Math.max(hw, hd) + margin > 3 && !even;
+    const bend = wide > 1 && !even && (wide > 3 || this.creased(x, z, hw + margin, hd + margin, sin / n, cos / n));
     if (bend !== o.shadowSlot >= BENT) {
       const slot = (bend ? this.bent : this.decals).add(o);
       if (slot >= 0) {

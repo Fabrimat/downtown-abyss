@@ -146,12 +146,15 @@ float floated = 0.;
 #endif
 `;
 
-/** Shadows of the instanced objects, with the same feet, leaves and hats as the objects themselves. */
+/**
+ * Shadows of the instanced objects, with the same feet, leaves and hats as the objects themselves. What floats
+ * goes down with the water here as well, or it would lie in the shadow of the place where it was.
+ */
 export function cityShadowMaterial(): MeshDepthMaterial {
   const m = new MeshDepthMaterial();
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, climate);
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY);
+    Object.assign(s.uniforms, climate, { uHole: shared.uHole });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\n${LEAF_HEAD}`).replace('#include <map_fragment>', 'if (leafGone()) discard;');
   };
   m.customProgramCacheKey = () => 'city-shadow';
@@ -227,7 +230,8 @@ float cutShare(){
 
 /** Buildings, vehicles, people, trees: every instanced object. */
 export function cityMaterial(): MeshLambertMaterial {
-  const m = new MeshLambertMaterial({ vertexColors: true });
+  // Boxes have no underside. With their backs alone, light would fall through every ledge and draw thin lines into the shadows.
+  const m = new MeshLambertMaterial({ vertexColors: true, shadowSide: DoubleSide });
   patch(
     m,
     'city',
