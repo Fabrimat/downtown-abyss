@@ -168,6 +168,10 @@ A train follows a path of lines, and every vehicle is a distance along it. At a 
 
 Freight trains are longer, slower and never call at stations. Short ones turn off to the goods yard of a terminal, where they stand for a while at the buffers and go back. Passenger trains keep to the other tracks. Each crate or container is an object of its own that rides on a wagon until something knocks it off. A train that loses a wagon in the middle is cut in two, and the line stays closed while wreckage lies on it.
 
+Trams (`trams.ts`) follow a path of pieces, along a street and through a junction in turn. They wait for the same lights as everybody else. With a green one, and with room for the whole tram behind the junction, a tram lays claim to the ground it will cover there (`Trams.ways`). `mayEnter` in `traffic.ts` lets nobody else drive onto it, and the tram gives every part back as soon as its last vehicle has passed. It never claims anything while it waits, so nobody waits for a tram that waits itself. Where the tracks end, one tram at a time has the switch and the buffers, and drives back from its other end. At a stop, cars and bicycles on that side wait behind it, because people cross their lane to the doors.
+
+`wires.ts` says which parts of the overhead wire hang, and `plan/tramway.ts` where each part begins and ends along the track. A wire falls with its pole and stays down. Trams choose another way if there is one; if not, they stop before the dead part, clear of the junction, and let everybody out. One that was below it rolls on until it is out of the junction.
+
 ### Life on the water
 
 What stays in its place on the water belongs to the plan (`plan/afloat.ts`): jetties, buoys, anglers, water plants and birds, in small cells so that there is something to see everywhere.
@@ -252,7 +256,7 @@ High and Ultra can be drawn with a better light. It is a switch in the settings 
 
 It must never leave a broken picture behind:
 
-- All its programs are made and checked while the plain light goes on (`set` and `ready`). Only when every one is good, the materials change over, from one picture to the next.
+- All its programs are made and checked while the plain light goes on (`set` and `ready`), those of up to three materials at a time where the browser can do that in the background (`abreast`). The report about frame times says how many seconds it took. Only when every one is good, the materials change over, from one picture to the next.
 - A program that fails later, or a first picture of one flat colour, switches it off, and the plain picture is drawn in the same frame. `View.glow` says how it is doing, and the settings show it.
 - Before it is tried, a note is left in the memory of `picture.ts`, and taken back after three seconds of pictures. A page that finds such a note begins without it. So does one whose graphics card has stopped.
 
