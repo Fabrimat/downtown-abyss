@@ -1038,10 +1038,11 @@ async function boot(): Promise<void> {
     if (!coach) return;
     if (coach.update(dt, ui.guideSeen) || told !== input.by) explain();
     const at = coach.where();
-    if (!at || !ground(at.x, at.z, spot)) ui.guideAt(null);
+    const low = at && at.x === game.hole.x && at.z === game.hole.z ? view.edge(at) : 0;
+    if (!at || !view.project(at.x, low, at.z, spot)) ui.guideAt(null);
     else {
       const { x, y } = spot;
-      ui.guideAt(x, y, ground(at.x + at.r, at.z, spot) ? Math.abs(spot.x - x) : 0);
+      ui.guideAt(x, y, view.project(at.x + at.r, low, at.z, spot) ? Math.abs(spot.x - x) : 0);
     }
     schooled();
   };
