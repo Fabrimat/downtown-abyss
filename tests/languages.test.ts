@@ -95,11 +95,11 @@ describe('every language', () => {
  */
 const NOUNS: Record<string, Record<string, string>> = {
   many: {
-    mp: 'bin tree van bus office spire hiker worker cornershop table gazebo taxi foodtruck truck barrel pallet container warehouse silo tank trawler ferry gull beachbar smokehouse fishhut bloom log rock pine poplar bush beertable washhouse transformer solarpanel powerpylon bag compactor refuse bricks sandpile excavator shellhouse hospital policestation grill prisonwall cellblock schoolbus floodlight scoreboard lightplane fuelroof hangar pretzelcart candycane snowman nutcracker giftpile',
-    fp: 'bench car mixer carriage house church tower person shed villa cottage farmhouse rowhouse villageshop marketstall swing fountain planter crate gantry factory boat barge rowboat sailboat freighter buoy volleynet beachhut lifeguard fishbox pots netrack cradle stilthouse crag bigtree hedge menuboard gelateria pizzeria trattoria powerpost deckchair awning tent motorhome windturbine coolingtower turbinehall trashheap scaffold towercrane ambulance police engine firehouse goal watchpost playtower school grandstand grave crypt gasbottle windsock controltower townwall timberhouse belfry woodpile cow chalet onionchurch gingerhouse',
+    mp: 'bin tree van bus office spire hiker worker cornershop table gazebo taxi foodtruck truck barrel pallet container warehouse silo tank trawler ferry gull beachbar smokehouse fishhut bloom log rock pine poplar bush beertable washhouse transformer solarpanel powerpylon bag compactor refuse bricks sandpile excavator shellhouse hospital policestation grill prisonwall cellblock schoolbus floodlight scoreboard lightplane fuelroof hangar pretzelcart candycane snowman nutcracker giftpile reactor hoop',
+    fp: 'bench car mixer carriage house church tower person shed villa cottage farmhouse rowhouse villageshop marketstall swing fountain planter crate gantry factory boat barge rowboat sailboat freighter buoy volleynet beachhut lifeguard fishbox pots netrack cradle stilthouse crag bigtree hedge menuboard gelateria pizzeria trattoria powerpost deckchair awning tent motorhome windturbine coolingtower turbinehall trashheap scaffold towercrane ambulance police engine firehouse goal watchpost playtower school grandstand grave crypt gasbottle windsock controltower townwall timberhouse woodpile cow sheep chalet onionchurch gingerhouse solarrow inverter weights chapel',
   },
   area: {
-    ms: 'oldtown park downtown harbour village forest fishing food camping site hospital precinct prison cemetery airfield walled alpine yule',
+    ms: 'oldtown park downtown harbour village forest fishing food camping site hospital precinct prison cemetery airfield walled alpine yule wind solar',
     mp: 'meadow sports',
     fs: 'suburbs industrial mountain fields shore beach power landfill firestation school',
     fp: 'water',
