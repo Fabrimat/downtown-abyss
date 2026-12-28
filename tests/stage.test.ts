@@ -90,10 +90,11 @@ test('lamps are on where somebody is at the wheel, and off in whatever is parked
   obj.riders = 0;
   stage.moved(obj);
   expect([lit(obj), beam(obj)], 'driven by somebody who sits on it').toEqual([true, true]);
+  // Parked, and a passenger has stayed in it.
   obj.idle = true;
+  obj.riders = 1;
   stage.moved(obj);
   expect([lit(obj), beam(obj)]).toEqual([false, false]);
-  obj.riders = 1;
   obj.idle = false;
   stage.moved(obj);
   expect([lit(obj), beam(obj)]).toEqual([true, true]);
