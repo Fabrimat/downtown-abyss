@@ -131,7 +131,7 @@ describe('wings', () => {
       Object.assign(o, { arch: ARCH.hen, state: State.Still });
       const drawn = { open: 0, up: 0 };
       const chunk = { cx: 0, cz: 0, herd: [0], objs: [o], data: { items: [{ x: 0, z: 0, yaw: 0, roam }] } };
-      const world = { seed: 5, chunks: new Map([['0', chunk]]), stage: { moved: () => Object.assign(drawn, read(o)) } };
+      const world = { seed: 5, chunks: new Map([['0', chunk]]), solids: { hit: () => null }, stage: { moved: () => Object.assign(drawn, read(o)) } };
       const animals = new Animals(world as unknown as World);
       const near = { x: 4, z: 0, r: 2 };
       let [flew, most, least] = [0, 0, 0];
