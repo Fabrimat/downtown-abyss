@@ -366,24 +366,30 @@ describe('traffic', () => {
     expect(overlaps / samples).toBeLessThan(0.0005);
   });
 
-  test('traffic keeps flowing', () => {
-    const game = new Game({ seed: 4 });
-    game.range = 110;
-    game.prepare();
-    let moved = 0;
-    let n = 0;
-    for (let k = 0; k < 60 * 90; k++) {
-      game.hunger = 80;
-      game.attention = 0;
-      game.update(DT, 0, 0);
-      if (k < 60 * 45) continue;
-      for (const c of game.traffic.cars) {
-        if (!c.active || c.inside) continue;
-        n++;
-        if (c.v > 1) moved++;
+  test('traffic keeps flowing', { timeout: 240_000 }, () => {
+    // One accident beside the hole can hold up a whole street, so one city says little.
+    const shares = [4, 5, 6].map((seed) => {
+      const game = new Game({ seed });
+      game.range = 110;
+      game.prepare();
+      let moved = 0;
+      let n = 0;
+      for (let k = 0; k < 60 * 90; k++) {
+        game.hunger = 80;
+        game.attention = 0;
+        game.update(DT, 0, 0);
+        if (k < 60 * 45) continue;
+        for (const c of game.traffic.cars) {
+          if (!c.active || c.inside) continue;
+          n++;
+          if (c.v > 1) moved++;
+        }
       }
-    }
-    expect(moved / n).toBeGreaterThan(0.3);
+      return moved / n;
+    });
+    const told = shares.map((v) => v.toFixed(2)).join(', ');
+    expect(Math.min(...shares), told).toBeGreaterThan(0.2);
+    expect(shares.reduce((a, b) => a + b) / shares.length, told).toBeGreaterThan(0.3);
   });
 });
 

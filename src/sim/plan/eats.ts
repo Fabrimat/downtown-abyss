@@ -113,7 +113,7 @@ export function food(l: Lot): void {
     if (key === 'pizzeria') {
       for (const u of [w - 0.2, w + 0.8]) {
         const [sx, sz] = place(u, 1.6);
-        l.place('scooter', sx, sz, fx, fz, rng.pick(SCOOTERS), 1, 1, 1, 0.05);
+        l.place('delivery', sx, sz, fx, fz, rng.pick(SCOOTERS), 1, 1, 1, 0.05);
       }
     }
     // Somebody carries the plates, and the cook gets some air.

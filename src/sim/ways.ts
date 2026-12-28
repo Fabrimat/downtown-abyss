@@ -238,12 +238,14 @@ export interface Gate {
   nz: number;
   walk: number;
   half: number;
+  /** Metres from the kerb to the middle of the lane next to it: with a cycle path in between it is further away. */
+  lane: number;
 }
 
 export function gateOf(d: Drive): Gate {
   const [x, z] = spot(d, 0, 0);
   const [, , ux, uz] = along(d.line.pts, d.s);
-  return { x, z, ux, uz, nx: -uz * d.side, nz: ux * d.side, walk: walkOf(d.line), half: d.wide / 2 };
+  return { x, z, ux, uz, nx: -uz * d.side, nz: ux * d.side, walk: walkOf(d.line), half: d.wide / 2, lane: d.line.half - laneAt(d.line, d.line.lanes - 1) };
 }
 
 /** A part of a way that is free, and where it leads to or comes from. */
@@ -312,6 +314,11 @@ export class Pilot {
     } finally {
       this.used = -1;
     }
+  }
+
+  /** The same behind a way out: where its middle is when it is back in the lane. */
+  static behind(body: Chassis): number {
+    return 1 / body.curve + LEAD + body.rear;
   }
 
   /** Into a place, from where it is now in its lane. Into a space nose first, or tail first, or whatever there is room for. */
@@ -639,7 +646,7 @@ export class Pilot {
       const v = (x - g.x) * g.nx + (z - g.z) * g.nz;
       // On the asphalt of the road, but not far into the lane of those who come the other way.
       if (v <= 0.12) {
-        if (v < -LANE - 0.9) return true;
+        if (v < -g.lane - LANE * 0.75) return true;
         continue;
       }
       const dx = x - yard.x;
