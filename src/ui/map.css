@@ -160,6 +160,7 @@
   inset: var(--top) var(--right) var(--bottom) var(--left);
   width: fit-content;
   height: fit-content;
+  max-width: calc(100% - var(--left) - var(--right));
   max-height: calc(100% - var(--top) - var(--bottom));
   margin: auto;
   padding: var(--gap-3) var(--gap-4);
@@ -337,7 +338,8 @@
     grid-template-columns: auto auto;
   }
 
-  :root.huge-text .map-legend ul {
+  /* Three long names beside each other would be wider than the screen, and the button that closes it would be off its edge. */
+  :root.big-text .map-legend ul {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
