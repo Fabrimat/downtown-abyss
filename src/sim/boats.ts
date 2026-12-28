@@ -377,7 +377,7 @@ export class Boats {
     if (deep < depth) return false;
     if (deep > DEEP && r < 5.5) return true;
     if (land.deck(x, z)) return false;
-    const n = r > 6 ? 16 : 8;
+    const n = r > 3 ? 16 : 8;
     for (let k = 0; k < n; k++) {
       const c = (k * 16) / n;
       const px = x + COS[c]! * (r + 0.4);
