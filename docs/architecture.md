@@ -42,7 +42,7 @@ Some faces keep a round place free (`Face.room`), for something unique that may 
 
 `animals.ts` moves what lives and works on the fields. The plan gives an animal or a machine a distance it may go from its place (`Item.roam`), measured to the nearest road, water and building. It never goes further, so it needs to know nothing about them, and it is never more than 34 m from the chunk it belongs to.
 
-Whoever changes what the plan builds has to raise `WORLD` in `save.ts`. The title screen then says once that known city names lead to new cities, and old records say that they are from the old map.
+Whoever changes what the plan builds has to raise `WORLD` in `save.ts`. The title screen then says once that known city names lead to new cities, and records from any other version of the city, older or newer, say that they are from another map.
 
 ## The land
 
