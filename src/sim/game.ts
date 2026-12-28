@@ -40,6 +40,11 @@ import {
   speedFor,
   GROWTH_BASE,
   GROWTH_POWER,
+  FILL_TIME,
+  DIG,
+  DIG_LEAST,
+  DIG_TIME,
+  filledRadius,
 } from './rules';
 import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
@@ -281,6 +286,21 @@ export class Game {
   over = false;
   /** Operation Cork has plugged it. */
   corked = false;
+  /** 0 to 1: how much of the hole has been shovelled full. What it had grown to is not lost, eating digs it out again. */
+  filled = 0;
+  /** Seconds in which a bite still counts as gone for, not as something that fell in by itself. */
+  private sought = 0;
+
+  /** For records and permits: earth that was shovelled in does not take away how wide it has been. */
+  get widest(): number {
+    return this.filled > 0 ? radiusForMass(this.mass) : this.hole.r;
+  }
+
+  /** What ended the run, when it was not hunger or the player. */
+  get end(): 'corked' | 'filled' | null {
+    return this.corked ? 'corked' : this.filled >= 1 ? 'filled' : null;
+  }
+
   /** Waiting for the player to pick one of these. */
   choice: Mutation[] | null = null;
   /** The cards on offer are a gift, not a new level. */
@@ -441,6 +461,7 @@ export class Game {
       score: this.score,
       attention: this.attention,
       ...this.crews.air.freeze(),
+      filled: this.filled,
       meals: this.meals,
       downs: this.downs,
       corks: this.corks,
@@ -479,6 +500,10 @@ export class Game {
     this.attention = f.attention;
     this.attentionStep = f.attention >= FULL_ATTENTION ? 5 : Math.floor(f.attention);
     this.crews.air.thaw(f);
+    if (this.rules.fill) {
+      this.filled = f.filled;
+      this.hole.r = filledRadius(this.hole.r, this.filled);
+    }
     this.meals = f.meals;
     this.downs = f.downs;
     this.corks = f.corks;
@@ -836,7 +861,7 @@ export class Game {
 
   private move(dt: number, ix: number, iz: number): void {
     const h = this.hole;
-    const target = radiusForMass(this.mass) * (this.hunger <= 0 ? 0.72 + 0.28 * (this.closing / CLOSING_TIME) : 1);
+    const target = filledRadius(radiusForMass(this.mass), this.filled) * (this.hunger <= 0 ? 0.72 + 0.28 * (this.closing / CLOSING_TIME) : 1);
     h.r += (target - h.r) * damp(3.5, dt);
     this.stun = Math.max(0, this.stun - dt);
     this.stuck = this.crews.grip(h) * this.organs.stick;
@@ -844,6 +869,7 @@ export class Game {
     if (this.crews.lid.phase === 'tug') top *= 0.8;
     if (this.stun > 0) top = 0;
     const len = Math.hypot(ix, iz);
+    this.sought = len > 0.01 || this.gulpTime > 0 ? DIG_TIME : Math.max(0, this.sought - dt);
     const k = len > 1 ? 1 / len : 1;
     if (len > 0.01) {
       const { land } = this.world;
@@ -1100,6 +1126,7 @@ export class Game {
   }
 
   feed(points: number): void {
+    this.filled = Math.max(0, this.filled - Math.max(points * DIG, this.sought > 0 ? DIG_LEAST : 0));
     const full = Math.max(0, this.hunger) + points;
     this.hunger = Math.min(100, full);
     if (full > 100) this.organs.surplus(full - 100);
@@ -1125,7 +1152,9 @@ export class Game {
   }
 
   private live(dt: number): void {
-    if (this.corked) {
+    // During the big operation everybody else stands back.
+    if (this.rules.fill && this.crews.air.siege.phase === 'none') this.filled = Math.min(1, this.filled + dt / FILL_TIME);
+    if (this.corked || this.filled >= 1) {
       this.over = true;
       this.hooks.over();
       return;

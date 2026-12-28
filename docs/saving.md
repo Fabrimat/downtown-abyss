@@ -20,6 +20,7 @@ The city is only its seed. Kept is what is different:
 - `trail`: the chunks the hole has been in
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
 - the Department: attention, truce and the number of operations; one that was on begins again, with the hits it had
+- `filled`: how much of the hole is shovelled full in the mode without hunger; runs from before have none, which is 0
 - time, position in the year, and the state of the dice that deal the cards, so that nobody gets other ones by coming back; every new run shuffles them anew, also in the same city
 - `waits`: the seconds until a gulp, the lip, the sights and the files work again
 - `books`: what counts towards permits within one run
