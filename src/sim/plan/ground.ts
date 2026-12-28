@@ -13,7 +13,9 @@ import { aside, courses, type Gate } from './yards';
 import { TURN, turning, WALK, clearance, junction, type Arm, type Junction } from './streets';
 import { GAUGE, bends, crossover, railed, terminus, trackAt, tracks, type TramStop } from './tracks';
 
-export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8 } as const;
+/** Added to a surface, and to the corners of a drift: here lies snow in every season. */
+export const SNOWED = 16;
+export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8, snowyGrass: 18, snowyTrail: 19, snowyCobble: 22 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 
 /**
@@ -76,7 +78,7 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   airfield: [SURFACE.grass, [0x9dc068, 0xa8c66f]],
   walled: [SURFACE.cobble, [0xcdb48c, 0xc6ad86]],
   alpine: [SURFACE.grass, [0x8cbf62, 0x94c468]],
-  yule: [SURFACE.grass, [0xb9cdb4, 0xc3d4bf]],
+  yule: [SURFACE.snowyGrass, [0x9dba68, 0x93b565]],
   dam: [SURFACE.grass, [0x9bb56a, 0x93ae63]],
   funfair: [SURFACE.grass, [0x93bd66, 0x9bc46d]],
   launch: [SURFACE.grass, [0x9ab865, 0xa2be6b]],
@@ -95,6 +97,7 @@ export class Painter {
   /**
    * Slush along the kerbs, only drawn in snow. One convex piece after the other: number of
    * corners, then a, b and c, which give the thickness a * x + b * z + c, then the corners.
+   * With SNOWED added to the number of corners it is there in every season.
    */
   readonly drifts: number[] = [];
   /** Do the next pieces stay on level 0 above the water? */
@@ -146,7 +149,7 @@ export class Painter {
   }
 
   /** Where the plough leaves its slush: a strip along a line, thick at the kerb and thin towards the road. `side` is 1 on the right. */
-  slush(p: Pts, half: number, side: number): void {
+  slush(p: Pts, half: number, side: number, snowed = 0): void {
     const a = offset(p, side * half);
     const b = offset(p, side * (half + KERB));
     const c = offset(p, side * (half - PLOUGHED));
@@ -160,7 +163,7 @@ export class Painter {
       if (!q) continue;
       const nx = (-dz / d) * (side / PLOUGHED);
       const nz = (dx / d) * (side / PLOUGHED);
-      this.drifts.push(q.length / 2, nx, nz, 1 - nx * (ax - this.x0) - nz * (az - this.z0));
+      this.drifts.push(q.length / 2 + snowed, nx, nz, 1 - nx * (ax - this.x0) - nz * (az - this.z0));
       for (const v of q) this.drifts.push(v);
     }
   }
@@ -293,9 +296,10 @@ export function paintBlock(g: Painter, b: Block, area: Area): void {
 }
 
 /** Lanes, car parks, squares and lawns of what is laid out as a whole. Call right after the block. */
-export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[]): void {
+export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[], heaps: readonly { pts: Pts; side: 1 | -1 }[] = []): void {
   g.deck = false;
   for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge][p.layer]!, p.surface, p.colour);
+  for (const h of heaps) g.slush(h.pts, 0, h.side, SNOWED);
 }
 
 /** Is there a town around, with pavements, crossings and lights? */

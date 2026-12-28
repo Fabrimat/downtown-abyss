@@ -17,6 +17,8 @@ export interface Frozen {
   cards: boolean;
   /** Position in the year at the start, see seasons.ts. */
   year: number;
+  /** Was it Christmas when the run began? Its city stays as it was: what was eaten is counted by its place in it. */
+  christmas: boolean;
   /** State of the dice, so that nobody gets better cards by coming back. */
   dice: [cards: number, organs: number];
   /** Seconds until these work again, so that coming back is not a way around the wait. */
@@ -151,6 +153,9 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Not there in runs from before the operation could end one.
   const hits = f['hits'] ?? 0;
   if (!finite(hits) || hits < 0 || hits > 99) return null;
+  // Nor this one, from when every day was Christmas.
+  const christmas = f['christmas'] ?? true;
+  if (typeof christmas !== 'boolean') return null;
   const { dice, waits, counts, owned, choice, trail, taken, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
@@ -164,5 +169,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

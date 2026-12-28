@@ -1413,7 +1413,10 @@ export class Traffic {
       c.nextLane = c.way > 0 ? a.line.lanes - 1 : 0;
       c.out = keep(c, a.line, c.nextLane) + hug(c);
       this.trace(c);
-      if (this.escapes(c, env)) return true;
+      if (!this.escapes(c, env)) continue;
+      c.tight = false;
+      if (c.len > LENGTHY) this.learn(c);
+      return true;
     }
     c.next = next;
     c.nextDir = nextDir;

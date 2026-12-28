@@ -84,8 +84,8 @@ export class Survey {
   private readonly done = new Map<Face, Sheet>();
   private job: { face: Face; run: Generator<undefined, Sheet> } | null = null;
 
-  constructor(readonly seed: number) {
-    this.plan = new Plan(seed);
+  constructor(readonly seed: number, christmas = false) {
+    this.plan = new Plan(seed, christmas);
     this.land = new Land(this.plan);
     this.cutter = new Cutter(this.plan, this.land);
   }
