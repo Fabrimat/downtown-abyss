@@ -91,10 +91,11 @@ function offline(): Plugin {
 function shortShaders(): Plugin {
   return {
     name: 'short-shaders',
-    apply: 'build',
+    // The unit tests read what is shipped: the rich light searches in it.
+    apply: (_, { command }) => command === 'build' || !!process.env['VITEST'],
     enforce: 'pre',
     transform(code, id) {
-      if (!/\/src\/render\/(materials|season|drift|torrent)\.ts$/.test(id)) return null;
+      if (!/\/src\/render\/(materials|season|drift|torrent|lustre|surfaces)\.ts$/.test(id)) return null;
       // Not the spaces in a - -b, which would become something else. Behind ${ there may be a negative number.
       return { code: code.replace(/(^|[ \t])\/\/ .*$/gm, '').replace(/^\s+/gm, '').replace(/ ([*/=<>?:]|[-+*/=<>!]=|&&|\|\|) /g, '$1').replace(/ ([+-]) (?![+-]|\$\{)/g, '$1').replace(/ ?([,;{}]) /g, '$1'), map: null };
     },

@@ -4,13 +4,20 @@ Everything a player sees over the city is made of the same few parts, in the sam
 
 ```
 src/ui/tokens.css   colours, type, space, targets and times: the only place with such numbers
+src/ui/dark.css     what keeps the ink of the day in the dark theme
 src/ui/parts.css    how the parts look, in all their states
 src/ui/parts.ts     the parts: buttons, tiles, choices, bars, tabs, drawn numbers
 src/ui/hud.css      the play view: receipt, slips, chain, folder, buttons
 src/ui/folder.ts    the Department: the folder in the corner and the case file (folder.css)
 src/ui/casefile.ts  what the case file says about a run, without any page
+src/ui/title.ts     the title: the form for the next run, and the files (title.css)
+src/ui/pages.ts     permits, mutations, looks and records: tabs and cards of binder.ts (pages.css)
+src/ui/slips.ts     what lies over a run: pause, choice of a mutation, report, questions (slips.css)
+src/ui/map.ts       the city map, a survey sheet that is drawn, with slips on it (map.css)
 e2e/parts           a page with each part once, for tests and for looking at them
 ```
+
+A slip is signed at its lower edge: the button for what one does next is in sight without scrolling, however long the slip is. `e2e/title.spec.ts`, `e2e/pages.spec.ts` and `e2e/slips.spec.ts` check that on all shapes of screen, and take pictures with `SHOTS=1`.
 
 The look is the paperwork of the Department of Subsidence: a receipt for the gauges, manila folders, pink letters from the Department, yellow slips from the city, round stamps in rust. `SCREEN=phone SCENE=night npx playwright test --project=shots interface.spec.ts` takes pictures of the play view, see the top of that file.
 
@@ -26,6 +33,7 @@ The text has 32 characters at most and the note 45, in every language, or the sl
 
 - **Colour.** Text is ink on paper, or chalk on ink. Text has a contrast of at least 4.5 to 1, edges and signs of 3 to 1. `tests/interface.test.ts` measures it. Orange belongs to the Department and means danger.
 - **Night.** The papers dim with the city (`:root.night` in `tokens.css`), the ink does not. A paper is `--sheet`, `--ledger`, `--manila`, `--pink` or `--yellow`; `--chalk` is for letters and lines and never dims.
+- **Dark theme.** `:root.dark` in `tokens.css` lets paper and ink change places: papers are dyed dark, the writing on them is pale, and only yellow and orange keep their light. A slip in a bright colour, and what is drawn straight onto the city, keeps the ink of the day: `dark.css` is the one list of those, and a new bright part has to go into it. What marks something filled with ink is `--spark`, not `--yellow`. The city does not change. `index.html` sets the class before the first picture and repeats two of the colours, `map.ts` repeats those of its drawing; `tests/dark.test.ts` compares them and measures the contrast, and that every bright part is on the list; `e2e/dark.spec.ts` measures it on the pages and the slips of a run.
 - **Never colour alone.** A state also has a word, a shape, a pattern or a line. The folder of the Department gets louder in four steps: another word and one more exclamation mark each time, a frame from the third on, and stripes for the last.
 - **The left edge flows.** Receipt, operation and slips stand below each other in one column and push each other down. Nothing there has a place of its own on the screen, so nothing can lie on anything.
 - **Type.** Six sizes, in `rem`, so that they follow the text size of the player. Headings, the score and nothing else are in the lettering of the game.

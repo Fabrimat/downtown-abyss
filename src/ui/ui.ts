@@ -1,32 +1,37 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
-import { LOOKS, type Look } from '../looks';
+import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
-import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
-import { MODES, modeOf, split, together, type ModeId, type Split } from '../modes';
-import { WORLD, type RunRecord, type Save, type Settings, type Totals } from '../save';
+import type { Fullscreen } from '../fullscreen';
+import { countStamps, stampOf, type Grant, type Live } from '../permits';
+import { MODES, type ModeId } from '../modes';
+import type { Save, Settings } from '../save';
+import type { LightState } from '../render/quality';
 import { ARCH, CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
+import { actOf, isOwn } from '../keys';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
-import { dayAt, type Game } from '../sim/game';
-import { radiusForMass } from '../sim/rules';
+import { type Game } from '../sim/game';
 import { ZOOM } from '../sim/lens';
-import { KINDS, MUTATIONS, type Mutation } from '../sim/mutations';
+import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
-import { SEASONS, nextSeason, type Season } from '../sim/seasons';
+import { accessLines, keyLines, type Switch } from './access';
 import { Folder, caseSheet } from './folder';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
-import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
+import { CATEGORY_ICON, ICON } from './icons';
+import { Signs } from './heard';
 import { lettering } from './lettering';
+import { fullDoor, fullLine, homeSlip } from './full';
 import type { Goal } from './map';
-import { rarity, sticker } from './mutations';
-import { Figures, bar, signButton } from './parts';
-import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
+import { Figures, bar, choice as pickOne, fill, signButton } from './parts';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
-import { amountText, effectText, goalText, offlineText, tip, type Sounds } from './texts';
+import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
+import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
+import { clockText, offlineText, type Sounds } from './texts';
+import { titlePage, type Seat } from './title';
 
 export interface Actions {
   start(): void;
@@ -51,6 +56,8 @@ export interface Actions {
   reroll(): void;
   settings(s: Settings): void;
   look(id: string): void;
+  /** Where the title leaves room for the hole. */
+  seat(at: Seat): void;
   click(): void;
   back(): void;
   /** A volume was moved. */
@@ -63,10 +70,16 @@ export interface Actions {
   /** Another language was chosen. False if it could not be loaded. */
   language(): Promise<boolean>;
   offline(): OfflineInfo;
+  /** The whole screen, where the browser can do that. */
+  readonly full: Fullscreen;
   /** Asks the browser to install the game. */
   install(): void;
   /** How far out the camera may stand on this device, see ZOOM. */
   farthest(): number;
+  /** How the new graphics are doing. */
+  light(): LightState;
+  /** Saves the frame times as a file. False if there are none. */
+  report(): boolean;
   /** Stamps that were given for older runs, once. */
   backlog(): Grant[];
   /** What the run in progress adds, if there is one. */
@@ -115,28 +128,8 @@ export interface OverInfo {
   stamped: Grant[];
 }
 
-export function clockText(seconds: number): string {
-  const s = Math.floor(seconds);
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
-
 /** The build, with its day as people write it. */
 const versionText = (): string => BUILD_LABEL.replace(/\d{4}-\d\d-\d\d$/, date);
-
-/** A cross-section swatch of a look: its layers, seen from the side. */
-function swatch(look: Look): HTMLElement {
-  const hex = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
-  const s = el('span', 'swatch');
-  const stops = [0, 14, 32, 54, 76, 100];
-  s.style.background = `linear-gradient(${look.strata.map((c, i) => `${hex(c)} ${stops[i]}% ${stops[i + 1]}%`).join(', ')})`;
-  const eyes = el('span', 'swatch-eyes', el('i'), el('i'));
-  eyes.style.color = hex(look.eyes);
-  s.append(eyes);
-  return s;
-}
-
-/** The stamp of a permit in the colour of its step. */
-const seal = (p: Permit, step: number): HTMLElement => el('span', `seal ${step > 0 ? stampOf(p, step) : 'blank'}`, icon(PERMIT_ICON[p.id] ?? ICON.lock));
 
 /** The one to show when there is room for a single picture. */
 const best = (news: readonly Grant[]): Grant => news.reduce((a, b) => (b.step > a.step ? b : a));
@@ -235,6 +228,7 @@ export class Ui {
   private readonly alarmCount = el('b');
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
+  private readonly signs = new Signs();
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
@@ -248,11 +242,17 @@ export class Ui {
   private readonly grants: Grant[] = [];
   private readonly grantSlip = el('div', 'grant');
   private grantAge = 0;
+  /** What the device asks for, when the theme follows it. */
+  private readonly dusk = matchMedia('(prefers-color-scheme: dark)');
   /** The same condition as for the small phones in hud.css. */
   private readonly tight = matchMedia('(orientation: portrait) and (max-height: 700px)');
   private shown: Record<string, string> = {};
-  /** Focus is only moved for people who use a keyboard, so touch never sees a focus ring. */
+  /** News for the title screen that nobody has put away yet. A new run ends it as well. */
+  private readonly untold: { spoilt: 'city' | 'copy' | null; backlog: number } = { spoilt: null, backlog: 0 };
+  /** Focus is only moved for people who use a keyboard. */
   private keyboard = false;
+  /** They go from button to button with it. Steering the hole or a key for the pause is not that, and shows no ring. */
+  private walking = false;
   /** Called by Escape or the back button of the current screen. */
   private onBack: (() => void) | null = null;
   /** Writes the current screen anew. */
@@ -319,6 +319,7 @@ export class Ui {
       el('div', 'tape'),
       this.heave,
       this.arrow,
+      this.signs.el,
       this.flag,
       el(
         'div',
@@ -350,8 +351,13 @@ export class Ui {
     this.hud.hidden = true;
     this.words();
     this.applySettings();
-    window.addEventListener('keydown', () => (this.keyboard = true), true);
-    window.addEventListener('pointerdown', () => (this.keyboard = false), true);
+    this.dusk.addEventListener('change', () => this.applySettings());
+    window.addEventListener('keydown', (e) => this.typed(e), true);
+    window.addEventListener('keydown', (e) => {
+      // The key that pressed a button may still be down when the next one has the focus.
+      if (e.repeat && e.key === 'Enter' && e.target instanceof Element && e.target.closest('button, summary')) e.preventDefault();
+    }, true);
+    window.addEventListener('pointerdown', () => (this.keyboard = this.walking = false), true);
     window.addEventListener('keydown', (e) => this.keys(e));
   }
 
@@ -375,17 +381,46 @@ export class Ui {
     this.hush();
     this.grantAge = SLIP_TIME;
     if (!this.page) return;
-    const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea')];
+    const controls = (): HTMLElement[] => [...this.screen.querySelectorAll<HTMLElement>('button, input, select, textarea, summary')];
     const { scrollTop } = this.screen;
+    const open = this.screen.querySelector('details')?.open ?? false;
     const at = controls().indexOf(document.activeElement as HTMLElement);
     this.page();
+    const news = this.screen.querySelector('details');
+    if (news) news.open = open;
     this.screen.scrollTop = scrollTop;
     controls()[at]?.focus({ preventScroll: true });
   }
 
   applySettings(): void {
-    document.documentElement.classList.toggle('big-text', this.save.settings.bigText);
+    // Up to a quarter everything grows. Beyond that only the texts do, or nothing would fit beside them.
+    const { text } = this.save.settings;
+    document.documentElement.classList.toggle('big-text', text > 1);
+    document.documentElement.classList.toggle('huge-text', text > 1.25);
+    document.documentElement.style.setProperty('--grow', String(Math.max(1, text / 1.25)));
     document.documentElement.classList.toggle('calm', this.reduced);
+    document.documentElement.classList.toggle('contrast', this.stark);
+    document.documentElement.classList.toggle('dark', this.dark);
+    // The bar of the browser has the colour of the page that index.html begins with.
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue(this.dark ? '--ground' : '--day-ledger').trim());
+    document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
+  }
+
+  /** What lies over the city. */
+  get layer(): Element {
+    return this.screen;
+  }
+
+  /** Dark papers, by the setting or the device. */
+  get dark(): boolean {
+    const c = this.save.settings.theme;
+    return c === 'dark' || (c === 'auto' && this.dusk.matches);
+  }
+
+  /** More contrast, by the setting or the device. */
+  get stark(): boolean {
+    const c = this.save.settings.contrast;
+    return c === 'more' || (c === 'auto' && matchMedia('(prefers-contrast: more)').matches);
   }
 
   get reduced(): boolean {
@@ -420,12 +455,6 @@ export class Ui {
         void this.crowd.offsetWidth;
         this.crowd.classList.add('go');
       }
-    }
-    // Not exactly at a half, or it would flicker there.
-    const dark = g.night > (this.shown['night'] === 'true' ? 0.45 : 0.55);
-    if (this.shown['night'] !== String(dark)) {
-      this.shown['night'] = String(dark);
-      document.documentElement.classList.toggle('night', dark);
     }
     this.hunger.set(g.hunger / 100);
     this.hunger.el.classList.toggle('low', g.hunger < 25);
@@ -482,7 +511,7 @@ export class Ui {
     if (this.slip && !quiet) this.slip.age += passed;
     // Where there is only room for one slip above the hole, new stamps wait for the news, and a step
     // of the tutorial for the stamps, unless it is about them.
-    const single = this.tight.matches && this.save.settings.bigText;
+    const single = this.tight.matches && this.save.settings.text > 1;
     // They also wait until an operation is over: there is no room for them below its panel.
     const held = g.crews.air.siege.phase === 'on';
     const wait = held || (single && this.slip !== null);
@@ -527,6 +556,7 @@ export class Ui {
         this.arrow.style.transform = `translate(${w / 2 + Math.cos(a) * k}px, ${h / 2 + Math.sin(a) * k}px) rotate(${a}rad)`;
       }
     }
+    this.signs.update(g, this.save.settings.signs, this.stark, this.root.clientWidth, this.root.clientHeight, project);
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
     const lost = String(town !== null);
@@ -763,6 +793,11 @@ export class Ui {
     setTimeout(() => (this.fresh.hidden = true), 9000);
   }
 
+  /** The news was about progress that has gone, or a run has begun. */
+  forgetNews(): void {
+    Object.assign(this.untold, { spoilt: null, backlog: 0 });
+  }
+
   /**
    * Draws the play view for a moment behind the title, almost without colour. The browser makes what
    * it needs for it then, and not in the first pictures of a run.
@@ -795,11 +830,8 @@ export class Ui {
   showHud(on: boolean): void {
     this.cool();
     this.hud.hidden = !on;
-    if (!on) {
-      this.stick.classList.remove('on');
-      document.documentElement.classList.remove('night');
-      delete this.shown['night'];
-    }
+    if (on) this.forgetNews();
+    else this.stick.classList.remove('on');
     // Every run says its first bite in words, also when it is the one the last run ended with.
     delete this.shown['bite'];
     this.slot.replaceChildren();
@@ -816,6 +848,8 @@ export class Ui {
 
   private open(cls: string, back: (() => void) | null, ...kids: Child[]): void {
     this.screen.className = `screen on ${cls}`;
+    // What lies behind a page is not to be reached with keys or read out.
+    this.hud.inert = true;
     this.hud.classList.toggle('away', cls === 'mutate' || cls.includes('casefile'));
     this.screen.replaceChildren(...kids.filter((k): k is Node | string => k !== null));
     this.onBack = back;
@@ -823,10 +857,13 @@ export class Ui {
     const first = this.screen.querySelector<HTMLElement>('[data-focus]') ?? this.screen.querySelector<HTMLElement>('button');
     if (this.keyboard) first?.focus({ preventScroll: true });
     else (document.activeElement as HTMLElement | null)?.blur();
+    // Who only steers has the focus as well, for Enter and for screen readers. The ring shows once a key moves it, see typed().
+    this.screen.classList.toggle('still', !this.walking);
   }
 
   close(): void {
     this.hud.classList.remove('away');
+    this.hud.inert = false;
     this.screen.className = 'screen';
     this.screen.replaceChildren();
     // It may have been on the page with the cards.
@@ -836,6 +873,14 @@ export class Ui {
 
   get busy(): boolean {
     return this.screen.classList.contains('on');
+  }
+
+  /** What a button does, with its click. */
+  private tap(run: () => void): () => void {
+    return () => {
+      this.actions.click();
+      run();
+    };
   }
 
   private button(label: string, cls: string, run: () => void, focus = false): HTMLButtonElement {
@@ -851,131 +896,41 @@ export class Ui {
 
   title(): void {
     this.page = () => this.title();
-    const s = this.save.settings;
-    const best = el('p', 'best');
-    const note = el('small', '', '');
-    const refresh = (): void => {
-      const top = modeOf(s.mode).records(this.save)[0];
-      best.textContent = top ? t('title.best', { n: top.score }) : '';
-      best.hidden = !top;
-      note.textContent = t(`mode.${s.mode}_line`);
-    };
-    const mode = el('select');
-    for (const { id } of MODES) mode.append(new Option(t(`mode.${id}`), id, false, id === s.mode));
-    mode.addEventListener('change', () => {
-      s.mode = modeOf(mode.value).id;
-      this.actions.settings(s);
-      refresh();
+    const back = (): void => this.title();
+    titlePage({
+      ...this.actions,
+      save: this.save,
+      open: (cls, back, ...kids) => {
+        // A page of its own is drawn again by itself, when the language changes.
+        if (cls !== 'title') this.page = back;
+        this.open(cls, back, ...kids);
+      },
+      drawer: (which, from = back) => {
+        if (which === 'permits') this.permits(back);
+        else if (which === 'settings') this.settings(back);
+        else if (which === 'mutations') this.collection(from);
+        else if (which === 'looks') this.looks();
+        else this.records();
+      },
+      title: back,
+      progress: () => this.progress(back),
+      spoilt: () => (this.untold.spoilt ??= this.actions.spoilt()),
+      backlog: () => (this.untold.backlog += this.actions.backlog().reduce((n, g) => n + g.stamps, 0)),
+      told: (which) => {
+        if (which === 'spoilt') this.untold.spoilt = null;
+        else this.untold.backlog = 0;
+      },
     });
-    mode.id = 'title-mode';
-    note.id = 'title-mode-note';
-    mode.setAttribute('aria-describedby', note.id);
-    const label = el('label', '', t('mode.label'));
-    label.htmlFor = mode.id;
-    refresh();
-    const cardNote = el('small', '', '');
-    cardNote.id = 'title-cards-note';
-    const sayCards = (): void => void (cardNote.textContent = t(s.cards ? 'title.cards_on' : 'title.cards_off'));
-    const cards = this.toggle('cards', () => {
-      this.actions.settings(s);
-      sayCards();
-    });
-    cards.id = 'title-cards';
-    cards.setAttribute('aria-describedby', cardNote.id);
-    const cardLabel = el('label', '', t('title.cards'));
-    cardLabel.htmlFor = cards.id;
-    sayCards();
-    // The second word goes under, letter by letter.
-    const name = el(
-      'h1',
-      'logo',
-      lettering('Downtown', { gap: 2.15, label: 'Downtown Abyss' }),
-      el('span', 'sink', lettering('Abyss', { gap: 2.5, weight: 1.6, label: '', drop: (i) => [0.1, 0.8, 0.35, 1.2, 1.75][i] ?? 0 })),
-    );
-    name.querySelector('.sink svg')!.setAttribute('aria-hidden', 'true');
-    // One piece of news at a time.
-    const old = this.save.world < WORLD ? [] : this.actions.backlog();
-    const left = this.actions.left();
-    const spoilt = this.actions.spoilt();
-    this.open(
-      'title',
-      null,
-      name,
-      el(
-        'div',
-        'slip',
-        el('p', 'pitch', t('title.pitch')),
-        this.save.world < WORLD ? el('p', 'news', ...marked(t('title.news'), 'strong')) : null,
-        old.length > 0 ? el('p', 'news', ...marked(t('title.stamps', { n: old.reduce((n, g) => n + g.stamps, 0) }), 'strong')) : null,
-        spoilt ? el('p', 'news', ...marked(t(`title.spoilt_${spoilt}`), 'strong')) : null,
-        ...(left ? this.goOn(left) : [this.button(t('title.start'), 'primary', () => this.actions.start(), true)]),
-        el('div', 'line mode', el('div', '', label, note), mode),
-        el('div', 'line mode', el('div', '', cardLabel, cardNote), cards),
-        this.seasons(),
-        el(
-          'div',
-          'links',
-          this.button(t('page.permits'), 'link', () => this.permits(() => this.title())),
-          this.button(t('page.mutations'), 'link', () => this.collection()),
-          this.button(t('page.looks'), 'link', () => this.looks()),
-          this.button(t('page.records'), 'link', () => this.records()),
-          this.button(t('page.settings'), 'link',() => this.settings(() => this.title())),
-        ),
-        best,
-      ),
-    );
   }
 
-  /** The run that was left, and the way to a new one. The settings below are for the new one. */
-  private goOn({ run, city }: Kept): HTMLElement[] {
-    const facts = [t('title.left_points', { n: run.score }), metres(radiusForMass(run.mass)), t('over.reached_day', { n: dayAt(run.time) })];
-    if (city) facts.push(city);
-    facts.push(t(`mode.${run.mode}`));
-    const about = el('p', 'left', list(facts));
-    about.id = 'title-left';
-    const go = this.button(t('title.go_on'), 'primary', () => this.actions.goOn(), true);
-    go.setAttribute('aria-describedby', about.id);
-    const anew = this.button(t('title.anew'), 'link', () =>
-      this.ask(t('title.anew_sure'), [t('title.anew_what', { n: run.score })], t('title.anew_do'), () => this.title(), () => this.actions.start()),
-    );
-    return [go, about, el('div', 'links', anew)];
-  }
-
-  /** Five small signs: whatever comes next, or one season for good. The city behind them turns at once. */
-  private seasons(): HTMLElement {
-    const s = this.save.settings;
-    const note = el('small', '', '');
-    const row = el('div', 'seasons');
-    row.setAttribute('role', 'radiogroup');
-    row.setAttribute('aria-label', t('season.label'));
-    const refresh = (): void => {
-      note.textContent = t(s.season === 'next' ? `season.${nextSeason(this.save.season)}_next` : `season.${s.season}_always`);
-      for (const i of row.querySelectorAll('input')) i.checked = i.value === s.season;
-    };
-    const add = (value: 'next' | Season, text: string, sign: string): void => {
-      const i = el('input', 'sr-only');
-      i.type = 'radio';
-      i.name = 'season';
-      i.value = value;
-      i.setAttribute('aria-label', text);
-      i.addEventListener('change', () => {
-        s.season = value;
-        this.actions.click();
-        this.actions.settings(s);
-        refresh();
-      });
-      const l = el('label', '', i, icon(sign));
-      l.title = text;
-      row.append(l);
-    };
-    add('next', t('season.each'), ICON.next);
-    for (const k of SEASONS) add(k, t(`season.${k}`), SEASON_ICON[k]);
-    refresh();
-    return el('div', 'line mode', el('div', '', el('b', '', t('season.label')), note), row);
+  /** The papers dim with the city, and the step back is a small one, or they would flicker at dusk. */
+  dim(night: number): void {
+    const { classList } = document.documentElement;
+    classList.toggle('night', night > (classList.contains('night') ? 0.45 : 0.55));
   }
 
   /** A switch for one of the yes or no settings. */
-  private toggle(key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', changed: () => void): HTMLInputElement {
+  private toggle(key: Switch, changed: () => void): HTMLInputElement {
     const s = this.save.settings;
     const i = el('input', 'switch');
     i.type = 'checkbox';
@@ -988,7 +943,7 @@ export class Ui {
     return i;
   }
 
-  private header(text: string, back: () => void): HTMLElement {
+  private header(text: string, back: () => void, count: HTMLElement | null = null): HTMLElement {
     const b = el('button', 'round back', icon(ICON.back));
     b.type = 'button';
     b.setAttribute('aria-label', t('page.back'));
@@ -996,77 +951,40 @@ export class Ui {
       this.actions.back();
       back();
     });
-    return el('header', '', b, el('h2', '', lettering(text)));
+    return el('header', '', b, el('h2', '', lettering(text)), count);
+  }
+
+  /** One of the files: see pages.ts for what is in it. */
+  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
+    this.open(`sheet binder ${name}-page`, back, this.header(t(`page.${name}`), back, page.count), ...page.body);
   }
 
   private looks(): void {
     this.page = () => this.looks();
-    const back = (): void => this.title();
-    const rack = el('div', 'looks');
-    for (const l of LOOKS) {
-      const open = l.unlocked(this.save);
-      const [have, need] = l.progress(this.save);
-      const goal = open ? t(this.save.look === l.id ? 'looks.worn' : 'looks.wear') : t('looks.left', { goal: t(`look.${l.id}_goal`), have: Math.min(have, need), need });
-      const b = el('button', 'look', swatch(l), el('strong', '', t(`look.${l.id}`)), el('span', 'goal', goal));
-      b.type = 'button';
-      if (!open) {
-        b.setAttribute('aria-disabled', 'true');
-        b.querySelector('.swatch')!.append(icon(ICON.lock, 'icon padlock'));
-      }
-      b.setAttribute('aria-pressed', String(this.save.look === l.id));
-      b.addEventListener('click', () => {
-        if (!open) return;
-        this.actions.click();
-        this.actions.look(l.id);
-        this.looks();
-        this.screen.querySelector<HTMLElement>('[aria-pressed="true"]')?.focus();
-      });
-      rack.append(b);
-    }
-    this.open('sheet', back, this.header(t('page.looks'), back), rack, el('p', 'aside', t('looks.note')));
+    const page = lookPage(this.save, (id) => {
+      this.actions.click();
+      this.actions.look(id);
+      const { scrollTop } = this.screen;
+      this.looks();
+      this.screen.scrollTop = scrollTop;
+      this.screen.querySelector<HTMLElement>('.look.on')?.focus({ preventScroll: true });
+    });
+    this.openFile('looks', () => this.title(), page);
   }
 
-  /** Everything the Department has issued, and what it is still waiting for. */
   private permits(back: () => void): void {
     this.page = () => this.permits(back);
-    const issued = this.save.permits;
-    const sums = tally(this.save, this.actions.live());
-    const total = countStamps(issued);
-    const out: HTMLElement[] = [];
-    for (const group of GROUPS) {
-      const all = PERMITS.filter((p) => p.group === group);
-      const rows = el('ul', 'permits');
-      for (const p of all) {
-        const step = issued[p.id] ?? 0;
-        if (group === 'sealed' && step === 0) {
-          rows.append(el('li', 'permit shut', el('span', 'seal', icon(SEALED_ICON)), el('div', '', el('strong', '', t('permits.shut')), el('p', '', t('permits.shut_note')))));
-          continue;
-        }
-        const done = step === p.steps.length;
-        const next = p.steps[Math.min(step, p.steps.length - 1)]!;
-        const have = Math.min(p.have(sums), next);
-        const words = el('div', '', el('strong', '', t(`permit.${p.id}`)), step > 0 && p.steps.length === 1 ? el('span', 'sr-only', t('permits.issued')) : null, el('p', '', goalText(p, done ? step : step + 1)));
-        if (step > 0) words.append(el('em', '', t(`permit.${p.id}_remark`)));
-        if (!done && next > 1) {
-          const bar = el('i');
-          bar.style.transform = `scaleX(${(have / next).toFixed(3)})`;
-          words.append(el('div', 'progress', el('div', 'gauge slim', bar), el('span', '', t('permits.of', { n: amountText(p, have), all: amountText(p, next) }))));
-        }
-        if (p.steps.length > 1) {
-          const dots = el('span', 'dots', ...p.steps.map((_, k) => el('i', k < step ? stampOf(p, k + 1) : '')));
-          dots.setAttribute('role', 'img');
-          dots.setAttribute('aria-label', t('permits.dots', { n: step, all: p.steps.length }));
-          words.append(dots);
-        }
-        rows.append(el('li', `permit${step > 0 ? ' has' : ''}`, seal(p, step), words));
-      }
-      const got = all.reduce((n, p) => n + (issued[p.id] ?? 0), 0);
-      const of = all.reduce((n, p) => n + p.steps.length, 0);
-      out.push(el('h3', 'permit-group', t(`permits.${group}`), el('small', '', t('permits.of', { n: got, all: of }))), rows);
-    }
-    const bar = el('i');
-    bar.style.transform = `scaleX(${(total / ALL_STAMPS).toFixed(3)})`;
-    this.open('sheet permit-page', back, this.header(t('page.permits'), back), el('div', 'permit-total', el('p', '', ...marked(t('permits.total', { n: total, all: ALL_STAMPS }))), el('div', 'gauge slim', bar), el('p', 'aside', t('permits.looks'))), ...out);
+    this.openFile('permits', back, permitPage(this.save, this.actions.live()));
+  }
+
+  private collection(back: () => void): void {
+    this.page = () => this.collection(back);
+    this.openFile('mutations', back, mutationPage(this.save));
+  }
+
+  private records(): void {
+    this.page = () => this.records();
+    this.openFile('records', () => this.title(), { body: recordPage(this.save) });
   }
 
   /** Moving all progress to another device or address, and throwing it away. */
@@ -1152,44 +1070,7 @@ export class Ui {
   /** A question before something that cannot be undone. The safe answer comes first. */
   private ask(title: string, lines: readonly string[], yes: string, no: () => void, run: () => void): void {
     this.page = no;
-    this.open('dialog', no, el('div', 'slip', el('h2', '', lettering(title)), ...lines.map((l) => el('p', '', l)), this.button(t('progress.keep'), 'primary', no, true), el('div', 'links', this.button(yes, 'link', run))));
-  }
-
-  private records(): void {
-    this.page = () => this.records();
-    const back = (): void => this.title();
-    const totals = together(this.save);
-    const row = (r: RunRecord): HTMLElement => {
-      const run = { time: clockText(r.time), size: metres(r.radius) };
-      return el('li', '', el('b', '', number(r.score)), el('span', '', r.city ? t(r.world < WORLD ? 'records.row_old' : 'records.row_city', { ...run, city: r.city }) : t('records.row', run)));
-    };
-    const table = (...rows: [string, string][]): HTMLElement => el('dl', 'sums', ...rows.flatMap(([k, v]) => [el('dt', '', k), el('dd', '', v)]));
-    const known = (n: number | null, as: (n: number) => string = number): string => (n === null ? '-' : as(n));
-    const sums = (of: Totals | Split): [string, string][] => [
-      [t('records.runs'), known(of.runs)],
-      [t('records.time'), known(of.time, clockText)],
-      [t('over.widest'), metres(of.bestRadius)],
-      [t('over.meals'), known(of.meals)],
-      [t('over.downs'), known(of.downs)],
-      [t('over.corks'), known(of.corks)],
-    ];
-    const played = MODES.filter((m) => m.records(this.save).length > 0 || m.totals(this.save).runs > 0);
-    // Somebody who only knows one mode has no use for its name, or for the same sums twice.
-    const several = played.length > 1 || played.some((m) => m !== MODES[0]);
-    const results = played.flatMap((m) => {
-      const list = m.records(this.save);
-      const own = split(this.save, m.id);
-      return [several ? el('h3', '', t(`mode.${m.id}`)) : null, list.length ? el('ol', 'records', ...list.map(row)) : null, several && own.runs !== 0 ? table(...sums(own)) : null, several && own.since ? el('p', 'since', t('records.since')) : null];
-    });
-    this.open(
-      'sheet',
-      back,
-      this.header(t('page.records'), back),
-      ...results,
-      MODES.some((m) => m.records(this.save).length > 0) ? null : el('p', 'empty', t('records.none')),
-      el('h3', '', t('records.sums')),
-      table(...sums(totals), ...CATEGORIES.map((c): [string, string] => [t(`food.${c}`), number(totals.swallowed[c])])),
-    );
+    this.open('dialog', no, questionSlip(title, lines, yes, this.tap(no), this.tap(run)));
   }
 
   private settings(back: () => void): void {
@@ -1216,56 +1097,77 @@ export class Ui {
       i.value = String(Math.round(s[key] * 100));
       i.addEventListener('input', () => {
         s[key] = Number(i.value) / 100;
+        fill(i);
         commit();
         this.actions.slide();
       });
+      fill(i);
       line(label, i, note);
     };
-    const toggle = (label: string, key: 'haptics' | 'shake' | 'marks' | 'charms' | 'bigText' | 'cards', note = ''): void => line(label, this.toggle(key, commit), note);
-    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = ''): HTMLSelectElement => {
-      const i = el('select');
-      for (const [v, text] of options) {
-        const o = el('option', '', text);
-        o.value = v;
-        o.selected = v === value;
-        i.append(o);
-      }
-      i.addEventListener('change', () => {
-        set(i.value as T);
+    const toggle = (label: string, key: Switch, note = ''): void => line(label, this.toggle(key, commit), note);
+    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = '', langs = false): HTMLElement => {
+      const row = pickOne(label, options.map(([v, name]) => ({ value: v, name, ...(langs && v !== '' && { lang: v }) })), value, (v) => {
+        set(v);
         commit();
       });
-      line(label, i, note);
-      return i;
+      const small = note ? el('small', '', note) : null;
+      if (small) {
+        small.id = `f${form.childElementCount}-note`;
+        row.setAttribute('aria-describedby', small.id);
+      }
+      form.append(el('div', 'line', el('div', '', el('b', '', label), small), row));
+      return row;
     };
+    // What belongs to the next run is chosen on the title.
+    const part = (name: string, sign: string): void => form.append(el('h3', '', icon(sign), name));
+    part(t('settings.part_text'), ICON.legend);
     this.languages(choice, commit);
-    toggle(t('title.cards'), 'cards', t('settings.cards_note'));
+    const door = (label: string, note: string, open: string, go: () => void): void => {
+      const b = this.button(open, 'link', go);
+      b.setAttribute('aria-label', label);
+      form.append(el('div', 'line', el('div', '', el('b', '', label), el('small', '', note)), b));
+    };
+    accessLines(s, { part, choice, toggle, door }, () => this.keyPage(() => this.settings(back)));
+    part(t('settings.part_sound'), ICON.news);
     slider(t('settings.effects'), 'sound');
     slider(t('settings.music'), 'music');
     slider(t('settings.ambience'), 'ambience', t('settings.ambience_note'));
+    part(t('settings.part_picture'), ICON.look);
+    choice(t('settings.theme'), s.theme, (['auto', 'light', 'dark'] as const).map((v) => [v, t(`settings.theme_${v}`)]), (v) => (s.theme = v), t('settings.theme_note'));
     const refit = this.distance(line, commit);
-    if ('vibrate' in navigator) toggle(t('settings.haptics'), 'haptics');
-    toggle(t('settings.shake'), 'shake');
-    choice(t('settings.motion'), s.motion, (['auto', 'reduced', 'full'] as const).map((v) => [v, t(`settings.motion_${v}`)]), (v) => (s.motion = v), t('settings.motion_note'));
+    const { full } = this.actions;
+    if (full.way !== 'none') form.append(fullLine(full, () => this.actions.click(), () => this.howToHome(() => this.settings(back))));
+    if (full.way === 'button') toggle(t('full.runs'), 'fullscreen', t('full.runs_note'));
     toggle(t('settings.marks'), 'marks', t('settings.marks_note'));
     toggle(t('settings.charms'), 'charms', t('settings.charms_note'));
-    toggle(t('settings.big'), 'bigText');
     choice(t('settings.quality'), s.quality, (['auto', 'low', 'medium', 'high', 'ultra'] as const).map((v) => [v, t(`settings.quality_${v}`)]), (v) => {
       s.quality = v;
       commit();
       // How far the camera may go depends on it.
       refit();
+      this.lightChanged();
     });
-    const city = el('input');
-    city.type = 'text';
-    city.maxLength = 24;
-    city.placeholder = t('settings.city_empty');
-    city.autocomplete = 'off';
-    city.value = s.city;
-    city.addEventListener('input', () => {
-      s.city = city.value.trim();
-      commit();
-    });
-    line(t('settings.city'), city, t('settings.city_note'));
+    toggle(t('settings.rich'), 'rich', ' ');
+    const light = form.lastElementChild!.querySelector('small')!;
+    light.setAttribute('role', 'status');
+    this.lightChanged = () => {
+      light.textContent = t(`settings.rich_${this.actions.light()}`);
+    };
+    this.lightChanged();
+    toggle(t('settings.meter'), 'meter', t('settings.meter_note'));
+    const told = el('small', '', t('settings.report_note'));
+    told.setAttribute('role', 'status');
+    form.append(
+      el(
+        'div',
+        'line',
+        el('div', '', el('b', '', t('settings.report')), told),
+        this.button(t('progress.file'), 'link', () => {
+          told.textContent = this.actions.report() ? t('progress.filed') : t('settings.report_empty');
+        }),
+      ),
+    );
+    part(t('settings.part_game'), ICON.settings);
     if (this.actions.relearn) {
       const said = el('small');
       said.setAttribute('role', 'status');
@@ -1289,28 +1191,38 @@ export class Ui {
       });
     });
     // Not in the middle of a run: that one would have to end first.
-    if (!this.actions.live()) form.append(el('div', 'line', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
+    if (!this.actions.live()) form.append(el('div', 'line to-progress', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
   }
 
+  /** Which key does what. */
+  private keyPage(back: () => void): void {
+    this.page = () => this.keyPage(back);
+    const commit = (): void => {
+      this.actions.settings(this.save.settings);
+      this.applySettings();
+    };
+    this.open('sheet', back, this.header(t('page.keys'), back), ...keyLines(this.save.settings, commit, () => this.actions.click()));
+  }
+
   /** The choice of the language. The page is written anew as soon as the words are there, or says that they are not. */
-  private languages(choice: (label: string, value: Lang | '', options: readonly [Lang | '', string][], set: (v: Lang | '') => void) => HTMLSelectElement, commit: () => void): void {
+  private languages(choice: (label: string, value: Lang | '', options: readonly [Lang | '', string][], set: (v: Lang | '') => void, note: string, langs: boolean) => HTMLElement, commit: () => void): void {
     const s = this.save.settings;
     const box = choice(t('settings.language'), s.lang, [['', t('settings.language_auto')], ...LANGS.map((l): [Lang, string] => [l, EARLY[l].name])], (v) => {
       const was = s.lang;
       s.lang = v;
       void this.actions.language().then((there) => {
         if (there || s.lang !== v) return;
-        s.lang = box.value = was;
+        s.lang = was;
+        for (const i of box.querySelectorAll('input')) i.checked = i.value === was;
         commit();
         trouble.textContent = t('settings.language_failed');
       });
-    });
-    // Each name is read out in its own language.
-    for (const o of box.options) o.lang = o.value;
+      // Each name is read out in its own language.
+    }, '', true);
     const trouble = el('small');
     trouble.setAttribute('role', 'status');
     box.previousElementSibling!.append(trouble);
@@ -1326,7 +1238,10 @@ export class Ui {
     i.type = 'range';
     i.min = String(ZOOM.min * 100);
     i.step = '5';
-    const say = (): void => i.setAttribute('aria-valuetext', t('settings.distance_said', { n: Number(i.value) }));
+    const say = (): void => {
+      fill(i);
+      i.setAttribute('aria-valuetext', t('settings.distance_said', { n: Number(i.value) }));
+    };
     let timer = 0;
     let finger = false;
     const later = (): void => {
@@ -1372,6 +1287,9 @@ export class Ui {
     return refit;
   }
 
+  /** Says in the settings what became of the new graphics. */
+  lightChanged: () => void = () => undefined;
+
   /** Brings the lines about playing offline up to date while the settings are open. */
   offlineChanged: () => void = () => undefined;
 
@@ -1398,44 +1316,30 @@ export class Ui {
 
   paused(g: Game): void {
     this.page = () => this.paused(g);
-    // The level of every active mutation.
-    const worn = g.owned;
-    const cards = el('input', 'switch');
-    cards.type = 'checkbox';
-    cards.id = 'pause-cards';
-    cards.setAttribute('role', 'switch');
-    cards.checked = g.cards;
-    cards.addEventListener('change', () => {
-      this.actions.click();
-      this.actions.cards(cards.checked);
-    });
-    const label = el('label', '', t('pause.cards'));
-    label.htmlFor = cards.id;
-    const again = (): void => this.actions.resume();
-    const active = MUTATIONS.filter((m) => worn.has(m.id))
-      .sort((a, b) => b.tier - a.tier)
-      .map((m) => {
-        const n = worn.get(m.id)!;
-        return el('li', '', sticker(m), el('div', '', el('strong', '', t(`mutation.${m.id}`)), m.max > 1 ? el('small', '', n === m.max ? t('pause.level_top') : t('pause.level', { n, all: m.max })) : null, el('p', '', effectText(m, n, g.rules.hunger))));
-      });
+    const { actions } = this;
+    const again = (): void => this.paused(g);
     this.open(
       'dialog',
-      again,
-      el(
-        'div',
-        'slip',
-        el('h2', '', lettering(t('pause.title'))),
-        el('p', '', tip(g.rules.hunger)),
-        g.rules.hunger ? null : el('p', 'aside', t('pause.endless')),
-        this.button(t('pause.resume'), 'primary', again, true),
-        this.actions.updateReady() ? el('p', 'aside', t('pause.update')) : null,
-        this.actions.updateReady() ? this.button(t('pause.update_do'), 'link', () => this.actions.update()) : null,
-        el('div', 'links', this.button(t('page.permits'), 'link', () => this.permits(() => this.paused(g))), this.button(t('page.settings'), 'link', () => this.settings(() => this.paused(g))), this.button(t('pause.end'), 'link', () => this.actions.quit())),
-        el('div', 'line mode', el('div', '', label, el('small', '', t(g.pure ? 'pause.cards_pure' : 'pause.cards_note'))), cards),
-        active.length > 0 ? el('h3', '', t('pause.worn')) : null,
-        active.length > 0 ? el('ul', 'worn', ...active) : null,
-      ),
+      () => actions.resume(),
+      pauseSlip(g, {
+        resume: this.tap(() => actions.resume()),
+        permits: this.tap(() => this.permits(again)),
+        settings: this.tap(() => this.settings(again)),
+        quit: this.tap(() => actions.quit()),
+        cards: (on) => {
+          actions.click();
+          actions.cards(on);
+        },
+        full: fullDoor(actions.full, () => actions.click(), () => this.howToHome(again)),
+        update: actions.updateReady() ? this.tap(() => actions.update()) : null,
+      }),
     );
+  }
+
+  /** How to get rid of the bars where a page cannot. */
+  private howToHome(back: () => void): void {
+    this.page = () => this.howToHome(back);
+    this.open('dialog', back, homeSlip(this.tap(back)));
   }
 
   /** The case file: how far the Department is, and what helps against it. */
@@ -1455,105 +1359,47 @@ export class Ui {
   /** The three carbon copies: pick a mutation. */
   choose(g: Game): void {
     this.page = () => this.choose(g);
-    const row = el('div', 'copies');
-    g.choice!.forEach((m, i) => {
-      const have = g.owned.get(m.id) ?? 0;
-      const evolved = m.from !== null;
-      const step = m.treat ? t('cards.treat') : have > 0 ? t('cards.upgrade', { n: have + 1 }) : evolved ? null : this.save.feats.mutations.includes(m.id) ? null : t('cards.fresh');
-      const b = el(
-        'button',
-        `copy c${i}${evolved ? ' evolved' : ''}`,
-        sticker(m),
-        el('strong', '', t(`mutation.${m.id}`)),
-        el('span', 'about', el('span', '', t(`album.${m.kind}`)), rarity(m)),
-        el('span', 'effect', effectText(m, have + 1, g.rules.hunger)),
-        el('em', '', m.from ? t('cards.grown', { one: t(`mutation.${m.from[0]}`), two: t(`mutation.${m.from[1]}`) }) : t(`mutation.${m.id}_remark`)),
-        step ? el('span', `step${have > 0 ? ' up' : ''}`, have > 0 ? icon(ICON.up) : null, step) : null,
-      );
-      b.type = 'button';
-      b.addEventListener('click', () => this.actions.choose(m));
-      row.append(b);
+    const { actions } = this;
+    const { head, table } = copies(g, {
+      pick: (m) => actions.choose(m),
+      again: () => actions.reroll(),
+      stay: () => actions.stay(),
+      enough: this.tap(() => actions.cards(false)),
+      known: this.save.feats.mutations,
     });
-    const again = el('button', 'again', icon(ICON.again), el('span', '', g.rerolls > 1 ? t('cards.again_left', { n: g.rerolls }) : t('cards.again')), el('small', '', t('cards.again_note')));
-    again.type = 'button';
-    again.addEventListener('click', () => this.actions.reroll());
     // A thumb that was steering, or a key that was being tapped, must not pick a card by accident.
-    const stay = el('button', 'again stay', icon(ICON.back), el('span', '', t('cards.stay')), el('small', '', t(g.choice!.some((m) => m.treat) ? 'cards.stay_treat' : 'cards.stay_note')));
-    stay.type = 'button';
-    stay.addEventListener('click', () => this.actions.stay());
-    const none = this.button(t('cards.enough'), 'link enough', () => this.actions.cards(false));
-    const table = el('div', 'table', row, el('div', 'others', g.rerolls > 0 ? again : null, stay), none);
     table.inert = true;
-    this.open('mutate', null, el('div', 'mutate-head', el('h2', '', lettering(t('cards.title'), { weight: 1.2 })), el('p', '', g.gifted ? t('cards.gift') : t('cards.level', { n: g.level }))), table);
+    this.open('mutate', null, head, table);
     this.seatGuide();
     window.setTimeout(() => {
       table.inert = false;
-      if (this.keyboard && table.isConnected) table.querySelector('button')?.focus({ preventScroll: true });
+      if (!this.keyboard || !table.isConnected) return;
+      // Enter takes this card, so it is marked for everybody with a keyboard.
+      this.screen.classList.remove('still');
+      table.querySelector('button')?.focus({ preventScroll: true });
     }, FRESH);
-  }
-
-  /** Every mutation there is: what it does if it has been worn once, and a hint if not. */
-  private collection(): void {
-    this.page = () => this.collection();
-    const back = (): void => this.title();
-    const found = new Set(this.save.feats.mutations);
-    const sheet: Child[] = [];
-    const page = (title: string, all: readonly Mutation[]): void => {
-      if (all.length === 0) return;
-      const rows = all.map((m) => {
-        const known = found.has(m.id);
-        // The halves of an evolved one are named once they have been worn themselves.
-        const [one, two] = (m.from ?? []).filter((k) => found.has(k)).map((k) => t(`mutation.${k}`));
-        const from = !m.from ? '' : one && two ? t('album.both_seen', { one, two }) : one ? t('album.one_seen', { one }) : t('album.two_unseen');
-        const line = known ? effectText(m, 1) : from || t(`mutation.${m.id}_remark`);
-        return el('li', known ? '' : 'hidden-one', sticker(m, known), el('div', '', el('strong', '', t(known ? `mutation.${m.id}` : 'album.unseen')), rarity(m), el('p', '', line), known && m.max > 1 ? el('small', '', t('album.top', { n: m.max, effect: effectText(m, m.max) })) : null, known && from ? el('small', '', from) : null));
-      });
-      sheet.push(el('h3', '', title), el('ul', 'album', ...rows));
-    };
-    for (const k of KINDS) page(t(`album.${k}`), MUTATIONS.filter((m) => m.kind === k && !m.from));
-    page(t('album.evolved'), MUTATIONS.filter((m) => m.from));
-    const n = MUTATIONS.filter((m) => found.has(m.id)).length;
-    const all = MUTATIONS.length;
-    const head = el('p', 'aside', n === 0 ? t('album.none') : n === all ? t('album.all', { n }) : t('album.some', { n, all }));
-    this.open('sheet collection', back, this.header(t('page.mutations'), back), head, ...sheet);
   }
 
   over(i: OverInfo): void {
     this.page = () => this.over(i);
-    const facts = el('dl', 'sums');
-    const add = (k: Plain, v: string): void => facts.append(el('dt', '', t(k)), el('dd', '', v));
-    add('over.people', i.aboard > 0 ? t('over.people_aboard', { n: i.people, aboard: i.aboard }) : number(i.people));
-    add('over.time', clockText(i.time));
-    add('over.widest', metres(i.radius));
-    add('over.reached', t('over.reached_day', { n: i.day }));
-    if (i.biggest) add('over.biggest', t(`thing.${i.biggest}`));
-    add('over.meals', number(i.meals));
-    if (i.downs > 0) add('over.downs', number(i.downs));
-    if (i.corks > 0) add('over.corks', number(i.corks));
-    if (i.city) add('over.city', i.city);
-    add('mode.label', t(`mode.${i.mode}`));
-    const rank = i.rank === 1 ? t('over.first') : i.rank > 1 ? t('over.rank', { n: i.rank }) : t('over.best', { n: i.best });
-    this.open(
-      'dialog',
-      () => this.actions.quit(),
-      el(
-        'div',
-        'slip report',
-        el('h2', '', lettering(t(i.corked ? 'over.title_corked' : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'))),
-        el('p', 'total', number(i.score)),
-        el('p', 'rank', rank),
-        el('p', 'epitaph', t(i.epitaph)),
-        facts,
-        i.stamped.length > 0 ? stampLine(i.stamped) : null,
-        ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', t('over.look', { look: t(`look.${l.id}`) })))),
-        this.button(t('over.again'), 'primary', () => this.actions.start(), true),
-        el('div', 'links', this.button(t('over.quit'), 'link', () => this.actions.quit())),
-      ),
-    );
+    const quit = (): void => this.actions.quit();
+    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(quit)));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {
-    this.open('dialog', null, el('div', 'slip', el('h2', '', lettering(title)), el('p', '', note), action ? this.button(action[0], 'primary', action[1], true) : null));
+    this.open('dialog', null, messageSlip(title, note, action && [action[0], this.tap(action[1])]));
+  }
+
+  /** Tells the keys that go from button to button from those that only steer the hole. */
+  private typed(e: KeyboardEvent): void {
+    this.keyboard = true;
+    const on = (what: string): boolean => e.target instanceof Element && e.target.matches(what);
+    const press = (e.key === 'Enter' || e.key === ' ') && on(':is(button,summary,input):not([type="text"])');
+    const move = /^(Arrow|Home$|End$)/.test(e.key) && on(':is(input,.copy,[role="tab"]):not([type="text"])');
+    if (e.key === 'Tab' || press || move) {
+      this.walking = true;
+      this.screen.classList.remove('still');
+    } else if (!this.busy) this.walking = false;
   }
 
   private keys(e: KeyboardEvent): void {
@@ -1569,9 +1415,13 @@ export class Ui {
       if (e.code === 'Enter' || e.code === 'Space') e.preventDefault();
       return;
     }
-    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again:not(.stay)')?.click();
+    // A key that steers may still be tapped when the cards come up.
+    if (isOwn(e.code) && actOf(e.code, this.save.settings.keys)) return;
+    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) return void this.screen.querySelector<HTMLButtonElement>('.again')?.click();
     const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
     if (n >= 0) cards[n]?.click();
+    // From here a key goes from card to card, so whoever presses it has to see where it is.
+    if (/^Arrow/.test(e.code)) this.screen.classList.remove('still');
     const at = [...cards].indexOf(document.activeElement as HTMLButtonElement);
     if (e.code === 'ArrowRight' || e.code === 'ArrowDown') cards[(at + 1) % cards.length]!.focus();
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') cards[(at + cards.length - 1) % cards.length]!.focus();

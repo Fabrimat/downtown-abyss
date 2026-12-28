@@ -1,0 +1,49 @@
+# Accessibility
+
+What the game offers, how it is checked, and what is still missing. The measure is WCAG 2.2, level AA, where it can be applied to a game. None of these aids closes permits or records.
+
+## What there is
+
+Everything is in *Settings*, under *Accessibility*. What the device already asks for (less motion, more contrast) is followed without a setting.
+
+**Seeing**
+
+- Text from 100 to 200 percent. Up to 125 percent everything grows, beyond that only the texts do.
+- More contrast: black on white, or white on black in the dark theme, stronger lines, a ring around the hole and signs over the Department.
+- Colour is never the only sign. The states of the Department differ in word, pattern and number of marks, stamps in shape, rarity in its name. *Signs over food* puts an arrow over what fits and a cross over what does not.
+
+**Hearing**
+
+- *Signs for sounds* shows from which side a siren, the helicopter, a train or the machines of the Department are coming.
+- Effects, music and ambience have volumes of their own, and *Mono sound* gives both ears the same.
+
+**Moving**
+
+- Everything works by touch with one thumb, by mouse, by keyboard and with a gamepad.
+- Keys can be changed. The arrows, Space and Escape always work as well, so nobody can lock themselves out. Space is always the gulp, and F is kept for full screen.
+- With a gamepad the lower button gulps and presses, the right one goes back, the upper one opens the map and the left one the case file. On the map the left one goes through its buttons.
+- *Steer without holding*: the hole goes on until it is steered again. The same key, a finger that rests, or the right button of a gamepad stops it. Nothing has to be tapped fast.
+- *Left hand* moves the button, *Way of the thumb* sets how far the thumb has to go. Targets are at least 44 by 44 pixels.
+
+**Understanding and comfort**
+
+- *Game speed* from 100 down to 50 percent.
+- *Between Meals* is a mode without hunger.
+- The run pauses when its window goes to the background. News on the title stays until it is put away.
+- Less motion: no shaking and no bobbing, and papers are there at once.
+- Nothing is meant to flash: the light of a siege turns about once in four seconds, and the hazard lights of a crashed car go on and off 1.25 times a second. Three times a second is the limit.
+
+## What does not work
+
+- **Playing without seeing.** Menus, settings, cards and reports have names and can be used with a screen reader. The city itself cannot: where food, streets and dangers are is only drawn. A run cannot be steered by ear.
+- Car horns and ship horns have no sign. They are never a danger.
+- Contrast is measured between the colours of the papers, and not on pictures of the city. That nothing flashes comes from reading the code, and has not been measured on recordings.
+- Switch control has not been built for, beyond what the keyboard gives.
+
+## How it is checked
+
+- `e2e/access.spec.ts` opens the title, all its pages, the run and its papers, in usual text and at 200 percent, checks it against the rules that a program can check (axe) and walks through it with Tab: everything is reached, in sight and shows that it has the focus.
+- `e2e/title.spec.ts`, `e2e/pages.spec.ts` and `e2e/slips.spec.ts` also run with text at 200 percent, on a phone held upright and on its side.
+- `tests/interface.test.ts` measures the contrast of the colours by day, at night, with more contrast, and as people with the three kinds of colour blindness see them. `tests/dark.test.ts` does it for the dark theme, and `e2e/dark.spec.ts` measures it there on the pages behind the title, the news, and the slips of a run. What lies straight on the city is only measured as named colours.
+
+Only a person with a real device can check VoiceOver, TalkBack, switch control, a gamepad in the hand and how the settings feel in a long run. That has not been done yet. Reports are welcome in the issues.

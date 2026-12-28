@@ -414,7 +414,7 @@
 
 /* New stamps, below the other slips: away from the hole, the gauges and the thumbs. */
 .grant {
-  max-width: 11.5rem;
+  max-width: 11.25rem;
   padding: 0.3rem 0.65rem 0.35rem 0.35rem;
   font-size: var(--text-s);
   animation: slip var(--calm-in) var(--ease);
@@ -764,6 +764,20 @@
 .file[data-alarm='2'] .case-body,
 .file[data-alarm='3'] .case-body {
   box-shadow: inset 0 0 0 2px var(--ink), 0 3px 0 var(--drop);
+}
+
+/* The thumb is on the left: what is under it changes places with the folder. */
+:root.left-hand .bottom {
+  direction: rtl;
+}
+
+:root.left-hand .bottom > * {
+  direction: ltr;
+}
+
+:root.left-hand .mid,
+:root.left-hand .desk {
+  justify-items: end;
 }
 
 /* On its side there is little height: three columns below, and the operation beside the receipt. */
