@@ -51,12 +51,14 @@ interface Route {
 interface Hook {
   game: {
     time: number;
+    hunger: number;
     range: number;
     weather: { year: number };
     setYear(year: number): void;
     hole: { x: number; z: number; r: number };
     world: { plan: { macro: { routes(x: number, z: number): Route[] } } };
     ferries: {
+      ships: { route: { id: number }; berth: number | null; ramp: number; obj: unknown; full: boolean; left: number }[];
       boarding: { movers: { walks: boolean; exit: unknown; obj: { x: number; z: number } }[] };
       timetable: { call(r: { id: number; from: number; to: number; pts: number[] }, time: number, dt: number): { berth: number | null } | null; loseShip(id: number): void };
       update(dt: number, env: object, first: boolean): void;
@@ -108,14 +110,17 @@ for (const s of SCENES) {
         const { year } = game.weather;
         game.time = time + s.after;
         game.setYear(year);
-        // As before a run begins: then it may be in the picture at once, only not right beside the hole.
-        game.ferries.update(0, { x: game.hole.x - way.from.dx * 60, z: game.hole.z - way.from.dz * 60, r: game.hole.r, time: game.time, range: game.range }, true);
+        // As before a run begins: then it may be in the picture at once, only not right beside the hole, and however far out it still is.
+        game.ferries.update(0, { x: game.hole.x - way.from.dx * 60, z: game.hole.z - way.from.dz * 60, r: game.hole.r, time: game.time, range: Infinity }, true);
         if (s.shut) game.ferries.timetable.loseShip(way.id);
         a.advance(1, 1 / 30, false);
         const { from } = way;
         const there = (): boolean => game.ferries.boarding.movers.some((m) => !m.walks && !!m.exit === (s.until === 'ashore') && Math.hypot(m.obj.x - from.x, m.obj.z - from.z) < 5);
         for (let k = 0; s.until && !there(); k++) {
-          if (k > 240) throw new Error('nobody on the ramp');
+          // It may have to wait for another ship before it lands.
+          if (k > 900) throw new Error(`nobody on the ramp: ${JSON.stringify(game.ferries.ships.map((q) => [q.route.id === way.id, q.berth, q.ramp, !!q.obj, q.full, Math.round(q.left)]))} at ${game.time.toFixed(0)}`);
+          // So late in a run nobody lasts long without a bite.
+          game.hunger = 100;
           a.advance(1 / 6, 1 / 30, false);
         }
         a.advance(0.05);
