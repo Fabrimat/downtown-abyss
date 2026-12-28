@@ -9,8 +9,11 @@ import { CAMPING } from './models/camping';
 import { CARS } from './models/cars';
 import { CIVIC } from './models/civic';
 import { CYCLES } from './models/cycles';
+import { DAM } from './models/dam';
 import { FIGURES } from './models/figures';
 import { FOOD } from './models/food';
+import { FUNFAIR } from './models/funfair';
+import { LAUNCH } from './models/launch';
 import { LORRIES } from './models/lorries';
 import { BOXED, MOVES } from './models/parts';
 import { PORT } from './models/port';
@@ -21,12 +24,15 @@ import { SHORE } from './models/shore';
 import { TERMINAL } from './models/terminal';
 import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
-import { visible, type Foot, type Solid } from './underside';
+import { RIDES, visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
 export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
-/** The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it. */
+/**
+ * The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it.
+ * There are seven kits. From `RIDES` on they are the parts of rides, which `RIDE_HEAD` in rides.ts reads.
+ */
 export const KIT = 8;
 
 /** Tint amounts: 0 fixed colour, 1 multiplied by the instance colour, 2 skin tone, for the crews of boats. */
@@ -360,6 +366,30 @@ export class Geo {
     return this;
   }
 
+  /** Whatever `draw` adds moves on its own, see rides.ts. */
+  ride(part: number, draw: () => void): this {
+    const before = this.extra;
+    this.extra = RIDES + part;
+    draw();
+    this.extra = before;
+    return this;
+  }
+
+  /** Lays everything on its front: what was `middle` metres up is in the middle then, and what was in the middle is `up` metres up. */
+  laid(middle: number, up: number): this {
+    // What was its underside faces to one side from now on.
+    this.close();
+    for (let i = 0; i < this.pos.length; i += 3) {
+      const [y, z] = [this.pos[i + 1]!, this.pos[i + 2]!];
+      this.pos[i + 1] = up - z;
+      this.pos[i + 2] = y - middle;
+      const [ny, nz] = [this.nor[i + 1]!, this.nor[i + 2]!];
+      this.nor[i + 1] = -nz;
+      this.nor[i + 2] = ny;
+    }
+    return this;
+  }
+
   get triangles(): number {
     return this.pos.length / 9;
   }
@@ -465,6 +495,9 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...CAMPING,
   ...VILLAGES,
   ...CIVIC,
+  ...DAM,
+  ...FUNFAIR,
+  ...LAUNCH,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {

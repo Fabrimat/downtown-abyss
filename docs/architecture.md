@@ -78,6 +78,26 @@ Every place that cars use has a way in from the road. `Plot.drive` in `errands.t
 
 Whoever lays out a yard also writes down where vehicles stand in it: `Plot.stand` for a space or a place at a pump, `Plot.need` for the building it belongs to, `Plot.post` for a thin post that nothing else knows about. The result is a `Yard` (`plan/stands.ts`), and `Cutter.yard(drive)` returns it. `places(yard, long, wide)` lists the stands that are large enough. Trees that are moved and people who are let out of a corner keep off the stands and the lanes (`clearOf`). `tests/parking.test.ts` drives a car into every stand of six cities and out again, so a new yard that is too narrow fails there.
 
+## Places there are few of
+
+Some places are large, stand far apart, and change what is around them once they lose their parts. Each has a file in `plan/` that finds room for it and shapes the ground, one that lays it out, and one in `sim/` for what happens there.
+
+The first is the dam. `plan/dam.ts` looks along the roads of a face with a lake for a spot from which it is not far straight to the shore, and puts the block of land between them down as `Block.dam`. Everything about it is told in a frame of its own: metres along the road, and metres away from it up to the wall. `Land` cuts the gorge out of the ground, `damyard.ts` puts everything in it.
+
+The water has two levels there. `Terrain.pool` is a box in which the level is another one on each side of a line, and `tide(x, z)` answers for every place. The shaders do the same arithmetic. There is one such box at a time, for the dam closest by (`World.regulate`). What falls through the gap is a mesh of its own, `render/torrent.ts`, which gets its shape in the shader. The foam that runs down the gorge is part of the water (`rapids` in `materials.ts`) and gets calmer as `uRun` does.
+
+`Reservoir` in `sim/dam.ts` counts four times a second what is missing from the dam. It keeps nothing of its own that has to be saved: the city remembers what was taken from it, and everything follows from that. So the parts can go in any order and by a hole of any size, no step waits for another one, and a run that is taken up again finds the dam as it was. While the two levels differ, `hold` keeps the hole on its side of the wall.
+
+The second is the amusement park. `plan/funfair.ts` looks for a block at the edge of a town with room for it (`Block.fair`), and `fairground.ts` lays it out. The avenue in the middle is kept free of everything but people, because the big wheel rolls down it once one of its frames is gone. `Funfair` in `sim/funfair.ts` works like `Reservoir`: it looks what is missing, and that decides what the fuse box, the coaster and the wheel do.
+
+The rides turn in the vertex shader (`render/rides.ts`). A model marks which of its parts move with `moving(part, draw)`, the number travels in the upper bits of the byte that says how much a corner glows, above the kits of vehicles, and one uniform tells how far each part has turned. So a ride costs nothing more than any other thing, and it falls into the hole like one. Only the cars of the coaster are moved by the simulation.
+
+The third is the launch site, `plan/launch.ts` and `launchyard.ts`, out in the open country (`Block.pad`). `Launch` in `sim/launch.ts` runs the countdown once the button or both arms of the tower are gone. Where the hole is when it ends decides what happens: right below the rocket the engines blow the hole away, close by the rocket falls over and slides along the broad way that the plan keeps free, and from further away it flies and drops three stages near the hole. The rocket leaves the city when it starts, so a run that is put away does not get a second one. `plan/site.ts` has what the park and the launch site share: the search for a block, the frame, and what the way in keeps free.
+
+What happens there is larger than the picture around a small hole. So each of the three says with `show()` from how far away one sees it as a whole, `Game.spectacle` takes the largest of them, and the camera goes back that far and comes in again afterwards (`Lens.event`). Lower picture qualities go less far, a small hole keeps a camera it can still be found with, and with reduced motion the camera stays where it is.
+
+The plan chooses these places while a region is being made, when a crossing at its edge may still grow because the region behind it is not there yet. `always` in `drives.ts` keeps their ways in so far from such crossings that the choice does not depend on which region came first (`tests/order.test.ts`).
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.

@@ -12,7 +12,7 @@ import type { Game } from './game';
 import { Gaps, type Gap } from './gaps';
 import { MUTATIONS, TREATS, type Mutation, type MutationId, type Situation } from './mutations';
 import { massForLevel, speedFor } from './rules';
-import { CH, WATER } from './terrain';
+import { CH } from './terrain';
 import { State, type Obj } from './world';
 
 /** Seconds a gulp lasts, and how much of it catches lids and cement. */
@@ -357,7 +357,7 @@ export class Organs {
   /** Is this open water? Bridges, quays and ice are not. */
   private wet(x: number, z: number): boolean {
     const { world } = this.game;
-    return world.land.ground(x, z) < WATER && !world.land.deck(x, z) && !world.frozen(x, z);
+    return world.land.ground(x, z) < world.land.tide(x, z) && !world.land.deck(x, z) && !world.frozen(x, z);
   }
 
   /** The same for one person inside of something. */

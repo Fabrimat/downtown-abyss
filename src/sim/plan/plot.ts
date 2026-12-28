@@ -85,6 +85,12 @@ export class Plot {
     this.under('person', a, b, fa, fb, tint, folk);
   }
 
+  /** One of a crowd, whose place came by chance. Nobody stands there if something or somebody already does. */
+  linger(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
+    const [x, z] = this.at(a, b);
+    if (this.lot.free(x, z, 0.45) && !this.lot.out.some((it) => it.arch.key === 'person' && Math.hypot(it.x - x, it.z - z) < 0.9)) this.someone(a, b, fa, fb, tint, folk);
+  }
+
   /** Lets vehicles in from the road, `a` metres from the middle. The aisle inside is given in pairs of (a, b). */
   drive(a: number, wide: number, aisle: Pts, way: Drive['way'] = 'both', ground?: Drive['ground']): void {
     const { line, ahead } = this;

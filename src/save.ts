@@ -22,7 +22,9 @@ export const FILED = 40;
 /**
  * Goes up when the same city name starts to build a different city. 17: restaurants, camp sites,
  * public buildings and villages of their own kind take blocks that held something else before, and
- * their yards have ways in from the road. 22: container terminals and car ferries in the harbours.
+ * their yards have ways in from the road. 18: places that a city has only one of, or a few far apart:
+ * a dam with a gorge between a road and a lake, an amusement park, and a launch site. 22: container
+ * terminals and car ferries in the harbours.
  */
 export const WORLD = 22;
 

@@ -12,6 +12,7 @@ import { Flotsam } from './flotsam';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
 import { CH } from './terrain';
+import { spotOf } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
@@ -49,7 +50,10 @@ import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
 import { Cycles } from './cycles';
 import { Traffic } from './traffic';
+import { Reservoir, type DamEvent } from './dam';
 import { Field, type FieldEvent } from './field';
+import { Funfair, type FairEvent } from './funfair';
+import { Launch, type LaunchEvent } from './launch';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
@@ -106,6 +110,14 @@ export interface GameHooks {
   staked(x: number, z: number): void;
   /** The harbour tender and its plug. */
   plug(e: PlugEvent, x: number, z: number, points: number): void;
+  /** A dam gives way, step by step. */
+  dam(e: DamEvent, x: number, z: number, points: number): void;
+  /** The rides of an amusement park, and what becomes of them. */
+  fair(e: FairEvent, x: number, z: number, points: number): void;
+  /** A rocket and its countdown. For a tick `n` is the second, otherwise the points. */
+  launch(e: LaunchEvent, x: number, z: number, n: number): void;
+  /** Something large has broken to pieces here: `size` is about how wide. */
+  wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
   splash(x: number, z: number, r: number): void;
   /** Air comes up from something that sinks. */
@@ -157,6 +169,10 @@ export const NO_HOOKS: GameHooks = {
   shot: noop,
   staked: noop,
   plug: noop,
+  dam: noop,
+  fair: noop,
+  launch: noop,
+  wrecked: noop,
   splash: noop,
   bubbles: noop,
   flight: noop,
@@ -269,6 +285,12 @@ export class Game {
   readonly aftermath: Consequences;
   readonly field: Field;
   readonly tender: Tender;
+  /** The dam nearby, and the water around it. */
+  readonly reservoir: Reservoir;
+  /** The amusement park nearby. */
+  readonly funfair: Funfair;
+  /** The launch site nearby. */
+  readonly launch: Launch;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -440,6 +462,11 @@ export class Game {
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
+    // Without hunger there is no hurry: these three give more time.
+    const calm = !this.rules.hunger;
+    this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
+    this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, calm);
+    this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
@@ -609,6 +636,11 @@ export class Game {
   /** What the player can see. Whoever draws the game keeps it up to date. */
   get lens(): Lens {
     return this.world.lens;
+  }
+
+  /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
+  get spectacle(): number {
+    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole));
   }
 
   /** The picture has changed at once, for example because the phone was turned. */
@@ -865,6 +897,9 @@ export class Game {
     this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
+    this.reservoir.update(dt, this.hole);
+    this.funfair.update(dt, this.hole);
+    this.launch.update(dt, this.hole);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -942,6 +977,8 @@ export class Game {
     if (this.field.taped) [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
+    this.launch.hold(h, dt);
+    this.reservoir.hold(h);
     this.farthest = Math.max(this.farthest, Math.hypot(h.x - this.startX, h.z - this.startZ));
     const cx = Math.floor(h.x / CH);
     const cz = Math.floor(h.z / CH);
@@ -1433,6 +1470,58 @@ export class Game {
       this.attention = Math.max(0, this.attention - 0.8);
     }
     this.hooks.plug(e, x, z, points);
+  }
+
+  /** The dam reports. */
+  private dammed(e: DamEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'break') {
+      points = this.reward(3000 + 600 * this.level);
+      this.attention = Math.min(5, this.attention + 0.8);
+      // What is left of the wall tumbles down the gorge ahead of the water.
+      const q = this.reservoir.dam!;
+      for (let k = 0; k < 6 && this.bodies.count < MAX_BODIES / 2; k++) {
+        const size = this.rng.range(0.8, 1.4);
+        const [bx, bz] = spotOf(q, (k - 2.5) * 3.1, q.deep - 6 - (k % 2) * 3);
+        const o = this.world.spawn(ARCH.damblock, bx, bz, this.rng.range(0, TAU), size, size, size, 0xffffff, State.Still);
+        o.y = 3 + (k % 3) * 1.5;
+        const v = this.rng.range(8, 13);
+        if (!this.bodies.add(o, q.dz * v, -q.dx * v)) this.world.destroy(o);
+      }
+    }
+    this.hooks.dam(e, x, z, points);
+  }
+
+  /** The amusement park reports. */
+  private amused(e: FairEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'derail') points = this.reward(1200 + 300 * this.level);
+    else if (e === 'loose') points = this.reward(2500 + 500 * this.level);
+    else if (e === 'caught') points = this.reward(3000 + 600 * this.level);
+    if (e === 'loose') this.attention = Math.min(5, this.attention + 0.6);
+    this.hooks.fair(e, x, z, points);
+  }
+
+  /** The launch site reports. */
+  private launched(e: LaunchEvent, x: number, z: number): void {
+    let n = 0;
+    if (e === 'tick') n = Math.ceil(this.launch.t);
+    else if (e === 'up') n = this.reward(1500 + 300 * this.level);
+    else if (e === 'topple') n = this.reward(2500 + 500 * this.level);
+    else if (e === 'thrust') n = this.reward(4000 + 800 * this.level);
+    if (e === 'up' || e === 'topple' || e === 'thrust') this.attention = Math.min(5, this.attention + 0.7);
+    this.hooks.launch(e, x, z, n);
+  }
+
+  /** Water takes something along: what is small tumbles on, what is large breaks. */
+  private swept(o: Obj, vx: number, vz: number): void {
+    if (o.arch.cat !== 'buildings' && this.bodies.count < MAX_BODIES / 2 && this.bodies.add(o, vx * 0.7, vz * 0.7)) return;
+    this.crushed(o);
+  }
+
+  private crushed(o: Obj): void {
+    this.hooks.wrecked(o.x, o.z, o.reach);
+    this.world.destroy(o);
   }
 
   /** A boat on its own chain goes down, whatever its size. */

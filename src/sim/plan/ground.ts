@@ -83,6 +83,9 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   walled: [SURFACE.cobble, [0xcdb48c, 0xc6ad86]],
   alpine: [SURFACE.grass, [0x8cbf62, 0x94c468]],
   yule: [SURFACE.snowyGrass, [0x9dba68, 0x93b565]],
+  dam: [SURFACE.grass, [0x9bb56a, 0x93ae63]],
+  funfair: [SURFACE.grass, [0x93bd66, 0x9bc46d]],
+  launch: [SURFACE.grass, [0x9ab865, 0xa2be6b]],
 };
 
 export class Painter {

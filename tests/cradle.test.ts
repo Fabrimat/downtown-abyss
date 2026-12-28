@@ -5,6 +5,7 @@ import { Autoplayer, CALM_TITLE } from '../src/sim/autoplayer';
 import { cradle } from '../src/sim/cradle';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import type { Cutter, Item, Tile } from '../src/sim/plan/chunk';
+import { Plan } from '../src/sim/plan/plan';
 import { away } from '../src/sim/plan/shape';
 import { canSwallow } from '../src/sim/rules';
 import { SEASONS } from '../src/sim/seasons';
@@ -77,6 +78,31 @@ test('a city has one place to start, in every season and every mode', { timeout:
     const places = SEASONS.flatMap((season) => (['hungry', 'sated'] as const).map((mode) => new Game({ seed: seedOf(k), season, mode }).hole)).map((h) => `${h.x} ${h.z}`);
     expect(new Set(places).size).toBe(1);
   }
+});
+
+test('a rare place is noticed as well where the start has cut the city before', { timeout: 600_000 }, () => {
+  const seen = { dam: 0, fair: 0, pad: 0 };
+  for (const seed of [1, 2, 3, 5]) {
+    const plan = new Plan(seed);
+    for (let i = -3; i <= 3; i++) {
+      for (let j = -3; j <= 3; j++) {
+        for (const b of plan.face(i, j).net.blocks) {
+          for (const what of ['dam', 'fair', 'pad'] as const) {
+            const q = b[what];
+            if (!q) continue;
+            const { world } = new Game({ seed, plan, x: q.x, z: q.z });
+            const { cut } = cradle(world.cutter, q.x, q.z);
+            expect(cut.length).toBeGreaterThan(0);
+            world.keep(cut);
+            world.stream(q.x, q.z, 40, Infinity);
+            expect(world[what]?.id, `${what} of city ${seed}`).toBe(q.id);
+            seen[what]++;
+          }
+        }
+      }
+    }
+  }
+  for (const n of Object.values(seen)) expect(n).toBeGreaterThan(0);
 });
 
 describe('where there is no room', () => {
