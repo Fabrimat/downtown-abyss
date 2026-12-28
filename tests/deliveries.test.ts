@@ -3,11 +3,12 @@
  * takes one of them. TELL=1 prints how many there were, SEEDS=1,2 takes other cities.
  */
 import { describe, expect, test } from 'vitest';
-import type { ArchKey } from '../src/sim/archetypes';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { vacant } from '../src/render/stage';
 import { INSIDE, Round } from '../src/sim/deliveries';
 import { Game } from '../src/sim/game';
-import type { Walker } from '../src/sim/people';
+import { HOLD } from '../src/sim/folk';
+import { DROPPED, type Walker } from '../src/sim/people';
 import { locate, type TrafficEnv } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
@@ -278,6 +279,47 @@ describe('when something happens', () => {
     expect(ride.kept).toBe(false);
     expect(who!.sent).toBe(false);
     expect(deliveries.eaten(next)).toBe(0);
+  });
+
+  /** Somebody with a parcel, in a city where so many things lie around already. */
+  function laden(things: number): { game: Game; w: Walker; lying(): number } {
+    const game = start(3);
+    const { world, people } = game;
+    const lying = (): number => world.strays.filter((o) => o.held > 0 && o.arch.cat === 'street').length;
+    for (const o of world.strays.filter((q) => q.held > 0)) world.destroy(o);
+    for (let k = 0; k < things; k++) {
+      const o = world.spawn(ARCH.parcel, game.hole.x + 20 + k, game.hole.z + 20, 0, 1, 1, 1, 0xffffff, State.Still);
+      o.held = HOLD.parcel;
+      world.abandon(o);
+    }
+    const w = people.detail(world.spawn(ARCH.person, game.hole.x + 15, game.hole.z + 15, 0, 1, 1, 1, 0xffffff, State.Driven));
+    w.obj.held = HOLD.parcel;
+    return { game, w, lying };
+  }
+
+  test('a box that is put down lies there, however much people have dropped already', () => {
+    const { game, w, lying } = laden(DROPPED);
+    const n = lying();
+    game.people.put(w);
+    expect(w.obj.held).toBe(HOLD.none);
+    expect(lying()).toBe(n + 1);
+    for (let k = 0; k < 60; k++) game.update(DT, 0, 0);
+    expect(game.world.strays.filter((o) => o.arch === ARCH.parcel && o.held > 0 && o.y > 0.01)).toEqual([]);
+  });
+
+  test('boxes at doors do not keep people from dropping things when they run', () => {
+    const { game, w } = laden(0);
+    const { people } = game;
+    for (let k = 0; k < DROPPED + 4; k++) {
+      w.obj.held = HOLD.parcel;
+      people.put(w);
+      // It has landed by the time the next one comes.
+      for (const t of (people as unknown as { tosses: { obj: Obj | null }[] }).tosses) t.obj = null;
+    }
+    w.obj.held = HOLD.parcel;
+    w.sent = false;
+    (people as unknown as { fling(w: Walker, v: number): void }).fling(w, 1);
+    expect(w.obj.held).toBe(HOLD.none);
   });
 
   test('a hole that hunts them leaves nobody behind who waits', () => {

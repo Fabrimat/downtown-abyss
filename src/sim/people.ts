@@ -220,6 +220,8 @@ export class People {
   /** Whims have their own luck, so that they do not change what the rest of the city does. */
   private readonly whim: Rng;
   private readonly tosses: Toss[] = [];
+  /** The numbers of all things that somebody has put down with care, see Obj.serial. */
+  private readonly placed = new Set<number>();
   private born = 0;
   /** Radius of the hole in this step. */
   private r = 1;
@@ -548,7 +550,7 @@ export class People {
 
   /** Puts what they hold down in front of them. */
   put(w: Walker): void {
-    this.fling(w, 0.4);
+    this.fling(w, 0.4, true);
     w.obj.held = 0;
   }
 
@@ -741,15 +743,16 @@ export class People {
   }
 
   /** What somebody holds falls to the ground, a little further on. It stays there and can be eaten. */
-  private fling(w: Walker, speed: number): void {
+  private fling(w: Walker, speed: number, careful = false): void {
     const o = w.obj;
     const key = dropOf(o.held);
     if (!key || ARCH[key].need < this.r * SPECK) return;
     // Only so many of them. The rest hold on to their things.
     const t = this.tosses.find((q) => !q.obj);
     let lying = 0;
-    for (const s of this.world.strays) if (s.held > 0 && s.arch.cat === 'street') lying++;
-    if (!t || lying >= DROPPED) return;
+    // What somebody has put at a door is no litter, and it never just disappears.
+    for (const s of this.world.strays) if (s.held > 0 && s.arch.cat === 'street' && !this.placed.has(s.serial)) lying++;
+    if (!careful && (!t || lying >= DROPPED)) return;
     const s = Math.sin(w.yaw);
     const c = Math.cos(w.yaw);
     const thing = this.world.spawn(ARCH[key], o.x - c * 0.28, o.z + s * 0.28, w.yaw, 1, 1, 1, o.tint, State.Still);
@@ -759,6 +762,14 @@ export class People {
     thing.held = o.held;
     thing.y = o.y + 0.75;
     o.held = 0;
+    if (careful) this.placed.add(thing.serial);
+    if (!t) {
+      // Everything is in the air already: this one lies there at once.
+      thing.y = o.y;
+      pitched(thing, w.yaw, 0);
+      this.world.abandon(thing);
+      return;
+    }
     t.obj = thing;
     t.arch = thing.arch;
     t.look = thing.look;
