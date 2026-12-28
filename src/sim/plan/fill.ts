@@ -940,13 +940,15 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const [qx, qz] = spot(d.s + d.door * d.w * 0.37, wall);
       taken.push({ x: qx, z: qz, ux: dx, uz: dz, hw: 0.75, hd: 0.7 });
       things.forEach((key, k) => {
-        const s = d.s - d.door * d.w * (0.36 - k * 0.24);
-        const n = drop(key, s, wall, ...(key === 'bike' ? [dx, dz] as const : face(s, true)), GOODS[key] ?? TRADES[d.trade]!.a);
+        // The parasols keep off the wall behind them, and somebody fits between two chairs.
+        const own = key === 'table' ? wall - side * 0.27 : wall;
+        const s = d.s - d.door * (d.w * 0.36 - k * Math.max(d.w * 0.24, key === 'table' ? 2.4 : 0));
+        const n = drop(key, s, own, ...(key === 'bike' ? [dx, dz] as const : face(s, true)), GOODS[key] ?? TRADES[d.trade]!.a);
         // Somebody has nearly always sat down in front of a cafe.
         if (key !== 'table' || n < 0) return;
         for (const left of [0.78, -0.78]) {
           if (luck(k * 2 + (left > 0 ? 1 : 0)) > 0.3) continue;
-          const [x, z] = spot(s + left, wall);
+          const [x, z] = spot(s + left, own);
           guests.push({ arch: ARCH.person, x, z, yaw: Math.atan2(-dx * Math.sign(left), -dz * Math.sign(left)), sx: 1, sy: 1, sz: 1, tint: 0xf4b942, folk: { act: Act.Sit, day: !TRADES[d.trade]!.late } });
         }
       });
@@ -996,7 +998,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     for (let k = 0; k < litter; k++) drop(rng.pick(['can', 'can', 'boxes', 'bag'] as const), any(), side * rng.range(l.half + 0.55, l.half + WALK - 0.45), rng.range(-1, 1), rng.range(-1, 1), rng.pick([0xd9574a, 0x3a9aa8, 0xf0b63c, 0xffffff]));
   }
   // Last, so that the numbers of the bus stops stay right.
-  takeSeats(items, seed);
+  takeSeats(items, seed, guests);
   items.push(...guests);
   return out;
 }
