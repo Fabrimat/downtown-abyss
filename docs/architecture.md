@@ -86,7 +86,7 @@ Fishing villages are small sites near a crossing of the coast, beaches are strip
 
 ## Where a run begins
 
-`birthplace()` in `game.ts` finds a pavement corner at a busy junction near the middle of the map. `cradle.ts` then looks around it for the closest place with nothing over the opening or at its rim: off the road, on level ground, clear of all that the plan and any season put there. It never asks what the weather or the hour is, so a city has one such place. Only if there is none within 24 m are a few small things left out there, written down like things that were eaten. Nobody walks within 8 m of the hole when the streets are filled for the first time, and `breakfast()` leaves a trail of rubbish a few steps away, on whichever side has room for it. A run that goes on begins where it was.
+`birthplace()` in `game.ts` finds a pavement corner at a busy junction near the middle of the map. `cradle.ts` then looks around it for the closest place with nothing over the opening or at its rim: off the road, on level ground, clear of all that the plan and any season put there. It never asks what the weather or the hour is, so a city has one such place. Only if there is none within 24 m are a few small things left out there, written down like things that were eaten. Nobody walks within 8 m of the hole when the streets are filled for the first time, and `breakfast()` leaves a trail of rubbish a few steps away, on whichever side has room for it. A run that goes on begins where it was. Behind the title page the game plays by itself, and waits three seconds before it sets out.
 
 ## A step of the simulation
 

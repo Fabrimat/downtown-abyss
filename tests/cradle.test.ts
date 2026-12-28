@@ -1,6 +1,7 @@
 /** A run begins where nothing goes down by itself: the first bite is the choice of the player. PART=0-200 looks at more cities. */
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
+import { Autoplayer, CALM_TITLE } from '../src/sim/autoplayer';
 import { cradle } from '../src/sim/cradle';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import type { Cutter, Item, Tile } from '../src/sim/plan/chunk';
@@ -37,7 +38,14 @@ describe.each([['a run', 0], ['behind the title', 30]] as const)('%s', (_, mass)
         if (Math.hypot(o.x - hole.x, o.z - hole.z) < hole.r + 0.5) eaten.push(`${o.arch.key}, a crumb`);
         destroy(o);
       };
-      for (let t = 0; t < 2; t += DT) game.update(DT, 0, 0);
+      // Behind the title nobody has a hand on it, but it plays by itself.
+      const auto = mass > 0 ? new Autoplayer(game) : null;
+      if (auto) auto.rest = CALM_TITLE;
+      for (let t = 0; t < 2; t += DT) {
+        auto?.update(DT);
+        game.update(DT, auto?.ix ?? 0, auto?.iz ?? 0);
+      }
+      if (auto) expect(auto.rest).toBeGreaterThan(0);
       expect(game.bodies.count, `city ${k}`).toBe(0);
       expect(eaten, `city ${k}`).toEqual([]);
     }
