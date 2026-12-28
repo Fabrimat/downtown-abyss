@@ -48,6 +48,13 @@ test('sees a device that gets slower, by its card if that can be asked', () => {
   expect(hidden.report(DEVICE)).toMatch(/Minute by minute: 16\.0 \(card 5\.0\), 16\.0 \(card 10\.0\)/);
 });
 
+test('tells how long the rich light took to come, where there is one', () => {
+  const t = new Timing();
+  play(t, 10, 20, { ...HIGH, waited: 4.26 });
+  play(t, 10, 20, { ...HIGH, light: 'plain', waited: 0 });
+  expect(t.report(DEVICE).match(/The rich light took .*/g)).toEqual(['The rich light took 4.3 s to come']);
+});
+
 test('keeps levels apart and forgets pauses', () => {
   const t = new Timing();
   play(t, 10, 10);

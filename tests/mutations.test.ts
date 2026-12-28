@@ -319,6 +319,12 @@ describe('what they do', () => {
     run(1.2, 1, 0);
     run(0.6, 0, 0);
     clear(game);
+    // Nor may a car push the crate away.
+    for (const c of game.traffic.cars) {
+      if (!c.active) continue;
+      game.traffic.release(c);
+      game.world.destroy(c.obj);
+    }
     const far = game.hole.r * 4.5;
     const ahead = put(game, 'crate', far);
     const behind = put(game, 'crate', -far);
