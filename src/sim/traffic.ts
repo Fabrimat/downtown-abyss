@@ -1039,9 +1039,12 @@ export class Traffic {
     return most;
   }
 
-  /** Does something stand or lie on this ground: a wreck, a bicycle, or a car that waits in front of or behind a junction? */
-  stands(b: Box): boolean {
-    for (let k = 0; k < this.littered; k++) if (depth(b, this.things[k]!.box) > 0) return true;
+  /** Does something stand or lie on this ground: a wreck, a bicycle (unless `firm`), or a car that waits in front of or behind a junction? */
+  stands(b: Box, firm = false): boolean {
+    for (let k = 0; k < this.littered; k++) {
+      const { box } = this.things[k]!;
+      if (depth(b, box) > 0 && !(firm && this.lies(box))) return true;
+    }
     for (const o of this.cars) if (o.active && o.v < 0.2 && o.turn < 0 && !o.over && depth(b, o.box) > ELBOWS) return true;
     return false;
   }

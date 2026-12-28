@@ -10,6 +10,7 @@ import { Game } from '../src/sim/game';
 import { pathAt } from '../src/sim/plan/bays';
 import { laneFor } from '../src/sim/plan/profile';
 import { locate } from '../src/sim/plan/shape';
+import { ride } from '../src/sim/plan/streets';
 import { State, type Obj } from '../src/sim/world';
 import { herds, massFor } from './places';
 
@@ -140,4 +141,45 @@ test('whoever comes to the hole stops, falls or runs, and rider and bicycle can 
   if (TELL) console.log('off', off, 'eaten', JSON.stringify(game.counts));
   expect(off).toBeGreaterThan(0);
   expect(ARCH.cycle.need).toBeGreaterThan(ARCH.person.need);
+});
+
+test('whoever finds every other road blocked turns back after a while', { timeout: 60_000 }, () => {
+  for (let seed = 1; seed < 20; seed++) {
+    const game = start(seed);
+    const { cutter } = game.world;
+    const c = game.cycles.list.find((k) => {
+      const j = cutter.junction(k.ahead);
+      return k.active && k.turn < 0 && !j.through && !j.rail && j.arms.length > 2 && k.line.length - k.s > 25;
+    });
+    if (!c) continue;
+    const { line, dir } = c;
+    for (const o of game.traffic.cars) {
+      if (!o.active) continue;
+      game.world.destroy(o.obj);
+      game.traffic.release(o);
+    }
+    game.traffic.target = 0;
+    // A bus lies across every other road.
+    const buses: { bus: Obj; x: number; z: number }[] = [];
+    for (const a of cutter.junction(c.ahead).arms) {
+      if (a.line === line && a.start === dir < 0) continue;
+      const to = a.start ? 1 : -1;
+      const [x, z, dx, dz] = ride(a.line, to, game.traffic.clear(a.line, to, false) + 2.5, 0);
+      const bus = game.world.spawn(ARCH.bus, x, z, Math.atan2(dx, dz) + Math.PI / 2, 1, 1, 1, 0xffffff, State.Still);
+      game.world.strays.push(bus);
+      buses.push({ bus, x, z });
+    }
+    let back = -1;
+    for (let t = 0; t < 130 && back < 0 && c.active; t += DT) {
+      // Nobody gets them out of the way.
+      for (const { bus, x, z } of buses) [bus.x, bus.z] = [x, z];
+      step(game);
+      if (c.turn >= 0) expect(c.next, 'it went in without a way out').toBe(line);
+      if (c.line === line && c.dir === -dir) back = t;
+    }
+    if (TELL) console.log('city', seed, 'back after', back, 'active', c.active, 'turns', c.turns);
+    expect(back).toBeGreaterThan(20);
+    return;
+  }
+  throw new Error('no cyclist in front of a junction');
 });
