@@ -182,7 +182,7 @@ const EARN: Record<string, (d: Desk) => void> = {
   skate: (d) => {
     d.game.world.frozen = () => true;
     d.look();
-    d.game.hole.x += 500;
+    d.game.hole.x += 501;
   },
   snowmen: (d) => d.eat('snowman', 50),
   cranes: (d) => d.eat('gantry', 50),
