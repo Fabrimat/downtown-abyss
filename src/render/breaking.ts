@@ -16,7 +16,7 @@ import { Pool, type CityStage } from './stage';
 /** Seconds from the edge of the hole to the crack: by then it has begun to tip, and the rim is about to give way. */
 const TIPS = 0.12;
 /** At first the parts hang in the air, or they would be gone before anybody has seen them: seconds, more for the upper ones, and what is left of their weight. */
-const HANG = { least: 0.16, more: 0.24, weight: 0.38 };
+const HANG = { least: 0.18, more: 0.26, weight: 0.32 };
 /** Turns of a part, in radians per second: at least, and more by chance. */
 const SPIN = { least: 1.8, more: 1.8 };
 /** Smaller than this share of the hole nobody would see it. */
@@ -171,7 +171,7 @@ export class Breaking {
     const { qx, qy, qz, qw } = bed;
     const up = stage.base(o) - lift;
     const turn = this.calm ? CALM.push : 1;
-    const push = turn * (1.6 + hole.r * 0.5);
+    const push = turn * (2.4 + hole.r * 0.7);
     const first = this.shards.length;
     for (const { piece, pool } of parts) {
       if (piece.kits.length > 0 && !piece.kits.includes(carried)) continue;
@@ -217,7 +217,7 @@ export class Breaking {
     parts.sort((s, t) => s.py - t.py).forEach((s, k) => {
       const high = k / (n - 1);
       s.hang = HANG.least + HANG.more * high;
-      s.vy += push * (0.2 + high);
+      s.vy += push * (0.1 + 0.8 * high);
       const spin = turn * (SPIN.least + Math.random() * SPIN.more) * (k % 2 ? 1 : -1);
       const [a, up] = [Math.random() * TAU, Math.random() - 0.5];
       const flat = Math.sqrt(1 - up * up);
@@ -232,7 +232,7 @@ export class Breaking {
     const from = parts[0]!.angle;
     parts.forEach((s, k) => {
       const a = from + (k / n) * TAU;
-      const aside = Math.max(r * 0.25, (r * 0.8 - s.size * 1.2) * 0.9);
+      const aside = turn * Math.max(r * 0.35, (r - s.size * 0.8) * 0.85);
       [s.toX, s.toZ] = [Math.cos(a) * aside, Math.sin(a) * aside];
       s.vx += Math.cos(a) * push;
       s.vz += Math.sin(a) * push;
@@ -268,8 +268,8 @@ export class Breaking {
     s.hx += (hole.vx - s.hx) * along;
     s.hz += (hole.vz - s.hz) * along;
     const k = damp(hangs ? 3.5 : 7, dt);
-    s.vx += ((hole.x + s.toX - s.px) * 3 - s.vx) * k;
-    s.vz += ((hole.z + s.toZ - s.pz) * 3 - s.vz) * k;
+    s.vx += ((hole.x + s.toX - s.px) * 5 - s.vx) * k;
+    s.vz += ((hole.z + s.toZ - s.pz) * 5 - s.vz) * k;
     s.px += (s.hx + s.vx) * dt;
     s.py += s.vy * dt;
     s.pz += (s.hz + s.vz) * dt;
