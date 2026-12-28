@@ -391,6 +391,16 @@ describe('two states become one', () => {
     expect(join({ save: once, kept: null }, b).save).toEqual(once);
   });
 
+  test('a copy from another city is no news to whoever has already played in this one', () => {
+    for (const other of [WORLD - 1, WORLD + 1]) {
+      const [here, there] = [state(null), state(null, false, 'two')];
+      here.save.world = WORLD;
+      there.save.world = other;
+      expect([join(here, there).save.world, join(there, here).save.world]).toEqual([WORLD, WORLD]);
+      expect(join(there, there).save.world).toBe(other);
+    }
+  });
+
   test('on one device the counter decides, not the clock', () => {
     const a = state(null);
     const b = state(null);
