@@ -78,6 +78,13 @@ test('lamps are on where somebody is at the wheel, and off in whatever is parked
       if (!lit(c.obj) || !beam(c.obj)) wrong.add(`${c.obj.arch.key} drives without lamps`);
     }
   }
+  // What has no lamps throws no light, whoever sits in it.
+  const trailer = game.world.spawn(ARCH.trailer, game.hole.x + 30, game.hole.z, 0, 1, 1, 1, 0x2f8f9d, State.Driven);
+  trailer.riders = 1;
+  stage.moved(trailer);
+  expect(beam(trailer)).toBe(false);
+  game.world.destroy(trailer);
+  for (const key of ['car', 'van', 'bus', 'harvester', 'tractor', 'scooter'] as const) expect(stage.pools[ARCH[key].id]!.lamps, key).toBe(true);
   // An engine in a siding of the plan, and one with a train.
   const siding = game.world.spawn(ARCH.loco, game.hole.x + 30, game.hole.z, 0, 1, 1, 1, 0x2f8f9d, State.Still);
   expect(lit(siding)).toBe(false);
