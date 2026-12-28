@@ -634,9 +634,8 @@ export class Match {
     }
     [o.x, o.z] = siteOf(q, this.a, MID + this.b);
     o.y = this.h;
-    // It rolls along the way it goes.
-    const v = Math.hypot(this.va, this.vb);
-    if (v > 0.1) roll(o, yawAt(q, this.va, this.vb), this.time * 7);
+    // It only spins. Things turn over their lowest point: rolling, it would be below the grass half of the time.
+    if (Math.hypot(this.va, this.vb) > 0.1) o.setYaw(this.time * 7);
     this.world.stage.moved(o);
   }
 
@@ -696,12 +695,3 @@ export class Match {
 
 const at = (s: Spot): [number, number] => [s.a, s.b];
 const chunkOf = (q: Stadium): [cx: number, cz: number] => [Math.floor(q.x / CH), Math.floor(q.z / CH)];
-
-/** Turned by `yaw`, and over to the front by `by`. */
-function roll(o: Obj, yaw: number, by: number): void {
-  const [s, c, sy, cy] = [Math.sin(by / 2), Math.cos(by / 2), Math.sin(yaw / 2), Math.cos(yaw / 2)];
-  o.qx = cy * s;
-  o.qy = sy * c;
-  o.qz = -sy * s;
-  o.qw = cy * c;
-}

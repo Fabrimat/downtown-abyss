@@ -186,6 +186,8 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
       expect(Math.abs(a)).toBeLessThan(FIELD[0] + 1);
       expect(Math.abs(b)).toBeLessThan(GRASS[1]);
       expect(match.ball!.y).toBeGreaterThanOrEqual(0);
+      // Turned over, it would be below the grass.
+      expect(Math.hypot(match.ball!.qx, match.ball!.qz)).toBeLessThan(0.001);
       for (const p of match.players) {
         expect(Math.abs(p.a)).toBeLessThanOrEqual(FIELD[0]);
         expect(Math.abs(p.b)).toBeLessThan(GRASS[1]);
@@ -319,16 +321,31 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
     const v = new Visit(f, 9, 0, -60);
     v.wait(1);
     v.b = MID;
-    v.wait(PATIENCE - 2);
-    expect(v.news).toEqual([]);
+    // A ball may well go down meanwhile. There is always another one here: this is only about their patience.
+    const stay = (s: number): void => v.wait(s, () => (v.game.match.score[2] = 0));
+    stay(PATIENCE - 2);
+    expect(v.news).not.toContain('off');
     v.b = -60;
     v.wait(PATIENCE + 2);
     expect(v.game.match.phase).toBe('play');
     v.b = MID;
-    v.wait(PATIENCE - 2);
-    expect(v.news).toEqual([]);
+    stay(PATIENCE - 2);
+    expect(v.news).not.toContain('off');
+    stay(4);
+    expect(v.news.filter((x) => x !== 'ball')).toEqual(['off']);
+  });
+
+  test('a new match begins with new patience', () => {
+    const v = new Visit(f, 9, 0, MID);
+    const stay = (s: number): void => v.wait(s, () => (v.game.match.score[2] = 0));
+    stay(PATIENCE - 2);
+    v.b = -1500;
     v.wait(4);
-    expect(v.news).toEqual(['off']);
+    expect(v.game.match.phase).toBe('none');
+    v.b = MID;
+    stay(PATIENCE - 4);
+    expect(v.game.match.phase).toBe('play');
+    expect(v.news).not.toContain('off');
   });
 
   test('a hole of 6 m may stay as long as it likes', () => {
