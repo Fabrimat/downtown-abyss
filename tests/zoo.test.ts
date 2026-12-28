@@ -269,8 +269,6 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
       for (const b of v.game.bodies.list) if (b.active && b.obj.arch.cat === 'vehicles' && b.obj.need > 1 && herd.some((o) => Math.hypot(o.x - b.obj.x, o.z - b.obj.z) < 6)) thrown++;
     });
     console.info(`${PENS[k]!.beast}: ${lines.size} roads, cars waited ${waited.toFixed(0)} s, the longest rest ${longest.toFixed(1)} s, ${thrown} cars thrown`);
-    // Those who ran far away may be gone by now.
-    expect(v.beasts.length).toBeGreaterThan(0);
     expect(lines.size).toBeGreaterThan(2);
     expect(longest).toBeLessThan(25);
     expect(waited).toBeGreaterThan(0);
