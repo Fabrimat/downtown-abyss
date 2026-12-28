@@ -314,6 +314,8 @@ export const en = {
     map_note: 'It shows which districts suit your size',
     stamp: 'The Department has noticed you',
     stamp_note: 'More stamps, more trouble. Open the file',
+    seen: 'Open eye: you are being watched',
+    seen_note: 'Out of their sight your file calms down',
     mixer: 'Stay out of wet cement',
     mixer_note: 'Gulp just before it lands to send it back',
     lid: 'Get out from under the lid',

@@ -298,6 +298,8 @@ export const it: Words = {
     map_note: 'Mostra quali zone sono della tua taglia',
     stamp: "L'Ufficio si è accorto di te",
     stamp_note: 'Più timbri, più guai. Apri il fascicolo',
+    seen: 'Occhio aperto: qualcuno ti vede',
+    seen_note: 'Lontano dai loro occhi il caso si calma',
     mixer: 'Evita il cemento fresco',
     mixer_note: 'Risucchia prima che cada e lo rimandi su',
     lid: 'Togliti da sotto il coperchio',
