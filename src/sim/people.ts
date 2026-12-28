@@ -36,7 +36,7 @@ const REACHED = 2.2;
 const LINGER: ReadonlySet<Area> = new Set<Area>(['oldtown', 'downtown', 'village', 'fishing', 'walled', 'alpine', 'yule']);
 
 /** Most people that fit into a vehicle. */
-export const ROOM = { bus: 20, rail: 30 } as const;
+export const ROOM = { bus: 20, tram: 26, rail: 30 } as const;
 
 export class Walker {
   obj!: Obj;
@@ -476,22 +476,43 @@ export class People {
 
   /** Lets one passenger out at a door. Returns false when the streets are full. */
   alight(h: Halt, door: number, carrier: Obj): boolean {
-    if (this.alive > this.target * 1.5 + 30 || carrier.riders <= 1) return false;
-    const w = this.slot();
+    const x = h.doorX[door]!;
+    const z = h.doorZ[door]!;
+    if (h.kind === 'tram') return this.descend(carrier, x, z, h.line, h.side);
+    const w = this.emerge(carrier, x, z, this.steep(h));
     if (!w) return false;
-    const { rng } = this;
-    carrier.riders--;
-    this.alive++;
-    this.create(w, rng.chance(0.12) ? 'gazer' : rng.chance(0.35) ? 'worker' : 'person', h.doorX[door]!, h.doorZ[door]!, this.steep(h));
     const [, s] = this.closest(h.line, h.x, h.z);
     if (h.kind === 'bus') {
-      this.stroll(w, h.line, h.side, rng.chance(0.5) ? 1 : -1, s);
+      this.stroll(w, h.line, h.side, this.rng.chance(0.5) ? 1 : -1, s);
       return true;
     }
     w.deck = h;
     w.base = DECK;
     this.leave(w, h);
     return true;
+  }
+
+  /** The same in the middle of a road: straight to the pavement on this side of it, and then on. */
+  descend(carrier: Obj, x: number, z: number, line: Line, side: number): boolean {
+    const w = this.emerge(carrier, x, z);
+    if (!w) return false;
+    const [, s] = this.closest(line, x, z);
+    this.stroll(w, line, side, this.rng.chance(0.5) ? 1 : -1, s);
+    const [px, pz] = ride(line, 1, s, side * walkAt(line));
+    w.via.push(px, pz);
+    return true;
+  }
+
+  /** Somebody comes out of a vehicle, if there is room for them in the streets. */
+  private emerge(carrier: Obj, x: number, z: number, steep = false): Walker | null {
+    if (this.alive > this.target * 1.5 + 30 || carrier.riders <= 1) return null;
+    const w = this.slot();
+    if (!w) return null;
+    const { rng } = this;
+    carrier.riders--;
+    this.alive++;
+    this.create(w, rng.chance(0.12) ? 'gazer' : rng.chance(0.35) ? 'worker' : 'person', x, z, steep);
+    return w;
   }
 
   /** Somebody gets out of a car and is busy right beside it, until they get in again. Null when there is no room for them. */
@@ -1609,9 +1630,9 @@ export class People {
     w.dash = true;
   }
 
-  /** The bus stop on this side of a street. */
+  /** The bus or tram stop on this side of a street. */
   private at(line: Line, side: number): Halt | null {
-    for (const c of this.world.chunks.values()) for (const h of c.halts) if (h.kind === 'bus' && h.line === line && h.side === side) return h;
+    for (const c of this.world.chunks.values()) for (const h of c.halts) if (h.kind !== 'rail' &&h.line === line && h.side === side) return h;
     return null;
   }
 
@@ -1649,7 +1670,7 @@ export class People {
     w.tx = this.placeX(h, place);
     w.tz = this.placeZ(h, place);
     w.via.length = 0;
-    if (h.kind !== 'bus' || !w.line) return;
+    if (h.kind === 'rail' || !w.line) return;
     // Along the pavement to the stop.
     const [, s] = this.closest(w.line, w.obj.x, w.obj.z);
     const [, t] = this.closest(w.line, w.tx, w.tz);
@@ -1736,7 +1757,7 @@ export class People {
     if (w.mode === 'queue') {
       const h = w.halt!;
       w.timer -= dt;
-      if (!h.standing && !h.gone && h.kind === 'bus') {
+      if (!h.standing && !h.gone && h.kind !== 'rail') {
         // The stop is gone from one moment to the next. Nobody waits to see what goes next.
         this.unqueue(w);
         this.scare(w, 1.5);

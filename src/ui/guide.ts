@@ -5,6 +5,7 @@
 import { t } from '../lang';
 import { el, icon, onPress, onTouch } from './dom';
 import { ICON } from './icons';
+import type { Passing } from './passing';
 
 /** What a step is about. The first three are in the city, and whoever draws it has to say where. */
 export type Pointer = 'hole' | 'threat' | 'place' | 'fits' | 'level' | 'fullness' | 'gulp' | 'map' | 'cards' | 'chain' | 'stamps' | 'permit';
@@ -36,6 +37,8 @@ export class GuideSlip {
   /** Belongs over everything else of the play view. */
   readonly ring = el('div', 'guide-ring', el('i'));
   note: GuideNote | null = null;
+  /** Lets it leave the column of the slips. */
+  passing: Passing | null = null;
   private looked = 0;
   /** The way out. It stays there from step to step: a new one under the finger would miss the end of the tap. */
   private stop: HTMLElement | null = null;
@@ -62,12 +65,13 @@ export class GuideSlip {
   show(note: GuideNote | null, skip: () => void): boolean {
     if (same(note, this.note)) return false;
     const cards = note?.at === 'cards';
-    const stay = this.stop !== null && (this.note?.at === 'cards') === cards;
+    const stay = note !== null && this.stop !== null && (this.note?.at === 'cards') === cards;
+    // Every step is a slip of its own. Where the way out stays, only a copy of the last one leaves.
+    if (!stay) this.away(true);
     this.note = note;
     this.looked = 0;
     this.ring.hidden = true;
     if (!note) {
-      this.el.hidden = true;
       this.el.replaceChildren();
       this.stop = null;
       return true;
@@ -77,18 +81,51 @@ export class GuideSlip {
     const said = el('div', '', el('strong', '', note.text), note.note ? el('span', '', note.note) : null);
     this.skip = skip;
     if (stay) {
-      this.el.children[0]!.replaceWith(sign);
-      this.el.children[1]!.replaceWith(said);
-      this.stop!.textContent = t('hud.skip');
+      this.turn(() => {
+        this.el.children[0]!.replaceWith(sign);
+        this.el.children[1]!.replaceWith(said);
+        this.stop!.textContent = t('hud.skip');
+      });
     } else this.el.replaceChildren(sign, said, (this.stop = this.wayOut(cards)));
     this.live.textContent = note.note ? t('hud.said', { title: note.text, note: note.note }) : note.text;
     return true;
   }
 
+  private get column(): Passing | null {
+    return this.el.parentElement?.classList.contains('notices') ? this.passing : null;
+  }
+
+  /** The last step leaves and this one comes in, without hiding the button that a finger may be on. */
+  private turn(make: () => void): void {
+    const passing = this.column;
+    if (this.el.hidden || !passing) return make();
+    passing.change(() => {
+      passing.leave(this.el);
+      make();
+      // Lets it come in once more.
+      this.el.style.animation = 'none';
+      void this.el.offsetWidth;
+      this.el.style.animation = '';
+      passing.enter(this.el);
+    });
+  }
+
+  /** Hides it or shows it. On the page with the cards it is not in the column, and nothing has to move. */
+  private away(on: boolean): void {
+    if (this.el.hidden === on) return;
+    const passing = this.column;
+    if (!passing) return void (this.el.hidden = on);
+    passing.change(() => {
+      if (on) passing.leave(this.el);
+      else passing.enter(this.el);
+      this.el.hidden = on;
+    });
+  }
+
   /** Every frame. `busy` while something more urgent is in its place. */
   update(now: number, busy: boolean): void {
     if (!this.note) return;
-    hide(this.el, busy && this.note.at !== 'cards');
+    this.away(busy && this.note.at !== 'cards');
     // A ring without its slip would only be a riddle.
     if (this.el.hidden) {
       hide(this.ring, true);
