@@ -76,6 +76,8 @@ export class Walker {
   bend = 0;
   bent = 0;
   lost = 0;
+  /** The table or the bench that somebody is getting up from. */
+  seat: Box | null = null;
   /** The place it walks to now, how close it has come, seconds since it came any closer, and seconds of squeezing through. */
   goalX = 0;
   goalZ = 0;
@@ -747,6 +749,7 @@ export class People {
     w.deck = null;
     w.under = null;
     w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = 0;
+    w.seat = null;
     w.goalX = w.goalZ = NaN;
     w.base = 0;
     w.dash = false;
@@ -774,6 +777,7 @@ export class People {
     this.world.detach(o);
     o.state = State.Driven;
     this.start(w, o);
+    w.seat = this.world.solids.hit(o.x, o.z, BODY);
     w.speed = 1.5;
     if (!shore) this.scare(w);
     else {
@@ -1105,14 +1109,17 @@ export class People {
     }
     const walls = this.around(w, runs, dt);
     const near = this.bystanders(w);
+    // Up from the table by any way, also between two of them.
+    if (w.seat && sunk(w.seat, o.x, o.z, BODY) <= 0) w.seat = null;
     // Whoever is inside something already gets out of it first, and is not held by it.
     const room = w.thin > 0 ? SLIM : BODY;
-    for (const t of walls) if (sunk(t, o.x, o.z, room - 0.03) > 0) this.shake(o, t, dt);
+    for (const t of walls) if (t !== w.seat && sunk(t, o.x, o.z, room - 0.03) > 0) this.shake(o, t, dt);
     let what: Box | null = null;
     const clear = (b: number): boolean => {
       const s = Math.sin(b);
       const c = Math.cos(b);
       for (const t of walls) {
+        if (t === w.seat) continue;
         // Out of it is always fine, further into it never.
         const now = Math.max(0, sunk(t, o.x, o.z, room));
         for (const d of AHEAD) if (sunk(t, o.x + s * d, o.z + c * d, room) > now) return ((what = t), false);
@@ -1168,7 +1175,7 @@ export class People {
     if (runs) {
       const fits = (b: number): boolean => {
         const [x, z] = [o.x + Math.sin(b) * AHEAD[0], o.z + Math.cos(b) * AHEAD[0]];
-        for (const t of walls) if (sunk(t, x, z, SLIM) > Math.max(0, sunk(t, o.x, o.z, SLIM))) return false;
+        for (const t of walls) if (t !== w.seat && sunk(t, x, z, SLIM) > Math.max(0, sunk(t, o.x, o.z, SLIM))) return false;
         return dry(b);
       };
       for (let k = 0; k < 15; k++) {
