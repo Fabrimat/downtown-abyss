@@ -1167,7 +1167,7 @@ export const it: Words = {
     pretzelcart: 'carretti dei brezel',
     townwall: 'mura del castello',
     timberhouse: 'case a graticcio',
-    keep: 'castelli',
+    chapel: 'cappelle',
     woodpile: 'cataste di legna',
     cow: 'mucche',
     chalet: 'baite',

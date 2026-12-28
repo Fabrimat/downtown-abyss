@@ -242,6 +242,12 @@ function castle(l: Lot): void {
       for (const [u, v] of [[-0.7, 0.72], [0.6, 0.72], [0.1, -0.72]] as const) p.someone(a + u, cross - 3.4 + v, 0, -v, rng.pick(CLOTHES), { act: Act.Sit });
     }
     p.pad(-half + 1, inner - 3, near + 1, cross - 1, SURFACE.grass, LAWN, 2);
+    // An old tree gives shade to the tables, and two have found something to look at.
+    p.put('bigtree', half - 5, near + 8.6, 0, 1, rng.pick(LEAVES), 0.7);
+    for (const a of [right + 0.4, right + 2.4]) p.put('planter', a, near + 8.6, 0, 1, rng.pick(LEAVES));
+    p.someone(right - 1.8, near + 8, 1, 0.4, rng.pick(CLOTHES), { act: Act.Talk, held: 'none', day: true });
+    p.someone(right - 0.8, near + 8.4, -1, -0.4, rng.pick(CLOTHES), { act: Act.Chat, held: 'none', day: true });
+    p.put('appletree', -half + 10.6, cross - 3.6, 0, 1, rng.pick(LEAVES), 0.8);
   }
   p.put('haystack', -half + 3.8, near + 5, 0, 1, 0xe3c169, 0.85);
   p.put('trough', -half + 3, near + 9.4, 1, 0);
@@ -302,6 +308,16 @@ function church(l: Lot): void {
     p.put('bigtree', (green + wide / 2 - 1) / 2, deep - 5, 0, 1, rng.pick(LEAVES), 0.85);
     p.put('bench', (green + wide / 2 - 1) / 2, deep / 2 + 5.2, 0, -1);
     p.someone((green + wide / 2 - 1) / 2 - 0.4, deep / 2 + 5.2, 0, -1, rng.pick(CLOTHES), { act: Act.Sit, held: 'book', day: true });
+    // A wide one has flowers along its edge, more trees, and room to dance.
+    const [side, back] = [wide / 2 - 1, deep / 2 + 4];
+    if (side - green > 9) {
+      p.put('appletree', side - 2.4, back + 3, 0, 1, rng.pick(LEAVES), 0.95);
+      p.put('tree', green + 2, deep - 3, 0, 1, rng.pick(LEAVES), 1.05);
+      p.put('appletree', side - 2.6, deep - 3.4, 0, 1, rng.pick(LEAVES), 0.9);
+      for (let a = green + 1.4, n = 0; a < side - 5; a += 2, n++) p.put('flowers', a, back + 1, 0, -1, PETALS[n % 3]!);
+      const lawn = (green + side) / 2;
+      for (const [u, v, act] of [[-3, 5.6, Act.Dance], [-1.6, 6.4, Act.Dance], [-3.2, 7.2, Act.Dance], [2.6, 5.4, Act.Talk], [3.8, 5.6, Act.Chat]] as const) p.someone(lawn + u, back + v, act === Act.Talk ? 1 : act === Act.Chat ? -1 : 0.2, act === Act.Dance ? -1 : 0, rng.pick(CLOTHES), { act, held: 'none', day: true });
+    }
   }
   p.put('pretzelcart', nave - 5, deep / 2 - 4, 1, 0, 0xd9574a);
   let k = 0;
@@ -309,6 +325,12 @@ function church(l: Lot): void {
     if (p.put('marketstall', a, 5.4, 0, -1, [0xf0b63c, 0x3f8f86, 0xd9574a, 0x2f7fa8][k % 4])) p.someone(a - 0.4, 2.8, 0, 1, rng.pick(CLOTHES), { act: Act.Use, held: k % 2 ? 'bag' : 'groceries', day: true });
   }
   for (const [a, b] of [[mid + 5, deep / 2 - 0.6], [mid + 8, deep / 2 + 0.4], [mid - 4.8, deep / 2]] as const) p.put('table', a, b, 0, 1, rng.pick([0xd9574a, 0xf0b63c]));
+  // Between the stalls and the way across: trees in a row with benches, and those who have bought something.
+  for (let a = nave + 6.7, n = 0; a < wide / 2 - 3; a += 3.6, n++) {
+    if (n % 2) p.put('bench', a, deep / 2 - 6.6, 0, -1);
+    else p.put('tree', a, deep / 2 - 7, 0, 1, rng.pick(LEAVES), 0.85);
+    if (n % 2) p.someone(a + 0.4, 9.4, n % 4 === 1 ? 1 : -1, -0.3, rng.pick(CLOTHES), { role: 'shopper', act: Act.Free });
+  }
   for (const b of [3, 7]) p.put('planter', nave - 3.4, b, 1, 0, rng.pick(LEAVES));
   p.put('tree', nave - 5.4, 5, 0, 1, rng.pick(LEAVES), 0.9);
   for (const [a, b, act] of [[mid - 2.2, deep / 2 - 2.4, Act.Film], [mid + 2, deep / 2 - 2.6, Act.Talk], [mid + 2.9, deep / 2 - 2.5, Act.Chat], [nave + 0.6, deep - 16, Act.Rest], [nave - 0.6, deep / 2 - 4, Act.Free]] as const) p.someone(a, b, act === Act.Talk ? 1 : act === Act.Chat ? -1 : 0, 1, rng.pick(CLOTHES), { act, held: act === Act.Film ? 'film' : 'none', day: true });

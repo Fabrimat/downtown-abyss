@@ -1,6 +1,7 @@
 /**
  * Areas with a character of their own, seen by holes of several sizes. Output goes to
- * shots/areas-*.png. SCENE=food,camp picks some of them, SEED=3 another city.
+ * shots/areas-*.png. SCENE=food,camp picks some of them, SEED=3 another city,
+ * AT=657,988 a place of your own instead of the one that is looked for.
  */
 import { expect, test, type Page } from '@playwright/test';
 
@@ -121,7 +122,7 @@ for (const s of SCENES) {
       if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
     });
     await load(page);
-    const at = await find(page, s.find, s.nth ?? 0);
+    const at = process.env['AT']?.split(',').map(Number) ?? (await find(page, s.find, s.nth ?? 0));
     expect(at, s.find).not.toBeNull();
     const [x, z] = [at![0] + (s.by?.[0] ?? 0), at![1] + (s.by?.[1] ?? 0)];
     await load(page, `&at=${x.toFixed(0)},${z.toFixed(0)}&mass=${s.mass}&season=summer`);

@@ -1187,7 +1187,7 @@ export const en = {
     pretzelcart: 'pretzel carts',
     townwall: 'castle walls',
     timberhouse: 'timber houses',
-    keep: 'castles',
+    chapel: 'chapels',
     woodpile: 'wood piles',
     cow: 'cows',
     chalet: 'chalets',
