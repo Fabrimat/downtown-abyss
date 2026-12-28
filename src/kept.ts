@@ -2,7 +2,7 @@
  * The run that was left, kept on the device until somebody comes back to it. It stands beside the
  * save, which only holds its summary. The rules are in docs/saving.md.
  */
-import { FILED, MAX_RECORDS, WORLD, recordRun, type Mark, type RunSummary, type Save } from './save';
+import { FILED, MAX_RECORDS, WORLD, elsewhere, recordRun, type Mark, type RunSummary, type Save } from './save';
 import type { Shelf } from './shelf';
 import { RUN_FORMAT, parseFrozen, type Frozen } from './sim/frozen';
 
@@ -164,7 +164,8 @@ export function join(a: State, b: State): Joined {
   save.permits = { ...x.permits };
   for (const [id, step] of Object.entries(y.permits)) save.permits[id] = Math.max(step, save.permits[id] ?? 0);
   save.taught = x.taught || y.taught;
-  save.world = Math.max(x.world, y.world);
+  // Whoever has already seen this city on one device is told nothing about another one.
+  save.world = elsewhere(x.world) && elsewhere(y.world) ? Math.max(x.world, y.world) : WORLD;
   const over = new Set([...x.filed, ...y.filed]);
   save.open = null;
   const runs: Joined['runs'] = [];
