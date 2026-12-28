@@ -292,6 +292,8 @@ test('a new run asks first when another one was left, and one from an older city
 });
 
 test('two windows do not undo what the other one saved', async ({ page, context }) => {
+  // Two games are drawn at once here, by one processor.
+  test.setTimeout(300_000);
   const totals = (p: Page): Promise<[number, string | undefined]> =>
     p.evaluate(() => {
       const { totals, open } = JSON.parse(localStorage.getItem('downtown-abyss')!) as { totals: { runs: number }; open: { id: string } | null };
