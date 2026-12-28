@@ -165,7 +165,7 @@ describe('a run that is put away', () => {
   test('is refused when it does not fit', () => {
     expect(parseFrozen(frozen, WORLD)).not.toBeNull();
     expect(parseFrozen(frozen, WORLD + 1)).toBeNull();
-    for (const wrong of [null, 3, {}, { ...frozen, v: RUN_FORMAT + 1 }, { ...frozen, mass: NaN }, { ...frozen, mass: -1 }, { ...frozen, x: 1e9 }, { ...frozen, counts: {} }, { ...frozen, taken: '!' }, { ...frozen, taken: frozen.taken.slice(0, 18) }, { ...frozen, owned: [3] }, { ...frozen, choice: [4] }, { ...frozen, waits: [1, 2, 3] }, { ...frozen, waits: [1, 2, 3, 1e9] }]) {
+    for (const wrong of [null, 3, {}, { ...frozen, v: RUN_FORMAT + 1 }, { ...frozen, mass: NaN }, { ...frozen, mass: -1 }, { ...frozen, x: 1e9 }, { ...frozen, counts: {} }, { ...frozen, taken: '!' }, { ...frozen, taken: frozen.taken.slice(0, 8) }, { ...frozen, taken: frozen.taken.slice(0, -4) }, { ...frozen, owned: [3] }, { ...frozen, choice: [4] }, { ...frozen, waits: [1, 2, 3] }, { ...frozen, waits: [1, 2, 3, 1e9] }]) {
       expect(parseFrozen(wrong, WORLD)).toBeNull();
     }
   });
