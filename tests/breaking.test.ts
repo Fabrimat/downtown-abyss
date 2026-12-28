@@ -244,7 +244,7 @@ describe('in the hole', () => {
         breaking.update(DT, game.bodies.list, hole);
         table.most = Math.max(table.most, breaking.count);
         out = breaking.places().some(([d, y]) => d > hole.r && y > -0.5) ? out + DT : 0;
-        expect(out, `${key}: seconds beside the opening`).toBeLessThan(0.5);
+        expect(out, `${key}: seconds beside the opening`).toBeLessThan(0.3);
       }
       expect(table.most, key).toBeGreaterThan(1);
       expect(breaking.count, key).toBe(0);
