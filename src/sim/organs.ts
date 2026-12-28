@@ -5,7 +5,7 @@
  */
 import { TAU, clamp, damp } from '../core/math';
 import type { Rng } from '../core/rng';
-import { AFLOAT, CATEGORIES, type ArchKey, type Category } from './archetypes';
+import { AFLOAT, CATEGORIES, FOOTED, type Category } from './archetypes';
 import { MAX_BODIES } from './bodies';
 import type { Patch } from './crews';
 import type { Game } from './game';
@@ -36,8 +36,6 @@ const WASTE = 9;
 const STARE = 16;
 /** Something for the solver to keep free for what the hole itself takes. */
 const SPARE_BODIES = 30;
-/** Built into the shore, so it is not seafood. */
-const FIXED: ReadonlySet<ArchKey> = new Set<ArchKey>(['jetty', 'post']);
 /** Metres up per metre that make a slope. */
 const STEEP = 0.12;
 
@@ -352,7 +350,7 @@ export class Organs {
     // An undermined building went in like something smaller, but there is just as much of it.
     const whole = o.arch.need * Math.max(o.sx, o.sz);
     const rest = this.level.rot && cat === 'buildings' && o.need < whole ? (whole / o.need) ** 1.7 - 1 : 0;
-    const sea = this.level.seafood && AFLOAT.has(o.arch.key) && !FIXED.has(o.arch.key) ? this.dose('seafood') - 1 : 0;
+    const sea = this.level.seafood && AFLOAT.has(o.arch.key) && !FOOTED.has(o.arch.key) ? this.dose('seafood') - 1 : 0;
     return this.extra(cat) + rest + sea + (cat === 'rail' && this.level.fare ? this.dose('fare') - 1 : 0) + (o === this.gaze ? this.dose('eye') - 1 : 0);
   }
 
@@ -942,7 +940,7 @@ export class Organs {
     let adrift = 0;
     this.around(h.x, h.z, h.r * 4 + 45, (o) => {
       near[o.arch.cat]++;
-      if (AFLOAT.has(o.arch.key) && !FIXED.has(o.arch.key)) adrift++;
+      if (AFLOAT.has(o.arch.key) && !FOOTED.has(o.arch.key)) adrift++;
       if (o.arch.cat === 'buildings' && o.need > h.r && o.need < h.r * 1.4) almost++;
     });
     const reach = h.r * 4 + 60;
