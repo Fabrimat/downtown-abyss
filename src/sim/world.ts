@@ -146,6 +146,8 @@ export const QUEUE = 5;
 const LITTER = 80;
 /** Metres per second by which something slides out of a wall. */
 const EASE = 5;
+/** Seconds after which it stays where it is. Between two walls there may be no way out. */
+const EASED = 4;
 /** Metres the hole may move before the surroundings are looked over again. */
 const STRIDE = 10;
 /**
@@ -167,8 +169,8 @@ export class World {
   readonly solids = new Solids();
   /** Objects without a home chunk: wrecks, lids, uncoupled carriages. */
   readonly strays: Obj[] = [];
-  /** Those that lie inside something, and are on their way out. */
-  private readonly easing: Obj[] = [];
+  /** Those that lie inside something and are on their way out, and for how many more seconds they try. */
+  private readonly easing = new Map<Obj, number>();
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
   readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
@@ -273,6 +275,7 @@ export class World {
   detach(o: Obj): void {
     if (o.base) o.base = o.base.top = null;
     this.solids.remove(o);
+    this.easing.delete(o);
     if (o.chunk) {
       this.forfeit(this.lend(o));
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
@@ -349,7 +352,7 @@ export class World {
     if (!this.strays.includes(o)) this.strays.push(o);
     // What lies in open water drifts, or is on the bed. It is in nobody's way.
     if (!this.open(o.x, o.z)) this.solids.add(o);
-    if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o) && !this.easing.includes(o)) this.easing.push(o);
+    if (o.y < 0.5 && o.arch.key !== 'stake' && this.solids.of(o) && this.solids.sunk(o)) this.easing.set(o, EASED);
     if (this.strays.length <= LITTER) return;
     const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
@@ -358,19 +361,19 @@ export class World {
   /** What has come to rest inside something else slides out of it, by the shortest way. */
   ease(dt: number): void {
     const { easing, solids } = this;
-    for (let k = easing.length - 1; k >= 0; k--) {
-      const o = easing[k]!;
-      const out = o.state === State.Still && solids.of(o) ? solids.sunk(o) : null;
-      if (out) {
-        const by = Math.min(out.d, EASE * dt);
-        o.x += out.x * by;
-        o.z += out.z * by;
-        solids.add(o);
-        this.stage.moved(o);
+    if (easing.size === 0) return;
+    for (const [o, left] of easing) {
+      const out = left > 0 && o.state === State.Still && solids.of(o) ? solids.sunk(o) : null;
+      if (!out) {
+        easing.delete(o);
         continue;
       }
-      easing[k] = easing[easing.length - 1]!;
-      easing.pop();
+      easing.set(o, left - dt);
+      const by = Math.min(out.d, EASE * dt);
+      o.x += out.x * by;
+      o.z += out.z * by;
+      solids.add(o);
+      this.stage.moved(o);
     }
   }
 

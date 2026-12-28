@@ -565,7 +565,8 @@ export class Bodies {
     let left = PUSH * dt;
     const big = box.hw + box.hd > NEAR;
     for (let k = 0; k < (big ? 5 : 1); k++) {
-      const [f, s] = k === 0 ? [0, 0] : [k & 1 ? box.hd : -box.hd, k & 2 ? box.hw : -box.hw];
+      const f = k === 0 ? 0 : k & 1 ? box.hd : -box.hd;
+      const s = k === 0 ? 0 : k & 2 ? box.hw : -box.hw;
       for (const w of solids.at(box.x + box.fx * f + box.fz * s, box.z + box.fz * f - box.fx * s)) {
         // It flies over it. And only the hole pulls out a stake.
         if (o.y > w.o.arch.h * w.o.sy || w.o.arch.key === 'stake') continue;

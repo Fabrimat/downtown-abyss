@@ -997,7 +997,7 @@ export class View {
 
   private steam = 0;
 
-  /** Doors, and what blinks and steams after a crash. */
+  /** Doors, white lights in reverse, and what blinks and steams after a crash. */
   private vehicles(g: Game, dt: number): void {
     const mat = this.vehicleMesh.instanceMatrix.array as Float32Array;
     const col = this.vehicleMesh.instanceColor!.array as Float32Array;
@@ -1006,15 +1006,13 @@ export class View {
     const puff = this.steam > 0.22;
     if (puff) this.steam = 0;
     const blink = g.time % 0.8 < 0.4;
-    for (const c of g.traffic.cars) {
-      if (!c.active || (c.doors <= 0 && c.crash <= 0 && !c.duty)) continue;
-      const o = c.obj;
+    const beside = (o: Obj): ((u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number) => void) => {
       const yaw = 2 * Math.atan2(o.qy, o.qw);
       const sin = Math.sin(yaw);
       const cos = Math.cos(yaw);
       const y = this.ground(o.x, o.z);
-      /** A box beside the vehicle: `u` to its left, `f` to the front. */
-      const box = (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
+      /** Boxes beside a vehicle: `u` to its left, `f` to the front. */
+      return (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
         if (n >= DOORS) return;
         const i = n * 16;
         mat.fill(0, i, i + 16);
@@ -1032,6 +1030,17 @@ export class View {
         col[n * 3 + 2] = blue;
         n++;
       };
+    };
+    const reversing = (o: Obj): void => {
+      const box = beside(o);
+      const side = (o.arch.w / 2) * o.sx - 0.3;
+      for (const u of [-side, side]) box(u, (-o.arch.d / 2) * o.sz, 0.8, 0.3, 0.2, 0.12, 1, 1, 1);
+    };
+    for (const c of g.traffic.cars) {
+      if (!c.active || (c.doors <= 0 && c.crash <= 0 && !c.duty && c.gear > 0)) continue;
+      const o = c.obj;
+      const box = beside(o);
+      if (c.gear < 0) reversing(o);
       const half = o.arch.w / 2;
       if (c.doors > 0) {
         for (const at of BUS_DOORS) {
@@ -1051,9 +1060,10 @@ export class View {
       }
       if (c.crash > 0) {
         if (blink) for (const u of [-half + 0.2, half - 0.2]) for (const f of [-c.len / 2, c.len / 2]) box(u, f, 0.75, 0.34, 0.22, 0.12, 1, 0.55, 0.05);
-        if (puff && !this.reducedMotion) this.puff(o.x + sin * c.len * 0.4, 1.2, o.z + cos * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
+        if (puff && !this.reducedMotion) this.puff(o.x + Math.sin(c.yaw) * c.len * 0.4, 1.2, o.z + Math.cos(c.yaw) * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
       }
     }
+    for (const o of g.animals.backing) reversing(o);
     this.vehicleMesh.count = n;
     this.vehicleMesh.visible = n > 0;
     if (n === 0) return;

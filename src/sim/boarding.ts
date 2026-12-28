@@ -411,7 +411,7 @@ export class Boarding {
     own.hd = look;
     own.hw += 0.1;
     others.length = 0;
-    this.traffic.around(own.x, own.z, own.hd + own.hw, (g) => g instanceof Mover, others);
+    this.traffic.nearby(own.x, own.z, own.hd + own.hw, (g) => g instanceof Mover, others);
     return others.some((b) => depth(own, b) > 0) || (m.ship === null && world.solids.hit(own.x, own.z, 0.7) !== null);
   }
 
