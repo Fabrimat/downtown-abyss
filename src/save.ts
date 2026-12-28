@@ -16,7 +16,7 @@ export const FILED = 40;
 /**
  * Goes up when the same city name starts to build a different city. 13: places that a city has only
  * one of, or a few far apart: a dam with a gorge between a road and a lake, an amusement park,
- * a launch site, and a stadium. 26: other sports in the stadium.
+ * a launch site, and a stadium. 26: other sports in the stadium. 28: three more of them.
  */
 export const WORLD = 28;
 
