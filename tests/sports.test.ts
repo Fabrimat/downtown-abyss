@@ -98,7 +98,7 @@ describe('the plan of the other stadiums', () => {
       });
       expect([...wrong], `${sport} in city ${seed}`).toEqual([]);
     }
-    expect(seen.size).toBeGreaterThan(SEEDS.length > 6 ? 3 : 0);
+    expect(seen).toEqual(new Set(all.map((f) => sportOf(f.seed))));
   });
 
   test('those who leave have a free way from the door of their stand to the gate', () => {
