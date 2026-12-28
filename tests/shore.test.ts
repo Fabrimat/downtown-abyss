@@ -32,7 +32,7 @@ test.each(SEEDS)('city %i: nobody walks on the water', { timeout: 120_000 }, (se
   for (const [kind, [x, z]] of Object.entries(waters(seed))) {
     const at = beside(seed, x, z);
     if (!at) continue;
-    const game = new Game({ seed, x: at[0], z: at[1], mass: massFor(3.5), relaxed: true });
+    const game = new Game({ seed, x: at[0], z: at[1], mass: massFor(3.5), mode: 'sated' });
     game.prepare();
     const since = new Map<Obj, number>();
     const drives = (o: Obj): void => {

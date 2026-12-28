@@ -142,4 +142,3 @@ test('a beach has the same places in every season', () => {
   }
   expect(places).toBeGreaterThan(200);
 });
-

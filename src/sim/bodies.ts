@@ -74,6 +74,8 @@ const PUSH = 7;
 const ROLL = 0.08;
 /** Seconds of rolling before the ground starts to hold a stone back. */
 const ROLL_TIME = 5;
+/** Metres per second towards the street for what falls off a roof. */
+const TIP = 1.8;
 /** Gravity in and over water, the same for every hole. */
 const WET_G = 14;
 /** A step in the ground at the water that is as high as this is a wall. */
@@ -108,8 +110,8 @@ export class Bodies {
     return n;
   }
 
-  /** Hands an object over to the solver. Returns null when all bodies are busy. */
-  add(o: Obj, vx = 0, vz = 0): Body | null {
+  /** Hands an object over to the solver, for the hole or for another opening. Returns null when all bodies are busy. */
+  add(o: Obj, vx = 0, vz = 0, home: Gap | null = null): Body | null {
     let b: Body | null = null;
     for (const c of this.list) {
       if (!c.active) {
@@ -139,8 +141,9 @@ export class Bodies {
     b.age = 0;
     b.caught = -1;
     b.eaten = false;
-    b.home = null;
+    b.home = home;
     b.tow = b.deep = 0;
+    if (o.top) this.topple(o.top, o, vx, vz, home);
     b.soaked = -1;
     b.fizz = 0;
     const { land } = this.world;
@@ -149,6 +152,24 @@ export class Bodies {
     // At the edge of a quay its middle may be over the water while it still stands on land.
     if (b.water > 0) b.py += land.surface(o.x, o.z) - b.level;
     return b;
+  }
+
+  /** The house goes, and what stood on its roof tips over the edge above the door. */
+  private topple(o: Obj, base: Obj, vx: number, vz: number, home: Gap | null): void {
+    const fx = 2 * (base.qx * base.qz + base.qw * base.qy);
+    const fz = 1 - 2 * (base.qx * base.qx + base.qy * base.qy);
+    const b = this.add(o, vx + fx * TIP, vz + fz * TIP, home);
+    if (b) {
+      b.wx = fz * TIP * 0.5;
+      b.wz = -fx * TIP * 0.5;
+      return;
+    }
+    // No room in the solver: it stands where the house was, for the next bite.
+    o.base = base.top = null;
+    o.state = State.Still;
+    o.y = 0;
+    this.world.solids.add(o);
+    this.world.stage.moved(o);
   }
 
   /** Is anything on its way down through this opening? */

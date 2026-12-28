@@ -118,7 +118,12 @@ interface Inside {
 const each = (view: View, f: (m: Mesh) => void): void => view.scene.traverse((o) => void (o instanceof Mesh && o.geometry.getAttribute('position')?.count > 0 && f(o)));
 
 describe('what waits hidden', () => {
-  beforeAll(() => void vi.stubGlobal('window', { devicePixelRatio: 1 }));
+  beforeAll(() => {
+    vi.stubGlobal('window', { devicePixelRatio: 1 });
+    // The signs of the shops are painted on a canvas.
+    const pen = new Proxy({}, { get: () => () => ({ addColorStop: () => undefined }), set: () => true });
+    vi.stubGlobal('document', { createElement: () => ({ style: {}, getContext: () => pen, width: 0, height: 0 }) });
+  });
 
   // From one level to the next the waves change, or the shadows go: both make new programs.
   for (const levels of [[0], [2], [2, 1], [1, 0]]) {
@@ -155,7 +160,10 @@ describe('what waits hidden', () => {
       return all;
     };
     const same = (): void => {
+      // Smoke rises by chance. The same chance for both, or one of them has a puff more.
+      const chance = vi.spyOn(Math, 'random').mockReturnValue(0.4);
       for (const { view, game } of [real, plain]) view.render(game, 0);
+      chance.mockRestore();
       expect(real.paper.picture).toEqual(plain.paper.picture);
       expect(state(real.view)).toEqual(state(plain.view));
     };

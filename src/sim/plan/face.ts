@@ -6,12 +6,13 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { M, RAIL_OFF, TERMINAL as WHARF, type Link, type Macro, type Site } from './macro';
 import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { Net, ROADS, type Block, type Line, type LineKind, type Node, type Side } from './net';
+import { assign } from './places';
 import { CURVE, onward } from './rails';
 import { along, area2, away, centroid, cross, curve, dist, inside, join, lengthOf, offset, quarter, reversed, slice, type Pts } from './shape';
 import { TURN, turning, WALK } from './streets';
 import { LOOP, TERMINAL, YARD_HALF, entrance, layout, straight, type Gate } from './yards';
 
-export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach'] as const;
+export const AREAS = ['water', 'suburbs', 'oldtown', 'park', 'downtown', 'harbour', 'industrial', 'village', 'fields', 'forest', 'meadow', 'shore', 'mountain', 'fishing', 'beach', 'food'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const RAIL_WIDTH = 5.4;
@@ -74,6 +75,8 @@ const PATTERN: Record<Area, Pattern | null> = {
   shore: null,
   beach: null,
   mountain: null,
+  // Blocks of these are picked when all streets are there, see places.ts.
+  food: null,
   downtown: { size: 6800, narrow: 44, skew: 0.02, bow: 0, kind: 'street', half: STREET },
   oldtown: { size: 3600, narrow: 30, skew: 0.35, bow: 0.09, kind: 'street', half: 3.4 },
   suburbs: { size: 7200, narrow: 42, skew: 0.16, bow: 0.12, kind: 'street', half: STREET },
@@ -182,6 +185,7 @@ export class FaceBuilder {
       yield;
       this.gates();
       yield* this.reserve();
+      assign(this.macro, this.i, this.j, this.net.blocks, this.area, this.room?.block ?? null);
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
   }

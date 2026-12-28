@@ -28,7 +28,7 @@ for (const [mode, size] of [
     const shot = (name: string): Promise<Buffer> => page.screenshot({ path: `shots/ui-${mode}-${name}.png` });
     await shot('title');
     for (const name of ['permits', 'looks', 'records', 'settings'] as const) {
-      await page.getByRole('button', { name: t(`page.${name}`), exact: true }).click();
+      await page.locator('.files .dossier', { hasText: t(`page.${name}`) }).click();
       await shot(name);
       await page.getByRole('button', { name: t('page.back') }).click();
     }

@@ -9,6 +9,7 @@ import { Game } from '../src/sim/game';
 import { ROADS } from '../src/sim/plan/net';
 import { away } from '../src/sim/plan/shape';
 import { laneAt, ride } from '../src/sim/plan/streets';
+import { axleOf } from '../src/sim/rounds';
 import type { Car } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import { massFor } from './places';
@@ -68,6 +69,7 @@ interface Last {
 /** What it is busy with. An accident is no driving: whoever is hit may slide. */
 function cause(c: Car): string {
   if (c.crash > 0) return 'accident';
+  if (c.inside) return 'yard';
   if (c.swing > 0) return 'turning round';
   if (c.spared > 0) return 'after a crash';
   if (c.duty) return c.rushing ? 'siren' : 'siren at work';
@@ -123,7 +125,7 @@ export class Slips {
     for (const chunk of game.world.chunks.values()) {
       for (const k of chunk.herd) {
         const o = chunk.objs[k];
-        if (o?.arch.cat === 'vehicles' && o.state === State.Still) this.one(o, o, 'field', dt, AXLE, game.animals.backing.includes(o));
+        if (o?.arch.cat === 'vehicles' && o.state === State.Still) this.one(o, o, 'field', dt, axleOf(o.arch.key) / o.arch.d, game.animals.backing.includes(o));
       }
     }
   }
@@ -143,8 +145,8 @@ export class Slips {
     const a = o.arch.d * o.sz * axle;
     const sum = Math.hypot(fx + was.fx, fz + was.fz) || 1;
     // Wheels go halfway between the old and the new direction. What turns around its middle turns first and then drives.
-    const mx = axle > 0 ? (fx + was.fx) / sum : fx;
-    const mz = axle > 0 ? (fz + was.fz) / sum : fz;
+    const mx = axle !== 0 ? (fx + was.fx) / sum : fx;
+    const mz = axle !== 0 ? (fz + was.fz) / sum : fz;
     const side = (by: number): number => (o.x + fx * by - was.x - was.fx * by) * mz - (o.z + fz * by - was.z - was.fz * by) * mx;
     const rear = Math.abs(side(-a));
     const front = side(a);
@@ -167,7 +169,7 @@ export class Slips {
       }
       if (ahead / dt < -SLIP && !reverse) r.back += dt;
       r.standing = Math.max(r.standing, now.still);
-      if (axle > 0 && speed > 0.3 && Math.abs(front) > Math.abs(ahead) * 1.19) r.wrung += dt;
+      if (axle !== 0 && speed > 0.3 && Math.abs(front) > Math.abs(ahead) * 1.19) r.wrung += dt;
     }
   }
 }
@@ -184,7 +186,7 @@ export type Run = 'calm' | 'driving' | 'sirens' | 'chase' | 'blocks';
 
 /** A place well away from any road, not far from where a run would start. */
 function aside(seed: number): [number, number] {
-  const game = new Game({ seed, relaxed: true });
+  const game = new Game({ seed, mode: 'sated' });
   let best = 0;
   let at: [number, number] = [game.hole.x, game.hole.z];
   for (let i = -8; i <= 8; i++) {
@@ -268,13 +270,15 @@ class Blocks {
 export function play(run: Run, seed: number, seconds: number, dt: number, watch: (game: Game) => { look(dt: number): void }[]): void {
   const [x, z] = run === 'calm' ? aside(seed) : [undefined, undefined];
   const r = run === 'calm' ? 0.85 : run === 'sirens' ? 2.4 : 3;
-  const game = new Game({ seed, x, z, mass: massFor(r), relaxed: run === 'calm' || run === 'driving' || run === 'blocks' });
+  const game = new Game({ seed, x, z, mass: massFor(r), mode: run === 'calm' || run === 'driving' || run === 'blocks' ? 'sated' : 'hungry' });
   const look = (): void => {
     game.lens.follow(game.hole, dt, seed % 2 ? 390 / 844 : 844 / 390);
     game.range = game.lens.range;
   };
   look();
   game.prepare();
+  // The last operation must not end the run before the time is up.
+  game.crews.air.plugging = false;
   const auto = new Autoplayer(game);
   const list = watch(game);
   const blocks = new Blocks(game);
