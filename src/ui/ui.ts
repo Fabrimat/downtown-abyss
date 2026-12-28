@@ -3,19 +3,20 @@ import { LOOKS, type Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept, State } from '../kept';
 import type { OfflineState } from '../offline';
-import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Grant, type Live, type Permit } from '../permits';
+import { ALL_STAMPS, GROUPS, PERMITS, countStamps, stampOf, tally, type Feat, type Grant, type Live, type Permit } from '../permits';
 import { WORLD, type RunRecord, type Save, type Settings } from '../save';
 import { CATEGORIES, type ArchKey } from '../sim/archetypes';
 import { clamp } from '../core/math';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG, type Airlift } from '../sim/airlift';
 import { dayAt, type Game } from '../sim/game';
+import { FINDS, type Find } from '../sim/plan/finds';
 import { radiusForMass } from '../sim/rules';
 import { ZOOM } from '../sim/lens';
 import { KINDS, MUTATIONS, type Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { SEASONS, nextSeason, type Season } from '../sim/seasons';
-import { CATEGORY_ICON, ICON, SEASON_ICON } from './icons';
+import { CATEGORY_ICON, DISTRICT_PATH, ICON, SEASON_ICON, svg } from './icons';
 import { lettering } from './lettering';
 import type { Goal } from './map';
 import { rarity, sticker } from './mutations';
@@ -23,6 +24,9 @@ import { PERMIT_ICON, SEALED_ICON } from './permit-icons';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { amountText, effectText, goalText, offlineText, tip, type Sounds } from './texts';
+
+/** What counts how often it came to the worst at each of the rare places. */
+const FATE = { dam: 'dams', funfair: 'wheels', launch: 'launches', mall: 'malls' } as const satisfies Record<Find, Feat>;
 
 export interface Actions {
   start(): void;
@@ -823,6 +827,7 @@ export class Ui {
           'links',
           this.button(t('page.permits'), 'link', () => this.permits(() => this.title())),
           this.button(t('page.mutations'), 'link', () => this.collection()),
+          this.button(t('page.finds'), 'link', () => this.places()),
           this.button(t('page.looks'), 'link', () => this.looks()),
           this.button(t('page.records'), 'link', () => this.records()),
           this.button(t('page.settings'), 'link',() => this.settings(() => this.title())),
@@ -1409,6 +1414,22 @@ export class Ui {
     const all = MUTATIONS.length;
     const head = el('p', 'aside', n === 0 ? t('album.none') : n === all ? t('album.all', { n }) : t('album.some', { n, all }));
     this.open('sheet collection', back, this.header(t('page.mutations'), back), head, ...sheet);
+  }
+
+  /** The places there are few of: a silhouette and a hint until one has been found, in any run. */
+  private places(): void {
+    this.page = () => this.places();
+    const back = (): void => this.title();
+    const { areas, n } = this.save.feats;
+    const rows = FINDS.map((k) => {
+      const known = areas.includes(k);
+      const times = n[FATE[k]];
+      return el('li', '', icon(svg(`<path d="${DISTRICT_PATH[k]}"/>`), `icon sticker place${known ? '' : ' unknown'}`), el('div', '', el('strong', '', t(known ? `area.${k}` : 'finds.unseen')), el('p', '', t(known ? `area.${k}_note` : `finds.${k}_hint`)), known && times > 0 ? el('small', '', t(`finds.${k}_fate`, { n: times })) : null));
+    });
+    const found = FINDS.filter((k) => areas.includes(k)).length;
+    const all = FINDS.length;
+    const head = el('p', 'aside', found === 0 ? t('finds.none') : found === all ? t('finds.all') : t('finds.some', { n: found, all }));
+    this.open('sheet collection', back, this.header(t('page.finds'), back), head, el('ul', 'album', ...rows));
   }
 
   over(i: OverInfo): void {

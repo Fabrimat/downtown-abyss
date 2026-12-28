@@ -2,7 +2,7 @@
 import { t } from '../lang';
 import type { Mutation } from '../sim/mutations';
 import { el, icon } from './dom';
-import { svg } from './icons';
+import { UNKNOWN_PATH, svg } from './icons';
 
 const round = (x: number, y: number, rx: number, ry = rx): string => `M${x - rx} ${y}a${rx} ${ry} 0 1 0 ${rx * 2} 0a${rx} ${ry} 0 1 0 ${-rx * 2} 0`;
 const dot = (x: number, y: number): string => `M${x} ${y}h.01`;
@@ -66,12 +66,11 @@ const PATH: Record<Mutation['id'], string> = {
   opinion: 'M4 8.500h9.500V20.500H4zM8 5.500v-2h12V16h-3.500',
 };
 
-const UNKNOWN = 'M8 8.500a4 4 0 1 1 5.800 3.600c-1.200.6-1.800 1.400-1.800 2.900M12 19.500h.01';
 const EVOLVED = 'M12 3l2.600 5.800 6.200.6-4.700 4.200 1.400 6.200L12 16.500l-5.500 3.300 1.400-6.200-4.700-4.200 6.200-.6z';
 
 /** The sign of a mutation on a sticker. The shape of the sticker tells the tier, too. */
 export function sticker(m: Mutation, known = true): HTMLElement {
-  return icon(svg(`<path d="${known ? PATH[m.id] : UNKNOWN}"/>`), `icon sticker t${m.tier}${known ? '' : ' unknown'}`);
+  return icon(svg(`<path d="${known ? PATH[m.id] : UNKNOWN_PATH}"/>`), `icon sticker t${m.tier}${known ? '' : ' unknown'}`);
 }
 
 /** How rare it is: one to three pips, or a star, and always the word as well. */

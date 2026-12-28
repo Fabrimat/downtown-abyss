@@ -29,6 +29,7 @@ export const it: Words = {
   page: {
     permits: 'Permessi',
     mutations: 'Mutazioni',
+    finds: 'Attrazioni',
     looks: 'Rivestimenti',
     records: 'Record',
     settings: 'Impostazioni',
@@ -449,6 +450,21 @@ export const it: Words = {
     tier_4: 'Evoluta',
   },
 
+  finds: {
+    none: 'Ancora niente agli atti. Ogni città ne ha pochi. Cartelli marroni lungo le strade e un punto interrogativo sulla mappa indicano la via.',
+    some: { one: '{n} trovato su {all}. Agli altri portano i cartelli marroni e un punto interrogativo sulla mappa.', other: '{n} trovati su {all}. Agli altri portano i cartelli marroni e un punto interrogativo sulla mappa.' },
+    all: "Tutti quanti. L'Ufficio ha smesso di stampare opuscoli.",
+    unseen: 'Non ancora trovato',
+    dam_hint: "Moltissima acqua, e un muro solo a cui si chiede di non pensarci",
+    dam_fate: { one: 'Crollata una volta', other: 'Crollata {n} volte' },
+    funfair_hint: 'Musica, zucchero filato e qualcosa di enorme che gira in tondo',
+    funfair_fate: { one: "La ruota se n'è andata una volta", other: "La ruota se n'è andata {n} volte" },
+    launch_hint: "In aperta campagna, altissimo, e c'è un pulsante",
+    launch_fate: { one: '{n} razzo partito', other: '{n} razzi partiti' },
+    mall_hint: 'Undici negozi sotto lo stesso tetto, e il tetto è di vetro',
+    mall_fate: { one: 'Chiuso per sempre una volta', other: 'Chiuso per sempre {n} volte' },
+  },
+
   over: {
     title: 'Asfaltata',
     title_relaxed: 'Chiuso per ferie',
@@ -653,6 +669,8 @@ export const it: Words = {
     rails: 'Ferrovia',
     buses: 'Linea di autobus, con le fermate',
     station: 'Stazione',
+    rumour: 'Qualcosa di insolito',
+    rumour_note: 'Il rilievo non ne parla. Qualcuno dovrebbe andare a vedere',
     been: 'Qui sei già passata',
     you: 'Tu, e dove stai andando',
     event: 'Sta succedendo qualcosa',

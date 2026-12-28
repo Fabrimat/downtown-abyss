@@ -8,11 +8,12 @@ import { distance, length, list, metres, t, type Plain } from '../lang';
 import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
+import { FINDS, RUMOUR, isFind } from '../sim/plan/finds';
 import type { Pts } from '../sim/plan/shape';
 import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
 import { el, icon, marked, onPress } from './dom';
-import { DISTRICT_PATH, ICON, MAP_PATH, svg } from './icons';
+import { DISTRICT_PATH, ICON, MAP_PATH, UNKNOWN_PATH, svg } from './icons';
 import { lettering } from './lettering';
 import { signText } from './texts';
 
@@ -27,6 +28,8 @@ export interface MapHost {
   /** The player picked a destination, or dropped it. */
   course(goal: Goal | null): void;
   click(): void;
+  /** Has the player been to such a place, in this run or an earlier one? */
+  known(area: Area): boolean;
 }
 
 const INK = '#261a3f';
@@ -35,6 +38,8 @@ const CHALK = '#fffdf3';
 const YELLOW = '#ffe07a';
 const HAZARD = '#f2703a';
 const PINK = '#f9c6d2';
+/** Like the road signs that lead to something worth a visit. */
+const BROWN = '#7a4a2b';
 const WATER = '#4fa3c0';
 export const TINT: Record<Area, string> = {
   water: WATER,
@@ -184,7 +189,6 @@ export class CityMap {
   private calm = false;
   /** The colours of the season, and where the legend shows them. */
   private tint: Record<Area, string> = TINT;
-  private readonly swatches = new Map<Area, HTMLElement>();
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -306,7 +310,7 @@ export class CityMap {
     this.surveyed = false;
     this.goal = goal;
     this.tint = tintOf(game.weather);
-    for (const [area, s] of this.swatches) s.style.background = this.tint[area];
+    this.fillLegend();
     this.calm = calm;
     this.on = true;
     this.cross = false;
@@ -540,7 +544,7 @@ export class CityMap {
     }
     const x = this.x + ((px - this.w / 2) / this.scale) * CH;
     const z = this.z + ((py - this.mid) / this.scale) * CH;
-    const d = this.survey!.at(x, z);
+    const d = this.shown(this.survey!.at(x, z));
     // Somebody who points at themselves is not going anywhere.
     const { hole } = this.game!;
     this.goal = Math.hypot(x - hole.x, z - hole.z) < arrival(hole.r) ? null : { x, z, area: d };
@@ -550,14 +554,25 @@ export class CityMap {
     this.dirty = true;
   }
 
+  /** Is this one of the rare places, and nobody has found one yet? Then the map shows open country there. */
+  private secret(d: Area): boolean {
+    return isFind(d) && !this.host.known(d);
+  }
+
+  private shown(d: Area): Area {
+    return this.secret(d) ? 'fields' : d;
+  }
+
   /** The card at the bottom: where you are, or what is waiting at the destination. */
   private describe(): void {
     const g = this.game!;
     const { hole } = g;
     const at = this.goal ?? hole;
-    const d = this.survey!.at(at.x, at.z);
+    const real = this.survey!.at(at.x, at.z);
+    const rumour = this.secret(real) && Math.hypot(at.x - hole.x, at.z - hole.z) < RUMOUR;
+    const d = this.shown(real);
     const a = appetite(d, hole.r);
-    const place = t(`area.${d}`);
+    const place = t(rumour ? 'map.rumour' : `area.${d}`);
     const way = this.goal ? t(`way.${heading(at.x - hole.x, at.z - hole.z)}`, { distance: distance(Math.hypot(at.x - hole.x, at.z - hole.z)) }) : t('map.here');
     const go = el('button', 'map-go', t('map.go'));
     const clear = el('button', 'link', t('map.clear'));
@@ -575,14 +590,14 @@ export class CityMap {
       this.canvas.focus({ preventScroll: true });
     });
     this.card.replaceChildren(
-      el('h3', '', sign(DISTRICT_PATH[d]), el('span', '', place), el('small', '', way)),
-      el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: metres(hole.r) })),
-      ...(a.fits.length ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
-      ...(a.tooBig.length ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
+      el('h3', '', sign(rumour ? UNKNOWN_PATH : DISTRICT_PATH[d]), el('span', '', place), el('small', '', way)),
+      rumour ? el('p', 'map-grade', t('map.rumour_note')) : el('p', 'map-grade', pips(a.grade), t(`map.${a.grade}_at`, { size: metres(hole.r) })),
+      ...(a.fits.length && !rumour ? [el('p', 'map-fits', ...marked(t('map.fits', { what: list(a.fits.map((k) => t(`many.${k}`))) })))] : []),
+      ...(a.tooBig.length && !rumour ? [el('p', 'map-big', ...marked(t('map.big', { what: list(a.tooBig.map((k) => t(`many.${k}`))) })))] : []),
       this.goal ? el('div', 'map-act', go, clear) : el('p', 'map-hint', t('map.hint')),
     );
     // Later, because text that arrives together with its container is not announced.
-    const news = t('map.news', { place, way, grade: t(`map.${a.grade}`) });
+    const news = t('map.news', { place, way, grade: t(rumour ? 'map.rumour_note' : `map.${a.grade}`) });
     setTimeout(() => (this.live.textContent = news), 150);
   }
 
@@ -590,11 +605,12 @@ export class CityMap {
     const rows = el('ul');
     const row = (mark: Node, text: string): void => rows.append(el('li', '', mark, text));
     for (const d of AREAS) {
+      if (this.secret(d)) continue;
       const s = el('span', 'map-swatch', sign(DISTRICT_PATH[d]));
       s.style.background = this.tint[d];
-      this.swatches.set(d, s);
       row(s, t(`area.${d}`));
     }
+    if (FINDS.some((d) => this.secret(d))) row(el('span', 'map-swatch rumour', sign(UNKNOWN_PATH)), t('map.rumour'));
     const drawn = (cls: string): Node => el('span', `map-swatch ${cls}`);
     row(drawn('roads'), t('map.roads'));
     row(drawn('contours'), t('map.contours', { height: length(15) }));
@@ -828,7 +844,7 @@ export class CityMap {
     for (const p of plates) {
       for (const [area, path] of p.areas) {
         // The outline as well, or the paper shows between neighbours.
-        ctx.fillStyle = ctx.strokeStyle = this.tint[area];
+        ctx.fillStyle = ctx.strokeStyle = this.tint[this.shown(area)];
         ctx.fill(path);
         ctx.stroke(path);
       }
@@ -947,6 +963,12 @@ export class CityMap {
     const placed: [number, number, Area][] = [];
     for (const { x, z, area: d } of names) {
       const p = this.locate(x, z);
+      if (this.secret(d)) {
+        if (Math.hypot(x - g.hole.x, z - g.hole.z) >= RUMOUR || this.taken(p.x, p.y, 13, 13)) continue;
+        this.badge(p.x, p.y, 13, UNKNOWN_PATH, BROWN, CHALK);
+        this.block(p.x, p.y, 15, 15);
+        continue;
+      }
       const name = t(`area.${d}`);
       ctx.font = `800 ${px}px ${this.family}`;
       let tw = this.widths.get(name);

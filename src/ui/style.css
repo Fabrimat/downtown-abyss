@@ -1819,6 +1819,20 @@ select {
   margin: 0.6rem 0 -0.4rem;
 }
 
+/* A brown road sign, and only its shadow as long as nobody has been there. */
+.sticker.place {
+  border-radius: 0.5rem;
+  background: #7a4a2b;
+}
+
+.sticker.place.unknown {
+  background: rgb(38 26 63 / 0.16);
+}
+
+.sticker.place.unknown path {
+  fill: currentColor;
+}
+
 .title .links {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2227,6 +2241,12 @@ select {
   background: repeating-linear-gradient(135deg, rgb(38 26 63 / 0.6) 0 1.5px, transparent 1.5px 7px) #cfe39a;
 }
 
+.map-swatch.rumour {
+  background: #7a4a2b;
+  color: var(--chalk);
+}
+
+.map-swatch.rumour,
 .map-swatch.station,
 .map-swatch.event,
 .map-swatch.meal,

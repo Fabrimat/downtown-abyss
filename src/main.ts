@@ -970,6 +970,7 @@ async function boot(): Promise<void> {
       goal = g;
     },
     click: () => sound.play('click'),
+    known: (a) => save.feats.areas.includes(a),
   });
 
   // Nothing is lost by it: whatever is on screen is written again.
@@ -1160,7 +1161,8 @@ async function boot(): Promise<void> {
       log.played(dt);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
-        ui.notice(...news('arrived', { place: t(`area.${goal.area}`) }), 'yellow');
+        // The map may have kept to itself what is really there.
+        ui.notice(...news('arrived', { place: t(`area.${game.world.cutter.areaAt(goal.x, goal.z) ?? goal.area}`) }), 'yellow');
         sound.play('notice');
         goal = null;
       }
