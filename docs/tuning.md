@@ -127,13 +127,25 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | Steps, falls and gestures | `render/gait.ts` |
 | Clothes, colours and hair | `render/wardrobe.ts`, with the shapes in `render/tailor.ts` |
 | Braking of cars, and how long drivers wait before they creep | `BRAKE`, `PATIENCE` in `traffic.ts` |
+| How far things of the plan may be moved to a free place | `MOVES`, and the parts of trees and porches in `CROWNS` and `FRONTS`, in `plan/asunder.ts` |
+| How much room people need, how far ahead they see walls, and how quickly they step apart | `BODY`, `AHEAD`, `ELBOW`, `NUDGE` in `people.ts` |
+| When people who cannot get on squeeze through, go somewhere else and give up | `SQUEEZE`, `VAIN`, `TRIES` in `people.ts` |
+| What people walk through, and what is narrower at the ground than its box | `OPEN`, `FEET` in `solids.ts` |
+| How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` and `EASED` in `world.ts` |
+| What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
+| How gently vehicles change lanes, how slanted they get, and how much they lean | `COMFORT`, `SLANT`, `LEAN`, `MOST` in `steering.ts` |
+| How far the front wheels turn, and how many moves somebody needs at most to turn round | `LOCK`, `MOVES` in `steering.ts` |
+| Speed while turning round, distance to the hole there, and how far somebody backs up first | `SWING`, `RIM`, `BACK` in `traffic.ts` |
+| How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
+| How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
+| Speed of the machines on the fields, and in reverse | `PACE`, `REVERSE` in `animals.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 | Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |
 | How hard trains lean into curves | `SIDEWAYS`, `EASE` in `trains.ts` |
 | Large stations: lengths, distances between tracks | `RAMP`, `LOOP`, `TERMINAL` in `plan/yards.ts` |
 | What stands in front of a station | `SQUARE`, `ROWS` in `plan/forecourt.ts` |
 
-`npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough.
+`npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough. `TELL=1 npx vitest run tests/steering.test.ts --silent=false` prints how much each kind of vehicle slides, and in which situation.
 
 A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
 

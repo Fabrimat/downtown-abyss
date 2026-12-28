@@ -1,11 +1,12 @@
 /**
  * What moves about on the fields: animals that graze, wander and run from the hole, and machines
- * that drive to and fro along their rows. Each of them belongs to its chunk and never strays
+ * that drive up their rows and back down again in reverse. Each of them belongs to its chunk and never strays
  * further from its place than the plan has found room for, so it needs to know nothing about
  * roads, water and houses.
  */
 import { Rng } from '../core/rng';
 import type { ArchKey } from './archetypes';
+import { sunk } from './boxes';
 import { State, World, type Obj } from './world';
 
 /** Walking and running speed in metres per second. */
@@ -19,6 +20,8 @@ const PACE: Partial<Record<ArchKey, readonly [walk: number, run: number]>> = {
   harvester: [1.6, 3.6],
 };
 
+/** How fast a machine is in reverse, as a share of its speed forward. */
+const REVERSE = 0.6;
 /** Longest way from its place, in metres. A chunk out of the picture goes away with whatever belongs to it. */
 export const TETHER = 34;
 
@@ -40,11 +43,15 @@ interface Mind {
 export class Animals {
   /** Those the hole could reach in this step. */
   readonly near: Obj[] = [];
+  /** Machines that are in reverse now, with their white lights on. */
+  readonly backing: Obj[] = [];
   /** How many have been frightened in this step, and where the last of them stands. */
   scared = 0;
   scaredX = 0;
   scaredZ = 0;
   scaredKey: ArchKey = 'cow';
+  /** The animals of the chunk that is being looked after. */
+  private readonly friends: (Obj | null)[] = [];
   private readonly rng: Rng;
   private readonly minds = new WeakMap<object, Mind[]>();
 
@@ -55,6 +62,7 @@ export class Animals {
   /** `shy` is off when the hole frightens nobody. */
   update(dt: number, hole: { x: number; z: number; r: number }, range: number, shy = true): void {
     this.near.length = 0;
+    this.backing.length = 0;
     this.scared = 0;
     const reach = hole.r * 2.4 + 6;
     for (const chunk of this.world.chunks.values()) {
@@ -65,6 +73,9 @@ export class Animals {
         minds = herd.map((i) => ({ yaw: chunk.data.items[i]!.yaw, tx: 0, tz: 0, wait: this.rng.range(0, 9), going: false, fear: 0, phase: this.rng.range(0, 6), s: 0, way: this.rng.chance(0.5) ? 1 : -1 }));
         this.minds.set(chunk, minds);
       }
+      const { friends } = this;
+      friends.length = 0;
+      for (const i of herd) friends.push(chunk.objs[i] ?? null);
       for (let k = 0; k < herd.length; k++) {
         const o = chunk.objs[herd[k]!];
         if (!o || o.state !== State.Still) continue;
@@ -72,13 +83,13 @@ export class Animals {
         const m = minds[k]!;
         const d = Math.hypot(o.x - hole.x, o.z - hole.z);
         if (o.arch.cat === 'vehicles') this.drive(o, m, home.x, home.z, home.yaw, home.roam!, d < hole.r + 16, dt);
-        else this.graze(o, m, home.x, home.z, home.roam!, hole, shy ? d : Infinity, dt);
+        else this.graze(o, m, home.x, home.z, home.roam!, hole, shy ? d : Infinity, dt, friends);
         if (d - o.reach < reach) this.near.push(o);
       }
     }
   }
 
-  private graze(o: Obj, m: Mind, hx: number, hz: number, roam: number, hole: { x: number; z: number; r: number }, d: number, dt: number): void {
+  private graze(o: Obj, m: Mind, hx: number, hz: number, roam: number, hole: { x: number; z: number; r: number }, d: number, dt: number, herd: readonly (Obj | null)[]): void {
     const { rng } = this;
     const [walk, run] = PACE[o.arch.key] ?? [1, 4];
     if (d < hole.r * 1.6 + 7) {
@@ -138,29 +149,51 @@ export class Animals {
       m.yaw = towards(m.yaw, Math.atan2(dx, dz), (running ? 9 : 2.5) * dt);
       o.setYaw(m.yaw);
       // Straight to the place, not along the nose: nobody may end up outside of their ground.
-      o.x += (dx / left) * step;
-      o.z += (dz / left) * step;
+      const [ux, uz] = [dx / left, dz / left];
+      if (this.taken(o, ux, uz, herd)) {
+        // Somebody else or a rock is in the way. They look for another place.
+        m.going = false;
+        m.wait = running ? 0 : rng.range(0.5, 2);
+        m.fear = Math.min(m.fear, 0.2);
+        o.y = 0;
+        this.world.stage.moved(o);
+        return;
+      }
+      o.x += ux * step;
+      o.z += uz * step;
       m.phase += dt * (running ? 13 : 6);
       o.y = Math.abs(Math.sin(m.phase)) * o.arch.h * o.sy * (running ? 0.16 : 0.025);
     }
     this.world.stage.moved(o);
   }
 
+  /** Would an animal walk into something, or into one of its own? */
+  private taken(o: Obj, ux: number, uz: number, herd: readonly (Obj | null)[]): boolean {
+    const own = (o.arch.d * o.sz) / 2;
+    const [x, z] = [o.x + ux * own, o.z + uz * own];
+    const wall = this.world.solids.hit(x, z, 0.35);
+    if (wall && sunk(wall, x, z, 0.35) > sunk(wall, o.x, o.z, 0.35)) return true;
+    for (const q of herd) {
+      if (!q || q === o) continue;
+      const [dx, dz] = [q.x - o.x, q.z - o.z];
+      const r = own + (q.arch.d * q.sz) / 2;
+      // Away from each other is always fine.
+      if (dx * dx + dz * dz < r * r && dx * ux + dz * uz > 0) return true;
+    }
+    return false;
+  }
+
   private drive(o: Obj, m: Mind, hx: number, hz: number, yaw: number, roam: number, hurry: boolean, dt: number): void {
     const [slow, fast] = PACE[o.arch.key] ?? [2, 4];
-    const want = m.way > 0 ? yaw : yaw + Math.PI;
-    const off = Math.abs(wrap(want - m.yaw));
-    if (off > 0.02) {
-      m.yaw = towards(m.yaw, want, 1.1 * dt);
-      if (off <= 1.1 * dt) m.yaw = want;
-    } else {
-      m.s += m.way * (hurry ? fast : slow) * dt;
-      if (Math.abs(m.s) >= roam) {
-        m.s = Math.sign(m.s) * roam;
-        m.way = m.s > 0 ? -1 : 1;
-      }
+    // There is no room to turn at the end of a row without driving over the next one.
+    const back = m.way < 0;
+    if (back) this.backing.push(o);
+    m.s += m.way * (hurry ? fast : slow) * (back ? REVERSE : 1) * dt;
+    if (Math.abs(m.s) >= roam) {
+      m.s = Math.sign(m.s) * roam;
+      m.way = m.s > 0 ? -1 : 1;
     }
-    o.setYaw(m.yaw);
+    o.setYaw(yaw);
     o.x = hx + Math.sin(yaw) * m.s;
     o.z = hz + Math.cos(yaw) * m.s;
     this.world.stage.moved(o);

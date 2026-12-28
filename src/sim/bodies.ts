@@ -9,7 +9,8 @@
  */
 import { clamp, damp, smoothstep } from '../core/math';
 import type { Gap, Gaps } from './gaps';
-import { State, type Obj, type World } from './world';
+import { NEAR, Wall, measure } from './solids';
+import { Obj, State, type World } from './world';
 
 export interface HoleShape {
   x: number;
@@ -49,11 +50,15 @@ export class Body {
   home: Gap | null = null;
   /** Seconds in which it slides toward its opening from any distance. */
   tow = 0;
+  /** Metres that it is inside a wall. */
+  deep = 0;
 }
 
 export const MAX_BODIES = 110;
 /** Metres per second by which something is moved to where it belongs, on top of its own speed. */
 const SHOVE = 45;
+/** Metres per second by which something leaves the wall that it is in. */
+const PUSH = 7;
 /** Steeper than this, round things roll. */
 const ROLL = 0.08;
 /** Seconds of rolling before the ground starts to hold a stone back. */
@@ -111,7 +116,7 @@ export class Bodies {
     b.caught = -1;
     b.eaten = false;
     b.home = home;
-    b.tow = 0;
+    b.tow = b.deep = 0;
     if (o.top) this.topple(o.top, o, vx, vz, home);
     return b;
   }
@@ -130,6 +135,7 @@ export class Bodies {
     o.base = base.top = null;
     o.state = State.Still;
     o.y = 0;
+    this.world.solids.add(o);
     this.world.stage.moved(o);
   }
 
@@ -178,6 +184,7 @@ export class Bodies {
       b.obj.lean = Math.min(1, b.obj.lean + dt * 1.8);
       for (let k = 0; k < sub; k++) this.integrate(b, dt / sub, hole, b.home ? 1 : bite);
       this.finish(b, hole);
+      if (b.active && b.caught < 0 && !b.eaten) this.collide(b, dt, hole, b.home ? 1 : bite);
     }
   }
 
@@ -390,6 +397,53 @@ export class Bodies {
     }
   }
 
+  private readonly box = new Wall(new Obj());
+
+  /**
+   * Walls hold what slides or flies against them, and push out what the hole has pulled into them and let go again.
+   * As long as the hole can have it nothing stands in its way.
+   */
+  private collide(b: Body, dt: number, hole: HoleShape, bite: number): void {
+    const o = b.obj;
+    b.deep = 0;
+    if (o.need <= hole.r * bite && (b.tow > 0 || this.gulp > 0 || Math.hypot(b.px - hole.x, b.pz - hole.z) < hole.r * 1.5 + o.reach)) return;
+    const { solids } = this.world;
+    const box = measure(o, this.box);
+    let left = PUSH * dt;
+    const big = box.hw + box.hd > NEAR;
+    for (let k = 0; k < (big ? 5 : 1); k++) {
+      const f = k === 0 ? 0 : k & 1 ? box.hd : -box.hd;
+      const s = k === 0 ? 0 : k & 2 ? box.hw : -box.hw;
+      for (const w of solids.at(box.x + box.fx * f + box.fz * s, box.z + box.fz * f - box.fx * s)) {
+        // It flies over it. And only the hole pulls out a stake.
+        if (o.y > w.o.arch.h * w.o.sy || w.o.arch.key === 'stake') continue;
+        const out = solids.out(box, w);
+        if (out.d <= 0.03) continue;
+        // The lighter one gives way.
+        if (w.o.need < o.need * 0.6) {
+          if (this.count < MAX_BODIES - 30) this.add(w.o, -out.x * 2, -out.z * 2);
+          break;
+        }
+        b.deep = Math.max(b.deep, out.d);
+        // Several walls and corners share the push.
+        const by = Math.min(out.d, left);
+        left -= by;
+        b.px += out.x * by;
+        b.pz += out.z * by;
+        o.x += out.x * by;
+        o.z += out.z * by;
+        box.x += out.x * by;
+        box.z += out.z * by;
+        const into = b.vx * out.x + b.vz * out.z;
+        if (into < 0) {
+          b.vx -= out.x * into * 1.2;
+          b.vz -= out.z * into * 1.2;
+        }
+      }
+    }
+    if (b.deep > 0) this.world.stage.moved(o);
+  }
+
   private finish(b: Body, hole: HoleShape): void {
     const o = b.obj;
     // Back from centre of mass to base centre.
@@ -409,7 +463,7 @@ export class Bodies {
       const dist = Math.hypot(b.px - hole.x, b.pz - hole.z);
       const still = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.25 && b.wx * b.wx + b.wy * b.wy + b.wz * b.wz < 0.1;
       const far = dist > hole.r + o.reach + 1.5;
-      if (far && (still || b.age > 8)) {
+      if (far && (still || b.age > 8) && (b.deep < 0.06 || b.age > 14)) {
         b.active = false;
         o.y = Math.max(o.y, -0.05);
         this.world.abandon(o);

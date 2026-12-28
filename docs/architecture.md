@@ -88,7 +88,22 @@ Fishing villages are small sites near a crossing of the coast, beaches are strip
 
 Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
 
-Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it, except whether it still stands. A light belongs to one approach of a junction. Where it was swallowed, drivers on that approach have to look for themselves, and some do not: only they can cause a crash. A crash holds both vehicles for some seconds and then lets them go one after the other, so every junction clears by itself.
+Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it, except whether it still stands. A light belongs to one approach of a junction. Where it was swallowed, drivers on that approach have to look for themselves, and some do not. A crash holds both vehicles for some seconds and then lets them go one after the other, so every junction clears by itself.
+
+Vehicles move sideways only by steering. `steering.ts` knows nothing about roads and cars, so anything on wheels can use it:
+
+- **Along a line.** The middle of the vehicle follows its line, and `trail()` turns the nose so that the rear axle only rolls along the body. `veer()` changes the distance to the line (`Drift`) along a curve that fits the wheels and the speed. Both take metres and not seconds, so whoever stands cannot slide: somebody who wants to be further to the side has to roll there.
+- **Freely.** `roll()` moves a vehicle along the curve of its front wheels, forward or in reverse. `Turnabout` turns round with it: one curve to the left where the road is wide, three moves with a reverse where it is not.
+
+`traffic.ts` gives every car a `side` where it should be and an `aim` that it steers for, looks along that curve before it drives it (`expect`, `reach`), and shows white lights while `gear` is -1. A car turns round only where the whole way is free, so vans and longer vehicles stay where they are in a narrow street. A siren that stands nose to nose with somebody backs up a little (`retreat`) and tries another way past (`weave`), and so does whoever is left on the wrong side of the road when the siren is off. Only what is hit or pulled may slide. The machines on the fields drive up their rows and back in reverse. `tests/steering.test.ts` follows all vehicles through several cities and fails when one of them slides, or moves against its nose without being in reverse.
+
+Vehicles do not drive through each other. Everything on the ground is a `Box` (`boxes.ts`) with the length and width from `archetypes.ts` and its scale, and `depth()` tells for any two of them how far they are inside each other. Three rules in `traffic.ts` use it:
+
+- **The way through a junction belongs to one at a time.** From the moment a car can no longer stop at the line (`over`), everybody else counts on it. `meets()` compares whole vehicles on their ways, so a long one that swings out needs more room.
+- **Every driver looks at the road** (`sight`). The way ahead, as far as it takes to stop, has to be clear of any box: cars, wrecks, and the `guests` that others report, such as the crawler and what slides about. Whoever already touches something may only drive out of it. Moving sideways, turning round and new cars ask in the same way.
+- **What touches at speed is an accident** (`collide`). It takes somebody who did not look, or something that the hole has thrown. A slow hit stops the car, a fast one takes it along as a loose body and leaves a wreck. A car that cannot get free after a crash becomes a wreck too, and wrecks are pushed aside.
+
+A new kind of vehicle needs its row in `archetypes.ts` and nothing else. Something that moves by itself has to appear among the `guests`.
 
 `services.ts` decides who is needed where: an ambulance for a crash, a fire engine for a burning building, a patrol for a hole with a thick file. It asks `traffic.ts` for a car with a `Duty`, which is an ordinary car with a place to go to. Such a car takes the middle of the road (`squeeze`), may pass a red light when nobody is in its way, and tries another road when a junction stays shut. Everybody who hears it moves to the kerb (`makeWay`), but nobody stands there for longer than `POLITE` seconds, and never right behind a junction, where others still have to get out. The sideways shift of a car is frozen while it is in a junction, because the others count on the way it has chosen.
 
@@ -99,6 +114,18 @@ Buses drive closed lines that the plan lays along larger roads (`plan/buses.ts`)
 ### Nothing comes or goes in the picture
 
 `lens.ts` holds the camera: the renderer places its camera with it, and the simulation asks it before anything is added or removed. `World.hidden()` is true for places outside the picture with some room to spare. Cars, people, trains, mixers, the helicopter, party guests and leftovers only appear or disappear there; if there is no hidden spot, nothing is spawned. Things may start in view only out of something visible, such as passengers out of a bus. What the hole takes always goes down through the opening: when the solver is full, the things that have fallen deepest make room, and the rest waits its turn at the rim. Kinds of things that have become too small to matter shrink away gradually while the hole grows, instead of switching off. `tests/popin.test.ts` races through the city, gulping all the way, at several sizes and screen shapes and fails if that rule is broken.
+
+### Nothing inside anything else
+
+There is no physics check of everything against everything. Each way in which two things can end up in one place has its own answer:
+
+- **Placing.** `plan/asunder.ts` goes over a finished chunk and moves trees, tables and street furniture out of walls and out of each other, to the closest free place. It never leaves anything out and never changes the order, because the number of a thing in its chunk is how a saved city remembers that it was eaten. For the same reason a thing stays in the chunk that it was planned in. What stands in the next chunk counts where it was planned, even if it moves as well, so the result does not depend on the order in which chunks are made.
+- **Walls.** `solids.ts` is a grid of everything that stands still. The world writes things down as they come and crosses them out as they go. Every cell knows all that is within 1.5 m of it, so one lookup answers what is in the way at a place. People keep the few walls next to them for some steps, go round them on one side and try the other one after a while. Whoever does not get any closer to their aim squeezes through a gap, then goes somewhere else, and after a few aims in vain stops and looks around. Out of the picture they are taken away.
+- **Appearing.** Whoever appears, gets off or lands after a fall takes the closest free place (`Solids.free`), or waits for the next try.
+- **Letting go.** What the hole pulls may pass through anything. As soon as the hole cannot have it any more, walls hold it and push it out. What has come to rest in a wall slides out of it (`World.ease`), but gives up after some seconds, because between two walls there may be no way out.
+- **Each other.** People stand in a row from west to east that is put in order in every step, so looking for neighbours means looking at the next few. Those who are too close step apart, but never onto a road or into a wall. Cars keep apart in `traffic.ts`.
+
+`tests/inside.test.ts` counts pairs by cause: in what the plan has made, and in some minutes of play. `TELL=1` prints the tables.
 
 ### People, buses and trains
 

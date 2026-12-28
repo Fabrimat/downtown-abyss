@@ -112,10 +112,10 @@ export function food(l: Lot): void {
       }
     }
     // Somebody carries the plates, and the cook gets some air.
-    const [cx, cz] = place(door - 0.4, 3.7);
+    const [cx, cz] = place(door - 0.4, 3.45);
     folk(cx, cz, fx, fz, rng.chance(0.55) ? { role: 'cook', act: Act.Rest, held: 'none' } : { role: 'waiter', act: Act.Use, held: 'plate' });
     if (rng.chance(0.6)) {
-      const [ax, az] = place(rng.range(1.5, w * 0.6), 3.4);
+      const [ax, az] = place(rng.range(1.5, w * 0.6), 3.3);
       folk(ax, az, -fx, -fz, { role: 'waiter', act: Act.Use, held: 'plate' });
     }
     // The queue, for whoever makes it to go.
