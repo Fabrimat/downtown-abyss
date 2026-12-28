@@ -1,4 +1,4 @@
-/** Container terminals, their goods yards and the ferries are connected to the road. SEEDS=30 looks at more cities. */
+/** Container terminals, their goods yards, the piers and stores of every harbour, and the ferries are connected to the road. SEEDS=30 looks at more cities, FIRST=13 at others. */
 import { expect, test } from 'vitest';
 import { Cutter, type Item, type Tile } from '../src/sim/plan/chunk';
 import { atEnd, spot, type Drive } from '../src/sim/plan/drives';
@@ -6,14 +6,15 @@ import { GOODS_LANE } from '../src/sim/plan/goods';
 import { SURFACE } from '../src/sim/plan/ground';
 import { Land } from '../src/sim/plan/land';
 import { TERMINAL, type Quay } from '../src/sim/plan/macro';
-import { ROADS, type Line } from '../src/sim/plan/net';
+import { ROADS, type Block, type Line } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
-import { Ports, STACKS } from '../src/sim/plan/port';
-import { along, away, inside } from '../src/sim/plan/shape';
+import { PIERS, Ports, STACKS } from '../src/sim/plan/port';
+import { along, away, centroid, inside } from '../src/sim/plan/shape';
 import { WALK, turning } from '../src/sim/plan/streets';
 import { CH } from '../src/sim/terrain';
 
 const SEEDS = Number(process.env['SEEDS'] ?? 12);
+const FIRST = Number(process.env['FIRST'] ?? 1);
 
 interface Place {
   name: string;
@@ -24,9 +25,11 @@ interface Place {
 }
 
 const terminals: Place[] = [];
+/** Harbours of towns, with and without a terminal. */
+const harbours: Place[] = [];
 const landings: (Place & { apron: readonly number[] })[] = [];
 
-for (let seed = 1; seed <= SEEDS; seed++) {
+for (let seed = FIRST; seed < FIRST + SEEDS; seed++) {
   const plan = new Plan(seed);
   const cutter = new Cutter(plan, new Land(plan));
   const ports = new Ports(plan);
@@ -37,7 +40,7 @@ for (let seed = 1; seed <= SEEDS; seed++) {
     for (const f of plan.around(x - r, z - r, x + r, z + r)) for (const l of plan.lines(f)) if (ROADS[l.kind]) lines.add(l);
     return [...lines].flatMap((l) => cutter.drives(l));
   };
-  let [large, small] = [2, 3];
+  let [large, small, towns] = [2, 3, 2];
   for (let j = -6; j <= 6; j++) {
     for (let i = -6; i <= 6; i++) {
       for (const south of [false, true]) {
@@ -48,6 +51,7 @@ for (let seed = 1; seed <= SEEDS; seed++) {
           const quay = macro.quay(cx, cz)!;
           terminals.push({ name, quay, plan, cutter, drives: drives(...ground(quay, 200, -TERMINAL.deep), 260) });
         }
+        if (l.port && macro.density(cx, cz) > 0.4 && towns-- > 0) harbours.push({ name: `${name}, harbour`, quay: macro.quay(cx, cz)!, plan, cutter, drives: drives(cx, cz, 330) });
         const pier = macro.pier(l);
         if (pier && small-- > 0) {
           const quay = macro.quay(cx, cz) ?? macro.jetty(cx, cz)!;
@@ -258,7 +262,60 @@ test('the street to a ferry goes on to the place where cars wait, with a free la
   expect([...new Set(wrong)]).toEqual([]);
 });
 
-test('the ground of every way in is made: over the pavement, with a crossing, and all along the lane', { timeout: 240_000 }, () => {
+/** A place in the frame of a harbour, with `a` towards the containers. */
+function berth(q: Quay, x: number, z: number): [number, number] {
+  return [((x - q.x) * q.ux + (z - q.z) * q.uz) * q.hand, (x - q.x) * q.vx + (z - q.z) * q.vz];
+}
+
+test('lorries get to every pier that has containers or fish', { timeout: 240_000 }, () => {
+  expect(harbours.length).toBeGreaterThanOrEqual(SEEDS);
+  const wrong: string[] = [];
+  for (const p of harbours) {
+    for (const m of [PIERS.fish, ...(p.quay.large ? [] : PIERS.containers)]) {
+      const all = p.drives.filter((d) => {
+        const [a, v] = berth(p.quay, ...(d.aisle.slice(-2) as [number, number]));
+        return Math.abs(a - m) < 3 && v > 60 && !atEnd(d);
+      });
+      if (all.length !== 1) wrong.push(`${p.name}: ${all.length} ways to the pier at ${m}`);
+      for (const d of all) {
+        wrong.push(...blocked(p, d), ...holes(p, d), ...unpainted(p, d));
+        if (!ROADS[d.line.kind] || ![d.line.a, d.line.b].some((n) => n.lines.filter((l) => ROADS[l.kind]).length > 1)) wrong.push(`${p.name}: the road leads nowhere`);
+      }
+    }
+  }
+  expect([...new Set(wrong)]).toEqual([]);
+});
+
+test('every block where goods are stored has a way in, and its lorries stand beside a lane', { timeout: 240_000 }, () => {
+  const wrong: string[] = [];
+  let [found, looked] = [0, 0];
+  for (const p of harbours) {
+    const { x, z } = p.quay;
+    const blocks = new Set<Block>(p.plan.around(x - 300, z - 300, x + 300, z + 300).flatMap((f) => f.net.blocks));
+    for (const b of blocks) {
+      const [mx, mz] = centroid(b.pts);
+      const [a, v] = frame(p.quay, mx, mz);
+      // Those with a shop have ways of their own, and so have terminals.
+      if (b.use || b.area < 2500 || p.plan.areaOf(b) !== 'harbour' || (p.quay.large && a > 0 && v > -TERMINAL.deep)) continue;
+      const own = b.ring.flatMap(({ line }) => p.cutter.drives(line)).filter((d) => d.block === b.id);
+      looked++;
+      if (own.length > 0) found++;
+      for (const d of own) if (!atEnd(d)) wrong.push(...blocked(p, d), ...holes(p, d), ...unpainted(p, d));
+      for (const it of tile(p, Math.floor(mx / CH), Math.floor(mz / CH)).items) {
+        if (it.arch.key !== 'truck' || !inside(b.pts, it.x, it.z) || b.ring.some(({ line }) => away(line.pts, it.x, it.z) < line.half + WALK)) continue;
+        const [o, w] = berth(p.quay, it.x, it.z);
+        // Those in the lanes at the ferry wait for the ship.
+        if (Math.abs(o + 73) < 8 && w > 0) continue;
+        if (!own.some((d) => away(d.aisle, it.x, it.z) < 9)) wrong.push(`${p.name}: a lorry far from every lane at ${o.toFixed(0)},${w.toFixed(0)}`);
+      }
+    }
+  }
+  expect([...new Set(wrong)]).toEqual([]);
+  expect(looked).toBeGreaterThan(SEEDS * 5);
+  expect(found / looked).toBeGreaterThan(0.9);
+});
+
+test('the ground of every way in is made:over the pavement, with a crossing, and all along the lane', { timeout: 240_000 }, () => {
   const wrong: string[] = [];
   for (const p of terminals) for (const d of gates(p)) wrong.push(...unpainted(p, d));
   for (const p of landings) for (const d of mouths(p)) wrong.push(...unpainted(p, d));

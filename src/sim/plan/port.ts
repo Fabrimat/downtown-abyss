@@ -36,6 +36,8 @@ const NEAR = 46;
 const FAR = 176;
 const PIER = 54;
 const LONG = 96;
+/** The middle of the piers that lorries come to, seen from the side of the containers. See gates.ts. */
+export const PIERS = { containers: [NEAR + PIER / 2, FAR + PIER / 2], fish: -FAR - PIER / 2 } as const;
 /** How far a container crane reaches out over the ships. */
 export const REACH_OUT = 8;
 /** The same for a large one. */
@@ -179,7 +181,7 @@ function build(q: Quay, seed: number): Port {
     for (let v = 12; v < LONG; v += 28) for (const e of [-1, 1]) add('lamp', m + e * at, v, -e, 0);
   };
 
-  /** Ships on both sides, cranes that reach over them, and stacks with an aisle between. */
+  /** Ships on both sides, cranes that reach over them, and stacks on both sides of the lane for the lorries. */
   const containers = (m: number): void => {
     const paint = rng.pick(CRANES);
     for (const e of [-1, 1]) {
@@ -190,8 +192,9 @@ function build(q: Quay, seed: number): Port {
         if (rng.chance(0.78)) add('freighter', m + e * (PIER / 2 + 5.2), v, 0, rng.chance(0.5) ? 1 : -1, rng.pick(HULLS), 1, { riders: 2 + rng.int(4) });
       }
     }
-    add('stacker', m, 22 + rng.range(-6, 6), 0, 1, 0xf0b63c);
-    add('stacker', m, 70 + rng.range(-6, 6), 0, -1, 0xe07f3a);
+    // In the passage across, beside the lane.
+    add('stacker', m + 7.2, 41 + rng.range(-1, 1), 1, 0, 0xf0b63c);
+    add('stacker', m - 7.2, 49 + rng.range(-0.8, 0.8), -1, 0, 0xe07f3a);
     for (const c of [-1, 1]) {
       for (let v = 7; v < LONG - 3; v += 7) {
         if (Math.abs(v - 45) < 5) continue;
@@ -201,7 +204,7 @@ function build(q: Quay, seed: number): Port {
         if (rng.chance(0.7)) add('container', m + c * 9, v, 1, 0, rng.pick(BOXES));
       }
     }
-    add('truck', m - 6, 45, 1, 0, rng.pick(CARS));
+    add('truck', m - 6.6, 42.6, 1, 0, rng.pick(CARS));
     crew(5, m, 45, 11, 38, 'builder');
     bollards(m);
   };
@@ -276,7 +279,7 @@ function build(q: Quay, seed: number): Port {
       }
     }
     for (let v = 46; v < 90; v += 9) for (const c of [-6, 6]) if (rng.chance(0.8)) add('netrack', m + c, v, 0, 1, rng.pick([0x3f8f86, 0x5b6f8a, 0xe07f3a]));
-    add('van', m, 34, 1, 0, 0xf2efe6);
+    add('van', m + 6, 36, -1, 0, 0xf2efe6);
     // At the end of the pier they fish with a rod instead.
     for (let k = 0; k < 6; k++) add('person', m - 20 + k * 7 + rng.range(-1, 1), LONG - 1.1, 0, 1, 0xf0b63c, 1, { folk: { act: Act.Fish, role: 'fisher', held: 'rod', day: true } });
     crew(6, m, 45, 18, 36, 'fisher');
@@ -356,11 +359,10 @@ function build(q: Quay, seed: number): Port {
   else {
     add('lighthouse', FAR + PIER - 4.6, LONG - 4.6, 1, 0, 0xd9483b);
     add('beacon', NEAR + 2.2, LONG - 2.2, 0, 1, 0x3f9a5f);
-    containers(NEAR + PIER / 2);
-    containers(FAR + PIER / 2);
+    for (const m of PIERS.containers) containers(m);
   }
   ferries(-NEAR - PIER / 2);
-  fishing(-FAR - PIER / 2);
+  fishing(PIERS.fish);
 
   // The basin in the middle: the harbour office, and tugs that wait for work.
   add('harbourmaster', 24, -9, 0, 1, 0xf2efe6);

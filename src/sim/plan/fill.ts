@@ -7,7 +7,7 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { Act, type Held, type Role } from '../folk';
 import { atEnd, spot as opening, type Berth, type Drive } from './drives';
-import { gates } from './gates';
+import { depot, gates } from './gates';
 import type { Area } from './face';
 import { eatery, food } from './eats';
 import { errand } from './errands';
@@ -485,6 +485,8 @@ function yards(l: Lot, port: Port | null): void {
   }
   const [mx, mz] = centroid(l.block.pts);
   const large = port !== null && wharf(port.quay, mx, mz);
+  // Where neither a gate of the port nor the way to a shop leads in, the containers still came on lorries.
+  if (l.area === 'harbour' && !large && l.drives.length === 0) depot(l);
   // Nothing else in front of the stacks, not even a crate.
   if (large) l.hem(STRIP);
   row(
@@ -526,7 +528,8 @@ function yards(l: Lot, port: Port | null): void {
       l.place(rng.chance(0.4) ? 'containers' : 'container', x, z, -uz, ux, rng.pick(WALLS.harbour!), 1, 1, 1, 0.1);
     }
   }
-  l.scatter('truck', Math.round(1.4 * n), CARS, 1, 1, 0.6);
+  // In a harbour they stand beside the lanes.
+  if (l.area !== 'harbour') l.scatter('truck', Math.round(1.4 * n), CARS, 1, 1, 0.6);
   l.scatter('pallet', Math.round(4 * n), WHITE);
   l.scatter('barrel', Math.round(5 * n), [0x2f7fa8, 0xd9574a, 0xe0a52e]);
   l.scatter('crate', Math.round(3 * n), WHITE, 0.7, 1.2);
