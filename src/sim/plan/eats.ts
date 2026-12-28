@@ -1,12 +1,26 @@
 /** Restaurants, their terraces and the people on them. */
 import type { Rng } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
+import { FIGURE } from '../eateries';
 import { Act } from '../folk';
 import type { Area } from './face';
 import { CLOTHES, type Item, type Lot } from './fill';
 import { centroid } from './shape';
 
-const CLOTH = [0xd9574a, 0x3f8f86, 0xf0b63c, 0x2f7fa8, 0xf4d9a0] as const;
+/** The colour of the terrace belongs to the kitchen: from above that is what it is known by. */
+const CLOTH: Readonly<Partial<Record<ArchKey, number>>> = {
+  pizzeria: 0xe0483a,
+  trattoria: 0x5f9e4a,
+  bakery: 0xe9a86a,
+  cafe: 0x3f8f86,
+  gelateria: 0xf7a8bd,
+  burgerbar: 0xf0b23a,
+  kebabhouse: 0xf08a2c,
+  sushibar: 0x35507a,
+  noodlebar: 0xb8324a,
+  taqueria: 0x2fa8b8,
+};
+const STALLS = [0xd9574a, 0x3f8f86, 0xf0b63c, 0x2f7fa8, 0xf4d9a0] as const;
 const SCOOTERS = [0xe4574c, 0x4aa38a, 0xf0b23a] as const;
 const WHITE = 0xffffff;
 
@@ -27,6 +41,19 @@ const OFFER: readonly ArchKey[] = ['pizzeria', 'trattoria', 'bakery', 'cafe', 'g
 export function eatery(rng: Rng, area: Area): ArchKey | null {
   const local = LOCAL[area];
   return local && rng.chance(local[0]) ? rng.pick(local[1]) : null;
+}
+
+/** Puts a sign on the roof of what was just built, if it has one and the block still may. */
+export function figure(l: Lot): void {
+  const host = l.out[l.out.length - 1]!;
+  const f = FIGURE[host.arch.key];
+  if (!f || l.figures < 1) return;
+  // Hardly any pizzeria has one: only some of those among many other kitchens.
+  if (f.key === 'pizzasign' && (l.area !== 'food' || l.block.id % 5 > 1)) return;
+  l.figures--;
+  const [s, c] = [Math.sin(host.yaw), Math.cos(host.yaw)];
+  l.put(f.key, host.x + c * f.x + s * f.z, host.z - s * f.x + c * f.z, host.yaw, WHITE, 1, 1, 1, false);
+  Object.assign(l.out[l.out.length - 1]!, { y: f.y, on: true });
 }
 
 /** Street after street of kitchens with tables in front, and a garden with long tables behind them. */
@@ -65,7 +92,8 @@ export function food(l: Lot): void {
       deck.push(key);
       return 2.5;
     }
-    const cloth = rng.pick(CLOTH);
+    figure(l);
+    const cloth = CLOTH[key] ?? WHITE;
     // Lights along the kerb, tables below them, and one place left open for the door.
     const [gx, gz] = place(w / 2, 0.35);
     l.place('garland', gx, gz, fx, fz, WHITE, Math.min(1, w / 8.4), 1, 1, 0);
@@ -84,10 +112,10 @@ export function food(l: Lot): void {
       }
     }
     // Somebody carries the plates, and the cook gets some air.
-    const [cx, cz] = place(door - 0.4, 3.7);
+    const [cx, cz] = place(door - 0.4, 3.45);
     folk(cx, cz, fx, fz, rng.chance(0.55) ? { role: 'cook', act: Act.Rest, held: 'none' } : { role: 'waiter', act: Act.Use, held: 'plate' });
     if (rng.chance(0.6)) {
-      const [ax, az] = place(rng.range(1.5, w * 0.6), 3.4);
+      const [ax, az] = place(rng.range(1.5, w * 0.6), 3.3);
       folk(ax, az, -fx, -fz, { role: 'waiter', act: Act.Use, held: 'plate' });
     }
     // The queue, for whoever makes it to go.
@@ -116,7 +144,7 @@ export function food(l: Lot): void {
     }
   }
   l.scatter('foodtruck', 1, [0xf4b942, 0xe98a6b, 0x3f8f86], 1, 1, 0.8);
-  l.scatter('marketstall', 3, CLOTH, 0.9, 1.05, 0.6);
+  l.scatter('marketstall', 3, STALLS, 0.9, 1.05, 0.6);
   l.scatter('tree', 5, [0x6fa04c, 0xd9a441, 0x88ad55], 0.8, 1.05);
   l.scatter('barrel', 4, [0x9d6b45]);
   l.scatter('person', 9, CLOTHES);

@@ -19,6 +19,9 @@ const FOOD = 0.8;
 const CAMP = 0.6;
 
 const OPEN: ReadonlySet<Area> = new Set<Area>(['meadow', 'forest', 'fields']);
+/** Metres between two blocks with a large sign on a roof, and where such restaurants are. */
+const FAR = 260;
+const SIGNED: ReadonlySet<Area> = new Set<Area>(['oldtown', 'downtown', 'suburbs', 'harbour', 'industrial']);
 
 interface Errand {
   use: Use;
@@ -54,6 +57,7 @@ export function assign(macro: Macro, i: number, j: number, blocks: readonly Bloc
   const luck = (n: number): number => hash01(seed, i, j, 660 + n);
   const of = (kinds: ReadonlySet<Area>): Block[] => blocks.filter((b) => !taken.has(b) && !b.use && kinds.has(area.get(b.id) ?? 'fields'));
 
+  let quarter: Block | undefined;
   const town = of(new Set<Area>(['oldtown', 'downtown'])).filter((b) => b.ring.every((s) => s.line.kind !== 'shore' && s.line.kind !== 'river'));
   if (town.length >= CITY && luck(0) < FOOD) {
     // Around one block, not too far from the middle of the town.
@@ -72,6 +76,7 @@ export function assign(macro: Macro, i: number, j: number, blocks: readonly Bloc
       best = near.sort((p, q) => dist(p, x, z) - dist(q, x, z)).slice(0, 3);
     }
     for (const b of best) area.set(b.id, 'food');
+    quarter = best[0];
   }
 
   ERRANDS.forEach((e, n) => {
@@ -108,6 +113,17 @@ export function assign(macro: Macro, i: number, j: number, blocks: readonly Bloc
     }
     if (best) area.set(best.id, 'camping');
   }
+
+  // Where a restaurant may have a large sign: at the retail park, in one block of the quarter, and in a few places far from these.
+  const marked = blocks.filter((b) => b.use === 'retail' || b === quarter);
+  const own = new Set<Block | null>(blocks);
+  const rest = blocks.filter((b) => !taken.has(b) && !b.use && SIGNED.has(area.get(b.id) ?? 'fields') && b.ring.every((s) => own.has(s.line.left) && own.has(s.line.right)));
+  const roll = (b: Block): number => hash01(seed, b.id % 65536, i * 31 + j, 680);
+  for (const b of rest.sort((p, q) => roll(p) - roll(q))) {
+    const [x, z] = centroid(b.pts);
+    if (marked.every((q) => dist(q, x, z) > FAR)) marked.push(b);
+  }
+  for (const b of marked) b.figure = true;
 }
 
 function dist(b: Block, x: number, z: number): number {

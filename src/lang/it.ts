@@ -1509,6 +1509,11 @@ export const it: Words = {
     lightplane: 'Aereo da turismo',
     controltower: 'Torre di controllo',
     windsock: 'Manica a vento',
+    burgersign: 'Insegna con hamburger',
+    conesign: 'Insegna con gelato',
+    doughnutsign: 'Insegna con ciambella',
+    pizzasign: 'Insegna con pizza',
+    pylon: 'Totem del negozio',
   },
 
   signs: {

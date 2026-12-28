@@ -56,6 +56,8 @@ export interface Block {
   area: number;
   /** Something that is laid out as a whole and stands beside one of its roads, see places.ts. */
   use?: Use;
+  /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
+  figure?: boolean;
 }
 
 export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';

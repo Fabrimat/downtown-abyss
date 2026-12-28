@@ -72,6 +72,10 @@ A business is not an object of its own but a part of its building (`Obj.fronts`)
 
 Places with a building of their own are another matter. `places.ts` gives a town a quarter full of restaurants (the area `food`) and picks single blocks for a petrol station, a supermarket, a retail park, a cinema or a market square (`Block.use`). `errands.ts` lays those out with `Plot`, which only places a thing inside its block and clear of everything, and paints the ground under it. Restaurants of a district come from `eats.ts`, their names from `eateries.ts` and `src/lang`. What stands on a square or before an ice cream kiosk only in one season is in `seasonal.ts`.
 
+A restaurant is known from above by its colours, its awnings and its terrace: roofs are normal roofs. Only a few places have a large sign, a figure on posts above the door or a board beside a car park (`FIGURE` in `eateries.ts`, shapes in `render/models/figures.ts`). `places.ts` marks the blocks that may have one: a retail park, one block of a quarter and a few others far from these. Such a sign is a thing of its own that always follows its building in the list of a chunk (`Item.on`). In the world it is `State.Aloft` and tied to its building by `base` and `top`: nothing takes it while the building stands, and when that goes, `Bodies.topple` lets it fall over the front.
+
+Every place that cars use has a way in from the road. `Plot.drive` in `errands.ts` asks `drives.ts` for a free piece of the kerb, away from crossings and stops, and `ground.ts` paints it across the pavement: the kerb is lowered, a row of white blocks marks the edge, and the ground of the yard runs into the road. `fillLine` keeps lamps, trees and benches out of it. `tests/drives.test.ts` walks from the road to every parking space.
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.

@@ -19,6 +19,7 @@ import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, pa
 import type { Land } from './land';
 import { forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
+import { letOut } from './penned';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
@@ -242,7 +243,7 @@ export class Cutter {
     const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l) || LAID.has(this.plan.areaOf(b))) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
     const [p, q] = [of(l.right), of(l.left)];
     // By number: a face that was forgotten and built again has the same lines, but not the same objects.
-    return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line.id === l.id) : NO_DRIVES;
+    return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line.id === l.id).map((d) => (d.line === l ? d : { ...d, line: l })) : NO_DRIVES;
   }
 
   /** Businesses that open onto a street, on both sides. */
@@ -384,12 +385,29 @@ export class Cutter {
     const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
-    for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
+    // What stands just over the edge is in the way as well.
+    const beside: Item[] = [];
+    const close = (it: Item): boolean => {
+      const r = 5 + Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
+      return it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r;
+    };
+    for (const { block, area } of blocks) {
+      let last = false;
+      for (const it of this.fill(block, area).items) {
+        // What stands on a roof belongs to the same square as the house, even if it is already over the next one.
+        if (!it.on) last = here(it);
+        if (last) items.push(it);
+        else if (close(it)) beside.push(it);
+      }
+    }
     for (const l of near) {
       const made = this.dress(l);
       const first = new Map<number, number>();
       made.items.forEach((it, k) => {
-        if (!here(it)) return;
+        if (!here(it)) {
+          if (close(it)) beside.push(it);
+          return;
+        }
         first.set(k, items.length);
         items.push(settled(it, near));
       });
@@ -460,11 +478,19 @@ export class Cutter {
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
     if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
+    const barred = this.waysIn(near);
+    letOut(items, beside, (x, z) => here({ x, z }) && !barred(x, z) && this.areaAt(x, z) !== null && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
     out.beach = blocks.some((b) => b.area === 'beach');
     return out;
+  }
+
+  /** Tells whether a place lies in the way of cars that turn into a yard. */
+  private waysIn(near: readonly Line[]): (x: number, z: number) => boolean {
+    const ways = near.flatMap((l) => (ROADS[l.kind] ? this.drives(l) : [])).map((d) => ({ path: [...spot(d, 0, 0), ...d.aisle], keep: d.wide / 2 + 0.6 }));
+    return (x, z) => ways.some((w) => away(w.path, x, z) < w.keep);
   }
 
   /** Finds another place for trees and furniture that would stand in a wall, or in each other. */
@@ -480,10 +506,9 @@ export class Cutter {
     for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (it.arch.solid || movable(it)) beside(it);
     for (const l of near) for (const it of this.dress(l).items) beside(settled(it, near));
     const decks = this.decksOf(near);
-    const drives = near.flatMap((l) => (ROADS[l.kind] ? this.drives(l) : []));
-    const ways = drives.map((d) => ({ path: [...spot(d, 0, 0), ...d.aisle], keep: d.wide / 2 + 0.6 }));
+    const barred = this.waysIn(near);
     asunder(items, cx, cz, others, (it, x, z) => {
-      if (ways.some((w) => away(w.path, x, z) < w.keep)) return false;
+      if (barred(x, z)) return false;
       if ((land.ground(x, z) < -0.3 && !land.deck(x, z)) || climbs.some((c) => away(c.path, x, z) < 3.4) || decks.some((p) => away(p, x, z) < 3.4)) return false;
       const small = it.arch.cat === 'street';
       return near.every((l) => {

@@ -9,7 +9,7 @@ import { Act, type Held, type Role } from '../folk';
 import { civic, isCivic } from './civic';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
-import { eatery, food } from './eats';
+import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
 import { settleIn, takeSeats } from './folk';
@@ -44,6 +44,8 @@ export interface Item {
   to?: { x: number; z: number };
   /** Metres above the ground or the water, and people on board. */
   y?: number;
+  /** Stands on the thing right before it, and falls when that one goes. */
+  on?: boolean;
   riders?: number;
   /** People who do something particular. `day`: at night hardly any of them are there. */
   folk?: { act?: Act; role?: Role; held?: Held; day?: boolean };
@@ -137,6 +139,8 @@ export class Lot {
   readonly pads: Pad[] = [];
   /** Ways in from the road. */
   readonly drives: Drive[] = [];
+  /** So many large signs may still go up. */
+  figures: number;
   readonly rng: Rng;
   readonly walls: readonly number[];
   readonly limits: { pts: Pts; keep: number; shore?: boolean }[];
@@ -155,6 +159,7 @@ export class Lot {
   ) {
     this.rng = new Rng(hash(seed, block.id % 4294967296, Math.floor(block.id / 4294967296), 700));
     this.walls = WALLS[area] ?? WHITE;
+    this.figures = block.figure ? 1 : 0;
     this.limits = block.ring.map((s) => ({ pts: s.line.pts, keep: keep(s.line), shore: s.line.kind === 'shore' }));
     // A river may also begin or end at a corner. Only lines of the same face: others may not be there yet.
     const own = Math.floor(block.id / 16384);
@@ -334,6 +339,7 @@ function row(l: Lot, pick: (line: Line) => [ArchKey, number, number, number, num
     const [x, z, fx, fz] = place(w / 2, o + (a.d * sz) / 2);
     if (!l.place(key, x, z, fx, fz, tint, sx, sy, sz, 0)) return 2.5;
     l.open(line, ahead, from + w / 2);
+    figure(l);
     return w + gap();
   });
 }
@@ -960,13 +966,15 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const [qx, qz] = spot(d.s + d.door * d.w * 0.37, wall);
       taken.push({ x: qx, z: qz, ux: dx, uz: dz, hw: 0.75, hd: 0.7 });
       things.forEach((key, k) => {
-        const s = d.s - d.door * d.w * (0.36 - k * 0.24);
-        const n = drop(key, s, wall, ...(key === 'bike' ? [dx, dz] as const : face(s, true)), GOODS[key] ?? TRADES[d.trade]!.a);
+        // The parasols keep off the wall behind them, and somebody fits between two chairs.
+        const own = key === 'table' ? wall - side * 0.27 : wall;
+        const s = d.s - d.door * (d.w * 0.36 - k * Math.max(d.w * 0.24, key === 'table' ? 2.4 : 0));
+        const n = drop(key, s, own, ...(key === 'bike' ? [dx, dz] as const : face(s, true)), GOODS[key] ?? TRADES[d.trade]!.a);
         // Somebody has nearly always sat down in front of a cafe.
         if (key !== 'table' || n < 0) return;
         for (const left of [0.78, -0.78]) {
           if (luck(k * 2 + (left > 0 ? 1 : 0)) > 0.3) continue;
-          const [x, z] = spot(s + left, wall);
+          const [x, z] = spot(s + left, own);
           guests.push({ arch: ARCH.person, x, z, yaw: Math.atan2(-dx * Math.sign(left), -dz * Math.sign(left)), sx: 1, sy: 1, sz: 1, tint: 0xf4b942, folk: { act: Act.Sit, day: !TRADES[d.trade]!.late } });
         }
       });
@@ -1016,7 +1024,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     for (let k = 0; k < litter; k++) drop(rng.pick(['can', 'can', 'boxes', 'bag'] as const), any(), side * rng.range(l.half + 0.55, l.half + WALK - 0.45), rng.range(-1, 1), rng.range(-1, 1), rng.pick([0xd9574a, 0x3a9aa8, 0xf0b63c, 0xffffff]));
   }
   // Last, so that the numbers of the bus stops stay right.
-  takeSeats(items, seed);
+  takeSeats(items, seed, guests);
   items.push(...guests);
   return out;
 }
