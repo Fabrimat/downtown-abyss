@@ -11,6 +11,7 @@ import './ui/map.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
+import { Coach } from './coach';
 import { clamp } from './core/math';
 import { seedOfCity } from './core/rng';
 import { Input } from './input';
@@ -40,7 +41,8 @@ import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
-import { LESSONS, areaNews, epitaph, lessons, news, seasonNews } from './ui/texts';
+import { stepNote, type Hand } from './ui/steps';
+import { areaNews, epitaph, news, seasonNews } from './ui/texts';
 import { Ui } from './ui/ui';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
@@ -181,9 +183,14 @@ async function boot(): Promise<void> {
   const input = new Input(canvas);
   const full = new Fullscreen();
   const want = { x: 0, z: 0 };
-  const pad = new Pad(() => save.settings.keys, () => input.onGulp(), () => save.settings.stays);
-  /** Next step of the first run lessons. */
-  let lesson = 0;
+  const padGulp = (): void => {
+    input.by = 'pad';
+    input.onGulp();
+  };
+  const pad = new Pad(() => save.settings.keys, padGulp, () => save.settings.stays);
+  /** Explains the game to those who are new, and the hand its last words were for. */
+  let coach: Coach | null = null;
+  let told: Hand = 'mouse';
   /** Destination picked on the map. */
   let goal: Goal | null = null;
 
@@ -289,6 +296,7 @@ async function boot(): Promise<void> {
       if (mode === 'play') ledger?.gulp(ok);
       if (mode === 'play') sound.play(ok ? 'gulp' : 'gulp-empty');
       if (!ok) return;
+      coach?.did('gulps');
       view.gulp();
       view.pulse(game.hole.x, game.hole.z, game.hole.r * 2.4 + 4, 0xfffdf3, 0.45);
       buzz(12);
@@ -316,6 +324,8 @@ async function boot(): Promise<void> {
     lidAim(l) {
       if (mode !== 'play') return;
       sound.play('fall', from(l.x, l.z));
+      // Whoever sees one for the first time is told by the tutorial, and by nobody else.
+      if (!l.big && coach?.tells('lid')) return ui.hush();
       const [title, note] = news(l.big ? 'cork' : 'lid');
       ui.notice(title, l.big && game.rules.plug ? t('hud.do_dodge') : note, 'pink', true);
     },
@@ -431,6 +441,7 @@ async function boot(): Promise<void> {
       if (e === 'cut' || e === 'torn') sound.play('snap');
       else if (e === 'mark') sound.play('fall', from(x, z));
       else sound.play('notice');
+      if (e === 'mark' && coach?.tells('crawler')) return ui.hush();
       ui.notice(title, points > 0 ? t('hud.earned', { note, points }) : note, e === 'come' || e === 'mark' ? 'pink' : 'yellow', e === 'mark' || e === 'cut');
     },
     shot(x, z, tx, tz, time) {
@@ -455,7 +466,8 @@ async function boot(): Promise<void> {
       const [title, note] = news(`plug_${e}`);
       if (e === 'come' || e === 'aim') {
         sound.play(e === 'come' ? 'ship' : 'fall', from(x, z));
-        ui.notice(title, note, 'pink', e === 'aim');
+        if (e === 'aim' && coach?.tells('tender')) ui.hush();
+        else ui.notice(title, note, 'pink', e === 'aim');
         return;
       }
       sound.play(e === 'sunk' ? 'crash' : 'plop');
@@ -575,6 +587,7 @@ async function boot(): Promise<void> {
   const attract = (again = false): void => {
     mode = 'title';
     ledger = null;
+    coach = null;
     newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
     auto = new Autoplayer(game, Math.random() * 6);
     view.orbit = 0.12;
@@ -645,6 +658,7 @@ async function boot(): Promise<void> {
         stamped.push(...news);
         sound.play('stamp');
         ui.grant(news);
+        coach?.did('permits');
         // The run and what it has earned go together.
         keep();
       },
@@ -659,7 +673,9 @@ async function boot(): Promise<void> {
     input.enable(true);
     canvas.focus();
     sound.run(true, true);
-    lesson = 0;
+    input.by = ui.usesKeyboard ? 'keys' : phone ? 'touch' : 'mouse';
+    coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
+    if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district) : news('endless')));
     // The cards that were on the table still are.
@@ -693,6 +709,7 @@ async function boot(): Promise<void> {
   /** What the Department knows. Reading it stops the run. */
   const openCase = (): void => {
     if (mode !== 'play' || game.choice || game.over) return;
+    coach?.did('files');
     pause();
     sound.play('paper');
     ui.department(game);
@@ -701,6 +718,7 @@ async function boot(): Promise<void> {
   /** The run stands still while the map is open. */
   const openMap = (): void => {
     if (mode !== 'play' || game.choice || game.over) return;
+    coach?.did('maps');
     mode = 'map';
     input.enable(false);
     sound.run(false);
@@ -747,6 +765,7 @@ async function boot(): Promise<void> {
     // The last bites count as well, while they are not yet part of the totals.
     ledger?.close();
     ledger = null;
+    coach = null;
     save.open = left = null;
     const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
@@ -921,6 +940,18 @@ async function boot(): Promise<void> {
         shelf.remove(RUN_KEY);
         changed();
       },
+      relearn: () => {
+        if (!upToDate()) return;
+        // The next run begins at the beginning. The one in progress must not write what it knows over that.
+        if (coach) {
+          coach = null;
+          game.gentle = false;
+          explain();
+        }
+        save.learned = {};
+        save.taught = false;
+        storeSave(shelf, save);
+      },
     },
     save,
   );
@@ -940,6 +971,7 @@ async function boot(): Promise<void> {
     introduce();
     ui.words();
     chart.words();
+    explain();
   });
 
   /** All progress has been replaced or thrown away. Only happens on the title screen. */
@@ -966,7 +998,7 @@ async function boot(): Promise<void> {
     if (!on || meter) return;
     try {
       const { Meter } = await import('./meter');
-      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', ratio: view.renderer.getPixelRatio(), ...view.drawn }));
+      meter ??= new Meter(app, gl, () => ({ ...view.stats(), level: view.quality.name, light: view.lit ? 'rich' : 'plain', waited: view.waited, ratio: view.renderer.getPixelRatio(), ...view.drawn }));
       meter.show(metered);
     } catch {
       metered = false;
@@ -1119,7 +1151,10 @@ async function boot(): Promise<void> {
         want.z = auto.iz;
       } else {
         input.read(want);
-        if (pad.x !== 0 || pad.z !== 0) Object.assign(want, { x: pad.x, z: pad.z });
+        if (pad.x !== 0 || pad.z !== 0) {
+          input.by = 'pad';
+          Object.assign(want, { x: pad.x, z: pad.z });
+        }
       }
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
@@ -1130,24 +1165,51 @@ async function boot(): Promise<void> {
     }
   };
 
-  /** The first run explains one thing at a time, when it starts to matter. */
-  const teach = (): void => {
-    if (save.taught || auto) return;
-    const { counts, time, chain } = game;
-    const eaten = counts.street + counts.people + counts.nature;
-    const ready = [true, eaten >= 2 || time > 9, time > 14, time > 21, (time > 27 && chain.variety > 1) || time > 38][lesson];
-    if (!ready) return;
-    ui.notice(...lessons(phone, game.rules.hunger)[lesson]!, 'plain', true);
-    lesson++;
-    if (lesson < LESSONS) return;
+  /** Writes the step of the tutorial that is due, or takes the last one away. */
+  const explain = (): void => {
+    const step = coach?.guide.step ?? null;
+    told = input.by;
+    ui.guide(step && stepNote(step, told, save.settings.keys),() => {
+      coach?.guide.skip();
+      explain();
+      schooled();
+    });
+  };
+
+  /** Who has seen the first steps, or does not want to, is not new here any more. */
+  const schooled = (): void => {
+    if (!coach || coach.guide.early) return;
+    if (coach.guide.finished) {
+      game.gentle = false;
+      coach = null;
+    }
+    if (save.taught) return;
     save.taught = true;
     keep();
   };
 
+  /** Explains one thing at a time, when it starts to matter. */
+  const teach = (dt: number): void => {
+    if (auto && coach) {
+      // Somebody else is playing now.
+      coach = null;
+      game.gentle = false;
+      explain();
+    }
+    if (!coach) return;
+    if (coach.update(dt, ui.guideSeen) || told !== input.by) explain();
+    const at = coach.where();
+    const low = at && at.x === game.hole.x && at.z === game.hole.z ? view.edge(at) : 0;
+    if (!at || !view.project(at.x, low, at.z, spot)) ui.guideAt(null);
+    else {
+      const { x, y } = spot;
+      ui.guideAt(x, y, view.project(at.x + at.r, low, at.z, spot) ? Math.abs(spot.x - x) : 0);
+    }
+    schooled();
+  };
+
   const ambience = (dt: number): void => {
-    if (mode !== 'play' || game.choice) return;
-    teach();
-    ears.update(dt, game);
+    if (mode === 'play' && !game.choice) ears.update(dt, game);
   };
 
   /** Screen position of a place on the ground. */
@@ -1183,6 +1245,7 @@ async function boot(): Promise<void> {
     }
     if (mode === 'play') {
       log.played(dt);
+      teach(dt);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
         ui.notice(...news('arrived', { place: t(`area.${goal.area}`) }), 'yellow');
@@ -1257,9 +1320,12 @@ async function boot(): Promise<void> {
         useAutoplayer: () => {
           auto = new Autoplayer(game);
         },
-        /** Runs the simulation ahead without drawing every step. */
+        /** Runs the simulation ahead without drawing every step, and the tutorial with it. */
         advance: (seconds: number, dt = 1 / 30, draw = true) => {
-          for (let t = 0; t < seconds && mode === 'play'; t += dt) step(dt);
+          for (let t = 0; t < seconds && mode === 'play'; t += dt) {
+            step(dt);
+            teach(dt);
+          }
           view.strain = 0;
           if (draw) view.render(game, dt);
         },
