@@ -144,7 +144,7 @@ describe('when the hole comes', () => {
     again.world.miss(bits.map(([a, b, c]) => [a, b, c] as const));
     again.world.stream(house.x, house.z, 90, 1000);
     const chunk = again.world.chunks.get(key)!;
-    expect(chunk.objs.some((o) => o && o.state === State.Aloft && o.arch === sign.arch && Math.hypot(o.x - sign.x, o.z - sign.z) < 1)).toBe(false);
+    expect(chunk.objs.some((o) => o && o.arch === sign.arch && Math.hypot(o.x - sign.x, o.z - sign.z) < 1)).toBe(false);
   });
 });
 
