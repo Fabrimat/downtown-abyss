@@ -78,6 +78,12 @@ const probe = (page: Page): Promise<Probe> => page.evaluate(() => ({ ...(window 
 const pace = (page: Page, ms: number): Promise<void> => page.evaluate((v) => void ((window as never as { probe: Probe }).probe.pace = v), ms);
 const quality = (page: Page): Promise<string> => page.evaluate(() => (window as never as { abyss: Hook }).abyss.stats().quality);
 
+/** Waits for a few more pictures, so that an empty one among them has been counted. */
+async function more(page: Page): Promise<void> {
+  const { shown } = await probe(page);
+  await expect.poll(async () => (await probe(page)).shown).toBeGreaterThan(shown + 3);
+}
+
 test.beforeEach(async ({ page }) => {
   await watch(page);
   await page.goto('./?debug&nosw&seed=7&mass=14&auto');
@@ -91,10 +97,10 @@ test('another level of graphics never shows an empty canvas', async ({ page }) =
   // Slow pictures, for as long as it takes to give in.
   await pace(page, 100);
   await expect.poll(() => quality(page), { timeout: 90_000 }).not.toBe(from);
-  await expect.poll(async () => (await probe(page)).shown).toBeGreaterThan(before.shown + 3);
-  const after = await probe(page);
-  expect(after.sizes).toBeGreaterThan(before.sizes);
-  expect(after.empty).toBe(before.empty);
+  // The canvas follows with the next picture.
+  await expect.poll(async () => (await probe(page)).sizes).toBeGreaterThan(before.sizes);
+  await more(page);
+  expect((await probe(page)).empty).toBe(before.empty);
 });
 
 test('a window that changes its size never shows an empty canvas', async ({ page }) => {
@@ -105,5 +111,6 @@ test('a window that changes its size never shows an empty canvas', async ({ page
     await page.setViewportSize({ width: 390, height });
     await expect.poll(async () => (await probe(page)).sizes).toBeGreaterThan(sizes);
   }
+  await more(page);
   expect((await probe(page)).empty).toBe(before.empty);
 });
