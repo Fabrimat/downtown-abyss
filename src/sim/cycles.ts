@@ -449,7 +449,7 @@ export class Cycles {
         if (!beside && !first) continue;
       }
       // Whoever rides on in front of it to the same road is not in its way: it drives behind them, as it would on the street.
-      if (inside && o.v > FOLLOW && o.line === c.line && o.dir === c.dir && o.next === c.next && o.nextDir === c.nextDir) continue;
+      if (inside && o.v > Math.max(FOLLOW, c.v) && o.line === c.line && o.dir === c.dir && o.next === c.next && o.nextDir === c.nextDir) continue;
       const done = inside && o.turn > 0 ? Math.min(POINTS - 1, Math.floor((o.turn / o.turnLen) * (POINTS - 1))) : 0;
       const b = this.probe;
       // Side by side out of the same road they need little more than what they take.
