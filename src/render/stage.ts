@@ -16,7 +16,7 @@ import {
   type Material,
 } from 'three';
 import { clamp } from '../core/math';
-import { AFLOAT, ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
+import { AFLOAT, ARCH, ARCHETYPES, BIRDS, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
@@ -30,7 +30,7 @@ import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
-import { DECAL, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { DECAL, DECK, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { Relief } from './relief';
 import type { Veil } from './veil';
 import { climateOf } from './wardrobe';
@@ -472,6 +472,8 @@ class GroundMesh {
   constructor(material: Material) {
     this.mesh = new Mesh(new BufferGeometry(), material);
     this.mesh.receiveShadow = true;
+    // After everything that stands on it and hides it.
+    this.mesh.renderOrder = 1;
     this.allocate();
   }
 
@@ -512,7 +514,12 @@ class GroundMesh {
     load(g.getAttribute('normal') as BufferAttribute, drape.nor, verts * 4);
     load(g.getAttribute('color') as BufferAttribute, drape.col, verts * 4);
     load(g.getAttribute('aKind') as BufferAttribute, drape.kind, verts);
-    load(g.index!, drape.index, count);
+    // Backwards, so roughly from the top layer down: what lies below a road is then hidden before it is painted.
+    const index = g.index!;
+    for (let k = 0; k < count; k++) index.array[k] = drape.index[count - 3 - k + 2 * (k % 3)]!;
+    index.clearUpdateRanges();
+    index.addUpdateRange(0, count);
+    index.needsUpdate = true;
     g.setDrawRange(0, count);
     this.triangles = count / 3;
     const lo = land.low(cx, cz);
@@ -645,10 +652,12 @@ export class CityStage implements Stage {
     const n = Math.hypot(sin, cos) || 1;
     const upright = Math.max(0, 1 - Math.abs(o.y) * 0.5) * (o.y < -0.4 ? 0 : 1);
     const { fade, foot } = this.pools[a.id]!;
-    let hw = (a.w * o.sx * fade) / 2;
+    // The width and the height of a bird tell what its wings do, only its length how large it is.
+    const winged = a.key === 'hen' || BIRDS.has(a.key);
+    let hw = (a.w * (winged ? o.sz : o.sx) * fade) / 2;
     let hd = (a.d * o.sz * fade) / 2;
     let kind: number = DECAL.shadow;
-    let margin = (0.35 + Math.min(1.7, a.h * o.sy * 0.16)) * fade;
+    let margin = (0.35 + Math.min(1.7, a.h * (winged ? o.sz : o.sy) * 0.16)) * fade;
     let alpha = 0.42 * upright * fade;
     let x = o.x;
     let z = o.z;
@@ -662,6 +671,7 @@ export class CityStage implements Stage {
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
     } else if (a.key === 'campfire' || a.key === 'garland') {
+      // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;
       hw = hd = a.key === 'campfire' ? 5 : 4.2;
       margin = 0.4;
@@ -690,7 +700,8 @@ export class CityStage implements Stage {
     }
     // Vehicles come and go between level land and hills. When one batch is full the other has to do.
     const wide = Math.max(hw, hd) + margin;
-    const bend = wide > 1 && !this.land.level(Math.floor(x / CH), Math.floor(z / CH)) && (wide > 3 || this.creased(x, z, hw + margin, hd + margin, sin / n, cos / n));
+    const even = this.even(x, z, Math.hypot(hw, hd));
+    const bend = wide > 1 && !even && (wide > 3 || this.creased(x, z, hw + margin, hd + margin, sin / n, cos / n));
     if (bend !== o.shadowSlot >= BENT) {
       const slot = (bend ? this.bent : this.decals).add(o);
       if (slot >= 0) {
@@ -699,7 +710,45 @@ export class CityStage implements Stage {
       }
     }
     const into = o.shadowSlot >= BENT ? this.bent : this.decals;
-    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, 0, alpha);
+    into.set(o.shadowSlot % BENT, x, z, hw, hd, sin / n, cos / n, kind, margin, r, g, even || fade === 0 ? DECK.none : this.deck(o, x, z, hw, hd, sin / n, cos / n), alpha);
+  }
+
+  /** Is the land level as far as `far` around a place? */
+  private even(x: number, z: number, far: number): boolean {
+    const { land } = this;
+    for (let cx = Math.floor((x - far) / CH); cx <= Math.floor((x + far) / CH); cx++) {
+      for (let cz = Math.floor((z - far) / CH); cz <= Math.floor((z + far) / CH); cz++) if (!land.level(cx, cz)) return false;
+    }
+    return true;
+  }
+
+  /** Does a shadow lie on a quay or on a bridge? The shaders only know the land below. */
+  private deck(o: Obj, x: number, z: number, hw: number, hd: number, sin: number, cos: number): number {
+    // Ships pass below a bridge.
+    if (AFLOAT.has(o.arch.key)) return DECK.none;
+    const { land } = this;
+    const on = (px: number, pz: number): boolean => land.ground(px, pz) < 0 && land.surface(px, pz) === 0;
+    if (o.arch.cat !== 'buildings') {
+      // Also on a bridge, where no edge has to be found. A lamp stands beside its light.
+      if (on(o.x, o.z)) return DECK.whole;
+      if (o.arch.key === 'lamp' || Math.max(hw, hd) < 2) return DECK.none;
+      for (let k = 0; k < 4; k++) {
+        const a = k & 1 ? hw : -hw;
+        const b = k & 2 ? hd : -hd;
+        if (on(x + a * cos + b * sin, z - a * sin + b * cos)) return DECK.whole;
+      }
+      return DECK.none;
+    }
+    // A crane stands on the land and reaches out over the water, with the quay in between. There are none on bridges.
+    const [across, along] = [Math.ceil(hw / 2.5), Math.ceil(hd / 2.5)];
+    for (let i = -across; i <= across; i++) {
+      for (let j = -along; j <= along; j++) {
+        const a = (i / across) * hw;
+        const b = (j / along) * hd;
+        if (on(x + a * cos + b * sin, z - a * sin + b * cos)) return DECK.edge;
+      }
+    }
+    return DECK.none;
   }
 
   /** Remembers the plot of something large that has just been swallowed. */

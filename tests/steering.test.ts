@@ -31,7 +31,7 @@ describe('vehicles move sideways only by steering', () => {
     const out = slides();
     const hits = tally();
     // Turning round is rare elsewhere, so this run sees more cities.
-    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 14, 77]) : SEEDS;
+    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 14, 77, 22, 23, 24, 25, 26, 27, 28]) : SEEDS;
     for (const seed of seeds) play(run, seed, SECONDS, DT, (game) => [new Slips(game, out), ...(TELL ? [new Watch(game, hits)] : [])]);
     if (TELL) console.log(`${table(run, out)}\n${report(run, hits)}`);
     expect(out.kinds.size).toBeGreaterThan(4);
@@ -220,7 +220,7 @@ describe('turning round', () => {
     // These are seldom there, so one of them takes the place of a van.
     const rare = key === 'truck' || key === 'foodtruck';
     for (let seed = 1; seed <= 80; seed++) {
-      const game = new Game({ seed, relaxed: true });
+      const game = new Game({ seed, mode: 'sated' });
       game.prepare();
       const { traffic } = game;
       const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'van' : key] && k.line.kind === kind && k.s > 20 && k.s < k.line.length - 32);

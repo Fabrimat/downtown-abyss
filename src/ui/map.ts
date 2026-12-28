@@ -181,6 +181,8 @@ export class CityMap {
   /** The colours of the season, and where the legend shows them. */
   private tint: Record<Area, string> = TINT;
   private readonly swatches = new Map<Area, HTMLElement>();
+  /** The line about the next town. It is only shown to a hungry hole. */
+  private meal = el('li');
 
   /** Middle of the view in metres, and the scale in pixels per chunk. */
   private x = 0;
@@ -303,6 +305,7 @@ export class CityMap {
     this.goal = goal;
     this.tint = tintOf(game.weather);
     for (const [area, s] of this.swatches) s.style.background = this.tint[area];
+    this.meal.hidden = !game.rules.hunger;
     this.calm = calm;
     this.on = true;
     this.cross = false;
@@ -600,7 +603,9 @@ export class CityMap {
     row(drawn('been'), t('map.been'));
     row(el('span', 'map-swatch you'), t('map.you'));
     row(el('span', 'map-swatch event', sign(MAP_PATH.event)), t('map.event'));
-    row(el('span', 'map-swatch meal', sign(MAP_PATH.meal)), t('map.meal'));
+    this.meal = el('li', '', el('span', 'map-swatch meal', sign(MAP_PATH.meal)), t('map.meal'));
+    this.meal.hidden = this.game?.rules.hunger === false;
+    rows.append(this.meal);
     row(el('span', 'map-swatch civic', sign(MAP_PATH.mixer)), t('map.mixer'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.heli)), t('map.heli'));
     row(el('span', 'map-swatch civic', sign(MAP_PATH.crawler)), t('map.crawler'));
