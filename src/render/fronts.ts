@@ -165,7 +165,7 @@ attribute vec3 aSecond;
 const signs = { uSigns: { value: null as Texture | null } };
 
 /** The material of the city, with the paint of a front on top: snow, portholes, gaps and night work as everywhere. */
-function frontMaterial(): Material {
+export function frontMaterial(): Material {
   const m = cityMaterial();
   const city = m.onBeforeCompile.bind(m);
   m.onBeforeCompile = (s, renderer) => {

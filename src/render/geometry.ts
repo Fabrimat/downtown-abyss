@@ -539,6 +539,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     g.box(0, 0.9, -0.7, 2.4, 1.7, 4.4, WHITE, T, 0, 0.95).box(0, 2.6, -1.2, 2.0, 0.6, 2.6, 0xe0b23f, 0, 0, 1.12).box(0, 1.6, 1.75, 1.7, 1.5, 1.1, GLASS, 0, 0, 0.95).box(0, 3.1, 1.75, 1.9, 0.12, 1.3, WHITE, T).box(0, 1.7, 1.7, 0.45, 0.8, 0.3, 0x3d5a80);
     g.box(0, 0.5, 2.35, 1.2, 0.5, 0.9, DARK).box(0, 0.15, 2.85, 5.1, 0.55, 0.5, 0xd0a03a).roll(0, 0.75, 3.0, 0.42, 4.9, 6, 0xc8443c, 0, true);
     g.box(1.5, 2.6, -1.0, 0.8, 0.22, 0.3, STEEL).box(0, 1.2, -2.93, 0.9, 0.2, 0.05, 0xd9483b);
+    for (const s of [-1, 1]) g.box(s * 1, 1.3, 1.52, 0.3, 0.2, 0.1, LIGHT, 0, GLOW.lamp);
   },
   trailer: (g) => {
     wheels(g, 2.2, 1.0, 0.42, [-0.95, -0.05]);
@@ -673,6 +674,19 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   shopping: stand('shopping'),
   parcel: stand('parcel'),
   suitcase: stand('suitcase'),
+  pizzaslice: stand('pizzaslice'),
+  pizzabox: stand('pizzabox'),
+  hamburger: stand('hamburger'),
+  hotdog: stand('hotdog'),
+  chips: stand('chips'),
+  kebab: stand('kebab'),
+  sandwich: stand('sandwich'),
+  ringdoughnut: stand('ringdoughnut'),
+  croissant: stand('croissant'),
+  apple: stand('apple'),
+  noodles: stand('noodles'),
+  popcorn: stand('popcorn'),
+  drink: stand('drink'),
 
   bush: (g) => void g.ball(-0.18, 0.4, 0, 0.55, 0.5, 0.55, WHITE, SHRUB).ball(0.32, 0.36, 0.14, 0.42, 0.4, 0.42, 0xe4e4e4, SHRUB),
   flowers: (g) => {

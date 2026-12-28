@@ -117,6 +117,7 @@ function eyeGeometry(): SphereGeometry {
 
 function eyeMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'eyes',
     uniforms: {
       uStrata: wallUniforms.uStrata,
       uGlow: wallUniforms.uGlow,
