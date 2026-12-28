@@ -713,6 +713,7 @@ export const it: Words = {
     legend_close: 'Chiudi la legenda',
     roads: 'Viale e via',
     contours: 'Curve di livello, una ogni {height}',
+    routes: 'Pista ciclabile',
     rails: 'Ferrovia',
     buses: 'Linea di autobus, con le fermate',
     station: 'Stazione',

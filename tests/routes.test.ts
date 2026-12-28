@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { Box, cover, depth } from '../src/sim/boxes';
+import { Game } from '../src/sim/game';
 import { faults } from '../src/sim/plan/check';
 import { ROADS, type Line } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
+import { first } from '../src/sim/plan/routes';
 import { along, away } from '../src/sim/plan/shape';
+import { massFor } from './places';
 
 const SEEDS = [1, 7, 11, 21];
 const WIDE = 7;
@@ -54,5 +58,55 @@ describe('ways for cycles', () => {
       }
     }
     expect(wet).toEqual([]);
+  });
+});
+
+describe('those who ride there', () => {
+  it('cross the roads without touching a car, and nobody waits for ever', { timeout: 280_000 }, () => {
+    const seed = 21;
+    const { faces, plan } = routes(seed);
+    // A road that such a way crosses, and one where it ends.
+    const nodes = [...new Set(faces.flatMap(([i, j]) => plan.lines(plan.face(i, j)).filter((l) => l.kind === 'route').flatMap((l) => [l.a, l.b])))].filter((n) => n.lines.some((l) => ROADS[l.kind]));
+    const places = [nodes.find((n) => first(n)), nodes.find((n) => n.lines.filter((l) => l.kind === 'route').length === 1)].filter((n) => n !== undefined);
+    expect(places.length).toBeGreaterThan(0);
+    const over = new Set<string>();
+    const hits: string[] = [];
+    const strays: string[] = [];
+    let longest = 0;
+    for (const at of places) {
+      // The hole waits beside the road, out of everybody's way.
+      const way = at.lines.find((l) => l.kind === 'route')!;
+      const [hx, hz] = along(way.pts, way.a === at ? Math.min(40, way.length / 2) : Math.max(way.length - 40, way.length / 2));
+      const game = new Game({ seed, x: hx + 9, z: hz + 9, mass: massFor(0.85), mode: 'sated' });
+      game.range = 110;
+      game.prepare();
+      const still = new Map<object, number>();
+      const boxes = [new Box(), new Box()] as const;
+      for (let t = 0; t < 90; t += 1 / 30) {
+        game.hunger = 90;
+        game.attention = 0;
+        game.mass = massFor(0.85);
+        game.update(1 / 30, 0, 0);
+        if (game.choice) game.decline();
+        for (const k of game.traffic.cars) if (k.active && k.line.kind === 'route') strays.push(k.obj.arch.key);
+        for (const c of game.cycles.list) {
+          const s = c.active && c.v < 0.1 ? (still.get(c) ?? 0) + 1 / 30 : 0;
+          still.set(c, s);
+          longest = Math.max(longest, s);
+          if (!c.active || c.turn < 0 || (c.line.kind !== 'route' && c.next?.kind !== 'route')) continue;
+          over.add(`${at.id} ${c.born} ${game.cycles.list.indexOf(c)}`);
+          for (const k of game.traffic.cars) {
+            if (!k.active || Math.hypot(k.obj.x - c.obj.x, k.obj.z - c.obj.z) > 9) continue;
+            const d = depth(cover(k.obj, boxes[0]), cover(c.obj, boxes[1]));
+            if (d > 0.1) hits.push(`${k.obj.arch.key} ${d.toFixed(2)} deep at ${t.toFixed(1)} s, v ${k.v.toFixed(1)}`);
+          }
+        }
+      }
+    }
+    if (process.env['TELL']) console.log(`${places.length} places, ${over.size} rode over, longest wait ${longest.toFixed(0)} s, ${hits.length} touches`, hits.slice(0, 5));
+    expect(strays).toEqual([]);
+    expect(hits).toEqual([]);
+    expect(over.size).toBeGreaterThan(3);
+    expect(longest).toBeLessThan(45);
   });
 });

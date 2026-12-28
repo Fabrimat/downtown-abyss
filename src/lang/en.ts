@@ -739,6 +739,7 @@ export const en = {
     legend_close: 'Close the legend',
     roads: 'Avenue and street',
     contours: 'Rising ground, {height} a line',
+    routes: 'Cycle route',
     rails: 'Railway',
     buses: 'Bus line, with its stops',
     station: 'Station',

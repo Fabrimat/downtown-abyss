@@ -234,6 +234,10 @@
   background: linear-gradient(transparent 20%, var(--map-road) 20% 50%, transparent 50% 70%, var(--map-road) 70% 84%, transparent 84%) var(--map-street);
 }
 
+.map-swatch.routes {
+  background: repeating-linear-gradient(90deg, var(--map-cycle) 0 0.5rem, transparent 0.5rem 0.78rem) center / 100% 20% no-repeat var(--map-lawn);
+}
+
 .map-swatch.rails {
   background:
     linear-gradient(transparent 44%, var(--ink) 44% 56%, transparent 56%),
