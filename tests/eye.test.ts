@@ -4,7 +4,7 @@ import type { Watcher, Who } from '../src/sim/watch';
 import { CLOSES, Lookout, MARKS, OPENS } from '../src/ui/eye';
 
 const DT = 0.1;
-const at = (who: Who, x = 9): Watcher => ({ who, x, z: 0, holds: who === 'patrol', aims: who !== 'patrol' });
+const at = (who: Who, x = 9): Watcher => ({ who, x, z: 0, holds: who === 'patrol', aims: who !== 'patrol', sees: true });
 
 /** Looks for a while, and counts how often it wants to be heard. */
 function during(l: Lookout, from: number, seconds: number, ...seen: Watcher[]): { now: number; rings: number } {

@@ -61,11 +61,13 @@ export const it: Words = {
 
   eye: {
     nobody: 'Non ti vede nessuno',
+    passer: 'Qualcuno per strada ti vede',
+    driver: 'Chi guida ti vede',
     patrol: 'Una pattuglia ti vede',
     mixer: 'Una betoniera ti ha a tiro',
     crawler: 'Il cingolato del catasto ti prende di mira',
     tender: 'La pilotina del porto ti prende di mira',
-    helicopter: 'Un elicottero ti prende di mira',
+    helicopter: 'Un elicottero ti vede',
   },
 
   hud: {
@@ -289,6 +291,7 @@ export const it: Words = {
     snack: "Risucchia all'ultimo momento e il coperchio che cade diventa uno spiedino.",
     cement: 'Il cemento fresco si può rispedire. Risucchia un attimo prima che arrivi.',
     file: "Tocca i timbri dell'Ufficio per leggere il tuo fascicolo.",
+    unseen: 'Un boccone che non vede nessuno pesa la metà sul fascicolo. Una casa che crolla, però, la sentono tutti.',
     train: 'Prendi la prima carrozza: il resto del treno la segue per inerzia.',
     timing: 'Il risucchio fa entrare anche cose un po\' troppo grandi. È tutta questione di tempismo.',
     aboard: 'Conta anche chi è a bordo. Per un autobus pieno vale la pena aspettare. Come al solito.',

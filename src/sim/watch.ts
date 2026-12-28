@@ -1,15 +1,23 @@
 /**
- * Who has the hole in sight. The game has no rule of its own for that: it is whoever keeps the file
- * open, and whoever is about to strike. Both are read from the places where the game decides them,
- * so that nothing can be shown that is not true. People in the street do not count, they never did.
+ * Who has the hole in sight. Three kinds of them: whoever keeps the file open, whoever is about to
+ * strike, and whoever would report the next bite. The first two are read from the places where the
+ * game decides them, and the third is decided here, so that nothing can be shown that is not true.
  */
+import { lerp } from '../core/math';
+import { CH } from './terrain';
+import { State, chunkKey, type Obj, type World } from './world';
+import type { Archetype } from './archetypes';
 import type { Crews } from './crews';
 import type { Field } from './field';
+import { Act } from './folk';
+import type { People } from './people';
 import type { Services } from './services';
+import type { Solids } from './solids';
 import type { Tender } from './tender';
+import type { Traffic } from './traffic';
 
 /** The most dangerous first. */
-export const WATCHERS = ['helicopter', 'tender', 'crawler', 'mixer', 'patrol'] as const;
+export const WATCHERS = ['helicopter', 'tender', 'crawler', 'mixer', 'patrol', 'driver', 'passer'] as const;
 export type Who = (typeof WATCHERS)[number];
 
 export interface Watcher {
@@ -20,6 +28,8 @@ export interface Watcher {
   holds: boolean;
   /** Is about to strike, or can from where it is. */
   aims: boolean;
+  /** Would report the next bite. */
+  sees: boolean;
 }
 
 export interface Watched {
@@ -28,21 +38,137 @@ export interface Watched {
   readonly services: Services;
   readonly field: Field;
   readonly tender: Tender;
+  readonly witnesses: Witnesses;
 }
 
 /** The most dangerous first, and of the same kind the closest. */
-export function watchers({ hole, crews, services, field, tender }: Watched): Watcher[] {
+export function watchers({ hole, crews, services, field, tender, witnesses }: Watched): Watcher[] {
   const out: Watcher[] = [];
-  const add = (who: Who, at: { x: number; z: number }): void => void out.push({ who, x: at.x, z: at.z, holds: who === 'patrol', aims: who !== 'patrol' });
+  const add = (who: Who, at: { x: number; z: number }, holds: boolean, aims: boolean): void => void out.push({ who, x: at.x, z: at.z, holds, aims, sees: true });
   // Something else may be taken for the hole. A lid goes where it was aimed, a mixer decides when it pours.
   const { heli, lid, air } = crews;
-  if (heli.active && !air.fooled && (lid.phase === 'aim' || lid.phase === 'fall')) add('helicopter', heli);
-  if (!crews.bait) for (const c of crews.inReach(hole)) add('mixer', c.obj);
+  if (heli.active && !air.fooled) add('helicopter', heli, false, lid.phase === 'aim' || lid.phase === 'fall');
+  if (!crews.bait) for (const c of crews.inReach(hole)) add('mixer', c.obj, false, true);
   const { boat, plug } = tender;
-  if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) add('tender', boat.obj);
+  if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) add('tender', boat.obj, false, true);
   const { rover, ring } = field;
-  if (rover.obj && (ring.phase === 'mark' || ring.phase === 'shoot')) add('crawler', rover.obj);
-  for (const o of services.lookingOn()) add('patrol', o);
+  if (rover.obj && (ring.phase === 'mark' || ring.phase === 'shoot')) add('crawler', rover.obj, false, true);
+  for (const o of services.lookingOn()) add('patrol', o, true, false);
+  for (const w of witnesses.list) if (w.sure && standing(w.o)) add(w.who, w.o, false, false);
   const far = (w: Watcher): number => Math.hypot(w.x - hole.x, w.z - hole.z);
   return out.sort((a, b) => WATCHERS.indexOf(a.who) - WATCHERS.indexOf(b.who) || far(a) - far(b));
+}
+
+/** Seconds between two looks around. Whoever sees it in two of them is sure. */
+export const GLANCE = 0.25;
+/** So much of the usual attention a bite gets that nobody saw. */
+export const UNSEEN = 0.5;
+/** Whatever is as large as this is heard falling, wherever it stands. So are buildings and trains. */
+export const LOUD = 3;
+/** How far people see the hole: at least so far, more for each metre of its radius, and never further than the last. */
+export const SIGHT = { least: 7, more: 2, most: 45 } as const;
+/** What is left of that in the middle of the night, and beside a street lamp. */
+export const DARK = 0.5;
+export const LAMPLIT = 0.8;
+/** Metres around the rim that a lamp lights up. */
+const LAMP = 5;
+/** Height of the eyes, on foot and behind a wheel. */
+const EYES = 1.6;
+/** Metres between two places on the way that are looked at. */
+const STEP = 1.2;
+/** So wide is the crown of a tree, for those who look through it. */
+const CROWN = 1.2;
+/** More of them make no difference. */
+const ENOUGH = 6;
+
+export const loud = (a: Archetype, need: number): boolean => a.cat === 'buildings' || a.cat === 'rail' || need >= LOUD;
+
+/** Somebody who has begun to fall does not tell anybody any more. */
+const standing = (o: Obj): boolean => o.state !== State.Loose && o.state !== State.Gone && o.y > -0.2;
+
+interface Witness {
+  o: Obj;
+  who: Who;
+  /** Has seen it for long enough. */
+  sure: boolean;
+}
+
+export interface Scene {
+  readonly hole: { x: number; z: number; r: number };
+  readonly night: number;
+  readonly people: People;
+  readonly traffic: Traffic;
+  readonly world: World;
+}
+
+/** People in the street and behind a wheel, who would report a bite. Looks around a few times per second. */
+export class Witnesses {
+  list: Witness[] = [];
+  /** How far they see the hole at the moment. */
+  range = 0;
+  private wait = 0;
+
+  update(dt: number, scene: Scene): void {
+    this.wait -= dt;
+    if (this.wait > 0) return;
+    this.wait = GLANCE;
+    const { hole, night, people, traffic, world } = scene;
+    this.range = Math.min(SIGHT.most, SIGHT.least + SIGHT.more * hole.r) * lerp(1, this.lamp(scene) ? LAMPLIT : DARK, night);
+    const near: { o: Obj; who: Who; d: number }[] = [];
+    const add = (o: Obj, who: Who): void => {
+      const d = Math.hypot(o.x - hole.x, o.z - hole.z) - hole.r;
+      if (d < this.range && d > -0.3 && standing(o)) near.push({ o, who, d });
+    };
+    for (const w of people.list) if (w.active && !DAZED.has(w.obj.act)) add(w.obj, 'passer');
+    // Those on benches, at stalls and in the fields.
+    const far = this.range + hole.r;
+    for (let i = Math.floor((hole.x - far) / CH); i <= Math.floor((hole.x + far) / CH); i++)
+      for (let j = Math.floor((hole.z - far) / CH); j <= Math.floor((hole.z + far) / CH); j++)
+        for (const o of world.chunks.get(chunkKey(i, j))?.objs ?? []) if (o?.arch.cat === 'people') add(o, 'passer');
+    for (const c of traffic.cars) if (c.active) add(c.obj, 'driver');
+    near.sort((a, b) => a.d - b.d);
+    const before = this.list;
+    this.list = [];
+    for (const { o, who, d } of near) {
+      if (this.list.length === ENOUGH) break;
+      if (clear(world.solids, o, hole, d)) this.list.push({ o, who, sure: before.some((w) => w.o === o) });
+    }
+  }
+
+  /** Is there anybody who would report it if this went down now? */
+  sees(o: Obj): boolean {
+    return this.list.some((w) => w.sure && w.o !== o && standing(w.o));
+  }
+
+  /** Is there light at the rim? */
+  private lamp({ hole, night, world }: Scene): boolean {
+    if (night < 0.05) return false;
+    const far = hole.r + LAMP;
+    for (let x = hole.x - far; x <= hole.x + far; x += 3.5)
+      for (let z = hole.z - far; z <= hole.z + far; z += 3.5)
+        for (const w of world.solids.at(x, z)) if (w.o.arch.key === 'lamp' && standing(w.o) && Math.hypot(w.x - hole.x, w.z - hole.z) < far) return true;
+    return false;
+  }
+}
+
+/** On the ground, or in the air. */
+const DAZED: ReadonlySet<number> = new Set<number>([Act.Fall, Act.Floor, Act.Fly, Act.Flat]);
+
+/** Is there nothing in the way between somebody and the closest place at the rim? The line falls from the eyes to the ground. */
+export function clear(solids: Solids, o: Obj, hole: { x: number; z: number; r: number }, d: number): boolean {
+  const l = d + hole.r || 1;
+  const ux = (hole.x - o.x) / l;
+  const uz = (hole.z - o.z) / l;
+  for (let s = STEP; s < d - 0.4; s += STEP) {
+    const x = o.x + ux * s;
+    const z = o.z + uz * s;
+    const high = EYES * (1 - s / d);
+    for (const w of solids.at(x, z)) {
+      if (w.o === o || w.o.y + w.o.arch.h * w.o.sy < high + 0.1) continue;
+      const dx = x - w.x;
+      const dz = z - w.z;
+      if (w.o.arch.cat === 'nature' ? Math.hypot(dx, dz) < CROWN : Math.abs(dx * w.fx + dz * w.fz) < w.hd && Math.abs(dx * w.fz - dz * w.fx) < w.hw) return false;
+    }
+  }
+  return true;
 }

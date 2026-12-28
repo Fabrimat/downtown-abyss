@@ -69,11 +69,13 @@ export const en = {
   /** Who has the hole in sight. Read out with the folder of the Department. */
   eye: {
     nobody: 'Nobody sees you',
+    passer: 'Somebody in the street sees you',
+    driver: 'A driver sees you',
     patrol: 'A patrol sees you',
     mixer: 'A cement mixer has you in reach',
     crawler: 'A survey crawler takes aim at you',
     tender: 'A harbour tender takes aim at you',
-    helicopter: 'A helicopter takes aim at you',
+    helicopter: 'A helicopter sees you',
   },
 
   hud: {
@@ -306,6 +308,7 @@ export const en = {
     snack: 'Gulp at the last moment and a falling lid becomes a snack on a string.',
     cement: 'Wet cement can be sent back. Gulp just before it lands.',
     file: 'Tap the stamps of the Department to read your case file.',
+    unseen: 'A bite that nobody sees fills the file only half as fast. Everybody hears a house go down, though.',
     train: 'Take the first carriage and the rest of the train follows its momentum.',
     timing: 'Gulp pulls in things that are slightly too big. Timing is everything.',
     aboard: 'Everyone on board counts. A full bus is worth waiting for.',

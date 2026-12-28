@@ -1,14 +1,17 @@
-/** Who sees the hole: exactly those who keep the file open or are about to strike. */
+/** Who sees the hole: exactly those who keep the file open, are about to strike, or would report the next bite. */
 import { describe, expect, test } from 'vitest';
 import { MARK_TIME } from '../src/sim/field';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { attentionDecay } from '../src/sim/rules';
 import { AIM_TIME } from '../src/sim/tender';
-import { WATCHERS, watchers, type Who } from '../src/sim/watch';
-import { herds, massFor, waters } from './places';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { GLANCE, SIGHT, UNSEEN, WATCHERS, watchers, type Who } from '../src/sim/watch';
+import { State, type Obj } from '../src/sim/world';
+import { empty, herds, massFor, walker, waters } from './places';
 
 const DT = 1 / 30;
-const names = (game: Game): Who[] => watchers(game).map((w) => w.who);
+/** Whoever keeps the file open or strikes. Those who only look on have tests of their own below. */
+const names = (game: Game): Who[] => watchers(game).filter((w) => w.holds || w.aims).map((w) => w.who);
 
 const look = (game: Game, dt: number): void => {
   game.lens.follow(game.hole, dt, 390 / 844);
@@ -42,7 +45,7 @@ function play(attention: number, seconds: number, each: (game: Game, who: Who[])
 const strikes = ({ crews: { heli, lid } }: Game): boolean => heli.active && (lid.phase === 'aim' || lid.phase === 'fall');
 
 describe('who sees the hole', () => {
-  test('nobody as long as there is no file, however many people stand around', { timeout: 60_000 }, () => {
+  test('nobody of the Department as long as there is no file, however many people stand around', { timeout: 60_000 }, () => {
     let people = 0;
     play(0, 20, (game, who) => {
       people = Math.max(people, game.people.list.filter((w) => w.active && Math.hypot(w.obj.x - game.hole.x, w.obj.z - game.hole.z) < 20).length);
@@ -154,5 +157,77 @@ describe('who sees the hole', () => {
     }
     expect(before, 'it comes first').toBeGreaterThan(0.5);
     expect(shown).toBeGreaterThan(long - 0.2);
+  });
+});
+
+describe('who would report a bite', () => {
+  /** A meadow without anybody, a hole of two metres, and nothing in the way. */
+  const meadow = (): Game => {
+    const { x, z } = herds(7);
+    const game = empty({ seed: 7, x, z, r: 2 });
+    for (const c of game.world.chunks.values()) for (const o of [...c.objs]) if (o && Math.hypot(o.x - x, o.z - z) < 40) game.world.destroy(o);
+    return game;
+  };
+  const glance = (game: Game, night = 0, times = 2): boolean => {
+    for (let k = 0; k < times; k++) game.witnesses.update(GLANCE, { hole: game.hole, night, people: game.people, traffic: game.traffic, world: game.world });
+    return watchers(game).some((w) => w.sees);
+  };
+  const bite = (game: Game, key: ArchKey, need?: number): { gain: number; unseen: boolean } => {
+    let unseen = false;
+    game.hooks = { ...NO_HOOKS, swallowed: (_o, _p, _m, _r, _n, un) => (unseen = un) };
+    const o = game.world.spawn(ARCH[key], game.hole.x, game.hole.z, 0, 1, 1, 1, 0, State.Still);
+    if (need !== undefined) o.need = need;
+    const before = game.attention;
+    (game as unknown as { swallow(o: Obj): void }).swallow(o);
+    game.world.destroy(o);
+    return { gain: game.attention - before, unseen };
+  };
+
+  test('somebody near who looks for a moment, and nobody far away', () => {
+    const game = meadow();
+    expect(glance(game)).toBe(false);
+    const { obj } = walker(game, game.hole.x + 6, game.hole.z);
+    expect(glance(game, 0, 1), 'at the first glance').toBe(false);
+    expect(glance(game, 0, 1)).toBe(true);
+    expect(watchers(game).map((w) => [w.who, w.holds, w.aims])).toEqual([['passer', false, false]]);
+    obj.x = game.hole.x + SIGHT.least + SIGHT.more * game.hole.r + game.hole.r + 1;
+    expect(glance(game)).toBe(false);
+  });
+
+  test('not through a wall or a tree', () => {
+    for (const key of ['house', 'tree'] as const) {
+      const game = meadow();
+      walker(game, game.hole.x + 11, game.hole.z);
+      expect(glance(game)).toBe(true);
+      const o = game.world.spawn(ARCH[key], game.hole.x + 6.8, game.hole.z, 0, key === 'house' ? 0.5 : 1, 1, key === 'house' ? 0.5 : 1, 0, State.Still);
+      game.world.solids.add(o);
+      expect(glance(game), key).toBe(false);
+    }
+  });
+
+  test('less far at night, unless there is a lamp', () => {
+    const game = meadow();
+    walker(game, game.hole.x + 2 + 0.7 * (SIGHT.least + SIGHT.more * 2), game.hole.z);
+    expect(glance(game)).toBe(true);
+    expect(glance(game, 1)).toBe(false);
+    game.world.solids.add(game.world.spawn(ARCH.lamp, game.hole.x - 4, game.hole.z, 0, 1, 1, 1, 0, State.Still));
+    expect(glance(game, 1)).toBe(true);
+  });
+
+  test('a bite that nobody sees counts for less, but whatever is loud always counts in full', () => {
+    const game = meadow();
+    const alone = bite(game, 'bench');
+    expect(alone.unseen).toBe(true);
+    const house = bite(game, 'house');
+    expect(house.unseen).toBe(false);
+    const { obj } = walker(game, game.hole.x + 6, game.hole.z);
+    glance(game);
+    const seen = bite(game, 'bench');
+    expect(seen.unseen).toBe(false);
+    expect(alone.gain).toBeCloseTo(seen.gain * UNSEEN);
+    // The only one who has seen it falls in: nobody is left to tell.
+    obj.y = -1;
+    expect(watchers(game)).toEqual([]);
+    expect(bite(game, 'bench').unseen).toBe(true);
   });
 });

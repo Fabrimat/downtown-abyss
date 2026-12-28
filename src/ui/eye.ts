@@ -8,7 +8,7 @@ import type { Game } from '../sim/game';
 import { WATCHERS, watchers, type Watcher, type Who } from '../sim/watch';
 import { el, icon } from './dom';
 import { SIGN } from './heard';
-import { ICON } from './icons';
+import { CATEGORY_ICON, ICON } from './icons';
 
 /** Seconds somebody has to look before the eye opens, and to look away before it closes. */
 export const OPENS = 0.3;
@@ -102,7 +102,7 @@ export class Eye {
     if (who === this.shown) return;
     const [sign, name] = [this.el.firstChild as HTMLElement, this.el.lastChild as HTMLElement];
     if (!who || !this.shown) sign.replaceWith(icon(who ? ICON.look : ICON.unseen, 'icon watch-eye'));
-    name.replaceChildren(...(who ? [icon(SIGN[who === 'patrol' ? 'siren' : who])] : []));
+    name.replaceChildren(...(who ? [icon(who === 'driver' ? CATEGORY_ICON.vehicles : who === 'passer' ? CATEGORY_ICON.people : SIGN[who === 'patrol' ? 'siren' : who])] : []));
     this.el.classList.toggle('open', who !== null);
     this.shown = who;
   }

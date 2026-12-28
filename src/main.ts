@@ -193,7 +193,7 @@ async function boot(): Promise<void> {
     for (const [cue, rate, gain = 0] of CHANGE[id]) sound.play(cue, { ...where, rate, gain });
   };
   const hooks: GameHooks = {
-    swallowed(o, points, mult, ratio, people) {
+    swallowed(o, points, mult, ratio, people, unseen) {
       if (mode === 'play') ledger?.swallowed(o, people);
       const { hole } = game;
       const big = ratio > 0.55;
@@ -219,7 +219,7 @@ async function boot(): Promise<void> {
         if (view.project(h.x, h.r * 0.4, h.z - h.r, spot)) ui.people(spot.x, spot.y - 34, people);
       }
       if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
-        ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${number(points / mult)} x${mult}` : `+${number(points)}`, big);
+        ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${number(points / mult)} x${mult}` : `+${number(points)}`, big, unseen);
       }
       if (big) buzz(18);
       else if (ratio > 0.25) buzz(7);
