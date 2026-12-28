@@ -1302,7 +1302,7 @@ export class Traffic {
       const s = box.hw * k;
       for (const w of this.world.solids.at(box.x + box.fx * box.hd + box.fz * s, box.z + box.fz * box.hd - box.fx * s)) {
         const t = w.o;
-        if (t.need >= HINDERS || t.state !== State.Still || t.arch.cat === 'people' || t.arch.cat === 'vehicles' || t.arch.key === 'stake' || depth(box, w) < DENT) continue;
+        if (t.need >= HINDERS || t.state !== State.Still || t.arch.cat === 'people' || t.arch.cat === 'vehicles' || t.arch.key === 'stake' || t.arch.key === 'lid' || depth(box, w) < DENT) continue;
         const by = this.rightOf(c, t) ? 1 : -1;
         this.shove(t, box.fx * c.v * 0.6 - box.fz * by * 3, box.fz * c.v * 0.6 + box.fx * by * 3);
         // The list of what stands here is another one now. The next step looks again.
@@ -1457,7 +1457,7 @@ export class Traffic {
   /** Waits in front of something that lies in the way, and pushes it aside in the end. The car drives towards (fx, fz). Is there anything? */
   private nudge(c: Car, dt: number, fx: number, fz: number, gap: number): boolean {
     const what = this.what?.obj;
-    if (!what || what.state !== State.Still || gap > 1.5) {
+    if (!what || what.arch.key === 'lid' || what.state !== State.Still || gap > 1.5) {
       // A siren backs up in front of it and comes again, and that is still the same thing.
       c.blocked = Math.max(0, c.blocked - (c.rushing ? dt / 4 : dt));
       return false;
