@@ -26,7 +26,7 @@ import type { Halt } from './halts';
 import { ROOM, type People } from './people';
 import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
-import { glide, laneAt, ride, turning, type Junction } from './plan/streets';
+import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
 import { Saddles, saddled, seatsOf } from './saddles';
 import { signalPhase } from './signals';
 import { banked, chassis, settle, tilt, trail, Turnabout, veer, type Chassis, type Drift } from './steering';
@@ -328,6 +328,8 @@ const BRINK = 4;
 const HINDERS = 0.6;
 /** And what is larger than this a car cannot push away. */
 const HEAVY = 2;
+/** Metres that cyclists make themselves narrower beside something that points the same way. */
+export const ELBOWS = 0.1;
 /** Vehicles whose middles are further apart than this cannot touch. */
 const LONGEST = 24;
 
@@ -574,6 +576,12 @@ export class Traffic {
     return true;
   }
 
+  /** Does the hole lie where this road begins, so that whoever wants to go there would have to stand in the junction? */
+  private holed(j: Junction, a: Arm, c: Car, env: TrafficEnv): boolean {
+    for (let k = 0; k < a.line.lanes; k++) if (sunken(j, a, laneAt(a.line, k), c.wide, c.len, env)) return true;
+    return false;
+  }
+
   private choose(c: Car, j: Junction, env: TrafficEnv): void {
     const { rng } = this;
     c.blind = j.signal && !c.hunter && !c.duty && rng.chance(BLIND) && this.cars.filter((o) => o.active && o.crash > 0).length < CRASHES;
@@ -602,6 +610,7 @@ export class Traffic {
         if (a.line.kind === 'lane') v -= c.len > 7 ? 6 : 0.3;
         if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
         else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
+        if (this.holed(j, a, c, env)) v -= 3.5;
       }
       // Nobody drives into a dead end without a reason, nor where the vehicle hardly fits.
       if (roads(a.start ? a.line.b : a.line.a) < 2) v -= 4;
@@ -879,7 +888,7 @@ export class Traffic {
   /** Does something stand or lie on this ground: a wreck, a bicycle, or a car that waits in front of or behind a junction? */
   stands(b: Box): boolean {
     for (let k = 0; k < this.littered; k++) if (depth(b, this.things[k]!.box) > 0) return true;
-    for (const o of this.cars) if (o.active && o.v < 0.2 && o.turn < 0 && !o.over && depth(b, o.box) > 0) return true;
+    for (const o of this.cars) if (o.active && o.v < 0.2 && o.turn < 0 && !o.over && depth(b, o.box) > ELBOWS) return true;
     return false;
   }
 
@@ -900,6 +909,15 @@ export class Traffic {
       if (t.box !== b || !saddled(t.obj.arch.key) || t.obj.state !== State.Still) continue;
       this.shove(t.obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
       return true;
+    }
+    return false;
+  }
+
+  /** Does a bicycle or something like it lie there, that somebody could pull out of the way? */
+  lies(b: Box): boolean {
+    for (let k = 0; k < this.littered; k++) {
+      const t = this.things[k]!;
+      if (t.box === b) return saddled(t.obj.arch.key) && t.obj.state === State.Still;
     }
     return false;
   }
@@ -1124,7 +1142,8 @@ export class Traffic {
         return;
       }
       if (c.faced > FACED && this.turnRound(c, env)) c.faced = 0;
-      if (c.faced > FACED * 2 && env.r < o.arch.w * o.sx * 0.8) cap = Math.min(cap, 2);
+      // In a junction it holds up all the others, so it dares sooner.
+      if (c.faced > (c.turn < 0 ? FACED * 2 : FACED) && env.r < o.arch.w * o.sx * 0.8) cap = Math.min(cap, 2);
       else gap = Math.min(gap, ahead - env.r - c.len / 2 - 1);
     } else if (c.v > 1) c.faced = 0;
 
@@ -1922,6 +1941,14 @@ export class Traffic {
         }
       }
     }
+    // Rather another road than one where the hole lies. Whoever finds none goes there after all.
+    if (!rush && !c.duty && !c.hunter && c.queued < FACED) {
+      const to = j.arms.find((a) => a.line === c.next && a.start === c.nextDir > 0);
+      if (to && this.holed(j, to, c, env) && j.arms.some((a) => a !== to && (a.line !== c.line || a.start !== c.dir < 0) && !this.holed(j, a, c, env))) {
+        this.choose(c, j, env);
+        return false;
+      }
+    }
     const next = c.next!;
     const out = this.clear(next, c.nextDir, false);
     // Past those who made room, but only when there is enough of it to get out of the junction.
@@ -2093,6 +2120,14 @@ export class Traffic {
  */
 function baulked(s: Car): boolean {
   return s.turn < 0 && s.v < 0.3 && s.queued > CARE;
+}
+
+/** Is the hole where this road begins, for somebody so wide and long who rides `off` metres from its middle? They would have to stand in the junction. */
+export function sunken({ node }: Junction, a: Arm, off: number, wide: number, len: number, env: { x: number; z: number; r: number }): boolean {
+  const x = env.x - node.x;
+  const z = env.z - node.z;
+  const on = x * a.dx + z * a.dz;
+  return on > 0 && on - env.r < a.clear + len + 2 && Math.abs(a.dx * z - a.dz * x - off) < env.r + wide / 2 + 0.4;
 }
 
 /** Is any of it over the hole, or right at the rim? */
