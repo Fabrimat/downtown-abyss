@@ -107,7 +107,11 @@ export class Tow implements Guest {
   }
 
   private keep(k: number, p: Pose): void {
-    this.way.set([p.x, p.z, p.fx, p.fz], k * 4);
+    const { way } = this;
+    way[k * 4] = p.x;
+    way[k * 4 + 1] = p.z;
+    way[k * 4 + 2] = p.fx;
+    way[k * 4 + 3] = p.fz;
   }
 
   /** The ground that it covers at one of those points, and a little around it. */

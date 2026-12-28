@@ -637,7 +637,8 @@ export class Cycles {
     const goal = gap <= 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * SOFT * gap));
     c.v = goal < c.v ? Math.max(goal, c.v - HARD * dt) : Math.min(goal, c.v + PUSH * dt);
     // Behind or beside a car in a queue one has more patience than in front of a thing that lies there, or of a car that is stuck in a junction itself.
-    const queue = jam || (this.behind !== null && this.traffic.cars.some((k) => k.active && k.box === this.behind && k.crash <= 0 && !((k.turn >= 0 || k.over) && k.stuck > 2)));
+    const host = this.behind && this.traffic.holder(this.behind);
+    const queue = jam || (host !== null && host.crash <= 0 && !((host.turn >= 0 || host.over) && host.stuck > 2));
     c.stuck = c.v < 0.1 && !waits ? c.stuck + (queue ? dt / 2.5 : dt) : Math.max(0, c.stuck - dt * 2);
     if (c.v > 1) c.tugs = 0;
     // To the right, to the left when something is in the way there, and then no more.

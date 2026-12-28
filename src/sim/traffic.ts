@@ -520,16 +520,34 @@ export class Traffic {
   }
 
   /** The hook lets go. What hung on it rolls on for a little, or stands there on its own legs, like any car that was left behind. */
-  unhook(c: Car, vx = c.tow?.vx ?? 0, vz = c.tow?.vz ?? 0): void {
+  unhook(c: Car, vx = c.tow?.vx ?? 0, vz = c.tow?.vz ?? 0): Obj | null {
     const { tow } = c;
     c.tow = null;
     // It may be the one that falls.
-    if (tow?.obj.state !== State.Driven) return;
+    if (tow?.obj.state !== State.Driven) return null;
     const { obj: o, box } = tow;
     const stands = this.world.spawn(o.arch, o.x, o.z, Math.atan2(box.fx, box.fz), o.sx, o.sy, o.sz, o.tint | LEGS, State.Still);
     this.world.destroy(o);
     if (vx * vx + vz * vz > 1) this.shove(stands, vx * 0.6, vz * 0.6);
     else this.world.abandon(stands);
+    return stands;
+  }
+
+  /** Whose car, or what it pulls, covers this ground? */
+  holder(b: Box): Car | null {
+    for (const c of this.cars) if (c.active && c.box === b) return c;
+    for (let k = this.littered; k < this.filled; k++) {
+      const { box, from } = this.things[k]!;
+      if (box === b) return from instanceof Tow && from.car.tow === from ? from.car : null;
+    }
+    return null;
+  }
+
+  /** Nobody drives what covers this ground any more: the car, or only what it pulls. Returns what stands there now. */
+  leave(c: Car, b: Box): Obj | null {
+    if (c.box !== b) return this.unhook(c, 0, 0);
+    this.release(c);
+    return c.obj;
   }
 
   /**
@@ -1043,7 +1061,7 @@ export class Traffic {
     }
     for (let k = 0; k < this.filled; k++) {
       const t = this.things[k]!;
-      if (c.tow && t.from === c.tow) continue;
+      if (t.from instanceof Tow && (t.from === c.tow || t.from.car.tow !== t.from || (c.blind && c.turn >= 0 && t.from.car.line !== c.line))) continue;
       const r = far + t.box.hd + t.box.hw;
       const dx = t.box.x - x;
       const dz = t.box.z - z;
@@ -1051,8 +1069,10 @@ export class Traffic {
       const g = this.until(c, t.box, looks);
       if (g >= gap) continue;
       gap = g;
-      c.foe = null;
-      this.what = t;
+      // Who pulls it is the one to deal with.
+      const tow = t.from instanceof Tow ? t.from : null;
+      c.foe = tow ? tow.car : null;
+      this.what = tow ? null : t;
     }
     return gap;
   }
@@ -1420,7 +1440,7 @@ export class Traffic {
       c.stuck = c.waited = 0;
       c.pass = false;
     }
-    if (c.stuck > WRITTEN_OFF && (c.spared > 0 || (foe !== null && foe.foe === c && foe.stuck > WRITTEN_OFF && depth(c.box, foe.box) > GRAZE))) {
+    if (c.stuck > WRITTEN_OFF && (c.spared > 0 || (foe !== null && foe.foe === c && foe.stuck > WRITTEN_OFF && Math.max(depth(c.box, foe.box), foe.tow ? depth(c.box, foe.tow.box) : 0) > GRAZE))) {
       // Nothing doing. It stays there until somebody pushes it aside, or something eats it.
       this.release(c);
       this.world.abandon(o);
@@ -1782,7 +1802,8 @@ export class Traffic {
     let gap = Infinity;
     if (!people) return gap;
     const o = c.obj;
-    const front = c.len / 2;
+    // In reverse what it pulls comes first.
+    const front = fx * c.box.fx + fz * c.box.fz < 0 ? c.tail : c.len / 2;
     const side = c.wide / 2;
     // On the pavement and in a yard nobody has to be on the road to be in the way.
     const { inside } = c;
@@ -1793,7 +1814,7 @@ export class Traffic {
       const dz = p.z - o.z;
       if (dx > 24 || dx < -24 || dz > 24 || dz < -24) continue;
       const ahead = dx * fx + dz * fz;
-      if (ahead < -front || ahead > front + 16) continue;
+      if (ahead < -c.len / 2 || ahead > front + 16) continue;
       const beside = dx * fz - dz * fx;
       if (Math.abs(beside) < side + 0.3 && ahead < front + 0.35) {
         if (c.v > 2.5 && w.alit <= 0) {
@@ -1815,7 +1836,7 @@ export class Traffic {
       if (Math.min(Math.abs(beside), Math.abs(soon)) > lim && beside * soon > 0) continue;
       gap = Math.min(gap, Math.max(0, ahead - front - 1));
     }
-    if (c.tow) gap = Math.min(gap, this.minds(c.tow, dt, people));
+    if (c.tow) gap = Math.min(gap, this.minds(c, c.tow, dt, people));
     if (gap < 1.2 && c.v < 1.6) {
       if (c.held < 1 && c.held + dt >= 1) this.beep(c);
       c.held += dt;
@@ -1824,8 +1845,9 @@ export class Traffic {
   }
 
   /** In a bend the wheels behind come closer to the kerb than those in front. The driver looks into the mirror and lets people go first. */
-  private minds(t: Tow, dt: number, people: People): number {
+  private minds(c: Car, t: Tow, dt: number, people: People): number {
     const { box: b, v } = t;
+    const now = c.turn < 0 || c.turnLen === 0 ? POSES : Math.floor((c.turn / c.turnLen) * (POINTS - 1));
     if (v < 0.05) return Infinity;
     let gap = Infinity;
     for (const w of people.exposed) {
@@ -1834,17 +1856,16 @@ export class Traffic {
       const dx = p.x - b.x;
       const dz = p.z - b.z;
       if (dx > 8 || dx < -8 || dz > 8 || dz < -8) continue;
+      for (let k = now + 1; k < Math.min(POSES, now + 4); k++) if (sunk(t.at(k, 0, this.other), p.x, p.z, 0.3) > 0) gap = Math.min(gap, k - now - 0.6);
       const ahead = dx * b.fx + dz * b.fz;
       const beside = dx * b.fz - dz * b.fx;
       const out = Math.abs(beside) - b.hw;
       if (Math.abs(ahead) > b.hd + 0.35 || out > 0.55) continue;
       if (out < 0.3) {
-        if (v > 2.5 && w.alit <= 0) people.knock(w, b.fx, b.fz, v);
-        else {
-          const push = Math.min(0.35 - out, 2.4 * dt) * (beside < 0 ? -1 : 1);
-          p.x += b.fz * push;
-          p.z -= b.fx * push;
-        }
+        // The car has gone past them already, so it only touches them with its side.
+        const push = Math.min(0.35 - out, 2.4 * dt) * (beside < 0 ? -1 : 1);
+        p.x += b.fz * push;
+        p.z -= b.fx * push;
       }
       // Does it come closer to them, or away from them?
       if ((t.vx * b.fz - t.vz * b.fx) * beside > 0 || out < 0.3) gap = Math.min(gap, 0.5);

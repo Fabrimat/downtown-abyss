@@ -976,16 +976,18 @@ export class Trains {
   }
 
   /** Patience has run out: push small things aside, back away from big ones. */
-  private clearWay(t: Train, what: Obj | null): void {
+  private clearWay(t: Train, block: Obj | null): void {
     t.blocked = 0;
+    let what = block;
     if (!what) return;
     if (what.arch.cat === 'rail' && what.need > 2) {
       this.shutDoors(t);
       t.retreat = true;
       return;
     }
-    const car = this.traffic?.cars.find((c) => c.active && c.obj === what);
-    if (car) this.traffic!.release(car);
+    const car = this.traffic?.cars.find((c) => c.active && (c.obj === what || c.tow?.obj === what));
+    if (car) what = this.traffic!.leave(car, car.obj === what ? car.box : car.tow!.box);
+    if (!what) return;
     // Off to the outer side, never onto the other track, and hard enough to clear this one.
     const [x, z, dx, dz] = this.point(t, t.at + PITCH);
     const right = -(what.x - x) * dz + (what.z - z) * dx;

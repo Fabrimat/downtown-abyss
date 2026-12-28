@@ -3,7 +3,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
-import { depth, sunk } from '../src/sim/boxes';
+import { depth, sunk, type Box } from '../src/sim/boxes';
 import { MIXES } from '../src/sim/fleet';
 import { Game } from '../src/sim/game';
 import { FOLD } from '../src/sim/steering';
@@ -189,12 +189,47 @@ test('somebody who stands in its way is pushed aside gently, and not run over', 
   const w = walker(game, box.x + box.fx * 2 + box.fz * (box.hw + 0.05), box.z + box.fz * 2 - box.fx * (box.hw + 0.05));
   w.exposed = true;
   w.mode = 'idle';
+  game.people.exposed.push(w);
   let inside = 0;
   live(game, 4, () => {
     inside = Math.max(inside, sunk(c.tow!.box, w.obj.x, w.obj.z, 0.2));
   }, ['traffic']);
   expect(w.active).toBe(true);
   expect(inside).toBeLessThan(0.2);
+});
+
+test('whoever stands behind a caravan knows whose it is, and only the caravan is left when it has to go', () => {
+  const game = empty({ seed: 3 });
+  const c = pair(game);
+  const o = driver(game, 'car', c.line, 1, 20);
+  c.top = 0;
+  const boxes: Box[] = [];
+  live(game, 8, () => undefined, ['traffic']);
+  game.traffic.nearby(c.tow!.obj.x, c.tow!.obj.z, 1, () => false, boxes);
+  const its = boxes.find((b) => Math.hypot(b.x - c.tow!.obj.x, b.z - c.tow!.obj.z) < 0.1)!;
+  expect(o.v).toBeLessThan(0.05);
+  expect(game.traffic.holder(its)).toBe(c);
+  const stands = game.traffic.leave(c, its)!;
+  expect(stands.state).toBe(State.Still);
+  expect(c.active).toBe(true);
+  expect(c.tow).toBeNull();
+});
+
+test('nobody behind a caravan is run over when it backs up', () => {
+  const game = empty({ seed: 3 });
+  const c = pair(game);
+  live(game, 0.5, () => undefined, ['traffic']);
+  const { box } = c.tow!;
+  const w = walker(game, box.x - box.fx * 4.5, box.z - box.fz * 4.5);
+  w.exposed = true;
+  w.mode = 'idle';
+  game.people.exposed.push(w);
+  const at = [w.obj.x, w.obj.z] as const;
+  live(game, 6, () => {
+    c.retreat = 4;
+  }, ['traffic']);
+  expect(Math.hypot(w.obj.x - at[0], w.obj.z - at[1])).toBeLessThan(0.05);
+  expect(sunk(c.tow!.box, w.obj.x, w.obj.z, 0.2)).toBeLessThanOrEqual(0);
 });
 
 test('nothing is left behind when the streets are emptied', () => {
