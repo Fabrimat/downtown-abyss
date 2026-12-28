@@ -28,6 +28,8 @@ interface Scene {
   /** How many buildings go, and the seconds after each of them at which there is a picture. */
   take?: number;
   at?: number[];
+  /** Where the hole goes after that, to eat what stands there, with a picture at each of the moments of `at`. */
+  eats?: [number, number];
   /** What is on the screen at the end. */
   page?: 'case' | 'verdict';
 }
@@ -48,6 +50,8 @@ const SCENES: Scene[] = [
   { name: 'case', place: 'bureau', mass: 9000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], take: 2, page: 'case' },
   { name: 'asked', place: 'bureau', mass: 9000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], take: 4, page: 'verdict' },
   { name: 'side', place: 'bureau', mass: 9000, clock: 30, season: 'summer', size: SIDE, by: [0, 6], take: 4, page: 'verdict' },
+  { name: 'eaten-wing', place: 'bureau', mass: 110000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], eats: [19.4, 39.6], at: [0.2, 0.3, 0.3, 0.4, 0.5, 0.8] },
+  { name: 'eaten-tower', place: 'bureau', mass: 260000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], eats: [0, 40.8], at: [0.2, 0.3, 0.3, 0.4, 0.5, 0.8] },
 ];
 
 interface Spot {
@@ -66,7 +70,7 @@ interface Hook {
     choose(m: unknown): void;
     lens: { wish: number; dist: number; jump(): void; follow(h: object, dt: number, aspect: number): void };
     hole: { x: number; z: number };
-    department: { targets(): Iterable<object>; closed: boolean };
+    department: { targets(): Iterable<object>; closed: boolean; buildings: number };
     world: { destroy(o: object): void };
   };
   advance(s: number, dt?: number, draw?: boolean): void;
@@ -108,9 +112,9 @@ for (const s of SCENES) {
     await page.evaluate((clock) => void ((window as never as { abyss: Hook }).abyss.game.time = clock), s.clock);
 
     /** Goes on for so many seconds, with the hole held in its place, and takes a picture. */
-    const go = async (seconds: number, shot: string | null): Promise<void> => {
+    const go = async (seconds: number, shot: string | null, by = s.by): Promise<void> => {
       const now = await page.evaluate(
-        ([time, clock, [a, b], q, draw]) => {
+        ([time, clock, [a, b], q, draw, parts]) => {
           const first = performance.now();
           const { abyss } = window as never as { abyss: Hook };
           const { game } = abyss;
@@ -119,14 +123,15 @@ for (const s of SCENES) {
             game.time = Math.min(game.time, clock + 5);
             game.hunger = 90;
             if (game.choice) game.choose(game.choice[0]);
-            abyss.advance(1 / 15, 1 / 30, false);
-            game.lens.follow(game.hole, 1 / 15, innerWidth / innerHeight);
+            // Parts only move in pictures.
+            abyss.advance(1 / 15, 1 / 30, parts);
+            if (!parts) game.lens.follow(game.hole, 1 / 15, innerWidth / innerHeight);
           }
           const then = performance.now();
           abyss.advance(0.04, 1 / 30, draw);
           return `steps ${(then - first).toFixed(0)} ms, picture ${(performance.now() - then).toFixed(0)} ms, closed ${game.department.closed} asked ${game.verdict} attention ${game.attention.toFixed(1)} calls ${abyss.stats()['calls']}`;
         },
-        [seconds, s.clock, s.by, q!, shot !== null] as const,
+        [seconds, s.clock, by, q!, shot !== null, by !== s.by] as const,
       );
       note(`${seconds} s: ${now}`);
       if (!shot) return;
@@ -154,7 +159,8 @@ for (const s of SCENES) {
       expect(done, `building ${k + 1} is there`).toBe(true);
       await go(0.4, null);
     }
-    for (const [k, t] of (s.at ?? []).entries()) await go(t, `${k + 1}`);
+    for (const [k, t] of (s.at ?? []).entries()) await go(t, `${k + 1}`, s.eats);
+    if (s.eats) expect(await page.evaluate(() => (window as never as { abyss: Hook }).abyss.game.department.buildings), 'buildings that were eaten').toBeGreaterThan(0);
     if (s.page === 'case') {
       await page.keyboard.press('c');
       await go(0, null);

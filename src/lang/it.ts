@@ -555,6 +555,7 @@ export const it: Words = {
     title: 'Nessuno ti ferma più',
     note: 'La sede centrale non esiste più, e il tuo fascicolo nemmeno. Adesso decidi tu.',
     score: 'Punti finora',
+    days: 'Giorni in città',
     on: 'Continua a mangiare',
     on_note: 'Non ti cerca più nessuno. Resta solo la fame',
     on_sated: 'Non ti cerca più nessuno',

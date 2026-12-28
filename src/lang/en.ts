@@ -579,6 +579,7 @@ export const en = {
     title: 'Nobody left to stop you',
     note: 'The headquarters are gone, and with them your file. What happens now is up to you.',
     score: 'Score so far',
+    days: 'Days in the city',
     on: 'Go on eating',
     on_note: 'Nobody comes after you any more. Only the hunger stays',
     on_sated: 'Nobody comes after you any more',
