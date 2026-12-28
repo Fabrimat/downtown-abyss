@@ -201,6 +201,8 @@ describe('the rich light', () => {
   }, 60_000);
 
   test('leaves the plain picture alone while it comes', async () => {
+    // Smoke comes by chance: the same chance for both.
+    const chance = vi.spyOn(Math, 'random').mockReturnValue(0.4);
     const a = start();
     const b = start();
     a.view.enrich(true);
@@ -215,6 +217,7 @@ describe('the rich light', () => {
       expect(a.paper.picture).toEqual(b.paper.picture);
       compared++;
     }
+    chance.mockRestore();
     expect(compared).toBeGreaterThan(60);
     expect(a.view.lit).toBe(true);
   }, 60_000);

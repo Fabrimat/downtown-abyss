@@ -176,19 +176,23 @@ vec4 inPast(vec3 at, vec3 ray, float soft){
   // The ray passes behind something between these two.
   vec2 span = vec2(0.);
   for (int i = 0; i < 18; i++) {
-    vec3 q = before(at + ray * t);
-    vec2 e = abs(q.xy - .5);
-    float yes = step(.02 * wide, q.z) * step(q.z, wide * 1.6 + .25) * step(max(e.x, e.y), .5) * (1. - step(.5, found));
-    span = mix(span, vec2(t - wide, t), yes);
-    found = max(found, yes);
+    // Once it has met something the rest of the way costs nothing.
+    if (found < .5) {
+      vec3 q = before(at + ray * t);
+      vec2 e = abs(q.xy - .5);
+      found = step(.02 * wide, q.z) * step(q.z, wide * 1.6 + .25) * step(max(e.x, e.y), .5);
+      span = mix(span, vec2(t - wide, t), found);
+    }
     wide *= 1.17;
     t += wide;
   }
   // Halving finds the very edge, or far walls would come out as steps.
   for (int i = 0; i < 4; i++) {
-    float mid = .5 * (span.x + span.y);
-    float yes = step(0., before(at + ray * mid).z);
-    span = mix(vec2(mid, span.y), vec2(span.x, mid), yes);
+    if (found > .5) {
+      float mid = .5 * (span.x + span.y);
+      float yes = step(0., before(at + ray * mid).z);
+      span = mix(vec2(mid, span.y), vec2(span.x, mid), yes);
+    }
   }
   vec3 last = before(at + ray * span.y);
   vec2 hit = last.xy;
@@ -200,7 +204,7 @@ vec4 inPast(vec3 at, vec3 ray, float soft){
   vec2 e = abs(hit - .5);
   // Lamps and windows are much brighter than white. Without a limit their edges stay hard, however soft they are.
   vec3 c = textureLod(uPast, hit, soft * (1. + log2(1. + far * .12))).rgb;
-  return vec4(min(c, mix(6., 1.8, soft)), found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
+  return vec4(min(c, mix(6., .9, soft)), found * step(.0001, uStride.x) * smoothstep(.5, .42, max(e.x, e.y)));
 }
 #endif
 `;
@@ -372,7 +376,7 @@ function city(s: Shader, figure: boolean): void {
     relief = g * .012 * fine;
   }
   // Below this it is only the dew of the night. Leaves let most of it run off.
-  soak = smoothstep(.5, .9, uWet) * (1. - .6 * through);
+  soak = smoothstep(.5, .9, uWet) * (1. - .9 * through);
 `,
   );
   f = swap(

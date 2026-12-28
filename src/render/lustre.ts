@@ -16,7 +16,6 @@ import {
   LinearFilter,
   LinearMipmapLinearFilter,
   Mesh,
-  NearestFilter,
   NoBlending,
   OneFactor,
   OrthographicCamera,
@@ -202,7 +201,7 @@ void main(){
   gl_FragColor = vec4(clamp(1. - 5. * dark / float(COUNT), 0., 1.) + min(.35, 1.5 * worn / float(COUNT)), -p.z, 0., 1.);
 }`;
 
-/** Sixteen neighbours have sixteen different patterns: together they are smooth. */
+/** Sixteen neighbours have sixteen different patterns: together they are smooth. One look between four of them reads them all. */
 const SMOOTH = /* glsl */ `
 varying vec2 vPage;
 uniform sampler2D uFrom;
@@ -210,9 +209,10 @@ uniform vec2 uTexel;
 void main(){
   vec2 mid = textureLod(uFrom, vPage, 0.).rg;
   vec2 s = vec2(mid.r, 1.) * .001;
-  for (int i = 0; i < 16; i++) {
-    vec2 o = vec2(float(i & 3), float(i >> 2)) - 1.5;
-    vec2 q = textureLod(uFrom, vPage + (o + .5) * uTexel, 0.).rg;
+  for (int i = 0; i < 4; i++) {
+    vec2 o = vec2(float(i & 1), float(i >> 1)) * 2. - .5;
+    // Where an edge runs through the four, their distance fits neither side, and they do not count.
+    vec2 q = textureLod(uFrom, vPage + o * uTexel, 0.).rg;
     float w = max(0., 1. - abs(q.g - mid.g) / (mid.g * .02));
     s += vec2(q.r, 1.) * w;
   }
@@ -231,9 +231,10 @@ vec3 tap(vec2 o){
   return uFloor > 0. ? c * smoothstep(uFloor, uFloor * 2.2, l) / (1. + .15 * l) : c;
 }
 void main(){
-  vec3 c = tap(vec2(0.)) * 4.;
-  c += tap(vec2(-1., -1.)) + tap(vec2(1., -1.)) + tap(vec2(-1., 1.)) + tap(vec2(1., 1.));
-  gl_FragColor = vec4(c / 8., 1.);
+  vec3 c = tap(vec2(0.));
+  // Half the size and nothing else: one look between four pixels is enough.
+  if (uFloor >= 0.) c = c * .5 + (tap(vec2(-1., -1.)) + tap(vec2(1., -1.)) + tap(vec2(-1., 1.)) + tap(vec2(1., 1.))) * .125;
+  gl_FragColor = vec4(c, 1.);
 }`;
 
 const UP = /* glsl */ `
@@ -372,7 +373,8 @@ export class Lustre {
   private readonly lamps = new Scene();
   readonly shower = new Shower();
   private readonly city: WebGLRenderTarget;
-  private readonly corners = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGFormat, type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false }));
+  /** Smooth between their points: with steps in the distances a steep wall is torn to dots in the water. */
+  private readonly corners = [0, 1].map(() => new WebGLRenderTarget(1, 1, { format: RGFormat, type: HalfFloatType, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false }));
   private readonly glow = Array.from({ length: GLOWS }, () => new WebGLRenderTarget(1, 1, { ...small }));
   /** The last picture, at half its size and smaller: what is mirrored from far away is blurred. */
   private readonly past = new WebGLRenderTarget(1, 1, { ...small, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter });
@@ -843,8 +845,7 @@ export class Lustre {
     const down = this.downMat.uniforms;
     if (this.town) {
       down['uFrom']!.value = this.city.texture;
-      (down['uTexel']!.value as Vector2).set(0.5 / this.w, 0.5 / this.h);
-      down['uFloor']!.value = 0;
+      down['uFloor']!.value = -1;
       this.pass(this.downMat, this.past);
       this.from.copy(shared.uOrigin.value);
       light.uPastView.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);

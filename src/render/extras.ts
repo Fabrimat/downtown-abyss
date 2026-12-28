@@ -22,7 +22,7 @@ export interface Splendour {
 /** By `light` of a level, see LEVELS. */
 export const SPLENDOUR: Readonly<Record<1 | 2, Splendour>> = {
   1: { pixels: 3.4e6, taps: 10, corners: 8, mirror: false, blur: 0, rain: 0.6 },
-  2: { pixels: 5.2e6, taps: 18, corners: 14, mirror: true, blur: 0.007, rain: 1 },
+  2: { pixels: 5.2e6, taps: 12, corners: 10, mirror: true, blur: 0.007, rain: 1 },
 };
 
 /** What can be switched off by itself. A level that does not have something does not get it here either. */
