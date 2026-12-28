@@ -788,9 +788,9 @@
   container-type: inline-size;
 }
 
-/* No letters larger than what lets the longest word, 'osservazione', fit into the folder. */
+/* No letters larger than what lets the longest word, 'osservazione', fit into the folder with its mark. */
 .case-state {
-  font-size: min(var(--text-m), (100cqi - 1.5rem) / 7);
+  font-size: min(var(--text-m), (100cqi - 1.5rem) / 8.5);
   display: flex;
   gap: 0.35rem;
   min-width: 0;
