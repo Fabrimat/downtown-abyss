@@ -184,7 +184,7 @@ function power(p: Plot, ways: readonly Way[]): void {
   p.put('turbinehall', -wide * 0.24, 13, 0, -1, rng.pick(BRICK));
   for (const a of [-wide * 0.33, -wide * 0.33 + 15]) p.put('coolingtower', a, far - 7.4, 0, -1, WHITE);
   for (let k = 0; k < 4; k++) p.put('transformer', 6 + k * 4.4, deep * 0.5, 0, -1, WHITE);
-  for (const [a, b] of [[half - 6, 8], [half - 6, deep * 0.5], [half - 6, far - 4.4]] as const) p.put('pylon', a, b, 1, 0);
+  for (const [a, b] of [[half - 6, 8], [half - 6, deep * 0.5], [half - 6, far - 4.4]] as const) p.put('powerpylon', a, b, 1, 0);
   for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) p.put('solarpanel', 6 + k * 5, far - 2.4 - r * 3.6, 0, -1);
   for (const [a, b] of [[12, 8], [20, 14]] as const) p.put('windturbine', a, b, 0, -1);
   for (let k = 0; k < 4; k++) p.put('barrel', -4.5 - k * 0.9, 20.6, 0, 1, 0xf0c04a);

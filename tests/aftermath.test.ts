@@ -46,7 +46,7 @@ describe('the power', () => {
     run(2);
     const before = lights(game).filter(Boolean).length;
     expect(before).toBeGreaterThan(4);
-    feed(game, 'pylon');
+    feed(game, 'powerpylon');
     run(4);
     expect(told).toEqual(['blackout']);
     const { dark } = game.world;
@@ -59,7 +59,7 @@ describe('the power', () => {
 
   test('is not cut twice for the same place, but a larger cut wins', { timeout: 60_000 }, () => {
     const { game, told, run } = city(11, 14);
-    feed(game, 'pylon');
+    feed(game, 'powerpylon');
     run(5);
     feed(game, 'transformer');
     run(5);

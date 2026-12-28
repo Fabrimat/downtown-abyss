@@ -22,7 +22,7 @@ interface Hook {
 
 const VILLAGES = 'timberhouse,townwall,walltower,towngate,belfry,well,pretzelcart,pretzel,chalet,onionchurch,woodpile,maypole,cheesestand,cheesewheel,gingerhouse,yuletree,sleigh,giftpile,gift,candycane,reindeer,cocoastand,nutcracker';
 const CIVIC =
-  'turbinehall,coolingtower,pylon,transformer,windturbine,solarpanel,trashheap,compactor,bintruck,towercrane,scaffold,shellhouse,excavator,sitehut,sandpile,bricks,hospital,policestation,firehouse,school,schoolbus,cellblock,prisonwall,watchpost,prisongate,grandstand,goal,floodlight,football,scoreboard,crypt,grave,ghost,hangar,lightplane,controltower,windsock';
+  'turbinehall,coolingtower,powerpylon,transformer,windturbine,solarpanel,trashheap,compactor,bintruck,towercrane,scaffold,shellhouse,excavator,sitehut,sandpile,bricks,hospital,policestation,firehouse,school,schoolbus,cellblock,prisonwall,watchpost,prisongate,grandstand,goal,floodlight,football,scoreboard,crypt,grave,ghost,hangar,lightplane,controltower,windsock';
 const SETS: [string, string][] = process.env['MODELS'] ? [['some', process.env['MODELS']]] : [['villages', VILLAGES], ['civic', CIVIC]];
 const SIDE = 480;
 

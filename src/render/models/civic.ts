@@ -4,7 +4,7 @@ import type { Geo } from '../geometry';
 
 type Key = Extract<
   ArchKey,
-  | 'turbinehall' | 'coolingtower' | 'pylon' | 'transformer' | 'windturbine' | 'solarpanel'
+  | 'turbinehall' | 'coolingtower' | 'powerpylon' |'transformer' | 'windturbine' | 'solarpanel'
   | 'trashheap' | 'compactor' | 'bintruck'
   | 'towercrane' | 'scaffold' | 'shellhouse' | 'excavator' | 'sitehut' | 'sandpile' | 'bricks'
   | 'hospital' | 'policestation' | 'firehouse' | 'school' | 'schoolbus'
@@ -73,7 +73,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     g.cyl(0, 17.5, 0, 4.7, 4.7, 0.4, 16, CONCRETE, 0, 0, false).cyl(0, 17.1, 0, 4.45, 4.45, 0.3, 16, 0x5b636e);
     for (let k = 0; k < 12; k++) g.box(Math.cos(k * 0.5236) * 6.35, 0, Math.sin(k * 0.5236) * 6.35, 0.6, 1.4, 0.6, DARK);
   },
-  pylon: (g) => {
+  powerpylon: (g) => {
     mast(g, 17, 1.9, 0.35, STEEL, 5);
     for (const [y, w] of [[10.4, 5.4], [13, 6.6], [15.6, 4.6]] as const) {
       g.box(0, y, 0, w, 0.22, 0.34, STEEL);
