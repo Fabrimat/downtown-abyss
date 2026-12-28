@@ -919,8 +919,11 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       const s = sight.s + by;
       if (s < lo || s > hi) continue;
       const [, , dx, dz] = spot(s, 0);
-      // Turned a little to those who come along: the board would only show its edge on a road away from the camera.
-      if (drop('sightsign', s, side * (l.half + out), (-dz * 0.87 + dx * 0.5) * side, (dx * 0.87 + dz * 0.5) * side) >= 0) return;
+      const [fx, fz] = [-dz * side, dx * side];
+      // The camera looks north. On a road that goes there the board would only show its edge, so it is turned by 30 degrees.
+      const turn = Math.abs(fz) >= 0.5 ? 0 : fx * fz > 0 ? 0.5 : -0.5;
+      const keep = turn === 0 ? 1 : 0.866;
+      if (drop('sightsign', s, side * (l.half + out), fx * keep - fz * turn, fz * keep + fx * turn) >= 0) return;
     }
   };
   // Nothing stands where vehicles turn into a yard.

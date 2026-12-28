@@ -468,7 +468,7 @@ export const en = {
   /** The page of the places that a city has only a few of. A fate says how often it came to the worst. */
   finds: {
     none: 'Nothing on file yet. A city has only a few of these. Brown signs on the road and a question mark on the map show the way.',
-    some: '{n} of {all} found. Brown signs on the road and a question mark on the map lead to the others.',
+    some: '{n} of {all} found. Brown signs on the road and a question mark on the map lead to the rest.',
     all: 'All of them. The Department has stopped printing brochures.',
     unseen: 'Not found yet',
     dam_hint: 'A lot of water, and one wall that is asked not to think about it',

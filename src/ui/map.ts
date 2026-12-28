@@ -559,6 +559,22 @@ export class CityMap {
     return isFind(d) && !this.host.known(d);
   }
 
+  /** Is there a question mark for the rare place at this spot? It stands in the middle of the place, and that has to be near enough. */
+  private rumoured(d: Area, x: number, z: number): boolean {
+    const { hole } = this.game!;
+    let best = Infinity;
+    let far = Math.hypot(x - hole.x, z - hole.z);
+    for (const s of this.survey!.drawn(x, z, x, z)) {
+      for (const q of s.names) {
+        const e = Math.hypot(q.x - x, q.z - z);
+        if (q.area !== d || e >= best) continue;
+        best = e;
+        far = Math.hypot(q.x - hole.x, q.z - hole.z);
+      }
+    }
+    return far < RUMOUR;
+  }
+
   private shown(d: Area): Area {
     return this.secret(d) ? 'fields' : d;
   }
@@ -569,7 +585,7 @@ export class CityMap {
     const { hole } = g;
     const at = this.goal ?? hole;
     const real = this.survey!.at(at.x, at.z);
-    const rumour = this.secret(real) && Math.hypot(at.x - hole.x, at.z - hole.z) < RUMOUR;
+    const rumour = this.secret(real) && this.rumoured(real, at.x, at.z);
     const d = this.shown(real);
     const a = appetite(d, hole.r);
     const place = t(rumour ? 'map.rumour' : `area.${d}`);
@@ -959,12 +975,13 @@ export class CityMap {
     const names: Name[] = [];
     for (const s of this.survey!.drawn(...this.view(260))) names.push(...s.names);
     // Large areas first, also those just out of view, so that names do not hop around while panning.
-    names.sort((a, b) => b.size - a.size || a.x - b.x);
+    // Question marks come before all of them: they are small, and a name in their place would hide them.
+    names.sort((a, b) => Number(this.secret(b.area)) - Number(this.secret(a.area)) || b.size - a.size || a.x - b.x);
     const placed: [number, number, Area][] = [];
     for (const { x, z, area: d } of names) {
       const p = this.locate(x, z);
       if (this.secret(d)) {
-        if (Math.hypot(x - g.hole.x, z - g.hole.z) >= RUMOUR || this.taken(p.x, p.y, 13, 13)) continue;
+        if (Math.hypot(x - g.hole.x, z - g.hole.z) >= RUMOUR) continue;
         this.badge(p.x, p.y, 13, UNKNOWN_PATH, BROWN, CHALK);
         this.block(p.x, p.y, 15, 15);
         continue;

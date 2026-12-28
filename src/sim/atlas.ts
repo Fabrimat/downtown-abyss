@@ -7,6 +7,7 @@ import type { Kitchen } from './eateries';
 import { Cutter } from './plan/chunk';
 import { routeOf } from './plan/buses';
 import type { Area, Face } from './plan/face';
+import { isFind } from './plan/finds';
 import { Land } from './plan/land';
 import type { LineKind } from './plan/net';
 import { Plan } from './plan/plan';
@@ -18,7 +19,7 @@ const RISE = 15;
 const GRID = 30;
 /** Milliseconds of planning before looking whether something can be drawn. */
 const SLICE = 2;
-/** An area smaller than this has no name on the map. */
+/** An area smaller than this has no name on the map, unless it is a rare place. */
 const NAMED = 9000;
 /** Metres around a tile that are painted with it, so that wide lines are not cut off. */
 export const MARGIN = 12;
@@ -171,7 +172,7 @@ export class Survey {
     }
     // A name stands inside the block that is closest to the middle of its area.
     for (const [area, s] of sum) {
-      if (s.size < NAMED) continue;
+      if (s.size < NAMED && !isFind(area)) continue;
       const mx = s.x / s.size;
       const mz = s.z / s.size;
       let best: [number, number] | null = null;

@@ -1,6 +1,7 @@
-/** Brown signs beside the roads: every rare place has some, each points towards one, and there are none anywhere else. */
+/** Rare places: the brown signs that lead to them, and their mark on the map. */
 import { describe, expect, test } from 'vitest';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { Survey } from '../src/sim/atlas';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { FINDS, isFind, SIGNED, sightOf } from '../src/sim/plan/finds';
 import { Land } from '../src/sim/plan/land';
@@ -49,10 +50,20 @@ function towards(it: Item, q: { x: number; z: number }): number {
   return ((q.x - it.x) * Math.cos(it.yaw) - (q.z - it.z) * Math.sin(it.yaw)) / d;
 }
 
+/** The place a sign means: the closest one that its arrow points to. The road leads there within 53 degrees, and the board may be turned by 30 more. */
+function meant(it: Item, plan: Plan): { x: number; z: number } | undefined {
+  const far = (q: { x: number; z: number }): number => Math.hypot(q.x - it.x, q.z - it.z);
+  return sights
+    .get(plan)!
+    .filter((q) => far(q) < SIGNED[1] + 60 && towards(it, q) > 0)
+    .sort((a, b) => far(a) - far(b))[0];
+}
+
 describe('brown signs', () => {
   test('nearly every rare place has signs around it, and not a forest of them', () => {
     expect(places.length).toBeGreaterThanOrEqual(SEEDS.length * 2);
-    const counts = places.map((p) => p.signs.filter((it) => Math.hypot(it.x - p.x, it.z - p.z) < SIGNED[1] + 60 && towards(it, p) > 0).length);
+    // A sign between two places belongs to the closer one of those it points to.
+    const counts = places.map((p) => p.signs.filter((it) => meant(it, p.plan)?.x === p.x && meant(it, p.plan)?.z === p.z).length);
     const told = places.map((p, k) => `${p.name}: ${counts[k]}`).join('; ');
     if (process.env.TELL) console.log(told);
     expect(counts.filter((n) => n > 0).length / counts.length, told).toBeGreaterThanOrEqual(0.75);
@@ -62,8 +73,7 @@ describe('brown signs', () => {
   test('each points towards a place that is near enough', () => {
     for (const p of places) {
       for (const it of p.signs) {
-        const ok = sights.get(p.plan)!.some((q) => Math.hypot(q.x - it.x, q.z - it.z) < SIGNED[1] + 60 && towards(it, q) > 0);
-        expect(ok, `${p.name}: the sign at ${it.x.toFixed(1)},${it.z.toFixed(1)} points nowhere`).toBe(true);
+        expect(meant(it, p.plan), `${p.name}: the sign at ${it.x.toFixed(1)},${it.z.toFixed(1)} points nowhere`).toBeDefined();
       }
     }
   });
@@ -76,9 +86,37 @@ describe('brown signs', () => {
         const where = `${p.name}: the sign at ${it.x.toFixed(1)},${it.z.toFixed(1)}`;
         expect(gap, where).toBeGreaterThan(0.3);
         expect(gap, where).toBeLessThan(2);
+        // On the right of those who go where it points: the road is on its left.
+        const [rx, rz] = [Math.sin(it.yaw), Math.cos(it.yaw)];
+        // The camera looks north, and sees more of the board than its edge.
+        expect(Math.abs(rz), where).toBeGreaterThan(0.49);
+        const near = (by: number): number => Math.min(...roads.map((l) => away(l.pts, it.x + rx * by, it.z + rz * by)));
+        expect(near(-1), where).toBeLessThan(near(1));
       }
     }
   });
+
+  test('they do not depend on the way one came', () => {
+    for (const p of places) {
+      const it = p.signs[0];
+      if (!it) continue;
+      const [a, b] = [Math.floor(it.x / CH), Math.floor(it.z / CH)];
+      const plan = new Plan(p.plan.seed);
+      const alone = new Cutter(plan, new Land(plan)).cut(a, b).items.filter(isSign);
+      expect(alone, p.name).toEqual(p.signs.filter((q) => Math.floor(q.x / CH) === a && Math.floor(q.z / CH) === b));
+    }
+  });
+});
+
+test('every rare place has its mark on the map, however small it is', () => {
+  for (const seed of SEEDS) {
+    const survey = new Survey(seed);
+    for (const p of places.filter((q) => q.plan.seed === seed)) {
+      while (!survey.prepare(p.x, p.z, 300, 1000, () => performance.now()));
+      const marks = [...survey.drawn(p.x - 200, p.z - 200, p.x + 200, p.z + 200)].flatMap((s) => s.names).filter((n) => isFind(n.area));
+      expect(Math.min(...marks.map((n) => Math.hypot(n.x - p.x, n.z - p.z))), p.name).toBeLessThan(200);
+    }
+  }
 });
 
 test('the page knows the rare places and nothing else', () => {

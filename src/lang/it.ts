@@ -452,7 +452,7 @@ export const it: Words = {
 
   finds: {
     none: 'Ancora niente agli atti. Ogni città ne ha poche. Cartelli marroni lungo le strade e un punto interrogativo sulla mappa indicano la via.',
-    some: { one: '{n} trovata su {all}. Alle altre portano i cartelli marroni e un punto interrogativo sulla mappa.', other: '{n} trovate su {all}. Alle altre portano i cartelli marroni e un punto interrogativo sulla mappa.' },
+    some: { one: '{n} trovata su {all}. I cartelli marroni e un punto interrogativo sulla mappa portano a quel che manca.', other: '{n} trovate su {all}. I cartelli marroni e un punto interrogativo sulla mappa portano a quel che manca.' },
     all: "Tutte quante. L'Ufficio ha smesso di stampare opuscoli.",
     unseen: 'Non ancora trovata',
     dam_hint: "Moltissima acqua, e un muro solo a cui si chiede di non pensarci",
@@ -462,7 +462,7 @@ export const it: Words = {
     launch_hint: "In aperta campagna, altissimo, e c'è un pulsante",
     launch_fate: { one: '{n} razzo partito', other: '{n} razzi partiti' },
     mall_hint: 'Undici negozi sotto lo stesso tetto, e il tetto è di vetro',
-    mall_fate: { one: 'Chiuso per sempre una volta', other: 'Chiuso per sempre {n} volte' },
+    mall_fate: { one: 'Chiuso una volta', other: 'Chiuso {n} volte' },
   },
 
   over: {

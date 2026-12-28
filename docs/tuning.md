@@ -230,8 +230,8 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where | Now |
 | --- | --- | --- |
 | From how far the map has a question mark | `RUMOUR` | 400 m |
-| Between which distances a road has a brown sign | `SIGNED` | 70 to 480 m from the middle of the road to the place |
-| How many of the smaller roads have one | `SHARE` | 0.18, main roads always. That makes 6 to 24 signs around a place |
+| Between which distances a road has a brown sign | `SIGNED` | 70 to 480 m from the middle of the road to the place, if the road borders on the region of the place or lies in it |
+| How many roads have one | `SHARE` | 0.6 of the main roads, 0.14 of the others. In six cities that made 3 to 29 signs around a place, mostly about 10 |
 
 `tests/finds.test.ts` follows the arrows. `npx playwright test --project=shots finds.spec.ts` takes pictures of the page, a sign and the map.
 

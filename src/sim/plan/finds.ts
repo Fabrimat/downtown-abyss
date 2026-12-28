@@ -12,9 +12,9 @@ export const isFind = (a: Area): a is Find => (FINDS as readonly Area[]).include
 /** So close to one of them the map says that there is something, but not what. */
 export const RUMOUR = 400;
 
-/** Metres to a place between which roads have brown signs, and how many of the smaller roads have one. */
+/** Metres to a place between which roads have brown signs, and how many of the main roads and of the others have one. */
 export const SIGNED = [70, 480] as const;
-const SHARE = 0.18;
+const SHARE = { link: 0.6, other: 0.14 } as const;
 
 /** The middle of the front of such a place, if the block has one. */
 export function sightOf(b: Block): { x: number; z: number } | undefined {
@@ -30,7 +30,7 @@ export interface Guide {
 /** Does a road lead towards one of these places? Then those who drive that way see a sign soon after they turn in. */
 export function guide(l: Line, seed: number, sights: readonly { x: number; z: number }[]): Guide | null {
   if (sights.length === 0 || l.length < 30) return null;
-  if (l.kind !== 'link' && hash01(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 783) > SHARE) return null;
+  if (hash01(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 783) > (l.kind === 'link' ? SHARE.link : SHARE.other)) return null;
   const [x, z, dx, dz] = along(l.pts, l.length / 2);
   let least: number = SIGNED[1];
   let best: Guide | null = null;

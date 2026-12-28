@@ -127,6 +127,13 @@ test('finds map', async ({ browser }) => {
     await page.touchscreen.tap(at.x, at.y);
     await page.waitForTimeout(400);
     await page.screenshot({ path: `shots/finds-map-${name}-tap.png` });
+    // The map says that there is something only from close by, and never what.
+    const chart = page.getByRole('dialog').filter({ has: page.locator('.map-go') });
+    await expect(chart).toContainText(t(name === 'near' ? 'map.rumour' : 'area.fields'));
+    await page.getByRole('button', { name: t('map.legend'), exact: true }).click();
+    await expect(chart).toContainText(t('map.rumour'));
+    for (const k of FINDS) await expect(chart).not.toContainText(t(`area.${k}`));
+    await page.screenshot({ path: `shots/finds-map-${name}-legend.png` });
   }
   await context.close();
   expect(errors).toEqual([]);
