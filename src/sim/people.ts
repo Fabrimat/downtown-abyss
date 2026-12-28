@@ -357,15 +357,17 @@ export class People {
     const { cutter } = this.world;
     if (cutter.onRoad(x, z, by)) return true;
     if (w.cross || w.halt) return false;
+    // Whoever has got off where the path is only raised does not go back onto it.
+    if (cutter.ridden(x, z, by) && !cutter.ridden(w.obj.x, w.obj.z)) return true;
     // Whoever is on the path already may leave it, but not go on along it.
     // An arm's length from it is close enough: handlebars are wide.
     const into = cutter.onPath(x, z);
     return into + Math.max(by, SLIM) > 0 && into >= cutter.onPath(w.obj.x, w.obj.z);
   }
 
-  /** Behind a stop with an island there is no room to stand about. */
+  /** Behind a stop with an island there is no room to stand about, and nobody does on a path. */
   private narrow(w: Walker): boolean {
-    if (w.cross) return true;
+    if (w.cross || this.world.cutter.ridden(w.obj.x, w.obj.z, 0.2)) return true;
     if (!w.line) return false;
     const bays = this.world.cutter.bays(w.line);
     if (!bays.some((b) => b.island)) return false;
@@ -978,7 +980,7 @@ export class People {
     if (o.job === JOB.cleaner && o.held > 0) return stop(Act.Sweep, whim.range(9, 18), wall + whim.range(-0.6, 0.6));
     if (o.held === HOLD.parcel) return stop(Act.Use, 3, wall);
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport || this.world.cutter.ridden(q.obj.x, q.obj.z, 0.2)) continue;
       const dx = q.obj.x - o.x;
       const dz = q.obj.z - o.z;
       const near = Math.hypot(dx, dz);

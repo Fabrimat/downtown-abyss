@@ -370,6 +370,18 @@ function paintDrive(g: Painter, d: Drive): void {
   if (walk === 0) return part(spot(d, -w, FLARE), spot(d, w, FLARE), [bx, bz], [ax, az]);
   part(spot(d, -w, FLARE), spot(d, w, FLARE), spot(d, w, walk), spot(d, -w, walk));
   part(spot(d, -w, walk), spot(d, w, walk), [bx, bz], [ax, az]);
+  // The cycle path goes on across it, between two rows of blocks.
+  const cycles = atEnd(d) ? null : laneFor(d.line, 'cycle');
+  if (cycles) {
+    const long = d.wide + FLARE * 2;
+    const m = Math.floor(long / 0.9);
+    for (const v of [cycles.at - cycles.wide / 2 - d.line.half, -0.42]) {
+      for (let k = 0; k < m; k++) {
+        const u = ((k + 0.5) / m - 0.5) * long;
+        g.piece([...spot(d, u - 0.22, v), ...spot(d, u + 0.22, v), ...spot(d, u + 0.22, v + 0.3), ...spot(d, u - 0.22, v + 0.3)], LAYER.mark, SURFACE.plain, MARKING);
+      }
+    }
+  }
   const n = Math.floor(d.wide / 1.1);
   for (const v of [0.5, walk - 0.45]) {
     for (let k = 0; k < n; k++) {

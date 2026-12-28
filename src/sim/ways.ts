@@ -8,6 +8,7 @@
  */
 import { Box, depth } from './boxes';
 import { FLARE, spot, walkOf, type Drive } from './plan/drives';
+import { motorLane } from './plan/profile';
 import { along } from './plan/shape';
 import type { Stand, Yard } from './plan/stands';
 import { LANE, laneAt } from './plan/streets';
@@ -236,12 +237,15 @@ export interface Gate {
   nz: number;
   walk: number;
   half: number;
+  /** Metres from the kerb to the far edge of the lane next to it, across a cycle path or a bus lane if there is one. */
+  road: number;
 }
 
 export function gateOf(d: Drive): Gate {
   const [x, z] = spot(d, 0, 0);
   const [, , ux, uz] = along(d.line.pts, d.s);
-  return { x, z, ux, uz, nx: -uz * d.side, nz: ux * d.side, walk: walkOf(d.line), half: d.wide / 2 };
+  const { at, wide } = motorLane(d.line, d.line.lanes - 1);
+  return { x, z, ux, uz, nx: -uz * d.side, nz: ux * d.side, walk: walkOf(d.line), half: d.wide / 2, road: LANE + Math.max(0, d.line.half - at - wide / 2) };
 }
 
 /** A part of a way that is free, and where it leads to or comes from. */
@@ -586,7 +590,7 @@ export class Pilot {
       const v = (x - g.x) * g.nx + (z - g.z) * g.nz;
       // On the asphalt of the road, but not far into the lane of those who come the other way.
       if (v <= 0.12) {
-        if (v < -LANE - 0.9) return true;
+        if (v < -g.road - 0.9) return true;
         continue;
       }
       const dx = x - yard.x;
