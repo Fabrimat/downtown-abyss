@@ -42,7 +42,7 @@ import { ARCHETYPES } from '../sim/archetypes';
 import { Budget } from './budget';
 import { SPLENDOUR, type Extras } from './extras';
 import { golden } from './hours';
-import { DECAL, shared } from './materials';
+import { DECAL, POWER, shared } from './materials';
 import { NOISE, climate } from './season';
 import { Shower } from './shower';
 import { origin, type CityStage } from './stage';
@@ -129,22 +129,26 @@ varying vec2 vP;
 varying vec2 vHalf;
 varying float vMargin;
 flat varying float vKind;
+varying vec2 vW;
 void main(){
   vHalf = aPlace.zw;
   vMargin = aShape.w;
   vKind = aShape.z;
   vP = position.xz * (vHalf + vMargin);
   vec2 w = aPlace.xy + vec2(vP.x * aShape.y + vP.y * aShape.x, -vP.x * aShape.x + vP.y * aShape.y);
+  vW = w;
   bool on = abs(vKind - ${DECAL.lamp}.) < .5 || abs(vKind - ${DECAL.car}.) < .5;
   gl_Position = on ? vec4((w - uPlan.xy) / uPlan.z, 0., 1.) : vec4(2., 2., 2., 1.);
 }`;
 
 const LAMP_PIXEL = /* glsl */ `
+${POWER}
 uniform float uNight;
 varying vec2 vP;
 varying vec2 vHalf;
 varying float vMargin;
 flat varying float vKind;
+varying vec2 vW;
 void main(){
   vec3 c;
   if (vKind < 1.5) {
@@ -157,7 +161,7 @@ void main(){
     float back = smoothstep(1.6, 0., -vP.y - vHalf.y) * step(vP.y, -vHalf.y) * smoothstep(1.3, .4, abs(vP.x));
     c = vec3(1., .84, .55) * cone * 1.9 + vec3(.8, .05, .02) * back * .7;
   }
-  gl_FragColor = vec4(c * uNight, 1.);
+  gl_FragColor = vec4(c * uNight * power(vW), 1.);
 }`;
 
 /** Distance from the camera, from what the depth buffer holds. */
@@ -419,7 +423,7 @@ export class Lustre {
     this.sheet.frustumCulled = false;
     this.page.add(this.sheet);
 
-    const lamp = pass(LAMP_PIXEL, { uPlan: light.uPlan, uNight: shared.uNight }, { ...adds, vertexShader: LAMP_VERTEX, side: DoubleSide });
+    const lamp = pass(LAMP_PIXEL, { uPlan: light.uPlan, uNight: shared.uNight, uDark: shared.uDark }, { ...adds, vertexShader: LAMP_VERTEX, side: DoubleSide });
     for (const d of [s.stage.decals, s.stage.bent]) {
       const m = new Mesh(d.mesh.geometry, lamp);
       m.frustumCulled = false;

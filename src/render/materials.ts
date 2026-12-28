@@ -69,9 +69,9 @@ void layered(float layer){ gl_Position.z -= uStep * layer * gl_Position.w; }
 `;
 
 /** How much of the light at night is left here. */
-const POWER = /* glsl */ `
+export const POWER = /* glsl */ `
 uniform vec4 uDark;
-float power(vec2 p){ return 1. - uDark.w * smoothstep(uDark.z + 4., uDark.z - 4., distance(p, uDark.xy)); }
+float power(vec2 p){ return 1. - uDark.w * (1. - smoothstep(uDark.z - 4., uDark.z + 4., distance(p, uDark.xy))); }
 `;
 
 /** The step for a depth buffer with this many bits. */

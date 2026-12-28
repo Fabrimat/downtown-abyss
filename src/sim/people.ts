@@ -9,6 +9,7 @@ import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
 import { isFood, serve } from './food';
 import { DECK, type Halt } from './halts';
+import type { Area } from './plan/face';
 import { CLOTHES } from './plan/fill';
 import { ROADS, type Line, type Node } from './plan/net';
 import { away } from './plan/shape';
@@ -24,6 +25,9 @@ import { QUEUE, State, type Obj, type World } from './world';
  * trip (while running), fallen (sitting there, then getting up), help (on the way to somebody who has fallen).
  */
 type Mode = 'walk' | 'wait' | 'flee' | 'idle' | 'queue' | 'board' | 'fly' | 'down' | 'stare' | 'busy' | 'gawk' | 'trip' | 'fallen' | 'help';
+
+/** Where people stop in front of a house and look at it. */
+const LINGER: ReadonlySet<Area> = new Set<Area>(['oldtown', 'downtown', 'village', 'fishing', 'walled', 'alpine', 'yule']);
 
 /** Most people that fit into a vehicle. */
 export const ROOM = { bus: 20, rail: 30 } as const;
@@ -1000,7 +1004,7 @@ export class People {
     }
     if (o.held > 0 && whim.chance(0.55)) return stop(Act.Use, whim.range(4, 10), w.yaw + whim.range(-0.5, 0.5));
     const area = this.world.cutter.areaAt(o.x + Math.sin(wall) * 4, o.z + Math.cos(wall) * 4);
-    if ((area === 'oldtown' || area === 'downtown' || area === 'village' || area === 'fishing') && whim.chance(0.6)) stop(Act.Use, whim.range(3, 8), wall);
+    if (area && LINGER.has(area) && whim.chance(0.6)) stop(Act.Use, whim.range(3, 8), wall);
   }
 
   /** Something is wrong over there. What people do about it depends on who they are. */
