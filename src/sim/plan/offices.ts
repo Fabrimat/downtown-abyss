@@ -21,7 +21,7 @@ export interface Office extends Site {
 
 /** Half of the width, the depth, and the width of the way in: trucks come here. */
 export const OFFICE = { half: 23, deep: 38, way: 7 } as const;
-export const BUREAU = { half: 32, deep: 52, way: 7 } as const;
+export const BUREAU = { half: 32, deep: 54, way: 7 } as const;
 export const sizeOf = (q: Office): typeof OFFICE | typeof BUREAU => (q.branch ? OFFICE : BUREAU);
 
 /** What has to go at each of them, all of it, and where it stands: the main building of a branch, and four at the headquarters. */
@@ -29,10 +29,10 @@ export const KEYS = { motorpool: 'motorhall', heliport: 'helihangar', foundry: '
 export const PARTS = {
   branch: [-10.6, 28.6],
   bureau: [
-    ['hqwing', -19.4, 39.6],
-    ['hqwing', 19.4, 39.6],
-    ['hqarchive', 0, 24.6],
-    ['hqtower', 0, 40.8],
+    ['hqwing', -21.6, 31.8],
+    ['hqwing', 21.6, 31.8],
+    ['hqarchive', 0, 28.8],
+    ['hqtower', 0, 44.1],
   ],
 } as const satisfies { branch: readonly [a: number, b: number]; bureau: readonly (readonly [key: ArchKey, a: number, b: number])[] };
 

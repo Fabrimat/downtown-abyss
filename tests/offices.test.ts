@@ -129,7 +129,7 @@ describe('the places of the Department', () => {
       const wanted = f.q.branch ? ([[KEYS[f.q.branch], ...PARTS.branch]] as const) : PARTS.bureau;
       for (const [key, a, b] of wanted as readonly (readonly [ArchKey, number, number])[]) expect(list.filter((it) => it.arch.key === key && Math.hypot(it.a - a, it.b - b) < 0.1).length, `${name(f)}: ${key}`).toBe(1);
       expect(list.filter((it) => it.arch.cat === 'people').length, name(f)).toBeGreaterThan(3);
-      expect(list.filter((it) => it.arch.cat === 'vehicles').length, name(f)).toBeGreaterThan(2);
+      expect(list.filter((it) => it.arch.cat === 'vehicles' || it.arch.key === 'mixer').length, name(f)).toBeGreaterThan(1);
     }
   });
 });

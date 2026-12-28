@@ -17,6 +17,8 @@ const ASPHALT = 0x6a6e78;
 const LINE = 0xf3efe2;
 const CONCRETE = 0xbcb8ae;
 const PAVE = 0xd8d0c0;
+/** The ground of the headquarters, as in ground.ts, a little darker than what is laid out in front of the stairs. */
+const SLABS = 0xb9b0a2;
 const TURF = 0x93b866;
 const YELLOW = 0xf0b63c;
 const NAVY = 0x3b4a6b;
@@ -45,7 +47,8 @@ export function layOffice(l: Lot, q: Office): void {
     l.put(key, x, z, yawAt(q, fa, fb), tint);
     return Object.assign(l.out[l.out.length - 1]!, more);
   };
-  p.pad(-half, half, 0, deep, SURFACE.grass, TURF, 0);
+  if (q.branch) p.pad(-half, half, 0, deep, SURFACE.grass, TURF, 0);
+  else p.pad(-half, half, 0, deep, SURFACE.paving, SLABS, 0);
 
   // In from the road, and along one lane with spaces on its far side. The branch offices go on into their yard.
   const reach = half - 2.6;
@@ -56,7 +59,8 @@ export function layOffice(l: Lot, q: Office): void {
   const lane = [0, 0, 0, LANE, -reach, LANE, reach, LANE];
   p.drive(0, way, yard ? [...lane, 0, LANE, 0, EDGE + 3] : lane, 'both', { surface: SURFACE.asphalt, colour: ASPHALT });
   const b = LANE + AISLE + BAY / 2;
-  const many = Math.floor((half - 2 - (way / 2 + 1)) / SPACE);
+  // At the headquarters the outer ones belong to its own vehicles.
+  const many = q.branch ? Math.floor((half - 2 - (way / 2 + 1)) / SPACE) : 5;
   for (const s of [-1, 1]) {
     for (let k = 0; k <= many; k++) {
       const a = s * (way / 2 + 1 + k * SPACE);
@@ -67,7 +71,7 @@ export function layOffice(l: Lot, q: Office): void {
       const a = s * (way / 2 + 1 + (k + 0.5) * SPACE);
       const [drawn, colour] = parked(rng, 'visit');
       const [key, tint] = ARCH[drawn].w > 1.9 || ARCH[drawn].d > 4.6 ? (['sedan', paint(rng, 'sedan')] as const) : ([drawn, colour] as const);
-      const there = rng.chance(0.5) && p.put(key, a, b, 0, rng.chance(0.7) ? 1 : -1, tint, 1, 0.02);
+      const there = rng.chance(q.branch ? 0.5 : 0.75) && p.put(key, a, b, 0, rng.chance(0.7) ? 1 : -1, tint, 1, 0.02);
       p.stand('space', a, b, 0, 1, BAY, 2, !!there);
     }
   }
@@ -131,17 +135,30 @@ function foundry(p: Plot, l: Lot): void {
   for (const [a, b] of [[1.4, 27], [1.4, 28.4]] as const) p.put('crate', a, b, 0, 1);
 }
 
-/** Four large pieces, and in front of them the stamp that decides everything. */
+/**
+ * The wings close around a square with the stamp that decides everything. Behind it the stairs go up to the archive, and
+ * behind that stands the tower.
+ */
 function headquarters(p: Plot, put: Put, l: Lot): void {
   const { rng } = l;
-  p.pad(-30, 30, EDGE, 18.8, SURFACE.paving, PAVE);
-  p.pad(-10.2, 10.2, 18.8, 50.6, SURFACE.paving, PAVE);
+  p.pad(-13.6, 13.6, EDGE, 22.8, SURFACE.paving, PAVE);
   p.pad(-3, 3, LANE + AISLE, EDGE, SURFACE.paving, PAVE, 2);
-  put('bigstamp', 0, 14.2, 0, -1);
+  put('bigstamp', 0, 19, 0, -1);
+  p.ring(0, 19, 2.7, 3.1, SURFACE.paving, YELLOW);
+  p.ring(0, 19, 3.3, 3.5, SURFACE.paving, NAVY);
   for (const [key, a, b] of PARTS.bureau) put(key, a, b, 0, -1);
-  for (const a of [-27, -13, 13, 27]) p.put('planter', a, 17.6, 0, -1, rng.pick(GREENS));
-  for (const a of [-23, -17, 17, 23]) p.put('bench', a, 18, 0, -1);
-  for (const [a, b] of [[-15, 24], [-22, 25], [-28.6, 22], [15, 24], [22, 25], [28.6, 22]] as const) p.put('tree', a, b, 0, 1, rng.pick(GREENS), rng.range(0.8, 1));
-  for (const a of [-10.8, 10.8]) p.put('flagpole', a, 17.4, 0, -1, YELLOW);
-  for (let k = 0; k < 18; k++) p.linger(rng.range(-28, 28), rng.range(EDGE + 0.6, 18.4), rng.range(-1, 1), rng.range(-1, 1), rng.pick(SUITS), { act: rng.pick([Act.Use, Act.Talk, Act.Free, Act.Rest]), held: rng.pick(['none', 'coffee', 'parcel'] as const), day: k > 3 });
+  for (const s of [-1, 1]) {
+    for (const a of [5.4, 8.4, 11.4]) p.put('flagpole', s * a, 21.8, 0, -1, a === 8.4 ? NAVY : YELLOW);
+    for (const a of [6.6, 11.6]) p.put('planter', s * a, 19.6, 0, -1, rng.pick(GREENS));
+    p.put('bench', s * 9.1, 19.6, 0, -1);
+    p.put('lamp', s * 12.8, 16.4, 0, -1, WHITE, 1, 0.02);
+    // What has just come back from the last hole, and what goes out to the next one.
+    for (const a of [19.4, 23]) put('mixer', s * a, 14.5, 0, -1);
+    put('crawler', s * 26.6, 13.1, 0, -1);
+    for (const a of [10, 16, 22]) p.put('planter', s * a, 2.3, 0, -1, rng.pick(GREENS));
+    // Behind the wings the only green, for the break.
+    p.pad(s > 0 ? 14 : -30.4, s > 0 ? 30.4 : -14, 46, 53, SURFACE.grass, TURF);
+    for (const [a, b] of [[16.6, 49.8], [21.4, 49], [26.2, 50]] as const) p.put('tree', s * a, b, 0, 1, rng.pick(GREENS), rng.range(0.9, 1.1));
+  }
+  for (let k = 0; k < 18; k++) p.linger(rng.range(-12.6, 12.6), rng.range(EDGE + 0.6, 22.2), rng.range(-1, 1), rng.range(-1, 1), rng.pick(SUITS), { act: rng.pick([Act.Use, Act.Talk, Act.Free, Act.Rest]), held: rng.pick(['none', 'coffee', 'parcel'] as const), day: k > 3 });
 }

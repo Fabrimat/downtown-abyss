@@ -409,10 +409,10 @@ export const en = {
     department_foundry: 'Cork foundry closed',
     department_foundry_note: 'The corks that are left crumble easily',
     department_late: 'Nobody was working there any more',
-    department_stand: 'The last stand',
-    department_stand_note: 'They send everything they have left. Keep eating',
-    department_stand_mild: 'The last stand',
-    department_stand_mild_note: 'They send whoever is not on leave',
+    department_stand: 'All staff to headquarters',
+    department_stand_note: 'All remaining vehicles are on their way. Leave is cancelled',
+    department_stand_mild: 'All staff to headquarters',
+    department_stand_mild_note: 'Except those on leave, which is most of them',
     department_part: 'One building less',
     department_part_note: { one: 'One building is still standing', other: '{n} buildings are still standing' },
     department_closed: 'Case dismissed',
@@ -524,7 +524,7 @@ export const en = {
     none: 'Nobody is looking for you yet.',
     open: 'Every bite is evidence. Big ones count most. Lying low, and the night, help them forget.',
     truce: { one: 'The case is closed for another second.', other: 'The case is closed for another {n} seconds.' },
-    dissolved: 'The Department is closed for good. Nobody is left to open a case.',
+    dissolved: 'The Department is closed for good. New cases are accepted at the counter, which is listed as missing.',
     /** What the Department has lost in this run, and what that means. */
     losses: 'Closed offices',
     lost_motorpool: 'Motor pool.',
@@ -576,15 +576,15 @@ export const en = {
 
   /** The Department is closed for good: was that all, or does the run go on? */
   verdict: {
-    title: 'Nobody left to stop you',
-    note: 'The headquarters are gone, and with them your file. What happens now is up to you.',
+    title: 'Closed for lack of premises',
+    note: 'The headquarters are listed as missing. Your file was inside.',
     score: 'Score so far',
     days: 'Days in the city',
     on: 'Go on eating',
-    on_note: 'Nobody comes after you any more. Only the hunger stays',
-    on_sated: 'Nobody comes after you any more',
+    on_note: 'Without the Department. Hunger still applies',
+    on_sated: 'Without the Department',
     end: 'Finish here',
-    end_note: 'The run ends as complete and goes on your list',
+    end_note: 'The run goes on your list as completed',
   },
 
   /** Picking a mutation. */
@@ -699,7 +699,7 @@ export const en = {
     end_big: 'Residents describe the view as "deeper than before".',
     end_left:'Left of its own accord. The Department is taking the credit.',
     end_corked: 'Operation Cork is complete. The champagne was in the budget.',
-    end_completed: 'The Department of Subsidence has subsided. There was nobody left to file it.',
+    end_completed: 'The Department of Subsidence has subsided. The report is missing, and so is the cabinet.',
     end_plain: 'Traffic is moving again. Nobody will admit who signed this off.',
   },
 

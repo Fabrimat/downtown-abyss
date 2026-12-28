@@ -774,7 +774,13 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
       meadow(l);
     } else if (area === 'bureau' || area === 'branch') {
       if (b.office) layOffice(l, b.office);
-      meadow(l);
+      if (area === 'branch') meadow(l);
+      else {
+        // The square goes on around it: a good place to wait for a number.
+        l.scatter('bench', 10, WHITE);
+        l.scatter('planter', 10, LEAVES);
+        l.scatter('worker', 12, [0x3d4a66, 0x59616e, 0xf2efe6]);
+      }
     } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
       square(l);
       row(l, () => home(l), () => l.rng.range(0.5, 2.4), () => l.rng.range(1.4, 5.5));
@@ -816,13 +822,14 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'funfair':
     case 'launch':
     case 'mall':
-    case 'bureau':
     case 'branch':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];
       if (r < 0.14) return ['bush', 0.7 + 0.6 * s, tint(LEAVES)];
       return r < 0.24 ? ['bloom', 0.8 + 0.4 * s, [0xf2b8c6, 0xf4d35e, 0xffffff][t % 3]!] : null;
+    case 'bureau':
+      return r < 0.3 ? ['tree', 0.8 + 0.3 * s, tint(LEAVES)] : null;
     case 'mountain': {
       const flower = [0xf2b8c6, 0xf4d35e, 0xffffff, 0xb79be0][t % 4]!;
       // Rock walls on the steep faces between the terraces.

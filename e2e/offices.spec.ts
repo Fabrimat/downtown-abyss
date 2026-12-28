@@ -50,8 +50,15 @@ const SCENES: Scene[] = [
   { name: 'case', place: 'bureau', mass: 9000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], take: 2, page: 'case' },
   { name: 'asked', place: 'bureau', mass: 9000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], take: 4, page: 'verdict' },
   { name: 'side', place: 'bureau', mass: 9000, clock: 30, season: 'summer', size: SIDE, by: [0, 6], take: 4, page: 'verdict' },
-  { name: 'eaten-wing', place: 'bureau', mass: 110000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], eats: [19.4, 39.6], at: [0.2, 0.3, 0.3, 0.4, 0.5, 0.8] },
-  { name: 'eaten-tower', place: 'bureau', mass: 260000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], eats: [0, 40.8], at: [0.2, 0.3, 0.3, 0.4, 0.5, 0.8] },
+  // As a hole sees it that is just large enough for the tower: in front of the gate, some streets away, and at night.
+  { name: 'gate', place: 'bureau', mass: 97000, clock: 30, season: 'summer', size: WIDE, by: [0, -18] },
+  { name: 'gate-phone', place: 'bureau', mass: 97000, clock: 30, season: 'summer', size: SMALL, by: [0, -18] },
+  { name: 'afar', place: 'bureau', mass: 97000, clock: 30, season: 'summer', size: WIDE, by: [-14, -30], far: 235 },
+  // From behind, where the stamp on top comes up over the roofs.
+  { name: 'behind', place: 'bureau', mass: 97000, clock: 30, season: 'summer', size: WIDE, by: [0, 82] },
+  { name: 'gate-night', place: 'bureau', mass: 97000, clock: 135, season: 'summer', size: WIDE, by: [-14, -30], far: 235 },
+  { name: 'eaten-wing', place: 'bureau', mass: 110000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], eats: [21.6, 31.8], at: [0.2, 0.3, 0.3, 0.4, 0.5, 0.8] },
+  { name: 'eaten-tower', place: 'bureau', mass: 260000, clock: 30, season: 'summer', size: SMALL, by: [0, 6], eats: [0, 44.1], at: [0.2, 0.3, 0.3, 0.4, 0.5, 0.8] },
 ];
 
 interface Spot {

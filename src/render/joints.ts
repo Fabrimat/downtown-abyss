@@ -62,9 +62,9 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   motorhall: [{ x: [-5.5, 2.2], y: [6.15, MAX], z: [-2.2, 1], floor: true }, over(3, { x: [0, MAX], cut: true }), over(3, CUT), right(0, CUT)],
   helihangar: [over(6.59, { x: [3.1, MAX], floor: true }), over(5.5, CUT), right(0, CUT)],
   corkworks: [{ x: [4.5, MAX], y: [5.9, MAX], z: [-5.5, -2.5], floor: true }, { x: [3.2, MAX], y: [6.15, MAX], z: [0, 4.8], floor: true }, over(3.2, CUT), right(0, CUT)],
-  hqwing: [over(7.4, { z: [0, MAX], cut: true }), over(7.4, CUT), before(0, CUT)],
-  hqarchive: [over(6.15, { x: [0, MAX], cut: true }), over(6.15, CUT), right(0, CUT)],
-  hqtower: [over(32.79, FLOOR), over(26.6, CUT), over(17, CUT), over(8, CUT)],
+  hqwing: [over(8.1, { z: [0, MAX], cut: true }), over(8.1, CUT), before(0, CUT)],
+  hqarchive: [over(9.2, { x: [0, MAX], cut: true }), over(9.2, CUT), right(0, CUT)],
+  hqtower: [over(53.24, FLOOR), over(33.2, CUT), over(18.8, CUT), over(10.5, CUT)],
   // Trees
   tree:[over(2, CUT)],
   poplar: [over(1.35, CUT)],
