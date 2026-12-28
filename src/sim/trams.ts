@@ -185,6 +185,8 @@ export class Tram {
 }
 
 const NONE: readonly Box[] = [];
+/** Seconds before a tram comes past in which nobody pulls out in front of it. */
+const WARNING = 4;
 
 export class Trams {
   readonly list: Tram[] = [];
@@ -251,6 +253,15 @@ export class Trams {
       if (left > -0.5) gap = Math.min(gap, Math.max(0, left));
     }
     return gap;
+  }
+
+  /** Is a tram driving past this piece of a road, or will it be in a moment? Metres in its direction. One that stands lets others go. */
+  passes(line: Line, dir: number, from: number, to: number): boolean {
+    return this.list.some((t) => t.active && t.v > 0.3 && t.path.some((p) => {
+      if (p.node || p.line !== line || p.dir !== dir) return false;
+      const by = p.lead - p.from;
+      return t.tail + by < to && t.at + by + 2 + t.v * WARNING > from;
+    }));
   }
 
   /** Is a tram on its way to this place, and not far away? */

@@ -445,6 +445,7 @@ export class Traffic {
     for (const c of this.cars) if (c.active && c.rushing) this.sirens.push(c);
     this.visits.people = this.people;
     this.visits.guests = this.guests;
+    this.visits.trams = this.trams;
     this.visits.update(env, this.target);
     for (const c of this.cars) {
       if (!c.active) continue;

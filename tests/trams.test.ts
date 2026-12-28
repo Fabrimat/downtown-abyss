@@ -12,6 +12,7 @@ import { along, away } from '../src/sim/plan/shape';
 import { bends, easing, railed, terminus, trackAt, tramStops } from '../src/sim/plan/tracks';
 import { WORLD } from '../src/save';
 import { signalPhase } from '../src/sim/signals';
+import { chassis } from '../src/sim/steering';
 import type { Tram } from '../src/sim/trams';
 import { State, type Obj } from '../src/sim/world';
 import { clear, massFor } from './places';
@@ -483,4 +484,31 @@ test('a tram stops in front of the hole', { timeout: 120_000 }, () => {
   expect(t.v).toBe(0);
   expect(left).toBeGreaterThan(0);
   expect(left).toBeLessThan(5);
+});
+
+test('nobody pulls out of a yard in front of a tram', { timeout: 120_000 }, () => {
+  let place: Place | null = null;
+  for (const seed of [1, 2, 3, 11]) place ??= closest(seed, (l, g) => g.world.cutter.drives(l).some((d) => g.world.cutter.yard(d)));
+  expect(place, 'a yard on a road with tracks').not.toBeNull();
+  const { g, line } = quiet(place!);
+  const { cutter } = g.world;
+  const out = cutter.drives(line).find((d) => cutter.yard(d))!;
+  const visits = g.traffic.visits as unknown as { trams: unknown; gap(v: unknown): boolean };
+  visits.trams = g.trams;
+  const car = { wide: 1.9, len: 4.4, body: chassis(4.4), box: { x: 0, z: 0 } };
+  const free = (): boolean => visits.gap({ out, car, waits: 0 });
+  const at = out.side > 0 ? out.s : line.length - out.s;
+  expect(free()).toBe(true);
+  const asks = (front: number, v: number, dir: 1 | -1 = out.side): boolean => {
+    send(g);
+    const t = g.trams.launch(line, dir, 1)!;
+    t.at += front - 1;
+    t.v = v;
+    return free();
+  };
+  expect(asks(at - 12, 8), 'one that comes').toBe(false);
+  expect(asks(at + 3, 8), 'one that drives past').toBe(false);
+  expect(asks(at - 60, 8), 'one that is far away').toBe(true);
+  expect(asks(at - 12, 0), 'one that stands at its stop').toBe(true);
+  expect(asks(line.length - at - 12, 8, out.side > 0 ? -1 : 1), 'one on the other track').toBe(true);
 });
