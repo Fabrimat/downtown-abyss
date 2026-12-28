@@ -273,6 +273,13 @@ export class Car {
   /** Turns in at a yard, stands there, or comes out of it. And the road on which it has last looked for one. */
   visit: Visit | null = null;
   scouted: Line | null = null;
+  /** Has only just come: whoever sends out deliveries has not looked at it yet. */
+  fresh = false;
+  /** Where on this road it stops at the kerb, and how far beside its lane that is. See deliveries.ts. */
+  stop = Infinity;
+  berth = 0;
+  /** It stands there without its driver, who comes back. Nobody else can have its place in the list. */
+  kept = false;
 
   /** In a yard and not on any road. */
   get inside(): boolean {
@@ -371,6 +378,8 @@ export class Traffic {
   crashes = 0;
   /** What else moves on the ground in this step. Whoever moves it writes it down here. */
   readonly guests: Guest[] = [];
+  /** Those who stand at the kerb while their driver is at a door: where, and metres from the middle of the road to their side. */
+  readonly parked: { line: Line; dir: number; s: number; len: number; edge: number }[] = [];
   /** Everything on the asphalt that is no car: wrecks and crates first, then the guests. */
   private readonly things: Thing[] = [];
   private littered = 0;
@@ -493,7 +502,7 @@ export class Traffic {
 
   spawn(env: TrafficEnv, from: number, hunter = false, scale = 1, call: CallUp | null = null): Car | null {
     const { rng, world } = this;
-    const c = this.cars.find((k) => !k.active);
+    const c = this.cars.find((k) => !k.active && !k.kept);
     if (!c) return null;
     const a = rng.range(0, 6.283);
     const d = env.range * rng.range(from, 1.02);
@@ -553,6 +562,8 @@ export class Traffic {
     c.top = topOf(key) * rng.range(0.9, 1.1);
     c.duty = call?.duty ?? null;
     c.visit = c.scouted = null;
+    c.fresh = true;
+    c.stop = Infinity;
     c.aside = false;
     c.side = c.gave = c.deaf = c.dodge = c.retreat = 0;
     c.next = null;
@@ -962,7 +973,7 @@ export class Traffic {
   clearAway(b: Box, yaw: number, side: number): boolean {
     for (let k = 0; k < this.littered; k++) {
       const t = this.things[k]!;
-      if (t.box !== b || !saddled(t.obj.arch.key) || t.obj.state !== State.Still) continue;
+      if (t.box !== b || !saddled(t.obj.arch.key) || t.obj.state !== State.Still || t.obj.idle) continue;
       this.shove(t.obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
       return true;
     }
@@ -973,7 +984,7 @@ export class Traffic {
   lies(b: Box): boolean {
     for (let k = 0; k < this.littered; k++) {
       const t = this.things[k]!;
-      if (t.box === b) return saddled(t.obj.arch.key) && t.obj.state === State.Still;
+      if (t.box === b) return saddled(t.obj.arch.key) && t.obj.state === State.Still && !t.obj.idle;
     }
     return false;
   }
@@ -1174,6 +1185,11 @@ export class Traffic {
     if (c.visit) cap = Math.min(cap, this.visits.approach(c, c.visit, dt));
     if (c.turn < 0 && !duty && !c.hunter) gap = Math.min(gap, this.visits.lets(c, front));
     if (o.arch === ARCH.bus) cap = Math.min(cap, this.serve(c, dt, env));
+    if (c.stop < Infinity && c.turn < 0) {
+      const left = c.stop - c.s;
+      cap = left > 0.12 ? Math.min(cap, Math.max(0.5, Math.sqrt(2 * 2.6 * left))) : 0;
+      if (left < 14 && !c.aside) c.side = c.berth;
+    }
     if (duty) {
       // Whoever has to stand at the kerb rolls there first.
       const berth = c.turn < 0 && c.pull < berthing(c) - 0.15 && front < stopAt - 1;
@@ -1531,7 +1547,8 @@ export class Traffic {
   /** Waits in front of something that lies in the way, and pushes it aside in the end. The car drives towards (fx, fz). Is there anything? */
   private nudge(c: Car, dt: number, fx: number, fz: number, gap: number): boolean {
     const what = this.what?.obj;
-    if (!what || what.state !== State.Still || gap > 1.5) {
+    // Somebody comes back for what is only parked there.
+    if (!what || what.state !== State.Still || what.idle || gap > 1.5) {
       // A siren backs up in front of it and comes again, and that is still the same thing.
       c.blocked = Math.max(0, c.blocked - (c.rushing ? dt / 4 : dt));
       return false;
@@ -1964,7 +1981,17 @@ export class Traffic {
       }
     } else c.gave = 0;
     c.aside = near;
-    c.side = near ? berthing(c) : keep(c, c.line, c.lane);
+    c.side = near ? berthing(c) : Math.min(keep(c, c.line, c.lane), this.beside(c));
+  }
+
+  /** Metres that it keeps to the left, or to the right, to get past those who stand at the kerb for a moment. */
+  private beside(c: Car): number {
+    let most = Infinity;
+    for (const p of this.parked) {
+      if (p.line !== c.line || p.dir !== c.dir || c.s > p.s + (p.len + c.len) / 2 + 1 || c.s < p.s - (p.len + c.len) / 2 - 13) continue;
+      most = Math.min(most, p.edge - BY - c.wide / 2 - laneAt(c.line, c.lane));
+    }
+    return most;
   }
 
   private hears(c: Car): boolean {
@@ -2300,7 +2327,7 @@ function sinks(b: Box, env: TrafficEnv): boolean {
 }
 
 /** Where the closest place on a line is: metres from its start, and metres that this is to the right of it. */
-function locate(line: Line, x: number, z: number): [s: number, off: number] {
+export function locate(line: Line, x: number, z: number): [s: number, off: number] {
   const p = line.pts;
   let best = Infinity;
   let at = 0;

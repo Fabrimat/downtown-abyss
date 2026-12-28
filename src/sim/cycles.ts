@@ -124,6 +124,11 @@ export class Cycle implements Guest {
   /** The one in front in a group, and the road that this one came from. */
   leader: Cycle | null = null;
   before: Line | null = null;
+  /** The same as for cars: just come, where it stops and how far from the middle of the road, and standing there without its rider. */
+  fresh = false;
+  stop = Infinity;
+  berth = 0;
+  kept = false;
 
   get ahead(): Node {
     return this.dir > 0 ? this.line.b : this.line.a;
@@ -245,7 +250,7 @@ export class Cycles {
   /** One of them at a place, if there is room and nobody sees it happen. */
   private enter(kind: Ride, line: Line, dir: number, s: number, off: number, top: number, from: number, env: TrafficEnv): Cycle | null {
     const { rng, world } = this;
-    const c = this.list.find((k) => !k.active);
+    const c = this.list.find((k) => !k.active && !k.kept);
     if (!c) return null;
     const [x, z, dx, dz] = ride(line, dir, s, off);
     if (Math.hypot(x - env.x, z - env.z) > env.range * 1.12 + 6 || (from > 0.5 && !world.hidden(x, z, 2, 2))) return null;
@@ -254,9 +259,9 @@ export class Cycles {
     Object.assign(b, { x, z, fx: dx, fz: dz, hw: arch.w / 2 + 0.2, hd: arch.d / 2 + 0.5 });
     if (this.traffic.covered(b) > 0) return null;
     for (const o of this.list) if (o.active && depth(b, o.box) > 0) return null;
-    Object.assign(c, { active: true, line, dir, s, off, top, v: top * 0.8, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, clumsy: rng.chance(0.4), leader: null, before: null });
+    Object.assign(c, { active: true, line, dir, s, off, top, v: top * 0.8, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, clumsy: rng.chance(0.4), leader: null, before: null, fresh: true, stop: Infinity });
     c.yaw = Math.atan2(dx, dz);
-    c.obj = world.spawn(arch, x, z, c.yaw, 1, 1, 1, rng.pick(kind.tints), State.Driven);
+    c.obj = world.spawn(arch, x, z, c.yaw, 1, 1, 1, rng.pick(kind.tints) & ~7, State.Driven);
     this.place(c);
     this.traffic.saddles.mount(c.obj, 1);
     return c;
@@ -505,7 +510,8 @@ export class Cycles {
     // To the usual place on this road, or around something.
     c.dodging = Math.max(0, c.dodging - dt);
     if (c.dodging <= 0) c.dodge = 0;
-    const want = Cycles.side(c.line) - c.dodge;
+    const stops = c.stop < Infinity && c.turn < 0;
+    const want = stops && c.stop - c.s < 9 ? c.berth : Cycles.side(c.line) - c.dodge;
     if (c.turn < 0 && !c.over && c.off !== want) {
       const by = (0.35 + c.v * 0.16) * dt;
       const was = c.off;
@@ -561,6 +567,10 @@ export class Cycles {
       jam = same && q.stuck > 0;
       // In the middle of a junction nobody waits for ever, or everybody else would.
       waits = !jam && c.turn < 0;
+    }
+    if (stops && c.stop - c.s < gap) {
+      gap = Math.max(0, c.stop - c.s);
+      waits = true;
     }
     const block = this.look(c);
     if (block < gap) {

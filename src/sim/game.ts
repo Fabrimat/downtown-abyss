@@ -44,6 +44,7 @@ import {
 import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
 import { Cycles } from './cycles';
+import { Deliveries } from './deliveries';
 import { Traffic } from './traffic';
 import { Field, type FieldEvent } from './field';
 import { Services, type Fire, type Service } from './services';
@@ -242,6 +243,7 @@ export class Game {
   readonly cycles: Cycles;
   readonly trains: Trains;
   readonly people: People;
+  readonly deliveries: Deliveries;
   readonly animals: Animals;
   readonly boats: Boats;
   readonly birds: Birds;
@@ -386,6 +388,7 @@ export class Game {
       if (!o.chunk) this.world.abandon(o);
       this.world.stage.moved(o);
     };
+    this.deliveries = new Deliveries(this.world, this.traffic, this.cycles, this.people);
     this.traffic.people = this.trains.people = this.traffic.saddles.people = this.people;
     this.trains.traffic = this.traffic;
     this.traffic.shove = this.trains.shove = shove;
@@ -775,6 +778,7 @@ export class Game {
     this.cycles.update(dt, env);
     this.meet();
     this.traffic.update(dt, env);
+    this.deliveries.update(dt, env);
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
     this.animals.update(dt, this.hole, this.range, !this.organs.hushed);

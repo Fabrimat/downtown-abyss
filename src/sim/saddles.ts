@@ -76,6 +76,18 @@ export class Saddles {
     }
   }
 
+  /** The same person gets on again, to drive it. */
+  seat(p: Obj, o: Obj): void {
+    const seat = SEATS[o.arch.key]?.[0];
+    if (!seat) return;
+    p.act = seat.act;
+    p.carrier = o;
+    p.offset = seat.at;
+    p.lean = 0;
+    this.riders.push(p);
+    this.put(p);
+  }
+
   /** The vehicle has moved. */
   carry(o: Obj): void {
     for (const p of this.riders) if (p.carrier === o) this.put(p);
@@ -131,6 +143,6 @@ export class Saddles {
   }
 }
 
-function yawOf(o: Obj): number {
+export function yawOf(o: Obj): number {
   return Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy));
 }

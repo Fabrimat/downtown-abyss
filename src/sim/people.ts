@@ -109,6 +109,8 @@ export class Walker {
   dazed = 0;
   /** Who is being helped up, and who that was when it began. */
   friend: Walker | null = null;
+  /** On an errand they only go where they are sent, and stand there until they hear more. See deliveries.ts. */
+  sent = false;
   /** The car that they stand beside until they get in again. */
   car: Obj | null = null;
   met = 0;
@@ -511,6 +513,45 @@ export class People {
     this.world.destroy(o);
   }
 
+  /** Sends somebody who is in the picture already on an errand. They stand where they are until `send` says where to go. */
+  detail(o: Obj): Walker {
+    let w = this.slot();
+    if (!w) this.list.push((w = new Walker()));
+    o.state = State.Driven;
+    this.start(w, o);
+    w.speed = 1.7;
+    w.sent = true;
+    w.mode = 'busy';
+    w.timer = Infinity;
+    return w;
+  }
+
+  /** On to the next place of an errand. */
+  send(w: Walker, x: number, z: number): void {
+    w.mode = 'walk';
+    w.timer = 0;
+    w.obj.act = Act.Free;
+    w.via.length = 0;
+    w.tx = x;
+    w.tz = z;
+    w.vain = w.bend = w.lost = 0;
+  }
+
+  /** The errand is over, and they walk on like anybody else. */
+  dismiss(w: Walker): void {
+    w.sent = false;
+    w.obj.act = Act.Free;
+    w.mode = 'walk';
+    w.timer = 0;
+    this.goHome(w);
+  }
+
+  /** Puts what they hold down in front of them. */
+  put(w: Walker): void {
+    this.fling(w, 0.4);
+    w.obj.held = 0;
+  }
+
   /** Off the end of a platform and to the street that crosses the rails there, on the same side of them. */
   private leave(w: Walker, h: Halt): void {
     const { rng, world } = this;
@@ -686,6 +727,8 @@ export class People {
 
   /** Runs from now on, for at least some seconds. Food falls, and one in four lets go of anything else: more would feed the hole. */
   private scare(w: Walker, time = 0): void {
+    const { sent } = w;
+    w.sent = false;
     // Nobody is afraid of this hole. Their bus is gone, so they walk.
     if (this.r < 0) return this.walkOn(w);
     w.mode = 'flee';
@@ -694,7 +737,7 @@ export class People {
     w.friend = null;
     w.obj.act = Act.Flee;
     this.screams++;
-    if (isFood(w.obj.held) || hash01(w.obj.look, 31) < 0.25) this.fling(w, 1.5);
+    if (sent || isFood(w.obj.held) || hash01(w.obj.look, 31) < 0.25) this.fling(w, 1.5);
   }
 
   /** What somebody holds falls to the ground, a little further on. It stays there and can be eaten. */
@@ -750,6 +793,7 @@ export class People {
   knock(w: Walker, dx: number, dz: number, v: number): void {
     const o = w.obj;
     this.unqueue(w);
+    w.sent = false;
     this.fling(w, 2.5);
     w.mode = 'fly';
     o.act = Act.Fly;
@@ -818,6 +862,7 @@ export class People {
     w.halt = null;
     w.deck = null;
     w.under = null;
+    w.sent = false;
     w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.alit = 0;
     w.goalX = w.goalZ = NaN;
     w.seat = null;
@@ -865,7 +910,7 @@ export class People {
   /** Something happened there. Those who are close stop and look. */
   gape(x: number, z: number): void {
     for (const w of this.list) {
-      if (!w.active || w.exposed || w.mode !== 'walk' || w.base > 0) continue;
+      if (!w.active || w.exposed || w.sent || w.mode !== 'walk' || w.base > 0) continue;
       const d = Math.hypot(w.obj.x - x, w.obj.z - z);
       if (d > 20 || d < 2 || !this.rng.chance(0.7)) continue;
       w.mode = 'stare';
@@ -984,7 +1029,7 @@ export class People {
     if (o.job === JOB.cleaner && o.held > 0) return stop(Act.Sweep, whim.range(9, 18), wall + whim.range(-0.6, 0.6));
     if (o.held === HOLD.parcel) return stop(Act.Use, 3, wall);
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.sent || q.exposed || q.halt || q.over || q.dash || q.base > 0 || q.obj.act !== Act.Free || q.obj.job === JOB.sport) continue;
       const dx = q.obj.x - o.x;
       const dz = q.obj.z - o.z;
       const near = Math.hypot(dx, dz);
@@ -1299,7 +1344,8 @@ export class People {
       w.thin -= dt;
       if (w.vain > SQUEEZE && w.bend !== 0) w.thin = THIN;
       // Whoever has found out that there is no way does not try for long any more.
-      return w.vain > (w.tries < TRIES ? VAIN : SQUEEZE) && this.resign(w);
+      // Whoever is on an errand is told when it has been enough.
+      return !w.sent && w.vain > (w.tries < TRIES ? VAIN : SQUEEZE) && this.resign(w);
     }
     // Another aim, or closer to this one. A new aim does not count as long as they are still around here.
     w.goalX = x;
@@ -1441,7 +1487,7 @@ export class People {
   private beg(w: Walker): void {
     if (!this.whim.chance(0.55)) return;
     for (const q of this.list) {
-      if (q === w || !q.active || q.mode !== 'walk' || q.exposed || q.halt || q.over || q.dash || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
+      if (q === w || !q.active || q.mode !== 'walk' || q.sent || q.exposed || q.halt || q.over || q.dash || q.base > 0 || !helps(q.obj) || q.obj.act !== Act.Free) continue;
       const d = Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z);
       if (d > 11 || !this.safe(q.obj.x, q.obj.z, w.obj.x, w.obj.z) || !this.open(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d) || !this.ashoreTo(q.obj.x, q.obj.z, w.obj.x, w.obj.z, d)) continue;
       q.mode = 'help';
@@ -1632,7 +1678,7 @@ export class People {
       w.timer -= dt;
       this.look(w, dt);
       if (w.mode === 'gawk' && o.act === Act.Back) this.retreat(w, dt, dx / d, dz / d);
-      if (w.timer > 0 && (w.mode !== 'busy' || d > fear + 5)) return;
+      if (w.timer > 0 && (w.mode !== 'busy' || w.sent || d > fear + 5)) return;
       // The parcel stays at the door.
       if (w.mode === 'busy' && o.held === HOLD.parcel) this.fling(w, 0.4);
       w.mode = 'walk';
@@ -1640,8 +1686,8 @@ export class People {
     }
     if (w.mode === 'help') return this.assist(w, dt);
     // The hall is gone, and with it the way out. They walk on.
-    if (w.under && (w.under.chunk === null || (w.under.arch !== ARCH.stairs && w.under.arch !== ARCH.terminus))) this.goHome(w);
-    if (w.mode === 'walk' && !w.exposed && !w.halt && !w.over && !w.dash && w.base === 0) {
+    if (w.under && !w.sent && (w.under.chunk === null || (w.under.arch !== ARCH.stairs && w.under.arch !== ARCH.terminus))) this.goHome(w);
+    if (w.mode === 'walk' && !w.sent && !w.exposed && !w.halt && !w.over && !w.dash && w.base === 0) {
       if (d < fear + 6 + env.r * 0.5 && env.time > w.shy) this.gawk(w, env.time, dx, dz);
       else if ((w.mind -= dt) < 0) this.idea(w, d, fear);
       if ((w.mode as Mode) !== 'walk') return;
@@ -1747,6 +1793,13 @@ export class People {
           return;
         }
         if (w.mode === 'board') return this.enter(w);
+        if (w.sent) {
+          w.mode = 'busy';
+          w.timer = Infinity;
+          w.v = 0;
+          w.face = w.yaw;
+          return;
+        }
         if (w.under) {
           this.release(w);
           this.world.destroy(o);

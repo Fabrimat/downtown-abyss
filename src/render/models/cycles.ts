@@ -66,6 +66,10 @@ export const CYCLES: Record<Key, (g: Geo) => void> = {
     for (const s of [-1, 1]) g.box(s * 0.27, 0.955, 0.24, 0.05, 0.05, 0.14, LEATHER);
     g.box(0, 0.7, -0.56, 0.16, 0.03, 0.4, STEEL).box(0, 0.69, 0.56, 0.08, 0.03, 0.34, WHITE, T);
     lamps(g, 0.8, 0.46, 0.6, -0.79);
+    // Somebody's dinner on the rack, in a box with a bright lid.
+    g.kit(1).box(0, 0.74, -0.68, 0.56, 0.46, 0.5, CREAM).box(0, 1.2, -0.68, 0.6, 0.08, 0.54, WHITE, T).box(0, 0.86, -0.935, 0.34, 0.22, 0.02, WHITE, T);
+    for (const s of [-1, 1]) g.box(s * 0.285, 0.86, -0.68, 0.02, 0.22, 0.3, WHITE, T);
+    g.kit(0);
   },
   // A basket in front, a small seat behind.
   familybike: (g) => {
