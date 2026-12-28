@@ -93,6 +93,11 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   coach: long(0.2, 2.6),
   schoolbus: long(-0.5, 2.26),
   minibus: long(-0.35, 2.02),
+  // Trams. The modern one is three of them already, one behind the other.
+  oldtram: long(0, 2.62),
+  tramcab: long(-0.5, 2.55),
+  tramcar: long(0, 2.55),
+  worktram: [before(1.2, CUT), over(2.45, { z: [-1.5, 0.5] }), { y: [0.8, MAX], z: [-MAX, -1.6] }],
   // Trains
   loco: HALVES,
   carriage: HALVES,
