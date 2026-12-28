@@ -1,6 +1,7 @@
 /** Local save data. Anything unreadable falls back to sensible defaults, field by field. */
 import { USUAL_KEYS, parseKeys, type Keys } from './keys';
 import { LANGS, type Lang } from './lang/early';
+import { EXTRAS, LIMITS } from './render/extras';
 import { CATEGORIES, type Category } from './sim/archetypes';
 import { ZOOM } from './sim/lens';
 import { LOOKS } from './looks';
@@ -62,6 +63,12 @@ export interface Settings {
   fullscreen: boolean;
   /** The better light and materials, see lustre.ts. Only for High and Ultra chosen by hand. */
   rich: boolean;
+  /** Single effects of it, and the most pictures per second in any light, see extras.ts. */
+  corners: boolean;
+  glow: boolean;
+  mirror: boolean;
+  rain: boolean;
+  pictures: (typeof LIMITS)[number];
   /** Shows how long pictures take. */
   meter: boolean;
   quality: 'auto' | 'low' | 'medium' | 'high' | 'ultra';
@@ -161,7 +168,7 @@ const perMode = (results: (id: ModeId) => Results): Record<ModeId, Results> => O
 export function defaultSave(): Save {
   return {
     version: SAVE_VERSION,
-    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
+    settings: { sound: 0.8, music: 0.5, ambience: 0.6, haptics: true, shake: true, motion: 'auto', theme: 'auto', contrast: 'auto', keys: { ...USUAL_KEYS }, stays: false, reach: 1, leftHand: false, speed: 1, mono: false, signs: false, marks: true, charms: false, rich: false, ...EXTRAS, meter: false, fullscreen: false, quality: 'auto', text: 1, distance: ZOOM.usual, mode: MODE_IDS[0], cards: true, season: 'next', city: '', cities: [], lang: '' },
     modes: perMode(() => ({ records: [], totals: noTotals() })),
     divided: true,
     totals: noTotals(),
@@ -312,6 +319,11 @@ export function parseSave(raw: string | null): Save {
     charms: bool(s['charms'], d.settings.charms),
     fullscreen: bool(s['fullscreen'], d.settings.fullscreen),
     rich: bool(s['rich'], d.settings.rich),
+    corners: bool(s['corners'], d.settings.corners),
+    glow: bool(s['glow'], d.settings.glow),
+    mirror: bool(s['mirror'], d.settings.mirror),
+    rain: bool(s['rain'], d.settings.rain),
+    pictures: LIMITS.find((n) => n === s['pictures']) ?? d.settings.pictures,
     meter: bool(s['meter'], d.settings.meter),
     quality: oneOf(s['quality'], ['auto', 'low', 'medium', 'high', 'ultra'], 'auto'),
     // Larger text used to be a switch.

@@ -326,7 +326,8 @@ describe('permits', () => {
   });
 
   test('all kinds of area exist close enough to be visited', { timeout: 60_000 }, () => {
-    const missing = new Set<string>(VISITS);
+    // Christmas is only there for some weeks, and no permit needs it.
+    const missing = new Set<string>(VISITS.filter((a) => a !== 'yule'));
     for (const seed of [7, 11]) {
       const { cutter } = new World(seed);
       for (let r = 0; r < 60 && missing.size > 0; r++) {

@@ -43,7 +43,7 @@ interface Found {
 const found = new Map<Area, Found[]>();
 let faces = 0;
 for (const seed of SEEDS) {
-  const plan = new Plan(seed);
+  const plan = new Plan(seed, true);
   const cutter = new Cutter(plan, new Land(plan));
   for (let i = -SPAN; i <= SPAN; i++) {
     for (let j = -SPAN; j <= SPAN; j++) {

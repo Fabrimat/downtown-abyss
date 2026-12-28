@@ -12,7 +12,7 @@ import { Crews, type Patch } from './crews';
 import { CH } from './terrain';
 import type { Area } from './plan/face';
 import type { Node } from './plan/net';
-import type { Plan } from './plan/plan';
+import { Plan } from './plan/plan';
 import { corner } from './plan/streets';
 import { Larder } from './larder';
 import type { Lens } from './lens';
@@ -179,6 +179,8 @@ export interface GameOptions {
   shuffle?: number;
   /** Season at the start. Long runs pass on to the next one. */
   season?: Season;
+  /** Is it Christmas, see calendar.ts? It stays like that for the whole run. */
+  christmas?: boolean;
   /** A run that was put away. It decides about everything above, apart from the density. */
   from?: Frozen;
 }
@@ -334,7 +336,7 @@ export class Game {
 
   constructor(given: GameOptions) {
     const { from } = given;
-    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, x: from.x, z: from.z, mass: from.mass } : given;
+    const opts = from ? { ...given, seed: from.seed, mode: from.mode, cards: from.cards, christmas: from.christmas, x: from.x, z: from.z, mass: from.mass } : given;
     this.seed = opts.seed;
     this.mode = opts.mode ?? 'hungry';
     this.rules = RULES[this.mode];
@@ -344,7 +346,9 @@ export class Game {
     this.rng = new Rng(hash(opts.seed, 99));
     this.dealer = new Rng(hash(opts.seed, 95, opts.shuffle ?? 0));
     const rng = this.rng;
-    this.world = new World(opts.seed, opts.stage, opts.plan);
+    // A plan that somebody began with on another day is of no use.
+    const christmas = opts.christmas ?? opts.plan?.christmas ?? false;
+    this.world = new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
     this.plan = this.world.plan;
     this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
     this.season = opts.season ?? 'summer';
@@ -436,6 +440,7 @@ export class Game {
       mode: this.mode,
       cards: this.cards,
       year: this.startYear,
+      christmas: this.plan.christmas,
       dice: [this.dealer.state, organs.rng.state],
       waits: [this.gulpWait, ...organs.waits],
       time: this.time,

@@ -1,0 +1,136 @@
+/** Christmas comes on 10 December and goes after 6 January, and nothing else in the city notices. */
+import { describe, expect, test } from 'vitest';
+import { WORLD } from '../src/save';
+import { PERMITS, VISITS } from '../src/permits';
+import { CHRISTMAS_ONLY, christmasOn, monthAndDay } from '../src/sim/calendar';
+import type { ArchKey } from '../src/sim/archetypes';
+import { parseFrozen, type Frozen } from '../src/sim/frozen';
+import { Game } from '../src/sim/game';
+import { Cutter } from '../src/sim/plan/chunk';
+import type { Item } from '../src/sim/plan/fill';
+import { SNOWED, paved } from '../src/sim/plan/ground';
+import { Land } from '../src/sim/plan/land';
+import type { Block } from '../src/sim/plan/net';
+import { Plan } from '../src/sim/plan/plan';
+import { away, centroid, inside } from '../src/sim/plan/shape';
+import { dress } from '../src/sim/seasonal';
+import { CH } from '../src/sim/terrain';
+
+const ONLY: ReadonlySet<ArchKey> = new Set(CHRISTMAS_ONLY);
+const SEED = 1;
+
+const city = (christmas: boolean): { plan: Plan; cutter: Cutter } => {
+  const plan = new Plan(SEED, christmas);
+  return { plan, cutter: new Cutter(plan, new Land(plan)) };
+};
+const on = city(true);
+const off = city(false);
+
+/** The blocks of the villages that keep Christmas around one of them. */
+const fair: Block[] = [];
+for (let i = -1; i <= 3; i++) for (let j = 3; j <= 7; j++) for (const b of off.plan.face(i, j).net.blocks) if (b.festive) fair.push(b);
+/** Chunks in and around it. */
+const chunks: [number, number][] = [];
+{
+  const { x, z } = off.plan.macro.site(1, 5);
+  for (let a = -7; a <= 7; a++) for (let b = -7; b <= 7; b++) chunks.push([Math.floor(x / CH) + a, Math.floor(z / CH) + b]);
+}
+
+describe('the date', () => {
+  test('the first and the last day belong to it', () => {
+    const days: [number, number, boolean][] = [[12, 9, false], [12, 10, true], [12, 24, true], [12, 31, true], [1, 1, true], [1, 6, true], [1, 7, false], [1, 10, false], [2, 1, false], [6, 24, false], [11, 30, false]];
+    for (const [month, day, there] of days) expect(christmasOn(month, day), `${day}.${month}.`).toBe(there);
+  });
+
+  test('can be asked for by hand', () => {
+    expect(monthAndDay('12-24')).toEqual([12, 24]);
+    expect(monthAndDay('2027-01-06')).toEqual([1, 6]);
+    for (const wrong of ['', '24', '13-01', '12-32', '0-5', 'christmas']) expect(monthAndDay(wrong), wrong).toBeNull();
+  });
+});
+
+describe('the village', () => {
+  const name = (it: Item): string => `${it.arch.key} ${it.x.toFixed(2)} ${it.z.toFixed(2)} ${it.yaw.toFixed(2)} ${it.tint}`;
+  /** Metres to the village: 0 inside, and the pavement in front of its houses belongs to it. */
+  const near = (it: Item): boolean => fair.some((b) => inside(b.pts, it.x, it.z) || away([...b.pts, b.pts[0]!, b.pts[1]!], it.x, it.z) < 1.5);
+
+  test('is there, and in the rest of the year it is one like all the others', () => {
+    expect(fair.length).toBeGreaterThan(10);
+    for (const b of fair) {
+      expect(on.plan.areaOf(on.plan.at(...centroid(b.pts)).net.blocks.find((q) => q.id === b.id) ?? null)).toBe('yule');
+      expect(off.plan.areaOf(b)).toBe('village');
+    }
+  });
+
+  test('has a square in the same places, and nothing of Christmas is left', () => {
+    let trees = 0;
+    let fountains = 0;
+    for (const [cx, cz] of chunks) {
+      const a = on.cutter.cut(cx, cz);
+      const b = off.cutter.cut(cx, cz);
+      for (const it of a.items) if (it.arch.key === 'yuletree') trees++;
+      for (const it of b.items) if (it.arch.key === 'fountain' && near(it)) fountains++;
+      expect(b.items.filter((it) => ONLY.has(it.arch.key)).map(name)).toEqual([]);
+      for (let q = 0; q < b.polys.length; q += 5 + b.polys[q]! * 2) expect(b.polys[q + 2]).toBeLessThan(SNOWED);
+      for (const date of ['spring', 'summer', 'autumn', 'winter'] as const) expect(dress(b, off.cutter, date).filter((it) => ONLY.has(it.arch.key))).toEqual([]);
+    }
+    expect(trees).toBeGreaterThan(0);
+    expect(fountains).toBe(trees);
+  });
+
+  test('changes nothing around it', () => {
+    let same = 0;
+    for (const [cx, cz] of chunks) {
+      const a = on.cutter.cut(cx, cz).items.filter((it) => !near(it)).map(name);
+      const b = off.cutter.cut(cx, cz).items.filter((it) => !near(it)).map(name);
+      expect(b).toEqual(a);
+      same += a.length;
+    }
+    expect(same).toBeGreaterThan(500);
+  });
+
+  test('has the same roads, stops and buses', () => {
+    for (const [i, j] of [[1, 5], [1, 4], [0, 4], [0, 5]] as const) {
+      const [f, g] = [on.plan.face(i, j), off.plan.face(i, j)];
+      expect(g.net.lines.map((l) => [l.id, ...l.pts])).toEqual(f.net.lines.map((l) => [l.id, ...l.pts]));
+      f.net.lines.forEach((l, k) => {
+        if (paved(l)) expect(off.cutter.halts(g.net.lines[k]!)).toEqual(on.cutter.halts(l));
+      });
+    }
+  });
+});
+
+describe('a run', () => {
+  const [x, z] = centroid(fair[0]!.pts);
+  const copy = (f: Frozen): Frozen => parseFrozen(JSON.parse(JSON.stringify(f)), WORLD)!;
+
+  test.each([true, false])('stays as it began, whatever the date is when it goes on: %s', (christmas) => {
+    const g = new Game({ seed: SEED, x, z, christmas });
+    expect(g.plan.christmas).toBe(christmas);
+    expect(g.district).toBe(christmas ? 'yule' : 'village');
+    const kept = copy(g.freeze(WORLD));
+    // Whoever goes on says what day it is now, and may have begun with the plan of a new run.
+    const back = new Game({ seed: 5, from: kept, christmas: !christmas, plan: new Plan(SEED, !christmas) });
+    expect(back.plan.christmas).toBe(christmas);
+    expect(back.district).toBe(g.district);
+    expect(back.freeze(WORLD)).toEqual(kept);
+  });
+
+  test('from before there were dates still has its Christmas', () => {
+    const { christmas, ...old } = new Game({ seed: SEED, x, z, christmas: true }).freeze(WORLD);
+    expect(christmas).toBe(true);
+    expect(parseFrozen(old, WORLD)!.christmas).toBe(true);
+    expect(parseFrozen({ ...old, christmas: 'yes' }, WORLD)).toBeNull();
+    // And one from an older world is not taken up at all.
+    expect(parseFrozen({ ...old, world: WORLD - 1 }, WORLD)).toBeNull();
+  });
+
+  test('without a word about it has none', () => {
+    expect(new Game({ seed: SEED }).plan.christmas).toBe(false);
+  });
+});
+
+test('nobody needs Christmas for a permit', () => {
+  const { steps } = PERMITS.find((p) => p.id === 'areas')!;
+  expect(steps.at(-1)).toBeLessThanOrEqual(VISITS.filter((a) => a !== 'yule').length);
+});

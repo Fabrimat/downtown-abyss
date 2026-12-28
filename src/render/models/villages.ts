@@ -1,4 +1,4 @@
-/** Three villages: the old walled town, the one below the mountains, and the one where it is always Christmas. */
+/** Three villages: the old walled town, the one below the mountains, and the one that keeps Christmas. */
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 

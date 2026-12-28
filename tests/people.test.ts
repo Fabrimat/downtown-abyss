@@ -623,6 +623,7 @@ describe('people of the plan', () => {
   });
 
   test('friends go for a walk together, and nobody walks to and fro in one place for ever', { timeout: 240_000 }, () => {
+    let could = 0;
     let tried = 0;
     let friends = 0;
     const stuck: string[] = [];
@@ -633,8 +634,14 @@ describe('people of the plan', () => {
         game.lens.follow(game.hole, dt, 844 / 390);
         game.range = game.lens.range;
       };
-      const people = game.people as unknown as { pal(...a: unknown[]): void };
-      const { pal } = people;
+      const people = game.people as unknown as { pal(...a: unknown[]): void; whim: { chance(p: number): boolean } };
+      const { pal, whim } = people;
+      const chance = whim.chance.bind(whim);
+      whim.chance = (p) => {
+        // The only chance of this size: whoever asks for it could bring somebody.
+        if (p === 0.24) could++;
+        return chance(p);
+      };
       people.pal = (...a) => {
         const before = game.people.count;
         pal.apply(people, a);
@@ -662,8 +669,10 @@ describe('people of the plan', () => {
       }
     }
     expect(stuck).toEqual([]);
-    // About 48 are to be expected. It is left to chance who brings somebody.
-    expect(tried).toBeGreaterThanOrEqual(30);
+    // A fixed number of friends hung on luck, as every change of the plan throws the dice again: over many cities it is 24 percent of those who could.
+    expect(could).toBeGreaterThanOrEqual(120);
+    expect(tried / could).toBeGreaterThan(0.14);
+    expect(tried / could).toBeLessThan(0.35);
     // All but a few find room beside the other one.
     expect(friends / tried).toBeGreaterThan(0.85);
   });
