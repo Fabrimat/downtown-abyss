@@ -31,12 +31,12 @@ function bays(p: Plot, a0: number, a1: number, b: number, share: number): void {
 function trolleys(p: Plot, a: number, b: number, n: number): void {
   const { rng } = p.lot;
   for (let k = 0; k < n; k++) p.under('trolley', a + k * 0.85, b, 0, 1, rng.pick(BRANDS));
-  p.under('person', a - 1.1, b, -1, 0, rng.pick(CLOTHES), { act: Act.Free, held: 'groceries' });
+  p.under('person', a - 1.1, b - 0.9, 0, 1, rng.pick(CLOTHES), { act: Act.Free, held: 'groceries' });
 }
 
 function walkers(p: Plot, n: number, a0: number, a1: number, b: number): void {
   const { rng } = p.lot;
-  for (let k = 0; k < n; k++) p.under('person', rng.range(a0, a1), b + rng.range(-0.6, 0.6), rng.chance(0.5) ? 1 : -1, 0, rng.pick(CLOTHES), { act: Act.Use, held: rng.chance(0.6) ? 'groceries' : 'bag', day: k > 0 });
+  for (let k = 0; k < n; k++) p.under('person', rng.range(a0, a1), b + rng.range(-1.2, -0.6), rng.chance(0.5) ? 1 : -1, 0, rng.pick(CLOTHES), { act: Act.Use, held: rng.chance(0.6) ? 'groceries' : 'bag', day: k > 0 });
 }
 
 function petrol(l: Lot): boolean {

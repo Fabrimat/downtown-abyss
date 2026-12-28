@@ -17,6 +17,7 @@ import { Painter, paintBlock, paintPads,paintClimb, paintLine, paintNode, paintR
 import type { Land } from './land';
 import { COURT, forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
+import { letOut } from './penned';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
@@ -400,6 +401,7 @@ export class Cutter {
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
+    letOut(items, (x, z) => here({ x, z }) && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
