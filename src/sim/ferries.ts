@@ -78,6 +78,8 @@ export interface Standing {
 export interface FerryLog {
   berths: number[];
   ships: number[];
+  /** Seconds that the ferry of a route is behind its timetable. Those on time are left out. */
+  late?: [route: number, seconds: number][];
 }
 
 /** How long a way of so many metres takes, from standing to standing. */
@@ -120,8 +122,6 @@ class Ferry {
   private readonly way: number;
   private readonly sail: number;
   private readonly shift: number;
-  /** Seconds behind the timetable. */
-  private late = 0;
   /** Metres from where it lies at the first berth. */
   private s = 0;
   /** From 1, on its way, to 0, waiting. */
@@ -137,6 +137,8 @@ class Ferry {
   constructor(
     readonly route: Crossing,
     private readonly seed: number,
+    /** Seconds behind the timetable. */
+    public late: number,
   ) {
     const p = route.pts;
     for (let k = 2; k < p.length; k += 2) this.miles.push(this.miles[k / 2 - 1]! + Math.hypot(p[k]! - p[k - 2]!, p[k + 1]! - p[k - 1]!));
@@ -256,6 +258,8 @@ export class Ferries {
   private readonly ferries = new Map<number, Ferry>();
   private readonly berths = new Set<number>();
   private readonly ships = new Set<number>();
+  /** From a run that was put away: how late those were that nobody has asked for yet. */
+  private readonly behind = new Map<number, number>();
 
   constructor(private readonly seed: number) {}
 
@@ -263,7 +267,10 @@ export class Ferries {
   call(route: Crossing, time: number, dt: number, held = false, gap = Infinity): Readonly<Call> | null {
     if (this.ships.has(route.id)) return null;
     let f = this.ferries.get(route.id);
-    if (!f) this.ferries.set(route.id, (f = new Ferry(route, this.seed)));
+    if (!f) {
+      this.ferries.set(route.id, (f = new Ferry(route, this.seed, this.behind.get(route.id) ?? 0)));
+      this.behind.delete(route.id);
+    }
     const from = !this.berths.has(route.from);
     const to = !this.berths.has(route.to);
     if (from && to) f.follow(time, dt, held, gap);
@@ -293,6 +300,7 @@ export class Ferries {
   loseShip(route: number): void {
     this.ships.add(route);
     this.ferries.delete(route);
+    this.behind.delete(route);
   }
 
   /** How a route has to be drawn on the map. */
@@ -305,13 +313,18 @@ export class Ferries {
 
   save(): FerryLog {
     const up = (a: number, b: number): number => a - b;
-    return { berths: [...this.berths].sort(up), ships: [...this.ships].sort(up) };
+    const late: [number, number][] = [...this.behind];
+    for (const [id, f] of this.ferries) if (f.late !== 0) late.push([id, Math.round(f.late * 100) / 100]);
+    late.sort((a, b) => a[0] - b[0]);
+    return { berths: [...this.berths].sort(up), ships: [...this.ships].sort(up), ...(late.length > 0 ? { late } : {}) };
   }
 
   load(log: FerryLog): void {
     this.ferries.clear();
     this.berths.clear();
     this.ships.clear();
+    this.behind.clear();
+    for (const [id, seconds] of log.late ?? []) this.behind.set(id, seconds);
     for (const id of log.berths) this.berths.add(id);
     for (const id of log.ships) this.ships.add(id);
   }
