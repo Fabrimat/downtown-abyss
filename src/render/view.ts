@@ -773,7 +773,7 @@ export class View {
     else this.puff(x, 0.12, z, h.r * 0.07 + 0.05, 0xdff6ff, (Math.random() - 0.5) * 2, 1.6, (Math.random() - 0.5) * 2, 0.4, 6);
   }
 
-  /** Painted decoys, trapdoors about to open, the way a long throat reaches, and what an eye wants. */
+  /** Painted decoys, trapdoors about to open, the way a long throat reaches, and what the hole fancies. */
   private omens(game: Game): void {
     const { fx, wide } = this;
     const { organs, hole: h } = game;
@@ -1014,8 +1014,15 @@ export class View {
     // Eyes follow the direction of travel, blink, and widen on a gulp.
     this.gape = Math.max(0, this.gape - dt * 1.4);
     const speed = Math.hypot(h.vx, h.vz);
-    const lx = speed > 0.5 ? h.vx / (speed + 2) : Math.sin(this.clock * 0.6) * 0.5;
-    const lz = speed > 0.5 ? h.vz / (speed + 2) : Math.sin(this.clock * 0.43) * 0.4;
+    let lx = speed > 0.5 ? h.vx / (speed + 2) : Math.sin(this.clock * 0.6) * 0.5;
+    let lz = speed > 0.5 ? h.vz / (speed + 2) : Math.sin(this.clock * 0.43) * 0.4;
+    // Now and then a glance at what it fancies.
+    const { gaze } = game.organs;
+    if (gaze && this.clock % 5 < 1.3) {
+      const d = Math.hypot(gaze.x - h.x, gaze.z - h.z) || 1;
+      lx = (gaze.x - h.x) / d;
+      lz = (gaze.z - h.z) / d;
+    }
     this.lookX += (lx - this.lookX) * damp(7, dt);
     this.lookZ += (lz - this.lookZ) * damp(7, dt);
     const e = this.eyes;

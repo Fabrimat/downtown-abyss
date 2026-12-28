@@ -429,6 +429,92 @@ button {
   background: var(--yellow);
 }
 
+/*
+  What the hole fancies: a dark tag with the factor over the thing, its point down. At the edge an
+  arrow goes round it instead. Dark, and wider than high, so nobody takes it for a warning.
+*/
+.craving {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.craving.on {
+  opacity: 1;
+}
+
+.craving-tag {
+  position: absolute;
+  left: 0;
+  bottom: 0.55rem;
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.15rem 0.55rem 0.15rem 0.35rem;
+  border: 2px solid var(--yellow);
+  border-radius: 1rem;
+  background: var(--ink);
+  color: var(--yellow);
+  font-weight: var(--strong);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.craving.on:not(.far) .craving-tag {
+  animation: craving 1.6s ease-in-out infinite alternate;
+}
+
+.craving-tag svg {
+  display: block;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.craving i::after {
+  content: '';
+  position: absolute;
+  left: -0.5rem;
+  bottom: 0;
+  border: 0.5rem solid transparent;
+  border-top-color: var(--yellow);
+  border-bottom-width: 0;
+}
+
+.craving.far .craving-tag {
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+
+.craving.far i {
+  position: absolute;
+  transform: rotate(var(--turn));
+}
+
+/* Round the tag, which is wider than high. */
+.craving.far i::after {
+  left: 2.6rem;
+  top: -0.6rem;
+  bottom: auto;
+  border: 0.6rem solid transparent;
+  border-left-color: var(--yellow);
+  border-right-width: 0;
+  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink));
+}
+
+:root.calm .craving.on .craving-tag {
+  animation: none;
+}
+
+@keyframes craving {
+  to {
+    transform: translate(-50%, -0.25rem);
+  }
+}
+
 /* What is heard and not seen: a sign on the side it comes from, with a point that shows the way. */
 .heard > div:not(.hole-ring) {
   position: absolute;
