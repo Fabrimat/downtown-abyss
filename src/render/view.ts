@@ -7,6 +7,7 @@ import {
   ConeGeometry,
   CylinderGeometry,
   DynamicDrawUsage,
+  Float32BufferAttribute,
   Fog,
   Group,
   HemisphereLight,
@@ -44,11 +45,13 @@ import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
+import { moor } from './mooring';
 import type { QualityLevel } from './quality';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
 import { Openings } from './openings';
+import { Rehearsal } from './rehearsal';
 import { Sunlight } from './steady';
 import { Water } from './water';
 
@@ -154,6 +157,8 @@ export class View {
   charmsOn = false;
   /** Extra camera distance for the title screen. */
   orbit = 0;
+  /** Asked once the camera is in its place, to put it somewhere else. What is loaded still follows from its own place. */
+  eye: ((game: Game) => void) | null = null;
 
   private readonly sun = new Sunlight();
   private readonly hemi = new HemisphereLight(0xffffff, 0x888888, 1);
@@ -171,6 +176,7 @@ export class View {
   private readonly water = new Water();
   private readonly charms = new Charms();
   private readonly openings = new Openings(shaftMaterial(true));
+  private readonly rehearsal = new Rehearsal();
   private wake = 0;
   /** Open doors of buses, and the hazard lights of those who had an accident. */
   private readonly doorMesh: InstancedMesh;
@@ -245,6 +251,7 @@ export class View {
     this.ring = new Mesh(new RingGeometry(1.08, 1.33, 72).rotateX(-Math.PI / 2), ringMaterial());
     this.ring.renderOrder = 3;
     this.ring.frustumCulled = false;
+    this.ring.geometry.setAttribute('aDeck', new Float32BufferAttribute(new Float32Array(this.ring.geometry.getAttribute('position').count), 1));
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
@@ -382,6 +389,8 @@ export class View {
   }
 
   applyQuality(q: QualityLevel): void {
+    // Other waves are another program.
+    if (this.quality.waves !== q.waves) this.rehearsal.forget();
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
@@ -390,6 +399,7 @@ export class View {
       this.renderer.shadowMap.enabled = on;
       this.sun.castShadow = on;
       // Shadow code is compiled into the materials.
+      this.rehearsal.forget();
       this.scene.traverse((o) => {
         if (o instanceof Mesh && !Array.isArray(o.material)) o.material.needsUpdate = true;
       });
@@ -416,6 +426,7 @@ export class View {
   /** The graphics context came back: buffers are uploaded again on their own, shadows are not. */
   restored(): void {
     this.sun.forget();
+    this.rehearsal.forget();
     this.applyQuality(this.quality);
   }
 
@@ -440,6 +451,7 @@ export class View {
     this.aim(game, 0);
     // Compile everything now, also what is still hidden, instead of in the middle of a run.
     this.renderer.compile(this.scene, this.camera);
+    this.rehearsal.begin();
   }
 
   private rebaseTo(x: number, z: number): void {
@@ -717,11 +729,12 @@ export class View {
     this.span = Math.min(range, lens.near * 1.25);
     this.dist = dist;
     // The camera looks north, so there is more to see on that side.
-    this.stage.relief.follow(h.x, h.z - range * 0.12);
+    this.stage.relief.follow(h.x, h.z - range * 0.12, range * 1.45 + CH);
     this.water.place(h.r, range, this.stage.relief.wet);
+    this.eye?.(game);
   }
 
-  private readonly port: Port = [0, 0, 0, 0, 0, 0];
+  private readonly port: Port = [0, 0];
   readonly curtain = new Curtain((o) => this.stage.base(o));
   private span = 60;
   private dist = 20;
@@ -746,12 +759,11 @@ export class View {
     // Whatever covers the hole opens up.
     this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
     this.curtain.update(this.stage.pools, this.stage.land, this.v, h, dt);
-    porthole(h.r, far, this.curtain.need, this.port);
+    porthole(h.r, this.curtain.need, this.port);
     shared.uPort.value.fromArray(this.port);
-    shared.uRoom.value.fromArray(this.port, 4);
     const { panes } = this.curtain;
     shared.uPanes.value = panes.length;
-    panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open));
+    panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open, l.gone));
     this.openings.sync(game.organs.gaps, this.stage.land, shared.uLift.value, origin.x, origin.z);
     shared.uTime.value = this.clock % 1000;
     applyWeather(game.weather, origin.x, origin.z);
@@ -769,9 +781,12 @@ export class View {
     const lived = Math.max(0, game.time - this.lived);
     this.lived = game.time;
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
+    this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();
-    this.renderer.render(this.scene, this.camera);
+    this.draw();
   }
+
+  private readonly draw = (): void => this.renderer.render(this.scene, this.camera);
 
   private readonly a = new Color();
   private readonly b = new Color();
@@ -816,6 +831,7 @@ export class View {
     this.shaft.scale.set(h.r, h.r * DEPTH, h.r);
     this.ring.position.y = 0.1;
     this.ring.scale.setScalar(h.r * (1 + this.punch * 0.05));
+    moor(this.ring.geometry, this.stage.land, this.stage.relief.wet, h.x, h.z, this.ring.scale.x);
     this.charms.group.position.copy(this.hole.position);
     this.charms.group.scale.setScalar(h.r);
     this.charms.update(game, dt, this.reducedMotion, this.charmsOn);
@@ -955,7 +971,7 @@ export class View {
 
   private steam = 0;
 
-  /** Doors, and what blinks and steams after a crash. */
+  /** Doors, white lights in reverse, and what blinks and steams after a crash. */
   private vehicles(g: Game, dt: number): void {
     const mat = this.vehicleMesh.instanceMatrix.array as Float32Array;
     const col = this.vehicleMesh.instanceColor!.array as Float32Array;
@@ -964,15 +980,13 @@ export class View {
     const puff = this.steam > 0.22;
     if (puff) this.steam = 0;
     const blink = g.time % 0.8 < 0.4;
-    for (const c of g.traffic.cars) {
-      if (!c.active || (c.doors <= 0 && c.crash <= 0 && !c.duty)) continue;
-      const o = c.obj;
+    const beside = (o: Obj): ((u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number) => void) => {
       const yaw = 2 * Math.atan2(o.qy, o.qw);
       const sin = Math.sin(yaw);
       const cos = Math.cos(yaw);
       const y = this.ground(o.x, o.z);
-      /** A box beside the vehicle: `u` to its left, `f` to the front. */
-      const box = (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
+      /** Boxes beside a vehicle: `u` to its left, `f` to the front. */
+      return (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
         if (n >= DOORS) return;
         const i = n * 16;
         mat.fill(0, i, i + 16);
@@ -990,6 +1004,17 @@ export class View {
         col[n * 3 + 2] = blue;
         n++;
       };
+    };
+    const reversing = (o: Obj): void => {
+      const box = beside(o);
+      const side = (o.arch.w / 2) * o.sx - 0.3;
+      for (const u of [-side, side]) box(u, (-o.arch.d / 2) * o.sz, 0.8, 0.3, 0.2, 0.12, 1, 1, 1);
+    };
+    for (const c of g.traffic.cars) {
+      if (!c.active || (c.doors <= 0 && c.crash <= 0 && !c.duty && c.gear > 0)) continue;
+      const o = c.obj;
+      const box = beside(o);
+      if (c.gear < 0) reversing(o);
       const half = o.arch.w / 2;
       if (c.doors > 0) {
         for (const at of BUS_DOORS) {
@@ -1009,9 +1034,10 @@ export class View {
       }
       if (c.crash > 0) {
         if (blink) for (const u of [-half + 0.2, half - 0.2]) for (const f of [-c.len / 2, c.len / 2]) box(u, f, 0.75, 0.34, 0.22, 0.12, 1, 0.55, 0.05);
-        if (puff && !this.reducedMotion) this.puff(o.x + sin * c.len * 0.4, 1.2, o.z + cos * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
+        if (puff && !this.reducedMotion) this.puff(o.x + Math.sin(c.yaw) * c.len * 0.4, 1.2, o.z + Math.cos(c.yaw) * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
       }
     }
+    for (const o of g.animals.backing) reversing(o);
     this.vehicleMesh.count = n;
     this.vehicleMesh.visible = n > 0;
     if (n === 0) return;

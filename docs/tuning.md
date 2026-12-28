@@ -1,6 +1,6 @@
 # Tuning
 
-Most of the feel of the game sits in a few numbers. Change one at a time and run the balance test afterwards:
+Most of the feel of the game sits in a few numbers. To try them out while playing, open the game with `?dev`, see [tools.md](tools.md). Change one at a time and run the balance test afterwards:
 
 ```sh
 BALANCE=1 SEEDS=1,2,3 npx vitest run tests/balance.test.ts --silent=false --reporter=verbose
@@ -132,13 +132,19 @@ Six seconds of warning, then the carrier comes with a cork that is a quarter wid
 | What people walk through, and what is narrower at the ground than its box | `OPEN`, `FEET` in `solids.ts` |
 | How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` in `world.ts` |
 | What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
+| How gently vehicles change lanes, how slanted they get, and how much they lean | `COMFORT`, `SLANT`, `LEAN`, `MOST` in `steering.ts` |
+| How far the front wheels turn, and how many moves somebody needs at most to turn round | `LOCK`, `MOVES` in `steering.ts` |
+| Speed while turning round, distance to the hole there, and how far somebody backs up first | `SWING`, `RIM`, `BACK` in `traffic.ts` |
+| How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
+| How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
+| Speed of the machines on the fields, and in reverse | `PACE`, `REVERSE` in `animals.ts` |
 | Share of freight trains | `chance(0.36)` in `trains.ts` |
 | Kinds of trains: vehicles, speed, length, stops, and how often each comes | `MAKES`, `TRAFFIC` in `trains.ts` |
 | How hard trains lean into curves | `SIDEWAYS`, `EASE` in `trains.ts` |
 | Large stations: lengths, distances between tracks | `RAMP`, `LOOP`, `TERMINAL` in `plan/yards.ts` |
 | What stands in front of a station | `SQUARE`, `ROWS` in `plan/forecourt.ts` |
 
-`npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough.
+`npx vitest run tests/jams.test.ts` plays long runs and fails if a car, a train or a person waits forever. `SEEDS=1,2,3 SECONDS=1200` makes it more thorough. `TELL=1 npx vitest run tests/steering.test.ts --silent=false` prints how much each kind of vehicle slides, and in which situation.
 
 A new thing to hold needs its name in `HELD` and somebody who carries it in `sim/folk.ts`, a shape in `tailor.ts`, and a line in `HABITS` in `wardrobe.ts` that says how it is held. A new job needs its name in `ROLES`, a place in `LOCALS`, and clothes in `wardrobe.ts`.
 
@@ -315,6 +321,6 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 ## Look (`src/render`)
 
 - `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`.
-- `START`, `END`, `AHEAD`, `HOLD`, `OPENS` and `CLOSES` in `curtain.ts` say when a building opens in front of the hole and how fast. There, NEED says how much the opening grows with the covered share. `PORT` in `sim/lens.ts` is the shape of the opening: `ground` and `fade` are metres around the hole, `clear` and `whole` the room around the camera as parts of the way to the hole, `past` and `beyond` what open things add to it, `screen` and `brink` belong to narrow things such as trees. The shader and the test both read it. `TABLE=1 npx vitest run tests/view.test.ts` prints how much is hidden, how much of the picture is cut open and how often that happens for nothing, next to the two rules of earlier versions, with `LONG=1` for more cities and every screen. `TAG=after npx playwright test --project=shots e2e/view.spec.ts` takes pictures of the worst places.
+- `START`, `END`, `AHEAD`, `HOLD`, `OPENS` and `CLOSES` in `curtain.ts` say when a building opens in front of the hole and how fast. There, `NEED` says how much the opening grows with the covered share, and `LOOM` how close a tower comes to the camera before it is left out as a whole. `PORT` in `sim/lens.ts` is the shape of the opening: `ground` and `fade` are metres around the hole, `clear` and `whole` the room around the camera as parts of the way to the hole, `past` and `beyond` the same in things that are open, `screen` and `brink` belong to narrow things such as trees. The shader and the test both read it. `TABLE=1 npx vitest run tests/view.test.ts` prints how much is hidden, how much of the picture is cut open and how often that happens for nothing, next to the two rules of earlier versions, with `LONG=1` for more cities and every screen. `TAG=after npx playwright test --project=shots e2e/view.spec.ts` takes pictures of the worst places.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.

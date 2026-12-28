@@ -20,12 +20,14 @@ import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import type { MutationId } from './sim/mutations';
+import { Plan } from './sim/plan/plan';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { LESSONS, areaNews, epitaph, lessons, news, seasonNews } from './ui/texts';
 import { Ui } from './ui/ui';
+import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
 
@@ -41,6 +43,8 @@ const debug = params.has('debug');
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const save = loadSave(shelf);
+/** Metres around the start of the next run that are planned behind the title. */
+const PLANNED = 500;
 /** The run to go on with, and whether there was one of which only the score is left. */
 const foreign = foreignRun(shelf);
 let { left, lost: spoilt } = takeUp({ save, kept: readKept(shelf) });
@@ -83,7 +87,7 @@ async function begin(): Promise<void> {
 async function boot(): Promise<void> {
   let view: View;
   const phone = matchMedia('(pointer: coarse)').matches;
-  const log = new PictureLog(siteStorage());
+  const log = new PictureLog(tools?.storage ?? siteStorage());
   const fail = async (reason: string): Promise<void> => {
     await begin();
     app.append(noPicture(troubleOf('WebGL2RenderingContext' in window, log.drawn), phone, reason));
@@ -443,11 +447,16 @@ async function boot(): Promise<void> {
   /** The season that the city began with. */
   let shown: Season = 'spring';
 
+  /** Plans of the cities where the next run may begin, by their seeds. */
+  const plans = new Map<number, Plan>();
+
   const newGame = (opts: Pick<GameOptions, 'seed' | 'relaxed' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
-    game = new Game({ ...opts, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
+    const plan = plans.get(opts.seed);
+    plans.delete(opts.seed);
+    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.lens.wish = distance();
     view.reset(game);
@@ -462,10 +471,37 @@ async function boot(): Promise<void> {
     return { ...(x === undefined || z === undefined ? {} : { x, z }), ...(params.has('mass') ? { mass: Number(params.get('mass')) } : {}) };
   };
 
-  const seedFor = (): number => {
+  const anySeed = (): number => (Math.random() * 0x7fffffff) | 0;
+  /** The city of the next run that asks for none by name. */
+  let surprise = anySeed();
+
+  const nextSeed = (): number => {
     if (debug && params.has('seed')) return Number(params.get('seed'));
-    city = save.settings.city;
-    return city ? seedOfCity(city) : (Math.random() * 0x7fffffff) | 0;
+    return save.settings.city ? seedOfCity(save.settings.city) : surprise;
+  };
+
+  const seedFor = (): number => {
+    const seed = nextSeed();
+    if (!debug || !params.has('seed')) city = save.settings.city;
+    surprise = anySeed();
+    return seed;
+  };
+
+  /** Works on the plan of the next run for a moment, so that its start need not wait for it. True when there is nothing left to do. */
+  const planAhead = (budget: number): boolean => {
+    // The numbers that shape a city can still be changed with these, up to its start.
+    if (tools) return true;
+    const end = clock() + budget;
+    const ready = (seed: number, x = 0, z = 0): boolean => {
+      let plan = plans.get(seed);
+      if (!plan) {
+        // Somebody is trying out names of cities.
+        if (plans.size > 3) plans.clear();
+        plans.set(seed, (plan = new Plan(seed)));
+      }
+      return plan.prepare(x, z, PLANNED, end - clock(), clock);
+    };
+    return (!left || ready(left.run.seed, left.run.x, left.run.z)) && ready(nextSeed());
   };
 
   const attract = (): void => {
@@ -481,6 +517,7 @@ async function boot(): Promise<void> {
     ui.title();
     // Nothing to lose here: the moment for a new version.
     updater.settle();
+    tools?.home();
   };
 
   /** The page is on its way out: it needs no picture any more and writes nothing that is old. */
@@ -513,7 +550,7 @@ async function boot(): Promise<void> {
       left = null;
       shelf.remove(RUN_KEY);
       settle(save);
-      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart() });
+      newGame({ seed: seedFor(), relaxed: !save.settings.hunger, ...debugStart(), ...tools?.opening() });
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -537,6 +574,7 @@ async function boot(): Promise<void> {
       },
       from?.books,
     );
+    if (tools?.marked) ledger = null;
     view.orbit = 0;
     view.marksOn = save.settings.marks;
     ui.close();
@@ -633,7 +671,7 @@ async function boot(): Promise<void> {
     ledger?.close();
     ledger = null;
     save.open = left = null;
-    const { rank } = recordRun(save, run);
+    const { rank } = tools?.marked ? { rank: 0 } : recordRun(save, run);
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
@@ -866,6 +904,8 @@ async function boot(): Promise<void> {
     else if (e.code === 'KeyP' && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
   });
 
+  window.addEventListener('pointerdown', () => sound.wake(), { once: true, capture: true });
+
   const resize = (): void => view.resize(app.clientWidth, app.clientHeight);
   new ResizeObserver(resize).observe(app);
   resize();
@@ -980,9 +1020,11 @@ async function boot(): Promise<void> {
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
     const t0 = performance.now();
-    const dt = clamp(real, 0.001, 0.05);
-    step(dt);
-    game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
+    let dt = clamp(real, 0.001, 0.05);
+    if (tools) dt = tools.run(dt, step);
+    else step(dt);
+    // A slow machine draws few pictures, so it does more in each.
+    if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
     view.render(game, mode === 'paused' ? 0 : dt);
     if (frames === 60) log.worked();
@@ -1007,6 +1049,27 @@ async function boot(): Promise<void> {
       game.lens.wish = distance();
     }
   };
+
+  tools?.attach({
+    app,
+    view,
+    save,
+    get game() {
+      return game;
+    },
+    get mode() {
+      return mode;
+    },
+    get city() {
+      return city;
+    },
+    start: () => start(),
+    keep,
+    unbook: () => {
+      ledger = null;
+    },
+    refit: applySettings,
+  });
 
   view.setLook(lookById(save.look));
   attract();
@@ -1075,4 +1138,4 @@ async function boot(): Promise<void> {
   if (!params.has('nosw')) updater.start();
 }
 
-void boot();
+launch(boot);

@@ -96,7 +96,13 @@ export function ride(line: Line, dir: number, s: number, off: number): [number, 
   return [p[0] - dz * off, p[1] + dx * off, dx, dz];
 }
 
-/** The same for those who ask many times in a step: writes the place and the direction instead of making a list of them. */
+/** Metres before and behind a bend of a line in which the direction changes. */
+const BEND = 2;
+
+/**
+ * The same for those who drive: writes the place and the direction instead of making a list of them. The direction
+ * changes steadily around a bend, so a lane beside the line has no steps in it.
+ */
 export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }): void {
   const p = line.pts;
   let left = dir > 0 ? s : line.length - s;
@@ -111,12 +117,32 @@ export function glide(line: Line, dir: number, s: number, off: number, out: { x:
       left -= d;
       continue;
     }
-    const ux = ex / d;
-    const uz = ez / d;
+    let ux = ex / d;
+    let uz = ez / d;
+    const x = ax + ux * left;
+    const z = az + uz * left;
+    const next = left > d / 2;
+    const away = next ? d - left : left;
+    const n = next ? k : k - 4;
+    if (away < BEND && away >= 0 && n >= 0 && n + 3 < p.length) {
+      const bx = p[n + 2]! - p[n]!;
+      const bz = p[n + 3]! - p[n + 1]!;
+      const l = Math.sqrt(bx * bx + bz * bz);
+      // Half of the change on each side, and less on a piece that is too short for all of it.
+      const w = Math.min(BEND, d / 2, l / 2);
+      if (away < w) {
+        const u = 0.5 - away / (2 * w);
+        ux += (bx / l - ux) * u;
+        uz += (bz / l - uz) * u;
+        const f = Math.sqrt(ux * ux + uz * uz) || 1;
+        ux /= f;
+        uz /= f;
+      }
+    }
     out.fx = ux * dir;
     out.fz = uz * dir;
-    out.x = ax + ux * left - out.fz * off;
-    out.z = az + uz * left + out.fx * off;
+    out.x = x - out.fz * off;
+    out.z = z + out.fx * off;
     return;
   }
 }

@@ -99,7 +99,7 @@ function errand(w: Walker): string {
 }
 
 function duty(c: Car): string {
-  if (c.crash > 0 || c.jolt !== 0) return 'crash';
+  if (c.crash > 0) return 'crash';
   if (c.duty) return 'siren';
   if (c.aside) return 'aside';
   if (c.halt) return 'bus stop';
