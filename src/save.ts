@@ -426,3 +426,9 @@ export function storeSave(shelf: Shelf, save: Save, now = Date.now()): boolean {
  * game can come out in another order than their numbers.
  */
 export const elsewhere = (world: number): boolean => world !== WORLD;
+
+/** The number of the city when two saves become one. Whoever has already played in this city is told nothing about another one, and a save that was never played has seen none. */
+export function cityOf(x: Save, y: Save): number {
+  const seen = [x, y].filter((s) => s.taught || s.totals.runs > 0).map((s) => s.world);
+  return seen.length > 0 && seen.every(elsewhere) ? Math.max(...seen) : WORLD;
+}
