@@ -541,7 +541,7 @@ float rapids(vec2 o, float d){
     float near_ = length(vec2(max(0., abs(b) - 6.), run));
     foam = .55 * smoothstep(.62, .85, vnoise(vec2(atan(b, 4. - run) * 9., run * .3 - uRun.z * 1.5))) * smoothstep(15., 2., near_);
   }
-  return foam * smoothstep(0., .9, uRun.y) * smoothstep(6., -2., run - 20. - 360. * (1. - uRun.y));
+  return foam * smoothstep(0., .9, uRun.y) * smoothstep(6., -2., run - uRun.x - 360. * (1. - uRun.y));
 }
 uniform float uSide;
 uniform float uTime;
