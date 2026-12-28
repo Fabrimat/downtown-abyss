@@ -8,7 +8,7 @@ import { parseFrozen, type Frozen } from '../src/sim/frozen';
 import { Game } from '../src/sim/game';
 import { Cutter } from '../src/sim/plan/chunk';
 import type { Item } from '../src/sim/plan/fill';
-import { SNOWED, paved } from '../src/sim/plan/ground';
+import { SNOWED, THAW, paved } from '../src/sim/plan/ground';
 import { Land } from '../src/sim/plan/land';
 import type { Block } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
@@ -134,6 +134,35 @@ describe('the village', () => {
     }
     expect(trees).toBeGreaterThan(0);
     expect(fountains).toBe(trees);
+  });
+
+  test('lets its snow run out at the last hedge, and only there', () => {
+    /** Pieces of ground where that snow thins out, with how much of it is gone at every corner. */
+    const thawed = (cutter: Cutter, cx: number, cz: number): { x: number; z: number; gone: number }[][] => {
+      const { drifts } = cutter.cut(cx, cz);
+      const out: { x: number; z: number; gone: number }[][] = [];
+      for (let q = 0; q < drifts.length; ) {
+        const n = drifts[q]! % SNOWED;
+        const [a, b, c] = [drifts[q + 1]!, drifts[q + 2]!, drifts[q + 3]!];
+        if (drifts[q]! > THAW) out.push(Array.from({ length: n }, (_, k) => [drifts[q + 4 + k * 2]!, drifts[q + 5 + k * 2]!] as const).map(([x, z]) => ({ x: x + cx * CH, z: z + cz * CH, gone: a * x + b * z + c })));
+        q += 4 + n * 2;
+      }
+      return out;
+    };
+    let bare = 0;
+    for (const [cx, cz] of chunks) {
+      expect(thawed(off.cutter, cx, cz)).toEqual([]);
+      for (const piece of thawed(on.cutter, cx, cz)) {
+        const [x, z] = [0, 1].map((k) => piece.reduce((s, p) => s + (k ? p.z : p.x), 0) / piece.length) as [number, number];
+        expect(on.plan.at(x, z).net.blocks.some((b) => b.festive && inside(b.pts, x, z)), `${x.toFixed(0)},${z.toFixed(0)}`).toBe(true);
+        for (const p of piece) {
+          expect(p.gone).toBeGreaterThan(-0.01);
+          expect(p.gone).toBeLessThan(1.01);
+          if (p.gone > 0.99) bare++;
+        }
+      }
+    }
+    expect(bare).toBeGreaterThan(20);
   });
 
   test('changes nothing around it', () => {
