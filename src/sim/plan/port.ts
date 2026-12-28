@@ -13,6 +13,7 @@
  */
 import { hash, Rng } from '../../core/rng';
 import { AFLOAT, ARCH, type ArchKey } from '../archetypes';
+import { paint, parked } from '../fleet';
 import { Act } from '../folk';
 import { CH } from '../terrain';
 import type { Item } from './fill';
@@ -37,7 +38,6 @@ const HULLS = [0xd9574a, 0x2f7fa8, 0x4aa38a, 0xe07f3a] as const;
 const PAINT = [0xf2efe6, 0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a] as const;
 const YACHTS = [0xffffff, 0xf2efe6, 0x2f4f6f, 0xf2efe6, 0xb9e0e6] as const;
 const CRANES = [0xe07f3a, 0x2f7fa8, 0xd9483b] as const;
-const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99] as const;
 
 export interface Spot {
   key: ArchKey;
@@ -144,12 +144,12 @@ function build(q: Quay, seed: number): Port {
 
   /** Ships on both sides, cranes that reach over them, and stacks with an aisle between. */
   const containers = (m: number): void => {
-    const paint = rng.pick(CRANES);
+    const coat = rng.pick(CRANES);
     for (const e of [-1, 1]) {
       for (const v of [24, 66]) {
         const at = v + rng.range(-5, 5);
         // No two are quite as high, and so each of them works at its own time: see `ownNumber` in season.ts.
-        add('gantry', m + e * (PIER / 2 + REACH_OUT - ARCH.gantry.d / 2), at, e, 0, paint, 1, { high: 0.97 + 0.03 * ((at * 7.7) % 1) });
+        add('gantry', m + e * (PIER / 2 + REACH_OUT - ARCH.gantry.d / 2), at, e, 0, coat, 1, { high: 0.97 + 0.03 * ((at * 7.7) % 1) });
         if (rng.chance(0.78)) add('freighter', m + e * (PIER / 2 + 5.2), v, 0, rng.chance(0.5) ? 1 : -1, rng.pick(HULLS), 1, { riders: 2 + rng.int(4) });
       }
     }
@@ -164,7 +164,7 @@ function build(q: Quay, seed: number): Port {
         if (rng.chance(0.7)) add('container', m + c * 9, v, 1, 0, rng.pick(BOXES));
       }
     }
-    add('truck', m - 6, 45, 1, 0, rng.pick(CARS));
+    add('truck', m - 6, 45, 1, 0, paint(rng, 'truck'));
     crew(5, m, 45, 11, 38, 'builder');
     bollards(m);
   };
@@ -175,11 +175,15 @@ function build(q: Quay, seed: number): Port {
     add('ferryhall', m - 9, 22, 1, 0, 0xf2efe6);
     // Lanes of cars, all of them early.
     for (const c of [-3.4, 0, 3.4]) {
-      const first = 78 - rng.int(2) * 6;
-      for (let v = first; v > 44; v -= 6) {
-        const roll = rng.next();
-        if (roll < 0.2) continue;
-        add(roll < 0.75 ? 'car' : roll < 0.9 ? 'van' : 'truck', m + c, v, 0, 1, rng.pick(CARS));
+      // `v` is the bumper of the next one, whatever its length.
+      for (let v = 81 - rng.int(2) * 6; v > 44; v -= 1.4) {
+        if (rng.chance(0.2)) {
+          v -= 4.6;
+          continue;
+        }
+        const [key, tint] = parked(rng, 'ferry');
+        v -= ARCH[key].d;
+        if (v > 40) add(key, m + c, v + ARCH[key].d / 2, 0, 1, tint);
       }
       for (let v = 40; v < 82; v += 7) if (c !== 0) add('cone', m + c * 1.9, v, 0, 1);
     }
@@ -205,7 +209,7 @@ function build(q: Quay, seed: number): Port {
       }
     }
     for (let v = 46; v < 90; v += 9) for (const c of [-6, 6]) if (rng.chance(0.8)) add('netrack', m + c, v, 0, 1, rng.pick([0x3f8f86, 0x5b6f8a, 0xe07f3a]));
-    add('van', m, 34, 1, 0, 0xf2efe6);
+    add('van', m, 34, 1, 0, 0xf2efe0);
     // At the end of the pier they fish with a rod instead.
     for (let k = 0; k < 6; k++) add('person', m - 20 + k * 7 + rng.range(-1, 1), LONG - 1.1, 0, 1, 0xf0b63c, 1, { folk: { act: Act.Fish, role: 'fisher', held: 'rod', day: true } });
     crew(6, m, 45, 18, 36, 'fisher');
@@ -259,7 +263,10 @@ function build(q: Quay, seed: number): Port {
   for (const a of [246, 262, 278, 294]) if (rng.chance(0.7)) add('barge', a, 3.4, rng.chance(0.5) ? 1 : -1, 0, rng.pick(HULLS), 1, { riders: 1 });
   for (const a of [250, 284]) add('crane', a, -5.6, 0, 1, rng.pick(CRANES));
   for (const a of [240, 262, 271, 296]) add(rng.chance(0.5) ? 'tank' : 'silo', a, -14, 0, 1, rng.pick([0xe8e2d2, 0xb9d3d6, 0xf0c98a]));
-  crew(4, 262, -8, 30, 5, 'builder');
+  // Lorries at the edge and behind the tanks, clear of the people in between.
+  add('tanker', 251, -18.4, 0, 1, paint(rng, 'tanker'));
+  add('tipper', 267, -3, 1, 0, paint(rng, 'tipper'));
+  crew(4, 262, -9, 30, 4, 'builder');
   // A ship at the quay between the container piers, and work in front of it.
   add('freighter', (NEAR + PIER + FAR) / 2, 5.2, 1, 0, rng.pick(HULLS), 1, { riders: 4 });
   for (const a of [116, 158]) add('crane', a, -5.6, 0, 1, rng.pick(CRANES));

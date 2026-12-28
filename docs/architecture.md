@@ -66,6 +66,14 @@ A business is not an object of its own but a part of its building (`Obj.fronts`)
 
 `render/fronts.ts` draws all of them in one draw call. There is one model with everything a front can have, and the shader folds away what a kind does without. Symbols, window pictures and names are painted once into one picture by `signs.ts`, again when the language changes. A new kind needs a row in `trades.ts`, a place in `MIXES`, a symbol in `signs.ts` and three names in every language file.
 
+Places with a building of their own are another matter. `places.ts` gives a town a quarter full of restaurants (the area `food`) and picks single blocks for a petrol station, a supermarket, a retail park, a cinema or a market square (`Block.use`). `errands.ts` lays those out with `Plot`, which only places a thing inside its block and clear of everything, and paints the ground under it. Restaurants of a district come from `eats.ts`, their names from `eateries.ts` and `src/lang`. What stands on a square or before an ice cream kiosk only in one season is in `seasonal.ts`.
+
+A restaurant is known from above by its colours, its awnings and its terrace: roofs are normal roofs. Only a few places have a large sign, a figure on posts above the door or a board beside a car park (`FIGURE` in `eateries.ts`, shapes in `render/models/figures.ts`). `places.ts` marks the blocks that may have one: a retail park, one block of a quarter and a few others far from these. Such a sign is a thing of its own that always follows its building in the list of a chunk (`Item.on`). In the world it is `State.Aloft` and tied to its building by `base` and `top`: nothing takes it while the building stands, and when that goes, `Bodies.topple` lets it fall over the front.
+
+Every place that cars use has a way in from the road. `Plot.drive` in `errands.ts` asks `drives.ts` for a free piece of the kerb, away from crossings and stops, and `ground.ts` paints it across the pavement: the kerb is lowered, a row of white blocks marks the edge, and the ground of the yard runs into the road. `fillLine` keeps lamps, trees and benches out of it. `tests/drives.test.ts` walks from the road to every parking space.
+
+Whoever lays out a yard also writes down where vehicles stand in it: `Plot.stand` for a space or a place at a pump, `Plot.need` for the building it belongs to, `Plot.post` for a thin post that nothing else knows about. The result is a `Yard` (`plan/stands.ts`), and `Cutter.yard(drive)` returns it. `places(yard, long, wide)` lists the stands that are large enough. Trees that are moved and people who are let out of a corner keep off the stands and the lanes (`clearOf`). `tests/parking.test.ts` drives a car into every stand of six cities and out again, so a new yard that is too narrow fails there.
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.
@@ -82,7 +90,33 @@ Fishing villages are small sites near a crossing of the coast, beaches are strip
 
 Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
 
-Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it, except whether it still stands. A light belongs to one approach of a junction. Where it was swallowed, drivers on that approach have to look for themselves, and some do not: only they can cause a crash. A crash holds both vehicles for some seconds and then lets them go one after the other, so every junction clears by itself.
+Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it, except whether it still stands. A light belongs to one approach of a junction. Where it was swallowed, drivers on that approach have to look for themselves, and some do not. A crash holds both vehicles for some seconds and then lets them go one after the other, so every junction clears by itself.
+
+Vehicles move sideways only by steering. `steering.ts` knows nothing about roads and cars, so anything on wheels can use it:
+
+- **Along a line.** The middle of the vehicle follows its line, and `trail()` turns the nose so that the rear axle only rolls along the body. `veer()` changes the distance to the line (`Drift`) along a curve that fits the wheels and the speed. Both take metres and not seconds, so whoever stands cannot slide: somebody who wants to be further to the side has to roll there.
+- **Freely.** `roll()` moves a vehicle along the curve of its front wheels, forward or in reverse. `Turnabout` turns round with it: one curve to the left where the road is wide, three moves with a reverse where it is not.
+
+`traffic.ts` gives every car a `side` where it should be and an `aim` that it steers for, looks along that curve before it drives it (`expect`, `reach`), and shows white lights while `gear` is -1. A car turns round only where the whole way is free, so vans and longer vehicles stay where they are in a narrow street. A siren that stands nose to nose with somebody backs up a little (`retreat`) and tries another way past (`weave`), and so does whoever is left on the wrong side of the road when the siren is off. Only what is hit or pulled may slide. The machines on the fields drive up their rows and back in reverse. `tests/steering.test.ts` follows all vehicles through several cities and fails when one of them slides, or moves against its nose without being in reverse.
+
+Cars turn in at the yards of the plan (`visits.ts`). On a road with a way in some drivers of cars, saloons and taxis choose a free place before they get there. `ways.ts` looks for a way to it: curves and straight pieces that `roll()` can follow, with a reverse where it is needed, and with room for the whole vehicle on every bit of it. It counts every other stand as occupied, and a place is only taken when there is a way out as well. So whoever gets in gets out again, whatever parks beside them. If a car cannot turn round in the lane it goes into its space in reverse.
+
+- **One phase after the other**: `come` along the road, `in`, `stay`, `go`. From `in` to `go` the car is on no road (`Car.inside`, `NOWHERE`), and everybody else sees it by its box.
+- **Only from its own side of the road**, and back into the same lane, so nobody crosses those who come the other way.
+- **Nobody waits long on the road.** With people in front of the way in it stops for a few seconds and then drives on. On the way out it waits behind the pavement for a gap, and after a while somebody on the road lets it in (`lets`).
+- **A place belongs to a visit**, from the choice until the car is back on the road, eaten, pushed away or out of sight. In each yard one car moves at a time.
+- **Nobody is in a car that stands in a space.** `riders` is 0 from the moment it stops there until it leaves (`settle`, `board`), so it counts as empty when it is eaten. `Obj.idle` says that the engine is off.
+- **At a pump** the driver gets out (`People.attend`) and stands beside the car until it is full, and passengers stay in it. As long as they stand there they do not vanish without the car. If they run away the car stays there as a thing like any other.
+- **One search in each step**, for all cars together (`recall`). Ways are remembered for every place and size of car, and looked at again before somebody takes one.
+- **When the hole comes close** the cars in a yard leave if there is a way out, and stay if there is none. Nobody turns in near the hole, when the building or the pump is gone, or when something lies in the way.
+
+Vehicles do not drive through each other. Everything on the ground is a `Box` (`boxes.ts`) with the length and width from `archetypes.ts` and its scale, and `depth()` tells for any two of them how far they are inside each other. Three rules in `traffic.ts` use it:
+
+- **The way through a junction belongs to one at a time.** From the moment a car can no longer stop at the line (`over`), everybody else counts on it. `meets()` compares whole vehicles on their ways, so a long one that swings out needs more room.
+- **Every driver looks at the road** (`sight`). The way ahead, as far as it takes to stop, has to be clear of any box: cars, wrecks, and the `guests` that others report, such as the crawler and what slides about. Whoever already touches something may only drive out of it. Moving sideways, turning round and new cars ask in the same way.
+- **What touches at speed is an accident** (`collide`). It takes somebody who did not look, or something that the hole has thrown. A slow hit stops the car, a fast one takes it along as a loose body and leaves a wreck. A car that cannot get free after a crash becomes a wreck too, and wrecks are pushed aside.
+
+A new kind of vehicle needs its row in `archetypes.ts` and nothing else. Something that moves by itself has to appear among the `guests`.
 
 `services.ts` decides who is needed where: an ambulance for a crash, a fire engine for a burning building, a patrol for a hole with a thick file. It asks `traffic.ts` for a car with a `Duty`, which is an ordinary car with a place to go to. Such a car takes the middle of the road (`squeeze`), may pass a red light when nobody is in its way, and tries another road when a junction stays shut. Everybody who hears it moves to the kerb (`makeWay`), but nobody stands there for longer than `POLITE` seconds, and never right behind a junction, where others still have to get out. The sideways shift of a car is frozen while it is in a junction, because the others count on the way it has chosen.
 
@@ -93,6 +127,18 @@ Buses drive closed lines that the plan lays along larger roads (`plan/buses.ts`)
 ### Nothing comes or goes in the picture
 
 `lens.ts` holds the camera: the renderer places its camera with it, and the simulation asks it before anything is added or removed. `World.hidden()` is true for places outside the picture with some room to spare. Cars, people, trains, mixers, the helicopter, party guests and leftovers only appear or disappear there; if there is no hidden spot, nothing is spawned. Things may start in view only out of something visible, such as passengers out of a bus. What the hole takes always goes down through the opening: when the solver is full, the things that have fallen deepest make room, and the rest waits its turn at the rim. Kinds of things that have become too small to matter shrink away gradually while the hole grows, instead of switching off. `tests/popin.test.ts` races through the city, gulping all the way, at several sizes and screen shapes and fails if that rule is broken.
+
+### Nothing inside anything else
+
+There is no physics check of everything against everything. Each way in which two things can end up in one place has its own answer:
+
+- **Placing.** `plan/asunder.ts` goes over a finished chunk and moves trees, tables and street furniture out of walls and out of each other, to the closest free place. It never leaves anything out and never changes the order, because the number of a thing in its chunk is how a saved city remembers that it was eaten. For the same reason a thing stays in the chunk that it was planned in. What stands in the next chunk counts where it was planned, even if it moves as well, so the result does not depend on the order in which chunks are made.
+- **Walls.** `solids.ts` is a grid of everything that stands still. The world writes things down as they come and crosses them out as they go. Every cell knows all that is within 1.5 m of it, so one lookup answers what is in the way at a place. People keep the few walls next to them for some steps, go round them on one side and try the other one after a while. Whoever does not get any closer to their aim squeezes through a gap, then goes somewhere else, and after a few aims in vain stops and looks around. Out of the picture they are taken away.
+- **Appearing.** Whoever appears, gets off or lands after a fall takes the closest free place (`Solids.free`), or waits for the next try.
+- **Letting go.** What the hole pulls may pass through anything. As soon as the hole cannot have it any more, walls hold it and push it out. What has come to rest in a wall slides out of it (`World.ease`), but gives up after some seconds, because between two walls there may be no way out.
+- **Each other.** People stand in a row from west to east that is put in order in every step, so looking for neighbours means looking at the next few. Those who are too close step apart, but never onto a road or into a wall. Cars keep apart in `traffic.ts`.
+
+`tests/inside.test.ts` counts pairs by cause: in what the plan has made, and in some minutes of play. `TELL=1` prints the tables.
 
 ### People, buses and trains
 
@@ -122,7 +168,7 @@ What stays in its place on the water belongs to the plan (`plan/afloat.ts`): jet
 
 What moves is in `boats.ts`. A boat has a course, looks along it a few times per second, and takes the free heading closest to it. Around each boat lies a circle as wide as the boat is long, and it may not touch land, a bridge, anything moored or another circle. So a boat can always turn on the spot and never needs a way back planned in advance. Bridges are too low for everybody and end a stretch of river. Ferries and cargo ships keep to the fairways, a lattice of lanes over the sea that the plan keeps free, one ship to a lane.
 
-`birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time.
+`birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time. A bird says with its scale what its wings do (`core/wings.ts`): the height how far they are open, the width where they are in their beat. `SHAPE_BODY` takes that message out again, unfolds the wings and stretches the neck of a swan, for the picture and for its shadow. So a bird that sits costs nothing, and hens that run away flutter in the same way. With little motion wings are spread but do not beat.
 
 ### Mutations
 
@@ -153,6 +199,7 @@ The simulation reports to a `Stage` (chunk added, object moved, object removed) 
 People are drawn apart from everything else:
 
 - `gait.ts` works out all movements once at the start, as a table of turns for 17 bones that the vertex shader reads from a texture. No bones are moved by the processor. `tailor.ts` builds bodies, hair, clothes and things to hold from a few shapes, and `wardrobe.ts` turns a number, a job and an age into a choice of those with colours.
+- Who somebody is and what they wear are kept apart. Gender expression (woman, man, either), skin tone, hair, a covered head, beard, glasses, build and face each come from a number of their own (`hash01` with its own salt), never from the generator that picks clothes. So neither the job nor the place can lean any of them one way. Clothes come from a second generator that also knows the number of the outfit (`Look.outfit`), and somebody who looks too much like a neighbour changes only that one. `Look.mane` and `Look.cover` say what is on the head by nature, `cap` in `wardrobe.ts` is the only place that decides how it goes with a hat. Hats contain no hair: what is seen below the edge is a small piece of the same kind of hair in `Look.under`, drawn in the place of the left hand. Faces are a few flat patches on the near body, moved a little by two bytes per person in the vertex shader, so they cost no draw call.
 - `figures.ts` puts everybody into four instanced batches: people, and what goes along with them (dogs, prams, wheelchairs), each once near and once far. The far figure has less than half the triangles, and `detail` in `quality.ts` says at how many pixels per metre it takes over. There is no allocation per frame.
 - `folk.ts` picks the movement from what the simulation says and from how far somebody has really moved since the last picture. The step follows that distance, so feet do not slide, and a change of movement is always blended.
 - `stage.ts` still keeps an instance for each person, which is never drawn. It tells how large people are drawn beside the hole, as for all other kinds.
