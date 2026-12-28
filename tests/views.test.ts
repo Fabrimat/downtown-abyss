@@ -162,11 +162,16 @@ describe('putting things into the city', () => {
 
   it('sends what was asked for, or nobody', () => {
     const search = new Search(() => 0);
-    // A bus needs room on its line: it is asked for first, and at several stops.
+    // Where the bus of a line is already, no other one of that line comes. So the road is cleared of them first.
     const stops = Array.from({ length: 4 }, () => {
       const [x, z] = search.next(g.world, 'busstop', 0, 0)!;
       const there = new Game({ seed: 7, x, z });
       there.prepare();
+      for (const c of there.traffic.cars) {
+        if (!c.active || c.obj.arch.key !== 'bus') continue;
+        there.world.destroy(c.obj);
+        there.traffic.release(c);
+      }
       return there;
     });
     let buses = 0;
@@ -177,7 +182,7 @@ describe('putting things into the city', () => {
           const o = send(at, 'road', k);
           if (o) expect(o.arch.key).toBe(k);
           else expect(at.traffic.cars.filter((c) => c.active).length).toBe(cars);
-          if (o?.arch.key === 'bus') buses++;
+          if (o?.arch.key === 'bus' && at !== g) buses++;
         }
     expect(buses).toBeGreaterThan(0);
   });

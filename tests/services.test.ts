@@ -68,7 +68,8 @@ describe.each([7, 21, 11, 5])('city %i', (seed) => {
         arrived = t;
         // As far as a crew walks at most, when the road is blocked.
         expect(Math.hypot(c.obj.x - x, c.obj.z - z)).toBeLessThan(49);
-        expect(c.turn, 'it blocks the junction').toBeLessThan(0);
+        const tell = (k: Car | null): string => (k ? `${k.obj.arch.key} on ${k.line.id % 1000} dir ${k.dir} at ${k.s.toFixed(1)} of ${k.line.length.toFixed(0)}, turn ${k.turn.toFixed(1)} of ${k.turnLen.toFixed(1)}, pull ${k.pull.toFixed(1)}, crash ${k.crash.toFixed(1)}` : 'nobody');
+        expect(c.turn, `it blocks the junction: ${tell(c)}, behind ${tell(c.foe)}, for ${tell(wrecks[0]!)}`).toBeLessThan(0);
       }
     }
     expect(called).toEqual(['ambulance']);
@@ -200,6 +201,26 @@ function overlap(a: Car, b: Car): number {
   }
   return Math.max(0, least);
 }
+
+test.each([4, 10, 18])('city %i: the engine never waits for somebody who waits for it, and gets its fire out', { timeout: 60_000 }, (seed) => {
+  const game = city(seed, 6);
+  let end = '';
+  game.hooks = { ...game.hooks, doused: (_f, who) => void (end = who) };
+  const o = game.world.spawn(ARCH.factory, game.hole.x + 30, game.hole.z + 6, 0, 1, 1, 1, 0xffffff, State.Still);
+  game.services.collapse(o);
+  game.world.destroy(o);
+  let still = 0;
+  let longest = 0;
+  for (let t = 0; t < 70 && !end; t += DT) {
+    game.attention = 0;
+    game.update(DT, 0, 0);
+    const job = game.services.jobs.find((j) => j.what === 'engine');
+    still = job && !job.duty.there && job.car.v < 0.3 ? still + DT : 0;
+    longest = Math.max(longest, still);
+  }
+  expect(end).toBe('engine');
+  expect(longest).toBeLessThan(10);
+});
 
 test('a fire is put out although the hole blocks the road', { timeout: 120_000 }, () => {
   // In all of these the engine once stood in front of the hole until the fire was out by itself.

@@ -398,10 +398,12 @@ export class Game {
       doused: (f, by) => this.hooks.doused(f, by),
     });
     const luck = new Rng(hash(opts.seed, 96));
-    this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove);
+    this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
     this.animals = new Animals(this.world);
+    this.people.rover = this.field.rover;
     this.people.rushing = this.traffic.rushing;
+    this.people.cars = this.traffic.cars;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
     // Born on the pavement corner of a block, next to a crossing.
     const born = opts.x === undefined || opts.z === undefined ? this.birthplace() : [opts.x, opts.z];
@@ -590,7 +592,9 @@ export class Game {
   private breakfast(): void {
     const first = [ARCH.can, ARCH.boxes, ARCH.can, ARCH.bag, ARCH.cone, ARCH.can] as const;
     first.forEach((arch, k) => {
-      this.world.abandon(this.world.spawn(arch, this.hole.x + 2.6 + k * 1.9, this.hole.z - 1.6 + (k % 2) * 0.7, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
+      const [x, z] = [this.hole.x + 2.6 + k * 1.9, this.hole.z - 1.6 + (k % 2) * 0.7];
+      const [px, pz] = this.world.solids.free(x, z, 0.45, 2) ?? [x, z];
+      this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
     });
   }
 
@@ -762,6 +766,7 @@ export class Game {
     this.envCache.tick++;
     const env = this.env();
     this.trains.update(dt, env);
+    this.meet();
     this.traffic.update(dt, env);
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
@@ -789,6 +794,7 @@ export class Game {
     this.gulpWait = Math.max(0, this.gulpWait - dt);
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
+    this.world.ease(dt);
     const kinds = this.chain.variety;
     this.chain.linger = this.organs.linger;
     this.chain.tick(dt);
@@ -806,6 +812,15 @@ export class Game {
         if (Math.hypot(o.x - this.hole.x, o.z - this.hole.z) > this.range * 1.3 + 30 && this.world.hidden(o.x, o.z, o.reach, o.arch.h * o.sy)) this.world.destroy(o);
       }
     }
+  }
+
+  /** Tells the traffic what else is on the move: the crawler, and large things that slide about. */
+  private meet(): void {
+    const { guests } = this.traffic;
+    guests.length = 0;
+    if (this.field.rover.obj) guests.push(this.field.guest);
+    // What has begun to fall, or flies over the roofs, is out of everybody's way.
+    for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
   }
 
   /** How much larger than the hole something may be right now, without a gulp. */

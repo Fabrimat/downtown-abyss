@@ -218,11 +218,11 @@ describe('Operation Cork', () => {
 });
 
 test('a gulp sends cement back to the mixer', () => {
-  // In every third city no mixer ever comes by. In this one it does soon.
-  const { game, log } = start(2, 'hungry', 6);
+  // In more than half of the cities no mixer gets this close to a hole that waits. In this one it does.
+  const { game, log } = start(1, 'hungry', 6);
   const back = play(
     game,
-    2,
+    1,
     120,
     (g) => {
       const p = g.crews.patches.find((q) => q.active && q.t > 0 && q.t < 0.5);

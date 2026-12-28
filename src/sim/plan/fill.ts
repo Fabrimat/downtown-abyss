@@ -32,6 +32,8 @@ export interface Item {
   tint: number;
   /** An animal strays this far from its place. A machine drives this far to and fro along its own direction. */
   roam?: number;
+  /** Where it stands instead, if that is in the same chunk: the place above decides which chunk it belongs to. */
+  to?: { x: number; z: number };
   /** Metres above the ground or the water, and people on board. */
   y?: number;
   riders?: number;
@@ -337,7 +339,7 @@ function village(l: Lot): void {
   if (rng.chance(0.1)) l.place('church', cx, cz, 0, 1, rng.pick(l.walls), 0.85);
   row(
     l,
-    (line) => (rng.chance(line.kind === 'link' ? 0.8 : 0.24) ? ['cornershop', 0.95, rng.range(0.8, 0.95), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.15), rng.range(0.85, 1.05), rng.range(0.9, 1.1), rng.pick(l.walls)]),
+    (line) => (rng.chance(line.kind === 'link' ? 0.8 : 0.24) ? ['cornershop', 0.95, rng.range(0.92, 0.98), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.15), rng.range(0.85, 1.05), rng.range(0.9, 1.1), rng.pick(l.walls)]),
     () => rng.range(0.6, 4),
     () => rng.range(1.5, 9),
   );
@@ -375,7 +377,12 @@ function oldtown(l: Lot): void {
   }
   row(
     l,
-    () => [rng.chance(0.26) ? 'cornershop' : 'rowhouse', rng.range(0.82, 1.15), rng.range(0.75, 1.25), rng.range(0.9, 1.1), rng.pick(l.walls)],
+    () => {
+      const key = rng.chance(0.26) ? 'cornershop' : 'rowhouse';
+      const [sx, sy] = [rng.range(0.82, 1.15), rng.range(0.75, 1.25)];
+      // Under the awning of a low shop there would be no room for the parasols of the pavement.
+      return [key, sx, key === 'cornershop' ? 0.92 + (sy - 0.75) * 0.66 : sy, rng.range(0.9, 1.1), rng.pick(l.walls)];
+    },
     () => 0.1,
     () => (rng.chance(0.12) ? rng.range(2.4, 5) : 0.06),
   );
@@ -411,7 +418,7 @@ function downtown(l: Lot, grand: number): void {
   );
   row(
     l,
-    () => ['cornershop', rng.range(0.8, 1), rng.range(0.8, 1.3), 0.9, rng.pick(l.walls)],
+    () => ['cornershop', rng.range(0.8, 1), rng.range(0.92, 1.3), 0.9, rng.pick(l.walls)],
     () => 0.4,
     () => rng.range(1, 6),
   );
@@ -551,9 +558,9 @@ function fishing(l: Lot): void {
     l,
     (line) => {
       const r = rng.next() * (line.kind === 'link' ? 1.4 : 1);
-      if (r > 1) return ['cornershop', 0.95, rng.range(0.8, 0.95), 0.9, rng.pick(l.walls)];
+      if (r > 1) return ['cornershop', 0.95, rng.range(0.92, 0.98), 0.9, rng.pick(l.walls)];
       if (r < 0.52) return ['fishhut', rng.range(0.9, 1.1), rng.range(0.9, 1.15), rng.range(0.9, 1.1), rng.pick(l.walls)];
-      return r < 0.72 ? ['cornershop', 0.95, rng.range(0.8, 0.95), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.05), rng.range(0.85, 1), 0.95, rng.pick(l.walls)];
+      return r < 0.72 ? ['cornershop', 0.95, rng.range(0.92, 0.98), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.05), rng.range(0.85, 1), 0.95, rng.pick(l.walls)];
     },
     () => rng.range(0.4, 2.5),
     () => rng.range(1.2, 5),
@@ -755,6 +762,9 @@ export interface LineItems {
   stops: { item: number; side: number; s: number }[];
 }
 
+/** Metres from the kerb to the middle of a row of cones, on the pavement: cars pull over to the kerb. */
+const CONES = 0.3;
+
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
 export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly { side: number; s: number; tint: number }[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = []): LineItems {
   const out: LineItems = { items: [], stops: [] };
@@ -909,7 +919,13 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     if ((area === 'suburbs' || area === 'park' || area === 'village') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
     if (rng.chance(0.12)) {
       const s = any();
-      for (let k = 0; k < 4 && s + k * 1.3 < b; k++) drop('cone', s + k * 1.3, side * (l.half - 0.6), 0, 1);
+      for (let k = 0; k < 4 && s + k * 1.3 < b; k++) {
+        const n = drop('cone', s + k * 1.3, side * (l.half - 0.6), 0, 1);
+        // Behind the kerb: on the asphalt they stand in the way of every van.
+        const it = items[n];
+        const [x, z] = spot(s + k * 1.3, side * (l.half + CONES));
+        if (it) it.to = { x, z };
+      }
     }
     const litter = Math.round(((lively ? 7 : 5) * (b - a)) / 34);
     for (let k = 0; k < litter; k++) drop(rng.pick(['can', 'can', 'boxes', 'bag'] as const), any(), side * rng.range(l.half + 0.55, l.half + WALK - 0.45), rng.range(-1, 1), rng.range(-1, 1), rng.pick([0xd9574a, 0x3a9aa8, 0xf0b63c, 0xffffff]));
