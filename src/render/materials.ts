@@ -178,13 +178,21 @@ transformed = ridePlace(transformed);
 #endif
 `;
 
+/** So far above the water is the ground of what stands on the bottom of it, see `settle` in stage.ts. */
+export const FOOTING = 0.0004;
+/** What has its ground so far below the water does not float either: the wall of a dam and what belongs to it. */
+export const ANCHORED = 3;
+
 /** Whatever floats goes down with the water around the hole, and leans towards it. Needs `TIDE`. */
 const FLOAT = /* glsl */ `
 float floated = 0.;
 #ifdef USE_INSTANCING
-  if (aLand.x < waterAt(instanceMatrix[3].xz) + .001) {
+  float afloat = waterAt(instanceMatrix[3].xz) + ${FOOTING.toFixed(4)};
+  if (aLand.x < afloat && aLand.x > afloat - ${ANCHORED.toFixed(1)}) {
     vec2 out_ = instanceMatrix[3].xz - uHole.xy;
-    float far_ = length(out_), sunk = funnel(far_);
+    // It lets go of the bottom little by little.
+    float loose = clamp((afloat - aLand.x) *${(1 / FOOTING).toFixed(1)}, 0., 1.);
+    float far_ = length(out_), sunk = loose * funnel(far_);
     // The slope of the water under its middle, seen from its own axes.
     float lean = min(1.6 * sunk / uHole.z, .6) * smoothstep(.4, 1., far_ / uHole.z);
     mat3 turn = mat3(instanceMatrix);
@@ -271,7 +279,8 @@ float cutShare(){
   // What an open house stands on is too low to be cut with the rest, and would lie around the hole like a lid.
   if (uCutaway > .5 && vUpright > .5 && vSee.z >= ${P.narrow} && vHigh > .02 && vHigh <= ${P.above})
     share = max(vOpen, vGone) * (1. - smoothstep(uPort.x, uPort.y, length(vWPos.xz - uHole.xy)));
-  if (vUpright > .5 && r < vSee.y && vHigh > .02 && vHigh < r * 1.1 + 1.)
+  // Posts in the water go with the rest of the foot, or their lower ends would hang over the hole alone.
+  if (vUpright > .5 && r < vSee.y && (vHigh > .02 || vUpright > 2.5) && vHigh < r * 1.1 + 1.)
     share = max(share, (1. - smoothstep(.97, 1.03, length(vWPos.xz - uHole.xy) / r)) * (r > vSee.z ? .5 : 1.));
   return share;
 }
@@ -318,8 +327,9 @@ flat varying float vUpright;
   #ifdef USE_INSTANCING
     w = instanceMatrix * w;
     scl = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
-    // 0 fallen or falling, 1 standing, 2 standing on a foundation.
+    // 0 fallen or falling, 1 standing, 2 standing on a foundation, 3 on the bottom of the water.
     vUpright = aLand.w < 0. ? 0. : aLand.w > 0. ? 2. : 1.;
+    if (aLand.w > 0. && abs(aLand.x - waterAt(instanceMatrix[3].xz) - ${FOOTING.toFixed(4)}) < ${(FOOTING / 2).toFixed(4)}) vUpright = 3.;
     vHigh = w.y - floated - aLand.x - dot(aLand.yz, w.xz - instanceMatrix[3].xz);
     for (int i = 0; i < uPanes; i++) {
       vec2 off = instanceMatrix[3].xz - uPane[i].xy;
@@ -421,8 +431,10 @@ if (leafGone()) discard;
   // Depth of the shaft that this point may hang into.
   float hollow = away < uHole.z * 1.2 ? uHole.w : 0.;
   ${GAP_CITY}
+  // Posts in the water can be seen as far down as it has sunk.
+  if (vUpright > 2.5 && away < uHole.z * 1.05 && vHigh < -.5 * uHole.z) discard;
   // The foundation on a slope is bare stone, and never hangs into the shaft.
-  if (vFacade.y < -.01 && vUpright > 1.5) {
+  if (vFacade.y < -.01 && vUpright > 1.5 && vUpright < 2.5) {
     if (away < uHole.z * 1.05) discard;
     diffuseColor.rgb = mix(vec3(.4, .36, .31), diffuseColor.rgb, .25) * (.93 + .1 * step(.5, fract(vFacade.y * 1.1)));
   }

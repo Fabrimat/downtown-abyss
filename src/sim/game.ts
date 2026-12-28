@@ -54,6 +54,7 @@ import { Launch, type LaunchEvent } from './launch';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
+import { Trams } from './trams';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
 export type CityEvent = 'rush' | 'party' | 'gravy';
@@ -266,6 +267,7 @@ export class Game {
   readonly traffic: Traffic;
   readonly cycles: Cycles;
   readonly trains: Trains;
+  readonly trams: Trams;
   readonly people: People;
   readonly animals: Animals;
   readonly boats: Boats;
@@ -387,6 +389,8 @@ export class Game {
     this.traffic = new Traffic(this.world, rng);
     this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)));
     this.trains = new Trains(this.world, rng);
+    // Luck of their own, so that a city without them stays as it was.
+    this.trams = new Trams(this.world, new Rng(hash(opts.seed, 93)));
     this.people = new People(this.world, rng);
     // The water has luck of its own, so that the streets do not notice it.
     this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
@@ -428,7 +432,8 @@ export class Game {
     };
     this.traffic.people = this.trains.people = this.traffic.saddles.people = this.people;
     this.trains.traffic = this.traffic;
-    this.traffic.shove = this.trains.shove = shove;
+    this.traffic.trams = this.trains.trams = Object.assign(this.trams, { people: this.people, traffic: this.traffic, cycles: this.cycles, trains: this.trains });
+    this.traffic.shove = this.trains.shove = this.trams.shove = shove;
     this.traffic.onHonk = (x, z) => this.hooks.honk(x, z);
     this.traffic.onCrash = (x, z, v) => this.hooks.crashed(x, z, v);
     // Those who come later have luck of their own, so that the streets do not notice it.
@@ -449,7 +454,7 @@ export class Game {
     this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
-    this.people.rushing = this.traffic.rushing;
+    this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
     this.people.cars = this.traffic.cars;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
     // Born on the pavement corner of a block, next to a crossing.
@@ -643,6 +648,7 @@ export class Game {
     this.cycles.prefill(env);
     this.people.prefill(env);
     this.boats.prefill(env);
+    this.trams.prefill(env);
   }
 
   /** A trail of rubbish along the pavement, so that the first bites are easy to find. */
@@ -719,6 +725,7 @@ export class Game {
     const { night } = this;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
+    this.trams.density = Math.min(1, this.density) * (1 - 0.5 * night);
     this.cycles.target = Math.round(clamp(9 * area, 7, 26) * this.density * (1 - 0.6 * night) * (1 - 0.75 * this.weather.cold));
     this.people.target = Math.round(Math.min(clamp(38 * area, 22, 90) * this.density, this.crowd) * (1 - 0.6 * night) * crowdOf(this.weather));
   }
@@ -824,6 +831,7 @@ export class Game {
     this.envCache.tick++;
     const env = this.env();
     this.trains.update(dt, env);
+    this.trams.update(dt, env);
     this.cycles.update(dt, env);
     this.meet();
     this.traffic.update(dt, env);
@@ -884,6 +892,7 @@ export class Game {
     guests.length = 0;
     if (this.field.rover.obj) guests.push(this.field.guest);
     for (const c of this.cycles.list) if (c.active) guests.push(c);
+    for (const t of this.trams.list) for (const c of t.coaches) guests.push(c);
     // What has begun to fall, or flies over the roofs, is out of everybody's way.
     for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
   }
@@ -1054,6 +1063,14 @@ export class Game {
         const f = (t.pushed ? -0.6 : 0.6) * t.v;
         if (!this.take(o, 2 * (o.qx * o.qz + o.qw * o.qy) * f, (1 - 2 * (o.qx * o.qx + o.qy * o.qy)) * f)) continue;
         this.trains.uncouple(t, k);
+        break;
+      }
+    }
+    for (const t of this.trams.list) {
+      for (let k = 0; k < t.coaches.length; k++) {
+        const { obj: o, vx, vz } = t.coaches[k]!;
+        if (!canSwallow(o.need, h.r, bite) || Math.hypot(o.x - h.x, o.z - h.z) > rim + o.reach * 0.45 || !this.take(o, vx * 0.6, vz * 0.6)) continue;
+        this.trams.uncouple(t, k);
         break;
       }
     }
