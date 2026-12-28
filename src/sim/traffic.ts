@@ -366,9 +366,14 @@ const HEAVY = 2;
 const LENGTHY = 6;
 const SWEEP = 8;
 const USUAL = 5.2;
+/** Metres after a turn until a long vehicle is straight again, and its speed on them. */
+const UNFOLD = 12;
+const TURNING = 4;
 const WIDE = 2.1;
 /** Seconds after which somebody at the line gets the room behind the junction before others. */
 const OWED = 20;
+/** Metres per second of those who start from further back than the line, on their way to it. */
+const PACE = 5;
 /** Metres that cyclists make themselves narrower beside something that points the same way. */
 export const ELBOWS = 0.1;
 /** Vehicles whose middles are further apart than this cannot touch. */
@@ -641,12 +646,13 @@ export class Traffic {
     if (c.way === 0 || next === c.line) return;
     const b = this.other;
     const end = next.length - this.clear(next, dir, true) - 1 - USUAL / 2;
+    this.unfold(c);
     let by = 0;
     for (; by < SWEEP; by += 0.5) {
       glide(next, dir, end - by, laneAt(next, 0), b);
       b.hw = WIDE / 2;
       b.hd = USUAL / 2;
-      if (!this.crosses(c, b, NARROW)) break;
+      if (!this.crosses(c, b, NARROW) && !this.unfolds(c, b, NARROW)) break;
     }
     if (by <= this.back(next, dir)) return;
     // Not where the road is too short for it.
@@ -657,6 +663,40 @@ export class Traffic {
     const both = this.swept.get(next) ?? [0, 0];
     both[dir > 0 ? 1 : 0] = by;
     this.swept.set(next, both);
+  }
+
+  // The way of a long vehicle from the end of its turn until it is straight again.
+  private readonly unfolding = Array.from({ length: UNFOLD }, () => new Box());
+  private readonly swerve: Drift = { off: 0, slope: 0 };
+
+  private unfold(c: Car): void {
+    const { spot, swerve } = this;
+    const next = c.next!;
+    const out = this.clear(next, c.nextDir, false);
+    const n = (POINTS - 1) * 2;
+    swerve.off = this.lean(c);
+    swerve.slope = 0;
+    let [x, z, fx, fz] = [c.path[n]!, c.path[n + 1]!, c.nose[n]!, c.nose[n + 1]!];
+    for (let k = 0; k < UNFOLD; k++) {
+      veer(swerve, 0, 1, TURNING, c.body);
+      glide(next, c.nextDir, out + k + 1, laneAt(next, c.nextLane) + swerve.off, spot);
+      const b = this.unfolding[k]!;
+      [b.fx, b.fz] = [fx, fz];
+      trail(b, c.body.rear, spot.x - x, spot.z - z);
+      [x, z, fx, fz] = [spot.x, spot.z, b.fx, b.fz];
+      b.x = x;
+      b.z = z;
+    }
+  }
+
+  /** Would it touch this on those metres? */
+  private unfolds(c: Car, o: Box, apart: number): boolean {
+    for (const b of this.unfolding) {
+      b.hw = c.wide / 2 + apart;
+      b.hd = c.len / 2 + apart;
+      if (depth(b, o) > 0) return true;
+    }
+    return false;
   }
 
   /** Is there a fire beside this road? What fell down lies on it, and the engine needs it. */
@@ -1373,7 +1413,10 @@ export class Traffic {
       c.nextLane = c.way > 0 ? a.line.lanes - 1 : 0;
       c.out = keep(c, a.line, c.nextLane) + hug(c);
       this.trace(c);
-      if (this.escapes(c, env)) return true;
+      if (!this.escapes(c, env)) continue;
+      c.tight = false;
+      if (c.len > LENGTHY) this.learn(c);
+      return true;
     }
     c.next = next;
     c.nextDir = nextDir;
@@ -2223,7 +2266,9 @@ export class Traffic {
       if (lit) {
         // Whoever has a light can rely on it.
         c.blind = false;
-        if (!rush && signalPhase(this.world.seed, node.id, env.time) !== group) {
+        // Whoever starts from further back needs longer to the line, and the others have green by then.
+        const early = this.back(c.line, c.dir) / PACE;
+        if (!rush && (signalPhase(this.world.seed, node.id, env.time) !== group || (early > 0 && signalPhase(this.world.seed, node.id, env.time + early) !== group))) {
           // Whoever stands in the way of a siren cannot move aside on the spot. The first one goes ahead, with care.
           if (c.v > 0.5 || c.waited < CARE || !this.pressed(c)) return false;
           bold = true;

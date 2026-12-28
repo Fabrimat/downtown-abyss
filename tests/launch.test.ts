@@ -342,6 +342,20 @@ describe.each(first.map((f) => [name(f), f] as const))('the launch site of %s', 
     expect(two.game.launch.phase).toBe('done');
   });
 
+  test('the rocket is still full when a run goes on in the middle of the countdown', () => {
+    const v = new Visit(f, 2.4);
+    v.wait(1);
+    v.take('launchbutton', ...BUTTON);
+    v.wait(2);
+    // Whoever waits below it swallows both of them.
+    v.take('fuelhose', ...HOSES[0]);
+    v.take('fuelhose', ...HOSES[1]);
+    v.wait(1);
+    const one = v.again();
+    expect(one.until('up', COUNT + 3)).toBe(true);
+    expect(one.news).toEqual(['count', 'up']);
+  });
+
   test('nothing is left behind by somebody who goes away', () => {
     const v = new Visit(f);
     v.wait(1);

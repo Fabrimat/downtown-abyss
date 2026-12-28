@@ -166,6 +166,7 @@ export class FaceBuilder {
     border: (i: number, j: number, south: boolean) => Border,
     /** How often this has gone wrong before. Every attempt is drawn anew, and with calmer lines. */
     private readonly attempt = 0,
+    private readonly christmas = false,
   ) {
     this.net = new Net(ids);
     this.rng = new Rng(hash(macro.seed, i, j, 600 + attempt * 5000));
@@ -223,7 +224,7 @@ export class FaceBuilder {
       if (mall) taken.add(mall);
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
-      dressUp(this.macro, this.net.blocks, this.area, taken);
+      dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
   }

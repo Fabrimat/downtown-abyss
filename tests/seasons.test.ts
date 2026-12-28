@@ -128,7 +128,7 @@ describe('things of the season', () => {
             for (const it of all[3]!) {
               count++;
               // Under the trees there are snowmen, on squares and by kiosks the stalls of winter.
-              expect(['snowman', 'xmasstall', 'chestnuts']).toContain(it.arch.key);
+              expect(['snowman', 'pretzelcart', 'chestnuts']).toContain(it.arch.key);
               expect(Math.floor(it.x / CH)).toBe(cx);
               expect(Math.floor(it.z / CH)).toBe(cz);
               expect(land.surface(it.x, it.z)).toBeGreaterThan(-0.5);
@@ -148,7 +148,7 @@ describe('things of the season', () => {
     const before = things();
     // Snowmen under the trees, stalls on the squares.
     expect(before).toContain('snowman');
-    expect(before.filter((k) => !['snowman', 'xmasstall', 'chestnuts'].includes(k))).toEqual([]);
+    expect(before.filter((k) => !['snowman', 'pretzelcart', 'chestnuts'].includes(k))).toEqual([]);
     g.setYear(yearOf('autumn'));
     const after = things();
     expect(after).toHaveLength(before.length);

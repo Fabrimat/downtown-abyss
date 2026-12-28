@@ -21,6 +21,7 @@ The city is only its seed. Kept is what is different:
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
 - the Department: attention, truce and the number of operations; one that was on begins again, with the hits it had
 - time, position in the year, and the state of the dice that deal the cards, so that nobody gets other ones by coming back; every new run shuffles them anew, also in the same city
+- `christmas`: whether it was Christmas when the run began. The date of the device decides that once, see `calendar.ts`. The city of the run stays like that, also when it is taken up again in February, because what was eaten is counted by its place in the chunk. Runs without it are from builds where every day was Christmas
 - `waits`: the seconds until a gulp, the lip, the sights and the files work again
 - `books`: what counts towards permits within one run
 - `stamped`: what was stamped during it, for the report at the end

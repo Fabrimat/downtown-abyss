@@ -7,7 +7,7 @@
  */
 import { BackSide, Color, CustomBlending, DoubleSide, MeshDepthMaterial, MeshLambertMaterial, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector3, Vector4, type Material, type Texture } from 'three';
 import { PORT } from '../sim/lens';
-import { LAYERS } from '../sim/plan/ground';
+import { LAYERS, SNOWED } from '../sim/plan/ground';
 import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
@@ -751,7 +751,9 @@ vec3 glowOut = vec3(0.);
     rr = rimRadius(dh);
     if (dist < rr) discard;
   }
-  int k = int(vKind + .5);
+  // Where Christmas is, there is snow in every season.
+  float snowed = step(${SNOWED}. - .5, vKind);
+  int k = int(vKind - snowed * ${SNOWED}. + .5);
   vec2 p = vPat;
   float px = max(fwidth(p.x), fwidth(p.y));
   float fine = 1. - smoothstep(.12, .5, px);
@@ -763,7 +765,7 @@ vec3 glowOut = vec3(0.);
   if (k == 9) {
     // Heaps of slush along the kerbs. Without snow there is nothing here.
     float n = vnoise(p * 1.1) * .6 + vnoise(p * 3.7) * .4;
-    float heap = vTake * 1.15 * snowAt(vWPos) - n * .72;
+    float heap = vTake * 1.15 * max(snowed, snowAt(vWPos)) - n * .72;
     if (heap < .1) discard;
     c = mix(${glsl(0x9aa2b0)}, ${SNOW}, smoothstep(.1, .5, heap)) * (.93 + .1 * vnoise(p * 6.));
   } else if (k == 1) {
@@ -841,7 +843,7 @@ vec3 glowOut = vec3(0.);
     c = mix(c, k == 2 && f.y > .6 ? vec3(.92, .9, .84) : petalColour(f.y), f.x * fine);
   }
   // Nothing is white under water.
-  float snow = lies > 0. ? snowAt(vec3(vWPos.x, high, vWPos.z)) * smoothstep(0., .25, vWPos.y - waterAt(vWPos.xz)) : 0.;
+  float snow = lies > 0. ? max(snowed, snowAt(vec3(vWPos.x, high, vWPos.z))) * smoothstep(0., .25, vWPos.y - waterAt(vWPos.xz)) : 0.;
   float white = 0.;
   if (lies * snow > .01) {
     // Turned against each other, or the patches would show the grid of the noise.

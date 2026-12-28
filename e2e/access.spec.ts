@@ -135,6 +135,10 @@ for (const bigText of [false, true]) {
         await look('keys');
         await page.keyboard.press('Escape');
         await expect(page.getByRole('heading', { name: t('page.settings') })).toBeVisible();
+        await page.getByRole('button', { name: t('page.effects') }).click();
+        await look('effects');
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('heading', { name: t('page.settings') })).toBeVisible();
         await page.getByRole('button', { name: t('settings.progress_open') }).click();
         await expect(page.getByRole('heading', { name: t('page.progress') })).toBeVisible();
         await look('progress');
