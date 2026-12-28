@@ -244,7 +244,7 @@ High and Ultra can be drawn with a better light. It is a switch in the settings 
 
 It must never leave a broken picture behind:
 
-- All its programs are made and checked while the plain light goes on (`set` and `ready`). Only when every one is good, the materials change over, from one picture to the next.
+- All its programs are made and checked while the plain light goes on (`set` and `ready`), those of up to three materials at a time where the browser can do that in the background (`abreast`). The report about frame times says how many seconds it took. Only when every one is good, the materials change over, from one picture to the next.
 - A program that fails later, or a first picture of one flat colour, switches it off, and the plain picture is drawn in the same frame. `View.glow` says how it is doing, and the settings show it.
 - Before it is tried, a note is left in the memory of `picture.ts`, and taken back after three seconds of pictures. A page that finds such a note begins without it. So does one whose graphics card has stopped.
 
