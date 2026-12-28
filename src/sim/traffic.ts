@@ -372,6 +372,8 @@ const TURNING = 4;
 const WIDE = 2.1;
 /** Seconds after which somebody at the line gets the room behind the junction before others. */
 const OWED = 20;
+/** Metres per second of those who start from further back than the line, on their way to it. */
+const PACE = 5;
 /** Metres that cyclists make themselves narrower beside something that points the same way. */
 export const ELBOWS = 0.1;
 /** Vehicles whose middles are further apart than this cannot touch. */
@@ -2261,7 +2263,9 @@ export class Traffic {
       if (lit) {
         // Whoever has a light can rely on it.
         c.blind = false;
-        if (!rush && signalPhase(this.world.seed, node.id, env.time) !== group) {
+        // Whoever starts from further back needs longer to the line, and the others have green by then.
+        const early = this.back(c.line, c.dir) / PACE;
+        if (!rush && (signalPhase(this.world.seed, node.id, env.time) !== group || (early > 0 && signalPhase(this.world.seed, node.id, env.time + early) !== group))) {
           // Whoever stands in the way of a siren cannot move aside on the spot. The first one goes ahead, with care.
           if (c.v > 0.5 || c.waited < CARE || !this.pressed(c)) return false;
           bold = true;
