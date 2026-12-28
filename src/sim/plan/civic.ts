@@ -112,6 +112,8 @@ export function stationOf(macro: Macro, i: number, j: number): Station | null {
 
 /** Blocks that are tried for each before it is given up. */
 const TRIES = 6;
+/** Metres to the middle of a block at the water within which a nuclear plant counts as standing by it. */
+const COAST = 260;
 
 /**
  * How far a place stays from the middle of a line, a little more than what fill.ts asks for in the
@@ -128,12 +130,15 @@ export function* found(macro: Macro, i: number, j: number, blocks: readonly Bloc
     if (isStation(name) ? name !== own : hash01(seed, i, j, 680 + n) >= (q.share ?? 0)) continue;
     const room = q.wide * q.deep * q.least * q.least;
     const list: [score: number, b: Block][] = [];
+    // The cooling towers want water: a plant of that kind stands close to the sea or a lake where there is one, though not right at it.
+    const coast = name === 'power' ? blocks.filter((b) => beside(b, 'shore')).map((b) => centroid(b.pts)) : [];
     for (const b of free) {
       if (b.use || b.area < room || !q.on.has(area.get(b.id) ?? 'fields')) continue;
       const [x, z] = centroid(b.pts);
       const s = q.suits(b, macro.density(x, z));
       // Not on a field of the size of a village: most of it would be left over.
-      if (s > 0) list.push([s - b.area / 200000 + 0.8 * hash01(seed, b.id % 65536, i * 64 + j, 700 + n), b]);
+      const wet = coast.some(([u, v]) => (u - x) * (u - x) + (v - z) * (v - z) < COAST * COAST) ? 1 : 0;
+      if (s > 0) list.push([s + wet - b.area / 200000 + 0.8 * hash01(seed, b.id % 65536, i * 64 + j, 700 + n), b]);
     }
     list.sort((a, b) => b[0] - a[0]);
     for (const [, b] of list.slice(0, TRIES)) {
@@ -598,18 +603,18 @@ function prison(p: Plot, ways: readonly Way[]): void {
   const deep = y1 - y0;
   const left = -half + 15.4;
   const mid = (y0 + y1) / 2;
-  if (deep > 11) {
+  if (deep > 8.4) {
     // Round and round, always the same way. The grass in the middle is doing well.
     const r = Math.min(6, deep / 2 - 1.6);
     const c = left + r + 6.6;
     p.disc(c, mid, r + 1, SURFACE.loose, 0xa98a5e);
     p.disc(c, mid, r - 1, SURFACE.grass, TURF, 2);
-    p.rounds(c, mid, r, r > 5 ? 10 : 7, 0.9, STRIPES, { role: 'prisoner', act: Act.Free, held: 'none', day: true });
+    p.rounds(c, mid, r, r > 5 ? 10 : r > 3.8 ? 7 : 5, 0.9, STRIPES, { role: 'prisoner', act: Act.Free, held: 'none', day: true });
     guard(p, c, mid, 0, -1);
     // Whoever has had enough of that lifts something.
     const w0 = c + r + 3.4;
     const w1 = Math.min(half - 3, w0 + 14.4);
-    if (w1 - w0 > 6) {
+    if (w1 - w0 > 6 && deep > 9) {
       p.pad(w0, w1, mid - 4.4, mid + 4.4, SURFACE.concrete, CONCRETE);
       let k = 0;
       for (let x = w0 + 1.8; x < w1 - 1; x += 3.4) for (const s of [-1, 1]) {

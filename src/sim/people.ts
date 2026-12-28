@@ -1775,7 +1775,8 @@ export class People {
         // Caught.
         if ((w.mode as Mode) === 'stare') return;
         if (q) {
-          const [ax, az] = [q.obj.x - o.x, q.obj.z - o.z];
+          const ax = q.obj.x - o.x;
+          const az = q.obj.z - o.z;
           const f = (pace * 1.25) / Math.max(Math.hypot(ax, az), 0.01);
           vx = ax * f;
           vz = az * f;

@@ -101,6 +101,21 @@ describe('the power', () => {
     expect(dark.t).toBe(0);
   });
 
+  test('a mast or a transformer that went first does not hide whose lights they are', { timeout: 60_000 }, () => {
+    for (const [first, then, what, reach] of [['powerpylon', 'windturbine', 'windless', 205], ['inverter', 'solarrow', 'sunless', 138]] as const) {
+      const { game, told, run } = city(7, 14);
+      feed(game, first);
+      run(5);
+      feed(game, then);
+      run(5);
+      expect(told).toEqual(['blackout', what]);
+      expect(game.world.dark.r).toBe(reach);
+      feed(game, then);
+      run(1);
+      expect(told).toEqual(['blackout', what]);
+    }
+  });
+
   test('a reactor empties everything around it, wakes up the Department, and ends as well', { timeout: 60_000 }, () => {
     const { game, told, run } = city(7, 14);
     run(1);

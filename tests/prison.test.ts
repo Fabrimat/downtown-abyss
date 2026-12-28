@@ -59,7 +59,9 @@ describe('the plan of a prison', () => {
     }
     const share = (key: ArchKey): number => prisons.filter((p) => p.items.some((it) => it.arch.key === key)).length / prisons.length;
     console.info(['weights', 'cabbage', 'washline', 'bin', 'visitors', 'shed', 'floodlight', 'van', 'bench'].map((k) => `${k} ${share(k as ArchKey).toFixed(2)}`).join(', '));
-    console.info(`rings ${(prisons.filter((p) => p.items.some((it) => it.round && it.roam! > 3)).length / prisons.length).toFixed(2)}, people ${Math.min(...prisons.map((p) => people(p).length))} to ${Math.max(...prisons.map((p) => people(p).length))}`);
+    const rings = prisons.filter((p) => p.items.some((it) => it.round && it.roam! > 2)).length / prisons.length;
+    expect(rings, 'prisons where they walk in a circle').toBe(1);
+    console.info(`people ${Math.min(...prisons.map((p) => people(p).length))} to ${Math.max(...prisons.map((p) => people(p).length))}`);
     expect(share('visitors')).toBeGreaterThan(0.9);
     expect(share('washline')).toBeGreaterThan(0.6);
   });

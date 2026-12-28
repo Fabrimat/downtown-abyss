@@ -119,13 +119,16 @@ export class Consequences {
     const { dark } = this.world;
     const { now } = this;
     if (dark.t > 0) {
-      if (more > 0 && now.what === what && Math.hypot(x - now.x, z - now.z) < SITE) {
+      // A small part of the same station may have gone before, a transformer or a mast. From now on it has a name.
+      const named = now.what === what;
+      if (more > 0 && (named || (now.what === 'blackout' && now.reach < most)) && Math.hypot(x - now.x, z - now.z) < SITE) {
         // The next few streets.
-        const wide = Math.min(most, now.reach + more);
+        const wide = Math.max(now.reach, Math.min(most, now.reach + more));
         now.grown = clamp(dark.r / wide, 0, 0.99);
         now.reach = wide;
+        now.what = what;
         dark.t = Math.max(dark.t, time);
-        return false;
+        return !named;
       }
       const inside = Math.hypot(x - dark.x, z - dark.z) < Math.max(dark.r, now.reach);
       const full = Math.max(dark.r, now.reach);
