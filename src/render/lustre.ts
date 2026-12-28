@@ -225,8 +225,8 @@ uniform sampler2D uFrom;
 uniform vec2 uTexel;
 uniform float uFloor;
 vec3 tap(vec2 o){
-  // Also keeps out what is not a number, or one such pixel would become a large spot.
-  vec3 c = min(max(textureLod(uFrom, vPage + o * uTexel, 0.).rgb, vec3(0.)), vec3(12.));
+  // Also keeps out what is not a number, or one such pixel would become a large spot. For that the zero comes first.
+  vec3 c = min(max(vec3(0.), textureLod(uFrom, vPage + o * uTexel, 0.).rgb), vec3(12.));
   // Only the first step: what is not bright does not glow, and single bright points count less.
   float l = max(c.r, max(c.g, c.b));
   return uFloor > 0. ? c * smoothstep(uFloor, uFloor * 2.2, l) / (1. + .15 * l) : c;
