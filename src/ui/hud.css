@@ -898,6 +898,13 @@
   }
 }
 
+/* Beside the receipt there is no room for the news of a new version, so it goes below. */
+@media (orientation: portrait) and (max-width: 359px) {
+  .hud .fresh {
+    top: calc(var(--top) + 6.4rem);
+  }
+}
+
 /* A tall screen has room for the alarm to stand out. */
 @media (orientation: portrait) and (min-height: 701px) {
   .alarm {
