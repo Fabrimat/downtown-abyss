@@ -48,7 +48,7 @@ function yards(seed: number): Yard[] {
     }
     // Not every block that was chosen has the room in the end. Then nothing of it is there.
     if (!items.some((it) => (it.arch.key === LARGE[block.use!] || (block.use === 'retail' && it.arch.key === 'supermarket')) && inside(block.pts, it.x, it.z))) continue;
-    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id);
+    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id && cutter.yard(d));
     out.push({ seed, block, drives: [...new Set(drives)], items, cutter });
   }
   return out;
@@ -122,6 +122,52 @@ test('nothing stands in a way in or in the lane behind it', () => {
     }
   }
   expect([...new Set(wrong)]).toEqual([]);
+});
+
+/** Blocks with a factory or a farmhouse in the middle of a city and around it, and the ways into them. */
+function plain(seed: number): { yard: Yard; kind: 'factory' | 'farm' }[] {
+  const plan = new Plan(seed);
+  const cutter = new Cutter(plan, new Land(plan));
+  const out: { yard: Yard; kind: 'factory' | 'farm' }[] = [];
+  for (const f of plan.around(-1500, -1500, 1500, 1500)) {
+    plan.lines(f);
+    for (const block of f.net.blocks) {
+      const area = plan.areaOf(block);
+      const kind = area === 'industrial' ? 'factory' : area === 'fields' || area === 'meadow' ? 'farm' : null;
+      if (!kind || block.use) continue;
+      const { items, drives } = cutter.fill(block, area);
+      if (items.some((it) => it.arch.key === (kind === 'farm' ? 'house' : 'factory') || (kind === 'factory' && it.arch.key === 'warehouse'))) out.push({ yard: { seed, block, drives: [...drives], items: [...items], cutter }, kind });
+    }
+  }
+  return out;
+}
+
+test('nearly every factory and every farm has its way in, and nothing stands in it', () => {
+  const wrong: string[] = [];
+  const count = { factory: [0, 0], farm: [0, 0] };
+  for (const { yard: y, kind } of [1, 2, 3, 5, 7, 11].flatMap(plain)) {
+    count[kind][0]!++;
+    if (y.drives.length > 0) count[kind][1]!++;
+    const still = y.items.filter((it) => it.arch.cat !== 'people' && it.arch.cat !== 'animals');
+    for (const d of y.drives) {
+      const at = `${kind} of city ${y.seed}, block ${y.block.id}`;
+      // The road knows about it, or nobody would paint it.
+      expect(y.cutter.drives(d.line).some((q) => q.block === d.block && q.s === d.s), at).toBe(true);
+      const [ax, az, bx, bz] = d.to as [number, number, number, number];
+      expect(inside(y.block.pts, ax, az) && inside(y.block.pts, bx, bz), at).toBe(true);
+      const length = Math.hypot(d.aisle[2]! - d.aisle[0]!, d.aisle[3]! - d.aisle[1]!);
+      for (let s = 0; s <= length; s += 0.5) {
+        const [x, z] = along(d.aisle, s);
+        for (const it of still) if (gap(it, x, z) < 1.2) wrong.push(`${at}: ${it.arch.key}`);
+      }
+    }
+  }
+  if (process.env['TELL']) console.log(JSON.stringify(count), wrong.slice(0, 20));
+  expect([...new Set(wrong)]).toEqual([]);
+  for (const [all, open] of [count.factory, count.farm] as [number, number][]) {
+    expect(all).toBeGreaterThan(10);
+    expect(open / all).toBeGreaterThan(0.85);
+  }
 });
 
 test('every parked car gets out into the lane, forwards or backwards', () => {

@@ -195,7 +195,7 @@ export class Cutter {
     this.busesOf.clear();
   }
 
-  private fill(b: Block, area: Area): Filled {
+  fill(b: Block, area: Area): Filled {
     return this.blocks.get(b.id, () => {
       const c = this.box(b.id, b.pts);
       // Whether a street ends at a corner is only certain once all faces around it are there.
@@ -236,7 +236,7 @@ export class Cutter {
 
   /** Ways into the yards on both sides of a road. */
   drives(l: Line): readonly Drive[] {
-    const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l)) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
+    const of = (b: Block | null): readonly Drive[] => (b && (b.use || ROADS[l.kind]) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
     const [p, q] = [of(l.right), of(l.left)];
     return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line.id === l.id).map((d) => (d.line === l ? d : { ...d, line: l })) : NO_DRIVES;
   }

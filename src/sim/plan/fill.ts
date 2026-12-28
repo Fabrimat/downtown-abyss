@@ -13,7 +13,7 @@ import type { Area } from './face';
 import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
-import type { Pad } from './plot';
+import { entrance, type Pad } from './plot';
 import type { Round } from '../rounds';
 import type { Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
@@ -509,6 +509,8 @@ function yards(l: Lot, port: Port | null): void {
   const large = port !== null && wharf(port.quay, mx, mz);
   // Nothing else in front of the stacks, not even a crate.
   if (large) l.hem(STRIP);
+  // A shop or a petrol station in it has brought its own.
+  if (!port && l.drives.length === 0) entrance(l, 6.5, 20);
   row(
     l,
     () => {

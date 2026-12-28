@@ -2,7 +2,7 @@
 import type { ArchKey } from '../archetypes';
 import { room, type Drive } from './drives';
 import type { Item, Lot } from './fill';
-import type { Surface } from './ground';
+import { SURFACE, type Surface } from './ground';
 import { ROADS, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
 import { STANDS, type Need, type Stand } from './stands';
@@ -21,6 +21,7 @@ const FEW = [0.5, 0.38, 0.62, 0.26, 0.74] as const;
 const MANY = [...FEW, 0.44, 0.56, 0.32, 0.68, 0.2, 0.8] as const;
 /** Metres between the places where the ground is looked at. */
 const PROBE = 5;
+const ASPHALT = 0x6a6e79;
 
 export class Plot {
   private readonly drives: Drive[] = [];
@@ -142,6 +143,15 @@ export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: 
     }
   }
   return null;
+}
+
+/** A way in for a yard that is not laid out as a whole: asphalt, `deep` metres long, on which nothing stands. */
+export function entrance(l: Lot, wide: number, deep: number): void {
+  const p = plot(l, wide + 0.6, deep, undefined, [[0, wide]]);
+  if (!p) return;
+  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.asphalt, ASPHALT);
+  p.drive(0, wide, [0, 0, 0, deep - 1.5]);
+  p.close();
 }
 
 function open(l: Lot, x: number, z: number, ux: number, uz: number, w: number, d: number): boolean {
