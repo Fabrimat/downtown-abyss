@@ -218,10 +218,10 @@ export class Zoo {
         this.open.add(k);
         // What was open already when it came into the picture is no news.
         if (this.seen.has(k)) {
+          news = true;
           const [x, z] = siteOf(q, gap.a, gap.b);
           // Nor is it when the hole has had them all before.
           if (this.free(q, pen, gap)) {
-            news = true;
             this.shown = SHOWN;
             this.hooks.zoo('out', x, z, pen.beast);
             this.fright(x, z);
@@ -387,7 +387,7 @@ export class Zoo {
       const [ax, az] = [o.x - box.x, o.z - box.z];
       const room = (o.arch.w + o.arch.d) / 4 + 0.7;
       if (Math.abs(ax) + Math.abs(az) > (box.hd + room) * 1.5) continue;
-      // Along the car and across it. Whoever comes from the front goes around it on the side where there is more room.
+      // Along the car and across it. Whoever comes from the front goes around it on the side where it is already.
       const [u, v] = [(ax * box.fx + az * box.fz) / (box.hd + room), (ax * box.fz - az * box.fx) / (box.hw + room)];
       const deep = 1 - Math.hypot(u, v);
       if (deep <= 0) continue;

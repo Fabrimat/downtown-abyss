@@ -103,6 +103,17 @@ describe('the plan of the zoo', () => {
     }
   });
 
+  test('every keeper has a clear way to the avenue', () => {
+    for (const f of all) {
+      for (const it of things(f)) {
+        if (it.folk?.role !== 'zookeeper') continue;
+        const [a0, a1] = [Math.min(0, it.a), Math.max(0, it.a)];
+        for (const o of PENS) expect(a1 > o.a0 && a0 < o.a1 && it.b > o.b0 && it.b < o.b1, `${name(f)}: ${it.a.toFixed(1)},${it.b.toFixed(1)} through ${o.beast}`).toBe(false);
+        expect(a1 > HOUSE[0] - 7 && Math.abs(it.b - HOUSE[1]) < 8, `${name(f)}: ${it.a.toFixed(1)},${it.b.toFixed(1)} through the glass house`).toBe(false);
+      }
+    }
+  });
+
   test('every animal has room to walk, and stays behind its fence', () => {
     for (const f of all) {
       for (const it of things(f)) {
@@ -264,6 +275,38 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     expect(longest).toBeLessThan(25);
     expect(waited).toBeGreaterThan(0);
     expect(thrown).toBe(0);
+  });
+
+  test('a car stops for an elephant in front of it, and is not thrown away by one that runs into it', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    v.take('zoofence', fenceOf(PENS[0]!)[2]!);
+    v.wait(1);
+    const w = v.game.zoo.out.find((w) => !w.keeper)!;
+    const { cars } = v.game.traffic;
+    const quick = (): (typeof cars)[number] | undefined => cars.find((c) => c.active && c.v > 5 && c.turn < 0 && c.crash <= 0 && c.obj.need > 1.4 && c.obj.need < 2.4);
+    const until = (): NonNullable<ReturnType<typeof quick>> => {
+      for (let t = 0; t < 40 && !quick(); t += DT) v.step();
+      return quick()!;
+    };
+    // It stands still, 14 m ahead.
+    const c = until();
+    const [x, z] = [c.box.x + c.box.fx * 14, c.box.z + c.box.fz * 14];
+    let slowest = Infinity;
+    v.wait(5, () => {
+      [w.obj.x, w.obj.z, w.vx, w.vz] = [x, z, 0, 0];
+      slowest = Math.min(slowest, c.v);
+    });
+    expect(slowest).toBeLessThan(0.5);
+    expect(c.active).toBe(true);
+    // And now it comes from the front, as fast as nothing here runs.
+    const d = until();
+    const { obj } = d;
+    [w.obj.x, w.obj.z] = [d.box.x + d.box.fx * 3, d.box.z + d.box.fz * 3];
+    [w.vx, w.vz] = [-d.box.fx * 12, -d.box.fz * 12];
+    v.wait(1);
+    expect(d.crash).toBeGreaterThan(0);
+    expect(v.game.bodies.list.some((b) => b.active && b.obj === obj)).toBe(false);
   });
 
   test('every enclosure has somebody who comes after its animals, also the last one', () => {

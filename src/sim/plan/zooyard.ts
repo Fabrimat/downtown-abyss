@@ -122,7 +122,8 @@ export function layZoo(l: Lot, q: Site): void {
   p.put('zoosign', 5.6, ACROSS - 2.6, -1, -1, GREEN);
   p.put('statue', 0, BEHIND, 0, -1);
   for (const a of [-42, -16, 30, 42]) p.put('bench', a, ACROSS + 2.8, 0, -1);
-  for (const [a, b] of [[-3.4, 32], [3.2, 57], [28, ACROSS - 2], [-20, ACROSS - 2.2], [-37, INSIDE], [37, INSIDE], [-23, 58], [23, 57], [-3, 67], [40, ACROSS - 2.4]] as const) p.stand(a, b, -Math.sign(a), 0.4, GREEN, { role: 'zookeeper', act: Act.Free, held: 'none' });
+  // Each with a clear way to the avenue, see call() in sim/zoo.ts.
+  for (const [a, b] of [[-3.4, 32], [3.2, 57], [28, ACROSS - 2], [-20, ACROSS - 2.2], [-37, INSIDE], [37, INSIDE], [-38, ACROSS - 2.2], [15, ACROSS - 2.4], [-3, 67], [40, ACROSS - 2.4]] as const) p.stand(a, b, -Math.sign(a), 0.4, GREEN, { role: 'zookeeper', act: Act.Free, held: 'none' });
   for (let k = 0; k < 16; k++) {
     const s = k % 2 ? 1 : -1;
     const along = k % 4 < 2;
