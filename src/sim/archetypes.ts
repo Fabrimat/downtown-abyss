@@ -59,6 +59,7 @@ const rows = {
   pallet: ['street', 1.3, 1.1, 1.2],
   crate: ['street', 1.2, 1.2, 1.2],
   fence: ['street', 4.0, 1.0, 0.2, { need: 1.0 }],
+  charger: ['street', 0.6, 1.7, 0.45],
   railing: ['street', 3.6, 1.05, 0.14, { need: 1.0 }],
   trampoline: ['street', 2.8, 0.9, 2.8],
   swing: ['street', 3.4, 2.4, 1.6],
@@ -137,14 +138,38 @@ const rows = {
   tractor: ['vehicles', 2.1, 2.9, 3.9],
   harvester: ['vehicles', 5.2, 3.7, 6.6, { need: 2.7, worth: 1.3 }],
   trailer: ['vehicles', 2.3, 1.9, 4.8],
+  // Who drives where, and how fast, is in fleet.ts.
+  mini: ['vehicles', 1.65, 1.5, 2.9],
+  estate: ['vehicles', 1.9, 1.5, 4.7],
+  suv: ['vehicles', 2.0, 1.75, 4.6, { worth: 1.1 }],
+  sports: ['vehicles', 1.95, 1.1, 4.3, { worth: 1.6 }],
+  cabrio: ['vehicles', 1.85, 1.3, 4.1, { worth: 1.3 }],
+  classic: ['vehicles', 1.8, 1.6, 3.9, { worth: 1.7 }],
+  pickup: ['vehicles', 2.0, 1.7, 5.1],
+  electric: ['vehicles', 1.9, 1.45, 4.4, { worth: 1.1 }],
+  postvan: ['vehicles', 2.0, 2.25, 4.6, { worth: 1.2 }],
+  icevan: ['vehicles', 2.4, 3.4, 5.2, { worth: 1.8 }],
+  caravan: ['vehicles', 2.2, 2.5, 5.0],
+  tourer: ['vehicles', 2.2, 2.5, 8.9, { worth: 1.2 }],
+  minibus: ['vehicles', 2.1, 2.5, 5.6],
+  coach: ['vehicles', 2.55, 3.0, 9.6, { worth: 1.2 }],
+  schoolbus: ['vehicles', 2.45, 2.85, 7.8, { worth: 1.2 }],
+  mover: ['vehicles', 2.5, 3.2, 7.2],
+  tipper: ['vehicles', 2.5, 2.65, 6.9],
+  tanker: ['vehicles', 2.5, 3.3, 8.8, { worth: 1.3 }],
+  transporter: ['vehicles', 2.5, 3.6, 9.6, { worth: 1.5 }],
+  refuse: ['vehicles', 2.5, 3.0, 7.8, { worth: 1.2 }],
+  sweeper: ['vehicles', 2.25, 2.3, 3.9, { worth: 1.3 }],
+  plough: ['vehicles', 2.9, 2.8, 8.1, { worth: 1.4 }],
+  towtruck: ['vehicles', 2.45, 2.8, 7.2, { worth: 1.2 }],
   boat: ['vehicles', 2.4, 2.6, 6.4],
   barge: ['vehicles', 5.0, 4.6, 16.0],
   // On the water
   buoy: ['street', 1.1, 2.0, 1.1],
   post: ['street', 0.5, 1.5, 0.5],
   jetty: ['street', 2.4, 0.9, 12.0, S],
-  gull: ['nature', 2.0, 0.6, 0.95, { need: 0.42 }],
-  swan: ['nature', 1.1, 1.3, 1.5, { need: 0.6 }],
+  gull: ['nature', 0.7, 0.6, 0.95, { need: 0.42 }],
+  swan: ['nature', 0.85, 1.3, 1.5, { need: 0.6 }],
   lilies: ['nature', 2.4, 0.3, 2.2],
   shoal: ['nature', 2.4, 0.4, 2.4, { need: 0.9 }],
   dolphin: ['nature', 0.9, 1.0, 2.6],
@@ -304,7 +329,7 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'hydrant','postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
+const UPRIGHT = new Set<ArchKey>(['burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'parksign', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'charger']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */

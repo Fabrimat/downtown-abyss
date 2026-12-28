@@ -75,7 +75,7 @@ if (nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
 if (gapCut) discard;
 `;
 
-/** In the city shader: the same porthole as in front of the hole, with the outline of the opening. */
+/** In the city shader: the same porthole as in front of the hole, with an edge that is a screen as well. Needs `sieve`. */
 export const GAP_CITY = /* glsl */ `
 bool gapCut = false;
 if (uGaps > 0 && vHigh < .02) {
@@ -98,8 +98,7 @@ if (nearGaps(spot) || nearGaps(vWPos.xz)) for (int i = 0; i < uGaps; i++) {
     vec2 o = gapOff(i, spot);
     float d = length(o), w = r * 1.22 + .3;
     if (d < w * 1.2 && dot(spot - o - vWPos.xz, normalize(rel)) > r * 1.1 + .6) {
-      gapCut = gapCut || (d < w && (gap || !fine));
-      ink = ink || (!fine && d < w + length(vec3(rel, uEye.y - uGapAxis[i].z)) * .0045);
+      gapCut = gapCut || clamp((w * 1.2 - d) / (w * .2), 0., 1.) * (fine ? .5 : 1.) > sieve(gl_FragCoord.xy);
     }
   }
   gapCut = gapCut || (r < vSee.y && (gap || !fine) && vHigh < r * 1.1 + 1. && length(gapOff(i, vWPos.xz)) < r * 1.02);
@@ -131,8 +130,8 @@ export class Openings {
     this.geo.instanceCount = 0;
     this.mesh = new Mesh(this.geo, material);
     this.mesh.frustumCulled = false;
-    // After the ground, which hides most of it.
-    this.mesh.renderOrder = 1;
+    // After the ground, which hides most of it, and after the shaft of the hole.
+    this.mesh.renderOrder = 3;
   }
 
   /** (ox, oz) is where scene space begins, `lift` the height of the land under the hole. */
@@ -160,7 +159,7 @@ export class Openings {
       all.x += at[k]!.x / n;
       all.y += at[k]!.y / n;
     }
-    // The widest thing around an opening is its porthole, with an outline.
+    // The widest thing around an opening is its porthole.
     for (let k = 0; k < n; k++) all.z = Math.max(all.z, Math.hypot(at[k]!.x - all.x, at[k]!.y - all.y) + Math.hypot(along[k]!.x, along[k]!.y) + at[k]!.z * 1.6 + 1);
     // From the camera, one that lies higher or lower hides behind something else.
     all.z += apart * 1.5;

@@ -43,7 +43,7 @@ function beside(g: Ground, by = 48): Game {
   const { yard } = g;
   // On the other side of the yard than the road, or along it if there is water.
   const f = Math.sign((yard.x - gate!.aisle[0]!) * -yard.uz + (yard.z - gate!.aisle[1]!) * yard.ux) || 1;
-  const game = new Game({ seed: g.seed, x: yard.x - yard.uz * f * by, z: yard.z + yard.ux * f * by, mass: massFor(0.85), relaxed: true });
+  const game = new Game({ seed: g.seed, x: yard.x - yard.uz * f * by, z: yard.z + yard.ux * f * by, mass: massFor(0.85), mode: 'sated' });
   game.range = 125;
   game.prepare();
   return game;

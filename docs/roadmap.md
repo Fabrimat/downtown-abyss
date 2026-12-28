@@ -4,7 +4,7 @@ What is planned, in this order. Every stage ends with something that can be play
 
 | | Stage | State |
 | --- | --- | --- |
-| 1 | The first playable city, relaxed runs, the city map, updates that arrive by themselves | Done |
+| 1 | The first playable city, runs without hunger, the city map, updates that arrive by themselves | Done |
 | 2 | The helicopter can be caught, and full attention ends in Operation Cork | Done |
 | 3 | A new world: curved streets, districts with shapes of their own, rivers, lakes and sea, hills and mountains, curved railways | Done |
 | 4 | New sounds and music, and everything offline after one visit | In review |
@@ -18,6 +18,7 @@ What is planned, in this order. Every stage ends with something that can be play
 | 12 | Harbour and shores: ports with cranes and ferries, fishing villages, marinas, beaches | Prototype |
 | 13 | Trains and stations: working switches, branches, tunnels, several kinds of trains, from a halt to a terminal | Prototype |
 | | Leave a run and continue it later | In review |
+| | Game modes, the first two with hunger and without | In review |
 | | Businesses: shops, restaurants and services on the ground floors, a high street in every village, and streets with a theme | In review |
 | 14 | Areas: many more kinds of districts and villages, food streets, camp sites with motorhomes, power stations, hospitals, building sites and other services, and people doing things there | Planned |
 | 15 | Unique places and large events, some in every city, with a page that collects them | Planned |
@@ -29,5 +30,5 @@ What is planned, in this order. Every stage ends with something that can be play
 - Nothing appears or disappears in the picture.
 - Traffic, trains and people never get stuck.
 - Records and settings survive every update.
-- Relaxed runs, reduced motion, keyboard play and offline play keep working.
+- Every game mode, reduced motion, keyboard play and offline play keep working.
 - The same city name builds the same city, until a stage changes how cities are built. The game says so when that happens.

@@ -240,6 +240,8 @@ export class View {
   private fitted = 0;
   private width = 1;
   private height = 1;
+  /** Has the canvas got the size that the window and the level ask for? */
+  private fits = false;
   private clock = 0;
   quality: QualityLevel;
 
@@ -262,6 +264,8 @@ export class View {
     const bottom = new Mesh(new CircleGeometry(0.92, 32).rotateX(Math.PI / 2).translate(0, -1, 0), mat);
     this.shaft.add(bottom);
     this.shaft.frustumCulled = bottom.frustumCulled = false;
+    // After the ground, which hides what lies outside of the opening.
+    this.shaft.renderOrder = bottom.renderOrder = 2;
     this.hole.add(this.shaft);
 
     this.ring = new Mesh(new RingGeometry(1.08, 1.33, 72).rotateX(-Math.PI / 2), ringMaterial());
@@ -425,13 +429,24 @@ export class View {
     this.resize(this.width, this.height);
   }
 
+  /**
+   * Takes note of the size of the window. A canvas that gets another size is empty until something is
+   * drawn, and what lies behind it would be seen for a moment. So that waits for the next picture.
+   */
   resize(w: number, h: number): void {
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
+    this.camera.aspect = this.width / this.height;
+    this.fits = false;
+  }
+
+  /** Gives the canvas its size. Only right before a picture. */
+  private fit(): void {
+    if (this.fits) return;
+    this.fits = true;
     const { pixelRatio, pixels } = this.quality;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, pixelRatio, Math.sqrt((pixels * 1e6) / (this.width * this.height))));
     this.renderer.setSize(this.width, this.height, false);
-    this.camera.aspect = this.width / this.height;
   }
 
   /** Hands everything back to the graphics card at once, instead of whenever the browser tidies up. The view is of no use after that. */
@@ -758,6 +773,7 @@ export class View {
   private lived = 0;
 
   render(game: Game, dt: number): void {
+    this.fit();
     this.clock += dt;
     const h = game.hole;
     if (Math.abs(h.x - origin.x) > REBASE || Math.abs(h.z - origin.z) > REBASE) this.rebaseTo(h.x, h.z);
@@ -846,6 +862,8 @@ export class View {
     const h = game.hole;
     this.hole.position.set(hx, shared.uLift.value, hz);
     this.shaft.scale.set(h.r, h.r * DEPTH, h.r);
+    // It shows how full the hole is, and nothing else.
+    this.ring.visible = game.rules.hunger;
     this.ring.position.y = 0.1;
     this.ring.scale.setScalar(h.r * (1 + this.punch * 0.05));
     moor(this.ring.geometry, this.stage.land, this.stage.relief.wet, h.x, h.z, this.ring.scale.x);

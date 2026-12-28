@@ -74,7 +74,7 @@ function watch({ ways, frames, pace, part }: Watch): { jumps: number; turns: num
     if (way === 'plain') {
       for (const p of view.stage.pools) {
         const a = p.mesh.geometry.getAttribute('aFx');
-        for (let k = 1; k < a.array.length; k += 2) a.array[k] = 0;
+        for (let k = 1; k < a.array.length; k += 4) a.array[k] = 0;
         a.needsUpdate = true;
       }
     }

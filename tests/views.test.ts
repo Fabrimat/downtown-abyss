@@ -176,7 +176,7 @@ describe('putting things into the city', () => {
     });
     let buses = 0;
     for (const at of [g, ...stops])
-      for (const k of GOING.road)
+      for (const k of [...GOING.road].sort((a, b) => Number(b === 'bus') - Number(a === 'bus')))
         for (let n = 0; n < 4; n++) {
           const cars = at.traffic.cars.filter((c) => c.active).length;
           const o = send(at, 'road', k);

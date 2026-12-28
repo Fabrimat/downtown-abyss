@@ -13,7 +13,7 @@ const PHONE = 390 / 844;
 const seen = new Map<number, number>();
 
 test.each(SEEDS)('five minutes in city %i', { timeout: 120_000 }, (seed) => {
-  const game = new Game({ seed, relaxed: true });
+  const game = new Game({ seed, mode: 'sated' });
   const auto = new Autoplayer(game);
   const { lens } = game;
   lens.cut(game.hole);

@@ -194,7 +194,7 @@ describe('streaming', () => {
     [3, 3000],
     [11, 60000],
   ])('never has to build a part of the plan in the middle of a step, city %i with %i t', (seed, mass) => {
-    const game = new Game({ seed, stage: NULL_STAGE, mass, relaxed: true });
+    const game = new Game({ seed, stage: NULL_STAGE, mass, mode: 'sated' });
     game.prepare();
     let built = 0;
     const plan = game.world.plan as unknown as { begin(i: number, j: number): unknown };

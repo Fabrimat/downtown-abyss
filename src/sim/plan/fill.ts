@@ -5,6 +5,7 @@
 import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
+import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
@@ -65,7 +66,6 @@ export interface Doorstep {
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55, 0xa3b84b] as const;
 const LEAVES_OLD = [0x6fa04c, 0xd9a441, 0xc9743c, 0x88ad55] as const;
 const PINES = [0x3e7a5a, 0x4a8a5e, 0x356b57] as const;
-const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a, 0x8c8f99, 0xd97f52] as const;
 export const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
 /** Colours of what stands on the pavement in front of a business. The rest has that of its awning. */
 const GOODS: Partial<Record<ArchKey, number>> = { crate: 0xffffff, barrel: 0x9d6b45, planter: 0x5f9e4a, flowers: 0xf2b8c6, bench: 0xffffff, postbox: 0xe0a52e, bike: 0x2fa39a };
@@ -339,8 +339,11 @@ function suburbs(l: Lot): void {
   );
   // Drives with cars, then what people keep in their gardens.
   l.front((place) => {
-    const [x, z, fx, fz] = place(1.5, 2.2);
-    if (rng.chance(0.5)) l.place(rng.pick(['car', 'sedan'] as const), x, z, fx, fz, rng.pick(CARS), 1, 1, 1, 0.3);
+    if (rng.chance(0.5)) {
+      const [key, tint] = parked(rng, 'drive');
+      const [x, z, fx, fz] = place(1.5, 0.2 + ARCH[key].d / 2);
+      if (l.place(key, x, z, fx, fz, tint, 1, 1, 1, 0.3) && key === 'electric') l.place('charger', x + fz * 1.45, z - fx * 1.45, -fz, fx, 0xf4f6f4, 1, 1, 1, 0.05);
+    }
     return rng.range(9, 17);
   });
   l.front((place) => {
@@ -475,6 +478,7 @@ function pier(l: Lot, port: Port): void {
     if (!l.fits(x, z, Math.cos(yaw), -Math.sin(yaw), (arch.w * s.scale) / 2, (arch.d * s.scale - over) / 2, small ? 0.05 : 0.25)) continue;
     l.put(s.key, s.x, s.z, yaw, s.tint, s.scale);
     if (s.folk) l.out[l.out.length - 1]!.folk = s.folk;
+    if (s.high) l.out[l.out.length - 1]!.sy = s.high;
   }
   l.hem(14);
 }
@@ -516,10 +520,19 @@ function yards(l: Lot, port: Port | null): void {
       l.place(rng.chance(0.4) ? 'containers' : 'container', x, z, -uz, ux, rng.pick(WALLS.harbour!), 1, 1, 1, 0.1);
     }
   }
-  l.scatter('truck', Math.round(1.4 * n), CARS, 1, 1, 0.6);
+  // Tankers wait beside the tanks they fill up at.
+  for (const { x, z, sx } of l.out.filter((o) => o.arch.key === 'tank' && rng.chance(0.6))) {
+    const a = rng.int(4) * 1.5708;
+    const d = (ARCH.tank.w * sx) / 2 + 2.6;
+    l.place('tanker', x + Math.cos(a) * d, z + Math.sin(a) * d, -Math.sin(a), Math.cos(a), paint(rng, 'tanker'), 1, 1, 1, 0.4);
+  }
+  for (let k = Math.round(1.7 * n); k > 0; k--) {
+    const [key, tint] = parked(rng, 'yard');
+    l.scatter(key, 1, [tint], 1, 1, 0.6);
+  }
   l.scatter('pallet', Math.round(4 * n), WHITE);
   l.scatter('barrel', Math.round(5 * n), [0x2f7fa8, 0xd9574a, 0xe0a52e]);
-  l.scatter('crate', Math.round(3 * n), WHITE, 0.7, 1.2);
+  l.scatter('crate', Math.round(4.5 * n), WHITE, 0.8, 1.3);
   l.scatter('worker', Math.round(2 * n), HIVIS);
 }
 
@@ -755,7 +768,10 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
     for (let k = 0; k < 3; k++) put('person', s - 8 + k * 1.3, o - f * (3.5 + rng.range(0, 2)), coat());
   };
   // A car park at the foot, where the road begins.
-  for (let k = 0; k < 4; k++) if (rng.chance(0.7)) put('car', 34 + k * 3.4, 6.2, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a, 0xf2efe6]));
+  for (let k = 0; k < 4; k++) if (rng.chance(0.7)) {
+    const [key, tint] = parked(rng, 'trail');
+    put(key, 34 + k * 3.4, 6.2, tint);
+  }
   put('sign', 28, -4.4);
   put('bin', 31, -4.6);
   hut(length * 0.36, 9.5);
@@ -770,8 +786,10 @@ export function fillClimb(c: Climb, seed: number, i: number, j: number): Item[] 
       for (let k = 0; k < n; k++) put(rng.chance(0.2) ? 'jogger' : 'person', s + k * 1.1, side * (3 + rng.range(0, 0.7)), coat(), 1, true);
     } else if (roll < 0.62) put('sign', s, side * 4.2);
     else if (roll < 0.76) put('bench', s, side * 4.4, 0xb98a5e);
-    else if (roll < 0.86) put('car', s, side * 3.9, rng.pick([0xe4574c, 0x2f8f9d, 0xf0b23a]), 1, true);
-    else put('boxes', s, side * 4.2);
+    else if (roll < 0.86) {
+      const [key, tint] = parked(rng, 'trail');
+      put(key, s, side * 3.9, tint, 1, true);
+    } else put('boxes', s, side * 4.2);
   }
   // The view from the top.
   for (let k = 0; k < 4; k++) put('bench', length - 4 * (k >> 1), (k % 2 ? 1 : -1) * 8.6, 0xb98a5e);
