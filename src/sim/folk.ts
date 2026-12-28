@@ -7,14 +7,14 @@ import type { ArchKey } from './archetypes';
 import type { Area } from './plan/face';
 import type { Obj } from './world';
 
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'biker', 'racer'] as const;
+export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer'] as const;
 export type Role = (typeof ROLES)[number];
 export type Age = 'child' | 'adult' | 'old';
 export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
 export type Aid = (typeof AIDS)[number];
 
 /** Everything that somebody can hold, by the way it is held. An object only carries the number. */
-export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod'] as const;
+export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'plate'] as const;
 export type Held = (typeof HELD)[number];
 
 const numbers = <T extends string>(names: readonly T[]): Readonly<Record<T, number>> => Object.fromEntries(names.map((n, i) => [n, i])) as Record<T, number>;
@@ -42,6 +42,7 @@ const DROPS: Readonly<Partial<Record<Held, ArchKey>>> = {
   broom: 'tool',
   hoe: 'tool',
   rod: 'tool',
+  plate: 'cup',
 };
 export const dropOf = (held: number): ArchKey | undefined => DROPS[HELD[held]!];
 
@@ -113,20 +114,38 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   beach: ['tourist', 'tourist', 'casual', 'pupil', 'pupil', 'casual', 'smart'],
   fishing: ['fisher', 'fisher', 'casual', 'shopper', 'tourist', 'pupil'],
   mountain: WILD,
+  food: ['tourist', 'casual', 'smart', 'smart', 'shopper', 'casual', 'tourist', 'waiter'],
 };
 const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'police', 'courier', 'cleaner'];
 
 const CALM: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart']);
-const FREE: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist']);
+/** Nobody is at work here: children too, and those who have all the time in the world. */
+export const FREE: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist']);
+/** Old people among all grown-ups, the same at every job and without one. */
+export const ELDERS = 0.22;
+/**
+ * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
+ * fields. A broom takes both hands, and whoever sits on a bench has left the chair.
+ */
+export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook']);
+export const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use, Act.Dance, Act.Fish]);
+/** Furrows, scree, roots and sand. Only those of the plan are out there, away from the streets. */
+export const ROUGH: ReadonlySet<Area> = new Set<Area>(['fields', 'mountain', 'forest', 'beach']);
+/** Metres up per metre: no wheelchair is left standing on a steeper bank. */
+export const STEEP = 0.1;
+/** What can be held on a lap. Bags and cases would hang into the wheels. */
+const LAP: ReadonlySet<Held> = new Set<Held>(['phone', 'call', 'film', 'coffee', 'newspaper', 'flowers', 'balloon', 'icecream', 'camera', 'parcel', 'plate', 'rod']);
 
-/** The same number is always as old. Some jobs are for grown-ups. */
+/** The same number is always as old. Jobs are for grown-ups of any age. */
 export function ageOf(seed: number, role: Role, aid: Aid): Age {
-  if (aid === 'stick') return 'old';
-  if (aid === 'pram') return 'adult';
   if (role === 'pupil') return 'child';
   const roll = new Rng(hash(seed, 7)).next();
-  if (!FREE.has(role)) return 'adult';
-  return roll < 0.15 ? (aid === 'dog' ? 'adult' : 'child') : roll > 0.78 ? 'old' : 'adult';
+  // Not everybody who needs a stick is old, and some grandparents push the pram.
+  if (aid === 'stick') return roll < 0.25 ? 'adult' : 'old';
+  if (aid === 'pram') return roll > 0.9 ? 'old' : 'adult';
+  const young = FREE.has(role) ? 0.15 : 0;
+  if (roll < young) return aid === 'dog' ? 'adult' : 'child';
+  return roll > 1 - ELDERS * (1 - young) ? 'old' : 'adult';
 }
 
 const CARRIES: Readonly<Partial<Record<Role, readonly Held[]>>> = {
@@ -152,8 +171,12 @@ export function chill(o: Obj, cold: number): void {
   if (cold > 0.3 && o.held === HOLD.icecream) o.held = HOLD.none;
 }
 
-/** Gives somebody a job that fits the place and the time, and what goes with it. `look` has to be there already. */
-export function cast(o: Obj, area: Area, night: number, role?: Role, still = false, cold = 0): void {
+/**
+ * Gives somebody a job that fits the place and the time, and what goes with it. `look` has to be there already.
+ * `still` is for those of the plan, who are busy with `act` where they are, and `steep` for places
+ * that nobody gets to on wheels: stairs and banks.
+ */
+export function cast(o: Obj, area: Area, night: number, role?: Role, still = false, cold = 0, act = Act.Free, steep = false): void {
   const seed = o.look;
   const { key } = o.arch;
   let job = role ?? (key === 'jogger' ? 'sport' : key === 'farmer' ? 'farmer' : hash01(seed, 21) < night * 0.85 ? from(LATE, hash01(seed, 22)) : from(LOCALS[area], hash01(seed, 22)));
@@ -161,15 +184,18 @@ export function cast(o: Obj, area: Area, night: number, role?: Role, still = fal
   if (!role && key === 'gazer' && !FREE.has(job)) job = 'casual';
   if (key === 'reveller') job = hash01(seed, 23) < 0.6 ? 'smart' : 'casual';
   const odd = hash01(seed, 24);
-  const aid: Aid = !CALM.has(job) || key !== 'person' || still ? 'none' : odd < 0.045 ? 'wheelchair' : odd < 0.1 && night < 0.5 ? 'pram' : odd < 0.2 ? 'dog' : odd < 0.26 ? 'stick' : 'none';
+  // Those with their eyes on a screen walk into the traffic and get knocked over. That is only funny on foot.
+  const wheels = odd < 0.045 && WHEELS.has(job) && key !== 'gazer' && !steep && (!still || (CHAIRED.has(act) && !ROUGH.has(area)));
+  const aid: Aid = wheels ? 'wheelchair' : !CALM.has(job) || key !== 'person' || still || odd < 0.045 ? 'none' : odd < 0.1 && night < 0.5 ? (steep ? 'none' : 'pram') : odd < 0.2 ? 'dog' : odd < 0.26 ? 'stick' : 'none';
   o.job = JOB[job];
   o.aid = AID[aid];
   const age = ageOf(seed, job, aid);
-  const list = age === 'child' && job !== 'pupil' ? CHILD : age === 'old' ? OLD : CARRIES[job];
+  const list = age === 'child' && job !== 'pupil' ? CHILD : age === 'old' && FREE.has(job) ? OLD : CARRIES[job];
   let held: Held = 'none';
   if (key === 'gazer') held = 'phone';
   else if (key === 'reveller') held = hash01(seed, 25) < 0.4 ? 'balloon' : 'none';
-  else if (aid === 'none' && list && hash01(seed, 25) < 0.72) held = from(list, hash01(seed, 26));
+  else if ((aid === 'none' || aid === 'wheelchair') && list && hash01(seed, 25) < 0.72) held = from(list, hash01(seed, 26));
+  if (aid === 'wheelchair' && !LAP.has(held)) held = 'none';
   // Nobody eats ice cream in the snow.
   if (held === 'icecream' && cold > 0.3) held = age === 'child' ? 'none' : 'coffee';
   o.held = HOLD[TOOL[job] ?? held];
@@ -177,3 +203,5 @@ export function cast(o: Obj, area: Area, night: number, role?: Role, still = fal
 
 /** People with a stick, in a wheelchair or with a pram do not dash across roads. */
 export const slow = (o: Obj): boolean => o.aid === AID.stick || o.aid === AID.wheelchair || o.aid === AID.pram;
+/** Who has a hand free for somebody on the ground. */
+export const helps = (o: Obj): boolean => o.aid !== AID.stick && o.aid !== AID.pram;

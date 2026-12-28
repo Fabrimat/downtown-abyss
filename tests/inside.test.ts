@@ -24,7 +24,7 @@ const TELL = Number(process.env['TELL'] ?? 0);
 /** Patches of each area in every city, and chunks along the side of one. */
 const PATCHES = Number(process.env['PATCHES'] ?? 6);
 const SIDE = 3;
-/** Pairs per chunk that the plan may leave. It was 0.36 when nobody looked, and is 0.009 now. */
+/** Pairs per chunk that the plan may leave. It was 0.36 when nobody looked, and is 0.013 now. */
 const PLACED = 0.015;
 /** Pairs per hour of play that anybody could notice, 5400 to 10000 before. A default run is so short that it varies a lot. */
 const MET = 1200;
@@ -145,14 +145,14 @@ function play(run: Run, seed: number, area: Area | 'home', log: Log): void {
   const dt = 1 / 30;
   const r = run === 'driving' ? 3.5 : run === 'sirens' ? 2.4 : 1.1;
   const game = new Game({ seed, x: at?.[0], z: at?.[1], mass: massFor(r), mode: run !== 'sirens' ? 'sated' : 'hungry' });
-  // The last operation must not end the run before the time is up.
-  game.crews.air.plugging = false;
   const look = (): void => {
     game.lens.follow(game.hole, dt, seed % 2 ? 390 / 844 : 844 / 390);
     game.range = game.lens.range;
   };
   look();
   game.prepare();
+  // The last operation must not end the run before the time is up.
+  game.crews.air.plugging = false;
   const auto = new Autoplayer(game);
   const watch = new Inside(game, log);
   watch.look(0);

@@ -3,6 +3,7 @@
  * herds, and farms with everything that belongs to them. Pure, like the rest of the plan.
  */
 import { ARCH, type ArchKey } from '../archetypes';
+import { paint } from '../fleet';
 import type { Lot } from './fill';
 import { TETHER } from '../animals';
 import { inside } from './shape';
@@ -159,6 +160,7 @@ function farmyard(l: Lot): boolean {
     // The yard behind the house.
     put('tractor', side * 8, 12, rng.pick(MACHINES), 1, fz, -fx);
     put('trailer', side * 14, 14, rng.pick(MACHINES), 1, fz, -fx);
+    if (rng.chance(0.6)) put('pickup', side * 8, 3, paint(rng, 'pickup'));
     put('coop', -side * 7, 13, rng.pick([0x9c4f4a, 0x4f6d7a, 0xc9964f]));
     herd(l, 'hen', 9, ...at(-side * 6, 18), 5);
     if (rng.chance(0.6)) {
@@ -399,6 +401,8 @@ export function camp(l: Lot, chance: number): void {
       l.place('tent', px, pz, -Math.sin(from + a), Math.cos(from + a), rng.pick(cloth), 1, 1, 1, 0.1);
       round('backpack', a + 0.55, 4.2, rng.pick(cloth));
     }
+    // Some prefer a proper bed.
+    if (rng.chance(0.4)) round('caravan', 3.6, 8, paint(rng, 'caravan'));
     round('log', 1.05, 2.3, 0xa9744a, 0.7);
     round('log', 3.1, 2.3, 0xa9744a, 0.7);
     for (const a of [0.1, 2.1, 4.2, 5.3]) if (rng.chance(0.7)) round('person', a, 1.7, rng.pick(cloth));

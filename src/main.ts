@@ -1,4 +1,8 @@
+import './ui/tokens.css';
 import './ui/style.css';
+import './ui/parts.css';
+import './ui/hud.css';
+import './ui/folder.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
@@ -465,6 +469,7 @@ async function boot(): Promise<void> {
     plans.delete(opts.seed);
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
+    game.birds.still = game.animals.still = view.reducedMotion;
     game.lens.wish = distance();
     view.reset(game);
     game.prepare();
@@ -511,6 +516,8 @@ async function boot(): Promise<void> {
     return (!left || ready(left.run.seed, left.run.x, left.run.z)) && ready(nextSeed());
   };
 
+  /** The play view has been drawn once. */
+  let warmed = false;
   const attract = (): void => {
     mode = 'title';
     ledger = null;
@@ -522,6 +529,12 @@ async function boot(): Promise<void> {
     ui.showHud(false);
     sound.run(false);
     ui.title();
+    // Once the title itself is there and somebody is reading it.
+    if (!warmed) setTimeout(() => {
+      if (mode !== 'title' || document.hidden) return;
+      warmed = true;
+      ui.warm();
+    }, 1500);
     // Nothing to lose here: the moment for a new version.
     updater.settle();
     tools?.home();
@@ -625,7 +638,7 @@ async function boot(): Promise<void> {
     if (mode !== 'play' || game.choice || game.over) return;
     pause();
     sound.play('paper');
-    ui.department(game.attentionLevel, game.crews.air);
+    ui.department(game);
   };
 
   /** The run stands still while the map is open. */
@@ -876,7 +889,7 @@ async function boot(): Promise<void> {
     sound.volumes(s);
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
-    view.reducedMotion = ui.reduced;
+    view.reducedMotion = game.birds.still = game.animals.still = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     else if (shown !== planned()) {
       // Only when another one has been chosen: the title may have moved on by itself.
@@ -1098,6 +1111,7 @@ async function boot(): Promise<void> {
           return mode;
         },
         view,
+        ui,
         sound,
         chart,
         get goal() {
