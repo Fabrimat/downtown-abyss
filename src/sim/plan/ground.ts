@@ -295,7 +295,8 @@ export function paintBlock(g: Painter, b: Block, area: Area): void {
 export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[], heaps: readonly { pts: Pts; side: 1 | -1 }[] = []): void {
   g.deck = false;
   for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge][p.layer]!, p.surface, p.colour);
-  for (const h of heaps) g.slush(h.pts, 0, h.side, SNOWED);
+  // Only up to the line: a heap to both sides of it must not lie over itself.
+  for (const h of heaps) g.slush(h.pts, -KERB, h.side, SNOWED);
 }
 
 /** Is there a town around, with pavements, crossings and lights? */

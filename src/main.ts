@@ -525,15 +525,17 @@ async function boot(): Promise<void> {
   /** The season that the city began with. */
   let shown: Season = 'spring';
 
-  /** Plans of the cities where the next run may begin, by their seeds. */
-  const plans = new Map<number, Plan>();
+  /** Plans of the cities where the next run may begin. A run that was left may be of another day than the next one in the same city. */
+  const plans = new Map<string, Plan>();
+  const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
   const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
-    const plan = plans.get(opts.seed);
-    plans.delete(opts.seed);
+    const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
+    const plan = plans.get(key);
+    plans.delete(key);
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.birds.still = game.animals.still = view.reducedMotion;
@@ -572,11 +574,11 @@ async function boot(): Promise<void> {
     if (tools) return true;
     const end = clock() + budget;
     const ready = (seed: number, festive: boolean, x = 0, z = 0): boolean => {
-      let plan = plans.get(seed);
-      if (plan?.christmas !== festive) {
+      let plan = plans.get(planOf(seed, festive));
+      if (!plan) {
         // Somebody is trying out names of cities.
         if (plans.size > 3) plans.clear();
-        plans.set(seed, (plan = new Plan(seed, festive)));
+        plans.set(planOf(seed, festive), (plan = new Plan(seed, festive)));
       }
       return plan.prepare(x, z, PLANNED, end - clock(), clock);
     };
