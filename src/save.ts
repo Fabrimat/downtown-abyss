@@ -18,7 +18,7 @@ export const FILED = 40;
  * one of, or a few far apart: a dam with a gorge between a road and a lake, an amusement park,
  * a launch site, and a stadium. 26: other sports in the stadium.
  */
-export const WORLD = 26;
+export const WORLD = 28;
 
 export interface Settings {
   sound: number;
