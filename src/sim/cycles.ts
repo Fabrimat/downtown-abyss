@@ -14,10 +14,10 @@ import { ISLE, RAISED, SLIM, SWING, ZEBRA, crossAt, pathAt, type Bay } from './p
 import { ROADS, type Line, type Node } from './plan/net';
 import { laneFor } from './plan/profile';
 import { locate } from './plan/shape';
-import { glide, ride, turning, type Junction } from './plan/streets';
+import { glide, ride, turning, type Arm, type Junction } from './plan/streets';
 import { BOX, boxAt, boxFrom } from './plan/waiting';
 import { signalPhase } from './signals';
-import { NEARBY, type Car, type Guest, type Traffic, type TrafficEnv } from './traffic';
+import { ELBOWS, NEARBY, sunken, type Car, type Guest, type Traffic, type TrafficEnv } from './traffic';
 import { State, type Obj, type World } from './world';
 
 /** Points on the way through a junction. Cars have as many. */
@@ -38,6 +38,10 @@ const JOLT = 1.6;
 /** Metres in front of a junction from which a car that turns off lets them go first, and seconds that it has the patience for. */
 const BESIDE = 7;
 const PATIENCE = 8;
+/** Metres a second from which a car follows them through a junction. */
+const FOLLOW = 1.5;
+/** Seconds after which they go before any car that is not in a hurry. */
+const LONG = 25;
 /** Metres from the middle of a bicycle to the line within which it stands in front, not behind somebody. */
 const AT_LINE = 2.8;
 /** They look along their way in steps of so many metres: in a sharp bend the corner of a car is soon missed. */
@@ -353,7 +357,7 @@ export class Cycles {
   // The way
 
   /** Where to at the next junction. `not` is a road that cannot be reached. */
-  private choose(c: Cycle, j: Junction, not: Line | null = null): void {
+  private choose(c: Cycle, j: Junction, env: TrafficEnv, not: Line | null = null): void {
     const { rng } = this;
     const { leader } = c;
     // A group stays together.
@@ -378,6 +382,7 @@ export class Cycles {
         const end = a.start ? a.line.b : a.line.a;
         if (turning(end)) v -= 3;
         if (a.line === not) v -= 5;
+        if (Cycles.holed(c, j, a, env)) v -= 4;
         if (v > score) {
           score = v;
           best = a;
@@ -387,6 +392,43 @@ export class Cycles {
       c.nextDir = best.start ? 1 : -1;
     }
     this.trace(c);
+  }
+
+  /** Takes the straightest road to which nothing stands in the way, if there is one. */
+  private detour(c: Cycle, j: Junction, env: TrafficEnv): void {
+    const { next, nextDir } = c;
+    const from = j.arms.find((a) => a.line === c.line && a.start === c.dir < 0)!;
+    const straight = (a: Arm): number => from.dx * a.dx + from.dz * a.dz;
+    for (const a of j.arms.filter((k) => k !== from).sort((p, q) => straight(p) - straight(q))) {
+      if (turning(a.start ? a.line.b : a.line.a) || Cycles.holed(c, j, a, env)) continue;
+      c.next = a.line;
+      c.nextDir = a.start ? 1 : -1;
+      this.trace(c);
+      if (!this.blocked(c)) {
+        c.barred = false;
+        return;
+      }
+    }
+    c.next = next;
+    c.nextDir = nextDir;
+    this.trace(c);
+  }
+
+  /** Does a wreck, a fallen bicycle or a car that waits stand on its way through the junction? */
+  private blocked(c: Cycle): boolean {
+    const b = this.probe;
+    b.hw = c.box.hw;
+    b.hd = c.box.hd;
+    for (let k = 1; k < POINTS; k++) {
+      trail(c.path, k / (POINTS - 1), b);
+      if (this.traffic.stands(b)) return true;
+    }
+    return false;
+  }
+
+  /** Does the hole lie where this road begins? */
+  private static holed(c: Cycle, j: Junction, a: Arm, env: TrafficEnv): boolean {
+    return sunken(j, a, Cycles.side(a.line), c.box.hw * 2 + 1, c.box.hd * 2, env);
   }
 
   private trace(c: Cycle): void {
@@ -430,20 +472,25 @@ export class Cycles {
       const k = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
       if (this.world.lit(node, k) && signalPhase(this.world.seed, node.id, env.time) !== j.arms[k]!.group) return false;
     }
+    // Not to where the hole lies, if there is another road.
+    const to = j.arms.find((a) => a.line === c.next && a.start === c.nextDir > 0);
+    if (c.turns < 2 && to && Cycles.holed(c, j, to, env) && j.arms.some((a) => a !== to && (a.line !== c.line || a.start !== c.dir < 0) && !Cycles.holed(c, j, a, env))) {
+      this.choose(c, j, env, c.next);
+      c.turns++;
+      return false;
+    }
     // Not when it would have to stop in the middle, because something stands behind the junction.
     const b = this.probe;
     this.pose(c, c.line.length - this.traffic.clear(c.line, c.dir, true) - c.s + c.turnLen + 1, b);
     if (this.near.some((o) => depth(b, o) > 0)) return false;
     // Nor when a wreck, a fallen bicycle or the tail of a queue is in the way. Whoever finds no other road goes and pulls at it.
-    for (let k = 1; k < POINTS && c.turns < 2; k++) {
-      trail(c.path, k / (POINTS - 1), b);
-      if (!this.traffic.stands(b)) continue;
+    if (c.turns < 2 && this.blocked(c)) {
       c.barred = true;
       return false;
     }
     c.ready = true;
     // For a siren always, but not for one car after the other.
-    c.host = this.owes(c, c.lent >= PATIENCE);
+    c.host = this.owes(c, c.lent >= PATIENCE || c.waited > LONG);
     if (c.host) {
       c.lent += dt;
       return false;
@@ -492,11 +539,13 @@ export class Cycles {
         // Next to it, and about to go straight on. Or it has stood there for much longer.
         const beside = o.line === c.line && o.dir === c.dir && o.pass && c.due <= 0 && left < BESIDE;
         // Only at the line, when nothing else keeps it there, and not all the time: whoever is in the junction may be waiting for this car.
-        const first = !c.rushing && c.due <= 0 && o.ready && left < AT_LINE && o.waited % (PATIENCE * 5) > PATIENCE;
+        const first = !c.rushing && (c.due <= 0 || o.waited > LONG) && o.ready && left < AT_LINE && o.waited % (PATIENCE * 5) > PATIENCE;
         // It stands where this car would have to drive.
         if (!c.rushing && o.line === c.line && o.dir === c.dir && left < AT_LINE && this.traffic.leads(c, o.box)) return true;
         if (!beside && !first) continue;
       }
+      // Whoever rides on in front of it to the same road is not in its way: it drives behind them, as it would on the street.
+      if (inside && o.v > Math.max(FOLLOW, c.v) && o.line === c.line && o.dir === c.dir && o.next === c.next && o.nextDir === c.nextDir) continue;
       const done = inside && o.turn > 0 ? Math.min(POINTS - 1, Math.floor((o.turn / o.turnLen) * (POINTS - 1))) : 0;
       const b = this.probe;
       // Side by side out of the same road they need little more than what they take.
@@ -517,11 +566,11 @@ export class Cycles {
     const { box, obj: o } = c;
     const { traffic } = this;
     this.near.length = 0;
-    traffic.around(box.x, box.z, 9 + c.v * 1.5, mine, this.near);
+    traffic.nearby(box.x, box.z, 9 + c.v * 1.5, mine, this.near);
     if (this.bumped(c)) return;
     const node = c.ahead;
     const j = this.world.cutter.junction(node);
-    if (!c.next) this.choose(c, j);
+    if (!c.next) this.choose(c, j, env);
     const enter = c.line.length - traffic.clear(c.line, c.dir, true);
     const open = j.through && !j.rail;
     let cap = c.top;
@@ -544,7 +593,8 @@ export class Cycles {
       const b = this.probe;
       this.pose(c, 0, b);
       b.hw += 0.1;
-      if (this.near.some((q) => depth(b, q) > Math.max(0, depth(box, q)))) c.off = was;
+      // Nor in front of the next one, for whom it would have to brake: then rather past that one as well.
+      if (this.near.some((q) => depth(b, q) > Math.max(0, depth(box, q))) || this.cuts(c, was)) c.off = was;
       else this.trace(c);
     }
 
@@ -557,14 +607,16 @@ export class Cycles {
         c.host = null;
         c.pass = this.mayEnter(c, j, env, dt);
         if (!c.pass) {
-          // Into the box, unless it is the turn of a car from the same road.
-          if (c.slot < 0 && left < BOX + 1 && !c.host) this.lineUp(c);
+          // Into the box while the light is red.
+          if (c.slot < 0 && left < BOX + 1 && !c.ready) this.lineUp(c, enter);
           // Behind each other there, and those on the left a little further ahead.
           gap = c.slot < 0 ? this.short(c, left) : Math.max(0, left - (c.slot > 1 ? ROW : 0) - (c.slot % 2 === 0 ? BACK : 0));
           waits = true;
           if (c.v < 0.4) c.waited += dt;
+          // Nobody waits long beside a car that stands across the way to the left: once a second it looks for a road that is free.
+          if (c.barred && c.v < 0.4 && Math.floor(c.waited) > Math.floor(c.waited - dt)) this.detour(c, j, env);
           if (c.barred && c.waited > PATIENCE) {
-            this.choose(c, j, c.next);
+            this.choose(c, j, env, c.next);
             c.waited = 0;
             c.turns++;
           }
@@ -602,6 +654,8 @@ export class Cycles {
       gap = block;
       waits = jam = false;
     }
+    // Whoever stands right behind a bicycle that lies there does not wait for the light before they pull it away.
+    if (block < 1 && this.behind && traffic.lies(this.behind)) waits = false;
     gap = Math.min(gap, this.people(c));
     const stop = this.stopNear(c);
     if (stop) {
@@ -675,8 +729,10 @@ export class Cycles {
   }
 
   /** Takes a place in the box at the light, if there is one: two abreast, in two rows. The first one goes to the left and leaves room beside. */
-  private lineUp(c: Cycle): void {
+  private lineUp(c: Cycle, enter: number): void {
     if (boxAt(c.line, c.dir < 0) === 0 || Cycles.side(c.line) - ABREAST < boxFrom(c.line) + 0.3) return;
+    // Not in front of somebody who stands in it with an engine, and is about to go on.
+    if (this.traffic.cars.some((o) => o.active && o.line === c.line && o.dir === c.dir && o.turn < 0 && o.s + o.len / 2 > enter - BOX)) return;
     for (const k of ORDER) {
       if (this.list.some((q) => q !== c && q.active && q.line === c.line && q.dir === c.dir && q.turn < 0 && q.slot === k)) continue;
       c.slot = k;
@@ -703,13 +759,35 @@ export class Cycles {
       this.pose(c, k, b);
       for (const o of near) {
         const d = depth(b, o);
-        // Whoever touches something may ride out of it.
-        if (d <= 0.05 || d <= depth(c.box, o) + 0.02) continue;
+        // Whoever touches something may ride out of it. Next to a car in a narrow street they pull in their elbows.
+        if (d <= (o.fx * b.fx + o.fz * b.fz > 0.94 ? ELBOWS : 0.05) || d <= depth(c.box, o) + 0.02) continue;
         this.behind = o;
         return Math.max(0, k - LOOK - 0.4);
       }
     }
     return Infinity;
+  }
+
+  /** Would it come behind something, now that it is this far from the middle of the road, that it was going to pass before? */
+  private cuts(c: Cycle, was: number): boolean {
+    const b = this.probe;
+    const to = c.off;
+    const far = (c.v * c.v) / (2 * SOFT) + 1.2;
+    let into = false;
+    for (let k = 1; k <= far && !into; k++) {
+      this.pose(c, k, b);
+      for (const q of this.near) {
+        const d = depth(b, q);
+        if (d <= 0) continue;
+        c.off = was;
+        this.pose(c, k, b);
+        into = depth(b, q) <= 0;
+        c.off = to;
+        if (into) break;
+        this.pose(c, k, b);
+      }
+    }
+    return into;
   }
 
   /** Metres to somebody on foot in the way. */

@@ -7,8 +7,9 @@ import { ARCH } from '../src/sim/archetypes';
 import { Box, cover, depth } from '../src/sim/boxes';
 import type { Cycle } from '../src/sim/cycles';
 import { Game } from '../src/sim/game';
+import { pathAt } from '../src/sim/plan/bays';
 import { laneFor } from '../src/sim/plan/profile';
-import { away } from '../src/sim/plan/shape';
+import { locate } from '../src/sim/plan/shape';
 import { State, type Obj } from '../src/sim/world';
 import { herds, massFor } from './places';
 
@@ -90,9 +91,11 @@ describe.each(SEEDS)('city %i', (seed) => {
           longestAt = `${t.toFixed(0)} s ${o.x.toFixed(1)},${o.z.toFixed(1)} s ${c.s.toFixed(1)}/${c.line.length.toFixed(0)} turn ${c.turn.toFixed(1)}/${c.turnLen.toFixed(1)} waited ${c.waited.toFixed(0)} stuck ${c.stuck.toFixed(0)} pass ${c.pass} ${c.line.kind} ${c.line.profile}`;
         }
         const path = laneFor(c.line, 'cycle');
-        if (path && c.turn < 0 && c.dodging <= 0) {
+        // In the box at a light they stand side by side.
+        if (path && c.turn < 0 && c.dodging <= 0 && c.slot < 0) {
           withPath++;
-          if (Math.abs(away(c.line.pts, o.x, o.z) - path.at) < path.wide / 2) onPath++;
+          const [d, s, side] = locate(c.line.pts, o.x, o.z);
+          if (Math.abs(d - pathAt(c.line, side, s, game.world.cutter.bays(c.line))) < path.wide / 2) onPath++;
         }
         for (const k of game.traffic.cars) {
           if (!k.active || Math.hypot(k.obj.x - o.x, k.obj.z - o.z) > 8) continue;

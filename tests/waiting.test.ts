@@ -67,7 +67,8 @@ function watch(game: Game, line: Line, dir: number, node: Node, seconds: number)
   game.range = 90;
   for (let t = 0; t < seconds; t += DT) {
     const green = signalPhase(game.world.seed, node.id, game.time) === arm.group;
-    if (!green && t > bike) {
+    // Not on top of a queue that reaches this far.
+    if (!green && t > bike && game.cycles.list.every((c) => !c.active || c.line !== line || c.dir !== dir || Math.abs(c.s - end + 16) > 7)) {
       bike = t + 1.5;
       enter({ key: 'cycle', tints: [0xffffff] }, line, dir, end - 16, off, 4.6, 0, { x: game.hole.x, z: game.hole.z, range: 200 });
     }
