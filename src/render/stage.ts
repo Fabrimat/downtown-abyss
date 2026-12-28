@@ -21,7 +21,7 @@ import { CRUMB } from '../sim/game';
 import type { Weather } from '../sim/seasons';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
-import type { Chunk, Obj, Stage } from '../sim/world';
+import { State, type Chunk, type Obj, type Stage } from '../sim/world';
 import { buildModel, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
@@ -125,8 +125,8 @@ const LEVEL: Terrain = new Level(0);
 /** What people drop. */
 const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase']);
 
-/** Is it a vehicle or an engine with nobody in it? Then its lamps are off. */
-export const vacant = (o: Obj): boolean => o.riders === 0 && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));
+/** Is it a vehicle or an engine that stands there with nobody in it? Then its lamps are off. Who drives a scooter sits on it, not in it. */
+export const vacant = (o: Obj): boolean => o.riders === 0 && (o.idle || o.state !== State.Driven) && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));
 
 /** All instances of one archetype: one draw call. */
 class Pool {

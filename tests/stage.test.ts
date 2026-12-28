@@ -89,8 +89,12 @@ test('lamps are on where somebody is at the wheel, and off in whatever is parked
   const { obj } = game.traffic.cars.find((c) => c.active && c.obj.arch.key !== 'foodtruck')!;
   obj.riders = 0;
   stage.moved(obj);
+  expect([lit(obj), beam(obj)], 'driven by somebody who sits on it').toEqual([true, true]);
+  obj.idle = true;
+  stage.moved(obj);
   expect([lit(obj), beam(obj)]).toEqual([false, false]);
   obj.riders = 1;
+  obj.idle = false;
   stage.moved(obj);
   expect([lit(obj), beam(obj)]).toEqual([true, true]);
 });
