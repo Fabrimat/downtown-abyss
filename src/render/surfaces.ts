@@ -308,9 +308,11 @@ function city(s: Shader, figure: boolean): void {
     glowOut = room * lit * uNight * mix(cover * .45, win, keepDetail);`,
   );
   // Whatever hides the hole is left out of some of the four samples of a pixel, instead of whole pixels.
-  // The dots only help between two steps.
-  f = swap(f, 'if (cutShare() > sieve(gl_FragCoord.xy)) discard;', 'sheer = cutShare();\n  if (sheer > .99) discard;\n  sheer = sheer > .01 ? clamp(sheer + (sieve(gl_FragCoord.xy) - .5) * .25, 0., 1.) : 0.;');
-  f = swap(f, '#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1. - sheer;');
+  // The dots only help between two steps. People are small, they keep the dots.
+  if (!figure) {
+    f = swap(f, 'if (cutShare() > sieve(gl_FragCoord.xy)) discard;', 'sheer = cutShare();\n  if (sheer > .99) discard;\n  sheer = sheer > .01 ? clamp(sheer + (sieve(gl_FragCoord.xy) - .5) * .25, 0., 1.) : 0.;');
+    f = swap(f, '#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.a = 1. - sheer;');
+  }
   f = swap(f, 'glowOut = diffuseColor.rgb * uNight * 1.25;', 'glowOut = diffuseColor.rgb * (uNight * 5. + .1);');
   f = swap(f, 'glowOut = diffuseColor.rgb * .9;', 'glowOut = diffuseColor.rgb * mix(1.1, 2.6, uNight);');
   f = swap(f, 'glowOut *= 1. - s;', 'glowOut *= 1. - s; glassy *= 1. - s; tilt *= 1. - s; stuff = mix(stuff, vec3(.62, 0., .05), s); relief = mix(relief, .05 * n, s); diffuseColor.rgb *= mix(1., .87 + .1 * n, s);');
