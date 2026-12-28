@@ -8,6 +8,7 @@ import {
   CylinderGeometry,
   DirectionalLight,
   DynamicDrawUsage,
+  Float32BufferAttribute,
   Fog,
   Group,
   HemisphereLight,
@@ -33,6 +34,7 @@ import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim
 import type { ArchKey } from '../sim/archetypes';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
+import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import { signalPhase } from '../sim/signals';
@@ -42,8 +44,10 @@ import { State, type Obj } from '../sim/world';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
+import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import type { Lustre } from './lustre';
+import { moor } from './mooring';
 import type { LightState, QualityLevel } from './quality';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
@@ -257,6 +261,7 @@ export class View {
     this.ring = new Mesh(new RingGeometry(1.08, 1.33, 72).rotateX(-Math.PI / 2), ringMaterial());
     this.ring.renderOrder = 3;
     this.ring.frustumCulled = false;
+    this.ring.geometry.setAttribute('aDeck', new Float32BufferAttribute(new Float32Array(this.ring.geometry.getAttribute('position').count), 1));
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
@@ -518,6 +523,7 @@ export class View {
   /** Fresh run: forget every leftover effect. */
   reset(game: Game): void {
     game.lens.cut(game.hole);
+    this.curtain.clear();
     this.fitted = 0;
     this.trauma = this.punch = this.alarm = 0;
     this.armState.clear();
@@ -814,6 +820,8 @@ export class View {
     this.eye?.(game);
   }
 
+  private readonly port: Port = [0, 0];
+  readonly curtain = new Curtain((o) => this.stage.base(o));
   private span = 60;
   private dist = 20;
   private lived = 0;
@@ -831,6 +839,19 @@ export class View {
     const hz = h.z - origin.z;
     shared.uHole.value.set(hx, hz, h.r, h.r * DEPTH);
     shared.uLift.value = this.ground(h.x, h.z);
+    const eye = shared.uEye.value;
+    this.v.set(hx - eye.x, shared.uLift.value - eye.y, hz - eye.z);
+    const far = this.v.length();
+    this.v.divideScalar(far);
+    shared.uSight.value.set(this.v.x, this.v.y, this.v.z, far);
+    // Whatever covers the hole opens up.
+    this.v.set(eye.x + origin.x, eye.y, eye.z + origin.z);
+    this.curtain.update(this.stage.pools, this.stage.land, this.v, h, dt);
+    porthole(h.r, this.curtain.need, this.port);
+    shared.uPort.value.fromArray(this.port);
+    const { panes } = this.curtain;
+    shared.uPanes.value = panes.length;
+    panes.forEach((l, i) => shared.uPane.value[i]!.set(l.o.x - origin.x, l.o.z - origin.z, l.open, l.gone));
     this.openings.sync(game.organs.gaps, this.stage.land, shared.uLift.value, origin.x, origin.z);
     shared.uTime.value = this.clock % 1000;
     applyWeather(game.weather, origin.x, origin.z);
@@ -924,6 +945,7 @@ export class View {
     this.shaft.scale.set(h.r, h.r * DEPTH, h.r);
     this.ring.position.y = 0.1;
     this.ring.scale.setScalar(h.r * (1 + this.punch * 0.05));
+    moor(this.ring.geometry, this.stage.land, this.stage.relief.wet, h.x, h.z, this.ring.scale.x);
     this.charms.group.position.copy(this.hole.position);
     this.charms.group.scale.setScalar(h.r);
     this.charms.update(game, dt, this.reducedMotion, this.charmsOn);
