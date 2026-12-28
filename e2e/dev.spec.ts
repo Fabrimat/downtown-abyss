@@ -242,7 +242,8 @@ test('the city can be looked at from elsewhere, and a thing that was put there t
   // The buttons of the game are not behind it.
   await page.locator('.round.pause').tap();
   await expect.poll(() => read(page, (a) => a.mode)).toBe('paused');
-  await page.locator('.slip .primary').tap();
+  // With the keyboard: the open panel lies over this one.
+  await page.locator('.slip .primary').press('Enter');
   await expect.poll(() => read(page, (a) => a.mode)).toBe('play');
   await free.uncheck();
 
