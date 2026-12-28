@@ -1,7 +1,7 @@
 /** The new graphics are only on when somebody wants them, and never leave a broken picture behind. */
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { t } from './words';
+import { choose, t } from './words';
 
 interface Abyss {
   mode: string;
@@ -50,7 +50,7 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
   await page.waitForTimeout(500);
   expect(await glow(page)).toBe('off');
   expect(heavy(), 'nothing heavy is loaded for the others').toBe(false);
-  await page.getByLabel(t('settings.quality'), { exact: true }).selectOption('high');
+  await choose(page, t('settings.quality'), 'high');
   await expect(page.getByText(t('settings.rich_on'))).toBeVisible({ timeout: 90_000 });
   expect(await colours(page)).toBeGreaterThan(12);
   await page.getByRole('switch', { name: t('settings.meter') }).check();
@@ -61,7 +61,7 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
   expect(await colours(page)).toBeGreaterThan(12);
 
   // Pictures that take longer than a second do not count, and High can be that slow without a graphics card.
-  await page.getByLabel(t('settings.quality'), { exact: true }).selectOption('low');
+  await choose(page, t('settings.quality'), 'low');
   await page.getByRole('button', { name: t('page.back') }).click();
   await page.getByRole('button', { name: t('title.start') }).click();
   await expect.poll(() => abyss(page, (a) => a.mode)).toBe('play');
@@ -91,14 +91,13 @@ test('they come back whole after a while on a lower level', async ({ page }) => 
   const faults: string[] = [];
   page.on('console', (m) => m.type() !== 'log' && /WebGL|GL_|rich light/.test(m.text()) && !m.text().includes('GPU stall') && faults.push(m.text()));
   await page.getByRole('button', { name: t('page.settings') }).click();
-  const quality = page.getByLabel(t('settings.quality'), { exact: true });
-  await quality.selectOption('high');
+  await choose(page, t('settings.quality'), 'high');
   await page.getByRole('switch', { name: t('settings.rich') }).check();
   await expect.poll(() => glow(page), { timeout: 90_000 }).toBe('on');
-  await quality.selectOption('low');
+  await choose(page, t('settings.quality'), 'low');
   await expect.poll(() => glow(page)).toBe('off');
   await colours(page);
-  await quality.selectOption('high');
+  await choose(page, t('settings.quality'), 'high');
   await expect.poll(() => glow(page), { timeout: 90_000 }).toBe('on');
   expect(await colours(page)).toBeGreaterThan(12);
   const bare = await page.evaluate(() => {
