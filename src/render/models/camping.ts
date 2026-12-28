@@ -26,9 +26,9 @@ function wheels(g: Geo, w: number, axles: readonly number[], r = 0.4): void {
   for (const z of axles) for (const s of [-1, 1]) g.roll(s * (w / 2 - 0.12), r, z, r, 0.26, 8, TYRE, 0, true);
 }
 
-/** Lamps and lights at the nose of a vehicle. */
-function lamps(g: Geo, x: number, y: number, z: number): void {
-  for (const s of [-1, 1]) g.box(s * x, y, z, 0.34, 0.2, 0.05, LIGHT, 0, LAMP);
+/** Lamps at the nose of a vehicle, and red ones at its back. */
+function lamps(g: Geo, x: number, y: number, z: number, back: number): void {
+  for (const s of [-1, 1]) g.box(s * x, y, z, 0.34, 0.2, 0.05, LIGHT, 0, LAMP).box(s * 0.92, 0.72, back, 0.16, 0.24, 0.07, 0xe23b30, 0, LAMP);
 }
 
 export const CAMPING: Record<Key, (g: Geo) => void> = {
@@ -38,11 +38,11 @@ export const CAMPING: Record<Key, (g: Geo) => void> = {
     g.box(0, 0.4, 2.35, 2.1, 0.95, 1.9, WHITE, T).box(0, 1.35, 1.95, 2, 0.66, 1.1, GLASS, 0, 0, 0.94, 0.7);
     for (const s of [-1, 1]) g.box(s * 1.16, 1.55, -1.9, 0.05, 0.6, 1.2, GLASS, 0, LAMP).box(s * 1.16, 1.55, 0.3, 0.05, 0.6, 0.9, GLASS, 0, LAMP);
     g.box(1.17, 0.5, -0.7, 0.05, 1.8, 0.75, 0xe3dccb).box(0, 1.6, -3.32, 1.4, 0.7, 0.05, GLASS, 0, LAMP);
-    g.box(0.4, 2.75, -1.6, 0.8, 0.18, 1, STEEL).box(-0.5, 2.75, 0, 0.7, 0.14, 0.7, 0xb9cbd6).box(1.2, 2.55, -0.9, 0.2, 0.22, 3.4, WHITE, T);
+    g.box(0.4, 2.75, -1.6, 0.8, 0.18, 1, STEEL).box(-0.5, 2.75, 0, 0.7, 0.14, 0.7, 0xb9cbd6).box(1.17, 2.55, -0.9, 0.2, 0.22, 3.4, WHITE, T);
     // Bicycles at the back.
     for (const x of [-0.5, 0.45]) g.roll(x, 0.95, -3.38, 0.3, 0.05, 8, DARK);
     wheels(g, 2.36, [-1.9, 2.2]);
-    lamps(g, 0.75, 0.72, 3.32);
+    lamps(g, 0.75, 0.72, 3.32, -3.31);
   },
   // Rounded, in two colours, with the roof up and a board on top.
   campervan: (g) => {
@@ -51,7 +51,7 @@ export const CAMPING: Record<Key, (g: Geo) => void> = {
     for (const s of [-1, 1]) for (const z of [-1.5, -0.1, 1.3]) g.box(s * 0.98, 1.3, z, 0.05, 0.5, 1.05, GLASS, 0, z < 1 ? LAMP : 0);
     g.cyl(0, 0.95, 2.47, 0.24, 0.24, 0.04, 8, CREAM).ball(0.35, 2.24, -0.2, 0.28, 0.07, 1.4, 0xf0b23a).ball(-0.35, 2.24, -0.4, 0.28, 0.07, 1.4, RED);
     wheels(g, 2.05, [-1.5, 1.5]);
-    lamps(g, 0.68, 0.85, 2.47);
+    lamps(g, 0.68, 0.85, 2.47, -2.45);
   },
   // Striped cloth on two poles. Its high side stands against the wagon, at the back.
   awning: (g) => {
