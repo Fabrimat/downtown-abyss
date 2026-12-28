@@ -3,8 +3,8 @@
  * gone, those behind it run: along the paths, through the gate, and then up and down the roads of the city. Cars brake for
  * them, people run or stare, and the keepers come after them. When the glass house goes down its birds fly away.
  *
- * The city knows which pieces are missing, and everything follows from that, so nothing has to be kept. Whoever comes back
- * to an open enclosure sees the rest of its animals leave.
+ * The city knows which pieces are missing, and everything follows from that, so nothing has to be kept. Whoever has
+ * set out belongs to nobody any more: it is gone when the run is put away.
  */
 import { clamp, damp, turnTo } from '../core/math';
 import { Rng, hash } from '../core/rng';
@@ -42,7 +42,10 @@ const HURRY = 28;
 const STROLL = 0.42;
 /** Seconds between two of them at the gap in the fence. */
 const FILE = 0.55;
-/** A keeper runs this fast, stays so far behind, and gives up when there is nobody so close. So many come for each enclosure. */
+/**
+ * A keeper runs this fast, stays so far behind, and gives up when there is nobody so close. So many come for each
+ * enclosure, as long as there is one left for each of those that are still closed.
+ */
 const KEEPER = 4.7;
 const RESPECT = 3;
 const LOST = 60;
@@ -216,10 +219,13 @@ export class Zoo {
         // What was open already when it came into the picture is no news.
         if (this.seen.has(k)) {
           const [x, z] = siteOf(q, gap.a, gap.b);
-          news = true;
-          this.shown = SHOWN;
-          this.hooks.zoo('out', x, z, pen.beast);
-          this.fright(x, z);
+          // Nor is it when the hole has had them all before.
+          if (this.free(q, pen, gap)) {
+            news = true;
+            this.shown = SHOWN;
+            this.hooks.zoo('out', x, z, pen.beast);
+            this.fright(x, z);
+          }
         }
       }
       if (gap) this.free(q, pen, gap);
@@ -232,8 +238,8 @@ export class Zoo {
     if (news && this.open.size === n) this.hooks.zoo('all', ...siteOf(q, 0, ACROSS), PENS[0]!.beast);
   }
 
-  /** Everybody who is still in this enclosure sets out for the gap, one after the other. */
-  private free(q: Site, pen: Pen, gap: Spot): void {
+  /** Everybody who is still in this enclosure sets out for the gap, one after the other. False when there is nobody. */
+  private free(q: Site, pen: Pen, gap: Spot): boolean {
     const herd: Obj[] = [];
     for (const c of this.world.chunks.values()) {
       for (const i of c.herd) {
@@ -244,7 +250,7 @@ export class Zoo {
         if (a > pen.a0 && a < pen.a1 && b > pen.b0 && b < pen.b1) herd.push(o);
       }
     }
-    if (herd.length === 0) return;
+    if (herd.length === 0) return false;
     const [gx, gz] = siteOf(q, gap.a, gap.b);
     herd.sort((o, p) => Math.hypot(o.x - gx, o.z - gz) - Math.hypot(p.x - gx, p.z - gz));
     const way = wayOut(gap);
@@ -256,6 +262,7 @@ export class Zoo {
       this.join(q, o, [inner, ...way].map(([a, b]) => siteOf(q, a + by, b + by)), k * FILE, false);
     }
     this.call(q, gx, gz);
+    return true;
   }
 
   /** The keepers who stand closest come running. */
@@ -264,7 +271,8 @@ export class Zoo {
     const free: Obj[] = [];
     for (const c of this.world.chunks.values()) for (const o of c.objs) if (o && o.job === JOB.zookeeper && o.state === State.Still && Math.hypot(o.x - x, o.z - z) < NEAR / 4) free.push(o);
     free.sort((o, p) => Math.hypot(o.x - x, o.z - z) - Math.hypot(p.x - x, p.z - z));
-    for (const [k, o] of free.slice(0, KEEPERS).entries()) {
+    const come = clamp(free.length - (PENS.length - this.open.size), 1, KEEPERS);
+    for (const [k, o] of free.slice(0, come).entries()) {
       const [a, b] = localOf(q, o.x, o.z);
       const way: [number, number][] = [];
       // They know the way to the gate: along the path to the avenue, and down that one.
@@ -280,7 +288,7 @@ export class Zoo {
     obj.state = State.Driven;
     obj.y = 0;
     const { rng } = this;
-    const w: Runner = { obj, vx: 0, vz: 0, keeper, way, line: null, dir: rng.chance(0.5) ? 1 : -1, s: q.s, off: rng.range(-0.6, 0.6), yaw: 2 * Math.atan2(obj.qy, obj.qw), phase: rng.range(0, 6), wait, age: 0, turned: 0, prey: null };
+    const w: Runner = { obj, gentle: true, vx: 0, vz: 0, keeper, way, line: null, dir: rng.chance(0.5) ? 1 : -1, s: q.s, off: rng.range(-0.6, 0.6), yaw: 2 * Math.atan2(obj.qy, obj.qw), phase: rng.range(0, 6), wait, age: 0, turned: 0, prey: null };
     this.out.push(w);
     return w;
   }
@@ -316,7 +324,8 @@ export class Zoo {
     }
     // Its place on the road is where it is itself, however much it had to step aside.
     const [x, z, ux, uz] = ride(w.line, w.dir, clamp(w.s, 0, w.line.length), w.off);
-    w.s += clamp((o.x - x) * ux + (o.z - z) * uz, -1, 1);
+    // Right after a crossing it is still before the beginning of its new road.
+    w.s = Math.max(0, w.s + clamp((o.x - x) * ux + (o.z - z) * uz, -1, 1));
     const node = w.dir > 0 ? w.line.b : w.line.a;
     const { arms } = this.world.cutter.junction(node);
     const here = arms.find((a) => a.line === w.line && a.start === w.dir < 0);
@@ -373,7 +382,20 @@ export class Zoo {
     vx += (ex / far) * fear;
     vz += (ez / far) * fear;
     for (const p of this.out) if (p !== w && p.wait <= 0) this.apart(o, p.obj, (o.arch.w + p.obj.arch.w) / 2 + 0.5, (x, z) => ((vx += x), (vz += z)));
-    for (const c of this.traffic.cars) if (c.active) this.apart(o, c.obj, (o.arch.w + c.wide) / 2 + 0.5, (x, z) => ((vx += x), (vz += z)));
+    for (const { active, box } of this.traffic.cars) {
+      if (!active) continue;
+      const [ax, az] = [o.x - box.x, o.z - box.z];
+      const room = (o.arch.w + o.arch.d) / 4 + 0.7;
+      if (Math.abs(ax) + Math.abs(az) > (box.hd + room) * 1.5) continue;
+      // Along the car and across it. Whoever comes from the front goes around it on the side where there is more room.
+      const [u, v] = [(ax * box.fx + az * box.fz) / (box.hd + room), (ax * box.fz - az * box.fx) / (box.hw + room)];
+      const deep = 1 - Math.hypot(u, v);
+      if (deep <= 0) continue;
+      const side = (v < 0 ? -1 : 1) * pace * Math.min(1.5, deep * 4);
+      const back = Math.sign(u) * pace * Math.min(1, deep * 2) * Math.abs(u);
+      vx += box.fz * side + box.fx * back;
+      vz += -box.fx * side + box.fz * back;
+    }
     const soft = damp(4, dt);
     w.vx += (vx - w.vx) * soft;
     w.vz += (vz - w.vz) * soft;

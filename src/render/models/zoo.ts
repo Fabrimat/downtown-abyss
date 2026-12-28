@@ -117,7 +117,8 @@ export const ZOO: Record<Key, (g: Geo) => void> = {
   birdhouse: (g) => {
     g.box(0, 0, 0, 12.6, 0.7, 14.6, STONE);
     // Glass between white ribs, a round roof in four slopes, and a lantern on top of that.
-    g.box(0, 0.7, 0, 12, 3.4, 14, PANE, 0, LAMP).box(0, 4.1, 0, 12.2, 1.9, 14.2, PANE, 0, LAMP, 0.74, 0.8).box(0, 6, 0, 9, 1.2, 11.3, PANE, 0, LAMP, 0.5, 0.62).box(0, 7.2, 0, 3.6, 0.7, 5.6, WHITE).box(0, 7.9, 0, 4, 0.2, 6, LEAF);
+    // At night there is light below the roof and in the lantern. Glass that shines as a whole would be one white block.
+    g.box(0, 0.7, 0, 12, 3.4, 14, PANE).box(0, 3.4, 0, 12.06, 0.5, 14.06, 0xf6dfa4, 0, LAMP).box(0, 4.1, 0, 12.2, 1.9, 14.2, PANE, 0, 0, 0.74, 0.8).box(0, 6, 0, 9, 1.2, 11.3, PANE, 0, 0, 0.5, 0.62).box(0, 7.2, 0, 3.6, 0.7, 5.6, 0xf6dfa4, 0, LAMP).box(0, 7.9, 0, 4, 0.2, 6, LEAF);
     for (let k = 0; k <= 4; k++) for (const s of [-1, 1]) g.box(s * 6.02, 0.7, -7 + k * 3.5, 0.16, 3.5, 0.2, WHITE);
     for (let k = 0; k <= 4; k++) for (const s of [-1, 1]) g.box(-6 + k * 3, 0.7, s * 7.02, 0.2, 3.5, 0.16, WHITE);
     g.box(0, 4.05, 0, 12.4, 0.16, 14.4, WHITE);

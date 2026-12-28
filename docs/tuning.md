@@ -230,7 +230,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | How fast they run, and how high they jump | `GAIT` in `sim/zoo.ts` | 1.8 m/s for a penguin to 7.2 m/s for a zebra |
 | How long they are in a hurry, and how fast they walk after that | `HURRY`, `STROLL` in `sim/zoo.ts` | 28 s, then 0.42 of it |
 | From whom people run | `FEARED` in `sim/zoo.ts` | lions and elephants. At the others they only stare |
-| Keepers | `KEEPERS`, `KEEPER`, `LOST` in `sim/zoo.ts` | 2 for each enclosure, 4.7 m/s, until nobody is within 60 m |
+| Keepers | `KEEPERS`, `KEEPER`, `LOST` in `sim/zoo.ts` | 2 for each enclosure of the 10 there are, or 1 when others are still closed. 4.7 m/s, until nobody is within 60 m |
 | Birds in the glass house | `FLOCK` in `sim/zoo.ts` | 14 |
 
 `tests/zoo.test.ts` looks at the zoos of several cities, opens every enclosure and crosses the place with holes of several sizes. `npx playwright test --project=shots zoo.spec.ts` takes pictures. In the developer tools there is the place "Zoo" and the event "A gap in a fence of the zoo".

@@ -97,7 +97,7 @@ describe('the plan of the zoo', () => {
       expect(count('zoogate'), name(f)).toBe(1);
       expect(count('birdhouse'), name(f)).toBe(1);
       for (const p of PENS) expect(count(p.beast), `${name(f)}: ${p.beast}`).toBe(p.n);
-      expect(list.filter((it) => it.folk?.role === 'zookeeper').length, name(f)).toBe(4);
+      expect(list.filter((it) => it.folk?.role === 'zookeeper').length, name(f)).toBe(10);
       expect(list.filter((it) => it.arch.cat === 'vehicles' && it.b < FRONT - 4).length, name(f)).toBeGreaterThan(12);
       for (const it of list) if (it.arch.key !== 'zoogate' && it.arch.cat !== 'people') expect(Math.abs(it.a) < GATE_HALF - 1 && Math.abs(it.b - FRONT) < 2, `${name(f)}: ${it.arch.key} in the gate`).toBe(false);
     }
@@ -222,12 +222,11 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     expect(v.said.length).toBe(1);
   });
 
-  test('whoever waits at the road sees them come, however little there is in the picture', () => {
+  test('whoever waits at the road sees them come', () => {
     const v = new Visit(f);
     v.wait(1);
     v.take('zoofence', fenceOf(PENS[6]!).at(-1)!);
     v.wait(0.5);
-    v.game.range = 25;
     [v.a, v.b] = [30, 3];
     let near = Infinity;
     v.wait(25, () => {
@@ -236,15 +235,74 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     expect(near).toBeLessThan(6);
   });
 
-  test('cars brake for whoever stands in the road', () => {
+  test.each([0, 3, 6])('those of enclosure %i walk on from one crossing to the next, cars wait for them, and nobody is thrown about', (k) => {
     const v = new Visit(f);
     v.wait(1);
-    v.take('zoofence', fenceOf(PENS[0]!)[2]!);
+    v.take('zoofence', fenceOf(PENS[k]!)[2]!);
     v.wait(1);
-    expect(v.beasts.length).toBe(3);
-    let guests = 0;
-    v.wait(30, () => (guests = Math.max(guests, v.game.traffic.guests.filter((g) => g.obj.arch.key === 'elephant').length)));
-    expect(guests).toBe(3);
+    const herd = [...v.beasts];
+    expect(herd.length).toBe(PENS[k]!.n);
+    const lines = new Set<unknown>();
+    const last = new Map(herd.map((o) => [o, { x: o.x, z: o.z, t: v.t }]));
+    let longest = 0;
+    let waited = 0;
+    let thrown = 0;
+    v.wait(150, () => {
+      for (const w of v.game.zoo.out) if (w.line) lines.add(w.line);
+      for (const o of v.beasts) {
+        const p = last.get(o)!;
+        if (Math.hypot(o.x - p.x, o.z - p.z) > 3) last.set(o, { x: o.x, z: o.z, t: v.t });
+        else longest = Math.max(longest, v.t - p.t);
+      }
+      for (const c of v.game.traffic.cars) if (c.active && c.v < 0.5 && v.beasts.some((o) => Math.hypot(o.x - c.obj.x, o.z - c.obj.z) < 9)) waited += DT;
+      for (const b of v.game.bodies.list) if (b.active && b.obj.arch.cat === 'vehicles' && b.obj.need > 1 && herd.some((o) => Math.hypot(o.x - b.obj.x, o.z - b.obj.z) < 6)) thrown++;
+    });
+    console.info(`${PENS[k]!.beast}: ${lines.size} roads, cars waited ${waited.toFixed(0)} s, the longest rest ${longest.toFixed(1)} s, ${thrown} cars thrown`);
+    // Those who ran far away may be gone by now.
+    expect(v.beasts.length).toBeGreaterThan(0);
+    expect(lines.size).toBeGreaterThan(2);
+    expect(longest).toBeLessThan(25);
+    expect(waited).toBeGreaterThan(0);
+    expect(thrown).toBe(0);
+  });
+
+  test('every enclosure has somebody who comes after its animals, also the last one', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    const seen = new Set<Obj>();
+    for (const p of PENS) {
+      const before = seen.size;
+      v.take('zoofence', fenceOf(p)[1]!);
+      v.wait(1, () => {
+        for (const w of v.game.zoo.out) if (w.keeper) seen.add(w.obj);
+      });
+      expect(seen.size, p.beast).toBeGreaterThan(before);
+    }
+  });
+
+  test('an enclosure without animals is no news, and those who are out can be eaten', () => {
+    const v = new Visit(f, 4, -13, 34);
+    v.wait(1);
+    const penguins = (): number => [...v.game.world.chunks.values()].reduce((n, c) => n + c.herd.filter((i) => c.objs[i]?.arch.key === 'penguin').length, 0);
+    for (const c of v.game.world.chunks.values()) for (const i of c.herd) if (c.objs[i]?.arch.key === 'kangaroo') v.game.world.destroy(c.objs[i]!);
+    v.take('zoofence', fenceOf(PENS[5]!)[0]!);
+    v.wait(1);
+    expect(v.said.map((s) => s.e)).not.toContain('out');
+    expect(penguins()).toBeLessThan(8);
+    // Right at the gate, where all lions have to pass.
+    [v.a, v.b] = [0, 10];
+    v.wait(1);
+    v.take('zoofence', fenceOf(PENS[4]!)[0]!);
+    v.wait(0.5);
+    const lions = [...v.beasts];
+    expect(lions.length).toBe(4);
+    const eaten = v.game.counts.animals;
+    v.wait(40, () => {
+      const o = lions.find((o) => v.beasts.includes(o));
+      if (o) [v.a, v.b] = localOf(v.q, o.x, o.z);
+    });
+    expect(v.beasts.length).toBe(0);
+    expect(v.game.counts.animals).toBeGreaterThanOrEqual(eaten + 4);
   });
 
   test('all fences and the glass house at once: birds in the air, one message each, and nobody is left', () => {
@@ -287,7 +345,7 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     expect(v.beasts.length).toBeGreaterThan(2);
   });
 
-  test('whoever comes back to an open enclosure is not told again, and sees the rest leave', () => {
+  test('a run that is put away does not tell of an open enclosure again', () => {
     const v = new Visit(f);
     v.wait(1);
     v.take('zoofence', fenceOf(PENS[4]!)[1]!);
