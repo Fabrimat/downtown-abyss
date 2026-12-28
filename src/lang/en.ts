@@ -1350,6 +1350,7 @@ export const en = {
     kiosk: 'News kiosk',
     busstop: 'Bus shelter',
     stopsign: 'Bus stop sign',
+    sightsign: 'Brown road sign',
     barrel: 'Barrel',
     pallet: 'Pallet stack',
     crate: 'Crate',

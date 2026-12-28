@@ -1328,6 +1328,7 @@ export const it: Words = {
     kiosk: 'Edicola',
     busstop: "Pensilina dell'autobus",
     stopsign: 'Palina della fermata',
+    sightsign: 'Cartello turistico',
     barrel: 'Barile',
     pallet: 'Pila di pallet',
     crate: 'Cassa',

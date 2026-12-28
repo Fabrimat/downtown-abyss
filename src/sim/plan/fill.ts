@@ -14,6 +14,7 @@ import { layPad } from './launchyard';
 import { layMall } from './mallyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
+import type { Guide } from './finds';
 import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
@@ -885,7 +886,7 @@ export interface Shelter {
 const CONES = 0.3;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = []): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], sight: Guide | null = null): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -908,6 +909,18 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     taken.push({ x, z, ux, uz, hw: hw + 0.1, hd: hd + 0.1 });
     items.push({ arch, x, z, yaw: Math.atan2(fx, fz), sx: scale, sy: scale, sz: scale, tint });
     return items.length - 1;
+  };
+  /** The brown sign, wherever there is room for it: on the right of those it is for, and pointing the way they go. */
+  const signpost = (out: number, lo: number, hi: number): void => {
+    if (!sight) return;
+    const side = sight.to;
+    if (areaOf(side > 0 ? l.right : l.left) === 'water') return;
+    for (const by of [0, 2.5, -2.5, 5, -5, 8, -8, 12, -12]) {
+      const s = sight.s + by;
+      if (s < lo || s > hi) continue;
+      const [, , dx, dz] = spot(s, 0);
+      if (drop('sightsign', s, side * (l.half + out), -dz * side, dx * side) >= 0) return;
+    }
   };
   // Nothing stands where vehicles turn into a yard.
   for (const d of drives) {
@@ -964,6 +977,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   if (!paved(l)) {
     // Country lanes: trees here and there.
     for (let s = a + 4; s < b - 4; s += rng.range(9, 22)) for (const side of [-1, 1]) if (rng.chance(0.35)) drop(rng.chance(0.4) ? 'poplar' : 'tree', s, side * (l.half + 2.4), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
+    signpost(1.3, a + 2, b - 2);
     return out;
   }
   for (const side of [1, -1]) {
@@ -1063,6 +1077,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     const litter = Math.round(((lively ? 7 : 5) * (b - a)) / 34);
     for (let k = 0; k < litter; k++) drop(rng.pick(['can', 'can', 'boxes', 'bag'] as const), any(), side * rng.range(l.half + 0.55, l.half + WALK - 0.45), rng.range(-1, 1), rng.range(-1, 1), rng.pick([0xd9574a, 0x3a9aa8, 0xf0b63c, 0xffffff]));
   }
+  signpost(0.55, a + 2, b - 2);
   // Last, so that the numbers of the bus stops stay right.
   takeSeats(items, seed, guests);
   items.push(...guests);
