@@ -1,7 +1,9 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
 import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
+import { signOf, type Sign } from './eateries';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
+import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
@@ -60,7 +62,7 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
-  /** Still part of the traffic, but parked with its engine and its lamps off. */
+  /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
@@ -70,6 +72,8 @@ export class Obj {
   act: Act = Act.Free;
   /** Businesses on its ground floor. */
   fronts: readonly Front[] = NO_FRONTS;
+  /** The name over the door of a restaurant. It goes by the place where the house was built, and not by where it falls. */
+  sign: Sign | null = null;
   /** The house this stands on, and what stands on this one. */
   base: Obj | null = null;
   top: Obj | null = null;
@@ -137,6 +141,8 @@ export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, 
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
 export const QUEUE = 5;
+/** Runs start in the morning: time of day at the first step, see `dayPhase` of the game. */
+export const DAWN_OFFSET = 0.12;
 
 /** Things without a home chunk that may lie around. More only while all of them are in view. */
 const LITTER = 80;
@@ -184,6 +190,8 @@ export class World {
   mall: Site | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
+  /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
+  hour = DAWN_OFFSET;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
 
@@ -224,6 +232,7 @@ export class World {
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
+    o.sign = signOf(arch.key, x, z);
     o.carrier = o.base = o.top = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
@@ -542,9 +551,12 @@ export class World {
         o.look = look;
         cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold, it.folk?.act, this.steep(o.x, o.z));
         if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
+        else serve(o, sellerNear([chunk.data.items, items], o.x, o.z), this.hour, this.weather.cold, this.weather.heat);
         o.act = it.folk?.act ?? Act.Free;
       }
       if (it.roam === undefined) {
+        // Nobody drives what is parked, not even when people live in it.
+        o.idle = it.arch.cat === 'vehicles';
         this.solids.add(o);
         continue;
       }
@@ -560,6 +572,12 @@ export class World {
   steep(x: number, z: number): boolean {
     this.land.slope(x, z);
     return Math.hypot(this.land.gx, this.land.gz) > STEEP;
+  }
+
+  /** Who sells food close to a place, by what stands in its chunk and has not been eaten. */
+  sellerAt(x: number, z: number): Seller | undefined {
+    const c = this.chunkAt(x, z);
+    return c && sellerNear([c.objs], x, z);
   }
 
   /** Is this place on the ice of a lake? */

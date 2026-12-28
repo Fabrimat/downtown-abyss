@@ -79,6 +79,19 @@ export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   hoe: { item: 'hoe', hold: 'shoulder' },
   rod: { item: 'rod', hold: 'cast' },
   plate: { item: 'plate', hold: 'parcel' },
+  pizza: { item: 'pizza', hold: 'bite' },
+  pizzabox: { item: 'pizzabox', hold: 'parcel' },
+  hamburger: { item: 'hamburger', hold: 'bite' },
+  hotdog: { item: 'hotdog', hold: 'bite' },
+  chips: { item: 'chips', hold: 'bite' },
+  kebab: { item: 'kebab', hold: 'bite' },
+  sandwich: { item: 'sandwich', hold: 'bite' },
+  doughnut: { item: 'doughnut', hold: 'bite' },
+  croissant: { item: 'croissant', hold: 'bite' },
+  apple: { item: 'apple', hold: 'bite' },
+  noodles: { item: 'noodles', hold: 'bite' },
+  popcorn: { item: 'popcorn', hold: 'bite' },
+  drink: { item: 'drink', hold: 'bite' },
 };
 
 const SKIN = ['skin0', 'skin1', 'skin2', 'skin3', 'skin4', 'skin5', 'skin6', 'skin7', 'skin8'] as const;
@@ -390,7 +403,7 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       look.gait = 'brisk';
       break;
     case 'biker': {
-      const c = r.pick(['ink', 'night', 'slate', 'earth', 'wine', 'navy', 'red'] as const);
+      const c = cloth(['ink', 'night', 'slate', 'earth', 'wine', 'navy', 'red'] as const);
       top(c, r.chance(0.5) ? c : r.pick(['white', 'grey', 'mustard'] as const));
       legs(r.pick(['ink', 'denim', 'night', 'slate'] as const));
       set({ shoe: r.pick(['ink', 'earth'] as const), hat: r.pick(['white', 'red', 'sun', 'sky', 'ink', 'orange', 'mint', 'grey'] as const) });
@@ -404,13 +417,12 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       legs('ink', false);
       set({ shoe: r.pick(['white', 'red', 'lime'] as const), hat: r.pick(['white', c, 'red', 'sun'] as const) });
       hat('helmet');
-      look.girth = Math.min(look.girth, 1.02);
       look.gait = 'jog';
       break;
     }
   }
   // The colour of what covers the head. The hair keeps its own: brows and beards have it too.
-  if (cover) {
+  if (cover && !HELMETS.has(role)) {
     const c = r.pick(CLOTH_COVERS);
     set(look.under === 'veil' || look.under === 'bind' ? { skirt: c } : { hat: c });
   }
@@ -431,7 +443,7 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     legs(look.dyes[DYE.skirt]!);
   }
   // The back of the chair is where a bag would hang.
-  if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes') look.load = null;
+  if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes' && look.load !== 'bars') look.load = null;
   if (aid === 'dog') look.gait = 'walk';
   return look;
 
@@ -483,8 +495,11 @@ export type Climate = 'mild' | 'hot' | 'cool' | 'cold';
 /** What a day like this asks for. */
 export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ? 'cold' : cold > 0.3 ? 'cool' : heat > 0.5 ? 'hot' : 'mild');
 
+/** Those who have something harder on their head than a scarf. */
+const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'biker', 'racer']);
+
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM:ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer']);
+const UNIFORM: ReadonlySet<Role> =new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer']);
 /** Heads that need no wool on top. */
 const WARM: ReadonlySet<Wear['hair'] | null> = new Set<Wear['hair'] | null>(['helmet', 'chef', 'peaked', 'hood', 'beanie']);
 

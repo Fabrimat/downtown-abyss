@@ -57,8 +57,8 @@ for (const [name, size, areas, big] of [
     await link.scrollIntoViewIfNeeded();
     await page.screenshot({ path: `shots/finds-menu-${name}.png` });
     await link.click();
-    await expect(page.locator('.album li')).toHaveCount(FINDS.length);
-    await expect(page.locator('.sticker.unknown')).toHaveCount(FINDS.length - areas.length);
+    await expect(page.locator('.card')).toHaveCount(FINDS.length);
+    await expect(page.locator('.card .sticker.unknown')).toHaveCount(FINDS.length - areas.length);
     await page.waitForTimeout(300);
     // Nothing sticks out on the right.
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);

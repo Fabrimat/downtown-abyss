@@ -1,0 +1,856 @@
+/*
+  The title screen of title.ts. Short names like .mode and .go are used elsewhere as well, so they
+  always stand behind the paper they belong to. The city is the picture and the papers lie at its edge: below the
+  hole on a phone held upright, beside it on everything that is wider than high.
+*/
+.title {
+  grid-template-columns: minmax(0, 34rem);
+  /* The hole keeps a window of its own, also when the papers are longer than the screen. */
+  grid-template-rows: auto minmax(17vh, 1fr) auto auto;
+  justify-content: center;
+  row-gap: var(--gap-2);
+  /* What gets the focus stops above the button that stays at the edge. */
+  scroll-padding-bottom: 6rem;
+}
+
+.logo {
+  width: min(66vw, 25rem);
+  margin: var(--gap-2) 0 0 var(--gap-3);
+  color: var(--chalk);
+  filter: drop-shadow(0 4px 0 var(--ink));
+}
+
+.logo svg {
+  width: 100%;
+}
+
+/* The second word is cut off by the ground it is sinking into. */
+.sink {
+  display: block;
+  overflow: hidden;
+  margin: 0.7rem -0.6rem 0;
+  padding: 0.2rem 0.8rem 0;
+  border-bottom: 0.5rem solid var(--chalk);
+}
+
+.paper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--gap-2);
+  /* How much room there is depends on the paper and the size of the text, not on the screen. */
+  container-type: inline-size;
+  overflow: clip;
+  padding: var(--gap-3);
+  border-radius: var(--corner);
+  background: var(--ledger);
+  box-shadow: 0 5px 0 var(--drop);
+}
+
+.title .run {
+  grid-row: 3;
+}
+
+.pitch {
+  font-size: var(--text-s);
+  font-weight: var(--strong);
+}
+
+/* News: one line, and the rest of it on a tap. */
+.news {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  background: var(--yellow);
+  font-size: var(--text-s);
+}
+
+.news summary {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-2);
+  min-height: var(--touch);
+  padding: var(--gap-1) var(--gap-3);
+  line-height: 1.2;
+  list-style: none;
+  cursor: pointer;
+}
+
+.news summary::-webkit-details-marker {
+  display: none;
+}
+
+.news summary::after {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-top: -0.25rem;
+  border: solid currentColor;
+  border-width: 0 var(--line) var(--line) 0;
+  content: '';
+  transform: rotate(45deg);
+}
+
+.news [open] summary::after {
+  margin-top: 0.25rem;
+  transform: rotate(225deg);
+}
+
+.news strong {
+  font-weight: var(--strong);
+}
+
+.news p,
+.news .answers {
+  padding: 0 0 var(--gap-3) var(--gap-3);
+}
+
+.news-close {
+  display: grid;
+  place-items: center;
+  width: var(--touch);
+  height: var(--touch);
+}
+
+.news summary:focus-visible,
+.news-close:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: -3px;
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+
+.answers .btn {
+  flex: 1 1 auto;
+}
+
+/* The modes: lines of a form, one of them stamped. */
+.modes {
+  display: grid;
+  container-type: inline-size;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+}
+
+.modes .mode,
+.paper .left {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-2) var(--gap-3);
+  min-height: var(--touch);
+  padding: var(--gap-2);
+}
+
+.modes .mode {
+  cursor: pointer;
+}
+
+.modes .mode + .mode {
+  border-top: var(--line) solid var(--ink);
+}
+
+.paper .tick {
+  display: grid;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border: var(--line) dashed var(--ink);
+  border-radius: var(--corner);
+}
+
+.modes .mode:has(:checked) {
+  background: var(--yellow);
+}
+
+/* Stamped is round, solid and a little crooked, like the stamps of the Department. */
+.modes .mode:has(:checked) .tick,
+.paper .left .tick {
+  border: 3px solid currentColor;
+  border-radius: 50%;
+  background: var(--sheet);
+  color: var(--rust);
+  transform: rotate(-9deg);
+}
+
+.modes .mode:has(:focus-visible) {
+  z-index: 1;
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+}
+
+.paper .words {
+  display: grid;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+/* The best run stands beside the name, so that the line below has the whole width. */
+.modes .mode {
+  row-gap: 0;
+}
+
+.modes .tick {
+  grid-row: 1 / span 2;
+}
+
+.modes .words {
+  display: contents;
+}
+
+.modes .words b {
+  align-self: end;
+}
+
+.modes .words small {
+  grid-column: 2 / -1;
+  align-self: start;
+}
+
+/* No word alone on the last line. */
+.paper .words small {
+  text-wrap: balance;
+}
+
+.paper .words b {
+  font-weight: var(--strong);
+}
+
+.paper .words small,
+.modes .best {
+  font-size: var(--text-s);
+}
+
+.modes .best {
+  grid-row: 1;
+  grid-column: 3;
+  align-self: end;
+  font-weight: var(--strong);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Too narrow for words and figures side by side. */
+@container (max-width: 18.5rem) {
+  .modes .mode {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-block: var(--gap-1);
+  }
+
+  .modes .tick {
+    grid-row: 1 / span 3;
+  }
+
+  .modes .best {
+    grid-row: 3;
+    grid-column: 2;
+    text-align: left;
+  }
+}
+
+.paper .left {
+  padding: 0;
+}
+
+/*
+  What else can be set for the run, three of the same width. Words are whole: with long ones the last
+  tile goes to a line of its own. Only the name of a city may be cut short.
+*/
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+}
+
+.options .tile {
+  position: relative;
+  flex: 1 1 0;
+  min-width: min-content;
+  overflow-wrap: normal;
+  hyphens: manual;
+}
+
+.options .tile small {
+  padding-inline: var(--gap-1);
+  white-space: nowrap;
+}
+
+/* A name that somebody typed may be cut short, the word for a new city may not. */
+.options .city.set {
+  min-width: 4.5rem;
+}
+
+.options .city.set small {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+/* Too narrow for three: the city gets a line of its own, with everything side by side. */
+@container (max-width: 14.5rem) {
+  .options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .options .city {
+    display: flex;
+    min-width: 0;
+    grid-column: 1 / -1;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--touch);
+    gap: var(--gap-2);
+  }
+}
+
+.options .set small {
+  border-style: solid;
+  background: var(--yellow);
+}
+
+/* The signature. It stays in reach when the form is longer than the screen. */
+.paper .go {
+  position: sticky;
+  z-index: 2;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-2);
+  background: var(--ledger);
+}
+
+/* What goes by under the buttons fades before it gets there. The fade is never higher than the room above them, so at the end nothing is covered. */
+.paper .go::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  height: var(--fade, var(--gap-2));
+  background: linear-gradient(to top, var(--ledger) 30%, transparent);
+  pointer-events: none;
+}
+
+/* It does not come out again below them. */
+.paper .go::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: var(--bottom);
+  background: var(--ledger);
+}
+
+.paper .go .btn {
+  flex: 1 1 auto;
+}
+
+.paper .go .main {
+  flex-grow: 3;
+  font-size: var(--text-xl);
+}
+
+/* The ring lies inside these buttons: outside there is only the edge of the paper and the list that goes by. */
+.paper .go .btn:focus-visible {
+  outline-color: var(--ink);
+  outline-offset: -8px;
+  box-shadow: none;
+}
+
+.paper .go .main:focus-visible {
+  outline-color: var(--spark);
+}
+
+/* The files: manila, with a tab. */
+.files {
+  display: grid;
+  grid-row: 4;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap-2);
+}
+
+.dossier {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: 0 var(--gap-2);
+  min-height: calc(var(--touch) * 1.2);
+  padding: var(--gap-2) var(--gap-3);
+  border-radius: 0 0.6rem var(--corner) var(--corner);
+  background: var(--manila);
+  box-shadow: 0 4px 0 var(--drop);
+  color: var(--ink);
+  line-height: 1.2;
+  text-align: left;
+  transition: transform var(--quick);
+}
+
+.dossier b {
+  overflow-wrap: anywhere;
+}
+
+.dossier small {
+  grid-column: 2;
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+
+.dossier .icon {
+  grid-row: 1 / span 2;
+}
+
+.dossier .bar {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+  margin-top: var(--gap-1);
+}
+
+.dossier:active {
+  transform: translateY(2px);
+}
+
+.dossier:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+}
+
+/* The fifth file has a line of its own where there are two beside each other. */
+.dossier:nth-child(5) {
+  grid-column: 1 / -1;
+}
+
+/* The settings are not a file. Where there is no room for another line they are a sign in the corner. */
+.dossier.settings {
+  position: absolute;
+  top: var(--top);
+  right: var(--right);
+  grid-template-columns: auto;
+  place-content: center;
+  width: var(--touch);
+  height: var(--touch);
+  min-height: 0;
+  padding: 0;
+  border-radius: var(--corner);
+  background: var(--ledger);
+}
+
+.dossier.settings b {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.ask {
+  width: min(100%, 26rem);
+  gap: var(--gap-3);
+  padding: var(--gap-4);
+}
+
+.ask h2 svg {
+  max-width: 100%;
+  height: 1.75rem;
+}
+
+.ask-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--gap-3);
+}
+
+.picker .ask {
+  overflow: auto;
+  max-height: 100%;
+}
+
+.picker .seasons {
+  width: min(100%, 36rem);
+}
+
+.seasons .stamp-cards {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.stamp-card:not([aria-checked='true']) .seal {
+  border-style: solid;
+}
+
+.in-next .seal {
+  background: var(--manila);
+}
+
+.in-spring .seal {
+  background: var(--pink);
+}
+
+.in-summer .seal {
+  background: var(--yellow);
+}
+
+.in-autumn .seal {
+  background: var(--hazard);
+}
+
+.in-winter .seal {
+  background: var(--ledger-deep);
+}
+
+.with-cards .stamp-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
+.cities .stamp-cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.typed {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--gap-1) var(--gap-2);
+}
+
+.typed label {
+  grid-column: 1 / -1;
+  font-weight: var(--strong);
+}
+
+/* In the hand: up from below, as wide as the phone. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .dialog.picker {
+    align-items: end;
+    padding-inline: 0;
+    padding-bottom: 0;
+  }
+
+  .picker .ask {
+    width: 100%;
+    padding-bottom: calc(var(--gap-4) + env(safe-area-inset-bottom));
+    border-radius: 0.6rem 0.6rem 0 0;
+    animation: comes-up var(--calm-in) var(--ease);
+  }
+
+  /* Five in a row would be too small to tell apart: the one that goes round has a line of its own. */
+  .seasons .stamp-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .seasons .in-next {
+    grid-column: 1 / -1;
+  }
+}
+
+:root.calm .picker .ask {
+  animation: none;
+}
+
+@keyframes comes-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+.ask input[type='text'] {
+  width: 100%;
+  min-height: var(--touch);
+  padding: 0 var(--gap-3);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+}
+
+.ask input[type='text']:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--yellow), 0 0 0 8px var(--yellow);
+}
+
+/* A very small phone: the modes come before the size of the name. */
+@media (orientation: portrait) and (max-height: 620px) {
+  .title .logo {
+    width: 45vw;
+    margin-top: 0;
+  }
+
+  .title .sink {
+    margin-top: 0.4rem;
+    border-bottom-width: 0.35rem;
+  }
+
+  .title .run {
+    padding: var(--gap-2);
+  }
+
+  .title .go .main {
+    min-height: var(--touch);
+  }
+}
+
+/* Wider than high: the papers go to the edges and the hole has the middle. */
+@media (orientation: landscape) {
+  .title {
+    /* In a small window the hole keeps a strip between them as well. */
+    grid-template-columns: minmax(0, min(27rem, 48vw)) minmax(0, min(13rem, 24vw));
+    grid-template-rows: auto auto;
+    align-content: space-between;
+    justify-content: space-between;
+  }
+
+  .title .logo {
+    width: min(100%, 22rem);
+  }
+
+  .title .run {
+    grid-row: 2;
+    align-self: end;
+  }
+
+  .title .files {
+    grid-row: 2;
+    grid-column: 2;
+    grid-template-columns: minmax(0, 1fr);
+    align-self: end;
+  }
+}
+
+/* A phone on its side. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .title {
+    /* With larger text as well, the hole keeps a strip between them. */
+    grid-template-columns: minmax(0, min(20rem, 48vw)) minmax(0, min(10.5rem, 27vw));
+    row-gap: var(--gap-2);
+  }
+
+  /* In sight as well when the form is longer than the screen. */
+  .title .files {
+    position: sticky;
+    bottom: 0;
+    gap: var(--gap-1);
+  }
+
+  .title .dossier {
+    min-height: var(--touch);
+    padding-block: var(--gap-1);
+  }
+
+  .title .dossier .bar {
+    display: none;
+  }
+
+  /* What sticks is a frame of its own, and the settings belong in the corner of the screen. */
+  .title .dossier.settings {
+    position: fixed;
+  }
+
+  /* The form needs the whole height, so the name stands over the files, next to the settings. */
+  .title .logo {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+    width: min(9rem, 22vw);
+    margin: 0 calc(var(--touch) + var(--gap-3)) 0 0;
+  }
+
+  .title .run {
+    grid-row: 1 / span 2;
+  }
+
+  /* With larger text only the chosen mode says what it is. The other one still tells it to screen readers. */
+  :root.big-text .title .mode:not(:has(:checked)) .words small {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .title .sink {
+    margin-top: 0.3rem;
+    border-bottom-width: 0.3rem;
+  }
+
+  .title .run {
+    gap: var(--gap-1);
+    padding: var(--gap-2);
+  }
+
+  .title .go {
+    --fade: var(--gap-1);
+  }
+
+  .modes .mode {
+    padding-block: var(--gap-1);
+  }
+
+  .paper .options .tile {
+    min-height: var(--touch);
+    padding-block: var(--gap-1);
+  }
+
+  .paper .options .icon {
+    display: none;
+  }
+
+  .ask {
+    gap: var(--gap-2);
+    padding: var(--gap-3);
+  }
+
+  .ask h2 svg {
+    height: 1.4rem;
+  }
+
+  .ask p {
+    font-size: var(--text-s);
+  }
+
+  .title .go .main {
+    min-height: var(--touch);
+  }
+}
+
+/* A large screen has room for everything on one side. */
+@media (orientation: landscape) and (min-width: 1100px) and (min-height: 860px) {
+  .title {
+    grid-template-columns: minmax(0, 27rem);
+    grid-template-rows: 1fr auto auto;
+    justify-content: start;
+    row-gap: var(--gap-3);
+  }
+
+  .title .logo {
+    width: 24.5rem;
+  }
+
+  .title .paper {
+    gap: var(--gap-3);
+    padding: var(--gap-4);
+  }
+
+  .title .files {
+    grid-row: 3;
+    grid-column: 1;
+    gap: 0.4rem;
+  }
+
+  .title .dossier {
+    position: static;
+    grid-template-columns: auto minmax(0, 1fr) 7rem 5.5rem;
+    width: auto;
+    height: auto;
+    min-height: var(--touch);
+    padding: var(--gap-1) var(--gap-4);
+    border-radius: 0 0.9rem 0.9rem 0;
+    background: var(--manila);
+  }
+
+  .title .dossier .icon {
+    grid-row: 1;
+  }
+
+  .title .dossier b {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .title .dossier small {
+    grid-column: 4;
+    text-align: right;
+  }
+
+  .title .dossier .bar {
+    grid-row: 1;
+    grid-column: 3;
+    margin: 0;
+  }
+}
+
+/* Text up to twice as large: one thing per line, and what does not fit is further down and not on top of something else. */
+:root.huge-text .paper .options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root.huge-text .paper .options .tile {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-1) var(--gap-2);
+  min-height: var(--touch);
+  padding: var(--gap-1) var(--gap-2);
+}
+
+:root.huge-text .paper .options .icon {
+  display: none;
+}
+
+:root.huge-text .title .files {
+  position: static;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+:root.huge-text .title .dossier b {
+  hyphens: auto;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  :root.big-text .title .dossier:not(.settings) {
+    min-height: 44px;
+    padding-block: 0;
+  }
+
+  :root.huge-text .title {
+    grid-template-rows: max-content max-content;
+    align-content: start;
+  }
+
+  :root.huge-text .title .run {
+    align-self: start;
+  }
+
+  :root.huge-text .title .files {
+    align-self: start;
+  }
+
+  :root.huge-text .title .dossier:not(.settings) .icon {
+    display: none;
+  }
+
+  :root.huge-text .title .dossier:not(.settings) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  :root.huge-text .title .dossier:not(.settings) small {
+    grid-column: 1;
+  }
+}
+
+@media (forced-colors: active) {
+  .paper,
+  .dossier {
+    border: var(--line) solid CanvasText;
+  }
+
+  /* The outline is for the focus alone. */
+  .modes .mode:has(:checked) .tick {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}

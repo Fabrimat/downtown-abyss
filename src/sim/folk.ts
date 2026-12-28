@@ -7,14 +7,14 @@ import type { ArchKey } from './archetypes';
 import type { Area } from './plan/face';
 import type { Obj } from './world';
 
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'biker', 'racer', 'waiter', 'cook', 'prisoner'] as const;
+export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer', 'prisoner'] as const;
 export type Role = (typeof ROLES)[number];
 export type Age = 'child' | 'adult' | 'old';
 export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
 export type Aid = (typeof AIDS)[number];
 
 /** Everything that somebody can hold, by the way it is held. An object only carries the number. */
-export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'plate'] as const;
+export const HELD = ['none', 'phone', 'call', 'film', 'bag', 'groceries', 'coffee', 'newspaper', 'suitcase', 'briefcase', 'flowers', 'hammer', 'balloon', 'icecream', 'camera', 'parcel', 'book', 'broom', 'hoe', 'rod', 'plate', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink'] as const;
 export type Held = (typeof HELD)[number];
 
 const numbers = <T extends string>(names: readonly T[]): Readonly<Record<T, number>> => Object.fromEntries(names.map((n, i) => [n, i])) as Record<T, number>;
@@ -43,6 +43,19 @@ const DROPS: Readonly<Partial<Record<Held, ArchKey>>> = {
   hoe: 'tool',
   rod: 'tool',
   plate: 'cup',
+  pizza: 'pizzaslice',
+  pizzabox: 'pizzabox',
+  hamburger: 'hamburger',
+  hotdog: 'hotdog',
+  chips: 'chips',
+  kebab: 'kebab',
+  sandwich: 'sandwich',
+  doughnut: 'ringdoughnut',
+  croissant: 'croissant',
+  apple: 'apple',
+  noodles: 'noodles',
+  popcorn: 'popcorn',
+  drink: 'drink',
 };
 export const dropOf = (held: number): ArchKey | undefined => DROPS[HELD[held]!];
 
@@ -144,16 +157,16 @@ export const FREE: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smar
 export const ELDERS = 0.22;
 /**
  * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
- * fields. A broom takes both hands, and whoever sits on a bench has left the chair.
+ * fields, nor on a motorcycle or a racing bicycle. A broom takes both hands, and whoever sits on a bench has left the chair.
  */
-export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook']);
+export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook', 'prisoner']);
 export const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use, Act.Dance, Act.Fish]);
 /** Furrows, scree, roots and sand. Only those of the plan are out there, away from the streets. */
 export const ROUGH: ReadonlySet<Area> = new Set<Area>(['fields', 'mountain', 'forest', 'beach']);
 /** Metres up per metre: no wheelchair is left standing on a steeper bank. */
 export const STEEP = 0.1;
 /** What can be held on a lap. Bags and cases would hang into the wheels. */
-const LAP: ReadonlySet<Held> = new Set<Held>(['phone', 'call', 'film', 'coffee', 'newspaper', 'flowers', 'balloon', 'icecream', 'camera', 'parcel', 'plate', 'rod']);
+const LAP: ReadonlySet<Held> = new Set<Held>(['phone', 'call', 'film', 'coffee', 'newspaper', 'flowers', 'balloon', 'icecream', 'camera', 'parcel', 'plate', 'rod', 'pizza', 'pizzabox', 'hamburger', 'hotdog', 'chips', 'kebab', 'sandwich', 'doughnut', 'croissant', 'apple', 'noodles', 'popcorn', 'drink']);
 
 /** The same number is always as old. Jobs are for grown-ups of any age. */
 export function ageOf(seed: number, role: Role, aid: Aid): Age {
