@@ -12,6 +12,7 @@ import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { along, centroid } from '../src/sim/plan/shape';
 import { away } from '../src/sim/plan/shape';
+import { siteOf } from '../src/sim/plan/site';
 import { VILLAGES } from '../src/sim/plan/villages';
 import { CH, WATER } from '../src/sim/terrain';
 import { State, type Obj } from '../src/sim/world';
@@ -90,6 +91,7 @@ describe('no area is ever empty', () => {
           look(Math.floor(x / CH), Math.floor(z / CH));
           // Hardly any city has more than two of these.
           if (b.dam) for (let d = 20; d < b.dam.deep; d += CH) for (const a of [-16, 16]) look(...(spotOf(b.dam, a, d).map((v) => Math.floor(v / CH)) as [number, number]));
+          if (b.pad) for (const at of [[-34, 20], [26, 20], [-34, 60], [26, 60]] as const) look(...(siteOf(b.pad, ...at).map((v) => Math.floor(v / CH)) as [number, number]));
           for (const { line, ahead } of b.ring) {
             if (line.kind !== 'shore' || area !== 'beach') continue;
             for (let s = 30; s < line.length; s += 60) {
