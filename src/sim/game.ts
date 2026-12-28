@@ -48,7 +48,7 @@ import { Field, type FieldEvent } from './field';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
-import { State, World, type Obj, type Stage } from './world';
+import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
 export type CityEvent = 'rush' | 'party' | 'gravy';
 
@@ -185,8 +185,6 @@ export const CRUMB = 0.0155;
 const ROLLING = 0.14;
 /** Most chunks remembered as visited. */
 export const TRAIL = 4000;
-/** Runs start in the morning. */
-const DAWN_OFFSET = 0.12;
 /** Number of the day after so many seconds. */
 export const dayAt = (time: number): number => Math.floor(time / DAY_LENGTH + DAWN_OFFSET) + 1;
 
@@ -574,6 +572,9 @@ export class Game {
    * ground, but only in some directions: the world adds what the camera sees out there itself.
    */
   private surround(budget: number): void {
+    // Who is asleep and what is sold depends on the time, also where a run goes on.
+    this.world.hour = this.dayPhase;
+    this.world.night = this.night;
     const radius = this.lens.open ? Math.min(this.range, this.lens.near) : this.range;
     this.world.stream(this.hole.x, this.hole.z - radius * 0.12, radius, budget);
   }
@@ -660,7 +661,7 @@ export class Game {
   private population(): void {
     // Roughly constant density: the living area grows with the camera.
     const area = (this.range / 62) ** 2;
-    const night = (this.world.night = this.night);
+    const { night } = this;
     this.traffic.target = Math.round(clamp(20 * area, 14, 62) * this.density * (1 - 0.35 * night) * (this.rush > 0 ? 1.7 : 1));
     this.boats.density = this.density * (1 - 0.35 * night);
     this.people.target = Math.round(Math.min(clamp(38 * area, 22, 90) * this.density, this.crowd) * (1 - 0.6 * night) * crowdOf(this.weather));

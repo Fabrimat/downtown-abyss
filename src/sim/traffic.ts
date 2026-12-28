@@ -1000,7 +1000,7 @@ export class Traffic {
     c.honk = Math.max(0, c.honk - dt);
     if (c.hunter) {
       if (Math.hypot(hx, hz) < env.r + 9) gap = Math.min(gap, 0);
-    } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2 && !(rush && c.turn >= 0 && this.skirts(c, env))) {
+    } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2 && !(c.turn >= 0 && this.skirts(c, env))) {
       // Whoever has looked into it for long enough tries another road, or else creeps across if it is small.
       if (c.v < 0.1) c.faced += dt;
       if (c.faced > FACED && this.turnRound(c, env)) c.faced = 0;
@@ -1708,7 +1708,7 @@ export class Traffic {
   private hears(c: Car): boolean {
     for (const s of this.sirens) {
       // Face to face with it: neither of them gets any further before this one has moved over.
-      if (s === c.foe && s.line === c.line) return true;
+      if (s === c.foe && s.line === c.line && s.dir !== c.dir) return true;
       const half = (c.len + s.len) / 2 + 2;
       if (s.line === c.line && s.turn < 0) {
         // Metres from the siren to this car, in the direction in which the siren goes.

@@ -4,7 +4,7 @@
  * SEASON=winter some of the seasons.
  */
 import { expect, test, type Browser, type Page } from '@playwright/test';
-import { t } from './words';
+import { card, t } from './words';
 
 const PORTRAIT = { width: 390, height: 844 };
 const LANDSCAPE = { width: 844, height: 390 };
@@ -133,13 +133,13 @@ test('season title', async ({ browser }) => {
   for (const [name, size] of [['portrait', PORTRAIT], ['small', { width: 360, height: 640 }], ['landscape', LANDSCAPE]] as const) {
     const { page, errors, close } = await open(browser, size);
     await page.goto('./?debug&nosw&fixed&seed=7');
-    await expect(page.getByText(t('season.spring_next'))).toBeVisible();
+    await expect(page.locator('.tile.season')).not.toHaveClass(/set/);
     if (name === 'portrait') {
       // Everybody in the picture has to change, not only the trees.
-      await page.getByRole('radio', { name: t('season.summer') }).check({ force: true });
+      await card(page, 'season', t('season.summer'));
       await page.waitForTimeout(1200);
       await page.screenshot({ path: 'shots/season2-title-before.png' });
-      await page.getByRole('radio', { name: t('season.winter') }).check({ force: true });
+      await card(page, 'season', t('season.winter'));
     }
     await page.waitForTimeout(1200);
     await page.screenshot({ path: `shots/season2-title-${name}.png` });

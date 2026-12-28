@@ -6,6 +6,7 @@ import { ARCH, type ArchKey } from '../archetypes';
 import { paint } from '../fleet';
 import type { Lot } from './fill';
 import { TETHER } from '../animals';
+import { lengthOf, onRound, type Round, type Spot } from '../rounds';
 import { centroid, inside } from './shape';
 
 const GREENS = [0x5f9e4a, 0x79b052, 0x4b8a55, 0x8db552] as const;
@@ -192,11 +193,27 @@ function farmyard(l: Lot): boolean {
   return done;
 }
 
+/** Metres between the two rows of a machine, at least: less is too tight for the bend. */
+const BOW = 7;
+/** Metres of a row that are worth it. */
+const WORTH = 6;
+/** Metres that stay free around a machine. */
+const SPARE = 0.35;
+
 /** Free lanes between the crops, collected while the rows are laid out. */
 class Lanes {
   private readonly runs: { x: number; z: number; row: number; k: number; n: number; ex: number; ez: number }[] = [];
 
-  constructor(private readonly l: Lot) {}
+  /** Whatever is sown from here on makes way for a machine. */
+  private readonly from: number;
+
+  /** `gap`: metres from one row to the next. */
+  constructor(
+    private readonly l: Lot,
+    private readonly gap: number,
+  ) {
+    this.from = l.out.length;
+  }
 
   add(x: number, z: number, row: number, k: number): void {
     if (!this.l.free(x, z, 3.1)) return;
@@ -208,18 +225,90 @@ class Lanes {
     } else this.runs.push({ x, z, row, k, n: 1, ex: x, ez: z });
   }
 
-  /** Puts machines on the longest of them. They drive there to and fro. */
+  /** Puts machines on the longest of them. They drive up there and down a second row beside it, and the crops there and at both ends make way. */
   drive(...keys: ('tractor' | 'harvester')[]): void {
     this.runs.sort((a, b) => b.n - a.n || a.row - b.row);
-    for (const key of keys) {
-      const r = this.runs.shift();
-      if (!r) return;
-      const half = Math.hypot(r.ex - r.x, r.ez - r.z) / 2 - ARCH[key].d / 2 - 2;
-      if (half < 5) return;
-      const { rng } = this.l;
-      this.l.put(key, (r.x + r.ex) / 2, (r.z + r.ez) / 2, Math.atan2(r.ex - r.x, r.ez - r.z), rng.pick(MACHINES), 1, 1, 1, false);
-      this.l.out.at(-1)!.roam = Math.min(half, TETHER);
+    const { l } = this;
+    const over = Math.ceil(BOW / this.gap) * this.gap;
+    for (const key of keys) for (let n = 0; n < this.runs.length; n++) {
+      const r = this.runs[n]!;
+      const x = (r.x + r.ex) / 2;
+      const z = (r.z + r.ez) / 2;
+      const yaw = Math.atan2(r.ex - r.x, r.ez - r.z);
+      const most = Math.hypot(r.ex - r.x, r.ez - r.z) / 2;
+      const [one, other] = [this.longest(key, x, z, yaw, most, over), this.longest(key, x, z, yaw, most, -over)];
+      const way = one.half >= other.half ? one : other;
+      // No room to turn here: perhaps on the next row. The next machine may be shorter, so it looks at this one again.
+      if (way.half < WORTH) continue;
+      this.runs.splice(n, 1);
+      this.clear(key, x, z, yaw, way);
+      const { rng } = l;
+      l.put(key, x, z, yaw, rng.pick(MACHINES), 1, 1, 1, false);
+      const it = l.out.at(-1)!;
+      it.round = way;
+      it.roam = 0;
+      this.along(key, x, z, yaw, way, 1, (s) => void (it.roam = Math.max(it.roam!, Math.hypot(s.x - x, s.z - z))));
+      // Nobody pitches a tent there, and the next machine stays away from this one.
+      const [fx, fz] = [Math.sin(yaw), Math.cos(yaw)];
+      const wide = Math.abs(way.over) / 2 + ARCH[key].w / 2 + SPARE;
+      l.hold(x + (fz * way.over) / 2, z - (fx * way.over) / 2, fz, -fx, wide, way.half + Math.abs(way.over) / 2 + ARCH[key].d / 2 + SPARE);
+      break;
     }
+  }
+
+  /** The longest round that hits nothing but crops, stays in the block and is not too far from its place. */
+  private longest(key: 'tractor' | 'harvester', x: number, z: number, yaw: number, most: number, over: number): Round {
+    for (let half = Math.min(most, TETHER - Math.abs(over)); half >= WORTH; half -= 2) {
+      const way = { half, over };
+      let good = true;
+      this.along(key, x, z, yaw, way, 2, (s) => {
+        good &&= Math.hypot(s.x - x, s.z - z) <= TETHER && this.open(key, s);
+      });
+      if (good) return way;
+    }
+    return { half: 0, over };
+  }
+
+  private along(key: 'tractor' | 'harvester', x: number, z: number, yaw: number, way: Round, step: number, look: (s: Spot) => void): void {
+    const spot: Spot = { x: 0, z: 0, yaw: 0, bend: false };
+    const n = Math.ceil(lengthOf(way) / step);
+    for (let k = 0; k < n; k++) look(onRound(spot, key, way, x, z, yaw, (k / n) * lengthOf(way)));
+  }
+
+  /** Is there room for a machine at this spot, all around its edge? */
+  private open(key: 'tractor' | 'harvester', s: Spot): boolean {
+    const { l } = this;
+    const [hw, hd] = [ARCH[key].w / 2, ARCH[key].d / 2];
+    const [c, n] = [Math.cos(s.yaw), Math.sin(s.yaw)];
+    for (const [i, j] of [[0, 0], [-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const) {
+      const px = s.x + c * hw * i + n * hd * j;
+      const pz = s.z - n * hw * i + c * hd * j;
+      if (!inside(l.block.pts, px, pz) || !l.free(px, pz, i === 0 && j === 0 ? Math.min(hw, hd) : SPARE)) return false;
+    }
+    return true;
+  }
+
+  /** Takes away the crops that a machine would drive over. */
+  private clear(key: 'tractor' | 'harvester', x: number, z: number, yaw: number, way: Round): void {
+    const { out } = this.l;
+    const gone = new Set<number>();
+    const [hw, hd] = [ARCH[key].w / 2 + SPARE, ARCH[key].d / 2 + SPARE];
+    this.along(key, x, z, yaw, way, 1, (s) => {
+      const [c, n] = [Math.cos(s.yaw), Math.sin(s.yaw)];
+      for (let i = this.from; i < out.length; i++) {
+        const it = out[i]!;
+        const dx = it.x - s.x;
+        const dz = it.z - s.z;
+        if (dx * dx + dz * dz > 64 || gone.has(i) || it.roam !== undefined || it.arch.cat === 'people') continue;
+        const turn = Math.abs(Math.cos(it.yaw - s.yaw));
+        const across = Math.sqrt(Math.max(0, 1 - turn * turn));
+        const [w, d] = [(it.arch.w * it.sx) / 2, (it.arch.d * it.sz) / 2];
+        if (Math.abs(dx * c - dz * n) < hw + w * turn + d * across && Math.abs(dx * n + dz * c) < hd + w * across + d * turn) gone.add(i);
+      }
+    });
+    let kept = this.from;
+    for (let i = this.from; i < out.length; i++) if (!gone.has(i)) out[kept++] = out[i]!;
+    out.length = kept;
   }
 }
 
@@ -298,7 +387,7 @@ export function field(l: Lot): void {
   if (roll < 0.46) {
     // Half of it is mown, with the bales still lying there.
     people(2);
-    const lanes = new Lanes(l);
+    const lanes = new Lanes(l, 4.8);
     const mown = rng.range(0.3, 0.6);
     const total = (l.z1 - l.z0 + l.x1 - l.x0) / 8;
     rows(l, 4.8, 4.5, 1.6, (x, z, row, k) => {
@@ -313,7 +402,7 @@ export function field(l: Lot): void {
   if (roll < 0.6) {
     l.scatter('scarecrow', 2, DRESS);
     people(2);
-    const lanes = new Lanes(l);
+    const lanes = new Lanes(l, 4.6);
     rows(l, 4.6, 4.2, 1.4, (x, z, row, k) => {
       if (row % 5 !== 4) sow('corn', CORN, x, z);
       else lanes.add(x, z, row, k);
@@ -326,7 +415,7 @@ export function field(l: Lot): void {
     l.scatter('sprinkler', Math.max(1, Math.round(l.block.area / 11000)), [0xffffff], 1, 1, 0.5);
     l.scatter('scarecrow', 2, DRESS);
     people(4);
-    const lanes = new Lanes(l);
+    const lanes = new Lanes(l, 2.6);
     l.scatter('crate', 5, [0xffffff], 0.7, 0.9);
     const squash = rng.chance(0.4);
     rows(l, 2.6, 2.2, 0.7, (x, z, row, k) => {
@@ -351,7 +440,7 @@ export function field(l: Lot): void {
     l.scatter('crate', 8, [0xffffff], 0.7, 0.9);
     l.scatter('trailer', 1, MACHINES);
     herd(l, rng.pick(['hen', 'sheep'] as const), 8, rng.range(l.x0, l.x1), rng.range(l.z0, l.z1), 10);
-    const lanes = new Lanes(l);
+    const lanes = new Lanes(l, 7.2);
     rows(l, 7.2, 6.6, 1.5, (x, z, row, k) => {
       if (row % 6 !== 5) sow('appletree', GREENS, x, z, 0.85, 1.1);
       else lanes.add(x, z, row, k);
@@ -362,7 +451,7 @@ export function field(l: Lot): void {
   people(4);
   l.scatter('barrel', 5, [0x9d6b45]);
   l.scatter('crate', 5, [0xffffff], 0.7, 0.9);
-  const lanes = new Lanes(l);
+  const lanes = new Lanes(l, 5);
   rows(l, 5, 4.4, 1.2, (x, z, row, k) => {
     if (row % 5 < 3) sow('vine', GREENS, x, z);
     else if (row % 5 === 3) lanes.add(x, z, row, k);

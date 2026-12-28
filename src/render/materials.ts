@@ -323,6 +323,11 @@ vSeed = 0.;
     tint = vec3(1.);
   }
   vColor.rgb = base * mix(vec3(1.), tint, min(aFx.x, 1.));
+  #ifdef USE_INSTANCING_COLOR
+    // The glass of a lamp that is off is grey, so that nobody takes it for a lit one by day.
+    float kind = mod(aFx.y + .5, 8.) - .5;
+    if (instanceColor.b > 1.5 && kind > 2.5 && kind < 3.5) vColor.rgb = mix(vColor.rgb, vec3(dot(vColor.rgb, vec3(.35, .5, .15))), .65) * vec3(.42, .47, .54);
+  #endif
   if (aSee.w > 150.) {
     // Green shoots, ripe ears, and pale stubble.
     float light = dot(vColor.rgb, vec3(.35, .5, .15));
@@ -791,6 +796,7 @@ export const DECK = { none: 0, edge: 1, whole: 2 } as const;
 
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'decal',
     uniforms: { ...shared },
     transparent: true,
     depthWrite: false,
@@ -1004,6 +1010,7 @@ export const LID = 'mix(uStrata[3], uGlow, .42)';
 /** Inside of the shaft: soil layers, pipes and whatever lives further down. `GAP` is for the small openings. */
 export function shaftMaterial(gap = false): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'shaft',
     side: BackSide,
     uniforms: { ...shared, ...wallUniforms },
     defines: gap ? { GAP: 1 } : {},
@@ -1132,6 +1139,7 @@ void main(){
 /** Ring on the ground around the hole: how full the abyss is. */
 export function ringMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'ring',
     transparent: true,
     depthWrite: false,
     uniforms: { ...shared, ...wallUniforms },
@@ -1182,6 +1190,7 @@ void main(){
 /** Signs floating above things near the hole. The shape carries the meaning, not the colour. */
 export function markMaterial(): ShaderMaterial {
   return new ShaderMaterial({
+    name: 'mark',
     transparent: true,
     depthTest: false,
     depthWrite: false,

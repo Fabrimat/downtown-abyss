@@ -57,20 +57,26 @@ describe('vehicles move sideways only by steering', () => {
   test.each([
     [7, 'tractor'],
     [1, 'harvester'],
-  ] as const)('city %i: a %s drives up its row, and back in reverse', (seed, key) => {
+  ] as const)('city %i: a %s drives up one row and down another one, and never backwards', { timeout: 60_000 }, (seed, key) => {
     const { game, x, z } = field(seed, key);
     const out = slides();
     const slips = new Slips(game, out);
-    let back = 0;
-    for (let t = 0; t < 60; t += DT) {
+    const looks = new Set<number>();
+    for (let t = 0; t < 120; t += DT) {
       game.animals.update(DT, { x: x + 60, z, r: 1 }, 2000);
-      if (game.animals.backing.length > 0) back += DT;
+      expect(game.animals.backing).toEqual([]);
+      for (const c of game.world.chunks.values()) for (const i of c.herd) {
+        const o = c.objs[i];
+        if (o?.arch.key === key) looks.add(Math.round(Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy))));
+      }
       slips.look(DT);
     }
     const r = out.kinds.get(key)!;
     expect(r.time).toBeGreaterThan(50);
-    expect(back).toBeGreaterThan(5);
+    // It has looked to all sides.
+    expect(looks.size).toBeGreaterThan(5);
     expect(r.above).toBe(0);
+    expect(r.wrung).toBe(0);
     expect(r.back).toBe(0);
   });
 });
