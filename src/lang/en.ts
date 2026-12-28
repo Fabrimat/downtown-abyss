@@ -707,6 +707,7 @@ export const en = {
     row: '{time}, {size}',
     row_city: '{time}, {size}, {city}',
     row_old: '{time}, {size}, {city} (another map)',
+    completed: 'Completed: the Department is closed',
     none: 'No holes on file yet. Finish a run and it will be listed here.',
     since: 'Counted by mode since the modes exist. Everything older is only in the sum of all modes.',
     together: 'All modes together',

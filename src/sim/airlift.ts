@@ -418,8 +418,8 @@ export class Airlift {
         this.hooks.lidLanded(lid, 'caught');
         return this.bite(2);
       }
-      // Whoever has outlasted the budget is safe, even from the one that is still on its way.
-      if (hit && siege.limit > 0 && siege.t > 0) siege.hits++;
+      // Whoever has outlasted the budget, or the Department, is safe, even from the one that is still on its way.
+      if (hit && siege.limit > 0 && siege.t > 0 && !this.dissolved) siege.hits++;
       this.hooks.lidLanded(lid, hit ? 'hit' : 'miss');
       if (hit) {
         if (siege.limit === 0 || siege.hits < siege.limit) return this.rewind(2.6, false);

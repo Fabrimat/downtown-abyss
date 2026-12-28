@@ -139,6 +139,58 @@ describe('the branch offices', { timeout: 240_000 }, () => {
     expect(inside(w.game).crews.few).toBe(true);
   });
 
+  test('fewer mixers come without the motor pool, and no helicopter before the fourth stamp without the heliport', () => {
+    const most = (v: Visit): [mixers: number, flown: boolean] => {
+      let [n, flown] = [0, false];
+      for (let t = 0; t < 45; t += 0.5) {
+        v.game.attention = 3.6;
+        v.wait(0.5, false);
+        n = Math.max(n, v.game.crews.mixers);
+        flown ||= v.game.crews.heli.active;
+      }
+      return [n, flown];
+    };
+    expect(most(new Visit())).toEqual([3, true]);
+    const v = new Visit();
+    v.office('heliport');
+    v.office('motorpool');
+    expect(most(v)).toEqual([2, false]);
+  });
+
+  test('the foundry that goes in the middle of an operation cuts it short', () => {
+    const v = new Visit();
+    v.go('foundry');
+    v.wait(1);
+    const { siege } = inside(v.game).crews.air;
+    Object.assign(siege, { phase: 'on', t: 70, bites: 0, need: 5 });
+    v.take(places.get('foundry')!, KEYS.foundry, ...PARTS.branch);
+    v.wait(0.6);
+    expect(siege.need).toBe(2);
+    expect(siege.t).toBeLessThanOrEqual(SCARCE_BUDGET);
+  });
+
+  test('what is closed does not stand there again after a journey on which the city has forgotten it', () => {
+    const v = new Visit();
+    v.office('heliport');
+    v.go(null);
+    v.wait(1);
+    v.building(0);
+    v.wait(0.5);
+    const frozen = JSON.parse(JSON.stringify(v.game.freeze(WORLD))) as Frozen;
+    const empty = new Visit().game.freeze(WORLD).taken;
+    const w = new Visit('hungry', null, { ...frozen, taken: empty });
+    const there = (at: Branch | null, key: ArchKey, a: number, b: number): boolean => {
+      w.go(at);
+      w.wait(1);
+      const [x, z] = siteOf(places.get(at)!, a, b);
+      return w.game.world.chunkAt(x, z)!.objs.some((o) => o?.arch.key === key && Math.hypot(o.x - x, o.z - z) < 0.1);
+    };
+    expect(there('heliport', KEYS.heliport, ...PARTS.branch)).toBe(false);
+    expect(there('foundry', KEYS.foundry, ...PARTS.branch)).toBe(true);
+    expect(PARTS.bureau.map(([key, a, b]) => there(null, key, a, b))).toEqual([false, true, true, true]);
+    expect(w.said).toEqual([]);
+  });
+
   test('without the foundry an operation that is under way gets short, and there is always a bite left to take', () => {
     for (const [bites, need, after] of [[0, 5, 2], [1, 5, 2], [3, 5, 4], [4, 5, 5]] as const) {
       const v = new Visit();
@@ -253,6 +305,22 @@ describe('the headquarters', { timeout: 240_000 }, () => {
     occasions.update = (dt, h, busy) => (heard.push(busy), update(dt, h, busy));
     v.wait(3);
     expect(heard.some((busy) => !busy)).toBe(true);
+  });
+
+  test('a cork that is already on its way no longer ends a run without hunger', () => {
+    const v = new Visit('sated');
+    v.wait(1);
+    const { air } = v.game.crews;
+    for (let t = 0; t < 120 && !(air.siege.phase === 'on' && air.lid.phase === 'aim'); t += 0.1) {
+      v.game.attention = 5;
+      v.wait(0.1, false);
+    }
+    expect(air.lid.phase).toBe('aim');
+    air.siege.hits = air.siege.limit - 1;
+    air.lid.t = Math.max(air.lid.t, 1.4);
+    for (let k = 0; k < BUILDINGS; k++) v.building(k);
+    for (let t = 0; t < 120 && !v.game.verdict && !v.game.over; t++) v.wait(1, false);
+    expect([v.game.corked, v.asked]).toEqual([false, 1]);
   });
 
   test('whoever says that this was all has completed the run', () => {

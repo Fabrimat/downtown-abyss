@@ -8,7 +8,8 @@
  */
 import { BRANCHES, KEYS, PARTS, type Branch, type Office } from './plan/offices';
 import { siteOf } from './plan/site';
-import type { Obj, World } from './world';
+import { CH } from './terrain';
+import type { Chunk, Obj, World } from './world';
 
 /** `branch`: an office is gone. `stand`: the headquarters are hit for the first time, or again after a while. `part`: one of its buildings is gone. `closed`: the last one is. */
 export type DepartmentEvent = 'branch' | 'stand' | 'part' | 'closed';
@@ -51,7 +52,9 @@ export class Department {
     private readonly world: World,
     private readonly hooks: DepartmentHooks,
     private readonly relaxed: boolean,
-  ) {}
+  ) {
+    world.arrived = (c) => this.raze(c);
+  }
 
   /** Is this branch office gone? */
   without(b: Branch): boolean {
@@ -96,6 +99,21 @@ export class Department {
     for (const q of this.world.offices.values()) {
       if (q.branch) this.visit(q, q.branch);
       else if (!this.closed) this.inspect(q);
+    }
+  }
+
+  /** The city forgets after a long journey what was eaten. What is closed stays closed all the same. */
+  private raze(c: Chunk): void {
+    if (this.lost.size === 0 && this.parts === 0) return;
+    const clear = (key: string, x: number, z: number): void => {
+      if (Math.floor(x / CH) !== c.cx || Math.floor(z / CH) !== c.cz) return;
+      const o = this.standing(key, x, z);
+      if (o) this.world.destroy(o);
+    };
+    for (const q of this.world.offices.values()) {
+      if (q.branch) {
+        if (this.lost.has(q.branch)) clear(KEYS[q.branch], ...siteOf(q, ...PARTS.branch));
+      } else PARTS.bureau.forEach(([key, a, b], k) => this.parts & (1 << k) && clear(key, ...siteOf(q, a, b)));
     }
   }
 

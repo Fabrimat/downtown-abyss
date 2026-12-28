@@ -97,6 +97,8 @@ export interface RunRecord {
   city: string;
   /** The world the city stood in, see WORLD. */
   world: number;
+  /** The Department was closed, and that was all. */
+  completed?: true;
 }
 
 export interface Totals {
@@ -200,7 +202,7 @@ function parseRecords(v: unknown): RunRecord[] {
   if (!Array.isArray(v)) return [];
   return v
     .map(obj)
-    .map((r) => ({ score: Math.round(num(r['score'], 0)), time: num(r['time'], 0), radius: num(r['radius'], 0), city: text(r['city'], 24), world: num(r['world'], 1) }))
+    .map((r) => ({ score: Math.round(num(r['score'], 0)), time: num(r['time'], 0), radius: num(r['radius'], 0), city: text(r['city'], 24), world: num(r['world'], 1), ...(r['completed'] === true && { completed: true as const }) }))
     .filter((r) => r.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, MAX_RECORDS);
@@ -407,7 +409,7 @@ export function recordRun(save: Save, run: RunSummary): { rank: number; unlocked
   if (RULES[run.mode].hunger) widen(save.totals, run);
   let rank = 0;
   if (run.score > 0) {
-    const entry: RunRecord = { score: run.score, time: run.time, radius: run.radius, city: run.city, world: run.world };
+    const entry: RunRecord = { score: run.score, time: run.time, radius: run.radius, city: run.city, world: run.world, ...(run.completed && { completed: true }) };
     const list = own.records;
     list.push(entry);
     list.sort((a, b) => b.score - a.score);

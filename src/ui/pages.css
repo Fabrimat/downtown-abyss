@@ -463,6 +463,10 @@ ul.cards li {
   overflow-wrap: anywhere;
 }
 
+.records .done {
+  font-weight: var(--strong);
+}
+
 .facts {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));

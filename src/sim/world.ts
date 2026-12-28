@@ -455,6 +455,9 @@ export class World {
     for (const w of wanted) this.queue.push(w[1], w[2]);
   }
 
+  /** Told about every chunk as soon as its things are there, and before anybody sees them. */
+  arrived: (chunk: Chunk) => void = () => undefined;
+
   private load(cx: number, cz: number): void {
     for (const q of this.land.damsAt(cx, cz)) this.regulate(q);
     for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
@@ -474,6 +477,7 @@ export class World {
     }
     this.furnish(chunk, data.items, bits);
     this.furnish(chunk, this.extras(data), bits);
+    this.arrived(chunk);
     if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
     for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {
