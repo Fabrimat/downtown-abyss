@@ -29,7 +29,7 @@ const SCENES: Scene[] = [
   { name: 'station', at: 'loop', mass: 2500, seconds: 25 },
   { name: 'station-wide', at: 'loop', mass: 60000, size: WIDE, seconds: 25 },
   { name: 'goods-yard', at: 'goods', make: 'shuttle', mass: 1500 },
-  { name: 'goods-yard-wide', at: 'goods', make: 'shuttle', mass: 60000, size: WIDE },
+  { name: 'goods-yard-wide', at: 'goods', mass: 60000, size: WIDE, seconds: 4 },
   { name: 'goods-yard-near', at: 'goods', off: 10, mass: 150, seconds: 4 },
   { name: 'junction', at: 'junction', mass: 60000, size: WIDE },
   { name: 'signal', at: 'signal', mass: 400, size: WIDE },
