@@ -5,6 +5,7 @@
  */
 import { hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
+import { paint } from '../fleet';
 import { Act } from '../folk';
 import type { Area } from './face';
 import type { Lot } from './fill';
@@ -19,7 +20,6 @@ export const CIVIC = ['power', 'landfill', 'site', 'hospital', 'precinct', 'fire
 export type Civic = (typeof CIVIC)[number];
 
 const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
-const CARS = [0xe9e6de, 0x2f3c4f, 0xc8443c, 0x3a7ca5, 0xf0b23a, 0x6fae9a] as const;
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
 const HIVIS = [0xf08a2c, 0xf4d35e] as const;
 const PETALS = [0xf2b8c6, 0xf4d35e, 0xffffff] as const;
@@ -189,7 +189,7 @@ function power(p: Plot, ways: readonly Way[]): void {
   for (const [a, b] of [[12, 8], [20, 14]] as const) p.put('windturbine', a, b, 0, -1);
   for (let k = 0; k < 4; k++) p.put('barrel', -4.5 - k * 0.9, 20.6, 0, 1, 0xf0c04a);
   for (const [a, b] of [[4, 11], [-6, 24], [10, deep * 0.5 - 3], [3.5, 5.8]] as const) p.stand(a, b, 0, 1, rng.pick(HIVIS), { role: 'builder', act: Act.Point, day: true });
-  p.put('van', -9, 4, 1, 0, rng.pick(CARS));
+  p.put('van', -9, 4, 1, 0, paint(rng, 'van'));
 }
 
 /** Hills of what nobody wants any more, and a machine that never gets to the end of it. */
@@ -201,8 +201,8 @@ function landfill(p: Plot, ways: readonly Way[]): void {
   p.pad(-wide / 2 + 3, wide / 2 - 3, 11, 17, SURFACE.loose, GRAVEL);
   const [half, , far] = wall(p, 'fence', 0.8, 8);
   p.put('sitehut', 7, 4, 0, -1, 0xe8e2d2);
-  p.put('bintruck', -8, 5, 1, 0, 0x4b8a55);
-  p.put('bintruck', 13, 14, -1, 0, 0x4b8a55);
+  p.put('refuse', -8, 5, 1, 0, paint(rng, 'refuse'));
+  p.put('refuse', 13, 14, -1, 0, paint(rng, 'refuse'));
   // It stops before it gets to where the lorries come in.
   const c = p.put('compactor', -13, 14, 1, 0, 0xf0b23a);
   if (c) c.roam = 7;
@@ -324,7 +324,7 @@ function prison(p: Plot, ways: readonly Way[]): void {
   for (const c of [-8, -4]) p.put('bench', c, near + 13, 0, -1);
   p.stand(4.8, near + 4.4, 0, 1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'none' });
   p.stand(-5.4, near + 9, 0.6, 1, 0x2f4a78, { role: 'police', act: Act.Rest, held: 'coffee' });
-  p.put('van', 4.6, near + 8.4, 0, -1, 0x3d5a80);
+  p.put('van', 4.6, near + 8.4, 0, -1, 0x385880);
 }
 
 function school(p: Plot, ways: readonly Way[]): void {
@@ -334,7 +334,7 @@ function school(p: Plot, ways: readonly Way[]): void {
   // The bus stops at the door, and whoever is late passes it.
   loop(p, ways, 0.6, 2.7);
   p.pad(-wide / 2 + 1, wide / 2 - 1, 0.6, 7.2, SURFACE.asphalt, ASPHALT);
-  p.put('schoolbus', -4, 5.8, 1, 0);
+  p.put('schoolbus', -4, 5.8, 1, 0, paint(rng, 'schoolbus'));
   p.put('school', 0, 13, 0, -1, rng.pick(BRICK));
   for (const a of [-14.5, 14.5]) p.put('tree', a, 9, 0, 1, rng.pick(LEAVES), 0.85);
   for (const a of [13.2, 15.2, 17.2]) p.put('bike', a, 13, 0, 1, rng.pick(CLOTHES));
@@ -361,7 +361,10 @@ function sports(p: Plot, ways: readonly Way[]): void {
   const [way, stand] = [ways[0]!, -19.8];
   drive(p, way, 0.4, GRAVEL, [way[0], 3.2, stand - 1.4, 3.2]);
   p.pad(-wide / 2 + 0.6, stand, 0.4, 11, SURFACE.loose, GRAVEL);
-  for (let a = -wide / 2 + 2; a < Math.min(stand - 1, 5 - half); a += 2.8) if (rng.chance(0.7)) p.put(rng.chance(0.5) ? 'car' : 'sedan', a, 8.6, 0, rng.chance(0.5) ? 1 : -1, rng.pick(CARS), 1, 0.05);
+  for (let a = -wide / 2 + 2; a < Math.min(stand - 1, 5 - half); a += 2.8) if (rng.chance(0.7)) {
+    const key = rng.pick(['car', 'sedan', 'estate'] as const);
+    p.put(key, a, 8.6, 0, rng.chance(0.5) ? 1 : -1, paint(rng, key), 1, 0.05);
+  }
   const mid = (b0 + b1) / 2;
   const mark = (x0: number, x1: number, y0: number, y1: number): void => p.pad(x0, x1, y0, y1, SURFACE.grass, LINE);
   for (const b of [b0, b1]) mark(-half, half, b - 0.12, b + 0.12);
@@ -441,5 +444,5 @@ function airfield(p: Plot, ways: readonly Way[]): void {
   for (let k = 0; k < 4; k++) p.put('gasbottle', 17 + k * 0.6, 7.6, 0, 1, 0xd9574a);
   p.stand(-wide * 0.12 + 5.6, 24, -1, 0.4, 0x3d5a80, { role: 'smart', act: Act.Point, day: true });
   p.stand(8, 15.4, 0.2, 1, 0xf08a2c, { role: 'builder', act: Act.Wave, held: 'none', day: true });
-  p.put('car', 5, 5, 0, 1, rng.pick(CARS));
+  p.put('car', 5, 5, 0, 1, paint(rng, 'car'));
 }

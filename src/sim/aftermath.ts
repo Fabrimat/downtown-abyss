@@ -17,7 +17,7 @@ export const SPILL: Readonly<Partial<Record<ArchKey, ArchKey>>> = {
   cheesestand: 'cheesewheel',
   pretzelcart: 'pretzel',
   trashheap: 'bag',
-  bintruck: 'bag',
+  refuse: 'bag',
   crypt: 'ghost',
   grandstand: 'football',
 };

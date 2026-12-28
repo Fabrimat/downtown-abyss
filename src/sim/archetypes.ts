@@ -59,6 +59,7 @@ const rows = {
   pallet: ['street', 1.3, 1.1, 1.2],
   crate: ['street', 1.2, 1.2, 1.2],
   fence: ['street', 4.0, 1.0, 0.2, { need: 1.0 }],
+  charger: ['street', 0.6, 1.7, 0.45],
   railing: ['street', 3.6, 1.05, 0.14, { need: 1.0 }],
   trampoline: ['street', 2.8, 0.9, 2.8],
   swing: ['street', 3.4, 2.4, 1.6],
@@ -145,6 +146,30 @@ const rows = {
   tractor: ['vehicles', 2.1, 2.9, 3.9],
   harvester: ['vehicles', 5.2, 3.7, 6.6, { need: 2.7, worth: 1.3 }],
   trailer: ['vehicles', 2.3, 1.9, 4.8],
+  // Who drives where, and how fast, is in fleet.ts.
+  mini: ['vehicles', 1.65, 1.5, 2.9],
+  estate: ['vehicles', 1.9, 1.5, 4.7],
+  suv: ['vehicles', 2.0, 1.75, 4.6, { worth: 1.1 }],
+  sports: ['vehicles', 1.95, 1.1, 4.3, { worth: 1.6 }],
+  cabrio: ['vehicles', 1.85, 1.3, 4.1, { worth: 1.3 }],
+  classic: ['vehicles', 1.8, 1.6, 3.9, { worth: 1.7 }],
+  pickup: ['vehicles', 2.0, 1.7, 5.1],
+  electric: ['vehicles', 1.9, 1.45, 4.4, { worth: 1.1 }],
+  postvan: ['vehicles', 2.0, 2.25, 4.6, { worth: 1.2 }],
+  icevan: ['vehicles', 2.4, 3.4, 5.2, { worth: 1.8 }],
+  caravan: ['vehicles', 2.2, 2.5, 5.0],
+  tourer: ['vehicles', 2.2, 2.5, 8.9, { worth: 1.2 }],
+  minibus: ['vehicles', 2.1, 2.5, 5.6],
+  coach: ['vehicles', 2.55, 3.0, 9.6, { worth: 1.2 }],
+  schoolbus: ['vehicles', 2.45, 2.85, 7.8, { worth: 1.2 }],
+  mover: ['vehicles', 2.5, 3.2, 7.2],
+  tipper: ['vehicles', 2.5, 2.65, 6.9],
+  tanker: ['vehicles', 2.5, 3.3, 8.8, { worth: 1.3 }],
+  transporter: ['vehicles', 2.5, 3.6, 9.6, { worth: 1.5 }],
+  refuse: ['vehicles', 2.5, 3.0, 7.8, { worth: 1.2 }],
+  sweeper: ['vehicles', 2.25, 2.3, 3.9, { worth: 1.3 }],
+  plough: ['vehicles', 2.9, 2.8, 8.1, { worth: 1.4 }],
+  towtruck: ['vehicles', 2.45, 2.8, 7.2, { worth: 1.2 }],
   boat: ['vehicles', 2.4, 2.6, 6.4],
   barge: ['vehicles', 5.0, 4.6, 16.0],
   // On the water
@@ -313,7 +338,6 @@ const rows = {
   // Camp sites
   motorhome: ['vehicles', 2.4, 2.95, 6.8, { worth: 1.3 }],
   campervan: ['vehicles', 2.1, 2.35, 5.0, { worth: 1.3 }],
-  caravan: ['vehicles', 2.3, 2.4, 5.2, { worth: 1.2 }],
   awning: ['street', 3.3, 2.4, 2.4, { need: 0.95 }],
   powerpost: ['street', 0.35, 1.1, 0.35],
   pitchsign: ['street', 0.5, 0.95, 0.15],
@@ -359,7 +383,6 @@ const rows = {
   solarpanel: ['street', 4.0, 1.9, 2.2],
   trashheap: ['street', 6.8, 2.6, 5.8, S],
   compactor: ['vehicles', 2.9, 3.4, 6.0],
-  bintruck: ['vehicles', 2.4, 3.2, 7.0],
   towercrane: ['street', 3.0, 22.0, 3.0, { need: 2.6, worth: 1.4 }],
   scaffold: ['street', 6.8, 7.6, 1.4, { need: 2.0 }],
   shellhouse: ['buildings', 11.6, 10.9, 9.6, S],
@@ -371,7 +394,6 @@ const rows = {
   policestation: ['buildings', 17.4, 12.0, 11.0, { solid: true, worth: 1.4 }],
   firehouse: ['buildings', 17.6, 14.4, 10.4, { solid: true, worth: 1.4 }],
   school: ['buildings', 23.0, 11.0, 10.8, { solid: true, worth: 1.3 }],
-  schoolbus: ['vehicles', 2.4, 2.9, 8.2, { worth: 1.2 }],
   cellblock: ['buildings', 21.4, 9.9, 9.4, { solid: true, worth: 1.4 }],
   prisonwall: ['street', 8.0, 5.4, 0.9, { solid: true, need: 2.4 }],
   watchpost: ['buildings', 3.3, 9.4, 3.4, S],
@@ -399,7 +421,7 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon','transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
+const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon','transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */

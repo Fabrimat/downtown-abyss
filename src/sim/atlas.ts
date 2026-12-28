@@ -262,7 +262,7 @@ export class Survey {
 const DISHES = {
   camping: ['powerpost', 'deckchair', 'awning', 'tent', 'motorhome', 'washhouse'],
   power: ['barrel', 'transformer', 'solarpanel', 'powerpylon','windturbine', 'coolingtower', 'turbinehall'],
-  landfill: ['bag', 'barrel', 'pallet', 'compactor', 'bintruck', 'trashheap'],
+  landfill: ['bag', 'barrel', 'pallet', 'compactor', 'refuse', 'trashheap'],
   site: ['bricks', 'pallet', 'sandpile', 'excavator', 'scaffold', 'towercrane', 'shellhouse'],
   hospital: ['person', 'bench', 'tree', 'ambulance', 'hospital'],
   precinct: ['person', 'bench', 'police', 'policestation'],

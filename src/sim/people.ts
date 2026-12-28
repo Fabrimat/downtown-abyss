@@ -599,6 +599,8 @@ export class People {
 
   /** People climb out of a wreck and run. */
   evacuate(o: Obj, most: number): void {
+    // In a convertible both can be seen in their seats, so both stay there.
+    if (o.arch === ARCH.cabrio) return;
     for (let k = 0; k < most && o.riders > 1; k++) {
       const w = this.slot();
       if (!w) return;
@@ -1179,6 +1181,10 @@ export class People {
       if (t) {
         const by = (t.x - o.x) * Math.cos(a) - (t.z - o.z) * Math.sin(a);
         if (Math.abs(by) > 0.1) w.bend = by > 0 ? -1 : 1;
+      } else if (runs) {
+        // Whoever runs along the water already goes on that way, also where the other way is a little shorter.
+        const on = Math.sin(2 * Math.atan2(o.qy, o.qw) - a);
+        if (Math.abs(on) > 0.1) w.bend = Math.sign(on);
       }
     }
     w.bent = 0.5;

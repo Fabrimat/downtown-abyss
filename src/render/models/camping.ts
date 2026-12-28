@@ -4,7 +4,7 @@ import type { Geo } from '../geometry';
 
 type Key = Extract<
   ArchKey,
-  'motorhome' | 'campervan' | 'caravan' | 'awning' | 'powerpost' | 'pitchsign' | 'reception' | 'washhouse' | 'campbar' | 'gasbottle' | 'canoe' | 'coolbox' | 'playtower' | 'bigtent' | 'grill'
+  'motorhome' | 'campervan' | 'awning' | 'powerpost' | 'pitchsign' | 'reception' | 'washhouse' | 'campbar' | 'gasbottle' | 'canoe' | 'coolbox' | 'playtower' | 'bigtent' | 'grill'
 >;
 
 const WHITE = 0xffffff;
@@ -52,13 +52,6 @@ export const CAMPING: Record<Key, (g: Geo) => void> = {
     g.cyl(0, 0.95, 2.47, 0.24, 0.24, 0.04, 8, CREAM).ball(0.35, 2.24, -0.2, 0.28, 0.07, 1.4, 0xf0b23a).ball(-0.35, 2.24, -0.4, 0.28, 0.07, 1.4, RED);
     wheels(g, 2.05, [-1.5, 1.5]);
     lamps(g, 0.68, 0.85, 2.47);
-  },
-  caravan: (g) => {
-    g.box(0, 0.42, -0.4, 2.2, 0.75, 4, CREAM, 0, 0, 1, 1.04).box(0, 1.17, -0.4, 2.2, 1.2, 4.16, CREAM, 0, 0, 0.94, 0.86).box(0, 0.95, -0.4, 2.24, 0.26, 4.2, WHITE, T);
-    for (const s of [-1, 1]) g.box(s * 1.1, 1.35, -1.4, 0.06, 0.6, 1, GLASS, 0, LAMP);
-    g.box(1.12, 0.5, 0.2, 0.06, 1.65, 0.7, 0xe3dccb).box(-1.1, 1.35, 0.5, 0.06, 0.6, 1.1, GLASS, 0, LAMP).box(0, 1.35, 1.6, 1.4, 0.55, 0.12, GLASS, 0, LAMP);
-    g.box(0, 0.4, 2, 0.12, 0.1, 1.2, STEEL).cyl(0, 0, 2.4, 0.09, 0.09, 0.42, 6, DARK);
-    wheels(g, 2.26, [-0.6]);
   },
   // Striped cloth on two poles. Its high side stands against the wagon, at the back.
   awning: (g) => {

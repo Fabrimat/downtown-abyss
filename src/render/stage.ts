@@ -225,6 +225,8 @@ class Pool {
     this.objs.push(o);
     colour.setHex(o.tint);
     colour.toArray(this.mesh.instanceColor!.array as Float32Array, o.slot * 3);
+    // The last bits of its colour, which nobody can see, say what it carries. The shader wants to know that exactly.
+    if ((this.geometry.userData as Parts).kits) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & 7);
     this.tintDirty = true;
     this.write(o);
   }
@@ -545,7 +547,7 @@ export class CityStage implements Stage {
     this.fronts = new Fronts(this.group, (o) => lay(o, this.land), (o) => sights[o.arch.id]!, origin);
     const flat = decalMaterial();
     this.decals = new Decals(6144, flat);
-    this.bent = new Decals(1024, flat, 5, BENT);
+    this.bent = new Decals(1024, flat, 6, BENT);
     this.group.add(this.decals.mesh, this.bent.mesh, this.folk.group);
   }
 
