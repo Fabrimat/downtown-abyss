@@ -18,12 +18,14 @@ interface Obj {
 }
 interface Hook {
   game: {
+    time: number;
+    dayPhase: number;
     hunger: number;
     attention: number;
     choice: object[] | null;
     choose(o: object): void;
     hole: { x: number; z: number };
-    traffic: { cars: { active: boolean; way: number; turn: number; turnLen: number; v: number; obj: Obj; tow?: object | null }[] };
+    traffic: { cars: { active: boolean; way: number; turn: number; turnLen: number; path: Float64Array; v: number; obj: Obj; tow?: object | null }[] };
   };
   advance(s: number, dt?: number, draw?: boolean): void;
 }
@@ -47,16 +49,18 @@ for (const [name, way] of [['left', -1], ['right', 1]] as const) {
       found = await page.evaluate((w) => {
         const a = (window as never as { abyss: Hook }).abyss;
         const { game } = a;
-        for (let k = 0; k < 4000; k++) {
+        for (let k = 0; k < 7000; k++) {
           a.advance(0.1, 1 / 30, false);
           [game.hunger, game.attention] = [90, 0];
           if (game.choice) game.choose(game.choice[0]!);
-          const c = game.traffic.cars.find((q) => q.active && (q.tow || q.obj.arch.key === 'tourer') && q.way === w && q.turn > 0 && q.turn < 2 && q.turnLen > 7 && q.v > 2);
+          const c = game.traffic.cars.find((q) => q.active && (q.tow || q.obj.arch.key === 'tourer') && q.way === w && q.turn > 0 && q.turn < 1 && q.turnLen > 7 && q.v > 2);
           if (!c) continue;
-          // Beside the bend, out of its way.
-          const [dx, dz] = [game.hole.x - c.obj.x, game.hole.z - c.obj.z];
+          // Beside the middle of the bend, on its outer side, and by day.
+          const [ax, az, mx, mz, bx, bz] = [c.path[0]!, c.path[1]!, c.path[10]!, c.path[11]!, c.path[18]!, c.path[19]!];
+          const [dx, dz] = [mx - (ax + bx) / 2, mz - (az + bz) / 2];
           const far = Math.hypot(dx, dz) || 1;
-          [game.hole.x, game.hole.z] = [c.obj.x + (dx / far) * 11, c.obj.z + (dz / far) * 11];
+          [game.hole.x, game.hole.z] = [mx + (dx / far) * 8, mz + (dz / far) * 8];
+          game.time += ((0.25 - game.dayPhase + 1) % 1) * 180;
           a.advance(0.04, 1 / 30, true);
           return true;
         }
@@ -68,7 +72,7 @@ for (const [name, way] of [['left', -1], ['right', 1]] as const) {
     for (let k = 0; k < FRAMES; k++) {
       await page.waitForTimeout(250);
       await page.screenshot({ path: `shots/${NAME}-${name}-${k}.png` });
-      await page.evaluate(() => (window as never as { abyss: Hook }).abyss.advance(0.6, 1 / 30, true));
+      await page.evaluate(() => (window as never as { abyss: Hook }).abyss.advance(0.5, 1 / 30, true));
     }
     expect(errors).toEqual([]);
     await context.close();
