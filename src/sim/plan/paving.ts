@@ -113,6 +113,8 @@ function meet(a: Arm, b: Arm, by: number): [number, number] | null {
 interface End {
   right: readonly [number, number];
   left: readonly [number, number];
+  /** Do the pavements on the right and on the left share no border with those of the next road, because the angle is too sharp? */
+  sharp: readonly [boolean, boolean];
   /** From here on all of it is there. */
   full: number;
 }
@@ -120,7 +122,7 @@ interface End {
 /** Half the length of the boards between and beside the rails where a road crosses a railway. */
 export const BOARDS = 5.4;
 
-const square = (s: number): End => ({ right: [s, s], left: [s, s], full: s });
+const square = (s: number): End => ({ right: [s, s], left: [s, s], sharp: [false, false], full: s });
 
 function endOf(l: Line, start: boolean): End {
   const node = start ? l.a : l.b;
@@ -152,7 +154,7 @@ function endOf(l: Line, start: boolean): End {
     const aside = a.dx * (z - node.z) - a.dz * (x - node.x);
     full = Math.min(least + (l.half + WALK) * (turned < 0 ? -turned : turned) + (aside < 0 ? -aside : aside), Math.max(least, l.length * 0.45));
   }
-  return { right, left, full };
+  return { right, left, sharp: [!meet(a, next, WALK) || !meet(a, next, 0), !meet(last, a, WALK) || !meet(last, a, 0)], full };
 }
 
 /** A place near one end of a line, `o` metres to its right, as if it left the node there without a bend. The neighbours see it like that as well. */
@@ -300,6 +302,8 @@ export function detail(g: Painter, l: Line, areaOf: AreaOf): void {
     }
     if (make.patches > 0) {
       const n = Math.round((b - a) / make.patches);
+      /** Those on this side so far: the middle and half of the length. */
+      const done: [number, number][] = [];
       for (let k = 0; k < n; k++) {
         const s = a + 5 + (b - a - 10) * die(k, side + 12);
         const roll = die(k, side + 14);
@@ -307,7 +311,8 @@ export function detail(g: Painter, l: Line, areaOf: AreaOf): void {
         const hu = roll < 0.25 ? 3 + 8 * roll : 0.6 + 1.5 * roll;
         const hv = roll < 0.25 ? 0.32 : 0.5 + 0.7 * die(k, side + 16);
         const room = (l.profile ? lane.wide / 2 : l.half / 2) - hv - 0.15;
-        if (s - hu < a + 1 || s + hu > b - 1) continue;
+        if (s - hu < a + 1 || s + hu > b - 1 || done.some(([o, h]) => Math.abs(o - s) < h + hu + 0.2)) continue;
+        done.push([s, hu]);
         stamp(g, l, s, mid + room * (2 * die(k, side + 18) - 1), hu, hv, LAYER.patch, SURFACE.asphalt, make.colour, look(LOOK.patch, Math.round(hv * 40)), hu);
       }
     }
@@ -316,15 +321,42 @@ export function detail(g: Painter, l: Line, areaOf: AreaOf): void {
 
 /** Colour of the ramps at a crossing: the pavement of a big city. */
 const RAMP = 0xd2cfc8;
+/** How far a ramp reaches into the pavement. */
+const DROP = 1.3;
 
-/** Where a crossing meets the pavement its kerb is let down, and the ground tells people who cannot see. `s` is the middle of the crossing. */
-export function ramps(g: Painter, l: Line, s: number): void {
-  const [x0, z0, dx, dz] = along(l.pts, s);
+/** The part of a convex piece that lies on the same side of the line from a to b as a third place. */
+function beyond(p: Pts, [ax, az]: readonly [number, number], [bx, bz]: readonly [number, number], [cx, cz]: readonly [number, number]): Pts {
+  const over = (x: number, z: number): number => (bx - ax) * (z - az) - (bz - az) * (x - ax);
+  const f = over(cx, cz) < 0 ? -1 : 1;
+  const q: Pts = [];
+  for (let k = 0; k < p.length; k += 2) {
+    const [x, z] = [p[k]!, p[k + 1]!];
+    const [x2, z2] = [p[(k + 2) % p.length]!, p[(k + 3) % p.length]!];
+    const u = over(x, z) * f;
+    const v = over(x2, z2) * f;
+    if (u >= 0) q.push(x, z);
+    if (u >= 0 !== v >= 0) q.push(x + ((x2 - x) * u) / (u - v), z + ((z2 - z) * u) / (u - v));
+  }
+  return q;
+}
+
+/** Where a crossing meets the pavement its kerb is let down, and the ground tells people who cannot see. `d` is how far the middle of the crossing is from the node. */
+export function ramps(g: Painter, l: Line, start: boolean, d: number): void {
+  const [x0, z0, dx, dz] = along(l.pts, start ? d : l.length - d);
   if (!g.near(x0, z0, l.half + WALK + 2)) return;
+  const end = endOf(l, start);
+  /** Towards the node. */
+  const f = start ? -1 : 1;
   for (const side of [1, -1] as const) {
     const c = (u: number, v: number): [number, number] => [x0 + dx * u - dz * side * (l.half + v), z0 + dz * u + dx * side * (l.half + v)];
     const [x, z] = c(0, 0);
-    g.piece([...c(-1.5, 0), ...c(1.5, 0), ...c(1.5, 1.3), ...c(-1.5, 1.3)], LAYER.drop, SURFACE.paving, RAMP, { x, z, ux: dx, uz: dz, u: 0, side, wide: 1.5, look: look(LOOK.drop) });
+    // At a corner it ends where the pavement of the next road begins, which may have a ramp there as well.
+    if (end.sharp[side * f < 0 ? 0 : 1]) continue;
+    const [near, far] = side * f < 0 ? end.right : end.left;
+    const on = (s: number, o: number): [number, number] => straight(l, start ? s : l.length - s, side * (l.half + o));
+    const ramp = beyond([...c(-1.5, 0), ...c(1.5, 0), ...c(1.5, DROP), ...c(-1.5, DROP)], on(near, 0), on(far, WALK), on(Math.max(near, far) + 10, WALK / 2));
+    if (ramp.length < 6) continue;
+    g.piece(ramp, LAYER.drop, SURFACE.paving, RAMP, { x, z, ux: dx, uz: dz, u: 0, side, wide: 1.5, look: look(LOOK.drop) });
   }
 }
 

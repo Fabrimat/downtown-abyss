@@ -335,7 +335,6 @@ export class Cutter {
       paintTracks(g, l, this.tramStops(l));
     }
     for (const n of knots) paintNode(g, n, plan.areaOf);
-    for (const l of near) if (paved(l)) paintPits(g, l, this.dress(l).items);
     const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));
     for (const c of climbs) paintClimb(g, c.path);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);
@@ -419,6 +418,8 @@ export class Cutter {
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
     if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
+    // Now the trees are where they stay.
+    paintPits(g, near.filter(paved), items);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);

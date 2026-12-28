@@ -9,7 +9,8 @@ import { LAYER, REPEAT } from '../src/sim/plan/ground';
 import { Land } from '../src/sim/plan/land';
 import { LOOK, LOOKS, makeOf, pave, type Frame } from '../src/sim/plan/paving';
 import { Plan } from '../src/sim/plan/plan';
-import { away } from '../src/sim/plan/shape';
+import type { Line } from '../src/sim/plan/net';
+import { along, away } from '../src/sim/plan/shape';
 import { CH } from '../src/sim/terrain';
 
 const SEEDS = [1, 3, 7];
@@ -103,21 +104,51 @@ describe.each(SEEDS)('streets of world %i', (seed) => {
     }
   });
 
-  test('no two roads or pavements with a look lie on each other', () => {
+  test('no two pieces with a look of the same layer lie on each other', () => {
     const bad: string[] = [];
-    for (const t of tiles) {
+    // Yards, and railways that end: there tracks part and become one.
+    const rails = plan.around(-3000, -3000, 3000, 3000).flatMap((f) => plan.lines(f)).filter((l) => l.kind === 'rail');
+    const ends = (l: Line): boolean => [l.a, l.b].some((n) => n.lines.filter((o) => o.kind === 'rail').length === 1);
+    const some = [...rails.filter((l) => l.layout).slice(0, 5), ...rails.filter((l) => !l.layout && ends(l)).slice(0, 5)];
+    const more = new Map<string, Tile>();
+    for (const l of some) {
+      for (let s = 0; s <= l.length; s += 30) {
+        const [x, z] = along(l.pts, s);
+        for (const [i, j] of [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1]] as const) {
+          const [cx, cz] = [Math.floor(x / CH) + i, Math.floor(z / CH) + j];
+          if (!more.has(`${cx},${cz}`)) more.set(`${cx},${cz}`, cutter.cut(cx, cz));
+        }
+      }
+    }
+    expect(more.size).toBeGreaterThan(20);
+    for (const t of [...tiles, ...more.values()]) {
       const all = dressed(t);
-      for (const layer of [LAYER.top, LAYER.slab, LAYER.rut]) {
+      // Ballast looks the same wherever its frame begins, so its layers are not asked.
+      for (const [layer, most] of [[LAYER.top, 0.25], [LAYER.slab, 0.25], [LAYER.rut, 0.25], [LAYER.drop, 0.02], [LAYER.pit, 0.02], [LAYER.weeds, 0.02], [LAYER.sleeper, 0.02], [LAYER.turnout, 0.02], [LAYER.patch, 0.02], [LAYER.strip, 0.02], [LAYER.stamp, 0.02]] as const) {
         const mine = all.filter((p) => p.layer === layer);
         for (let a = 0; a < mine.length; a++) {
           for (let b = a + 1; b < mine.length; b++) {
             const s = shared(mine[a]!, mine[b]!);
-            if (s > 0.25) bad.push(`layer ${layer}: ${s.toFixed(2)} m2 at ${(t.cx * CH + mine[a]!.pts[0]!).toFixed(0)},${(t.cz * CH + mine[a]!.pts[1]!).toFixed(0)}`);
+            if (s > most) bad.push(`layer ${layer} looks ${mine[a]!.look} ${mine[b]!.look}:${s.toFixed(2)} m2 at ${(t.cx * CH + mine[a]!.pts[0]!).toFixed(0)},${(t.cz * CH + mine[a]!.pts[1]!).toFixed(0)}`);
           }
         }
       }
     }
     expect(bad).toEqual([]);
+  });
+
+  test('there is a tree in every pit', () => {
+    let n = 0;
+    for (const t of tiles) {
+      for (const p of dressed(t)) {
+        if (p.look !== LOOK.pit) continue;
+        const x = t.cx * CH + (p.pts[0]! + p.pts[4]!) / 2;
+        const z = t.cz * CH + (p.pts[1]! + p.pts[5]!) / 2;
+        expect(t.items.some((it) => it.arch.key === 'tree' && Math.hypot(it.x - x, it.z - z) < 0.01), `${x.toFixed(0)},${z.toFixed(0)}`).toBe(true);
+        n++;
+      }
+    }
+    expect(n).toBeGreaterThan(10);
   });
 
   test('covers and drains lie between the kerbs of one street, away from its junctions', () => {

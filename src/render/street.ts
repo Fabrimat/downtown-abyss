@@ -112,7 +112,7 @@ if (vLook.y > .5 && large > 0.) {
       // Small stones, and a row of slabs for those who push something.
       bool slab = abs(v - 1.3) < .3;
       at.y -= slab ? 1. : 0.;
-      size = vec2(slab ? .6 : .13);
+      size = vec2(slab ? .6 : .125);
       shift = slab ? 0. : .5;
     } else if (own < 2.5) {
       at.y -= .17;
@@ -152,10 +152,10 @@ if (vLook.y > .5 && large > 0.) {
   float jag = (rough - .5) * .4 + (grain - .5) * .12;
   if (look <= ${LOOK.country} && w > 0.) {
     // Old ground cracks from a kerb across the road, and along the edge of the wheel tracks. Few cracks go all the way.
-    float cell = floor(u / 8.);
-    chance = hash12(vec2(mod(cell, 32.), 7.));
+    float cell = floor(u / 7.5);
+    chance = hash12(vec2(mod(cell, 30.), 7.));
     float lean = fract(chance * 13.) - .5, from = fract(chance * 29.) > .5 ? v + w : w - v;
-    web = abs(u - cell * 8. - 4. + 2. * lean + .7 * lean * v + jag) + (chance > .3 && from < w * (.3 + 1.6 * chance) ? 0. : 9.);
+    web = abs(u - cell * 7.5 - 3.75 + 2. * lean + .7 * lean * v + jag) + (chance > .3 && from < w * (.3 + 1.6 * chance) ? 0. : 9.);
     web = min(web, abs(abs(v) - w * .5 - .95 + jag) + (broad > .56 ? 0. : 9.));
   } else if (look == ${LOOK.walk} && own > 2.5 && own < 3.5) {
     web = abs((fract(s.x) - .5) * 3. + (v - 1.3) * (die - .5) * 1.6 + jag) + (die > .55 ? 0. : 9.);
@@ -236,7 +236,7 @@ if (vLook.y > .5 && large > 0.) {
   } else if (look == ${LOOK.lane}) {
     // Coloured asphalt. Here and there the colour has gone, and the stones below show.
     c *= .95 + .1 * rough + (die - .5) * .16 * tiny;
-    c = mix(c, vec3(.13, .125, .13), smoothstep(.58, .74, rough * .55 + grain * .45) * .45 * small);
+    c = mix(c, vec3(.13, .125, .13), smoothstep(.58, .74, rough * .55 + grain * .45) * .32 * small);
   } else if (look == ${LOOK.sleeper}) {
     // Old wood, and what holds the rails: a plate with four screws.
     c *= (1. + (die - .5) * .3 * small) * (.82 + .36 * rough) * (1. - .3 * smoothstep(1.1, 1.25, abs(v)) * small);
