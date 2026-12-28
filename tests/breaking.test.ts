@@ -233,13 +233,13 @@ describe('in the hole', () => {
       const table = new Table(6, 3);
       const { game, breaking } = table;
       const { hole } = game;
-      table.put(key, 1);
+      const o = table.put(key, 1);
       let out = 0;
       for (let t = 0; t < 5; t += DT) {
         // To and fro, and never slower.
         hole.vx = Math.floor(t / 0.5) % 2 ? -speed : speed;
         hole.x += hole.vx * DT;
-        if (breaking.count > 0) game.mass = Math.max(massFor(6 * left), game.mass * 0.9);
+        if (breaking.count > 0) hole.r = Math.max(6 * left, hole.r * 0.97);
         game.bodies.step(DT, hole, 1);
         breaking.update(DT, game.bodies.list, hole);
         table.most = Math.max(table.most, breaking.count);
@@ -248,7 +248,24 @@ describe('in the hole', () => {
       }
       expect(table.most, key).toBeGreaterThan(1);
       expect(breaking.count, key).toBe(0);
+      expect(hole.r < 6, key).toBe(left < 1);
+      // Either it is gone, or it lies there for everybody to see.
+      expect(table.bites.length, key).toBe(o.state === State.Gone ? 1 : 0);
+      if (o.state !== State.Gone) expect(o.slot, key).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  test('nothing is invisible on a rim that has become too small for it', () => {
+    const table = new Table(4, 2);
+    const { game, breaking } = table;
+    const o = table.put('truck');
+    for (let k = 0; k < 60 && breaking.count === 0; k++) table.step(DT);
+    expect(o.slot).toBe(-1);
+    game.hole.r = 1.5;
+    table.step(5);
+    expect(breaking.count).toBe(0);
+    expect(table.bites).toEqual([]);
+    expect(table.stage.pools[o.arch.id]!.objs).toEqual([o]);
   });
 
   test('a load that is not there does not fall out', () => {

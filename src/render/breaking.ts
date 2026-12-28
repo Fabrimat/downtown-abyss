@@ -84,7 +84,7 @@ export class Breaking {
   /** Models that have been taken apart: by their kind and the number of parts. */
   private readonly shelf = new Map<string, Part[]>();
   /** The one that is being taken apart in advance, and the kind that was looked at last. */
-  private work: { key: string; arch: Archetype; steps: Generator<undefined, Piece[]> } | null = null;
+  private work: { key: string; arch: Archetype; steps: Generator<undefined, Piece[]>; pieces: Piece[] | null; parts: Part[] } | null = null;
   private look = 0;
   /** This one has just gone down whole, because it was not ready. */
   private missed: Archetype | null = null;
@@ -130,7 +130,8 @@ export class Breaking {
       const b = bodies[i]!;
       const o = this.whole[i];
       if (o) {
-        const lost = !b.active || b.obj !== o || b.caught < 0;
+        // It may also rest on a rim that has become too small for it, until its parts are gone.
+        const lost = !b.active || b.obj !== o || b.caught < 0 || (!b.eaten && b.py > 0 && !this.shards.some((s) => s.of === o));
         if (lost || b.eaten) this.whole[i] = null;
         if (lost && o.state !== State.Gone && o.slot < 0) this.mend(o);
       }
@@ -326,7 +327,7 @@ export class Breaking {
   }
 
   private begin(arch: Archetype, each: number, key: string): NonNullable<typeof this.work> {
-    return { key, arch, steps: sawing(this.stage.pools[arch.id]!.mesh.geometry, JOINTS[arch.key]!.slice(0, each - 1)) };
+    return { key, arch, steps: sawing(this.stage.pools[arch.id]!.mesh.geometry, JOINTS[arch.key]!.slice(0, each - 1)), pieces: null, parts: [] };
   }
 
   /** Taking something apart takes longer than one picture may, so it is done bit by bit before it is needed. */
@@ -341,22 +342,26 @@ export class Breaking {
     }
     const until = performance.now() + SPARE;
     do {
-      const step = this.work.steps.next();
-      if (!step.done) continue;
-      this.store(this.work, step.value);
+      const { work } = this;
+      if (!work.pieces) {
+        const step = work.steps.next();
+        if (step.done) work.pieces = step.value;
+        continue;
+      }
+      const piece = work.pieces[work.parts.length];
+      if (piece) work.parts.push(this.part(work.arch, piece));
+      if (work.parts.length < work.pieces.length) continue;
+      this.shelf.set(work.key, work.parts);
       this.work = null;
       return;
     } while (performance.now() < until);
   }
 
-  /** The parts of a kind of thing. They are made once, and kept. */
-  private store({ key, arch }: { key: string; arch: Archetype }, pieces: readonly Piece[]): void {
-    const parts = pieces.map((piece) => {
-      const pool = new Pool(ARCHETYPES[arch.id]!, piece.geometry, piece.triangles, this.material, this.shadow, this.parent, this.stage.pools[arch.id]!.veil, 4);
-      pool.mesh.castShadow = false;
-      return { piece, pool };
-    });
-    this.shelf.set(key, parts);
+  /** Made once for each kind, and kept. */
+  private part(arch: Archetype, piece: Piece): Part {
+    const pool = new Pool(ARCHETYPES[arch.id]!, piece.geometry, piece.triangles, this.material, this.shadow, this.parent, this.stage.pools[arch.id]!.veil, 4);
+    pool.mesh.castShadow = false;
+    return { piece, pool };
   }
 
   wear(bare: boolean, leaves: boolean): void {
