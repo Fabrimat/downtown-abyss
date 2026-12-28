@@ -9,7 +9,7 @@ interface Hook {
   stats(): { quality: string };
 }
 interface Probe {
-  /** Milliseconds between two pictures, as the game is told. 0 for the real ones. */
+  /** Milliseconds between two pictures, as the game is told. */
   pace: number;
   /** Pictures that were shown, those of them without anything in them, and how often the canvas got another size. */
   shown: number;
@@ -22,7 +22,8 @@ test.use({ viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true
 /** Looks at the canvas after everything that belongs to a frame, right when it is shown. */
 const watch = (page: Page): Promise<unknown> =>
   page.addInitScript(() => {
-    const probe: Probe = { pace: 0, shown: 0, empty: 0, sizes: 0 };
+    // Neither slow nor quick, so that the level stays until a test wants another one.
+    const probe: Probe = { pace: 20, shown: 0, empty: 0, sizes: 0 };
     Object.assign(window, { probe });
     let blank = false;
     for (const side of ['width', 'height'] as const) {
@@ -46,7 +47,7 @@ const watch = (page: Page): Promise<unknown> =>
         was.apply(this, a);
       };
     }
-    // A phone, so that there is a level to go up to.
+    // A phone begins one level higher than a processor that draws, so there is a lower one to go to.
     const ask = gl.getParameter;
     gl.getParameter = function (this: WebGL2RenderingContext, what: number) {
       return what === 0x9246 ? 'ANGLE (Qualcomm, Adreno (TM) 710, OpenGL ES 3.2)' : (ask.call(this, what) as unknown);
@@ -57,7 +58,7 @@ const watch = (page: Page): Promise<unknown> =>
     let after = false;
     window.requestAnimationFrame = (f) =>
       next((now) => {
-        if (now !== before) told += probe.pace || now - before;
+        if (now !== before) told += probe.pace;
         before = now;
         f(told);
         if (after) return;
