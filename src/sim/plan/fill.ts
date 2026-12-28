@@ -19,7 +19,7 @@ import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
 import { pitches } from './pitches';
-import type { Pad } from './plot';
+import type { Heap, Pad } from './plot';
 import { REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
@@ -141,6 +141,7 @@ export class Lot {
   private next = -1;
   /** Ground that is not the same as the rest of the block. */
   readonly pads: Pad[] = [];
+  readonly heaps: Heap[] = [];
   /** Ways in from the road. */
   readonly drives: Drive[] = [];
   /** And where vehicles stand in there. */
@@ -717,7 +718,7 @@ function beach(l: Lot): void {
 }
 
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[]; yards: readonly Yard[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; heaps: readonly Heap[]; drives: readonly Drive[]; yards: readonly Yard[] } {
   const l = new Lot(b, area, seed, obstacles, berths);
   if (b.area > 500) {
     // Before anything is sown.
@@ -725,8 +726,10 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     // What is laid out as a whole comes before the rows of houses, which then keep off it.
     if (b.use) errand(l, b.use);
     if (area === 'suburbs') suburbs(l);
-    else if (area === 'village') village(l);
-    else if (area === 'fishing') fishing(l);
+    else if (area === 'village') {
+      if (b.fair) square(l);
+      village(l);
+    } else if (area === 'fishing') fishing(l);
     else if (area === 'beach') beach(l);
     else if (area === 'oldtown') oldtown(l);
     else if (area === 'downtown') downtown(l, grand);
@@ -751,7 +754,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     settle(l);
     settleIn(l.out, area, seed);
   }
-  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, drives: l.drives, yards: l.yards };
+  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
 
 /** Trees and other wild things, for one cell of the ground. Null where nothing grows. */
@@ -1044,7 +1047,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       for (let k = 0; k < 3 && s + k * 3 < b; k++) drop('table', s + k * 3, side * (l.half + WALK - 0.75), 0, 1, rng.pick([0xd9574a, 0xf4d9a0, 0x3f8f86]));
     }
     if (area === 'downtown') for (let s = a + 9; s < b - 4; s += 14) drop('planter', s, side * (l.half + WALK - 0.65), ...face(s, true), rng.pick(LEAVES));
-    if ((area === 'suburbs' || area === 'park' || area === 'village') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
+    if ((area === 'suburbs' || area === 'park' || area === 'village' || area === 'yule') && rng.chance(0.8)) for (let s = a + 6; s < b - 3; s += 12 + rng.range(0, 5)) drop('tree', s, side * (l.half + WALK - 0.25), 0, 1, rng.pick(LEAVES), rng.range(0.75, 1));
     if (rng.chance(0.12) && !laneFor(l, 'cycle')) {
       const s = any();
       for (let k = 0; k < 4 && s + k * 1.3 < b; k++) {

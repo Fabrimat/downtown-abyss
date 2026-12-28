@@ -364,7 +364,11 @@ export class Cutter {
 
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
-    for (const { block, area } of blocks) if (block.use || LAID.has(area)) paintPads(g, this.fill(block, area).pads);
+    for (const { block, area } of blocks) {
+      if (!block.use && !block.fair && !LAID.has(area)) continue;
+      const { pads, heaps } = this.fill(block, area);
+      paintPads(g, pads, heaps);
+    }
     for (const l of near) {
       if (ROADS[l.kind]) {
         this.junction(l.a);

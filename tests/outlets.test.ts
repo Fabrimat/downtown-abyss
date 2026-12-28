@@ -18,8 +18,8 @@ const OURS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KITCHENS, 'fuelshop', 's
 /** So many squares in each direction from the start. */
 const REACH = 17;
 
-function city(seed: number): { cutter: Cutter; land: Land; items: Item[] } {
-  const plan = new Plan(seed);
+function city(seed: number, christmas = false): { cutter: Cutter; land: Land; items: Item[] } {
+  const plan = new Plan(seed, christmas);
   const land = new Land(plan);
   const cutter = new Cutter(plan, land);
   const items: Item[] = [];
@@ -27,7 +27,7 @@ function city(seed: number): { cutter: Cutter; land: Land; items: Item[] } {
   return { cutter, land, items };
 }
 
-const cities = [1, 7].map(city);
+const cities = [1, 7].map((seed) => city(seed));
 
 test('there is every kind of kitchen and shop', () => {
   const seen = new Set(cities.flatMap(({ items }) => items.map((it) => it.arch.key)));
@@ -90,15 +90,17 @@ test('a retail park has its restaurant, and nobody stands in the car at the pump
   expect(pumps).toBeGreaterThan(5);
 });
 
-test('snowmen wait for snow, and the stalls of winter for the calendar', () => {
-  const { cutter } = cities[0]!;
+test.each([true, false])('snowmen wait for snow, and the stalls of winter for the calendar. Christmas: %s', (christmas) => {
+  const { cutter } = christmas ? city(1, true) : cities[0]!;
   const keys = (season: Season, date: Season): Set<string> => {
     const out = new Set<string>();
     for (let i = -REACH; i < REACH; i++) for (let j = -REACH; j < REACH; j++) for (const it of dress(cutter.cut(i, j), cutter, season, date)) out.add(it.arch.key);
     return out;
   };
   const bare = keys('spring', 'winter');
-  expect(bare).toContain('xmasstall');
+  expect(bare).toContain('chestnuts');
+  expect(bare).toContain(christmas ? 'xmasstall' : 'pretzelcart');
+  expect(bare).not.toContain(christmas ? 'pretzelcart' : 'xmasstall');
   expect(bare).not.toContain('snowman');
   const white = keys('winter', 'summer');
   expect(white).toContain('snowman');
