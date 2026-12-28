@@ -212,12 +212,12 @@ export function settle(save: Save, live: Live | null = null): Grant[] {
   return out;
 }
 
-/** Counts what older versions have left behind: best runs, with and without hunger. */
+/** Counts what older versions have left behind: best runs, in every mode. */
 export function catchUp(save: Save, dayOf: (time: number) => number): void {
   const { n } = save.feats;
   n.radius = Math.max(n.radius, save.totals.bestRadius);
   n.day = Math.max(n.day, save.totals.bestDay);
-  for (const r of [...save.records, ...save.relaxed]) {
+  for (const r of Object.values(save.modes).flatMap((m) => m.records)) {
     n.radius = Math.max(n.radius, r.radius);
     n.score = Math.max(n.score, r.score);
     n.day = Math.max(n.day, dayOf(r.time));

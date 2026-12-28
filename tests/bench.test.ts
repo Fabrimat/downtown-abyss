@@ -46,7 +46,7 @@ test.runIf(process.env['BENCH'] === '1')('processor time', { timeout: 600_000 },
         added(c);
         fill.push(performance.now() - t);
       };
-      const game = new Game({ seed: SEED, stage, x, z, mass, relaxed: true });
+      const game = new Game({ seed: SEED, stage, x, z, mass, mode: 'sated' });
       const { lens } = game;
       lens.cut(game.hole);
       lens.follow(game.hole, 0, 390 / 844);

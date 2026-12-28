@@ -130,7 +130,9 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy });
         },
       };
-      const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), relaxed: true });
+      const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), mode: 'sated' });
+      // Nobody plays here: the last operation must not end the run before the time is up.
+      game.crews.air.plugging = false;
       // Older builds have no lens of their own.
       const lens = (game as { lens?: Lens }).lens ?? new Lens();
       lens.wish = zoom || ZOOM.max;
