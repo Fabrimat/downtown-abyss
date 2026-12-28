@@ -1,9 +1,11 @@
 /** The hole is filled in all the time in the mode without hunger. The numbers behind it are in docs/tuning.md. */
 import { expect, test } from 'vitest';
+import { ARCH } from '../src/sim/archetypes';
 import { parseFrozen } from '../src/sim/frozen';
 import { Game } from '../src/sim/game';
 import { DIG, DIG_LEAST, FILL_TIME, SHUT, filledRadius } from '../src/sim/rules';
 import type { ModeId } from '../src/sim/modes';
+import { State } from '../src/sim/world';
 import { epitaph } from '../src/ui/texts';
 
 const DT = 1 / 30;
@@ -63,11 +65,26 @@ test('a bite digs out again, more when the hole went for it', () => {
   expect(game.filled).toBeCloseTo(0.5 - DIG_LEAST);
   game.feed(100);
   expect(game.filled).toBe(0);
-  // Moving alone is no answer to it.
+  // Moving alone is no answer to it: here nothing that is met feeds.
+  game.feed = () => undefined;
   game.filled = 0.5;
-  const eaten = Object.values(game.counts).reduce((a, b) => a + b, 0);
   game.update(DT, 1, 0);
-  if (Object.values(game.counts).reduce((a, b) => a + b, 0) === eaten) expect(game.filled).toBeGreaterThan(0.5);
+  expect(game.filled).toBeGreaterThan(0.5);
+});
+
+test('the menu does not promise what a half shovelled hole cannot take', () => {
+  const told = (filled: number): number => {
+    const game = start('sated');
+    let news = 0;
+    game.hooks = { ...game.hooks, menu: () => void news++ };
+    game.feed = () => undefined;
+    game.mass = 3000;
+    game.filled = filled;
+    game['swallow'](game.world.spawn(ARCH.can, 0, 0, 0, 1, 1, 1, 0, State.Still));
+    return news;
+  };
+  expect(told(0)).toBe(1);
+  expect(told(0.98)).toBe(0);
 });
 
 test('what a mutation does by itself is not the player going for a bite', () => {

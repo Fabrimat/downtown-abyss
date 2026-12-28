@@ -60,10 +60,11 @@ There the Department shovels the hole shut all the time (`rules.ts`):
 | --- | --- | --- |
 | From nothing to level with the street, at any size, without a bite | `FILL_TIME` | 540 s |
 | What a bite undoes of it, for each point of fullness it would restore | `DIG` | 2% |
-| The least that a bite undoes when the player went for it, with a move or a gulp in the last seconds | `DIG_LEAST`, `DIG_TIME` | 30%, 4 s |
+| The least that a bite undoes within some seconds after the player moved or gulped | `DIG_LEAST`, `DIG_TIME` | 30%, 4 s |
+| The crew comes, and goes again | `COME`, `GO` in `diggers.ts` | 6%, below 2% |
 | Radius at the end | `SHUT` | 0.35 m |
 
-The radius that is left is `r - (r - SHUT) * filled ^ 2`: hardly less at first, so that a hole that is moved now and then can still eat. Things that fall in by themselves only count with their food value, or a large hole in a busy street would never close. So does what a mutation catches on its own.
+The radius that is left is `r - (r - SHUT) * filled ^ 2`: hardly less at first, so that a hole that is moved now and then can still eat. Things that fall in by themselves only count with their food value, or a large hole in a busy street would never close. So does what a mutation catches on its own, unless the player has moved or gulped within those seconds. The least counts for everything that feeds, each time: once more for the people inside, and once more for a square meal, so a car with somebody in it undoes 60%.
 
 Measured with automatic players over 900 seconds of a run, city 1 (and 2 where two numbers are given):
 

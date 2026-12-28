@@ -1115,7 +1115,7 @@ export class Game {
     this.checkLevel();
     // One big meal can open up several entries: announce the best of them.
     let news: Milestone | '' = '';
-    for (let next = MENU[this.menuIndex]; next && radiusForMass(this.mass) >= next.need; next = MENU[this.menuIndex]) {
+    for (let next = MENU[this.menuIndex]; next && filledRadius(radiusForMass(this.mass), this.filled) >= next.need; next = MENU[this.menuIndex]) {
       this.menuIndex++;
       news = next.key;
     }
