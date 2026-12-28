@@ -3,13 +3,15 @@ import { expect, test } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
-import { DISH, EATERY_NAMES, KITCHENS } from '../src/sim/eateries';
+import { DISH, EATERY_NAMES, KITCHENS, signOf } from '../src/sim/eateries';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
 import { dress } from '../src/sim/seasonal';
 import type { Season } from '../src/sim/seasons';
 import { WATER } from '../src/sim/terrain';
+import { State, type Obj } from '../src/sim/world';
+import { DT, empty } from './places';
 
 const PLACES: readonly ArchKey[] = ['fuelroof', 'fuelshop', 'pump', 'supermarket', 'mall', 'cinema', 'marketstall', 'icekiosk', 'flowerkiosk'];
 const OURS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KITCHENS, 'fuelshop', 'supermarket', 'mall', 'cinema']);
@@ -108,6 +110,25 @@ test('a city is always the same', () => {
   const again = city(7);
   const list = (items: readonly Item[]): string[] => items.filter((it) => OURS.has(it.arch.key)).map((it) => `${it.arch.key} ${it.x} ${it.z} ${it.yaw}`);
   expect(list(again.items)).toEqual(list(cities[1]!.items));
+});
+
+test('a restaurant goes down under the name that was over its door', () => {
+  const down: Obj[] = [];
+  const game = empty({ r: 24, hooks: { swallowed: (o) => void (o.sign && down.push(o)) } });
+  const { x, z } = game.hole;
+  const o = game.world.spawn(ARCH.bakery, x + 21, z + 3, 0.4, 1, 1, 1, 0xffffff, State.Still);
+  const name = signOf('bakery', x + 21, z + 3);
+  expect(o.sign).toEqual(name);
+  expect(game.claim(o, -3, 0)).toBe(true);
+  let moved = 0;
+  for (let t = 0; t < 12 && !down.includes(o); t += DT) {
+    if (game.choice) game.decline();
+    game.update(DT, 0, 0);
+    moved = Math.max(moved, Math.hypot(o.x - x - 21, o.z - z - 3));
+  }
+  expect(down).toContain(o);
+  expect(moved).toBeGreaterThan(1);
+  expect(o.sign).toEqual(name);
 });
 
 test('every kitchen has its names in both languages', () => {

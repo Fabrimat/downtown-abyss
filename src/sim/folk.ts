@@ -157,7 +157,7 @@ export const ELDERS = 0.22;
  * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
  * fields, nor on a motorcycle or a racing bicycle. A broom takes both hands, and whoever sits on a bench has left the chair.
  */
-export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook']);
+export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook', 'prisoner']);
 export const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use, Act.Dance, Act.Fish]);
 /** Furrows, scree, roots and sand. Only those of the plan are out there, away from the streets. */
 export const ROUGH: ReadonlySet<Area> = new Set<Area>(['fields', 'mountain', 'forest', 'beach']);

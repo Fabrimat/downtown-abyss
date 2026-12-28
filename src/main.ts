@@ -33,7 +33,6 @@ import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummar
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer } from './sim/autoplayer';
-import { signOf } from './sim/eateries';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
@@ -222,8 +221,8 @@ async function boot(): Promise<void> {
       if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
         ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${number(points / mult)} x${mult}` : `+${number(points)}`, big);
       }
-      const sign = signOf(o.arch.key, o.x, o.z);
-      if (sign && view.project(h.x, h.r * 0.4, h.z + h.r, spot)) ui.pop(spot.x, spot.y + 10, t('news.shut', { name: signText(sign) }), true);
+      const { sign } = o;
+      if (sign &&view.project(h.x, h.r * 0.4, h.z + h.r, spot)) ui.pop(spot.x, spot.y + 10, t('news.shut', { name: signText(sign) }), true);
       if (big) buzz(18);
       else if (ratio > 0.25) buzz(7);
     },

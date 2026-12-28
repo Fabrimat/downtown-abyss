@@ -1,6 +1,7 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
 import { ARCH, BIRDS, type Archetype } from './archetypes';
+import { signOf, type Sign } from './eateries';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
 import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
@@ -69,6 +70,8 @@ export class Obj {
   act: Act = Act.Free;
   /** Businesses on its ground floor. */
   fronts: readonly Front[] = NO_FRONTS;
+  /** The name over the door of a restaurant. It goes by the place where the house was built, and not by where it falls. */
+  sign: Sign | null = null;
   /** The house this stands on, and what stands on this one. */
   base: Obj | null = null;
   top: Obj | null = null;
@@ -221,6 +224,7 @@ export class World {
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
+    o.sign = signOf(arch.key, x, z);
     o.carrier = o.base = o.top = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
