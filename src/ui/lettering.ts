@@ -60,11 +60,15 @@ export const MARKS: Record<string, string> = {
   '\u0327': 'M.3 6.6V7.4L-.8 8',
 };
 
+/** Pairs that leave a hole between them, as if a new word began there. */
+const CLOSER: Record<string, number> = { LT: 1.5, LV: 1.2, LY: 1.2, ST: 0.5, CT: 0.5, CA: 0.6, FA: 1, PA: 0.6 };
+
 export function lettering(text: string, options: { gap?: number; weight?: number; label?: string; drop?: (i: number, n: number) => number } = {}): SVGSVGElement {
   const { gap = 1.9, weight = 1.35, label = text, drop } = options;
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   let x = 0;
+  let before = '';
   /** Middle of the last letter. */
   let middle = 0;
   const draw = (d: string, at: number, y: number): SVGPathElement => {
@@ -80,12 +84,15 @@ export function lettering(text: string, options: { gap?: number; weight?: number
     const y = drop ? drop(i, chars.length) : 0;
     if (c === ' ') {
       x += 2.6;
+      before = '';
       return;
     }
     // Accents stand above the line and take no room, so that all titles are of one size.
     if (MARKS[c]) return void (draw(MARKS[c], middle, y).style.strokeWidth = String(weight * 0.75));
     const g = GLYPHS[c];
     if (!g) return;
+    x -= CLOSER[before + c] ?? 0;
+    before = c;
     draw(g[1], x, y);
     middle = x + g[0] / 2;
     x += g[0] + gap;

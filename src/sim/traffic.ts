@@ -252,6 +252,8 @@ export class Car {
   /** Metres that a siren still keeps to another way past somebody, and which one. */
   dodge = 0;
   past = 0;
+  /** So long, and the road that it wants to turn into so short, that nobody may come towards it there. */
+  tight = false;
   /** Metres that it still backs up. */
   retreat = 0;
   /** Makes room for a siren. How long it has stood there, and how long it has had enough of it. */
@@ -654,8 +656,12 @@ export class Traffic {
       b.hd = USUAL / 2;
       if (!this.crosses(c, b, NARROW)) break;
     }
+    if (by <= this.back(next, dir)) return;
     // Not where the road is too short for it.
-    if (by <= this.back(next, dir) || end - by < next.length / 2) return;
+    if (end - by < next.length / 2) {
+      c.tight = true;
+      return;
+    }
     const both = this.swept.get(next) ?? [0, 0];
     both[dir > 0 ? 1 : 0] = by;
     this.swept.set(next, both);
@@ -734,6 +740,7 @@ export class Traffic {
     else if (j.arms.length < 3) c.nextLane = Math.min(c.lane, lanes - 1);
     else c.nextLane = way > 0 ? lanes - 1 : way < 0 ? 0 : Math.min(c.lane, lanes - 1);
     this.trace(c);
+    c.tight = false;
     if (c.len > LENGTHY) this.learn(c);
   }
 
@@ -1276,7 +1283,7 @@ export class Traffic {
     c.honk = Math.max(0, c.honk - dt);
     if (c.hunter) {
       if (Math.hypot(hx, hz) < env.r + 9) gap = Math.min(gap, 0);
-    } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2 && !(rush && c.turn >= 0 && this.skirts(c, env))) {
+    } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2 && !(c.turn >= 0 && this.skirts(c, env))) {
       // Whoever has looked into it for long enough tries another road, or else creeps across if it is small.
       if (c.v < 0.1) c.faced += dt;
       if (c.faced > NERVE&& ahead < env.r + c.len / 2 + BRINK && saddled(o.arch.key)) {
@@ -1302,7 +1309,7 @@ export class Traffic {
     const foe = c.foe as Car | null;
     // Nose to nose, or left on the wrong side of the road when its work was done: back, and round into its lane.
     const wrong = !duty && c.pull < -0.3;
-    const face = foe !== null && foe.foe === c && c.stuck > PATIENCE;
+    const face = foe !== null && foe.foe === c && Math.max(c.stuck, foe.turn >= 0 ? foe.stuck : 0) > PATIENCE;
     if (c.turn < 0 && !c.over && c.v < 0.1 && (((rush || wrong) && c.stuck > LOCKED) || face || (wrong && c.waited > PATIENCE))) {
       c.retreat = RETREAT;
       c.stuck = c.waited = 0;
@@ -2285,6 +2292,8 @@ export class Traffic {
         const behind = o.dir > 0 ? o.line.a : o.line.b;
         if (behind === node && o.s - o.len / 2 < this.clear(o.line, o.dir, false) + 1 && this.crosses(c, o.box)) return false;
       }
+      // The two would stand nose to nose in there, and neither has room to back up.
+      if (!rush && (c.tight || o.tight) && this.against(c, o, next)) return false;
       if (o.ahead !== node || !o.next) continue;
       // It has hardly begun and its tail would swing into the very one who asks, who can still drive out from beside it.
       if (o.foe === c && o.turn >= 0 && o.turn < 1.5 && o.stuck > 2) continue;
@@ -2320,6 +2329,12 @@ export class Traffic {
       if (this.crosses(c, this.other, o.v > 0.1 ? NARROW : -GRAZE)) return false;
     }
     return true;
+  }
+
+  /** Is one of them on this short road, or on the way into it, while the other wants to come in from its other end? */
+  private against(c: Car, o: Car, next: Line): boolean {
+    if (o.turn >= 0 || o.over) return o.next === next && o.nextDir !== c.nextDir;
+    return c.tight && !o.inside && o.line === next && o.dir !== c.nextDir;
   }
 
   /** Is there no room for this car on the road behind the junction, also when everybody who is on the way there gets their place? */

@@ -10,7 +10,8 @@ import { hash, hash01 } from '../../src/core/rng';
 import { Game } from '../../src/sim/game';
 import type { Obj } from '../../src/sim/world';
 import type { Season } from '../../src/sim/seasons';
-import { Crowd, type Person } from '../../src/render/figures';
+import { Crowd, loose, type Person } from '../../src/render/figures';
+import { rest } from '../../src/render/folk';
 import type { ClipName } from '../../src/render/gait';
 import { buildModel } from '../../src/render/geometry';
 import { DECAL, cityMaterial, decalMaterial, groundMaterial, shared } from '../../src/render/materials';
@@ -20,6 +21,9 @@ import { DYE, type Wear } from '../../src/render/tailor';
 import { View } from '../../src/render/view';
 import { cap, dress, dressApart, type Cover, type Look, type Mane } from '../../src/render/wardrobe';
 import { ROLES, type Aid, type Role } from '../../src/sim/folk';
+import { SNACKS, isFood, sellerNear } from '../../src/sim/food';
+import { CH } from '../../src/sim/terrain';
+import { World } from '../../src/sim/world';
 
 const params = new URLSearchParams(location.search);
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
@@ -33,6 +37,7 @@ const newGame = (seed: number, x?: number, z?: number, mass?: number): Game => {
   view.stage.clear();
   const g = new Game({ seed, stage: view.stage, mode: 'sated', density: 1, season: (params.get('season') as Season | null) ?? 'summer', ...(x === undefined ? {} : { x }), ...(z === undefined ? {} : { z }), ...(mass === undefined ? {} : { mass }) });
   g.time = Number(params.get('clock') ?? 30);
+  g.world.hour = g.dayPhase;
   view.reset(g);
   g.prepare();
   return g;
@@ -499,6 +504,68 @@ function hats(): Studio {
   return grid(looks, manes.length, 0.62, 0.62, Number(params.get('fov') ?? 6), Number(params.get('yaw') ?? 0.5), 0.98);
 }
 
+/** Every food: in the hand and waiting, at the mouth, and in front of them as it lies when dropped. */
+function food(): Studio {
+  const s = new Studio();
+  const spots: [string, number, number, number][] = [];
+  const seen: Look[] = [];
+  const all = [...SNACKS, 'icecream'] as const;
+  all.forEach((item, i) => {
+    const x = ((i % 5) - 2) * 2.6;
+    const z = (Math.floor(i / 5) - 1) * 4.6;
+    let look = dressApart(hash(i, 57), seen, 'casual', 'none');
+    for (let k = 1; look.age === 'child'; k++) look = dress(hash(i, 57 + k), 'casual', 'none');
+    seen.push(look);
+    const both = item === 'pizzabox';
+    const gesture: ClipName = both ? 'parcel' : item === 'icecream' ? 'lick' : 'bite';
+    s.add(look, x - 0.55, z, 0.55, still('stand', both ? 'parcel' : 'snack'), item);
+    // The second one is caught with the food at the mouth.
+    const until = (0.71 - hash01(look.seed, 4) * 0.3) * (item === 'icecream' ? 3.2 : 4.5);
+    let run = 0;
+    s.add(look, x + 0.45, z, 0.55, (p, dt) => {
+      p.motion.play('stand', gesture);
+      if (run > until) return;
+      run += dt;
+      p.step(dt, 0);
+    }, item);
+    if (item !== 'icecream') {
+      const thing = loose(item, look.dyes[DYE.item]!);
+      const { turn, at } = rest(item);
+      [thing.qx, thing.qy, thing.qz, thing.qw] = turn;
+      [thing.x, thing.y, thing.z] = [x + at[0], at[1], z + 1.1 + at[2]];
+      thing.upright = false;
+      s.crowd.things.push(thing);
+    }
+    spots.push([item, x, 0, z + 1.65]);
+  });
+  s.look(0, 0.3, 0.3, 70, 0.62, Number(params.get('fov') ?? 10.8));
+  for (let k = 0; k < 150; k++) s.step(1 / 30);
+  names(s, spots);
+  return s;
+}
+
+/** A place in the city with several counters and tables close together, the closest to the middle. */
+function counters(seed: number): [number, number] {
+  const { cutter } = new World(seed);
+  let best: [number, number] = [0, 0];
+  let most = 0;
+  for (let i = -5; i <= 5; i++) {
+    for (let j = -5; j <= 5; j++) {
+      const { items } = cutter.cut(i, j);
+      for (const it of items) {
+        if (!sellerNear([[it]], it.x, it.z)) continue;
+        const n = items.filter((q) => sellerNear([[q]], q.x, q.z) && Math.hypot(q.x - it.x, q.z - it.z) < 14).length - Math.hypot(it.x, it.z) / CH / 4;
+        if (n > most) {
+          most = n;
+          // The hole stays that far away, or everybody would run and drop what they eat.
+          best = [it.x, it.z + 8];
+        }
+      }
+    }
+  }
+  return best;
+}
+
 /** What people in wheelchairs do. */
 function wheels(): Studio {
   const list: [string, Role, ClipName, ClipName, Wear['item'] | null, number, number][] = [
@@ -579,9 +646,11 @@ class City {
   /** Seconds since the last picture. */
   private moved = 0;
 
-  constructor(seed: number, at: [number, number] | null, crowd = 0) {
+  constructor(seed: number, at: [number, number] | null, crowd = 0, hour?: number) {
     this.game = newGame(seed, at?.[0], at?.[1]);
-    const { people, hole } = this.game;
+    const { people, hole, world } = this.game;
+    // What people have in their hands goes by the time of day.
+    if (hour !== undefined) world.hour = hour;
     if (crowd) {
       people.target = crowd;
       people.prefill({ x: hole.x, z: hole.z, r: hole.r, time: this.game.time, range: Number(params.get('within') ?? 17), tick: 0, railClosed: () => false });
@@ -677,6 +746,13 @@ const build: Record<string, () => Scene> = {
   hair: hairSheet,
   hats,
   wheels,
+  food,
+  market: () => {
+    const seed = Number(params.get('seed') ?? 7);
+    const c = new City(seed, counters(seed), Number(params.get('crowd') ?? 90), Number(params.get('hour') ?? 0.27));
+    c.step(1 / 60);
+    return c;
+  },
   faces,
   shapes,
   game: () => {
@@ -692,6 +768,19 @@ const lab = {
   view,
   bench,
   busiest: () => (scene instanceof City ? busiest(scene.game) : null),
+  /** How many people with food are around the middle of the picture of the city. */
+  eaters(): number {
+    let n = 0;
+    for (const pool of view.stage.pools) {
+      if (pool.arch.cat !== 'people') continue;
+      for (const o of pool.objs) {
+        if (!isFood(o.held)) continue;
+        const v = new Vector3(o.x - origin.x, view.stage.base(o) + 1, o.z - origin.z).project(view.camera);
+        if (Math.abs(v.x) < 0.8 && Math.abs(v.y) < 0.6) n++;
+      }
+    }
+    return n;
+  },
   get scene(): Scene | null {
     return scene;
   },

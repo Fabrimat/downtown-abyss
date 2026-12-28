@@ -3,6 +3,7 @@ import { hash } from '../core/rng';
 import { ARCH, BIRDS, type Archetype } from './archetypes';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
 import { WAIT, edge } from './plan/bays';
+import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
@@ -59,7 +60,7 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
-  /** Still part of the traffic, but parked with its engine and its lamps off. */
+  /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
@@ -136,6 +137,8 @@ export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, 
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
 export const QUEUE = 5;
+/** Runs start in the morning: time of day at the first step, see `dayPhase` of the game. */
+export const DAWN_OFFSET = 0.12;
 
 /** Things without a home chunk that may lie around. More only while all of them are in view. */
 const LITTER = 80;
@@ -177,6 +180,8 @@ export class World {
   private lastRadius = 0;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
+  /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
+  hour = DAWN_OFFSET;
   /** Objects ever allocated, to verify pooling. */
   allocated = 0;
 
@@ -494,9 +499,12 @@ export class World {
         o.look = look;
         cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold, it.folk?.act, this.steep(o.x, o.z));
         if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
+        else serve(o, sellerNear([chunk.data.items, items], o.x, o.z), this.hour, this.weather.cold, this.weather.heat);
         o.act = it.folk?.act ?? Act.Free;
       }
       if (it.roam === undefined) {
+        // Nobody drives what is parked, not even when people live in it.
+        o.idle = it.arch.cat === 'vehicles';
         this.solids.add(o);
         continue;
       }
@@ -512,6 +520,12 @@ export class World {
   steep(x: number, z: number): boolean {
     this.land.slope(x, z);
     return Math.hypot(this.land.gx, this.land.gz) > STEEP;
+  }
+
+  /** Who sells food close to a place, by what stands in its chunk and has not been eaten. */
+  sellerAt(x: number, z: number): Seller | undefined {
+    const c = this.chunkAt(x, z);
+    return c && sellerNear([c.objs], x, z);
   }
 
   /** Is this place on the ice of a lake? */
