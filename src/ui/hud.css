@@ -926,6 +926,11 @@
   :root.big-text .file:not(.slim) .case-body {
     padding-top: 0.6rem;
   }
+
+  /* New stamps reach down to it when their words are long. It comes back after them. */
+  .hud:has(.grant:not([hidden], .waits)) .today {
+    visibility: hidden;
+  }
 }
 
 /*
