@@ -128,10 +128,30 @@
   }
 }
 
-/* The slip has to fit on a phone on its side: the thing stands beside its words. */
+/* The slip has to fit on a phone on its side: the filter goes beside the name, and the thing beside its words. */
 @media (orientation: landscape) and (max-height: 560px) {
   .museum-page .exhibit.large {
-    width: min(100%, 7.5rem);
+    width: 6.5rem;
+  }
+
+  :root:not(.huge-text) .museum-page {
+    grid-template-columns: minmax(0, 1fr) minmax(11rem, min(21rem, 44%));
+    grid-template-rows: max-content max-content minmax(max-content, 1fr);
+  }
+
+  :root:not(.huge-text) .museum-page > header {
+    grid-column: 1;
+  }
+
+  :root:not(.huge-text) .museum-page > .choice {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: center;
+  }
+
+  :root:not(.huge-text) .museum-page .more {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
   }
 }
 
