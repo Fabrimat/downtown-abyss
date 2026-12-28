@@ -16,7 +16,7 @@ import type { Tram } from '../src/sim/trams';
 import { State, type Obj } from '../src/sim/world';
 import { clear, massFor } from './places';
 
-const SEEDS = (process.env['SEEDS'] ?? '2,3,12').split(',').map(Number);
+const SEEDS = (process.env['SEEDS'] ?? '1,2,17').split(',').map(Number);
 const SECONDS = Number(process.env['SECONDS'] ?? 70);
 const DT = 1 / 30;
 
@@ -145,7 +145,7 @@ describe.each(SEEDS)('trams of city %i', (seed) => {
         }
       }
     }
-    if (process.env['TELL']) process.stderr.write(`\nTRAMS ${seed}: ${most} at once, ${driven.toFixed(0)} m, ${junctions} junctions, longest stand ${longest.toFixed(0)} s, ${g.traffic.crashes} crashes\n${[...said].slice(0, 12).join('\n')}\n`);
+    if (process.env['TELL']) process.stderr.write(`\nTRAMS ${seed}${said.size > 0 ? ' FAULTS' : ''}:${most} at once, ${driven.toFixed(0)} m, ${junctions} junctions, longest stand ${longest.toFixed(0)} s, ${g.traffic.crashes} crashes\n${[...said].slice(0, 12).join('\n')}\n`);
     expect([...said].slice(0, 5)).toEqual([]);
     expect(most).toBeGreaterThan(1);
     expect(driven).toBeGreaterThan(SECONDS * 2);

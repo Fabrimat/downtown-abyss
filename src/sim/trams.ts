@@ -483,7 +483,8 @@ export class Trams {
     this.inspect(p);
     if (p.cuts.length > 0) return null;
     const t = this.launch(line, dir, s, key);
-    if (t && unseen) t.v = make.cruise * 0.6;
+    // On its way already, but it can still stop in front of the junction.
+    if (t && unseen) t.v = Math.min(make.cruise * 0.6, this.brake(hi + 2 - s));
     return t;
   }
 
