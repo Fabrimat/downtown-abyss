@@ -886,7 +886,8 @@ export function paintNode(g: Painter, n: Node, areaOf: (b: Block) => Area): void
     roads.forEach((l, k) => {
       const [dx, dz] = out[k]!;
       // Where the road bends on the tracks, both halves end at the line in the middle of the bend.
-      const [ox, oz] = roads.length === 2 ? out[1 - k]! : [-dx, -dz];
+      const other = roads.length === 2 ? out[1 - k]! : null;
+      const [ox, oz] = other && dx * other[0] + dz * other[1] < -0.3 ? other : [-dx, -dz];
       boards(g, n.x, n.z, dx, dz, (dx * oz - dz * ox) / (1 - dx * ox - dz * oz), l.half);
     });
   }
