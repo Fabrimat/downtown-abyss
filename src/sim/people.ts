@@ -157,6 +157,8 @@ export interface PeopleEnv {
 const CROSS = 3.1;
 /** How far ahead people look for water, in metres. */
 const SHORE = [0.35, 0.9, 1.6] as const;
+/** The same for whoever goes straight to somebody on the ground: a corner of a quay or a bridge may be between two looks. */
+const BRINK = [0.06, 0.16, 0.3] as const;
 /** How far ahead they look for walls and benches, and how much room they need around their middle. */
 const AHEAD = [0.3, 0.75] as const;
 const BODY = 0.27;
@@ -1410,7 +1412,11 @@ export class People {
     const o = w.obj;
     const q = w.friend;
     w.timer -= dt;
-    if (!q || !q.active || q.n !== w.met || (q.mode !== 'fallen' && q.mode !== 'down') || w.timer < 0 || w.exposed) {
+    const dx = q ? q.obj.x - o.x : 0;
+    const dz = q ? q.obj.z - o.z : 0;
+    const d = Math.hypot(dx, dz) || 1;
+    // The way looked dry, but they may cut a corner of it, or the other one has slid on since.
+    if (!q || !q.active || q.n !== w.met || (q.mode !== 'fallen' && q.mode !== 'down') || w.timer < 0 || w.exposed || BRINK.some((by) => this.wet(o.x + (dx / d) * by, o.z + (dz / d) * by))) {
       w.friend = null;
       w.mode = 'walk';
       o.act = Act.Free;
@@ -1418,9 +1424,6 @@ export class People {
       this.goHome(w);
       return;
     }
-    const dx = q.obj.x - o.x;
-    const dz = q.obj.z - o.z;
-    const d = Math.hypot(dx, dz);
     w.face = Math.atan2(dx, dz);
     // The feet of whoever comes on wheels are ahead of them.
     if (d > (o.aid === AID.wheelchair ? 1.25 : 0.95)) {
