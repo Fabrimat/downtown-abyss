@@ -674,6 +674,20 @@ export class View {
     if (y < 34) this.puff(px + c * 2.5, 0.7, pz + s * 2.5, 1.5 + Math.random() * 1.6, Math.random() < 0.75 ? 0xf4efe4 : 0xffcf8a, c * (9 + Math.random() * 7), 1 + Math.random() * 2, s * (9 + Math.random() * 7), 1.6);
   }
 
+  /** Fire and smoke behind what falls from the sky, and a little smoke where it lies. */
+  private meteor(g: Game, dt: number): void {
+    const { meteor } = g.occasions;
+    if (!meteor.on || (this.tail -= dt) > 0) return;
+    const { stone, r } = meteor;
+    this.tail = (this.reducedMotion ? 0.1 : 0.03) / Math.max(0.3, this.quality.effects);
+    const [a, b] = [Math.random() - 0.5, Math.random() - 0.5];
+    if (!stone) return this.puff(meteor.x + a * r * 2, r, meteor.z + b * r * 2, r * 0.4, 0xb9a9a0, a, 1.6, b, 1.2);
+    // So high up nobody can see it.
+    if (stone.y > 150) return;
+    this.puff(stone.x + a * r, stone.y + r * 1.4, stone.z + b * r, r * (0.7 + Math.random() * 0.5), Math.random() < 0.7 ? 0xffb347 : 0xf0703c, -meteor.dx * 5, 8, -meteor.dz * 5, 0.5);
+    this.puff(stone.x + a * r, stone.y + r * 2.4, stone.z + b * r, r * 0.8, 0xcbbcc4, a, 1, b, 1.5);
+  }
+
   /** Rain from the ceiling of a shopping centre, around the hole, where one can see it. */
   private sprinklers(g: Game, dt: number): void {
     const q = g.world.mall;
@@ -1189,6 +1203,7 @@ export class View {
     rideUniforms.uRoll.value = funfair.roll;
     this.rocket(g, dt);
     this.sprinklers(g, dt);
+    this.meteor(g, dt);
     this.fires(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
@@ -1347,6 +1362,7 @@ export class View {
   private plume = 0;
   /** And for the sprinklers. */
   private drops = 0;
+  private tail = 0;
 
   /** What leaks from a weak dam, and what runs out of a broken one. */
   private dam(g: Game, dt: number): void {
@@ -1652,6 +1668,13 @@ export class View {
     if (load.visible) this.under(lid.hx, lid.hz, load.scale.x, lid.hy);
     if (this.plugMesh.visible) this.under(plug.x, plug.z, plug.r, 0.05);
     if (lid.phase === 'aim' || lid.phase === 'fall' || lid.phase === 'rest') this.lidMarker(lid);
+    const { meteor } = game.occasions;
+    if (meteor.phase === 'fall') {
+      // Yellow, like everything that is worth the way. Its shadow grows until it is there.
+      const i = this.wide.add(null);
+      if (i >= 0) this.wide.set(i, meteor.x, meteor.z, meteor.r * 1.7, meteor.r * 1.7, 0, 1, DECAL.target, 0, 1, 0.86, 0.3, 1 - meteor.near);
+      this.under(meteor.x, meteor.z, meteor.r * (0.25 + 0.75 * meteor.near), 0);
+    }
     if (this.alarm > 0.02) {
       // Searchlights.
       for (let k = 0; k < 3; k++) {

@@ -12,6 +12,7 @@ import type { DamEvent } from './sim/dam';
 import type { FairEvent } from './sim/funfair';
 import type { LaunchEvent } from './sim/launch';
 import type { MallEvent } from './sim/mall';
+import type { MeteorEvent } from './sim/meteor';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
@@ -111,6 +112,7 @@ export class Ledger {
     if (key === 'freighter') this.best('ship', 1);
     if (key === 'snowman') this.add('snowmen');
     if (key === 'gantry') this.add('cranes');
+    if (key === 'meteorite') this.add('meteors');
     if (key === 'lighthouse') this.best('lighthouse', 1);
     if (CATCH.has(key)) this.add('catch');
     if (key === 'motorhome' || key === 'campervan' || key === 'caravan') this.add('campers');
@@ -178,6 +180,10 @@ export class Ledger {
   mall(e: MallEvent): void {
     if (e === 'down') this.add('malls');
     else if (e === 'sale') this.best('bargain', 1);
+  }
+
+  meteor(e: MeteorEvent): void {
+    if (e === 'caught') this.best('bullseye', 1);
   }
 
   doused(by: Service | 'hole' | 'none'): void {

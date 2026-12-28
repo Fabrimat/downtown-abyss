@@ -52,6 +52,8 @@ import { Field, type FieldEvent } from './field';
 import { Funfair, type FairEvent } from './funfair';
 import { Launch, type LaunchEvent } from './launch';
 import { Shopping, type MallEvent } from './mall';
+import { Meteor, type MeteorEvent } from './meteor';
+import { Occasions } from './occasions';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
@@ -118,6 +120,8 @@ export interface GameHooks {
   launch(e: LaunchEvent, x: number, z: number, n: number): void;
   /** The large shopping centre, its alarm and its sale. */
   mall(e: MallEvent, x: number, z: number, points: number): void;
+  /** Something falls from the sky. */
+  meteor(e: MeteorEvent, x: number, z: number, points: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -173,6 +177,7 @@ export const NO_HOOKS: GameHooks = {
   fair: noop,
   launch: noop,
   mall: noop,
+  meteor: noop,
   wrecked: noop,
   splash: noop,
   flight: noop,
@@ -283,6 +288,7 @@ export class Game {
   readonly launch: Launch;
   /** The large shopping centre nearby. */
   readonly shopping: Shopping;
+  readonly occasions: Occasions;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -448,6 +454,9 @@ export class Game {
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
     this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
+    // Numbers of their own, so that everything else stays as it is.
+    const chance = new Rng(hash(opts.seed, 93, opts.shuffle ?? 0));
+    this.occasions = new Occasions(chance, new Meteor(this.world, this.people, chance, { meteor: (e, x, z) => this.fallen(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm));
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = this.traffic.rushing;
@@ -612,7 +621,7 @@ export class Game {
 
   /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
   get spectacle(): number {
-    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole));
+    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.occasions.show(this.hole));
   }
 
   /** The picture has changed at once, for example because the phone was turned. */
@@ -851,6 +860,8 @@ export class Game {
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
     this.traffic.visits.alarmed =this.shopping.shut;
+    // Nothing large begins while the Department is at work or something else is coming down, and not for somebody who is about to close.
+    this.occasions.update(dt, this.hole, quiet || busy || this.spectacle > 0 || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle' || this.choice !== null);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -1296,7 +1307,8 @@ export class Game {
       }
     }
     this.eventWait -= dt;
-    if (this.eventWait > 0) return;
+    // The small ones wait for a large one.
+    if (this.eventWait > 0 || this.occasions.now) return;
     this.eventWait = this.rng.range(34, 52);
     let pick = this.rng.int(3);
     if (pick === this.lastEvent) pick = (pick + 1) % 3;
@@ -1451,6 +1463,11 @@ export class Game {
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
     if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
     this.hooks.mall(e, x, z, points);
+  }
+
+  /** What came from the sky. The stone itself is worth something once it is swallowed. */
+  private fallen(e: MeteorEvent, x: number, z: number): void {
+    this.hooks.meteor(e, x, z, e === 'caught' ? this.reward(3000 + 600 * this.level) : 0);
   }
 
   /** Water takes something along: what is small tumbles on, what is large breaks. */

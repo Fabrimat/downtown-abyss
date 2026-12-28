@@ -204,6 +204,19 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/funfair.test.ts` looks at the parks of many cities and takes them apart in several orders. `npx playwright test --project=shots funfair.spec.ts` takes pictures. In the developer tools there is the place "Amusement park" and the event "Big wheel comes loose".
 
+## Large events
+
+| What | Where | Now |
+| --- | --- | --- |
+| When the first one comes, and how long it is calm between two | `FIRST`, `CALM` in `sim/occasions.ts` | after 4 to 5.5 minutes, then 5 to 7 minutes |
+| What has to be over before one begins | the call of `occasions.update` in `game.ts` | lids, plugs, surveys, Operation Cork, a dam, a wheel or a rocket on the move, cards on the table, an empty hole |
+| Meteor: warning | `WARNING`, `PATIENT` in `sim/meteor.ts` | 12 s, and 6 s more in a relaxed run |
+| Meteor: how large | `SHARE`, `LARGEST` in `sim/meteor.ts` | 0.66 of the hole, less where there is no room, at most 26 m across |
+| Meteor: what it breaks and throws | `BREAKS`, `THROWS`, `MOST` in `sim/meteor.ts` | within 1.5 and 5 times its radius, at most 14 things |
+| Points for being right below it | `fallen` in `game.ts` | more for each level of the hole |
+
+`tests/meteor.test.ts` lets it fall beside and into holes of every size. In the developer tools there is the event "Something falls from the sky".
+
 ## The launch site
 
 | What | Where | Now |

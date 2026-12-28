@@ -554,6 +554,28 @@ async function boot(): Promise<void> {
       ui.shout(title, t('hud.earned', { note, points: n }));
       buzz(e === 'thrust' ? [120, 30, 200] : [60, 30, 120]);
     },
+    meteor(e, x, z, points) {
+      if (e !== 'sign') {
+        view.shake(e === 'down' ? 0.9 : 0.4);
+        view.pulse(x, z, game.occasions.meteor.r * 5 + 6, 0xffcf8a, 0.8);
+      }
+      if (e === 'down') view.crumble(x, z, game.occasions.meteor.r * 2, 0x7d5a3c, game.occasions.meteor.r * 1.6);
+      if (mode !== 'play') return;
+      ledger?.meteor(e);
+      const [title, note] = news(`meteor_${e}`);
+      if (e !== 'caught') {
+        sound.play(e === 'sign' ? 'notice' : 'crash', from(x, z));
+        sound.play(e === 'sign' ? 'fall' : 'rumble', from(x, z));
+        ui.notice(title, note, 'yellow');
+        if (e === 'down') buzz([60, 30, 60]);
+        return;
+      }
+      sound.play('rumble', from(x, z));
+      sound.play('gulp', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 120]);
+    },
     mall(e, x, z, points) {
       if (e === 'glass') {
         view.crumble(x, z, 9, 0xcfe6ee, 9);
