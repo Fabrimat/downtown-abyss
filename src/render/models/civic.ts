@@ -167,7 +167,7 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
   sandpile: (g) => void g.cyl(0, 0, 0, 1.95, 0.15, 1.75, 10, WHITE, T).cyl(0.7, 0, 0.7, 1.2, 0.1, 0.95, 8, WHITE, T).box(-0.9, 0.7, 0.6, 0.07, 1.4, 0.07, WOOD).box(-0.9, 0.5, 0.6, 0.35, 0.4, 0.06, STEEL),
   bricks: (g) => {
     g.box(0, 0, 0, 1.3, 0.14, 1.1, WOOD);
-    for (let k = 0; k < 3; k++) g.box(0, 0.14 + k * 0.3, 0, 1.2 - k * 0.06, 0.28, 1, k % 2 ? 0xb5553c : 0xc9684a);
+    for (let k = 0; k < 3; k++) g.box(0, 0.14 + k * 0.3, 0, 1.2 - k * 0.06, 0.3, 1, k % 2 ? 0xb5553c : 0xc9684a);
     g.box(0.3, 1.04, 0.1, 0.5, 0.16, 0.24, 0xd07a58);
   },
 
