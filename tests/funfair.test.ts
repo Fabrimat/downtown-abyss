@@ -142,7 +142,7 @@ class Visit {
   constructor(readonly f: Found, readonly r = 1, relaxed = false, public a = 8, public b = -12, from?: Frozen) {
     this.q = f.q;
     const [x, z] = siteOf(f.q, a, b);
-    this.game = new Game({ seed: f.seed, x, z, mass: massFor(r), relaxed, from, hooks: { ...NO_HOOKS, fair: (e, _x, _z, points) => void this.said.push({ e, t: this.t, points }) } });
+    this.game = new Game({ seed: f.seed, x, z, mass: massFor(r), mode: relaxed ? 'sated' : 'hungry', from, hooks: { ...NO_HOOKS, fair: (e, _x, _z, points) => void this.said.push({ e, t: this.t, points }) } });
     this.game.range = 150;
     this.game.prepare();
   }

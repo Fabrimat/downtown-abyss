@@ -14,7 +14,7 @@ import { massFor } from './places';
 const DT = 1 / 30;
 
 function start(seed: number): Game {
-  const game = new Game({ seed, mass: massFor(0.85), relaxed: true });
+  const game = new Game({ seed, mass: massFor(0.85), mode: 'sated' });
   game.range = 120;
   game.prepare();
   return game;

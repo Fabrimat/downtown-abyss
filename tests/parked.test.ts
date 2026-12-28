@@ -83,7 +83,7 @@ test.each([[3, 2], [5, 9]])('in city %i whoever goes away and comes back at anot
   };
   /** What belongs to the plan and stands where it was put. */
   const still = new Set<Obj>();
-  const game: Game = new Game({ seed, stage, mass: massFor(r), relaxed: true });
+  const game: Game = new Game({ seed, stage, mass: massFor(r), mode: 'sated' });
   const { lens } = game;
   lens.cut(game.hole);
   lens.follow(game.hole, 0, 390 / 844);

@@ -25,7 +25,7 @@ function rider(g: Geo, x: number, y: number, z: number, coat: number): Geo {
 
 /** The rim with its spokes and lights, and the cabins that hang on it upright. The hub is `hub` metres up. */
 function rotor(g: Geo, hub: number, rim: number, cabins: number): void {
-  g.moving(rim, () => {
+  g.ride(rim, () => {
     const n = CABINS * 2;
     for (let k = 0; k < n; k++) {
       const [a, b] = [(k / n) * TAU, ((k + 1) / n) * TAU];
@@ -39,7 +39,7 @@ function rotor(g: Geo, hub: number, rim: number, cabins: number): void {
     }
     g.roll(0, hub, 0, 1, 1.7, 10, YELLOW).roll(0, hub, 0, 0.42, 2.7, 8, DARK);
   });
-  g.moving(cabins, () => {
+  g.ride(cabins, () => {
     for (let k = 0; k < CABINS; k++) {
       const [x, y] = [Math.cos((k / CABINS) * TAU) * HANG, hub + Math.sin((k / CABINS) * TAU) * HANG];
       const paint = COATS[k % COATS.length]!;
@@ -110,7 +110,7 @@ export const FUNFAIR: Record<Key, (g: Geo) => void> = {
 
   carousel: (g) => {
     g.cyl(0, 0, 0, 4.5, 4.4, 0.3, 14, CREAM);
-    g.moving(PART.table, () => {
+    g.ride(PART.table, () => {
       g.cyl(0, 0.34, 0, 4.1, 4.1, 0.22, 14, RED);
       for (let k = 0; k < 14; k++) {
         const [a, b] = [(k / 14) * TAU, ((k + 1) / 14) * TAU];
@@ -137,7 +137,7 @@ export const FUNFAIR: Record<Key, (g: Geo) => void> = {
       g.limb(x, PIVOT * 0.42, -1.9, x, PIVOT * 0.42, 1.9, 0.1, TEAL, 0.1);
     }
     g.roll(0, PIVOT, 0, 0.3, 4.1, 8, YELLOW, 0, true).box(0, 0, 0, 2.4, 0.5, 3, CREAM);
-    g.moving(PART.ship, () => {
+    g.ride(PART.ship, () => {
       for (const s of [-1, 1]) g.limb(s * 0.9, PIVOT, 0, s * 0.9, 2.6, 3.2, 0.1, CREAM, 0.1).limb(s * 0.9, PIVOT, 0, s * 0.9, 2.6, -3.2, 0.1, CREAM, 0.1);
       g.box(0, 0.8, 0, 2.2, 1.5, 7, WOOD, 0, 0, 1.08, 1.2).box(0, 2.3, 0, 2.5, 0.16, 8.5, RED);
       for (const s of [-1, 1]) g.box(0, 2.46, s * 4.1, 1.9, 0.8, 0.5, WOOD, 0, 0, 0.7).ball(0, 3.4, s * 4.3, 0.34, 0.4, 0.34, YELLOW);
@@ -149,7 +149,7 @@ export const FUNFAIR: Record<Key, (g: Geo) => void> = {
     for (const x of [-0.55, 0.55]) for (const z of [-0.55, 0.55]) g.box(x, 0.4, z, 0.2, 20, 0.2, NAVY);
     for (let y = 1.6; y < 20; y += 1.7) g.box(0, y, 0, 1.26, 0.12, 1.26, CREAM);
     g.box(0, 20.4, 0, 2.2, 0.8, 2.2, YELLOW, 0, 0, 0.7).ball(0, 21.6, 0, 0.42, 0.42, 0.42, RED, 0, LAMP);
-    g.moving(PART.lift, () => {
+    g.ride(PART.lift, () => {
       for (const s of [-1, 1]) g.box(s * 1.3, 1.2, 0, 1, 0.5, 3.6, RED).box(0, 1.2, s * 1.3, 1.58, 0.5, 1, RED).box(s * 0.95, 1.7, 0, 0.2, 1.2, 2.1, YELLOW).box(0, 1.7, s * 0.95, 1.68, 1.2, 0.2, YELLOW);
       for (const s of [-1, 1]) for (const t of [-0.55, 0.55]) {
         rider(g, s * 1.42, 1.71, t, COATS[t > 0 ? 1 : 2]!);

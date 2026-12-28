@@ -272,6 +272,8 @@ export class View {
     const bottom = new Mesh(new CircleGeometry(0.92, 32).rotateX(Math.PI / 2).translate(0, -1, 0), mat);
     this.shaft.add(bottom);
     this.shaft.frustumCulled = bottom.frustumCulled = false;
+    // After the ground, which hides what lies outside of the opening.
+    this.shaft.renderOrder = bottom.renderOrder = 2;
     this.hole.add(this.shaft);
 
     this.ring = new Mesh(new RingGeometry(1.08, 1.33, 72).rotateX(-Math.PI / 2), ringMaterial());
@@ -918,6 +920,8 @@ export class View {
     const h = game.hole;
     this.hole.position.set(hx, shared.uLift.value, hz);
     this.shaft.scale.set(h.r, h.r * DEPTH, h.r);
+    // It shows how full the hole is, and nothing else.
+    this.ring.visible = game.rules.hunger;
     this.ring.position.y = 0.1;
     this.ring.scale.setScalar(h.r * (1 + this.punch * 0.05));
     moor(this.ring.geometry, this.stage.land, this.stage.relief.wet, h.x, h.z, this.ring.scale.x);
