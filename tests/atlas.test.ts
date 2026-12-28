@@ -206,7 +206,8 @@ function lowland(): void {
         const [xs, zs] = [0, 1].map((k) => pts.filter((_, i) => i % 2 === k).map((v) => Math.floor(v / CH))) as [number[], number[]];
         for (let cx = Math.min(...xs); cx <= Math.max(...xs); cx++) {
           for (let cz = Math.min(...zs); cz <= Math.max(...zs); cz++) {
-            if ((cx + cz) % 2 === 0 || (chunks.get('zoo') ?? 0) >= ENOUGH || at((cx + 0.5) * CH, (cz + 0.5) * CH) !== 'zoo') continue;
+            if ((cx + cz) % 2 === 0 || (here.get('zoo') ?? 0) >= SHARE || (chunks.get('zoo') ?? 0) >= ENOUGH || at((cx + 0.5) * CH, (cz + 0.5) * CH) !== 'zoo') continue;
+            here.set('zoo', (here.get('zoo') ?? 0) + 1);
             count(cutter.cut(cx, cz));
           }
         }
