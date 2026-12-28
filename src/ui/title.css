@@ -545,6 +545,21 @@
   .seasons .in-next {
     grid-column: 1 / -1;
   }
+
+  /* The last of an odd number of files, as the settings are in the corner. */
+  .files .dossier:nth-last-child(2):nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  /* With a word of welcome, news or a run that was left there is less room: the numbers stay, their bars do not. */
+  .title:has(.pitch, .news, .left) .dossier:not(.settings) {
+    min-height: var(--touch);
+    padding-block: var(--gap-1);
+  }
+
+  .title:has(.pitch, .news, .left) .dossier .bar {
+    display: none;
+  }
 }
 
 :root.calm .picker .ask {
