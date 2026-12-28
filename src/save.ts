@@ -15,7 +15,7 @@ export const MAX_RECORDS = 5;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /** Goes up when the same city name starts to build a different city. */
-export const WORLD = 10;
+export const WORLD = 14;
 
 export interface Settings {
   sound: number;

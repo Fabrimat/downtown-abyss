@@ -13,6 +13,7 @@ import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
 import type { Pad } from './plot';
+import type { Round } from '../rounds';
 import type { Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
@@ -35,8 +36,10 @@ export interface Item {
   sy: number;
   sz: number;
   tint: number;
-  /** An animal strays this far from its place. A machine drives this far to and fro along its own direction. */
+  /** An animal strays this far from its place, and a machine gets no further than this. Without a `round` it drives this far to and fro. */
   roam?: number;
+  /** The way of a machine up one row and down another one. */
+  round?: Round;
   /** Where it stands instead, if that is in the same chunk: the place above decides which chunk it belongs to. */
   to?: { x: number; z: number };
   /** Metres above the ground or the water, and people on board. */
@@ -196,6 +199,11 @@ export class Lot {
       }
     }
     return true;
+  }
+
+  /** Keeps a rectangle free of whatever is placed from now on. */
+  hold(x: number, z: number, ux: number, uz: number, hw: number, hd: number): void {
+    this.boxes.push({ x, z, ux, uz, hw, hd });
   }
 
   /** Is there nothing within `r` metres of this place? It has to lie in the block: that is not looked at. */
