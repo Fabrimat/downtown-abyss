@@ -186,6 +186,8 @@ function mountains(): void {
   }
 }
 
+const STATIONS: ReadonlySet<Area> = new Set<Area>(['power', 'wind', 'solar']);
+
 /** The other areas, from many cities. */
 function lowland(): void {
   /** Chunks looked at for every area, and the most that one city may give. */
@@ -202,9 +204,9 @@ function lowland(): void {
       const here = new Map<Area, number>();
       for (let cx = -48; cx < 48; cx++) {
         for (let cz = -48; cz < 48; cz++) {
-          // Spread out, except for the narrow and the rare ones.
-          if ((cx + cz) % 2 !== 0) continue;
           const area = at((cx + 0.5) * CH, (cz + 0.5) * CH);
+          // Spread out, except for the power stations: there are few of each kind.
+          if ((cx + cz) % 2 !== 0 && !STATIONS.has(area)) continue;
           if (area === 'mountain' || (here.get(area) ?? 0) >= SHARE || (chunks.get(area) ?? 0) >= ENOUGH) continue;
           here.set(area, (here.get(area) ?? 0) + 1);
           count(cutter.cut(cx, cz));

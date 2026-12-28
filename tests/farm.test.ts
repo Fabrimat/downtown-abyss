@@ -88,10 +88,13 @@ describe('no area is ever empty', () => {
           if (!area || !RARE.has(area)) continue;
           const [x, z] = centroid(b.pts);
           look(Math.floor(x / CH), Math.floor(z / CH));
-          // There are only a few stations of each kind, but they are large.
-          if (STATIONS.has(area)) for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, 1], [-1, 1], [1, -1]] as const) {
-            const [u, v] = [Math.floor(x / CH) + i, Math.floor(z / CH) + j];
-            if (inside(b.pts, (u + 0.5) * CH, (v + 0.5) * CH)) look(u, v);
+          // There are only a few stations of each kind, but they are large: every square of them.
+          if (STATIONS.has(area)) {
+            const xs = b.pts.filter((_, n) => n % 2 === 0).map((u) => Math.floor(u / CH));
+            const zs = b.pts.filter((_, n) => n % 2 === 1).map((v) => Math.floor(v / CH));
+            for (let u = Math.min(...xs); u <= Math.max(...xs); u++) {
+              for (let v = Math.min(...zs); v <= Math.max(...zs); v++) if (inside(b.pts, (u + 0.5) * CH, (v + 0.5) * CH)) look(u, v);
+            }
           }
           for (const { line, ahead } of b.ring) {
             if (line.kind !== 'shore' || area !== 'beach') continue;
