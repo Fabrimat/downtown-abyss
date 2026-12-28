@@ -2,11 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { depth } from '../src/sim/boxes';
-import type { Cycle } from '../src/sim/cycles';
 import { Game } from '../src/sim/game';
-import type { Drive } from '../src/sim/plan/drives';
-import type { Line } from '../src/sim/plan/net';
-import { laneFor } from '../src/sim/plan/profile';
 import { away } from '../src/sim/plan/shape';
 import { NOWHERE, type Visit } from '../src/sim/visits';
 import type { Car } from '../src/sim/traffic';
@@ -123,14 +119,14 @@ describe('one car', () => {
   const grounds = [1, 2, 5].flatMap((s) => yardsOf(s));
 
   /** Somebody who comes along the road and turns in here, and the game around them. The hole is far away and does nothing. */
-  function guest(use: string, fits: (l: Line) => boolean = () => true): { game: Game; g: Ground; car: Car; v: Visit; step: (dt?: number) => void } {
+  function guest(use: string): { game: Game; g: Ground; car: Car; v: Visit; step: (dt?: number) => void } {
     for (const g of grounds) {
       if (g.block.use !== use) continue;
       const { yard } = g;
       const way = g.drives.find((d) => d.way !== 'out')!;
       const { line } = way;
       const at = way.side > 0 ? way.s : line.length - way.s;
-      if (at < 31 || !fits(line)) continue;
+      if (at < 24.5) continue;
       const game = empty({ seed: g.seed, x: yard.x + 60, z: yard.z });
       game.world.stream(yard.x, yard.z, 120, Infinity);
       const env = { x: 1e6, z: 1e6, r: 0.1, time: 0, range: 1e7, tick: 1, railClosed: () => false };
@@ -290,35 +286,53 @@ describe('one car', () => {
     expect(until(step, () => v.car.visit === null, 30)).toBe(true);
   });
 
-  test('nobody turns in or comes out in front of a cyclist', () => {
-    const { game, v, step } = guest('supermarket', (l) => laneFor(l, 'cycle') !== null);
-    const cycles = game.cycles as unknown as { enter(kind: object, line: Line, dir: number, s: number, off: number, top: number, from: number, env: object): Cycle | null; vanish(c: Cycle): void };
-    const env = { x: 1e6, z: 1e6, r: 0.1, time: 0, range: 1e7, tick: 1, railClosed: () => false };
-    /** Somebody comes along beside the car, so far before the way in. Returns how close the car came to them. */
-    const past = (d: Drive, by: number): { met: number; passed: boolean; first: boolean } => {
-      const { line, side } = d;
-      const at = side > 0 ? d.s : line.length - d.s;
-      const c = cycles.enter({ key: 'cycle', tints: [0xffffff] }, line, side, at - by, laneFor(line, 'cycle')?.at ?? line.half - 0.42, 4.6, 0, env)!;
-      expect(c).not.toBeNull();
-      const seen = { met: 0, passed: false, first: false };
-      for (let t = 0; t < 20 && c.active && !seen.passed; t += DT) {
-        env.time += DT;
-        step();
-        game.cycles.update(DT, env);
-        seen.met = Math.max(seen.met, depth(v.car.box, c.box));
-        seen.passed = c.line === line && c.s > at + 3;
-        if (!seen.passed && (v.phase === 'in' || v.off)) seen.first = true;
-      }
-      if (c.active) cycles.vanish(c);
-      return seen;
+  /** On the path beside the lane, or at the kerb where there is none, so many metres before the middle of a way in. */
+  function cyclist(game: Game, g: Gate, u: number, pace: number): (dt: number) => number {
+    const o = game.world.spawn(ARCH.cycle, 0, 0, 0, 1, 1, 1, 0, State.Driven);
+    const rider = { obj: o, vx: g.ux * pace, vz: g.uz * pace };
+    game.traffic.guests.push(rider);
+    const off = -Math.min(0.9, g.lane / 2);
+    let at = -u;
+    const move = (dt: number): number => {
+      at += pace * dt;
+      [o.x, o.z] = [g.x + g.ux * at + g.nx * off, g.z + g.uz * at + g.nz * off];
+      return at;
     };
-    const at = v.into.side > 0 ? v.into.s : v.into.line.length - v.into.s;
-    expect(until(step, () => at - v.car.s < 9, 20)).toBe(true);
-    expect(past(v.into, 9)).toEqual({ met: 0, passed: true, first: false });
-    expect(until(step, () => v.inside, 10)).toBe(true);
-    expect(until(step, () => v.phase === 'go' && v.way!.brink - v.road.gone < 0.6, 150)).toBe(true);
-    if (!v.off) expect(past(v.out, 9)).toEqual({ met: 0, passed: true, first: false });
-    expect(until(step, () => v.car.visit === null, 40)).toBe(true);
+    move(0);
+    return move;
+  }
+
+  test('nobody turns in across the way of a cyclist', () => {
+    const { v, game, step } = guest('supermarket');
+    const g = v.gateIn;
+    const along = v.into.side;
+    expect(until(step, () => v.at - v.car.s < 2 || v.car.visit !== v, 60)).toBe(true);
+    expect(v.car.visit).toBe(v);
+    const move = cyclist(game, g, along * 14, along * 4.5);
+    let at = -along * 14;
+    for (let t = 0; t < 8 && at * along < 2; t += DT) {
+      at = move(DT);
+      step();
+      expect(v.inside).toBe(false);
+    }
+    expect(at * along).toBeGreaterThan(1.9);
+    expect(v.car.visit).toBe(v);
+    for (let t = 0; t < 6 && !v.inside; t += DT) {
+      move(DT);
+      step();
+    }
+    expect(v.inside).toBe(true);
+  });
+
+  test('nobody comes out in front of a cyclist, however long they have waited', () => {
+    const { v, game, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go', 150)).toBe(true);
+    cyclist(game, v.gateOut, 0, 0);
+    for (let t = 0; t < 60 && v.waits < 12; t += DT) {
+      step();
+      expect(v.off).toBe(false);
+    }
+    expect(v.waits).toBeGreaterThan(11.9);
   });
 
   test('nobody comes out into the traffic', () => {

@@ -443,6 +443,7 @@ export class Traffic {
     this.sirens.length = 0;
     for (const c of this.cars) if (c.active && c.rushing) this.sirens.push(c);
     this.visits.people = this.people;
+    this.visits.guests = this.guests;
     this.visits.update(env, this.target);
     for (const c of this.cars) {
       if (!c.active) continue;

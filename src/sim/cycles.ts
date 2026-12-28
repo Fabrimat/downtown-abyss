@@ -11,7 +11,6 @@ import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
 import { ISLE, RAISED, SLIM, SWING, ZEBRA, crossAt, pathAt, type Bay } from './plan/bays';
-import type { Drive } from './plan/drives';
 import { ROADS, type Line, type Node } from './plan/net';
 import { laneFor } from './plan/profile';
 import { locate } from './plan/shape';
@@ -169,7 +168,6 @@ export class Cycles {
     for (let k = 0; k < max; k++) this.list.push(new Cycle());
     traffic.crossing = (c) => this.crossing(c);
     traffic.cycling = this.passing;
-    traffic.visits.riding = (d, seconds) => this.riding(d, seconds);
   }
 
   /** Is one of them where people cross the path at this stop, or too close to stop in front of it? */
@@ -581,22 +579,6 @@ export class Cycles {
         trail(o.path, k / (POINTS - 1), b);
         if (this.traffic.leads(c, b)) return true;
       }
-    }
-    return false;
-  }
-
-  /** Does somebody ride past this way into a yard now, or within so many seconds? Whoever stands further back in a queue does not count. */
-  private riding(d: Drive, seconds: number): boolean {
-    const at = d.side > 0 ? d.s : d.line.length - d.s;
-    const half = d.wide / 2 + APART;
-    for (const c of this.list) {
-      if (!c.active) continue;
-      let s: number;
-      if (c.line.id === d.line.id && c.dir === d.side && c.turn < 0) ({ s } = c);
-      else if (c.next?.id === d.line.id && c.nextDir === d.side && c.turn >= 0) s = this.traffic.clear(c.next, c.nextDir, false) + c.turn - c.turnLen;
-      else continue;
-      const left = at - s;
-      if (left > -half - c.box.hd && left < half + c.box.hd + c.v * seconds) return true;
     }
     return false;
   }

@@ -14,7 +14,8 @@ import { atEnd, type Drive } from './plan/drives';
 import type { Line, Node } from './plan/net';
 import { places, type Need, type Stand, type Yard } from './plan/stands';
 import { laneAt, ride } from './plan/streets';
-import type { Car, TrafficEnv } from './traffic';
+import { saddled } from './saddles';
+import type { Car, Guest, TrafficEnv } from './traffic';
 import { Pilot, Traveller, gateOf, type Gate, type Way } from './ways';
 import type { Pose } from './steering';
 import type { World } from './world';
@@ -39,8 +40,9 @@ const PATIENT = 6;
 /** Half the width of the pavement that a car needs in a way in, and the seconds from now in which it crosses it. */
 const ACROSS = 2.1;
 const SOON = [0.6, 3.4] as const;
-/** How soon a cyclist may come past so that a driver who has lost patience still waits, in seconds. */
-const CLOSE = 1.8;
+/** The same for the path of those on bicycles, who are faster than anybody on foot, and the metres that a bicycle needs beside the car. */
+const CYCLING = [0.2, 3.8] as const;
+const BICYCLE = 1.1;
 /** Seconds at the edge of the pavement after which a driver no longer waits for all of it to be free, only for those in front of the car. */
 const PUSHY = 10;
 /** Seconds that somebody waits for a gap until others let them in, for how long they do that, and the same again after so many. */
@@ -139,8 +141,8 @@ export class Visit {
 export class Visits {
   readonly list: Visit[] = [];
   people: People | null = null;
-  /** Does a cyclist come past this way in within so many seconds? */
-  riding: (d: Drive, seconds: number) => boolean = () => false;
+  /** Everybody on the road who is no car. */
+  guests: readonly Guest[] = [];
   private readonly rng: Rng;
   private readonly spot = new Box();
   private env!: TrafficEnv;
@@ -292,7 +294,7 @@ export class Visits {
     if (c.line !== v.into.line || c.dir !== v.into.side || c.aside || c.crash > 0 || left < -0.01 || (!v.ready && left < (c.v * c.v) / 6 + 2)) return this.drop(v);
     if (left > 5) return Math.sqrt(TURNING * TURNING + 2 * 2.2 * (left - 0.5));
     if (this.near(v.yard.x, v.yard.z, WARY, this.env) || !this.stands(v.yard.needs) || (v.stand?.need && !this.stand(v.stand.need))) return this.drop(v);
-    if (!this.busy(v) && !this.riding(v.into, SOON[1]) && this.pavement(v.gateIn)) return TURNING;
+    if (!this.busy(v) && this.cyclists(v.gateIn) && this.pavement(v.gateIn)) return TURNING;
     v.waits += dt;
     return v.waits > PATIENT ? this.drop(v) : Math.sqrt(2 * 4 * Math.max(0, left - 0.1));
   }
@@ -300,7 +302,7 @@ export class Visits {
   /** Right at the way in. Returns true when the car leaves the road here. */
   turnIn(c: Car, v: Visit): boolean {
     const { box } = c;
-    if (this.busy(v) || this.riding(v.into, SOON[1]) || !this.pavement(v.gateIn)) return false;
+    if (this.busy(v) || !this.cyclists(v.gateIn) || !this.pavement(v.gateIn)) return false;
     const from = v.way!.from;
     const off = Math.hypot(box.x - from.x, box.z - from.z) > EXACT || Math.abs(box.fx * from.fz - box.fz * from.fx) > STRAIGHT;
     if (off) {
@@ -367,8 +369,7 @@ export class Visits {
       const by = v.way!.brink - road.gone;
       if (by < 0.6) {
         v.waits += dt;
-        const pushy = v.waits > PUSHY || v.afraid;
-        v.off = this.gap(v) && !this.riding(v.out, pushy ? CLOSE : SOON[1]) && (pushy || this.pavement(v.gateOut));
+        v.off = this.gap(v) && this.cyclists(v.gateOut) && (v.waits > PUSHY || v.afraid || this.pavement(v.gateOut));
       }
       if (!v.off) cap = by < 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * 2 * by));
     }
@@ -485,6 +486,22 @@ export class Visits {
       const pace = (Math.sin(w.yaw) * g.ux + Math.cos(w.yaw) * g.uz) * w.v;
       const [p, q] = [u + pace * SOON[0], u + pace * SOON[1]];
       if (Math.min(p, q) < ACROSS && Math.max(p, q) > -ACROSS) return false;
+    }
+    return true;
+  }
+
+  /** Does nobody on a bicycle come past a way in, between the lane of the cars and the kerb? They go first, however long that takes. */
+  private cyclists(g: Gate): boolean {
+    for (const o of this.guests) {
+      if (!saddled(o.obj.arch.key)) continue;
+      const dx = o.obj.x - g.x;
+      const dz = o.obj.z - g.z;
+      const v = dx * g.nx + dz * g.nz;
+      if (v < -g.lane || v > g.walk) continue;
+      const u = dx * g.ux + dz * g.uz;
+      const pace = o.vx * g.ux + o.vz * g.uz;
+      const [p, q] = [u + pace * CYCLING[0], u + pace * CYCLING[1]];
+      if (Math.min(u, p, q) < ACROSS + BICYCLE && Math.max(p, q) > -ACROSS - BICYCLE && (Math.abs(u) < ACROSS + BICYCLE || u * pace < 0)) return false;
     }
     return true;
   }
