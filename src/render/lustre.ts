@@ -652,30 +652,10 @@ export class Lustre {
     (this.finishMat.uniforms['uHalf']!.value as Vector2).set(1 / hw, 1 / hh);
   }
 
-  private readonly x = new Vector3();
-  private readonly y = new Vector3();
-
-  /** Moves the shadow map in whole texels of its own, so that the edges of shadows stand still. */
-  private settle(): void {
-    const { sun } = this.s;
-    const cam = sun.shadow.camera;
-    const reach = cam.right;
-    const texel = (reach * 2) / sun.shadow.mapSize.x;
-    const { x, y } = this;
-    const l = shared.uSun.value;
-    x.set(0, 1, 0).cross(l).normalize();
-    y.copy(l).cross(x);
-    const t = sun.target.position;
-    // Counted from a corner nearby: seen from far away, the turning of the sun would move the grid.
-    const ax = Math.round(t.x / 64) * 64;
-    const az = Math.round(t.z / 64) * 64;
-    for (const a of [x, y]) {
-      const at = (t.x - ax) * a.x + t.y * a.y + (t.z - az) * a.z;
-      const by = Math.round(at / texel) * texel - at;
-      t.addScaledVector(a, by);
-      sun.position.addScaledVector(a, by);
-    }
-    light.uRay.value = [1 / (2 * reach), 1 / (cam.far - cam.near), 0.45];
+  /** Tells the shaders how large the shadow map is. steady.ts keeps it still. */
+  private measure(): void {
+    const cam = this.s.sun.shadow.camera;
+    light.uRay.value = [1 / (2 * cam.right), 1 / (cam.far - cam.near), 0.45];
   }
 
   private readonly warm = new Color();
@@ -745,7 +725,7 @@ export class Lustre {
     this.budget.sample(dt);
     this.fit();
     this.balance(night);
-    if (this.s.sun.castShadow) this.settle();
+    if (this.s.sun.castShadow) this.measure();
     this.skyAge += dt;
     if (this.skyAge > REFRESH) {
       this.skyAge = 0;
