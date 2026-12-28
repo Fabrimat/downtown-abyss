@@ -923,11 +923,14 @@ export class View {
     this.abyss(game, dt, hx, hz);
     this.animate(game, dt);
     this.effects(game, dt);
-    this.stage.flush(h.r, this.renderer.shadowMap.enabled, game.lens.climb);
-    this.stage.folk.calm = this.reducedMotion;
-    // They live in the time of the city, which stands still while cards are on the table.
+    // People and parts live in the time of the city, which stands still while cards are on the table.
     const lived = Math.max(0, game.time - this.lived);
     this.lived = game.time;
+    const { breaking } = this.stage;
+    [breaking.most, breaking.each] = this.quality.parts;
+    breaking.calm = this.stage.folk.calm = this.reducedMotion;
+    breaking.update(lived, game.bodies.list, h);
+    this.stage.flush(h.r, this.renderer.shadowMap.enabled, game.lens.climb);
     this.moment.seed = game.seed;
     this.moment.time = game.time;
     this.moment.phase = game.dayPhase;
