@@ -120,6 +120,8 @@ test('earlier runs count, and sealed files keep their secret', async ({ page }) 
 });
 
 test('all progress moves to another device as a text, and can be thrown away', async ({ page, browser, baseURL }) => {
+  // The game starts on two devices, and more than once.
+  test.setTimeout(360_000);
   await seed(page);
   await page.goto('./?debug&nosw&fixed=low&seed=7');
   const progress = async (p: Page): Promise<void> => {

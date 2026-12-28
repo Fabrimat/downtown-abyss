@@ -131,13 +131,18 @@ const PLINTH = /* glsl */ `
 #endif
 `;
 
+/** So far above the water is the ground of what stands on the bottom of it, see `settle` in stage.ts. */
+export const FOOTING = 0.0004;
+
 /** Whatever floats goes down with the water around the hole, and leans towards it. */
 const FLOAT = /* glsl */ `
 float floated = 0.;
 #ifdef USE_INSTANCING
-  if (aLand.x < ${(WATER + 0.001).toFixed(3)}) {
+  if (aLand.x < ${(WATER + FOOTING).toFixed(4)}) {
     vec2 out_ = instanceMatrix[3].xz - uHole.xy;
-    float far_ = length(out_), sunk = funnel(far_);
+    // It lets go of the bottom little by little.
+    float loose = clamp((${(WATER + FOOTING).toFixed(4)} - aLand.x) * ${(1 / FOOTING).toFixed(1)}, 0., 1.);
+    float far_ = length(out_), sunk = loose * funnel(far_);
     // The slope of the water under its middle, seen from its own axes.
     float lean = min(1.6 * sunk / uHole.z, .6) * smoothstep(.4, 1., far_ / uHole.z);
     mat3 turn = mat3(instanceMatrix);

@@ -10,6 +10,7 @@
  * On open water the level ground is the surface of the water, and it carries nobody: see `wade`.
  */
 import { clamp, damp, smoothstep } from '../core/math';
+import { AFLOAT, FOOTED } from './archetypes';
 import { DRY, SUNK, air, draught, rights } from './buoyancy';
 import type { Gap, Gaps } from './gaps';
 import { saddled } from './saddles';
@@ -58,6 +59,8 @@ export class Body {
   /** Metres of open water below its middle, 0 on land, and the height of the ground or the water there. */
   water = 0;
   level = 0;
+  /** Stood on the bottom of the water, and has not tipped over yet: until then its posts carry it as the ground does. */
+  footed = false;
   /** Seconds since it touched the water, or -1, and until the next bubble. */
   soaked = -1;
   fizz = 0;
@@ -83,6 +86,8 @@ const WALL = 0.25;
 /** Seconds that bubbles come up from something that sinks, and between two of them. */
 const FIZZ = 4.5;
 const BUBBLE = 0.16;
+/** Cosine of the angle at which what stands in the water has lost its footing. */
+const TIPPED = 0.9;
 /** Seconds after which something in the water leaves the solver, still or not. */
 const SOAK = 24;
 
@@ -148,6 +153,7 @@ export class Bodies {
     b.fizz = 0;
     const { land } = this.world;
     b.level = land.surface(b.px, b.pz);
+    b.footed = a.upright && o.lean === 0 && a.cat !== 'people' && a.cat !== 'animals' && (!AFLOAT.has(a.key) || FOOTED.has(a.key)) && this.world.open(o.x, o.z);
     this.sound(b);
     // At the edge of a quay its middle may be over the water while it still stands on land.
     if (b.water > 0) b.py += land.surface(o.x, o.z) - b.level;
@@ -235,6 +241,12 @@ export class Bodies {
 
   /** Measures the open water below its middle. */
   private sound(b: Body): void {
+    const { qx, qz } = b.obj;
+    if (b.footed && 1 - 2 * (qx * qx + qz * qz) > TIPPED) {
+      b.water = 0;
+      return;
+    }
+    b.footed = false;
     const deep = WATER - this.world.land.ground(b.px, b.pz);
     b.water = deep > 0 && this.world.open(b.px, b.pz) ? deep : 0;
   }

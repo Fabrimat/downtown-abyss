@@ -18,6 +18,28 @@ export function icon(html: string, cls = 'icon'): HTMLSpanElement {
   return s;
 }
 
+/**
+ * For a button that something else can take the place of at any moment. The click of a finger comes a
+ * little after the finger has left, on a slow device with a picture in between, and goes to whatever is
+ * there by then. So this calls back, once, when a finger leaves the place of the button it came down on.
+ * Whatever is below gets the click instead, so there must be nothing there that it could press.
+ */
+export function onTouch(b: HTMLElement, run: () => void): void {
+  let place: DOMRect | null = null;
+  let done = false;
+  const once = (): void => {
+    if (!done) run();
+    done = true;
+  };
+  b.addEventListener('pointerdown', (e) => (place = e.pointerType === 'mouse' ? null : b.getBoundingClientRect()));
+  b.addEventListener('pointercancel', () => (place = null));
+  b.addEventListener('pointerup', (e) => {
+    if (place && e.clientX >= place.left && e.clientX <= place.right && e.clientY >= place.top && e.clientY <= place.bottom) once();
+    place = null;
+  });
+  b.addEventListener('click', once);
+}
+
 /** Calls back when a button is pressed, also by a second finger: browsers only report clicks for the first. */
 export function onPress(b: HTMLElement, run: () => void): void {
   let handled = -Infinity;
