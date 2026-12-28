@@ -35,8 +35,10 @@ test('the load of a container crane stays on its arm, and never goes into the gr
     expect(Math.max(...z) + 1.4).toBeLessThanOrEqual(arm);
     expect(Math.min(...z) - 9.9).toBeGreaterThan(-arm);
   }
-  expect(SHAPE_BODY).toContain('mix(1.4, -9.9,');
-  expect(SHAPE_BODY).toContain('8.8 * (');
+  // Shaders are shipped without spaces.
+  const shape = SHAPE_BODY.replace(/\s/g, '');
+  expect(shape).toContain('mix(1.4,-9.9,');
+  expect(shape).toContain('8.8*(');
   expect(Math.min(...by.get(MOVES.load)!.map(([y]) => y)) - 8.8).toBeGreaterThan(0);
 });
 
