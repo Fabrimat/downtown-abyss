@@ -6,13 +6,13 @@
 import { lerp } from '../core/math';
 import { CH } from './terrain';
 import { State, chunkKey, type Obj, type World } from './world';
-import type { Archetype } from './archetypes';
+import type { ArchKey, Archetype } from './archetypes';
 import type { Crews } from './crews';
 import type { Field } from './field';
 import { Act } from './folk';
 import type { People } from './people';
 import type { Services } from './services';
-import type { Solids } from './solids';
+import type { Solids, Wall } from './solids';
 import type { Tender } from './tender';
 import type { Traffic } from './traffic';
 
@@ -47,14 +47,16 @@ export function watchers({ hole, crews, services, field, tender, witnesses }: Wa
   const add = (who: Who, at: { x: number; z: number }, holds: boolean, aims: boolean): void => void out.push({ who, x: at.x, z: at.z, holds, aims, sees: true });
   // Something else may be taken for the hole. A lid goes where it was aimed, a mixer decides when it pours.
   const { heli, lid, air } = crews;
-  if (heli.active && !air.fooled) add('helicopter', heli, false, lid.phase === 'aim' || lid.phase === 'fall');
+  if (heli.active && !air.fooled && !air.away) add('helicopter', heli, false, lid.phase === 'aim' || lid.phase === 'fall');
   if (!crews.bait) for (const c of crews.inReach(hole)) add('mixer', c.obj, false, true);
   const { boat, plug } = tender;
   if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) add('tender', boat.obj, false, true);
   const { rover, ring } = field;
   if (rover.obj && (ring.phase === 'mark' || ring.phase === 'shoot')) add('crawler', rover.obj, false, true);
   for (const o of services.lookingOn()) add('patrol', o, true, false);
-  for (const w of witnesses.list) if (w.sure && standing(w.o)) add(w.who, w.o, false, false);
+  // A patrol or a mixer that is in the list already does not look twice.
+  const known = out.length;
+  for (const w of witnesses.list) if (w.sure && standing(w.o) && !out.slice(0, known).some((k) => k.x === w.o.x && k.z === w.o.z)) add(w.who, w.o, false, false);
   const far = (w: Watcher): number => Math.hypot(w.x - hole.x, w.z - hole.z);
   return out.sort((a, b) => WATCHERS.indexOf(a.who) - WATCHERS.indexOf(b.who) || far(a) - far(b));
 }
@@ -78,6 +80,11 @@ const EYES = 1.6;
 const STEP = 1.2;
 /** So wide is the crown of a tree, for those who look through it. */
 const CROWN = 1.2;
+const TREES: ReadonlySet<ArchKey> = new Set<ArchKey>(['tree', 'pine', 'poplar', 'bigtree', 'appletree']);
+/** Half the width of what is too thin to hide anything. */
+const POST = 0.3;
+/** A roof on legs: people stand under it and look out. */
+const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['parasol', 'stall', 'marketstall', 'xmasstall']);
 /** More of them make no difference. */
 const ENOUGH = 6;
 
@@ -107,6 +114,8 @@ export class Witnesses {
   /** How far they see the hole at the moment. */
   range = 0;
   private wait = 0;
+  /** Whoever stands there when a run begins or goes on has seen it already. */
+  private first = true;
 
   update(dt: number, scene: Scene): void {
     this.wait -= dt;
@@ -125,14 +134,16 @@ export class Witnesses {
     for (let i = Math.floor((hole.x - far) / CH); i <= Math.floor((hole.x + far) / CH); i++)
       for (let j = Math.floor((hole.z - far) / CH); j <= Math.floor((hole.z + far) / CH); j++)
         for (const o of world.chunks.get(chunkKey(i, j))?.objs ?? []) if (o?.arch.cat === 'people') add(o, 'passer');
-    for (const c of traffic.cars) if (c.active) add(c.obj, 'driver');
+    // Everybody has got out of some that are parked.
+    for (const c of traffic.cars) if (c.active && c.obj.riders > 0) add(c.obj, 'driver');
     near.sort((a, b) => a.d - b.d);
     const before = this.list;
     this.list = [];
     for (const { o, who, d } of near) {
       if (this.list.length === ENOUGH) break;
-      if (clear(world.solids, o, hole, d)) this.list.push({ o, who, sure: before.some((w) => w.o === o) });
+      if (clear(world.solids, o, hole, d)) this.list.push({ o, who, sure: this.first || before.some((w) => w.o === o) });
     }
+    this.first = false;
   }
 
   /** Is there anybody who would report it if this went down now? */
@@ -159,16 +170,43 @@ export function clear(solids: Solids, o: Obj, hole: { x: number; z: number; r: n
   const l = d + hole.r || 1;
   const ux = (hole.x - o.x) / l;
   const uz = (hole.z - o.z) / l;
-  for (let s = STEP; s < d - 0.4; s += STEP) {
-    const x = o.x + ux * s;
-    const z = o.z + uz * s;
-    const high = EYES * (1 - s / d);
-    for (const w of solids.at(x, z)) {
-      if (w.o === o || w.o.y + w.o.arch.h * w.o.sy < high + 0.1) continue;
-      const dx = x - w.x;
-      const dz = z - w.z;
-      if (w.o.arch.cat === 'nature' ? Math.hypot(dx, dz) < CROWN : Math.abs(dx * w.fx + dz * w.fz) < w.hd && Math.abs(dx * w.fz - dz * w.fx) < w.hw) return false;
+  const end = d - 0.4;
+  // No step is longer than what a cell knows of its surroundings, so nothing thin is missed between two of them.
+  for (let s = 0; s < end + STEP; s += STEP) {
+    const at = Math.min(s, end);
+    for (const w of solids.at(o.x + ux * at, o.z + uz * at)) {
+      if (w.o === o || OPEN.has(w.o.arch.key)) continue;
+      const out = leaves(w, o.x, o.z, ux, uz, end);
+      // The line is at its lowest where it comes out behind.
+      if (out > 0 && w.o.y + w.o.arch.h * w.o.sy > EYES * (1 - out / d) + 0.1) return false;
     }
   }
   return true;
+}
+
+/** Metres along a line until it comes out of something that is in the way, `end` at most. Zero when it goes past. */
+function leaves(w: Wall, x: number, z: number, ux: number, uz: number, end: number): number {
+  const dx = w.x - x;
+  const dz = w.z - z;
+  if (TREES.has(w.o.arch.key)) {
+    const along = dx * ux + dz * uz;
+    return along > 0 && along < end && Math.abs(dx * uz - dz * ux) < CROWN ? along : 0;
+  }
+  // Nobody hides behind a post.
+  if (w.hw < POST && w.hd < POST) return 0;
+  let from = 0;
+  let to = end;
+  for (const [ax, az, half] of [[w.fx, w.fz, w.hd], [w.fz, -w.fx, w.hw]] as const) {
+    const go = ux * ax + uz * az;
+    const mid = dx * ax + dz * az;
+    if (Math.abs(go) < 1e-6) {
+      if (Math.abs(mid) > half) return 0;
+      continue;
+    }
+    const a = (mid - half) / go;
+    const b = (mid + half) / go;
+    from = Math.max(from, Math.min(a, b));
+    to = Math.min(to, Math.max(a, b));
+  }
+  return from < to ? to : 0;
 }

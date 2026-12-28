@@ -225,9 +225,48 @@ describe('who would report a bite', () => {
     const seen = bite(game, 'bench');
     expect(seen.unseen).toBe(false);
     expect(alone.gain).toBeCloseTo(seen.gain * UNSEEN);
-    // The only one who has seen it falls in: nobody is left to tell.
+    // The only one who has seen it goes down: nobody is left to tell.
+    let told = true;
+    game.hooks = { ...NO_HOOKS, swallowed: (_o, _p, _m, _r, _n, un) => (told = !un) };
+    (game as unknown as { swallow(o: Obj): void }).swallow(obj);
+    expect(told).toBe(false);
+    // Not either while still falling.
     obj.y = -1;
     expect(watchers(game)).toEqual([]);
     expect(bite(game, 'bench').unseen).toBe(true);
+  });
+
+  test('not past a hedge that is high enough, but under a parasol and past a post', () => {
+    for (const [key, sees, tall] of [['hedge', false, 1.6], ['parasol', true, 1], ['lamp', true, 1]] as const) {
+      const game = meadow();
+      walker(game, game.hole.x + 9, game.hole.z);
+      // Across the way, and thin.
+      const o = game.world.spawn(ARCH[key], game.hole.x + 7.9, game.hole.z, 0, 1, tall, 1, 0, State.Still);
+      if (key === 'hedge') Object.assign(o, { qy: Math.SQRT1_2, qw: Math.SQRT1_2 });
+      game.world.solids.add(o);
+      expect(glance(game), key).toBe(sees);
+    }
+  });
+
+  test('a driver, but not a car that everybody has got out of', () => {
+    const game = meadow();
+    const car = game.traffic.cars.find((c) => !c.active)!;
+    car.active = true;
+    car.obj = game.world.spawn(ARCH.car, game.hole.x + 7, game.hole.z, 0, 1, 1, 1, 0, State.Driven);
+    car.obj.riders = 1;
+    expect(glance(game)).toBe(true);
+    expect(watchers(game).map((w) => w.who)).toEqual(['driver']);
+    car.obj.riders = 0;
+    expect(glance(game)).toBe(false);
+  });
+
+  test('a helicopter while it looks for the hole, and not on its way home', () => {
+    const game = meadow();
+    const { heli, air } = game.crews;
+    heli.active = true;
+    expect(watchers(game).map((w) => [w.who, w.aims])).toEqual([['helicopter', false]]);
+    expect(bite(game, 'bench').unseen).toBe(false);
+    air.away = true;
+    expect(watchers(game)).toEqual([]);
   });
 });

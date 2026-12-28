@@ -77,9 +77,10 @@ Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Depar
 A bite adds only half (`UNSEEN` in `src/sim/watch.ts`) when nobody would report it. Somebody does who has the hole in sight in two looks around in a row, a quarter of a second apart (`GLANCE`): people on foot, on benches and at stalls, drivers, and whoever of the Department watches or takes aim. The bite itself does not count, so whoever eats the only witness has none.
 
 - People see the hole from 7 m away plus 2 m for each metre of its radius, and never from more than 45 m (`SIGHT`). In the middle of the night half of that is left, and 80% beside a street lamp (`DARK`, `LAMPLIT`).
-- Houses, walls, parked cars and trees are in the way, when they are higher than the line from the eyes down to the rim.
-- Buildings, trains and everything of size 3 or more are heard going down and always count in full (`LOUD`).
-- The eye on the folder shows the same list, so it is closed exactly when a bite counts half. It only waits a moment, so that it does not blink.
+- Houses, walls, parked cars and trees are in the way, when they are higher than the line from the eyes down to the rim. Posts, parasols and stalls hide nobody.
+- A car that everybody has got out of sees nothing, and a helicopter on its way home does not look any more.
+- Buildings, trains and everything of size 3 or more are heard going down and always count in full, also while the eye is closed (`LOUD`).
+- The eye on the folder shows the same list, only 0.3 to 0.9 seconds later, so that it does not blink.
 
 ### On the cable
 
