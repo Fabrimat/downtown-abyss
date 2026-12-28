@@ -230,21 +230,21 @@ class Visit {
     this.game.prepare();
   }
 
-  step(): void {
+  step(dt = DT): void {
     const { game } = this;
     game.mass = massFor(this.r);
     game.hunger = 90;
     game.attention = Math.min(game.attention, 1);
     [game.hole.x, game.hole.z] = siteOf(this.q, this.a, this.b);
     game.hole.vx = game.hole.vz = 0;
-    game.update(DT, 0, 0);
+    game.update(dt, 0, 0);
     if (game.choice) game.choose(game.choice[0]!);
-    this.t += DT;
+    this.t += dt;
   }
 
-  wait(seconds: number, each: () => void = () => undefined): void {
+  wait(seconds: number, each: () => void = () => undefined, dt = DT): void {
     for (const end = this.t + seconds; this.t < end; ) {
-      this.step();
+      this.step(dt);
       each();
     }
   }
@@ -253,9 +253,13 @@ class Visit {
     return this.game.zoo.out.filter((w) => !w.keeper).map((w) => w.obj);
   }
 
-  take(key: ArchKey, s: Pick<Spot, 'a' | 'b'>): void {
+  find(key: ArchKey, s: Pick<Spot, 'a' | 'b'>): Obj | null | undefined {
     const [x, z] = siteOf(this.q, s.a, s.b);
-    const o = this.game.world.chunkAt(x, z)?.objs.find((o) => o?.arch.key === key && Math.hypot(o.x - x, o.z - z) < 0.1);
+    return this.game.world.chunkAt(x, z)?.objs.find((o) => o?.arch.key === key && Math.hypot(o.x - x, o.z - z) < 0.1);
+  }
+
+  take(key: ArchKey, s: Pick<Spot, 'a' | 'b'>): void {
+    const o = this.find(key, s);
     expect(o, `${key} at ${s.a},${s.b}`).toBeTruthy();
     this.game.world.destroy(o!);
   }
@@ -353,31 +357,57 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
     console.info(`${near.length} visitors and keepers, ${walked} of all went through the gate`);
   });
 
-  // On their way along the wall, in front of a corner, at a fence, and in the gate.
-  test.each([[AROUND - 1, 40], [AROUND, INSIDE + 1], [-AROUND + 1, 50], [ASIDE - 1, 60], [-2, FRONT], [2.5, FRONT + 1]])('a hole in their way at %f,%f pushes nobody into a wall', (a, b) => {
-    const v = new Visit(f, 1.2, a, b);
+  // On their way along the wall, in front of a corner, at a fence, and in the gate. Holes of all sizes, and long steps as on a slow phone.
+  test.each([
+    [AROUND - 1, 40, 1.2, DT], [AROUND, INSIDE + 1, 1.2, 0.05], [-AROUND + 1, 50, 3, DT], [ASIDE - 1, 60, 1.2, 0.05], [-2, FRONT, 1.2, DT], [2.5, FRONT + 1, 1.2, 0.05], [0, FRONT + 6, 4, DT], [-ASIDE, 46, 5, 0.05],
+  ])('a hole at %f,%f of %f m pushes nobody through anything, in steps of %f s, and when it leaves nobody stays behind', (a, b, r, dt) => {
+    const v = new Visit(f, r, a, b);
     v.wait(1);
     for (const p of PENS) {
       // The closest one that the hole has not had by itself.
-      const fence = fenceOf(p).filter((s) => Math.hypot(s.a - a, s.b - b) > 4);
+      const fence = fenceOf(p).filter((s) => v.find('zoofence', s) && Math.hypot(s.a - a, s.b - b) > r + 2);
+      if (fence.length === 0) continue;
       v.take('zoofence', fence.reduce((s, t) => (Math.hypot(t.a - a, t.b - b) < Math.hypot(s.a - a, s.b - b) ? t : s)));
     }
-    let came = 0;
-    let out = 0;
-    v.wait(40, () => {
-      for (const w of v.game.zoo.out) {
-        const [u, t] = localOf(v.q, w.obj.x, w.obj.z);
-        if (Math.hypot(u - a, t - b) < 5) came++;
-        if (t < FRONT - 2) out++;
-        const at = `${w.obj.arch.key} at ${u.toFixed(2)},${t.toFixed(2)}`;
-        if (t > FRONT && t < REAR) expect(Math.abs(Math.abs(u) - EDGE), at).toBeGreaterThan(0.2);
-        if (Math.abs(u) < EDGE) expect(Math.abs(t - REAR), at).toBeGreaterThan(0.2);
-        if (Math.abs(u) < EDGE && Math.abs(t - FRONT) < 0.2) expect(Math.abs(u), at).toBeLessThan(4.2);
+    v.wait(0.5);
+    // Everything that stands, as a line: the walls, the fences, and the glass house and the towers of the gate from side to side and from front to back.
+    const lines = [
+      ...WALL.map((s) => ({ ...s, key: s.key as ArchKey, half: 2 * s.long })),
+      ...PENS.flatMap(fenceOf).map((s) => ({ ...s, key: 'zoofence' as ArchKey, half: 2 })),
+      ...([[6.4, 0, 1], [7.8, 1, 0]] as const).map(([half, fa, fb]) => ({ key: 'birdhouse' as ArchKey, a: HOUSE[0], b: HOUSE[1], fa, fb, half })),
+    ];
+    const towers = [-5.3, 5.3];
+    const last = new Map<Obj, [a: number, b: number]>();
+    let close = 0;
+    const look = (): void => {
+      for (const { obj } of v.game.zoo.out) {
+        const [u, t] = localOf(v.q, obj.x, obj.z);
+        const [u0, t0] = last.get(obj) ?? [u, t];
+        last.set(obj, [u, t]);
+        if (Math.hypot(u - v.a, t - v.b) < r + 4) close++;
+        const at = `${obj.arch.key} from ${u0.toFixed(2)},${t0.toFixed(2)} to ${u.toFixed(2)},${t.toFixed(2)}`;
+        for (const l of lines) {
+          if (Math.abs(u - l.a) > 9 || Math.abs(t - l.b) > 9) continue;
+          const out = (u - l.a) * l.fa + (t - l.b) * l.fb;
+          const was = (u0 - l.a) * l.fa + (t0 - l.b) * l.fb;
+          const along = Math.abs((u - l.a) * l.fb - (t - l.b) * l.fa);
+          if (along > l.half || out * was > 0 || !v.find(l.key, l)) continue;
+          expect.fail(`${at} through ${l.key} at ${l.a},${l.b}`);
+        }
+        for (const c of towers) if (v.find('zoogate', { a: 0, b: FRONT })) expect(Math.abs(u - c) < 1.1 && Math.abs(t - FRONT) < 0.8, `${at} in a tower`).toBe(false);
+        // Nobody is somewhere else all of a sudden.
+        expect(Math.hypot(u - u0, t - t0), at).toBeLessThan(1.2);
       }
-    });
-    console.info(`hole at ${a},${b}: ${(came * DT).toFixed(0)} s close to it, ${(out * DT).toFixed(0)} s outside`);
-    expect(came).toBeGreaterThan(0);
-    expect(out).toBeGreaterThan(0);
+    };
+    v.wait(15, look, dt);
+    // Now it goes away, out of the picture of those who are still here.
+    [v.a, v.b] = [0, -14];
+    v.wait(45, look, dt);
+    const here = v.game.zoo.out.filter((w) => !w.keeper).map((w) => localOf(v.q, w.obj.x, w.obj.z));
+    const gone = here.filter(([u, t]) => Math.abs(u) > EDGE || t < FRONT || t > REAR).length;
+    console.info(`hole at ${a},${b}: ${(close * dt).toFixed(0)} s close to it, ${gone} of ${here.length} are outside`);
+    expect(close).toBeGreaterThan(0);
+    expect(here.filter(([u, t]) => Math.abs(u) < EDGE && t > FRONT && t < REAR).map((h) => h.map((n) => n.toFixed(1)).join()), 'still inside').toEqual([]);
   });
 
   test('whoever waits at the road sees them come', () => {

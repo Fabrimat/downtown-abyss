@@ -233,7 +233,7 @@ export class Solids {
   }
 
   /** The way out for something that is inside a wall. Zero metres when it is not. Good until the next question. */
-  out(box: Box, w: Wall): Readonly<Exit> {
+  out(box: Box, w: Box): Readonly<Exit> {
     const { exit } = this;
     exit.x = exit.z = exit.d = 0;
     if (depth(box, w) <= 0) return exit;

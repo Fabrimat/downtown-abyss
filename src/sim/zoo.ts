@@ -9,15 +9,15 @@
 import { clamp, damp, turnTo } from '../core/math';
 import { Rng, hash } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
+import type { Box } from './boxes';
 import { JOB } from './folk';
 import type { People } from './people';
 import { ROADS, type Line } from './plan/net';
 import { localOf, siteOf, type Site } from './plan/site';
 import { ride } from './plan/streets';
-import { ACROSS, AVENUE, DEEP, FRONT, HOUSE, PENS, WALL, fenceOf, wayOut, type Beast, type Pen, type Spot } from './plan/zoo';
+import { ACROSS, AVENUE, DEEP, EDGE, FRONT, HOUSE, PENS, REAR, WALL, fenceOf, wayOut, type Beast, type Pen, type Spot } from './plan/zoo';
 import type { Guest, Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
-import type { Wall } from './solids';
 
 /** `out`: an enclosure is open, and somebody comes out. `empty`: it is open, but the hole has had them all before. `birds`: so is the glass house. `all`: nobody is left behind any fence. */
 export type ZooEvent = 'out' | 'empty' | 'birds' | 'all';
@@ -41,7 +41,7 @@ const FEARED: ReadonlySet<ArchKey> = new Set<ArchKey>(['lion', 'elephant']);
 /** Seconds that they are in a hurry. After that they walk, at this share of their speed. */
 const HURRY = 28;
 const STROLL = 0.42;
-/** After so many seconds in front of a car that waits for them, they turn round. */
+/** Whoever has got nowhere for so many seconds tries it another way: in front of a car that waits for them, or behind a fence. */
 const PATIENCE = 2;
 /** Seconds between two of them at the gap in the fence. */
 const FILE = 0.55;
@@ -53,10 +53,12 @@ const KEEPER = 4.7;
 const RESPECT = 3;
 const LOST = 60;
 const KEEPERS = 2;
-/** What stands in the way of everybody who is out, how broad they are, and where the towers of the gate begin and end. */
+/** What stands in the way of everybody who is out. */
 const FIRM: ReadonlySet<ArchKey> = new Set<ArchKey>([...WALL.map((w) => w.key), 'zoofence', 'birdhouse']);
-const BODY = 0.45;
-const TOWERS = [4.2, 6.4, 0.85] as const;
+/** Nobody moves further than this at once, or they would be on the other side of a fence before it can hold them. */
+const STRIDE = 0.25;
+/** The middle of each tower of the gate. */
+const TOWERS = [-5.3, 5.3] as const;
 /** How often the pieces are counted, and so close to the zoo. */
 const LOOK = 0.25;
 const NEAR = 420;
@@ -112,7 +114,9 @@ export class Zoo {
   private readonly open = new Set<number>();
   private readonly seen = new Set<number>();
   private readonly fences: readonly Spot[][] = PENS.map(fenceOf);
-  private readonly body = { x: 0, z: 0, fx: 0, fz: 1, hw: BODY, hd: BODY };
+  /** The towers of the gate. People walk through a gate, so the city does not know them as something in the way. */
+  private towers: Box[] = [];
+  private readonly body = { x: 0, z: 0, fx: 0, fz: 1, hw: 0, hd: 0 };
 
   constructor(
     private readonly world: World,
@@ -239,11 +243,17 @@ export class Zoo {
       if (gap) this.free(q, pen, gap);
       if (whole) this.seen.add(k);
     }
+    this.towers = this.piece(q, 'zoogate', { a: 0, b: FRONT }) ? TOWERS.map((a) => this.tower(q, a)) : [];
     const house = this.piece(q, 'birdhouse', { a: HOUSE[0], b: HOUSE[1] });
     const n = PENS.length;
     if (house) this.seen.add(n);
     else if (house === null && this.seen.delete(n)) this.flock(q);
     if (news && this.open.size === n) this.hooks.zoo('all', ...siteOf(q, 0, ACROSS), PENS[0]!.beast);
+  }
+
+  private tower(q: Site, a: number): Box {
+    const [x, z] = siteOf(q, a, FRONT);
+    return { x, z, fx: -q.dz, fz: q.dx, hw: 1.1, hd: 0.8 };
   }
 
   /** Everybody who is still in this enclosure sets out for the gap, one after the other. False when there is nobody. */
@@ -386,6 +396,7 @@ export class Zoo {
     // The hole may be right where they want to go. Then the place after that one will do, as soon as they can see it.
     const next = w.way[1];
     if (w.way.length > 0 && (d < 1.1 || (next && d < h.r + 5 && Math.hypot(tx - h.x, tz - h.z) < h.r + 1.5 && this.sees(o, next)))) w.way.shift();
+    if (w.still > PATIENCE && (w.way.length > 0 || w.keeper)) this.detour(w);
     const k = d > 0.05 ? pace / d : 0;
     let [vx, vz] = [dx * k, dz * k];
     // Around the hole, and not through each other or through a car.
@@ -419,10 +430,15 @@ export class Zoo {
     w.vx += (vx - w.vx) * soft;
     w.vz += (vz - w.vz) * soft;
     const v = Math.hypot(w.vx, w.vz);
-    w.still = v < 0.4 ? w.still + dt : 0;
-    o.x += w.vx * dt;
-    o.z += w.vz * dt;
-    this.stay(o);
+    const [x0, z0] = [o.x, o.z];
+    const steps = Math.ceil((v * dt) / STRIDE);
+    for (let n = 0; n < steps; n++) {
+      o.x += (w.vx * dt) / steps;
+      o.z += (w.vz * dt) / steps;
+      this.stay(o, w.yaw);
+    }
+    // What counts is how far they got, not how hard they tried.
+    w.still = pace > 0 && Math.hypot(o.x - x0, o.z - z0) < 0.4 * dt ? w.still + dt : 0;
     if (v > 0.4) w.yaw += turnTo(w.yaw, Math.atan2(w.vx, w.vz)) * damp(6, dt);
     o.setYaw(w.yaw);
     if (!w.keeper) {
@@ -433,44 +449,87 @@ export class Zoo {
     this.world.stage.moved(o);
   }
 
-  /** Whether something of the zoo that still stands is in the way at this place. */
-  private firm(w: Wall): boolean {
-    return w.o.state === State.Still && FIRM.has(w.o.arch.key);
+  /** The ground that somebody covers. */
+  private shape(o: Obj, yaw: number): typeof this.body {
+    const { body } = this;
+    [body.x, body.z] = [o.x, o.z];
+    [body.fx, body.fz] = [Math.sin(yaw), Math.cos(yaw)];
+    [body.hw, body.hd] = [(o.arch.w / 2) * o.sx, (o.arch.d / 2) * o.sz];
+    return body;
+  }
+
+  /** What of the zoo still stands near a place. */
+  private *firm(x: number, z: number): Generator<Box> {
+    for (const w of this.world.solids.at(x, z)) if (w.o.state === State.Still && FIRM.has(w.o.arch.key)) yield w;
+    yield* this.towers;
   }
 
   /** Nobody gets through a wall, a fence or a tower of the gate, whatever pushes them. */
-  private stay(o: Obj): void {
-    const { body, q } = this;
-    const { solids } = this.world;
-    [body.x, body.z] = [o.x, o.z];
+  private stay(o: Obj, yaw: number): void {
+    const body = this.shape(o, yaw);
     // Twice, because of the corners.
     for (let n = 0; n < 2; n++) {
-      for (const w of solids.at(body.x, body.z)) {
-        if (!this.firm(w)) continue;
-        const out = solids.out(body, w);
+      for (const w of this.firm(body.x, body.z)) {
+        const out = this.world.solids.out(body, w);
         body.x += out.x * out.d;
         body.z += out.z * out.d;
       }
     }
     [o.x, o.z] = [body.x, body.z];
-    if (!q) return;
-    const [a, b] = localOf(q, o.x, o.z);
-    const [from, to, deep] = TOWERS;
-    // People walk through a gate, so its towers are not among what stands in the way.
-    if (Math.abs(b - FRONT) > deep || Math.abs(a) < from - BODY || Math.abs(a) > to || !this.piece(q, 'zoogate', { a: 0, b: FRONT })) return;
-    [o.x, o.z] = siteOf(q, Math.sign(a) * (from - BODY), b);
   }
 
   /** Whether the straight way to a place is free. */
   private sees(o: Obj, [x, z]: readonly [number, number]): boolean {
-    const { body } = this;
-    const { solids } = this.world;
+    const body = this.shape(o, Math.atan2(x - o.x, z - o.z));
     const n = Math.ceil(Math.hypot(x - o.x, z - o.z) / 0.4);
     for (let k = 1; k <= n; k++) {
       [body.x, body.z] = [o.x + ((x - o.x) * k) / n, o.z + ((z - o.z) * k) / n];
-      for (const w of solids.at(body.x, body.z)) if (this.firm(w) && solids.out(body, w).d > 0) return false;
+      for (const w of this.firm(body.x, body.z)) if (this.world.solids.out(body, w).d > 0) return false;
     }
     return true;
+  }
+
+  /** Somebody is stuck, where the hole has pushed them. They go on from the furthest place on their way that they can see, or a few steps aside. */
+  private detour(w: Runner): void {
+    const { obj: o, way } = w;
+    const { rng } = this;
+    w.still = 0;
+    for (let k = way.length - 1; k >= 0; k--) {
+      if (!this.sees(o, way[k]!)) continue;
+      // The next one can be seen, and still they do not get there.
+      if (k === 0) break;
+      way.splice(0, k);
+      return;
+    }
+    // Nothing of it, for somebody has pushed them into another enclosure or onto another path. From there it is another way.
+    const fresh = w.keeper ? [] : this.again(o);
+    if (fresh.length > 0 && this.sees(o, fresh[0]!)) {
+      way.splice(0, way.length, ...fresh);
+      return;
+    }
+    for (let n = 0; n < 12; n++) {
+      const [a, d] = [rng.range(0, 6.2832), rng.range(3, 9)];
+      const to: [number, number] = [o.x + Math.sin(a) * d, o.z + Math.cos(a) * d];
+      if (!this.sees(o, to)) continue;
+      way.unshift(to);
+      return;
+    }
+  }
+
+  /** The way to the road from wherever somebody is in the zoo: through a gap in the fence around them, if there is a fence. */
+  private again(o: Obj): [number, number][] {
+    const { q } = this;
+    if (!q) return [];
+    const [a, b] = localOf(q, o.x, o.z);
+    if (Math.abs(a) > EDGE || b < FRONT || b > REAR) return [];
+    const holes = WALL.filter((w) => this.piece(q, w.key, w) === null);
+    const k = PENS.findIndex((p) => a > p.a0 && a < p.a1 && b > p.b0 && b < p.b1);
+    if (k < 0) return wayOut({ a, b, fa: 0, fb: 0 }, holes).slice(1).map(([u, v]) => siteOf(q, u, v));
+    const gaps = this.fences[k]!.filter((s) => this.piece(q, 'zoofence', s) === null);
+    if (gaps.length === 0) return [];
+    const gap = gaps.reduce((s, t) => (Math.hypot(t.a - a, t.b - b) < Math.hypot(s.a - a, s.b - b) ? t : s));
+    const inner: [number, number] = [gap.a - gap.fa * 2, gap.b - gap.fb * 2];
+    return [inner, ...wayOut(gap, holes)].map(([u, v]) => siteOf(q, u, v));
   }
 
   private apart(o: Obj, p: Obj, r: number, push: (x: number, z: number) => void): void {
