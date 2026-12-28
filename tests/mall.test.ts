@@ -303,6 +303,31 @@ describe.each(first.map((f) => [name(f), f] as const))('the shopping centre of %
   });
 });
 
+test('cars come to shop, and drive away when the alarm rings', { timeout: 400_000 }, () => {
+  let came = 0;
+  let left = 0;
+  for (const f of first) {
+    // Far enough away for people to turn in, and close enough for the street to be there.
+    const v = new Visit(f, 0.85, true, 0, DEEP + 22);
+    const { visits } = v.game.traffic;
+    const inside = (): number => visits.list.filter((o) => o.inside && o.yard.block === f.q.id && o.car.active && o.car.visit === o).length;
+    for (let t = 0; t < 180 && inside() < 2; t++) v.wait(1);
+    const n = inside();
+    came += n;
+    v.take('glasspost', FIELDS[1] + POST, POSTS[0]);
+    // Whoever is just turning in finishes that first, and only one of them moves at a time.
+    v.wait(45);
+    for (let t = 0; t < 120 && inside() > 0; t++) {
+      v.wait(1);
+      expect(visits.list.filter((o) => o.phase === 'in' && o.yard.block === f.q.id).length, name(f)).toBe(0);
+    }
+    left += n - inside();
+  }
+  console.info(`${came} cars parked, ${left} of them left after the alarm`);
+  expect(came).toBeGreaterThan(0);
+  expect(left).toBe(came);
+});
+
 test('no two pieces of the building are in each other', () => {
   for (const f of first) {
     const { world } = new Visit(f).game;

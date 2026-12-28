@@ -839,6 +839,7 @@ export class Game {
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
+    this.traffic.visits.shut = this.shopping.shut;
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);

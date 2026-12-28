@@ -78,6 +78,11 @@ export class Shopping {
     return this.sale > 0 ? DOUBLE : 1;
   }
 
+  /** The block of the last one it has looked at, if the alarm has rung there: nobody goes shopping any more. */
+  get shut(): number {
+    return this.alarmed ? this.id : NaN;
+  }
+
   update(dt: number, h: Target): void {
     const q = this.world.mall;
     // The sale goes on wherever one takes it.

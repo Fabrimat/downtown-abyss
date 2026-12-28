@@ -215,7 +215,8 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 | What | Where | Now |
 | --- | --- | --- |
-| Which regions have one | `SHARE` in `plan/mall.ts` | 0.8 of those that have room for it near houses, never two next to each other |
+| Which regions have one | `SHARE` in `plan/mall.ts` | 0.8 of those that have room for it near houses, at a road wide enough to turn in, never two next to each other |
+| The car park | `SPACES`, `ISLANDS` in `plan/mallyard.ts` | 64 spaces, the most a yard can have. When the alarm rings everybody drives away, and nobody else turns in |
 | From the alarm to the water, and how long it runs | `PIPES`, `SPRAY` in `sim/mall.ts` | 3 s, 24 s |
 | What slides, and how often | `SLIP`, `RANGE` in `sim/mall.ts`, `SLIDING` in `game.ts` | one thing every 0.35 s, up to 26 m from the edge of the hole |
 | The sale | `SALE`, `DOUBLE` in `sim/mall.ts` | 30 s in which everything counts double. Only points, not growth |
