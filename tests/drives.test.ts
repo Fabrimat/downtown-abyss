@@ -158,7 +158,14 @@ test('supermarkets and retail parks have their board beside the way in, clear of
 });
 
 test('a way in is still there after its road was forgotten and laid out again', () => {
-  for (const y of all) for (const d of y.drives) expect(y.cutter.drives({ ...d.line }), name(y)).toContain(d);
+  for (const y of all) {
+    for (const d of y.drives) {
+      const line = { ...d.line };
+      const again = y.cutter.drives(line).find((q) => q.block === d.block && q.s === d.s);
+      expect(again, name(y)).toEqual({ ...d, line });
+      expect(again!.line).toBe(line);
+    }
+  }
 });
 
 test('the question for a free place', () => {
