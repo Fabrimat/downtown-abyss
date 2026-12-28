@@ -389,7 +389,7 @@ export const it: Words = {
   records: {
     row: '{time}, {size}',
     row_city: '{time}, {size}, {city}',
-    row_old: '{time}, {size}, {city} (vecchia mappa)',
+    row_old: '{time}, {size}, {city} (altra mappa)',
     none: 'Nessuna buca agli atti. Finisci una partita e la troverai qui.',
     since: 'Conteggio per modalità da quando esistono le modalità. Tutto ciò che viene prima è solo nel totale di tutte.',
     sums: 'Ingoiato nel corso degli anni',
