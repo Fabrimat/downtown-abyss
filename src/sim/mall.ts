@@ -171,8 +171,10 @@ export class Shopping {
     const left = shops.filter((o) => o !== null).length;
     if (!this.alarmed && (left < SHOPS.length || this.glass.includes(false) || shell.includes(null))) this.alarm(q, news);
     if (this.phase !== 'open' || SHOPS.length - left < ENOUGH) return;
-    if (!shell.some((o) => o !== null) && !roof.some((o) => o !== null)) this.phase = 'done';
-    else this.warn(q);
+    if (shell.some((o) => o !== null) || roof.some((o) => o !== null)) return this.warn(q);
+    // Nothing is left that could fall. Whoever took the last of it piece by piece has done it all the same.
+    this.phase = 'done';
+    if (news) this.hooks.mall('down', ...siteOf(q, 0, HALL));
   }
 
   private shatter(q: Mall, k: number, o: Obj, news: boolean): void {

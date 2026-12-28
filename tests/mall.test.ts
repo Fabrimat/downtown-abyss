@@ -275,7 +275,8 @@ describe.each(first.map((f) => [name(f), f] as const))('the shopping centre of %
     for (const a of [FIELDS[0], FIELDS[5]]) expect(v.find('glassroof', a, HALL, EAVES)).toBeDefined();
     v.a = 24;
     v.wait(WARNING + 6);
-    for (const e of ['alarm', 'wet', 'sale', 'creak', 'down'] as const) expect(v.heard(e), e).toBeLessThan(2);
+    for (const e of ['wet', 'sale', 'creak'] as const) expect(v.heard(e), e).toBeLessThan(2);
+    for (const e of ['alarm', 'down'] as const) expect(v.heard(e), e).toBe(1);
     expect(v.heard('glass')).toBeLessThanOrEqual(FIELDS.length);
     for (const a of FIELDS) expect(v.find('glassroof', a, HALL, EAVES)).toBeUndefined();
     expect(v.game.shopping.phase).toBe('done');
@@ -297,10 +298,58 @@ describe.each(first.map((f) => [name(f), f] as const))('the shopping centre of %
     };
     const before = within();
     expect(before).toBeGreaterThan(8);
-    v.game.shopping.collapse();
+    v.take('glasspost', FIELDS[1] + POST, POSTS[0]);
     v.wait(1);
+    expect(v.heard('alarm')).toBe(1);
+    expect(v.heard('creak')).toBe(0);
+    v.wait(8);
     expect(within()).toBeLessThan(before * 0.3);
   });
+
+  test('what one eats during the sale counts double', () => {
+    const score = (sale: boolean): number => {
+      const v = new Visit(f, 1.2);
+      if (!sale) Object.defineProperty(v.game.shopping, 'factor', { get: () => 1 });
+      v.wait(0.5);
+      v.take('saleboard', ...BOARD);
+      v.wait(0.5);
+      const before = v.game.score;
+      // At one of the tables.
+      [v.a, v.b] = [-14.4, HALL + 0.6];
+      v.wait(3);
+      return v.game.score - before;
+    };
+    const [twice, once] = [score(true), score(false)];
+    expect(once).toBeGreaterThan(0);
+    expect(twice, `${twice} in the sale, ${once} without`).toBeGreaterThan(once * 1.4);
+  });
+
+  test('whoever takes the hall first and the shops last is told as well', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    for (const [key, a, b] of SHELL) v.take(key, a, b);
+    for (const a of FIELDS) v.take('glasspost', a + POST, POSTS[0]);
+    v.wait(1);
+    expect(v.heard('glass')).toBe(FIELDS.length);
+    for (let k = 0; k < ENOUGH; k++) v.take(...shop(k));
+    v.wait(2);
+    expect(v.heard('down')).toBe(1);
+    const w = v.again();
+    w.wait(3);
+    expect(w.said).toEqual([]);
+  });
+});
+
+test('back at the first of two whose streets are both there', () => {
+  const [f] = first;
+  const v = new Visit(f!, 0.5, false, 0, HALL);
+  v.wait(0.5);
+  const { world } = v.game;
+  // As if another one had come into the picture since.
+  world.mall = { ...f!.q, id: -7, x: f!.q.x + 900 };
+  v.a = 30;
+  v.wait(2);
+  expect(world.mall.id).toBe(f!.q.id);
 });
 
 test('cars come to shop, and drive away when the alarm rings', { timeout: 400_000 }, () => {
@@ -314,6 +363,8 @@ test('cars come to shop, and drive away when the alarm rings', { timeout: 400_00
     for (let t = 0; t < 180 && inside() < 2; t++) v.wait(1);
     const n = inside();
     came += n;
+    // Nobody would leave by themselves for a long time.
+    for (const o of visits.list) if (o.phase === 'stay') o.timer = 1e4;
     v.take('glasspost', FIELDS[1] + POST, POSTS[0]);
     // Whoever is just turning in finishes that first, and only one of them moves at a time.
     v.wait(45);
