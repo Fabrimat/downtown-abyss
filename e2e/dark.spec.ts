@@ -78,7 +78,7 @@ test('is there from the first picture, follows the device, and a choice changes 
   expect(await look(page)).toEqual(LIGHT);
 });
 
-for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['pc', 1600, 900, 'usual'], ['stark', 390, 844, 'more']] as const) {
+for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['pc', 1280, 720, 'usual'], ['stark', 390, 844, 'more']] as const) {
   test(`every page can be read, ${name}`, async ({ page }) => {
     test.setTimeout(700_000);
     await page.setViewportSize({ width, height });
