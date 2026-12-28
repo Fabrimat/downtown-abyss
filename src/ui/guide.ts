@@ -37,6 +37,9 @@ export class GuideSlip {
   readonly ring = el('div', 'guide-ring', el('i'));
   note: GuideNote | null = null;
   private looked = 0;
+  /** Stays there from step to step: a new one under the finger would miss the end of the tap. */
+  private readonly stop = el('button', 'guide-skip');
+  private skip: () => void = () => undefined;
 
   constructor(
     /** The part of the screen behind a name, or null if there is none right now. */
@@ -45,6 +48,8 @@ export class GuideSlip {
   ) {
     this.el.hidden = this.ring.hidden = true;
     this.ring.setAttribute('aria-hidden', 'true');
+    this.stop.type = 'button';
+    onPress(this.stop, () => this.skip());
   }
 
   /** Shows a step. False if it is there already. */
@@ -60,10 +65,15 @@ export class GuideSlip {
     }
     const sign = typeof note.how === 'object' ? el('kbd', 'guide-key', note.how.key) : icon({ drag: ICON.drag, tap: ICON.tap, mouse: ICON.mouse, look: ICON.look }[note.how]);
     sign.setAttribute('aria-hidden', 'true');
-    const stop = el('button', 'guide-skip', t('hud.skip'));
-    stop.type = 'button';
-    onPress(stop, skip);
-    this.el.replaceChildren(sign, el('div', '', el('strong', '', note.text), note.note ? el('span', '', note.note) : null), stop);
+    const said = el('div', '', el('strong', '', note.text), note.note ? el('span', '', note.note) : null);
+    const { stop } = this;
+    this.skip = skip;
+    stop.textContent = t('hud.skip');
+    if (stop.parentElement !== this.el) this.el.replaceChildren(sign, said, stop);
+    else {
+      this.el.children[0]!.replaceWith(sign);
+      this.el.children[1]!.replaceWith(said);
+    }
     this.live.textContent = note.note ? t('hud.said', { title: note.text, note: note.note }) : note.text;
     return true;
   }
