@@ -11,7 +11,7 @@ import { GROWTH_BASE, GROWTH_POWER, START_RADIUS, massForLevel, speedFor } from 
 import { State, World, type Obj } from '../src/sim/world';
 import { effectText } from '../src/ui/texts';
 import type { ModeId } from '../src/sim/modes';
-import { mountain, waters } from './places';
+import { clear as deserted, mountain, waters } from './places';
 
 const DT = 1 / 30;
 const massFor = (r: number): number => GROWTH_BASE * (Math.pow(r / START_RADIUS, 1 / GROWTH_POWER) - 1);
@@ -323,8 +323,13 @@ describe('what they do', () => {
     const ahead = put(game, 'crate', far);
     const behind = put(game, 'crate', -far);
     game.gulp();
-    run(2.5);
-    expect(ahead.state).toBe(State.Gone);
+    // No car may push the crate away meanwhile. What is gone may be used again for somebody else at once.
+    let gone = false;
+    run(2.5, 0, 0, () => {
+      gone ||= ahead.state === State.Gone;
+      deserted(game);
+    });
+    expect(gone).toBe(true);
     expect(behind.state).toBe(State.Still);
   });
 

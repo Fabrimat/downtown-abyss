@@ -347,8 +347,8 @@ describe('what people do', () => {
         game.people.prefill(env);
         for (const w of game.people.list) {
           if (!w.active || w.obj.act !== Act.Chat) continue;
-          // Two pairs may have come into being at the same place.
-          const near = game.people.list.filter((q) => q.active && q.obj.act === Act.Talk && Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z) < 0.9);
+          // Whoever comes into being makes room for others, so the two may begin a few steps apart. Two pairs may be at the same place.
+          const near = game.people.list.filter((q) => q.active && q.obj.act === Act.Talk && Math.hypot(q.obj.x - w.obj.x, q.obj.z - w.obj.z) < 3);
           const other = near.find((q) => q.speed === w.speed)!;
           expect(other).toBeDefined();
           for (const q of [w, other]) company.set(q.obj.aid, (company.get(q.obj.aid) ?? 0) + 1);
