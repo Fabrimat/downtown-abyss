@@ -375,7 +375,7 @@ export const it: Words = {
     gridiron_won: 'Vince la buca',
     gridiron_won_note: 'Palle finite. Tutti a casa',
     gridiron_dark: 'Un riflettore in meno',
-    gridiron_dark_note: 'Ancora uno e la meta non la trova più nessuno',
+    gridiron_dark_note: 'Ancora uno e la end zone non la trova più nessuno',
     gridiron_off: 'Partita sospesa',
     gridiron_off_note: 'A verbale: perdita di terreno',
     basketball_ball: 'Canestro della buca',

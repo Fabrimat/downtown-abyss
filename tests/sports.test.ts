@@ -295,6 +295,19 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     expect(long).toBeLessThan(waits * 0.25);
   });
 
+  test.skipIf(!ground.gear.some((s) => s.vital))('what the match needs is there from the start, and without it nobody plays on', () => {
+    for (const s of ground.gear.filter((g) => g.vital)) {
+      const v = new Visit(f, 0.6, 43, 3);
+      v.wait(3);
+      expect(v.find(s.key, s), s.key).toBeDefined();
+      expect(v.game.match.phase).toBe('play');
+      v.take(s.key, s);
+      v.wait(0.5);
+      expect(v.news, s.key).toEqual(['off']);
+      expect(v.game.match.phase).toBe('order');
+    }
+  });
+
   test('whoever loses all that flies has lost', () => {
     const v = new Visit(f, 0.6, 43, 3);
     v.wait(0.5);
