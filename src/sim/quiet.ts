@@ -141,9 +141,9 @@ export class Quiet {
     this.rest = REST * this.way.rest;
   }
 
-  /** Is this mast still where it was put? */
+  /** Is this mast still where it was put, and upright? One that was tipped over lies around like everything else. */
   stands(o: Obj): boolean {
-    return o.state === State.Still && o.arch === ARCH.zonepost;
+    return o.state === State.Still && o.arch === ARCH.zonepost && o.qx === 0 && o.qz === 0;
   }
 
   /** Looks at one crossing somewhere around the hole, and closes it if it will do. */

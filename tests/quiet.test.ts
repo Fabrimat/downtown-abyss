@@ -108,6 +108,22 @@ describe('closed for inspection', () => {
     expect(gain(true) / out).toBeCloseTo(HUSH, 3);
   });
 
+  test('a mast that lies on the ground has no tape and stays where it is', { timeout: 60_000 }, () => {
+    const z = new Zone(7);
+    expect(z.until(() => z.phase === 'shut', 60)).toBe(true);
+    const { quiet } = z.game;
+    const [a, b] = quiet.gates[0]!.masts;
+    a!.qx = Math.SQRT1_2;
+    a!.qw = Math.SQRT1_2;
+    expect(quiet.stands(a!)).toBe(false);
+    expect(quiet.stands(b!)).toBe(true);
+    z.attention = 2.5;
+    expect(z.until(() => z.phase === 'none', 2)).toBe(true);
+    expect(a!.state).toBe(State.Still);
+    expect(a!.sy).toBe(1);
+    expect(b!.state).toBe(State.Gone);
+  });
+
   test('ends when the file gets thinner', { timeout: 60_000 }, () => {
     const z = new Zone(11);
     expect(z.until(() => z.phase === 'shut', 60)).toBe(true);
