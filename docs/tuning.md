@@ -169,6 +169,19 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/dam.test.ts` looks at the places in many cities, `tests/breach.test.ts` brings the dam down in several ways and with holes of four sizes. `npx playwright test --project=shots dam.spec.ts` takes pictures of every step. In the developer tools there is the place "Dam" and the event "Dam gives way".
 
+## The amusement park
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE`, `EDGE` in `plan/funfair.ts` | 9 of 10 that have room for it at the edge of a town, never two next to each other |
+| Warning before the wheel comes loose | `WARNING`, `PATIENT` in `sim/funfair.ts` | 5 s, and 4 s more in a relaxed run |
+| How fast it rolls, and how quickly it gets there | `FASTEST`, `PUSH`, `DRAG` in `sim/funfair.ts` | 8.5 m/s |
+| How large a hole has to be to catch it | `loosewheel` in `archetypes.ts` | 6.8 m |
+| Hills of the coaster, and the posts that can be taken away | `HILLS`, `POSTS` in `plan/funfair.ts` | up to 10.5 m, 4 posts |
+| Points | `amused` in `game.ts` | more for each level of the hole |
+
+`tests/funfair.test.ts` looks at the parks of many cities and takes them apart in several orders. `npx playwright test --project=shots funfair.spec.ts` takes pictures. In the developer tools there is the place "Amusement park" and the event "Big wheel comes loose".
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.

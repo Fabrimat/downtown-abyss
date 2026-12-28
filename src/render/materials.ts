@@ -12,6 +12,7 @@ import { NODE, WATER, type Pool } from '../sim/terrain';
 import { MOST } from './curtain';
 import { TIER } from './drape';
 import { GAPS, GAP_CITY, GAP_GROUND, GAP_WATER, gapUniforms } from './openings';
+import { PARTS, RIDE_HEAD, rideUniforms } from './rides';
 import { FALL, LEAF_HEAD, NOISE, SHAPE_BODY, SHAPE_HEAD, SNOW_AT, TINT, climate, glsl } from './season';
 
 /** The numbers of the porthole the way a shader writes them. */
@@ -60,6 +61,7 @@ export const shared = {
   uCutaway: { value: 1 },
   ...gapUniforms,
   ...climate,
+  ...rideUniforms,
   /** 1 for open water with everything, 0 for the version that slow devices get. */
 };
 
@@ -164,9 +166,10 @@ const INSTANCE_LAND = /* glsl */ `
 attribute vec4 aLand;
 `;
 
-/** Pulls the foot of something that stands on a slope down to the lowest corner of its plot. */
+/** Moves the parts of rides, and pulls the foot of something that stands on a slope down to the lowest corner of its plot. Needs `RIDE_HEAD`. */
 const PLINTH = /* glsl */ `
 #include <begin_vertex>
+transformed = ridePlace(transformed);
 #ifdef USE_INSTANCING
   if (aLand.w > 0. && position.y < .01) transformed.y -= aLand.w / max(length(instanceMatrix[1].xyz), .001);
 #endif
@@ -195,8 +198,8 @@ float floated = 0.;
 export function cityShadowMaterial(): MeshDepthMaterial {
   const m = new MeshDepthMaterial();
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, climate, { uHole: shared.uHole, uPool: shared.uPool, uReach: shared.uReach, uLevels: shared.uLevels });
-    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${TIDE}\n${SNOW_AT}\n${SHAPE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
+    Object.assign(s.uniforms, climate, rideUniforms, { uHole: shared.uHole, uPool: shared.uPool, uReach: shared.uReach, uLevels: shared.uLevels });
+    s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec2 aFx;\nattribute vec4 aSee;\n${INSTANCE_LAND}\nuniform vec4 uHole;\n${FUNNEL}\n${TIDE}\n${SNOW_AT}\n${SHAPE_HEAD}\n${RIDE_HEAD}`).replace('#include <begin_vertex>', PLINTH + SHAPE_BODY + FLOAT);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}\n${LEAF_HEAD}`).replace('#include <map_fragment>', 'if (leafGone()) discard;');
   };
   m.customProgramCacheKey = () => 'city-shadow';
@@ -218,11 +221,12 @@ if (uAir.w > .01) {
 }
 `;
 
-function patch(m: Material, key: string, vertexHead: string, vertexBody: string, colour: string, fragmentHead: string, fragmentBody: string, emissive = '', begin = '#include <begin_vertex>'): void {
+function patch(m: Material, key: string, vertexHead: string, vertexBody: string, colour: string, fragmentHead: string, fragmentBody: string, emissive = '', begin = '#include <begin_vertex>', normal = '#include <beginnormal_vertex>'): void {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, shared);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${vertexHead}`)
+      .replace('#include <beginnormal_vertex>', normal)
       .replace('#include <begin_vertex>', begin)
       .replace('#include <color_vertex>', colour)
       .replace('#include <fog_vertex>', `#include <fog_vertex>\n${vertexBody}`);
@@ -287,6 +291,7 @@ ${FUNNEL}
 ${TIDE}
 ${SNOW_AT}
 ${SHAPE_HEAD}
+${RIDE_HEAD}
 ${TINT}
 uniform vec4 uPane[${MOST}];
 uniform int uPanes;
@@ -329,7 +334,7 @@ flat varying float vUpright;
   vec3 lp = transformed * scl;
   // Horizontal metres along the wall, height in metres, and whether this is a wall at all.
   vFacade = vec3(abs(normal.x) > .5 ? lp.z : lp.x, lp.y, abs(normal.y) < .3 ? 1. : 0.);
-  vGlow = aFx.y;
+  vGlow = mod(aFx.y, ${PARTS}.);
   // Snow lies on whatever faced the sky when the model was made, also while it tips over.
   int part = int(aFx.x + .5);
   vSnow = min(1., aSee.w * .01) * (part == 4 ? smoothstep(0., .35, normal.y) * .8 : smoothstep(.3, .62, normal.y));
@@ -461,6 +466,7 @@ if (leafGone()) discard;
 }`,
     'totalEmissiveRadiance += glowOut;',
     PLINTH + SHAPE_BODY + FLOAT,
+    '#include <beginnormal_vertex>\nobjectNormal = rideNormal(objectNormal);',
   );
   return m;
 }

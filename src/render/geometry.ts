@@ -10,12 +10,14 @@ import { CIVIC } from './models/civic';
 import { CYCLES } from './models/cycles';
 import { DAM } from './models/dam';
 import { FOOD } from './models/food';
+import { FUNFAIR } from './models/funfair';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
 import { SHORE } from './models/shore';
 import { TRAMS } from './models/trams';
 import { VILLAGES } from './models/villages';
+import { PARTS } from './rides';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
@@ -278,6 +280,27 @@ export class Geo {
     return this;
   }
 
+  /** Whatever `draw` adds moves on its own, see rides.ts. */
+  moving(part: number, draw: () => void): this {
+    const from = this.fx.length;
+    draw();
+    for (let i = from + 1; i < this.fx.length; i += 2) this.fx[i]! += part * PARTS;
+    return this;
+  }
+
+  /** Lays everything on its front: what was `middle` metres up is in the middle then, and what was in the middle is `up` metres up. */
+  laid(middle: number, up: number): this {
+    for (let i = 0; i < this.pos.length; i += 3) {
+      const [y, z] = [this.pos[i + 1]!, this.pos[i + 2]!];
+      this.pos[i + 1] = up - z;
+      this.pos[i + 2] = y - middle;
+      const [ny, nz] = [this.nor[i + 1]!, this.nor[i + 2]!];
+      this.nor[i + 1] = -nz;
+      this.nor[i + 2] = ny;
+    }
+    return this;
+  }
+
   get triangles(): number {
     return this.pos.length / 9;
   }
@@ -360,6 +383,7 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...VILLAGES,
   ...CIVIC,
   ...DAM,
+  ...FUNFAIR,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {

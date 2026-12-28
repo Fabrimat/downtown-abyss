@@ -148,7 +148,7 @@ async function boot(): Promise<void> {
       const h = elsewhere ? { x: o.x, z: o.z, r: Math.max(o.need, hole.r * 0.3) } : hole;
       view.crumble(h.x, h.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, h.r);
       const { land } = game.world;
-      if (land.ground(h.x, h.z) < land.tide(h.x, h.z) &&!land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
+      if (land.ground(h.x, h.z) < land.tide(h.x, h.z) && !land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
       if (o.need > 2) {
         const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
         const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
@@ -432,6 +432,34 @@ async function boot(): Promise<void> {
       ui.hush();
       ui.shout(title, t('hud.earned', { note, points }));
       buzz([60, 30, 60, 30, 120]);
+    },
+    fair(e, x, z, points) {
+      if (e === 'loose') {
+        view.shake(0.5);
+        view.balloons(x, z);
+      }
+      if (e === 'flat') {
+        view.shake(0.8);
+        view.crumble(x, z, 14, 0xe0cfae, 12);
+      }
+      if (mode !== 'play') return;
+      ledger?.fair(e);
+      if (e === 'flat') {
+        sound.play('crash', from(x, z));
+        sound.play('metal-l', from(x, z));
+        return;
+      }
+      const [title, note] = news(`fair_${e}`);
+      if (e === 'power' || e === 'wobble' || e === 'creak') {
+        sound.play(e === 'power' ? 'fall' : 'strain', from(x, z));
+        ui.notice(title, note, e === 'creak' ? 'pink' : 'yellow', e === 'creak');
+        return;
+      }
+      sound.play(e === 'derail' ? 'scream' : 'rumble', from(x, z));
+      sound.play(e === 'caught' ? 'crash' : 'snap', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([40, 30, 80]);
     },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);

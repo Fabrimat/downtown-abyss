@@ -11,6 +11,7 @@ exports[`permits > the ids and steps that were released stay as they are 1`] = `
   "camp": "1",
   "campers": "3 40 250",
   "catch": "10 100 500",
+  "caught": "1",
   "chain": "15 40 100",
   "civic": "1 25 250",
   "clean": "1",
@@ -62,6 +63,7 @@ exports[`permits > the ids and steps that were released stay as they are 1`] = `
   "variety": "1",
   "vegetarian": "1",
   "vehicles": "20 500 5000 25000",
+  "wheels": "1 5",
   "witness": "1",
 }
 `;

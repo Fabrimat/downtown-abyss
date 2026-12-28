@@ -48,6 +48,7 @@ import { Cycles } from './cycles';
 import { Traffic } from './traffic';
 import { Reservoir, type DamEvent } from './dam';
 import { Field, type FieldEvent } from './field';
+import { Funfair, type FairEvent } from './funfair';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
@@ -105,6 +106,8 @@ export interface GameHooks {
   plug(e: PlugEvent, x: number, z: number, points: number): void;
   /** A dam gives way, step by step. */
   dam(e: DamEvent, x: number, z: number, points: number): void;
+  /** The rides of an amusement park, and what becomes of them. */
+  fair(e: FairEvent, x: number, z: number, points: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -157,6 +160,7 @@ export const NO_HOOKS: GameHooks = {
   staked: noop,
   plug: noop,
   dam: noop,
+  fair: noop,
   wrecked: noop,
   splash: noop,
   flight: noop,
@@ -262,6 +266,8 @@ export class Game {
   readonly tender: Tender;
   /** The dam nearby, and the water around it. */
   readonly reservoir: Reservoir;
+  /** The amusement park nearby. */
+  readonly funfair: Funfair;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -413,6 +419,7 @@ export class Game {
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic, this.relaxed);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) }, this.relaxed);
+    this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, this.relaxed);
     this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, this.relaxed);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
@@ -805,6 +812,7 @@ export class Game {
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
     this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
     this.reservoir.update(dt, this.hole);
+    this.funfair.update(dt, this.hole);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -1372,9 +1380,23 @@ export class Game {
     this.hooks.dam(e, x, z, points);
   }
 
+  /** The amusement park reports. */
+  private amused(e: FairEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'derail') points = this.reward(1200 + 300 * this.level);
+    else if (e === 'loose') points = this.reward(2500 + 500 * this.level);
+    else if (e === 'caught') points = this.reward(3000 + 600 * this.level);
+    if (e === 'loose') this.attention = Math.min(5, this.attention + 0.6);
+    this.hooks.fair(e, x, z, points);
+  }
+
   /** Water takes something along: what is small tumbles on, what is large breaks. */
   private swept(o: Obj, vx: number, vz: number): void {
     if (o.arch.cat !== 'buildings' && this.bodies.count < MAX_BODIES / 2 && this.bodies.add(o, vx * 0.7, vz * 0.7)) return;
+    this.crushed(o);
+  }
+
+  private crushed(o: Obj): void {
     this.hooks.wrecked(o.x, o.z, o.reach);
     this.world.destroy(o);
   }

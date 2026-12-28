@@ -31,6 +31,9 @@ export const PERMIT_ICON: Readonly<Record<string, string>> = {
   catch: path('M3 9h18l-2 11H5zM3 9l4-5M21 9l-4-5M8 9l1.500 11M12 9v11M16 9l-1.500 11M4 13h16M4.500 17h15'),
   // A wall with a gap in it, and what comes through
   dam: path('M3 5h5v10H3zM16 5h5v10h-5zM8 8c4 0 3 5 4 11M16 8c-3 0-2 5-2 11M3 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0'),
+  // A big wheel on its way, and one that did not get far
+  wheels: path('M14 4a7 7 0 0 1 0 14a7 7 0 0 1 0-14M14 4v14M7 11h14M9 6l10 10M19 6L9 16M2 21h20M2 8h3M1 11h3M2 14h3'),
+  caught: path('M12 3a5 5 0 0 1 0 10a5 5 0 0 1 0-10M12 3v10M7 8h10M3 16c3 6 15 6 18 0M3 16h3M18 16h3'),
   lighthouse: path('M9 21l1-12h4l1 12zM9.500 9V5h5v4M9.500 5L12 2.500 14.500 5M8.500 9h7M9.500 14.500h5M6.500 6L2.500 4.500M6.500 8l-4 1.500M17.500 6l4-1.500M17.500 8l4 1.500'),
   menu: path('M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21v-7M17 14c-3 0-3-11 0-11z'),
   towels: path('M12 4v13M4 11c.500-4.500 4-7 8-7s7.500 2.500 8 7zM12 4c-2 2-3 4-3 7M12 4c2 2 3 4 3 7M3 20h18M5 17h6'),

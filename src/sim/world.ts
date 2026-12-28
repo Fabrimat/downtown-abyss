@@ -9,6 +9,7 @@ import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
 import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
+import type { Fair } from './plan/funfair';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
@@ -124,7 +125,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -168,6 +169,8 @@ export class World {
   private lastRadius = 0;
   /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
   dam: Dam | null = null;
+  /** The amusement park closest by, of those the city has been built around. */
+  fair: Fair | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Objects ever allocated, to verify pooling. */
@@ -421,6 +424,7 @@ export class World {
 
   private load(cx: number, cz: number): void {
     for (const q of this.land.damsAt(cx, cz)) this.regulate(q);
+    for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
     const data = this.cutter.cut(cx, cz);
     const key = chunkKey(cx, cz);
     const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
@@ -453,10 +457,16 @@ export class World {
     }
   }
 
+  /** Is the first of them closer to the hole than the other one? */
+  private nearer(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    const { lastX, lastZ } = this;
+    return Math.hypot(a.x - lastX, a.z - lastZ) < Math.hypot(b.x - lastX, b.z - lastZ);
+  }
+
   /** Looks after the water of a dam, before anything is put down there. */
   private regulate(q: Dam): void {
-    const { dam, land, lastX, lastZ } = this;
-    if (dam?.id === q.id || (dam && Math.hypot(dam.x - lastX, dam.z - lastZ) < Math.hypot(q.x - lastX, q.z - lastZ))) return;
+    const { dam, land } = this;
+    if (dam?.id === q.id || (dam && this.nearer(dam, q))) return;
     this.dam = q;
     land.pool = poolOf(q, partsOf(q).some(([key, a, d]) => key === 'damwall' && this.gone(key, ...spotOf(q, a, d))) ? WATER : DRY);
   }
@@ -515,7 +525,7 @@ export class World {
 
   /** Is this place on the ice of a lake? */
   frozen(x: number, z: number): boolean {
-    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === this.land.tide(x, z) &&this.land.still(x, z) === 1;
+    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === this.land.tide(x, z) && this.land.still(x, z) === 1;
   }
 
   /** What the season adds to a chunk. */

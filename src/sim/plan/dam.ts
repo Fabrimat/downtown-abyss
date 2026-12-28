@@ -9,7 +9,7 @@ import { hash01 } from '../../core/rng';
 import { ARCH, type ArchKey } from '../archetypes';
 import { WATER, type Pool } from '../terrain';
 import type { Area } from './face';
-import { room } from './drives';
+import { always } from './drives';
 import type { Macro } from './macro';
 import { ROADS, type Block, type Line } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
@@ -131,7 +131,7 @@ export function* dams(macro: Macro, i: number, j: number, blocks: readonly Block
       const pts = ahead ? line.pts : reversed(line.pts);
       for (let at = 16; at < line.length - 16; at += 6) {
         const s = ahead ? at : line.length - at;
-        if (!room(line, ahead ? 1 : -1, s, WAY)) continue;
+        if (!always(line, s, WAY)) continue;
         const [x, z, dx, dz] = along(pts, at);
         const q: Dam = { id: b.id, x, z, dx, dz, deep: 0, line, side: ahead ? 1 : -1, s, steeple: null };
         const fit = measure(b.pts, shores, q);

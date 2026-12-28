@@ -7,6 +7,7 @@ import { clamp, smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { CH, STEEPEST, Terrain, WATER } from '../terrain';
 import { BASIN, REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
+import { off as outside, type Fair } from './funfair';
 import { TERMINAL, type Quay } from './macro';
 import { ROADS, type Line } from './net';
 import type { Plan } from './plan';
@@ -57,6 +58,7 @@ interface Around {
   lakes: Pts[];
   decks: Deck[];
   dams: Dam[];
+  fairs: Fair[];
 }
 
 /** Is this a place where ships land? */
@@ -145,7 +147,7 @@ export class Land extends Terrain {
 
   private gather(x: number, z: number): Around {
     const { plan } = this;
-    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [] };
+    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [], fairs: [] };
     const x0 = x - VALLEY;
     const z0 = z - VALLEY;
     const x1 = x + CH + VALLEY;
@@ -181,6 +183,7 @@ export class Land extends Terrain {
       const { lake } = plan.macro.flow(f.i, f.j);
       for (const b of f.net.blocks) {
         if (b.dam) out.dams.push(b.dam);
+        if (b.fair) out.fairs.push(b.fair);
         if (f.area.get(b.id) !== 'water') continue;
         out.wet.push(b.pts);
         if (lake) out.lakes.push(b.pts);
@@ -236,6 +239,11 @@ export class Land extends Terrain {
   /** All dams that shape the land of a chunk, or of one close to it. */
   damsAt(cx: number, cz: number): readonly Dam[] {
     return this.around(cx, cz).dams;
+  }
+
+  /** All amusement parks in or close to a chunk. */
+  fairsAt(cx: number, cz: number): readonly Fair[] {
+    return this.around(cx, cz).fairs;
   }
 
   /** Metres to the closest shore or quay, at most VALLEY. */
@@ -313,9 +321,10 @@ export class Land extends Terrain {
       const steep = a.wharves.length > 0 && closest(a.wharves, x, z) <= quay ? 6 : 1.2;
       return Math.max(DEEPEST, WATER - 0.3 * shore, WATER - 0.6 - steep * quay);
     }
-    // Hills keep away from a dam just as they do from water.
+    // Hills keep away from a dam just as they do from water, and from a park with rides that need level ground.
     let level = VALLEY;
     for (const q of a.dams) level = Math.min(level, beyond(q, ...frameOf(q, x, z)));
+    for (const q of a.fairs) level = Math.min(level, outside(q, x, z));
     const off = Math.min(d, level + BANK);
     let y = 0;
     if (off > BANK) {

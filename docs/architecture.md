@@ -82,6 +82,12 @@ The water has two levels there. `Terrain.pool` is a box in which the level is an
 
 `Reservoir` in `sim/dam.ts` counts four times a second what is missing from the dam. It keeps nothing of its own that has to be saved: the city remembers what was taken from it, and everything follows from that. So the parts can go in any order and by a hole of any size, no step waits for another one, and a run that is taken up again finds the dam as it was. While the two levels differ, `hold` keeps the hole on its side of the wall.
 
+The second is the amusement park. `plan/funfair.ts` looks for a block at the edge of a town with room for it (`Block.fair`), and `fairground.ts` lays it out. The avenue in the middle is kept free of everything but people, because the big wheel rolls down it once one of its frames is gone. `Funfair` in `sim/funfair.ts` works like `Reservoir`: it looks what is missing, and that decides what the fuse box, the coaster and the wheel do.
+
+The rides turn in the vertex shader (`render/rides.ts`). A model marks which of its parts move with `moving(part, draw)`, the number travels in the upper bits of the byte that says how much a corner glows, and one uniform tells how far each part has turned. So a ride costs nothing more than any other thing, and it falls into the hole like one. Only the cars of the coaster are moved by the simulation.
+
+The plan chooses both places while a region is being made, when a crossing at its edge may still grow because the region behind it is not there yet. `always` in `drives.ts` keeps their ways in so far from such crossings that the choice does not depend on which region came first (`tests/order.test.ts`).
+
 ## Harbours and shores
 
 A port belongs to a link between two sites, one on land and one at sea. `Macro.quay` gives its frame: a place on the coast, the direction along the quay and the direction out to sea. `face.ts` draws 300 m of straight quay with two piers into each of the two faces that share the link, and a line that ends the harbour where its quay does.

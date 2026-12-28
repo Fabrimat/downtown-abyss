@@ -15,7 +15,7 @@ export const MAX_RECORDS = 5;
 export const FILED = 40;
 /**
  * Goes up when the same city name starts to build a different city. 11: places that a city has only
- * one of, or a few far apart. The first is a dam, with a gorge between a road and a lake.
+ * one of, or a few far apart: a dam with a gorge between a road and a lake, and an amusement park.
  */
 export const WORLD = 11;
 

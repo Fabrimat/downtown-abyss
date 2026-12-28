@@ -52,7 +52,7 @@ export const THREATS = {
 } as const;
 export type Threat = keyof typeof THREATS;
 
-export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way' } as const;
+export const EVENTS = { rush: 'Rush hour', party: 'Street party', gravy: 'Gravy train', dam: 'Dam gives way', wheel: 'Big wheel comes loose' } as const;
 export type Event = keyof typeof EVENTS;
 
 export class Actions {
@@ -152,6 +152,7 @@ export class Actions {
       return true;
     }
     if (e === 'dam') return g.reservoir.breach();
+    if (e === 'wheel') return g.funfair.release();
     return e === 'party' ? inside(g).game.party() : inside(g).game.gravy();
   }
 

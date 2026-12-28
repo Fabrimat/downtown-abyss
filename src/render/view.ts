@@ -50,6 +50,7 @@ import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
 import { moor } from './mooring';
 import type { QualityLevel } from './quality';
+import { rideUniforms } from './rides';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
@@ -59,6 +60,7 @@ import { Sunlight } from './steady';
 import { LEAKS, Torrent, fan } from './torrent';
 import { Water } from './water';
 
+const BALLOONS = [0xd9483b, 0x3f8f9d, 0xf0b63c, 0xf2a7b8, 0x6a4c93] as const;
 const REBASE = 1024;
 const PATTERN = CH * 64;
 const UP = new Vector3(0, 1, 0);
@@ -527,6 +529,16 @@ export class View {
     this.puffMesh.instanceColor!.needsUpdate = true;
   }
 
+  /** Everybody lets go of the balloons at once. */
+  balloons(x: number, z: number): void {
+    const n = Math.round(46 * this.quality.effects);
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * TAU;
+      const d = 6 + Math.random() * 26;
+      this.puff(x + Math.cos(a) * d, 2 + Math.random() * 2, z + Math.sin(a) * d, 0.7 + Math.random() * 0.25, BALLOONS[k % BALLOONS.length]!, 0.7 + Math.random() * 0.8, 2.6 + Math.random() * 1.8, (Math.random() - 0.5) * 0.8, 5 + Math.random() * 2.5);
+    }
+  }
+
   /** Dust and crumbs when something goes down. */
   crumble(x: number, z: number, size: number, colour: number, holeR: number): void {
     const n = Math.round(clamp(3 + (size / holeR) * 9, 3, 12) * this.quality.effects);
@@ -981,6 +993,9 @@ export class View {
     this.survey(g, dt);
     this.tender(g);
     this.dam(g, dt);
+    const { funfair } = g;
+    rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
+    rideUniforms.uRoll.value = funfair.roll;
     this.fires(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;

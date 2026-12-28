@@ -9,6 +9,7 @@ import type { FieldEvent } from './sim/field';
 import type { Game } from './sim/game';
 import type { Service } from './sim/services';
 import type { DamEvent } from './sim/dam';
+import type { FairEvent } from './sim/funfair';
 import type { PlugEvent } from './sim/tender';
 import { MUTATIONS } from './sim/mutations';
 import { SEASONS } from './sim/seasons';
@@ -160,6 +161,11 @@ export class Ledger {
     if (e === 'break') this.add('dams');
   }
 
+  fair(e: FairEvent): void {
+    if (e === 'loose') this.add('wheels');
+    else if (e === 'caught') this.best('caught', 1);
+  }
+
   doused(by: Service | 'hole' | 'none'): void {
     if (by === 'hole') this.add('fires');
   }
@@ -244,7 +250,7 @@ export class Ledger {
     } else this.ice = null;
     const area = world.cutter.areaAt(hole.x, hole.z);
     if (area && !feats.areas.includes(area)) feats.areas.push(area);
-    if (feats.n.sea === 0 && world.land.ground(hole.x, hole.z) < world.land.tide(hole.x, hole.z) &&world.land.offshore(hole.x, hole.z) >= OFFSHORE) this.best('sea', 1);
+    if (feats.n.sea === 0 && world.land.ground(hole.x, hole.z) < world.land.tide(hole.x, hole.z) && world.land.offshore(hole.x, hole.z) >= OFFSHORE) this.best('sea', 1);
     if (feats.n.summit === 0 && this.atTop()) this.best('summit', 1);
   }
 

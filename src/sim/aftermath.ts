@@ -29,6 +29,7 @@ const POWER: Readonly<Partial<Record<ArchKey, readonly [reach: number, time: num
   pylon: [170, 35],
   transformer: [110, 30],
   windturbine: [90, 25],
+  fusebox: [75, 60],
 };
 
 /** Who does not come any more, until somebody has found them another desk. */

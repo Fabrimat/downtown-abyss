@@ -53,6 +53,7 @@ const AIR: Readonly<Record<Area, readonly [green: number, water: number, height:
   alpine: [0.8, 0, 0.3],
   yule: [0.5, 0, 0.1],
   dam: [0.3, 0.8, 0.25],
+  funfair: [0.4, 0, 0],
 };
 
 /** Seconds between two looks at the city. */
