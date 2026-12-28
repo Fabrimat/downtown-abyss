@@ -26,6 +26,8 @@ export const RISE = 3;
 export const FALL = 0.7;
 /** Seconds that the crawler takes to wind it in. */
 export const HOME = 5;
+/** Its size in the crawler: too small to be seen, so that it neither pops out of it nor vanishes into it. */
+const PACKED = 0.02;
 /** Seconds in the circle until the hole is marked, and out of it until it is forgotten. */
 export const NOTICE = 1.8;
 const FORGET = 1.4;
@@ -85,7 +87,8 @@ export class Lookout {
       o.y += dt * (3 + o.y * 0.1);
       o.x += dt * 2.5;
       this.world.stage.moved(o);
-      if (o.y > 90 || this.world.hidden(o.x, o.z, o.reach, o.y + o.arch.h * o.sy)) this.end(true);
+      // The camera of a large hole stands higher than any fixed limit.
+      if (this.world.aloft(o)) this.end(true);
       return;
     }
     if (balloon.phase === 'fall') {
@@ -102,7 +105,7 @@ export class Lookout {
       return;
     }
     // Eaten, or gone home: nobody holds the cable any more. Out of the picture nobody has to hear of it.
-    if (!rover.active || rover.obj !== this.anchor) return this.world.hidden(o.x, o.z, o.reach, o.y + o.arch.h * o.sy) ? this.end(true) : this.loose('free');
+    if (!rover.active || rover.obj !== this.anchor) return this.world.aloft(o) ? this.end(true) : this.loose('free');
     if (snap && balloon.phase === 'watch' && Math.hypot(balloon.x - h.x, balloon.z - h.z) < h.r + 2.5) {
       balloon.phase = 'fall';
       balloon.t = FALL;
@@ -131,7 +134,7 @@ export class Lookout {
     const { rover } = this.field;
     this.anchor = rover.obj!;
     const k = clamp(0.9 + (h.r - 1.5) * 0.12, 0.9, 2.4);
-    balloon.obj = world.spawn(ARCH.balloon, this.anchor.x, this.anchor.z, 0, k * 0.1, k * 0.1, k * 0.1, 0xf2703a, State.Driven);
+    balloon.obj = world.spawn(ARCH.balloon, this.anchor.x, this.anchor.z, 0, k * PACKED, k * PACKED, k * PACKED, 0xf2703a, State.Driven);
     balloon.obj.y = 2;
     balloon.x = this.anchor.x;
     balloon.z = this.anchor.z;
@@ -174,7 +177,7 @@ export class Lookout {
       balloon.z = from.z + ((balloon.z - from.z) / out) * long;
     }
     const up = home ? balloon.t / HOME : balloon.phase === 'rise' ? 1 - balloon.t / RISE : 1;
-    const k = this.size * (0.1 + 0.9 * clamp(up * 1.4, 0, 1));
+    const k = this.size * (PACKED + (1 - PACKED) * clamp(up * 1.4, 0, 1));
     o.sx = o.sy = o.sz = k;
     o.x = balloon.x;
     o.z = balloon.z;

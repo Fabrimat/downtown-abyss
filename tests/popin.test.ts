@@ -207,7 +207,9 @@ describe.each(PLACES)('city %i at %s', (seed, _place, atX, atZ) => {
           // Down the hole, or too small to be drawn at all.
           if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
           if (k.cat === 'people' && hatched(k.x, k.z)) continue;
-          if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
+          // A balloon leaves over the camera, not along the ground, or shrinks until it fits into its crawler.
+          const up = game.world.land.surface(k.x, k.z) + k.y;
+          if (k.kind === 'balloon' ? k.h > 0.3 && lens.seesBox(k.x, k.z, k.x, k.z, up, up + k.h, k.reach) : lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
         }
         for (const c of ground) if (lens.seesBox(c.cx * CH, c.cz * CH, (c.cx + 1) * CH, (c.cz + 1) * CH, game.world.land.low(c.cx, c.cz), game.world.land.high(c.cx, c.cz))) fail('ground changed', 'chunk', (c.cx + 0.5) * CH, (c.cz + 0.5) * CH);
         step++;

@@ -44,7 +44,7 @@ for (const name of process.env['SCENE']?.split(',') ?? Object.keys(SCENES)) {
     /** Goes on until `what` (the text of a function) says so, and takes a picture. */
     const until = async (what: string, seconds: number, shot: string): Promise<void> => {
       const found = await page.evaluate(
-        ([test, time, mass]) => {
+        ([test, time, mass, clock]) => {
           const { abyss } = window;
           const { game } = abyss;
           const ready = (0, eval)(`(${test})`) as (g: Hooks['game']) => boolean;
@@ -55,6 +55,8 @@ for (const name of process.env['SCENE']?.split(',') ?? Object.keys(SCENES)) {
             }
             game.attention = 4.5;
             game.hunger = 90;
+            // It takes a while until it comes, and the night would be over.
+            game.time = Math.min(game.time, clock + 10);
             game.mass = mass;
             game.crews.air.truce = 0;
             game.crews.heli.active = false;
@@ -63,7 +65,7 @@ for (const name of process.env['SCENE']?.split(',') ?? Object.keys(SCENES)) {
           }
           return false;
         },
-        [what, seconds, s.mass] as const,
+        [what, seconds, s.mass, s.clock] as const,
       );
       await page.screenshot({ path: `shots/lookout-${name}-${shot}.png` });
       expect(found, shot).toBe(true);

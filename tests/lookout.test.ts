@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { Game, NO_HOOKS } from '../src/sim/game';
+import { ZOOM } from '../src/sim/lens';
 import { HOME, Lookout, NOTICE, type LookoutEvent } from '../src/sim/lookout';
 import { speedFor } from '../src/sim/rules';
 import { State } from '../src/sim/world';
@@ -125,6 +126,26 @@ describe('the balloon', () => {
     expect(t.until(() => t.phase === 'none', 40)).toBe(true);
   });
 
+  test('only leaves over the camera of a very large hole', { timeout: 90_000 }, () => {
+    const t = new Trip(7, 16);
+    t.watched();
+    const { world, lens, field, lookout, hole } = t.game;
+    lens.wish = ZOOM.max;
+    lens.cut(hole);
+    lens.follow(hole, 0, 844 / 390);
+    world.destroy(field.rover.obj!);
+    field.release(true);
+    const o = lookout.balloon.obj!;
+    let last = { x: o.x, y: o.y, z: o.z, h: 0 };
+    for (let k = 0; k < 30 * 60 && t.phase !== 'none'; k++) {
+      last = { x: o.x, y: o.y, z: o.z, h: o.arch.h * o.sy };
+      t.step();
+    }
+    expect(t.phase).toBe('none');
+    const y = world.land.surface(last.x, last.z) + last.y;
+    expect(lens.seesBox(last.x, last.z, last.x, last.z, y, y + last.h, 0)).toBe(false);
+  });
+
   test('is wound in when the file gets thinner, and takes its time to come back', { timeout: 90_000 }, () => {
     const t = new Trip(7);
     t.watched();
@@ -142,7 +163,7 @@ describe('the balloon', () => {
     expect(t.phase).toBe('none');
     const rover = field.rover.obj!;
     expect(Math.hypot(last.x - rover.x, last.z - rover.z), 'right above the crawler').toBeLessThan(1);
-    expect(last.sy, 'as small as it came out').toBeLessThan(0.2);
+    expect(last.sy, 'as small as it came out').toBeLessThan(0.1);
     expect(t.said.some((s) => s.e === 'free')).toBe(false);
     t.attention = 4.5;
     expect(t.until(() => t.phase !== 'none', 20)).toBe(false);
