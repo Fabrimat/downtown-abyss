@@ -609,14 +609,18 @@ export class Game {
       });
     let trail = spots(0);
     let most = -1;
-    for (let k = 0; k < 16 && most < first.length; k++) {
+    // The closer ones count for more: they are the first bites.
+    const best = (first.length * (first.length + 1)) / 2;
+    for (let k = 0; k < 16 && most < best; k++) {
       const s = spots((k / 16) * TAU);
-      const good = s.filter(([x, z]) => !world.solids.hit(x, z, 0.45) && !world.cutter.onRoad(x, z, 0.3) && world.cutter.areaAt(x, z) !== null).length;
+      const good = s.reduce((sum, [x, z], n) => (!world.solids.hit(x, z, 0.45) && !world.cutter.onRoad(x, z, 0.3) && world.cutter.areaAt(x, z) !== null ? sum + first.length - n : sum), 0);
       if (good > most) [trail, most] = [s, good];
     }
     first.forEach((arch, k) => {
       const [x, z] = trail[k]!;
-      const [px, pz] = world.solids.free(x, z, 0.45, 2, (qx, qz) => Math.hypot(qx - hole.x, qz - hole.z) > hole.r + 1.2) ?? [x, z];
+      const at = world.solids.free(x, z, 0.45, 5, (qx, qz) => Math.hypot(qx - hole.x, qz - hole.z) > hole.r + 1.2 && !world.cutter.onRoad(qx, qz, 0.3));
+      if (!at) return;
+      const [px, pz] = at;
       this.world.abandon(this.world.spawn(arch, px, pz, k * 1.3, 1, 1, 1, arch === ARCH.cone ? 0xf2703a : 0xe4574c, State.Still));
     });
   }

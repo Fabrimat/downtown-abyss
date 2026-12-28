@@ -18,8 +18,8 @@ export const CRADLE = 1.5;
 /** Metres beyond that to what could go down, and to what is too large for it. */
 const APART = 0.5;
 const BESIDE = 0.25;
-/** The middle of the narrowest pavement is as close to the road as it may get, and this is for the tracks. */
-const KERB = 1.25;
+/** From its middle to the asphalt, more than the radius behind the title page, and to the tracks. */
+const KERB = 1.5;
 const TRACKS = 4;
 /** Animals walk about, and need more room. */
 const STRAY = 3;
@@ -29,7 +29,7 @@ const RING = 0.75;
 /** Not into a yard behind the houses: a road is never further away than this. */
 const NEAR = 11;
 /** Nothing whose middle is further away than this covers the ground here. */
-const SPAN = 24;
+const SPAN = 26;
 /** What needs a hole of more than this stays where it is, if there is no place without anything. */
 const SMALL = 1.2;
 
@@ -50,8 +50,8 @@ interface Standing {
 
 /** Metres from a point to the ground that something covers. 0 over it. */
 function apart(it: Item, x: number, z: number): number {
-  const dx = x - (it.to ?? it).x;
-  const dz = z - (it.to ?? it).z;
+  const dx = x - it.x;
+  const dz = z - it.z;
   const s = Math.sin(it.yaw);
   const c = Math.cos(it.yaw);
   return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - (it.arch.w * it.sx) / 2), Math.max(0, Math.abs(dx * s + dz * c) - (it.arch.d * it.sz) / 2));

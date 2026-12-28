@@ -46,15 +46,16 @@ describe.each([['a run', 0], ['behind the title', 30]] as const)('%s', (_, mass)
         game.update(DT, auto?.ix ?? 0, auto?.iz ?? 0);
       }
       if (auto) expect(auto.rest).toBeGreaterThan(0);
-      expect(game.bodies.count, `city ${k}`).toBe(0);
+      // Somewhere else a car may push a cone aside.
+      expect(game.bodies.list.filter((b) => b.active && Math.hypot(b.obj!.x - hole.x, b.obj!.z - hole.z) < 4).map((b) => b.obj!.arch.key), `city ${k}`).toEqual([]);
       expect(eaten, `city ${k}`).toEqual([]);
     }
   });
 });
 
-test('nothing large stands half over it, and no road leads through it', () => {
+test.each([0, 30])('nothing large stands half over it, and no road leads through it, with a mass of %i', (mass) => {
   for (const k of cities) {
-    const game = start(k, 0);
+    const game = start(k, mass);
     const { hole, world } = game;
     for (const c of world.chunks.values()) for (const o of c.objs) if (o) expect(game.under(o, hole.r), `${o.arch.key} in city ${k}`).toBe(false);
     for (const l of world.cutter.lines(hole.x, hole.z)) expect(away(l.pts, hole.x, hole.z), `city ${k}`).toBeGreaterThan(l.half + hole.r);
@@ -66,6 +67,8 @@ test('something small to eat lies a short way off', () => {
     const { hole, world } = start(k, 0);
     const near = world.strays.filter((o) => canSwallow(o.need, hole.r, 1) && Math.hypot(o.x - hole.x, o.z - hole.z) < 6);
     expect(near.length, `city ${k}`).toBeGreaterThan(1);
+    // And none of it in a wall or on the road.
+    for (const o of world.strays) expect(world.cutter.onRoad(o.x, o.z), `${o.arch.key} in city ${k}`).toBe(false);
   }
 });
 
