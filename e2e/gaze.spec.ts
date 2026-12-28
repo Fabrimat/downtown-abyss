@@ -8,7 +8,7 @@ import { en } from '../src/lang/en';
 import { it } from '../src/lang/it';
 import { WORLD } from '../src/save';
 import { STATES } from '../src/ui/casefile';
-import { t } from './words';
+import { BROAD, t } from './words';
 
 interface Spot { x: number; z: number }
 interface Win {
@@ -133,8 +133,14 @@ test('the eye leaves room for every word, at every size', async ({ page }) => {
   await expect(page.locator('.watch')).toHaveClass(/open/);
   const words = [en, it].flatMap((l) => [...STATES, 'closed' as const].map((k) => String(l.casefile[k])));
   const wrong: string[] = [];
-  for (const text of [1, 1.25, 1.5, 2])
+  // Every system has its own letters, so once more with much wider ones.
+  const wider = BROAD.replace('112%', '130%');
+  for (const [text, letters] of ['', ', wide letters'].flatMap((l) => [1, 1.25, 1.5, 2].map((n) => [n, l] as const)))
     for (const size of SIZES) {
+      if (letters && text === 1 && size === SIZES[0]) {
+        await page.addStyleTag({ content: wider });
+        await page.evaluate(() => document.fonts.load('800 16px Broad'));
+      }
       await page.setViewportSize(size);
       const cut = await page.evaluate(
         ([all, scale]) => {
@@ -160,7 +166,7 @@ test('the eye leaves room for every word, at every size', async ({ page }) => {
         },
         [words, text] as const,
       );
-      wrong.push(...cut.map((c) => `${size.name}, text ${text}: ${c}`));
+      wrong.push(...cut.map((c) => `${size.name}, text ${text}${letters}: ${c}`));
     }
   expect(wrong).toEqual([]);
 });

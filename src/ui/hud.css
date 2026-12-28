@@ -674,8 +674,7 @@
 .file {
   position: relative;
   display: grid;
-  grid-template: 'state watch' auto 'body body' auto / minmax(0, 1fr) auto;
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
   width: min(100%, 14rem);
   min-height: var(--touch);
@@ -689,10 +688,20 @@
   pointer-events: none;
 }
 
+/* The word and the eye. Letters are not equally wide everywhere: where both do not fit, the eye goes on top. */
+.case-head {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-start;
+  justify-content: space-between;
+  column-gap: 0.3rem;
+  width: 100%;
+}
+
 .case-state {
-  grid-area: state;
   display: flex;
   gap: 0.35rem;
+  min-width: 0;
   max-width: 100%;
   padding: 0.25rem 1.5rem 0.25rem 0.7rem;
   border-radius: 4px 0 0;
@@ -702,7 +711,6 @@
 }
 
 .case-body {
-  grid-area: body;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 0.35rem;
@@ -745,14 +753,13 @@
   belongs to, so nothing moves when it opens. The shape of the eye says it, the colour only helps.
 */
 .watch {
-  grid-area: watch;
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   gap: 0.2rem;
   width: 3.4rem;
   height: 1.7rem;
-  margin-left: 0.3rem;
   border-radius: 4px 4px 0 0;
   background: var(--manila-deep);
 }
@@ -772,7 +779,6 @@
 @media (orientation: portrait) and (max-width: 560px) {
   :root.big-text .watch {
     width: 1.55rem;
-    margin-left: 0.1rem;
   }
 
   :root.big-text .watch-who {
@@ -783,14 +789,13 @@
     padding-inline: 0.45rem 1rem;
   }
 
-  /* Twice as large, a word fills the whole tab: the flag goes on top of it. */
-  :root.huge-text .file {
-    grid-template: 'watch' auto 'state' auto 'body' auto / minmax(0, 1fr);
+  /* Twice as large, a word has the tab for itself and is still not to be cut. */
+  :root.huge-text .case-state {
+    font-size: min(var(--text-m), 6.5vw);
   }
 
   :root.huge-text .watch {
     width: 3.4rem;
-    margin-left: 0;
   }
 
   :root.huge-text .watch-who {
