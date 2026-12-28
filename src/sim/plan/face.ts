@@ -186,7 +186,9 @@ export class FaceBuilder {
       yield;
       this.gates();
       yield* this.reserve();
-      assign(this.macro, this.i, this.j, this.net.blocks, this.area, this.room?.block ?? null);
+      // No shops on the ground of a terminal, nor where cars wait for a ferry.
+      const free = this.net.blocks.filter((b) => !this.docks.has(b.id) && !b.ring.some((s) => this.quays.has(s.line)));
+      assign(this.macro, this.i, this.j, free, this.area, this.room?.block ?? null);
     }
     return { i: this.i, j: this.j, net: this.net, area: this.area, bounds: [x0, z0, x1, z1], room: this.room, failed: this.failed };
   }

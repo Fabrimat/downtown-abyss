@@ -6,7 +6,8 @@ import { clamp } from '../../core/math';
 import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { Act, type Held, type Role } from '../folk';
-import type { Berth, Drive } from './drives';
+import { atEnd, spot as opening, type Berth, type Drive } from './drives';
+import { gates } from './gates';
 import type { Area } from './face';
 import { eatery, food } from './eats';
 import { errand } from './errands';
@@ -475,6 +476,7 @@ function yards(l: Lot, port: Port | null): void {
   const { rng } = l;
   if (port) {
     pier(l, port);
+    gates(l, port);
     // Where the cars wait for the ferry nothing else has a place.
     l.spare(port.apron, 13);
     if (port.quay.jetty === LANDING) return void l.scatter('tree', 4, LEAVES, 0.7, 1);
@@ -829,8 +831,11 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
   };
   // Nothing stands where vehicles turn into a yard.
   for (const d of drives) {
-    const [x, z, ux, uz] = spot(d.s, d.side * (l.half + WALK / 2));
-    taken.push({ x, z, ux, uz, hw: d.wide / 2 + 1, hd: WALK / 2 + 1 });
+    const [, , ux, uz] = spot(d.s, 0);
+    const [x, z] = opening(d, 0, WALK / 2);
+    // At the end of a street it lies across, and the pavement around the circle bends away from it.
+    if (atEnd(d)) taken.push({ x, z, ux: -uz, uz: ux, hw: d.wide / 2 + 1, hd: WALK / 2 + 2 });
+    else taken.push({ x, z, ux, uz, hw: d.wide / 2 + 1, hd: WALK / 2 + 1 });
   }
   if (l.kind === 'edge') {
     const a = areaOf(l.right);

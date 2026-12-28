@@ -51,6 +51,10 @@ const SCENES: Scene[] = [
   { name: 'wharf-stacks', kind: 'large', port: [220, -90], mass: 900 },
   { name: 'wharf-wide', kind: 'large', port: [200, -60], mass: 60000, size: WIDE },
   { name: 'wharf-map', kind: 'large', port: [150, -60], mass: 2500, map: 1 },
+  { name: 'wharf-gate', kind: 'large', port: [44, -232], mass: 900 },
+  { name: 'wharf-lanes', kind: 'large', port: [30, -140], mass: 6000 },
+  { name: 'wharf-yard', kind: 'large', port: [378, -205], mass: 6000 },
+  { name: 'landing-street', kind: 'landing', port: [-31, 12], mass: 900 },
   { name: 'landing', kind: 'landing', port: [-31, 46], mass: 2500 },
   { name: 'landing-map', kind: 'landing', port: [-31, 46], mass: 2500, map: 1 },
 ];

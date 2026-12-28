@@ -42,6 +42,9 @@ export const REACH_OUT = 8;
 export const OVER_SHIPS = 22;
 /** Behind the quay of a terminal only cranes and lanes have a place, for this many metres. */
 export const STRIP = 36;
+/** The middle of each block of containers. The lane beside it stays free, this many metres further inland. */
+export const STACKS = [-53, -79, -105, -131] as const;
+export const STACK_LANE = 8.1;
 
 const BOXES = [0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a, 0xe8e2d2, 0xe07f3a] as const;
 /** Height of a stack of containers, a hair less than another, because the colours in it follow from that: see `ownNumber` in season.ts. */
@@ -208,14 +211,14 @@ function build(q: Quay, seed: number): Port {
     add('linkspan', m, tip - ARCH.linkspan.d / 2 - 0.8, 0, 1);
     for (const c of [-5.4, -1.8, 1.8, 5.4]) {
       const first = tip - 18 - rng.int(2) * 7;
-      for (let v = first; v > stop + 15; v -= 8.4) {
+      for (let v = first; v > stop + 19; v -= 8.4) {
         const roll = rng.next();
         if (roll < 0.3) continue;
         add(roll < 0.78 ? 'car' : roll < 0.92 ? 'van' : 'truck', m + c, v, 0, 1, rng.pick(CARS));
       }
     }
     // At both ends of the row there is room for those who drive off the ship, past it and out on the road: see boarding.ts.
-    for (const c of [-9, 9]) for (let v = stop + 9; v < tip - 15; v += 7) add('cone', m + c, v, 0, 1);
+    for (const c of [-9, 9]) for (let v = stop + 18; v < tip - 15; v += 7) add('cone', m + c, v, 0, 1);
   };
 
   const ferries = (m: number): void => {
@@ -316,7 +319,7 @@ function build(q: Quay, seed: number): Port {
     // To and fro behind the legs of the cranes, each on its own part of the lane.
     for (let a = 80; a < quay - 30; a += 70) add('straddle', a + rng.range(-8, 8), -33, rng.chance(0.5) ? 1 : -1, 0, paint, 1, { roam: 22 });
     const yard = rng.pick(CRANES);
-    for (let v = -53; v > -140; v -= 26) {
+    for (const v of STACKS) {
       // Three of the four parts of a block have a crane. It stands in a gap as wide as two rows, and a way through ends each part.
       const idle = rng.int(4);
       for (let part = 0; part < 4; part++) {
@@ -332,9 +335,9 @@ function build(q: Quay, seed: number): Port {
         }
       }
       for (let a = 50 + rng.range(0, 50); a < quay - 30; a += rng.range(45, 90)) {
-        // Any closer to the rows and the stackers would have no room.
-        if (rng.chance(0.7)) add('truck', a, v - 8.5, 1, 0, rng.pick(CARS));
-        else add('stacker', a, v - 8.5,rng.chance(0.5) ? 1 : -1, 0, rng.chance(0.5) ? 0xf0b63c : 0xe07f3a);
+        // They wait beside the lane, never in it.
+        if (rng.chance(0.7)) add('truck', a, v - 13, 1, 0, rng.pick(CARS));
+        else add('stacker', a, v - 13, rng.chance(0.5) ? 1 : -1, 0, rng.chance(0.5) ? 0xf0b63c : 0xe07f3a);
       }
       for (let a = 34; a < quay; a += 70) add('lamp', a, v - 13, 0, 1);
       crew(4, quay / 2, v - 8.5, quay / 2 - 20, 1.5, 'builder');

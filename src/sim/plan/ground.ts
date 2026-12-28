@@ -274,8 +274,9 @@ export function paintBlock(g: Painter, b: Block, area: Area): void {
   }
 }
 
-/** Car parks, forecourts and squares of what is laid out as a whole. Call right after the block. */
-export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[]): void {
+/** Car parks, forecourts and squares of what is laid out as a whole, and lanes in a harbour. Call right after the block. */
+export function paintPads(g: Painter, pads: readonly { pts: Pts; surface: Surface; colour: number; layer: 0 | 1 | 2 }[], deck = false): void {
+  g.deck = deck;
   for (const p of pads) g.piece(p.pts, [LAYER.river, LAYER.yard, LAYER.verge][p.layer]!, p.surface, p.colour);
 }
 
