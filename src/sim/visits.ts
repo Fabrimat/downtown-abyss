@@ -59,6 +59,8 @@ const HELD = 0.5;
 const CREEP = 5;
 /** Seconds between two looks for a way out, and how many there are before the car simply stays. */
 const AGAIN = 4;
+/** Metres past the line where it waits, from and to, where a car that has to stand looks again. */
+const STEPS = [0.3, 1.4] as const;
 /** Metres per second at which a bicycle that lies in the way is pulled aside, as on the road. */
 const PULL = 3.4;
 const LOOKS = 20;
@@ -393,6 +395,9 @@ export class Visits {
     const left = road.ahead;
     const halt = road.gone + left > v.way!.long - 0.01 && v.phase === 'go' ? Infinity : left;
     let cap = Math.min(top, 0.25 + Math.sqrt(2 * 2 * halt));
+    // Somebody on foot has held it up before the lanes: what it saw when it set off is no longer true.
+    const past = road.gone - v.way!.brink;
+    if (v.phase === 'go' && v.off && c.v < 0.05 && past > STEPS[0] && past < STEPS[1]) v.off = false;
     if (v.phase === 'go' && !v.off) {
       const by = v.way!.brink - road.gone;
       if (by < 0.6) {
