@@ -856,7 +856,7 @@ export const en = {
     launches_goal: { one: 'See a rocket off', other: 'See {n} rockets off' },
     matches: 'Away win',
     matches_goal: { one: 'Win a match', other: 'Win {n} matches' },
-    matches_remark: 'Three goals, and no shots.',
+    matches_remark: 'Three out of three, without a ticket.',
     sector: 'Season tickets',
     sector_goal: 'Swallow a full sector of the stands',
     sector_remark: 'They were the best seats, until then.',

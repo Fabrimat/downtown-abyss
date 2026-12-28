@@ -838,7 +838,7 @@ export const it: Words = {
     launches_goal: { one: 'Assisti al decollo di un razzo', other: 'Assisti al decollo di {n} razzi' },
     matches: 'Vittoria in trasferta',
     matches_goal: { one: 'Vinci una partita', other: 'Vinci {n} partite' },
-    matches_remark: 'Tre gol, nessun tiro.',
+    matches_remark: 'Tre su tre, e senza biglietto.',
     sector: 'Abbonati',
     sector_goal: 'Ingoia un settore pieno della tribuna',
     sector_remark: 'Erano i posti migliori, fino a quel momento.',
