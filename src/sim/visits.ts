@@ -18,6 +18,7 @@ import { saddled } from './saddles';
 import type { Car, Guest, TrafficEnv } from './traffic';
 import { Pilot, Traveller, gateOf, type Gate, type Way } from './ways';
 import type { Pose } from './steering';
+import type { Trams } from './trams';
 import type { World } from './world';
 
 /** Longest vehicle that turns in: vans and lorries have no room in a space. */
@@ -148,6 +149,7 @@ export class Visits {
   people: People | null = null;
   /** Everybody on the road who is no car. */
   guests: readonly Guest[] = [];
+  trams: Trams | null = null;
   private readonly rng: Rng;
   private readonly spot = new Box();
   private env!: TrafficEnv;
@@ -545,6 +547,8 @@ export class Visits {
     const lane = line.lanes - 1;
     const at = side > 0 ? d.s : line.length - d.s;
     const to = at + Visits.room(c);
+    // On its way into the lane it comes close to the rails, and a tram goes first.
+    if (this.trams?.passes(line, side, at - c.wide / 2 - 1, to + 1)) return false;
     for (const o of this.cars) {
       if (!o.active || o === c) continue;
       if (o.rushing && Math.hypot(o.box.x - c.box.x, o.box.z - c.box.z) < 60) return false;

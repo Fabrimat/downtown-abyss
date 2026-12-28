@@ -33,6 +33,7 @@ import { boxAt } from './plan/waiting';
 import { Saddles, saddled, seatsOf } from './saddles';
 import { signalPhase } from './signals';
 import { banked, chassis, settle, tilt, trail, Turnabout, veer, type Chassis, type Drift } from './steering';
+import type { Trams } from './trams';
 import { Visits, type Visit } from './visits';
 import { Traveller } from './ways';
 import { State, type Obj, type World } from './world';
@@ -390,6 +391,7 @@ export class Traffic {
   /** Wanted number of ordinary cars. */
   target = 30;
   people: People | null = null;
+  trams: Trams | null = null;
   /** Everybody who sits on two wheels, whoever drives them. */
   readonly saddles: Saddles;
   /** Throws something that lies in the way aside. */
@@ -451,6 +453,7 @@ export class Traffic {
     for (const c of this.cars) if (c.active && c.rushing) this.sirens.push(c);
     this.visits.people = this.people;
     this.visits.guests = this.guests;
+    this.visits.trams = this.trams;
     this.visits.update(env, this.target);
     for (const c of this.cars) {
       if (!c.active) continue;
@@ -1073,6 +1076,12 @@ export class Traffic {
     return true;
   }
 
+  /** What is it that covers this ground, if it is no car? */
+  owner(b: Box): Obj | null {
+    for (let k = 0; k < this.filled; k++) if (this.things[k]!.box === b) return this.things[k]!.obj;
+    return null;
+  }
+
   /** Does a bicycle or something like it lie there, that somebody could pull out of the way? */
   lies(b: Box): boolean {
     for (let k = 0; k < this.littered; k++) {
@@ -1287,6 +1296,8 @@ export class Traffic {
       if (os > cs || (os === cs && this.cars.indexOf(o) < this.cars.indexOf(c))) queue = Math.min(queue, os - cs - (o.len + c.len) / 2 - (rush && c.turn < 0 && o.lane === 0 && !o.rushing ? ROUND : 1.3));
     }
     gap = Math.min(gap, queue);
+    // Behind a tram with open doors.
+    if (c.turn < 0 && !rush && this.trams) gap = Math.min(gap, this.trams.behind(c.line, c.dir, front));
     if (c.turn >= 0 || open) {
       const last = this.lastIn(next, c.nextDir, c.nextLane, c);
       // A siren has looked for a way past them before it went in, and it sees them.
@@ -2209,9 +2220,9 @@ export class Traffic {
     return false;
   }
 
-  /** The bus stop on this side of this street that is still standing. */
-  stop(line: Line, side: number): Halt | null {
-    for (const c of this.world.chunks.values()) for (const h of c.halts) if (h.kind === 'bus' && h.line === line && h.side === side && h.standing) return h;
+  /** The bus stop, or the tram stop, on this side of this street that is still standing. No street has both. */
+  stop(line: Line, side: number, kind: Halt['kind'] = 'bus'): Halt | null {
+    for (const c of this.world.chunks.values()) for (const h of c.halts) if (h.kind === kind && h.line === line && h.side === side && h.standing) return h;
     return null;
   }
 
@@ -2341,6 +2352,8 @@ export class Traffic {
     const out = this.clear(next, c.nextDir, false);
     // Past those who made room, but only when there is enough of it to get out of the junction.
     if (rush ? !this.exit(c, next, out) : this.full(c, next, out)) return false;
+    // A tram goes first, however long anybody has waited.
+    if (this.trams?.ways(node).some((b) => this.leads(c, b))) return false;
     if (this.crossing(c)) {
       c.gives = true;
       return false;

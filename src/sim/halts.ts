@@ -1,5 +1,5 @@
 /**
- * Places where people wait for a ride: bus stops and station platforms.
+ * Places where people wait for a ride: bus and tram stops, and station platforms.
  *
  * A halt never holds references to walkers. Each walker owns one bit of `mask`, and a
  * vehicle has to renew `openAt` in every step to keep its doors open. So whatever the hole
@@ -31,7 +31,7 @@ export class Halt {
 
   constructor(
     readonly chunk: Chunk,
-    readonly kind: 'bus' | 'rail',
+    readonly kind: 'bus' | 'tram' | 'rail',
     /** Shelter or platform, as an index into the objects of the chunk. */
     readonly item: number,
     /** 1 on the right hand side of its line, -1 on the left. So this is also the direction of travel. */
@@ -92,9 +92,9 @@ export class Halt {
     this.doors++;
   }
 
-  /** Does a bus stand here? Cyclists may move before it does, so the step before counts too. */
+  /** Does a bus stand here, or a tram with open doors? Cyclists may move before it does, so the step before counts too. */
   served(tick: number): boolean {
-    return this.busAt >= tick - 1;
+    return Math.max(this.busAt, this.kind === 'tram' ? this.openAt : -10) >= tick - 1;
   }
 
   /** Vehicles move before people do, so open doors always carry the number of this very step. */

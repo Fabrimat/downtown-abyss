@@ -298,6 +298,7 @@ export class World {
       o.index = -1;
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
+      else if (o.arch === ARCH.tramwire) this.wires.version++;
       return;
     }
     const s = this.strays.indexOf(o);
@@ -443,13 +444,12 @@ export class World {
     if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
     for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {
-      // Nobody waits for a tram as long as there are none.
-      if (!chunk.objs[s.item] || s.tram) continue;
+      if (!chunk.objs[s.item]) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
       const b = this.cutter.bays(s.line).find((q) => q.side === s.side) ?? null;
       const o = s.side * (b?.island ? edge(s.line) + WAIT : s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);
-      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line, 0, b));
+      chunk.halts.push(new Halt(chunk, s.tram ? 'tram' : 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line, 0, b));
     }
     for (const s of data.platforms) {
       if (!chunk.objs[s.item]) continue;
