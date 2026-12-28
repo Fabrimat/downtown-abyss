@@ -141,6 +141,18 @@ test('on the ice of a lake nobody swims, and the sea stays open', { timeout: 180
   }
 });
 
+test('whoever lies on the ice when it melts swims', { timeout: 120_000 }, () => {
+  const { game, x, z } = [1, 2, 3, 5, 7].map((s) => bay(s, 'lake', 9, 'winter')).find(Boolean)!;
+  const w = walker(game, x, z);
+  Object.assign(w, { mode: 'down', timer: 45 });
+  Object.assign(w.obj, { act: Act.Flat, lean: 1 });
+  live(game, 1, undefined, ['people']);
+  expect(w.mode).toBe('down');
+  game.setYear(yearOf('summer'));
+  live(game, 0.5, undefined, ['people']);
+  expect([w.mode, w.obj.act, w.obj.lean]).toEqual(['swim', Act.Swim, 0]);
+});
+
 test('the hole takes swimmers, and they count', () => {
   const b = bay(1, 'port', 12)!;
   const { game } = b;

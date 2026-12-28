@@ -211,6 +211,28 @@ test('a berth closes every route that calls there, a ship only its own', () => {
   for (const r of [bend, other]) expect(again.standing(r)).toEqual(f.standing(r));
 });
 
+test('a ferry that is late is just as late in a run that comes back', () => {
+  const f = new Ferries(3);
+  let t = 0;
+  while (f.call(bend, t, STEP)!.v < 5) t += STEP;
+  for (let k = 0; k < 400; k++) f.call(bend, (t += STEP), STEP, true);
+  for (let k = 0; k < 100; k++) f.call(bend, (t += STEP), STEP);
+  f.call(other, t, STEP);
+  const log = JSON.parse(JSON.stringify(f.save())) as ReturnType<Ferries['save']>;
+  // The other one is on time.
+  expect(log.late!.map((l) => l[0])).toEqual([7]);
+  expect(log.late![0]![1]).toBeGreaterThan(35);
+  const again = new Ferries(3);
+  again.load(log);
+  // Put away once more before anybody has asked for it.
+  expect(again.save()).toEqual(log);
+  for (let k = 0; k < 50; k++) {
+    const there = f.call(bend, (t += STEP), STEP)!;
+    expect(moved(again.call(bend, t, STEP)!, there)).toBeLessThan(0.1);
+  }
+  expect(again.save()).toEqual(log);
+});
+
 test('two cities do not have the same timetable', () => {
   const at = (seed: number): number => new Ferries(seed).call(bend, 0, 0)!.left;
   expect(new Set([1, 2, 3, 4, 5, 6].map(at)).size).toBeGreaterThan(1);
