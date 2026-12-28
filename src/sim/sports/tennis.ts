@@ -241,7 +241,11 @@ export class Tennis extends Play {
         const k = hard ? KEPT : Math.max(0, 1 - 1.6 * dt);
         this.va *= k;
         this.vb *= k;
-        if (hard && state === 'rally' && m.playing) this.down();
+        if (state === 'rally' && m.playing) {
+          if (hard) this.down();
+          // It only rolls: nobody can play it any more.
+          else this.point(this.by);
+        }
       } else if (this.state === 'rally' && m.playing) this.reach();
       this.edges();
     }
