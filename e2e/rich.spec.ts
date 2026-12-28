@@ -7,7 +7,7 @@ interface Abyss {
   mode: string;
   advance(seconds: number, dt?: number, draw?: boolean): void;
   save: { settings: { rich: boolean; quality: string } };
-  view: { glow: string; renderer: { getContext(): WebGL2RenderingContext } };
+  view: { glow: string; extras: Record<string, boolean | number>; renderer: { getContext(): WebGL2RenderingContext } };
 }
 
 const abyss = <T>(page: Page, f: (a: Abyss) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.abyss)`);
@@ -112,6 +112,27 @@ test('they come back whole after a while on a lower level', async ({ page }) => 
   });
   expect(bare).toEqual([]);
   expect(faults).toEqual([]);
+});
+
+test('single effects can be left out, and stay out', async ({ page }) => {
+  await open(page);
+  const extras = (): Promise<Record<string, boolean | number>> => abyss(page, (a) => ({ ...a.view.extras }));
+  const all = { corners: true, glow: true, mirror: true, rain: true, pictures: 0 };
+  expect(await extras()).toEqual(all);
+  await page.getByRole('button', { name: t('page.settings') }).click();
+  await page.getByRole('button', { name: t('page.effects') }).click();
+  await page.getByRole('switch', { name: t('settings.glow') }).uncheck();
+  await page.getByRole('switch', { name: t('settings.rain') }).uncheck();
+  await choose(page, t('settings.pictures'), '30');
+  const less = { ...all, glow: false, rain: false, pictures: 30 };
+  expect(await extras()).toEqual(less);
+  await page.reload();
+  await page.waitForFunction(() => 'abyss' in window);
+  expect(await extras()).toEqual(less);
+  await page.getByRole('button', { name: t('page.settings') }).click();
+  await page.getByRole('button', { name: t('page.effects') }).click();
+  await expect(page.getByRole('switch', { name: t('settings.glow') })).not.toBeChecked();
+  await expect(page.getByRole('switch', { name: t('settings.corners') })).toBeChecked();
 });
 
 test('a shader that fails leaves the simple graphics on, and says so', async ({ page }) => {
