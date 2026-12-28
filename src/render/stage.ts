@@ -483,7 +483,7 @@ class GroundMesh {
     load(g.getAttribute('normal') as BufferAttribute, drape.nor, verts * 4);
     load(g.getAttribute('color') as BufferAttribute, drape.col, verts * 4);
     load(g.getAttribute('aKind') as BufferAttribute, drape.kind, verts);
-    // From the top layer down: what lies below a road is then hidden before it is painted.
+    // Backwards, so roughly from the top layer down: what lies below a road is then hidden before it is painted.
     const index = g.index!;
     for (let k = 0; k < count; k++) index.array[k] = drape.index[count - 3 - k + 2 * (k % 3)]!;
     index.clearUpdateRanges();

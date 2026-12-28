@@ -39,7 +39,7 @@ test('buffers mirror the simulation and upload ranges stay in bounds', { timeout
   expect(ranges).toBeGreaterThan(1000);
 });
 
-test('the ground is drawn after the city and from its top layer down, so that little of it is painted twice', () => {
+test('the ground is drawn after the city and roughly from its top layer down, so that little of it is painted twice', () => {
   const stage = new CityStage();
   const game = new Game({ seed: 12, stage });
   game.prepare();
