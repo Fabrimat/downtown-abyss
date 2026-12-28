@@ -548,10 +548,11 @@ export class Lustre {
     const { town } = this;
     this.fit();
     const passes = this.begin(() => this.compilePasses());
-    // Also those that are still under way from a level that was given up a moment ago.
-    for (const p of (renderer.info.programs ?? []) as unknown as Made[]) if (!p.isReady() && !passes.includes(p)) passes.push(p);
+    // Those that are still under way from a level that was given up a moment ago keep the driver busy as well. Whether they
+    // are any good is asked when something is drawn with them, for this level may not need them.
+    const others = ((renderer.info.programs ?? []) as unknown as Made[]).filter((p) => !p.isReady() && !passes.includes(p));
     yield false;
-    while (!passes.every((p) => p.isReady())) yield true;
+    while (![...passes, ...others].every((p) => p.isReady())) yield true;
     this.check(passes);
     this.paintSky(0, 0);
     yield false;
