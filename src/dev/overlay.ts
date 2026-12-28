@@ -32,7 +32,7 @@ export type Layer = keyof typeof LAYERS;
 /** What the colours mean, shown under the switches. */
 export const LEGEND: Readonly<Record<Layer, string>> = {
   roads: 'White edges, yellow lanes with arrows, green pavements where people walk. Blue: water, brown: railway. Dots are junctions.',
-  ways: 'Yellow: vehicles, red: those that follow the hole, blue: with a siren, green: people, white: trains, cyan: boats.',
+  ways: 'Yellow: vehicles, red: those that follow the hole, blue: with a siren, green: people, white: trains and trams, with red dots where others keep out of a junction for a tram, cyan: boats.',
   rails: 'Brown: the track. Green: free, red: held by a train. Rings are switches, crossings and ends of a track. Squares are signals.',
   shapes: 'Red: people cannot walk through it, white: everything else, yellow: loose, with its real box, cyan: the circle of a boat.',
   squares: 'The part of the city that exists. The numbers are those of the square.',
@@ -340,6 +340,12 @@ export class Overlay {
         this.stroke('#fff', 2.5, [10, 5]);
       }
     }
+    for (const t of g.trams.list) {
+      if (!t.active) continue;
+      this.path(g.trams.way(t));
+      this.stroke('#fff', 2, [6, 4]);
+      for (const p of t.path) if (p.claimed || p.bound) for (const w of p.ways) this.dot(w.x, w.z, 2, '#ff4a4a');
+    }
     for (const b of g.boats.list) {
       if (!b.active) continue;
       const go = Math.min(60, Math.max(8, b.run));
@@ -407,6 +413,7 @@ export class Overlay {
     for (const c of g.traffic.cars) if (c.active) this.box(c.obj, '#fff', true);
     for (const w of g.people.list) if (w.active) this.box(w.obj, '#fffa', false);
     for (const t of g.trains.list) if (t.active) for (const o of t.cars) this.box(o, '#fff', true);
+    for (const t of g.trams.list) if (t.active) for (const c of t.coaches) this.box(c.obj, '#fff', true);
     for (const b of g.boats.list) {
       if (!b.active) continue;
       this.path(this.circle(b.obj.x, b.obj.z, b.r));

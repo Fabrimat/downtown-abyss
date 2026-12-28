@@ -374,6 +374,15 @@ export class Trams {
     glide(p.line, p.dir, s, p.back ? crossover(p.line, p.back, s) : trackAt(p.line), out);
   }
 
+  /** Where it is going to drive, as far as it knows. */
+  *way(t: Tram): Generator<[number, number]> {
+    const end = t.path.at(-1)!;
+    for (let d = t.at; d < end.from + end.length; d += 3) {
+      this.point(t, d, this.b);
+      yield [this.b.x, this.b.z];
+    }
+  }
+
   // Coming and going
 
   /** Puts a tram on a line, with its front `s` metres from the node behind it. */
@@ -591,8 +600,8 @@ export class Trams {
         p.bound = true;
         continue;
       }
-      // One that comes right after another one was promised to it together with that.
-      const promised = p.claimed && k > 1 && t.path[k - 2]!.bound;
+      // One that comes right after another one was promised to it together with that. Everywhere else the light counts.
+      const promised = p.claimed && k > 1 && t.path[k - 2]!.bound && tight(t, t.path[k - 1]!);
       p.claimed = promised || this.wants(t, k, env);
       const after = t.path[k + 2];
       if (!p.claimed && after && !after.bound) after.claimed = false;
@@ -620,8 +629,8 @@ export class Trams {
     if (!this.apart(t, p) || !this.room(t, next)) return false;
     if (next.ends && next.line.length - next.ends.far - APART - next.lead < t.len && !this.take(t, zoneOf(next.line, next.ends))) return false;
     const after = t.path[k + 2];
-    if (after && !after.bound && next.length + LINE < t.len + 1) {
-      // The road is so short that it would stand in this junction in front of the next one. It takes both of them, or none.
+    if (after && !after.bound && tight(t, next)) {
+      // It takes both junctions, or none.
       after.claimed = this.wants(t, k + 2, env);
       if (!after.claimed) return false;
     }
@@ -730,13 +739,22 @@ export class Trams {
       if (t.v < 0.1) this.strand(t, dt);
       return Math.max(0, t.v - ROLL * dt);
     }
-    const d = this.cut(t) - 1;
-    if (d > this.notice(t)) {
-      t.stranded = 0;
-      return Infinity;
-    }
-    if (d < 0.1 && t.v < 0.1) this.strand(t, dt);
+    const d = this.last(t) - t.at;
+    if (t.v > 0.5) t.stranded = 0;
+    if (d > this.notice(t)) return Infinity;
+    if (d < 0.3 && t.v < 0.1) this.strand(t, dt);
     return this.brake(d);
+  }
+
+  /** The last place on the path where it can stand with power, and without being in the way of others in a junction. */
+  private last(t: Tram): number {
+    let stop = this.cut(t) + t.at - 1;
+    if (stop === Infinity) return stop;
+    for (let k = t.path.length - 1; k >= 0; k--) {
+      const p = t.path[k]!;
+      if (p.node && !p.bound && p.from + LINE < stop && p.from + p.length + t.len > stop) stop = p.from + LINE;
+    }
+    return stop;
   }
 
   /** It does not go on from here. Everybody gets out, one after the other. */
@@ -866,6 +884,8 @@ export class Trams {
       return gap;
     }
     t.blocked += dt;
+    // Behind one that has no power.
+    if (this.list.some((o) => o.stranded > STRANDED && o.coaches.some((c) => Math.abs(c.box.x - what!.x) + Math.abs(c.box.z - what!.z) < 0.5))) this.strand(t, dt);
     const { traffic } = this;
     if (t.blocked < PATIENCE || !traffic) return gap;
     const car = traffic.cars.find((c) => c.active && c.box === what);
@@ -951,6 +971,9 @@ export class Trams {
     }
   }
 }
+
+/** Is this road so short that a tram in front of the next junction still stands in the one behind it? */
+const tight = (t: Tram, p: Piece): boolean => p.length + LINE < t.len + 1;
 
 /** The number of the end of a line where trams turn back. */
 function zoneOf(line: Line, t: Terminus): number {
