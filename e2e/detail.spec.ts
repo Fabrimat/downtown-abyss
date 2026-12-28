@@ -3,7 +3,7 @@
  * shots/detail-*.png, or to another folder of shots/ with INTO=before. The places are found by a
  * rule in the plan of the city, so the same city always gives the same views and two versions of
  * the game can be compared. SCENE=oldtown,crossing picks some of them, SEED=3 another city.
- * LIGHT=1 takes them in the rich light, where there is one.
+ * LIGHT=1 takes them in the rich light, where there is one, TIME=1 also measures how long a picture takes.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { t } from './words';
@@ -13,7 +13,7 @@ const INTO = process.env['INTO'] ? `shots/${process.env['INTO']}` : 'shots';
 const LEVEL = process.env['LEVEL'] ?? 'high';
 const only = process.env['SCENE']?.split(',');
 
-type Place = 'oldtown' | 'avenue' | 'suburbs' | 'industrial' | 'village' | 'mountain' | 'tram' | 'station' | 'terminal' | 'crossing' | 'siding' | 'line' | 'switch';
+type Place = 'oldtown' | 'avenue' | 'suburbs' | 'industrial' | 'village' | 'mountain' | 'tram' | 'station' | 'terminal' | 'crossing' | 'siding' | 'line' | 'switch' | 'cycle';
 
 interface Scene {
   name: string;
@@ -43,6 +43,8 @@ const SCENES: Scene[] = [
   { name: 'mountain', at: 'mountain', off: 4, mass: USUAL },
   { name: 'tram', at: 'tram', off: 6, mass: USUAL },
   { name: 'tram-near', at: 'tram', off: 4, mass: NEAR },
+  { name: 'cycle', at: 'cycle', off: 6, mass: USUAL },
+  { name: 'cycle-near', at: 'cycle', off: 4, mass: NEAR },
   { name: 'station', at: 'station', off: 9.5, mass: USUAL },
   { name: 'station-near', at: 'station', off: 4.6, mass: NEAR },
   { name: 'station-night', at: 'station', off: 9.5, mass: USUAL, clock: NIGHT },
@@ -133,6 +135,8 @@ const find = (page: Page, at: Place, off: number): Promise<[number, number]> =>
           }
         } else if (what === 'tram') {
           if (l.profile === 'tram' && l.length > 60) return beside(l.pts, mid, o);
+        } else if (what === 'cycle') {
+          if (l.profile === 'road' && l.length > 60) return beside(l.pts, mid, o);
         } else if (l.kind === 'rail') {
           const { layout } = l;
           if (what === 'terminal' && layout?.end) return beside(l.pts, layout.end > 0 ? l.length - 40 : 40, o);
@@ -191,7 +195,7 @@ for (const s of SCENES) {
     }, s.clock);
     await page.waitForTimeout(900);
     await page.screenshot({ path: `${INTO}/detail-${s.name}.png` });
-    const ms = await cost(page);
+    const ms = process.env['TIME'] ? await cost(page) : 0;
     const stats = await page.evaluate(() => (window as never as { abyss: Hook }).abyss.stats());
     console.log(s.name, x.toFixed(0), z.toFixed(0), JSON.stringify({ calls: stats['calls'], triangles: stats['triangles'], instances: stats['instances'], ms: Number(ms.toFixed(0)) }));
     await context.close();

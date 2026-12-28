@@ -51,6 +51,8 @@ const LAWN = 0x87a765;
 /** Paths for cycles, and the lane of the buses. */
 const CYCLING = 0xb0584a;
 const BUSES = 0x8a7a5e;
+/** Coloured lanes end where the gutter begins. */
+const GUTTER = 0.35;
 
 const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   water: [SURFACE.loose, [WATER]],
@@ -605,7 +607,7 @@ function marks(g: Painter, l: Line, stops: readonly Place[]): void {
       const to = l.length - b - 2 - (dir > 0 ? OPEN : 0);
       if (to - from < 6) continue;
       const p = slice(l.pts, from, to);
-      g.ribbon(p, dir * (LINE + 0.05), dir * (l.half - 0.12), LAYER.strip, SURFACE.asphalt, BUSES);
+      g.ribbon(p, dir * (LINE + 0.05), dir * (l.half - GUTTER), LAYER.strip, SURFACE.asphalt, BUSES, { wide: 1, look: LOOK.lane });
       g.ribbon(p, dir * (LINE - 0.09), dir * (LINE + 0.09), LAYER.mark, SURFACE.plain, MARKING);
     }
   }
@@ -636,7 +638,7 @@ function path(g: Painter, l: Line, from: number, to: number, c: Strip, side: num
   if (to - from < 1) return;
   const mid = slice(l.pts, from, to);
   const inner = c.at - c.wide / 2;
-  g.ribbon(mid, side * (inner + 0.05), side * (l.half - 0.12), LAYER.strip, SURFACE.asphalt, CYCLING);
+  g.ribbon(mid, side * (inner + 0.05), side * (l.half - GUTTER), LAYER.strip, SURFACE.asphalt, CYCLING, { wide: 1, look: LOOK.lane });
   g.ribbon(mid, side * (inner - 0.06), side * (inner + 0.08), LAYER.mark, SURFACE.plain, MARKING);
   const n = Math.round(lengthOf(mid) / ARROWS);
   for (let k = 0; k < n; k++) {

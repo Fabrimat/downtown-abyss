@@ -233,6 +233,10 @@ if (vLook.y > .5 && large > 0.) {
     float n = rough * .5 + grain * .5;
     c = mix(c * (.93 + .07 * n), vec3(.13, .135, .155), (1. - smoothstep(w * .72 - .08, w * .72 + .1, n)) * .8);
     #endif
+  } else if (look == ${LOOK.lane}) {
+    // Coloured asphalt. Here and there the colour has gone, and the stones below show.
+    c *= .95 + .1 * rough + (die - .5) * .16 * tiny;
+    c = mix(c, vec3(.13, .125, .13), smoothstep(.58, .74, rough * .55 + grain * .45) * .45 * small);
   } else if (look == ${LOOK.sleeper}) {
     // Old wood, and what holds the rails: a plate with four screws.
     c *= (1. + (die - .5) * .3 * small) * (.82 + .36 * rough) * (1. - .3 * smoothstep(1.1, 1.25, abs(v)) * small);

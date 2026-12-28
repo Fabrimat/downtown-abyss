@@ -16,7 +16,7 @@ import { along, offset, slice, type Pts } from './shape';
 import { TURN, WALK, clearance, junction, turning, type Arm, type Junction } from './streets';
 
 /** Numbers of the looks, as the shader knows them. The first ones are roads. */
-export const LOOK = { none: 0, city: 1, setts: 2, suburb: 3, slabs: 4, country: 5, gravel: 6, walk: 7, cover: 8, drain: 9, patch: 10, drop: 11, duct: 12, sleeper: 13, bed: 14, mark: 15, boards: 16, pit: 17, weeds: 18, lid: 19, skirt: 20, ballast: 21 } as const;
+export const LOOK = { none: 0, city: 1, setts: 2, suburb: 3, slabs: 4, country: 5, gravel: 6, walk: 7, cover: 8, drain: 9, patch: 10, drop: 11, duct: 12, sleeper: 13, bed: 14, mark: 15, boards: 16, pit: 17, weeds: 18, lid: 19, skirt: 20, ballast: 21, lane: 22 } as const;
 /** There is room for so many. What is above is a number of its own for the piece, up to 255. */
 export const LOOKS = 32;
 
