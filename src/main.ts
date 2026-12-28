@@ -24,7 +24,7 @@ import { Installer, persist } from './offline';
 import type { Meter } from './meter';
 import { PERMITS, settle, type Grant } from './permits';
 import { PictureLog, firstLevel, openPicture, rendererName, siteStorage, troubleOf } from './picture';
-import { Pace, type Extras } from './render/extras';
+import { Pace, SPLENDOUR, type Extras } from './render/extras';
 import { Governor, LEVELS } from './render/quality';
 import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
@@ -976,10 +976,11 @@ async function boot(): Promise<void> {
   const applySettings = (): void => {
     const s = save.settings;
     void measure(s.meter);
-    const { mirror } = extras;
+    const mirrors = (): boolean => extras.mirror && level().light > 0 && SPLENDOUR[level().light as 1 | 2].mirror;
+    const mirror = mirrors();
     extras = single();
     // Another level brings other programs, and so does the mirror, so it is on trial again.
-    if (rich() && (view.glow !== 'on' || view.quality !== level() || extras.mirror !== mirror)) {
+    if (rich() && (view.glow !== 'on' || view.quality !== level() || mirrors() !== mirror)) {
       log.trial = true;
       proven = 0;
     }
