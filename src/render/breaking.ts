@@ -2,7 +2,7 @@
  * Large things come apart on their way down. All of it is only for the eye: for the rest of the game the thing is still
  * one body that falls, is counted once and is gone, see sim/bodies.ts. Here it is taken off the stage while it tips over
  * the rim, and its parts are drawn in its place. They never touch anything outside. Should the hole lose it after all,
- * which can only happen above the ground, it is whole again.
+ * which can only happen above the ground, or should it still rest there when its parts are gone, it is whole again.
  */
 import type { Group, Material } from 'three';
 import { TAU, damp } from '../core/math';
@@ -271,8 +271,11 @@ export class Breaking {
     s.hx += (hole.vx - s.hx) * along;
     s.hz += (hole.vz - s.hz) * along;
     const k = damp(hangs ? 3.5 : 7, dt);
-    s.vx += ((hole.x + s.toX - s.px) * 5 - s.vx) * k;
-    s.vz += ((hole.z + s.toZ - s.pz) * 5 - s.vz) * k;
+    // The hole may have become smaller since the crack: nothing heads for a place outside it.
+    const room = Math.max(R * 0.3, R - s.size * 0.8);
+    const to = Math.min(1, room / Math.hypot(s.toX, s.toZ, 1e-6));
+    s.vx += ((hole.x + s.toX * to - s.px) * 5 - s.vx) * k;
+    s.vz += ((hole.z + s.toZ * to - s.pz) * 5 - s.vz) * k;
     s.px += (s.hx + s.vx) * dt;
     s.py += s.vy * dt;
     s.pz += (s.hz + s.vz) * dt;
@@ -281,7 +284,6 @@ export class Breaking {
     const d = Math.hypot(dx, dz);
     s.far = d;
     // The wall of the shaft holds what is below the ground, and the ground what is beside the opening.
-    const room = Math.max(R * 0.3, R - s.size * 0.8);
     if (d > room) {
       // In the air it has a little time for it.
       const back = Math.min(d - room, (s.py > s.size ? 3 + R : 12 + R * 4) * dt) / d;
