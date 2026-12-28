@@ -782,6 +782,26 @@
   :root.big-text .case-state {
     padding-inline: 0.45rem 1rem;
   }
+
+  /* Twice as large, a word fills the whole tab: the flag goes on top of it. */
+  :root.huge-text .file {
+    grid-template: 'watch' auto 'state' auto 'body' auto / minmax(0, 1fr);
+  }
+
+  :root.huge-text .watch {
+    width: 3.4rem;
+    margin-left: 0;
+  }
+
+  :root.huge-text .watch-who {
+    display: block;
+  }
+}
+
+@media (orientation: landscape) {
+  :root.huge-text .case-state {
+    padding-inline: 0.5rem 1.1rem;
+  }
 }
 
 /* No wider than what can be seen, or it would open under a finger that steers. */
@@ -794,7 +814,6 @@
 }
 
 .file.slim .case-body {
-  width: auto;
   padding-bottom: 0.45rem;
 }
 

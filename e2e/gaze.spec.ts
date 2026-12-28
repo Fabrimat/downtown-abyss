@@ -152,7 +152,7 @@ test('the eye leaves room for every word, at every size', async ({ page }) => {
             range.selectNodeContents(word);
             const over = range.getBoundingClientRect().right - state.right;
             if (over > 0) out.push(`${w} is cut by ${over.toFixed(0)}`);
-            if (state.right > eye.left + 1) out.push(`${w} is under the eye`);
+            if (state.right > eye.left + 1 && eye.bottom > state.top + 1) out.push(`${w} is under the eye`);
             if (eye.right > file.right + 1 || eye.right > innerWidth || eye.left < 0 || eye.bottom > innerHeight) out.push(`${w}: the eye is outside`);
           }
           word.firstChild!.textContent = before;
@@ -171,6 +171,7 @@ if (process.env['SHOTS']) {
     ['dark', { theme: 'dark' }, 'it'],
     ['stark', { contrast: 'more', text: 1.5 }, 'en'],
     ['left', { leftHand: true }, 'en'],
+    ['huge', { text: 2 }, 'it'],
   ] as const) {
     test(`pictures, ${name}`, async ({ page }) => {
       await page.setViewportSize(SIZES[0]);
@@ -178,10 +179,12 @@ if (process.env['SHOTS']) {
       for (const size of SIZES.filter((s) => name === 'day' || s.name === 'phone' || s.name === 'desk')) {
         await page.setViewportSize(size);
         await around(page, []);
-        await page.waitForTimeout(1600);
+        await expect(page.locator('.watch')).not.toHaveClass(/open/);
+        await page.waitForTimeout(800);
         await page.screenshot({ path: `shots/gaze-${name}-${size.name}-shut.png` });
         await around(page, [[13, 6]], [[-12, 3], [2, -14]], 2.4);
-        await page.waitForTimeout(1600);
+        await expect(page.locator('.watch')).toHaveClass(/open/);
+        await page.waitForTimeout(1200);
         await page.screenshot({ path: `shots/gaze-${name}-${size.name}-open.png` });
       }
     });
