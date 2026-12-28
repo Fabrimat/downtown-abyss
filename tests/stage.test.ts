@@ -3,10 +3,11 @@ import { Mesh, type BufferAttribute } from 'three';
 import { expect, test } from 'vitest';
 import { DECAL } from '../src/render/materials';
 import { BENT, CityStage } from '../src/render/stage';
-import { AFLOAT } from '../src/sim/archetypes';
+import { AFLOAT, ARCH } from '../src/sim/archetypes';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Game } from '../src/sim/game';
-import type { Obj } from '../src/sim/world';
+import { State, type Obj } from '../src/sim/world';
+import { linesAround } from './places';
 
 test('buffers mirror the simulation and upload ranges stay in bounds', { timeout: 60_000 }, () => {
   const stage = new CityStage();
@@ -71,6 +72,15 @@ test('lamps are on where somebody is at the wheel, and off in whatever is parked
       driven++;
       if (!lit(c.obj) || !beam(c.obj)) wrong.add(`${c.obj.arch.key} drives without lamps`);
     }
+  }
+  // An engine in a siding of the plan, and one with a train.
+  const siding = game.world.spawn(ARCH.loco, game.hole.x + 30, game.hole.z, 0, 1, 1, 1, 0x2f8f9d, State.Still);
+  expect(lit(siding)).toBe(false);
+  game.world.destroy(siding);
+  const track = [...linesAround(game.world, game.hole.x, game.hole.z)].find((l) => l.kind === 'rail' && !l.layout && l.length > 60)!;
+  for (const kind of ['passenger', 'freight'] as const) {
+    const train = game.trains.launch(kind, track, 1, track.length - 5, 2)!;
+    expect(lit(train.cars[0]!), kind).toBe(true);
   }
   expect(parked).toBeGreaterThan(100);
   expect(driven).toBeGreaterThan(100);
