@@ -41,6 +41,7 @@ import { signalPhase } from '../sim/signals';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
+import { Beams } from './beams';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
@@ -204,6 +205,7 @@ export class View {
   private readonly rehearsal = new Rehearsal();
   private wake = 0;
   /** Open doors of buses, and the hazard lights of those who had an accident. */
+  private readonly beams = new Beams();
   private readonly doorMesh: InstancedMesh;
   /** Doors of buses, and hazard lights. */
   private readonly vehicleMesh: InstancedMesh;
@@ -292,7 +294,7 @@ export class View {
     this.hole.add(this.ring);
 
     this.hole.add(this.eyes);
-    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.drift.mesh, this.openings.mesh, this.charms.group);
+    this.scene.add(this.hole, this.fx.mesh, this.wide.mesh, this.water.mesh, this.drift.mesh, this.openings.mesh, this.charms.group, this.beams.mesh);
 
     this.puffMesh = new InstancedMesh(new IcosahedronGeometry(0.5, 0), new MeshLambertMaterial(), MAX_PUFFS);
     this.puffMesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -772,6 +774,9 @@ export class View {
   /** At night the lamp of every watchtower wanders over the yard in front of it, as long as there is power. */
   private sweep(game: Game): void {
     const { dark } = game.world;
+    const night = clamp((game.night - 0.2) * 1.6, 0, 1);
+    this.beams.begin(night);
+    if (night === 0) return;
     for (const o of this.stage.pools[ARCH.watchpost.id]!.objs) {
       if (o.state !== State.Still || Math.hypot(o.x - game.hole.x, o.z - game.hole.z) > game.range * 1.4 + 20) continue;
       if (dark.t > 0 && Math.hypot(o.x - dark.x, o.z - dark.z) < dark.r) continue;
@@ -782,7 +787,11 @@ export class View {
       const own = (o.x + o.z) * 0.7;
       const a = 2 * Math.atan2(o.qy, o.qw) + Math.sin(t + own) * 0.75;
       const far = 13 + Math.sin(t * 0.61 + own * 1.7) * 5;
-      this.fx.set(i, o.x + Math.sin(a) * far, o.z + Math.cos(a) * far, 3.6, 3.6, 0, 1, DECAL.beam, 0, 0, 0, 0, clamp((game.night - 0.2) * 1.6, 0, 1));
+      const x = o.x + Math.sin(a) * far;
+      const z = o.z + Math.cos(a) * far;
+      // The same light as below a street lamp, and no brighter.
+      this.fx.set(i, x, z, 4.4, 4.4, 0, 1, DECAL.lamp, 0.4, 0, 0, 0, 1);
+      this.beams.add(o.x + Math.sin(a) * 1.7 - origin.x, this.ground(o.x, o.z) + 6.75, o.z + Math.cos(a) * 1.7 - origin.z, x - origin.x, this.ground(x, z), z - origin.z, 2.6);
     }
   }
 

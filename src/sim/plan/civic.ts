@@ -30,6 +30,8 @@ const WHITE = 0xffffff;
 const ASPHALT = 0x6a6e78;
 const LINE = 0xf3efe2;
 const GRAVEL = 0xcdbb94;
+/** Where all wind turbines look, to the east and to the south. */
+const WIND = [0.45, 0.89] as const;
 const PAVING = 0xd2cabb;
 const CONCRETE = 0xb8b3a6;
 const DIRT = 0xb4946a;
@@ -247,8 +249,8 @@ function wind(p: Plot, ways: readonly Way[]): void {
   for (const [a, b] of spots) {
     p.pad(a - 1.3, a + 1.3, b < mid ? b : mid + 1.6, b < mid ? mid - 1.6 : b, SURFACE.loose, GRAVEL);
     p.disc(a, b, 3.4, SURFACE.loose, GRAVEL);
-    // All of them look into the same wind.
-    p.put('windturbine', a, b, 0, -1);
+    // All of them, everywhere, look into the same wind. It comes from where the camera is, so nobody sees them from the side.
+    p.lot.place('windturbine', ...p.at(a, b), WIND[0], WIND[1], WHITE, 1, 1, 1, 0.1);
   }
   // The only house here belongs to a transformer.
   p.pad(broad / 2, 9.4, 3.4, 8, SURFACE.loose, GRAVEL);
@@ -559,7 +561,8 @@ function prison(p: Plot, ways: readonly Way[]): void {
   drive(p, ways[0]!, 14);
   const [half, near, far] = wall(p, 'prisonwall', 3.4, 8, PLASTER);
   p.aloft(p.put('prisongate', 0, near, 0, -1, PLASTER, 1, -0.04), 6.1, 0, -1, GUARD, { role: 'police', act: Act.Rest, held: 'none' });
-  for (const s of [-1, 1]) for (const b of [near + 3.4, far - 3.4]) p.aloft(p.put('watchpost', s * (half - 3.4), b, -s, 0, PLASTER), 6.24, -s, b < far / 2 ? 0.6 : -0.6, GUARD, { role: 'police', act: Act.Rest, held: 'none' });
+  // Each of them looks across the yard, and so does its light.
+  for (const s of [-1, 1]) for (const b of [near + 3.4, far - 3.4]) p.aloft(p.put('watchpost', s * (half - 3.4), b, -s, b < far / 2 ? 1 : -1, PLASTER), 6.24, -s, b < far / 2 ? 0.6 : -0.6, GUARD, { role: 'police', act: Act.Rest, held: 'none' });
   // The blocks at the back look at the yard.
   const n = wide >= 78 ? 2 : 1;
   for (let k = 0; k < n; k++) p.put('cellblock', (k - (n - 1) / 2) * 24, far - 8.6, 0, -1, rng.pick(BRICK));

@@ -89,7 +89,11 @@ export const CIVIC: Record<Key, (g: Geo) => void> = {
     for (let k = 0; k < 3; k++) {
       const a = k * 2.094 + 0.35;
       const [c, s] = [Math.cos(a), Math.sin(a)];
-      g.sheet([c * 0.5 - s * 0.45, 19.4 + s * 0.5 + c * 0.45, 1.5], [c * 0.5 + s * 0.25, 19.4 + s * 0.5 - c * 0.25, 1.5], [c * 7.4, 19.4 + s * 7.4, 1.6], CREAM);
+      // `l` metres out along the blade, `w` across it. Broad enough for a phone, and with a second sheet for whoever looks along the first.
+      const at = (l: number, w: number, z: number): number[] => [c * l - s * w, 19.4 + s * l + c * w, z];
+      const [root, back, tip, end] = [at(0.3, 0.8, 1.7), at(0.3, -0.45, 1.5), at(5.8, 0.38, 1.7), at(5.8, -0.24, 1.6)];
+      g.sheet(root, back, end, WHITE).sheet(root, end, tip, WHITE).sheet(tip, end, at(7.4, 0, 1.65), RED);
+      g.sheet(at(0.3, 0.1, 1), at(0.3, 0.1, 2.1), at(6.4, 0.05, 1.65), WHITE);
     }
   },
   solarpanel: (g) => {
