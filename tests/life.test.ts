@@ -621,10 +621,10 @@ describe('stations and freight', () => {
   });
 });
 
-describe('a relaxed run', () => {
+describe('a run without hunger', () => {
   test('never starves, offers nothing about hunger and still has the rest of the game', () => {
     const calls: string[] = [];
-    const game = new Game({ seed: 1, relaxed: true, hooks: { ...NO_HOOKS, closing: () => void calls.push('closing'), over: () => void calls.push('over') } });
+    const game = new Game({ seed: 1, mode: 'sated', hooks: { ...NO_HOOKS, closing: () => void calls.push('closing'), over: () => void calls.push('over') } });
     game.prepare();
     game.gulp();
     expect(game.gulpWait).toBeGreaterThan(0);
