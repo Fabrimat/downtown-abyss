@@ -1,0 +1,101 @@
+/**
+ * Past a van at the kerb whose driver is at a door. On a narrow street others have to cross the middle of the road for
+ * that, and once the driver has run away for good somebody has to push it out of the way.
+ */
+import { expect, test } from 'vitest';
+import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { Round, type Door } from '../src/sim/deliveries';
+import type { Game } from '../src/sim/game';
+import type { Walker } from '../src/sim/people';
+import type { Line } from '../src/sim/plan/net';
+import { laneAt, ride } from '../src/sim/plan/streets';
+import type { Car } from '../src/sim/traffic';
+import { State } from '../src/sim/world';
+import { driver, live, onStreet } from './places';
+
+const VAN = ARCH.postvan;
+
+/** Somebody at the wheel of any vehicle. */
+function wheel(game: Game, key: ArchKey, line: Line, dir: number, s: number): Car {
+  const c = driver(game, 'car', line, dir, s);
+  const { x, z } = c.obj;
+  game.world.destroy(c.obj);
+  c.obj = game.world.spawn(ARCH[key], x, z, c.yaw, 1, 1, 1, 0xffffff, State.Driven);
+  c.obj.riders = 1;
+  c.len = ARCH[key].d;
+  c.wide = ARCH[key].w;
+  Object.assign(c, { fresh: false, stop: Infinity, kept: false, top: 8, v: 5 });
+  game.traffic.settleIn(c);
+  return c;
+}
+
+/** Metres that it has left up to the middle of the road, or less than nothing beyond it. */
+const middle = (c: Car): number => laneAt(c.line, 0) + c.pull - c.wide / 2;
+
+test.each([20, 26, 32, 38])('a lorry that has to cross the middle to get past a van lets the one from %i m further on come first', (apart) => {
+  const { game, line } = onStreet(3, 110);
+  const { traffic, world } = game;
+  const at = line.length / 2;
+  // As deliveries.ts leaves it: at the kerb, and somebody comes back.
+  const off = line.half - 0.03 - VAN.w / 2;
+  const [x, z, dx, dz] = ride(line, 1, at, off);
+  const van = world.spawn(VAN, x, z, Math.atan2(dx, dz), 1, 1, 1, 0xffffff, State.Driven);
+  world.abandon(van);
+  van.idle = van.awaited = true;
+  traffic.parked.push({ line, dir: 1, s: at, len: VAN.d, edge: line.half - 0.03 - VAN.w });
+  const past = wheel(game, 'truck', line, 1, at - 24);
+  const other = wheel(game, 'truck', line, -1, line.length - at - apart);
+  let crossed = false;
+  let [first, second] = [0, 0];
+  live(game, 30, (t) => {
+    if (past.line === line && middle(past) < 0) crossed = true;
+    if (!second && (other.line !== line || line.length - other.s < at - 12)) second = t;
+    if (!first && (past.line !== line || past.s > at + 10)) first = t;
+    return first > 0 && second > 0;
+  }, ['traffic']);
+  expect(crossed, 'there was room enough, so this shows nothing').toBe(true);
+  expect(second, 'the other one never got through').toBeGreaterThan(0);
+  expect(first, 'the lorry never got past').toBeGreaterThan(0);
+  expect(traffic.crashes).toBe(0);
+  expect(van.state).toBe(State.Still);
+});
+
+test('a van whose driver has run away does not block the road, even with its lamps off', () => {
+  const { game, line } = onStreet(3, 110);
+  const { people, deliveries, world } = game;
+  const at = line.length / 2;
+  const c = wheel(game, 'postvan', line, 1, at);
+  c.v = 0;
+  const [x, z] = ride(line, 1, at, line.half + 0.38);
+  const [nx, nz] = ride(line, 1, at, line.half + 3);
+  const r = new Round(c, c.obj, 'parcels', 3, 8, true);
+  const l = Math.hypot(nx - x, nz - z);
+  r.door = { house: { chunk: {}, state: State.Still }, side: 1, s: at, x: nx, z: nz, nx: (x - nx) / l, nz: (z - nz) / l, sells: null, steps: true } as unknown as Door;
+  Object.assign(r, { phase: 'stop', line, x, z });
+  // It has stopped in the lane, so that nobody gets past it.
+  Object.assign(c, { stop: at, berth: 0, pull: 0 });
+  deliveries.rounds.push(r);
+  const env = { x: game.hole.x, z: game.hole.z, r: 0.1, time: 0, range: 200, tick: 5000, railClosed: () => false };
+  const behind = wheel(game, 'car', line, 1, at - 26);
+  behind.v = 0;
+  behind.top = 0;
+  live(game, 6, () => {
+    deliveries.update(1 / 60, env);
+    return r.phase === 'go';
+  });
+  expect(r.phase).toBe('go');
+  expect(c.obj.awaited).toBe(true);
+  (people as unknown as { scare(w: Walker): void }).scare(r.who!);
+  behind.top = 8;
+  let t = 0;
+  live(game, 60, (s) => {
+    deliveries.update(1 / 60, env);
+    // The way the lamps of everything that is parked are kept dark.
+    c.obj.idle = true;
+    t = s;
+    return behind.line !== line || behind.s > at + 8;
+  });
+  expect(deliveries.rounds).not.toContain(r);
+  expect(world.strays.includes(c.obj) || c.obj.state !== State.Still).toBe(true);
+  expect(t, 'the one behind it waits for nobody').toBeLessThan(55);
+});
