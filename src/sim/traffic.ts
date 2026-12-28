@@ -45,8 +45,6 @@ const APART = 0.35;
 const NARROW = 0.1;
 /** How fast everybody brakes who sees it coming, in metres per second squared. */
 const SOFT = 7;
-/** Slower than this a car looks at the light again before it drives into a junction. */
-const CRAWL = 4;
 /** Metres between two looks along the way ahead, and metres that stay free in front of the bumper. */
 const LOOK = 1;
 /** The same for somebody who turns round, whose corners swing out. */
@@ -100,6 +98,8 @@ const CRASHES = 2;
 /** Metres at which a siren is heard, on the road and before a junction. */
 const HEARD = 42;
 const NEARBY = 30;
+/** Metres of a road behind a junction that a siren needs to come out of it. */
+const MOUTH = 24;
 /** Half the width that is kept free in the middle of the road for a siren. */
 const MIDDLE = 1.45;
 /** Metres between a siren and those it passes, and how far it goes to the wrong side of the road for that. */
@@ -920,8 +920,8 @@ export class Traffic {
     // It has moved sideways since it chose its way.
     if (c.turn < 0 && Math.abs(c.pull - c.traced) > 0.02) this.trace(c);
 
-    // Whoever cannot stop any more drives on, unless they stopped there for somebody on foot or crawl over the line: the light may have changed.
-    const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && (j.signal || front <= stopAt + 0.6)) || (j.signal && c.v < CRAWL && front + (c.v * c.v) / (2 * SOFT) <= enter);
+    // Whoever cannot stop any more drives on, unless they stopped there for somebody on foot: the light may have changed.
+    const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && (j.signal || front <= stopAt + 0.6));
     if (c.turn < 0 && !open && bound && front > stopAt - 34) {
       c.pass = this.mayEnter(c, j, env);
       if (!c.pass) {
@@ -1087,12 +1087,19 @@ export class Traffic {
     return Infinity;
   }
 
+  /** How far east each car is, in the order of `cars`. */
+  private easting = new Float64Array(0);
+
   /**
    * Vehicles that run into each other. Nobody who looks does: one of them was thrown at the other, was pulled
    * along, or did not look.
    */
   private collide(): void {
     const { cars } = this;
+    if (this.easting.length < cars.length) this.easting = new Float64Array(cars.length);
+    const { easting } = this;
+    // Whoever is not there is nowhere near anybody.
+    for (let a = 0; a < cars.length; a++) easting[a] = cars[a]!.active ? cars[a]!.box.x : NaN;
     for (let a = 0; a < cars.length; a++) {
       const c = cars[a]!;
       if (!c.active) continue;
@@ -1111,11 +1118,13 @@ export class Traffic {
       }
       if (c.v > 0.5) this.plough(c);
       if (!c.active || c.spared > 0) continue;
+      const { x } = c.box;
       for (let b = a + 1; b < cars.length; b++) {
-        const o = cars[b]!;
-        const dx = o.box.x - c.box.x;
         // Nearly all of them are far apart.
-        if (dx > LONGEST || dx < -LONGEST || !o.active || o.spared > 0 || (c.crash > 0 && o.crash > 0)) continue;
+        const dx = easting[b]! - x;
+        if (!(dx < LONGEST && dx > -LONGEST)) continue;
+        const o = cars[b]!;
+        if (!o.active || o.spared > 0 || (c.crash > 0 && o.crash > 0)) continue;
         if (depth(c.box, o.box) < DENT) continue;
         const v = Math.hypot(c.box.fx * c.v - o.box.fx * o.v, c.box.fz * c.v - o.box.fz * o.v);
         if (v < BUMP) continue;
@@ -1604,9 +1613,11 @@ export class Traffic {
         // Out of patience, but nobody drives off while one of them is coming past.
         if (c.deaf > 0 && (d > half + 5 || s.v < 0.3)) continue;
         if (d > -half && d < HEARD) return true;
-      } else if (s.next === c.line && c.deaf <= 0 && !(baulked(s) && s.nextDir !== c.dir)) {
+      } else if (s.next === c.line && c.deaf <= 0) {
         const left = s.turn >= 0 ? 0 : s.line.length - s.s;
         const d = s.nextDir === c.dir ? c.s : c.line.length - c.s;
+        // Right where it wants to come out, somebody at the kerb is still in its way.
+        if (baulked(s) && (s.nextDir !== c.dir || d < MOUTH)) continue;
         if (left < NEARBY && d < HEARD - left) return true;
       }
     }

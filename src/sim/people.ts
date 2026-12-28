@@ -100,6 +100,9 @@ export class Walker {
   wallX = 0;
   wallZ = 0;
   glance = 0;
+  /** The way there is free: for how many more seconds that holds, and where it leads. */
+  sure = 0;
+  sureAt = 0;
   /** Its place in the row of all people from west to east, and where it was when the row was made. */
   rank = 0;
   rowX = 0;
@@ -146,6 +149,8 @@ const REACH = AHEAD[1] + BODY + 0.05;
 /** They look at the walls around them again after so many metres or seconds. */
 const STRIDE = 0.5;
 const GLANCE = 0.3;
+/** Seconds in which whoever strolls along trusts that the way is still free. */
+const SURE = 0.07;
 /** People closer than this step apart, and how quickly. */
 const ELBOW = 0.56;
 const NUDGE = 1.6;
@@ -698,7 +703,7 @@ export class People {
     w.active = true;
     w.obj = o;
     w.rank = -1;
-    w.glance = 0;
+    w.glance = w.sure = 0;
     w.walls.length = 0;
     w.rowX = o.x;
     w.mode = 'walk';
@@ -805,6 +810,7 @@ export class People {
       }
       this.step(w, dt, env, dx, dz, d);
       if (!w.active) continue;
+      if (w.base === 0 && !w.deck && !w.under && !GOING.has(w.mode) && w.mode !== 'queue') this.flinch(w, dt);
       alive++;
       w.exposed = w.mode !== 'fly' && w.mode !== 'down' && w.mode !== 'queue' && this.world.cutter.onRoad(o.x, o.z);
       if (w.exposed) this.exposed.push(w);
@@ -1052,6 +1058,8 @@ export class People {
     const v = Math.hypot(vx, vz);
     if (v < 1e-6) return [vx, vz];
     const a = Math.atan2(vx, vz);
+    if ((w.sure -= dt) > 0 && !runs && Math.abs(a - w.sureAt) < 0.06) return [vx, vz];
+    w.sure = 0;
     if (this.wet(o.x, o.z)) {
       // The bridge is gone, or the ice. Out by the shortest way.
       for (let d = 1.5; d < 60; d *= 1.5) {
@@ -1089,6 +1097,10 @@ export class People {
     };
     if (dry(a) && ((walls.length === 0 && near.length === 0) || clear(a))) {
       if ((w.bent -= dt) < 0) w.bend = w.lost = 0;
+      if (w.bend === 0) {
+        w.sure = SURE;
+        w.sureAt = a;
+      }
       return [vx, vz];
     }
     // Nobody steps onto the road to get round a bin, as long as there is another way.
@@ -1120,6 +1132,20 @@ export class People {
       }
     }
     return [0, 0];
+  }
+
+  /** For those who do not go anywhere: what has been thrown at them makes them run, or slides off them. */
+  private flinch(w: Walker, dt: number): void {
+    if ((w.glance -= dt) > 0) return;
+    const { obj } = w;
+    const wall = this.world.solids.hit(obj.x, obj.z, BODY - 0.05);
+    if (!wall) {
+      w.glance = GLANCE;
+      return;
+    }
+    if (w.mode !== 'down' && w.mode !== 'fallen') return this.scare(w, 2);
+    this.shake(obj, wall, dt);
+    this.world.stage.moved(obj);
   }
 
   /** Pushes somebody out of a wall by the shortest way, a little in every step. */
