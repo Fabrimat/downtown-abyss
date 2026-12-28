@@ -257,6 +257,8 @@ export class Pilot {
   private readonly radius: number;
   /** Pieces looked at in the last search. */
   looks = 0;
+  /** Something that the plan does not know was in the way in the last search. Another time it may be gone. */
+  hindered = false;
   private gate!: Gate;
   private stand!: Stand;
   private leaving = false;
@@ -274,8 +276,8 @@ export class Pilot {
     return 1 / body.curve + LEAD - body.rear;
   }
 
-  /** Into a place, from where it is now in its lane. Into a space nose first if there is room for that and it may. */
-  enter(from: Pose, d: Drive, to: Stand, nose = true): Way | null {
+  /** Into a place, from where it is now in its lane. Into a space nose first, or tail first, or whatever there is room for. */
+  enter(from: Pose, d: Drive, to: Stand, how: 'nose' | 'tail' | 'any' = 'any'): Way | null {
     const { radius } = this;
     const { body } = this.car;
     this.look(d, to, false);
@@ -330,7 +332,7 @@ export class Pilot {
     // Nose first if there is room for that, else past the space and in reverse into it.
     const turned: Axle = { x: to.x + to.fx * body.rear, z: to.z + to.fz * body.rear, a: goal.a + Math.PI };
     for (const [p, gear] of [[goal, -1], [turned, 1]] as const) {
-      if (gear < 0 && !nose) continue;
+      if (how === (gear < 0 ? 'tail' : 'nose')) continue;
       this.looks = 0;
       for (const out of this.moves(gear)) {
         const at = after(p, out);
@@ -409,6 +411,12 @@ export class Pilot {
     return null;
   }
 
+  /** Is there still room on all of a way that was found before? */
+  open(way: Way, d: Drive, at: Stand, leaving: boolean): boolean {
+    this.look(d, at, leaving);
+    return this.free(axleOf(way.from, this.car.body), way.pieces, leaving);
+  }
+
   /** Out of a space: straight, and then round to either side. The simple ones first. */
   private moves(gear: 1 | -1): Piece[][] {
     const out: Piece[][] = [];
@@ -485,6 +493,7 @@ export class Pilot {
     this.stand = at;
     this.leaving = leaving;
     this.looks = 0;
+    this.hindered = false;
   }
 
   /** Puts the parts together. */
@@ -517,15 +526,22 @@ export class Pilot {
       if (piece.long < 1e-6) continue;
       if (++this.looks > MOST) return false;
       const n = Math.ceil(piece.long / LOOK);
-      for (let k = 0; k <= n; k++) {
+      for (let i = 0; i <= n; i++) {
+        // Where it ends there is most often something. Only on the way out of something the order matters.
+        const k = starts ? i : n - i;
         const q = follow(p, piece, (piece.long * k) / n);
         b.fx = Math.cos(q.a);
         b.fz = Math.sin(q.a);
         b.x = q.x + b.fx * rear;
         b.z = q.z + b.fz * rear;
         if (this.outside(b)) return false;
-        if (!this.taken(b) && !this.blocked(b)) within = false;
-        else if (!within) return false;
+        const taken = this.taken(b);
+        const hinders = !taken && this.blocked(b);
+        if (!taken && !hinders) within = false;
+        else if (!within) {
+          this.hindered ||= hinders;
+          return false;
+        }
       }
       p = follow(p, piece, piece.long);
     }

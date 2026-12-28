@@ -7,6 +7,8 @@ import { away } from '../src/sim/plan/shape';
 import { NOWHERE, type Visit } from '../src/sim/visits';
 import type { Car } from '../src/sim/traffic';
 import { State } from '../src/sim/world';
+import type { Walker } from '../src/sim/people';
+import type { Gate, Way } from '../src/sim/ways';
 import { DT, driver, empty, massFor } from './places';
 import { Slips, slides } from './slides';
 import { nameOf, yardsOf, type Ground } from './yards';
@@ -80,6 +82,8 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
       if (c.v < 0.05) still.set(c, (still.get(c) ?? 0) + DT);
       else still.delete(c);
       if (v.phase === 'come') {
+        // A queue on the road is no waiting for the way in.
+        if (c.foe) still.delete(c);
         if (c.s > v.at - 1) seen.kerb = Math.max(seen.kerb, still.get(c) ?? 0);
         continue;
       }
@@ -159,7 +163,7 @@ describe('one car', () => {
     step();
     const [w] = game.people.list.filter((q) => q.active);
     expect(w?.mode).toBe('busy');
-    expect(car.obj.riders).toBe(0);
+    expect(car.obj.riders).toBe(riders - 1);
     const s = v.stand!;
     expect(s.kind).toBe('pump');
     // Between the car and the pump, and in neither of them.
@@ -173,16 +177,17 @@ describe('one car', () => {
     expect(car.line).toBe(v.out.line);
   });
 
-  test.each(['petrol', 'supermarket'])('nobody is in a car while it stands in its place, %s', (use) => {
+  test.each(['petrol', 'supermarket'])('the engine is off and the driver is out while a car stands in its place, %s', (use) => {
     const { game, car, v, step } = guest(use);
     const { obj } = car;
     obj.riders = 2;
     // What is drawn last has to be what is true, or the lamps would stay as they were.
-    let drawn = -1;
+    let drawn = '';
+    const say = (): string => `${obj.riders} in it, ${obj.idle ? 'off' : 'on'}`;
     const { stage } = game.world;
     const { moved } = stage;
     stage.moved = (o) => {
-      if (o === obj) drawn = o.riders;
+      if (o === obj) drawn = say();
       moved.call(stage, o);
     };
     const phases = new Set<string>();
@@ -193,8 +198,10 @@ describe('one car', () => {
         phases.add(v.phase);
         // Whoever has filled it up may sit in it and wait until the way out is free.
         const out = v.phase === 'stay' && (use === 'supermarket' || v.driver !== null);
-        if (out ? obj.riders !== 0 : obj.riders < 1) wrong.add(`${v.phase}: ${obj.riders} in it`);
-        if (drawn !== obj.riders) wrong.add(`${v.phase}: ${obj.riders} in it, ${drawn} drawn`);
+        // At a pump the one beside the driver stays where they are.
+        if (out ? obj.riders !== (use === 'petrol' ? 1 : 0) || !obj.idle : obj.riders < 1) wrong.add(`${v.phase}: ${say()}`);
+        if (v.moving && obj.idle) wrong.add(`${v.phase}: ${say()}`);
+        if (drawn !== '' && drawn !== say()) wrong.add(`${v.phase}: ${say()}, but drawn ${drawn}`);
       },
       () => car.visit === null,
       200,
@@ -202,7 +209,7 @@ describe('one car', () => {
     expect([...phases]).toEqual(['come', 'in', 'stay', 'go']);
     expect([...wrong]).toEqual([]);
     expect(car.active).toBe(true);
-    expect(obj.riders).toBe(2);
+    expect(say()).toBe('2 in it, on');
     stage.moved = moved;
   });
 
@@ -228,6 +235,150 @@ describe('one car', () => {
     bus.crash = 0;
     expect(until(step, () => car.visit === null, 60)).toBe(true);
     expect(car.active).toBe(true);
+  });
+
+  /** Somebody who stands there and does not go away by themselves. */
+  function somebody(game: Game, x: number, z: number): Walker {
+    const p = game.people as unknown as { slot(): Walker; create(w: Walker, key: string, x: number, z: number): void };
+    const w = p.slot();
+    p.create(w, 'person', x, z);
+    Object.assign(w, { mode: 'busy', timer: Infinity, v: 0 });
+    return w;
+  }
+  const leaves = (game: Game, w: Walker): void => {
+    game.people.release(w);
+    game.world.destroy(w.obj);
+  };
+  /** Middle of the pavement in a way in or out. */
+  const middle = (g: Gate): [number, number] => [g.x + g.nx * (g.walk / 2), g.z + g.nz * (g.walk / 2)];
+
+  test('nobody turns in across the pavement while somebody walks there', () => {
+    const { game, v, step } = guest('supermarket');
+    const g = v.gateIn;
+    const [x, z] = middle(g);
+    // To and fro in front of the car, never further than two steps from the middle.
+    const w = somebody(game, x, z);
+    for (let t = 0; t < 40 && v.car.visit === v && v.waits < 4; t += DT) {
+      const u = Math.sin(t * 1.2) * 1.5;
+      [w.obj.x, w.obj.z] = [x + g.ux * u, z + g.uz * u];
+      step();
+      expect(v.inside).toBe(false);
+    }
+    expect(v.waits).toBeGreaterThan(3.9);
+    leaves(game, w);
+    expect(until(step, () => v.inside, 5)).toBe(true);
+  });
+
+  test('nobody comes out across the pavement while somebody walks there', () => {
+    const { game, v, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go', 150)).toBe(true);
+    const g = v.gateOut;
+    const [x, z] = middle(g);
+    const w = somebody(game, x, z);
+    for (let t = 0; t < 40 && v.waits < 8; t += DT) {
+      const u = Math.sin(t * 1.2) * 1.5;
+      [w.obj.x, w.obj.z] = [x + g.ux * u, z + g.uz * u];
+      step();
+      expect(v.off).toBe(false);
+    }
+    expect(v.waits).toBeGreaterThan(7.9);
+    leaves(game, w);
+    expect(until(step, () => v.car.visit === null, 30)).toBe(true);
+  });
+
+  test('nobody comes out into the traffic', () => {
+    const { game, v, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go', 150)).toBe(true);
+    const { line, side, s } = v.out;
+    const at = side > 0 ? s : line.length - s;
+    // First somebody stands there, and then somebody comes along.
+    const stands = driver(game, 'car', line, side, at + 2);
+    for (let t = 0; t < 40 && v.waits < 6; t += DT) {
+      stands.crash = 1;
+      step();
+      expect(v.off).toBe(false);
+    }
+    expect(v.waits).toBeGreaterThan(5.9);
+    game.traffic.release(stands);
+    game.world.destroy(stands.obj);
+    const comes = driver(game, 'car', line, side, at - 16);
+    comes.v = 9;
+    let passed = false;
+    for (let t = 0; t < 6 && !passed; t += DT) {
+      step();
+      passed = comes.line !== line || comes.s > at;
+      if (!passed) expect(v.off).toBe(false);
+    }
+    expect(passed).toBe(true);
+    expect(until(step, () => v.car.visit === null, 30)).toBe(true);
+  });
+
+  test('whoever fills up does not vanish without the car', () => {
+    const { game, car, v, step } = guest('petrol');
+    expect(until(step, () => v.driver !== null, 40)).toBe(true);
+    const w = v.driver!;
+    const env = (game as unknown as { near: { x: number; z: number; range: number } }).near;
+    const { world } = game;
+    world.hidden = () => true;
+    // People are taken away sooner than cars that stand with their nose to the hole.
+    env.range = 100;
+    const go = (d: number): void => {
+      [env.x, env.z] = [w.obj.x + car.box.fx * d, w.obj.z + car.box.fz * d];
+      step();
+    };
+    go(126);
+    expect(car.active).toBe(true);
+    expect([w.active, v.driver]).toEqual([true, w]);
+    // Too far for the car as well: then both of them go.
+    go(160);
+    expect(car.active).toBe(false);
+    for (let k = 0; k < 5; k++) step();
+    expect(w.active).toBe(false);
+  });
+
+  test('passengers are still there when the driver has run away', () => {
+    const { game, car, v, step } = guest('petrol');
+    const { obj } = car;
+    obj.riders = 3;
+    expect(until(step, () => v.driver !== null, 40)).toBe(true);
+    v.driver!.mode = 'flee';
+    expect(until(step, () => !car.active, 5)).toBe(true);
+    expect(obj.state).toBe(State.Still);
+    expect(obj.riders).toBe(2);
+    expect(game.people.list.filter((q) => q.active)).toHaveLength(1);
+  });
+
+  test('there is one search for a way in each step, and none for a way that is known', () => {
+    const { car, v, step } = guest('supermarket');
+    let searches = 0;
+    let most = 0;
+    for (const name of ['enter', 'leave'] as const) {
+      const old = v.pilot[name] as (...a: unknown[]) => Way | null;
+      (v.pilot as unknown as Record<string, unknown>)[name] = (...a: unknown[]) => (searches++, old.apply(v.pilot, a));
+    }
+    const each = (): void => {
+      const before = searches;
+      step();
+      most = Math.max(most, searches - before);
+    };
+    expect(until(each, () => v.phase === 'stay', 60)).toBe(true);
+    expect(searches).toBeGreaterThan(0);
+    expect(most).toBe(1);
+    // The way out was looked for before it turned in.
+    searches = 0;
+    expect(until(each, () => car.visit === null, 150)).toBe(true);
+    expect(searches).toBe(0);
+  });
+
+  test('two cars that look for a way at once do it one after the other', () => {
+    const { game, v } = guest('supermarket');
+    const visits = game.traffic.visits as unknown as { env: { tick: number }; recall(v: Visit, kind: null, search: () => null): null | undefined };
+    let searches = 0;
+    const ask = (): null | undefined => visits.recall(v, null, () => (searches++, null));
+    visits.env.tick++;
+    expect([ask(), ask(), searches]).toEqual([null, undefined, 1]);
+    visits.env.tick++;
+    expect([ask(), searches]).toEqual([null, 2]);
   });
 
   test('without its driver a car stays where it is, and nobody else gets the place', () => {

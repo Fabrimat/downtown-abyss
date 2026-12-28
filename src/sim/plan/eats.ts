@@ -66,9 +66,12 @@ export function food(l: Lot): void {
     return k < 0 ? null : deck.splice(k, 1)[0]!;
   };
   const folk = (x: number, z: number, fx: number, fz: number, what: Item['folk'], tint: number = rng.pick(CLOTHES)): void => {
-    l.put('person', x, z, Math.atan2(fx, fz), tint, 1, 1, 1, false);
     // At night one half goes home, the other half has another one.
-    l.out[l.out.length - 1]!.folk = { ...what, ...(rng.chance(0.4) ? { day: true } : {}) };
+    const day = rng.chance(0.4);
+    // Whoever stands needs room of their own: around a corner there may be the tables of somebody else.
+    if (what?.act === Act.Sit) l.put('person', x, z, Math.atan2(fx, fz), tint, 1, 1, 1, false);
+    else if (!l.place('person', x, z, fx, fz, tint, 1, 1, 1, 0.02)) return;
+    l.out[l.out.length - 1]!.folk = { ...what, ...(day ? { day: true } : {}) };
   };
   /** A table and whoever sits at it. */
   const table = (x: number, z: number, fx: number, fz: number, tint: number, long = false): boolean => {

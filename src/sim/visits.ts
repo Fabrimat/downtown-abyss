@@ -16,6 +16,7 @@ import { places, type Need, type Stand, type Yard } from './plan/stands';
 import { laneAt, ride } from './plan/streets';
 import type { Car, TrafficEnv } from './traffic';
 import { Pilot, Traveller, gateOf, type Gate, type Way } from './ways';
+import type { Pose } from './steering';
 import type { World } from './world';
 
 /** Longest vehicle that turns in: vans and lorries have no room in a space. */
@@ -58,6 +59,16 @@ const FRIGHT = 13;
 /** How far the car may be from where it was expected, in metres and in radians, before the way is worked out again. */
 const EXACT = 0.01;
 const STRAIGHT = 0.002;
+/** Ways that are remembered, and the seconds for which nobody looks again after something stood in every one of them. */
+const KNOWN = 600;
+const SHUT = 10;
+
+/** What is known about the way into a place or out of it, for one size of car. */
+interface Memory {
+  way: Way | null;
+  /** There is none before this time. */
+  shut: number;
+}
 
 /** Coming along the road, turning in, standing there, and on the way out. */
 type Phase = 'come' | 'in' | 'stay' | 'go';
@@ -89,7 +100,7 @@ export class Visit {
   /** Who stands beside the car while it fills up, and who that was when they got out. */
   driver: Walker | null = null;
   who = 0;
-  /** How many get in again before it leaves, besides the one at the pump. */
+  /** How many got out in a space, and get in again before it leaves. */
   aside = 0;
   /** The driver has looked for a way out and found none. */
   refused = false;
@@ -130,6 +141,10 @@ export class Visits {
   private readonly spot = new Box();
   private env!: TrafficEnv;
   private most = 0;
+  private readonly known = new Map<string, Memory>();
+  /** The last step in which somebody searched for a way, and whether another one had to wait then. */
+  private searched = -1;
+  private waiting = false;
 
   constructor(
     private readonly world: World,
@@ -153,7 +168,10 @@ export class Visits {
       list[k] = list[list.length - 1]!;
       list.pop();
     }
-    // One search per step is enough.
+    // Whoever stands and waits for a way comes first.
+    const { waiting } = this;
+    this.waiting = false;
+    if (waiting) return;
     for (const v of list) {
       if (v.phase !== 'come' || v.ready || v.at - v.car.s > EARLY) continue;
       this.think(v);
@@ -192,16 +210,47 @@ export class Visits {
     const s = v.stand;
     if (!v.way) {
       const [x, z, fx, fz] = ride(c.line, c.dir, v.at, laneAt(c.line, c.lane));
-      v.way = pilot.enter({ x, z, fx, fz }, v.into, s, !v.tail);
-      if (!v.way) v.stand = null;
+      const way = this.recall(v, v.tail ? 'tail' : 'nose', () => pilot.enter({ x, z, fx, fz }, v.into, s, v.tail ? 'tail' : 'nose'));
+      if (way === undefined) return;
+      v.way = way;
+      if (way) return;
+      if (s.kind === 'space' && !v.tail) v.tail = true;
+      else v.stand = null;
       return;
     }
     const f = v.way.tail ? -1 : 1;
-    if (pilot.leave({ x: s.x, z: s.z, fx: s.fx * f, fz: s.fz * f }, v.out, s)) v.ready = true;
+    const out = this.recall(v, f > 0 ? 'out' : 'ahead', () => pilot.leave({ x: s.x, z: s.z, fx: s.fx * f, fz: s.fz * f }, v.out, s));
+    if (out === undefined) return;
+    if (out) v.ready = true;
     else if (s.kind === 'space' && !v.way.tail) {
       v.way = null;
       v.tail = true;
     } else v.stand = null;
+  }
+
+  /**
+   * A way that is already known, if it is still free, or else a search for one. There is only one search in each
+   * step of the game, for everybody together: undefined means that it is not the turn of this car yet.
+   */
+  private recall(v: Visit, kind: 'nose' | 'tail' | 'out' | 'ahead' | null, search: () => Way | null): Way | null | undefined {
+    const { env, known } = this;
+    const { car: c, pilot } = v;
+    const leaving = kind === 'out' || kind === 'ahead';
+    const d = leaving ? v.out : v.into;
+    const key = kind && `${v.stand!.id} ${d.line.id} ${d.s} ${c.len} ${c.wide} ${kind}`;
+    const m = key ? known.get(key) : undefined;
+    if (m?.way && pilot.open(m.way, d, v.stand!, leaving)) return m.way;
+    if (m && env.time < m.shut) return null;
+    if (this.searched === env.tick) {
+      this.waiting = true;
+      return undefined;
+    }
+    this.searched = env.tick;
+    const way = search();
+    if (!key) return way;
+    if (known.size >= KNOWN) known.clear();
+    known.set(key, { way: way ?? m?.way ?? null, shut: way ? 0 : pilot.hindered || m?.way ? env.time + SHUT : Infinity });
+    return way;
   }
 
   /** Any place in the yard that is large enough and that nobody stands in or is on the way to. */
@@ -250,7 +299,11 @@ export class Visits {
     if (this.busy(v) || !this.pavement(v.gateIn)) return false;
     const from = v.way!.from;
     const off = Math.hypot(box.x - from.x, box.z - from.z) > EXACT || Math.abs(box.fx * from.fz - box.fz * from.fx) > STRAIGHT;
-    if (off) v.way = v.pilot.enter({ x: box.x, z: box.z, fx: box.fx, fz: box.fz }, v.into, v.stand!, !v.tail);
+    if (off) {
+      const way = this.recall(v, null, () => v.pilot.enter({ x: box.x, z: box.z, fx: box.fx, fz: box.fz }, v.into, v.stand!, v.tail ? 'tail' : 'nose'));
+      if (way === undefined) return false;
+      v.way = way;
+    }
     if (!v.way) {
       this.drop(v);
       return false;
@@ -320,7 +373,13 @@ export class Visits {
   /** Looks for the way out, from wherever it stands. */
   setOut(c: Car, v: Visit): void {
     const { box } = c;
-    v.way = v.pilot.leave({ x: box.x, z: box.z, fx: box.fx, fz: box.fz }, v.out, v.stand!);
+    const s = v.stand!;
+    const from: Pose = { x: box.x, z: box.z, fx: box.fx, fz: box.fz };
+    // Exactly in its place, and not pushed about.
+    const there = Math.hypot(box.x - s.x, box.z - s.z) < EXACT && Math.abs(box.fx * s.fz - box.fz * s.fx) < STRAIGHT;
+    const way = this.recall(v, !there ? null : box.fx * s.fx + box.fz * s.fz > 0 ? 'out' : 'ahead', () => v.pilot.leave(from, v.out, s));
+    if (way === undefined) return;
+    v.way = way;
     c.jammed = c.lost = 0;
     if (v.way) {
       this.board(v);
@@ -353,17 +412,21 @@ export class Visits {
       v.driver = this.people.attend(beside[0], beside[1], Math.atan2(need.x - beside[0], need.z - beside[1]), obj);
       if (v.driver) v.who = v.driver.n;
     }
-    // The engine is off, and nobody is in it until it leaves.
-    v.aside = obj.riders;
-    obj.riders = 0;
+    // In a space everybody gets out. At a pump only one of them does, and the others wait in the car.
+    if (!need) {
+      v.aside = obj.riders;
+      obj.riders = 0;
+    }
+    obj.idle = true;
     this.world.stage.moved(obj);
   }
 
-  /** Everybody is back in the car. */
+  /** Everybody is back in the car, and somebody is at the wheel. */
   private board(v: Visit): void {
     const { obj } = v.car;
     if (v.aside > 0) obj.riders += v.aside;
     v.aside = 0;
+    obj.idle = false;
     this.world.stage.moved(obj);
   }
 

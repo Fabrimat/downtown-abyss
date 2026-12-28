@@ -1,4 +1,5 @@
 /** Every space and every pump that the plan writes down is one that a car can drive to and leave again. */
+import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Box, depth } from '../src/sim/boxes';
@@ -41,6 +42,12 @@ test('every yard has its places, and nothing but what is parked there stands in 
   expect([...kinds].sort()).toEqual(['petrol', 'retail', 'supermarket']);
 });
 
+test('what is written down is the same on every device', () => {
+  // Only square roots are exact everywhere.
+  const used = [...readFileSync('src/sim/plan/stands.ts', 'utf8').matchAll(/Math\.(\w+)/g)].map((m) => m[1]!);
+  expect(used.filter((f) => !['sqrt', 'abs', 'min', 'max', 'floor', 'ceil', 'round', 'sign'].includes(f))).toEqual([]);
+});
+
 describe('ways to the places and back', () => {
   test.each(['car', 'sedan', 'taxi'] as const)('a %s gets into them and out again', { timeout: 300_000 }, (key) => {
     const v = vehicle(key);
@@ -68,7 +75,7 @@ describe('ways to the places and back', () => {
         // Nobody goes in where they do not get out again. Whoever cannot turn round in the lane goes in in reverse.
         const from = { x, z, fx, fz };
         let into = pilot.enter(from, way, s);
-        if (into && !into.tail && !pilot.leave(s, off, s)) into = s.kind === 'space' ? pilot.enter(from, way, s, false) : null;
+        if (into && !into.tail && !pilot.leave(s, off, s)) into = s.kind === 'space' ? pilot.enter(from, way, s, 'tail') : null;
         const what = `${s.kind} at ${s.x.toFixed(0)},${s.z.toFixed(0)}, ${nameOf(g)}`;
         if (!into) {
           not++;
