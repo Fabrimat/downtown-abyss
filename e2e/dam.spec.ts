@@ -29,6 +29,7 @@ const SCENES: Scene[] = [
   { name: 'phone', mass: 700, clock: 30, season: 'spring', size: { width: 320, height: 568 }, by: [4, -28] },
   { name: 'huge', mass: 60000, clock: 30, season: 'summer', size: WIDE, by: [0, -46] },
   { name: 'lake', mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [0, 24] },
+  { name: 'end', mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [0, -49] },
   { name: 'pot', mass: 700, clock: 30, season: 'summer', size: WIDE, by: [2, -13] },
   { name: 'beside', mass: 300, clock: 30, season: 'summer', size: WIDE, by: [-13, -9] },
 ];

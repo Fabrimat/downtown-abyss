@@ -72,19 +72,18 @@ uniform float uNight;
     n = n * .6 + .4 * vnoise(vec2(u * 23. + 3., way * 2.4 - uRun.z * 5.4));
   #endif
   float over = smoothstep(.55, 1., s / (uFall.x + ${BEHIND.toFixed(1)}));
-  // Where it runs out the strands break up into patches.
-  n = mix(n, vnoise(vec2(u * 8. + 7., s * .45 - uRun.z * 3.6)), over * .75);
+  // Where it runs out the strands break up into patches, and those into thin streaks.
+  n = mix(n, mix(vnoise(vec2(u * 8. + 7., s * .45 - uRun.z * 3.6)), vnoise(vec2(u * 30. + 2., s * .8 - uRun.z * 4.2)), smoothstep(.1, .5, over)), smoothstep(0., .5, over) * .9);
+  // It gives way to the hole, whether that stands in it or behind it: the closer, the fewer and smaller its drops.
+  vec3 rel = vWPos - uEye;
+  float t = dot(rel, uSight.xyz), r = max(.01, uHole.z * min(1., t / uSight.w));
+  float near = t < uSight.w + uHole.z ? 1. - smoothstep(1.1, 1.9, length(rel - uSight.xyz * t) / r) : 0.;
+  n = mix(n, vnoise(vec2(u * 26. + 5., s * 1.5 - uRun.z * 4.6)), smoothstep(0., .6, near));
   float edge = abs(u) + .3 * (n - .5) * (.15 + down);
-  if (vLip <= 0.) {
-    // Ragged at its sides, and torn into strands where it runs out.
-    if (edge > 1. - .08 * down || n < over * .85 - .12) discard;
-    // It gives way to the hole, whether that stands in it or behind it.
-    vec3 rel = vWPos - uEye;
-    float t = dot(rel, uSight.xyz), r = uHole.z * min(1., t / uSight.w);
-    if (t < uSight.w + uHole.z && length(rel - uSight.xyz * t) < r * (1.12 + .3 * (n - .5))) discard;
-  }
+  // Ragged at its sides, and torn into strands where it runs out.
+  if (vLip <= 0. && (edge > 1. - .08 * down || n < max(over * .85 - .12, near * 1.05 - .05))) discard;
   // Smooth and clear at the edge of the wall, white below.
-  float foam = smoothstep(.72 - .3 * down, .95 - .22 * down, n) * (1. - .35 * over);
+  float foam = smoothstep(.72 - .3 * down, .95 - .22 * down, n) * (1. - .6 * over);
   foam = max(foam, smoothstep(.8, .95, edge) * .85);
   vec3 c = mix(vec3(.16, .52, .56), vec3(.42, .72, .78), smoothstep(.2, .7, n) * .6 + .4 * down);
   // It leaves the lake in the colour of the lake.
