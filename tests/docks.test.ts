@@ -14,7 +14,7 @@ import { beside, watch } from './watch';
 import { meets, nameOf, spanOf, under, yardsOf, type Ground } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 8];
-const SECONDS = Number(process.env['SECONDS'] ?? 150);
+const SECONDS = Number(process.env['SECONDS'] ?? 260);
 const TELL = process.env['TELL'] === '1';
 const lorry: Vehicle = { body: chassis(ARCH.truck.d), wide: ARCH.truck.w, long: ARCH.truck.d };
 const boxOf = (p: Pose): Box => Object.assign(new Box(), { x: p.x, z: p.z, fx: p.fx, fz: p.fz, hw: lorry.wide / 2, hd: lorry.long / 2 });
@@ -195,11 +195,11 @@ describe('one lorry', () => {
 });
 
 describe('by itself', () => {
-  // Behind a terminal, on a pier and in a block with stores.
+  // On a pier and in a block with stores or a terminal, for long enough to see them leave again.
   const some = SEEDS.flatMap((seed) => {
     const own = all.filter((g) => g.seed === seed);
     const pier = own.find((g) => g.yard.stands.length === 4);
-    return [pier, ...own.filter((g) => g.yard.stands.length !== 4).slice(0, 2)].flatMap((g) => g ?? []);
+    return [pier, ...own.filter((g) => g.yard.stands.length !== 4).slice(1, 2)].flatMap((g) => g ?? []);
   });
 
   test('lorries come to the docks and leave them again', { timeout: 600_000 }, () => {
@@ -218,6 +218,6 @@ describe('by itself', () => {
       expect.soft(seen.stood, nameOf(g)).toBeLessThan(75);
     }
     expect(came).toBeGreaterThan(3);
-    expect(back).toBeGreaterThan(0);
+    expect(back).toBeGreaterThan(2);
   });
 });

@@ -357,7 +357,7 @@ const NERVE = 1.2;
 const BRINK = 4;
 const MIX_TOTAL = MIX.reduce((n, m) => n + m[1], 0);
 /** Share of the others who are lorries on the roads next to a yard with docks, and how much more lorries like a road that has one. */
-const FREIGHT = 0.4;
+const FREIGHT = 0.25;
 const DELIVERY = 1.5;
 
 /** Things smaller than this are driven over. A fallen lamp is not. */
@@ -1611,6 +1611,8 @@ export class Traffic {
         }
         if (ahead < front - 0.4) continue;
       }
+      // Across the pavement somebody is always walking beside a long vehicle. Only those in front of it count.
+      if (inside && ahead < front - 0.4) continue;
       // Where will they be in a moment?
       const drift = w.mode === 'idle' || w.mode === 'wait' ? 0 : (Math.sin(w.yaw) * fz - Math.cos(w.yaw) * fx) * w.speed * 0.8;
       const soon = beside + drift;

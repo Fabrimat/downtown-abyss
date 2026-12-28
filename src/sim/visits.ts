@@ -284,17 +284,19 @@ export class Visits {
 
   /** Metres until somebody on the road stops to let a car out of a yard. Not at once, and not for ever. */
   lets(c: Car, front: number): number {
+    let gap = Infinity;
     for (const v of this.list) {
       if (v.phase !== 'go' || c.line !== v.out.line) continue;
       const against = c.dir !== v.out.side;
       if (against && !this.sweeps(v, c)) continue;
-      // Somebody came along while the car was already on its way out, or it has waited for long enough.
-      if (v.off ? v.car.lost < 1 : v.waits < ASKS || (v.waits - ASKS) % ROUND > LETS) continue;
+      // It needs the lane of those who come the other way until it is back in its own. The others only stop when somebody came along
+      // while it was already on its way out, or when it has waited for long enough.
+      if (v.off ? !against && v.car.lost < 1 :v.waits < ASKS || (v.waits - ASKS) % ROUND > LETS) continue;
       const left = (c.dir > 0 ? v.out.s : c.line.length - v.out.s) - (against ? v.end + 1 : HOLDS) - front;
       // Whoever is past that place, or cannot stop any more, drives on.
-      if (left > (c.v * c.v) / 14 - 0.5) return Math.max(0, left);
+      if (left > (c.v * c.v) / 14 - 0.5) gap = Math.min(gap, Math.max(0, left));
     }
-    return Infinity;
+    return gap;
   }
 
   /** On the road before the way in: the speed for it, or 0 while it has to wait. Infinity when it simply drives on. */
