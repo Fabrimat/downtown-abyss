@@ -2,14 +2,14 @@
 import { describe, expect, test } from 'vitest';
 import { RUN_KEY, fileOpen, foreignRun, join, parseKept, readKept, takeUp, writeKept, type Kept, type State } from '../src/kept';
 import { Ledger } from '../src/ledger';
-import { FILED, SAVE_KEY, WORLD, defaultSave, loadSave, overtaken, parseSave, recordRun, runId, storeSave, type RunSummary } from '../src/save';
+import { FILED, SAVE_KEY, WORLD, defaultSave, loadSave, overtaken, parseSave, recordRun, runId, storeSave, type RunSummary, type Save } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { RUN_FORMAT, packPairs, packTaken, parseFrozen, unpackPairs, unpackTaken, type Frozen } from '../src/sim/frozen';
 import { Game, TRAIL } from '../src/sim/game';
 import { radiusForMass } from '../src/sim/rules';
 import { yearOf } from '../src/sim/seasons';
-import { pack, unpack } from '../src/transfer';
+import { pack, replace, unpack } from '../src/transfer';
 import { massFor } from './places';
 
 const copy = (f: Frozen): Frozen => parseFrozen(JSON.parse(JSON.stringify(f)), WORLD)!;
@@ -389,6 +389,31 @@ describe('two states become one', () => {
     // Twice is the same as once.
     const once = join(a, b).save;
     expect(join({ save: once, kept: null }, b).save).toEqual(once);
+  });
+
+  test('a copy from another city is no news to whoever has already played in this one', () => {
+    for (const other of [WORLD - 1, WORLD + 1]) {
+      const [here, there] = [state(null), state(null, false, 'two')];
+      here.save.taught = there.save.taught = true;
+      here.save.world = WORLD;
+      there.save.world = other;
+      expect([join(here, there).save.world, join(there, here).save.world]).toEqual([WORLD, WORLD]);
+      expect(join(there, there).save.world).toBe(other);
+    }
+  });
+
+  test('a device that was never played has seen no city, and a copy that is brought in follows the same rule', () => {
+    for (const other of [WORLD - 1, WORLD + 1]) {
+      const [here, there, fresh] = [state(null).save, state(null, false, 'two').save, defaultSave()];
+      for (const s of [here, there]) s.taught = true;
+      there.world = other;
+      expect([join({ save: fresh, kept: null }, { save: there, kept: null }).save.world, join({ save: there, kept: null }, { save: fresh, kept: null }).save.world]).toEqual([other, other]);
+      const brought = (into: Save): number => {
+        replace(into, unpack(pack(there))!.save);
+        return into.world;
+      };
+      expect([brought(defaultSave()), brought(here)]).toEqual([other, WORLD]);
+    }
   });
 
   test('on one device the counter decides, not the clock', () => {

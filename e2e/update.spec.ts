@@ -369,7 +369,7 @@ async function withoutConnection(context: BrowserContext, name: string): Promise
   }
   // The other languages are part of the copy.
   for (const [choice, lang] of [['it', 'it'], ['', 'en']] as const) {
-    await page.locator('.form select').first().selectOption(choice);
+    await page.locator(`.form .choice:has([value="it"]) label:has([value="${choice}"])`).click();
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
   }
   expect(errors).toEqual([]);
@@ -546,8 +546,11 @@ test('a host that keeps handing out an old page causes one reload, not a loop', 
   expect(await running(page)).toBe(buildOf('alpha'));
   serve('beta');
   // Some time later.
-  await page.evaluate(() => sessionStorage.clear());
-  await page.goto(home, { waitUntil: 'commit' });
+  // Without its mark the page may also reload by itself, so nothing here waits for one certain navigation.
+  await page.evaluate(() => {
+    sessionStorage.clear();
+    location.reload();
+  });
   await becomes(page, 'beta');
   await context.close();
 });

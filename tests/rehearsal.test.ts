@@ -160,7 +160,10 @@ describe('what waits hidden', () => {
       return all;
     };
     const same = (): void => {
+      // Smoke rises by chance. The same chance for both, or one of them has a puff more.
+      const chance = vi.spyOn(Math, 'random').mockReturnValue(0.4);
       for (const { view, game } of [real, plain]) view.render(game, 0);
+      chance.mockRestore();
       expect(real.paper.picture).toEqual(plain.paper.picture);
       expect(state(real.view)).toEqual(state(plain.view));
     };

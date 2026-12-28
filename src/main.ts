@@ -1,17 +1,25 @@
 import './ui/tokens.css';
+import './ui/dark.css';
 import './ui/style.css';
 import './ui/parts.css';
 import './ui/hud.css';
 import './ui/folder.css';
+import './ui/pages.css';
+import './ui/title.css';
+import './ui/slips.css';
+import './ui/map.css';
 import { Ears } from './audio/ears';
 import { Sound } from './audio/sound';
 import { CHANGE } from './audio/changes';
 import { clamp } from './core/math';
 import { seedOfCity } from './core/rng';
 import { Input } from './input';
+import { actOf, isOwn, onMap, readKeyboard } from './keys';
+import { Pad } from './pad';
 import { EARLY, number, onLanguage, pretend, speak, spoken, t, wanted } from './lang';
 import { Ledger } from './ledger';
 import { LOOKS, lookById } from './looks';
+import { Fullscreen } from './fullscreen';
 import { Installer, persist } from './offline';
 import type { Meter } from './meter';
 import { PERMITS, settle, type Grant } from './permits';
@@ -167,7 +175,9 @@ async function boot(): Promise<void> {
   let stamped: Grant[] = [];
   const autoplay = params.has('auto');
   const input = new Input(canvas);
+  const full = new Fullscreen();
   const want = { x: 0, z: 0 };
+  const pad = new Pad(() => save.settings.keys, () => input.onGulp(), () => save.settings.stays);
   /** Next step of the first run lessons. */
   let lesson = 0;
   /** Destination picked on the map. */
@@ -508,6 +518,7 @@ async function boot(): Promise<void> {
     plans.delete(opts.seed);
     game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
+    game.birds.still = game.animals.still = view.reducedMotion;
     game.lens.wish = distance();
     view.reset(game);
     game.prepare();
@@ -556,7 +567,8 @@ async function boot(): Promise<void> {
 
   /** The play view has been drawn once. */
   let warmed = false;
-  const attract = (): void => {
+  /** The city behind the title. When it has to begin again, whatever page is open stays open. */
+  const attract = (again = false): void => {
     mode = 'title';
     ledger = null;
     newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
@@ -566,7 +578,7 @@ async function boot(): Promise<void> {
     input.enable(false);
     ui.showHud(false);
     sound.run(false);
-    ui.title();
+    if (!again) ui.title();
     // Once the title itself is there and somebody is reading it.
     if (!warmed) setTimeout(() => {
       if (mode !== 'title' || document.hidden) return;
@@ -597,6 +609,8 @@ async function boot(): Promise<void> {
   const start = (from: Kept | null = null): void => {
     if (lost || !upToDate()) return;
     if (updater.ready) return void updater.apply();
+    // First of all, while the browser still remembers the tap.
+    if (save.settings.fullscreen) full.set(true);
     save.world = WORLD;
     sound.unlock();
     if (from) {
@@ -634,6 +648,7 @@ async function boot(): Promise<void> {
     );
     if (tools?.marked) ledger = null;
     view.orbit = 0;
+    view.seat = null;
     view.marksOn = save.settings.marks;
     ui.close();
     ui.showHud(true);
@@ -759,16 +774,23 @@ async function boot(): Promise<void> {
   }
 
   const updater = new Updater({
-    // Not while somebody is typing the name of a city.
-    safe: () => (mode === 'title' && !(document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text')) || (mode === 'over' && document.hidden),
+    // Not while a slip of the title is open: a name that was typed there is only taken over at the end.
+    safe: () => (mode === 'title' && !document.querySelector('.picker') && !(document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'text')) || (mode === 'over' && document.hidden),
     offer: () => ui.offerUpdate(),
   });
   document.addEventListener('focusout', () => setTimeout(() => updater.settle()));
   const installer = new Installer();
+  // Leaving it takes a gesture or a key that somebody may have pressed by accident: nothing goes on behind it.
+  full.onLeft = () => {
+    if (mode === 'map') closeMap();
+    if (!game.choice) pause();
+  };
   updater.copy.changed = installer.changed = () => ui.offlineChanged();
 
   /** The cards have been answered: the next ones, or on with the run. */
   const answered = (): void => {
+    // The arrows that went through the cards have not steered.
+    if (input.stays) input.release();
     // The run may have been paused behind the cards, for example by a phone call.
     if (mode === 'paused') resume();
     else if (game.choice) ui.choose(game);
@@ -846,12 +868,14 @@ async function boot(): Promise<void> {
         storeSave(shelf, save);
         view.setLook(lookById(id));
       },
+      seat: (at) => (view.seat = at),
       // The run is kept when the page goes away, like any other that is cut off.
       update: () => updater.apply(),
       check: () => updater.check(),
       updateReady: () => updater.ready,
       language: () => speak(wanted(save.settings.lang)),
       offline: () => ({ now: updater.copy.now, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
+      full,
       install: () => void installer.ask(),
       farthest: () => level().zoom,
       light: () => (refused && !rich() ? 'failed' : view.glow),
@@ -903,7 +927,9 @@ async function boot(): Promise<void> {
       goal = g;
     },
     click: () => sound.play('click'),
+    key: (code) => onMap(code, save.settings.keys),
   });
+  void readKeyboard();
 
   // Nothing is lost by it: whatever is on screen is written again.
   onLanguage(() => {
@@ -914,6 +940,10 @@ async function boot(): Promise<void> {
 
   /** All progress has been replaced or thrown away. Only happens on the title screen. */
   const changed = (): void => {
+    // What there was to tell was about the progress that has gone.
+    backlog = [];
+    spoilt = false;
+    ui.forgetNews();
     settle(save);
     storeSave(shelf, save);
     void speak(wanted(save.settings.lang));
@@ -950,9 +980,12 @@ async function boot(): Promise<void> {
     view.choose(extras);
     view.enrich(rich());
     sound.volumes(s);
+    input.keys = s.keys;
+    input.stays = s.stays;
+    input.reach = s.reach;
     view.shakeOn = s.shake;
     view.charmsOn = s.charms;
-    view.reducedMotion = ui.reduced;
+    view.reducedMotion = game.birds.still = game.animals.still = ui.reduced;
     if (mode !== 'title') view.marksOn = s.marks;
     else if (shown !== planned()) {
       // Only when another one has been chosen: the title may have moved on by itself.
@@ -980,12 +1013,19 @@ async function boot(): Promise<void> {
   };
 
   window.addEventListener('keydown', (e) => {
-    if ((e.code === 'Escape' || e.code === 'KeyP') && mode === 'play' && !game.choice) {
+    const act = actOf(e.code, save.settings.keys);
+    if (act === 'pause' && mode === 'play' && !game.choice) {
       e.preventDefault();
       pause();
-    } else if (e.code === 'KeyM' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) openMap();
-    else if (e.code === 'KeyC' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) openCase();
-    else if (e.code === 'KeyP' && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
+    } else if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    else if (act === 'map') openMap();
+    else if (act === 'case') openCase();
+    else if (e.code === 'KeyF' && !(e.target instanceof HTMLInputElement && e.target.type === 'text') && !(e.target instanceof HTMLTextAreaElement)) full.set(!full.on);
+    else if (act === 'pause' && isOwn(e.code) && mode === 'paused' && !game.choice && !(e.target instanceof HTMLInputElement)) resume();
+  });
+  // Nobody plays in a window that is not in front.
+  window.addEventListener('blur', () => {
+    if (!game.choice) pause();
   });
 
   window.addEventListener('pointerdown', () => sound.wake(), { once: true, capture: true });
@@ -1059,6 +1099,7 @@ async function boot(): Promise<void> {
 
   const clock = (): number => performance.now();
   let last = 0;
+  let polled = 0;
   let cpu = 0;
   let worst = 0;
   let frames = 0;
@@ -1069,13 +1110,16 @@ async function boot(): Promise<void> {
         auto.update(dt);
         want.x = auto.ix;
         want.z = auto.iz;
-      } else input.read(want);
+      } else {
+        input.read(want);
+        if (pad.x !== 0 || pad.z !== 0) Object.assign(want, { x: pad.x, z: pad.z });
+      }
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);
         if ((running.since += dt) > KEEPING) keep();
       }
-      if (mode === 'title' && game.over) attract();
+      if (mode === 'title' && game.over) attract(true);
     }
   };
 
@@ -1105,13 +1149,16 @@ async function boot(): Promise<void> {
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
     if (document.hidden) return;
+    pad.poll(clamp((now - polled) / 1000, 0, 0.1), mode === 'map' ? 'map' : mode === 'play' && !game.choice ? 'play' : 'page', mode === 'map' ? chart.root : ui.layer);
+    polled = now;
     if (mode === 'map') chart.frame(now);
     if (lost || mode === 'map' || !pace.due(now, extras.pictures)) return;
     const real = last === 0 ? 1 / 60 : (now - last) / 1000;
     last = now;
     const strain = pace.strain(real, extras.pictures);
     const t0 = performance.now();
-    let dt = clamp(real, 0.001, 0.05);
+    // A slower run is slower as a whole, with everything that moves in it.
+    let dt = clamp(real, 0.001, 0.05) * (mode === 'play' ? save.settings.speed : 1);
     if (tools) dt = tools.run(dt, step);
     else step(dt);
     // A slow machine draws few pictures, so it does more in each.
@@ -1121,6 +1168,7 @@ async function boot(): Promise<void> {
     view.strain = mode === 'paused' ? 0 : Math.min(strain, 0.05);
     view.render(game, mode === 'paused' ? 0 : dt);
     if (metered) meter?.end();
+    ui.dim(game.night);
     if (frames === 60) log.worked();
     if (log.trial) {
       proven = view.lit ? proven + 1 : 0;

@@ -6,6 +6,7 @@
  * twice. Some of them notice the hole very late.
  */
 import { clamp, damp } from '../core/math';
+import { wing } from '../core/wings';
 import { ARCH, BIRDS } from './archetypes';
 import type { Boats } from './boats';
 import { CH } from './terrain';
@@ -18,6 +19,15 @@ const FLIGHT = 5;
 const PACE = 1.05;
 /** Metres per second at which the way down gets longer when the post is gone. */
 const SINK = 2;
+/** A swan runs over the water for so long before it is in the air, in seconds, and glides over it before it sits. */
+const RUN = 0.8;
+/** How fast wings beat, in radians per second. Nobody sees small ones well, so they are slow for their size. */
+const BEAT = { gull: 11, swan: 8 } as const;
+/** How high wings are held by a bird that glides, and the time in which they open or fold, in seconds. */
+const GLIDE = 0.25;
+const OPEN = 0.3;
+/** Metres per second at which a bird settles down where it has landed. */
+const TOUCH = 3;
 
 /** Is the post still there that comes before this bird? */
 function perched(c: Chunk, index: number): boolean {
@@ -46,13 +56,24 @@ class Flight {
   up = 0;
   high = 5;
   t = 0;
-  wings = 1;
+  swan = false;
+  /** How far the wings are open, how strongly they beat, where they are in it, and how high that is. */
+  open = 0;
+  power = 0;
+  beat = 0;
+  lift = 0;
+  /** It is down again, and only folds its wings. */
+  down = false;
 }
 
 export class Birds {
   readonly list: Flight[] = [];
   /** Called when a flock takes off. */
   onFlight: (x: number, z: number) => void = () => undefined;
+  /** Called when a heavy bird leaves the water or comes down on it. */
+  onSplash: (x: number, z: number, r: number) => void = () => undefined;
+  /** Wings are spread but do not beat, for people who asked for little motion. */
+  still = false;
   private look = 0;
   private quiet = 0;
 
@@ -98,6 +119,8 @@ export class Birds {
     if (!f) return;
     const swan = o.arch === ARCH.swan;
     f.active = true;
+    f.swan = swan;
+    f.down = false;
     f.obj = o;
     f.chunk = chunk;
     f.index = index;
@@ -107,8 +130,9 @@ export class Birds {
     f.r = 4.5 + (index % 4);
     f.high = swan ? 2.6 : 4.5 + (index % 5) * 0.7;
     f.way = index % 2 ? 1 : -1;
-    f.wings = o.sx;
-    f.up = f.land = f.t = f.a = 0;
+    f.up = f.land = f.t = f.a = f.open = f.power = 0;
+    // Not all in step. It begins with a stroke down.
+    f.beat = 1.6 + (index % 7) * 0.2;
     // The circle lies on the far side of whatever it is that comes.
     const d = Math.hypot(o.x - fromX, o.z - fromZ) || 1;
     const side = f.way * 0.9;
@@ -120,6 +144,7 @@ export class Birds {
     f.cz = o.z + dz * f.r;
     f.from = Math.atan2(-dz, -dx);
     o.state = State.Driven;
+    if (swan && o.y === 0) this.onSplash(o.x, o.z, 0.7);
     if (this.quiet > 0) return;
     this.quiet = 3;
     this.onFlight(o.x, o.z);
@@ -133,6 +158,16 @@ export class Birds {
       return;
     }
     f.t += dt;
+    if (f.down) {
+      f.open = Math.max(0, f.open - dt / OPEN);
+      if (f.open === 0) return this.sit(f);
+      f.lift += (GLIDE - f.lift) * damp(9, dt);
+      wing(o, f.open, f.lift);
+      // The last hand's breadth comes down more gently than the glide.
+      o.y = Math.max(f.y, o.y - TOUCH * dt);
+      this.world.stage.moved(o);
+      return;
+    }
     if (f.y > 0 && !perched(f.chunk, f.index)) f.y = Math.max(0, f.y - SINK * dt);
     // Slowly at first: a heavy start.
     f.a += PACE * dt * clamp(0.25 + f.t * 0.9, 0, 1);
@@ -142,16 +177,21 @@ export class Birds {
     } else f.land = 0;
     if (f.land > 0) {
       const left = f.land - f.a;
-      if (left <= 0) return this.sit(f);
-      f.up += (clamp(left / 2.4, 0, 1) - f.up) * damp(6, dt);
-    } else f.up += (1 - f.up) * damp(1.5, dt);
+      if (left <= 0) return this.touch(f);
+      f.up += (clamp((left - (f.swan ? 0.35 : 0)) / 2.4, 0, 1) - f.up) * damp(6, dt);
+    } else f.up += ((f.swan && f.t < RUN ? 0.04 : 1) - f.up) * damp(1.5, dt);
     const a = f.from + f.way * f.a;
     o.x = f.cx + Math.cos(a) * f.r;
     o.z = f.cz + Math.sin(a) * f.r;
     o.y = f.y + f.up * (f.high + 0.5 * Math.sin(f.t * 1.3 + f.index));
-    o.sx = f.wings + (1 - f.wings) * Math.min(1, f.t * 3, f.land > 0 ? (f.land - f.a) * 3 : 1);
-    // Wings that beat, with a rest now and then.
-    o.sy = 1 + (Math.sin(f.t * 0.9 + f.index) > 0.55 ? 0 : 0.9 * Math.sin(f.t * 13 + f.index));
+    // Up with strong strokes. High up a gull rests on its wings now and then, and all of them glide down.
+    const high = f.up > 0.85 && Math.sin(f.t * 0.9 + f.index) > 0.3;
+    const glides = this.still || (f.land > 0 ? f.land - f.a < 1.6 && f.land - f.a > 0.45 : high && !f.swan);
+    f.open = Math.min(1, f.open + dt / OPEN);
+    f.power += ((glides ? 0 : 1) - f.power) * damp(7, dt);
+    f.beat += dt * (f.swan ? BEAT.swan : BEAT.gull);
+    f.lift = GLIDE + (Math.sin(f.beat) - GLIDE) * f.power;
+    wing(o, f.open, f.lift);
     o.setYaw(Math.atan2(-Math.sin(a) * f.way, Math.cos(a) * f.way));
     this.world.stage.moved(o);
   }
@@ -163,14 +203,21 @@ export class Birds {
     return true;
   }
 
+  /** Back on the water or on the post, with the wings still open. */
+  private touch(f: Flight): void {
+    const o = f.obj;
+    f.down = true;
+    o.x = f.x;
+    o.z = f.z;
+    this.world.stage.moved(o);
+    if (f.swan && f.y === 0) this.onSplash(o.x, o.z, 0.7);
+  }
+
   private sit(f: Flight): void {
     const o = f.obj;
     f.active = false;
-    o.x = f.x;
-    o.z = f.z;
     o.y = f.y;
-    o.sx = f.wings;
-    o.sy = 1;
+    wing(o, 0, 0);
     o.state = State.Still;
     this.world.stage.moved(o);
   }

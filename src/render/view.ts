@@ -36,6 +36,7 @@ import type { Game } from '../sim/game';
 import { porthole, type Port } from '../sim/lens';
 import { CH } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
+import type { Tile } from '../sim/plan/chunk';
 import { signalPhase } from '../sim/signals';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
@@ -123,6 +124,21 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 };
 
 const MAX_PUFFS = 220;
+/** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
+const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
+  pizzeria: [3, 6.9, -2.6, 0.42],
+  bakery: [3.2, 6.7, -2.6, 0.38],
+  noodlebar: [-2.2, 6.1, -2, 0.26],
+  kebabhouse: [-2, 6.5, -1.9, 0.22],
+  trattoria: [-3.8, 8.2, -2.4, 0.36],
+  fishgrill: [4, 6.6, -2.6, 0.38],
+  brewery: [-5, 11.6, -3, 0.5],
+  inn: [3.6, 10.8, -1.6, 0.42],
+  smokehouse: [0, 6.6, 0, 0.4],
+  chimney: [0, 20.2, 0, 0.8],
+  chestnuts: [-0.32, 1.7, 0, 0.14],
+  campfire: [0, 0.9, 0, 0.2],
+};
 /** Boxes for open doors, hazard lights and blue lights. */
 const DOORS = 60;
 /** Where the blue lights are: height, and metres from the middle to the front. */
@@ -159,6 +175,9 @@ export class View {
   charmsOn = false;
   /** Extra camera distance for the title screen. */
   orbit = 0;
+  /** Where in the picture the hole should stand, as a share of it. Null for the usual place. */
+  seat: { x: number; y: number } | null = null;
+  private readonly shift = { x: 0, y: 0 };
   /** Seconds that the last picture took as far as the device is to blame, see Pace in extras.ts. 0 says nothing about it. */
   strain = 0;
   /** Asked once the camera is in its place, to put it somewhere else. What is loaded still follows from its own place. */
@@ -776,6 +795,24 @@ export class View {
   private readonly w = new Vector3();
 
   /**
+   * Moves the picture until the hole stands in its seat. Only as far as the city reaches: it is
+   * built for a hole near the middle.
+   */
+  private slide(x: number, y: number, z: number, k: number): void {
+    const { shift, seat, width, height } = this;
+    let dx = 0;
+    let dy = 0;
+    if (seat) {
+      this.v.set(x, y, z).project(this.camera);
+      dx = clamp(this.v.x * 0.5 + 0.5 - seat.x, -0.14, 0.14);
+      dy = clamp(0.5 - this.v.y * 0.5 - seat.y, -0.04, 0.2);
+    }
+    shift.x += (dx - shift.x) * k;
+    shift.y += (dy - shift.y) * k;
+    if (Math.abs(shift.x) + Math.abs(shift.y) > 0.0005) this.camera.setViewOffset(width, height, shift.x * width, shift.y * height, width, height);
+  }
+
+  /**
    * Places the camera and tells the game how much of the city must exist. The living
    * area reaches exactly as far as the corners of the screen can see.
    */
@@ -803,8 +840,10 @@ export class View {
     cam.near = dist * 0.12;
     // From a mountain the picture can reach a long way down.
     cam.far = Math.max(dist * 5 + 60, dist + lens.range * 1.6);
-    cam.updateProjectionMatrix();
+    // Also brings the projection up to date.
+    cam.clearViewOffset();
     cam.updateMatrixWorld();
+    this.slide(h.x - origin.x, lens.lift, h.z - origin.z, this.fitted === 0 ? 1 : damp(4, dt));
     shared.uEye.value.copy(cam.position);
 
     const { range } = lens;
@@ -1044,6 +1083,7 @@ export class View {
     if (this.armState.size > 200) this.armState.clear();
     this.doors(g);
     this.chimneys(g, dt);
+    this.hearths(g, dt);
     sm.count = n;
     sm.visible = n > 0;
     sm.instanceMatrix.needsUpdate = true;
@@ -1074,7 +1114,7 @@ export class View {
 
   private steam = 0;
 
-  /** Doors, and what blinks and steams after a crash. */
+  /** Doors, white lights in reverse, and what blinks and steams after a crash. */
   private vehicles(g: Game, dt: number): void {
     const mat = this.vehicleMesh.instanceMatrix.array as Float32Array;
     const col = this.vehicleMesh.instanceColor!.array as Float32Array;
@@ -1083,15 +1123,13 @@ export class View {
     const puff = this.steam > 0.22;
     if (puff) this.steam = 0;
     const blink = g.time % 0.8 < 0.4;
-    for (const c of g.traffic.cars) {
-      if (!c.active || (c.doors <= 0 && c.crash <= 0 && !c.duty)) continue;
-      const o = c.obj;
+    const beside = (o: Obj): ((u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number) => void) => {
       const yaw = 2 * Math.atan2(o.qy, o.qw);
       const sin = Math.sin(yaw);
       const cos = Math.cos(yaw);
       const y = this.ground(o.x, o.z);
-      /** A box beside the vehicle: `u` to its left, `f` to the front. */
-      const box = (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
+      /** Boxes beside a vehicle: `u` to its left, `f` to the front. */
+      return (u: number, f: number, h: number, wide: number, high: number, long: number, red: number, green: number, blue: number): void => {
         if (n >= DOORS) return;
         const i = n * 16;
         mat.fill(0, i, i + 16);
@@ -1109,6 +1147,17 @@ export class View {
         col[n * 3 + 2] = blue;
         n++;
       };
+    };
+    const reversing = (o: Obj): void => {
+      const box = beside(o);
+      const side = (o.arch.w / 2) * o.sx - 0.3;
+      for (const u of [-side, side]) box(u, (-o.arch.d / 2) * o.sz, 0.8, 0.3, 0.2, 0.12, 1, 1, 1);
+    };
+    for (const c of g.traffic.cars) {
+      if (!c.active || (c.doors <= 0 && c.crash <= 0 && !c.duty && c.gear > 0)) continue;
+      const o = c.obj;
+      const box = beside(o);
+      if (c.gear < 0) reversing(o);
       const half = o.arch.w / 2;
       if (c.doors > 0) {
         for (const at of BUS_DOORS) {
@@ -1128,9 +1177,10 @@ export class View {
       }
       if (c.crash > 0) {
         if (blink) for (const u of [-half + 0.2, half - 0.2]) for (const f of [-c.len / 2, c.len / 2]) box(u, f, 0.75, 0.34, 0.22, 0.12, 1, 0.55, 0.05);
-        if (puff && !this.reducedMotion) this.puff(o.x + sin * c.len * 0.4, 1.2, o.z + cos * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
+        if (puff && !this.reducedMotion) this.puff(o.x + Math.sin(c.yaw) * c.len * 0.4, 1.2, o.z + Math.cos(c.yaw) * c.len * 0.4, 0.45, 0xd8d4cb, (Math.random() - 0.5) * 0.6, 1.5, (Math.random() - 0.5) * 0.6, 1.3, -0.4, 2.2);
       }
     }
+    for (const o of g.animals.backing) reversing(o);
     this.vehicleMesh.count = n;
     this.vehicleMesh.visible = n > 0;
     if (n === 0) return;
@@ -1285,6 +1335,9 @@ export class View {
   }
 
   private smoke = 0;
+  private hearth = 0;
+  /** Which things of a chunk smoke, found once for each. */
+  private readonly flues = new WeakMap<Tile, number[]>();
 
   /** The helicopter or the carrier, its load, and the cable between them. */
   private aircraft(g: Game, dt: number): void {
@@ -1349,6 +1402,26 @@ export class View {
       const a = Math.random() * TAU;
       const v = r * (0.8 + Math.random() * 1.6);
       this.puff(x + Math.cos(a) * r * 0.5, r * 0.4, z + Math.sin(a) * r * 0.5, r * (0.08 + Math.random() * 0.16), k % 4 ? colour : 0xffd23f, Math.cos(a) * v, 4 + r * (0.6 + Math.random()), Math.sin(a) * v, 0.8 + Math.random() * 0.5, 13);
+    }
+  }
+
+  /** Smoke from ovens, kettles, works and chestnut drums near the hole. */
+  private hearths(g: Game, dt: number): void {
+    this.hearth -= dt;
+    if (this.reducedMotion || this.hearth > 0) return;
+    this.hearth = 0.35 / Math.max(0.3, this.quality.effects);
+    const { hole } = g;
+    for (const c of g.world.chunks.values()) {
+      let list = this.flues.get(c.data);
+      if (!list) this.flues.set(c.data, (list = c.data.items.flatMap((it, i) => (FLUES[it.arch.key] ? [i] : []))));
+      for (const i of list) {
+        const o = c.objs[i];
+        if (!o || o.y < -0.1 || Math.random() > 0.55 || Math.hypot(o.x - hole.x, o.z - hole.z) > 40 + hole.r * 6) continue;
+        const [fx, fy, fz, size] = FLUES[o.arch.key]!;
+        const sin = 2 * o.qw * o.qy;
+        const cos = 1 - 2 * o.qy * o.qy;
+        this.puff(o.x + (fx * cos + fz * sin) * o.sx, o.y + fy * o.sy, o.z + (-fx * sin + fz * cos) * o.sz, size, 0xe9e4da, 0.5 + Math.random() * 0.4, 1.5, (Math.random() - 0.5) * 0.4, 2.4, -0.25, 2.6);
+      }
     }
   }
 
@@ -1572,7 +1645,7 @@ export class View {
       for (let i = cx - 1; i <= cx + 1; i++) {
         for (let j = cz - 1; j <= cz + 1; j++) {
           const c = game.world.chunkAt((i + 0.5) * CH, (j + 0.5) * CH);
-          if (c) for (const o of c.objs) if (o) consider(o);
+          if (c) for (const o of c.objs) if (o && !o.base) consider(o);
         }
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);

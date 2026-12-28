@@ -107,6 +107,7 @@ const MIXES: Partial<Record<Area, Mix>> = {
   downtown: { cafe: 6, burgers: 4, noodles: 4, sushi: 4, kebab: 3, tacos: 3, bar: 4, clothes: 7, shoes: 4, electronics: 4, sports: 3, pharmacy: 3, optician: 2, jeweller: 2, books: 2, toys: 2, bank: 5, hotel: 4, gym: 3, theatre: 2, travel: 2, minimarket: 4, newsagent: 2, bakery: 3, music: 1, post: 1, barber: 1, florist: 1 },
   oldtown: { trattoria: 6, cafe: 6, gelateria: 3, bakery: 4, pizzeria: 4, bar: 4, sweets: 3, fish: 2, butcher: 2, antiques: 4, books: 4, clothes: 3, shoes: 3, jeweller: 3, florist: 3, toys: 2, music: 2, tailor: 3, grocer: 3, pharmacy: 2, barber: 2, optician: 1, furniture: 2, hotel: 2, post: 1, theatre: 1, newsagent: 2 },
   suburbs: DAILY,
+  food: { gelateria: 4, sweets: 3, cafe: 3, bakery: 2, bar: 2 },
   village: { bakery: 5, grocer: 5, butcher: 3, bar: 4, cafe: 3, post: 2, pharmacy: 2, barber: 2, hardware: 3, florist: 1, trattoria: 2, antiques: 1 },
   fishing: { fish: 6, bar: 3, cafe: 3, trattoria: 3, grocer: 3, bakery: 3, gelateria: 3, hardware: 2, post: 1 },
   beach: { gelateria: 6, burgers: 3, cafe: 4, bar: 3, fish: 3, sports: 3, minimarket: 2, sweets: 2 },

@@ -9,12 +9,17 @@ import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
 import { routesOn, stopsOn } from './buses';
+import { asunder, movable } from './asunder';
+import { signOf, type Kitchen } from '../eateries';
 import type { Area, Face } from './face';
+import { BERTH, type Drive } from './drives';
+import { clearOf, type Yard } from './stands';
 import { fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, type Item, type LineItems } from './fill';
-import { Painter, paintBlock, paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
+import { Painter, paintBlock, paintPads,paintClimb, paintLine, paintNode, paintRails, paintStop, paintWalls, paved } from './ground';
 import type { Land } from './land';
 import { COURT, forecourt } from './forecourt';
 import { ROADS, type Block, type Line, type Node } from './net';
+import { letOut } from './penned';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, stations } from './rails';
 import { YARD_HALF, furnish, semaphores, type Semaphore } from './yards';
@@ -28,6 +33,8 @@ const CELLS = 11;
 const CELL = CH / CELLS;
 /** Blocks and streets to remember. */
 const KEEP = 700;
+/** Houses whose block ends this close to a chunk may reach into it, or their roofs do. */
+const FRINGE = 3;
 /** Nothing that belongs to a line or a node reaches further than this from it. */
 const REACH = 16;
 
@@ -102,12 +109,24 @@ class Shelf<T> {
 type Filled = ReturnType<typeof fillBlock>;
 
 const NONE: ReturnType<typeof stopsOn> = [];
+const NO_DRIVES: readonly Drive[] = [];
+const NO_YARDS: readonly Yard[] = [];
 
 interface Box {
   x0: number;
   z0: number;
   x1: number;
   z1: number;
+}
+
+/**
+ * Where something of a street really stands. Its better place counts only in the same chunk, and not where it would
+ * be on the asphalt of a street that crosses.
+ */
+function settled(it: Item, near: readonly Line[]): Item {
+  const { to } = it;
+  if (!to || Math.floor(to.x / CH) !== Math.floor(it.x / CH) || Math.floor(to.z / CH) !== Math.floor(it.z / CH)) return it;
+  return near.some((l) => (ROADS[l.kind] || l.kind === 'rail') && away(l.pts, to.x, to.z) < l.half + 0.1) ? it : { ...it, x: to.x, z: to.z };
 }
 
 export class Cutter {
@@ -171,8 +190,16 @@ export class Cutter {
       const c = this.box(b.id, b.pts);
       // Whether a street ends at a corner is only certain once all faces around it are there.
       for (const { line, ahead } of b.ring) this.junction(ahead ? line.a : line.b);
-      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null);
+      return fillBlock(b, area, this.plan.seed, this.plan.macro.density((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2), this.decksOf(b.ring.map((s) => s.line)), area === 'harbour' ? this.ports.around(c.x0, c.z0, c.x1, c.z1) : null, (l) => this.halts(l).map(({ side, s }) => ({ side, s, half: BERTH })));
     });
+  }
+
+  /** Whatever in a block has a name over its door. */
+  *signs(b: Block, area: Area): Generator<{ x: number; z: number; kitchen: Kitchen; name: number }> {
+    for (const it of this.fill(b, area).items) {
+      const sign = signOf(it.arch.key, it.x, it.z);
+      if (sign) yield { x: it.x, z: it.z, ...sign };
+    }
   }
 
   /** What stands along a line. */
@@ -181,8 +208,21 @@ export class Cutter {
       // What stands along a line depends on its ends, which have to be known first.
       this.junction(l.a);
       this.junction(l.b);
-      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined, paved(l) ? this.doorsteps(l) : undefined);
+      return fillLine(l, this.plan.seed, this.plan.areaOf, this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
     });
+  }
+
+  /** Ways into the yards on both sides of a road. */
+  drives(l: Line): readonly Drive[] {
+    const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l)) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
+    const [p, q] = [of(l.right), of(l.left)];
+    return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line.id === l.id).map((d) => (d.line === l ? d : { ...d, line: l })) : NO_DRIVES;
+  }
+
+  /** The yard behind a way in from this road. */
+  yard(d: Drive): Yard | null {
+    for (const b of [d.line.right, d.line.left]) if (b?.id === d.block) return this.fill(b, this.plan.areaOf(b)).yards.find((y) => y.drives.some((q) => q.line.id === d.line.id && q.s === d.s)) ?? null;
+    return null;
   }
 
   /** Businesses that open onto a street, on both sides. */
@@ -266,8 +306,13 @@ export class Cutter {
     const faces: Face[] = plan.around(x0 - REACH, z0 - REACH, x0 + CH + REACH, z0 + CH + REACH);
     const lines = new Map<number, Line>();
     const blocks: { block: Block; area: Area }[] = [];
+    /** Not in this chunk, but their houses may stand right beside it. */
+    const fringe: { block: Block; area: Area }[] = [];
     for (const f of faces) {
-      for (const b of f.net.blocks) if (touches(b.id, b.pts, 0)) blocks.push({ block: b, area: f.area.get(b.id) ?? 'fields' });
+      for (const b of f.net.blocks) {
+        if (!touches(b.id, b.pts, FRINGE)) continue;
+        (touches(b.id, b.pts, 0) ? blocks : fringe).push({ block: b, area: f.area.get(b.id) ?? 'fields' });
+      }
       for (const l of plan.lines(f)) if (touches(l.id, l.pts, l.layout ? YARD_HALF + COURT : REACH)) lines.set(l.id, l);
     }
     // The order decides which number everything gets, and the city remembers what was eaten by its number.
@@ -279,6 +324,7 @@ export class Cutter {
 
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
+    for (const { block, area } of blocks) if (block.use) paintPads(g, this.fill(block, area).pads);
     for (const l of near) {
       if (ROADS[l.kind]) {
         this.junction(l.a);
@@ -290,7 +336,7 @@ export class Cutter {
         const a = buffer(this.plan, l, l.a);
         const b = buffer(this.plan, l, l.b);
         paintRails(g, l, (s) => apart(l, s, a, b));
-      } else paintLine(g, l, plan.areaOf);
+      } else paintLine(g, l, plan.areaOf, this.drives(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
     }
     for (const n of knots) paintNode(g, n);
@@ -301,14 +347,31 @@ export class Cutter {
     const out: Tile = { cx, cz, area: 'fields', polys: g.polys, walls: g.walls, drifts: g.drifts, items: [], signals: [], gates: [], stops: [], platforms: [], semaphores: [], points: [], floats: [], beach: false };
     const here = (it: { x: number; z: number }): boolean => Math.floor(it.x / CH) === cx && Math.floor(it.z / CH) === cz;
     const { items } = out;
-    for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (here(it)) items.push(it);
+    // What stands just over the edge is in the way as well.
+    const beside: Item[] = [];
+    const close = (it: Item): boolean => {
+      const r = 5 + Math.hypot(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
+      return it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r;
+    };
+    for (const { block, area } of blocks) {
+      let last = false;
+      for (const it of this.fill(block, area).items) {
+        // What stands on a roof belongs to the same square as the house, even if it is already over the next one.
+        if (!it.on) last = here(it);
+        if (last) items.push(it);
+        else if (close(it)) beside.push(it);
+      }
+    }
     for (const l of near) {
       const made = this.dress(l);
       const first = new Map<number, number>();
       made.items.forEach((it, k) => {
-        if (!here(it)) return;
+        if (!here(it)) {
+          if (close(it)) beside.push(it);
+          return;
+        }
         first.set(k, items.length);
-        items.push(it);
+        items.push(settled(it, near));
       });
       for (const s of made.stops) {
         const item = first.get(s.item);
@@ -374,11 +437,46 @@ export class Cutter {
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
     if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
+    if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
+    const grounds = blocks.flatMap(({ block, area }) => (block.use ? this.fill(block, area).yards : NO_YARDS));
+    letOut(items, beside, (x, z) => here({ x, z }) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
     out.beach = blocks.some((b) => b.area === 'beach');
     return out;
+  }
+
+  /** Finds another place for trees and furniture that would stand in a wall, or in each other. */
+  private part(items: Item[], cx: number, cz: number, blocks: readonly { block: Block; area: Area }[], near: readonly Line[], climbs: readonly Way[]): void {
+    const { land } = this;
+    const [x0, z0] = [cx * CH, cz * CH];
+    const others: Item[] = [];
+    const beside = (it: Item): void => {
+      const r = 2.5 + Math.max(it.arch.w, it.arch.d) * 0.7;
+      const inside = it.x >= x0 && it.x < x0 + CH && it.z >= z0 && it.z < z0 + CH;
+      if (!inside && it.x > x0 - r && it.x < x0 + CH + r && it.z > z0 - r && it.z < z0 + CH + r) others.push(it);
+    };
+    for (const { block, area } of blocks) for (const it of this.fill(block, area).items) if (it.arch.solid || movable(it)) beside(it);
+    for (const l of near) for (const it of this.dress(l).items) beside(settled(it, near));
+    const decks = this.decksOf(near);
+    const grounds = blocks.flatMap(({ block, area }) => (block.use ? this.fill(block, area).yards : NO_YARDS));
+    asunder(items, cx, cz, others, (it, x, z) => {
+      if ((land.ground(x, z) < -0.3 && !land.deck(x, z)) || climbs.some((c) => away(c.path, x, z) < 3.4) || decks.some((p) => away(p, x, z) < 3.4)) return false;
+      // Where vehicles drive and stand nothing grows.
+      if (grounds.some((y) => !clearOf(y, x, z, Math.min(1.2, (Math.max(it.arch.w, it.arch.d) * it.sx) / 2)))) return false;
+      const small = it.arch.cat === 'street';
+      return near.every((l) => {
+        if (!ROADS[l.kind] && l.kind !== 'rail' && l.kind !== 'river') return true;
+        const now = away(l.pts, x, z) - l.half;
+        if (now > WALK + 0.35) return true;
+        // Trees of the pavement stay in their row or leave it for the garden. Nothing gets closer to the asphalt than it was.
+        const was = away(l.pts, it.x, it.z) - l.half;
+        // A bridge is over its river, and whatever stands on it may move there.
+        if (small) return now > Math.max(l.kind === 'river' ? -Infinity : 0.1, Math.min(was, 0.5) - 0.01) && (l.kind !== 'rail' || now > 1.2);
+        return paved(l) ? Math.abs(now - was) < 0.3 : now > 1.1 && l.kind !== 'river';
+      });
+    });
   }
 
   private readonly tops = new Map<number, number>();

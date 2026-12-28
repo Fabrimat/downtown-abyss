@@ -21,6 +21,7 @@ export const DISTRICT_PATH: Record<Area, string> = {
   beach: 'M12 4v16M3 12c1-5 5-8 9-8s8 3 9 8zM8 12c0-4 2-7 4-8M16 12c0-4-2-7-4-8M4 20h16',
   fishing: 'M3 12c3-5 9-6 14-1l4-3v8l-4-3c-5 5-11 4-14-1M7.500 11h.010M11 9c1 2 1 4 0 6',
   shore: 'M3 18c2-2 4-2 6 0s4 2 6 0 4-2 6 0M12 14V6M12 6c-4 0-6 2-7 5h14c-1-3-3-5-7-5',
+  food: 'M6 3v6a2 2 0 0 0 4 0V3M8 3v18M17 21v-7M17 14c-3 0-3-11 0-11z',
   water: 'M3 9c2-2 4-2 6 0s4 2 6 0 4-2 6 0M3 15c2-2 4-2 6 0s4 2 6 0 4-2 6 0',
 };
 
@@ -54,6 +55,7 @@ export const SEASON_ICON: Record<Season, string> = {
 };
 
 export const ICON = {
+  full: svg('<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>'),
   up: svg('<path d="M12 20V5M5.500 11.500L12 5l6.500 6.500"/>'),
   again: svg('<path d="M19.500 9A8 8 0 0 0 5 8M4.500 3.500V8.500h5M4.500 15A8 8 0 0 0 19 16M19.500 20.500V15.500h-5"/>'),
   pause: svg('<path d="M8.500 5v14M15.500 5v14"/>'),
@@ -80,6 +82,8 @@ export const ICON = {
   police: svg('<path d="M3 17v-4l3-1 2-3.500h8L18 12l3 1v4zM10 5.500h4M12 2.500v1M7.500 4l.700.800M16.500 4l-.700.800"/><circle cx="7.500" cy="17.500" r="2"/><circle cx="16.500" cy="17.500" r="2"/>'),
   /** Knife and fork: how full the hole is. */
   eat: svg('<path d="M8 3v18M5 3v4a3 3 0 0 0 6 0V3M18 21V3c-3 1-4 5-4 10h4"/>'),
+  /** A cup between two meals. */
+  cup: svg('<path d="M4 9h12v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 10.500h2a2.300 2.300 0 0 1 0 4.600h-2M8 3v2.500M12 3v2.500"/>'),
   /** What the hand does in the tutorial: drag, tap, move the mouse, or only look. */
   drag: svg('<circle cx="12" cy="12" r="3.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M10 4l2-2 2 2M10 20l2 2 2-2M4 10l-2 2 2 2M20 10l2 2-2 2"/>'),
   tap: svg('<path d="M10 21l-4.500-6c-1-1.500 1-2.800 2-1.500L9 15V7.500a1.500 1.500 0 0 1 3 0V13l5 1c1.500.300 2 1.200 1.700 2.700L18 21zM6.500 8a4 4 0 0 1 8 0"/>'),
