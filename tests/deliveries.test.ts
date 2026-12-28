@@ -168,9 +168,9 @@ describe('when something happens', () => {
 
   test('to the vehicle or to the rider, on any part of the way, the other one does not wait', () => {
     const left = new Set((['vehicle', 'rider', 'fright', 'pushed'] as Blow[]).flatMap((b) => PHASES.map((p) => `${b} ${p}`)));
-    const all = left.size;
     const fallen = new Set<string>();
-    for (const seed of [1, 8]) {
+    for (const seed of [1, 8, 11, 5]) {
+      if (left.size === 0) break;
       const game = start(seed);
       const { world, people, bodies, deliveries } = game;
       const after: { r: Round; k: number; what: string }[] = [];
@@ -219,7 +219,7 @@ describe('when something happens', () => {
       }
     }
     if (TELL) console.log('not tried', [...left], 'fell out', [...fallen]);
-    expect(left.size).toBeLessThan(all / 4);
+    expect([...left], 'nobody tried these').toEqual([]);
   });
 
   test.each(['ride', 'stop'] as const)('to one that is on the road (%s), its load falls out, also when another one takes its place in the list at once', (phase) => {
@@ -428,14 +428,29 @@ describe('the time of day', () => {
   });
 
   test('nobody brings a parcel in the dark', () => {
-    const game = start(SEEDS[0]!);
-    game.time = 0.6 * 180;
-    const goods = new Set<string>();
-    for (let k = 0; k < 40 * 30; k++) {
-      game.update(DT, 0, 0);
-      // Those of the first picture were there when it was still light.
-      for (const r of game.deliveries.rounds) if (k > 0) goods.add(r.goods);
-    }
-    expect(goods.has('parcels') || goods.has('bread')).toBe(false);
+    const hours = (phase: number): Map<string, number> => {
+      const goods = new Map<string, number>();
+      for (const seed of SEEDS) {
+        const game = start(seed);
+        const known = new Set<Round>();
+        for (let k = 0; k < 60 * 30; k++) {
+          game.time += ((phase - game.dayPhase + 1) % 1) * 180;
+          game.update(DT, 0, 0);
+          for (const r of game.deliveries.rounds) {
+            if (known.has(r)) continue;
+            known.add(r);
+            // Those of the first picture set out at another hour.
+            if (k > 0) goods.set(r.goods, (goods.get(r.goods) ?? 0) + 1);
+          }
+        }
+      }
+      return goods;
+    };
+    const [day, dark] = [hours(0.4), hours(0.7)];
+    if (TELL) console.log('by day', [...day], 'in the dark', [...dark]);
+    expect(day.get('parcels') ?? 0, 'by day there are some').toBeGreaterThan(2);
+    expect([...dark.values()].reduce((a, b) => a + b, 0), 'somebody is still out in the dark').toBeGreaterThan(5);
+    expect(dark.get('parcels') ?? 0).toBe(0);
+    expect(dark.get('bread') ?? 0).toBe(0);
   });
 });

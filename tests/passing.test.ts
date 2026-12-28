@@ -46,9 +46,13 @@ test.each([20, 26, 32, 38])('a lorry that has to cross the middle to get past a 
   const past = wheel(game, 'truck', line, 1, at - 24);
   const other = wheel(game, 'truck', line, -1, line.length - at - apart);
   let crossed = false;
+  let early = false;
   let [first, second] = [0, 0];
   live(game, 30, (t) => {
-    if (past.line === line && middle(past) < 0) crossed = true;
+    if (past.line === line && middle(past) < 0) {
+      crossed = true;
+      if (other.line === line && line.length - other.s - other.len / 2 > past.s + past.len / 2) early = true;
+    }
     if (!second && (other.line !== line || line.length - other.s < at - 12)) second = t;
     if (!first && (past.line !== line || past.s > at + 10)) first = t;
     return first > 0 && second > 0;
@@ -56,6 +60,8 @@ test.each([20, 26, 32, 38])('a lorry that has to cross the middle to get past a 
   expect(crossed, 'there was room enough, so this shows nothing').toBe(true);
   expect(second, 'the other one never got through').toBeGreaterThan(0);
   expect(first, 'the lorry never got past').toBeGreaterThan(0);
+  expect(second, 'the lorry did not wait').toBeLessThan(first);
+  expect(early, 'it was over the middle while the other one was still coming').toBe(false);
   expect(traffic.crashes).toBe(0);
   expect(van.state).toBe(State.Still);
 });
