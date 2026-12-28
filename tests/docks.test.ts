@@ -8,6 +8,7 @@ import { laneAt, ride } from '../src/sim/plan/streets';
 import { chassis, type Pose } from '../src/sim/steering';
 import type { Car, Guest } from '../src/sim/traffic';
 import type { Visit } from '../src/sim/visits';
+import { State } from '../src/sim/world';
 import { Pilot, Traveller, type Vehicle, type Way } from '../src/sim/ways';
 import { DT, driver, empty } from './places';
 import { beside, watch } from './watch';
@@ -173,6 +174,23 @@ describe('one lorry', () => {
     expect(row.length).toBeGreaterThan(5);
     expect(out).toBe(true);
     expect(met).toBeGreaterThan(-0.1);
+  });
+
+  test('pulls a bicycle that has fallen into its way out aside', () => {
+    const { game, car, v, step } = coming();
+    expect(until(step, () => v.phase === 'stay', 90)).toBe(true);
+    const { box } = car;
+    const [x, z] = [box.x + box.fx * 7.5, box.z + box.fz * 7.5];
+    const bike = game.world.spawn(ARCH.cycle, x, z, Math.atan2(box.fx, box.fz) + 1.2, 1, 1, 1, 0, State.Still);
+    game.world.abandon(bike);
+    v.timer = 1;
+    const move = (): void => {
+      step();
+      game.bodies.step(DT, { x: 1e6, z: 1e6, r: 0.1, vx: 0, vz: 0 }, 1);
+    };
+    expect(until(move, () => car.visit === null, 90)).toBe(true);
+    expect(car.active).toBe(true);
+    expect(Math.hypot(bike.x - x, bike.z - z)).toBeGreaterThan(0.5);
   });
 
   test('lets cyclists ride past the way in', () => {

@@ -18,7 +18,7 @@ import { saddled } from './saddles';
 import type { Car, Guest, TrafficEnv } from './traffic';
 import { Pilot, Traveller, gateOf, reach, type Gate, type Way } from './ways';
 import type { Pose } from './steering';
-import type { World } from './world';
+import { State, type Obj, type World } from './world';
 
 /** How much of the traffic may be in the yards. */
 const PART = 0.16;
@@ -59,6 +59,8 @@ const HELD = 0.5;
 const CREEP = 5;
 /** Seconds between two looks for a way out, and how many there are before the car simply stays. */
 const AGAIN = 4;
+/** Metres per second at which a bicycle that lies in the way is pulled aside, as on the road. */
+const PULL = 3.4;
 const LOOKS = 20;
 /** Metres around the hole in which nobody turns in, and in which those inside want to get out: more than people run at. */
 const WARY = 30;
@@ -170,6 +172,7 @@ export class Visits {
     private readonly world: World,
     private readonly cars: readonly Car[],
     private readonly sinks: (b: Box, env: TrafficEnv) => boolean,
+    private readonly shove: (o: Obj, vx: number, vz: number) => void,
   ) {
     this.rng = new Rng(hash(world.seed, 4711));
   }
@@ -256,10 +259,10 @@ export class Visits {
    */
   private recall(v: Visit, kind: 'nose' | 'tail' | 'out' | 'ahead' | null, search: () => Way | null): Way | null | undefined {
     const { env, known } = this;
-    const { car: c, pilot } = v;
+    const { pilot } = v;
     const leaving = kind === 'out' || kind === 'ahead';
     const d = leaving ? v.out : v.into;
-    const key = kind && `${v.stand!.id} ${d.line.id} ${d.s} ${c.len} ${c.wide} ${kind}`;
+    const key = kind && this.name(v, kind);
     const m = key ? known.get(key) : undefined;
     if (m?.way && pilot.open(m.way, d, v.stand!, leaving)) return m.way;
     if (m && env.time < m.shut) return null;
@@ -423,8 +426,43 @@ export class Visits {
       v.timer = AGAIN;
       v.refused = true;
       // As long as the hole is there it is no wonder.
-      if (!v.afraid) v.looks++;
+      if (!v.afraid) {
+        v.looks++;
+        this.haul(c, v);
+      }
     }
+  }
+
+  /** Pulls a bicycle that has come to lie in the way out to the side of it. Nobody else would come for it here. */
+  private haul(c: Car, v: Visit): void {
+    const s = v.stand!;
+    const m = this.known.get(this.name(v, c.box.fx * s.fx + c.box.fz * s.fz > 0 ? 'out' : 'ahead'));
+    if (!m?.way) return;
+    const { spot: b } = this;
+    const at = new Traveller();
+    at.start(m.way);
+    b.hw = c.wide / 2;
+    b.hd = c.len / 2;
+    while (!at.done) {
+      at.step(0.4, c.body);
+      [b.x, b.z, b.fx, b.fz] = [at.x, at.z, at.fx, at.fz];
+      for (const e of [-1, 0, 1]) {
+        const by = (b.hd - 0.9) * e;
+        for (const w of this.world.solids.at(b.x + b.fx * by, b.z + b.fz * by)) {
+          if (!saddled(w.o.arch.key) || w.o.state !== State.Still || w.o.index >= 0 || depth(b, w) <= 0.02) continue;
+          const side = (w.x - b.x) * -b.fz + (w.z - b.z) * b.fx < 0 ? -1 : 1;
+          this.shove(w.o, -b.fz * side * PULL, b.fx * side * PULL);
+          m.shut = 0;
+          return;
+        }
+      }
+    }
+  }
+
+  /** Under this name the way of a vehicle of this size into a place or out of it is remembered. */
+  private name(v: Visit, kind: 'nose' | 'tail' | 'out' | 'ahead'): string {
+    const d = kind === 'out' || kind === 'ahead' ? v.out : v.into;
+    return `${v.stand!.id} ${d.line.id} ${d.s} ${v.car.len} ${v.car.wide} ${kind}`;
   }
 
   /** No way out, however often the driver looks: from now on the car just stands there. */

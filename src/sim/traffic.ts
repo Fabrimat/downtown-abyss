@@ -432,7 +432,7 @@ export class Traffic {
   ) {
     this.saddles = new Saddles(world, rng);
     for (let k = 0; k < max; k++) this.cars.push(new Car());
-    this.visits = new Visits(world, this.cars, sinks);
+    this.visits = new Visits(world, this.cars, sinks, (o, vx, vz) => this.shove(o, vx, vz));
   }
 
   get count(): number {

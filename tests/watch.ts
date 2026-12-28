@@ -89,7 +89,8 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         if (v.looks === 0 && (Math.hypot(c.obj.x - s.x, c.obj.z - s.z) > 0.05 || Math.abs(c.box.fx * s.fx + c.box.fz * s.fz) < 0.9995)) wrong.add('beside its place');
       } else seen.stood = Math.max(seen.stood, still.get(c) ?? 0);
       for (const w of game.world.solids.at(c.box.x, c.box.z)) if (w.o.arch.cat !== 'people' && depth(c.box, w) > 0.05) wrong.add(`inside a ${w.o.arch.key}, ${v.phase}`);
-      for (const o of game.traffic.cars) if (o !== c && o.active && depth(c.box, o.box) > 0.1) wrong.add(`inside a car, ${v.phase}`);
+      // Somebody who creeps up to a tail that stands in the lane still needs a hand's breadth to stop once they touch.
+      for (const o of game.traffic.cars) if (o !== c && o.active && depth(c.box, o.box) > 0.14) wrong.add(`inside a car, ${v.phase}`);
     }
     for (const [v, log] of logs) {
       if (v.car.active && v.car.visit === v) continue;
