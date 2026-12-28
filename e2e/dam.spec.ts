@@ -1,10 +1,11 @@
 /**
  * A dam from the first crack to the new lake. Output goes to shots/dam-*.png.
- * SCENE=day,night picks some of them, SEED=11 another city.
+ * SCENE=day,night picks some of them, SEED=11 another city, LEVEL=low another level.
  */
 import { expect, test } from '@playwright/test';
 
 const SEED = Number(process.env['SEED'] ?? 5);
+const LEVEL = process.env['LEVEL'] ?? '';
 const only = process.env['SCENE']?.split(',');
 
 interface Scene {
@@ -25,6 +26,8 @@ const SCENES: Scene[] = [
   { name: 'phone', mass: 700, clock: 30, season: 'spring', size: { width: 320, height: 568 }, by: [4, -28] },
   { name: 'huge', mass: 60000, clock: 30, season: 'summer', size: WIDE, by: [0, -46] },
   { name: 'lake', mass: 3000, clock: 30, season: 'summer', size: WIDE, by: [0, 24] },
+  { name: 'pot', mass: 700, clock: 30, season: 'summer', size: WIDE, by: [2, -13] },
+  { name: 'beside', mass: 300, clock: 30, season: 'summer', size: WIDE, by: [-13, -9] },
 ];
 
 interface Hook {
@@ -52,7 +55,7 @@ for (const s of SCENES) {
       if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text());
     });
     const load = async (more: string): Promise<void> => {
-      await page.goto(`./?debug&nosw&fixed&seed=${SEED}&lang=en${more}`);
+      await page.goto(`./?debug&nosw&fixed=${LEVEL}&seed=${SEED}&lang=en${more}`);
       await page.waitForFunction(() => 'abyss' in window);
     };
     await load('');

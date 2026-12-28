@@ -78,7 +78,7 @@ Some places are large, stand far apart, and change what is around them once they
 
 The first is the dam. `plan/dam.ts` looks along the roads of a face with a lake for a spot from which it is not far straight to the shore, and puts the block of land between them down as `Block.dam`. Everything about it is told in a frame of its own: metres along the road, and metres away from it up to the wall. `Land` cuts the gorge out of the ground, `damyard.ts` puts everything in it.
 
-The water has two levels there. `Terrain.pool` is a box in which the level is another one on each side of a line, and `tide(x, z)` answers for every place. The shaders do the same arithmetic. There is one such box at a time, for the dam closest by (`World.regulate`).
+The water has two levels there. `Terrain.pool` is a box in which the level is another one on each side of a line, and `tide(x, z)` answers for every place. The shaders do the same arithmetic. There is one such box at a time, for the dam closest by (`World.regulate`). What falls through the gap is a mesh of its own, `render/torrent.ts`, which gets its shape in the shader. The foam that runs down the gorge is part of the water (`rapids` in `materials.ts`) and gets calmer as `uRun` does.
 
 `Reservoir` in `sim/dam.ts` counts four times a second what is missing from the dam. It keeps nothing of its own that has to be saved: the city remembers what was taken from it, and everything follows from that. So the parts can go in any order and by a hole of any size, no step waits for another one, and a run that is taken up again finds the dam as it was. While the two levels differ, `hold` keeps the hole on its side of the wall.
 

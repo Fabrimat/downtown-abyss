@@ -415,6 +415,7 @@ export class View {
     this.quality = q;
     this.stage.folk.crowd.detail = q.detail;
     this.water.detail(q.waves);
+    this.torrent.detail(q.waves);
     this.stage.fine = q.pixelRatio > 1;
     const on = q.shadow > 0;
     if (this.renderer.shadowMap.enabled !== on) {
@@ -1146,7 +1147,7 @@ export class View {
     const { phase, dam, weak, front } = g.reservoir;
     if (!dam || (phase !== 'flow' && weak === 0) || phase === 'full' || phase === 'none') return this.torrent.hide();
     const low = g.world.land.pool!.low;
-    if (phase === 'flow') this.torrent.place(dam, front, low, this.clock, origin.x, origin.z);
+    if (phase === 'flow') this.torrent.place(dam, front, low, dt, this.reducedMotion, origin.x, origin.z);
     else this.torrent.hide();
     const [mx, mz] = spotOf(dam, 0, dam.deep);
     if ((this.spray -= dt) > 0 || Math.hypot(mx - g.hole.x, mz - g.hole.z) > 170 + g.hole.r * 8) return;
