@@ -2,7 +2,7 @@
  * What stands at the shopping centre: a car park with two lanes, the building behind it in pieces, what is inside its
  * hall, and the yard at its side where the goods arrive. The place is in mall.ts.
  */
-import type { ArchKey } from '../archetypes';
+import { ARCH, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act } from '../folk';
 import type { Item, Lot } from './fill';
@@ -26,7 +26,12 @@ const BRANDS = [0xd9574a, 0x2f7fa8, 0xe0862c, 0x3f8f86, 0x8a5aa8, 0xf0b63c] as c
 /** Half of the width of a lane, how long the cars stand, and how wide a space is. */
 const AISLE = 3.2;
 const BAY = 4.8;
-const SPACE = 2.7;
+const SPACE = 2.9;
+/** Where the first one beside the way in begins, and how many there are from there to the end of the lane. */
+const FIRST = 6.7;
+const SPACES = 13;
+/** Which of them are green instead: the last one, where a car could not turn, and one with a tree in the middle. */
+const ISLANDS: ReadonlySet<number> = new Set([6, SPACES - 1]);
 /** The lane of the yard, and where the building begins. */
 const DOCK = 41.5;
 const FRONT_EDGE = HALL - BROAD - SHOP - 0.2;
@@ -46,7 +51,7 @@ export function layMall(l: Lot, q: Mall): void {
   // In from the road, along the two lanes to the spaces, and past the building to the yard.
   const [near, far] = LANES;
   p.pad(-WAY / 2, WAY / 2, 0, near, SURFACE.asphalt, ASPHALT);
-  p.pad(-45, 45, 1, far + AISLE, SURFACE.asphalt, ASPHALT);
+  p.pad(-45, 45, 0.7, far + AISLE, SURFACE.asphalt, ASPHALT);
   p.pad(...YARD, far + AISLE, DEEP - 1.4, SURFACE.concrete, CONCRETE);
   p.drive(0, WAY, [0, 0, 0, near, -REACH, near, REACH, near, 0, near, 0, far, -REACH, far, DOCK, far, DOCK, 62], 'both', { surface: SURFACE.asphalt, colour: ASPHALT });
   const rows = [
@@ -54,15 +59,27 @@ export function layMall(l: Lot, q: Mall): void {
     [near + AISLE + BAY / 2, 1],
     [far - AISLE - BAY / 2, -1],
   ] as const;
+  // No more than a yard can have: 64.
   for (const [b, look] of rows) {
     for (const s of [-1, 1]) {
-      const n = Math.floor((44.4 - WAY / 2 - 1.6) / SPACE);
-      const a0 = s < 0 ? -44.4 : 44.4 - n * SPACE;
-      for (let k = 0; k <= n; k++) p.pad(a0 + k * SPACE - 0.06, a0 + k * SPACE + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
-      for (let k = 0; k < n; k++) {
-        if (!rng.chance(0.42)) continue;
-        const [key, tint] = parked(rng, 'visit');
-        p.put(key, a0 + (k + 0.5) * SPACE, b, 0, rng.chance(0.7) ? look : -look, tint, 1, 0.02);
+      for (let k = 0; k <= SPACES; k++) {
+        const a = s * (FIRST + k * SPACE);
+        p.pad(a - 0.06, a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
+      }
+      for (let k = 0; k < SPACES; k++) {
+        const a = s * (FIRST + (k + 0.5) * SPACE);
+        // Whoever comes out onto the road has to see it.
+        const open = k === 0 && b < near;
+        if (open || ISLANDS.has(k)) {
+          p.pad(a - SPACE / 2 + 0.2, a + SPACE / 2 - 0.2, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.grass, TURF, 2);
+          if (!open) p.put('tree', a, b, 0, 1, rng.pick(GREENS), 0.7, 0.02);
+          continue;
+        }
+        const [drawn, colour] = parked(rng, 'visit');
+        // Anything larger would stand in the way of whoever turns into the next space.
+        const [key, tint] = ARCH[drawn].w > 1.9 || ARCH[drawn].d > 4.6 ? (['sedan', paint(rng, 'sedan')] as const) : ([drawn, colour] as const);
+        const there = rng.chance(0.42) && p.put(key, a, b, 0, rng.chance(0.7) ? look : -look, tint, 1, 0.02);
+        p.stand('space', a, b, 0, look, BAY, 2, !!there);
       }
     }
   }
@@ -85,7 +102,11 @@ export function layMall(l: Lot, q: Mall): void {
   for (const a of FIELDS) p.pad(a - 3, a + 3, HALL - 3, HALL + 3, SURFACE.paving, DARKER, 2);
   const brand = rng.int(BRANDS.length);
   SHOPS.forEach(([key, a, b, look], k) => put(key, a, b, 0, look, BRANDS[(brand + k * 2) % BRANDS.length]!));
-  for (const [key, a, b, fa, fb] of SHELL) put(key, a, b, fa, fb, BRANDS[0]);
+  for (const [key, a, b, fa, fb] of SHELL) {
+    const it = put(key, a, b, fa, fb, BRANDS[0]);
+    // Nobody comes to shop where there is no way in any more.
+    if (key === 'mallgate') p.need(it);
+  }
   for (const a of FIELDS) {
     for (const b of POSTS) put('glasspost', a + POST, b, 0, 1);
     put('glassroof', a, HALL, 0, 1, WHITE, { y: EAVES });
@@ -104,7 +125,7 @@ export function layMall(l: Lot, q: Mall): void {
   for (const [a, b] of [[-21, 45.6], [8, 45.4], [19.6, 52.4], [-32, 53.6]] as const) put('bin', a, b, 0, 1);
   for (const [a, b] of [[-33, 45.2], [-14.4, 45], [-10.4, 53.2], [14.6, 45.2], [23, 53.4]] as const) put('clothesrack', a, b, rng.chance(0.5) ? 1 : 0, 1, rng.pick(CLOTHES));
   for (let k = 0; k < 12; k++) p.put(rng.chance(0.5) ? 'bag' : 'boxes', rng.range(-40, 28), rng.range(inner[0] + 1.4, inner[1] - 1.4), rng.range(-1, 1), 1, rng.pick(BRANDS), 1, 0.3);
-  for (const a of [-14.4, -9.6]) for (const s of [-1, 1]) p.stand(a + s * 0.86, HALL + 0.6, -s, 0, rng.pick(CLOTHES), { act: Act.Sit });
+  for (const a of [-14.4, -9.6]) for (const s of [-1, 1]) p.someone(a + s * 0.86, HALL + 0.6, -s, 0, rng.pick(CLOTHES), { act: Act.Sit });
   for (let k = 0; k < 24; k++) {
     p.linger(rng.range(-41, 29), rng.range(inner[0] + 1, inner[1] - 1), rng.range(-1, 1), rng.range(-1, 1), rng.pick(CLOTHES), { act: rng.pick([Act.Use, Act.Talk, Act.Free, Act.Point]), held: rng.pick(['bag', 'groceries', 'none', 'coffee', 'icecream'] as const), day: k > 8 });
   }
@@ -116,8 +137,8 @@ export function layMall(l: Lot, q: Mall): void {
   for (const [a, b] of [[33, 53], [33, 51.4], [34.6, 53.2]] as const) p.put('pallet', a, b, 0, 1);
   for (const [a, b] of [[33, 47], [34.4, 47], [33.2, 45.4]] as const) p.put('crate', a, b, rng.range(-0.2, 0.2), 1);
   for (const [a, b] of [[33, 40], [33, 38.6], [33, 37.2]] as const) p.put('bin', a, b, 1, 0);
-  p.stand(35.6, 49.6, -1, 0.3, 0xf08a2c, { act: Act.Use, held: 'parcel' });
-  p.stand(36.2, 45.8, -1, 0, 0xf4d35e, { act: Act.Rest, day: true });
+  p.someone(35.6, 49.6,-1, 0.3, 0xf08a2c, { act: Act.Use, held: 'parcel' });
+  p.someone(36.2, 45.8,-1, 0, 0xf4d35e, { act: Act.Rest, day: true });
   for (const [a, b] of [[45, 34], [45, 50], [-45, 34], [-45, 46], [-45, 58]] as const) p.put('lamp', a, b, a < 0 ? 1 : -1, 0, WHITE, 1, 0.02);
   for (const b of [38, 42, 50, 54, 62]) p.put('tree', -45, b, 0, 1, rng.pick(GREENS), 0.85, 0.02);
   p.close();

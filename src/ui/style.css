@@ -732,6 +732,13 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+/* Next to the button of the map, which is as high up on a small phone. */
+@media (max-width: 480px) {
+  .alarm.sale {
+    max-width: calc(100vw - 9.5rem);
+  }
+}
+
 .pop {
   position: absolute;
   left: 0;

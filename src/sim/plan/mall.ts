@@ -60,8 +60,8 @@ export const BOARD = [FIELDS[4], HALL] as const;
 
 /** The delivery yard beside the building. */
 export const YARD = [32, 45.4] as const;
-/** Where the lanes of the car park are, and how far to the sides they go. */
-export const LANES = [9, 24.4] as const;
+/** Where the lanes of the car park are, with room for two rows of cars between them, and how far to the sides they go. */
+export const LANES = [8.8, 24.8] as const;
 export const REACH = 41;
 
 /** Regions with houses mostly have one, but never two neighbours. */
@@ -72,6 +72,7 @@ const WISH: Wish = {
   deep: DEEP,
   way: WAY,
   ground: new Set<Area>(['suburbs', 'industrial', 'meadow', 'fields']),
+  road: 3.4,
   dense: [0.15, 0.85],
   // Beside a main road, close to the houses, and rather with its front towards the one who looks at it.
   score: (q, b, d, at) => (q.line.kind === 'link' ? 1.5 : 0) + d - 0.4 * Math.max(0, q.dx) - b.area / 200000 - Math.abs(at - 0.5) * 0.4,
@@ -79,7 +80,7 @@ const WISH: Wish = {
 
 /** Finds the best place for one in a region, and leaves it at its block. */
 export function* malls(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): Generator<undefined, Block | null> {
-  if (!chosen(macro, i, j, 663, SHARE)) return null;
+  if (!chosen(macro, i, j, 740, SHARE)) return null;
   const found = yield* seek(macro, blocks, area, taken, WISH);
   if (!found) return null;
   const [q, home] = found;
