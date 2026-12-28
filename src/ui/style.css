@@ -191,7 +191,7 @@ button {
   }
 }
 
-.hud.relaxed .fullness {
+.hud.no-hunger .fullness {
   display: none;
 }
 
@@ -484,8 +484,21 @@ button {
   font-weight: 800;
 }
 
-.plan > span:last-child {
+.plan > span:not(.plan-bites),
+.plan-do {
   grid-column: 1 / -1;
+}
+
+/* Only where the operation can end the run. */
+.hud:not(.decisive) .plan > :nth-child(n + 4) {
+  display: none;
+}
+
+.plan .last {
+  padding: 0 0.4rem;
+  margin: 0 -0.4rem;
+  background: var(--ink);
+  color: var(--hazard);
 }
 
 .plan b {
@@ -558,6 +571,21 @@ button {
 
 .besieged .notices {
   top: calc(var(--top) + 10rem);
+}
+
+.decisive .banner {
+  top: max(24%, calc(var(--top) + 12.8rem));
+}
+
+.decisive .notices {
+  top: calc(var(--top) + 12.4rem);
+}
+
+/* The higher panel pushes them down to the buttons on the right. */
+@media (max-width: 360px) {
+  .decisive .notices {
+    right: calc(var(--right) + 3.6rem);
+  }
 }
 
 .tug {
@@ -1136,6 +1164,10 @@ button {
   }
 }
 
+.besieged .grant {
+  display: none;
+}
+
 .grant strong,
 .grant div > span {
   display: block;
@@ -1386,6 +1418,15 @@ button {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 0.3rem 1rem;
+}
+
+.since {
+  font-size: 0.85rem;
+}
+
+/* On the smallest phones a long word gives way to the value beside it. */
+.sums dt {
+  overflow-wrap: anywhere;
 }
 
 .sums dd {
@@ -2426,8 +2467,16 @@ select {
   }
 
   .banner,
-  .besieged .banner {
+  .besieged .banner,
+  .decisive .banner {
     top: 20%;
+  }
+
+  /* No room below the panel, but between the gauges and the pause button. */
+  .decisive .notices {
+    top: var(--top);
+    left: calc(var(--left) + 15rem);
+    right: calc(var(--right) + 3.6rem);
   }
 
   .tug {

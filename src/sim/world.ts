@@ -1,7 +1,7 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
 import { BIRDS, type Archetype } from './archetypes';
-import { Act, HOLD, SEATED, cast, chill } from './folk';
+import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
 import { SEATS } from './plan/folk';
 import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
@@ -57,6 +57,8 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
+  /** Still part of the traffic, but parked with its engine and its lamps off. */
+  idle = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
   job = 0;
@@ -208,6 +210,7 @@ export class World {
     o.index = -1;
     o.chunk = null;
     o.riders = 0;
+    o.idle = false;
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
@@ -465,7 +468,7 @@ export class World {
       chunk.objs.push(o);
       if (folk) {
         o.look = look;
-        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold);
+        cast(o, this.cutter.areaAt(o.x, o.z) ?? 'suburbs', 0, it.folk?.role, true, this.weather.cold, it.folk?.act, this.steep(o.x, o.z));
         if (it.folk?.held !== undefined) o.held = HOLD[it.folk.held];
         o.act = it.folk?.act ?? Act.Free;
       }
@@ -474,8 +477,17 @@ export class World {
         continue;
       }
       chunk.herd.push(i);
-      if (it.arch.cat === 'vehicles') o.riders = 1;
+      if (it.arch.cat !== 'vehicles') continue;
+      // Somebody is at the wheel, so the lamps are on.
+      o.riders = 1;
+      this.stage.moved(o);
     }
+  }
+
+  /** Does the land slope too much here for somebody on wheels? */
+  steep(x: number, z: number): boolean {
+    this.land.slope(x, z);
+    return Math.hypot(this.land.gx, this.land.gz) > STEEP;
   }
 
   /** Is this place on the ice of a lake? */

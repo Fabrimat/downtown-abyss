@@ -217,7 +217,7 @@ describe('turning round', () => {
     // These are seldom there, so one of them takes the place of a van.
     const rare = key === 'truck' || key === 'foodtruck';
     for (let seed = 1; seed <= 80; seed++) {
-      const game = new Game({ seed, relaxed: true });
+      const game = new Game({ seed, mode: 'sated' });
       game.prepare();
       const { traffic } = game;
       const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'van' : key] && k.line.kind === kind && k.s > 20 && k.s < k.line.length - 32);

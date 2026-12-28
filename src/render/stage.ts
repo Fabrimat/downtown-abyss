@@ -16,12 +16,13 @@ import {
   type Material,
 } from 'three';
 import { clamp } from '../core/math';
-import { AFLOAT, ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
+import { AFLOAT, ARCH, ARCHETYPES, BIRDS, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
 import { CH, Level, WATER, type Terrain } from '../sim/terrain';
-import type { Chunk, Obj, Stage } from '../sim/world';
+import { ENGINES } from '../sim/trains';
+import { State, type Chunk, type Obj, type Stage } from '../sim/world';
 import { buildModel, type Parts } from './geometry';
 import { bulkOf, type Bulk } from './curtain';
 import { drape } from './drape';
@@ -133,6 +134,9 @@ const LEVEL: Terrain = new Level(0);
 /** What people drop. */
 const LOST: ReadonlySet<ArchKey> = new Set<ArchKey>(['phone', 'cup', 'paper', 'tool', 'shopping', 'parcel', 'suitcase']);
 
+/** Is it a vehicle or an engine that is switched off, or stands there with nobody in it? Then its lamps are off. Who drives a scooter sits on it, not in it. */
+export const vacant = (o: Obj): boolean => (o.idle || (o.riders === 0 && o.state !== State.Driven)) && ((o.arch.cat === 'vehicles' && !AFLOAT.has(o.arch.key)) || ENGINES.has(o.arch.key));
+
 /** All instances of one archetype: one draw call. */
 class Pool {
   mesh: InstancedMesh;
@@ -225,6 +229,8 @@ class Pool {
     this.objs.push(o);
     colour.setHex(o.tint);
     colour.toArray(this.mesh.instanceColor!.array as Float32Array, o.slot * 3);
+    // The last bits of its colour, which nobody can see, say what it carries. The shader wants to know that exactly.
+    if ((this.geometry.userData as Parts).kits) this.mesh.instanceColor!.array[o.slot * 3]! += 2 * (o.tint & 7);
     this.tintDirty = true;
     this.write(o);
   }
@@ -244,6 +250,7 @@ class Pool {
 
   write(o: Obj): void {
     if (this.ghost) return;
+    this.light(o);
     const m = this.mesh.instanceMatrix.array as Float32Array;
     const i = o.slot * 16;
     const { qx, qy, qz, qw } = lay(o, this.land);
@@ -282,6 +289,16 @@ class Pool {
     m[i + 15] = 1;
     if (o.slot < this.lo) this.lo = o.slot;
     if (o.slot > this.hi) this.hi = o.slot;
+  }
+
+  /** Lamps on or off. A food truck only has the light over its counter, and somebody is always serving. */
+  private light(o: Obj): void {
+    const c = this.mesh.instanceColor!.array as Float32Array;
+    const k = o.slot * 3 + 2;
+    const off = vacant(o) && o.arch.key !== 'foodtruck';
+    if (off === c[k]! > 1.5) return;
+    c[k]! += off ? 2 : -2;
+    this.tintDirty = true;
   }
 
   /** On level land this hardly ever changes, and then it is not uploaded either. */
@@ -455,6 +472,8 @@ class GroundMesh {
   constructor(material: Material) {
     this.mesh = new Mesh(new BufferGeometry(), material);
     this.mesh.receiveShadow = true;
+    // After everything that stands on it and hides it.
+    this.mesh.renderOrder = 1;
     this.allocate();
   }
 
@@ -495,7 +514,12 @@ class GroundMesh {
     load(g.getAttribute('normal') as BufferAttribute, drape.nor, verts * 4);
     load(g.getAttribute('color') as BufferAttribute, drape.col, verts * 4);
     load(g.getAttribute('aKind') as BufferAttribute, drape.kind, verts);
-    load(g.index!, drape.index, count);
+    // Backwards, so roughly from the top layer down: what lies below a road is then hidden before it is painted.
+    const index = g.index!;
+    for (let k = 0; k < count; k++) index.array[k] = drape.index[count - 3 - k + 2 * (k % 3)]!;
+    index.clearUpdateRanges();
+    index.addUpdateRange(0, count);
+    index.needsUpdate = true;
     g.setDrawRange(0, count);
     this.triangles = count / 3;
     const lo = land.low(cx, cz);
@@ -545,7 +569,7 @@ export class CityStage implements Stage {
     this.fronts = new Fronts(this.group, (o) => lay(o, this.land), (o) => sights[o.arch.id]!, origin);
     const flat = decalMaterial();
     this.decals = new Decals(6144, flat);
-    this.bent = new Decals(1024, flat, 5, BENT);
+    this.bent = new Decals(1024, flat, 6, BENT);
     this.group.add(this.decals.mesh, this.bent.mesh, this.folk.group);
   }
 
@@ -628,10 +652,12 @@ export class CityStage implements Stage {
     const n = Math.hypot(sin, cos) || 1;
     const upright = Math.max(0, 1 - Math.abs(o.y) * 0.5) * (o.y < -0.4 ? 0 : 1);
     const { fade, foot } = this.pools[a.id]!;
-    let hw = (a.w * o.sx * fade) / 2;
+    // The width and the height of a bird tell what its wings do, only its length how large it is.
+    const winged = a.key === 'hen' || BIRDS.has(a.key);
+    let hw = (a.w * (winged ? o.sz : o.sx) * fade) / 2;
     let hd = (a.d * o.sz * fade) / 2;
     let kind: number = DECAL.shadow;
-    let margin = (0.35 + Math.min(1.7, a.h * o.sy * 0.16)) * fade;
+    let margin = (0.35 + Math.min(1.7, a.h * (winged ? o.sz : o.sy) * 0.16)) * fade;
     let alpha = 0.42 * upright * fade;
     let x = o.x;
     let z = o.z;
@@ -649,7 +675,7 @@ export class CityStage implements Stage {
       kind = DECAL.lamp;
       hw = hd = 4.2;
       margin = 0.4;
-    } else if (a.cat === 'vehicles' && !AFLOAT.has(a.key)) {
+    } else if (a.cat === 'vehicles' && a.key !== 'caravan' && !AFLOAT.has(a.key) && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {

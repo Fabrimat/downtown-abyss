@@ -89,7 +89,8 @@ function tour(seed: number): { calls: number; on: number; off: number; legs: num
   const line = game.world.cutter.lines(x, z).find((l) => l.id === start.line.id)!;
   const bus = driver(game, 'bus', line, start.dir, line.length / 2, line.lanes - 1);
   const own = game.world.cutter.buses(line).find((w) => w.route.number === route.number && w.route.legs[w.leg]!.dir === start.dir)!;
-  Object.assign(bus, own, { tint: 0 });
+  // It may have chosen a way already, before it had a line.
+  Object.assign(bus, own, { tint: 0, next: null });
   game.people.target = 0;
   game.traffic.target = 0;
   const out = { calls: 0, on: 0, off: 0, legs: 0, of: own.route.legs.length, stuck: 0, skipped: true };

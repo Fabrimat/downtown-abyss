@@ -1,6 +1,6 @@
 /**
- * Contact sheets of every kind of object standing between the camera and the hole, or over
- * the opening. Output goes to shots/. PROPS=lamp,tree limits the kinds, RADII=0.85 the sizes.
+ * Contact sheets of every kind of object standing between the camera and the hole, over the
+ * opening, or on its back so that its underside is seen. Output goes to shots/. PROPS=lamp,tree limits the kinds, RADII=0.85 the sizes.
  */
 import { expect, test } from '@playwright/test';
 import { t } from './words';
@@ -15,7 +15,7 @@ interface Hook {
     update(): void;
     world: { chunks: Map<number, { objs: (Obj | null)[] }>; strays: Obj[]; spawn(...a: unknown[]): Obj; abandon(o: Obj): void; destroy(o: Obj): void };
   };
-  view: { camR: number; stage: { pools: { arch: { key: string; w: number; h: number; d: number } }[] }; render(g: unknown, dt: number): void };
+  view: { camR: number; stage: { moved(o: Obj): void; pools: { arch: { key: string; w: number; h: number; d: number } }[] }; render(g: unknown, dt: number): void };
 }
 
 const RADII = (process.env['RADII'] ?? '0.85,1.6,3,6').split(',').map(Number);
@@ -27,6 +27,7 @@ for (const [place, light, time] of [
   ['behind', 'day', 30],
   ['behind', 'night', 130],
   ['over', 'day', 30],
+  ['below', 'day', 30],
 ] as const)
   for (const r of RADII) {
     test(`props ${place} ${light} ${r}`, async ({ browser }) => {
@@ -57,7 +58,14 @@ for (const [place, light, time] of [
             const a = view.stage.pools.find((p) => p.arch.key === key)!.arch;
             const { x, z, r } = g.hole;
             const dz = place === 'over' ? r * 0.3 : Math.max(r + a.d / 2 + 0.2, a.d / 2 + a.h * 0.29);
-            g.world.abandon(g.world.spawn(a, x, z + dz, 0, 1, 1, 1, 0x7fb06a, 0));
+            if (place === 'below') {
+              // On its back beside the hole, with the underside to the camera.
+              const o = g.world.spawn(a, x + 0.8 * r + a.d * 0.3, z - a.h / 2, 0, 1, 1, 1, 0x7fb06a, 0);
+              const [yaw, pitch] = [0.6, (-150 * Math.PI) / 360];
+              Object.assign(o, { y: a.d * 0.3 + a.h, qx: Math.cos(yaw) * Math.sin(pitch), qy: Math.sin(yaw) * Math.cos(pitch), qz: -Math.sin(yaw) * Math.sin(pitch), qw: Math.cos(yaw) * Math.cos(pitch) });
+              g.world.abandon(o);
+              view.stage.moved(o);
+            } else g.world.abandon(g.world.spawn(a, x, z + dz, 0, 1, 1, 1, 0x7fb06a, 0));
             view.render(g, 0);
           },
           [key, place] as const,
