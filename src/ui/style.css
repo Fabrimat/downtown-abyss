@@ -221,6 +221,10 @@ button {
   top: max(24%, calc(var(--top) + 12.5rem));
 }
 
+.decisive .banner {
+  top: max(24%, calc(var(--top) + 15rem));
+}
+
 /* Three chevrons on the street that say which way to go. */
 .heave {
   position: absolute;
@@ -767,7 +771,8 @@ textarea::placeholder {
 /* Landscape phones: little height, plenty of width. */
 @media (orientation: landscape) and (max-height: 560px) {
   .banner,
-  .besieged .banner {
+  .besieged .banner,
+  .decisive .banner {
     top: 24%;
   }
 

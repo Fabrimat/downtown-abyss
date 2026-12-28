@@ -260,6 +260,8 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
   for (const scene of pick('SCENE', shots ? Object.keys(SCENES) : ['day', 'news'])) {
     for (const lang of pick('TONGUE', ['en', 'it'])) {
       test(`the title leaves the hole in sight, ${screen} ${scene} ${lang}`, async ({ browser }) => {
+        // A large screen can take seconds for one picture when the processor draws it.
+        test.setTimeout(400_000);
         const { width, height, scale = 1, big = false } = SCREENS[screen]!;
         const { season, clock, world = SAVE.world } = SCENES[scene]!;
         const touch = width < 1000;
@@ -272,11 +274,13 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
         if (clock) await page.evaluate((at) => ((window as never as { abyss: Hook }).abyss.game.time = at), clock);
         await page.waitForTimeout(2500);
-        // On a slow machine the camera may still be on its way.
-        const found = (): Promise<string[]> => page.evaluate(trouble, screen === 'small');
-        await expect.poll(async () => (await found()).length, { timeout: 15_000 }).toBe(0).catch(() => undefined);
+        // The camera goes a part of its way in every picture. After this many it is at rest, also on a slow machine.
+        await page.evaluate(async () => {
+          for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+        });
+        const found = await page.evaluate(trouble, screen === 'small');
         if (shots) await page.screenshot({ path: `shots/title-${screen}-${scene}-${lang}.png` });
-        expect(await found()).toEqual([]);
+        expect(found).toEqual([]);
         const slip = page.locator('.news');
         await expect(slip).toHaveCount(scene === 'news' ? 1 : 0);
         if (scene === 'news') {
