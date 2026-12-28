@@ -62,8 +62,13 @@ test('lamps are on where somebody is at the wheel, and off in whatever is parked
     if (k % 60 !== 59) continue;
     for (const c of game.world.chunks.values()) {
       for (const o of c.objs) {
-        if (!o || o.arch.cat !== 'vehicles' || o.riders > 0 || AFLOAT.has(o.arch.key) || o.arch.key === 'foodtruck') continue;
+        if (!o || o.arch.cat !== 'vehicles' || c.herd.includes(o.index) || AFLOAT.has(o.arch.key) || o.arch.key === 'foodtruck') continue;
         parked++;
+        // Some have people in them, like the campers of a campsite. That lights no lamp, also when it is drawn anew.
+        if (parked % 3 === 0) {
+          o.riders = 2;
+          stage.moved(o);
+        }
         if (lit(o) || beam(o)) wrong.add(`${o.arch.key} parked with its lamps on`);
       }
     }

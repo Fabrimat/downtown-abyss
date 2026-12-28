@@ -57,7 +57,7 @@ export class Obj {
   reach = 0;
   /** People inside a vehicle. They go down with it. */
   riders = 0;
-  /** Still part of the traffic, but parked with its engine and its lamps off. */
+  /** Parked with its engine and its lamps off, also when somebody sits in it. */
   idle = false;
   /** People only, see folk.ts: the number that decides how they look, their job, what goes along, what they hold and do. */
   look = 0;
@@ -473,6 +473,8 @@ export class World {
         o.act = it.folk?.act ?? Act.Free;
       }
       if (it.roam === undefined) {
+        // Nobody drives what is parked, not even when people live in it.
+        o.idle = it.arch.cat === 'vehicles';
         this.solids.add(o);
         continue;
       }
