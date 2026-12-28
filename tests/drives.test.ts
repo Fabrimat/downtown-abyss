@@ -144,6 +144,10 @@ test('every parked car gets out into the lane, forwards or backwards', () => {
   expect(cars).toBeGreaterThan(60);
 });
 
+test('a way in is still there after its road was forgotten and laid out again', () => {
+  for (const y of all) for (const d of y.drives) expect(y.cutter.drives({ ...d.line }), name(y)).toContain(d);
+});
+
 test('the question for a free place', () => {
   const { line, side, s, wide } = all[0]!.drives[0]!;
   expect(room(line, side, s, wide)).toBe(true);

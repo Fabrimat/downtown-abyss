@@ -201,7 +201,7 @@ export class Cutter {
   drives(l: Line): readonly Drive[] {
     const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l)) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
     const [p, q] = [of(l.right), of(l.left)];
-    return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line === l) : NO_DRIVES;
+    return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line.id === l.id) : NO_DRIVES;
   }
 
   /** Businesses that open onto a street, on both sides. */
