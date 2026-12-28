@@ -784,7 +784,13 @@
   width: 100%;
 }
 
+.file:not(.slim) .case-head {
+  container-type: inline-size;
+}
+
+/* No letters larger than what lets the longest word, 'osservazione', fit into the folder. */
 .case-state {
+  font-size: min(var(--text-m), (100cqi - 1.5rem) / 7);
   display: flex;
   gap: 0.35rem;
   min-width: 0;
@@ -873,11 +879,6 @@
 
   :root.big-text .case-state {
     padding-inline: 0.45rem 1rem;
-  }
-
-  /* Twice as large, a word has the tab for itself and is still not to be cut. */
-  :root.huge-text .case-state {
-    font-size: min(var(--text-m), 6.5vw);
   }
 
   :root.huge-text .watch {
