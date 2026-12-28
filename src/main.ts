@@ -270,7 +270,8 @@ async function boot(): Promise<void> {
     lidAim(l) {
       if (mode !== 'play') return;
       sound.play('fall', from(l.x, l.z));
-      ui.notice(...news(l.big ? 'cork' : 'lid'), 'pink', true);
+      const [title, note] = news(l.big ? 'cork' : 'lid');
+      ui.notice(title, l.big && game.rules.plug ? t('hud.do_dodge') : note, 'pink', true);
     },
     lidLanded(l, how) {
       view.shake((how === 'hit' ? 0.9 : 0.5) + (l.big ? 0.2 : 0));
@@ -281,7 +282,10 @@ async function boot(): Promise<void> {
       if (how === 'caught') return sound.play('gulp');
       sound.play(how === 'hit' ? 'lid-hit' : 'lid-miss', from(l.x, l.z));
       if (how === 'hit') {
-        ui.shout(t(l.big ? 'news.cork_hit' : 'news.lid_hit'));
+        const { hits, limit } = game.crews.air.siege;
+        if (!l.big || limit === 0) ui.shout(t(l.big ? 'news.cork_hit' : 'news.lid_hit'));
+        // The last one is for the report.
+        else if (hits < limit) ui.shout(...news('cork_hit', { n: limit - hits }));
         buzz([60, 30, 90]);
       } else ui.notice(...news(l.big ? 'cork_missed' : 'lid_missed'), 'yellow', true);
     },
@@ -326,12 +330,14 @@ async function boot(): Promise<void> {
     siege(e, points) {
       if (mode !== 'play') return;
       ledger?.siege(e);
+      if (e === 'lost') return;
+      const { hits, limit } = game.crews.air.siege;
       const [title, note] = news(`siege_${e}`);
       if (e === 'warn') {
         sound.play('siren');
         ui.shout(title, note);
         buzz([100, 60, 100, 60, 100]);
-      } else if (e === 'start') ui.notice(title, note, 'pink', true);
+      } else if (e === 'start') ui.notice(title, limit > 0 ? t('news.siege_plug_note', { n: limit - hits }) : note, 'pink', true);
       else {
         sound.play('win');
         ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note);
@@ -715,7 +721,8 @@ async function boot(): Promise<void> {
       corks: game.corks,
       rank,
       biggest: game.biggest,
-      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger),
+      corked: game.corked,
+      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger, game.corked),
       unlocked,
       stamped,
     });

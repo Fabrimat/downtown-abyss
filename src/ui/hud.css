@@ -219,8 +219,22 @@
   display: grid;
 }
 
-.plan > span:last-child {
+.plan > span:not(.plan-bites),
+.plan-do {
   grid-column: 1 / -1;
+}
+
+/* Only where the operation can end the run. */
+.hud:not(.decisive) .plan > :nth-child(n + 4) {
+  display: none;
+}
+
+/* One more hit is the end: turned round, so that it does not need the colour. */
+.plan .last {
+  margin: 0 -0.4rem;
+  padding: 0 0.4rem;
+  background: var(--ink);
+  color: var(--hazard);
 }
 
 .plan b {
@@ -871,7 +885,7 @@
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  :root.big-text .plan strong {
+  :root.big-text .plan > strong:first-child {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -879,7 +893,7 @@
     clip-path: inset(50%);
   }
 
-  :root.big-text .plan > span:last-child {
+  :root.big-text .plan-bites + span {
     grid-column: auto;
   }
 }

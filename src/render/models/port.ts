@@ -111,7 +111,7 @@ export const PORT: Record<Key, (g: Geo) => void> = {
     plate(g, [-3, 8.8, 2], [-1.2, 8.7, 2.3], [-1.2, 9.8, 2.3], [-3, 9.9, 2], RED);
     g.box(-2, 6.1, -1.6, 1.8, 0.8, 1.6, STEEL);
   },
-  bollard: (g) => void g.cyl(0, 0, 0, 0.3, 0.3, 0.08, 8, WHITE, T).cyl(0, 0.08, 0, 0.19, 0.16, 0.38, 6, WHITE, T, 0, false).cyl(0, 0.46, 0, 0.16, 0.29, 0.14, 8, WHITE, T, 0, false).cyl(0, 0.6, 0, 0.29, 0.14, 0.1, 8, WHITE, T).cyl(0, 0.14, 0, 0.24, 0.24, 0.12, 6, 0xd8c08a),
+  bollard: (g) => void g.cyl(0, 0, 0, 0.3, 0.3, 0.14, 8, WHITE, T).cyl(0, 0.08,0, 0.19, 0.16, 0.38, 6, WHITE, T, 0, false).cyl(0, 0.46, 0, 0.16, 0.29, 0.14, 8, WHITE, T, 0, false).cyl(0, 0.6, 0, 0.29, 0.14, 0.1, 8, WHITE, T).cyl(0, 0.14, 0, 0.24, 0.24, 0.12, 6, 0xd8c08a),
   // Only its posts go down to the bottom, see PLINTH.
   pontoon: (g) => {
     for (const z of [-4.4, 0, 4.4]) g.box(0, 0.05, z, 1.9, 0.35, 2.6, SLATE);
