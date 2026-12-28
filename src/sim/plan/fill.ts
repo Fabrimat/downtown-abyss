@@ -12,6 +12,7 @@ import { eatery, figure, food } from './eats';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
 import type { Pad } from './plot';
+import type { Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { REACH_OUT, type Port } from './port';
@@ -120,6 +121,8 @@ export class Lot {
   readonly pads: Pad[] = [];
   /** Ways in from the road. */
   readonly drives: Drive[] = [];
+  /** And where vehicles stand in there. */
+  readonly yards: Yard[] = [];
   /** So many large signs may still go up. */
   figures: number;
   readonly rng: Rng;
@@ -650,7 +653,7 @@ function beach(l: Lot): void {
 }
 
 /** Everything in a block that belongs to it as a whole. */
-export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[] } {
+export function fillBlock(b: Block, area: Area, seed: number, grand: number, obstacles: readonly Pts[], port: Port | null = null, berths?: (l: Line) => readonly Berth[]): { items: Item[]; boxes: readonly Box[]; doorsteps: readonly Doorstep[]; pads: readonly Pad[]; drives: readonly Drive[]; yards: readonly Yard[] } {
   const l = new Lot(b, area, seed, obstacles, berths);
   if (b.area > 500) {
     // Before anything is sown.
@@ -671,7 +674,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     settle(l);
     settleIn(l.out, area, seed);
   }
-  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, drives: l.drives };
+  return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, drives: l.drives, yards: l.yards };
 }
 
 /** Trees and other wild things, for one cell of the ground. Null where nothing grows. */
