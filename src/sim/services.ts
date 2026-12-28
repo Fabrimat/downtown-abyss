@@ -68,6 +68,8 @@ const LOOKS: Readonly<Record<Service, { readonly key: ArchKey; readonly tint: nu
   engine: { key: 'engine', tint: 0xd63a2f, riders: 4 },
 };
 
+const ALL: readonly Service[] = ['ambulance', 'police', 'engine'];
+
 /** Seconds that somebody looks for a free vehicle, and that a vehicle tries to get through. */
 const RINGING = 8;
 const TRYING = 45;
@@ -158,7 +160,7 @@ export class Services {
 
   update(dt: number, env: TrafficEnv, attention: number, quiet: boolean): void {
     this.sparks = Math.max(0, this.sparks - dt);
-    for (const k of ['ambulance', 'police', 'engine'] as const) this.away[k] = Math.max(0, this.away[k] - dt);
+    for (const k of ALL) this.away[k] = Math.max(0, this.away[k] - dt);
     this.accidents();
     this.police(dt, env, attention, quiet);
     for (const f of this.fires) if (f.active) this.burn(f, dt, env);
