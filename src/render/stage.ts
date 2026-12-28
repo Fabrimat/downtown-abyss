@@ -441,6 +441,8 @@ class GroundMesh {
   constructor(material: Material) {
     this.mesh = new Mesh(new BufferGeometry(), material);
     this.mesh.receiveShadow = true;
+    // After everything that stands on it and hides it.
+    this.mesh.renderOrder = 1;
     this.allocate();
   }
 
@@ -481,7 +483,12 @@ class GroundMesh {
     load(g.getAttribute('normal') as BufferAttribute, drape.nor, verts * 4);
     load(g.getAttribute('color') as BufferAttribute, drape.col, verts * 4);
     load(g.getAttribute('aKind') as BufferAttribute, drape.kind, verts);
-    load(g.index!, drape.index, count);
+    // Backwards, so roughly from the top layer down: what lies below a road is then hidden before it is painted.
+    const index = g.index!;
+    for (let k = 0; k < count; k++) index.array[k] = drape.index[count - 3 - k + 2 * (k % 3)]!;
+    index.clearUpdateRanges();
+    index.addUpdateRange(0, count);
+    index.needsUpdate = true;
     g.setDrawRange(0, count);
     this.triangles = count / 3;
     const lo = land.low(cx, cz);

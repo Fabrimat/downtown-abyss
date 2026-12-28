@@ -17,8 +17,8 @@ const TIPS = ['diet', 'long', 'lid', 'snack', 'cement', 'file', 'train', 'timing
 /** These only make sense while there is something to starve of. */
 const HUNGRY_TIPS = ['hungry_cement', 'hungry_night', 'hungry_crumbs'] as const;
 
-export function tip(relaxed: boolean): string {
-  const all = relaxed ? TIPS : [...TIPS, ...HUNGRY_TIPS];
+export function tip(hunger: boolean): string {
+  const all = hunger ? [...TIPS, ...HUNGRY_TIPS] : TIPS;
   return t(`tip.${all[Math.floor(Math.random() * all.length)]!}`);
 }
 
@@ -27,33 +27,38 @@ export const seasonNews = (s: Season): Slip => [t(`season.${s}`), t(`season.${s}
 
 /** Shown one by one during the first run. */
 export const LESSONS = 5;
-export const lessons = (touch: boolean, relaxed: boolean): readonly Slip[] => [
+export const lessons = (touch: boolean, hunger: boolean): readonly Slip[] => [
   [t(touch ? 'lesson.move_touch' : 'lesson.move'), t('lesson.move_note')],
   [t('lesson.signs'), t('lesson.signs_note')],
-  relaxed ? news('relaxed') : [t('lesson.hunger'), t('lesson.hunger_note')],
+  hunger ? [t('lesson.hunger'), t('lesson.hunger_note')] : news('endless'),
   [t(touch ? 'lesson.gulp_touch' : 'lesson.gulp'), t('lesson.gulp_note')],
   [t('lesson.mix'), t('lesson.mix_note')],
 ];
 
 /** One line of obituary, picked by how the run went. */
-export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number; relaxed: boolean }): Key & `over.end_${string}` {
+export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number }, hunger: boolean, corked: boolean): Key & `over.end_${string}` {
+  if (corked) return 'over.end_corked';
   if (run.time < 45) return 'over.end_short';
   if (run.radius > 13) return 'over.end_huge';
-  if (run.day >= 3 && !run.relaxed) return 'over.end_long';
+  if (run.day >= 3 && hunger) return 'over.end_long';
   if (run.nature > run.buildings * 4 && run.nature > 60) return 'over.end_green';
   if (run.people > 150) return 'over.end_people';
   if (run.meals >= 8) return 'over.end_meals';
   if (run.radius > 6) return 'over.end_big';
-  if (run.relaxed) return 'over.end_relaxed';
-  return 'over.end_plain';
+  return hunger ? 'over.end_plain' : 'over.end_left';
 }
 
 /** Mutations whose second level does something else, not just more of the same. */
 const SECOND = ['pup', 'lungs', 'echo', 'helping', 'crowd', 'breath'] as const;
 
+/** Mutations that also feed the hole. Without hunger only the rest of what they do is worth a word. */
+const FEEDING = ['crumbs', 'decoy'] as const;
+
 /** What a mutation does at a level, in plain words and with the exact number. */
-export function effectText(m: Mutation, level: number): string {
+export function effectText(m: Mutation, level: number, hunger = true): string {
   const k = Math.min(m.max, Math.max(1, level)) - 1;
+  const feeding = hunger ? undefined : FEEDING.find((id) => id === m.id);
+  if (feeding) return t(`mutation.${feeding}_sated`, { n: m.dose[k]! });
   const own = k > 0 ? SECOND.find((id) => id === m.id) : undefined;
   return own ? t(`mutation.${own}_effect2`) : t(`mutation.${m.id}_effect`, { n: m.dose[k]! });
 }
