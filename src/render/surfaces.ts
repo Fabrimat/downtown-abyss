@@ -327,16 +327,16 @@ function city(s: Shader, figure: boolean, more = ''): void {
   s.vertexShader = swap(s.vertexShader, 'void main() {', 'attribute vec4 aStuff;\nflat varying vec4 vStuff;\nvarying vec3 vBulge;\nvoid main() {');
   s.vertexShader = swap(
     s.vertexShader,
-    'vGlow = aFx.y;',
-    /* glsl */ `vGlow = aFx.y;
-  vStuff = aStuff;
+    'vGlow = ',
+    /* glsl */ `vStuff = aStuff;
   // Away from the middle of the thing, as if its sides were rounded.
   vec3 middle = position - vec3(0., .9, 0.);
   vBulge = mat3(modelMatrix) * (middle - normal * dot(middle, normal));
   #ifdef USE_INSTANCING
     vBulge = mat3(instanceMatrix) * vBulge;
   #endif
-  vBulge *= .34 / (.55 + .32 * length(vBulge));`,
+  vBulge *= .34 / (.55 + .32 * length(vBulge));
+  vGlow = `,
   );
 }
 
