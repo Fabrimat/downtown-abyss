@@ -256,9 +256,13 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         await expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
         if (clock) await page.evaluate((at) => ((window as never as { abyss: Hook }).abyss.game.time = at), clock);
         await page.waitForTimeout(2500);
-        // On a slow machine the camera is still on its way then. It has to end where everything is in sight.
-        await expect.poll(() => page.evaluate(trouble, screen === 'small'), { timeout: 20_000 }).toEqual([]);
+        // The camera goes a part of its way in every picture. After this many it is at rest, also on a slow machine.
+        await page.evaluate(async () => {
+          for (let i = 0; i < 30; i++) await new Promise(requestAnimationFrame);
+        });
+        const found = await page.evaluate(trouble, screen === 'small');
         if (shots) await page.screenshot({ path: `shots/title-${screen}-${scene}-${lang}.png` });
+        expect(found).toEqual([]);
         const slip = page.locator('.news');
         await expect(slip).toHaveCount(scene === 'news' ? 1 : 0);
         if (scene === 'news') {
