@@ -407,7 +407,8 @@ export class Cycles {
     const { next, nextDir } = c;
     const from = j.arms.find((a) => a.line === c.line && a.start === c.dir < 0)!;
     const straight = (a: Arm): number => from.dx * a.dx + from.dz * a.dz;
-    for (const a of j.arms.filter((k) => k !== from).sort((p, q) => straight(p) - straight(q))) {
+    // Back where they came from, once they have waited for a long time and found nothing else.
+    for (const a of j.arms.filter((k) => k !== from || c.turns > 2).sort((p, q) => straight(p) - straight(q))) {
       if (turning(a.start ? a.line.b : a.line.a) || Cycles.holed(c, j, a, env)) continue;
       c.next = a.line;
       c.nextDir = a.start ? 1 : -1;
@@ -426,7 +427,8 @@ export class Cycles {
   private stopped(c: Cycle): boolean {
     const b = this.probe;
     this.pose(c, c.line.length - this.traffic.clear(c.line, c.dir, true) - c.s + c.turnLen + 1, b);
-    return this.near.some((o) => depth(b, o) > 0 && !(c.turns >= 2 && this.traffic.lies(o)));
+    // Large junctions are wider than what is near.
+    return this.near.some((o) => depth(b, o) > 0 && !(c.turns >= 2 && this.traffic.lies(o))) || this.traffic.stands(b, c.turns >= 2);
   }
 
   /** Does a wreck, a fallen bicycle or a car that waits stand on its way through the junction? */
