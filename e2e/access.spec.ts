@@ -91,7 +91,8 @@ async function walk(page: Page, where: string): Promise<string[]> {
       const shown = e.matches('.sr-only') ? (e.closest('label') ?? e) : e;
       const b = shown.getBoundingClientRect();
       const x = Math.min(Math.max(b.left + b.width / 2, 0), innerWidth - 1);
-      const y = Math.min(Math.max(b.top + b.height / 2, 0), innerHeight - 1);
+      // The map has its middle higher up, above the card.
+      const y = Math.min(Math.max(b.top + b.height * (e.matches('.map-paper') ? 0.37 : 0.5), 0), innerHeight - 1);
       const top = document.elementFromPoint(x, y);
       const s = getComputedStyle(shown);
       return {
