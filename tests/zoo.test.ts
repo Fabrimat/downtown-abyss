@@ -12,7 +12,7 @@ import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { away, inside, type Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf, type Site } from '../src/sim/plan/site';
-import { AROUND, DEEP, FRONT, GATE_HALF, HALF, HOUSE, PENS, WAY, fenceOf, wayOut, type Spot } from '../src/sim/plan/zoo';
+import { DEEP, EDGE, FRONT, GATE_HALF, HALF, HOUSE, INSIDE, PENS, REAR, SERVICE_AT, WALL, WAY, fenceOf, wayOut, type Piece, type Spot } from '../src/sim/plan/zoo';
 import { CH } from '../src/sim/terrain';
 import type { Obj } from '../src/sim/world';
 import type { ZooEvent } from '../src/sim/zoo';
@@ -60,6 +60,7 @@ function things({ q, cutter }: Found): Placed[] {
   return out;
 }
 
+const WALLS: ReadonlySet<ArchKey> = new Set(WALL.map((w) => w.key));
 const PIECES = PENS.reduce((n, p) => n + fenceOf(p).length, 0);
 
 describe('the plan of the zoo', () => {
@@ -103,6 +104,36 @@ describe('the plan of the zoo', () => {
     }
   });
 
+  test('the wall is all there, without a gap, and nothing stands in it', () => {
+    for (const f of all) {
+      const list = things(f);
+      const pieces = list.filter((it) => WALLS.has(it.arch.key));
+      expect(pieces.length, name(f)).toBe(WALL.length);
+      expect(pieces.filter((it) => it.arch.key === 'zooservice').length).toBe(1);
+      // Around it in small steps: every place belongs to a piece, except between the towers of the gate.
+      const covered = (a: number, b: number): boolean => pieces.some((it) => {
+        const [x, z] = siteOf(f.q, a, b);
+        const [c, s] = [Math.cos(it.yaw), Math.sin(it.yaw)];
+        const [dx, dz] = [x - it.x, z - it.z];
+        return Math.abs(dx * c - dz * s) < (it.arch.w * it.sx) / 2 + 0.01 && Math.abs(dx * s + dz * c) < 0.2;
+      });
+      for (let a = -EDGE; a <= EDGE; a += 0.1) {
+        if (Math.abs(a) > 6.2) expect(covered(a, FRONT), `${name(f)}: front at ${a.toFixed(1)}`).toBe(true);
+        expect(covered(a, REAR), `${name(f)}: back at ${a.toFixed(1)}`).toBe(true);
+      }
+      for (let b = FRONT + 0.4; b <= REAR - 0.4; b += 0.1) for (const s of [-1, 1]) expect(covered(s * EDGE, b), `${name(f)}: side at ${b.toFixed(1)}`).toBe(true);
+      for (const it of list) {
+        if (WALLS.has(it.arch.key) || it.arch.key === 'zoogate' || it.arch.key === 'tree' || it.arch.key === 'poplar') continue;
+        const r = Math.min(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
+        const [u, v] = [Math.abs(it.a), it.b];
+        const off = v > FRONT && v < REAR ? Math.min(Math.abs(u - EDGE), v - FRONT + (u < 6.2 ? 99 : 0), REAR - v) : u < EDGE + 1 ? Math.min(Math.abs(v - FRONT) + (u < 6.2 ? 99 : 0), Math.abs(v - REAR)) : 99;
+        expect(off, `${name(f)}: ${it.arch.key} at ${it.a.toFixed(1)},${it.b.toFixed(1)} in the wall`).toBeGreaterThan(0.3 + r - 0.12);
+      }
+      // Nobody parks in front of the gate of the keepers.
+      for (const it of list) if (it.arch.cat === 'vehicles' && it.b > 12) expect(Math.abs(it.a - SERVICE_AT), `${name(f)}: ${it.arch.key} on the drive`).toBeGreaterThan(2 + (it.arch.w * it.sx) / 2);
+    }
+  });
+
   test('every keeper has a clear way to the avenue', () => {
     for (const f of all) {
       for (const it of things(f)) {
@@ -127,6 +158,38 @@ describe('the plan of the zoo', () => {
     }
   });
 
+  /** Every place on a way in small steps, without its first piece, which leads through the gap itself. */
+  function* steps(way: readonly (readonly [number, number])[]): Generator<[number, number]> {
+    for (let k = 1; k < way.length; k++) {
+      const [[a0, b0], [a1, b1]] = [way[k - 1]!, way[k]!];
+      const n = Math.max(1, Math.ceil(Math.hypot(a1 - a0, b1 - b0) / 0.5));
+      for (let t = 0; t <= n; t++) yield [a0 + ((a1 - a0) * t) / n, b0 + ((b1 - b0) * t) / n];
+    }
+  }
+  const through = (o: (typeof PENS)[number], a: number, b: number): boolean => a > o.a0 - 1 && a < o.a1 + 1 && b > o.b0 - 1 && b < o.b1 + 1;
+
+  test('some are closer to a gap in the wall than to the gate, and their way is free', () => {
+    let used = 0;
+    for (const hole of WALL) {
+      for (const p of PENS) {
+        const s = fenceOf(p)[3]!;
+        const way = wayOut(s, [hole]);
+        expect(way.at(-1)).toEqual([0, 0]);
+        const by = way.some(([a, b]) => a === hole.a && b === hole.b);
+        if (by) used++;
+        for (const [a, b] of steps(way)) {
+          for (const o of PENS) expect(through(o, a, b), `${p.beast} by ${hole.a.toFixed(0)},${hole.b.toFixed(0)}: through ${o.beast} at ${a.toFixed(1)},${b.toFixed(1)}`).toBe(false);
+          // Through the wall only where it is open.
+          const inWall = b > FRONT - 0.3 && b < REAR + 0.3 && Math.abs(a) < EDGE + 0.3 && (Math.abs(Math.abs(a) - EDGE) < 0.3 || Math.abs(b - FRONT) < 0.3 || Math.abs(b - REAR) < 0.3);
+          if (inWall) expect(by && Math.hypot(a - hole.a, b - hole.b) < 1.9 ? 0 : Math.abs(a), `${p.beast} by ${hole.a.toFixed(0)},${hole.b.toFixed(0)}: in the wall at ${a.toFixed(1)},${b.toFixed(1)}`).toBeLessThan(GATE_HALF - 1);
+        }
+      }
+    }
+    expect(used).toBeGreaterThan(40);
+    // The gate stays the closest one for whoever lives beside it.
+    expect(wayOut(fenceOf(PENS[1]!).find((s) => s.fa > 0)!, [WALL.find((w) => w.fb > 0)!])).toEqual(wayOut(fenceOf(PENS[1]!).find((s) => s.fa > 0)!));
+  });
+
   test('from every piece of a fence there is a way out that crosses no other one', () => {
     for (const p of PENS) {
       for (const s of fenceOf(p)) {
@@ -140,7 +203,8 @@ describe('the plan of the zoo', () => {
             // The first piece leads through the gap itself.
             if (k > 1) for (const o of PENS) expect(a > o.a0 - 1 && a < o.a1 + 1 && b > o.b0 - 1 && b < o.b1 + 1, `${p.beast} from ${s.a},${s.b}: through ${o.beast} at ${a.toFixed(1)},${b.toFixed(1)}`).toBe(false);
             expect(Math.abs(a - HOUSE[0]) < 7 && Math.abs(b - HOUSE[1]) < 8, `${p.beast}: through the glass house`).toBe(false);
-            expect(Math.abs(a), p.beast).toBeLessThanOrEqual(AROUND + 0.01);
+            expect(Math.abs(a), p.beast).toBeLessThan(EDGE - 1);
+            expect(b, p.beast).toBeLessThan(REAR - 1);
             if (Math.abs(b - FRONT) < 0.6) expect(Math.abs(a), p.beast).toBeLessThan(GATE_HALF - 1);
           }
         }
@@ -231,6 +295,61 @@ describe.each(first.map((f) => [name(f), f] as const))('the zoo of %s', { timeou
       expect(away(w.line!.pts, w.obj.x, w.obj.z), `${beast} away from the road`).toBeLessThan(w.line!.half + 4);
     }
     expect(v.said.length).toBe(1);
+  });
+
+  test('through a gap in the wall next to them they leave there, and not through the gate', () => {
+    const v = new Visit(f);
+    v.wait(1);
+    const hole = WALL.filter((w) => w.fb < 0).reduce((x: Piece, y: Piece) => (Math.abs(y.a - 36) < Math.abs(x.a - 36) ? y : x));
+    v.take(hole.key, hole);
+    v.take('zoofence', fenceOf(PENS[3]!).find((s) => s.fb < 0 && s.a > 34)!);
+    let gate = 0;
+    let gap = 0;
+    v.wait(30, () => {
+      for (const o of v.beasts) {
+        const [a, b] = localOf(v.q, o.x, o.z);
+        if (Math.abs(b - FRONT) > 0.6) continue;
+        if (Math.abs(a) < GATE_HALF) gate++;
+        else {
+          gap++;
+          expect(Math.abs(a - hole.a)).toBeLessThan(2.2);
+        }
+      }
+    });
+    expect(gap).toBeGreaterThan(0);
+    expect(gate).toBe(0);
+  });
+
+  test('nobody walks through the wall, however frightened', () => {
+    const v = new Visit(f, 1, -30, INSIDE);
+    v.wait(1);
+    // Lions on the paths, and all visitors on their feet.
+    v.take('zoofence', fenceOf(PENS[4]!)[0]!);
+    const near: Obj[] = [];
+    for (const c of v.game.world.chunks.values()) for (const o of c.objs) {
+      if (!o || o.arch.cat !== 'people') continue;
+      const [a, b] = localOf(v.q, o.x, o.z);
+      if (Math.abs(a) < EDGE && b > FRONT && b < REAR) near.push(o);
+    }
+    for (const o of near) v.game.people.startle(o);
+    const was = new Map<Obj, [a: number, b: number, within: boolean]>();
+    let walked = 0;
+    v.wait(45, () => {
+      for (const o of [...near, ...v.game.zoo.out.map((w) => w.obj)]) {
+        const [a, b] = localOf(v.q, o.x, o.z);
+        const within = Math.abs(a) < EDGE && b > FRONT && b < REAR;
+        const p = was.get(o);
+        // Whoever is far away all of a sudden is somebody else: the city uses its people again.
+        if (p?.[2] && !within && Math.hypot(a - p[0], b - p[1]) < 2) {
+          walked++;
+          expect(Math.abs(a), `${o.arch.key} at ${a.toFixed(1)},${b.toFixed(1)}`).toBeLessThan(6.3);
+          expect(Math.abs(b - FRONT)).toBeLessThan(1);
+        }
+        was.set(o, [a, b, within]);
+      }
+    });
+    expect(near.length).toBeGreaterThan(8);
+    console.info(`${near.length} visitors and keepers, ${walked} of all went through the gate`);
   });
 
   test('whoever waits at the road sees them come', () => {

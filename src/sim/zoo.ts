@@ -1,7 +1,7 @@
 /**
  * What happens at a zoo. Its animals graze in their enclosures like any others, see animals.ts. When a piece of a fence is
- * gone, those behind it run: along the paths, through the gate, and then up and down the roads of the city. Cars brake for
- * them, people run or stare, and the keepers come after them. When the glass house goes down its birds fly away.
+ * gone, those behind it run: along the paths, through the gate or a gap in the wall, and then up and down the roads of the
+ * city. Cars brake for them, people run or stare, and the keepers come after them. When the glass house goes down its birds fly away.
  *
  * The city knows which pieces are missing, and everything follows from that, so nothing has to be kept. Whoever has
  * set out belongs to nobody any more: it is gone when the run is put away.
@@ -14,7 +14,7 @@ import type { People } from './people';
 import { ROADS, type Line } from './plan/net';
 import { localOf, siteOf, type Site } from './plan/site';
 import { ride } from './plan/streets';
-import { ACROSS, AVENUE, DEEP, FRONT, HOUSE, PENS, fenceOf, wayOut, type Beast, type Pen, type Spot } from './plan/zoo';
+import { ACROSS, AVENUE, DEEP, FRONT, HOUSE, PENS, WALL, fenceOf, wayOut, type Beast, type Pen, type Spot } from './plan/zoo';
 import type { Guest, Traffic } from './traffic';
 import { State, type Obj, type World } from './world';
 
@@ -252,7 +252,8 @@ export class Zoo {
     if (herd.length === 0) return false;
     const [gx, gz] = siteOf(q, gap.a, gap.b);
     herd.sort((o, p) => Math.hypot(o.x - gx, o.z - gz) - Math.hypot(p.x - gx, p.z - gz));
-    const way = wayOut(gap);
+    // Where the wall is broken they need no gate.
+    const way = wayOut(gap, WALL.filter((w) => this.piece(q, w.key, w) === null));
     const inner: [number, number] = [gap.a - gap.fa * 2, gap.b - gap.fb * 2];
     const { rng } = this;
     for (const [k, o] of herd.entries()) {
@@ -380,6 +381,12 @@ export class Zoo {
     const fear = clamp((h.r + 2 + o.arch.d / 2 - far) / 2, 0, 1.1) * pace;
     vx += (ex / far) * fear;
     vz += (ez / far) * fear;
+    // Right in front of it they would stand still: they go past it, on the side where they are already.
+    if (fear > 0 && ex * dx + ez * dz < 0) {
+      const side = (ez * dx - ex * dz < 0 ? -1 : 1) * fear;
+      vx += (ez / far) * side;
+      vz -= (ex / far) * side;
+    }
     for (const p of this.out) if (p !== w && p.wait <= 0) this.apart(o, p.obj, (o.arch.w + p.obj.arch.w) / 2 + 0.5, (x, z) => ((vx += x), (vz += z)));
     for (const { active, box } of this.traffic.cars) {
       if (!active) continue;

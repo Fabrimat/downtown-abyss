@@ -2,7 +2,7 @@
 import type { ArchKey } from '../../sim/archetypes';
 import type { Geo } from '../geometry';
 
-type Key = Extract<ArchKey, 'elephant' | 'giraffe' | 'lion' | 'zebra' | 'kangaroo' | 'penguin' | 'flamingo' | 'parrot' | 'zoofence' | 'zoogate' | 'zoosign' | 'birdhouse'>;
+type Key = Extract<ArchKey, 'elephant' | 'giraffe' | 'lion' | 'zebra' | 'kangaroo' | 'penguin' | 'flamingo' | 'parrot' | 'zoofence' | 'zoowall' | 'zoomural' | 'zooservice' | 'zoogate' | 'zoosign' | 'birdhouse'>;
 
 const WHITE = 0xffffff;
 const CREAM = 0xf6efe0;
@@ -11,6 +11,8 @@ const WOOD = 0xb98556;
 const BEAM = 0x7a5538;
 const STONE = 0xcbbfa6;
 const LEAF = 0x5f9e4a;
+const COPING = 0xe4d8c0;
+const BRICK = 0xc07a58;
 const YELLOW = 0xf0b63c;
 const PANE = 0xc4e6e0;
 /** Part of the colour of the thing itself, and glows with the lamps at night. */
@@ -21,6 +23,17 @@ const ALWAYS = 4;
 /** Four legs: half of the distance between them, front and back, how thick and how long. */
 function legs(g: Geo, x: number, front: number, back: number, w: number, h: number, hex: number, tint: number, hoof = DARK): void {
   for (const s of [-1, 1]) for (const z of [front, back]) g.box(s * x, 0, z, w, h, w, hex, tint).box(s * x, 0, z, w * 1.12, h * 0.12, w * 1.12, hoof);
+}
+
+/** Half a pillar at either end of a piece of the wall, so that two pieces make a whole one. */
+function pillars(g: Geo, high = 2.6): void {
+  for (const s of [-1, 1]) g.box(s * 1.825, 0, 0, 0.35, high, 0.62, WHITE, T).box(s * 1.8, high, 0, 0.4, 0.16, 0.7, COPING).box(s * 1.85, high + 0.16, 0, 0.3, 0.17, 0.5, COPING, 0, 0, 1, 0.4);
+}
+
+/** Bricks on a foot of stone, with a coping on top. */
+function wall(g: Geo): void {
+  pillars(g);
+  g.box(0, 0, 0, 3.3, 0.45, 0.5, STONE).box(0, 0.45, 0, 3.3, 1.65, 0.36, WHITE, T).box(0, 2.1, 0, 3.3, 0.14, 0.56, COPING).box(0, 2.24, 0, 3.3, 0.14, 0.4, COPING, 0, 0, 1, 0.3);
 }
 
 export const ZOO: Record<Key, (g: Geo) => void> = {
@@ -87,6 +100,36 @@ export const ZOO: Record<Key, (g: Geo) => void> = {
     g.box(0, 0, 0, 4, 0.28, 0.22, STONE);
     for (const x of [-1.9, 0]) g.box(x, 0.2, 0, 0.2, 1.3, 0.2, BEAM);
     for (const y of [0.55, 0.92, 1.28]) g.box(0, y, 0, 4, 0.13, 0.09, WHITE, T);
+  },
+  zoowall: wall,
+  zoomural: (g) => {
+    // The tint is the ground of the picture. An elephant, a giraffe and a flamingo walk across it.
+    for (const s of [-1, 1]) g.box(s * 1.825, 0, 0, 0.35, 2.6, 0.62, BRICK).box(s * 1.8, 2.6, 0, 0.4, 0.16, 0.7, COPING).box(s * 1.85, 2.76, 0, 0.3, 0.17, 0.5, COPING, 0, 0, 1, 0.4);
+    g.box(0, 0, 0, 3.3, 0.45, 0.5, STONE).box(0, 0.45, 0, 3.3, 1.65, 0.36, BRICK).box(0, 2.1, 0, 3.3, 0.14, 0.56, COPING).box(0, 2.24, 0, 3.3, 0.14, 0.4, COPING, 0, 0, 1, 0.3);
+    g.box(0, 0.55, 0.19, 3.1, 1.45, 0.06, CREAM).box(0, 0.62, 0.21, 2.96, 1.31, 0.06, WHITE, T);
+    const flat = (x: number, y: number, w: number, h: number, hex: number): void => void g.box(x, y, 0.235, w, h, 0.05, hex);
+    flat(-0.95, 1.12, 0.62, 0.42, CREAM);
+    flat(-0.52, 1.2, 0.28, 0.4, CREAM);
+    flat(-0.36, 0.8, 0.09, 0.42, CREAM);
+    for (const x of [-1.16, -0.78]) flat(x, 0.72, 0.16, 0.42, CREAM);
+    flat(0.28, 1.14, 0.42, 0.2, DARK);
+    flat(0.42, 1.32, 0.1, 0.42, DARK);
+    flat(0.5, 1.72, 0.24, 0.1, DARK);
+    for (const x of [0.12, 0.44]) flat(x, 0.72, 0.06, 0.44, DARK);
+    flat(1.08, 1.12, 0.32, 0.2, 0xe4574c);
+    flat(1.2, 1.3, 0.07, 0.32, 0xe4574c);
+    flat(1.27, 1.6, 0.18, 0.08, 0xe4574c);
+    flat(1.08, 0.72, 0.04, 0.42, 0xe4574c);
+  },
+  zooservice: (g) => {
+    for (const s of [-1, 1]) g.box(s * 1.825, 0, 0, 0.35, 2.75, 0.62, BRICK).box(s * 1.8, 2.75, 0, 0.4, 0.16, 0.7, COPING).box(s * 1.82, 2.91, 0, 0.26, 0.26, 0.26, YELLOW, 0, LAMP);
+    // Two wings of boards, closed. Only keepers have the key.
+    for (const s of [-1, 1]) {
+      g.box(s * 0.825, 0.06, 0, 1.63, 2.2, 0.12, WHITE, T);
+      for (const y of [0.35, 1.8]) g.box(s * 0.825, y, 0, 1.6, 0.16, 0.2, BEAM);
+      g.box(s * 0.12, 1, 0, 0.08, 0.3, 0.26, DARK);
+    }
+    g.box(0.85, 1.05, 0.08, 0.8, 0.5, 0.05, CREAM).box(0.85, 1.2, 0.11, 0.5, 0.18, 0.04, DARK);
   },
   zoosign: (g) => {
     for (const s of [-1, 1]) g.box(s * 0.38, 0, 0, 0.09, 1.1, 0.09, BEAM);

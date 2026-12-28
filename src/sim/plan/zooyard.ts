@@ -1,6 +1,7 @@
 /**
  * What stands at a zoo: a car park beside the road, a gate with ticket booths, seven enclosures along an avenue and a
- * path across, each with something in it that its animals like, and a glass house full of birds. The place is in zoo.ts.
+ * path across, each with something in it that its animals like, a glass house full of birds, and a wall around all of
+ * that. The place is in zoo.ts.
  * What the animals do once a fence is gone is in `sim/zoo.ts`.
  */
 import { TAU } from '../../core/math';
@@ -11,7 +12,7 @@ import type { Item, Lot } from './fill';
 import { SURFACE, type Surface } from './ground';
 import { Plot } from './plot';
 import { siteOf, yawAt, type Site } from './site';
-import { ACROSS, AROUND, ASIDE, AVENUE, BEHIND, DEEP, FRONT, GATE_HALF, HALF, HOUSE, INSIDE, PENS, WAY, fenceOf, type Beast, type Pen, type Spot } from './zoo';
+import { ACROSS, AROUND, ASIDE, AVENUE, BEHIND, DEEP, EDGE, FRONT, HALF, HOUSE, INSIDE, PENS, SERVICE_AT, WALL, WAY, fenceOf, type Beast, type Pen, type Spot } from './zoo';
 
 const WHITE = 0xffffff;
 const PAVING = 0xe2d3b4;
@@ -22,6 +23,10 @@ const WOOD = 0xb98556;
 const GREEN = 0x3f8f6b;
 const YELLOW = 0xf0b63c;
 const ROCK = 0xb9ab96;
+const BRICK = 0xc07a58;
+const PICTURES = [0x5fb0a8, 0xf0b63c, 0xe98a6b, 0x7fb35c] as const;
+/** Half of the width of the car park. */
+const CARS = 52;
 const LEAVES = [0x5f9e4a, 0x79b052, 0x4b8a55] as const;
 const PALE = [0x9fb84e, 0xb4b552] as const;
 const CLOTHES = [0xe4574c, 0x2f8f9d, 0xf4b942, 0x6a4c93, 0xf2efe6, 0x3d5a80, 0xe98a6b, 0x5b8e55] as const;
@@ -74,12 +79,15 @@ export function layZoo(l: Lot, q: Site): void {
     Object.assign(l.out[l.out.length - 1]!, more);
   };
   p.pad(-HALF, HALF, 0, DEEP, SURFACE.grass, LAWN, 0);
-  layCars(p, rng, HALF - 1, WAY, 0.68);
+  layCars(p, rng, CARS, WAY, 0.68, SERVICE_AT);
 
   // From the cars to the gate, the avenue, and the paths around the enclosures.
   const path = (a0: number, a1: number, b0: number, b1: number, colour = GRAVEL): void => p.pad(a0, a1, b0, b1, colour === PAVING ? SURFACE.paving : SURFACE.loose, colour);
   p.pad(-3.6, 3.6, LANE_END, CARS_END, SURFACE.paving, PAVING);
-  path(-HALF + 1, HALF - 1, CARS_END, FRONT, PAVING);
+  // The drive of the keepers goes on through the paving, as far as their gate.
+  path(-HALF + 1, SERVICE_AT - 2, CARS_END, FRONT, PAVING);
+  path(SERVICE_AT + 2, HALF - 1, CARS_END, FRONT, PAVING);
+  p.pad(SERVICE_AT - 2, SERVICE_AT + 2, CARS_END, FRONT + 0.4, SURFACE.asphalt, 0x6a6e78);
   path(-AVENUE, AVENUE, FRONT, BEHIND + 2, PAVING);
   for (const s of [-1, 1]) {
     const across = (a0: number, a1: number, b0: number, b1: number): void => path(Math.min(s * a0, s * a1), Math.max(s * a0, s * a1), b0, b1);
@@ -94,12 +102,26 @@ export function layZoo(l: Lot, q: Site): void {
 
   put('zoogate', { a: 0, b: FRONT, fa: 0, fb: -1 }, GREEN);
   for (const s of [-1, 1]) {
-    for (let a = GATE_HALF + 4.7; a < HALF - 1; a += 4) put('fence', { a: s * a, b: FRONT, fa: 0, fb: -1 });
     put('ticketbooth', { a: s * 9.4, b: FRONT - 1.4, fa: 0, fb: -1 }, s < 0 ? YELLOW : GREEN);
-    for (const a of [15, 27, 41]) p.put('tree', s * a, FRONT - 1.6, 0, -1, rng.pick(LEAVES), rng.range(0.7, 0.8));
-    for (const a of [21, 34]) p.put('lamp', s * a, FRONT - 1.4, 0, -1);
+    // In front of the pillars, so that the pictures between them can be seen.
+    for (const a of [14.2, 22.4, 38.6, 51]) p.put('tree', s * a, FRONT - 1.7, 0, -1, rng.pick(LEAVES), rng.range(0.7, 0.8));
+    for (const a of [18.3, 30.5]) p.put('lamp', s * a, FRONT - 1.4, 0, -1);
+    for (const a of [26.4, 34.6]) p.put('bush', s * a, FRONT - 1.2, 0, -1, rng.pick(LEAVES), 0.9);
     p.put('bin', s * 12.4, FRONT - 1, 0, -1);
     for (let k = 0; k < 3; k++) p.linger(s * rng.range(7, 22), rng.range(CARS_END + 0.6, FRONT - 3), rng.range(-1, 1), 1, rng.pick(CLOTHES), { act: rng.pick([Act.Free, Act.Talk]), day: true });
+  }
+
+  for (const [k, w] of WALL.entries()) {
+    const [x, z] = siteOf(q, w.a, w.b);
+    l.put(w.key, x, z, yawAt(q, w.fa, w.fb), w.key === 'zoomural' ? PICTURES[k % PICTURES.length]! : w.key === 'zooservice' ? GREEN : BRICK, w.long, 1, 1);
+  }
+  // Behind the wall something green looks over it, and in front of it at the sides something small grows, each beside a pillar.
+  for (const s of [-1, 1]) {
+    for (let b = FRONT + 8.2, k = 0; b < BEHIND; b += 7.9, k++) {
+      p.put(k % 3 === 2 ? 'poplar' : 'tree', s * (AROUND + 2), b, -s, 0, rng.pick(LEAVES), k % 3 === 2 ? 0.7 : rng.range(0.72, 0.78), 0);
+      p.put('bush', s * (EDGE + 0.95), b + 3.9, s, 0, rng.pick(LEAVES), rng.range(0.6, 0.75), 0);
+    }
+    for (let a = 6.1, k = 0; a < AROUND; a += 8.1, k++) p.put(k % 3 === 1 ? 'bush' : 'tree', s * a, BEHIND + 3.9, 0, -1, rng.pick(LEAVES), rng.range(0.8, 0.95));
   }
 
   for (const pen of PENS) enclosure(p, pen, put);
@@ -120,7 +142,7 @@ export function layZoo(l: Lot, q: Site): void {
   p.put('balloonstand', 16, ACROSS + 2, 0, -1, 0xe4574c);
   p.put('foodtruck', -33, ACROSS + 2, 0, -1, YELLOW);
   p.put('zoosign', 5.6, ACROSS - 2.6, -1, -1, GREEN);
-  p.put('statue', 0, BEHIND, 0, -1);
+  p.put('statue', 0, BEHIND + 3.6, 0, -1);
   for (const a of [-42, -16, 30, 42]) p.put('bench', a, ACROSS + 2.8, 0, -1);
   // Each with a clear way to the avenue, see call() in sim/zoo.ts.
   for (const [a, b] of [[-3.4, 32], [3.2, 57], [28, ACROSS - 2], [-20, ACROSS - 2.2], [-37, INSIDE], [37, INSIDE], [-38, ACROSS - 2.2], [15, ACROSS - 2.4], [-3, 67], [40, ACROSS - 2.4]] as const) p.someone(a, b, -Math.sign(a), 0.4, GREEN, { role: 'zookeeper', act: Act.Free, held: 'none' });

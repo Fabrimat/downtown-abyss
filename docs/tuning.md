@@ -232,6 +232,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where | Now |
 | --- | --- | --- |
 | Which regions have one | `SHARE` in `plan/zoo.ts` | 0.04 of those that have room for it, never two next to each other, not even at a corner. A city has none, one or two |
+| The wall around it | `WALL`, `EDGE`, `REAR` in `plan/zoo.ts` | pieces of about 4 m, 2.95 m high with the coping. Two gates: the one with the booths, and one for the keepers with a drive from the car park |
 | Who lives there | `PENS` in `plan/zoo.ts` | 7 enclosures: elephants, penguins, flamingos, giraffes, lions, kangaroos, zebras |
 | How fast they run, and how high they jump | `GAIT` in `sim/zoo.ts` | 1.8 m/s for a penguin to 7.2 m/s for a zebra |
 | How long they are in a hurry, and how fast they walk after that | `HURRY`, `STROLL` in `sim/zoo.ts` | 28 s, then 0.42 of it |

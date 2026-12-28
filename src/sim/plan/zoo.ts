@@ -3,8 +3,9 @@
  * what it looks like in `render/models/zoo.ts`. The frame is that of site.ts.
  *
  * An avenue leads from the gate to the back, and a path crosses it. All enclosures lie on a grid of 4 m, which is the
- * length of a piece of their fence.
+ * length of a piece of their fence. A wall goes around all of it, except for the car park.
  */
+import { clamp } from '../../core/math';
 import type { ArchKey } from '../archetypes';
 import type { Area } from './face';
 import type { Macro } from './macro';
@@ -12,14 +13,14 @@ import type { Block } from './net';
 import { chosen, seek, type Wish } from './site';
 
 /** Half of its width, its depth, and the width of the way in. */
-export const HALF = 53;
-export const DEEP = 75;
+export const HALF = 58.5;
+export const DEEP = 81.5;
 export const WAY = 7;
 
-/** Metres from the road to the fence with the gate, and half of what the gate leaves open. */
+/** Metres from the road to the wall with the gate, and half of what the gate leaves open. */
 export const FRONT = 22;
 export const GATE_HALF = 4;
-/** Half of the avenue, and the middle of the path across, of the two at the sides, of the one behind the front fence, and of the one around everything. */
+/** Half of the avenue, and the middle of the path across, of the two at the sides, of the one behind the front wall, and of the one around everything. */
 export const AVENUE = 5;
 export const ACROSS = 46;
 export const ASIDE = 23;
@@ -71,34 +72,102 @@ export function fenceOf({ a0, a1, b0, b1 }: Pen): Spot[] {
   return out;
 }
 
-/**
- * The way from a gap in a fence to the road, along the paths and through the gate. An enclosure has a path on every side,
- * so whichever piece is missing there is one.
- */
-export function wayOut(gap: Spot): [a: number, b: number][] {
-  const way: [number, number][] = [];
-  let [a, b] = [gap.a + gap.fa * 2, gap.b + gap.fb * 2];
-  const to = (na: number, nb: number): void => {
-    if (Math.hypot(na - a, nb - b) > 0.5) way.push([na, nb]);
-    [a, b] = [na, nb];
+export interface Piece extends Spot {
+  key: Extract<ArchKey, 'zoowall' | 'zoomural' | 'zooservice'>;
+  /** Its length, as a share of what the model has. */
+  long: number;
+}
+
+/** The middle of the wall at the sides and at the back, half of the thickness of its pillars, and where it meets the towers of the gate. */
+export const EDGE = 54.4;
+export const REAR = 78;
+export const PILLAR = 0.35;
+const TOWER = 6.15;
+/** Pieces of the front with a picture on them, counted from the gate, and the one that is a gate for the keepers. */
+const MURALS: ReadonlySet<number> = new Set([2, 4, 6]);
+const SERVICE = 9;
+
+/** The wall around everything, piece by piece. Each looks outwards. The front and the back reach around the corners. */
+function wallOf(): Piece[] {
+  const out: Piece[] = [];
+  const end = EDGE + PILLAR;
+  const row = (from: number, to: number, put: (at: number, k: number, long: number) => void): void => {
+    const n = Math.round((to - from) / PIECE);
+    for (let k = 0; k < n; k++) put(from + ((k + 0.5) * (to - from)) / n, k, (to - from) / n / PIECE);
   };
-  way.push([a, b]);
-  const s = gap.a < 0 ? -1 : 1;
-  if (gap.fa !== 0 && Math.abs(a) > AROUND - 2) {
-    to(s * AROUND, b);
-    to(s * AROUND, INSIDE);
-  } else if (gap.fa !== 0 && Math.abs(a) > AVENUE) {
-    to(s * ASIDE, b);
-    to(s * ASIDE, b > ACROSS ? ACROSS : INSIDE);
-  } else if (gap.fb > 0 && b > ACROSS + 5) {
-    to(a, BEHIND);
-    to(s * ASIDE, BEHIND);
-    to(s * ASIDE, ACROSS);
-  } else if (gap.fb !== 0) to(a, Math.abs(b - ACROSS) < 5 ? ACROSS : INSIDE);
-  to(0, b);
-  to(0, FRONT - 3);
-  to(0, 0);
-  return way;
+  for (const s of [-1, 1]) {
+    row(TOWER, end, (a, k, long) => out.push({ key: s > 0 && k === SERVICE ? 'zooservice' : MURALS.has(k) ? 'zoomural' : 'zoowall', long, a: s * a, b: FRONT, fa: 0, fb: -1 }));
+    row(FRONT + PILLAR, REAR - PILLAR, (b, k, long) => out.push({ key: k % 5 === 2 ? 'zoomural' : 'zoowall', long, a: s * EDGE, b, fa: s, fb: 0 }));
+  }
+  row(-end, end, (a, _k, long) => out.push({ key: 'zoowall', long, a, b: REAR, fa: 0, fb: 1 }));
+  return out;
+}
+export const WALL: readonly Piece[] = wallOf();
+/** The gate for the keepers: a drive leads to it from the lane between the cars. */
+export const SERVICE_AT = WALL.find((p) => p.key === 'zooservice')!.a;
+
+/** Metres from the front to where one walks outside of it, and the way around the wall at the sides and at the back. */
+const OUTSIDE = FRONT - 3.6;
+const PAST = 56.8;
+const BEYOND = DEEP - 1.6;
+
+/** The middle of all paths: from the front to the back, and across. */
+const UPS = [-AROUND, -ASIDE, 0, ASIDE, AROUND] as const;
+const ACROSSES = [INSIDE, ACROSS, BEHIND] as const;
+
+type Place = [a: number, b: number];
+const nearest = (list: readonly number[], v: number): number => list.reduce((x, y) => (Math.abs(y - v) < Math.abs(x - v) ? y : x));
+const length = (way: readonly Place[]): number => way.reduce((n, [a, b], k) => (k > 0 ? n + Math.hypot(a - way[k - 1]![0], b - way[k - 1]![1]) : n), 0);
+
+/** The next crossings of paths on either side of a place on one of them. */
+function crossings([a, b]: Place): Place[] {
+  const up = UPS.some((v) => v === a);
+  const across = ACROSSES.some((v) => v === b);
+  if (up && across) return [[a, b]];
+  const beside = (list: readonly number[], v: number): number[] => [Math.max(...list.filter((w) => w <= v)), Math.min(...list.filter((w) => w >= v))];
+  return up ? beside(ACROSSES, b).map((v): Place => [a, v]) : beside(UPS, a).map((v): Place => [v, b]);
+}
+
+/** The shortest way along the paths between two places on them. Every path meets every one that crosses it. */
+function along(from: Place, to: Place): Place[] {
+  if ((from[0] === to[0] && UPS.some((v) => v === from[0])) || (from[1] === to[1] && ACROSSES.some((v) => v === from[1]))) return [from, to];
+  let best: Place[] = [];
+  for (const c of crossings(from)) {
+    for (const d of crossings(to)) {
+      const way: Place[] = [from, c, [c[0], d[1]], d, to];
+      if (best.length === 0 || length(way) < length(best)) best = way;
+    }
+  }
+  return best;
+}
+
+/** The end of the paths next to a gap in the wall, and the way from there to the road. */
+function past({ a, b, fa, fb }: Spot): [Place, Place[]] {
+  const front: Place[] = [[0, OUTSIDE], [0, 0]];
+  const s = a < 0 ? -1 : 1;
+  if (fb < 0) return [[clamp(a, -AROUND, AROUND), INSIDE], [[a, b], [a, OUTSIDE], ...front]];
+  if (fa !== 0) return [[s * AROUND, clamp(b, INSIDE, BEHIND)], [[a, b], [s * PAST, b], [s * PAST, OUTSIDE], ...front]];
+  return [[clamp(a, -AROUND, AROUND), BEHIND], [[a, b], [a, BEYOND], [s * PAST, BEYOND], [s * PAST, OUTSIDE], ...front]];
+}
+
+/**
+ * The way from a gap in a fence to the road: along the paths and through the gate, or through one of the `holes` in the
+ * wall if that is closer to them. An enclosure has a path on every side, so whichever piece is missing there is a way.
+ */
+export function wayOut(gap: Spot, holes: readonly Spot[] = []): Place[] {
+  const first: Place = [gap.a + gap.fa * 2, gap.b + gap.fb * 2];
+  const from: Place = gap.fa !== 0 ? [nearest(UPS, first[0]), first[1]] : [first[0], nearest(ACROSSES, first[1])];
+  let best: Place[] = [];
+  let least = Infinity;
+  // Behind the first piece beside the gate stands a booth, and the gate is as close.
+  const exits = [[[0, INSIDE], [[0, OUTSIDE], [0, 0]]] as [Place, Place[]], ...holes.filter((h) => h.fb >= 0 || Math.abs(h.a) > TOWER + PIECE * 1.1).map(past)];
+  for (const [to, on] of exits) {
+    const inside = [first, ...along(from, to), on[0]!];
+    if (length(inside) >= least) continue;
+    least = length(inside);
+    best = [...inside, ...on.slice(1)];
+  }
+  return best.filter(([a, b], k) => k === 0 || Math.hypot(a - best[k - 1]![0], b - best[k - 1]![1]) > 0.5);
 }
 
 /** This share of the regions with room for one have one, and it is always in the same place. */
