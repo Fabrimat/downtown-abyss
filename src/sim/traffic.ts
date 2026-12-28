@@ -1493,7 +1493,7 @@ export class Traffic {
   /** Waits in front of something that lies in the way, and pushes it aside in the end. The car drives towards (fx, fz). Is there anything? */
   private nudge(c: Car, dt: number, fx: number, fz: number, gap: number): boolean {
     const what = this.what?.obj;
-    if (!what || what.arch.key === 'lid' || what.state !== State.Still || gap > 1.5) {
+    if (!what || what.state !== State.Still || gap > 1.5) {
       // A siren backs up in front of it and comes again, and that is still the same thing.
       c.blocked = Math.max(0, c.blocked - (c.rushing ? dt / 4 : dt));
       return false;
