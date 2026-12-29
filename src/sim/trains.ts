@@ -106,7 +106,7 @@ export const COACHES: ReadonlySet<ArchKey> = new Set<ArchKey>(['carriage', 'expr
 /** Those that pull. */
 export const ENGINES: ReadonlySet<ArchKey> = new Set<ArchKey>(['loco', 'express', 'railcar', 'steamer', 'shunter']);
 /** Goods wagons and their colours. */
-const GOODS: readonly number[] = [0xb0553f, 0x5b7a5e, 0x8a6f52, 0x6b7f99, 0xc9a44c];
+export const GOODS: readonly number[] = [0xb0553f, 0x5b7a5e, 0x8a6f52, 0x6b7f99, 0xc9a44c];
 
 interface Leg {
   line: Line;

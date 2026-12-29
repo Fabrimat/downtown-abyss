@@ -4,6 +4,7 @@
  */
 import type { ArchKey } from '../sim/archetypes';
 import type { Role } from '../sim/folk';
+import { tints } from '../sim/tints';
 import { Person, loose, type Figure } from './figures';
 import type { ClipName } from './gait';
 import { PIECES, STEP, make, type Colour, type Wear } from './tailor';
@@ -17,7 +18,10 @@ const BLUE = 0x2f7fa8;
 const CREAM = 0xf2efe6;
 const SOIL = 0x9c4f4a;
 
-/** Everything else is white in the city as well, and has only the colours of its own model. */
+/**
+ * One of the colours that each kind has in the city. Everything else is white there as well and has
+ * only the colours of its model, or a run paints it, see sim/tints.ts.
+ */
 export const PAINT: Partial<Record<ArchKey, number>> = {
   // The terminal
   shipbow: BLUE,
@@ -34,11 +38,11 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   postbox: 0xe0a52e,
   sign: BLUE,
   bike: 0x2f8f9d,
+  railing: 0xe9e2d2,
   planter: GREEN,
   busstop: 0xe4574c,
   stopsign: 0xe4574c,
   barrel: 0x9d6b45,
-  statue: 0xcfc9bb,
   billboard: YELLOW,
   // Shops
   table: RED,
@@ -94,6 +98,8 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   crag: 0xa9a49a,
   log: 0xa9744a,
   tent: RED,
+  backpack: 0xe98a3c,
+  washline: 0xf2b8c6,
   snowman: 0xd9483b,
   lilies: GREEN,
   // Vehicles
@@ -106,7 +112,7 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   foodtruck: 0xf4b942,
   tractor: 0xd9483b,
   harvester: 0x3f8f4f,
-  trailer: 0x4aa38a,
+  trailer: 0x2f7fa8,
   stacker: YELLOW,
   mini: 0x6fae9a,
   estate: 0x3a7ca5,
@@ -149,18 +155,17 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   bakery: 0xf0cf8e,
   cafe: 0xc9d3b0,
   gelateria: 0xf3e6cf,
-  burgerbar: 0xd97b66,
-  kebabhouse: 0xe6b8a2,
-  sushibar: 0xf3e6cf,
-  noodlebar: 0xe8a35c,
-  taqueria: 0xf0cf8e,
+  burgerbar: 0xf2c4a4,
+  kebabhouse: 0xe9b7a2,
+  sushibar: 0xcfe0d2,
+  noodlebar: 0xf4d58a,
+  taqueria: 0xf6e3c0,
   trattoria: 0xd97b66,
   fishgrill: 0x2f6f8f,
-  brewery: 0xe8a35c,
+  brewery: 0xf3ece0,
   inn: 0xf3ead3,
   farmshop: 0xd9b48c,
   diner: 0xe8e2d2,
-  beertable: 0xf0b23a,
   icekiosk: 0xf2a7b8,
   supermarket: 0x3f8f5a,
   mall: 0xe0862c,
@@ -216,7 +221,13 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   loco: 0x2f8f9d,
   carriage: 0x2f8f9d,
   gravy: 0x8a4a2c,
-  flatcar: RED,
+  flatcar: 0x7a3d34,
+  buffers: 0xd9483b,
+  tramsign: 0x3f6b62,
+  platform: TEAL,
+  station: 0xc8745a,
+  stairs: 0xc8745a,
+  terminus: 0xd9a86c,
   express: 0xe4574c,
   expresscar: 0xe4574c,
   railcar: 0x4aa38a,
@@ -249,6 +260,8 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   bigtent: 0xe98a3c,
   // Villages
   timberhouse: 0xf3ead3,
+  chalet: 0xc99a63,
+  gingerhouse: 0xb9713a,
   walltower: 0xd9382e,
   towngate: 0xf3ead3,
   belfry: 0xd9382e,
@@ -300,6 +313,13 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   spyglass: 0x3f8f9d,
 };
 
+/** The colour of a thing on its pedestal. What a run paints always has a colour of the run: from the list above, or else the first one. */
+export function colourOf(key: ArchKey): number {
+  const mine = PAINT[key];
+  const run = tints(key);
+  return run.length > 0 && (mine === undefined || !run.includes(mine)) ? run[0]! : (mine ?? 0xffffff);
+}
+
 interface Part {
   role: Role;
   /** Decides the clothes, see wardrobe.ts. */
@@ -318,13 +338,13 @@ const PEOPLE: Partial<Record<ArchKey, Part>> = {
   farmer: { role: 'farmer', seed: 4, walk: 'stand', hands: 'shoulder', item: 'hoe' },
 };
 
-/** What people drop, in two colours. */
+/** What people drop, in two of the colours that wardrobe.ts gives to what they carry. */
 const THINGS: Partial<Record<ArchKey, readonly [Wear['item'], Colour, Colour]>> = {
   phone: ['phone', 'coral', 'coral'],
   cup: ['coffee', 'sea', 'sea'],
   paper: ['newspaper', 'white', 'white'],
   tool: ['hammer', 'red', 'red'],
-  shopping: ['groceries', 'sage', 'coral'],
+  shopping: ['groceries', 'mint', 'coral'],
   parcel: ['parcel', 'camel', 'camel'],
   suitcase: ['suitcase', 'sea', 'mustard'],
   // Food has colours of its own.

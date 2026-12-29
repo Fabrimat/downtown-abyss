@@ -21,6 +21,7 @@ import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
+import { DEPARTMENT } from './department';
 import { aboard, cast, topOf } from './fleet';
 import type { Halt } from './halts';
 import { ROOM, type People } from './people';
@@ -557,7 +558,7 @@ export class Traffic {
     let route: Route | null = null;
     let leg = -1;
     let key: ArchKey = 'mixer';
-    let tint = 0xf08a2c;
+    let tint: number = DEPARTMENT.mixer;
     if (call) ({ key, tint } = call);
     else if (!hunter) ({ key, tint } = cast(rng, world, line));
     if (key === 'bus') {
