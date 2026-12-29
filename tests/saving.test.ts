@@ -364,7 +364,7 @@ describe('on the device', () => {
 
   test('a copy takes the run along, and without one the score is not sent', () => {
     const { save, kept } = state('a');
-    expect(unpack(pack(save, kept))).toEqual({ save, kept });
+    expect(unpack(pack(save, kept))).toEqual({ save, kept, museum: null });
     expect(unpack(pack(save))!.save.open).toBeNull();
   });
 });

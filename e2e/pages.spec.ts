@@ -56,9 +56,9 @@ function trouble(): string[] {
   return out;
 }
 
-const PAGES = ['permits', 'mutations', 'looks', 'records', 'finds', 'settings'];
+const PAGES = ['permits', 'mutations', 'looks', 'records', 'finds', 'museum', 'settings'];
 /** Every picture at the size of a computer takes long without a graphics card, so its pages are shared out. */
-const partsOf = (screen: string): string[][] => (screen === 'pc' ? [PAGES.slice(0, 3), PAGES.slice(3)] : [PAGES]);
+const partsOf = (screen: string): string[][] => (screen === 'pc' ? [PAGES.slice(0, 3), ['records', 'finds', 'settings'], ['museum']] : [PAGES]);
 /** Not scrollIntoViewIfNeeded: that waits for pictures every time. */
 const scrollTo = (row: Locator): Promise<void> => row.evaluate((e) => e.scrollIntoView({ block: 'center' }));
 

@@ -20,10 +20,13 @@ export const CITIES = 4;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /**
- * Goes up when the same city name starts to build a different city. 29: places that a city has only
- * one of, or a few far apart: a dam with a gorge between a road and a lake, an amusement park,
- * a launch site and a large shopping centre, and the brown signs on the roads that lead there.
- * 40: the Department has three branch offices and its headquarters in every city.
+ * Goes up when the same city name starts to build a different city. 17: restaurants, camp sites,
+ * public buildings and villages of their own kind take blocks that held something else before, and
+ * their yards have ways in from the road. 18: places that a city has only one of, or a few far apart:
+ * a dam with a gorge between a road and a lake, an amusement park, and a launch site. 22: container
+ * terminals and car ferries in the harbours. 23: a large shopping centre.
+ * 29: brown signs on the roads that lead to those places. 40: the Department has three branch offices
+ * and its headquarters in every city.
  */
 export const WORLD = 40;
 

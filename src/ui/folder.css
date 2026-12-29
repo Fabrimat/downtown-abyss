@@ -77,6 +77,23 @@
   max-width: 100%;
 }
 
+/* What the eye on the folder means. */
+.case-eye {
+  display: flex;
+  gap: var(--gap-2);
+  align-items: start;
+}
+
+.case-eye .icon {
+  flex: none;
+}
+
+.case-eye svg {
+  display: block;
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
 .case-page .stamp-row {
   gap: var(--gap-2);
 }

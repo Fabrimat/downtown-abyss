@@ -189,6 +189,8 @@ export class Animals {
   private taken(o: Obj, ux: number, uz: number, herd: readonly (Obj | null)[]): boolean {
     const own = (o.arch.d * o.sz) / 2;
     const [x, z] = [o.x + ux * own, o.z + uz * own];
+    // None of them can swim.
+    if (this.world.open(x, z) && !this.world.open(o.x, o.z)) return true;
     const wall = this.world.solids.hit(x, z, 0.35);
     if (wall && sunk(wall, x, z, 0.35) > sunk(wall, o.x, o.z, 0.35)) return true;
     for (const q of herd) {

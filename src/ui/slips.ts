@@ -40,6 +40,7 @@ export function door(sign: string, name: string, run: Run): HTMLButtonElement {
 export interface PauseDoors {
   resume: Run;
   permits: Run;
+  museum: Run;
   settings: Run;
   quit: Run;
   cards: (on: boolean) => void;
@@ -67,6 +68,7 @@ export function pauseSlip(g: Game, to: PauseDoors): HTMLElement {
       'div',
       'doors',
       door(PERMIT_ICON['file']!, t('page.permits'), to.permits),
+      door(ICON.museum, t('page.museum'), to.museum),
       door(ICON.settings, t('page.settings'), to.settings),
       tile(ICON.cards, t('pause.cards'), g.cards, (on) => t(on ? 'title.cards_on' : 'title.cards_off'), to.cards),
       to.full,
@@ -80,7 +82,7 @@ export function pauseSlip(g: Game, to: PauseDoors): HTMLElement {
 }
 
 /** What a run came to. The stamps of the run are one line that is made elsewhere. */
-export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, quit: Run): HTMLElement {
+export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, museum: Run, quit: Run): HTMLElement {
   const total = new Figures('total');
   total.set(number(i.score));
   const rank = i.rank === 1 ? t('over.first') : i.rank > 1 ? t('over.rank', { n: i.rank }) : t('over.best', { n: i.best });
@@ -98,12 +100,12 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
   ];
   return slip(
     'report',
-    t(i.completed ? 'over.title_completed' : i.corked ? 'over.title_corked' : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'),
+    t(i.end ? `over.title_${i.end}` : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'),
     el('div', 'result', total.el, el('p', i.rank === 1 ? 'rank stamped' : 'rank', rank), el('p', 'epitaph', t(i.epitaph))),
     el('dl', 'facts', ...facts),
     stamps,
     ...i.unlocked.map((l) => el('p', 'unlock', swatch(l), el('span', '', t('over.look', { look: t(`look.${l.id}`) })))),
-    el('div', 'go', signature(t('over.again'), again), button(t('over.quit'), quit)),
+    el('div', 'go', signature(t('over.again'), again), button(t('page.museum'), museum, { sign: ICON.museum }), button(t('over.quit'), quit)),
   );
 }
 

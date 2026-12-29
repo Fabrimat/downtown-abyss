@@ -47,6 +47,7 @@ import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
 import { Bolt, glowOf } from './bolt';
+import { Diggers } from './diggers';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
@@ -177,6 +178,9 @@ export class View {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(40, 1, 1, 600);
   readonly stage = new CityStage();
+  private readonly diggers = new Diggers(this.stage.folk, this.stage.land, (x, z, dx, dz) => {
+    for (let k = 0; k < (this.reducedMotion ? 1 : 3); k++) this.puff(x, 0.45, z, 0.12 + 0.05 * k, k === 1 ? 0xb08a5c : 0x8a6843, dx * (1.6 + 0.5 * k), 1.9 - 0.3 * k, dz * (1.6 + 0.5 * k), 0.7, 9);
+  });
   /** Settings the player can change. */
   shakeOn = true;
   reducedMotion = false;
@@ -585,6 +589,7 @@ export class View {
     this.fitted = 0;
     this.trauma = this.punch = this.alarm = 0;
     this.armState.clear();
+    this.diggers.clear();
     for (const p of this.puffs) p.life = 0;
     for (const b of this.blobs) b.t = b.time;
     this.darts.length = 0;
@@ -794,6 +799,14 @@ export class View {
       const out = 0.7 + r * 0.45;
       this.puff(x + Math.cos(a) * r * 0.7, 0.1, z + Math.sin(a) * r * 0.7, (0.14 + r * 0.09) * (0.7 + Math.random() * 0.7), k % 3 ? 0xf2fbff : 0xa9dbe6, Math.cos(a) * out, 2.2 + r * 0.7 + Math.random() * (1 + r * 0.5), Math.sin(a) * out, 0.6 + Math.random() * 0.3, 12);
     }
+  }
+
+  /** Air that comes up from something about 2 r wide. */
+  bubbles(x: number, z: number, r: number): void {
+    if (Math.random() > (this.reducedMotion ? 0.4 : 1) * this.quality.effects) return;
+    const a = Math.random() * TAU;
+    const d = Math.random() * r;
+    this.puff(x + Math.cos(a) * d, 0.05, z + Math.sin(a) * d, (0.1 + Math.min(r, 3) * 0.06) * (0.7 + Math.random() * 0.8), 0xdff6ff, 0, 0.5, 0, 0.6 + Math.random() * 0.4, 0, 1.7);
   }
 
   /** Stars around somebody who did not look. */
@@ -1046,6 +1059,7 @@ export class View {
     this.moment.damp = storm.damp;
     const [bx, bz] = [storm.hitX - origin.x, storm.hitZ - origin.z];
     this.bolt.show(storm.since, bx, storm.since < 1 ? this.ground(storm.hitX, storm.hitZ) : 0, bz, storm.r);
+    this.diggers.update(game, lived);
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();
@@ -1692,6 +1706,18 @@ export class View {
       if (i < 0) break;
       fx.set(i, b.obj.x - sin * back, b.obj.z - cos * back, Math.min(arch.w, 6) * 0.62 + 0.5 + b.v * 0.12, half, sin, cos, DECAL.wake, 0, 0, 0, 0, clamp(b.v / 3, 0, 0.85));
     }
+    for (const s of game.ferries.ships) {
+      const v = Math.abs(s.v);
+      if (!s.obj || v < 0.4) continue;
+      const i = fx.add(null);
+      if (i < 0) break;
+      const { arch, x, z } = s.obj;
+      const half = arch.d * 0.5 + 4 + v * 1.6;
+      const back = half - arch.d * 0.5 - 1;
+      const sin = Math.sin(s.yaw) * s.way;
+      const cos = Math.cos(s.yaw) * s.way;
+      fx.set(i, x - sin * back, z - cos * back, arch.w * 0.62 + v * 0.3, half, sin, cos, DECAL.wake, 0, 0, 0, 0, clamp(v / 4, 0, 0.85));
+    }
     const { ring } = game.field;
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
@@ -1858,6 +1884,7 @@ export class View {
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);
       for (const b of game.boats.list) if (b.active && b.up) consider(b.obj);
+      for (const f of game.ferries.ships) if (f.obj) consider(f.obj);
       if (game.field.rover.obj) consider(game.field.rover.obj);
       for (const t of game.trains.list) if (t.active) for (const o of t.loads) consider(o);
       for (const o of game.world.strays) consider(o);

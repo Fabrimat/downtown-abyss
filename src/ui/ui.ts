@@ -1,7 +1,8 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
-import type { Kept, State } from '../kept';
+import type { Kept } from '../kept';
+import type { Copy } from '../transfer';
 import type { OfflineState } from '../offline';
 import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
@@ -13,7 +14,7 @@ import { clamp } from '../core/math';
 import { actOf, isOwn } from '../keys';
 import { heading } from '../sim/atlas';
 import { CABLE, CABLE_BIG } from '../sim/airlift';
-import { type Game } from '../sim/game';
+import type { Ending, Game } from '../sim/game';
 import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
@@ -27,6 +28,7 @@ import { Signs } from './heard';
 import { lettering } from './lettering';
 import { fullDoor, fullLine, homeSlip } from './full';
 import type { Goal } from './map';
+import { museumPage, type Curator } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
 import { DOOR, known, tools, turn } from '../tools';
@@ -36,7 +38,7 @@ import { copies, messageSlip, pauseSlip, questionSlip, reportSlip, verdictSlip }
 import { clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
-export interface Actions {
+export interface Actions extends Curator {
   start(): void;
   /** The run that was left, if there is one, and going on with it. */
   left(): Kept | null;
@@ -47,6 +49,8 @@ export interface Actions {
   resume(): void;
   quit(): void;
   gulp(): void;
+  /** Somebody has the hole in sight, after a while without. */
+  seen(): void;
   map(): void;
   /** Opens the case file and stops the run. */
   department(): void;
@@ -93,8 +97,8 @@ export interface Actions {
   copyOut(): string;
   fileOut(): void;
   /** Null if the text is not such a copy. */
-  read(text: string): State | null;
-  bringIn(by: State): void;
+  read(text: string): Copy | null;
+  bringIn(by: Copy): void;
   wipe(): void;
   /** Explains everything once more from the next run on. */
   relearn?(): void;
@@ -123,10 +127,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
-  /** Operation Cork ended it. */
-  corked: boolean;
-  /** The Department is closed, and the player said that this was all. */
-  completed: boolean;
+  /** Operation Cork ended it, the crew with the spades, or the player, once the Department was closed. */
+  end: Ending | null;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -282,6 +284,7 @@ export class Ui {
     onPress(pause, () => this.actions.pause());
 
     this.gulpButton = el('button', 'round gulp', icon(ICON.gulp), this.say(el('span', 'gulp-label'), 'hud.gulp'), this.spare);
+    this.labels.push(() => this.gulpButton.style.setProperty('--letters', String(t('hud.gulp').length)));
     this.spare.hidden = this.today.hidden = true;
     this.gulpButton.type = 'button';
     this.gulpButton.tabIndex = -1;
@@ -338,6 +341,7 @@ export class Ui {
       el('div', 'tape'),
       this.heave,
       this.arrow,
+      this.folder.eye.ring,
       this.craving.el,
       this.signs.el,
       this.flag,
@@ -426,6 +430,11 @@ export class Ui {
     document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
   }
 
+  /** Whether a page that makes pictures of its own lies over all of the city. */
+  get hides(): boolean {
+    return this.screen.classList.contains('museum-page');
+  }
+
   /** What lies over the city. */
   get layer(): Element {
     return this.screen;
@@ -505,6 +514,7 @@ export class Ui {
       this.chain.set(chain.timer / chain.span);
     }
     CATEGORIES.forEach((c, i) => this.plates[i]!.classList.toggle('full', chain.has(c)));
+    if (this.folder.eye.update(g, now / 1000, project)) this.actions.seen();
     this.folder.update(g);
     const ready = g.gulpWait <= 0;
     this.gulpButton.classList.toggle('ready', ready);
@@ -996,6 +1006,7 @@ export class Ui {
         else if (which === 'mutations') this.collection(from);
         else if (which === 'finds') this.places();
         else if (which === 'looks') this.looks();
+        else if (which === 'museum') this.museum(back);
         else this.records();
       },
       title: back,
@@ -1041,7 +1052,7 @@ export class Ui {
   }
 
   /** One of the files: see pages.ts for what is in it. */
-  private openFile(name: 'permits' | 'mutations' | 'finds' | 'looks' | 'records',back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
+  private openFile(name: 'permits' | 'mutations' | 'finds' | 'looks' | 'records' | 'museum', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
     this.open(`sheet binder ${name}-page`, back, this.header(t(`page.${name}`), back, page.count), ...page.body);
   }
 
@@ -1071,6 +1082,11 @@ export class Ui {
   private places(): void {
     this.page = () => this.places();
     this.openFile('finds', () => this.title(), findPage(this.save));
+  }
+
+  private museum(back: () => void): void {
+    this.page = () => this.museum(back);
+    this.openFile('museum', back, museumPage(this.actions));
   }
 
   private records(): void {
@@ -1433,6 +1449,7 @@ export class Ui {
       pauseSlip(g, {
         resume: this.tap(() => actions.resume()),
         permits: this.tap(() => this.permits(again)),
+        museum: this.tap(() => this.museum(again)),
         settings: this.tap(() => this.settings(again)),
         quit: this.tap(() => actions.quit()),
         cards: (on) => {
@@ -1504,7 +1521,7 @@ export class Ui {
   over(i: OverInfo): void {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
-    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(quit)));
+    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit)));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {

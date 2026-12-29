@@ -3,6 +3,7 @@ import { duration, length, list, number, t, type Given, type Key, type Name } fr
 import type { OfflineState } from '../offline';
 import type { Permit } from '../permits';
 import type { Kitchen } from '../sim/eateries';
+import type { Ending } from '../sim/game';
 import type { Mutation } from '../sim/mutations';
 import type { Area } from '../sim/plan/face';
 import type { Season } from '../sim/seasons';
@@ -30,9 +31,8 @@ export const seasonNews = (s: Season): Slip => [t(`season.${s}`), t(`season.${s}
 export const signText = (s: { kitchen: Kitchen; name: number }): string => t(`eateries.${s.kitchen}`).split(' | ')[s.name] ?? '';
 
 /** One line of obituary, picked by how the run went. */
-export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number }, hunger: boolean, corked: boolean, completed = false): Key & `over.end_${string}` {
-  if (completed) return 'over.end_completed';
-  if (corked) return 'over.end_corked';
+export function epitaph(run: { time: number; radius: number; people: number; buildings: number; nature: number; meals: number; day: number }, hunger: boolean, end: Ending | null): Key & `over.end_${string}` {
+  if (end) return `over.end_${end}`;
   if (run.time < 45) return 'over.end_short';
   if (run.radius > 13) return 'over.end_huge';
   if (run.day >= 3 && hunger) return 'over.end_long';

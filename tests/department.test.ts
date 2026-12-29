@@ -328,7 +328,7 @@ describe('the headquarters', { timeout: 240_000 }, () => {
     fall(v);
     v.wait(12);
     v.game.settle(true);
-    expect([v.over, v.game.over, v.game.completed]).toEqual([1, true, true]);
+    expect([v.over, v.game.over, v.game.end]).toEqual([1, true, 'completed']);
     // A second answer changes nothing.
     v.game.settle(true);
     expect(v.over).toBe(1);

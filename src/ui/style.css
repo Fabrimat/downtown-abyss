@@ -394,6 +394,41 @@ button {
   transform: rotate(45deg);
 }
 
+/* From where the hole is seen: wedges at its rim, on the ground. */
+.gazes i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.gazes i.on {
+  opacity: 1;
+}
+
+.gazes i::before,
+.gazes i::after {
+  content: '';
+  position: absolute;
+  top: -0.8rem;
+  left: 0;
+  width: 1rem;
+  height: 1.6rem;
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 50%, 0 100%, 25% 50%);
+}
+
+.gazes i::after {
+  top: -0.5rem;
+  left: 0.18rem;
+  width: 0.62rem;
+  height: 1rem;
+  background: var(--yellow);
+}
+
 /*
   What the hole fancies: a dark tag with the factor over the thing, its point down. At the edge an
   arrow goes round it instead. Dark, and wider than high, so nobody takes it for a warning.

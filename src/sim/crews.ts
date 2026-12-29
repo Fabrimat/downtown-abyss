@@ -70,6 +70,17 @@ export class Crews {
     return n;
   }
 
+  /** Can this mixer pour on the hole from where it is? */
+  private reaches(c: Car, h: Pick<Target, 'x' | 'z' | 'r'>): boolean {
+    const d = Math.hypot(c.obj.x - h.x, c.obj.z - h.z);
+    return d < h.r + 24 && d > h.r + 2;
+  }
+
+  /** The mixers that can pour on the hole from where they are. */
+  inReach(h: Pick<Target, 'x' | 'z' | 'r'>): Car[] {
+    return this.traffic.cars.filter((c) => c.active && c.hunter && this.reaches(c, h));
+  }
+
   /** 0 when clear of cement, up to 1 when the centre of the hole is in it. */
   grip(h: Target): number {
     let g = 0;
@@ -100,8 +111,7 @@ export class Crews {
       }
       const left = (this.reload.get(c) ?? 0) - dt;
       this.reload.set(c, left);
-      const d = Math.hypot(c.obj.x - h.x, c.obj.z - h.z);
-      if (left <= 0 && d < h.r + 24 && d > h.r + 2) {
+      if (left <= 0 && this.reaches(c, h)) {
         this.pour(c, this.bait ?? h);
         this.reload.set(c, 4.6 - attention * 0.35);
       }

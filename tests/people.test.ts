@@ -6,7 +6,7 @@ import { BODY, BONE, BONES, CLIPS, UPPER, bake, rotate, type Clip, type ClipName
 import { COLOURS, DYE, DYES, LEFT, PIECES, STEP, Shape, body, make, pieces, type Slot } from '../src/render/tailor';
 import { alike, dress, dressApart, type Look } from '../src/render/wardrobe';
 import { ARCH } from '../src/sim/archetypes';
-import { AID, Act, FALL, HELD, HOLD, JOB, RISE, ROLES, SEATED, TRIP, dropOf } from '../src/sim/folk';
+import { AID, Act, CLIMB, FALL, HELD, HOLD, JOB, RISE, ROLES, SEATED, TRIP, dropOf } from '../src/sim/folk';
 import { Game } from '../src/sim/game';
 import { DROPPED, type Walker } from '../src/sim/people';
 import { SEATS } from '../src/sim/plan/folk';
@@ -247,6 +247,7 @@ describe('what people do', () => {
     expect(CLIPS.fall.time).toBe(FALL);
     expect(CLIPS.rise.time).toBe(RISE);
     expect(CLIPS.trip.stride).toBe(TRIP);
+    expect(CLIPS.climb.time).toBe(CLIMB);
   });
 
   test('whoever is too close runs at once, whatever they were doing', () => {

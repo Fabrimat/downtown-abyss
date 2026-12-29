@@ -1,15 +1,16 @@
 /** What happens when a dam loses its parts: warnings first, then the water, whatever the order and however large the hole. */
 import { beforeAll, describe, expect, test } from 'vitest';
 import { WORLD } from '../src/save';
-import { BIRDS } from '../src/sim/archetypes';
+import { ARCH, BIRDS } from '../src/sim/archetypes';
 import { FILLING,WARNING, WEAK, type DamEvent } from '../src/sim/dam';
+import { Act, DEEP } from '../src/sim/folk';
 import type { Frozen } from '../src/sim/frozen';
 import { Game, NO_HOOKS } from '../src/sim/game';
-import { DRY, HEAD, RIM, THICK, frameOf, partsOf, spotOf, type Dam, type Part } from '../src/sim/plan/dam';
+import { DRY, FLOOR, HEAD, RIM, THICK, frameOf, partsOf, spotOf, type Dam, type Part } from '../src/sim/plan/dam';
 import { Plan } from '../src/sim/plan/plan';
 import { WATER } from '../src/sim/terrain';
-import type { Obj } from '../src/sim/world';
-import { massFor } from './places';
+import { State, type Obj } from '../src/sim/world';
+import { clear, empty, live, massFor, walker } from './places';
 
 const DT = 1 / 30;
 const SEEDS = (process.env['SEEDS'] ?? '5,11').split(',').map(Number);
@@ -281,4 +282,35 @@ describe.each(SEEDS)('the dam of city %i', (seed) => {
   test('gives way after so many steps', () => {
     expect(partsOf(q).filter(([key]) => key !== 'damwall').length).toBeGreaterThanOrEqual(WEAK);
   });
+});
+
+test('in a gorge that is half full things float and people swim at that level', { timeout: 120_000 }, () => {
+  const seed = SEEDS[0]!;
+  const q = nearest(seed);
+  const [x, z] = spotOf(q, 0, q.deep - 40);
+  const game = empty({ seed, x, z });
+  const { world } = game;
+  const { land } = world;
+  clear(game);
+  for (const c of world.chunks.values()) for (const o of [...c.objs]) if (o) world.destroy(o);
+  const level = FLOOR + 5;
+  land.pool!.low = level;
+  expect(land.surface(x, z)).toBe(level);
+  expect(world.open(x, z)).toBe(true);
+  const tree = world.spawn(ARCH.tree, x + 6, z, 0, 1, 1, 1, 0xffffff, State.Still);
+  tree.y = 2;
+  game.bodies.add(tree);
+  const w = walker(game, x, z);
+  let swam = 0;
+  live(game, 12, () => {
+    const { obj } = w;
+    if (w.mode !== 'swim' || level - land.ground(obj.x, obj.z) < 1.4) return;
+    swam += DT;
+    expect(obj.act).toBe(Act.Swim);
+    if (swam > 2) expect(Math.abs(obj.y + DEEP)).toBeLessThan(0.6);
+  }, ['people']);
+  expect(swam).toBeGreaterThan(4);
+  expect(tree.state).not.toBe(State.Gone);
+  expect(Math.abs(tree.y)).toBeLessThan(2);
+  expect(Math.abs(land.surface(tree.x, tree.z) - level)).toBeLessThan(0.01);
 });
