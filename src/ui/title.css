@@ -613,6 +613,42 @@
   .title:has(.pitch, .news, .left, .get:not([hidden])) .dossier .bar {
     display: none;
   }
+
+  /* Nor is there room for the offer to install the game and for every word: the files would be below the screen. */
+  .title:has(.get:not([hidden])) .pitch {
+    display: none;
+  }
+
+  .title:has(.get:not([hidden])) .modes .mode {
+    padding-block: var(--gap-1);
+  }
+
+  .title:has(.get:not([hidden])) .modes .tick {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .title:has(.get:not([hidden])) .modes .words b {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .title:has(.get:not([hidden])) .modes .words small {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+
+  .title:has(.get:not([hidden])) .modes .best {
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .title:has(.get:not([hidden])) .options .tile {
+    padding-block: var(--gap-1);
+  }
 }
 
 :root.calm .picker .ask {

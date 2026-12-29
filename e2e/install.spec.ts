@@ -70,6 +70,8 @@ test('the card opens the window of the browser, and is gone once the game is ins
   await offer(page, 'accepted');
   await expect(card(page)).toBeVisible();
   await expect(page.getByRole('region', { name: t('offline.install') })).toContainText(t('offline.install_card'));
+  // On the first visit as well, all of the title is still on the screen.
+  for (const e of await page.locator('.title .dossier').all()) await expect(e).toBeInViewport({ ratio: 1 });
   await card(page).getByRole('button', { name: t('offline.install_do') }).tap();
   expect(await asked(page)).toBe('1');
   await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
