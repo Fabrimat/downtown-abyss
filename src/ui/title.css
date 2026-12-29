@@ -651,6 +651,13 @@
   }
 }
 
+/* Beside a name in large letters there is no room for the record, and below it none either. */
+@container (max-width: 18.5rem) {
+  .title:has(.get:not([hidden])) .modes .best {
+    display: none;
+  }
+}
+
 :root.calm .picker .ask {
   animation: none;
 }

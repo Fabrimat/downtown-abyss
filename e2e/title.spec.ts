@@ -95,8 +95,11 @@ function trouble(small: boolean): string[] {
     if (b.bottom > go.top + 1 && !document.documentElement.classList.contains('huge-text')) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
   }
   for (const e of document.querySelectorAll('.title .mode')) {
-    const [name, best] = [e.querySelector('b')!.getBoundingClientRect(), e.querySelector('.best')?.getBoundingClientRect()];
-    if (best && best.left < name.right && best.top < name.bottom) out.push(`the record is before or on the name: ${e.textContent}`);
+    // The letters, which can be wider than their box.
+    const letters = document.createRange();
+    letters.selectNodeContents(e.querySelector('b')!);
+    const [name, best] = [letters.getBoundingClientRect(), e.querySelector('.best')?.getBoundingClientRect()];
+    if (best?.width && best.left < name.right && best.top < name.bottom) out.push(`the record is before or on the name: ${e.textContent}`);
   }
   // On the smallest phone and with doubled text one has to scroll to the files.
   if (!small) {
