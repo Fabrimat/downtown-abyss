@@ -39,7 +39,7 @@ test('every yard has its places, and nothing but what is parked there stands in 
       else expect(there.map((it) => it.arch.key), `${s.kind} at ${s.x},${s.z}, ${nameOf(g)}`).toEqual([]);
     }
   }
-  expect([...kinds].sort()).toEqual(['mall', 'petrol', 'retail', 'supermarket']);
+  expect([...kinds].sort()).toEqual(['branch', 'bureau', 'mall', 'petrol', 'retail', 'supermarket']);
 });
 
 test('what is written down is the same on every device', () => {

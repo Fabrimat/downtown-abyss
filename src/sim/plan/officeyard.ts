@@ -182,7 +182,11 @@ function headquarters(p: Plot, put: Put, l: Lot): void {
   put('bigstamp', 0, 19, 0, -1);
   p.ring(0, 19, 2.7, 3.1, SURFACE.paving, YELLOW);
   p.ring(0, 19, 3.3, 3.5, SURFACE.paving, NAVY);
-  for (const [key, a, b] of PARTS.bureau) put(key, a, b, 0, -1);
+  for (const [key, a, b] of PARTS.bureau) {
+    const it = put(key, a, b, 0, -1);
+    // Nobody has an appointment any more once the tower is gone.
+    if (key === 'hqtower') p.need(it);
+  }
   for (const s of [-1, 1]) {
     for (const a of [5.4, 8.4, 11.4]) p.put('flagpole', s * a, 21.8, 0, -1, a === 8.4 ? NAVY : YELLOW);
     for (const a of [6.6, 11.6]) p.put('planter', s * a, 19.6, 0, -1, rng.pick(GREENS));

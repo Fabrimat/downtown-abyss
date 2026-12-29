@@ -1092,7 +1092,8 @@ export class Ui {
   private records(): void {
     this.page = () => this.records();
     const sights = this.button(t('settings.progress_open'), 'link', () => this.places());
-    sights.setAttribute('aria-label', t('page.finds'));
+    // What can be read on it comes first, for those who say aloud what they want to press.
+    sights.setAttribute('aria-label', `${t('settings.progress_open')}: ${t('page.finds')}`);
     const seen = FINDS.filter((k) => this.save.feats.areas.includes(k)).length;
     const line = el('div', 'line', el('div', '', el('b', '', t('page.finds')), el('small', '', t('permits.of', { n: seen, all: FINDS.length }))), sights);
     this.openFile('records', () => this.title(), { body: [line, ...recordPage(this.save)] });

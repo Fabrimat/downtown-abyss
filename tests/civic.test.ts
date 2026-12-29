@@ -142,9 +142,11 @@ describe('public buildings', () => {
   });
 });
 
-test('only what the Department drives and throws belongs to it', () => {
+test('only what the Department drives, throws and works in belongs to it', () => {
   // The permit for its property and the attention it pays go by this.
-  expect(ARCHETYPES.filter((a) => a.cat === 'civic').map((a) => a.key).sort()).toEqual(['carrier', 'chopper', 'crawler', 'lid', 'mixer', 'stake', 'tender']);
+  expect(ARCHETYPES.filter((a) => a.cat === 'civic').map((a) => a.key).sort()).toEqual([
+    'bigcork', 'bigstamp', 'carrier', 'chopper', 'corkworks', 'crawler', 'guardhut', 'helihangar', 'hqarchive', 'hqtower', 'hqwing', 'lid', 'mixer', 'motorhall', 'stake', 'tender',
+  ]);
 });
 
 describe('villages', () => {
