@@ -18,6 +18,9 @@ export function boxAt(l: Line, atStart: boolean): number {
   return l.length - clearance(l, true) - clearance(l, false) > ROAD ? BOX : 0;
 }
 
+/** The most that there may be, before all the roads of a junction are known: it only gets its light with the last of them. */
+export const mostBox = (l: Line): number => (l.kind === 'link' || l.kind === 'street' ? BOX : 0);
+
 /** Metres from the middle of the road to the left edge of the box: clear of the tracks of the trams. */
 export function boxFrom(l: Line): number {
   const track = laneFor(l, 'tram');

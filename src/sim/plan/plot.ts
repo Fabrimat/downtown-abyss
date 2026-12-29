@@ -6,6 +6,7 @@ import type { Surface } from './ground';
 import { ROADS, type Block, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
 import { STANDS, type Need, type Stand } from './stands';
+import { boxAt, mostBox } from './waiting';
 
 /** A convex piece of ground with a colour of its own. */
 export interface Pad {
@@ -190,8 +191,8 @@ const FOOT = [0.5, 0.35, 0.65] as const;
 const WHEELS = [0.5, 0.35, 0.65, 0.42, 0.58, 0.28, 0.72, 0.2, 0.8] as const;
 
 /** Can all of `ways` open onto the road here? */
-const opens = (line: Line, ahead: boolean, from: number, ways: readonly Way[], berths: readonly Berth[], drives: readonly Drive[]): boolean =>
-  ways.every(([a, w]) => room(line, ahead ? 1 : -1, ahead ? from + a : line.length - from - a, w, berths, drives));
+const opens = (line: Line, ahead: boolean, from: number, ways: readonly Way[], berths: readonly Berth[], drives: readonly Drive[], box = boxAt): boolean =>
+  ways.every(([a, w]) => room(line, ahead ? 1 : -1, ahead ? from + a : line.length - from - a, w, berths, drives, box));
 
 /** The largest plot of the wanted shape along one of the roads of a block, or null if even the smallest does not fit. */
 export function largest(l: Lot, wide: number, deep: number, least: number, ways = ON_FOOT): Plot | null {
@@ -225,7 +226,8 @@ export function seat(b: Block, limits: Limits, inset: (l: Line) => number, wide:
     const pts = ahead ? line.pts : reversed(line.pts);
     return (ways === ON_FOOT ? FOOT : WHEELS).some((t) => {
       const from = line.length * t;
-      if (!opens(line, ahead, from, ways(wide * least), [], [])) return false;
+      // The regions around this one may not be there yet, and must not make a difference.
+      if (!opens(line, ahead, from, ways(wide * least), [], [], mostBox)) return false;
       const [x, z, dx, dz] = along(pts, from);
       const by = inset(line);
       return open({ block: b, limits }, x - dz * by, z + dx * by, dx, dz, wide * least, deep * least);
