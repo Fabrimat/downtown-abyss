@@ -144,6 +144,38 @@ describe.each(SEEDS)('tram wires in city %i', (seed) => {
     }
   }, 60_000);
 
+  test('swing down first and fall then, when the second mast goes while they are on their way', () => {
+    const game = start(seed, ...street);
+    const { world } = game;
+    const between = pieces(game).filter(({ it }) => it.hung && Math.hypot(it.x - street[0], it.z - street[1]) < 45);
+    const masts = [...world.chunks.values()].flatMap((c) => c.objs.filter((o): o is Obj => o?.arch === ARCH.trammast));
+    let seen = 0;
+    for (const { it, o } of between) {
+      const [a, b] = [0, 2].map((k) => masts.find((m) => m.chunk && Math.hypot(m.x - it.hung![k]!, m.z - it.hung![k + 1]!) < HELD));
+      if (!a || !b || a === b || o.arch !== ARCH.tramwire || !o.chunk) continue;
+      const { chunk, index } = o;
+      world.destroy(a);
+      for (let t = 0; t < 0.8; t += DT) world.wires.update(DT);
+      world.destroy(b);
+      let last = chunk.objs[index]!;
+      let y = last.y;
+      for (let t = 0; t < 2.4; t += DT) {
+        world.wires.update(DT);
+        const now = chunk.objs[index]!;
+        // It only lies there once all of it has come down.
+        if (now !== last && now.arch === ARCH.wireflat) {
+          expect(y).toBeLessThan(-4);
+          seen++;
+        }
+        last = now;
+        y = now.y;
+      }
+      expect(last.arch).toBe(ARCH.wireflat);
+      expect(world.wires.busy).toBe(0);
+    }
+    expect(seen).toBeGreaterThan(0);
+  }, 60_000);
+
   test('are the same after coming back and in a run that is taken up again', () => {
     const game = start(seed, ...street);
     const masts = [...game.world.chunks.values()].flatMap((c) => c.objs.filter((o): o is Obj => o?.arch === ARCH.trammast)).sort((a, b) => Math.hypot(a.x - street[0], a.z - street[1]) - Math.hypot(b.x - street[0], b.z - street[1]));
