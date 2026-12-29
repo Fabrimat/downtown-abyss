@@ -18,7 +18,7 @@ export const HINTS = [
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
   'dam', 'breach', 'fair', 'launch', 'flight', 'mall',
-  'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
+  'visit', 'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
 
@@ -480,6 +480,9 @@ const PLACES = {
   podium: ['shops', 'mall', 'rare'],
   palmpot: ['shops', 'mall', 'rare'],
   clothesrack: ['shops', 'mall', 'rare'],
+  // Visitors from far away
+  ufo: ['office', 'visit', 'rare'],
+  alien: ['office', 'visit', 'rare'],
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */
@@ -510,8 +513,11 @@ export const PIECES: readonly Piece[] = [...ARCHETYPES]
     return place ? [{ key: key as PieceKey, room: place[0], hint: place[1], rare: place[2] === 'rare' }] : [];
   });
 
-/** What it takes to be complete. Whoever does not play around Christmas misses nothing. */
-export const COUNTED: readonly Piece[] = PIECES.filter((p) => !CHRISTMAS_ONLY.includes(p.key));
+/** What comes in few runs and only by itself. */
+export const UNASKED: readonly ArchKey[] = ['ufo', 'alien'];
+
+/** What it takes to be complete. Whoever does not play around Christmas misses nothing, and nobody has to wait for a visit. */
+export const COUNTED: readonly Piece[] = PIECES.filter((p) => !CHRISTMAS_ONLY.includes(p.key) && !UNASKED.includes(p.key));
 
 /** What is known about one kind. */
 export interface Memory {

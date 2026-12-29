@@ -69,6 +69,8 @@ export interface Frozen {
   taken: string;
   /** Berths and ferries that are gone. Runs from before there were any do not have it. */
   ferries?: FerryLog;
+  /** The second at which somebody from far away comes, see ufo.ts. Below zero nobody does any more. Older runs do not know it. */
+  ufo?: number;
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -180,6 +182,7 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (choice !== null && !(Array.isArray(choice) && choice.every((c) => typeof c === 'string'))) return null;
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
+  if (f['ufo'] !== undefined && !(finite(f['ufo']) && Math.abs(f['ufo']) <= 1e6)) return null;
   try {
     unpackPairs(trail);
     unpackTaken(taken);

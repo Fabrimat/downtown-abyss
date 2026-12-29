@@ -386,6 +386,15 @@ export const en = {
     mall_creak_note: 'There are more gaps than shops now',
     mall_down: 'Closed for good',
     mall_down_note: 'The rest of the shopping centre has come down by itself',
+
+    ufo_sign: 'Visitors from far away',
+    ufo_sign_note: 'They did not say what it is about',
+    ufo_land: 'They have landed',
+    ufo_land_note: 'They are measuring the city for an office of their own',
+    ufo_leave: 'They have seen enough',
+    ufo_leave_note: 'Their form has no box for a hole',
+    ufo_eaten: 'Visit extended',
+    ufo_eaten_note: 'Their office will ask where the craft is',
   },
 
   /** The steps of the tutorial. 32 letters at most, and 45 for the second line, or they cover the hole. */
@@ -1933,6 +1942,8 @@ export const en = {
     podium: 'First prize',
     palmpot: 'Indoor palm',
     clothesrack: 'Clothes rack',
+    ufo: 'UFO',
+    alien: 'Alien surveyor',
     burgersign: 'Burger sign',
     conesign: 'Ice cream sign',
     doughnutsign: 'Doughnut sign',
@@ -2098,6 +2109,7 @@ export const en = {
     hint_launch: 'At a rocket launch site, in the open country',
     hint_flight: 'It comes back down after a rocket has taken off',
     hint_mall: 'In a large shopping centre with a glass roof',
+    hint_visit: 'It drops in by itself, in few runs. Nobody has to wait for it',
     hint_stamp_1: 'It comes by itself, once the Department has noticed',
     hint_crawler: 'It comes when the Department looks for you away from the roads',
     hint_stamp_3: 'It comes with the third stamp of the Department',
@@ -2462,6 +2474,8 @@ export const en = {
     podium: 'One ticket in a thousand wins. You had no ticket.',
     palmpot: 'It never saw the sun. Little has changed for it.',
     clothesrack: 'Thirty hangers, one size. It was not yours.',
+    ufo: 'It came a very long way to park here.',
+    alien: 'It was measuring the city. The last figure is missing.',
     // More on the road
     mini: 'Fits into any gap. This was one of them.',
     estate: 'Room for a dog, a wardrobe and one more surprise.',

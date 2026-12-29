@@ -6,6 +6,7 @@ import {
   Color,
   ConeGeometry,
   CylinderGeometry,
+  DoubleSide,
   DynamicDrawUsage,
   Float32BufferAttribute,
   Fog,
@@ -41,6 +42,7 @@ import { signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
 import { ROCKET, TANKS } from '../sim/plan/launch';
+import { FLOOR } from '../sim/ufo';
 import { BROAD, FIELD, FIELDS, HALL } from '../sim/plan/mall';
 import { localOf, siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
@@ -232,6 +234,8 @@ export class View {
   private readonly lidMesh: Mesh;
   private readonly corkMesh: Mesh;
   private readonly cable: Mesh;
+  /** The light below the craft of the visitors. */
+  private readonly beam: Mesh<CylinderGeometry, MeshBasicMaterial>;
   /** The plug of the harbour tender, and its chain. */
   private readonly plugMesh: Mesh;
   private readonly chainMesh: Mesh;
@@ -365,6 +369,10 @@ export class View {
     this.cable = new Mesh(new CylinderGeometry(0.5, 0.5, 1, 5, 1, true), new MeshLambertMaterial({ color: 0x2b2540 }));
     this.cable.visible = false;
     this.scene.add(this.cable);
+    // Hangs from its upper end, one metre long.
+    this.beam = new Mesh(new CylinderGeometry(0.6, 1, 1, 18, 1, true).translate(0, -0.5, 0), new MeshBasicMaterial({ color: 0xfff0b8, transparent: true, depthWrite: false, side: DoubleSide }));
+    this.beam.visible = false;
+    this.scene.add(this.beam);
 
     const plate = new Geo().cyl(0, 0, 0, 1, 1, 0.16, 24, 0xf0b63c);
     for (let k = -2; k <= 2; k++) plate.box(k * 0.3, 0.16, 0, 0.09, 0.02, 1.5 - Math.abs(k) * 0.25, 0x3b4252);
@@ -1213,6 +1221,7 @@ export class View {
 
     this.vehicles(g, dt);
     this.aircraft(g, dt);
+    this.visitors(g);
     this.survey(g, dt);
     this.tender(g);
     this.dam(g, dt);
@@ -1496,6 +1505,17 @@ export class View {
   private hearth = 0;
   private readonly flues = new WeakMap<Tile, number[]>();
 
+  /** The beam of the visitors, from the floor of their craft to the ground. It never flickers. */
+  private visitors(g: Game): void {
+    const { craft, beam, size } = g.ufo;
+    this.beam.visible = craft !== null && beam > 0.01;
+    if (!craft || !this.beam.visible) return;
+    const r = 1.9 * size;
+    this.beam.position.set(craft.x - origin.x, this.ground(craft.x, craft.z) + craft.y + FLOOR * size, craft.z - origin.z);
+    this.beam.scale.set(r, craft.y + FLOOR * size, r);
+    this.beam.material.opacity = 0.34 * beam;
+  }
+
   /** The helicopter or the carrier, its load, and the cable between them. */
   private aircraft(g: Game, dt: number): void {
     const { heli, lid } = g.crews;
@@ -1551,6 +1571,15 @@ export class View {
     top.sub(end);
     this.cable.scale.set(width, Math.max(0.01, top.length()), width);
     this.cable.quaternion.setFromUnitVectors(UP, top.normalize());
+  }
+
+  /** Dust that is blown away to all sides, from a circle of `r` metres. */
+  dust(x: number, z: number, r: number): void {
+    for (let k = 0; k < (this.reducedMotion ? 6 : 14) * this.quality.effects; k++) {
+      const a = Math.random() * TAU;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      this.puff(x + c * r * 0.6, 0.4, z + s * r * 0.6, r * (0.12 + Math.random() * 0.12), 0xd9ccb0, c * r, 0.6, s * r, 1.1);
+    }
   }
 
   /** Something large came off, or down. */
@@ -1706,6 +1735,12 @@ export class View {
         const q = 2.5 + game.hole.r * 0.9;
         fx.set(i, game.hole.x + Math.cos(a) * far, game.hole.z + Math.sin(a) * far, q, q, 0, 1, DECAL.beam, 0, 0, 0, 0, this.alarm * 1.3);
       }
+    }
+    const { craft, beam, size } = game.ufo;
+    if (craft) {
+      if (craft.y > 0.4) this.under(craft.x, craft.z, 3.2 * size, craft.y);
+      const i = beam > 0.01 ? fx.add(null) : -1;
+      if (i >= 0) fx.set(i, craft.x, craft.z, 2.3 * size, 2.3 * size, 0, 1, DECAL.beam, 0, 0, 0, 0, beam);
     }
     if (game.crews.heli.active) {
       const heli = game.crews.heli;

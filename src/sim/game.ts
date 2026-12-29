@@ -64,6 +64,7 @@ import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
 import { Trams } from './trams';
+import { Ufo, type UfoEvent } from './ufo';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
 
 /** Seconds that something slides on a wet floor before it lies still again. */
@@ -127,6 +128,8 @@ export interface GameHooks {
   launch(e: LaunchEvent, x: number, z: number, n: number): void;
   /** The large shopping centre, its alarm and its sale. */
   mall(e: MallEvent, x: number, z: number, points: number): void;
+  /** Visitors from far away. */
+  ufo(e: UfoEvent, x: number, z: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -184,6 +187,7 @@ export const NO_HOOKS: GameHooks = {
   fair: noop,
   launch: noop,
   mall: noop,
+  ufo: noop,
   wrecked: noop,
   splash: noop,
   bubbles: noop,
@@ -305,6 +309,8 @@ export class Game {
   readonly launch: Launch;
   /** The large shopping centre nearby. */
   readonly shopping: Shopping;
+  /** Somebody from far away who may drop in. */
+  readonly ufo: Ufo;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -499,6 +505,7 @@ export class Game {
     // Slowly at first: the water does the rest.
     const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
     this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
+    this.ufo = new Ufo(this.world, this.people, hash(opts.seed, 92, opts.shuffle ?? 0), { ufo: (e, x, z) => this.visited(e, x, z) }, calm);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
@@ -572,6 +579,7 @@ export class Game {
       trail: packPairs(this.trail),
       taken: packTaken(this.world.missing()),
       ferries: this.ferries.timetable.save(),
+      ufo: this.ufo.due,
     };
   }
 
@@ -622,6 +630,9 @@ export class Game {
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
     if (f.ferries) this.ferries.timetable.load(f.ferries);
+    // Whoever was here when the run was put away has left since.
+    if (f.ufo !== undefined) this.ufo.due = f.ufo;
+    else if (this.ufo.due < f.time) this.ufo.due = -1;
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
     this.gulpWait = f.waits[0];
@@ -679,7 +690,7 @@ export class Game {
 
   /** From how many metres away one sees all of what goes on around the hole: a dam that breaks, a wheel that rolls, a rocket. 0 when there is nothing. */
   get spectacle(): number {
-    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole));
+    return Math.max(this.reservoir.show(this.hole), this.funfair.show(this.hole), this.launch.show(this.hole), this.ufo.show(this.hole));
   }
 
   /** The picture has changed at once, for example because the phone was turned. */
@@ -941,6 +952,8 @@ export class Game {
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
     this.shopping.update(dt, this.hole);
+    // They do not come while the Department is at work or something large comes down, nor to somebody who is about to close.
+    this.ufo.update(dt, this.hole, this.time, quiet || busy || this.spectacle > 0 || this.hunger <= 0 || this.field.ring.phase !== 'none' || this.tender.plug.phase !== 'idle');
     this.traffic.visits.alarmed =this.shopping.shut;
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
@@ -1113,6 +1126,13 @@ export class Game {
     }
     const { rover } = this.field;
     if (rover.active && canSwallow(rover.obj!.need, h.r, bite) && this.under(rover.obj!, rim) && this.take(rover.obj!, Math.sin(rover.yaw) * rover.v, Math.cos(rover.yaw) * rover.v)) this.field.release(true);
+    const { ufo } = this;
+    for (let k = ufo.crew.length - 1; k >= 0; k--) {
+      const o = ufo.crew[k]!.o;
+      if (o.y < 0.5 * o.sy && canSwallow(o.need, h.r, bite) && this.under(o, rim) && this.take(o, 0, 0)) ufo.eaten(o);
+    }
+    const craft = ufo.low;
+    if (craft && canSwallow(craft.need, h.r, bite) && this.under(craft, rim) && this.take(craft, 0, 0)) ufo.eaten(craft);
     for (const o of this.animals.near) {
       if (o.state !== State.Still || !canSwallow(o.need, h.r, bite) || !this.under(o, rim)) continue;
       if (o.need < crumb) this.world.destroy(o);
@@ -1412,7 +1432,8 @@ export class Game {
       }
     }
     this.eventWait -= dt;
-    if (this.eventWait > 0) return;
+    // The small ones wait until the visitors are gone.
+    if (this.eventWait > 0 || this.ufo.on) return;
     this.eventWait = this.rng.range(34, 52);
     let pick = this.rng.int(3);
     if (pick === this.lastEvent) pick = (pick + 1) % 3;
@@ -1547,6 +1568,14 @@ export class Game {
     else if (e === 'caught') points = this.reward(3000 + 600 * this.level);
     if (e === 'loose') this.attention = Math.min(5, this.attention + 0.6);
     this.hooks.fair(e, x, z, points);
+  }
+
+  /** The visitors report. */
+  private visited(e: UfoEvent, x: number, z: number): void {
+    const { beacon } = this;
+    if (e === 'sign') this.setBeacon(x, z, null, 40);
+    else if ((e === 'leave' || e === 'eaten') && beacon.x === this.ufo.x && beacon.z === this.ufo.z) beacon.time = 0;
+    this.hooks.ufo(e, x, z);
   }
 
   /** The launch site reports. */

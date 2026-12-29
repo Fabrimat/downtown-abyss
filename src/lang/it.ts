@@ -371,6 +371,15 @@ export const it: Words = {
     mall_creak_note: 'Ormai ci sono più buchi che negozi',
     mall_down: 'Chiusura definitiva',
     mall_down_note: 'Il resto del centro commerciale è venuto giù da solo',
+
+    ufo_sign: 'Visite da lontano',
+    ufo_sign_note: 'Non hanno detto di che si tratta',
+    ufo_land: 'Atterraggio in città',
+    ufo_land_note: 'Prendono le misure per aprire un ufficio tutto loro',
+    ufo_leave: 'Hanno visto abbastanza',
+    ufo_leave_note: 'Sul loro modulo manca la casella per le voragini',
+    ufo_eaten: 'Visita prolungata',
+    ufo_eaten_note: "Il loro ufficio chiederà che fine ha fatto l'astronave",
   },
 
   lesson: {
@@ -1901,6 +1910,8 @@ export const it: Words = {
     podium: 'Primo premio',
     palmpot: 'Palma in vaso',
     clothesrack: 'Stand di vestiti',
+    ufo: 'UFO',
+    alien: 'Geometra alieno',
     burgersign: 'Insegna con hamburger',
     conesign: 'Insegna con gelato',
     doughnutsign: 'Insegna con ciambella',
@@ -2064,6 +2075,7 @@ export const it: Words = {
     hint_launch: 'In una base di lancio, in aperta campagna',
     hint_flight: 'Torna giù dopo il decollo di un razzo',
     hint_mall: 'In un grande centro commerciale con il tetto di vetro',
+    hint_visit: 'Arriva di sua iniziativa, in poche partite. Nessun obbligo di aspettare',
     hint_stamp_1: "Arriva di sua iniziativa, quando l'Ufficio si è accorto di te",
     hint_crawler: "Arriva quando l'Ufficio ti cerca lontano dalle strade",
     hint_stamp_3: "Arriva con il terzo timbro dell'Ufficio",
@@ -2427,6 +2439,8 @@ export const it: Words = {
     podium: 'Vince un biglietto su mille. Tu non avevi il biglietto.',
     palmpot: 'Non ha mai visto il sole. Per lei cambia poco.',
     clothesrack: 'Trenta grucce, una taglia sola. Non la tua.',
+    ufo: 'Ha fatto moltissima strada per parcheggiare qui.',
+    alien: "Misurava la città. Manca solo l'ultima cifra.",
     // Ancora sulla strada
     mini: 'Si parcheggia ovunque. Anche qui.',
     estate: 'Il bagagliaio era pieno. Adesso siete pari.',

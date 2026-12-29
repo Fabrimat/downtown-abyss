@@ -309,6 +309,8 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   bunker: 0x3f8f9d,
   rocketcarrier: YELLOW,
   spyglass: 0x3f8f9d,
+  // Visitors from far away
+  alien: 0xf2b07c,
 };
 
 interface Part {
