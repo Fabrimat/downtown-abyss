@@ -202,8 +202,10 @@ export function meant(a: Being, b: Being): boolean {
   if ((a.on || b.on) && (p === 'building' || q === 'building')) return true;
   if (both((x) => x === 'fuelroof', (x) => x === 'pump') || (k === 'fuelroof' && (q === 'vehicle' || q === 'person')) || (l === 'fuelroof' && (p === 'vehicle' || p === 'person'))) return true;
   // Somebody who sits on a seat, or stands in the shelter. Whoever walks through a bench does not belong there.
-  if (p === 'person' && (((SEATS.has(l) || l === 'beertable') && (a.act ?? a.folk?.act) === Act.Sit) || l === 'busstop')) return true;
-  if (q === 'person' && (((SEATS.has(k) || k === 'beertable') && (b.act ?? b.folk?.act) === Act.Sit) || k === 'busstop')) return true;
+  if (p === 'person' && (((SEATS.has(l) || l === 'beertable') && (a.act ?? a.folk?.act) === Act.Sit) || l === 'busstop' || l === 'tramshelter')) return true;
+  if (q === 'person' && (((SEATS.has(k) || k === 'beertable') && (b.act ?? b.folk?.act) === Act.Sit) || k === 'busstop' || k === 'tramshelter')) return true;
+  // A platform in the middle of the road carries people and furniture, but nothing drives onto it.
+  if ((k === 'tramdeck' && q !== 'vehicle') || (l === 'tramdeck' && p !== 'vehicle')) return true;
   // Stairs stand on their platform, a gantry reaches over the ship it unloads, and the parts of a railing meet.
   if (both((x) => x === 'platform', (x) => x === 'stairs') || both((x) => x === 'gantry', (x) => x === 'freighter') || (k === 'railing' && l === 'railing')) return true;
   // A wall is made of pieces that meet in its towers and gates, and a crane holds its load above the house that it builds.

@@ -1083,9 +1083,9 @@ async function boot(): Promise<void> {
       check: () => updater.check(),
       updateReady: () => updater.ready,
       language: () => speak(wanted(save.settings.lang)),
-      offline: () => ({ now: updater.copy.now, retry: updater.copy.canRetry, silent: sound.lacking, install: installer.way }),
+      offline: () => ({ now: updater.copy.now, retry: updater.copy.canRetry, silent: sound.lacking }),
       full,
-      install: () => void installer.ask(),
+      installer,
       farthest: () => level().zoom,
       light: () => (refused && !rich() ? 'failed' : view.glow),
       report: () => {

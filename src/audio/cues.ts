@@ -181,6 +181,8 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   stall: 'wood',
   kiosk: 'wood',
   busstop: 'glass',
+  tramshelter: 'glass',
+  tramdeck: 'stone',
   barrel: 'wood',
   pallet: 'wood',
   crate: 'wood',

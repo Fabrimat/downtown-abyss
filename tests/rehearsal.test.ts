@@ -162,7 +162,10 @@ describe('what waits hidden', () => {
     const same = (): void => {
       // Smoke rises by chance. The same chance for both, or one of them has a puff more.
       const chance = vi.spyOn(Math, 'random').mockReturnValue(0.4);
+      // Large things are taken apart in advance for a moment in each picture. How far that gets must not depend on the machine.
+      const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
       for (const { view, game } of [real, plain]) view.render(game, 0);
+      clock.mockRestore();
       chance.mockRestore();
       expect(real.paper.picture).toEqual(plain.paper.picture);
       expect(state(real.view)).toEqual(state(plain.view));

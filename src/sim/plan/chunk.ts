@@ -8,7 +8,7 @@ import { AFLOAT, ARCH } from '../archetypes';
 import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
-import { ISLE, SWING, bay, raised, within, type Bay } from './bays';
+import { ISLE, SWING, bay, raised, reachOf, within, type Bay } from './bays';
 import { routesOn, stopsOn } from './buses';
 import { CIVIC } from './civic';
 import { blocks } from './dam';
@@ -27,7 +27,7 @@ import { WAY as ARENA_WAY } from './stadium';
 import type { Land } from './land';
 import { blocksWay } from './site';
 import { forecourt } from './forecourt';
-import { ROADS, type Block, type Line, type Node } from './net';
+import { ROADS, wheeled, type Block, type Line, type Node } from './net';
 import { letOut } from './penned';
 import type { Plan } from './plan';
 import { PLATFORM, PLATFORM_AT, apart, buffer, crossing, footway, stations } from './rails';
@@ -148,7 +148,7 @@ interface Box {
 function settled(it: Item, near: readonly Line[]): Item {
   const { to } = it;
   if (!to || Math.floor(to.x / CH) !== Math.floor(it.x / CH) || Math.floor(to.z / CH) !== Math.floor(it.z / CH)) return it;
-  return near.some((l) => (ROADS[l.kind] || l.kind === 'rail') && away(l.pts, to.x, to.z) < l.half + 0.1) ? it : { ...it, x: to.x, z: to.z };
+  return near.some((l) => (wheeled(l) || l.kind === 'rail') && away(l.pts, to.x, to.z) < l.half + 0.1) ? it : { ...it, x: to.x, z: to.z };
 }
 
 export class Cutter {
@@ -287,8 +287,8 @@ export class Cutter {
   /** Where buses and trams stop: nobody turns into a yard there. A tram is longer, and people wait on the road itself. */
   private berths(l: Line): Berth[] {
     // An island is longer than the bus, and the path swings around it.
-    const half = (h: { side: number; s: number }, usual: number): number => (this.shape(l, h)?.island ? Math.max(usual, ISLE + SWING + 1) : usual);
-    return [...this.halts(l).map(({ side, s }) => ({ side, s, half: half({ side, s }, BERTH) })), ...this.tramStops(l).map(({ side, s }) => ({ side, s, half: half({ side, s }, BERTH * 2) }))];
+    const half = (b: Bay | null, usual: number): number => (b?.island ? Math.max(usual, reachOf(b) + 1) : usual);
+    return [...this.halts(l).map(({ side, s }) => ({ side, s, half: half(this.shape(l, { side, s }), BERTH) })), ...this.tramStops(l).map(({ side, s }) => ({ side, s, half: half(this.shape(l, { side, s }, true), BERTH * 2) }))];
   }
 
   /** Ways into the yards on both sides of a road. */
@@ -363,7 +363,7 @@ export class Cutter {
   bays(l: Line): readonly Bay[] {
     if (l.profile === undefined || l.profile === 'path' || !paved(l)) return PLAIN;
     this.refresh();
-    return this.baysOf.get(l.id, () => [...this.halts(l), ...this.tramStops(l)].flatMap((h) => this.shape(l, h) ?? []));
+    return this.baysOf.get(l.id, () => [...this.halts(l).map((h) => this.shape(l, h)), ...this.tramStops(l).map((h) => this.shape(l, h, true))].filter((b) => b !== null));
   }
 
   /** Is a stop here in the way of the entrance to a dam, a park, a launch site or a large shopping centre? Those have their place before there are stops. */
@@ -372,9 +372,9 @@ export class Cutter {
   }
 
   /** What a stop looks like. An island that would reach into such an entrance is none: the path rises instead, which takes less room. */
-  private shape(l: Line, h: { side: number; s: number }): Bay | null {
-    const b = bay(l, h);
-    return b?.island && this.fronts(l, h, ISLE + SWING + 1) ? { ...b, island: false } : b;
+  private shape(l: Line, h: { side: number; s: number }, tram = false): Bay | null {
+    const b = bay(l, h, tram);
+    return b?.island && this.fronts(l, h, reachOf(b) + 1) ? { ...b, island: false, deck: false } : b;
   }
 
   /** Tram stops along a road. */
@@ -452,11 +452,11 @@ export class Cutter {
       } else paintLine(g, l, plan.areaOf, this.bays(l), this.drives(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
       const { gate } = l.layout ?? {};
-      if (gate) paintGate(g, gate, [...this.halts(gate.line), ...this.tramStops(gate.line)], this.bays(gate.line).length > 0);
+      if (gate) paintGate(g, gate, [...this.halts(gate.line), ...this.tramStops(gate.line)], this.bays(gate.line).reduce((most, b) => Math.max(most, reachOf(b)), this.bays(gate.line).length > 0 ? ISLE + SWING : 0));
       const stop = l.kind === 'rail' && !l.layout ? this.stop(l) : null;
       const way = stop === null ? null : footway(l, stop);
       if (way) paintFootway(g, l, way);
-      paintTracks(g, l, this.tramStops(l));
+      paintTracks(g, l, this.tramStops(l), this.bays(l));
     }
     for (const n of knots) paintNode(g, n);
     const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));
@@ -557,12 +557,12 @@ export class Cutter {
       items.push(it);
     }
     for (const c of climbs) for (const it of c.items) if (here(it)) items.push(it);
-    if (land.decks(cx, cz).length > 0) for (const l of near) if (ROADS[l.kind] || l.kind === 'rail') this.railings(l, here, items);
+    if (land.decks(cx, cz).length > 0) for (const l of near) if (wheeled(l) || l.kind === 'rail') this.railings(l, here, items);
     this.grow(out, blocks, near, this.decksOf(near), climbs);
     if (items.some(movable)) this.part(items, cx, cz, [...blocks, ...fringe], near, climbs);
     const barred = this.waysIn(near);
     const grounds = blocks.flatMap(({ block, area }) => (block.use || parks(area) ? this.fill(block, area).yards : NO_YARDS));
-    letOut(items, beside, (x, z) => here({ x, z }) && !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
+    letOut(items, beside, (x, z) => here({ x, z }) && !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(wheeled(l) || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
@@ -598,7 +598,7 @@ export class Cutter {
       if (grounds.some((y) => !clearOf(y, x, z, Math.min(1.2, (Math.max(it.arch.w, it.arch.d) * it.sx) / 2)))) return false;
       const small = it.arch.cat === 'street';
       return near.every((l) => {
-        if (!ROADS[l.kind] && l.kind !== 'rail' && l.kind !== 'river') return true;
+        if (!wheeled(l) && l.kind !== 'rail' && l.kind !== 'river') return true;
         const now = away(l.pts, x, z) - l.half;
         // A cycle path behind a stop stays free.
         if (now < WALK && within(l, x, z, this.bays(l)) > -0.4) return false;
@@ -662,7 +662,7 @@ export class Cutter {
       const out = new Map<number, Line>();
       for (const f of this.plan.around(x0, z0, x0 + size, z0 + size)) {
         for (const l of this.plan.lines(f)) {
-          if (!ROADS[l.kind] && l.kind !== 'rail') continue;
+          if (!wheeled(l) && l.kind !== 'rail') continue;
           const b = this.box(l.id, l.pts);
           if (b.x1 > x0 && b.x0 < x0 + size && b.z1 > z0 && b.z0 < z0 + size) out.set(l.id, l);
         }
@@ -809,6 +809,7 @@ function room(l: Line): number {
     case 'street':
       return l.half + WALK + 0.4;
     case 'lane':
+    case 'route':
     case 'river':
       return l.half + 1.2;
     case 'rail':

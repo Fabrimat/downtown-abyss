@@ -27,6 +27,7 @@ interface Log {
   parked: number;
   left: number;
   held: number;
+  trail: string[];
 }
 
 export interface Seen {
@@ -72,9 +73,11 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
       if (!c.active || c.visit !== v) continue;
       let log = logs.get(v);
       if (!log) {
-        logs.set(v, (log = { phases: [], car: c, obj: c.obj, from: t, parked: 0, left: 0, held: 0 }));
+        logs.set(v, (log = { phases: [], car: c, obj: c.obj, from: t, parked: 0, left: 0, held: 0, trail: [] }));
         seen.visits.push(log);
       }
+      // The last seconds of each, for whoever gives up.
+      if (TELL && Math.floor(t) > Math.floor(t - DT)) log.trail = [...log.trail.slice(-19), `${v.phase} ${c.v.toFixed(1)} at ${c.box.x.toFixed(1)},${c.box.z.toFixed(1)} jammed ${c.jammed.toFixed(1)} lost ${c.lost.toFixed(1)} moves ${c.about.moves}${v.shut ? ' shut' : ''} held ${c.held.toFixed(1)}${c.foe ? ` behind ${c.foe.obj.arch.key}` : ''} near ${[...game.people.list.filter((w) => w.active).map((w) => ({ o: w.obj, as: w.mode as string })), ...game.traffic.cars.filter((k) => k.active && k !== c).map((k) => ({ o: k.obj, as: k.visit?.phase ?? 'road' })), ...game.cycles.list.filter((k) => k.active).map((k) => ({ o: k.obj, as: 'rides' })), ...game.world.strays.map((o) => ({ o, as: 'stray' }))].map(({ o, as }) => ({ o, as, d: Math.hypot(o.x - c.box.x, o.z - c.box.z) })).filter((k) => k.d < 4.5).sort((p, q) => p.d - q.d).slice(0, 4).map((k) => `${k.o.arch.key} ${k.as} ${k.d.toFixed(1)}`).join(', ')}`];
       const last = log.phases[log.phases.length - 1];
       if (last !== v.phase) {
         log.phases.push(v.phase);
@@ -122,7 +125,10 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         log.left = t;
         const { car: c } = v;
         if (away(c.line.pts, c.obj.x, c.obj.z) > c.line.half) wrong.add('not on the road when it is back');
-      } else if (last !== 'come' && log.obj.state === State.Still) seen.given++;
+      } else if (last !== 'come' && log.obj.state === State.Still) {
+        seen.given++;
+        if (TELL) console.log(`=gave up at ${t.toFixed(1)}: ${log.obj.arch.key} ${log.phases.join(' ')} ${log.trail.join(' | ')}`);
+      }
     }
   }
   // The rear axle rolls and never slides, and nobody moves against the nose without being in reverse.
@@ -603,7 +609,8 @@ describe('by itself', () => {
   });
 
   test('cars turn in, stand in their place and come out again', { timeout: 600_000 }, () => {
-    let came = 0;
+    // Yards that had guests, and guests that came out again. Each yard is only watched until the first one does.
+    let lively = 0;
     let back = 0;
     for (const g of some) {
       const game = beside(g);
@@ -611,7 +618,7 @@ describe('by itself', () => {
       const seen = watch(game, SECONDS, undefined, (s) => s.visits.some((l) => l.left > 0));
       const inside = seen.visits.filter((l) => l.phases.includes('in'));
       const done = inside.filter((l) => l.left > 0);
-      came += inside.length;
+      if (inside.length > 0) lively++;
       back += done.length;
       if (TELL) console.log(`=${nameOf(g)}: planned ${seen.visits.length}, in ${inside.length}, back ${done.length}, given up ${seen.given}, whole ${done.map((l) => (l.left - l.from).toFixed(0)).join(' ')}, parked ${inside.map((l) => l.parked.toFixed(0)).join(' ')}, stood ${seen.stood.toFixed(1)}, behind a queue ${seen.queued.toFixed(1)}, at the kerb ${seen.kerb.toFixed(1)} ${[...seen.wrong].join('; ')}`);
       expect([...seen.wrong], nameOf(g)).toEqual([]);
@@ -622,7 +629,7 @@ describe('by itself', () => {
       expect(seen.queued, nameOf(g)).toBeLessThan(110);
       for (const l of inside) expect(l.parked, nameOf(g)).toBeLessThan(170);
     }
-    expect(came).toBeGreaterThan(9);
+    expect(lively).toBeGreaterThan(some.length * 0.6);
     expect(back).toBeGreaterThan(4);
   });
 });

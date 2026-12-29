@@ -9,8 +9,8 @@ import type { Profile } from './profile';
 import type { Layout } from './yards';
 import { along, area2, cross, dist, inside, join, lengthOf, reversed, slice, type Pts } from './shape';
 
-/** What a line on the plan is. `edge` is the border of a field, without a road. */
-export type LineKind = 'link' | 'street' | 'lane' | 'edge' | 'rail' | 'river' | 'shore' | 'open';
+/** What a line on the plan is. `edge` is the border of a field, without a road, and `route` a way for cycles alone. */
+export type LineKind = 'link' | 'street' | 'lane' | 'route' | 'edge' | 'rail' | 'river' | 'shore' | 'open';
 
 export interface Node {
   id: number;
@@ -76,7 +76,11 @@ export interface Block {
 
 export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';
 
-export const ROADS: Record<LineKind, boolean> = { link: true, street: true, lane: true, edge: false, rail: false, river: false, shore: false, open: false };
+/** Where cars drive. */
+export const ROADS: Record<LineKind, boolean> = { link: true, street: true, lane: true, route: false, edge: false, rail: false, river: false, shore: false, open: false };
+
+/** Is this a way for anything on wheels, if only for cycles? */
+export const wheeled = (l: Line): boolean => ROADS[l.kind] || l.kind === 'route';
 
 export class Net {
   readonly nodes: Node[] = [];
