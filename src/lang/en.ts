@@ -2322,6 +2322,7 @@ export const en = {
     shellhouse: 'Ready next spring, as it has been for four years.',
     scaffold: 'It stood there so that something else would not fall.',
     sitehut: 'The plans were inside. So was the coffee machine.',
+    fence: 'No entry for unauthorised persons. Holes were not mentioned.',
     bricks: 'Some assembly required.',
     sandpile: 'Meant for filling holes. In a way, it did.',
     hospital: 'All appointments have been moved. By eleven metres.',

@@ -2287,6 +2287,7 @@ export const it: Words = {
     shellhouse: 'Pronto la prossima primavera, come da quattro anni.',
     scaffold: "Stava lì perché non cadesse qualcos'altro.",
     sitehut: "Dentro c'erano i progetti. E la macchina del caffè.",
+    fence: "Vietato l'ingresso ai non addetti. Di buche non si parlava.",
     bricks: 'Montaggio a carico del cliente.',
     sandpile: "Serviva a riempire buche. A modo suo, l'ha fatto.",
     hospital: 'Tutte le visite sono state spostate. Di undici metri.',
