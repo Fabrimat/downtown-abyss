@@ -88,7 +88,8 @@ export const MESSINA: Record<Key, (g: Geo) => void> = {
     g.box(0, 11.1, 1.8, 35.9, 0.4, 0.5, PALE);
     // Along the slopes.
     for (const s of [-1, 1]) {
-      g.quad([s * 18, 14.64, s * 2.3], [s * 18, 14.64, -s * 2.3], [s * 8.3, 20.12, -s * 2.3], [s * 8.3, 20.12, s * 2.3], TILE);
+      const roof: [number, number][] = [[s * 18, 14.4], [s * 18, 14.64], [s * 8.3, 20.12], [s * 8.3, 19.88]];
+      prism(g, s > 0 ? roof : roof.reverse(), -2.3, 2.3, TILE);
       for (let k = 0; k < 5; k++) g.box(s * (0.95 + k * 1.75), 29.9 - k * 0.83, -0.1, 0.95, 1.9, 1, STONE);
       g.limb(s * 8.6, 26.2, 2.1, 0, 30.3, 2.1, 0.3, PALE, 0.3).limb(s * 17.9, 14.12, 1.9, s * 8.4, 19.49, 1.9, 0.3, PALE, 0.3);
       arch(g, s * 4.6, 18.6, 2.05, 1.7, 3.2, PALE);
