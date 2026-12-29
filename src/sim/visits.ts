@@ -160,6 +160,16 @@ export class Visit {
   get moving(): boolean {
     return this.phase === 'in' || this.phase === 'go';
   }
+
+  /** Where it crosses the pavement on the way that it is on now. */
+  get over(): Gate | null {
+    return !this.moving ? null : this.phase === 'in' ? this.gateIn : this.gateOut;
+  }
+
+  /** It goes on across the pavement, and does not come to a halt before it. */
+  get bound(): boolean {
+    return this.phase === 'in' || this.off;
+  }
 }
 
 export class Visits {
@@ -569,7 +579,9 @@ export class Visits {
       if (Math.abs(u) > 12) continue;
       if (Math.abs(u) < by) return false;
       // Where they are when it gets there, and when it is past.
-      const pace = (Math.sin(w.yaw) * g.ux + Math.cos(w.yaw) * g.uz) * w.v;
+      // Whoever is only just setting out is soon as fast as everybody else.
+      const fast = w.mode === 'walk' ? Math.max(w.v, w.speed) : w.v;
+      const pace = (Math.sin(w.yaw) * g.ux + Math.cos(w.yaw) * g.uz) * fast;
       const [p, q] = [u + pace * SOON[0], u + pace * until];
       if (Math.min(p, q) < by && Math.max(p, q) > -by) return false;
     }

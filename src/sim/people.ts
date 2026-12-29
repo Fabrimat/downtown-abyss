@@ -16,6 +16,7 @@ import { away } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
 import { walkLeft } from './signals';
 import { Swimming } from './swimming';
+import type { Gate } from './ways';
 import { QUEUE, State, type Obj, type World } from './world';
 
 /**
@@ -180,6 +181,11 @@ const BRINK = [0.06, 0.16, 0.3] as const;
 /** How far ahead they look for walls and benches, and how much room they need around their middle. */
 const AHEAD = [0.3, 0.75] as const;
 const BODY = 0.27;
+/** Metres from a vehicle that crosses the pavement at which they wait for it, ahead of its way and right beside it, how far ahead they look in seconds, and how fast it has to be. */
+const SHY = 1.2;
+const FLANK = 0.6;
+const SOON = 1.2;
+const ROLLS = 0.3;
 /** Whoever runs for their life, or finds no other way, squeezes through between two chairs. */
 const SLIM = 0.18;
 const REACH = AHEAD[1] + BODY + 0.05;
@@ -241,6 +247,8 @@ export class People {
   alive = 0;
   /** Vehicles that people have to go round when they stand still. */
   cars: readonly { readonly active: boolean; readonly v: number; readonly box: Box }[] = [];
+  /** Cars and lorries at the yards beside the road, and where they cross the pavement. */
+  visits: readonly { readonly over: Gate | null; readonly bound: boolean; readonly car: { readonly active: boolean; readonly v: number; readonly gear: number; readonly box: Box } }[] = [];
   /** The crawler of the Department: it drives over pavements too, so everybody goes round it. */
   rover: { readonly active: boolean; readonly obj: Obj | null } | null = null;
   private readonly crawler = new Box();
@@ -1861,7 +1869,7 @@ export class People {
         this.pick(w);
         return;
       }
-      if (w.mode !== 'board' && this.held(w, dt, env)) {
+      if (w.mode !== 'board' && (this.held(w, dt, env) || this.passing(w, gx / g, gz / g, dt))) {
         w.mode = 'wait';
         w.v = 0;
         w.greet = 0;
@@ -2022,6 +2030,52 @@ export class People {
     }
     // Only start with enough time left to reach the other side.
     return !!a && walkLeft(this.world.seed, n.id, env.time) < (a.half * 2 + 1.2) / CROSS;
+  }
+
+  /**
+   * Does a vehicle cross the pavement just ahead, on its way into a yard or out of it? Then they wait until it is past.
+   * Whoever is in front of it already walks on, and the driver waits. (dx, dz) is where they want to go.
+   */
+  private passing(w: Walker, dx: number, dz: number, dt: number): boolean {
+    if (w.exposed || w.base > 0) return false;
+    const { x, z } = w.obj;
+    for (const { over: g, bound, car: c } of this.visits) {
+      if (!g || !c.active) continue;
+      const [px, pz] = [x - g.x, z - g.z];
+      const out = px * g.nx + pz * g.nz;
+      const u = px * g.ux + pz * g.uz;
+      if (out < -1 || out > g.walk + 1 || Math.abs(u) > 12) continue;
+      const b = c.box;
+      const along = (x - b.x) * b.fx + (z - b.z) * b.fz;
+      const beside = (x - b.x) * b.fz - (z - b.z) * b.fx;
+      // Right beside it, and they would walk into its side. Round it after a while, should it stay there.
+      const near = Math.abs(beside) - b.hw;
+      if (Math.abs(along) < b.hd + 0.3 && along * c.gear < b.hd - 0.4 && near > -0.3 && near < FLANK && (dx * b.fz - dz * b.fx) * beside < -0.2 * Math.abs(beside)) {
+        if (c.v >= ROLLS) return true;
+        if ((w.looking += dt) < PATIENCE) return true;
+      }
+      if (c.v < ROLLS) continue;
+      // The part of the pavement that it takes up, now and in a moment.
+      const more = bound ? c.v * SOON : 0;
+      const [back, front] = c.gear > 0 ? [-b.hd, b.hd + more] : [-b.hd - more, b.hd];
+      const n = Math.ceil(front - back);
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let k = 0; k <= n; k++) {
+        const at = back + ((front - back) * k) / n;
+        for (const side of [-b.hw, b.hw]) {
+          const [qx, qz] = [b.x + b.fx * at + b.fz * side - g.x, b.z + b.fz * at - b.fx * side - g.z];
+          const q = qx * g.nx + qz * g.nz;
+          if (q < -0.5 || q > g.walk + 0.5) continue;
+          const p = qx * g.ux + qz * g.uz;
+          lo = Math.min(lo, p);
+          hi = Math.max(hi, p);
+        }
+      }
+      const pace = dx * g.ux + dz * g.uz;
+      if ((u < lo && lo - u < SHY && pace > 0.2) || (u > hi && u - hi < SHY && pace < -0.2)) return true;
+    }
+    return false;
   }
 
   /** At the end of a pavement: around the corner, or over one of the two roads next to it. */

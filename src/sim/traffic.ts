@@ -1746,7 +1746,8 @@ export class Traffic {
       if (ahead < -front || ahead > front + 16) continue;
       const beside = dx * fz - dz * fx;
       if (Math.abs(beside) < side + 0.3 && ahead < front + 0.35) {
-        if (c.v > 2.5 && w.alit <= 0) {
+        // Whoever walks into the side of a long vehicle on its way into a yard is not run over by it.
+        if (c.v > 2.5 && w.alit <= 0 && !(inside && ahead < front - 0.4)) {
           people.knock(w, fx, fz, c.v);
           c.shock = 1.6;
           this.beep(c);

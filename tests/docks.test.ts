@@ -1,15 +1,16 @@
 /** Lorries turn in at the docks of a harbour, stand there with their back to the goods and come out again. SEEDS=1,2,3 looks at other cities, TELL=1 prints what it found. */
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
-import { Box, depth } from '../src/sim/boxes';
+import { Box, depth, sunk } from '../src/sim/boxes';
 import type { Game } from '../src/sim/game';
+import type { Walker } from '../src/sim/people';
 import { KINDS, clearOf, places } from '../src/sim/plan/stands';
 import { laneAt, ride } from '../src/sim/plan/streets';
 import { chassis, type Pose } from '../src/sim/steering';
 import type { Car, Guest } from '../src/sim/traffic';
 import type { Visit } from '../src/sim/visits';
 import { State } from '../src/sim/world';
-import { Pilot, Traveller, type Vehicle, type Way } from '../src/sim/ways';
+import { Pilot, Traveller, type Gate, type Vehicle, type Way } from '../src/sim/ways';
 import { DT, driver, empty } from './places';
 import { beside, watch } from './watch';
 import { meets, nameOf, spanOf, under, yardsOf, type Ground } from './yards';
@@ -244,6 +245,79 @@ describe('one lorry', () => {
     expect(look(rider(0, 0, -1))).toBe(false);
     // Already past, too far away, and on the other side of the road.
     expect(look(rider(4, 4.5, -1), rider(-60, 4.5, -1), rider(-12, 4.5, -9))).toBe(true);
+  });
+});
+
+describe('people on the pavement', () => {
+  /** Somebody who walks along the pavement, from `u` metres beside the middle of the way in to as far on the other side. */
+  function walker(game: Game, v: Visit, g: Gate, u: number): Walker {
+    const p = game.people as unknown as { slot(): Walker; create(w: Walker, key: string, x: number, z: number): void };
+    const w = p.slot();
+    const at = (by: number): [number, number] => [g.x + g.ux * by + g.nx * (g.walk / 2), g.z + g.uz * by + g.nz * (g.walk / 2)];
+    p.create(w, 'person', ...at(u));
+    const [tx, tz] = at(-u);
+    Object.assign(w, { mode: 'walk', line: v.into.line, side: v.into.side, dir: u < 0 ? 1 : -1, over: null, tx, tz, yaw: Math.atan2(tx - w.obj.x, tz - w.obj.z), speed: 1.5, v: 1.5, mind: 1e6 });
+    w.via.length = 0;
+    return w;
+  }
+  const across = (g: Gate, o: { x: number; z: number }): number => (o.x - g.x) * g.nx + (o.z - g.z) * g.nz;
+
+  test('wait until a lorry has crossed it, and then walk on', { timeout: 120_000 }, () => {
+    const { game, car, v, step } = coming();
+    game.world.hidden = () => false;
+    const env = { x: 1e6, z: 1e6, r: 0.1, time: 0, range: 1e7, tick: 1, railClosed: () => false };
+    const both = (): void => {
+      step();
+      env.tick++;
+      env.time += DT;
+      game.people.update(DT, env);
+    };
+    const g = v.gateIn;
+    const nose = (): number => across(g, { x: car.box.x + car.box.fx * car.box.hd, z: car.box.z + car.box.fz * car.box.hd });
+    expect(until(both, () => v.phase === 'in' && nose() > 0, 60)).toBe(true);
+    const all = [-9, -6, 6, 9].map((u) => ({ u, w: walker(game, v, g, u) }));
+    let waited = false;
+    let deepest = 0;
+    let hit = 0;
+    game.people.onKnock = () => hit++;
+    const past = new Set<Walker>();
+    const done = until(
+      () => {
+        both();
+        for (const { u, w } of all) {
+          if (past.has(w)) continue;
+          expect(w.active).toBe(true);
+          waited ||= w.mode === 'wait';
+          deepest = Math.max(deepest, sunk(car.box, w.obj.x, w.obj.z, 0));
+          if (((w.obj.x - g.x) * g.ux + (w.obj.z - g.z) * g.uz) * Math.sign(u) < -3) past.add(w);
+        }
+      },
+      () => past.size === all.length,
+      60,
+    );
+    expect(hit).toBe(0);
+    expect(deepest).toBeLessThan(0.1);
+    expect(waited).toBe(true);
+    expect(done).toBe(true);
+    expect(until(step, () => v.phase === 'stay', 60)).toBe(true);
+  });
+
+  test('come first as long as nobody has turned in yet, also when they only just set out', () => {
+    const { game, v } = coming();
+    const { visits } = game.traffic;
+    visits.people = game.people;
+    const free = (): boolean => (visits as unknown as { pavement(v: Visit, g: Gate): boolean }).pavement(v, v.gateIn);
+    expect(free()).toBe(true);
+    const w = walker(game, v, v.gateIn, 5);
+    expect(free()).toBe(false);
+    w.v = 0;
+    expect(free()).toBe(false);
+    // Away from there, or to stay where they are.
+    w.yaw += Math.PI;
+    expect(free()).toBe(true);
+    w.yaw -= Math.PI;
+    w.mode = 'busy';
+    expect(free()).toBe(true);
   });
 });
 
