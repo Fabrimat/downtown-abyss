@@ -1224,6 +1224,15 @@ export class People {
       this.world.stage.moved(o);
       return;
     }
+    if (w.outing) {
+      // Their car waits for them: as far as this will do, and on the way back they wait until there is room.
+      if (w.outing.leg === 'out') {
+        const { points } = w.outing;
+        w.outing.points = [...points.slice(0, points.length - w.via.length - 2), o.x, o.z];
+        this.arrived(w, w.outing);
+      }
+      return;
+    }
     // A way that ends in the water is no way. After a moment they look for another one.
     this.goHome(w);
     w.mode = 'stare';

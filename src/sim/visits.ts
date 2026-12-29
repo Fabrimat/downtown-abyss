@@ -591,8 +591,10 @@ export class Visits {
     const at = side > 0 ? by : line.length - by;
     const to = at + Visits.room(v.car) + 1;
     for (const o of this.cars) {
-      if (!o.active || o === v.car || o.line !== line || o.dir !== side || o.turn >= 0 || o.lane !== line.lanes - 1 || o.v > CREEP) continue;
-      if (o.s - o.tail < to && o.s + o.len / 2 > at - HOLDS + 0.5) return true;
+      if (!o.active || o === v.car || o.line !== line || o.dir !== side || o.lane !== line.lanes - 1 || o.v > CREEP) continue;
+      // Whoever has begun to turn off may still have a caravan in the road.
+      const s = o.s + Math.max(0, o.turn);
+      if (s - o.tail < to && s + o.len / 2 > at - HOLDS + 0.5) return true;
     }
     return false;
   }
@@ -610,7 +612,7 @@ export class Visits {
       if (!o.active || o === c) continue;
       if (o.rushing && Math.hypot(o.box.x - c.box.x, o.box.z - c.box.z) < 60) return false;
       let s: number;
-      if (o.line === line && o.dir === side && o.turn < 0) ({ s } = o);
+      if (o.line === line && o.dir === side) s = o.s + Math.max(0, o.turn);
       else if (o.next === line && o.nextDir === side && (o.turn >= 0 || o.over)) s = o.turn >= 0 ? o.turn - o.turnLen : -o.turnLen;
       else continue;
       if (o.line === line && o.lane !== lane && Math.abs(o.pull) < 0.1) continue;
