@@ -53,7 +53,7 @@ interface Inks {
 }
 const LIGHT: Inks = { ink: SOOT, paper: '#e2f1df', chalk: WHITE, road: WHITE, cycle: '#b0432f', stop: WHITE, bus: 0, field: 'rgb(38 26 63 / 0.22)', height: 'rgb(110 72 40 / 0.6)', dug: 'rgb(38 26 63 / 0.6)' };
 /** The dark theme, with the colours of tokens.css. */
-const DARK: Inks = { ink: '#efe4cd', paper: '#20323a', chalk: '#1b1330', road: '#b8b0c9', cycle: '#ff9a84', stop: '#efe4cd', bus: 0.55,field: 'rgb(239 228 205 / 0.16)', height: 'rgb(222 178 138 / 0.4)', dug: 'rgb(239 228 205 / 0.45)' };
+const DARK: Inks = { ink: '#efe4cd', paper: '#20323a', chalk: '#1b1330', road: '#b8b0c9', cycle: '#ff9a84', stop: '#efe4cd', bus: 0.55, field: 'rgb(239 228 205 / 0.16)', height: 'rgb(222 178 138 / 0.4)', dug: 'rgb(239 228 205 / 0.45)' };
 /** What every area is dyed with in the dark theme, and how much. */
 const DYE = '#191430';
 const DYED = 0.64;
