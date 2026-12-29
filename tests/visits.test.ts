@@ -228,7 +228,8 @@ describe('one car', () => {
 
   test('behind a queue on the road a car waits at the edge, however long that takes', () => {
     const { game, car, v, step } = guest('supermarket');
-    expect(until(step, () => v.phase === 'go' && v.off, 150)).toBe(true);
+    // Across the pavement, where it does not go back to looking any more.
+    expect(until(step, () => v.phase === 'go' && v.off && v.road.gone > v.way!.brink + v.gateOut.walk - 1, 150)).toBe(true);
     // It has begun to drive out, and now a bus comes to stand right in front of it.
     const bus = driver(game, 'bus', v.out.line, v.out.side, (v.out.side > 0 ? v.out.s : v.out.line.length - v.out.s) + 2);
     // Somebody on the pavement keeps it waiting as well, for longer than its patience lasts.
@@ -239,7 +240,8 @@ describe('one car', () => {
     for (let t = 0; t < 40; t += DT) {
       bus.crash = 1;
       step();
-      if (car.v < 0.05) waited += DT;
+      if (car.foe === bus && car.v < 0.05) waited += DT;
+      expect(v.off).toBe(true);
       expect(depth(car.box, bus.box)).toBeLessThan(0.02);
     }
     expect(waited).toBeGreaterThan(30);

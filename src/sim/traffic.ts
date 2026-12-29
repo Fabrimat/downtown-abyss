@@ -1359,8 +1359,8 @@ export class Traffic {
     // Whoever waits at the line in front of somebody in the junction has more room to do it, and is not stuck itself. Not over and over:
     // with a queue behind it there is no way back, and in between it has to be able to drive on.
     const face = foe !== null && foe.foe === c && (c.stuck > PATIENCE || (c.waited > PATIENCE && foe.turn >= 0 && foe.v < 0.1 && foe.stuck > PATIENCE));
-    // Also with its nose past the line: it is still on its own road, and the other one cannot go back.
-    if (c.turn < 0 && c.v < 0.1 && (!c.over || (face && foe.turn >= 0)) && (((rush || wrong) && c.stuck > LOCKED) || face || (wrong && c.waited > PATIENCE))) {
+    // Also with its nose past the line: it is still on its own road, and the other one cannot go back. Not when they are stuck in each other.
+    if (c.turn < 0 && c.v < 0.1 && (!c.over || (face && foe.turn >= 0 && depth(c.box, foe.box) <= GRAZE)) && (((rush || wrong) && c.stuck > LOCKED) || face || (wrong && c.waited > PATIENCE))) {
       c.retreat = RETREAT;
       c.stuck = c.waited = 0;
       c.pass = c.over = false;
