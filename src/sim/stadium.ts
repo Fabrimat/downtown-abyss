@@ -190,7 +190,7 @@ export class Match {
     if (this.phase === 'play') {
       this.play(q, dt, h);
       this.round(dt);
-    } else if (this.phase === 'order' || this.phase === 'panic') this.leave(q, dt);
+    } else if (this.phase === 'order' || this.phase === 'panic') this.leave(q, dt, h);
     if (this.phase !== 'play') this.swell = Math.max(0, this.swell - dt);
   }
 
@@ -413,7 +413,7 @@ export class Match {
   }
 
   /** The stands empty themselves. As many as the streets can take are seen on their way, the rest is only seen to be gone. */
-  private leave(q: Stadium, dt: number): void {
+  private leave(q: Stadium, dt: number, h: Target): void {
     const run = this.phase === 'panic';
     this.share = Math.max(0, this.share - dt / (run ? PANIC : ORDER));
     this.cheer = Math.max(this.cheer, run ? 0.75 * this.share : 0);
@@ -422,9 +422,10 @@ export class Match {
       this.drip = DRIP[run ? 1 : 0] / 2;
       const gate = this.gate++ % 2;
       const s = gate === 0 ? -1 : 1;
-      // They come out of the door at the end of the front stand, if that is still there.
+      // They come out of the door at the end of the front stand, if that is still there and out of reach of the hole.
       const door = STANDS[gate === 0 ? 0 : 3]!;
-      if (this.piece('stand', door)) {
+      const stand = this.piece('stand', door);
+      if (stand && Math.hypot(stand.x - h.x, stand.z - h.z) > h.r + stand.reach) {
         const way = this.route(q, gate, this.gate >> 1).slice(1);
         way[0] = siteOf(q, s * 34, door.b);
         this.people.comeOut(...siteOf(q, s * 31.5, door.b), way, run);

@@ -750,6 +750,7 @@ export class People {
     this.create(w, 'person', x, z);
     // The wall they come out of does not hold them.
     w.seat = this.world.solids.hit(x, z, BODY);
+    w.pinned = true;
     if (hurry) {
       if (slow(w.obj)) w.obj.aid = AID.none;
       w.speed = this.rng.range(3.4, 4.6);
