@@ -1570,15 +1570,17 @@ export class Traffic {
     // Whoever waits at the line in front of somebody in the junction has more room to do it, and is not stuck itself. Not over and over:
     // with a queue behind it there is no way back, and in between it has to be able to drive on.
     const face = foe !== null && foe.foe === c && (c.stuck > PATIENCE || (c.waited > PATIENCE && foe.turn >= 0 && foe.v < 0.1 && foe.stuck > PATIENCE));
+    // How deep it is stuck in the other one, or in what that one pulls.
+    const jammed = (): number => (foe ? Math.max(depth(c.box, foe.box), foe.tow ? depth(c.box, foe.tow.box) : 0) : 0);
     // Also with its nose past the line, when the other one cannot give way: it is still on its own road. Not when they are stuck in each other.
-    const stays = c.over && !(face && (foe.turn >= 0 || foe.over || foe.vain > 0) && depth(c.box, foe.box) <= GRAZE);
+    const stays = c.over && !(face && (foe.turn >= 0 || foe.over || foe.vain > 0) && jammed() <= GRAZE);
     if (c.turn < 0 && !stays && c.vain <= 0 && c.v < 0.1 && (((rush || wrong) && c.stuck > LOCKED) || face || asked || (wrong && c.waited > PATIENCE))) {
       c.retreat = RETREAT;
       c.since = face || asked ? Math.max(c.stuck, dt) : 0;
       c.stuck = c.waited = 0;
       c.pass = c.over = false;
     }
-    if (c.stuck > WRITTEN_OFF && (c.spared > 0 || (foe !== null && foe.foe === c && foe.stuck > WRITTEN_OFF && Math.max(depth(c.box, foe.box), foe.tow ? depth(c.box, foe.tow.box) : 0) > GRAZE))) {
+    if (c.stuck > WRITTEN_OFF && (c.spared > 0 || (foe !== null && foe.foe === c && foe.stuck > WRITTEN_OFF && jammed() > GRAZE))) {
       // Nothing doing. It stays there until somebody pushes it aside, or something eats it.
       this.release(c);
       this.world.abandon(o);
@@ -2622,7 +2624,7 @@ export class Traffic {
         if (s.ahead === node) c.blind = false;
         if (s.ahead !== node || s.turn >= 0 || c.waited > POLITE || (s.line === c.line && s.dir === c.dir)) continue;
         // One that cannot get in waits for the road behind the junction to clear. Nobody else fills it up meanwhile.
-        // But when there is room, only those keep it waiting who come across, one after the other. Whoever stands in its way there drives on.
+        // But when there is room, those who come across have to stop first. Whoever has been standing there for a moment may be in its way, and drives on.
         const full = baulked(s) && (c.waited > CARE || !s.next || this.full(s, s.next, this.clear(s.next, s.nextDir, false)));
         if (full ? s.next === c.next && s.nextDir === c.nextDir : s.line.length - s.s < NEARBY) return false;
       }
