@@ -90,13 +90,34 @@ A bite extends the chain for 2.7 seconds. The multiplier is the number of differ
 
 ## The Department (`src/sim/crews.ts`)
 
-Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). From 4.9 it counts as 5.
+Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). These are the seconds of a clock that depends on who sees the hole, see below. From 4.9 it counts as 5.
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
 - From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
 - From 2, in the country: the survey crawler. From 2, on the water: the harbour tender.
 - At 5: Operation Cork.
+
+### Bites that nobody sees
+
+A bite adds only half (`UNSEEN` in `src/sim/watch.ts`) when nobody would report it. Somebody does who has the hole in sight in two looks around in a row, a quarter of a second apart (`GLANCE`): people on foot, on two wheels, on benches and at stalls, and drivers. Whoever of the Department watches or takes aim does so at once. Passengers of trams, trains and boats do not. The bite itself does not count, so whoever eats the only witness has none.
+
+- People see the hole from 7 m away plus 2 m for each metre of its radius, and never from more than 45 m (`SIGHT`). In the middle of the night half of that is left, and 80% beside a street lamp (`DARK`, `LAMPLIT`).
+- Houses, walls, parked cars and trees are in the way, when they are higher than the line from the eyes down to the closest place at the rim. Close to the rim that line is low, so there a bench or a bin is enough. Posts, parasols and stalls hide nobody.
+- With "Night shift" nobody in the street notices the hole after dark, so nobody there reports it either.
+- A car that everybody has got out of sees nothing, and a helicopter on its way home does not look any more.
+- Buildings, trains and everything of size 3 or more are heard going down and always count in full, also while the eye is closed (`LOUD`).
+- The eye on the folder shows the same list, only 0.3 to 0.9 seconds later, so that it does not blink. It is only heard for the Department.
+- The clock from which the file settles somewhere (`game.known`) runs at 1.3 times while somebody sees the hole or takes aim, and at half speed while nobody does (`CLOCK` in `rules.ts`). Without it hiding is worth nothing: whoever hides eats little and is always at that lower limit. It still gets to 2.2, only later, so nobody can keep the file empty for good.
+
+Measured with runs of ten minutes by a hand that knows nothing of the rule, each against the same city without it:
+
+| Runs | Unseen by day, at night | Saved of what bites add | File on average | Points in millions |
+| --- | --- | --- | --- | --- |
+| Both modes, seeds 11 to 22 | 18%, 63% | 11% | 2.13 instead of 2.21 | 3.40 instead of 4.03 |
+| With hunger, seeds 23 to 46 | 16%, 68% | 10% | 2.40 instead of 2.42 | 4.27 instead of 3.94 |
+
+In the first twelve cities the points with hunger were clearly lower (3.20 instead of 4.35 million), so the second row was measured to check that. It does not confirm it: there they were higher in 14 of 24 cities. Compared city by city, all 36 with hunger give 6% less on average, give or take 8%, which is within chance. So whoever just plays has about the same game. Twelve cities are too few to judge the points: from city to city they differ by a factor of three and more.
 
 ### On the cable
 
@@ -355,7 +376,7 @@ Evolved. These have one level and always need both halves.
 
 - Extras for what a thing is worth (night, dish, eye, lean, rails, people, seafood) are added up, not multiplied. Multiplied, a hole of 15 m grew without end.
 - The extra mass of a square meal is at most a tenth of the way to the next level, for the same reason.
-- Whatever takes stamps off the file stops at a floor that rises with time, `min(1.6, seconds / 200)`, and does nothing during Operation Cork.
+- Whatever takes stamps off the file stops at a floor that rises with the clock of the Department, `min(1.6, game.known / 200)`, and does nothing during Operation Cork.
 - The small openings take part in everything: what goes down there feeds the chain, hunger, points and attention like the rest. At most four things a step are pulled in from afar, and 30 places in the solver stay free for the hole itself.
 - Nothing that is pulled in goes faster than 22 m/s plus twice the size of the hole, so that even with every gulp worn it can be seen on its way.
 
