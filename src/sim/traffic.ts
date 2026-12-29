@@ -540,9 +540,10 @@ export class Traffic {
   }
 
   /** Something new hangs on its hook, straight behind it. */
-  hitch(c: Car, { behind, hitch }: Pair): void {
+  hitch(c: Car, { whole, behind, hitch }: Pair): void {
     const { x, z, sx } = c.obj;
     c.tow = new Tow(this.world.spawn(ARCH[behind], x, z, c.yaw, sx, sx, sx, paint(this.rng, behind, 0), State.Driven), c, hitch);
+    c.tow.obj.pair = whole;
     c.wide = Math.max(c.wide, c.tow.wide);
   }
 
@@ -550,10 +551,13 @@ export class Traffic {
   unhook(c: Car, vx = c.tow?.vx ?? 0, vz = c.tow?.vz ?? 0): Obj | null {
     const { tow } = c;
     c.tow = null;
+    if (!tow) return null;
+    c.wide = c.obj.arch.w * c.obj.sx;
     // It may be the one that falls.
-    if (tow?.obj.state !== State.Driven) return null;
+    if (tow.obj.state !== State.Driven) return null;
     const { obj: o, box } = tow;
     const stands = this.world.spawn(o.arch, o.x, o.z, Math.atan2(box.fx, box.fz), o.sx, o.sy, o.sz, o.tint | LEGS, State.Still);
+    stands.pair = o.pair;
     this.world.destroy(o);
     if (vx * vx + vz * vz > 1) this.shove(stands, vx * 0.6, vz * 0.6);
     else this.world.abandon(stands);
@@ -862,7 +866,7 @@ export class Traffic {
     if (c.duty || c.hunter || env.r < c.obj.arch.w * c.obj.sx * 0.8) return false;
     for (const a of j.arms) {
       if (a.line === c.line && a.start === c.dir < 0) continue;
-      for (let k = 0; k < a.line.lanes; k++) if (!sunken(j, a, laneAt(a.line, k), c.wide, c.len, env)) return false;
+      for (let k = 0; k < a.line.lanes; k++) if (!sunken(j, a, laneAt(a.line, k), c.wide, c.span, env)) return false;
     }
     return true;
   }
@@ -870,7 +874,7 @@ export class Traffic {
   /** Does the hole lie where this road begins, so that whoever wants to go there would have to stand in the junction? */
   private holed(j: Junction, a: Arm, c: Car, env: TrafficEnv): boolean {
     if (this.burns(a.line)) return true;
-    for (let k = 0; k < a.line.lanes; k++) if (sunken(j, a, laneAt(a.line, k), c.wide, c.len, env)) return true;
+    for (let k = 0; k < a.line.lanes; k++) if (sunken(j, a, laneAt(a.line, k), c.wide, c.span, env)) return true;
     return false;
   }
 

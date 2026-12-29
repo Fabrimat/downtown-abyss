@@ -19,6 +19,8 @@ export const BEYOND = 1;
 
 /** What drives when the traffic draws a pair, what it pulls, and how. */
 export interface Pair {
+  /** What the two are together, also in the museum. */
+  readonly whole: ArchKey;
   readonly front: ArchKey;
   readonly behind: Kind;
   readonly hitch: Hitch;
@@ -26,7 +28,7 @@ export interface Pair {
 
 /** From the drawbars and the axles of the models. */
 export const PULLED: Readonly<Partial<Record<ArchKey, Pair>>> = {
-  tourer: { front: 'car', behind: 'caravan', hitch: { hook: 2.1, bar: 3.1, axle: 0.57 } },
+  tourer: { whole: 'tourer', front: 'car', behind: 'caravan', hitch: { hook: 2.1, bar: 3.1, axle: 0.57 } },
 };
 
 /** Kit of a caravan that stands on its own legs. On the road they are up. */

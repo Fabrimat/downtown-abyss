@@ -78,6 +78,8 @@ export class Obj {
   /** The house this stands on, and what stands on this one. */
   base: Obj | null = null;
   top: Obj | null = null;
+  /** The pair that this came along the road in, as the thing behind the car. Whoever finds this has found the pair as well. */
+  pair: ArchKey | null = null;
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
@@ -242,7 +244,7 @@ export class World {
     o.act = Act.Free;
     o.fronts = fronts;
     o.sign = signOf(arch.key, x, z);
-    o.carrier = o.base = o.top = null;
+    o.carrier = o.base = o.top = o.pair = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;

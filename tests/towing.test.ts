@@ -119,6 +119,22 @@ test('a pair is as long as it looks, and the queue behind keeps away from the en
   expect(least).toBeGreaterThan(0.8);
 });
 
+test('nobody drives into a road where the hole leaves room for the car, but not for what it pulls', () => {
+  const game = empty({ seed: 3 });
+  const c = pair(game);
+  const { line } = c;
+  const j = game.world.cutter.junction(line.b);
+  const a = j.arms.find((q) => q.line !== line)!;
+  const traffic = game.traffic as unknown as { holed(j: unknown, a: unknown, c: Car, env: { x: number; z: number; r: number }): boolean };
+  // The rim is as far behind the junction as a car and half a caravan are long.
+  const r = 3;
+  const on = a.clear + 2 + (ARCH.car.d + c.span) / 2 + r;
+  const env = { x: j.node.x + a.dx * on, z: j.node.z + a.dz * on, r };
+  expect(traffic.holed(j, a, c, env)).toBe(true);
+  game.traffic.unhook(c);
+  expect(traffic.holed(j, a, c, env)).toBe(false);
+});
+
 test('in reverse it bends more and more, but never folds into the car', () => {
   const game = empty({ seed: 3 });
   const c = pair(game);
@@ -151,6 +167,8 @@ test('the hole takes the caravan alone, and the car drives on', () => {
   expect(c.active).toBe(true);
   expect(obj.state).not.toBe(State.Driven);
   expect(left(game, 'caravan')).toHaveLength(0);
+  // The museum counts the pair by what hung on the hook. The car is an ordinary one again, also in its width.
+  expect([obj.pair, c.obj.pair, c.wide]).toEqual(['tourer', null, ARCH.car.w * c.obj.sx]);
   const { s } = c;
   live(game, 2, () => undefined, ['traffic']);
   expect(c.s).toBeGreaterThan(s + 5);
@@ -168,6 +186,8 @@ test('without its car the caravan stands there on its legs, and the traffic gets
   const [stands] = left(game, 'caravan');
   expect(stands!.state).toBe(State.Still);
   expect(stands!.tint & 7).toBe(LEGS);
+  // It still counts as the pair for whoever eats the car first.
+  expect(stands!.pair).toBe('tourer');
   expect(Math.hypot(stands!.x - at[0], stands!.z - at[1])).toBeLessThan(1);
   // Somebody comes from behind.
   const o = driver(game, 'car', c.line, 1, 8);
