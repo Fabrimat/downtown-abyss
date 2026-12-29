@@ -996,7 +996,7 @@ export class People {
         const out = away(line.pts, x, z) - line.half;
         if (out < 0.3 || out > (line.kind === 'lane' ? 1.4 : WALK - 0.2)) continue;
       }
-      if (this.world.cutter.onRoad(x, z) || this.wet(x, z) || this.world.solids.hit(x, z, BODY)) continue;
+      if (this.kept(w, x, z) || this.wet(x, z) || this.world.solids.hit(x, z, BODY)) continue;
       o.x = x;
       o.z = z;
     }
