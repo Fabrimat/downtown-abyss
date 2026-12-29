@@ -1,7 +1,7 @@
 /** Cars turn in at the yards beside the road, stand there for a while and come out again. */
 import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
-import { depth } from '../src/sim/boxes';
+import { Box, cover, depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
 import { away } from '../src/sim/plan/shape';
 import { NOWHERE, type Visit } from '../src/sim/visits';
@@ -14,7 +14,7 @@ import { Slips, slides } from './slides';
 import { nameOf, yardsOf, type Ground } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 5];
-const SECONDS = Number(process.env['SECONDS'] ?? 150);
+const SECONDS = Number(process.env['SECONDS'] ?? 240);
 const TELL = process.env['TELL'] === '1';
 
 interface Log {
@@ -42,20 +42,21 @@ function beside(g: Ground, by = 48): Game {
   const { yard } = g;
   // On the other side of the yard than the road, or along it if there is water.
   const f = Math.sign((yard.x - gate!.aisle[0]!) * -yard.uz + (yard.z - gate!.aisle[1]!) * yard.ux) || 1;
-  const game = new Game({ seed: g.seed, x: yard.x - yard.uz * f * by, z: yard.z + yard.ux * f * by, mass: massFor(0.85), relaxed: true });
+  const game = new Game({ seed: g.seed, x: yard.x - yard.uz * f * by, z: yard.z + yard.ux * f * by, mass: massFor(0.85), mode: 'sated' });
   game.range = 125;
   game.prepare();
   return game;
 }
 
-export function watch(game: Game, seconds: number, each: (t: number) => void = () => undefined): Seen {
+export function watch(game: Game, seconds: number, each: (t: number) => void = () => undefined, enough: (seen: Seen) => boolean = () => false): Seen {
   const logs = new Map<Visit, Log>();
   const wrong = new Set<string>();
   const seen: Seen = { visits: [], wrong, stood: 0, kerb: 0, given: 0 };
   const still = new Map<Car, number>();
+  let queued = 0;
   const slid = slides();
   const slips = new Slips(game, slid);
-  for (let t = 0; t < seconds; t += DT) {
+  for (let t = 0; t < seconds && !enough(seen); t += DT) {
     game.attention = 0;
     game.update(DT, 0, 0);
     if (game.choice) game.choose(game.choice[0]!);
@@ -79,8 +80,10 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         if (taken.has(v.stand.id)) wrong.add('two for one place');
         taken.add(v.stand.id);
       }
-      if (c.v < 0.05) still.set(c, (still.get(c) ?? 0) + DT);
-      else still.delete(c);
+      if (c.v >= 0.05) still.delete(c);
+      // Behind a queue that stands across the way out they wait for as long as it does, see above. That says nothing about the yard.
+      else if (v.phase !== 'go' || !v.shut) still.set(c, (still.get(c) ?? 0) + DT);
+      else if (TELL) queued += DT;
       if (v.phase === 'come') {
         // A queue on the road is no waiting for the way in.
         if (c.foe) still.delete(c);
@@ -109,6 +112,7 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
   }
   // The rear axle rolls and never slides, and nobody moves against the nose without being in reverse.
   const row = slid.causes.get('yard');
+  if (TELL) console.log(`=waited ${queued.toFixed(0)} s behind queues`);
   if (TELL && row) console.log(`=yard: ${JSON.stringify(row)}`);
   if (row && (row.above > 0 || row.standing > 0.01 || row.back > 0)) wrong.add(`slides: ${row.note}`);
   return seen;
@@ -324,6 +328,33 @@ describe('one car', () => {
     expect(v.inside).toBe(true);
   });
 
+  test('a cyclist who waits beside the way out keeps nobody in the yard', () => {
+    const { v, car, game, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go', 150)).toBe(true);
+    // The last one of a queue at a red light: close, but not in the way.
+    cyclist(game, v.gateOut, v.out.side * 2.8, 0);
+    const bike = cover(game.traffic.guests[game.traffic.guests.length - 1]!.obj, new Box());
+    let most = 0;
+    expect(until(() => (step(), (most = Math.max(most, depth(car.box, bike)))), () => car.visit === null, 40)).toBe(true);
+    expect(most).toBe(0);
+  });
+
+  test('whoever comes to a queue at a way out stops in front of it and leaves it clear', () => {
+    const { game, v, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go', 150)).toBe(true);
+    const { line, side, s } = v.out;
+    const at = side > 0 ? s : line.length - s;
+    // Somebody stands right behind it, and another one comes along long before anybody would let the car in.
+    driver(game, 'car', line, side, at + 5).crash = 1e3;
+    expect(until(step, () => v.waits > 0, 30)).toBe(true);
+    const next = driver(game, 'car', line, side, at - 18);
+    expect(until(step, () => next.v < 0.05, 8)).toBe(true);
+    for (let t = 0; t < 60; t += DT) step();
+    expect(next.s + next.len / 2).toBeLessThan(at - 6);
+    expect(next.s + next.len / 2).toBeGreaterThan(at - 9);
+    expect(v.off).toBe(false);
+  });
+
   test('nobody comes out in front of a cyclist, however long they have waited', () => {
     const { v, game, step } = guest('supermarket');
     expect(until(step, () => v.phase === 'go', 150)).toBe(true);
@@ -522,7 +553,8 @@ describe('by itself', () => {
     let back = 0;
     for (const g of some) {
       const game = beside(g);
-      const seen = watch(game, SECONDS);
+      // A visit takes one to three minutes. So this goes on until one of them is over, but not for ever: some yards get no guests.
+      const seen = watch(game, SECONDS, undefined, (s) => s.visits.some((l) => l.left > 0));
       const inside = seen.visits.filter((l) => l.phases.includes('in'));
       const done = inside.filter((l) => l.left > 0);
       came += inside.length;

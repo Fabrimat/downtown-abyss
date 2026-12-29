@@ -605,6 +605,19 @@ function wheel(t: number): Pose {
   return p;
 }
 
+/** Dancing in a wheelchair: arms up, shoulders and head from side to side, and a foot that keeps time. */
+function jive(t: number): Pose {
+  const p = wheel(0.72);
+  const k = wave(t);
+  const b = Math.abs(k);
+  p.chest = [0.1 - 0.06 * b, -0.3 * k, -0.2 * k];
+  p.head = [0.12 * b, 0.2 * k, 0.16 * k];
+  p.footL = [0.1, 0.2 + 0.04 * Math.max(0, -k), 0.44, 0.1, 0.1];
+  p.armL = swing(1, 1.9 + 0.3 * k, 0.8, 1.3 + 0.4 * k);
+  p.armR = swing(-1, 1.9 - 0.3 * k, 0.8, 1.3 - 0.4 * k);
+  return p;
+}
+
 /** Length of a walking stick from the hand to the ground. */
 export const STICK = 0.86;
 
@@ -644,9 +657,9 @@ function talk(t: number, other: boolean): Pose {
 }
 
 /** Down in front, and up to the mouth between two times. */
-function taste(t: number, a: number, b: number, y: number): Pose {
+function taste(t: number, a: number, b: number, y: number, low = 0.29, high = 0.25, tip = 0.5, aside = -0.17): Pose {
   const k = hold(t, a, b, 0.09);
-  return gesture([0.35 + 0.5 * k, 0, 1], { head: [0.05 - 0.12 * k, 0, 0], armR: reach(lerp(-0.17, -0.05, k), lerp(0.2, y, k), lerp(0.29, 0.25, k), -0.9, -0.8, 0), holdR: [-0.5 * k, 0, 0] });
+  return gesture([0.35 + 0.5 * k, 0, 1], { head: [0.05 - 0.12 * k, 0, 0], armR: reach(lerp(aside, -0.05, k), lerp(0.2, y, k), lerp(low, high, k), -0.9, -0.8, 0), holdR: [-tip * k, 0, 0] });
 }
 
 export interface Clip {
@@ -773,6 +786,7 @@ export const CLIPS = {
     p.armR = reach(-0.16, 0.0, 0.3, -0.9, -0.3, -0.5);
     return p;
   }),
+  jive: body(24, 0.95, jive),
 
   // On two wheels, and waiting at a light with one foot on the ground.
   scoot: body(16, 6, (t) => ride(t, PERCH.scoot, 'sits')),
@@ -801,6 +815,9 @@ export const CLIPS = {
   carry2: body(1, 1, () => gesture([0, 0.8, 0.8], { armL: swing(1, 0.03, 0.17, 0.06), armR: swing(-1, 0.03, 0.17, 0.06) })),
   sip: body(32, 7, (t) => taste(t, 0.55, 0.78, 0.6)),
   lick: body(32, 3.2, (t) => taste(t, 0.35, 0.75, 0.54)),
+  /** Food: a bite now and then. In between it waits beside the body, where neither head nor back hides it from the camera. */
+  bite: body(40, 4.5, (t) => taste(t, 0.62, 0.8, 0.59, 0.42, 0.34, 0.2, -0.32)),
+  snack: body(1, 1, () => taste(0, 0.62, 0.8, 0.59, 0.42, 0.34, 0.2, -0.32)),
   brolly: body(1, 1, () => gesture([0, 0, 1], { armR: reach(-0.13, 0.25, 0.23, -0.8, -1, -0.2), holdR: [0.02, 0, 0] })),
   read: body(24, 6, (t) => gesture([0.9, 1, 1], { head: [0.36, 0.14 * wave(t), 0], armR: reach(-0.2, 0.27, 0.32), armL: reach(0.2, 0.27, 0.32), holdR: [0.45, 0, 0] })),
   bouquet: body(16, 4, (t) => gesture([0.3, 0, 1], { head: [0.12, 0, 0], armR: reach(-0.08, 0.24, 0.29, -0.8, -0.9, 0), holdR: [0.35, 0, 0.08 * wave(t)] })),

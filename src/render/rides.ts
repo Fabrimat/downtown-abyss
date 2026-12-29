@@ -8,8 +8,8 @@
  */
 import { Vector2, Vector4 } from 'three';
 import { CABINS, HANG, HUB, RIM } from '../sim/plan/funfair';
-import { SECTOR } from '../sim/plan/stadium';
-import { MOVES } from './underside';
+import { GRASS, SECTOR } from '../sim/plan/stadium';
+import { RIDES } from './underside';
 
 /**
  * Which part a vertex belongs to. It shares its byte with the kind of glow, which needs the lower three bits, and
@@ -77,7 +77,7 @@ uniform float uRoll;
 uniform vec4 uCrowd;
 uniform vec4 uPitch;
 uniform vec4 uBoard;
-int ridePart(){ return int(floor((aFx.y + .5) / 8.)) - ${MOVES}; }
+int ridePart(){ return int(floor((aFx.y + .5) / 8.)) - ${RIDES}; }
 vec2 rideTurn(vec2 v, float a){ return vec2(cos(a) * v.x - sin(a) * v.y, sin(a) * v.x + cos(a) * v.y); }
 vec3 rideNormal(vec3 n){
   int part = ridePart();

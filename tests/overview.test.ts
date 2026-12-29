@@ -49,7 +49,7 @@ test.runIf(process.env.OVERVIEW)('overview', () => {
   mkdirSync('shots', { recursive: true });
   const parts: string[] = [];
   for (const seed of SEEDS) {
-    const plan = new Plan(seed);
+    const plan = new Plan(seed, true);
     const out: string[] = [];
     let worst = 0;
     let total = 0;

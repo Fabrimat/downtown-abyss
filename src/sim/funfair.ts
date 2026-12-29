@@ -207,8 +207,8 @@ export class Funfair {
     if (all) {
       if (gone > this.gone && news && !this.derailed) this.hooks.fair('wobble', ...siteOf(q, posts[0]!.a, posts[0]!.b));
       this.gone = gone;
-      // If some of the cars have left the rails already, that has been told.
-      if (!news && home.some((c) => this.piece('coastercar', c.a, c.b) === null)) this.derailed = true;
+      // If some of the cars have left the rails already, that has been told. With all posts there they went in the station.
+      if (!news && gone > 0 && home.some((c) => this.piece('coastercar', c.a, c.b) === null)) this.derailed = true;
     }
     this.rails = this.piece('coaster', ...COASTER) !== null;
     this.seen = all;
