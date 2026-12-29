@@ -111,6 +111,8 @@ export const ICON = {
   tap: svg('<path d="M10 21l-4.500-6c-1-1.500 1-2.800 2-1.500L9 15V7.500a1.500 1.500 0 0 1 3 0V13l5 1c1.500.300 2 1.200 1.700 2.700L18 21zM6.500 8a4 4 0 0 1 8 0"/>'),
   mouse: svg('<path d="M12 3a6 6 0 0 1 6 6v6a6 6 0 0 1-12 0V9a6 6 0 0 1 6-6zM12 3v7M6 10h12"/>'),
   look: svg('<path d="M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z"/><circle cx="12" cy="12" r="3"/>'),
+  /** The same eye, closed: a lid with its lashes. */
+  unseen: svg('<path d="M2.500 10c3 4 6 5.500 9.500 5.500s6.500-1.500 9.500-5.500M12 15.500V19M6.800 14.200L5 17.200M17.200 14.200l1.800 3"/>'),
   /** A letter from the Department, and what is called out in the street. */
   letter: svg('<path d="M3 6h18v12H3zM3.500 6.500L12 13l8.500-6.500"/>'),
   news: svg('<path d="M4 10v4h3l8 5V5l-8 5zM18.500 9a4 4 0 0 1 0 6"/>'),

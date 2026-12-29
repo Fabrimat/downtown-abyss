@@ -49,6 +49,8 @@ export interface Actions extends Curator {
   resume(): void;
   quit(): void;
   gulp(): void;
+  /** Somebody has the hole in sight, after a while without. */
+  seen(): void;
   map(): void;
   /** Opens the case file and stops the run. */
   department(): void;
@@ -123,8 +125,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
-  /** Operation Cork ended it. */
-  corked: boolean;
+  /** Operation Cork ended it, or the crew with the spades. */
+  end: 'corked' | 'filled' | null;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -280,6 +282,7 @@ export class Ui {
     onPress(pause, () => this.actions.pause());
 
     this.gulpButton = el('button', 'round gulp', icon(ICON.gulp), this.say(el('span', 'gulp-label'), 'hud.gulp'), this.spare);
+    this.labels.push(() => this.gulpButton.style.setProperty('--letters', String(t('hud.gulp').length)));
     this.spare.hidden = this.today.hidden = true;
     this.gulpButton.type = 'button';
     this.gulpButton.tabIndex = -1;
@@ -336,6 +339,7 @@ export class Ui {
       el('div', 'tape'),
       this.heave,
       this.arrow,
+      this.folder.eye.ring,
       this.craving.el,
       this.signs.el,
       this.flag,
@@ -508,6 +512,7 @@ export class Ui {
       this.chain.set(chain.timer / chain.span);
     }
     CATEGORIES.forEach((c, i) => this.plates[i]!.classList.toggle('full', chain.has(c)));
+    if (this.folder.eye.update(g, now / 1000, project)) this.actions.seen();
     this.folder.update(g);
     const ready = g.gulpWait <= 0;
     this.gulpButton.classList.toggle('ready', ready);

@@ -61,6 +61,15 @@ export const it: Words = {
     of: 'su {all}',
   },
 
+  eye: {
+    nobody: 'Non ti vede nessuno',
+    patrol: 'Una pattuglia ti vede',
+    mixer: 'Una betoniera ti ha a tiro',
+    crawler: 'Il cingolato del catasto ti prende di mira',
+    tender: 'La pilotina del porto ti prende di mira',
+    helicopter: 'Un elicottero ti prende di mira',
+  },
+
   hud: {
     pause: 'Pausa',
     map: 'Mappa della città',
@@ -378,6 +387,8 @@ export const it: Words = {
     map_note: 'Mostra quali zone sono della tua taglia',
     stamp: "L'Ufficio si è accorto di te",
     stamp_note: 'Più timbri, più guai. Apri il fascicolo',
+    seen: 'Occhio aperto: qualcuno ti vede',
+    seen_note: 'Lontano dai loro occhi il caso si calma',
     mixer: 'Evita il cemento fresco',
     mixer_note: 'Risucchia prima che cada e lo rimandi su',
     lid: 'Togliti da sotto il coperchio',
@@ -418,7 +429,7 @@ export const it: Words = {
   pause: {
     title: 'In pausa',
     resume: 'Continua a mangiare',
-    endless: "Questa partita può chiuderla solo l'Operazione Tappo. O tu.",
+    endless: "Questa partita può chiuderla l'Operazione Tappo. O tu, o un pisolino molto lungo.",
     update: "C'è una nuova versione. Dopo l'aggiornamento puoi riprendere questa partita. Se la città è cambiata, resta solo il punteggio.",
     update_do: 'Aggiorna ora',
     end: 'Chiudi la partita',
@@ -450,6 +461,7 @@ export const it: Words = {
   casefile: {
     none: 'Non ti cerca ancora nessuno.',
     open: "Ogni boccone è una prova. Quelli grossi pesano di più. Se non dai nell'occhio dimenticano prima, e la notte aiuta.",
+    eye: 'Occhio aperto: qualcuno ti vede o ti prende di mira. I segni sul tuo bordo dicono da dove.',
     truce: { one: 'La pratica resta chiusa ancora per un secondo.', other: 'La pratica resta chiusa ancora per {n} secondi.' },
     calm: 'Tutto tranquillo',
     noticed: 'Prime segnalazioni',
@@ -544,6 +556,7 @@ export const it: Words = {
     title: 'Buca asfaltata',
     title_left: 'Chiusura per ferie',
     title_corked: 'Buca tappata',
+    title_filled: 'Buca livellata',
     first: 'La tua migliore partita finora in questa modalità',
     rank: 'Numero {n} nella tua classifica di questa modalità',
     best: 'Il tuo record in questa modalità è {n}',
@@ -570,6 +583,7 @@ export const it: Words = {
     end_big: 'I residenti trovano il panorama "più profondo di prima".',
     end_left:"La buca se n'è andata da sola. L'Ufficio se ne prende il merito.",
     end_corked: "L'Operazione Tappo è conclusa. Lo spumante era a bilancio.",
+    end_filled: 'La buca è stata riempita a mano, una palata alla volta. Nessuna obiezione, nemmeno da parte tua.',
     end_plain: 'Il traffico è tornato regolare. Nessuno ammette di aver firmato.',
   },
 

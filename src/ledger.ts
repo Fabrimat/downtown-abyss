@@ -221,12 +221,12 @@ export class Ledger {
     const g = this.game;
     const { hole, rules, counts, world } = g;
     const { feats } = this.save;
-    this.best('radius', hole.r);
+    this.best('radius', g.widest);
     this.best('level', g.level);
     this.best('day', g.day);
     this.best('score', g.score);
-    if (hole.r >= 5 && this.gulps === 0) this.best('nogulp', 1);
-    if (hole.r >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
+    if (g.widest >= 5 && this.gulps === 0) this.best('nogulp', 1);
+    if (g.widest >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
     if (Math.hypot(hole.x - g.startX, hole.z - g.startZ) >= JOURNEY) this.best('far', 1);
     if (rules.hunger) {
       if (hole.r >= 8) this.best('hungry', 1);

@@ -100,7 +100,7 @@ export function reportSlip(i: OverInfo, stamps: HTMLElement | null, again: Run, 
   ];
   return slip(
     'report',
-    t(i.corked ? 'over.title_corked' : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'),
+    t(i.end ? `over.title_${i.end}` : modeOf(i.mode).hunger ? 'over.title' : 'over.title_left'),
     el('div', 'result', total.el, el('p', i.rank === 1 ? 'rank stamped' : 'rank', rank), el('p', 'epitaph', t(i.epitaph))),
     el('dl', 'facts', ...facts),
     stamps,

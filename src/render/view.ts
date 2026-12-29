@@ -45,6 +45,7 @@ import { siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
+import { Diggers } from './diggers';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
@@ -175,6 +176,9 @@ export class View {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(40, 1, 1, 600);
   readonly stage = new CityStage();
+  private readonly diggers = new Diggers(this.stage.folk, this.stage.land, (x, z, dx, dz) => {
+    for (let k = 0; k < (this.reducedMotion ? 1 : 3); k++) this.puff(x, 0.45, z, 0.12 + 0.05 * k, k === 1 ? 0xb08a5c : 0x8a6843, dx * (1.6 + 0.5 * k), 1.9 - 0.3 * k, dz * (1.6 + 0.5 * k), 0.7, 9);
+  });
   /** Settings the player can change. */
   shakeOn = true;
   reducedMotion = false;
@@ -581,6 +585,7 @@ export class View {
     this.fitted = 0;
     this.trauma = this.punch = this.alarm = 0;
     this.armState.clear();
+    this.diggers.clear();
     for (const p of this.puffs) p.life = 0;
     for (const b of this.blobs) b.t = b.time;
     this.darts.length = 0;
@@ -994,6 +999,7 @@ export class View {
     this.moment.seed = game.seed;
     this.moment.time = game.time;
     this.moment.phase = game.dayPhase;
+    this.diggers.update(game, lived);
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();
