@@ -98,7 +98,6 @@ function watch(game: Game, line: Line, dir: number, node: Node, seconds: number)
   let wasGreen = true;
   let rode: object[] = [];
   let drove = false;
-  let caught = new Set<object>();
   game.range = 90;
   for (let t = 0; t < seconds; t += DT) {
     const green = signalPhase(game.world.seed, node.id, game.time) === arm.group;
@@ -126,8 +125,6 @@ function watch(game: Game, line: Line, dir: number, node: Node, seconds: number)
     if (!green && wasGreen) {
       // The next cars come a little later than the first cyclists, or there is no way past them to the box.
       car = Math.max(car, t + 6);
-      // Whoever is in the middle of the box behind slow cyclists when the light changes may wait at the line.
-      caught = new Set(cars.filter((c) => c.s + c.len / 2 > end - BOX + 0.7));
     }
     // A tram may hold up those who turn, and not those who go straight on.
     if (game.trams.ways(node).length > 0) drove = false;
@@ -150,7 +147,7 @@ function watch(game: Game, line: Line, dir: number, node: Node, seconds: number)
       const time = !green && c.v < 0.05 ? (still.get(c) ?? 0) + DT : 0;
       still.set(c, time);
       if (time >= 1 && front > end - 2.5) seen.carsAtLine++;
-      if (time < 1 || caught.has(c)) continue;
+      if (time < 1) continue;
       if (front > end - BOX - 0.3) seen.inBox.push(`${t.toFixed(0)} s ${c.obj.arch.key} ${(end - front).toFixed(1)} m`);
       else if (front > end - BOX - 3) seen.behind++;
     }

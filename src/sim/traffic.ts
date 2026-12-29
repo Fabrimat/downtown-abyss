@@ -1307,7 +1307,7 @@ export class Traffic {
     // Somebody who came to a halt in it behind something waits at the line itself, and the others need not count on them.
     const last = enter - 1 - this.back(c.line, c.dir);
     const box = boxAt(c.line, c.dir < 0);
-    let stopAt = c.rushing || c.stuck > 2 ? last : Math.min(last, enter - 1 - box);
+    const stopAt = c.rushing || c.stuck > 2 ? last : Math.min(last, enter - 1 - box);
     // Nothing to look out for where a road simply goes on.
     const open = j.through && !j.rail;
     let gap = Infinity;
@@ -1320,12 +1320,9 @@ export class Traffic {
     // It has moved sideways since it chose its way.
     if (c.turn < 0 && Math.abs(c.pull - c.traced) > 0.02) this.trace(c);
 
-    // The light has changed while somebody was rolling through the box: the line itself still counts.
-    const caught = c.turn < 0 && front > stopAt + 0.6 && box > 0 && !rush && (c.v < 0.5 || front + (c.v * c.v) / (2 * SOFT) <= last + 0.3) && this.red(c, j, env);
-    if (caught) stopAt = last;
     // Whoever cannot stop any more drives on, unless they stopped there for somebody on foot: the light may have changed.
-    // Nobody stays in the box, where the next cyclists want to stand.
-    const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && ((j.signal && (box === 0 || caught)) || front <= stopAt + 0.6));
+    // Nobody stays in the box, where the next cyclists want to stand: whoever is in it when the light changes leaves it as well.
+    const bound = !c.pass || front + (c.v * c.v) / (2 * SOFT) <= stopAt + 0.3 || (c.v < 0.5 && ((j.signal && box === 0) || front <= stopAt + 0.6));
     if (c.turn < 0 && !open && bound && front > stopAt - 34) {
       c.gives = false;
       c.due = Math.max(0, c.due - dt);
@@ -2378,13 +2375,6 @@ export class Traffic {
     return last;
   }
 
-  /** Does the light in front of somebody work, and is it not green? */
-  private red(c: Car, j: Junction, env: TrafficEnv): boolean {
-    if (!j.signal) return false;
-    const k = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
-    return this.world.lit(j.node, k) && signalPhase(this.world.seed, j.node.id, env.time) !== j.arms[k]!.group;
-  }
-
   private mayEnter(c: Car, j: Junction, env: TrafficEnv): boolean {
     const { node } = j;
     if (j.rail && env.railClosed(node)) return false;
@@ -2410,7 +2400,7 @@ export class Traffic {
         c.blind = false;
         // Whoever starts from further back needs longer to the line, and the others have green by then.
         const back = this.back(c.line, c.dir);
-        // The box for cyclists is part of that way, unless the light has caught somebody in it who stands at the line now.
+        // The box for cyclists is part of that way, unless somebody was stuck in it behind something and stands at the line now.
         const through = clamp(c.line.length - this.clear(c.line, c.dir, true) - 1 - back - c.s - c.len / 2, 0, boxAt(c.line, c.dir < 0));
         const early = back / PACE + (Math.sqrt(c.v * c.v + 2 * PULLING * through) - c.v) / PULLING;
         if (!rush && (signalPhase(this.world.seed, node.id, env.time) !== group || (early > 0 && signalPhase(this.world.seed, node.id, env.time + early) !== group))) {
