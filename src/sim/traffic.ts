@@ -2627,7 +2627,7 @@ export class Traffic {
         if (s.ahead !== node || s.turn >= 0 || (c.waited > POLITE && !(baulked(s) && s.queued < AGES)) || (s.line === c.line && s.dir === c.dir)) continue;
         // One that cannot get in waits for the road behind the junction to clear. Nobody else fills it up meanwhile.
         // But when there is room, only those keep it waiting who come across, one after the other. Whoever stands in its way there drives on.
-        const full = baulked(s) && (!s.next || (c.waited > CARE && this.crosses(s, c.box, -GRAZE)) || (s.queued < ENOUGH && this.full(s, s.next, this.clear(s.next, s.nextDir, false))));
+        const full = baulked(s) && (!s.next || (c.waited > CARE && this.crosses(s, c.box, NARROW)) || (s.queued < ENOUGH && this.full(s, s.next, this.clear(s.next, s.nextDir, false))));
         if (full ? s.next === c.next && s.nextDir === c.nextDir : s.line.length - s.s < NEARBY) return false;
       }
     }
@@ -2712,7 +2712,7 @@ export class Traffic {
       const left = o.line.length - this.clear(o.line, o.dir, true) - 1 - Math.max(this.back(o.line, o.dir), o.rushing ? 0 : boxAt(o.line, o.dir < 0)) - o.s - o.len / 2;
       if (left > (o.rushing ? NEARBY : 14)) continue;
       this.standing(o, Math.max(0, left), this.other);
-      if (this.crosses(c, this.other, o.v > 0.1 ? NARROW : -GRAZE)) return false;
+      if (this.crosses(c, this.other, o.v > 0.1 ? NARROW : tightly(c))) return false;
     }
     return true;
   }
@@ -2745,7 +2745,7 @@ export class Traffic {
       if (!this.fits(c, next, out)) return false;
       this.trace(c);
       // Not so that it would cut off somebody at a line there, who may be waiting for the siren to go.
-      return !this.cars.some((o) => o !== c && o.active && o.turn < 0 && !o.over && o.v <= 0.1 && o.ahead === c.ahead && o.line !== c.line && this.crosses(c, o.box, -GRAZE));
+      return !this.cars.some((o) => o !== c && o.active && o.turn < 0 && !o.over && o.v <= 0.1 && o.ahead === c.ahead && o.line !== c.line && this.crosses(c, o.box, tightly(c)));
     };
     return (c.pull >= 0 && free && tries(lane)) || WEAVE.some((by) => tries(middle + by)) || (c.pull < 0 && free && tries(lane));
   }
@@ -2848,6 +2848,14 @@ export class Traffic {
  */
 function baulked(s: Car): boolean {
   return s.turn < 0 && s.v < 0.3 && s.queued > CARE;
+}
+
+/**
+ * Metres between the way of somebody through a junction and those who stand at the lines there. A siren that just fits
+ * in between gets stuck in the turn. So at first it waits for them to drive on, and squeezes past when they cannot.
+ */
+function tightly(c: Car): number {
+  return c.rushing && c.queued < PATIENCE ? NARROW : -GRAZE;
 }
 
 /** Is the hole where this road begins, for somebody so wide and long who rides `off` metres from its middle? They would have to stand in the junction. */
