@@ -555,7 +555,8 @@ describe('by itself', () => {
   });
 
   test('cars turn in, stand in their place and come out again', { timeout: 600_000 }, () => {
-    let came = 0;
+    // Yards that had guests, and guests that came out again. Each yard is only watched until the first one does.
+    let lively = 0;
     let back = 0;
     for (const g of some) {
       const game = beside(g);
@@ -563,7 +564,7 @@ describe('by itself', () => {
       const seen = watch(game, SECONDS, undefined, (s) => s.visits.some((l) => l.left > 0));
       const inside = seen.visits.filter((l) => l.phases.includes('in'));
       const done = inside.filter((l) => l.left > 0);
-      came += inside.length;
+      if (inside.length > 0) lively++;
       back += done.length;
       if (TELL) console.log(`=${nameOf(g)}: planned ${seen.visits.length}, in ${inside.length}, back ${done.length}, given up ${seen.given}, whole ${done.map((l) => (l.left - l.from).toFixed(0)).join(' ')}, parked ${inside.map((l) => l.parked.toFixed(0)).join(' ')}, stood ${seen.stood.toFixed(1)}, at the kerb ${seen.kerb.toFixed(1)} ${[...seen.wrong].join('; ')}`);
       expect([...seen.wrong], nameOf(g)).toEqual([]);
@@ -572,7 +573,7 @@ describe('by itself', () => {
       expect(seen.stood, nameOf(g)).toBeLessThan(75);
       for (const l of inside) expect(l.parked, nameOf(g)).toBeLessThan(170);
     }
-    expect(came).toBeGreaterThan(9);
+    expect(lively).toBeGreaterThan(some.length * 0.6);
     expect(back).toBeGreaterThan(4);
   });
 });
