@@ -210,9 +210,9 @@ function overlap(a: Car, b: Car): number {
 
 // In about one city of thirty the hole closes the road to the fire, and the engine does not get past the queue in front of it.
 test('the engine never waits for somebody who waits for it, and gets its fire out', { timeout: 120_000 }, () => {
-  const ends = [4, 5, 6, 10, 14, 18, 21, 23].map(burn);
+  const ends = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 18, 21, 23].map(burn);
   const told = JSON.stringify(ends);
-  expect(ends.filter((e) => e.end === 'engine').length, told).toBeGreaterThan(6);
+  expect(ends.filter((e) => e.end === 'engine').length, told).toBeGreaterThan(14);
   for (const e of ends) if (e.end === 'engine') expect(e.longest, told).toBeLessThan(10);
 });
 

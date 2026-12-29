@@ -1492,6 +1492,8 @@ export class Traffic {
       if (rush && (c.dodge > 0 || passes(c, o, c.pull) || passes(c, o, c.side))) {
         // It would like to be further away from them, and is not yet.
         if (c.turn < 0 && c.side < c.pull - 0.1 && Math.abs(os - cs) < (os > cs ? o.tail + c.len / 2 : o.len / 2 + c.tail) + 1 && !passes(c, o, c.pull + HAND)) brushes = true;
+        // As long as it touches them it creeps, also where the way in front of it looks free.
+        if (depth(c.box, o.box) > 0) brushes = true;
         continue;
       }
       // Somebody in front has to back up, and cannot because of this one.
@@ -2747,7 +2749,9 @@ export class Traffic {
       // Not so that it would cut off somebody at a line there, who may be waiting for the siren to go.
       return !this.cars.some((o) => o !== c && o.active && o.turn < 0 && !o.over && o.v <= 0.1 && o.ahead === c.ahead && o.line !== c.line && this.crosses(c, o.box, tightly(c)));
     };
-    return (c.pull >= 0 && free && tries(lane)) || WEAVE.some((by) => tries(middle + by)) || (c.pull < 0 && free && tries(lane));
+    // One that is in the middle of the road stays there, but not where it would come out nose to nose with those on their way here.
+    const own = free && (c.pull >= 0 || this.cars.some((o) => o !== c && o.active && o.line === next && o.dir !== c.nextDir && o.turn < 0 && !o.tucked && o.line.length - o.s < out + MOUTH));
+    return (own && tries(lane)) || WEAVE.some((by) => tries(middle + by)) || (free && !own && tries(lane));
   }
 
   /** Does nobody stand where a siren comes out of a junction? */
