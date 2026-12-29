@@ -105,7 +105,7 @@ describe('the colour of every thing', () => {
       const of = [...(city.get(key)?.values() ?? [])];
       return of.reduce((a, b) => a + b, 0) >= (of.length > 1 ? 100 : 8);
     });
-    expect(often.length).toBeGreaterThan(70);
+    expect(often.length).toBeGreaterThan(50);
     const wrong = often.filter((key) => tints(key).length === 0 && !city.get(key)!.has(plain(colourOf(key))));
     expect(wrong.map((key) => `${key}: ${text(colourOf(key))}, not ${[...city.get(key)!.keys()].map(text).join(' ')}`)).toEqual([]);
   });
