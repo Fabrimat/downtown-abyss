@@ -363,7 +363,8 @@ test('sizes and counts are drawn at the same place for everything, and said as p
   expect(errors).toEqual([]);
 });
 
-for (const [width, height, text] of [[568, 320, 1], [568, 320, 2], [640, 360, 1], [640, 360, 2]] as const) {
+const LOW = [[568, 320], [640, 360], [844, 390]].flatMap(([width, height]) => [1, 1.25, 2].map((text) => ({ width: width!, height: height!, text })));
+for (const { width, height, text } of LOW) {
   test(`on a low screen sideways nothing covers anything, ${width} x ${height}, letters ${text} times as large`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     const day = '2026-12-28';
@@ -380,10 +381,22 @@ for (const [width, height, text] of [[568, 320, 1], [568, 320, 2], [640, 360, 1]
       const room = (await about.locator('.where').boundingBox())!;
       const below = (await about.locator('.leaves').boundingBox())!;
       expect(picture.y).toBeGreaterThanOrEqual(room.y + room.height);
+      expect(picture.y + picture.height).toBeLessThanOrEqual(below.y);
+      // The name and at least one line of the joke.
+      const words = (await about.locator('.telling').boundingBox())!;
+      const joke = (await about.locator('.telling > :nth-child(2)').boundingBox())!;
+      expect(Math.min(words.y + words.height, below.y)).toBeGreaterThanOrEqual(joke.y + 20);
+      // What is not drawn is written.
+      await expect(about.locator('.eaten-stamp')).toBeVisible({ visible: text === 1 });
+      await expect(about.locator('.measured')).toBeVisible({ visible: text === 1 });
+      const written = (await about.locator('.telling .large-as').boundingBox())!;
+      if (text === 1) expect(written.height).toBeLessThan(2);
+      else expect(written.height).toBeGreaterThan(10);
       for (const part of await about.locator('.metres:not(.none):visible, .sizes .btn').all()) {
         const box = (await part.boundingBox())!;
         expect(box.y).toBeGreaterThanOrEqual(picture.y + picture.height - 8);
         expect(box.y + box.height).toBeLessThanOrEqual(below.y);
+        expect(box.x + box.width).toBeLessThanOrEqual(words.x);
       }
       // The height can be read beside the button for somebody else.
       if (key === 'person' && text === 1) {
