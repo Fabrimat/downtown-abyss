@@ -5,6 +5,7 @@
 import { ARCH, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act } from '../folk';
+import { ranks } from './crowds';
 import type { Item, Lot } from './fill';
 import { SURFACE } from './ground';
 import { BACK, BOARD, BROAD, DEEP, EAVES, FIELD, FIELDS, FOUNTAIN, HALF, HALL, LANES, POST, POSTS, REACH, SHELL, SHOP, SHOPS, WAY, YARD, type Mall } from './mall';
@@ -54,32 +55,35 @@ export function layMall(l: Lot, q: Mall): void {
   p.pad(-45, 45, 0.7, far + AISLE, SURFACE.asphalt, ASPHALT);
   p.pad(...YARD, far + AISLE, DEEP - 1.4, SURFACE.concrete, CONCRETE);
   p.drive(0, WAY, [0, 0, 0, near, -REACH, near, REACH, near, 0, near, 0, far, -REACH, far, DOCK, far, DOCK, 62], 'both', { surface: SURFACE.asphalt, colour: ASPHALT });
+  // Beside the road there is a strip of green with trees. Whoever comes out onto the road has to see it, so the first one stands back.
+  for (const s of [-1, 1]) {
+    const [a0, a1] = [s * FIRST, s * (FIRST + SPACES * SPACE)];
+    p.pad(Math.min(a0, a1), Math.max(a0, a1), near - AISLE - BAY + 0.6, near - AISLE - 0.2, SURFACE.grass, TURF, 2);
+    for (let k = 2; k < SPACES; k += 3) p.put('tree', s * (FIRST + (k + 0.5) * SPACE), near - AISLE - BAY / 2, 0, 1, rng.pick(GREENS), 0.7, 0.02);
+  }
   const rows = [
-    [near - AISLE - BAY / 2, -1],
     [near + AISLE + BAY / 2, 1],
     [far - AISLE - BAY / 2, -1],
   ] as const;
-  // No more than a yard can have: 64.
   for (const [b, look] of rows) {
     for (const s of [-1, 1]) {
       for (let k = 0; k <= SPACES; k++) {
         const a = s * (FIRST + k * SPACE);
         p.pad(a - 0.06, a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
       }
+      const rank = ranks(rng, SPACES);
       for (let k = 0; k < SPACES; k++) {
         const a = s * (FIRST + (k + 0.5) * SPACE);
-        // Whoever comes out onto the road has to see it.
-        const open = k === 0 && b < near;
-        if (open || ISLANDS.has(k)) {
+        if (ISLANDS.has(k)) {
           p.pad(a - SPACE / 2 + 0.2, a + SPACE / 2 - 0.2, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.grass, TURF, 2);
-          if (!open) p.put('tree', a, b, 0, 1, rng.pick(GREENS), 0.7, 0.02);
+          p.put('tree', a, b, 0, 1, rng.pick(GREENS), 0.7, 0.02);
           continue;
         }
         const [drawn, colour] = parked(rng, 'visit');
         // Anything larger would stand in the way of whoever turns into the next space.
         const [key, tint] = ARCH[drawn].w > 1.9 || ARCH[drawn].d > 4.6 ? (['sedan', paint(rng, 'sedan')] as const) : ([drawn, colour] as const);
-        const there = rng.chance(0.42) && p.put(key, a, b, 0, rng.chance(0.7) ? look : -look, tint, 1, 0.02);
-        p.stand('space', a, b, 0, look, BAY, 2, !!there);
+        const there = p.car('shop', rank[k]!, key, a, b, rng.chance(0.7) ? look : -look, tint);
+        p.stand('space', a, b, 0, look, BAY, 2, there);
       }
     }
   }
