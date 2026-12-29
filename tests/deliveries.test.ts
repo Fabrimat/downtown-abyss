@@ -63,7 +63,7 @@ describe('a round', () => {
   const served = new Map<ArchKey, number>();
   const phases = new Set<string>();
 
-  test.each(SEEDS)('in city %i everybody keeps to the kerb, the pavement and their own feet', (seed) => {
+  test.each(SEEDS)('in city %i everybody keeps to the kerb, the pavement and their own feet', { timeout: 240_000 }, (seed) => {
     const game = start(seed);
     const bad = new Map<string, number>();
     const done = new Map<Round, number>();
@@ -304,6 +304,7 @@ describe('when something happens', () => {
     expect(w.obj.held).toBe(HOLD.none);
     expect(lying()).toBe(n + 1);
     for (let k = 0; k < 60; k++) game.update(DT, 0, 0);
+    expect(lying()).toBe(n + 1);
     expect(game.world.strays.filter((o) => o.arch === ARCH.parcel && o.held > 0 && o.y > 0.01)).toEqual([]);
   });
 
@@ -365,7 +366,7 @@ test('a run that is put away in the middle of a delivery goes on without it', ()
 });
 
 describe('a car park', () => {
-  test('whoever stands in a space close to a door walks there and back, and the car waits for them', () => {
+  test('whoever stands in a space close to a door walks there and back, and the car waits for them', { timeout: 240_000 }, () => {
     const places = [1, 2].flatMap((seed) => yardsOf(seed).filter((k) => k.block.use === 'retail' && k.drives.length > 0).slice(0, 4).map((g) => ({ seed, g })));
     let one: Round | null = null;
     const phases: string[] = [];

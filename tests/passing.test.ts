@@ -99,6 +99,35 @@ test.each([
   if (other) expect(other.active).toBe(true);
 });
 
+test('with a van at the kerb a siren stays on its side until another one has come past', () => {
+  const { game, line } = onStreet(3, 110);
+  const { traffic, world } = game;
+  const at = line.length / 2;
+  const [x, z, dx, dz] = ride(line, 1, at, line.half - 0.03 - VAN.w / 2);
+  const van = world.spawn(VAN, x, z, Math.atan2(dx, dz), 1, 1, 1, 0xffffff, State.Driven);
+  world.abandon(van);
+  van.idle = van.awaited = true;
+  traffic.parked.push({ line, dir: 1, s: at, len: VAN.d, edge: line.half - 0.03 - VAN.w });
+  const siren = wheel(game, 'police', line, 1, at - 20);
+  const other = wheel(game, 'ambulance', line, -1, line.length - at - 16);
+  siren.duty = { x: siren.obj.x + siren.box.fx * 400, z: siren.obj.z + siren.box.fz * 400, near: 5, there: false };
+  other.duty = { x: other.obj.x + other.box.fx * 400, z: other.obj.z + other.box.fz * 400, near: 5, there: false };
+  let least = Infinity;
+  let met = 0;
+  live(game, 22, () => {
+    const both = siren.line === line && other.line === line && siren.turn < 0 && other.turn < 0;
+    if (both && line.length - other.s - siren.s > 2 && siren.s < at - 2) {
+      least = Math.min(least, siren.side);
+      met++;
+    }
+    return siren.line !== line || siren.s > at + 10;
+  }, ['traffic']);
+  expect(met).toBeGreaterThan(20);
+  expect(least, 'it goes to the middle in front of the other one').toBeGreaterThan(-0.5);
+  expect(siren.line !== line || siren.s > at + 10, 'it gets past the van after that').toBe(true);
+  expect(traffic.crashes).toBe(0);
+});
+
 test('a van whose driver has run away does not block the road, even with its lamps off', () => {
   const { game, line } = onStreet(3, 110);
   const { people, deliveries, world } = game;

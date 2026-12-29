@@ -1884,6 +1884,8 @@ export class Traffic {
       return;
     }
     let busy = false;
+    // It stays on its own side, whoever is in front of it there.
+    let yields = false;
     // Metres to the left of the middle of the road that it needs to get past those who could not move over, and
     // that those who come the other way leave.
     let more = 0;
@@ -1895,14 +1897,14 @@ export class Traffic {
       if (o === c || !o.active) continue;
       if (o === c.foe && c.stuck > 1 && c.turn < 0 && o.turn >= 0 && o.next === c.line && o.nextDir !== c.dir) {
         // Face to face with somebody who is turning into this road and cannot get out of the junction.
-        busy = false;
+        yields = true;
         break;
       }
       if (o.duty) {
         // Two of them do not meet in the middle: each keeps to its own side until they have passed.
         const d = c.line.length - o.s - c.s;
         if (c.turn >= 0 || o.turn >= 0 || o.line !== c.line || o.dir === c.dir || d < -(o.len + c.len) / 2 || d > HEARD) continue;
-        busy = false;
+        yields = true;
         break;
       }
       if (o.line === c.line && o.dir === c.dir && o.turn < 0 && c.turn < 0) {
@@ -1927,6 +1929,7 @@ export class Traffic {
       more = Math.max(more, c.wide / 2 + BY - p.edge);
       slow = Math.min(slow, p.s - c.s);
     }
+    if (yields) busy = false;
     // Where they leave too little room between them, it goes round one after the other.
     if (more > free && slow < facing) free = OVER;
     // Never beyond the kerb, however far somebody is on the wrong side.
