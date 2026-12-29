@@ -8,6 +8,7 @@ import { Game, NO_HOOKS } from '../src/sim/game';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { room } from '../src/sim/plan/drives';
 import { CARS, COASTER, DEEP, FRAME, FUSE, HALF, RIM, ROUND, START, STOP, WAY, WHEEL, carAt, hill, localOf, posts, siteOf, track, type Fair } from '../src/sim/plan/funfair';
+import { TRACK_WIDE } from '../src/sim/plan/farm';
 import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
@@ -81,7 +82,7 @@ describe('the plan of the amusement park', () => {
       const { q, cutter } = f;
       expect(ROADS[q.line.kind], name(f)).toBe(true);
       expect(room(q.line, q.side, q.s, WAY), name(f)).toBe(true);
-      expect(cutter.drives(q.line).filter((d) => d.block === q.id).length, name(f)).toBe(1);
+      expect(cutter.drives(q.line).filter((d) => d.block === q.id && d.wide !== TRACK_WIDE).length, name(f)).toBe(1);
       for (const h of cutter.halts(q.line)) if (h.side === q.side) expect(Math.abs(h.s - q.s), name(f)).toBeGreaterThan(8);
       for (const it of things(f)) {
         if (it.arch.cat === 'people') continue;
