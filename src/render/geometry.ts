@@ -16,6 +16,7 @@ import { FUNFAIR } from './models/funfair';
 import { LAUNCH } from './models/launch';
 import { LORRIES } from './models/lorries';
 import { MALL } from './models/mall';
+import { MESSINA } from './models/messina';
 import { BOXED, MOVES } from './models/parts';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
@@ -481,6 +482,7 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 }
 
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
+  ...MESSINA,
   ...PORT,
   ...SHORE,
   ...SHIPS,

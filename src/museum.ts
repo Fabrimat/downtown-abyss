@@ -482,6 +482,20 @@ const PLACES = {
   podium: ['shops', 'mall', 'rare'],
   palmpot: ['shops', 'mall', 'rare'],
   clothesrack: ['shops', 'mall', 'rare'],
+  // Real cities. A visit there does not count, so nobody misses them here.
+  duomofront: null,
+  duomonave: null,
+  duomoaisle: null,
+  duomotransept: null,
+  duomoapse: null,
+  duomotower: null,
+  orion: null,
+  catalani: null,
+  palazzo: null,
+  palazzata: null,
+  zanca: null,
+  zancafront: null,
+  harbourtower: null,
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */

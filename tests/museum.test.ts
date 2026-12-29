@@ -34,7 +34,9 @@ describe('every kind of thing', () => {
   test('has a place, unless no city has it any more', () => {
     const shown = new Set<string>(PIECES.map((p) => p.key));
     // Something that nobody can meet must not be missing, and something new must not be forgotten.
-    expect(ARCHETYPES.filter((a) => shown.has(SAME[a.key] ?? a.key) !== made(a.key)).map((a) => a.key)).toEqual([]);
+    // These only stand in real cities, where nothing counts.
+    const abroad = new Set<string>(['palazzo', 'palazzata', 'zanca']);
+    expect(ARCHETYPES.filter((a) => shown.has(SAME[a.key] ?? a.key) !== (made(a.key) && !abroad.has(a.key))).map((a) => a.key)).toEqual([]);
     expect(new Set(PIECES.map((p) => p.key)).size).toBe(PIECES.length);
   });
 
