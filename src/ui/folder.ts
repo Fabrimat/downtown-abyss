@@ -4,6 +4,7 @@ import { CATEGORIES } from '../sim/archetypes';
 import type { Game } from '../sim/game';
 import { caseStatus, type CaseStatus } from './casefile';
 import { el, icon } from './dom';
+import { Eye } from './eye';
 import { CATEGORY_ICON, ICON, MAP_PATH, svg } from './icons';
 import { lettering } from './lettering';
 import { stampRow } from './parts';
@@ -29,8 +30,10 @@ export class Folder {
   private readonly state = el('span', 'case-state');
   private readonly office = el('span', 'case-office');
   private readonly row = stampRow(STEPS.map((n) => SIGNS[n]));
-  readonly el = el('button', 'file', this.state, ' ', el('span', 'case-body', this.office, this.row.el));
+  readonly eye = new Eye();
+  readonly el = el('button', 'file', el('span', 'case-head', this.state, ' ', this.eye.el), el('span', 'case-body', this.office, this.row.el));
   private shown = '';
+  private said = '';
   private near = -1;
   private game: Game | null = null;
 
@@ -43,6 +46,7 @@ export class Folder {
   /** The language has changed: everything has to be written again. */
   words(): void {
     this.shown = '';
+    this.said = '';
     this.near = -1;
   }
 
@@ -54,18 +58,26 @@ export class Folder {
     }
     const s = statusOf(g);
     const near = Math.round(s.near * 20);
+    this.name(s);
     if (s.state === this.shown && near === this.near) return;
     if (s.state !== this.shown) {
       this.shown = s.state;
       const state = t(`casefile.${s.state}`);
       this.state.replaceChildren(state, alarmMarks(s.alarm));
       this.office.textContent = t('hud.department');
-      this.el.setAttribute('aria-label', t('hud.attention', { state, n: s.stamps }));
       this.el.dataset['alarm'] = String(s.alarm);
     }
     this.near = near;
     this.el.classList.toggle('slim', s.stamps === 0 && near === 0);
     this.row.set(s.stamps, near / 20, '');
+  }
+
+  /** The state of the case and of the eye, for whoever comes to the button. It is not called out. */
+  private name(s: CaseStatus): void {
+    const key = `${s.state} ${s.stamps} ${this.eye.who ?? ''}`;
+    if (key === this.said) return;
+    this.said = key;
+    this.el.setAttribute('aria-label', `${t('hud.attention', { state: t(`casefile.${s.state}`), n: s.stamps })}. ${this.eye.words}`);
   }
 }
 
@@ -119,6 +131,7 @@ export function caseSheet(g: Game, run: number, shut: HTMLElement, resume: HTMLE
       state,
       stamps.el,
       el('p', '', truce > 0 ? t('casefile.truce', { n: Math.ceil(truce) }) : t(s.stamps === 0 ? 'casefile.none' : 'casefile.open')),
+      el('p', 'case-eye', icon(ICON.look), el('span', '', t('casefile.eye'))),
       eaten.length > 0 ? el('h4', '', t('casefile.proof')) : null,
       eaten.length > 0 ? proof : null,
     ),

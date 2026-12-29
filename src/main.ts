@@ -5,6 +5,7 @@ import './ui/parts.css';
 import './ui/hud.css';
 import './ui/folder.css';
 import './ui/pages.css';
+import './ui/museum.css';
 import './ui/title.css';
 import './ui/slips.css';
 import './ui/map.css';
@@ -33,18 +34,21 @@ import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
-import { Autoplayer } from './sim/autoplayer';
+import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
+import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
 import { christmasOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
-import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
+import { forget } from './ui/museum';
 import { stepNote, type Hand } from './ui/steps';
 import { areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
+import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
+import { Exhibits } from './render/exhibit';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -82,6 +86,8 @@ if (!left) shelf.remove(RUN_KEY);
 /** Stamps for what older versions had counted already, and for a run that was cut off. */
 let backlog: Grant[] = settle(save);
 storeSave(shelf, save);
+/** Every kind of thing that was ever eaten. Written whenever the save is. */
+const museum = loadMuseum(shelf, save);
 const sound = new Sound();
 const ears = new Ears(sound);
 
@@ -174,6 +180,14 @@ async function boot(): Promise<void> {
   let auto: Autoplayer | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
+  /** Makes the pictures of the museum. Most visits never need it. */
+  let exhibits: Exhibits | null = null;
+  /** A run needs the memory of the pictures. */
+  const lockUp = (): void => {
+    forget();
+    exhibits?.dispose();
+    exhibits = null;
+  };
   /** Its name, how often it has been kept, and the seconds since then. */
   let running = { id: '', n: 0, since: 0 };
   /** Looks that could be worn when the run began. */
@@ -206,7 +220,11 @@ async function boot(): Promise<void> {
   };
   const hooks: GameHooks = {
     swallowed(o, points, mult, ratio, people) {
-      if (mode === 'play') ledger?.swallowed(o, people);
+      if (mode === 'play' && ledger) {
+        // First, because a stamp writes down everything there and then.
+        swallow(museum, o.arch.key, city);
+        ledger.swallowed(o, people);
+      }
       const { hole } = game;
       const big = ratio > 0.55;
       // It may have gone down one of the small openings.
@@ -214,7 +232,7 @@ async function boot(): Promise<void> {
       const h = elsewhere ? { x: o.x, z: o.z, r: Math.max(o.need, hole.r * 0.3) } : hole;
       view.crumble(h.x, h.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, h.r);
       const { land } = game.world;
-      if (land.ground(h.x, h.z) < WATER && !land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
+      if (land.ground(h.x, h.z) < land.tide(h.x, h.z) && !land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
       if (o.need > 2) {
         const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
         const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
@@ -484,10 +502,104 @@ async function boot(): Promise<void> {
       ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note);
       buzz(e === 'hit' ? [60, 30, 90] : [30, 30, 60]);
     },
+    dam(e, x, z, points) {
+      if (e === 'break') {
+        view.shake(0.9);
+        view.pulse(x, z, 30, 0xbfe6f0, 0.9);
+      }
+      if (mode !== 'play') return;
+      ledger?.dam(e);
+      if (e === 'wail') return sound.play('siren', from(x, z));
+      const [title, note] = news(`dam_${e}`);
+      if (e === 'crack' || e === 'full') {
+        sound.play(e === 'crack' ? 'strain' : 'water-l', from(x, z));
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      if (e === 'siren') {
+        sound.play('siren', from(x, z));
+        ui.notice(title, note, 'pink', true);
+        return;
+      }
+      sound.play('crash', from(x, z));
+      sound.play('rumble');
+      sound.play('water-l');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 60, 30, 120]);
+    },
+    fair(e, x, z, points) {
+      if (e === 'loose') {
+        view.shake(0.5);
+        view.balloons(x, z);
+      }
+      if (e === 'flat') {
+        view.shake(0.8);
+        view.crumble(x, z, 14, 0xe0cfae, 12);
+      }
+      if (mode !== 'play') return;
+      ledger?.fair(e);
+      if (e === 'flat') {
+        sound.play('crash', from(x, z));
+        sound.play('metal-l', from(x, z));
+        return;
+      }
+      const [title, note] = news(`fair_${e}`);
+      if (e === 'power' || e === 'wobble' || e === 'creak') {
+        sound.play(e === 'power' ? 'fall' : 'strain', from(x, z));
+        ui.notice(title, note, e === 'creak' ? 'pink' : 'yellow', e === 'creak');
+        return;
+      }
+      sound.play(e === 'derail' ? 'scream' : 'rumble', from(x, z));
+      sound.play(e === 'caught' ? 'crash' : 'snap', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([40, 30, 80]);
+    },
+    launch(e, x, z, n) {
+      if (e === 'up' || e === 'thrust') {
+        view.shake(e === 'up' ? 0.6 : 1);
+        view.pulse(x, z, 34, 0xffe2b0, 0.9);
+      }
+      if (e === 'slam') {
+        view.shake(0.8);
+        view.crumble(x, z, 14, 0xcdbb96, 12);
+      }
+      if (mode !== 'play') return;
+      ledger?.launch(e);
+      if (e === 'slam') {
+        sound.play('crash', from(x, z));
+        sound.play('metal-l', from(x, z));
+        return;
+      }
+      if (e === 'tick') {
+        sound.play('click');
+        if (n > 0 && n <= 5) ui.shout(String(n));
+        return;
+      }
+      const [title, note] = news(`launch_${e}`);
+      if (n === 0) {
+        sound.play(e === 'count' ? 'siren' : e === 'stage' ? 'notice' : e === 'scrub' ? 'closed' : 'steam', from(x, z));
+        ui.notice(title, note, e === 'count' ? 'pink' : 'yellow', e === 'count');
+        return;
+      }
+      sound.play(e === 'topple' ? 'strain' : 'rumble', from(x, z));
+      sound.play(e === 'topple' ? 'scream' : 'steam', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz(e === 'thrust' ? [120, 30, 200] : [60, 30, 120]);
+    },
+    wrecked(x, z, size) {
+      view.crumble(x, z, size, 0xc9c5ba, size);
+      const { land } = game.world;
+      if (land.tide(x, z) > land.ground(x, z)) view.splash(x, z, size * 1.4);
+    },
     splash(x, z, r) {
       view.splash(x, z, r);
-      if (mode === 'play') sound.play('water-s', from(x, z));
+      // The waves of somebody who swims are too small to be heard.
+      if (mode === 'play' && r > 0.3) sound.play('water-s', from(x, z));
     },
+    bubbles: (x, z, r) => view.bubbles(x, z, r),
     flight(x, z) {
       if (mode === 'play') sound.play('gull', from(x, z));
     },
@@ -606,6 +718,7 @@ async function boot(): Promise<void> {
     coach = null;
     newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
     auto = new Autoplayer(game, Math.random() * 6);
+    auto.rest = CALM_TITLE;
     view.orbit = 0.12;
     view.marksOn = false;
     input.enable(false);
@@ -660,6 +773,7 @@ async function boot(): Promise<void> {
     }
     save.season = game.season;
     storeSave(shelf, save);
+    lockUp();
     mode = 'play';
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
@@ -712,6 +826,7 @@ async function boot(): Promise<void> {
 
   const resume = (): void => {
     if (mode !== 'paused' || lost || !upToDate()) return;
+    lockUp();
     mode = 'play';
     sound.unlock();
     sound.run(true);
@@ -756,7 +871,7 @@ async function boot(): Promise<void> {
     if (lost) pause();
   };
 
-  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.hole.r, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
+  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
 
   /** Whether there was room for the run when it was last kept. */
   let stored = true;
@@ -772,6 +887,7 @@ async function boot(): Promise<void> {
       stored = writeKept(shelf, left);
     } else if (!left) save.open = null;
     storeSave(shelf, save);
+    storeMuseum(shelf, museum);
     if (log.caution > 0) log.keep();
   };
 
@@ -787,6 +903,7 @@ async function boot(): Promise<void> {
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
+    storeMuseum(shelf, museum);
     shelf.remove(RUN_KEY);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
@@ -805,8 +922,8 @@ async function boot(): Promise<void> {
       corks: game.corks,
       rank,
       biggest: game.biggest,
-      corked: game.corked,
-      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger, game.corked),
+      end: game.end,
+      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger, game.end),
       unlocked,
       stamped,
     });
@@ -861,12 +978,14 @@ async function boot(): Promise<void> {
           // Without a point there is no report, but what was tried stays in the collection.
           ledger?.close();
           storeSave(shelf, save);
+          storeMuseum(shelf, museum);
           attract();
         }
       },
       gulp: () => {
         if (mode === 'play') game.gulp();
       },
+      seen: () => sound.play('notice', { rate: 1.35, gain: -6 }),
       map: openMap,
       department: openCase,
       choose: (m) => {
@@ -938,12 +1057,21 @@ async function boot(): Promise<void> {
         return news;
       },
       live: () => (ledger ? game : null),
-      copyOut: () => pack(save, left),
-      fileOut: () => hand(FILE_NAME, pack(save, left)),
+      museum,
+      exhibit: (key, on, turn, bare) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare),
+      looked: (key) => {
+        const known = museum.kinds[key];
+        if (!known?.fresh || !upToDate()) return;
+        known.fresh = false;
+        storeMuseum(shelf, museum);
+      },
+      copyOut: () => pack(save, left, museum),
+      fileOut: () => hand(FILE_NAME, pack(save, left, museum)),
       read: unpack,
       bringIn: (by) => {
         if (!upToDate()) return;
         replace(save, by.save);
+        if (by.museum) Object.assign(museum, by.museum);
         ({ left } = takeUp({ save, kept: by.kept }));
         if (left) stored = writeKept(shelf, left);
         else shelf.remove(RUN_KEY);
@@ -952,6 +1080,7 @@ async function boot(): Promise<void> {
       wipe: () => {
         if (!upToDate()) return;
         wipe(save);
+        Object.assign(museum, openMuseum(save));
         left = null;
         shelf.remove(RUN_KEY);
         changed();
@@ -998,6 +1127,7 @@ async function boot(): Promise<void> {
     ui.forgetNews();
     settle(save);
     storeSave(shelf, save);
+    storeMuseum(shelf, museum);
     void speak(wanted(save.settings.lang));
     view.setLook(lookById(save.look));
     ui.applySettings();
@@ -1175,6 +1305,8 @@ async function boot(): Promise<void> {
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);
+        // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
+        game.lens.event = ui.reduced ? 0 : (game.spectacle * level().zoom) / ZOOM.max;
         if ((running.since += dt) > KEEPING) keep();
       }
       if (mode === 'title' && game.over) attract(true);
@@ -1228,8 +1360,8 @@ async function boot(): Promise<void> {
     if (mode === 'play' && !game.choice) ears.update(dt, game);
   };
 
-  /** Screen position of a place on the ground. */
-  const ground = (x: number, z: number, out: { x: number; y: number }): boolean => view.project(x, 0, z, out);
+  /** Screen position of a place on the ground, or above it. */
+  const ground = (x: number, z: number, out: { x: number; y: number }, up = 0): boolean => view.project(x, up, z, out);
 
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
@@ -1249,13 +1381,17 @@ async function boot(): Promise<void> {
     // A slow machine draws few pictures, so it does more in each.
     if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
-    if (metered) meter?.begin();
-    view.strain = mode === 'paused' ? 0 : Math.min(strain, 0.05);
-    view.render(game, mode === 'paused' ? 0 : dt);
-    if (metered) meter?.end();
+    // The pictures of the museum come from the same graphics card, and would each wait for a city that nobody sees.
+    const seen = !ui.hides;
+    if (seen) {
+      if (metered) meter?.begin();
+      view.strain = mode === 'paused' ? 0 : Math.min(strain, 0.05);
+      view.render(game, mode === 'paused' ? 0 : dt);
+      if (metered) meter?.end();
+    }
     ui.dim(game.night);
     if (frames === 60) log.worked();
-    if (log.trial) {
+    if (seen && log.trial) {
       proven = view.lit ? proven + 1 : 0;
       if (proven > PROOF || view.glow === 'failed' || view.glow === 'off') log.trial = false;
     }
@@ -1331,6 +1467,7 @@ async function boot(): Promise<void> {
           return goal;
         },
         save,
+        museum,
         looks: LOOKS.map((l) => l.id),
         setLook: (id: string) => view.setLook(lookById(id)),
         useAutoplayer: () => {

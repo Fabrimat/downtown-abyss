@@ -10,9 +10,12 @@ import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
+import { ISLE, RAISED, SLIM, SWING, ZEBRA, crossAt, pathAt, type Bay } from './plan/bays';
 import { ROADS, type Line, type Node } from './plan/net';
 import { laneFor } from './plan/profile';
+import { locate } from './plan/shape';
 import { glide, ride, turning, type Arm, type Junction } from './plan/streets';
+import { BOX, boxAt, boxFrom } from './plan/waiting';
 import { signalPhase } from './signals';
 import { ELBOWS, NEARBY, sunken, type Car, type Guest, type Traffic, type TrafficEnv } from './traffic';
 import { State, type Obj, type World } from './world';
@@ -48,10 +51,24 @@ const AROUND = 2.5;
 const ENOUGH = 14;
 /** Metres in front of the hole where they want to stand. */
 const BRINK = 2.4;
+/** Metres around the hole at the start of a run in which there is nobody, and in which nobody is clumsy: the fastest come that far in two seconds. */
+const CALM = 8;
+const STEADY = 18;
 /** Seconds that somebody stares into it before they get off and run. */
 const NERVE = 0.8;
 /** Metres between two of a group, from middle to middle. */
 const WHEEL = 2.7;
+/** Metres per second past a stop, and metres that stay free in front of a crossing and beside somebody on foot. */
+const PAST = 3;
+const SHY = 0.6;
+/** Metres that somebody who brakes hard may come too far. */
+const LATE = 0.3;
+/** In a box at a light: metres between two who wait side by side, between two rows, and by which the one on the right stays back. */
+const ABREAST = 0.95;
+const ROW = 2.1;
+const BACK = 0.5;
+/** In which order the places are taken. */
+const ORDER: readonly number[] = [1, 0, 3, 2];
 
 interface Ride {
   readonly key: ArchKey;
@@ -100,6 +117,8 @@ export class Cycle implements Guest {
   /** Only those who are on their way through the junction keep it from going. */
   ready = false;
   waited = 0;
+  /** Place in the box at a light: 0 and 1 in front, 2 and 3 behind them, the odd ones on the left. -1 for none. */
+  slot = -1;
   /** The same, whichever roads they have thought of in the meantime. */
   queued = 0;
   /** Rises with everybody who gets on one, because places in the list are used again. */
@@ -151,6 +170,27 @@ export class Cycles {
   ) {
     for (let k = 0; k < max; k++) this.list.push(new Cycle());
     traffic.crossing = (c) => this.crossing(c);
+    traffic.cycling = this.passing;
+  }
+
+  /** Is one of them where people cross the path at this stop, or too close to stop in front of it? */
+  readonly passing = (line: Line, b: Bay): boolean => {
+    for (const c of this.list) {
+      if (!c.active || c.line !== line || c.dir !== b.side || c.turn >= 0) continue;
+      const left = Cycles.waitAt(c, b);
+      if (left <= (c.v * c.v) / (2 * HARD) - LATE && left > -2 * ((b.island ? ZEBRA : RAISED) + c.box.hd) - 1.5) return true;
+    }
+    return false;
+  };
+
+  /** Metres to the place in front of a stop where they wait. Below 0 they are past it. */
+  private static waitAt(c: Cycle, b: Bay): number {
+    return Cycles.until(c, b.island ? crossAt(b) : b.s) - (b.island ? ZEBRA : RAISED + 1) - c.box.hd - 0.3;
+  }
+
+  /** Metres along the road to a place, counted from the start of its line. */
+  private static until(c: Cycle, s: number): number {
+    return c.dir > 0 ? s - c.s : c.line.length - c.s - s;
   }
 
   get count(): number {
@@ -206,6 +246,65 @@ export class Cycles {
     return laneFor(line, 'cycle')?.at ?? line.half - KERB;
   }
 
+  /** How far the path swings aside, behind a stop. */
+  private bend(line: Line, dir: number, s: number, bays: readonly Bay[]): number {
+    return pathAt(line, dir, dir > 0 ? s : line.length - s, bays) - Cycles.side(line);
+  }
+
+  /** The place and the direction of somebody on a road, `off` from the middle of it, and further out where the path is. */
+  private along(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }): void {
+    const bays = this.world.cutter.bays(line);
+    if (bays.length === 0) return glide(line, dir, s, off, out, ROUND);
+    glide(line, dir, s, off + this.bend(line, dir, s, bays), out, ROUND);
+    const slope = (this.bend(line, dir, s + 0.25, bays) - this.bend(line, dir, s - 0.25, bays)) * 2;
+    if (slope === 0) return;
+    const { fx, fz } = out;
+    const d = Math.hypot(1, slope);
+    out.fx = (fx - fz * slope) / d;
+    out.fz = (fz + fx * slope) / d;
+  }
+
+  /** The stop beside which somebody rides, or which comes next, if it is close. */
+  private stopNear(c: Cycle): Bay | null {
+    if (c.turn >= 0) return null;
+    for (const b of this.world.cutter.bays(c.line)) {
+      if (b.side !== c.dir) continue;
+      const left = Cycles.until(c, b.s);
+      if (left < ISLE + SWING + 10 && left > -ISLE - SWING - 2) return b;
+    }
+    return null;
+  }
+
+  /** Metres that are free at a stop: people cross the path there, and get on and off where it is only raised. */
+  private atStop(c: Cycle, b: Bay, env: TrafficEnv): number {
+    const { people } = this.traffic;
+    if (!people) return Infinity;
+    const brake = (c.v * c.v) / (2 * HARD);
+    const only = [b];
+    const usual = pathAt(c.line, b.side, b.s, only);
+    /** To the place where they wait. Whoever is too close to stop goes on. */
+    const line = Cycles.waitAt(c, b);
+    const may = line > brake - LATE;
+    let gap = Infinity;
+    // Some streets with tracks have a bus stop, and none has both.
+    const halt = b.island || !may ? null : this.traffic.stop(c.line, b.side) ?? this.traffic.stop(c.line, b.side, 'tram');
+    if (halt?.served(env.tick)) gap = Math.max(0, line);
+    for (const w of people.list) {
+      if (!w.active) continue;
+      const dx = w.obj.x - c.box.x;
+      const dz = w.obj.z - c.box.z;
+      if (dx > 14 || dx < -14 || dz > 14 || dz < -14) continue;
+      const [d, s, side] = locate(c.line.pts, w.obj.x, w.obj.z);
+      if (side !== b.side) continue;
+      const by = d - pathAt(c.line, side, s, only);
+      if (b.island && may && w.cross && w.cross.side === side && Math.abs(s - crossAt(b)) < ZEBRA + 0.8 && Math.abs(d - usual) < SLIM / 2 + 1.1) gap = Math.min(gap, Math.max(0, line));
+      // Somebody stands or lies on the path.
+      const on = Cycles.until(c, s) - c.box.hd;
+      if (on > 0 && on < 10 && Math.abs(by + c.dodge) < c.box.hw + SHY - 0.25) gap = Math.min(gap, Math.max(0, on - 0.8));
+    }
+    return gap;
+  }
+
   /** Puts one of them, or a group, on a road around the hole. Returns how many. */
   spawn(env: TrafficEnv, from: number): number {
     const { rng, world } = this;
@@ -249,8 +348,11 @@ export class Cycles {
     const { rng, world } = this;
     const c = this.list.find((k) => !k.active);
     if (!c) return null;
-    const [x, z, dx, dz] = ride(line, dir, s, off);
+    const bays = world.cutter.bays(line);
+    const [x, z, dx, dz] = ride(line, dir, s, bays.length > 0 ? off + this.bend(line, dir, s, bays) : off);
     if (Math.hypot(x - env.x, z - env.z) > env.range * 1.12 + 6 || (from > 0.5 && !world.hidden(x, z, 2, 2))) return null;
+    const near = from < 0.5 ? Math.hypot(x - env.x, z - env.z) - env.r : Infinity;
+    if (near < CALM) return null;
     const arch = ARCH[kind.key];
     const b = this.probe;
     const v = top * 0.8;
@@ -260,7 +362,7 @@ export class Cycles {
     if (this.traffic.covered(b) > 0) return null;
     Object.assign(b, { x, z, hd: arch.d / 2 + 0.5 });
     for (const o of this.list) if (o.active && depth(b, o.box) > 0) return null;
-    Object.assign(c, { active: true, line, dir, s, off, top, v, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, queued: 0, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, clumsy: rng.chance(0.4), leader: null, before: null });
+    Object.assign(c, { active: true, line, dir, s, off, top, v, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, queued: 0, slot: -1, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, clumsy: rng.chance(0.4) && near > STEADY, leader: null, before: null });
     c.yaw = Math.atan2(dx, dz);
     c.obj = world.spawn(arch, x, z, c.yaw, 1, 1, 1, rng.pick(kind.tints), State.Driven);
     this.place(c);
@@ -313,7 +415,8 @@ export class Cycles {
     const { next, nextDir } = c;
     const from = j.arms.find((a) => a.line === c.line && a.start === c.dir < 0)!;
     const straight = (a: Arm): number => from.dx * a.dx + from.dz * a.dz;
-    for (const a of j.arms.filter((k) => k !== from).sort((p, q) => straight(p) - straight(q))) {
+    // Back where they came from, once they have waited for a long time and found nothing else.
+    for (const a of j.arms.filter((k) => k !== from || c.turns > 2).sort((p, q) => straight(p) - straight(q))) {
       if (turning(a.start ? a.line.b : a.line.a) || Cycles.holed(c, j, a, env)) continue;
       c.next = a.line;
       c.nextDir = a.start ? 1 : -1;
@@ -332,7 +435,8 @@ export class Cycles {
   private stopped(c: Cycle): boolean {
     const b = this.probe;
     this.pose(c, c.line.length - this.traffic.clear(c.line, c.dir, true) - c.s + c.turnLen + 1, b);
-    return this.near.some((o) => depth(b, o) > 0 && !(c.turns >= 2 && this.traffic.lies(o)));
+    // Large junctions are wider than what is near.
+    return this.near.some((o) => depth(b, o) > 0 && !(c.turns >= 2 && this.traffic.lies(o))) || this.traffic.stands(b, c.turns >= 2);
   }
 
   /** Does a wreck, a fallen bicycle or a car that waits stand on its way through the junction? */
@@ -379,11 +483,11 @@ export class Cycles {
     let t = c.turn + by;
     if (c.turn < 0) {
       const enter = c.line.length - this.traffic.clear(c.line, c.dir, true);
-      if (c.s + by < enter || !c.next) return void glide(c.line, c.dir, c.s + by, c.off, b, ROUND);
+      if (c.s + by < enter || !c.next) return this.along(c.line, c.dir, c.s + by, c.off, b);
       t = c.s + by - enter;
     }
     const next = c.next!;
-    if (t >= c.turnLen) return void glide(next, c.nextDir, this.traffic.clear(next, c.nextDir, false) + t - c.turnLen, c.land, b, ROUND);
+    if (t >= c.turnLen) return this.along(next, c.nextDir, this.traffic.clear(next, c.nextDir, false) + t - c.turnLen, c.land, b);
     trail(c.path, t / c.turnLen, b);
   }
 
@@ -461,8 +565,8 @@ export class Cycles {
     const b = this.probe;
     for (const o of this.traffic.cars) {
       if (!o.active || o.ahead !== c.ahead || o.turn >= 0 || o.over || !(o.wants && Cycles.yields(c, o, siren)) && !(o.rushing && o.line.length - o.s < NEARBY && !(o.line === c.line && o.dir === c.dir))) continue;
-      // Beside it, where it wants to turn off: it cannot go before this one is gone.
-      if (o.line === c.line && o.dir === c.dir && this.traffic.leads(o, c.box)) continue;
+      // It cannot get past those in the box in front of it, nor past somebody beside it where it wants to turn off.
+      if (o.line === c.line && o.dir === c.dir && (c.slot >= 0 || this.traffic.leads(o, c.box))) continue;
       b.hw = c.box.hw + APART;
       b.hd = c.box.hd + APART;
       for (let k = 0; k < POINTS; k++) {
@@ -491,6 +595,8 @@ export class Cycles {
       if (!o.active || !o.next || o.ahead !== c.ahead) continue;
       const inside = o.turn >= 0 || o.over;
       if (!inside) {
+        // Whoever waits in the box in front of it rides off first, wherever they go. Otherwise the cars would keep the junction to themselves.
+        if (o.slot >= 0 && o.ready && o.line === c.line && o.dir === c.dir && !Cycles.yields(o, c, false)) return true;
         const left = o.line.length - this.traffic.clear(o.line, o.dir, true) - o.s;
         // Next to it, and about to go straight on. Or it has stood there for much longer.
         const beside = o.line === c.line && o.dir === c.dir && o.pass && c.due <= 0 && left < BESIDE;
@@ -540,7 +646,7 @@ export class Cycles {
     // To the usual place on this road, or around something.
     c.dodging = Math.max(0, c.dodging - dt);
     if (c.dodging <= 0) c.dodge = 0;
-    const want = Cycles.side(c.line) - c.dodge;
+    const want = Cycles.side(c.line) - c.dodge - (c.slot % 2 === 1 ? ABREAST : 0);
     if (c.turn < 0 && !c.over && c.off !== want) {
       const by = (0.35 + c.v * 0.16) * dt;
       const was = c.off;
@@ -563,7 +669,10 @@ export class Cycles {
         c.host = null;
         c.pass = this.mayEnter(c, j, env, dt);
         if (!c.pass) {
-          gap = this.short(c, left);
+          // Into the box while the light is red.
+          if (c.slot < 0 && left < BOX + 1 && !c.ready) this.lineUp(c, enter);
+          // Behind each other there, and those on the left a little further ahead.
+          gap = c.slot < 0 ? this.short(c, left) : Math.max(0, left - (c.slot > 1 ? ROW : 0) - (c.slot % 2 === 0 ? BACK : 0));
           waits = true;
           if (c.v < 0.4) {
             c.waited += dt;
@@ -580,8 +689,8 @@ export class Cycles {
       }
       c.over = c.pass && left < (c.v * c.v) / (2 * HARD) + 0.3;
     }
-    // Behind a tram with open doors.
-    const tram = c.turn < 0 && traffic.trams ? traffic.trams.behind(c.line, c.dir, c.s + box.hd) : Infinity;
+    // Behind a tram with open doors, but not where the path goes on behind the island of the stop.
+    const tram = c.turn < 0 && traffic.trams && !this.world.cutter.bays(c.line).some((b) => b.island && b.side === c.dir) ? traffic.trams.behind(c.line, c.dir, c.s + box.hd) : Infinity;
     if (tram < gap) {
       gap = tram;
       waits = true;
@@ -590,6 +699,10 @@ export class Cycles {
     let jam = false;
     for (const q of this.list) {
       if (q === c || !q.active) continue;
+      // Out of the box they leave in the order in which they came, and fall in behind each other. Whoever comes from further back does the same.
+      const ahead = (q.box.x - box.x) * box.fx + (q.box.z - box.z) * box.fz;
+      const sooner = c.slot >= 0 ? q.slot >= 0 && ORDER.indexOf(q.slot) < ORDER.indexOf(c.slot) : q.slot >= 0 && ahead > 0;
+      if (sooner && ahead < ROW + 0.3 && ahead > -1 && q.next === c.next && q.line === c.line && q.dir === c.dir) cap = Math.min(cap, Math.max(0.5, q.v * 0.6));
       const dx = q.box.x - box.x;
       const dz = q.box.z - box.z;
       if (dx > 14 || dx < -14 || dz > 14 || dz < -14) continue;
@@ -614,6 +727,17 @@ export class Cycles {
     // Whoever stands right behind a bicycle that lies there does not wait for the light before they pull it away.
     if (block < 1 && this.behind && traffic.lies(this.behind)) waits = false;
     gap = Math.min(gap, this.people(c));
+    const stop = this.stopNear(c);
+    if (stop) {
+      const left = Cycles.until(c, stop.s);
+      const long = stop.island ? ISLE + SWING / 2 : RAISED;
+      if (left > -long) cap = Math.min(cap, Math.sqrt(PAST * PAST + 2 * SOFT * Math.max(0, left - long)));
+      const free = this.atStop(c, stop, env);
+      if (free < gap) {
+        gap = free;
+        waits = true;
+      }
+    }
 
     const hx = env.x - o.x;
     const hz = env.z - o.z;
@@ -669,8 +793,21 @@ export class Cycles {
       c.pass = c.over = false;
       c.host = null;
       c.waited = c.queued = c.turns = c.lent = c.dodge = c.dodging = 0;
+      c.slot = -1;
     }
     this.place(c);
+  }
+
+  /** Takes a place in the box at the light, if there is one: two abreast, in two rows. The first one goes to the left and leaves room beside. */
+  private lineUp(c: Cycle, enter: number): void {
+    if (boxAt(c.line, c.dir < 0) === 0 || Cycles.side(c.line) - ABREAST < boxFrom(c.line) + 0.3) return;
+    // Not in front of somebody who stands in it with an engine, and is about to go on.
+    if (this.traffic.cars.some((o) => o.active && o.line === c.line && o.dir === c.dir && o.turn < 0 && o.s + o.len / 2 > enter - BOX)) return;
+    for (const k of ORDER) {
+      if (this.list.some((q) => q !== c && q.active && q.line === c.line && q.dir === c.dir && q.turn < 0 && q.slot === k)) continue;
+      c.slot = k;
+      return;
+    }
   }
 
   /** Has somebody run into it, faster than one can balance out? */
@@ -745,6 +882,9 @@ export class Cycles {
 
   /** Something lies there. Around it, further into the road, when nobody is there. */
   private evade(c: Cycle): void {
+    // Not over the island of a stop.
+    const stop = this.stopNear(c);
+    if (stop?.island && Math.abs(Cycles.until(c, stop.s)) < ISLE + SWING + 3) return;
     const b = this.probe;
     const { off } = c;
     for (const by of [0.9, 1.6, 2.4, -0.5]) {
@@ -774,7 +914,7 @@ export class Cycles {
     const { spot } = this;
     const { obj: o } = c;
     if (c.turn < 0) {
-      glide(c.line, c.dir, c.s, c.off, spot, ROUND);
+      this.along(c.line, c.dir, c.s, c.off, spot);
       o.x = spot.x;
       o.z = spot.z;
       c.yaw = Math.atan2(spot.fx, spot.fz);
