@@ -585,12 +585,14 @@ export class Ufo {
     return null;
   }
 
-  /** Level ground where nothing stands, nobody drives and no tower is close. In the picture, if there is any. */
+  /** Level ground where nothing stands, nobody drives and no tower is close. Best of all where one sees the whole craft, then in the picture at least. */
   private spot(h: Target, only: boolean): [number, number] | null {
     const { land, solids, cutter, lens } = this.world;
     const { r, size: s } = this;
     const first = this.rng.range(0, 6.283);
-    let aside: [number, number] | null = null;
+    let best: [number, number] | null = null;
+    // Two for all of it, one for a part, none for a place beside the picture.
+    let rank = only ? 0 : -1;
     for (let n = 0; n < 70; n++) {
       const a = first + n * GOLD;
       const d = h.r * 1.5 + r + 7 + (n / 70) * (h.r * 2 + 24);
@@ -603,13 +605,15 @@ export class Ufo {
         const g = land.ground(px, pz);
         level = Math.abs(g - y) < 0.25 * s && g > land.tide(px, pz) + 0.1 && !cutter.onRoad(px, pz, 2.5) && cutter.onPath(px, pz) <= 0;
       }
-      const shown = !lens.open || lens.seesBox(x, z, x, z, y, y + ARCH.ufo.h * s);
-      if (!level || ((only || aside) && !shown) || cutter.lines(x, z).some((l) => away(l.pts, x, z) < l.half + r + 2.5)) continue;
+      const sees = (margin: number): boolean => !lens.open || lens.seesBox(x, z, x, z, y, y + ARCH.ufo.h * s, margin);
+      const good = sees(-r * 1.5 - 1) ? 2 : sees(0) ? 1 : 0;
+      if (!level || good <= rank || cutter.lines(x, z).some((l) => away(l.pts, x, z) < l.half + r + 2.5)) continue;
       if (!this.clear(x, z, r, 0.6) || !this.clear(x, z, r + 7, 38) || this.worked(x, z)) continue;
-      if (shown) return [x, z];
-      aside = [x, z];
+      best = [x, z];
+      rank = good;
+      if (good === 2) break;
     }
-    return aside;
+    return best;
   }
 }
 
