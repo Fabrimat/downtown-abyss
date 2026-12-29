@@ -18,6 +18,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  OrthographicCamera,
   PerspectiveCamera,
   SRGBColorSpace,
   Scene,
@@ -26,7 +27,7 @@ import {
   type Material,
   type WebGLRenderer,
 } from 'three';
-import type { ArchKey } from '../sim/archetypes';
+import { ARCH, type ArchKey } from '../sim/archetypes';
 import { NOON } from './daylight';
 import { above, facing } from './facing';
 import { Crowd, Person, type Figure } from './figures';
@@ -40,6 +41,8 @@ const YAW = -0.62;
 const LENS = 26;
 /** Part of the picture that stays free around a thing. */
 const MARGIN = 1.06;
+/** A picture from the side shows this much more than the thing is large, and this part of it is below the ground. */
+export const SIDE = { room: 1.3, ground: 0.1 } as const;
 /** At its full length the bar of a crossing would be the whole picture. */
 const BAR_LONG = 0.5;
 
@@ -100,6 +103,8 @@ interface Stand {
   /** Corners of everything, for the distance of the camera. */
   corners: Float32Array;
   middle: Vector3;
+  /** Its lowest point. */
+  low: number;
   /** For people and what they carry, and where it stands on the pedestal. */
   figure: { of: Figure; at: Vector3 } | null;
   /** The pedestal. */
@@ -110,6 +115,7 @@ interface Stand {
 export class Exhibits {
   private readonly scene = new Scene();
   private readonly camera = new PerspectiveCamera(LENS, 1, 0.1, 1000);
+  private readonly plain = new OrthographicCamera(-1, 1, 1, -1, 1, 1000);
   private readonly city = cityMaterial();
   private readonly stone = new MeshLambertMaterial({ color: 0xe9dfc8 });
   private readonly block = new BoxGeometry(1, 1, 1);
@@ -134,16 +140,46 @@ export class Exhibits {
    * if there is no picture, because the graphics card has gone.
    */
   draw(key: ArchKey, canvas: HTMLCanvasElement, turn?: number, bare = false, guest = 0): boolean {
-    const { renderer, scene, camera } = this;
-    const to = canvas.getContext('2d');
-    if (!to || renderer.getContext().isContextLost()) return false;
-    const n = canvas.width;
+    if (this.renderer.getContext().isContextLost()) return false;
     const stand = this.place(key, guest);
     for (const s of stand.steps) s.visible = !bare;
     stand.group.rotation.y = YAW + facing(key) + (turn ?? 0);
     stand.group.updateMatrixWorld(true);
     this.aim(stand, turn !== undefined);
-    if (stand.figure || this.crowd) this.pose(stand);
+    return this.shoot(canvas, stand, this.camera);
+  }
+
+  /**
+   * Draws a thing straight from its longer side and without a pedestal, for a comparison of sizes. The
+   * canvas is SIDE.room times as many metres wide and high as the thing at its largest.
+   */
+  side(key: ArchKey, canvas: HTMLCanvasElement): boolean {
+    if (this.renderer.getContext().isContextLost()) return false;
+    const { w, h, d, cat } = ARCH[key];
+    const stand = this.place(key, 0);
+    for (const s of stand.steps) s.visible = false;
+    const { group, middle, low } = stand;
+    group.rotation.y = cat !== 'people' && d > w ? Math.PI / 2 : 0;
+    group.position.set(0, 0, 0);
+    group.updateMatrixWorld(true);
+    const centre = middle.clone().applyMatrix4(group.matrixWorld);
+    group.position.set(-centre.x, -low, -centre.z);
+    group.updateMatrixWorld(true);
+    const { plain } = this;
+    const span = Math.max(w, h, d) * SIDE.room;
+    Object.assign(plain, { left: -span / 2, right: span / 2, bottom: -span * SIDE.ground, top: span * (1 - SIDE.ground) });
+    plain.position.set(0, 0, 500);
+    plain.updateProjectionMatrix();
+    plain.updateMatrixWorld();
+    return this.shoot(canvas, stand, plain);
+  }
+
+  private shoot(canvas: HTMLCanvasElement, stand: Stand, camera: PerspectiveCamera | OrthographicCamera): boolean {
+    const { renderer, scene } = this;
+    const to = canvas.getContext('2d');
+    if (!to) return false;
+    const n = canvas.width;
+    if (stand.figure || this.crowd) this.pose(stand, camera);
     const target = this.sized(n);
 
     const was = { target: renderer.getRenderTarget(), alpha: renderer.getClearAlpha(), colour: renderer.getClearColor(new Color()) };
@@ -229,12 +265,12 @@ export class Exhibits {
     corners.set(own);
     corners.set(foot, own.length);
     middle.y = (min.y - high * 2 + max.y) / 2;
-    this.stand = { key, guest, group, corners, middle, figure, steps, dispose: done };
+    this.stand = { key, guest, group, corners, middle, low: min.y, figure, steps, dispose: done };
     return this.stand;
   }
 
   /** Figures know nothing of groups: they are told where they stand and which way they look. */
-  private pose(s: Stand): void {
+  private pose(s: Stand, camera: PerspectiveCamera | OrthographicCamera): void {
     const crowd = (this.crowd ??= this.gather());
     crowd.people.length = crowd.things.length = 0;
     if (s.figure) {
@@ -250,7 +286,7 @@ export class Exhibits {
         crowd.things.push(of);
       }
     }
-    crowd.flush(this.camera, 1);
+    crowd.flush(camera, 1);
   }
 
   private gather(): Crowd {

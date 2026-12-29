@@ -103,6 +103,10 @@
   filter: grayscale(1) contrast(0.3) brightness(1.6) opacity(0.85);
 }
 
+:root.dark .aside-view.known canvas {
+  filter: brightness(0) invert(1) opacity(0.45);
+}
+
 /* The stripes of a gauge that is low stay dark between the orange ones. */
 :root.dark .bar.low i {
   --ink: var(--day-ink);

@@ -2039,6 +2039,8 @@ export const en = {
     times: { one: 'Eaten once', other: 'Eaten {n} times' },
     first: 'First one: {day}, {city}',
     first_day: 'First one: {day}',
+    // On a small label, above the day and the city.
+    first_one: 'First one',
     first_lost: 'The first one was before the museum opened',
     turn: 'Turn it round',
     turned: { one: '{n} degree', other: '{n} degrees' },

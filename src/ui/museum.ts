@@ -10,6 +10,7 @@ import { ARCH, type ArchKey } from '../sim/archetypes';
 import { headCount } from './binder';
 import { el, type Child } from './dom';
 import { ICON } from './icons';
+import { measured, pinned, stamped } from './labels';
 import { button, choice, signButton } from './parts';
 import { shape, small, turntable, watch, type Curator } from './pictures';
 
@@ -250,12 +251,14 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
     const facts = (p: Piece): Child[] => {
       const { w, h: high, d } = ARCH[p.key];
       const { n, day, city } = museum.kinds[p.key]!;
+      // Drawn above, see labels.ts. These are the same facts for whoever listens.
       return [
         el('p', '', t(`piece.${p.key}`)),
         // Nobody is as long as their feet.
-        el('p', 'data', p.room === 'people' ? t('museum.tall', { high: metres(high) }) : t('museum.size', { long: metres(Math.max(w, d)), high: metres(high) })),
-        el('p', 'data', t('museum.times', { n })),
-        el('p', 'data', first(day, city)),
+        el('p', 'sr-only', p.room === 'people' ? t('museum.tall', { high: metres(high) }) : t('museum.size', { long: metres(Math.max(w, d)), high: metres(high) })),
+        el('p', 'sr-only', t('museum.times', { n })),
+        // Without a day there is no label to pin.
+        el('p', day ? 'sr-only' : 'data', first(day, city)),
       ];
     };
 
@@ -285,7 +288,12 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       where.textContent = t(`museum.room_${p.room}`);
       if (here === 'news') where.append(' ', el('small', '', t('permits.of', { n: at + 1, all: order.length })));
       stage.replaceChildren(known ? turntable(h, p.key) : shape(h, p.key));
-      if (known && p.room === 'people') stage.append(someone(p.key));
+      if (known) {
+        const { n, day, city } = museum.kinds[p.key]!;
+        const drawn = measured(h, p);
+        stage.append(...[pinned(day, city), stamped(n)].filter((c) => c !== null), drawn);
+        if (p.room === 'people') stage.append(someone(p.key));
+      }
       words.replaceChildren(el('strong', '', name));
       for (const line of [...(known ? facts(p) : [el('p', '', t(`museum.hint_${p.hint}`))]), rare(p)]) if (line) words.append(line);
       words.scrollTop = 0;

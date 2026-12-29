@@ -378,9 +378,168 @@
 }
 
 .stage {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: var(--gap-1);
+}
+
+/* What the museum has written down about a thing is drawn: a stamp and a pinned label beside it, and its size below. See labels.ts. */
+.eaten-stamp {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 0.6rem;
+  border: 4px solid currentColor;
+  border-radius: 50%;
+  outline: 2px solid currentColor;
+  outline-offset: -9px;
+  background: var(--sheet);
+  color: var(--rust);
+  transform: rotate(-11deg);
+  animation: eaten-falls var(--thud) var(--ease);
+  pointer-events: none;
+}
+
+.eaten-stamp .lettering {
+  width: 100%;
+  max-height: 1.35rem;
+}
+
+@keyframes eaten-falls {
+  0% {
+    opacity: 0;
+    transform: scale(2.2) rotate(12deg);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.9) rotate(-14deg);
+  }
+}
+
+.find-label {
+  position: absolute;
+  top: 0.4rem;
+  left: 0;
+  display: grid;
+  width: 5.4rem;
+  padding: 0.7rem 0.4rem 0.35rem;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  background: var(--sheet);
+  font-size: var(--text-s);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  transform: rotate(3deg);
+  pointer-events: none;
+}
+
+.find-label small {
+  font-size: inherit;
+}
+
+/* The pin. */
+.find-label::before {
+  content: '';
+  position: absolute;
+  top: -0.4rem;
+  left: calc(50% - 0.45rem);
+  width: 0.9rem;
+  height: 0.9rem;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+  background: var(--hazard);
+}
+
+.measured {
+  display: grid;
+  width: 100%;
+  grid-template-rows: auto calc(1.5rem * var(--grow));
+  grid-template-columns: calc(3.9rem * var(--grow)) minmax(0, 1fr);
+}
+
+.drawing {
+  position: relative;
+  aspect-ratio: 112 / 52;
+}
+
+.drawing > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.drawing .span {
+  stroke-width: 1.7;
+}
+
+.drawing .ground {
+  stroke-width: 1.1;
+}
+
+.aside-view {
+  position: absolute;
+  aspect-ratio: 1;
+}
+
+.aside-view canvas {
+  position: static;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* What everybody knows is only an outline: it is not what this is about. */
+.aside-view.known canvas {
+  filter: brightness(0) opacity(0.42);
+}
+
+.metres {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  height: calc(1.6rem * var(--grow));
+  padding: 0.25rem 0.35rem;
+  border: 3px solid var(--ink);
+  border-radius: 0.5rem 0.35rem 0.6rem 0.4rem;
+  background: var(--sheet);
+}
+
+.metres .lettering {
+  height: 100%;
+  max-width: 100%;
+}
+
+.metres.tall {
+  position: absolute;
+  justify-self: start;
+  transform: translateY(-50%) rotate(-3deg);
+}
+
+.beside {
+  position: relative;
+}
+
+.metres.long {
+  grid-area: 2 / 2 / 3 / 3;
+  justify-self: start;
+  margin-left: 10.7%;
+  transform: rotate(1.5deg);
+}
+
+.metres.none {
+  visibility: hidden;
 }
 
 .exhibit.large {

@@ -2003,6 +2003,7 @@ export const it: Words = {
     times: { one: 'Finora: {n} volta', other: 'Finora: {n} volte' },
     first: 'La prima volta: {day}, {city}',
     first_day: 'La prima volta: {day}',
+    first_one: 'La prima volta',
     first_lost: "La prima volta fu prima dell'apertura del museo",
     turn: 'Gira il modello',
     turned: { one: '{n} grado', other: '{n} gradi' },

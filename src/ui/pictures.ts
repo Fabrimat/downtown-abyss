@@ -4,13 +4,19 @@
  * with many things is there at once also on a slow phone.
  */
 import { t } from '../lang';
-import type { ArchKey } from '../sim/archetypes';
+import { ARCH, type ArchKey } from '../sim/archetypes';
 import { el } from './dom';
 
 export interface Curator {
   /** False if there is no picture now. `guest` is for people: which one of the kind. */
   exhibit(key: ArchKey, on: HTMLCanvasElement, turn?: number, bare?: boolean, guest?: number): boolean;
+  /** Straight from the side, for a comparison of sizes. */
+  aside(key: ArchKey, on: HTMLCanvasElement): boolean;
 }
+
+/** The same as SIDE in render/exhibit.ts, which the pages do not load. */
+const ROOM = 1.3;
+const GROUND = 0.1;
 
 /** Pixels along each side of a picture on a card, and of the large one. */
 const SMALL = 144;
@@ -139,6 +145,14 @@ export function turntable(h: Curator, key: ArchKey, guest = 0): HTMLElement {
   for (const end of ['pointerup', 'pointercancel'] as const) stand.addEventListener(end, () => (at = null));
   show();
   return stand;
+}
+
+/** A thing straight from the side: how many metres its picture is wide and high, and which part of that is below the ground. */
+export function side(h: Curator, key: ArchKey): { node: HTMLElement; metres: number; ground: number } {
+  const canvas = picture(LARGE);
+  later(canvas, () => h.aside(key, canvas));
+  const { w, h: high, d } = ARCH[key];
+  return { node: el('span', 'aside-view', canvas), metres: Math.max(w, high, d) * ROOM, ground: GROUND };
 }
 
 /** The dark shape of something that nobody has eaten yet. */
