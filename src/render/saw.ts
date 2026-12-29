@@ -1,6 +1,6 @@
 /** Takes a finished model apart, see joints.ts. Knows nothing of the game, only of corners and planes. */
 import { BufferAttribute, BufferGeometry, InstancedBufferAttribute, type TypedArray } from 'three';
-import { KIT, type Parts } from './geometry';
+import type { Parts } from './geometry';
 import type { Joint } from './joints';
 
 /** All that a corner has, one attribute after the other, with its position first. */
@@ -20,8 +20,6 @@ export interface Piece {
   /** Its middle and half its size, in metres of the model. */
   mid: readonly [number, number, number];
   half: readonly [number, number, number];
-  /** Only there on things that carry one of these kits. Empty when it is always there. */
-  kits: readonly number[];
 }
 
 const AXES = ['x', 'y', 'z'] as const;
@@ -96,7 +94,6 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
   const attributes = names.map((n) => source.getAttribute(n) as BufferAttribute);
   const at = (name: string): number => attributes.slice(0, names.indexOf(name)).reduce((s, a) => s + a.itemSize, 0);
   const [normal, colour, fx] = [at('normal'), at('color'), at('aFx')];
-  const kitOf = (c: Corner): number => Math.floor(c[fx + 1]! / KIT);
 
   const parts = source.userData as Parts;
   const corner = (i: number): Corner => attributes.flatMap((a) => Array.from({ length: a.itemSize }, (_, k) => a.getComponent(i, k)));
@@ -115,7 +112,7 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
       for (let k = 0; k < 3; k++) c[colour + k] = (own ? points[0]! : c)[colour + k]! * shade;
       if (!own) c[fx] = 0;
       // No window, no lamp.
-      c[fx + 1] = own ? kitOf(c) * KIT : 0;
+      c[fx + 1] = 0;
       return c;
     });
     if (up < 0) ring.reverse();
@@ -134,8 +131,8 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
         out.push(f);
         continue;
       }
-      // Kits and leaves come and go, and an end must not stay behind in the air.
-      const solid = f.band < 2 && kitOf(f.corners[0]) === 0;
+      // Leaves come and go, and an end must not stay behind in the air.
+      const solid = f.band < 2;
       const sides: [Corner[], Corner[]] = [[], []];
       const end: Corner[] = [];
       for (let k = 0; k < 3; k++) {
@@ -177,13 +174,10 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
       yield;
     }
     const until = (band: number): number => faces.filter((f) => f.band <= band).length * 3;
-    const kits = [...new Set(all.map(kitOf))].sort((a, b) => a - b);
-    geometry.userData = { cold: until(0), leaves: until(1), kits: kits.some((k) => k > 0) } satisfies Parts;
-    // What not all of them carry says nothing about the size, unless there is nothing else.
-    const sure = kits[0] === 0 ? all.filter((c) => kitOf(c) === 0) : all;
-    const range = [0, 1, 2].map((k) => sure.reduce(([lo, hi], c) => [Math.min(lo, c[k]!), Math.max(hi, c[k]!)] as const, [Infinity, -Infinity] as const));
+    geometry.userData = { cold: until(0), leaves: until(1), kits: false } satisfies Parts;
+    const range = [0, 1, 2].map((k) => all.reduce(([lo, hi], c) => [Math.min(lo, c[k]!), Math.max(hi, c[k]!)] as const, [Infinity, -Infinity] as const));
     const [mid, half] = [range.map(([lo, hi]) => (lo + hi) / 2), range.map(([lo, hi]) => (hi - lo) / 2)];
-    pieces.push({ geometry, triangles: faces.length, mid: mid as [number, number, number], half: half as [number, number, number], kits: kits[0] === 0 ? [] : kits });
+    pieces.push({ geometry, triangles: faces.length, mid: mid as [number, number, number], half: half as [number, number, number] });
   };
 
   for (const j of joints) {
@@ -210,17 +204,14 @@ export function* sawing(source: BufferGeometry, joints: readonly Joint[]): Gener
     }
     const mine: Face[] = [];
     const others: Face[] = [];
-    for (const f of left) (inside(f, 0) && inside(f, 1) && inside(f, 2) && (!j.load || kitOf(f.corners[0]) > 0) ? mine : others).push(f);
+    for (const f of left) (inside(f, 0) && inside(f, 1) && inside(f, 2) ? mine : others).push(f);
     if (mine.length === 0) continue;
     left = others;
     if (j.floor) {
-      // One for what is always there, and one for each kit.
-      for (const kit of new Set(mine.map((f) => kitOf(f.corners[0])))) {
-        const own = mine.filter((f) => f.band < 2 && kitOf(f.corners[0]) === kit).flatMap((f) => f.corners);
-        const low = own.reduce((y, c) => Math.min(y, c[1]!), Infinity);
-        const foot = own.filter((c) => c[1]! < low + 0.06);
-        if (foot.length > 2) mine.push(...lid(foot, 1, -1, 0.6, true));
-      }
+      const own = mine.filter((f) => f.band < 2).flatMap((f) => f.corners);
+      const low = own.reduce((y, c) => Math.min(y, c[1]!), Infinity);
+      const foot = own.filter((c) => c[1]! < low + 0.06);
+      if (foot.length > 2) mine.push(...lid(foot, 1, -1, 0.6, true));
     }
     yield;
     yield* finish(mine);

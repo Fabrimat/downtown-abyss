@@ -1,5 +1,5 @@
 /**
- * Large things come apart on their way down. All of it is only for the eye: for the rest of the game the thing is still
+ * Long and high things come apart on their way down. All of it is only for the eye: for the rest of the game the thing is still
  * one body that falls, is counted once and is gone, see sim/bodies.ts. Here it is taken off the stage while it tips over
  * the rim, and its parts are drawn in its place. They never touch anything outside. Should the hole lose it after all,
  * which can only happen above the ground, or should it still rest there when its parts are gone, it is whole again.
@@ -187,10 +187,7 @@ export class Breaking {
       this.missed = o.arch;
       return false;
     }
-    const carried = o.tint & 7;
-    let n = 0;
-    for (const { piece } of parts) if (piece.kits.length === 0 || piece.kits.includes(carried)) n++;
-    if (n < 2 || n > this.most - this.shards.length) return false;
+    if (parts.length > this.most - this.shards.length) return false;
 
     const { stage } = this;
     const lift = stage.land.surface(hole.x, hole.z);
@@ -201,7 +198,6 @@ export class Breaking {
     const push = turn * (2.4 + hole.r * 0.7);
     const first = this.shards.length;
     for (const { piece, pool } of parts) {
-      if (piece.kits.length > 0 && !piece.kits.includes(carried)) continue;
       const s = this.free.pop() ?? new Shard();
       s.piece = piece;
       s.pool = pool;

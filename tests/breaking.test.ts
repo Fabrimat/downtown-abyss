@@ -1,4 +1,4 @@
-/** Large things that come apart in the hole: only for the eye, never more than allowed, and never left behind. */
+/** Long and high things that come apart in the hole: only for the eye, never more than allowed, and never left behind. */
 import { Quaternion, Vector3, type BufferGeometry } from 'three';
 import { describe, expect, test, vi } from 'vitest';
 import { Rng } from '../src/core/rng';
@@ -8,7 +8,6 @@ import { JOINTS } from '../src/render/joints';
 import { LEVELS } from '../src/render/quality';
 import { saw, sawing, type Piece } from '../src/render/saw';
 import { CityStage } from '../src/render/stage';
-import { SPILL } from '../src/sim/aftermath';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { State, type Obj } from '../src/sim/world';
@@ -57,8 +56,16 @@ describe('the parts of a model', () => {
     }
   });
 
-  test('small things stay whole', () => {
-    for (const key of KINDS) expect(ARCH[key].need, key).toBeGreaterThan(0.85);
+  test('only long and high things that stand still are listed, and nothing that drives or carries a load', () => {
+    const rails: ArchKey[] = ['trammast', 'tramsign', 'tramlight', 'railsignal', 'stairs'];
+    for (const key of KINDS) {
+      const { cat, w, h, d } = ARCH[key];
+      expect(cat, key).not.toBe('vehicles');
+      if (cat === 'rail') expect(rails, key).toContain(key);
+      const [thin, , long] = [w, h, d].sort((a, b) => a - b);
+      expect(long, key).toBeGreaterThan(thin! * 1.5);
+      expect((buildModel(key).geometry.userData as Parts).kits, key).toBe(false);
+    }
   });
 
   test('nothing comes apart that the shader moves by the clock', () => {
@@ -156,7 +163,7 @@ if (process.env['REPORT'])
     console.log(`${key} longest step ${Math.min(...long).toFixed(2)}`);
     console.log(`${key} cut in ${(performance.now() - began).toFixed(1)} ms`);
     const { geometry, triangles } = buildModel(key);
-    console.log(key, triangles, '=', saw(geometry, JOINTS[key]!).map((p) => `${p.half.map((h) => (2 * h).toFixed(1)).join('x')}${p.kits.length > 0 ? ` kits ${p.kits.join()}` : ''} ${p.triangles}`).join(' | '));
+    console.log(key, triangles, '=', saw(geometry, JOINTS[key]!).map((p) => `${p.half.map((h) => (2 * h).toFixed(1)).join('x')} ${p.triangles}`).join(' | '));
   }
 
 describe('in the hole', () => {
@@ -166,7 +173,6 @@ describe('in the hole', () => {
       // As many as are large enough for one hole.
       const r = ARCH[waiting[0]!].need * 2.4;
       const keys = waiting.splice(0, waiting.filter((k) => ARCH[k].need < r / 1.25).length);
-      const spilt = new Set(keys.map((key) => SPILL[key]));
       const fall = (level: number | null): unknown => {
         const t = new Table(r, level);
         for (const key of keys) {
@@ -176,10 +182,9 @@ describe('in the hole', () => {
           if (level === null) expect(t.most).toBe(0);
           else expect(t.most, key).toBeGreaterThan(1);
           expect(t.breaking.count, `${key}: parts that are left`).toBe(0);
-          // A refuse lorry throws out bags, and a stall what it sells. A cheese may still roll about, others are eaten and count for themselves.
-          expect(t.game.bodies.list.filter((b) => b.active && !spilt.has(b.obj.arch.key)).map((b) => b.obj.arch.key), key).toEqual([]);
+          expect(t.game.bodies.count, key).toBe(0);
         }
-        expect(t.bites.map((b) => b.key).filter((key) => !spilt.has(key))).toEqual(keys);
+        expect(t.bites.map((b) => b.key)).toEqual(keys);
         return [t.bites, t.game.mass, t.game.score, t.game.meals];
       };
       expect(fall(3)).toEqual(fall(null));
@@ -187,7 +192,7 @@ describe('in the hole', () => {
   });
 
   test('the whole thing is not drawn any more once its parts are', () => {
-    for (const key of ['truck', 'busstop', 'bigtree'] as const) {
+    for (const key of ['lamp', 'busstop', 'poplar'] as const) {
       const table = new Table(ARCH[key].need * 1.5, 3);
       const o = table.put(key);
       expect(o.slot, key).toBeGreaterThanOrEqual(0);
@@ -209,7 +214,7 @@ describe('in the hole', () => {
       const { game } = table;
       for (let k = 0; k < 30 * 25; k++) {
         if (game.choice) game.decline();
-        if (k % 90 === 45) table.put((['truck', 'busstop', 'tourer', 'tree'] as const)[((k - 45) / 90) % 4]!, k);
+        if (k % 90 === 45) table.put((['billboard', 'busstop', 'scaffold', 'pine'] as const)[((k - 45) / 90) % 4]!, k);
         game.update(DT, Math.cos(k * 0.013), Math.sin(k * 0.021));
         table.breaking.update(DT, game.bodies.list, game.hole);
         table.stage.flush(game.hole.r, true);
@@ -224,7 +229,7 @@ describe('in the hole', () => {
   test.each(LEVELS.map((l, k) => [l.name, k] as const))('%s: never more parts than allowed, also when much falls at once', { timeout: 60_000 }, (_, level) => {
     const [all, each] = LEVELS[level]!.parts;
     const table = new Table(9, level);
-    const keys: ArchKey[] = ['bus', 'truck', 'busstop', 'tourer', 'transporter', 'containers', 'bigtree', 'kiosk'];
+    const keys: ArchKey[] = ['billboard', 'scaffold', 'powerpylon', 'chimney', 'towercrane', 'fuelroof'];
     for (let k = 0; k < 40; k++) {
       table.put(keys[k % keys.length]!, k);
       table.step(0.05);
@@ -247,7 +252,7 @@ describe('in the hole', () => {
 
   test('no part stays beside the opening', { timeout: 60_000 }, () => {
     const seen = { far: 0, high: 0 };
-    for (const [key, r] of [['bus', 4], ['tourer', 3.7], ['transporter', 4], ['busstop', 1.8], ['carriage', 5], ['towercrane', 4]] as const) {
+    for (const [key, r] of [['lamp', 1.2], ['trammast', 1.3], ['busstop', 1.8], ['billboard', 3.4], ['scaffold', 3.1], ['fuelroof', 6.2], ['towercrane', 4]] as const) {
       const table = new Table(r, 3);
       table.put(key, 1);
       let out = 0;
@@ -264,7 +269,7 @@ describe('in the hole', () => {
   });
 
   test.each([['moves fast', 14, 1], ['shrinks', 0, 0.45]] as const)('nor when the hole %s', { timeout: 60_000 }, (_, speed, left) => {
-    for (const key of ['bus', 'transporter', 'towercrane'] as const) {
+    for (const key of ['billboard', 'scaffold', 'towercrane'] as const) {
       const table = new Table(6, 3);
       const { game, breaking } = table;
       const { hole } = game;
@@ -291,9 +296,9 @@ describe('in the hole', () => {
   });
 
   test('nothing is invisible on a rim that has become too small for it', () => {
-    const table = new Table(4, 2);
+    const table = new Table(6, 2);
     const { game, breaking } = table;
-    const o = table.put('truck');
+    const o = table.put('fuelroof');
     for (let k = 0; k < 60 && breaking.count === 0; k++) table.step(DT);
     expect(o.slot).toBe(-1);
     game.hole.r = 1.5;
@@ -303,31 +308,21 @@ describe('in the hole', () => {
     expect(table.stage.pools[o.arch.id]!.objs).toEqual([o]);
   });
 
-  test('a load that is not there does not fall out', () => {
-    const load = (kit: number): number => {
-      const table = new Table(4, 2);
-      table.put('tipper', 0, 0xd9574 * 16 - (0xd9574 * 16) % 8 + kit);
-      table.step(1.2);
-      return table.most;
-    };
-    expect(load(1)).toBe(load(0) + 1);
-  });
-
   test('they are ready before the first one falls', () => {
     const table = new Table(3.61, 1);
     const { breaking, game } = table;
-    game.world.spawn(ARCH.refuse, game.hole.x + 30, game.hole.z, 0, 1, 1, 1, 0xffffff, State.Still);
-    expect(breaking.ready('refuse')).toBe(false);
-    for (let k = 0; k < 400 && !breaking.ready('refuse'); k++) breaking.update(DT, game.bodies.list, game.hole);
-    expect(breaking.ready('refuse')).toBe(true);
+    game.world.spawn(ARCH.launchboard, game.hole.x + 30, game.hole.z, 0, 1, 1, 1, 0xffffff, State.Still);
+    expect(breaking.ready('launchboard')).toBe(false);
+    for (let k = 0; k < 400 && !breaking.ready('launchboard'); k++) breaking.update(DT, game.bodies.list, game.hole);
+    expect(breaking.ready('launchboard')).toBe(true);
     // Nor is anything prepared that is not there.
-    expect(breaking.ready('steamer')).toBe(false);
+    expect(breaking.ready('fairgate')).toBe(false);
   });
 
   test('they come apart in sight, move away from each other, and can be seen for a while', () => {
     const cracks: number[] = [];
     shared.breaking.crack = (_x, y) => void cracks.push(y);
-    for (const key of ['busstop', 'tourer', 'truck'] as const) {
+    for (const key of ['lamp', 'busstop', 'billboard'] as const) {
       const r = (ARCH[key].need * 1.3) / 0.85;
       const table = new Table(r, 1);
       table.put(key);
@@ -355,7 +350,7 @@ describe('in the hole', () => {
   test('what the hole loses again is whole again', () => {
     const table = new Table(4, 2);
     const { game, breaking } = table;
-    const o = table.put('truck');
+    const o = table.put('billboard');
     for (let k = 0; k < 60 && breaking.count === 0; k++) table.step(DT);
     expect(breaking.count).toBeGreaterThan(1);
     expect(o.slot).toBe(-1);
@@ -368,7 +363,7 @@ describe('in the hole', () => {
     expect(table.bites).toEqual([]);
     game.hole.x -= 40;
     table.step(5);
-    expect(table.bites.map((b) => b.key)).toEqual(['truck']);
+    expect(table.bites.map((b) => b.key)).toEqual(['billboard']);
     expect(o.state).toBe(State.Gone);
   });
 
@@ -376,18 +371,18 @@ describe('in the hole', () => {
     const table = new Table(4, 2);
     const { game, breaking } = table;
     const fall = (): void => {
-      const o = game.world.spawn(ARCH.mixer, game.hole.x, game.hole.z, 0.4, 1, 1, 1, 0xffffff, State.Still);
+      const o = game.world.spawn(ARCH.scoreboard, game.hole.x, game.hole.z, 0.4, 1, 1, 1, 0xffffff, State.Still);
       expect(game.claim(o, 0, 0)).toBe(true);
       table.most = 0;
     };
-    expect(breaking.ready('mixer')).toBe(false);
+    expect(breaking.ready('scoreboard')).toBe(false);
     fall();
     // A slow picture, and it is half gone.
     const body = game.bodies.list.find((b) => b.active)!;
     while (body.py > 0) game.bodies.step(DT, game.hole, 1);
     table.step(3);
     expect(table.most).toBe(0);
-    expect(breaking.ready('mixer')).toBe(true);
+    expect(breaking.ready('scoreboard')).toBe(true);
     fall();
     table.step(3);
     expect(table.most).toBeGreaterThan(1);
@@ -396,7 +391,7 @@ describe('in the hole', () => {
 
   test('a new run begins without them', () => {
     const table = new Table(4, 2);
-    table.put('bus');
+    table.put('billboard');
     table.step(4, () => {
       if (table.breaking.count > 0) table.stage.clear();
     });
@@ -407,7 +402,7 @@ describe('in the hole', () => {
   test('what is too wide for a hole that has shrunk does not shake', () => {
     const table = new Table(6, 2);
     const { breaking, game } = table;
-    table.put('transporter', 1);
+    table.put('scaffold', 1);
     for (let k = 0; k < 60 && breaking.count === 0; k++) table.step(DT);
     expect(breaking.count).toBeGreaterThan(1);
     game.hole.r = 1.6;

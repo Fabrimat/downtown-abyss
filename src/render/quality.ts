@@ -18,7 +18,7 @@ export interface QualityLevel {
   detail: number;
   /** Fraction of particles. */
   effects: number;
-  /** Large things come apart in the hole: most parts at once, and most of one thing. */
+  /** Long and high things come apart in the hole: most parts at once, and most of one thing. */
   parts: readonly [all: number, each: number];
   /** Waves in several layers on open water. */
   waves: boolean;
