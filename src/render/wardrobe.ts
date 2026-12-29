@@ -380,6 +380,14 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       set({ skirt: 'cream', hat: 'white', shoe: 'ink' });
       hat('chef');
       break;
+    case 'prisoner':
+      // Stripes, as nobody has worn them for a hundred years.
+      top('white');
+      legs('white');
+      set({ cuff: 'ink', shin: 'grey', hat: 'white', shoe: 'ink' });
+      hat('beanie', 0.6);
+      look.load = 'bars';
+      break;
     case 'cleaner':
       top(cloth(['orange', 'forest', 'sea'] as const));
       legs(look.dyes[DYE.top]!);
@@ -435,7 +443,7 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
     legs(look.dyes[DYE.skirt]!);
   }
   // The back of the chair is where a bag would hang.
-  if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes') look.load = null;
+  if (aid === 'wheelchair' && look.load !== 'hood' && look.load !== 'tie' && look.load !== 'stripes' && look.load !== 'bars') look.load = null;
   if (aid === 'dog') look.gait = 'walk';
   return look;
 
@@ -491,7 +499,7 @@ export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ?
 const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'biker', 'racer']);
 
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'biker', 'racer']);
+const UNIFORM: ReadonlySet<Role> =new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer']);
 /** Heads that need no wool on top. */
 const WARM: ReadonlySet<Wear['hair'] | null> = new Set<Wear['hair'] | null>(['helmet', 'chef', 'peaked', 'hood', 'beanie']);
 

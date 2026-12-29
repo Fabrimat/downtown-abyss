@@ -98,6 +98,12 @@ const EARN: Record<string, (d: Desk) => void> = {
     const [x, z] = waters(7).offing!;
     Object.assign(d.game.hole, { x, z });
   },
+  dam: (d) => times(5, () => d.ledger.dam('break')),
+  wheels: (d) => times(5, () => d.ledger.fair('loose')),
+  caught: (d) => d.ledger.fair('caught'),
+  launches: (d) => times(5, () => d.ledger.launch('up')),
+  toppled: (d) => d.ledger.launch('topple'),
+  thrust: (d) => d.ledger.launch('thrust'),
   farm: (d) => d.eat('wheat', 100),
   camp: (d) => {
     d.game.time = NIGHT;
@@ -176,14 +182,15 @@ const EARN: Record<string, (d: Desk) => void> = {
   skate: (d) => {
     d.game.world.frozen = () => true;
     d.look();
-    d.game.hole.x += 500;
+    d.game.hole.x += 501;
   },
   snowmen: (d) => d.eat('snowman', 50),
   cranes: (d) => d.eat('gantry', 50),
   lighthouse: (d) => d.eat('lighthouse'),
   towels: (d) => (['towel', 'parasol', 'deckchair'] as const).forEach((k) => d.eat(k, 100)),
   menu: (d) => KITCHENS.slice(0, 15).forEach((k) => d.eat(k)),
-  catch: (d) => (['nets','netrack', 'pots', 'fishbox'] as const).forEach((k) => d.eat(k, 125)),
+  campers: (d) => (['motorhome', 'campervan', 'caravan'] as const).forEach((k) => d.eat(k, 84)),
+  catch: (d) => (['nets', 'netrack', 'pots', 'fishbox'] as const).forEach((k) => d.eat(k, 125)),
   trio: (d) => (['ambulance', 'police', 'engine'] as const).forEach((k) => d.eat(k)),
   fires: (d) => times(50, () => d.ledger.doused('hole')),
   stakes: (d) => times(50, () => d.ledger.field('cut')),
@@ -325,7 +332,8 @@ describe('permits', () => {
   });
 
   test('all kinds of area exist close enough to be visited', { timeout: 60_000 }, () => {
-    const missing = new Set<string>(VISITS);
+    // Christmas is only there for some weeks, and no permit needs it.
+    const missing = new Set<string>(VISITS.filter((a) => a !== 'yule'));
     for (const seed of [7, 11]) {
       const { cutter } = new World(seed);
       for (let r = 0; r < 60 && missing.size > 0; r++) {

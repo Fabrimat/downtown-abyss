@@ -11,7 +11,7 @@ import { hash01 } from '../core/rng';
 import { FLAT } from './archetypes';
 import { MAX_BODIES, type Bodies } from './bodies';
 import { draught } from './buoyancy';
-import { CH, WATER } from './terrain';
+import { CH } from './terrain';
 import { State, type Obj, type World } from './world';
 
 /** Metres per second at which things drift. */
@@ -82,7 +82,7 @@ export class Flotsam {
       }
       // Left on the water by somebody. It takes its turn when the solver has room.
       if (o === held || o.state !== State.Still || o.arch.cat === 'people' || this.bodies.count >= SPARE) continue;
-      if (world.land.ground(o.x, o.z) < WATER && world.open(o.x, o.z)) this.bodies.add(o);
+      if (world.land.ground(o.x, o.z) < world.land.tide(o.x, o.z) && world.open(o.x, o.z)) this.bodies.add(o);
     }
     // Eaten, or out of sight and gone. The object may be something else by now.
     rest.forEach(this.forget);
@@ -174,7 +174,7 @@ export class Flotsam {
         const px = x + tx * part + (side === 0 ? reach : side === 1 ? -reach : 0);
         const pz = z + tz * part + (side === 2 ? reach : side === 3 ? -reach : 0);
         if (!world.chunkAt(px, pz)) return Infinity;
-        sum += Math.max(0, world.land.ground(px, pz) - (WATER - 0.3));
+        sum += Math.max(0, world.land.ground(px, pz) - (world.land.tide(px, pz) - 0.3));
         if (!world.open(px, pz)) sum++;
       }
     }

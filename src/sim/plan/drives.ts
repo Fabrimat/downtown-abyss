@@ -57,6 +57,21 @@ export function room(line: Line, side: number, s: number, wide: number, berths: 
   return drives.every((d) => d.line !== line || d.side !== side || Math.abs(d.s - s) >= half + d.wide / 2 + FLARE + APART);
 }
 
+/** No crossing takes more of a road than this. */
+const WIDEST = 17;
+
+/**
+ * The same for whoever chooses a place while the plan is still being made. A crossing at the edge of a region grows when
+ * the region behind it is made, and the choice may not depend on which of them came first.
+ */
+export function always(line: Line, s: number, wide: number): boolean {
+  if (!room(line, 0, s, wide)) return false;
+  const keep = WIDEST + CROSSING + wide / 2 + FLARE;
+  // Lines that two regions share have a fixed set of nodes.
+  const edge = (n: Line['a']): boolean => n.lines.some((l) => !l.open);
+  return (s >= keep || !edge(line.a)) && (s <= line.length - keep || !edge(line.b));
+}
+
 /** The place closest to `s`, and at most `by` metres away from it, where a drive can open. Null if there is none. */
 export function nearest(line: Line, side: number, s: number, wide: number, by: number, berths: readonly Berth[] = [], drives: readonly Drive[] = []): number | null {
   for (let d = 0; d <= by; d++) for (const at of d ? [s + d, s - d] : [s]) if (room(line, side, at, wide, berths, drives)) return at;
