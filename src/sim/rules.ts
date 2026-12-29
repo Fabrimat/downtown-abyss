@@ -74,6 +74,20 @@ export function scoreFor(need: number, worth: number, multiplier: number): numbe
 
 /** Seconds a starving hole survives before it closes. */
 export const CLOSING_TIME = 6;
+/** Without hunger: seconds until a hole of any size is shovelled shut when nothing falls into it. */
+export const FILL_TIME = 540;
+/** How much of that a bite undoes, for each percentage point of hunger that it would restore. */
+export const DIG = 0.02;
+/** A bite that the hole went for undoes at least this much, or a tiny one that is hardly ever moved would lose. */
+export const DIG_LEAST = 0.3;
+/** Seconds after a move or a gulp in which a bite counts as gone for. */
+export const DIG_TIME = 4;
+/** Radius at which there is no hole left to speak of. */
+export const SHUT = 0.35;
+
+/** The radius that is left when this part of the hole, 0 to 1, is filled in. Slow at first: what still has its size can still eat. */
+export const filledRadius = (r: number, filled: number): number => r - (r - SHUT) * filled * filled;
+
 /** Different categories in one chain that make a square meal. */
 export const SQUARE_MEAL = 5;
 

@@ -113,6 +113,15 @@ const MIXES: Partial<Record<Area, Mix>> = {
   beach: { gelateria: 6, burgers: 3, cafe: 4, bar: 3, fish: 3, sports: 3, minimarket: 2, sweets: 2 },
   harbour: { fish: 4, bar: 3, hardware: 3, kebab: 2, minimarket: 2, hotel: 1 },
   industrial: { hardware: 4, burgers: 3, kebab: 3, cafe: 3, minimarket: 2, gym: 2, furniture: 3, bicycles: 2 },
+  hospital: { pharmacy: 6, florist: 5, cafe: 3, optician: 2, bakery: 2, newsagent: 2 },
+  precinct: DAILY,
+  firestation: DAILY,
+  school: { sweets: 5, books: 4, toys: 3, bakery: 3, bicycles: 2, minimarket: 2, gelateria: 2 },
+  sports: { sports: 5, bar: 4, burgers: 3, gym: 3, bicycles: 2, gelateria: 2 },
+  cemetery: { florist: 6, cafe: 2, bakery: 2, antiques: 2, post: 1 },
+  walled: { trattoria: 5, antiques: 4, bakery: 4, bar: 4, books: 2, jeweller: 2, sweets: 2, hotel: 2 },
+  alpine: { sports: 4, bakery: 4, butcher: 3, bar: 4, hotel: 3, hardware: 2, trattoria: 2 },
+  yule: { toys: 6, sweets: 5, bakery: 4, cafe: 3, florist: 1, clothes: 2 },
 };
 
 /** Streets that are known for one thing. */
@@ -151,6 +160,9 @@ export function chance(area: Area, main: boolean): number {
     case 'village':
     case 'fishing':
     case 'suburbs':
+    case 'walled':
+    case 'alpine':
+    case 'yule':
       return 1;
     default:
       return MIXES[area] ? 0.8 : 0;
