@@ -160,3 +160,47 @@ test('nobody meets a bus nose to nose in a road that is too short for the two', 
   expect(tried).toBeGreaterThan(3);
   expect(turned).toBeGreaterThan(0);
 });
+
+// A bus that turned right against a cyclist at the line, and a coach that met a tanker which was past its line already.
+test.each([
+  [1, -4091, 1433],
+  [2, 2317, 2945],
+])('city %i: nobody waits for ever around a hole that stands still at %i,%i', { timeout: 240_000 }, (seed, x, z) => {
+  const game = new Game({ seed, x, z, mass: massFor(0.85), mode: 'sated' });
+  game.range = 150;
+  game.prepare();
+  const [hx, hz] = [game.hole.x, game.hole.z];
+  const still = new Map<Car, { since: number; x: number; z: number }>();
+  let longest = 0;
+  let who = '';
+  let stand = 0;
+  let all = 0;
+  for (let k = 1; k <= 30 * 240; k++) {
+    game.mass = massFor(0.85);
+    game.hunger = 90;
+    game.attention = 0;
+    [game.hole.x, game.hole.z] = [hx, hz];
+    game.hole.vx = game.hole.vz = 0;
+    game.update(DT, 0, 0);
+    if (game.choice) game.decline();
+    if (k % 30) continue;
+    const t = k / 30;
+    stand = all = 0;
+    for (const c of game.traffic.cars) {
+      if (!c.active) {
+        still.delete(c);
+        continue;
+      }
+      let was = still.get(c);
+      if (!was || Math.hypot(was.x - c.box.x, was.z - c.box.z) > 1) still.set(c, (was = { since: t, x: c.box.x, z: c.box.z }));
+      if (c.inside) continue;
+      all++;
+      if (t - was.since >= 60) stand++;
+      if (c.stuck <= longest) continue;
+      longest = c.stuck;
+      who = `${c.obj.arch.key} at ${c.box.x.toFixed(1)},${c.box.z.toFixed(1)} after ${t} s, ${c.turn >= 0 ? 'in the junction' : c.over ? 'past the line' : 'on the road'}`;
+    }
+  }
+  expect(longest, who).toBeLessThan(45);
+  expect(stand, `of ${all} stand for a minute`).toBeLessThan(all / 4);
+});
