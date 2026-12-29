@@ -355,7 +355,8 @@ const UNDER = {
   // They hang out from inside of the hat and end almost flat: with a long point at the end they would be ears again.
   puffs: (s) => {
     stubble(s);
-    for (const k of [-1, 1]) s.tube(HEAD, [[0.035, 0, 0, k * 0.19, -0.1], [0.075, 0.098, 0.094, k * 0.186, -0.095], [0.262, 0.05, 0.055, k * 0.135, -0.07]], 4, DYE.hair, { phase: k * 0.3 });
+    const top = s.far ? 0 : 0.045;
+    for (const k of [-1, 1]) s.tube(HEAD, [[0.035, 0, 0, k * 0.19, -0.1], [0.075, 0.098, 0.094, k * 0.186, -0.095], [0.245, top, top, k * 0.105, -0.06]], 4, DYE.hair, { phase: k * 0.3 });
   },
   locs: (s) => void ropes(s, -0.02, 0.042),
   braids: (s) => void ropes(s, -0.2, 0.026),
