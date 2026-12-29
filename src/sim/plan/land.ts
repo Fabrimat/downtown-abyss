@@ -196,7 +196,7 @@ export class Land extends Terrain {
         if (lake) out.lakes.push(b.pts);
       }
     }
-    if (out.rivers.length + out.shores.length > 0) for (const l of seen) if (ROADS[l.kind] || l.kind === 'rail') this.raise(l, out, x, z);
+    if (out.rivers.length + out.shores.length > 0 || (plan.canals && out.quays.length > 0)) for (const l of seen) if (ROADS[l.kind] || l.kind === 'rail') this.raise(l, out, x, z);
     return out;
   }
 
@@ -212,7 +212,10 @@ export class Land extends Terrain {
       let low = false;
       if (k < n) {
         const [x, z] = along(l.pts, ((k + 0.5) * l.length) / n);
-        if (x > x0 - 20 && x < x0 + CH + 20 && z > z0 - 20 && z < z0 + CH + 20) low = Math.min(closest(a.rivers, x, z), closest(a.shores, x, z)) < BEACH + half + LATTICE;
+        if (x > x0 - 20 && x < x0 + CH + 20 && z > z0 - 20 && z < z0 + CH + 20) {
+          low = Math.min(closest(a.rivers, x, z), closest(a.shores, x, z)) < BEACH + half + LATTICE;
+          if (this.plan.canals) low ||= closest(a.quays, x, z) < half + LATTICE || a.wet.some((w) => inside(w, x, z));
+        }
       }
       if (low && from < 0) from = k;
       if (!low && from >= 0) {

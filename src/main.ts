@@ -104,8 +104,10 @@ function greet(): Promise<unknown> {
 
 /** The real city that was asked for with `place`, see docs/cities.md. */
 async function realCity(): Promise<RealMap | null> {
-  if (params.get('place') !== 'messina') return null;
-  return (await import('./cities/messina.json')).default as unknown as RealMap;
+  const place = params.get('place');
+  if (place === 'messina') return (await import('./cities/messina.json')).default as unknown as RealMap;
+  if (place === 'gent') return (await import('./cities/gent.json')).default as unknown as RealMap;
+  return null;
 }
 
 /** What the page says about itself. */
@@ -695,7 +697,7 @@ async function boot(): Promise<void> {
   /** Whose map it is: there for as long as the city is. */
   const source = el('p', 'source');
   source.hidden = true;
-  const cite = (): void => void (source.textContent = t('hud.source'));
+  const cite = (): void => void (source.textContent = t(real?.name === 'gent' ? 'hud.source_gent' : 'hud.source_messina'));
   cite();
   app.append(source);
 
@@ -864,7 +866,7 @@ async function boot(): Promise<void> {
     if (save.taught) ui.notice(...seasonNews(game.season));
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district) : news('endless')));
     // The last one stays the longest.
-    if (visiting) ui.notice(...news('real'));
+    if (visiting) ui.notice(...news(real!.name === 'gent' ? 'gent' : 'messina'));
     // The cards that were on the table still are.
     if (game.choice && !auto) {
       input.release();

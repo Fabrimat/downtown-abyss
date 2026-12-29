@@ -33,6 +33,8 @@ export interface CityMap {
   /** Whose work it is, and under which licence. */
   notice: string;
   name: string;
+  /** Its water is that of rivers between quays, not the sea. */
+  calm?: boolean;
   /** West, north, east, south. */
   bounds: [number, number, number, number];
   nodes: number[];
@@ -67,7 +69,7 @@ const STILL: Flow = { down: -1, lake: false };
 
 /** There is no region around a real city: no other towns, no railways from elsewhere and no mountains. */
 class Alone extends Macro {
-  constructor(seed: number, private readonly bounds: CityMap['bounds']) {
+  constructor(seed: number, private readonly bounds: CityMap['bounds'], private readonly inland: boolean) {
     super(seed);
   }
 
@@ -87,9 +89,9 @@ class Alone extends Macro {
     return 0.6;
   }
 
-  /** The water in it is the sea. */
+  /** Is the water in it the sea? */
   override wet(): number {
-    return 1;
+    return this.inland ? 0 : 1;
   }
 
   override flow(): Flow {
@@ -132,9 +134,11 @@ class Alone extends Macro {
 export class RealPlan extends Plan {
   private readonly home: Face;
   override readonly fence: Fence;
+  override readonly canals: boolean;
 
   constructor(readonly map: CityMap, seed: number, christmas = false) {
-    super(seed, christmas, new Alone(seed, map.bounds));
+    super(seed, christmas, new Alone(seed, map.bounds, map.calm ?? false));
+    this.canals = map.calm ?? false;
     const net = new Net(FIRST);
     const nodes: Node[] = [];
     for (let k = 0; k < map.nodes.length; k += 2) nodes.push(net.node(map.nodes[k]!, map.nodes[k + 1]!));

@@ -37,19 +37,19 @@ const T = 1;
 type Outline = readonly (readonly [x: number, y: number])[];
 
 /** An outline, counter-clockwise as seen from the front, between two depths. */
-function prism(g: Geo, pts: Outline, z0: number, z1: number, hex: number): void {
+export function prism(g: Geo, pts: Outline, z0: number, z1: number, hex: number): void {
   const at = (k: number, z: number): number[] => [...pts[k % pts.length]!, z];
   for (let k = 1; k + 1 < pts.length; k++) g.tri3(at(0, z1), at(k, z1), at(k + 1, z1), hex, 0).tri3(at(0, z0), at(k + 1, z0), at(k, z0), hex, 0);
   for (let k = 0; k < pts.length; k++) g.quad(at(k, z1), at(k, z0), at(k + 1, z0), at(k + 1, z1), hex);
 }
 
 /** An opening with a round top in a wall that looks along z, or along x if `side` is given. */
-function arch(g: Geo, x: number, y: number, z: number, w: number, h: number, hex: number, side = false, deep = 0.16, glow = 0): void {
+export function arch(g: Geo, x: number, y: number, z: number, w: number, h: number, hex: number, side = false, deep = 0.16, glow = 0): void {
   g.box(x, y, z, side ? deep : w, h, side ? w : deep, hex, 0, glow).roll(x, y + h, z, w / 2, glow ? deep - 0.05 : deep, 10, hex, 0, side);
 }
 
 /** Somebody who stands, `h` metres high. */
-function figure(g: Geo, x: number, y: number, z: number, h: number, hex: number): void {
+export function figure(g: Geo, x: number, y: number, z: number, h: number, hex: number): void {
   g.box(x, y, z, h * 0.26, h * 0.8, h * 0.2, hex, 0, 0, 0.75).ball(x, y + h * 0.9, z, h * 0.1, h * 0.11, h * 0.1, hex);
 }
 

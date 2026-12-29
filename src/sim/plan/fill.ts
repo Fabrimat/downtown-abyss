@@ -737,6 +737,14 @@ const PLASTER = [0xe8c48e, 0xf0dcb4, 0xdda184, 0xe9b7a2, 0xd9c7a4, 0xf3e6cf] as 
 const STYLED: readonly (readonly [ArchKey, number])[] = [
   ['palazzata', 0xece0c6], ['palazzata', 0xe6cfae], ['palazzata', 0xf0e8d6],
   ['zanca', 0xe8c690], ['zanca', 0xe8c690], ['zanca', 0xe8c690],
+  // Houses with a gable: with steps, with curves, and what stands behind either.
+  ['stepgable', 0xb8674c], ['stepgable', 0xd8b483], ['stepgable', 0xc98a68],
+  ['bellgable', 0xe9dcc0], ['bellgable', 0xc4795c], ['bellgable', 0xdfc391],
+  ['longhouse', 0xb8674c], ['longhouse', 0xd8b483], ['longhouse', 0xc98a68],
+  ['longhouse', 0xe9dcc0], ['longhouse', 0xc4795c], ['longhouse', 0xdfc391],
+  ['cityhall', 0xd9cdb2], ['cityhall', 0xd9cdb2], ['cityhall', 0xd9cdb2],
+  ['postwing', 0xcfc0a0], ['postwing', 0xcfc0a0], ['postwing', 0xcfc0a0],
+  ['tilehouse', 0xe4d6b8], ['tilehouse', 0xb96f55], ['tilehouse', 0xd9bb8c],
 ];
 
 /** A block of a real city: what stands there is given, and only what people leave about is not. */

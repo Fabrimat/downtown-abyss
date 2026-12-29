@@ -91,6 +91,10 @@ const CLOSE = 15;
 /** A block narrower than this is the space between two carriageways, and so is one without houses up to the second width. */
 const THIN = 9.5;
 const STRIP = 22;
+/** A street from a junction to the water may be this short. */
+const BANK = 9.5;
+/** A block with fewer square metres than this belongs to the one beside it. */
+const CRUMB = 40;
 /** Cosine of the smallest angle between two streets. */
 const SHARP = 0.93;
 
@@ -100,9 +104,12 @@ export class Graph {
 
   /** `built` tells whether there are houses in an outline. */
   private readonly built: (p: readonly XZ[]) => boolean;
+  /** Is there water inside, with bridges over it? Then streets may run close to it and across. */
+  private readonly rivers: boolean;
 
-  constructor(built: (p: readonly XZ[]) => boolean) {
+  constructor(built: (p: readonly XZ[]) => boolean, rivers = false) {
     this.built = built;
+    this.rivers = rivers;
   }
 
   add(a: Knot, b: Knot, pts: XZ[], kind: Kind, rank: number): Edge {
@@ -138,7 +145,7 @@ export class Graph {
         const hit = this.meet(this.edges[i]!, this.edges[j]!);
         if (!hit) continue;
         const [e, f] = [this.edges[i]!, this.edges[j]!];
-        const n: Knot = { x: hit.x, z: hit.z, fixed: Math.max(e.kind === 'street' ? 0 : 1, f.kind === 'street' ? 0 : 1) };
+        const n: Knot = { x: hit.x, z: hit.z, fixed: this.rivers && (e.kind === 'shore' || f.kind === 'shore') ? 2 : Math.max(e.kind === 'street' ? 0 : 1, f.kind === 'street' ? 0 : 1) };
         this.split(e, hit.k, n);
         this.split(f, hit.q, n);
         found = true;
@@ -263,6 +270,7 @@ export class Graph {
     for (const e of this.edges) {
       const n = lengthOf(e.pts);
       const free = e.kind === 'street' || e.kind === 'edge';
+      if (this.rivers && (e.a.fixed > 1 || e.b.fixed > 1) && n >= BANK) continue;
       if (!free || n >= least || (e.a.fixed > 1 && e.b.fixed > 1) || e.a === e.b) continue;
       least = n;
       best = e;
@@ -279,6 +287,7 @@ export class Graph {
       let around = 0;
       for (const { e } of ring) around += lengthOf(e.pts);
       const wide = area2(p) / around;
+      if (this.rivers && ring.some(({ e }) => e.kind === 'shore')) continue;
       if (streets.length === 0 || wide > STRIP || (wide > THIN && this.built(p))) continue;
       if (ring.length > 2) {
         const short = streets.filter((e) => e.a !== e.b && (e.a.fixed < 2 || e.b.fixed < 2)).sort((a, b) => lengthOf(a.pts) - lengthOf(b.pts))[0];
@@ -342,7 +351,7 @@ export class Graph {
           const [f, bx, bz] = ways[j]!;
           if (ax * bx + az * bz < SHARP) continue;
           const some = [e, f].filter((q) => q.kind === 'street');
-          if (some.length === 0) continue;
+          if (some.length === 0 || (this.rivers && (e.kind === 'shore' || f.kind === 'shore'))) continue;
           this.drop(worst(some), 'sharp corner');
           return true;
         }
@@ -367,13 +376,27 @@ export class Graph {
     return lost.length > 0;
   }
 
+  /** Ends of a bank that stick out of the frame, and banks that cut off next to nothing. */
+  private trim(): boolean {
+    const at = this.at();
+    const stub = this.edges.find((e) => e.kind === 'shore' && [e.a, e.b].some((n) => at.get(n)!.length === 1));
+    const crumbs = stub ? [] : this.blocks().filter((r) => Math.abs(area2(outline(r))) / 2 < CRUMB);
+    const bank = stub ?? crumbs.flatMap((r) => r.map((s) => s.e)).find((e) => e.kind === 'shore');
+    if (!bank) return false;
+    this.drop(bank);
+    // Without the bank it may be an ordinary bend of a street.
+    for (const n of [bank.a, bank.b]) if (at.get(n)!.every((e) => e === bank || e.kind === 'street')) n.fixed = 0;
+    return true;
+  }
+
   /** Until nothing is left to do. */
   tidy(): void {
     for (let guard = 0; guard < 20000; guard++) {
       if (this.cross() || this.prune() || this.melt() || this.gather()) continue;
       for (const e of this.edges) if (e.kind === 'street') e.pts = simplify(e.pts, 0.8);
       if (this.whole() || this.narrow() || this.open()) continue;
-      if (!this.cross()) return;
+      if (this.cross() || (this.rivers && this.trim())) continue;
+      return;
     }
     throw new Error('the streets do not come to rest');
   }

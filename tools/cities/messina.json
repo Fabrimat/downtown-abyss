@@ -16,6 +16,7 @@
   "scenery": 170,
   "far": 700,
   "quay": 2,
+  "heights": "Regione Siciliana, SITR, modello digitale del terreno 2013, CC BY 4.0",
   "paved": [1290242846, 826445168, 1290249643, 1112024846],
   "without": [28233134, 1327180634, 153580639],
   "styles": [
