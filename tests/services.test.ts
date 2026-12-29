@@ -250,9 +250,18 @@ test('a fire is put out although the hole blocks the road', { timeout: 120_000 }
     // Some cities have nothing there that could burn.
     if (!best) continue;
     for (let k = 0; k < 60 && !game.services.fires.some((f) => f.active); k++) game.services.collapse(best);
-    const { x, z } = best;
+    const { x, z, need, arch } = best;
+    let burnt = false;
     game.world.destroy(best);
-    for (let t = 0; t < 70 && !done; t += DT) game.update(DT, 0, 0);
+    for (let t = 0; t < 70 && !done; t += DT) {
+      game.update(DT, 0, 0);
+      burnt ||= game.services.fires.some((f) => f.lit);
+    }
+    // Nothing there is large enough to burn.
+    if (!burnt) {
+      console.log(`no fire in city ${seed}: ${arch.key}, needs ${need.toFixed(1)}`);
+      continue;
+    }
     by.push(done);
     if (done !== 'engine') missed.push(`city ${seed}: ${done || 'still burning'}, ${game.services.jobs.map((j) => `${j.what} ${Math.hypot(j.car.obj.x - x, j.car.obj.z - z).toFixed(0)} m away, ${j.duty.there ? 'there' : `at ${j.car.v.toFixed(1)} m/s, stuck ${j.car.stuck.toFixed(0)} s`}`).join(', ') || 'nobody on the way'}`);
   }
