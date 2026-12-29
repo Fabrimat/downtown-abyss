@@ -98,7 +98,14 @@ export const enum Act {
   /** Upright on a bicycle, and bent low over it. */
   Pedal,
   Race,
+  /** In deep water, and out of it over the edge of a quay. */
+  Swim,
+  Climb,
 }
+
+/** The feet of somebody who swims are so many metres below the surface, for a tall adult. Climbing out takes so many seconds. */
+export const DEEP = 1.28;
+export const CLIMB = 1.1;
 
 /** Whoever sits is no further than this from the middle of the seat. */
 export const SEATED = 1.2;
@@ -146,6 +153,7 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   dam: ['tourist', 'tourist', 'builder', 'pupil', 'casual'],
   funfair: ['pupil', 'pupil', 'tourist', 'casual', 'casual', 'pupil'],
   launch: ['tourist', 'tourist', 'builder', 'office', 'pupil', 'casual'],
+  mall: ['shopper', 'shopper', 'shopper', 'pupil', 'casual', 'smart'],
   stadium: ['casual', 'casual', 'pupil', 'sport', 'tourist', 'casual', 'shopper'],
 };
 const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'police', 'courier', 'cleaner'];

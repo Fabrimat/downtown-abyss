@@ -5,6 +5,7 @@
  * vehicle has to renew `openAt` in every step to keep its doors open. So whatever the hole
  * takes away in the middle of it, nobody is left waiting for somebody who is gone.
  */
+import type { Bay } from './plan/bays';
 import type { Line } from './plan/net';
 import type { Chunk, Obj } from './world';
 
@@ -19,6 +20,8 @@ export class Halt {
   mask = 0;
   /** Step number in which a vehicle last held its doors open here. */
   openAt = -10;
+  /** Step number in which a bus last stood here, with open doors or not. */
+  busAt = -10;
   doors = 0;
   /** People get into a bus one after the other: nobody else sets out before this time. */
   nextAt = 0;
@@ -46,6 +49,8 @@ export class Halt {
     readonly line: Line,
     /** Metres along (ux, uz) from the middle to the stairs or the hall. 0 where the street is the only way. */
     readonly way = 0,
+    /** How it lies beside a cycle path, or null where there is none. */
+    readonly bay: Bay | null = null,
   ) {}
 
   /** The shelter or the platform is still there. */
@@ -85,6 +90,11 @@ export class Halt {
     this.doorZ[this.doors] = z;
     this.carriers[this.doors] = carrier;
     this.doors++;
+  }
+
+  /** Does a bus stand here, or a tram with open doors? Cyclists may move before it does, so the step before counts too. */
+  served(tick: number): boolean {
+    return Math.max(this.busAt, this.kind === 'tram' ? this.openAt : -10) >= tick - 1;
   }
 
   /** Vehicles move before people do, so open doors always carry the number of this very step. */

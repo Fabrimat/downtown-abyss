@@ -213,6 +213,16 @@ const rows = {
   linkspan: ['street', 7.0, 4.6, 9.0, S],
   harbourmaster: ['buildings', 9.0, 13.0, 8.0, S],
   bollard: ['street', 0.6, 0.7, 0.6],
+  // The large terminal. A ship of 120 m is made of sections, each with its containers, so it can be eaten bit by bit.
+  shipbow: ['vehicles', 18.0, 16.5, 24.0, { worth: 1.3 }],
+  shipmid: ['vehicles', 18.0, 18.4, 24.0, { worth: 1.3 }],
+  shipstern: ['vehicles', 18.0, 28.0, 24.0, { worth: 1.5 }],
+  boxbay: ['street', 16.3, 10.4, 6.3, S],
+  quaycrane: ['buildings', 15.4, 44.0, 52.0, { solid: true, need: 12.5 }],
+  yardcrane: ['buildings', 10.1, 18.1, 24.0, { solid: true, need: 7.5 }],
+  straddle: ['vehicles', 5.0, 12.0, 9.0],
+  carferry: ['vehicles', 14.0, 16.6, 64.0, { need: 12.5, worth: 1.6 }],
+  ferryflap: ['street', 8.4, 0.6, 7.0],
   // Where the fish comes ashore
   fishhall: ['buildings', 18.0, 7.0, 10.0, S],
   icehouse: ['buildings', 5.4, 9.5, 5.4, S],
@@ -464,6 +474,22 @@ const rows = {
   bunker: ['buildings', 9.0, 5.8, 6.4, { solid: true, worth: 1.3 }],
   launchboard: ['street', 5.2, 4.6, 0.7, { need: 1.6 }],
   radardish: ['street', 4.9, 6.7, 4.4, { need: 2.0, worth: 1.3 }],
+  // The large shopping centre, in pieces: shops, the way in, both ends of the hall, and the glass over it on its posts.
+  fashionshop: ['buildings', 11.9, 8.3, 9.0, { need: 4.4, solid: true, worth: 1.3 }],
+  toyshop: ['buildings', 11.9, 8.1, 9.0, { need: 4.4, solid: true, worth: 1.3 }],
+  soundshop: ['buildings', 11.9, 8.2, 9.0, { need: 4.4, solid: true, worth: 1.3 }],
+  gardenshop: ['buildings', 11.9, 8.1, 9.0, { need: 4.4, solid: true, worth: 1.3 }],
+  stockroom: ['buildings', 12.0, 7.9, 8.8, { need: 4.8, solid: true, worth: 1.2 }],
+  mallgate: ['buildings', 12.0, 11.4, 9.0, { need: 6.5, worth: 1.5 }],
+  mallend: ['buildings', 13.9, 8.0, 0.8, { need: 5.6, solid: true, worth: 1.3 }],
+  glassroof: ['street', 11.9, 2.9, 13.8, { need: 3.0, worth: 1.2 }],
+  glasspost: ['street', 0.6, 7.2, 0.6, { need: 0.9 }],
+  mallfountain: ['street', 5.2, 3.8, 5.2, { need: 2.2, solid: true, worth: 1.5 }],
+  saleboard: ['street', 3.2, 4.5, 0.7, { need: 1.1, worth: 2 }],
+  escalator: ['street', 1.9, 5.0, 9.4, { need: 2.4, solid: true, worth: 1.4 }],
+  podium: ['street', 5.0, 2.8, 5.0, { need: 1.9, solid: true, worth: 1.8 }],
+  palmpot: ['nature', 2.1, 2.8, 2.1, { need: 0.7 }],
+  clothesrack: ['street', 1.7, 1.6, 0.6],
   // The stadium. Everybody in a sector goes down with it.
   stand: ['buildings', 16.0, 7.4, 8.1, { need: 6.4, solid: true, worth: 1.8 }],
   stadiumwall: ['buildings', 16.0, 11.0, 2.9, { need: 8, solid: true, worth: 1.4 }],
@@ -482,11 +508,11 @@ const rows = {
 export type ArchKey = keyof typeof rows;
 
 /** Besides people and buildings. */
-const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'stadiummast', 'matchboard', 'stadiumgate']);
+const UPRIGHT = new Set<ArchKey>(['charger', 'burgersign', 'conesign', 'doughnutsign', 'pizzasign', 'pylon', 'trammast', 'tramsign', 'tramlight', 'townwall', 'walltower', 'towngate', 'belfry', 'well', 'pretzelcart', 'onionchurch', 'maypole', 'cheesestand', 'yuletree', 'candycane', 'reindeer', 'cocoastand', 'nutcracker', 'powerpylon', 'transformer', 'windturbine', 'solarpanel', 'towercrane', 'scaffold', 'sitehut', 'prisonwall', 'watchpost', 'prisongate', 'goal', 'floodlight', 'scoreboard', 'crypt', 'grave', 'ghost', 'windsock', 'menuboard', 'garland', 'pump', 'priceboard', 'trolley', 'icekiosk', 'flowerkiosk', 'marketstall', 'chestnuts', 'xmasstall', 'awning', 'powerpost', 'pitchsign', 'playtower', 'hydrant', 'postbox', 'lamp', 'signal', 'sign', 'table', 'stall', 'kiosk', 'busstop', 'stopsign', 'statue', 'fountain', 'billboard', 'gate', 'tree', 'pine', 'poplar', 'bigtree', 'crag', 'portal', 'scarecrow', 'sprinkler', 'beehive', 'corn', 'sunflower', 'vine', 'appletree', 'cow', 'sheep', 'pig', 'hen', 'horse', 'post', 'jetty', 'stake', 'mole', 'beacon', 'linkspan', 'pontoon', 'boatlift', 'parasol', 'volleynet', 'points', 'railsignal', 'sirenmast', 'spyglass', 'wheelframe', 'loosewheel', 'coasterpost', 'fairgate', 'ticketbooth', 'fusebox', 'fairstall', 'balloonstand', 'stagedrop', 'rocketstage', 'launcharm', 'fuelhose', 'launchbutton', 'launchboard', 'radardish', 'glassroof', 'glasspost', 'mallfountain', 'saleboard', 'escalator', 'podium', 'palmpot', 'clothesrack', 'stadiummast', 'matchboard', 'stadiumgate']);
 const ROUND = new Set<ArchKey>(['can', 'barrel', 'rock', 'log', 'pumpkin', 'bale', 'beachball', 'pizza', 'doughnut', 'gasbottle', 'cheesewheel', 'football']);
 
 /** Everything that belongs on the water. Birds fly up, the rest makes way for nobody. */
-export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse']);
+export const AFLOAT: ReadonlySet<ArchKey> = new Set<ArchKey>(['boat', 'barge', 'buoy', 'post', 'jetty', 'gull', 'swan', 'lilies', 'shoal', 'dolphin', 'whale', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'tender', 'mole', 'pontoon', 'yacht', 'stilthouse', 'shipbow', 'shipmid', 'shipstern', 'carferry']);
 /** Belongs on the water as well, but stands on the bottom: on posts, or on a heap of rocks. */
 export const FOOTED: ReadonlySet<ArchKey> = new Set<ArchKey>(['jetty', 'post', 'mole', 'stilthouse']);
 export const BIRDS: ReadonlySet<ArchKey> = new Set<ArchKey>(['gull', 'swan']);

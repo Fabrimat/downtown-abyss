@@ -7,6 +7,8 @@ import { DISH } from './eateries';
 import { Birds } from './birds';
 import { Boats, type Boat } from './boats';
 import { Bodies, MAX_BODIES, type HoleShape } from './bodies';
+import { CarFerries } from './carferries';
+import { Flotsam } from './flotsam';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Crews, type Patch } from './crews';
 import { CH } from './terrain';
@@ -43,6 +45,11 @@ import {
   speedFor,
   GROWTH_BASE,
   GROWTH_POWER,
+  FILL_TIME,
+  DIG,
+  DIG_LEAST,
+  DIG_TIME,
+  filledRadius,
 } from './rules';
 import { chill } from './folk';
 import { SEASON_LENGTH, crowdOf, seasonAt, weatherAt, yearOf, type Season, type Weather } from './seasons';
@@ -52,12 +59,16 @@ import { Reservoir, type DamEvent } from './dam';
 import { Field, type FieldEvent } from './field';
 import { Funfair, type FairEvent } from './funfair';
 import { Launch, type LaunchEvent } from './launch';
+import { Shopping, type MallEvent } from './mall';
 import { Match, type MatchEvent } from './stadium';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
 import { Trams } from './trams';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
+
+/** Seconds that something slides on a wet floor before it lies still again. */
+const SLIDING = 1.6;
 
 export type CityEvent = 'rush' | 'party' | 'gravy';
 
@@ -115,12 +126,16 @@ export interface GameHooks {
   fair(e: FairEvent, x: number, z: number, points: number): void;
   /** A rocket and its countdown. For a tick `n` is the second, otherwise the points. */
   launch(e: LaunchEvent, x: number, z: number, n: number): void;
+  /** The large shopping centre, its alarm and its sale. */
+  mall(e: MallEvent, x: number, z: number, points: number): void;
   /** Something has happened in the stadium. `n` is what it was worth. */
   match(e: MatchEvent, x: number, z: number, n: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
   splash(x: number, z: number, r: number): void;
+  /** Air comes up from something that sinks. */
+  bubbles(x: number, z: number, r: number): void;
   /** Birds take off from the water. */
   flight(x: number, z: number): void;
   closing(on: boolean): void;
@@ -171,9 +186,11 @@ export const NO_HOOKS: GameHooks = {
   dam: noop,
   fair: noop,
   launch: noop,
+  mall: noop,
   match: noop,
   wrecked: noop,
   splash: noop,
+  bubbles: noop,
   flight: noop,
   closing: noop,
   dawn: noop,
@@ -269,6 +286,7 @@ export class Game {
   readonly plan: Plan;
   readonly world: World;
   readonly bodies: Bodies;
+  readonly flotsam: Flotsam;
   readonly traffic: Traffic;
   readonly cycles: Cycles;
   readonly trains: Trains;
@@ -276,6 +294,7 @@ export class Game {
   readonly people: People;
   readonly animals: Animals;
   readonly boats: Boats;
+  readonly ferries: CarFerries;
   readonly birds: Birds;
   readonly crews: Crews;
   readonly services: Services;
@@ -288,6 +307,8 @@ export class Game {
   readonly funfair: Funfair;
   /** The launch site nearby. */
   readonly launch: Launch;
+  /** The large shopping centre nearby. */
+  readonly shopping: Shopping;
   /** The match in the stadium nearby. */
   readonly match: Match;
   /** What the mutations do. */
@@ -326,6 +347,21 @@ export class Game {
   over = false;
   /** Operation Cork has plugged it. */
   corked = false;
+  /** 0 to 1: how much of the hole has been shovelled full. What it had grown to is not lost, eating digs it out again. */
+  filled = 0;
+  /** Seconds in which a bite still counts as gone for by the player, not as something that fell in by itself. */
+  private sought = 0;
+
+  /** For records and permits: earth that was shovelled in does not take away how wide it has been. */
+  get widest(): number {
+    return this.filled > 0 ? radiusForMass(this.mass) : this.hole.r;
+  }
+
+  /** What ended the run, when it was not hunger or the player. */
+  get end(): 'corked' | 'filled' | null {
+    return this.corked ? 'corked' : this.filled >= 1 ? 'filled' : null;
+  }
+
   /** Somebody is still learning how to move and to eat: the Department looks away, and hunger waits. Set from outside. */
   gentle = false;
   /** Waiting for the player to pick one of these. */
@@ -393,6 +429,9 @@ export class Game {
     this.startYear = yearOf(this.season);
     weatherAt(this.startYear, this.weather);
     this.bodies = new Bodies(this.world, (o) => this.swallow(o));
+    this.bodies.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
+    this.bodies.onBubbles = (x, z, r) => this.hooks.bubbles(x, z, r);
+    this.flotsam = new Flotsam(this.world, this.bodies);
     this.traffic = new Traffic(this.world, rng);
     this.cycles = new Cycles(this.world, this.traffic, new Rng(hash(opts.seed, 94)));
     this.trains = new Trains(this.world, rng);
@@ -401,6 +440,10 @@ export class Game {
     this.people = new People(this.world, rng);
     // The water has luck of its own, so that the streets do not notice it.
     this.boats = new Boats(this.world, new Rng(hash(opts.seed, 98)));
+    this.people.swimming.hulls = this.boats.list;
+    this.people.swimming.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
+    this.ferries = new CarFerries(this.world, this.boats, this.people, this.traffic);
+    this.people.swimming.ships = this.ferries.ships;
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
@@ -454,16 +497,21 @@ export class Game {
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
-    // Without hunger there is no hurry: these three give more time.
+    // Without hunger there is no hurry: these give more time.
     const calm = !this.rules.hunger;
     this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
     this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, calm);
     this.match = new Match(this.world, this.people, { match: (e, x, z) => this.played(e, x, z) });
     this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
+    // Slowly at first: the water does the rest.
+    const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
+    this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
     this.people.cars = this.traffic.cars;
+    this.people.cycles = this.cycles.list;
+    this.people.cycling = this.cycles.passing;
     this.people.onKnock = (x, z) => this.hooks.knocked(x, z);
     // Born beside the pavement corner of a block, next to a crossing.
     if (opts.x !== undefined && opts.z !== undefined) [this.hole.x, this.hole.z] = [opts.x, opts.z];
@@ -509,6 +557,7 @@ export class Game {
       score: this.score,
       attention: this.attention,
       ...this.crews.air.freeze(),
+      filled: this.filled,
       meals: this.meals,
       downs: this.downs,
       corks: this.corks,
@@ -529,6 +578,7 @@ export class Game {
       spare: organs.spare,
       trail: packPairs(this.trail),
       taken: packTaken(this.world.missing()),
+      ferries: this.ferries.timetable.save(),
       matches: packPairs(this.match.ended),
     };
   }
@@ -548,6 +598,10 @@ export class Game {
     this.attention = f.attention;
     this.attentionStep = f.attention >= FULL_ATTENTION ? 5 : Math.floor(f.attention);
     this.crews.air.thaw(f);
+    if (this.rules.fill) {
+      this.filled = f.filled;
+      this.hole.r = filledRadius(this.hole.r, this.filled);
+    }
     this.meals = f.meals;
     this.downs = f.downs;
     this.corks = f.corks;
@@ -575,6 +629,7 @@ export class Game {
     this.lastDay = this.day;
     for (const [cx, cz] of unpackPairs(f.trail)) this.trail.mark(cx, cz);
     this.world.miss(unpackTaken(f.taken));
+    if (f.ferries) this.ferries.timetable.load(f.ferries);
     this.match.ended.push(...unpackPairs(f.matches ?? ''));
     this.dealer.state = f.dice[0];
     this.organs.rng.state = f.dice[1];
@@ -663,6 +718,7 @@ export class Game {
     this.traffic.prefill(env);
     this.cycles.prefill(env);
     this.people.prefill(env);
+    this.ferries.update(0, env, true);
     this.boats.prefill(env);
     this.trams.prefill(env);
   }
@@ -775,6 +831,7 @@ export class Game {
     }
     this.gulpTime = organs.gulpLength;
     this.gulpAge = 0;
+    this.sought = DIG_TIME;
     if (this.rules.hunger) this.hunger = Math.max(1,this.hunger - organs.gulpCost);
     organs.gulped();
     this.hooks.gulp(true);
@@ -872,6 +929,7 @@ export class Game {
     this.people.screams = 0;
     this.people.update(dt, this.crowdEnv(env));
     this.animals.update(dt, this.hole, this.range, !this.organs.hushed);
+    this.ferries.update(dt, env);
     // To a boat that sees no hole it is as small as this, and there is nothing to steer around.
     this.boats.update(dt, this.organs.level.glide ? Object.assign(this.calmEnv, env, { r: -1.2 }) : env);
     this.birds.update(dt, env);
@@ -891,6 +949,8 @@ export class Game {
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
+    this.shopping.update(dt, this.hole);
+    this.traffic.visits.alarmed =this.shopping.shut;
     this.match.update(dt, this.hole);
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
@@ -900,6 +960,7 @@ export class Game {
     this.gulpWait = Math.max(0, this.gulpWait - dt);
     this.bodies.gulp = this.gulpTime > 0 ? 1 : 0;
     this.bodies.step(dt, this.hole, this.reach, this.organs.gaps);
+    this.flotsam.update(dt, this.crews.air.tethered);
     this.world.ease(dt);
     this.world.wires.update(dt);
     const kinds = this.chain.variety;
@@ -927,6 +988,7 @@ export class Game {
     guests.length = 0;
     if (this.field.rover.obj) guests.push(this.field.guest);
     for (const c of this.cycles.list) if (c.active) guests.push(c);
+    for (const m of this.ferries.boarding.movers) if (m.exit?.side === 0 && !m.ship) guests.push(m);
     for (const t of this.trams.list) for (const c of t.coaches) guests.push(c);
     // What has begun to fall, or flies over the roofs, is out of everybody's way.
     for (const b of this.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.need >= 0.9 && b.obj.y < 1.5 && b.obj.arch.cat !== 'people') guests.push(b);
@@ -943,7 +1005,7 @@ export class Game {
 
   private move(dt: number, ix: number, iz: number): void {
     const h = this.hole;
-    const target = radiusForMass(this.mass) * (this.hunger <= 0 ? 0.72 + 0.28 * (this.closing / CLOSING_TIME) : 1);
+    const target = filledRadius(radiusForMass(this.mass), this.filled) * (this.hunger <= 0 ? 0.72 + 0.28 * (this.closing / CLOSING_TIME) : 1);
     h.r += (target - h.r) * damp(3.5, dt);
     this.stun = Math.max(0, this.stun - dt);
     this.stuck = this.crews.grip(h) * this.organs.stick;
@@ -951,6 +1013,7 @@ export class Game {
     if (this.crews.lid.phase === 'tug') top *= 0.8;
     if (this.stun > 0) top = 0;
     const len = Math.hypot(ix, iz);
+    this.sought = len > 0.01 ? DIG_TIME : Math.max(0, this.sought - dt);
     const k = len > 1 ? 1 / len : 1;
     if (len > 0.01) {
       const { land } = this.world;
@@ -1073,6 +1136,13 @@ export class Game {
       this.boats.release(b);
       if (b === this.tender.boat) this.tender.release(true);
     }
+    for (const s of this.ferries.ships) if (s.obj && canSwallow(s.obj.need, h.r, bite) && this.under(s.obj, rim) && this.take(s.obj, Math.sin(s.yaw) * s.v, Math.cos(s.yaw) * s.v)) this.ferries.lose(s);
+    const { boarding } = this.ferries;
+    for (let k = boarding.movers.length - 1; k >= 0; k--) {
+      const m = boarding.movers[k]!;
+      if (canSwallow(m.obj.need, h.r, bite) && this.under(m.obj, rim) && this.take(m.obj, 0, 0)) boarding.lose(m);
+    }
+    }
     // Those on the pitch, and the ball. With the last ball the match ends, and most of them are not on the list any more.
     const { near } = this.match;
     for (let k = near.length - 1; k >= 0; k--) {
@@ -1182,7 +1252,7 @@ export class Game {
     const each = organs.riderWorth;
     if (people > 0) meal = this.chain.bite('people', ARCH.person.need, h.r, window) || meal;
     const mult = this.chain.multiplier;
-    const points = this.reward(scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult));
+    const points = this.reward((scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult)) * this.shopping.factor);
     this.mass += (massOf(o.need, worth) + people * massOf(ARCH.person.need, each)) * this.traits.growth;
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;
@@ -1222,7 +1292,7 @@ export class Game {
     this.checkLevel();
     // One big meal can open up several entries: announce the best of them.
     let news: Milestone | '' = '';
-    for (let next = MENU[this.menuIndex]; next && radiusForMass(this.mass) >= next.need; next = MENU[this.menuIndex]) {
+    for (let next = MENU[this.menuIndex]; next && filledRadius(radiusForMass(this.mass), this.filled) >= next.need; next = MENU[this.menuIndex]) {
       this.menuIndex++;
       news = next.key;
     }
@@ -1264,6 +1334,7 @@ export class Game {
   }
 
   feed(points: number): void {
+    this.filled = Math.max(0, this.filled - Math.max(points * DIG, this.sought > 0 ? DIG_LEAST : 0));
     const full = Math.max(0, this.hunger) + points;
     this.hunger = Math.min(100, full);
     if (full > 100) this.organs.surplus(full - 100);
@@ -1289,7 +1360,10 @@ export class Game {
   }
 
   private live(dt: number): void {
-    if (this.corked) {
+    // Somebody who is still learning is spared at first, and during the big operation everybody else stands back.
+    const spared = this.gentle && this.time < SHELTER;
+    if (this.rules.fill && !spared && this.crews.air.siege.phase === 'none') this.filled = Math.min(1, this.filled + dt / FILL_TIME);
+    if (this.corked || this.filled >= 1) {
       this.over = true;
       this.hooks.over();
       return;
@@ -1504,6 +1578,17 @@ export class Game {
     else if (e === 'thrust') n = this.reward(4000 + 800 * this.level);
     if (e === 'up' || e === 'topple' || e === 'thrust') this.attention = Math.min(5, this.attention + 0.7);
     this.hooks.launch(e, x, z, n);
+  }
+
+  /** The large shopping centre reports. */
+  private shopped(e: MallEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'glass') points = this.reward(200 + 50 * this.level);
+    else if (e === 'down') points = this.reward(2500 + 500 * this.level);
+    if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
+    this.hooks.mall(e, x, z, points);
+  }
+
   }
 
   /** The stadium reports. */

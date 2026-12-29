@@ -41,11 +41,13 @@ import { signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
 import { ROCKET, TANKS } from '../sim/plan/launch';
+import { BROAD, FIELD, FIELDS, HALL } from '../sim/plan/mall';
+import { localOf, siteOf } from '../sim/plan/site';
 import { MID } from '../sim/plan/stadium';
-import { siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
+import { Diggers } from './diggers';
 import { Drift } from './drift';
 import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
@@ -176,6 +178,9 @@ export class View {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(40, 1, 1, 600);
   readonly stage = new CityStage();
+  private readonly diggers = new Diggers(this.stage.folk, this.stage.land, (x, z, dx, dz) => {
+    for (let k = 0; k < (this.reducedMotion ? 1 : 3); k++) this.puff(x, 0.45, z, 0.12 + 0.05 * k, k === 1 ? 0xb08a5c : 0x8a6843, dx * (1.6 + 0.5 * k), 1.9 - 0.3 * k, dz * (1.6 + 0.5 * k), 0.7, 9);
+  });
   /** Settings the player can change. */
   shakeOn = true;
   reducedMotion = false;
@@ -582,6 +587,7 @@ export class View {
     this.fitted = 0;
     this.trauma = this.punch = this.alarm = 0;
     this.armState.clear();
+    this.diggers.clear();
     for (const p of this.puffs) p.life = 0;
     for (const b of this.blobs) b.t = b.time;
     this.darts.length = 0;
@@ -700,6 +706,21 @@ export class View {
     if (y < 34) this.puff(px + c * 2.5, 0.7, pz + s * 2.5, 1.5 + Math.random() * 1.6, Math.random() < 0.75 ? 0xf4efe4 : 0xffcf8a, c * (9 + Math.random() * 7), 1 + Math.random() * 2, s * (9 + Math.random() * 7), 1.6);
   }
 
+  /** Rain from the ceiling of a shopping centre, around the hole, where one can see it. */
+  private sprinklers(g: Game, dt: number): void {
+    const q = g.world.mall;
+    if (!q || g.shopping.spray <= 0 || (this.drops -= dt) > 0) return;
+    this.drops = (this.reducedMotion ? 0.12 : 0.03) / Math.max(0.3, this.quality.effects);
+    const [a] = localOf(q, g.hole.x, g.hole.z);
+    const [lo, hi] = [FIELDS[0] - FIELD / 2, FIELDS[5] + FIELD / 2];
+    for (let k = 0; k < 3; k++) {
+      const u = a + (Math.random() - 0.5) * (22 + g.hole.r * 4);
+      if (u < lo || u > hi) continue;
+      const [x, z] = siteOf(q, u, HALL + (Math.random() - 0.5) * 2 * (BROAD - 0.6));
+      if (Math.hypot(x - g.hole.x, z - g.hole.z) < 120) this.puff(x, 6.4, z, 0.26 + Math.random() * 0.16, Math.random() < 0.6 ? 0x7cc4e4 : 0xcfeaf4, 0, -7, 0, 0.85, 6);
+    }
+  }
+
   /** Everybody lets go of the balloons at once. */
   balloons(x: number, z: number): void {
     const n = Math.round(46 * this.quality.effects);
@@ -772,6 +793,14 @@ export class View {
       const out = 0.7 + r * 0.45;
       this.puff(x + Math.cos(a) * r * 0.7, 0.1, z + Math.sin(a) * r * 0.7, (0.14 + r * 0.09) * (0.7 + Math.random() * 0.7), k % 3 ? 0xf2fbff : 0xa9dbe6, Math.cos(a) * out, 2.2 + r * 0.7 + Math.random() * (1 + r * 0.5), Math.sin(a) * out, 0.6 + Math.random() * 0.3, 12);
     }
+  }
+
+  /** Air that comes up from something about 2 r wide. */
+  bubbles(x: number, z: number, r: number): void {
+    if (Math.random() > (this.reducedMotion ? 0.4 : 1) * this.quality.effects) return;
+    const a = Math.random() * TAU;
+    const d = Math.random() * r;
+    this.puff(x + Math.cos(a) * d, 0.05, z + Math.sin(a) * d, (0.1 + Math.min(r, 3) * 0.06) * (0.7 + Math.random() * 0.8), 0xdff6ff, 0, 0.5, 0, 0.6 + Math.random() * 0.4, 0, 1.7);
   }
 
   /** Stars around somebody who did not look. */
@@ -1016,6 +1045,7 @@ export class View {
     this.moment.seed = game.seed;
     this.moment.time = game.time;
     this.moment.phase = game.dayPhase;
+    this.diggers.update(game, lived);
     this.stage.people(lived, h, this.camera, this.renderer.domElement.height / (2 * Math.tan((this.camera.fov * Math.PI) / 360)));
     this.rehearsal.step(this.scene, this.draw);
     this.renderer.info.reset();
@@ -1213,6 +1243,7 @@ export class View {
     rideUniforms.uRoll.value = funfair.roll;
     this.stands(g);
     this.rocket(g, dt);
+    this.sprinklers(g, dt);
     this.fires(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
@@ -1369,6 +1400,8 @@ export class View {
   private spray = 0;
   /** The same for a rocket. */
   private plume = 0;
+  /** And for the sprinklers. */
+  private drops = 0;
 
   /** What leaks from a weak dam, and what runs out of a broken one. */
   private dam(g: Game, dt: number): void {
@@ -1644,6 +1677,18 @@ export class View {
       if (i < 0) break;
       fx.set(i, b.obj.x - sin * back, b.obj.z - cos * back, Math.min(arch.w, 6) * 0.62 + 0.5 + b.v * 0.12, half, sin, cos, DECAL.wake, 0, 0, 0, 0, clamp(b.v / 3, 0, 0.85));
     }
+    for (const s of game.ferries.ships) {
+      const v = Math.abs(s.v);
+      if (!s.obj || v < 0.4) continue;
+      const i = fx.add(null);
+      if (i < 0) break;
+      const { arch, x, z } = s.obj;
+      const half = arch.d * 0.5 + 4 + v * 1.6;
+      const back = half - arch.d * 0.5 - 1;
+      const sin = Math.sin(s.yaw) * s.way;
+      const cos = Math.cos(s.yaw) * s.way;
+      fx.set(i, x - sin * back, z - cos * back, arch.w * 0.62 + v * 0.3, half, sin, cos, DECAL.wake, 0, 0, 0, 0, clamp(v / 4, 0, 0.85));
+    }
     const { ring } = game.field;
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
@@ -1797,6 +1842,7 @@ export class View {
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);
       for (const b of game.boats.list) if (b.active && b.up) consider(b.obj);
+      for (const f of game.ferries.ships) if (f.obj) consider(f.obj);
       if (game.field.rover.obj) consider(game.field.rover.obj);
       for (const t of game.trains.list) if (t.active) for (const o of t.loads) consider(o);
       for (const o of game.world.strays) consider(o);
