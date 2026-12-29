@@ -355,7 +355,7 @@ export class Organs {
   }
 
   /** Is this open water? Bridges, quays and ice are not. */
-  private wet(x: number, z: number): boolean {
+  wet(x: number, z: number): boolean {
     const { world } = this.game;
     return world.land.ground(x, z) < world.land.tide(x, z) && !world.land.deck(x, z) && !world.frozen(x, z);
   }
