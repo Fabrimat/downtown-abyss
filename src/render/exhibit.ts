@@ -29,15 +29,13 @@ import {
 } from 'three';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { NOON } from './daylight';
-import { above, facing } from './facing';
+import { above, aslant, facing } from './facing';
 import { Crowd, Person, type Figure } from './figures';
 import { buildModel } from './geometry';
 import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
 import { cityMaterial, shared } from './materials';
 import { colourOf, sitter } from './sitters';
 
-/** Seen a little from the side. */
-const YAW = -0.62;
 const LENS = 26;
 /** Part of the picture that stays free around a thing. */
 const MARGIN = 1.06;
@@ -162,7 +160,7 @@ export class Exhibits {
     const stand = this.place(key, guest);
     for (const s of stand.steps) s.visible = !bare;
     if (stand.bar) stand.bar.visible = true;
-    stand.group.rotation.y = YAW + facing(key) + (turn ?? 0);
+    stand.group.rotation.y = aslant(key) + facing(key) + (turn ?? 0);
     stand.group.updateMatrixWorld(true);
     this.aim(stand, turn !== undefined);
     return this.shoot(canvas, stand, this.camera);

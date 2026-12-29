@@ -6,7 +6,7 @@ import { it as italian } from '../src/lang/it';
 import { COUNTED, HALLS, HINTS, KIN, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
-import { FLAT, SHOWN, TURN, above, facing } from '../src/render/facing';
+import { FLAT, SHOWN, TURN, above, aslant, facing } from '../src/render/facing';
 import { PEOPLE, guest } from '../src/render/guests';
 import { PAINT, colourOf, sitter } from '../src/render/sitters';
 import { DYE } from '../src/render/tailor';
@@ -100,6 +100,8 @@ describe('the side that every thing shows', () => {
     expect(facing('phone')).toBe(TURN.back);
     expect(FLAT.filter((key) => !keys.includes(key)), 'flat, but not in the museum').toEqual([]);
     expect(above('pizza')).toBeGreaterThan(above('car'));
+    expect(aslant('pizza')).toBe(0);
+    expect(aslant('car')).not.toBe(0);
   });
 });
 

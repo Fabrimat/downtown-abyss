@@ -19,7 +19,7 @@ const words = (s: string): PieceKey[] => s.trim().split(/\s+/) as PieceKey[];
 export const SHOWN: Record<Side, readonly PieceKey[]> = {
   front: words(`
     person jogger worker reveller
-    shoal croissant
+    shoal
     bush flowers bloom tree pine poplar bigtree rock crag log leafpile snowman lilies
     haystack scarecrow trough sprinkler churn beehive wheat corn cabbage pumpkin sunflower vine appletree bale coop barn greenhouse windmill
     can boxes bag cone hydrant bin postbox bench lamp signal sign busstop stopsign barrel pallet crate railing planter fountain billboard charger cup paper suitcase
@@ -55,19 +55,25 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     church onionchurch sleigh tent
     towercrane coastercar swingship fuelhose
     mixer chopper carrier crawler tender`),
-  back: words('phone'),
+  back: words('phone croissant'),
   other: words('foodtruck silo stairs linkspan'),
 };
 
 const turns = new Map<string, number>((Object.keys(SHOWN) as Side[]).flatMap((side) => SHOWN[side].map((key) => [key, TURN[side]] as const)));
 
-/** What lies flat would show only its edge: one looks down on these from higher up. */
+/**
+ * What lies flat would show only its edge: one looks down on these from higher up, and straight from
+ * the front, because from up there a pedestal at an angle seems to tilt.
+ */
 export const FLAT: readonly PieceKey[] = words('pretzel pizza pizzaslice pizzabox doughnut ringdoughnut croissant picnic towel lid lilies shoal sunflower canoe');
 
 const flat = new Set<string>(FLAT);
 
 /** How far above a thing the eye is, as an angle. */
-export const above = (key: string): number => (flat.has(key) ? 0.95 : 0.36);
+export const above = (key: string): number => (flat.has(key) ? 0.75 : 0.36);
+
+/** Everything else is seen a little from the side. */
+export const aslant = (key: string): number => (flat.has(key) ? 0 : -0.62);
 
 /** By how much a thing is turned before anybody touches it. */
 export const facing = (key: string): number => turns.get(key) ?? 0;
