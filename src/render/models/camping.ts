@@ -28,7 +28,7 @@ function wheels(g: Geo, w: number, axles: readonly number[], r = 0.4): void {
 
 /** Lamps at the nose of a vehicle, and red ones at its back. */
 function lamps(g: Geo, x: number, y: number, z: number, back: number): void {
-  for (const s of [-1, 1]) g.box(s * x, y, z, 0.34, 0.2, 0.05, LIGHT, 0, LAMP).box(s * 0.92, 0.72, back, 0.16, 0.24, 0.07, 0xe23b30, 0, LAMP);
+  for (const s of [-1, 1]) g.box(s * x, y, z, 0.34, 0.2, 0.05, LIGHT, 0, LAMP).box(s * 0.9, 0.72, back, 0.16, 0.24, 0.07, 0xe23b30, 0, LAMP);
 }
 
 export const CAMPING: Record<Key, (g: Geo) => void> = {
