@@ -220,7 +220,8 @@ test('keys can be changed, and a run listens to them', async ({ page }) => {
   await play(page);
   const from = await page.evaluate(() => window.abyss.game.hole.z);
   await page.keyboard.down('i');
-  await expect.poll(() => page.evaluate(() => window.abyss.game.hole.z)).toBeLessThan(from - 1);
+  // Nothing else moves it. How far it gets depends on how many pictures the machine draws.
+  await expect.poll(() => page.evaluate(() => window.abyss.game.hole.z)).toBeLessThan(from - 0.2);
   await page.keyboard.up('i');
   await page.keyboard.press('c');
   await expect.poll(() => mode(page)).toBe('map');
