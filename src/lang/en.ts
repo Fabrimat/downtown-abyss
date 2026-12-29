@@ -7,7 +7,7 @@
 export const en = {
   title: {
     pitch: 'You are a very young hole under a very large city. Eat it, one street at a time.',
-    news: '*New places.* Trams, cycle paths, restaurants, camp sites, public buildings and villages. A city name you used before now builds a different city. Your records are kept.',
+    news: '*New places.* Trams, cycle paths, restaurants, camp sites, public buildings and villages. Hiding helps. What nobody sees you eat counts only half, and the file fills more slowly. A city name you used before now builds a different city. Your records are kept.',
     news_close: 'Close',
     stamps: { one: '*{n} stamp for your earlier runs.* See Permits.', other: '*{n} stamps for your earlier runs.* See Permits.' },
     start: 'Open up',
@@ -71,11 +71,13 @@ export const en = {
   /** Who has the hole in sight. Read out with the folder of the Department. */
   eye: {
     nobody: 'Nobody sees you',
+    passer: 'Somebody in the street sees you',
+    driver: 'A driver sees you',
     patrol: 'A patrol sees you',
     mixer: 'A cement mixer has you in reach',
     crawler: 'A survey crawler takes aim at you',
     tender: 'A harbour tender takes aim at you',
-    helicopter: 'A helicopter takes aim at you',
+    helicopter: 'A helicopter sees you',
   },
 
   hud: {
@@ -484,7 +486,7 @@ export const en = {
     stamp: 'The Department has noticed you',
     stamp_note: 'More stamps, more trouble. Open the file',
     seen: 'Open eye: you are being watched',
-    seen_note: 'Out of their sight your file calms down',
+    seen_note: 'What nobody sees counts only half',
     mixer: 'Stay out of wet cement',
     mixer_note: 'Gulp just before it lands to send it back',
     lid: 'Get out from under the lid',
@@ -509,6 +511,7 @@ export const en = {
     snack: 'Gulp at the last moment and a falling lid becomes a snack on a string.',
     cement: 'Wet cement can be sent back. Gulp just before it lands.',
     file: 'Tap the stamps of the Department to read your case file.',
+    unseen: 'While nobody sees you, a bite counts only half and the file fills more slowly. Everybody hears a house go down, though.',
     train: 'Take the first carriage and the rest of the train follows its momentum.',
     timing: 'Gulp pulls in things that are slightly too big. Timing is everything.',
     aboard: 'Everyone on board counts. A full bus is worth waiting for.',
@@ -860,6 +863,15 @@ export const en = {
     install_do: 'Install',
     install_note: 'It gets an icon and a window of its own',
     install_apple: 'Tap Share, then Add to Home Screen. In the browser, a week without a visit can delete your records',
+    /** The card on the title, on Android. Two short lines at most. */
+    install_card: 'Full screen, and it plays offline',
+    install_inside: 'This app cannot do it. Open the page in your browser',
+    /** The steps, each beside a picture. The names of the buttons are those of the browser. */
+    install_menu: 'Open the menu of the browser.',
+    install_menu_samsung: 'Open the menu at the lower edge.',
+    install_chrome: 'Tap Install app or Add to Home screen.',
+    install_firefox: 'Tap Install or Add app to Home screen.',
+    install_samsung: 'Tap Add page to, then Home screen.',
   },
 
   /** Moving all progress to another device. */

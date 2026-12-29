@@ -83,6 +83,10 @@ export const ICON = {
   pause: svg('<path d="M8.500 5v14M15.500 5v14"/>'),
   gulp: svg('<path d="M4 8c2 5 5 7 8 7s6-2 8-7M7 11l1 3M12 12.500V16M17 11l-1 3M9 4l3 3 3-3"/>'),
   back: svg('<path d="M14.500 5L7.500 12l7 7"/>'),
+  /** The menus of the browsers on Android, and a phone that gets something new. */
+  menuDots: svg('<path d="M11 5h2M11 12h2M11 19h2"/>'),
+  menuLines: svg('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+  toHome: svg('<path d="M7 2.500h10v19H7zM10.500 19h3M12 7v7M8.800 10.500h6.400"/>'),
   close: svg('<path d="M6 6l12 12M18 6L6 18"/>'),
   plus: svg('<path d="M12 5v14M5 12h14"/>'),
   /** Round the year, to whatever comes next. */

@@ -17,7 +17,7 @@ English is part of the game. Every other language is a file of its own that is l
 1. Add it to `EARLY` in `early.ts`, under its two letter code. That is also what puts it into the settings.
 2. Copy `it.ts` to a file with that code, and translate it from `en.ts`.
 3. Add a line to `LOAD` in `index.ts`.
-4. Copy `public/manifest.it.webmanifest` and change `lang` and `description`.
+4. Copy `public/manifest.it.webmanifest` and change `lang`, `description`, and the folder and `label` of every picture in `screenshots`. After a build, `npx playwright test --project=shots store.spec.ts` takes these pictures.
 5. Add the terms to the table below.
 6. Run `npm run typecheck` and `npx vitest run tests/languages.test.ts`. They tell you about missing, unknown and unused texts, and about names in braces that differ.
 7. Add the code to the list in `e2e/languages.spec.ts` and run it. It opens every page on three screens with larger text and names whatever is cut off.
