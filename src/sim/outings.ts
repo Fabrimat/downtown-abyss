@@ -24,6 +24,17 @@ const BEHIND = 0.7;
 /** Room on both sides of somebody who cuts a corner. */
 const ELBOW = 0.35;
 
+/**
+ * The points that somebody on the way out has passed already. `via` holds those that are left, the next one last, without
+ * the furthest one. What they go round comes on top of these, and is no part of the way.
+ */
+export function passed(points: Pts, via: readonly number[]): Pts {
+  const n = points.length;
+  let left = 0;
+  while (left < via.length && via[left] === points[n - 4 - left] && via[left + 1] === points[n - 3 - left]) left += 2;
+  return points.slice(0, n - 2 - left);
+}
+
 /** The closest place on a lane, and the number of the point before it. */
 function closest(p: Pts, x: number, z: number): [x: number, z: number, before: number] {
   let best = Infinity;

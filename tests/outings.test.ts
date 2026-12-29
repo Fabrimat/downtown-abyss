@@ -1,7 +1,7 @@
 /** Whoever parks in a small car park gets out, walks a little way along the pavement, and comes back to the car. */
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../src/sim/game';
-import { DOOR, wayOut } from '../src/sim/outings';
+import { DOOR, passed, wayOut } from '../src/sim/outings';
 import { away } from '../src/sim/plan/shape';
 import { WALK } from '../src/sim/plan/streets';
 import type { Car } from '../src/sim/traffic';
@@ -47,6 +47,16 @@ test('there is a way on foot from every space to the pavement, and it cuts throu
   }
   expect([...wrong]).toEqual([]);
   expect(n).toBeGreaterThan(200);
+});
+
+test('whoever goes no further knows which part of the way is behind them, also on a detour', () => {
+  const way = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  // The next point comes last.
+  expect(passed(way, [6, 7, 4, 5, 2, 3])).toEqual([0, 1]);
+  expect(passed(way, [6, 7])).toEqual([0, 1, 2, 3, 4, 5]);
+  expect(passed(way, [])).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+  // Two more points to get round something.
+  expect(passed(way, [6, 7, 4, 5, 70, 71, 60, 61])).toEqual([0, 1, 2, 3]);
 });
 
 describe('one of them', () => {
@@ -130,6 +140,39 @@ describe('one of them', () => {
       expect(until(step, () => !car.active, 30)).toBe(true);
       expect(obj.state).toBe(State.Still);
       expect(obj.riders).toBe(0);
+      return;
+    }
+    throw new Error('nobody parked');
+  });
+
+  test.each(['out', 'there', 'back'] as const)('does not wait for a car that is gone, on the way %s', { timeout: 120_000 }, (leg) => {
+    for (const g of parks) {
+      const q = guest(g);
+      if (!q) continue;
+      const { car, v, step } = q;
+      if (!until(step, () => v.driver !== null, 60)) continue;
+      const w = v.driver!;
+      expect(until(step, () => w.outing?.leg === leg, 120)).toBe(true);
+      q.game.traffic.release(car);
+      expect(until(step, () => w.outing === null && w.mode === 'walk', 5)).toBe(true);
+      const { x, z } = w.obj;
+      expect(until(step, () => Math.hypot(w.obj.x - x, w.obj.z - z) > 4, 20)).toBe(true);
+      return;
+    }
+    throw new Error('nobody parked');
+  });
+
+  test('is not taken for somebody else who is there in the same place of the list', { timeout: 120_000 }, () => {
+    for (const g of parks) {
+      const q = guest(g);
+      if (!q) continue;
+      const { car, v, step } = q;
+      if (!until(step, () => v.driver?.outing?.leg === 'there', 90)) continue;
+      const w = v.driver!;
+      // Swallowed, and somebody new walks there.
+      w.n++;
+      expect(until(step, () => !car.active, 30)).toBe(true);
+      expect(car.obj.riders).toBe(0);
       return;
     }
     throw new Error('nobody parked');

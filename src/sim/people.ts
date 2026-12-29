@@ -8,7 +8,7 @@ import { Box, cover, sunk } from './boxes';
 import { ARCH, type ArchKey, type Archetype } from './archetypes';
 import { AID, Act, FALL, FREE, HOLD, JOB, RISE, TRIP, ageOf, cast, dropOf, helps, slow, AIDS, ROLES } from './folk';
 import { isFood, serve } from './food';
-import type { Outing } from './outings';
+import { passed, type Outing } from './outings';
 import { DECK, type Halt } from './halts';
 import { ISLE, SLIM as PATH, SWING, ZEBRA, besideAt, crossAt, edge, pathAt, type Bay } from './plan/bays';
 import type { Area } from './plan/face';
@@ -1227,8 +1227,7 @@ export class People {
     if (w.outing) {
       // Their car waits for them: as far as this will do, and on the way back they wait until there is room.
       if (w.outing.leg === 'out') {
-        const { points } = w.outing;
-        w.outing.points = [...points.slice(0, points.length - w.via.length - 2), o.x, o.z];
+        w.outing.points = [...passed(w.outing.points, w.via), o.x, o.z];
         this.arrived(w, w.outing);
       }
       return;
