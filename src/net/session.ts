@@ -245,8 +245,9 @@ export class Session {
   private greet(id: number): void {
     const now = this.now();
     const m = this.members.get(id)!;
+    const { seed, season, christmas } = this.city;
     const mates = [...this.members].filter(([k]) => k !== id).map(([k, o]): Mate => ({ id: k, score: o.score, away: !o.line, wait: o.opens ? Math.max(0, o.opens - now) : 0 }));
-    this.post(m.line, { t: 'welcome', protocol: PROTOCOL, world: this.world, id, code: this.code, token: m.token, ...this.city, ...this.referee.greet(id), score: m.score, wait: m.opens ? Math.max(0, m.opens - now) : 0, mates, past: this.past });
+    this.post(m.line, { t: 'welcome', protocol: PROTOCOL, world: this.world, id, code: this.code, token: m.token, seed, season, christmas, ...this.referee.greet(id), score: m.score, wait: m.opens ? Math.max(0, m.opens - now) : 0, mates, past: this.past });
   }
 
   private scores(): [number, number][] {

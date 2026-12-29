@@ -1,34 +1,69 @@
-# A shared city
+# Playing with a friend
 
-Two to four pages on one computer, each with its own hole, in the same city: the same houses, the same cars, people, trains and animals. What one eats is gone for all. It is only there to try out and to measure. The session and its messages are not in what is built, only the few places in `src/sim`, `src/audio` and `src/main.ts` that they hold on to, and those do nothing there.
+Two holes in the same city: the same houses, the same cars, people, trains and animals. What one eats is gone for both. The code has room for four.
+
+There is none of it, unless whoever builds the game names a session server:
 
 ```sh
-SESSION=1 SEED=1 npm run dev -- --host 127.0.0.1
+SESSION_ADDRESS=https://sessions.example npm run build
 ```
 
-Open `http://127.0.0.1:5173/?coop` in two windows. `SEED` picks the city. When the last page has left, the next one begins a new city.
+The address is a host and nothing behind it, with https (or `http://localhost:8093` while developing). Without it `__SESSION__` in the code is empty, and the game has no entry for it, no code and asks nobody. `tests/friends.test.ts` builds the game and looks for what would give it away.
+
+To try it out, the development server can be the session server as well, for pages on the same computer:
+
+```sh
+SESSION=1 npm run dev -- --host 127.0.0.1
+```
+
+## The rules
+
+- One opens a city and gets a code of six characters and a link. The other joins with either of them. There is no list of players or cities, and no account.
+- The run begins when the second one is there, or when the first one does not want to wait. The friend can still come later, and appears beside the other hole.
+- Each hole has its own hunger and its own points. The points are added up for the team, those of somebody who has left as well. Holes pass through each other.
+- Whoever closes opens again after 15 seconds beside the other, at most half as large as that one, with all points. When all are closed the run is over.
+- There are four signs and no other way to talk: here, help, thanks, look.
+- Whoever loses the connection has two minutes to come back. The hole stands still and is safe. A page that is loaded again finds its place as well. For the rules somebody who is away still counts as open.
+- Nothing stops the city: it goes on behind the map and the pause.
+- There are no cards and no Department yet. Points, permits and records are those of playing alone and stay as they are. Only the museum gets what was eaten.
+
+A shared city has a page load of its own, with `#play=` and the code behind the address, and a storage that writes nothing (`src/net/scratch.ts`). So it cannot touch the run that somebody has left. Until the window is closed the place and the state of the hole are in the session storage, under `downtown-abyss visit`.
 
 ## Who does what
 
 | File | Does |
 | --- | --- |
-| `src/net/protocol.ts` | the messages about holes and bites, packed by hand |
+| `src/net/protocol.ts` | the messages: packed by hand for holes and bites, JSON for the players |
 | `src/net/moves.ts` | the message about everything that moves |
-| `src/net/referee.ts` | decides what is gone from the city, without sockets |
+| `src/net/session.ts` | one city from the first player to the last, with the rules above. No sockets |
+| `src/net/referee.ts` | decides what is gone from the city, and where a hole can be |
 | `src/net/street.ts` | the streets of the session: one city in which everything moves, and what each page is told about it |
-| `src/net/company.ts` | the other holes, as one page has them |
+| `src/net/company.ts` | the way in, and the other holes, as one page has them |
 | `src/net/cast.ts` | everybody who moves, as one page shows them |
-| `src/net/scratch.ts` | a storage that writes nothing, so that the run and the records of the player stay as they are |
+| `src/coop/` | the entry on the title, the page where one waits, the points, signs and arrows, with their own words in every language |
 | `src/sim/around.ts` | several holes in one city: which one is closest, and where the next car comes |
 | `scripts/session.ts` | the sockets, inside the development server |
+
+The real session server runs by itself, takes `src/net/session.ts` from here, and adds the sockets, the codes and the limits. `PROTOCOL` and `WORLD` have to be the same on both sides, or a page is told to load again.
 
 Every page builds the city from its seed, as always. Ten times a second it reports where its hole is and what is gone. The referee asks the plan whether that thing stands there, is still there, is close enough and small enough, and passes on what counts. A thing is named by its chunk, its number in it and its kind.
 
 The hole of somebody else is a `Gap` of the kind `friend`, shown 0.15 seconds late. What it eats falls into it on every page, and only counts on its own.
 
+## What a page cannot do
+
+A session believes nothing that it can work out itself.
+
+- **Move or grow at will.** A hole gets no further than two and a half times its speed allows, and grows by at most 1.5 m a second up to the largest there is. What is reported from further away does not count.
+- **Make work.** Only the plan of chunks that are loaded is asked at once. Bites in others wait, and one chunk is worked out in every second step.
+- **Clear the city.** Things that are knocked over count against a supply that fills up slowly.
+- **Talk too much.** About sixteen messages a second, more after a pause. More than that, or anything that cannot be read, breaks the line.
+
+It does believe the points and the hunger. There is nothing to win with them but the respect of a friend.
+
 ## The streets
 
-The session runs one `Game` without a hole of its own, thirty steps a second, see `Game.tend`. It has an `Eye` for each player: their hole and a `Lens` that sees what their page shows. Whatever moves looks at the hole that is closest to it, and comes and goes only where none of the players looks.
+The session runs one `Game` without a hole of its own, twenty steps a second, see `Game.tend`. It begins while the first player waits: the streets fill up and live for ten seconds, so what is slow the first time is done before anybody looks. It has an `Eye` for each player: their hole and a `Lens` that sees what their page shows. Whatever moves looks at the hole that is closest to it, and comes and goes only where none of the players looks.
 
 A page does not drive anybody itself. Ten times a second it is told who is new around its hole, who has left, and who has gone another way than straight on. Both sides work out the rest in the same way, so whoever stands still or drives along a street costs nothing. Those far away may be a little further off than those close by.
 
@@ -48,7 +83,9 @@ Measured with `Autoplayer` in one process, one minute each, on an i5-8400:
 | 2, side by side, radius 6 m | 3.9 kB/s | 0.3 kB/s | 9 % |
 | 4, 300 m apart | 1.9 kB/s | 0.2 kB/s | 10 % |
 
-The run with one player took half a minute. A page needs about 0.1 ms in each step for it, and does not work out the traffic itself. A step of the session usually takes 1 to 2 ms, one in a hundred takes 14 ms or more, and the longest took 0.4 s, while the city around a new player was built.
+The run with one player took half a minute. A page needs about 0.1 ms in each step for it, and does not work out the traffic itself.
+
+These were measured with thirty steps a second. A step usually takes 2 ms. The longest ones come while a new part of the city is loaded, one chunk at a time: up to 0.16 s on that machine when a player runs away from the other at full speed, and up to 0.28 s on one that is about four times slower. A page shows everything 0.15 s late and lets it go straight on after that, so a car may take a corner late, but nothing stands still.
 
 ## What is missing on purpose
 
@@ -56,11 +93,7 @@ The run with one player took half a minute. A page needs about 0.1 ms in each st
 - Things that were knocked over by a page lie around only there.
 - Railway signals stay red, and the bright doors of trains are not shown. Animals do not beat their wings.
 - When two eat the same thing at once, both get the points on their own page. The referee knows who was first.
-- The size of a hole is what its page says.
-- There is no coming back after a lost connection: the others are gone, everybody in the streets stops, and the page plays on alone.
 - What the referee refuses of the things of a chunk stays gone on the page that sent it. That happens when two were at it at once, and to somebody who joins after more than 600 chunks have been eaten from: they are only told about the last ones, see `TOLD`.
-- Nobody hunts, and there is no hunger, no cards and no accounts. The hole is still shovelled shut slowly, as in the mode without hunger. A page that is paused leaves its hole standing.
-- Whoever begins again, or goes back to the title and starts, loads the page anew and joins again. When there is no session or no place in it, the title stays, and the name of the page says why.
 - Pages need the same browser engine: a few chunks of some cities are numbered differently in others.
 
-`tests/coop.test.ts` plays several holes in one process: what is gone is the same on all pages and at the referee, everybody who moves is at the same place on both, and no vehicle comes or goes where one of them looks.
+`tests/coop.test.ts` plays several holes in one process: what is gone is the same on all pages and at the referee, everybody who moves is at the same place on both, and no vehicle comes or goes where one of them looks. It also goes through closing, coming back, and what a page must not be able to do.

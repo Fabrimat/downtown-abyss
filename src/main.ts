@@ -801,7 +801,7 @@ async function boot(): Promise<void> {
   const start = (from: Kept | null = null): void => {
     if (lost || !upToDate()) return;
     // The city goes on without this run, or is over.
-    if (shared && (!company || company.busy)) return together?.leave();
+    if (shared && (!company || company.busy)) return together?.again();
     if (updater.ready) return void updater.apply();
     // First of all, while the browser still remembers the tap.
     if (save.settings.fullscreen) full.set(true);
@@ -1546,6 +1546,8 @@ async function boot(): Promise<void> {
           file();
           if (mode === 'map') closeMap();
           finish();
+          // It is compared with nothing, and is in no list.
+          app.querySelector('.slip.report .rank')?.remove();
           app.querySelector('.slip.report .result')?.after(...kids.filter((k) => k !== null));
         },
         notice: (title, note) => {

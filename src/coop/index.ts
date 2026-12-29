@@ -168,6 +168,7 @@ export class Together {
       );
     });
     this.bar.append(this.rows, signs, this.state);
+    stage.root.classList.add('shared-city');
     stage.root.append(this.bar);
     window.addEventListener('pagehide', () => this.keep());
     // A phone that sends the link has put this page aside, and its connection with it.
@@ -238,6 +239,11 @@ export class Together {
     if (this.company) this.company.leave();
     else this.visit?.leave();
     goHome();
+  }
+
+  /** After the report: another city, for whoever gets the new link. */
+  again(): void {
+    if (this.done) visit();
   }
 
   private start(company: Company): void {
