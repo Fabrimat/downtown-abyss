@@ -129,6 +129,9 @@ const HOLD = 7;
 /** Seconds that it stands nose to nose with somebody before it backs up, how far, and how fast. */
 const LOCKED = 1.5;
 const RETREAT = 4;
+/** Whoever got less far than this has no room behind it, and tries again after so many seconds. */
+const BUDGED = 0.5;
+const VAIN = 3;
 const REVERSE = 1.8;
 /** Metres to either side of the middle of the road where a siren looks for its way out of a junction. */
 const WEAVE = [0, 0.35, -0.45, 0.7, -OVER] as const;
@@ -257,6 +260,11 @@ export class Car {
   tight = false;
   /** Metres that it still backs up. */
   retreat = 0;
+  /** How long it had been stuck in front of somebody when it began to, and seconds in which it does not try again because there was no room. */
+  since = 0;
+  vain = 0;
+  /** Whoever has kept it from going on in a junction for some time, and is no car. */
+  bars: Guest | null = null;
   /** Makes room for a siren. How long it has stood there, and how long it has had enough of it. */
   aside = false;
   gave = 0;
@@ -626,7 +634,8 @@ export class Traffic {
     c.duty = null;
     c.visit = c.scouted = null;
     c.aside = false;
-    c.side = c.gave = c.deaf = c.dodge = c.retreat = 0;
+    c.side = c.gave = c.deaf = c.dodge = c.retreat = c.since = c.vain = 0;
+    c.bars = null;
     c.next = null;
     c.turn = -1;
     c.forked = false;
@@ -1277,6 +1286,8 @@ export class Traffic {
 
   private drive(c: Car, dt: number, env: TrafficEnv): void {
     c.spared = Math.max(0, c.spared - dt);
+    c.vain = Math.max(0, c.vain - dt);
+    c.bars = null;
     if (c.crash > 0) {
       c.crash -= dt;
       c.v = 0;
@@ -1362,6 +1373,7 @@ export class Traffic {
     // Before the lanes become fewer they become one queue.
     let queue = Infinity;
     let brushes = false;
+    let asked = false;
     const merging = c.line.lanes > next.lanes && c.s > c.line.length - 30;
     for (const o of this.cars) {
       if (o === c || !o.active || o.line !== c.line || o.dir !== c.dir || (o.lane !== c.lane && !merging)) continue;
@@ -1374,6 +1386,8 @@ export class Traffic {
         if (c.turn < 0 && c.side < c.pull - 0.1 && Math.abs(os - cs) < (o.len + c.len) / 2 + 1 && !passes(c, o, c.pull + HAND)) brushes = true;
         continue;
       }
+      // Somebody in front has to back up, and cannot because of this one.
+      if (o.vain > 0 && o.turn < 0 && o.lane === c.lane && os > cs && os - cs - (o.len + c.len) / 2 < BUDGED + 2) asked = true;
       if (os > cs || (os === cs && this.cars.indexOf(o) < this.cars.indexOf(c))) queue = Math.min(queue, os - cs - (o.len + c.len) / 2 - (rush && c.turn < 0 && o.lane === 0 && !o.rushing ? ROUND : 1.3));
     }
     gap = Math.min(gap, queue);
@@ -1446,15 +1460,18 @@ export class Traffic {
     let seen = this.sight(c);
     if (rush && Math.min(seen, queue) < 1 && c.v < 0.3 && c.turn < 0 && !c.over && c.peer <= 0) seen = this.weave(c, seen);
     c.stuck = seen < 0.3 && c.v < 0.1 ? c.stuck + dt : 0;
+    if (c.turn >= 0 && c.stuck > PATIENCE) c.bars = (this.what as Thing | null)?.from ?? null;
     const foe = c.foe as Car | null;
     // Nose to nose, or left on the wrong side of the road when its work was done: back, and round into its lane.
     const wrong = !duty && c.pull < -0.3;
     // Whoever waits at the line in front of somebody in the junction has more room to do it, and is not stuck itself. Not over and over:
     // with a queue behind it there is no way back, and in between it has to be able to drive on.
     const face = foe !== null && foe.foe === c && (c.stuck > PATIENCE || (c.waited > PATIENCE && foe.turn >= 0 && foe.v < 0.1 && foe.stuck > PATIENCE));
-    // Also with its nose past the line: it is still on its own road, and the other one cannot go back. Not when they are stuck in each other.
-    if (c.turn < 0 && c.v < 0.1 && (!c.over || (face && foe.turn >= 0 && depth(c.box, foe.box) <= GRAZE)) && (((rush || wrong) && c.stuck > LOCKED) || face || (wrong && c.waited > PATIENCE))) {
+    // Also with its nose past the line, when the other one cannot give way: it is still on its own road. Not when they are stuck in each other.
+    const stays = c.over && !(face && (foe.turn >= 0 || foe.over || foe.vain > 0) && depth(c.box, foe.box) <= GRAZE);
+    if (c.turn < 0 && !stays && c.vain <= 0 && c.v < 0.1 && (((rush || wrong) && c.stuck > LOCKED) || face || asked || (wrong && c.waited > PATIENCE))) {
       c.retreat = RETREAT;
+      c.since = face || asked ? Math.max(c.stuck, dt) : 0;
       c.stuck = c.waited = 0;
       c.pass = c.over = false;
     }
@@ -2154,7 +2171,14 @@ export class Traffic {
       c.drift.slope = clamp((spot.fx * box.fz - spot.fz * box.fx) / Math.max(0.5, spot.fx * box.fx + spot.fz * box.fz), -1, 1);
       c.retreat -= by;
     }
-    if (!free) c.retreat = 0.0001;
+    if (!free) {
+      if (c.since > 0 && c.retreat > RETREAT - BUDGED) {
+        // It is as stuck as before.
+        c.stuck = c.since;
+        c.vain = VAIN;
+      }
+      c.retreat = 0.0001;
+    }
     c.retreat = Math.max(c.retreat, 0.0001);
   }
 
