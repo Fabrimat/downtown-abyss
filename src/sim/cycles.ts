@@ -10,7 +10,7 @@ import { clamp } from '../core/math';
 import type { Rng } from '../core/rng';
 import { ARCH, type ArchKey } from './archetypes';
 import { Box, cover, depth } from './boxes';
-import { ISLE, RAISED, SLIM, SWING, ZEBRA, crossAt, pathAt, type Bay } from './plan/bays';
+import { LANESIDE, RAISED, SLIM, SWING, ZEBRA, crossAt, longOf, pathAt, reachOf, type Bay } from './plan/bays';
 import { wheeled, type Line, type Node } from './plan/net';
 import { laneFor } from './plan/profile';
 import { first, knot, routed } from './plan/routes';
@@ -402,7 +402,7 @@ export class Cycles {
     for (const b of this.world.cutter.bays(c.line)) {
       if (b.side !== c.dir) continue;
       const left = Cycles.until(c, b.s);
-      if (left < ISLE + SWING + 10 && left > -ISLE - SWING - 2) return b;
+      if (left < reachOf(b) + 10 && left > -reachOf(b) - 2) return b;
     }
     return null;
   }
@@ -429,7 +429,7 @@ export class Cycles {
       const [d, s, side] = locate(c.line.pts, w.obj.x, w.obj.z);
       if (side !== b.side) continue;
       const by = d - pathAt(c.line, side, s, only);
-      if (b.island && may && w.cross && w.cross.side === side && Math.abs(s - crossAt(b)) < ZEBRA + 0.8 && Math.abs(d - usual) < SLIM / 2 + 1.1) gap = Math.min(gap, Math.max(0, line));
+      if (b.island && may && w.cross && w.cross.side === side && Math.abs(s - crossAt(b)) < ZEBRA + 0.8 && d < usual + SLIM / 2 + 1.1 && d > (b.deck ? LANESIDE - 1 : usual - SLIM / 2 - 1.1)) gap = Math.min(gap, Math.max(0, line));
       // Somebody stands or lies on the path.
       const on = Cycles.until(c, s) - c.box.hd;
       if (on > 0 && on < 10 && Math.abs(by + c.dodge) < c.box.hw + SHY - 0.25) gap = Math.min(gap, Math.max(0, on - 0.8));
@@ -865,7 +865,7 @@ export class Cycles {
     const stop = this.stopNear(c);
     if (stop) {
       const left = Cycles.until(c, stop.s);
-      const long = stop.island ? ISLE + SWING / 2 : RAISED;
+      const long = stop.island ? longOf(stop) + SWING / 2 : RAISED;
       if (left > -long) cap = Math.min(cap, Math.sqrt(PAST * PAST + 2 * SOFT * Math.max(0, left - long)));
       const free = this.atStop(c, stop, env);
       if (free < gap) {
@@ -1061,7 +1061,7 @@ export class Cycles {
   private evade(c: Cycle): void {
     // Not over the island of a stop.
     const stop = this.stopNear(c);
-    if (stop?.island && Math.abs(Cycles.until(c, stop.s)) < ISLE + SWING + 3) return;
+    if (stop?.island && Math.abs(Cycles.until(c, stop.s)) < reachOf(stop) + 3) return;
     const b = this.probe;
     const { off } = c;
     for (const by of [0.9, 1.6, 2.4, -0.5]) {

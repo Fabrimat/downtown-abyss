@@ -246,7 +246,8 @@ export class Trams {
   behind(line: Line, dir: number, front: number): number {
     let gap = Infinity;
     for (const t of this.list) {
-      if (!t.active || t.dwell < 0) continue;
+      // Beside a platform of their own nobody has to cross the lane.
+      if (!t.active || t.dwell < 0 || t.halt?.bay?.deck) continue;
       const p = t.path.find((q) => !q.node && q.line === line && q.dir === dir && q.from <= t.at && q.from + q.length >= t.at - 1);
       if (!p) continue;
       const left = p.lead + t.tail - p.from - 1 - front;

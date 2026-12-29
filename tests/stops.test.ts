@@ -5,7 +5,7 @@ import type { Cycle } from '../src/sim/cycles';
 import type { Game } from '../src/sim/game';
 import type { Halt } from '../src/sim/halts';
 import type { Walker } from '../src/sim/people';
-import { CROSS, ISLE, SLIM, SWING, ZEBRA, crossAt, edge, pathAt } from '../src/sim/plan/bays';
+import { CROSS, ISLE, LANESIDE, PLATFORM, SLIM, SWING, TRACKSIDE, ZEBRA, crossAt, edge, front, pathAt } from '../src/sim/plan/bays';
 import type { Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
 import { along, locate } from '../src/sim/plan/shape';
@@ -48,7 +48,7 @@ describe.each(SEEDS)('stops beside cycle paths in city %i', (seed) => {
         expect(mid - SLIM / 2 - edge(l)).toBeGreaterThan(1.9);
         expect(l.half + WALK - mid - SLIM / 2).toBeGreaterThan(0.7);
         // Nobody who waits there stands on the road, nor does the way behind it belong to the cars.
-        const [x, z] = ride(l, 1, b.s, b.side * (edge(l) + 0.6));
+        const [x, z] = ride(l, 1, b.s, b.side * (front(l, b) + 0.6));
         if (cutter.lines(x, z).filter((q) => q !== l).every((q) => locate(q.pts, x, z)[0] > q.half)) expect(cutter.onRoad(x, z)).toBe(false);
         const [px, pz] = ride(l, 1, b.s, b.side * mid);
         expect(cutter.ridden(px, pz)).toBe(true);
@@ -78,7 +78,7 @@ describe.each(SEEDS)('stops beside cycle paths in city %i', (seed) => {
               const by = Math.abs(d - pathAt(l, side, s, [b]));
               if (d < l.half + WALK) expect(by, `${it.arch.key} at ${it.x.toFixed(1)}, ${it.z.toFixed(1)}`).toBeGreaterThan(SLIM / 2 + Math.min(thick, 0.2));
               // Nor does anything stand on the crossing.
-              if (d < l.half + WALK) expect(Math.abs(s - crossAt(b)) < ZEBRA * 0.7 && it.arch.key !== 'busstop', it.arch.key).toBe(false);
+              if (d < l.half + WALK) expect(Math.abs(s - crossAt(b)) < ZEBRA * 0.7 && it.arch.key !== 'busstop' && (!b.deck || d > TRACKSIDE), it.arch.key).toBe(false);
             }
           }
         }
@@ -221,6 +221,71 @@ describe.each([
     // An island is there so that nobody on the path has to wait for the tram itself.
     if (island && halt.kind === 'tram') expect(seen.along).toBeGreaterThan(0);
   });
+});
+
+test('trams stop at a platform beside their track: cars drive around it, and stop for whoever crosses', { timeout: 120_000 }, () => {
+  const { game, halt } = place(true, (_, trams) => trams);
+  const { line, side } = halt;
+  const b = halt.bay!;
+  expect(b.deck).toBe(true);
+  // Whoever waits there stands beside the track and not on the road.
+  expect(locate(line.pts, halt.x, halt.z)[0]).toBeCloseTo(TRACKSIDE + 0.6, 1);
+  expect(game.world.cutter.onRoad(halt.x, halt.z)).toBe(false);
+  game.mass = massFor(0.3);
+  game.range = 90;
+  Object.defineProperty(game.traffic, 'target', { get: () => 0, set: () => undefined });
+  const people = game.people as unknown as { slot(): Walker | null; stand(w: Walker, h: Halt): boolean; walkOn(w: Walker): void };
+  const cars: Car[] = [];
+  const past = new Set<Car>();
+  const over = new Set<object>();
+  const waited = new Set<Car>();
+  const touched: string[] = [];
+  let nextCar = 0;
+  let nextWalk = 3;
+  for (let t = 0; t < 90; t += DT) {
+    if (t > nextCar) {
+      nextCar = t + 7;
+      const s = Math.max(clearance(line, side > 0) + 4, halt.s - 30);
+      if (!cars.some((c) => c.active && c.line === line && c.turn < 0 && c.dir === side && c.s < s + 9)) cars.push(driver(game, 'car', line, side, s));
+    }
+    if (t > nextWalk) {
+      // Back from the platform to the pavement.
+      nextWalk = t + 5;
+      const w = people.slot();
+      if (w && people.stand(w, halt)) people.walkOn(w);
+    }
+    game.hunger = 90;
+    game.attention = 0;
+    game.update(DT, 0, 0);
+    if (game.choice) game.decline();
+    let busy = false;
+    for (const w of game.people.list) {
+      if (!w.active || w.mode === 'fly' || w.mode === 'down') continue;
+      const [d, s, on] = locate(line.pts, w.obj.x, w.obj.z);
+      if (on !== side || Math.abs(s - crossAt(b)) > ZEBRA + 1 || d < LANESIDE || d > line.half) continue;
+      busy = true;
+      over.add(w.obj);
+      for (const c of cars) if (c.active && c.v > 0.3 && sunk(c.box, w.obj.x, w.obj.z, 0.2) > 0.02) touched.push(`${t.toFixed(1)} s somebody at ${(s - b.s).toFixed(1)}, ${d.toFixed(2)}`);
+    }
+    for (const c of cars) {
+      if (!c.active || c.line !== line || c.turn >= 0) continue;
+      const by = ((side > 0 ? c.s : line.length - c.s) - b.s) * side;
+      if (by > PLATFORM) past.add(c);
+      if (busy && c.v < 0.2 && by < 0) waited.add(c);
+      for (const f of [-1, 1]) {
+        for (const r of [-1, 1]) {
+          const { x, z, fx, fz, hw, hd } = c.box;
+          const [d, s, on] = locate(line.pts, x + fx * hd * f + fz * hw * r, z + fz * hd * f - fx * hw * r);
+          if (on === side && Math.abs(s - b.s) < PLATFORM && d < LANESIDE - 0.08) touched.push(`${t.toFixed(1)} s a car on the platform at ${(s - b.s).toFixed(1)}, ${d.toFixed(2)}, pull ${c.pull.toFixed(2)}`);
+        }
+      }
+    }
+  }
+  if (TELL) console.log(`DECK ${past.size} cars past, ${waited.size} waited, ${over.size} people over, touched ${touched.length}: ${touched.slice(0, 8).join('; ')}`);
+  expect(touched).toEqual([]);
+  expect(past.size).toBeGreaterThan(4);
+  expect(over.size).toBeGreaterThan(4);
+  expect(waited.size).toBeGreaterThan(0);
 });
 
 test('no island reaches into the way in to a park', () => {

@@ -231,6 +231,8 @@ const PLACES = {
   wirehang: null,
   wireflat: null,
   tramsign: ['rail', 'tram'],
+  tramshelter: ['rail', 'tram'],
+  tramdeck: ['rail', 'tram'],
   tramlight: null,
   stairs: ['rail', 'station'],
   station: ['rail', 'station'],

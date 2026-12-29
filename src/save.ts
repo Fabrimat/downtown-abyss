@@ -27,10 +27,10 @@ export const FILED = 40;
  * terminals and car ferries in the harbours. 23: a large shopping centre. 27: stops beside cycle
  * paths, and boxes for cyclists at lights. 41: every yard that vehicles stand in has a way in from
  * the road. 42: cycle routes of their own between the districts. 43: goods trains, with a yard of
- * their own at a terminal. Each change has a number of its own, so the last one is not always the
+ * their own at a terminal. 48: trams stop at platforms beside their track. Each change has a number of its own, so the last one is not always the
  * highest.
  */
-export const WORLD = 42;
+export const WORLD = 48;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

@@ -99,6 +99,7 @@ const SMALL = {
   port: ['Port with cranes', 'gantry'],
   marina: ['Marina', 'yacht'],
   busstop: ['Bus stop', 'busstop'],
+  tramstop: ['Tram stop', 'tramshelter'],
   lights: ['Traffic lights', 'signal'],
   skyscraper: ['Skyscraper', 'spire'],
 } satisfies Record<string, [string, ArchKey]>;

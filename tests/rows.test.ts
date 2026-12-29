@@ -48,7 +48,7 @@ test('no model lies across its own footprint', () => {
 const KINDS_PARKED: readonly ArchKey[] = ['car', 'mini', 'sedan', 'estate', 'suv', 'sports', 'cabrio', 'classic', 'pickup', 'electric', 'caravan', 'van', 'minibus', 'coach'];
 
 /** What stands on pavements and squares. */
-const CLUTTER: readonly ArchKey[] = ['bike', 'bench', 'bin', 'postbox', 'hydrant', 'planter', 'sign', 'stopsign', 'table', 'busstop', 'kiosk', 'stall', 'lamp', 'taxi', 'charger', ...KINDS_PARKED];
+const CLUTTER: readonly ArchKey[] = ['bike', 'bench', 'bin', 'postbox', 'hydrant', 'planter', 'sign', 'stopsign', 'table', 'busstop', 'tramshelter', 'kiosk', 'stall', 'lamp', 'taxi', 'charger', ...KINDS_PARKED];
 
 /** How deep two boxes stand in each other, in metres. */
 function depth(a: Item, b: Item, sizes: ReadonlyMap<ArchKey, Size>): number {

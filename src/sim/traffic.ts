@@ -24,10 +24,10 @@ import { Box, cover, depth } from './boxes';
 import { aboard, cast, topOf } from './fleet';
 import type { Halt } from './halts';
 import { ROOM, type People } from './people';
-import { ISLE, RAISED, SWING as BENT, edge, type Bay } from './plan/bays';
+import { BEND, ISLE, LANESIDE, PLATFORM, RAISED, SLIM, SWING as BENT, TRACKSIDE, ZEBRA, bentAt, crossAt, edge, pathAt, reachOf, type Bay } from './plan/bays';
 import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
-import { away } from './plan/shape';
+import { away, locate as closest } from './plan/shape';
 import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
 import { boxAt } from './plan/waiting';
 import { Saddles, saddled, seatsOf } from './saddles';
@@ -654,7 +654,7 @@ export class Traffic {
     c.blind = c.quick = false;
     c.doors = c.crash = c.spared = c.bank = 0;
     c.swing = c.jammed = c.lost = c.mull = c.peer = c.past = c.held = c.blocked = c.faced = c.shock = c.honk = 0;
-    c.pull = c.traced = c.out = keep(c, line, lane);
+    c.pull = c.traced = c.out = keep(c, line, lane) + this.bent(c, 0);
   }
 
   /** The road that ends close to a place, seen from its end, with room for a car of this length on it. */
@@ -1257,11 +1257,65 @@ export class Traffic {
     return true;
   }
 
+  /** How far its lane moves over for the platform of a tram, `lead` metres further on. */
+  private bent(c: Car, lead: number): number {
+    if (c.line.profile !== 'tram') return 0;
+    const s = c.s + lead;
+    return bentAt(c.dir, c.dir > 0 ? s : c.line.length - s, this.world.cutter.bays(c.line));
+  }
+
+  /** Around the platform of a tram: behind it in the bend of the lane, or in the middle of the road like a siren that is there already. */
+  private skirting(c: Car): void {
+    if (c.turn >= 0) return;
+    // The wheels need a moment to follow.
+    const by = this.bent(c, 1 + c.v * 0.35);
+    if (by <= 0) return;
+    if (by >= BEND ? c.pull > 0 : c.side > -1.3) c.side = by;
+    else c.side = Math.min(c.side, TRACKSIDE - 0.1 - c.wide / 2 - laneAt(c.line, c.lane));
+  }
+
+  /** Metres from the front of a car to where it waits for people who cross to the platform of a tram, or null when there is none on its way. */
+  private toZebra(c: Car, b: Bay, front: number): number | null {
+    if (!b.deck || b.side !== c.dir) return null;
+    const at = crossAt(b);
+    return (c.dir > 0 ? at : c.line.length - at) - ZEBRA - 0.6 - front;
+  }
+
+  /** Metres in front of a crossing to a platform, when somebody is on it or wants to step onto it. */
+  private zebra(c: Car, front: number): number {
+    const { people } = this;
+    if (!people || c.turn >= 0 || c.rushing || c.line.profile !== 'tram') return Infinity;
+    for (const b of this.world.cutter.bays(c.line)) {
+      const left = this.toZebra(c, b, front);
+      if (left === null || left > 30 || left < (c.v * c.v) / (2 * SOFT) - 0.3) continue;
+      const far = pathAt(c.line, b.side, crossAt(b), [b]) + SLIM / 2 + 1.1;
+      for (const w of people.list) {
+        if (!w.active || !w.cross?.deck || w.cross.side !== b.side || w.line !== c.line) continue;
+        const [d, s, side] = closest(c.line.pts, w.obj.x, w.obj.z);
+        if (side === b.side && Math.abs(s - crossAt(b)) < ZEBRA + 0.8 && d < far && d > LANESIDE - 1) return Math.max(0, left);
+      }
+    }
+    return Infinity;
+  }
+
+  /** Is a car on the crossing to a platform, or too close to stop in front of it? */
+  readonly rolling = (line: Line, b: Bay): boolean => {
+    for (const c of this.cars) {
+      if (!c.active || c.line !== line || c.turn >= 0) continue;
+      const left = this.toZebra(c, b, c.s + c.len / 2);
+      if (left === null || (c.v < 0.5 && left > -0.3)) continue;
+      if (left <= (c.v * c.v) / (2 * SOFT) + 0.2 && left > -2 * ZEBRA - c.len - 1.4) return true;
+    }
+    return false;
+  };
+
   /** Would it stand on the island of a stop, or on the raised path in front of one? */
   private bayed(c: Car, pull: number): boolean {
-    if (c.turn >= 0 || laneAt(c.line, c.lane) + pull + c.box.hw < edge(c.line)) return false;
+    const at = laneAt(c.line, c.lane) + pull;
+    if (c.turn >= 0 || at + c.box.hw < TRACKSIDE) return false;
     const s = c.dir > 0 ? c.s : c.line.length - c.s;
-    return this.world.cutter.bays(c.line).some((b) => b.side === c.dir && Math.abs(s - b.s) < (b.island ? ISLE + BENT : RAISED) + c.len / 2 + 2);
+    const out = at + c.box.hw >= edge(c.line);
+    return this.world.cutter.bays(c.line).some((b) => b.side === c.dir && b.deck ? at - c.box.hw < LANESIDE && Math.abs(s - b.s) < PLATFORM + c.len / 2 : out && b.side === c.dir && Math.abs(s - b.s) < (b.island ? ISLE + BENT : RAISED) + c.len / 2 + 2);
   }
 
   /** x, z and direction on the curve between the two ends. */
@@ -1327,6 +1381,7 @@ export class Traffic {
     const rush = c.rushing;
     if (duty) this.squeeze(c, next);
     else this.makeWay(c, dt);
+    this.skirting(c);
     if (rush && open && c.turn < 0) c.out = c.pull < 0 ? Math.max(-laneAt(next, c.nextLane), c.pull) : keep(c, next, c.nextLane);
     // It has moved sideways since it chose its way.
     if (c.turn < 0 && Math.abs(c.pull - c.traced) > 0.02) this.trace(c);
@@ -1401,7 +1456,7 @@ export class Traffic {
       this.visits.scout(c, env);
     }
     if (c.visit) cap = Math.min(cap, this.visits.approach(c, c.visit, dt));
-    gap = Math.min(gap, this.across(c));
+    gap = Math.min(gap, this.across(c), this.zebra(c, front));
     if (c.turn < 0 && !duty && !c.hunter) gap = Math.min(gap, this.visits.lets(c, front));
     if (o.arch === ARCH.bus) cap = Math.min(cap, this.serve(c, dt, env));
     if (duty) {
@@ -1925,6 +1980,8 @@ export class Traffic {
     const dir = -c.dir;
     const on = c.s + Math.max(0, c.turn);
     const s = line.length - on;
+    // Not over a platform in the middle of the road, nor where the lane bends around it.
+    if (this.world.cutter.bays(line).some((b) => b.deck && Math.abs((c.dir > 0 ? on : s) - b.s) < reachOf(b) + c.len)) return false;
     const lo = inside ? c.len / 2 : this.clear(line, dir, false) + c.len / 2;
     const hi = line.length - this.clear(line, dir, true) - c.len / 2;
     if (s < lo || s > hi - 1) return false;

@@ -6,9 +6,9 @@
 import type { ArchKey } from '../../sim/archetypes';
 import { WIRE } from '../../sim/wires';
 import type { Geo } from '../geometry';
-import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, T, TYRE, WHITE, WOOD, YELLOW } from './parts';
+import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, RED, SLATE, STEEL, STONE, T, TEAL, TYRE, WHITE, WOOD, YELLOW } from './parts';
 
-type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'tramwire' | 'wirehang' | 'wireflat' | 'tramsign' | 'tramlight'>;
+type Key = Extract<ArchKey, 'oldtram' | 'tramcab' | 'tramcar' | 'worktram' | 'trammast' | 'tramwire' | 'wirehang' | 'wireflat' | 'tramsign' | 'tramshelter' | 'tramdeck' | 'tramlight'>;
 
 const AMBER = 0xffb347;
 const BRASS = 0xe0b45c;
@@ -123,6 +123,22 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
   tramsign: (g) => {
     g.cyl(0, 0, 0, 0.06, 0.05, 2.9, 6, DARK, 0, 0, false).roll(0, 2.65, 0, 0.34, 0.08, 12, WHITE, T).roll(0, 2.65, 0, 0.24, 0.14, 12, CREAM).box(0, 2.6, 0, 0.3, 0.1, 0.2, RED);
     g.box(0, 1.15, 0, 0.42, 0.62, 0.12, DARK).box(0, 1.2, 0, 0.34, 0.52, 0.18, LIGHT, 0, LAMP);
+  },
+  // Long and low, on two posts: a pale roof that rises towards the track, glass at the back, a bench and a board with the next trams.
+  tramshelter: (g) => {
+    for (const x of [-1.75, 1.75]) g.box(x, 0, -0.36, 0.14, 2.5, 0.14, TEAL).limb(x, 2.05, -0.36, x, 2.62, 0.4, 0.05, TEAL, 0.05);
+    g.box(0, 2.5, -0.28, 5.4, 0.12, 0.54, CREAM).box(0, 2.62, 0.18, 5.4, 0.12, 0.64, CREAM).box(0, 2.6, 0.51, 5.4, 0.18, 0.07, TEAL);
+    g.box(0, 2.74, 0, 4.6, 0.08, 0.5, 0x7fae6a);
+    g.box(0, 0.35, -0.45, 4.9, 1.75, 0.05, 0xa9cfd6).box(0, 2.1, -0.45, 5.0, 0.08, 0.09, TEAL).box(0, 0.28, -0.45, 5.0, 0.08, 0.09, TEAL);
+    g.box(-0.9, 0.42, -0.2, 2.2, 0.08, 0.38, WOOD);
+    for (const x of [-1.8, 0]) g.box(x, 0, -0.2, 0.08, 0.42, 0.3, DARK);
+    g.box(1.3, 2.12, 0.2, 1.2, 0.34, 0.12, DARK).box(1.3, 2.17, 0.2, 1.06, 0.24, 0.16, AMBER, 0, ALWAYS);
+    g.box(0, 2.46, 0.1, 3.6, 0.04, 0.12, LIGHT, 0, LAMP);
+  },
+  // A piece of a platform. The track is in front of it: a light edge, then the strip that one feels under the feet.
+  tramdeck: (g) => {
+    g.box(0, 0, 0, 3.88, 0.09, 2.0, 0xc6bfb1).box(0, 0, 0.93, 3.9, 0.1, 0.18, CREAM).box(0, 0, -0.95, 3.9, 0.1, 0.14, CREAM).box(0, 0.02, 0.62, 3.88, 0.08, 0.26, YELLOW);
+    for (const x of [-1.3, 0, 1.3]) g.box(x, 0.03, -0.18, 0.03, 0.065, 1.36, 0xaaa396);
   },
   // Its bars are drawn on top, as the lamps of the other lights are.
   tramlight: (g) => {

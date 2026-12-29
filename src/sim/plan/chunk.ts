@@ -8,7 +8,7 @@ import { AFLOAT, ARCH } from '../archetypes';
 import { CH } from '../terrain';
 import { Fairways, fillWater } from './afloat';
 import { Ports } from './port';
-import { ISLE, SWING, bay, raised, within, type Bay } from './bays';
+import { ISLE, SWING, bay, raised, reachOf, within, type Bay } from './bays';
 import { routesOn, stopsOn } from './buses';
 import { CIVIC } from './civic';
 import { blocks } from './dam';
@@ -277,8 +277,8 @@ export class Cutter {
   /** Where buses and trams stop: nobody turns into a yard there. A tram is longer, and people wait on the road itself. */
   private berths(l: Line): Berth[] {
     // An island is longer than the bus, and the path swings around it.
-    const half = (h: { side: number; s: number }, usual: number): number => (this.shape(l, h)?.island ? Math.max(usual, ISLE + SWING + 1) : usual);
-    return [...this.halts(l).map(({ side, s }) => ({ side, s, half: half({ side, s }, BERTH) })), ...this.tramStops(l).map(({ side, s }) => ({ side, s, half: half({ side, s }, BERTH * 2) }))];
+    const half = (b: Bay | null, usual: number): number => (b?.island ? Math.max(usual, reachOf(b) + 1) : usual);
+    return [...this.halts(l).map(({ side, s }) => ({ side, s, half: half(this.shape(l, { side, s }), BERTH) })), ...this.tramStops(l).map(({ side, s }) => ({ side, s, half: half(this.shape(l, { side, s }, true), BERTH * 2) }))];
   }
 
   /** Ways into the yards on both sides of a road. */
@@ -353,7 +353,7 @@ export class Cutter {
   bays(l: Line): readonly Bay[] {
     if (l.profile === undefined || l.profile === 'path' || !paved(l)) return PLAIN;
     this.refresh();
-    return this.baysOf.get(l.id, () => [...this.halts(l), ...this.tramStops(l)].flatMap((h) => this.shape(l, h) ?? []));
+    return this.baysOf.get(l.id, () => [...this.halts(l).map((h) => this.shape(l, h)), ...this.tramStops(l).map((h) => this.shape(l, h, true))].filter((b) => b !== null));
   }
 
   /** Is a stop here in the way of the entrance to a dam, a park, a launch site or a large shopping centre? Those have their place before there are stops. */
@@ -362,9 +362,9 @@ export class Cutter {
   }
 
   /** What a stop looks like. An island that would reach into such an entrance is none: the path rises instead, which takes less room. */
-  private shape(l: Line, h: { side: number; s: number }): Bay | null {
-    const b = bay(l, h);
-    return b?.island && this.fronts(l, h, ISLE + SWING + 1) ? { ...b, island: false } : b;
+  private shape(l: Line, h: { side: number; s: number }, tram = false): Bay | null {
+    const b = bay(l, h, tram);
+    return b?.island && this.fronts(l, h, reachOf(b) + 1) ? { ...b, island: false, deck: false } : b;
   }
 
   /** Tram stops along a road. */
@@ -442,11 +442,11 @@ export class Cutter {
       } else paintLine(g, l, plan.areaOf, this.bays(l), this.drives(l));
       for (const s of this.halts(l)) paintStop(g, l, s.side, s.s);
       const { gate } = l.layout ?? {};
-      if (gate) paintGate(g, gate, [...this.halts(gate.line), ...this.tramStops(gate.line)], this.bays(gate.line).length > 0);
+      if (gate) paintGate(g, gate, [...this.halts(gate.line), ...this.tramStops(gate.line)], this.bays(gate.line).reduce((most, b) => Math.max(most, reachOf(b)), this.bays(gate.line).length > 0 ? ISLE + SWING : 0));
       const stop = l.kind === 'rail' && !l.layout ? this.stop(l) : null;
       const way = stop === null ? null : footway(l, stop);
       if (way) paintFootway(g, l, way);
-      paintTracks(g, l, this.tramStops(l));
+      paintTracks(g, l, this.tramStops(l), this.bays(l));
     }
     for (const n of knots) paintNode(g, n);
     const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));

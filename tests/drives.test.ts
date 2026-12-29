@@ -1,7 +1,7 @@
 /** Whatever vehicles use is connected to the road: a car park without a way in is a fault. */
 import { expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
-import { ISLE, SWING } from '../src/sim/plan/bays';
+import { reachOf } from '../src/sim/plan/bays';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { CROSSING, FLARE, nearest, room, spot, type Drive } from '../src/sim/plan/drives';
 import { Land } from '../src/sim/plan/land';
@@ -86,7 +86,7 @@ test('a way in keeps clear of crossings and stops, and runs from the kerb into t
       expect(s - wide / 2, name(y)).toBeGreaterThan(clearance(line, true) + boxAt(line, true) + CROSSING);
       expect(s + wide / 2, name(y)).toBeLessThan(line.length - clearance(line, false) - boxAt(line, false) - CROSSING);
       // Behind an island the cycle path swings to the side.
-      for (const b of y.cutter.bays(line)) if (b.side === side && b.island) expect(Math.abs(b.s - s), name(y)).toBeGreaterThan(wide / 2 + ISLE + SWING);
+      for (const b of y.cutter.bays(line)) if (b.side === side && b.island) expect(Math.abs(b.s - s), name(y)).toBeGreaterThan(wide / 2 + reachOf(b));
       for (const h of y.cutter.halts(line)) if (h.side === side) expect(Math.abs(h.s - s), name(y)).toBeGreaterThan(wide / 2 + 6.2);
       const [ax, az, bx, bz] = d.to as [number, number, number, number];
       expect(Math.hypot(ax - bx, az - bz), name(y)).toBeCloseTo(wide, 1);

@@ -7,7 +7,7 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
-import { ISLE, SHELTER, SIGN, SWING, edge, type Bay } from './bays';
+import { ISLE, LANESIDE, PLATFORM, SHELTER, SIGN, SWING, TRACKSIDE, edge, reachOf, type Bay } from './bays';
 import { civic, isCivic } from './civic';
 import { layDam } from './damyard';
 import { layFair } from './fairground';
@@ -917,6 +917,8 @@ export interface Shelter {
 const CONES = 0.3;
 /** The shelter of an island is not as deep as others. */
 const SLAB = 0.65;
+/** So many slabs make a platform beside the track. */
+const SLABS = 4;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
 export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = []): LineItems {
@@ -1038,10 +1040,33 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     for (const h of halts) {
       if (h.side !== side) continue;
       const b = bays.find((q) => q.side === side && q.island);
+      const shelter = h.tram ? 'tramshelter' : 'busstop';
+      if (b?.deck) {
+        // Beside the track, with its back to the cars. Slabs lie from behind the crossing to the other end.
+        const long = ARCH.tramdeck.w;
+        for (let k = 0; k < SLABS; k++) {
+          const s = h.s + side * (PLATFORM - 0.15 - (k + 0.5) * long);
+          const [x, z] = spot(s, (side * (TRACKSIDE + LANESIDE)) / 2);
+          const [fx, fz] = face(s, true);
+          items.push({ arch: ARCH.tramdeck, x, z, yaw: Math.atan2(fx, fz), sx: 1, sy: 1, sz: 1, tint: 0xffffff });
+        }
+        const back = (key: ArchKey, u: number, tint?: number): number => drop(key, h.s + side * u, side * (LANESIDE - 0.12 - ARCH[key].d / 2), ...face(h.s + side * u, true), tint);
+        const item = back(shelter, 0, h.tint);
+        out.stops.push({ item, side, s: h.s, tram: true });
+        back('tramsign', 8.8, h.tint);
+        back('bench', 4.6);
+        back('bin', 6.5, 0x46597a);
+        back('lamp', -3.6);
+        for (let s = h.s - reachOf(b); s <= h.s + reachOf(b); s += 2) {
+          const [x, z, ux, uz] = spot(s, side * (l.half + WALK / 2));
+          taken.push({ x, z, ux, uz, hw: 1.1, hd: WALK / 2 });
+        }
+        continue;
+      }
       if (b) {
         // On the island, with its back to the cycle path. The path and the way around it stay free.
         const at = (o: number): number => side * (edge(l) + o);
-        const item = drop('busstop', h.s, at(SHELTER), ...face(h.s, true), h.tint);
+        const item = drop(shelter, h.s, at(SHELTER), ...face(h.s, true), h.tint);
         const it = items[item];
         if (it) it.sz = SLAB;
         out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
@@ -1054,7 +1079,7 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
         }
         continue;
       }
-      const item = drop('busstop', h.s, wall, ...face(h.s, true), h.tint);
+      const item = drop(shelter, h.s, wall, ...face(h.s, true), h.tint);
       out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
       // Hands off the pavement in front of it, where people queue and get off.
       const [qx, qz, ux, uz] = spot(h.s, side * (l.half + 1.1));
