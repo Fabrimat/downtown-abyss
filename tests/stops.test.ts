@@ -11,7 +11,7 @@ import { laneFor } from '../src/sim/plan/profile';
 import { along, locate } from '../src/sim/plan/shape';
 import { WALK, clearance, laneAt, ride } from '../src/sim/plan/streets';
 import { CH } from '../src/sim/terrain';
-import type { Car } from '../src/sim/traffic';
+import { SOFT, type Car } from '../src/sim/traffic';
 import type { Tram } from '../src/sim/trams';
 import { World } from '../src/sim/world';
 import { driver, empty, linesAround, massFor } from './places';
@@ -246,7 +246,7 @@ test('trams stop at a platform beside their track: cars drive around it, and sto
     if (t > nextCar) {
       nextCar = t + 7;
       const s = Math.max(clearance(line, side > 0) + 4, halt.s - 30);
-      if (!cars.some((c) => c.active && c.line === line && c.turn < 0 && c.dir === side && c.s < s + 9)) cars.push(driver(game, 'car', line, side, s));
+      if (!cars.some((c) => c.active && c.line === line && c.turn < 0 && c.dir === side && c.s < s + 9)) cars.push(driver(game, cars.length % 3 === 2 ? 'bus' : 'car', line, side, s));
     }
     if (t > nextWalk) {
       // Back from the platform to the pavement.
@@ -298,14 +298,16 @@ test.each(['stands', 'drives on and stops'])('a car leaves the crossing to a pla
   const at = crossAt(b);
   const s = side > 0 ? at : line.length - at;
   const start = clearance(line, side > 0) + 3;
-  const first = driver(game, 'car', line, side, how === 'stands' ? s + 6 : start + 8);
+  let lead = how === 'stands' ? s + 6 : start + 8;
+  const first = driver(game, 'car', line, side, lead);
   const cars: Car[] = [];
   let on = 0;
   for (let t = 0; t < 14; t += DT) {
     if (cars.length === 0) cars.push(driver(game, 'car', line, side, start));
-    // Without the least brake light.
-    first.s = how === 'stands' ? s + 6 : Math.min(s + 6, start + 8 + t * 6);
-    first.v = first.s < s + 6 ? 6 : 0;
+    // The other one brakes as hard as everybody does.
+    first.v = Math.min(6, Math.sqrt(2 * SOFT * Math.max(0, s + 6 - lead)));
+    lead += first.v * DT;
+    first.s = lead;
     game.hunger = 90;
     game.attention = 0;
     game.update(DT, 0, 0);

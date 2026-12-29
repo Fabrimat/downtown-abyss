@@ -1367,16 +1367,11 @@ export class Traffic {
     return bentAt(c.dir, c.dir > 0 ? s : c.line.length - s, this.world.cutter.bays(c.line));
   }
 
-  /** The same for the whole of a car: the wheels need a moment to follow, and the back of a long one passes the platform last. */
-  private bending(c: Car): number {
-    const rear = c.tail - 2.4;
-    return Math.max(this.bent(c, 1 + c.v * 0.35), rear > 0 ? this.bent(c, -rear) : 0);
-  }
-
   /** Around the platform of a tram: behind it in the bend of the lane, or on the track like a siren that has somebody in front of it. */
   private skirting(c: Car): void {
     if (c.turn >= 0) return;
-    const by = this.bending(c);
+    // The wheels need a moment to follow.
+    const by = this.bent(c, 1 + c.v * 0.35);
     if (by <= 0) return;
     const inner = TRACKSIDE - 0.1 - c.wide / 2 - laneAt(c.line, c.lane);
     const s = c.dir > 0 ? c.s : c.line.length - c.s;
@@ -1594,7 +1589,7 @@ export class Traffic {
     // Not in a junction, nor right in front of it: there everybody else counts on the way that was chosen.
     // Nor to where somebody else is. Then it straightens up and stays beside its lane.
     // Only where the lane itself still bends back from a platform it follows that to the end.
-    const free = c.turn < 0 && (!c.over || Math.max(this.bent(c, 0), this.bending(c)) > 0);
+    const free = c.turn < 0 && (!c.over || this.bent(c, 0) > 0);
     c.aim = free ? c.side : settle(c.drift, c.v, c.body);
     this.expect(c);
     if (free && Math.abs(c.side - c.pull) > 0.02 && !this.room(c)) {
