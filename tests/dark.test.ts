@@ -158,7 +158,7 @@ test('the check of the list tells a new part from one that is on it', () => {
 });
 
 /** Bright, and right without the ink of the day: with other colours in the dark theme, an edge in --ring, or a dark point in a pale ring. */
-const BARE = ['.bar.low i', '.dots i.plain', '.dots i.bronze', '.dots i.silver', '.dots i.gold', '.stamp-place.next::before', '.more', "input[type='range']::-webkit-slider-thumb", "input[type='range']::-moz-range-thumb"];
+const BARE = ['.bar.low i', '.dots i.plain', '.dots i.bronze', '.dots i.silver', '.dots i.gold', '.stamp-place.next::before', '.more', '.placard', "input[type='range']::-webkit-slider-thumb", "input[type='range']::-moz-range-thumb"];
 
 test('every part with a bright background is on the list of those that keep the ink of the day', () => {
   const text = /:is\(([^]*?)\n {2}\) \{\s+--ink: var\(--day-ink\)/.exec(plain(readFileSync('src/ui/dark.css', 'utf8')))![1]!;
