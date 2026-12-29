@@ -5,7 +5,7 @@ import type { Cycle } from '../src/sim/cycles';
 import type { Game } from '../src/sim/game';
 import type { Halt } from '../src/sim/halts';
 import type { Walker } from '../src/sim/people';
-import { CROSS, ISLE, LANESIDE, PLATFORM, SLIM, SWING, TRACKSIDE, ZEBRA, crossAt, edge, front, pathAt } from '../src/sim/plan/bays';
+import { BEND, CROSS, ISLE, LANESIDE, PLATFORM, SLIM, SWING, TRACKSIDE, ZEBRA, crossAt, edge, front, pathAt } from '../src/sim/plan/bays';
 import type { Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
 import { along, locate } from '../src/sim/plan/shape';
@@ -320,6 +320,33 @@ test.each(['stands', 'drives on and stops'])('a car leaves the crossing to a pla
   expect(cars[0]!.line).toBe(line);
   // Close to it, and not far away.
   expect(s - ZEBRA - cars[0]!.s - cars[0]!.len / 2).toBeLessThan(2);
+});
+
+test('a car that waits for the hole leaves the crossing to a platform free', { timeout: 60_000 }, () => {
+  const { game, halt } = place(true, (_, trams) => trams);
+  const { line, side } = halt;
+  const at = crossAt(halt.bay!);
+  const s = side > 0 ? at : line.length - at;
+  // It lies in the lane, a little behind the crossing.
+  const [x, z] = ride(line, side, s + 5, laneAt(line, 0) + BEND);
+  Object.defineProperty(game.traffic, 'target', { get: () => 0, set: () => undefined });
+  const c = driver(game, 'car', line, side, clearance(line, side > 0) + 3);
+  let on = 0;
+  let still = 0;
+  // Before it has had enough and tries another way.
+  for (let t = 0; t < 6; t += DT) {
+    [game.hole.x, game.hole.z] = [x, z];
+    game.mass = massFor(1.2);
+    game.hunger = 90;
+    game.attention = 0;
+    game.update(DT, 0, 0);
+    if (game.choice) game.decline();
+    if (!c.active || c.line !== line || c.dir !== side || c.v > 0.1) continue;
+    still++;
+    if (Math.abs(c.s - s) < ZEBRA + c.len / 2) on++;
+  }
+  expect(still).toBeGreaterThan(30);
+  expect(on).toBe(0);
 });
 
 test('no island reaches into the way in to a park', () => {

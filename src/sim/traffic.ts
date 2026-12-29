@@ -1622,7 +1622,11 @@ export class Traffic {
       if (c.faced > FACED && (c.turn < 0 || !small) && this.turnRound(c, env)) c.faced = 0;
       // In a junction it holds up all the others, so it dares sooner.
       if (c.faced > (c.turn < 0 ? FACED * 2 : FACED) && small) cap = Math.min(cap, 2);
-      else gap = Math.min(gap, ahead - env.r - c.len / 2 - 1);
+      else {
+        const left = ahead - env.r - c.len / 2 - 1;
+        // Nor does it wait for that on the crossing to a platform.
+        gap = Math.min(gap, left, this.zebra(c, front, left));
+      }
     } else if (c.v > 1) c.faced = 0;
 
     let seen = this.sight(c);
