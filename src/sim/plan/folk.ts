@@ -65,8 +65,8 @@ function clear(items: readonly Item[], x: number, z: number, but: readonly Item[
   return true;
 }
 
-/** The people of one block. Nobody is added: whoever is there finds a place, except for those who have one. */
-export function settleIn(items: Item[], area: Area, seed: number): void {
+/** The people of one block. Nobody is added: whoever is there finds a place, except for those who have one. `free` says where nobody drives or parks. */
+export function settleIn(items: Item[], area: Area, seed: number, free: (x: number, z: number) => boolean = () => true): void {
   const folk = items.filter((it) => it.arch.cat === 'people' && !it.folk);
   if (folk.length === 0) return;
   const fire = items.find((it) => it.arch === ARCH.campfire);
@@ -119,7 +119,7 @@ export function settleIn(items: Item[], area: Area, seed: number): void {
       const off = (luck(seed, p, 5) - 0.5) * 0.3;
       if (side) move(p, it, d, -0.4 + off, -side);
       else move(p, it, off, d, Math.PI);
-      if (!clear(items, p.x, p.z, [p])) {
+      if (!free(p.x, p.z) || !clear(items, p.x, p.z, [p])) {
         [p.x, p.z] = [x, z];
         break;
       }
@@ -149,7 +149,7 @@ export function settleIn(items: Item[], area: Area, seed: number): void {
       const r = n === 1 ? 0.55 : 0.75;
       const x = cx + Math.sin(a) * r;
       const z = cz + Math.cos(a) * r;
-      if (!clear(items, x, z, [p, q])) break;
+      if (!free(x, z) || !clear(items, x, z, [p, q])) break;
       idle.pop();
       q.x = x;
       q.z = z;

@@ -38,12 +38,14 @@ import { porthole, type Port } from '../sim/lens';
 import { CH, WATER } from '../sim/terrain';
 import type { MutationId } from '../sim/mutations';
 import type { Tile } from '../sim/plan/chunk';
+import { DEPARTMENT } from '../sim/department';
 import { signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
 import { ROCKET, TANKS } from '../sim/plan/launch';
 import { BROAD, FIELD, FIELDS, HALL } from '../sim/plan/mall';
 import { localOf, siteOf } from '../sim/plan/site';
+import { MID } from '../sim/plan/stadium';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
@@ -53,11 +55,13 @@ import { Eyes, type Mood } from './eyes';
 import { carrier, CARRIER_ROTORS, craft, Geo } from './geometry';
 import { Curtain } from './curtain';
 import { applyLook, cityMaterial, DECAL, decalMaterial, depthStep, markMaterial, placePool, ringMaterial, shaftMaterial, shared, type LookColours, wallUniforms } from './materials';
+import { SKY } from './daylight';
+import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
 import type { Lustre } from './lustre';
 import { EXTRAS, type Extras } from './extras';
 import { moor } from './mooring';
 import type { LightState, QualityLevel } from './quality';
-import { rideUniforms } from './rides';
+import { DIGITS, rideUniforms } from './rides';
 import { SeasonLight, applyWeather } from './season';
 import { CityStage, Decals, origin } from './stage';
 import { Charms } from './charms';
@@ -73,28 +77,6 @@ const PATTERN = CH * 64;
 const UP = new Vector3(0, 1, 0);
 /** Shaft depth in radii. */
 const DEPTH = 2.3;
-
-interface SkyKey {
-  t: number;
-  sky: number;
-  sun: number;
-  sunPower: number;
-  up: number;
-  down: number;
-  fill: number;
-}
-
-/** Dawn, noon, dusk and night, blended along the day. */
-const SKY: readonly SkyKey[] = [
-  { t: 0, sky: 0xf6cfc0, sun: 0xffc59a, sunPower: 2.1, up: 0xffe3dc, down: 0xb98f8a, fill: 1.35 },
-  { t: 0.12, sky: 0xcfe6e4, sun: 0xffe9c4, sunPower: 2.5, up: 0xe9f5ff, down: 0xc7ac8c, fill: 1.45 },
-  { t: 0.36, sky: 0xc6e3e6, sun: 0xfff0d2, sunPower: 2.6, up: 0xe6f3ff, down: 0xcab290, fill: 1.5 },
-  { t: 0.5, sky: 0xf7c79a, sun: 0xffc27e, sunPower: 2.6, up: 0xf6e6da, down: 0xb09080, fill: 1.25 },
-  { t: 0.6, sky: 0xc994a8, sun: 0xffbd94, sunPower: 1.45, up: 0xc3cdf2, down: 0x77708f, fill: 1.5 },
-  { t: 0.68, sky: 0x39406f, sun: 0x9db4ff, sunPower: 1.0, up: 0x8f9ee0, down: 0x565082, fill: 1.4 },
-  { t: 0.92, sky: 0x323a68, sun: 0x9db4ff, sunPower: 1.0, up: 0x8896da, down: 0x524c7c, fill: 1.35 },
-  { t: 1, sky: 0xf6cfc0, sun: 0xffc59a, sunPower: 2.1, up: 0xffe3dc, down: 0xb98f8a, fill: 1.35 },
-];
 
 /**
  * What is seen when a mutation goes off: the colour of a ring on the ground, what flies up
@@ -134,6 +116,8 @@ const SHOWS: Partial<Record<MutationId, readonly [colour: number, bits: 0 | 1 | 
 };
 
 const MAX_PUFFS = 220;
+/** What has a ring around it to be found, and its colour. */
+const TRACKED: Readonly<Partial<Record<ArchKey, number>>> = { puck: 0x18a35a, baseball: 0xffffff };
 /** Where smoke comes out: to the side, up and forward from the middle of the thing, and how large the puffs are. */
 const FLUES: Readonly<Partial<Record<ArchKey, readonly [number, number, number, number]>>> = {
   pizzeria: [3, 6.9, -2.6, 0.42],
@@ -315,7 +299,7 @@ export class View {
     for (let i = 0; i < MAX_PUFFS; i++) this.puffs.push({ life: 0, max: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, size: 0, grow: 0, gravity: 0, spin: 0 });
     this.scene.add(this.puffMesh);
 
-    this.signalMesh = new InstancedMesh(new BoxGeometry(0.26, 0.26, 0.08), new MeshBasicMaterial(), 360);
+    this.signalMesh = new InstancedMesh(new BoxGeometry(LAMP.size, LAMP.size, LAMP.deep), new MeshBasicMaterial(), 360);
     this.signalMesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.signalMesh.instanceColor = new InstancedBufferAttribute(new Float32Array(360 * 3), 3);
     this.signalMesh.instanceColor.setUsage(DynamicDrawUsage);
@@ -335,9 +319,7 @@ export class View {
     this.doorMesh.visible = false;
     this.scene.add(this.doorMesh);
 
-    const arm = new Geo();
-    for (let k = 0; k < 8; k++) arm.box(0.5 + k, -0.08, 0, 1, 0.16, 0.12, k % 2 ? 0xe4574c : 0xf4f0e4);
-    this.armMesh = new InstancedMesh(arm.build(), cityMaterial(), 32);
+    this.armMesh = new InstancedMesh(barGeometry(), cityMaterial(), 32);
     this.armMesh.instanceMatrix.setUsage(DynamicDrawUsage);
     this.armLand.setUsage(DynamicDrawUsage);
     this.armMesh.geometry.setAttribute('aLand', this.armLand);
@@ -373,7 +355,7 @@ export class View {
     this.cable.visible = false;
     this.scene.add(this.cable);
 
-    const plate = new Geo().cyl(0, 0, 0, 1, 1, 0.16, 24, 0xf0b63c);
+    const plate = new Geo().cyl(0, 0, 0, 1, 1, 0.16, 24, DEPARTMENT.lid);
     for (let k = -2; k <= 2; k++) plate.box(k * 0.3, 0.16, 0, 0.09, 0.02, 1.5 - Math.abs(k) * 0.25, 0x3b4252);
     this.lidMesh = new Mesh(plate.build(), cityMaterial());
     this.lidMesh.castShadow = true;
@@ -658,6 +640,28 @@ export class View {
     p.spin = Math.random() * 6;
     this.tint.setHex(colour).toArray(this.puffMesh.instanceColor!.array as Float32Array, i * 3);
     this.puffMesh.instanceColor!.needsUpdate = true;
+  }
+
+  /** What the shader has to know about the people in a stadium, its lamps and its board. */
+  private stands(g: Game): void {
+    const { match, world } = g;
+    rideUniforms.uFlood.value.set(0, 0, 0, 0);
+    if (!world.arena || match.phase === 'none') {
+      // Seen from far away it is full, whatever became of the last one.
+      rideUniforms.uCrowd.value.set(1, 0, 0, 0);
+      rideUniforms.uPitch.value.set(0, 0, 1, 0);
+      rideUniforms.uBoard.value.set(DIGITS[0], DIGITS[0], DIGITS[0], 0);
+      return;
+    }
+    const [x, z] = siteOf(world.arena, 0, MID);
+    const strong = match.lamps * shared.uNight.value;
+    rideUniforms.uFlood.value.set(x - origin.x, z - origin.z, world.arena.dx * strong, world.arena.dz * strong);
+    rideUniforms.uSpread.value.set(...match.bright);
+    // The time starts again now and then: large numbers make small steps coarse. Nobody jumps up and down for those who want it calm.
+    rideUniforms.uCrowd.value.set(match.share, this.reducedMotion ? 0 : match.cheer, match.time % 628.3185, match.wave % 1);
+    rideUniforms.uPitch.value.set(x - origin.x, z - origin.z, match.lit ? 1 : 0, this.reducedMotion ? 0 : match.swell);
+    const [a, b, c] = match.score;
+    rideUniforms.uBoard.value.set(DIGITS[a]!, DIGITS[b]!, DIGITS[c]!, 0);
   }
 
   /** What comes out of a rocket: cold steam as long as it waits, fire once it does not. */
@@ -1168,22 +1172,18 @@ export class View {
         mat[i + 5] = 1;
         mat[i + 8] = sin;
         mat[i + 10] = cos;
-        mat[i + 12] = o.x - origin.x + sin * 0.2;
-        mat[i + 13] = y + high - k * 0.65;
-        mat[i + 14] = o.z - origin.z + cos * 0.2;
+        mat[i + 12] = o.x - origin.x + sin * LAMP.out;
+        mat[i + 13] = y + high - k * LAMP.step;
+        mat[i + 14] = o.z - origin.z + cos * LAMP.out;
         mat[i + 15] = 1;
-        const on = power && (k === 0 ? !go : go);
-        // Red on top, green below: position tells them apart as well.
-        col[n * 3] = on ? (k === 0 ? 1 : 0.1) : 0.05;
-        col[n * 3 + 1] = on ? (k === 0 ? 0.12 : 0.85) : 0.05;
-        col[n * 3 + 2] = on ? (k === 0 ? 0.08 : 0.45) : 0.06;
+        col.set(lampLight(k === 1, power && (k === 0 ? !go : go)), n * 3);
         n++;
       }
     };
     for (const c of this.stage.chunks) {
       if (showSignals) {
-        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), 3.9, !g.world.dimmed(s.node.x, s.node.z));
-        for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), 4.6);
+        for (const s of c.data.signals) lamps(c.objs[s.item], signalPhase(g.seed, s.node.id, g.time) === (g.world.cutter.junction(s.node).arms[s.arm]?.group ?? 0), LAMPS.signal, !g.world.dimmed(s.node.x, s.node.z));
+        for (const s of c.data.semaphores) lamps(c.objs[s.item], g.trains.clear(s), LAMPS.railsignal);
       }
       for (const s of c.data.gates) {
         const o = c.objs[s.item];
@@ -1213,7 +1213,7 @@ export class View {
         am[i + 12] = o.x - origin.x;
         const y = this.ground(o.x, o.z);
         this.armLand.setXYZW(m, y, 0, 0, 0);
-        am[i + 13] = y + 1.1;
+        am[i + 13] = y + BAR.high;
         am[i + 14] = o.z - origin.z;
         am[i + 15] = 1;
         m++;
@@ -1240,6 +1240,7 @@ export class View {
     const { funfair } = g;
     rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
     rideUniforms.uRoll.value = funfair.roll;
+    this.stands(g);
     this.rocket(g, dt);
     this.sprinklers(g, dt);
     this.fires(g, dt);
@@ -1739,6 +1740,7 @@ export class View {
       const bz = game.hole.z;
       if (j >= 0) wide.set(j, bx, bz, q, q, 0, 1, DECAL.beam, 0, 0, 0, 0, 0.6);
     }
+    this.follow(game, dt);
     for (const p of this.pulses) {
       if (p.t >= p.time) continue;
       p.t += dt;
@@ -1784,6 +1786,27 @@ export class View {
     this.puffMesh.visible = live > 0;
     if (live > 0) this.puffMesh.instanceMatrix.needsUpdate = true;
     this.marks(game, dt);
+  }
+
+  /** Seconds until the next puff behind the ball, and where the last one was. */
+  private readonly tail = { wait: 0, x: 0, z: 0 };
+
+  /** A puck or a baseball is too small to be seen from up here: a ring goes along with it, and something light stays behind. */
+  private follow(game: Game, dt: number): void {
+    const { ball } = game.match;
+    const c = ball ? TRACKED[ball.arch.key] : undefined;
+    if (!ball || c === undefined) return;
+    const i = this.fx.add(null);
+    const r = clamp(this.dist * 0.017, 0.55, 1.3);
+    this.tint.setHex(c);
+    if (i >= 0) this.fx.set(i, ball.x, ball.z, r, r, 0, 1, DECAL.pulse, 0, this.tint.r, this.tint.g, this.tint.b, 0);
+    const { tail } = this;
+    const way = Math.hypot(ball.x - tail.x, ball.z - tail.z);
+    if ((tail.wait -= dt) > 0 || way < 0.25) return;
+    [tail.wait, tail.x, tail.z] = [0.035, ball.x, ball.z];
+    // Not after a jump, nor when it hardly moves.
+    if (this.reducedMotion || way > 3 || way < 0.35) return;
+    this.puff(ball.x, ball.y + 0.12, ball.z, r * 0.2, ball.arch.key === 'puck' ? 0xa9d4ea : 0xfdf6e3, 0, 0.1, 0, 0.38, 0, 0.4);
   }
 
   /** The soft patch under something round in the air: wide and faint up there, small and sharp just above the ground. */
