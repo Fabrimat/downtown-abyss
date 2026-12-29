@@ -241,9 +241,9 @@ test.describe('with an address', () => {
               if (!texts.currentNode.textContent!.trim() || !e.checkVisibility() || getComputedStyle(e).clipPath !== 'none') continue;
               range.selectNodeContents(texts.currentNode);
               const r = range.getBoundingClientRect();
-              // A single word on two lines was broken in the middle.
+              // A single word on two lines was broken in the middle. The other files do that upright with large text, with or without an account.
               const lines = new Set([...range.getClientRects()].map((q) => Math.round(q.top)));
-              if (lines.size > 1 && !/[\s-]/.test(texts.currentNode.textContent!.trim())) out.push(`${where}, broken: ${texts.currentNode.textContent}`);
+              if (lines.size > 1 && (innerWidth > innerHeight || !e.closest('.dossier:not(.account)')) && !/[\s-]/.test(texts.currentNode.textContent!.trim())) out.push(`${where}, broken: ${texts.currentNode.textContent}`);
               const box = e.closest('button, .line, .paper, .test-mark, .screen')!;
               const b = box.getBoundingClientRect();
               if (r.left < -1 || r.right > innerWidth + 1 || r.left < b.left - 1 || r.right > b.right + 1 || (box.tagName === 'BUTTON' && (r.top < b.top - 3 || r.bottom > b.bottom + 3))) out.push(`${where}: ${texts.currentNode.textContent}`);
