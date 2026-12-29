@@ -433,14 +433,19 @@ describe('in the hole', () => {
     // The turns come by chance, but by the same one each time.
     const dice = new Rng(5);
     const chance = vi.spyOn(Math, 'random').mockImplementation(() => dice.next());
+    // One game for all of them, for a new one takes longer than a fall.
+    const table = new Table(1, 2);
+    const { breaking, game } = table;
     for (const key of KINDS)
       // The smallest hole that it fits into, with many parts, with few, and with less movement, and a larger one.
       for (const [size, level, calm] of [[1.01, 2, false], [1.01, 0, false], [1.01, 2, true], [1.3, 2, false]] as const) {
         let [worst, when, most] = [0, 0, 0];
         for (const turn of [0, 1.9]) {
-          const table = new Table((ARCH[key].need * size) / 0.85, level, calm);
-          const { breaking, game } = table;
-          table.put(key, turn);
+          game.hole.r = (ARCH[key].need * size) / 0.85;
+          [breaking.most, breaking.each] = LEVELS[level]!.parts;
+          breaking.calm = calm;
+          table.most = 0;
+          const o = table.put(key, turn);
           let [age, before] = [0, 0];
           table.step(4, () => {
             if (breaking.count === 0) return;
@@ -455,6 +460,7 @@ describe('in the hole', () => {
             expect(age, `${key}: seconds until all parts are gone`).toBeLessThan(3);
           });
           expect(table.most, `${key} at level ${level}, turned by ${turn}`).toBeGreaterThan(1);
+          expect([o.state, breaking.count, game.bodies.count], `${key}: all of it is gone before the next one`).toEqual([State.Gone, 0, 0]);
           most = Math.max(most, table.most);
         }
         // Two parts are not enough for everything, but still better than one.
