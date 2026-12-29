@@ -3,6 +3,9 @@ import { CH } from './terrain';
 import type { Game } from './game';
 import type { Obj } from './world';
 
+/** Seconds that the hole behind the title page stays where it is, so that nobody sees it eat before they have seen it. */
+export const CALM_TITLE = 3;
+
 export class Autoplayer {
   ix = 0;
   iz = 0;
@@ -16,6 +19,8 @@ export class Autoplayer {
   private spurned: Obj | null = null;
   /** Walks into cement and lids like somebody who is busy eating. */
   careless = false;
+  /** Seconds that it only looks around before it sets out. */
+  rest = 0;
 
   constructor(
     private readonly game: Game,
@@ -37,6 +42,10 @@ export class Autoplayer {
     const g = this.game;
     if (g.choice) {
       this.pick();
+      return;
+    }
+    if (this.rest > 0) {
+      this.rest -= dt;
       return;
     }
     this.wait -= dt;

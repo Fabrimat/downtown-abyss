@@ -1,6 +1,7 @@
 /** Streams chunks around the hole and owns every object in the city. */
 import { hash } from '../core/rng';
-import { ARCH, BIRDS, type Archetype } from './archetypes';
+import { ARCH, BIRDS, type ArchKey, type Archetype } from './archetypes';
+import { signOf, type Sign } from './eateries';
 import { Act, HOLD, SEATED, STEEP, cast, chill } from './folk';
 import { sellerNear, serve, type Seller } from './food';
 import { SEATS } from './plan/folk';
@@ -8,7 +9,9 @@ import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
+import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
+import type { Site } from './plan/site';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
 import { Plan } from './plan/plan';
@@ -69,6 +72,8 @@ export class Obj {
   act: Act = Act.Free;
   /** Businesses on its ground floor. */
   fronts: readonly Front[] = NO_FRONTS;
+  /** The name over the door of a restaurant. It goes by the place where the house was built, and not by where it falls. */
+  sign: Sign | null = null;
   /** The house this stands on, and what stands on this one. */
   base: Obj | null = null;
   top: Obj | null = null;
@@ -139,7 +144,7 @@ export function chunkKey(cx: number, cz: number): number {
 }
 
 /** Height of the tallest thing that stands in each area, in metres. */
-export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16 };
+export const SKYLINE: Record<Area, number> = { water: 14, shore: 12, beach: 10, fishing: 24, fields: 16, meadow: 14, forest: 14, village: 24, suburbs: 12, oldtown: 24, park: 14, downtown: 75, harbour: 24, industrial: 28, mountain: 14, food: 16, camping: 12, power: 30, landfill: 28, site: 75, hospital: 17, precinct: 14, firestation: 17, prison: 14, school: 13, sports: 16, cemetery: 12, airfield: 17, walled: 26, alpine: 21, yule: 18, dam: 18, funfair: 27, launch: 28 };
 /** On a slope a building stands on its highest corner, which lifts it by a part of its width. */
 const RAISED = 6;
 /** The queue on a platform stands this far behind its middle, where the carriages will be. */
@@ -178,6 +183,7 @@ export class World {
   private readonly easing = new Map<Obj, number>();
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
+  private readonly kept = new Map<number, Tile>();
   readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
   /** Where the traffic light for each arm of a junction stands. */
@@ -185,6 +191,11 @@ export class World {
   private lastX = NaN;
   private lastZ = NaN;
   private lastRadius = 0;
+  /** The dam whose water `land.pool` is: the one closest by, of those the city has been built around. */
+  dam: Dam | null = null;
+  /** The amusement park and the launch site closest by, of those the city has been built around. */
+  fair: Site | null = null;
+  pad: Site | null = null;
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
@@ -229,6 +240,7 @@ export class World {
     o.look = o.job = o.aid = o.held = 0;
     o.act = Act.Free;
     o.fronts = fronts;
+    o.sign = signOf(arch.key, x, z);
     o.carrier = o.base = o.top = null;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
@@ -240,13 +252,28 @@ export class World {
     for (const [key, bits] of this.taken) yield [Math.floor(key / SPAN) - OFFSET, (key % SPAN) - OFFSET, bits];
   }
 
+  /** Chunks that somebody has cut already and that are going to be loaded. */
+  keep(tiles: readonly Tile[]): void {
+    for (const t of tiles) this.kept.set(chunkKey(t.cx, t.cz), t);
+  }
+
   /** Takes the same things out again. Only before the first chunk is loaded. */
   miss(list: Iterable<Taken>): void {
     for (const [cx, cz, bits] of list) this.taken.set(chunkKey(cx, cz), bits);
   }
 
-  /** Does the traffic light for this arm still stand? Out of sight they all do. */
+  /** Where the power is out, for `t` more seconds. */
+  readonly dark = { x: 0, z: 0, r: 0, t: 0 };
+
+  /** Is the power out here? */
+  dimmed(x: number, z: number): boolean {
+    const { dark } = this;
+    return dark.t > 0 && Math.hypot(x - dark.x, z - dark.z) < dark.r;
+  }
+
+  /** Does the traffic light for this arm still stand, with power on it? Out of sight they all stand. */
   lit(node: Node, arm: number): boolean {
+    if (this.dimmed(node.x, node.z)) return false;
     const l = this.lamps.get(node.id * 8 + arm);
     return !l || l.chunk.objs[l.item] !== null;
   }
@@ -288,6 +315,7 @@ export class World {
       this.forfeit(this.lend(o));
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
+      else if (o.arch === ARCH.tramwire) this.wires.version++;
       return;
     }
     const s = this.strays.indexOf(o);
@@ -464,8 +492,12 @@ export class World {
   }
 
   private load(cx: number, cz: number): void {
-    const data = this.cutter.cut(cx, cz);
+    for (const q of this.land.damsAt(cx, cz)) this.regulate(q);
+    for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
+    for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
     const key = chunkKey(cx, cz);
+    const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
+    this.kept.delete(key);
     const chunk: Chunk = { key, cx, cz, data, objs: [], halts: [], herd: [] };
     this.chunks.set(key, chunk);
     this.stage.chunkAdded(chunk);
@@ -480,12 +512,11 @@ export class World {
     if (bits) data.items.forEach((it, i) => SEATS.has(it.arch.key) && !chunk.objs[i] && this.unseat(it.x, it.z));
     for (const s of data.signals) this.lamps.set(s.node.id * 8 + s.arm, { chunk, item: s.item });
     for (const s of data.stops) {
-      // Nobody waits for a tram as long as there are none.
-      if (!chunk.objs[s.item] || s.tram) continue;
+      if (!chunk.objs[s.item]) continue;
       // Between the kerb and the shelter. Traffic keeps right, so that side of the line runs with it.
       const o = s.side * (s.line.half + WALK * 0.36);
       const [x, z, dx, dz] = along(s.line.pts, s.s);
-      chunk.halts.push(new Halt(chunk, 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
+      chunk.halts.push(new Halt(chunk, s.tram ? 'tram' : 'bus', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 6, s.side > 0 ? s.s : s.line.length - s.s, s.line));
     }
     for (const s of data.platforms) {
       if (!chunk.objs[s.item]) continue;
@@ -494,6 +525,30 @@ export class World {
       const o = s.side * 6.1;
       chunk.halts.push(new Halt(chunk, 'rail', s.item, s.side, x - dz * o, z + dx * o, dx, dz, 12, s.side > 0 ? s.s : s.line.length - s.s, s.line, s.way && s.way + s.side * QUEUE));
     }
+  }
+
+  /** Is the first of them closer to the hole than the other one? */
+  private nearer(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+    const { lastX, lastZ } = this;
+    return Math.hypot(a.x - lastX, a.z - lastZ) < Math.hypot(b.x - lastX, b.z - lastZ);
+  }
+
+  /** Looks after the water of a dam, before anything is put down there. */
+  private regulate(q: Dam): void {
+    const { dam, land } = this;
+    if (dam?.id === q.id || (dam && this.nearer(dam, q))) return;
+    this.dam = q;
+    land.pool = poolOf(q, partsOf(q).some(([key, a, d]) => key === 'damwall' && this.gone(key, ...spotOf(q, a, d))) ? WATER : DRY);
+  }
+
+  /** Has the thing of this kind that the plan has put here been taken from the city? */
+  gone(key: ArchKey, x: number, z: number): boolean {
+    const [cx, cz] = [Math.floor(x / CH), Math.floor(z / CH)];
+    const bits = this.taken.get(chunkKey(cx, cz));
+    if (!bits) return false;
+    const items = this.chunks.get(chunkKey(cx, cz))?.data.items ?? this.cutter.cut(cx, cz).items;
+    const i = items.findIndex((it) => it.arch.key === key && Math.abs(it.x - x) < 0.1 && Math.abs(it.z - z) < 0.1);
+    return i >= 0 && (bits[i >> 3]! & (1 << (i & 7))) !== 0;
   }
 
   /** Puts things into a chunk, except those that were taken from it. Their numbers go on from those before. */
@@ -554,7 +609,7 @@ export class World {
 
   /** Is there open water at this place: no bridge over it, and no ice? */
   open(x: number, z: number): boolean {
-    return this.land.surface(x, z) === WATER && !this.frozen(x, z);
+    return this.land.surface(x, z) === this.land.tide(x, z) && !this.frozen(x, z);
   }
 
   /** Does the land slope too much here for somebody on wheels? */
@@ -571,7 +626,7 @@ export class World {
 
   /** Is this place on the ice of a lake? */
   frozen(x: number, z: number): boolean {
-    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === WATER && this.land.still(x, z) === 1;
+    return iceAt(this.weather, x, z) >= FROZEN && this.land.surface(x, z) === this.land.tide(x, z) && this.land.still(x, z) === 1;
   }
 
   /** What the season adds to a chunk. */

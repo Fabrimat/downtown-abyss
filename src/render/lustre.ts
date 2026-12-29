@@ -42,7 +42,7 @@ import { ARCHETYPES } from '../sim/archetypes';
 import { Budget } from './budget';
 import { SPLENDOUR, type Extras } from './extras';
 import { golden } from './hours';
-import { DECAL, shared } from './materials';
+import { DECAL, POWER, shared } from './materials';
 import { NOISE, climate } from './season';
 import { Shower } from './shower';
 import { origin, type CityStage } from './stage';
@@ -129,22 +129,26 @@ varying vec2 vP;
 varying vec2 vHalf;
 varying float vMargin;
 flat varying float vKind;
+varying vec2 vW;
 void main(){
   vHalf = aPlace.zw;
   vMargin = aShape.w;
   vKind = aShape.z;
   vP = position.xz * (vHalf + vMargin);
   vec2 w = aPlace.xy + vec2(vP.x * aShape.y + vP.y * aShape.x, -vP.x * aShape.x + vP.y * aShape.y);
+  vW = w;
   bool on = abs(vKind - ${DECAL.lamp}.) < .5 || abs(vKind - ${DECAL.car}.) < .5;
   gl_Position = on ? vec4((w - uPlan.xy) / uPlan.z, 0., 1.) : vec4(2., 2., 2., 1.);
 }`;
 
 const LAMP_PIXEL = /* glsl */ `
+${POWER}
 uniform float uNight;
 varying vec2 vP;
 varying vec2 vHalf;
 varying float vMargin;
 flat varying float vKind;
+varying vec2 vW;
 void main(){
   vec3 c;
   if (vKind < 1.5) {
@@ -157,7 +161,7 @@ void main(){
     float back = smoothstep(1.6, 0., -vP.y - vHalf.y) * step(vP.y, -vHalf.y) * smoothstep(1.3, .4, abs(vP.x));
     c = vec3(1., .84, .55) * cone * 1.9 + vec3(.8, .05, .02) * back * .7;
   }
-  gl_FragColor = vec4(c * uNight, 1.);
+  gl_FragColor = vec4(c * uNight * power(vW), 1.);
 }`;
 
 /** Distance from the camera, from what the depth buffer holds. */
@@ -339,6 +343,12 @@ interface Made {
 /** Goes on in small steps. True when there is nothing to do but wait for the driver. */
 type Work = Generator<boolean, void>;
 
+/**
+ * For how many materials programs are made at once. The driver takes a core or more for each, and the game needs one as
+ * well. Nobody says how many cores there are: half of a few.
+ */
+export const abreast = (cores = 4): number => clamp(Math.floor(cores / 4), 1, 3);
+
 /** Whether two rows of a picture, equally far from its middle, are the same from left, right, above and below. */
 export function mirrored(a: Uint8Array, b: Uint8Array): boolean {
   for (let i = 0; i < a.length; i++) {
@@ -356,6 +366,9 @@ export class Lustre {
   private level: 0 | 1 | 2 = 0;
   /** Levels with a program that failed. It stays on the shelf and would not be looked at again. */
   private readonly broken = new Set<number>();
+  /** Seconds that the last change to a level took, until the light went on. */
+  took = 0;
+  private since = 0;
   /** What is left to do until the light can go on. */
   private work: Work | null = null;
   private rest = REST;
@@ -419,7 +432,7 @@ export class Lustre {
     this.sheet.frustumCulled = false;
     this.page.add(this.sheet);
 
-    const lamp = pass(LAMP_PIXEL, { uPlan: light.uPlan, uNight: shared.uNight }, { ...adds, vertexShader: LAMP_VERTEX, side: DoubleSide });
+    const lamp = pass(LAMP_PIXEL, { uPlan: light.uPlan, uNight: shared.uNight, uDark: shared.uDark }, { ...adds, vertexShader: LAMP_VERTEX, side: DoubleSide });
     for (const d of [s.stage.decals, s.stage.bent]) {
       const m = new Mesh(d.mesh.geometry, lamp);
       m.frustumCulled = false;
@@ -477,6 +490,7 @@ export class Lustre {
     this.dark = false;
     this.from.x = NaN;
     this.work = this.load(level);
+    this.since = performance.now();
     // Some programs are only made when something is drawn for the first time.
     renderer.debug.onShaderError = (gl, program, vertex, pixel) => {
       this.failed = true;
@@ -525,18 +539,25 @@ export class Lustre {
     if (!step?.done || this.failed) return false;
     this.work = null;
     this.dressAll();
+    this.took = (performance.now() - this.since) / 1000;
     return (this.on = true);
   }
 
   /**
-   * Makes the programs one after the other, and draws once with each of them where nobody sees it.
+   * Makes the programs, those of a few materials at a time, and draws once with each of them where nobody sees it.
    * All at once they would keep every core busy for seconds, and the first picture would have to wait.
    */
   private *load(level: 1 | 2): Work {
     const { renderer, scene, camera } = this.s;
     const { town } = this;
     this.fit();
-    yield* this.made(() => this.compilePasses());
+    const passes = this.begin(() => this.compilePasses());
+    // Those that are still under way from a level that was given up a moment ago keep the driver busy as well. Whether they
+    // are any good is asked when something is drawn with them, for this level may not need them.
+    const others = ((renderer.info.programs ?? []) as unknown as Made[]).filter((p) => !p.isReady() && !passes.includes(p));
+    yield false;
+    while (![...passes, ...others].every((p) => p.isReady())) yield true;
+    this.check(passes);
     this.paintSky(0, 0);
     yield false;
     for (const o of this.lamps.children) drawAlone(renderer, this.lamps, this.eye, o as Mesh, this.plan);
@@ -550,53 +571,63 @@ export class Lustre {
     const begun = new Set<string>();
     const drawn = new Set<string>();
     const key = (o: Mesh): string => `${(o.material as Material).uuid} ${signature(o)}`;
-    // Asked again for every step: the hole moves on meanwhile, and what was in the scene may be gone.
-    const left = (): Mesh[] | undefined => {
-      for (const [m, meshes] of samples(scene)) {
-        if (Array.isArray(m)) continue;
-        const open = meshes.filter((o) => !drawn.has(key(o)));
-        if (open.length > 0) return open;
+    /** What the driver is busy with. */
+    const under: { keys: Set<string>; fresh: Made[] }[] = [];
+    const most = renderer.extensions.has('KHR_parallel_shader_compile') ? abreast(navigator.hardwareConcurrency) : 1;
+    for (;;) {
+      for (let k = under.length - 1; k >= 0; k--) {
+        const { fresh } = under[k]!;
+        if (!fresh.every((p) => p.isReady())) continue;
+        this.check(fresh);
+        under.splice(k, 1);
       }
-      return undefined;
-    };
-    for (let meshes = left(); meshes; meshes = left()) {
-      const some = meshes;
-      const first = some[0]!;
-      const m = first.material as Material;
-      // Only for a moment: they stay on the shelf of the material until they are wanted.
-      const dressed = (what: () => void): void => {
-        dress(m, SPLENDOUR[level].taps, town);
-        try {
-          what();
-        } finally {
-          undress(m);
-        }
-      };
-      if (some.some((o) => !begun.has(key(o)))) {
-        for (const o of some) begun.add(key(o));
-        yield* this.made(() =>
-          dressed(() => {
-            renderer.setRenderTarget(this.city);
-            for (const o of some) renderer.compile(o, camera, scene);
-          }),
-        );
+      // Asked again for every step: the hole moves on meanwhile, and what was in the scene may be gone.
+      const open = [...samples(scene)].flatMap(([m, meshes]) => (Array.isArray(m) ? [] : [meshes.filter((o) => !drawn.has(key(o)))]));
+      const next = under.length < most ? open.find((some) => some.some((o) => !begun.has(key(o)))) : undefined;
+      const ready = open.flat().find((o) => begun.has(key(o)) && !under.some((u) => u.keys.has(key(o))));
+      if (!next && !ready) {
+        if (under.length === 0) return;
+        while (!under.some((u) => u.fresh.every((p) => p.isReady()))) yield true;
         continue;
       }
-      drawn.add(key(first));
-      dressed(() => drawAlone(renderer, scene, camera, first, this.city));
+      const m = (next ?? [ready!])[0]!.material as Material;
+      // Only for a moment: they stay on the shelf of the material until they are wanted.
+      dress(m, SPLENDOUR[level].taps, town);
+      try {
+        // First something for the driver to do, then what has to be done here.
+        if (next) {
+          const keys = new Set(next.map(key));
+          for (const k of keys) begun.add(k);
+          const fresh = this.begin(() => {
+            renderer.setRenderTarget(this.city);
+            for (const o of next) renderer.compile(o, camera, scene);
+          });
+          // Another material may have asked for the same one a moment ago.
+          const { programs } = renderer.properties.get(m) as { programs?: Map<string, Made> };
+          for (const p of programs?.values() ?? []) if (!p.isReady() && !fresh.includes(p)) fresh.push(p);
+          under.push({ keys, fresh });
+        } else {
+          drawn.add(key(ready!));
+          drawAlone(renderer, scene, camera, ready!, this.city);
+        }
+      } finally {
+        undress(m);
+      }
       yield false;
     }
   }
 
-  /** Begins to make programs, and waits until they are there and good. */
-  private *made(begin: () => void): Work {
-    const { renderer } = this.s;
-    const before = new Set(renderer.info.programs);
-    begin();
-    const fresh = (renderer.info.programs ?? []).filter((p) => !before.has(p)) as unknown as Made[];
-    yield false;
-    while (!fresh.every((p) => p.isReady())) yield true;
-    const gl = renderer.getContext();
+  /** Begins to make programs, and says which are new. */
+  private begin(what: () => void): Made[] {
+    const { info } = this.s.renderer;
+    const before = new Set(info.programs);
+    what();
+    return (info.programs ?? []).filter((p) => !before.has(p)) as unknown as Made[];
+  }
+
+  /** Are these good? Only asked once they are there, or everything would wait for them. */
+  private check(fresh: readonly Made[]): void {
+    const gl = this.s.renderer.getContext();
     for (const { name, program } of fresh) {
       if (gl.getProgramParameter(program, gl.LINK_STATUS)) continue;
       this.failed = true;

@@ -26,7 +26,11 @@ export class Plan {
   /** Grows whenever faces are forgotten. Whoever remembers lines or nodes has to start over then. */
   version = 0;
 
-  constructor(readonly seed: number) {
+  constructor(
+    readonly seed: number,
+    /** Is it Christmas? Then there are villages that live from it. In the rest of the year they are ordinary ones, and everything around them is the same. */
+    readonly christmas = false,
+  ) {
     this.macro = new Macro(seed);
   }
 
@@ -131,7 +135,7 @@ export class Plan {
   /** One face in a thousand does not come out well at first. Then it is taken back and drawn again. */
   private *begin(i: number, j: number): Generator<undefined, Face> {
     for (let attempt = 0; ; attempt++) {
-      const f = yield* new FaceBuilder(this.macro, i, j, key(i, j) * 16384, this.border, attempt).build();
+      const f = yield* new FaceBuilder(this.macro, i, j, key(i, j) * 16384, this.border, attempt, this.christmas).build();
       yield;
       if (attempt === ATTEMPTS - 1 || faults(f).length === 0) return f;
       this.drop(f);

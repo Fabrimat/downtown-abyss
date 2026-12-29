@@ -12,7 +12,7 @@ import type { Game } from './game';
 import { Gaps, type Gap } from './gaps';
 import { MUTATIONS, TREATS, type Mutation, type MutationId, type Situation } from './mutations';
 import { massForLevel, speedFor } from './rules';
-import { CH, WATER } from './terrain';
+import { CH } from './terrain';
 import { State, type Obj } from './world';
 
 /** Seconds a gulp lasts, and how much of it catches lids and cement. */
@@ -32,7 +32,7 @@ const SIGHT_WAIT = 40;
 export const DISH_TIME = 25;
 /** Fullness for every load of cement and every lid that the painted hole gets. */
 const WASTE = 9;
-/** Seconds the third eye stares before it gets bored. */
+/** Seconds the hole fancies one thing before it gets bored. */
 const STARE = 16;
 /** Something for the solver to keep free for what the hole itself takes. */
 const SPARE_BODIES = 30;
@@ -73,7 +73,7 @@ export class Organs {
   readonly fuses: Fuse[] = Array.from({ length: 3 }, () => ({ x: 0, z: 0, r: 1, t: 0 }));
   dish: Category | null = null;
   dishTime = 0;
-  /** What the third eye looks at. */
+  /** What the hole fancies: it counts more, and has a mark. */
   gaze: Obj | null = null;
   private stare = 0;
   /** The building that is being undermined, and for how long. */
@@ -357,7 +357,7 @@ export class Organs {
   /** Is this open water? Bridges, quays and ice are not. */
   private wet(x: number, z: number): boolean {
     const { world } = this.game;
-    return world.land.ground(x, z) < WATER && !world.land.deck(x, z) && !world.frozen(x, z);
+    return world.land.ground(x, z) < world.land.tide(x, z) && !world.land.deck(x, z) && !world.frozen(x, z);
   }
 
   /** The same for one person inside of something. */
@@ -577,7 +577,7 @@ export class Organs {
     this.tell('dish', hole.x, hole.z, 0);
   }
 
-  /** Picks something for the third eye to stare at. */
+  /** Picks something to fancy. */
   private watch(dt: number): void {
     if (!this.level.eye) return;
     const h = this.game.hole;
@@ -602,9 +602,9 @@ export class Organs {
     if (this.gaze) this.stare = STARE;
   }
 
-  /** Trains slow down to look. */
+  /** Trains and trams slow down to look. */
   private brake(dt: number): void {
-    const { hole, trains } = this.game;
+    const { hole, trains, trams } = this.game;
     const reach = hole.r * 2 + 28;
     for (const t of trains.list) {
       if (!t.active || t.retreat || t.v < 3) continue;
@@ -613,6 +613,10 @@ export class Organs {
         t.v = Math.max(3, t.v - 26 * dt);
         break;
       }
+    }
+    for (const t of trams.list) {
+      if (!t.active || t.v < 3) continue;
+      if (t.coaches.some(({ obj: o }) => Math.abs(o.x - hole.x) < reach && Math.abs(o.z - hole.z) < reach)) t.v = Math.max(3, t.v - 26 * dt);
     }
   }
 
@@ -965,6 +969,7 @@ export class Organs {
     }
     for (const w of game.people.list) if (w.active && Math.hypot(w.obj.x - h.x, w.obj.z - h.z) < reach) near.people++;
     for (const t of game.trains.list) if (t.active) near.rail += t.cars.length;
+    for (const t of game.trams.list) if (t.active) near.rail += t.coaches.length;
     const p = game.dayPhase;
     return {
       r: h.r,

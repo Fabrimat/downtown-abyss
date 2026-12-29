@@ -15,7 +15,6 @@ import { DRY, SUNK, air, draught, rights } from './buoyancy';
 import type { Gap, Gaps } from './gaps';
 import { saddled } from './saddles';
 import { NEAR, Wall, measure } from './solids';
-import { WATER } from './terrain';
 import { Obj, State, type World } from './world';
 
 export interface HoleShape {
@@ -247,7 +246,7 @@ export class Bodies {
       return;
     }
     b.footed = false;
-    const deep = WATER - this.world.land.ground(b.px, b.pz);
+    const deep = this.world.land.tide(b.px, b.pz) - this.world.land.ground(b.px, b.pz);
     b.water = deep > 0 && this.world.open(b.px, b.pz) ? deep : 0;
   }
 

@@ -43,14 +43,15 @@ export function beside(g: Ground, by = 48): Game {
   return game;
 }
 
-export function watch(game: Game, seconds: number, each: (t: number) => void = () => undefined): Seen {
+export function watch(game: Game, seconds: number, each: (t: number) => void = () => undefined, enough: (seen: Seen) => boolean = () => false): Seen {
   const logs = new Map<Visit, Log>();
   const wrong = new Set<string>();
   const seen: Seen = { visits: [], wrong, stood: 0, kerb: 0, given: 0 };
   const still = new Map<Car, number>();
+  let queued = 0;
   const slid = slides();
   const slips = new Slips(game, slid);
-  for (let t = 0; t < seconds; t += DT) {
+  for (let t = 0; t < seconds && !enough(seen); t += DT) {
     game.attention = 0;
     game.update(DT, 0, 0);
     if (game.choice) game.choose(game.choice[0]!);
@@ -74,8 +75,10 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         if (taken.has(v.stand.id)) wrong.add('two for one place');
         taken.add(v.stand.id);
       }
-      if (c.v < 0.05) still.set(c, (still.get(c) ?? 0) + DT);
-      else still.delete(c);
+      if (c.v >= 0.05) still.delete(c);
+      // Behind a queue that stands across the way out they wait for as long as it does. That says nothing about the yard.
+      else if (v.phase !== 'go' || !v.shut) still.set(c, (still.get(c) ?? 0) + DT);
+      else if (TELL) queued += DT;
       if (v.phase === 'come') {
         // A queue on the road is no waiting for the way in.
         if (c.foe) still.delete(c);
@@ -105,6 +108,7 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
   }
   // The rear axle rolls and never slides, and nobody moves against the nose without being in reverse.
   const row = slid.causes.get('yard');
+  if (TELL) console.log(`=waited ${queued.toFixed(0)} s behind queues`);
   if (TELL && row) console.log(`=yard: ${JSON.stringify(row)}`);
   if (row && (row.above > 0 || row.standing > 0.01 || row.back > 0)) wrong.add(`slides: ${row.note}`);
   return seen;

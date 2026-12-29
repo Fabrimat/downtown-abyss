@@ -15,7 +15,7 @@ import type { Car, TrafficEnv } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
 import { Watch, report, tally } from './overlaps';
 import { empty } from './places';
-import { play, slides, Slips, table, type Run } from './slides';
+import { play, slides, Slips, table, TURNERS, type Run } from './slides';
 
 const DT = 1 / 30;
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [7, 11, 21];
@@ -28,20 +28,14 @@ describe('vehicles move sideways only by steering', () => {
     const out = slides();
     const hits = tally();
     // Turning round is rare elsewhere, so this run sees more cities.
-    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 14, 77, 22, 23, 24, 25, 26, 27, 28]) : SEEDS;
+    const seeds = run === 'blocks' ? new Set([...SEEDS, 3, 5, 13, 14, 18, 20, 77, 22, 23, 24, 25, 26, 27, 28]) : SEEDS;
     for (const seed of seeds) play(run, seed, SECONDS, DT, (game) => [new Slips(game, out), ...(TELL ? [new Watch(game, hits)] : [])]);
     if (TELL) console.log(`${table(run, out)}\n${report(run, hits)}`);
     expect(out.kinds.size).toBeGreaterThan(4);
     expect(out.jumps).toEqual([]);
     // Nobody stands across the road for long.
     expect(out.slowest, table(run, out)).toBeLessThan(45);
-    // Vans come as three kinds, and each of them alone is rare.
-    if (run === 'blocks') {
-      for (const kinds of [['car'], ['sedan'], ['taxi'], ['van', 'postvan', 'icevan']]) {
-        const turned = kinds.reduce((n, key) => n + (out.turns.get(key) ?? 0), 0);
-        expect(turned, `${kinds.join(', ')}\n${table(run, out)}`).toBeGreaterThan(1);
-      }
-    }
+    if (run === 'blocks') for (const alike of TURNERS) expect(alike.reduce((n, key) => n + (out.turns.get(key) ?? 0), 0), `${alike.join(' or ')}\n${table(run, out)}`).toBeGreaterThan(1);
     for (const [what, r] of [...out.kinds, ...out.causes]) {
       // Whoever is hit may slide.
       if (what === 'accident') continue;

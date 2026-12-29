@@ -13,7 +13,7 @@ import { beside, watch } from './watch';
 import { nameOf, yardsOf, type Ground } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 5];
-const SECONDS = Number(process.env['SECONDS'] ?? 150);
+const SECONDS = Number(process.env['SECONDS'] ?? 240);
 const TELL = process.env['TELL'] === '1';
 
 describe('one car', () => {
@@ -451,7 +451,8 @@ describe('by itself', () => {
     let back = 0;
     for (const g of some) {
       const game = beside(g);
-      const seen = watch(game, SECONDS);
+      // A visit takes one to three minutes. So this goes on until one of them is over, but not for ever: some yards get no guests.
+      const seen = watch(game, SECONDS, undefined, (s) => s.visits.some((l) => l.left > 0));
       const inside = seen.visits.filter((l) => l.phases.includes('in'));
       const done = inside.filter((l) => l.left > 0);
       came += inside.length;

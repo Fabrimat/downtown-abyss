@@ -431,7 +431,7 @@ export class Boarding {
     const o = m.obj;
     const { world } = this;
     // Whatever is heavy falls into the water by the rules of the water.
-    if (!m.walks && world.land.ground(o.x, o.z) < WATER && world.open(o.x, o.z)) {
+    if (!m.walks && world.land.ground(o.x, o.z) < world.land.tide(o.x, o.z) && world.open(o.x, o.z)) {
       world.abandon(o);
       return false;
     }

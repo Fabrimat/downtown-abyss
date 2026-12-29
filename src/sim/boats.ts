@@ -180,7 +180,7 @@ export class Boats {
     let alive = 0;
     if (this.target > 0 || this.active > 0) {
       this.loose.length = 0;
-      for (const o of this.world.strays) if (o.need > 0.5 && o.y > -2 && !FLAT.has(o.arch.key) && this.world.land.ground(o.x, o.z) < WATER) this.loose.push(o);
+      for (const o of this.world.strays) if (o.need > 0.5 && o.y > -2 && !FLAT.has(o.arch.key) && this.world.land.ground(o.x, o.z) < this.world.land.tide(o.x, o.z)) this.loose.push(o);
     }
     for (const b of this.list) {
       if (!b.active) continue;
@@ -219,7 +219,7 @@ export class Boats {
     this.recount = 0.7;
     const { land, chunks, plan } = this.world;
     let wet = 0;
-    for (const c of chunks.values()) if (land.low(c.cx, c.cz) < WATER - 1.6) wet += land.high(c.cx, c.cz) < WATER ? 1 : 0.5;
+    for (const c of chunks.values()) if (land.low(c.cx, c.cz) < land.tide((c.cx + 0.5) * CH, (c.cz + 0.5) * CH) - 1.6) wet += land.high(c.cx, c.cz) < WATER ? 1 : 0.5;
     // Busy near a harbour, lonely far out.
     const busy = wet < 0.3 ? 0 : plan.macro.harbour(env.x, env.z) < PORT ? 1.4 : land.offshore(env.x, env.z) > OFFING ? 0.6 : 1;
     this.target = Math.min(this.list.length, Math.ceil(((wet * CH * CH) / ROOM) * busy * this.density));
@@ -228,8 +228,10 @@ export class Boats {
   /** Is this circle on water that is deep enough, away from land and bridges? */
   private afloat(x: number, z: number, r: number, depth: number): boolean {
     const { land } = this.world;
-    const deep = WATER - land.ground(x, z);
+    const deep = land.tide(x, z) - land.ground(x, z);
     if (deep < depth) return false;
+    // The corner of a quay fits between two of the places looked at below.
+    if (land.offshore(x, z) < r) return false;
     if (deep > DEEP && r < 5.5) return true;
     if (land.deck(x, z)) return false;
     const n = r > 3 ? 16 : 8;
@@ -237,7 +239,7 @@ export class Boats {
       const c = (k * 16) / n;
       const px = x + COS[c]! * (r + 0.4);
       const pz = z + SIN[c]! * (r + 0.4);
-      if (land.ground(px, pz) > WATER - 0.25 || land.deck(px, pz)) return false;
+      if (land.ground(px, pz) > land.tide(px, pz) - 0.25 ||land.deck(px, pz)) return false;
     }
     return true;
   }
@@ -326,7 +328,7 @@ export class Boats {
       const d = (ax - x) * (ax - x) + (az - z) * (az - z);
       if (d < r * r && d < (ax - o.x) * (ax - o.x) + (az - o.z) * (az - o.z)) return false;
     }
-    return this.world.chunkAt(x, z) !== undefined && (b.open ? WATER - this.world.land.ground(x, z) >= b.kind.depth : this.afloat(x, z, b.r, b.kind.depth));
+    return this.world.chunkAt(x, z) !== undefined && (b.open ? this.world.land.tide(x, z) - this.world.land.ground(x, z) >= b.kind.depth : this.afloat(x, z, b.r, b.kind.depth));
   }
 
   /** The heading with the longest way ahead, out of all of them. */
@@ -358,7 +360,7 @@ export class Boats {
     const d = env.range * rng.range(from, 1.12);
     let x = env.x + Math.cos(a) * d;
     let z = env.z + Math.sin(a) * d;
-    if (land.ground(x, z) > WATER - 0.7 || world.frozen(x, z)) return null;
+    if (land.ground(x, z) > land.tide(x, z) - 0.7 ||world.frozen(x, z)) return null;
     const wet = wetAt(plan, land, x, z);
     if (!wet) return null;
     const kind = KINDS[name ?? this.choose(wet, x, z)];

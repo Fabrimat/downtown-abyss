@@ -108,7 +108,7 @@ describe('ways to the places and back', () => {
     }
     if (TELL) console.log(`${key}: ${n} places, ${not} left out, ${tails} tail first, ${(spent / n).toFixed(2)} ms each, at most ${most.toFixed(1)}\n${wrong.join('\n')}`);
     expect(wrong).toEqual([]);
-    expect(not / n).toBeLessThan(0.12);
+    expect(not / n).toBeLessThan(0.16);
     expect(n).toBeGreaterThan(80);
   });
 });

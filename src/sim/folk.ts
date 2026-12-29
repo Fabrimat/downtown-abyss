@@ -7,7 +7,7 @@ import type { ArchKey } from './archetypes';
 import type { Area } from './plan/face';
 import type { Obj } from './world';
 
-export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer'] as const;
+export const ROLES = ['casual', 'shopper', 'office', 'tourist', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'pupil', 'sport', 'cleaner', 'courier', 'smart', 'waiter', 'cook', 'biker', 'racer', 'prisoner'] as const;
 export type Role = (typeof ROLES)[number];
 export type Age = 'child' | 'adult' | 'old';
 export const AIDS = ['none', 'stick', 'wheelchair', 'pram', 'dog'] as const;
@@ -135,6 +135,24 @@ const LOCALS: Readonly<Record<Area, readonly Role[]>> = {
   fishing: ['fisher', 'fisher', 'casual', 'shopper', 'tourist', 'pupil'],
   mountain: WILD,
   food: ['tourist', 'casual', 'smart', 'smart', 'shopper', 'casual', 'tourist', 'waiter'],
+  camping: ['tourist', 'tourist', 'casual', 'pupil', 'tourist'],
+  power: ['builder', 'builder', 'office', 'cleaner'],
+  landfill: ['cleaner', 'builder', 'cleaner', 'casual'],
+  site: ['builder', 'builder', 'builder', 'casual', 'office'],
+  hospital: ['nurse', 'nurse', 'casual', 'casual', 'smart', 'cleaner'],
+  precinct: ['police', 'police', 'casual', 'smart', 'shopper'],
+  firestation: ['builder', 'casual', 'pupil', 'shopper'],
+  prison: ['police', 'casual', 'smart'],
+  school: ['pupil', 'pupil', 'pupil', 'pupil', 'casual', 'office'],
+  sports: ['sport', 'sport', 'pupil', 'casual', 'tourist'],
+  cemetery: ['smart', 'casual', 'smart', 'cleaner'],
+  airfield: ['tourist', 'smart', 'builder', 'casual'],
+  walled: ['tourist', 'tourist', 'shopper', 'casual', 'smart', 'waiter', 'pupil'],
+  alpine: ['tourist', 'tourist', 'farmer', 'farmer', 'casual', 'pupil'],
+  yule: ['tourist', 'pupil', 'pupil', 'shopper', 'casual', 'smart'],
+  dam: ['tourist', 'tourist', 'builder', 'pupil', 'casual'],
+  funfair: ['pupil', 'pupil', 'tourist', 'casual', 'casual', 'pupil'],
+  launch: ['tourist', 'tourist', 'builder', 'office', 'pupil', 'casual'],
 };
 const LATE: readonly Role[] = ['smart', 'smart', 'casual', 'casual', 'nurse', 'police', 'courier', 'cleaner'];
 
@@ -147,7 +165,7 @@ export const ELDERS = 0.22;
  * Who is also seen in a wheelchair, and what one can be busy with in it. Not on building sites and
  * fields, nor on a motorcycle or a racing bicycle. A broom takes both hands, and whoever sits on a bench has left the chair.
  */
-export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook']);
+export const WHEELS: ReadonlySet<Role> = new Set<Role>(['casual', 'shopper', 'smart', 'tourist', 'office', 'nurse', 'pupil', 'police', 'courier', 'sport', 'fisher', 'waiter', 'cook', 'prisoner']);
 export const CHAIRED: ReadonlySet<Act> = new Set<Act>([Act.Free, Act.Talk, Act.Chat, Act.Rest, Act.Use, Act.Dance, Act.Fish]);
 /** Furrows, scree, roots and sand. Only those of the plan are out there, away from the streets. */
 export const ROUGH: ReadonlySet<Area> = new Set<Area>(['fields', 'mountain', 'forest', 'beach']);

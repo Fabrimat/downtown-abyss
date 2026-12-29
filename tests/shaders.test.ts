@@ -11,6 +11,7 @@ import { frontMaterial } from '../src/render/fronts';
 import * as materials from '../src/render/materials';
 import { mirrored } from '../src/render/lustre';
 import { dress, light, missing, undress } from '../src/render/surfaces';
+import { Torrent } from '../src/render/torrent';
 
 const plain = (s: string): string => s.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 const unfold = (s: string): string => s.replace(/^[ \t]*#include +<([\w.]+)>/gm, (_, k: string) => unfold((ShaderChunk as Record<string, string>)[k] ?? ''));
@@ -151,6 +152,7 @@ describe('shaders', () => {
   test.each([
     ['city', () => materials.cityMaterial()],
     ['figure', () => figures.figureMaterial({} as never)],
+    ['fall', () => new Torrent().mesh.material],
     ['front', () => frontMaterial()],
     ['rich city', () => rich(materials.cityMaterial())],
     ['rich front', () => rich(frontMaterial())],
