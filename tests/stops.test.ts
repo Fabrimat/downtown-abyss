@@ -220,6 +220,20 @@ describe.each([
   });
 });
 
+test('no island reaches into the way in to a park', () => {
+  const seek = ({ cutter }: World): Line => [...linesAround({ cutter }, 0, 0, 20)].find((l) => (l.right ?? l.left) && cutter.bays(l).some((b) => b.island))!;
+  const old = new World(1);
+  const line = seek(old);
+  const at = old.cutter.bays(line).find((b) => b.island)!;
+  // The same city once more, with a park whose entrance is behind the end of that island.
+  const { cutter } = new World(1);
+  const l = [...linesAround({ cutter }, 0, 0, 20)].find((q) => q.id === line.id)!;
+  (l.right ?? l.left)!.fair = { id: 0, x: 0, z: 0, dx: 1, dz: 0, line: l, side: at.side > 0 ? 1 : -1, s: at.s + 14.5, verge: 0 };
+  const now = cutter.bays(l).find((b) => b.side === at.side && b.s === at.s);
+  expect(now, 'the stop is still there').toBeDefined();
+  expect(now!.island).toBe(false);
+});
+
 test('whoever gives up before the island stays on their side of the path, and from the island there is a way back', { timeout: 60_000 }, () => {
   const { game, halt } = place(true, (_, trams) => !trams);
   const { line, side } = halt;
