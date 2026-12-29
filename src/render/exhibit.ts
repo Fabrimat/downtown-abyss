@@ -48,9 +48,9 @@ const CROWN = 1.76;
 
 type Axis = 'x' | 'y' | 'z';
 /**
- * What somebody held stands upright in its model and lies on the ground in the city. So its height is
- * whichever side of the model has the same rank as the height in the simulation, and its length the
- * longer one of the other two.
+ * What somebody held is upright in its model, and the simulation may count it lying: a suitcase, a
+ * phone. So its height is whichever side of the model has the same rank as the height there, and its
+ * length the longer one of the other two.
  */
 export function lying(size: Readonly<Record<Axis, number>>, [w, h, d]: readonly [number, number, number]): { long: Axis; high: Axis } {
   const axes = (['x', 'y', 'z'] as Axis[]).sort((a, b) => size[a] - size[b]);
@@ -189,18 +189,20 @@ export class Exhibits {
     group.updateMatrixWorld(true);
     const { plain } = this;
     // Everybody is a little smaller or larger than their kind, and the arrow beside them ends at their hair.
-    // What fits into a hand is drawn larger there, to be seen in the city.
-    const own = figure?.of instanceof Person ? CROWN * figure.of.look.size * (Math.max(w, h, d) / h) : held ? Math.max(size.x, size.y, size.z) : Math.max(w, h, d);
-    const span = own * SIDE.room;
+    const own = figure?.of instanceof Person ? (CROWN * figure.of.look.size) / h : 1;
+    const span = Math.max(w, h, d) * SIDE.room * own;
     const { long, high } = held ? lying(size, [w, h, d]) : { long: 'x', high: 'y' } as const;
+    // The model of what fits into a hand has a size of its own. Here it is as long and as high as the numbers say.
+    const wide = held ? (span * size[long]) / Math.max(w, d) : span;
+    const tall = held ? (span * size[high]) / h : span;
     const [right, up] = [new Vector3(), new Vector3()];
     right[long] = 1;
     up[high] = 1;
     const back = right.clone().cross(up);
     plain.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right, up, back));
     plain.position.set(0, size.y / 2, 0).addScaledVector(back, 500);
-    const ground = -size[high] / 2 - span * SIDE.ground;
-    Object.assign(plain, { left: -span / 2, right: span / 2, bottom: ground, top: ground + span });
+    const ground = -size[high] / 2 - tall * SIDE.ground;
+    Object.assign(plain, { left: -wide / 2, right: wide / 2, bottom: ground, top: ground + tall });
     plain.updateProjectionMatrix();
     plain.updateMatrixWorld();
     return this.shoot(canvas, stand, plain);

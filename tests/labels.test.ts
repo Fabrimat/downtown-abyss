@@ -4,6 +4,7 @@ import { speak } from '../src/lang';
 import { PIECES } from '../src/museum';
 import { SIDE, lying } from '../src/render/exhibit';
 import { buildModel } from '../src/render/geometry';
+import { sitter } from '../src/render/sitters';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { BROAD, beside, figures } from '../src/ui/labels';
 import { GROUND, ROOM } from '../src/ui/pictures';
@@ -39,11 +40,14 @@ describe('beside a thing', () => {
     expect(wrong).toEqual([]);
   });
 
-  test('what somebody held lies on the ground as it does in the city', () => {
-    const suitcase = { x: 0.33, y: 1, z: 0.22 };
-    expect(lying(suitcase, [ARCH.suitcase.w, ARCH.suitcase.h, ARCH.suitcase.d])).toEqual({ long: 'y', high: 'z' });
-    const drink = { x: 0.23, y: 0.54, z: 0.2 };
-    expect(lying(drink, [ARCH.drink.w, ARCH.drink.h, ARCH.drink.d])).toEqual({ long: 'x', high: 'y' });
+  test('what somebody held lies if the simulation counts it lying, and stands if not', () => {
+    const way = (key: ArchKey) => {
+      const { lo, hi } = sitter(key)!;
+      const { w, h, d } = ARCH[key];
+      return lying({ x: hi[0] - lo[0], y: hi[1] - lo[1], z: hi[2] - lo[2] }, [w, h, d]);
+    };
+    for (const key of ['suitcase', 'phone', 'shopping'] as const) expect(way(key).long, key).toBe('y');
+    for (const key of ['drink', 'apple', 'hamburger'] as const) expect(way(key).high, key).toBe('y');
   });
 
   test('the page and the picture agree on how much is around a thing', () => {
