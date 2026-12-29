@@ -1,7 +1,7 @@
 /** How the browser tests are divided among the machines, see scripts/parts.ts. */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { divide, measure, secondsOf, testsIn, type Times } from '../scripts/parts';
+import { divide, measure, secondsOf, testsIn, WHOLE, type Times } from '../scripts/parts';
 
 const times = JSON.parse(readFileSync('e2e/times.json', 'utf8')) as Times;
 const LIST = `
@@ -21,6 +21,16 @@ test('every test is in one part, whatever is known about it', () => {
   expect(divide([...tests].reverse(), 12, times)).toEqual(parts);
   const load = parts.map((p) => p.reduce((n, t) => n + secondsOf(t, times), 0));
   expect(Math.max(...load) - Math.min(...load)).toBeLessThanOrEqual(Math.max(...tests.map((t) => secondsOf(t, times))));
+});
+
+test('files that build something first are not divided', () => {
+  const builds = readdirSync('e2e').filter((f) => f.endsWith('.spec.ts') && readFileSync(`e2e/${f}`, 'utf8').includes('beforeAll('));
+  const smoke = readFileSync('playwright.config.ts', 'utf8').split('\n').find((l) => l.startsWith('const SMOKE'))!;
+  expect([...WHOLE].sort()).toEqual(builds.filter((f) => smoke.includes(`'${f}'`)).sort());
+  const tests = [...Array.from({ length: 20 }, (_, k) => `update.spec.ts › number ${k}`), ...Array.from({ length: 60 }, (_, k) => `title.spec.ts › number ${k}`)];
+  const parts = divide(tests, 5, times);
+  expect(parts.flat().sort()).toEqual([...tests].sort());
+  expect(parts.filter((p) => p.some((t) => t.startsWith('update')))).toHaveLength(1);
 });
 
 test('one that has not been measured counts like the others of its file', () => {

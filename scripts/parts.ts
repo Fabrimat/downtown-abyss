@@ -22,19 +22,29 @@ const NEW = 60;
 const LONG = 100;
 const MUCH = 2;
 
+/** Files that build something for all of their tests first. They stay on one machine, or each would build it again. */
+export const WHOLE: ReadonlySet<string> = new Set(['parts.spec.ts', 'update.spec.ts']);
+
 const fileOf = (test: string): string => test.split(SEP)[0]!;
 
 export const secondsOf = (test: string, times: Times): number => times[test] ?? times[fileOf(test)] ?? NEW;
 
-/** The longest first, each to the machine that has the least to do so far. */
+/** The longest first, each to the machine that has the least to do so far. A whole file counts as one. */
 export function divide(tests: readonly string[], parts: number, times: Times): string[][] {
   const out = Array.from({ length: parts }, () => ({ load: 0, list: [] as string[] }));
-  const all = tests.map((test) => ({ test, s: secondsOf(test, times) }));
-  all.sort((a, b) => b.s - a.s || (a.test < b.test ? -1 : 1));
-  for (const { test, s } of all) {
+  const all = new Map<string, { s: number; list: string[] }>();
+  for (const test of [...tests].sort()) {
+    const name = WHOLE.has(fileOf(test)) ? fileOf(test) : test;
+    const one = all.get(name) ?? { s: 0, list: [] };
+    one.s += secondsOf(test, times);
+    one.list.push(test);
+    all.set(name, one);
+  }
+  // Those that take the same time stay in the order of their names, so every machine gets the same result.
+  for (const { s, list } of [...all.values()].sort((a, b) => b.s - a.s)) {
     const least = out.reduce((a, b) => (b.load < a.load ? b : a));
     least.load += s;
-    least.list.push(test);
+    least.list.push(...list);
   }
   return out.map((p) => p.list);
 }
