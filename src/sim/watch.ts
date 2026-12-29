@@ -84,7 +84,7 @@ const POST = 0.3;
 /** A roof on legs: people stand under it and look out. */
 const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['parasol', 'stall', 'marketstall', 'xmasstall']);
 /** So many are kept in mind that one gulp does not take them all, while others stand behind them. */
-export const ENOUGH = 12;
+const ENOUGH = 12;
 
 export const loud = (a: Archetype, need: number): boolean => a.cat === 'buildings' || a.cat === 'rail' || need >= LOUD;
 

@@ -459,7 +459,7 @@ export class Organs {
   calm(n: number): void {
     const { game } = this;
     if (game.crews.air.final) return;
-    const floor = Math.min(1.6, game.time / 200);
+    const floor = Math.min(1.6, game.known / 200);
     game.attention = Math.max(Math.min(game.attention, floor), game.attention - n);
   }
 

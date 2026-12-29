@@ -6,7 +6,7 @@ import { parseFrozen } from '../src/sim/frozen';
 import { CLOCK, attentionDecay } from '../src/sim/rules';
 import { AIM_TIME } from '../src/sim/tender';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
-import { ENOUGH, GLANCE, LOUD, SIGHT, UNSEEN, WATCHERS, watchers, type Who } from '../src/sim/watch';
+import { GLANCE, LOUD, SIGHT, UNSEEN, WATCHERS, watchers, type Who } from '../src/sim/watch';
 import { State, type Obj } from '../src/sim/world';
 import { empty, herds, massFor, walker, waters } from './places';
 
@@ -231,7 +231,13 @@ describe('who would report a bite', () => {
     glance(game);
     const seen = bite(game, 'bench');
     expect(seen.unseen).toBe(false);
-    expect(alone.gain).toBeCloseTo(seen.gain * UNSEEN);
+    // The house has made the hole larger, so once more on two meadows that are the same.
+    const [quiet, watched] = [meadow(), meadow()];
+    walker(watched, watched.hole.x + 6, watched.hole.z);
+    glance(watched);
+    const full = bite(watched, 'bench').gain;
+    expect(full).toBeGreaterThan(0.004);
+    expect(bite(quiet, 'bench').gain / full).toBeCloseTo(UNSEEN, 5);
     // The only one who has seen it goes down: nobody is left to tell.
     let told = true;
     game.hooks = { ...NO_HOOKS, swallowed: (_o, _p, _m, _r, _n, un) => (told = !un) };
@@ -254,11 +260,12 @@ describe('who would report a bite', () => {
 
   test('those behind them are still there when the closest go down', () => {
     const game = meadow();
-    const all = Array.from({ length: ENOUGH }, (_, k) => walker(game, game.hole.x + 5 + (k % 3) * 0.1, game.hole.z - 3 + k * 0.5).obj);
+    // One gulp can take eight.
+    const all = Array.from({ length: 9 }, (_, k) => walker(game, game.hole.x + 5 + (k % 3) * 0.1, game.hole.z - 3 + k * 0.5).obj);
     glance(game);
-    for (const o of all.slice(0, ENOUGH - 1)) o.y = -1;
+    for (const o of all.slice(0, 8)) o.y = -1;
     expect(bite(game, 'bench').unseen).toBe(false);
-    all[ENOUGH - 1]!.y = -1;
+    all[8]!.y = -1;
     expect(bite(game, 'bench').unseen).toBe(true);
   });
 
@@ -273,7 +280,8 @@ describe('who would report a bite', () => {
     for (const [key, sees] of [['lamp', true], ['silo', false]] as const) {
       const game = meadow();
       walker(game, game.hole.x + 11, game.hole.z);
-      const o = game.world.spawn(ARCH[key], game.hole.x + 6.8, game.hole.z, 0, 1, 1, 1, 0, State.Still);
+      // It lies along z, across the way.
+      const o = game.world.spawn(ARCH[key], game.hole.x + 6.8, game.hole.z - 1, 0, 1, 1, 1, 0, State.Still);
       Object.assign(o, { qx: Math.SQRT1_2, qw: Math.SQRT1_2 });
       game.world.solids.add(o);
       expect(glance(game), key).toBe(sees);
