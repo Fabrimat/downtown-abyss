@@ -1055,7 +1055,8 @@ export class Game {
     this.turnYear();
     if (eyes.length === 0) return;
     this.envCache.tick++;
-    const all = this.watch(eyes, 2);
+    // One at a time: nobody sees the city here, and a long step holds up all of them.
+    const all = this.watch(eyes, 1);
     const env = all[0]!;
     this.trains.update(dt, env);
     this.trams.update(dt, env);

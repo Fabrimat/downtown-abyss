@@ -5,8 +5,9 @@
  * Nothing that a line sends may make this throw, or do more work than one player causes.
  */
 import type { Season } from '../sim/seasons';
-import { MOST_PLAYERS, PROTOCOL, SIGNS, readAsk, type Mate, type News } from './protocol';
+import { BEAT, MOST_PLAYERS, PROTOCOL, SIGNS, readAsk, type Mate, type News } from './protocol';
 import { Referee } from './referee';
+import { STEP } from './street';
 
 /** Seconds until a hole that has closed opens again, and for which the place of a lost connection is kept: in the city, and before it has begun. */
 export const REOPEN = 15;
@@ -22,8 +23,8 @@ const BURST = 160;
 const SIGN = 1.5;
 const POINTS = 1;
 const MOST_POINTS = 1e9;
-/** Steps until the pages are told what moves. */
-const TELL = 3;
+/** Seconds between two calls of `tick`. */
+export const TICK = STEP;
 /** Milliseconds in each step for a city that waits for its players. */
 const WAITING = 8;
 
@@ -68,7 +69,7 @@ export class Session {
   private heard: number;
   private begun = false;
   private ended = false;
-  private steps = 0;
+  private toldAt = -1;
   /** The points of those who have left. */
   private past = 0;
 
@@ -150,7 +151,7 @@ export class Session {
     if (this.begun) this.tell({ t: 'away', id: l.id }, l.id);
   }
 
-  /** Thirty times a second. */
+  /** Every `TICK` seconds, or as soon as there is time for it. */
   tick(): void {
     if (this.ended) return;
     const now = this.now();
@@ -159,7 +160,9 @@ export class Session {
     if (!this.begun) return this.referee.ahead(WAITING);
     for (const [id, m] of this.members) if (m.opens && now >= m.opens) this.open(id, m);
     this.referee.step();
-    if (++this.steps % TELL > 0) return;
+    // A little early is better than a whole step late.
+    if (now - this.toldAt < BEAT - TICK / 4) return;
+    this.toldAt = now;
     for (const [id, list] of this.referee.tell()) for (const m of list) this.send(id, m);
     for (const [id, m] of this.members) {
       if (m.score === m.told || now - m.toldAt < POINTS) continue;

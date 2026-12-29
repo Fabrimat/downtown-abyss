@@ -29,6 +29,8 @@ const GULPED = 1.3;
 /** Steps of the streets at once, when the last ones took too long, and seconds that are left out after more than that. */
 const MOST_STEPS = 4;
 const LOST = 0.5;
+/** Seconds that a city has lived before its players come. */
+const EARLIER = 10;
 const NOBODY: Spot = { x: 0, z: 0, r: 0, vx: 0, vz: 0 };
 /** A hole may be so many times as fast as usual, for so many seconds at once: messages come late, and then all together. */
 const HURRY = 2.5;
@@ -40,7 +42,7 @@ const KNOCKS = 60;
 const MOST_KNOCKS = 1500;
 /** Bites that may wait until their chunk has been worked out, and steps between two such chunks. */
 const MOST_WAITING = 2000;
-const CUTS = 3;
+const CUTS = 2;
 /** Metres between two rims, when one opens beside the other. */
 const BESIDE = 5;
 
@@ -122,8 +124,12 @@ export class Referee {
     for (const p of this.players.values()) p.at = this.now();
   }
 
-  /** Works on the city around the start, for some milliseconds. */
+  /**
+   * A moment of the time before anybody plays. The streets fill up and live for a few seconds: what is
+   * slow the first time is done then, and not under the eyes of the players.
+   */
   ahead(budget: number): void {
+    if (this.street.game.time < EARLIER) this.street.step();
     this.street.ahead(this.x, this.z, budget);
   }
 

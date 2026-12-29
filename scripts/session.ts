@@ -12,7 +12,7 @@ import type * as Saves from '../src/save.ts';
 const PATH = '/session';
 /** More than the largest report has. */
 const LARGEST = 4096;
-const TICK = 1000 / 30;
+const TICK = 1000 / 20;
 /** Cities at once. */
 const MOST = 4;
 const HERE = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);

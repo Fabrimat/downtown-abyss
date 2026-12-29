@@ -14,14 +14,14 @@ import { NULL_STAGE, chunkKey, placeOf, type Loan, type Obj } from '../sim/world
 import { ALONE, Role, Sign, packMoves, rounded, ticked, type Known, type Look, type Moves } from './moves';
 import { Fate, kindOf, nameOf, type Bite, type Own, type Spot } from './protocol';
 
-/** Seconds of one step. */
-export const STEP = 1 / 30;
+/** Seconds of one step. Longer than on a page: nobody sees these, and they cost a third less. */
+export const STEP = 1 / 20;
 /** How many times as many cars and people as for one player there is room for. */
 const ROOM = 3;
 /** Seconds that a hole goes straight on when its page is silent. */
 const BLIND = 0.3;
 /** Milliseconds in each step for the plan of the city further out. */
-const AHEAD = 2;
+const AHEAD = 5;
 /** Metres beyond what a page sees in which it is told what moves, and more until it is no longer told. */
 const EARLY = 25;
 const LATER = 25;
