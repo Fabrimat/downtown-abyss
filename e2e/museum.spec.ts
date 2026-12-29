@@ -275,6 +275,18 @@ test('the search finds what was eaten by its name, and says nothing about what w
   expect(errors).toEqual([]);
 });
 
+test('in Italian the kinds of people have names for anybody, and the older words still find them', async ({ page }) => {
+  const errors = await open(page, '&lang=it');
+  await page.locator('.title .dossier').nth(4).click();
+  await page.locator('.seek').click();
+  for (const word of ['impiegato', 'Impiegata', 'ufficio']) {
+    await page.locator('.find').fill(word);
+    await expect(page.locator('.card b').getByText('In ufficio', { exact: true })).toHaveCount(1);
+  }
+  await expect(page.locator('.museum-page').getByText(/impiegat/i)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 test('a kind of people has many faces', async ({ page }) => {
   const errors = await open(page, '', {}, { ...MUSEUM, kinds: { person: [3, '2026-12-28', 'Lower Subsidence', 0] } });
   await museum(page);

@@ -1967,6 +1967,13 @@ export const en = {
     shut: 'Close',
     other: 'Someone else',
     other_now: 'Somebody else, number {n}',
+    // Never shown: other words by which the search finds a kind of people.
+    also_person: 'walker passer-by',
+    also_jogger: 'runner',
+    also_gazer: 'pedestrian phone',
+    also_worker: 'employee',
+    also_reveller: 'dancer',
+    also_farmer: 'peasant',
     people_note: 'These are only the kinds. The city is full of different people: choose a card to meet more.',
     show: 'Show',
     all: 'All',

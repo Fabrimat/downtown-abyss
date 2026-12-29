@@ -24,7 +24,7 @@ The entrance shows six halls (`HALLS`), each with three things at its door. In a
 
 On a phone held upright, back, filter and search are at the bottom, for the thumb. The sheet closes at the same place as the way back, only with text of twice the size at its upper edge. Row, title and that bar together take about a quarter of the screen, on the smallest phones a little more.
 
-What is new has a tag that says so, its hall says how many there are, and one button at the entrance goes through all of them. A thing is new until somebody has looked at it. The search knows the names of what was eaten, and never tells the name of something that is missing.
+What is new has a tag that says so, its hall says how many there are, and one button at the entrance goes through all of them. A thing is new until somebody has looked at it. The search knows the names of what was eaten, and never tells the name of something that is missing. A kind of people is called by what it does, so that the name suits anybody; `also_<name>` in `museum` has more words by which the search finds it.
 
 Of people the museum shows one for each kind, chosen by hand. "Someone else" shows as many others as anybody wants to meet, dressed like the people of the city. Nothing is counted for that.
 

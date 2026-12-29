@@ -35,6 +35,13 @@ const wide = matchMedia('(orientation: landscape) and (min-width: 1000px) and (m
 /** So far below the upper edge of the list a room begins to be the one that somebody looks at. */
 const NEAR = 60;
 
+/** A kind of people is also found by other words than its name, such as those for a woman or a man. */
+const KIN = ['person', 'jogger', 'gazer', 'worker', 'reveller', 'farmer'] as const;
+const also = (key: ArchKey): string => {
+  const kin = KIN.find((k) => k === key);
+  return kin ? t(`museum.also_${kin}`) : '';
+};
+
 /** Without accents and capitals, as people type. */
 const plain = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
@@ -190,7 +197,7 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       else if (here === 'news') order = [...news];
       else {
         const words = plain(query).split(/\s+/).filter(Boolean);
-        const hit = (p: Piece): boolean => words.length > 0 && has(museum, p) && words.every((w) => plain(t(`thing.${p.key}`)).includes(w));
+        const hit = (p: Piece): boolean => words.length > 0 && has(museum, p) && words.every((w) => plain(`${t(`thing.${p.key}`)} ${also(p.key)}`).includes(w));
         order = ROOMS.flatMap((room) => PIECES.filter((p) => p.room === room && hit(p)));
         status.textContent = words.length === 0 ? t('museum.search_hint') : order.length > 0 ? t('museum.search_n', { n: order.length }) : t('museum.search_none');
       }
