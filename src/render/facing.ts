@@ -40,7 +40,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     damwall buttress damblock powerhouse winchhouse sirenmast steeple
     fairgate ticketbooth fairstall balloonstand carousel droptower coaster coasterpost ferriswheel wheelframe fusebox
     rocket rocketstage launcharm launchtower fueltank launchbutton launchboard bunker assemblyhall rocketcarrier radardish spyglass
-    lid stake
+    lid stake parksign
     fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack`),
   side: words(`
     gazer farmer
