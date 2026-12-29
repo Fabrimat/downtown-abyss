@@ -368,6 +368,16 @@ button {
   color: var(--yellow);
 }
 
+/* Nobody saw it. */
+.pop .icon svg {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin-left: 0.25em;
+  vertical-align: -0.2em;
+  filter: drop-shadow(0 0 1px var(--ink)) drop-shadow(0 0 1px var(--ink));
+}
+
 .pop.go {
   animation: pop 0.75s ease-out;
 }
