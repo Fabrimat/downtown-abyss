@@ -3,13 +3,14 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
-import { HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
+import { COUNTED, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
 import { sitter } from '../src/render/sitters';
 import { defaultSave, storeSave } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { ARCHETYPES } from '../src/sim/archetypes';
+import { CHRISTMAS_ONLY } from '../src/sim/calendar';
 import { HELD, dropOf } from '../src/sim/folk';
 import { KINDS } from '../src/sim/fleet';
 import { pack, unpack } from '../src/transfer';
@@ -55,6 +56,17 @@ describe('every kind of thing', () => {
   test('no room is empty and no hint is idle', () => {
     for (const room of ROOMS) expect(PIECES.filter((p) => p.room === room).length, room).toBeGreaterThan(3);
     for (const hint of HINTS) expect(PIECES.some((p) => p.hint === hint), hint).toBe(true);
+  });
+
+  test('from Christmas is there and says so, but nobody needs it', () => {
+    expect(PIECES.filter((p) => p.hint === 'christmas').map((p) => p.key as string).sort()).toEqual([...CHRISTMAS_ONLY].sort());
+    expect(COUNTED.filter((p) => CHRISTMAS_ONLY.includes(p.key))).toEqual([]);
+    expect(COUNTED.length).toBe(PIECES.length - CHRISTMAS_ONLY.length);
+    const m = openMuseum(defaultSave(), DAY);
+    for (const key of CHRISTMAS_ONLY) swallow(m, key, 'Gravelton', DAY);
+    expect(found(m)).toBe(0);
+    for (const p of COUNTED) swallow(m, p.key, 'Gravelton', DAY);
+    expect(found(m)).toBe(COUNTED.length);
   });
 });
 

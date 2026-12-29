@@ -6,7 +6,7 @@ import { list, metres, number, t } from '../lang';
 import type { Kept } from '../kept';
 import { LOOKS } from '../looks';
 import { MODES, type ModeId } from '../modes';
-import { PIECES, found, type Museum } from '../museum';
+import { COUNTED, found, type Museum } from '../museum';
 import { ALL_STAMPS, countStamps } from '../permits';
 import { CITIES, WORLD, elsewhere, type Save, type Settings } from '../save';
 import { dayAt } from '../sim/game';
@@ -257,7 +257,7 @@ function files(h: Host): HTMLElement {
     dossier(h, 'mutations', ICON.cards, ...part(MUTATIONS.filter((m) => worn.has(m.id)).length, MUTATIONS.length)),
     dossier(h, 'looks', ICON.looks, ...part(LOOKS.filter((l) => l.unlocked(save)).length, LOOKS.length)),
     dossier(h, 'records', ICON.records, save.totals.runs > 0 ? t('title.runs', { n: save.totals.runs }) : ''),
-    dossier(h, 'museum', ICON.museum, ...part(found(h.museum), PIECES.length)),
+    dossier(h, 'museum', ICON.museum, ...part(found(h.museum), COUNTED.length)),
     dossier(h, 'settings', ICON.settings),
   );
   e.setAttribute('aria-label', t('title.files'));

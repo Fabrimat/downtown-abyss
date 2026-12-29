@@ -6,12 +6,12 @@
   grid-template-rows: max-content max-content max-content minmax(max-content, 1fr) max-content;
 }
 
-/* More rooms than fit side by side: as many as a finger can hit, in two or three rows on a phone. */
+/* More rooms than fit side by side: as many as a finger can hit, in several rows on a phone. */
 .museum-page .binder-tabs {
   grid-template-columns: repeat(auto-fit, minmax(var(--touch), 1fr));
 }
 
-/* In the hand: three rows of five. */
+/* In the hand: four rows of five. */
 @media (orientation: portrait) and (max-width: 640px) {
   .museum-page .binder-tabs {
     grid-template-columns: repeat(5, minmax(0, 1fr));

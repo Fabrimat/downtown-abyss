@@ -4,7 +4,7 @@
  * pictures come from render/exhibit.ts.
  */
 import { date, metres, t } from '../lang';
-import { PIECES, ROOMS, found, has, type Museum, type Piece, type Room } from '../museum';
+import { COUNTED, PIECES, ROOMS, found, has, type Museum, type Piece, type Room } from '../museum';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { binder, headCount, type Card, type Leaf } from './binder';
 import { el, type Child } from './dom';
@@ -31,8 +31,13 @@ const ROOM_SIGN: Record<Room, string> = {
   rail: CATEGORY_ICON.rail,
   port: path(DISTRICT_PATH.harbour),
   beach: path(DISTRICT_PATH.beach),
+  camp: path(DISTRICT_PATH.camping),
   homes: path(DISTRICT_PATH.suburbs),
+  villages: path(DISTRICT_PATH.walled),
   city: CATEGORY_ICON.buildings,
+  public: path(DISTRICT_PATH.power),
+  fair: path(DISTRICT_PATH.funfair),
+  launch: path(DISTRICT_PATH.launch),
   office: CATEGORY_ICON.civic,
 };
 
@@ -210,13 +215,14 @@ export function museumPage(h: Curator): { count: HTMLElement; body: HTMLElement[
   const rooms = (): HTMLElement[] => {
     const leaves = ROOMS.map((room): Leaf => {
       const all = PIECES.filter((p) => p.room === room);
+      const counted = COUNTED.filter((p) => p.room === room);
       const shown = all.filter((p) => filter === 'all' || has(museum, p) === (filter === 'eaten'));
       const start = shown.find(fresh) ?? shown.find((p) => has(museum, p)) ?? shown[0];
       return {
         id: room,
         name: t(`museum.room_${room}`),
         sign: ROOM_SIGN[room],
-        sum: [found(museum, all), all.length],
+        sum: [found(museum, counted), counted.length],
         cards: shown.map(card),
         first: start?.key ?? '',
         none: t(filter === 'missing' ? 'museum.nothing_missing' : 'museum.nothing_eaten'),
@@ -248,5 +254,5 @@ export function museumPage(h: Curator): { count: HTMLElement; body: HTMLElement[
       for (const e of old) e.remove();
     },
   );
-  return { count: headCount(found(museum), t('museum.of', { all: PIECES.length })), body: [pick, ...parts] };
+  return { count: headCount(found(museum), t('museum.of', { all: COUNTED.length })), body: [pick, ...parts] };
 }

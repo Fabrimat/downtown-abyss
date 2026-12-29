@@ -5,8 +5,9 @@
 import type { Save } from './save';
 import type { Shelf } from './shelf';
 import { ARCHETYPES, type ArchKey } from './sim/archetypes';
+import { CHRISTMAS_ONLY } from './sim/calendar';
 
-export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'homes', 'city', 'office'] as const;
+export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'office'] as const;
 export type Room = (typeof ROOMS)[number];
 
 /** Where to look for something that is still missing. The words are in the museum section of src/lang. */
@@ -14,7 +15,10 @@ export const HINTS = [
   'streets', 'gardens', 'oldtown', 'downtown', 'park', 'industry', 'village', 'farm', 'forest', 'meadow', 'mountain',
   'camp', 'shore', 'port', 'fishing', 'marina', 'beach', 'beach_summer', 'beach_cold', 'sea', 'deep', 'lake', 'river',
   'rails', 'crossing', 'station', 'passenger', 'goods', 'works', 'gravy', 'steam', 'hands', 'snack', 'phones', 'party', 'summer', 'mild', 'autumn', 'winter',
-  'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram', 'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
+  'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
+  'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
+  'dam', 'breach', 'fair', 'launch', 'flight',
+  'stamp_1','crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
 
@@ -63,10 +67,10 @@ const PLACES = {
   sprinkler: ['farm', 'farm'],
   churn: ['farm', 'farm'],
   beehive: ['farm', 'farm'],
-  tent: ['wild', 'camp'],
-  campfire: ['wild', 'camp'],
-  backpack: ['wild', 'camp'],
-  washline: ['wild', 'camp'],
+  tent: ['camp', 'camp'],
+  campfire: ['camp', 'camp'],
+  backpack: ['camp', 'camp'],
+  washline: ['camp', 'camp'],
   phone: ['street', 'phones'],
   cup: ['street', 'hands'],
   paper: ['street', 'hands'],
@@ -324,7 +328,7 @@ const PLACES = {
   pylon: ['shops', 'errands'],
   flowerkiosk: ['shops', 'downtown'],
   marketstall: ['shops', 'market'],
-  xmasstall: ['shops', 'winter'],
+  xmasstall: ['shops', 'christmas'],
   // The Department of Subsidence, and those who come for a reason
   mixer: ['office', 'stamp_1'],
   lid: ['office', 'stamp_3'],
@@ -336,10 +340,132 @@ const PLACES = {
   ambulance: ['vehicles', 'emergency'],
   police: ['vehicles', 'worried'],
   engine: ['lorries', 'emergency'],
+  // A camp site
+  bigtent: ['camp', 'camp'],
+  awning: ['camp', 'camp'],
+  campbar: ['camp', 'camp', 'rare'],
+  campervan: ['vehicles', 'camp'],
+  canoe: ['camp', 'camp'],
+  coolbox: ['camp', 'camp'],
+  gasbottle: ['camp', 'camp'],
+  grill: ['camp', 'camp'],
+  motorhome: ['vehicles', 'camp'],
+  pitchsign: ['camp', 'camp'],
+  powerpost: ['camp', 'camp'],
+  reception: ['camp', 'camp', 'rare'],
+  washhouse: ['camp', 'camp', 'rare'],
+  // Villages with a character of their own
+  timberhouse: ['villages', 'walled'],
+  townwall: ['villages', 'walled'],
+  walltower: ['villages', 'walled', 'rare'],
+  towngate: ['villages', 'walled', 'rare'],
+  belfry: ['villages', 'walled', 'rare'],
+  well: ['villages', 'walled'],
+  chalet: ['villages', 'alpine'],
+  onionchurch: ['villages', 'alpine', 'rare'],
+  woodpile: ['villages', 'alpine'],
+  maypole: ['villages', 'alpine', 'rare'],
+  cheesestand: ['villages', 'alpine', 'rare'],
+  cheesewheel: ['villages', 'spill'],
+  pretzelcart: ['villages', 'winter'],
+  pretzel: ['villages', 'spill'],
+  gingerhouse: ['villages', 'christmas'],
+  yuletree: ['villages', 'christmas', 'rare'],
+  sleigh: ['villages', 'christmas', 'rare'],
+  reindeer: ['villages', 'christmas'],
+  giftpile: ['villages', 'christmas'],
+  gift: ['villages', 'christmas'],
+  candycane: ['villages', 'christmas'],
+  cocoastand: ['villages', 'christmas', 'rare'],
+  nutcracker: ['villages', 'christmas'],
+  // What the public pays for
+  turbinehall: ['public', 'power', 'rare'],
+  coolingtower: ['public', 'power', 'rare'],
+  powerpylon: ['public', 'power'],
+  transformer: ['public', 'power'],
+  solarpanel: ['public', 'power'],
+  windturbine: ['public', 'power'],
+  trashheap: ['public', 'landfill'],
+  compactor: ['public', 'landfill', 'rare'],
+  towercrane: ['public', 'site', 'rare'],
+  excavator: ['lorries', 'site', 'rare'],
+  shellhouse: ['public', 'site', 'rare'],
+  scaffold: ['public', 'site'],
+  sitehut: ['public', 'site'],
+  bricks: ['public', 'site'],
+  sandpile: ['public', 'site'],
+  hospital: ['public', 'hospital', 'rare'],
+  policestation: ['public', 'precinct', 'rare'],
+  firehouse: ['public', 'firestation', 'rare'],
+  prisonwall: ['public', 'prison'],
+  prisongate: ['public', 'prison', 'rare'],
+  watchpost: ['public', 'prison', 'rare'],
+  cellblock: ['public', 'prison', 'rare'],
+  school: ['public', 'school', 'rare'],
+  playtower: ['public', 'school'],
+  goal: ['public', 'sports'],
+  football: ['public', 'sports'],
+  grandstand: ['public', 'sports'],
+  floodlight: ['public', 'sports'],
+  scoreboard: ['public', 'sports', 'rare'],
+  grave: ['public', 'cemetery'],
+  crypt: ['public', 'cemetery', 'rare'],
+  ghost: ['public', 'crypt', 'rare'],
+  controltower: ['public', 'airfield', 'rare'],
+  hangar: ['public', 'airfield', 'rare'],
+  lightplane: ['public', 'airfield'],
+  windsock: ['public', 'airfield'],
+  // The dam
+  damwall: ['public', 'dam', 'rare'],
+  buttress: ['public', 'dam', 'rare'],
+  damblock: ['public', 'breach', 'rare'],
+  powerhouse: ['public', 'dam', 'rare'],
+  winchhouse: ['public', 'dam', 'rare'],
+  sirenmast: ['public', 'dam', 'rare'],
+  steeple: ['public', 'dam', 'rare'],
+  // The amusement park
+  fairgate: ['fair', 'fair', 'rare'],
+  ticketbooth: ['fair', 'fair', 'rare'],
+  fairstall: ['fair', 'fair'],
+  balloonstand: ['fair', 'fair'],
+  carousel: ['fair', 'fair', 'rare'],
+  swingship: ['fair', 'fair', 'rare'],
+  droptower: ['fair', 'fair', 'rare'],
+  coaster: ['fair', 'fair', 'rare'],
+  coastercar: ['fair', 'fair', 'rare'],
+  coasterpost: ['fair', 'fair'],
+  ferriswheel: ['fair', 'fair', 'rare'],
+  loosewheel: null,
+  wheelwreck: null,
+  wheelframe: ['fair', 'fair', 'rare'],
+  fusebox: ['fair', 'fair', 'rare'],
+  // The launch site
+  rocket: ['launch', 'launch', 'rare'],
+  fallenrocket: null,
+  stagedrop: null,
+  rocketstage: ['launch', 'flight', 'rare'],
+  launchtower: ['launch', 'launch', 'rare'],
+  launcharm: ['launch', 'launch', 'rare'],
+  fuelhose: ['launch', 'launch', 'rare'],
+  fueltank: ['launch', 'launch', 'rare'],
+  launchbutton: ['launch', 'launch', 'rare'],
+  launchboard: ['launch', 'launch', 'rare'],
+  bunker: ['launch', 'launch', 'rare'],
+  assemblyhall: ['launch', 'launch', 'rare'],
+  rocketcarrier: ['launch', 'launch', 'rare'],
+  radardish: ['launch', 'launch', 'rare'],
+  spyglass: ['launch', 'launch'],
 } as const satisfies Record<ArchKey, Place | null>;
 
-/** What is only another state of something else, and counts as that. A tram wire hangs, or lies there. */
-export const SAME: Partial<Record<ArchKey, PieceKey>> = { wirehang: 'tramwire', wireflat: 'tramwire' };
+/** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */
+export const SAME: Partial<Record<ArchKey, PieceKey>> = {
+  wirehang: 'tramwire',
+  wireflat: 'tramwire',
+  loosewheel: 'ferriswheel',
+  wheelwreck: 'ferriswheel',
+  fallenrocket: 'rocket',
+  stagedrop: 'rocketstage',
+};
 
 /** Whatever can still be found somewhere. */
 export type PieceKey = { [K in ArchKey]: (typeof PLACES)[K] extends null ? never : K }[ArchKey];
@@ -358,6 +484,9 @@ export const PIECES: readonly Piece[] = [...ARCHETYPES]
     const place: Place | null = PLACES[key];
     return place ? [{ key: key as PieceKey, room: place[0], hint: place[1], rare: place[2] === 'rare' }] : [];
   });
+
+/** What it takes to be complete. Whoever does not play around Christmas misses nothing. */
+export const COUNTED: readonly Piece[] = PIECES.filter((p) => !CHRISTMAS_ONLY.includes(p.key));
 
 /** What is known about one kind. */
 export interface Memory {
@@ -397,7 +526,7 @@ export function swallow(m: Museum, what: ArchKey, city: string, day = today()): 
 }
 
 export const has = (m: Museum, p: Piece): boolean => Object.hasOwn(m.kinds, p.key);
-export const found = (m: Museum, of: readonly Piece[] = PIECES): number => of.filter((p) => has(m, p)).length;
+export const found = (m: Museum, of: readonly Piece[] = COUNTED): number => of.filter((p) => has(m, p)).length;
 
 /** What the permits prove about the time before the museum: at least this many of these kinds. */
 function proven({ feats: { n } }: Save): Partial<Record<ArchKey, number>> {

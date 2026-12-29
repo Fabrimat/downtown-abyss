@@ -26,11 +26,13 @@ That is the room, the hint, and `rare` for what not every city has near its cent
 2. If the hint is new, its name in `HINTS` and its words as `hint_<name>` in `museum`. A new room goes into `ROOMS`, with `room_<name>` and an icon.
 3. If the city gives it a colour, one of them in `PAINT` in `src/render/sitters.ts`. Without one it is white, apart from what its model colours itself.
 
-`null` instead of a line is for what no city has, not yet or not any more. It is not shown and not counted, because nobody could ever find it. What is only another state of something else is `null` as well and has a line in `SAME`: a tram wire that hangs from one mast or lies on the ground counts as a tram wire. `tests/museum.test.ts` compares that with the simulation: something that is still used must not be `null`, and something that is not used must be.
+`null` instead of a line is for what no city has, not yet or not any more. It is not shown and not counted, because nobody could ever find it. What is only another state of something else is `null` as well and has a line in `SAME`: a tram wire that hangs from one mast or lies on the ground counts as a tram wire, a rocket that fell over is a rocket, and a big wheel stays one when it rolls away. `tests/museum.test.ts` compares that with the simulation: something that is still used must not be `null`, and something that is not used must be.
 
 ## What counts
 
 Kinds, not colours: a red car and a blue one are the same piece. Whoever sits in a vehicle goes down with it and is not a piece of their own. Everything counts in every mode, from the first bite, also if the run is never finished. [saving.md](saving.md) says how it is kept.
+
+What is only there at Christmas (`CHRISTMAS_ONLY` in `src/sim/calendar.ts`) stands in its room and has the hint `christmas`, with the days. It is in neither side of the count (`COUNTED`), so whoever does not play around Christmas can still have a complete museum.
 
 The sentences are written by the Department: factual, brief, and as if nothing unusual had happened. Nobody is hurt or mourned in them, and there are no brands and no real people.
 

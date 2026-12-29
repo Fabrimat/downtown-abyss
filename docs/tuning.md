@@ -178,6 +178,46 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `npx vitest run tests/boats.test.ts` sails for minutes on every kind of water. `SEEDS=1,2,3 MINUTES=20` makes it more thorough, `REPORT=1` prints the numbers.
 
+## The dam
+
+| What | Constant | Now |
+| --- | --- | --- |
+| Which lakes have one | `SHARE` in `plan/dam.ts` | 9 of 10 that have room for it, never two next to each other |
+| Depth of the gorge, and how far the wall is from the road | `FLOOR`, `SHORT`, `LONG` in `plan/dam.ts` | 11 m, 106 to 200 m |
+| Parts that may be missing before the siren | `WEAK`, `BARE` in `sim/dam.ts` | 4 of any kind, 2 buttresses |
+| Siren until the wall gives way | `WARNING` | 6 s, 10 s in a relaxed run. Without a piece of the wall there is no warning |
+| Until the gorge is full | `FILLING` | 40 s |
+| Points and attention | `dammed()` in `game.ts` | 3000 and 600 more for each level, 0.8 |
+
+`tests/dam.test.ts` looks at the places in many cities, `tests/breach.test.ts` brings the dam down in several ways and with holes of four sizes. `npx playwright test --project=shots dam.spec.ts` takes pictures of every step. In the developer tools there is the place "Dam" and the event "Dam gives way".
+
+## The amusement park
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE`, `EDGE` in `plan/funfair.ts` | 9 of 10 that have room for it at the edge of a town, never two next to each other |
+| Warning before the wheel comes loose | `WARNING`, `PATIENT` in `sim/funfair.ts` | 5 s, and 4 s more in a relaxed run |
+| How fast it rolls, and how quickly it gets there | `FASTEST`, `PUSH`, `DRAG` in `sim/funfair.ts` | 8.5 m/s |
+| How large a hole has to be to catch it | `loosewheel` in `archetypes.ts` | 6.8 m |
+| Hills of the coaster, and the posts that can be taken away | `HILLS`, `POSTS` in `plan/funfair.ts` | up to 10.5 m, 4 posts |
+| Points | `amused` in `game.ts` | more for each level of the hole |
+
+`tests/funfair.test.ts` looks at the parks of many cities and takes them apart in several orders. `npx playwright test --project=shots funfair.spec.ts` takes pictures. In the developer tools there is the place "Amusement park" and the event "Big wheel comes loose".
+
+## The launch site
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE` in `plan/launch.ts` | 0.45 of those that have room for it in the open country, 0.95 on a coast, never two next to each other |
+| Countdown | `COUNT`, `PATIENT` in `sim/launch.ts` | 15 s, and 6 s more in a relaxed run |
+| So close the rocket falls over | `CLOSE` in `sim/launch.ts` | 16 m from the edge of the hole |
+| How far the engines blow the hole | `KICK`, `FLIGHT`, `DRAG` in `sim/launch.ts` | 40 m/s for 1.7 s, slower and slower |
+| How far the fallen rocket slides | `SLIDE` in `plan/launch.ts` | 21 m |
+| What comes back, and when | `PIECES`, `RETURN` in `sim/launch.ts` | 3 pieces, sized so that the hole can take them |
+| Points | `launched` in `game.ts` | more for each level of the hole |
+
+`tests/launch.test.ts` looks at the sites of several cities and ends the countdown in every way. `npx playwright test --project=shots launch.spec.ts` takes pictures. In the developer tools there is the place "Launch site" and the event "Countdown".
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.
@@ -225,7 +265,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Lost paperwork | Department | Common | A square meal takes a stamp off your file, every 60 / 35 seconds | | A pile of forms | Mixed districts | |
 | Offshore account | Department | Unusual | On water your file loses a stamp every 18 / 10 seconds | You have to stay out there | A small island with a briefcase | Coast and lakes, from one stamp | |
 | Long lunch | Chain | Common | A chain that runs out loses one kind every 1.5 / 2.5 seconds | | An alarm clock | Thin suburbs, long ways | People person |
-| Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Third eye |
+| Dish of the day | Chain | Unusual | One kind of thing counts 2 / 2.5 times and changes every 25 seconds | You have to go where it is | A silver dome, and the dish next to the stamps | Mixed districts | Sudden craving |
 | Grand finale | Chain | Unusual | When a chain of 4 / 3 kinds or more ends, what stands around falls in | | Three rockets | Dense districts | |
 | Hot metabolism | Risk | Unusual | You grow 25 / 45% more | Hungry a tenth faster, not without hunger | Flames | Early | |
 | Gluttony | Risk | Unusual | Gulp reaches 60 / 110% further | Costs 6 fullness instead of 3, not without hunger | A burger | Rich districts | |
@@ -237,7 +277,7 @@ Two numbers are the first and the second level. "Early" is a hole up to 3 m, "la
 | Rumbling tummy | Oddity | Common | A tremor every 9 / 5 seconds shakes nearby food loose | | Two leaning houses | Dense streets | Undermining |
 | Painted hole | Oddity | Unusual | Gulp paints a hole for 5 / 8 seconds. The Department aims at it, and every load it wastes there gives 9 fullness | A lid on the painting is no helicopter to drag down | A tin of paint, and the painting | From one stamp | |
 | Hiccups | Oddity | Common | Every 8 / 5 seconds a free small gulp | And a jump to one side | Bubbles | Open places | |
-| Third eye | Oddity | Rare | It stares at one thing nearby, which counts 2.5 / 4 times | It picks, not you | An eye that looks at its choice, and a mark there | Everywhere | Dish of the day |
+| Sudden craving | Oddity | Rare | One thing nearby counts 2.5 / 4 times, another one every 16 seconds | It picks, not you | A tag with the factor over it, a ring on the ground, an arrow when it is out of sight. With the looks of mutations on, an eye on the rim | Everywhere | Dish of the day |
 
 Evolved. These have one level and always need both halves.
 
@@ -252,7 +292,7 @@ Evolved. These have one level and always need both halves.
 | Fault line | Undermining, Rumbling tummy | Every tremor makes the buildings around you 25% easier to swallow | Ground that is split in two |
 | Own goal | Acid lining, Bad breath | Cement that fizzes away lands on a mixer and sends it home | A football |
 | Fishing licence | Rubber lip, Sticky tongue | A lid that bounces off leaves its helicopter on your hook | A fish |
-| Restaurant critic | Third eye, Dish of the day | The eye finds the dish of the day, and swallowing that takes a stamp off your file | A star with ribbons |
+| Restaurant critic | Sudden craving, Dish of the day | The mark always finds the dish of the day, and swallowing that takes a stamp off your file | A star with ribbons |
 | Kraken | Sea legs, Seafood platter | On water gulp reaches twice as far on every side | Eight arms around the rim |
 
 ### Keeping them in line
@@ -320,7 +360,16 @@ A new one needs its line in the table, what it does in `organs.ts`, an icon, a c
 | Size, width, angle and bend of the blocks of each district | `PATTERN` in `face.ts` |
 | How often a place is kept free, and how large | `ROOMS`, `ROOMY` in `face.ts` |
 | Colours and buildings of a district | `WALLS` and one function per district in `fill.ts` |
+| How often there is a quarter of restaurants or a camp site | `FOOD`, `CAMP` in `places.ts` |
+| How often there is a petrol station, a supermarket, a retail park, a cinema or a market square, and how much room each needs | `ERRANDS` in `places.ts` |
+| How often there is a hospital, a school, a prison and so on, how much room each needs and what it wants to be near | `PLACES` in `civic.ts` |
+| What stands in each of them, and where | one function per place in `civic.ts` |
+| Which villages have old walls, chalets or keep Christmas | `WALLED`, `ALPINE`, `YULE` in `villages.ts` |
+| How large the one market of a Christmas village is, and how many blocks are asked for it | `FAIR`, `TRIES` in `villages.ts` |
+| From when to when it is Christmas, by the date of the device | `CHRISTMAS` in `calendar.ts` |
 | What grows wild | `wild()` in `fill.ts` |
+| Room around the hole at the start of a run, and how far from the corner it looks for that | `CRADLE`, `APART`, `BESIDE`, `FAR` in `sim/cradle.ts` |
+| Metres without anybody walking at the start | `CALM` in `people.ts` |
 | Level land around the start, and where the hills reach full size | `CALM`, `ROLLING` in `land.ts` |
 | What a port consists of | `build()` in `port.ts` |
 | Which places fish, and which shores are beaches | `VILLAGE`, `FISHING` and `classify()` in `face.ts` |
@@ -338,7 +387,7 @@ Look at the result from above before judging it. `OVERVIEW=1 npx vitest run test
 
 ## Look (`src/render`)
 
-- `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`.
+- `view.ts`: `SKY` holds sun, sky and fill colours for moments of the day. The camera distance is `23 + 5 * radius` times what the player has chosen (`ZOOM` in `sim/lens.ts`, limited by `zoom` in `render/quality.ts`), and more on a mountain: see `HIGH`, `TILT` and `PULL`. When a dam breaks, a wheel rolls or a rocket starts within `STANDS` metres and four radii, it is at least `WHOLE` metres (`dam.ts`, `funfair.ts` and `launch.ts` in `sim`), but at most `LOST` times the plain distance.
 - `START`, `END`, `AHEAD`, `HOLD`, `OPENS` and `CLOSES` in `curtain.ts` say when a building opens in front of the hole and how fast. There, `NEED` says how much the opening grows with the covered share, and `LOOM` how close a tower comes to the camera before it is left out as a whole. `PORT` in `sim/lens.ts` is the shape of the opening: `ground` and `fade` are metres around the hole, `clear` and `whole` the room around the camera as parts of the way to the hole, `past` and `beyond` the same in things that are open, `screen` and `brink` belong to narrow things such as trees. The shader and the test both read it. `TABLE=1 npx vitest run tests/view.test.ts` prints how much is hidden, how much of the picture is cut open and how often that happens for nothing, next to the two rules of earlier versions, with `LONG=1` for more cities and every screen. `TAG=after npx playwright test --project=shots e2e/view.spec.ts` takes pictures of the worst places.
 - `quality.ts`: `LEVELS`.
 - `looks.ts`: colours of the abyss and the goal that unlocks them.

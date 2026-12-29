@@ -4,7 +4,7 @@
  * pictures to shots/museum-*.png, and SCREEN, TONGUE, THEME and ROOM pick some of them.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { MUSEUM_KEY, PIECES, ROOMS, type Room } from '../src/museum';
+import { COUNTED, MUSEUM_KEY, PIECES, ROOMS, type Room } from '../src/museum';
 import { WORLD } from '../src/save';
 import type { ArchKey } from '../src/sim/archetypes';
 import { t } from './words';
@@ -69,7 +69,7 @@ const large = (page: Page): Promise<string> => page.locator('.more canvas').eval
 test('what was eaten can be turned, and what is missing keeps its name to itself', async ({ page }) => {
   const errors = await open(page);
   await page.getByRole('button', { name: t('page.museum') }).click();
-  await expect(page.locator('.museum-page .count')).toContainText(t('museum.of', { all: PIECES.length }));
+  await expect(page.locator('.museum-page .count')).toContainText(t('museum.of', { all: COUNTED.length }));
   await enter(page, 'vehicles');
   await drawn(page);
   const here = PIECES.filter((p) => p.room === 'vehicles');
@@ -150,8 +150,9 @@ test('a run fills it, and the pause leads there and back', async ({ page }) => {
   const known = (): Promise<string[]> => page.evaluate(() => Object.keys((window as never as { abyss: { museum: { kinds: object } } }).abyss.museum.kinds));
   await expect.poll(async () => (await known()).length, { timeout: 120_000 }).toBeGreaterThan(2);
   await page.getByRole('button', { name: t('hud.pause'), exact: true }).click();
+  const eaten = await known();
   await page.getByRole('button', { name: t('page.museum') }).click();
-  await expect(page.locator('.museum-page .count')).toContainText(String((await known()).length));
+  await expect(page.locator('.museum-page .count')).toContainText(String(COUNTED.filter((p) => eaten.includes(p.key)).length));
   await page.getByRole('button', { name: t('page.back') }).click();
   await expect(page.locator('.pause-slip')).toBeVisible();
   // Written together with the run.

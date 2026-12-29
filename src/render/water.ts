@@ -2,8 +2,10 @@
  * One sheet of water for everything in view, made of rings around the hole: narrow ones at the
  * rim, where the water sinks into it, and wide ones far out, where it is level. A few more rings
  * hang into the shaft. Where there really is water is decided per pixel in materials.ts.
+ *
+ * Near a dam the same rings are drawn twice more, for the water above it and the water below it.
  */
-import { BufferAttribute, BufferGeometry, Mesh, type Material } from 'three';
+import { BufferAttribute, BufferGeometry, Mesh, type MeshLambertMaterial } from 'three';
 import { waterMaterial } from './materials';
 
 const AROUND = 72;
@@ -11,7 +13,9 @@ const RINGS = 22;
 const HANGING = 5;
 
 export class Water {
-  readonly mesh: Mesh;
+  readonly mesh: Mesh<BufferGeometry, MeshLambertMaterial>;
+  /** All of them: far from a dam, above it and below it. */
+  private readonly sheets: readonly Mesh<BufferGeometry, MeshLambertMaterial>[];
   private readonly rows = HANGING + RINGS + 1;
   private readonly pos = new BufferAttribute(new Float32Array(this.rows * AROUND * 3), 3);
   private r = 0;
@@ -33,26 +37,34 @@ export class Water {
       }
     }
     g.setIndex(index);
-    this.mesh = new Mesh(g, waterMaterial());
-    // The shader works in the scene, not around the mesh.
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
-    this.mesh.renderOrder = 1;
-    this.mesh.matrixAutoUpdate = false;
+    this.sheets = ([0, 1, -1] as const).map((side) => {
+      const m = new Mesh(g, waterMaterial(side));
+      // The shader works in the scene, not around the mesh.
+      m.frustumCulled = false;
+      m.receiveShadow = true;
+      m.renderOrder = 1;
+      m.matrixAutoUpdate = false;
+      m.visible = side === 0;
+      return m;
+    });
+    this.mesh = this.sheets[0]!;
+    this.mesh.add(...this.sheets.slice(1));
   }
 
   /** `rich`: several layers of waves, and shadows on the water. Slow devices go without. */
   detail(rich: boolean): void {
-    const m = this.mesh.material as Material;
-    if (this.mesh.receiveShadow === rich && m.defines) return;
-    m.defines = rich ? { RICH: '' } : {};
-    m.needsUpdate = true;
-    this.mesh.receiveShadow = rich;
+    if (this.mesh.receiveShadow === rich && this.mesh.material.defines) return;
+    for (const s of this.sheets) {
+      s.material.defines = rich ? { RICH: '' } : {};
+      s.material.needsUpdate = true;
+      s.receiveShadow = rich;
+    }
   }
 
-  /** Fits the rings to the hole and the view. `wet`: is there any water around? */
-  place(r: number, range: number, wet: boolean): void {
+  /** Fits the rings to the hole and the view. `wet`: is there any water around? `dam`: is there one? */
+  place(r: number, range: number, wet: boolean, dam: boolean): void {
     this.mesh.visible = wet;
+    this.sheets[1]!.visible = this.sheets[2]!.visible = dam;
     if (!wet) return;
     const far = Math.min(430, range * 1.3);
     if (Math.abs(r - this.r) < r * 0.001 && Math.abs(far - this.far) < far * 0.03) return;
