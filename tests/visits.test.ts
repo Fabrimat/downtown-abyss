@@ -215,13 +215,16 @@ describe('one car', () => {
         if (other || Math.abs(u) > REACH + 1 || !w.active) send(w, g, other ? -REACH + k * 4 : -dir * REACH, dir);
       }
     };
-    expect(until(busy, () => v.inside || car.visit !== v, 40)).toBe(true);
+    let kerb = 0;
+    expect(until(() => (busy(), (kerb = v.inside ? kerb : v.waits)), () => v.inside || car.visit !== v, 40)).toBe(true);
     expect(v.inside, 'it turned in').toBe(true);
     expect(until(busy, () => v.phase === 'stay', 40), 'it got to its place').toBe(true);
     expect(until(busy, () => v.phase === 'go', 150)).toBe(true);
     // From its place to the road, with the wait at the edge.
     let took = 0;
-    expect(until(() => (busy(), (took += DT)), () => car.visit === null, 60), 'it came out').toBe(true);
+    let edge = 0;
+    expect(until(() => (busy(), (took += DT), (edge = v.off ? edge : v.waits)), () => car.visit === null, 60), 'it came out').toBe(true);
+    if (TELL) console.log(`=full pavement: waited ${kerb.toFixed(1)} s to get in and ${edge.toFixed(1)} s to get out, ${took.toFixed(1)} s from its place to the road`);
     expect(took).toBeLessThan(45);
     expect(car.active).toBe(true);
     expect(hits).toBe(0);
