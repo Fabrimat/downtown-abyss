@@ -26,8 +26,9 @@ export const FILED = 40;
  * a dam with a gorge between a road and a lake, an amusement park, and a launch site. 22: container
  * terminals and car ferries in the harbours. 23: a large shopping centre. 27: stops beside cycle
  * paths, and boxes for cyclists at lights. 43: goods trains, with a yard of their own at a terminal.
+ * 50: the odd things that a town is proud of.
  */
-export const WORLD = 43;
+export const WORLD = 50;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

@@ -7,7 +7,7 @@ import type { Shelf } from './shelf';
 import { ARCHETYPES, type ArchKey } from './sim/archetypes';
 import { CHRISTMAS_ONLY } from './sim/calendar';
 
-export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'office'] as const;
+export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'odd', 'office'] as const;
 export type Room = (typeof ROOMS)[number];
 
 /** Where to look for something that is still missing. The words are in the museum section of src/lang. */
@@ -18,6 +18,7 @@ export const HINTS = [
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
   'dam', 'breach', 'fair', 'launch', 'flight', 'mall',
+  'odd_wool', 'odd_thread', 'odd_cuckoo', 'odd_domino', 'odd_board',
   'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
@@ -480,6 +481,14 @@ const PLACES = {
   podium: ['shops', 'mall', 'rare'],
   palmpot: ['shops', 'mall', 'rare'],
   clothesrack: ['shops', 'mall', 'rare'],
+  // What a small town is proud of. The bird never leaves its clock.
+  woolball: ['odd', 'odd_wool', 'rare'],
+  woolroof: ['odd', 'odd_wool', 'rare'],
+  yarn: ['odd', 'odd_thread', 'rare'],
+  cuckoohouse: ['odd', 'odd_cuckoo', 'rare'],
+  cuckoobird: null,
+  domino: ['odd', 'odd_domino', 'rare'],
+  prideboard: ['odd', 'odd_board', 'rare'],
 } as const satisfies Record<ArchKey, Place | null>;
 
 /** What is only another state of something else, and counts as that. A tram wire hangs, or lies there, and so may a rocket. */
@@ -490,6 +499,7 @@ export const SAME: Partial<Record<ArchKey, PieceKey>> = {
   wheelwreck: 'ferriswheel',
   fallenrocket: 'rocket',
   stagedrop: 'rocketstage',
+  cuckoobird: 'cuckoohouse',
 };
 
 /** Whatever can still be found somewhere. */

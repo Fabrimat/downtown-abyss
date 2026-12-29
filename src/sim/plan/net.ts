@@ -4,6 +4,7 @@
  * meeting of two lines is a node.
  */
 import type { Dam } from './dam';
+import type { Odd } from './oddities';
 import type { Site } from './site';
 import type { Profile } from './profile';
 import type { Layout } from './yards';
@@ -66,6 +67,8 @@ export interface Block {
   pad?: Site;
   /** The large shopping centre in it, see mall.ts. */
   mall?: Site;
+  /** The odd thing in it that a town is proud of, see oddities.ts. The rest of the block is like any other. */
+  odd?: Odd;
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
   figure?: boolean;
   /** Belongs to a village that keeps Christmas, whatever the date. See villages.ts. */

@@ -448,6 +448,23 @@ def fall():
     return [lib.room(lib.fade(x * 0.2, 0.02, 0.05), 0.4, 0.15)]
 
 
+@cue('cuckoo', 'synthesis')
+def cuckoo():
+    """Two small wooden pipes, one after the other: hollow, so mostly without the even overtones, and with a puff at the start."""
+    def pipe(f, length, seed):
+        t = np.arange(int(length * SR)) / SR
+        hum = np.sin(2 * np.pi * f * t) + 0.05 * np.sin(4 * np.pi * f * t) + 0.16 * np.sin(6 * np.pi * f * t)
+        puff = np.random.default_rng(seed).standard_normal(len(t)) * (0.04 + 0.25 * np.exp(-t / 0.012))
+        return (hum + puff * np.sin(2 * np.pi * f * t)) * np.minimum(1, t / 0.012) * np.minimum(1, (length - t) / 0.05)
+
+    x = np.zeros(int(0.37 * SR))
+    for f, at, length, seed in ((659.3, 0, 0.13, 1), (523.3, 0.155, 0.2, 2)):
+        y = pipe(f, length, seed)
+        k = int(at * SR)
+        x[k: k + len(y)] += y
+    return [x * 0.2]
+
+
 GONG = 'Idiophones/Struck Idiophones/Gong 1/gong_2_f.wav'
 
 

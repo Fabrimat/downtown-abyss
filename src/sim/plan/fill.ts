@@ -13,6 +13,7 @@ import { layDam } from './damyard';
 import { layFair } from './fairground';
 import { layPad } from './launchyard';
 import { layMall } from './mallyard';
+import { layOdd } from './oddyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, figure, food } from './eats';
@@ -735,6 +736,8 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
   const l = new Lot(b, area, seed, obstacles, berths);
   l.heart = heart;
   if (b.area > 500) {
+    // Before anything else: it has the only place that is large enough.
+    if (b.odd) layOdd(l, b.odd);
     // Before anything is sown.
     if (area === 'forest' || area === 'meadow' || area === 'shore' || area === 'fields') camp(l, area === 'fields' ? 0.05 : 0.28);
     // What is laid out as a whole comes before the rows of houses, which then keep off it.

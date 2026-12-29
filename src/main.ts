@@ -616,6 +616,30 @@ async function boot(): Promise<void> {
         ui.shout(title, note);
       } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
     },
+    odd(e, x, z, n) {
+      if (e === 'slam' || e === 'row') {
+        view.shake(0.7);
+        view.crumble(x, z, 12, 0xd8d0c0, 9);
+      }
+      if (mode !== 'play') return;
+      if (e === 'stone') return sound.play('stone-m', from(x, z));
+      if (e === 'call') {
+        sound.play('cuckoo', from(x, z));
+        // It is thirteen o'clock, and later all the time.
+        if (n > 12) ui.shout(String(n));
+        return;
+      }
+      const [title, note] = news(`odd_${e}`);
+      if (n === 0) {
+        sound.play('notice', e === 'rest' || e === 'chime' ? from(x, z) : undefined);
+        ui.notice(title, note, 'yellow', false);
+        return;
+      }
+      sound.play(e === 'roll' ? 'tumble' : e === 'push' ? 'stone-l' : e === 'caught' ? 'soft-s' : e === 'swansong' ? 'wood-l' : e === 'thread' ? 'win' : 'crash', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz(e === 'row' || e === 'slam' ? [60, 30, 120] : [40, 30, 80]);
+    },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);
       const { land } = game.world;

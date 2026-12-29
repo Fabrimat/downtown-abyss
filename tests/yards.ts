@@ -17,7 +17,7 @@ export interface Ground {
   cutter: Cutter;
 }
 
-export const kindOf = (g: Ground): string => (g.block.mall ? 'mall' : g.block.use!);
+export const kindOf = (g: Ground): string => (g.block.mall ? 'mall' : (g.block.odd?.kind ?? g.block.use!));
 /** Metres around the middle of a yard in which everything matters. */
 export const reachOf = (y: Yard): number => Math.max(45, Math.hypot(y.hw, y.hd) + 2);
 export const nameOf = (g: Ground): string => `${kindOf(g)} of city ${g.seed}, block ${g.block.id}`;

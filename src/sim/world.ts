@@ -15,6 +15,7 @@ import type { Area } from './plan/face';
 import type { Site } from './plan/site';
 import { Land } from './plan/land';
 import type { Node } from './plan/net';
+import type { Odd, OddKey } from './plan/oddities';
 import { Plan } from './plan/plan';
 import { along } from './plan/shape';
 import { WALK } from './plan/streets';
@@ -198,6 +199,8 @@ export class World {
   fair: Site | null = null;
   pad: Site | null = null;
   mall: Site | null = null;
+  /** And of the odd things that a town is proud of the closest one of each kind. */
+  readonly odds: Partial<Record<OddKey, Odd>> = {};
   /** 0 by day, 1 in the middle of the night. */
   night = 0;
   /** Time of day, see `dayPhase` of the game. The game keeps it up to date. */
@@ -483,6 +486,7 @@ export class World {
     this.fair = this.land.fairsAt(cx, cz)[0] ?? this.fair;
     this.pad = this.land.padsAt(cx, cz)[0] ?? this.pad;
     this.mall = this.land.mallsAt(cx, cz)[0] ?? this.mall;
+    for (const q of this.land.oddsAt(cx, cz)) this.odds[q.kind] = q;
     const wanted: [number, number, number][] = [];
     const want = radius + CH * 0.8;
     for (let i = cx - n; i <= cx + n; i++) {
@@ -502,6 +506,10 @@ export class World {
     for (const q of this.land.fairsAt(cx, cz)) if (this.fair?.id !== q.id && !(this.fair && this.nearer(this.fair, q))) this.fair = q;
     for (const q of this.land.padsAt(cx, cz)) if (this.pad?.id !== q.id && !(this.pad && this.nearer(this.pad, q))) this.pad = q;
     for (const q of this.land.mallsAt(cx, cz)) if (this.mall?.id !== q.id && !(this.mall && this.nearer(this.mall, q))) this.mall = q;
+    for (const q of this.land.oddsAt(cx, cz)) {
+      const old = this.odds[q.kind];
+      if (old?.id !== q.id && !(old && this.nearer(old, q))) this.odds[q.kind] = q;
+    }
     const key = chunkKey(cx, cz);
     const data = this.kept.get(key) ?? this.cutter.cut(cx, cz);
     this.kept.delete(key);

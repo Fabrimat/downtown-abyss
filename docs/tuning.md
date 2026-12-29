@@ -260,6 +260,21 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/mall.test.ts` looks at the centres of several cities and takes them apart in several orders. `npx playwright test --project=shots mall.spec.ts` takes pictures. In the developer tools there is the place "Large shopping centre" and the event "Shopping centre gives way".
 
+## What a small town is proud of
+
+| What | Where | Now |
+| --- | --- | --- |
+| How many there are | `TILE`, `BEGIN`, `FAR` in `plan/oddities.ts` | one of each kind at most in four by four regions, and the first such tile lies around the beginning. Only there they are the largest in the world |
+| Where | `GROUND`, `DENSE`, `STROLL` in `plan/oddities.ts` | wool up to 260 m from the houses of a village, the clock at a main road, the dominoes in a village or the old town |
+| When the ball rolls, and how fast | `SHY`, `FASTEST`, `LEISURE`, `PUSH`, `DRAG` in `sim/oddities.ts` | 5 m from the edge of the hole, 10 m/s at most, 7.5 in a relaxed run |
+| The thread | `THREAD`, `CORE`, `ENOUGH`, `LONG` in `sim/oddities.ts` | 160 m in pieces of 3.9 m. The ball ends with 0.15 of its size, and nine of ten pieces are all of it |
+| How often the bird calls | `CALLS`, `NERVOUS`, `LATEST` in `sim/oddities.ts` | every 26 s, every 0.42 s with the hole within 7 m, up to 25 o'clock |
+| The row | `STONES`, `LOW`, `HIGH`, `APART` in `plan/oddities.ts` | 22 stones from 0.9 to 8 m |
+| How they fall | `WEIGHT`, `MEET`, `LEAN` in `sim/oddities.ts` | the larger the slower |
+| Points | `marvelled` in `game.ts` | more for each level of the hole, most for the whole thread and the whole row |
+
+`tests/oddities.test.ts` looks at all of them in several cities and lets each have its moment. In the developer tools there are the places "Ball of wool", "Cuckoo clock" and "Row of dominoes", and the events "Ball of wool rolls away" and "Dominoes fall".
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.

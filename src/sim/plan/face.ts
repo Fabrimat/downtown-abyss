@@ -10,6 +10,7 @@ import { LANDING, STRAIGHT, type Jetty } from './ferries';
 import { fairs } from './funfair';
 import { pads } from './launch';
 import { malls } from './mall';
+import { odds } from './oddities';
 import { Net, ROADS, ringLength, type Block, type Line, type LineKind, type Node, type Side } from './net';
 import { assign } from './places';
 import { GOODS, GOODS_HALF } from './goods';
@@ -226,6 +227,7 @@ export class FaceBuilder {
       if (pad) taken.add(pad);
       const mall = yield* malls(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       if (mall) taken.add(mall);
+      for (const b of yield* odds(this.macro, this.i, this.j, this.net.blocks, this.area, taken)) taken.add(b);
       assign(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       yield* found(this.macro, this.i, this.j, this.net.blocks, this.area, taken);
       dressUp(this.macro, this.net.blocks, this.area, taken, this.christmas);

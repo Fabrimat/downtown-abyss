@@ -7,13 +7,14 @@
  */
 import { Vector4 } from 'three';
 import { CABINS, HANG, HUB, RIM } from '../sim/plan/funfair';
+import { ROUND } from '../sim/plan/oddities';
 import { RIDES } from './underside';
 
 /**
  * Which part a vertex belongs to. It shares its byte with the kind of glow, which needs the lower three bits, and
  * with the kits of vehicles: seven of them come first, see `KIT` in geometry.ts. So there is room for 23 parts.
  */
-export const PART = { wheel: 1, cabins: 2, loose: 3, dangling: 4, table: 5, ship: 6, lift: 7 } as const;
+export const PART = { wheel: 1, cabins: 2, loose: 3, dangling: 4, table: 5, ship: 6, lift: 7, ball: 8 } as const;
 
 /** How high the axle of the ship is. */
 export const PIVOT = 7.8;
@@ -23,6 +24,8 @@ export const rideUniforms = {
   uRide: { value: new Vector4() },
   /** Turn of a wheel that has come loose. */
   uRoll: { value: 0 },
+  /** Turn of a ball of wool that rolls away, see `sim/oddities.ts`. */
+  uBall: { value: 0 },
 };
 
 const f = (n: number): string => (Number.isInteger(n) ? `${n}.` : String(n));
@@ -31,13 +34,14 @@ const f = (n: number): string => (Number.isInteger(n) ? `${n}.` : String(n));
 export const RIDE_HEAD = /* glsl */ `
 uniform vec4 uRide;
 uniform float uRoll;
+uniform float uBall;
 int ridePart(){ return int(floor((aFx.y + .5) / 8.)) - ${RIDES}; }
 vec2 rideTurn(vec2 v, float a){ return vec2(cos(a) * v.x - sin(a) * v.y, sin(a) * v.x + cos(a) * v.y); }
 vec3 rideNormal(vec3 n){
   int part = ridePart();
   if (part == 1 || part == 3) n.xy = rideTurn(n.xy, part == 1 ? uRide.x : uRoll);
   if (part == 5) n.xz = rideTurn(n.xz, uRide.y);
-  if (part == 6) n.yz = rideTurn(n.yz, uRide.z);
+  if (part == 6 || part == 8) n.yz = rideTurn(n.yz, part == 6 ? uRide.z : uBall);
   return n;
 }
 vec3 ridePlace(vec3 p){
@@ -57,6 +61,7 @@ vec3 ridePlace(vec3 p){
   if (part == 5) p.xz = rideTurn(p.xz, uRide.y);
   if (part == 6) p.yz = rideTurn(p.yz - vec2(${f(PIVOT)}, 0.), uRide.z) + vec2(${f(PIVOT)}, 0.);
   if (part == 7) p.y += uRide.w;
+  if (part == 8) p.yz = rideTurn(p.yz - vec2(${f(ROUND)}, 0.), uBall) + vec2(${f(ROUND)}, 0.);
   return p;
 }
 `;

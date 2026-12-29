@@ -22,6 +22,7 @@ import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, pa
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
 import { WAY as MALL_WAY } from './mall';
+import { SIZES } from './oddities';
 import type { Land } from './land';
 import { blocksWay } from './site';
 import { forecourt } from './forecourt';
@@ -283,7 +284,7 @@ export class Cutter {
 
   /** Ways into the yards on both sides of a road. */
   drives(l: Line): readonly Drive[] {
-    const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l) || LAID.has(this.plan.areaOf(b))) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
+    const of = (b: Block | null): readonly Drive[] => (b && (b.use || b.odd || paved(l) || LAID.has(this.plan.areaOf(b))) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
     const [p, q] = [of(l.right), of(l.left)];
     // By number: a face that was forgotten and built again has the same lines, but not the same objects.
     return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line.id === l.id).map((d) => (d.line === l ? d : { ...d, line: l })) : NO_DRIVES;
@@ -356,9 +357,9 @@ export class Cutter {
     return this.baysOf.get(l.id, () => [...this.halts(l), ...this.tramStops(l)].flatMap((h) => this.shape(l, h) ?? []));
   }
 
-  /** Is a stop here in the way of the entrance to a dam, a park, a launch site or a large shopping centre? Those have their place before there are stops. */
+  /** Is a stop here in the way of the entrance to a dam, a park, a launch site, a large shopping centre or one of the odd places? Those have their place before there are stops. */
   private fronts(l: Line, { side, s }: { side: number; s: number }, half: number): boolean {
-    return [l.right, l.left].some((b) => blocks(b?.dam, l, side, s, half) || blocksWay(b?.fair, PARK_WAY, l, side, s, half) || blocksWay(b?.pad, PAD_WAY, l, side, s, half) || blocksWay(b?.mall, MALL_WAY, l, side, s, half));
+    return [l.right, l.left].some((b) => blocks(b?.dam, l, side, s, half) || blocksWay(b?.fair, PARK_WAY, l, side, s, half) || blocksWay(b?.pad, PAD_WAY, l, side, s, half) || blocksWay(b?.mall, MALL_WAY, l, side, s, half) || (b?.odd && blocksWay(b.odd, SIZES[b.odd.kind].way, l, side, s, half)));
   }
 
   /** What a stop looks like. An island that would reach into such an entrance is none: the path rises instead, which takes less room. */
@@ -425,7 +426,7 @@ export class Cutter {
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
     for (const { block, area } of blocks) {
-      if (!block.use && !block.festive && !LAID.has(area)) continue;
+      if (!block.use && !block.festive && !block.odd && !LAID.has(area)) continue;
       const { pads, heaps } = this.fill(block, area);
       paintPads(g, pads, heaps);
     }

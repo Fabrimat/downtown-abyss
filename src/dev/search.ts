@@ -3,6 +3,7 @@ import type { ArchKey } from '../sim/archetypes';
 import { ride } from '../sim/plan/streets';
 import type { Area } from '../sim/plan/face';
 import type { Line } from '../sim/plan/net';
+import type { OddKey } from '../sim/plan/oddities';
 import { CH } from '../sim/terrain';
 import type { World } from '../sim/world';
 
@@ -34,6 +35,9 @@ function faces(w: World, x: number, z: number, reach: number) {
   return w.plan.around(x - reach, z - reach, x + reach, z + reach);
 }
 const lines = (w: World, x: number, z: number, reach: number): Line[] => [...new Set(faces(w, x, z, reach).flatMap((f) => f.net.lines))];
+
+/** At the road in front of something that a town is proud of. */
+const odd = (kind: OddKey) => (w: World, x: number, z: number, reach: number): At[] => faces(w, x, z, reach).flatMap((f) => f.net.blocks.flatMap((b): At[] => (b.odd?.kind === kind ? [[b.odd.x, b.odd.z]] : [])));
 
 /** Beside the middle of a line, so that the hole does not begin with it. */
 const beside = (l: Line, s = l.length / 2, off = l.half + 6): At => {
@@ -85,6 +89,9 @@ const LARGE = {
   funfair: ['Amusement park', area('funfair')],
   launch: ['Launch site', area('launch')],
   mall: ['Large shopping centre', area('mall')],
+  wool: ['Ball of wool', odd('wool')],
+  cuckoo: ['Cuckoo clock', odd('cuckoo')],
+  domino: ['Row of dominoes', odd('domino')],
   water: ['Open water', area('water')],
 } satisfies Record<string, [string, Finder]>;
 

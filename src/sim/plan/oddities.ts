@@ -1,0 +1,146 @@
+/**
+ * The odd things that a small town is proud of: the largest ball of wool in the world, a cuckoo clock as large as a
+ * house, the longest row of dominoes. Where the plan puts them. What stands there is in oddyard.ts, what happens in
+ * `sim/oddities.ts`. The frame is that of site.ts.
+ *
+ * Regions are counted in tiles of four by four, and the first tile lies around the place where a run begins. A tile
+ * has each of them once at most, in a region that is known without looking at any other.
+ */
+import { hash01 } from '../../core/rng';
+import type { Area } from './face';
+import type { Macro } from './macro';
+import type { Block } from './net';
+import { centroid } from './shape';
+import { seek, type Site, type Wish } from './site';
+
+export const ODDS = ['wool', 'cuckoo', 'domino'] as const;
+export type OddKey = (typeof ODDS)[number];
+
+export interface Odd extends Site {
+  kind: OddKey;
+  /** The largest in the world. All others are the second largest. */
+  first: boolean;
+}
+
+/** Half of its width, its depth, and the width of the way in. */
+export const SIZES: Readonly<Record<OddKey, { half: number; deep: number; way: number }>> = {
+  wool: { half: 24, deep: 29, way: 6 },
+  cuckoo: { half: 15, deep: 24, way: 6 },
+  domino: { half: 17, deep: 28, way: 3 },
+};
+
+/** Where the ball lies, and half of its width. The second largest is a little smaller. */
+export const BALL = [14, 15.5] as const;
+export const ROUND = 2.6;
+export const SECOND = 0.86;
+
+/** Where the clock stands, and where its bird sits in it, behind the wall: to the side, up, and in front of the middle. */
+export const CLOCK = [6.4, 16.4] as const;
+export const NEST = [0, 9, 1.6] as const;
+
+/** The stones stand on an arc around this place, the smallest first. */
+const ARC = { a: -1.5, b: 14.5, r: 9.6, from: -1.1 } as const;
+export const STONES = 22;
+/** Metres that the first and the last one are high, and how large the model is. */
+const LOW = 0.9;
+const HIGH = 8;
+export const STONE = { h: 4, d: 0.5 } as const;
+/** From one to the next, for each metre of height. */
+const APART = 0.46;
+
+/** A stone: where it stands, which way it falls, and its size. */
+export interface Stone {
+  a: number;
+  b: number;
+  fa: number;
+  fb: number;
+  size: number;
+}
+
+export const STONE_ROW: readonly Stone[] = (() => {
+  const out: Stone[] = [];
+  let at: number = ARC.from;
+  for (let k = 0; k < STONES; k++) {
+    const h = LOW * (HIGH / LOW) ** (k / (STONES - 1));
+    out.push({ a: ARC.a + Math.cos(at) * ARC.r, b: ARC.b + Math.sin(at) * ARC.r, fa: -Math.sin(at), fb: Math.cos(at), size: h / STONE.h });
+    at += (h * APART) / ARC.r;
+  }
+  return out;
+})();
+
+/** So many regions along the side of a tile, and how many of the first tile lie before the beginning. */
+const TILE = 4;
+const BEGIN = 2;
+/** The outer regions of a tile have a harder time: what nobody comes past is of no use. */
+const FAR = 0.4;
+/** Metres from a ball of wool to the middle of the closest block of a village, at most. */
+const STROLL = 260;
+
+const GROUND: Readonly<Record<OddKey, ReadonlySet<Area>>> = {
+  wool: new Set<Area>(['meadow', 'fields']),
+  cuckoo: new Set<Area>(['village', 'suburbs', 'meadow', 'fields']),
+  domino: new Set<Area>(['village', 'oldtown']),
+};
+const DENSE: Readonly<Record<OddKey, readonly [number, number]>> = { wool: [0, 0.6], cuckoo: [0.05, 0.75], domino: [0, 0.9] };
+
+const tileOf = (i: number): number => Math.floor((i + BEGIN) / TILE);
+
+/** The region of a tile that has this one. */
+function region(macro: Macro, ti: number, tj: number, n: number): readonly [number, number] | null {
+  let best: readonly [number, number] | null = null;
+  let least = Infinity;
+  const [lo, hi] = DENSE[ODDS[n]!];
+  for (let u = 0; u < TILE; u++) {
+    for (let v = 0; v < TILE; v++) {
+      const [i, j] = [ti * TILE - BEGIN + u, tj * TILE - BEGIN + v];
+      const d = macro.density(...macro.centre(i, j));
+      // By the sea there is little room, and no village lies in the open country.
+      if (macro.wet(i, j) > 1 || d < lo + 0.04 || d > hi) continue;
+      const inner = u > 0 && u < TILE - 1 && v > 0 && v < TILE - 1;
+      const rank = hash01(macro.seed, i, j, 760 + n) + (inner ? 0 : FAR);
+      if (rank >= least) continue;
+      least = rank;
+      best = [i, j];
+    }
+  }
+  return best;
+}
+
+function wishOf(kind: OddKey, homes: readonly (readonly [number, number])[]): Wish {
+  const near = (x: number, z: number): number => homes.reduce((d, [a, b]) => Math.min(d, Math.hypot(a - x, b - z)), Infinity);
+  return {
+    ...SIZES[kind],
+    ground: GROUND[kind],
+    road: kind === 'domino' ? 2.4 : 3,
+    dense: DENSE[kind],
+    score: (q, b, d, at) => {
+      // Rather so that one looks at it from the road, and in the middle of its side.
+      const seen = -0.3 * Math.max(0, q.dx) - Math.abs(at - 0.5) * 0.4;
+      if (kind === 'wool') {
+        const way = near(q.x, q.z);
+        return way > STROLL ? -Infinity : seen - way / 80 + (q.line.kind === 'lane' ? 0 : 0.6);
+      }
+      if (kind === 'cuckoo') return q.line.kind === 'link' ? seen + d - b.area / 60000 : -Infinity;
+      return seen + 2 * d - b.area / 60000;
+    },
+  };
+}
+
+/** Finds a place for each that this region has, and leaves it at its block. */
+export function* odds(macro: Macro, i: number, j: number, blocks: readonly Block[], area: Map<number, Area>, taken: ReadonlySet<Block>): Generator<undefined, Block[]> {
+  const out: Block[] = [];
+  const [ti, tj] = [tileOf(i), tileOf(j)];
+  for (const [n, kind] of ODDS.entries()) {
+    const at = region(macro, ti, tj, n);
+    if (at?.[0] !== i || at[1] !== j) continue;
+    const homes = blocks.filter((b) => area.get(b.id) === 'village').map((b) => centroid(b.pts));
+    const found = yield* seek(macro, blocks, area, new Set([...taken, ...out]), wishOf(kind, homes));
+    if (!found) continue;
+    const [q, home] = found;
+    home.odd = { ...q, kind, first: ti === 0 && tj === 0 };
+    // Nobody ploughs around it.
+    if ((area.get(home.id) ?? 'fields') === 'fields') area.set(home.id, 'meadow');
+    out.push(home);
+  }
+  return out;
+}
