@@ -3,7 +3,7 @@ import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
 import type { Copy } from '../transfer';
-import type { OfflineState } from '../offline';
+import type { Installer, OfflineState } from '../offline';
 import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
 import { MODES, type ModeId } from '../modes';
@@ -26,7 +26,8 @@ import { CATEGORY_ICON, ICON } from './icons';
 import { Craving } from './craving';
 import { Signs } from './heard';
 import { lettering } from './lettering';
-import { fullDoor, fullLine, homeSlip } from './full';
+import { fullDoor, fullLine, homeSlip, installSlip } from './full';
+import { installLine } from './install';
 import type { Goal } from './map';
 import { museumPage, type Curator } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
@@ -79,8 +80,8 @@ export interface Actions extends Curator {
   offline(): OfflineInfo;
   /** The whole screen, where the browser can do that. */
   readonly full: Fullscreen;
-  /** Asks the browser to install the game. */
-  install(): void;
+  /** The way to install the game, where there is one. */
+  readonly installer: Installer;
   /** How far out the camera may stand on this device, see ZOOM. */
   farthest(): number;
   /** How the new graphics are doing. */
@@ -108,7 +109,6 @@ export interface OfflineInfo {
   retry: boolean;
   /** Sounds that could not be loaded. */
   silent: Sounds;
-  install: 'ask' | 'apple' | 'none';
 }
 
 export interface OverInfo {
@@ -1001,6 +1001,7 @@ export class Ui {
         else this.records();
       },
       title: back,
+      installHow: () => this.howToInstall(back),
       progress: () => this.progress(back),
       spoilt: () => (this.untold.spoilt ??= this.actions.spoilt()),
       backlog: () => (this.untold.backlog += this.actions.backlog().reduce((n, g) => n + g.stamps, 0)),
@@ -1292,7 +1293,7 @@ export class Ui {
       });
       form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
     }
-    form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
+    form.append(...this.offlineLines(() => this.settings(back)), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
@@ -1404,21 +1405,23 @@ export class Ui {
   /** Brings the lines about playing offline up to date while the settings are open. */
   offlineChanged: () => void = () => undefined;
 
-  private offlineLines(): HTMLElement[] {
+  private offlineLines(again: () => void): HTMLElement[] {
     const state = el('small');
     state.setAttribute('role', 'status');
     const retry = this.button(t('offline.retry'), 'link', () => {
       void this.actions.check().then(() => this.offlineChanged());
     });
     const note = el('small');
-    const install = this.button(t('offline.install_do'), 'link', () => this.actions.install());
+    const { installer } = this.actions;
+    const install = this.button(t('offline.install_do'), 'link', () => (installer.way === 'ask' ? void installer.ask() : this.howToInstall(again)));
     const lines = [el('div', 'line', el('div', '', el('b', '', t('offline.label')), state), retry), el('div', 'line', el('div', '', el('b', '', t('offline.install')), note), install)];
     this.offlineChanged = () => {
-      const { now, retry: again, silent, install: way } = this.actions.offline();
+      const { now, retry: again, silent } = this.actions.offline();
+      const { way } = installer;
       state.textContent = offlineText(now, silent);
       retry.hidden = !again;
-      note.textContent = t(way === 'apple' ? 'offline.install_apple' : 'offline.install_note');
-      install.hidden = way !== 'ask';
+      note.textContent = t(way === 'apple' ? 'offline.install_apple' : way === 'inside' ? 'offline.install_inside' : 'offline.install_note');
+      install.hidden = way !== 'ask' && way !== 'steps';
       lines[1]!.hidden = way === 'none';
     };
     this.offlineChanged();
@@ -1452,6 +1455,12 @@ export class Ui {
   private howToHome(back: () => void): void {
     this.page = () => this.howToHome(back);
     this.open('dialog', back, homeSlip(this.tap(back)));
+  }
+
+  /** The same for a browser on Android that has no window for it. */
+  private howToInstall(back: () => void): void {
+    this.page = () => this.howToInstall(back);
+    this.open('dialog', back, installSlip(this.tap(back)));
   }
 
   /** The case file: how far the Department is, and what helps against it. */
@@ -1495,7 +1504,7 @@ export class Ui {
   over(i: OverInfo): void {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
-    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit)));
+    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit), installLine(this.actions.installer, () => this.actions.click(), () => this.howToInstall(() => this.over(i)))));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {

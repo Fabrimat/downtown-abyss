@@ -769,6 +769,13 @@ export const it: Words = {
     install_do: 'Installa',
     install_note: "Avrà un'icona e una finestra tutte sue",
     install_apple: 'Tocca Condividi, poi Aggiungi alla schermata Home. Nel browser, dopo una settimana senza visite i tuoi record possono sparire',
+    install_card: 'Schermo intero, e si gioca offline',
+    install_inside: 'Questa app non può farlo. Apri la pagina nel browser',
+    install_menu: 'Apri il menu del browser.',
+    install_menu_samsung: 'Apri il menu in basso.',
+    install_chrome: 'Tocca Installa app o Aggiungi a schermata Home.',
+    install_firefox: 'Tocca Installa o Aggiungi app alla schermata iniziale.',
+    install_samsung: 'Tocca Aggiungi pagina a, poi Schermata Home.',
   },
 
   progress: {

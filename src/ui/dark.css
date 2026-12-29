@@ -37,6 +37,7 @@
     .others .btn.quiet,
     /* On the papers */
     .news,
+    .get,
     .modes .mode:has(:checked),
     .options .set small,
     .tile[aria-checked='true'] small,
@@ -77,6 +78,7 @@
     .today,
     .watch.open,
     .news,
+    .get,
     .modes .mode:has(:checked),
     .options .set small,
     .tile[aria-checked='true'] small,
