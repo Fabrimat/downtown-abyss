@@ -41,6 +41,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     fairgate ticketbooth fairstall balloonstand carousel droptower coaster coasterpost ferriswheel wheelframe fusebox
     rocket rocketstage launcharm launchtower fueltank launchbutton launchboard bunker assemblyhall rocketcarrier radardish spyglass
     lid stake parksign
+    stand stadiummast matchboard stadiumgate matchball
     fashionshop toyshop soundshop gardenshop stockroom mallgate mallend glassroof glasspost mallfountain saleboard podium palmpot clothesrack`),
   side: words(`
     gazer farmer
@@ -55,7 +56,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     church onionchurch sleigh tent
     towercrane coastercar swingship fuelhose
     mixer chopper carrier crawler tender`),
-  back: words('phone'),
+  back: words('phone stadiumwall'),
   other: words('foodtruck silo stairs linkspan'),
 };
 
