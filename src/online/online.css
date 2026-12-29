@@ -1,0 +1,49 @@
+/*
+  The online part: the entry on the title and the page of the account. Everything else about them
+  comes from title.css and pages.css. See index.ts.
+*/
+
+/* A phone on its side: the column has no room for a sixth line, so the last two files share one. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .title .files:has(.account) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .title .files:has(.account) .dossier:nth-child(-n + 4) {
+    grid-column: 1 / -1;
+  }
+
+  .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: var(--gap-2);
+  }
+
+  .title .files:has(.account) .dossier:nth-child(n + 5):not(.settings) .icon {
+    display: none;
+  }
+
+  /* Whether somebody is signed in is on the page itself. Screen readers still hear it here. */
+  .title .account small {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+}
+
+/* Marked by words and a frame, not by the colour alone. */
+.test-mark {
+  padding: var(--gap-3);
+  border: var(--line) dashed currentcolor;
+  border-radius: var(--corner);
+  background: var(--sheet);
+}
+
+.account-page .form:focus {
+  outline: none;
+}
+
+.account-page .form > .btn {
+  margin-top: var(--gap-3);
+}

@@ -1471,6 +1471,12 @@ async function boot(): Promise<void> {
 
   view.setLook(lookById(save.look));
   attract();
+  if (__ONLINE__)
+    void import('./online').then(({ connect }) => {
+      ui.online = connect(__ONLINE__, shelf);
+      // Not over a slip in which somebody may be writing. The way back from there draws the title again.
+      if (mode === 'title' && app.querySelector('.screen.title')) ui.words();
+    }, () => undefined);
   applySettings();
   if (autoplay) start();
   requestAnimationFrame(frame);
