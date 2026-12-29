@@ -42,8 +42,8 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   sign: [over(1.65)],
   stopsign: [over(2.1), over(1, CUT)],
   busstop: [over(2.35), { x: [-1.84, 1.84], y: [0.25, 2.2], z: [-MAX, -0.45] }, { x: [-1.4, 1.4], y: [0.3, 0.6] }, { x: [1.6, 1.8] }, right(0)],
-  // The wire of lights tears in the middle.
-  garland: [{ x: [-0.2, 3.8] }, { x: [-3.8, 3.8] }, right(0)],
+  // Both posts, and the wire of lights between them tears in the middle.
+  garland: [right(3.8), { x: [-MAX, -3.8] }, right(0)],
   // Along the rails. The tram mast loses its arms one by one.
   trammast: [{ x: [0, MAX], y: [4.8, 6] }, { x: [-MAX, 0], y: [4.8, 6] }, over(3.2, CUT)],
   tramsign: [over(2.25), over(1.1, CUT)],
@@ -71,10 +71,11 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   // Fences, roofs on posts and other frames
   fence: [right(0, CUT)],
   railing: [right(0, CUT)],
-  scaffold: wide(3.77, right(0, CUT)),
+  // One field after the other
+  scaffold: [right(1.7, CUT), { x: [-MAX, -1.7], cut: true }, over(3.77, CUT)],
   fuelroof: wide(4.29, right(0)),
-  // Both halves of the beam, and a tower on each side
-  fairgate: [over(3.95, { x: [0, 3.9], cut: true }), over(3.95, { x: [-3.9, 0], cut: true }), right(0)],
+  // The beam, and a tower on each side
+  fairgate: [over(3.95, { x: [-3.9, 3.9], cut: true }), right(0)],
   // Trees that are tall and thin
   poplar: [over(1.35, CUT)],
   pine: [over(4.65, FLOOR), over(3.2, FLOOR)],
