@@ -448,15 +448,15 @@ describe('in the hole', () => {
             // The whole one may have stood beside the opening when it cracked, and its parts need a moment to get away from there.
             if (age < 0.2) return;
             const now = outside(breaking, game.hole);
-            // Four metres of thin wire swing round between two posts. In few parts one end of it shows for a single picture, and only that is let pass.
-            const out = key === 'garland' ? Math.min(now, before) : now;
+            // In few parts all of the garland's wire is one of them, almost eight metres long, and shows for a single picture. Only that is let pass.
+            const out = key === 'garland' && level === 0 ? Math.min(now, before) : now;
             before = now;
             if (out > worst) [worst, when] = [out, age];
             expect(age, `${key}: seconds until all parts are gone`).toBeLessThan(3);
           });
+          expect(table.most, `${key} at level ${level}, turned by ${turn}`).toBeGreaterThan(1);
           most = Math.max(most, table.most);
         }
-        expect(most, `${key} at level ${level}`).toBeGreaterThan(1);
         // Two parts are not enough for everything, but still better than one.
         if (worst > 0.1) (calm ? calmly : wrong).push(`${key} in ${most} parts at ${size}: ${worst.toFixed(2)} m after ${when.toFixed(1)} s`);
       }
