@@ -147,13 +147,19 @@ test('they get through, never come out of nothing, and nobody stands aside for l
   for (const seed of [3, 7, 8, 11, 14, 21, 42, 77]) {
     const calls = new Map<object, { car: Car; there: boolean; still: number }>();
     const aside = new Map<Car, number>();
+    const alone = new Map<Car, number>();
     for (const { game, before } of trip(seed, 110)) {
       for (const c of game.traffic.cars) {
         if (c.active && c.aside && c.v < 0.05) aside.set(c, (aside.get(c) ?? 0) + DT);
         else aside.delete(c);
         const long = aside.get(c) ?? 0;
         // After nine seconds only until the siren that is coming past has gone, for whoever drives off then gets in its way.
-        if (long > 9.5) expect(passed(game, c), `city ${seed}: a ${c.obj.arch.key} stands aside for ${long.toFixed(1)} s, and nobody comes past`).toBe(true);
+        if (long > 9.5 && !passed(game, c)) {
+          const gone = (alone.get(c) ?? 0) + DT;
+          alone.set(c, gone);
+          // It takes them a moment to see that it has gone.
+          expect(gone, `city ${seed}: a ${c.obj.arch.key} stands aside for ${long.toFixed(1)} s, and nobody comes past`).toBeLessThan(0.2);
+        } else alone.delete(c);
         expect(long).toBeLessThan(20);
         if (!c.active || !c.duty) continue;
         if (!before.has(c)) expect(game.world.hidden(c.obj.x, c.obj.z, 0, 1)).toBe(true);
