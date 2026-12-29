@@ -9,6 +9,7 @@ import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
 import { ISLE, SHELTER, SIGN, SWING, edge, type Bay } from './bays';
 import { civic, isCivic } from './civic';
+import type { Crowd } from './crowds';
 import { layDam } from './damyard';
 import { layFair } from './fairground';
 import { layPad } from './launchyard';
@@ -60,6 +61,8 @@ export interface Item {
   riders?: number;
   /** People who do something particular. `day`: at night hardly any of them are there. */
   folk?: { act?: Act; role?: Role; held?: Held; day?: boolean };
+  /** A parked car that is there only when its rank is below the share of its kind of place, see crowds.ts. */
+  busy?: readonly [when: Crowd, rank: number];
   /** Businesses on the ground floor. */
   fronts?: readonly Front[];
   /** A wire: the places at both ends where a mast holds it, as x and z in turn. */

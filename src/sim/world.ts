@@ -10,6 +10,7 @@ import { MEMORY, type Taken } from './frozen';
 import { Halt } from './halts';
 import { Lens } from './lens';
 import { Cutter, type Item, type Tile } from './plan/chunk';
+import { crowdAt } from './plan/crowds';
 import { DRY, partsOf, poolOf, spotOf, type Dam } from './plan/dam';
 import type { Area } from './plan/face';
 import type { Site } from './plan/site';
@@ -588,6 +589,7 @@ export class World {
     // From the place alone, so that the same person stands there next time.
     const look = folk ? hash(this.seed, Math.round(it.x * 8), Math.round(it.z * 8), 41) : 0;
     if (it.folk?.day && this.night > 0.5 && look % 8 !== 0) return null;
+    if (it.busy && it.busy[1] >= crowdAt(it.busy[0], this.hour)) return null;
     const base = it.on ? (chunk.objs[i - 1] ?? null) : null;
     // The house is gone, and its sign fell with it.
     if (it.on && !base) return null;

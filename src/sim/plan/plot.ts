@@ -1,5 +1,6 @@
 /** A rectangle beside a road with a frame of its own, for places that are laid out as a whole. */
 import type { ArchKey } from '../archetypes';
+import { crowdMost, type Crowd } from './crowds';
 import { always, room, type Berth, type Drive } from './drives';
 import type { Item, Lot } from './fill';
 import type { Surface } from './ground';
@@ -65,6 +66,13 @@ export class Plot {
     const [x, z] = this.at(a, b);
     if (!this.lot.place(key, x, z, this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb, tint, scale, scale, scale, gap)) return null;
     return this.lot.out[this.lot.out.length - 1]!;
+  }
+
+  /** A car in a space, if anybody ever parks there: `rank` comes from `ranks()`. */
+  car(when: Crowd, rank: number, key: ArchKey, a: number, b: number, look: number, tint: number): boolean {
+    const it = rank < crowdMost(when) ? this.put(key, a, b, 0, look, tint, 1, 0.02) : null;
+    if (it) it.busy = [when, rank];
+    return it !== null;
   }
 
   /** The same without asking for room: under a roof, or somebody who needs hardly any. */
