@@ -223,6 +223,7 @@ export function museumPage(h: Curator): { count: HTMLElement; body: HTMLElement[
       return {
         id: room,
         name: t(`museum.room_${room}`),
+        word: t(`museum.tab_${room}`),
         sign: ROOM_SIGN[room],
         sum: [found(museum, counted), counted.length],
         cards: shown.map(card),

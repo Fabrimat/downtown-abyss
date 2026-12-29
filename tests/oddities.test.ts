@@ -104,7 +104,8 @@ describe('the plan', () => {
       const { way } = SIZES[q.kind];
       expect(ROADS[q.line.kind], name(f)).toBe(true);
       expect(room(q.line, q.side, q.s, way), name(f)).toBe(true);
-      expect(cutter.drives(q.line).filter((d) => d.block === q.id).length, name(f)).toBe(q.kind === 'domino' ? 0 : 1);
+      // A farm on the rest of the block has a track of its own.
+      expect(cutter.drives(q.line).filter((d) => d.block === q.id && Math.abs(d.s - q.s) < SIZES[q.kind].half).length, name(f)).toBe(q.kind === 'domino' ? 0 : 1);
       for (const h of cutter.halts(q.line)) if (h.side === q.side) expect(Math.abs(h.s - q.s), name(f)).toBeGreaterThan(6);
       if (q.kind === 'domino') continue;
       for (const it of things(f)) {
