@@ -2426,7 +2426,9 @@ export class Traffic {
         if (s.ahead === node) c.blind = false;
         if (s.ahead !== node || s.turn >= 0 || c.waited > POLITE || (s.line === c.line && s.dir === c.dir)) continue;
         // One that cannot get in waits for the road behind the junction to clear. Nobody else fills it up meanwhile.
-        if (baulked(s) ? s.next === c.next && s.nextDir === c.nextDir : s.line.length - s.s < NEARBY) return false;
+        // But when there is room, only those keep it waiting who come across, one after the other. Whoever stands in its way there drives on.
+        const full = baulked(s) && (c.waited > CARE || !s.next || this.full(s, s.next, this.clear(s.next, s.nextDir, false)));
+        if (full ? s.next === c.next && s.nextDir === c.nextDir : s.line.length - s.s < NEARBY) return false;
       }
     }
     let group = 0;
