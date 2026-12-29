@@ -33,7 +33,8 @@ export function yardsOf(seed: number, reach = 1000): Ground[] {
         seen.add(block);
         const items: Item[] = [];
         for (let i = Math.floor((yard.x - 45) / CH); i <= (yard.x + 45) / CH; i++) for (let j = Math.floor((yard.z - 45) / CH); j <= (yard.z + 45) / CH; j++) items.push(...cutter.cut(i, j).items);
-        const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id);
+        // A farm on the rest of the block has a track of its own, which leads nowhere near this yard.
+        const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id && yard.drives.some((o) => o.s === q.s && o.line.id === q.line.id));
         out.push({ seed, block, yard, drives, items, cutter });
       }
     }
