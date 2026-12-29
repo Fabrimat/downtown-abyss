@@ -116,7 +116,7 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
   game.mass = massFor(0.3);
   game.range = 90;
   // Nobody else drives here: a bus must not begin on top of a car.
-  game.traffic.target = 0;
+  Object.defineProperty(game.traffic, 'target', { get: () => 0, set: () => undefined });
   for (let t = 0; t < seconds; t += DT) {
     if (t > nextBike) {
       nextBike = t + 4;
