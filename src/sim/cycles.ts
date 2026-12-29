@@ -18,7 +18,7 @@ import { locate } from './plan/shape';
 import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
 import { BOX, boxAt, boxFrom } from './plan/waiting';
 import { signalPhase } from './signals';
-import { ELBOWS, NEARBY, sunken, type Car, type Guest, type Traffic, type TrafficEnv } from './traffic';
+import { ELBOWS, NEARBY, SOFT as LATEST, sunken, type Car, type Guest, type Traffic, type TrafficEnv } from './traffic';
 import { State, type Obj, type World } from './world';
 
 /** Points on the way through a junction. Cars have as many. */
@@ -67,11 +67,13 @@ const ROW = 2.1;
 const BACK = 0.5;
 /**
  * Where a way for cycles crosses a road: seconds that have to be left in front of a car that need not wait, metres
- * that cars keep from the way, how hard they brake for it, and how far from it a cyclist is seen.
+ * that cars like to keep from the way and that they have to keep, how hard they can and how hard they like to brake for it, and how far from it a cyclist is seen.
  */
 const SPARE = 1.5;
 const OFF = 1.9;
+const NEAR = 0.4;
 const FIRM = 5;
+const EASY = 4;
 const SEEN = 14;
 /** In which order the places are taken. */
 const ORDER: readonly number[] = [1, 0, 3, 2];
@@ -254,7 +256,7 @@ export class Cycles {
       }
       if (on <= 0) return false;
       if (o.v < 0.3) continue;
-      if (lead && !o.rushing ? on - OFF < (o.v * o.v) / (2 * FIRM) + 0.5 : on / o.v < need) return false;
+      if (lead && !o.rushing ? on - NEAR < (o.v * o.v) / (2 * FIRM) + 0.2 : on / o.v < need) return false;
     }
     return true;
   }
@@ -285,8 +287,9 @@ export class Cycles {
       const on = this.meets(o, c);
       if (on === null || on < 0) continue;
       // Too late for somebody who only comes closer: they see that it does not stop, and wait.
-      if (!inside && on - OFF < (o.v * o.v) / (2 * FIRM)) continue;
-      gap = Math.min(gap, Math.max(0, on - OFF));
+      if (!inside && on - NEAR < (o.v * o.v) / (2 * FIRM)) continue;
+      // Drivers brake as late as they can. Here they begin early, else it is always too late when they would.
+      gap = Math.min(gap, (Math.max(0, on - OFF) * EASY) / LATEST);
     }
     return gap;
   }

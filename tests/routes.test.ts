@@ -73,6 +73,7 @@ describe('those who ride there', () => {
     const hits: string[] = [];
     const strays: string[] = [];
     let longest = 0;
+    let who = '';
     for (const at of places) {
       // The hole waits beside the road, out of everybody's way.
       const way = at.lines.find((l) => l.kind === 'route')!;
@@ -92,7 +93,12 @@ describe('those who ride there', () => {
         for (const c of game.cycles.list) {
           const s = c.active && c.v < 0.1 ? (still.get(c) ?? 0) + 1 / 30 : 0;
           still.set(c, s);
-          longest = Math.max(longest, s);
+          if (s > longest) {
+            longest = s;
+            const end = c.dir > 0 ? c.line.b : c.line.a;
+            const j = game.world.cutter.junction(end);
+            who = `${c.line.kind} to ${c.next?.kind ?? '-'}, ${(c.line.length - c.s).toFixed(1)} m before the end, turn ${c.turn.toFixed(1)}, rails ${j.rail}, light ${j.signal}, trams ${game.trams.ways(end).length}, stuck ${c.stuck.toFixed(0)}`;
+          }
           if (!c.active || c.turn < 0 || (c.line.kind !== 'route' && c.next?.kind !== 'route')) continue;
           over.add(`${at.id} ${c.born} ${game.cycles.list.indexOf(c)}`);
           for (const k of game.traffic.cars) {
@@ -103,7 +109,7 @@ describe('those who ride there', () => {
         }
       }
     }
-    if (process.env['TELL']) console.log(`${places.length} places, ${over.size} rode over, longest wait ${longest.toFixed(0)} s, ${hits.length} touches`, hits.slice(0, 5));
+    if (process.env['TELL']) console.log(`${places.length} places, ${over.size} rode over, longest wait ${longest.toFixed(0)} s (${who}), ${hits.length} touches`, hits.slice(0, 5));
     expect(strays).toEqual([]);
     expect(hits).toEqual([]);
     expect(over.size).toBeGreaterThan(3);

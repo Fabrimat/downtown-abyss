@@ -58,7 +58,7 @@ const APART = 0.35;
 /** The same for past somebody who stands. */
 const NARROW = 0.1;
 /** How fast everybody brakes who sees it coming, in metres per second squared. */
-const SOFT = 7;
+export const SOFT = 7;
 /** Metres between two looks along the way ahead, and metres that stay free in front of the bumper. */
 const LOOK = 1;
 /** The same for somebody who turns round, whose corners swing out. */
@@ -1389,7 +1389,7 @@ export class Traffic {
     // It turns round: all of the above was about the other direction.
     if (!c.next) return;
     if (c.blind && c.turn >= 0) gap = Math.min(gap, this.startled(c, fx, fz));
-    const want = gap <= 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * 7 * gap));
+    const want = gap <= 0.05 ? 0 : Math.min(cap, Math.sqrt(2 * SOFT * gap));
     // People step out without warning. Real brakes are not always good enough.
     const clear = this.yieldTo(c, dt, fx, fz);
     c.shock = Math.max(0, c.shock - dt);
