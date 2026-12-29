@@ -1,6 +1,6 @@
 /** A rectangle beside a road with a frame of its own, for places that are laid out as a whole. */
 import type { ArchKey } from '../archetypes';
-import { room, type Berth, type Drive } from './drives';
+import { always, room, type Berth, type Drive } from './drives';
 import type { Item, Lot } from './fill';
 import type { Surface } from './ground';
 import { ROADS, type Block, type Line, type LineKind } from './net';
@@ -114,9 +114,10 @@ export class Plot {
     }
   }
 
-  /** A round piece of ground. */
-  disc(a: number, b: number, r: number, surface: Surface, colour: number, layer: Pad['layer'] = 1): void {
-    this.lot.pads.push({ layer, pts: RING.flatMap(([u, v]) => this.at(a + u * r, b + v * r)), surface, colour });
+  /** One of a crowd, whose place came by chance. Nobody stands there if something or somebody already does. */
+  linger(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
+    const [x, z] = this.at(a, b);
+    if (this.lot.free(x, z, 0.45) && !this.lot.out.some((it) => it.arch.key === 'person' && Math.hypot(it.x - x, it.z - z) < 0.9)) this.someone(a, b, fa, fb, tint, folk);
   }
 
   /** Lets vehicles in from the road, `a` metres from the middle. The aisle inside is given in pairs of (a, b). */
@@ -253,7 +254,8 @@ export function seat(b: Block, limits: Limits, inset: (l: Line) => number, wide:
     const pts = ahead ? line.pts : reversed(line.pts);
     return (ways === ON_FOOT ? FOOT : WHEELS).some((t) => {
       const from = line.length * t;
-      if (!opens(line, ahead, from, ways(wide * least), [], [])) return false;
+      // The regions around this one may not be there yet, and must not make a difference.
+      if (!ways(wide * least).every(([a, w]) => always(line, ahead ? from + a : line.length - from - a, w))) return false;
       const [x, z, dx, dz] = along(pts, from);
       const by = inset(line);
       return open({ block: b, limits }, x - dz * by, z + dx * by, dx, dz, wide * least, deep * least);

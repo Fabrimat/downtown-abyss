@@ -7,7 +7,11 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
+import { ISLE, SHELTER, SIGN, SWING, edge, type Bay } from './bays';
 import { civic, isCivic, isStation } from './civic';
+import { layDam } from './damyard';
+import { layFair } from './fairground';
+import { layPad } from './launchyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, figure, food } from './eats';
@@ -20,7 +24,7 @@ import type { Climb } from './macro';
 import { LANDING } from './ferries';
 import { pitches } from './pitches';
 import type { Heap, Pad } from './plot';
-import { REACH_OUT, STRIP, wharf, type Port } from './port';
+import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
@@ -506,7 +510,7 @@ function pier(l: Lot, port: Port): void {
     const arch = ARCH[s.key];
     const yaw = Math.atan2(s.fx, s.fz);
     // Its arm hangs over the water, the legs have to stand on the pier.
-    const over = s.key === 'gantry' ? REACH_OUT + 0.6 : 0;
+    const over = s.key === 'gantry' ? REACH_OUT + 0.6 : s.key === 'quaycrane' ? OVER_SHIPS + 0.6 : 0;
     const x = s.x - (s.fx * over) / 2;
     const z = s.z - (s.fz * over) / 2;
     const small = arch.w * arch.d < 2;
@@ -514,6 +518,7 @@ function pier(l: Lot, port: Port): void {
     l.put(s.key, s.x, s.z, yaw, s.tint, s.scale);
     if (s.folk) l.out[l.out.length - 1]!.folk = s.folk;
     if (s.high) l.out[l.out.length - 1]!.sy = s.high;
+    if (s.roam !== undefined) l.out[l.out.length - 1]!.roam = s.roam;
   }
   l.hem(14);
 }
@@ -760,6 +765,15 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
       else if (area === 'landfill' || (area === 'site' && grand < 0.6)) yards(l, null);
       else if (area === 'site') downtown(l, grand);
       else suburbs(l);
+    } else if (area === 'dam') {
+      if (b.dam) layDam(l, b.dam);
+      meadow(l);
+    } else if (area === 'funfair') {
+      if (b.fair) layFair(l, b.fair);
+      meadow(l);
+    } else if (area === 'launch') {
+      if (b.pad) layPad(l, b.pad);
+      meadow(l);
     } else if (area === 'walled' || area === 'alpine' || area === 'yule') {
       square(l);
       row(l, () => home(l), () => l.rng.range(0.5, 2.4), () => l.rng.range(1.4, 5.5));
@@ -799,6 +813,9 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'wind':
     case 'solar':
     case 'landfill':
+    case 'dam':
+    case 'funfair':
+    case 'launch':
     case 'meadow':
       if (r < 0.03) return ['bigtree', 0.9 + 0.3 * s, tint(LEAVES)];
       if (r < 0.06) return ['rock', 0.6 + 0.8 * s, 0xb9b4aa];
@@ -895,9 +912,11 @@ export interface Shelter {
 
 /** Metres from the kerb to the middle of a row of cones, on the pavement: cars pull over to the kerb. */
 const CONES = 0.3;
+/** The shelter of an island is not as deep as others. */
+const SLAB = 0.65;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = []): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = []): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -994,6 +1013,23 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     // The stop comes first, everything else finds a place around it.
     for (const h of halts) {
       if (h.side !== side) continue;
+      const b = bays.find((q) => q.side === side && q.island);
+      if (b) {
+        // On the island, with its back to the cycle path. The path and the way around it stay free.
+        const at = (o: number): number => side * (edge(l) + o);
+        const item = drop('busstop', h.s, at(SHELTER), ...face(h.s, true), h.tint);
+        const it = items[item];
+        if (it) it.sz = SLAB;
+        out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
+        drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, at(SIGN), ...face(h.s, true), h.tint);
+        drop('bin', h.s + side * 3.3, at(1.6), 0, 1, 0x46597a);
+        drop('lamp', h.s - side * (ISLE + 0.6), at(0.7), ...face(h.s, true));
+        for (let s = h.s - ISLE - SWING; s <= h.s + ISLE + SWING; s += 2) {
+          const [x, z, ux, uz] = spot(s, side * (l.half + WALK / 2));
+          taken.push({ x, z, ux, uz, hw: 1.1, hd: WALK / 2 });
+        }
+        continue;
+      }
       const item = drop('busstop', h.s, wall, ...face(h.s, true), h.tint);
       out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
       // Hands off the pavement in front of it, where people queue and get off.

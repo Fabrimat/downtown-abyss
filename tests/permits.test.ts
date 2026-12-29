@@ -98,6 +98,12 @@ const EARN: Record<string, (d: Desk) => void> = {
     const [x, z] = waters(7).offing!;
     Object.assign(d.game.hole, { x, z });
   },
+  dam: (d) => times(5, () => d.ledger.dam('break')),
+  wheels: (d) => times(5, () => d.ledger.fair('loose')),
+  caught: (d) => d.ledger.fair('caught'),
+  launches: (d) => times(5, () => d.ledger.launch('up')),
+  toppled: (d) => d.ledger.launch('topple'),
+  thrust: (d) => d.ledger.launch('thrust'),
   farm: (d) => d.eat('wheat', 100),
   camp: (d) => {
     d.game.time = NIGHT;
@@ -176,7 +182,7 @@ const EARN: Record<string, (d: Desk) => void> = {
   skate: (d) => {
     d.game.world.frozen = () => true;
     d.look();
-    d.game.hole.x += 500;
+    d.game.hole.x += 501;
   },
   snowmen: (d) => d.eat('snowman', 50),
   cranes: (d) => d.eat('gantry', 50),

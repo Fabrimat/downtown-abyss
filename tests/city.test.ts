@@ -1,6 +1,7 @@
 /** What the chunks of the city hold, near the start and far away: sound, edible and out of the way. */
 import { describe, expect, test } from 'vitest';
 import { hash, hash01, Rng, seedFromText } from '../src/core/rng';
+import { edge } from '../src/sim/plan/bays';
 import { Cutter, type Tile } from '../src/sim/plan/chunk';
 import type { Area } from '../src/sim/plan/face';
 import { SURFACE } from '../src/sim/plan/ground';
@@ -105,9 +106,10 @@ describe('chunks', () => {
           expect(Math.abs(s.side)).toBe(1);
           expect(s.s).toBeGreaterThan(0);
           expect(s.s).toBeLessThan(s.line.length);
-          // On the pavement beside its road.
+          // On the pavement beside its road, or on an island between the road and the cycle path.
           const d = away(s.line.pts, it.x, it.z);
-          expect(d, at).toBeGreaterThan(s.line.half);
+          const island = w.cutter.bays(s.line).some((b) => b.side === s.side && b.island);
+          expect(d, at).toBeGreaterThan(island ? edge(s.line) : s.line.half);
           expect(d, at).toBeLessThan(s.line.half + WALK + 0.5);
         }
         for (const s of t.platforms) {

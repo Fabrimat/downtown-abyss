@@ -117,6 +117,9 @@ export const MIXES: Readonly<Record<Area, Mix>> = {
   walled: { scooter: 1.8, mini: 2.6, car: 3, classic: 1.6, coach: 1.4, estate: 1.4, van: 1.4, taxi: 0.8, cabrio: 0.7, postvan: 0.6, minibus: 0.6, bus: 2 },
   alpine: { motorbike: 1.1, cruiser: 0.7, suv: 2.8, estate: 2.4, car: 2.4, coach: 1, pickup: 1, tractor: 0.8, tourer: 0.5, classic: 0.5, minibus: 0.6, van: 0.9, bus: 1 },
   yule: { suv: 2.2, estate: 2.4, car: 2.8, coach: 1.6, minibus: 1, postvan: 1.6, classic: 0.7, van: 1.4, mini: 1, bus: 2 },
+  dam: { motorbike: 1.4, cruiser: 1, suv: 2.4, estate: 2.4, car: 2.6, coach: 1.2, tourer: 0.8, cabrio: 0.7, minibus: 0.7, van: 0.8, pickup: 0.8, bus: 1 },
+  funfair: { scooter: 1.6, motorbike: 0.8, estate: 3, car: 3.2, suv: 2, minibus: 1.4, coach: 1.6, mini: 1.4, taxi: 1.2, van: 1, truck: 0.6, bus: 3 },
+  launch: { motorbike: 0.6, car: 3, sedan: 2, estate: 2, suv: 1.4, coach: 1, minibus: 0.8, van: 1.8, truck: 1.4, tanker: 1.4, electric: 0.8, bus: 1 },
 };
 
 /** What the time of the year does to them. `snow` is how much of it lies on this road, 0 to 1. */
@@ -129,7 +132,7 @@ export interface Climate {
 }
 
 /** Where people stop for an ice cream. */
-const SWEET: Readonly<Partial<Record<Area, number>>> = { park: 2.4, beach: 2.6, shore: 1.6, suburbs: 0.6, village: 0.5, oldtown: 0.4 };
+const SWEET: Readonly<Partial<Record<Area, number>>> = { park: 2.4, funfair: 2.6, dam: 1.2, beach: 2.6, shore: 1.6, suburbs: 0.6, village: 0.5, oldtown: 0.4 };
 
 export function weight(key: Kind, area: Area, c: Climate): number {
   if (key === 'plough') return c.snow > 0.5 ? 1.6 * c.snow : 0;
@@ -229,11 +232,13 @@ export const PARKED = {
   drive: { car: 3, estate: 3, suv: 2.8, sedan: 2, mini: 0.8, electric: 1.6, cabrio: 0.6, pickup: 0.5, sports: 0.4, classic: 0.4, caravan: 0.7 },
   /** At the foot of a mountain, and along the road up. */
   trail: { suv: 3, estate: 2.6, car: 3, minibus: 0.6, cabrio: 0.5, pickup: 0.5 },
-  /** In front of the ferry. */
-  ferry: { car: 3, estate: 2.6, suv: 2, tourer: 1.6, van: 1.2, cabrio: 0.6, minibus: 0.8, coach: 0.7, truck: 0.7, classic: 0.3, sports: 0.3 },
+  /** In front of the ferry. Nothing longer than a truck: two of them would touch where they turn onto the ramp, see boarding.ts. */
+  ferry: { car: 3, estate: 2.6, suv: 2, van: 1.6, cabrio: 0.6, minibus: 1.2, truck: 0.7, classic: 0.3, sports: 0.3 },
   yard: { truck: 4, tipper: 2.4, van: 1.2, pickup: 1.2, tanker: 1, transporter: 0.8 },
   beach: { car: 3, estate: 2, cabrio: 1.2, suv: 1.4, mini: 1.2, electric: 0.6, caravan: 0.7 },
   town: { mini: 3, car: 2, classic: 1, van: 0.8, electric: 0.4 },
+  /** At a dam, an amusement park or a launch site. Nothing that is longer than the spaces there. */
+  visit: { car: 3, estate: 2.4, sedan: 2, suv: 1.6, mini: 1.4, electric: 0.8, van: 0.7, cabrio: 0.5, classic: 0.3 },
 } as const satisfies Record<string, Mix>;
 
 /** Always the same for the same numbers: the plan has no seasons. Nobody sits in a parked car. */

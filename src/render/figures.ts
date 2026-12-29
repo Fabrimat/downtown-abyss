@@ -233,6 +233,10 @@ const PLACES: readonly Slot[] = ['hair', 'face', 'skirt', 'load', 'item', 'under
 /** Somebody with a look, and whatever goes along with them. */
 export class Person extends Figure {
   readonly gear: Figure | null = null;
+  /** What went along is lost. */
+  bare = false;
+  /** In the water: a dog keeps its head above it, however deep the owner is. */
+  afloat = false;
 
   constructor(readonly look: Look) {
     super(new Motion(look.gait, look.seed, look.size));
@@ -284,7 +288,7 @@ export class Person extends Figure {
     const { gear } = this;
     if (!gear) return;
     gear.x = this.x;
-    gear.y = this.y;
+    gear.y = this.afloat ? this.ground - PADDLE * this.look.size : this.y;
     gear.z = this.z;
     gear.qx = this.qx;
     gear.qy = this.qy;
@@ -301,6 +305,8 @@ export class Person extends Figure {
 
 /** From the owner to the dog. */
 const REACH = Math.hypot(HEEL[0], HEEL[2]);
+/** So much of a dog that swims is below the water. */
+const PADDLE = 0.4;
 
 /** Something that lies or flies around on its own. */
 export function loose(item: Wear['item'], colour: Colour, second: Colour = colour): Figure {
@@ -549,6 +555,7 @@ class Batch {
   readonly corners: number;
   readonly bytes: number;
   count = 0;
+  private readonly textures: readonly Texture[];
   private geometry!: InstancedBufferGeometry;
   private capacity = 64;
   private readonly fixed: { pos: BufferAttribute; tag: BufferAttribute; index: BufferAttribute };
@@ -593,6 +600,7 @@ class Batch {
     this.corners = tag.length / 4;
     this.fixed = { pos: new BufferAttribute(new Float32Array(pos), 3), tag: new BufferAttribute(new Uint8Array(tag), 4), index: new BufferAttribute(new Uint16Array(index), 1) };
     const tables: Tables = { uMoves: { value: uMoves }, uTable: { value: texture(data, width, rows.length, true) }, uDyes: { value: uDyes } };
+    this.textures = [uMoves, tables.uTable.value, uDyes];
     this.bytes = this.allocate();
     this.mesh = new Mesh(this.geometry, figureMaterial(tables));
     this.mesh.customDepthMaterial = figureShadow(tables);
@@ -600,6 +608,14 @@ class Batch {
     // Until there is somebody to draw.
     this.mesh.visible = false;
     this.mesh.castShadow = this.mesh.receiveShadow = true;
+  }
+
+  /** Gives back everything on the graphics card. Two of the textures are shared, and giving them back twice does no harm. */
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as Material).dispose();
+    this.mesh.customDepthMaterial?.dispose();
+    for (const t of this.textures) t.dispose();
   }
 
   private allocate(): number {
@@ -763,7 +779,7 @@ export class Crowd {
     this.oz = oz;
     for (const p of this.people) {
       this.draw(p, camera, this.near, this.far);
-      if (!p.gear) continue;
+      if (!p.gear || p.bare) continue;
       p.settle();
       this.draw(p.gear, camera, this.gearNear, this.gearFar);
     }
@@ -796,9 +812,6 @@ export class Crowd {
   }
 
   dispose(): void {
-    for (const b of this.batches) {
-      b.mesh.geometry.dispose();
-      (b.mesh.material as Material).dispose();
-    }
+    for (const b of this.batches) b.dispose();
   }
 }

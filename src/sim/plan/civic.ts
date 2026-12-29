@@ -248,7 +248,7 @@ function wind(p: Plot, ways: readonly Way[]): void {
   for (const s of [-1, 1]) p.pad(Math.min(s * half, (s * broad) / 2), Math.max(s * half, (s * broad) / 2), mid - 1.6, mid + 1.6, SURFACE.loose, GRAVEL);
   for (const [a, b] of spots) {
     p.pad(a - 1.3, a + 1.3, b < mid ? b : mid + 1.6, b < mid ? mid - 1.6 : b, SURFACE.loose, GRAVEL);
-    p.disc(a, b, 3.4, SURFACE.loose, GRAVEL);
+    p.round(a, b, 3.4, SURFACE.loose, GRAVEL);
     // All of them, everywhere, look into the same wind. It comes from where the camera is, so nobody sees them from the side.
     p.lot.place('windturbine', ...p.at(a, b), WIND[0], WIND[1], WHITE, 1, 1, 1, 0.1);
   }
@@ -630,8 +630,8 @@ function prison(p: Plot, ways: readonly Way[]): void {
     // Round and round, always the same way. The grass in the middle is doing well.
     const r = Math.min(6, deep / 2 - 1.6);
     const c = left + r + 6.6;
-    p.disc(c, mid, r + 1, SURFACE.loose, 0xa98a5e);
-    p.disc(c, mid, r - 1, SURFACE.grass, TURF, 2);
+    p.round(c, mid, r + 1, SURFACE.loose, 0xa98a5e);
+    p.round(c, mid, r - 1, SURFACE.grass, TURF, 2);
     p.rounds(c, mid, r, r > 5 ? 10 : r > 3.8 ? 7 : 5, 0.9, STRIPES, { role: 'prisoner', act: Act.Free, held: 'none', day: true });
     guard(p, c, mid, 0, -1);
     // Whoever has had enough of that lifts something.

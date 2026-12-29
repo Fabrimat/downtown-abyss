@@ -21,7 +21,7 @@ What is planned, in this order. Every stage ends with something that can be play
 | | Game modes, the first two with hunger and without | In review |
 | | Businesses: shops, restaurants and services on the ground floors, a high street in every village, and streets with a theme | In review |
 | 14 | Areas: many more kinds of districts and villages, food streets, camp sites with motorhomes, three kinds of power station, hospitals, building sites and other services, and people doing things there | Prototype |
-| 15 | Unique places and large events, some in every city, with a page that collects them | Planned |
+| 15 | Unique places and large events, some in every city, with a page that collects them. First a dam, then an amusement park, a launch site, a stadium and a shopping mall | Prototype |
 | 16 | Life beyond the largest size | Planned |
 
 ## Rules for every stage

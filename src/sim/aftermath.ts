@@ -36,6 +36,8 @@ interface Feeds {
   time: number;
   more?: number;
   most?: number;
+  /** It only feeds what stands around it, not the town. */
+  here?: boolean;
 }
 const POWER: Readonly<Partial<Record<ArchKey, Feeds>>> = {
   reactor: { what: 'reactor', reach: 480, time: 90 },
@@ -46,6 +48,8 @@ const POWER: Readonly<Partial<Record<ArchKey, Feeds>>> = {
   inverter: { what: 'blackout', reach: 130, time: 30 },
   windturbine: { what: 'windless', reach: 140, time: 30, more: 35, most: 300 },
   solarrow: { what: 'sunless', reach: 110, time: 25, more: 8, most: 240 },
+  // That of an amusement park.
+  fusebox: { what: 'blackout', reach: 75, time: 60, here: true },
 };
 /** Seconds until the last lamp has gone out, one street after the other, and until they are all back. */
 const SPREAD = 3.5;
@@ -115,7 +119,7 @@ export class Consequences {
   }
 
   /** Only one part of the city is dark at a time: the larger one. Returns false if nobody notices a difference. */
-  private cut(x: number, z: number, { what, reach, time, more = 0, most = reach }: Feeds): boolean {
+  private cut(x: number, z: number, { what, reach, time, more = 0, most = reach, here = false }: Feeds): boolean {
     const { dark } = this.world;
     const { now } = this;
     if (dark.t > 0) {
@@ -137,7 +141,7 @@ export class Consequences {
         return false;
       }
     }
-    const [dx, dz] = this.world.plan.macro.towards(x, z);
+    const [dx, dz] = here ? [0, 0] : this.world.plan.macro.towards(x, z);
     Object.assign(now, { what, x, z, dx, dz, reach, grown: 0 });
     dark.t = time;
     this.spread();
