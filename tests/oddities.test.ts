@@ -4,7 +4,7 @@ import { WORLD } from '../src/save';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import type { Frozen } from '../src/sim/frozen';
 import { Game, NO_HOOKS } from '../src/sim/game';
-import { THREAD, type OddEvent } from '../src/sim/oddities';
+import { LEISURE, THREAD, type OddEvent } from '../src/sim/oddities';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { room } from '../src/sim/plan/drives';
 import { Land } from '../src/sim/plan/land';
@@ -75,7 +75,7 @@ describe('the plan', () => {
     console.info(`around the beginning: ${near.map((l, k) => `city ${SEEDS[k]} ${l.map((f) => `${f.q.kind} at ${Math.hypot(f.q.x, f.q.z).toFixed(0)} m`).join(', ') || 'nothing'}`).join(' | ')}`);
     console.info(`in ${SEEDS.length * 4} tiles: ${ODDS.map((k) => `${all.filter((f) => f.q.kind === k).length} ${k}`).join(', ')}`);
     for (const kind of ODDS) expect(all.filter((f) => f.q.kind === kind).length, kind).toBeGreaterThan(SEEDS.length);
-    expect(near.reduce((n, l) => n + l.length, 0)).toBeGreaterThanOrEqual(SEEDS.length * 1.5);
+    near.forEach((l, k) => expect(l.length, `city ${SEEDS[k]}`).toBeGreaterThanOrEqual(2));
     const seen = new Set<string>();
     for (const f of all) {
       const key = `${f.seed} ${f.tile} ${f.q.kind}`;
@@ -259,8 +259,30 @@ describe.each(some('wool'))('the %s', { timeout: 240_000 }, (_name, f) => {
     // Not onto the tracks, where a train would end it.
     const rails = v.game.world.cutter.plan.around(x - 5, z - 5, x + 5, z + 5).flatMap((face) => face.net.lines).filter((l) => l.kind === 'rail');
     for (const l of rails) for (let s = 0; s <= l.length; s += 2) expect(Math.hypot(along(l.pts, s)[0] - x, along(l.pts, s)[1] - z)).toBeGreaterThan(4);
-    const off = thread.filter((o) => !v.game.world.cutter.ridden(o.x, o.z, 2));
-    expect(off.length).toBeLessThan(10);
+    const { cutter } = v.game.world;
+    for (const o of thread) if (localOf(f.q, o.x, o.z)[1] < -5 || Math.abs(localOf(f.q, o.x, o.z)[0]) > SIZES.wool.half) expect(cutter.ridden(o.x, o.z, 2), `thread at ${o.x.toFixed(0)},${o.z.toFixed(0)}`).toBe(true);
+    expect(thread.filter((o) => cutter.ridden(o.x, o.z, 2)).length).toBeGreaterThan(thread.length / 2);
+    expect(cutter.ridden(x, z, 1), 'where it rests').toBe(true);
+  });
+
+  test('counts as caught when a gulp pulls it in from far away', () => {
+    const v = new Visit(f, 3, BALL[0], BALL[1] + 11);
+    expect(v.until('roll', 3)).toBe(true);
+    const { wool } = v.game.oddities;
+    v.wait(1.5);
+    const ball = wool.ball!;
+    [v.a, v.b] = localOf(v.q, ball.x, ball.z);
+    v.b += v.r + 5.5;
+    [v.game.hole.x, v.game.hole.z] = siteOf(v.q, v.a, v.b);
+    expect(v.game.claim(ball, 0, 0, null, 3)).toBe(true);
+    v.step();
+    expect(wool.phase).toBe('held');
+    expect(v.heard('caught')).toBe(false);
+    expect(v.game.oddities.guest).toBeNull();
+    expect(v.until('caught', 6)).toBe(true);
+    v.wait(2);
+    expect(v.count('caught')).toBe(1);
+    expect(wool.phase).toBe('done');
   });
 
   test('pays whoever follows the thread to its end', () => {
@@ -295,7 +317,21 @@ describe.each(some('wool'))('the %s', { timeout: 240_000 }, (_name, f) => {
   test('takes its time in a relaxed run, and is not there twice when a run goes on', () => {
     const v = new Visit(f, 0.8, BALL[0], BALL[1] + 8, true);
     expect(v.until('roll', 3)).toBe(true);
-    v.wait(4);
+    const { wool } = v.game.oddities;
+    const speed = (g: Visit): number => {
+      const b = g.game.oddities.wool.ball!;
+      const [x, z] = [b.x, b.z];
+      g.step();
+      return Math.hypot(b.x - x, b.z - z) / DT;
+    };
+    let fast = 0;
+    for (let t = 0; t < 4 && wool.phase === 'roll'; t += DT) fast = Math.max(fast, speed(v));
+    const u = new Visit(f, 0.8, BALL[0], BALL[1] + 8);
+    expect(u.until('roll', 3)).toBe(true);
+    let faster = 0;
+    for (let t = 0; t < 4 && u.game.oddities.wool.phase === 'roll'; t += DT) faster = Math.max(faster, speed(u));
+    expect(fast).toBeLessThan(LEISURE * 1.05);
+    expect(faster).toBeGreaterThan(LEISURE * 1.1);
     const w = v.again();
     w.wait(4);
     expect(w.find('woolball', ...BALL)).toBeUndefined();
@@ -370,6 +406,8 @@ describe.each(some('cuckoo'))('the %s', { timeout: 240_000 }, (_name, f) => {
 
 describe.each(some('domino'))('the %s', { timeout: 240_000 }, (_name, f) => {
   const [start, last] = [STONE_ROW[0]!, STONE_ROW[STONES - 1]!];
+  /** How many of them lie or lean there. */
+  const lying = (v: Visit): number => [...v.game.world.chunks.values()].flatMap((c) => c.objs).filter((o) => o?.arch.key === 'domino' && o.y > 0.02 && Math.hypot(o.x - f.q.x, o.z - f.q.z) < 60).length;
 
   test('stands until somebody touches it', () => {
     const v = new Visit(f, 0.5, -8, 2);
@@ -420,8 +458,33 @@ describe.each(some('domino'))('the %s', { timeout: 240_000 }, (_name, f) => {
     const w = v.again();
     w.wait(6);
     expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
-    const lying = w.game.world.chunkAt(...siteOf(f.q, last.a, last.b))!.objs.filter((o) => o?.arch.key === 'domino' && o.y > 0.1);
-    expect(lying.length).toBeGreaterThan(0);
+    expect(lying(w)).toBe(STONES);
+  });
+
+  // Its part of the city goes while somebody still looks at the row, or long after that.
+  test.each([[-225, 40], [-900, 150]])('stays down when the hole has been away and comes back, from %d m', (b, range) => {
+    const v = new Visit(f, 0.6, start.a - start.fa * 1.2, start.b - start.fb * 1.2);
+    expect(v.until('row', 40)).toBe(true);
+    v.wait(1);
+    expect(lying(v)).toBe(STONES);
+    const at = v.b;
+    v.game.range = range;
+    v.b = b;
+    for (let t = 0; t < 20 && lying(v) > 0; t += DT) v.step();
+    expect(lying(v), 'its part of the city is gone').toBe(0);
+    v.game.range = 150;
+    v.b = at;
+    v.wait(8);
+    expect(lying(v)).toBe(STONES);
+    expect(v.count('push')).toBe(1);
+  });
+
+  test('tells about the push once, also when the run was put away right after it', () => {
+    const v = new Visit(f, 0.6, start.a - start.fa * 1.2, start.b - start.fb * 1.2);
+    expect(v.until('push', 3)).toBe(true);
+    const w = v.again();
+    expect(w.until('stone', 6)).toBe(true);
+    expect(w.heard('push')).toBe(false);
   });
 
   test('can still be finished when the run was put away while it fell', () => {

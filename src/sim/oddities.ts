@@ -116,12 +116,12 @@ abstract class Place {
 
 /** Metres of thread on a ball, and the least that a road has to be good for. */
 export const THREAD = 160;
-const SHORT = 40;
+const SHORT = 50;
 /** So far from the edge of the hole the ball begins to roll. */
 const SHY = 5;
 /** Metres per second at most, how quickly it gets there, and how it slows down at the end. In a relaxed run it takes its time. */
 const FASTEST = 10;
-const LEISURE = 7.5;
+export const LEISURE = 7.5;
 const PUSH = 5;
 const DRAG = 0.6;
 /** However much is in its way, it goes on at this pace until its thread runs out. */
@@ -140,7 +140,8 @@ const ENOUGH = 0.9;
 const LONG = 12;
 
 class Wool extends Place {
-  phase: 'none' | 'ready' | 'roll' | 'rest' | 'done' = 'none';
+  /** `held`: something pulls it into the hole from further away. */
+  phase: 'none' | 'ready' | 'roll' | 'held' | 'rest' | 'done' = 'none';
   /** Turn of the ball. */
   roll = 0;
   ball: Obj | null = null;
@@ -185,6 +186,12 @@ class Wool extends Place {
     // It may be far from its town by now, with another one closer.
     if (this.phase === 'roll') this.rolling(dt, h);
     if (this.phase === 'roll') return;
+    if (this.phase === 'held') {
+      if (this.ball?.state === State.Loose && this.ball.arch === ARCH.woolball) return;
+      // It got away, and lies wherever it was dropped.
+      this.ball = null;
+      this.phase = 'done';
+    }
     const q = this.here(dt, h);
     if (!q) return;
     this.boast(q, h);
@@ -317,7 +324,7 @@ class Wool extends Place {
   }
 
   swallowed(o: Obj): void {
-    if (o === this.ball && this.phase === 'roll') this.caught(o);
+    if (o === this.ball && (this.phase === 'roll' || this.phase === 'held')) this.caught(o);
     if (o.arch !== ARCH.yarn) return;
     if (o === this.last) this.last = null;
     // What is left of the ball of another town does not count.
@@ -339,7 +346,12 @@ class Wool extends Place {
     const o = this.ball;
     // The hole has it, or it was tidied away out of sight.
     if (!o || o.state !== State.Still || o.arch !== ARCH.woolball) {
-      if (o?.state === State.Loose && o.arch === ARCH.woolball && Math.hypot(o.x - h.x, o.z - h.z) < h.r + 4) return this.caught(o);
+      if (o?.state === State.Loose && o.arch === ARCH.woolball) {
+        // A gulp reaches further than the edge. Then it counts once it is down.
+        if (Math.hypot(o.x - h.x, o.z - h.z) < h.r + 4) this.caught(o);
+        else this.phase = 'held';
+        return;
+      }
       this.ball = null;
       this.phase = 'done';
       return;
@@ -664,8 +676,8 @@ class Dominoes extends Place {
       const o = this.piece('domino', s.a, s.b);
       if (o === undefined) all = false;
       if (o === null && this.seen && this.stones[k] && this.tilt[k] === 0 && gone < 0) gone = k;
-      // Its part of the city has been away, and it stands there again as if nothing had happened.
-      if (o && o !== this.stones[k] && this.tilt[k]! > 0) {
+      // Its part of the city has been away, and it stands there again as if nothing had happened. It may even be the same object.
+      if (o && (o !== this.stones[k] || o.y === 0) && this.tilt[k]! > 0) {
         this.pose(q, k, o);
         this.world.solids.add(o);
       }
@@ -698,7 +710,8 @@ class Dominoes extends Place {
     const down = this.fallen.get(spotOf(q)) ?? 0;
     this.from = k;
     while (this.from > 0 && down & (1 << (this.from - 1))) this.from--;
-    const again = down !== 0;
+    // Also when it was put away before a single one lay there.
+    const again = this.fallen.has(spotOf(q));
     this.tip(q, k, 0);
     const s = STONE_ROW[k]!;
     if (!again) this.hooks.odd('push', ...siteOf(q, s.a, s.b), 0);
