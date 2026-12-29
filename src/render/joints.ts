@@ -58,10 +58,7 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   chimney: [over(15), over(7.5, CUT)],
   // The hook, the cabin with its jib, the frame, and two pairs of legs
   crane: [{ y: [6, 13.1], z: [5.4, MAX] }, over(10.19), over(8.5, CUT), right(0, CUT)],
-  // The middle of the bridge with everything that hangs from it, and the two pairs of legs
-  yardcrane: [{ z: [-9, 9], cut: true }, before(0)],
-  // The arm over the ship, the rest of what is up there, and the legs
-  quaycrane: [before(4, CUT), over(28.9, CUT), right(0, CUT)],
+  // The large cranes of the port stay whole: their trolleys may be on either side of any cut.
   towercrane: [{ y: [12, MAX], z: [1.3, MAX], cut: true }, over(17.1, CUT), over(9, CUT)],
   boxbay: [over(5.16, { x: [0, MAX], cut: true }), over(5.16, CUT), right(0, CUT)],
   sitehut: [over(2.58, CUT), right(0, CUT)],

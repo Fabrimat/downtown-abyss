@@ -5,7 +5,7 @@
  * which can only happen above the ground, or should it still rest there when its parts are gone, it is whole again.
  */
 import type { Group, Material } from 'three';
-import { TAU, damp } from '../core/math';
+import { TAU, clamp, damp } from '../core/math';
 import { ARCH, ARCHETYPES, type ArchKey, type Archetype } from '../sim/archetypes';
 import { MAX_BODIES, type Body, type HoleShape } from '../sim/bodies';
 import { Obj, State } from '../sim/world';
@@ -19,6 +19,15 @@ const TIPS = 0.12;
 const HANG = { least: 0.18, more: 0.26, weight: 0.32 };
 /** Turns of a part, in radians per second: at least, and more by chance. */
 const SPIN = { least: 1.8, more: 1.8 };
+/**
+ * What is longer than this share of the hole goes down upright, or its ends would go through the ground. So many seconds
+ * before it is there it begins to turn, at so many radians per second for each radian that is left.
+ */
+const UPRIGHT = { from: 0.55, soon: 0.75, pace: 6 };
+/** If it still does not fit, it is slowed down at the opening: to this speed, and for so many seconds at most. */
+const WAIT = { speed: 0.6, most: 0.4 };
+/** The rim pushes it away softly at first, for so many seconds. */
+const EASE = 0.06;
 /** Smaller than this share of the hole nobody would see it. */
 const VISIBLE = 0.2;
 /** Most seconds that a part is there, whatever happens to it. */
@@ -54,6 +63,17 @@ class Shard {
   reach = 0;
   toX = 0;
   toZ = 0;
+  /** Its longest side, and how far it reaches to the sides when that one is upright. */
+  long = 0;
+  slim = 0;
+  /** Seconds at the rim, does it wait there, and for how long it has. */
+  touched = 0;
+  /** Where the rim pushed it from last, and how much of a push it still follows. */
+  backX = 0;
+  backZ = 0;
+  firm = 1;
+  waits = false;
+  waited = 0;
   /** The speed of the hole, which it follows. Its own speed comes on top. */
   hx = 0;
   hz = 0;
@@ -96,6 +116,10 @@ export class Breaking {
   /** What came apart, as long as it may still get out. */
   private readonly whole: (Obj | null)[] = new Array<Obj | null>(MAX_BODIES).fill(null);
   private readonly offset: [number, number, number] = [0, 0, 0];
+  /** Half the three sides of a part, as it is turned now. */
+  private readonly sides = new Float64Array(9);
+  /** How far it is beside the opening: at most, and to each of four sides. */
+  private readonly out = new Float64Array(5);
   /** What trees wear at the moment. */
   private readonly dress = { bare: true, leaves: true };
 
@@ -197,6 +221,12 @@ export class Breaking {
       const [hx, hy, hz] = [piece.half[0] * o.sx, piece.half[1] * o.sy, piece.half[2] * o.sz];
       s.reach = Math.hypot(hx, hy, hz);
       s.size = (hx + hy + hz) / 3;
+      const most = Math.max(hx, hy, hz);
+      s.long = most === hx ? 0 : most === hy ? 1 : 2;
+      s.slim = Math.sqrt(s.reach * s.reach - most * most);
+      s.touched = s.waited = s.backX = s.backZ = 0;
+      s.firm = 1;
+      s.waits = false;
       // With the speed that the whole one had at this end.
       const [dx, dy, dz] = [s.px - b.px, s.py - b.py, s.pz - b.pz];
       [s.hx, s.hz] = [hole.vx, hole.vz];
@@ -261,18 +291,112 @@ export class Breaking {
     return this.offset;
   }
 
+  /** Fills in `sides`, and tells how far it goes down from its middle. */
+  private box({ obj: o, piece }: Shard): number {
+    const { sides } = this;
+    const { qx, qy, qz, qw } = o;
+    const [a, b, c] = [piece.half[0] * o.sx, piece.half[1] * o.sy, piece.half[2] * o.sz];
+    sides[0] = a * (1 - 2 * (qy * qy + qz * qz));
+    sides[1] = a * 2 * (qx * qy + qz * qw);
+    sides[2] = a * 2 * (qx * qz - qy * qw);
+    sides[3] = b * 2 * (qx * qy - qz * qw);
+    sides[4] = b * (1 - 2 * (qx * qx + qz * qz));
+    sides[5] = b * 2 * (qy * qz + qx * qw);
+    sides[6] = c * 2 * (qx * qz + qy * qw);
+    sides[7] = c * 2 * (qy * qz - qx * qw);
+    sides[8] = c * (1 - 2 * (qx * qx + qy * qy));
+    return Math.abs(sides[1]) + Math.abs(sides[4]) + Math.abs(sides[7]);
+  }
+
+  /** Turns its longest side upright, the sooner it is there the more. What it turns around that side goes on. */
+  private straighten(s: Shard, much: number, dt: number): void {
+    const { sides } = this;
+    const i = s.long * 3;
+    const len = Math.hypot(sides[i]!, sides[i + 1]!, sides[i + 2]!) || 1;
+    const [x, y, z] = [sides[i]! / len, sides[i + 1]! / len, sides[i + 2]! / len];
+    const flat = Math.hypot(x, z);
+    const turn = flat < 1e-4 ? 0 : ((y < 0 ? -1 : 1) * Math.atan2(flat, Math.abs(y)) * UPRIGHT.pace) / flat;
+    const own = s.wx * x + s.wy * y + s.wz * z;
+    const k = damp(12, dt) * much;
+    s.wx += (own * x - z * turn - s.wx) * k;
+    s.wy += (own * y - s.wy) * k;
+    s.wz += (own * z + x * turn - s.wz) * k;
+  }
+
+  /** Is this place, seen from the middle of the hole, beside the opening? Then `out` keeps how far, for each side. */
+  private beside(x: number, z: number, r: number): void {
+    const { out } = this;
+    const d = Math.hypot(x, z);
+    const far = d - r;
+    if (far <= 0) return;
+    out[0] = Math.max(out[0]!, far);
+    out[1] = Math.max(out[1]!, (far * x) / d);
+    out[2] = Math.max(out[2]!, (-far * x) / d);
+    out[3] = Math.max(out[3]!, (far * z) / d);
+    out[4] = Math.max(out[4]!, (-far * z) / d);
+  }
+
+  /** Moves it away from the rim where it would go through the ground, at most at this speed, and tells how far it did. */
+  private squeeze(s: Shard, hole: HoleShape, speed: number, dt: number): number {
+    // All of it is above the ground.
+    if (s.py >= this.box(s)) return 0;
+    const { sides, out } = this;
+    out.fill(0);
+    const cx = s.px - hole.x;
+    const cz = s.pz - hole.z;
+    // Each edge from one corner to the next: where it goes through the ground, and its end if that is below.
+    for (let c = 0; c < 8; c++) {
+      const a = c & 1 ? 1 : -1;
+      const b = c & 2 ? 1 : -1;
+      const d = c & 4 ? 1 : -1;
+      const x = cx + a * sides[0]! + b * sides[3]! + d * sides[6]!;
+      const y = s.py + a * sides[1]! + b * sides[4]! + d * sides[7]!;
+      const z = cz + a * sides[2]! + b * sides[5]! + d * sides[8]!;
+      if (y < 0) this.beside(x, z, hole.r);
+      for (let e = 0; e < 3; e++) {
+        if (c & (1 << e)) continue;
+        const to = y + 2 * sides[e * 3 + 1]!;
+        if ((y < 0) === (to < 0)) continue;
+        const t = (2 * y) / (y - to);
+        this.beside(x + sides[e * 3]! * t, z + sides[e * 3 + 2]! * t, hole.r);
+      }
+    }
+    if (out[0] === 0) return 0;
+    s.touched += dt;
+    // What is too wide for the opening is pushed from the other side next. Half as much each time that happens, so it
+    // comes to rest in the middle and does not go to and fro.
+    if ((out[1]! - out[2]!) * s.backX + (out[3]! - out[4]!) * s.backZ < 0) s.firm = Math.max(0.25, s.firm / 2);
+    const x = (s.backX = (out[1]! - out[2]!) * s.firm);
+    const z = (s.backZ = (out[3]! - out[4]!) * s.firm);
+    const back = Math.min(1, (speed * Math.min(1, s.touched / EASE) * dt) / Math.hypot(x, z, 1e-6));
+    s.px -= x * back;
+    s.pz -= z * back;
+    return out[0]!;
+  }
+
   private fall(s: Shard, dt: number, hole: HoleShape, index: number): void {
     const R = hole.r;
     s.age += dt;
     const hangs = s.age < s.hang;
     // Then as fast as everything else that falls in, see `Bodies.integrate`, and along with a hole that moves.
-    s.vy -= (15 + 1.7 * R) * 1.35 * (hangs ? HANG.weight : 1) * dt;
+    const weight = (15 + 1.7 * R) * 1.35;
+    if (s.waits) {
+      s.waited += dt;
+      s.vy += (-WAIT.speed - s.vy) * damp(16, dt);
+    } else s.vy -= weight * (hangs ? HANG.weight : 1) * dt;
+    // Seconds until it reaches the ground, and how much that matters by now.
+    const low = Math.max(0, s.py - this.box(s));
+    const near = clamp(2 - (2 * (s.vy + Math.sqrt(s.vy * s.vy + 2 * weight * low))) / weight / UPRIGHT.soon, 0, 1);
+    const large = s.reach > R * UPRIGHT.from;
+    if (large && near > 0) this.straighten(s, near, dt);
     const along = damp(11, dt);
     s.hx += (hole.vx - s.hx) * along;
     s.hz += (hole.vz - s.hz) * along;
     const k = damp(hangs ? 3.5 : 7, dt);
     // The hole may have become smaller since the crack: nothing heads for a place outside it.
-    const room = Math.max(R * 0.3, R - s.size * 0.8);
+    // High up there is more of it than between the walls.
+    const wide = Math.max(R * 0.3, R - s.size * 0.8);
+    const room = wide + (Math.min(wide, Math.max(R * 0.05, R - (large ? s.slim : s.reach))) - wide) * near;
     const to = Math.min(1, room / Math.hypot(s.toX, s.toZ, 1e-6));
     s.vx += ((hole.x + s.toX * to - s.px) * 5 - s.vx) * k;
     s.vz += ((hole.z + s.toZ * to - s.pz) * 5 - s.vz) * k;
@@ -303,6 +427,8 @@ export class Breaking {
     o.qy *= inv;
     o.qz *= inv;
     o.qw *= inv;
+    // Between the walls it goes on falling, whatever it touches there.
+    s.waits = s.py > -s.reach && this.squeeze(s, hole, 6 + R * 2, dt) > 0.05 && s.py > 0 && s.vy < -WAIT.speed && s.waited < WAIT.most;
     if (s.py < -(R * 1.9 + s.reach) || s.age > LONGEST) this.drop(index);
   }
 
