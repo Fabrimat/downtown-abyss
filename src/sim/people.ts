@@ -16,15 +16,17 @@ import { ROADS, type Line, type Node } from './plan/net';
 import { away, locate } from './plan/shape';
 import { WALK, corner, ride, walkAt, type Junction } from './plan/streets';
 import { walkLeft } from './signals';
+import { Swimming } from './swimming';
 import { QUEUE, State, type Obj, type World } from './world';
 
 /**
  * walk, wait (at a kerb or a barrier), flee, idle (dancing), queue (at a halt),
  * board (on the way to an open door), fly (just been hit), down (lying on the pavement),
  * stare (at an accident), busy (stopped to do something), gawk (at the hole, from where it feels safe),
- * trip (while running), fallen (sitting there, then getting up), help (on the way to somebody who has fallen).
+ * trip (while running), fallen (sitting there, then getting up), help (on the way to somebody who has fallen),
+ * leap (into the water), swim (or wade) and climb (out of it), see swimming.ts.
  */
-type Mode = 'walk' | 'wait' | 'flee' | 'idle' | 'queue' | 'board' | 'fly' | 'down' | 'stare' | 'busy' | 'gawk' | 'trip' | 'fallen' | 'help';
+type Mode = 'walk' | 'wait' | 'flee' | 'idle' | 'queue' | 'board' | 'fly' | 'down' | 'stare' | 'busy' | 'gawk' | 'trip' | 'fallen' | 'help' | 'leap' | 'swim' | 'climb';
 
 /** Where people stop in front of a house and look at it. */
 const LINGER: ReadonlySet<Area> = new Set<Area>(['oldtown', 'downtown', 'village', 'fishing', 'walled', 'alpine', 'yule']);
@@ -115,6 +117,8 @@ export class Walker {
   /** How far from upright after lying flat, from 1 to 0, and seconds of sitting there afterwards. */
   tilt = 0;
   dazed = 0;
+  /** In the water: metres per second upwards. On the way out of it: the height where that began. */
+  dip = 0;
   /** Who is being helped up, and who that was when it began. */
   friend: Walker | null = null;
   /** The car that they stand beside until they get in again. */
@@ -208,7 +212,13 @@ const AROUND = 9;
 
 const NOBODY: readonly Box[] = [];
 /** Those who do this are on their way. Others go round everybody else. */
-const GOING: ReadonlySet<Mode> = new Set<Mode>(['walk', 'flee', 'trip', 'fly', 'board', 'help']);
+const GOING: ReadonlySet<Mode> = new Set<Mode>(['walk', 'flee', 'trip', 'fly', 'board', 'help', 'leap', 'swim', 'climb']);
+/** In the water, on the way there, or on the way out. */
+const SWIMS: ReadonlySet<Mode> = new Set<Mode>(['leap', 'swim', 'climb']);
+/** Those who have the water behind them jump when the hole is this close to them, some a little earlier. */
+const LAST = 2.5;
+/** Those who could still run along the shore wait until it is this close. */
+const HEELS = 1.6;
 
 /** Which way leads out of something over its closest side. */
 function backwards(t: Box, o: Obj): number {
@@ -243,6 +253,7 @@ export class People {
   /** Whims have their own luck, so that they do not change what the rest of the city does. */
   private readonly whim: Rng;
   private readonly tosses: Toss[] = [];
+  readonly swimming: Swimming;
   private born = 0;
   /** Radius of the hole in this step. */
   private r = 1;
@@ -255,6 +266,7 @@ export class People {
     for (let k = 0; k < max; k++) this.list.push(new Walker());
     for (let k = 0; k < DROPPED; k++) this.tosses.push(new Toss());
     this.whim = new Rng(hash(world.seed, 77));
+    this.swimming = new Swimming(world, (x, z) => this.wet(x, z));
   }
 
   get count(): number {
@@ -351,6 +363,16 @@ export class People {
   /** At the start of a run: so close to the hole that they would be in it before anybody has moved? */
   private early(env: PeopleEnv, x: number, z: number, from: number): boolean {
     return from < 0.5 && Math.hypot(x - env.x, z - env.z) < env.r + CALM;
+  }
+
+  /** Somebody who comes from elsewhere walks on along this pavement, starting `s` metres from the beginning of the line. False when there are too many already. */
+  onward(o: Obj, line: Line, side: number, dir: number, s: number): boolean {
+    const w = this.slot();
+    if (!w) return false;
+    this.start(w, o);
+    w.speed = w.v = 1.5;
+    this.stroll(w, line, side, dir, s);
+    return true;
   }
 
   /** Is there room for somebody to stand here? Friends stand closer to each other than strangers. */
@@ -724,9 +746,8 @@ export class People {
       if (!w) return;
       const a = this.rng.range(0, TAU);
       const [x, z] = [o.x + Math.cos(a) * 2, o.z + (Math.sin(a) < 0 ? -1 : 1) * 2.6];
-      // On a narrow bridge they stay between the rails. Out of the water they climb where it ends, or not at all.
-      const at = !this.wet(x, z) ? (this.place(x, z) ?? [x, z]) : !this.wet(o.x, o.z) ? [o.x, o.z] : this.landing(o.x, o.z);
-      if (!at) return;
+      // On a narrow bridge they stay between the rails. From a wreck in the water they swim.
+      const at = !this.wet(x, z) ? (this.place(x, z) ?? [x, z]) : !this.wet(o.x, o.z) ? [o.x, o.z] : [x, z];
       o.riders--;
       this.create(w, 'person', at[0]!, at[1]!);
       // Whatever they had with them stays inside.
@@ -854,7 +875,8 @@ export class People {
     }
     // Nor in a wall or on a bench.
     if (this.world.solids.hit(x, z, BODY)) [x, z] = this.world.solids.free(x, z, BODY + 0.1, 7, (px, pz) => !this.world.cutter.onRoad(px, pz, 0.6)) ?? [x, z];
-    if (this.wet(x, z)) [x, z] = this.landing(x, z) ?? [o.x, o.z];
+    // Into the water is fine for those who can swim.
+    if (this.wet(x, z) && wheeled(o)) [x, z] = this.landing(x, z) ?? [o.x, o.z];
     w.tx = x;
     w.tz = z;
     w.yaw = this.layout(x, z, w.yaw);
@@ -913,9 +935,9 @@ export class People {
 
   /** Someone who was standing around becomes a runner. */
   startle(o: Obj, must = false, calm = false): Walker | null {
-    // Whoever fell into the water does not run on it: out they go, to where it ends.
-    const shore = this.wet(o.x, o.z) ? this.landing(o.x, o.z) : undefined;
-    if (shore === null && !must) return null;
+    // Whoever fell into the water does not run on it: they swim. On wheels nobody can, so out they go if it ends close by.
+    const wet = this.wet(o.x, o.z);
+    const shore = wet && wheeled(o) ? this.landing(o.x, o.z) : null;
     let w = this.slot();
     // Whoever has nowhere else to go is in the picture already, so there is room for one more.
     if (!w && must) this.list.push((w = new Walker()));
@@ -925,9 +947,12 @@ export class People {
     this.start(w, o);
     w.seat = this.world.solids.hit(o.x, o.z, BODY);
     w.speed = 1.5;
-    if (!shore && calm) this.walkOn(w);
-    else if (!shore) this.scare(w);
-    else {
+    if (!wet && calm) this.walkOn(w);
+    else if (!wet) this.scare(w);
+    else if (!shore) {
+      this.fling(w, 1);
+      this.swimming.enter(w);
+    } else {
       w.mode = 'fly';
       o.act = Act.Fly;
       [w.fx, w.fz] = [o.x, o.z];
@@ -1115,11 +1140,12 @@ export class People {
     return land.ground(x, z) < land.tide(x, z) && !land.deck(x, z) && !this.world.frozen(x, z);
   }
 
-  /** Water all around, and perhaps the hole behind. They stand and stare. */
+  /** Water all around, and perhaps the hole behind. They stand and stare, and jump when there is no other way. */
   private cornered(w: Walker, dx: number, dz: number): void {
     const o = w.obj;
     w.v = 0;
     if (w.mode === 'flee' || w.mode === 'trip') {
+      if (w.base === 0 && !slow(o) && Math.hypot(dx, dz) < this.r + LAST * (1 + hash01(o.look, 58)) && this.swimming.leap(w, dx, dz)) return this.fling(w, 1.5);
       w.mode = 'flee';
       o.act = Act.Shock;
       w.yaw = Math.atan2(-dx, -dz);
@@ -1250,16 +1276,6 @@ export class People {
     const a = Math.atan2(vx, vz);
     if ((w.sure -= dt) > 0 && !runs && Math.abs(a - w.sureAt) < 0.06) return [vx, vz];
     w.sure = 0;
-    if (this.wet(o.x, o.z)) {
-      // The bridge is gone, or the ice. Out by the shortest way.
-      for (let d = 1.5; d < 60; d *= 1.5) {
-        for (let k = 0; k < 16; k++) {
-          const b = a + (k % 2 === 0 ? k : -k - 1) * (Math.PI / 16);
-          if (!this.wet(o.x + Math.sin(b) * d, o.z + Math.cos(b) * d)) return [Math.sin(b) * v, Math.cos(b) * v];
-        }
-      }
-      return [vx, vz];
-    }
     const walls = this.around(w, runs, dt);
     const near = this.bystanders(w);
     // Off the bench already, or has the table gone?
@@ -1737,7 +1753,13 @@ export class People {
     }
     if (w.mode === 'down') {
       w.timer -= dt;
-      if (w.timer > 0) return;
+      // On a lake the ice may melt below them.
+      const wet = this.wet(o.x, o.z);
+      if (w.timer > 0 && !wet) return;
+      if (wet) {
+        o.lean = 0;
+        return this.swimming.enter(w);
+      }
       // Up again, and more careful from now on.
       w.heedless = false;
       w.mode = 'fallen';
@@ -1748,6 +1770,22 @@ export class People {
       return;
     }
     const fear = env.r * 1.5 + 4.5;
+    if (SWIMS.has(w.mode)) {
+      const danger = env.r > 0 && d < fear * 1.2;
+      if (!this.swimming.step(w, dt, env, danger)) return;
+      w.mode = 'walk';
+      o.act = Act.Free;
+      w.shy = env.time + 6;
+      if (danger) this.scare(w);
+      else this.goHome(w);
+      return;
+    }
+    if (w.base === 0 && this.wet(o.x, o.z)) {
+      // The ice is gone, or somebody has come out of a wreck in the water.
+      this.unqueue(w);
+      this.fling(w, 1);
+      return this.swimming.enter(w);
+    }
     // Up in no time when it comes close.
     if (w.mode === 'fallen' && this.sprawl(w, dt, d < fear)) return;
     if (d < fear && w.mode !== 'flee') {
@@ -1807,6 +1845,8 @@ export class People {
     let pace = w.speed;
     const runs = w.mode === 'flee' || w.mode === 'trip';
     if (runs) {
+      // The rim is at their heels and the water in front of them.
+      if (d < env.r + HEELS && w.base === 0 && !slow(o) && this.swimming.leap(w, dx, dz, true)) return this.fling(w, 1.5);
       pace = 3.4 + env.r * 0.28;
       if (w.mode === 'trip') {
         // Loses speed until the feet are under the body again, or not.
@@ -1999,7 +2039,12 @@ export class People {
     const t = Math.min(1, w.timer);
     o.x = w.fx + (w.tx - w.fx) * t;
     o.z = w.fz + (w.tz - w.fz) * t;
-    o.y = 4 * t * (1 - t) * (1 + w.speed * 0.12) + w.base * (1 - t) + 0.2 * t;
+    const { land } = this.world;
+    const wet = this.wet(w.tx, w.tz);
+    const arc = 4 * t * (1 - t) * (1 + w.speed * 0.12) + w.base * (1 - t);
+    // Over the edge the ground is suddenly further below, and they are not.
+    if (wet) o.y = Math.max(0, arc + land.surface(w.fx, w.fz) * (1 - t) + land.tide(w.tx, w.tz) * t - land.surface(o.x, o.z));
+    else o.y = arc + 0.2 * t;
     // One and a quarter somersaults, ending flat on the back, also on a slope.
     o.lean = t;
     pitched(o, w.yaw, (-Math.PI / 2) * 5 * t);
@@ -2007,6 +2052,9 @@ export class People {
     if (t < 1) return;
     w.base = 0;
     w.deck = null;
+    o.lean = 0;
+    if (wet) return this.swimming.enter(w, 3);
+    o.lean = 1;
     w.mode = 'down';
     o.act = Act.Flat;
     this.beg(w);
@@ -2123,6 +2171,8 @@ export class People {
 
 /** Metres from one point of the way along a road to the next. Close ones where a cycle path swings out: a straight step across a bend would end on it. */
 const pace = (bays: readonly Bay[]): number => (bays.some((b) => b.island) ? 1.75 : bays.length > 0 ? 3.5 : 7);
+/** With wheels or a pram there is no swimming. */
+const wheeled = (o: Obj): boolean => o.aid === AID.wheelchair || o.aid === AID.pram;
 
 /** Turns something by its heading, and then forwards around its own left. */
 function pitched(o: Obj, yaw: number, pitch: number): void {

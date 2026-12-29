@@ -24,7 +24,7 @@ import type { Climb } from './macro';
 import { LANDING } from './ferries';
 import { pitches } from './pitches';
 import type { Heap, Pad } from './plot';
-import { REACH_OUT, STRIP, wharf, type Port } from './port';
+import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
@@ -506,7 +506,7 @@ function pier(l: Lot, port: Port): void {
     const arch = ARCH[s.key];
     const yaw = Math.atan2(s.fx, s.fz);
     // Its arm hangs over the water, the legs have to stand on the pier.
-    const over = s.key === 'gantry' ? REACH_OUT + 0.6 : 0;
+    const over = s.key === 'gantry' ? REACH_OUT + 0.6 : s.key === 'quaycrane' ? OVER_SHIPS + 0.6 : 0;
     const x = s.x - (s.fx * over) / 2;
     const z = s.z - (s.fz * over) / 2;
     const small = arch.w * arch.d < 2;
@@ -514,6 +514,7 @@ function pier(l: Lot, port: Port): void {
     l.put(s.key, s.x, s.z, yaw, s.tint, s.scale);
     if (s.folk) l.out[l.out.length - 1]!.folk = s.folk;
     if (s.high) l.out[l.out.length - 1]!.sy = s.high;
+    if (s.roam !== undefined) l.out[l.out.length - 1]!.roam = s.roam;
   }
   l.hem(14);
 }

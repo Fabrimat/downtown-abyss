@@ -23,7 +23,7 @@ function corners(key: ArchKey): Map<number, [y: number, z: number][]> {
 
 test('only cranes and birds have parts that move', () => {
   const moving = (Object.keys(ARCH) as ArchKey[]).filter((k) => [...corners(k).keys()].some((m) => m > 0));
-  expect(moving.sort()).toEqual(['crane', 'gantry', 'gull', 'hen', 'swan']);
+  expect(moving.sort()).toEqual(['crane', 'gantry', 'gull', 'hen', 'quaycrane', 'swan', 'yardcrane']);
 });
 
 test('the load of a container crane stays on its arm, and never goes into the ground', () => {
@@ -55,7 +55,8 @@ test('the cranes of a port do not all work at the same time', () => {
   for (let i = -3; i <= 3; i++) {
     for (let j = -3; j <= 3; j++) {
       const q = plan.macro.quay(...plan.macro.centre(i, j));
-      if (!q || seen.has(q.id)) continue;
+      // Those of a large terminal are looked at in wharf.test.ts.
+      if (!q || q.large || seen.has(q.id)) continue;
       seen.add(q.id);
       const sizes = ports.get(q).ashore.filter((s) => s.key === 'gantry').map((s) => s.high!);
       expect(sizes).toHaveLength(8);
