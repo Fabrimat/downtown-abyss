@@ -271,9 +271,9 @@ describe('who would report a bite', () => {
     /** Seconds on the clock of the Department after so many in the city. */
     const known = (seen: boolean, seconds: number): number => {
       const game = meadow();
-      const { obj } = walker(game, game.hole.x + 6, game.hole.z);
+      const o = game.world.spawn(ARCH.bench, game.hole.x + 6, game.hole.z, 0, 1, 1, 1, 0, State.Still);
       game.witnesses.update = () => true;
-      game.witnesses.list = seen ? [{ o: { ...obj }, who: 'passer', sure: true }] : [];
+      game.witnesses.list = seen ? [{ o, who: 'passer', sure: true }] : [];
       for (let k = 0; k < seconds * 30; k++) game.update(DT, 0, 0);
       return game.known;
     };
