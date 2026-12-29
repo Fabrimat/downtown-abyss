@@ -45,6 +45,18 @@ const MARGIN = 1.06;
 export const SIDE = { room: 1.6, ground: 0.08 } as const;
 /** From the ground to the hair of somebody of ordinary size. */
 const CROWN = 1.76;
+
+type Axis = 'x' | 'y' | 'z';
+/**
+ * What somebody held stands upright in its model and lies on the ground in the city. So its height is
+ * whichever side of the model has the same rank as the height in the simulation, and its length the
+ * longer one of the other two.
+ */
+export function lying(size: Readonly<Record<Axis, number>>, [w, h, d]: readonly [number, number, number]): { long: Axis; high: Axis } {
+  const axes = (['x', 'y', 'z'] as Axis[]).sort((a, b) => size[a] - size[b]);
+  const high = axes[[w, d].filter((n) => n < h).length]!;
+  return { high, long: axes.filter((a) => a !== high)[1]! };
+}
 /** At its full length the bar of a crossing would be the whole picture. */
 const BAR_LONG = 0.5;
 
@@ -107,6 +119,8 @@ interface Stand {
   middle: Vector3;
   /** Its lowest point. */
   low: number;
+  /** How large it is without its pedestal. */
+  size: Vector3;
   /** The bar of a crossing, which is much longer than the crossing itself. */
   bar: InstancedMesh | null;
   /** For people and what they carry, and where it stands on the pedestal. */
@@ -164,8 +178,9 @@ export class Exhibits {
     const stand = this.place(key, 0);
     for (const s of stand.steps) s.visible = false;
     if (stand.bar) stand.bar.visible = false;
-    const { group, middle, low } = stand;
-    group.rotation.y = cat !== 'people' && d > w ? Math.PI / 2 : 0;
+    const { group, middle, low, figure, size } = stand;
+    const held = figure !== null && !(figure.of instanceof Person);
+    group.rotation.y = cat !== 'people' && !held && d > w ? Math.PI / 2 : 0;
     group.position.set(0, 0, 0);
     group.updateMatrixWorld(true);
     // Without its bar a crossing stands where it was built, around 0.
@@ -174,11 +189,18 @@ export class Exhibits {
     group.updateMatrixWorld(true);
     const { plain } = this;
     // Everybody is a little smaller or larger than their kind, and the arrow beside them ends at their hair.
-    const { figure } = stand;
-    const own = figure?.of instanceof Person ? (CROWN * figure.of.look.size) / h : 1;
-    const span = Math.max(w, h, d) * SIDE.room * own;
-    Object.assign(plain, { left: -span / 2, right: span / 2, bottom: -span * SIDE.ground, top: span * (1 - SIDE.ground) });
-    plain.position.set(0, 0, 500);
+    // What fits into a hand is drawn larger there, to be seen in the city.
+    const own = figure?.of instanceof Person ? CROWN * figure.of.look.size * (Math.max(w, h, d) / h) : held ? Math.max(size.x, size.y, size.z) : Math.max(w, h, d);
+    const span = own * SIDE.room;
+    const { long, high } = held ? lying(size, [w, h, d]) : { long: 'x', high: 'y' } as const;
+    const [right, up] = [new Vector3(), new Vector3()];
+    right[long] = 1;
+    up[high] = 1;
+    const back = right.clone().cross(up);
+    plain.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(right, up, back));
+    plain.position.set(0, size.y / 2, 0).addScaledVector(back, 500);
+    const ground = -size[high] / 2 - span * SIDE.ground;
+    Object.assign(plain, { left: -span / 2, right: span / 2, bottom: ground, top: ground + span });
     plain.updateProjectionMatrix();
     plain.updateMatrixWorld();
     return this.shoot(canvas, stand, plain);
@@ -277,7 +299,7 @@ export class Exhibits {
     corners.set(own);
     corners.set(foot, own.length);
     middle.y = (min.y - high * 2 + max.y) / 2;
-    this.stand = { key, guest, group, corners, middle, low: min.y, bar, figure, steps, dispose: done };
+    this.stand = { key, guest, group, corners, middle, low: min.y, size, bar, figure, steps, dispose: done };
     return this.stand;
   }
 

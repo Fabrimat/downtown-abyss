@@ -858,6 +858,12 @@
     display: none;
   }
 
+  /* The name of the room has the whole width, or it would take three lines. */
+  :root.huge-text .placard .where {
+    grid-column: 1 / -1;
+    padding-right: calc(var(--touch) + var(--gap-2));
+  }
+
   :root.huge-text .telling .said {
     position: static;
     width: auto;
@@ -940,6 +946,19 @@
   /* Label and stamp have a row of their own above the thing. */
   .placard .stage {
     padding-top: 4.75rem;
+  }
+
+  /* Without them that row is not needed. */
+  :root.huge-text .placard .stage {
+    padding-top: 0;
+  }
+
+  :root.huge-text .placard .where {
+    grid-column: auto;
+    min-height: 2.4em;
+    padding-right: 0;
+    align-content: center;
+    line-height: 1.2;
   }
 
   .placard .exhibit.large {
@@ -1025,6 +1044,13 @@
     margin-left: 0;
   }
 
+  /* A long name of a room takes two lines, and the thing below it stays where it is. */
+  :root.huge-text .placard .where {
+    min-height: 2.4em;
+    align-content: center;
+    line-height: 1.2;
+  }
+
   /* A strip of its own below the drawing. */
   :root.huge-text .find-label {
     position: relative;
@@ -1038,6 +1064,30 @@
   /* One line each, so that the name below is always at the same height. */
   :root.huge-text .find-label > span {
     -webkit-line-clamp: 1;
+  }
+}
+
+/* On a low phone there is no room for the strip, and the plain sentence says it. */
+@media (orientation: portrait) and (max-height: 700px) {
+  :root.huge-text .placard {
+    height: 97%;
+  }
+
+  :root.huge-text .placard .exhibit.large {
+    width: 4.5rem;
+  }
+
+  :root.huge-text .find-label {
+    display: none;
+  }
+
+  :root.huge-text .telling .said ~ .said {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    font-size: var(--text-s);
   }
 }
 

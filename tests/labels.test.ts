@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { speak } from '../src/lang';
 import { PIECES } from '../src/museum';
-import { SIDE } from '../src/render/exhibit';
+import { SIDE, lying } from '../src/render/exhibit';
 import { buildModel } from '../src/render/geometry';
 import { ARCH } from '../src/sim/archetypes';
 import { BROAD, beside, figures } from '../src/ui/labels';
@@ -37,6 +37,13 @@ describe('beside a thing', () => {
       if (wide > span || max.y - min.y > span * (1 - SIDE.ground)) wrong.push(`${key} is cut off`);
     }
     expect(wrong).toEqual([]);
+  });
+
+  test('what somebody held lies on the ground as it does in the city', () => {
+    const suitcase = { x: 0.33, y: 1, z: 0.22 };
+    expect(lying(suitcase, [ARCH.suitcase.w, ARCH.suitcase.h, ARCH.suitcase.d])).toEqual({ long: 'y', high: 'z' });
+    const drink = { x: 0.23, y: 0.54, z: 0.2 };
+    expect(lying(drink, [ARCH.drink.w, ARCH.drink.h, ARCH.drink.d])).toEqual({ long: 'x', high: 'y' });
   });
 
   test('the page and the picture agree on how much is around a thing', () => {
