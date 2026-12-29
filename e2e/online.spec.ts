@@ -245,7 +245,7 @@ test.describe('with an address', () => {
               const b = box.getBoundingClientRect();
               if (r.left < -1 || r.right > innerWidth + 1 || r.left < b.left - 1 || r.right > b.right + 1 || (box.tagName === 'BUTTON' && (r.top < b.top - 3 || r.bottom > b.bottom + 3))) out.push(`${where}: ${texts.currentNode.textContent}`);
             }
-            for (const b of document.querySelectorAll('.screen.on button')) if (b.checkVisibility() && Math.min(b.clientHeight, b.clientWidth) < 43) out.push(`${where}, too small: ${b.textContent}`);
+            for (const b of document.querySelectorAll<HTMLElement>('.screen.on button')) if (b.checkVisibility() && Math.min(b.offsetHeight, b.offsetWidth) < 43.5) out.push(`${where}, too small: ${b.textContent}`);
             return out;
           }, where);
         const rules = async (where: string): Promise<string[]> => {

@@ -39,5 +39,5 @@ A service for trying things out gives `fake` as its `playClientId`. The page the
 ```sh
 export ONLINE_ADDRESS=https://online.example
 npm run build
-npx playwright test --project=smoke online title
+npx playwright test --project=smoke e2e/online.spec.ts e2e/title.spec.ts
 ```
