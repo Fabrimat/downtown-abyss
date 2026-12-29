@@ -18,7 +18,7 @@ interface Hook {
     world: { land: { offshore(x: number, z: number): number; ground(x: number, z: number): number } };
   };
   ui: { shout(text: string): void };
-  view: { markMesh: { visible: boolean }; render(g: unknown, dt: number): void; project(x: number, y: number, z: number, out: { x: number; y: number }): boolean };
+  view: { marksOn: boolean; render(g: unknown, dt: number): void; project(x: number, y: number, z: number, out: { x: number; y: number }): boolean };
   advance(s: number, dt?: number, draw?: boolean): void;
 }
 type Win = { abyss: Hook; hold(): void; draw(pictures: number): void };
@@ -302,14 +302,14 @@ for (const { name, query, clock, settings } of SCENES) {
         const { view, game } = (window as never as Win).abyss;
         view.render(game, 0);
         if (seen) return;
-        view.markMesh.visible = false;
+        view.marksOn = false;
         view.render(game, 0);
       }, on);
       await page.waitForTimeout(300);
       return page.screenshot();
     };
     const found = await measure(bench, await marks(true), await marks(false));
-    if (found.points > 200) say('signs over food', found, found.part >= SHAPE);
+    say('signs over food', found, found.points > 40 && found.part >= SHAPE);
 
     // All around the hole something of its rim or its wall stands out from the ground beside it.
     await page.evaluate(() => {
