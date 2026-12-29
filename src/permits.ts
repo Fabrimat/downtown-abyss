@@ -18,11 +18,11 @@ export const FEATS = [
   // The best so far
   'radius', 'level', 'day', 'score', 'chain', 'file', 'mutant', 'maxed', 'crops', 'lamps', 'night', 'skated',
   // Added up
-  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'matches', 'pens',
+  'boats', 'dodged', 'saved', 'returned', 'cut', 'plugs', 'campers', 'fires', 'snowmen', 'cranes', 'towels', 'catch', 'dams', 'wheels', 'launches', 'malls', 'matches', 'pens',
   // Which ones, one bit for each
   'seasons', 'kitchens',
   // Done once is done
-  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'sector', 'aviary',
+  'train', 'bus', 'ship', 'ferry', 'summit', 'sea', 'camp', 'far', 'twice', 'nogulp', 'hungry', 'lid', 'clean', 'meatless', 'fast', 'convoy', 'buffers', 'trio', 'witness', 'lighthouse', 'pure', 'caught', 'toppled', 'thrust', 'bargain', 'sector', 'aviary',
 ] as const;
 export type Feat = (typeof FEATS)[number];
 
@@ -114,6 +114,8 @@ const LIST = {
     launches: [[1, 5], 'launches'],
     toppled: [ONE, 'toppled'],
     thrust: [ONE, 'thrust'],
+    malls: [[1, 5], 'malls'],
+    bargain: [ONE, 'bargain'],
     matches: [[1, 5], 'matches'],
     sector: [ONE, 'sector'],
     pens: [[1, 7, 30], 'pens'],

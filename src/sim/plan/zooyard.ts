@@ -79,7 +79,7 @@ export function layZoo(l: Lot, q: Site): void {
     Object.assign(l.out[l.out.length - 1]!, more);
   };
   p.pad(-HALF, HALF, 0, DEEP, SURFACE.grass, LAWN, 0);
-  layCars(p, rng, CARS, WAY, 0.68, SERVICE_AT);
+  layCars(p, rng, CARS, WAY, 'leisure', SERVICE_AT);
 
   // From the cars to the gate, the avenue, and the paths around the enclosures.
   const path = (a0: number, a1: number, b0: number, b1: number, colour = GRAVEL): void => p.pad(a0, a1, b0, b1, colour === PAVING ? SURFACE.paving : SURFACE.loose, colour);

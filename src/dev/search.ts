@@ -84,6 +84,7 @@ const LARGE = {
   dam: ['Dam', area('dam')],
   funfair: ['Amusement park', area('funfair')],
   launch: ['Launch site', area('launch')],
+  mall: ['Large shopping centre', area('mall')],
   stadium: ['Stadium', area('stadium')],
   zoo: ['Zoo', area('zoo')],
   water: ['Open water', area('water')],

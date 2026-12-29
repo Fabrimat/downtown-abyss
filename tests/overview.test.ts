@@ -39,6 +39,7 @@ const FILL: Record<Area, string> = {
   dam: '#00ffe0',
   funfair: '#ff00c8',
   launch: '#101010',
+  mall: '#ff7a00',
   stadium: '#101010',
   zoo: '#202020',
 };

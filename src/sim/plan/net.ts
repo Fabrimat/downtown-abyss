@@ -64,6 +64,8 @@ export interface Block {
   fair?: Site;
   /** The launch site in it, see launch.ts. */
   pad?: Site;
+  /** The large shopping centre in it, see mall.ts. */
+  mall?: Site;
   /** The stadium in it, see stadium.ts. */
   arena?: Site;
   /** The zoo in it, see zoo.ts. */

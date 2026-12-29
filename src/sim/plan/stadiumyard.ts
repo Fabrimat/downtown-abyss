@@ -43,9 +43,9 @@ export function layStadium(l: Lot, q: Stadium): void {
   };
   p.pad(-HALF, HALF, 0, DEEP, SURFACE.grass, 0x86bd5c, 0);
 
-  // Beside the road everybody parks. On the day of a match hardly a space is left.
+  // Beside the road everybody parks.
   const end = HALF - 1;
-  layCars(p, rng, end, WAY, 0.82);
+  layCars(p, rng, end, WAY, 'fun');
 
   // The square in front of the gates.
   const back = CARS_END;

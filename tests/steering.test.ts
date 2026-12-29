@@ -5,13 +5,15 @@
  */
 import { describe, expect, test } from 'vitest';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
+import { depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
 import { Cutter } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
-import { ride } from '../src/sim/plan/streets';
+import { laneAt, ride } from '../src/sim/plan/streets';
 import { chassis, roll, settle, tilt, trail, Turnabout, veer, type Pose } from '../src/sim/steering';
 import type { Car, TrafficEnv } from '../src/sim/traffic';
+import { measure, Wall } from '../src/sim/solids';
 import { State, type Obj } from '../src/sim/world';
 import { Watch, report, tally } from './overlaps';
 import { empty } from './places';
@@ -225,11 +227,13 @@ describe('turning round', () => {
     // Whatever is longer than a car cannot turn round between two kerbs that are 7.2 m apart. Every street is that
     // narrow, but some of the roads between the areas are wider.
     const least = kind === 'link' && ARCH[key].d > 5 ? 4.4 : 0;
+    // The way back has to be long enough to straighten up before the next light, which stays red: time stands still here.
+    const back = least > 0 ? 36 : 20;
     for (let seed = 1; seed <= 80; seed++) {
       const game = new Game({ seed, mode: 'sated' });
       game.prepare();
       const { traffic } = game;
-      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'car' : key] && k.line.kind === kind && k.line.half > least && k.s > 20 && k.s < k.line.length - 32);
+      const c = traffic.cars.find((k) => k.active && k.turn < 0 && k.obj.arch === ARCH[rare ? 'car' : key] && k.line.kind === kind && k.line.half > least && k.s > back && k.s < k.line.length - 32);
       if (!c) continue;
       if (rare) {
         const { x, z } = c.obj;
@@ -386,6 +390,35 @@ describe('turning round', () => {
       most = Math.max(most, c.side, c.pull);
     }
     expect(most).toBeLessThan(1.4);
+  });
+
+  test('nobody drives into the corner of a car that stands across the kerb', () => {
+    const { game, c, env } = alone('car', 'street');
+    const [obj, from] = [c.obj, c.s];
+    const wall = { ...env, x: env.x + 400, range: 900 };
+    // At every slant, reaching a little or a lot into the lane, and at any point of a step.
+    for (const yaw of [0.5, 0.8, 1.1, 2.2]) {
+      for (const beside of [2.1, 2.5, 2.9]) {
+        for (const ahead of [14, 14.2, 14.4]) {
+          Object.assign(c, { s: from, v: 7, stuck: 0, blocked: 0, faced: 0, pull: 0, side: 0, aim: 0 });
+          Object.assign(c.drift, { off: 0, slope: 0 });
+          game.traffic.settleIn(c);
+          const [x, z, fx, fz] = ride(c.line, c.dir, c.s + ahead, laneAt(c.line, c.lane) + beside);
+          const other = game.world.spawn(ARCH.car, x, z, Math.atan2(fx, fz) + yaw, 1, 1, 1, 0xffffff, State.Still);
+          game.world.abandon(other);
+          const box = measure(other, new Wall(other));
+          let most = 0;
+          // Until it has stopped. After a while it would push the other one aside.
+          for (let t = 0; t < 3; t += DT) {
+            game.traffic.update(DT, wall);
+            most = Math.max(most, depth(c.box, box));
+          }
+          expect(c.obj).toBe(obj);
+          expect(most, `${yaw} rad, ${beside} m beside, ${ahead} m ahead`).toBeLessThan(0.08);
+          game.world.destroy(other);
+        }
+      }
+    }
   });
 
   test('nobody keeps the white lights on while standing after a crash', () => {

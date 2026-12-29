@@ -11,6 +11,7 @@ import type { Service } from './sim/services';
 import type { DamEvent } from './sim/dam';
 import type { FairEvent } from './sim/funfair';
 import type { LaunchEvent } from './sim/launch';
+import type { MallEvent } from './sim/mall';
 import type { MatchEvent } from './sim/stadium';
 import type { ZooEvent } from './sim/zoo';
 import type { PlugEvent } from './sim/tender';
@@ -177,6 +178,11 @@ export class Ledger {
     else if (e === 'topple') this.best('toppled', 1);
   }
 
+  mall(e: MallEvent): void {
+    if (e === 'down') this.add('malls');
+    else if (e === 'sale') this.best('bargain', 1);
+  }
+
   match(e: MatchEvent): void {
     if (e === 'won') this.add('matches');
   }
@@ -233,12 +239,12 @@ export class Ledger {
     const g = this.game;
     const { hole, rules, counts, world } = g;
     const { feats } = this.save;
-    this.best('radius', hole.r);
+    this.best('radius', g.widest);
     this.best('level', g.level);
     this.best('day', g.day);
     this.best('score', g.score);
-    if (hole.r >= 5 && this.gulps === 0) this.best('nogulp', 1);
-    if (hole.r >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
+    if (g.widest >= 5 && this.gulps === 0) this.best('nogulp', 1);
+    if (g.widest >= 3 && counts.people + counts.animals === 0) this.best('meatless', 1);
     if (Math.hypot(hole.x - g.startX, hole.z - g.startZ) >= JOURNEY) this.best('far', 1);
     if (rules.hunger) {
       if (hole.r >= 8) this.best('hungry', 1);

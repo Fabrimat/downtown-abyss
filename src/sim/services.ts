@@ -134,7 +134,12 @@ export class Services {
 
   /** Is a patrol looking at the hole right now? */
   get watched(): boolean {
-    return this.jobs.some((j) => j.what === 'police' && j.duty.there);
+    return this.lookingOn().length > 0;
+  }
+
+  /** The patrols that look at the hole right now. */
+  lookingOn(): Obj[] {
+    return this.jobs.filter((j) => j.what === 'police' && j.duty.there).map((j) => j.obj);
   }
 
   /** Is this the patrol that was looking? */

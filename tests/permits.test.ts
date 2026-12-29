@@ -104,6 +104,8 @@ const EARN: Record<string, (d: Desk) => void> = {
   launches: (d) => times(5, () => d.ledger.launch('up')),
   toppled: (d) => d.ledger.launch('topple'),
   thrust: (d) => d.ledger.launch('thrust'),
+  malls: (d) => times(5, () => d.ledger.mall('down')),
+  bargain: (d) => d.ledger.mall('sale'),
   matches: (d) => times(5, () => d.ledger.match('won')),
   sector: (d) => d.eat('stand', 1, 40),
   pens: (d) => times(30, () => d.ledger.zoo('out')),

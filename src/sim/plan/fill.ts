@@ -7,25 +7,29 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
+import { ISLE, SHELTER, SIGN, SWING, edge, type Bay } from './bays';
 import { civic, isCivic } from './civic';
+import type { Crowd } from './crowds';
 import { layDam } from './damyard';
 import { layFair } from './fairground';
 import { layPad } from './launchyard';
+import { layMall } from './mallyard';
 import { layStadium } from './stadiumyard';
 import { layZoo } from './zooyard';
 import type { Berth, Drive } from './drives';
 import type { Area } from './face';
 import { eatery, figure, food } from './eats';
+import { carpark } from './carparks';
 import { errand } from './errands';
 import { camp, field, meadow, settle } from './farm';
 import type { Round } from '../rounds';
-import type { Yard } from './stands';
+import { clearOf, type Yard } from './stands';
 import { settleIn, takeSeats } from './folk';
 import type { Climb } from './macro';
 import { LANDING } from './ferries';
 import { pitches } from './pitches';
 import type { Heap, Pad } from './plot';
-import { REACH_OUT, STRIP, wharf, type Port } from './port';
+import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
@@ -59,6 +63,8 @@ export interface Item {
   riders?: number;
   /** People who do something particular. `day`: at night hardly any of them are there. */
   folk?: { act?: Act; role?: Role; held?: Held; day?: boolean };
+  /** A parked car that is there only when its rank is below the share of its kind of place, see crowds.ts. */
+  busy?: readonly [when: Crowd, rank: number];
   /** Businesses on the ground floor. */
   fronts?: readonly Front[];
   /** A wire: the places at both ends where a mast holds it, as x and z in turn. */
@@ -168,7 +174,7 @@ export class Lot {
   constructor(
     readonly block: Block,
     readonly area: Area,
-    private readonly seed: number,
+    readonly seed: number,
     obstacles: readonly Pts[],
     /** The stops along a line. */
     readonly berths: (l: Line) => readonly Berth[] = () => [],
@@ -371,6 +377,7 @@ function row(l: Lot, pick: (line: Line) => [ArchKey, number, number, number, num
 
 function suburbs(l: Lot): void {
   const { rng } = l;
+  carpark(l);
   row(
     l,
     // What people need every day is around the corner, most of it on the main road.
@@ -409,6 +416,7 @@ function village(l: Lot): void {
   const { rng } = l;
   const [cx, cz] = centroid(l.block.pts);
   if (rng.chance(0.1)) l.place('church', cx, cz, 0, 1, rng.pick(l.walls), 0.85);
+  carpark(l);
   row(
     l,
     (line) => (rng.chance(line.kind === 'link' ? 0.8 : 0.24) ? ['cornershop', 0.95, rng.range(0.92, 0.98), 0.9, rng.pick(l.walls)] : ['house', rng.range(0.85, 1.15), rng.range(0.85, 1.05), rng.range(0.9, 1.1), rng.pick(l.walls)]),
@@ -433,6 +441,7 @@ function oldtown(l: Lot): void {
   if (roll < 0.11) {
     // A market square.
     l.place(rng.chance(0.6) ? 'fountain' : 'statue', cx, cz, 0, 1, 0xffffff);
+    carpark(l, true);
     l.scatter('marketstall', 9, [0xd9574a, 0x3f8f86, 0xf0b63c], 0.9, 1.05, 0.8);
     l.scatter('table', 8, [0xd9574a, 0xf4d9a0]);
     l.scatter('bench', 4, WHITE);
@@ -442,11 +451,13 @@ function oldtown(l: Lot): void {
     return;
   }
   if (roll < 0.17 && l.place('church', cx, cz, 0, 1, rng.pick([0xf3e6cf, 0xe6b8a2, 0xc9b28f]), rng.range(0.9, 1.15))) {
+    carpark(l, true);
     l.scatter('bigtree', 9, LEAVES_OLD, 0.7, 1);
     l.scatter('bench', 5, WHITE);
     l.scatter('flowers', 5, [0xf2b8c6, 0xf4d35e]);
     return;
   }
+  carpark(l);
   row(
     l,
     () => {
@@ -470,6 +481,7 @@ function downtown(l: Lot, grand: number): void {
   if (rng.chance(0.12)) {
     const [cx, cz] = centroid(l.block.pts);
     l.place(rng.chance(0.5) ? 'statue' : 'fountain', cx, cz, 0, 1, 0xffffff);
+    carpark(l, true);
     l.scatter('foodtruck', 3, [0xe4574c, 0xf4b942, 0x3f8f86], 1, 1, 0.6);
     l.scatter('kiosk', 1, [0x3f8f86, 0xd9574a]);
     l.scatter('flowerkiosk', 1, [0x3f8f86, 0x8a5aa8]);
@@ -479,6 +491,7 @@ function downtown(l: Lot, grand: number): void {
     l.scatter('worker', 14, [0x3d4a66, 0x59616e, 0xf2efe6, 0x7a4b52]);
     return;
   }
+  carpark(l);
   row(
     l,
     () => {
@@ -509,7 +522,7 @@ function pier(l: Lot, port: Port): void {
     const arch = ARCH[s.key];
     const yaw = Math.atan2(s.fx, s.fz);
     // Its arm hangs over the water, the legs have to stand on the pier.
-    const over = s.key === 'gantry' ? REACH_OUT + 0.6 : 0;
+    const over = s.key === 'gantry' ? REACH_OUT + 0.6 : s.key === 'quaycrane' ? OVER_SHIPS + 0.6 : 0;
     const x = s.x - (s.fx * over) / 2;
     const z = s.z - (s.fz * over) / 2;
     const small = arch.w * arch.d < 2;
@@ -517,6 +530,7 @@ function pier(l: Lot, port: Port): void {
     l.put(s.key, s.x, s.z, yaw, s.tint, s.scale);
     if (s.folk) l.out[l.out.length - 1]!.folk = s.folk;
     if (s.high) l.out[l.out.length - 1]!.sy = s.high;
+    if (s.roam !== undefined) l.out[l.out.length - 1]!.roam = s.roam;
   }
   l.hem(14);
 }
@@ -533,6 +547,7 @@ function yards(l: Lot, port: Port | null): void {
   const large = port !== null && wharf(port.quay, mx, mz);
   // Nothing else in front of the stacks, not even a crate.
   if (large) l.hem(STRIP);
+  else carpark(l);
   row(
     l,
     () => {
@@ -595,6 +610,7 @@ function park(l: Lot): void {
   // In a crooked park the middle may lie on a path.
   if (!l.place(piece, cx, cz, 0, 1, 0xffffff)) l.scatter(piece, 1, WHITE);
   if (l.block.area > 20000) l.scatter(piece === 'fountain' ? 'gazebo' : 'fountain', 1, WHITE);
+  carpark(l);
   l.scatter('icekiosk', rng.chance(0.5) ? 1 : 0, [0xf2a7b8, 0x8fd0c4, 0xf6d27a]);
   l.scatter('flowerkiosk', rng.chance(0.2) ? 1 : 0, [0x3f8f86, 0x8a5aa8]);
   const n = Math.min(4, l.block.area / 4000);
@@ -676,6 +692,7 @@ function fishing(l: Lot): void {
 function beach(l: Lot): void {
   const { rng } = l;
   l.hem(5);
+  carpark(l);
   // Huts in a row along the road, all looking at the sea.
   let next = rng.range(10, 30);
   let bar = rng.range(20, 60);
@@ -770,6 +787,9 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
     } else if (area === 'launch') {
       if (b.pad) layPad(l, b.pad);
       meadow(l);
+    } else if (area === 'mall') {
+      if (b.mall) layMall(l, b.mall);
+      meadow(l);
     } else if (area === 'stadium') {
       if (b.arena) layStadium(l, b.arena);
       meadow(l);
@@ -782,7 +802,7 @@ export function fillBlock(b: Block, area: Area, seed: number, grand: number, obs
       gardens(l);
     }
     settle(l);
-    settleIn(l.out, area, seed);
+    settleIn(l.out, area, seed, (x, z) => l.yards.every((y) => clearOf(y, x, z, 0.4)));
   }
   return { items: l.out, boxes: l.boxes, doorsteps: l.doorsteps, pads: l.pads, heaps: l.heaps, drives: l.drives, yards: l.yards };
 }
@@ -816,6 +836,7 @@ export function wild(area: Area, seed: number, i: number, j: number, high = 0, s
     case 'dam':
     case 'funfair':
     case 'launch':
+    case 'mall':
     case 'stadium':
     case 'zoo':
     case 'meadow':
@@ -914,9 +935,11 @@ export interface Shelter {
 
 /** Metres from the kerb to the middle of a row of cones, on the pavement: cars pull over to the kerb. */
 const CONES = 0.3;
+/** The shelter of an island is not as deep as others. */
+const SLAB = 0.65;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = []): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = []): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -1013,6 +1036,23 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     // The stop comes first, everything else finds a place around it.
     for (const h of halts) {
       if (h.side !== side) continue;
+      const b = bays.find((q) => q.side === side && q.island);
+      if (b) {
+        // On the island, with its back to the cycle path. The path and the way around it stay free.
+        const at = (o: number): number => side * (edge(l) + o);
+        const item = drop('busstop', h.s, at(SHELTER), ...face(h.s, true), h.tint);
+        const it = items[item];
+        if (it) it.sz = SLAB;
+        out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
+        drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, at(SIGN), ...face(h.s, true), h.tint);
+        drop('bin', h.s + side * 3.3, at(1.6), 0, 1, 0x46597a);
+        drop('lamp', h.s - side * (ISLE + 0.6), at(0.7), ...face(h.s, true));
+        for (let s = h.s - ISLE - SWING; s <= h.s + ISLE + SWING; s += 2) {
+          const [x, z, ux, uz] = spot(s, side * (l.half + WALK / 2));
+          taken.push({ x, z, ux, uz, hw: 1.1, hd: WALK / 2 });
+        }
+        continue;
+      }
       const item = drop('busstop', h.s, wall, ...face(h.s, true), h.tint);
       out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
       // Hands off the pavement in front of it, where people queue and get off.

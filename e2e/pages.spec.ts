@@ -56,9 +56,9 @@ function trouble(): string[] {
   return out;
 }
 
-const PAGES = ['permits', 'mutations', 'looks', 'records', 'settings'];
+const PAGES = ['permits', 'mutations', 'looks', 'records', 'museum', 'settings'];
 /** Every picture at the size of a computer takes long without a graphics card, so its pages are shared out. */
-const partsOf = (screen: string): string[][] => (screen === 'pc' ? [PAGES.slice(0, 3), PAGES.slice(3)] : [PAGES]);
+const partsOf = (screen: string): string[][] => (screen === 'pc' ? [PAGES.slice(0, 3), ['records', 'settings'], ['museum']] : [PAGES]);
 /** Not scrollIntoViewIfNeeded: that waits for pictures every time. */
 const scrollTo = (row: Locator): Promise<void> => row.evaluate((e) => e.scrollIntoView({ block: 'center' }));
 
@@ -78,7 +78,7 @@ for (const screen of pick('SCREEN', Object.keys(SCREENS))) {
         await page.goto(`./?debug&nosw&fixed=low&seed=7&lang=${lang}`);
         if (process.env['LETTERS']) await page.addStyleTag({ content: BROAD });
         const files = page.locator('.title .dossier');
-        await expect(files).toHaveCount(5, { timeout: 60_000 });
+        await expect(files).toHaveCount(6, { timeout: 60_000 });
         if (scene === 'night') await page.evaluate(() => ((window as never as { abyss: { game: { time: number } } }).abyss.game.time = 135));
         await page.waitForTimeout(800);
         const found: string[] = [];

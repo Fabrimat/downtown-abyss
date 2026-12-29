@@ -9,6 +9,7 @@ import type { Act } from '../keys';
 import { MARGIN, Survey, appetite, arrival, cover, heading, type Grade, type Name, type Sheet } from '../sim/atlas';
 import type { Game } from '../sim/game';
 import { AREAS, type Area } from '../sim/plan/face';
+import type { Route } from '../sim/plan/ferries';
 import type { Pts } from '../sim/plan/shape';
 import type { Weather } from '../sim/seasons';
 import { CH } from '../sim/terrain';
@@ -59,6 +60,9 @@ const YELLOW = '#ffe07a';
 const HAZARD = '#f2703a';
 const PINK = '#f9c6d2';
 const WATER = '#4fa3c0';
+/** What no longer runs, and the line through its sign. */
+const GREY = '#b9b7c2';
+const SHUT = '#c8402f';
 export const TINT: Record<Area, string> = {
   water: WATER,
   suburbs: '#cfe39a',
@@ -94,12 +98,13 @@ export const TINT: Record<Area, string> = {
   dam: '#a9c3c9',
   funfair: '#f49ac1',
   launch: '#d5d9a4',
+  mall: '#f0b27a',
   stadium: '#6fcf97',
   zoo: '#8bd17c',
 };
 
 /** How much of the season shows in an area: trees and grass, and snow. All water stays as it is, since the sea does not freeze. */
-const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6, dam: 0.5, funfair: 0.2, launch: 0.5, stadium: 0.3, zoo: 0.7 };
+const GREEN: Partial<Record<Area, number>> = { suburbs: 0.7, park: 1, village: 0.6, fields: 0.35, forest: 1, meadow: 0.6, shore: 0.25, mountain: 0.4, beach: 0.1, fishing: 0.3, camping: 0.9, landfill: 0.2, prison: 0.3, power: 0.2, school: 0.3, sports: 0.8, cemetery: 0.9, airfield: 0.6, walled: 0.2, alpine: 0.8, yule: 0.6, dam: 0.5, funfair: 0.2, launch: 0.5, mall: 0.2, stadium: 0.3, zoo: 0.7 };
 
 const mix = (a: string, b: string, t: number): string => {
   const at = (hex: string, k: number): number => parseInt(hex.slice(k, k + 2), 16);
@@ -142,6 +147,8 @@ const TAP_SLOP = 10;
 const TAP_TIME = 450;
 /** Milliseconds per frame for the survey, and again for painting tiles. The run stands still meanwhile. */
 const BUDGET = 12;
+/** Ferries are asked for in squares of so many metres. */
+const SEA = 800;
 
 interface Tile {
   canvas: HTMLCanvasElement;
@@ -241,6 +248,7 @@ export class CityMap {
   private survey: Survey | null = null;
   private plates = new WeakMap<Sheet, Plate>();
   private surveyed = false;
+  private readonly ways = new Map<string, readonly Route[]>();
   private readonly tiles = new Map<string, Tile>();
   private readonly spare: HTMLCanvasElement[] = [];
   private clock = 0;
@@ -377,6 +385,7 @@ export class CityMap {
     this.game = null;
     this.survey = null;
     this.plates = new WeakMap();
+    this.ways.clear();
     // Hand the memory back right away instead of waiting for the garbage collector.
     for (const t of this.tiles.values()) t.canvas.width = t.canvas.height = 0;
     for (const c of this.spare) c.width = c.height = 0;
@@ -643,6 +652,8 @@ export class CityMap {
     row(drawn('rails'), t('map.rails'));
     row(drawn('buses'), t('map.buses'));
     row(el('span', 'map-swatch station', sign(MAP_PATH.station)), t('map.station'));
+    row(el('span', 'map-swatch ferry', sign(MAP_PATH.ferry)), t('map.ferry'));
+    row(el('span', 'map-swatch ferry shut', sign(MAP_PATH.ferry)), t('map.ferry_shut'));
     row(drawn('been'), t('map.been'));
     row(el('span', 'map-swatch you'), t('map.you'));
     row(el('span', 'map-swatch event', sign(MAP_PATH.event)), t('map.event'));
@@ -716,6 +727,8 @@ export class CityMap {
     this.sheets();
     ctx.setTransform(this.ratio, 0, 0, this.ratio, 0, 0);
 
+    const ferries = this.ferries(g);
+    this.courses(g, ferries);
     const { hole } = g;
     const me = this.locate(hole.x, hole.z);
     if (this.goal) {
@@ -745,6 +758,7 @@ export class CityMap {
     this.crews(g, false);
     this.labels(g);
     this.stations();
+    this.berths(g, ferries);
     if (this.scale >= SIGNS) this.signs();
     this.crews(g, true);
     this.you(g, me.x, me.y);
@@ -1069,6 +1083,88 @@ export class CityMap {
       for (const [x, z] of s.stations) {
         const p = this.locate(x, z);
         if (!this.taken(p.x, p.y, r, r)) this.badge(p.x, p.y, r, MAP_PATH.station, this.inks.ink, this.inks.chalk);
+      }
+    }
+  }
+
+  /** The ways of all ferries in view. Those that are not known yet follow in the next frames. */
+  private ferries(g: Game): Route[] {
+    const [x0, z0, x1, z1] = this.view(20);
+    const out = new Map<number, Route>();
+    const from = clock();
+    for (let j = Math.floor(z0 / SEA); j <= Math.floor(z1 / SEA); j++) {
+      for (let i = Math.floor(x0 / SEA); i <= Math.floor(x1 / SEA); i++) {
+        const key = `${i}:${j}`;
+        let ways = this.ways.get(key);
+        if (!ways) {
+          if (clock() - from > BUDGET) {
+            this.dirty = true;
+            continue;
+          }
+          this.ways.set(key, (ways = g.world.plan.macro.routes((i + 0.5) * SEA, (j + 0.5) * SEA)));
+        }
+        for (const r of ways) out.set(r.id, r);
+      }
+    }
+    return [...out.values()];
+  }
+
+  /** Is a ferry still running? Not without its ship, or without one of its berths. */
+  private runs(g: Game, r: Route): boolean {
+    return g.ferries.timetable.standing({ id: r.id, from: r.from.id, to: r.to.id, pts: r.pts }).open;
+  }
+
+  /** Ferries are white dashes on the water, and thin grey ones when they no longer run. */
+  private courses(g: Game, ferries: readonly Route[]): void {
+    const { ctx } = this;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    for (const r of ferries) {
+      const open = this.runs(g, r);
+      ctx.beginPath();
+      for (let k = 0; k < r.pts.length; k += 2) {
+        const p = this.locate(r.pts[k]!, r.pts[k + 1]!);
+        ctx.lineTo(p.x, p.y);
+      }
+      ctx.setLineDash(open ? [9, 6] : [4, 7]);
+      ctx.strokeStyle = SOOT;
+      ctx.lineWidth = open ? 5.5 : 4;
+      ctx.stroke();
+      ctx.strokeStyle = open ? WHITE : GREY;
+      ctx.lineWidth = open ? 3 : 2.5;
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
+
+  /** A sign at both ends of a ferry. When it no longer runs they are crossed out, and one more stands halfway. */
+  private berths(g: Game, ferries: readonly Route[]): void {
+    const { ctx } = this;
+    const r = clamp(this.scale * 0.55, 8, 12);
+    for (const f of ferries) {
+      const open = this.runs(g, f);
+      const m = (f.pts.length >> 2) * 2;
+      const at: [number, number][] = [
+        [f.from.x, f.from.z],
+        [f.to.x, f.to.z],
+      ];
+      if (!open) at.push([f.pts[m]!, f.pts[m + 1]!]);
+      for (const [x, z] of at) {
+        const p = this.locate(x, z);
+        if (this.taken(p.x, p.y, r, r)) continue;
+        this.block(p.x, p.y, r, r);
+        this.badge(p.x, p.y, r, MAP_PATH.ferry, open ? WHITE : GREY, SOOT);
+        if (open) continue;
+        ctx.beginPath();
+        ctx.moveTo(p.x - r * 0.75, p.y - r * 0.75);
+        ctx.lineTo(p.x + r * 0.75, p.y + r * 0.75);
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = WHITE;
+        ctx.stroke();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = SHUT;
+        ctx.stroke();
       }
     }
   }

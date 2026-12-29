@@ -286,6 +286,8 @@ export function play(run: Run, seed: number, seconds: number, dt: number, watch:
   game.prepare();
   // The last operation must not end the run before the time is up.
   game.crews.air.plugging = false;
+  // Nor does anybody shovel: the size of the hole is set below, as hunger is.
+  Object.assign(game, { rules: { ...game.rules, fill: false } });
   const auto = new Autoplayer(game);
   const list = watch(game);
   const blocks = new Blocks(game);
