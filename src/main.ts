@@ -76,7 +76,7 @@ type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
-/** Prototype: a city shared with other pages on this computer, see docs/coop.md. Not part of what is built. */
+/** A city shared with other pages on this computer, see docs/coop.md. Not part of what is built. */
 const coop = import.meta.env.DEV && params.has('coop');
 const shelf = coop ? scratch(own) : own;
 const app = document.getElementById('app')!;
@@ -789,6 +789,8 @@ async function boot(): Promise<void> {
   /** Begins a run, or goes on with the one that was left. A new one counts the old one as it is. */
   const start = (from: Kept | null = null): void => {
     if (lost || !upToDate()) return;
+    // The city goes on without this run, so whoever wants another one joins again.
+    if (company?.busy) return void location.reload();
     if (updater.ready) return void updater.apply();
     // First of all, while the browser still remembers the tap.
     if (save.settings.fullscreen) full.set(true);

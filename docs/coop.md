@@ -1,6 +1,6 @@
-# A shared city (prototype)
+# A shared city
 
-Two to four pages on one computer, each with its own hole, in the same city. What one eats is gone for all. It is only there to try out and to measure, and nothing of it is in what is built.
+Two to four pages on one computer, each with its own hole, in the same city. What one eats is gone for all. It is only there to try out and to measure. The session and its messages are not in what is built, only the few places in `src/sim` and `src/main.ts` that they hold on to, and those do nothing there.
 
 ```sh
 SESSION=1 SEED=1 npm run dev -- --host 127.0.0.1
@@ -29,7 +29,10 @@ The hole of somebody else is a `Gap` of the kind `friend`, shown 0.15 seconds la
 - When two eat the same thing at once, both get the points on their own page. The referee knows who was first.
 - The size of a hole is what its page says.
 - There is no coming back after a lost connection: the others are gone, and the page plays on alone.
-- No Department, no hunger, no cards, no menu, no accounts. A page that is paused leaves its hole standing.
+- What is lent to a ferry or taken by its queue (`src/sim/boarding.ts`) is not reported, so it can still stand on the other page.
+- What the referee refuses stays gone on the page that sent it. That only happens when two were at it at once.
+- Nobody hunts, and there is no hunger, no cards and no accounts. The hole is still shovelled shut slowly, as in the mode without hunger. A page that is paused leaves its hole standing.
+- Whoever begins again, or goes back to the title and starts, loads the page anew and joins again.
 - Pages need the same browser engine: a few chunks of some cities are numbered differently in others.
 
 `tests/coop.test.ts` plays two holes in one process and compares what is gone on both pages and at the referee.

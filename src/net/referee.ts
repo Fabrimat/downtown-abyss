@@ -20,6 +20,8 @@ const EXTRAS = 64;
 /** Something may be taken from so many radii away, and so many metres more. */
 const REACH = 2.6;
 const SLACK = 16;
+/** Metres from a hole to the middle of the furthest chunk where its page can knock something over. */
+const FAR = 1200;
 /** A gulp takes what is a little too large. */
 const GULPED = 1.3;
 
@@ -111,6 +113,8 @@ export class Referee {
   }
 
   private take(b: Bite, spot: Spot): boolean {
+    // Before anything is worked out: no page has things so far from its hole.
+    if (Math.hypot((b.cx + 0.5) * CH - spot.x, (b.cz + 0.5) * CH - spot.z) > FAR + spot.r * REACH) return false;
     const { items } = this.tile(b.cx, b.cz);
     if (b.of < items.length || b.of > items.length + EXTRAS) return false;
     const it = items[b.index];

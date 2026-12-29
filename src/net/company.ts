@@ -92,6 +92,11 @@ export class Company {
     return { seed, x, z, mode: 'sated', joined: { time: this.time, season, christmas, taken: unpackTaken(taken) } };
   }
 
+  /** Has the run begun? Another one needs another page, see `start` in main.ts. */
+  get busy(): boolean {
+    return !!this.game;
+  }
+
   attach(game: Game): void {
     this.game = game;
     // Nobody hunts yet: there is no Department for two.
@@ -105,11 +110,13 @@ export class Company {
   }
 
   private lost({ key: at, index, of }: Loan, o: Obj): void {
-    if (this.hearing) return;
+    if (this.hearing || !this.open) return;
     const { hole, world } = this.game!;
     const c = world.chunks.get(at);
     if (!c) return;
-    const fell = Math.hypot(o.x - hole.x, o.z - hole.z) < hole.r * 2.5 + o.reach + 4 && o.need <= hole.r * 1.12;
+    // People who run away are gone from their place as well.
+    const near = o.arch.cat === 'people' ? this.game!.under(o, hole.r) : Math.hypot(o.x - hole.x, o.z - hole.z) < hole.r * 2.5 + o.reach + 4;
+    const fell = near && o.need <= hole.r * 1.12;
     this.bites.push({ cx: c.cx, cz: c.cz, index, of, kind: kindOf(c.data.items[index]?.arch.key ?? ''), fell });
   }
 
@@ -210,7 +217,7 @@ export class Company {
         // It has fitted there, whatever this page thinks.
         o.need = Math.min(o.need, gap.r * 0.95);
         if (!game.claim(o, 0, 0, gap, TOW)) world.destroy(o);
-      } else if (b.fell || !seen || !game.claim(o, 0, 0)) world.destroy(o);
+      } else if (b.fell || !seen || !(o.arch.cat === 'people' ? game.people.startle(o) : game.claim(o, 0, 0))) world.destroy(o);
     }
     this.hearing = false;
   }

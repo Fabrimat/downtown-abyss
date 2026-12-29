@@ -1,11 +1,13 @@
 /** Two pages in one city, without sockets: what one eats is gone for the other, and nothing counts twice. */
 import { expect, test } from 'vitest';
+import { local, ownPage } from '../scripts/session';
 import { Company, type Line, type Welcome } from '../src/net/company';
 import { MOST_BITES, kindOf, packPassed, packRefused, packReport, unpackPassed, unpackRefused, unpackReport, type Bite } from '../src/net/protocol';
 import { Referee } from '../src/net/referee';
 import { scratch } from '../src/net/scratch';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Game, NO_HOOKS } from '../src/sim/game';
+import { State } from '../src/sim/world';
 
 const BITE: Bite = { cx: -3, cz: 70000, index: 5, of: 40, kind: kindOf('can'), fell: true };
 const SPOT = { x: -1234.56, z: 2_000_010.25, r: 3.21, vx: -7.5, vz: 12.25 };
@@ -133,4 +135,73 @@ test('a bite counts once, and only where it can be', () => {
   expect(refused(w.id, bite)).toBe(false);
   expect(refused(other.id, bite), 'somebody was first').toBe(true);
   expect(referee.report(9, packReport({ spot, bites: [] })), 'nobody').toBeNull();
+});
+
+test('only pages of this computer get in', () => {
+  const from = (remoteAddress: string, host: string, origin?: string): Parameters<typeof local>[0] => ({ socket: { remoteAddress }, headers: { host, ...(origin && { origin }) } });
+  expect(ownPage(from('127.0.0.1', '127.0.0.1:5173', 'http://127.0.0.1:5173'))).toBe(true);
+  expect(ownPage(from('::1', '[::1]:5173', 'http://[::1]:5173'))).toBe(true);
+  expect(ownPage(from('::ffff:127.0.0.1', 'localhost', 'http://localhost'))).toBe(true);
+  expect(ownPage(from('192.168.1.7', 'localhost:5173', 'http://localhost:5173')), 'another computer').toBe(false);
+  expect(ownPage(from('127.0.0.1', 'localhost:5173', 'http://example.org')), 'another site').toBe(false);
+  expect(ownPage(from('127.0.0.1', 'example.org:5173', 'http://example.org:5173')), 'a name that points here').toBe(false);
+  expect(ownPage(from('127.0.0.1', 'localhost:5173')), 'not a page').toBe(false);
+  expect(local(from('127.0.0.1', 'localhost.example.org'))).toBe(false);
+});
+
+/** Two pages side by side, and something small that stands in the city of both. */
+function pair(people: boolean): { table: Table; at: number; key: number } {
+  const table = new Table();
+  table.sit(0);
+  table.sit(0);
+  const [a] = table.pages;
+  const { x, z } = a!.game.hole;
+  for (const [key, c] of a!.game.world.chunks) {
+    const at = c.objs.findIndex((o) => o && o.state === State.Still && (o.arch.cat === 'people') === people && o.arch.need < 0.5 && Math.hypot(o.x - x, o.z - z) < 60);
+    if (at >= 0 && table.pages[1]!.game.world.chunks.get(key)?.objs[at]) return { table, at, key };
+  }
+  throw new Error('nothing there');
+}
+
+test('what a friend eats falls into the hole of the friend, and does not count here', () => {
+  const { table, at, key } = pair(false);
+  const [a, b] = table.pages as [(typeof table.pages)[0], (typeof table.pages)[0]];
+  const o = a.game.world.chunks.get(key)!.objs[at]!;
+  const seen = b.game.world.chunks.get(key)!.objs[at]!;
+  // The one goes there, the other stays away.
+  [a.game.hole.x, a.game.hole.z] = [o.x, o.z];
+  [b.game.hole.x, b.game.hole.z] = [o.x + 25, o.z];
+  a.game.hole.r = 2;
+  b.game.world.hidden = () => false;
+  table.rest();
+  const mine: unknown[] = [];
+  b.game.hooks.swallowed = (q) => void mine.push(q);
+  a.game.world.destroy(o);
+  let fell = false;
+  for (let k = 0; k < 90; k++) {
+    table.time += 1 / 30;
+    for (const p of table.pages) p.company.update(1 / 30);
+    b.game.update(1 / 30, 0, 0);
+    const body = b.game.bodies.list.find((q) => q.active && q.obj === seen);
+    fell ||= body?.home?.kind === 'friend' && body.eaten;
+  }
+  expect(b.company.stats.heard).toBeGreaterThan(0);
+  expect(fell).toBe(true);
+  expect(b.game.world.chunks.get(key)!.objs[at]).toBeNull();
+  expect(mine).not.toContain(seen);
+});
+
+test('people who run away have not been eaten', () => {
+  const { table, at, key } = pair(true);
+  const [a, b] = table.pages as [(typeof table.pages)[0], (typeof table.pages)[0]];
+  const o = a.game.world.chunks.get(key)!.objs[at]!;
+  const { look } = o;
+  [a.game.hole.x, a.game.hole.z] = [o.x + a.game.hole.r + 2, o.z];
+  b.game.world.hidden = () => false;
+  table.rest();
+  expect(a.game.people.startle(o)).not.toBeNull();
+  table.rest();
+  expect(table.referee.players.get(a.id)!.eaten).toBe(0);
+  expect(b.game.world.chunks.get(key)!.objs[at]).toBeNull();
+  expect(b.game.people.list.some((w) => w.active && w.obj.look === look)).toBe(true);
 });
