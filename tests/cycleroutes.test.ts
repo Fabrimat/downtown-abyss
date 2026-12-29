@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { Box, cover, depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
 import { faults } from '../src/sim/plan/check';
+import { Cutter } from '../src/sim/plan/chunk';
+import { CYCLING, STRIP } from '../src/sim/plan/ground';
+import { Land } from '../src/sim/plan/land';
 import { ROADS, type Line } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { first } from '../src/sim/plan/routes';
-import { along, away } from '../src/sim/plan/shape';
+import { along, away, inside } from '../src/sim/plan/shape';
+import { CH } from '../src/sim/terrain';
 import { massFor } from './places';
 
 const SEEDS = [1, 7, 11, 21];
@@ -58,6 +62,46 @@ describe('ways for cycles', () => {
       }
     }
     expect(wet).toEqual([]);
+  });
+
+  it('are red without a gap from the middle of a road they cross to the far side of its pavement, at every angle', () => {
+    const grey: string[] = [];
+    let slant = 0;
+    for (const seed of SEEDS) {
+      const { plan, lines } = routes(seed);
+      const cutter = new Cutter(plan, new Land(plan));
+      const red = (x: number, z: number): boolean => {
+        const [cx, cz] = [Math.floor(x / CH), Math.floor(z / CH)];
+        const { polys: p } = cutter.cut(cx, cz);
+        const [px, pz] = [x - cx * CH, z - cz * CH];
+        let top = -1;
+        let colour = 0;
+        for (let q = 0; q < p.length; q += 5 + p[q]! * 2) {
+          // The lines that are painted on it do not count.
+          if (p[q + 1]! < top || p[q + 1]! > STRIP || !inside(p.slice(q + 5, q + 5 + p[q]! * 2), px, pz)) continue;
+          top = p[q + 1]!;
+          colour = p[q + 3]!;
+        }
+        return colour === CYCLING;
+      };
+      for (const l of lines) {
+        for (const n of [l.a, l.b]) {
+          const road = n.lines.find((q) => ROADS[q.kind]);
+          if (!road || n.lines.filter((q) => q.kind === 'route').length < 2) continue;
+          const start = l.a === n;
+          const [, , dx, dz] = along(l.pts, start ? 0 : l.length);
+          const [, , rx, rz] = along(road.pts, road.a === n ? 0 : road.length);
+          const steep = Math.abs(dx * rz - dz * rx);
+          if (steep < 0.9) slant++;
+          for (let s = 0.5; s < Math.min((road.half + 4) / Math.max(0.5, steep) + 3, l.length / 2); s += 0.5) {
+            const [x, z, ux, uz] = along(l.pts, start ? s : l.length - s);
+            for (const o of [-0.8, 0, 0.8]) if (!red(x - uz * l.half * o, z + ux * l.half * o)) grey.push(`city ${seed} at ${x.toFixed(0)},${z.toFixed(0)}, ${s} m along, ${o}`);
+          }
+        }
+      }
+    }
+    expect(grey).toEqual([]);
+    expect(slant).toBeGreaterThan(0);
   });
 });
 

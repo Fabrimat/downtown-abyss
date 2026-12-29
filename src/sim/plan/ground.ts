@@ -32,6 +32,8 @@ export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 const LAYER = { block: 0, river: 1, yard: 2, verge: 3, climb: 4, lane: 5, walk: 6, ballast: 7, sleeper: 8, road: 9, strip: 10, mark: 11, rail: 12 } as const;
 /** How many there are. Shadows and signs on the ground lie above all of them. */
 export const LAYERS = Object.keys(LAYER).length;
+/** Above this one there are only lines and rails. */
+export const STRIP = LAYER.strip;
 
 /** Width of the slush on the road, and how far it lies over the kerb, so that no line shows between them. */
 const PLOUGHED = 1.25;
@@ -51,7 +53,7 @@ const TRACK = 0xb59f7c;
 const RAILS = 0xd8dbe0;
 const LAWN = 0x87a765;
 /** Paths for cycles, and the lane of the buses. */
-const CYCLING = 0xb0584a;
+export const CYCLING = 0xb0584a;
 const BUSES = 0x8a7a5e;
 /** Where a path for cycles is as high as the pavement, the slope up to it, the edge of a kerb, and slabs that one feels under the feet. */
 const LEVEL = 0xc98d78;
@@ -992,7 +994,12 @@ export function paintNode(g: Painter, n: Node): void {
     paintRoute(g, n, j);
     paths(g, j);
     for (const p of bends(n)) rails(g, p);
-  } else g.disc(n.x, n.z, half, LAYER.lane, SURFACE.loose, TRACK);
+  } else {
+    g.disc(n.x, n.z, half, LAYER.lane, SURFACE.loose, TRACK);
+    // Over a dirt road such a way just goes on.
+    const ways = n.lines.filter((l) => l.kind === 'route');
+    if (ways.length > 1) for (const l of ways) redden(g, l, n, 0, half * 2);
+  }
   if (n.lines.some((l) => l.kind === 'rail')) {
     // Boards between the rails.
     for (const l of roads) {
@@ -1003,37 +1010,61 @@ export function paintNode(g: Painter, n: Node): void {
   }
 }
 
+/** The direction in which a line leaves one of its ends. */
+function leaving(l: Line, n: Node): [number, number] {
+  const [, , dx, dz] = along(l.pts, l.a === n ? 0 : l.length);
+  return l.a === n ? [dx, dz] : [-dx, -dz];
+}
+
+/** Red over what lies on a way for cycles, between two places so far from one of its ends. */
+function redden(g: Painter, l: Line, n: Node, from: number, to: number): void {
+  const end = Math.min(to, l.length / 2);
+  if (end - from < 0.05) return;
+  g.ribbon(l.a === n ? slice(l.pts, from, end) : slice(l.pts, l.length - end, l.length - from), -l.half, l.half, LAYER.strip, SURFACE.asphalt, CYCLING);
+}
+
 /**
  * Where a way for cycles comes to a road: red over the pavement as far as the kerb. If it goes on at the other side the
  * road is red as well, between two rows of blocks, and the triangles tell who waits: the cars on a small road, the cycles
- * on a wide one, or where they turn onto the road because their own way ends.
+ * on a wide one, or where they turn onto the road because their own way ends. Hardly any of them crosses at a right angle,
+ * so everything ends along the kerb, and the row in front of the cars runs along the way.
  */
 function paintRoute(g: Painter, n: Node, j: Junction): void {
   const ways = n.lines.filter((l) => l.kind === 'route');
-  if (ways.length === 0) return;
+  const [road] = j.arms;
+  if (ways.length === 0 || !road) return;
   const kerb = Math.max(...j.arms.map((a) => a.half));
   const over = ways.length > 1;
   const lead = first(n);
   for (const l of ways) {
-    const [, , ax, az] = along(l.pts, l.a === n ? 0 : l.length);
-    const [dx, dz] = l.a === n ? [ax, az] : [-ax, -az];
+    const [dx, dz] = leaving(l, n);
     const { half } = l;
+    // Metres along the way to a line beside the road, `by` metres behind the kerb, for whoever is `o` metres from its middle.
+    const across = dz * road.dx - dx * road.dz;
+    const lean = (dx * road.dx + dz * road.dz) * Math.sign(across);
+    const edge = (by: number, o: number): number => (kerb + by - o * lean) / Math.max(0.5, Math.abs(across));
     // The edges come out over the pavement like those of a dirt road, so that one can turn.
     const wide = half + (over ? 0 : 0.9);
     const c = (s: number, o: number): [number, number] => [n.x + dx * s - dz * o, n.z + dz * s + dx * o];
-    g.piece([...c(kerb, -wide), ...c(kerb + WALK + 0.1, -half), ...c(kerb + WALK + 0.1, half), ...c(kerb, wide)], LAYER.strip, SURFACE.asphalt, CYCLING);
+    g.piece([...c(edge(0, -wide), -wide), ...c(edge(WALK + 0.1, -half), -half), ...c(edge(WALK + 0.1, half), half), ...c(edge(0, wide), wide)], LAYER.strip, SURFACE.asphalt, CYCLING);
+    // Some of them bend right behind the kerb.
+    redden(g, l, n, Math.max(edge(0, -half), edge(0, half)), Math.max(edge(WALK, -half), edge(WALK, half)) + 0.1);
     if (over) {
-      g.piece([...c(0, -half), ...c(kerb, -half), ...c(kerb, half), ...c(0, half)], LAYER.strip, SURFACE.asphalt, CYCLING);
-      for (let s = 0.2; s + 0.5 < kerb; s += 0.95) for (const o of [-half - 0.28, half + 0.28]) bar(g, n.x, n.z, dx, dz, s, s + 0.5, o - 0.25, o + 0.25);
+      g.piece([...c(0, -half), ...c(edge(0, -half), -half), ...c(edge(0, half), half), ...c(0, half)], LAYER.strip, SURFACE.asphalt, CYCLING);
+      for (const o of [-half - 0.28, half + 0.28]) for (let s = 0.2; s + 0.5 < edge(0, o); s += 0.95) bar(g, n.x, n.z, dx, dz, s, s + 0.5, o - 0.25, o + 0.25);
     }
     // Their points look at whoever has to wait. Those who arrive on the way for cycles are on the left, seen from the road.
-    if (!lead) for (let o = -half + 0.35; o < -0.2; o += 0.6) g.piece([...c(kerb + 0.5, o - 0.2), ...c(kerb + 0.5, o + 0.2), ...c(kerb + 1.1, o)], LAYER.mark, SURFACE.plain, MARKING);
+    if (!lead) for (let o = -half + 0.35; o < -0.2; o += 0.6) g.piece([...c(edge(0.5, o - 0.2), o - 0.2), ...c(edge(0.5, o + 0.2), o + 0.2), ...c(edge(0.5, o) + 0.6, o)], LAYER.mark, SURFACE.plain, MARKING);
   }
   if (!lead) return;
   for (const a of j.arms) {
-    const at = ways[0]!.half + 0.9;
     const c = (s: number, o: number): [number, number] => [n.x + a.dx * s - a.dz * o, n.z + a.dz * s + a.dx * o];
-    for (let o = -a.half + 0.5; o < -0.3; o += 0.75) g.piece([...c(at, o - 0.25), ...c(at, o + 0.25), ...c(at + 0.75, o)], LAYER.mark, SURFACE.plain, MARKING);
+    // The way on the side of the road on which they arrive.
+    const [wx, wz] = ways.map((l) => leaving(l, n)).find(([x, z]) => z * a.dx - x * a.dz < 0) ?? leaving(ways[0]!, n);
+    const across = wz * a.dx - wx * a.dz;
+    const steep = Math.max(0.5, Math.abs(across));
+    const at = (o: number): number => (ways[0]!.half + 0.9 + o * (wx * a.dx + wz * a.dz) * Math.sign(across)) / steep;
+    for (let o = -a.half + 0.5; o < -0.3; o += 0.75) g.piece([...c(at(o - 0.25), o - 0.25), ...c(at(o + 0.25), o + 0.25), ...c(at(o) + 0.75, o)], LAYER.mark, SURFACE.plain, MARKING);
   }
 }
 
