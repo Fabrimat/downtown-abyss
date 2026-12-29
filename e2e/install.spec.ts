@@ -39,6 +39,16 @@ async function open(browser: Browser, { agent = CHROME, size = UPRIGHT, settings
 
 const ready = (page: Page): Promise<void> => expect(page.locator('.title .primary')).toBeVisible({ timeout: 60_000 });
 
+/** The same place in another tab. The first one is closed: it would go on drawing the city, and take half of a slow machine. */
+async function another(page: Page): Promise<Page> {
+  const next = await page.context().newPage();
+  const url = page.url();
+  await page.close();
+  await next.goto(url);
+  await ready(next);
+  return next;
+}
+
 /** What browsers send when they are ready for it. */
 const offer = (page: Page, outcome: 'accepted' | 'dismissed'): Promise<void> =>
   page.evaluate((outcome) => {
@@ -65,14 +75,12 @@ test('the card opens the window of the browser, and is gone once the game is ins
   await page.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   await expect(card(page)).toBeHidden();
   // The page in the browser remembers it, although nothing tells it any more.
-  const next = await page.context().newPage();
-  await next.goto(page.url());
-  await ready(next);
+  const next = await another(page);
   await expect(card(next)).toBeHidden();
   // Browsers only send this when the game is not there.
   await offer(next, 'accepted');
   await expect(card(next)).toBeVisible();
-  await page.context().close();
+  await next.context().close();
 });
 
 test('not now lasts for this visit', async ({ browser }) => {
@@ -89,15 +97,13 @@ test('not now lasts for this visit', async ({ browser }) => {
   await offer(page, 'dismissed');
   await expect(card(page)).toBeHidden();
   // Another tab is one.
-  const next = await page.context().newPage();
-  await next.goto(page.url());
-  await ready(next);
+  const next = await another(page);
   await expect(card(next)).toBeVisible();
   // To say no to the browser is the same as not now.
   await offer(next, 'dismissed');
   await card(next).getByRole('button', { name: t('offline.install_do') }).tap();
   await expect(card(next)).toBeHidden();
-  await page.context().close();
+  await next.context().close();
 });
 
 for (const [name, agent, steps] of [
