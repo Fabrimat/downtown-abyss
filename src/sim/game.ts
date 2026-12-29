@@ -1285,7 +1285,7 @@ export class Game {
       const q = world.spawn(arch, x, z, yaw, sx, sy, sz, tint, State.Still);
       q.y = y;
       world.stage.moved(q);
-      return world.leave(q, whole, 1 / slices.length, need);
+      return world.leave(q, whole, arch.part, need);
     });
     pieces.forEach((q, k) => {
       if (k > 0 && falls[k] !== falls[k - 1]) this.hooks.snap((q.x + pieces[k - 1]!.x) / 2, (q.arch.h * sy) / 2, (q.z + pieces[k - 1]!.z) / 2, 1);
