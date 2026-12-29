@@ -109,7 +109,8 @@ describe.each(SEEDS)('city %i', (seed) => {
     if (TELL) console.log(`CYCLES ${seed} ${where}: ${(looks / (SECONDS / DT)).toFixed(1)} on the road, ${pace.toFixed(1)} m/s, longest stand ${longest.toFixed(0)} s (${longestAt}), worst step ${worst.toFixed(2)}, on their path ${onPath} of ${withPath}, fell ${fell}, got off ${left}, in parked ${parked}, touching ${JSON.stringify([...touching].map(([k, d]) => `${k}: ${d.toFixed(2)}`))}${TELL > 1 ? told.join('\n') : ''}`);
     expect(most).toBeGreaterThan(2);
     expect(pace).toBeGreaterThan(1.5);
-    expect(longest).toBeLessThan(45);
+    // Two rounds of the lights, 25.8 s each: whoever turns left may miss one green behind those who come towards them, and is the first at the next.
+    expect(longest, longestAt).toBeLessThan(52);
     // The fastest go 12 m/s down a hill.
     expect(worst).toBeLessThan(0.6);
     expect(onPath).toBeGreaterThanOrEqual(withPath * 0.9);
