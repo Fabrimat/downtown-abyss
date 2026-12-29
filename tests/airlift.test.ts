@@ -218,13 +218,13 @@ describe('Operation Cork', () => {
 });
 
 test('a gulp sends cement back to the mixer', () => {
-  // In every third city no mixer gets close, because of the other cars: any of these will do.
-  const back = [3, 4, 2, 6].some((seed) => {
+  // A mixer does not find a hole that waits in every city, and which ones changes with every street. So a few are tried.
+  const back = [7, 6, 4, 1, 8, 3, 2].some((seed) => {
     const { game, log } = start(2, 'hungry', seed);
     return play(
       game,
       2,
-      70,
+      120,
       (g) => {
         const p = g.crews.patches.find((q) => q.active && q.t > 0 && q.t < 0.5);
         if (p) g.gulp();

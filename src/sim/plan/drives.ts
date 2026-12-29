@@ -8,8 +8,8 @@
 import type { Surface } from './ground';
 import type { Line } from './net';
 import { along, type Pts } from './shape';
-import { TURN, WALK, clearance } from './streets';
-import { boxAt } from './waiting';
+import { TURN, WALK, clearance, junction } from './streets';
+import { BOX, boxAt } from './waiting';
 
 export interface Drive {
   line: Line;
@@ -56,6 +56,28 @@ export function room(line: Line, side: number, s: number, wide: number, berths: 
   if (s - half < clearance(line, true) + boxAt(line, true) + CROSSING || s + half > line.length - clearance(line, false) - boxAt(line, false) - CROSSING) return false;
   if (berths.some((b) => b.side === side && Math.abs(b.s - s) < b.half + half)) return false;
   return drives.every((d) => d.line !== line || d.side !== side || Math.abs(d.s - s) >= half + d.wide / 2 + FLARE + APART);
+}
+
+/** No crossing takes more of a road than this. */
+const WIDEST = 17;
+
+/**
+ * The same for whoever chooses a place while the plan is still being made. A crossing at the edge of a region grows when
+ * the region behind it is made, may get its lights and boxes only then, and the choice may not depend on which of them
+ * came first.
+ */
+export function always(line: Line, s: number, wide: number): boolean {
+  if ((line.kind !== 'link' && line.kind !== 'street' && line.kind !== 'lane') || line.climb) return false;
+  const half = wide / 2 + FLARE + CROSSING;
+  const box = line.kind === 'lane' ? 0 : BOX;
+  const keep = (atStart: boolean): number => {
+    const n = atStart ? line.a : line.b;
+    // Lines that two regions share have a fixed set of nodes.
+    if (n.lines.some((l) => !l.open)) return WIDEST + box;
+    // Whether there is room for a box also depends on the other end, so its place is kept in any case.
+    return clearance(line, atStart) + (junction(n).signal ? box : 0);
+  };
+  return s - half >= keep(true) && s + half <= line.length - keep(false);
 }
 
 /** The place closest to `s`, and at most `by` metres away from it, where a drive can open. Null if there is none. */
