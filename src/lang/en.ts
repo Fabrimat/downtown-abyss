@@ -2320,7 +2320,7 @@ export const en = {
     goal: 'Straight into it, for once.',
     football: 'In. The referee has asked to see it again.',
     grandstand: 'Good view of the match, better view of you.',
-    floodlight: 'It showed every blade of grass, and then your inside.',
+    floodlight: 'It showed every blade of grass, and then your insides.',
     scoreboard: 'Home nil, visitors one.',
     grave: 'A quiet neighbourhood. The inscription was hard to read.',
     crypt: 'There were stairs down already. You were quicker.',
@@ -2336,7 +2336,7 @@ export const en = {
     powerhouse: 'Water came in at the top and left as light.',
     winchhouse: 'A handle inside, marked: do not turn. Nobody had to.',
     sirenmast: 'Tested on the first Monday of the month. This was a Thursday.',
-    steeple: 'Under water since there is a lake. It wanted to go deeper.',
+    steeple: 'Under water since there has been a lake. It wanted to go deeper.',
     // The amusement park
     fairgate: 'Fun for all ages, the geological ones too.',
     ticketbooth: 'One adult, one hole. No reduction for groups.',

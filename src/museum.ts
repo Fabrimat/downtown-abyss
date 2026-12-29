@@ -18,7 +18,7 @@ export const HINTS = [
   'charging', 'snow', 'food', 'dish', 'errands', 'petrol', 'market', 'beach_road', 'country', 'tram',
   'walled', 'alpine', 'christmas', 'spill', 'power', 'landfill', 'site', 'hospital', 'precinct', 'firestation', 'prison', 'school', 'sports', 'cemetery', 'crypt', 'airfield',
   'dam', 'breach', 'fair', 'launch', 'flight',
-  'stamp_1','crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
+  'stamp_1', 'crawler', 'stamp_3', 'stamp_5', 'tender', 'emergency', 'worried',
 ] as const;
 export type Hint = (typeof HINTS)[number];
 
@@ -367,7 +367,7 @@ const PLACES = {
   maypole: ['villages', 'alpine', 'rare'],
   cheesestand: ['villages', 'alpine', 'rare'],
   cheesewheel: ['villages', 'spill'],
-  pretzelcart: ['villages', 'winter'],
+  pretzelcart: ['villages', 'walled'],
   pretzel: ['villages', 'spill'],
   gingerhouse: ['villages', 'christmas'],
   yuletree: ['villages', 'christmas', 'rare'],
