@@ -349,7 +349,7 @@ export class CarFerries {
       this.world.stage.moved(q);
     }
     for (const q of this.world.strays) {
-      if (q.y < -2 || q.state !== State.Still || q.arch.cat === 'people' || FLAT.has(q.arch.key)) continue;
+      if (q.stands || q.y < -2 || q.state !== State.Still || q.arch.cat === 'people' || FLAT.has(q.arch.key)) continue;
       const dx = q.x - o.x;
       const dz = q.z - o.z;
       const on = dx * sin + dz * cos;

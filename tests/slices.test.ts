@@ -118,7 +118,7 @@ describe.each(KINDS)('%s', (key) => {
     game.gulpTime = 1;
     (game as unknown as { capture(): void }).capture();
     const falling = game.bodies.list.filter((b) => b.active);
-    expect(falling.length).toBeGreaterThan(1);
+    expect(falling.length).toBeGreaterThanOrEqual(Math.min(2, slices.length - 1));
     expect(game.world.strays.filter((q) => q.stands).length).toBe(slices.length - falling.length);
     for (const b of falling) expect(slices.some((s) => s === b.obj.arch)).toBe(true);
     for (const b of falling) expect(b.tow).toBeGreaterThan(0);

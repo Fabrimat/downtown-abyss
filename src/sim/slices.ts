@@ -19,6 +19,15 @@ export interface Slice extends Archetype {
 /** In how many pieces, along the longer side. */
 const PIECES: Readonly<Partial<Record<ArchKey, number>>> = {
   platform: 6,
+  fence: 2,
+  railing: 2,
+  townwall: 4,
+  prisonwall: 4,
+  jetty: 4,
+  pontoon: 4,
+  washline: 2,
+  netrack: 2,
+  volleynet: 3,
 };
 
 /** Smaller than this share of the hole, a thing goes down whole: nobody would see its pieces. */
