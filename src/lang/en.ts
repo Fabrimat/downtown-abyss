@@ -914,6 +914,7 @@ export const en = {
     legend: 'Legend',
     legend_close: 'Close the legend',
     roads: 'Avenue and street',
+    states: 'State road, from town to town',
     contours: 'Rising ground, {height} a line',
     routes: 'Cycle route',
     rails: 'Railway',
@@ -2047,6 +2048,8 @@ export const en = {
     pizzasign: 'Pizza sign',
     pylon: 'Shop sign',
     parksign: 'Parking sign',
+    roadpost: 'Marker post',
+    routesign: 'Direction sign',
   },
 
   /** Names on the signs of businesses, three for each kind. Puns are welcome. Long ones are squeezed. */
@@ -2693,6 +2696,8 @@ export const en = {
     trolley: 'One wheel pulled to the left. Towards you, in fact.',
     pylon: 'Could be seen from the motorway. So could you.',
     parksign: 'One more free space, and a rather deep one.',
+    roadpost: 'It kept everybody on the road. It is no longer beside one.',
+    routesign: 'Two towns, two arrows. Down was not listed.',
     flowerkiosk: 'Says sorry in forty colours.',
     marketstall: 'The last kilo is always the cheapest.',
     xmasstall: 'Smells of cinnamon. The whole hole does, until March.',

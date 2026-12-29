@@ -458,7 +458,7 @@ export class Cutter {
       if (way) paintFootway(g, l, way);
       paintTracks(g, l, this.tramStops(l), this.bays(l));
     }
-    for (const n of knots) paintNode(g, n);
+    for (const n of knots) paintNode(g, n, plan.areaOf);
     const climbs = faces.map((f) => this.climb(f)).filter((c): c is Way => c !== null && touches(c.id, c.path, REACH));
     for (const c of climbs) paintClimb(g, c.path);
     paintWalls(g, near, land.decks(cx, cz), plan.areaOf);

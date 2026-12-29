@@ -884,6 +884,7 @@ export const it: Words = {
     legend: 'Legenda',
     legend_close: 'Chiudi la legenda',
     roads: 'Viale e via',
+    states: 'Strada statale, da paese a paese',
     contours: 'Curve di livello, una ogni {height}',
     routes: 'Pista ciclabile',
     rails: 'Ferrovia',
@@ -2013,6 +2014,8 @@ export const it: Words = {
     pizzasign: 'Insegna con pizza',
     pylon: 'Totem del negozio',
     parksign: 'Cartello di parcheggio',
+    roadpost: 'Paletto segnalimite',
+    routesign: 'Cartello di direzione',
   },
 
   signs: {
@@ -2655,6 +2658,8 @@ export const it: Words = {
     trolley: 'Tirava un po\' a sinistra. Verso di te, cioè.',
     pylon: "Si vedeva dall'autostrada. Anche tu.",
     parksign: 'Un posto libero in più, e piuttosto profondo.',
+    roadpost: 'Segnava il margine. Il margine si è spostato.',
+    routesign: 'Due paesi, due frecce. Verso il basso, nessuna indicazione.',
     flowerkiosk: 'Chiede scusa in quaranta colori.',
     marketstall: 'Signora, ultimo giro, si chiude.',
     xmasstall: 'Profuma di cannella. Il buco intero, fino a marzo.',

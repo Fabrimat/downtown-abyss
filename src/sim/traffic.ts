@@ -28,6 +28,8 @@ import { ROOM, type People } from './people';
 import { ISLE, LANESIDE, PLATFORM, RAISED, SLIM, SWING as BENT, TRACKSIDE, ZEBRA, bentAt, crossAt, edge, pathAt, reachOf, type Bay } from './plan/bays';
 import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
+import { PACE as BRISK, rankOf } from './plan/ranks';
+import { verge } from './plan/ground';
 import { away, locate as closest } from './plan/shape';
 import { glide, laneAt, ride, turning, type Arm, type Junction } from './plan/streets';
 import { boxAt } from './plan/waiting';
@@ -159,6 +161,8 @@ const OVERDUE = 14;
 const KIND = 10;
 /** Seconds after which those who have green as well let somebody turn left in front of them: two rounds of the light were not enough. */
 const STARVED = 45;
+/** Seconds that somebody on the larger road is away from a crossing when those on the smaller one still go. */
+const AHEAD = 3;
 
 /** Why a vehicle has its lights and its siren on. */
 export interface Duty {
@@ -305,6 +309,8 @@ export class Car {
   /** Turns in at a yard, stands there, or comes out of it. And the road on which it has last looked for one. */
   visit: Visit | null = null;
   scouted: Line | null = null;
+  /** How much faster than in a street one drives on this road. */
+  brisk = 1;
   /** What hangs on its hook. */
   tow: Tow | null = null;
 
@@ -1614,11 +1620,12 @@ export class Traffic {
     // Brake for the abyss, unless it is already too late.
     const o = c.obj;
     let cap = c.top;
-    if (c.line.kind === 'lane') cap *= 0.8;
     if (c.scouted !== c.line && c.turn < 0) {
       c.scouted = c.line;
+      c.brisk = this.brisk(c.line);
       this.visits.scout(c, env);
     }
+    cap *= c.brisk;
     if (c.visit) cap = Math.min(cap, this.visits.approach(c, c.visit, dt));
     gap = Math.min(gap, this.across(c), this.zebra(c, front, before ? queue + (before.v * before.v) / (2 * SOFT) : Infinity));
     if (c.turn < 0 && !duty && !c.hunter) gap = Math.min(gap, this.visits.lets(c, front));
@@ -2754,6 +2761,7 @@ export class Traffic {
     let group = 0;
     let lit = false;
     let bold = rush;
+    const gives = !j.signal && j.arms.some((a) => a.gives && a.line === c.line && a.start === c.dir < 0);
     if (j.signal) {
       const k = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
       group = j.arms[k]!.group;
@@ -2819,6 +2827,11 @@ export class Traffic {
       // Where no light says who goes, streams that never end would keep somebody from another side waiting for ever.
       const late = lit ? o.queued > STARVED && o.queued > c.queued && j.arms.some((a) => a.group === group && a.line === o.line && a.start === o.dir < 0) : o.queued > OVERDUE && c.queued < KIND;
       if (late && !rush && this.meets(c, o) && !this.full(o, o.next, this.clear(o.next, o.nextDir, false))) return false;
+      // Those on the larger road go first, as long as they are really coming. Nobody waits for them for ever.
+      if (gives && !rush && o.v > 2 && c.queued < STARVED / 3) {
+        const arm = j.arms.find((a) => a.line === o.line && a.start === o.dir < 0);
+        if (arm && !arm.gives && o.line.length - arm.clear - o.s - o.len / 2 < o.v * AHEAD && this.meets(c, o)) return false;
+      }
       // On red, only when everybody who has green can still stop.
       if (bold && o.v > 3 && o.line !== c.line && o.line.length - this.clear(o.line, o.dir, true) - o.s - o.len / 2 < (o.v * o.v) / 10 && this.meets(c, o)) return false;
       // Turning left means waiting for those who come the other way.
@@ -2835,6 +2848,13 @@ export class Traffic {
       if (this.crosses(c, this.other, o.v > 0.1 ? NARROW : -GRAZE)) return false;
     }
     return true;
+  }
+
+  /** Nobody drives faster than in a street where somebody lives on one of its sides. */
+  private brisk(l: Line): number {
+    const pace = BRISK[rankOf(l) ?? 'street'];
+    const { areaOf } = this.world.plan;
+    return pace > 1 && !(verge(l, areaOf(l.right)) && verge(l, areaOf(l.left))) ? 1 : pace;
   }
 
   /** Is one of them on this short road, or on the way into it, while the other wants to come in from its other end? */

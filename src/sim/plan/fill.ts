@@ -32,7 +32,7 @@ import { OVER_SHIPS, REACH_OUT, STRIP, wharf, type Port } from './port';
 import { ROADS, type Block, type Line } from './net';
 import { laneFor } from './profile';
 import { along, away, centroid, inside, lengthOf, reversed, type Pts } from './shape';
-import { paved } from './ground';
+import { OPEN_LAND, paved } from './ground';
 import { reach } from './routes';
 import { SLOPE, docks } from './land';
 import type { junction } from './streets';
@@ -936,6 +936,8 @@ export interface Shelter {
 const CONES = 0.3;
 /** The shelter of an island is not as deep as others. */
 const SLAB = 0.65;
+/** The blue of a board that tells the way. */
+const BOARD = 0x2f6fb0;
 /** So many slabs make a platform beside the track. */
 const SLABS = 4;
 
@@ -1119,8 +1121,17 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
       drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, kerb, ...face(h.s, true), h.tint);
       drop('bin', h.s - side * 3.2, basket, 0, 1, 0x46597a);
     }
-    const urban = area !== 'fields' && area !== 'forest' && area !== 'meadow';
-    if (!urban) {
+    if (OPEN_LAND.has(area)) {
+      if (l.kind === 'link') {
+        // Seen by those who arrive: before a crossing a board tells the way, and on a state road posts show the edge.
+        const post = (key: ArchKey, s: number, o: number, tint?: number): void => {
+          const [, , dx, dz] = spot(s, 0);
+          drop(key, s, side * (l.half + o), -dx * side, -dz * side, tint);
+        };
+        const roads = (side > 0 ? l.b : l.a).lines.filter((q) => ROADS[q.kind]).length;
+        if (b - a > 40 && roads > 2) post('routesign', side > 0 ? b - 9 : a + 9, 1.5, BOARD);
+        if (l.profile === 'state') for (let s = a + 5; s < b - 4; s += 24) post('roadpost', s, 0.5);
+      }
       for (let s = a + 6; s < b - 4; s += rng.range(12, 26)) drop(rng.chance(0.5) ? 'poplar' : 'tree', s, side * (l.half + 1.6), 0, 1, rng.pick(LEAVES), rng.range(0.8, 1.2));
       continue;
     }

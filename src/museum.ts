@@ -339,6 +339,8 @@ const PLACES = {
   trolley: ['shops', 'errands'],
   pylon: ['shops', 'errands'],
   parksign: ['street', 'streets'],
+  roadpost: ['street', 'country'],
+  routesign: ['street', 'country'],
   flowerkiosk: ['shops', 'downtown'],
   marketstall: ['shops', 'market'],
   xmasstall: ['shops', 'christmas'],

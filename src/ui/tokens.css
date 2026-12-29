@@ -33,6 +33,7 @@
   --map-hill: #b9b59a;
   --map-street: #b4cfd8;
   --map-lawn: #cfe39a;
+  --map-state: #2f6fb0;
   --map-cycle: #b0432f;
   --map-road: #fffdf3;
   --map-bus: #c8402f;
@@ -138,6 +139,7 @@
   --map-hill: #534e56;
   --map-street: #51576c;
   --map-lawn: #5b5f56;
+  --map-state: #2c4a86;
   --map-cycle: #ff9a84;
   --map-road: #b8b0c9;
   --map-bus: #692730;

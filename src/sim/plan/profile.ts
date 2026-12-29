@@ -7,8 +7,11 @@
  */
 import type { Line } from './net';
 
-/** avenue, bus, cycle and tram are wide roads between large places, road is a narrow one with room for cycles, path is a way through a park, and route one for cycles alone. */
-export type Profile = 'avenue' | 'bus' | 'cycle' | 'tram' | 'road' | 'path' | 'route';
+/**
+ * avenue, bus, cycle and tram are wide roads between large places, state goes on from town to town, road is a narrow one
+ * with room for cycles, provincial a narrow one without, path is a way through a park, and route one for cycles alone.
+ */
+export type Profile = 'avenue' | 'bus' | 'cycle' | 'tram' | 'state' | 'road' | 'provincial' | 'path' | 'route';
 export type Use = 'car' | 'bus' | 'cycle' | 'tram';
 
 export interface Lane {
@@ -31,13 +34,16 @@ const LANES: Readonly<Record<Profile, readonly Lane[]>> = {
   bus: [INNER, { use: 'bus', at: 5.2, wide: LANE }],
   cycle: [INNER, OUTER, { use: 'cycle', at: 7.95, wide: CYCLE }],
   tram: [{ use: 'tram', at: 1.8, wide: TRACK }, OUTER, { use: 'cycle', at: 7.95, wide: CYCLE }],
+  // Room for lorries, and a strip beside the line at the edge.
+  state: [{ use: 'car', at: 1.9, wide: 3.6 }],
   road: [INNER, { use: 'cycle', at: 4.55, wide: CYCLE }],
+  provincial: [{ use: 'car', at: 1.6, wide: 3.2 }],
   path: [{ use: 'cycle', at: 1.2, wide: 2.2 }],
   route: [{ use: 'cycle', at: 0.95, wide: 1.9 }],
 };
 
 /** Metres from the middle to the kerb. A path keeps the width of the lane it is made of. */
-export const HALF: Readonly<Record<Exclude<Profile, 'path'>, number>> = { avenue: 7, bus: 7, cycle: 8.9, tram: 8.9, road: 5.5, route: 1.9 };
+export const HALF: Readonly<Record<Exclude<Profile, 'path'>, number>> = { avenue: 7, bus: 7, cycle: 8.9, tram: 8.9, state: 4.7, road: 5.5, provincial: 3.3, route: 1.9 };
 
 /** Streets without a profile have one lane each way, by their width. */
 const PLAIN = new Map<number, readonly Lane[]>();
@@ -79,5 +85,5 @@ export function motorLanes(profile: Profile): number {
 
 /** One of the wide roads between large places. */
 export function broad(line: Line): boolean {
-  return line.profile !== undefined && line.profile !== 'road' && line.profile !== 'path' && line.profile !== 'route';
+  return line.profile === 'avenue' || line.profile === 'bus' || line.profile === 'cycle' || line.profile === 'tram';
 }

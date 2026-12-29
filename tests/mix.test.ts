@@ -28,7 +28,7 @@ test('the wide roads around the start of a city are a mix', () => {
     }
   }
   // Every sort lies near the start of at least half of the cities.
-  for (const k of ['avenue', 'bus', 'cycle', 'tram', 'road']) expect(near[k] ?? 0, k).toBeGreaterThanOrEqual(SEEDS.length / 2);
+  for (const k of ['avenue', 'bus', 'cycle', 'tram', 'state', 'road', 'provincial']) expect(near[k] ?? 0, k).toBeGreaterThanOrEqual(SEEDS.length / 2);
   // Trams at most on two thirds of the wide ones.
   expect(sum['tram']!).toBeLessThan(2 * (sum['avenue']! + sum['bus']! + sum['cycle']!));
 });

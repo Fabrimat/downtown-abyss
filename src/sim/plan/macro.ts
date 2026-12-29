@@ -57,6 +57,8 @@ export interface Link {
   /** Both ends on land, or one. */
   road: boolean;
   avenue: boolean;
+  /** Part of a state road, which goes on from town to town. In a large town it is an avenue all the same. */
+  state: boolean;
   /** Out in the country not every link needs a road. */
   quiet: boolean;
   rail: boolean;
@@ -367,6 +369,12 @@ export class Macro {
     return n;
   }
 
+  /** State roads follow every third row and every third column, whatever lies there. So each of them goes on until the sea. */
+  private trunk(i: number, j: number, south: boolean): boolean {
+    const n = south ? i + (hash(this.seed, 6, 0, 835) % 3) : j + (hash(this.seed, 7, 0, 835) % 3);
+    return n % 3 === 0;
+  }
+
   /** Railways follow every second row and every third column, and some links between them. */
   private railway(i: number, j: number, south: boolean): boolean {
     const trunk = south ? (((i + (hash(this.seed, 3, 0, 550) % 3)) % 3) + 3) % 3 === 0 : (((j + (hash(this.seed, 4, 0, 550) % 2)) % 2) + 2) % 2 === 0;
@@ -527,16 +535,16 @@ export class Macro {
   }
 
   private ridden(l: Link): boolean {
-    return l.road && !l.quiet && l.coast < 0 && this.rides(l.i, l.j) && this.rides(l.south ? l.i : l.i + 1, l.south ? l.j + 1 : l.j);
+    return l.road && !l.quiet && l.coast < 0 && (l.avenue || !l.state) && this.rides(l.i, l.j) && this.rides(l.south ? l.i : l.i + 1, l.south ? l.j + 1 : l.j);
   }
 
-  /** What the road along a link is used for, or null for a narrow one. Everybody who asks gets the same answer. */
-  profile(i: number, j: number, south: boolean): Exclude<Profile, 'path'> | null {
+  /** What the road along a link is used for. Everybody who asks gets the same answer. */
+  profile(i: number, j: number, south: boolean): Exclude<Profile, 'path'> {
     const l = this.link(i, j, south);
     if (this.railed(l)) return 'tram';
     // A path that leads nowhere is no use to anybody.
     const goes = this.ridden(l) && [...this.around(i, j), ...(south ? this.around(i, j + 1) : this.around(i + 1, j))].some((q) => q !== l && (this.ridden(q) || this.railed(q)));
-    if (!l.avenue) return goes ? 'road' : null;
+    if (!l.avenue) return l.state ? 'state' : goes ? 'road' : 'provincial';
     if (goes) return 'cycle';
     return hash01(this.seed, i, j, south ? 833 : 832) < 0.6 ? 'bus' : 'avenue';
   }
@@ -573,6 +581,7 @@ export class Macro {
     const large = this.shipping(i, j, south);
     // A terminal needs land behind it.
     const coast = a.sea === b.sea ? -1 : length * (large ? 0.52 + 0.04 * r01(0) : a.sea ? 0.5 + 0.1 * r01(0) : 0.4 + 0.1 * r01(0));
+    const state = this.trunk(i, j, south);
     const link: Link = {
       i,
       j,
@@ -582,7 +591,8 @@ export class Macro {
       pts,
       length,
       road: !a.sea || !b.sea,
-      quiet: both && Math.max(a.pop, b.pop) < 0.42 && r01(1) < 0.4,
+      state,
+      quiet: both && !state && Math.max(a.pop, b.pop) < 0.42 && r01(1) < 0.4,
       avenue: Math.min(a.pop, b.pop) > 0.5,
       rail: both && this.connected(i, j, south),
       beside: false,

@@ -12,7 +12,7 @@ import { SNOWED, THAW } from '../sim/plan/ground';
 import { NODE, NODES, type Terrain } from '../sim/terrain';
 
 /** Slush lies over the ends of the zebra stripes. Its kind comes after those of `SURFACE`. */
-const SLUSH_LAYER = 5.5;
+const SLUSH_LAYER = 6.5;
 /** Right above the block, below all that is laid out on it. */
 const THAW_LAYER = 1;
 export const SLUSH = 10;

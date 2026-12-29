@@ -29,9 +29,9 @@ export const FILED = 40;
  * 41: every yard that vehicles stand in has a way in from the road. 42: cycle routes of their own
  * between the districts. 43: goods trains, with a yard of their own at a terminal. 48: trams stop at
  * platforms beside their track. The car parks came out after all of these.
- * 19: a stadium. 26: other sports in it.
+ * 19: a stadium. 26: other sports in it. 52: state roads from town to town, and narrower provincial ones.
  */
-export const WORLD = 48;
+export const WORLD = 52;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];

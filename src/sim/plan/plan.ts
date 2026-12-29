@@ -75,13 +75,13 @@ export class Plan {
         pts,
         length: lengthOf(pts),
         kind,
-        half: kind === 'link' ? (profile ? HALF[profile] : 3.6) : 0,
-        lanes: kind === 'link' && profile ? motorLanes(profile) : 1,
+        half: kind === 'link' ? HALF[profile] : 0,
+        lanes: kind === 'link' ? motorLanes(profile) : 1,
         open: false,
         right: null,
         left: null,
       };
-      if (kind === 'link' && profile) line.profile = profile;
+      if (kind === 'link') line.profile = profile;
       a.lines.push(line);
       node.lines.push(line);
       nodes.push(node);
