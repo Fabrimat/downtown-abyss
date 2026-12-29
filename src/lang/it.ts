@@ -2150,7 +2150,7 @@ export const it: Words = {
     gazer: 'Il navigatore diceva di proseguire dritto.',
     worker: 'In riunione fino a nuovo avviso.',
     reveller: 'Non voleva più andare via. Detto, fatto.',
-    farmer: "Conosce ogni zolla. Questa buca non l'aveva scavata lui.",
+    farmer: "Conosce ogni zolla. Una buca così non l'aveva mai vista.",
     cow: 'Ruminava un pensiero. Non lo sapremo mai.',
     sheep: 'Contata una volta sola, e già dormivi.',
     pig: 'Nel fango stava meglio, ma non lo dice.',
