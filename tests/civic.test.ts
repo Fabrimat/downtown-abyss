@@ -144,7 +144,7 @@ describe('public buildings', () => {
 
 test('only what the Department drives and throws belongs to it', () => {
   // The permit for its property and the attention it pays go by this.
-  expect(ARCHETYPES.filter((a) => a.cat === 'civic').map((a) => a.key).sort()).toEqual(['carrier', 'chopper', 'crawler', 'lid', 'mixer', 'stake', 'tender']);
+  expect(ARCHETYPES.filter((a) => a.cat === 'civic').map((a) => a.key).sort()).toEqual(['balloon', 'carrier', 'chopper', 'crawler', 'lid', 'mixer', 'official', 'riser', 'stake', 'tender', 'trestle', 'zonepost']);
 });
 
 describe('villages', () => {
