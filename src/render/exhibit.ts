@@ -28,16 +28,15 @@ import {
 } from 'three';
 import type { ArchKey } from '../sim/archetypes';
 import { NOON } from './daylight';
-import { facing } from './facing';
+import { above, facing } from './facing';
 import { Crowd, Person, type Figure } from './figures';
 import { buildModel } from './geometry';
 import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
 import { cityMaterial, shared } from './materials';
 import { colourOf, sitter } from './sitters';
 
-/** Seen a little from the side and from above. */
+/** Seen a little from the side. */
 const YAW = -0.62;
-const PITCH = 0.36;
 const LENS = 26;
 /** Part of the picture that stays free around a thing. */
 const MARGIN = 1.06;
@@ -288,7 +287,8 @@ export class Exhibits {
   /** As near as possible, with every corner in the picture. */
   private aim(s: Stand, round: boolean): void {
     const { camera, right, up, back, at } = this;
-    back.set(0, Math.sin(PITCH), Math.cos(PITCH));
+    const pitch = above(s.key);
+    back.set(0, Math.sin(pitch), Math.cos(pitch));
     right.set(1, 0, 0);
     up.crossVectors(back, right);
     const tan = Math.tan((LENS * Math.PI) / 360);
@@ -321,7 +321,7 @@ export class Exhibits {
     camera.position.set(0, middle.y, 0).addScaledVector(back, dist);
     camera.near = dist * 0.05;
     camera.far = dist * 4;
-    camera.rotation.set(-PITCH, 0, 0);
+    camera.rotation.set(-pitch, 0, 0);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
   }

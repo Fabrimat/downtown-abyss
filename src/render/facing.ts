@@ -18,7 +18,7 @@ const words = (s: string): PieceKey[] => s.trim().split(/\s+/) as PieceKey[];
 /** Every piece is in one of these lists, see tests/museum.test.ts. */
 export const SHOWN: Record<Side, readonly PieceKey[]> = {
   front: words(`
-    person jogger gazer worker reveller farmer
+    person jogger worker reveller
     hen shoal
     bush flowers bloom tree pine poplar bigtree rock crag log leafpile snowman lilies
     haystack scarecrow trough sprinkler churn beehive wheat corn cabbage pumpkin sunflower vine appletree bale coop barn greenhouse windmill
@@ -42,6 +42,7 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     rocket rocketstage launchtower fueltank launchbutton launchboard bunker assemblyhall rocketcarrier radardish spyglass
     lid stake`),
   side: words(`
+    gazer farmer
     cow sheep pig horse gull swan dolphin whale reindeer
     statue tool pizzaslice cheesewheel icecart trolley shopping
     cycle familybike cargobike racer scooter motorbike cruiser delivery
@@ -57,6 +58,14 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
 };
 
 const turns = new Map<string, number>((Object.keys(SHOWN) as Side[]).flatMap((side) => SHOWN[side].map((key) => [key, TURN[side]] as const)));
+
+/** What lies flat would show only its edge: one looks down on these from higher up. */
+export const FLAT: readonly PieceKey[] = words('pretzel pizza pizzaslice pizzabox doughnut ringdoughnut croissant picnic towel lid lilies shoal sunflower sandcastle coaster');
+
+const flat = new Set<string>(FLAT);
+
+/** How far above a thing the eye is, as an angle. */
+export const above = (key: string): number => (flat.has(key) ? 0.95 : 0.36);
 
 /** By how much a thing is turned before anybody touches it. */
 export const facing = (key: string): number => turns.get(key) ?? 0;
