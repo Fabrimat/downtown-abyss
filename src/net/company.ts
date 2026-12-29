@@ -32,6 +32,11 @@ const OPEN = 1;
 const POINTS = 1;
 /** Seconds that the big operation loses with every truck that a friend eats. */
 export const HINDER = 10;
+/** From here on somebody is highly wanted. Several of them get one common file. */
+export const HIGH = 4;
+/** How fast the corks come during a joint operation, for holes that are close to each other and for others. */
+const PACE_CLOSE = 1.25;
+const PACE_APART = 0.7;
 /** Seconds after which a page that nobody looks at works off what it has heard. */
 const ASLEEP = 1;
 
@@ -107,6 +112,8 @@ export class Company {
   past: number;
   /** How it went for all, when the city is over. */
   ended: { scores: [id: number, n: number][]; past: number } | null = null;
+  /** Those who have one common file, and whether they are close to each other. */
+  joint: { ids: readonly number[]; close: boolean } = { ids: [], close: false };
   /** Is told whatever happens to the players. */
   on: (n: News) => void = () => undefined;
   onlost: () => void = () => undefined;
@@ -220,6 +227,20 @@ export class Company {
     this.streets = new Streets(game, this.now, (id) => this.friends.get(id)?.gap ?? null, this.welcome.id);
     game.cast = this.streets;
     for (const m of this.early.splice(0)) this.streets.hear(m);
+    this.share(this.joint);
+  }
+
+  /** Do we have one file together with somebody else? */
+  get shares(): boolean {
+    return this.joint.ids.includes(this.welcome.id);
+  }
+
+  private share(joint: Company['joint']): void {
+    this.joint = joint;
+    if (!this.game) return;
+    const { air } = this.game.crews;
+    air.pace = !this.shares ? 1 : joint.close ? PACE_CLOSE : PACE_APART;
+    if (this.shares && !this.opens) air.call();
   }
 
   /** Everything that is gone, to compare with others in the city. */
@@ -273,7 +294,10 @@ export class Company {
     const game = this.game!;
     if (!this.open || this.line.readyState !== OPEN) return;
     const bites = this.bites.splice(0, MOST_BITES);
-    const m = packReport({ spot: game.hole, bites, aspect: this.aspect, zoom: game.lens.wish, caught: this.streets!.caught(), wanted: game.crews.wanted(game.attention), siege: game.crews.air.siege.phase !== 'none' });
+    const { air } = game.crews;
+    const siege = air.siege.phase !== 'none';
+    const high = game.attention >= HIGH && air.truce <= 0;
+    const m = packReport({ spot: game.hole, bites, aspect: this.aspect, zoom: game.lens.wish, caught: this.streets!.caught(), wanted: game.crews.wanted(game.attention), siege, high });
     this.line.send(m);
     this.stats.sent++;
     this.stats.sentBytes += m.length;
@@ -339,9 +363,10 @@ export class Company {
       this.opens = 0;
       this.game?.reopen(n.x, n.z, n.r);
     } else if (n.t === 'closed' && n.id === this.welcome.id) this.opens = this.now() + n.wait;
+    else if (n.t === 'joint') this.share({ ids: n.ids, close: n.close });
     else if (n.t === 'helped') {
       const { air } = this.game!.crews;
-      if (n.id === this.welcome.id) {
+      if (n.ids.includes(this.welcome.id)) {
         if (n.left > 0) air.hinder(HINDER);
         else air.abandon();
       }

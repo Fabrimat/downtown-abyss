@@ -6,6 +6,10 @@
  * During the big operation there is a site: trucks that stand around the hole that is to be closed. When a
  * friend eats one of them, the operation is held up, and when they are all gone it is over. So the
  * Department sends vans to the friends, to keep them away.
+ *
+ * When several are highly wanted at once there is one file for all of them, and the big operation is
+ * against all of them. Then nobody is kept away. As long as they are close to each other everything
+ * comes at them, otherwise the Department has to divide itself.
  */
 import type { Eye } from './around';
 import type { ArchKey } from './archetypes';
@@ -28,6 +32,12 @@ const VANS = 9;
 const SLACK = 10;
 /** Seconds that one tries to get there. */
 const TRYING = 40;
+/** Mixers for each hole of a joint operation, when they are close to each other and when they are not. */
+const TOGETHER = 4;
+const DIVIDED = 2;
+/** Metres between two rims at which they are close, and at which they no longer are. */
+export const NEAR = 40;
+export const FAR = 60;
 const LOOKS = {
   site: { key: 'truck', tint: 0xf2a03a, riders: 2 },
   guard: { key: 'van', tint: 0xf2703a, riders: 2 },
@@ -48,12 +58,44 @@ export class Chase {
   private readonly out: Sent[] = [];
   /** Seconds until the next of each kind. */
   private readonly next = { site: 0, guard: 0 };
+  /** The holes with one common file. The value is true as soon as the operation has begun there. */
+  readonly joint = new Map<Eye, boolean>();
+  /** Is everybody of the joint operation close to somebody else of it? */
+  close = false;
 
   constructor(private readonly traffic: Traffic) {}
 
   update(dt: number, all: readonly TrafficEnv[]): void {
+    this.share(all);
     this.mixers(dt, all);
     this.operation(dt, all);
+  }
+
+  /** Opens one file for all who are highly wanted at once, and takes out those who are through with it. */
+  private share(all: readonly TrafficEnv[]): void {
+    const { joint, sites } = this;
+    const hot = all.filter((e) => e.eye && e.r > 0 && (e.eye.siege || e.eye.high)).map((e) => e.eye!);
+    for (const [e, begun] of joint) {
+      if (!hot.includes(e) || (begun && !e.siege)) joint.delete(e);
+      else if (e.siege) joint.set(e, true);
+    }
+    if (hot.length > 1) for (const e of hot) if (!joint.has(e)) joint.set(e, false);
+    if (joint.size < 2) {
+      // Whoever is left can still be helped.
+      for (const e of joint.keys()) if (sites.get(e) === 0) sites.set(e, 1);
+      joint.clear();
+      this.close = false;
+      return;
+    }
+    const most = this.close ? FAR : NEAR;
+    const here = [...joint.keys()];
+    this.close = here.every((e) => here.some((o) => o !== e && Math.hypot(o.x - e.x, o.z - e.z) - o.r - e.r < most));
+  }
+
+  /** How many mixers this one gets. */
+  private mixing(eye: Eye): number {
+    const n = eye.wanted ?? 0;
+    return n > 0 && this.joint.has(eye) ? (this.close ? TOGETHER : DIVIDED) : n;
   }
 
   private mixers(dt: number, all: readonly TrafficEnv[]): void {
@@ -66,7 +108,7 @@ export class Chase {
     for (const env of all) {
       const { eye } = env;
       if (!eye) continue;
-      const wanted = env.r > 0 ? (eye.wanted ?? 0) : 0;
+      const wanted = env.r > 0 ? this.mixing(eye) : 0;
       const wait = Math.max(0, (waits.get(eye) ?? FIRST) - dt);
       waits.set(eye, wait);
       if (wait > 0 || traffic.cars.filter((c) => c.active && c.hunter && c.prey === eye).length >= wanted) continue;
@@ -92,7 +134,7 @@ export class Chase {
     for (const s of shut) if (!sites.has(s.eye!)) sites.set(s.eye!, SITE);
     const wanted = (e: TrafficEnv, what: Sent['what']): number => {
       if (what === 'site') return sites.get(e.eye!) ?? 0;
-      return shut.some((s) => s !== e) ? GUARDS : 0;
+      return !this.joint.has(e.eye!) && shut.some((s) => s !== e) ? GUARDS : 0;
     };
     for (let k = out.length - 1; k >= 0; k--) {
       const s = out[k]!;
@@ -138,12 +180,18 @@ export class Chase {
     return s.t < TRYING;
   }
 
-  /** Somebody has eaten this one. When it belonged to the site of a friend: whose, and how many are left there. */
-  eaten(c: Car, by: Eye): { of: Eye; left: number } | null {
+  /**
+   * Somebody has eaten this one. When it belonged to the site of a friend: whom that helps, and how many
+   * are left there. With one common file it helps all of them, and all trucks count.
+   */
+  eaten(c: Car, by: Eye): { of: Eye[]; left: number } | null {
     const s = this.out.find((o) => o.car === c);
     const left = s && this.sites.get(s.eye);
     if (s?.what !== 'site' || s.eye === by || !left) return null;
     this.sites.set(s.eye, left - 1);
-    return { of: s.eye, left: left - 1 };
+    if (!this.joint.has(s.eye)) return { of: [s.eye], left: left - 1 };
+    const of = [...this.joint.keys()];
+    // Where they have not arrived yet they are still to come.
+    return { of, left: of.reduce((n, e) => n + (this.sites.get(e) ?? SITE), 0) };
   }
 }

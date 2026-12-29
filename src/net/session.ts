@@ -74,6 +74,8 @@ export class Session {
   private toldAt = -1;
   /** The points of those who have left. */
   private past = 0;
+  /** What all of them know about a common file. */
+  private joint: Extract<News, { t: 'joint' }> = { t: 'joint', ids: [], close: false };
 
   constructor(
     private readonly city: City,
@@ -167,7 +169,9 @@ export class Session {
     this.toldAt = now;
     for (const [id, list] of this.referee.tell()) for (const m of list) this.send(id, m);
     const { street } = this.referee;
-    for (const { of, by, left } of street.helps.splice(0)) this.tell({ t: 'helped', id: of, by, left });
+    for (const { of, by, left } of street.helps.splice(0)) this.tell({ t: 'helped', ids: of, by, left });
+    const joint = street.joint();
+    if (joint.close !== this.joint.close || joint.ids.join() !== this.joint.ids.join()) this.tell((this.joint = { t: 'joint', ...joint }));
     for (const [id, m] of this.members) {
       const on = street.eye(id)?.siege ?? false;
       if (on === m.siege) continue;
@@ -259,6 +263,7 @@ export class Session {
     const { seed, season, christmas } = this.city;
     const mates = [...this.members].filter(([k]) => k !== id).map(([k, o]): Mate => ({ id: k, score: o.score, away: !o.line, wait: o.opens ? Math.max(0, o.opens - now) : 0, siege: o.siege }));
     this.post(m.line, { t: 'welcome', protocol: PROTOCOL, world: this.world, id, code: this.code, token: m.token, seed, season, christmas, ...this.referee.greet(id), score: m.score, wait: m.opens ? Math.max(0, m.opens - now) : 0, mates, past: this.past });
+    if (this.joint.ids.length > 0) this.post(m.line, this.joint);
   }
 
   private scores(): [number, number][] {

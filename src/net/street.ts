@@ -79,7 +79,7 @@ export class Street {
   private readonly ids = new Map<number, Track>();
   private readonly eaten = new Map<number, number>();
   /** Trucks of a site that a friend has eaten, since the last time somebody asked. */
-  helps: { of: number; by: number; left: number }[] = [];
+  helps: { of: number[]; by: number; left: number }[] = [];
   private last = 0;
   private scans = 0;
   private scanned = 0;
@@ -182,7 +182,7 @@ export class Street {
     const s = this.seats.get(id);
     if (!s) return;
     s.wanted = 0;
-    s.siege = false;
+    s.siege = s.high = false;
   }
 
   /** The page of a player says that this mixer has had enough of its hole. */
@@ -190,6 +190,16 @@ export class Street {
     const o = this.ids.get(n)?.o;
     const c = this.game.traffic.cars.find((k) => k.active && k.obj === o);
     if (c?.prey && c.prey === this.seats.get(id)) this.game.chase.dismiss(c);
+  }
+
+  private names(eyes: readonly Eye[]): number[] {
+    return [...this.seats].filter(([, s]) => eyes.includes(s)).map(([id]) => id);
+  }
+
+  /** Those who have one common file, and whether they are close to each other. */
+  joint(): { ids: number[]; close: boolean } {
+    const { chase } = this.game;
+    return { ids: this.names([...chase.joint.keys()]), close: chase.close };
   }
 
   /** Works on the city around a place, for some milliseconds. */
@@ -202,10 +212,10 @@ export class Street {
   }
 
   /** Where a player is now, and what the page of that player shows. */
-  look(id: number, { spot, aspect, zoom, wanted, siege }: Own): void {
+  look(id: number, { spot, aspect, zoom, wanted, siege, high }: Own): void {
     const s = this.seats.get(id);
     if (!s) return;
-    Object.assign(s, spot, { silent: 0, aspect, wanted, siege });
+    Object.assign(s, spot, { silent: 0, aspect, wanted, siege, high });
     s.lens.wish = zoom;
   }
 
@@ -230,7 +240,7 @@ export class Street {
       }
       const c = this.game.traffic.cars.find((k) => k.active && k.obj === t.o);
       const help = c && this.game.chase.eaten(c, seat);
-      if (help) for (const [of, s] of this.seats) if (s === help.of) this.helps.push({ of, by: id, left: help.left });
+      if (help) this.helps.push({ of: this.names(help.of), by: id, left: help.left });
       this.game.surrender(t.o);
     }
     return n;

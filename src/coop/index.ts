@@ -138,6 +138,8 @@ export class Together {
   private code: string;
   private kept: Kept | null;
   private since = 0;
+  /** What was last said about a common file. */
+  private file: 'close' | 'apart' | null = null;
   private trying = false;
   private done = false;
   private readonly bar = el('div', 'team');
@@ -331,11 +333,12 @@ export class Together {
     const { stage } = this;
     const c = this.company!;
     if (n.t === 'over') return this.finish();
-    if (!('id' in n)) return;
+    if (n.t === 'joint') return this.shared();
     if (n.t === 'helped') {
       const by = n.by === c.welcome.id ? say('you_helped') : say('helped', { who: this.name(n.by) });
       return stage.notice(by, n.left > 0 ? say('helped_note', { n: n.left }) : say('helped_all'));
     }
+    if (!('id' in n)) return;
     if (n.id === c.welcome.id) {
       if (n.t === 'open') {
         stage.moved();
@@ -351,7 +354,8 @@ export class Together {
       stage.notice(say('left', { who }), '');
     } else if (n.t === 'away') stage.notice(say('away', { who }), say('away_note'));
     else if (n.t === 'siege') {
-      if (n.on) stage.notice(say('siege', { who }), say('siege_note'));
+      // With one common file they are after all of us.
+      if (n.on && !c.shares) this.needed(n.id);
     } else if (n.t === 'closed') stage.notice(say('closed', { who }), say('closed_note', { n: Math.round(n.wait) }));
     else if (n.t === 'sign') {
       const what = say(SIGNS[n.sign] ?? 'here');
@@ -360,6 +364,21 @@ export class Together {
       m.until = performance.now() + SHOWN * 1000;
       stage.notice(say('says', { who, what }), '');
     }
+  }
+
+  private needed(id: number): void {
+    this.stage.notice(say('siege', { who: this.name(id) }), say('siege_note'));
+  }
+
+  /** The common file has been opened or closed, or we have come closer to each other, or gone apart. */
+  private shared(): void {
+    const c = this.company!;
+    const was = this.file;
+    this.file = c.shares ? (c.joint.close ? 'close' : 'apart') : null;
+    if (this.file === was) return;
+    if (this.file) this.stage.notice(say(was ? this.file : 'joint'), say(`${this.file}_note`));
+    // Whoever is through with it can still help the others.
+    else if (!c.opens) for (const [id, f] of c.friends) if (f.siege) this.needed(id);
   }
 
   /** The Department puts fences on the way to a friend. */

@@ -174,3 +174,79 @@ test('a hole that closes, or whose page is away, is not hunted', () => {
   table.session.tick();
   expect(after(table, a.id)).toBe(0);
 });
+
+/** Both stand still, `metres` from each other. */
+function pair(metres: number): { table: Table; a: Table['pages'][0]; b: Table['pages'][0]; hot(seconds: number): void } {
+  const { table, a, b } = wanted(0);
+  for (const p of [a, b]) {
+    p.auto.update = () => void ([p.auto.ix, p.auto.iz] = [0, 0]);
+    p.game.mass = massForRadius(4);
+  }
+  const { hole } = a.game;
+  const to = { x: hole.x + metres, z: hole.z, r: b.game.hole.r, vx: 0, vz: 0 };
+  Object.assign(b.game.hole, to);
+  b.game.prepare();
+  // Nobody may jump, so the referee has to be told.
+  const { players } = table.referee as unknown as { players: Map<number, { spot: object }> };
+  players.get(b.id)!.spot = { ...to };
+  table.referee.street.put(b.id, to);
+  const hot = (seconds: number): void => {
+    for (let k = 0; k < seconds * 2; k++) {
+      for (const p of [a, b]) {
+        p.game.hunger = 90;
+        p.game.attention = Math.max(p.game.attention, 4.3);
+      }
+      table.play(0.5);
+    }
+  };
+  return { table, a, b, hot };
+}
+
+test('there is one common file only when both are highly wanted', () => {
+  const { table, a, b, hot } = pair(20);
+  a.game.attention = 4.3;
+  table.play(1);
+  expect(a.company.shares).toBe(false);
+  expect(a.game.crews.air.final).toBe(false);
+  hot(1.5);
+  for (const p of [a, b]) {
+    expect(p.company.joint).toEqual({ ids: [a.id, b.id], close: true });
+    expect(p.game.crews.air.final).toBe(true);
+    expect(p.game.crews.air.pace).toBeGreaterThan(1);
+  }
+  // Nobody is kept away, and there are trucks around both.
+  const around = (): number[] => [a, b].map((p) => trucks(table, p.id).length);
+  for (let k = 0; k < 40 && around().some((n) => n < 3); k++) hot(1);
+  expect(around()).toEqual([3, 3]);
+  expect(table.referee.street.game.traffic.cars.some((c) => c.active && c.duty && c.obj.arch === ARCH.van)).toBe(false);
+  // What one eats around the other counts for both, and with the last one it is over for both.
+  eat(table, b.id, trucks(table, a.id)[0]!);
+  hot(0.5);
+  for (const p of [a, b]) expect(table.said.get(p.line)!.filter((n) => n.t === 'helped')).toEqual([{ t: 'helped', ids: [a.id, b.id], by: b.id, left: 5 }]);
+  for (let k = 0; k < 2; k++) eat(table, b.id, trucks(table, a.id)[0]!);
+  for (let k = 0; k < 3; k++) eat(table, a.id, trucks(table, b.id)[0]!);
+  for (let k = 0; k < 40 && [a, b].some((p) => p.game.crews.air.siege.phase !== 'none'); k++) table.play(0.5);
+  table.play(1);
+  for (const p of [a, b]) {
+    expect(p.game.crews.air.siege.phase).toBe('none');
+    expect(p.company.shares).toBe(false);
+    expect(p.game.crews.air.pace).toBe(1);
+  }
+});
+
+test('apart from each other the Department has to divide itself', () => {
+  const { table, a, b, hot } = pair(150);
+  hot(2);
+  expect(a.company.joint).toEqual({ ids: [a.id, b.id], close: false });
+  expect(b.game.crews.air.pace).toBeLessThan(1);
+  hot(20);
+  for (const p of [a, b]) expect(after(table, p.id)).toBeLessThanOrEqual(2);
+  // One is through with it: for the other one it goes on, and there is somebody to help.
+  expect(a.company.shares).toBe(true);
+  b.game.crews.air.abandon();
+  for (let k = 0; k < 40 && b.game.crews.air.siege.phase !== 'none'; k++) table.play(0.5);
+  table.play(1);
+  expect(a.company.shares).toBe(false);
+  expect(a.game.crews.air.siege.phase).not.toBe('none');
+  expect(b.game.site).not.toBeNull();
+});

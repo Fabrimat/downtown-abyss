@@ -109,6 +109,8 @@ export class Airlift {
   strain = 0;
   /** Seconds in which the Department leaves the hole alone. */
   truce = 0;
+  /** How fast one load follows the other: less than 1 when the Department has to divide itself. */
+  pace = 1;
   /** Seconds until another helicopter is available. */
   grounded = 0;
   private obj: Obj | null = null;
@@ -159,6 +161,11 @@ export class Airlift {
     this.truce = Math.max(this.truce, TRUCE_HELD);
     this.obj = null;
     if (lid.phase !== 'idle') this.rewind(REPLACEMENT, false);
+  }
+
+  /** The big operation comes at once, whatever the file says: it is about somebody else as well. */
+  call(): void {
+    if (this.siege.phase === 'none' && this.truce <= 0) this.pending = true;
   }
 
   /** Somebody else gets in their way: the next cork takes longer. */
@@ -349,7 +356,7 @@ export class Airlift {
       lid.ready = Math.min(1, lid.ready + dt * 0.7);
       lid.r = this.size(h);
       this.hang();
-      heli.cooldown -= dt;
+      heli.cooldown -= dt * this.pace;
       if (heli.cooldown > 0 || leaving || lid.ready < 1) return;
       lid.phase = 'aim';
       lid.t = heli.big ? Math.max(1.5, 2.1 - 0.2 * siege.wave) : LID_AIM;

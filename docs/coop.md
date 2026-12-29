@@ -28,6 +28,8 @@ SESSION=1 npm run dev -- --host 127.0.0.1
 - Each hole has a file of its own and pursuers of its own. Whoever hides is lost only for themselves. A hole that is closed, or whose page is away, is not hunted.
 - When the big operation begins around one hole, three orange trucks come to it. Each one that a friend eats holds the cork up for ten seconds, and with the last one the operation is over. Those that the hunted hole eats itself are replaced.
 - Meanwhile vans drive to the friend and put fences across the way there. A fence holds a hole back until it is eaten, or one goes round.
+- When two are highly wanted at once (4 of 5), the Department opens one file for both and wants to close them together: the big operation begins around each of them. Nobody is kept away then. As long as they are less than 40 metres apart, everything comes at them: four mixers each, and corks that follow each other quickly. Further apart than 60 metres it has to divide itself: two mixers each, and slower corks. A truck that one eats around the other holds up both corks, and with the last truck it is over for both.
+- Whoever brings down the helicopter or holds out is through with it. If only one is left, that is a big operation like any other, and the friend can help.
 - There are no cards yet. Points, permits and records are those of playing alone and stay as they are. Only the museum gets what was eaten.
 
 A shared city has a page load of its own, with `#play=` and the code behind the address, and a storage that writes nothing (`src/net/scratch.ts`). So it cannot touch the run that somebody has left. Until the window is closed the place and the state of the hole are in the session storage, under `downtown-abyss visit`.
@@ -95,6 +97,8 @@ These were measured with thirty steps a second. A step usually takes 2 ms. The l
 ## The Department
 
 The page keeps the file of its hole and works out what is thrown at it: cement, lids, the cork, the crawler, fences. So a friend does not see the helicopter over somebody else. Only the vehicles are in the streets of the session. A page says in each report how many mixers it should have and whether the big operation is on, and the session sends them. It decides as well whether a truck of a site was eaten, and by whom.
+
+The common file is kept by the session (`Chase.joint`): it alone knows that both are highly wanted, and how far they are from each other. It tells all pages who is in it. Those pages begin the operation at once, each with a helicopter of its own.
 
 The police and the harbour tender do not come in a shared city.
 

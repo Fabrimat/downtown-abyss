@@ -30,6 +30,8 @@ export interface Eye {
   wanted?: number;
   /** Is the big operation on there? */
   siege?: boolean;
+  /** Highly wanted, and not left alone just now. */
+  high?: boolean;
 }
 
 /** The one whose rim is closest to a place. */
