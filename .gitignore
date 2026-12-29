@@ -160,6 +160,7 @@ vite.config.ts.timestamp-*
 test-results/
 playwright-report/
 shots/
+part.txt
 
 # Python
 __pycache__/

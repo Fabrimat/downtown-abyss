@@ -23,7 +23,8 @@ export const SNOWED = 16;
 export const THAW = 32;
 /** So many metres before the end of the village it begins to do so. */
 const THAWED = 7;
-export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8, snowyGrass: 18, snowyTrail: 19, snowyCobble: 22 } as const;
+// Turf is grass that somebody keeps clear of snow. The next number is the slush, see drape.ts.
+export const SURFACE = { plain: 0, loose: 1, grass: 2, asphalt: 3, paving: 4, ballast: 5, cobble: 6, concrete: 7, wild: 8, turf: 9, snowyGrass: 18, snowyTrail: 19, snowyCobble: 22 } as const;
 export type Surface = (typeof SURFACE)[keyof typeof SURFACE];
 
 /**
@@ -98,6 +99,7 @@ const GROUND: Record<Area, readonly [Surface, readonly number[]]> = {
   funfair: [SURFACE.grass, [0x93bd66, 0x9bc46d]],
   launch: [SURFACE.grass, [0x9ab865, 0xa2be6b]],
   mall: [SURFACE.grass, [0x93b866, 0x9bbf6c]],
+  stadium: [SURFACE.grass, [0x86bd5c, 0x8fc264]],
 };
 
 export class Painter {

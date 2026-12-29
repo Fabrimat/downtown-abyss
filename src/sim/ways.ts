@@ -19,6 +19,8 @@ const ROOM = 0.06;
 const LOOK = 0.4;
 /** Pieces of a way that are looked at before somebody gives up. */
 const MOST = 300;
+/** Places that are looked at in one step of the game. A search that needs more goes on in the next one. */
+const AT_ONCE = 480;
 /** Half the width and half the length of whatever may stand in another space. */
 const PARKED = [0.95, 2.3] as const;
 /** Metres to the side of the middle of the lane where somebody may drive on the way to a place. */
@@ -35,7 +37,11 @@ const PAST = [3, 4.5, 6, 7.5] as const;
 const GATES = [
   [0, 0.4, 0], [0, -1.2, 0], [0.7, 0.4, 0], [-0.7, 0.4, 0], [0.7, -1.2, 0], [-0.7, -1.2, 0],
   [0, -1.2, 0.45], [0, -1.2, -0.45], [0.8, -1.8, 0.8], [-0.8, -1.8, -0.8], [-0.8, -1.8, 0.8], [0.8, -1.8, -0.8],
+  // Without a pavement a curve out of the lane ends further inside.
+  [0, 1.4, 0], [0, 2.2, 0],
 ] as const;
+/** Metres from the asphalt of a lane without a pavement to where a yard begins, and a little more. */
+const VERGE = 1.5;
 /** Metres along a lane from the middle of a way in to where somebody leaves the lane, or is back in it. */
 export const LEAD = 1.2;
 
@@ -252,6 +258,16 @@ interface Part {
   at: Axle;
 }
 
+/** What was found out about some pieces of a way, and what the search knew after that. */
+interface Finding {
+  free: boolean;
+  looks: number;
+  hindered: boolean;
+}
+
+/** Thrown out of a search that has looked at enough for now. */
+const LATER = new Error('later');
+
 /** Looks for ways in one yard for one vehicle. */
 export class Pilot {
   private readonly probe = new Box();
@@ -264,6 +280,11 @@ export class Pilot {
   private gate!: Gate;
   private stand!: Stand;
   private leaving = false;
+  /** A search over several steps: which one, what it has found so far, how much of that has been used in this step, and how many places it has looked at in it. */
+  private search = '';
+  private findings: Finding[] = [];
+  private used = -1;
+  private seen = 0;
 
   constructor(
     private readonly yard: Yard,
@@ -276,6 +297,27 @@ export class Pilot {
   /** Where the middle of a vehicle is that leaves the lane for this way in, in metres along the road before it. */
   static before(body: Chassis): number {
     return 1 / body.curve + LEAD - body.rear;
+  }
+
+  /**
+   * One step of a search. It always begins anew, and what it has found out before it takes from its notes, so it gets
+   * a little further each time. Undefined means that it is not done yet. `name` is the same for the same search only.
+   */
+  step(name: string, search: () => Way | null): Way | null | undefined {
+    if (this.search !== name) this.findings = [];
+    this.search = name;
+    this.used = this.seen = 0;
+    try {
+      const way = search();
+      this.search = '';
+      this.findings = [];
+      return way;
+    } catch (e) {
+      if (e !== LATER) throw e;
+      return undefined;
+    } finally {
+      this.used = -1;
+    }
   }
 
   /** The same behind a way out: where its middle is when it is back in the lane. */
@@ -523,6 +565,26 @@ export class Pilot {
 
   /** Is there room on every bit of these pieces? Whoever `starts` inside something is on the way out of it. */
   private free(from: Axle, pieces: readonly Piece[], starts = false): boolean {
+    if (this.used < 0) return this.clear(from, pieces, starts);
+    const known = this.findings[this.used++];
+    if (known) {
+      this.looks = known.looks;
+      this.hindered = known.hindered;
+      return known.free;
+    }
+    if (this.seen >= AT_ONCE) throw LATER;
+    const free = this.clear(from, pieces, starts);
+    this.findings.push({ free, looks: this.looks, hindered: this.hindered });
+    return free;
+  }
+
+  /** Where a corner passes a corner, it gets almost as deep into it as it drives. So whatever seems to be free is looked at once more in between. */
+  private clear(from: Axle, pieces: readonly Piece[], starts: boolean): boolean {
+    return this.along(from, pieces, starts, 0) && this.along(from, pieces, starts, 0.5);
+  }
+
+  /** Looks at a way at every `LOOK` metres, or in the middle between these places (`by` = 0.5). */
+  private along(from: Axle, pieces: readonly Piece[], starts: boolean, by: 0 | 0.5): boolean {
     const { probe: b, car } = this;
     const { rear } = car.body;
     b.hw = car.wide / 2 + ROOM;
@@ -531,9 +593,9 @@ export class Pilot {
     let within = starts;
     for (const piece of pieces) {
       if (piece.long < 1e-6) continue;
-      if (++this.looks > MOST) return false;
+      if (by === 0 && ++this.looks > MOST) return false;
       const n = Math.ceil(piece.long / LOOK);
-      for (let i = 0; i <= n; i++) {
+      for (let i = by; i <= n; i++) {
         // Where it ends there is most often something. Only on the way out of something the order matters.
         const k = starts ? i : n - i;
         const q = follow(p, piece, (piece.long * k) / n);
@@ -541,6 +603,7 @@ export class Pilot {
         b.fz = Math.sin(q.a);
         b.x = q.x + b.fx * rear;
         b.z = q.z + b.fz * rear;
+        this.seen++;
         if (this.outside(b)) return false;
         const taken = this.taken(b);
         const hinders = !taken && this.blocked(b);
@@ -593,7 +656,7 @@ export class Pilot {
       const v = (x - g.x) * g.nx + (z - g.z) * g.nz;
       // On the asphalt of the road, but not far into the lane of those who come the other way.
       if (v <= 0.12) {
-        if (v < -g.lane - LANE * 0.75) return true;
+        if (v < -Math.max(g.lane + LANE * 0.75, LANE + 0.9)) return true;
         continue;
       }
       const dx = x - yard.x;
@@ -601,7 +664,7 @@ export class Pilot {
       if (Math.abs(dx * yard.ux + dz * yard.uz) <= yard.hw && Math.abs(-dx * yard.uz + dz * yard.ux) <= yard.hd) continue;
       // Across the pavement, between the lowered kerbs.
       const u = Math.abs((x - g.x) * g.ux + (z - g.z) * g.uz);
-      if (v > g.walk + 0.9 || u > g.half + FLARE * Math.max(0, 1 - v / Math.max(0.1, g.walk)) + 0.35) return true;
+      if (v > Math.max(g.walk + 0.9, VERGE) || u > g.half + FLARE * Math.max(0, 1 - v / Math.max(0.1, g.walk)) + 0.35) return true;
     }
     return false;
   }

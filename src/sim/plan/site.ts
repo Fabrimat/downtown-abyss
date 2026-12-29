@@ -62,11 +62,17 @@ export const blocksWay = (q: Site | undefined, way: number, line: Line, side: nu
 /** Metres between the places where the ground is looked at. */
 const PROBE = 6;
 
-/** Does this region have one? Two of a kind side by side would take each other's visitors, and neighbours agree about it without asking each other. */
-export function chosen(macro: Macro, i: number, j: number, salt: number, share: number): boolean {
+const BESIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const AROUND = [...BESIDE, [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+
+/**
+ * Does this region have one? Two of a kind side by side would take each other's visitors, and neighbours agree about it
+ * without asking each other. `rare`: regions that only meet at a corner are neighbours as well.
+ */
+export function chosen(macro: Macro, i: number, j: number, salt: number, share: number, rare = false): boolean {
   const own = hash01(macro.seed, i, j, salt);
   if (own > share) return false;
-  for (const [p, q] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) if (hash01(macro.seed, i + p, j + q, salt) < own) return false;
+  for (const [p, q] of rare ? AROUND : BESIDE) if (hash01(macro.seed, i + p, j + q, salt) < own) return false;
   return true;
 }
 

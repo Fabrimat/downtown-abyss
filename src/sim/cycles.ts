@@ -93,14 +93,14 @@ interface Ride {
 }
 
 const BRIGHT = [0xc8443c, 0x3a7ca5, 0xf0b23a, 0x4aa38a, 0x2f3c4f, 0xe9e6de, 0xe98a6b] as const;
-const TOWN: readonly Ride[] = [
+export const TOWN: readonly Ride[] = [
   { key: 'cycle', share: 6, top: 4.6, tints: BRIGHT },
   { key: 'familybike', share: 1.6, top: 4.1, tints: BRIGHT },
   { key: 'cargobike', share: 1.2, top: 3.7, tints: [0x4aa38a, 0xf0b23a, 0x3a7ca5, 0xd97f52] },
   { key: 'racer', share: 0.8, top: 7, tints: BRIGHT },
 ];
 /** Out of town they are on their way for fun. */
-const COUNTRY: readonly Ride[] = [
+export const COUNTRY: readonly Ride[] = [
   { key: 'racer', share: 5, top: 8.6, tints: BRIGHT },
   { key: 'cycle', share: 2.4, top: 4.2, tints: BRIGHT },
 ];
@@ -936,15 +936,25 @@ export class Cycles {
 
   /** Walks back when a car in the junction cannot go on because of this one, and the others behind it make room. Whoever has none gets off. */
   private stepBack(c: Cycle, dt: number, env: TrafficEnv): boolean {
-    if (c.turn >= 0 || Math.hypot(env.x - c.box.x, env.z - c.box.z) < env.r + 9) return false;
+    if (c.turn >= 0) return false;
     const asked = c.v < 0.1 && this.traffic.cars.some((o) => o.active && o.bars === c);
+    if (Math.hypot(env.x - c.box.x, env.z - c.box.z) < env.r + 9) {
+      // Nobody walks backwards there. They have a look at the hole, and then they leave.
+      c.back = c.rest = 0;
+      c.held = asked ? c.held + dt : 0;
+      if (c.held <= PATIENCE) return false;
+      this.alight(c, true);
+      return true;
+    }
     if (asked && c.back <= 0) c.back = ASIDE;
     if (c.back <= 0) {
       c.rest = Math.max(0, c.rest - dt);
       return c.rest > 0;
     }
     c.v = 0;
-    c.pass = c.over = false;
+    // Nobody counts on somebody who stands back.
+    c.pass = c.over = c.ready = false;
+    c.slot = -1;
     const by = Math.min(c.back, WALKING * dt);
     const b = this.probe;
     this.along(c.line, c.dir, c.s - by - 0.1, c.off, b);
@@ -952,6 +962,12 @@ export class Cycles {
     b.hd = c.box.hd;
     let free = c.s - by > this.clear(c.line, c.dir, false) + c.box.hd;
     if (this.near.some((q) => depth(b, q) > Math.max(0, depth(c.box, q)))) free = false;
+    for (const w of this.traffic.people?.list ?? []) {
+      if (!w.active) continue;
+      const [dx, dz] = [w.obj.x - b.x, w.obj.z - b.z];
+      const behind = -(dx * b.fx + dz * b.fz);
+      if (behind > 0 && behind < b.hd + 0.4 && Math.abs(dx * b.fz - dz * b.fx) < b.hw + 0.3) free = false;
+    }
     for (const q of this.list) {
       if (q === c || !q.active || depth(b, q.box) <= Math.max(0, depth(c.box, q.box))) continue;
       free = false;
