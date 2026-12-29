@@ -147,7 +147,9 @@ const SLOW = 3;
 /** Seconds that the first one at a red light looks around before it makes room for a siren behind it. */
 const CARE = 1.2;
 /** After so many seconds in front of a junction nobody else goes across before a siren, or somebody would be on the way there each time it has room. */
-const ENOUGH = 4;
+const ENOUGH = 2.5;
+/** And so many seconds it is before those who have waited long themselves no longer care: something else must be wrong then. */
+const AGES = 12;
 /** Seconds that a siren waits in front of a junction before it tries another way. */
 const STUBBORN = 5;
 /** Seconds that a car lets cyclists go first, and seconds after that in which it is its turn. The lights are green for hardly longer. */
@@ -2622,7 +2624,7 @@ export class Traffic {
       for (const s of this.sirens) {
         // Nobody overlooks a siren.
         if (s.ahead === node) c.blind = false;
-        if (s.ahead !== node || s.turn >= 0 || c.waited > POLITE || (s.line === c.line && s.dir === c.dir)) continue;
+        if (s.ahead !== node || s.turn >= 0 || (c.waited > POLITE && !(baulked(s) && s.queued < AGES)) || (s.line === c.line && s.dir === c.dir)) continue;
         // One that cannot get in waits for the road behind the junction to clear. Nobody else fills it up meanwhile.
         // But when there is room, only those keep it waiting who come across, one after the other. Whoever stands in its way there drives on.
         const full = baulked(s) && (!s.next || (c.waited > CARE && this.crosses(s, c.box, -GRAZE)) || (s.queued < ENOUGH && this.full(s, s.next, this.clear(s.next, s.nextDir, false))));
