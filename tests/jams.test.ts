@@ -174,7 +174,7 @@ function straight(game: Game): Line {
   throw new Error('no such street');
 }
 
-test('whoever meets somebody nose to nose with a queue behind it gets the queue to back up, and lets them past', { timeout: 60_000 }, () => {
+test.each(['cars', 'a car and one with a siren'])('whoever meets somebody nose to nose with a queue of %s behind it gets the queue to back up, and lets them past', { timeout: 60_000 }, (queue) => {
   const game = empty({ seed: 7 });
   const line = straight(game);
   // Whoever drives away from the hole and is far from it leaves the scene.
@@ -192,6 +192,7 @@ test('whoever meets somebody nose to nose with a queue behind it gets the queue 
   const wreck = game.world.spawn(ARCH.car, other.obj.x - Math.sin(other.yaw) * (d + 0.4), other.obj.z - Math.cos(other.yaw) * (d + 0.4), other.yaw, 1, 1, 1, 0, State.Still);
   game.world.strays.push(wreck);
   for (const c of [first, second, third, other]) c.v = 0;
+  if (queue !== 'cars') second.duty = { x: x + dx * 400, z: z + dz * 400, near: 2, there: false };
   let past = -1;
   /** What they did, second by second, for whoever has to find out why. */
   const told: string[] = [];

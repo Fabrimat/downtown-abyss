@@ -1473,7 +1473,7 @@ export class Traffic {
       // Somebody in front has to back up, and cannot because of this one. Nobody follows them until it is done.
       if (o.since > 0 && o.v < 0.1 + REVERSE && o.turn < 0 && o.lane === c.lane && os > cs) {
         const apart = os - cs - o.tail - c.len / 2;
-        if (o.vain > 0 && apart < ASKED && c.dwell < 0 && !c.aside && !duty) asked = true;
+        if (o.vain > 0 && apart < ASKED && c.dwell < 0 && !c.aside && !duty?.there) asked = true;
         if ((o.vain > 0 || o.retreat > 0) && apart < AWAY) queue = 0;
       }
       if (os > cs || (os === cs && this.cars.indexOf(o) < this.cars.indexOf(c))) queue = Math.min(queue, os - cs - o.tail - c.len / 2 - (rush && c.turn < 0 && o.lane === 0 && !o.rushing ? ROUND : 1.3));
@@ -2126,7 +2126,7 @@ export class Traffic {
       c.next = null;
       c.turn = -1;
       c.swing = 1;
-      c.v = c.jammed = c.lost = c.retreat = c.dodge = 0;
+      c.v = c.jammed = c.lost = c.retreat = c.since = c.vain = c.dodge = 0;
       c.gear = c.about.gear;
       c.pass = c.over = false;
       c.pull = c.side = keep(c, line, c.lane);
