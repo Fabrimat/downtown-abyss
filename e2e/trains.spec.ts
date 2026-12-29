@@ -30,7 +30,7 @@ const SCENES: Scene[] = [
   { name: 'station-wide', at: 'loop', mass: 60000, size: WIDE, seconds: 25 },
   { name: 'junction', at: 'junction', mass: 60000, size: WIDE },
   { name: 'signal', at: 'signal', mass: 400, size: WIDE },
-  ...['commuter', 'regional', 'express', 'steam', 'goods', 'containers', 'works'].map((make): Scene => ({ name: make, at: 'line', off: 9, make, mass: 400, size: WIDE })),
+  ...['commuter', 'regional', 'express', 'crimson', 'steam', 'goods', 'containers', 'works'].map((make): Scene => ({ name: make, at: 'line', off: 9, make, mass: 400, size: WIDE })),
 ];
 
 interface Line {

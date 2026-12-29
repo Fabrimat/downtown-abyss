@@ -325,6 +325,38 @@ describe('large stations', () => {
   });
 });
 
+test('two sorts of fast trains share the lines, each with carriages of its own', () => {
+  const world = new World(2);
+  const trains = quiet(world, 2);
+  const [x, z] = along(rails(world)[0]!.pts, 0);
+  const env = { x, z, range: 200, tick: 0 };
+  const came = { express: 0, crimson: 0 };
+  let sent = 0;
+  for (let k = 0; k < 20_000 && sent < 400; k++) {
+    const t = trains.spawn(env, 'passenger');
+    if (!t) continue;
+    sent++;
+    const [first, ...rest] = t.cars.map((o) => o.arch.key);
+    if (first === 'express' || first === 'crimson') {
+      came[first]++;
+      expect(new Set(rest)).toEqual(new Set([`${first}car`]));
+      expect(t.make.calls).toBe('large');
+      expect(rest.length === 4 || rest.length === 5).toBe(true);
+    }
+    for (const o of [...t.cars]) world.destroy(o);
+    t.active = false;
+  }
+  expect(sent).toBe(400);
+  // Neither is rare next to the other.
+  expect(came.express).toBeGreaterThan(20);
+  expect(came.crimson).toBeGreaterThan(20);
+  // The same train in every way but its looks.
+  const { engine: a, cars: b, tints: c, ...white } = MAKES.express;
+  const { engine: d, cars: e, tints: f, ...red } = MAKES.crimson;
+  expect(red).toEqual(white);
+  expect([a, ...b, ...c]).not.toEqual([d, ...e, ...f]);
+});
+
 test('long trains do not set out where others only join and buffers follow', () => {
   let looked = 0;
   for (const seed of SEEDS) {

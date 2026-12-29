@@ -4,7 +4,7 @@ import type { Geo } from '../geometry';
 
 type Key = Extract<
   ArchKey,
-  'station' | 'terminus' | 'stairs' | 'points' | 'railsignal' | 'express' | 'expresscar' | 'railcar' | 'railcoach' | 'steamer' | 'oldcoach' | 'boxcar' | 'tankcar' | 'hopper' | 'shunter' | 'railcrane'
+  'station' | 'terminus' | 'stairs' | 'points' | 'railsignal' | 'express' | 'expresscar' | 'crimson' | 'crimsoncar' |'railcar' | 'railcoach' | 'steamer' | 'oldcoach' | 'boxcar' | 'tankcar' | 'hopper' | 'shunter' | 'railcrane'
 >;
 
 const WHITE = 0xffffff;
@@ -17,6 +17,8 @@ const STEEL = 0x9aa3ad;
 const SLATE = 0x5f6f80;
 const TYRE = 0x2f343d;
 const RED = 0xe4574c;
+const BAND = 0x23262e;
+const SILVER = 0xc6ccd3;
 /** Glow kinds, as in geometry.ts, which imports this file. */
 const LAMP = 3;
 const ALWAYS = 4;
@@ -33,7 +35,52 @@ function clock(g: Geo, x: number, y: number, z: number, r: number): void {
   g.box(x - r * 0.2, y + r * 0.1, z + 0.16, r * 0.5, 0.09, 0.04, DARK).box(x + r * 0.22, y, z + 0.16, 0.09, r * 0.62, 0.04, DARK);
 }
 
-export const RAIL: Record<Key, (g: Geo) => void> = {
+/** Windows along the dark band of a fast train, lit in the evening. One box reaches through to both sides. */
+function panes(g: Geo, y: number, w: number, from: number, n: number, top = 1): void {
+  for (let k = 0; k < n; k++) g.box(0, y, from + k * 1.7, w, 0.44, 1.15, GLASS, 0, LAMP, top, 1);
+}
+
+type Corner = readonly [x: number, y: number];
+/** A cut across a train: where it is, and seven corners of its right half, from the skirt up to the edge of the roof. */
+interface Cut {
+  readonly z: number;
+  readonly at: readonly Corner[];
+}
+const SIDE: readonly Corner[] = [[1.22, 0.5], [1.4, 1], [1.4, 1.95], [1.38, 2.1], [1.3, 2.84], [1.1, 3.32], [0.7, 3.6]];
+/** The red nose, from where it leaves the shape of the carriages: lower and narrower with every cut, round to the tip. */
+const NOSE: readonly Cut[] = [
+  { z: 1.7, at: SIDE },
+  { z: 2.9, at: [[1.2, 0.5], [1.38, 0.98], [1.36, 1.82], [1.33, 1.96], [1.17, 2.7], [0.95, 3.14], [0.58, 3.38]] },
+  { z: 4.2, at: [[1.12, 0.5], [1.28, 0.92], [1.22, 1.52], [1.17, 1.63], [0.93, 2.24], [0.74, 2.52], [0.42, 2.68]] },
+  { z: 5.2, at: [[0.92, 0.5], [1.02, 0.84], [0.93, 1.2], [0.87, 1.28], [0.64, 1.64], [0.5, 1.78], [0.28, 1.86]] },
+  { z: 5.8, at: [[0.58, 0.55], [0.63, 0.78], [0.54, 0.98], [0.5, 1.03], [0.35, 1.2], [0.26, 1.26], [0.14, 1.29]] },
+  { z: 6, at: [[0.24, 0.66], [0.27, 0.78], [0.22, 0.88], [0.2, 0.91], [0.14, 0.98], [0.1, 1], [0.05, 1.02]] },
+];
+type Look = readonly [hex: number, tint: number];
+/** Skirt, belly, a thin line, the band of windows, the shoulder in two steps, and the roof. */
+const DRESS: readonly Look[] = [[SILVER, 0], [WHITE, T], [SILVER, 0], [BAND, 0], [WHITE, T], [WHITE, T], [STEEL, 0]];
+
+/** A smooth skin over cuts from back to front, closed all around. `look` tells the colour of a strip between two of them. */
+function skin(g: Geo, cuts: readonly Cut[], look: (strip: number, piece: number) => Look): void {
+  const at = (cut: Cut, k: number, side: number): readonly number[] => [cut.at[k]![0] * side, cut.at[k]![1], cut.z];
+  const pieces = cuts.length - 1;
+  for (let n = 0; n < pieces; n++) {
+    const [a, b] = [cuts[n]!, cuts[n + 1]!];
+    for (let k = 0; k < 6; k++) {
+      g.quad(at(a, k, 1), at(a, k + 1, 1), at(b, k + 1, 1), at(b, k, 1), ...look(k, n));
+      g.quad(at(b, k, -1), at(b, k + 1, -1), at(a, k + 1, -1), at(a, k, -1), ...look(k, n));
+    }
+    g.quad(at(b, 6, -1), at(b, 6, 1), at(a, 6, 1), at(a, 6, -1), ...look(6, n));
+    g.quad(at(a, 0, -1), at(a, 0, 1), at(b, 0, 1), at(b, 0, -1), TYRE);
+  }
+  const [back, front] = [cuts[0]!, cuts[pieces]!];
+  for (let k = 0; k < 6; k++) {
+    g.quad(at(back, k, 1), at(back, k, -1), at(back, k + 1, -1), at(back, k + 1, 1), DARK);
+    g.quad(at(front, k, -1), at(front, k, 1), at(front, k + 1, 1), at(front, k + 1, -1), ...look(k, pieces - 1));
+  }
+}
+
+export const RAIL:Record<Key, (g: Geo) => void> = {
   // A long house with a hall in the middle.
   station: (g) => {
     g.box(0, 0, 0, 30, 0.5, 9, STONE);
@@ -99,10 +146,31 @@ export const RAIL: Record<Key, (g: Geo) => void> = {
     g.box(0, 0.7, 2.95, 2.8, 2.5, 1.9, WHITE, T, 0, 0.88, 0.8).box(0, 0.6, 4.3, 2.6, 1.75, 1.5, WHITE, T, 0, 0.82, 0.5).box(0, 0.5, 5.4, 2.2, 1.05, 1.4, WHITE, T, 0, 0.7, 0.4);
     g.box(0, 2.35, 3.1, 2.1, 0.75, 1.3, 0x23262e, 0, 0, 0.8, 0.4).box(0, 1.1, 3.5, 2.7, 0.4, 2.4, WHITE, T, 0, 0.96, 0.9);
     g.box(0, 3.58, -2.1, 1.3, 0.1, 8.1, WHITE, T).box(0, 3.66, -4, 0.9, 0.16, 2.2, DARK).box(-0.7, 1.05, 5.9, 0.4, 0.16, 0.3, LIGHT, 0, ALWAYS).box(0.7, 1.05, 5.9, 0.4, 0.16, 0.3, LIGHT, 0, ALWAYS);
+    g.box(0, 2.05, -2.1, 2.74, 0.7, 7.4, BAND);
+    panes(g, 2.18, 2.78, -4.65, 4);
     bogies(g, 3.4, 0.42);
   },
   expresscar: (g) => {
     g.box(0, 0.35, 0, 2.7, 0.4, 12, DARK).box(0, 0.7, 0, 2.8, 2.9, 12.1, CREAM, 0, 0, 0.9, 1).box(0, 1.1, 0, 2.84, 0.5, 12.15, WHITE, T).box(0, 2.05, 0, 2.74, 0.7, 10.6, 0x23262e).box(0, 3.58, 0, 1.3, 0.1, 12, WHITE, T).box(0, 3.66, 3.6, 0.9, 0.12, 1.8, DARK).box(0, 3.66, -3.6, 0.9, 0.12, 1.8, DARK);
+    panes(g, 2.18, 2.78, -4.25, 6);
+    bogies(g, 4, 0.42);
+  },
+  // Red, with a long round nose. No engine in front: every carriage drives a little.
+  crimson: (g) => {
+    g.box(0, 0.35, -0.7, 2, 0.4, 10.4, DARK);
+    // The dark band runs forward into the windscreen, and the nose before it is red up to the top.
+    skin(g, [{ z: -6.02, at: SIDE }, ...NOSE], (k, n) => (k < 3 || n < 2 ? DRESS[k]! : n === 2 ? [BAND, 0] : [WHITE, T]));
+    panes(g, 2.24, 2.79, -5, 4, 0.966);
+    g.box(0, 3.56, -3.6, 0.9, 0.18, 2.4, DARK);
+    for (const s of [-1, 1]) g.box(s * 0.62, 0.9, 5.56, 0.3, 0.13, 0.4, LIGHT, 0, ALWAYS);
+    bogies(g, 3.4, 0.42);
+  },
+  crimsoncar: (g) => {
+    g.box(0, 0.35, 0, 2, 0.4, 11.9, DARK);
+    skin(g, [{ z: -6.02, at: SIDE }, { z: 6.02, at: SIDE }], (k) => DRESS[k]!);
+    panes(g, 2.24, 2.79, -4.25, 6, 0.966);
+    // Machines on the roof, and the arm for the wire, folded.
+    g.box(0, 3.56, 3.4, 0.9, 0.16, 2, DARK).box(0, 3.56, -3.4, 0.9, 0.12, 2.6, DARK).box(0, 3.68, -3.4, 1.4, 0.07, 0.24, SILVER);
     bogies(g, 4, 0.42);
   },
   // Boxy, with many doors, for the way to work.
