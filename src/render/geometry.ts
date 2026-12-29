@@ -76,6 +76,24 @@ export interface Parts {
 /** The dirt under everything that drives. */
 const GRIME = 0x24272f;
 
+/** An icosahedron: its twelve corners, and which three of them make a face. */
+const [SHORT, LONG] = [0.525731, 0.850651];
+const CORNERS: readonly (readonly number[])[] = [
+  [-SHORT, LONG, 0],
+  [SHORT, LONG, 0],
+  [-SHORT, -LONG, 0],
+  [SHORT, -LONG, 0],
+  [0, -SHORT, LONG],
+  [0, SHORT, LONG],
+  [0, -SHORT, -LONG],
+  [0, SHORT, -LONG],
+  [LONG, 0, -SHORT],
+  [LONG, 0, SHORT],
+  [-LONG, 0, -SHORT],
+  [-LONG, 0, SHORT],
+];
+const FACES = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
+
 export class Geo {
   /** Dark below, whatever its colour. For vehicles. */
   grimy = false;
@@ -256,30 +274,36 @@ export class Geo {
     return this;
   }
 
+  /** A football with its centre at height `y`: the corners of an icosahedron are its dark patches. They are part of its surface, so none of them stands out. */
+  football(y: number, r: number, hex: number, dark: number, glow = 0): this {
+    /** From one corner towards another one, on the round surface. */
+    const way = (a: readonly number[], b: readonly number[]): number[] => {
+      const q = a.map((n, k) => n + (b[k]! - n) * 0.29);
+      const l = Math.hypot(...q) / r;
+      return [q[0]! / l, y + q[1]! / l, q[2]! / l];
+    };
+    const shade = (a: readonly number[], b: readonly number[], c: readonly number[]): number => 0.8 + 0.2 * (((a[1]! + b[1]! + c[1]!) / 3 - y) / r);
+    for (let k = 0; k < FACES.length; k += 3) {
+      const corners = [0, 1, 2].map((n) => CORNERS[FACES[k + n]!]!);
+      const rim: number[][] = [];
+      corners.forEach((at, n) => {
+        const [from, to] = [way(at, corners[(n + 2) % 3]!), way(at, corners[(n + 1) % 3]!)];
+        const tip = [at[0]! * r, y + at[1]! * r, at[2]! * r];
+        this.tri(tip, to, from, dark, 0, 0, shade(tip, to, from));
+        rim.push(from, to);
+      });
+      for (let n = 1; n < 5; n++) this.tri(rim[0]!, rim[n]!, rim[n + 1]!, hex, 0, glow, shade(rim[0]!, rim[n]!, rim[n + 1]!));
+    }
+    return this;
+  }
+
   /** Lumpy ball made from an icosahedron. */
   ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, hex: number, tint = 0, glow = 0): this {
-    const f = 0.525731;
-    const g = 0.850651;
-    const v = [
-      [-f, g, 0],
-      [f, g, 0],
-      [-f, -g, 0],
-      [f, -g, 0],
-      [0, -f, g],
-      [0, f, g],
-      [0, -f, -g],
-      [0, f, -g],
-      [g, 0, -f],
-      [g, 0, f],
-      [-g, 0, -f],
-      [-g, 0, f],
-    ];
-    const t = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
-    const p = (k: number): number[] => [x + v[k]![0]! * rx, y + v[k]![1]! * ry, z + v[k]![2]! * rz];
-    for (let k = 0; k < t.length; k += 3) {
-      const a = p(t[k]!);
-      const b = p(t[k + 1]!);
-      const c = p(t[k + 2]!);
+    const p = (k: number): number[] => [x + CORNERS[k]![0]! * rx, y + CORNERS[k]![1]! * ry, z + CORNERS[k]![2]! * rz];
+    for (let k = 0; k < FACES.length; k += 3) {
+      const a = p(FACES[k]!);
+      const b = p(FACES[k + 1]!);
+      const c = p(FACES[k + 2]!);
       // Lower facets are darker, as if the light had been baked in.
       const mid = (a[1]! + b[1]! + c[1]!) / 3;
       this.tri(a, b, c, hex, tint, glow, 0.8 + 0.2 * ((mid - y) / ry));
