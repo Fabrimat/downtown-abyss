@@ -56,6 +56,8 @@ describe('every language', () => {
       expect(text, `${lang} ${key}`).toBe(text.trim().normalize('NFC'));
       expect(text, `${lang} ${key}`).not.toMatch(/ {2}|^$/);
       expect(text.split('*').length % 2, `${lang} ${key} closes every *`).toBe(1);
+      // The slip on the title has one bold line and shows what follows it, up to the next *.
+      if (/^title\.(news$|stamps$|spoilt_)/.test(key)) expect(text, `${lang} ${key} is one bold line and a text`).toMatch(/^\*[^*]+\*[^*]+$/);
     }
   });
 
@@ -66,7 +68,9 @@ describe('every language', () => {
     const mine = read(lang === 'en' ? 'manifest.webmanifest' : `manifest.${lang}.webmanifest`);
     expect(mine['description']).toBe(EARLY[lang].manifest);
     // Everything else has to be the same, or browsers take it for another game.
-    expect({ ...mine, description: '', lang: '' }).toEqual({ ...read('manifest.webmanifest'), description: '', lang: '' });
+    // Only the pictures are taken in each language.
+    const bare = (m: Record<string, unknown>, of: string): unknown => ({ ...m, description: '', lang: '', screenshots: (m['screenshots'] as { src: string }[]).map((s) => ({ ...s, src: s.src.replace(`./store/${of}/`, ''), label: '' })) });
+    expect(bare(mine, lang)).toEqual(bare(read('manifest.webmanifest'), 'en'));
     expect(mine['lang'] ?? 'en').toBe(lang);
   });
 
