@@ -108,10 +108,24 @@ test('a ship at a terminal is one thing, and a hole that is too small leaves it 
 
 test('a hole that is far from its middle finds it, although that lies in another chunk', { timeout: 120_000 }, () => {
   const { game, ship } = berth(SHIP.need * 1.1, 56);
-  expect(Math.hypot(ship.x - game.hole.x, ship.z - game.hole.z)).toBeGreaterThan(CH * 0.9);
   pass(game, 0.2);
   expect(game.world.liners).not.toContain(ship);
   expect(game.founder.wrecks).toHaveLength(1);
+  // Without the list of long ships nobody would look there.
+  const { game: blind } = berth(SHIP.need * 1.1, 56);
+  blind.world.liners.length = 0;
+  pass(blind, 0.2);
+  expect(blind.founder.wrecks).toEqual([]);
+});
+
+test('nothing but the hole itself takes it, and never in one piece', { timeout: 120_000 }, () => {
+  const { game, ship } = berth(21, 0);
+  expect(game.claim(ship, 0, 0)).toBe(false);
+  expect(ship.state).toBe(State.Still);
+  pass(game, 1.5);
+  expect(game.founder.wrecks.length).toBeGreaterThan(0);
+  // What is left of it can be pulled in like anything else.
+  expect(game.claim(game.founder.wrecks[0]!.parts[0]!, 0, 0)).toBe(true);
 });
 
 describe('with its bow gone', () => {

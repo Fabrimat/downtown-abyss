@@ -468,6 +468,7 @@ export class Game {
     this.people.swimming.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.ferries = new CarFerries(this.world, this.boats, this.people, this.traffic);
     this.people.swimming.ships = this.ferries.ships;
+    this.people.swimming.wrecks = this.founder.wrecks;
     this.birds = new Birds(this.world, this.boats);
     this.boats.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.birds.onFlight = (x, z) => this.hooks.flight(x, z);
@@ -1276,8 +1277,10 @@ export class Game {
   /**
    * Hands something over to an opening, by default the hole. `tow` lets it slide there for a
    * while from any distance, `hop` throws it up first. Returns false when there is no room.
+   * A large ship is only ever broken by the hole itself, see split.
    */
   claim(o: Obj, vx: number, vz: number, home: Gap | null = null, tow = 0, hop = 0): boolean {
+    if (LARGE.has(o.arch.key) && !o.whole) return false;
     const b = this.bodies.add(o, vx, vz, home);
     if (!b) return false;
     b.tow = tow;
