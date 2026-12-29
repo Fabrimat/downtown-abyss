@@ -56,6 +56,8 @@ describe('every language', () => {
       expect(text, `${lang} ${key}`).toBe(text.trim().normalize('NFC'));
       expect(text, `${lang} ${key}`).not.toMatch(/ {2}|^$/);
       expect(text.split('*').length % 2, `${lang} ${key} closes every *`).toBe(1);
+      // The slip on the title has one bold line and shows what follows it, up to the next *.
+      if (/^title\.(news$|stamps$|spoilt_)/.test(key)) expect(text, `${lang} ${key} is one bold line and a text`).toMatch(/^\*[^*]+\*[^*]+$/);
     }
   });
 
