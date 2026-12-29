@@ -5,7 +5,7 @@ import { build, type Rolldown } from 'vite';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { LANGS } from '../src/lang';
 import { Client, SESSION_KEY, TRY_KEY, returned } from '../src/online/client';
-import { RANKED_KEY } from '../src/online/ranked';
+import { NEXT_KEY, RANKED_KEY } from '../src/online/ranked';
 import { WORDS } from '../src/online/words';
 import type { Shelf } from '../src/shelf';
 import { GLYPHS } from '../src/ui/lettering';
@@ -224,7 +224,7 @@ describe('a build', () => {
     expect(files.has('index.html')).toBe(true);
     for (const [name, text] of files) {
       expect(name).not.toMatch(/online/);
-      for (const trace of [SESSION_KEY, TRY_KEY, RANKED_KEY, '/v1/', 'signin', 'account-page', 'test-mark', WORDS.en.away, WORDS.it.away]) expect(text.includes(trace), `${trace} in ${name}`).toBe(false);
+      for (const trace of [SESSION_KEY, TRY_KEY, RANKED_KEY, NEXT_KEY, '/v1/', 'signin', 'account-page', 'test-mark', WORDS.en.away, WORDS.it.away]) expect(text.includes(trace), `${trace} in ${name}`).toBe(false);
     }
   }, 180_000);
 

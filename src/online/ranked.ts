@@ -6,12 +6,16 @@ import type { Shelf } from '../shelf';
 import type { Client, Result, Ticket, Verdict } from './client';
 
 export const RANKED_KEY = 'downtown-abyss ranked';
+/** The name under which the next ticket for a new city is asked for. */
+export const NEXT_KEY = 'downtown-abyss next-ticket';
 /** More cannot wait: the oldest make room. */
 const MOST = 8;
 
 interface Run {
   /** The name of the run in the save. */
   id: string;
+  /** The player it belongs to. */
+  who: string;
   ticket: string;
   until: number;
   /** What it was when the game last kept it. Null before the first point. */
@@ -42,11 +46,29 @@ export class Ranked {
     else this.shelf.remove(RANKED_KEY);
   }
 
-  /** The run with this name has begun, in the city of the ticket. Whatever ran before is over. */
+  /**
+   * The same until a run has begun with it, so that asking again gives the same city. The service
+   * only keeps a few unused tickets, and one of them may be that of a run that was left.
+   */
+  key(): string {
+    const kept = this.shelf.read(NEXT_KEY);
+    if (kept) return kept;
+    const key = crypto.randomUUID();
+    this.shelf.write(NEXT_KEY, key);
+    return key;
+  }
+
+  /** The city of today has been begun: `left` can still be gone on with, `over` waits to be sent. */
+  holds(ticket: string): 'left' | 'over' | null {
+    const run = this.runs.find((r) => r.ticket === ticket && r.last);
+    return run ? (run.over ? 'over' : 'left') : null;
+  }
+
+  /** The run with this name has begun, in the city of the ticket. */
   began(id: string, { ticket, until }: Ticket): void {
-    // The city of the day has the same ticket when it is begun again before the first point.
-    this.runs = [...this.runs.filter((r) => r.ticket !== ticket), { id, ticket, until, last: null, over: false }];
-    this.settle(id);
+    this.shelf.remove(NEXT_KEY);
+    // The city of the day can be begun again as long as there was no point.
+    this.runs = [...this.runs.filter((r) => r.ticket !== ticket || r.last), { id, who: this.client.id, ticket, until, last: null, over: false }];
   }
 
   has(id: string): boolean {
@@ -62,25 +84,33 @@ export class Ranked {
     this.runs = all;
   }
 
-  /** Runs that nobody can go on with are over, as they were kept last. `left` is the one that still can. */
+  /**
+   * Runs that nobody can go on with are over, as they were kept last. `left` is the one that still
+   * can. Those without a point are left alone: another window may have just begun one.
+   */
   settle(left: string): void {
     const all = this.runs;
-    if (all.every((r) => r.over || r.id === left)) return;
-    this.runs = all.map((r) => ({ ...r, over: r.over || r.id !== left })).filter((r) => !r.over || r.last);
+    const ended = all.filter((r) => !r.over && r.last && r.id !== left);
+    if (ended.length === 0) return;
+    for (const r of ended) r.over = true;
+    this.runs = all;
   }
 
-  forget(): void {
-    this.runs = [];
+  /** The account is gone, and its runs with it. */
+  forget(who: string): void {
+    this.runs = this.runs.filter((r) => r.who !== who);
   }
 
-  /** Sends every run that is over. What cannot be sent now waits. Gives the answer for the one with this name. */
+  /** Sends every run of this player that is over. What cannot be sent now waits. Gives the answer for the one with this name. */
   async send(id = ''): Promise<Verdict | null> {
     let said: Verdict | null = null;
-    for (const { id: name, ticket, last, over } of this.runs) {
+    const { id: who } = this.client;
+    for (const { id: name, who: whose, ticket, last, over } of this.runs) {
       if (!over || !last) continue;
-      const verdict = await this.client.submit(ticket, last, this.version);
+      const verdict = whose === who ? await this.client.submit(ticket, last, this.version) : 'over';
       if (name === id) said = verdict;
-      if (verdict === 'away' || verdict === 'busy' || verdict === 'over') return said ?? (this.has(id) ? verdict : null);
+      if (verdict === 'over') continue;
+      if (verdict === 'away' || verdict === 'busy') return said ?? (this.has(id) ? verdict : null);
       this.runs = this.runs.filter((r) => r.ticket !== ticket);
     }
     return said;

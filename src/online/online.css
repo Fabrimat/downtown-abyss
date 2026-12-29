@@ -104,7 +104,16 @@
   flex: 1 1 8rem;
 }
 
-.board-page {
+.board-page .empty:empty {
+  display: none;
+}
+
+.board-list:focus {
+  outline: none;
+}
+
+.board-page,
+.board-list {
   display: grid;
   gap: var(--gap-3);
 }

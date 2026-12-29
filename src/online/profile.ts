@@ -11,7 +11,14 @@ const LONGEST = 16;
 /** What is said about a change. */
 const SAID = { changed: 'saved', length: 'name_length', characters: 'name_characters', refused: 'name_refused', busy: 'name_busy', away: 'away', no: 'not_saved', over: 'over' } as const satisfies Record<string, Word>;
 
-export function profilePage(o: Part, back: () => void, draft = '', ideas: readonly string[] = []): void {
+type Change = Parameters<Part['client']['change']>[0];
+/** A change that is not finished yet. It goes along when the page is drawn anew. */
+interface Job {
+  what: Change;
+  done: ReturnType<Part['client']['change']>;
+}
+
+export function profilePage(o: Part, back: () => void, draft = '', ideas: readonly string[] = [], job: Job | null = null): void {
   const { host: h, client } = o;
   const status = el('p', 'aside');
   status.setAttribute('role', 'status');
@@ -36,26 +43,29 @@ export function profilePage(o: Part, back: () => void, draft = '', ideas: readon
   const show = (): void => {
     const { mine } = client;
     if (mine) now.replaceChildren(picture(mine.avatar, mine.name), el('div', '', el('b', '', mine.name), mine.waiting ? el('small', '', say('name_waiting').replace('{name}', mine.waiting)) : ''));
+    for (const i of pictures.querySelectorAll('input')) i.checked = i.value === mine?.avatar;
   };
   /** One change after the other, or the answers could come back in another order. */
-  let busy = false;
-  const change = async (what: Parameters<typeof client.change>[0]): Promise<void> => {
-    if (busy) return;
-    busy = true;
+  let running: Job | null = null;
+  const change = (what: Change): void => {
+    if (running) return show();
+    void follow({ what, done: client.change(what) });
+  };
+  const follow = async (job: Job): Promise<void> => {
+    const { what, done } = (running = job);
     status.textContent = say('asking');
-    const r = await client.change(what);
-    busy = false;
+    const r = await done;
+    running = null;
     if (!status.isConnected) return;
     if (r === 'over') return back();
     // Too many requests, but only new names are counted by the day.
-    status.textContent = say(r === 'busy' && 'avatar' in what ? 'busy' : r === 'changed' && client.mine?.waiting ? 'name_later' : SAID[r]);
+    status.textContent = say(r === 'busy' && 'avatar' in what ? 'busy' : r === 'changed' && 'name' in what && client.mine?.waiting ? 'name_later' : SAID[r]);
     if (r === 'changed' && 'name' in what) field.value = '';
     show();
-    if (r !== 'changed' && 'avatar' in what) for (const i of pictures.querySelectorAll('input')) i.checked = i.value === client.mine?.avatar;
   };
   const save = (): void => {
     const name = field.value.trim();
-    if (name) void change({ name });
+    if (name) change({ name });
     else field.focus();
   };
   field.addEventListener('keydown', (e) => {
@@ -74,12 +84,12 @@ export function profilePage(o: Part, back: () => void, draft = '', ideas: readon
       ),
     );
   };
-  const pictures = choice(say('picture'), AVATARS.map((a) => ({ value: idOf(a), name: say(`picture_${a}`), sign: sign(a) })), client.mine?.avatar ?? '', (avatar) => void change({ avatar }));
+  const pictures = choice(say('picture'), AVATARS.map((a) => ({ value: idOf(a), name: say(`picture_${a}`), sign: sign(a) })), client.mine?.avatar ?? '', (avatar) => change({ avatar }));
 
   show();
   offer(ideas);
   h.open(
-    () => profilePage(o, back, field.value, ideas),
+    () => profilePage(o, back, field.value, ideas, running),
     say('profile'),
     back,
     status,
@@ -92,5 +102,6 @@ export function profilePage(o: Part, back: () => void, draft = '', ideas: readon
       el('div', 'line', el('div', '', el('b', '', say('picture'))), pictures),
     ),
   );
+  if (job) void follow(job);
   if (ideas.length === 0) void client.names().then(offer);
 }

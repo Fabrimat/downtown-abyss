@@ -1,7 +1,7 @@
 /** Names, leaderboards and the runs that count for them: what is asked, and what is made of the answers. */
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { Client, SESSION_KEY, type Result } from '../src/online/client';
-import { RANKED_KEY, Ranked } from '../src/online/ranked';
+import { Client, SESSION_KEY, type Result, type Ticket } from '../src/online/client';
+import { NEXT_KEY, RANKED_KEY, Ranked } from '../src/online/ranked';
 import type { Shelf } from '../src/shelf';
 
 const BASE = 'https://online.example';
@@ -16,7 +16,7 @@ interface Asked {
 
 /** A service that answers what it is told to, a player who is signed in, and a shelf in memory. */
 function setUp(first: () => Response) {
-  const kept = new Map<string, string>([[SESSION_KEY, JSON.stringify({ session: 'secret-token', since: '2026-12-29', test: true })]]);
+  const kept = new Map<string, string>([[SESSION_KEY, JSON.stringify({ session: 'secret-token', since: '2026-12-29', test: true, id: 'p1' })]]);
   const shelf: Shelf = {
     read: (key) => kept.get(key) ?? null,
     write: (key, text) => !!kept.set(key, text),
@@ -97,7 +97,9 @@ describe('a board', () => {
 test('a ticket is only taken for this city, and when it has not been used', async () => {
   const good = { ticket: 't1', world: 41, seed: 7, season: 'autumn', submitBy: '2027-02-01T00:00:00.000Z', used: false };
   const { client, kept, service } = setUp(() => json(good));
-  expect(await client.ticket('day', 41, 'k')).toEqual({ ticket: 't1', seed: 7, season: 'autumn', until: Date.parse(good.submitBy) });
+  expect(await client.ticket('day', 41, 'k')).toEqual({ ticket: 't1', seed: 7, season: 'autumn', on: [1, 30], until: Date.parse(good.submitBy) });
+  // The city of a day has the date of that day everywhere, a new one that of now.
+  expect(await client.ticket('open', 41, 'k')).toMatchObject({ on: [1, 15] });
   service.answer = () => json({ ...good, used: true });
   expect(await client.ticket('day', 41, 'k')).toBe('used');
   service.answer = () => json({ ...good, world: 43 });
@@ -111,7 +113,7 @@ test('a ticket is only taken for this city, and when it has not been used', asyn
 });
 
 describe('a run that counts', () => {
-  const T = { ticket: 't1', seed: 7, season: 'autumn', until: START + 100_000 } as const;
+  const T: Ticket = { ticket: 't1', seed: 7, season: 'autumn', on: [1, 15], until: START + 100_000 };
   const R: Result = { score: 10, time: 5, mass: 3, level: 1, meals: 0, downs: 0, corks: 0, counts: { street: 2 }, world: 41 };
   const accepted = (): Response => json({ state: 'accepted', ranks: { day: 3, strange: 4 } });
 
@@ -149,12 +151,57 @@ describe('a run that counts', () => {
     await ranked.send();
     expect(asked).toEqual([]);
     ranked.began('r2', { ...T, ticket: 't2' });
+    ranked.settle('');
     ranked.note('r1', { ...R, score: 99 });
     await ranked.send();
     expect(asked.map((a) => a.body)).toEqual([{ ticket: 't1', ...R, version: 'abc' }]);
-    // The second one never had a point.
+    // The second one has no point yet: it may have just begun in another window.
+    expect(ranked.has('r2')).toBe(true);
+    ranked.note('r2', R, true);
+    await ranked.send();
+    expect(asked).toHaveLength(2);
+  });
+
+  test('of another account waits for it, and goes when that is deleted', async () => {
+    const { ranked, asked, kept, service } = setUp(accepted);
+    const as = (id: string): void => void kept.set(SESSION_KEY, JSON.stringify({ session: `token-${id}`, since: '', test: true, id }));
+    ranked.began('r1', T);
+    ranked.note('r1', R, true);
+    as('p2');
+    ranked.began('r2', { ...T, ticket: 't2' });
+    ranked.note('r2', R, true);
+    expect(await ranked.send('r1')).toBe('over');
+    expect(asked.map((a) => [a.who, (a.body as { ticket: string }).ticket])).toEqual([['Bearer token-p2', 't2']]);
+    service.answer = away;
+    ranked.began('r3', { ...T, ticket: 't3' });
+    ranked.note('r3', R, true);
+    ranked.forget('p2');
+    expect([ranked.has('r1'), ranked.has('r3')]).toEqual([true, false]);
+    service.answer = accepted;
+    as('p1');
+    expect(await ranked.send('r1')).toEqual({ ranks: { day: 3 } });
+  });
+
+  test('in the city of today is not begun again after the first point', () => {
+    const { ranked } = setUp(accepted);
+    ranked.began('r1', T);
+    expect(ranked.holds('t1')).toBeNull();
+    ranked.began('r2', T);
+    expect([ranked.has('r1'), ranked.has('r2')]).toEqual([false, true]);
+    ranked.note('r2', R);
+    expect(ranked.holds('t1')).toBe('left');
     ranked.settle('');
-    expect(ranked.has('r2')).toBe(false);
+    expect(ranked.holds('t1')).toBe('over');
+    expect(ranked.holds('t2')).toBeNull();
+  });
+
+  test('uses up a ticket only when it begins', () => {
+    const { ranked, kept } = setUp(accepted);
+    const key = ranked.key();
+    expect(ranked.key()).toBe(key);
+    ranked.began('r1', T);
+    expect(kept.has(NEXT_KEY)).toBe(false);
+    expect(ranked.key()).not.toBe(key);
   });
 
   test('is dropped when it cannot count any more', async () => {

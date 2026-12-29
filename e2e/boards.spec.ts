@@ -61,7 +61,7 @@ async function open(page: Page, settings: object = {}, lang = 'en', signedIn = t
       localStorage['downtown-abyss'] ??= save;
       if (session) localStorage['downtown-abyss session'] ??= session;
     },
-    [JSON.stringify({ ...SAVE, settings: { motion: 'reduced', ...settings } }), signedIn ? JSON.stringify({ session: 'token', since: '2026-12-29', test: true }) : ''] as const,
+    [JSON.stringify({ ...SAVE, settings: { motion: 'reduced', ...settings } }), signedIn ? JSON.stringify({ session: 'token', since: '2026-12-29', test: true, id: 'p1' }) : ''] as const,
   );
   await page.goto(`./?debug&nosw&fixed=low&lang=${lang}`);
   await expect(page.locator('.title .primary')).toBeVisible(PATIENT);
@@ -119,7 +119,7 @@ test('a name on a board is reported, and only by somebody who is signed in', asy
   await expect(other.getByText(en.sign_in_to_play)).toBeVisible();
 });
 
-test('the city of the day is played once, also with a break, and an ordinary run is never sent', async ({ page }) => {
+test('the city of the day is played once, also with a break, and an ordinary run is never sent', async ({ page, context }) => {
   test.setTimeout(300_000);
   const state = await service(page);
   await open(page);
@@ -147,6 +147,20 @@ test('the city of the day is played once, also with a break, and an ordinary run
   await expect(page.locator('.title .primary')).toBeVisible(PATIENT);
   await page.waitForTimeout(1500);
   expect(state.results).toEqual([]);
+  // The city of today cannot be begun a second time, only gone on with.
+  await page.locator('.account').click();
+  await press(page, `${en.boards_open}: ${en.boards}`);
+  await press(page, `${en.play}: ${en.day_city}`);
+  await expect(status(page)).toHaveText(en.day_left);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  // Another window that opens in between does not end the run.
+  const other = await context.newPage();
+  const seen = await service(other);
+  await open(other);
+  await other.waitForTimeout(1500);
+  expect(seen.results).toEqual([]);
+  await other.close();
   await page.locator('.title .primary').click();
   await expect.poll(() => mode(page), PATIENT).toBe('play');
   // Away at the wrong moment.

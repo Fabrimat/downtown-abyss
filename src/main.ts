@@ -32,7 +32,7 @@ import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
-import type { Result } from './online/client';
+import type { Result, Ticket } from './online/client';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
@@ -671,6 +671,7 @@ async function boot(): Promise<void> {
 
   /** Is it Christmas for a run that begins now? By the date of the device, or by the one asked for with `date`. */
   const christmas = (): boolean => {
+    if (__ONLINE__ && given) return christmasOn(...given.on);
     const now = new Date();
     return christmasOn(...((debug && monthAndDay(params.get('date') ?? '')) || ([now.getMonth() + 1, now.getDate()] as const)));
   };
@@ -683,7 +684,7 @@ async function boot(): Promise<void> {
   const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
   /** The city of a run that counts for the boards, see src/online. Only while such a run begins. */
-  let given: { seed: number; season: Season } | null = null;
+  let given: Pick<Ticket, 'seed' | 'season' | 'on'> | null = null;
 
   const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
@@ -799,6 +800,7 @@ async function boot(): Promise<void> {
       fileOpen(save);
       left = null;
       shelf.remove(RUN_KEY);
+      if (__ONLINE__) ui.online?.started();
       settle(save);
       if (__ONLINE__ && given) {
         city = '';
@@ -910,8 +912,8 @@ async function boot(): Promise<void> {
 
   /** The same for the boards. Of a build without them nothing is left of it. */
   const result = (): Result => {
-    const { score, time, meals, downs, corks, counts, world } = summary();
-    return { score: Math.round(score), time, mass: game.mass, level: game.level, meals, downs, corks, counts, world };
+    const { score, time, mass, level, meals, downs, corks, counts } = game;
+    return { score: Math.round(score), time, mass, level, meals, downs, corks, counts: { ...counts }, world: WORLD };
   };
 
   /** Whether there was room for the run when it was last kept. */
@@ -947,7 +949,7 @@ async function boot(): Promise<void> {
     storeSave(shelf, save);
     storeMuseum(shelf, museum);
     shelf.remove(RUN_KEY);
-    if (__ONLINE__) ui.online?.note(running.id, result(), true);
+    if (__ONLINE__ && !tools?.marked) ui.online?.note(running.id, result(), true);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
     mode = 'over';
@@ -1493,11 +1495,15 @@ async function boot(): Promise<void> {
           // Not a run that somebody else plays, or in which the numbers can be changed.
           if (autoplay || tools) return '';
           given = city;
-          start();
-          given = null;
+          try {
+            start();
+          } finally {
+            given = null;
+          }
           return mode === 'play' ? running.id : '';
         },
-        left: () => left?.id ?? '',
+        // Another window may have begun one since.
+        left: () => (overtaken(shelf, save) ? readKept(shelf) : left)?.id ?? '',
       });
       // Not over a slip in which somebody may be writing. The way back from there draws the title again.
       if (mode === 'title' && app.querySelector('.screen.title')) ui.words();

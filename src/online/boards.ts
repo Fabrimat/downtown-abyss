@@ -36,27 +36,29 @@ export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word>
   // Runs that ended while nobody answered go first, so that they are on the boards.
   ranked.settle(game.left());
   const sent = client.player ? ranked.send() : null;
-  // Each run needs a name of its own; asking twice from this page gives the same city.
-  const key = crypto.randomUUID();
   let busy = false;
 
   const begin = (t: Ticket): void => {
     const run = game.begin(t);
-    if (!run) return;
-    ranked.began(run, t);
-    // What was left before has just ended.
-    void ranked.send();
+    if (run) ranked.began(run, t);
   };
   const play = async (board: 'day' | 'open'): Promise<void> => {
     if (busy) return;
     busy = true;
     status.textContent = say('asking');
-    const t = await client.ticket(board, WORLD, key);
+    // A result on its way may be that of today.
+    await sent;
+    const t = await client.ticket(board, WORLD, ranked.key());
     busy = false;
     if (!status.isConnected) return;
     if (t === 'over') return again('sign_in_to_play');
     if (typeof t === 'string') {
-      status.textContent = say(t === 'old' ? 'old_city' : t === 'no' ? 'no_boards' : t);
+      status.textContent = say(t === 'old' ? 'old_city' : t === 'no' ? 'no_boards' : t === 'used' ? 'used' : t);
+      return;
+    }
+    const held = ranked.holds(t.ticket);
+    if (held) {
+      status.textContent = say(held === 'left' ? 'day_left' : 'sent_later');
       return;
     }
     const lines = [say(board === 'day' ? 'day_rules' : 'open_rules'), say('rules_all'), ...(game.left() ? [say('left_counts')] : [])];
@@ -65,7 +67,7 @@ export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word>
 
   const report = ({ id, name }: Profile): void =>
     question(o, say('report_sure'), [say('report_name').replace('{name}', name), say('report_what')], say('report_do'), again, () =>
-      again(client.report(id).then((r) => (r === 'over' ? 'sign_in_to_play' : r === 'no' ? 'no_boards' : r))),
+      again(client.report(id).then((r) => (r === 'over' ? 'sign_in_to_play' : r === 'no' ? 'no_boards' : r === 'reported' ? 'reported' : r))),
     );
 
   const row = ({ rank, profile, score, time }: Place): HTMLElement => {
@@ -75,22 +77,25 @@ export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word>
     if (client.player && !own) li.append(signButton(REPORT, say('report').replace('{name}', profile.name), h.tap(() => report(profile))));
     return li;
   };
-  const load = async (board: Board, box: HTMLElement): Promise<void> => {
+  const load = async (board: Board, box: HTMLElement, told: HTMLElement, list: HTMLElement): Promise<void> => {
+    told.textContent = say('asking');
     await sent;
     const r = await client.board(board, WORLD);
     if (!box.isConnected) return;
     if (typeof r === 'string') {
-      const retry = button(say('again'), h.tap(() => {
-        box.replaceChildren(el('p', 'empty', say('asking')));
-        void load(board, box);
-      }));
-      return box.replaceChildren(el('p', 'empty', say(r === 'old' ? 'old_city' : r === 'no' || r === 'over' ? 'no_boards' : r)), retry);
+      told.textContent = say(r === 'old' ? 'old_city' : r === 'no' || r === 'over' ? 'no_boards' : r);
+      // The button stays while it asks again, and the focus with it.
+      if (!list.querySelector('.btn')) list.replaceChildren(button(say('again'), h.tap(() => void load(board, box, told, list))));
+      return;
     }
     const { places, me } = r;
-    box.replaceChildren(
+    told.textContent = places.length ? '' : say('nobody');
+    const inside = list.contains(document.activeElement);
+    list.replaceChildren(
       ...(me ? [el('p', 'mine', say('your_place').replace('{rank}', number(me.rank)).replace('{score}', number(me.score)))] : []),
-      places.length ? el('ol', 'records board', ...places.map(row)) : el('p', 'empty', say('nobody')),
+      ...(places.length ? [el('ol', 'records board', ...places.map(row))] : []),
     );
+    if (inside) list.focus({ preventScroll: true });
   };
 
   const book = tabs(
@@ -100,9 +105,13 @@ export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word>
       name: say(`board_${b}`),
       sign: SIGNS[b],
       page: () => {
-        const box = el('div', 'board-page', el('p', 'empty', say('asking')));
+        const told = el('p', 'empty');
+        told.setAttribute('role', 'status');
+        const list = el('div', 'board-list');
+        list.tabIndex = -1;
+        const box = el('div', 'board-page', told, list);
         // Once it stands on the page.
-        queueMicrotask(() => void load(b, box));
+        queueMicrotask(() => void load(b, box, told, list));
         return [box];
       },
     })),
@@ -118,7 +127,7 @@ export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word>
     return el('div', 'line', el('div', '', el('b', '', name), el('small', '', say(board === 'day' ? 'day_note' : 'open_note'))), b);
   };
   h.open(
-    () => again(),
+    () => again(news),
     say('boards'),
     back,
     status,

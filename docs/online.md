@@ -24,7 +24,7 @@ With an address the title has one more file, the account. There one can sign in,
 
 ## Rules
 
-- Nobody is asked before the player opens the page, comes back from signing in, or ends a run that counts for the boards. A result that could not be sent is tried again when the game starts. An answer that takes more than five seconds is none.
+- Nobody is asked before the player opens the page, comes back from signing in, or ends a run that counts for the boards. A result that could not be sent is tried again when the game starts, when another run begins and after signing in. An answer that takes more than five seconds is none.
 - A page only shows what the service has: without names or boards there is no way to them.
 - When the service is away the page says so, and nothing else changes.
 - The session is under `downtown-abyss session` in the storage of the browser, in none of the saves and in no copy of the progress. It is sent in the header `Authorization` and appears in no address, message or log. The service worker leaves other addresses alone, so no answer gets into the offline copy.
@@ -40,7 +40,7 @@ A service for trying things out gives `fake` as its `playClientId`. The page the
 
 Only runs that are begun on the page of the leaderboards count for them, never an ordinary one. The page says what is sent before the run begins. The service chooses the city and gives a ticket for it; for the city of the day there is one a day. The rest is as in any run with hunger: it can be left and taken up again, and it is in the records of this device.
 
-Beside the save, under `downtown-abyss ranked`, stands what such a run has reached so far, written whenever the run is kept. When it is over it is sent: points, time, mass, level, meals, helicopters, lids, what was eaten by kind, the version of the city and that of the game. A run is also over when another one begins. A result that cannot be sent waits until its ticket ends. It is in no copy of the progress. The tools and the autoplayer cannot begin such a run.
+Beside the save, under `downtown-abyss ranked`, stands what such a run has reached so far, written whenever the run is kept. When it is over it is sent: points, time, mass, level, meals, helicopters, lids, what was eaten by kind, the version of the city and that of the game. A run is also over when another one begins. A result that cannot be sent waits until its ticket ends, and one of another account until that is signed in again. It is in no copy of the progress. The city of the day cannot be begun again after the first point, only gone on with. The name under which the next ticket is asked for is under `downtown-abyss next-ticket` until a run begins with it, so that turning back uses up no ticket. The tools and the autoplayer cannot begin such a run.
 
 The name of another player can be reported with the button behind it. Nothing is hidden by that alone.
 

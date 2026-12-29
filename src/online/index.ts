@@ -8,6 +8,7 @@ import type { Shelf } from '../shelf';
 import { el, icon, type Child } from '../ui/dom';
 import { svg } from '../ui/icons';
 import { button } from '../ui/parts';
+import { BUILD_LABEL } from '../update';
 import { picture } from './avatars';
 import { boardsPage } from './boards';
 import { Client, SESSION_KEY, returned, type Outcome, type Result, type Ticket, type Verdict } from './client';
@@ -28,8 +29,8 @@ export interface Host {
 /** What the game does for a run that counts. */
 export interface Game {
   /** Begins a run with hunger in this city, and gives its name. Empty when it cannot begin now. */
-  begin(city: Pick<Ticket, 'seed' | 'season'>): string;
-  /** The name of the run that was left and can be gone on with, or empty. */
+  begin(city: Pick<Ticket, 'seed' | 'season' | 'on'>): string;
+  /** The name of the run that can be gone on with, also in another window, or empty. */
   left(): string;
 }
 
@@ -125,9 +126,10 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
   const signOut = (): void => void work({ during: 'asking', done: client.signOut().then((heard) => (heard ? 'signed_out' : 'signed_out_here')) });
   const remove = (): void => {
     const removal = client.removal();
+    const { id } = client;
     const done = async (): Promise<Word> => {
       const r = await removal();
-      if (r === 'gone') ranked.forget();
+      if (r === 'gone') ranked.forget(id);
       return r === 'gone' || r === 'busy' ? r : r === 'over' ? 'over_before' : 'kept';
     };
     h.ask(say('remove_sure'), [say('remove_what'), say('remove_stays')], say('remove_do'), back, () => page(o, null, { during: 'asking', done: done() }));
@@ -137,7 +139,7 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
     markTest(test);
     put(who(), door('sign_out', signOut), door('remove', remove));
     const mine = ++turn;
-    const [answer, meta] = await Promise.all([sure ? 'in' : client.check(), client.meta()]);
+    const [answer, meta] = await Promise.all([sure ? ('in' as const) : client.check(), client.meta()]);
     if (mine !== turn || !box.isConnected) return;
     if (answer === 'in') {
       status.textContent = told ? say(told) : '';
@@ -216,6 +218,8 @@ function verdict(v: Verdict | null): string {
 export interface Online {
   /** Adds the entry to the files of the title. Called every time the title has been drawn. */
   entry(screen: HTMLElement, h: Host): void;
+  /** A new run begins, and what was left has been counted as it was. */
+  started(): void;
   /** The run has been kept, or is over. Nothing happens unless it counts for the boards. */
   note(run: string, result: Result, over?: boolean): void;
   /** Adds what became of the last run to the report about it. Called every time that has been drawn. */
@@ -224,7 +228,7 @@ export interface Online {
 
 export function connect(base: string, shelf: Shelf, game: Game): Online {
   const client = new Client(base, shelf);
-  const ranked = new Ranked(shelf, client, __BUILD_LABEL__.slice(0, 40));
+  const ranked = new Ranked(shelf, client, BUILD_LABEL.slice(0, 40));
   let back = returned(location.hash);
   // The code works once, and only together with what this browser has kept. It has no business in the address all the same.
   if (back) history.replaceState(history.state, '', location.pathname + location.search);
@@ -242,9 +246,12 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
   window.addEventListener('pageshow', (e) => {
     if (e.persisted) changed();
   });
-  // Results from an earlier visit. Without any, nobody is asked.
-  ranked.settle(game.left());
-  if (client.player) void ranked.send();
+  /** Sends what is over and still here. Without any, nobody is asked. */
+  const settle = (): void => {
+    ranked.settle(game.left());
+    if (client.player) void ranked.send();
+  };
+  settle();
 
   /** The run that ended last, and what is known about its result. */
   let sent: { run: string; answer?: Promise<Verdict | null> } | null = null;
@@ -257,10 +264,15 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
       b.addEventListener('click', h.tap(() => page(o)));
       screen.querySelector('.files .settings')?.before(b);
       if (!back) return;
-      const done = client.finish(back).then((r) => ENDED[r]);
+      const done = client.finish(back).then((r) => {
+        // What waited for this player.
+        if (r === 'in') settle();
+        return ENDED[r];
+      });
       back = null;
       page(o, null, { during: 'signing_in', done });
     },
+    started: settle,
     note(run, result, over = false) {
       if (!ranked.has(run)) return;
       ranked.note(run, result, over);

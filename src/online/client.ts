@@ -13,6 +13,7 @@ export const TRY_KEY = 'downtown-abyss signing-in';
 const TRY = 10 * 60_000;
 /** Milliseconds to wait for an answer. */
 const PATIENCE = 5000;
+const DAY = 86_400_000;
 
 /**
  * `away`: no answer, or none that makes sense. `busy`: asked too often. `over`: the session has ended.
@@ -56,6 +57,8 @@ export interface Ticket {
   ticket: string;
   seed: number;
   season: Season;
+  /** The month and the day of the city, the same for everybody. In some there is a Christmas village. */
+  on: [month: number, day: number];
   /** Milliseconds since 1970 until which the result is taken. */
   until: number;
 }
@@ -127,8 +130,13 @@ export class Client {
     return words(parse(this.shelf.read(SESSION_KEY))['session']);
   }
 
-  private keep(session: string, player: Player): boolean {
-    return this.shelf.write(SESSION_KEY, JSON.stringify({ session, ...player }));
+  /** Whose session it is, or empty as long as that is not known. */
+  get id(): string {
+    return words(parse(this.shelf.read(SESSION_KEY))['id']);
+  }
+
+  private keep(session: string, player: Player, id: string): boolean {
+    return this.shelf.write(SESSION_KEY, JSON.stringify({ session, ...player, id }));
   }
 
   /** Only the one that was asked about: another window may have signed in again since. */
@@ -205,7 +213,8 @@ export class Client {
     if (!a.ok) return a.why === 'no' || a.why === 'over' ? 'failed' : a.why;
     const { session, me } = isObject(a.body) ? a.body : {};
     if (typeof session !== 'string' || !session) return 'away';
-    if (!this.keep(session, { since: day(isObject(me) ? me['createdAt'] : ''), test: test === true })) return 'room';
+    const { id, createdAt } = isObject(me) ? me : {};
+    if (!this.keep(session, { since: day(createdAt), test: test === true }, words(id))) return 'room';
     this.learn(me);
     return 'in';
   }
@@ -218,8 +227,9 @@ export class Client {
     // Another window may have signed in as somebody else in between.
     if (!player || this.session !== session) return 'in';
     this.learn(a.body);
-    const since = day(isObject(a.body) ? a.body['createdAt'] : '');
-    if (since && since !== player.since) this.keep(session, { ...player, since });
+    const { id, createdAt } = isObject(a.body) ? a.body : {};
+    const since = day(createdAt) || player.since;
+    if (since !== player.since || words(id) !== this.id) this.keep(session, { ...player, since }, words(id));
     return 'in';
   }
 
@@ -287,7 +297,10 @@ export class Client {
     if (typeof t['world'] === 'number' && t['world'] !== world) return 'old';
     const [ticket, seed, until] = [words(t['ticket']), t['seed'], Date.parse(words(t['submitBy']))];
     const season = SEASONS.find((s) => s === t['season']);
-    return ticket && Number.isInteger(seed) && season && until ? { ticket, seed: seed as number, season, until } : 'away';
+    if (!ticket || !Number.isInteger(seed) || !season || !until) return 'away';
+    // The ticket of a day ends a day after it.
+    const date = new Date(board === 'day' ? until - 2 * DAY : this.now());
+    return { ticket, seed: seed as number, season, on: [date.getUTCMonth() + 1, date.getUTCDate()], until };
   }
 
   /** Sends what came out of a run. Doing it again changes nothing. */
