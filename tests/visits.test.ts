@@ -4,6 +4,7 @@ import { ARCH } from '../src/sim/archetypes';
 import { Box, cover, depth } from '../src/sim/boxes';
 import { Game } from '../src/sim/game';
 import { away } from '../src/sim/plan/shape';
+import { laneAt, ride } from '../src/sim/plan/streets';
 import { NOWHERE, type Visit } from '../src/sim/visits';
 import type { Car } from '../src/sim/traffic';
 import { State } from '../src/sim/world';
@@ -395,6 +396,24 @@ describe('one car', () => {
     }
     // Up to the edge it may still roll.
     expect(Math.hypot(car.obj.x - x, car.obj.z - z)).toBeLessThan(0.7);
+  });
+
+  test('no new car appears in front of one that comes out', () => {
+    const { game, car, v, step } = guest('supermarket');
+    const { line, side, s } = v.out;
+    const traffic = game.traffic as unknown as { vacant(x: number, z: number, dx: number, dz: number, len: number, wide: number, l: typeof line): boolean };
+    const at = side > 0 ? s : line.length - s;
+    /** May a van appear anywhere on the first metres of its way along the road? */
+    const free = (): boolean => [-4, 0, 4, 8].some((by) => traffic.vacant(...ride(line, side, at + by, laneAt(line, line.lanes - 1)), 5.2, 2.1, line));
+    expect(until(step, () => v.phase === 'go' && v.off, 150)).toBe(true);
+    let looks = 0;
+    for (let t = 0; t < 30 && car.visit === v; t += DT) {
+      expect(free(), `${(v.road.gone - v.way!.brink).toFixed(1)} m behind the edge`).toBe(false);
+      looks++;
+      step();
+    }
+    expect(looks).toBeGreaterThan(30);
+    expect(car.visit).toBe(null);
   });
 
   test('nobody comes out into the traffic', () => {

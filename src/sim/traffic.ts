@@ -628,8 +628,8 @@ export class Traffic {
     for (const o of this.cars) {
       if (!o.active) continue;
       if (depth(b, o.box) > 0) return false;
-      // On its way out of a junction and into this road.
-      if (o.turn >= 0 && o.next === line && Math.hypot(o.box.x - x, o.box.z - z) < (len + o.len) / 2 + ARRIVAL * 2) return false;
+      // On its way out of a junction or of a yard, and into this road.
+      if (((o.turn >= 0 && o.next === line) || (o.visit?.off && o.visit.out.line === line)) && Math.hypot(o.box.x - x, o.box.z - z) < (len + o.len) / 2 + ARRIVAL * 2) return false;
     }
     for (let k = 0; k < this.filled; k++) if (depth(b, this.things[k]!.box) > 0) return false;
     return true;
