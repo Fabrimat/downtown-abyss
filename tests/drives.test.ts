@@ -1,6 +1,7 @@
 /** Whatever vehicles use is connected to the road: a car park without a way in is a fault. */
 import { expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
+import { ISLE, SWING } from '../src/sim/plan/bays';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { CROSSING, FLARE, nearest, room, spot, type Drive } from '../src/sim/plan/drives';
 import { Land } from '../src/sim/plan/land';
@@ -8,6 +9,7 @@ import { ROADS, type Block, type Line } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { along, away, inside } from '../src/sim/plan/shape';
 import { WALK, clearance } from '../src/sim/plan/streets';
+import { boxAt } from '../src/sim/plan/waiting';
 import { CH } from '../src/sim/terrain';
 
 /** So many ways in or out each of them has. */
@@ -46,7 +48,7 @@ function yards(seed: number): Yard[] {
     }
     // Not every block that was chosen has the room in the end. Then nothing of it is there.
     if (!items.some((it) => (it.arch.key === LARGE[block.use!] || (block.use === 'retail' && it.arch.key === 'supermarket')) && inside(block.pts, it.x, it.z))) continue;
-    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id);
+    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id && cutter.yard(d));
     out.push({ seed, block, drives: [...new Set(drives)], items, cutter });
   }
   return out;
@@ -80,8 +82,11 @@ test('a way in keeps clear of crossings and stops, and runs from the kerb into t
   for (const y of all) {
     for (const d of y.drives) {
       const { line, s, wide, side } = d;
-      expect(s - wide / 2, name(y)).toBeGreaterThan(clearance(line, true) + CROSSING);
-      expect(s + wide / 2, name(y)).toBeLessThan(line.length - clearance(line, false) - CROSSING);
+      // Where cyclists wait in a box in front of the cars nobody turns in either.
+      expect(s - wide / 2, name(y)).toBeGreaterThan(clearance(line, true) + boxAt(line, true) + CROSSING);
+      expect(s + wide / 2, name(y)).toBeLessThan(line.length - clearance(line, false) - boxAt(line, false) - CROSSING);
+      // Behind an island the cycle path swings to the side.
+      for (const b of y.cutter.bays(line)) if (b.side === side && b.island) expect(Math.abs(b.s - s), name(y)).toBeGreaterThan(wide / 2 + ISLE + SWING);
       for (const h of y.cutter.halts(line)) if (h.side === side) expect(Math.abs(h.s - s), name(y)).toBeGreaterThan(wide / 2 + 6.2);
       const [ax, az, bx, bz] = d.to as [number, number, number, number];
       expect(Math.hypot(ax - bx, az - bz), name(y)).toBeCloseTo(wide, 1);
@@ -117,6 +122,68 @@ test('nothing stands in a way in or in the lane behind it', () => {
     }
   }
   expect([...new Set(wrong)]).toEqual([]);
+});
+
+/** Blocks with a factory or a farmhouse in the middle of a city and around it, and the ways into them. */
+function plain(seed: number): { yard: Yard; kind: 'factory' | 'farm' }[] {
+  const plan = new Plan(seed);
+  const cutter = new Cutter(plan, new Land(plan));
+  const out: { yard: Yard; kind: 'factory' | 'farm' }[] = [];
+  for (const f of plan.around(-1500, -1500, 1500, 1500)) {
+    plan.lines(f);
+    for (const block of f.net.blocks) {
+      const area = plan.areaOf(block);
+      const kind = area === 'industrial' ? 'factory' : area === 'fields' || area === 'meadow' ? 'farm' : null;
+      if (!kind || block.use) continue;
+      const { items, drives } = cutter.fill(block, area);
+      if (items.some((it) => it.arch.key === (kind === 'farm' ? 'house' : 'factory') || (kind === 'factory' && it.arch.key === 'warehouse'))) out.push({ yard: { seed, block, drives: [...drives], items: [...items], cutter }, kind });
+    }
+  }
+  return out;
+}
+
+test('nearly every factory and every farm has its way in, and nothing stands in it', () => {
+  const wrong: string[] = [];
+  const count = { factory: [0, 0], farm: [0, 0] };
+  /** Farms whose track leads past a house, and those of them with the large barn at its other side. */
+  let tracks = 0;
+  let barns = 0;
+  for (const { yard: y, kind } of [1, 2, 3, 5, 7, 11].flatMap(plain)) {
+    count[kind][0]!++;
+    if (y.drives.length > 0) count[kind][1]!++;
+    const still = y.items.filter((it) => it.arch.cat !== 'people' && it.arch.cat !== 'animals');
+    if (kind === 'farm' && y.drives.length > 0) {
+      tracks++;
+      if (still.some((it) => it.arch.key === 'barn' && it.sx > 0.85)) barns++;
+    }
+    for (const d of y.drives) {
+      const at = `${kind} of city ${y.seed}, block ${y.block.id}`;
+      // The road knows about it, or nobody would paint it.
+      expect(y.cutter.drives(d.line).some((q) => q.block === d.block && q.s === d.s), at).toBe(true);
+      const [ax, az, bx, bz] = d.to as [number, number, number, number];
+      expect(inside(y.block.pts, ax, az) && inside(y.block.pts, bx, bz), at).toBe(true);
+      const length = Math.hypot(d.aisle[2]! - d.aisle[0]!, d.aisle[3]! - d.aisle[1]!);
+      // It goes on behind the edge of the yard, on ground that is seen from above.
+      const [px, pz] = along(d.aisle, length - 1);
+      const pad = y.cutter.fill(y.block, y.cutter.plan.areaOf(y.block)).pads.find((q) => inside(q.pts, px, pz));
+      expect(pad, at).toBeDefined();
+      let twice = 0;
+      for (let k = 0, p = pad!.pts; k < p.length; k += 2) twice += p[k]! * p[(k + 3) % p.length]! - p[(k + 2) % p.length]! * p[k + 1]!;
+      expect(twice, at).toBeGreaterThan(0);
+      for (let s = 0; s <= length; s += 0.5) {
+        const [x, z] = along(d.aisle, s);
+        for (const it of still) if (gap(it, x, z) < 1.2) wrong.push(`${at}: ${it.arch.key}`);
+      }
+    }
+  }
+  if (process.env['TELL']) console.log(JSON.stringify(count), wrong.slice(0, 20));
+  expect([...new Set(wrong)]).toEqual([]);
+  for (const [all, open] of [count.factory, count.farm] as [number, number][]) {
+    expect(all).toBeGreaterThan(10);
+    expect(open / all).toBeGreaterThan(0.85);
+  }
+  // The track does not take the place of the barn.
+  expect(barns / tracks, `${barns} barns at ${tracks} tracks`).toBeGreaterThan(0.6);
 });
 
 test('every parked car gets out into the lane, forwards or backwards', () => {
@@ -178,7 +245,7 @@ test('the question for a free place', () => {
   expect(room(line, side, s, wide, [{ side: -side, s: s + 3, half: 7.5 }])).toBe(true);
   expect(room(line, side, s, wide, [], all[0]!.drives)).toBe(false);
   const first = nearest(line, side, 0, wide, line.length)!;
-  expect(first).toBeGreaterThanOrEqual(clearance(line, true) + CROSSING + wide / 2 + FLARE);
-  expect(first).toBeLessThan(clearance(line, true) + CROSSING + wide / 2 + FLARE + 1.01);
+  expect(first).toBeGreaterThanOrEqual(clearance(line, true) + boxAt(line, true) + CROSSING + wide / 2 + FLARE);
+  expect(first).toBeLessThan(clearance(line, true) + boxAt(line, true) + CROSSING + wide / 2 + FLARE + 1.01);
   expect(nearest(line, side, 0, wide, 1)).toBe(null);
 });

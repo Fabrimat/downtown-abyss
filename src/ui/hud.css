@@ -548,6 +548,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A sale lasts half a minute and is no danger: the same panel, but small and without stripes. */
+.alarm.sale {
+  justify-self: start;
+  gap: 0.5rem;
+  margin-top: 0;
+  padding: 0.2rem 0.6rem;
+  background: var(--yellow);
+  font-size: var(--text-s);
+}
+
+.alarm.sale b {
+  font-size: var(--text-l);
+}
+
 .grant.waits {
   display: none;
 }
@@ -722,7 +736,8 @@
   height: var(--thumb);
   margin: 4px;
   border-radius: 50%;
-  background: conic-gradient(var(--ink-soft) calc(var(--wait, 0) * 360deg), var(--ink) 0);
+  /* The ink below it as well: once the gulp is ready the colour changes slowly, and must not begin with nothing. */
+  background: conic-gradient(var(--ink-soft) calc(var(--wait, 0) * 360deg), var(--ink) 0) var(--ink);
   color: var(--chalk);
   box-shadow: 0 0 0 2px var(--ink), 0 6px 0 var(--drop);
 }

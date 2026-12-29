@@ -6,6 +6,7 @@ import {
   Color,
   ConeGeometry,
   CylinderGeometry,
+  DoubleSide,
   DynamicDrawUsage,
   Float32BufferAttribute,
   Fog,
@@ -41,7 +42,8 @@ import { signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
 import { ROCKET, TANKS } from '../sim/plan/launch';
-import { siteOf } from '../sim/plan/site';
+import { BROAD, FIELD, FIELDS, HALL } from '../sim/plan/mall';
+import { localOf, siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
 import { BUS_DOORS } from '../sim/traffic';
 import { State, type Obj } from '../sim/world';
@@ -343,7 +345,11 @@ export class View {
     this.scene.add(this.armMesh);
 
     const craftMat = cityMaterial();
-    const blades = new Geo().box(0, 0, 0, 11, 0.07, 0.42, 0x3b4252).box(0, 0, 0, 0.42, 0.07, 11, 0x3b4252).build();
+    // Blades would cross the hull sixteen times a second, and dark over red that is a flash. So they are what
+    // the eye makes of them, a disc that stands still, and only the hub is seen to turn.
+    const hub = new Geo().box(0, 0, 0, 2.2, 0.07, 0.42, 0x3b4252).box(0, 0, 0, 0.42, 0.07, 2.2, 0x3b4252).build();
+    const disc = new CircleGeometry(5.5, 32).rotateX(-Math.PI / 2);
+    const blur = new MeshBasicMaterial({ color: 0x3b4252, transparent: true, opacity: 0.35, depthWrite: false, side: DoubleSide });
     for (const [body, at] of [
       [craft(new Geo(), 0), [[0, 1.9, 0.3]]],
       [carrier(new Geo(), 0), CARRIER_ROTORS],
@@ -352,9 +358,10 @@ export class View {
       const hull = new Mesh(body.build(), craftMat);
       hull.castShadow = true;
       const rotors = at.map(([x, y, z]) => {
-        const m = new Mesh(blades, craftMat);
+        const m = new Mesh(hub, craftMat);
         m.position.set(x, y, z);
         m.castShadow = true;
+        m.add(new Mesh(disc, blur));
         return m;
       });
       group.add(hull, ...rotors);
@@ -682,6 +689,21 @@ export class View {
     // The flame below the engines, and the cloud that it blows across the ground.
     this.puff(ship.x + c * 0.6, y - 0.4, ship.z + s * 0.6, 0.9 + Math.random() * 0.8, Math.random() < 0.5 ? 0xffd25e : 0xf0803c, c * 1.2, -9 - Math.random() * 5, s * 1.2, 0.45);
     if (y < 34) this.puff(px + c * 2.5, 0.7, pz + s * 2.5, 1.5 + Math.random() * 1.6, Math.random() < 0.75 ? 0xf4efe4 : 0xffcf8a, c * (9 + Math.random() * 7), 1 + Math.random() * 2, s * (9 + Math.random() * 7), 1.6);
+  }
+
+  /** Rain from the ceiling of a shopping centre, around the hole, where one can see it. */
+  private sprinklers(g: Game, dt: number): void {
+    const q = g.world.mall;
+    if (!q || g.shopping.spray <= 0 || (this.drops -= dt) > 0) return;
+    this.drops = (this.reducedMotion ? 0.12 : 0.03) / Math.max(0.3, this.quality.effects);
+    const [a] = localOf(q, g.hole.x, g.hole.z);
+    const [lo, hi] = [FIELDS[0] - FIELD / 2, FIELDS[5] + FIELD / 2];
+    for (let k = 0; k < 3; k++) {
+      const u = a + (Math.random() - 0.5) * (22 + g.hole.r * 4);
+      if (u < lo || u > hi) continue;
+      const [x, z] = siteOf(q, u, HALL + (Math.random() - 0.5) * 2 * (BROAD - 0.6));
+      if (Math.hypot(x - g.hole.x, z - g.hole.z) < 120) this.puff(x, 6.4, z, 0.26 + Math.random() * 0.16, Math.random() < 0.6 ? 0x7cc4e4 : 0xcfeaf4, 0, -7, 0, 0.85, 6);
+    }
   }
 
   /** Everybody lets go of the balloons at once. */
@@ -1219,6 +1241,7 @@ export class View {
     rideUniforms.uRide.value.set(funfair.wheel, funfair.table, funfair.swing, funfair.lift);
     rideUniforms.uRoll.value = funfair.roll;
     this.rocket(g, dt);
+    this.sprinklers(g, dt);
     this.fires(g, dt);
     for (const b of this.blobs) {
       if (!b.mesh.visible) continue;
@@ -1375,6 +1398,8 @@ export class View {
   private spray = 0;
   /** The same for a rocket. */
   private plume = 0;
+  /** And for the sprinklers. */
+  private drops = 0;
 
   /** What leaks from a weak dam, and what runs out of a broken one. */
   private dam(g: Game, dt: number): void {
@@ -1813,7 +1838,10 @@ export class View {
           if (c) for (const o of c.objs) if (o && !o.base) consider(o);
         }
       }
-      for (const c of game.traffic.cars) if (c.active) consider(c.obj);
+      for (const c of game.traffic.cars) {
+        if (c.active) consider(c.obj);
+        if (c.active && c.tow) consider(c.tow.obj);
+      }
       for (const b of game.boats.list) if (b.active && b.up) consider(b.obj);
       for (const f of game.ferries.ships) if (f.obj) consider(f.obj);
       if (game.field.rover.obj) consider(game.field.rover.obj);

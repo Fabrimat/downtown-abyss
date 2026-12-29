@@ -1,8 +1,8 @@
 /** A rectangle beside a road with a frame of its own, for places that are laid out as a whole. */
 import type { ArchKey } from '../archetypes';
-import { room, type Berth, type Drive } from './drives';
+import { always, room, type Berth, type Drive } from './drives';
 import type { Item, Lot } from './fill';
-import type { Surface } from './ground';
+import { SURFACE, type Surface } from './ground';
 import { ROADS, type Block, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
 import { STANDS, type Need, type Stand } from './stands';
@@ -30,6 +30,7 @@ const FEW = [0.5, 0.38, 0.62, 0.26, 0.74] as const;
 const MANY = [...FEW, 0.44, 0.56, 0.32, 0.68, 0.2, 0.8] as const;
 /** Metres between the places where the ground is looked at. */
 const PROBE = 5;
+const ASPHALT = 0x6a6e79;
 
 export class Plot {
   private readonly drives: Drive[] = [];
@@ -182,6 +183,15 @@ export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: 
   return null;
 }
 
+/** A way in for a yard that is not laid out as a whole: asphalt, `deep` metres long, on which nothing stands. */
+export function entrance(l: Lot, wide: number, deep: number): void {
+  const p = plot(l, wide + 0.6, deep, undefined, [[0, wide]]);
+  if (!p) return;
+  p.pad(-wide / 2, wide / 2, 0, deep, SURFACE.asphalt, ASPHALT);
+  p.drive(0, wide, [0, 0, 0, deep - 1.5]);
+  p.close();
+}
+
 /** The ways into a plot, which is as wide as this in the end. */
 export type Ways = (wide: number) => readonly Way[];
 const ON_FOOT: Ways = () => [];
@@ -225,7 +235,8 @@ export function seat(b: Block, limits: Limits, inset: (l: Line) => number, wide:
     const pts = ahead ? line.pts : reversed(line.pts);
     return (ways === ON_FOOT ? FOOT : WHEELS).some((t) => {
       const from = line.length * t;
-      if (!opens(line, ahead, from, ways(wide * least), [], [])) return false;
+      // The regions around this one may not be there yet, and must not make a difference.
+      if (!ways(wide * least).every(([a, w]) => always(line, ahead ? from + a : line.length - from - a, w))) return false;
       const [x, z, dx, dz] = along(pts, from);
       const by = inset(line);
       return open({ block: b, limits }, x - dz * by, z + dx * by, dx, dz, wide * least, deep * least);
