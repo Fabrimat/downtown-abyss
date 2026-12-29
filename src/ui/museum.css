@@ -67,6 +67,8 @@
 }
 
 .museum-page .choice {
+  --side: var(--gap-1);
+
   flex-wrap: nowrap;
   width: 100%;
 }
@@ -75,14 +77,14 @@
 .museum-page .choice .word {
   align-content: center;
   min-width: min-content;
-  padding-inline: var(--gap-1);
+  padding-inline: var(--side);
   font-size: var(--text-s);
   line-height: 1.15;
 }
 
 .museum-page .choice .word::before {
   content: '';
-  width: calc(var(--touch) - 2 * var(--gap-1));
+  width: calc(var(--touch) - 2 * var(--side));
 }
 
 /* The rooms of a hall. The one that somebody looks at is underlined, and nothing moves for it.
@@ -643,6 +645,13 @@
 }
 
 @media (orientation: portrait) and (max-width: 359px) {
+  .museum-page .choice {
+    --side: 1px;
+  }
+}
+
+/* Between the way back and the search there is only room for words of ordinary size. */
+@media (orientation: portrait) and (max-width: 419px) {
   :root.big-text .museum-page .choice {
     grid-area: 5 / 1 / 6 / -1;
   }
