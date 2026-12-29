@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test } from 'vitest';
 import { speak, t } from '../src/lang';
-import { LEAVE, Loud, enqueue, loudTime, reading, slipTime, type News, type Waiting } from '../src/ui/reading';
+import { LEAVE, Loud, enqueue, interrupt, loudTime, reading, slipTime, type News, type Waiting } from '../src/ui/reading';
 
 const topple = (): News => ({ title: t('news.launch_topple'), note: t('hud.earned', { note: t('news.launch_topple_note'), points: 1200 }) });
 const meal = (): News => ({ title: t('news.meal'), note: t('news.meal_note', { points: 150 }) });
@@ -75,8 +75,8 @@ describe('two large messages', () => {
   test('what was about a moment does not come back', () => {
     const loud = new Loud();
     loud.say({ title: t('news.crunch'), note: t('news.crunch_note', { n: 1 }) }, 'now');
-    expect(loud.say(topple(), 'end')).toBeNull();
-    // But how it ended does, if something else comes too soon.
+    expect(loud.say(topple(), 'lead')).toBeNull();
+    // But what matters more does, if something else comes too soon.
     expect(loud.say(lidded(), 'now')?.title).toBe(t('news.launch_topple'));
   });
 
@@ -98,17 +98,32 @@ describe('the queue of slips', () => {
 
   test('forgets old news first, and what was in large letters last', () => {
     const q: Waiting[] = [];
-    enqueue(q, slip('kept', true), false);
-    enqueue(q, slip('old'), false);
-    enqueue(q, slip('new'), false);
+    enqueue(q, slip('kept', true));
+    enqueue(q, slip('old'));
+    enqueue(q, slip('new'));
     expect(names(q)).toBe('kept new');
-    enqueue(q, slip('urgent'), true);
-    expect(names(q)).toBe('urgent kept');
+    enqueue(q, slip('kept too', true));
+    expect(names(q)).toBe('kept kept too');
+    enqueue(q, slip('newer'));
+    expect(names(q)).toBe('kept kept too');
+    enqueue(q, slip('third', true));
+    expect(names(q)).toBe('kept too third');
   });
 
-  test('never forgets what is urgent for something that is not', () => {
-    const q = [slip('a', true), slip('b', true)];
-    enqueue(q, slip('urgent'), true);
+  test('puts what is urgent first, whatever has to be kept', () => {
+    const q = [slip('a', true), slip('b')];
+    // On the screen was c, and d in large letters.
+    interrupt(q, slip('urgent'), slip('c', true), slip('d', true));
+    expect(names(q)).toBe('urgent a d');
+    interrupt(q, slip('more urgent'), slip('seen'), null);
+    expect(names(q)).toBe('more urgent a d');
+  });
+
+  test('says nothing twice', () => {
+    const q = [slip('a', true)];
+    interrupt(q, slip('a'), null, null);
+    expect(names(q)).toBe('a');
+    interrupt(q, slip('urgent'), slip('b', true), slip('b', true));
     expect(names(q)).toBe('urgent b');
   });
 });

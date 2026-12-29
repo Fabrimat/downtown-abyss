@@ -30,9 +30,9 @@ export const slipTime = (n: News, waiting: boolean): number => Math.max(waiting 
 
 /**
  * What large lettering says. `news` can also be read a little later. `now` is about this very moment: it takes the
- * place of anything, and is worth nothing afterwards. `end` takes the place as well, but tells how something ended.
+ * place of anything, and is worth nothing afterwards. `lead` takes the place as well, but can still be read later.
  */
-export type Rank = 'news' | 'now' | 'end';
+export type Rank = 'news' | 'now' | 'lead';
 
 /** The large lettering: one at a time. Whatever would not be read there is handed back, to go on as a slip. */
 export class Loud {
@@ -75,14 +75,22 @@ export interface Waiting extends News {
   kept?: boolean;
 }
 
+export const same = (a: News, b: News): boolean => a.title === b.title && a.note === b.note;
+
 /** Most slips that wait. */
 const QUEUE = 2;
 
-/** Puts a slip into the queue. The oldest one goes if there are too many, but one that is kept only for another one like it. */
-export function enqueue<T extends Waiting>(queue: T[], next: T, urgent: boolean): void {
-  if (urgent) queue.unshift(next);
-  else queue.push(next);
+/** Puts a slip at the end of the queue. If there are too many the oldest one goes, but none that is kept unless all of them are. */
+export function enqueue<T extends Waiting>(queue: T[], next: T): void {
+  queue.push(next);
   if (queue.length <= QUEUE) return;
-  const old = queue.findIndex((q) => !q.kept && q !== next);
-  queue.splice(old < 0 ? (urgent ? 1 : 0) : old, 1);
+  const old = queue.findIndex((q) => !q.kept);
+  queue.splice(Math.max(old, 0), 1);
+}
+
+/** Puts something urgent in front of everything. Of the slip that was `shown`, of what waits and of what was `cut` in large letters only that stays which is kept. */
+export function interrupt<T extends Waiting>(queue: T[], next: T, shown: T | null, cut: T | null): void {
+  const all = [next, shown, ...queue, cut].filter((q) => q !== null);
+  const rest = all.filter((q, k) => q.kept && all.findIndex((o) => same(o, q)) === k);
+  queue.splice(0, queue.length, next, ...rest.slice(-QUEUE));
 }

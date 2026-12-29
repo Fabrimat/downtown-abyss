@@ -418,7 +418,7 @@ async function boot(): Promise<void> {
       } else if (e === 'start') ui.notice(title, limit > 0 ? t('news.siege_plug_note', { n: limit - hits }) : note, 'pink', true);
       else {
         sound.play('win');
-        ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note, 'end');
+        ui.shout(title, points > 0 ? t('hud.earned_after', { note, points }) : note, 'lead');
       }
     },
     scream(n) {

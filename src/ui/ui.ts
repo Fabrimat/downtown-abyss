@@ -31,7 +31,7 @@ import type { Goal } from './map';
 import { museumPage, type Curator } from './museum';
 import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
 import { Passing } from './passing';
-import { Loud, enqueue, slipTime, type News, type Rank, type Waiting } from './reading';
+import { Loud, enqueue, interrupt, reading, same, slipTime, type News, type Rank, type Waiting } from './reading';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
@@ -710,22 +710,25 @@ export class Ui {
   }
 
   /** Paper slip from the Department or the city. Urgent ones jump the queue. */
-  notice(title: string, note: string, kind: Slip['kind'] = 'plain', urgent = false, kept = false): void {
-    const same = (s: { title: string; note: string } | null): boolean => s?.title === title && s.note === note;
-    if (same(this.slip) || this.queue.some(same)) return;
-    const next: Slip = { title, note, kind, kept };
-    if (!urgent) enqueue(this.queue, next, false);
-    else {
-      // Slips cannot be seen while there is large lettering, so that has to go as well.
-      const cut = this.loud.cut();
-      this.lower();
-      const kept = this.slip?.kept ? this.slip : null;
-      this.hush();
-      this.passing.change(() => this.dropSlip());
-      if (kept) enqueue(this.queue, { title: kept.title, note: kept.note, kind: kept.kind, kept: true }, true);
-      enqueue(this.queue, next, true);
-      this.keep(cut);
-    }
+  notice(title: string, note: string, kind: Slip['kind'] = 'plain', urgent = false): void {
+    const next: Slip = { title, note, kind };
+    if (!urgent) return this.wait(next);
+    // Slips cannot be seen while there is large lettering, so that has to go as well.
+    const cut = this.loud.cut();
+    this.lower();
+    const { slip } = this;
+    // It is there already, and can be seen now.
+    if (slip && same(slip, next)) return this.keep(cut);
+    interrupt(this.queue, next, slip && slip.age < reading(slip) ? slip : null, cut && { ...cut, kind: 'yellow', kept: true });
+    this.passing.change(() => {
+      this.dropSlip();
+      this.nextSlip();
+    });
+  }
+
+  private wait(next: Slip): void {
+    if ((this.slip && same(this.slip, next)) || this.queue.some((q) => same(q, next))) return;
+    enqueue(this.queue, next);
     this.turnSlip();
   }
 
@@ -743,7 +746,7 @@ export class Ui {
 
   /** What could not be read in large letters goes on as a slip. */
   private keep(news: News | null): void {
-    if (news) this.notice(news.title, news.note, 'yellow', false, true);
+    if (news) this.wait({ ...news, kind: 'yellow', kept: true });
   }
 
   /** Lets the large lettering leave. */

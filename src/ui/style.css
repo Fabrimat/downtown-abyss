@@ -305,6 +305,21 @@ button {
   background: var(--ink);
 }
 
+/* It stays for some seconds, so with large text it takes the whole width, and the letters of the slips. Or it would cover the hole and end behind the buttons. */
+:root.huge-text .banner {
+  width: min(100vw - 1rem, 34rem);
+}
+
+:root.huge-text .banner svg {
+  width: min(62vw, 12rem);
+}
+
+:root.huge-text .banner span {
+  padding-inline: 0.3rem;
+  font-size: var(--text-s);
+  line-height: 1.15;
+}
+
 .banner span:empty {
   display: none;
 }
