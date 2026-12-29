@@ -99,7 +99,7 @@ const NOUNS: Record<string, Record<string, string>> = {
     fp: 'stadiummast stadiumwall bench car mixer carriage house church tower person shed villa cottage farmhouse rowhouse villageshop marketstall swing fountain planter crate gantry factory boat barge rowboat sailboat freighter buoy volleynet beachhut lifeguard fishbox pots netrack cradle stilthouse crag bigtree hedge menuboard gelateria pizzeria trattoria powerpost deckchair awning tent motorhome windturbine coolingtower turbinehall trashheap scaffold towercrane ambulance police engine firehouse goal watchpost playtower school grandstand grave crypt gasbottle windsock controltower townwall timberhouse belfry woodpile cow chalet onionchurch gingerhouse winchhouse powerhouse radardish launchtower fairstall droptower swingship carousel ferriswheel coaster',
   },
   area: {
-    ms: 'oldtown park downtown harbour village forest fishing food camping site hospital precinct prison cemetery airfield walled alpine yule funfair',
+    ms: 'oldtown park downtown harbour village forest fishing food camping site hospital precinct prison cemetery airfield walled alpine yule funfair stadium',
     mp: 'meadow sports',
     fs: 'suburbs industrial mountain fields shore beach power landfill firestation school dam launch',
     fp: 'water',
