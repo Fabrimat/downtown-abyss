@@ -23,22 +23,25 @@ interface Kind {
   parked: readonly [number, number];
   /** Seconds that somebody stays, from and to. */
   stay: readonly [number, number];
-  /** Of those who come past and fit in, so many turn in. */
+  /** Of those who come past and fit in, so many turn in. Where it can be seen all of them do, if there is a place. */
   share: number;
   /** One only goes in there in reverse, to be loaded from behind. */
   tail: boolean;
 }
 
 export const KINDS: Readonly<Record<Stand['kind'], Kind>> = {
-  space: { from: 0, to: 4.7, parked: [0.95, 2.3], stay: [25, 80], share: 0.4, tail: false },
-  pump: { from: 0, to: 4.7, parked: [0.95, 2.3], stay: [14, 26], share: 0.4, tail: false },
+  space: { from: 0, to: 4.7, parked: [0.95, 2.3], stay: [25, 80], share: 0.7, tail: false },
+  pump: { from: 0, to: 4.7, parked: [0.95, 2.3], stay: [14, 26], share: 0.7, tail: false },
   dock: { from: 6.5, to: 7.4, parked: [1.3, 3.75], stay: [40, 110], share: 0.75, tail: true },
+  // Nobody turns in there from the road: a coach stands in it from the beginning, or nothing does.
+  coach: { from: 8, to: 13, parked: [1.3, 4.8], stay: [40, 110], share: 0, tail: false },
 };
 
 export interface Stand {
   /** The same number in every run of a city. */
   id: number;
-  kind: 'space' | 'pump' | 'dock';
+  /** The bay of a coach has its way out in front, like a pump. */
+  kind: 'space' | 'pump' | 'dock' | 'coach';
   /** The middle of what stands there, and where its nose points when it has driven in forwards. */
   x: number;
   z: number;

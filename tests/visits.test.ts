@@ -3,11 +3,13 @@ import { describe, expect, test } from 'vitest';
 import { ARCH } from '../src/sim/archetypes';
 import { Box, cover, depth } from '../src/sim/boxes';
 import type { Game } from '../src/sim/game';
+import { laneAt, ride } from '../src/sim/plan/streets';
 import { NOWHERE, type Visit } from '../src/sim/visits';
 import type { Car } from '../src/sim/traffic';
 import { State } from '../src/sim/world';
 import type { Walker } from '../src/sim/people';
 import type { Gate, Way } from '../src/sim/ways';
+import type { Pose } from '../src/sim/steering';
 import { DT, driver, empty } from './places';
 import { beside, watch } from './watch';
 import { nameOf, yardsOf, type Ground } from './yards';
@@ -117,7 +119,8 @@ describe('one car', () => {
 
   test('behind a queue on the road a car waits at the edge, however long that takes', () => {
     const { game, car, v, step } = guest('supermarket');
-    expect(until(step, () => v.phase === 'go' && v.off, 150)).toBe(true);
+    // Across the pavement, where it does not go back to looking any more.
+    expect(until(step, () => v.phase === 'go' && v.off && v.road.gone > v.way!.brink + v.gateOut.walk - 1, 150)).toBe(true);
     // It has begun to drive out, and now a bus comes to stand right in front of it.
     const bus = driver(game, 'bus', v.out.line, v.out.side, (v.out.side > 0 ? v.out.s : v.out.line.length - v.out.s) + 2);
     // Somebody on the pavement keeps it waiting as well, for longer than its patience lasts.
@@ -129,6 +132,7 @@ describe('one car', () => {
       bus.crash = 1;
       step();
       if (car.foe === bus && car.v < 0.05) waited += DT;
+      expect(v.off).toBe(true);
       expect(depth(car.box, bus.box)).toBeLessThan(0.02);
     }
     expect(waited).toBeGreaterThan(30);
@@ -306,6 +310,44 @@ describe('one car', () => {
     expect(v.waits).toBeGreaterThan(11.9);
   });
 
+  test.each([0, 1.2])('whoever was held up %d m behind the edge looks again before coming out', (behind) => {
+    const { car, v, game, step } = guest('supermarket');
+    expect(until(step, () => v.phase === 'go' && v.off, 150)).toBe(true);
+    expect(until(step, () => v.road.gone > v.way!.brink + behind - 0.1, 10)).toBe(true);
+    // Somebody on the pavement stops it there, and meanwhile a cyclist comes.
+    const traffic = game.traffic as unknown as { yieldTo(c: Car, ...how: number[]): number };
+    const { yieldTo } = traffic;
+    traffic.yieldTo = (c, ...how) => (c === car ? 0 : yieldTo.call(traffic, c, ...how));
+    expect(until(step, () => car.v < 0.05, 3)).toBe(true);
+    cyclist(game, v.gateOut, 0, 0);
+    traffic.yieldTo = yieldTo;
+    const [x, z] = [car.obj.x, car.obj.z];
+    for (let t = 0; t < 5; t += DT) {
+      step();
+      expect(v.off).toBe(false);
+    }
+    // Up to the edge it may still roll.
+    expect(Math.hypot(car.obj.x - x, car.obj.z - z)).toBeLessThan(0.7);
+  });
+
+  test('no new car appears in front of one that comes out', () => {
+    const { game, car, v, step } = guest('supermarket');
+    const { line, side, s } = v.out;
+    const traffic = game.traffic as unknown as { vacant(x: number, z: number, dx: number, dz: number, len: number, wide: number, l: typeof line): boolean };
+    const at = side > 0 ? s : line.length - s;
+    /** May a van appear anywhere on the first metres of its way along the road? */
+    const free = (): boolean => [-4, 0, 4, 8].some((by) => traffic.vacant(...ride(line, side, at + by, laneAt(line, line.lanes - 1)), 5.2, 2.1, line));
+    expect(until(step, () => v.phase === 'go' && v.off, 150)).toBe(true);
+    let looks = 0;
+    for (let t = 0; t < 30 && car.visit === v; t += DT) {
+      expect(free(), `${(v.road.gone - v.way!.brink).toFixed(1)} m behind the edge`).toBe(false);
+      looks++;
+      step();
+    }
+    expect(looks).toBeGreaterThan(30);
+    expect(car.visit).toBe(null);
+  });
+
   test('nobody comes out into the traffic', () => {
     const { game, v, step } = guest('supermarket');
     expect(until(step, () => v.phase === 'go', 150)).toBe(true);
@@ -392,9 +434,9 @@ describe('one car', () => {
 
   test('two cars that look for a way at once do it one after the other', () => {
     const { game, v } = guest('supermarket');
-    const visits = game.traffic.visits as unknown as { env: { tick: number }; recall(v: Visit, kind: null, search: () => null): null | undefined };
+    const visits = game.traffic.visits as unknown as { env: { tick: number }; recall(v: Visit, kind: null, from: Pose, search: () => null): null | undefined };
     let searches = 0;
-    const ask = (): null | undefined => visits.recall(v, null, () => (searches++, null));
+    const ask = (): null | undefined => visits.recall(v, null, v.car.box, () => (searches++, null));
     visits.env.tick++;
     expect([ask(), ask(), searches]).toEqual([null, undefined, 1]);
     visits.env.tick++;
@@ -499,11 +541,13 @@ describe('by itself', () => {
       const done = inside.filter((l) => l.left > 0);
       came += inside.length;
       back += done.length;
-      if (TELL) console.log(`=${nameOf(g)}: planned ${seen.visits.length}, in ${inside.length}, back ${done.length}, given up ${seen.given}, whole ${done.map((l) => (l.left - l.from).toFixed(0)).join(' ')}, parked ${inside.map((l) => l.parked.toFixed(0)).join(' ')}, stood ${seen.stood.toFixed(1)}, at the kerb ${seen.kerb.toFixed(1)} ${[...seen.wrong].join('; ')}`);
+      if (TELL) console.log(`=${nameOf(g)}: planned ${seen.visits.length}, in ${inside.length}, back ${done.length}, given up ${seen.given}, whole ${done.map((l) => (l.left - l.from).toFixed(0)).join(' ')}, parked ${inside.map((l) => l.parked.toFixed(0)).join(' ')}, stood ${seen.stood.toFixed(1)}, behind a queue ${seen.queued.toFixed(1)}, at the kerb ${seen.kerb.toFixed(1)} ${[...seen.wrong].join('; ')}`);
       expect([...seen.wrong], nameOf(g)).toEqual([]);
       expect(seen.given, nameOf(g)).toBe(0);
       expect(seen.kerb, nameOf(g)).toBeLessThan(6.5);
       expect(seen.stood, nameOf(g)).toBeLessThan(75);
+      // Four rounds of a light.
+      expect(seen.queued, nameOf(g)).toBeLessThan(110);
       for (const l of inside) expect(l.parked, nameOf(g)).toBeLessThan(170);
     }
     expect(came).toBeGreaterThan(9);

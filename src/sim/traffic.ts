@@ -484,7 +484,7 @@ export class Traffic {
       const o = c.obj;
       const far = Math.hypot(o.x - env.x, o.z - env.z);
       // On its way out and out of sight: somebody else can have the place.
-      const leaving = !c.hunter && !c.duty && c.turn < 0 && c.dwell < 0 && (o.x - env.x) * Math.sin(c.yaw) + (o.z - env.z) * Math.cos(c.yaw) > 0;
+      const leaving = !c.hunter && !c.duty && !c.visit && c.turn < 0 && c.dwell < 0 && (o.x - env.x) * Math.sin(c.yaw) + (o.z - env.z) * Math.cos(c.yaw) > 0;
       if (far > (leaving ? env.range * 0.9 + 6 : env.range * 1.18 + 12) && this.world.hidden(o.x, o.z, o.reach, o.arch.h)) {
         this.saddles.vanish(o);
         this.world.destroy(o);
@@ -724,8 +724,8 @@ export class Traffic {
     for (const o of this.cars) {
       if (!o.active) continue;
       if (depth(b, o.box) > 0) return false;
-      // On its way out of a junction and into this road.
-      if (o.turn >= 0 && o.next === line && Math.hypot(o.box.x - x, o.box.z - z) < (len + o.len) / 2 + ARRIVAL * 2) return false;
+      // On its way out of a junction or of a yard, and into this road.
+      if (((o.turn >= 0 && o.next === line) || (o.visit?.off && o.visit.out.line === line)) && Math.hypot(o.box.x - x, o.box.z - z) < (len + o.len) / 2 + ARRIVAL * 2) return false;
     }
     for (let k = 0; k < this.filled; k++) if (depth(b, this.things[k]!.box) > 0) return false;
     return true;
@@ -850,6 +850,7 @@ export class Traffic {
         if (a.line.kind === 'lane') v -= c.len > 7 ? 6 : 0.3;
         if (plan) v += plan.line === a.line && plan.dir === (a.start ? 1 : -1) ? 20 : 0;
         else if (c.route && this.leg(c.route, a.line, a.start ? 1 : -1) >= 0) v += 6;
+        else v += this.visits.lure(c, a.line, a.start ? 1 : -1);
         if (this.holed(j, a, c, env)) v -= 3.5;
         if (c.obj.arch === ARCH.truck && this.docks(a.line, a.start ? 1 : -1)) v += DELIVERY;
       }
@@ -1064,7 +1065,9 @@ export class Traffic {
       if (dx > r || dx < -r || dz > r || dz < -r) continue;
       // Not everybody looks where a light is missing.
       if (c.blind && c.turn >= 0 && o.line !== c.line) continue;
-      const g = facing ? this.until(c, o.box, looks * 2) / 2 : this.until(c, past ? this.passing(o) : o.box, looks);
+      // Two who drive may brush past each other in a tight junction, or neither would ever get out of it. Not where one comes out of a yard.
+      const exact = c.inside || o.inside || c.swing > 0 || o.swing > 0;
+      const g = facing ? this.until(c, o.box, looks * 2, exact) / 2 : this.until(c, past ? this.passing(o) : o.box, looks, exact);
       if (g >= gap) continue;
       gap = g;
       c.foe = o;
@@ -1075,7 +1078,9 @@ export class Traffic {
       const dx = t.box.x - x;
       const dz = t.box.z - z;
       if (dx > r || dx < -r || dz > r || dz < -r) continue;
-      const g = this.until(c, t.box, looks);
+      // The same for whoever moves on as well, and for bicycles and lamps, which give way. A car that stands there after an accident does not.
+      const wreck = t.from === null && t.obj.arch.cat === 'vehicles' && !saddled(t.obj.arch.key);
+      const g = this.until(c, t.box, looks, wreck || c.inside || c.swing > 0);
       if (g >= gap) continue;
       gap = g;
       c.foe = null;
@@ -1085,7 +1090,7 @@ export class Traffic {
   }
 
   /** Metres along the way of a car until it gets into this box, or deeper into it. */
-  private until(c: Car, o: Box, looks: number): number {
+  private until(c: Car, o: Box, looks: number, exact: boolean): number {
     const b = this.probe;
     const now = depth(c.box, o);
     const limit = Math.max(GRAZE, now + 0.02);
@@ -1096,10 +1101,27 @@ export class Traffic {
     for (let k = 1; k <= looks; k++) {
       this.reach(k, b);
       const d = depth(b, o);
-      if (d > limit) return Math.max(0, k * this.pace - Math.min(this.pace, d) - (c.swing > 0 || c.inside ? CLOSE : BUMPER));
+      if (d > limit) return Math.max(0, (exact ? this.contact(c, o, k, limit) : k * this.pace - Math.min(this.pace, d)) - (c.swing > 0 || c.inside ? CLOSE : BUMPER));
       if (stop && k === 1 && d > now - 0.01) return 0;
     }
     return Infinity;
+  }
+
+  /** Between two looks: the metres at which it touches. A corner that it meets at a slant is hardly inside after a whole step. */
+  private contact(c: Car, o: Box, k: number, limit: number): number {
+    const { way, probe: b } = this;
+    const i = (k - 1) * 4;
+    const [x, z, fx, fz] = k > 1 ? [way[i - 4]!, way[i - 3]!, way[i - 2]!, way[i - 1]!] : [c.box.x, c.box.z, c.box.fx, c.box.fz];
+    let lo = 0;
+    for (let by = 0.5; by > 0.05; by /= 2) {
+      const t = lo + by;
+      b.x = x + (way[i]! - x) * t;
+      b.z = z + (way[i + 1]! - z) * t;
+      b.fx = fx + (way[i + 2]! - fx) * t;
+      b.fz = fz + (way[i + 3]! - fz) * t;
+      if (depth(b, o) <= limit) lo = t;
+    }
+    return (k - 1 + lo) * this.pace;
   }
 
   /** The ground that a car covers now and in the next moment. */
@@ -1463,9 +1485,11 @@ export class Traffic {
     const foe = c.foe as Car | null;
     // Nose to nose, or left on the wrong side of the road when its work was done: back, and round into its lane.
     const wrong = !duty && c.pull < -0.3;
-    const face = foe !== null && foe.foe === c && Math.max(c.stuck, foe.turn >= 0 ? foe.stuck : 0) > PATIENCE;
-    // Whoever is past the line already gives way as well when the other one cannot.
-    const stays = c.over && !(face && (foe.turn >= 0 || foe.over || foe.vain > 0));
+    // Whoever waits at the line in front of somebody in the junction has more room to do it, and is not stuck itself. Not over and over:
+    // with a queue behind it there is no way back, and in between it has to be able to drive on.
+    const face = foe !== null && foe.foe === c && (c.stuck > PATIENCE || (c.waited > PATIENCE && foe.turn >= 0 && foe.v < 0.1 && foe.stuck > PATIENCE));
+    // Also with its nose past the line, when the other one cannot give way: it is still on its own road. Not when they are stuck in each other.
+    const stays = c.over && !(face && (foe.turn >= 0 || foe.over || foe.vain > 0) && depth(c.box, foe.box) <= GRAZE);
     if (c.turn < 0 && !stays && c.vain <= 0 && c.v < 0.1 && (((rush || wrong) && c.stuck > LOCKED) || face || asked || (wrong && c.waited > PATIENCE))) {
       c.retreat = RETREAT;
       c.since = face || asked ? Math.max(c.stuck, dt) : 0;

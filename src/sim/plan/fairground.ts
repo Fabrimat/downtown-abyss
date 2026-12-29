@@ -59,9 +59,9 @@ export function layFair(l: Lot, q: Fair): void {
         // In front of the ticket booths people queue.
         if (look > 0 && Math.abs(a + 1.5 - 8) < 2.8) continue;
         p.pad(s * a - 0.06, s * a + 0.06, b - BAY / 2 + 0.3, b + BAY / 2 - 0.3, SURFACE.asphalt, LINE, 2);
-        if (a + 3 < a1 && rng.chance(0.5)) {
+        if (a + 3 < a1) {
           const [key, tint] = parked(rng, 'visit');
-          p.put(key, s * (a + 1.5), b, 0, rng.chance(0.7) ? look : -look, tint);
+          p.car('fun', rng.next(), key, s * (a + 1.5), b, rng.chance(0.7) ? look : -look, tint);
         }
       }
     }

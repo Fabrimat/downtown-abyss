@@ -20,14 +20,15 @@ export const CITIES = 4;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /**
- * Goes up when the same city name starts to build a different city. 17: restaurants, camp sites,
- * public buildings and villages of their own kind take blocks that held something else before, and
- * their yards have ways in from the road. 18: places that a city has only one of, or a few far apart:
- * a dam with a gorge between a road and a lake, an amusement park, and a launch site. 22: container
- * terminals and car ferries in the harbours. 23: a large shopping centre. 27: stops beside cycle
- * paths, and boxes for cyclists at lights. 43: goods trains, with a yard of their own at a terminal.
- * 44: ways into the harbour from the road, with gates and barriers. 45: places for
- * lorries on the piers, in the terminals and in the yards.
+ * Goes up when the same city name starts to build a different city, or to a number that none had
+ * before. 16: small car parks. 17: restaurants, camp sites, public buildings and villages of their
+ * own kind take blocks that held something else before, and their yards have ways in from the road.
+ * 18: places that a city has only one of, or a few far apart: a dam with a gorge between a road and a
+ * lake, an amusement park, and a launch site. 22: container terminals and car ferries in the harbours.
+ * 23: a large shopping centre. 27: stops beside cycle paths, and boxes for cyclists at lights.
+ * 43: goods trains, with a yard of their own at a terminal. The car parks came out after all of these.
+ * 19: a stadium. 26: other sports in it. 44: ways into the harbour from the road, with gates and
+ * barriers. 45: places for lorries on the piers, in the terminals and in the yards.
  */
 export const WORLD = 45;
 

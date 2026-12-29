@@ -27,6 +27,8 @@ export interface Seen {
   wrong: Set<string>;
   /** Longest time that anybody stood in a yard outside of a place, and at the way in on the road. */
   stood: number;
+  /** The same for whoever could not come out because a queue on the road stood across the way out. */
+  queued: number;
   kerb: number;
   given: number;
 }
@@ -46,9 +48,9 @@ export function beside(g: Ground, by = 48): Game {
 export function watch(game: Game, seconds: number, each: (t: number) => void = () => undefined, enough: (seen: Seen) => boolean = () => false): Seen {
   const logs = new Map<Visit, Log>();
   const wrong = new Set<string>();
-  const seen: Seen = { visits: [], wrong, stood: 0, kerb: 0, given: 0 };
+  const seen: Seen = { visits: [], wrong, stood: 0, queued: 0, kerb: 0, given: 0 };
   const still = new Map<Car, number>();
-  let queued = 0;
+  const queued = new Map<Car, number>();
   const slid = slides();
   const slips = new Slips(game, slid);
   for (let t = 0; t < seconds && !enough(seen); t += DT) {
@@ -70,15 +72,19 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
       if (last !== v.phase) {
         log.phases.push(v.phase);
         still.delete(c);
+        queued.delete(c);
       }
       if (v.stand) {
         if (taken.has(v.stand.id)) wrong.add('two for one place');
         taken.add(v.stand.id);
       }
-      if (c.v >= 0.05) still.delete(c);
-      // Behind a queue that stands across the way out they wait for as long as it does. That says nothing about the yard.
-      else if (v.phase !== 'go' || !v.shut) still.set(c, (still.get(c) ?? 0) + DT);
-      else if (TELL) queued += DT;
+      // A queue at the next light that stands right across the way out is nobody's fault. It is counted apart.
+      const counts = v.phase === 'go' && v.shut ? queued : still;
+      if (c.v < 0.05) counts.set(c, (counts.get(c) ?? 0) + DT);
+      else {
+        still.delete(c);
+        queued.delete(c);
+      }
       if (v.phase === 'come') {
         // A queue on the road is no waiting for the way in.
         if (c.foe) still.delete(c);
@@ -90,7 +96,10 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
         log.parked += DT;
         const s = v.stand!;
         if (v.looks === 0 && (Math.hypot(c.obj.x - s.x, c.obj.z - s.z) > 0.05 || Math.abs(c.box.fx * s.fx + c.box.fz * s.fz) < 0.9995)) wrong.add('beside its place');
-      } else seen.stood = Math.max(seen.stood, still.get(c) ?? 0);
+      } else {
+        seen.stood = Math.max(seen.stood, still.get(c) ?? 0);
+        seen.queued = Math.max(seen.queued, queued.get(c) ?? 0);
+      }
       for (const w of game.world.solids.at(c.box.x, c.box.z)) if (w.o.arch.cat !== 'people' && depth(c.box, w) > 0.05) wrong.add(`inside a ${w.o.arch.key}, ${v.phase}`);
       // Somebody who creeps up to a tail that stands in the lane still needs a hand's breadth to stop once they touch.
       for (const o of game.traffic.cars) if (o !== c && o.active && depth(c.box, o.box) > 0.14) wrong.add(`inside a car, ${v.phase}`);
@@ -108,7 +117,6 @@ export function watch(game: Game, seconds: number, each: (t: number) => void = (
   }
   // The rear axle rolls and never slides, and nobody moves against the nose without being in reverse.
   const row = slid.causes.get('yard');
-  if (TELL) console.log(`=waited ${queued.toFixed(0)} s behind queues`);
   if (TELL && row) console.log(`=yard: ${JSON.stringify(row)}`);
   if (row && (row.above > 0 || row.standing > 0.01 || row.back > 0)) wrong.add(`slides: ${row.note}`);
   return seen;
