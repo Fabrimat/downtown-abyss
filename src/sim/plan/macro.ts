@@ -119,6 +119,8 @@ export interface Hub {
   /** Which arms carry a railway, and how many. */
   arms: readonly boolean[];
   count: number;
+  /** The arm that only leads to the goods yard of a terminal, or -1. */
+  yard: number;
   /** Pairs of neighbouring arms that a curve connects. */
   curves: readonly (readonly [number, number])[];
 }
@@ -811,20 +813,20 @@ export class Macro {
       const s = this.site(i, j);
       const [x, z] = this.junction(s);
       // The siding of a terminal is a railway as well.
-      const arms = [0, 1, 2, 3].map((d) => {
-        const l = this.link(...edge(i, j, d));
-        return l.rail || l.large;
-      });
+      const links = [0, 1, 2, 3].map((d) => this.link(...edge(i, j, d)));
+      const arms = links.map((l) => l.rail || l.large);
+      const yard = links.findIndex((l) => l.large);
       const count = arms.filter(Boolean).length;
       const curves: [number, number][] = [];
       if (count === 4) {
-        const k = hash(this.seed, i, j, 553) % 4;
+        // Who comes straight towards a goods yard needs another way out.
+        const k = yard < 0 ? hash(this.seed, i, j, 553) % 4 : (yard + 1 + (hash(this.seed, i, j, 553) % 2)) % 4;
         curves.push([k, (k + 1) % 4]);
       } else {
         // Whoever cannot go straight on turns, to both sides if there is a railway on both.
         for (let k = 0; k < 4; k++) if (arms[k] && arms[(k + 1) % 4] && !(arms[(k + 2) % 4] && arms[(k + 3) % 4])) curves.push([k, (k + 1) % 4]);
       }
-      return { x, z, ux: s.ux, uz: s.uz, arms, count, curves };
+      return { x, z, ux: s.ux, uz: s.uz, arms, count, yard, curves };
     });
   }
 

@@ -11,7 +11,7 @@ const only = process.env['SCENE']?.split(',');
 interface Scene {
   name: string;
   /** What to look at, and how far beside the middle of the line the hole is. */
-  at: 'terminal' | 'loop' | 'junction' | 'signal' | 'line';
+  at: 'terminal' | 'loop' | 'junction' | 'signal' | 'line' | 'goods';
   off?: number;
   /** This kind of train passes. */
   make?: string;
@@ -28,6 +28,9 @@ const SCENES: Scene[] = [
   { name: 'terminal-night', at: 'terminal', mass: 6000, clock: 135, seconds: 25 },
   { name: 'station', at: 'loop', mass: 2500, seconds: 25 },
   { name: 'station-wide', at: 'loop', mass: 60000, size: WIDE, seconds: 25 },
+  { name: 'goods-yard', at: 'goods', make: 'shuttle', mass: 1500 },
+  { name: 'goods-yard-wide', at: 'goods', mass: 60000, size: WIDE, seconds: 4 },
+  { name: 'goods-yard-near', at: 'goods', off: 10, mass: 150, seconds: 4 },
   { name: 'junction', at: 'junction', mass: 60000, size: WIDE },
   { name: 'signal', at: 'signal', mass: 400, size: WIDE },
   ...['commuter', 'regional', 'express', 'steam', 'goods', 'containers', 'works'].map((make): Scene => ({ name: make, at: 'line', off: 9, make, mass: 400, size: WIDE })),
@@ -41,7 +44,7 @@ interface Line {
   pts: number[];
   a: { lines: Line[] };
   b: { lines: Line[] };
-  layout?: { end: number };
+  layout?: { end: number; goods: boolean; house: number };
 }
 interface Car {
   x: number;
@@ -85,7 +88,7 @@ const find = (page: Page, at: Scene['at'], off: number): Promise<[number, number
               const n = Math.hypot(ex, ez);
               return [p[e - 2]! - (ez / n) * 11 - (ex / n) * 5, p[e - 1]! + (ex / n) * 11 - (ez / n) * 5, l.id] as [number, number, number];
             }
-            const fits = what === 'terminal' ? !!l.layout?.end : what === 'loop' ? l.layout?.end === 0 : what === 'line' && !l.layout && l.length > 90 && d > 8;
+            const fits = what === 'goods' ? !!l.layout?.goods : what === 'terminal' ? !!l.layout?.end && !l.layout.goods : what === 'loop' ? l.layout?.end === 0 : what === 'line' && !l.layout && l.length > 90 && d > 8;
             if (!fits) continue;
             const [px, pz] = [(x + x2) / 2, (z + z2) / 2];
             return [px - ((z2 - z) / d) * o, pz + ((x2 - x) / d) * o, l.id] as [number, number, number];

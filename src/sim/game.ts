@@ -59,11 +59,15 @@ import { Reservoir, type DamEvent } from './dam';
 import { Field, type FieldEvent } from './field';
 import { Funfair, type FairEvent } from './funfair';
 import { Launch, type LaunchEvent } from './launch';
+import { Shopping, type MallEvent } from './mall';
 import { Services, type Fire, type Service } from './services';
 import { Tender, type PlugEvent } from './tender';
 import { Trains, type Train } from './trains';
 import { Trams } from './trams';
 import { DAWN_OFFSET, State, World, type Obj, type Stage } from './world';
+
+/** Seconds that something slides on a wet floor before it lies still again. */
+const SLIDING = 1.6;
 
 export type CityEvent = 'rush' | 'party' | 'gravy';
 
@@ -121,6 +125,8 @@ export interface GameHooks {
   fair(e: FairEvent, x: number, z: number, points: number): void;
   /** A rocket and its countdown. For a tick `n` is the second, otherwise the points. */
   launch(e: LaunchEvent, x: number, z: number, n: number): void;
+  /** The large shopping centre, its alarm and its sale. */
+  mall(e: MallEvent, x: number, z: number, points: number): void;
   /** Something large has broken to pieces here: `size` is about how wide. */
   wrecked(x: number, z: number, size: number): void;
   /** Something heavy meets the water: `r` is about how wide. */
@@ -177,6 +183,7 @@ export const NO_HOOKS: GameHooks = {
   dam: noop,
   fair: noop,
   launch: noop,
+  mall: noop,
   wrecked: noop,
   splash: noop,
   bubbles: noop,
@@ -296,6 +303,8 @@ export class Game {
   readonly funfair: Funfair;
   /** The launch site nearby. */
   readonly launch: Launch;
+  /** The large shopping centre nearby. */
+  readonly shopping: Shopping;
   /** What the mutations do. */
   readonly organs: Organs;
   /** What there is to eat around. */
@@ -482,11 +491,14 @@ export class Game {
     const luck = new Rng(hash(opts.seed, 96));
     this.field = new Field(this.world, luck, { field: (e, x, z) => this.surveyed(e, x, z), shot: (...a) => this.hooks.shot(...a), staked: (x, z) => this.hooks.staked(x, z) }, shove, this.traffic);
     this.tender = new Tender(this.world, this.boats, luck, { plug: (e, x, z) => this.plugged(e, x, z), sink: (o) => this.sink(o) });
-    // Without hunger there is no hurry: these three give more time.
+    // Without hunger there is no hurry: these give more time.
     const calm = !this.rules.hunger;
     this.funfair = new Funfair(this.world, this.people, { fair: (e, x, z) => this.amused(e, x, z), thrown: (o, vx, vy, vz) => void this.claim(o, vx, vz, null, 0, vy), crushed: (o) => this.crushed(o) }, calm);
     this.launch = new Launch(this.world, this.people, { launch: (e, x, z) => this.launched(e, x, z), crushed: (o) => this.crushed(o) }, calm);
     this.reservoir = new Reservoir(this.world, this.people, { dam: (e, x, z) => this.dammed(e, x, z), swept: (o, vx, vz) => this.swept(o, vx, vz) }, calm);
+    // Slowly at first: the water does the rest.
+    const slid = (o: Obj, dx: number, dz: number): boolean => this.bodies.count < MAX_BODIES / 3 && this.claim(o, dx * 2, dz * 2, null, SLIDING);
+    this.shopping = new Shopping(this.world, this.people, { mall: (e, x, z) => this.shopped(e, x, z), crushed: (o) => this.crushed(o), slid }, calm);
     this.animals = new Animals(this.world);
     this.people.rover = this.field.rover;
     this.people.rushing = (x, z) => this.traffic.rushing(x, z) || this.trams.rushing(x, z);
@@ -928,6 +940,8 @@ export class Game {
     this.reservoir.update(dt, this.hole);
     this.funfair.update(dt, this.hole);
     this.launch.update(dt, this.hole);
+    this.shopping.update(dt, this.hole);
+    this.traffic.visits.alarmed =this.shopping.shut;
     this.capture();
     if (this.people.screams > 0) this.hooks.scream(this.people.screams);
     if (this.animals.scared > 0) this.hooks.startled(this.animals.scaredKey, this.animals.scaredX, this.animals.scaredZ);
@@ -1218,7 +1232,7 @@ export class Game {
     const each = organs.riderWorth;
     if (people > 0) meal = this.chain.bite('people', ARCH.person.need, h.r, window) || meal;
     const mult = this.chain.multiplier;
-    const points = this.reward(scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult));
+    const points = this.reward((scoreFor(o.need, worth, mult) + people * scoreFor(ARCH.person.need, each, mult)) * this.shopping.factor);
     this.mass += (massOf(o.need, worth) + people * massOf(ARCH.person.need, each)) * this.traits.growth;
     this.counts[a.cat]++;
     if (a.cat === 'people') people = 1;
@@ -1544,6 +1558,15 @@ export class Game {
     else if (e === 'thrust') n = this.reward(4000 + 800 * this.level);
     if (e === 'up' || e === 'topple' || e === 'thrust') this.attention = Math.min(5, this.attention + 0.7);
     this.hooks.launch(e, x, z, n);
+  }
+
+  /** The large shopping centre reports. */
+  private shopped(e: MallEvent, x: number, z: number): void {
+    let points = 0;
+    if (e === 'glass') points = this.reward(200 + 50 * this.level);
+    else if (e === 'down') points = this.reward(2500 + 500 * this.level);
+    if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
+    this.hooks.mall(e, x, z, points);
   }
 
   /** Water takes something along: what is small tumbles on, what is large breaks. */

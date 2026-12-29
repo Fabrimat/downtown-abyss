@@ -33,6 +33,8 @@ export interface Wish {
   deep: number;
   way: number;
   ground: ReadonlySet<Area>;
+  /** Half of the width that the road has at least: cars have no room to turn in from a narrow lane. */
+  road?: number;
   /** How built up the middle of the block may be. */
   dense: readonly [least: number, most: number];
   /** How good a spot is. The best one of a region is taken. `d` is how built up it is there, `at` the share of the road. */
@@ -81,7 +83,7 @@ export function* seek(macro: Macro, blocks: readonly Block[], area: ReadonlyMap<
     if (d < w.dense[0] || d > w.dense[1]) continue;
     const limits = b.ring.map((s) => ({ pts: s.line.pts, keep: margin(s.line) }));
     for (const { line, ahead } of b.ring) {
-      if (!ROADS[line.kind]) continue;
+      if (!ROADS[line.kind] || line.half < (w.road ?? 0)) continue;
       yield;
       const pts = ahead ? line.pts : reversed(line.pts);
       for (let at = 12; at < line.length - 12; at += 6) {

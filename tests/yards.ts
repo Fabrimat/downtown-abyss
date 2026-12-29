@@ -17,7 +17,10 @@ export interface Ground {
   cutter: Cutter;
 }
 
-export const nameOf = (g: Ground): string => `${g.block.use} of city ${g.seed}, block ${g.block.id}`;
+export const kindOf = (g: Ground): string => (g.block.mall ? 'mall' : g.block.use!);
+/** Metres around the middle of a yard in which everything matters. */
+export const reachOf = (y: Yard): number => Math.max(45, Math.hypot(y.hw, y.hd) + 2);
+export const nameOf = (g: Ground): string => `${kindOf(g)} of city ${g.seed}, block ${g.block.id}`;
 
 export function yardsOf(seed: number, reach = 1000): Ground[] {
   const plan = new Plan(seed);
@@ -32,7 +35,8 @@ export function yardsOf(seed: number, reach = 1000): Ground[] {
         if (!yard || !block || seen.has(block)) continue;
         seen.add(block);
         const items: Item[] = [];
-        for (let i = Math.floor((yard.x - 45) / CH); i <= (yard.x + 45) / CH; i++) for (let j = Math.floor((yard.z - 45) / CH); j <= (yard.z + 45) / CH; j++) items.push(...cutter.cut(i, j).items);
+        const r = reachOf(yard);
+        for (let i = Math.floor((yard.x - r) / CH); i <= (yard.x + r) / CH; i++) for (let j = Math.floor((yard.z - r) / CH); j <= (yard.z + r) / CH; j++) items.push(...cutter.cut(i, j).items);
         // A farm on the rest of the block has a track of its own, which leads nowhere near this yard.
         const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id && yard.drives.some((o) => o.s === q.s && o.line.id === q.line.id));
         out.push({ seed, block, yard, drives, items, cutter });
