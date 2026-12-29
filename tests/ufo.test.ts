@@ -237,7 +237,8 @@ test('when the hole comes while they are out they hurry back, and leave earlier'
   const { ufo } = game;
   expect(ufo.begin(game.hole)).toBe(true);
   const { x, z } = ufo;
-  step(COME + LIFT + 10);
+  // Long enough for the crew to be some way off.
+  step(COME + LIFT + 16);
   expect(ufo.phase).toBe('stay');
   // Beside the craft, where it is close enough to be a nuisance.
   step(0.1, () => [x + ufo.r + 1, z]);
@@ -271,6 +272,7 @@ test('not while the Department has a truce, but soon after', { timeout: 120_000 
   const { game, step } = run(7, 2);
   const { ufo, crews } = game;
   ufo.due = game.time;
+  crews.air.truce = 5;
   step(8, undefined, () => void (crews.air.truce = 5));
   expect([ufo.on, ufo.due > 0]).toEqual([false, true]);
   crews.air.truce = 0;
