@@ -258,6 +258,8 @@ const rows = {
   platform: ['rail', 30.0, 4.2, 3.0, { need: 7.0 }],
   express: ['rail', 2.8, 3.8, 12.0, { worth: 1.8 }],
   expresscar: ['rail', 2.8, 3.7, 12.0, { worth: 1.5 }],
+  crimson: ['rail', 2.8, 3.8, 12.0, { worth: 1.8 }],
+  crimsoncar: ['rail', 2.8, 3.8, 12.0, { worth: 1.5 }],
   railcar: ['rail', 2.8, 3.7, 12.0, { worth: 1.2 }],
   railcoach: ['rail', 2.8, 3.8, 12.0, { worth: 1.2 }],
   steamer: ['rail', 2.8, 4.0, 12.0, { worth: 2.2 }],
