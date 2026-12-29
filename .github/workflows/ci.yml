@@ -109,8 +109,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The title takes a third of the time and has its slowest tests in a row, so it is divided on its own.
-        part: [title 1/5, title 2/5, title 3/5, title 4/5, title 5/5, others 1/7, others 2/7, others 3/7, others 4/7, others 5/7, others 6/7, others 7/7]
+        # Divided by the time that the tests take, see scripts/parts.ts.
+        part: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -144,9 +144,8 @@ jobs:
         env:
           PART: ${{ matrix.part }}
         run: |
-          # The one is everything that the other is not, so no file can be forgotten.
-          case "$PART" in title*) files='e2e/title' ;; *) files='e2e/(?!title)' ;; esac
-          npm run e2e -- --shard="${PART#* }" "$files"
+          node scripts/parts.ts "$PART" > part.txt
+          npm run e2e -- --test-list=part.txt
         timeout-minutes: 25
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
