@@ -114,7 +114,7 @@ const MANE = {
   curlsLong: ['curlsLong', 'kippahCurls'],
   coils: ['coils', 'kippahCurls'],
   afro: ['afro', 'kippahAfro'],
-  puffs: ['puffs', 'kippahPuffs'],
+  puffs: ['puffs', 'kippahLow'],
   locs: ['locs', 'kippahLow'],
   braids: ['braids', 'kippah'],
   cornrows: ['cornrows', 'kippah'],
