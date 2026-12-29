@@ -1117,10 +1117,7 @@ export class Game {
       this.cycles.unmanned(on);
     }
     for (const c of this.cycles.list) if (c.active && canSwallow(c.obj.need, h.r, bite) && this.under(c.obj, rim) && this.take(c.obj, c.vx, c.vz)) this.cycles.release(c);
-    for (const c of this.traffic.cars) {
-      if (!c.active || !canSwallow(c.obj.need, h.r, bite) || !this.under(c.obj, rim)) continue;
-      if (this.take(c.obj, Math.sin(c.yaw) * c.v, Math.cos(c.yaw) * c.v)) this.traffic.release(c);
-    }
+    this.traffic.offer((o, vx, vz) => canSwallow(o.need, h.r, bite) && this.under(o, rim) && this.take(o, vx, vz));
     const { rover } = this.field;
     if (rover.active && canSwallow(rover.obj!.need, h.r, bite) && this.under(rover.obj!, rim) && this.take(rover.obj!, Math.sin(rover.yaw) * rover.v, Math.cos(rover.yaw) * rover.v)) this.field.release(true);
     for (const o of this.animals.near) {
