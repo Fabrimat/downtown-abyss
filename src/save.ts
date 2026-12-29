@@ -20,15 +20,16 @@ export const CITIES = 4;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /**
- * Goes up when the same city name starts to build a different city. 17: restaurants, camp sites,
- * public buildings and villages of their own kind take blocks that held something else before, and
- * their yards have ways in from the road. 18: places that a city has only one of, or a few far apart:
- * a dam with a gorge between a road and a lake, an amusement park, and a launch site. 22: container
- * terminals and car ferries in the harbours. 23: a large shopping centre. 27: stops beside cycle
- * paths, and boxes for cyclists at lights. 41: every yard that vehicles stand in has a way in from
- * the road. 42: cycle routes of their own between the districts. 43: goods trains, with a yard of
- * their own at a terminal. 48: trams stop at platforms beside their track. Each change has a number of its own, so the last one is not always the
- * highest.
+ * Goes up when the same city name starts to build a different city, or to a number that none had
+ * before. 16: small car parks. 17: restaurants, camp sites, public buildings and villages of their
+ * own kind take blocks that held something else before, and their yards have ways in from the road.
+ * 18: places that a city has only one of, or a few far apart: a dam with a gorge between a road and a
+ * lake, an amusement park, and a launch site. 22: container terminals and car ferries in the harbours.
+ * 23: a large shopping centre. 27: stops beside cycle paths, and boxes for cyclists at lights.
+ * 41: every yard that vehicles stand in has a way in from the road. 42: cycle routes of their own
+ * between the districts. 43: goods trains, with a yard of their own at a terminal. 48: trams stop at
+ * platforms beside their track. The car parks came out after all of these.
+ * 19: a stadium. 26: other sports in it.
  */
 export const WORLD = 48;
 

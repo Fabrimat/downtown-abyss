@@ -25,6 +25,8 @@ export interface Frozen {
   /** Seconds until these work again, so that coming back is not a way around the wait. */
   waits: [gulp: number, lip: number, sight: number, file: number];
   time: number;
+  /** Seconds that the Department has known about the hole. */
+  known: number;
   x: number;
   z: number;
   startX: number;
@@ -69,6 +71,8 @@ export interface Frozen {
   taken: string;
   /** Berths and ferries that are gone. Runs from before there were any do not have it. */
   ferries?: FerryLog;
+  /** Chunks of the stadiums in which the match is over, packed as well. Older runs have none. */
+  matches?: string;
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -166,25 +170,30 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Not there in runs from before the operation could end one.
   const hits = f['hits'] ?? 0;
   if (!finite(hits) || hits < 0 || hits > 99) return null;
+  // Nor how long the Department had known about it. Then it was all the time.
+  const known = f['known'] ?? f['time'];
+  if (!finite(known) || known < 0) return null;
   // Nor how much of the hole was shovelled full.
   const filled = f['filled'] ?? 0;
   if (!finite(filled) || filled < 0 || filled > 1) return null;
   // Nor this one, from when every day was Christmas.
   const christmas = f['christmas'] ?? true;
   if (typeof christmas !== 'boolean') return null;
-  const { dice, waits, counts, owned, choice, trail, taken, biggest } = f;
+  const { dice, waits, counts, owned, choice, trail, taken, matches, biggest } = f;
   if (!Array.isArray(dice) || dice.length !== 2 || !dice.every(finite)) return null;
   if (!Array.isArray(waits) || waits.length !== 4 || !waits.every((w) => finite(w) && w >= 0 && w <= 600)) return null;
   if (typeof counts !== 'object' || counts === null || !CATEGORIES.every((c) => finite((counts as Record<string, unknown>)[c]))) return null;
   if (!Array.isArray(owned) || !owned.every((o) => Array.isArray(o) && typeof o[0] === 'string' && finite(o[1]))) return null;
   if (choice !== null && !(Array.isArray(choice) && choice.every((c) => typeof c === 'string'))) return null;
+  if (matches !== undefined && typeof matches !== 'string') return null;
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
   try {
     unpackPairs(trail);
+    if (matches !== undefined) unpackPairs(matches as string);
     unpackTaken(taken);
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, filled, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, known, filled, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

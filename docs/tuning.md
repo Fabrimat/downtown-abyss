@@ -90,13 +90,34 @@ A bite extends the chain for 2.7 seconds. The multiplier is the number of differ
 
 ## The Department (`src/sim/crews.ts`)
 
-Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). From 4.9 it counts as 5.
+Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). These are the seconds of a clock that depends on who sees the hole, see below. From 4.9 it counts as 5.
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
 - From 2: a patrol comes to look, two from 3.5. While it watches, attention falls at 35% of its usual speed. One that cannot get near looks on from where it stands, in a junction for 8 seconds at most (`PASS`).
 - From 2, in the country: the survey crawler. From 2, on the water: the harbour tender.
 - At 5: Operation Cork.
+
+### Bites that nobody sees
+
+A bite adds only half (`UNSEEN` in `src/sim/watch.ts`) when nobody would report it. Somebody does who has the hole in sight in two looks around in a row, a quarter of a second apart (`GLANCE`): people on foot, on two wheels, on benches and at stalls, and drivers. Whoever of the Department watches or takes aim does so at once. Passengers of trams, trains and boats do not. The bite itself does not count, so whoever eats the only witness has none.
+
+- People see the hole from 7 m away plus 2 m for each metre of its radius, and never from more than 45 m (`SIGHT`). In the middle of the night half of that is left, and 80% beside a street lamp (`DARK`, `LAMPLIT`).
+- Houses, walls, parked cars and trees are in the way, when they are higher than the line from the eyes down to the closest place at the rim. Close to the rim that line is low, so there a bench or a bin is enough. Posts, parasols and stalls hide nobody.
+- With "Night shift" nobody in the street notices the hole after dark, so nobody there reports it either.
+- A car that everybody has got out of sees nothing, and a helicopter on its way home does not look any more.
+- Buildings, trains and everything of size 3 or more are heard going down and always count in full, also while the eye is closed (`LOUD`).
+- The eye on the folder shows the same list, only 0.3 to 0.9 seconds later, so that it does not blink. It is only heard for the Department.
+- The clock from which the file settles somewhere (`game.known`) runs at 1.3 times while somebody sees the hole or takes aim, and at half speed while nobody does (`CLOCK` in `rules.ts`). Without it hiding is worth nothing: whoever hides eats little and is always at that lower limit. It still gets to 2.2, only later, so nobody can keep the file empty for good.
+
+Measured with runs of ten minutes by a hand that knows nothing of the rule, each against the same city without it:
+
+| Runs | Unseen by day, at night | Saved of what bites add | File on average | Points in millions |
+| --- | --- | --- | --- | --- |
+| Both modes, seeds 11 to 22 | 18%, 63% | 11% | 2.13 instead of 2.21 | 3.40 instead of 4.03 |
+| With hunger, seeds 23 to 46 | 16%, 68% | 10% | 2.40 instead of 2.42 | 4.27 instead of 3.94 |
+
+In the first twelve cities the points with hunger were clearly lower (3.20 instead of 4.35 million), so the second row was measured to check that. It does not confirm it: there they were higher in 14 of 24 cities. Compared city by city, all 36 with hunger give 6% less on average, give or take 8%, which is within chance. So whoever just plays has about the same game. Twelve cities are too few to judge the points: from city to city they differ by a factor of three and more.
 
 ### On the cable
 
@@ -162,6 +183,9 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 | When people who cannot get on squeeze through, go somewhere else and give up | `SQUEEZE`, `VAIN`, `TRIES` in `people.ts` |
 | What people walk through, and what is narrower at the ground than its box | `OPEN`, `FEET` in `solids.ts` |
 | How quickly loose things leave a wall, and those that have come to rest in one | `PUSH` in `bodies.ts`, `EASE` and `EASED` in `world.ts` |
+| What comes apart in the hole, and where | `JOINTS` in `render/joints.ts` |
+| How many parts there are at once and of one thing, how large a thing has to be, and how calm it is with reduced motion | `parts` in `render/quality.ts`, `VISIBLE` and `CALM` in `render/breaking.ts` |
+| When it cracks, how long the parts hang in the air and how fast they turn | `TIPS`, `HANG` and `SPIN` in `render/breaking.ts` |
 | What cars push away, and what they stop for | `HINDERS`, `HEAVY` in `traffic.ts` |
 | How gently vehicles change lanes, how slanted they get, and how much they lean | `COMFORT`, `SLANT`, `LEAN`, `MOST` in `steering.ts` |
 | How far the front wheels turn, and how many moves somebody needs at most to turn round | `LOCK`, `MOVES` in `steering.ts` |
@@ -170,10 +194,13 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 | How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
 | How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
 | How many cars turn in at a yard, and what share of the traffic may stand there | `SHARE`, `PART` in `visits.ts` |
+| How much more often they do it where it can be seen, and how much drivers like the road to such a yard | `CLOSE`, `MORE`, `LURE` in `visits.ts` |
+| Where small car parks and bays for coaches are, and how many | `LOOKS`, `DEEP`, `SQUARES`, `COACHES` in `plan/carparks.ts` |
+| How full car parks are at which time of the day | `SHARE` in `plan/crowds.ts` |
 | Seconds in a parking space and at a pump | `PARKED`, `FILLING` in `visits.ts` |
 | How long drivers wait before a way in, and for a gap on the way out until others let them in | `PATIENT`, `ASKS`, `LETS` in `visits.ts` |
 | How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |
-| Room around a car on its way into a space, and how long it looks for a way | `ROOM`, `MOST` in `ways.ts` |
+| Room around a car on its way into a space, how long it looks for a way, and how many places it looks at in one step | `ROOM`, `MOST`, `AT_ONCE` in `ways.ts` |
 | Width of a parking space, and where the rows are | `BAY`, `ROWS` in `plan/errands.ts` |
 | Speed of the machines on the fields, and in a bend | `PACE`, `BEND` in `animals.ts` |
 | Rows of a machine: least distance between them, and least length | `BOW`, `WORTH` in `plan/farm.ts` |
@@ -252,7 +279,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where | Now |
 | --- | --- | --- |
 | Which regions have one | `SHARE` in `plan/mall.ts` | 0.8 of those that have room for it near houses, at a road wide enough to turn in, never two next to each other |
-| The car park | `SPACES`, `ISLANDS` in `plan/mallyard.ts` | 64 spaces, the most a yard can have. When the alarm rings everybody drives away, and nobody else turns in |
+| The car park | `SPACES`, `ISLANDS` in `plan/mallyard.ts` | 44 spaces in two rows, and a strip of trees beside the road. When the alarm rings everybody drives away, and nobody else turns in |
 | From the alarm to the water, and how long it runs | `PIPES`, `SPRAY` in `sim/mall.ts` | 3 s, 24 s |
 | What slides, and how often | `SLIP`, `RANGE` in `sim/mall.ts`, `SLIDING` in `game.ts` | one thing every 0.35 s, up to 26 m from the edge of the hole |
 | The sale | `SALE`, `DOUBLE` in `sim/mall.ts` | 30 s in which everything counts double. Only points, not growth |
@@ -260,6 +287,25 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Points | `shopped` in `game.ts` | more for each level of the hole |
 
 `tests/mall.test.ts` looks at the centres of several cities and takes them apart in several orders. `npx playwright test --project=shots mall.spec.ts` takes pictures. In the developer tools there is the place "Large shopping centre" and the event "Shopping centre gives way".
+
+## The stadium
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE` in `plan/stadium.ts` | 0.4 of those that have room for it, never two next to each other, not even at a corner. Some cities have none |
+| What is played | `sportOf` in `plan/stadium.ts` | One of the four in `SPORTS`, by the seed of the city, each as often as the others |
+| Balls until the match is over | `BALLS` in `sim/stadium.ts` | 3 |
+| Players that are needed to go on | `least` in `sim/sports` | 5 of 12 in football, 5 of 10 in ice hockey, 7 of 16 in baseball, 4 of 9 in athletics |
+| How often a keeper holds a shot | `saved` in `sim/sports/football.ts` and `hockey.ts` | 0.7 and 0.58 |
+| Pitches missed, and hit over the fence | `MISSED`, `FAR` in `sim/sports/baseball.ts` | 0.3 and 0.17 |
+| When a hole is too large to play around | `WIDE`, `PATIENCE` in `sim/stadium.ts` | 7 m, and 20 s on the pitch. The match is abandoned then |
+| How long everybody needs to leave | `ORDER`, `PANIC` in `sim/stadium.ts` | 55 s, and 20 s when a part of the stands went down |
+| How long the streets around are full after that | `AFTER` in `sim/stadium.ts` | 40 s, with half as many cars again |
+| People in a sector, for the hole | `SEATS` in `plan/stadiumyard.ts` | 40, fewer once they have started to leave |
+| People in a sector, to look at | `CROWD` in `render/rides.ts` | 7 rows of 16, a part of the model |
+| Points and attention | `played` in `game.ts` | more for each level of the hole, 0.6 for the last ball or a part of the stands |
+
+`tests/stadium.test.ts` looks at the stadiums of several cities and takes them apart in different orders, with holes of several sizes, and `tests/sports.test.ts` does the same with the other sports. `npx playwright test --project=shots stadium.spec.ts` takes pictures, `SEED` picks the city and with it the sport. In the developer tools there is the place "Stadium" and the event "Stands in panic".
 
 ## Mutations (`src/sim/mutations.ts`)
 
@@ -342,7 +388,7 @@ Evolved. These have one level and always need both halves.
 
 - Extras for what a thing is worth (night, dish, eye, lean, rails, people, seafood) are added up, not multiplied. Multiplied, a hole of 15 m grew without end.
 - The extra mass of a square meal is at most a tenth of the way to the next level, for the same reason.
-- Whatever takes stamps off the file stops at a floor that rises with time, `min(1.6, seconds / 200)`, and does nothing during Operation Cork.
+- Whatever takes stamps off the file stops at a floor that rises with the clock of the Department, `min(1.6, game.known / 200)`, and does nothing during Operation Cork.
 - The small openings take part in everything: what goes down there feeds the chain, hunger, points and attention like the rest. At most four things a step are pulled in from afar, and 30 places in the solver stay free for the hole itself.
 - Nothing that is pulled in goes faster than 22 m/s plus twice the size of the hole, so that even with every gulp worn it can be seen on its way.
 

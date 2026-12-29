@@ -451,7 +451,7 @@ describe('what they do', () => {
 
   test('the Department never forgets a hole completely', () => {
     const { game } = wearing([['paperwork', 2], ['green', 2]], 4);
-    game.time = 400;
+    game.known = 400;
     game.attention = 4;
     game.organs.calm(1);
     expect(game.attention).toBe(3);

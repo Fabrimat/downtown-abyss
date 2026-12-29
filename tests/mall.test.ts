@@ -356,6 +356,7 @@ test('back at the first of two whose streets are both there', () => {
 test('cars come to shop, and drive away when the alarm rings', { timeout: 400_000 }, () => {
   let came = 0;
   let left = 0;
+  let held = 0;
   for (const f of first) {
     // Far enough away for people to turn in, and close enough for the street to be there.
     const v = new Visit(f, 0.85, true, 0, DEEP + 22);
@@ -374,10 +375,15 @@ test('cars come to shop, and drive away when the alarm rings', { timeout: 400_00
       expect(visits.list.filter((o) => o.phase === 'in' && o.yard.block === f.q.id).length, name(f)).toBe(0);
     }
     left += n - inside();
+    // An accident at the next junction can keep the street full. Then they stand at the way out, ready to go.
+    const here = visits.list.filter((o) => o.inside && o.yard.block === f.q.id && o.car.active && o.car.visit === o && o.phase === 'go' && o.shut).length;
+    if (here > 0) expect(v.game.traffic.crashes, name(f)).toBeGreaterThan(0);
+    held += here;
   }
   console.info(`${came} cars parked, ${left} of them left after the alarm`);
   expect(came).toBeGreaterThan(0);
-  expect(left).toBe(came);
+  expect(left + held).toBe(came);
+  expect(left).toBeGreaterThan(came / 2);
 });
 
 test('no two pieces of the building are in each other', () => {
