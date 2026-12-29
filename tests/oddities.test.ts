@@ -4,14 +4,14 @@ import { WORLD } from '../src/save';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import type { Frozen } from '../src/sim/frozen';
 import { Game, NO_HOOKS } from '../src/sim/game';
-import { LEISURE, THREAD, type OddEvent } from '../src/sim/oddities';
+import { LEISURE, SHORT, THREAD, type OddEvent } from '../src/sim/oddities';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { room } from '../src/sim/plan/drives';
 import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
 import { BALL, CLOCK, NEST, ODDS, ROUND, SECOND, SIZES, STONES, STONE_ROW, type Odd, type OddKey } from '../src/sim/plan/oddities';
 import { Plan } from '../src/sim/plan/plan';
-import { along, inside, type Pts } from '../src/sim/plan/shape';
+import { along, inside, lengthOf, type Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf } from '../src/sim/plan/site';
 import { CH } from '../src/sim/terrain';
 import type { Obj } from '../src/sim/world';
@@ -217,6 +217,17 @@ const some = (kind: OddKey, n = 2): [string, Found][] => {
   return [...list.filter((f) => f.q.first), ...list.filter((f) => !f.q.first)].filter((_f, k, l) => k === 0 || k === l.length - 1).slice(0, n).map((f) => [name(f), f]);
 };
 const boast = (q: Odd): OddEvent => (q.first ? q.kind : `${q.kind}2`);
+
+test('every ball of wool has a road to roll away on', { timeout: 240_000 }, () => {
+  const roads: [string, number][] = [];
+  for (const seed of SEEDS) {
+    const { wool } = new Game({ seed, x: 0, z: 0, mass: 0, mode: 'hungry', hooks: { ...NO_HOOKS } }).oddities;
+    const { route } = wool as unknown as { route(q: Odd, side: number): Pts };
+    for (const f of all) if (f.seed === seed && f.q.kind === 'wool') roads.push([name(f), Math.max(...[1, -1].map((side) => lengthOf(route.call(wool, f.q, side))))]);
+  }
+  console.info(`the longer way: ${roads.map(([, long]) => Math.min(THREAD, long).toFixed(0)).join(', ')} m`);
+  for (const [at, long] of roads) expect(long, at).toBeGreaterThan(SHORT);
+});
 
 describe.each(some('wool'))('the %s', { timeout: 240_000 }, (_name, f) => {
   test('lies there until somebody comes too close, and the town tells about it once', () => {

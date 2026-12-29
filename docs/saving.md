@@ -40,7 +40,7 @@ The city is only its seed. Kept is what is different:
 
 Not kept, and set again: people, vehicles, trains, trams, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. Cement, tape and a hit by a lid are over too. After coming back there is no helicopter for 8 seconds, or, if an operation was on, for the 6 seconds of its warning.
 
-A ball of wool that is on its way, and the thread behind it, are not saved: both are gone when the run goes on.
+A ball of wool that has begun to roll, and its thread, are not saved: both are gone when the run goes on, wherever they lay.
 
 Overhead wires need nothing of their own. They hang on poles, and which poles are gone is in the save, so a stretch without power is still without power after coming back.
 

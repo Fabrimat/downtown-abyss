@@ -116,7 +116,7 @@ abstract class Place {
 
 /** Metres of thread on a ball, and the least that a road has to be good for. */
 export const THREAD = 160;
-const SHORT = 50;
+export const SHORT = 50;
 /** So far from the edge of the hole the ball begins to roll. */
 const SHY = 5;
 /** Metres per second at most, how quickly it gets there, and how it slows down at the end. In a relaxed run it takes its time. */
@@ -191,6 +191,8 @@ class Wool extends Place {
       // It got away, and lies wherever it was dropped.
       this.ball = null;
       this.phase = 'done';
+      // The hole may have had all of the thread by then.
+      this.settle(h.x, h.z);
     }
     const q = this.here(dt, h);
     if (!q) return;
