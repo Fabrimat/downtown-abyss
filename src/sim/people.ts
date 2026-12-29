@@ -1216,17 +1216,18 @@ export class People {
     }
     const walls = this.around(w, runs, dt);
     const near = this.bystanders(w);
-    // Up from the table by any way, also between two of them.
+    // Up from the bench and away from the table. Through it only when there is no other way, as between two of them.
     if (w.seat && sunk(w.seat, o.x, o.z, BODY) <= 0) w.seat = null;
     // Whoever is inside something already gets out of it first, and is not held by it.
     const room = w.thin > 0 ? SLIM : BODY;
     for (const t of walls) if (t !== w.seat && sunk(t, o.x, o.z, room - 0.03) > 0) this.shake(o, t, dt);
     let what: Box | null = null;
+    let pinned = false;
     const clear = (b: number): boolean => {
       const s = Math.sin(b);
       const c = Math.cos(b);
       for (const t of walls) {
-        if (t === w.seat) continue;
+        if (pinned && t === w.seat) continue;
         // Out of it is always fine, further into it never.
         const now = Math.max(0, sunk(t, o.x, o.z, room));
         for (const d of AHEAD) if (sunk(t, o.x + s * d, o.z + c * d, room) > now) return ((what = t), false);
@@ -1283,16 +1284,22 @@ export class People {
       }
       return null;
     };
-    for (const kerb of pavement ? [true, false] : [false]) {
-      for (const side of [w.bend, -w.bend]) {
-        for (let k = 1; k <= 7; k++) {
-          const b = a + side * k * 0.3;
-          if (!fine(b, kerb)) continue;
-          // Rather over something small than back to the hole, and then here again.
-          const over = runs && k >= 5 ? climb(8) : null;
-          if (over) return over;
-          w.bend = side;
-          return [Math.sin(b) * v, Math.cos(b) * v];
+    for (const stuck of w.seat ? [false, true] : [false]) {
+      pinned = stuck;
+      if (stuck && dry(a) && clear(a)) return [vx, vz];
+      // Somebody may sit on either side: then a step back first, also if that is a step towards the hole.
+      const wide = w.seat && !stuck ? 10 : 7;
+      for (const kerb of pavement ? [true, false] : [false]) {
+        for (const side of [w.bend, -w.bend]) {
+          for (let k = 1; k <= wide; k++) {
+            const b = a + side * k * 0.3;
+            if (!fine(b, kerb)) continue;
+            // Rather over something small than back to the hole, and then here again.
+            const over = runs && k >= 5 ? climb(8) : null;
+            if (over) return over;
+            w.bend = side;
+            return [Math.sin(b) * v, Math.cos(b) * v];
+          }
         }
       }
     }

@@ -7,6 +7,7 @@ import type { Archetype } from '../src/sim/archetypes';
 import type { Act } from '../src/sim/folk';
 import type { Game } from '../src/sim/game';
 import type { Walker } from '../src/sim/people';
+import { Wall } from '../src/sim/solids';
 import { CH } from '../src/sim/terrain';
 import type { Car } from '../src/sim/traffic';
 import { State, type Obj } from '../src/sim/world';
@@ -55,6 +56,11 @@ const CELL = 14;
 function solid(o: Obj): Solid & { act: Act } {
   return { act: o.act, arch: o.arch, x: o.x, z: o.z, y: o.y, yaw: Math.atan2(2 * (o.qx * o.qz + o.qw * o.qy), 1 - 2 * (o.qx * o.qx + o.qy * o.qy)), sx: o.sx, sy: o.sy, sz: o.sz };
 }
+
+/** Whoever sits on a bench is this far inside the outline of table and benches, and still is when they get up. */
+const BENCH = 0.5;
+/** Is this where they have been sitting until now? */
+const rises = (w: Walker | null | undefined, o: Obj): boolean => w?.seat instanceof Wall && w.seat.o === o;
 
 const upright = (o: Obj): boolean => 1 - 2 * (o.qx * o.qx + o.qz * o.qz) > 0.9;
 const reachOf = (o: Obj): number => (upright(o) ? reach(solid(o)) : Math.hypot(o.arch.w * o.sx, o.arch.h * o.sy, o.arch.d * o.sz));
@@ -198,7 +204,7 @@ export class Inside {
     const r = reachOf(a) + reachOf(o);
     if (Math.abs(a.x - o.x) > r || Math.abs(a.z - o.z) > r || this.fine(m, o, other)) return;
     const deep = within(a, o);
-    if (deep <= SLACK) return;
+    if (deep <= SLACK || (deep < BENCH && (rises(m.walker, o) || rises(other?.walker, a)))) return;
     const [p, q] = [this.id(a), this.id(o)];
     const key = p < q ? `${p} ${q}` : `${q} ${p}`;
     let e = this.open.get(key);
