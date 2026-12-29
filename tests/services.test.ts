@@ -233,6 +233,7 @@ test('a fire is put out although the hole blocks the road', { timeout: 120_000 }
   // In all of these the engine once stood in front of the hole until the fire was out by itself.
   const cases: [seed: number, r: number][] = [[3, 3.8], [6, 3.8], [10, 3.8], [12, 3.8], [13, 3.8], [16, 3.8], [17, 3.8], [2, 7], [7, 7], [14, 7], [15, 7]];
   const by: string[] = [];
+  const missed: string[] = [];
   for (const [seed, r] of cases) {
     const game = city(seed, r);
     let done = '';
@@ -249,11 +250,13 @@ test('a fire is put out although the hole blocks the road', { timeout: 120_000 }
     // Some cities have nothing there that could burn.
     if (!best) continue;
     for (let k = 0; k < 60 && !game.services.fires.some((f) => f.active); k++) game.services.collapse(best);
+    const { x, z } = best;
     game.world.destroy(best);
     for (let t = 0; t < 70 && !done; t += DT) game.update(DT, 0, 0);
     by.push(done);
+    if (done !== 'engine') missed.push(`city ${seed}: ${done || 'still burning'}, ${game.services.jobs.map((j) => `${j.what} ${Math.hypot(j.car.obj.x - x, j.car.obj.z - z).toFixed(0)} m away, ${j.duty.there ? 'there' : `at ${j.car.v.toFixed(1)} m/s, stuck ${j.car.stuck.toFixed(0)} s`}`).join(', ') || 'nobody on the way'}`);
   }
-  expect(by.filter((who) => who === 'engine').length, by.join(' ')).toBeGreaterThanOrEqual(by.length - 1);
+  expect(by.filter((who) => who === 'engine').length, missed.join('; ')).toBeGreaterThanOrEqual(by.length - 1);
   expect(by.length).toBeGreaterThanOrEqual(8);
 });
 

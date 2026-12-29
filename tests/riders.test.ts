@@ -91,7 +91,7 @@ describe.each(SEEDS)('city %i', (seed) => {
     tell(seed, 'hole', left);
     expect(left.length).toBeGreaterThan(4);
     // Another vehicle that runs into them may still throw them off, and a tram that cannot stop in time may hit whoever has just got off on the rails.
-    expect(left.filter((e) => e.v < 1 && e.fell !== '' && !e.by.includes('bumped') && !e.fell.includes('Trams.hit')).map((e) => `${e.on}: ${e.fell}`)).toEqual([]);
+    expect(left.filter((e) => e.v < 1 && e.fell !== '' && !e.by.includes('bumped') && !e.fell.includes('Trams.hit')).map((e) => `${e.on} at ${e.v.toFixed(1)} m/s, ${e.far.toFixed(1)} m from the rim, left by ${e.by}: ${e.fell}`)).toEqual([]);
   });
 
   test('far from the hole a stop is only a stop', { timeout: 120_000 }, () => {
