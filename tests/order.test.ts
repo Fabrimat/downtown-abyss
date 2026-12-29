@@ -9,7 +9,7 @@ const AROUND = [-1, 0, 1].flatMap((i) => [-1, 0, 1].map((j) => [i, j] as const))
 
 /** Where the places are that a region has one of at most. */
 const sites = (f: Face): string[] =>
-  f.net.blocks.flatMap((b) => [b.dam, b.fair, b.pad].flatMap((q) => (q ? [`${b.id}: ${q.x.toFixed(3)},${q.z.toFixed(3)} on ${q.line.id} at ${q.s.toFixed(3)}`] : [])));
+  f.net.blocks.flatMap((b) => [b.dam, b.fair, b.pad, b.mall].flatMap((q) => (q ? [`${b.id}: ${q.x.toFixed(3)},${q.z.toFixed(3)} on ${q.line.id} at ${q.s.toFixed(3)}`] : [])));
 
 test.each(SEEDS)('the places of city %i do not depend on the way one came', { timeout: 240_000 }, (seed) => {
   const wrong: string[] = [];

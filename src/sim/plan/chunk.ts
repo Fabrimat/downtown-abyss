@@ -20,6 +20,7 @@ import { Lot, fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, typ
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
+import { WAY as MALL_WAY } from './mall';
 import type { Land } from './land';
 import { blocksWay } from './site';
 import { forecourt } from './forecourt';
@@ -118,7 +119,7 @@ class Shelf<T> {
 
 type Filled = ReturnType<typeof fillBlock>;
 /** Areas with lanes and yards of their own. */
-const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', ...CIVIC, ...VILLAGES]);
+const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', 'mall', ...CIVIC, ...VILLAGES]);
 
 const NONE: ReturnType<typeof stopsOn> = [];
 const NOWHERE: readonly TramStop[] = [];
@@ -338,8 +339,8 @@ export class Cutter {
     return this.stopsOf.get(l.id, () => {
       this.junction(l.a);
       this.junction(l.b);
-      // The way in to a dam, a park or a launch site has its place already. Whoever wanted a stop there walks to the next one.
-      return stopsOn(this.plan, l).filter((q) => ![l.right, l.left].some((b) => blocks(b?.dam, l, q.side, q.s, BERTH) || blocksWay(b?.fair, PARK_WAY, l, q.side, q.s, BERTH) || blocksWay(b?.pad, PAD_WAY, l, q.side, q.s, BERTH)));
+      // The way in to a dam, a park, a launch site or a large shopping centre has its place already. Whoever wanted a stop there walks to the next one.
+      return stopsOn(this.plan, l).filter((q) => ![l.right, l.left].some((b) => blocks(b?.dam, l, q.side, q.s, BERTH) || blocksWay(b?.fair, PARK_WAY, l, q.side, q.s, BERTH) || blocksWay(b?.pad, PAD_WAY, l, q.side, q.s, BERTH) || blocksWay(b?.mall, MALL_WAY, l, q.side, q.s, BERTH)));
     });
   }
 
