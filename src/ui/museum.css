@@ -494,6 +494,7 @@
   .names,
   .ways {
     display: grid;
+    overflow: visible;
     border: 0;
   }
 

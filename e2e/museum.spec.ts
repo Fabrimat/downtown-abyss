@@ -195,21 +195,29 @@ test('the filter keeps the focus and the room', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test('however many rooms have something new, their names can be read and reached', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 740 });
-  const all = Object.fromEntries(PIECES.map((p) => [p.key, [1, '2026-12-28', 'Lower Subsidence', 1]]));
-  const errors = await open(page, '', {}, { ...MUSEUM, kinds: all });
-  await museum(page);
-  await page.locator('.walk').click();
-  await page.getByRole('button', { name: t('museum.shut') }).click();
-  const names = page.getByRole('navigation', { name: t('museum.rooms') }).getByRole('button');
-  await expect(names).toHaveCount(ROOMS.length);
-  expect(await names.evaluateAll((row) => row.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent))).toEqual([]);
-  await names.last().click();
-  await expect(names.last()).toBeInViewport({ ratio: 0.99 });
-  await expect(names.last()).toHaveAttribute('aria-current', 'true');
-  expect(errors).toEqual([]);
-});
+for (const [width, height] of [[390, 740], [844, 390], [1000, 560]] as const)
+  test(`however many rooms have something new, their names can be read and reached, ${width} x ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const all = Object.fromEntries(PIECES.map((p) => [p.key, [1, '2026-12-28', 'Lower Subsidence', 1]]));
+    const errors = await open(page, '', {}, { ...MUSEUM, kinds: all });
+    await museum(page);
+    await page.locator('.walk').click();
+    if (width < 1000) await page.getByRole('button', { name: t('museum.shut') }).click();
+    const names = page.getByRole('navigation', { name: t('museum.rooms') }).locator('.way:not(.of-hall)');
+    await expect(names).toHaveCount(ROOMS.length);
+    expect(await names.evaluateAll((row) => row.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent))).toEqual([]);
+    // As somebody does it: a click would bring the name into sight by itself, also where nobody can scroll.
+    await expect(names.last()).not.toBeInViewport();
+    const row = (await page.locator('.names').boundingBox())!;
+    await page.mouse.move(row.x + 40, row.y + 20);
+    await page.mouse.wheel(width < height ? 4000 : 0, width < height ? 0 : 4000);
+    await expect(names.last()).toBeInViewport({ ratio: 0.99 });
+    const at = (await names.last().boundingBox())!;
+    await names.last().click();
+    await expect(names.last()).toHaveAttribute('aria-current', 'true');
+    if (width > height) expect((await names.last().boundingBox())!.y).toBeCloseTo(at.y, 0);
+    expect(errors).toEqual([]);
+  });
 
 test('on a wide screen the halls stay where they are when another one is chosen', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });

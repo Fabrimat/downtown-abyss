@@ -152,7 +152,9 @@ export function museumPage(h: Keeper, leave: () => void, open: Open): void {
       for (const [r, b] of ways) {
         if (r === room) {
           b.setAttribute('aria-current', 'true');
-          b.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          // Only the row itself goes by, and only sideways: in a column nothing moves.
+          const row = b.parentElement!;
+          row.scrollLeft += b.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - b.offsetWidth) / 2;
         } else b.removeAttribute('aria-current');
       }
     };

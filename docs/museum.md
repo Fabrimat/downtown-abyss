@@ -22,7 +22,7 @@ e2e/museum.spec.ts      the page in a browser, and pictures of it
 
 The entrance shows six halls (`HALLS`), each with three things at its door. In a hall all its rooms are one long list, with a heading for each, and a narrow row of names that stays and jumps to them. Whatever is tapped tells about itself on a sheet, which closes again and leaves the list where it was; on a wide screen the sheet stands beside the list. Back leads from the sheet to the list, from there to the entrance, and out. Every hall remembers its place in the list for as long as the museum is open.
 
-On a phone held upright, back, filter and search are at the bottom, for the thumb. The sheet closes at the same place as the way back. Row, title and that bar together take about a quarter of the screen, on the smallest phones a little more.
+On a phone held upright, back, filter and search are at the bottom, for the thumb. The sheet closes at the same place as the way back, only with text of twice the size at its upper edge. Row, title and that bar together take about a quarter of the screen, on the smallest phones a little more.
 
 What is new has a tag that says so, its hall says how many there are, and one button at the entrance goes through all of them. A thing is new until somebody has looked at it. The search knows the names of what was eaten, and never tells the name of something that is missing.
 
