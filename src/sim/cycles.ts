@@ -809,15 +809,25 @@ export class Cycles {
 
   /** Walks back when a car in the junction cannot go on because of this one, and the others behind it make room. Whoever has none gets off. */
   private stepBack(c: Cycle, dt: number, env: TrafficEnv): boolean {
-    if (c.turn >= 0 || Math.hypot(env.x - c.box.x, env.z - c.box.z) < env.r + 9) return false;
+    if (c.turn >= 0) return false;
     const asked = c.v < 0.1 && this.traffic.cars.some((o) => o.active && o.bars === c);
+    if (Math.hypot(env.x - c.box.x, env.z - c.box.z) < env.r + 9) {
+      // Nobody walks backwards there. They have a look at the hole, and then they leave.
+      c.back = c.rest = 0;
+      c.held = asked ? c.held + dt : 0;
+      if (c.held <= PATIENCE) return false;
+      this.alight(c, true);
+      return true;
+    }
     if (asked && c.back <= 0) c.back = ASIDE;
     if (c.back <= 0) {
       c.rest = Math.max(0, c.rest - dt);
       return c.rest > 0;
     }
     c.v = 0;
-    c.pass = c.over = false;
+    // Nobody counts on somebody who stands back.
+    c.pass = c.over = c.ready = false;
+    c.slot = -1;
     const by = Math.min(c.back, WALKING * dt);
     const b = this.probe;
     this.along(c.line, c.dir, c.s - by - 0.1, c.off, b);
@@ -825,6 +835,12 @@ export class Cycles {
     b.hd = c.box.hd;
     let free = c.s - by > this.traffic.clear(c.line, c.dir, false) + c.box.hd;
     if (this.near.some((q) => depth(b, q) > Math.max(0, depth(c.box, q)))) free = false;
+    for (const w of this.traffic.people?.list ?? []) {
+      if (!w.active) continue;
+      const [dx, dz] = [w.obj.x - b.x, w.obj.z - b.z];
+      const behind = -(dx * b.fx + dz * b.fz);
+      if (behind > 0 && behind < b.hd + 0.4 && Math.abs(dx * b.fz - dz * b.fx) < b.hw + 0.3) free = false;
+    }
     for (const q of this.list) {
       if (q === c || !q.active || depth(b, q.box) <= Math.max(0, depth(c.box, q.box))) continue;
       free = false;

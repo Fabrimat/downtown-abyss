@@ -129,9 +129,12 @@ const HOLD = 7;
 /** Seconds that it stands nose to nose with somebody before it backs up, how far, and how fast. */
 const LOCKED = 1.5;
 const RETREAT = 4;
-/** Whoever got less far than this has no room behind it, and tries again after so many seconds. */
-const BUDGED = 0.5;
+/** Whoever got less far than this, for instance only up to the next one in the queue, waits for room behind it and tries again after so many seconds. */
+const BUDGED = 2.5;
 const VAIN = 3;
+/** Metres to somebody who has to back up, within which one makes room for them, and within which one stays behind them. */
+const ASKED = 2.5;
+const AWAY = 9;
 const REVERSE = 1.8;
 /** Metres to either side of the middle of the road where a siren looks for its way out of a junction. */
 const WEAVE = [0, 0.35, -0.45, 0.7, -OVER] as const;
@@ -1364,8 +1367,12 @@ export class Traffic {
         if (c.turn < 0 && c.side < c.pull - 0.1 && Math.abs(os - cs) < (o.len + c.len) / 2 + 1 && !passes(c, o, c.pull + HAND)) brushes = true;
         continue;
       }
-      // Somebody in front has to back up, and cannot because of this one.
-      if (o.vain > 0 && o.turn < 0 && o.lane === c.lane && os > cs && os - cs - (o.len + c.len) / 2 < BUDGED + 2) asked = true;
+      // Somebody in front has to back up, and cannot because of this one. Nobody follows them until it is done.
+      if (o.since > 0 && o.v < 0.1 + REVERSE && o.turn < 0 && o.lane === c.lane && os > cs) {
+        const apart = os - cs - (o.len + c.len) / 2;
+        if (o.vain > 0 && apart < ASKED && c.dwell < 0 && !c.aside && !duty) asked = true;
+        if ((o.vain > 0 || o.retreat > 0) && apart < AWAY) queue = 0;
+      }
       if (os > cs || (os === cs && this.cars.indexOf(o) < this.cars.indexOf(c))) queue = Math.min(queue, os - cs - (o.len + c.len) / 2 - (rush && c.turn < 0 && o.lane === 0 && !o.rushing ? ROUND : 1.3));
     }
     gap = Math.min(gap, queue);
@@ -1437,7 +1444,10 @@ export class Traffic {
 
     let seen = this.sight(c);
     if (rush && Math.min(seen, queue) < 1 && c.v < 0.3 && c.turn < 0 && !c.over && c.peer <= 0) seen = this.weave(c, seen);
-    c.stuck = seen < 0.3 && c.v < 0.1 ? c.stuck + dt : 0;
+    // It stays where it is until there is room behind it.
+    if (c.vain > 0) gap = 0;
+    c.stuck = (seen < 0.3 || c.since > 0) && c.v < 0.1 ? c.stuck + dt : 0;
+    if (c.vain <= 0) c.since = 0;
     if (c.turn >= 0 && c.stuck > PATIENCE) c.bars = (this.what as Thing | null)?.from ?? null;
     const foe = c.foe as Car | null;
     // Nose to nose, or left on the wrong side of the road when its work was done: back, and round into its lane.
@@ -1451,7 +1461,7 @@ export class Traffic {
       c.stuck = c.waited = 0;
       c.pass = c.over = false;
     }
-    if (c.stuck > WRITTEN_OFF && (c.spared > 0 || (foe !== null && foe.foe === c && foe.stuck > WRITTEN_OFF && depth(c.box, foe.box) > GRAZE))) {
+    if (c.stuck > WRITTEN_OFF + (c.vain > 0 ? VAIN * 2 : 0) && (c.spared > 0 || (foe !== null && foe.foe === c && foe.stuck > WRITTEN_OFF && depth(c.box, foe.box) > GRAZE))) {
       // Nothing doing. It stays there until somebody pushes it aside, or something eats it.
       this.release(c);
       this.world.abandon(o);
