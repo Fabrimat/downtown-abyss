@@ -94,6 +94,10 @@ function trouble(small: boolean): string[] {
     // Doubled text scrolls by under the button that stays.
     if (b.bottom > go.top + 1 && !document.documentElement.classList.contains('huge-text')) out.push(`under the button by ${Math.round(b.bottom - go.top)}: ${e.textContent}`);
   }
+  for (const e of document.querySelectorAll('.title .mode')) {
+    const [name, best] = [e.querySelector('b')!.getBoundingClientRect(), e.querySelector('.best')?.getBoundingClientRect()];
+    if (best && best.left < name.right && best.top < name.bottom) out.push(`the record is before or on the name: ${e.textContent}`);
+  }
   // On the smallest phone and with doubled text one has to scroll to the files.
   if (!small) {
     for (const e of document.querySelectorAll('.title .dossier')) {

@@ -629,7 +629,7 @@
   }
 
   .title:has(.get:not([hidden])) .modes .words b {
-    grid-row: 1 / span 2;
+    grid-area: 1 / 2 / span 2;
     align-self: center;
   }
 
@@ -642,7 +642,7 @@
   }
 
   .title:has(.get:not([hidden])) .modes .best {
-    grid-row: 1 / span 2;
+    grid-area: 1 / 3 / span 2;
     align-self: center;
   }
 
