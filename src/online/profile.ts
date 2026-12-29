@@ -18,7 +18,18 @@ interface Job {
   done: ReturnType<Part['client']['change']>;
 }
 
-export function profilePage(o: Part, back: () => void, draft = '', ideas: readonly string[] = [], job: Job | null = null): void {
+/** What stays when the page is drawn anew, in another language. */
+interface State {
+  /** Whose profile it is. Another window may sign in somebody else, who has not asked for any change. */
+  who: string;
+  draft: string;
+  ideas: readonly string[];
+  running: Job | null;
+  /** What was wanted while something else was running: the newest name and the newest picture. */
+  next: Change[];
+}
+
+export function profilePage(o: Part, back: (news?: Word) => void, state: State = { who: o.client.id, draft: '', ideas: [], running: null, next: [] }): void {
   const { host: h, client } = o;
   const status = el('p', 'aside');
   status.setAttribute('role', 'status');
@@ -29,7 +40,7 @@ export function profilePage(o: Part, back: () => void, draft = '', ideas: readon
   field.autocomplete = 'off';
   field.spellcheck = false;
   field.autocapitalize = 'words';
-  field.value = draft;
+  field.value = state.draft;
   field.setAttribute('aria-describedby', 'online-name-rules online-name-real');
   const label = el('label', '', say('name_new'));
   label.htmlFor = field.id;
@@ -46,22 +57,27 @@ export function profilePage(o: Part, back: () => void, draft = '', ideas: readon
     for (const i of pictures.querySelectorAll('input')) i.checked = i.value === mine?.avatar;
   };
   /** One change after the other, or the answers could come back in another order. */
-  let running: Job | null = null;
   const change = (what: Change): void => {
-    if (running) return show();
+    if (state.running) {
+      state.next = [...state.next.filter((c) => 'name' in c !== 'name' in what), what];
+      return;
+    }
+    if (client.id !== state.who) return back(client.player ? 'other_account' : 'over');
     void follow({ what, done: client.change(what) });
   };
   const follow = async (job: Job): Promise<void> => {
-    const { what, done } = (running = job);
+    const { what, done } = (state.running = job);
     status.textContent = say('asking');
     const r = await done;
-    running = null;
     if (!status.isConnected) return;
-    if (r === 'over') return back();
+    state.running = null;
+    if (r === 'over') return back('over');
     // Too many requests, but only new names are counted by the day.
     status.textContent = say(r === 'busy' && 'avatar' in what ? 'busy' : r === 'changed' && 'name' in what && client.mine?.waiting ? 'name_later' : SAID[r]);
     if (r === 'changed' && 'name' in what) field.value = '';
-    show();
+    const next = state.next.shift();
+    if (next) change(next);
+    else show();
   };
   const save = (): void => {
     const name = field.value.trim();
@@ -74,7 +90,7 @@ export function profilePage(o: Part, back: () => void, draft = '', ideas: readon
 
   const list = el('div', 'ideas');
   const offer = (names: readonly string[]): void => {
-    ideas = names;
+    state.ideas = names;
     list.replaceChildren(
       ...names.map((n) =>
         button(n, h.tap(() => {
@@ -87,11 +103,11 @@ export function profilePage(o: Part, back: () => void, draft = '', ideas: readon
   const pictures = choice(say('picture'), AVATARS.map((a) => ({ value: idOf(a), name: say(`picture_${a}`), sign: sign(a) })), client.mine?.avatar ?? '', (avatar) => change({ avatar }));
 
   show();
-  offer(ideas);
+  offer(state.ideas);
   h.open(
-    () => profilePage(o, back, field.value, ideas, running),
+    () => profilePage(o, back, { ...state, draft: field.value }),
     say('profile'),
-    back,
+    () => back(),
     status,
     el(
       'div',
@@ -102,6 +118,6 @@ export function profilePage(o: Part, back: () => void, draft = '', ideas: readon
       el('div', 'line', el('div', '', el('b', '', say('picture'))), pictures),
     ),
   );
-  if (job) void follow(job);
-  if (ideas.length === 0) void client.names().then(offer);
+  if (state.running) void follow(state.running);
+  if (state.ideas.length === 0) void client.names().then(offer);
 }

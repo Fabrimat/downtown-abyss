@@ -10,6 +10,8 @@ export const RANKED_KEY = 'downtown-abyss ranked';
 export const NEXT_KEY = 'downtown-abyss next-ticket';
 /** More cannot wait: the oldest make room. */
 const MOST = 8;
+/** Whether a result comes too late is for the service to say: the clock of the device may be wrong. After this it is hopeless. */
+const HOPELESS = 7 * 86_400_000;
 
 interface Run {
   /** The name of the run in the save. */
@@ -35,7 +37,7 @@ export class Ranked {
   private get runs(): Run[] {
     try {
       const all: unknown = JSON.parse(this.shelf.read(RANKED_KEY) ?? '[]');
-      return Array.isArray(all) ? (all as Run[]).filter((r) => typeof r?.id === 'string' && typeof r.ticket === 'string' && r.until > this.now()) : [];
+      return Array.isArray(all) ? (all as Run[]).filter((r) => typeof r?.id === 'string' && typeof r.ticket === 'string' && r.until + HOPELESS > this.now()) : [];
     } catch {
       return [];
     }
@@ -65,10 +67,10 @@ export class Ranked {
   }
 
   /** The run with this name has begun, in the city of the ticket. */
-  began(id: string, { ticket, until }: Ticket): void {
+  began(id: string, { who, ticket, until }: Ticket): void {
     this.shelf.remove(NEXT_KEY);
     // The city of the day can be begun again as long as there was no point.
-    this.runs = [...this.runs.filter((r) => r.ticket !== ticket || r.last), { id, who: this.client.id, ticket, until, last: null, over: false }];
+    this.runs = [...this.runs.filter((r) => r.ticket !== ticket || r.last), { id, who, ticket, until, last: null, over: false }];
   }
 
   has(id: string): boolean {
@@ -102,14 +104,14 @@ export class Ranked {
   }
 
   /** Sends every run of this player that is over. What cannot be sent now waits. Gives the answer for the one with this name. */
-  async send(id = ''): Promise<Verdict | null> {
-    let said: Verdict | null = null;
-    const { id: who } = this.client;
+  async send(id = ''): Promise<Verdict | 'other' | null> {
+    let said: Verdict | 'other' | null = null;
     for (const { id: name, who: whose, ticket, last, over } of this.runs) {
       if (!over || !last) continue;
-      const verdict = whose === who ? await this.client.submit(ticket, last, this.version) : 'over';
+      // Asked each time: another window may have signed in somebody else since the last one.
+      const verdict = whose === this.client.id ? await this.client.submit(ticket, last, this.version) : this.client.player ? 'other' : 'over';
       if (name === id) said = verdict;
-      if (verdict === 'over') continue;
+      if (verdict === 'over' || verdict === 'other') continue;
       if (verdict === 'away' || verdict === 'busy') return said ?? (this.has(id) ? verdict : null);
       this.runs = this.runs.filter((r) => r.ticket !== ticket);
     }

@@ -54,6 +54,8 @@ export interface Place {
 }
 
 export interface Ticket {
+  /** The player it was given to. */
+  who: string;
   ticket: string;
   seed: number;
   season: Season;
@@ -289,6 +291,7 @@ export class Client {
 
   /** A city for a run that counts. `used`: that of today has been played already. */
   async ticket(board: 'day' | 'open', world: number, key: string): Promise<Ticket | 'used' | 'old' | Trouble> {
+    const { id: who } = this;
     const a = await this.askAsPlayer('POST', '/v1/runs/tickets', { board, mode: 'hungry', world, key });
     if (!a.ok) return a.code === 'old_world' ? 'old' : a.why;
     const t = isObject(a.body) ? a.body : {};
@@ -300,13 +303,14 @@ export class Client {
     if (!ticket || !Number.isInteger(seed) || !season || !until) return 'away';
     // The ticket of a day ends a day after it.
     const date = new Date(board === 'day' ? until - 2 * DAY : this.now());
-    return { ticket, seed: seed as number, season, on: [date.getUTCMonth() + 1, date.getUTCDate()], until };
+    return { who, ticket, seed: seed as number, season, on: [date.getUTCMonth() + 1, date.getUTCDate()], until };
   }
 
   /** Sends what came out of a run. Doing it again changes nothing. */
   async submit(ticket: string, result: Result, version: string): Promise<Verdict> {
     const a = await this.askAsPlayer('POST', '/v1/runs', { ticket, ...result, version });
-    if (!a.ok) return a.code === 'old_world' ? 'old' : a.why === 'no' ? 'lost' : a.why;
+    // Without a code it was not the service that answered, but something in front of it.
+    if (!a.ok) return a.code === 'old_world' ? 'old' : a.why === 'no' && a.code ? 'lost' : a.why === 'no' ? 'away' : a.why;
     const { state, ranks } = isObject(a.body) ? a.body : {};
     if (state === 'rejected') return 'rejected';
     if (state !== 'accepted') return 'away';

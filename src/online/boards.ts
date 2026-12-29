@@ -39,8 +39,11 @@ export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word>
   let busy = false;
 
   const begin = (t: Ticket): void => {
+    // Another window may have signed in somebody else while the question was open.
+    if (client.id !== t.who) return again(client.player ? 'other_account' : null);
     const run = game.begin(t);
     if (run) ranked.began(run, t);
+    else again('no_begin');
   };
   const play = async (board: 'day' | 'open'): Promise<void> => {
     if (busy) return;
@@ -51,7 +54,8 @@ export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word>
     const t = await client.ticket(board, WORLD, ranked.key());
     busy = false;
     if (!status.isConnected) return;
-    if (t === 'over') return again('sign_in_to_play');
+    // The page itself says then that one has to sign in.
+    if (t === 'over') return again();
     if (typeof t === 'string') {
       status.textContent = say(t === 'old' ? 'old_city' : t === 'no' ? 'no_boards' : t === 'used' ? 'used' : t);
       return;
@@ -71,7 +75,7 @@ export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word>
     );
 
   const row = ({ rank, profile, score, time }: Place): HTMLElement => {
-    const own = profile.id === client.mine?.id;
+    const own = profile.id === client.id;
     const li = el('li', own ? 'own' : '', picture(profile.avatar, profile.name), el('b', '', profile.name), ' ', el('span', '', `${say('row').replace('{score}', number(score)).replace('{time}', clockText(time))}${own ? ` ${say('you')}` : ''}`));
     li.value = rank;
     if (client.player && !own) li.append(signButton(REPORT, say('report').replace('{name}', profile.name), h.tap(() => report(profile))));
@@ -89,12 +93,10 @@ export function boardsPage(o: Part, back: () => void, news: Word | Promise<Word>
       return;
     }
     const { places, me } = r;
-    told.textContent = places.length ? '' : say('nobody');
+    told.textContent = me ? say('your_place').replace('{rank}', number(me.rank)).replace('{score}', number(me.score)) : places.length ? '' : say('nobody');
+    told.className = me ? 'mine' : 'empty';
     const inside = list.contains(document.activeElement);
-    list.replaceChildren(
-      ...(me ? [el('p', 'mine', say('your_place').replace('{rank}', number(me.rank)).replace('{score}', number(me.score)))] : []),
-      ...(places.length ? [el('ol', 'records board', ...places.map(row))] : []),
-    );
+    list.replaceChildren(...(places.length ? [el('ol', 'records board', ...places.map(row))] : []));
     if (inside) list.focus({ preventScroll: true });
   };
 

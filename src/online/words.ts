@@ -97,6 +97,8 @@ const en = {
   left_counts: 'The run that you left is over then, and counts as it is.',
   begin: 'Begin',
   not_now: 'Not now',
+  other_account: 'Another account is signed in now. Choose again.',
+  no_begin: 'The run could not begin. Open the game again and try once more.',
   day_left: 'You have begun the city of today already. Go on with that run on the title. It counts when it is over.',
   used: 'You have already played the city of today. The next one comes at midnight UTC.',
   report: 'Report the name {name}',
@@ -116,6 +118,8 @@ const en = {
   sent_old: 'The leaderboards no longer take this version of the city. The result counts here all the same.',
   sent_later: 'The server cannot be reached. The result is sent when the game is opened again.',
   sent_out: 'You are not signed in any more. The result is sent once you sign in again.',
+  sent_other: 'This run belongs to another account. The result is sent once that one signs in here.',
+  sent_wait: 'The result could not be sent yet. It is sent when the game is opened again.',
 };
 
 type Words = Record<keyof typeof en, string>;
@@ -213,6 +217,8 @@ const it: Words = {
   left_counts: "La partita lasciata a metà finisce qui, e conta così com'è.",
   begin: 'Inizia',
   not_now: 'Non ora',
+  other_account: 'Ora è attivo un altro account. Scegli di nuovo.',
+  no_begin: 'Non è stato possibile iniziare la partita. Riapri il gioco e riprova.',
   day_left: 'Hai già iniziato la città di oggi. Continua quella partita dalla schermata del titolo. Conta quando finisce.',
   used: 'Hai già giocato la città di oggi. La prossima arriva a mezzanotte UTC.',
   report: 'Segnala il nome {name}',
@@ -232,6 +238,8 @@ const it: Words = {
   sent_old: 'Le classifiche non accettano più questa versione della città. Il risultato qui conta lo stesso.',
   sent_later: 'Il server non è raggiungibile. Il risultato verrà inviato alla prossima apertura del gioco.',
   sent_out: "L'accesso non è più attivo. Il risultato verrà inviato quando accedi di nuovo.",
+  sent_other: 'Questa partita è di un altro account. Il risultato verrà inviato quando quello accede qui.',
+  sent_wait: 'Non è stato ancora possibile inviare il risultato. Verrà inviato alla prossima apertura del gioco.',
 };
 
 export const WORDS: Record<Lang, Words> = { en, it };

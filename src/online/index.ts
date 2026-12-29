@@ -97,7 +97,7 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
     mark.hidden = !test;
     mark.replaceChildren(el('b', '', say('test')), ` ${say('test_note')}`);
   };
-  const back = (): void => page(o);
+  const back = (news: Word | null = null): void => page(o, news);
   const way = (name: string, note: string, open: string, about: string, run: () => void, before: HTMLElement | null = null): HTMLElement => {
     const b = button(open, h.tap(run));
     b.setAttribute('aria-label', `${open}: ${about}`);
@@ -105,10 +105,13 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
   };
   const lead = (boards: boolean): void => {
     const { mine, player } = client;
+    const at = [...ways.querySelectorAll('button')].findIndex((b) => b === document.activeElement);
     ways.replaceChildren(
       ...(player && mine ? [way(mine.name, say('profile_note'), say('profile_open'), say('profile'), () => profilePage(o, back), picture(mine.avatar, mine.name))] : []),
-      ...(boards ? [way(say('boards'), say('boards_note'), say('boards_open'), say('boards'), () => boardsPage(o, back))] : []),
+      ...(boards ? [way(say('boards'), say('boards_note'), say('boards_open'), say('boards'), () => boardsPage(o, () => back()))] : []),
     );
+    // Whoever uses a keyboard stays where they were.
+    if (at >= 0) [...ways.querySelectorAll('button')].at(at)?.focus({ preventScroll: true });
   };
 
   const work = async (job: Job): Promise<void> => {
@@ -133,7 +136,7 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
       if (r === 'gone') ranked.forget(id);
       return r === 'gone' || r === 'busy' ? r : r === 'over' ? 'over_before' : 'kept';
     };
-    h.ask(say('remove_sure'), [say('remove_what'), say('remove_stays')], say('remove_do'), back, () => page(o, null, { during: 'asking', done: done() }));
+    h.ask(say('remove_sure'), [say('remove_what'), say('remove_stays')], say('remove_do'), () => back(), () => page(o, null, { during: 'asking', done: done() }));
   };
 
   const signedIn = async (test: boolean, sure: boolean): Promise<void> => {
@@ -203,11 +206,13 @@ function page(o: Part, news: Word | null = null, job?: Job): void {
 }
 
 /** What is said about a result, once there is an answer. */
-function verdict(v: Verdict | null): string {
+function verdict(v: Verdict | 'other' | null): string {
   if (v === null || v === 'lost') return say('sent_lost');
   if (v === 'rejected') return say('sent_rejected');
   if (v === 'old') return say('sent_old');
   if (v === 'over') return say('sent_out');
+  if (v === 'other') return say('sent_other');
+  if (v === 'busy') return say('sent_wait');
   if (typeof v === 'string') return say('sent_later');
   const { day, yesterday, week, all } = v.ranks;
   if (day) return say('sent_day').replace('{n}', String(day));
@@ -255,7 +260,7 @@ export function connect(base: string, shelf: Shelf, game: Game): Online {
   settle();
 
   /** The run that ended last, and what is known about its result. */
-  let sent: { run: string; answer?: Promise<Verdict | null> } | null = null;
+  let sent: { run: string; answer?: Promise<Verdict | 'other' | null> } | null = null;
   return {
     entry(screen, h) {
       const o: Part = { host: h, client, ranked, game };

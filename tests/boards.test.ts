@@ -97,7 +97,7 @@ describe('a board', () => {
 test('a ticket is only taken for this city, and when it has not been used', async () => {
   const good = { ticket: 't1', world: 41, seed: 7, season: 'autumn', submitBy: '2027-02-01T00:00:00.000Z', used: false };
   const { client, kept, service } = setUp(() => json(good));
-  expect(await client.ticket('day', 41, 'k')).toEqual({ ticket: 't1', seed: 7, season: 'autumn', on: [1, 30], until: Date.parse(good.submitBy) });
+  expect(await client.ticket('day', 41, 'k')).toEqual({ who: 'p1', ticket: 't1', seed: 7, season: 'autumn', on: [1, 30], until: Date.parse(good.submitBy) });
   // The city of a day has the date of that day everywhere, a new one that of now.
   expect(await client.ticket('open', 41, 'k')).toMatchObject({ on: [1, 15] });
   service.answer = () => json({ ...good, used: true });
@@ -113,7 +113,7 @@ test('a ticket is only taken for this city, and when it has not been used', asyn
 });
 
 describe('a run that counts', () => {
-  const T: Ticket = { ticket: 't1', seed: 7, season: 'autumn', on: [1, 15], until: START + 100_000 };
+  const T: Ticket = { who: 'p1', ticket: 't1', seed: 7, season: 'autumn', on: [1, 15], until: START + 100_000 };
   const R: Result = { score: 10, time: 5, mass: 3, level: 1, meals: 0, downs: 0, corks: 0, counts: { street: 2 }, world: 41 };
   const accepted = (): Response => json({ state: 'accepted', ranks: { day: 3, strange: 4 } });
 
@@ -168,18 +168,38 @@ describe('a run that counts', () => {
     ranked.began('r1', T);
     ranked.note('r1', R, true);
     as('p2');
-    ranked.began('r2', { ...T, ticket: 't2' });
+    ranked.began('r2', { ...T, who: 'p2', ticket: 't2' });
     ranked.note('r2', R, true);
-    expect(await ranked.send('r1')).toBe('over');
+    expect(await ranked.send('r1')).toBe('other');
     expect(asked.map((a) => [a.who, (a.body as { ticket: string }).ticket])).toEqual([['Bearer token-p2', 't2']]);
     service.answer = away;
-    ranked.began('r3', { ...T, ticket: 't3' });
+    ranked.began('r3', { ...T, who: 'p2', ticket: 't3' });
     ranked.note('r3', R, true);
     ranked.forget('p2');
     expect([ranked.has('r1'), ranked.has('r3')]).toEqual([true, false]);
     service.answer = accepted;
     as('p1');
     expect(await ranked.send('r1')).toEqual({ ranks: { day: 3 } });
+  });
+
+  test('is not sent for somebody who signs in while another one is on its way', async () => {
+    const { ranked, asked, kept, service } = setUp(accepted);
+    for (const n of [1, 2]) {
+      ranked.began(`r${n}`, { ...T, ticket: `t${n}` });
+      ranked.note(`r${n}`, R, true);
+    }
+    service.answer = () => (kept.set(SESSION_KEY, JSON.stringify({ session: 'token-p2', since: '', test: true, id: 'p2' })), accepted());
+    expect(await ranked.send('r2')).toBe('other');
+    expect(asked).toHaveLength(1);
+    expect([ranked.has('r1'), ranked.has('r2')]).toEqual([false, true]);
+  });
+
+  test('waits when something in front of the service refuses it', async () => {
+    const { ranked } = setUp(() => new Response('<html>', { status: 403 }));
+    ranked.began('r1', T);
+    ranked.note('r1', R, true);
+    expect(await ranked.send('r1')).toBe('away');
+    expect(ranked.has('r1')).toBe(true);
   });
 
   test('in the city of today is not begun again after the first point', () => {
@@ -212,7 +232,10 @@ describe('a run that counts', () => {
     expect(ranked.has('r1')).toBe(false);
     ranked.began('r2', T);
     ranked.note('r2', R, true);
+    // The clock of the device may be wrong, so the service is asked all the same, but not for ever.
     pass(100_001);
+    expect(ranked.has('r2')).toBe(true);
+    pass(7 * 86_400_000);
     expect(await ranked.send('r2')).toBeNull();
     expect(asked).toHaveLength(1);
   });
