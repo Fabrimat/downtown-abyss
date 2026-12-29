@@ -12,6 +12,7 @@ import { smoothstep } from '../../core/math';
 import { hash } from '../../core/rng';
 import { ARCH, type Archetype } from '../archetypes';
 import type { Item } from './chunk';
+import { cargo, tracks } from './goods';
 import type { Line } from './net';
 import { TRACK, crossing, zone } from './rails';
 import { along, type Pts } from './shape';
@@ -39,8 +40,12 @@ export interface Layout {
   readonly end: -1 | 0 | 1;
   readonly lanes: readonly Lane[];
   readonly decks: readonly Deck[];
-  /** The side of the station building. */
+  /** The side of the station building. In a goods yard the containers are there. */
   readonly house: -1 | 1;
+  /** Metres between the buffers and the end of the stretch, for the building across it. */
+  readonly head: number;
+  /** For goods, not for people: see goods.ts. */
+  readonly goods: boolean;
   /** The way from the door to the next road. The plan finds it when the streets are there. */
   gate?: Gate;
 }
@@ -59,8 +64,8 @@ export const LOOP = 208;
 export const TERMINAL = 172;
 /** Half of its width, everything included. */
 export const YARD_HALF = 24;
-/** Metres between the buffers of a terminal and the end of its stretch, for the building across the end. */
-export const HEAD = 16;
+/** Metres between the buffers of a terminal and the end of its stretch. */
+const HEAD = 16;
 /** Middle of the tracks beside a platform, on its far side, and of a siding beyond. */
 const OUTER = 10.5;
 const SIDING = 18.7;
@@ -71,7 +76,10 @@ export const PIECE = 30.4;
 const STAIRS = 12.9;
 const HALL = 22;
 
-export function layout(kind: 'loop' | 'terminal', end: -1 | 0 | 1, house: -1 | 1, line: Pick<Line, 'pts' | 'length'>): Layout {
+export type Kind = 'loop' | 'terminal' | 'goods';
+
+export function layout(kind: Kind, end: -1 | 0 | 1, house: -1 | 1, line: Pick<Line, 'pts' | 'length'>): Layout {
+  if (kind === 'goods' && end !== 0) return tracks(end, house);
   const decks: Deck[] = [];
   // Seen from the buffers, or from the middle.
   const from = end > 0 ? line.length - HEAD - 20 : end < 0 ? HEAD + 20 : line.length / 2 - PIECE / 2;
@@ -86,7 +94,7 @@ export function layout(kind: 'loop' | 'terminal', end: -1 | 0 | 1, house: -1 | 1
   const lanes: Lane[] = [-1, 1].map((f) => ({ off: OUTER * f, base: 0, calls: true }));
   if (kind === 'terminal') for (const f of [-1, 1]) lanes.push({ off: TRACK * f, base: 0, calls: true });
   lanes.push({ off: -SIDING * house, base: -OUTER * house, calls: false });
-  return { end, lanes, decks, house };
+  return { end, lanes, decks, house, head: HEAD, goods: false };
 }
 
 /** Metres that the hall of a terminal reaches beyond the end of its line. */
@@ -160,8 +168,8 @@ export function courses(line: Line): Course[] {
 /** Where a track of a layout begins and ends, in metres along its line. */
 export function reach(line: Line, lane: Lane | null): [number, number] {
   const y = line.layout!;
-  const lo = y.end < 0 ? HEAD : 0;
-  const hi = line.length - (y.end > 0 ? HEAD : 0);
+  const lo = y.end < 0 ? y.head : 0;
+  const hi = line.length - (y.end > 0 ? y.head : 0);
   if (!lane || lane.base === 0) return [lo, hi];
   // A siding begins on the ramp of its neighbour and ends before the next one.
   return y.end < 0 ? [lo, hi - RAMP * 0.6] : y.end > 0 ? [RAMP * 0.6, hi] : [RAMP * 0.6, hi - RAMP];
@@ -226,6 +234,7 @@ const PAINT = [0x2f8f9d, 0xe4574c, 0x4a5f8f, 0x4aa38a] as const;
 /** Everything that stands in a stretch with a layout, except its platforms. */
 export function furnish(line: Line, seed: number): Item[] {
   const y = line.layout!;
+  if (y.goods) return cargo(line, seed);
   const out: Item[] = [];
   const roll = hash(seed, line.id % 4294967296, 1, 732);
   const put = (arch: Archetype, s: number, off: number, turn: number, tint = 0xffffff): void => {

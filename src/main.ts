@@ -589,6 +589,33 @@ async function boot(): Promise<void> {
       ui.shout(title, t('hud.earned', { note, points: n }));
       buzz(e === 'thrust' ? [120, 30, 200] : [60, 30, 120]);
     },
+    mall(e, x, z, points) {
+      if (e === 'glass') {
+        view.crumble(x, z, 9, 0xcfe6ee, 9);
+        view.shake(0.25);
+      }
+      if (e === 'down') {
+        view.shake(0.9);
+        view.crumble(x, z, 26, 0xece7da, 14);
+      }
+      if (mode !== 'play') return;
+      ledger?.mall(e);
+      if (e === 'glass') return sound.play('glass-l', from(x, z));
+      const [title, note] = news(`mall_${e}`);
+      if (e === 'down') {
+        sound.play('rumble', from(x, z));
+        sound.play('crash', from(x, z));
+        ui.hush();
+        ui.shout(title, t('hud.earned', { note, points }));
+        buzz([60, 30, 120]);
+        return;
+      }
+      sound.play(e === 'alarm' ? 'siren' : e === 'sale' ? 'win' : e === 'wet' ? 'steam' : e === 'creak' ? 'strain' : 'closed', from(x, z));
+      if (e === 'sale') {
+        ui.hush();
+        ui.shout(title, note);
+      } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
+    },
     wrecked(x, z, size) {
       view.crumble(x, z, size, 0xc9c5ba, size);
       const { land } = game.world;
