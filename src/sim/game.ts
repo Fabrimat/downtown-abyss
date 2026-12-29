@@ -1385,7 +1385,7 @@ export class Game {
 
   /** Offers a card that was earned some other way, once no others are on the table. */
   private unwrap(): void {
-    if (this.gifts === 0 || this.giftWait > 0 || this.choice || this.over) return;
+    if (this.gifts === 0 || this.giftWait > 0 || this.choice || this.verdict || this.over) return;
     this.gifts--;
     if (!this.cards) return this.abstain();
     this.choice = this.deal();
