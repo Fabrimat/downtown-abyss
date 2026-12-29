@@ -10,6 +10,10 @@ import { CHRISTMAS_ONLY } from './sim/calendar';
 export const ROOMS = ['people', 'animals', 'wild', 'farm', 'street', 'food', 'shops', 'vehicles', 'lorries', 'rail', 'port', 'beach', 'camp', 'homes', 'villages', 'city', 'public', 'fair', 'launch', 'office'] as const;
 export type Room = (typeof ROOMS)[number];
 
+/** The kinds of people. */
+export const KIN = ['person', 'jogger', 'gazer', 'worker', 'reveller', 'farmer'] as const;
+export const kinOf = (key: ArchKey): (typeof KIN)[number] | undefined => KIN.find((k) => k === key);
+
 export type Hall = 'living' | 'town' | 'wheels' | 'water' | 'houses' | 'special';
 
 /** The way in: six large halls, each with a few rooms one below the other, and three things that stand at its door. */

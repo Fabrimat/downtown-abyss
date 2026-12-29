@@ -593,6 +593,13 @@ export const en = {
     reached: 'Reached',
     reached_day: 'day {n}',
     biggest: 'Largest meal',
+    // The names of the museum stand below a heading that says people. Here they stand alone.
+    biggest_person: 'Pedestrian',
+    biggest_jogger: 'Jogger',
+    biggest_gazer: 'Distracted walker',
+    biggest_worker: 'Office worker',
+    biggest_reveller: 'Party guest',
+    biggest_farmer: 'Farmer',
     meals: 'Square meals',
     downs: 'Helicopters',
     corks: 'Operations beaten',

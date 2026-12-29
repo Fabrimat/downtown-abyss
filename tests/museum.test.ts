@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test, vi } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
-import { COUNTED, HALLS, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
+import { COUNTED, HALLS, HINTS, KIN, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
 import { FLAT, SHOWN, TURN, above, facing } from '../src/render/facing';
@@ -107,6 +107,9 @@ describe('whoever stands for a kind of people', () => {
   test('wears plain hair and nothing that says something else', () => {
     const keys = PIECES.map((p) => p.key).filter((key) => ARCH[key].cat === 'people');
     expect(Object.keys(PEOPLE).sort()).toEqual([...keys].sort());
+    expect([...KIN].sort()).toEqual([...keys].sort());
+    // Without the heading of the museum the Italian names need their noun.
+    for (const key of KIN) expect(italian.over[`biggest_${key}`]).toBe(`Persona ${String(italian.thing[key]).toLowerCase()}`);
     for (const [key, who] of Object.entries(PEOPLE)) {
       expect(['crop', 'buzz', 'bob', 'long', 'tail'], key).toContain(who.mane);
       const look = dress(who.seed, who.role);

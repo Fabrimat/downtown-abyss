@@ -5,7 +5,7 @@
  * a search by name. What stands where is in src/museum.ts, and the pictures come from pictures.ts.
  */
 import { date, metres, t } from '../lang';
-import { COUNTED, HALLS, PIECES, ROOMS, found, has, type Hall, type Museum, type Piece, type Room } from '../museum';
+import { COUNTED, HALLS, PIECES, ROOMS, found, has, kinOf, type Hall, type Museum, type Piece, type Room } from '../museum';
 import { ARCH, type ArchKey } from '../sim/archetypes';
 import { headCount } from './binder';
 import { el, type Child } from './dom';
@@ -36,9 +36,8 @@ const wide = matchMedia('(orientation: landscape) and (min-width: 1000px) and (m
 const NEAR = 60;
 
 /** A kind of people is also found by other words than its name, such as those for a woman or a man. */
-const KIN = ['person', 'jogger', 'gazer', 'worker', 'reveller', 'farmer'] as const;
 const also = (key: ArchKey): string => {
-  const kin = KIN.find((k) => k === key);
+  const kin = kinOf(key);
   return kin ? t(`museum.also_${kin}`) : '';
 };
 
