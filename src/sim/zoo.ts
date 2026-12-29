@@ -57,6 +57,8 @@ const KEEPERS = 2;
 const FIRM: ReadonlySet<ArchKey> = new Set<ArchKey>([...WALL.map((w) => w.key), 'zoofence', 'birdhouse']);
 /** Nobody moves further than this at once, or they would be on the other side of a fence before it can hold them. */
 const STRIDE = 0.25;
+/** Metres that a wall may push somebody in one step. */
+const LEAP = 0.5;
 /** The middle of each tower of the gate. */
 const TOWERS = [-5.3, 5.3] as const;
 /** How often the pieces are counted, and so close to the zoo. */
@@ -441,6 +443,10 @@ export class Zoo {
       o.z += (w.vz * dt) / steps;
       this.stay(o, w.yaw);
     }
+    // Between a tower and a wall the way out may be long. Then it takes more than one step.
+    const gone = Math.hypot(o.x - x0, o.z - z0);
+    const most = v * dt + LEAP;
+    if (gone > most) [o.x, o.z] = [x0 + ((o.x - x0) * most) / gone, z0 + ((o.z - z0) * most) / gone];
     // What counts is how far they got, not how hard they tried.
     w.still = pace > 0 && Math.hypot(o.x - x0, o.z - z0) < 0.4 * dt ? w.still + dt : 0;
     if (v > 0.4) w.yaw += turnTo(w.yaw, Math.atan2(w.vx, w.vz)) * damp(6, dt);
