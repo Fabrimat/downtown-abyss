@@ -175,6 +175,31 @@ export function away(p: Pts, x: number, z: number): number {
   return Math.sqrt(best);
 }
 
+/** The closest place on a polyline: how far away it is, metres from the start, and the side: 1 on the right, -1 on the left. */
+export function locate(p: Pts, x: number, z: number): [number, number, number] {
+  let best = Infinity;
+  let at = 0;
+  let side = 1;
+  let s = 0;
+  for (let k = 2; k < p.length; k += 2) {
+    const dx = p[k]! - p[k - 2]!;
+    const dz = p[k + 1]! - p[k - 1]!;
+    const l = Math.sqrt(dx * dx + dz * dz) || 1e-9;
+    let t = ((x - p[k - 2]!) * dx + (z - p[k - 1]!) * dz) / (l * l);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const ex = x - p[k - 2]! - dx * t;
+    const ez = z - p[k - 1]! - dz * t;
+    const d = Math.sqrt(ex * ex + ez * ez);
+    if (d < best) {
+      best = d;
+      at = s + l * t;
+      side = -dz * ex + dx * ez >= 0 ? 1 : -1;
+    }
+    s += l;
+  }
+  return [best, at, side];
+}
+
 /** Where two segments cross: how far along each, or null. */
 export function cross(ax: number, az: number, bx: number, bz: number, cx: number, cz: number, dx: number, dz: number): [number, number] | null {
   const rx = bx - ax;

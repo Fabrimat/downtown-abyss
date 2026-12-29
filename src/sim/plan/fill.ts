@@ -7,6 +7,7 @@ import { Rng, hash, hash01 } from '../../core/rng';
 import { ARCH, type Archetype, type ArchKey } from '../archetypes';
 import { paint, parked } from '../fleet';
 import { Act, type Held, type Role } from '../folk';
+import { ISLE, SHELTER, SIGN, SWING, edge, type Bay } from './bays';
 import { civic, isCivic } from './civic';
 import { layDam } from './damyard';
 import { layFair } from './fairground';
@@ -913,9 +914,11 @@ export interface Shelter {
 
 /** Metres from the kerb to the middle of a row of cones, on the pavement: cars pull over to the kerb. */
 const CONES = 0.3;
+/** The shelter of an island is not as deep as others. */
+const SLAB = 0.65;
 
 /** Lamps, bins, trees and parked cars along a line, and what floats beside a shore. */
-export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = []): LineItems {
+export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Area, halts: readonly Shelter[] = [], planned: (x: number, z: number) => boolean = () => false, doorsteps: readonly Doorstep[] = [], drives: readonly Drive[] = [], bays: readonly Bay[] = []): LineItems {
   const out: LineItems = { items: [], stops: [] };
   const rng = new Rng(hash(seed, l.id % 4294967296, Math.floor(l.id / 4294967296), 720));
   const { items } = out;
@@ -1015,6 +1018,23 @@ export function fillLine(l: Line, seed: number, areaOf: (b: Block | null) => Are
     // The stop comes first, everything else finds a place around it.
     for (const h of halts) {
       if (h.side !== side) continue;
+      const b = bays.find((q) => q.side === side && q.island);
+      if (b) {
+        // On the island, with its back to the cycle path. The path and the way around it stay free.
+        const at = (o: number): number => side * (edge(l) + o);
+        const item = drop('busstop', h.s, at(SHELTER), ...face(h.s, true), h.tint);
+        const it = items[item];
+        if (it) it.sz = SLAB;
+        out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
+        drop(h.tram ? 'tramsign' : 'stopsign', h.s + side * 5.4, at(SIGN), ...face(h.s, true), h.tint);
+        drop('bin', h.s + side * 3.3, at(1.6), 0, 1, 0x46597a);
+        drop('lamp', h.s - side * (ISLE + 0.6), at(0.7), ...face(h.s, true));
+        for (let s = h.s - ISLE - SWING; s <= h.s + ISLE + SWING; s += 2) {
+          const [x, z, ux, uz] = spot(s, side * (l.half + WALK / 2));
+          taken.push({ x, z, ux, uz, hw: 1.1, hd: WALK / 2 });
+        }
+        continue;
+      }
       const item = drop('busstop', h.s, wall, ...face(h.s, true), h.tint);
       out.stops.push(h.tram ? { item, side, s: h.s, tram: true } : { item, side, s: h.s });
       // Hands off the pavement in front of it, where people queue and get off.
