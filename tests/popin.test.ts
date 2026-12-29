@@ -201,7 +201,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.openAt >= game.tick - 1) for (let k = 0; k < h.doors; k++) doors.push([h.doorX[k]!, h.doorZ[k]!]);
           // Large stations have stairs, or a hall, that people come from and go to.
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.way !== 0) doors.push([h.x + h.ux * (h.way - Math.sign(h.way) * 1.2), h.z + h.uz * (h.way - Math.sign(h.way) * 1.2)]);
-          for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
+          for (const o of game.world.strays) if (o.arch.cat === 'rail' && !o.stands) doors.push([o.x, o.z]);
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
           for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
         };
@@ -221,6 +221,16 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         // What somebody drops starts in the hand of a person who has been there before.
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
           for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
+        }
+        // Something long comes apart: all of its pieces are there at once, within the place where it was, and together they are all of it.
+        const pieces = new Map<unknown, Obj[]>();
+        for (const o of added) if (o.whole) pieces.set(o.whole, [...(pieces.get(o.whole) ?? []), o]);
+        for (const list of pieces.values()) {
+          if (Math.abs(list.reduce((n, o) => n + o.share, 0) - 1) > 0.01) continue;
+          const k = removed.findIndex((q) => list.every((o) => q.kind === o.arch.key && Math.hypot(q.x - o.x, q.y - o.y, q.z - o.z) + o.reach < q.reach + 0.5));
+          if (k < 0) continue;
+          for (const o of list) added.delete(o);
+          removed.splice(k, 1);
         }
         // A wire that has come down lies there from now on: another shape of the same thing, but only once it is down.
         for (const o of added) {
