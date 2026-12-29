@@ -100,7 +100,7 @@
 
 /* What the museum still misses is a pale shape on dark paper. */
 :root.dark :is(.card.unknown, .exhibit.large:not([role])) canvas {
-  filter: brightness(0) invert(0.8) opacity(0.6);
+  filter: grayscale(1) contrast(0.3) brightness(1.6) opacity(0.85);
 }
 
 /* The stripes of a gauge that is low stay dark between the orange ones. */

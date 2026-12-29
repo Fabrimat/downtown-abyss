@@ -93,7 +93,7 @@ Every push to `main` that passes all checks is published to GitHub Pages by [thi
 | `npm run e2e:long` | Two long automatic runs far from the start |
 | `npm run shots` | Pictures of many situations, written to `shots/` |
 
-The browser tests need a build first, and `npx playwright install chromium` once.
+The browser tests need a build first, and `npx playwright install chromium` once. On GitHub twelve machines share them, divided by the measured times in `e2e/times.json`. When one of them takes much longer than the others, measure again: the top of `scripts/parts.ts` says how.
 
 - [docs/architecture.md](docs/architecture.md): how it works
 - [docs/tuning.md](docs/tuning.md): the numbers behind the game

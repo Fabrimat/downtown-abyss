@@ -36,7 +36,7 @@ import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
 import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
-import { clockText, offlineText, type Sounds } from './texts';
+import { areaName, clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
 export interface Actions extends Curator {
@@ -832,7 +832,7 @@ export class Ui {
   }
 
   /** Where the chosen destination lies: an arrow with the distance, and a flag once it is in sight. */
-  heading(goal: Goal | null, from: { x: number; z: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
+  heading(goal: Goal | null, from: { x: number; z: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean, seed: number): void {
     const on = goal !== null;
     if (on !== this.bound) {
       this.bound = on;
@@ -845,7 +845,7 @@ export class Ui {
     const text = distance(Math.hypot(dx, dz));
     if (this.shown['course'] !== text) {
       this.set(this.courseText, 'course', text);
-      this.course.setAttribute('aria-label', t('hud.course', { place: t(`area.${goal.area}`), way: t(`way.${heading(dx, dz)}`, { distance: text }) }));
+      this.course.setAttribute('aria-label', t('hud.course', { place: areaName(goal.area, seed), way: t(`way.${heading(dx, dz)}`, { distance: text }) }));
     }
     this.style(this.courseArrow, 'courseArrow', 'transform', `rotate(${Math.atan2(dz, dx).toFixed(2)}rad)`);
     const p = this.spot;
