@@ -1622,12 +1622,11 @@ export class Traffic {
       if (c.faced > FACED && (c.turn < 0 || !small) && this.turnRound(c, env)) c.faced = 0;
       // In a junction it holds up all the others, so it dares sooner.
       if (c.faced > (c.turn < 0 ? FACED * 2 : FACED) && small) cap = Math.min(cap, 2);
-      else {
-        const left = ahead - env.r - c.len / 2 - 1;
-        // Nor does it wait for that on the crossing to a platform.
-        gap = Math.min(gap, left, this.zebra(c, front, left));
-      }
+      else gap = Math.min(gap, ahead - env.r - c.len / 2 - 1);
     } else if (c.v > 1) c.faced = 0;
+
+    // Nor does it wait for that on the crossing to a platform, and so it has to look further ahead there. Not when it dares to creep across.
+    if (!c.hunter && ahead > 0 && beside < env.r + 1.4 && (c.faced <= FACED * 2 || env.r >= o.arch.w * o.sx * 0.8)) gap = Math.min(gap, this.zebra(c, front, ahead - env.r - c.len / 2 - 1));
 
     let seen = this.sight(c);
     if (rush && Math.min(seen, queue) < 1 && c.v < 0.3 && c.turn < 0 && !c.over && c.peer <= 0) seen = this.weave(c, seen);
