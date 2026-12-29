@@ -4,6 +4,7 @@ import { PARKED } from '../src/sim/fleet';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { BED, FLOOR, FOOT, HEAD, REALM, RIM, frameOf, spotOf, type Dam } from '../src/sim/plan/dam';
 import { room } from '../src/sim/plan/drives';
+import { TRACK_WIDE } from '../src/sim/plan/farm';
 import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
@@ -109,7 +110,7 @@ describe('the dam', () => {
       const { q, cutter } = f;
       expect(ROADS[q.line.kind], name(f)).toBe(true);
       expect(room(q.line, q.side, q.s, 6), name(f)).toBe(true);
-      const own = cutter.drives(q.line).filter((d) => d.block === q.id);
+      const own = cutter.drives(q.line).filter((d) => d.block === q.id && d.wide !== TRACK_WIDE);
       expect(own.length, name(f)).toBe(1);
       for (const h of cutter.halts(q.line)) if (h.side === q.side) expect(Math.abs(h.s - q.s), name(f)).toBeGreaterThan(10);
     }
