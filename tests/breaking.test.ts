@@ -7,6 +7,7 @@ import { JOINTS } from '../src/render/joints';
 import { LEVELS } from '../src/render/quality';
 import { saw, sawing } from '../src/render/saw';
 import { CityStage } from '../src/render/stage';
+import { SPILL } from '../src/sim/aftermath';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { State, type Obj } from '../src/sim/world';
@@ -144,7 +145,9 @@ describe('in the hole', () => {
           expect(t.breaking.count, `${key}: parts that are left`).toBe(0);
           expect(t.game.bodies.count, key).toBe(0);
         }
-        expect(t.bites.map((b) => b.key)).toEqual(keys);
+        // A refuse lorry throws out bags, and a stall what it sells. Some of that lands in the hole again, and counts for itself.
+        const spilt = new Set(keys.map((key) => SPILL[key]));
+        expect(t.bites.map((b) => b.key).filter((key) => !spilt.has(key))).toEqual(keys);
         return [t.bites, t.game.mass, t.game.score, t.game.meals];
       };
       expect(fall(3)).toEqual(fall(null));
