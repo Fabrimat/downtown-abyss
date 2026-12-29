@@ -22,15 +22,16 @@ export interface Slice extends Archetype {
 const PIECES: Readonly<Partial<Record<ArchKey, number | readonly number[]>>> = {
   // Between the benches, in front of the roof, and once through the roof between two posts.
   platform: [-10, -4.2, -0.2, 3.9, 11],
-  fence: 2,
+  // Beside a picket, a post or a pilaster, and between the clothes and the planks. Every piece keeps something that it stands on.
+  fence: [0.3],
   railing: 2,
-  townwall: 4,
-  prisonwall: 4,
-  jetty: 4,
-  pontoon: 4,
   washline: 2,
-  netrack: 2,
-  volleynet: 3,
+  netrack: [0.3],
+  volleynet: [0.4],
+  townwall: [-2.15, 0, 2.15],
+  prisonwall: [-2.2, 0.45, 2.2],
+  jetty: [-2, 2],
+  pontoon: [-2, 2],
 };
 
 /** Smaller than this share of the hole, a thing goes down whole: nobody would see its pieces. */
