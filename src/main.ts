@@ -33,7 +33,7 @@ import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
-import { Autoplayer } from './sim/autoplayer';
+import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
 import { BUILDINGS } from './sim/department';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
 import { ZOOM } from './sim/lens';
@@ -822,6 +822,7 @@ async function boot(): Promise<void> {
     coach = null;
     newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
     auto = new Autoplayer(game, Math.random() * 6);
+    auto.rest = CALM_TITLE;
     view.orbit = 0.12;
     view.marksOn = false;
     input.enable(false);
@@ -1464,8 +1465,8 @@ async function boot(): Promise<void> {
     if (mode === 'play' && !asking()) ears.update(dt, game);
   };
 
-  /** Screen position of a place on the ground. */
-  const ground = (x: number, z: number, out: { x: number; y: number }): boolean => view.project(x, 0, z, out);
+  /** Screen position of a place on the ground, or above it. */
+  const ground = (x: number, z: number, out: { x: number; y: number }, up = 0): boolean => view.project(x, up, z, out);
 
   const frame = (now: number): void => {
     requestAnimationFrame(frame);

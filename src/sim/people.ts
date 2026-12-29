@@ -84,6 +84,8 @@ export class Walker {
   lost = 0;
   /** The table or the bench that somebody is getting up from. */
   seat: Box | null = null;
+  /** There was no room behind it when they got up, so they get away over it or past it. */
+  pinned = false;
   /** The place it walks to now, how close it has come, seconds since it came any closer, and seconds of squeezing through. */
   goalX = 0;
   goalZ = 0;
@@ -166,6 +168,8 @@ export interface PeopleEnv {
 const CROSS = 3.1;
 /** How far ahead people look for water, in metres. */
 const SHORE = [0.35, 0.9, 1.6] as const;
+/** The same for whoever goes straight to somebody on the ground: a corner of a quay or a bridge may be between two looks. */
+const BRINK = [0.06, 0.16, 0.3] as const;
 /** How far ahead they look for walls and benches, and how much room they need around their middle. */
 const AHEAD = [0.3, 0.75] as const;
 const BODY = 0.27;
@@ -179,6 +183,8 @@ const GLANCE = 0.3;
 const LOW = 0.56;
 /** Seconds in which whoever strolls along trusts that the way is still free. */
 const SURE = 0.07;
+/** Metres around the hole where nobody is when a run starts: a jogger comes that far in two seconds. */
+const CALM = 8;
 /** People closer than this step apart, and how quickly. */
 const ELBOW = 0.56;
 /** Where a friend begins, in metres to the left or the right of the other one. */
@@ -200,6 +206,15 @@ const AROUND = 9;
 const NOBODY: readonly Box[] = [];
 /** Those who do this are on their way. Others go round everybody else. */
 const GOING: ReadonlySet<Mode> = new Set<Mode>(['walk', 'flee', 'trip', 'fly', 'board', 'help']);
+
+/** Which way leads out of something over its closest side. */
+function backwards(t: Box, o: Obj): number {
+  const [dx, dz] = [o.x - t.x, o.z - t.z];
+  const f = dx * t.fx + dz * t.fz;
+  const s = dx * t.fz - dz * t.fx;
+  if (t.hd - Math.abs(f) < t.hw - Math.abs(s)) return f < 0 ? Math.atan2(-t.fx, -t.fz) : Math.atan2(t.fx, t.fz);
+  return s < 0 ? Math.atan2(-t.fz, t.fx) : Math.atan2(t.fz, -t.fx);
+}
 
 export class People {
   readonly list: Walker[] = [];
@@ -314,7 +329,7 @@ export class People {
     const side = rng.chance(0.5) ? 1 : -1;
     const s = rng.range(0.15, 0.85) * line.length;
     const [x, z] = ride(line, 1, s, side * walkAt(line));
-    if (Math.hypot(x - env.x, z - env.z) > env.range * 1.1 || (from > 0.5 && !this.world.hidden(x, z, 0.5, 2))) return false;
+    if (Math.hypot(x - env.x, z - env.z) > env.range * 1.1 || this.early(env, x, z, from) || (from > 0.5 && !this.world.hidden(x, z, 0.5, 2))) return false;
     const at = this.place(x, z);
     if (!at) return false;
     const key: ArchKey = rng.chance(0.13) ? 'jogger' : rng.chance(0.16) ? 'gazer' : rng.chance(0.3) ? 'worker' : 'person';
@@ -324,6 +339,11 @@ export class People {
     // On a lane and its narrow bridges there is no room for two, and beside somebody who had to move over they would not walk side by side.
     if (key === 'person' && at[0] === x && at[1] === z && line.kind !== 'lane' && !slow(w.obj) && this.whim.chance(0.24)) this.pal(w, line, side, dir, s, from > 0.5);
     return true;
+  }
+
+  /** At the start of a run: so close to the hole that they would be in it before anybody has moved? */
+  private early(env: PeopleEnv, x: number, z: number, from: number): boolean {
+    return from < 0.5 && Math.hypot(x - env.x, z - env.z) < env.r + CALM;
   }
 
   /** Is there room for somebody to stand here? Friends stand closer to each other than strangers. */
@@ -394,7 +414,7 @@ export class People {
     if (!halts || halts.length === 0) return false;
     const h = this.rng.pick(halts);
     const d = Math.hypot(h.x - env.x, h.z - env.z);
-    if (!h.standing || d > env.range * 1.1 || (from > 0.5 && !this.world.hidden(h.x, h.z, h.places, 3))) return false;
+    if (!h.standing || d > env.range * 1.1 || this.early(env, h.x, h.z, from) || (from > 0.5 && !this.world.hidden(h.x, h.z, h.places, 3))) return false;
     let w: Walker | null = first;
     for (let n = h.kind === 'rail' ? 2 + this.rng.int(4) : 1 + this.rng.int(3); n > 0 && w; n--, w = this.slot()) if (!this.stand(w, h)) return w !== first;
     return true;
@@ -842,7 +862,7 @@ export class People {
     w.halt = null;
     w.deck = null;
     w.under = null;
-    w.seat = null;
+    w.pinned = false;
     w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.alit = 0;
     w.goalX = w.goalZ = NaN;
     w.seat = null;
@@ -1207,8 +1227,8 @@ export class People {
     }
     const walls = this.around(w, runs, dt);
     const near = this.bystanders(w);
-    // Up from the table by any way, also between two of them.
-    if (w.seat && sunk(w.seat, o.x, o.z, BODY) <= 0) w.seat = null;
+    // Off the bench already, or has the table gone?
+    if (w.seat && (sunk(w.seat, o.x, o.z, BODY) <= 0 || !walls.includes(w.seat))) w.seat = null;
     // Whoever is inside something already gets out of it first, and is not held by it.
     const room = w.thin > 0 ? SLIM : BODY;
     for (const t of walls) if (t !== w.seat && sunk(t, o.x, o.z, room - 0.03) > 0) this.shake(o, t, dt);
@@ -1217,7 +1237,7 @@ export class People {
       const s = Math.sin(b);
       const c = Math.cos(b);
       for (const t of walls) {
-        if (t === w.seat) continue;
+        if (w.pinned && t === w.seat) continue;
         // Out of it is always fine, further into it never.
         const now = Math.max(0, sunk(t, o.x, o.z, room));
         for (const d of AHEAD) if (sunk(t, o.x + s * d, o.z + c * d, room) > now) return ((what = t), false);
@@ -1241,6 +1261,13 @@ export class People {
         w.sureAt = a;
       }
       return [vx, vz];
+    }
+    if (w.seat && !w.pinned) {
+      // Up from the bench with a step back, and then round the table. Between two of them by any way.
+      const b = backwards(w.seat, o);
+      if (dry(b) && clear(b)) return [Math.sin(b) * v, Math.cos(b) * v];
+      w.pinned = true;
+      if (dry(a) && clear(a)) return [vx, vz];
     }
     // Nobody steps onto the road to get round a bin, as long as there is another way.
     const pavement = !runs && !w.exposed && !w.over && !w.dash;
@@ -1482,7 +1509,11 @@ export class People {
     const o = w.obj;
     const q = w.friend;
     w.timer -= dt;
-    if (!q || !q.active || q.n !== w.met || (q.mode !== 'fallen' && q.mode !== 'down') || w.timer < 0 || w.exposed) {
+    const dx = q ? q.obj.x - o.x : 0;
+    const dz = q ? q.obj.z - o.z : 0;
+    const d = Math.hypot(dx, dz) || 1;
+    // The way looked dry, but they may cut a corner of it, or the other one has slid on since.
+    if (!q || !q.active || q.n !== w.met || (q.mode !== 'fallen' && q.mode !== 'down') || w.timer < 0 || w.exposed || BRINK.some((by) => this.wet(o.x + (dx / d) * by, o.z + (dz / d) * by))) {
       w.friend = null;
       w.mode = 'walk';
       o.act = Act.Free;
@@ -1490,9 +1521,6 @@ export class People {
       this.goHome(w);
       return;
     }
-    const dx = q.obj.x - o.x;
-    const dz = q.obj.z - o.z;
-    const d = Math.hypot(dx, dz);
     w.face = Math.atan2(dx, dz);
     // The feet of whoever comes on wheels are ahead of them.
     if (d > (o.aid === AID.wheelchair ? 1.25 : 0.95)) {
