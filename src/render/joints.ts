@@ -74,8 +74,8 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   // One field after the other
   scaffold: [right(1.7, CUT), { x: [-MAX, -1.7], cut: true }, over(3.77, CUT)],
   fuelroof: wide(4.29, right(0)),
-  // The beam, and a tower on each side
-  fairgate: [over(3.95, { x: [-3.9, 3.9], cut: true }), right(0)],
+  // A tower on each side, and the beam. In two parts the other tower keeps the beam, so nothing hangs in the air.
+  fairgate: [right(3.9, CUT), { x: [-MAX, -3.9], cut: true }],
   // Trees that are tall and thin
   poplar: [over(1.35, CUT)],
   pine: [over(4.65, FLOOR), over(3.2, FLOOR)],
