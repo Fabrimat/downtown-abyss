@@ -72,6 +72,28 @@ describe('how often they come', () => {
     expect(said.filter((e) => e === 'sign')).toHaveLength(1);
   });
 
+  test('there is nearly always a place for them within their time', { timeout: 240_000 }, () => {
+    let [found, all] = [0, 0];
+    for (const seed of [1, 2, 3, 7, 11, 21]) {
+      for (const [r, dx, dz] of [[1, 0, 0], [2, 160, 0], [4, 0, 220]] as const) {
+        const { game, step } = run(seed, r);
+        const [x, z] = [game.hole.x + dx, game.hole.z + dz];
+        step(1, () => [x, z]);
+        // They look again every few seconds, and by then the hole is somewhere else.
+        let there = false;
+        for (let k = 0; k < 8 && !there; k++) {
+          step(0.5, () => [x + k * 9, z]);
+          there = game.ufo.begin(game.hole);
+        }
+        all++;
+        if (there) found++;
+        else console.log(`no place in city ${seed} near ${x.toFixed(0)}, ${z.toFixed(0)} for ${r} m`);
+      }
+    }
+    console.log(`a place in ${found} of ${all}`);
+    expect(found / all).toBeGreaterThan(0.75);
+  });
+
   test('they do not wait forever', () => {
     const { game } = run(7, 2);
     game.ufo.due = 10;

@@ -39,7 +39,7 @@ const DOWN = 3;
 export const STAY = 18;
 const PATIENT = 12;
 /** So long the crew has to get back on board, and how long when the hole is close. */
-const BOARD = 9;
+const BOARD = 12;
 const HURRY = 3.5;
 /** Height of the craft while it hovers, in its own size, and how high it begins at least. */
 const HOVER = 9;
@@ -251,11 +251,12 @@ export class Ufo {
       this.place(this.hx + (this.x - this.hx) * e, this.hz + (this.z - this.hz) * e, bob);
       if (this.t > 0) return;
       this.enter('down', DOWN);
-      this.people.shoo(this.x, this.z, r + 1);
     } else if (this.phase === 'down') {
       const q = clamp(this.t / DOWN, 0, 1);
       this.up = hover * q * q;
       this.place(this.x, this.z, bob * q);
+      // Also whoever walks in below it now.
+      this.people.shoo(this.x, this.z, r + 1);
       if (this.t > 0) return;
       this.up = 0;
       this.place(this.x, this.z);
