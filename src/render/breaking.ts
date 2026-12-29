@@ -177,7 +177,8 @@ export class Breaking {
   /** Takes a thing apart if it is one that breaks, large enough, and there is room for all of its parts. */
   private open(b: Body, hole: HoleShape): boolean {
     const o = b.obj;
-    if (o.slot < 0 || o.need < hole.r * VISIBLE || !(o.arch.key in JOINTS)) return false;
+    // A piece of something long has come apart already.
+    if (o.whole || o.slot < 0 || o.need < hole.r * VISIBLE || !(o.arch.key in JOINTS)) return false;
     const each = this.pieces;
     // Nothing is taken apart that has no room: it falls as a whole.
     if (each < 2 || this.most - this.shards.length < 2) return false;

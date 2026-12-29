@@ -257,6 +257,17 @@ async function boot(): Promise<void> {
       if (big) buzz(18);
       else if (ratio > 0.25) buzz(7);
     },
+    morsel(o, points, ratio) {
+      const { x, z, r } = game.hole;
+      view.crumble(x, z, o.arch.need * o.share, o.tint === 0xffffff ? 0xb98556 : o.tint, r);
+      view.bump(0.12);
+      if (mode !== 'play') return;
+      sound.swallow({ key: o.arch.key, cat: o.arch.cat, need: o.need * o.share, ratio: ratio * o.share, chain: game.chain.count, people: 0 }, from(o.x, o.z));
+      if (ratio > 0.2 && points > 0 && view.project(x, r * 0.4, z, spot)) ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, `+${number(points)}`, false);
+    },
+    snap(x, y, z, size) {
+      if (!view.reducedMotion) view.stage.breaking.crack(x, y, z, size);
+    },
     squareMeal(bonus) {
       if (mode === 'play') ledger?.squareMeal();
       view.confetti(game.hole.x, game.hole.z, game.hole.r);

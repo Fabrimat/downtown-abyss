@@ -122,6 +122,8 @@ Fishing villages are small sites near a crossing of the coast, beaches are strip
 
 Falling objects are handled by `bodies.ts`, a small rigid body solver for at most 110 boxes. Each box has eight corners that collide with a ground plane with a round opening, so tipping over the rim needs no special case: corners above the opening are not supported. Once the middle of something edible is over the opening it is caught and travels with the hole, however fast that moves.
 
+Long things that lie on the ground go down piece by piece (`slices.ts`). A platform is one object until the hole reaches an end of it. Then it is replaced by its pieces: those over the hole become bodies, the others stand there until the hole gets to them. The first piece that is eaten counts for the whole thing, and all of them together are worth as much as it would have been. To the city the thing is gone, so what is left of it does not come back once the hole has been away.
+
 Cars follow the curved middle line of their lane, queue, choose turns allowed from their lane, and enter a crossing only on green and when there is room behind it. The phase of a traffic light is a function of time (`signals.ts`), so nothing needs to be stored for it, except whether it still stands. A light belongs to one approach of a junction. Where it was swallowed, drivers on that approach have to look for themselves, and some do not. A crash holds both vehicles for some seconds and then lets them go one after the other, so every junction clears by itself.
 
 Vehicles move sideways only by steering. `steering.ts` knows nothing about roads and cars, so anything on wheels can use it:
@@ -200,7 +202,7 @@ Freight trains are longer, slower and never call at stations. Short ones turn of
 
 Trams (`trams.ts`) follow a path of pieces, along a street and through a junction in turn. They wait for the same lights as everybody else. With a green one, and with room for the whole tram behind the junction, a tram lays claim to the ground it will cover there (`Trams.ways`). `mayEnter` in `traffic.ts` lets nobody else drive onto it, and the tram gives every part back as soon as its last vehicle has passed. It never claims anything while it waits, so nobody waits for a tram that waits itself. Where the tracks end, one tram at a time has the switch and the buffers, and drives back from its other end. At a stop, cars and bicycles on that side wait behind it, because people cross their lane to the doors.
 
-`wires.ts` says which parts of the overhead wire hang, and `plan/tramway.ts` where each part begins and ends along the track. A wire falls with its pole and stays down. Trams choose another way if there is one; if not, they stop before the dead part, clear of the junction, and let everybody out. One that was below it rolls on until it is out of the junction.
+`wires.ts` says which parts of the overhead wire hang, and `plan/tramway.ts` where each part begins and ends along the track. A wire falls with its pole and stays down. A hole below it tears it: the piece above the hole falls in, and each end swings down from its pole and is drawn into the hole when that comes closer. Trams choose another way if there is one; if not, they stop before the dead part, clear of the junction, and let everybody out. One that was below it rolls on until it is out of the junction.
 
 ### Life on the water
 

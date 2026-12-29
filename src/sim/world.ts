@@ -20,6 +20,7 @@ import { along } from './plan/shape';
 import { WALK } from './plan/streets';
 import { dress } from './seasonal';
 import { Solids } from './solids';
+import type { Whole } from './slices';
 import { FROZEN, iceAt, newWeather, seasonAt, snowAt } from './seasons';
 import { CH, WATER } from './terrain';
 import type { Front } from './trades';
@@ -83,6 +84,10 @@ export class Obj {
   /** What carries this load, and how far in front of the middle of it. */
   carrier: Obj | null = null;
   offset = 0;
+  /** What this is a piece of, how much of it that is, and whether it still stands or hangs where the whole thing did. */
+  whole: Whole | null = null;
+  share = 1;
+  stands = false;
   /** Index inside its chunk, or -1. */
   index = -1;
   chunk: Chunk | null = null;
@@ -245,7 +250,9 @@ export class World {
     o.act = Act.Free;
     o.fronts = fronts;
     o.sign = signOf(arch.key, x, z);
-    o.carrier = o.base = o.top = o.pair = null;
+    o.carrier = o.base = o.top = o.pair = o.whole = null;
+    o.share = 1;
+    o.stands = false;
     o.lean = arch.upright ? 0 : 1;
     this.stage.added(o);
     return o;
@@ -316,10 +323,11 @@ export class World {
     this.solids.remove(o);
     this.easing.delete(o);
     if (o.chunk) {
+      const it = o.chunk.data.items[o.index]!;
       this.forfeit(this.lend(o));
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
-      else if (o.arch === ARCH.tramwire) this.wires.version++;
+      else if (it.hung) this.wires.parted(it);
       return;
     }
     const s = this.strays.indexOf(o);
@@ -396,6 +404,15 @@ export class World {
     if (this.strays.length <= LITTER) return;
     const old = this.strays.find((k) => k !== o && this.hidden(k.x, k.z, k.reach, k.arch.h * k.sy));
     if (old) this.destroy(old);
+  }
+
+  /** Leaves a piece of something where it was. It is in nobody's way there, no more than the whole thing. */
+  leave(o: Obj, whole: Whole, share: number, need: number): Obj {
+    Object.assign(o, { whole, share, need });
+    this.abandon(o);
+    this.easing.delete(o);
+    o.stands = true;
+    return o;
   }
 
   /** What has come to rest inside something else slides out of it, by the shortest way. */
