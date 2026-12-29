@@ -24,7 +24,7 @@ import { Box, cover, depth } from './boxes';
 import { aboard, cast, topOf } from './fleet';
 import type { Halt } from './halts';
 import { ROOM, type People } from './people';
-import { BEND, ISLE, LANESIDE, PLATFORM, RAISED, SLIM, SWING as BENT, TRACKSIDE, ZEBRA, bentAt, crossAt, edge, pathAt, reachOf, type Bay } from './plan/bays';
+import { ISLE, LANESIDE, PLATFORM, RAISED, SLIM, SWING as BENT, TRACKSIDE, ZEBRA, bentAt, crossAt, edge, pathAt, reachOf, type Bay } from './plan/bays';
 import type { Route } from './plan/buses';
 import { ROADS, type Line, type Node } from './plan/net';
 import { away, locate as closest } from './plan/shape';
@@ -129,8 +129,6 @@ const HOLD = 7;
 /** Seconds that it stands nose to nose with somebody before it backs up, how far, and how fast. */
 const LOCKED = 1.5;
 const RETREAT = 4;
-/** Nobody drives onto a crossing behind somebody who is slower than this and leaves them no room on the other side. */
-const CRAWL = 2;
 /** Whoever got less far than this has no room behind it, and tries again after so many seconds. */
 const BUDGED = 0.5;
 const VAIN = 3;
@@ -596,7 +594,7 @@ export class Traffic {
     if (hi <= lo || (len > 7 && line.kind === 'lane')) return null;
     const s = rng.range(lo, hi);
     for (const o of this.cars) if (Traffic.on(o, line, dir, lane) && Math.abs(o.s - s) < (o.len + len) / 2 + 3) return null;
-    const [px, pz, dx, dz] = ride(line, dir, s, laneAt(line, lane));
+    const [px, pz, dx, dz] = ride(line, dir, s, laneAt(line, lane) + (line.profile === 'tram' ? bentAt(dir, dir > 0 ? s : line.length - s, world.cutter.bays(line)) : 0));
     if (Math.hypot(px - env.x, pz - env.z) > env.range * 1.15 + 8) return null;
     // Whoever is called sets out in the right direction.
     if (call && (call.duty.x - px) * dx + (call.duty.z - pz) * dz < 0) return null;
@@ -1266,14 +1264,23 @@ export class Traffic {
     return bentAt(c.dir, c.dir > 0 ? s : c.line.length - s, this.world.cutter.bays(c.line));
   }
 
-  /** Around the platform of a tram: behind it in the bend of the lane, or in the middle of the road like a siren that is there already. */
+  /** The same for the whole of a car: the wheels need a moment to follow, and the back of a long one passes the platform last. */
+  private bending(c: Car): number {
+    const rear = c.len / 2 - 2.4;
+    return Math.max(this.bent(c, 1 + c.v * 0.35), rear > 0 ? this.bent(c, -rear) : 0);
+  }
+
+  /** Around the platform of a tram: behind it in the bend of the lane, or on the track like a siren that has somebody in front of it. */
   private skirting(c: Car): void {
     if (c.turn >= 0) return;
-    // The wheels need a moment to follow.
-    const by = this.bent(c, 1 + c.v * 0.35);
+    const by = this.bending(c);
     if (by <= 0) return;
-    if (by >= BEND ? c.pull > 0 : c.side > -1.3) c.side = by;
-    else c.side = Math.min(c.side, TRACKSIDE - 0.1 - c.wide / 2 - laneAt(c.line, c.lane));
+    const inner = TRACKSIDE - 0.1 - c.wide / 2 - laneAt(c.line, c.lane);
+    const s = c.dir > 0 ? c.s : c.line.length - c.s;
+    // Beside the platform, or right in front of it, nobody changes from one side of it to the other.
+    const late = this.world.cutter.bays(c.line).some((b) => b.deck && b.side === c.dir && Math.abs(s - b.s) < PLATFORM + c.len / 2 + 2);
+    if (late ? c.pull > inner / 2 : c.side > -1.3) c.side = by;
+    else c.side = Math.min(c.side, inner);
   }
 
   /** Metres from the front of a car to where it waits for people who cross to the platform of a tram, or null when there is none on its way. */
@@ -1283,14 +1290,17 @@ export class Traffic {
     return (c.dir > 0 ? at : c.line.length - at) - ZEBRA - 0.6 - front;
   }
 
-  /** Metres in front of a crossing to a platform, when somebody is on it or wants to step onto it, or when there are only `queue` metres to those who stand behind it. */
+  /** Metres in front of a crossing to a platform, when somebody is on it or wants to step onto it, or when only `queue` metres are left behind the one in front, once that one stands. */
   private zebra(c: Car, front: number, queue: number): number {
     const { people } = this;
-    if (!people || c.turn >= 0 || c.rushing || c.line.profile !== 'tram') return Infinity;
+    if (!people || c.turn >= 0 || c.line.profile !== 'tram') return Infinity;
+    // On the track it is past them, and nobody crosses there.
+    if (c.rushing && c.pull < -1.3) return Infinity;
     for (const b of this.world.cutter.bays(c.line)) {
       const left = this.toZebra(c, b, front);
       if (left === null || left > 30 || left < (c.v * c.v) / (2 * SOFT) - 0.3) continue;
       if (queue < left + 0.6 + 2 * ZEBRA + c.len) return Math.max(0, left);
+      if (c.rushing) continue;
       const far = pathAt(c.line, b.side, crossAt(b), [b]) + SLIM / 2 + 1.1;
       for (const w of people.list) {
         if (!w.active || !w.cross?.deck || w.cross.side !== b.side || w.line !== c.line) continue;
@@ -1465,7 +1475,7 @@ export class Traffic {
       this.visits.scout(c, env);
     }
     if (c.visit) cap = Math.min(cap, this.visits.approach(c, c.visit, dt));
-    gap = Math.min(gap, this.across(c), this.zebra(c, front, before !== null && before.v < CRAWL ? queue : Infinity));
+    gap = Math.min(gap, this.across(c), this.zebra(c, front, before ? queue + (before.v * before.v) / (2 * SOFT) : Infinity));
     if (c.turn < 0 && !duty && !c.hunter) gap = Math.min(gap, this.visits.lets(c, front));
     if (o.arch === ARCH.bus) cap = Math.min(cap, this.serve(c, dt, env));
     if (duty) {
@@ -1480,7 +1490,7 @@ export class Traffic {
     // Not in a junction, nor right in front of it: there everybody else counts on the way that was chosen.
     // Nor to where somebody else is. Then it straightens up and stays beside its lane.
     // Only where the lane itself still bends back from a platform it follows that to the end.
-    const free = c.turn < 0 && (!c.over || this.bent(c, 0) > 0);
+    const free = c.turn < 0 && (!c.over || Math.max(this.bent(c, 0), this.bending(c)) > 0);
     c.aim = free ? c.side : settle(c.drift, c.v, c.body);
     this.expect(c);
     if (free && Math.abs(c.side - c.pull) > 0.02 && !this.room(c)) {
@@ -2277,7 +2287,8 @@ export class Traffic {
         if (o.s < c.s - (o.len + c.len) / 2 - 1 || o.s > c.s + 24) continue;
         busy = true;
         if (o.lane === 0) {
-          more = Math.max(more, (o.wide + c.wide) / 2 + BY - laneAt(o.line, 0) - o.pull);
+          // Those who follow the bend around a platform have not moved over because of it.
+          more = Math.max(more, (o.wide + c.wide) / 2 + BY - laneAt(o.line, 0) - o.pull + this.bent(o, 0));
           slow = Math.min(slow, o.s - c.s);
         }
       } else if (o.line === c.line && o.dir !== c.dir && o.lane === 0 && o.turn < 0 && c.turn < 0) {
