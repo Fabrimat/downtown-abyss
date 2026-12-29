@@ -364,18 +364,18 @@ describe.each(cases)('%s', { timeout: 240_000 }, (sport: Sport, f: Found) => {
     const { game } = v;
     expect(game.match.alarm()).toBe(true);
     const seen = new Set<Obj>();
-    let out = 0;
+    const out = new Set<Obj>();
     v.wait(PANIC + 25, () => {
       for (const w of game.people.list) {
         if (!w.active) continue;
         const [a, b] = localOf(v.q, w.obj.x, w.obj.z);
         if (GATES.some((g) => Math.abs(a - g.a) < 4 && Math.abs(b - g.b) < 0.8)) seen.add(w.obj);
+        if (b < 1 && seen.has(w.obj)) out.add(w.obj);
       }
-      out = Math.max(out, game.people.list.filter((w) => w.active && seen.has(w.obj) && localOf(v.q, w.obj.x, w.obj.z)[1] < 1).length);
     });
-    console.info(`${sport}: ${seen.size} through the gates, up to ${out} on the road at once`);
+    console.info(`${sport}: ${seen.size} through the gates, and ${out.size} as far as the road`);
     expect(seen.size).toBeGreaterThan(15);
-    expect(out).toBeGreaterThan(3);
+    expect(out.size).toBeGreaterThan(8);
     v.wait(30);
     expect(game.match.phase).toBe('empty');
     const left = game.people.list.map((w) => [w, ...localOf(v.q, w.obj.x, w.obj.z)] as const).filter(([w, a, b]) => w.active && Math.abs(a) < 43 && b > 27 && b < 78);

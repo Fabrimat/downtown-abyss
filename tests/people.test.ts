@@ -623,11 +623,11 @@ describe('people of the plan', () => {
     const before = looks();
     // Otherwise this would prove nothing.
     expect(before.some((l, k) => l.seed !== team[k]!.look)).toBe(true);
-    // Some wear a headscarf instead, all year round.
-    for (const l of before) expect(['cap', 'capTail', 'scarf']).toContain(l.hair);
+    // Whoever covers their head for faith or custom wears that instead, all year round, and only cloth goes under a helmet.
+    for (const l of before) if (!l.cover) expect(l.hair).toBe('cap');
     for (const o of team) o.job = JOB.batter;
     const bat = looks();
-    expect(bat.map((l) => l.hair)).toEqual(team.map(() => 'helmet'));
+    for (const l of bat) if (l.cover !== 'turban' && l.cover !== 'kippah') expect(l.hair).toBe('helmet');
     expect(bat.map(who)).toEqual(before.map(who));
     for (const o of team) o.job = JOB.fielder;
     expect(looks()).toEqual(before);

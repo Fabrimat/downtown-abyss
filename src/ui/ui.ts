@@ -33,7 +33,7 @@ import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
 import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
-import { clockText, offlineText, type Sounds } from './texts';
+import { areaName, clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
 export interface Actions {

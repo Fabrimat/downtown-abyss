@@ -8,7 +8,7 @@
  */
 import { Vector2, Vector4 } from 'three';
 import { CABINS, HANG, HUB, RIM } from '../sim/plan/funfair';
-import { GRASS, SECTOR } from '../sim/plan/stadium';
+import { SECTOR } from '../sim/plan/stadium';
 import { RIDES } from './underside';
 
 /**
