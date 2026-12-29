@@ -690,7 +690,11 @@ function paintBox(g: Painter, l: Line, x: number, z: number, dx: number, dz: num
   const [o0, o1] = [-l.half + 0.12, -boxFrom(l)];
   g.piece(boxed(x, z, dx, dz, -h, h, o0, o1), LAYER.strip, SURFACE.asphalt, CYCLING);
   bar(g, x, z, dx, dz, -h - 0.2, -h, o0, o1);
-  bar(g, x, z, dx, dz, h, h + 0.4, o0, o1);
+  // The line of the cars ends at the cycle path, which goes on into the box.
+  const cycles = laneFor(l, 'cycle');
+  const edge = cycles ? cycles.wide / 2 - cycles.at : o0;
+  bar(g, x, z, dx, dz, h, h + 0.4, edge, o1);
+  if (cycles) g.piece(boxed(x, z, dx, dz, h, h + 0.4, o0, edge), LAYER.strip, SURFACE.asphalt, CYCLING);
   // Two wheels, the frame between them, and the handlebar.
   const mid = (o1 + Math.max(o0, o1 - LINE)) / 2;
   const c = (u: number, o: number): [number, number] => [x + dx * u - dz * (mid + o), z + dz * u + dx * (mid + o)];
