@@ -73,8 +73,11 @@ const TILE = 4;
 const BEGIN = 2;
 /** The outer regions of a tile have a harder time: what nobody comes past is of no use. */
 const FAR = 0.4;
-/** Metres from a ball of wool to the middle of the closest block of a village, at most. */
+/** Metres from a ball of wool to the middle of the closest block with houses, at most. */
 const STROLL = 260;
+
+/** Whoever lives here has wound the wool. */
+const HOMES: ReadonlySet<Area> = new Set<Area>(['village', 'suburbs']);
 
 const GROUND: Readonly<Record<OddKey, ReadonlySet<Area>>> = {
   wool: new Set<Area>(['meadow', 'fields']),
@@ -82,6 +85,23 @@ const GROUND: Readonly<Record<OddKey, ReadonlySet<Area>>> = {
   domino: new Set<Area>(['village', 'oldtown']),
 };
 const DENSE: Readonly<Record<OddKey, readonly [number, number]>> = { wool: [0, 0.6], cuckoo: [0.05, 0.75], domino: [0, 0.9] };
+
+/**
+ * A ball of wool needs a town that ends somewhere: people at one corner of the region at least, hardly any at another
+ * one, and no city in its middle.
+ */
+const EDGE = { some: 0.3, few: 0.25, middle: 0.4 } as const;
+
+function edge(macro: Macro, i: number, j: number, d: number): boolean {
+  let [most, least] = [0, 1];
+  for (let k = 0; k < 4; k++) {
+    const s = macro.site(i + (k & 1), j + (k >> 1));
+    if (s.sea) continue;
+    most = Math.max(most, s.pop);
+    least = Math.min(least, s.pop);
+  }
+  return d <= EDGE.middle && most >= EDGE.some && least <= EDGE.few;
+}
 
 const tileOf = (i: number): number => Math.floor((i + BEGIN) / TILE);
 
@@ -95,7 +115,7 @@ function region(macro: Macro, ti: number, tj: number, n: number): readonly [numb
       const [i, j] = [ti * TILE - BEGIN + u, tj * TILE - BEGIN + v];
       const d = macro.density(...macro.centre(i, j));
       // By the sea there is little room, and no village lies in the open country.
-      if (macro.wet(i, j) > 1 || d < lo + 0.04 || d > hi) continue;
+      if (macro.wet(i, j) > 1 || (n === 0 ? !edge(macro, i, j, d) : d < lo + 0.04 || d > hi)) continue;
       const inner = u > 0 && u < TILE - 1 && v > 0 && v < TILE - 1;
       const rank = hash01(macro.seed, i, j, 760 + n) + (inner ? 0 : FAR);
       if (rank >= least) continue;
@@ -133,7 +153,7 @@ export function* odds(macro: Macro, i: number, j: number, blocks: readonly Block
   for (const [n, kind] of ODDS.entries()) {
     const at = region(macro, ti, tj, n);
     if (at?.[0] !== i || at[1] !== j) continue;
-    const homes = blocks.filter((b) => area.get(b.id) === 'village').map((b) => centroid(b.pts));
+    const homes = blocks.filter((b) => HOMES.has(area.get(b.id)!)).map((b) => centroid(b.pts));
     const found = yield* seek(macro, blocks, area, new Set([...taken, ...out]), wishOf(kind, homes));
     if (!found) continue;
     const [q, home] = found;

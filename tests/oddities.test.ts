@@ -11,7 +11,7 @@ import { Land } from '../src/sim/plan/land';
 import { ROADS } from '../src/sim/plan/net';
 import { BALL, CLOCK, NEST, ODDS, ROUND, SECOND, SIZES, STONES, STONE_ROW, type Odd, type OddKey } from '../src/sim/plan/oddities';
 import { Plan } from '../src/sim/plan/plan';
-import { inside, type Pts } from '../src/sim/plan/shape';
+import { along, inside, type Pts } from '../src/sim/plan/shape';
 import { localOf, siteOf } from '../src/sim/plan/site';
 import { CH } from '../src/sim/terrain';
 import type { Obj } from '../src/sim/world';
@@ -213,7 +213,7 @@ class Visit {
 const some = (kind: OddKey, n = 2): [string, Found][] => {
   const list = all.filter((f) => f.q.kind === kind);
   // The largest and the second largest, if there are both.
-  return [...list.filter((f) => f.q.first), ...list.filter((f) => !f.q.first)].filter((f, k, l) => k === 0 || k === l.length - 1).slice(0, n).map((f) => [name(f), f]);
+  return [...list.filter((f) => f.q.first), ...list.filter((f) => !f.q.first)].filter((_f, k, l) => k === 0 || k === l.length - 1).slice(0, n).map((f) => [name(f), f]);
 };
 const boast = (q: Odd): OddEvent => (q.first ? q.kind : `${q.kind}2`);
 
@@ -242,6 +242,7 @@ describe.each(some('wool'))('the %s', { timeout: 240_000 }, (_name, f) => {
       const by = Math.hypot(ball.x - x, ball.z - z);
       // It turns as far as it has moved.
       if (by > 0.05) expect(wool.roll === turn, 'does not turn').toBe(false);
+      // Nor does it jump, not even at the very beginning.
       fast = Math.max(fast, by / DT);
       [x, z, turn] = [ball.x, ball.z, wool.roll];
     }
@@ -254,6 +255,9 @@ describe.each(some('wool'))('the %s', { timeout: 240_000 }, (_name, f) => {
     expect(thread.length).toBeLessThanOrEqual(Math.ceil(THREAD / d) + 1);
     // It lies on a road, except for the first few metres, and no piece is longer than it should be.
     for (const o of thread) expect(o.sz * d).toBeLessThan(d + 0.2);
+    // Not onto the tracks, where a train would end it.
+    const rails = v.game.world.cutter.plan.around(x - 5, z - 5, x + 5, z + 5).flatMap((face) => face.net.lines).filter((l) => l.kind === 'rail');
+    for (const l of rails) for (let s = 0; s <= l.length; s += 2) expect(Math.hypot(along(l.pts, s)[0] - x, along(l.pts, s)[1] - z)).toBeGreaterThan(4);
     const off = thread.filter((o) => !v.game.world.cutter.ridden(o.x, o.z, 2));
     expect(off.length).toBeLessThan(10);
   });
@@ -273,7 +277,7 @@ describe.each(some('wool'))('the %s', { timeout: 240_000 }, (_name, f) => {
   });
 
   test('can be caught on its way', () => {
-    const v = new Visit(f, 4.5, BALL[0], BALL[1] + 13);
+    const v = new Visit(f, 4.5, BALL[0], BALL[1] + 11);
     expect(v.until('roll', 3)).toBe(true);
     const wool = v.game.oddities.wool;
     for (let t = 0; t < 12 && wool.ball && !v.heard('caught'); t += DT) {
@@ -309,9 +313,9 @@ describe.each(some('cuckoo'))('the %s', { timeout: 240_000 }, (_name, f) => {
     v.a = CLOCK[0];
     v.b = CLOCK[1] - 8;
     expect(v.until('chime', 2)).toBe(true);
-    v.said.length = 0;
     v.wait(16);
-    const hours = v.said.filter((s) => s.e === 'call').map((s) => s.n);
+    // Before that it did not count.
+    const hours = v.said.filter((s) => s.e === 'call' && s.n > 0).map((s) => s.n);
     expect(hours).toEqual(hours.map((_, k) => k + 1));
     expect(Math.max(...hours)).toBe(25);
     // Those after twelve are shown in the letters of the game.
@@ -345,6 +349,20 @@ describe.each(some('cuckoo'))('the %s', { timeout: 240_000 }, (_name, f) => {
     expect(v.said.length).toBe(n);
     expect(v.game.oddities.cuckoo.bird).toBeNull();
   });
+
+  test('still calls when the hole has been far away and comes back', () => {
+    const v = new Visit(f, 0.6, -9, 4);
+    expect(v.until('call', 16)).toBe(true);
+    const house = v.find('cuckoohouse', ...CLOCK);
+    v.b = -900;
+    for (let t = 0; t < 20 && v.find('cuckoohouse', ...CLOCK); t += DT) v.step();
+    v.wait(1);
+    expect(v.find('cuckoohouse', ...CLOCK), 'its part of the city is gone').toBeUndefined();
+    expect(house).toBeDefined();
+    v.a = CLOCK[0];
+    v.b = CLOCK[1] - 8;
+    expect(v.until('chime', 8)).toBe(true);
+  });
 });
 
 describe.each(some('domino'))('the %s', { timeout: 240_000 }, (_name, f) => {
@@ -375,17 +393,39 @@ describe.each(some('domino'))('the %s', { timeout: 240_000 }, (_name, f) => {
 
   test('does not count when it began in the middle', () => {
     const s = STONE_ROW[14]!;
-    const v = new Visit(f, 1, s.a + s.fb * 3, s.b - s.fa * 3);
+    const v = new Visit(f, 1, s.a + s.fb * 2.3, s.b - s.fa * 2.3);
     expect(v.until('push', 6)).toBe(true);
     expect(v.until('slam', 30)).toBe(true);
     expect(v.heard('row')).toBe(false);
     expect(v.count('stone')).toBeLessThan(STONES - 1);
   });
 
+  test('stops at a gap, and does not count then', () => {
+    const v = new Visit(f, 0.6, start.a - start.fa * 1.2, start.b - start.fb * 1.2);
+    for (const k of [9, 10, 11]) v.game.world.destroy(v.find('domino', STONE_ROW[k]!.a, STONE_ROW[k]!.b)!);
+    expect(v.until('push', 3)).toBe(true);
+    v.wait(20);
+    expect(v.count('stone')).toBe(8);
+    expect(v.heard('row') || v.heard('slam')).toBe(false);
+    expect(v.find('domino', last.a, last.b)?.y).toBe(0);
+  });
+
+  test('stays down when the run goes on, and pays nothing again', () => {
+    const v = new Visit(f, 0.6, start.a - start.fa * 1.2, start.b - start.fb * 1.2);
+    expect(v.until('row', 40)).toBe(true);
+    v.wait(1);
+    const w = v.again();
+    w.wait(6);
+    expect(w.said.filter((s) => s.e !== boast(f.q))).toEqual([]);
+    const lying = w.game.world.chunkAt(...siteOf(f.q, last.a, last.b))!.objs.filter((o) => o?.arch.key === 'domino' && o.y > 0.1);
+    expect(lying.length).toBeGreaterThan(0);
+  });
+
   test('a giant hole takes all of it without telling twice', () => {
     const v = new Visit(f, 16, last.a / 2, 14);
     v.wait(25);
-    for (const e of ['push', 'slam', 'row'] as const) expect(v.count(e), e).toBeLessThan(2);
+    expect(v.count('push')).toBeLessThan(2);
+    expect(v.count('slam') + v.count('row')).toBeLessThan(2);
     for (const s of STONE_ROW) expect(v.find('domino', s.a, s.b)).toBeUndefined();
     expect(v.game.oddities.dominoes.phase).toBe('done');
   });

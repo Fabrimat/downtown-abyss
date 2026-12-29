@@ -5,6 +5,7 @@
 import { CATEGORIES, type Category } from './archetypes';
 import { formerMode, isMode, type ModeId } from './modes';
 import type { FerryLog } from './ferries';
+import type { Fallen } from './oddities';
 
 /** Goes up when a kept run of the last version cannot be read any more. */
 export const RUN_FORMAT = 1;
@@ -69,6 +70,8 @@ export interface Frozen {
   taken: string;
   /** Berths and ferries that are gone. Runs from before there were any do not have it. */
   ferries?: FerryLog;
+  /** Rows of dominoes of which something has fallen. The same holds for them. */
+  stones?: Fallen[];
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -180,6 +183,8 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (choice !== null && !(Array.isArray(choice) && choice.every((c) => typeof c === 'string'))) return null;
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
   if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
+  const { stones } = f;
+  if (stones !== undefined && !(Array.isArray(stones) && stones.length < 1000 && stones.every((s) => Array.isArray(s) && s.length === 3 && s.every(finite)))) return null;
   try {
     unpackPairs(trail);
     unpackTaken(taken);

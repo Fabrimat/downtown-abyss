@@ -5,7 +5,7 @@
  * - the bird of the cuckoo clock calls the hours much too fast, and goes on with it on its way down,
  * - the row of dominoes falls, one after the other, up to the one that is as tall as a house.
  *
- * As at the other places nothing has to be kept: everything follows from what is missing in the city.
+ * Nothing has to be kept but which stones have fallen: all else follows from what is missing in the city.
  */
 import { TAU, clamp } from '../core/math';
 import { ARCH, type ArchKey } from './archetypes';
@@ -55,7 +55,7 @@ abstract class Place {
   ) {}
 
   /** Another one of its kind is closer now. */
-  protected abstract reset(): void;
+  protected abstract reset(q: Odd): void;
   /** What everybody comes to see, as the plan has put it there. */
   protected abstract sight(): Obj | null | undefined;
 
@@ -64,7 +64,7 @@ abstract class Place {
     const q = this.world.odds[this.kind];
     if (!q) return null;
     if (q.id !== this.q?.id) {
-      this.reset();
+      this.reset(q);
       this.q = q;
       this.read = false;
       this.look = 0;
@@ -123,6 +123,10 @@ const FASTEST = 10;
 const LEISURE = 7.5;
 const PUSH = 5;
 const DRAG = 0.6;
+/** However much is in its way, it goes on at this pace until its thread runs out. */
+const CRAWL = 2;
+/** It stops so many metres before a level crossing. */
+const TRACKS = 14;
 /** What is left of its size when all of the thread is off. */
 const CORE = 0.15;
 /** Corners are cut by so many metres. */
@@ -150,6 +154,8 @@ class Wool extends Place {
   private long = 0;
   private at = 0;
   private v = 0;
+  /** What the traffic has been told about its speed. */
+  private told = 0;
   private full = 1;
 
   constructor(
@@ -225,7 +231,7 @@ class Wool extends Place {
     this.guest.vx = this.guest.vz = 0;
     this.way = best;
     this.long = Math.min(THREAD, lengthOf(best));
-    this.at = this.v = this.roll = 0;
+    this.at = this.v = this.told = this.roll = 0;
     this.last = undefined;
     this.laid = this.eaten = 0;
     this.phase = 'roll';
@@ -246,12 +252,14 @@ class Wool extends Place {
     for (let n = 0; n < 12 && left > 0; n++) {
       seen.add(line.id);
       const end = dir > 0 ? line.length : 0;
-      const run = Math.min(left, Math.abs(end - s));
+      const node = dir > 0 ? line.b : line.a;
+      this.world.plan.around(node.x - 1, node.z - 1, node.x + 1, node.z + 1);
+      const tracks = node.lines.some((l) => l.kind === 'rail');
+      const run = Math.min(left, Math.max(0, Math.abs(end - s) - (tracks ? TRACKS : 0)));
       for (let t = 0; t < run; t += 3) out.push(...this.on(line, s + dir * t));
       out.push(...this.on(line, s + dir * run));
       left -= run;
-      if (left <= 0) break;
-      const node = dir > 0 ? line.b : line.a;
+      if (left <= 0 || tracks) break;
       const next = this.onward(line, dir, node, seen);
       if (!next) break;
       line = next;
@@ -266,10 +274,8 @@ class Wool extends Place {
     return [x, z];
   }
 
-  /** Straight on, as far as there is a way. Never onto a railway, up a mountain or back. */
+  /** Straight on, as far as there is a way. Never up a mountain or back. */
   private onward(line: Line, dir: number, node: Node, seen: ReadonlySet<number>): Line | null {
-    this.world.plan.around(node.x - 1, node.z - 1, node.x + 1, node.z + 1);
-    if (node.lines.some((l) => l.kind === 'rail')) return null;
     const [, , dx, dz] = along(line.pts, dir > 0 ? line.length : 0);
     let best: Line | null = null;
     let most = -0.4;
@@ -289,7 +295,9 @@ class Wool extends Place {
   private spot(s: number): [number, number] {
     const { way, long } = this;
     let [x, z] = [0, 0];
-    for (const by of [-BEND, 0, BEND]) {
+    // Not at its two ends, or it would jump there.
+    const bend = Math.max(0, Math.min(BEND, s, long - s));
+    for (const by of [-bend, 0, bend]) {
       const [px, pz] = along(way, clamp(s + by, 0, long));
       x += px / 3;
       z += pz / 3;
@@ -302,16 +310,26 @@ class Wool extends Place {
     this.ball = null;
     this.phase = 'done';
     this.hooks.odd('caught', o.x, o.z, 0);
+    this.settle(o.x, o.z);
   }
 
   swallowed(o: Obj): void {
     if (o === this.ball && this.phase === 'roll') this.caught(o);
     if (o.arch !== ARCH.yarn) return;
     if (o === this.last) this.last = null;
+    // What is left of the ball of another town does not count.
+    if (this.phase === 'ready') return;
+    this.eaten++;
+    this.settle(o.x, o.z, o);
+  }
+
+  /** Tells it once when the hole has had all of the thread, or all that nobody has cleared away. */
+  private settle(x: number, z: number, now?: Obj): void {
     // Of a ball that was caught early there is not much to be proud of.
-    if (++this.eaten < Math.max(LONG, this.laid * ENOUGH) || this.phase === 'roll') return;
+    if (this.phase === 'roll' || this.eaten < LONG) return;
+    if (this.eaten < this.laid * ENOUGH && this.world.strays.some((s) => s !== now && s.arch === ARCH.yarn && s.state === State.Still)) return;
     this.eaten = -Infinity;
-    this.hooks.odd('thread', o.x, o.z, 0);
+    this.hooks.odd('thread', x, z, 0);
   }
 
   private rolling(dt: number, h: Target): void {
@@ -332,9 +350,10 @@ class Wool extends Place {
       return;
     }
     // A car that it has run into has taken some of its speed.
-    const v = Math.min(this.v, Math.hypot(guest.vx, guest.vz));
+    const kept = this.told > 0.01 ? Math.min(1, Math.hypot(guest.vx, guest.vz) / this.told) : 1;
     const left = this.long - this.at;
-    this.v = clamp(Math.sqrt(2 * DRAG * left), 0.5, Math.min(this.relaxed ? LEISURE : FASTEST, v + PUSH * dt));
+    const stop = Math.max(0.5, Math.sqrt(2 * DRAG * left));
+    this.v = Math.min(stop, this.relaxed ? LEISURE : FASTEST, Math.max(CRAWL, this.v * kept + PUSH * dt));
     const by = Math.min(left, this.v * dt);
     this.at += by;
     const [x, z] = this.spot(this.at);
@@ -349,6 +368,7 @@ class Wool extends Place {
     this.roll = (this.roll + by / (ROUND * size)) % TAU;
     guest.vx = (x - o.x) / dt;
     guest.vz = (z - o.z) / dt;
+    this.told = Math.hypot(guest.vx, guest.vz);
     o.x = x;
     o.z = z;
     world.solids.add(o);
@@ -358,6 +378,7 @@ class Wool extends Place {
     if (left - by > 0.02) return;
     this.phase = 'rest';
     this.hooks.odd('rest', x, z, 0);
+    this.settle(x, z);
   }
 
   /** A piece of thread for every few metres. The last one grows out from under the ball. */
@@ -456,10 +477,16 @@ class Cuckoo extends Place {
     const q = this.here(dt, h);
     if (!q) {
       this.fold();
+      this.house = null;
       return;
     }
     this.boast(q, h);
     if (this.phase === 'done') return;
+    // Its part of the city has been away.
+    if (this.house?.state === State.Gone) {
+      this.house = null;
+      this.look = 0;
+    }
     // It is on its way down before anybody has looked again.
     if (this.house && (this.house.state !== State.Still || this.house.arch !== ARCH.cuckoohouse)) {
       if (this.house.state === State.Loose && this.house.arch === ARCH.cuckoohouse) {
@@ -554,6 +581,13 @@ const WEIGHT = 13;
 /** What the last one falls onto breaks if it is no larger than this. */
 const FRAIL = 2.4;
 
+/** Where a row is, and a bit for each stone of it that has fallen. */
+export type Fallen = [x: number, z: number, bits: number];
+
+const spotOf = (q: Odd): string => `${Math.round(q.x)},${Math.round(q.z)}`;
+/** How far a stone leans in the end. */
+const endOf = (k: number): number => (k === STONE_ROW.length - 1 ? Math.PI / 2 : LEAN);
+
 class Dominoes extends Place {
   phase: 'none' | 'ready' | 'falling' | 'done' = 'none';
   private readonly stones: (Obj | null | undefined)[] = STONE_ROW.map(() => undefined);
@@ -562,18 +596,40 @@ class Dominoes extends Place {
   /** The first one that fell. */
   private from = -1;
   private seen = false;
+  /** Every row of which something has fallen: where it is, and a bit for each stone that did. */
+  private readonly fallen = new Map<string, number>();
 
   constructor(world: World, people: People, hooks: OddHooks) {
     super('domino', world, people, hooks);
   }
 
-  protected reset(): void {
+  protected reset(q: Odd): void {
     this.phase = 'ready';
     this.stones.fill(undefined);
-    this.tilt.fill(0);
     this.spin.fill(0);
     this.from = -1;
     this.seen = false;
+    // Nobody has put them up again.
+    const bits = this.fallen.get(spotOf(q)) ?? 0;
+    for (let k = 0; k < STONE_ROW.length; k++) this.tilt[k] = bits & (1 << k) ? endOf(k) : 0;
+  }
+
+  save(): Fallen[] {
+    return [...this.fallen].map(([at, bits]) => {
+      const [x, z] = at.split(',').map(Number);
+      return [x!, z!, bits];
+    });
+  }
+
+  load(list: readonly Fallen[]): void {
+    for (const [x, z, bits] of list) this.fallen.set(`${x},${z}`, bits);
+  }
+
+  /** This one begins to fall. */
+  private tip(q: Odd, k: number, spin: number): void {
+    this.tilt[k] = 0.02;
+    this.spin[k] = spin;
+    this.fallen.set(spotOf(q), (this.fallen.get(spotOf(q)) ?? 0) | (1 << k));
   }
 
   protected sight(): Obj | null | undefined {
@@ -606,20 +662,28 @@ class Dominoes extends Place {
       if (o === undefined) all = false;
       if (o === null && this.seen && this.stones[k] && this.tilt[k] === 0 && gone < 0) gone = k;
       // Its part of the city has been away, and it stands there again as if nothing had happened.
-      if (o && o !== this.stones[k] && this.tilt[k]! > 0) this.pose(q, k, o);
+      if (o && o !== this.stones[k] && this.tilt[k]! > 0) {
+        this.pose(q, k, o);
+        this.world.solids.add(o);
+      }
       this.stones[k] = o;
     });
     if (this.phase === 'ready') {
-      if (gone >= 0 && gone + 1 < STONE_ROW.length) this.start(q, gone + 1);
-      else if (all && this.stones.every((o) => o === null)) this.phase = 'done';
+      if (gone >= 0 && this.upright(gone + 1)) this.start(q, gone + 1);
+      else if (all && !this.stones.some((_o, k) => this.upright(k))) this.phase = 'done';
     }
     this.seen = all;
+  }
+
+  private upright(k: number): boolean {
+    const o = this.stones[k];
+    return !!o && o.state === State.Still && o.arch === ARCH.domino && this.tilt[k] === 0;
   }
 
   private touch(q: Odd, h: Target): void {
     for (let k = 0; k < STONE_ROW.length; k++) {
       const o = this.stones[k];
-      if (!o || o.state !== State.Still || Math.hypot(o.x - h.x, o.z - h.z) > h.r + TOUCH + o.sx) continue;
+      if (!o || !this.upright(k) || Math.hypot(o.x - h.x, o.z - h.z) > h.r + TOUCH + o.sx) continue;
       this.start(q, k);
       return;
     }
@@ -628,9 +692,10 @@ class Dominoes extends Place {
   private start(q: Odd, k: number): void {
     this.phase = 'falling';
     this.from = k;
-    this.tilt[k] = 0.02;
+    const again = this.fallen.has(spotOf(q));
+    this.tip(q, k, 0);
     const s = STONE_ROW[k]!;
-    this.hooks.odd('push', ...siteOf(q, s.a, s.b), 0);
+    if (!again) this.hooks.odd('push', ...siteOf(q, s.a, s.b), 0);
     // Everybody inside the row, and wherever the last ones come down.
     for (const o of this.around(...siteOf(q, -1.5, 14.5), 20)) if (o.arch.cat === 'people') this.people.startle(o);
   }
@@ -658,11 +723,16 @@ class Dominoes extends Place {
     for (let k = this.from; k <= last; k++) {
       const was = this.tilt[k]!;
       if (was === 0) break;
-      const end = k === last ? Math.PI / 2 : LEAN;
+      const end = endOf(k);
       const s = STONE_ROW[k]!;
       const o = this.stones[k];
-      // Whatever the hole has taken does not push the next one any more, except on its way down.
       const there = o?.state === State.Still && o.arch === ARCH.domino;
+      // Whatever the hole has taken does not push the next one any more.
+      const lost = o !== undefined && !there;
+      if (lost && was < MEET) {
+        this.tilt[k] = end;
+        break;
+      }
       if (was < end) {
         busy = true;
         this.spin[k]! += (WEIGHT / (s.size * STONE.h)) * Math.sin(was + 0.08) * dt;
@@ -674,15 +744,15 @@ class Dominoes extends Place {
         if (k === last && now >= end && there) this.slam(q, o);
         if (now < MEET) break;
       }
-      if (k < last && this.tilt[k + 1] === 0) {
-        this.tilt[k + 1] = 0.02;
-        this.spin[k + 1] = this.spin[k]! * 0.4;
+      if (k < last && !lost && this.stones[k + 1] !== null && this.tilt[k + 1] === 0) {
+        this.tip(q, k + 1, this.spin[k]! * 0.4);
         busy = true;
         const t = STONE_ROW[k + 1]!;
         this.hooks.odd('stone', ...siteOf(q, t.a, t.b), k + 1);
       }
     }
-    if (!busy) this.phase = 'done';
+    // Behind a gap some may still be standing.
+    if (!busy) this.phase = STONE_ROW.some((_s, k) => this.upright(k)) ? 'ready' : 'done';
   }
 
   /** The last one lies there, and whatever was below it is flat. */
@@ -726,6 +796,20 @@ export class Oddities {
   /** The ball while it rolls, for everybody who drives. */
   get guest(): Guest | null {
     return this.wool.phase === 'roll' ? this.wool.guest : null;
+  }
+
+  /** What a run that is put away has to know. All else follows from what is missing. */
+  save(): Fallen[] {
+    return this.dominoes.save();
+  }
+
+  load(list: readonly Fallen[]): void {
+    this.dominoes.load(list);
+  }
+
+  /** So far from the hole this may lie, at least: whoever follows the thread wants to find its end. */
+  reach(o: Obj): number {
+    return o.arch === ARCH.yarn || o === this.wool.ball ? NEAR : 0;
   }
 
   /** The hole has swallowed something. */

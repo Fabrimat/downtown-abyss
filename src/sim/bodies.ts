@@ -94,6 +94,8 @@ export class Bodies {
   readonly list: Body[] = [];
   /** 1 while gulping: edible bodies are pulled in from further away. */
   gulp = 0;
+  /** Something that somebody else moves: nothing on the loose knocks it over, however light it is. */
+  steady: Obj | null = null;
   /** Something as wide as 2 r falls into the water, air comes up from it, and it has come to rest there. */
   onSplash: (x: number, z: number, r: number) => void = () => {};
   onBubbles: (x: number, z: number, r: number) => void = () => {};
@@ -587,6 +589,7 @@ export class Bodies {
         if (out.d <= 0.03) continue;
         // The lighter one gives way.
         if (w.o.need < o.need * 0.6) {
+          if (w.o === this.steady) continue;
           if (this.count < MAX_BODIES - 30) this.add(w.o, -out.x * 2, -out.z * 2);
           break;
         }

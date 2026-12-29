@@ -116,7 +116,7 @@ export const ODDITIES: Record<Key, (g: Geo) => void> = {
     // A cup, and what the town has to say about it.
     g.box(-0.9, 1.4, 0.19, 0.6, 0.12, 0.06, CREAM).box(-0.9, 1.52, 0.19, 0.14, 0.34, 0.06, CREAM).box(-0.9, 1.86, 0.19, 0.4, 0.62, 0.06, CREAM, 0, 0, 1.7, 1);
     for (const [y, w] of [[2.3, 1.5], [1.9, 1.3], [1.5, 1.6]] as const) g.box(0.55, y, 0.19, w, 0.17, 0.06, CREAM);
-    g.box(0, 3, 0.06, 0.12, 0.3, 0.12, STEEL);
+    g.box(0, 3, 0.08, 0.12, 0.3, 0.08, STEEL);
     for (const s of [-1, 1]) g.box(s * 0.16, 2.76, 0.2, 0.2, 0.5, 0.05, RED);
     g.roll(0, 3.44, 0.1, 0.46, 0.2, 10, WHITE, T).roll(0, 3.44, 0.14, 0.28, 0.24, 10, CREAM);
     // A lamp above, so that nobody can say at night that they had not known.
