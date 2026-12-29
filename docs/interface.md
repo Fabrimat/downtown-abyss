@@ -44,9 +44,9 @@ A new feature that needs explaining gets a row in `STEPS`, two texts in every la
 
 ## The eye
 
-The eye on the folder is open while somebody keeps the file open or is about to strike, and closed otherwise. Who that is comes from `watchers` in `src/sim/watch.ts`, which reads the same conditions as the rules: a patrol that looks on, a mixer that can pour from where it is, a helicopter, a crawler or a tender that takes aim. People in the street do not count. `tests/watch.test.ts` compares it with the rules while the game is played. Whoever gets a rule of this kind goes into that list, and the eye follows.
+The eye on the folder is open while somebody keeps the file open, is about to strike, or would report the next bite, and closed otherwise. Who that is comes from `watchers` in `src/sim/watch.ts`, which reads the same conditions as the rules: a patrol that looks on, a mixer that can pour from where it is, a helicopter that is after the hole, a crawler or a tender that takes aim, and people on foot or behind a wheel who see the hole. The last ones are decided right there, see [tuning.md](tuning.md). A bite that nobody would report has a closed eye beside its points. `tests/watch.test.ts` compares those who keep the file open or strike with the rules while the game is played, and has single cases for the rest. Whoever gets a rule of this kind goes into that list, and the eye follows.
 
-It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag has one size, open or closed. Up to three marks at the rim point to those who look, the most dangerous first. It makes a sound when it opens, and not again within 8 seconds. A screen reader finds it in the name of the folder; it is not called out.
+It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag has one size, open or closed. Up to three marks at the rim point to those who look, the most dangerous first. It makes a sound when somebody of the Department begins to look, and not again within 8 seconds; people in the street open it without one. A screen reader finds it in the name of the folder; it is not called out.
 
 ## Rules
 
