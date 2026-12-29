@@ -207,7 +207,7 @@ export class Cutter {
     this.busesOf.clear();
   }
 
-  private fill(b: Block, area: Area): Filled {
+  fill(b: Block, area: Area): Filled {
     return this.blocks.get(b.id, () => {
       const c = this.box(b.id, b.pts);
       const heart = b.festive ? this.heart(b) : null;
@@ -283,7 +283,7 @@ export class Cutter {
 
   /** Ways into the yards on both sides of a road. */
   drives(l: Line): readonly Drive[] {
-    const of = (b: Block | null): readonly Drive[] => (b && (b.use || paved(l) || LAID.has(this.plan.areaOf(b))) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
+    const of = (b: Block | null): readonly Drive[] => (b && (b.use || ROADS[l.kind] || LAID.has(this.plan.areaOf(b))) ? this.fill(b, this.plan.areaOf(b)).drives : NO_DRIVES);
     const [p, q] = [of(l.right), of(l.left)];
     // By number: a face that was forgotten and built again has the same lines, but not the same objects.
     return p.length + q.length > 0 ? [...p, ...q].filter((d) => d.line.id === l.id).map((d) => (d.line === l ? d : { ...d, line: l })) : NO_DRIVES;
@@ -425,7 +425,6 @@ export class Cutter {
     const g = new Painter(x0, z0, CH);
     for (const { block, area } of blocks) if (area !== 'water') paintBlock(g, block, area);
     for (const { block, area } of blocks) {
-      if (!block.use && !block.festive && !LAID.has(area)) continue;
       const { pads, heaps } = this.fill(block, area);
       paintPads(g, pads, heaps);
     }
