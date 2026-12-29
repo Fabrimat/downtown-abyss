@@ -4,6 +4,7 @@ import { sunk } from '../src/sim/boxes';
 import type { Cycle } from '../src/sim/cycles';
 import type { Game } from '../src/sim/game';
 import type { Halt } from '../src/sim/halts';
+import type { Walker } from '../src/sim/people';
 import { CROSS, ISLE, SLIM, SWING, ZEBRA, crossAt, edge, pathAt } from '../src/sim/plan/bays';
 import type { Line } from '../src/sim/plan/net';
 import { laneFor } from '../src/sim/plan/profile';
@@ -93,7 +94,7 @@ interface Seen {
   waited: number;
   over: number;
   open: number;
-  /** Cyclists who ride past while the doors are open. */
+  /** Cyclists who come from behind the tram and ride past while the doors are open. */
   along: number;
   berth: string[];
 }
@@ -109,6 +110,7 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
   const paused = new Set<object>();
   const past = new Set<object>();
   const along = new Set<object>();
+  const behind = new Set<object>();
   let bus: Car | null = null;
   let tram: Tram | null = null;
   let nextBus = 2;
@@ -165,7 +167,9 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
       const by = (s - b.s) * side;
       if (by < 0 && by > -ISLE - SWING && c.v < 0.1) paused.add(c.obj);
       if (by > 8) past.add(c.obj);
-      if (open && Math.abs(by) < 2 && c.v > 1) along.add(c.obj);
+      if (!open) behind.clear();
+      else if (by < -tram!.len / 2 - 1.5) behind.add(c.obj);
+      else if (by > 0 && behind.has(c.obj)) along.add(c.obj);
     }
   }
   seen.passed = past.size;
@@ -214,6 +218,29 @@ describe.each([
     // An island is there so that nobody on the path has to wait for the tram itself.
     if (island && halt.kind === 'tram') expect(seen.along).toBeGreaterThan(0);
   });
+});
+
+test('whoever gives up before the island stays on their side of the path, and from the island there is a way back', { timeout: 60_000 }, () => {
+  const { game, halt } = place(true, (_, trams) => !trams);
+  const { line, side } = halt;
+  const b = halt.bay!;
+  const people = game.people as unknown as { slot(): Walker | null; stand(w: Walker, h: Halt): boolean; walkOn(w: Walker): void };
+  const by = (x: number, z: number): number => {
+    const [d, s] = locate(line.pts, x, z);
+    return d - pathAt(line, side, s, [b]);
+  };
+  for (const island of [false, true]) {
+    const w = people.slot()!;
+    expect(people.stand(w, halt)).toBe(true);
+    if (!island) [w.obj.x, w.obj.z] = ride(line, 1, crossAt(b), side * (pathAt(line, side, crossAt(b), [b]) + SLIM / 2 + 0.5));
+    expect(by(w.obj.x, w.obj.z) < 0).toBe(island);
+    people.walkOn(w);
+    const over = [];
+    for (let k = 0; k < w.via.length; k += 2) if (Math.abs(locate(line.pts, w.via[k]!, w.via[k + 1]!)[1] - b.s) < ISLE) over.push(by(w.via[k]!, w.via[k + 1]!));
+    expect(w.cross).toBe(island ? b : null);
+    expect(over.some((q) => q < 0)).toBe(island);
+    expect(over.some((q) => q > 0)).toBe(true);
+  }
 });
 
 test('the crossing lies behind the queue and in front of the bend', () => {

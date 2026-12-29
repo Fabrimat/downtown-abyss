@@ -1,5 +1,6 @@
 /** The boxes for cyclists at lights: who stops where at red, and how they ride off. TELL=1 prints what was seen. */
 import { describe, expect, test } from 'vitest';
+import { ARCH } from '../src/sim/archetypes';
 import { depth } from '../src/sim/boxes';
 import type { Cycle } from '../src/sim/cycles';
 import type { Game } from '../src/sim/game';
@@ -166,4 +167,31 @@ describe.each([
     expect(seen.first).toBeGreaterThan(0);
     expect(seen.second).toBe(0);
   });
+});
+
+test.each([
+  [0.6, false],
+  [4, true],
+])('a car at the box with %f s of green left (drives off: %s)', { timeout: 60_000 }, (left, goes) => {
+  const { game, line, dir, node } = light((l) => l.profile === undefined);
+  const { seed } = game.world;
+  const arm = game.world.cutter.junction(node).arms.find((a) => a.line === line && a.start === dir < 0)!;
+  const end = line.length - arm.clear;
+  // Nobody else is there, on foot or on rails.
+  Object.defineProperty(game.traffic, 'target', { get: () => 0, set: () => undefined });
+  Object.defineProperty(game.cycles, 'target', { get: () => 0, set: () => undefined });
+  Object.defineProperty(game.people, 'target', { get: () => 0, set: () => undefined });
+  const green = (t: number): boolean => signalPhase(seed, node.id, t) === arm.group;
+  while (!(green(game.time) && green(game.time + left - 0.05) && !green(game.time + left + 0.05))) game.time += 0.05;
+  const car = driver(game, 'car', line, dir, end - 1 - BOX - 0.02 - ARCH.car.d / 2, line.lanes - 1);
+  car.v = 0;
+  let most = 0;
+  for (let t = 0; t < left + 1.5; t += DT) {
+    game.hunger = 90;
+    game.attention = 0;
+    game.update(DT, 0, 0);
+    most = Math.max(most, car.turn >= 0 ? BOX + 1 + car.turn : car.s + car.len / 2 - end + 1 + BOX);
+  }
+  if (goes) expect(most).toBeGreaterThan(BOX + 1);
+  else expect(most).toBeLessThan(0.5);
 });
