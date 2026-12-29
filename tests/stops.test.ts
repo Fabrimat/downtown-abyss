@@ -357,13 +357,13 @@ test('a car that waits for the hole leaves the crossing to a platform free', { t
   expect(on).toBe(0);
 });
 
-test('a bus that waits for a small hole further on leaves the crossing free as well, and dares to go on in the end', { timeout: 60_000 }, () => {
+// The smaller one is only reached where the lane really lies.
+test.each([0.5, 0.9])('a bus that waits for a hole of %s m further on leaves the crossing free as well, and dares to go on in the end', { timeout: 60_000 }, (r) => {
   const { game, halt } = place(true, (_, trams) => trams);
   const { line, side } = halt;
   const at = crossAt(halt.bay!);
   const s = side > 0 ? at : line.length - at;
   // Ten metres are free between the crossing and the hole: too few to leave it, and more than from where it looks into a hole.
-  const r = 0.9;
   const [x, z] = ride(line, side, s - ZEBRA - 0.6 + 10 + r + 1, laneAt(line, 0) + BEND);
   Object.defineProperty(game.traffic, 'target', { get: () => 0, set: () => undefined });
   const c = driver(game, 'bus', line, side, clearance(line, side > 0) + 6);

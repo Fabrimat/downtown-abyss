@@ -1378,7 +1378,8 @@ export class Traffic {
     if (!bays.some((b) => b.deck && b.side === c.dir)) return Infinity;
     const [d, s, side] = closest(line.pts, env.x, env.z);
     const far = (c.dir > 0 ? s : line.length - s) - c.s;
-    const lane = laneAt(line, c.lane) + c.pull + bentAt(c.dir, s, bays);
+    // It has moved over for the platform itself already, as far as the lane has where it is.
+    const lane = laneAt(line, c.lane) + c.pull - this.bent(c, 0) + bentAt(c.dir, s, bays);
     return far > 0 && Math.abs(d * (side === c.dir ? 1 : -1) - lane) < env.r + 1.4 ? far - env.r - c.len / 2 : Infinity;
   }
 
@@ -1647,7 +1648,7 @@ export class Traffic {
     if (way < Infinity && (c.faced <= FACED * 2 || env.r >= o.arch.w * o.sx * 0.8)) {
       const line = this.zebra(c, front, way - 1);
       // Something long stops there before it comes near, and its patience ends as well.
-      if (line < Infinity && c.v < 0.1 && !looks) c.faced += dt;
+      if (line < Infinity && way <= 9 + c.span && c.v < 0.1 && !looks) c.faced += dt;
       gap = Math.min(gap, line);
     }
 
