@@ -4,7 +4,7 @@ import type { Words } from './index';
 export const it: Words = {
   title: {
     pitch: 'Sei una buca molto giovane sotto una città molto grande. Mangiala, una via alla volta.',
-    news: '*Nuovi posti.* Tram, piste ciclabili, ristoranti, campeggi, edifici pubblici e borghi. I nomi di città che hai già usato ora danno una città diversa. I tuoi record restano agli atti.',
+    news: '*Nuovi posti.* Tram, piste ciclabili, ristoranti, campeggi, edifici pubblici e borghi. Nascondersi conviene. Se non ti vede nessuno, i bocconi contano la metà e il fascicolo si riempie più piano. I nomi di città che hai già usato ora danno una città diversa. I tuoi record restano agli atti.',
     news_close: 'Chiudi',
     stamps: { one: '*{n} timbro per le partite passate.* Vedi Permessi.', other: '*{n} timbri per le partite passate.* Vedi Permessi.' },
     start: 'Apri i lavori',
@@ -63,11 +63,13 @@ export const it: Words = {
 
   eye: {
     nobody: 'Non ti vede nessuno',
+    passer: 'Qualcuno per strada ti vede',
+    driver: 'Chi guida ti vede',
     patrol: 'Una pattuglia ti vede',
     mixer: 'Una betoniera ti ha a tiro',
     crawler: 'Il cingolato del catasto ti prende di mira',
     tender: 'La pilotina del porto ti prende di mira',
-    helicopter: 'Un elicottero ti prende di mira',
+    helicopter: 'Un elicottero ti vede',
   },
 
   hud: {
@@ -408,7 +410,7 @@ export const it: Words = {
     stamp: "L'Ufficio si è accorto di te",
     stamp_note: 'Più timbri, più guai. Apri il fascicolo',
     seen: 'Occhio aperto: qualcuno ti vede',
-    seen_note: 'Lontano dai loro occhi il caso si calma',
+    seen_note: 'Quello che nessuno vede conta la metà',
     mixer: 'Evita il cemento fresco',
     mixer_note: 'Risucchia prima che cada e lo rimandi su',
     lid: 'Togliti da sotto il coperchio',
@@ -432,6 +434,7 @@ export const it: Words = {
     snack: "Risucchia all'ultimo momento e il coperchio che cade diventa uno spiedino.",
     cement: 'Il cemento fresco si può rispedire. Risucchia un attimo prima che arrivi.',
     file: "Tocca i timbri dell'Ufficio per leggere il tuo fascicolo.",
+    unseen: 'Se non ti vede nessuno, un boccone pesa la metà e il fascicolo si riempie più piano. Una casa che crolla, però, la sentono tutti.',
     train: 'Prendi la prima carrozza: il resto del treno la segue per inerzia.',
     timing: 'Il risucchio fa entrare anche cose un po\' troppo grandi. È tutta questione di tempismo.',
     aboard: 'Conta anche chi è a bordo. Per un autobus pieno vale la pena aspettare. Come al solito.',
