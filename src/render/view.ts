@@ -6,6 +6,7 @@ import {
   Color,
   ConeGeometry,
   CylinderGeometry,
+  DoubleSide,
   DynamicDrawUsage,
   Float32BufferAttribute,
   Fog,
@@ -342,7 +343,11 @@ export class View {
     this.scene.add(this.armMesh);
 
     const craftMat = cityMaterial();
-    const blades = new Geo().box(0, 0, 0, 11, 0.07, 0.42, 0x3b4252).box(0, 0, 0, 0.42, 0.07, 11, 0x3b4252).build();
+    // Blades would cross the hull sixteen times a second, and dark over red that is a flash. So they are what
+    // the eye makes of them, a disc that stands still, and only the hub is seen to turn.
+    const hub = new Geo().box(0, 0, 0, 2.2, 0.07, 0.42, 0x3b4252).box(0, 0, 0, 0.42, 0.07, 2.2, 0x3b4252).build();
+    const disc = new CircleGeometry(5.5, 32).rotateX(-Math.PI / 2);
+    const blur = new MeshBasicMaterial({ color: 0x3b4252, transparent: true, opacity: 0.35, depthWrite: false, side: DoubleSide });
     for (const [body, at] of [
       [craft(new Geo(), 0), [[0, 1.9, 0.3]]],
       [carrier(new Geo(), 0), CARRIER_ROTORS],
@@ -351,9 +356,10 @@ export class View {
       const hull = new Mesh(body.build(), craftMat);
       hull.castShadow = true;
       const rotors = at.map(([x, y, z]) => {
-        const m = new Mesh(blades, craftMat);
+        const m = new Mesh(hub, craftMat);
         m.position.set(x, y, z);
         m.castShadow = true;
+        m.add(new Mesh(disc, blur));
         return m;
       });
       group.add(hull, ...rotors);
