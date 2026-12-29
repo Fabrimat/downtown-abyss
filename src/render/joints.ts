@@ -61,7 +61,7 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   floodlight: [over(11.2, CUT), over(5.6, CUT)],
   powerpylon: [over(9.4, CUT), over(4.7, CUT)],
   sirenmast: [over(5.25, CUT), over(2.6, CUT)],
-  windsock: [{ x: [0.1, MAX], y: [4, MAX] }, over(2.4, CUT)],
+  windsock: [{ x: [0.03, MAX], y: [4, MAX] }, over(2.4, CUT)],
   beacon: [over(3.8, CUT), over(1.95, CUT)],
   maypole: wide(7.05, over(3.5, CUT)),
   coasterpost: [over(3.2, CUT), over(1.4, CUT)],

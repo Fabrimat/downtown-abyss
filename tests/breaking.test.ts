@@ -57,6 +57,8 @@ describe('the parts of a model', () => {
   });
 
   test('only long and high things that stand still are listed, and nothing that drives or carries a load', () => {
+    // What goes in as one lump goes down as one.
+    for (const key of ['container', 'containers', 'boxbay', 'kiosk', 'stall', 'marketstall', 'sitehut', 'ticketbooth', 'statue', 'tree', 'bigtree', 'appletree'] as const) expect(KINDS).not.toContain(key);
     const rails: ArchKey[] = ['trammast', 'tramsign', 'tramlight', 'railsignal', 'stairs'];
     for (const key of KINDS) {
       const { cat, w, h, d } = ARCH[key];
@@ -264,6 +266,7 @@ describe('in the hole', () => {
         seen.far = Math.max(seen.far, out);
         expect(out, `${key}: seconds beside the opening`).toBeLessThan(0.5);
       });
+      expect(table.most, key).toBeGreaterThan(1);
     }
     console.info(`parts were beside the opening for up to ${seen.far.toFixed(2)} s, and up to ${seen.high.toFixed(1)} m high`);
   });
@@ -393,7 +396,9 @@ describe('in the hole', () => {
     const table = new Table(4, 2);
     table.put('billboard');
     table.step(4, () => {
-      if (table.breaking.count > 0) table.stage.clear();
+      if (table.breaking.count === 0) return;
+      table.stage.clear();
+      expect(table.breaking.count).toBe(0);
     });
     expect(table.most).toBeGreaterThan(1);
     expect(table.breaking.count).toBe(0);
@@ -438,8 +443,9 @@ describe('in the hole', () => {
           // The whole one may have stood beside the opening when it cracked, and its parts need a moment to get away from there.
           if (age < 0.2) return;
           const out = outside(breaking, game.hole);
+          // The wreaths of a maypole are wider than the opening that it fits into.
           if (out > worst) [worst, at] = [out, key];
-          expect(out, `${key}: metres through the ground, ${age.toFixed(2)} s after the crack`).toBeLessThan(0.25);
+          expect(out, `${key}: metres through the ground, ${age.toFixed(2)} s after the crack`).toBeLessThan(key === 'maypole' ? 0.35 : 0.25);
           expect(age, `${key}: seconds until all parts are gone`).toBeLessThan(3);
         });
         expect(table.most, key).toBeGreaterThan(1);
