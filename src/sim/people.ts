@@ -87,6 +87,8 @@ export class Walker {
   lost = 0;
   /** The table or the bench that somebody is getting up from. */
   seat: Box | null = null;
+  /** There was no room behind it when they got up, so they get away over it or past it. */
+  pinned = false;
   /** The place it walks to now, how close it has come, seconds since it came any closer, and seconds of squeezing through. */
   goalX = 0;
   goalZ = 0;
@@ -207,6 +209,15 @@ const AROUND = 9;
 const NOBODY: readonly Box[] = [];
 /** Those who do this are on their way. Others go round everybody else. */
 const GOING: ReadonlySet<Mode> = new Set<Mode>(['walk', 'flee', 'trip', 'fly', 'board', 'help']);
+
+/** Which way leads out of something over its closest side. */
+function backwards(t: Box, o: Obj): number {
+  const [dx, dz] = [o.x - t.x, o.z - t.z];
+  const f = dx * t.fx + dz * t.fz;
+  const s = dx * t.fz - dz * t.fx;
+  if (t.hd - Math.abs(f) < t.hw - Math.abs(s)) return f < 0 ? Math.atan2(-t.fx, -t.fz) : Math.atan2(t.fx, t.fz);
+  return s < 0 ? Math.atan2(-t.fz, t.fx) : Math.atan2(t.fz, -t.fx);
+}
 
 export class People {
   readonly list: Walker[] = [];
@@ -892,7 +903,7 @@ export class People {
     w.cross = null;
     w.deck = null;
     w.under = null;
-    w.seat = null;
+    w.pinned = false;
     w.bend = w.bent = w.lost = w.vain = w.thin = w.tries = w.alit = 0;
     w.goalX = w.goalZ = NaN;
     w.seat = null;
@@ -1263,8 +1274,8 @@ export class People {
     }
     const walls = this.around(w, runs, dt);
     const near = this.bystanders(w);
-    // Up from the table by any way, also between two of them.
-    if (w.seat && sunk(w.seat, o.x, o.z, BODY) <= 0) w.seat = null;
+    // Off the bench already, or has the table gone?
+    if (w.seat && (sunk(w.seat, o.x, o.z, BODY) <= 0 || !walls.includes(w.seat))) w.seat = null;
     // Whoever is inside something already gets out of it first, and is not held by it.
     const room = w.thin > 0 ? SLIM : BODY;
     for (const t of walls) if (t !== w.seat && sunk(t, o.x, o.z, room - 0.03) > 0) this.shake(o, t, dt);
@@ -1273,7 +1284,7 @@ export class People {
       const s = Math.sin(b);
       const c = Math.cos(b);
       for (const t of walls) {
-        if (t === w.seat) continue;
+        if (w.pinned && t === w.seat) continue;
         // Out of it is always fine, further into it never.
         const now = Math.max(0, sunk(t, o.x, o.z, room));
         for (const d of AHEAD) if (sunk(t, o.x + s * d, o.z + c * d, room) > now) return ((what = t), false);
@@ -1297,6 +1308,13 @@ export class People {
         w.sureAt = a;
       }
       return [vx, vz];
+    }
+    if (w.seat && !w.pinned) {
+      // Up from the bench with a step back, and then round the table. Between two of them by any way.
+      const b = backwards(w.seat, o);
+      if (dry(b) && clear(b)) return [Math.sin(b) * v, Math.cos(b) * v];
+      w.pinned = true;
+      if (dry(a) && clear(a)) return [vx, vz];
     }
     // Nobody steps onto the road to get round a bin, as long as there is another way.
     const pavement = !runs && !w.exposed && !w.over && !w.dash;
