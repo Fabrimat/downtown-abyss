@@ -22,8 +22,11 @@ export const VISITORS: Record<Key, (g: Geo) => void> = {
     }
     g.cyl(0, FLOOR + 1.19, 0, 2.9, 2.2, 0.55, 14, CREAM, 0, 0, false).cyl(0, FLOOR + 1.74, 0, 2.2, 0.8, 0.42, 14, CREAM);
     g.cyl(0, FLOOR + 2.16, 0, 0.16, 0.16, 0.12, 6, TEAL).ball(0, FLOOR + 2.4, 0, 0.32, 0.2, 0.32, TEAL);
-    // Two handles.
-    for (const s of [-1, 1]) g.box(s * 3.42, FLOOR + 0.9, 0, 0.16, 0.16, 1.1, CREAM);
+    // Two handles, each on two stubs that reach into the rim.
+    for (const s of [-1, 1]) {
+      g.box(s * 3.42, FLOOR + 0.9, 0, 0.16, 0.16, 1.1, CREAM);
+      for (const z of [-0.42, 0.42]) g.box(s * 3.185, FLOOR + 0.92, z, 0.37, 0.12, 0.14, CREAM);
+    }
   },
   // As round as a pear, one stalk for each eye, and never without a clipboard.
   alien: (g) => {

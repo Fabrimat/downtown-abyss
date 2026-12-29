@@ -983,7 +983,7 @@ export class People {
     this.pad.z = z;
     this.pad.r = r;
     for (const w of this.list) {
-      if (!w.active || w.base > 0 || w.mode === 'flee' || (w.mode !== 'walk' && w.mode !== 'idle' && w.mode !== 'stare' && w.mode !== 'gawk')) continue;
+      if (!w.active || w.base > 0 || w.mode === 'flee' || (w.mode !== 'walk' && w.mode !== 'idle' && w.mode !== 'stare' && w.mode !== 'gawk' && w.mode !== 'busy')) continue;
       if (Math.hypot(w.obj.x - x, w.obj.z - z) >= r) continue;
       w.mode = 'flee';
       w.under = null;
@@ -1894,12 +1894,17 @@ export class People {
       }
       // Not everyone runs in a perfectly sensible direction.
       const wobble = Math.sin(w.phase * 0.35) * 0.7;
-      let [ax, az, k] = [dx, dz, 1 / Math.max(d, 0.01)];
+      let ax = dx;
+      let az = dz;
+      let k = 1 / Math.max(d, 0.01);
       const { pad } = this;
       if (pad.r > 0) {
-        const [px, pz] = [o.x - pad.x, o.z - pad.z];
-        const far = Math.hypot(px, pz);
-        if (far < pad.r + 1) [ax, az, k] = [px, pz, 1 / Math.max(far, 0.01)];
+        const far = Math.hypot(o.x - pad.x, o.z - pad.z);
+        if (far < pad.r + 1) {
+          ax = o.x - pad.x;
+          az = o.z - pad.z;
+          k = 1 / Math.max(far, 0.01);
+        }
       }
       vx = (ax * k - az * k * wobble) * pace;
       vz = (az * k + ax * k * wobble) * pace;

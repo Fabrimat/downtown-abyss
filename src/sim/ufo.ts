@@ -62,6 +62,8 @@ const SMALLER = [1, 0.7, 0.5] as const;
 /** Half its width at scale 1, and the height of its floor. */
 const HALF = ARCH.ufo.w / 2;
 export const FLOOR = 1.2;
+/** Radius of the beam at scale 1. */
+export const BEAM = 1.9;
 /** How high it lifts things, and how fast they go down. */
 const LIFTED = 4.5;
 const SINK = 2;
@@ -242,10 +244,11 @@ export class Ufo {
   private fly(dt: number, h: Target): void {
     const { size: s, r } = this;
     const hover = HOVER * s;
-    const close = Math.hypot(this.x - h.x, this.z - h.z) < h.r + r + 2;
-    // The hole is where they want to be, or far away.
+    const gap = Math.hypot(this.x - h.x, this.z - h.z) - h.r - r;
+    const close = gap < 2;
+    // The hole is where they want to be, or far away. Whoever only comes to have a look does not turn them away.
     if (this.phase === 'come' || this.phase === 'lift' || this.phase === 'shift' || this.phase === 'down') {
-      if (close || Math.hypot(this.x - h.x, this.z - h.z) > h.r * 8 + 160) return this.leave();
+      if (gap < 0.5 || Math.hypot(this.x - h.x, this.z - h.z) > h.r * 8 + 160) return this.leave();
     }
     const bob = this.still || this.phase === 'stay' || this.phase === 'board' ? 0 : Math.sin(this.clock * 1.7) * 0.25 * s;
     if (!this.still && this.phase !== 'stay' && this.phase !== 'board') this.yaw += dt * 0.35;
@@ -330,7 +333,8 @@ export class Ufo {
       else if (o.y > 0.3 * this.size) this.hooks.dropped(o);
       else this.stranded(o);
     }
-    this.beam = this.light = 0;
+    // Also when it was eaten on its last metre: nobody runs away from there any more.
+    this.beam = this.light = this.people.pad.r = 0;
     this.phase = 'none';
     // Whatever still hangs there comes down on the spot.
     if (this.load) {
@@ -370,7 +374,7 @@ export class Ufo {
     if (!aim) return;
     const { o, chunk } = aim;
     // It may have been eaten since, or walked on.
-    if (o.state !== State.Still || o.chunk !== chunk || Math.hypot(o.x - this.hx, o.z - this.hz) > this.r * 0.8) return;
+    if (o.state !== State.Still || o.chunk !== chunk || Math.hypot(o.x - this.hx, o.z - this.hz) > BEAM * this.size) return;
     o.state = State.Driven;
     this.load = { o, chunk, index: o.index, up: o.y, yaw: 2 * Math.atan2(o.qy, o.qw), turn: 0 };
   }

@@ -42,7 +42,7 @@ import { signalPhase } from '../sim/signals';
 import { GAP, RUN } from '../sim/dam';
 import { spotOf } from '../sim/plan/dam';
 import { ROCKET, TANKS } from '../sim/plan/launch';
-import { FLOOR } from '../sim/ufo';
+import { BEAM, FLOOR } from '../sim/ufo';
 import { BROAD, FIELD, FIELDS, HALL } from '../sim/plan/mall';
 import { localOf, siteOf } from '../sim/plan/site';
 import { AIM_TIME } from '../sim/tender';
@@ -1515,7 +1515,7 @@ export class View {
     const { craft, beam, size } = g.ufo;
     this.beam.visible = craft !== null && beam > 0.01;
     if (!craft || !this.beam.visible) return;
-    const r = 1.9 * size;
+    const r = BEAM * size;
     this.beam.position.set(craft.x - origin.x, this.ground(craft.x, craft.z) + craft.y + FLOOR * size, craft.z - origin.z);
     this.beam.scale.set(r, craft.y + FLOOR * size, r);
     this.beam.material.opacity = 0.34 * beam;

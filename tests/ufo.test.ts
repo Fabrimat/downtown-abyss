@@ -242,12 +242,41 @@ test('when the hole comes while they are out they hurry back, and leave earlier'
   // Beside the craft, where it is close enough to be a nuisance.
   step(0.1, () => [x + ufo.r + 1, z]);
   expect(ufo.phase).toBe('board');
-  step(8, () => [x + ufo.r + 1, z]);
-  expect(said).toContain('leave');
-  // Whoever did not make it stands there like anybody else, on the ground.
-  for (const o of left(game)) expect([o.state, o.y]).toEqual([State.Still, 0]);
+  // No time at all: whoever did not make it stands there like anybody else, on the ground.
+  const stranded: (readonly [State, number])[] = [];
+  step(8, () => [x + ufo.r + 1, z], () => {
+    if (ufo.phase === 'board') (ufo as unknown as { t: number }).t = 0;
+    if (said.includes('leave') && stranded.length === 0) for (const o of left(game)) stranded.push([o.state, o.y]);
+  });
+  expect(stranded, 'they leave, and not all of them were quick enough').not.toHaveLength(0);
+  for (const o of stranded) expect(o).toEqual([State.Still, 0]);
   step(12, () => [x + ufo.r + 1, z]);
   expect(ufo.on).toBe(false);
+});
+
+test('eaten on the last metre nothing of it stays, and people run from the hole again', { timeout: 120_000 }, () => {
+  const { game, step, come } = run(21, 6);
+  const { ufo, people } = game;
+  expect(come()).toBe(true);
+  for (let k = 0; k < 60 / DT && !(ufo.phase === 'down' && ufo.low); k++) step(DT / 2);
+  expect(ufo.phase).toBe('down');
+  expect(people.pad.r).toBeGreaterThan(0);
+  const craft = ufo.craft!;
+  game.world.destroy(craft);
+  ufo.taken(craft);
+  expect([ufo.on, people.pad.r, left(game).length]).toEqual([false, 0, 0]);
+});
+
+test('not while the Department has a truce, but soon after', { timeout: 120_000 }, () => {
+  const { game, step } = run(7, 2);
+  const { ufo, crews } = game;
+  ufo.due = game.time;
+  step(8, undefined, () => void (crews.air.truce = 5));
+  expect([ufo.on, ufo.due > 0]).toEqual([false, true]);
+  crews.air.truce = 0;
+  let there = false;
+  step(70, undefined, () => void (there ||= ufo.on));
+  expect(there).toBe(true);
 });
 
 test('nobody sees them appear or vanish', { timeout: 240_000 }, () => {
@@ -269,13 +298,16 @@ test('nobody sees them appear or vanish', { timeout: 240_000 }, () => {
     expect(seen(ufo.craft!), 'at first').toBe(false);
     let last = true;
     let once = false;
+    let stands = false;
     step(WHOLE, undefined, () => {
       look();
       if (!ufo.craft) return;
+      if (ufo.phase === 'stay') stands ||= lens.sees(ufo.x, ufo.z, 0, 0);
       last = seen(ufo.craft);
       once ||= last;
     });
     expect(once, `in between it is in the picture, city ${seed}`).toBe(true);
+    expect(stands, `its place on the ground as well, city ${seed}`).toBe(true);
     expect(last, 'at the end').toBe(false);
     expect(ufo.on).toBe(false);
   }
