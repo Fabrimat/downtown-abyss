@@ -24,8 +24,8 @@ export const FILED = 40;
  * public buildings and villages of their own kind take blocks that held something else before, and
  * their yards have ways in from the road. 18: places that a city has only one of, or a few far apart:
  * a dam with a gorge between a road and a lake, an amusement park, and a launch site. 22: container
- * terminals and car ferries in the harbours. 43: goods trains, with a yard of their own at a terminal.
- * 44: ways into the harbour from the road, with gates and barriers.
+ * terminals and car ferries in the harbours. 23: a large shopping centre. 43: goods trains, with a
+ * yard of their own at a terminal. 44: ways into the harbour from the road, with gates and barriers.
  */
 export const WORLD = 44;
 
