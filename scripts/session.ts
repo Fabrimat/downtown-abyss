@@ -1,0 +1,85 @@
+/**
+ * Prototype: the session of a shared city, inside the development server. Only with SESSION=1, and
+ * only for pages on the same computer. See docs/coop.md.
+ */
+import type { Plugin } from 'vite';
+import { WebSocketServer, type WebSocket } from 'ws';
+import type * as Net from '../src/net/referee.ts';
+import type * as Saves from '../src/save.ts';
+
+const PATH = '/session';
+/** More than the largest report has. */
+const LARGEST = 4096;
+const HERE = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
+
+type Referee = Net.Referee;
+
+export function session(): Plugin {
+  return {
+    name: 'session',
+    apply: () => process.env['SESSION'] === '1' && !process.env['VITEST'],
+    configureServer(server) {
+      const lines = new WebSocketServer({ noServer: true, maxPayload: LARGEST });
+      let referee: Promise<Referee> | null = null;
+      const pages = new Map<number, WebSocket>();
+      const cost = { reports: 0, ms: 0, worst: 0, got: 0, sent: 0 };
+      const begin = async (): Promise<Referee> => {
+        const { Referee } = (await server.ssrLoadModule('/src/net/referee.ts')) as typeof Net;
+        const { WORLD } = (await server.ssrLoadModule('/src/save.ts')) as typeof Saves;
+        return new Referee(Number(process.env['SEED'] ?? 1), WORLD, () => performance.now() / 1000);
+      };
+      const post = (to: WebSocket, m: Uint8Array | string): void => {
+        if (to.readyState !== to.OPEN) return;
+        to.send(m);
+        cost.sent += m.length;
+      };
+      const tell = (m: Uint8Array | string, but: number): void => {
+        for (const [id, page] of pages) if (id !== but) post(page, m);
+      };
+      const admit = async (page: WebSocket): Promise<void> => {
+        page.on('error', () => page.terminate());
+        const r = await (referee ??= begin());
+        if (page.readyState !== page.OPEN) return;
+        const news = r.join();
+        post(page, JSON.stringify(news));
+        if (news.t !== 'welcome') return page.close();
+        const { id } = news;
+        pages.set(id, page);
+        tell(JSON.stringify({ t: 'joined', id }), id);
+        page.on('message', (data, packed) => {
+          const t = performance.now();
+          const answer = packed && Buffer.isBuffer(data) ? r.report(id, data) : null;
+          if (!answer) return page.close();
+          const ms = performance.now() - t;
+          cost.reports++;
+          cost.ms += ms;
+          cost.worst = Math.max(cost.worst, ms);
+          cost.got += (data as Buffer).length;
+          tell(answer.others, id);
+          if (answer.back) post(page, answer.back);
+        });
+        page.on('close', () => {
+          pages.delete(id);
+          r.leave(id);
+          tell(JSON.stringify({ t: 'left', id }), id);
+          // Nobody is left: the next one begins a new city.
+          if (pages.size === 0) referee = null;
+        });
+      };
+      server.httpServer?.on('upgrade', (req, socket, head) => {
+        if (new URL(req.url ?? '/', 'http://localhost').pathname !== PATH) return;
+        const { origin, host } = req.headers;
+        // Neither another computer nor a page of another site.
+        if (!HERE.has(req.socket.remoteAddress ?? '') || origin !== `http://${host}`) return void socket.destroy();
+        lines.handleUpgrade(req, socket, head, (page) => void admit(page));
+      });
+      // For measuring.
+      server.middlewares.use(`${PATH}/cost`, (_, res) => {
+        void Promise.resolve(referee).then((r) => {
+          res.setHeader('content-type', 'application/json');
+          res.end(JSON.stringify({ ...cost, gone: r?.gone, sum: r?.sum(), players: r && [...r.players] }));
+        });
+      });
+    },
+  };
+}

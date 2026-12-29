@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
+import { session } from './scripts/session.ts';
 import { tuning } from './scripts/tuning.ts';
 import { EARLY, LANGS, pick } from './src/lang/early.ts';
 
@@ -127,7 +128,7 @@ export default defineConfig({
   // Relative paths: the build runs from any folder of any static host.
   base: './',
   define: { __BUILD_LABEL__: JSON.stringify(LABEL) },
-  plugins: [tuning(), shortShaders(), firstWords(), offline()],
+  plugins: [tuning(), shortShaders(), firstWords(), offline(), session()],
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 900,

@@ -266,6 +266,9 @@ export class World {
     for (const [cx, cz, bits] of list) this.taken.set(chunkKey(cx, cz), bits);
   }
 
+  /** Told about everything that is gone from a chunk for good, while it is still where it was. */
+  onForfeit: ((loan: Loan, o: Obj) => void) | null = null;
+
   /** Where the power is out, for `t` more seconds. */
   readonly dark = { x: 0, z: 0, r: 0, t: 0 };
 
@@ -316,7 +319,9 @@ export class World {
     this.solids.remove(o);
     this.easing.delete(o);
     if (o.chunk) {
-      this.forfeit(this.lend(o));
+      const loan = this.lend(o);
+      this.forfeit(loan);
+      this.onForfeit?.(loan, o);
       if (SEATS.has(o.arch.key)) this.unseat(o.x, o.z);
       if (o.arch === ARCH.trammast) this.wires.lost(o.x, o.z);
       else if (o.arch === ARCH.tramwire) this.wires.version++;

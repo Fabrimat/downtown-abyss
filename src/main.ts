@@ -32,7 +32,9 @@ import { View } from './render/view';
 import { RUN_KEY, fileOpen, foreignRun, readKept, takeUp, writeKept, type Kept } from './kept';
 import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
-import { shelf } from './shelf';
+import type { Company } from './net/company';
+import { scratch } from './net/scratch';
+import { shelf as own } from './shelf';
 import { arrival } from './sim/atlas';
 import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
@@ -74,6 +76,9 @@ type Mode = 'title' | 'play' | 'map' | 'paused' | 'over';
 
 const params = new URLSearchParams(location.search);
 const debug = params.has('debug');
+/** Prototype: a city shared with other pages on this computer, see docs/coop.md. Not part of what is built. */
+const coop = import.meta.env.DEV && params.has('coop');
+const shelf = coop ? scratch(own) : own;
 const app = document.getElementById('app')!;
 const canvas = document.getElementById('scene') as HTMLCanvasElement;
 const save = loadSave(shelf);
@@ -208,6 +213,8 @@ async function boot(): Promise<void> {
   let told: Hand = 'mouse';
   /** Destination picked on the map. */
   let goal: Goal | null = null;
+  /** The others in a shared city. */
+  let company: Company | null = null;
 
   const buzz = (pattern: number | number[]): void => {
     if (save.settings.haptics && mode === 'play' && 'vibrate' in navigator) navigator.vibrate(pattern);
@@ -681,7 +688,7 @@ async function boot(): Promise<void> {
   const plans = new Map<string, Plan>();
   const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
-  const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
+  const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from' | 'joined'>): void => {
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
@@ -796,7 +803,8 @@ async function boot(): Promise<void> {
       left = null;
       shelf.remove(RUN_KEY);
       settle(save);
-      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening() });
+      newGame({ seed: seedFor(), mode: save.settings.mode, ...debugStart(), ...tools?.opening(), ...company?.opening() });
+      company?.attach(game);
       running = { id: runId(), n: 0, since: 0 };
     }
     save.season = game.season;
@@ -832,7 +840,7 @@ async function boot(): Promise<void> {
     canvas.focus();
     sound.run(true, true);
     input.by = ui.usesKeyboard ? 'keys' : phone ? 'touch' : 'mouse';
-    coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
+    coach = auto || company ? null : new Coach(game, save.learned, save.settings.marks);
     if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
     if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district) : news('endless')));
@@ -1238,7 +1246,7 @@ async function boot(): Promise<void> {
   });
   // Nobody plays in a window that is not in front.
   window.addEventListener('blur', () => {
-    if (!game.choice) pause();
+    if (!game.choice && !company) pause();
   });
 
   window.addEventListener('pointerdown', () => sound.wake(), { once: true, capture: true });
@@ -1331,6 +1339,7 @@ async function boot(): Promise<void> {
         }
       }
       game.update(dt, want.x, want.z);
+      if (mode === 'play') company?.update(dt);
       if (mode === 'play') {
         ledger?.update(dt);
         // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
@@ -1472,7 +1481,11 @@ async function boot(): Promise<void> {
   view.setLook(lookById(save.look));
   attract();
   applySettings();
-  if (autoplay) start();
+  if (coop) {
+    const { Company } = await import('./net/company');
+    company = await Company.join(`ws://${location.host}/session`, WORLD);
+  }
+  if (autoplay || company) start();
   requestAnimationFrame(frame);
   // The first picture comes first.
   setTimeout(() => void sound.load(), 1500);
@@ -1491,6 +1504,9 @@ async function boot(): Promise<void> {
         ui,
         sound,
         chart,
+        get company() {
+          return company;
+        },
         get goal() {
           return goal;
         },

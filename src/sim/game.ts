@@ -21,7 +21,7 @@ import { cradle } from './cradle';
 import { Larder } from './larder';
 import type { Lens } from './lens';
 import type { Gap } from './gaps';
-import { RUN_FORMAT, packPairs, packTaken, unpackPairs, unpackTaken, type Frozen } from './frozen';
+import { RUN_FORMAT, packPairs, packTaken, unpackPairs, unpackTaken, type Frozen, type Taken } from './frozen';
 import { RULES, type ModeId, type Rules } from './modes';
 import { MUTATIONS, TREATS, baseTraits,offer, traitsOf, type Mutation, type MutationId, type Traits } from './mutations';
 import { GULP, Organs, treat } from './organs';
@@ -218,6 +218,8 @@ export interface GameOptions {
   season?: Season;
   /** Is it Christmas, see calendar.ts? It stays like that for the whole run. */
   christmas?: boolean;
+  /** A city that others are in already: what they have taken from it, and its time. No cards there, because nobody can stop it. */
+  joined?: { taken: Iterable<Taken>; time: number; season: Season; christmas: boolean };
   /** A run that was put away. It decides about everything above, apart from the density. */
   from?: Frozen;
 }
@@ -416,21 +418,23 @@ export class Game {
     this.seed = opts.seed;
     this.mode = opts.mode ?? 'hungry';
     this.rules = RULES[this.mode];
-    this.cards = opts.cards ?? true;
+    this.cards = !opts.joined && (opts.cards ?? true);
     this.hooks = opts.hooks ?? NO_HOOKS;
     this.density = opts.density ?? 1;
     this.rng = new Rng(hash(opts.seed, 99));
     this.dealer = new Rng(hash(opts.seed, 95, opts.shuffle ?? 0));
     const rng = this.rng;
     // A plan that somebody began with on another day is of no use.
-    const christmas = opts.christmas ?? opts.plan?.christmas ?? false;
+    const christmas = opts.joined?.christmas ?? opts.christmas ?? opts.plan?.christmas ?? false;
     this.world = new World(opts.seed, opts.stage, opts.plan?.christmas === christmas ? opts.plan : new Plan(opts.seed, christmas));
     this.plan = this.world.plan;
     this.larder = new Larder(this.world, (cx, cz) => this.trail.has(cx, cz));
-    this.season = opts.season ?? 'summer';
+    this.season = opts.joined?.season ?? opts.season ?? 'summer';
     this.startYear = yearOf(this.season);
     weatherAt(this.startYear, this.weather);
-    this.bodies = new Bodies(this.world, (o) => this.swallow(o));
+    this.bodies = new Bodies(this.world, (o, home) => {
+      if (home?.kind !== 'friend') this.swallow(o);
+    });
     this.bodies.onSplash = (x, z, r) => this.hooks.splash(x, z, r);
     this.bodies.onBubbles = (x, z, r) => this.hooks.bubbles(x, z, r);
     this.flotsam = new Flotsam(this.world, this.bodies);
@@ -530,6 +534,11 @@ export class Game {
     while (this.menuIndex < MENU.length && MENU[this.menuIndex]!.need <= this.hole.r) this.menuIndex++;
     this.district = this.world.cutter.areaAt(this.hole.x, this.hole.z) ?? 'suburbs';
     if (from) this.thaw(from);
+    if (opts.joined) {
+      this.time = opts.joined.time;
+      this.lastDay = this.day;
+      this.world.miss(opts.joined.taken);
+    }
   }
 
   /** The run as it is now, to be put away. What moves is not part of it, see docs/saving.md. */

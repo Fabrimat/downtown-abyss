@@ -883,11 +883,15 @@ export class Organs {
   private sip(g: Gap): void {
     const { game } = this;
     this.mouth = g;
-    this.around(g.x, g.z, g.r + Math.hypot(g.ax, g.az), this.taste);
+    // What belongs to the city goes down there when its owner says so, and only then.
+    const friend = g.kind === 'friend';
+    if (friend) for (const o of [...game.world.strays]) this.taste(o);
+    else this.around(g.x, g.z, g.r + Math.hypot(g.ax, g.az), this.taste);
     game.traffic.offer(this.taste);
     for (const c of game.cycles.list) if (c.active && this.taste(c.obj)) game.cycles.release(c);
     for (const b of game.boats.list) game.sip(b, this.taste);
     for (const w of game.people.list) if (w.active && this.taste(w.obj)) game.people.release(w);
+    if (friend) return;
     // Whatever was already sliding toward the hole can end here as well.
     for (const b of game.bodies.list) {
       if (!b.active || b.home || b.caught >= 0 || b.obj.need > g.r || b.py < 0) continue;

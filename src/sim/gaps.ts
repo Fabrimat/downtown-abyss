@@ -8,7 +8,8 @@ import type { Bodies, HoleShape } from './bodies';
 
 export const MAX_GAPS = 12;
 
-export type GapKind = 'slot' | 'pup' | 'seam' | 'trap';
+/** `friend` is the hole of somebody else in the same city. What goes down there is not ours. */
+export type GapKind = 'slot' | 'pup' | 'seam' | 'trap' | 'friend';
 
 export interface Gap extends HoleShape {
   active: boolean;

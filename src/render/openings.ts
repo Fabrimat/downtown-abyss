@@ -109,7 +109,7 @@ if (gapCut) discard;
 
 /** Shaft depth in radii. What falls in is taken away just above the bottom. */
 const DEPTH = 2.5;
-const LOOK = { slot: 0, pup: 1, seam: 2, trap: 3 } as const;
+const LOOK = { slot: 0, pup: 1, seam: 2, trap: 3, friend: 1 } as const;
 
 /** Draws the inside of all openings in one call, and keeps the uniforms up to date. */
 export class Openings {

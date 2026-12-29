@@ -103,7 +103,7 @@ export class Bodies {
 
   constructor(
     private readonly world: World,
-    private readonly onSwallowed: (o: Obj) => void,
+    private readonly onSwallowed: (o: Obj, home: Gap | null) => void,
   ) {
     for (let i = 0; i < MAX_BODIES; i++) this.list.push(new Body());
   }
@@ -211,7 +211,7 @@ export class Bodies {
     for (const b of this.list) {
       if (!b.active) continue;
       // Whatever rolls under it, the hole comes first.
-      if (b.home && b.caught < 0 && Math.hypot(b.px - main.x, b.pz - main.z) < main.r) b.home = null;
+      if (b.home && b.home.kind !== 'friend' && b.caught < 0 && Math.hypot(b.px - main.x, b.pz - main.z) < main.r) b.home = null;
       const hole = b.home && gaps ? gaps.at(b.home, b.px, b.pz) : main;
       const { land } = this.world;
       land.slope(b.px, b.pz);
@@ -631,7 +631,7 @@ export class Bodies {
     }
     if (!b.eaten && b.py < -Math.min(b.hy * 0.4, hole.r * 0.5) - 0.12) {
       b.eaten = true;
-      this.onSwallowed(o);
+      this.onSwallowed(o, b.home);
     }
     if (b.py < -(hole.r * 1.9 + Math.max(b.hy, b.hx, b.hz))) {
       b.active = false;
