@@ -1817,7 +1817,10 @@ export class View {
           if (c) for (const o of c.objs) if (o && !o.base) consider(o);
         }
       }
-      for (const c of game.traffic.cars) if (c.active) consider(c.obj);
+      for (const c of game.traffic.cars) {
+        if (c.active) consider(c.obj);
+        if (c.active && c.tow) consider(c.tow.obj);
+      }
       for (const b of game.boats.list) if (b.active && b.up) consider(b.obj);
       for (const f of game.ferries.ships) if (f.obj) consider(f.obj);
       if (game.field.rover.obj) consider(game.field.rover.obj);
