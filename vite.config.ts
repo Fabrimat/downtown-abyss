@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { tuning } from './scripts/tuning.ts';
+import { ByTime } from './scripts/units.ts';
 import { EARLY, LANGS, pick } from './src/lang/early.ts';
 
 /** Commit and day of this build, for people. A plus stands for changes that were not committed. */
@@ -56,7 +57,9 @@ function offline(): Plugin {
       order: 'post',
       handler(_, bundle) {
         const contents = new Map<string, string | Uint8Array>();
-        for (const f of filesIn(config.publicDir)) contents.set(f, readFileSync(join(config.publicDir, f)));
+        // The pictures for the shop window are only fetched by a browser that shows it.
+        const [front, files] = [true, false].map((shop) => filesIn(config.publicDir).filter((f) => f.startsWith('store/') === shop)) as [string[], string[]];
+        for (const f of files) contents.set(f, readFileSync(join(config.publicDir, f)));
         // The developer tools are only fetched by those who open them.
         const extra = Object.keys(bundle).filter((f) => f.startsWith(TOOLS));
         for (const [name, item] of Object.entries(bundle)) if (!extra.includes(name)) contents.set(name, item.type === 'chunk' ? item.code : item.source);
@@ -72,7 +75,7 @@ function offline(): Plugin {
         if (page?.type !== 'asset') throw new Error('index.html is missing from the build');
         page.source = String(page.source).replace('__BUILD__', version);
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: version, label: LABEL }) });
-        list = [...contents.keys(), ...extra];
+        list = [...contents.keys(), ...extra, ...front];
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
@@ -134,5 +137,5 @@ export default defineConfig({
     rolldownOptions: { output: { chunkFileNames: (c) => (c.facadeModuleId?.endsWith('?tune') ? `${TOOLS}[hash].js` : 'assets/[name]-[hash].js') } },
   },
   // Machines that build other things at the same time are slow.
-  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000, sequence: { sequencer: ByTime } },
 });

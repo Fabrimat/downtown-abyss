@@ -207,7 +207,8 @@ describe.each([
 ] as const)('%s', (name, island, fits) => {
   test('people get on and off, cyclists let them cross, and nobody touches anybody', { timeout: 120_000 }, () => {
     const { game, halt } = place(island, fits);
-    const seen = busy(game, halt, 100);
+    // In 100 s a single tram stops, with its doors open for 8 to 12 s, and then often nobody comes from behind.
+    const seen = busy(game, halt, halt.kind === 'tram' ? 300 : 100);
     if (TELL) console.log(`BUSY ${name}: ${JSON.stringify({ ...seen, touched: seen.touched.length, berth: seen.berth.length })} ${seen.touched.slice(0, 6).join('; ')} ${[...new Set(seen.berth)].slice(0, 6).join(' ')}`);
     expect(seen.touched).toEqual([]);
     expect(seen.berth).toEqual([]);
