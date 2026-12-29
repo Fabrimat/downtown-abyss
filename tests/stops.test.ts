@@ -349,6 +349,38 @@ test('a car that waits for the hole leaves the crossing to a platform free', { t
   expect(on).toBe(0);
 });
 
+test('a bus that waits for a small hole further on leaves the crossing free as well, and dares to go on in the end', { timeout: 60_000 }, () => {
+  const { game, halt } = place(true, (_, trams) => trams);
+  const { line, side } = halt;
+  const at = crossAt(halt.bay!);
+  const s = side > 0 ? at : line.length - at;
+  // Ten metres are free between the crossing and the hole: too few to leave it, and more than from where it looks into a hole.
+  const r = 0.9;
+  const [x, z] = ride(line, side, s - ZEBRA - 0.6 + 10 + r + 1, laneAt(line, 0) + BEND);
+  Object.defineProperty(game.traffic, 'target', { get: () => 0, set: () => undefined });
+  const c = driver(game, 'bus', line, side, clearance(line, side > 0) + 6);
+  c.v = 3;
+  let on = 0;
+  let still = 0;
+  let past = false;
+  for (let t = 0; t < 50 && !past; t += DT) {
+    [game.hole.x, game.hole.z] = [x, z];
+    game.mass = massFor(r);
+    game.hunger = 90;
+    game.attention = 0;
+    game.update(DT, 0, 0);
+    if (game.choice) game.decline();
+    if (!c.active || c.line !== line || c.dir !== side) break;
+    past = c.s > s + ZEBRA + c.len / 2 + 1;
+    if (c.v > 0.1) continue;
+    still++;
+    if (Math.abs(c.s - s) < ZEBRA + c.len / 2) on++;
+  }
+  expect(still * DT).toBeGreaterThan(10);
+  expect(on).toBe(0);
+  expect(past, 'it creeps on over a hole that is smaller than itself').toBe(true);
+});
+
 test('no island reaches into the way in to a park', () => {
   const seek = ({ cutter }: World): Line => [...linesAround({ cutter }, 0, 0, 20)].find((l) => (l.right ?? l.left) && cutter.bays(l).some((b) => b.island))!;
   const old = new World(1);

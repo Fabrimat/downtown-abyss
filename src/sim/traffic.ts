@@ -1367,6 +1367,21 @@ export class Traffic {
     return bentAt(c.dir, c.dir > 0 ? s : c.line.length - s, this.world.cutter.bays(c.line));
   }
 
+  /**
+   * Metres in front of it to the edge of the hole in its lane, on a road with a platform. Along the lane and not along
+   * its nose: something long is still askew behind the bend, and looks past it.
+   */
+  private toHole(c: Car, env: TrafficEnv): number {
+    const { line } = c;
+    if (c.turn >= 0 || line.profile !== 'tram' || Math.hypot(env.x - c.obj.x, env.z - c.obj.z) > env.r + 60) return Infinity;
+    const bays = this.world.cutter.bays(line);
+    if (!bays.some((b) => b.deck && b.side === c.dir)) return Infinity;
+    const [d, s, side] = closest(line.pts, env.x, env.z);
+    const far = (c.dir > 0 ? s : line.length - s) - c.s;
+    const lane = laneAt(line, c.lane) + c.pull + bentAt(c.dir, s, bays);
+    return far > 0 && Math.abs(d * (side === c.dir ? 1 : -1) - lane) < env.r + 1.4 ? far - env.r - c.len / 2 : Infinity;
+  }
+
   /** Around the platform of a tram: behind it in the bend of the lane, or on the track like a siren that has somebody in front of it. */
   private skirting(c: Car): void {
     if (c.turn >= 0) return;
@@ -1603,11 +1618,14 @@ export class Traffic {
     const ahead = hx * fx + hz * fz;
     const beside = Math.abs(hx * fz - hz * fx);
     c.honk = Math.max(0, c.honk - dt);
+    const way = c.hunter ? Infinity : this.toHole(c, env);
+    let looks = false;
     if (c.hunter) {
       if (Math.hypot(hx, hz) < env.r + 9) gap = Math.min(gap, 0);
     } else if (ahead > 0 && beside < env.r + 1.4 && ahead < env.r + 9 + c.len / 2 && !(c.turn >= 0 && this.skirts(c, env))) {
       // Whoever has looked into it for long enough tries another road, or else creeps across if it is small.
       if (c.v < 0.1) c.faced += dt;
+      looks = true;
       if (c.faced > NERVE&& ahead < env.r + c.len / 2 + BRINK && saddled(o.arch.key)) {
         // They get off beside it and run. It falls to the other side, where the kerb is.
         this.release(c, 0, 0);
@@ -1623,10 +1641,15 @@ export class Traffic {
       // In a junction it holds up all the others, so it dares sooner.
       if (c.faced > (c.turn < 0 ? FACED * 2 : FACED) && small) cap = Math.min(cap, 2);
       else gap = Math.min(gap, ahead - env.r - c.len / 2 - 1);
-    } else if (c.v > 1) c.faced = 0;
+    } else if (c.v > 1 && way > 9 + c.span) c.faced = 0;
 
     // Nor does it wait for that on the crossing to a platform, and so it has to look further ahead there. Not when it dares to creep across.
-    if (!c.hunter && ahead > 0 && beside < env.r + 1.4 && (c.faced <= FACED * 2 || env.r >= o.arch.w * o.sx * 0.8)) gap = Math.min(gap, this.zebra(c, front, ahead - env.r - c.len / 2 - 1));
+    if (way < Infinity && (c.faced <= FACED * 2 || env.r >= o.arch.w * o.sx * 0.8)) {
+      const line = this.zebra(c, front, way - 1);
+      // Something long stops there before it comes near, and its patience ends as well.
+      if (line < Infinity && c.v < 0.1 && !looks) c.faced += dt;
+      gap = Math.min(gap, line);
+    }
 
     let seen = this.sight(c);
     if (rush && Math.min(seen, queue) < 1 && c.v < 0.3 && c.turn < 0 && !c.over && c.peer <= 0) seen = this.weave(c, seen);
