@@ -181,7 +181,7 @@ const BRINK = [0.06, 0.16, 0.3] as const;
 /** How far ahead they look for walls and benches, and how much room they need around their middle. */
 const AHEAD = [0.3, 0.75] as const;
 const BODY = 0.27;
-/** Metres from a vehicle that crosses the pavement at which they wait for it, ahead of its way right beside it, and beside the way of one that they let in, how far ahead they look in seconds, and how fast it has to be. */
+/** Metres from a vehicle that crosses the pavement at which they wait for it, ahead of its way, right beside it, and beside the way of one that they let in, how far ahead they look in seconds, and how fast it has to be. */
 const SHY = 1.2;
 const FLANK = 0.6;
 const LET = 1.2;
