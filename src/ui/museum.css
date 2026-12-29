@@ -1,0 +1,181 @@
+/*
+  The museum: a binder with pictures, see museum.ts. What it shares with the other files is in
+  pages.css. Measures and colours are in tokens.css.
+*/
+.museum-page {
+  grid-template-rows: max-content max-content max-content minmax(max-content, 1fr) max-content;
+}
+
+/* More rooms than fit side by side: as many as a finger can hit, in several rows on a phone. */
+.museum-page .binder-tabs {
+  grid-template-columns: repeat(auto-fit, minmax(var(--touch), 1fr));
+}
+
+/* In the hand: four rows of five. */
+@media (orientation: portrait) and (max-width: 640px) {
+  .museum-page .binder-tabs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+.binder-tabs .tab {
+  position: relative;
+}
+
+.fresh-mark {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border: var(--line) solid var(--ink);
+  border-radius: 50%;
+  background: var(--yellow);
+}
+
+.museum-page ul.cards {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 6.75rem), 1fr));
+}
+
+.card.piece {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
+  text-align: center;
+}
+
+.exhibit {
+  display: block;
+  width: 4.5rem;
+}
+
+/* Not over everything and deaf to scrolling, as the canvas of the city is, see style.css. */
+.exhibit canvas {
+  position: static;
+  width: 100%;
+  height: auto;
+  touch-action: auto;
+}
+
+.exhibit.large {
+  width: 8.5rem;
+  border-radius: var(--corner);
+  cursor: grab;
+  /* Up and down still scrolls the page. */
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.exhibit.large:not([role]) {
+  cursor: auto;
+}
+
+.exhibit.large:active {
+  cursor: grabbing;
+}
+
+.exhibit.large:focus-visible {
+  outline: 3px solid var(--day-ink);
+  outline-offset: -3px;
+  box-shadow: 0 0 0 3px var(--day-chalk);
+}
+
+/* Only its shape: dark on paper, and pale in the dark theme, see dark.css. */
+.card.unknown canvas,
+.exhibit.large:not([role]) canvas {
+  filter: brightness(0) opacity(0.62);
+}
+
+.tag {
+  justify-self: center;
+  padding: 0 var(--gap-2);
+  border: var(--line) solid var(--ink);
+  border-radius: var(--corner);
+  font-size: var(--text-s);
+}
+
+.card .below {
+  display: contents;
+}
+
+.more .tag {
+  justify-self: start;
+}
+
+.tag.new {
+  background: var(--yellow);
+}
+
+.museum-page li.empty {
+  grid-column: 1 / -1;
+}
+
+/* A phone on its side, or a wide screen: the slip goes beside the cards, as in the other files. */
+@media (orientation: landscape) and (min-width: 640px) {
+  .museum-page {
+    grid-template-columns: minmax(0, 40rem) minmax(11rem, 17rem);
+    grid-template-rows: max-content max-content max-content minmax(max-content, 1fr);
+  }
+
+  .museum-page > header,
+  .museum-page > .choice {
+    grid-column: 1 / -1;
+  }
+
+  .museum-page .exhibit.large {
+    justify-self: center;
+    width: min(100%, 15rem);
+  }
+}
+
+/* The slip has to fit on a phone on its side: the filter goes beside the name, and the thing beside its words. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .museum-page .exhibit.large {
+    width: 6.5rem;
+  }
+
+  :root:not(.huge-text) .museum-page {
+    grid-template-columns: minmax(0, 1fr) minmax(11rem, min(21rem, 44%));
+    grid-template-rows: max-content max-content minmax(max-content, 1fr);
+  }
+
+  :root:not(.huge-text) .museum-page > header {
+    grid-column: 1;
+  }
+
+  :root:not(.huge-text) .museum-page > .choice {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: center;
+  }
+
+  :root:not(.huge-text) .museum-page .more {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 700px) {
+  .exhibit.large {
+    width: 6.5rem;
+  }
+}
+
+:root.huge-text .exhibit.large {
+  width: 5.5rem;
+}
+
+/* A dark shape would be gone on the black of the system. */
+@media (forced-colors: active) and (prefers-color-scheme: dark) {
+  .card.unknown canvas,
+  .exhibit.large:not([role]) canvas {
+    filter: brightness(0) invert(0.8);
+  }
+}
+
+@media (forced-colors: active) {
+  .fresh-mark {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}

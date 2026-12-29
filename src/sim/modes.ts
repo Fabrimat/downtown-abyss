@@ -11,11 +11,13 @@ export interface Rules {
   hunger: boolean;
   /** Operation Cork ends the run when it gets enough corks into the hole. */
   plug: boolean;
+  /** The Department shovels the hole shut all the time, so slowly that only who does nothing at all notices. */
+  fill: boolean;
 }
 
 export const RULES: Readonly<Record<ModeId, Rules>> = {
-  hungry: { id: 'hungry', hunger: true, plug: false },
-  sated: { id: 'sated', hunger: false, plug: true },
+  hungry: { id: 'hungry', hunger: true, plug: false, fill: false },
+  sated: { id: 'sated', hunger: false, plug: true, fill: true },
 };
 
 export const isMode = (v: unknown): v is ModeId => MODE_IDS.includes(v as ModeId);

@@ -5,6 +5,7 @@ import './ui/parts.css';
 import './ui/hud.css';
 import './ui/folder.css';
 import './ui/pages.css';
+import './ui/museum.css';
 import './ui/title.css';
 import './ui/slips.css';
 import './ui/map.css';
@@ -42,9 +43,12 @@ import { christmasOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
+import { forget } from './ui/museum';
 import { stepNote, type Hand } from './ui/steps';
 import { areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
+import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
+import { Exhibits } from './render/exhibit';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
 import { Updater } from './update';
@@ -82,6 +86,8 @@ if (!left) shelf.remove(RUN_KEY);
 /** Stamps for what older versions had counted already, and for a run that was cut off. */
 let backlog: Grant[] = settle(save);
 storeSave(shelf, save);
+/** Every kind of thing that was ever eaten. Written whenever the save is. */
+const museum = loadMuseum(shelf, save);
 const sound = new Sound();
 const ears = new Ears(sound);
 
@@ -174,6 +180,14 @@ async function boot(): Promise<void> {
   let auto: Autoplayer | null = null;
   /** The books of the run that is being played. */
   let ledger: Ledger | null = null;
+  /** Makes the pictures of the museum. Most visits never need it. */
+  let exhibits: Exhibits | null = null;
+  /** A run needs the memory of the pictures. */
+  const lockUp = (): void => {
+    forget();
+    exhibits?.dispose();
+    exhibits = null;
+  };
   /** Its name, how often it has been kept, and the seconds since then. */
   let running = { id: '', n: 0, since: 0 };
   /** Looks that could be worn when the run began. */
@@ -206,7 +220,11 @@ async function boot(): Promise<void> {
   };
   const hooks: GameHooks = {
     swallowed(o, points, mult, ratio, people) {
-      if (mode === 'play') ledger?.swallowed(o, people);
+      if (mode === 'play' && ledger) {
+        // First, because a stamp writes down everything there and then.
+        swallow(museum, o.arch.key, city);
+        ledger.swallowed(o, people);
+      }
       const { hole } = game;
       const big = ratio > 0.55;
       // It may have gone down one of the small openings.
@@ -755,6 +773,7 @@ async function boot(): Promise<void> {
     }
     save.season = game.season;
     storeSave(shelf, save);
+    lockUp();
     mode = 'play';
     auto = autoplay ? new Autoplayer(game) : null;
     wardrobe = new Set(LOOKS.filter((l) => l.unlocked(save)).map((l) => l.id));
@@ -807,6 +826,7 @@ async function boot(): Promise<void> {
 
   const resume = (): void => {
     if (mode !== 'paused' || lost || !upToDate()) return;
+    lockUp();
     mode = 'play';
     sound.unlock();
     sound.run(true);
@@ -851,7 +871,7 @@ async function boot(): Promise<void> {
     if (lost) pause();
   };
 
-  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.hole.r, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
+  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
 
   /** Whether there was room for the run when it was last kept. */
   let stored = true;
@@ -867,6 +887,7 @@ async function boot(): Promise<void> {
       stored = writeKept(shelf, left);
     } else if (!left) save.open = null;
     storeSave(shelf, save);
+    storeMuseum(shelf, museum);
     if (log.caution > 0) log.keep();
   };
 
@@ -882,6 +903,7 @@ async function boot(): Promise<void> {
     const unlocked = LOOKS.filter((l) => l.unlocked(save) && !wardrobe.has(l.id));
     // First it counts, then it goes. The other way round it could be lost in between.
     storeSave(shelf, save);
+    storeMuseum(shelf, museum);
     shelf.remove(RUN_KEY);
     // From now on there is something to lose.
     if (run.score > 0) void persist();
@@ -900,8 +922,8 @@ async function boot(): Promise<void> {
       corks: game.corks,
       rank,
       biggest: game.biggest,
-      corked: game.corked,
-      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger, game.corked),
+      end: game.end,
+      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger, game.end),
       unlocked,
       stamped,
     });
@@ -956,12 +978,14 @@ async function boot(): Promise<void> {
           // Without a point there is no report, but what was tried stays in the collection.
           ledger?.close();
           storeSave(shelf, save);
+          storeMuseum(shelf, museum);
           attract();
         }
       },
       gulp: () => {
         if (mode === 'play') game.gulp();
       },
+      seen: () => sound.play('notice', { rate: 1.35, gain: -6 }),
       map: openMap,
       department: openCase,
       choose: (m) => {
@@ -1033,12 +1057,21 @@ async function boot(): Promise<void> {
         return news;
       },
       live: () => (ledger ? game : null),
-      copyOut: () => pack(save, left),
-      fileOut: () => hand(FILE_NAME, pack(save, left)),
+      museum,
+      exhibit: (key, on, turn, bare) => (exhibits ??= new Exhibits(view.renderer)).draw(key, on, turn, bare),
+      looked: (key) => {
+        const known = museum.kinds[key];
+        if (!known?.fresh || !upToDate()) return;
+        known.fresh = false;
+        storeMuseum(shelf, museum);
+      },
+      copyOut: () => pack(save, left, museum),
+      fileOut: () => hand(FILE_NAME, pack(save, left, museum)),
       read: unpack,
       bringIn: (by) => {
         if (!upToDate()) return;
         replace(save, by.save);
+        if (by.museum) Object.assign(museum, by.museum);
         ({ left } = takeUp({ save, kept: by.kept }));
         if (left) stored = writeKept(shelf, left);
         else shelf.remove(RUN_KEY);
@@ -1047,6 +1080,7 @@ async function boot(): Promise<void> {
       wipe: () => {
         if (!upToDate()) return;
         wipe(save);
+        Object.assign(museum, openMuseum(save));
         left = null;
         shelf.remove(RUN_KEY);
         changed();
@@ -1093,6 +1127,7 @@ async function boot(): Promise<void> {
     ui.forgetNews();
     settle(save);
     storeSave(shelf, save);
+    storeMuseum(shelf, museum);
     void speak(wanted(save.settings.lang));
     view.setLook(lookById(save.look));
     ui.applySettings();
@@ -1346,13 +1381,17 @@ async function boot(): Promise<void> {
     // A slow machine draws few pictures, so it does more in each.
     if ((mode !== 'title' && mode !== 'over') || planAhead(clamp(real * 180, 2.5, 10))) game.world.prepare(game.hole.x, game.hole.z, 2.5, clock);
     ambience(dt);
-    if (metered) meter?.begin();
-    view.strain = mode === 'paused' ? 0 : Math.min(strain, 0.05);
-    view.render(game, mode === 'paused' ? 0 : dt);
-    if (metered) meter?.end();
+    // The pictures of the museum come from the same graphics card, and would each wait for a city that nobody sees.
+    const seen = !ui.hides;
+    if (seen) {
+      if (metered) meter?.begin();
+      view.strain = mode === 'paused' ? 0 : Math.min(strain, 0.05);
+      view.render(game, mode === 'paused' ? 0 : dt);
+      if (metered) meter?.end();
+    }
     ui.dim(game.night);
     if (frames === 60) log.worked();
-    if (log.trial) {
+    if (seen && log.trial) {
       proven = view.lit ? proven + 1 : 0;
       if (proven > PROOF || view.glow === 'failed' || view.glow === 'off') log.trial = false;
     }
@@ -1428,6 +1467,7 @@ async function boot(): Promise<void> {
           return goal;
         },
         save,
+        museum,
         looks: LOOKS.map((l) => l.id),
         setLook: (id: string) => view.setLook(lookById(id)),
         useAutoplayer: () => {
