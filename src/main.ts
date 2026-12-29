@@ -849,7 +849,7 @@ async function boot(): Promise<void> {
     if (lost) pause();
   };
 
-  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.hole.r, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
+  const summary = (): RunSummary => ({ id: running.id, score: game.score, time: game.time, radius: game.widest, city, world: WORLD, day: game.day, meals: game.meals, mode: game.mode, downs: game.downs, corks: game.corks, counts: { ...game.counts } });
 
   /** Whether there was room for the run when it was last kept. */
   let stored = true;
@@ -898,8 +898,8 @@ async function boot(): Promise<void> {
       corks: game.corks,
       rank,
       biggest: game.biggest,
-      corked: game.corked,
-      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger, game.corked),
+      end: game.end,
+      epitaph: epitaph({ ...run, ...run.counts }, game.rules.hunger, game.end),
       unlocked,
       stamped,
     });

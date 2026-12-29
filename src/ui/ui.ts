@@ -123,8 +123,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
-  /** Operation Cork ended it. */
-  corked: boolean;
+  /** Operation Cork ended it, or the crew with the spades. */
+  end: 'corked' | 'filled' | null;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;

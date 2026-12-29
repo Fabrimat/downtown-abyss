@@ -445,7 +445,7 @@ export const en = {
   pause: {
     title: 'Paused',
     resume: 'Keep eating',
-    endless: 'Only Operation Cork can end this run. Or you.',
+    endless: 'Operation Cork can end this run. So can you, or a very long nap.',
     update: 'A new version is ready. You can go on with this run after switching. If the city has changed, only its score comes along.',
     update_do: 'Switch to the new version',
     end: 'End this run',
@@ -581,6 +581,7 @@ export const en = {
     title: 'Filled in',
     title_left: 'Closed up',
     title_corked: 'Corked',
+    title_filled: 'Levelled',
     first: 'Your best run yet in this mode',
     rank: 'Number {n} on your list for this mode',
     best: 'Your best in this mode is {n}',
@@ -607,6 +608,7 @@ export const en = {
     end_big: 'Residents describe the view as "deeper than before".',
     end_left:'Left of its own accord. The Department is taking the credit.',
     end_corked: 'Operation Cork is complete. The champagne was in the budget.',
+    end_filled: 'Filled in by hand, one spade at a time. Nobody objected, you included.',
     end_plain: 'Traffic is moving again. Nobody will admit who signed this off.',
   },
 

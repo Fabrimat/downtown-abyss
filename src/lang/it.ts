@@ -428,7 +428,7 @@ export const it: Words = {
   pause: {
     title: 'In pausa',
     resume: 'Continua a mangiare',
-    endless: "Questa partita può chiuderla solo l'Operazione Tappo. O tu.",
+    endless: "Questa partita può chiuderla l'Operazione Tappo. O tu, o un pisolino molto lungo.",
     update: "C'è una nuova versione. Dopo l'aggiornamento puoi riprendere questa partita. Se la città è cambiata, resta solo il punteggio.",
     update_do: 'Aggiorna ora',
     end: 'Chiudi la partita',
@@ -555,6 +555,7 @@ export const it: Words = {
     title: 'Buca asfaltata',
     title_left: 'Chiusura per ferie',
     title_corked: 'Buca tappata',
+    title_filled: 'Buca livellata',
     first: 'La tua migliore partita finora in questa modalità',
     rank: 'Numero {n} nella tua classifica di questa modalità',
     best: 'Il tuo record in questa modalità è {n}',
@@ -581,6 +582,7 @@ export const it: Words = {
     end_big: 'I residenti trovano il panorama "più profondo di prima".',
     end_left:"La buca se n'è andata da sola. L'Ufficio se ne prende il merito.",
     end_corked: "L'Operazione Tappo è conclusa. Lo spumante era a bilancio.",
+    end_filled: 'La buca è stata riempita a mano, una palata alla volta. Nessuna obiezione, nemmeno da parte tua.',
     end_plain: 'Il traffico è tornato regolare. Nessuno ammette di aver firmato.',
   },
 
