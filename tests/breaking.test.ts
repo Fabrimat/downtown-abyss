@@ -432,8 +432,9 @@ describe('in the hole', () => {
     const dice = new Rng(5);
     const chance = vi.spyOn(Math, 'random').mockImplementation(() => dice.next());
     for (const key of KINDS)
-      for (const turn of [0, 1.9]) {
-        const table = new Table((ARCH[key].need * 1.3) / 0.85, 2);
+      // The smallest hole that it fits into, and a larger one.
+      for (const [turn, size] of [[0, 1.01], [1.9, 1.01], [0, 1.3], [1.9, 1.3]] as const) {
+        const table = new Table((ARCH[key].need * size) / 0.85, 2);
         const { breaking, game } = table;
         table.put(key, turn);
         let age = 0;
