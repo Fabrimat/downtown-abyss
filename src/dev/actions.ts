@@ -235,7 +235,9 @@ export class Actions {
   hour(h: Hour): void {
     mark('hour');
     const g = this.game;
-    g.time += (((HOURS[h] - g.dayPhase) % 1) + 1) % 1 * DAY_LENGTH;
+    const on = (((HOURS[h] - g.dayPhase) % 1) + 1) % 1 * DAY_LENGTH;
+    g.time += on;
+    g.known += on;
   }
 
   season(s: Season): void {

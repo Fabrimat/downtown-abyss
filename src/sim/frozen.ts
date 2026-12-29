@@ -26,6 +26,8 @@ export interface Frozen {
   /** Seconds until these work again, so that coming back is not a way around the wait. */
   waits: [gulp: number, lip: number, sight: number, file: number];
   time: number;
+  /** Seconds that the Department has known about the hole. */
+  known: number;
   x: number;
   z: number;
   startX: number;
@@ -169,6 +171,9 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Not there in runs from before the operation could end one.
   const hits = f['hits'] ?? 0;
   if (!finite(hits) || hits < 0 || hits > 99) return null;
+  // Nor how long the Department had known about it. Then it was all the time.
+  const known = f['known'] ?? f['time'];
+  if (!finite(known) || known < 0) return null;
   // Nor how much of the hole was shovelled full.
   const filled = f['filled'] ?? 0;
   if (!finite(filled) || filled < 0 || filled > 1) return null;
@@ -191,5 +196,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, filled, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, known, filled, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }
