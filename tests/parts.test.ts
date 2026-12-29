@@ -1,7 +1,7 @@
 /** How the browser tests are divided among the machines, see scripts/parts.ts. */
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
-import { divide, measure, secondsOf, testsIn, WHOLE, type Times } from '../scripts/parts';
+import { differing, divide, measure, secondsOf, testsIn, totalOf, WHOLE, type Times } from '../scripts/parts';
 
 const times = JSON.parse(readFileSync('e2e/times.json', 'utf8')) as Times;
 const LIST = `
@@ -40,7 +40,16 @@ test('one that has not been measured counts like the others of its file', () => 
   expect(secondsOf('c.spec.ts › another', known)).toBeGreaterThan(0);
 });
 
+test('it notices a test that is left out or would run twice', () => {
+  expect(differing(['a', 'b'], ['b', 'a'])).toEqual([]);
+  expect(differing(['a', 'b'], ['a'])).toEqual(['b']);
+  expect(differing(['a'], ['a', 'a › in a group'])).toEqual(['a › in a group']);
+  expect(differing(['a'], ['a', 'a'])).toEqual(['a']);
+});
+
 test('it reads what Playwright prints', () => {
+  expect(totalOf(LIST)).toBe(3);
+  expect(totalOf('Total: 1 test in 1 file')).toBe(1);
   expect(testsIn(LIST)).toEqual(['a.spec.ts › one of them', 'a.spec.ts › a group › one of them (really)', 'b.spec.ts › something else, 390x844']);
   const log = [
     '2026-01-01T10:00:00.0000000Z   \x1b[32m✓\x1b[39m   2 [smoke] › e2e/a.spec.ts:12:1 › one of them (500ms)',

@@ -9,7 +9,9 @@
  * runs twice. A test that nobody has measured yet counts as much as the others of its file.
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 /** Seconds: of a test in a file on average, and of single tests that take much longer. */
 export type Times = Readonly<Record<string, number>>;
@@ -52,6 +54,31 @@ export function divide(tests: readonly string[], parts: number, times: Times): s
 /** The tests in what `playwright test --list` prints, without the line at which they start. */
 export const testsIn = (list: string): string[] => [...list.matchAll(/^\s*\[smoke\] › (\S+?\.ts):\d+:\d+ › (.+)$/gm)].map((m) => m[1]! + SEP + m[2]!.trim());
 
+/** How many tests Playwright says that it has listed. */
+export const totalOf = (list: string): number => Number(/^Total: (\d+) tests?\b/m.exec(list)?.[1] ?? 0);
+
+/** What is in one list and not in the other, or there more often. */
+export function differing(a: readonly string[], b: readonly string[]): string[] {
+  const n = new Map<string, number>();
+  for (const t of a) n.set(t, (n.get(t) ?? 0) + 1);
+  for (const t of b) n.set(t, (n.get(t) ?? 0) - 1);
+  return [...n].filter(([, k]) => k !== 0).map(([t]) => t);
+}
+
+const listed = (...args: string[]): string => execFileSync('npx', ['playwright', 'test', '--project=smoke', '--list', '--reporter=list', ...args], { encoding: 'utf8', maxBuffer: 1 << 26 });
+
+/** What Playwright runs when it gets this list. It says nothing about a title that it does not find. */
+function taken(tests: readonly string[]): string {
+  const dir = mkdtempSync(join(tmpdir(), 'part-'));
+  try {
+    const file = join(dir, 'part.txt');
+    writeFileSync(file, `${tests.join('\n')}\n`);
+    return listed(`--test-list=${file}`);
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+}
+
 /** What the tests in these logs have taken. */
 export function measure(logs: string): Times {
   const files = new Map<string, Map<string, number>>();
@@ -81,11 +108,15 @@ if (import.meta.main) {
   } else {
     const [part, parts] = what.split('/').map(Number);
     if (!part || !parts || part > parts) throw new Error(`Which part? "${what}" is none, 3/12 would be one.`);
-    const tests = testsIn(execFileSync('npx', ['playwright', 'test', '--project=smoke', '--list', '--reporter=list'], { encoding: 'utf8', maxBuffer: 1 << 26 }));
+    const all = listed();
+    const tests = testsIn(all);
+    if (tests.length !== totalOf(all)) throw new Error(`Playwright has ${totalOf(all)} tests, and ${tests.length} of them can be read here.`);
     const times = JSON.parse(readFileSync(new URL('../e2e/times.json', import.meta.url), 'utf8')) as Times;
     const mine = divide(tests, parts, times)[part - 1]!;
     // Without a single test Playwright would have nothing to say against this part.
     if (mine.length === 0) throw new Error('There is nothing to run in this part.');
+    const odd = differing(mine, testsIn(taken(mine)));
+    if (odd.length > 0) throw new Error(`Playwright would leave these out, or run them twice. Is there a "›" or a line break in a title, or a group with the name of a test?\n${odd.join('\n')}`);
     const minutes = mine.reduce((n, t) => n + secondsOf(t, times), 0) / 60;
     console.error(`${mine.length} of ${tests.length} tests, about ${minutes.toFixed(0)} minutes of work`);
     console.log(mine.join('\n'));
