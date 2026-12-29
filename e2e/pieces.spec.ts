@@ -124,12 +124,15 @@ for (const s of SCENES) {
     await go(3, [fx, fz, fx, fz], mass);
     await page.screenshot({ path: `shots/pieces-${s.name}-0.png` });
     console.log(s.name, 'before', await go(0.5, [fx, fz, tx, tz], mass));
-    let was = 0;
+    let [was, left] = [0, ''];
     for (const [k, at] of s.at.entries()) {
-      console.log(s.name, at, await go(at - was, [tx, tz, tx, tz], mass));
+      left = await go(at - was, [tx, tz, tx, tz], mass);
+      console.log(s.name, at, left);
       await page.screenshot({ path: `shots/pieces-${s.name}-${k + 1}.png` });
       was = at;
     }
+    // Some of it is still there.
+    expect(left).toContain(s.key === 'tramwire' ? 'wirehang' : s.key);
     expect(errors).toEqual([]);
   });
 }
