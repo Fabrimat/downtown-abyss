@@ -65,8 +65,29 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   hqwing: [over(8.1, { z: [0, MAX], cut: true }), over(8.1, CUT), before(0, CUT)],
   hqarchive: [over(9.2, { x: [0, MAX], cut: true }), over(9.2, CUT), right(0, CUT)],
   hqtower: [over(53.24, FLOOR), over(33.2, CUT), over(18.8, CUT), over(10.5, CUT)],
+  // The middle of the bridge with everything that hangs from it, and the two pairs of legs
+  yardcrane: [{ z: [-9, 9], cut: true }, before(0)],
+  // The arm over the ship, the rest of what is up there, and the legs
+  quaycrane: [before(4, CUT), over(28.9, CUT), right(0, CUT)],
+  towercrane: [{ y: [12, MAX], z: [1.3, MAX], cut: true }, over(17.1, CUT), over(9, CUT)],
+  boxbay: [over(5.16, { x: [0, MAX], cut: true }), over(5.16, CUT), right(0, CUT)],
+  sitehut: [over(2.58, CUT), right(0, CUT)],
+  scoreboard: board(2.45),
+  launchboard: board(1.95),
+  floodlight: [over(11.2, CUT), over(5.6, CUT)],
+  powerpylon: [over(9.4, CUT), over(4.7, CUT)],
+  playtower: [over(2.35, CUT), right(0.01)],
+  pretzelcart: [over(2.15, CUT), right(0, CUT)],
+  cheesestand: [over(2.15, CUT), right(0, CUT)],
+  cocoastand: [over(2.25, CUT), right(0, CUT)],
+  fairstall: [over(2.3, CUT), right(0, CUT)],
+  ticketbooth: [over(2.25, CUT), right(0, CUT)],
+  // Both halves of the beam, and a tower on each side
+  fairgate: [over(3.95, { x: [0, 3.9], cut: true }), over(3.95, { x: [-3.9, 0], cut: true }), right(0)],
+  // The tip with the window, the tank above the orange ring, and the engines
+  fallenrocket: [before(3.55, CUT), before(-2.15, CUT)],
   // Trees
-  tree:[over(2, CUT)],
+  tree: [over(2, CUT)],
   poplar: [over(1.35, CUT)],
   appletree: [over(1.25, CUT)],
   bigtree: [over(3.05, CUT)],
@@ -75,8 +96,17 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   tourer: [before(0.1), over(1.33, CUT)],
   caravan: [over(1.33, CUT)],
   trailer: [over(0.72, { x: [-0.99, 0.99], z: [-2.24, 1.64], floor: true })],
+  motorhome: lorry(before(1.42, CUT), 0.95, -1.1),
+  campervan: long(0.6, 1.95),
+  // Both wings and the tail
+  lightplane: [right(1.7, CUT), { x: [-MAX, -1.7], cut: true }, { z: [-MAX, -1.35], cut: true }],
+  // What works on a site, a tip, a quay or a launch pad
+  excavator: [before(1.45, CUT), over(0.78, FLOOR), right(0)],
+  compactor: [before(2.7), over(1.98, { z: [-0.9, 0.9], floor: true }), before(0, CUT)],
+  straddle: [{ x: [-1.3, 1.3], y: [2.7, 9.35], cut: true, floor: true }, over(9.35, CUT), right(0)],
+  rocketcarrier: [over(1.29, { z: [0, MAX], cut: true }), over(1.29, CUT), before(0), right(0)],
   // Lorries
-  truck: lorry(before(1.7), 1.02, -1.05),
+  truck:lorry(before(1.7), 1.02, -1.05),
   mover: lorry({ y: [0, 2.345], z: [1.66, MAX] }, 0.98, -1.2),
   tipper: [before(1.6), { load: true, floor: true }, over(1, CUT)],
   tanker: lorry(before(2.5), 0.98, -1),

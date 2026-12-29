@@ -726,17 +726,6 @@ export class View {
     }
   }
 
-  /** A joint gives way: a little cloud, and splinters. */
-  private crack(x: number, y: number, z: number, size: number): void {
-    const n = Math.round(4 * this.quality.effects);
-    for (let k = 0; k < n; k++) {
-      const a = Math.random() * TAU;
-      const v = 1 + Math.random() * (1 + size);
-      const cloud = k % 2 === 0;
-      this.puff(x, y, z, clamp(size * (cloud ? 0.2 : 0.08), 0.08, 0.9), cloud ? 0xe6e0d3 : 0x6f6a72, Math.cos(a) * v, 1.5 + Math.random() * 2, Math.sin(a) * v, cloud ? 0.45 : 0.6, cloud ? 0 : 14, cloud ? 2.2 : 1);
-    }
-  }
-
   /** Dust and crumbs when something goes down. */
   crumble(x: number, z: number, size: number, colour: number, holeR: number): void {
     const n = Math.round(clamp(3 + (size / holeR) * 9, 3, 12) * this.quality.effects);
@@ -758,6 +747,17 @@ export class View {
         chip ? 14 : -0.5,
         chip ? 1 : 1.9,
       );
+    }
+  }
+
+  /** A joint gives way: a little cloud, and splinters. */
+  private crack(x: number, y: number, z: number, size: number): void {
+    const n = Math.round(4 * this.quality.effects);
+    for (let k = 0; k < n; k++) {
+      const a = Math.random() * TAU;
+      const v = 1 + Math.random() * (1 + size);
+      const cloud = k % 2 === 0;
+      this.puff(x, y, z, clamp(size * (cloud ? 0.2 : 0.08), 0.08, 0.9), cloud ? 0xe6e0d3 : 0x6f6a72, Math.cos(a) * v, 1.5 + Math.random() * 2, Math.sin(a) * v, cloud ? 0.45 : 0.6, cloud ? 0 : 14, cloud ? 2.2 : 1);
     }
   }
 
