@@ -138,7 +138,9 @@ A gulp just before the lid lands catches it, and one in the last 0.6 seconds bef
 | Warning before the barriers, and their way up | `NOTICE_TIME`, `RISE` | 2 s, 0.5 s |
 | A street stays closed, and gives way when pulled | `SHUT`, `TEAR` | 14 s, 2.4 s |
 | Streets closed at the same time, and per visit | `BLOCKS`, `ORDERS` | 2, 4 |
-| Between two of them, and the longest visit | `PAUSE`, `STAY` | 8 s, 55 s |
+| Between two of them | `PAUSE` | 8 s |
+| The car tries to get there, and the longest visit once it is there | `TRYING`, `STAY` | 45 s, 55 s |
+| A hole that is smaller is nothing for a ministry | `SMALL` | 1.3 m |
 | Until the next visit, when the file got too thin, and after the car was eaten | `REST`, `THIN`, `SHOCK` | 50 s, 15 s, 110 s |
 
 ### Closed for inspection
@@ -162,7 +164,7 @@ From 4, in the country, on the cable of a crawler that is there.
 | In the circle until it has the hole, and out of it until it has lost it | `NOTICE`, `FORGET` | 1.8 s, 1.4 s |
 | Radius of the circle | `wide()` | 4 m and 1.6 times the radius of the hole |
 | Trees that hide the hole, their height, and metres from its edge | `TREES`, `TALL`, `SHADE` | 2, 4 m, 2.5 m |
-| While it sees the hole | `field.ts`: `HELP`, `told`; `live()` in `game.ts` | the crawler is ready 1.5 times as fast and aims further ahead, the file does not get thinner, the eye on the folder is open, and every bite counts in full |
+| While it sees the hole | `field.ts`: `HELP`, `told`; `live()` in `game.ts` | the crawler is ready 1.5 times as fast and aims further ahead, the file does not get thinner, the eye on the folder is open, and a bite counts in full, except in a street that is closed for inspection |
 | Until the next one | `REST` | 60 s |
 
 ### Away from the roads

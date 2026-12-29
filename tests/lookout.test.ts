@@ -66,8 +66,9 @@ class Trip {
 describe('the balloon', () => {
   test('only at level 4', { timeout: 60_000 }, () => {
     const t = new Trip(7, 3, 3.8);
-    expect(t.until(() => t.phase !== 'none', 45)).toBe(false);
-    expect(t.game.field.rover.active || t.said.length === 0).toBe(true);
+    let crawler = false;
+    expect(t.until(() => ((crawler ||= t.game.field.rover.active), t.phase !== 'none'), 45)).toBe(false);
+    expect(crawler, 'there was one, and it had no balloon').toBe(true);
   });
 
   // Farms that the crawler gets close to. Between fences it may get stuck, and then it gives up.

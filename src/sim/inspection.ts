@@ -434,7 +434,8 @@ export class Inspection {
   private lower(b: Block): void {
     if (b.phase === 'mark') b.phase = 'none';
     if (b.phase !== 'rise' && b.phase !== 'shut') return;
+    // Down from where they are, also when they were still on their way up.
+    b.t = b.phase === 'rise' ? RISE - Math.max(0, b.t) : RISE;
     b.phase = 'sink';
-    b.t = RISE;
   }
 }

@@ -4,6 +4,7 @@ import { ARCH } from '../src/sim/archetypes';
 import { Game, NO_HOOKS } from '../src/sim/game';
 import { away } from '../src/sim/plan/shape';
 import { GATES, HUSH, LAST, type QuietEvent } from '../src/sim/quiet';
+import { UNSEEN } from '../src/sim/watch';
 import { State } from '../src/sim/world';
 import { massFor } from './places';
 
@@ -94,7 +95,7 @@ describe('closed for inspection', () => {
   });
 
   test('a meal in there counts for half in the file', { timeout: 60_000 }, () => {
-    const gain = (inside: boolean): number => {
+    const gain = (inside: boolean, seen = true): number => {
       const z = new Zone(7);
       expect(z.until(() => z.phase === 'shut', 60)).toBe(true);
       const { game } = z;
@@ -102,7 +103,7 @@ describe('closed for inspection', () => {
       game.quiet.holds = () => inside;
       const o = game.world.spawn(ARCH.sedan, at.x, at.z, 0, 1, 1, 1, 0xffffff, State.Loose);
       // Somebody outside would tell, so only the place makes a difference.
-      (game as unknown as { reported(o: unknown): boolean }).reported = () => true;
+      (game as unknown as { reported(o: unknown): boolean }).reported = () => seen;
       const before = (game.attention = 4);
       (game as unknown as { swallow(o: unknown): void }).swallow(o);
       return game.attention - before;
@@ -110,6 +111,8 @@ describe('closed for inspection', () => {
     const out = gain(false);
     expect(out).toBeGreaterThan(0);
     expect(gain(true) / out).toBeCloseTo(HUSH, 3);
+    expect(gain(false, false) / out).toBeCloseTo(UNSEEN, 3);
+    expect(gain(true, false) / out, 'both at once, and no less').toBeCloseTo(Math.min(HUSH, UNSEEN), 3);
   });
 
   test('a mast that lies on the ground has no tape and stays where it is', { timeout: 60_000 }, () => {
