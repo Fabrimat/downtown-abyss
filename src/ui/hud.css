@@ -548,6 +548,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A sale lasts half a minute and is no danger: the same panel, but small and without stripes. */
+.alarm.sale {
+  justify-self: start;
+  gap: 0.5rem;
+  margin-top: 0;
+  padding: 0.2rem 0.6rem;
+  background: var(--yellow);
+  font-size: var(--text-s);
+}
+
+.alarm.sale b {
+  font-size: var(--text-l);
+}
+
 .grant.waits {
   display: none;
 }
