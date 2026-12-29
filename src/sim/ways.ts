@@ -38,7 +38,7 @@ const GATES = [
   // Without a pavement a curve out of the lane ends further inside.
   [0, 1.4, 0], [0, 2.2, 0],
 ] as const;
-/** Metres more than a bend of the lanes needs. */
+/** Metres more than a bend of the lanes needs that is sharper than a square corner. */
 const SLACK = 0.05;
 /** Metres from the asphalt of a lane without a pavement to where a yard begins, and a little more. */
 const VERGE = 1.5;
@@ -531,11 +531,12 @@ export class Pilot {
     });
   }
 
-  /** Metres from the corner before place `k` of the lanes to where the curve around it begins and ends. Hardly any corner is quite square, and then there has to be a little more. */
+  /** Metres from the corner before place `k` of the lanes to where the curve around it begins and ends. At a sharp corner there has to be a little more, at a square one the row behind it has no room for that. */
   private bend(lanes: readonly number[], k: number): number {
     const [ax, az, bx, bz] = [lanes[k - 2]! - lanes[k - 4]!, lanes[k - 1]! - lanes[k - 3]!, lanes[k]! - lanes[k - 2]!, lanes[k + 1]! - lanes[k - 1]!];
     const turn = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
-    return Math.max(this.radius, this.radius * Math.tan(Math.min(turn, 2) / 2)) + SLACK;
+    const by = Math.tan(Math.min(turn, 2) / 2);
+    return by > 1.001 ? this.radius * by + SLACK : this.radius;
   }
 
   /** Where the curve around each corner of the lanes ends, so many metres to the right of the middle. */
