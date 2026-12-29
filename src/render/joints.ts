@@ -66,8 +66,8 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   coasterpost: [over(3.2, CUT), over(1.4, CUT)],
   glasspost: [over(5.9, CUT), over(2.9, CUT)],
   chimney: [over(15), over(7.5, CUT)],
-  // Cranes that work stay whole, those of the port and the one that turns. This one stands still.
-  towercrane: [{ y: [12, MAX], z: [1.3, MAX], cut: true }, over(17.1, CUT), over(9, CUT)],
+  // Cranes that work stay whole, those of the port and the one that turns. This one stands still. What hangs on its hook comes off, then the arm.
+  towercrane: [{ y: [12, 18.9], z: [5, 8] }, { y: [12, MAX], z: [1.3, MAX], cut: true }, over(17.1, CUT), over(9, CUT)],
   // Fences, roofs on posts and other frames
   fence: [right(0, CUT)],
   railing: [right(0, CUT)],
