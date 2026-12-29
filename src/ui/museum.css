@@ -805,12 +805,14 @@
   .halls {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
 
-  /* The sheet comes from the side, with the thing beside its words. */
+/* The sheet comes from the side, with the thing beside its words. */
+@media (orientation: landscape) {
   .placard {
     top: 0;
     left: auto;
-    width: min(32rem, 62%);
+    width: min(32rem, max(62%, 25rem));
     height: auto;
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -898,6 +900,17 @@
     width: 6.5rem;
   }
 
+  /* The button for the others only exists for people, and must not move the picture. */
+  :root.huge-text .placard .stage {
+    align-content: start;
+  }
+
+  /* In two lines it would cover the number for the height. */
+  :root:not(.huge-text) .sizes .other .btn {
+    padding-inline: var(--gap-2);
+    white-space: nowrap;
+  }
+
   /* Nor is there room for the drawing. */
   :root.huge-text .measured {
     display: none;
@@ -914,6 +927,31 @@
     overflow: visible;
     clip-path: none;
     font-size: var(--text-s);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 380px) {
+  .placard .exhibit.large {
+    width: 8.25rem;
+  }
+
+  :root.huge-text .placard .exhibit.large {
+    width: 5rem;
+  }
+
+  /* For the button below the number. */
+  :root:not(.huge-text) .sizes {
+    padding-bottom: 0.7rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 340px) {
+  .placard .exhibit.large {
+    width: 6.25rem;
+  }
+
+  :root.huge-text .placard .exhibit.large {
+    width: 3rem;
   }
 }
 

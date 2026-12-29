@@ -363,6 +363,42 @@ test('sizes and counts are drawn at the same place for everything, and said as p
   expect(errors).toEqual([]);
 });
 
+for (const [width, height, text] of [[568, 320, 1], [568, 320, 2], [640, 360, 1], [640, 360, 2]] as const) {
+  test(`on a low screen sideways nothing covers anything, ${width} x ${height}, letters ${text} times as large`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const day = '2026-12-28';
+    const errors = await open(page, '', { motion: 'reduced', text }, { ...MUSEUM, kinds: { person: [3, day, 'Lower Subsidence', 0], cow: [12, day, 'Lower Subsidence', 0] } });
+    await museum(page);
+    await enter(page, 'living');
+    const tops = new Set<number>();
+    for (const key of ['person', 'cow'] as const) {
+      await card(page, key).click();
+      const about = page.locator('.placard');
+      await expect(about.locator('strong')).toHaveText(t(`thing.${key}`));
+      const picture = (await about.locator('.exhibit.large').boundingBox())!;
+      tops.add(Math.round(picture.y));
+      const room = (await about.locator('.where').boundingBox())!;
+      const below = (await about.locator('.leaves').boundingBox())!;
+      expect(picture.y).toBeGreaterThanOrEqual(room.y + room.height);
+      for (const part of await about.locator('.metres:not(.none):visible, .sizes .btn').all()) {
+        const box = (await part.boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(picture.y + picture.height - 8);
+        expect(box.y + box.height).toBeLessThanOrEqual(below.y);
+      }
+      // The height can be read beside the button for somebody else.
+      if (key === 'person' && text === 1) {
+        const high = (await about.locator('.metres.tall').boundingBox())!;
+        const other = (await about.locator('.sizes .btn').boundingBox())!;
+        expect(other.y).toBeGreaterThanOrEqual(high.y + high.height - 4);
+      }
+      await page.keyboard.press('Escape');
+      await expect(about).toBeHidden();
+    }
+    expect(tops.size).toBe(1);
+    expect(errors).toEqual([]);
+  });
+}
+
 test('a run fills it, and the pause leads there and back', async ({ page }) => {
   const errors = await open(page, '&auto&mass=60', {}, null);
   const known = (): Promise<string[]> => page.evaluate(() => Object.keys((window as never as { abyss: { museum: { kinds: object } } }).abyss.museum.kinds));
