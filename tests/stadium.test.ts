@@ -244,8 +244,8 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
     expect(v.news).toEqual(['dark', 'off']);
     expect(game.match.phase).toBe('order');
     let through = 0;
-    let out = 0;
     const seen = new Set<Obj>();
+    const out = new Set<Obj>();
     v.wait(ORDER, () => {
       expect(game.traffic.target).toBeGreaterThanOrEqual(usual);
       for (const w of game.people.list) {
@@ -255,12 +255,13 @@ describe.each(first.map((f) => [name(f), f] as const))('the stadium of %s', { ti
           seen.add(w.obj);
           through++;
         }
+        if (b < 1 && seen.has(w.obj)) out.add(w.obj);
       }
-      out = Math.max(out, game.people.list.filter((w) => w.active && seen.has(w.obj) && localOf(v.q, w.obj.x, w.obj.z)[1] < 1).length);
     });
-    console.info(`${through} people through the gates, up to ${out} of them on the road at once`);
+    console.info(`${through} people through the gates, and ${out.size} of them as far as the road`);
     expect(through).toBeGreaterThan(20);
-    expect(out).toBeGreaterThan(3);
+    // The others are still on their way past the cars.
+    expect(out.size).toBeGreaterThan(8);
     v.wait(2);
     expect(game.match.phase).toBe('empty');
     // Nobody is stuck in the corners.
