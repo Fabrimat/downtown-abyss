@@ -19,7 +19,7 @@ const words = (s: string): PieceKey[] => s.trim().split(/\s+/) as PieceKey[];
 export const SHOWN: Record<Side, readonly PieceKey[]> = {
   front: words(`
     person jogger worker reveller
-    hen shoal
+    shoal croissant
     bush flowers bloom tree pine poplar bigtree rock crag log leafpile snowman lilies
     haystack scarecrow trough sprinkler churn beehive wheat corn cabbage pumpkin sunflower vine appletree bale coop barn greenhouse windmill
     can boxes bag cone hydrant bin postbox bench lamp signal sign busstop stopsign barrel pallet crate railing planter fountain billboard charger cup paper suitcase
@@ -39,11 +39,11 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     turbinehall coolingtower powerpylon transformer solarpanel windturbine trashheap compactor shellhouse scaffold sitehut fence bricks sandpile hospital policestation firehouse prisonwall prisongate watchpost cellblock school playtower goal football grandstand floodlight scoreboard grave crypt ghost controltower hangar lightplane windsock
     damwall buttress damblock powerhouse winchhouse sirenmast steeple
     fairgate ticketbooth fairstall balloonstand carousel droptower coaster coasterpost ferriswheel wheelframe fusebox
-    rocket rocketstage launchtower fueltank launchbutton launchboard bunker assemblyhall rocketcarrier radardish spyglass
+    rocket rocketstage launcharm launchtower fueltank launchbutton launchboard bunker assemblyhall rocketcarrier radardish spyglass
     lid stake`),
   side: words(`
     gazer farmer
-    cow sheep pig horse gull swan dolphin whale reindeer
+    hen cow sheep pig horse gull swan dolphin whale reindeer
     statue tool pizzaslice cheesewheel icecart trolley shopping
     cycle familybike cargobike racer scooter motorbike cruiser delivery
     caravan campervan tourer minibus coach schoolbus bus ambulance
@@ -51,16 +51,16 @@ export const SHOWN: Record<Side, readonly PieceKey[]> = {
     loco carriage gravy flatcar express expresscar railcar railcoach steamer oldcoach boxcar tankcar hopper shunter railcrane oldtram tramcab tramcar worktram tramwire
     boat barge jetty rowboat pedalo sailboat tug trawler ferry freighter gantry shipbow quaycrane yardcrane carferry cradle pontoon yacht canoe
     church onionchurch sleigh tent
-    towercrane coastercar swingship launcharm fuelhose
+    towercrane coastercar swingship fuelhose
     mixer chopper carrier crawler tender`),
   back: words('phone'),
-  other: words('foodtruck silo stairs linkspan croissant'),
+  other: words('foodtruck silo stairs linkspan'),
 };
 
 const turns = new Map<string, number>((Object.keys(SHOWN) as Side[]).flatMap((side) => SHOWN[side].map((key) => [key, TURN[side]] as const)));
 
 /** What lies flat would show only its edge: one looks down on these from higher up. */
-export const FLAT: readonly PieceKey[] = words('pretzel pizza pizzaslice pizzabox doughnut ringdoughnut croissant picnic towel lid lilies shoal sunflower sandcastle coaster');
+export const FLAT: readonly PieceKey[] = words('pretzel pizza pizzaslice pizzabox doughnut ringdoughnut croissant picnic towel lid lilies shoal sunflower canoe');
 
 const flat = new Set<string>(FLAT);
 
