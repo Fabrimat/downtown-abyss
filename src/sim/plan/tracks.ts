@@ -155,8 +155,8 @@ export function tramStops(plan: Plan, l: Line): TramStop[] {
 export function masts(l: Line): number[] {
   const a = terminus(l, true);
   const b = terminus(l, false);
-  const fixed: number[] = a ? [a.buffers - 1, a.near - 1, a.far + 1] : [easing(l, true)];
-  if (b) fixed.push(l.length - b.far - 1, l.length - b.near + 1, l.length - b.buffers + 1);
+  const fixed: number[] = a ? [a.buffers - 1, a.near - 1, a.far + 0.5] : [easing(l, true)];
+  if (b) fixed.push(l.length - b.far - 0.5, l.length - b.near + 1, l.length - b.buffers + 1);
   else fixed.push(l.length - easing(l, false));
   const out: number[] = [fixed[0]!];
   for (let k = 1; k < fixed.length; k++) {
