@@ -4,7 +4,10 @@
  */
 import { ARCH, type ArchKey } from '../archetypes';
 import { paint } from '../fleet';
+import { drive, room } from './drives';
 import type { Lot } from './fill';
+import { SURFACE } from './ground';
+import type { Line } from './net';
 import { TETHER } from '../animals';
 import { lengthOf, onRound, type Round, type Spot } from '../rounds';
 import { inside } from './shape';
@@ -140,21 +143,41 @@ export function settle(l: Lot): void {
   }
 }
 
+/** Metres from the middle of a farmhouse to the track beside it, and its width. */
+const TRACK = 8.6;
+export const TRACK_WIDE = 3.6;
+const GRAVEL = { surface: SURFACE.loose, colour: 0xb9a47e } as const;
+
 /** House, barn and yard beside a road, or only a barn. Fields without a road have neither: nobody could get there. */
 function farmyard(l: Lot): boolean {
   const { rng } = l;
   let done = false;
-  const yard = (x: number, z: number, fx: number, fz: number): void => {
+  const yard = (x: number, z: number, fx: number, fz: number, line: Line, ahead: boolean, s: number): void => {
     // (a, b): metres to the right along the road and away from it.
     const at = (a: number, b: number): [number, number] => [x + fz * a - fx * b, z - fx * a - fz * b];
     const put = (key: ArchKey, a: number, b: number, tint: number, s = 1, dx = fx, dz = fz): boolean => {
       const [px, pz] = at(a, b);
       return l.place(key, px, pz, dx, dz, tint, s, s, s, 0.2);
     };
-    const side = rng.chance(0.5) ? 1 : -1;
-    put('barn', side * 17, 5, rng.pick(BARNS), rng.range(0.9, 1.1));
-    put('silo', side * 26, 5, 0xd9dde0, 0.75);
-    if (rng.chance(0.5)) put('silo', side * 26, 10, 0xe8e2d2, 0.75);
+    let side = rng.chance(0.5) ? 1 : -1;
+    // A gravel track between the house and the barn, on the side where it can open onto the road.
+    const place = (k: number): number => s - (ahead ? 1 : -1) * k * TRACK;
+    const opens = (k: number): boolean => room(line, ahead ? 1 : -1, place(k), TRACK_WIDE, l.berths(line), l.drives);
+    if (!opens(side) && opens(-side)) side = -side;
+    const track = opens(side) && l.fits(...at(side * TRACK, 2), fz, -fx, TRACK_WIDE / 2, 7, 0);
+    if (track) {
+      l.drives.push({ ...drive(l.block.id, line, ahead ? 1 : -1, place(side), TRACK_WIDE, [...at(side * TRACK, -6), ...at(side * TRACK, 8.4)]), ground: GRAVEL });
+      const [ax, az, bx, bz] = [...at(side * TRACK - TRACK_WIDE / 2, -7), ...at(side * TRACK + TRACK_WIDE / 2, 9.6)] as const;
+      const [cx, cz] = at(side * TRACK + TRACK_WIDE / 2, -7);
+      const [ex, ez] = at(side * TRACK - TRACK_WIDE / 2, 9.6);
+      l.pads.push({ layer: 0, pts: [ax, az, ex, ez, bx, bz, cx, cz], ...GRAVEL });
+      l.hold(...at(side * TRACK, 1.3), fz, -fx, TRACK_WIDE / 2 + 0.5, 8.6);
+    }
+    // The largest barn just has room beside the track.
+    const out = track ? 1 : 0;
+    put('barn', side * (17 + out), 5, rng.pick(BARNS), rng.range(0.9, 1.1));
+    put('silo', side * (26 + out), 5, 0xd9dde0, 0.75);
+    if (rng.chance(0.5)) put('silo', side * (26 + out), 10, 0xe8e2d2, 0.75);
     const third = rng.next();
     if (third < 0.3) put('windmill', -side * 15, 6, rng.pick([0xf4efe2, 0xd9b48c, 0xb5654a]));
     else if (third < 0.62) for (let k = 0; k < 3; k++) put('greenhouse', -side * (11 + k * 7.6), 6, 0xffffff);
@@ -162,7 +185,12 @@ function farmyard(l: Lot): boolean {
     // The yard behind the house.
     put('tractor', side * 8, 12, rng.pick(MACHINES), 1, fz, -fx);
     put('trailer', side * 14, 14, rng.pick(MACHINES), 1, fz, -fx);
-    if (rng.chance(0.6)) put('pickup', side * 8, 3, paint(rng, 'pickup'));
+    if (rng.chance(0.6)) {
+      const tint = paint(rng, 'pickup');
+      // Behind the house, with its nose to the track.
+      if (track) put('pickup', side * 2, 7, tint, 1, fz * side, -fx * side);
+      else put('pickup', side * 8, 3, tint);
+    }
     put('coop', -side * 7, 13, rng.pick([0x9c4f4a, 0x4f6d7a, 0xc9964f]));
     herd(l, 'hen', 9, ...at(-side * 6, 18), 5);
     if (rng.chance(0.6)) {
@@ -170,19 +198,20 @@ function farmyard(l: Lot): boolean {
       put('trough', side * 20, 16, 0x8d95a3);
     }
     for (let k = 0; k < 5; k++) put('bale', side * (9 + k * 1.8), 18 + (k % 2) * 1.7, rng.pick(STRAW));
-    for (let k = 0; k < 4; k++) put('churn', side * (5.6 + k * 0.6), 6.2, 0xcfd6da);
-    for (let k = 0; k < 3; k++) put(rng.pick(['crate', 'barrel', 'pallet'] as const), side * 5.8, 8 + k * 1.5, 0xc9964f, 0.9);
+    for (let k = 0; k < 4; k++) put('churn', side * (track ? 5.6 : 5.6 + k * 0.6), track ? 6.2 + k * 0.7 : 6.2, 0xcfd6da);
+    for (let k = 0; k < 3; k++) put(rng.pick(['crate', 'barrel', 'pallet'] as const), side * (track ? 5.2 : 5.8), track ? 9.7 + k * 1.4 : 8 + k * 1.5, 0xc9964f, 0.9);
     put('farmer', side * 5, 14, rng.pick(DRESS));
     put('farmer', -side * 4, 11, rng.pick(DRESS));
     for (const [a, b] of [[-side * 24, 14], [side * 32, 12], [0, 17]] as const) put('bigtree', a, b, rng.pick(GREENS), 0.75);
   };
   const lonely = rng.chance(0.3);
   if (rng.chance(0.55)) {
-    l.front((place, left) => {
+    l.front((place, left, line, ahead, from) => {
       if (done || left < 34) return left;
-      const [x, z, fx, fz] = place(17 + rng.range(0, left - 34), 7);
+      const t = 17 + rng.range(0, left - 34);
+      const [x, z, fx, fz] = place(t, 7);
       done = l.place('house', x, z, fx, fz, rng.pick(HOMES), 1.05);
-      if (done) yard(x, z, fx, fz);
+      if (done) yard(x, z, fx, fz, line, ahead, ahead ? from + t : line.length - from - t);
       return left;
     });
   } else if (lonely) {

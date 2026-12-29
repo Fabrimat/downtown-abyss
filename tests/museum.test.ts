@@ -51,6 +51,17 @@ describe('every kind of thing', () => {
     }
     expect(Object.keys(pieces).sort()).toEqual(PIECES.map((p) => p.key as string).sort());
     expect(new Set(Object.values(pieces)).size).toBe(PIECES.length);
+    // Two cards with one name look like a mistake.
+    const names = PIECES.map((p) => String(things[p.key]).toLowerCase());
+    expect(names.filter((name, k) => names.indexOf(name) !== k)).toEqual([]);
+  });
+
+  test.each([['English', en], ['Italian', italian]] as const)('stands in a room whose tab has a word of its own in %s', (_, words) => {
+    const museum: Record<string, unknown> = words.museum;
+    const tabs = ROOMS.map((room) => String(museum[`tab_${room}`] ?? ''));
+    expect(new Set(tabs).size).toBe(ROOMS.length);
+    // As much as fits four times beside each other on the smallest phone.
+    for (const tab of tabs) expect(tab, tab).toMatch(/^.{1,9}$/);
   });
 
   test('no room is empty and no hint is idle', () => {

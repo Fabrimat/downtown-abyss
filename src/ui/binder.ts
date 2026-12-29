@@ -29,6 +29,8 @@ export interface Card {
 export interface Leaf {
   id: string;
   name: string;
+  /** One short word for the tab, if there are too many of them to know by their signs. */
+  word?: string;
   sign: string;
   /** How much of it there is: found, and altogether. */
   sum: readonly [number, number];
@@ -91,7 +93,7 @@ export function binder(id: string, name: string, leaves: readonly Leaf[], foot: 
   if (leaves.length === 1) return [el('div', 'tab-page', ...page(leaves[0]!)), slip];
   const book = tabs(
     name,
-    leaves.map((l) => ({ id: l.id, name: l.name, sign: l.sign, page: () => page(l) })),
+    leaves.map((l) => ({ id: l.id, name: l.word ?? l.name, sign: l.sign, page: () => page(l) })),
     was.leaf,
     (id) => (was.leaf = id),
   );

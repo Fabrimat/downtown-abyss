@@ -11,6 +11,8 @@ const LEAVE = 240;
 const FADE = 120;
 const MOVE = 240;
 const NEXT = 110;
+/** After this long it is over in any case. A busy browser may never begin an animation, and then never says that it ended. */
+const LIMIT = 1000;
 /** Pixels that it slides on its way out. */
 const SLIDE = 28;
 const EASE = 'cubic-bezier(0.2, 0.9, 0.3, 1)';
@@ -19,6 +21,26 @@ const EASE = 'cubic-bezier(0.2, 0.9, 0.3, 1)';
 const seen = (e: HTMLElement): DOMRect | null => (e.getClientRects().length > 0 ? e.getBoundingClientRect() : null);
 /** The play view is larger on a desk. Lengths in styles are from before that, those of a box from after it. */
 const zoomOf = (e: HTMLElement): number => (e as { currentCSSZoom?: number }).currentCSSZoom || 1;
+
+/** Does something once: when the animation ends, when it is cancelled, or when it should have ended long ago. */
+const atEnd = (a: Animation, end: () => void): void => {
+  const done = (): void => {
+    clearTimeout(timer);
+    a.onfinish = a.oncancel = null;
+    end();
+  };
+  const late = (): void => {
+    // Somebody has stopped it to look at it.
+    if (a.playState === 'paused') {
+      timer = setTimeout(late, LIMIT);
+      return;
+    }
+    done();
+    a.cancel();
+  };
+  let timer = setTimeout(late, LIMIT);
+  a.onfinish = a.oncancel = done;
+};
 
 export class Passing {
   private readonly copies = new Map<HTMLElement, Animation>();
@@ -52,9 +74,9 @@ export class Passing {
       if (Math.abs(d) < 0.5) return;
       const move = e.animate([{ translate: `0 ${d.toFixed(1)}px` }, { translate: '0 0' }], { duration: MOVE, easing: EASE });
       this.moves.set(e, move);
-      move.onfinish = move.oncancel = () => {
+      atEnd(move, () => {
         if (this.moves.get(e) === move) this.moves.delete(e);
-      };
+      });
     });
   }
 
@@ -82,10 +104,10 @@ export class Passing {
     const calm = this.calm();
     const out = copy.animate(calm ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, translate: '0 0' }, { opacity: 0, translate: `${way * SLIDE}px 0` }], { duration: calm ? FADE : LEAVE, easing: calm ? 'linear' : 'ease-in', fill: 'forwards' });
     this.copies.set(copy, out);
-    out.onfinish = out.oncancel = () => {
+    atEnd(out, () => {
       this.copies.delete(copy);
       copy.remove();
-    };
+    });
   }
 
   /** To be called before a slip comes in: it gives one that is leaving a moment. */
@@ -95,6 +117,7 @@ export class Passing {
 
   /** Nothing leaves any more, everything is in its place. */
   clear(): void {
+    for (const copy of this.copies.keys()) copy.remove();
     for (const a of [...this.copies.values(), ...this.moves.values()]) a.cancel();
   }
 }
