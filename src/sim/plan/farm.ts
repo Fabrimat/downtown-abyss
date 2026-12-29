@@ -144,7 +144,7 @@ export function settle(l: Lot): void {
 
 /** Metres from the middle of a farmhouse to the track beside it, and its width. */
 const TRACK = 8.6;
-const WIDE = 3.6;
+export const TRACK_WIDE = 3.6;
 const GRAVEL = { surface: SURFACE.loose, colour: 0xb9a47e } as const;
 
 /** House, barn and yard beside a road, or only a barn. Fields without a road have neither: nobody could get there. */
@@ -161,16 +161,16 @@ function farmyard(l: Lot): boolean {
     let side = rng.chance(0.5) ? 1 : -1;
     // A gravel track between the house and the barn, on the side where it can open onto the road.
     const place = (k: number): number => s - (ahead ? 1 : -1) * k * TRACK;
-    const opens = (k: number): boolean => room(line, ahead ? 1 : -1, place(k), WIDE, l.berths(line), l.drives);
+    const opens = (k: number): boolean => room(line, ahead ? 1 : -1, place(k), TRACK_WIDE, l.berths(line), l.drives);
     if (!opens(side) && opens(-side)) side = -side;
-    const track = opens(side) && l.fits(...at(side * TRACK, 2), fz, -fx, WIDE / 2, 7, 0);
+    const track = opens(side) && l.fits(...at(side * TRACK, 2), fz, -fx, TRACK_WIDE / 2, 7, 0);
     if (track) {
-      l.drives.push({ ...drive(l.block.id, line, ahead ? 1 : -1, place(side), WIDE, [...at(side * TRACK, -6), ...at(side * TRACK, 8.4)]), ground: GRAVEL });
-      const [ax, az, bx, bz] = [...at(side * TRACK - WIDE / 2, -7), ...at(side * TRACK + WIDE / 2, 9.6)] as const;
-      const [cx, cz] = at(side * TRACK + WIDE / 2, -7);
-      const [ex, ez] = at(side * TRACK - WIDE / 2, 9.6);
+      l.drives.push({ ...drive(l.block.id, line, ahead ? 1 : -1, place(side), TRACK_WIDE, [...at(side * TRACK, -6), ...at(side * TRACK, 8.4)]), ground: GRAVEL });
+      const [ax, az, bx, bz] = [...at(side * TRACK - TRACK_WIDE / 2, -7), ...at(side * TRACK + TRACK_WIDE / 2, 9.6)] as const;
+      const [cx, cz] = at(side * TRACK + TRACK_WIDE / 2, -7);
+      const [ex, ez] = at(side * TRACK - TRACK_WIDE / 2, 9.6);
       l.pads.push({ layer: 0, pts: [ax, az, ex, ez, bx, bz, cx, cz], ...GRAVEL });
-      l.hold(...at(side * TRACK, 1.3), fz, -fx, WIDE / 2 + 0.5, 8.6);
+      l.hold(...at(side * TRACK, 1.3), fz, -fx, TRACK_WIDE / 2 + 0.5, 8.6);
     }
     put('barn', side * 17, 5, rng.pick(BARNS), rng.range(0.9, 1.1));
     put('silo', side * 26, 5, 0xd9dde0, 0.75);
