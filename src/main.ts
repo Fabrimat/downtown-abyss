@@ -1339,7 +1339,7 @@ async function boot(): Promise<void> {
         const due = mode === 'play' && coach?.guide.step?.id === 'move' && ui.guideSeen;
         if (demo.update(dt, due, input.busy || padded, input.by, ui.reduced)) Object.assign(want, { x: demo.now!.x, z: demo.now!.z });
       }
-      game.fasting = demo.steers;
+      game.fasting = demo.shows;
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);

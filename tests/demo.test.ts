@@ -95,7 +95,10 @@ test('nothing falls in while somebody else shows how to steer', () => {
   game.fasting = true;
   for (let t = 0; t < 2; t += 0.05) game.update(0.05, 0, 0);
   expect([eaten(), game.score]).toEqual([0, 0]);
+  // Nor does watching cost anything.
+  expect([game.hunger, game.known, game.attention]).toEqual([100, 0, 0]);
   game.fasting = false;
   for (let t = 0; t < 2; t += 0.05) game.update(0.05, 0, 0);
   expect(eaten()).toBeGreaterThan(0);
+  expect(game.known).toBeGreaterThan(0);
 });

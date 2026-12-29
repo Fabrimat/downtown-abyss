@@ -98,6 +98,8 @@ export class Demo {
   by: Hand = 'touch';
   /** Whether the hole follows the show, and not the player. */
   steers = false;
+  /** Whether somebody is being shown something, also when the hole stays where it is. */
+  shows = false;
   private t = 0;
   private turns = 0;
   private quiet = PATIENCE;
@@ -105,12 +107,12 @@ export class Demo {
 
   stop(): void {
     this.now = null;
-    this.steers = false;
+    this.steers = this.shows = false;
     this.t = 0;
     this.quiet = PATIENCE;
   }
 
-  private shows(hand: Hand): Hand {
+  private turn(hand: Hand): Hand {
     return !desk(hand) ? hand : this.turns % 3 === 2 ? 'mouse' : 'keys';
   }
 
@@ -123,7 +125,7 @@ export class Demo {
     this.quiet = busy ? 0 : this.quiet + dt;
     if (this.quiet < PATIENCE) {
       this.t = 0;
-      this.steers = false;
+      this.steers = this.shows = false;
       // The drawn keys stay, and go down with those of the player. Everything else would be in the way.
       if (hand === 'keys') this.by = hand;
       this.now = hand === 'keys' ? { down: false, x: 0, z: 0, key: null, here: 1 } : null;
@@ -132,11 +134,12 @@ export class Demo {
     if (hand !== this.hand && !(this.hand && desk(hand) && desk(this.hand))) this.t = this.turns = 0;
     else this.t += dt;
     this.hand = hand;
-    this.by = this.shows(hand);
+    this.shows = true;
+    this.by = this.turn(hand);
     if (this.t >= lasts(this.by, calm)) {
       this.t = 0;
       this.turns++;
-      this.by = this.shows(hand);
+      this.by = this.turn(hand);
     }
     this.now = momentOf(this.by, this.t, calm);
     // With less movement the city stays where it is, too.

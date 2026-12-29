@@ -39,7 +39,7 @@ What is explained, and when, is in these files:
 - `src/coach.ts` watches a run for it, and knows where the thing is that a step is about.
 - `src/ui/steps.ts` has the words, for a finger, a mouse or the keyboard.
 - `src/ui/scenes.ts` has the picture of each step: a drawing with named parts, and the poses each part goes through. The cards need none, they lie there themselves.
-- `src/demo.ts` shows how to steer while nobody does: it moves the stick, keys, the mouse or a gamepad, and the hole follows. It gives way at once and comes back after three seconds without the player. Meanwhile nothing falls in (`game.fasting`), and the way the hole goes does not count as learned.
+- `src/demo.ts` shows how to steer while nobody does: it moves the stick, keys, the mouse or a gamepad, and the hole follows. It gives way at once and comes back after three seconds without the player. Meanwhile nothing falls in, hunger waits and so does the Department (`game.fasting`), and the way the hole goes does not count as learned.
 - `src/ui/acting.ts` draws that over the running game, with the real stick and the keys the player has, and presses the real button in a step about one. A touch is a ring that closes. There are no hands in it: they are always somebody's, and never everybody's.
 
 With less movement the pictures are still ones that follow each other, and the hole stays where it is.
