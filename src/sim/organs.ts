@@ -32,7 +32,7 @@ const SIGHT_WAIT = 40;
 export const DISH_TIME = 25;
 /** Fullness for every load of cement and every lid that the painted hole gets. */
 const WASTE = 9;
-/** Seconds the third eye stares before it gets bored. */
+/** Seconds the hole fancies one thing before it gets bored. */
 const STARE = 16;
 /** Something for the solver to keep free for what the hole itself takes. */
 const SPARE_BODIES = 30;
@@ -73,7 +73,7 @@ export class Organs {
   readonly fuses: Fuse[] = Array.from({ length: 3 }, () => ({ x: 0, z: 0, r: 1, t: 0 }));
   dish: Category | null = null;
   dishTime = 0;
-  /** What the third eye looks at. */
+  /** What the hole fancies: it counts more, and has a mark. */
   gaze: Obj | null = null;
   private stare = 0;
   /** The building that is being undermined, and for how long. */
@@ -577,7 +577,7 @@ export class Organs {
     this.tell('dish', hole.x, hole.z, 0);
   }
 
-  /** Picks something for the third eye to stare at. */
+  /** Picks something to fancy. */
   private watch(dt: number): void {
     if (!this.level.eye) return;
     const h = this.game.hole;

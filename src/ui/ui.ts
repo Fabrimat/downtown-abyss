@@ -22,6 +22,7 @@ import { effectLines } from './effects';
 import { Folder, caseSheet } from './folder';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
+import { Craving } from './craving';
 import { Signs } from './heard';
 import { lettering } from './lettering';
 import { fullDoor, fullLine, homeSlip } from './full';
@@ -235,6 +236,7 @@ export class Ui {
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
   private readonly signs = new Signs();
+  private readonly craving = new Craving(() => [...this.hud.querySelectorAll('.tally, .plan, .notices > *, .file, .today, .diet.on, .hands > *, .round.pause')]);
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
@@ -332,6 +334,7 @@ export class Ui {
       el('div', 'tape'),
       this.heave,
       this.arrow,
+      this.craving.el,
       this.signs.el,
       this.flag,
       el(
@@ -455,7 +458,7 @@ export class Ui {
     node.style.setProperty(prop, value);
   }
 
-  update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
+  update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }, up?: number) => boolean): void {
     const now = performance.now();
     this.score.set(number(g.score));
     this.set(this.size, 'size', metres(g.hole.r));
@@ -589,6 +592,7 @@ export class Ui {
       }
     }
     this.signs.update(g, this.save.settings.signs, this.stark, this.root.clientWidth, this.root.clientHeight, project);
+    this.craving.update(g, now, this.root.clientWidth, this.root.clientHeight, project);
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
     const lost = String(town !== null);
