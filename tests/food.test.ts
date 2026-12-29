@@ -5,14 +5,17 @@ import { BONE, CLIPS, bake, rotate, type ClipName, type Turn, type Vec } from '.
 import { LEFT, PIECES, STEP, make, pieces } from '../src/render/tailor';
 import { HABITS } from '../src/render/wardrobe';
 import { ARCH } from '../src/sim/archetypes';
+import { KITCHENS } from '../src/sim/eateries';
 import { AID, AIDS, HELD, HOLD, JOB, ROLES, chill, dropOf, type Held } from '../src/sim/folk';
 import { FOODS, MENUS, SNACKS, foodOf, sellerNear, serve, type Seller } from '../src/sim/food';
 import { DAY_LENGTH, Game } from '../src/sim/game';
 import { DROPPED } from '../src/sim/people';
 import { scoreFor } from '../src/sim/rules';
+import { FRONT } from '../src/sim/solids';
 import { CH } from '../src/sim/terrain';
 import { World, type Obj } from '../src/sim/world';
 import { born } from './census';
+import { layers } from './inside';
 import { DT, massFor, onStreet, walker } from './places';
 
 /** Places that stand in the city today. The others wait for shops of their own. */
@@ -312,4 +315,13 @@ describe('the shapes', () => {
     }
     console.log(`near/far: ${lines.join(', ')}; largest other thing ${most(false)}/${most(true)}; left hand ${LEFT}`);
   });
+});
+
+test('people keep away from what a restaurant has in front of its wall', () => {
+  for (const key of KITCHENS) {
+    let front = 0;
+    for (const l of layers(key)) if (l.low < 1.9) for (let k = 1; k < l.hull.length; k += 2) front = Math.max(front, l.hull[k]! - ARCH[key].d / 2);
+    expect(FRONT[key] ?? 0, key).toBeGreaterThan(front - 0.03);
+    expect(FRONT[key] ?? 0, key).toBeLessThan(front + 0.03);
+  }
 });

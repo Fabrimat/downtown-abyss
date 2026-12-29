@@ -43,6 +43,8 @@ export interface Frozen {
   siege: boolean;
   /** Corks it had got in. */
   hits: number;
+  /** How much of the hole is shovelled full, 0 to 1, in the mode without hunger. */
+  filled: number;
   meals: number;
   downs: number;
   corks: number;
@@ -164,6 +166,9 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Not there in runs from before the operation could end one.
   const hits = f['hits'] ?? 0;
   if (!finite(hits) || hits < 0 || hits > 99) return null;
+  // Nor how much of the hole was shovelled full.
+  const filled = f['filled'] ?? 0;
+  if (!finite(filled) || filled < 0 || filled > 1) return null;
   // Nor this one, from when every day was Christmas.
   const christmas = f['christmas'] ?? true;
   if (typeof christmas !== 'boolean') return null;
@@ -181,5 +186,5 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, filled, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

@@ -1,5 +1,6 @@
 /** Takes all progress from one device or address to another, as a text or as a file. */
 import { parseKept, type Kept, type State } from './kept';
+import { dump, parseMuseum, type Museum } from './museum';
 import { cityOf, defaultSave, parseSave, type Save } from './save';
 
 /** In front of every copy, so that no other text is taken for one. */
@@ -9,16 +10,22 @@ const LIMIT = 200_000;
 
 export const FILE_NAME = 'downtown-abyss-progress.txt';
 
-/** The run that was left goes along. Versions that do not know it leave it out. */
-export function pack(save: Save, kept: Kept | null = null): string {
-  const bytes = new TextEncoder().encode(JSON.stringify({ ...save, open: kept ? save.open : null, run: kept }));
+/** Everything that a copy brings. */
+export interface Copy extends State {
+  /** Null in a copy from before there was one. It says nothing about the one that is here. */
+  museum: Museum | null;
+}
+
+/** The run that was left goes along, and the museum. Versions that do not know them leave them out. */
+export function pack(save: Save, kept: Kept | null = null, museum: Museum | null = null): string {
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...save, open: kept ? save.open : null, run: kept, ...(museum ? { museum: dump(museum) } : {}) }));
   let s = '';
   for (const b of bytes) s += String.fromCharCode(b);
   return HEAD + btoa(s);
 }
 
 /** Null when the text is not a copy, or only a part of one. */
-export function unpack(text: string): State | null {
+export function unpack(text: string): Copy | null {
   // Mail and chat programs like to break long lines.
   const t = text.replace(/\s+/g, '');
   if (!t.startsWith(HEAD) || t.length > LIMIT) return null;
@@ -27,7 +34,8 @@ export function unpack(text: string): State | null {
     const raw = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
     const data: unknown = JSON.parse(raw);
     if (typeof data !== 'object' || data === null || !('version' in data) || !('totals' in data)) return null;
-    return { save: parseSave(raw), kept: 'run' in data ? parseKept(data.run) : null };
+    const save = parseSave(raw);
+    return { save, kept: 'run' in data ? parseKept(data.run) : null, museum: 'museum' in data ? parseMuseum(data.museum, save) : null };
   } catch {
     return null;
   }
