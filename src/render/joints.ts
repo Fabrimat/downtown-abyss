@@ -60,7 +60,7 @@ export const JOINTS: Readonly<Partial<Record<ArchKey, readonly Joint[]>>> = {
   crane: [{ y: [6, 13.1], z: [5.4, MAX] }, over(10.19), over(8.5, CUT), right(0, CUT)],
   // The Department: what is on the roof first, then the roof, then the walls
   motorhall: [{ x: [-5.5, 2.2], y: [6.15, MAX], z: [-2.2, 1], floor: true }, over(3, { x: [0, MAX], cut: true }), over(3, CUT), right(0, CUT)],
-  helihangar: [over(6.59, { x: [3.1, MAX], floor: true }), over(5.5, CUT), right(0, CUT)],
+  helihangar: [over(6.59, { x: [3.1, MAX], floor: true }), over(5.5, { x: [0, MAX], cut: true }), over(5.5, CUT), right(0, CUT)],
   corkworks: [{ x: [4.5, MAX], y: [5.9, MAX], z: [-5.5, -2.5], floor: true }, { x: [3.2, MAX], y: [6.15, MAX], z: [0, 4.8], floor: true }, over(3.2, CUT), right(0, CUT)],
   hqwing: [over(8.1, { z: [0, MAX], cut: true }), over(8.1, CUT), before(0, CUT)],
   hqarchive: [over(9.2, { x: [0, MAX], cut: true }), over(9.2, CUT), right(0, CUT)],
