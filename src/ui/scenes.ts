@@ -173,11 +173,12 @@ const SCENES: Partial<Record<StepId, Scene>> = {
     },
   },
   stamp: {
-    body: `${part('l', BEAM)}${part('h', HOLE)}<g transform="translate(78 84)">${INSPECTOR}</g>${FILE}${part('m', NOTED)}${part('n', NOTED)}${part('s', STAMP)}`,
+    body: `${part('l', BEAM)}${part('h', HOLE)}<g transform="translate(78 84)">${INSPECTOR}</g>${part('o', EYE_OPEN)}${FILE}${part('m', NOTED)}${part('n', NOTED)}${part('s', STAMP)}`,
     parts: {
       h: [[0, at(30, 74)], [1, at(30, 74)]],
-      l: [[0, at(72, 57, 'scale(0.6)'), 0], [0.08, at(72, 57, 'scale(0.6)'), 0], [0.14, at(72, 57, 'scale(0.6)'), 1], [1, at(72, 57, 'scale(0.6)'), 1]],
+      l: [[0, at(72, 57, 'scale(0.75)'), 0], [0.08, at(72, 57, 'scale(0.75)'), 0], [0.14, at(72, 57, 'scale(0.75)'), 1], [1, at(72, 57, 'scale(0.75)'), 1]],
       s: [[0, at(176, 34, 'rotate(12deg)')], [0.26, at(176, 34, 'rotate(12deg)')], [0.36, at(142, 60)], [0.42, at(142, 88)], [0.5, at(142, 60)], [0.6, at(168, 60)], [0.66, at(168, 88)], [0.76, at(180, 40, 'rotate(12deg)')], [1, at(180, 40, 'rotate(12deg)')]],
+      o: [[0, at(78, 20), 0], [0.08, at(78, 20), 0], [0.14, at(78, 20), 1], [1, at(78, 20), 1]],
       m: [[0, at(142, 78), 0], [0.41, at(142, 78), 0], [0.43, at(142, 78), 1], [1, at(142, 78), 1]],
       n: [[0, at(168, 78), 0], [0.65, at(168, 78), 0], [0.67, at(168, 78), 1], [1, at(168, 78), 1]],
     },

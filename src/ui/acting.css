@@ -253,7 +253,7 @@
 .stage .mark[stroke-width] { stroke-width: 8; }
 .stage .touched { fill: var(--chalk); fill-opacity: 0.35; stroke-width: 2.5; }
 .stage .gap { fill: none; stroke-dasharray: 4 3; }
-.stage .beam { fill: var(--yellow); fill-opacity: 0.75; stroke: none; }
+.stage .beam { fill: var(--yellow); }
 .stage .ribbon { fill: none; stroke: var(--hazard); stroke-width: 4; }
 .stage .alarm { fill: none; stroke: var(--hazard); stroke-width: 6; }
 .stage .thin { stroke-width: 1.6; }
