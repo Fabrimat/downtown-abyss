@@ -29,7 +29,7 @@ interface Hook {
   view: {
     camera: { near: number };
     sun: { castShadow: boolean };
-    markMesh: { visible: boolean };
+    marksOn: boolean;
     renderer: { getContext(): WebGL2RenderingContext };
     stage: {
       decals: { mesh: { material: { uniforms: { uStep: { value: number } } } } };
@@ -83,7 +83,7 @@ function watch({ ways, frames, pace, part }: Watch): { jumps: number; turns: num
       g.hole.x = x + k * pace;
       for (let n = 0; n < (k ? 1 : 3); n++) {
         // Signs keep their size and place on the screen, so they always jump.
-        view.markMesh.visible = false;
+        view.marksOn = false;
         view.render(g, 0);
       }
       const px = new Uint8Array(w * h * 4);

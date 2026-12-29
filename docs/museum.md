@@ -22,8 +22,8 @@ giraffe: ['animals', 'zoo', 'rare'],
 
 That is the room, the hint, and `rare` for what not every city has near its centre. Then:
 
-1. A name in `thing` and a sentence in `piece`, in every language. 80 characters at most, which is two lines on a small phone.
-2. If the hint is new, its name in `HINTS` and its words as `hint_<name>` in `museum`. A new room goes into `ROOMS`, with `room_<name>` and an icon.
+1. A name in `thing` and a sentence in `piece`, in every language. 80 characters at most, which is two lines on a small phone. No two kinds have the same name.
+2. If the hint is new, its name in `HINTS` and its words as `hint_<name>` in `museum`. A new room goes into `ROOMS`, with `room_<name>`, one short word for its tab as `tab_<name>`, and an icon.
 3. If the city gives it a colour, one of them in `PAINT` in `src/render/sitters.ts`. Without one it is white, apart from what its model colours itself.
 
 `null` instead of a line is for what no city has, not yet or not any more. It is not shown and not counted, because nobody could ever find it. What is only another state of something else is `null` as well and has a line in `SAME`: a tram wire that hangs from one mast or lies on the ground counts as a tram wire, a rocket that fell over is a rocket, and a big wheel stays one when it rolls away. `tests/museum.test.ts` compares that with the simulation: something that is still used must not be `null`, and something that is not used must be.

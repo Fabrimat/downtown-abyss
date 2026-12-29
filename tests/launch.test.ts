@@ -7,6 +7,7 @@ import { Game, NO_HOOKS } from '../src/sim/game';
 import { COUNT, type LaunchEvent } from '../src/sim/launch';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { room } from '../src/sim/plan/drives';
+import { TRACK_WIDE } from '../src/sim/plan/farm';
 import { Land } from '../src/sim/plan/land';
 import { ARMS, BUTTON, DEEP, HALF, HOSES, ROCKET, SLIDE, TALL, TOWER, TRACKWAY, WAY } from '../src/sim/plan/launch';
 import { ROADS } from '../src/sim/plan/net';
@@ -83,7 +84,7 @@ describe('the plan of the launch site', () => {
       const { q, cutter } = f;
       expect(ROADS[q.line.kind], name(f)).toBe(true);
       expect(room(q.line, q.side, q.s, WAY), name(f)).toBe(true);
-      expect(cutter.drives(q.line).filter((d) => d.block === q.id).length, name(f)).toBe(1);
+      expect(cutter.drives(q.line).filter((d) => d.block === q.id && d.wide !== TRACK_WIDE).length, name(f)).toBe(1);
       for (const h of cutter.halts(q.line)) if (h.side === q.side) expect(Math.abs(h.s - q.s), name(f)).toBeGreaterThan(8);
       for (const it of things(f)) {
         if (it.arch.cat === 'people') continue;
