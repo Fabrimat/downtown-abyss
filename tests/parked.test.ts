@@ -1,10 +1,11 @@
-/** Where vehicles stand still in the plan of a city: never on a square, in a park, at a church or on a pavement. */
+/** Where vehicles stand still in the plan of a city: never on a square, in a park, at a church or on a pavement, unless in a space of a car park there. */
 import { appendFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { AFLOAT, type Archetype } from '../src/sim/archetypes';
 import { Game } from '../src/sim/game';
 import type { Area } from '../src/sim/plan/face';
 import { away, inside } from '../src/sim/plan/shape';
+import type { Stand } from '../src/sim/plan/stands';
 import { WALK } from '../src/sim/plan/streets';
 import { CH } from '../src/sim/terrain';
 import { World, type Obj, type Stage } from '../src/sim/world';
@@ -22,11 +23,12 @@ const REASON: ReadonlySet<string> = new Set(['foodtruck', 'taxi']);
 
 const wheels = ({ key, cat }: Archetype): boolean => (cat === 'vehicles' && !AFLOAT.has(key) && key !== 'cradle') || key === 'charger';
 
-test('nobody parks on a square, in a park, at a church or on a pavement', { timeout: 300_000 }, () => {
+test('nobody parks on a square, in a park, at a church or on a pavement, except in a space of a car park', { timeout: 300_000 }, () => {
   const wrong = new Map<string, number>();
   let squares = 0;
   let coaches = 0;
   let parked = 0;
+  let allowed = 0;
   for (const seed of SEEDS) {
     const { cutter } = new World(seed);
     const visited = new Map<number, boolean>();
@@ -35,6 +37,19 @@ test('nobody parks on a square, in a park, at a church or on a pavement', { time
       for (const f of cutter.plan.around(x, z, x, z)) for (const b of f.net.blocks) if (inside(b.pts, x, z)) return b.id;
       return -1;
     };
+    // Painted spaces for cars that have a way in from the road and a way out.
+    const spaces = new Set<Stand>();
+    const far = (SPAN + 1) * CH;
+    for (const f of cutter.plan.around(-far, -far, far, far)) {
+      for (const l of cutter.plan.lines(f)) {
+        for (const d of cutter.drives(l)) {
+          const yard = cutter.yard(d);
+          if (!yard?.drives.some((q) => q.way !== 'out') || !yard.drives.some((q) => q.way !== 'in')) continue;
+          for (const s of yard.stands) if (s.kind === 'space') spaces.add(s);
+        }
+      }
+    }
+    const marked = [...spaces];
     for (let i = -SPAN; i <= SPAN; i++) {
       for (let j = -SPAN; j <= SPAN; j++) {
         for (const it of cutter.cut(i, j).items) {
@@ -52,6 +67,10 @@ test('nobody parks on a square, in a park, at a church or on a pavement', { time
           // Not even half on it. Coaches wait for the ferry, and nowhere else.
           const where = pavement ? 'a pavement' : ((!area || ON_FOOT.has(area)) && !REASON.has(key)) || (key === 'coach' && area !== 'harbour') ? (area ?? 'the water or its edge') : null;
           if (!where) continue;
+          if (where !== 'a pavement' && marked.some((s) => Math.hypot(s.x - it.x, s.z - it.z) < 0.5 && Math.abs(Math.sin(it.yaw) * s.fx + Math.cos(it.yaw) * s.fz) > 0.95)) {
+            allowed++;
+            continue;
+          }
           wrong.set(`${key} in ${where}`, (wrong.get(`${key} in ${where}`) ?? 0) + 1);
           if (REPORT) appendFileSync(REPORT, `city ${seed}: ${key} in ${where} at ${it.x.toFixed(0)}, ${it.z.toFixed(0)}\n`);
         }
@@ -62,6 +81,7 @@ test('nobody parks on a square, in a park, at a church or on a pavement', { time
   }
   if (REPORT) appendFileSync(REPORT, `${coaches} of ${squares} squares and churches with a coach, ${parked} parked in ${SEEDS.length} cities of ${(((2 * SPAN + 1) * CH) / 1000).toFixed(1)} km\n${JSON.stringify([...wrong].sort((a, b) => b[1] - a[1]))}\n`);
   expect(parked).toBeGreaterThan(400);
+  expect(allowed).toBeGreaterThan(100);
   expect(Object.fromEntries(wrong)).toEqual({});
 });
 

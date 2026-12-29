@@ -265,8 +265,6 @@ export class Land extends Terrain {
     return this.around(cx, cz).malls;
   }
 
-  }
-
   arenasAt(cx: number, cz: number): readonly Site[] {
     return this.around(cx, cz).arenas;
   }

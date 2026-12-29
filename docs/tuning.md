@@ -169,10 +169,13 @@ Without hunger it can end the run (see [modes.md](modes.md)). There the circle f
 | How long somebody stands across the road before pushing something away, changing direction, or being given up | `NUDGE`, `ACROSS`, `JAMMED`, `LOST` in `traffic.ts` |
 | How close sirens pass others, how far they go to the wrong side, and when they back up | `BY`, `OVER`, `LOCKED`, `RETREAT` in `traffic.ts` |
 | How many cars turn in at a yard, and what share of the traffic may stand there | `SHARE`, `PART` in `visits.ts` |
+| How much more often they do it where it can be seen, and how much drivers like the road to such a yard | `CLOSE`, `MORE`, `LURE` in `visits.ts` |
+| Where small car parks and bays for coaches are, and how many | `LOOKS`, `DEEP`, `SQUARES`, `COACHES` in `plan/carparks.ts` |
+| How full car parks are at which time of the day | `SHARE` in `plan/crowds.ts` |
 | Seconds in a parking space and at a pump | `PARKED`, `FILLING` in `visits.ts` |
 | How long drivers wait before a way in, and for a gap on the way out until others let them in | `PATIENT`, `ASKS`, `LETS` in `visits.ts` |
 | How far from the hole nobody turns in, and when parked cars leave because of it | `WARY`, `FRIGHT` in `visits.ts` |
-| Room around a car on its way into a space, and how long it looks for a way | `ROOM`, `MOST` in `ways.ts` |
+| Room around a car on its way into a space, how long it looks for a way, and how many places it looks at in one step | `ROOM`, `MOST`, `AT_ONCE` in `ways.ts` |
 | Width of a parking space, and where the rows are | `BAY`, `ROWS` in `plan/errands.ts` |
 | Speed of the machines on the fields, and in a bend | `PACE`, `BEND` in `animals.ts` |
 | Rows of a machine: least distance between them, and least length | `BOW`, `WORTH` in `plan/farm.ts` |
@@ -251,7 +254,7 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | What | Where | Now |
 | --- | --- | --- |
 | Which regions have one | `SHARE` in `plan/mall.ts` | 0.8 of those that have room for it near houses, at a road wide enough to turn in, never two next to each other |
-| The car park | `SPACES`, `ISLANDS` in `plan/mallyard.ts` | 64 spaces, the most a yard can have. When the alarm rings everybody drives away, and nobody else turns in |
+| The car park | `SPACES`, `ISLANDS` in `plan/mallyard.ts` | 44 spaces in two rows, and a strip of trees beside the road. When the alarm rings everybody drives away, and nobody else turns in |
 | From the alarm to the water, and how long it runs | `PIPES`, `SPRAY` in `sim/mall.ts` | 3 s, 24 s |
 | What slides, and how often | `SLIP`, `RANGE` in `sim/mall.ts`, `SLIDING` in `game.ts` | one thing every 0.35 s, up to 26 m from the edge of the hole |
 | The sale | `SALE`, `DOUBLE` in `sim/mall.ts` | 30 s in which everything counts double. Only points, not growth |
@@ -259,7 +262,6 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 | Points | `shopped` in `game.ts` | more for each level of the hole |
 
 `tests/mall.test.ts` looks at the centres of several cities and takes them apart in several orders. `npx playwright test --project=shots mall.spec.ts` takes pictures. In the developer tools there is the place "Large shopping centre" and the event "Shopping centre gives way".
-
 
 ## The stadium
 

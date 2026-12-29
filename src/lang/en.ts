@@ -389,7 +389,6 @@ export const en = {
     mall_down: 'Closed for good',
     mall_down_note: 'The rest of the shopping centre has come down by itself',
 
-
     match_ball: 'Goal for the hole',
     match_ball_note: 'They have another ball. For now',
     match_won: 'The hole wins',
@@ -1970,6 +1969,7 @@ export const en = {
     doughnutsign: 'Doughnut sign',
     pizzasign: 'Pizza sign',
     pylon: 'Shop sign',
+    parksign: 'Parking sign',
   },
 
   /** Names on the signs of businesses, three for each kind. Puns are welcome. Long ones are squeezed. */
@@ -2574,6 +2574,7 @@ export const en = {
     priceboard: 'Prices went down. All of them, at once.',
     trolley: 'One wheel pulled to the left. Towards you, in fact.',
     pylon: 'Could be seen from the motorway. So could you.',
+    parksign: 'One more free space, and a rather deep one.',
     flowerkiosk: 'Says sorry in forty colours.',
     marketstall: 'The last kilo is always the cheapest.',
     xmasstall: 'Smells of cinnamon. The whole hole does, until March.',

@@ -316,6 +316,7 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   doughnutsign: 'metal',
   pizzasign: 'glass',
   pylon: 'metal',
+  parksign: 'metal',
   fashionshop: 'glass',
   toyshop: 'glass',
   soundshop: 'glass',

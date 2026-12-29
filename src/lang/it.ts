@@ -374,7 +374,6 @@ export const it: Words = {
     mall_down: 'Chiusura definitiva',
     mall_down_note: 'Il resto del centro commerciale è venuto giù da solo',
 
-
     match_ball: 'Gol della buca',
     match_ball_note: 'Hanno un altro pallone. Per ora',
     match_won: 'Vince la buca',
@@ -1938,6 +1937,7 @@ export const it: Words = {
     doughnutsign: 'Insegna con ciambella',
     pizzasign: 'Insegna con pizza',
     pylon: 'Totem del negozio',
+    parksign: 'Cartello di parcheggio',
   },
 
   signs: {
@@ -2539,6 +2539,7 @@ export const it: Words = {
     priceboard: 'I prezzi sono scesi. Tutti insieme.',
     trolley: 'Tirava un po\' a sinistra. Verso di te, cioè.',
     pylon: "Si vedeva dall'autostrada. Anche tu.",
+    parksign: 'Un posto libero in più, e piuttosto profondo.',
     flowerkiosk: 'Chiede scusa in quaranta colori.',
     marketstall: 'Signora, ultimo giro, si chiude.',
     xmasstall: 'Profuma di cannella. Il buco intero, fino a marzo.',

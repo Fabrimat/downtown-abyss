@@ -182,8 +182,6 @@ export class Ledger {
     else if (e === 'sale') this.best('bargain', 1);
   }
 
-  }
-
   match(e: MatchEvent): void {
     if (e === 'won') this.add('matches');
   }

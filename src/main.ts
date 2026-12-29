@@ -616,7 +616,6 @@ async function boot(): Promise<void> {
         ui.shout(title, note);
       } else ui.notice(title, note, e === 'alarm' || e === 'creak' ? 'pink' : 'yellow', e === 'alarm' || e === 'creak');
     },
-    },
     match(e, x, z, n) {
       if (e === 'panic') view.shake(0.6);
       if (mode !== 'play') return;

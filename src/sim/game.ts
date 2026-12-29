@@ -1142,7 +1142,6 @@ export class Game {
       const m = boarding.movers[k]!;
       if (canSwallow(m.obj.need, h.r, bite) && this.under(m.obj, rim) && this.take(m.obj, 0, 0)) boarding.lose(m);
     }
-    }
     // Those on the pitch, and the ball. With the last ball the match ends, and most of them are not on the list any more.
     const { near } = this.match;
     for (let k = near.length - 1; k >= 0; k--) {
@@ -1587,8 +1586,6 @@ export class Game {
     else if (e === 'down') points = this.reward(2500 + 500 * this.level);
     if (e === 'alarm' || e === 'down') this.attention = Math.min(5, this.attention + 0.5);
     this.hooks.mall(e, x, z, points);
-  }
-
   }
 
   /** The stadium reports. */
