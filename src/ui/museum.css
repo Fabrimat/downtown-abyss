@@ -895,9 +895,9 @@
     width: 9rem;
   }
 
-  /* With two lines on the button for the others below it. */
+  /* What is left above a button for the others with two lines. */
   :root.big-text .placard .exhibit.large {
-    width: 6.5rem;
+    width: clamp(3rem, 100dvh - 13rem, 6.5rem);
   }
 
   /* The button for the others only exists for people, and must not move the picture. */
@@ -945,10 +945,6 @@
     width: 8.25rem;
   }
 
-  :root.big-text .placard .exhibit.large {
-    width: 5rem;
-  }
-
   /* For the button below the number. */
   :root:not(.big-text) .sizes {
     padding-bottom: 0.7rem;
@@ -958,10 +954,6 @@
 @media (orientation: landscape) and (max-height: 340px) {
   .placard .exhibit.large {
     width: 6.25rem;
-  }
-
-  :root.big-text .placard .exhibit.large {
-    width: 3rem;
   }
 }
 
