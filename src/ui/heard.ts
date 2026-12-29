@@ -20,7 +20,7 @@ export interface Heard {
 }
 
 const mapSign = (path: string): string => svg(`<path d="${path}"/>`);
-const SIGN: Record<Kind, string> = {
+export const SIGN: Readonly<Record<Kind, string>> = {
   siren: ICON.police,
   helicopter: mapSign(MAP_PATH.heli),
   mixer: mapSign(MAP_PATH.mixer),

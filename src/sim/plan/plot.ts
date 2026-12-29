@@ -1,9 +1,9 @@
 /** A rectangle beside a road with a frame of its own, for places that are laid out as a whole. */
 import type { ArchKey } from '../archetypes';
-import { room, type Drive } from './drives';
+import { room, type Berth, type Drive } from './drives';
 import type { Item, Lot } from './fill';
 import type { Surface } from './ground';
-import { ROADS, type Line, type LineKind } from './net';
+import { ROADS, type Block, type Line, type LineKind } from './net';
 import { along, away, inside, reversed, type Pts } from './shape';
 import { STANDS, type Need, type Stand } from './stands';
 
@@ -15,6 +15,15 @@ export interface Pad {
   /** 0 is the yard itself, 1 lies on it, 2 is paint on top of that. */
   layer: 0 | 1 | 2;
 }
+
+/** A heap of snow along a line, highest on it and running out to one side: 1 is on the left of the way along it. */
+export interface Heap {
+  pts: Pts;
+  side: 1 | -1;
+}
+
+/** Corners of what is round, on a circle of one metre. */
+export const ROUND: readonly (readonly [number, number])[] = [[1, 0], [0.924, 0.383], [0.707, 0.707], [0.383, 0.924], [0, 1], [-0.383, 0.924], [-0.707, 0.707], [-0.924, 0.383], [-1, 0], [-0.924, -0.383], [-0.707, -0.707], [-0.383, -0.924], [0, -1], [0.383, -0.924], [0.707, -0.707], [0.924, -0.383]];
 
 /** Parts of the road where the middle of a plot may be, the best first. */
 const FEW = [0.5, 0.38, 0.62, 0.26, 0.74] as const;
@@ -38,6 +47,8 @@ export class Plot {
     private readonly uz: number,
     readonly wide: number,
     readonly deep: number,
+    /** Metres from here to the edge of the asphalt. */
+    readonly verge: number,
     /** The road, whether the plot goes along with it, and metres along the plot's way to its middle. */
     private readonly line: Line,
     private readonly ahead: boolean,
@@ -49,22 +60,35 @@ export class Plot {
     return [this.x + this.ux * a - this.uz * b, this.z + this.uz * a + this.ux * b];
   }
 
-  private yaw(fa: number, fb: number): number {
-    return Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb);
-  }
-
   /** Puts something down that looks along (fa, fb) in the frame of the plot. Null if there is no room. */
-  put(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, gap = 0.1): Item | null {
+  put(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, scale = 1, gap = 0.1): Item | null {
     const [x, z] = this.at(a, b);
-    if (!this.lot.place(key, x, z, this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb, tint, 1, 1, 1, gap)) return null;
+    if (!this.lot.place(key, x, z, this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb, tint, scale, scale, scale, gap)) return null;
     return this.lot.out[this.lot.out.length - 1]!;
   }
 
   /** The same without asking for room: under a roof, or somebody who needs hardly any. */
   under(key: ArchKey, a: number, b: number, fa: number, fb: number, tint = 0xffffff, folk?: Item['folk']): void {
     const [x, z] = this.at(a, b);
-    this.lot.put(key, x, z, this.yaw(fa, fb), tint, 1, 1, 1, false);
+    this.lot.put(key, x, z, Math.atan2(this.ux * fa - this.uz * fb, this.uz * fa + this.ux * fb), tint, 1, 1, 1, false);
     if (folk) this.lot.out[this.lot.out.length - 1]!.folk = folk;
+  }
+
+  /** Nothing else is put here from now on. `hw` and `hd` are half of its size along the road and away from it. */
+  keep(a: number, b: number, hw: number, hd: number): void {
+    const [x, z] = this.at(a, b);
+    this.lot.hold(x, z, this.ux, this.uz, hw, hd);
+  }
+
+  /** A person, who may sit at a table. */
+  someone(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
+    this.under('person', a, b, fa, fb, tint, folk);
+  }
+
+  /** One of a crowd, whose place came by chance. Nobody stands there if something or somebody already does. */
+  linger(a: number, b: number, fa: number, fb: number, tint: number, folk: Item['folk']): void {
+    const [x, z] = this.at(a, b);
+    if (this.lot.free(x, z, 0.45) && !this.lot.out.some((it) => it.arch.key === 'person' && Math.hypot(it.x - x, it.z - z) < 0.9)) this.someone(a, b, fa, fb, tint, folk);
   }
 
   /** Lets vehicles in from the road, `a` metres from the middle. The aisle inside is given in pairs of (a, b). */
@@ -76,10 +100,23 @@ export class Plot {
     const d: Drive = { line, side: ahead ? 1 : -1, s: ahead ? this.from + a : line.length - this.from - a, wide, to: [...this.at(lo, 0.2), ...this.at(hi, 0.2)], way, aisle: inner, block: this.lot.block.id, ...(ground && { ground }) };
     this.lot.drives.push(d);
     this.drives.push(d);
+    // Where the road bends there is a strip in front of the plot, and no garden may close the way with its hedge.
+    const [x, z] = this.at(a, -2);
+    this.lot.boxes.push({ x, z, ux: this.ux, uz: this.uz, hw: wide / 2 + 0.6, hd: 2.3 });
   }
 
-  pad(a0: number, a1: number, b0: number, b1: number, surface: Surface, colour: number, layer: Pad['layer'] = 0): void {
+  pad(a0: number, a1: number, b0: number, b1: number, surface: Surface, colour: number, layer: Pad['layer'] = 1): void {
     this.lot.pads.push({ layer, pts: [...this.at(a0, b0), ...this.at(a1, b0), ...this.at(a1, b1), ...this.at(a0, b1)], surface, colour });
+  }
+
+  /** A round piece of ground. */
+  round(a: number, b: number, r: number, surface: Surface, colour: number, layer: Pad['layer'] = 1): void {
+    this.lot.pads.push({ layer, pts: ROUND.flatMap(([c, s]) => this.at(a + c * r, b + s * r)), surface, colour });
+  }
+
+  /** A heap of snow along pairs of (a, b). It lies there in every season. */
+  heap(pts: Pts, side: Heap['side']): void {
+    this.lot.heaps.push({ pts: this.row(pts), side });
   }
 
   /** A place for one vehicle that drives in along (fa, fb). At a pump: which one, where somebody stands who fills up, and the lanes to it and away from it. */
@@ -138,13 +175,68 @@ export function plot(l: Lot, wide: number, deep: number, only?: LineKind, ways: 
       if (!ways.every(([a, w]) => room(line, side, ahead ? from + a : line.length - from - a, w, berths, l.drives))) continue;
       const [x, z, dx, dz] = along(pts, from);
       const [px, pz] = [x - dz * inset, z + dx * inset];
-      if (open(l, px, pz, dx, dz, wide, deep)) return new Plot(l, px, pz, dx, dz, wide, deep, line, ahead, from);
+      if (!open(l, px, pz, dx, dz, wide, deep) || !l.fits(px - (dz * deep) / 2, pz + (dx * deep) / 2, dx, dz, wide / 2, deep / 2, 0)) continue;
+      return new Plot(l, px, pz, dx, dz, wide, deep, inset - line.half, line, ahead, from);
     }
   }
   return null;
 }
 
-function open(l: Lot, x: number, z: number, ux: number, uz: number, w: number, d: number): boolean {
+/** The ways into a plot, which is as wide as this in the end. */
+export type Ways = (wide: number) => readonly Way[];
+const ON_FOOT: Ways = () => [];
+const FOOT = [0.5, 0.35, 0.65] as const;
+/** The same for a place that vehicles come to, which has to look a little longer. */
+const WHEELS = [0.5, 0.35, 0.65, 0.42, 0.58, 0.28, 0.72, 0.2, 0.8] as const;
+
+/** Can all of `ways` open onto the road here? */
+const opens = (line: Line, ahead: boolean, from: number, ways: readonly Way[], berths: readonly Berth[], drives: readonly Drive[]): boolean =>
+  ways.every(([a, w]) => room(line, ahead ? 1 : -1, ahead ? from + a : line.length - from - a, w, berths, drives));
+
+/** The largest plot of the wanted shape along one of the roads of a block, or null if even the smallest does not fit. */
+export function largest(l: Lot, wide: number, deep: number, least: number, ways = ON_FOOT): Plot | null {
+  let best: Plot | null = null;
+  for (const { line, ahead } of l.block.ring) {
+    if (!ROADS[line.kind] || line.length < 24) continue;
+    const berths = ways === ON_FOOT ? [] : l.berths(line);
+    const pts = ahead ? line.pts : reversed(line.pts);
+    const inset = l.inset(line) + 0.6;
+    for (const t of ways === ON_FOOT ? FOOT : WHEELS) {
+      const from = line.length * t;
+      const [x, z, dx, dz] = along(pts, from);
+      const [px, pz] = [x - dz * inset, z + dx * inset];
+      for (let k = 1; k >= least; k -= 0.1) {
+        const w = wide * k;
+        const d = deep * k;
+        if (best && best.wide >= w) break;
+        if (!opens(line, ahead, from, ways(w), berths, l.drives) || !open(l, px, pz, dx, dz, w, d)) continue;
+        best = new Plot(l, px, pz, dx, dz, w, d, inset - line.half, line, ahead, from);
+        break;
+      }
+    }
+  }
+  return best;
+}
+
+/** Whether a block has room for a plot, for choosing one before anything is built. Where the stops are nobody knows yet. */
+export function seat(b: Block, limits: Limits, inset: (l: Line) => number, wide: number, deep: number, least: number, ways = ON_FOOT): boolean {
+  return b.ring.some(({ line, ahead }) => {
+    if (!ROADS[line.kind] || line.length < 24) return false;
+    const pts = ahead ? line.pts : reversed(line.pts);
+    return (ways === ON_FOOT ? FOOT : WHEELS).some((t) => {
+      const from = line.length * t;
+      if (!opens(line, ahead, from, ways(wide * least), [], [])) return false;
+      const [x, z, dx, dz] = along(pts, from);
+      const by = inset(line);
+      return open({ block: b, limits }, x - dz * by, z + dx * by, dx, dz, wide * least, deep * least);
+    });
+  });
+}
+
+type Limits = readonly { pts: Pts; keep: number }[];
+
+/** Is the ground there part of the block, and clear of everything around it? */
+function open(l: { block: Block; limits: Limits }, x: number, z: number, ux: number, uz: number, w: number, d: number): boolean {
   const n = Math.ceil(w / PROBE);
   const m = Math.ceil(d / PROBE);
   for (let i = 0; i <= n; i++) {
@@ -156,6 +248,5 @@ function open(l: Lot, x: number, z: number, ux: number, uz: number, w: number, d
       if (!inside(l.block.pts, px, pz) || l.limits.some((q) => away(q.pts, px, pz) < q.keep - 0.5)) return false;
     }
   }
-  const [cx, cz] = [x - (uz * d) / 2, z + (ux * d) / 2];
-  return l.fits(cx, cz, ux, uz, w / 2, d / 2, 0);
+  return true;
 }

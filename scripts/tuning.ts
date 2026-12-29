@@ -28,7 +28,8 @@ const FIXED: Readonly<Record<string, readonly string[]>> = {
   'sim/traffic': ['POINTS'],
   'sim/plan/land': ['D', 'GRAD_X', 'GRAD_Z'],
   'sim/plan/macro': ['M', 'DI', 'DJ'],
-  'sim/plan/ground': ['LAYERS', 'ROUND'],
+  // The names of the surfaces are numbers for the shader.
+  'sim/plan/ground': ['LAYERS', 'ROUND', 'SURFACE', 'SNOWED'],
   'sim/plan/net': ['ROADS'],
 };
 /** The tools apply these again after every change. */

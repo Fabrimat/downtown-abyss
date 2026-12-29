@@ -33,6 +33,8 @@ export interface Scene {
   files: number;
   /** A crew of the Department that is about to do something. */
   threat: 'none' | 'mixer' | 'lid' | 'crawler' | 'tender';
+  /** Somebody who counts for the file sees the hole, so the eye on the folder is open. */
+  seen: boolean;
   /** The hole is on water. */
   afloat: boolean;
   /** A burning building in sight. */
@@ -43,7 +45,7 @@ export interface Scene {
 
 export type StepId =
   | 'move' | 'eat' | 'signs' | 'grow' | 'hunger' | 'gulp' | 'map' | 'cards' | 'chain'
-  | 'stamp' | 'mixer' | 'lid' | 'crawler' | 'tender' | 'water' | 'fire' | 'permit';
+  | 'stamp' | 'seen' | 'mixer' | 'lid' | 'crawler' | 'tender' | 'water' | 'fire' | 'permit';
 
 export interface Step {
   id: StepId;
@@ -93,6 +95,7 @@ export const STEPS: readonly Step[] = [
   { id: 'tender', at: 'threat', core: false, limit: 7, urgent: true, when: (s) => s.threat === 'tender', done: () => false },
   { id: 'mixer', at: 'threat', core: false, limit: 7, urgent: true, when: (s) => s.threat === 'mixer', done: () => false },
   { id: 'stamp', at: 'stamps', core: false, limit: 10, when: (s) => s.stamps > 0, done: (s, f) => s.files > f.files, known: (s) => s.files > 0 },
+  { id: 'seen', at: 'stamps', core: false, limit: 8, when: (s) => s.seen, done: (s) => !s.seen },
   { id: 'water', at: 'place', core: false, limit: 8, when: (s) => s.afloat, done: (s) => !s.afloat },
   { id: 'fire', at: 'place', core: false, limit: 8, when: (s) => s.fire, done: (s) => !s.fire },
   { id: 'permit', at: 'permit', core: false, limit: 7, when: (s) => s.permits > 0, done: () => false },
