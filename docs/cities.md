@@ -1,6 +1,14 @@
 # Real cities
 
-A real city is a map in a file instead of one that the generator makes up. There are two, at full size. Messina: the streets around the Duomo, 21 hectares down to the harbour. Gent: 32 hectares around the Korenmarkt, with the three towers, the Graslei and the castle. Open the game with `?place=messina` or `?place=gent` to play in one.
+A real city is a map in a file instead of one that the generator makes up. There are two, at full size. Messina: the streets around the Duomo, 21 hectares down to the harbour. Gent: 32 hectares around the Korenmarkt, with the three towers, the Graslei and the castle. Write `Messina` or `Gent` in the City field of the title to play in one, or open the game with `?place=messina` or `?place=gent`.
+
+## By name
+
+`realCityOf` in `src/cities/names.ts` knows the names, also the usual ones in other languages (Ghent, Gand, Gante). Capitals, accents and spaces around the name make no difference, but only the whole name counts: "New Gent" is made up like any other. `start` in `main.ts` asks it for every new run, so it does not matter whether the name was typed or picked from the last ones and those of the records.
+
+Before there were real cities, "Messina" was a made-up city. Its records stay as they are, and nothing is ever added to them from the real one, because a visit does not count. A run that was left there goes on in the made-up city. A new run under that name begins in the real one.
+
+A map is a file of its own. It is fetched when a run begins in that city (`src/cities/maps.ts`), and it is neither in the game that is loaded at the start nor in the copy for playing offline that everybody gets. Once it has been opened, the service worker keeps it and takes it along to new versions.
 
 They are first pieces. A run in one is not kept and does not count for the records, the streets are open in both directions, there is no tram, and only the landmarks look like themselves. Every other house has the right outline and a guessed height.
 
@@ -36,7 +44,7 @@ In the recipe:
 - `gables` makes narrow houses that look at their street with a gable, in steps or in curves.
 - `quay` is the height of the quay above the sea, `heights` whose heights these are.
 
-The script is TypeScript that Node runs as it is, from 22.18 on. Nothing is downloaded by it, and the game never asks for a map either: the file is part of the build.
+The script is TypeScript that Node runs as it is, from 22.18 on. Nothing is downloaded by it. The game takes the file from its own host, and asks nobody else for a map.
 
 For Gent the terrain is the [1 m model of Flanders](https://www.vlaanderen.be/datavindplaats/catalogus/digitaal-hoogtemodel-vlaanderen-ii-dtm-raster-1-m), asked for in degrees (EPSG:4326) from its coverage service. The script reads both.
 

@@ -38,6 +38,9 @@ function notices(): string {
 /** The developer tools, with their copy of the game. */
 const TOOLS = 'assets/dev-';
 
+/** The maps of real cities, see src/cities/maps.ts. */
+const MAP = /^assets\/[^/]+\.json$/;
+
 /** Stamps the build and writes the service worker with the exact list of built files, so the game works offline. */
 function offline(): Plugin {
   /** Always asked of the host: the way to find out about a new version. */
@@ -58,7 +61,10 @@ function offline(): Plugin {
         const contents = new Map<string, string | Uint8Array>();
         for (const f of filesIn(config.publicDir)) contents.set(f, readFileSync(join(config.publicDir, f)));
         // The developer tools are only fetched by those who open them.
-        const extra = Object.keys(bundle).filter((f) => f.startsWith(TOOLS));
+        const tools = Object.keys(bundle).filter((f) => f.startsWith(TOOLS));
+        // Maps of real cities come when somebody opens one, and the worker keeps them from then on.
+        const maps = Object.keys(bundle).filter((f) => MAP.test(f));
+        const extra = [...tools, ...maps];
         for (const [name, item] of Object.entries(bundle)) if (!extra.includes(name)) contents.set(name, item.type === 'chunk' ? item.code : item.source);
         const licences = notices();
         this.emitFile({ type: 'asset', fileName: 'licences.txt', source: licences });
@@ -73,10 +79,15 @@ function offline(): Plugin {
         page.source = String(page.source).replace('__BUILD__', version);
         this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: version, label: LABEL }) });
         list = [...contents.keys(), ...extra];
+        const sums = (files: [string, string | Uint8Array][]): string => JSON.stringify(Object.fromEntries(files.map(([f, source]) => (f === 'index.html' ? ['./', ''] : [`./${f}`, createHash('sha256').update(source).digest('hex').slice(0, 16)]))));
+        const held = maps.flatMap((f): [string, string | Uint8Array][] => {
+          const item = bundle[f];
+          return item?.type === 'asset' ? [[f, item.source]] : [];
+        });
         this.emitFile({
           type: 'asset',
           fileName: 'sw.js',
-          source: template.replace('__VERSION__', version).replace('__FILES__', JSON.stringify(Object.fromEntries([...contents].map(([f, source]) => (f === 'index.html' ? ['./', ''] : [`./${f}`, createHash('sha256').update(source).digest('hex').slice(0, 16)]))))),
+          source: template.replace('__VERSION__', version).replace('__FILES__', sums([...contents])).replace('__MAPS__', sums(held)),
         });
       },
     },

@@ -1,4 +1,6 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
+import type { NoMap } from '../cities/maps';
+import type { RealName } from '../cities/names';
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
 import type { Kept } from '../kept';
@@ -36,7 +38,7 @@ import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
 import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slips';
 import { clockText, offlineText, type Sounds } from './texts';
-import { titlePage, type Seat } from './title';
+import { mapSlip, titlePage, type Seat } from './title';
 
 export interface Actions extends Curator {
   start(): void;
@@ -1496,6 +1498,12 @@ export class Ui {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
     this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit)));
+  }
+
+  /** The map of a real city is on its way, or did not come. */
+  waitForMap(name: RealName, failed: NoMap | null, back: () => void, again: () => void): void {
+    this.page = () => this.waitForMap(name, failed, back, again);
+    this.open('dialog picker', back, mapSlip(name, failed, this.tap(back), this.tap(again)));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {
