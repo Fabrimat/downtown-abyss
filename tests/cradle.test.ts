@@ -7,6 +7,7 @@ import { Game, NO_HOOKS } from '../src/sim/game';
 import type { Cutter, Item, Tile } from '../src/sim/plan/chunk';
 import { Plan } from '../src/sim/plan/plan';
 import { away } from '../src/sim/plan/shape';
+import type { Site } from '../src/sim/plan/site';
 import { canSwallow } from '../src/sim/rules';
 import { SEASONS } from '../src/sim/seasons';
 import { CH } from '../src/sim/terrain';
@@ -97,6 +98,11 @@ test('a rare place is noticed as well where the start has cut the city before', 
             world.stream(q.x, q.z, 40, Infinity);
             expect(world[what]?.id, `${what} of city ${seed}`).toBe(q.id);
             seen[what]++;
+            if (what === 'dam') continue;
+            // As if another one had come into the picture since. All streets are there, so none of them is made again.
+            world[what] = { ...(q as Site), id: -7, x: q.x + 900 };
+            world.stream(q.x, q.z, 35, Infinity);
+            expect(world[what]?.id, `back at the ${what} of city ${seed}`).toBe(q.id);
           }
         }
       }
