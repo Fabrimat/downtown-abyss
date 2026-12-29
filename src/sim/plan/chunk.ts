@@ -230,7 +230,13 @@ export class Cutter {
         for (let k = 0; k < gates.length; k += 4) if (away(gates.slice(k, k + 4), x, z) < GATE_WIDE * 0.6 + 0.5) return true;
         return false;
       };
-      return fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
+      const all = fillLine(l, this.plan.seed, this.plan.areaOf, trams.length > 0 ? trams : this.halts(l), l.kind === 'shore' ? (x, z) => this.ports.at(x, z) !== null : gates.length > 0 ? way : undefined, paved(l) ? this.doorsteps(l) : undefined, this.drives(l));
+      // A lane has no pavement between its trees and a car park.
+      const yards = l.kind === 'lane' ? this.drives(l).map((d) => this.yard(d)) : [];
+      if (yards.length === 0) return all;
+      // Beside the lane of a yard 1.2 m stay free, also of the corners of a large tree.
+      const room = ({ arch, sx, sz }: Item): number => (arch.cat === 'nature' ? Math.max(0.6, Math.sqrt(arch.w * sx * arch.w * sx + arch.d * sz * arch.d * sz) / 2 - 0.29) : 0.6);
+      return { ...all, items: all.items.filter((it) => yards.every((y) => !y || clearOf(y, it.x, it.z, room(it)))) };
     });
   }
 

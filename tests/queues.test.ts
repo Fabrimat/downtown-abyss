@@ -27,8 +27,8 @@ test.each(SEEDS)('queues in city %i move on', { timeout: 120_000 }, (seed) => {
     if (game.choice) game.choose(game.choice[0]!);
     game.attention = 0;
     for (const c of game.traffic.cars) {
-      // Whoever is parked may stay as long as they like.
-      const t = c.active && c.v <= 0.05 && !c.hunter && c.visit?.phase !== 'stay' ? (still.get(c) ?? 0) + DT : 0;
+      // Not those in a yard: they park there, and the tests of the yards have their own limits.
+      const t = c.active && c.v <= 0.05 && !c.hunter && !c.inside ? (still.get(c) ?? 0) + DT : 0;
       still.set(c, t);
       worst = Math.max(worst, t);
       if (t > 45) long.set(c, `${t.toFixed(0)} s until ${time.toFixed(0)} s ${c.obj.arch.key} at ${c.obj.x.toFixed(1)}, ${c.obj.z.toFixed(1)}`);

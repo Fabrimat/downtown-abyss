@@ -186,7 +186,8 @@ describe('traffic lights', () => {
           still.delete(c);
           continue;
         }
-        const wait = c.v < 0.05 ? (still.get(c) ?? 0) + DT * 2 : 0;
+        // Whoever is parked in a yard does not wait.
+        const wait = c.v < 0.05 && !c.inside ? (still.get(c) ?? 0) + DT * 2 : 0;
         still.set(c, wait);
         longest = Math.max(longest, wait);
         const inside = c.turn >= 0 && c.ahead === j.node;
