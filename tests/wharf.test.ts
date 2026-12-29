@@ -79,7 +79,10 @@ test.for([1, 2, 5])('the terminal of city %i is full, and its strip and its wate
   expect(wrong).toEqual([]);
   expect(count.get('mole') ?? 0).toBe(0);
   expect(count.get('boxbay') ?? 0).toBeGreaterThan(100);
-  expect(count.get('yardcrane') ?? 0).toBeGreaterThan(8);
+  expect(count.get('yardcrane') ?? 0).toBeGreaterThan(10);
+  // Four tracks in the goods yard, each with its buffers, and wagons on two of them.
+  expect(count.get('buffers')).toBe(4);
+  expect(['boxcar', 'tankcar', 'hopper', 'flatcar'].reduce((s, k) => s + (count.get(k) ?? 0), 0)).toBeGreaterThan(8);
   // What has no room is left out without a word, so each kind of machine is counted.
   expect(count.get('truck') ?? 0).toBeGreaterThan(2);
   expect(count.get('stacker') ?? 0).toBeGreaterThan(1);
