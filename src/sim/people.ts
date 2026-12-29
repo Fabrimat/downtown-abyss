@@ -366,6 +366,18 @@ export class People {
     return into + Math.max(by, SLIM) > 0 && into >= cutter.onPath(w.obj.x, w.obj.z);
   }
 
+  /** Beside the path behind a stop: does somebody ride past here right now? */
+  private ridden(x: number, z: number): boolean {
+    const into = this.world.cutter.onPath(x, z);
+    if (into > 0 || into < -1.5) return false;
+    for (const c of this.cycles) {
+      if (!c.active || c.v < 0.5) continue;
+      const on = (x - c.box.x) * c.box.fx + (z - c.box.z) * c.box.fz;
+      if (on > -1.5 && on < 2 + c.v && Math.abs((x - c.box.x) * c.box.fz - (z - c.box.z) * c.box.fx) < 2.5) return true;
+    }
+    return false;
+  }
+
   /** Behind a stop with an island there is no room to stand about, and nobody does on a path. */
   private narrow(w: Walker): boolean {
     if (w.cross || this.world.cutter.ridden(w.obj.x, w.obj.z, 0.2)) return true;
@@ -1272,6 +1284,8 @@ export class People {
       w.bend = -w.bend;
     }
     for (const kerb of pavement ? [true, false] : [false]) {
+      // Onto the path of the cyclists only when none of them is right there.
+      if (!kerb && pavement && this.ridden(o.x, o.z)) break;
       for (const side of [w.bend, -w.bend]) {
         for (let k = 1; k <= 7; k++) {
           const b = a + side * k * 0.3;
@@ -1615,8 +1629,9 @@ export class People {
     w.mode = 'walk';
     if (!h || h.gone) return this.goHome(w);
     if (h.kind === 'rail') return this.leave(w, h);
-    const [, s] = this.closest(h.line, w.obj.x, w.obj.z);
-    this.off(w, h.line, h.side, w.dir, s, h.bay);
+    const [gap, s] = this.closest(h.line, w.obj.x, w.obj.z);
+    // Whoever has not been on the island yet stays on this side of the path.
+    this.off(w, h.line, h.side, w.dir, s, h.bay && gap < pathAt(h.line, h.side, s, [h.bay]) ? h.bay : null);
   }
 
   /** From a bus stop along the pavement. Over the cycle path first, if that is behind the stop. */

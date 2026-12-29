@@ -11,6 +11,7 @@ import { along, locate } from '../src/sim/plan/shape';
 import { WALK, clearance, laneAt, ride } from '../src/sim/plan/streets';
 import { CH } from '../src/sim/terrain';
 import type { Car } from '../src/sim/traffic';
+import type { Tram } from '../src/sim/trams';
 import { World } from '../src/sim/world';
 import { driver, empty, linesAround, massFor } from './places';
 
@@ -58,6 +59,7 @@ describe.each(SEEDS)('stops beside cycle paths in city %i', (seed) => {
 
   test('keep the path free of everything that stands along the street', () => {
     let n = 0;
+    let looked = 0;
     for (const l of lines) {
       for (const b of cutter.bays(l)) {
         if (!b.island || n > 12) continue;
@@ -70,6 +72,7 @@ describe.each(SEEDS)('stops beside cycle paths in city %i', (seed) => {
               if (it.arch.cat === 'people' || it.arch.key === 'tramwire') continue;
               const [d, s, side] = locate(l.pts, it.x, it.z);
               if (side !== b.side || Math.abs(s - b.s) > ISLE + SWING * 0.7) continue;
+              looked++;
               const thick = Math.min(it.arch.w * it.sx, it.arch.d * it.sz) / 2;
               const by = Math.abs(d - pathAt(l, side, s, [b]));
               if (d < l.half + WALK) expect(by, `${it.arch.key} at ${it.x.toFixed(1)}, ${it.z.toFixed(1)}`).toBeGreaterThan(SLIM / 2 + Math.min(thick, 0.2));
@@ -80,7 +83,7 @@ describe.each(SEEDS)('stops beside cycle paths in city %i', (seed) => {
         }
       }
     }
-    expect(n > 0).toBe(lines.some((l) => cutter.bays(l).some((b) => b.island)));
+    if (n > 0) expect(looked).toBeGreaterThan(n);
   });
 });
 
@@ -90,12 +93,14 @@ interface Seen {
   waited: number;
   over: number;
   open: number;
+  /** Cyclists who ride past while the doors are open. */
+  along: number;
   berth: string[];
 }
 
-/** A stop at which buses arrive while cyclists ride past. */
+/** A stop at which buses or trams arrive while cyclists ride past. */
 function busy(game: Game, halt: Halt, seconds: number): Seen {
-  const seen: Seen = { touched: [], passed: 0, waited: 0, over: 0, open: 0, berth: [] };
+  const seen: Seen = { touched: [], passed: 0, waited: 0, over: 0, open: 0, along: 0, berth: [] };
   const { line, side } = halt;
   const b = halt.bay!;
   const at = pathAt(line, side, b.s, [b]);
@@ -103,7 +108,9 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
   const crossed = new Set<object>();
   const paused = new Set<object>();
   const past = new Set<object>();
+  const along = new Set<object>();
   let bus: Car | null = null;
+  let tram: Tram | null = null;
   let nextBus = 2;
   let nextBike = 0;
   game.mass = massFor(0.3);
@@ -117,10 +124,13 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
       enter({ key: 'cycle', tints: [0xffffff] }, line, side, s, laneFor(line, 'cycle')!.at, 4.6, 0, { x: game.hole.x, z: game.hole.z, range: 200 });
     }
     const start = Math.max(clearance(line, side > 0) + 7, halt.s - 24);
-    if (t > nextBus && !(bus?.active && bus.line === line)) {
+    if (t > nextBus && !(bus?.active && bus.line === line) && !(tram?.active && tram.path.some((p) => p.line === line))) {
       nextBus = t + 24;
-      bus = driver(game, 'bus', line, side, start, line.lanes - 1);
-      bus.obj.riders = 9;
+      if (halt.kind === 'tram') tram = game.trams.launch(line, side, halt.s - 4);
+      else {
+        bus = driver(game, 'bus', line, side, start, line.lanes - 1);
+        bus.obj.riders = 9;
+      }
       // Some wait for it already.
       const people = game.people as unknown as { slot(): object | null; stand(w: object, h: Halt): boolean };
       for (let k = 0; k < 4; k++) {
@@ -132,6 +142,8 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
     game.attention = 0;
     game.update(DT, 0, 0);
     if (game.choice) game.decline();
+    const open = halt.kind === 'tram' && tram?.active === true && tram.halt === halt && tram.dwell > 0.5;
+    if (open) seen.open += DT;
     if (bus?.active && bus.line === line && bus.dwell > 0.5) {
       seen.open += DT;
       // At the kerb, and not on the path. A hand further over after it has made room for a siren: cyclists keep four times as much.
@@ -153,20 +165,23 @@ function busy(game: Game, halt: Halt, seconds: number): Seen {
       const by = (s - b.s) * side;
       if (by < 0 && by > -ISLE - SWING && c.v < 0.1) paused.add(c.obj);
       if (by > 8) past.add(c.obj);
+      if (open && Math.abs(by) < 2 && c.v > 1) along.add(c.obj);
     }
   }
   seen.passed = past.size;
   seen.waited = paused.size;
   seen.over = crossed.size;
+  seen.along = along.size;
   return seen;
 }
 
 /** A stop of one kind, with room for a bus in front of it. The plan is asked first: a whole city for every stop would take minutes. */
-function place(island: boolean): { game: Game; halt: Halt } {
+function place(island: boolean, fits: (l: Line, trams: boolean) => boolean): { game: Game; halt: Halt } {
   for (const seed of [21, 1, 7, 31, 5, 11]) {
     const { cutter } = new World(seed);
     for (const l of linesAround({ cutter }, 0, 0, 20)) {
-      if (cutter.tramStops(l).length > 0) continue;
+      // Where barriers close, everybody may stand for a minute.
+      if (!fits(l, cutter.tramStops(l).length > 0) || cutter.junction(l.a).rail || cutter.junction(l.b).rail) continue;
       const b = cutter.bays(l).find((q) => q.island === island && Math.min(q.s, l.length - q.s) > 30);
       if (!b) continue;
       const [x, z, dx, dz] = along(l.pts, b.s);
@@ -181,17 +196,23 @@ function place(island: boolean): { game: Game; halt: Halt } {
   throw new Error('no such stop');
 }
 
-describe.each([true, false])('a busy stop (island: %s)', (island) => {
+describe.each([
+  ['a bus stop with an island', true, (_: Line, trams: boolean) => !trams],
+  ['a raised bus stop', false, (_: Line, trams: boolean) => !trams],
+  ['a tram stop with an island', true, (_: Line, trams: boolean) => trams],
+] as const)('%s', (name, island, fits) => {
   test('people get on and off, cyclists let them cross, and nobody touches anybody', { timeout: 120_000 }, () => {
-    const { game, halt } = place(island);
+    const { game, halt } = place(island, fits);
     const seen = busy(game, halt, 100);
-    if (TELL) console.log(`BUSY island ${island}: ${JSON.stringify({ ...seen, touched: seen.touched.length, berth: seen.berth.length })} ${seen.touched.slice(0, 6).join('; ')} ${[...new Set(seen.berth)].slice(0, 6).join(' ')}`);
+    if (TELL) console.log(`BUSY ${name}: ${JSON.stringify({ ...seen, touched: seen.touched.length, berth: seen.berth.length })} ${seen.touched.slice(0, 6).join('; ')} ${[...new Set(seen.berth)].slice(0, 6).join(' ')}`);
     expect(seen.touched).toEqual([]);
     expect(seen.berth).toEqual([]);
     expect(seen.open).toBeGreaterThan(5);
     expect(seen.over).toBeGreaterThan(3);
     expect(seen.passed).toBeGreaterThan(6);
     expect(seen.waited).toBeGreaterThan(0);
+    // An island is there so that nobody on the path has to wait for the tram itself.
+    if (island && halt.kind === 'tram') expect(seen.along).toBeGreaterThan(0);
   });
 });
 

@@ -277,12 +277,15 @@ export class Cycles {
     const { people } = this.traffic;
     if (!people) return Infinity;
     const brake = (c.v * c.v) / (2 * HARD);
-    const usual = pathAt(c.line, b.side, b.s, [b]);
+    const only = [b];
+    const usual = pathAt(c.line, b.side, b.s, only);
     /** To the place where they wait. Whoever is too close to stop goes on. */
     const line = Cycles.waitAt(c, b);
     const may = line > brake - LATE;
     let gap = Infinity;
-    if (!b.island && may && this.traffic.stop(c.line, b.side, c.line.profile === 'tram' ? 'tram' : 'bus')?.served(env.tick)) gap = Math.max(0, line);
+    // Some streets with tracks have a bus stop, and none has both.
+    const halt = b.island || !may ? null : this.traffic.stop(c.line, b.side) ?? this.traffic.stop(c.line, b.side, 'tram');
+    if (halt?.served(env.tick)) gap = Math.max(0, line);
     for (const w of people.list) {
       if (!w.active) continue;
       const dx = w.obj.x - c.box.x;
@@ -290,7 +293,7 @@ export class Cycles {
       if (dx > 14 || dx < -14 || dz > 14 || dz < -14) continue;
       const [d, s, side] = locate(c.line.pts, w.obj.x, w.obj.z);
       if (side !== b.side) continue;
-      const by = d - pathAt(c.line, side, s, [b]);
+      const by = d - pathAt(c.line, side, s, only);
       if (b.island && may && w.cross && w.cross.side === side && Math.abs(s - crossAt(b)) < ZEBRA + 0.8 && Math.abs(d - usual) < SLIM / 2 + 1.1) gap = Math.min(gap, Math.max(0, line));
       // Somebody stands or lies on the path.
       const on = Cycles.until(c, s) - c.box.hd;
@@ -681,8 +684,8 @@ export class Cycles {
       }
       c.over = c.pass && left < (c.v * c.v) / (2 * HARD) + 0.3;
     }
-    // Behind a tram with open doors.
-    const tram = c.turn < 0 && traffic.trams ? traffic.trams.behind(c.line, c.dir, c.s + box.hd) : Infinity;
+    // Behind a tram with open doors, but not where the path goes on behind the island of the stop.
+    const tram = c.turn < 0 && traffic.trams && !this.world.cutter.bays(c.line).some((b) => b.island && b.side === c.dir) ? traffic.trams.behind(c.line, c.dir, c.s + box.hd) : Infinity;
     if (tram < gap) {
       gap = tram;
       waits = true;

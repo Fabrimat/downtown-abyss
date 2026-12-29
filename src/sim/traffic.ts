@@ -381,6 +381,8 @@ const WIDE = 2.1;
 const OWED = 20;
 /** Metres per second of those who start from further back than the line, on their way to it. */
 const PACE = 5;
+/** Metres per second by which a car gets faster in a second. */
+const PULLING = 4.6;
 /** Metres that cyclists make themselves narrower beside something that points the same way. */
 export const ELBOWS = 0.1;
 /** Vehicles whose middles are further apart than this cannot touch. */
@@ -1391,7 +1393,7 @@ export class Traffic {
     let careful = clear <= 0.05 || c.shock > 0 ? 0 : Math.sqrt(2 * 6 * clear);
     if (c.held > PATIENCE) careful = Math.max(careful, 1.5);
     if (want < c.v || careful < c.v) c.v = Math.max(0, Math.min(Math.max(want, c.v - 16 * dt), Math.max(careful, c.v - BRAKE * dt)));
-    else c.v = Math.min(want, careful, c.v + 4.6 * dt);
+    else c.v = Math.min(want, careful, c.v + PULLING * dt);
 
     let move = c.v * dt;
     const { visit } = c;
@@ -2332,7 +2334,10 @@ export class Traffic {
         // Whoever has a light can rely on it.
         c.blind = false;
         // Whoever starts from further back needs longer to the line, and the others have green by then.
-        const early = this.back(c.line, c.dir) / PACE;
+        const back = this.back(c.line, c.dir);
+        // The box for cyclists is part of that way, unless the light has caught somebody in it who stands at the line now.
+        const through = clamp(c.line.length - this.clear(c.line, c.dir, true) - 1 - back - c.s - c.len / 2, 0, boxAt(c.line, c.dir < 0));
+        const early = back / PACE + (Math.sqrt(c.v * c.v + 2 * PULLING * through) - c.v) / PULLING;
         if (!rush && (signalPhase(this.world.seed, node.id, env.time) !== group || (early > 0 && signalPhase(this.world.seed, node.id, env.time + early) !== group))) {
           // Whoever stands in the way of a siren cannot move aside on the spot. The first one goes ahead, with care.
           if (c.v > 0.5 || c.waited < CARE || !this.pressed(c)) return false;
