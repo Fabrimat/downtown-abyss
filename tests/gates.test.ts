@@ -278,7 +278,8 @@ test('lorries get to every pier that has containers or fish', { timeout: 240_000
     for (const m of [PIERS.fish, ...(p.quay.large ? [] : PIERS.containers)]) {
       const all = p.drives.filter((d) => {
         const [a, v] = berth(p.quay, ...(d.aisle.slice(-2) as [number, number]));
-        return Math.abs(a - m) < 3 && v > 60 && !atEnd(d);
+        // From the road along the quay. On the other side of the water there may be a farm with a track of its own.
+        return Math.abs(a - m) < 3 && v > 60 && !atEnd(d) && Math.abs(berth(p.quay, ...spot(d, 0, 0))[1] + ROAD) < 12;
       });
       if (all.length !== 1) wrong.push(`${p.name}: ${all.length} ways to the pier at ${m}`);
       for (const d of all) {
