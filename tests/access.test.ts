@@ -46,7 +46,7 @@ function leads(from: Line): boolean {
 }
 
 /** Parts of a larger place that are reached from its yard, and houses that stand in the water. */
-const NO_ROAD = new Set(['chimney', 'silo', 'tank', 'gazebo', 'gantry', 'stilthouse', 'windmill', 'station', 'terminus']);
+const NO_ROAD = new Set(['chimney', 'silo', 'tank', 'gazebo', 'gantry', 'stilthouse', 'washhouse', 'windmill', 'station', 'terminus']);
 /** Metres between the middle of a house and the kerb of its road. */
 const DOOR = 45;
 

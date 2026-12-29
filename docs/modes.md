@@ -17,7 +17,7 @@ A run ends when Operation Cork plugs the hole, when the player ends it in the pa
 
 In Operation Cork every cork that hits counts; the fifth plugs the hole for good, the fourth in the second operation and the third from then on (`LIMITS` in `airlift.ts`). Each operation counts anew. Biting the cork to pieces or dodging until the budget is gone ends it as in the other mode. The hits stay when the run is left and continued. The rule is `plug` in `modes.ts`.
 
-Everything else counts for permits as in any run. Size and days do not unlock looks, because without hunger they are only a matter of patience.
+Everything else counts for permits as in any run. Size and days do not unlock looks, because without hunger they are only a matter of patience. The fair, the launch and the dam wait a little longer after their warning, as there is no hurry here.
 
 ## The first run
 

@@ -33,16 +33,17 @@ import { modeOf } from './modes';
 import { WORLD, loadSave, overtaken, recordRun, runId, storeSave, type RunSummary } from './save';
 import { shelf } from './shelf';
 import { arrival } from './sim/atlas';
-import { Autoplayer } from './sim/autoplayer';
+import { Autoplayer, CALM_TITLE } from './sim/autoplayer';
 import { Game, type GameHooks, type GameOptions } from './sim/game';
+import { ZOOM } from './sim/lens';
 import type { MutationId } from './sim/mutations';
 import { Plan } from './sim/plan/plan';
+import { christmasOn, monthAndDay } from './sim/calendar';
 import { SEASONS, nextSeason, yearOf, type Season } from './sim/seasons';
-import { WATER } from './sim/terrain';
 import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { stepNote, type Hand } from './ui/steps';
-import { areaNews, epitaph, news, seasonNews } from './ui/texts';
+import { areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
 import { launch, tools } from './tools';
 import { FILE_NAME, pack, replace, unpack, wipe } from './transfer';
@@ -213,7 +214,7 @@ async function boot(): Promise<void> {
       const h = elsewhere ? { x: o.x, z: o.z, r: Math.max(o.need, hole.r * 0.3) } : hole;
       view.crumble(h.x, h.z, o.arch.need * o.sx, o.tint === 0xffffff ? 0xb98556 : o.tint, h.r);
       const { land } = game.world;
-      if (land.ground(h.x, h.z) < WATER && !land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
+      if (land.ground(h.x, h.z) < land.tide(h.x, h.z) && !land.deck(h.x, h.z)) view.splash(h.x, h.z, h.r * (0.35 + 0.65 * clamp(ratio, 0, 1)));
       if (o.need > 2) {
         const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
         const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
@@ -232,6 +233,8 @@ async function boot(): Promise<void> {
       if (ratio > 0.2 && view.project(h.x, h.r * 0.4, h.z, spot)) {
         ui.pop(spot.x + (Math.random() - 0.5) * 70, spot.y - 20, mult > 1 ? `${number(points / mult)} x${mult}` : `+${number(points)}`, big);
       }
+      const { sign } = o;
+      if (sign &&view.project(h.x, h.r * 0.4, h.z + h.r, spot)) ui.pop(spot.x, spot.y + 10, t('news.shut', { name: signText(sign) }), true);
       if (big) buzz(18);
       else if (ratio > 0.25) buzz(7);
     },
@@ -427,6 +430,11 @@ async function boot(): Promise<void> {
       ledger?.doused(by);
       sound.play('steam', from(f.x, f.z));
     },
+    aftermath(what, x, z) {
+      if (mode !== 'play') return;
+      ui.notice(...news(`lost_${what}`), what === 'jailbreak' ? 'pink' : 'yellow');
+      sound.play('notice', from(x, z));
+    },
     field(e, x, z, points) {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
       if (mode !== 'play') return;
@@ -476,6 +484,98 @@ async function boot(): Promise<void> {
       ui.shout(title, points > 0 ? t('hud.earned', { note, points }) : note);
       buzz(e === 'hit' ? [60, 30, 90] : [30, 30, 60]);
     },
+    dam(e, x, z, points) {
+      if (e === 'break') {
+        view.shake(0.9);
+        view.pulse(x, z, 30, 0xbfe6f0, 0.9);
+      }
+      if (mode !== 'play') return;
+      ledger?.dam(e);
+      if (e === 'wail') return sound.play('siren', from(x, z));
+      const [title, note] = news(`dam_${e}`);
+      if (e === 'crack' || e === 'full') {
+        sound.play(e === 'crack' ? 'strain' : 'water-l', from(x, z));
+        ui.notice(title, note, 'yellow');
+        return;
+      }
+      if (e === 'siren') {
+        sound.play('siren', from(x, z));
+        ui.notice(title, note, 'pink', true);
+        return;
+      }
+      sound.play('crash', from(x, z));
+      sound.play('rumble');
+      sound.play('water-l');
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([60, 30, 60, 30, 120]);
+    },
+    fair(e, x, z, points) {
+      if (e === 'loose') {
+        view.shake(0.5);
+        view.balloons(x, z);
+      }
+      if (e === 'flat') {
+        view.shake(0.8);
+        view.crumble(x, z, 14, 0xe0cfae, 12);
+      }
+      if (mode !== 'play') return;
+      ledger?.fair(e);
+      if (e === 'flat') {
+        sound.play('crash', from(x, z));
+        sound.play('metal-l', from(x, z));
+        return;
+      }
+      const [title, note] = news(`fair_${e}`);
+      if (e === 'power' || e === 'wobble' || e === 'creak') {
+        sound.play(e === 'power' ? 'fall' : 'strain', from(x, z));
+        ui.notice(title, note, e === 'creak' ? 'pink' : 'yellow', e === 'creak');
+        return;
+      }
+      sound.play(e === 'derail' ? 'scream' : 'rumble', from(x, z));
+      sound.play(e === 'caught' ? 'crash' : 'snap', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points }));
+      buzz([40, 30, 80]);
+    },
+    launch(e, x, z, n) {
+      if (e === 'up' || e === 'thrust') {
+        view.shake(e === 'up' ? 0.6 : 1);
+        view.pulse(x, z, 34, 0xffe2b0, 0.9);
+      }
+      if (e === 'slam') {
+        view.shake(0.8);
+        view.crumble(x, z, 14, 0xcdbb96, 12);
+      }
+      if (mode !== 'play') return;
+      ledger?.launch(e);
+      if (e === 'slam') {
+        sound.play('crash', from(x, z));
+        sound.play('metal-l', from(x, z));
+        return;
+      }
+      if (e === 'tick') {
+        sound.play('click');
+        if (n > 0 && n <= 5) ui.shout(String(n));
+        return;
+      }
+      const [title, note] = news(`launch_${e}`);
+      if (n === 0) {
+        sound.play(e === 'count' ? 'siren' : e === 'stage' ? 'notice' : e === 'scrub' ? 'closed' : 'steam', from(x, z));
+        ui.notice(title, note, e === 'count' ? 'pink' : 'yellow', e === 'count');
+        return;
+      }
+      sound.play(e === 'topple' ? 'strain' : 'rumble', from(x, z));
+      sound.play(e === 'topple' ? 'scream' : 'steam', from(x, z));
+      ui.hush();
+      ui.shout(title, t('hud.earned', { note, points: n }));
+      buzz(e === 'thrust' ? [120, 30, 200] : [60, 30, 120]);
+    },
+    wrecked(x, z, size) {
+      view.crumble(x, z, size, 0xc9c5ba, size);
+      const { land } = game.world;
+      if (land.tide(x, z) > land.ground(x, z)) view.splash(x, z, size * 1.4);
+    },
     splash(x, z, r) {
       view.splash(x, z, r);
       if (mode === 'play') sound.play('water-s', from(x, z));
@@ -520,19 +620,27 @@ async function boot(): Promise<void> {
     return asked ?? (season === 'next' ? nextSeason(save.season) : season);
   };
 
+  /** Is it Christmas for a run that begins now? By the date of the device, or by the one asked for with `date`. */
+  const christmas = (): boolean => {
+    const now = new Date();
+    return christmasOn(...((debug && monthAndDay(params.get('date') ?? '')) || ([now.getMonth() + 1, now.getDate()] as const)));
+  };
+
   /** The season that the city began with. */
   let shown: Season = 'spring';
 
-  /** Plans of the cities where the next run may begin, by their seeds. */
-  const plans = new Map<number, Plan>();
+  /** Plans of the cities where the next run may begin. A run that was left may be of another day than the next one in the same city. */
+  const plans = new Map<string, Plan>();
+  const planOf = (seed: number, festive: boolean): string => `${seed}/${festive}`;
 
   const newGame = (opts: Pick<GameOptions, 'seed' | 'mode' | 'x' | 'z' | 'mass' | 'from'>): void => {
     view.stage.clear();
     shown = planned();
     const shuffle = debug ? 0 : (Math.random() * 0x7fffffff) | 0;
-    const plan = plans.get(opts.seed);
-    plans.delete(opts.seed);
-    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, cards: save.settings.cards, shuffle, density: level().density });
+    const key = planOf(opts.seed, opts.from?.christmas ?? christmas());
+    const plan = plans.get(key);
+    plans.delete(key);
+    game = new Game({ ...opts, plan, stage: view.stage, hooks, season: shown, christmas: christmas(), cards: save.settings.cards, shuffle, density: level().density });
     game.crowd = level().crowd;
     game.birds.still = game.animals.still = view.reducedMotion;
     game.lens.wish = distance();
@@ -569,16 +677,16 @@ async function boot(): Promise<void> {
     // The numbers that shape a city can still be changed with these, up to its start.
     if (tools) return true;
     const end = clock() + budget;
-    const ready = (seed: number, x = 0, z = 0): boolean => {
-      let plan = plans.get(seed);
+    const ready = (seed: number, festive: boolean, x = 0, z = 0): boolean => {
+      let plan = plans.get(planOf(seed, festive));
       if (!plan) {
         // Somebody is trying out names of cities.
         if (plans.size > 3) plans.clear();
-        plans.set(seed, (plan = new Plan(seed)));
+        plans.set(planOf(seed, festive), (plan = new Plan(seed, festive)));
       }
       return plan.prepare(x, z, PLANNED, end - clock(), clock);
     };
-    return (!left || ready(left.run.seed, left.run.x, left.run.z)) && ready(nextSeed());
+    return (!left || ready(left.run.seed, left.run.christmas, left.run.x, left.run.z)) && ready(nextSeed(), christmas());
   };
 
   /** The play view has been drawn once. */
@@ -590,6 +698,7 @@ async function boot(): Promise<void> {
     coach = null;
     newGame({ seed: debug && params.has('seed') ? Number(params.get('seed')) : (Math.random() * 0x7fffffff) | 0, mass: 30 });
     auto = new Autoplayer(game, Math.random() * 6);
+    auto.rest = CALM_TITLE;
     view.orbit = 0.12;
     view.marksOn = false;
     input.enable(false);
@@ -1159,6 +1268,8 @@ async function boot(): Promise<void> {
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);
+        // The camera takes a few steps back when something large goes on. Slow devices see a little less of it.
+        game.lens.event = ui.reduced ? 0 : (game.spectacle * level().zoom) / ZOOM.max;
         if ((running.since += dt) > KEEPING) keep();
       }
       if (mode === 'title' && game.over) attract(true);
@@ -1212,8 +1323,8 @@ async function boot(): Promise<void> {
     if (mode === 'play' && !game.choice) ears.update(dt, game);
   };
 
-  /** Screen position of a place on the ground. */
-  const ground = (x: number, z: number, out: { x: number; y: number }): boolean => view.project(x, 0, z, out);
+  /** Screen position of a place on the ground, or above it. */
+  const ground = (x: number, z: number, out: { x: number; y: number }, up = 0): boolean => view.project(x, up, z, out);
 
   const frame = (now: number): void => {
     requestAnimationFrame(frame);
