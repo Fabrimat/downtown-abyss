@@ -105,10 +105,13 @@ test('a car that turns round near a wide junction stays on its road', () => {
     const c = driver(game, 'car', line, 1, clear(line, line.a, true) + d / 2 + 2.1);
     c.v = 0;
     c.blocked = 5.1;
+    // It was asked to back up just before.
+    [c.since, c.vain] = [2, 3];
     const wreck = game.world.spawn(ARCH.truck, c.obj.x + Math.sin(c.yaw) * apart, c.obj.z + Math.cos(c.yaw) * apart, c.yaw, 1, 1, 1, 0, State.Still);
     game.world.strays.push(wreck);
     live(game, 0.5, () => c.dir < 0 && (turned = true), ['traffic']);
     expect(c.line).toBe(line);
+    if (turned) expect([c.since, c.vain], 'that is over when it has turned round').toEqual([0, 0]);
     game.traffic.release(c);
     game.world.destroy(c.obj);
     game.world.destroy(wreck);
@@ -183,8 +186,10 @@ test.each(['cars', 'a car and one with a siren'])('whoever meets somebody nose t
   const { d } = ARCH.car;
   const s = line.length / 2 + 8;
   const first = driver(game, 'car', line, 1, s);
-  const second = driver(game, 'car', line, 1, s - d - 1.3);
-  const third = driver(game, 'car', line, 1, s - 2 * (d + 1.3));
+  // With a siren they stand close together: nobody has room to back up before those behind have been asked, one after the other.
+  const gap = queue === 'cars' ? 1.3 : 0.3;
+  const second = driver(game, 'car', line, 1, s - d - gap);
+  const third = driver(game, 'car', line, 1, s - 2 * (d + gap));
   // This one stands on the wrong side of the road, and a wreck behind it leaves it no way back.
   const other = driver(game, 'car', line, -1, line.length - s - d - 0.25);
   other.pull = -line.half;

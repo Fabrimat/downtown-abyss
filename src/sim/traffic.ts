@@ -1464,19 +1464,20 @@ export class Traffic {
       // Cars inside the junction keep the identity of the road they came from.
       const os = o.s + Math.max(0, o.turn);
       const cs = c.s + Math.max(0, c.turn);
+      // Somebody in front has to back up, and cannot because of this one.
+      const backs = o.since > 0 && o.v < 0.1 + REVERSE && o.turn < 0 && o.lane === c.lane && os > cs;
+      const apart = os - cs - o.tail - c.len / 2;
+      // A siren may want to go past them, but right behind them it cannot steer out.
+      if (backs && o.vain > 0 && apart < ASKED && c.dwell < 0 && !c.aside && !duty?.there && !(rush && passes(c, o, c.pull))) asked = true;
       // Past those who have made room.
       if (rush && (c.dodge > 0 || passes(c, o, c.pull) || passes(c, o, c.side))) {
         // It would like to be further away from them, and is not yet.
         if (c.turn < 0 && c.side < c.pull - 0.1 && Math.abs(os - cs) < (os > cs ? o.tail + c.len / 2 : o.len / 2 + c.tail) + 1 && !passes(c, o, c.pull + HAND)) brushes = true;
         continue;
       }
-      // Somebody in front has to back up, and cannot because of this one. Nobody follows them until it is done.
-      if (o.since > 0 && o.v < 0.1 + REVERSE && o.turn < 0 && o.lane === c.lane && os > cs) {
-        const apart = os - cs - o.tail - c.len / 2;
-        if (o.vain > 0 && apart < ASKED && c.dwell < 0 && !c.aside && !duty?.there) asked = true;
-        if ((o.vain > 0 || o.retreat > 0) && apart < AWAY) queue = 0;
-      }
-      if (os > cs || (os === cs && this.cars.indexOf(o) < this.cars.indexOf(c))) queue = Math.min(queue, os - cs - o.tail - c.len / 2 - (rush && c.turn < 0 && o.lane === 0 && !o.rushing ? ROUND : 1.3));
+      // Nobody follows them until it is done.
+      if (backs && (o.vain > 0 || o.retreat > 0) && apart < AWAY) queue = 0;
+      if (os > cs || (os === cs && this.cars.indexOf(o) < this.cars.indexOf(c))) queue = Math.min(queue, apart - (rush && c.turn < 0 && o.lane === 0 && !o.rushing ? ROUND : 1.3));
     }
     gap = Math.min(gap, queue);
     // Behind a tram with open doors.
@@ -1540,7 +1541,10 @@ export class Traffic {
         c.faced = 0;
         return;
       }
-      if (c.faced > FACED && (c.turn < 0 || !small) && this.turnRound(c, env)) c.faced = 0;
+      if (c.faced > FACED && (c.turn < 0 || !small) && this.turnRound(c, env)) {
+        c.faced = 0;
+        return;
+      }
       // In a junction it holds up all the others, so it dares sooner.
       if (c.faced > (c.turn < 0 ? FACED * 2 : FACED) && small) cap = Math.min(cap, 2);
       else gap = Math.min(gap, ahead - env.r - c.len / 2 - 1);
@@ -2126,7 +2130,7 @@ export class Traffic {
       c.next = null;
       c.turn = -1;
       c.swing = 1;
-      c.v = c.jammed = c.lost = c.retreat = c.since = c.vain = c.dodge = 0;
+      c.v = c.jammed = c.lost = c.stuck = c.retreat = c.since = c.vain = c.dodge = 0;
       c.gear = c.about.gear;
       c.pass = c.over = false;
       c.pull = c.side = keep(c, line, c.lane);
