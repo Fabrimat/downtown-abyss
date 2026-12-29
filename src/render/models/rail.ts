@@ -46,19 +46,30 @@ interface Cut {
   readonly z: number;
   readonly at: readonly Corner[];
 }
-const SIDE: readonly Corner[] = [[1.22, 0.5], [1.4, 1], [1.4, 1.95], [1.38, 2.1], [1.3, 2.84], [1.1, 3.32], [0.7, 3.6]];
+const SIDE: readonly Corner[] = [[1.22, 0.5], [1.4, 1], [1.4, 1.95], [1.38, 2.1], [1.3, 2.84], [1.12, 3.3], [0.42, 3.62]];
 /** The red nose, from where it leaves the shape of the carriages: lower and narrower with every cut, round to the tip. */
 const NOSE: readonly Cut[] = [
   { z: 1.7, at: SIDE },
-  { z: 2.9, at: [[1.2, 0.5], [1.38, 0.98], [1.36, 1.82], [1.33, 1.96], [1.17, 2.7], [0.95, 3.14], [0.58, 3.38]] },
-  { z: 4.2, at: [[1.12, 0.5], [1.28, 0.92], [1.22, 1.52], [1.17, 1.63], [0.93, 2.24], [0.74, 2.52], [0.42, 2.68]] },
-  { z: 5.2, at: [[0.92, 0.5], [1.02, 0.84], [0.93, 1.2], [0.87, 1.28], [0.64, 1.64], [0.5, 1.78], [0.28, 1.86]] },
+  { z: 2.9, at: [[1.2, 0.5], [1.38, 0.98], [1.36, 1.82], [1.33, 1.96], [1.17, 2.7], [0.96, 3.12], [0.35, 3.4]] },
+  { z: 4.2, at: [[1.12, 0.5], [1.28, 0.92], [1.22, 1.52], [1.17, 1.63], [0.93, 2.24], [0.74, 2.51], [0.27, 2.7]] },
+  { z: 5.2, at: [[0.92, 0.5], [1.02, 0.84], [0.93, 1.2], [0.87, 1.28], [0.64, 1.64], [0.5, 1.78], [0.19, 1.87]] },
   { z: 5.8, at: [[0.58, 0.55], [0.63, 0.78], [0.54, 0.98], [0.5, 1.03], [0.35, 1.2], [0.26, 1.26], [0.14, 1.29]] },
   { z: 6, at: [[0.24, 0.66], [0.27, 0.78], [0.22, 0.88], [0.2, 0.91], [0.14, 0.98], [0.1, 1], [0.05, 1.02]] },
 ];
+/** The white one is higher in front, and blunt. */
+const BLUNT_SIDE: readonly Corner[] = [[1.34, 0.5], [1.4, 1.1], [1.4, 1.6], [1.36, 2.05], [1.32, 2.75], [1.24, 3.5], [0.65, 3.64]];
+const BLUNT: readonly Cut[] = [
+  { z: 2.4, at: BLUNT_SIDE },
+  { z: 3.6, at: [[1.32, 0.5], [1.39, 1.06], [1.38, 1.56], [1.33, 1.98], [1.22, 2.6], [1.06, 3.08], [0.55, 3.24]] },
+  { z: 4.7, at: [[1.25, 0.5], [1.32, 1], [1.3, 1.45], [1.22, 1.75], [1, 2.16], [0.82, 2.38], [0.42, 2.48]] },
+  { z: 5.5, at: [[1.06, 0.5], [1.13, 0.92], [1.08, 1.25], [0.98, 1.42], [0.76, 1.64], [0.6, 1.73], [0.3, 1.78]] },
+  { z: 5.9, at: [[0.72, 0.56], [0.76, 0.86], [0.7, 1.06], [0.62, 1.16], [0.46, 1.29], [0.36, 1.34], [0.18, 1.37]] },
+  { z: 6, at: [[0.5, 0.64], [0.53, 0.84], [0.48, 0.98], [0.42, 1.04], [0.3, 1.12], [0.22, 1.15], [0.1, 1.17]] },
+];
 type Look = readonly [hex: number, tint: number];
 /** Skirt, belly, a thin line, the band of windows, the shoulder in two steps, and the roof. */
-const DRESS: readonly Look[] = [[SILVER, 0], [WHITE, T], [SILVER, 0], [BAND, 0], [WHITE, T], [WHITE, T], [STEEL, 0]];
+const RED_DRESS: readonly Look[] = [[SILVER, 0], [WHITE, T], [SILVER, 0], [BAND, 0], [WHITE, T], [WHITE, T], [STEEL, 0]];
+const WHITE_DRESS: readonly Look[] = [[CREAM, 0], [WHITE, T], [CREAM, 0], [BAND, 0], [CREAM, 0], [CREAM, 0], [WHITE, T]];
 
 /** A smooth skin over cuts from back to front, closed all around. `look` tells the colour of a strip between two of them. */
 function skin(g: Geo, cuts: readonly Cut[], look: (strip: number, piece: number) => Look): void {
@@ -141,13 +152,12 @@ export const RAIL:Record<Key, (g: Geo) => void> = {
 
   // Low, long nosed and quick.
   express: (g) => {
-    g.box(0, 0.35, -0.6, 2.7, 0.4, 11, DARK).box(0, 0.7, -2.1, 2.8, 2.9, 8.2, CREAM, 0, 0, 0.9, 1).box(0, 1.1, -2.1, 2.84, 0.5, 8.25, WHITE, T);
-    // The nose in three steps.
-    g.box(0, 0.7, 2.95, 2.8, 2.5, 1.9, WHITE, T, 0, 0.88, 0.8).box(0, 0.6, 4.3, 2.6, 1.75, 1.5, WHITE, T, 0, 0.82, 0.5).box(0, 0.5, 5.4, 2.2, 1.05, 1.4, WHITE, T, 0, 0.7, 0.4);
-    g.box(0, 2.35, 3.1, 2.1, 0.75, 1.3, 0x23262e, 0, 0, 0.8, 0.4).box(0, 1.1, 3.5, 2.7, 0.4, 2.4, WHITE, T, 0, 0.96, 0.9);
-    g.box(0, 3.58, -2.1, 1.3, 0.1, 8.1, WHITE, T).box(0, 3.66, -4, 0.9, 0.16, 2.2, DARK).box(-0.7, 1.05, 5.9, 0.4, 0.16, 0.3, LIGHT, 0, ALWAYS).box(0.7, 1.05, 5.9, 0.4, 0.16, 0.3, LIGHT, 0, ALWAYS);
-    g.box(0, 2.05, -2.1, 2.74, 0.7, 7.4, BAND);
-    panes(g, 2.18, 2.78, -4.65, 4);
+    g.box(0, 0.35, -0.7, 2.1, 0.4, 10.4, DARK);
+    // The coloured line goes on around the nose.
+    skin(g, [{ z: -6.05, at: BLUNT_SIDE }, ...BLUNT], (k, n) => (k < 3 || n < 2 ? WHITE_DRESS[k]! : n === 2 ? [BAND, 0] : [CREAM, 0]));
+    panes(g, 2.18, 2.76, -5, 5, 0.98);
+    g.box(0, 3.6, -4, 0.9, 0.18, 2.2, DARK);
+    for (const s of [-1, 1]) g.box(s * 0.74, 0.88, 5.66, 0.26, 0.14, 0.4, LIGHT, 0, ALWAYS);
     bogies(g, 3.4, 0.42);
   },
   expresscar: (g) => {
@@ -159,7 +169,7 @@ export const RAIL:Record<Key, (g: Geo) => void> = {
   crimson: (g) => {
     g.box(0, 0.35, -0.7, 2, 0.4, 10.4, DARK);
     // The dark band runs forward into the windscreen, and the nose before it is red up to the top.
-    skin(g, [{ z: -6.02, at: SIDE }, ...NOSE], (k, n) => (k < 3 || n < 2 ? DRESS[k]! : n === 2 ? [BAND, 0] : [WHITE, T]));
+    skin(g, [{ z: -6.02, at: SIDE }, ...NOSE], (k, n) => (k < 3 || n < 2 ? RED_DRESS[k]! : n === 2 ? [BAND, 0] : [WHITE, T]));
     panes(g, 2.24, 2.79, -5, 4, 0.966);
     g.box(0, 3.56, -3.6, 0.9, 0.18, 2.4, DARK);
     for (const s of [-1, 1]) g.box(s * 0.62, 0.9, 5.56, 0.3, 0.13, 0.4, LIGHT, 0, ALWAYS);
@@ -167,7 +177,7 @@ export const RAIL:Record<Key, (g: Geo) => void> = {
   },
   crimsoncar: (g) => {
     g.box(0, 0.35, 0, 2, 0.4, 11.9, DARK);
-    skin(g, [{ z: -6.02, at: SIDE }, { z: 6.02, at: SIDE }], (k) => DRESS[k]!);
+    skin(g, [{ z: -6.02, at: SIDE }, { z: 6.02, at: SIDE }], (k) => RED_DRESS[k]!);
     panes(g, 2.24, 2.79, -4.25, 6, 0.966);
     // Machines on the roof, and the arm for the wire, folded.
     g.box(0, 3.56, 3.4, 0.9, 0.16, 2, DARK).box(0, 3.56, -3.4, 0.9, 0.12, 2.6, DARK).box(0, 3.68, -3.4, 1.4, 0.07, 0.24, SILVER);
