@@ -119,8 +119,20 @@ function byHand(): void {
   const real = window.requestAnimationFrame.bind(window);
   let held = false;
   let now = 0;
+  /** All that wait for the next picture, also before `hold`: one that is on its way then must not be lost. */
   let waiting: FrameRequestCallback[] = [];
-  window.requestAnimationFrame = (f) => (held ? waiting.push(f) : real((time) => void (held ? waiting.push(f) : f(time))));
+  const next = (time: number): void => {
+    const due = waiting;
+    waiting = [];
+    for (const f of due) f(time);
+  };
+  const turn = (time: number): void => {
+    if (held) return;
+    real(turn);
+    next(time);
+  };
+  real(turn);
+  window.requestAnimationFrame = (f) => waiting.push(f);
   Object.assign(window, {
     hold: () => {
       held = true;
@@ -131,10 +143,8 @@ function byHand(): void {
     },
     draw: (pictures: number) => {
       for (let k = 0; k < pictures; k++) {
-        const due = waiting;
-        waiting = [];
-        now += 50;
-        for (const f of due) f(now);
+        if (waiting.length === 0) throw new Error('nothing waits for a picture');
+        next((now += 50));
       }
     },
   });
