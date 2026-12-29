@@ -596,8 +596,10 @@ async function boot(): Promise<void> {
     },
     splash(x, z, r) {
       view.splash(x, z, r);
-      if (mode === 'play') sound.play('water-s', from(x, z));
+      // The waves of somebody who swims are too small to be heard.
+      if (mode === 'play' && r > 0.3) sound.play('water-s', from(x, z));
     },
+    bubbles: (x, z, r) => view.bubbles(x, z, r),
     flight(x, z) {
       if (mode === 'play') sound.play('gull', from(x, z));
     },

@@ -757,6 +757,14 @@ export class View {
     }
   }
 
+  /** Air that comes up from something about 2 r wide. */
+  bubbles(x: number, z: number, r: number): void {
+    if (Math.random() > (this.reducedMotion ? 0.4 : 1) * this.quality.effects) return;
+    const a = Math.random() * TAU;
+    const d = Math.random() * r;
+    this.puff(x + Math.cos(a) * d, 0.05, z + Math.sin(a) * d, (0.1 + Math.min(r, 3) * 0.06) * (0.7 + Math.random() * 0.8), 0xdff6ff, 0, 0.5, 0, 0.6 + Math.random() * 0.4, 0, 1.7);
+  }
+
   /** Stars around somebody who did not look. */
   bonk(x: number, z: number): void {
     for (let k = 0; k < (this.reducedMotion ? 3 : 7) * this.quality.effects; k++) {
@@ -1627,6 +1635,18 @@ export class View {
       if (i < 0) break;
       fx.set(i, b.obj.x - sin * back, b.obj.z - cos * back, Math.min(arch.w, 6) * 0.62 + 0.5 + b.v * 0.12, half, sin, cos, DECAL.wake, 0, 0, 0, 0, clamp(b.v / 3, 0, 0.85));
     }
+    for (const s of game.ferries.ships) {
+      const v = Math.abs(s.v);
+      if (!s.obj || v < 0.4) continue;
+      const i = fx.add(null);
+      if (i < 0) break;
+      const { arch, x, z } = s.obj;
+      const half = arch.d * 0.5 + 4 + v * 1.6;
+      const back = half - arch.d * 0.5 - 1;
+      const sin = Math.sin(s.yaw) * s.way;
+      const cos = Math.cos(s.yaw) * s.way;
+      fx.set(i, x - sin * back, z - cos * back, arch.w * 0.62 + v * 0.3, half, sin, cos, DECAL.wake, 0, 0, 0, 0, clamp(v / 4, 0, 0.85));
+    }
     const { ring } = game.field;
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
@@ -1780,6 +1800,7 @@ export class View {
       }
       for (const c of game.traffic.cars) if (c.active) consider(c.obj);
       for (const b of game.boats.list) if (b.active && b.up) consider(b.obj);
+      for (const f of game.ferries.ships) if (f.obj) consider(f.obj);
       if (game.field.rover.obj) consider(game.field.rover.obj);
       for (const t of game.trains.list) if (t.active) for (const o of t.loads) consider(o);
       for (const o of game.world.strays) consider(o);

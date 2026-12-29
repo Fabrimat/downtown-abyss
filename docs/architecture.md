@@ -104,7 +104,9 @@ A port belongs to a link between two sites, one on land and one at sea. `Macro.q
 
 `plan/port.ts` lists everything that a port consists of, in that frame: container piers with their cranes and ships, the ferry pier, the fishing pier, the marina, the harbour office and the breakwater. It is a list of wishes. The block a thing falls into places it on land (`pier()` in `fill.ts`), `fillWater` in `afloat.ts` puts the rest on the water, and both leave out what does not fit. So every chunk gives the same answer, and a river mouth only costs the things that would stand in it.
 
-The ferry is the only boat that comes close to a quay. All others keep a circle around them free, which no berth allows. So it follows a line straight out from its berth that the plan keeps clear (`crossing()`), stops for whatever is in front of it, and appears and disappears only out of sight (`timetable()` and `call()` in `boats.ts`).
+Car ferries come close to a quay. All other boats keep a circle around them free, which no berth allows. `plan/ferries.ts` decides which two berths a route joins and how it gets round the land between them, `ferries.ts` where its ship is at any time, and `carferries.ts` puts the ship there while the place is in reach. A ship follows its route and nothing else, stops for whatever is in front of it, and appears and disappears only out of sight. It does not sail over anybody: it brakes as hard as it has to, sounds its horn while it waits, and boats in its way leave to the side. When the way stays blocked for more than a minute at sea it goes back with everybody aboard and sets out again from there. At a berth it waits until it can leave. Once the ship or the link span of a berth is eaten the route is closed, for good.
+
+`boarding.ts` takes everybody from the pier into the ship and back. Those who go aboard belong to the plan and are lent (`World.lend`), so they wait there again for the next sailing. Those who come ashore are new, and become ordinary traffic and walkers where the road begins.
 
 Fishing villages are small sites near a crossing of the coast, beaches are strips of land between a shore and the road along it. What stands on a beach all year is part of the plan. Parasols and towels come with the season (`bathe()` in `seasonal.ts`): two things for every place, whatever the season, so that eaten ones keep their numbers.
 
@@ -201,6 +203,10 @@ Trams (`trams.ts`) follow a path of pieces, along a street and through a junctio
 What stays in its place on the water belongs to the plan (`plan/afloat.ts`): jetties, buoys, anglers, water plants and birds, in small cells so that there is something to see everywhere.
 
 What moves is in `boats.ts`. A boat has a course, looks along it a few times per second, and takes the free heading closest to it. Around each boat lies a circle as wide as the boat is long, and it may not touch land, a bridge, anything moored or another circle. So a boat can always turn on the spot and never needs a way back planned in advance. Bridges are too low for everybody and end a stretch of river. Ferries and cargo ships keep to the fairways, a lattice of lanes over the sea that the plan keeps free, one ship to a lane.
+
+What ends up in the water by accident either floats or goes down with bubbles: `buoyancy.ts` says which, and how deep it lies. `flotsam.ts` moves it, and it can still be eaten.
+
+People can swim, but only do when there is no other way (`swimming.ts`). Whoever has the hole behind and water ahead jumps, drops what is in their hands, swims out of reach, and climbs out at the nearest shore when it is safe. Nobody drowns. Nobody on wheels goes into the water, and neither do animals of the land or anything that drives.
 
 `birds.ts` lets gulls and swans fly up when the hole or a boat comes close, and brings them back to the same spot. They stay items of their chunk all the time. A bird says with its scale what its wings do (`core/wings.ts`): the height how far they are open, the width where they are in their beat. `SHAPE_BODY` takes that message out again, unfolds the wings and stretches the neck of a swan, for the picture and for its shadow. So a bird that sits costs nothing, and hens that run away flutter in the same way. With little motion wings are spread but do not beat.
 

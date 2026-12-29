@@ -1,6 +1,7 @@
 /** Whatever vehicles use is connected to the road: a car park without a way in is a fault. */
 import { expect, test } from 'vitest';
 import type { ArchKey } from '../src/sim/archetypes';
+import { ISLE, SWING } from '../src/sim/plan/bays';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { CROSSING, FLARE, nearest, room, spot, type Drive } from '../src/sim/plan/drives';
 import { Land } from '../src/sim/plan/land';
@@ -8,6 +9,7 @@ import { ROADS, type Block, type Line } from '../src/sim/plan/net';
 import { Plan } from '../src/sim/plan/plan';
 import { along, away, inside } from '../src/sim/plan/shape';
 import { WALK, clearance } from '../src/sim/plan/streets';
+import { boxAt } from '../src/sim/plan/waiting';
 import { CH } from '../src/sim/terrain';
 
 /** So many ways in or out each of them has. */
@@ -80,8 +82,11 @@ test('a way in keeps clear of crossings and stops, and runs from the kerb into t
   for (const y of all) {
     for (const d of y.drives) {
       const { line, s, wide, side } = d;
-      expect(s - wide / 2, name(y)).toBeGreaterThan(clearance(line, true) + CROSSING);
-      expect(s + wide / 2, name(y)).toBeLessThan(line.length - clearance(line, false) - CROSSING);
+      // Where cyclists wait in a box in front of the cars nobody turns in either.
+      expect(s - wide / 2, name(y)).toBeGreaterThan(clearance(line, true) + boxAt(line, true) + CROSSING);
+      expect(s + wide / 2, name(y)).toBeLessThan(line.length - clearance(line, false) - boxAt(line, false) - CROSSING);
+      // Behind an island the cycle path swings to the side.
+      for (const b of y.cutter.bays(line)) if (b.side === side && b.island) expect(Math.abs(b.s - s), name(y)).toBeGreaterThan(wide / 2 + ISLE + SWING);
       for (const h of y.cutter.halts(line)) if (h.side === side) expect(Math.abs(h.s - s), name(y)).toBeGreaterThan(wide / 2 + 6.2);
       const [ax, az, bx, bz] = d.to as [number, number, number, number];
       expect(Math.hypot(ax - bx, az - bz), name(y)).toBeCloseTo(wide, 1);
@@ -178,7 +183,7 @@ test('the question for a free place', () => {
   expect(room(line, side, s, wide, [{ side: -side, s: s + 3, half: 7.5 }])).toBe(true);
   expect(room(line, side, s, wide, [], all[0]!.drives)).toBe(false);
   const first = nearest(line, side, 0, wide, line.length)!;
-  expect(first).toBeGreaterThanOrEqual(clearance(line, true) + CROSSING + wide / 2 + FLARE);
-  expect(first).toBeLessThan(clearance(line, true) + CROSSING + wide / 2 + FLARE + 1.01);
+  expect(first).toBeGreaterThanOrEqual(clearance(line, true) + boxAt(line, true) + CROSSING + wide / 2 + FLARE);
+  expect(first).toBeLessThan(clearance(line, true) + boxAt(line, true) + CROSSING + wide / 2 + FLARE + 1.01);
   expect(nearest(line, side, 0, wide, 1)).toBe(null);
 });

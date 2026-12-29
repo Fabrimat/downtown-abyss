@@ -19,6 +19,15 @@ const SOIL = 0x9c4f4a;
 
 /** Everything else is white in the city as well, and has only the colours of its own model. */
 export const PAINT: Partial<Record<ArchKey, number>> = {
+  // The terminal
+  shipbow: BLUE,
+  shipmid: BLUE,
+  shipstern: BLUE,
+  boxbay: RED,
+  quaycrane: 0xe07f3a,
+  yardcrane: BLUE,
+  straddle: 0xe07f3a,
+  carferry: 0x2f5d8c,
   // Street
   hydrant: 0xd9483b,
   bin: 0x3f7d6e,

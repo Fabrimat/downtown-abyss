@@ -27,6 +27,7 @@ The city is only its seed. Kept is what is different:
 
 - `taken`: for each chunk one bit for everything that is gone from it, for the last 600 chunks that were touched
 - `trail`: the chunks the hole has been in
+- `ferries`: the numbers of the ferry berths and of the ferries that are gone, and how many seconds others are late; a run without it has lost none
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
 - the Department: attention, truce and the number of operations; one that was on begins again, with the hits it had
 - `filled`: how much of the hole is shovelled full in the mode without hunger; runs from before have none, which is 0
