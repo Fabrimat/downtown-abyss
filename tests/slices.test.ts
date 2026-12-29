@@ -111,12 +111,16 @@ describe.each(KINDS)('%s', (key) => {
 
   test('all pieces that a wide gulp has caught are pulled in', () => {
     const { game } = table(key);
-    put(game, key, 0.4);
+    const { r } = game.hole;
+    // Its middle is where such a gulp ends, so one half of it is caught and the other one is not.
+    put(game, key, 0.4, (r * 0.93 + (r * 1.3 + 3) * 1.5) / Math.max(ARCH[key].w, ARCH[key].d));
     Object.defineProperty(game.organs, 'breadth', { value: 1.5 });
     game.gulpTime = 1;
     (game as unknown as { capture(): void }).capture();
     const falling = game.bodies.list.filter((b) => b.active);
-    expect(falling.length).toBeGreaterThan(0);
+    expect(falling.length).toBeGreaterThan(1);
+    expect(game.world.strays.filter((q) => q.stands).length).toBe(slices.length - falling.length);
+    for (const b of falling) expect(slices.some((s) => s === b.obj.arch)).toBe(true);
     for (const b of falling) expect(b.tow).toBeGreaterThan(0);
   });
 
