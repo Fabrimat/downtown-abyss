@@ -5,6 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import type { Plugin, ResolvedConfig } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { tuning } from './scripts/tuning.ts';
+import { ByTime } from './scripts/units.ts';
 import { EARLY, LANGS, pick } from './src/lang/early.ts';
 
 /** Commit and day of this build, for people. A plus stands for changes that were not committed. */
@@ -134,5 +135,5 @@ export default defineConfig({
     rolldownOptions: { output: { chunkFileNames: (c) => (c.facadeModuleId?.endsWith('?tune') ? `${TOOLS}[hash].js` : 'assets/[name]-[hash].js') } },
   },
   // Machines that build other things at the same time are slow.
-  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000 },
+  test: { include: ['tests/**/*.test.ts'], testTimeout: 60_000, sequence: { sequencer: ByTime } },
 });

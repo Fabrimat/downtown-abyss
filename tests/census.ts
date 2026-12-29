@@ -140,7 +140,7 @@ const KINDS: Readonly<Record<string, readonly string[]>> = {
   curly: ['curls', 'curlsLong'],
   coiled: ['coils', 'afro', 'puffs', 'locs'],
   braided: ['braids', 'cornrows', 'plaits'],
-  covered: ['scarf', 'turban', 'wrap', 'veil', 'bind', 'kippah', 'kippahLow', 'kippahCurls', 'kippahAfro', 'kippahBun', 'kippahPuffs'],
+  covered: ['scarf', 'turban', 'wrap', 'veil', 'bind', 'kippah', 'kippahLow', 'kippahCurls', 'kippahAfro', 'kippahBun'],
 };
 const kindOf = (piece: string | null): string | undefined => Object.keys(KINDS).find((k) => KINDS[k]!.includes(piece ?? 'none'));
 /** Is there a hat, a helmet or a hood on the head? */
