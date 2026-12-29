@@ -4,6 +4,7 @@
  */
 import { CATEGORIES, type Category } from './archetypes';
 import { formerMode, isMode, type ModeId } from './modes';
+import type { FerryLog } from './ferries';
 
 /** Goes up when a kept run of the last version cannot be read any more. */
 export const RUN_FORMAT = 1;
@@ -42,6 +43,8 @@ export interface Frozen {
   siege: boolean;
   /** Corks it had got in. */
   hits: number;
+  /** How much of the hole is shovelled full, 0 to 1, in the mode without hunger. */
+  filled: number;
   meals: number;
   downs: number;
   corks: number;
@@ -64,6 +67,8 @@ export interface Frozen {
   /** Chunks the hole has been in, and what was taken from the city. Both packed. */
   trail: string;
   taken: string;
+  /** Berths and ferries that are gone. Runs from before there were any do not have it. */
+  ferries?: FerryLog;
 }
 
 const toText = (bytes: Uint8Array): string => {
@@ -140,6 +145,14 @@ const LARGE: ReadonlySet<string> = new Set(['seed', 'score', 'time', 'mass']);
 const SIGNED: ReadonlySet<string> = new Set(['seed', 'year', 'x', 'z', 'startX', 'startZ']);
 const FLAGS = ['cards', 'siege', 'pure', 'gifted'] as const;
 
+/** Two short lists of numbers, nobody eats a thousand ferries, and maybe one of those that are late. */
+function sunk(v: unknown): boolean {
+  if (typeof v !== 'object' || v === null) return false;
+  const { berths, ships, late } = v as Record<string, unknown>;
+  if (late !== undefined && !(Array.isArray(late) && late.length <= 1000 && late.every((l) => Array.isArray(l) && l.length === 2 && Number.isSafeInteger(l[0]) && finite(l[1])))) return false;
+  return [berths, ships].every((l) => Array.isArray(l) && l.length <= 1000 && l.every(Number.isSafeInteger));
+}
+
 /** Reads a kept run. Null when anything about it is not as it should be: a half right run is worse than none. */
 export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (typeof v !== 'object' || v === null) return null;
@@ -153,6 +166,9 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   // Not there in runs from before the operation could end one.
   const hits = f['hits'] ?? 0;
   if (!finite(hits) || hits < 0 || hits > 99) return null;
+  // Nor how much of the hole was shovelled full.
+  const filled = f['filled'] ?? 0;
+  if (!finite(filled) || filled < 0 || filled > 1) return null;
   // Nor this one, from when every day was Christmas.
   const christmas = f['christmas'] ?? true;
   if (typeof christmas !== 'boolean') return null;
@@ -163,11 +179,12 @@ export function parseFrozen(v: unknown, world: number): Frozen | null {
   if (!Array.isArray(owned) || !owned.every((o) => Array.isArray(o) && typeof o[0] === 'string' && finite(o[1]))) return null;
   if (choice !== null && !(Array.isArray(choice) && choice.every((c) => typeof c === 'string'))) return null;
   if (typeof trail !== 'string' || typeof taken !== 'string' || typeof biggest !== 'string') return null;
+  if (f['ferries'] !== undefined && !sunk(f['ferries'])) return null;
   try {
     unpackPairs(trail);
     unpackTaken(taken);
   } catch {
     return null;
   }
-  return { ...(f as unknown as Frozen), mode, hits, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
+  return { ...(f as unknown as Frozen), mode, hits, filled, christmas, mass: Math.min(f['mass'] as number, HEAVIEST) };
 }

@@ -23,6 +23,8 @@ export interface Foot {
   after: number;
   /** The moving part it belongs to, see MOVES in models/parts.ts: a part that drives away hides nothing of the others. */
   part: number;
+  /** What goes along with that part, see `Geo.hinge`. */
+  hinge: number;
 }
 
 /** Hides what ends inside or on top of it. Half its width and depth are given for its foot and for its top. */
