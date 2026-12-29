@@ -554,7 +554,8 @@ export class Cutter {
     const barred = this.waysIn(near);
     const grounds = blocks.flatMap(({ block, area }) => (block.use || block.given ? this.fill(block, area).yards : NO_YARDS));
     letOut(items, beside, (x, z) => here({ x, z }) && !barred(x, z) && grounds.every((y) => clearOf(y, x, z, 0.4)) && this.areaAt(x, z) !== null && near.every((l) => !(ROADS[l.kind] || l.kind === 'rail') || away(l.pts, x, z) > l.half + 0.3));
-    for (const it of plan.fence?.posts ?? []) if (here(it) && near.every((l) => !ROADS[l.kind] || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(it);
+    // Out on the water a buoy marks the border.
+    for (const it of plan.fence?.posts ?? []) if (here(it) && near.every((l) => !ROADS[l.kind] || away(l.pts, it.x, it.z) > l.half + 2.2)) items.push(land.ground(it.x, it.z) < -0.2 ? { ...it, arch: ARCH.buoy } : it);
     fillWater(items, cx, cz, plan, land, this.fairways, faces, near, plan.areaOf, (l) => this.dress(l).items, this.ports);
     items.forEach((it, k) => void (AFLOAT.has(it.arch.key) && out.floats.push(k)));
     out.area = this.main(blocks, x0, z0);
