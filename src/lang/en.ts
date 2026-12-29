@@ -7,7 +7,7 @@
 export const en = {
   title: {
     pitch: 'You are a very young hole under a very large city. Eat it, one street at a time.',
-    news: '*New places.* Trams, cycle paths, restaurants, camp sites, public buildings and villages. A city name you used before now builds a different city. Your records are kept.',
+    news: '*New places.* Trams, cycle paths, restaurants, camp sites, public buildings and villages. *Hiding helps.* The file fills more slowly while nobody sees you. A city name you used before now builds a different city. Your records are kept.',
     news_close: 'Close',
     stamps: { one: '*{n} stamp for your earlier runs.* See Permits.', other: '*{n} stamps for your earlier runs.* See Permits.' },
     start: 'Open up',
@@ -406,7 +406,7 @@ export const en = {
     stamp: 'The Department has noticed you',
     stamp_note: 'More stamps, more trouble. Open the file',
     seen: 'Open eye: you are being watched',
-    seen_note: 'Out of their sight your file calms down',
+    seen_note: 'What nobody sees counts only half',
     mixer: 'Stay out of wet cement',
     mixer_note: 'Gulp just before it lands to send it back',
     lid: 'Get out from under the lid',
@@ -431,7 +431,7 @@ export const en = {
     snack: 'Gulp at the last moment and a falling lid becomes a snack on a string.',
     cement: 'Wet cement can be sent back. Gulp just before it lands.',
     file: 'Tap the stamps of the Department to read your case file.',
-    unseen: 'A bite that nobody sees fills the file only half as fast. Everybody hears a house go down, though.',
+    unseen: 'While nobody sees you, a bite counts only half and the file fills more slowly. Everybody hears a house go down, though.',
     train: 'Take the first carriage and the rest of the train follows its momentum.',
     timing: 'Gulp pulls in things that are slightly too big. Timing is everything.',
     aboard: 'Everyone on board counts. A full bus is worth waiting for.',

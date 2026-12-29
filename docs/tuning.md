@@ -90,7 +90,7 @@ A bite extends the chain for 2.7 seconds. The multiplier is the number of differ
 
 ## The Department (`src/sim/crews.ts`)
 
-Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). From 4.9 it counts as 5.
+Attention goes from 0 to 5. Every bite adds to it, vehicles, buildings and Department property most of all. It decays with time, faster at night, and settles at `seconds / 150` (at most 2.2). These are the seconds of a clock that depends on who sees the hole, see below. From 4.9 it counts as 5.
 
 - From 1: cement mixers, up to one per point. Reload time is `4.6 - 0.35 * attention` seconds.
 - From 3: a helicopter drops lids, with 1.9 seconds of warning (`src/sim/airlift.ts`).
@@ -108,6 +108,7 @@ A bite adds only half (`UNSEEN` in `src/sim/watch.ts`) when nobody would report 
 - A car that everybody has got out of sees nothing, and a helicopter on its way home does not look any more.
 - Buildings, trains and everything of size 3 or more are heard going down and always count in full, also while the eye is closed (`LOUD`).
 - The eye on the folder shows the same list, only 0.3 to 0.9 seconds later, so that it does not blink.
+- The clock from which the file settles somewhere (`game.known`) runs at 1.3 times while somebody sees the hole or takes aim, and at half speed while nobody does (`CLOCK` in `rules.ts`). Without it hiding is worth nothing: whoever hides eats little and is always at that lower limit. It still gets to 2.2, only later, so nobody can keep the file empty for good.
 
 ### On the cable
 

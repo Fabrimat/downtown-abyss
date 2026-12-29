@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import { MARK_TIME } from '../src/sim/field';
 import { Game, NO_HOOKS } from '../src/sim/game';
-import { attentionDecay } from '../src/sim/rules';
+import { parseFrozen } from '../src/sim/frozen';
+import { CLOCK, attentionDecay } from '../src/sim/rules';
 import { AIM_TIME } from '../src/sim/tender';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
 import { GLANCE, SIGHT, UNSEEN, WATCHERS, watchers, type Who } from '../src/sim/watch';
@@ -264,6 +265,36 @@ describe('who would report a bite', () => {
     expect(watchers(game).map((w) => w.who)).toEqual(['driver']);
     car.obj.riders = 0;
     expect(glance(game)).toBe(false);
+  });
+
+  test('while nobody sees the hole the file fills more slowly, but it fills', () => {
+    /** Seconds on the clock of the Department after so many in the city. */
+    const known = (seen: boolean, seconds: number): number => {
+      const game = meadow();
+      const { obj } = walker(game, game.hole.x + 6, game.hole.z);
+      game.witnesses.update = () => true;
+      game.witnesses.list = seen ? [{ o: { ...obj }, who: 'passer', sure: true }] : [];
+      for (let k = 0; k < seconds * 30; k++) game.update(DT, 0, 0);
+      return game.known;
+    };
+    expect(known(false, 20)).toBeCloseTo(20 * CLOCK.unseen, 1);
+    expect(known(true, 20)).toBeCloseTo(20 * CLOCK.seen, 1);
+    expect(CLOCK.unseen).toBeGreaterThan(0);
+    expect(CLOCK.unseen).toBeLessThan(CLOCK.seen);
+    let a = 0;
+    for (let s = 0; s < 1200; s++) a = attentionDecay(a, s * CLOCK.unseen, 0, 1);
+    expect(a, 'nobody hides for good').toBeCloseTo(2.2);
+  });
+
+  test('the clock goes on where it was, and an older run had it at its full time', () => {
+    const game = meadow();
+    game.time = 300;
+    game.known = 170;
+    const kept = game.freeze(1);
+    expect(kept.known).toBe(170);
+    expect(new Game({ seed: 7, mode: 'sated', from: kept }).known).toBe(170);
+    expect(parseFrozen({ ...kept, known: undefined }, 1)?.known).toBe(300);
+    for (const wrong of [-1, NaN, 'long']) expect(parseFrozen({ ...kept, known: wrong }, 1)).toBeNull();
   });
 
   test('a helicopter while it looks for the hole, and not on its way home', () => {
