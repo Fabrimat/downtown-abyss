@@ -49,6 +49,10 @@ const LOOK = 0.5;
 /** Seconds in front of an obstacle until they look for a way around it, and until they get off. */
 const AROUND = 2.5;
 const ENOUGH = 14;
+/** Metres that one walks back out of the way of a car that is stuck in a junction, how fast, and the seconds that one stays there. */
+const ASIDE = 3;
+const WALKING = 0.8;
+const STAY = 4;
 /** Metres in front of the hole where they want to stand. */
 const BRINK = 2.4;
 /** Metres around the hole at the start of a run in which there is nobody, and in which nobody is clumsy: the fastest come that far in two seconds. */
@@ -136,6 +140,10 @@ export class Cycle implements Guest {
   lent = 0;
   /** How often it has pulled at something that lies in its way. */
   tugs = 0;
+  /** Metres that it still walks back, seconds that it cannot, and seconds that it stays there afterwards. */
+  back = 0;
+  held = 0;
+  rest = 0;
   /** Metres that it keeps further to the left than usual, and for how many seconds. */
   dodge = 0;
   dodging = 0;
@@ -362,7 +370,7 @@ export class Cycles {
     if (this.traffic.covered(b) > 0) return null;
     Object.assign(b, { x, z, hd: arch.d / 2 + 0.5 });
     for (const o of this.list) if (o.active && depth(b, o.box) > 0) return null;
-    Object.assign(c, { active: true, line, dir, s, off, top, v, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, queued: 0, slot: -1, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, clumsy: rng.chance(0.4) && near > STEADY, leader: null, before: null });
+    Object.assign(c, { active: true, line, dir, s, off, top, v, vx: 0, vz: 0, next: null, turn: -1, pass: false, over: false, ready: false, waited: 0, queued: 0, slot: -1, born: c.born + 1, stuck: 0, tugs: 0, turns: 0, lent: 0, dodge: 0, dodging: 0, faced: 0, back: 0, held: 0, rest: 0, clumsy: rng.chance(0.4) && near > STEADY, leader: null, before: null });
     c.yaw = Math.atan2(dx, dz);
     c.obj = world.spawn(arch, x, z, c.yaw, 1, 1, 1, rng.pick(kind.tints), State.Driven);
     this.place(c);
@@ -630,6 +638,7 @@ export class Cycles {
     this.near.length = 0;
     traffic.nearby(box.x, box.z, 9 + c.v * 1.5, mine, this.near);
     if (this.bumped(c)) return;
+    if (this.stepBack(c, dt, env)) return;
     const node = c.ahead;
     const j = this.world.cutter.junction(node);
     if (!c.next) this.choose(c, j, env);
@@ -792,10 +801,52 @@ export class Cycles {
       c.turn = -1;
       c.pass = c.over = false;
       c.host = null;
-      c.waited = c.queued = c.turns = c.lent = c.dodge = c.dodging = 0;
+      c.waited = c.queued = c.turns = c.lent = c.dodge = c.dodging = c.back = c.held = c.rest = 0;
       c.slot = -1;
     }
     this.place(c);
+  }
+
+  /** Walks back when a car in the junction cannot go on because of this one, and the others behind it make room. Whoever has none gets off. */
+  private stepBack(c: Cycle, dt: number, env: TrafficEnv): boolean {
+    if (c.turn >= 0 || Math.hypot(env.x - c.box.x, env.z - c.box.z) < env.r + 9) return false;
+    const asked = c.v < 0.1 && this.traffic.cars.some((o) => o.active && o.bars === c);
+    if (asked && c.back <= 0) c.back = ASIDE;
+    if (c.back <= 0) {
+      c.rest = Math.max(0, c.rest - dt);
+      return c.rest > 0;
+    }
+    c.v = 0;
+    c.pass = c.over = false;
+    const by = Math.min(c.back, WALKING * dt);
+    const b = this.probe;
+    this.along(c.line, c.dir, c.s - by - 0.1, c.off, b);
+    b.hw = c.box.hw;
+    b.hd = c.box.hd;
+    let free = c.s - by > this.traffic.clear(c.line, c.dir, false) + c.box.hd;
+    if (this.near.some((q) => depth(b, q) > Math.max(0, depth(c.box, q)))) free = false;
+    for (const q of this.list) {
+      if (q === c || !q.active || depth(b, q.box) <= Math.max(0, depth(c.box, q.box))) continue;
+      free = false;
+      if (q.line === c.line && q.dir === c.dir && q.turn < 0 && q.back <= 0) q.back = c.back;
+    }
+    if (free) {
+      c.back -= by;
+      c.held = 0;
+      c.s -= by;
+      if (c.back <= 0) c.rest = STAY;
+    } else {
+      c.held += dt;
+      if (c.held > PATIENCE) {
+        c.back = c.held = 0;
+        if (asked) {
+          this.alight(c, true);
+          return true;
+        }
+      }
+    }
+    this.place(c);
+    return true;
   }
 
   /** Takes a place in the box at the light, if there is one: two abreast, in two rows. The first one goes to the left and leaves room beside. */
