@@ -2065,6 +2065,7 @@ export const en = {
     tab_public: 'Works',
     tab_fair: 'Fair',
     tab_launch: 'Rockets',
+    tab_odd: 'Records',
     tab_office: 'Office',
     room_people: 'People',
     room_animals: 'Animals',

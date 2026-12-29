@@ -2029,6 +2029,7 @@ export const it: Words = {
     tab_public: 'Opere',
     tab_fair: 'Giostre',
     tab_launch: 'Razzi',
+    tab_odd: 'Primati',
     tab_office: 'Ufficio',
     room_people: 'Persone',
     room_animals: 'Animali',
