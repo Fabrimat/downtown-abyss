@@ -235,15 +235,16 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
     // The driver sits high up at the back, and below there is what makes the ice smooth.
     g.box(0, 1.05, -0.95, 0.7, 0.4, 0.6, DARK).box(0, 1.45, -1.2, 0.7, 0.7, 0.14, DARK).box(0, 1.5, -0.45, 0.4, 0.4, 0.08, DARK);
     g.box(0, 0.08, -1.6, 2.14, 0.5, 0.36, STEEL).box(0, 1.2, 1.52, 1, 0.3, 0.05, LIGHT, 0, ALWAYS);
-  },  // A ball with two ends, and white laces on top.
+  },
+  // A ball with two ends, and white laces on top. The bands are round like the ball, so no corner stands out.
   gridball: (g) => {
     g.ball(0, 0.18, 0, 0.18, 0.18, 0.31, 0x8a4a2c, 0, 4);
     g.box(0, 0.345, 0, 0.05, 0.03, 0.2, WHITE, 0, 4);
-    for (const z of [-0.17, 0.17]) g.box(0, 0.05, z, 0.27, 0.26, 0.04, WHITE, 0, 4);
+    for (const z of [-0.17, 0.17]) g.ball(0, 0.18, z, 0.165, 0.165, 0.035, WHITE, 0, 4);
   },
   basketball: (g) => {
     g.ball(0, 0.23, 0, 0.22, 0.22, 0.22, 0xe5762f, 0, 4);
-    g.box(0, 0.215, 0, 0.45, 0.03, 0.45, 0x3a2a24, 0, 0, 0.5);
+    g.cyl(0, 0.217, 0, 0.202, 0.202, 0.026, 10, 0x3a2a24);
   },
   tennisball: (g) => void g.ball(0, 0.13, 0, 0.13, 0.13, 0.13, 0xdcee4a, 0, 4),
   goalfork: (g) => {
