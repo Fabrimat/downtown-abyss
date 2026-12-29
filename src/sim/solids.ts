@@ -31,6 +31,19 @@ const FEET: Readonly<Partial<Record<ArchKey, readonly [number, number]>>> = {
   house: [4.25, 4.45],
 };
 const LOW = [0.6, 0.45] as const;
+/** What restaurants have in front of their wall, flower boxes and counters, in metres beyond the box in the catalogue. */
+export const FRONT: Readonly<Partial<Record<ArchKey, number>>> = {
+  pizzeria: 0.52,
+  bakery: 0.48,
+  cafe: 0.44,
+  gelateria: 0.35,
+  kebabhouse: 0.27,
+  sushibar: 0.24,
+  noodlebar: 0.44,
+  taqueria: 0.42,
+  brewery: 0.08,
+  cabin: 0.2,
+};
 /** People walk through these, over them or up onto them. */
 const OPEN: ReadonlySet<ArchKey> = new Set<ArchKey>(['garland', 'stadiumgate', 'finisharch', 'hallcorner', 'fuelroof', 'bloom', 'flowers', 'wheat', 'corn', 'cabbage', 'sunflower', 'vine', 'pumpkin', 'bush', 'leafpile', 'busstop', 'platform', 'portal', 'jetty', 'pontoon', 'mole', 'linkspan']);
 
@@ -105,6 +118,12 @@ export function measure(o: Obj, w: Wall): Wall {
   w.fz = fz / l;
   w.hw = (feet ? feet[0] : o.arch.w / 2) * o.sx;
   w.hd = (feet ? feet[1] : o.arch.d / 2) * o.sz;
+  const more = ((FRONT[o.arch.key] ?? 0) * o.sz) / 2;
+  if (more > 0) {
+    w.hd += more;
+    w.x += w.fx * more;
+    w.z += w.fz * more;
+  }
   return w;
 }
 

@@ -128,7 +128,7 @@ describe('things of the season', () => {
             for (const it of all[3]!) {
               count++;
               // Under the trees there are snowmen, on squares and by kiosks the stalls of winter.
-              expect(['snowman', 'xmasstall', 'chestnuts']).toContain(it.arch.key);
+              expect(['snowman', 'pretzelcart', 'chestnuts']).toContain(it.arch.key);
               expect(Math.floor(it.x / CH)).toBe(cx);
               expect(Math.floor(it.z / CH)).toBe(cz);
               expect(land.surface(it.x, it.z)).toBeGreaterThan(-0.5);
@@ -142,13 +142,13 @@ describe('things of the season', () => {
   });
 
   it('are swapped on the title, and stay eaten', () => {
-    const g = new Game({ seed: 7, relaxed: true, season: 'winter' });
+    const g = new Game({ seed: 7, mode: 'sated', season: 'winter' });
     g.prepare();
     const things = (): string[] => [...g.world.chunks.values()].flatMap((c) => c.objs.slice(c.data.items.length).map((o) => o?.arch.key ?? 'eaten'));
     const before = things();
     // Snowmen under the trees, stalls on the squares.
     expect(before).toContain('snowman');
-    expect(before.filter((k) => !['snowman', 'xmasstall', 'chestnuts'].includes(k))).toEqual([]);
+    expect(before.filter((k) => !['snowman', 'pretzelcart', 'chestnuts'].includes(k))).toEqual([]);
     g.setYear(yearOf('autumn'));
     const after = things();
     expect(after).toHaveLength(before.length);
@@ -209,7 +209,7 @@ describe('ice', () => {
 
   it('is slippery', () => {
     const slide = (season: 'summer' | 'winter', [x, z]: [number, number]): number => {
-      const g = new Game({ seed: 7, relaxed: true, season, x, z });
+      const g = new Game({ seed: 7, mode: 'sated', season, x, z });
       g.prepare();
       g.hole.vx = 4;
       for (let i = 0; i < 6; i++) g.update(1 / 60, 0, 0);
@@ -224,7 +224,7 @@ describe('ice and what is on it', () => {
   const { plan, land } = city(7);
   const lake = water(plan, land, true);
   const winter = (): Game => {
-    const g = new Game({ seed: 7, relaxed: true, season: 'winter', x: lake[0], z: lake[1] });
+    const g = new Game({ seed: 7, mode: 'sated', season: 'winter', x: lake[0], z: lake[1] });
     g.prepare();
     return g;
   };
@@ -282,7 +282,7 @@ describe('the map', () => {
 describe('a run', () => {
   it('passes on to the next season once, and says so', () => {
     const seen: string[] = [];
-    const g = new Game({ seed: 7, relaxed: true, season: 'autumn', hooks: { ...NO_HOOKS, season: (s) => seen.push(s) } });
+    const g = new Game({ seed: 7, mode: 'sated', season: 'autumn', hooks: { ...NO_HOOKS, season: (s) => seen.push(s) } });
     g.prepare();
     expect(g.season).toBe('autumn');
     g.time = SEASON_LENGTH * 0.86;

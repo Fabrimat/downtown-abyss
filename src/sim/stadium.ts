@@ -391,7 +391,7 @@ export class Match implements Field {
       const gate = this.gate++ % 2;
       // They come out of the door at the end of a stand, if that is still there.
       const door = this.ground.doors[gate]!;
-      if (this.piece('stand', this.ground.stands[door.from]!)) this.people.emerge(...siteOf(q, ...door.at), this.route(q, gate, this.gate >> 1), run);
+      if (this.piece('stand', this.ground.stands[door.from]!)) this.people.comeOut(...siteOf(q, ...door.at), this.route(q, gate, this.gate >> 1), run);
     }
     if (this.share <= 0) this.over();
   }

@@ -23,9 +23,10 @@ const PLACES = [
 ] as const;
 
 function city(seed: number): { plan: Plan; land: Land; cutter: Cutter; survey: Survey } {
-  const plan = new Plan(seed);
+  // At Christmas, when there is one kind of area more.
+  const plan = new Plan(seed, true);
   const land = new Land(plan);
-  return { plan, land, cutter: new Cutter(plan, land), survey: new Survey(seed) };
+  return { plan, land, cutter: new Cutter(plan, land), survey: new Survey(seed, true) };
 }
 
 /** All sheets of a square of chunks. */

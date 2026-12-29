@@ -224,17 +224,19 @@ export class Launch {
       this.phase = 'done';
       return;
     }
-    const full = hoses.filter((o) => o !== null).length;
+    const held = tower === null ? 0 : arms.filter((o) => o !== null).length;
+    const starts = held === 0 || button === null;
+    // A run that goes on in the middle of a countdown: nobody knows any more which hoses were there when it began.
+    const full = starts && !news ? 2 : hoses.filter((o) => o !== null).length;
     // Once the countdown runs the rocket is full. Whoever waits below it has swallowed the hoses by then.
     if (this.phase === 'ready') {
       if (full < this.hoses && news) this.hooks.launch(full > 0 ? 'hose' : 'empty', ...siteOf(q, ...HOSES[0]));
       this.hoses = this.fuel = full;
     }
     for (let k = 0; k < hoses.length; k++) this.leaks[k] = hoses[k] === null;
-    const held = tower === null ? 0 : arms.filter((o) => o !== null).length;
     if (held === 1 && this.arms > 1 && news && button !== null) this.hooks.launch('arm', ...siteOf(q, ...ROCKET));
     this.arms = held;
-    if (this.phase === 'ready' && (held === 0 || button === null)) this.start(q);
+    if (this.phase === 'ready' && starts) this.start(q);
   }
 
   private start(q: Launchpad): void {

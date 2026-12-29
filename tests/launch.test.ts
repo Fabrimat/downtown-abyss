@@ -120,7 +120,7 @@ class Visit {
   constructor(readonly f: Found, readonly r = 1, relaxed = false, public a = -20, public b = 30, from?: Frozen) {
     this.q = f.q;
     const [x, z] = siteOf(f.q, a, b);
-    this.game = new Game({ seed: f.seed, x, z, mass: massFor(r), relaxed, from, hooks: { ...NO_HOOKS, launch: (e, _x, _z, n) => void this.said.push({ e, n }) } });
+    this.game = new Game({ seed: f.seed, x, z, mass: massFor(r), mode: relaxed ? 'sated' : 'hungry', from, hooks: { ...NO_HOOKS, launch: (e, _x, _z, n) => void this.said.push({ e, n }) } });
     this.game.range = 150;
     this.game.prepare();
   }
@@ -340,6 +340,20 @@ describe.each(first.map((f) => [name(f), f] as const))('the launch site of %s', 
     two.wait(30);
     expect(two.said).toEqual([]);
     expect(two.game.launch.phase).toBe('done');
+  });
+
+  test('the rocket is still full when a run goes on in the middle of the countdown', () => {
+    const v = new Visit(f, 2.4);
+    v.wait(1);
+    v.take('launchbutton', ...BUTTON);
+    v.wait(2);
+    // Whoever waits below it swallows both of them.
+    v.take('fuelhose', ...HOSES[0]);
+    v.take('fuelhose', ...HOSES[1]);
+    v.wait(1);
+    const one = v.again();
+    expect(one.until('up', COUNT + 3)).toBe(true);
+    expect(one.news).toEqual(['count', 'up']);
   });
 
   test('nothing is left behind by somebody who goes away', () => {

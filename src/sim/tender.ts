@@ -34,9 +34,6 @@ const FROM = 2;
 const UNTIL = 1.2;
 const NOTICE = 5;
 const REST = 40;
-/** In a relaxed run it comes later and less often, and warns for longer. */
-const CALM = { from: 3, rest: 2, aim: 1.5 } as const;
-const PLAIN = { from: FROM, rest: 1, aim: 1 } as const;
 
 export class Tender {
   boat: Boat | null = null;
@@ -53,7 +50,6 @@ export class Tender {
     side: 1,
     t: 0,
   };
-  private readonly way: typeof CALM | typeof PLAIN;
   private afloat = 0;
   private rest = 6;
   private reload = 0;
@@ -64,10 +60,7 @@ export class Tender {
     private readonly boats: Boats,
     private readonly rng: Rng,
     private readonly hooks: TenderHooks,
-    calm = false,
-  ) {
-    this.way = calm ? CALM : PLAIN;
-  }
+  ) {}
 
   /** Angle of the plug as seen from the boat, at a point of the swing from 0 to 1. */
   angle(p: number): number {
@@ -81,7 +74,7 @@ export class Tender {
     this.rest = Math.max(0, this.rest - dt);
     const { boat } = this;
     if (!boat) {
-      if (!quiet && attention >= this.way.from && this.afloat > NOTICE && this.rest <= 0 && h.r >= 1.3) {
+      if (!quiet && attention >= FROM && this.afloat > NOTICE && this.rest <= 0 && h.r >= 1.3) {
         this.boat = this.boats.send(env, clamp(0.85 + h.r * 0.05, 0.9, 1.7));
         if (!this.boat) return;
         this.leaving = false;
@@ -102,7 +95,7 @@ export class Tender {
   release(eaten: boolean): void {
     this.boat = null;
     this.plug.phase = 'idle';
-    this.rest = (eaten ? REST * 1.5 : REST) * this.way.rest;
+    this.rest = eaten ? REST * 1.5 : REST;
   }
 
   /** Where the boat likes to stand: as far from the middle of the hole as this. */
@@ -142,7 +135,7 @@ export class Tender {
         return;
       }
       plug.phase = 'aim';
-      plug.t = AIM_TIME * this.way.aim;
+      plug.t = AIM_TIME;
       this.at(boat, this.angle(0));
       this.hooks.plug('aim', tx, tz);
       return;

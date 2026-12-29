@@ -16,7 +16,7 @@ const PAUSE = 1;
 /** Afloat, or on its way there. */
 const WET = new Set(['boat', 'barge', 'rowboat', 'pedalo', 'sailboat', 'tug', 'trawler', 'ferry', 'freighter', 'yacht']);
 
-type Kind = 'car' | 'crawler' | 'machine' | 'parked' | 'wreck' | 'loose' | 'train';
+type Kind = 'car' | 'crawler' | 'machine' | 'parked' | 'wreck' | 'loose' | 'train' | 'tram';
 
 interface Thing {
   kind: Kind;
@@ -163,6 +163,7 @@ export class Watch {
     if (rover.active) moving.push(thing('crawler', rover.obj!));
     for (const b of game.bodies.list) if (b.active && b.caught < 0 && !b.eaten && b.obj.arch.cat === 'vehicles' && !WET.has(b.obj.arch.key) && upright(b.obj)) moving.push(thing('loose', b.obj));
     for (const t of game.trains.list) if (t.active) for (const o of t.cars) moving.push(thing('train', o));
+    for (const t of game.trams.list) for (const c of t.coaches) moving.push(thing('tram', c.obj));
     for (let a = 0; a < moving.length; a++) for (let b = a + 1; b < moving.length; b++) this.pair(moving[a]!, moving[b]!, dt);
     for (const c of this.parked.keys()) if (game.world.chunks.get(c.key) !== c) this.parked.delete(c);
     for (const c of game.world.chunks.values()) {
@@ -186,7 +187,7 @@ export class Watch {
     const dx = a.x - b.x;
     const dz = a.z - b.z;
     const r = a.obj.reach + b.obj.reach;
-    if (dx * dx + dz * dz > r * r || (a.kind === 'train' && b.kind === 'train')) return;
+    if (dx * dx + dz * dz > r * r || (a.kind === b.kind && (a.kind === 'train' || a.kind === 'tram'))) return;
     // Nothing collides in there but with the ground, and what slides to the hole is about to be eaten.
     if (a.kind === 'loose' && b.kind !== 'car' && b.kind !== 'train') return;
     const d = depth(a, b);

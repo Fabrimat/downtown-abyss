@@ -149,7 +149,9 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           removed.push({ o, kind: o.arch.key, cat: o.arch.cat, need: o.need, x: o.x, y: o.y, z: o.z, reach: o.reach, h: o.arch.h * o.sy });
         },
       };
-      const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), relaxed: true });
+      const game = new Game({ seed, stage, x: atX, z: atZ, mass: massFor(r), mode: 'sated' });
+      // Nobody plays here: the last operation must not end the run before the time is up.
+      game.crews.air.plugging = false;
       // Older builds have no lens of their own.
       const lens = (game as { lens?: Lens }).lens ?? new Lens();
       lens.wish = zoom === EVENT ? ZOOM.usual : zoom || ZOOM.max;
@@ -202,10 +204,9 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const h of c.halts) if (h.way !== 0) doors.push([h.x + h.ux * (h.way - Math.sign(h.way) * 1.2), h.z + h.uz * (h.way - Math.sign(h.way) * 1.2)]);
           for (const o of game.world.strays) if (o.arch.cat === 'rail') doors.push([o.x, o.z]);
           for (const q of game.trains.list) if (q.active) for (const o of q.cars) if (q.v < 0.5) doors.push([o.x, o.z]);
+          for (const q of game.trams.list) if (q.v < 0.5) for (const { obj: o } of q.coaches) doors.push([o.x, o.z]);
         };
         if (typeof (game as { aboard?: number }).aboard === 'number') collect();
-        // On their way down the stairs of a station, or into its hall.
-        const down = new Set(game.people.list.filter((w) => w.active && w.under).map((w) => w.obj));
         game.update(DT, ix, iz);
         if (game.choice) game.choose(game.choice[0]!);
         if (!zoom) lens.wish = game.time % 11 < 5.5 ? ZOOM.max : 1.25;
@@ -240,8 +241,12 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
           for (const c of game.world.chunks.values()) for (const o of c.objs) if (o && (o.arch.key === 'terminus' || o.arch.key === 'stairs' || o.arch.key === 'stand') && sunk(cover(o, new Box()), x, z, o.arch.key === 'stairs' ? 1.5 : 0) > 0) return true;
           return false;
         };
-        const inHall =(x: number, z: number): boolean => [...game.world.chunks.values()].some((c) => c.objs.some((o) => o && (o.arch.key === 'terminus' || o.arch.key === 'stairs') && Math.hypot(o.x - x, o.z - z) < 12));
-        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9);
+        // Large stations have a way in, stairs or a hall, where people go and come from, see way() in people.ts.
+        const ways = [...game.world.chunks.values()].flatMap((c) => c.halts.filter((h) => h.way !== 0).map((h) => {
+          const along = h.way - Math.sign(h.way) * 1.2;
+          return [h.x + h.ux * along, h.z + h.uz * along] as const;
+        }));
+        const hatched = (x: number, z: number): boolean => doors.some((d) => Math.hypot(d[0] - x, d[1] - z) < 9) || ways.some((d) => Math.hypot(d[0] - x, d[1] - z) < 1.5);
         for (const o of added) {
           // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
           if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;
@@ -253,7 +258,7 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         for (const k of removed) {
           // Down the hole, or too small to be drawn at all.
           if (k.y < -0.3 || Math.hypot(k.x - game.hole.x, k.z - game.hole.z) < game.hole.r || k.need < game.hole.r * CRUMB) continue;
-          if (k.cat === 'people' && ((down.has(k.o) && inHall(k.x, k.z)) || hatched(k.x, k.z) || indoors(k.x, k.z))) continue;
+          if (k.cat === 'people' && (hatched(k.x, k.z) || indoors(k.x, k.z))) continue;
           if (lens.sees(k.x, k.z, k.reach, k.h)) fail(`${k.cat} vanished`, k.kind, k.x, k.z);
         }
         for (const c of ground) if (lens.seesBox(c.cx * CH, c.cz * CH, (c.cx + 1) * CH, (c.cz + 1) * CH, game.world.land.low(c.cx, c.cz), game.world.land.high(c.cx, c.cz))) fail('ground changed', 'chunk', (c.cx + 0.5) * CH, (c.cz + 0.5) * CH);

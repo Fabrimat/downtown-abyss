@@ -3,21 +3,23 @@ import { expect, test } from 'vitest';
 import { en } from '../src/lang/en';
 import { it as italian } from '../src/lang/it';
 import { ARCH, type ArchKey } from '../src/sim/archetypes';
-import { DISH, EATERY_NAMES, KITCHENS } from '../src/sim/eateries';
+import { DISH, EATERY_NAMES, KITCHENS, signOf } from '../src/sim/eateries';
 import { Cutter, type Item } from '../src/sim/plan/chunk';
 import { Land } from '../src/sim/plan/land';
 import { Plan } from '../src/sim/plan/plan';
 import { dress } from '../src/sim/seasonal';
 import type { Season } from '../src/sim/seasons';
 import { WATER } from '../src/sim/terrain';
+import { State, type Obj } from '../src/sim/world';
+import { DT, empty } from './places';
 
 const PLACES: readonly ArchKey[] = ['fuelroof', 'fuelshop', 'pump', 'supermarket', 'mall', 'cinema', 'marketstall', 'icekiosk', 'flowerkiosk'];
 const OURS: ReadonlySet<ArchKey> = new Set<ArchKey>([...KITCHENS, 'fuelshop', 'supermarket', 'mall', 'cinema']);
 /** So many squares in each direction from the start. */
 const REACH = 17;
 
-function city(seed: number): { cutter: Cutter; land: Land; items: Item[] } {
-  const plan = new Plan(seed);
+function city(seed: number, christmas = false): { cutter: Cutter; land: Land; items: Item[] } {
+  const plan = new Plan(seed, christmas);
   const land = new Land(plan);
   const cutter = new Cutter(plan, land);
   const items: Item[] = [];
@@ -25,12 +27,12 @@ function city(seed: number): { cutter: Cutter; land: Land; items: Item[] } {
   return { cutter, land, items };
 }
 
-const cities = [1, 7].map(city);
+const cities = [1, 7].map((seed) => city(seed));
 
 test('there is every kind of kitchen and shop', () => {
   const seen = new Set(cities.flatMap(({ items }) => items.map((it) => it.arch.key)));
-  // Beach bars and cabins are at the sea and in the mountains, further out than this.
-  expect([...KITCHENS, ...PLACES].filter((k) => !seen.has(k))).toEqual(['beachbar', 'cabin']);
+  // Beach bars and cabins are at the sea and in the mountains, mostly further out than this.
+  expect([...KITCHENS, ...PLACES].filter((k) => !seen.has(k) && k !== 'beachbar' && k !== 'cabin')).toEqual([]);
 });
 
 test('they stand beside the road, on dry ground, and not in one another', () => {
@@ -88,15 +90,17 @@ test('a retail park has its restaurant, and nobody stands in the car at the pump
   expect(pumps).toBeGreaterThan(5);
 });
 
-test('snowmen wait for snow, and the stalls of winter for the calendar', () => {
-  const { cutter } = cities[0]!;
+test.each([true, false])('snowmen wait for snow, and the stalls of winter for the calendar. Christmas: %s', (christmas) => {
+  const { cutter } = christmas ? city(1, true) : cities[0]!;
   const keys = (season: Season, date: Season): Set<string> => {
     const out = new Set<string>();
     for (let i = -REACH; i < REACH; i++) for (let j = -REACH; j < REACH; j++) for (const it of dress(cutter.cut(i, j), cutter, season, date)) out.add(it.arch.key);
     return out;
   };
   const bare = keys('spring', 'winter');
-  expect(bare).toContain('xmasstall');
+  expect(bare).toContain('chestnuts');
+  expect(bare).toContain(christmas ? 'xmasstall' : 'pretzelcart');
+  expect(bare).not.toContain(christmas ? 'pretzelcart' : 'xmasstall');
   expect(bare).not.toContain('snowman');
   const white = keys('winter', 'summer');
   expect(white).toContain('snowman');
@@ -108,6 +112,25 @@ test('a city is always the same', () => {
   const again = city(7);
   const list = (items: readonly Item[]): string[] => items.filter((it) => OURS.has(it.arch.key)).map((it) => `${it.arch.key} ${it.x} ${it.z} ${it.yaw}`);
   expect(list(again.items)).toEqual(list(cities[1]!.items));
+});
+
+test('a restaurant goes down under the name that was over its door', () => {
+  const down: Obj[] = [];
+  const game = empty({ r: 24, hooks: { swallowed: (o) => void (o.sign && down.push(o)) } });
+  const { x, z } = game.hole;
+  const o = game.world.spawn(ARCH.bakery, x + 21, z + 3, 0.4, 1, 1, 1, 0xffffff, State.Still);
+  const name = signOf('bakery', x + 21, z + 3);
+  expect(o.sign).toEqual(name);
+  expect(game.claim(o, -3, 0)).toBe(true);
+  let moved = 0;
+  for (let t = 0; t < 12 && !down.includes(o); t += DT) {
+    if (game.choice) game.decline();
+    game.update(DT, 0, 0);
+    moved = Math.max(moved, Math.hypot(o.x - x - 21, o.z - z - 3));
+  }
+  expect(down).toContain(o);
+  expect(moved).toBeGreaterThan(1);
+  expect(o.sign).toEqual(name);
 });
 
 test('every kitchen has its names in both languages', () => {
