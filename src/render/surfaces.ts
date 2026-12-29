@@ -59,7 +59,7 @@ export function furnish(g: BufferGeometry, cat: Category): void {
   // A roof slopes to four sides at most. A dome, a tank or a bun slopes to many, each a little darker or lighter.
   const shade = (i: number): string => {
     const most = Math.max(col.getX(i), col.getY(i), col.getZ(i), 0.001) / 20;
-    return `${Math.round(col.getX(i) / most)} ${Math.round(col.getY(i) / most)} ${Math.round(col.getZ(i) / most)}`;
+    return [col.getX(i), col.getY(i), col.getZ(i)].map((v) => Math.round(v / most)).join();
   };
   // And it has large faces: a fin, an awning or the brace of a tower has no tiles.
   const slopes = new Map<string, { ways: Set<string>; area: number }>();

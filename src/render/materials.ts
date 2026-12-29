@@ -907,6 +907,9 @@ export const DECAL = { shadow: 0, lamp: 1, car: 2, cement: 3, target: 4, pulse: 
 /** Third colour of the shadow of a thing: whether it lies on a quay or a bridge, and whether it ends where the quay does. */
 export const DECK = { none: 0, edge: 1, whole: 2 } as const;
 
+/** Metres between a floodlight and the middle of its light. */
+export const ASIDE = 6;
+
 export function decalMaterial(): ShaderMaterial {
   return new ShaderMaterial({
     name: 'decal',
@@ -1009,6 +1012,14 @@ void main(){
     float d = length(vP) / (vHalf.x + vMargin);
     float g = pow(max(0., 1. - d), 1.6);
     o.a = smoothstep(.62, .1, length(vP + vec2(0., 1.2))) * .34 * step(.01, vTint.a);
+    if (vTint.g > 0.) {
+      // More than a pole: half its width and its depth, a circle if both are the same. Below zero it stands beside its light.
+      vec2 at = vP + vec2(0., vTint.r < 0. ? ${ASIDE.toFixed(1)} : 0.);
+      float half_ = abs(vTint.r);
+      float out_ = abs(half_ - vTint.g) < .01 ? max(0., length(at) - half_) : length(max(abs(at) - vec2(half_, vTint.g), 0.));
+      float dark = clamp(1. - out_ / 1.4, 0., 1.);
+      o.a = dark * dark * vTint.a;
+    }
     o.rgb = warm * g * .62 * uNight * power(vW);
   } else if (k == 2) {
     vec2 q = vP; q.y += 0.;

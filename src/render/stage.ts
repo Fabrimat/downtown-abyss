@@ -31,7 +31,7 @@ import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
-import { ANCHORED, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { ANCHORED, ASIDE, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
 import { Relief } from './relief';
 import type { Veil } from './veil';
@@ -713,13 +713,16 @@ export class CityStage implements Stage {
       hw = hd = a.key === 'campfire' ? 5 : 4.2;
       margin = 0.4;
     } else if ((a.key === 'floodlight' || a.key === 'fuelroof' || a.key === 'carousel') && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
-      // Light from high up, as long as it stands, and nothing dark in its middle.
+      // Light from high up, as long as it stands, around the shadow of what it stands on. See the marks in materials.ts.
       kind = DECAL.lamp;
+      r = hw;
+      g = hd;
+      alpha *= Math.min(1, 0.35 + foot.cover * 0.95);
       hw = hd = a.key === 'floodlight' ? 11 : 8;
-      alpha = 0;
       if (a.key === 'floodlight') {
-        x += (sin / n) * 6;
-        z += (cos / n) * 6;
+        r = -r;
+        x += (sin / n) * ASIDE;
+        z += (cos / n) * ASIDE;
       }
     } else if (a.key === 'rocket' && o.y > 0.05 && Math.abs(o.qx) + Math.abs(o.qz) < 0.05) {
       // The fire of a rocket on its way up lights the ground, the higher the less.
