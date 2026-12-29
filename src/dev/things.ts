@@ -32,7 +32,7 @@ export function* everything(g: Game): Generator<Obj> {
     }
   }
   yield* once(standing(g.world));
-  for (const c of g.traffic.cars) if (c.active) yield* once([c.obj]);
+  for (const c of g.traffic.cars) if (c.active) yield* once([c.obj, c.tow?.obj]);
   for (const w of g.people.list) if (w.active) yield* once([w.obj]);
   for (const t of g.trains.list) if (t.active) yield* once([...t.cars, ...t.loads]);
   for (const t of g.trams.list) if (t.active) yield* once(t.coaches.map((c) => c.obj));
@@ -60,6 +60,8 @@ function mover(g: Game, o: Obj): string[] {
     ].filter((t) => typeof t === 'string');
     return [`speed: ${car.v.toFixed(1)} of ${car.top.toFixed(1)} m/s`, `doing: ${doing.join('; ')}`, `road: ${car.line.kind} ${car.line.id}, lane ${car.lane + 1} of ${car.line.lanes}, ${m(car.s)} of ${m(car.line.length)}`];
   }
+  const tow = g.traffic.cars.find((c) => c.active && c.tow?.obj === o)?.tow;
+  if (tow) return [`speed: ${tow.v.toFixed(1)} m/s`, 'doing: hangs on the hook of a car'];
   const walker = g.people.list.find((w) => w.active && w.obj === o);
   if (walker) return [`speed: ${walker.v.toFixed(1)} of ${walker.speed.toFixed(1)} m/s`, `doing: ${walker.mode}${walker.waiting ? ', waits to cross' : ''}${walker.exposed ? ', on asphalt or rails' : ''}`, `going to: ${walker.tx.toFixed(1)}, ${walker.tz.toFixed(1)}`];
   const train = g.trains.list.find((t) => t.active && (t.cars.includes(o) || t.loads.includes(o)));
