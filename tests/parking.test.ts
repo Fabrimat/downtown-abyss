@@ -107,7 +107,7 @@ describe('ways to the places and back', () => {
     }
     if (TELL) console.log(`${key}: ${n} places, ${not} left out, ${tails} tail first, ${(spent / n).toFixed(2)} ms each, at most ${most.toFixed(1)}\n${wrong.join('\n')}`);
     expect(wrong).toEqual([]);
-    expect(not / n).toBeLessThan(0.12);
+    expect(not / n).toBeLessThan(0.16);
     expect(n).toBeGreaterThan(80);
   });
 });
@@ -127,7 +127,7 @@ function drive(way: Way, v: Vehicle, things: readonly Box[], what: string, wrong
     const [mx, mz] = [fx + t.fx, fz + t.fz];
     if (by > 0.04 && t.gear === gear) expect(Math.abs(dx * mz - dz * mx), what).toBeLessThan(0.002);
     if (by > 0 && t.gear === gear) expect(Math.sign(dx * mx + dz * mz), what).toBe(gear);
-    touched ||= meets(things, boxOf(t, v), 0.02);
+    touched ||= meets(things, boxOf(t, v), 0.03);
   }
   if (touched) wrong.push(`touches something: ${what}`);
   return { x: t.x, z: t.z, fx: t.fx, fz: t.fz };

@@ -45,7 +45,15 @@ export function clear(game: Game): void {
   }
   for (const c of game.traffic.cars) {
     if (!c.active) continue;
+    // Nobody is thrown off: they are gone with it.
+    game.traffic.saddles.vanish(c.obj);
     game.traffic.release(c);
+    game.world.destroy(c.obj);
+  }
+  for (const c of game.cycles.list) {
+    if (!c.active) continue;
+    game.traffic.saddles.vanish(c.obj);
+    c.active = false;
     game.world.destroy(c.obj);
   }
 }

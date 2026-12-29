@@ -5,21 +5,34 @@
 import { BufferAttribute, BufferGeometry, Color } from 'three';
 import { TAU } from '../core/math';
 import { AFLOAT, ARCH, type ArchKey, type Category } from '../sim/archetypes';
+import { CAMPING } from './models/camping';
+import { CARS } from './models/cars';
+import { CIVIC } from './models/civic';
+import { CYCLES } from './models/cycles';
+import { DAM } from './models/dam';
 import { FIGURES } from './models/figures';
 import { FOOD } from './models/food';
-import { MOVES } from './models/parts';
+import { FUNFAIR } from './models/funfair';
+import { LAUNCH } from './models/launch';
+import { LORRIES } from './models/lorries';
+import { BOXED, MOVES } from './models/parts';
 import { PORT } from './models/port';
 import { RAIL } from './models/rail';
 import { RETAIL } from './models/retail';
+import { SHIPS } from './models/ships';
 import { SHORE } from './models/shore';
-import { CARS } from './models/cars';
-import { LORRIES } from './models/lorries';
-import { visible, type Foot, type Solid } from './underside';
+import { TERMINAL } from './models/terminal';
+import { TRAMS } from './models/trams';
+import { VILLAGES } from './models/villages';
+import { RIDES, visible, type Foot, type Solid } from './underside';
 import { measureVeil, type Veil } from './veil';
 
 /** Glow kinds understood by the city shader. */
 export const GLOW = { none: 0, windows: 1, glass: 2, lamp: 3, always: 4, shop: 5 } as const;
-/** The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it. */
+/**
+ * The same number also says which kit a part belongs to, in steps of this. `SHAPE_BODY` in season.ts reads it.
+ * There are seven kits. From `RIDES` on they are the parts of rides, which `RIDE_HEAD` in rides.ts reads.
+ */
 export const KIT = 8;
 
 /** Tint amounts: 0 fixed colour, 1 multiplied by the instance colour, 2 skin tone, for the crews of boats. */
@@ -71,7 +84,7 @@ export class Geo {
   private readonly fx: number[] = [];
   /** Which moving part of a machine is being built, by the height of a corner: see MOVES. */
   moving: (y: number) => number = () => 0;
-  /** Height of the shoulder that a wing turns around, in centimetres. */
+  /** Height of the shoulder that a wing turns around, in centimetres. On a large crane, how far its trolley goes: see REACH. */
   hinge = 0;
 
   private tri(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, tint: number, glow: number, shade = 1): void {
@@ -144,7 +157,7 @@ export class Geo {
 
   /** Remembers the outline that a shape stands on, for `close`. */
   private stands(ring: Foot['ring'], hex: number, tint: number): this {
-    this.feet.push({ kit: this.extra, ring, hex, tint, after: this.pos.length / 3, part: this.moving(ring[0]![1]!) });
+    this.feet.push({ kit: this.extra, ring, hex, tint, after: this.pos.length / 3, part: this.moving(ring[0]![1]!), hinge: this.hinge });
     return this;
   }
 
@@ -162,9 +175,10 @@ export class Geo {
       copy(this.nor, old.nor, 3, i, end);
       copy(this.col, old.col, 3, i, end);
       copy(this.fx, old.fx, 4, i, end);
-      for (const { kit, ring, hex, tint, after, part: own } of feet) {
+      for (const { kit, ring, hex, tint, after, part: own, hinge } of feet) {
         if (after <= i || after > end) continue;
         this.moving = () => own;
+        this.hinge = hinge;
         this.extra = kit;
         for (let k = 1; k + 1 < ring.length; k++) this.tri(ring[0]!, ring[k]!, ring[k + 1]!, this.grimy ? GRIME : hex, this.grimy ? 0 : tint, 0, this.grimy ? 1 : 0.6);
       }
@@ -199,7 +213,7 @@ export class Geo {
   }
 
   /** Bare branch with three sides from one point to another. One of them faces up and catches the snow. */
-  limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, hex: number, r1 = 0): this {
+  limb(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, hex: number, r1 = 0, tint = 0): this {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dz = z1 - z0;
@@ -213,8 +227,8 @@ export class Geo {
       return [x0 + dx * t - (dz / flat) * u - ((dx * dy) / (flat * len)) * v, y0 + dy * t + (flat / len) * v, z0 + dz * t + (dx / flat) * u - ((dz * dy) / (flat * len)) * v];
     };
     for (let k = 0; k < 3; k++) {
-      if (r1 > 0) this.face(at(k + 1, 0, r), at(k, 0, r), at(k, 1, r1), at(k + 1, 1, r1), hex, 0, 0);
-      else this.tri(at(k + 1, 0, r), at(k, 0, r), [x1, y1, z1], hex, 0, 0);
+      if (r1 > 0) this.face(at(k + 1, 0, r), at(k, 0, r), at(k, 1, r1), at(k + 1, 1, r1), hex, tint, 0);
+      else this.tri(at(k + 1, 0, r), at(k, 0, r), [x1, y1, z1], hex, tint, 0);
     }
     return this;
   }
@@ -316,6 +330,12 @@ export class Geo {
     return this;
   }
 
+  /** Four corners that are seen from one side, for hulls. Whoever uses it has to close the shape. */
+  quad(a: readonly number[], b: readonly number[], c: readonly number[], d: readonly number[], hex: number, tint = 0): this {
+    this.face(a, b, c, d, hex, tint, 0);
+    return this;
+  }
+
   /** A single triangle that is seen from one side. */
   tri3(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, glow: number): this {
     this.tri(a, b, c, hex, 0, glow);
@@ -343,6 +363,30 @@ export class Geo {
   sheet(a: readonly number[], b: readonly number[], c: readonly number[], hex: number, tint = 0): this {
     this.tri(a, b, c, hex, tint, 0);
     this.tri(a, c, b, hex, tint, 0, 0.88);
+    return this;
+  }
+
+  /** Whatever `draw` adds moves on its own, see rides.ts. */
+  ride(part: number, draw: () => void): this {
+    const before = this.extra;
+    this.extra = RIDES + part;
+    draw();
+    this.extra = before;
+    return this;
+  }
+
+  /** Lays everything on its front: what was `middle` metres up is in the middle then, and what was in the middle is `up` metres up. */
+  laid(middle: number, up: number): this {
+    // What was its underside faces to one side from now on.
+    this.close();
+    for (let i = 0; i < this.pos.length; i += 3) {
+      const [y, z] = [this.pos[i + 1]!, this.pos[i + 2]!];
+      this.pos[i + 1] = up - z;
+      this.pos[i + 2] = y - middle;
+      const [ny, nz] = [this.nor[i + 1]!, this.nor[i + 2]!];
+      this.nor[i + 1] = -nz;
+      this.nor[i + 2] = ny;
+    }
     return this;
   }
 
@@ -438,12 +482,22 @@ function parapet(g: Geo, y: number, w: number, d: number, hex: number, tint: num
 const MODELS: Record<ArchKey, (g: Geo) => void> = {
   ...PORT,
   ...SHORE,
+  ...SHIPS,
+  ...TERMINAL,
   ...RAIL,
+  ...CARS,
+  ...LORRIES,
+  ...CYCLES,
+  ...TRAMS,
   ...FOOD,
   ...FIGURES,
   ...RETAIL,
-  ...CARS,
-  ...LORRIES,
+  ...CAMPING,
+  ...VILLAGES,
+  ...CIVIC,
+  ...DAM,
+  ...FUNFAIR,
+  ...LAUNCH,
   can: (g) => void g.cyl(0, 0, 0, 0.14, 0.14, 0.4, 6, WHITE, T),
   // Farmland
   scarecrow: (g) => {
@@ -651,8 +705,10 @@ const MODELS: Record<ArchKey, (g: Geo) => void> = {
     for (let x = -2.7; x <= 2.71; x += 0.9) g.box(x, 0.2, 0, 0.3, 2.2, 2.52, 0xd6d6d6, T);
   },
   containers: (g) => {
-    g.box(0, 0.05, -1.3, 6.3, 2.5, 2.4, WHITE, T).box(0.1, 0.05, 1.35, 6.3, 2.5, 2.4, 0xd9b36a, 0).box(-0.15, 2.6, -1.2, 6.3, 2.5, 2.4, 0x6fb0ad, 0).box(0.3, 2.6, 1.3, 6.2, 2.5, 2.4, WHITE, T);
-    for (let x = -2.4; x <= 2.41; x += 1.6) g.box(x, 0.2, 0.05, 0.3, 4.7, 5.25, 0xcfcfcf, T);
+    [[0, 0.05, -1.3], [0.1, 0.05, 1.33], [-0.15, 2.6, -1.25], [0.2, 2.6, 1.3]].forEach(([x, y, z], k) => {
+      g.box(x!, y!, z!, 6.2, 2.5, 2.4, WHITE, BOXED + k);
+      for (let u = -2.4; u <= 2.41; u += 1.6) g.box(x! + u, y! + 0.15, z!, 0.3, 2.2, 2.5, 0xd6d6d6, BOXED + k);
+    });
   },
   buffers: (g) => void g.box(-0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0.9, 0, -0.4, 0.22, 1.5, 0.3, STEEL).box(0, 0.75, 0, 2.7, 0.6, 0.34, WHITE, T).box(0, 0.9, 0.18, 0.8, 0.3, 0.02, WHITE).box(-0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0.9, 0.85, 0.35, 0.36, 0.36, 0.4, DARK).box(0, 1.35, -0.1, 0.3, 0.3, 0.16, 0xe4574c, 0, GLOW.lamp),
   gate: (g) => void g.box(0, 0, 0, 0.5, 1.2, 0.5, 0xf0ece0).box(0, 1.2, 0, 0.16, 1.3, 0.16, DARK).box(0, 2.0, 0, 0.62, 0.28, 0.2, 0xe4574c, 0, GLOW.lamp),
@@ -1111,8 +1167,9 @@ export function buildModel(key: ArchKey): { geometry: BufferGeometry; triangles:
   const veil = measureVeil(position.array);
   const { need, cat } = ARCH[key];
   // What the hole can swallow falls in and needs no opening; a building needs one until then.
+  // Something wide that lies flat, like a ramp, hides nothing behind it.
   veil.over = Math.min(veil.over, need);
-  if (veil.porthole === Infinity) veil.behind = Math.max(veil.behind, need);
+  if (veil.porthole === Infinity && ARCH[key].h > 2) veil.behind = Math.max(veil.behind, need);
   // The same for every vertex. In steps of 0.1 m, which leaves 25.5 for "always".
   const see = new Uint8Array(position.count * 4);
   const steps = [veil.behind, veil.over, veil.porthole].map((r) => Math.min(255, Math.round(r * 10)));

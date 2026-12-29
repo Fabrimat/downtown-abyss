@@ -6,11 +6,11 @@
 import type { Camera, Group } from 'three';
 import { clamp, damp, turnTo } from '../core/math';
 import { hash01 } from '../core/rng';
-import { AIDS, Act, HELD, ROLES } from '../sim/folk';
+import { AID, AIDS, Act, DEEP, HELD, ROLES } from '../sim/folk';
 import type { Terrain } from '../sim/terrain';
 import { State, type Obj } from '../sim/world';
 import { Crowd, loose, type Figure, type Person } from './figures';
-import { euler, rotate, type ClipName, type Turn, type Vec } from './gait';
+import { PERCH, euler, rotate, type ClipName, type Turn, type Vec } from './gait';
 import { DYE, PIECES, STEP, make } from './tailor';
 import { HABITS, dressApart, type Climate, type Habit, type Look } from './wardrobe';
 
@@ -29,6 +29,8 @@ export interface Bed {
 
 /** Height of the seat of benches, chairs and logs. */
 const SEAT = 0.5;
+/** How somebody sits on each kind of saddle. */
+const SADDLES: Readonly<Partial<Record<Act, keyof typeof PERCH>>> = { [Act.Scoot]: 'scoot', [Act.Motor]: 'motor', [Act.Cruise]: 'cruise', [Act.Pillion]: 'pillion', [Act.Pedal]: 'pedal', [Act.Race]: 'race' };
 
 /** One person, or one thing on the ground. */
 class Puppet {
@@ -253,7 +255,8 @@ export class Folk {
     if (dt > 0) p.pace += (way / dt - p.pace) * damp(8, dt);
     const { act } = o;
 
-    if (o.state === State.Loose || o.y < -0.05 || o.qx * o.qx + o.qz * o.qz > 1e-4) {
+    // Whoever goes about in the water has the feet below its surface.
+    if (o.state === State.Loose || (o.y < -0.05 && o.state !== State.Driven) || o.qx * o.qx + o.qz * o.qz > 1e-4) {
       // The solver, or whoever ran into them, turns the whole body.
       const b = this.bed(o);
       person.upright = false;
@@ -273,7 +276,11 @@ export class Folk {
     p.yaw = 2 * Math.atan2(o.qy, o.qw);
     person.setYaw(p.yaw);
     // Somebody small sits as high as everybody else, with the feet in the air.
-    person.y = person.ground + o.y + (act === Act.Sit ? SEAT * (1 - look.size) : 0);
+    const saddle = SADDLES[act];
+    // Children swim as high up as everybody else, and what had wheels lies on the bed.
+    person.bare = look.aid !== 'dog' && o.aid === AID.none;
+    person.afloat = o.y < -0.45;
+    person.y = person.ground + Math.max(o.y, (Math.min(0, o.y + DEEP) - DEEP) * look.size) + (act === Act.Sit ? SEAT : saddle ? PERCH[saddle].seat : 0) * (1 - look.size);
 
     const ex = hx - o.x;
     const ez = hz - o.z;
@@ -298,12 +305,15 @@ export class Folk {
   /** Movement of the body, and what head and arms do on top of it. */
   private pose(p: Puppet, person: Person, act: Act, way: number, dt: number, alarmed: boolean): void {
     const { look, motion } = person;
-    const { aid } = look;
+    // Whatever it was may lie in the water by now.
+    const aid = person.bare ? 'none' : look.aid;
     const { habit } = p;
     const goes = way > dt * 0.12 && dt > 0 ? true : dt === 0 ? p.pace > 0.12 : false;
     const slow = 2.3 * Math.sqrt(look.size);
     let clip: ClipName;
     if (aid === 'wheelchair') return this.wheel(p, person, act, goes, alarmed);
+    const saddle = SADDLES[act];
+    if (saddle) return motion.play(saddle === 'pillion' || goes ? saddle : `${saddle}Wait`, 'none');
     // Those who hold on to something with both hands.
     const tied: ClipName | null = aid === 'pram' ? 'push' : aid === 'dog' ? 'leash' : null;
     switch (act) {
@@ -315,6 +325,10 @@ export class Folk {
         return motion.play('rise');
       case Act.Trip:
         return motion.play('trip');
+      case Act.Swim:
+        return motion.play(goes ? 'swim' : 'tread');
+      case Act.Climb:
+        return motion.play('climb');
       case Act.Sit:
         return motion.play('sit', alarmed ? (p.nerve < 0.4 ? 'point' : p.nerve < 0.6 ? 'shock' : 'none') : habit ? this.manner(habit, p.busy) : p.nerve < 0.4 && p.busy ? 'talk' : 'none');
       case Act.Dance:

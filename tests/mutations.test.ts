@@ -244,7 +244,7 @@ describe('what they do', () => {
   });
 
   test.each([['grin'], ['pup'], ['seam'], ['trap']] as const)('%s: an opening of its own that swallows', (id) => {
-    const { game, run } = wearing([[id, byId(id).max]], 5);
+    const { game, run } = wearing([[id, byId(id).max]], 5, { seed: 1 });
     // What is gone comes back as something else at once, so its state says nothing afterwards.
     const eaten = new Set<Obj>();
     game.hooks = { ...game.hooks, swallowed: (e) => void eaten.add(e) };
@@ -319,6 +319,12 @@ describe('what they do', () => {
     run(1.2, 1, 0);
     run(0.6, 0, 0);
     clear(game);
+    // Nor may a car push the crate away.
+    for (const c of game.traffic.cars) {
+      if (!c.active) continue;
+      game.traffic.release(c);
+      game.world.destroy(c.obj);
+    }
     const far = game.hole.r * 4.5;
     const ahead = put(game, 'crate', far);
     const behind = put(game, 'crate', -far);

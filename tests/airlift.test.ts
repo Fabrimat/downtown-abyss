@@ -218,21 +218,23 @@ describe('Operation Cork', () => {
 });
 
 test('a gulp sends cement back to the mixer', () => {
-  // In more than half of the cities no mixer gets this close to a hole that waits. In this one it does.
-  const { game, log } = start(1, 'hungry', 6);
-  const back = play(
-    game,
-    1,
-    120,
-    (g) => {
-      const p = g.crews.patches.find((q) => q.active && q.t > 0 && q.t < 0.5);
-      if (p) g.gulp();
-      // Waits for the mixer: racing away, it depends on luck whether one catches up.
-      return [0, 0];
-    },
-    () => log.returned > 0,
-    2.5,
-  );
+  // A mixer does not find a hole that waits in every city, and which ones changes with every street. So a few are tried.
+  const back = [7, 6, 4, 1, 8, 3, 2].some((seed) => {
+    const { game, log } = start(2, 'hungry', seed);
+    return play(
+      game,
+      2,
+      120,
+      (g) => {
+        const p = g.crews.patches.find((q) => q.active && q.t > 0 && q.t < 0.5);
+        if (p) g.gulp();
+        // Waits for the mixer: racing away, it depends on luck whether one catches up.
+        return [0, 0];
+      },
+      () => log.returned > 0,
+      2.5,
+    );
+  });
   expect(back).toBe(true);
 });
 

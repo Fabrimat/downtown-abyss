@@ -6,7 +6,7 @@ import { BODY, BONE, BONES, CLIPS, UPPER, bake, rotate, type Clip, type ClipName
 import { COLOURS, DYE, DYES, LEFT, PIECES, STEP, Shape, body, make, pieces, type Slot } from '../src/render/tailor';
 import { alike, dress, dressApart, type Look } from '../src/render/wardrobe';
 import { ARCH } from '../src/sim/archetypes';
-import { AID, Act, FALL, HELD, HOLD, JOB, RISE, ROLES, SEATED, TRIP, dropOf } from '../src/sim/folk';
+import { AID, Act, CLIMB, FALL, HELD, HOLD, JOB, RISE, ROLES, SEATED, TRIP, dropOf } from '../src/sim/folk';
 import { Game } from '../src/sim/game';
 import { DROPPED, type Walker } from '../src/sim/people';
 import { SEATS } from '../src/sim/plan/folk';
@@ -247,6 +247,7 @@ describe('what people do', () => {
     expect(CLIPS.fall.time).toBe(FALL);
     expect(CLIPS.rise.time).toBe(RISE);
     expect(CLIPS.trip.stride).toBe(TRIP);
+    expect(CLIPS.climb.time).toBe(CLIMB);
   });
 
   test('whoever is too close runs at once, whatever they were doing', () => {
@@ -265,6 +266,8 @@ describe('what people do', () => {
     const seen = new Set<Act>();
     for (let k = 0; k < 24; k++) {
       const { game } = onStreet(3);
+      // The rubbish for the first bites lies where they are going to stand.
+      for (const o of [...game.world.strays]) game.world.destroy(o);
       for (let i = 0; i < k; i++) (game.people as unknown as { whim: { next(): number } }).whim.next();
       const w = passer(game, game.hole.x + 11, game.hole.z, k % 2 ? HOLD.phone : 0);
       w.speed = w.v = 0;
@@ -622,19 +625,26 @@ describe('people of the plan', () => {
     expect(stuck).toBe(0);
   });
 
-  test('friends go for a walk together, and nobody walks to and fro in one place for ever', () => {
+  test('friends go for a walk together, and nobody walks to and fro in one place for ever', { timeout: 240_000 }, () => {
+    let could = 0;
     let tried = 0;
     let friends = 0;
     const stuck: string[] = [];
     // In the first three somebody once stood before a row of cones or bins on a narrow pavement.
-    for (const seed of [2, 6, 11, 1, 3, 4, 5]) {
+    for (const seed of [2, 6, 11, 1, 3, 4, 5, 7, 8, 9, 10, 12, 13, 14]) {
       const game = new Game({ seed, mass: 60, mode: 'sated' });
       const look = (dt: number): void => {
         game.lens.follow(game.hole, dt, 844 / 390);
         game.range = game.lens.range;
       };
-      const people = game.people as unknown as { pal(...a: unknown[]): void };
-      const { pal } = people;
+      const people = game.people as unknown as { pal(...a: unknown[]): void; whim: { chance(p: number): boolean } };
+      const { pal, whim } = people;
+      const chance = whim.chance.bind(whim);
+      whim.chance = (p) => {
+        // The only chance of this size: whoever asks for it could bring somebody.
+        if (p === 0.24) could++;
+        return chance(p);
+      };
       people.pal = (...a) => {
         const before = game.people.count;
         pal.apply(people, a);
@@ -662,7 +672,10 @@ describe('people of the plan', () => {
       }
     }
     expect(stuck).toEqual([]);
-    expect(tried).toBeGreaterThan(20);
+    // A fixed number of friends hung on luck, as every change of the plan throws the dice again: over many cities it is 24 percent of those who could.
+    expect(could).toBeGreaterThanOrEqual(120);
+    expect(tried / could).toBeGreaterThan(0.14);
+    expect(tried / could).toBeLessThan(0.35);
     // All but a few find room beside the other one.
     expect(friends / tried).toBeGreaterThan(0.85);
   });
@@ -703,6 +716,29 @@ describe('people of the plan', () => {
     expect(w.obj).toBe(o);
     expect([o.look, o.job]).toEqual([77, JOB.nurse]);
     expect(o.act).toBe(Act.Flee);
+  });
+
+  test('whoever gets up from a long table goes round it, also between two others', () => {
+    for (const mates of [[], [-0.75, 0.85]]) {
+      for (let k = 0; k < 12; k++) {
+        const { game } = onStreet(3);
+        const { world, hole } = game;
+        for (const c of world.chunks.values()) for (const o of [...c.objs]) if (o && Math.hypot(o.x - hole.x, o.z - hole.z) < o.reach + 7) world.destroy(o);
+        // The hole comes from every side, and is three metres away.
+        const [x, z] = [hole.x + Math.sin(k * 0.5236) * 3, hole.z + Math.cos(k * 0.5236) * 3];
+        const table = world.spawn(ARCH.beertable, x, z - 0.72, 0, 1, 1, 1, 0, State.Still);
+        world.abandon(table);
+        for (const u of mates) world.abandon(world.spawn(ARCH.person, x + u, z, Math.PI, 1, 1, 1, 0, State.Still));
+        const w = game.people.startle(world.spawn(ARCH.person, x + 0.1, z, Math.PI, 1, 1, 1, 0, State.Still))!;
+        expect(w.seat).not.toBeNull();
+        live(game, 1.5, () => {
+          const [u, v] = [w.obj.x - table.x, w.obj.z - table.z];
+          // A corner may be brushed, the middle may not be crossed.
+          expect(Math.abs(u) < 0.75 && Math.abs(v) < 0.36, `from ${k * 30} degrees, ${mates.length} others: at ${u.toFixed(2)}, ${v.toFixed(2)}`).toBe(false);
+        }, ['people']);
+        expect(Math.hypot(w.obj.x - x, w.obj.z - z)).toBeGreaterThan(1.2);
+      }
+    }
   });
 });
 

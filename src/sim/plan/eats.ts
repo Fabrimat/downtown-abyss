@@ -111,7 +111,7 @@ export function food(l: Lot): void {
     if (key === 'pizzeria') {
       for (const u of [w - 0.2, w + 0.8]) {
         const [sx, sz] = place(u, 1.6);
-        l.place('scooter', sx, sz, fx, fz, rng.pick(SCOOTERS), 1, 1, 1, 0.05);
+        l.place('delivery', sx, sz, fx, fz, rng.pick(SCOOTERS), 1, 1, 1, 0.05);
       }
     }
     // Somebody carries the plates, and the cook gets some air.
@@ -136,6 +136,8 @@ export function food(l: Lot): void {
   const turn = rng.range(0, 3.14);
   const [fx, fz] = [Math.sin(turn), Math.cos(turn)];
   l.place(rng.chance(0.5) ? 'brewery' : 'fountain', cx, cz, fx, fz, rng.pick(l.walls));
+  // A few old trees for the shade: the tables go around them.
+  l.scatter('bigtree', 3, [0x6fa04c, 0x88ad55], 0.7, 0.85);
   for (let v = -20; v <= 20; v += 3.4) {
     for (let u = -20; u <= 20; u += 3.4) {
       const [x, z] = [cx + fz * u + fx * v, cz - fx * u + fz * v];

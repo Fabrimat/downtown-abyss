@@ -16,11 +16,12 @@ import {
   type Material,
 } from 'three';
 import { clamp } from '../core/math';
-import { AFLOAT, ARCH, ARCHETYPES, BIRDS, type ArchKey, type Archetype } from '../sim/archetypes';
+import { AFLOAT, ARCH, ARCHETYPES, BIRDS, FOOTED, type ArchKey, type Archetype } from '../sim/archetypes';
 import { CRUMB } from '../sim/game';
+import { ROOTED } from '../sim/plan/dam';
 import type { Weather } from '../sim/seasons';
 import { spoken, t } from '../lang';
-import { CH, Level, WATER, type Terrain } from '../sim/terrain';
+import { CH, Level, type Terrain } from '../sim/terrain';
 import { ENGINES } from '../sim/trains';
 import { State, type Chunk, type Obj, type Stage } from '../sim/world';
 import { buildModel, KIT, type Parts } from './geometry';
@@ -30,7 +31,7 @@ import { Folk, type Bed } from './folk';
 import { Fronts } from './fronts';
 import { paintSigns, signTexture } from './signs';
 import { footprintOf, type Footprint } from './footprint';
-import { DECAL, DECK, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
+import { ANCHORED, DECAL, DECK, FOOTING, cityMaterial, cityShadowMaterial, decalMaterial, groundMaterial } from './materials';
 import { LAMP } from './models/parts';
 import { Relief } from './relief';
 import type { Veil } from './veil';
@@ -55,6 +56,20 @@ const DEEPEST = 12;
  */
 const seat = { y: 0, ground: 0, gx: 0, gz: 0, drop: 0 };
 
+/** A bird this high above the water sits on a post, or flies. */
+const PERCH = 1.2;
+
+/**
+ * How far something over water goes along with it, from 0 to 1. Ships, buoys and animals float, and so does whatever
+ * lies in the water loose. What stands on the bottom stays where it is until it falls over, and so does what grows there.
+ */
+export function floats(o: Obj): number {
+  const { key, cat, upright } = o.arch;
+  if (BIRDS.has(key)) return Math.max(0, 1 - Math.max(0, o.y) / PERCH);
+  if (cat === 'people' || cat === 'animals' || (AFLOAT.has(key) && !FOOTED.has(key))) return 1;
+  return upright ? o.lean : key === 'hedge' ? 0 : 1;
+}
+
 function settle(o: Obj, land: Terrain): void {
   if (o.base) {
     // As high as the house it stands on, without a foundation of its own.
@@ -67,24 +82,38 @@ function settle(o: Obj, land: Terrain): void {
   const cx = Math.floor(x / CH);
   const cz = Math.floor(z / CH);
   const { arch } = o;
-  const wide = arch.upright && arch.cat !== 'people' && o.lean < 1;
-  if (land.level(cx, cz) && (!wide || o.reach < 2)) {
-    seat.y = seat.ground = Math.max(land.low(cx, cz), WATER);
+  if (ROOTED.has(arch.key)) {
+    seat.y = seat.ground = land.ground(x, z);
+    const level = land.tide(x, z);
+    if (seat.ground < level) seat.ground = Math.min(seat.ground, level - ANCHORED);
     return;
   }
+  const wide = arch.upright && arch.cat !== 'people' && o.lean < 1;
+  if (land.level(cx, cz) && (!wide || o.reach < 2)) {
+    const low = land.low(cx, cz);
+    const level = land.tide(x, z);
+    seat.y = seat.ground = Math.max(low, level);
+    if (low > level) return;
+    if (!wide) {
+      seat.ground += FOOTING * (1 - floats(o));
+      return;
+    }
+  }
   seat.y = seat.ground = land.surface(x, z);
+  const wet = seat.ground <= land.tide(x, z);
+  if (wet) seat.ground += FOOTING * (1 - floats(o));
   if (arch.cat === 'people' && o.lean === 0) return;
   land.slope(x, z);
   seat.gx = land.gx;
   seat.gz = land.gz;
-  if (!wide || (land.gx === 0 && land.gz === 0)) return;
+  if (!wide || (!wet && land.gx === 0 && land.gz === 0)) return;
   // A foundation: level, close to the highest corner of the plot, and down to the lowest one.
   const cos = 1 - 2 * (o.qy * o.qy + o.qz * o.qz);
   const sin = 2 * (o.qx * o.qz + o.qw * o.qy);
   const hw = (arch.w * o.sx) / 2;
   const hd = (arch.d * o.sz) / 2;
-  let lo = seat.ground;
-  let hi = seat.ground;
+  let lo = seat.y;
+  let hi = seat.y;
   for (let k = 0; k < 4; k++) {
     const a = k & 1 ? hw : -hw;
     const b = k & 2 ? hd : -hd;
@@ -92,7 +121,7 @@ function settle(o: Obj, land: Terrain): void {
     lo = Math.min(lo, y);
     hi = Math.max(hi, y);
   }
-  if (arch.cat === 'buildings') seat.y += (hi - seat.ground) * RAISE * (1 - o.lean);
+  if (arch.cat === 'buildings' && (land.gx !== 0 || land.gz !== 0)) seat.y += (hi - seat.y) * RAISE * (1 - o.lean);
   // Rocks have roots of their own, and a tunnel starts at the rails.
   if (arch.key !== 'crag' && arch.key !== 'portal') seat.drop = Math.min(DEEPEST, seat.y - lo + 0.05);
 }
@@ -678,12 +707,12 @@ export class CityStage implements Stage {
       margin = 0.4;
       x += (sin / n) * 1.2;
       z += (cos / n) * 1.2;
-    } else if (a.key === 'garland') {
-      // Strings of little lights: a warm patch on the ground under them after dark.
+    } else if (a.key === 'campfire' || a.key === 'garland') {
+      // A fire, or strings of little lights: a warm patch on the ground after dark.
       kind = DECAL.lamp;
-      hw = hd = 4.2;
+      hw = hd = a.key === 'campfire' ? 5 : 4.2;
       margin = 0.4;
-    } else if (lamps && a.cat === 'vehicles' && a.key !== 'caravan' && !AFLOAT.has(a.key) && !vacant(o)) {
+    } else if (lamps && a.cat === 'vehicles' && !AFLOAT.has(a.key) && a.key !== 'caravan' && a.key !== 'canoe' && !vacant(o)) {
       kind = DECAL.car;
       margin = 7;
     } else if (a.key === 'tree' || a.key === 'bigtree' || a.key === 'poplar' || a.key === 'appletree') {

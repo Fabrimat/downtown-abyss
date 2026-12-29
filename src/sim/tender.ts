@@ -13,7 +13,6 @@ import { clamp, smoothstep } from '../core/math';
 import type { Rng } from '../core/rng';
 import type { Target } from './airlift';
 import type { Boat, Boats, WaterEnv } from './boats';
-import { WATER } from './terrain';
 import type { Obj, World } from './world';
 
 export type PlugEvent = 'come' | 'aim' | 'swing' | 'hit' | 'miss' | 'caught' | 'sunk';
@@ -70,7 +69,7 @@ export class Tender {
 
   /** `busy` while a lid is on its way: one warning at a time is enough. */
   update(dt: number, h: Target, attention: number, quiet: boolean, busy: boolean, gulping: boolean, env: WaterEnv): void {
-    const wet = this.world.land.ground(h.x, h.z) < WATER - 0.4 && !this.world.frozen(h.x, h.z);
+    const wet = this.world.land.ground(h.x, h.z) < this.world.land.tide(h.x, h.z) - 0.4 && !this.world.frozen(h.x, h.z);
     this.afloat = clamp(this.afloat + (wet ? dt : -2 * dt), 0, NOTICE + 4);
     this.rest = Math.max(0, this.rest - dt);
     const { boat } = this;
@@ -131,7 +130,7 @@ export class Tender {
       // The whole arc has to be on the water.
       for (let k = 0; k <= 8; k++) {
         this.at(boat, this.angle(k / 8));
-        if (this.world.land.ground(plug.x, plug.z) < WATER && !this.world.land.deck(plug.x, plug.z)) continue;
+        if (this.world.land.ground(plug.x, plug.z) < this.world.land.tide(plug.x, plug.z) && !this.world.land.deck(plug.x, plug.z)) continue;
         this.reload = 0.6;
         return;
       }

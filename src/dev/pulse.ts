@@ -49,7 +49,7 @@ export class Pulse {
       `${s.calls} draw calls, ${s.triangles.toLocaleString('en')} triangles`,
       `${s.geometries} shapes, ${s.textures} textures, ${s.programs} programs on the graphics card`,
       `Memory: ${memory ? `${Math.round(memory.usedJSHeapSize / 1048576)} MB` : 'this browser does not tell'}`,
-      `${g.people.count} people, ${g.traffic.count} vehicles, ${g.trains.list.filter((k) => k.active).length} trains, ${g.boats.list.filter((k) => k.active).length} boats, ${g.bodies.count} falling`,
+      `${g.people.count} people, ${g.traffic.count} vehicles, ${g.trains.list.filter((k) => k.active).length} trains, ${g.trams.count} trams, ${g.boats.list.filter((k) => k.active).length} boats, ${g.bodies.count} falling`,
       `${g.world.chunks.size} squares loaded, ${g.world.strays.length} things lying around`,
     ];
   }

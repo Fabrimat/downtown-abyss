@@ -8,7 +8,7 @@ import { en } from '../src/lang/en';
 import { it } from '../src/lang/it';
 import { WORLD } from '../src/save';
 import { STATES } from '../src/ui/casefile';
-import { t } from './words';
+import { BROAD, t } from './words';
 
 interface Spot { x: number; z: number }
 interface Win {
@@ -133,8 +133,14 @@ test('the eye leaves room for every word, at every size', async ({ page }) => {
   await expect(page.locator('.watch')).toHaveClass(/open/);
   const words = [en, it].flatMap((l) => [...STATES, 'closed' as const].map((k) => String(l.casefile[k])));
   const wrong: string[] = [];
-  for (const text of [1, 1.25, 1.5, 2])
+  // Every system has its own letters, so once more with much wider ones.
+  const wider = BROAD.replace('112%', '130%');
+  for (const [text, letters] of ['', ', wide letters'].flatMap((l) => [1, 1.25, 1.5, 2].map((n) => [n, l] as const)))
     for (const size of SIZES) {
+      if (letters && text === 1 && size === SIZES[0]) {
+        await page.addStyleTag({ content: wider });
+        await page.evaluate(() => document.fonts.load('800 16px Broad'));
+      }
       await page.setViewportSize(size);
       const cut = await page.evaluate(
         ([all, scale]) => {
@@ -152,7 +158,7 @@ test('the eye leaves room for every word, at every size', async ({ page }) => {
             range.selectNodeContents(word);
             const over = range.getBoundingClientRect().right - state.right;
             if (over > 0) out.push(`${w} is cut by ${over.toFixed(0)}`);
-            if (state.right > eye.left + 1) out.push(`${w} is under the eye`);
+            if (state.right > eye.left + 1 && eye.bottom > state.top + 1) out.push(`${w} is under the eye`);
             if (eye.right > file.right + 1 || eye.right > innerWidth || eye.left < 0 || eye.bottom > innerHeight) out.push(`${w}: the eye is outside`);
           }
           word.firstChild!.textContent = before;
@@ -160,10 +166,42 @@ test('the eye leaves room for every word, at every size', async ({ page }) => {
         },
         [words, text] as const,
       );
-      wrong.push(...cut.map((c) => `${size.name}, text ${text}: ${c}`));
+      wrong.push(...cut.map((c) => `${size.name}, text ${text}${letters}: ${c}`));
     }
   expect(wrong).toEqual([]);
 });
+
+for (const lang of ['en', 'it'] as const) {
+  test(`the word on the round button stays inside it, at every size, ${lang}`, async ({ page }) => {
+    await play(page, { text: 1, motion: 'reduced' }, lang);
+    const wrong: string[] = [];
+    for (const letters of ['', ', wide letters']) {
+      if (letters) {
+        await page.addStyleTag({ content: BROAD });
+        await page.evaluate(() => document.fonts.load('800 16px Broad'));
+      }
+      for (const text of [1, 1.25, 1.5, 2])
+        for (const size of SIZES) {
+          await page.setViewportSize(size);
+          const room = await page.evaluate((scale) => {
+            const { abyss } = window as never as { abyss: { save: { settings: { text: number } }; ui: { applySettings(): void } } };
+            abyss.save.settings.text = scale;
+            abyss.ui.applySettings();
+            const button = document.querySelector('.gulp')!.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector('.gulp-label')!);
+            const word = range.getBoundingClientRect();
+            const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
+            // The lower corners of the word are the closest to the edge. Its box is a little taller than the letters.
+            const low = word.bottom - word.height * 0.2 - y;
+            return button.width / 2 - Math.max(Math.hypot(word.left - x, low), Math.hypot(word.right - x, low));
+          }, text);
+          if (room < 2) wrong.push(`${size.name}, text ${text}${letters}: ${room.toFixed(1)} left`);
+        }
+    }
+    expect(wrong).toEqual([]);
+  });
+}
 
 if (process.env['SHOTS']) {
   for (const [name, settings, lang] of [
@@ -171,6 +209,7 @@ if (process.env['SHOTS']) {
     ['dark', { theme: 'dark' }, 'it'],
     ['stark', { contrast: 'more', text: 1.5 }, 'en'],
     ['left', { leftHand: true }, 'en'],
+    ['huge', { text: 2 }, 'it'],
   ] as const) {
     test(`pictures, ${name}`, async ({ page }) => {
       await page.setViewportSize(SIZES[0]);
@@ -178,10 +217,12 @@ if (process.env['SHOTS']) {
       for (const size of SIZES.filter((s) => name === 'day' || s.name === 'phone' || s.name === 'desk')) {
         await page.setViewportSize(size);
         await around(page, []);
-        await page.waitForTimeout(1600);
+        await expect(page.locator('.watch')).not.toHaveClass(/open/);
+        await page.waitForTimeout(800);
         await page.screenshot({ path: `shots/gaze-${name}-${size.name}-shut.png` });
         await around(page, [[13, 6]], [[-12, 3], [2, -14]], 2.4);
-        await page.waitForTimeout(1600);
+        await expect(page.locator('.watch')).toHaveClass(/open/);
+        await page.waitForTimeout(1200);
         await page.screenshot({ path: `shots/gaze-${name}-${size.name}-open.png` });
       }
     });

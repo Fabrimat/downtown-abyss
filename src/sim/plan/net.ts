@@ -3,6 +3,9 @@
  * and splits each one it passes. So there are always clean blocks between the lines, and every
  * meeting of two lines is a node.
  */
+import type { Dam } from './dam';
+import type { Site } from './site';
+import type { Profile } from './profile';
 import type { Layout } from './yards';
 import { along, area2, cross, dist, inside, join, lengthOf, reversed, slice, type Pts } from './shape';
 
@@ -32,6 +35,8 @@ export interface Line {
   open: boolean;
   /** Tracks beside the main ones, on a railway. */
   layout?: Layout;
+  /** What its width is used for, see profile.ts. Without one it is a street with one lane each way. */
+  profile?: Profile;
   /** Part of the road up a mountain. */
   climb?: boolean;
   /** Block on the right hand side when looking from a to b, and on the left. */
@@ -53,8 +58,16 @@ export interface Block {
   area: number;
   /** Something that is laid out as a whole and stands beside one of its roads, see places.ts. */
   use?: Use;
+  /** The gorge and the wall in it, see dam.ts. */
+  dam?: Dam;
+  /** The amusement park in it, see funfair.ts. */
+  fair?: Site;
+  /** The launch site in it, see launch.ts. */
+  pad?: Site;
   /** One of its restaurants may have a large sign on the roof. No two such blocks are close to each other. */
   figure?: boolean;
+  /** Belongs to a village that keeps Christmas, whatever the date. See villages.ts. */
+  festive?: boolean;
 }
 
 export type Use = 'petrol' | 'supermarket' | 'retail' | 'cinema' | 'market';
@@ -113,6 +126,7 @@ export class Net {
     const [x, z] = along(l.pts, s);
     const n = this.node(x, z);
     const tail = this.line(n, l.b, slice(l.pts, s, l.length), l.kind, l.half, l.lanes, l.open);
+    if (l.profile) tail.profile = l.profile;
     l.b.lines.splice(l.b.lines.indexOf(l), 1);
     l.b = n;
     l.pts = slice(l.pts, 0, s);
@@ -247,4 +261,11 @@ export class Net {
     }
     return null;
   }
+}
+
+/** Metres around a block. */
+export function ringLength(b: Block): number {
+  let n = 0;
+  for (const s of b.ring) n += s.line.length;
+  return n;
 }

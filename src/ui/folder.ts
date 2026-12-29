@@ -31,7 +31,7 @@ export class Folder {
   private readonly office = el('span', 'case-office');
   private readonly row = stampRow(STEPS.map((n) => SIGNS[n]));
   readonly eye = new Eye();
-  readonly el = el('button', 'file', this.state, ' ', this.eye.el, el('span', 'case-body', this.office, this.row.el));
+  readonly el = el('button', 'file', el('span', 'case-head', this.state, ' ', this.eye.el), el('span', 'case-body', this.office, this.row.el));
   private shown = '';
   private said = '';
   private near = -1;

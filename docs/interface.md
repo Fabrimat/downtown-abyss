@@ -13,6 +13,7 @@ src/ui/eye.ts       whether somebody sees the hole: the eye on the folder, the m
 src/ui/casefile.ts  what the case file says about a run, without any page
 src/ui/title.ts     the title: the form for the next run, and the files (title.css)
 src/ui/pages.ts     permits, mutations, looks and records: tabs and cards of binder.ts (pages.css)
+src/ui/museum.ts    the museum: a binder with a picture of everything that was eaten (museum.css, museum.md)
 src/ui/slips.ts     what lies over a run: pause, choice of a mutation, report, questions (slips.css)
 src/ui/map.ts       the city map, a survey sheet that is drawn, with slips on it (map.css)
 e2e/parts           a page with each part once, for tests and for looking at them
@@ -29,6 +30,16 @@ The look is the paperwork of the Department of Subsidence: a receipt for the gau
 `ui.guide(note, skip)` shows a step and `ui.guide(null)` takes it away. It is one slip in the column of the news, with a picture of the hand or a key, and always with "Skip tutorial". News goes first; the step comes back after it. A ring stands around the part that `note.at` names. The hole, a threat and a place are in the city, so `ui.guideAt(x, y, r)` says where they are, in every frame. The arrows on what fits are their own marker, and a step about the cards stands on their page.
 
 The text has 32 characters at most and the note 45, in every language, or the slip gets too high for a small phone.
+
+What is explained, and when, is in three files:
+
+- `src/guide.ts` has the steps in `STEPS`: the reason to show each one, and how it is done. It knows nothing about the page or the city.
+- `src/coach.ts` watches a run for it, and knows where the thing is that a step is about.
+- `src/ui/steps.ts` has the words and the picture, for a finger, a mouse or the keyboard.
+
+A step goes away when the player has done it, and somebody who does it already never sees it. Steps with `core` belong to the first run, the others wait until there is a reason, also in later runs. An `urgent` one takes the place of what can wait, and then the news about the same thing stays silent. No time passes for a step while something else is in its place.
+
+A new feature that needs explaining gets a row in `STEPS`, two texts in every language (`lesson.<id>` and `lesson.<id>_note`), and a line in `where()` of the coach if it is in the city.
 
 ## The eye
 
@@ -47,6 +58,8 @@ It opens after 0.3 seconds and closes after 0.9, so it does not blink. The flag 
 - **Targets.** At least 44 by 44 pixels, whatever the text size is.
 - **Words.** One idea to a line. Details come with a tap. All words are in `src/lang`, see [languages.md](languages.md).
 - **Movement** answers a finger or shows what has changed. It takes its times from the tokens, which are nearly nothing with reduced motion.
+- **Slips leave.** No slip in the left column vanishes at once or jumps. Whoever takes a slip away does it inside `passing.change()` and calls `passing.leave()` right before (`passing.ts`): a copy that nobody can touch or hear fades out to the side, and the others move up. With reduced motion it only fades.
+- **What counts stands still.** A box whose text changes while it is shown has its size from the start: digits of equal width, and `reserve()` in `parts.ts` holds the room for the longest text it can get, in the language that is on. `e2e/steady.spec.ts` measures the operation from its first to its last word.
 - **Keyboard.** The focus is always visible, in two colours, so that one of them stands out on any ground. Arrow keys move inside a choice and between tabs.
 - **Screen readers.** A part brings its own name, role and state. What only decorates is hidden from them.
 - **The hole keeps the middle.** Nothing that stays may cover it or the food around it, on any shape of screen.

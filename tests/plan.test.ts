@@ -1,6 +1,7 @@
 /** The plan of the world has to hold together everywhere, in every world, however it is explored. */
 import { describe, expect, test } from 'vitest';
 import type { Face } from '../src/sim/plan/face';
+import { TERMINAL } from '../src/sim/plan/macro';
 import { ROADS, type Line, type Node } from '../src/sim/plan/net';
 import { faults } from '../src/sim/plan/check';
 import { Plan } from '../src/sim/plan/plan';
@@ -171,8 +172,11 @@ describe.each(SEEDS)('world %i', (seed) => {
             const [x, z] = plan.macro.junction(plan.macro.site(i, j));
             return dist(n.x, n.z, x, z);
           };
+          // The siding of a container terminal ends beside its containers.
+          const q = plan.macro.quay(n.x, n.z);
+          const siding = !!q?.large && Math.abs((n.x - q.x) * q.vx + (n.z - q.z) * q.vz + TERMINAL.siding) < 2 && Math.abs(((n.x - q.x) * q.ux + (n.z - q.z) * q.uz) * q.large - TERMINAL.quay) < 60;
           // A line may only end at its buffers, a little before the middle of a place or before its road.
-          if (inner && last && hub(f.i, f.j) > 40 && Math.min(hub(f.i + 1, f.j), hub(f.i, f.j + 1)) > 120) bad.push(`${where(f, n.x, n.z)} loose end`);
+          if (inner && last && !siding &&hub(f.i, f.j) > 40 && Math.min(hub(f.i + 1, f.j), hub(f.i, f.j + 1)) > 120) bad.push(`${where(f, n.x, n.z)} loose end`);
         }
       }
     }

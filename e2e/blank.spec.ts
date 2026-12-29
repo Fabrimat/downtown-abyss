@@ -92,11 +92,13 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('another level of graphics never shows an empty canvas', async ({ page }) => {
+  // It takes some 36 pictures to give in, and a slow machine without a graphics card needs seconds for each.
+  test.setTimeout(360_000);
   const from = await quality(page);
   const before = await probe(page);
   // Slow pictures, for as long as it takes to give in.
   await pace(page, 100);
-  await expect.poll(() => quality(page), { timeout: 90_000 }).not.toBe(from);
+  await expect.poll(() => quality(page), { timeout: 240_000 }).not.toBe(from);
   // The canvas follows with the next picture.
   await expect.poll(async () => (await probe(page)).sizes).toBeGreaterThan(before.sizes);
   await more(page);

@@ -10,14 +10,15 @@ import type { Block, Line, Node } from './net';
 import type { Plan } from './plan';
 import { along } from './shape';
 import { clearance } from './streets';
+import { tramStops } from './tracks';
 
 /** Metres between two stops of a line, at least. */
 const SPACING = 150;
 /** A road needs this much length for a stop, and this much of it between the junctions. */
 const ROADSIDE = 44;
 const ROOM = 27;
-/** Half of the quarters a line may visit: how attractive each area is. */
-const DRAW: Partial<Record<Area, number>> = { downtown: 5, food: 5,oldtown: 4.5, harbour: 4, village: 4, fishing: 4, beach: 3, industrial: 3, suburbs: 3, park: 2 };
+/** Half of the quarters a line may visit: how attractive each area is. Christmas counts like any village: its stops stay when it is over. */
+const DRAW: Partial<Record<Area, number>> = { downtown: 5, food: 5, oldtown: 4.5, harbour: 4, village: 4, fishing: 4, beach: 3, industrial: 3, suburbs: 3, park: 2, hospital: 5, school: 4.5, sports: 4, precinct: 3, firestation: 3, cemetery: 3, site: 3, walled: 4.5, alpine: 4.5, yule: 4, funfair: 5 };
 export const LIVERY = [0xe4574c, 0x2f8f9d, 0xe0a52e, 0x6a5fb0, 0x4a9a5b, 0xd9689a, 0x3a6fb5, 0xc06a34] as const;
 
 /** A stretch of road, driven along the line (1) or against it (-1). */
@@ -61,6 +62,8 @@ export function routesOn(plan: Plan, line: Line): { route: Route; leg: number }[
 /** Sides of a road with a bus stop: 1 right, -1 left. All faces around both ends have to be there. */
 export function stopsOn(plan: Plan, line: Line): { side: number; s: number; tint: number }[] {
   if ((line.kind !== 'link' && line.kind !== 'street') || line.length < ROADSIDE) return [];
+  // Where the tram stops, people take the tram.
+  if (tramStops(plan, line).length > 0) return [];
   const out: { side: number; s: number; tint: number }[] = [];
   for (const { route, leg } of routesOn(plan, line)) {
     const side = route.legs[leg]!.dir;

@@ -224,6 +224,23 @@ export function tabs<T extends string>(name: string, list: readonly Tab<T>[], op
   return { tabs: row, page };
 }
 
+/**
+ * Keeps the place of all these texts under the one that is shown, so that a box has the size of the
+ * longest from the start and does not move with every word. They are neither seen nor read out.
+ */
+export function reserve(node: HTMLElement, texts: readonly string[]): void {
+  for (const old of node.querySelectorAll('.room')) old.remove();
+  node.classList.add('steady');
+  node.append(
+    ...texts.map((text) => {
+      const i = el('i', 'room');
+      i.dataset['text'] = text;
+      i.setAttribute('aria-hidden', 'true');
+      return i;
+    }),
+  );
+}
+
 const NS = 'http://www.w3.org/2000/svg';
 const WEIGHT = 1.25;
 const GAP = 1.8;

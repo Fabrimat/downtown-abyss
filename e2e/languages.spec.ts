@@ -101,7 +101,7 @@ function trouble(width: number): string[] {
   }
   // Only what lies on top can be in the way of something else.
   const layer = app.querySelector('.map:not([hidden])') ?? app.querySelector('.screen.on') ?? app.querySelector('.hud')!;
-  const things = [...layer.querySelectorAll('button, input, select, .tally, .diet.on, .plan, .tug.on, .today, .notice, .grant, .alarm.on')].filter((e) => seen(e) && !e.closest('.map-legend'));
+  const things = [...layer.querySelectorAll('button, input, select, .tally, .diet.on, .plan, .tug.on, .today, .notice, .grant, .alarm.on')].filter((e) => seen(e) && !e.closest('.map-legend, .leaving'));
   things.forEach((a, i) => {
     const p = a.getBoundingClientRect();
     for (const b of things.slice(i + 1)) {
@@ -160,14 +160,14 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
     test(`no text is cut off on the pages at ${width}x${height}, ${lang}`, ({ browser }) => inspect(browser, async (page, look) => {
       const back = page.locator('header .back');
       const links = page.locator('.title .files .dossier');
-      await expect(links).toHaveCount(5);
+      await expect(links).toHaveCount(6);
       await look('title');
       for (const [k, where] of ['permits', 'mutations', 'looks', 'records'].entries()) {
         await links.nth(k).tap();
         await look(where);
         await back.tap();
       }
-      await links.nth(4).tap();
+      await links.nth(5).tap();
       await look('settings');
       await page.locator('.form .line:not(.whole) > button.link[aria-label]').first().tap();
       await look('keys');
@@ -248,12 +248,12 @@ for (const [width, height] of [[320, 568], [390, 844], [844, 390]] as const) {
         a.game.attention = 5;
         a.advance(8);
       });
-      await expect(page.locator('.plan')).toBeVisible();
+      await expect(page.locator('.plan:not(.leaving)')).toBeVisible();
       await page.waitForTimeout(2200);
       await look('cork');
       // The same where the operation can end the run: one hit before the end, with the longest advice.
       await act(page, (a) => Object.assign(a.game.crews.air.siege, { limit: 5, hits: 4 }));
-      await expect(page.locator('.plan-do')).toBeVisible();
+      await expect(page.locator('.plan:not(.leaving) .plan-do')).toBeVisible();
       await look('cork-decisive');
       await act(page, (a) => Object.assign(a.game.crews.air.siege, { limit: 0, hits: 0 }));
       await page.keyboard.press('c');

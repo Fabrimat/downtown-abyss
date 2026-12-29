@@ -6,9 +6,14 @@
  *
  * All of this happens in ground space, where the land is level. What a slope does is pull:
  * it adds the part of gravity that points downhill to everything that rests on the ground.
+ *
+ * On open water the level ground is the surface of the water, and it carries nobody: see `wade`.
  */
 import { clamp, damp, smoothstep } from '../core/math';
+import { AFLOAT, FOOTED } from './archetypes';
+import { DRY, SUNK, air, draught, rights } from './buoyancy';
 import type { Gap, Gaps } from './gaps';
+import { saddled } from './saddles';
 import { NEAR, Wall, measure } from './solids';
 import { Obj, State, type World } from './world';
 
@@ -50,6 +55,14 @@ export class Body {
   home: Gap | null = null;
   /** Seconds in which it slides toward its opening from any distance. */
   tow = 0;
+  /** Metres of open water below its middle, 0 on land, and the height of the ground or the water there. */
+  water = 0;
+  level = 0;
+  /** Stood on the bottom of the water, and has not tipped over yet: until then its posts carry it as the ground does. */
+  footed = false;
+  /** Seconds since it touched the water, or -1, and until the next bubble. */
+  soaked = -1;
+  fizz = 0;
   /** Metres that it is inside a wall. */
   deep = 0;
 }
@@ -65,11 +78,28 @@ const ROLL = 0.08;
 const ROLL_TIME = 5;
 /** Metres per second towards the street for what falls off a roof. */
 const TIP = 1.8;
+/** Gravity in and over water, the same for every hole. */
+const WET_G = 14;
+/** A step in the ground at the water that is as high as this is a wall. */
+const WALL = 0.25;
+/** Seconds that bubbles come up from something that sinks, and between two of them. */
+const FIZZ = 4.5;
+const BUBBLE = 0.16;
+/** Cosine of the angle at which what stands in the water has lost its footing. */
+const TIPPED = 0.9;
+/** Seconds after which something in the water leaves the solver, still or not. */
+const SOAK = 24;
 
 export class Bodies {
   readonly list: Body[] = [];
   /** 1 while gulping: edible bodies are pulled in from further away. */
   gulp = 0;
+  /** Something as wide as 2 r falls into the water, air comes up from it, and it has come to rest there. */
+  onSplash: (x: number, z: number, r: number) => void = () => {};
+  onBubbles: (x: number, z: number, r: number) => void = () => {};
+  onSettled: (o: Obj) => void = () => {};
+  /** How the body that is being moved is turned, for `wade`. */
+  private readonly turned: number[] = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
   constructor(
     private readonly world: World,
@@ -118,6 +148,14 @@ export class Bodies {
     b.home = home;
     b.tow = b.deep = 0;
     if (o.top) this.topple(o.top, o, vx, vz, home);
+    b.soaked = -1;
+    b.fizz = 0;
+    const { land } = this.world;
+    b.level = land.surface(b.px, b.pz);
+    b.footed = a.upright && o.lean === 0 && a.cat !== 'people' && a.cat !== 'animals' && (!AFLOAT.has(a.key) || FOOTED.has(a.key)) && this.world.open(o.x, o.z);
+    this.sound(b);
+    // At the edge of a quay its middle may be over the water while it still stands on land.
+    if (b.water > 0) b.py += land.surface(o.x, o.z) - b.level;
     return b;
   }
 
@@ -182,9 +220,12 @@ export class Bodies {
       b.rolls = b.obj.arch.round && b.caught < 0 && b.gx * b.gx + b.gz * b.gz > ROLL * ROLL;
       // Whatever stood upright settles onto the slope, or into the shaft, as it falls over.
       b.obj.lean = Math.min(1, b.obj.lean + dt * 1.8);
+      const { px, pz } = b;
       for (let k = 0; k < sub; k++) this.integrate(b, dt / sub, hole, b.home ? 1 : bite);
-      this.finish(b, hole);
-      if (b.active && b.caught < 0 && !b.eaten) this.collide(b, dt, hole, b.home ? 1 : bite);
+      this.bank(b, px, pz);
+      this.finish(b, hole, b.home ? 1 : bite);
+      // In the water the edge of the land is the only wall, see `bank`.
+      if (b.active && b.caught < 0 && !b.eaten && b.water <= 0) this.collide(b, dt, hole, b.home ? 1 : bite);
     }
   }
 
@@ -195,6 +236,115 @@ export class Bodies {
         this.world.destroy(b.obj);
       }
     }
+  }
+
+  /** Measures the open water below its middle. */
+  private sound(b: Body): void {
+    const { qx, qz } = b.obj;
+    if (b.footed && 1 - 2 * (qx * qx + qz * qz) > TIPPED) {
+      b.water = 0;
+      return;
+    }
+    b.footed = false;
+    const deep = this.world.land.tide(b.px, b.pz) - this.world.land.ground(b.px, b.pz);
+    b.water = deep > 0 && this.world.open(b.px, b.pz) ? deep : 0;
+  }
+
+  /** Half of its height the way it lies now. */
+  private half(b: Body): number {
+    const { qx, qy, qz, qw } = b.obj;
+    return Math.abs(2 * (qx * qy + qw * qz)) * b.hx + Math.abs(1 - 2 * (qx * qx + qz * qz)) * b.hy + Math.abs(2 * (qy * qz - qw * qx)) * b.hz;
+  }
+
+  /** The edge between land and water, where the level jumps: over it things fall down, and from below it is a wall. */
+  private bank(b: Body, fromX: number, fromZ: number): void {
+    const was = b.water;
+    this.sound(b);
+    const level = this.world.land.surface(b.px, b.pz);
+    const up = level - b.level;
+    if ((was > 0 || b.water > 0) && Math.abs(up) > WALL && b.caught < 0) {
+      if (up > 0 && b.py - this.half(b) < up - 0.15) {
+        b.px = fromX;
+        b.pz = fromZ;
+        b.vx *= -0.3;
+        b.vz *= -0.3;
+        b.water = was;
+        return;
+      }
+      b.py -= up;
+    }
+    b.level = level;
+  }
+
+  /**
+   * Open water: it carries every part of a body that is below its surface. What floats finds its own height,
+   * from the rest the air goes out, and it sinks to the bed. Returns how far it has to come up from there.
+   */
+  private wade(b: Body, dt: number, m: readonly number[]): number {
+    const { arch } = b.obj;
+    const [m00, m01, m02, m10, m11, m12, m20, m21, m22] = m as [number, number, number, number, number, number, number, number, number];
+    const own = draught(arch);
+    const sinks = own >= 1;
+    const full = sinks ? Math.min(1, Math.max(0, b.soaked) / air(arch)) : 1;
+    const weight = sinks ? DRY + (SUNK - DRY) * full : own;
+    // The engine pulls the front of a car down first.
+    const nose = sinks && arch.cat === 'vehicles' ? 0.3 * (1 - full) : 0;
+    const half = Math.max(0.05, this.half(b));
+    let wet = 0;
+    let lift = 0;
+    for (let c = 0; c < 8; c++) {
+      const lx = c & 1 ? b.hx : -b.hx;
+      const ly = c & 2 ? b.hy : -b.hy;
+      const lz = c & 4 ? b.hz : -b.hz;
+      const rx = m00 * lx + m01 * ly + m02 * lz;
+      const ry = m10 * lx + m11 * ly + m12 * lz;
+      const rz = m20 * lx + m21 * ly + m22 * lz;
+      // One eighth of it, half as far from the middle as its corner.
+      const under = clamp(0.5 - (b.py + ry * 0.5) / half, 0, 1) / 8;
+      wet += under;
+      const j = ((WET_G * under) / weight) * (c & 4 ? 1 - nose : 1 + nose) * dt;
+      b.vy += j;
+      b.wx -= rz * 0.5 * j * b.invI;
+      b.wz += rx * 0.5 * j * b.invI;
+      const y = b.py + ry + b.water;
+      if (y >= 0) continue;
+      const fall = b.vy + b.wz * rx - b.wx * rz;
+      if (fall < 0) {
+        const push = (-1.05 * fall) / (1 + (rx * rx + rz * rz) * b.invI);
+        b.vy += push;
+        b.wx -= rz * push * b.invI;
+        b.wz += rx * push * b.invI;
+        const hold = 1 - damp(3, dt);
+        b.vx *= hold;
+        b.vz *= hold;
+      }
+      lift = Math.max(lift, Math.min(0.08, -y * 0.35));
+    }
+    if (rights(arch)) {
+      b.wx -= m21 * 7 * dt;
+      b.wz += m01 * 7 * dt;
+    }
+    if (wet > 0) {
+      if (b.soaked < 0) {
+        b.soaked = 0;
+        this.onSplash(b.px, b.pz, Math.min(b.obj.reach, 0.4 + b.hx + b.hz) * clamp(-b.vy / 5, 0.35, 1));
+      }
+      b.soaked += dt;
+      const slow = 1 - damp(1.1 * wet + 0.2, dt);
+      b.vx *= slow;
+      b.vz *= slow;
+      b.vy *= 1 - damp(1.2 + 3 * wet, dt);
+      const calm = 1 - damp(1.2 + 1.4 * wet, dt);
+      b.wx *= calm;
+      b.wy *= calm;
+      b.wz *= calm;
+      b.fizz -= dt;
+      if (sinks && wet > 0.6 && b.fizz <= 0 && b.soaked < air(arch) + FIZZ) {
+        b.fizz = BUBBLE;
+        this.onBubbles(b.px, b.pz, Math.min(b.hx, b.hz));
+      }
+    }
+    return lift;
   }
 
   private integrate(b: Body, dt: number, hole: HoleShape, bite: number): void {
@@ -223,8 +373,9 @@ export class Bodies {
       b.tow = 0.6;
     }
     const g = 15 + 1.7 * R;
-    b.vy -= g * (b.caught >= 0 ? 1.35 : 1) * dt;
-    if (b.caught < 0 && (b.gx !== 0 || b.gz !== 0) && b.py < Math.max(b.hx, b.hy, b.hz) + 0.3) {
+    const wet = b.water > 0 && b.caught < 0 && !b.eaten;
+    b.vy -= (wet ? WET_G : g * (b.caught >= 0 ? 1.35 : 1)) * dt;
+    if (!wet && b.caught < 0 && (b.gx !== 0 || b.gz !== 0) && b.py < Math.max(b.hx, b.hy, b.hz) + 0.3) {
       const a = (g / (1 + b.gx * b.gx + b.gz * b.gz)) * dt;
       b.vx -= b.gx * a;
       b.vz -= b.gz * a;
@@ -287,7 +438,20 @@ export class Bodies {
     let lift = 0;
     let shoveX = 0;
     let shoveZ = 0;
-    for (let c = 0; c < 8; c++) {
+    if (wet) {
+      const m = this.turned;
+      m[0] = m00;
+      m[1] = m01;
+      m[2] = m02;
+      m[3] = m10;
+      m[4] = m11;
+      m[5] = m12;
+      m[6] = m20;
+      m[7] = m21;
+      m[8] = m22;
+      lift = this.wade(b, dt, m);
+    }
+    for (let c = wet ? 8 : 0; c < 8; c++) {
       const lx = (c & 1 ? b.hx : -b.hx) * squeeze;
       const ly = c & 2 ? b.hy : -b.hy;
       const lz = (c & 4 ? b.hz : -b.hz) * squeeze;
@@ -389,7 +553,7 @@ export class Bodies {
     dz = hole.z - b.pz;
     dist = Math.hypot(dx, dz);
     // The ground closes behind the hole: whatever is already below stays inside.
-    if (b.py < -0.1 && dist > R * 0.9) {
+    if (!wet && b.py < -0.1 && dist > R * 0.9) {
       // Within the same limit: the hole may have been thrown far away, or the opening may be another one now.
       const over = clamp(dist - R * 0.9, 0, Math.max(0, most - push * part));
       b.px += (dx / dist) * over;
@@ -417,6 +581,8 @@ export class Bodies {
       for (const w of solids.at(box.x + box.fx * f + box.fz * s, box.z + box.fz * f - box.fx * s)) {
         // It flies over it. And only the hole pulls out a stake.
         if (o.y > w.o.arch.h * w.o.sy || w.o.arch.key === 'stake') continue;
+        // Out of a heap of bicycles every one can be pulled.
+        if (saddled(o.arch.key) && saddled(w.o.arch.key)) continue;
         const out = solids.out(box, w);
         if (out.d <= 0.03) continue;
         // The lighter one gives way.
@@ -444,12 +610,25 @@ export class Bodies {
     if (b.deep > 0) this.world.stage.moved(o);
   }
 
-  private finish(b: Body, hole: HoleShape): void {
+  private finish(b: Body, hole: HoleShape, bite: number): void {
     const o = b.obj;
     // Back from centre of mass to base centre.
     o.x = b.px - 2 * (o.qx * o.qy - o.qw * o.qz) * b.hy;
     o.y = b.py - (1 - 2 * (o.qx * o.qx + o.qz * o.qz)) * b.hy;
     o.z = b.pz - 2 * (o.qy * o.qz + o.qw * o.qx) * b.hy;
+    if (b.water > 0 && b.caught < 0 && !b.eaten) {
+      // It is drawn from the ground below its foot, which may still be the quay.
+      o.y += b.level - this.world.land.surface(o.x, o.z);
+      const still = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.02 && b.wx * b.wx + b.wy * b.wy + b.wz * b.wz < 0.02;
+      const far = Math.hypot(b.px - hole.x, b.pz - hole.z) > hole.r + o.reach + 1.5;
+      if (b.age > SOAK || (far && still && b.soaked > 1.5 + air(o.arch))) {
+        b.active = false;
+        this.world.abandon(o);
+        if (o.state === State.Still) this.onSettled(o);
+      }
+      this.world.stage.moved(o);
+      return;
+    }
     if (!b.eaten && b.py < -Math.min(b.hy * 0.4, hole.r * 0.5) - 0.12) {
       b.eaten = true;
       this.onSwallowed(o);
@@ -462,7 +641,8 @@ export class Bodies {
     if (!b.eaten && b.age > 0.6) {
       const dist = Math.hypot(b.px - hole.x, b.pz - hole.z);
       const still = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz < 0.25 && b.wx * b.wx + b.wy * b.wy + b.wz * b.wz < 0.1;
-      const far = dist > hole.r + o.reach + 1.5;
+      // What the hole cannot have comes to rest right beside it. Or it would creep on there for ever, with a queue behind it.
+      const far = dist > hole.r + o.reach + (o.need > hole.r * bite && b.tow <= 0 ? 0 : 1.5);
       if (far && (still || b.age > 8) && (b.deep < 0.06 || b.age > 14)) {
         b.active = false;
         o.y = Math.max(o.y, -0.05);

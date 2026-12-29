@@ -1,7 +1,8 @@
 /** Screens and heads-up display, as plain DOM on top of the canvas. */
 import type { Look } from '../looks';
 import { EARLY, LANGS, date, distance, list, metres, number, t, type Key, type Lang, type Plain } from '../lang';
-import type { Kept, State } from '../kept';
+import type { Kept } from '../kept';
+import type { Copy } from '../transfer';
 import type { OfflineState } from '../offline';
 import type { Fullscreen } from '../fullscreen';
 import { countStamps, stampOf, type Grant, type Live } from '../permits';
@@ -18,14 +19,18 @@ import { ZOOM } from '../sim/lens';
 import type { Mutation } from '../sim/mutations';
 import { el, icon, marked, onPress, type Child } from './dom';
 import { accessLines, keyLines, type Switch } from './access';
+import { effectLines } from './effects';
 import { Folder, caseSheet } from './folder';
 import { GuideSlip, type GuideNote, type Pointer } from './guide';
 import { CATEGORY_ICON, ICON } from './icons';
+import { Craving } from './craving';
 import { Signs } from './heard';
 import { lettering } from './lettering';
 import { fullDoor, fullLine, homeSlip } from './full';
 import type { Goal } from './map';
-import { Figures, bar, choice as pickOne, fill, signButton } from './parts';
+import { museumPage, type Curator } from './museum';
+import { Figures, bar, choice as pickOne, fill, reserve, signButton } from './parts';
+import { Passing } from './passing';
 import { DOOR, known, tools, turn } from '../tools';
 import { BUILD_LABEL, type Found } from '../update';
 import { lookPage, mutationPage, permitPage, recordPage, seal } from './pages';
@@ -33,7 +38,7 @@ import { copies, messageSlip, pauseSlip, questionSlip, reportSlip } from './slip
 import { clockText, offlineText, type Sounds } from './texts';
 import { titlePage, type Seat } from './title';
 
-export interface Actions {
+export interface Actions extends Curator {
   start(): void;
   /** The run that was left, if there is one, and going on with it. */
   left(): Kept | null;
@@ -90,8 +95,8 @@ export interface Actions {
   copyOut(): string;
   fileOut(): void;
   /** Null if the text is not such a copy. */
-  read(text: string): State | null;
-  bringIn(by: State): void;
+  read(text: string): Copy | null;
+  bringIn(by: Copy): void;
   wipe(): void;
   /** Explains everything once more from the next run on. */
   relearn?(): void;
@@ -120,8 +125,8 @@ export interface OverInfo {
   aboard: number;
   downs: number;
   corks: number;
-  /** Operation Cork ended it. */
-  corked: boolean;
+  /** Operation Cork ended it, or the crew with the spades. */
+  end: 'corked' | 'filled' | null;
   mode: ModeId;
   city: string;
   epitaph: Key & Plain;
@@ -179,6 +184,8 @@ export class Ui {
   private readonly hud: HTMLElement;
   private readonly screen: HTMLElement;
   private readonly notices: HTMLElement;
+  /** Lets slips leave, and the others move up. */
+  private readonly passing: Passing;
   /** One slip at a time goes in here. */
   private readonly slot = el('div', 'slot');
   private readonly score = new Figures('score');
@@ -207,7 +214,8 @@ export class Ui {
   private readonly planTime = el('span');
   /** Only where the operation can end the run: hits so far, and what to do now. */
   private readonly planHits = el('span');
-  private readonly planDo = el('strong', 'plan-do');
+  private readonly planTodo = el('span');
+  private readonly planDo = el('strong', 'plan-do', this.planTodo);
   private readonly tug = el('div', 'tug');
   private readonly strain = bar('', 'strain');
   private readonly cable = bar('', 'cable');
@@ -222,6 +230,7 @@ export class Ui {
   private readonly course: HTMLButtonElement;
   private readonly courseArrow = icon(ICON.course);
   private readonly courseText = el('span');
+  private readonly courseRoom = el('span', '', this.courseText);
   private readonly flag = el('div', 'flag', icon(ICON.flag));
   private bound = false;
   private readonly fresh: HTMLButtonElement;
@@ -231,6 +240,7 @@ export class Ui {
   private readonly banner = el('div', 'banner');
   private readonly live = el('div', 'sr-only');
   private readonly signs = new Signs();
+  private readonly craving = new Craving(() => [...this.hud.querySelectorAll('.tally, .plan, .notices > *, .file, .today, .diet.on, .hands > *, .round.pause')]);
   private readonly guideSlip = new GuideSlip((at) => this.part(at), this.live);
   private readonly pops: { el: HTMLElement; busy: number }[] = [];
   private popAt = 0;
@@ -272,6 +282,7 @@ export class Ui {
     onPress(pause, () => this.actions.pause());
 
     this.gulpButton = el('button', 'round gulp', icon(ICON.gulp), this.say(el('span', 'gulp-label'), 'hud.gulp'), this.spare);
+    this.labels.push(() => this.gulpButton.style.setProperty('--letters', String(t('hud.gulp').length)));
     this.spare.hidden = this.today.hidden = true;
     this.gulpButton.type = 'button';
     this.gulpButton.tabIndex = -1;
@@ -288,7 +299,7 @@ export class Ui {
     const map = this.chart;
     map.type = 'button';
     this.name(map, 'hud.map');
-    this.course = el('button', 'course', this.courseArrow, this.courseText);
+    this.course = el('button', 'course', this.courseArrow, this.courseRoom);
     this.course.type = 'button';
     this.course.hidden = true;
     for (const b of [map, this.course]) onPress(b, () => this.actions.map());
@@ -310,9 +321,16 @@ export class Ui {
     this.folder.el.addEventListener('click', () => this.actions.department());
     this.plan.append(this.say(el('strong'), 'hud.cork'), this.planBites, this.planTime, this.planHits, this.planDo);
     this.tug.append(this.say(el('strong'), 'hud.pull'), this.strain.el, this.cable.el);
+    // Whatever counts or changes while it is shown has its full size from the start.
+    this.labels.push(() => {
+      reserve(this.planDo, [t('hud.do_move'), t('hud.do_dodge'), t('hud.do_bite'), t('hud.do_pull')]);
+      reserve(this.courseRoom, [distance(880), distance(8880)]);
+    });
     this.alarm.append(this.alarmText, this.alarmCount);
     this.grantSlip.hidden = true;
     this.notices = el('div', 'notices', this.slot, this.guideSlip.el, this.grantSlip);
+    this.passing = new Passing([this.plan, this.alarm, this.slot, this.guideSlip.el, this.grantSlip], () => this.reduced, () => !this.hud.hidden && !this.hud.classList.contains('away'));
+    this.guideSlip.passing = this.passing;
     this.live.setAttribute('aria-live', 'polite');
 
     this.hud = el(
@@ -322,6 +340,7 @@ export class Ui {
       this.heave,
       this.arrow,
       this.folder.eye.ring,
+      this.craving.el,
       this.signs.el,
       this.flag,
       el(
@@ -409,6 +428,11 @@ export class Ui {
     document.documentElement.classList.toggle('left-hand', this.save.settings.leftHand);
   }
 
+  /** Whether a page that makes pictures of its own lies over all of the city. */
+  get hides(): boolean {
+    return this.screen.classList.contains('museum-page');
+  }
+
   /** What lies over the city. */
   get layer(): Element {
     return this.screen;
@@ -445,7 +469,7 @@ export class Ui {
     node.style.setProperty(prop, value);
   }
 
-  update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }) => boolean): void {
+  update(g: Game, stick: { active: boolean; ox: number; oy: number; x: number; y: number }, project: (x: number, z: number, out: { x: number; y: number }, up?: number) => boolean): void {
     const now = performance.now();
     this.score.set(number(g.score));
     this.set(this.size, 'size', metres(g.hole.r));
@@ -477,9 +501,9 @@ export class Ui {
       }
       this.bite.set(next.progress);
     }
-    // A step of the tutorial needs the room on a small screen.
-    const old = !next || now > this.biteUntil || this.guideSlip.note !== null;
-    if (this.biteLabel.hidden !== old) this.biteLabel.hidden = old;
+    // A step of the tutorial needs the room on a small screen, and the panel of an operation is not to be pushed down.
+    const old = !next || now > this.biteUntil || this.guideSlip.note !== null || g.crews.air.siege.phase === 'on';
+    if (this.biteLabel.hidden !== old) this.passing.change(() => (this.biteLabel.hidden = old));
     const chain = g.chain;
     const on = chain.count > 1;
     this.diet.classList.toggle('on', on);
@@ -507,7 +531,12 @@ export class Ui {
     }
 
     const closing = g.hunger <= 0 && !g.over;
-    this.alarm.classList.toggle('on', closing);
+    if (this.alarm.classList.contains('on') !== closing) {
+      this.passing.change(() => {
+        if (!closing) this.passing.leave(this.alarm);
+        this.alarm.classList.toggle('on', closing);
+      });
+    }
     const quiet = closing || now < this.bannerUntil;
     this.notices.classList.toggle('quiet', quiet);
     // A slip only ages while it can be read. Time spent paused shows up as one long gap.
@@ -519,7 +548,13 @@ export class Ui {
     // They also wait until an operation is over: there is no room for them below its panel.
     const held = g.crews.air.siege.phase === 'on';
     const wait = held || (single && this.slip !== null);
-    this.grantSlip.classList.toggle('waits', wait);
+    if (this.grantSlip.classList.contains('waits') !== wait) {
+      this.passing.change(() => {
+        if (wait) this.passing.leave(this.grantSlip);
+        else this.passing.enter(this.grantSlip);
+        this.grantSlip.classList.toggle('waits', wait);
+      });
+    }
     if (!quiet && !wait) this.grantAge += passed;
     this.slipClock = now;
     this.turnSlip();
@@ -561,6 +596,7 @@ export class Ui {
       }
     }
     this.signs.update(g, this.save.settings.signs, this.stark, this.root.clientWidth, this.root.clientHeight, project);
+    this.craving.update(g, now, this.root.clientWidth, this.root.clientHeight, project);
     this.arrow.classList.toggle('on', pointing);
     this.arrow.classList.toggle('meal', pointing && meal);
     const lost = String(town !== null);
@@ -581,14 +617,17 @@ export class Ui {
     const plan = on ? (siege.limit > 0 ? 'decisive' : 'on') : '';
     if (this.shown['plan'] !== plan) {
       this.shown['plan'] = plan;
-      this.hud.classList.toggle('besieged', on);
-      this.hud.classList.toggle('decisive', plan === 'decisive');
+      this.passing.change(() => {
+        if (!on) this.passing.leave(this.plan);
+        this.hud.classList.toggle('besieged', on);
+        this.hud.classList.toggle('decisive', plan === 'decisive');
+      });
     }
     if (on) {
       const key = `${siege.bites}/${siege.need}`;
       if (this.shown['bites'] !== key) {
         this.shown['bites'] = key;
-        this.planBites.replaceChildren(...Array.from({ length: siege.need }, (_, k) => el('i', k < siege.bites ? 'gone' : '')));
+        this.planBites.replaceChildren(...Array.from({ length: siege.need }, (_, k) => el('i', k < siege.bites ? 'bitten' : '')));
       }
       const time = clockText(Math.max(0, Math.ceil(siege.t)));
       if (this.shown['budget'] !== time) {
@@ -603,7 +642,11 @@ export class Ui {
         this.planHits.classList.toggle('last', limit > 0 && hits >= limit - 1);
       }
       const todo = limit > 0 ? t(`hud.do_${air.todo}`) : '';
-      if (this.shown['todo'] !== todo) this.planDo.textContent = this.shown['todo'] = todo;
+      if (this.shown['todo'] !== todo) {
+        const first = !this.shown['todo'];
+        this.planTodo.textContent = this.shown['todo'] = todo;
+        if (!first && todo) this.planTodo.animate({ opacity: [0, 1] }, 160);
+      }
     }
     const tug = lid.phase === 'tug';
     this.tug.classList.toggle('on', tug);
@@ -674,20 +717,30 @@ export class Ui {
   /** Takes away whatever is being said: the situation has changed. */
   hush(): void {
     this.queue.length = 0;
-    this.slip?.el.remove();
+    this.passing.change(() => this.dropSlip());
+  }
+
+  private dropSlip(): void {
+    if (!this.slip) return;
+    this.passing.leave(this.slip.el);
+    this.slip.el.remove();
     this.slip = null;
   }
 
   /** Replaces the slip on screen when its time is up. */
   private turnSlip(): void {
-    if (this.slip) {
-      if (this.slip.age < (this.queue.length > 0 ? SLIP_BUSY : SLIP_TIME)) return;
-      this.slip.el.remove();
-      this.slip = null;
-    }
+    if (this.slip ? this.slip.age < (this.queue.length > 0 ? SLIP_BUSY : SLIP_TIME) : this.queue.length === 0) return;
+    this.passing.change(() => {
+      this.dropSlip();
+      this.nextSlip();
+    });
+  }
+
+  private nextSlip(): void {
     const q = this.queue.shift();
     if (!q) return;
     const e = el('div', `notice ${q.kind}`, icon(SLIP_ICON[q.kind]), el('div', '', el('strong', '', q.title), el('span', '', q.note)));
+    this.passing.enter(e);
     this.slot.replaceChildren(e);
     this.slip = { title: q.title, note: q.note, el: e, age: 0 };
     this.live.textContent = t('hud.said', { title: q.title, note: q.note });
@@ -701,6 +754,11 @@ export class Ui {
   /** Where the hole, the threat or the place of the step is on the screen, or null. */
   guideAt(x: number | null, y = 0, r = 0): void {
     this.guideSlip.at(x, y, r);
+  }
+
+  /** False while news or something urgent is in the place of the step. */
+  get guideSeen(): boolean {
+    return this.guideSlip.note !== null && !this.guideSlip.el.hidden;
   }
 
   /** The play view is hidden behind the cards, so a step about them goes on their page. */
@@ -732,13 +790,21 @@ export class Ui {
 
   private turnGrant(): void {
     const s = this.grantSlip;
-    if (!s.hidden && this.grantAge < SLIP_TIME) return;
-    s.hidden = true;
-    if (this.grants.length === 0) return;
+    if (s.hidden ? this.grants.length === 0 : this.grantAge < SLIP_TIME) return;
+    this.passing.change(() => {
+      this.passing.leave(s);
+      s.hidden = true;
+      if (this.grants.length > 0) this.nextGrant();
+    });
+  }
+
+  private nextGrant(): void {
+    const s = this.grantSlip;
     const news = this.grants.splice(0);
     const [title, note] = grantText(news);
     const top = best(news);
     s.replaceChildren(seal(top.permit, top.step), el('div', '', el('strong', '', title), el('span', '', note)));
+    this.passing.enter(s);
     s.hidden = false;
     this.grantAge = 0;
     this.live.textContent = t('hud.said', { title, note });
@@ -794,7 +860,11 @@ export class Ui {
   offerUpdate(): void {
     this.fresh.hidden = false;
     this.live.textContent = t('hud.fresh_said');
-    setTimeout(() => (this.fresh.hidden = true), 9000);
+    setTimeout(() => {
+      // It stands at the right edge.
+      this.passing.leave(this.fresh, 1);
+      this.fresh.hidden = true;
+    }, 9000);
   }
 
   /** The news was about progress that has gone, or a run has begun. */
@@ -833,6 +903,11 @@ export class Ui {
 
   showHud(on: boolean): void {
     this.cool();
+    this.passing.clear();
+    // The last run may have ended with these, and the next one must not see them leave.
+    this.alarm.classList.remove('on');
+    this.hud.classList.remove('besieged', 'decisive');
+    this.shown['plan'] = '';
     this.hud.hidden = !on;
     if (on) this.forgetNews();
     else this.stick.classList.remove('on');
@@ -914,6 +989,7 @@ export class Ui {
         else if (which === 'settings') this.settings(back);
         else if (which === 'mutations') this.collection(from);
         else if (which === 'looks') this.looks();
+        else if (which === 'museum') this.museum(back);
         else this.records();
       },
       title: back,
@@ -959,7 +1035,7 @@ export class Ui {
   }
 
   /** One of the files: see pages.ts for what is in it. */
-  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
+  private openFile(name: 'permits' | 'mutations' | 'looks' | 'records' | 'museum', back: () => void, page: { count?: HTMLElement; body: HTMLElement[] }): void {
     this.open(`sheet binder ${name}-page`, back, this.header(t(`page.${name}`), back, page.count), ...page.body);
   }
 
@@ -984,6 +1060,11 @@ export class Ui {
   private collection(back: () => void): void {
     this.page = () => this.collection(back);
     this.openFile('mutations', back, mutationPage(this.save));
+  }
+
+  private museum(back: () => void): void {
+    this.page = () => this.museum(back);
+    this.openFile('museum', back, museumPage(this.actions));
   }
 
   private records(): void {
@@ -1077,6 +1158,32 @@ export class Ui {
     this.open('dialog', no, questionSlip(title, lines, yes, this.tap(no), this.tap(run)));
   }
 
+  /** How a page of settings writes its lines. */
+  private lines(form: HTMLElement, commit: () => void) {
+    const line = (label: string, control: HTMLElement, note = ''): void => {
+      const id = `f${form.childElementCount}`;
+      control.id = id;
+      const l = el('label', '', label);
+      l.htmlFor = id;
+      form.append(el('div', 'line', el('div', '', l, note ? el('small', '', note) : null), control));
+    };
+    const toggle = (label: string, key: Switch, note = ''): void => line(label, this.toggle(key, commit), note);
+    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = '', langs = false): HTMLElement => {
+      const row = pickOne(label, options.map(([v, name]) => ({ value: v, name, ...(langs && v !== '' && { lang: v }) })), value, (v) => {
+        set(v);
+        commit();
+      });
+      const small = note ? el('small', '', note) : null;
+      if (small) {
+        small.id = `f${form.childElementCount}-note`;
+        row.setAttribute('aria-describedby', small.id);
+      }
+      form.append(el('div', 'line', el('div', '', el('b', '', label), small), row));
+      return row;
+    };
+    return { line, toggle, choice };
+  }
+
   private settings(back: () => void): void {
     this.page = () => this.settings(back);
     const s = this.save.settings;
@@ -1085,13 +1192,7 @@ export class Ui {
       this.applySettings();
     };
     const form = el('div', 'form');
-    const line = (label: string, control: HTMLElement, note = ''): void => {
-      const id = `f${form.childElementCount}`;
-      control.id = id;
-      const l = el('label', '', label);
-      l.htmlFor = id;
-      form.append(el('div', 'line', el('div', '', l, note ? el('small', '', note) : null), control));
-    };
+    const { line, toggle, choice } = this.lines(form, commit);
     const slider = (label: string, key: 'sound' | 'music' | 'ambience', note = ''): void => {
       const i = el('input');
       i.type = 'range';
@@ -1107,20 +1208,6 @@ export class Ui {
       });
       fill(i);
       line(label, i, note);
-    };
-    const toggle = (label: string, key: Switch, note = ''): void => line(label, this.toggle(key, commit), note);
-    const choice = <T extends string>(label: string, value: T, options: readonly [T, string][], set: (v: T) => void, note = '', langs = false): HTMLElement => {
-      const row = pickOne(label, options.map(([v, name]) => ({ value: v, name, ...(langs && v !== '' && { lang: v }) })), value, (v) => {
-        set(v);
-        commit();
-      });
-      const small = note ? el('small', '', note) : null;
-      if (small) {
-        small.id = `f${form.childElementCount}-note`;
-        row.setAttribute('aria-describedby', small.id);
-      }
-      form.append(el('div', 'line', el('div', '', el('b', '', label), small), row));
-      return row;
     };
     // What belongs to the next run is chosen on the title.
     const part = (name: string, sign: string): void => form.append(el('h3', '', icon(sign), name));
@@ -1158,6 +1245,7 @@ export class Ui {
       light.textContent = t(`settings.rich_${this.actions.light()}`);
     };
     this.lightChanged();
+    door(t('page.effects'), t('settings.effects_note'), t('settings.effects_open'), () => this.effectPage(() => this.settings(back)));
     toggle(t('settings.meter'), 'meter', t('settings.meter_note'));
     const told = el('small', '', t('settings.report_note'));
     told.setAttribute('role', 'status');
@@ -1172,15 +1260,6 @@ export class Ui {
       ),
     );
     part(t('settings.part_game'), ICON.settings);
-    if (this.actions.relearn) {
-      const said = el('small');
-      said.setAttribute('role', 'status');
-      const again = this.button(t('settings.tutorial_do'), 'link', () => {
-        this.actions.relearn?.();
-        said.textContent = t('settings.tutorial_done');
-      });
-      form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
-    }
     const version = versionText();
     const state = el('small', '', t('settings.version_is', { version }));
     state.setAttribute('role', 'status');
@@ -1196,10 +1275,30 @@ export class Ui {
     });
     // Not in the middle of a run: that one would have to end first.
     if (!this.actions.live()) form.append(el('div', 'line to-progress', el('div', '', el('b', '', t('page.progress')), el('small', '', t('settings.progress_note'))), this.button(t('settings.progress_open'), 'link', () => this.progress(() => this.settings(back)))));
+    if (this.actions.relearn) {
+      const said = el('small');
+      said.setAttribute('role', 'status');
+      const again = this.button(t('settings.tutorial_do'), 'link', () => {
+        this.actions.relearn?.();
+        said.textContent = t('settings.tutorial_done');
+      });
+      form.append(el('div', 'line', el('div', '', el('b', '', t('settings.tutorial')), said), again));
+    }
     form.append(...this.offlineLines(), el('div', 'line', el('div', '', el('b', '', t('settings.version')), state), look));
     // Only where somebody has opened them before.
     if (known()) form.append(el('div', 'line', el('div', '', el('b', '', DOOR.title), el('small', '', DOOR.note)), this.button(tools ? DOOR.close : DOOR.open, 'link', () => turn(!tools))));
     this.open('sheet', back, this.header(t('page.settings'), back), form);
+  }
+
+  /** What of the new graphics can be done without. */
+  private effectPage(back: () => void): void {
+    this.page = () => this.effectPage(back);
+    const form = el('div', 'form');
+    effectLines(this.save.settings, this.lines(form, () => {
+      this.actions.settings(this.save.settings);
+      this.applySettings();
+    }));
+    this.open('sheet', back, this.header(t('page.effects'), back), el('p', 'aside', t('settings.effects_aside')), form);
   }
 
   /** Which key does what. */
@@ -1328,6 +1427,7 @@ export class Ui {
       pauseSlip(g, {
         resume: this.tap(() => actions.resume()),
         permits: this.tap(() => this.permits(again)),
+        museum: this.tap(() => this.museum(again)),
         settings: this.tap(() => this.settings(again)),
         quit: this.tap(() => actions.quit()),
         cards: (on) => {
@@ -1387,7 +1487,7 @@ export class Ui {
   over(i: OverInfo): void {
     this.page = () => this.over(i);
     const quit = (): void => this.actions.quit();
-    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(quit)));
+    this.open('dialog', quit, reportSlip(i, i.stamped.length > 0 ? stampLine(i.stamped) : null, this.tap(() => this.actions.start()), this.tap(() => this.museum(() => this.over(i))), this.tap(quit)));
   }
 
   message(title: string, note: string, action?: [string, () => void]): void {

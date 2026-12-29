@@ -1,8 +1,9 @@
 /** Finds, builds and remembers the pieces of the plan. */
 import { faults } from './check';
-import { ATTEMPTS, FaceBuilder, AVENUE, type Area, type Border, type Face } from './face';
+import { ATTEMPTS, FaceBuilder, type Area, type Border, type Face } from './face';
 import { Macro } from './macro';
 import type { Block, Line, LineKind, Node } from './net';
+import { HALF, motorLanes } from './profile';
 import { inside, lengthOf, slice } from './shape';
 import { forget } from './streets';
 
@@ -25,7 +26,11 @@ export class Plan {
   /** Grows whenever faces are forgotten. Whoever remembers lines or nodes has to start over then. */
   version = 0;
 
-  constructor(readonly seed: number) {
+  constructor(
+    readonly seed: number,
+    /** Is it Christmas? Then there are villages that live from it. In the rest of the year they are ordinary ones, and everything around them is the same. */
+    readonly christmas = false,
+  ) {
     this.macro = new Macro(seed);
   }
 
@@ -46,6 +51,7 @@ export class Plan {
     let b = this.borders.get(k);
     if (b) return b;
     const link = this.macro.link(i, j, south);
+    const profile = this.macro.profile(i, j, south);
     let id = key(i, j) * 16384 + (south ? 15500 : 15000);
     const nodes: Node[] = [this.corner(i, j)];
     const lines: Line[] = [];
@@ -69,12 +75,13 @@ export class Plan {
         pts,
         length: lengthOf(pts),
         kind,
-        half: kind === 'link' ? (link.avenue ? AVENUE : 3.6) : 0,
-        lanes: link.avenue ? 2 : 1,
+        half: kind === 'link' ? (profile ? HALF[profile] : 3.6) : 0,
+        lanes: kind === 'link' && profile ? motorLanes(profile) : 1,
         open: false,
         right: null,
         left: null,
       };
+      if (kind === 'link' && profile) line.profile = profile;
       a.lines.push(line);
       node.lines.push(line);
       nodes.push(node);
@@ -128,7 +135,7 @@ export class Plan {
   /** One face in a thousand does not come out well at first. Then it is taken back and drawn again. */
   private *begin(i: number, j: number): Generator<undefined, Face> {
     for (let attempt = 0; ; attempt++) {
-      const f = yield* new FaceBuilder(this.macro, i, j, key(i, j) * 16384, this.border, attempt).build();
+      const f = yield* new FaceBuilder(this.macro, i, j, key(i, j) * 16384, this.border, attempt, this.christmas).build();
       yield;
       if (attempt === ATTEMPTS - 1 || faults(f).length === 0) return f;
       this.drop(f);
@@ -224,6 +231,12 @@ export class Plan {
   lines(f: Face): Line[] {
     const { i, j } = f;
     return [...this.border(i, j, false).lines, ...this.border(i + 1, j, true).lines, ...this.border(i, j + 1, false).lines, ...this.border(i, j, true).lines, ...f.net.lines];
+  }
+
+  /** All lines of the link that a line is part of, in order. Its number tells which link that is. */
+  linesAlong(l: Line): readonly Line[] {
+    const k = Math.floor(l.id / 16384);
+    return this.border(Math.floor(k / 65536) - 32768, (k % 65536) - 32768, l.id % 16384 >= 15500).lines;
   }
 
   /** What a block is. Its number tells which face it belongs to. */

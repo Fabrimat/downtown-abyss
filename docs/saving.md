@@ -6,9 +6,18 @@ Everything is on the device of the player, in the local storage of the browser. 
 | --- | --- | --- |
 | `downtown-abyss` | the save: settings, records, totals, permits, and the summary of the run in progress | `src/save.ts` |
 | `downtown-abyss run` | the run in progress, to go on with | `src/kept.ts`, `src/sim/frozen.ts` |
+| `downtown-abyss museum` | what was eaten: how many of each kind, when and where the first one | `src/museum.ts` |
 | `downtown-abyss picture` | what is known about the graphics of this device; it never leaves it | `src/picture.ts` |
 
-The first two are read and written through the small interface in `src/shelf.ts` only.
+The first three are read and written through the small interface in `src/shelf.ts` only.
+
+## The museum
+
+One short row for each kind, `[how many, day of the first one, its city, 1 if nobody has looked at it yet]`, about 10 kB when everything has been found. It is written together with the run, so both always tell the same story, and it counts in every mode.
+
+It has a key of its own because an older version of the game writes the save without what it does not know. So such a version leaves the museum alone; it only counts nothing for it. Kinds that a newer version has added stay in the list as well, and this version does not show them.
+
+A save from before there was a museum is asked for what it proves (`proven()`): the permits have counted ships, snowmen, cranes and some more. Those pieces have no day and no city, and the page says that nobody counted before. The same is done each time the museum is read, in case an older version has been used in between.
 
 ## The run in progress
 
@@ -18,14 +27,19 @@ The city is only its seed. Kept is what is different:
 
 - `taken`: for each chunk one bit for everything that is gone from it, for the last 600 chunks that were touched
 - `trail`: the chunks the hole has been in
+- `ferries`: the numbers of the ferry berths and of the ferries that are gone, and how many seconds others are late; a run without it has lost none
 - the hole itself: place, mass, level, hunger, score, mutations, cards on the table, what has been eaten
 - the Department: attention, truce and the number of operations; one that was on begins again, with the hits it had
+- `filled`: how much of the hole is shovelled full in the mode without hunger; runs from before have none, which is 0
 - time, position in the year, and the state of the dice that deal the cards, so that nobody gets other ones by coming back; every new run shuffles them anew, also in the same city
+- `christmas`: whether it was Christmas when the run began. The date of the device decides that once, see `calendar.ts`. The city of the run stays like that, also when it is taken up again in February, because what was eaten is counted by its place in the chunk. Runs without it are from builds where every day was Christmas
 - `waits`: the seconds until a gulp, the lip, the sights and the files work again
 - `books`: what counts towards permits within one run
 - `stamped`: what was stamped during it, for the report at the end
 
-Not kept, and set again: people, vehicles, trains, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. Cement, tape and a hit by a lid are over too. After coming back there is no helicopter for 8 seconds, or, if an operation was on, for the 6 seconds of its warning.
+Not kept, and set again: people, vehicles, trains, trams, boats and birds, mixers, helicopters and lids, wrecks and things that were pushed around, and a chain of bites. Cement, tape and a hit by a lid are over too. After coming back there is no helicopter for 8 seconds, or, if an operation was on, for the 6 seconds of its warning.
+
+Overhead wires need nothing of their own. They hang on poles, and which poles are gone is in the save, so a stretch without power is still without power after coming back.
 
 `RUN_FORMAT` in `frozen.ts` goes up when a kept run cannot be read any more, `WORLD` in `save.ts` when the same seed builds another city. **Whoever changes the order or the number of the things in a chunk has to raise `WORLD`**: the bits count them. A run that does not fit is dropped, its score goes to the records, and the title says so.
 
@@ -53,6 +67,10 @@ It can miss that once runs without hunger that were played with that first versi
 
 An older version of the game does not know `modes`. If it is opened on the same address after a newer one, it finds no best runs, and writes the save without them.
 
+## What has been explained
+
+`learned` in the save has a number for each step of the tutorial (`src/guide.ts`): how often it was shown, or 9 when it is learned. A save from before there was one, with a run in it, knows everything. "Delete all progress" leaves it alone, because the controls are not progress; showing the tutorial again empties it. A kept run does not remember that it was gentle: the guide decides that anew.
+
 ## Every run counts once
 
 A run gets a name when it begins: the time and a random part. Runs from versions without names get one from their score and length. While it is in progress, the save has its summary in `open`, with the same name. A run is counted by `recordRun`, which remembers the last 40 names in `filed` and does nothing for a name it knows.
@@ -79,18 +97,20 @@ Each window remembers the save as it last read or wrote it (`overtaken()` in `sa
 | Records | put together, the best five of each mode; the same run once |
 | Totals of each mode and of all, counts for permits | the larger value of each |
 | Areas, mutations and seasons seen | put together |
+| What has been explained | whatever one of them has learned |
 | Permits | the higher step of each |
 | Settings, look, season | from the side with the newer settings |
 | Finished runs (`filed`) | put together, the latest 40 names; a run that is over on one side is over |
 | The same run on both sides | the newer one |
 | A run on one side | it goes on |
 | Two different runs | the player chooses; the other one is counted with the score it had |
+| The museum | `join()` does not know it yet. The rule would be the larger number of each kind, and the earlier day with its city |
 
 Totals are not added up, because nobody can tell how much of them both sides have in common.
 
 ## Taking it along
 
-"Progress" in the settings turns the save and the run into one text (`src/transfer.ts`). What comes in is read by the same functions as the storage, field by field, so a damaged or foreign text cannot do harm. Bringing in a copy replaces everything, it does not use `join()`. Only the notice about another city stays away when somebody has already played in this one, as in `join()`.
+"Progress" in the settings turns the save, the run and the museum into one text (`src/transfer.ts`). What comes in is read by the same functions as the storage, field by field, so a damaged or foreign text cannot do harm. Bringing in a copy replaces everything, it does not use `join()`. A copy from before there was a museum has none, so the one that is here stays. Only the notice about another city stays away when somebody has already played in this one, as in `join()`.
 
 ## Browsers that delete
 

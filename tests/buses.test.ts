@@ -9,6 +9,7 @@ import { along } from '../src/sim/plan/shape';
 import { ride } from '../src/sim/plan/streets';
 import { signalPhase } from '../src/sim/signals';
 import { World } from '../src/sim/world';
+import { SHELTER, edge } from '../src/sim/plan/bays';
 import { DT, driver, empty, signalJunctions, walker } from './places';
 
 const SEEDS = (process.env.SEEDS ?? '7,11,1234,31').split(',').map(Number);
@@ -59,10 +60,11 @@ describe.each(SEEDS)('bus lines of world %i', (seed) => {
         for (const e of [line.a, line.b]) cutter.junction(e);
         for (const q of stopsOn(plan, line)) {
           const [x, z, dx, dz] = along(line.pts, q.s);
-          const o = q.side * (line.half + 2.15);
+          const island = cutter.bays(line).some((b) => b.side === q.side && b.island);
+          const o = q.side * (island ? edge(line) + SHELTER : line.half + 2.15);
           const tile = cutter.cut(Math.floor((x - dz * o) / 56), Math.floor((z + dx * o) / 56));
           expect(tile.stops.some((t) => t.line === line && t.side === q.side), `line ${r.number}`).toBe(true);
-          for (const t of tile.stops) expect(stopsOn(plan, t.line).some((p) => p.side === t.side)).toBe(true);
+          for (const t of tile.stops) if (!t.tram) expect(stopsOn(plan, t.line).some((p) => p.side === t.side)).toBe(true);
           seen++;
         }
       }
@@ -89,7 +91,7 @@ function tour(seed: number): { calls: number; on: number; off: number; legs: num
   const line = game.world.cutter.lines(x, z).find((l) => l.id === start.line.id)!;
   const bus = driver(game, 'bus', line, start.dir, line.length / 2, line.lanes - 1);
   const own = game.world.cutter.buses(line).find((w) => w.route.number === route.number && w.route.legs[w.leg]!.dir === start.dir)!;
-  // It may have chosen a way already, before it had a line.
+  // It has just chosen a way like any car. A bus with a line looks again.
   Object.assign(bus, own, { tint: 0, next: null });
   game.people.target = 0;
   game.traffic.target = 0;
@@ -224,7 +226,8 @@ describe('traffic lights', () => {
       const r = busy(seed, [0, 1, 2, 3], 600);
       if (process.env.TELL) console.log('dark', JSON.stringify(r));
       crashes += r.crashes;
-      expect(r.longest).toBeLessThan(75);
+      // One accident takes a quarter of a minute, and now and then there are a few in a row.
+      expect(r.longest).toBeLessThan(120);
       expect(Math.min(...r.through)).toBeGreaterThan(10);
     }
     // Twenty minutes at a crowded junction.

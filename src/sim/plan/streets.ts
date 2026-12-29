@@ -3,6 +3,7 @@
  * the corners of the pavement are and how far from the middle a car has to stop.
  */
 import { ROADS, type Line, type Node } from './net';
+import { broad, motorLane } from './profile';
 import { along } from './shape';
 
 /** Width of a pavement. */
@@ -78,9 +79,9 @@ export function corner(j: Junction, k: number): [number, number] {
   return meetAt(j.node, j.arms, k, WALK / 2);
 }
 
-/** Metres between the middle of a road and the middle of a lane. */
+/** Metres between the middle of a road and the middle of a lane for motor traffic. */
 export function laneAt(line: Line, lane: number): number {
-  return line.lanes > 1 ? LANE * (lane + 0.5) + 0.1 : line.half / 2;
+  return motorLane(line, lane).at;
 }
 
 /** Metres between the middle of a road and where people walk beside it. */
@@ -96,14 +97,11 @@ export function ride(line: Line, dir: number, s: number, off: number): [number, 
   return [p[0] - dz * off, p[1] + dx * off, dx, dz];
 }
 
-/** Metres before and behind a bend of a line in which the direction changes. */
-const BEND = 2;
-
 /**
- * The same for those who drive: writes the place and the direction instead of making a list of them. The direction
- * changes steadily around a bend, so a lane beside the line has no steps in it.
+ * The same for those who ask many times in a step: writes the place and the direction instead of making a list of them.
+ * With `round` one turns steadily over so many metres on both sides of a corner, and does not hop around the outside of it.
  */
-export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }): void {
+export function glide(line: Line, dir: number, s: number, off: number, out: { x: number; z: number; fx: number; fz: number }, round = 2): void {
   const p = line.pts;
   let left = dir > 0 ? s : line.length - s;
   for (let k = 2; k < p.length; k += 2) {
@@ -117,37 +115,37 @@ export function glide(line: Line, dir: number, s: number, off: number, out: { x:
       left -= d;
       continue;
     }
-    let ux = ex / d;
-    let uz = ez / d;
-    const x = ax + ux * left;
-    const z = az + uz * left;
-    const next = left > d / 2;
-    const away = next ? d - left : left;
-    const n = next ? k : k - 4;
-    if (away < BEND && away >= 0 && n >= 0 && n + 3 < p.length) {
-      const bx = p[n + 2]! - p[n]!;
-      const bz = p[n + 3]! - p[n + 1]!;
-      const l = Math.sqrt(bx * bx + bz * bz);
-      // Half of the change on each side, and less on a piece that is too short for all of it.
-      const w = Math.min(BEND, d / 2, l / 2);
-      if (away < w) {
-        const u = 0.5 - away / (2 * w);
-        ux += (bx / l - ux) * u;
-        uz += (bz / l - uz) * u;
-        const f = Math.sqrt(ux * ux + uz * uz) || 1;
-        ux /= f;
-        uz /= f;
+    const ux = ex / d;
+    const uz = ez / d;
+    let fx = ux;
+    let fz = uz;
+    let reach = Math.min(round, d / 2);
+    const n = left < reach ? k - 4 : d - left < reach ? k : -1;
+    if (n >= 0 && n + 3 < p.length) {
+      const wx = p[n + 2]! - p[n]!;
+      const wz = p[n + 3]! - p[n + 1]!;
+      const w = Math.sqrt(wx * wx + wz * wz);
+      // Less on a piece that is too short for all of it.
+      reach = Math.min(reach, w / 2);
+      if (w > 0 && Math.min(left, d - left) < reach) {
+        // Half of each right at the corner.
+        const t = (1 - Math.max(0, Math.min(left, d - left)) / reach) / 2;
+        fx += (wx / w - ux) * t;
+        fz += (wz / w - uz) * t;
+        const f = Math.sqrt(fx * fx + fz * fz) || 1;
+        fx /= f;
+        fz /= f;
       }
     }
-    out.fx = ux * dir;
-    out.fz = uz * dir;
-    out.x = x - out.fz * off;
-    out.z = z + out.fx * off;
+    out.fx = fx * dir;
+    out.fz = fz * dir;
+    out.x = ax + ux * left - out.fz * off;
+    out.z = az + uz * left + out.fx * off;
     return;
   }
 }
 
-const cache = new WeakMap<Node, { lines: number; j: Junction }>();
+const cache = new WeakMap<Node, { lines: readonly Line[]; j: Junction }>();
 
 /** A face went away, and its streets with it. */
 export function forget(node: Node): void {
@@ -157,7 +155,8 @@ export function forget(node: Node): void {
 /** The junction at a node. All faces around it have to be there. */
 export function junction(node: Node): Junction {
   const old = cache.get(node);
-  if (old && old.lines === node.lines.length) return old.j;
+  // The same number is not enough: a road that is divided leaves one end to another line.
+  if (old && old.lines.length === node.lines.length && old.lines.every((l, k) => l === node.lines[k])) return old.j;
   const arms: Arm[] = [];
   let rail = false;
   for (const line of node.lines) {
@@ -197,9 +196,9 @@ export function junction(node: Node): Junction {
   if (turning(node)) arms[0]!.clear = Math.min(TURN + 1, arms[0]!.line.length * 0.42);
   if (rail) for (const a of arms) a.clear = Math.max(a.clear, Math.min(7.6, a.line.length * 0.42));
   let wide = 0;
-  for (const a of arms) if (a.line.lanes > 1) wide++;
+  for (const a of arms) if (broad(a.line)) wide++;
   const j: Junction = { node, arms, corners, rail, signal: !rail && ((n >= 3 && wide >= 2) || (n === 4 && node.x !== 0 && arms.every((a) => a.line.kind !== 'lane'))), through };
-  cache.set(node, { lines: node.lines.length, j });
+  cache.set(node, { lines: node.lines.slice(), j });
   return j;
 }
 
