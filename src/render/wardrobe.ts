@@ -79,6 +79,8 @@ export const HABITS: Readonly<Record<Exclude<Held, 'none'>, Habit>> = {
   hoe: { item: 'hoe', hold: 'shoulder' },
   rod: { item: 'rod', hold: 'cast' },
   plate: { item: 'plate', hold: 'parcel' },
+  hockeystick: { item: 'hockeystick', hold: 'carry' },
+  bat: { item: 'bat', hold: 'shoulder' },
   pizza: { item: 'pizza', hold: 'bite' },
   pizzabox: { item: 'pizzabox', hold: 'parcel' },
   hamburger: { item: 'hamburger', hold: 'bite' },
@@ -384,6 +386,23 @@ export function dress(seed: number, role: Role = ROLES[hash(seed, 11) % ROLES.le
       hat('straw', 0.65);
       look.gait = 'brisk';
       break;
+    // On the ice in helmets and with dark skates. In the field with caps, and with a helmet where the ball comes.
+    case 'skater':
+    case 'skaterguest':
+    case 'goalie':
+    case 'fielder':
+    case 'fielderguest':
+    case 'batter':
+    case 'batterguest': {
+      const c = role === 'goalie' ? 'sun' : role.endsWith('guest') ? 'sea' : 'red';
+      const ice = role === 'goalie' || role.startsWith('skater');
+      top(c, undefined, ice, true);
+      legs(!ice ? (c === 'red' ? 'white' : 'grey') : c === 'red' ? 'white' : c === 'sea' ? 'navy' : 'ink', true);
+      set({ hat: c, shoe: 'ink' });
+      hat(role.startsWith('fielder') ? 'cap' : 'helmet');
+      look.gait = 'jog';
+      break;
+    }
     case 'waiter':
       top('white', r.pick(['ink', 'wine', 'forest'] as const));
       legs('ink');
@@ -516,10 +535,10 @@ export type Climate = 'mild' | 'hot' | 'cool' | 'cold';
 export const climateOf = (cold: number, heat: number): Climate => (cold > 0.75 ? 'cold' : cold > 0.3 ? 'cool' : heat > 0.5 ? 'hot' : 'mild');
 
 /** Those who have something harder on their head than a scarf. */
-const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'biker', 'racer']);
+const HELMETS: ReadonlySet<Role> = new Set<Role>(['builder', 'police', 'biker', 'racer', 'skater', 'skaterguest', 'goalie', 'batter', 'batterguest']);
 
 /** Clothes that go with a job and are not left at home because of the weather. */
-const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee', 'zookeeper']);
+const UNIFORM: ReadonlySet<Role> = new Set<Role>(['office', 'builder', 'farmer', 'fisher', 'nurse', 'police', 'cleaner', 'courier', 'waiter', 'cook', 'prisoner', 'biker', 'racer', 'home', 'guest', 'keeper', 'referee', 'skater', 'skaterguest', 'goalie', 'fielder', 'fielderguest', 'batter', 'batterguest', 'zookeeper']);
 /** Heads that need no wool on top. */
 const WARM: ReadonlySet<Wear['hair'] | null> = new Set<Wear['hair'] | null>(['helmet', 'chef', 'peaked', 'hood', 'beanie']);
 
@@ -565,8 +584,8 @@ export function suit(look: Look, climate: Climate): Look {
     if (out.load === 'hood') out.load = null;
   }
   if (!deep) return out;
-  // Not everybody: hair should show in winter too.
-  if (!look.cover && !WARM.has(look.hair) && r.chance(job ? 0.4 : 0.6)) {
+  // Not everybody: hair should show in winter too. And the cap of a fielder tells them from the batter.
+  if (!look.cover && !WARM.has(look.hair) && !role.startsWith('fielder') && r.chance(job ? 0.4 : 0.6)) {
     cap(out, 'beanie');
     dyes[DYE.hat] = r.pick(BRIGHT);
   }

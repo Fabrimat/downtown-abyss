@@ -28,7 +28,7 @@ export const FILED = 40;
  * 23: a large shopping centre. 27: stops beside cycle paths, and boxes for cyclists at lights.
  * 41: every yard that vehicles stand in has a way in from the road. 43: goods trains, with a yard of
  * their own at a terminal. The car parks came out after all of these.
- * 19: a stadium. 46: a zoo.
+ * 19: a stadium. 26: other sports in it. 46: a zoo.
  */
 export const WORLD = 46;
 

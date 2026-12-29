@@ -221,7 +221,8 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         // A kitchen that goes down throws its dishes out of the hole.
         // What somebody drops starts in the hand of a person who has been there before.
         for (const o of added) if (o.held > 0 && o.arch.cat !== 'people') {
-          for (const q of last.keys()) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
+          // Whoever stood still until now has not moved yet, so only the list of those who walk knows them.
+          for (const q of [...last.keys(), ...game.people.list.filter((w) => w.active).map((w) => w.obj)]) if (q.arch.cat === 'people' && q.look === o.look && q.held === 0 && !added.has(q) && Math.hypot(q.x - o.x, q.z - o.z) < 1.5) added.delete(o);
         }
         // A wire that has come down lies there from now on: another shape of the same thing, but only once it is down.
         for (const o of added) {

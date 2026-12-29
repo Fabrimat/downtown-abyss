@@ -8,7 +8,7 @@ import type { Geo } from '../geometry';
 import { BOARD, CROWD, PART } from '../rides';
 import { ALWAYS, CREAM, DARK, GLASS, LIGHT, RED, STEEL, T, TEAL, WHITE, WINDOWS, YELLOW, disc } from './parts';
 
-type Key = Extract<ArchKey, 'stand' | 'stadiumwall' | 'stadiummast' | 'matchboard' | 'stadiumgate' | 'matchball'>;
+type Key = Extract<ArchKey, 'stand' | 'stadiumwall' | 'stadiummast' | 'matchboard' | 'stadiumgate' | 'matchball' | 'javelin' | 'baseball' | 'puck' | 'finisharch' | 'cauldron' | 'highbar' | 'padwall' | 'foulpole' | 'dugout' | 'rinkboard' | 'hockeygoal' | 'hallwall' | 'hallroof' | 'hallcorner' | 'icemachine'>;
 
 const CONCRETE = 0xbdb8ac;
 const STEP = 0xa9a498;
@@ -134,5 +134,103 @@ export const STADIUM: Record<Key, (g: Geo) => void> = {
     g.ball(0, 0.55, 0, 0.55, 0.55, 0.55, WHITE, 0, 4).box(0, 0.02, 0, 0.26, 0.12, 0.26, DARK);
     // Its patches are small and low, or from above it would be a dark ball.
     for (const s of [-1, 1]) g.box(s * 0.49, 0.42, 0, 0.1, 0.22, 0.22, DARK).box(0, 0.42, s * 0.49, 0.22, 0.22, 0.1, DARK);
+  },
+  // It lies on the ground or flies level, and the stripes tell it from a rake.
+  javelin: (g) => {
+    g.limb(0, 0.25, -1.58, 0, 0.25, 1.2, 0.09, YELLOW, 0.11).limb(0, 0.25, 1.2, 0, 0.25, 1.6, 0.11, STEEL).limb(0, 0.25, -1.58, 0, 0.25, -1.68, 0.09, YELLOW);
+    g.box(0, 0.12, -0.1, 0.27, 0.26, 0.5, RED, 0, 4);
+    for (const z of [-1.2, 0.7]) g.box(0, 0.14, z, 0.24, 0.22, 0.16, WHITE, 0, 4);
+  },
+  baseball: (g) => {
+    g.ball(0, 0.18, 0, 0.18, 0.18, 0.18, WHITE, 0, 4);
+    // The seam, as short stitches on both sides.
+    for (const s of [-1, 1]) for (let k = 0; k < 6; k++) {
+      const a = -1 + k * 0.4;
+      g.box(s * (0.16 - Math.abs(a) * 0.056), 0.168 + Math.sin(a) * 0.12, Math.cos(a) * 0.056 * s, 0.04, 0.028, 0.04, RED);
+    }
+  },
+  puck: (g) => void g.cyl(0, 0, 0, 0.21, 0.21, 0.16, 12, 0x20242e),
+  finisharch: (g) => {
+    for (const s of [-1, 1]) g.box(s * 3.1, 0, 0, 0.5, 3.4, 0.7, WHITE, T).box(s * 3.1, 0, 0, 0.6, 0.35, 0.86, DARK);
+    g.box(0, 3.4, 0, 6.7, 1.1, 0.7, RED).box(0, 4.5, 0, 6.76, 0.1, 0.8, CREAM);
+    // Chequered, and a clock in the middle that nobody is slow enough to read.
+    for (const f of [-1, 1]) {
+      for (let k = 0; k < 7; k++) for (let j = 0; j < 2; j++) for (const s of [-1, 1]) g.box(s * (1.35 + k * 0.28), 3.6 + j * 0.35, f * 0.37, 0.28, 0.35, 0.04, (k + j) % 2 ? DARK : WHITE);
+      g.box(0, 3.56, f * 0.38, 1.9, 0.78, 0.06, DARK);
+      for (let k = 0; k < 4; k++) g.box(-0.6 + k * 0.4, 3.72, f * 0.42, 0.24, 0.46, 0.04, 0xffc23c, 0, ALWAYS);
+    }
+  },
+  cauldron: (g) => {
+    g.cyl(0, 0, 0, 2.2, 1.9, 0.5, 14, CONCRETE).cyl(0, 0.5, 0, 1.5, 1.3, 0.35, 14, CREAM);
+    // Five ribs that hold a bowl like the fingers of a hand.
+    for (let k = 0; k < 5; k++) {
+      const a = (k / 5) * TAU;
+      const [c, s] = [Math.cos(a), Math.sin(a)];
+      g.limb(c * 1.1, 0.8, s * 1.1, c * 0.45, 4, s * 0.45, 0.17, WHITE, 0.13, T).limb(c * 0.45, 4, s * 0.45, c * 1.95, 7.6, s * 1.95, 0.13, WHITE, 0.1, T);
+    }
+    g.cyl(0, 6.1, 0, 0.7, 2, 1.1, 14, 0xc98f3f).cyl(0, 7.2, 0, 2.05, 2.05, 0.16, 14, YELLOW).cyl(0, 7.37, 0, 1.75, 1.75, 0.04, 14, 0xffb347, 0, ALWAYS);
+    // The fire: a few tongues, the inner ones brighter.
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * TAU + 0.3;
+      g.cyl(Math.cos(a) * 0.85, 7.4, Math.sin(a) * 0.85, 0.55, 0, 1.5 + (k % 3) * 0.4, 6, k % 2 ? 0xf0803c : 0xffa63c, 0, ALWAYS);
+    }
+    g.cyl(0, 7.4, 0, 0.9, 0, 2.9, 7, 0xffd25e, 0, ALWAYS);
+  },
+  highbar: (g) => {
+    g.box(0, 0, -0.35, 4.4, 0.75, 2.8, 0x3f6fb0).box(0, 0.75, -0.35, 4.2, 0.08, 2.6, 0x6c9bd8);
+    for (const s of [-1, 1]) g.box(s * 2.1, 0, 1.4, 0.4, 0.18, 0.7, DARK).box(s * 2.1, 0.18, 1.4, 0.09, 2.07, 0.09, STEEL);
+    for (let k = 0; k < 7; k++) g.box(-1.8 + k * 0.6, 1.9, 1.4, 0.6, 0.08, 0.08, k % 2 ? RED : WHITE);
+  },
+  padwall: (g) => void g.box(0, 0, 0, 4.02, 1.5, 0.24, WHITE, T).box(0, 1.5, 0, 4.02, 0.16, 0.3, YELLOW),
+  foulpole: (g) => void g.box(0, 0, 0, 0.32, 0.5, 0.32, DARK).cyl(0, 0, 0, 0.13, 0.11, 10.9, 7, YELLOW).box(0.32, 5, 0, 0.42, 5.4, 0.05, 0xf6d76a),
+  // One looks into it from the grass. The bench is for those who wait for their turn.
+  dugout: (g) => {
+    g.box(0, 0, -1.05, 8.8, 2.1, 0.3, CONCRETE).box(0, 2.1, 0, 9, 0.22, 2.4, WHITE, T).box(0, 2.32, 0, 8.6, 0.16, 2.1, 0x2f6f5a);
+    for (const s of [-1, 1]) g.box(s * 4.3, 0, -0.1, 0.25, 2.1, 2, CONCRETE);
+    for (const x of [-2.9, 0, 2.9]) g.box(x, 0, 1, 0.12, 2.1, 0.12, STEEL);
+    g.box(0, 0.42, -0.5, 8, 0.1, 0.6, 0xb98a5a).box(0, 0, -0.5, 7.6, 0.42, 0.3, DARK).box(0, 0.75, 1.06, 8.2, 0.08, 0.1, YELLOW);
+    for (let k = 0; k < 5; k++) g.box(-3.4 + k * 1.7, 0.52, -0.5, 0.36, 0.55, 0.3, WHITE, T).ball(-3.4 + k * 1.7, 1.22, -0.5, 0.16, 0.18, 0.16, pick(SKIN, spread(k, 3, 0.2)));
+  },
+  rinkboard: (g) => {
+    g.box(0, 0, 0, 4.02, 1.05, 0.14, WHITE).box(0, 0, 0, 3.96, 0.22, 0.21, YELLOW).box(0, 1.05, 0, 4.08, 0.09, 0.24, 0x3f6fb0);
+    for (const s of [-1, 1]) g.box(s * 1.98, 1.14, 0, 0.05, 0.74, 0.05, STEEL);
+    g.box(0, 1.8, 0, 4.02, 0.06, 0.05, STEEL).box(-0.8, 0.42, 0.08, 1.4, 0.42, 0.04, RED).box(1, 0.42, 0.08, 0.9, 0.42, 0.04, TEAL);
+  },
+  hockeygoal: (g) => {
+    for (const s of [-1, 1]) g.box(s * 1.5, 0, 0.55, 0.11, 1.5, 0.11, RED).limb(s * 1.5, 1.5, 0.55, s * 1.3, 0.1, -0.5, 0.045, RED);
+    g.box(0, 1.45, 0.55, 3.1, 0.11, 0.11, RED).box(0, 0, -0.52, 2.7, 0.18, 0.1, RED);
+    for (let k = 0; k < 9; k++) g.limb(-1.28 + k * 0.32, 1.45, 0.5, -1.12 + k * 0.28, 0.08, -0.5, 0.018, CREAM);
+    for (let k = 1; k < 5; k++) g.box(0, 1.45 - k * 0.27, 0.5 - k * 0.2, 2.9 - k * 0.06, 0.035, 0.035, CREAM);
+  },
+  // Outside a wall of ribs and tall windows, inside plain. It looks at the ice, like the seats in front of it.
+  hallwall: (g) => {
+    g.box(0, 0, 0.1, 15.98, 10.2, 0.8, 0xdfe6ea).box(0, 0, -0.1, 16.06, 1.2, 1.1, CONCRETE);
+    g.box(0, 2, -0.34, 15.2, 5.4, 0.12, GLASS, 0, WINDOWS);
+    for (let k = 0; k <= 8; k++) g.box(-7.72 + k * 1.93, 1.2, -0.45, 0.22, 7, 0.4, WHITE, T);
+    g.box(0, 4.6, -0.42, 15.4, 0.14, 0.1, STEEL).box(0, 8.2, -0.4, 15.6, 1.2, 0.2, WHITE, T);
+    for (let k = 0; k < 7; k++) g.box(-4.8 + k * 1.6, 8.45, -0.52, k % 3 === 1 ? 0.5 : 0.9, 0.62, 0.06, LIGHT, 0, ALWAYS);
+  },
+  // From the wall it climbs towards the ice, with lamps below its inner edge.
+  hallroof: (g) => {
+    const [out, rim] = [-5, 5];
+    for (let k = 0; k < 8; k++) g.box(-7.18 + k * 2.05, 0.35, 0, 2.06, k % 2 ? 0.3 : 0.26, 10.1, k % 2 ? 0xe9f2f6 : 0xd3e2ea, 0, 0, 1);
+    g.box(0, 0, out + 0.1, 16.3, 0.7, 0.4, WHITE, T).box(0, 0.05, rim - 0.1, 16.3, 0.85, 0.36, WHITE, T);
+    for (const x of [-6.15, -2.05, 2.05, 6.15]) g.box(x, 0, 0, 0.22, 0.36, 9.6, STEEL).box(x, 0.65, 0.4, 0.5, 0.75, 8.4, CREAM, 0, 0, 0.6);
+    for (let k = 0; k < 6; k++) g.box(-6.5 + k * 2.6, 0.02, rim - 0.6, 1.5, 0.1, 0.34, 0xfff8dc, 0, ALWAYS);
+  },
+  // A tower of glass at each corner. One goes in below it, and out again in a hurry.
+  hallcorner: (g) => {
+    for (const x of [-1, 1]) for (const z of [-1, 1]) g.box(x * 4.2, 0, z * 6.1, 0.8, 11, 0.8, WHITE, T);
+    g.box(0, 3.4, 0, 9, 7.2, 12.8, GLASS, 0, WINDOWS).box(0, 3.2, 0, 9.3, 0.3, 13.3, CREAM).box(0, 6.9, 0, 9.1, 0.2, 13.1, STEEL);
+    g.box(0, 10.6, 0, 9.4, 0.6, 13.4, 0xd3e2ea).box(0, 11.2, 0, 6.6, 0.55, 10.4, CREAM);
+    g.cyl(0, 0, 0, 1.1, 1.1, 3.2, 10, CONCRETE);
+    for (const x of [-3, 0, 3]) for (const z of [-6.64, 6.64]) g.box(x, 3.5, z, 0.16, 7, 0.1, STEEL);
+  },
+  icemachine: (g) => {
+    for (const x of [-0.86, 0.86]) for (const z of [-1.05, 1.05]) g.box(x, 0, z, 0.32, 0.9, 0.9, DARK);
+    g.box(0, 0.45, 0, 1.7, 0.6, 3.1, WHITE, T).box(0, 1.05, 0.55, 1.8, 0.95, 1.9, CREAM).box(0, 2, 0.55, 1.6, 0.12, 1.7, WHITE, T);
+    // The driver sits high up at the back, and below there is what makes the ice smooth.
+    g.box(0, 1.05, -0.95, 0.7, 0.4, 0.6, DARK).box(0, 1.45, -1.2, 0.7, 0.7, 0.14, DARK).box(0, 1.5, -0.45, 0.4, 0.4, 0.08, DARK);
+    g.box(0, 0.08, -1.6, 2.14, 0.5, 0.36, STEEL).box(0, 1.2, 1.52, 1, 0.3, 0.05, LIGHT, 0, ALWAYS);
   },
 };

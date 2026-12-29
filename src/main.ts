@@ -45,7 +45,7 @@ import { Lost, noPicture } from './ui/gone';
 import { CityMap, type Goal } from './ui/map';
 import { forget } from './ui/museum';
 import { stepNote, type Hand } from './ui/steps';
-import { areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
+import { areaName, areaNews, epitaph, news, seasonNews, signText } from './ui/texts';
 import { Ui } from './ui/ui';
 import { loadMuseum, openMuseum, storeMuseum, swallow } from './museum';
 import { Exhibits } from './render/exhibit';
@@ -296,7 +296,7 @@ async function boot(): Promise<void> {
     district(d) {
       if (mode !== 'play') return;
       sound.play('paper');
-      ui.notice(...areaNews(d));
+      ui.notice(...areaNews(d, game.seed));
     },
     attention(n, up) {
       if (mode !== 'play') return;
@@ -637,7 +637,9 @@ async function boot(): Promise<void> {
         sound.play('cheer', from(x, z));
         return;
       }
-      const [title, note] = news(`match_${e}`);
+      const { sport } = game.match;
+      // The stands move in the same way, whatever is played.
+      const [title, note] = news(e === 'panic' || sport === 'football' ? `match_${e}` : `${sport}_${e}`);
       if (n === 0) {
         sound.play(e === 'dark' ? 'fall' : 'closed', from(x, z));
         ui.notice(title, note, 'yellow', false);
@@ -867,7 +869,7 @@ async function boot(): Promise<void> {
     coach = auto ? null : new Coach(game, save.learned, save.settings.marks);
     if (coach?.guide.finished) coach = null;
     if (save.taught) ui.notice(...seasonNews(game.season));
-    if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district) : news('endless')));
+    if (save.taught) ui.notice(...(game.rules.hunger ? areaNews(game.district, game.seed) : news('endless')));
     // The cards that were on the table still are.
     if (game.choice && !auto) {
       input.release();
@@ -1460,11 +1462,11 @@ async function boot(): Promise<void> {
       teach(dt);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
-        ui.notice(...news('arrived', { place: t(`area.${goal.area}`) }), 'yellow');
+        ui.notice(...news('arrived', { place: areaName(goal.area, game.seed) }), 'yellow');
         sound.play('notice');
         goal = null;
       }
-      ui.heading(goal, game.hole, ground);
+      ui.heading(goal, game.hole, ground, game.seed);
     }
     const spent = performance.now() - t0;
     if (metered) meter?.tick(real, spent, mode === 'play');

@@ -76,6 +76,9 @@ export const PAINT: Partial<Record<ArchKey, number>> = {
   zoomural: 0x5fb0a8,
   zooservice: 0x3f8f6b,
   zoogate: 0x3f8f6b,
+  padwall: 0x2f6f5a,
+  hallwall: 0xd9483b,
+  icemachine: 0xd9483b,
   // Homes
   trampoline: BLUE,
   swing: 0xe4574c,
