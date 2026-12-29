@@ -67,7 +67,8 @@ test('the stick moves by itself, the hole follows it, and both make room for the
   await begin(page);
   const from = await place(page);
   await expect(page.locator('.stick')).toHaveClass(/on/);
-  await expect.poll(async () => Math.hypot((await place(page)).x - from.x, (await place(page)).z - from.z)).toBeGreaterThan(0.5);
+  // It first touches the glass. That takes a second of the game, and much longer where the picture is slow.
+  await expect.poll(async () => Math.hypot((await place(page)).x - from.x, (await place(page)).z - from.z), { timeout: 60_000 }).toBeGreaterThan(0.5);
   // The ring of the touch is around the knob.
   const middles = await page.evaluate(() =>
     ['.stick i', '.touch'].map((q) => {
