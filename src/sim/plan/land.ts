@@ -10,6 +10,7 @@ import { BASIN, REALM, beyond, frameOf, gorge, owner, type Dam } from './dam';
 import { DEEP as PARK_DEEP, HALF as PARK_HALF } from './funfair';
 import { DEEP as PAD_DEEP, HALF as PAD_HALF } from './launch';
 import { TERMINAL, type Quay } from './macro';
+import { DEEP as MALL_DEEP, HALF as MALL_HALF } from './mall';
 import { ROADS, type Line } from './net';
 import type { Plan } from './plan';
 import { along, inside, slice, type Pts } from './shape';
@@ -62,6 +63,7 @@ interface Around {
   dams: Dam[];
   fairs: Site[];
   pads: Site[];
+  malls: Site[];
 }
 
 /** Is this a place where ships land? */
@@ -150,7 +152,7 @@ export class Land extends Terrain {
 
   private gather(x: number, z: number): Around {
     const { plan } = this;
-    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [], fairs: [], pads: [] };
+    const out: Around = { rivers: [], shores: [], quays: [], wharves: [], wet: [], lakes: [], decks: [], dams: [], fairs: [], pads: [], malls: [] };
     const x0 = x - VALLEY;
     const z0 = z - VALLEY;
     const x1 = x + CH + VALLEY;
@@ -188,6 +190,7 @@ export class Land extends Terrain {
         if (b.dam) out.dams.push(b.dam);
         if (b.fair) out.fairs.push(b.fair);
         if (b.pad) out.pads.push(b.pad);
+        if (b.mall) out.malls.push(b.mall);
         if (f.area.get(b.id) !== 'water') continue;
         out.wet.push(b.pts);
         if (lake) out.lakes.push(b.pts);
@@ -252,6 +255,11 @@ export class Land extends Terrain {
 
   padsAt(cx: number, cz: number): readonly Site[] {
     return this.around(cx, cz).pads;
+  }
+
+  /** And all large shopping centres. */
+  mallsAt(cx: number, cz: number): readonly Site[] {
+    return this.around(cx, cz).malls;
   }
 
   /** Metres to the closest shore or quay, at most VALLEY. */
@@ -334,6 +342,7 @@ export class Land extends Terrain {
     for (const q of a.dams) level = Math.min(level, beyond(q, ...frameOf(q, x, z)));
     for (const q of a.fairs) level = Math.min(level, outside(q, PARK_HALF, PARK_DEEP, x, z));
     for (const q of a.pads) level = Math.min(level, outside(q, PAD_HALF, PAD_DEEP, x, z));
+    for (const q of a.malls) level = Math.min(level, outside(q, MALL_HALF, MALL_DEEP, x, z));
     const off = Math.min(d, level + BANK);
     let y = 0;
     if (off > BANK) {
