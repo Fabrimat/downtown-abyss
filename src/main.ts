@@ -3,6 +3,7 @@ import './ui/dark.css';
 import './ui/style.css';
 import './ui/parts.css';
 import './ui/hud.css';
+import './ui/acting.css';
 import './ui/folder.css';
 import './ui/pages.css';
 import './ui/museum.css';
@@ -15,6 +16,7 @@ import { CHANGE } from './audio/changes';
 import { Coach } from './coach';
 import { clamp } from './core/math';
 import { seedOfCity } from './core/rng';
+import { Demo } from './demo';
 import { Input } from './input';
 import { actOf, isOwn, onMap, readKeyboard } from './keys';
 import { Pad } from './pad';
@@ -206,6 +208,8 @@ async function boot(): Promise<void> {
   /** Explains the game to those who are new, and the hand its last words were for. */
   let coach: Coach | null = null;
   let told: Hand = 'mouse';
+  /** Shows how to steer, until the player does it. */
+  const demo = new Demo();
   /** Destination picked on the map. */
   let goal: Goal | null = null;
 
@@ -294,7 +298,8 @@ async function boot(): Promise<void> {
       ui.notice(t('news.menu', { what: t(`many.${key}`) }), t('news.menu_note'), 'yellow');
     },
     district(d) {
-      if (mode !== 'play') return;
+      // Not in the place of the first step: names of places can wait until somebody can go there.
+      if (mode !== 'play' || coach?.guide.step?.id === 'move') return;
       sound.play('paper');
       ui.notice(...areaNews(d));
     },
@@ -1323,13 +1328,18 @@ async function boot(): Promise<void> {
         auto.update(dt);
         want.x = auto.ix;
         want.z = auto.iz;
+        demo.stop();
       } else {
         input.read(want);
-        if (pad.x !== 0 || pad.z !== 0) {
+        const padded = pad.x !== 0 || pad.z !== 0;
+        if (padded) {
           input.by = 'pad';
           Object.assign(want, { x: pad.x, z: pad.z });
         }
+        const due = mode === 'play' && coach?.guide.step?.id === 'move' && ui.guideSeen;
+        if (demo.update(dt, due, input.busy || padded, input.by, ui.reduced)) Object.assign(want, { x: demo.now!.x, z: demo.now!.z });
       }
+      game.fasting = demo.steers;
       game.update(dt, want.x, want.z);
       if (mode === 'play') {
         ledger?.update(dt);
@@ -1373,7 +1383,7 @@ async function boot(): Promise<void> {
       explain();
     }
     if (!coach) return;
-    if (coach.update(dt, ui.guideSeen) || told !== input.by) explain();
+    if (coach.update(dt, ui.guideSeen, demo.steers) || told !== input.by) explain();
     const at = coach.where();
     const low = at && at.x === game.hole.x && at.z === game.hole.z ? view.edge(at) : 0;
     if (!at || !view.project(at.x, low, at.z, spot)) ui.guideAt(null);
@@ -1426,6 +1436,7 @@ async function boot(): Promise<void> {
     if (mode === 'play') {
       log.played(dt);
       teach(dt);
+      ui.act(demo.now, demo.by, input);
       ui.update(game, input.stick, ground);
       if (goal && Math.hypot(goal.x - game.hole.x, goal.z - game.hole.z) < arrival(game.hole.r)) {
         ui.notice(...news('arrived', { place: t(`area.${goal.area}`) }), 'yellow');
