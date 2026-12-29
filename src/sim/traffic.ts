@@ -229,6 +229,8 @@ export class Car {
   hunter = false;
   /** The one it was sent for, when there are several. */
   prey: Eye | null = null;
+  /** It keeps our hole away from that of a friend, see cordon.ts. */
+  guard = false;
   honk = 0;
   /** Bus stop on this stretch of road, and whether the driver has looked for one. */
   halt: Halt | null = null;

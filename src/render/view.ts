@@ -32,6 +32,7 @@ import {
 import { TAU, clamp, damp, lerp, smoothstep } from '../core/math';
 import { CABLE_BIG, LID_AIM, LID_REST, REEL, craftScale, type Lid } from '../sim/airlift';
 import type { ArchKey } from '../sim/archetypes';
+import { CORDON_TIME } from '../sim/cordon';
 import { FLIGHT, MARK_TIME, STAKES } from '../sim/field';
 import type { Game } from '../sim/game';
 import { porthole, type Port } from '../sim/lens';
@@ -1676,6 +1677,13 @@ export class View {
     if (ring.phase === 'mark' || ring.phase === 'shoot') {
       const i = wide.add(null);
       if (i >= 0) wide.set(i, ring.x, ring.z, ring.r, ring.r, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, ring.phase === 'mark' ? clamp(ring.t / MARK_TIME, 0, 1) : 0);
+    }
+    const { cordon } = game;
+    if (cordon?.phase === 'mark') {
+      for (const [x, z] of cordon.places()) {
+        const i = wide.add(null);
+        if (i >= 0) wide.set(i, x, z, cordon.half, cordon.half, 0, 1, DECAL.target, 0, 1, 0.45, 0.16, clamp(cordon.t / CORDON_TIME, 0, 1));
+      }
     }
     const { plug, boat } = game.tender;
     if (boat && (plug.phase === 'aim' || plug.phase === 'swing')) {

@@ -468,6 +468,11 @@ async function boot(): Promise<void> {
       ui.notice(...news(`lost_${what}`), what === 'jailbreak' ? 'pink' : 'yellow');
       sound.play('notice', from(x, z));
     },
+    cordon(e, x, z) {
+      if (mode !== 'play') return;
+      sound.play(e === 'mark' ? 'fall' : 'notice', from(x, z));
+      if (e === 'mark') together?.fenced();
+    },
     field(e, x, z, points) {
       if (e === 'cut') view.pulse(x, z, game.hole.r * 3, 0xffe07a, 0.5);
       if (mode !== 'play') return;

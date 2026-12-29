@@ -161,6 +161,24 @@ export class Airlift {
     if (lid.phase !== 'idle') this.rewind(REPLACEMENT, false);
   }
 
+  /** Somebody else gets in their way: the next cork takes longer. */
+  hinder(seconds: number): void {
+    const { siege, heli } = this;
+    if (siege.phase === 'warn') siege.t += seconds;
+    else if (siege.phase === 'on') heli.cooldown += seconds;
+  }
+
+  /** They have nothing left to go on with. What is on its way already still comes down. */
+  abandon(): void {
+    const { siege } = this;
+    if (siege.phase === 'on') siege.t = 0;
+    else if (siege.phase === 'warn') {
+      siege.phase = 'none';
+      this.truce = TRUCE_HELD;
+      this.hooks.siege('held');
+    }
+  }
+
   /** The lid went down while it was still on the cable. */
   eaten(o: Obj): void {
     if (o !== this.obj || this.lid.phase !== 'rest') return;

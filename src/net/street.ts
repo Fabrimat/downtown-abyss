@@ -78,6 +78,8 @@ export class Street {
   private readonly tracks = new Map<Obj, Track>();
   private readonly ids = new Map<number, Track>();
   private readonly eaten = new Map<number, number>();
+  /** Trucks of a site that a friend has eaten, since the last time somebody asked. */
+  helps: { of: number; by: number; left: number }[] = [];
   private last = 0;
   private scans = 0;
   private scanned = 0;
@@ -178,7 +180,9 @@ export class Street {
   /** Nobody hunts a hole that cannot defend itself. */
   spare(id: number): void {
     const s = this.seats.get(id);
-    if (s) s.wanted = 0;
+    if (!s) return;
+    s.wanted = 0;
+    s.siege = false;
   }
 
   /** The page of a player says that this mixer has had enough of its hole. */
@@ -198,10 +202,10 @@ export class Street {
   }
 
   /** Where a player is now, and what the page of that player shows. */
-  look(id: number, { spot, aspect, zoom, wanted }: Own): void {
+  look(id: number, { spot, aspect, zoom, wanted, siege }: Own): void {
     const s = this.seats.get(id);
     if (!s) return;
-    Object.assign(s, spot, { silent: 0, aspect, wanted });
+    Object.assign(s, spot, { silent: 0, aspect, wanted, siege });
     s.lens.wish = zoom;
   }
 
@@ -224,6 +228,9 @@ export class Street {
         const [oldest] = this.eaten.keys();
         this.eaten.delete(oldest!);
       }
+      const c = this.game.traffic.cars.find((k) => k.active && k.obj === t.o);
+      const help = c && this.game.chase.eaten(c, seat);
+      if (help) for (const [of, s] of this.seats) if (s === help.of) this.helps.push({ of, by: id, left: help.left });
       this.game.surrender(t.o);
     }
     return n;

@@ -3,7 +3,7 @@
  * street.ts. They are shown a moment late, so that it is mostly known already where each of them goes
  * next, and they go straight on when nothing is heard of them.
  */
-import { ARCHETYPES } from '../sim/archetypes';
+import { ARCH, ARCHETYPES } from '../sim/archetypes';
 import { sortOf, type Boat } from '../sim/boats';
 import type { Cast, Game } from '../sim/game';
 import type { Gap } from '../sim/gaps';
@@ -188,7 +188,7 @@ export class Streets implements Cast {
     if (a.car) {
       a.car.active = false;
       a.car.duty = null;
-      a.car.hunter = false;
+      a.car.hunter = a.car.guard = false;
     }
     if (a.boat) a.boat.active = false;
     a.car = a.boat = null;
@@ -201,7 +201,7 @@ export class Streets implements Cast {
     if (heir && o && heir.look.arch === look.arch && heir.look.role !== Role.Animal && look.role !== Role.Animal) {
       heir.obj = o;
       o.riders = heir.look.riders;
-      if (a.car) a.car.hunter = false;
+      if (a.car) a.car.hunter = a.car.guard = false;
       if (heir.look.role === look.role) [heir.car, heir.boat, heir.coach, a.car, a.boat] = [a.car, a.boat, a.coach, null, null];
     } else if (o && look.role !== Role.Animal) {
       const gap = heir ? null : this.hole(a.by);
@@ -316,7 +316,9 @@ export class Streets implements Cast {
         a.done = true;
         this.sent.push(a.id);
       }
-      a.hunts = c.hunter = of === this.me && !a.done;
+      const ours = of === this.me;
+      a.hunts = c.hunter = ours && !a.done && o.arch === ARCH.mixer;
+      c.guard = ours && o.arch === ARCH.van;
       const siren = (p.sign & Sign.Siren) !== 0;
       const there = (p.sign & Sign.There) !== 0;
       if (!siren) c.duty = null;

@@ -12,7 +12,7 @@ import { Table } from './table';
 
 const BITE: Bite = { cx: -3, cz: 70000, index: 5, of: 40, kind: kindOf('can'), fate: Fate.Fell };
 const SPOT = { x: -1234.56, z: 2_000_010.25, r: 3.21, vx: -7.5, vz: 12.25 };
-const own = (spot: Own['spot'], bites: Bite[], caught: number[] = []): Own => ({ spot, bites, aspect: 1.6, zoom: 1.15, caught, wanted: 3 });
+const own = (spot: Own['spot'], bites: Bite[], caught: number[] = []): Own => ({ spot, bites, aspect: 1.6, zoom: 1.15, caught, wanted: 3, siege: true });
 
 test('messages arrive as they were sent', () => {
   const report = own(SPOT, [BITE, { ...BITE, index: 6, fate: Fate.Gone }], [1, 65535]);

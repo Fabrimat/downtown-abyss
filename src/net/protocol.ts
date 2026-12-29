@@ -73,6 +73,8 @@ export interface Own extends Report {
   caught: number[];
   /** How many mixers the Department wants to have after this hole. */
   wanted: number;
+  /** Is the big operation on there? */
+  siege: boolean;
 }
 
 /** What the players can say to each other. Nothing else, so there is nothing to watch over. */
@@ -110,6 +112,8 @@ export interface Mate {
   score: number;
   away: boolean;
   wait: number;
+  /** The Department has begun its big operation there. */
+  siege: boolean;
 }
 
 /** Why somebody does not get in. `gone`: the place was not kept any longer. */
@@ -146,6 +150,9 @@ export type News =
   | { t: 'score'; id: number; n: number }
   | { t: 'sign'; id: number; sign: number }
   | { t: 'closed'; id: number; wait: number }
+  | { t: 'siege'; id: number; on: boolean }
+  /** `by` has eaten a truck of the site around `id`. */
+  | { t: 'helped'; id: number; by: number; left: number }
   | { t: 'open'; id: number; x: number; z: number; r: number }
   | { t: 'over'; scores: [id: number, n: number][]; past: number };
 
@@ -249,17 +256,19 @@ function readBites(v: DataView, from: number, n = (v.byteLength - from) / BITE):
 
 const view = (b: Uint8Array): DataView => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
+/** Beside the number of mixers. */
+const SIEGE = 16;
 /** Where the bites of a report begin. */
 const HEAD = 1 + SPOT + VIEW + 2;
 
-export function packReport({ spot, bites, aspect, zoom, caught, wanted }: Own): Uint8Array<ArrayBuffer> {
+export function packReport({ spot, bites, aspect, zoom, caught, wanted, siege }: Own): Uint8Array<ArrayBuffer> {
   const v = new DataView(new ArrayBuffer(HEAD + bites.length * BITE + caught.length * 2));
   v.setUint8(0, REPORT);
   writeSpot(v, 1, spot);
   // A window can have any shape.
   v.setUint16(1 + SPOT, share(Math.max(NARROWEST, Math.min(WIDEST, aspect))));
   v.setUint16(3 + SPOT, share(zoom));
-  v.setUint8(HEAD - 2, wanted);
+  v.setUint8(HEAD - 2, wanted | (siege ? SIEGE : 0));
   v.setUint8(HEAD - 1, bites.length);
   writeBites(v, HEAD, bites);
   caught.forEach((id, k) => v.setUint16(HEAD + bites.length * BITE + k * 2, id));
@@ -276,9 +285,11 @@ export function unpackReport(b: Uint8Array): Own | null {
   if (!bites || !Number.isInteger(left) || left < 0 || left > MOST_CATCHES) return null;
   const aspect = v.getUint16(1 + SPOT) / 1000;
   const zoom = v.getUint16(3 + SPOT) / 1000;
-  const wanted = v.getUint8(HEAD - 2);
+  const file = v.getUint8(HEAD - 2);
+  const siege = (file & SIEGE) !== 0;
+  const wanted = file & ~SIEGE;
   if (aspect < NARROWEST || aspect > WIDEST || zoom < 0.5 || zoom > 2 || wanted > MOST_WANTED) return null;
-  return { spot: readSpot(v, 1), aspect, zoom, wanted, bites, caught: Array.from({ length: left }, (_, k) => v.getUint16(from + k * 2)) };
+  return { spot: readSpot(v, 1), aspect, zoom, wanted, siege, bites, caught: Array.from({ length: left }, (_, k) => v.getUint16(from + k * 2)) };
 }
 
 /** The report of one player for all the others. */

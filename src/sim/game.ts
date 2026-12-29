@@ -11,6 +11,7 @@ import { CarFerries } from './carferries';
 import { Flotsam } from './flotsam';
 import { FULL_ATTENTION, craftScale, type Landing, type Lid, type SiegeEvent } from './airlift';
 import { Chase } from './chase';
+import { Cordon, type CordonEvent } from './cordon';
 import { Crews, type Patch } from './crews';
 import { CH } from './terrain';
 import { spotOf } from './plan/dam';
@@ -120,6 +121,8 @@ export interface GameHooks {
   aftermath(what: Aftermath, x: number, z: number): void;
   /** The survey crawler and its site. */
   field(e: FieldEvent, x: number, z: number, points: number): void;
+  /** Fences on the way to a friend. */
+  cordon(e: CordonEvent, x: number, z: number): void;
   shot(x: number, z: number, tx: number, tz: number, time: number): void;
   staked(x: number, z: number): void;
   /** The harbour tender and its plug. */
@@ -182,6 +185,7 @@ export const NO_HOOKS: GameHooks = {
   doused: noop,
   aftermath: noop,
   field: noop,
+  cordon: noop,
   shot: noop,
   staked: noop,
   plug: noop,
@@ -331,6 +335,9 @@ export class Game {
   readonly birds: Birds;
   readonly crews: Crews;
   readonly chase: Chase;
+  /** In a shared city: what keeps this hole away from a friend, and the friend whose hole is to be closed. */
+  readonly cordon: Cordon | null;
+  site: { x: number; z: number; r: number } | null = null;
   readonly services: Services;
   readonly aftermath: Consequences;
   readonly field: Field;
@@ -515,6 +522,7 @@ export class Game {
     this.crews.air.plugging = this.rules.plug;
     this.crews.remote = this.guest;
     this.chase = new Chase(this.traffic);
+    this.cordon = this.guest ? new Cordon(this.world, this.traffic.cars, (e, x, z) => this.hooks.cordon(e, x, z)) : null;
     this.organs = new Organs(this, new Rng(hash(opts.seed, 97)));
     const shove = (o: Obj, vx: number, vz: number): void => {
       if (this.bodies.add(o, vx, vz)) return;
@@ -1010,6 +1018,7 @@ export class Game {
     this.aftermath.update(dt);
     if (!this.guest) this.services.update(dt, env, this.attention, quiet);
     this.field.update(dt, this.hole, this.attention, quiet, busy, this.range);
+    this.cordon?.update(dt, this.hole, this.site);
     // Boats are driven by the session, and it has none of these yet.
     if (!this.guest) this.tender.update(dt, this.hole, this.attention, quiet, busy, snap, env);
     if (this.witnesses.update(dt, this)) this.noticed = watchers(this).length > 0;
@@ -1202,6 +1211,7 @@ export class Game {
     h.vz += (iz * k * top - h.vz) * a;
     this.organs.move(dt, ix, iz);
     if (this.field.taped) [h.vx, h.vz] = this.field.hold(h, dt, h.vx, h.vz);
+    if (this.cordon) [h.vx, h.vz] = this.cordon.hold(h, h.vx, h.vz);
     h.x += h.vx * dt;
     h.z += h.vz * dt;
     this.launch.hold(h, dt);
@@ -1552,6 +1562,7 @@ export class Game {
       this.attention = 0;
       this.crews.quit();
       this.field.quit();
+      this.cordon?.quit();
     }
     this.crews.update(dt, hole, 0, false, this.env());
     this.field.update(dt, hole, 0, true, false, this.range);

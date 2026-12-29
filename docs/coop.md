@@ -25,7 +25,10 @@ SESSION=1 npm run dev -- --host 127.0.0.1
 - There are four signs and no other way to talk: here, help, thanks, look.
 - Whoever loses the connection has two minutes to come back. The hole stands still and is safe. A page that is loaded again finds its place as well. For the rules somebody who is away still counts as open.
 - Nothing stops the city: it goes on behind the map and the pause.
-- There are no cards and no Department yet. Points, permits and records are those of playing alone and stay as they are. Only the museum gets what was eaten.
+- Each hole has a file of its own and pursuers of its own. Whoever hides is lost only for themselves. A hole that is closed, or whose page is away, is not hunted.
+- When the big operation begins around one hole, three orange trucks come to it. Each one that a friend eats holds the cork up for ten seconds, and with the last one the operation is over. Those that the hunted hole eats itself are replaced.
+- Meanwhile vans drive to the friend and put fences across the way there. A fence holds a hole back until it is eaten, or one goes round.
+- There are no cards yet. Points, permits and records are those of playing alone and stay as they are. Only the museum gets what was eaten.
 
 A shared city has a page load of its own, with `#play=` and the code behind the address, and a storage that writes nothing (`src/net/scratch.ts`). So it cannot touch the run that somebody has left. Until the window is closed the place and the state of the hole are in the session storage, under `downtown-abyss visit`.
 
@@ -41,6 +44,8 @@ A shared city has a page load of its own, with `#play=` and the code behind the 
 | `src/net/company.ts` | the way in, and the other holes, as one page has them |
 | `src/net/cast.ts` | everybody who moves, as one page shows them |
 | `src/coop/` | the entry on the title, the page where one waits, the points, signs and arrows, with their own words in every language |
+| `src/sim/chase.ts` | the vehicles of the Department: mixers for each hole, the trucks of a site, the vans that keep friends away |
+| `src/sim/cordon.ts` | the fences on the way to a friend |
 | `src/sim/around.ts` | several holes in one city: which one is closest, and where the next car comes |
 | `scripts/session.ts` | the sockets, inside the development server |
 
@@ -86,6 +91,12 @@ Measured with `Autoplayer` in one process, one minute each, on an i5-8400:
 The run with one player took half a minute. A page needs about 0.1 ms in each step for it, and does not work out the traffic itself.
 
 These were measured with thirty steps a second. A step usually takes 2 ms. The longest ones come while a new part of the city is loaded, one chunk at a time: up to 0.16 s on that machine when a player runs away from the other at full speed, and up to 0.28 s on one that is about four times slower. A page shows everything 0.15 s late and lets it go straight on after that, so a car may take a corner late, but nothing stands still.
+
+## The Department
+
+The page keeps the file of its hole and works out what is thrown at it: cement, lids, the cork, the crawler, fences. So a friend does not see the helicopter over somebody else. Only the vehicles are in the streets of the session. A page says in each report how many mixers it should have and whether the big operation is on, and the session sends them. It decides as well whether a truck of a site was eaten, and by whom.
+
+The police and the harbour tender do not come in a shared city.
 
 ## What is missing on purpose
 

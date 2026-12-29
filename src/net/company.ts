@@ -30,6 +30,8 @@ const OPEN = 1;
 
 /** Seconds between two times that our points are told. */
 const POINTS = 1;
+/** Seconds that the big operation loses with every truck that a friend eats. */
+export const HINDER = 10;
 /** Seconds after which a page that nobody looks at works off what it has heard. */
 const ASLEEP = 1;
 
@@ -87,6 +89,8 @@ interface Friend {
   away: boolean;
   /** When it opens again, by our clock. 0 while it is open. */
   opens: number;
+  /** The Department has begun its big operation there. */
+  siege: boolean;
   /** Where it was, and when that was heard. */
   path: { at: number; spot: Spot }[];
   gap: Gap | null;
@@ -143,8 +147,8 @@ export class Company {
     };
   }
 
-  private meet({ id, score, away, wait }: Mate): void {
-    this.friends.set(id, { score, away, opens: wait > 0 ? this.now() + wait : 0, path: [], gap: null });
+  private meet({ id, score, away, wait, siege }: Mate): void {
+    this.friends.set(id, { score, away, opens: wait > 0 ? this.now() + wait : 0, siege, path: [], gap: null });
   }
 
   private say(a: Ask): void {
@@ -252,6 +256,7 @@ export class Company {
     }
     this.restore(dt);
     for (const f of this.friends.values()) this.follow(f);
+    game.site = this.needy();
     if (this.opens) return;
     this.wait -= dt;
     if (this.wait > 0 || this.line.readyState !== OPEN) return;
@@ -268,7 +273,7 @@ export class Company {
     const game = this.game!;
     if (!this.open || this.line.readyState !== OPEN) return;
     const bites = this.bites.splice(0, MOST_BITES);
-    const m = packReport({ spot: game.hole, bites, aspect: this.aspect, zoom: game.lens.wish, caught: this.streets!.caught(), wanted: game.crews.wanted(game.attention) });
+    const m = packReport({ spot: game.hole, bites, aspect: this.aspect, zoom: game.lens.wish, caught: this.streets!.caught(), wanted: game.crews.wanted(game.attention), siege: game.crews.air.siege.phase !== 'none' });
     this.line.send(m);
     this.stats.sent++;
     this.stats.sentBytes += m.length;
@@ -325,7 +330,7 @@ export class Company {
   }
 
   private happen(n: News): void {
-    if (n.t === 'joined') this.meet({ id: n.id, score: 0, away: false, wait: 0 });
+    if (n.t === 'joined') this.meet({ id: n.id, score: 0, away: false, wait: 0, siege: false });
     else if (n.t === 'left') {
       this.past = n.past;
       this.part(n.id);
@@ -334,14 +339,22 @@ export class Company {
       this.opens = 0;
       this.game?.reopen(n.x, n.z, n.r);
     } else if (n.t === 'closed' && n.id === this.welcome.id) this.opens = this.now() + n.wait;
-    else if ('id' in n) {
+    else if (n.t === 'helped') {
+      const { air } = this.game!.crews;
+      if (n.id === this.welcome.id) {
+        if (n.left > 0) air.hinder(HINDER);
+        else air.abandon();
+      }
+    } else if ('id' in n) {
       const f = this.friends.get(n.id);
       if (!f) return;
       if (n.t === 'score') f.score = n.n;
+      else if (n.t === 'siege') f.siege = n.on;
       else if (n.t === 'away' || n.t === 'back') f.away = n.t === 'away';
       else if (n.t === 'closed' || n.t === 'open') {
         f.opens = n.t === 'closed' ? this.now() + n.wait : 0;
         f.path.length = 0;
+        f.siege = false;
         if (f.gap) f.gap.life = 0;
         f.gap = null;
         if (n.t === 'open') f.path.push({ at: this.now(), spot: { x: n.x, z: n.z, r: n.r, vx: 0, vz: 0 } });
@@ -354,6 +367,19 @@ export class Company {
   where(id: number): { x: number; z: number; r: number } | null {
     const f = this.friends.get(id);
     return f && !f.opens ? (f.gap ?? f.path[0]?.spot ?? null) : null;
+  }
+
+  /** The closest friend around whom the big operation is on. */
+  private needy(): { x: number; z: number; r: number } | null {
+    const { hole } = this.game!;
+    let best = null;
+    let least = Infinity;
+    for (const [id, f] of this.friends) {
+      const at = f.siege && !this.opens ? this.where(id) : null;
+      const d = at ? Math.hypot(at.x - hole.x, at.z - hole.z) : Infinity;
+      if (d < least) [best, least] = [at, d];
+    }
+    return best;
   }
 
   private part(id: number): void {

@@ -1,6 +1,11 @@
 /** The Department in a shared city: each hole has a file and pursuers of its own. */
 import { expect, test } from 'vitest';
 import { REOPEN } from '../src/net/session';
+import { ARCH } from '../src/sim/archetypes';
+import { CORDON_TIME } from '../src/sim/cordon';
+import { massForRadius } from '../src/sim/rules';
+import type { Car } from '../src/sim/traffic';
+import type { Obj } from '../src/sim/world';
 import { Table } from './table';
 
 /** Two pages, of which the first one is wanted. */
@@ -47,6 +52,103 @@ test('the mixers follow the one they were sent for, and nobody else', () => {
   table.play(1);
   expect(a.game.crews.mixers).toBe(0);
   expect(after(table, a.id)).toBe(0);
+});
+
+/** The trucks of the site around a hole, as the streets have them. */
+const trucks = (t: Table, id: number): Car[] => t.referee.street.game.traffic.cars.filter((c) => c.active && c.duty && c.prey === t.referee.street.eye(id) && c.obj.arch === ARCH.truck);
+
+/** The big operation has begun around the first page. */
+function besieged(): ReturnType<typeof wanted> {
+  const all = wanted(5);
+  // It stands there and waits for help.
+  all.a.auto.update = () => void ([all.a.auto.ix, all.a.auto.iz] = [0, 0]);
+  for (const p of [all.a, all.b]) p.game.mass = massForRadius(4);
+  for (let k = 0; k < 60 && all.a.game.crews.air.siege.phase === 'none'; k++) all.play(0.5);
+  expect(all.a.game.crews.air.siege.phase).toBe('warn');
+  return all;
+}
+
+/** As if the page of this player had let it fall into its hole. */
+function eat(t: Table, id: number, c: Car): void {
+  const { street } = t.referee;
+  const n = [...(street as unknown as { ids: Map<number, { o: Obj }> }).ids].find(([, k]) => k.o === c.obj)![0];
+  expect(street.caught(id, [n], () => true)).toBe(1);
+}
+
+test('a friend who eats the trucks of the site stops the big operation', () => {
+  const { table, a, b, play } = besieged();
+  const all = (seconds: number): void => {
+    for (let k = 0; k < seconds && trucks(table, a.id).length < 3; k++) play(1);
+  };
+  all(40);
+  expect(trucks(table, a.id).length).toBe(3);
+  expect(trucks(table, b.id).length).toBe(0);
+  expect(b.company.friends.get(a.id)!.siege).toBe(true);
+  // One that the hunted hole has itself does not count, and another one comes.
+  const helped = (): number => table.said.get(b.line)!.filter((n) => n.t === 'helped').length;
+  const already = helped();
+  eat(table, a.id, trucks(table, a.id)[0]!);
+  play(0.5);
+  expect(helped()).toBe(already);
+  all(40);
+  expect(trucks(table, a.id).length).toBe(3);
+  const { air } = a.game.crews;
+  for (let n = 1; n <= 3; n++) {
+    expect(air.siege.phase).not.toBe('none');
+    eat(table, b.id, trucks(table, a.id)[0]!);
+    play(0.2);
+    expect(helped()).toBe(already + n);
+  }
+  for (let k = 0; k < 40 && air.siege.phase !== 'none'; k++) table.play(0.5);
+  expect(air.siege.phase).toBe('none');
+  expect(a.game.over).toBe(false);
+  table.play(0.5);
+  expect(trucks(table, a.id).length).toBe(0);
+  expect(b.company.friends.get(a.id)!.siege).toBe(false);
+});
+
+test('vans come to the friend, and only during the operation', () => {
+  const { table, a, b, play } = besieged();
+  const vans = (p: Table['pages'][0]): Car[] => p.game.traffic.cars.filter((c) => c.active && c.guard);
+  for (let k = 0; k < 40 && vans(b).length === 0; k++) play(1);
+  expect(vans(b).length).toBeGreaterThan(0);
+  expect(vans(a).length).toBe(0);
+  expect(b.game.site).not.toBeNull();
+  a.game.attention = 0;
+  a.game.crews.air.abandon();
+  for (let k = 0; k < 60 && a.game.crews.air.siege.phase !== 'none'; k++) table.play(0.5);
+  table.play(1);
+  expect(vans(b).length).toBe(0);
+  expect(b.game.site).toBeNull();
+});
+
+test('a fence holds a hole back until it is eaten', () => {
+  const { game } = wanted().b;
+  const cordon = game.cordon!;
+  const { hole } = game;
+  const van = { active: true, guard: true, obj: { x: hole.x, z: hole.z } } as unknown as Car;
+  (cordon as unknown as { cars: Car[] }).cars = [van];
+  const site = { x: hole.x, z: hole.z + 200, r: 2 };
+  hole.vx = hole.vz = 0;
+  cordon.update(0.1, hole, site);
+  expect(cordon.phase).toBe('mark');
+  cordon.update(CORDON_TIME + 0.1, hole, site);
+  expect(cordon.phase).toBe('up');
+  const fences = game.world.strays.filter((o) => o.arch === ARCH.fence);
+  expect(fences.length).toBeGreaterThan(0);
+  const o = fences[0]!;
+  // It fits into the hole that it is there for.
+  expect(o.need).toBeLessThan(hole.r);
+  const before = { ...hole, x: o.x, z: o.z - hole.r * 0.7 };
+  expect(cordon.hold(before, 0, 5)[1]).toBeLessThan(1);
+  // Along it, away from it, and past its end.
+  expect(cordon.hold(before, 5, 0)).toEqual([5, 0]);
+  expect(cordon.hold(before, 0, -5)).toEqual([0, -5]);
+  expect(cordon.hold({ ...before, x: o.x + 100 }, 0, 5)).toEqual([0, 5]);
+  for (const f of fences) game.world.destroy(f);
+  expect(cordon.hold(before, 0, 5)).toEqual([0, 5]);
+  cordon.update(0.1, hole, site);
+  expect(cordon.phase).toBe('none');
 });
 
 test('a hole that closes, or whose page is away, is not hunted', () => {

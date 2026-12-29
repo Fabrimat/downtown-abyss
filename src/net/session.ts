@@ -54,6 +54,8 @@ interface Member {
   signed: number;
   /** When the hole opens again. 0 while it is open. */
   opens: number;
+  /** What the others know about the big operation there. */
+  siege: boolean;
 }
 
 /** Tells nobody anything about another one. */
@@ -111,7 +113,7 @@ export class Session {
     } else {
       id = this.referee.join(Math.min(this.places, MOST_PLAYERS));
       if (!id) return this.refuse(line, 'full');
-      this.members.set(id, { token: token(), line, lost: 0, score: 0, told: 0, toldAt: 0, signed: -Infinity, opens: 0 });
+      this.members.set(id, { token: token(), line, lost: 0, score: 0, told: 0, toldAt: 0, signed: -Infinity, opens: 0, siege: false });
     }
     this.heard = this.now();
     this.lines.set(line, { id, left: BURST, at: this.now() });
@@ -164,6 +166,14 @@ export class Session {
     if (now - this.toldAt < BEAT - TICK / 4) return;
     this.toldAt = now;
     for (const [id, list] of this.referee.tell()) for (const m of list) this.send(id, m);
+    const { street } = this.referee;
+    for (const { of, by, left } of street.helps.splice(0)) this.tell({ t: 'helped', id: of, by, left });
+    for (const [id, m] of this.members) {
+      const on = street.eye(id)?.siege ?? false;
+      if (on === m.siege) continue;
+      m.siege = on;
+      this.tell({ t: 'siege', id, on }, id);
+    }
     for (const [id, m] of this.members) {
       if (m.score === m.told || now - m.toldAt < POINTS) continue;
       m.told = m.score;
@@ -247,7 +257,7 @@ export class Session {
     const now = this.now();
     const m = this.members.get(id)!;
     const { seed, season, christmas } = this.city;
-    const mates = [...this.members].filter(([k]) => k !== id).map(([k, o]): Mate => ({ id: k, score: o.score, away: !o.line, wait: o.opens ? Math.max(0, o.opens - now) : 0 }));
+    const mates = [...this.members].filter(([k]) => k !== id).map(([k, o]): Mate => ({ id: k, score: o.score, away: !o.line, wait: o.opens ? Math.max(0, o.opens - now) : 0, siege: o.siege }));
     this.post(m.line, { t: 'welcome', protocol: PROTOCOL, world: this.world, id, code: this.code, token: m.token, seed, season, christmas, ...this.referee.greet(id), score: m.score, wait: m.opens ? Math.max(0, m.opens - now) : 0, mates, past: this.past });
   }
 

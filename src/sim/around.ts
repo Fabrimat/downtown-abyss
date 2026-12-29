@@ -28,6 +28,8 @@ export interface Eye {
   readonly lens: Lens;
   /** How many mixers the Department wants to have after this hole. */
   wanted?: number;
+  /** Is the big operation on there? */
+  siege?: boolean;
 }
 
 /** The one whose rim is closest to a place. */

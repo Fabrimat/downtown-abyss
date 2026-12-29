@@ -117,7 +117,7 @@ export function entry(screen: HTMLElement, sheets: Sheets): void {
       join();
     });
     const open = button(say('open'), sheets.tap(() => visit()), { kind: 'main' });
-    sheets.open(page, say('title'), el('div', 'form', el('p', '', say('why')), el('p', '', say('why_closed')), el('div', 'go', open), el('div', 'typed', label, input, button(say('join'), sheets.tap(join))), wrong, el('p', 'aside', say('not_yet'))));
+    sheets.open(page, say('title'), el('div', 'form', el('p', '', say('why')), el('p', '', say('why_closed')), el('p', '', say('why_dept')), el('div', 'go', open), el('div', 'typed', label, input, button(say('join'), sheets.tap(join))), wrong, el('p', 'aside', say('not_yet'))));
   };
   const b = el('button', 'dossier friend', icon(SIGN), el('b', '', say('title')), ' ', el('small', '', say('note')));
   b.type = 'button';
@@ -332,6 +332,10 @@ export class Together {
     const c = this.company!;
     if (n.t === 'over') return this.finish();
     if (!('id' in n)) return;
+    if (n.t === 'helped') {
+      const by = n.by === c.welcome.id ? say('you_helped') : say('helped', { who: this.name(n.by) });
+      return stage.notice(by, n.left > 0 ? say('helped_note', { n: n.left }) : say('helped_all'));
+    }
     if (n.id === c.welcome.id) {
       if (n.t === 'open') {
         stage.moved();
@@ -346,7 +350,9 @@ export class Together {
       this.marks.delete(n.id);
       stage.notice(say('left', { who }), '');
     } else if (n.t === 'away') stage.notice(say('away', { who }), say('away_note'));
-    else if (n.t === 'closed') stage.notice(say('closed', { who }), say('closed_note', { n: Math.round(n.wait) }));
+    else if (n.t === 'siege') {
+      if (n.on) stage.notice(say('siege', { who }), say('siege_note'));
+    } else if (n.t === 'closed') stage.notice(say('closed', { who }), say('closed_note', { n: Math.round(n.wait) }));
     else if (n.t === 'sign') {
       const what = say(SIGNS[n.sign] ?? 'here');
       const m = this.mark(n.id);
@@ -354,6 +360,11 @@ export class Together {
       m.until = performance.now() + SHOWN * 1000;
       stage.notice(say('says', { who, what }), '');
     }
+  }
+
+  /** The Department puts fences on the way to a friend. */
+  fenced(): void {
+    this.stage.notice(say('fenced'), say('fenced_note'));
   }
 
   private mark(id: number): NonNullable<ReturnType<typeof this.marks.get>> {
