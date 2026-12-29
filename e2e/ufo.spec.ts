@@ -33,7 +33,7 @@ interface Hook {
     spectacle: number;
     lens: { event: number; follow(h: object, dt: number, aspect: number): void };
     hole: { x: number; z: number; vx: number; vz: number };
-    ufo: { phase: string; crew: unknown[]; begin(h: object): boolean };
+    ufo: { phase: string; crew: unknown[]; begin(h: object, shown?: boolean): boolean };
   };
   advance(s: number, dt?: number, draw?: boolean): void;
   stats(): Record<string, unknown>;
@@ -77,10 +77,17 @@ for (const s of SCENES) {
       );
     await page.evaluate((clock) => void ((window as never as { abyss: Hook }).abyss.game.time = clock), s.clock);
     await go(1);
-    const there = await page.evaluate(() => {
-      const { game } = (window as never as { abyss: Hook }).abyss;
-      return game.ufo.begin(game.hole);
-    });
+    // As in a run they look again when there is no place in the picture, and by then the hole is somewhere else.
+    let there = false;
+    for (let k = 0; k < 14 && !there; k++) {
+      there = await page.evaluate(() => {
+        const { game } = (window as never as { abyss: Hook }).abyss;
+        if (game.ufo.begin(game.hole, true)) return true;
+        game.hole.x += 10;
+        return false;
+      });
+      if (!there) await go(0.5);
+    }
     expect(there, 'there is room for them').toBe(true);
     let now = 0;
     for (const t of s.at) {
