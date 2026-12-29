@@ -493,6 +493,24 @@ function front(s: Shader): void {
   );
 }
 
+/** What falls out of a broken dam: wet where it is smooth, dull where it is foam. */
+function fall(s: Shader): void {
+  let f = s.fragmentShader;
+  f = swap(f, '#include <color_fragment>', `#include <color_fragment>\n${LOCALS}`);
+  f = swap(
+    f,
+    'diffuseColor.rgb = mix(c, vec3(.03, .16, .2), smoothstep(0., .12, vLip));',
+    /* glsl */ `diffuseColor.rgb = mix(c, vec3(.03, .16, .2), smoothstep(0., .12, vLip));
+  stuff = vec3(mix(.12, .8, foam), 0., .8 * (1. - foam));
+  // White water is full of shadows of its own.
+  diffuseColor.rgb *= mix(vec3(1.), mix(vec3(.5, .68, .76), vec3(.94), smoothstep(.35, .85, n)), foam);
+  relief = .3 * n;
+  through = .3 * foam;`,
+  );
+  s.fragmentShader = f;
+  relight(s, '');
+}
+
 function ground(s: Shader): void {
   let f = s.fragmentShader;
   f = swap(f, 'vec3 glowOut = vec3(0.);', LOCALS);
@@ -692,7 +710,7 @@ function shaft(s: Shader): void {
   s.fragmentShader = f;
 }
 
-const DRESS: Record<string, (s: Shader) => void> = { city: (s) => city(s, false), figure: (s) => city(s, true), front, ground, water, decal, shaft, ring: flat, mark: flat };
+const DRESS: Record<string, (s: Shader) => void> = { city: (s) => city(s, false), figure: (s) => city(s, true), front, fall, ground, water, decal, shaft, ring: flat, mark: flat };
 
 /** Name of a material of the game: the key of its program, or what it is called. */
 const nameOf = (m: Material): string => (m.name in DRESS ? m.name : m.customProgramCacheKey().split(' ')[0]!);
