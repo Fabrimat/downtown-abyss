@@ -226,7 +226,7 @@ const opening = (s: Shape, from: number, to: number) => (span: number, seg: numb
 const nape = (s: Shape, paint: Paint = DYE.hair): Shape => lathe(s, [[0.13, 0.166, 0.17, 0, -0.018, 0.07], [0.28, 0.17, 0.174, 0, -0.012]], paint, { gap: face(s, true) });
 /** Parted on the left. */
 const CROP: readonly Ring[] = [[0.18, 0.174, 0.178, 0, -0.01, 0.13, HEAD, 0.055], [0.285, 0.18, 0.184, 0, -0.008, 0.055, HEAD, 0.025], [0.375, 0.14, 0.146, 0.012, -0.012, 0.012], [0.42, 0.06, 0.07, 0.03, -0.014]];
-const crop = (s: Shape): Shape => lathe(s, CROP, DYE.hair, { top: DYE.hair });
+const crop = (s: Shape): Shape => lathe(s, s.far ? [CROP[0]!, CROP[1]!, CROP[3]!] : CROP, DYE.hair, { top: DYE.hair });
 /** Hair down the back. */
 const mane = (s: Shape, low: number): Shape => s.tube(HEAD, s.far ? [[low, 0.11, 0.05, 0, -0.14], [0.27, 0.165, 0.09, 0, -0.09]] : [[low, 0.1, 0.035, 0, -0.14], [0.05, 0.155, 0.06, 0, -0.125], [0.27, 0.165, 0.09, 0, -0.09]], s.far ? 4 : 5, DYE.hair, { bottom: DYE.hair });
 const tress = (s: Shape, low: number, z: number): Shape => s.tube(HEAD, [[low, 0.018, 0.018, 0, z - 0.03], [0.16, 0.048, 0.044, 0, z], [0.3, 0.045, 0.045, 0, z + 0.065]], s.far ? 3 : 5, DYE.hair);
@@ -251,9 +251,12 @@ const ropes = (s: Shape, low: number, r: number): Shape => {
 };
 /** Hair down the back that begins inside of the hat. */
 const fall = (s: Shape, low: number): Shape => s.tube(HEAD, s.far ? [[low, 0.11, 0.05, 0, -0.14], [0.255, 0.13, 0.08, 0, -0.075]] : [[low, 0.1, 0.035, 0, -0.145], [0.06, 0.152, 0.062, 0, -0.128], [0.255, 0.12, 0.08, 0, -0.075]], s.far ? 4 : 5, DYE.hair, { bottom: DYE.hair });
-/** Two bunches of hair: from one point over a wide middle to another point. */
+/** Two loose bunches of hair at the sides: widest below their middle, and no two alike. */
 const bunches = (s: Shape, x: number, y: number, z: number, r: number): Shape => {
-  for (const k of [-x, x]) s.tube(HEAD, [[y - r, 0, 0, k, z], [y, r, r, k, z], [y + r, 0, 0, k, z]], s.far ? 4 : 6, DYE.hair);
+  for (const k of [-1, 1]) {
+    const rings: Ring[] = [[y - r * 1.05, 0, 0, k * x * 1.06, z], [y - r * 0.4, r, r * 0.95, k * x * 1.04, z], [y + r * 0.45, r * 0.86, r * 0.9, k * x, z + 0.008], [y + r * 0.95, 0, 0, k * x * 0.9, z + 0.015]];
+    s.tube(HEAD, s.far ? [rings[0]!, [y - r * 0.05, r, r, k * x, z], rings[3]!] : rings, s.far ? 4 : 5, DYE.hair, { phase: k * 0.25 });
+  }
   return s;
 };
 /** A small round cap that lies on whatever hair there is: height of its edge, how far back, and how wide. */
@@ -284,7 +287,15 @@ const HAIR = {
   },
   // A round cloud that begins at the hairline, close to the skin, and grows from there to all sides.
   afro: (s) => void lathe(s, [HAIRLINE, [0.235, 0.238, 0.205, 0, -0.04, 0.09], [0.35, 0.268, 0.236, 0, -0.038, 0.035], [0.465, 0.23, 0.208, 0, -0.034, 0.008], [0.55, 0.115, 0.11, 0, -0.032]], DYE.hair, { top: DYE.hair }),
-  puffs: (s) => void buzz(s).ball(HEAD, -0.15, 0.41, -0.035, 0.108, DYE.hair).ball(HEAD, 0.15, 0.41, -0.035, 0.108, DYE.hair),
+  // Parted in the middle and tied low behind the ears. High on the head they would look like the ears of an animal.
+  puffs: (s) => {
+    bunches(buzz(s), 0.205, 0.18, -0.11, 0.11);
+    s.fine(() => {
+      s.placed(euler(-Math.PI / 2), 0, 0.389, -0.005, () => s.quad(HEAD, 0, 0, 0, 0.018, 0.18, DYE.skin));
+      s.placed(euler(-0.81), 0, 0.357, 0.121, () => s.quad(HEAD, 0, 0, 0, 0.018, 0.092, DYE.skin));
+      for (const k of [-1, 1]) s.placed(euler(0, 0, k * -0.9), k * 0.14, 0.262, -0.07, () => s.tube(HEAD, [[0, 0.045, 0.045], [0.062, 0, 0]], 3, DYE.hat));
+    });
+  },
   locs: (s) => strands(buzz(s), -0.02, 0.042,[[-0.17, 0.03], [0.17, 0.03], [-0.16, -0.07], [0.16, -0.07], [-0.09, -0.155], [0.09, -0.155], [0, -0.17]]),
   braids: (s) => strands(crop(s), -0.2, 0.026, [[-0.172, 0.02], [0.172, 0.02], [-0.11, -0.15], [0.11, -0.15], [0, -0.17]]),
   // Five rows from the forehead to the neck, with thin partings between them, and their ends in the neck.
@@ -341,7 +352,11 @@ const UNDER = {
   curlsLong: (s) => void fluff(s, [[-0.13, 0.1, 0.06, 0, -0.12], [0.03, 0.2, 0.13, 0, -0.09], [0.17, 0.202, 0.15, 0, -0.06], [0.255, 0.165, 0.145, 0, -0.035]]),
   coils: (s) => void fluff(s, [[0.085, 0.14, 0.12, 0, -0.045], [0.13, 0.186, 0.15, 0, -0.05], [0.185, 0.188, 0.15, 0, -0.05], [0.255, 0.165, 0.145, 0, -0.035]]),
   afro: (s) => void fluff(s, [[0.04, 0.15, 0.12, 0, -0.06], [0.11, 0.246, 0.19, 0, -0.07], [0.18, 0.236, 0.18, 0, -0.065], [0.245, 0.165, 0.145, 0, -0.035]]),
-  puffs: (s) => void bunches(stubble(s),0.205, 0.125, -0.07, 0.092),
+  // They hang out from inside of the hat.
+  puffs: (s) => {
+    stubble(s);
+    for (const k of [-1, 1]) s.tube(HEAD, [[0.02, 0, 0, k * 0.2, -0.1], [0.1, 0.092, 0.088, k * 0.195, -0.095], [0.262, 0.045, 0.05, k * 0.118, -0.06]], 4, DYE.hair, { phase: k * 0.2 });
+  },
   locs: (s) => void ropes(s, -0.02, 0.042),
   braids: (s) => void ropes(s, -0.2, 0.026),
   plaits: (s) => {
@@ -364,7 +379,6 @@ const UNDER = {
   kippahCurls: kippah(0.435),
   kippahAfro: kippah(0.552),
   kippahBun: kippah(0.392, 0.045, 0.082),
-  kippahPuffs: kippah(0.362, -0.06, 0.068),
 } satisfies Record<string, Piece>;
 
 function brim(s: Shape, r: number, paint: number, band: number): Shape {
