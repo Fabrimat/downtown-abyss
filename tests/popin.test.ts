@@ -237,8 +237,9 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         for (const o of added) {
           if (!WIRES.has(o.arch.key)) continue;
           // The end of a torn one is the same piece of the same wire. It is short, and has swung down around its mast.
-          const same = o.whole ? removed.findIndex((q) => WIRES.has(q.kind) && q.whole === o.whole && q.share === o.share && Math.hypot(q.x - o.x, q.z - o.z) < o.reach + WIRE) : -1;
-          const k = same >= 0 ? same : removed.findIndex((q) => WIRES.has(q.kind) && Math.hypot(q.x - o.x, q.z - o.z) < o.reach && (o.arch.key === 'wirehang' || q.y < -4));
+          const down = removed.map((q) => WIRES.has(q.kind) && (o.arch.key === 'wirehang' || q.y < -4));
+          const same = o.whole ? removed.findIndex((q, n) => down[n] && q.whole === o.whole && q.share === o.share && Math.hypot(q.x - o.x, q.z - o.z) < o.reach + WIRE) : -1;
+          const k = same >= 0 ? same : removed.findIndex((q, n) => down[n] && Math.hypot(q.x - o.x, q.z - o.z) < o.reach);
           if (k < 0) continue;
           added.delete(o);
           removed.splice(k, 1);
