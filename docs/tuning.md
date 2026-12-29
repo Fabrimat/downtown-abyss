@@ -248,6 +248,20 @@ Pictures of people: `npx playwright test --project=shots people.spec.ts folk.spe
 
 `tests/launch.test.ts` looks at the sites of several cities and ends the countdown in every way. `npx playwright test --project=shots launch.spec.ts` takes pictures. In the developer tools there is the place "Launch site" and the event "Countdown".
 
+## The large shopping centre
+
+| What | Where | Now |
+| --- | --- | --- |
+| Which regions have one | `SHARE` in `plan/mall.ts` | 0.8 of those that have room for it near houses, at a road wide enough to turn in, never two next to each other |
+| The car park | `SPACES`, `ISLANDS` in `plan/mallyard.ts` | 64 spaces, the most a yard can have. When the alarm rings everybody drives away, and nobody else turns in |
+| From the alarm to the water, and how long it runs | `PIPES`, `SPRAY` in `sim/mall.ts` | 3 s, 24 s |
+| What slides, and how often | `SLIP`, `RANGE` in `sim/mall.ts`, `SLIDING` in `game.ts` | one thing every 0.35 s, up to 26 m from the edge of the hole |
+| The sale | `SALE`, `DOUBLE` in `sim/mall.ts` | 30 s in which everything counts double. Only points, not growth |
+| When the rest gives way | `ENOUGH`, `WARNING`, `PATIENT` in `sim/mall.ts` | after 8 of 11 shops, 4 s of warning, 4 s more in a relaxed run |
+| Points | `shopped` in `game.ts` | more for each level of the hole |
+
+`tests/mall.test.ts` looks at the centres of several cities and takes them apart in several orders. `npx playwright test --project=shots mall.spec.ts` takes pictures. In the developer tools there is the place "Large shopping centre" and the event "Shopping centre gives way".
+
 ## Mutations (`src/sim/mutations.ts`)
 
 The table in that file is the source of every number below. Each level of a mutation has one number, its dose, and the card shows exactly that number. What it does is in `organs.ts`, how it looks on the rim in `render/charms.ts`, its icon in `ui/mutations.ts` and its sound in `audio/changes.ts`. The compiler complains if one of them is missing.

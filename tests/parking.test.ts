@@ -9,7 +9,7 @@ import { places } from '../src/sim/plan/stands';
 import { laneAt, ride } from '../src/sim/plan/streets';
 import { chassis, roll, type Pose } from '../src/sim/steering';
 import { Pilot, Traveller, gateOf, type Vehicle, type Way } from '../src/sim/ways';
-import { kindOf, meets, nameOf, under, yardsOf } from './yards';
+import { kindOf, meets, nameOf, reachOf, under, yardsOf } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 3, 5, 7, 11, 13];
 const TELL = process.env['TELL'] === '1';
@@ -46,7 +46,7 @@ test('every yard has its places, and nothing but what is parked there stands in 
       else expect(there.map((it) => it.arch.key), `${s.kind} at ${s.x},${s.z}, ${nameOf(g)}`).toEqual([]);
     }
   }
-  expect([...kinds].sort()).toEqual(expect.arrayContaining(['coach', 'downtown', 'industrial', 'oldtown', 'park', 'petrol', 'retail', 'suburbs', 'supermarket', 'village']));
+  expect([...kinds].sort()).toEqual(expect.arrayContaining(['coach', 'downtown', 'industrial', 'mall', 'oldtown', 'park', 'petrol', 'retail', 'suburbs', 'supermarket', 'village']));
 });
 
 test('what is written down is the same on every device', () => {
@@ -68,7 +68,7 @@ describe('ways to the places and back', () => {
       const { yard } = g;
       const way = g.drives.find((d) => d.way !== 'out')!;
       const off = g.drives.find((d) => d.way !== 'in')!;
-      const still = g.items.filter((it) => it.arch.key !== 'fuelroof' && Math.hypot(it.x - yard.x, it.z - yard.z) < 45);
+      const still = g.items.filter((it) => it.arch.key !== 'fuelroof' && Math.hypot(it.x - yard.x, it.z - yard.z) < reachOf(yard));
       for (const s of yard.stands) {
         n++;
         const place = boxOf(s, v);

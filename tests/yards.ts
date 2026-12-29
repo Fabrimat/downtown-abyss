@@ -20,7 +20,9 @@ export interface Ground {
 }
 
 /** What kind of yard it is: the errand of its block, or the kind of quarter around a small car park. */
-export const kindOf = (g: Pick<Ground, 'yard' | 'block' | 'area'>): string => (g.yard.needs.length > 0 ? g.block.use! : g.yard.stands[0]!.kind === 'coach' ? 'coach' : g.area);
+export const kindOf = (g: Pick<Ground, 'yard' | 'block' | 'area'>): string => (g.block.mall ? 'mall' : g.yard.needs.length > 0 ? g.block.use! : g.yard.stands[0]!.kind === 'coach' ? 'coach' : g.area);
+/** Metres around the middle of a yard in which everything matters. */
+export const reachOf = (y: Yard): number => Math.max(45, Math.hypot(y.hw, y.hd) + 2);
 export const nameOf = (g: Ground): string => `${kindOf(g)} of city ${g.seed}, block ${g.block.id}`;
 
 /** Of the small car parks there are hundreds: at most `few` in each kind of quarter. */
@@ -46,7 +48,8 @@ export function yardsOf(seed: number, reach = 1000, few = 2): Ground[] {
           count.set(kind, n + 1);
         }
         const items: Item[] = [];
-        for (let i = Math.floor((yard.x - 45) / CH); i <= (yard.x + 45) / CH; i++) for (let j = Math.floor((yard.z - 45) / CH); j <= (yard.z + 45) / CH; j++) items.push(...cutter.cut(i, j).items.filter((it) => !it.hung));
+        const r = reachOf(yard);
+        for (let i = Math.floor((yard.x - r) / CH); i <= (yard.x + r) / CH; i++) for (let j = Math.floor((yard.z - r) / CH); j <= (yard.z + r) / CH; j++) items.push(...cutter.cut(i, j).items.filter((it) => !it.hung));
         const drives = [...new Set(block.ring.flatMap((s) => cutter.drives(s.line as Line)))].filter((q) => q.block === block.id && cutter.yard(q)?.x === yard.x);
         out.push({ seed, area, block, yard, drives, items, cutter });
       }

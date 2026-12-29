@@ -317,6 +317,15 @@ export const OF: Readonly<Partial<Record<ArchKey, Matter>>> = {
   pizzasign: 'glass',
   pylon: 'metal',
   parksign: 'metal',
+  fashionshop: 'glass',
+  toyshop: 'glass',
+  soundshop: 'glass',
+  gardenshop: 'glass',
+  mallgate: 'glass',
+  mallend: 'glass',
+  glassroof: 'glass',
+  mallfountain: 'stone',
+  clothesrack: 'soft',
 };
 
 export const matterOf = (key: ArchKey, cat: Category): Matter | null => OF[key] ?? BY_CATEGORY[cat];

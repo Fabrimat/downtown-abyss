@@ -158,6 +158,8 @@ export class Visits {
   /** Everybody on the road who is no car. */
   guests: readonly Guest[] = [];
   trams: Trams | null = null;
+  /** Number of a block that everybody leaves and nobody turns into: an alarm rings there. */
+  alarmed = NaN;
   private readonly rng: Rng;
   private readonly spot = new Box();
   private env!: TrafficEnv;
@@ -209,7 +211,7 @@ export class Visits {
   lure(c: Car, line: Line, dir: number): number {
     if (!this.willing(c)) return 0;
     for (const d of this.world.cutter.drives(line)) {
-      if (d.way === 'out' || d.side !== dir || atEnd(d)) continue;
+      if (d.way === 'out' || d.side !== dir || atEnd(d) || d.block === this.alarmed) continue;
       const yard = this.world.cutter.yard(d);
       if (yard && !this.world.hidden(yard.x, yard.z, CLOSE, 1) && !this.near(yard.x, yard.z, WARY, this.env) && this.vacant(yard)) return LURE;
     }
@@ -223,7 +225,7 @@ export class Visits {
     for (const d of drives) {
       if (d.way === 'out' || d.side !== c.dir || atEnd(d)) continue;
       const at = (d.side > 0 ? d.s : c.line.length - d.s) - Pilot.before(c.body);
-      if (at - c.s < latest(c.v) + c.v * MULL) continue;
+      if (at - c.s < latest(c.v) + c.v * MULL || d.block === this.alarmed) continue;
       const yard = this.world.cutter.yard(d);
       if (yard && this.world.hidden(yard.x, yard.z, CLOSE, 1) && (this.list.length >= this.most || !this.rng.chance(SHARE))) continue;
       const out = yard && drives.find((o) => o.block === d.block && o.way !== 'in' && o.side === c.dir && !atEnd(o) && yard.drives.some((q) => q.s === o.s && q.line.id === o.line.id));
@@ -336,7 +338,7 @@ export class Visits {
     const left = v.at - c.s;
     if (c.line !== v.into.line || c.dir !== v.into.side || c.aside || c.crash > 0 || left < -0.01 || (!v.ready && left < latest(c.v))) return this.drop(v);
     if (left > 5) return Math.sqrt(TURNING * TURNING + 2 * 2.2 * (left - 0.5));
-    if (this.near(v.yard.x, v.yard.z, FRIGHT, this.env) || !this.stands(v.yard.needs) || (v.stand?.need && !this.stand(v.stand.need))) return this.drop(v);
+    if (v.yard.block === this.alarmed || this.near(v.yard.x, v.yard.z, FRIGHT, this.env) || !this.stands(v.yard.needs) || (v.stand?.need && !this.stand(v.stand.need))) return this.drop(v);
     if (!this.busy(v) && this.cyclists(v.gateIn, c) && this.pavement(v.gateIn)) return TURNING;
     v.waits += dt;
     return v.waits > PATIENT ? this.drop(v) : Math.sqrt(2 * 4 * Math.max(0, left - 0.1));
@@ -383,7 +385,7 @@ export class Visits {
   pace(c: Car, v: Visit, dt: number): number {
     v.afraid = this.near(c.box.x, c.box.z, FRIGHT, this.env);
     if (v.phase === 'stay') {
-      v.timer = v.afraid && !v.refused ? 0 : v.timer - dt;
+      v.timer = (v.afraid || v.yard.block === this.alarmed) && !v.refused ? 0 : v.timer - dt;
       if (v.driver && !this.waits(v)) {
         // They ran away, or worse. Nobody comes back for the car.
         v.looks = LOOKS + 1;
