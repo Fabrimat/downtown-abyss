@@ -95,6 +95,8 @@ function calmly(run: () => void): void {
 /** Something on its pedestal, ready to be drawn. */
 interface Stand {
   key: ArchKey;
+  /** Which one of a kind of people. */
+  guest: number;
   group: Group;
   /** Corners of everything, for the distance of the camera. */
   corners: Float32Array;
@@ -129,14 +131,15 @@ export class Exhibits {
   /**
    * Draws a thing into a canvas, as many pixels wide and high as the canvas is. `turn` is by how much
    * it was turned; without it the thing fills the picture, with it there is room for every side.
-   * `bare` leaves the pedestal away. False if there is no picture, because the graphics card has gone.
+   * `bare` leaves the pedestal away, and `guest` says which one of a kind of people stands there. False
+   * if there is no picture, because the graphics card has gone.
    */
-  draw(key: ArchKey, canvas: HTMLCanvasElement, turn?: number, bare = false): boolean {
+  draw(key: ArchKey, canvas: HTMLCanvasElement, turn?: number, bare = false, guest = 0): boolean {
     const { renderer, scene, camera } = this;
     const to = canvas.getContext('2d');
     if (!to || renderer.getContext().isContextLost()) return false;
     const n = canvas.width;
-    const stand = this.place(key);
+    const stand = this.place(key, guest);
     for (const s of stand.steps) s.visible = !bare;
     stand.group.rotation.y = YAW + facing(key) + (turn ?? 0);
     stand.group.updateMatrixWorld(true);
@@ -169,8 +172,8 @@ export class Exhibits {
   }
 
   /** Builds a thing and its pedestal. The last one stays, as it may be turned. */
-  private place(key: ArchKey): Stand {
-    if (this.stand?.key === key) return this.stand;
+  private place(key: ArchKey, guest: number): Stand {
+    if (this.stand?.key === key && this.stand.guest === guest) return this.stand;
     this.clear();
     const group = new Group();
     let min: Vector3;
@@ -178,13 +181,13 @@ export class Exhibits {
     let own = new Float32Array(0);
     let done = (): void => undefined;
     let figure: Stand['figure'] = null;
-    const guest = sitter(key);
-    if (guest) {
-      const { lo, hi } = guest;
+    const held = sitter(key, guest);
+    if (held) {
+      const { lo, hi } = held;
       const [x, z] = [(lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2];
       min = new Vector3(lo[0] - x, 0, lo[2] - z);
       max = new Vector3(hi[0] - x, hi[1] - lo[1], hi[2] - z);
-      figure = { of: guest.figure, at: new Vector3(-x, -lo[1], -z) };
+      figure = { of: held.figure, at: new Vector3(-x, -lo[1], -z) };
     } else {
       const { geometry } = buildModel(key);
       const thing = this.single(geometry, this.city, colourOf(key));
@@ -227,7 +230,7 @@ export class Exhibits {
     corners.set(own);
     corners.set(foot, own.length);
     middle.y = (min.y - high * 2 + max.y) / 2;
-    this.stand = { key, group, corners, middle, figure, steps, dispose: done };
+    this.stand = { key, guest, group, corners, middle, figure, steps, dispose: done };
     return this.stand;
   }
 
@@ -239,9 +242,14 @@ export class Exhibits {
       const { of, at } = s.figure;
       const { x, y, z } = this.at.copy(at).applyMatrix4(s.group.matrixWorld);
       Object.assign(of, { x, y, z });
-      of.setYaw(s.group.rotation.y);
-      if (of instanceof Person) crowd.people.push(of);
-      else crowd.things.push(of);
+      const yaw = s.group.rotation.y;
+      if (of instanceof Person) {
+        of.face(yaw);
+        crowd.people.push(of);
+      } else {
+        of.setYaw(yaw);
+        crowd.things.push(of);
+      }
     }
     crowd.flush(this.camera, 1);
   }
