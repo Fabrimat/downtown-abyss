@@ -20,13 +20,12 @@ export const CITIES = 4;
 /** How many finished runs are remembered by their name. */
 export const FILED = 40;
 /**
- * Goes up when the same city name starts to build a different city. 17: restaurants, camp sites,
- * public buildings and villages of their own kind take blocks that held something else before, and
- * their yards have ways in from the road. 18: places that a city has only one of, or a few far apart:
- * a dam with a gorge between a road and a lake, an amusement park, and a launch site. 22: container
- * terminals and car ferries in the harbours.
+ * Goes up when the same city name starts to build a different city. 18: places that a city has only
+ * one of, or a few far apart: a dam with a gorge between a road and a lake, an amusement park,
+ * and a launch site. 22: container terminals and car ferries in the harbours. 27: stops beside
+ * cycle paths, and boxes for cyclists at lights.
  */
-export const WORLD = 22;
+export const WORLD = 27;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
