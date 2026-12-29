@@ -54,6 +54,9 @@ export function hull(points: [number, number][]): Outline {
 /** Two posts with nothing between them up to this height: people walk through there, below the lights. */
 const PARTED: Readonly<Partial<Record<ArchKey, number>>> = { garland: 2.5 };
 
+/** What guests of a party carry above their heads gives way to an awning: only this much of them counts. */
+const HEADS: Readonly<Partial<Record<ArchKey, number>>> = { reveller: 1.9 };
+
 const models = new Map<ArchKey, Layer[]>();
 
 /** A model cut into layers. */
@@ -64,6 +67,7 @@ export function layers(key: ArchKey): Layer[] {
   const p = buildModel(key).geometry.getAttribute('position');
   for (let c = 0; c + 1 < CUTS.length; c++) {
     const [low, high] = [CUTS[c]!, CUTS[c + 1]!];
+    if (low >= (HEADS[key] ?? Infinity)) break;
     const points: [number, number][] = [];
     // The model may begin above the lower edge of the layer, or end below the upper one.
     let [from, to] = [Infinity, -Infinity];
