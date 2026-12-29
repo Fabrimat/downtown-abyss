@@ -79,7 +79,7 @@
   border: var(--line) solid var(--ink);
   border-radius: 50%;
   background: var(--chalk);
-  color: #1d2126;
+  color: var(--ink);
   font-weight: var(--strong);
 }
 

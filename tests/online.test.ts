@@ -5,6 +5,7 @@ import { build, type Rolldown } from 'vite';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { LANGS } from '../src/lang';
 import { Client, SESSION_KEY, TRY_KEY, returned } from '../src/online/client';
+import { RANKED_KEY } from '../src/online/ranked';
 import { WORDS } from '../src/online/words';
 import type { Shelf } from '../src/shelf';
 import { GLYPHS } from '../src/ui/lettering';
@@ -182,11 +183,11 @@ describe('the session', () => {
 });
 
 test('the service says whether one can sign in, and whether it is only a test', async () => {
-  let body: unknown = { api: 1, signIn: ['google', 'play'], playClientId: 'fake', keys: [] };
+  let body: unknown = { api: 1, signIn: ['google', 'play'], playClientId: 'fake', worlds: [41], keys: [] };
   const { client } = setUp(() => json(body));
-  expect(await client.meta()).toEqual({ test: true });
+  expect(await client.meta()).toEqual({ test: true, boards: true });
   body = { api: 1, signIn: ['google'], playClientId: '123' };
-  expect(await client.meta()).toEqual({ test: false });
+  expect(await client.meta()).toEqual({ test: false, boards: false });
   for (body of [{ signIn: ['other'] }, {}, null, 7]) expect(await client.meta()).toBe('no');
 });
 
@@ -199,12 +200,13 @@ describe('the words', () => {
       expect(text, key).not.toMatch(/[\u2013\u2014\u2018\u2019\u201c\u201d]| {2}|^$/);
       expect(text.includes('{day}'), key).toBe(key === 'since');
     }
-    for (const c of `${words.title}${words.remove_sure}`.toUpperCase().replace(/[\s?']/g, '')) expect(c in GLYPHS, c).toBe(true);
+    for (const c of [words.title, words.remove_sure, words.profile, words.boards, words.day_city, words.open_city, words.report_sure].join('').toUpperCase().replace(/[\s?']/g, '')) expect(c in GLYPHS, c).toBe(true);
   });
 
   test('are all in use', () => {
-    const code = readFileSync('src/online/index.ts', 'utf8');
-    expect(Object.keys(WORDS.en).filter((key) => !code.includes(`'${key}'`) && !code.includes(` ${key}:`) && !(key.endsWith('_note') && code.includes('_note`')))).toEqual([]);
+    const code = ['index', 'profile', 'boards'].map((file) => readFileSync(`src/online/${file}.ts`, 'utf8')).join('');
+    const families = ['picture_', 'board_'].filter((start) => code.includes(`\`${start}$`));
+    expect(Object.keys(WORDS.en).filter((key) => !families.some((start) => key.startsWith(start)) && !code.includes(`'${key}'`) && !code.includes(` ${key}:`) && !(key.endsWith('_note') && code.includes('_note`')))).toEqual([]);
   });
 });
 
@@ -222,7 +224,7 @@ describe('a build', () => {
     expect(files.has('index.html')).toBe(true);
     for (const [name, text] of files) {
       expect(name).not.toMatch(/online/);
-      for (const trace of [SESSION_KEY, TRY_KEY, '/v1/', 'signin', 'account-page', 'test-mark', WORDS.en.away, WORDS.it.away]) expect(text.includes(trace), `${trace} in ${name}`).toBe(false);
+      for (const trace of [SESSION_KEY, TRY_KEY, RANKED_KEY, '/v1/', 'signin', 'account-page', 'test-mark', WORDS.en.away, WORDS.it.away]) expect(text.includes(trace), `${trace} in ${name}`).toBe(false);
     }
   }, 180_000);
 
