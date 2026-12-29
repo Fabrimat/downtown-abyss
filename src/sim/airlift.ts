@@ -124,6 +124,8 @@ export class Airlift {
   bait: Target | null = null;
   /** The lid was last aimed at that, and not at the hole. It stays so until the next aim. */
   fooled = false;
+  /** The helicopter is on its way home, or comes down, and does not look for the hole any more. */
+  away = false;
   /** Asked when a lid is about to hit: does it, does it bounce off, or does it stay on the hook? */
   shield: () => 'none' | 'bounce' | 'hook' = () => 'none';
 
@@ -171,6 +173,7 @@ export class Airlift {
       this.arrive(h, siege.phase === 'on');
     }
     const leaving = lid.phase === 'idle' && (!wanted || heli.big !== (siege.phase === 'on'));
+    this.away = leaving || lid.phase === 'crash';
     if (lid.phase === 'tug') this.tug(dt, h, gulped);
     else if (lid.phase === 'crash') this.crash(dt, h);
     else {

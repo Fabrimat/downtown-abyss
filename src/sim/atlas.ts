@@ -10,6 +10,7 @@ import type { Area, Face } from './plan/face';
 import { Land } from './plan/land';
 import type { LineKind } from './plan/net';
 import { Plan } from './plan/plan';
+import type { Sport } from './plan/stadium';
 import { along, area2, centroid, inside, offset, type Pts } from './plan/shape';
 import { CH } from './terrain';
 
@@ -279,6 +280,7 @@ const DISHES = {
   funfair: ['person', 'balloonstand', 'fairstall', 'droptower', 'swingship', 'carousel', 'ferriswheel', 'coaster'],
   launch: ['launchbutton', 'person', 'launchboard', 'radardish', 'fueltank', 'launchtower', 'rocket', 'assemblyhall'],
   mall: ['trolley', 'person', 'clothesrack', 'saleboard', 'car', 'glassroof', 'toyshop', 'mallgate'],
+  stadium: ['matchball', 'person', 'goal', 'stadiummast', 'stadiumgate', 'matchboard', 'stand', 'stadiumwall'],
   suburbs: ['bin', 'person', 'tree', 'shed', 'car', 'house', 'villa'],
   oldtown: ['person', 'table', 'marketstall', 'car', 'cornershop', 'rowhouse', 'church'],
   park: ['person', 'bench', 'tree', 'swing', 'bigtree', 'fountain', 'gazebo'],
@@ -297,11 +299,19 @@ const DISHES = {
   industrial: ['barrel', 'crate', 'truck', 'silo', 'tank', 'factory', 'warehouse'],
 } as const satisfies Record<Area, readonly (ArchKey | keyof typeof LOCAL)[]>;
 
+/** What there is in a stadium for another sport. */
+const GAMES = {
+  football: DISHES.stadium,
+  athletics: ['javelin', 'person', 'highbar', 'finisharch', 'stadiummast', 'cauldron', 'stand', 'stadiumwall'],
+  baseball: ['baseball', 'person', 'padwall', 'foulpole', 'stadiummast', 'dugout', 'stand', 'stadiumwall'],
+  hockey: ['puck', 'person', 'rinkboard', 'hockeygoal', 'icemachine', 'stand', 'hallcorner', 'hallwall'],
+} as const satisfies Record<Sport, readonly ArchKey[]>;
+
 /** The same thing by another name, where people call it that. */
 const LOCAL = { hiker: 'person', cottage: 'house', farmhouse: 'house', villageshop: 'cornershop' } as const satisfies Record<string, ArchKey>;
 
 /** Something on the menu of a district. The words for it are in src/lang. */
-export type Dish = (typeof DISHES)[Area][number];
+export type Dish = (typeof DISHES)[Area][number] | (typeof GAMES)[Sport][number];
 
 export const FARE = Object.fromEntries(Object.entries(DISHES).map(([area, list]) => [area, list.map((d): [ArchKey, Dish] => [d in LOCAL ? LOCAL[d as keyof typeof LOCAL] : (d as ArchKey), d])])) as unknown as Record<Area, readonly (readonly [key: ArchKey, dish: Dish])[]>;
 
@@ -317,9 +327,12 @@ export interface Appetite {
 
 const SORTED = Object.fromEntries(Object.entries(FARE).map(([d, list]) => [d, [...list].sort((a, b) => ARCH[a[0]].need - ARCH[b[0]].need)])) as unknown as typeof FARE;
 
-/** How well a hole of this radius would eat in a district. */
-export function appetite(district: Area, radius: number, bite = 1): Appetite {
-  const list = SORTED[district];
+/** The same for a stadium, by what is played there. */
+export const PLAYED = Object.fromEntries(Object.entries(GAMES).map(([sport, list]) => [sport, list.map((d): readonly [ArchKey, Dish] => [d, d]).sort((a, b) => ARCH[a[0]].need - ARCH[b[0]].need)])) as unknown as Record<Sport, (typeof FARE)[Area]>;
+
+/** How well a hole of this radius would eat in a district. In a stadium it depends on what is played there. */
+export function appetite(district: Area, radius: number, sport: Sport = 'football', bite = 1): Appetite {
+  const list = district === 'stadium' ? PLAYED[sport] : SORTED[district];
   let n = 0;
   while (n < list.length && ARCH[list[n]![0]].need <= radius * bite) n++;
   const share = n / list.length;
