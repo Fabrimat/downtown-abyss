@@ -39,7 +39,8 @@ function yards(seed: number): Yard[] {
     for (const l of plan.lines(f)) lines.set(l.id, l);
     for (const b of f.net.blocks) {
       if (b.use && NEEDS[b.use]) blocks.add(b);
-      if (b.use || !b.ring.some((s) => cutter.drives(s.line).some((d) => d.block === b.id))) continue;
+      // Schools, camp sites and others have ways in as well, but no yard with spaces. The shopping centre is tested on its own.
+      if (b.use || b.mall || !b.ring.some((s) => cutter.drives(s.line).some((d) => d.block === b.id && cutter.yard(d)))) continue;
       const area = plan.areaOf(b);
       const n = few.get(area) ?? 0;
       few.set(area, n + 1);
@@ -60,7 +61,7 @@ function yards(seed: number): Yard[] {
     }
     // Not every block that was chosen has the room in the end. Then nothing of it is there.
     if (block.use && !items.some((it) => (it.arch.key === LARGE[block.use!] || (block.use === 'retail' && it.arch.key === 'supermarket')) && inside(block.pts, it.x, it.z))) continue;
-    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id);
+    const drives = block.ring.flatMap((s) => cutter.drives(s.line)).filter((d) => d.block === block.id && (block.use || cutter.yard(d)));
     out.push({ seed, block, drives: [...new Set(drives)], items, cutter });
   }
   return out;
