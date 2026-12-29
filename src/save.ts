@@ -27,9 +27,10 @@ export const FILED = 40;
  * lake, an amusement park, and a launch site. 22: container terminals and car ferries in the harbours.
  * 23: a large shopping centre. 27: stops beside cycle paths, and boxes for cyclists at lights.
  * 41: every yard that vehicles stand in has a way in from the road. 43: goods trains, with a yard of
- * their own at a terminal. The car parks came out after all of these.
+ * their own at a terminal. The car parks came out after all of these. 51: the scooters in front of
+ * a pizzeria are longer, and take other room.
  */
-export const WORLD = 16;
+export const WORLD = 51;
 
 export const TEXT_SIZES = [1, 1.25, 1.5, 2] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
