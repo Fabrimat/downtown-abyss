@@ -166,12 +166,13 @@ function berth(plan: Plan, l: Line): number | null {
 
 /** Lines of a face with a station, and where on them it is. The best of each face, if the place is worth one. */
 export function stations(plan: Plan, f: Face): [line: Line, s: number][] {
-  const large = f.net.lines.filter((l) => l.layout);
+  // Nobody gets on or off in a goods yard.
+  const large = f.net.lines.filter((l) => l.layout && !l.layout.goods);
   if (large.length > 0) return large.map((l) => [l, l.length / 2]);
   let best: [Line, number] | null = null;
   let score = 0;
   for (const l of f.net.lines) {
-    if (l.kind !== 'rail' || l.length < SHORTEST) continue;
+    if (l.kind !== 'rail' || l.length < SHORTEST || l.layout) continue;
     const s = berth(plan, l);
     if (s === null || buffer(plan, l, l.a, 60) < 60 || buffer(plan, l, l.b, 60) < 60) continue;
     const [x, z] = along(l.pts, s);

@@ -9,6 +9,7 @@ import { along } from '../src/sim/plan/shape';
 import { ride } from '../src/sim/plan/streets';
 import { signalPhase } from '../src/sim/signals';
 import { World } from '../src/sim/world';
+import { SHELTER, edge } from '../src/sim/plan/bays';
 import { DT, driver, empty, signalJunctions, walker } from './places';
 
 const SEEDS = (process.env.SEEDS ?? '7,11,1234,31').split(',').map(Number);
@@ -59,7 +60,8 @@ describe.each(SEEDS)('bus lines of world %i', (seed) => {
         for (const e of [line.a, line.b]) cutter.junction(e);
         for (const q of stopsOn(plan, line)) {
           const [x, z, dx, dz] = along(line.pts, q.s);
-          const o = q.side * (line.half + 2.15);
+          const island = cutter.bays(line).some((b) => b.side === q.side && b.island);
+          const o = q.side * (island ? edge(line) + SHELTER : line.half + 2.15);
           const tile = cutter.cut(Math.floor((x - dz * o) / 56), Math.floor((z + dx * o) / 56));
           expect(tile.stops.some((t) => t.line === line && t.side === q.side), `line ${r.number}`).toBe(true);
           for (const t of tile.stops) if (!t.tram) expect(stopsOn(plan, t.line).some((p) => p.side === t.side)).toBe(true);
@@ -186,7 +188,8 @@ describe('traffic lights', () => {
           still.delete(c);
           continue;
         }
-        const wait = c.v < 0.05 ? (still.get(c) ?? 0) + DT * 2 : 0;
+        // Whoever is parked in a yard does not wait.
+        const wait = c.v < 0.05 && !c.inside ? (still.get(c) ?? 0) + DT * 2 : 0;
         still.set(c, wait);
         longest = Math.max(longest, wait);
         const inside = c.turn >= 0 && c.ahead === j.node;

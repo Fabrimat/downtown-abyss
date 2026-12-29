@@ -17,6 +17,8 @@ import { massFor } from './places';
 const DT = 1 / 30;
 const LONG = process.env['LONG'] === '1';
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? (LONG ? [3, 7, 11, 21, 42, 77, 5, 14] : [7, 11, 21]);
+/** With mutations the accidents of one city are anything from 70 to 800 an hour, so three of them say little. */
+const MORE = process.env['SEEDS'] ? [] : [3, 42, 77, 5, 14, 8];
 const SECONDS = Number(process.env['SECONDS'] ?? (LONG ? 600 : 100));
 const TELL = Number(process.env['TELL'] ?? 0);
 
@@ -113,7 +115,7 @@ const RUNS = (process.env['RUNS']?.split(',') as Run[] | undefined) ?? (Object.k
 describe('vehicles do not drive through each other', () => {
   test.each(RUNS)('%s', { timeout: 3_600_000 }, (run) => {
     const out = tally();
-    for (const seed of SEEDS) {
+    for (const seed of run === 'mutant' ? [...new Set([...SEEDS, ...MORE])] : SEEDS) {
       const n = out.events.length;
       const m = out.accidents.length;
       const w = out.waits.length;

@@ -9,7 +9,7 @@ import { ALWAYS, CREAM, DARK, GLASS, LAMP, LIGHT, PANES, RED, STEEL, STONE, T, T
 
 type Key = Extract<
   ArchKey,
-  'supermarket' | 'mall' | 'cinema' | 'fuelroof' | 'fuelshop' | 'pump' | 'priceboard' | 'trolley' | 'icekiosk' | 'flowerkiosk' | 'marketstall' | 'chestnuts' | 'xmasstall'
+  'supermarket' | 'mall' | 'cinema' | 'fuelroof' | 'fuelshop' | 'pump' | 'priceboard' | 'trolley' | 'icekiosk' | 'flowerkiosk' | 'marketstall' | 'chestnuts' | 'xmasstall' | 'parksign'
 >;
 
 const SHOP = 5;
@@ -164,6 +164,16 @@ export const RETAIL: Record<Key, (g: Geo) => void> = {
       }
     }
     drop(g, 0, 5.02, 0, 0.42);
+  },
+  // A white P on blue, the same from both sides.
+  parksign: (g) => {
+    g.cyl(0, 0, 0, 0.05, 0.05, 2.1, 6, STEEL).box(0, 2.1, 0, 0.9, 0.9, 0.08, SNOW);
+    for (const s of [-1, 1]) {
+      const f = s * 0.05;
+      g.box(0, 2.14, f, 0.82, 0.82, 0.03, 0x2563b0);
+      g.box(-0.16 * s, 2.25, s * 0.075, 0.12, 0.6, 0.02, SNOW).box(0.17 * s, 2.51, s * 0.075, 0.12, 0.28, 0.02, SNOW);
+      for (const y of [2.44, 2.74]) g.box(0.01 * s, y, s * 0.075, 0.36, 0.11, 0.02, SNOW);
+    }
   },
   trolley: (g) => cart(g, 0, 0, 0, 1, WHITE, T),
   // A booth with a small cone on top.
