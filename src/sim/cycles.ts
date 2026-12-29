@@ -277,12 +277,15 @@ export class Cycles {
     const { people } = this.traffic;
     if (!people) return Infinity;
     const brake = (c.v * c.v) / (2 * HARD);
-    const usual = pathAt(c.line, b.side, b.s, [b]);
+    const only = [b];
+    const usual = pathAt(c.line, b.side, b.s, only);
     /** To the place where they wait. Whoever is too close to stop goes on. */
     const line = Cycles.waitAt(c, b);
     const may = line > brake - LATE;
     let gap = Infinity;
-    if (!b.island && may && this.traffic.stop(c.line, b.side)?.served(env.tick)) gap = Math.max(0, line);
+    // Some streets with tracks have a bus stop, and none has both.
+    const halt = b.island || !may ? null : this.traffic.stop(c.line, b.side) ?? this.traffic.stop(c.line, b.side, 'tram');
+    if (halt?.served(env.tick)) gap = Math.max(0, line);
     for (const w of people.list) {
       if (!w.active) continue;
       const dx = w.obj.x - c.box.x;
@@ -290,7 +293,7 @@ export class Cycles {
       if (dx > 14 || dx < -14 || dz > 14 || dz < -14) continue;
       const [d, s, side] = locate(c.line.pts, w.obj.x, w.obj.z);
       if (side !== b.side) continue;
-      const by = d - pathAt(c.line, side, s, [b]);
+      const by = d - pathAt(c.line, side, s, only);
       if (b.island && may && w.cross && w.cross.side === side && Math.abs(s - crossAt(b)) < ZEBRA + 0.8 && Math.abs(d - usual) < SLIM / 2 + 1.1) gap = Math.min(gap, Math.max(0, line));
       // Somebody stands or lies on the path.
       const on = Cycles.until(c, s) - c.box.hd;
@@ -491,6 +494,7 @@ export class Cycles {
       const k = j.arms.findIndex((a) => a.line === c.line && a.start === c.dir < 0);
       if (this.world.lit(node, k) && signalPhase(this.world.seed, node.id, env.time) !== j.arms[k]!.group) return false;
     }
+    if (this.derailed(c, node)) return false;
     // Not to where the hole lies, if there is another road.
     const to = j.arms.find((a) => a.line === c.next && a.start === c.nextDir > 0);
     if (c.turns < 2 && to && Cycles.holed(c, j, to, env) && j.arms.some((a) => a !== to && (a.line !== c.line || a.start !== c.dir < 0) && !Cycles.holed(c, j, a, env))) {
@@ -516,6 +520,34 @@ export class Cycles {
       return false;
     }
     return !this.traffic.inside(node, c.path, c.box.hw + APART, c.box.hd + APART);
+  }
+
+  /** Would it come into the way of a tram in this junction? */
+  private derailed(c: Cycle, node: Node): boolean {
+    const ways = this.traffic.trams?.ways(node);
+    return !!ways && ways.length > 0 && this.leads(c, 0, ways);
+  }
+
+  /** Does its way through the junction, from point `done` on, lead over one of these pieces of ground? */
+  private leads(c: Cycle, done: number, ground: readonly Box[]): boolean {
+    const b = this.probe;
+    b.hw = c.box.hw + APART;
+    b.hd = c.box.hd + APART;
+    for (let k = done; k < POINTS; k++) {
+      trail(c.path, k / (POINTS - 1), b);
+      if (ground.some((w) => depth(b, w) > 0)) return true;
+    }
+    return false;
+  }
+
+  /** Is one of them in this junction, or can no longer stop in front of it, on a way over this ground? */
+  inside(node: Node, ground: readonly Box[]): boolean {
+    for (const o of this.list) {
+      if (!o.active || !o.next || o.ahead !== node || (o.turn < 0 && !o.over)) continue;
+      const done = o.turn > 0 ? Math.min(POINTS - 1, Math.floor((o.turn / o.turnLen) * (POINTS - 1))) : 0;
+      if (this.leads(o, done, ground)) return true;
+    }
+    return false;
   }
 
   /** Is it the turn of a car at the line, and not of this cyclist? Of those who have waited very long the one who has waited longest goes first, whoever has made room `enough` before. */
@@ -651,6 +683,12 @@ export class Cycles {
         }
       }
       c.over = c.pass && left < (c.v * c.v) / (2 * HARD) + 0.3;
+    }
+    // Behind a tram with open doors, but not where the path goes on behind the island of the stop.
+    const tram = c.turn < 0 && traffic.trams && !this.world.cutter.bays(c.line).some((b) => b.island && b.side === c.dir) ? traffic.trams.behind(c.line, c.dir, c.s + box.hd) : Infinity;
+    if (tram < gap) {
+      gap = tram;
+      waits = true;
     }
     // One behind the other.
     let jam = false;

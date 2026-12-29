@@ -27,7 +27,7 @@ import { QUEUE, State, type Obj, type World } from './world';
 type Mode = 'walk' | 'wait' | 'flee' | 'idle' | 'queue' | 'board' | 'fly' | 'down' | 'stare' | 'busy' | 'gawk' | 'trip' | 'fallen' | 'help';
 
 /** Most people that fit into a vehicle. */
-export const ROOM = { bus: 20, rail: 30 } as const;
+export const ROOM = { bus: 20, tram: 26, rail: 30 } as const;
 
 export class Walker {
   obj!: Obj;
@@ -366,6 +366,18 @@ export class People {
     return into + Math.max(by, SLIM) > 0 && into >= cutter.onPath(w.obj.x, w.obj.z);
   }
 
+  /** Beside the path behind a stop: does somebody ride past here right now? */
+  private ridden(x: number, z: number): boolean {
+    const into = this.world.cutter.onPath(x, z);
+    if (into > 0 || into < -1.5) return false;
+    for (const c of this.cycles) {
+      if (!c.active || c.v < 0.5) continue;
+      const on = (x - c.box.x) * c.box.fx + (z - c.box.z) * c.box.fz;
+      if (on > -1.5 && on < 2 + c.v && Math.abs((x - c.box.x) * c.box.fz - (z - c.box.z) * c.box.fx) < 2.5) return true;
+    }
+    return false;
+  }
+
   /** Behind a stop with an island there is no room to stand about, and nobody does on a path. */
   private narrow(w: Walker): boolean {
     if (w.cross || this.world.cutter.ridden(w.obj.x, w.obj.z, 0.2)) return true;
@@ -512,22 +524,43 @@ export class People {
 
   /** Lets one passenger out at a door. Returns false when the streets are full. */
   alight(h: Halt, door: number, carrier: Obj): boolean {
-    if (this.alive > this.target * 1.5 + 30 || carrier.riders <= 1) return false;
-    const w = this.slot();
+    const x = h.doorX[door]!;
+    const z = h.doorZ[door]!;
+    if (h.kind === 'tram') return this.descend(carrier, x, z, h.line, h.side);
+    const w = this.emerge(carrier, x, z, this.steep(h));
     if (!w) return false;
-    const { rng } = this;
-    carrier.riders--;
-    this.alive++;
-    this.create(w, rng.chance(0.12) ? 'gazer' : rng.chance(0.35) ? 'worker' : 'person', h.doorX[door]!, h.doorZ[door]!, this.steep(h));
     const [, s] = this.closest(h.line, h.x, h.z);
     if (h.kind === 'bus') {
-      this.off(w, h.line, h.side, rng.chance(0.5) ? 1 : -1, s, h.bay);
+      this.off(w, h.line, h.side, this.rng.chance(0.5) ? 1 : -1, s, h.bay);
       return true;
     }
     w.deck = h;
     w.base = DECK;
     this.leave(w, h);
     return true;
+  }
+
+  /** The same in the middle of a road: straight to the pavement on this side of it, or over the crossing of an island, and then on. */
+  descend(carrier: Obj, x: number, z: number, line: Line, side: number): boolean {
+    const w = this.emerge(carrier, x, z);
+    if (!w) return false;
+    const [, s] = this.closest(line, x, z);
+    const island = this.world.cutter.bays(line).find((b) => b.side === side && b.island && Math.abs(s - b.s) < ISLE + SWING) ?? null;
+    this.off(w, line, side, this.rng.chance(0.5) ? 1 : -1, s, island);
+    if (!island) w.via.push(...this.beside(line, side, s));
+    return true;
+  }
+
+  /** Somebody comes out of a vehicle, if there is room for them in the streets. */
+  private emerge(carrier: Obj, x: number, z: number, steep = false): Walker | null {
+    if (this.alive > this.target * 1.5 + 30 || carrier.riders <= 1) return null;
+    const w = this.slot();
+    if (!w) return null;
+    const { rng } = this;
+    carrier.riders--;
+    this.alive++;
+    this.create(w, rng.chance(0.12) ? 'gazer' : rng.chance(0.35) ? 'worker' : 'person', x, z, steep);
+    return w;
   }
 
   /** Somebody gets out of a car and is busy right beside it, until they get in again. Null when there is no room for them. */
@@ -963,7 +996,7 @@ export class People {
         const out = away(line.pts, x, z) - line.half;
         if (out < 0.3 || out > (line.kind === 'lane' ? 1.4 : WALK - 0.2)) continue;
       }
-      if (this.world.cutter.onRoad(x, z) || this.wet(x, z) || this.world.solids.hit(x, z, BODY)) continue;
+      if (this.kept(w, x, z) || this.wet(x, z) || this.world.solids.hit(x, z, BODY)) continue;
       o.x = x;
       o.z = z;
     }
@@ -1251,6 +1284,8 @@ export class People {
       w.bend = -w.bend;
     }
     for (const kerb of pavement ? [true, false] : [false]) {
+      // Onto the path of the cyclists only when none of them is right there.
+      if (!kerb && pavement && this.ridden(o.x, o.z)) break;
       for (const side of [w.bend, -w.bend]) {
         for (let k = 1; k <= 7; k++) {
           const b = a + side * k * 0.3;
@@ -1530,9 +1565,9 @@ export class People {
     w.dash = true;
   }
 
-  /** The bus stop on this side of a street. */
+  /** The bus or tram stop on this side of a street. */
   private at(line: Line, side: number): Halt | null {
-    for (const c of this.world.chunks.values()) for (const h of c.halts) if (h.kind === 'bus' && h.line === line && h.side === side) return h;
+    for (const c of this.world.chunks.values()) for (const h of c.halts) if (h.kind !== 'rail' &&h.line === line && h.side === side) return h;
     return null;
   }
 
@@ -1570,7 +1605,7 @@ export class People {
     w.tx = this.placeX(h, place);
     w.tz = this.placeZ(h, place);
     w.via.length = 0;
-    if (h.kind !== 'bus' || !w.line) return;
+    if (h.kind === 'rail' || !w.line) return;
     // Along the pavement to the stop.
     const [, s] = this.closest(w.line, w.obj.x, w.obj.z);
     let [, t] = this.closest(w.line, w.tx, w.tz);
@@ -1594,8 +1629,9 @@ export class People {
     w.mode = 'walk';
     if (!h || h.gone) return this.goHome(w);
     if (h.kind === 'rail') return this.leave(w, h);
-    const [, s] = this.closest(h.line, w.obj.x, w.obj.z);
-    this.off(w, h.line, h.side, w.dir, s, h.bay);
+    const [gap, s] = this.closest(h.line, w.obj.x, w.obj.z);
+    // Whoever has not been on the island yet stays on this side of the path.
+    this.off(w, h.line, h.side, w.dir, s, h.bay && gap < pathAt(h.line, h.side, s, [h.bay]) ? h.bay : null);
   }
 
   /** From a bus stop along the pavement. Over the cycle path first, if that is behind the stop. */
@@ -1695,7 +1731,7 @@ export class People {
     if (w.mode === 'queue') {
       const h = w.halt!;
       w.timer -= dt;
-      if (!h.standing && !h.gone && h.kind === 'bus') {
+      if (!h.standing && !h.gone && h.kind !== 'rail') {
         // The stop is gone from one moment to the next. Nobody waits to see what goes next.
         this.unqueue(w);
         this.scare(w, 1.5);
