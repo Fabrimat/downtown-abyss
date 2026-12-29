@@ -8,7 +8,7 @@ import { places } from '../src/sim/plan/stands';
 import { laneAt, ride } from '../src/sim/plan/streets';
 import { chassis, type Pose } from '../src/sim/steering';
 import { Pilot, Traveller, type Vehicle, type Way } from '../src/sim/ways';
-import { meets, nameOf, under, yardsOf } from './yards';
+import { kindOf, meets, nameOf, reachOf, under, yardsOf } from './yards';
 
 const SEEDS = process.env['SEEDS']?.split(',').map(Number) ?? [1, 2, 3, 5, 7, 11];
 const TELL = process.env['TELL'] === '1';
@@ -23,7 +23,7 @@ test('every yard has its places, and nothing but what is parked there stands in 
   for (const g of all) {
     const { yard, items } = g;
     const ids = numbers.get(g.seed)!;
-    kinds.add(g.block.use!);
+    kinds.add(kindOf(g));
     expect(yard.stands.length, nameOf(g)).toBeGreaterThan(1);
     expect(yard.needs.length, nameOf(g)).toBeGreaterThan(0);
     for (const n of [...yard.needs, ...yard.stands.flatMap((s) => s.need ?? [])]) expect(items.some((it) => it.arch.key === n.key && it.x === n.x && it.z === n.z), `${n.key}, ${nameOf(g)}`).toBe(true);
@@ -40,7 +40,7 @@ test('every yard has its places, and nothing but what is parked there stands in 
       else expect(there.map((it) => it.arch.key), `${s.kind} at ${s.x},${s.z}, ${nameOf(g)}`).toEqual([]);
     }
   }
-  expect([...kinds].sort()).toEqual(['petrol', 'retail', 'supermarket']);
+  expect([...kinds].sort()).toEqual(['mall', 'petrol', 'retail', 'supermarket']);
 });
 
 test('what is written down is the same on every device', () => {
@@ -62,7 +62,7 @@ describe('ways to the places and back', () => {
       const { yard } = g;
       const way = g.drives.find((d) => d.way !== 'out')!;
       const off = g.drives.find((d) => d.way !== 'in')!;
-      const still = g.items.filter((it) => it.arch.key !== 'fuelroof' && Math.hypot(it.x - yard.x, it.z - yard.z) < 45);
+      const still = g.items.filter((it) => it.arch.key !== 'fuelroof' && Math.hypot(it.x - yard.x, it.z - yard.z) < reachOf(yard));
       for (const s of yard.stands) {
         n++;
         const place = boxOf(s, v);
