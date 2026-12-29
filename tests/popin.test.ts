@@ -15,7 +15,7 @@ import { DISH } from '../src/sim/eateries';
 import { CRUMB, Game } from '../src/sim/game';
 import { Lens, ZOOM } from '../src/sim/lens';
 import { CH } from '../src/sim/terrain';
-import type { Chunk, Obj, Stage } from '../src/sim/world';
+import { State, type Chunk, type Obj, type Stage } from '../src/sim/world';
 import { herds, hillTown, massFor, mountain, shore, waters } from './places';
 
 const SECONDS = Number(process.env['SECONDS'] ?? 45);
@@ -271,8 +271,8 @@ describe.each(PLACES)('city %i at %s',(seed, _place, atX, atZ) => {
         for (const o of added) {
           // So do a cart full of pretzels and a pile of presents. Only what flies: those that stand somewhere belong to a chunk.
           if (!o.chunk && Object.values(SPILL).includes(o.arch.key)) continue;
-          // What was in the box of somebody who fell flies out of it.
-          if (!o.chunk && Object.values(INSIDE).includes(o.arch.key) && boxes.some((d) => Math.hypot(d[0] - o.x, d[1] - o.z) < 1.5)) continue;
+          // What was in the box of somebody who fell flies out of it, 0.7 m from its middle. When too much is on the move already it lies on the ground at once, 1.5 m further on.
+          if (!o.chunk && Object.values(INSIDE).includes(o.arch.key) && boxes.some((d) => Math.hypot(d[0] - o.x, d[1] - o.z) < (o.state === State.Still ? 2.4 : 1.5))) continue;
           if (['lid', 'chopper', 'carrier', 'stake', ...Object.values(DISH)].includes(o.arch.key) || (o.arch.cat === 'people' && (hatched(o.x, o.z) || indoors(o.x, o.z)))) continue;
           if (lens.sees(o.x, o.z, o.reach, o.arch.h * o.sy)) fail(`${o.chunk ? 'scenery' : o.arch.cat} appeared`, o.arch.key, o.x, o.z);
         }
