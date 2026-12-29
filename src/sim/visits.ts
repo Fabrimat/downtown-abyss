@@ -40,6 +40,9 @@ const BRAKES = 1.5;
 const THROUGH = 12;
 /** Seconds that somebody stops on the road for people in front of the way in. After that it drives on. */
 const PATIENT = 6;
+/** Seconds after which people on a full pavement let it in, see people.ts. From then on it only counts who is in front of it, or will be so soon. */
+const POLITE = 2.5;
+const ABOUT = 0.6;
 /** Metres that stay free on both sides of a vehicle that crosses the pavement, and the seconds from now in which one as long as this crosses it. */
 const BESIDE = 1.2;
 const SOON = [0.6, 3.4] as const;
@@ -163,7 +166,13 @@ export class Visit {
 
   /** Where it crosses the pavement on the way that it is on now. */
   get over(): Gate | null {
-    return !this.moving ? null : this.phase === 'in' ? this.gateIn : this.gateOut;
+    if (this.phase === 'in' || this.asks) return this.gateIn;
+    return this.phase === 'go' ? this.gateOut : null;
+  }
+
+  /** It has waited at the way in for a while, and people let it in. It drives on soon if they do not. */
+  get asks(): boolean {
+    return this.phase === 'come' && this.waits > POLITE;
   }
 
   /** It goes on across the pavement, and does not come to a halt before it. */
@@ -343,7 +352,7 @@ export class Visits {
     if (c.line !== v.into.line || c.dir !== v.into.side || c.aside || c.crash > 0 || left < -0.01 || (!v.ready && left < (c.v * c.v) / 6 + 2)) return this.drop(v);
     if (left > 5) return Math.sqrt(TURNING * TURNING + 2 * 2.2 * (left - 0.5));
     if (v.yard.block === this.alarmed || this.near(v.yard.x, v.yard.z, WARY, this.env) || !this.stands(v.yard.needs) || (v.stand?.need && !this.stand(v.stand.need))) return this.drop(v);
-    if (!this.busy(v) && this.pavement(v, v.gateIn) && this.cyclists(v, v.gateIn)) return TURNING;
+    if (!this.busy(v) && this.pavement(v, v.gateIn, v.asks) && this.cyclists(v, v.gateIn)) return TURNING;
     v.waits += dt;
     return v.waits > PATIENT ? this.drop(v) : Math.sqrt(2 * 4 * Math.max(0, left - 0.1));
   }
@@ -351,7 +360,7 @@ export class Visits {
   /** Right at the way in. Returns true when the car leaves the road here. */
   turnIn(c: Car, v: Visit): boolean {
     const { box } = c;
-    if (this.busy(v) || !this.pavement(v, v.gateIn) || !this.cyclists(v, v.gateIn)) return false;
+    if (this.busy(v) || !this.pavement(v, v.gateIn, v.asks) || !this.cyclists(v, v.gateIn)) return false;
     const from = v.way!.from;
     const off = Math.hypot(box.x - from.x, box.z - from.z) > EXACT || Math.abs(box.fx * from.fz - box.fz * from.fx) > STRAIGHT;
     if (off) {
@@ -564,11 +573,11 @@ export class Visits {
     return false;
   }
 
-  /** Is nobody on the pavement at a way in, or about to be? */
-  private pavement({ car: c }: Visit, g: Gate): boolean {
+  /** Is nobody on the pavement at a way in, or about to be? `full`: only the next moment counts. */
+  private pavement({ car: c }: Visit, g: Gate, full = false): boolean {
     if (!this.people) return true;
     const by = c.wide / 2 + BESIDE;
-    const until = SOON[1] + Math.max(0, c.len - USUAL) / TURNING;
+    const until = full ? ABOUT : SOON[1] + Math.max(0, c.len - USUAL) / TURNING;
     for (const w of this.people.list) {
       if (!w.active || w.mode === 'fly') continue;
       const dx = w.obj.x - g.x;

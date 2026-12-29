@@ -181,9 +181,10 @@ const BRINK = [0.06, 0.16, 0.3] as const;
 /** How far ahead they look for walls and benches, and how much room they need around their middle. */
 const AHEAD = [0.3, 0.75] as const;
 const BODY = 0.27;
-/** Metres from a vehicle that crosses the pavement at which they wait for it, ahead of its way and right beside it, how far ahead they look in seconds, and how fast it has to be. */
+/** Metres from a vehicle that crosses the pavement at which they wait for it, ahead of its way right beside it, and beside the way of one that they let in, how far ahead they look in seconds, and how fast it has to be. */
 const SHY = 1.2;
 const FLANK = 0.6;
+const LET = 1.2;
 const SOON = 1.2;
 const ROLLS = 0.3;
 /** Whoever runs for their life, or finds no other way, squeezes through between two chairs. */
@@ -248,7 +249,7 @@ export class People {
   /** Vehicles that people have to go round when they stand still. */
   cars: readonly { readonly active: boolean; readonly v: number; readonly box: Box }[] = [];
   /** Cars and lorries at the yards beside the road, and where they cross the pavement. */
-  visits: readonly { readonly over: Gate | null; readonly bound: boolean; readonly car: { readonly active: boolean; readonly v: number; readonly gear: number; readonly box: Box } }[] = [];
+  visits: readonly { readonly over: Gate | null; readonly bound: boolean; readonly asks: boolean; readonly car: { readonly active: boolean; readonly v: number; readonly gear: number; readonly box: Box } }[] = [];
   /** The crawler of the Department: it drives over pavements too, so everybody goes round it. */
   rover: { readonly active: boolean; readonly obj: Obj | null } | null = null;
   private readonly crawler = new Box();
@@ -2039,13 +2040,19 @@ export class People {
   private passing(w: Walker, dx: number, dz: number, dt: number): boolean {
     if (w.exposed || w.base > 0) return false;
     const { x, z } = w.obj;
-    for (const { over: g, bound, car: c } of this.visits) {
+    for (const { over: g, bound, asks, car: c } of this.visits) {
       if (!g || !c.active) continue;
       const [px, pz] = [x - g.x, z - g.z];
       const out = px * g.nx + pz * g.nz;
       const u = px * g.ux + pz * g.uz;
       if (out < -1 || out > g.walk + 1 || Math.abs(u) > 12) continue;
       const b = c.box;
+      const pace = dx * g.ux + dz * g.uz;
+      if (asks) {
+        const by = Math.abs(u) - b.hw - LET;
+        if (by > 0 && by < SHY && pace * Math.sign(u) < -0.2) return true;
+        continue;
+      }
       const along = (x - b.x) * b.fx + (z - b.z) * b.fz;
       const beside = (x - b.x) * b.fz - (z - b.z) * b.fx;
       // Right beside it, and they would walk into its side. Round it after a while, should it stay there.
@@ -2072,7 +2079,6 @@ export class People {
           hi = Math.max(hi, p);
         }
       }
-      const pace = dx * g.ux + dz * g.uz;
       if ((u < lo && lo - u < SHY && pace > 0.2) || (u > hi && u - hi < SHY && pace < -0.2)) return true;
     }
     return false;

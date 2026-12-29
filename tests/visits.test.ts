@@ -188,6 +188,45 @@ describe('one car', () => {
     expect(until(step, () => v.car.visit === null, 30)).toBe(true);
   });
 
+  test('beside a full pavement a car gets in and out again, and hits nobody', { timeout: 120_000 }, () => {
+    const { game, car, v, step } = guest('supermarket');
+    game.world.hidden = () => false;
+    let hits = 0;
+    game.people.onKnock = () => hits++;
+    const REACH = 14;
+    // Somebody every four metres, in both directions, and new ones as soon as they are past.
+    const send = (w: Walker, g: Gate, from: number, dir: number): void => {
+      const at = (u: number): [number, number] => [g.x + g.ux * u + g.nx * (g.walk / 2 + dir * 0.5), g.z + g.uz * u + g.nz * (g.walk / 2 + dir * 0.5)];
+      [w.obj.x, w.obj.z] = at(from);
+      const [tx, tz] = at(dir * (REACH + 8));
+      Object.assign(w, { mode: 'walk', line: v.into.line, side: v.into.side, dir, over: null, tx, tz, yaw: Math.atan2(g.ux * dir, g.uz * dir), speed: 1.4, v: 1.4, mind: 1e6, bend: 0, tries: 0, looking: 0 });
+      w.via.length = 0;
+    };
+    const crowd = [1, -1].flatMap((dir) => Array.from({ length: 7 }, (_, k) => ({ dir, w: somebody(game, 0, 0), k })));
+    let gate = v.gateIn;
+    for (const { dir, w, k } of crowd) send(w, gate, -REACH + k * 4, dir);
+    const busy = (): void => {
+      step();
+      const g = v.phase === 'come' || v.phase === 'in' ? v.gateIn : v.gateOut;
+      const other = g !== gate;
+      gate = g;
+      for (const { dir, w, k } of crowd) {
+        const u = (w.obj.x - g.x) * g.ux + (w.obj.z - g.z) * g.uz;
+        if (other || Math.abs(u) > REACH + 1 || !w.active) send(w, g, other ? -REACH + k * 4 : -dir * REACH, dir);
+      }
+    };
+    expect(until(busy, () => v.inside || car.visit !== v, 40)).toBe(true);
+    expect(v.inside, 'it turned in').toBe(true);
+    expect(until(busy, () => v.phase === 'stay', 40), 'it got to its place').toBe(true);
+    expect(until(busy, () => v.phase === 'go', 150)).toBe(true);
+    // From its place to the road, with the wait at the edge.
+    let took = 0;
+    expect(until(() => (busy(), (took += DT)), () => car.visit === null, 60), 'it came out').toBe(true);
+    expect(took).toBeLessThan(45);
+    expect(car.active).toBe(true);
+    expect(hits).toBe(0);
+  });
+
   /** On the path beside the lane, or at the kerb where there is none, so many metres before the middle of a way in. */
   function cyclist(game: Game, g: Gate, u: number, pace: number): (dt: number) => number {
     const o = game.world.spawn(ARCH.cycle, 0, 0, 0, 1, 1, 1, 0, State.Driven);
