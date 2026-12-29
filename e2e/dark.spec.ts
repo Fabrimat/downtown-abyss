@@ -95,7 +95,7 @@ for (const [name, width, height, contrast] of [['phone', 390, 844, 'usual'], ['p
     };
 
     await see('title');
-    for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'settings'].entries()) {
+    for (const [k, where] of ['permits', 'mutations', 'looks', 'records', 'museum', 'settings'].entries()) {
       await page.locator('.title .files .dossier').nth(k).click();
       await expect(page.locator('header .back')).toBeVisible();
       if (where === 'mutations' || where === 'permits') await page.locator('.card').first().click();

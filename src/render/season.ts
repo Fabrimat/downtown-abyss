@@ -7,7 +7,7 @@ import { Color, Vector3, Vector4 } from 'three';
 import { mod, smoothstep } from '../core/math';
 import { WINGS } from '../core/wings';
 import { MAX_SPOTS, SNOW_FADE, type Weather } from '../sim/seasons';
-import { MOVES } from './models/parts';
+import { BOXED, MOVES } from './models/parts';
 
 export const climate = {
   /** Cover at street level, height of the snow line, metres it fades over. */
@@ -195,8 +195,9 @@ export const SHAPE_BODY = /* glsl */ `
   vLocal = position;
   #ifdef USE_INSTANCING_COLOR
     // Roof boxes, ladders and loads: only on those that carry them. Their number comes on top of the red, see Pool.
+    // Higher numbers are parts of rides.
     float kit = floor((aFx.y + .5) / 8.);
-    if (kit > 0. && abs(kit - floor(instanceColor.r * .5)) > .5) transformed = vec3(0.);
+    if (kit > 0. && kit < 8. && abs(kit - floor(instanceColor.r * .5)) > .5) transformed = vec3(0.);
   #endif
   #ifdef USE_INSTANCING
     vLocal *= madeSize();
@@ -227,13 +228,15 @@ export const SHAPE_BODY = /* glsl */ `
         float a = 1.1 * (smoothstep(.1, .35, at) - smoothstep(.55, .8, at)) - .5;
         transformed.xz = mat2(cos(a), -sin(a), sin(a), cos(a)) * transformed.xz;
       } else {
-        transformed.z += mix(1.4, -9.9, smoothstep(.2, .38, at) - smoothstep(.7, .88, at));
+        // Cranes of another size have another way: aFx.w says how many tenths of this one.
+        float reach = aFx.w > .5 ? aFx.w * .1 : 1.;
+        transformed.z += reach * mix(1.4, -9.9, smoothstep(.2, .38, at) - smoothstep(.7, .88, at));
         float ship = fract(at + .1);
         // On the ship it stops on the highest stack, on the pier it goes down to the ground.
-        if (move == ${MOVES.load}) transformed.y -= .7 * (smoothstep(0., .1, ship) - smoothstep(.15, .25, ship)) + 8.8 * (smoothstep(.39, .49, at) - smoothstep(.58, .68, at));
+        if (move == ${MOVES.load}) transformed.y -= .7 * reach * (smoothstep(0., .1, ship) - smoothstep(.15, .25, ship)) + reach * 8.8 * (smoothstep(.39, .49, at) - smoothstep(.58, .68, at));
       }
     }
-    if (part == 3 || part > 6) {
+    if (part == 3 || part == 7 || part == 8) {
       float left = part == 8 ? uCrop.w : uLeaf.x;
       // Not all of them drop their leaves on the same day. Where it is always winter there are none.
       left = clamp(left + left * (1. - left) * (ownNumber() - .5) * 2.4, 0., 1.);
@@ -254,14 +257,23 @@ bool leafGone(){
 }
 `;
 
-/** Colour of a tinted part: leaves, needles, shrubs, vines and fruit. */
+const BOXES = [0xd9574a, 0x2f7fa8, 0xf0b63c, 0x4aa38a, 0xe8e2d2, 0x8c6bb1, 0xe07f3a, 0x54697c] as const;
+
+/** Colour of a tinted part: leaves, needles, shrubs, vines, fruit and containers. */
 export const TINT = /* glsl */ `
 ${FALL}
+vec3 boxColour(float n){
+  vec3 c = ${glsl(BOXES[0])};
+${BOXES.slice(1).map((hex, i) => `  if (n > ${i}.5) c = ${glsl(hex)};`).join('\n')}
+  return c;
+}
 vec3 seasonTint(int part, vec3 tint, float own){
   // The same for the three corners of a facet, so that no two facets of a crown are quite alike.
   float facet = fract(sin(dot(normal, vec3(12.99, 78.23, 37.72))) * 43.75);
   vec3 leaf = tint;
   if (part == 8) leaf = vec3(1.);
+  // Three colours further for each of them, so that all eight are different.
+  else if (part >= ${BOXED}) leaf = boxColour(floor(fract(own * 7.7 + float(part - ${BOXED}) * .375) * 8.));
   // Out of season flowers and lily pads are dry and brown, but still there to be eaten.
   else if (part == 6) leaf = mix(vec3(.33, .23, .13) * (.8 + .4 * facet), tint, uMood.x);
   else if (part == 3 || part == 5 || part == 7) {

@@ -60,8 +60,10 @@ test('a switch puts the new graphics on and off, Automatic leaves them alone, an
   await expect.poll(() => glow(page)).toBe('off');
   expect(await colours(page)).toBeGreaterThan(12);
 
-  // Pictures that take longer than a second do not count, and High can be that slow without a graphics card.
+  // Pictures that take longer than a second do not count, and without a graphics card that is easily so: also on Low where
+  // two tests share a slow machine. A smaller window has half as much to draw.
   await choose(page, t('settings.quality'), 'low');
+  await page.setViewportSize({ width: 320, height: 480 });
   await page.getByRole('button', { name: t('page.back') }).click();
   await page.getByRole('button', { name: t('title.start') }).click();
   await expect.poll(() => abyss(page, (a) => a.mode)).toBe('play');

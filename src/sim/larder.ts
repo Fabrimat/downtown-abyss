@@ -5,7 +5,7 @@
 import { clamp } from '../core/math';
 import { feedOf, speedFor } from './rules';
 import { M } from './plan/macro';
-import { CH, WATER } from './terrain';
+import { CH } from './terrain';
 import type { World } from './world';
 
 /** Fullness per second for somebody passing through a dense quarter, for a hole that can eat houses. */
@@ -77,7 +77,11 @@ export class Larder {
         const d = Math.hypot(s.x - x, s.z - z);
         if (d < edge * 0.5 || d >= least) continue;
         let wet = 0;
-        for (let q = 0.05; q < 1; q += 0.1) if (land.ground(x + (s.x - x) * q, z + (s.z - z) * q) < WATER) wet++;
+        for (let q = 0.05; q < 1; q += 0.1) {
+          const px = x + (s.x - x) * q;
+          const pz = z + (s.z - z) * q;
+          if (land.ground(px, pz) < land.tide(px, pz)) wet++;
+        }
         const cost = d * (1 + 0.3 * wet);
         if (cost >= least || this.eaten(s.x, s.z, edge * 0.7)) continue;
         least = cost;

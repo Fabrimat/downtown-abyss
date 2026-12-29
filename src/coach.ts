@@ -2,6 +2,7 @@
 import { Guide, type Learned, type Scene } from './guide';
 import type { Game } from './sim/game';
 import { CH, WATER } from './sim/terrain';
+import { watchers } from './sim/watch';
 import { State, type Obj } from './sim/world';
 
 /** Seconds between two looks around. */
@@ -18,7 +19,7 @@ export class Coach {
   readonly guide: Guide;
   private readonly scene: Scene = {
     time: 0, moved: 0, eaten: 0, larger: 0, fits: 0, hunger: 100, gulps: 0, reach: 0, maps: 0, level: 1, cards: false,
-    variety: 0, stamps: 0, files: 0, threat: 'none', afloat: false, fire: false, permits: 0,
+    variety: 0, stamps: 0, files: 0, threat: 'none', seen: false, afloat: false, fire: false, permits: 0,
   };
   private wait = 0;
   private bite = '';
@@ -85,6 +86,7 @@ export class Coach {
     for (const o of world.strays) this.weigh(o);
     scene.afloat = world.land.ground(x, z) < WATER && !world.land.deck(x, z);
     scene.threat = this.threat();
+    scene.seen = watchers(game).length > 0;
     scene.fire = this.fire() !== null;
   }
 
