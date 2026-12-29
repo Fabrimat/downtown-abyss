@@ -93,7 +93,8 @@ These were measured with thirty steps a second. A step usually takes 2 ms. The l
 - Things that were knocked over by a page lie around only there.
 - Railway signals stay red, and the bright doors of trains are not shown. Animals do not beat their wings.
 - When two eat the same thing at once, both get the points on their own page. The referee knows who was first.
-- What the referee refuses of the things of a chunk stays gone on the page that sent it. That happens when two were at it at once, and to somebody who joins after more than 600 chunks have been eaten from: they are only told about the last ones, see `TOLD`.
+- What the referee refuses of the things of a chunk stays gone on the page that sent it. That happens when two were at it at once.
+- After 4000 chunks everybody forgets what was taken from the oldest ones, see `REMEMBERED`. That is hours of play: two automatic players eat from 1200 in half an hour.
 - Pages need the same browser engine: a few chunks of some cities are numbered differently in others.
 
 `tests/coop.test.ts` plays several holes in one process: what is gone is the same on all pages and at the referee, everybody who moves is at the same place on both, and no vehicle comes or goes where one of them looks. It also goes through closing, coming back, and what a page must not be able to do.

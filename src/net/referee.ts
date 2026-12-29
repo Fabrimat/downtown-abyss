@@ -10,13 +10,11 @@ import { LARGEST, START_RADIUS, speedFor } from '../sim/rules';
 import type { Season } from '../sim/seasons';
 import { CH } from '../sim/terrain';
 import { chunkKey, type Obj } from '../sim/world';
-import { Fate, MOST_BITES, STREETS, kindOf, nameOf, packPassed, packRefused, unpackReport, type Bite, type News, type Spot } from './protocol';
+import { Fate, MOST_BITES, REMEMBERED, STREETS, kindOf, nameOf, packPassed, packRefused, unpackReport, type Bite, type News, type Spot } from './protocol';
 import { STEP, Street } from './street';
 
 /** Chunks of which the plan stays in memory. */
 const KNOWN = 200;
-/** Most chunks a page can read at once, see `unpackTaken`. */
-const TOLD = 600;
 /** More things than any season adds to the plan of a chunk. */
 const EXTRAS = 64;
 /** Something may be taken from so many radii away, and so many metres more. */
@@ -105,7 +103,7 @@ export class Referee {
   }
 
   private list(): Taken[] {
-    return [...this.taken.values()].slice(-TOLD).map(({ cx, cz, bits }) => [cx, cz, bits]);
+    return [...this.taken.values()].slice(-REMEMBERED).map(({ cx, cz, bits }) => [cx, cz, bits]);
   }
 
   /** Seconds, the same for all. */

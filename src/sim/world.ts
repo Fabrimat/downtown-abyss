@@ -193,6 +193,8 @@ export class World {
   private readonly easing = new Map<Obj, number>();
   private readonly pool: Obj[] = [];
   private readonly taken = new Map<number, Uint8Array>();
+  /** Of how many chunks it stays known what was taken from them. */
+  memory = MEMORY;
   private readonly kept = new Map<number, Tile>();
   readonly wires = new Wires(this, (cx, cz) => this.taken.get(chunkKey(cx, cz)));
   private readonly queue: number[] = [];
@@ -379,7 +381,7 @@ export class World {
     if (!bits) {
       bits = new Uint8Array((of + 7) >> 3);
       this.taken.set(key, bits);
-      if (this.taken.size > MEMORY) {
+      if (this.taken.size > this.memory) {
         for (const k of this.taken.keys()) {
           if (!this.chunks.has(k)) {
             this.taken.delete(k);

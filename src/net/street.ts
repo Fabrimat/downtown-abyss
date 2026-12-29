@@ -12,7 +12,7 @@ import type { Season } from '../sim/seasons';
 import { CH } from '../sim/terrain';
 import { NULL_STAGE, chunkKey, placeOf, type Loan, type Obj } from '../sim/world';
 import { ALONE, Role, Sign, packMoves, rounded, ticked, type Known, type Look, type Moves } from './moves';
-import { Fate, kindOf, nameOf, type Bite, type Own, type Spot } from './protocol';
+import { Fate, REMEMBERED, kindOf, nameOf, type Bite, type Own, type Spot } from './protocol';
 
 /** Seconds of one step. Longer than on a page: nobody sees these, and they cost a third less. */
 export const STEP = 1 / 20;
@@ -91,6 +91,7 @@ export class Street {
   ) {
     this.game = new Game({ seed, season, christmas, room: ROOM, stage: { ...NULL_STAGE, removed: (o) => this.drop(o), chunkRemoved: (c) => this.unloaded(c.key) } });
     const { world } = this.game;
+    world.memory = REMEMBERED;
     world.onForfeit = (loan, o) => {
       const b = this.bite(loan, o, Fate.Gone);
       const name = nameOf(b);

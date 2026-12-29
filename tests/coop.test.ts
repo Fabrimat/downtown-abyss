@@ -9,7 +9,7 @@ import { HOLD, REOPEN, Session } from '../src/net/session';
 import { scratch } from '../src/net/scratch';
 import { Autoplayer } from '../src/sim/autoplayer';
 import { Game, NO_HOOKS } from '../src/sim/game';
-import { State, type Obj } from '../src/sim/world';
+import { State, chunkKey, type Obj } from '../src/sim/world';
 
 const BITE: Bite = { cx: -3, cz: 70000, index: 5, of: 40, kind: kindOf('can'), fate: Fate.Fell };
 const SPOT = { x: -1234.56, z: 2_000_010.25, r: 3.21, vx: -7.5, vz: 12.25 };
@@ -178,6 +178,19 @@ test('two holes eat from one city', () => {
   // Whoever comes later finds the same city.
   table.sit(2);
   expect(table.pages[2]!.company.gone()).toBe(a.company.gone());
+});
+
+test('a long run is not forgotten earlier on a page than elsewhere', () => {
+  const table = new Table();
+  // Far away, and more than somebody who plays alone has to know.
+  const { taken } = table.referee as unknown as { taken: Map<number, { cx: number; cz: number; bits: Uint8Array }> };
+  for (let k = 0; k < 900; k++) taken.set(chunkKey(900 + k, 5), { cx: 900 + k, cz: 5, bits: Uint8Array.of(1 + (k % 200), 0, 0, 0) });
+  table.sit(0.7);
+  table.play(20);
+  table.rest();
+  const [page] = table.pages;
+  expect(page!.own).toBeGreaterThan(5);
+  expect(page!.company.gone()).toBe(table.referee.sum());
 });
 
 /** A referee with two players side by side, and something small close to the first one. */

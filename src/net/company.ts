@@ -10,7 +10,7 @@ import { massForRadius } from '../sim/rules';
 import { chunkKey, type Loan, type Obj } from '../sim/world';
 import { LATE, Streets, TOW } from './cast';
 import { unpackMoves, type Moves } from './moves';
-import { BEAT, Fate, MOST_BITES, PROTOCOL, STREETS, kindOf, nameOf, packReport, unpackPassed, unpackRefused, type Ask, type Bite, type Hello, type Mate, type News, type Spot, type Why } from './protocol';
+import { BEAT, Fate, MOST_BITES, PROTOCOL, REMEMBERED, STREETS, kindOf, nameOf, packReport, unpackPassed, unpackRefused, type Ask, type Bite, type Hello, type Mate, type News, type Spot, type Why } from './protocol';
 
 /** Seconds for which a hole goes straight on when nothing is heard of it. */
 const BLIND = 0.3;
@@ -185,7 +185,7 @@ export class Company {
   /** The run that begins here, or goes on: `run` is what was kept of it. */
   opening(run: Frozen | null = null): Pick<GameOptions, 'seed' | 'x' | 'z' | 'mass' | 'mode' | 'joined' | 'from'> & { seed: number } {
     const { seed, x, z, r, season, christmas, taken } = this.welcome;
-    const joined = { time: this.time, season, christmas, taken: this.without(unpackTaken(taken)) };
+    const joined = { time: this.time, season, christmas, taken: this.without(unpackTaken(taken, REMEMBERED)) };
     if (run?.seed === seed) return { seed, joined, from: { ...run, x, z, taken: '' } };
     return { seed, x, z, mass: massForRadius(r), mode: 'hungry', joined };
   }
@@ -210,6 +210,7 @@ export class Company {
   attach(game: Game): void {
     this.game = game;
     game.unwatched = true;
+    game.world.memory = REMEMBERED;
     game.score = Math.max(game.score, this.welcome.score);
     if (this.opens) game.over = true;
     game.world.onForfeit = (loan, o, runs) => this.lost(loan, o, runs);

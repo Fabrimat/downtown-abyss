@@ -5,6 +5,11 @@
  */
 import { SEASONS, type Season } from '../sim/seasons';
 
+/**
+ * Of how many chunks everybody in a shared city knows what was taken: hours of play. A page that forgets
+ * earlier than the others has houses again that are gone for them.
+ */
+export const REMEMBERED = 4000;
 /** Goes up when an older page and a newer session would not understand each other. */
 export const PROTOCOL = 3;
 /** Seconds between two reports. */

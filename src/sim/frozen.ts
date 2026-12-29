@@ -119,7 +119,7 @@ export function packTaken(list: Iterable<Taken>): string {
   return toText(Uint8Array.from(out));
 }
 
-export function unpackTaken(text: string): Taken[] {
+export function unpackTaken(text: string, most = MEMORY): Taken[] {
   const b = toBytes(text);
   const out: Taken[] = [];
   let i = 0;
@@ -128,7 +128,7 @@ export function unpackTaken(text: string): Taken[] {
     const n = (b[i + 6]! << 8) | b[i + 7]!;
     if (n > all || i + 8 + n > b.length) throw new Error('cut off');
     // A few bytes can ask for a lot of memory.
-    if (all > FULLEST || out.length >= MEMORY) throw new Error('too much');
+    if (all > FULLEST || out.length >= most) throw new Error('too much');
     const bits = new Uint8Array(all);
     bits.set(b.subarray(i + 8, i + 8 + n));
     out.push([signed(b[i]!, b[i + 1]!), signed(b[i + 2]!, b[i + 3]!), bits]);
