@@ -11,6 +11,7 @@ import { laneFor } from '../src/sim/plan/profile';
 import { along, locate } from '../src/sim/plan/shape';
 import { WALK, clearance, laneAt, ride } from '../src/sim/plan/streets';
 import { CH } from '../src/sim/terrain';
+import { PULLED } from '../src/sim/towing';
 import { SOFT, type Car } from '../src/sim/traffic';
 import type { Tram } from '../src/sim/trams';
 import { World } from '../src/sim/world';
@@ -239,14 +240,20 @@ test('trams stop at a platform beside their track: cars drive around it, and sto
   const past = new Set<Car>();
   const over = new Set<object>();
   const waited = new Set<Car>();
+  let towed = false;
   const touched: string[] = [];
   let nextCar = 0;
   let nextWalk = 3;
-  for (let t = 0; t < 90; t += DT) {
+  for (let t = 0; t < 150; t += DT) {
     if (t > nextCar) {
       nextCar = t + 7;
       const s = Math.max(clearance(line, side > 0) + 4, halt.s - 30);
-      if (!cars.some((c) => c.active && c.line === line && c.turn < 0 && c.dir === side && c.s < s + 9)) cars.push(driver(game, cars.length % 3 === 2 ? 'bus' : 'car', line, side, s));
+      if (!cars.some((c) => c.active && c.line === line && c.turn < 0 && c.dir === side && c.s < s + 9)) {
+        const c = driver(game, cars.length % 3 === 2 ? 'bus' : 'car', line, side, s);
+        // One in three has a caravan, whose end swings in towards the platform.
+        if (cars.length % 3 === 1) game.traffic.hitch(c, PULLED.tourer!);
+        cars.push(c);
+      }
     }
     if (t > nextWalk) {
       // Back from the platform to the pavement.
@@ -271,10 +278,10 @@ test('trams stop at a platform beside their track: cars drive around it, and sto
       if (!c.active || c.line !== line || c.turn >= 0) continue;
       const by = ((side > 0 ? c.s : line.length - c.s) - b.s) * side;
       if (by > PLATFORM) past.add(c);
+      if (by > PLATFORM && c.tow) towed = true;
       if (busy && c.v < 0.2 && by < 0) waited.add(c);
-      for (const f of [-1, 1]) {
+      for (const { x, z, fx, fz, hw, hd } of c.tow ? [c.box, c.tow.box] : [c.box]) for (const f of [-1, 1]) {
         for (const r of [-1, 1]) {
-          const { x, z, fx, fz, hw, hd } = c.box;
           const [d, s, on] = locate(line.pts, x + fx * hd * f + fz * hw * r, z + fz * hd * f - fx * hw * r);
           if (on === side && Math.abs(s - b.s) < PLATFORM && d < LANESIDE - 0.08) touched.push(`${t.toFixed(1)} s a car on the platform at ${(s - b.s).toFixed(1)}, ${d.toFixed(2)}, pull ${c.pull.toFixed(2)}`);
         }
@@ -284,6 +291,7 @@ test('trams stop at a platform beside their track: cars drive around it, and sto
   if (TELL) console.log(`DECK ${past.size} cars past, ${waited.size} waited, ${over.size} people over, touched ${touched.length}: ${touched.slice(0, 8).join('; ')}`);
   expect(touched).toEqual([]);
   expect(past.size).toBeGreaterThan(4);
+  expect(towed, 'one of them with a caravan').toBe(true);
   expect(over.size).toBeGreaterThan(4);
   expect(waited.size).toBeGreaterThan(0);
 });
