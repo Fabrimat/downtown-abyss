@@ -21,6 +21,7 @@ import { Lot, fillBlock, fillClimb, fillLine, fillNode, wild, type Doorstep, typ
 import { GATE_WIDE, Painter, paintBlock, paintClimb, paintFootway, paintGate, paintLine, paintNode, paintPads, paintRails, paintStop, paintTracks, paintWalls, paved } from './ground';
 import { WAY as PARK_WAY } from './funfair';
 import { WAY as PAD_WAY } from './launch';
+import { WAY as MALL_WAY } from './mall';
 import type { Land } from './land';
 import { blocksWay } from './site';
 import { forecourt } from './forecourt';
@@ -119,7 +120,7 @@ class Shelf<T> {
 
 type Filled = ReturnType<typeof fillBlock>;
 /** Areas with lanes and yards of their own. */
-const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', ...CIVIC, ...VILLAGES]);
+const LAID: ReadonlySet<Area> = new Set<Area>(['camping', 'dam', 'funfair', 'launch', 'mall', ...CIVIC, ...VILLAGES]);
 
 const NONE: ReturnType<typeof stopsOn> = [];
 const NOWHERE: readonly TramStop[] = [];
@@ -358,9 +359,9 @@ export class Cutter {
     return this.baysOf.get(l.id, () => [...this.halts(l), ...this.tramStops(l)].flatMap((h) => this.shape(l, h) ?? []));
   }
 
-  /** Is a stop here in the way of the entrance to a dam, a park or a launch site? Those have their place before there are stops. */
+  /** Is a stop here in the way of the entrance to a dam, a park, a launch site or a large shopping centre? Those have their place before there are stops. */
   private fronts(l: Line, { side, s }: { side: number; s: number }, half: number): boolean {
-    return [l.right, l.left].some((b) => blocks(b?.dam, l, side, s, half) || blocksWay(b?.fair, PARK_WAY, l, side, s, half) || blocksWay(b?.pad, PAD_WAY, l, side, s, half));
+    return [l.right, l.left].some((b) => blocks(b?.dam, l, side, s, half) || blocksWay(b?.fair, PARK_WAY, l, side, s, half) || blocksWay(b?.pad, PAD_WAY, l, side, s, half) || blocksWay(b?.mall, MALL_WAY, l, side, s, half));
   }
 
   /** What a stop looks like. An island that would reach into such an entrance is none: the path rises instead, which takes less room. */
@@ -511,6 +512,7 @@ export class Cutter {
       }
     }
     for (const l of near) {
+      if (l.layout?.goods) for (const it of this.court(l)) if (here(it)) items.push(it);
       const at = this.stop(l);
       if (at === null) continue;
       for (const { s, off, waits, way } of l.layout?.decks ?? [1, -1].map((side) => ({ s: at, off: side * PLATFORM_AT, waits: true, way: 0 }))) {
