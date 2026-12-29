@@ -236,7 +236,8 @@ test('a fire is put out although the hole blocks the road', { timeout: 120_000 }
   for (const [seed, r] of cases) {
     const game = city(seed, r);
     let done = '';
-    game.hooks = { ...game.hooks, doused: (_f, who) => void (done = who) };
+    let lit = false;
+    game.hooks = { ...game.hooks, burning: () => void (lit = true), doused: (_f, who) => void (done = who) };
     for (let t = 0; t < 4; t += DT) game.update(DT, 0, 0);
     let best: Obj | null = null;
     for (const c of game.world.chunks.values()) {
@@ -251,7 +252,8 @@ test('a fire is put out although the hole blocks the road', { timeout: 120_000 }
     for (let k = 0; k < 60 && !game.services.fires.some((f) => f.active); k++) game.services.collapse(best);
     game.world.destroy(best);
     for (let t = 0; t < 70 && !done; t += DT) game.update(DT, 0, 0);
-    by.push(done);
+    // What lies right beside the hole never catches fire, so nobody is called.
+    if (lit) by.push(done);
   }
   expect(by.filter((who) => who === 'engine').length, by.join(' ')).toBeGreaterThanOrEqual(by.length - 1);
   expect(by.length).toBeGreaterThanOrEqual(8);
