@@ -279,7 +279,7 @@ const rows = {
   wireflat: ['rail', 0.3, 0.1, 10.0, { need: 0.8 }],
   tramsign: ['rail', 0.7, 3.0, 0.3],
   tramshelter: ['rail', 5.4, 2.9, 1.1],
-  tramdeck: ['rail', 3.9, 0.1, 2.05],
+  tramdeck: ['rail', 3.9, 0.15, 2.05],
   tramlight: ['rail', 0.5, 3.5, 0.5, { need: 0.6 }],
   stairs: ['rail', 3.8, 3.6, 2.1, { need: 1.6 }],
   station: ['buildings', 30.0, 11.0, 9.0, { solid: true, need: 7 }],

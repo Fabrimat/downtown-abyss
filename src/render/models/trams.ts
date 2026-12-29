@@ -137,8 +137,8 @@ export const TRAMS: Record<Key, (g: Geo) => void> = {
   },
   // A piece of a platform. The track is in front of it: a light edge, then the strip that one feels under the feet.
   tramdeck: (g) => {
-    g.box(0, 0, 0, 3.88, 0.09, 2.0, 0xc6bfb1).box(0, 0, 0.93, 3.9, 0.1, 0.18, CREAM).box(0, 0, -0.95, 3.9, 0.1, 0.14, CREAM).box(0, 0.02, 0.62, 3.88, 0.08, 0.26, YELLOW);
-    for (const x of [-1.3, 0, 1.3]) g.box(x, 0.03, -0.18, 0.03, 0.065, 1.36, 0xaaa396);
+    // Side by side, so that no two of them share a face.
+    for (const [z0, z1, hex] of [[-1.0, -0.86, CREAM], [-0.86, 0.46, 0xc6bfb1], [0.46, 0.72, YELLOW], [0.72, 0.84, 0xc6bfb1], [0.84, 1.0, CREAM]] as const) g.box(0, 0, (z0 + z1) / 2, 3.88, 0.15, z1 - z0, hex);
   },
   // Its bars are drawn on top, as the lamps of the other lights are.
   tramlight: (g) => {
