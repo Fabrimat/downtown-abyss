@@ -361,6 +361,8 @@ export interface TrafficEnv {
 const PAIRS = 0.28;
 /** Metres around a bicycle that lies there within which others belong to the same heap. */
 const HEAP = 1.8;
+/** Metres that a bicycle slides when somebody pulls at it. */
+const SLIDE = 1.5;
 /** Seconds in front of the hole until somebody leaves their scooter and runs, and how close that is. */
 const NERVE = 1.2;
 const BRINK = 4;
@@ -1068,15 +1070,28 @@ export class Traffic {
 
   /**
    * Somebody who stands in front of a bicycle that lies there pulls it out of the way, to the right (1) or to the left (-1),
-   * and those that lie around it with it: otherwise it only comes to rest against the next. Returns true when it was one.
+   * and those that lie around it with it: otherwise it only comes to rest against the next. To the other side if there is a
+   * car on this one, and not at all between two. Returns true when it was one.
    */
   clearAway(b: Box, yaw: number, side: number): boolean {
     if (!this.lies(b)) return false;
-    for (let k = 0; k < this.littered; k++) {
-      const { obj, box } = this.things[k]!;
-      if (!saddled(obj.arch.key) || obj.state !== State.Still || Math.hypot(box.x - b.x, box.z - b.z) > HEAP) continue;
-      this.shove(obj, -Math.cos(yaw) * 3.4 * side, Math.sin(yaw) * 3.4 * side);
-    }
+    const heap = this.things.slice(0, this.littered).filter(({ obj, box }) => saddled(obj.arch.key) && obj.state === State.Still && Math.hypot(box.x - b.x, box.z - b.z) <= HEAP);
+    const [x, z] = [-Math.cos(yaw), Math.sin(yaw)];
+    const free = (to: number): boolean =>
+      heap.every(({ box }) => {
+        const q = this.other;
+        Object.assign(q, { hw: box.hw, hd: box.hd, fx: box.fx, fz: box.fz });
+        for (let by = SLIDE / 3; by < SLIDE + 0.1; by += SLIDE / 3) {
+          q.x = box.x + x * by * to;
+          q.z = box.z + z * by * to;
+          // One that is in a car already may come out of it.
+          if (this.cars.some((o) => o.active && depth(q, o.box) > Math.max(0, depth(box, o.box)))) return false;
+        }
+        return true;
+      });
+    const to = free(side) ? side : free(-side) ? -side : 0;
+    if (to === 0) return false;
+    for (const { obj } of heap) this.shove(obj, x * 3.4 * to, z * 3.4 * to);
     return true;
   }
 

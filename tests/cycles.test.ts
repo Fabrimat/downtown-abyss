@@ -183,3 +183,31 @@ test('whoever finds every other road blocked turns back after a while', { timeou
   }
   throw new Error('no cyclist in front of a junction');
 });
+
+test('a bicycle that lies on the road is never pulled into a car', () => {
+  const game = start(1);
+  const { traffic } = game;
+  const [c, other] = traffic.cars.filter((k) => k.active && k.turn < 0);
+  if (!c || !other) throw new Error('no cars');
+  const { yaw } = c;
+  const [x, z] = [-Math.cos(yaw), Math.sin(yaw)];
+  const by = c.wide / 2 + 0.7;
+  const bike = game.world.spawn(ARCH.cycle, c.obj.x + x * by, c.obj.z + z * by, yaw, 1, 1, 1, 0xffffff, State.Still);
+  game.world.strays.push(bike);
+  step(game);
+  const { box } = (traffic as unknown as { things: { obj: Obj; box: Box }[] }).things.find((k) => k.obj === bike)!;
+  const pulls: number[] = [];
+  traffic.shove = (o, vx, vz) => void (o === bike && pulls.push(vx * x + vz * z));
+  // One car close to the left of it, and all others far away.
+  const put = (o: Box, at: number): void => void Object.assign(o, { x: box.x + x * at, z: box.z + z * at, fx: box.fx, fz: box.fz });
+  for (const k of traffic.cars) if (k.active) put(k.box, 50);
+  put(c.box, -by);
+  expect(traffic.clearAway(box, yaw, -1)).toBe(true);
+  expect(pulls).toHaveLength(1);
+  expect(pulls[0], 'away from the car').toBeGreaterThan(1);
+  // Between two cars it stays where it is.
+  put(other.box, other.wide / 2 + 0.7);
+  expect(traffic.clearAway(box, yaw, -1)).toBe(false);
+  expect(traffic.clearAway(box, yaw, 1)).toBe(false);
+  expect(pulls).toHaveLength(1);
+});
