@@ -977,12 +977,11 @@ export class Trams {
     if (this.list.some((o) => o.stranded > STRANDED && o.coaches.some((c) => Math.abs(c.box.x - what!.x) + Math.abs(c.box.z - what!.z) < 0.5))) this.strand(t, dt);
     const { traffic } = this;
     if (t.blocked < PATIENCE || !traffic) return gap;
-    const car = traffic.cars.find((c) => c.active && c.box === what);
+    const car = traffic.holder(what);
     if (car && t.blocked < JAMMED) return gap;
-    const o = car ? car.obj : traffic.owner(what);
+    const o = car ? traffic.leave(car, what) : traffic.owner(what);
     if (!o || (!car && o.state !== State.Still)) return gap;
     t.blocked = 0;
-    if (car) traffic.release(car);
     // To the kerb, never onto the other track.
     const { fx, fz } = this.spots[0]!;
     const by = 3 + o.reach * 0.6;
