@@ -28,6 +28,7 @@ import {
 } from 'three';
 import type { ArchKey } from '../sim/archetypes';
 import { NOON } from './daylight';
+import { facing } from './facing';
 import { Crowd, Person, type Figure } from './figures';
 import { buildModel } from './geometry';
 import { BAR, LAMP, LAMPS, barGeometry, lampLight } from './lamps';
@@ -137,7 +138,7 @@ export class Exhibits {
     const n = canvas.width;
     const stand = this.place(key);
     for (const s of stand.steps) s.visible = !bare;
-    stand.group.rotation.y = YAW + (turn ?? 0);
+    stand.group.rotation.y = YAW + facing(key) + (turn ?? 0);
     stand.group.updateMatrixWorld(true);
     this.aim(stand, turn !== undefined);
     if (stand.figure || this.crowd) this.pose(stand);

@@ -6,7 +6,10 @@ import { it as italian } from '../src/lang/it';
 import { COUNTED, HINTS, MUSEUM_KEY, PIECES, ROOMS, SAME, dump, found, loadMuseum, openMuseum, parseMuseum, storeMuseum, swallow, today, type Museum } from '../src/museum';
 import { calmed } from '../src/render/exhibit';
 import { shared } from '../src/render/materials';
-import { PAINT, colourOf, sitter } from '../src/render/sitters';
+import { SHOWN, TURN, facing } from '../src/render/facing';
+import { PAINT, PEOPLE, colourOf, sitter } from '../src/render/sitters';
+import { DYE } from '../src/render/tailor';
+import { dress } from '../src/render/wardrobe';
 import { defaultSave, storeSave } from '../src/save';
 import type { Shelf } from '../src/shelf';
 import { ARCH, ARCHETYPES, type ArchKey } from '../src/sim/archetypes';
@@ -82,6 +85,38 @@ describe('every kind of thing', () => {
     expect(found(m)).toBe(0);
     for (const p of COUNTED) swallow(m, p.key, 'Gravelton', DAY);
     expect(found(m)).toBe(COUNTED.length);
+  });
+});
+
+describe('the side that every thing shows', () => {
+  test('is known, and only one', () => {
+    const listed = Object.values(SHOWN).flat() as string[];
+    const keys = PIECES.map((p) => p.key as string);
+    // What is new has to be looked at once: which side is it known by?
+    expect(keys.filter((key) => !listed.includes(key)), 'without a side in src/render/facing.ts').toEqual([]);
+    expect(listed.filter((key) => !keys.includes(key)), 'not in the museum').toEqual([]);
+    expect(listed.filter((key, k) => listed.indexOf(key) !== k), 'listed twice').toEqual([]);
+    expect(facing('phone')).toBe(TURN.back);
+  });
+});
+
+describe('whoever stands for a kind of people', () => {
+  test('wears plain hair and nothing that says something else', () => {
+    const keys = PIECES.map((p) => p.key).filter((key) => ARCH[key].cat === 'people');
+    expect(Object.keys(PEOPLE).sort()).toEqual([...keys].sort());
+    for (const [key, who] of Object.entries(PEOPLE)) {
+      expect(['crop', 'buzz', 'bob', 'long', 'tail'], key).toContain(who.mane);
+      const look = dress(who.seed, who.role);
+      expect(look.cover, key).toBeNull();
+      expect(look.age, key).not.toBe('child');
+    }
+  });
+
+  test('is somebody else in every kind', () => {
+    const looks = Object.values(PEOPLE).map((who) => dress(who.seed, who.role));
+    expect(new Set(looks.map((l) => l.dyes[DYE.skin])).size).toBe(looks.length);
+    expect(new Set(looks.map((l) => l.expression)).size).toBe(3);
+    expect(looks.some((l) => l.age === 'old')).toBe(true);
   });
 });
 

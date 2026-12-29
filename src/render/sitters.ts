@@ -7,8 +7,8 @@ import type { Role } from '../sim/folk';
 import { tints } from '../sim/tints';
 import { Person, loose, type Figure } from './figures';
 import type { ClipName } from './gait';
-import { PIECES, STEP, make, type Colour, type Wear } from './tailor';
-import { dress } from './wardrobe';
+import { DYE, PIECES, STEP, make, type Colour, type Wear } from './tailor';
+import { cap, dress, type Mane } from './wardrobe';
 
 const GREEN = 0x5f9e4a;
 const YELLOW = 0xf0b63c;
@@ -322,20 +322,29 @@ export function colourOf(key: ArchKey): number {
 
 interface Part {
   role: Role;
-  /** Decides the clothes, see wardrobe.ts. */
+  /** Decides the face, the build and the clothes, see wardrobe.ts. */
   seed: number;
+  /** Their hair, chosen for the kind and not by the seed. */
+  mane: Mane;
+  dye: Colour;
+  hat?: Wear['hair'];
+  load?: Wear['load'];
   walk: ClipName;
   hands?: ClipName;
   item?: Wear['item'];
 }
 
-const PEOPLE: Partial<Record<ArchKey, Part>> = {
-  person: { role: 'casual', seed: 12, walk: 'stroll' },
-  jogger: { role: 'sport', seed: 5, walk: 'jog' },
-  gazer: { role: 'casual', seed: 31, walk: 'stroll', hands: 'text', item: 'phone' },
-  worker: { role: 'office', seed: 8, walk: 'brisk', hands: 'carry', item: 'briefcase' },
-  reveller: { role: 'smart', seed: 17, walk: 'dance', hands: 'wave' },
-  farmer: { role: 'farmer', seed: 4, walk: 'stand', hands: 'shoulder', item: 'hoe' },
+/**
+ * Whoever stands for a kind is known by what they do and wear. Their hair is a plain style, so that
+ * nobody takes it for the mark of the kind; who they are otherwise differs as much as in the city.
+ */
+export const PEOPLE: Partial<Record<ArchKey, Part>> = {
+  person: { role: 'casual', seed: 13, mane: 'bob', dye: 'black', walk: 'stroll' },
+  jogger: { role: 'sport', seed: 7, mane: 'tail', dye: 'coffee', walk: 'jog' },
+  gazer: { role: 'casual', seed: 21, mane: 'crop', dye: 'black', load: 'hood', walk: 'stroll', hands: 'text', item: 'phone' },
+  worker: { role: 'office', seed: 10, mane: 'crop', dye: 'sand', load: 'tie', walk: 'brisk', hands: 'carry', item: 'briefcase' },
+  reveller: { role: 'smart', seed: 32, mane: 'long', dye: 'chestnut', walk: 'dance', hands: 'wave' },
+  farmer: { role: 'farmer', seed: 28, mane: 'crop', dye: 'snow', hat: 'straw', walk: 'stand', hands: 'shoulder', item: 'hoe' },
 };
 
 /** What people drop, in two of the colours that wardrobe.ts gives to what they carry. */
@@ -375,6 +384,10 @@ export function sitter(key: ArchKey): Sitter | null {
   const who = PEOPLE[key];
   if (who) {
     const look = dress(who.seed, who.role);
+    look.mane = who.mane;
+    look.dyes[DYE.hair] = who.dye;
+    look.load = who.load ?? null;
+    cap(look, who.hat ?? null);
     const p = new Person(look);
     p.motion.play(who.walk, who.hands);
     // Far enough for the change to be over.
