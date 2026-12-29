@@ -25,7 +25,8 @@ function onWay(cutter: Cutter, n: Node): string[] {
     for (const cx of [-1, 0, 1]) {
       for (const cz of [-1, 0, 1]) {
         for (const it of cutter.cut(Math.floor(n.x / CH) + cx, Math.floor(n.z / CH) + cz).items) {
-          if (it.folk || Math.hypot(it.x - n.x, it.z - n.z) > reach * 1.5) continue;
+          // The wires of the trams hang high above it.
+          if (it.folk || it.hung || Math.hypot(it.x - n.x, it.z - n.z) > reach * 1.5) continue;
           if (away(l.pts, it.x, it.z) < l.half) out.push(`${it.arch.key} at ${it.x.toFixed(1)},${it.z.toFixed(1)}`);
         }
       }
